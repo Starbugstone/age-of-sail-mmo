@@ -37,7 +37,7 @@ export function createWindAssist(scene: Scene) {
     {
       vertexSource: `precision highp float; attribute vec3 position;
     #include<instancesDeclaration>
-    uniform mat4 viewProjection; uniform vec3 focus,eye; uniform vec2 wind,drift;
+    uniform mat4 viewProjection; uniform vec3 focus,eye; uniform vec2 wind,drift; uniform float strength;
     varying vec2 uv; varying float opacity;
     ${surfaceEffectGLSL}
     void main(){
@@ -49,12 +49,12 @@ export function createWindAssist(scene: Scene) {
       vec2 local=mod(seed+drift-focus.xz+span*.5,span)-span*.5;
       float radius=length(local);
       opacity=(1.-smoothstep(span*.32,span*.48,radius))*smoothstep(8.,20.,radius);
-      float size=clamp(.015*distance(eye,focus),1.,4.);
+      float size=clamp(.015*distance(eye,focus),1.,3.5);
       uv=position.xz;
       vec2 p=focus.xz+local+size*(wind*uv.x*3.4+vec2(-wind.y,wind.x)*uv.y*1.35);
       float depth,ridge;
       vec3 s=waterPoint(p,depth,ridge);
-      opacity*=smoothstep(.15,1.,depth);
+      opacity*=smoothstep(.15,1.,depth)*strength;
       s.y+=.14;
       gl_Position=viewProjection*vec4(s,1.);
     }`,
@@ -67,13 +67,14 @@ export function createWindAssist(scene: Scene) {
       float d=min(segment(p,vec2(-2.2,0.),vec2(2.,0.)),segment(vec2(p.x,abs(p.y)),vec2(2.,0.),vec2(.80,.68)));
       float aa=max(.04,fwidth(d));
       float ink=1.-smoothstep(.08,.08+aa,d);
-      float rim=1.-smoothstep(.20,.20+aa,d);
-      gl_FragColor=vec4(mix(vec3(.82,.78,.62),vec3(.055,.15,.18),ink),opacity*rim*.86);
+      float rim=1.-smoothstep(.17,.17+aa,d);
+      // Chart ink laid on the sea: legible, but quieter than the ship, wake and waypoint chevrons.
+      gl_FragColor=vec4(mix(vec3(.82,.78,.62),vec3(.055,.15,.18),ink),opacity*rim*mix(.34,.72,ink));
     }`,
     },
     {
       attributes: ['position'],
-      uniforms: ['viewProjection', 'focus', 'eye', 'wind', 'drift', ...surfaceUniforms],
+      uniforms: ['viewProjection', 'focus', 'eye', 'wind', 'drift', 'strength', ...surfaceUniforms],
       samplers: ['phaseMap', 'shoreMap'],
       needAlphaBlending: true,
     },
@@ -91,6 +92,8 @@ export function createWindAssist(scene: Scene) {
           .setVector3('focus', ctx.focus)
           .setVector3('eye', ctx.camera.position)
           .setVector2('wind', wind.down)
+          // Static hatches (reduced motion) are the only moving-air cue left, so they print darker.
+          .setFloat('strength', ctx.reducedMotion ? 1.3 : 1)
           .setVector2('drift', wind.hatchOffset);
     },
     dispose() {

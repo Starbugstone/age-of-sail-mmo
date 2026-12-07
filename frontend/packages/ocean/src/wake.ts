@@ -44,6 +44,8 @@ export class WakeField {
   readonly tracks: Track[] = [];
   readonly bounds = { x: 0, y: 0, z: 1 / SPAN, w: 1 / SPAN };
   private readonly pixels = new Uint8Array(SIZE * SIZE);
+  /** Sea-state breaking, 0–1. A hull working in a seaway throws foam at its waterline even at low speed. */
+  agitation = 0;
   private painted = -Infinity;
   private dirty = true;
   constructor(scene: Scene) {
@@ -131,16 +133,19 @@ export class WakeField {
         h = tr.source.headingRad(),
         s = Math.sin(h),
         c = Math.cos(h);
-      const power = Math.min(1, tr.source.speedMs() / 2.8);
+      const sea = this.agitation;
+      const power = Math.min(1, tr.source.speedMs() / 2.8 + 0.5 * sea);
       for (let j = 0; j < 20; j++) {
         const u = j / 19,
           along = (0.48 - u * 0.93) * tr.source.lengthM,
           across = beam * (0.09 + 0.54 * Math.sin(Math.PI * u * 0.69));
+        // The bow wave is the widest, brightest part of the contact foam (storm and close-zoom concepts).
+        const bow = Math.max(0, 1 - u * 4.5);
         for (let side = -1; side <= 1; side += 2) {
           this.stamp(
-            p.x + along * s + side * c * across,
-            p.z + along * c - side * s * across,
-            beam * (0.13 + 0.14 * u),
+            p.x + along * s + side * c * across * (1 + 0.3 * sea),
+            p.z + along * c - side * s * across * (1 + 0.3 * sea),
+            beam * (0.13 + 0.14 * u) * (1 + 0.45 * sea + 0.5 * bow * power),
             power * (1 - 0.35 * u),
           );
         }

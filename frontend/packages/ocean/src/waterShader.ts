@@ -84,7 +84,8 @@ void main(){
   vec3 smallRipple=texture2D(detailMap,crossUV*.071).rgb;
   vec2 slope=(rolls.rg-.5)*.44+(longRipple.rg-.5)*.48+(smallRipple.rg-.5)*.23;
   if(detail>.5) slope+=(texture2D(detailMap,(p.yx+drift.yx*.22)*.21).rg-.5)*.11;
-  vec3 N=normalize(normal+vec3(slope.x,0.,slope.y)*(.40+.72*windStrength+.80*gustMask));
+  // Above a fresh breeze the swell carries the relief: more fine slope only bands the faces.
+  vec3 N=normalize(normal+vec3(slope.x,0.,slope.y)*(.40+.72*min(windStrength,.95)+.80*gustMask));
   vec3 sun=mix(moonDir,sunDir,day);
   vec3 halfVector=normalize(view+sun);
   float facing=clamp(dot(N,view),0.,1.);
@@ -92,7 +93,8 @@ void main(){
   float depth=seabedDepth+surfacePos.y;
   float shallow=1.-smoothstep(.2,14.,depth);
   float tilt=clamp(.5+(N.z*.73-N.x*.68)*2.1,0.,1.);
-  vec3 deep=mix(vec3(.014,.081,.14),vec3(.03,.219,.31),tilt);
+  // Deep marine #173E59 towards ocean blue #327B91: teal-leaning, as in the concept sea, not ultramarine.
+  vec3 deep=mix(vec3(.013,.084,.128),vec3(.03,.232,.298),tilt);
   deep=mix(deep,vec3(.087,.48,.46)+vec3(.05,.07,.00)*tilt,shallow);
   float crest=smoothstep(.018,.19,ridge)*clamp(.45+dot(-sun.xz,N.xz)*2.,0.,1.);
   deep+=vec3(.04,.17,.12)*crest;
@@ -107,7 +109,9 @@ void main(){
   color+=gleam*glitter*(.32+.68*fresnel)*(1.-overcast*.92);
   float swirl=longRipple.b*.61+smallRipple.b*.39;
   float broken=smoothstep(.36,.68,swirl);
-  float whitecap=smoothstep(.079-.032*breaking,.17-.063*breaking,ridge+(.53-swirl)*.145)*min(1.,breaking*1.6);
+  // Whitecaps come in families: a slow, broad field gathers them so the far sea is not an even sprinkle.
+  float family=texture2D(detailMap,(surfacePos.xz+drift*.3)*.0043+vec2(.37,.11)).b;
+  float whitecap=smoothstep(.079-.032*breaking,.17-.063*breaking,ridge+(.53-swirl)*.145+(family-.52)*.085)*min(1.,breaking*2.1);
   vec2 wakeUV=(surfacePos.xz-wakeBounds.xy)*wakeBounds.zw;
   float wake=0.;
   if(all(greaterThanEqual(wakeUV,vec2(0.)))&&all(lessThanEqual(wakeUV,vec2(1.))))wake=texture2D(wakeMap,wakeUV).r;
@@ -125,7 +129,7 @@ void main(){
       float rows=texture2D(detailMap,lane*vec2(.00078,.019)+field.rg*.045).b;
       foam+=smoothstep(.43,1.35,windStrength)*.28*smoothstep(.57,.77,rows)*smoothstep(.24,.62,tails);
   }
-  vec3 spume=mix(vec3(.29,.40,.48),mix(vec3(.79,.86,.84),vec3(.92,.78,.62),dusk),day);
+  vec3 spume=mix(vec3(.29,.40,.48),mix(vec3(.90,.94,.93),vec3(.96,.82,.66),dusk),day)*(1.-.24*overcast);
   color=mix(color,spume,min(.96,foam));
   float haze=1.-exp(-pow(dist/visibility*1.35,1.4));
   color=mix(color,hazeColor,clamp(haze,0.,1.));

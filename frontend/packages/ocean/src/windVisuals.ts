@@ -43,6 +43,6 @@ export class SurfaceWind {
       clamp(wind.speedMs / 3, 0, 1) *
       clamp(0.55 + wind.speedMs * 0.045, 0, 1.15) *
       (wind.gust ?? 1) *
-      (reduced ? 0.48 : 1);
+      (reduced ? 0.62 : 1);
   }
 }
