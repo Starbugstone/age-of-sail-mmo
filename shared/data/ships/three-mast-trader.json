@@ -7,6 +7,22 @@
   "draftLoadedM": 2.8,
   "massEmptyKg": 94000,
   "cargoCapacityKg": 65000,
+  "physics": {
+    "addedMassFactor": 1.85,
+    "metacentricHeightM": 0.85,
+    "emptyMassShares": [
+      0.25,
+      0.5,
+      0.25
+    ],
+    "cargoMassShares": [
+      0.24,
+      0.55,
+      0.21
+    ],
+    "capsuleLengthM": 27,
+    "capsuleRadiusM": 3.55
+  },
   "polar": {
     "twaDeg": [
       0,

@@ -47,6 +47,9 @@ export interface EnvironmentSystem extends LabSystem {
  * Texture covers `bounds` in world x/z; red channel = elevation in metres (float texture).
  */
 export interface ShoreInfo {
+  readonly nodeAligned?: boolean;
+  /** CPU twin of the elevation texture at world coordinates. */
+  readonly elevationAt?: (x: number, z: number) => number;
   readonly elevationTexture: BaseTexture;
   readonly bounds: Bounds2;
 }
@@ -76,6 +79,8 @@ export interface BuoyancySolver {
 }
 
 export interface BuoyancyInput {
+  readonly squatM?: number;
+  readonly grounded?: boolean;
   readonly pos: Vec2;
   readonly headingRad: number;
   readonly speedMs: number;

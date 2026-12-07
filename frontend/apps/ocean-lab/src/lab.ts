@@ -21,7 +21,15 @@ import {
 } from '@aos/contracts';
 import { createSeaAudio, type AudioBus, type SoundConditions } from '@aos/audio';
 import { createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
-import { FIXED_STEP_SEC, HULLS, LocalShipSimulator, apparentWind, currentDraft, windHeel } from '@aos/sailing-model';
+import {
+  FIXED_STEP_SEC,
+  HULLS,
+  LocalShipSimulator,
+  apparentWind,
+  currentDraft,
+  shallowest,
+  windHeel,
+} from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
 import { createWorld } from '@aos/world';
 import { steerToWaypoint } from './autopilot';
@@ -152,12 +160,16 @@ export async function startLab(
   window.addEventListener('pointerdown', startAudio, { once: true });
   window.addEventListener('keydown', startAudio, { once: true });
 
-  const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull.draftLoadedM - hull.draftEmptyM);
+  const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull, world.query);
   const draftM = (): number => currentDraft(hull, state.loadFraction);
-  const navigable = (p: Vec2): boolean => {
+  const navigable = (p: Vec2, heading: number): boolean => {
     const b = world.query.bounds;
     return (
-      p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ && world.query.elevationAt(p.x, p.z) <= -draftM()
+      p.x >= b.minX &&
+      p.x <= b.maxX &&
+      p.z >= b.minZ &&
+      p.z <= b.maxZ &&
+      shallowest(world.query, hull, p, heading).depth >= draftM()
     );
   };
 
@@ -177,7 +189,7 @@ export async function startLab(
     if (params.sails) spawn.sails = params.sails;
     if (params.shipX === undefined && params.shipZ === undefined) return { ...spawn, headingRad };
     const pos = { x: params.shipX ?? spawn.pos.x, z: params.shipZ ?? spawn.pos.z };
-    if (navigable(pos)) return { ...spawn, pos, headingRad };
+    if (navigable(pos, headingRad)) return { ...spawn, pos, headingRad };
     state.paramWarnings.push(`ship position ${pos.x}, ${pos.z} is not navigable water; using the spawn point`);
     return { ...spawn, headingRad };
   })();
@@ -186,6 +198,18 @@ export async function startLab(
   let waypoint: Vec2 | null = null;
   let rudderOverride: number | null = null;
   let autopilotInfo: LabState['ship']['autopilot'] = null;
+
+  let contactSequence = 0;
+  let lastContact: LabState['lastContact'] = null;
+  let previousShips: string[] = [];
+  let previousGrounded = false,
+    previousScraping = false;
+  const clearContacts = () => {
+    lastContact = null;
+    previousShips = [];
+    previousGrounded = false;
+    previousScraping = false;
+  };
 
   let wakeMotion = initial;
   const unregisterWake = ocean.addWakeSource({
@@ -237,10 +261,31 @@ export async function startLab(
       autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack };
     }
 
+    let tickTime = timeSec - sim.interpolation * FIXED_STEP_SEC;
     sim.advance(
       dtSec,
       { rudder, sails: helm.sails },
       { hull, wind: env.wind, seaState: env.seaState, loadFraction: state.loadFraction, world: world.query },
+      () => {
+        tickTime += FIXED_STEP_SEC;
+        const ships = traffic.step(sim, hull, state.loadFraction, env.wind, env.seaState);
+        const m = sim.authoritative();
+        const kind =
+          m.grounded && !previousGrounded
+            ? 'grounding'
+            : !m.grounded && previousGrounded
+              ? 'refloat'
+              : m.scraping && !previousScraping
+                ? 'scrape'
+                : null;
+        if (kind) lastContact = { sequence: ++contactSequence, timeSec: tickTime, kind };
+        for (const otherId of ships)
+          if (!previousShips.includes(otherId))
+            lastContact = { sequence: ++contactSequence, timeSec: tickTime, kind: 'collision', otherId };
+        previousShips = ships;
+        previousGrounded = m.grounded;
+        previousScraping = !!m.scraping;
+      },
     );
     timeSec += dtSec;
     const motion = sim.current();
@@ -248,6 +293,8 @@ export async function startLab(
     ocean.advance(timeSec);
     const apparent = apparentWind(env.wind, motion.headingRad, motion.speedMs);
     return buoyancy.step(dtSec, timeSec, {
+      grounded: motion.grounded,
+      squatM: motion.squatM,
       pos: motion.pos,
       headingRad: motion.headingRad,
       speedMs: motion.speedMs,
@@ -305,6 +352,9 @@ export async function startLab(
     state.ship.speedMs = motion.speedMs;
     state.ship.sails = helm.sails; // commanded plan: shows immediately, even while paused
     state.ship.grounded = motion.grounded;
+    state.ship.scraping = !!motion.scraping;
+    state.ship.clearanceM = motion.clearanceM ?? null;
+    state.lastContact = lastContact;
     state.ship.waypoint = waypoint;
     state.ship.autopilot = autopilotInfo;
     state.ship.elevationAhead = world.query.elevationAt(
@@ -349,7 +399,7 @@ export async function startLab(
       speedMs: motion.speedMs,
       lightsOn: environment.isDark,
     });
-    traffic.update(ctx, environment.environment.wind, environment.isDark);
+    traffic.update(ctx, environment.environment.wind, environment.isDark, sim.interpolation);
     environment.update(ctx);
     ocean.update(ctx);
     world.update(ctx);
@@ -399,6 +449,7 @@ export async function startLab(
     resetShip() {
       sim.reset(spawnState());
       helm.sails = 'reefed';
+      clearContacts();
       buoyancy.reset();
       ocean.resetWakes();
       waypoint = null;
@@ -431,7 +482,7 @@ export async function startLab(
       rig.orbitOffset = rad;
     },
     setPose(p) {
-      if (!navigable(p.pos)) {
+      if (!navigable(p.pos, p.headingRad)) {
         throw new RangeError(`(${p.pos.x}, ${p.pos.z}) is outside the region or not navigable water`);
       }
       sim.reset({
@@ -443,6 +494,7 @@ export async function startLab(
         sailFill: 0,
         grounded: false,
       });
+      clearContacts();
       buoyancy.reset();
       ocean.resetWakes();
       rig.snap();

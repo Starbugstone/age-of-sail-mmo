@@ -41,6 +41,7 @@ Defined in [`frontend/packages/contracts/src/model.ts`](../frontend/packages/con
 - +x east, +z north, +y up. Headings clockwise from north. Wind direction is where the wind comes from.
 - Ship-local axes: +x starboard, +y up, +z bow; design waterline at y = 0.
 - glTF exports: metres, +Y up, ship bow along glTF +Z, origin at the waterline amidships.
+- Hull support, draft, contact and depth-dependent wave equations are documented in [ship physics](ship-physics.md).
 - Rendered pose = logical horizontal motion + cosmetic heave/pitch/roll. Visual quality never changes speed, grounding or position.
 
 ## Sound

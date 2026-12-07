@@ -12,7 +12,15 @@ import {
 import type { SessionSummary } from './frameStats';
 import { degToRad, type LabStartParams } from './testParams';
 
+export interface ContactEvent {
+  sequence: number;
+  timeSec: number;
+  kind: 'grounding' | 'scrape' | 'refloat' | 'collision';
+  otherId?: string;
+}
+
 export interface LabState {
+  lastContact: ContactEvent | null;
   ready: boolean;
   error: string | null;
   quality: QualityPreset;
@@ -26,6 +34,8 @@ export interface LabState {
     speedMs: number;
     sails: SailPlan;
     grounded: boolean;
+    clearanceM: number | null;
+    scraping: boolean;
     waypoint: Vec2 | null;
     autopilot: { distanceM: number; mustTack: boolean } | null;
     /** Terrain elevation 80 m ahead; > -4 means shoal water ahead. */
@@ -69,6 +79,7 @@ export interface LabState {
 export function createLabState(params: LabStartParams = {}, paramWarnings: readonly string[] = []): LabState {
   return reactive<LabState>({
     ready: false,
+    lastContact: null,
     error: null,
     quality: params.quality ?? 'medium',
     reducedMotion: params.reducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -86,6 +97,8 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       speedMs: 0,
       sails: 'reefed',
       grounded: false,
+      clearanceM: null,
+      scraping: false,
       waypoint: null,
       autopilot: null,
       elevationAhead: -50,

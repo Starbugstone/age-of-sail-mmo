@@ -1,3 +1,6 @@
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { PhaseAtlas } from './dispersion';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -47,6 +50,9 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'gridCentre',
         'waveK',
         'waveSeconds',
+        'amplitudeSum',
+        'phaseBounds',
+        'nodeAligned',
         'waveA',
         ...skyUniforms,
         'shoreBounds',
@@ -56,7 +62,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'detail',
         'windStrength',
       ],
-      samplers: ['shoreMap', 'detailMap', 'wakeMap', 'clouds'],
+      samplers: ['phaseMap', 'shoreMap', 'detailMap', 'wakeMap', 'clouds'],
     },
   );
   water.material = material;
@@ -75,6 +81,18 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   const region = { x: 1e8, y: 1e8, z: 1, w: 1 },
     centre = { x: 0, y: 0 },
     wind = { x: 0, y: 0 };
+  const zeroPhase = RawTexture.CreateRGBATexture(
+    new Float32Array(12),
+    1,
+    3,
+    scene,
+    false,
+    false,
+    Texture.NEAREST_SAMPLINGMODE,
+    Constants.TEXTURETYPE_FLOAT,
+  );
+  let phaseTexture: RawTexture | undefined;
+  material.setTexture('phaseMap', zeroPhase).setVector4('phaseBounds', region);
   let fallback: ReturnType<typeof sampleShore> | undefined;
   let quality: QualityPreset = 'medium';
   function meshQuality(q: QualityPreset) {
@@ -111,7 +129,31 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       region.y = b?.minZ ?? 1e8;
       region.z = b ? 1 / (b.maxX - b.minX) : 1;
       region.w = b ? 1 / (b.maxZ - b.minZ) : 1;
-      material.setTexture('shoreMap', shore?.elevationTexture ?? wakes.texture);
+      phaseTexture?.dispose();
+      phaseTexture = undefined;
+      const elevationAt = shore?.elevationAt;
+      waves.depthAt =
+        b && elevationAt
+          ? (x, z) => (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ ? 80 : -elevationAt(x, z))
+          : undefined;
+      waves.atlas = b && waves.depthAt ? new PhaseAtlas(b, waves.depthAt) : undefined;
+      if (waves.atlas) {
+        const { data, size } = waves.atlas;
+        phaseTexture = RawTexture.CreateRGBATexture(
+          data,
+          size,
+          data.length / (4 * size),
+          scene,
+          false,
+          false,
+          Texture.NEAREST_SAMPLINGMODE,
+          Constants.TEXTURETYPE_FLOAT,
+        );
+      }
+      material
+        .setTexture('phaseMap', phaseTexture ?? zeroPhase)
+        .setFloat('nodeAligned', shore?.nodeAligned ? 1 : 0)
+        .setTexture('shoreMap', shore?.elevationTexture ?? wakes.texture);
     },
     setFallbackShore(query) {
       this.setShore(null);
@@ -149,6 +191,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       wind.y = -Math.cos(climate.windFromRad);
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
       material
+        .setFloat('amplitudeSum', waves.amplitudeSum)
         .setFloat('waveSeconds', waves.shaderTime(ctx.timeSec))
         .setVector2('gridCentre', centre)
         .setVector4('wakeBounds', wakes.bounds)
@@ -180,6 +223,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       water.dispose();
       material.dispose();
       detail.dispose();
+      phaseTexture?.dispose();
+      zeroPhase.dispose();
       if (!shared) optics.cloudMap.dispose();
       wakes.dispose();
       fallback?.elevationTexture.dispose();

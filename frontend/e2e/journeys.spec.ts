@@ -6,6 +6,7 @@ import type { Page } from '@playwright/test';
 import type { LabProfile } from '../apps/ocean-lab/src/profile';
 import { SAILING_SOUNDS } from '../packages/audio/src/sounds';
 import {
+  type LabHook,
   approachPose,
   canvasHasColourNear,
   expect,
@@ -145,30 +146,43 @@ test('approach land: shoal warning, never on land, aground, then sail clear', as
   await lab(page, 'setPose', { x: approach.start.x, z: approach.start.z, headingDeg: approach.headingDeg, speedKn: 5 });
   const draft = (await lab(page, 'region')).draftM;
 
-  let sawShoal = false;
-  let pose = await lab(page, 'pose');
-  for (let i = 0; i < 200 && !pose.grounded; i++) {
-    pose = await lab(page, 'step', 2);
-    expect(pose.elevationM, 'the ship never stands on land or in water shallower than its draft').toBeLessThanOrEqual(
-      -draft,
-    );
-    await lab(page, 'nextFrames', 1);
-    const warning = (await page.locator('.warning').allTextContents()).join(' ');
-    if (warning.includes('Shoal water ahead')) sawShoal = true;
-  }
-  expect(sawShoal, '"Shoal water ahead" shown before grounding').toBe(true);
-  expect(pose.grounded, 'ship grounds instead of sailing onto land').toBe(true);
-  expect(pose.speedKn).toBe(0);
+  const arrival = await page.evaluate(async (draft) => {
+    const api = (window as unknown as { __aosLab: LabHook }).__aosLab.control;
+    let sawShoal = false,
+      maxBow = -Infinity,
+      maxCentre = -Infinity,
+      pose = api.pose();
+    for (let i = 0; i < 720 && !pose.grounded; i++) {
+      pose = api.step(1);
+      const h = (pose.headingDeg * Math.PI) / 180;
+      maxBow = Math.max(maxBow, api.elevationAt(pose.x + 15 * Math.sin(h), pose.z + 15 * Math.cos(h)));
+      maxCentre = Math.max(maxCentre, pose.elevationM);
+      await Promise.resolve(); // Let Vue publish this tick's warning before taking the next one.
+      sawShoal ||= !pose.grounded && !!document.querySelector('.warning')?.textContent?.includes('Shoal water ahead');
+      if (maxBow > -draft + 1e-6) break;
+    }
+    return { pose, sawShoal, maxBow, maxCentre };
+  }, draft);
+  expect(arrival.maxBow, 'bow clears the bed along the approach').toBeLessThanOrEqual(-draft + 1e-6);
+  expect(arrival.maxCentre).toBeLessThanOrEqual(-draft);
+  expect(arrival.sawShoal, 'shoal warning before grounding').toBe(true);
+  expect(arrival.pose.grounded).toBe(true);
+  expect(arrival.pose.speedKn).toBe(0);
   await expect(page.getByText('Aground — turn away from the shore')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('aground.png') });
 
-  // Hard to starboard: the ship pivots slowly while aground, floats free, and keeps the helm over until
-  // the bow points clear of the shoal edge (centring the rudder the instant she floats would run along it).
+  // The footprint can scrape along the coast even after the first refloat. Hold the helm
+  // until the ship actually points back towards the approach water.
   await lab(page, 'setHelm', { rudder: 1 });
-  for (let i = 0; i < 20 && pose.grounded; i++) pose = await lab(page, 'step', 30);
-  pose = await lab(page, 'step', 45);
+  await page.evaluate((inbound) => {
+    const api = (window as unknown as { __aosLab: LabHook }).__aosLab.control;
+    for (let i = 0; i < 240; i++) {
+      const turned = (api.step(2).headingDeg - inbound + 360) % 360;
+      if (turned > 160 && turned < 220) break;
+    }
+  }, approach.headingDeg);
   await lab(page, 'setHelm', { rudder: 0 });
-  pose = await lab(page, 'step', 60);
+  const pose = await lab(page, 'step', 60);
   expect(pose.grounded, 'ship can turn away and sail off a lee shore').toBe(false);
   expect(pose.speedKn).toBeGreaterThan(0.5);
 });
@@ -411,4 +425,47 @@ test('sound fallback: undecodable recordings leave the synthesised voices and no
   // The lab keeps running: simulation advances and frames render.
   await lab(page, 'step', 5);
   await lab(page, 'nextFrames', 3);
+});
+
+test('traffic contact: meet the trader bow to bow', async ({ page }) => {
+  await openLab(page, { paused: 1, quality: 'low', sails: 'full' });
+  const npc = (await labState(page)).traffic[0]!;
+  const dx = Math.sin(npc.headingRad),
+    dz = Math.cos(npc.headingRad);
+  await lab(page, 'setPose', {
+    x: npc.pos.x + dx * 45,
+    z: npc.pos.z + dz * 45,
+    headingDeg: ((npc.headingRad * 180) / Math.PI + 540) % 360,
+    speedKn: 10,
+  });
+  const pose = await lab(page, 'step', 3);
+  const event = (await labState(page)).lastContact;
+  expect(event).toMatchObject({ kind: 'collision', otherId: npc.id });
+  expect(pose.speedKn).toBeLessThan(3);
+  expect(pose.grounded).toBe(false);
+});
+
+test('shallow water reduces speed with the same wind, heading and initial way', async ({ page }) => {
+  await openLab(page, { paused: 1, quality: 'low', sails: 'full', windKn: 15 });
+  const a = await approachPose(page, 'wild-shore', 700);
+  const heading = (a.headingDeg + 180) % 360,
+    r = (heading * Math.PI) / 180;
+  await lab(page, 'setEnvironment', { windFromDeg: (heading + 90) % 360 });
+  const draft = (await lab(page, 'region')).draftM;
+  let found = false;
+  for (let offset = 16; offset < 180; offset += 2) {
+    const x = a.landfall.x + Math.sin(r) * offset,
+      z = a.landfall.z + Math.cos(r) * offset;
+    const sternDepth = -(await lab(page, 'elevationAt', x - 15 * Math.sin(r), z - 15 * Math.cos(r)));
+    if (sternDepth < draft + 0.3 || sternDepth > draft + 2) continue;
+    await lab(page, 'setPose', { x, z, headingDeg: heading, speedKn: 5 });
+    found = true;
+    break;
+  }
+  expect(found).toBe(true);
+  const shallow = await lab(page, 'step', 4);
+  expect(shallow.grounded).toBe(false);
+  await lab(page, 'setPose', { x: a.start.x, z: a.start.z, headingDeg: heading, speedKn: 5 });
+  const deep = await lab(page, 'step', 4);
+  expect(deep.speedKn - shallow.speedKn).toBeGreaterThan(0.1);
 });

@@ -162,3 +162,71 @@ function sheetHtml(
 <body><h1>Ocean lab (left) vs concept art (right) — ${esc(SHA)} — concept images are targets, not engine captures</h1>
 <main>${blocks}</main></body></html>`;
 }
+
+test('ship physics comparison sheet', async ({ page }) => {
+  await mkdir(SHEETS, { recursive: true });
+  await page.setViewportSize({ width: 840, height: 472 });
+  await openLab(page, { paused: 1, hud: 0, zoom: 0.22, orbit: 42, quality: 'medium', hour: 16, t: 40, sails: 'full' });
+  const approach = await approachPose(page, 'wild-shore', 700);
+  const heading = approach.headingDeg,
+    r = (heading * Math.PI) / 180;
+  const rows = [
+    {
+      label: 'Shore approach',
+      near: true,
+      pairs: [
+        ['breeze', 0.5],
+        ['storm', 0.5],
+      ],
+    },
+    {
+      label: 'Open water',
+      near: false,
+      pairs: [
+        ['calm', 0.5],
+        ['storm', 0.5],
+      ],
+    },
+    {
+      label: 'Cargo at the same wave phase',
+      near: false,
+      pairs: [
+        ['breeze', 0],
+        ['breeze', 1],
+      ],
+    },
+  ] as const;
+  const images: string[] = [];
+  for (const row of rows)
+    for (const [sea, load] of row.pairs) {
+      // Restart at the same epoch for each panel; route and waves have deterministic seeds.
+      await openLab(page, {
+        paused: 1,
+        hud: 0,
+        zoom: 0.22,
+        orbit: 42,
+        quality: 'medium',
+        hour: 16,
+        t: 40,
+        sails: 'full',
+        sea,
+        load,
+      });
+      const x = row.near ? approach.landfall.x - 65 * Math.sin(r) : approach.start.x;
+      const z = row.near ? approach.landfall.z - 65 * Math.cos(r) : approach.start.z;
+      await lab(page, 'setPose', { x, z, headingDeg: heading, speedKn: 4 });
+      await lab(page, 'step', 4);
+      await lab(page, 'nextFrames', 2);
+      const png = await page.locator('#renderCanvas').screenshot();
+      images.push(
+        `<figure><img src="data:image/png;base64,${png.toString('base64')}"><figcaption>${row.label} · ${sea} · ${load * 100}% cargo</figcaption></figure>`,
+      );
+    }
+  await page.goto('about:blank');
+  await page.setViewportSize({ width: 1280, height: 1150 });
+  await page.setContent(
+    `<style>*{box-sizing:border-box}body{margin:0;padding:16px;background:#13252b;color:white;font:18px system-ui;display:grid;grid-template-columns:1fr 1fr;gap:12px}figure{margin:0}img{width:100%;display:block}figcaption{padding:5px 0}</style>${images.join('')}`,
+  );
+  await page.evaluate(() => Promise.all(Array.from(document.images, (i) => i.decode())));
+  await page.screenshot({ path: path.join(SHEETS, 'ship-physics.png'), fullPage: true });
+});

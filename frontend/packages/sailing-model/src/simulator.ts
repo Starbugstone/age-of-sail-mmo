@@ -22,14 +22,23 @@ export class LocalShipSimulator implements ShipMotionSource {
   }
 
   /** Advance by render dt; long frames catch up at most MAX_STEPS_PER_ADVANCE steps (the rest is dropped). */
-  advance(dtSec: number, input: HelmInput, cond: SailingConditions): void {
+  advance(dtSec: number, input: HelmInput, cond: SailingConditions, afterStep?: () => void): void {
     this.accumulator = Math.min(this.accumulator + dtSec, FIXED_STEP_SEC * MAX_STEPS_PER_ADVANCE);
     while (this.accumulator >= FIXED_STEP_SEC) {
       this.prev = this.curr;
       this.curr = stepShip(this.curr, input, cond, FIXED_STEP_SEC);
+      afterStep?.();
       this.accumulator -= FIXED_STEP_SEC;
     }
     this.alpha = this.accumulator / FIXED_STEP_SEC;
+  }
+
+  applyContact(state: ShipMotionState): void {
+    this.curr = state;
+  }
+
+  get interpolation(): number {
+    return this.alpha;
   }
 
   /** Latest fixed-step state (what a server would validate). */
@@ -38,8 +47,7 @@ export class LocalShipSimulator implements ShipMotionSource {
   }
 
   /** Interpolated state for rendering. */
-  current(): ShipMotionState {
-    const a = this.alpha;
+  current(a = this.alpha): ShipMotionState {
     const p = this.prev;
     const c = this.curr;
     return {
