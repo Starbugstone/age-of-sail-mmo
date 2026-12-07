@@ -28,13 +28,18 @@ export const LIMITS = {
   timeSec: [0, 1_000_000],
   /** Longest single `step()`; longer runs are a loop of steps in the test. */
   stepSec: [0, 600],
+  gustFactor: [0.85, 1.2],
   rudder: [-1, 1],
   frames: [1, 600],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export type LimitName = keyof typeof LIMITS;
 
+export const GUST_MODES = ['cosmetic', 'gameplay'] as const;
+export type GustMode = (typeof GUST_MODES)[number];
+
 export interface LabStartParams {
+  gusts?: GustMode;
   hull?: string;
   trafficLoad?: number;
   quality?: QualityPreset;
@@ -87,7 +92,15 @@ const BOOLEAN: ReadonlyArray<readonly [string, KeysOfType<boolean>]> = [
   ['diag', 'diagnostics'],
   ['hud', 'hud'],
 ];
-const KNOWN = new Set(['hull', 'quality', 'sea', 'sails', ...NUMERIC.map((n) => n[0]), ...BOOLEAN.map((b) => b[0])]);
+const KNOWN = new Set([
+  'gusts',
+  'hull',
+  'quality',
+  'sea',
+  'sails',
+  ...NUMERIC.map((n) => n[0]),
+  ...BOOLEAN.map((b) => b[0]),
+]);
 
 function oneOf<T extends string>(allowed: readonly T[], value: string): T | undefined {
   return (allowed as readonly string[]).includes(value) ? (value as T) : undefined;
@@ -108,6 +121,8 @@ export function parseLabParams(search: URLSearchParams): ParsedLabParams {
     if (value === undefined) warnings.push(`${name}="${raw}" ignored: expected ${allowed.join('|')}`);
     return value;
   };
+  const gusts = enumParam('gusts', GUST_MODES);
+  if (gusts) params.gusts = gusts;
   const hull = enumParam('hull', ['hero-merchant', 'lateen-coaster', 'three-mast-trader']);
   if (hull) params.hull = hull;
   const quality = enumParam('quality', QUALITY_PRESETS);

@@ -55,6 +55,30 @@ export function currentDraft(hull: HullDefinition, loadFraction: number): number
   return draftAtCargoMass(hull, hull.cargoCapacityKg * clamp(loadFraction, 0, 1));
 }
 
+export function polarNoGoHalfAngle(polar: HullDefinition['polar']): number {
+  const first = polar.speedFactor.findIndex((factor) => factor > 0);
+  return first === -1 ? Math.PI : ((polar.twaDeg[first - 1] ?? 0) * Math.PI) / 180;
+}
+
+/** Deep-water equilibrium for the given polar factor. Step and tack recovery share this target. */
+export function passageTarget(cond: SailingConditions, sails: HelmInput['sails'], polar: number): number {
+  const { hull, wind } = cond;
+  const massRatio = 1 + (clamp(cond.loadFraction, 0, 1) * hull.cargoCapacityKg) / hull.massEmptyKg;
+  const gale = clamp((wind.speedMs - 12) / 10, 0, 1);
+  const efficiency = sails === 'full' ? 1 - 0.48 * gale : 1 - 0.12 * gale;
+  return (
+    (weather.passageSpeedFactor[cond.seaState ?? 'breeze'] *
+      efficiency *
+      Math.min(hull.maxSpeedMs, polar * wind.speedMs * SAIL_POWER[sails])) /
+    Math.pow(massRatio, 0.22)
+  );
+}
+
+function smoothWeight(value: number): number {
+  const u = clamp(value, 0, 1);
+  return u * u * (3 - 2 * u);
+}
+
 /** Advance one fixed step. Deterministic for identical inputs. */
 export function stepShip(
   state: ShipMotionState,
@@ -66,31 +90,30 @@ export function stepShip(
   const load = clamp(cond.loadFraction, 0, 1);
   const twa = trueWindAngle(state.headingRad, wind);
   const polar = polarFactor(hull, twa);
-  const area = SAIL_POWER[input.sails];
-  const fillTarget = area * clamp(polar / 0.22, 0, 1);
+  const fillTarget = SAIL_POWER[input.sails] * clamp(polar / 0.22, 0, 1);
   const fill = state.sailFill + (fillTarget - state.sailFill) * -Math.expm1(-dtSec / 1.8);
   const massRatio = 1 + (load * hull.cargoCapacityKg) / hull.massEmptyKg;
-  const gale = clamp((wind.speedMs - 12) / 10, 0, 1);
-  const efficiency = input.sails === 'full' ? 1 - 0.48 * gale : 1 - 0.12 * gale;
-
-  // Target speed from polar, sail plan and cargo. Heavier ships are a little slower and much lazier.
-  const seaSpeed = weather.passageSpeedFactor[cond.seaState ?? 'breeze'];
   const draft = currentDraft(hull, load);
   const depth = cond.world ? shallowest(cond.world, hull, state.pos, state.headingRad).depth : Infinity;
   const clearance = depth - draft - squatAt(state.speedMs, depth, draft);
   const shoalFactor = 0.32 + 0.68 * clamp(clearance / (2 * draft), 0, 1);
-  const target =
-    shoalFactor *
-    seaSpeed *
-    ((Math.min(hull.maxSpeedMs, polar * wind.speedMs * area) * efficiency) / Math.pow(massRatio, 0.22));
+  const target = shoalFactor * passageTarget(cond, input.sails, polar);
   const tau = hull.accelTimeSec * (1 + 0.65 * (massRatio - 1)) * (target < state.speedMs ? 1.2 : 1);
   let speed = state.speedMs + (target - state.speedMs) * (1 - Math.exp(-dtSec / tau));
 
   if (clearance < 0.12) speed *= Math.exp(-dtSec * 0.8);
 
   // Rudder authority grows with speed; a little steerage way remains when nearly stopped.
-  const authority = clamp((state.grounded || state.scraping ? 0.32 : 0.04) + speed / (0.49 * hull.maxSpeedMs), 0, 1);
-  const yawTarget = (clamp(input.rudder, -1, 1) * hull.maxYawRateRadS * authority) / (1 + 0.27 * load);
+  const edge = polarNoGoHalfAngle(hull.polar);
+  const touching = state.grounded || state.scraping;
+  const recovery = touching ? 0 : smoothWeight((edge - twa) / (Math.PI / 180)) * smoothWeight(1 - speed / 0.8);
+  const floor = touching ? 0.32 : 0.04 + 0.18 * recovery;
+  const authority = clamp(floor + speed / (0.49 * hull.maxSpeedMs), 0, 1);
+  // Hulls have different sectors and cruising yaw rates. Calibrate stalled turning by
+  // sector width, so even the trader can bear away on a laden helm without adding drive.
+  const recoveryYaw = edge / (0.22 * 36);
+  const yawScale = hull.maxYawRateRadS + recovery * (recoveryYaw - hull.maxYawRateRadS);
+  const yawTarget = (clamp(input.rudder, -1, 1) * yawScale * authority) / (1 + 0.27 * load);
   const maxDeltaYaw = (hull.yawAccelRadS2 / (1 + 0.32 * load)) * dtSec;
   const yawRate = state.yawRateRadS + clamp(yawTarget - state.yawRateRadS, -maxDeltaYaw, maxDeltaYaw);
   const heading = wrapAngle(state.headingRad + yawRate * dtSec);

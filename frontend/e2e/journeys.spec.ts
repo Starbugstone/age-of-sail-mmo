@@ -199,6 +199,7 @@ test.describe('HiDPI chart', () => {
 
   test('waypoints: click the minimap and the chart; the ship marker shows on both', async ({ page }) => {
     await openLab(page, { paused: 1, quality: 'low' });
+    await lab(page, 'setHelm', { sails: 'full' });
     const start = await lab(page, 'pose');
 
     // Minimap: north up, ship at the centre, 3200 m across (LabHud.vue minimapView).
@@ -262,7 +263,6 @@ test.describe('HiDPI chart', () => {
     await expect(page.getByRole('dialog', { name: 'Nautical chart' })).toBeHidden();
 
     // The autopilot steers towards the chart waypoint.
-    await lab(page, 'setHelm', { sails: 'full' });
     const d0 = Math.hypot(start.x - target.x, start.z - target.z);
     await lab(page, 'step', 180);
     s = await labState(page);

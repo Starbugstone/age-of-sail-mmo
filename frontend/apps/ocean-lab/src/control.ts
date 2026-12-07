@@ -14,6 +14,7 @@ import { buildProfile, type LabProfile } from './profile';
 import type { LabState } from './state';
 import type { FrameSummary, SessionSummary } from './frameStats';
 import {
+  GUST_MODES,
   QUALITY_PRESETS,
   SAIL_PLANS,
   SEA_STATES,
@@ -60,6 +61,8 @@ export interface LabEnvironmentRequest {
 
 export interface LabControl {
   readonly version: 1;
+  setGustMode(mode: string): void;
+  setGustOverride(factor: number | null): void;
   setZoom(zoom: number): void;
   setOrbit(deg: number): void;
   setEnvironment(env: LabEnvironmentRequest): void;
@@ -117,6 +120,13 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
 
   return {
     version: 1,
+    setGustMode(mode) {
+      need();
+      state.gusts = requireOneOf('gusts', mode, GUST_MODES);
+    },
+    setGustOverride(factor) {
+      need().setGustOverride(factor === null ? null : requireNumber('gust override', factor, 'gustFactor'));
+    },
     setZoom(zoom) {
       need().setZoom(requireNumber('zoom', zoom, 'zoom'));
     },

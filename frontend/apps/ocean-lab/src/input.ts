@@ -41,6 +41,7 @@ export class HelmKeyboard {
     target: Window,
     onAction: (action: Action) => void,
     private readonly acceptsHelm: () => boolean,
+    onManual?: () => void,
   ) {
     const { signal } = this.listeners;
     target.addEventListener(
@@ -59,9 +60,11 @@ export class HelmKeyboard {
         const step = SAIL_KEYS.get(event.code);
         if (step !== undefined) {
           event.preventDefault();
+          onManual?.();
           if (!event.repeat) this.sails = adjacentSailPlan(this.sails, step);
         } else if (STEERING_KEYS.has(event.code)) {
           event.preventDefault();
+          onManual?.();
           this.held.add(event.code);
         }
       },
