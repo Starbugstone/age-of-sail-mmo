@@ -111,8 +111,15 @@ export function drawChart(
     ctx.fillStyle = CHART_COLOURS.ink;
     ctx.font = `italic ${Math.max(11, Math.round(w / 55))}px Georgia, 'Times New Roman', serif`;
     ctx.textAlign = 'center';
-    for (const place of chart.places) {
+    const lineHeight = Math.max(11, Math.round(w / 55));
+    const anchors = chart.places.map((place) => {
       const c = worldToCanvas(place.pos, view, w, h);
+      return { x: c.x, y: c.y, width: ctx.measureText(place.name).width };
+    });
+    const spots = placeLabels(anchors, lineHeight);
+    for (let i = 0; i < chart.places.length; i++) {
+      const place = chart.places[i]!;
+      const c = spots[i]!;
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(242,226,189,.9)';
       ctx.lineJoin = 'round';
@@ -123,6 +130,32 @@ export function drawChart(
 
   for (const m of markers) drawMarker(ctx, m, view, w, h);
   ctx.restore();
+}
+
+/**
+ * Keep place names apart on a small sheet (a phone chart at "Fit region" put two names on one
+ * line). Greedy and stable: each name keeps its anchor when free, otherwise it takes the nearest
+ * free line below or above. Positions are text baselines with centred alignment, in CSS pixels.
+ */
+export function placeLabels(
+  anchors: ReadonlyArray<{ readonly x: number; readonly y: number; readonly width: number }>,
+  lineHeight: number,
+): Array<{ x: number; y: number }> {
+  const placed: Array<{ x: number; y: number; half: number }> = [];
+  const gap = 4;
+  const clear = (x: number, y: number, half: number) =>
+    placed.every((p) => Math.abs(p.x - x) >= p.half + half + gap || Math.abs(p.y - y) >= lineHeight);
+  return anchors.map((a) => {
+    const half = a.width / 2;
+    let y = a.y;
+    for (const lines of [0, 1, -1, 2, -2]) {
+      y = a.y + lines * lineHeight * 1.15;
+      if (clear(a.x, y, half)) break;
+      y = a.y;
+    }
+    placed.push({ x: a.x, y, half });
+    return { x: a.x, y };
+  });
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, b: Bounds2, view: ChartView, w: number, h: number): void {
