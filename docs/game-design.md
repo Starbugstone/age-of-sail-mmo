@@ -6,6 +6,7 @@
 2. The ocean is a social space. Players can see ships, names, headings and local chat; ports contain walkable spaces with actual nearby avatars. NPCs are clearly distinguishable from players.
 3. Progression unlocks capability: larger cargo holds, range, speed, seaworthiness, crew and equipment permit new routes. No arbitrary level lock is necessary if physical constraints and supplies already explain the challenge.
 4. A persistent world does not require continuous simulation. State is advanced using server timestamps as needed.
+5. The sea must be enjoyable in its own right: sailing should feel weighty, beautiful and responsive, with weather, wind, rigging, cargo and ship characteristics influencing route decisions. Prefer accessible arcade-simulation over hardcore sail management.
 
 ## Core loop
 
@@ -15,7 +16,9 @@ Check known port prices and stock → plan route and provisions → buy cargo �
 
 Begin in a compact fictionalised Mediterranean inspired by historical geography. Three walkable ports (provisionally Athens, Alexandria, Genoa), one ocean scene, a resource-gathering area outside one port and eventually one NPC encounter zone. Later add Marseille, Barcelona, Venice, Constantinople, Gibraltar, Atlantic islands, West Africa and Caribbean routes. Exact historical dates, trade goods and port names remain design choices; the alpha economy need not claim historical accuracy. Treat colonial history and cultures thoughtfully when expanding.
 
-World coordinates are separate from rendered scene scale. Ships on the ocean use logical two-dimensional coordinates; port scenes use local coordinates and approved walkable paths. Docks are authoritative transitions between sea and land. Visuals use low-poly stylised models, a readable elevated camera, water shaders and lightweight animations. The browser handles the rendering; the host never renders 3D.
+World coordinates are separate from rendered scene scale. Ships on the ocean use logical two-dimensional coordinates; port scenes use local coordinates and approved walkable paths. Docks are authoritative transitions between sea and land. The approved art direction is painterly maritime realism: immersive sea views, authentic-looking ship silhouettes and rigging, richly lit stylised water, and compact miniature-like walkable port scenes with readable landmarks. Use simplified, carefully shaped geometry and authored materials rather than photorealistic assets or a generic flat-shaded look. A smoothly zoomable, stabilised chase/orbit camera connects immersive sailing to tactical views, with a separate illustrated nautical chart for navigation and trade. The browser handles rendering and cosmetic buoyancy; the host never renders 3D. See [art direction and sailing](art-and-sailing.md) for the visual language, ocean laboratory and detailed technical design.
+
+Ship handling uses ship-specific wind polar curves, acceleration, drag, turning inertia and cargo effects. Wind and weather should influence journey duration and route profitability without making trading inaccessible to casual players. Reefing/automatic sail trim and waypoint assistance can simplify control; precise manual rigging is not an alpha dependency. Sea-state visuals, pitch, roll, heave, wake and audio communicate conditions, while movement and any gameplay-relevant consequences are server-validated.
 
 ## Alpha content targets (proposed)
 
