@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import type { LabProfile } from '../apps/ocean-lab/src/profile';
+import { SAILING_SOUNDS } from '../packages/audio/src/sounds';
 import {
   approachPose,
   canvasHasColourNear,
@@ -324,4 +325,88 @@ test('profile export: diagnostics downloads a complete profile JSON', async ({ p
   expect(profile.manual).toEqual({ cpu: '', gpu: '', os: '', browserVersion: '', notes: '' });
   await page.getByTestId('profile-copy').click();
   await expect(page.locator('.profile-status')).toHaveText(/copied|Clipboard unavailable/);
+});
+
+test('sound: every recording decodes, loads after the first gesture and is credited', async ({ page }) => {
+  await openLab(page, { diag: 1, quality: 'low' });
+
+  // Decode every manifest file with an OfflineAudioContext: no audio device needed.
+  const files = SAILING_SOUNDS.map((s) => s.file);
+  const decoded = await page.evaluate(async (names) => {
+    const ctx = new OfflineAudioContext(2, 44100, 44100);
+    const out: { file: string; status: number; duration: number; peak: number; error?: string }[] = [];
+    for (const file of names) {
+      const r = await fetch(`./assets/audio/${file}`);
+      try {
+        const b = await ctx.decodeAudioData(await r.arrayBuffer());
+        let peak = 0;
+        for (let c = 0; c < b.numberOfChannels; c++) {
+          for (const v of b.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+        }
+        out.push({ file, status: r.status, duration: b.duration, peak });
+      } catch (e) {
+        out.push({ file, status: r.status, duration: 0, peak: 0, error: String(e) });
+      }
+    }
+    return out;
+  }, files);
+  for (const d of decoded) {
+    const s = SAILING_SOUNDS.find((x) => x.file === d.file)!;
+    expect(d.status, d.file).toBe(200);
+    expect(d.error, d.file).toBeUndefined();
+    expect(d.peak, `${d.file} is not silent`).toBeGreaterThan(0.02);
+    expect(d.peak, `${d.file} does not clip`).toBeLessThanOrEqual(1);
+    if (s.seamSec && s.trim) {
+      // Loop length = trimmed span minus the seam folded into the head (MP3 padding: < 0.1 s).
+      expect(Math.abs(d.duration - (s.trim.duration - s.seamSec)), d.file).toBeLessThan(0.1);
+    } else {
+      expect(d.duration, d.file).toBeGreaterThan(0.3);
+    }
+  }
+  test.info().annotations.push({
+    type: 'decoded',
+    description: decoded.map((d) => `${d.file} ${d.duration.toFixed(2)} s peak ${d.peak.toFixed(2)}`).join(', '),
+  });
+
+  // The first gesture starts sound and loads the recordings (synth fallback until then).
+  await expect(page.getByTestId('diag-audio')).toContainText('starts with your first click');
+  await page.getByTestId('diag-ambient').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect
+    .poll(async () => (await labState(page)).audio.recordings, { timeout: 30_000 })
+    .toMatch(/^(ready|partial|failed)$/);
+  const audio = (await labState(page)).audio;
+  expect(audio.recordings).toBe('ready');
+  expect(audio.loaded).toBe(SAILING_SOUNDS.length);
+  expect(audio.ambient).toBeCloseTo(0.95, 5);
+
+  // Credits: one dialog generated from the manifest, every file listed with its source link.
+  await page.getByTestId('sound-credits-open').click();
+  const dialog = page.getByTestId('sound-credits');
+  await expect(dialog).toBeVisible();
+  for (const s of SAILING_SOUNDS) await expect(dialog).toContainText(s.file);
+  const links = await dialog.locator('a[href^="https://freesound.org/"]').count();
+  expect(links).toBe(new Set(SAILING_SOUNDS.map((s) => s.source)).size);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test('sound fallback: undecodable recordings leave the synthesised voices and no error', async ({ page }) => {
+  // Serve garbage for every recording: fetch succeeds, decodeAudioData rejects.
+  await page.route('**/assets/audio/*.mp3', (route) =>
+    route.fulfill({ status: 200, contentType: 'audio/mpeg', body: 'not audio' }),
+  );
+  const warnings: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'warning' && m.text().includes('sea audio')) warnings.push(m.text());
+  });
+  await openLab(page, { diag: 1, quality: 'low' });
+  await page.getByTestId('diag-effects').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => (await labState(page)).audio.recordings, { timeout: 30_000 }).toBe('failed');
+  await expect(page.getByTestId('diag-audio')).toContainText('synthesised fallback');
+  expect(warnings.length).toBe(SAILING_SOUNDS.length);
+  // The lab keeps running: simulation advances and frames render.
+  await lab(page, 'step', 5);
+  await lab(page, 'nextFrames', 3);
 });

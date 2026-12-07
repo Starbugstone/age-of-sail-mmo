@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { soundCredits, type AudioBus } from '@aos/audio';
 import { METRES_PER_NM, msToKnots, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
 import { ChartCanvas, CompassRose, type ChartMarker } from '@aos/ui';
 import type { LabHandle } from './lab';
@@ -56,6 +57,31 @@ const setWindSpeed = (e: Event): void =>
 const setLoad = (e: Event): void => props.lab()?.setLoad(Number((e.target as HTMLInputElement).value));
 const setVolume = (e: Event): void => props.lab()?.setVolume(Number((e.target as HTMLInputElement).value));
 const toggleMute = (): void => props.lab()?.setMuted(!s.audio.muted);
+const setBus =
+  (bus: AudioBus) =>
+  (e: Event): void =>
+    props.lab()?.setBusVolume(bus, Number((e.target as HTMLInputElement).value));
+const setAmbient = setBus('ambient');
+const setEffects = setBus('effects');
+const recordingsLabel = computed(() => {
+  const a = s.audio;
+  switch (a.recordings) {
+    case 'off':
+      return 'starts with your first click or key';
+    case 'loading':
+      return `loading ${a.loaded}/${a.total}`;
+    case 'ready':
+      return `${a.loaded} recordings`;
+    case 'partial':
+      return `${a.loaded}/${a.total} recordings, synthesised fallback for the rest`;
+    case 'failed':
+      return 'recordings unavailable, synthesised fallback';
+  }
+  return '';
+});
+// One data file (packages/audio/src/sounds.ts) feeds this list, the prepare script and the docs check.
+const credits = soundCredits();
+const creditsOpen = ref(false);
 const setReduced = (e: Event): void => props.lab()?.setReducedMotion((e.target as HTMLInputElement).checked);
 const ms = (v: number): string => v.toFixed(1);
 
@@ -253,6 +279,30 @@ const resetStats = (): void => {
           >Sound volume {{ Math.round(s.audio.volume * 100) }}%
           <input type="range" min="0" max="1" step="0.05" :value="s.audio.volume" @input="setVolume"
         /></label>
+        <label
+          >Ambience {{ Math.round(s.audio.ambient * 100) }}%
+          <input
+            data-testid="diag-ambient"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            :value="s.audio.ambient"
+            @input="setAmbient"
+        /></label>
+        <label
+          >Effects {{ Math.round(s.audio.effects * 100) }}%
+          <input
+            data-testid="diag-effects"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            :value="s.audio.effects"
+            @input="setEffects"
+        /></label>
+        <p class="audio-status" data-testid="diag-audio" role="status">Sound: {{ recordingsLabel }}</p>
+        <button type="button" data-testid="sound-credits-open" @click="creditsOpen = true">Sound credits</button>
         <button type="button" @click="lab()?.resetShip()">Reset ship (R)</button>
         <div class="profile-actions">
           <button type="button" data-testid="profile-reset" @click="resetStats">Reset frame stats</button>
@@ -268,7 +318,41 @@ const resetStats = (): void => {
           {{ s.audio.muted ? 'Sound off' : 'Sound on' }}
         </button>
         <button type="button" class="chip" @click="s.ui.diagnosticsOpen = !s.ui.diagnosticsOpen">Diagnostics</button>
+        <button type="button" class="chip" @click="creditsOpen = true">Sound credits</button>
       </footer>
+
+      <div
+        v-if="creditsOpen"
+        class="credits-overlay"
+        data-testid="sound-credits"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sound-credits-title"
+        @keydown.esc.stop="creditsOpen = false"
+      >
+        <div class="credits panel">
+          <div class="credits-head">
+            <h2 id="sound-credits-title">Sound credits</h2>
+            <button type="button" autofocus @click="creditsOpen = false">Close</button>
+          </div>
+          <p>
+            Field recordings from Freesound, released under Creative Commons 0 (public domain) by their authors and
+            edited for this laboratory. Thank you to every recordist below.
+          </p>
+          <ul>
+            <li v-for="c in credits" :key="c.source.page">
+              <a :href="c.source.page" target="_blank" rel="noopener">“{{ c.source.title }}”</a> by
+              {{ c.source.author }} ·
+              <a :href="c.source.licenceUrl" target="_blank" rel="noopener">{{ c.source.licence }}</a>
+              <ul class="credit-files">
+                <li v-for="f in c.files" :key="f.file">
+                  <code>{{ f.file }}</code> — {{ f.edits }}
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
     </template>
   </div>
 </template>
@@ -448,6 +532,49 @@ input:focus-visible {
   flex-direction: row;
   align-items: center;
   gap: 6px;
+}
+.diag .audio-status {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.credits-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 45%);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.credits {
+  width: min(760px, 100%);
+  max-height: min(80vh, 100%);
+  overflow-y: auto;
+  padding: 12px 16px;
+  background: #2b2117;
+  font-size: 13px;
+}
+.credits-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.credits h2 {
+  margin: 0;
+  font-size: 16px;
+  color: #dab075;
+}
+.credits a {
+  color: #f0d29c;
+}
+.credits ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+.credits .credit-files {
+  font-size: 12px;
+  opacity: 0.85;
 }
 .keys {
   position: absolute;

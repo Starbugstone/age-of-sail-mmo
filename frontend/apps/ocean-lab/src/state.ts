@@ -46,7 +46,17 @@ export interface LabState {
   ui: { chartOpen: boolean; diagnosticsOpen: boolean; hudVisible: boolean };
   /** NPC vessels, refreshed at HUD rate for the minimap and chart. */
   traffic: TrafficShipInfo[];
-  audio: { volume: number; muted: boolean };
+  audio: {
+    volume: number;
+    muted: boolean;
+    /** Bus volumes under the master volume: loops and one-shots. */
+    ambient: number;
+    effects: number;
+    /** Recorded sounds: loading progress, or 'off' before the first gesture (synth fallback otherwise). */
+    recordings: 'off' | 'loading' | 'ready' | 'partial' | 'failed';
+    loaded: number;
+    total: number;
+  };
   /** Simulation clock: continuous seconds since the lab epoch, frozen while paused. */
   sim: { timeSec: number; paused: boolean };
   /** Problems with the URL parameters (ignored or clamped values). */
@@ -88,7 +98,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       hudVisible: params.hud ?? true,
     },
     traffic: [],
-    audio: { volume: 0.6, muted: false },
+    audio: { volume: 0.6, muted: false, ambient: 1, effects: 1, recordings: 'off', loaded: 0, total: 0 },
     sim: { timeSec: params.timeSec ?? 0, paused: params.paused ?? false },
     paramWarnings: [...paramWarnings],
     tick: 0,

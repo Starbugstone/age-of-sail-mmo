@@ -18,7 +18,7 @@ import {
   type ShipPose,
   type Vec2,
 } from '@aos/contracts';
-import { createSeaAudio } from '@aos/audio';
+import { createSeaAudio, type AudioBus, type SoundConditions } from '@aos/audio';
 import { createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
 import { FIXED_STEP_SEC, HULLS, LocalShipSimulator, apparentWind, currentDraft, windHeel } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
@@ -76,6 +76,7 @@ export interface LabHandle {
   resetShip(): void;
   setVolume(volume01: number): void;
   setMuted(muted: boolean): void;
+  setBusVolume(bus: AudioBus, volume01: number): void;
   dispose(): void;
 
   // Test and dev surface (wrapped and validated by control.ts).
@@ -140,10 +141,12 @@ export async function startLab(
     assetBaseUrl,
   });
 
-  // Sound starts on the first user gesture (browser autoplay policy).
-  const audio = createSeaAudio();
+  // Sound starts on the first user gesture (browser autoplay policy); recordings load lazily then.
+  const audio = createSeaAudio({ assetBaseUrl: `${assetBaseUrl}audio/` });
   audio.setVolume(state.audio.volume);
   audio.setMuted(state.audio.muted);
+  audio.setBusVolume('ambient', state.audio.ambient);
+  audio.setBusVolume('effects', state.audio.effects);
   const startAudio = (): void => audio.start();
   window.addEventListener('pointerdown', startAudio, { once: true });
   window.addEventListener('keydown', startAudio, { once: true });
@@ -265,17 +268,29 @@ export async function startLab(
     return clamp(near / 12, 0, 1);
   };
 
+  // Reused every HUD tick: the audio update path allocates nothing of its own.
+  const soundConditions: { -readonly [K in keyof SoundConditions]: SoundConditions[K] } = {
+    apparentWindMs: 0,
+    speedMs: 0,
+    seaState: 'calm',
+    sailFill: 0,
+    shoreProximity: 0,
+    closeness: 0,
+  };
   const updateAudio = (motion: ShipMotionState): void => {
+    const status = audio.status();
+    state.audio.recordings = status.recordings;
+    state.audio.loaded = status.loaded;
+    state.audio.total = status.total;
     if (!audio.started) return;
     const env = environment.environment;
-    audio.update({
-      apparentWindMs: apparentWind(env.wind, motion.headingRad, motion.speedMs).speedMs,
-      speedMs: motion.speedMs,
-      seaState: env.seaState,
-      sailFill: motion.sailFill,
-      shoreProximity: shoreProximity(motion.pos),
-      closeness: 1 - rig.zoom,
-    });
+    soundConditions.apparentWindMs = apparentWind(env.wind, motion.headingRad, motion.speedMs).speedMs;
+    soundConditions.speedMs = motion.speedMs;
+    soundConditions.seaState = env.seaState;
+    soundConditions.sailFill = motion.sailFill;
+    soundConditions.shoreProximity = shoreProximity(motion.pos);
+    soundConditions.closeness = 1 - rig.zoom;
+    audio.update(soundConditions);
   };
 
   const refreshHud = (): void => {
@@ -384,6 +399,10 @@ export async function startLab(
     setMuted(m) {
       state.audio.muted = m;
       audio.setMuted(m);
+    },
+    setBusVolume(bus, v) {
+      state.audio[bus] = clamp(v, 0, 1);
+      audio.setBusVolume(bus, state.audio[bus]);
     },
     dispose() {
       unregisterWake();

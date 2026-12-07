@@ -1,0 +1,539 @@
+/**
+ * The recorded sailing sounds: one data file read by the prepare script
+ * (tools/audio/prepare-sailing-audio.mjs), the Web Audio engine (seaAudio.ts), the in-lab credits
+ * view and the provenance check in e2e. Change a recording here, re-run the prepare script, and
+ * update docs/provenance/audio.md in the same commit.
+ *
+ * Kept free of imports and non-erasable TypeScript so Node can load it directly (type stripping).
+ */
+
+/** Looping ambience layers and randomly chosen one-shots. */
+export type LoopKind = 'sea-calm' | 'sea-rough' | 'wind-light' | 'wind-strong' | 'bow-wash' | 'surf';
+export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder';
+export type SoundKind = LoopKind | OneShotKind;
+
+export const LOOP_KINDS: readonly LoopKind[] = [
+  'sea-calm',
+  'sea-rough',
+  'wind-light',
+  'wind-strong',
+  'bow-wash',
+  'surf',
+];
+export const ONE_SHOT_KINDS: readonly OneShotKind[] = ['creak', 'creak-heavy', 'canvas', 'gull', 'thunder'];
+
+export interface SoundSource {
+  readonly title: string;
+  readonly author: string;
+  /** The sound's own page, where its licence was confirmed. */
+  readonly page: string;
+  readonly licence: 'CC0 1.0';
+  readonly licenceUrl: string;
+  /** What the prepare script downloads (Freesound HQ preview). */
+  readonly download: string;
+  /** SHA-256 of the download when the files were prepared; the script warns if it changes. */
+  readonly sha256: string;
+}
+
+export interface SoundFile {
+  /** File name under the app's assets/audio/ directory. */
+  readonly file: string;
+  readonly kind: SoundKind;
+  readonly source: SoundSourceId;
+  /** Part of the source used, in seconds. */
+  readonly trim?: { readonly start: number; readonly duration: number };
+  /** ffmpeg clean-up filters applied before loudness normalisation. */
+  readonly filter: string;
+  /** Integrated loudness target, LUFS (two-pass loudnorm). */
+  readonly lufs: number;
+  /** Loops only: seconds of the tail cross-faded into the head so the loop has no seam. */
+  readonly seamSec?: number;
+  /** One-shots only: fade in / fade out, seconds. */
+  readonly fade?: { readonly in: number; readonly out: number };
+  readonly channels: 1 | 2;
+  readonly kbps: number;
+  /** Plain-language note on the creative edits (filters), for the credits. */
+  readonly note: string;
+}
+
+const CC0 = { licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' } as const;
+
+export const SOUND_SOURCES = {
+  'fs-371169': {
+    title: 'Sailboat, mic at the side of the boat',
+    author: 'borralbi',
+    page: 'https://freesound.org/people/borralbi/sounds/371169/',
+    download: 'https://cdn.freesound.org/previews/371/371169_2774517-hq.mp3',
+    sha256: '94f4c62aae0f710b773a507342e5957488f848db1b8b37edb748b9dbc96c054d',
+    ...CC0,
+  },
+  'fs-170829': {
+    title: 'StormAtSea.mp3',
+    author: 'KevinT1001',
+    page: 'https://freesound.org/people/KevinT1001/sounds/170829/',
+    download: 'https://cdn.freesound.org/previews/170/170829_571017-hq.mp3',
+    sha256: '9c891f7bbdd1e38e45e166a0beed35f592d963345c0c1e89b642d379e9c08d4b',
+    ...CC0,
+  },
+  'fs-481139': {
+    title: 'R03-03-Cold Wind on Ship.wav',
+    author: 'craigsmith',
+    page: 'https://freesound.org/people/craigsmith/sounds/481139/',
+    download: 'https://cdn.freesound.org/previews/481/481139_2524442-hq.mp3',
+    sha256: '2eeeb7b7a0369b54bdedc264e64070a732a1609ddcfdc1cb831b07433e6cae9f',
+    ...CC0,
+  },
+  'fs-463373': {
+    title: 'Storm wind whistling through harbour boat masts.wav',
+    author: 'dangale',
+    page: 'https://freesound.org/people/dangale/sounds/463373/',
+    download: 'https://cdn.freesound.org/previews/463/463373_2194924-hq.mp3',
+    sha256: 'e58af28a62514d17e3cde7fb4c411fc3cdc5fad94f74d04a8f58b23bec877b9d',
+    ...CC0,
+  },
+  'fs-360631': {
+    title: 'Sailing boat, bow wave (close perspective)',
+    author: 'Pfannkuchn',
+    page: 'https://freesound.org/people/Pfannkuchn/sounds/360631/',
+    download: 'https://cdn.freesound.org/previews/360/360631_627541-hq.mp3',
+    sha256: 'bc3b6b598e0460f21cc60f7071e46a32cf4c3e536fa88a03cc06f9a38a84802e',
+    ...CC0,
+  },
+  'fs-155641': {
+    title: 'Ocean waves crushing on the chilean shore.',
+    author: 'felix.blume',
+    page: 'https://freesound.org/people/felix.blume/sounds/155641/',
+    download: 'https://cdn.freesound.org/previews/155/155641_1661766-hq.mp3',
+    sha256: '623a66ef90453921c63970deaebf18e7aacd78c1048d4adb069b8b9b14d31bb8',
+    ...CC0,
+  },
+  'fs-397620': {
+    title: 'Wood Creaking.wav',
+    author: 'laft2k',
+    page: 'https://freesound.org/people/laft2k/sounds/397620/',
+    download: 'https://cdn.freesound.org/previews/397/397620_2063984-hq.mp3',
+    sha256: '2f64e0c94cf97b695578ec72010d12f5f1a6d4fafe3fe9f4029f7d2c6f3a516b',
+    ...CC0,
+  },
+  'fs-483355': {
+    title: 'R28-03-Large Wood Ship Creaking.wav',
+    author: 'craigsmith',
+    page: 'https://freesound.org/people/craigsmith/sounds/483355/',
+    download: 'https://cdn.freesound.org/previews/483/483355_2524442-hq.mp3',
+    sha256: '9bf39bcd3547f7e3610fb36c05a98a51351563035d2f056858142c723fe179a2',
+    ...CC0,
+  },
+  'fs-448975': {
+    title: 'flag.wav',
+    author: 'GeorgeHopkins',
+    page: 'https://freesound.org/people/GeorgeHopkins/sounds/448975/',
+    download: 'https://cdn.freesound.org/previews/448/448975_1920058-hq.mp3',
+    sha256: 'ef10748c95b31654d5e269f37965b2beafc7ad0b57f797b3c6f4b225b3b6f6b2',
+    ...CC0,
+  },
+  'fs-428337': {
+    title: 'Canvas Dropcloth Snap 1',
+    author: 'zembacraftworks',
+    page: 'https://freesound.org/people/zembacraftworks/sounds/428337/',
+    download: 'https://cdn.freesound.org/previews/428/428337_8617763-hq.mp3',
+    sha256: '903c1e70b51eb2e67d8ab37ddd8adf9092923574e106f0ccffd00b71e93b14c0',
+    ...CC0,
+  },
+  'fs-428336': {
+    title: 'Canvas Dropcloth Snap 2',
+    author: 'zembacraftworks',
+    page: 'https://freesound.org/people/zembacraftworks/sounds/428336/',
+    download: 'https://cdn.freesound.org/previews/428/428336_8617763-hq.mp3',
+    sha256: '69ea80942b0bd2518c52c2d47dbb6fb4d05c0b15cb296c91e3da49745af8b8ee',
+    ...CC0,
+  },
+  'fs-462462': {
+    title: 'Seagulls / gaviotas clean wildtrack.WAV',
+    author: 'Soojay',
+    page: 'https://freesound.org/people/Soojay/sounds/462462/',
+    download: 'https://cdn.freesound.org/previews/462/462462_2752236-hq.mp3',
+    sha256: '2a5b080e47e45ffc58ef199cf62c4f247c1fc6a11c0f18984f17ac61b6762dc9',
+    ...CC0,
+  },
+  'fs-361401': {
+    title: 'Distant Thunder',
+    author: 'richwise',
+    page: 'https://freesound.org/people/richwise/sounds/361401/',
+    download: 'https://cdn.freesound.org/previews/361/361401_1481531-hq.mp3',
+    sha256: 'b78afaa05923aaa709edf2e1cf73c66877c93f4678247b0982889f13be163292',
+    ...CC0,
+  },
+  'fs-347562': {
+    title: 'Distant Thunder Clap_Gentle.wav',
+    author: 'mikala_oidua',
+    page: 'https://freesound.org/people/mikala_oidua/sounds/347562/',
+    download: 'https://cdn.freesound.org/previews/347/347562_5481182-hq.mp3',
+    sha256: '4812353aae8d844e6b72a721acac7839d0c754e24db0765d31f18458efe60902',
+    ...CC0,
+  },
+} as const satisfies Record<string, SoundSource>;
+
+export type SoundSourceId = keyof typeof SOUND_SOURCES;
+
+const loop = (
+  file: string,
+  kind: LoopKind,
+  source: SoundSourceId,
+  start: number,
+  duration: number,
+  filter: string,
+  lufs: number,
+  seamSec: number,
+  channels: 1 | 2,
+  note: string,
+): SoundFile => ({
+  file,
+  kind,
+  source,
+  trim: { start, duration },
+  filter,
+  lufs,
+  seamSec,
+  channels,
+  kbps: channels === 2 ? 96 : 64,
+  note,
+});
+
+const shot = (
+  file: string,
+  kind: OneShotKind,
+  source: SoundSourceId,
+  trim: { start: number; duration: number } | undefined,
+  filter: string,
+  lufs: number,
+  fade: { in: number; out: number },
+  note: string,
+): SoundFile => ({
+  file,
+  kind,
+  source,
+  ...(trim ? { trim } : {}),
+  filter,
+  lufs,
+  fade,
+  channels: 1,
+  kbps: 64,
+  note,
+});
+
+const CREAK = 'highpass=f=80,lowpass=f=5000';
+const CANVAS = 'asetrate=44100*0.82,aresample=44100,highpass=f=70,lowpass=f=6000';
+const GULL = 'highpass=f=400,lowpass=f=9000';
+const THUNDER = 'highpass=f=30,lowpass=f=5000';
+
+export const SAILING_SOUNDS: readonly SoundFile[] = [
+  loop(
+    'sea-calm.mp3',
+    'sea-calm',
+    'fs-371169',
+    6,
+    38,
+    'highpass=f=60,lowpass=f=10000',
+    -26,
+    3,
+    2,
+    'water along the side of a yacht at sea; rumble and top end trimmed',
+  ),
+  loop(
+    'sea-rough.mp3',
+    'sea-rough',
+    'fs-170829',
+    43,
+    36,
+    'highpass=f=40',
+    -26,
+    3,
+    2,
+    'steady stretch without the louder crashes; sub-bass trimmed',
+  ),
+  loop(
+    'wind-light.mp3',
+    'wind-light',
+    'fs-481139',
+    0.5,
+    26,
+    'highpass=f=120,lowpass=f=2200',
+    -28,
+    3,
+    1,
+    'low-passed to a soft breeze in the rigging',
+  ),
+  loop(
+    'wind-strong.mp3',
+    'wind-strong',
+    'fs-463373',
+    6,
+    42,
+    'highpass=f=120',
+    -26,
+    4,
+    1,
+    'whistling rigging with one gust; rumble trimmed',
+  ),
+  loop('bow-wash.mp3', 'bow-wash', 'fs-360631', 5, 32, 'highpass=f=150', -27, 2, 2, 'steady bow wave; rumble trimmed'),
+  loop(
+    'surf.mp3',
+    'surf',
+    'fs-155641',
+    22,
+    38.6,
+    'highpass=f=50',
+    -25,
+    3,
+    2,
+    'waves breaking on rocks, cut between two quiet troughs',
+  ),
+  shot(
+    'creak-1.mp3',
+    'creak',
+    'fs-397620',
+    { start: 3.1, duration: 1.7 },
+    CREAK,
+    -24,
+    { in: 0.02, out: 0.3 },
+    'single creak, band-limited',
+  ),
+  shot(
+    'creak-2.mp3',
+    'creak',
+    'fs-397620',
+    { start: 16.3, duration: 2 },
+    CREAK,
+    -24,
+    { in: 0.02, out: 0.3 },
+    'single creak, band-limited',
+  ),
+  shot(
+    'creak-3.mp3',
+    'creak',
+    'fs-397620',
+    { start: 31.3, duration: 2 },
+    CREAK,
+    -24,
+    { in: 0.02, out: 0.3 },
+    'single creak, band-limited',
+  ),
+  shot(
+    'creak-4.mp3',
+    'creak',
+    'fs-397620',
+    { start: 35.1, duration: 1.4 },
+    CREAK,
+    -24,
+    { in: 0.02, out: 0.25 },
+    'single creak, band-limited',
+  ),
+  shot(
+    'creak-5.mp3',
+    'creak',
+    'fs-397620',
+    { start: 55.4, duration: 1.8 },
+    CREAK,
+    -24,
+    { in: 0.02, out: 0.3 },
+    'single creak, band-limited',
+  ),
+  shot(
+    'groan-1.mp3',
+    'creak-heavy',
+    'fs-483355',
+    { start: 7, duration: 2.5 },
+    CREAK,
+    -25,
+    { in: 0.25, out: 0.6 },
+    'heavy hull groan for rough seas',
+  ),
+  shot(
+    'groan-2.mp3',
+    'creak-heavy',
+    'fs-483355',
+    { start: 41, duration: 2.5 },
+    CREAK,
+    -25,
+    { in: 0.25, out: 0.6 },
+    'heavy hull groan for rough seas',
+  ),
+  shot(
+    'canvas-1.mp3',
+    'canvas',
+    'fs-448975',
+    { start: 0.85, duration: 0.85 },
+    CANVAS,
+    -24,
+    { in: 0.01, out: 0.2 },
+    'one flap, pitched down 18% to sound like heavier sailcloth',
+  ),
+  shot(
+    'canvas-2.mp3',
+    'canvas',
+    'fs-448975',
+    { start: 1.85, duration: 0.7 },
+    CANVAS,
+    -24,
+    { in: 0.01, out: 0.2 },
+    'one flap, pitched down 18% to sound like heavier sailcloth',
+  ),
+  shot(
+    'canvas-3.mp3',
+    'canvas',
+    'fs-448975',
+    { start: 9.1, duration: 0.95 },
+    CANVAS,
+    -24,
+    { in: 0.01, out: 0.2 },
+    'one flap, pitched down 18% to sound like heavier sailcloth',
+  ),
+  shot(
+    'canvas-4.mp3',
+    'canvas',
+    'fs-448975',
+    { start: 14.95, duration: 1.1 },
+    CANVAS,
+    -24,
+    { in: 0.01, out: 0.25 },
+    'one flap, pitched down 18% to sound like heavier sailcloth',
+  ),
+  shot(
+    'canvas-5.mp3',
+    'canvas',
+    'fs-428337',
+    undefined,
+    'asetrate=44100*0.85,aresample=44100,highpass=f=70,lowpass=f=6000',
+    -24,
+    { in: 0.005, out: 0.15 },
+    'canvas snap, pitched down 15%',
+  ),
+  shot(
+    'canvas-6.mp3',
+    'canvas',
+    'fs-428336',
+    undefined,
+    'asetrate=44100*0.85,aresample=44100,highpass=f=70,lowpass=f=6000',
+    -24,
+    { in: 0.005, out: 0.15 },
+    'canvas snap, pitched down 15%',
+  ),
+  shot(
+    'gull-1.mp3',
+    'gull',
+    'fs-462462',
+    { start: 4.55, duration: 1.35 },
+    GULL,
+    -26,
+    { in: 0.05, out: 0.4 },
+    'a few calls from the wildtrack, band-limited',
+  ),
+  shot(
+    'gull-2.mp3',
+    'gull',
+    'fs-462462',
+    { start: 5.9, duration: 1.6 },
+    GULL,
+    -26,
+    { in: 0.05, out: 0.3 },
+    'a few calls from the wildtrack, band-limited',
+  ),
+  shot(
+    'gull-3.mp3',
+    'gull',
+    'fs-462462',
+    { start: 7.75, duration: 1.6 },
+    GULL,
+    -26,
+    { in: 0.05, out: 0.3 },
+    'a few calls from the wildtrack, band-limited',
+  ),
+  shot(
+    'gull-4.mp3',
+    'gull',
+    'fs-462462',
+    { start: 24.45, duration: 1.7 },
+    GULL,
+    -26,
+    { in: 0.05, out: 0.3 },
+    'a few calls from the wildtrack, band-limited',
+  ),
+  shot(
+    'gull-5.mp3',
+    'gull',
+    'fs-462462',
+    { start: 50.5, duration: 1.5 },
+    GULL,
+    -26,
+    { in: 0.05, out: 0.3 },
+    'a few calls from the wildtrack, band-limited',
+  ),
+  shot(
+    'thunder-1.mp3',
+    'thunder',
+    'fs-361401',
+    { start: 91.4, duration: 16.5 },
+    THUNDER,
+    -21,
+    { in: 0.3, out: 4 },
+    'one distant rumble',
+  ),
+  shot(
+    'thunder-2.mp3',
+    'thunder',
+    'fs-361401',
+    { start: 230.4, duration: 16.3 },
+    THUNDER,
+    -21,
+    { in: 0.3, out: 4 },
+    'one distant rumble',
+  ),
+  shot(
+    'thunder-3.mp3',
+    'thunder',
+    'fs-361401',
+    { start: 317.4, duration: 20.2 },
+    THUNDER,
+    -21,
+    { in: 0.3, out: 5 },
+    'one distant rumble',
+  ),
+  shot(
+    'thunder-4.mp3',
+    'thunder',
+    'fs-347562',
+    { start: 0.46, duration: 14.7 },
+    THUNDER,
+    -21,
+    { in: 0.2, out: 4 },
+    'distant clap and rumble',
+  ),
+];
+
+/** Plain-language list of everything done to a file, generated so it cannot drift from the recipe. */
+export function describeEdits(s: SoundFile): string {
+  const parts: string[] = [];
+  if (s.trim) parts.push(`${s.trim.start}–${+(s.trim.start + s.trim.duration).toFixed(2)} s of the source`);
+  parts.push(s.note);
+  parts.push(`normalised to ${s.lufs} LUFS`);
+  if (s.seamSec) parts.push(`${s.seamSec} s seam cross-fade for looping`);
+  if (s.fade) parts.push(`fades ${s.fade.in}/${s.fade.out} s`);
+  parts.push(`${s.channels === 2 ? 'stereo' : 'mono'} ${s.kbps} kbps MP3`);
+  return parts.join('; ');
+}
+
+export interface SoundCredit {
+  readonly source: SoundSource;
+  readonly files: readonly { readonly file: string; readonly edits: string }[];
+}
+
+/** Credits grouped by source recording, in manifest order. */
+export function soundCredits(sounds: readonly SoundFile[] = SAILING_SOUNDS): SoundCredit[] {
+  const bySource = new Map<SoundSourceId, { file: string; edits: string }[]>();
+  for (const s of sounds) {
+    const list = bySource.get(s.source) ?? [];
+    list.push({ file: s.file, edits: describeEdits(s) });
+    bySource.set(s.source, list);
+  }
+  return [...bySource].map(([id, files]) => ({ source: SOUND_SOURCES[id], files }));
+}
