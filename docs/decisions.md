@@ -2,6 +2,10 @@
 
 Decisions taken by the maintainer that settle open questions in the other docs. Newest first. Each entry states what was decided and what it changes.
 
+![Maintainer decision map](diagrams/decision-map.svg)
+
+*Every decision below on one page, with the panel's votes.*
+
 ## 2026-12-07 — Wind, gusts, recovery and player contact (delegated panel)
 
 The maintainer delegated these to a panel of three agents (Fable, Astra, Opus). Each voted independently and the majority decided. Two earlier independent reviews (Gemini Neon, Opus) had already agreed the baseline: no forward push inside the no-go zone. The maintainer may overturn any row.

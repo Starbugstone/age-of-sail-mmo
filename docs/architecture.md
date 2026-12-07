@@ -21,6 +21,10 @@ Build the initial ocean laboratory as a standalone Babylon.js/TypeScript scene w
 
 Use a versioned server-timed weather snapshot (region, effective time, wind vector, sea state and visual wave seed/parameters). The server decides allowed speed, acceleration/turn limits, path, position, cargo effects, docking, damage and encounter outcomes; the client predicts and renders without trusting client-reported velocity or buoyancy. Encode accepted horizontal trajectories as bounded timed segments (with acceleration/curvature where justified) and evaluate the same versioned movement model on both sides. Server integration/trajectory construction happens on commands and state queries, never at render frame rate. Shared deterministic fixtures and tolerances verify PHP/TypeScript parity; stale weather versions and invalid routes must be rejected or reconciled. No per-frame ocean data or physics telemetry is required on the network. A visual quality change must never change gameplay speed, damage, proximity or docking.
 
+![Server and client authority](diagrams/authority-split.svg)
+
+*Authority split: what the server will decide, what each browser draws, and how segments and weather revisions cross the network without per-frame traffic. Code layout: [package map](diagrams/package-map.svg).*
+
 ## Transport decision
 
 Short HTTPS requests are the baseline. SSE is server-to-client only and still needs POSTs; long polling and PHP-based SSE may hold shared-hosting entry-process slots. Do not rely on SSE, Mercure, WebSockets, Redis, a persistent Node process or unsupported daemon until O2switch explicitly supports the use and a real load test verifies it. Optional later transport: Oracle VPS WebSocket gateway, with a versioned protocol and authenticated internal API for canonical writes. Keep one authority for movement, inventory, money and chat recipient selection; no second mutable source of truth. If Oracle is unavailable, polling remains functional. No paid VPS planned.

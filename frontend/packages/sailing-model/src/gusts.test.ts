@@ -36,6 +36,22 @@ describe('UTC gust schedule', () => {
     expect(effectiveWind(snapshot, 25).fromRad).toBe(snapshot.wind.fromRad);
   });
 
+  it('varies gust order and plateau length independently from one pair to the next', () => {
+    const pairs = Array.from({ length: 64 }, (_, p) => {
+      const values = Array.from({ length: 150 }, (_, s) => factor(p * 150 + s));
+      return {
+        gustFirst: values[37]! > 1,
+        plateau: values.filter((v, s) => s < 75 && Math.abs(v - values[37]!) < 1e-12).length,
+      };
+    });
+    const repeats = pairs.slice(1).filter((p, i) => p.gustFirst === pairs[i]!.gustFirst).length;
+    expect(repeats, 'consecutive pairs sometimes keep the same order').toBeGreaterThan(10);
+    expect(repeats, 'and sometimes swap it').toBeLessThan(53);
+    const jumps = pairs.slice(1).map((p, i) => Math.abs(p.plateau - pairs[i]!.plateau));
+    expect(Math.max(...jumps), 'plateau lengths do not just creep by a second').toBeGreaterThan(10);
+    expect(new Set(pairs.map((p) => p.plateau)).size).toBeGreaterThan(15);
+  });
+
   it('has a unit block mean, bounded symmetric smooth ramps and 35–70 second plateaus', () => {
     for (const seed of [0, 5, 111, 17491]) {
       const s = { ...snapshot, waveSeed: seed };

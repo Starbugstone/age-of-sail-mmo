@@ -58,6 +58,7 @@ These encode the package table in [ocean-lab.md](ocean-lab.md). Breaking one fai
 | `packages/contracts` (rest, e.g. `runtime.ts`) | Babylon imports must be `import type`. No Vue. Imports no other `@aos/*` package. |
 | `packages/ocean`, `ships`, `world` | Only `@aos/contracts` among workspace packages, so the three can change independently. No Vue. No import from the root of `@babylonjs/core` or `@babylonjs/loaders`, not even types. |
 | `packages/ui` | No `@babylonjs/*`. Only `@aos/contracts` among workspace packages. |
+| `packages/audio` | No `@babylonjs/*`, no `vue`. Only `@aos/contracts` among workspace packages. |
 | `apps/*` | No import from the root of `@babylonjs/core` or `@babylonjs/loaders`. |
 | Everywhere | Relative imports never leave the current package or app folder (custom rule `aos/no-cross-package-relative` in `frontend/eslint/aos-rules.js`). Other packages are imported only by their `@aos/<name>` entry point, never `@aos/<name>/src/...`. Packages never import from apps. |
 

@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="1060" viewBox="0 0 1160 1060" role="img" aria-labelledby="t d">
+<title id="t">Maintainer decision map</title>
+<desc id="d">One-page summary of docs/decisions.md. Eight start-up choices from 7 December 2026, then the thirteen wind, gust, recovery and player-contact decisions taken by a panel of three agents, each with its vote: 3–0, 2–1, unanimous with both earlier reviews, or taken from the two reviews and not contested.</desc>
+<defs>
+<style>
+.t{font:bold 22px Georgia,'Times New Roman',serif;fill:#2b2620}
+.c{font:italic 13.5px Georgia,'Times New Roman',serif;fill:#5a4a35}
+.h{font:bold 15px Georgia,'Times New Roman',serif;fill:#2b2620}
+.h2{font:bold 12.5px Georgia,'Times New Roman',serif;fill:#2b2620}
+.s{font:11px Georgia,'Times New Roman',serif;fill:#3d342a}
+.i{font:italic 11px Georgia,'Times New Roman',serif;fill:#5a4a35}
+.v{font:bold 12px Georgia,'Times New Roman',serif;fill:#2b2620}
+.pane{fill:#fbf6e8;stroke:#2b2620;stroke-width:1}
+</style>
+</defs>
+<rect width="1160" height="1060" fill="#f3ead3"/>
+<rect x="10" y="10" width="1140" height="1040" fill="none" stroke="#2b2620" stroke-width="2"/><rect x="15" y="15" width="1130" height="1030" fill="none" stroke="#2b2620" stroke-width=".7"/>
+<text x="40" y="50" class="t">Maintainer decision map</text>
+<text x="40" y="73" class="c">docs/decisions.md on one page. Both sets were recorded on 7 December 2026; the maintainer may overturn any of them.</text>
+<text x="40" y="106" class="h">Start-up choices (maintainer)</text>
+<rect x="30" y="118" width="266" height="104" class="pane"/>
+<text x="42" y="138" class="h2">Priority</text>
+<text x="42" y="156" class="s">M0A ocean lab first. The backend</text>
+<text x="42" y="171" class="s">waits until look, sailing feel</text>
+<text x="42" y="186" class="s">and physics are approved.</text>
+<text x="42" y="201" class="s">backend/ is not scaffolded.</text>
+<rect x="308" y="118" width="266" height="104" class="pane"/>
+<text x="320" y="138" class="h2">Accounts at M0</text>
+<text x="320" y="156" class="s">Guest access only.</text>
+<text x="320" y="171" class="s">No email, password reset or</text>
+<text x="320" y="186" class="s">Mailpit dependency for M0.</text>
+<rect x="586" y="118" width="266" height="104" class="pane"/>
+<text x="598" y="138" class="h2">Licence</text>
+<text x="598" y="156" class="s">Not chosen. No LICENSE file.</text>
+<text x="598" y="171" class="s">No outside contributions or</text>
+<text x="598" y="186" class="s">assets whose terms depend on</text>
+<text x="598" y="201" class="s">our licence.</text>
+<rect x="864" y="118" width="266" height="104" class="pane"/>
+<text x="876" y="138" class="h2">Large assets</text>
+<text x="876" y="156" class="s">Plain git, no Git LFS. Keep</text>
+<text x="876" y="171" class="s">binaries small: compressed</text>
+<text x="876" y="186" class="s">textures, optimised GLB, short</text>
+<text x="876" y="201" class="s">audio loops.</text>
+<rect x="30" y="232" width="266" height="104" class="pane"/>
+<text x="42" y="252" class="h2">Reference hardware</text>
+<text x="42" y="270" class="s">This workstation (WSL2 host)</text>
+<text x="42" y="285" class="s">and the LAN PC “ordi-nat”.</text>
+<text x="42" y="300" class="s">Record CPU, GPU, browser and</text>
+<text x="42" y="315" class="s">resolution with every profile.</text>
+<rect x="308" y="232" width="266" height="104" class="pane"/>
+<text x="320" y="252" class="h2">Deployment</text>
+<text x="320" y="270" class="s">o2switch cron pulls a commit CI</text>
+<text x="320" y="285" class="s">validated, builds and switches;</text>
+<text x="320" y="300" class="s">keeps two versions for rollback.</text>
+<text x="320" y="315" class="s">No SSH from GitHub runners.</text>
+<rect x="586" y="232" width="266" height="104" class="pane"/>
+<text x="598" y="252" class="h2">Local environment</text>
+<text x="598" y="270" class="s">Docker Compose in .docker/:</text>
+<text x="598" y="285" class="s">PHP 8.5, MariaDB 10.6, Node 24</text>
+<text x="598" y="300" class="s">Vite; optional Adminer, Mailpit,</text>
+<text x="598" y="315" class="s">Playwright. make help.</text>
+<rect x="864" y="232" width="266" height="104" class="pane"/>
+<text x="876" y="252" class="h2">Lint and quality gates</text>
+<text x="876" y="270" class="s">ESLint 10, typescript-eslint</text>
+<text x="876" y="285" class="s">8.75, Prettier 3.10.2; package</text>
+<text x="876" y="300" class="s">boundaries as lint rules; CI on</text>
+<text x="876" y="315" class="s">main. make check; no git hook.</text>
+<text x="40" y="362" class="h">Wind, gusts, recovery and player contact (delegated panel: Fable, Astra, Opus; majority decides)</text>
+<text x="40" y="380" class="i">Two earlier independent reviews (Gemini Neon, Opus) had agreed the baseline. Rows marked “reviews” come from them and were not contested.</text>
+<text x="44" y="406" class="h2">Vote</text><text x="196" y="406" class="h2">Topic</text><text x="414" y="406" class="h2">Decision</text>
+<line x1="30" y1="413" x2="1130" y2="413" stroke="#2b2620" stroke-width="1"/>
+<rect x="30" y="416" width="1100" height="48" fill="#fbf6e8"/>
+<circle cx="50" cy="431" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="431" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="431" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="435" class="v">3–0</text>
+<text x="196" y="435" class="h2">Player vs player ships</text>
+<text x="414" y="435" class="s">Pass through each other everywhere, with a fade or outline where they overlap. The server assigns berths.</text>
+<text x="414" y="450" class="s">NPC and terrain contact stay as implemented.</text>
+<circle cx="50" cy="479" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="479" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="479" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="483" class="v">3–0</text>
+<text x="44" y="494" class="i">and both reviews</text>
+<text x="196" y="483" class="h2">Push into the wind</text>
+<text x="414" y="483" class="s">Never. A gust multiplies a zero polar inside the no-go zone.</text>
+<rect x="30" y="501" width="1100" height="48" fill="#fbf6e8"/>
+<circle cx="50" cy="516" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="516" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="516" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="520" class="v">3–0</text>
+<text x="196" y="520" class="h2">Recovery from irons</text>
+<text x="414" y="520" class="s">Blended rudder-authority floor peaking near 0.22 inside the no-go sector at low speed; bear away in 35–50 s.</text>
+<text x="414" y="535" class="s">Turning only, never propulsion. Replaces the 3.5–5 minute stall.</text>
+<circle cx="50" cy="564" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="564" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="564" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="568" class="v">3–0</text>
+<text x="196" y="568" class="h2">Port entry into a headwind</text>
+<text x="414" y="568" class="s">No sweeps or towing until docking playtests show a need. Every port must be reachable on tacks within</text>
+<text x="414" y="583" class="s">its approach radius, checked as a data test once ports exist.</text>
+<rect x="30" y="597" width="1100" height="48" fill="#fbf6e8"/>
+<circle cx="50" cy="612" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="612" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="612" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="616" class="v">3–0</text>
+<text x="196" y="616" class="h2">Gameplay gusts</text>
+<text x="414" y="616" class="s">Pure, deterministic effectiveWind(snapshot, serverUtcSec) now; gameplay use behind a lab flag, off by default.</text>
+<text x="414" y="631" class="s">Cosmetic layers read the same schedule. The MMO keeps gameplay gusts off until PHP parity fixtures pass.</text>
+<rect x="44" y="654" width="11" height="11" fill="#2b2620"/>
+<rect x="59" y="654" width="11" height="11" fill="#2b2620"/>
+<text x="80" y="664" class="v">reviews</text>
+<text x="196" y="664" class="h2">Gust shape</text>
+<text x="414" y="664" class="s">Speed only, ×0.85–1.15 (cap 1.2); 35–70 s plateaus plus ramps; mean 1.0 per 10-minute block; uniform</text>
+<text x="414" y="679" class="s">across the region. Direction shifts (±5–8° over 3–6 min) wait until the tack planner is proven.</text>
+<rect x="30" y="693" width="1100" height="37" fill="#fbf6e8"/>
+<circle cx="50" cy="708" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="708" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="708" r="5.5" fill="#fbf6e8" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="712" class="v">2–1</text>
+<text x="196" y="712" class="h2">Gusts over 12 m/s in rough</text>
+<text x="414" y="712" class="s">Allowed, briefly. The gale/reef HUD cue shows above 12.5 m/s and clears below 11.5 m/s.</text>
+<circle cx="50" cy="745" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="745" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="745" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="749" class="v">3–0</text>
+<text x="196" y="749" class="h2">Schedule vs revisions</text>
+<text x="414" y="749" class="s">A schedule inside a weather revision, keyed by region, revision, seed and UTC; never a revision per gust.</text>
+<rect x="30" y="767" width="1100" height="48" fill="#fbf6e8"/>
+<circle cx="50" cy="782" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="782" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="782" r="5.5" fill="#fbf6e8" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="786" class="v">2–1</text>
+<text x="196" y="786" class="h2">Attentive helm vs autopilot</text>
+<text x="414" y="786" class="s">At most 3 % faster passage for attentive helming, enforced by a deterministic fixture that also checks</text>
+<text x="414" y="801" class="s">gusts against steady wind.</text>
+<circle cx="50" cy="830" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="830" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="830" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="834" class="v">3–0</text>
+<text x="196" y="834" class="h2">Alternating auto-tack</text>
+<text x="414" y="834" class="s">On by default for traders; any manual input overrides. Hold each tack about 60 s and until 80 % speed, with</text>
+<text x="414" y="849" class="s">a maximum dwell. Hazard checks override the hold. Gust ramps never reset its hysteresis.</text>
+<rect x="30" y="863" width="1100" height="37" fill="#fbf6e8"/>
+<circle cx="50" cy="878" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="878" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="878" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="882" class="v">3–0</text>
+<text x="196" y="882" class="h2">Wind-lines assist</text>
+<text x="414" y="882" class="s">Chart-hatch wind lines, on during the first voyage until dismissed, then off; static under reduced motion.</text>
+<circle cx="50" cy="915" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="65" cy="915" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/>
+<circle cx="80" cy="915" r="5.5" fill="#fbf6e8" stroke="#2b2620" stroke-width="1.3"/>
+<text x="96" y="919" class="v">2–1</text>
+<text x="196" y="919" class="h2">Cat's-paws, reduced motion</text>
+<text x="414" y="919" class="s">Near-static and faded. The gust state is also shown as HUD text or an icon.</text>
+<rect x="30" y="937" width="1100" height="48" fill="#fbf6e8"/>
+<rect x="44" y="946" width="11" height="11" fill="#2b2620"/>
+<rect x="59" y="946" width="11" height="11" fill="#2b2620"/>
+<text x="80" y="956" class="v">reviews</text>
+<text x="196" y="956" class="h2">Wind visuals</text>
+<text x="414" y="956" class="s">Cat's-paws and spume (Beaufort ≥ 6) on every preset; spray, rain slant, port smoke from Medium; windrows and</text>
+<text x="414" y="971" class="s">foliage sway on High. No dust, leaves or camera streaks at sea; spray cut under reduced motion.</text>
+<line x1="30" y1="985" x2="1130" y2="985" stroke="#2b2620" stroke-width="1"/>
+<circle cx="50" cy="1007" r="5.5" fill="#2b2620" stroke="#2b2620" stroke-width="1.3"/><text x="62" y="1011" class="s">vote for</text>
+<circle cx="130" cy="1007" r="5.5" fill="#fbf6e8" stroke="#2b2620" stroke-width="1.3"/><text x="142" y="1011" class="s">vote against</text>
+<rect x="230" y="1001" width="11" height="11" fill="#2b2620"/><rect x="245" y="1001" width="11" height="11" fill="#2b2620"/><text x="264" y="1011" class="s">from the two earlier reviews, not contested by the panel</text>
+<text x="40" y="1035" class="i">Diagrams: gust shape and hysteresis in gust-schedule.svg; auto-tack and irons recovery in tack-planner.svg; player contact and revisions in authority-split.svg.</text>
+</svg>
