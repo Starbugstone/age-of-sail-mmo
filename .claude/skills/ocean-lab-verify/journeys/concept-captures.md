@@ -23,10 +23,13 @@ pixel-reproducible unless a package adds unseeded randomness):
 | storm | storm-at-sea | zoom 0.05, 15 h, storm, 40 kn, reefed, no HUD |
 | chart | navigation-market-ui | chart open with a waypoint route |
 
-Known gap (2026-12-07, placeholder packages): the camera rig keeps the ship centred and pitches
-down steeply, so at zoom ≥ 0.3 the horizon leaves the frame; the concepts keep it 15–25 % from the
-top. Whoever tunes `apps/ocean-lab/src/cameraRig.ts` should retune the scenario zooms with it.
-The placeholder sun also sets near 18 h, while the contract says 19 ≈ sunset.
+Gaps seen on the sheets (2026-12-07 @ 50c2258, by eye; refresh when you retune): the horizon now
+sits in the upper fifth at every zoom, as in the concepts. Still short of the concepts: bow spray
+and wake foam are thin at close zoom; the wild shore has turquoise shallows and foam but no rock
+strata, wet rock or beach strip, and sparse vegetation; the night scene has the moon path but no
+lit stern windows or lanterns; the storm sea is brighter than the concept with no visible rain
+streaks at that framing; the chart is a plain parchment island. The sunset hour (contract: 19 h)
+was not measured.
 
 How to judge: open `sheets/overview.png`, then each changed scenario's sheet, with your image
 reader. Compare the items in the sheet's "Compare" line, at the same framing. The concepts are
