@@ -73,7 +73,6 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const glass = assets.materials.find((mat) => mat.name === 'LanternGlass');
     const skeleton = assets.skeletons[0];
     if (!imported || !(glass instanceof PBRMaterial) || !skeleton) throw new Error(`Incomplete rig for ${spec.id}`);
-    imported.parent = root;
     // The automatic glTF → Babylon conversion mirrors X. The lab's attachment coordinates
     // use the literal glTF axes, including which stern lantern is on the starboard side.
     if (!scene.useRightHandedSystem) imported.scaling.x *= -1;
@@ -111,6 +110,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         return light;
       });
     assets.addAllToScene();
+    imported.parent = root;
 
     let quality = options.quality ?? 'medium';
     let active = levels.get(quality !== 'low' && levels.has(0) ? 0 : 1);
