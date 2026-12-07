@@ -17,6 +17,7 @@ import type {
 } from './model';
 
 export interface FrameContext {
+  readonly reducedMotion?: boolean;
   /** Render-frame delta, seconds, already clamped by the app (max 0.1 s). */
   readonly dtSec: number;
   readonly timeSec: number;

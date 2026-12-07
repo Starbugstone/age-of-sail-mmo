@@ -76,3 +76,49 @@ describe('apparent wind', () => {
     expect(a.relRad).toBeCloseTo(Math.PI / 4); // drawn forward to 45° on the starboard bow
   });
 });
+
+describe('merchant handling', () => {
+  const reach = { ...start, headingRad: Math.PI / 2 };
+  function sail(
+    initial: ShipMotionState,
+    seconds: number,
+    rudder: number,
+    sails: ShipMotionState['sails'],
+    loadFraction: number,
+    windMs = 8,
+  ) {
+    let state = initial;
+    for (let i = 0; i < seconds * 30; i++)
+      state = stepShip(state, { rudder, sails }, { hull, wind: { fromRad: 0, speedMs: windMs }, loadFraction }, 1 / 30);
+    return state;
+  }
+  it('gathers steerage on both close-hauled courses used by the lab pilot', () => {
+    // The pilot flags destinations inside 42° and steers 44.1° on either tack.
+    for (const side of [-1, 1]) {
+      expect(run((side * 42.5 * Math.PI) / 180, 0, 90).speedMs).toBeGreaterThan(0.6);
+      expect(run((side * 44.1 * Math.PI) / 180, 0, 90).speedMs).toBeGreaterThan(1);
+    }
+  });
+  it('makes a tack on existing way, loses speed in irons, and fills on the opposite tack', () => {
+    const close = { ...reach, headingRad: Math.PI / 3, speedMs: 3 };
+    const turning = sail(close, 1, -1, 'full', 0.4);
+    expect(turning.headingRad).toBeGreaterThan(close.headingRad - hull.maxYawRateRadS);
+    const irons = sail(close, 27, -1, 'full', 0.4);
+    expect(irons.sailFill).toBeLessThan(0.05);
+    expect(irons.speedMs).toBeGreaterThan(0.5);
+    const opposite = sail(close, 80, -1, 'full', 0.4);
+    expect(Math.sin(opposite.headingRad)).toBeLessThan(0);
+    expect(opposite.sailFill).toBeGreaterThan(0.9);
+  });
+  it('retains way with bare poles and reduces acceleration and steering response under load', () => {
+    expect(sail({ ...reach, speedMs: 3 }, 10, 0, 'furled', 1).speedMs).toBeGreaterThan(2);
+    expect(sail(reach, 12, 0, 'full', 1).speedMs).toBeLessThan(sail(reach, 12, 0, 'full', 0).speedMs);
+    expect(sail({ ...reach, speedMs: 3 }, 2, 1, 'full', 1).yawRateRadS).toBeLessThan(
+      sail({ ...reach, speedMs: 3 }, 2, 1, 'full', 0).yawRateRadS,
+    );
+    expect(sail(reach, 120, 0, 'reefed', 0.5).speedMs).toBeLessThan(sail(reach, 120, 0, 'full', 0.5).speedMs);
+    expect(sail(reach, 120, 0, 'reefed', 0.5, 23).speedMs).toBeGreaterThan(
+      sail(reach, 120, 0, 'full', 0.5, 23).speedMs,
+    );
+  });
+});

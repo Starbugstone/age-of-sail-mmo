@@ -1,4 +1,38 @@
-# Asset provenance: ocean
+# Ocean art and rendering
 
-| Asset | Path | Author / tool | Source | Licence | Notes |
-| --- | --- | --- | --- | --- | --- |
+The cloud and water artwork was created for this project by the ocean implementation agent. The repository's concept illustrations served as visual references. No third-party imagery was sampled. The maintainer has not selected a reuse licence.
+
+| Runtime asset | Source and authoring process | Use |
+| --- | --- | --- |
+| `frontend/packages/ocean/art/cloud-light.webp` | `bake.py` in the same directory traces a seeded 3D density field and two light paths with NumPy, SciPy and Numba. Pillow writes the lossless WebP. | The three channels store opacity and premultiplied low-sun and overhead illumination across a hemisphere. Sky and water sample the same cloud deck. |
+| `frontend/packages/ocean/art/water-detail.png` | The same script filters independent periodic noise fields in frequency space using a fixed seed. | Two slope channels break up capillary highlights. The third channel varies crest and wake foam. |
+| Ocean, sun, moon, stars, rain, spray and wake | Original geometry and shaders in `frontend/packages/ocean/src`. | Animated locally from lab time and region settings. |
+
+## Wave and weather coordinates
+
+The twelve fixed directions and wavelengths are in `shared/data/ocean/spectrum.json`. Both GLSL and TypeScript consume the same packed wave numbers, angular frequencies, amplitudes, horizontal displacements and phase offsets. The phase at the undisplaced position is `kx*x + kz*z - omega*t + phase`. The time origin is the lab epoch. The CPU folds complete 1,024-second intervals into each shader phase before upload, preserving float precision across multi-day clocks. A CPU lookup in displayed coordinates inverts horizontal displacement with at most seven iterations. The sum of horizontal slope magnitudes stays at or below 0.43.
+
+Weather presets allocate swell and wind-sea variance from significant wave height. Wind changes redistribute energy among existing directions. A running revision crosses to its target over 14 simulation seconds. A new revision starts at the currently interpolated values, including phase when the regional seed changes. A paused diagnostics edit previews the destination immediately. Teleporting clears the ship's wake history. Sailing through the fixed-step control records the intervening stern positions.
+
+For a future region subscriber, accept ordered `RegionalWeatherSnapshot` revisions for the active region, convert server `effectiveAtMs` to seconds relative to the agreed regional epoch, and supply the accepted sea state, wind and wave seed to `MarineClimate.set` at that time. Clients replaying from the same prior revision use the same phase origin. Navigation takes its wind and passage speed multiplier from the logical conditions. Buoyancy reads height at the hull footprint and only changes the rendered pose.
+
+## Rendering and verification
+
+| Quality | Water vertices | Water triangles |
+| --- | ---: | ---: |
+| Low | 6,161 | 12,240 |
+| Medium | 14,337 | 28,544 |
+| High | 30,337 | 60,480 |
+
+One opaque water draw and one sky draw share the main framebuffer. Rain adds one draw in wet weather. Moving ships can add one bow spray draw each on medium and high. Reduced motion suppresses both particle effects. The wake is a 256-square single-channel texture, updated at most ten times per simulated second during steady pursuit. Each source retains at most 76 stern samples. There are no auxiliary render targets, planar reflection passes or runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V.
+
+The package's WebGL probe compares actual displaced vertex positions and analytic normals from the production wave function against inverse CPU queries. It covers four sea states, 144 phased samples up to 1,000,000 seconds including a clock-rebase boundary, both coordinate signs, a synthetic float shore and a context-loss/restore cycle. The tolerance is 4 mm of height and 0.003 Euclidean normal error. Triangle interpolation, far-field geometric attenuation and cosmetic ripple normals are outside that analytic tolerance.
+
+Run the probe from the repository root with the skill's lab running:
+
+```bash
+source .claude/skills/ocean-lab-verify/scripts/env.sh
+"${DC[@]}" --profile lab --profile e2e run --rm --no-deps e2e node packages/ocean/tests/webgl.js
+```
+
+Profile the reference GPUs at native resolution while sailing, changing zoom, crossing a weather front and approaching a coast. Compare vertex cost at high zoom, water fragment cost at grazing angles, alpha overdraw during rain, wake upload cost and frame-time tails over a ten-minute sail.

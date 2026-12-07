@@ -1,4 +1,6 @@
 import heroMerchant from '@shared/data/ships/hero-merchant.json';
+import lateenCoaster from '@shared/data/ships/lateen-coaster.json';
+import threeMastTrader from '@shared/data/ships/three-mast-trader.json';
 import type { HullDefinition } from '@aos/contracts';
 
 export * from './model';
@@ -7,4 +9,6 @@ export * from './wind';
 
 export const HULLS: Readonly<Record<string, HullDefinition>> = {
   [heroMerchant.id]: heroMerchant,
+  [lateenCoaster.id]: lateenCoaster,
+  [threeMastTrader.id]: threeMastTrader,
 };

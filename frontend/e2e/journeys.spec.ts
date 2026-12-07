@@ -162,9 +162,11 @@ test('approach land: shoal warning, never on land, aground, then sail clear', as
   await expect(page.getByText('Aground — turn away from the shore')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('aground.png') });
 
-  // Hard to starboard: the ship pivots slowly while aground, then sails clear.
+  // Hard to starboard: the ship pivots slowly while aground, floats free, and keeps the helm over until
+  // the bow points clear of the shoal edge (centring the rudder the instant she floats would run along it).
   await lab(page, 'setHelm', { rudder: 1 });
   for (let i = 0; i < 20 && pose.grounded; i++) pose = await lab(page, 'step', 30);
+  pose = await lab(page, 'step', 45);
   await lab(page, 'setHelm', { rudder: 0 });
   pose = await lab(page, 'step', 60);
   expect(pose.grounded, 'ship can turn away and sail off a lee shore').toBe(false);

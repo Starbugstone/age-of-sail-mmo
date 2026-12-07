@@ -100,7 +100,7 @@ export interface TrafficOptions {
   readonly seed?: number;
 }
 
-/** Vessel types to spawn; a missing hull definition falls back to the hero hull's tuning. */
+/** Vessel types to spawn; each id needs a model in @aos/ships and a hull in HULLS (else the hero tuning is used). */
 const FLEET: readonly string[] = ['three-mast-trader', 'lateen-coaster', 'lateen-coaster', 'three-mast-trader'];
 
 export class TrafficFleet {

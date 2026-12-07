@@ -1,0 +1,119 @@
+// Run in the project's e2e container against its Vite lab. See docs/provenance/ocean.md.
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import process from 'node:process';
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const url = process.env.LAB_URL ?? 'http://127.0.0.1:5174';
+try {
+  const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
+  await page.goto(new URL('/@vite/client', url).href);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' || m.text().includes('INVALID_OPERATION')) errors.push(m.text());
+  });
+  const error = await page.evaluate(
+    async (moduleBase) => {
+      const { MarineClimate } = await import(moduleBase + 'weather.ts');
+      const { shoreDepthGLSL } = await import(moduleBase + 'shore.ts');
+      const { waveGLSL } = await import(moduleBase + 'waves.ts');
+      const gl = document.createElement('canvas').getContext('webgl2');
+      const program = gl.createProgram();
+      function attach(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(program, shader);
+      }
+      attach(
+        gl.VERTEX_SHADER,
+        `#version 300 es
+      precision highp float; uniform vec2 p, uv; uniform sampler2D shoreMap; out vec3 position, normal; out float depth;
+      ${shoreDepthGLSL}
+      ${waveGLSL}
+      void main(){vec3 offset;float ridge;surface(p,offset,normal,ridge);
+      depth=depthAt(uv);position=vec3(p.x,0.,p.y)+offset;gl_Position=vec4(0.,0.,0.,1.);}`,
+      );
+      attach(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(1.);}');
+      gl.transformFeedbackVaryings(program, ['position', 'normal', 'depth'], gl.INTERLEAVED_ATTRIBS);
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+      gl.useProgram(program);
+      const feedback = gl.createBuffer();
+      gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, feedback);
+      gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 28, gl.STREAM_READ);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, feedback);
+      gl.enable(gl.RASTERIZER_DISCARD);
+      const loc = (key) => gl.getUniformLocation(program, key);
+      const out = new Float32Array(7);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 2, 2, 0, gl.RED, gl.FLOAT, new Float32Array([-9, -5, -2, 0]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      const samples = [
+        [0.25, 0.25, 9],
+        [0.75, 0.25, 5],
+        [0.5, 0.5, 4],
+        [0.75, 0.75, 0],
+        [-0.1, 0.5, 80],
+      ];
+      let index = 0;
+      let heightM = 0,
+        normal = 0;
+      for (const seaState of ['calm', 'breeze', 'rough', 'storm']) {
+        const w = new MarineClimate({ seaState, wind: { fromRad: 2.1, speedMs: 9 }, timeOfDayHours: 17 }).waves;
+        gl.uniform4fv(loc('waveA'), w.a);
+        for (const t of [0, 107.375, 1023.999, 1024, 1024.001, 3600, 86399.93, 999999.93, 1000000])
+          for (const [x, z] of [
+            [0, 0],
+            [205, -311],
+            [-3719.75, 2820.125],
+            [44.5, 130.75],
+          ]) {
+            const [u, v, expectedDepth] = samples[index++ % samples.length];
+            gl.uniform2f(loc('uv'), u, v);
+            gl.uniform1f(loc('waveSeconds'), w.shaderTime(t));
+            gl.uniform4fv(loc('waveK'), w.shaderK);
+            gl.uniform2f(loc('p'), x, z);
+            gl.beginTransformFeedback(gl.POINTS);
+            gl.drawArrays(gl.POINTS, 0, 1);
+            gl.endTransformFeedback();
+            gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, out);
+            if (Math.abs(out[6] - expectedDepth) > 0.0001) throw Error('Shore UV or depth mismatch at ' + [u, v]);
+            const s = w.sample(out[0], out[2], t);
+            heightM = Math.max(heightM, Math.abs(out[1] - s.height));
+            normal = Math.max(normal, Math.hypot(s.normal.x - out[3], s.normal.y - out[4], s.normal.z - out[5]));
+          }
+      }
+      if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL feedback read failed');
+      return { heightM, normal };
+    },
+    '/@fs' + fileURLToPath(new URL('../src/', import.meta.url)),
+  );
+  assert.ok(error.heightM < 0.004 && error.normal < 0.003, JSON.stringify(error));
+  console.log('144 GPU samples vs inverse CPU surface. Maximum errors', error);
+
+  await page.goto(new URL('/?quality=low&paused=1&sea=storm&hud=0', url).href);
+  await page.waitForFunction(() => window.__aosLab?.ready);
+  await page.evaluate(() => window.__aosLab.control.nextFrames(4));
+  const before = await page.locator('#renderCanvas').screenshot();
+  await page.evaluate(async () => {
+    const canvas = document.querySelector('#renderCanvas');
+    const extension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+    const restored = new Promise((resolve) => canvas.addEventListener('webglcontextrestored', resolve, { once: true }));
+    canvas.addEventListener('webglcontextlost', () => setTimeout(() => extension.restoreContext(), 300), {
+      once: true,
+    });
+    extension.loseContext();
+    await restored;
+    await window.__aosLab.control.nextFrames(12);
+  });
+  const after = await page.locator('#renderCanvas').screenshot();
+  assert.ok(after.equals(before), 'paused storm must render identically after WebGL context restoration');
+  assert.deepEqual(errors, []);
+  console.log('Synthetic float shore and live context restoration passed.');
+} finally {
+  await browser.close();
+}
