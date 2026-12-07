@@ -128,6 +128,8 @@ Here y is heave and angle is pitch or roll. Approximate k_heave from waterplane 
 
 ## 6. Sailing handling and gameplay consequences
 
+The companion [wind physics specification](wind-physics.md) documents the exact current polar, target-speed, mass-ratio, acceleration, yaw and apparent-wind heel equations; consult both documents when refining cargo-dependent sailing.
+
 Retain the data-driven true-wind polar and existing deterministic fixed-step horizontal simulation. Replace or derive the lab load fraction from validated added cargo mass relative to hull capacity; also account for other non-reference loads consistently if introduced. Compare with empty/reference hull mass, not cargo percentage alone. Calibrate speed/drag, acceleration and deceleration, rudder authority/yaw inertia and wind response per hull. A heavily laden merchant should generally be slower to accelerate and turn under comparable wind and trim; do not equate greater mass with a universal fixed top-speed penalty. Preserve the existing empirical speed/turn curves until a replacement is tested.
 
 Draft affects navigation: a heavily loaded ship may no longer fit a shallow route or approach. Keep gameplay grounding conservative and use authoritative draft (and, if approved, a bounded trim/freeboard allowance); never use cosmetic heave or a graphical water preset to decide whether a ship may cross land. Cargo mass, prices, provisions, route choice and transport cost thus interact without requiring twitch physics. Wakes, bow spray, sail movement, timber sounds and camera motion communicate loading and sea state without affecting outcomes.
