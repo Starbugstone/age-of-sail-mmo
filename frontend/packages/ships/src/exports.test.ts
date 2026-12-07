@@ -11,8 +11,9 @@ const motionBounds: Readonly<Record<string, number>> = {
   Gather: 14,
   Pressure: 2,
   Backwind: 2,
-  LuffSin: 0.5,
-  LuffCos: 0.5,
+  LuffSin: 0.65,
+  LuffCos: 0.65,
+  FlagDroop: 4.6,
   FlagWave: 0.8,
   FlagReturn: 0.8,
 };

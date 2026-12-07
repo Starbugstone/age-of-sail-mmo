@@ -1,6 +1,7 @@
 """Seamed sail lofts, running and standing rig, and the swallowtail house flag."""
 
-from math import sin, cos, pi
+from math import sin, cos, pi, tau
+from zlib import crc32
 from mathutils import Vector
 from shipyard import uv
 from hull import skin, deck
@@ -9,6 +10,8 @@ from hull import skin, deck
 def cloth(batch, bone, lod, length, head, foot, normal, camber, triangular=False):
     """Loft panels between their bent-on edge and the free edge. Blend keys use metres."""
     batch.bone = bone
+    # Rig names persist across LODs. Offset the travelling fold on each sheet of canvas.
+    phase = tau * crc32(bone.encode("ascii")) / 2**32
     nx, ny = ((20, 12), (12, 7), (7, 4))[lod]
     rows = []
     for j in range(ny + 1):
@@ -22,7 +25,7 @@ def cloth(batch, bone, lod, length, head, foot, normal, camber, triangular=False
             edge = sin(pi * u)
             bow = sin(v * pi * 0.86) * (0.24 + 0.76 * edge)
             twist = sin(7 * pi * u + v * 1.7) * 0.12 * (0.18 + v) * sin(v * pi * 0.93)
-            p = a.lerp(b, v) + normal * (camber * (0.32 * bow + twist))
+            p = a.lerp(b, v) + normal * (camber * (0.06 * bow + twist))
             idx = batch.vertex(p, 0.84 + 0.16 * edge * sin(pi * v))
             row.append(idx)
             gather = a + (b - a) * (0.04 * v)
@@ -32,9 +35,17 @@ def cloth(batch, bone, lod, length, head, foot, normal, camber, triangular=False
             batch.target(idx, "Pressure", p + normal * (camber * 0.94 * bow))
             if normal.x:
                 batch.target(idx, "Backwind", p - normal * (camber * 1.88 * bow))
-            wave = (v**1.3) * (0.24 + 0.76 * edge) * min(1, length / 5)
-            batch.target(idx, "LuffSin", p + normal * 0.47 * wave * sin(2.4 * pi * u + 2 * v))
-            batch.target(idx, "LuffCos", p + normal * 0.47 * wave * cos(2.4 * pi * u + 2 * v))
+            # Keep the yard fixed. On triangular sails the rows converge on a single clew,
+            # so their phase must converge too or that point tears into a fan.
+            across = (u - 0.5) * (1 - v if triangular else 1)
+            wave = v**1.3 * (0.35 + 0.65 * edge) * min(1, length / 5)
+            if triangular:
+                wave *= 1 - v**4
+            elif not normal.x:
+                wave *= 1 - (1 - edge) * v**3  # sheeted square-sail clews
+            fold = 2.4 * pi * across + 2.2 * v + phase
+            batch.target(idx, "LuffSin", p + normal * 0.64 * wave * sin(fold))
+            batch.target(idx, "LuffCos", p + normal * 0.64 * wave * cos(fold))
         rows.append(row)
     for j in range(ny):
         for i in range(nx):
@@ -202,24 +213,33 @@ def flag(rig, bones, p, lod, joint="Flag", size=1):
         for i in range(nx + 1):
             u = i / nx
             notch = 1.28 * (1 - abs(2 * v - 1))
+            fly = size * (4.8 - notch * u**4) * u
+            fold = 2.5 * pi * u + 0.48 * v + (1.7 if joint == "Ensign" else 0)
             p = Vector(
                 (
-                    x + size * u * 0.36 * sin(2.5 * pi * u + 0.48 * v),
+                    x + size * u * 0.12 * sin(2.5 * pi * u + 0.48 * v),
                     y + size * (-1.54 * v - 0.33 * sin(u * pi) + 0.14 * sin(u * 7) * u),
-                    z - size * (4.8 - notch * u**4) * u,
+                    z - fly,
                 )
             )
             idx = rig.vertex(p)
             row.append(idx)
+            # Gravity folds the fly below the hoist. Keep both ends of the hoist
+            # fixed and a little clearance aft of the mast or ensign staff.
+            rig.target(idx, "FlagDroop", Vector((
+                x + size * 0.24 * u * sin(2 * pi * u + 2.1 * v),
+                y - size * 1.54 * v - fly * (0.78 + 0.12 * u),
+                z - fly * (0.17 + 0.25 * (1 - u)),
+            )))
             rig.target(
                 idx,
                 "FlagWave",
-                p + Vector((u * 0.73 * cos(2.5 * pi * u + 0.48 * v), u * 0.23 * sin(2 * pi * u), 0)),
+                p + Vector((size * u * 0.78 * sin(fold), size * u * 0.25 * cos(fold), 0)),
             )
             rig.target(
                 idx,
                 "FlagReturn",
-                p + Vector((u * 0.73 * sin(2.5 * pi * u + 0.48 * v), u * 0.23 * cos(2 * pi * u), 0)),
+                p + Vector((size * u * 0.78 * cos(fold), -size * u * 0.25 * sin(fold), 0)),
             )
         rows.append(row)
     for j in range(ny):
