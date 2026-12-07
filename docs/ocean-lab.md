@@ -44,6 +44,10 @@ Defined in [`frontend/packages/contracts/src/model.ts`](../frontend/packages/con
 - Hull support, draft, contact and depth-dependent wave equations are documented in [ship physics](ship-physics.md).
 - Rendered pose = logical horizontal motion + cosmetic heave/pitch/roll. Visual quality never changes speed, grounding or position.
 
+## Ship physics and loading
+
+The existing lab uses eight waterline samples per exported hull and a fitted wave plane with damped heave, pitch and roll. The portable sailing model uses hull-specific empty mass, cargo capacity, interpolated draft and a load fraction. See [ship physics](ship-physics.md) for the existing behaviour, its limits, the proposed three-point solver and cargo mass/balance acceptance tests. No change to the running lab is implied by that design document.
+
 ## Sound
 
 - Decision (2026-12-07): recorded CC0 field recordings replace the synthesised layers where recordings sound better; the synthesised voices stay as the fallback before decoding finishes or when a file fails, so the lab never goes silent or throws.
