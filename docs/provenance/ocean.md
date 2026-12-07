@@ -51,10 +51,17 @@ The water fragment shader reuses the project’s original `water-detail.png` slo
 
 World-space rain wraps at the boundary of its viewing volume. Bow spray mixes hull-driven ejection with downwind drag. Crest droplets share launch sites on the displaced ocean, with opacity gated by local crest compression and water depth. Shore foliage uses bounded vertex deformation in the vegetation material. Reduced motion keeps the shore still. Chimney smoke awaits a port with chimney emitters.
 
-The optional chart assist starts off at the ocean-system boundary. It uses 144 thin instances of one ink-and-parchment arrow quad, wrapped around the focus ship in world space. Arrowheads show the direction of air travel. Static mode holds the anchors, and reduced motion also holds them if animated mode is requested. Both modes sample the water surface. The HUD owns first-voyage activation and dismissal.
+The optional chart assist starts off at the ocean-system boundary. It uses 144 thin instances of one ink-and-parchment arrow quad, wrapped around the focus ship in world space. Arrowheads show the direction of air travel. Static mode holds the anchors, and reduced motion also holds them if animated mode is requested. Both modes sample the water surface. On a first voyage the HUD requests animated ink, or static ink under reduced motion. Dismissal in Help persists across a reload.
+
+The HUD-to-renderer probe uses a fresh browser profile, operates the Help buttons and inspects the actual WebGL instanced draw. It checks downwind translation after one simulated second, stationary anchors under reduced motion, and the difference in water pixels before and after dismissal. With the verification lab running and its project and port exported, run it from the repository root.
+
+```bash
+source .claude/skills/ocean-lab-verify/scripts/env.sh
+"${DC[@]}" --profile lab --profile e2e run --rm --no-deps e2e node packages/ocean/tests/windAssist.js
+```
 
 See the [zoom and sea-state comparison](captures/wind-water.webp), [storm, shore, assist and gust comparison](captures/wind-effects.webp) and [WebGL measurements](wind-visuals.json). The captures use the existing lab region and original project concept art. The three-second direction-reading score and sustained frame times on the reference GPUs require maintainer trials.
 
-In the paused storm benchmark (960 × 540 viewport, camera zoom 0.42), Low, Medium and High submitted 10, 17 and 18 draws with the assist off. Enabling it added one instanced draw and 288 triangles at each preset. All three kept 37 textures and zero render-target textures. A one-second lab step at 30 kn moved both patch and animated hatch coordinates 6.482 m downwind; reduced motion held both coordinates fixed. At the shore, the canopy shader received an eastward bend for a 13 kn westerly on High and zero bend on Medium, Low and reduced motion.
+In the paused storm benchmark (960 × 540 viewport, camera zoom 0.42), Low, Medium and High submitted 10, 17 and 18 draws with the assist off. Enabling it added one instanced draw and 288 triangles at each preset. All three kept 37 textures and zero render-target textures. A one-second lab step at 30 kn moved both patch and animated hatch coordinates 6.482 m downwind. Reduced motion held both coordinates fixed. At the shore, the canopy shader received an eastward bend for a 13 kn westerly on High and zero bend on Medium, Low and reduced motion.
 
 At far zoom the calm-water signature is subtle, especially in reduced motion. In the storm comparison, whitecaps carry more contrast than the airborne spray and rain. The captured gust pair keeps the viewpoint and simulation time fixed so differences in the water can be inspected at full size.
