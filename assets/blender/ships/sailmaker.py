@@ -105,6 +105,15 @@ def mast(rigid, z, peak, lod):
         )
 
 
+def running_line(rig, moving_end, fixed_end, joint, radius):
+    start = len(rig.vertices)
+    rig.rod(moving_end, fixed_end, radius, "cord", sides=4)
+    moving_ring = range(start, start + 4)
+    rig.weights.setdefault(joint, []).extend(moving_ring)
+    rig.weights.setdefault("Belay", []).extend(range(start + 4, start + 8))
+    return moving_ring
+
+
 def square(rig, bones, name, z, y, span, drop, lod):
     # Each sail and its own yard share a joint at the mast parrel.
     pivot = (0, y, z - 0.32)
@@ -150,13 +159,10 @@ def square(rig, bones, name, z, y, span, drop, lod):
                 (foot(u), (side * 3.1, 3.8, z - 3.1), True),
                 (head(u), (side * 2.9, 4.0, max(-13, z - 8.5)), False),
             ):
-                start = len(rig.vertices)
-                rig.rod(sail_end, anchor, 0.033, "cord", sides=4)
-                rig.weights.setdefault(name, []).extend(range(start, start + 4))
-                rig.weights.setdefault("Belay", []).extend(range(start + 4, start + 8))
+                ring = running_line(rig, sail_end, anchor, name, 0.033)
                 if gathers:
                     offset = Vector(head(u)) - Vector(foot(u))
-                    for i in range(start, start + 4):
+                    for i in ring:
                         x, neg_z, height = rig.vertices[i]
                         rig.target(i, "Gather", Vector((x, height, -neg_z)) + 0.96 * offset)
 
@@ -290,7 +296,7 @@ def rigging(h, r, bones, kind, lod):
             lod,
             True,
         )
-        h.rod((0, peak * 0.64, z - 0.3), (0, peak * 0.62, end + 0.9), 0.052, "cord", sides=4)
+        running_line(r, (0, peak * 0.62, end + 0.9), (0, peak * 0.77, z - 0.4), "Driver", 0.052)
     flag_at = (0, aft[2] + 0.55, aft[1] - 0.65)
     flag(r, bones, flag_at, lod)
     anchors = {"flagTop": flag_at}

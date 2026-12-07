@@ -34,7 +34,7 @@ The build regenerates the PNGs, three editable scenes, GLBs and package sidecars
 | Three-masted trader | — | 11,974 | 2,654 |
 | Budget ceiling per ship | 30,000 | 12,000 | 3,000 |
 
-Each active level uses two PBR materials and three indexed draws in the ship colour pass. The three meshes contain the rigid hull and fittings, the joint-driven rig, and the window and lantern glass. All levels share one skin and the same two atlases. Each ship's levels arrive in one GLB. The entire fleet and textures total 6.28 MB at runtime. Editable Blender binaries add 1.63 MB, for 7.91 MB of binaries in plain Git (decimal MB).
+Each active level uses two PBR materials and three indexed draws in the ship colour pass. The three meshes contain the rigid hull and fittings, the joint-driven rig, and the window and lantern glass. All levels share one skin and the same two atlases. Each ship's levels arrive in one GLB. The entire fleet and textures total 6.29 MB at runtime. Editable Blender binaries add 1.62 MB, for 7.91 MB of binaries in plain Git (decimal MB).
 
 High quality switches levels at 95 and 240 m from the camera. Medium switches at 68 and 175 m. Low draws LOD1 inside 100 m and LOD2 beyond it. Traffic starts at LOD1. Call `loadShip(scene, { id })` with any catalogue ID above, then apply pose and rig state through `ShipVisual`. Each square sail and its yard share a joint at the mast. Jib joints follow their inclined stays. Seven blend shapes control gathering, pressure on either tack, luff and flag ripples using simulation time. Reduced motion suppresses cyclic flutter. The two lantern point lights affect meshes on their own ship.
 
