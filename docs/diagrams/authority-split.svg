@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="900" viewBox="0 0 1160 900" role="img" aria-labelledby="t d">
+<title id="t">Server and client authority</title>
+<desc id="d">Left: what the future server decides (horizontal movement as bounded path segments, grounding and terrain contact, ship contact, weather revisions, gameplay gusts, cargo, docking and damage). Right: what each browser draws for itself (waves, buoyancy, cloth, wake and foam, wind visuals, audio, camera and HUD). Middle: short HTTPS commands and polls, never per frame. Bottom: a timeline where a path segment is split at a weather revision boundary while gusts stay inside a revision.</desc>
+<defs>
+<style>
+.t{font:bold 22px Georgia,'Times New Roman',serif;fill:#2b2620}
+.c{font:italic 13.5px Georgia,'Times New Roman',serif;fill:#5a4a35}
+.h{font:bold 14px Georgia,'Times New Roman',serif;fill:#2b2620}
+.h2{font:bold 13px Georgia,'Times New Roman',serif;fill:#2b2620}
+.l{font:13px Georgia,'Times New Roman',serif;fill:#2b2620}
+.s{font:11px Georgia,'Times New Roman',serif;fill:#3d342a}
+.i{font:italic 11.5px Georgia,'Times New Roman',serif;fill:#5a4a35}
+.m{font:11px 'Courier New',Courier,monospace;fill:#2b2620}
+.b{fill:#fbf6e8;stroke:#2b2620;stroke-width:1.2}
+.a{stroke:#2b2620;stroke-width:1.6;fill:none;marker-end:url(#ar)}
+.halo{paint-order:stroke;stroke:#f3ead3;stroke-width:4px;stroke-linejoin:round}
+</style>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#2b2620"/></marker>
+<pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#8a6a3e" stroke-width="1.1" opacity=".55"/></pattern>
+<pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r=".9" fill="#2f5d73" opacity=".45"/></pattern>
+</defs>
+<rect width="1160" height="900" fill="#f3ead3"/>
+<rect x="10" y="10" width="1140" height="880" fill="none" stroke="#2b2620" stroke-width="2"/><rect x="15" y="15" width="1130" height="870" fill="none" stroke="#2b2620" stroke-width=".7"/>
+<text x="40" y="50" class="t">Server and client authority</text>
+<text x="40" y="73" class="c">What the future server decides versus what each browser draws for itself. The lab runs the server-side rules locally today.</text>
+
+<!-- Server column -->
+<rect x="30" y="95" width="390" height="50" fill="url(#hatch)" stroke="#2b2620" stroke-width="2"/>
+<rect x="36" y="101" width="378" height="38" fill="#f3ead3" opacity=".85"/>
+<text x="44" y="118" class="h">SERVER-AUTHORITATIVE (hatched)</text>
+<text x="44" y="134" class="i">Future PHP + MariaDB; same rules as @aos/sailing-model</text>
+<g>
+<rect x="30" y="155" width="390" height="62" class="b"/><rect x="30" y="155" width="8" height="62" fill="url(#hatch)" stroke="#2b2620"/>
+<text x="48" y="174" class="h2">Horizontal movement</text>
+<text x="48" y="191" class="s">Bounded timed path segments, 20–60 s at sea: start, waypoints,</text>
+<text x="48" y="206" class="s">speed and turn limits, revision, lease expiry.</text>
+</g>
+<g>
+<rect x="30" y="225" width="390" height="62" class="b"/><rect x="30" y="225" width="8" height="62" fill="url(#hatch)" stroke="#2b2620"/>
+<text x="48" y="244" class="h2">Grounding and terrain contact</text>
+<text x="48" y="261" class="s">13-point hull footprint against the WorldQuery bed, draft plus</text>
+<text x="48" y="276" class="s">squat; slide along the bank, pivot or stop; shoal slowdown.</text>
+</g>
+<g>
+<rect x="30" y="295" width="390" height="62" class="b"/><rect x="30" y="295" width="8" height="62" fill="url(#hatch)" stroke="#2b2620"/>
+<text x="48" y="314" class="h2">Ship contact</text>
+<text x="48" y="331" class="s">Capsules for NPCs, resolved in vessel-ID order, up to 4 passes.</text>
+<text x="48" y="346" class="s">Player ships pass through each other (decision, 3–0).</text>
+</g>
+<g>
+<rect x="30" y="365" width="390" height="62" class="b"/><rect x="30" y="365" width="8" height="62" fill="url(#hatch)" stroke="#2b2620"/>
+<text x="48" y="384" class="h2">Weather revisions</text>
+<text x="48" y="401" class="s">RegionalWeatherSnapshot: regionId, revision, effectiveAtMs,</text>
+<text x="48" y="416" class="s">seaState, wind, waveSeed. Old revisions are rejected.</text>
+</g>
+<g>
+<rect x="30" y="435" width="390" height="62" class="b"/><rect x="30" y="435" width="8" height="62" fill="url(#hatch)" stroke="#2b2620"/>
+<text x="48" y="454" class="h2">Gusts in gameplay mode</text>
+<text x="48" y="471" class="s">effectiveWind(snapshot, server UTC) inside a revision. Off in the</text>
+<text x="48" y="486" class="s">MMO until PHP parity fixtures pass; a lab flag today.</text>
+</g>
+<g>
+<rect x="30" y="505" width="390" height="62" class="b"/><rect x="30" y="505" width="8" height="62" fill="url(#hatch)" stroke="#2b2620"/>
+<text x="48" y="524" class="h2">Cargo, draft, docking, damage</text>
+<text x="48" y="541" class="s">Atomic, idempotent inventory sets load and draft. Berths are</text>
+<text x="48" y="556" class="s">assigned by the server. Damage and outcomes are server-only.</text>
+</g>
+
+<!-- Client column -->
+<rect x="740" y="95" width="390" height="50" fill="url(#dots)" stroke="#2b2620" stroke-width="2"/>
+<rect x="746" y="101" width="378" height="38" fill="#f3ead3" opacity=".85"/>
+<text x="754" y="118" class="h">CLIENT-ONLY COSMETIC (dotted)</text>
+<text x="754" y="134" class="i">Each browser, every frame; never sent, never trusted</text>
+<g>
+<rect x="740" y="155" width="390" height="62" class="b"/><rect x="740" y="155" width="8" height="62" fill="url(#dots)" stroke="#2b2620"/>
+<text x="758" y="174" class="h2">Waves</text>
+<text x="758" y="191" class="s">Wave bands in the vertex shader and the CPU sampler from the</text>
+<text x="758" y="206" class="s">same spectrum, waveSeed, phase grid and clock.</text>
+</g>
+<g>
+<rect x="740" y="225" width="390" height="62" class="b"/><rect x="740" y="225" width="8" height="62" fill="url(#dots)" stroke="#2b2620"/>
+<text x="758" y="244" class="h2">Buoyancy</text>
+<text x="758" y="261" class="s">Heave, pitch, roll from the tripod or 8-point fit, wind heel,</text>
+<text x="758" y="276" class="s">keel clearance on the rendered pose. Never moves the ship.</text>
+</g>
+<g>
+<rect x="740" y="295" width="390" height="62" class="b"/><rect x="740" y="295" width="8" height="62" fill="url(#dots)" stroke="#2b2620"/>
+<text x="758" y="314" class="h2">Cloth, flag, lanterns; wake, foam, spray</text>
+<text x="758" y="331" class="s">Morph targets from apparent wind and sail fill. Wake ribbons,</text>
+<text x="758" y="346" class="s">bow and crest spray, rain, breaking foam; budgets per preset.</text>
+</g>
+<g>
+<rect x="740" y="365" width="390" height="62" class="b"/><rect x="740" y="365" width="8" height="62" fill="url(#dots)" stroke="#2b2620"/>
+<text x="758" y="384" class="h2">Wind visuals</text>
+<text x="758" y="401" class="s">Cat's-paws, spume from 10.8 m/s, windrows on High, wind-lines</text>
+<text x="758" y="416" class="s">assist. Cosmetic gusts read the same schedule as gameplay.</text>
+</g>
+<g>
+<rect x="740" y="435" width="390" height="62" class="b"/><rect x="740" y="435" width="8" height="62" fill="url(#dots)" stroke="#2b2620"/>
+<text x="758" y="454" class="h2">Audio, camera, HUD</text>
+<text x="758" y="471" class="s">Sound mix from conditions, camera rig, compass and chart,</text>
+<text x="758" y="486" class="s">10 Hz readings and cue hysteresis.</text>
+</g>
+<g>
+<rect x="740" y="505" width="390" height="62" class="b"/><rect x="740" y="505" width="8" height="62" fill="url(#dots)" stroke="#2b2620"/>
+<text x="758" y="524" class="h2">Prediction and interpolation</text>
+<text x="758" y="541" class="s">Plays the accepted segment at server-clock offset; blends to</text>
+<text x="758" y="556" class="s">corrections. Quality presets never change speed or contact.</text>
+</g>
+
+<!-- Channel -->
+<rect x="440" y="95" width="280" height="50" class="b" stroke-width="2"/>
+<text x="580" y="117" class="h" text-anchor="middle">Short HTTPS requests</text>
+<text x="580" y="134" class="i" text-anchor="middle">on commands and polls only</text>
+<path d="M718 185H442" class="a"/>
+<text x="580" y="178" class="s halo" text-anchor="middle">Command: waypoint, heading or sail plan</text>
+<text x="580" y="200" class="i" text-anchor="middle">intent only, rate-limited</text>
+<path d="M718 245H442" class="a"/>
+<text x="580" y="238" class="s halo" text-anchor="middle">Poll /presence/sync: heartbeat, nearby, chat</text>
+<text x="580" y="260" class="i" text-anchor="middle">2 s port · 3 s sea · 8 s idle · 20 s background</text>
+<path d="M442 305H718" class="a"/>
+<text x="580" y="298" class="s halo" text-anchor="middle">Accepted segment, revision, expiry</text>
+<path d="M442 355H718" class="a"/>
+<text x="580" y="348" class="s halo" text-anchor="middle">Weather revision snapshot, on change</text>
+<path d="M442 405H718" class="a"/>
+<text x="580" y="398" class="s halo" text-anchor="middle">Nearby ships: accepted segments only</text>
+<text x="446" y="430" class="i">← to server</text><text x="714" y="430" class="i" text-anchor="end">to client →</text>
+<rect x="440" y="450" width="280" height="117" fill="#fbf6e8" stroke="#9a3b26" stroke-width="2.4"/>
+<text x="580" y="474" class="h" text-anchor="middle">Rule: no per-frame network</text>
+<text x="580" y="491" class="h" text-anchor="middle">or database work</text>
+<text x="580" y="512" class="s" text-anchor="middle">Never trusted from a client: position, speed,</text>
+<text x="580" y="527" class="s" text-anchor="middle">wind, buoyancy, load, damage or time.</text>
+<text x="580" y="548" class="s" text-anchor="middle">Waves, gusts and frames create no requests.</text>
+
+<!-- Timeline -->
+<line x1="30" y1="590" x2="1130" y2="590" stroke="#2b2620" stroke-width=".7"/>
+<text x="40" y="616" class="h">Weather revisions and path segments over server time (schematic)</text>
+<text x="40" y="652" class="s">weather</text>
+<rect x="130" y="630" width="520" height="40" fill="url(#hatch)" stroke="#2b2620"/>
+<rect x="650" y="630" width="460" height="40" fill="url(#hatch)" stroke="#2b2620"/>
+<text x="140" y="647" class="h2 halo">revision 12</text>
+<text x="660" y="647" class="h2 halo">revision 13 (new wind or sea state)</text>
+<path d="M240 660C260 652 280 652 300 660S340 668 360 660 400 652 420 660 460 668 480 660 520 652 540 660 580 668 600 660 640 652 650 656" stroke="#2f5d73" stroke-width="1.8" fill="none"/>
+<text x="240" y="684" class="i">gusts: a schedule inside the revision, keyed by region, revision, seed, UTC; no revision per gust</text>
+<text x="40" y="716" class="s">segments</text>
+<rect x="130" y="700" width="230" height="26" class="b"/><text x="140" y="718" class="s">segment 1</text>
+<rect x="360" y="700" width="290" height="26" class="b"/><text x="370" y="718" class="s">segment 2, clipped at the boundary</text>
+<rect x="650" y="700" width="260" height="26" class="b"/><text x="660" y="718" class="s">segment 3, revalidated with rev 13</text>
+<path d="M360 744L354 754H366Z" fill="#2b2620"/><text x="372" y="753" class="i halo">command: new segment from the authoritative position</text>
+<line x1="650" y1="625" x2="650" y2="800" stroke="#9a3b26" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="656" y="773" class="i halo">effectiveAt of revision 13: split and revalidate</text>
+<line x1="910" y1="696" x2="910" y2="760" stroke="#2b2620" stroke-width="2"/>
+<text x="918" y="745" class="i">endpoint or lease: a stale plan</text>
+<text x="918" y="760" class="i">never extrapolates past it</text>
+<text x="40" y="800" class="s">sync polls</text>
+<path d="M150 790v14M210 790v14M270 790v14M330 790v14M390 790v14M450 790v14M510 790v14M570 790v14M630 790v14M690 790v14M750 790v14M810 790v14M870 790v14M930 790v14M990 790v14M1050 790v14" stroke="#2b2620" stroke-width="1.6"/>
+<text x="40" y="838" class="s">frames</text>
+<path d="M130 826H1110" stroke="#2f5d73" stroke-width="10" stroke-dasharray="1 3" opacity=".7"/>
+<text x="130" y="852" class="i">render frames: interpolate the segment locally and add waves, buoyancy, wake; nothing is sent</text>
+<path d="M130 872H1110" class="a"/><text x="1110" y="866" class="i" text-anchor="end">server UTC</text>
+</svg>

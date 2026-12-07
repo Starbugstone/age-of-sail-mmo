@@ -35,6 +35,35 @@ All frontend code lives in `frontend/`, an npm workspace. The app composes packa
 
 Data lives outside code: `shared/data/ships/*.json` (hull tuning), `shared/data/world/<region>/` (region definition). Blender sources live in `assets/blender/`; exported runtime assets go to `frontend/apps/ocean-lab/public/assets/`.
 
+![Package and ownership map](diagrams/package-map.svg)
+
+*Package map: allowed import directions enforced by ESLint, the data and Blender sources, and the future PHP boundary.*
+
+<details><summary>Mermaid source</summary>
+
+```mermaid
+flowchart TD
+  app["@aos/ocean-lab (app)"]
+  subgraph packages
+    ui["@aos/ui"]
+    audio["@aos/audio"]
+    ships["@aos/ships"]
+    world["@aos/world"]
+    ocean["@aos/ocean"]
+    sm["@aos/sailing-model"]
+  end
+  contracts["@aos/contracts"]
+  app --> ui & audio & ships & world & ocean & sm & contracts
+  ui & audio & ships & world & ocean & sm --> contracts
+  data[("shared/data")] -.-> sm & ocean & world
+  blender[("assets/blender")] -. "build.py: GLB, ship specs" .-> ships
+  php["Future PHP backend (not scaffolded)"]
+  sm -. "port and parity fixtures" .-> php
+  data -.-> php
+```
+
+</details>
+
 ## Conventions
 
 Defined in [`frontend/packages/contracts/src/model.ts`](../frontend/packages/contracts/src/model.ts):
@@ -45,6 +74,33 @@ Defined in [`frontend/packages/contracts/src/model.ts`](../frontend/packages/con
 - glTF exports: metres, +Y up, ship bow along glTF +Z, origin at the waterline amidships.
 - Hull support, draft, contact and depth-dependent wave equations are documented in [ship physics](ship-physics.md).
 - Rendered pose = logical horizontal motion + cosmetic heave/pitch/roll. Visual quality never changes speed, grounding or position.
+
+## One frame and one fixed step
+
+![One frame and one fixed step](diagrams/frame-and-step.svg)
+
+*Whole 1/30 s physics ticks above the boundary; cosmetic work once per render frame below it; HUD and audio at 10 Hz.*
+
+<details><summary>Mermaid source</summary>
+
+```mermaid
+flowchart TD
+  F["Render frame: dt clamped to 0–0.1 s"] --> A["advanceTicks: accumulator capped at 10 ticks"]
+  subgraph fixed["Fixed step, 1/30 s"]
+    A --> H["Helm or TackPlanner"] --> W["Wind: effectiveWind in gameplay mode, else steady"]
+    W --> S["stepShip: polar, sail fill, mass, shoal, irons floor"] --> T["terrainContact"]
+    T --> N["traffic.step and resolveFleet"]
+    N -- "accumulator ≥ 1/30 s" --> H
+  end
+  N -- "prev, curr, alpha" --> I["sim.current(alpha)"]
+  subgraph frame["Per render frame"]
+    I --> B["buoyancy.step"] --> P["applyPose and camera"] --> R["updateRig: cloth"]
+    R --> U["traffic, environment, ocean, world update"] --> SR["scene.render"]
+  end
+  SR -- "every 100 ms" --> HUD["refreshHud and audio.update"]
+```
+
+</details>
 
 ## Wind and sailing
 

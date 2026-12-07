@@ -216,9 +216,43 @@ On the opposite layline, the bearing to the waypoint reaches the other close-hau
 
 Once per simulated second the planner forecasts the turn and run-out using the hull model. It samples footprint depth and squat at intervals of at most half a beam, reserves 0.25 m below the keel, and allows room for a loaded turn inside chart bounds. An unsafe course can force an early tack. When neither tested course is safe, the lab furls the player's sails and reports “Waypoint unreachable”. Loss of distance progress over two maximum dwells also ends the attempt. This local forecast can decline passages requiring a wider detour. Global coastal routing and port-approach validation remain proposed. [Planner](../frontend/apps/ocean-lab/src/autopilot.ts)
 
+![Tack planner states](diagrams/tack-planner.svg)
+
+*Tack planner states and transitions with the brig's constants, plus the irons recovery that stepShip applies in every state.*
+
+<details><summary>Mermaid source</summary>
+
+```mermaid
+stateDiagram-v2
+  [*] --> Manual
+  Manual --> Direct: set waypoint
+  Direct --> OnTack: bearing within 56.3° of the wind
+  OnTack --> OnTack: layline, dwell ≥ 60 s and 80 % speed, or dwell ≥ 900 s
+  Direct --> HazardHold: forecast unsafe, escape tack clear
+  OnTack --> HazardHold: forecast unsafe, escape tack clear
+  HazardHold --> OnTack: 60 s elapsed
+  Direct --> Arrived: within 60 m
+  OnTack --> Arrived: within 60 m
+  HazardHold --> Arrived: within 60 m
+  Direct --> Unreachable: unsafe endpoint, no progress, no escape
+  OnTack --> Unreachable: unsafe endpoint, no progress, no escape
+  HazardHold --> Unreachable: unsafe endpoint, no progress, no escape
+  Arrived --> Manual
+  Unreachable --> Manual: sails furled
+  Direct --> Manual: manual input
+  OnTack --> Manual: manual input
+  HazardHold --> Manual: manual input
+```
+
+</details>
+
 ## 10. Regional weather and gusts
 
 `effectiveWind(snapshot, serverUtcSec)` evaluates a region-wide speed multiplier inside an accepted weather revision. Its integer key hashes the region ID, revision, wave seed and UTC-aligned 150 s pair index. Four pairs fit a 10-minute block. Each pair has two 75 s lobes of equal amplitude and opposite sign. Each lobe has a 35–70 s plateau and equal smoothstep ramps of 2.5–20 s. Their integrals cancel exactly over the pair, including at a block boundary. The scheduled multiplier ranges from 0.85 to 1.15, with 1.0 at each lobe boundary. The returned speed already includes the factor. A rough sea can cross 12 m/s. [Gust schedule](../frontend/packages/sailing-model/src/gusts.ts)
+
+![Gust schedule, one ten-minute block](diagrams/gust-schedule.svg)
+
+*One 10-minute block from the real `effectiveWind`, with the 12 m/s gale band and the 12.5/11.5 m/s HUD hysteresis. Regenerate with `node docs/diagrams/src/gust-schedule.mjs`.*
 
 The lab clock substitutes for server UTC. Changing mean wind or sea state starts a new local revision. Cosmetic gusts always feed the frame context, apparent wind, rig, heel and audio. Gameplay gusts require the lab flag described in the [ocean lab](ocean-lab.md). The player and traffic sample gameplay wind on the same 30 Hz clock. Sea-state passage penalties continue to use the selected preset.
 

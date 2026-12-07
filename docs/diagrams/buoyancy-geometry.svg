@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="900" viewBox="0 0 1160 900" role="img" aria-labelledby="t d">
+<title id="t">Buoyancy sample geometry</title>
+<desc id="d">Plan views of the 30 m by 8 m merchant brig. The tripod uses bow point A at z = +11.96 m and aft points B and C at x = ∓2.21 m, z = −12.35 m. The waterplane layout uses eight points in four stations with weights 7.96, 17.63, 19.14 and 5.26 percent per point from stern to bow. A side view shows heave and pitch signs and the reference waterline at half load, draft 3.1 m, with the empty and laden waterlines 0.5 m either side. A stern view shows roll positive to starboard down. A table lists natural periods, damping ratios and bounds.</desc>
+<defs>
+<style>
+.t{font:bold 22px Georgia,'Times New Roman',serif;fill:#2b2620}
+.c{font:italic 13.5px Georgia,'Times New Roman',serif;fill:#5a4a35}
+.h{font:bold 14px Georgia,'Times New Roman',serif;fill:#2b2620}
+.h2{font:bold 13px Georgia,'Times New Roman',serif;fill:#2b2620}
+.l{font:12px Georgia,'Times New Roman',serif;fill:#2b2620}
+.s{font:11px Georgia,'Times New Roman',serif;fill:#3d342a}
+.i{font:italic 11px Georgia,'Times New Roman',serif;fill:#5a4a35}
+.m{font:11px 'Courier New',Courier,monospace;fill:#2b2620}
+.hull{fill:#e9dcbc;stroke:#2b2620;stroke-width:1.6}
+.pane{fill:#fbf6e8;stroke:#2b2620;stroke-width:1}
+.wl{stroke:#2f5d73;stroke-width:1.6;fill:none}
+.a{stroke:#2b2620;stroke-width:1.5;fill:none;marker-end:url(#ar)}
+.halo{paint-order:stroke;stroke:#fbf6e8;stroke-width:4px;stroke-linejoin:round}
+</style>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#2b2620"/></marker>
+<pattern id="sea" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M0 4h8" stroke="#2f5d73" stroke-width=".8" opacity=".45"/></pattern>
+</defs>
+<rect width="1160" height="900" fill="#f3ead3"/>
+<rect x="10" y="10" width="1140" height="880" fill="none" stroke="#2b2620" stroke-width="2"/><rect x="15" y="15" width="1130" height="870" fill="none" stroke="#2b2620" stroke-width=".7"/>
+<text x="40" y="50" class="t">Buoyancy sample geometry</text>
+<text x="40" y="73" class="c">Merchant brig, 30 m × 8 m, from hero-merchant.json and its exported spec. Plan views at 15 px per metre, bow up, +x to starboard.</text>
+
+<!-- Tripod plan -->
+<rect x="30" y="90" width="270" height="628" class="pane"/>
+<text x="44" y="112" class="h2">Tripod: 3 points</text>
+<text x="44" y="128" class="i">coaster and three-master on Low quality</text>
+<path d="M170 155C200 190 229 250 229 335L229 425C229 510 215 575 205 605L135 605C125 575 111 510 111 425L111 335C111 250 140 190 170 155Z" class="hull"/>
+<path d="M170 200.6L136.8 565.2H203.2Z" fill="#2f5d73" fill-opacity=".12" stroke="#2f5d73" stroke-width="1.4" stroke-dasharray="5 3"/>
+<path d="M162 380h16M170 372v16" stroke="#2b2620" stroke-width="1.4"/>
+<circle cx="170" cy="200.6" r="7" fill="#2b2620"/><circle cx="136.8" cy="565.2" r="7" fill="#2b2620"/><circle cx="203.2" cy="565.2" r="7" fill="#2b2620"/>
+<text x="181" y="205" class="h2">A bow</text>
+<text x="126" y="586" class="h2" text-anchor="end">B port aft</text>
+<text x="212" y="586" class="h2">C stbd aft</text>
+<text x="180" y="397" class="i halo">origin, z = 0</text>
+<text x="44" y="634" class="m">A ( 0.00, +11.96)  B (−2.21, −12.35)</text>
+<text x="44" y="649" class="m">C (+2.21, −12.35) m, at the waterline</text>
+<text x="44" y="666" class="s">The plane through A, B and C is exact:</text>
+<text x="44" y="680" class="s">heave H = 0.508·hA + 0.246·(hB + hC)</text>
+<text x="44" y="694" class="s">pitch: c = (hA − ½(hB+hC)) ÷ 24.31 m</text>
+<text x="44" y="708" class="s">roll: b = (hC − hB) ÷ 4.43 m</text>
+
+<!-- Waterplane plan -->
+<rect x="310" y="90" width="270" height="628" class="pane"/>
+<text x="324" y="112" class="h2">Waterplane: 8 points</text>
+<text x="324" y="128" class="i">brig always; others on Medium and High</text>
+<path d="M430 155C460 190 489 250 489 335L489 425C489 510 475 575 465 605L395 605C385 575 371 510 371 425L371 335C371 250 400 190 430 155Z" class="hull"/>
+<path d="M371 520.8H489M371 394.5H489M375 256.6H485" stroke="#2b2620" stroke-width=".9" stroke-dasharray="4 3"/>
+<path d="M422 380h16M430 372v16" stroke="#2b2620" stroke-width="1.4"/>
+<circle cx="396.8" cy="565.2" r="9.6" fill="#2b2620"/><circle cx="463.2" cy="565.2" r="9.6" fill="#2b2620"/>
+<circle cx="381" cy="476.4" r="12.4" fill="#2b2620"/><circle cx="479" cy="476.4" r="12.4" fill="#2b2620"/>
+<circle cx="381.2" cy="312.6" r="12.7" fill="#2b2620"/><circle cx="478.8" cy="312.6" r="12.7" fill="#2b2620"/>
+<circle cx="411.8" cy="200.6" r="8.6" fill="#2b2620"/><circle cx="448.2" cy="200.6" r="8.6" fill="#2b2620"/>
+<text x="500" y="569" class="l">7.96 %</text>
+<text x="500" y="480" class="l">17.63 %</text>
+<text x="500" y="317" class="l">19.14 %</text>
+<text x="500" y="205" class="l">5.26 %</text>
+<text x="500" y="222" class="i">per point</text>
+<text x="364" y="569" class="m" text-anchor="end">−12.35</text>
+<text x="364" y="452" class="m" text-anchor="end">−6.42</text>
+<text x="364" y="338" class="m" text-anchor="end">+4.50</text>
+<text x="404" y="186" class="m" text-anchor="end">+11.96</text>
+<text x="324" y="148" class="i">station z in m; dashed: strip edges</text>
+<text x="324" y="634" class="s">Weight ∝ strip length × waterline width.</text>
+<text x="324" y="649" class="s">Per pair, stern → bow: 15.9, 35.3, 38.3, 10.5 %.</text>
+<text x="324" y="666" class="s">Fit minimises Σ wᵢ (yᵢ − H − b·xᵢ − c·zᵢ)².</text>
+<text x="324" y="680" class="s">Short-wave fixture, RMS heave before damping:</text>
+<text x="324" y="694" class="s">0.263 m here against 0.378 m for the tripod.</text>
+<text x="44" y="734" class="i">Dot area ∝ weight. The tripod's weights cannot change an exact plane, so its dots are equal.</text>
+
+<!-- Side view -->
+<rect x="600" y="90" width="530" height="320" class="pane"/>
+<text x="614" y="112" class="h2">Side view, starboard side (vertical scale ×3.5)</text>
+<text x="614" y="129" class="s">Waterplane area A = 120 000 kg ÷ (1025 kg/m³ × 1.0 m) = 117.1 m²,</text>
+<text x="614" y="144" class="s">so each tonne of cargo adds 8.3 mm of draft.</text>
+<rect x="616" y="250" width="500" height="148" fill="url(#sea)"/>
+<path d="M655 165Q840 177 1025 153L1008 250Q990 378 950 380L720 380Q680 378 668 300Z" class="hull"/>
+<path d="M1025 153L1075 137" stroke="#2b2620" stroke-width="1.6"/>
+<line x1="616" y1="229" x2="1116" y2="229" class="wl" stroke-dasharray="7 4"/>
+<line x1="616" y1="250" x2="1116" y2="250" class="wl" stroke-width="2.4"/>
+<line x1="616" y1="271" x2="1116" y2="271" class="wl" stroke-dasharray="2 3"/>
+<text x="700" y="225" class="s halo">laden: draft 3.6 m, hull 0.5 m lower</text>
+<text x="700" y="246" class="h2 halo">reference y = 0: half load, draft 3.1 m</text>
+<text x="700" y="267" class="s halo">empty: draft 2.6 m, hull 0.5 m higher</text>
+<line x1="716" y1="380" x2="954" y2="380" stroke="#2b2620" stroke-width="2.4"/>
+<text x="700" y="398" class="i halo">flat keel at half-load draft: cosmetic bottom limit</text>
+<path d="M632 250V216" class="a"/><text x="634" y="208" class="s" text-anchor="middle" font-weight="bold">heave +</text>
+<path d="M1040 250A200 200 0 0 0 1033.2 198.2" class="a" stroke-width="1.8"/>
+<text x="1046" y="226" class="h2">pitch +</text><text x="1046" y="241" class="s">bow up</text>
+<text x="1046" y="303" class="s">bow →</text><text x="622" y="303" class="s">← stern</text>
+
+<!-- Stern view -->
+<rect x="600" y="420" width="280" height="290" class="pane"/>
+<text x="614" y="442" class="h2">Looking forward from astern</text>
+<rect x="616" y="530" width="250" height="168" fill="url(#sea)"/>
+<path d="M650 490L810 490L805 530Q790 590 730 594Q670 590 655 530Z" class="hull"/>
+<line x1="616" y1="530" x2="866" y2="530" class="wl" stroke-width="2.4"/>
+<text x="652" y="482" class="h2">port</text><text x="808" y="482" class="h2" text-anchor="end">starboard</text>
+<path d="M730 482V594" stroke="#2b2620" stroke-width=".8" stroke-dasharray="3 3"/>
+<path d="M845 530A115 115 0 0 1 836.6 573.1" class="a" stroke-width="1.8"/>
+<text x="770" y="628" class="h2">roll +</text>
+<text x="770" y="643" class="s">starboard down</text>
+<text x="614" y="666" class="s">Higher water to starboard: b &gt; 0, roll &lt; 0,</text>
+<text x="614" y="681" class="s">so the starboard side lifts. Wind from</text>
+<text x="614" y="696" class="s">starboard heels the ship to port (&lt; 0).</text>
+
+<!-- Targets -->
+<rect x="890" y="420" width="240" height="290" class="pane"/>
+<text x="904" y="442" class="h2">Targets (buoyancy.ts)</text>
+<text x="904" y="464" class="s">heave = H + refDraft − draft</text>
+<text x="914" y="479" class="s">− squat</text>
+<text x="904" y="501" class="s">pitch = atan(c) + cargo trim</text>
+<text x="914" y="516" class="s">+ squat ÷ L</text>
+<text x="904" y="538" class="s">roll = −atan(b) + cargo list</text>
+<text x="914" y="553" class="s">+ wind heel</text>
+<text x="904" y="578" class="s">refDraft = 3.1 m; draft from</text>
+<text x="904" y="593" class="s">cargo kg and A, so heave offset</text>
+<text x="904" y="608" class="s">runs +0.5 m empty to −0.5 m full.</text>
+<text x="904" y="630" class="s">Trim clamps to ±0.10 rad, list</text>
+<text x="904" y="645" class="s">to ±0.18 rad. The slider loads</text>
+<text x="904" y="660" class="s">cargo centred: 22.5 / 55 / 22.5 %</text>
+<text x="904" y="675" class="s">at −0.35L, 0, +0.35L.</text>
+
+<!-- Response table -->
+<rect x="30" y="746" width="1100" height="130" class="pane"/>
+<text x="44" y="768" class="h2">Response: one exact damped second-order mode per axis, q″ + 2ζω q′ + ω² (q − target) = 0, ω = 2π ÷ T. Frame gaps over 0.1 s are discarded.</text>
+<text x="44" y="792" class="h2">Brig mode</text><text x="210" y="792" class="h2">Period empty → full</text><text x="420" y="792" class="h2">Damping ζ</text><text x="560" y="792" class="h2">Bound</text><text x="700" y="792" class="h2">Period formula</text>
+<line x1="44" y1="798" x2="1116" y2="798" stroke="#2b2620" stroke-width=".8"/>
+<text x="44" y="815" class="s">Heave</text><text x="210" y="815" class="s">2.93 → 3.88 s</text><text x="420" y="815" class="s">0.48</text><text x="560" y="815" class="s">±5 m wave part</text><text x="700" y="815" class="s">2π √(1.6 M ÷ ρgA)</text>
+<text x="44" y="832" class="s">Pitch</text><text x="210" y="832" class="s">3.03 → 3.93 s</text><text x="420" y="832" class="s">0.45</text><text x="560" y="832" class="s">±0.27 rad</text><text x="700" y="832" class="s">2π √(1.6 Ip ÷ ρg Iwp)</text>
+<text x="44" y="849" class="s">Roll</text><text x="210" y="849" class="s">5.64 → 7.46 s</text><text x="420" y="849" class="s">0.32</text><text x="560" y="849" class="s">±0.46 rad</text><text x="700" y="849" class="s">2π · 0.36 beam ÷ √(g · GM), GM = 1.05 m × empty ÷ total mass</text>
+<text x="44" y="868" class="i">M: 160 t empty plus up to 120 t cargo. Added-mass factor 1.6. Lab tuning defaults, not surveyed hull data. Source: docs/ship-physics.md §9.</text>
+</svg>
