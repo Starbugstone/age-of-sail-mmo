@@ -124,8 +124,10 @@ export class TrafficFleet {
       const hull = HULLS[id] ?? fallback;
       const closeHauledAngleRad = upwindAngles.get(hull) ?? bestUpwindAngle(hull);
       upwindAngles.set(hull, closeHauledAngleRad);
+      const instanceId = `${id}-${i}`;
       const visual = await loadShip(scene, {
         id,
+        instanceId,
         quality: opts.quality === 'high' ? 'medium' : 'low',
         assetBaseUrl: opts.assetBaseUrl,
       });
@@ -142,7 +144,7 @@ export class TrafficFleet {
         grounded: false,
       });
       const vessel: Vessel = {
-        id: `${id}-${i}`,
+        id: instanceId,
         hull,
         closeHauledAngleRad,
         sim,
