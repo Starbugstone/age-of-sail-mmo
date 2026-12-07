@@ -96,7 +96,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       finish.subSurface.useGltfStyleTextures = true;
       finish.subSurface.isTranslucencyEnabled = true;
       finish.subSurface.translucencyIntensityTexture = finish.metallicTexture;
-      finish.subSurface.translucencyIntensity = 0.53;
+      finish.subSurface.translucencyIntensity = 0.7;
       finish.subSurface.translucencyColor = new Color3(1, 0.78, 0.52);
       finish.subSurface.maximumThickness = 0.08;
     }
