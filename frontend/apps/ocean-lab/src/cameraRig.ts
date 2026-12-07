@@ -55,8 +55,9 @@ export class CameraRig {
 
   update(dtSec: number, shipX: number, shipZ: number, headingRad: number, heaveM: number): void {
     const z = this.zoom;
-    const radius = 38 * Math.pow(900 / 38, z); // 38 m … 900 m, exponential feels linear
-    const beta = 1.32 - 0.62 * z; // low over the water when close, higher when far
+    const radius = 38 * Math.pow(650 / 38, z); // 38 m … 650 m, exponential feels linear
+    // Concept art keeps the horizon in the upper fifth at every zoom: elevation ≈ 12° close to ≈ 17° far.
+    const beta = 1.36 - 0.08 * z;
     const lift = 9 + 30 * z;
 
     this.heave += (heaveM - this.heave) * (1 - Math.exp(-dtSec / (this.reducedMotion ? 3 : 1.2)));
