@@ -11,7 +11,7 @@
   },
   "method": "Count native WebGL2 draw calls and submitted triangles between scene render boundaries. Count loaded render-target textures from the engine cache. Read linked GL-program uniforms before and after a one-second lab step. Values are structural counts; no hardware frame-time measurements.",
   "baselineCommit": "1e98c2b",
-  "implementationCommit": "3868893",
+  "implementationCommit": "ce48f5d5125285fad9bf758892ba1812cfa6af7c",
   "shoreCanopyGpuBuffer": [
     {
       "quality": "high",
@@ -207,7 +207,7 @@
       ],
       "patchDelta": [
         -0.113128662109375,
-        -6.48101806640625
+        -6.480987548828125
       ],
       "hatchDelta": [
         -0.11312650144099583,
@@ -290,7 +290,7 @@
         -6.123234262925839e-17
       ],
       "patchDelta": [
-        -6.48199462890625,
+        -6.482025146484375,
         0
       ],
       "hatchDelta": [
@@ -312,5 +312,82 @@
         -6.123234262925839e-17
       ]
     }
-  ]
+  ],
+  "verification": {
+    "sourceCommit": "4eca9b0fbf0cab2d1562b020450b0ee0d0305577",
+    "labStartedAt": "7f5def19d5dad0dfeafde2fe00179f1642284a95",
+    "npmCheck": "passed",
+    "vitest": {
+      "files": 20,
+      "passed": 180
+    },
+    "productionBuild": "passed",
+    "playwright": {
+      "smoke": 1,
+      "health": 1,
+      "journeysSea": 9,
+      "otherJourneys": 20,
+      "windJourneys": 4,
+      "failed": 0
+    },
+    "waveProbe": {
+      "samples": 144,
+      "maximumHeightErrorM": 0.0004031886919238503,
+      "maximumNormalError": 0.00018574362740034377,
+      "pausedStormIdenticalAfterContextRestore": true
+    },
+    "captures": {
+      "matrixFrames": 18,
+      "specialFrames": [
+        "storm",
+        "shore",
+        "animated assist",
+        "static assist",
+        "lull override",
+        "gust override"
+      ],
+      "blindFrames": 16,
+      "reducedMotionBlindFrames": 8,
+      "blindHud": "off",
+      "blindAssist": "off",
+      "viewer": "All images decoded and timed advance checked.",
+      "humanScore": null
+    },
+    "hudRenderProbe": {
+      "first": {
+        "instances": 144,
+        "drift": [
+          -252.79800415039062,
+          -1.5479413608657407e-14
+        ]
+      },
+      "afterOneSecond": {
+        "instances": 144,
+        "drift": [
+          -255.60687255859375,
+          -1.565140703672918e-14
+        ]
+      },
+      "afterDismissal": null,
+      "afterReload": null,
+      "static": {
+        "instances": 144,
+        "drift": [
+          0,
+          0
+        ]
+      },
+      "staticAfterOneSecond": {
+        "instances": 144,
+        "drift": [
+          0,
+          0
+        ]
+      },
+      "changedWaterPixels": {
+        "animated": 3531,
+        "static": 2475
+      }
+    }
+  }
 }
