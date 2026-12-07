@@ -46,6 +46,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'cameraPosition',
         'gridCentre',
         'waveK',
+        'waveSeconds',
         'waveA',
         ...skyUniforms,
         'shoreBounds',
@@ -69,7 +70,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     .setTexture('detailMap', detail)
     .setTexture('clouds', optics.cloudMap)
     .setTexture('wakeMap', wakes.texture)
-    .setArray4('waveK', waves.k)
+    .setArray4('waveK', waves.shaderK)
     .setArray4('waveA', waves.a);
   const region = { x: 1e8, y: 1e8, z: 1, w: 1 },
     centre = { x: 0, y: 0 },
@@ -148,6 +149,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       wind.y = -Math.cos(climate.windFromRad);
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
       material
+        .setFloat('waveSeconds', waves.shaderTime(ctx.timeSec))
         .setVector2('gridCentre', centre)
         .setVector4('wakeBounds', wakes.bounds)
         .setFloat('windStrength', clamp(climate.windSpeedMs / 11, 0.12, 1.35))

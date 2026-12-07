@@ -6,14 +6,14 @@ export const WAVE_COUNT = definition.bands.length;
 // Both consumers evaluate dot(k, undisplaced world XZ) - omega * lab seconds + phase.
 export const waveGLSL = `
 uniform vec4 waveK[${WAVE_COUNT}], waveA[${WAVE_COUNT}];
-uniform float seconds;
+uniform float waveSeconds;
 void surface(vec2 p, out vec3 offset, out vec3 normal, out float compression) {
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
   compression = 0.;
   for (int i=0; i<${WAVE_COUNT}; ++i) {
     vec4 k=waveK[i], a=waveA[i];
-    float theta=dot(k.xy,p)-k.z*seconds+k.w, s=sin(theta), c=cos(theta);
+    float theta=dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
     offset += vec3(a.y*c,a.x*s,a.z*c);
     vec3 derivative=vec3(-a.y*s,a.x*c,-a.z*s);
     dx += derivative*k.x;
@@ -26,6 +26,7 @@ void surface(vec2 p, out vec3 offset, out vec3 normal, out float compression) {
 export class Spectrum implements WaveSampler {
   readonly k: number[] = [];
   readonly a: number[] = [];
+  readonly shaderK: number[];
   constructor() {
     for (const b of definition.bands) {
       const k = TAU / b.lengthM,
@@ -33,6 +34,17 @@ export class Spectrum implements WaveSampler {
       this.k.push(Math.sin(heading) * k, Math.cos(heading) * k, Math.sqrt(definition.gravityMs2 * k), 0);
       this.a.push(0, 0, 0, 0);
     }
+    this.shaderK = this.k.slice();
+  }
+
+  /** Preserve sub-metre phase precision when lab time starts days into the regional epoch.
+   * Fold complete intervals into each phase in double precision before the float32 upload. */
+  shaderTime(timeSec: number): number {
+    const origin = Math.floor(timeSec / 1024) * 1024;
+    for (let j = 0; j < this.k.length; j += 4) {
+      this.shaderK[j + 3] = (this.k[j + 3]! - this.k[j + 2]! * origin) % TAU;
+    }
+    return timeSec - origin;
   }
 
   configure(weather: WeatherState, wind: WindState, seed: number): void {

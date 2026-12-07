@@ -64,9 +64,8 @@ try {
         normal = 0;
       for (const seaState of ['calm', 'breeze', 'rough', 'storm']) {
         const w = new MarineClimate({ seaState, wind: { fromRad: 2.1, speedMs: 9 }, timeOfDayHours: 17 }).waves;
-        gl.uniform4fv(loc('waveK'), w.k);
         gl.uniform4fv(loc('waveA'), w.a);
-        for (const t of [0, 107.375, 3600])
+        for (const t of [0, 107.375, 1023.999, 1024, 1024.001, 3600, 86399.93, 999999.93, 1000000])
           for (const [x, z] of [
             [0, 0],
             [205, -311],
@@ -75,7 +74,8 @@ try {
           ]) {
             const [u, v, expectedDepth] = samples[index++ % samples.length];
             gl.uniform2f(loc('uv'), u, v);
-            gl.uniform1f(loc('seconds'), t);
+            gl.uniform1f(loc('waveSeconds'), w.shaderTime(t));
+            gl.uniform4fv(loc('waveK'), w.shaderK);
             gl.uniform2f(loc('p'), x, z);
             gl.beginTransformFeedback(gl.POINTS);
             gl.drawArrays(gl.POINTS, 0, 1);
@@ -93,7 +93,7 @@ try {
     '/@fs' + fileURLToPath(new URL('../src/', import.meta.url)),
   );
   assert.ok(error.heightM < 0.004 && error.normal < 0.003, JSON.stringify(error));
-  console.log('48 GPU samples vs inverse CPU surface. Maximum errors', error);
+  console.log('144 GPU samples vs inverse CPU surface. Maximum errors', error);
 
   await page.goto(new URL('/?quality=low&paused=1&sea=storm&hud=0', url).href);
   await page.waitForFunction(() => window.__aosLab?.ready);

@@ -6,6 +6,7 @@ export const waterVertex = `precision highp float;
 attribute vec3 position;
 uniform mat4 viewProjection;
 uniform vec2 gridCentre;
+uniform float seconds;
 varying vec3 surfacePos, normal;
 varying float ridge, seabedDepth;
 varying vec3 skyReflection, hazeColor;

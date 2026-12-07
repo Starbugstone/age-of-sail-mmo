@@ -38,6 +38,21 @@ describe('regional sea', () => {
         }
     }
   });
+  it('preserves physical phase across clock rebases and the largest URL start time', () => {
+    const w = new MarineClimate(sea).waves;
+    for (const t of [1023.999, 1024, 1024.001, 999999.93, 1000000]) {
+      const local = w.shaderTime(t);
+      expect(local).toBeGreaterThanOrEqual(0);
+      expect(local).toBeLessThan(1024);
+      for (let j = 0; j < w.k.length; j += 4) {
+        const worldPhase = 1572 * w.k[j]! - 2683 * w.k[j + 1]!;
+        expect(Math.sin(worldPhase + w.shaderK[j + 3]! - local * w.k[j + 2]!)).toBeCloseTo(
+          Math.sin(worldPhase + w.k[j + 3]! - t * w.k[j + 2]!),
+          8,
+        );
+      }
+    }
+  });
   it('crossfades revisions on lab time, including interrupted blends and a changed seed', () => {
     const c = new MarineClimate(sea);
     c.advance(70);
