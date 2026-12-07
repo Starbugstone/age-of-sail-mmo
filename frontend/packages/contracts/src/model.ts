@@ -1,0 +1,185 @@
+/**
+ * Pure, renderer-free contracts shared by every package and by the future PHP port.
+ * Nothing in this file may import Babylon, the DOM or Vue.
+ *
+ * Conventions (binding):
+ * - Units: metres, seconds, radians, kilograms. Knots and nautical miles are display-only.
+ * - World plane: +x = east, +z = north, +y = up (matches Babylon's left-handed world).
+ * - Heading and bearing: radians clockwise from north (0 = N, π/2 = E), normalised to [0, 2π).
+ * - Wind direction: where the wind blows FROM, same angle convention (nautical usage).
+ * - Time: continuous seconds since the lab epoch. Models never read wall-clock time.
+ * - Logical scale equals visual scale in the lab (1 world unit = 1 metre).
+ */
+
+export interface Vec2 {
+  readonly x: number;
+  readonly z: number;
+}
+
+export interface Vec3 {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+export interface Bounds2 {
+  readonly minX: number;
+  readonly minZ: number;
+  readonly maxX: number;
+  readonly maxZ: number;
+}
+
+export interface WindState {
+  /** Direction the wind blows from, radians clockwise from north. */
+  readonly fromRad: number;
+  /** True wind speed, m/s. */
+  readonly speedMs: number;
+}
+
+export type SeaStateId = 'calm' | 'breeze' | 'rough' | 'storm';
+export type QualityPreset = 'low' | 'medium' | 'high';
+
+export interface EnvironmentState {
+  readonly seaState: SeaStateId;
+  readonly wind: WindState;
+  /** Local solar time, 0–24. 6 ≈ sunrise, 12 = noon, 19 ≈ sunset, 0 = midnight. */
+  readonly timeOfDayHours: number;
+}
+
+/* ------------------------------------------------------------------ waves */
+
+export interface WaveSurfaceSample {
+  /** Water surface height above mean sea level at the queried world (x, z), metres. */
+  readonly height: number;
+  /** Unit surface normal. */
+  readonly normal: Vec3;
+}
+
+/**
+ * CPU wave sampler. Must agree with the GPU vertex shader for the same wave definition,
+ * world position and time (shared parameters, phase, time origin and units).
+ * Queries are in rendered world coordinates: implementations resolve Gerstner horizontal
+ * displacement (bounded inverse iteration) so the result is the surface at (x, z).
+ */
+export interface WaveSampler {
+  sample(x: number, z: number, timeSec: number): WaveSurfaceSample;
+}
+
+/* ------------------------------------------------------------------ world */
+
+/**
+ * Read-only terrain query. Pure data access: usable by the sailing model, AI traffic and,
+ * later, mirrored by PHP for server-side path validation.
+ */
+export interface WorldQuery {
+  readonly bounds: Bounds2;
+  /** Terrain or seabed elevation relative to mean sea level, metres. Negative = under water. */
+  elevationAt(x: number, z: number): number;
+}
+
+export type ChartPlaceKind = 'cape' | 'bay' | 'island' | 'landmark' | 'anchorage' | 'reef' | 'port';
+
+export interface ChartPlace {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: ChartPlaceKind;
+  readonly pos: Vec2;
+}
+
+/** Vector chart of a region. Drawn by the minimap and chart view. */
+export interface ChartData {
+  readonly regionId: string;
+  readonly bounds: Bounds2;
+  /** Closed coastline rings at mean sea level, world coordinates. */
+  readonly coastlines: ReadonlyArray<ReadonlyArray<Vec2>>;
+  /** Optional closed rings marking shallow water hazards (e.g. elevation > -3 m). */
+  readonly shallows: ReadonlyArray<ReadonlyArray<Vec2>>;
+  readonly places: ReadonlyArray<ChartPlace>;
+}
+
+/* --------------------------------------------------------- sailing model */
+
+export type SailPlan = 'furled' | 'reefed' | 'full';
+
+export interface HelmInput {
+  /** -1 = full rudder to port (turn left), +1 = full rudder to starboard (turn right). */
+  readonly rudder: number;
+  readonly sails: SailPlan;
+}
+
+/** Authoritative-style horizontal state. Never includes cosmetic wave motion. */
+export interface ShipMotionState {
+  readonly pos: Vec2;
+  readonly headingRad: number;
+  /** Speed through the water along the heading, m/s. */
+  readonly speedMs: number;
+  readonly yawRateRadS: number;
+  readonly sails: SailPlan;
+  /** 0 = luffing/empty, 1 = fully drawing. For visuals and audio. */
+  readonly sailFill: number;
+  readonly grounded: boolean;
+}
+
+/**
+ * Where the player ship's horizontal motion comes from. The lab uses a local simulation;
+ * the game will swap in a follower of server-approved timed path segments.
+ */
+export interface ShipMotionSource {
+  current(): ShipMotionState;
+}
+
+/** Data-driven hull tuning (lives in shared/data/ships). Tuning defaults, not historical measurements. */
+export interface HullDefinition {
+  readonly id: string;
+  readonly name: string;
+  readonly lengthM: number;
+  readonly beamM: number;
+  readonly draftEmptyM: number;
+  readonly draftLoadedM: number;
+  readonly massEmptyKg: number;
+  readonly cargoCapacityKg: number;
+  /** True-wind polar: target speed as a fraction of true wind speed by true wind angle (0 = head to wind). */
+  readonly polar: {
+    readonly twaDeg: ReadonlyArray<number>;
+    readonly speedFactor: ReadonlyArray<number>;
+  };
+  readonly maxSpeedMs: number;
+  /** Time constant for reaching target speed, seconds (empty hull). */
+  readonly accelTimeSec: number;
+  readonly maxYawRateRadS: number;
+  readonly yawAccelRadS2: number;
+}
+
+/* ----------------------------------------------------------- ship visual */
+
+export interface ShipVisualSpec {
+  readonly id: string;
+  readonly lengthM: number;
+  readonly beamM: number;
+  /** Hull sample points in ship-local metres (+x starboard, +y up, +z bow), on the design waterline at y = 0. */
+  readonly buoyancyPoints: ReadonlyArray<Vec3>;
+  /** Named attachment points in ship-local metres: e.g. bowWake, sternWake, lanternStern, flagTop. */
+  readonly anchors: Readonly<Record<string, Vec3>>;
+}
+
+/** Final rendered pose of a ship: logical horizontal position plus cosmetic wave response. */
+export interface ShipPose {
+  readonly pos: Vec2;
+  readonly headingRad: number;
+  readonly heaveM: number;
+  /** Bow-up positive. */
+  readonly pitchRad: number;
+  /** Starboard-down positive. */
+  readonly rollRad: number;
+}
+
+export interface RigState {
+  /** Apparent wind angle relative to the bow, radians, positive from starboard. */
+  readonly apparentWindRelRad: number;
+  readonly apparentWindSpeedMs: number;
+  readonly sails: SailPlan;
+  readonly sailFill: number;
+  readonly speedMs: number;
+  /** Lanterns and stern windows lit (dusk and night). */
+  readonly lightsOn: boolean;
+}

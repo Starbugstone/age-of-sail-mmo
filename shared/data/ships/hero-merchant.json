@@ -1,0 +1,18 @@
+{
+  "id": "hero-merchant",
+  "name": "Two-masted merchant brig (placeholder tuning)",
+  "lengthM": 30,
+  "beamM": 8,
+  "draftEmptyM": 2.6,
+  "draftLoadedM": 3.6,
+  "massEmptyKg": 160000,
+  "cargoCapacityKg": 120000,
+  "polar": {
+    "twaDeg":      [0,    35,   45,   60,   90,   120,  150,  180],
+    "speedFactor": [0,    0,    0.32, 0.42, 0.48, 0.46, 0.40, 0.33]
+  },
+  "maxSpeedMs": 5.6,
+  "accelTimeSec": 18,
+  "maxYawRateRadS": 0.09,
+  "yawAccelRadS2": 0.03
+}

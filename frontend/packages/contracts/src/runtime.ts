@@ -1,0 +1,106 @@
+/**
+ * Renderer-side contracts. Type-only Babylon imports; no runtime code.
+ * Each package exports a factory that returns one of these systems; the app composes them.
+ */
+import type { BaseTexture, Camera, Scene, TransformNode, Vector3 } from '@babylonjs/core';
+import type {
+  Bounds2,
+  ChartData,
+  EnvironmentState,
+  QualityPreset,
+  RigState,
+  ShipPose,
+  ShipVisualSpec,
+  Vec2,
+  WaveSampler,
+  WorldQuery,
+} from './model';
+
+export interface FrameContext {
+  /** Render-frame delta, seconds, already clamped by the app (max 0.1 s). */
+  readonly dtSec: number;
+  readonly timeSec: number;
+  readonly camera: Camera;
+  /** World position the camera is following (the player ship). */
+  readonly focus: Vector3;
+}
+
+export interface LabSystem {
+  update(ctx: FrameContext): void;
+  setQuality(quality: QualityPreset): void;
+  dispose(): void;
+}
+
+/** Sky, sun/moon, fog, lighting, image processing. Owned by @aos/ocean. */
+export interface EnvironmentSystem extends LabSystem {
+  setEnvironment(env: EnvironmentState): void;
+  readonly environment: EnvironmentState;
+  /** Direction towards the sun (or moon at night), normalised. */
+  readonly lightDirection: Vector3;
+  /** Lanterns should be lit. */
+  readonly isDark: boolean;
+}
+
+/**
+ * Terrain elevation for shoreline shading (shallow colour, shore foam, depth fade).
+ * Texture covers `bounds` in world x/z; red channel = elevation in metres (float texture).
+ */
+export interface ShoreInfo {
+  readonly elevationTexture: BaseTexture;
+  readonly bounds: Bounds2;
+}
+
+/** Something that leaves a wake on the water (player ship, AI traffic). */
+export interface WakeSource {
+  position(): Vec2;
+  headingRad(): number;
+  speedMs(): number;
+  readonly lengthM: number;
+  readonly beamM: number;
+}
+
+/** Ocean surface, foam and wakes. Owned by @aos/ocean. */
+export interface OceanSystem extends LabSystem {
+  readonly sampler: WaveSampler;
+  setEnvironment(env: EnvironmentState): void;
+  setShore(shore: ShoreInfo | null): void;
+  /** Returns an unregister function. */
+  addWakeSource(source: WakeSource): () => void;
+}
+
+/** Cosmetic buoyancy: logical horizontal pose in, rendered pose out. Owned by @aos/ocean. */
+export interface BuoyancySolver {
+  step(dtSec: number, timeSec: number, input: BuoyancyInput): ShipPose;
+  reset(): void;
+}
+
+export interface BuoyancyInput {
+  readonly pos: Vec2;
+  readonly headingRad: number;
+  readonly speedMs: number;
+  /** Heel from wind pressure, radians, starboard-down positive. */
+  readonly windHeelRad: number;
+  /** 0 = empty, 1 = full cargo. */
+  readonly loadFraction: number;
+}
+
+/** A loaded, renderable ship. Owned by @aos/ships. */
+export interface ShipVisual {
+  readonly root: TransformNode;
+  readonly spec: ShipVisualSpec;
+  applyPose(pose: ShipPose): void;
+  updateRig(ctx: FrameContext, rig: RigState): void;
+  setQuality(quality: QualityPreset): void;
+  dispose(): void;
+}
+
+/** Terrain, coast, vegetation, rocks and landmarks for one region. Owned by @aos/world. */
+export interface WorldSystem extends LabSystem {
+  readonly query: WorldQuery;
+  readonly chart: ChartData;
+  readonly shore: ShoreInfo | null;
+  /** Suggested spawn point and heading for the player ship. */
+  readonly spawn: { readonly pos: Vec2; readonly headingRad: number };
+}
+
+export type SceneFactory<T, O = Record<string, never>> = (scene: Scene, options: O) => T;

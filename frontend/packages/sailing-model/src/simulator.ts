@@ -1,0 +1,59 @@
+import type { HelmInput, ShipMotionSource, ShipMotionState } from '@aos/contracts';
+import { angleDelta, wrapAngle } from '@aos/contracts';
+import { stepShip, type SailingConditions } from './model';
+
+export const FIXED_STEP_SEC = 1 / 30;
+const MAX_STEPS_PER_ADVANCE = 10;
+
+/**
+ * Fixed-timestep local simulation with render interpolation. Frame-rate independent:
+ * results depend only on the number of fixed steps taken, never on render dt.
+ * The game will replace this with a follower of server-approved path segments.
+ */
+export class LocalShipSimulator implements ShipMotionSource {
+  private prev: ShipMotionState;
+  private curr: ShipMotionState;
+  private accumulator = 0;
+  private alpha = 0;
+
+  constructor(initial: ShipMotionState) {
+    this.prev = initial;
+    this.curr = initial;
+  }
+
+  /** Advance by render dt; long frames catch up at most MAX_STEPS_PER_ADVANCE steps (the rest is dropped). */
+  advance(dtSec: number, input: HelmInput, cond: SailingConditions): void {
+    this.accumulator = Math.min(this.accumulator + dtSec, FIXED_STEP_SEC * MAX_STEPS_PER_ADVANCE);
+    while (this.accumulator >= FIXED_STEP_SEC) {
+      this.prev = this.curr;
+      this.curr = stepShip(this.curr, input, cond, FIXED_STEP_SEC);
+      this.accumulator -= FIXED_STEP_SEC;
+    }
+    this.alpha = this.accumulator / FIXED_STEP_SEC;
+  }
+
+  /** Latest fixed-step state (what a server would validate). */
+  authoritative(): ShipMotionState {
+    return this.curr;
+  }
+
+  /** Interpolated state for rendering. */
+  current(): ShipMotionState {
+    const a = this.alpha;
+    const p = this.prev;
+    const c = this.curr;
+    return {
+      ...c,
+      pos: { x: p.pos.x + (c.pos.x - p.pos.x) * a, z: p.pos.z + (c.pos.z - p.pos.z) * a },
+      headingRad: wrapAngle(p.headingRad + angleDelta(p.headingRad, c.headingRad) * a),
+      speedMs: p.speedMs + (c.speedMs - p.speedMs) * a,
+    };
+  }
+
+  reset(state: ShipMotionState): void {
+    this.prev = state;
+    this.curr = state;
+    this.accumulator = 0;
+    this.alpha = 0;
+  }
+}

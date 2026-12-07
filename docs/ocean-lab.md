@@ -1,0 +1,52 @@
+# Ocean laboratory (M0A): code layout and ownership
+
+The ocean laboratory is a standalone browser scene: one ship, a stretch of sea and coast, a chart, and nothing from the backend. It must reach the look of the [concept art](concept-art/README.md) and the sailing feel in [art direction and sailing](art-and-sailing.md) before any other game system is built on it.
+
+Run it with `make lab` (Docker) or `cd frontend && npm install && npm run dev:lab`, then open http://localhost:5174. `?quality=low|medium|high` selects a preset.
+
+## Scope of the first lab region
+
+- A small piece of the Mediterranean: open water, a stretch of wild limestone coast with a beach and pines (preferred reference: `concept-art/wild-shore-refined.webp`), a few islets and rocks, distant mountains on the horizon.
+- Sail freely, approach the shore without sailing onto land, and see your ship on a minimap and a full chart.
+- Small compared with the final world, but built so the world can grow: data-driven regions, chunked terrain and streamed assets. Adding regions must not change per-frame cost near the player.
+
+## Packages
+
+All frontend code lives in `frontend/`, an npm workspace. The app composes packages only through the interfaces in `@aos/contracts`.
+
+| Package | Path | Owns | Must not |
+| --- | --- | --- | --- |
+| `@aos/contracts` | `frontend/packages/contracts` | Shared types, unit and angle conventions, small pure helpers | Contain runtime Babylon code |
+| `@aos/sailing-model` | `frontend/packages/sailing-model` | Portable horizontal sailing model, fixed-step simulator, apparent wind. Future PHP parity. | Import Babylon, the DOM or wave visuals |
+| `@aos/ocean` | `frontend/packages/ocean` | Sky, sun/moon, fog, lighting, post-processing look, ocean surface shader, CPU wave sampler, foam, wakes, cosmetic buoyancy | Change horizontal speed, position or grounding |
+| `@aos/ships` | `frontend/packages/ships` | Ship loading (GLB), materials, LOD, sail/rig animation, lanterns, flag | Simulate movement |
+| `@aos/world` | `frontend/packages/world` | Region data loading, chunked terrain, coastline, rocks, vegetation, landmarks, `WorldQuery`, chart data, shore elevation texture | Read the camera every frame for anything heavier than chunk selection |
+| `@aos/ui` | `frontend/packages/ui` | Vue HUD components shared with the future game: compass, chart canvas | Know about Babylon |
+| `@aos/ocean-lab` | `frontend/apps/ocean-lab` | Composition root, camera rig, input, autopilot, diagnostics, HUD layout | Contain package internals |
+
+Data lives outside code: `shared/data/ships/*.json` (hull tuning), `shared/data/world/<region>/` (region definition). Blender sources live in `assets/blender/`; exported runtime assets go to `frontend/apps/ocean-lab/public/assets/`.
+
+## Conventions
+
+Defined in [`frontend/packages/contracts/src/model.ts`](../frontend/packages/contracts/src/model.ts):
+
+- Metres, seconds, radians. Knots and nautical miles are display-only.
+- +x east, +z north, +y up. Headings clockwise from north. Wind direction is where the wind comes from.
+- Ship-local axes: +x starboard, +y up, +z bow; design waterline at y = 0.
+- glTF exports: metres, +Y up, ship bow along glTF +Z, origin at the waterline amidships.
+- Rendered pose = logical horizontal motion + cosmetic heave/pitch/roll. Visual quality never changes speed, grounding or position.
+
+## Seams for the rest of the game
+
+- `ShipMotionSource`: the lab drives the ship from `LocalShipSimulator`; the game will follow server-approved path segments instead.
+- `WorldQuery`: pure terrain access that the server can mirror for path validation.
+- `@aos/ui` components and `ChartData` are reused by the game's HUD and chart screen.
+- Regions are loaded by id (`createWorld({ regionId })`), so more regions are data, not code.
+
+## Quality bar
+
+- Visuals are judged against the concept art at the same camera distances (close, medium, far zoom are one continuous camera).
+- Use deep Babylon imports (`@babylonjs/core/Meshes/meshBuilder`) in new code to keep the bundle small.
+- `npm run typecheck`, `npm run lint` and `npm test` must pass. `make e2e` runs the browser smoke test (software WebGL: not performance evidence).
+- Profile on the reference Windows machines listed in [decisions](decisions.md); record browser, GPU, resolution and preset with every frame-time figure.
+- Every imported or generated asset is listed in `docs/provenance/` with author, tool, source and licence.
