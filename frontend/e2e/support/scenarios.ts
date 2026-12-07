@@ -75,6 +75,16 @@ export const SCENARIOS: readonly CaptureScenario[] = [
     ...SAILING,
   },
   {
+    id: 'shallows',
+    title: 'Shallows and shore foam, midday',
+    concept: 'wild-shore-refined.webp',
+    compare:
+      'Water colour lifting from deep blue to turquoise over the shoal, a band of surf foam on the beach and rocks, no hard seam where water meets terrain, ship scale against the shore.',
+    params: { ...BASE, zoom: 0.3, orbit: 0, hour: 13, sea: 'calm', windKn: 9, sails: 'reefed' },
+    approach: { placeId: 'wild-shore', distanceM: 420, headingOffsetDeg: 0 },
+    underWay: { speedKn: 3, seconds: 10 },
+  },
+  {
     id: 'night',
     title: 'Night sailing (no HUD)',
     concept: 'night-sailing.webp',

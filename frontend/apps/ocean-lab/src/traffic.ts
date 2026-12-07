@@ -4,6 +4,7 @@
  * Client-only scenery; in the game, other ships come from server-approved paths instead.
  */
 import type { Scene } from '@babylonjs/core/scene';
+import { msToKnots } from '@aos/contracts';
 import type {
   FrameContext,
   HullDefinition,
@@ -20,6 +21,7 @@ import { createBuoyancy } from '@aos/ocean';
 import { HULLS, LocalShipSimulator, apparentWind, windHeel } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
 import { steerToWaypoint } from './autopilot';
+import { inspectShipVisual, type TrafficInspection } from './inspect';
 
 export interface TrafficShipInfo {
   readonly id: string;
@@ -199,6 +201,22 @@ export class TrafficFleet {
     return this.vessels.map((v) => {
       const m = v.sim.current();
       return { id: v.id, pos: m.pos, headingRad: m.headingRad };
+    });
+  }
+
+  /** Read-only test inspection (control.inspect()). */
+  inspect(): TrafficInspection[] {
+    return this.vessels.map((v) => {
+      const m = v.sim.current();
+      return {
+        id: v.id,
+        x: m.pos.x,
+        z: m.pos.z,
+        speedKn: msToKnots(m.speedMs),
+        grounded: m.grounded,
+        elevationM: this.world.elevationAt(m.pos.x, m.pos.z),
+        ...inspectShipVisual(v.visual.root),
+      };
     });
   }
 

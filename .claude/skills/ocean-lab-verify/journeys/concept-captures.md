@@ -8,7 +8,7 @@ compare), `sheets/overview.png` (all pairs), `sheets/*.html` (open in a browser)
 **Calibration (2026-12-07):** with chart place `wild-shore` removed, the wild-shore capture failed
 ("chart place not found") and the sheet test failed listing the missing capture.
 
-Scenarios (`frontend/e2e/support/scenarios.ts`; all `paused=1&t=100&quality=high`, so reruns are
+Scenarios (`frontend/e2e/support/scenarios.ts`; spawn (0, −1470) in Cala Velastra; all `paused=1&t=100&quality=high`, so reruns are
 pixel-reproducible unless a package adds unseeded randomness):
 
 | id | Concept | Framing |
@@ -18,6 +18,7 @@ pixel-reproducible unless a package adds unseeded randomness):
 | far-zoom | sailing-far-zoom | zoom 0.72, orbit 10, 18.6 h |
 | sunset | ocean-sunset | zoom 0.1, orbit 30, 18.8 h, no HUD |
 | wild-shore | wild-shore-refined | 600 m off `wild-shore`, heading 25° to port of it, zoom 0.2, 15.5 h |
+| shallows | wild-shore-refined | 420 m off `wild-shore`, heading at it, zoom 0.3, orbit 0, 13 h, calm, reefed |
 | night | night-sailing | zoom 0.05, orbit 40, 23 h, calm, no HUD |
 | storm | storm-at-sea | zoom 0.05, 15 h, storm, 40 kn, reefed, no HUD |
 | chart | navigation-market-ui | chart open with a waypoint route |
