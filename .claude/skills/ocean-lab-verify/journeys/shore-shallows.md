@@ -1,7 +1,7 @@
 # Journey: shore foam and shallow-water colour (by eye)
 
-**Run:** `$S/captures.sh -g 'shallows|wild-shore|sheets'` (about 1 min), then open
-`frontend/lab-captures/sheets/shallows.png` and `wild-shore.png`.
+**Run:** `$S/captures.sh -g 'wild-shore|close-coastal|sheets'` (about 1–2 min), then open
+`frontend/lab-captures/sheets/wild-shore.png` and `close-coastal-approach.png`.
 **Relies on:** the shore elevation texture (`world.shore`, else `setFallbackShore`) sampled by
 `depthAt` in the water shader: `shallow = 1 − smoothstep(0.2, 14, depth)` lifts deep blue to
 turquoise; surf foam within ~2.4 m depth, moving with lab time.
@@ -15,5 +15,6 @@ turquoise; surf foam within ~2.4 m depth, moving with lab time.
 No automated pixel check: the frame mixes terrain, vegetation and foam, and a colour heuristic
 would be tuned to today's art. A regression in alignment shows on both sheets. Also check in a real
 browser while sailing along the coast (`?x=…&z=…` near the `wild-shore` chart place), and at night
-(foam should stay visible but dim). Shallow-water wave shoaling is not implemented yet (TODO row in
-SKILL.md).
+(foam should stay visible but dim). The physics of shallow water (finite-depth waves, shoaling,
+breaking, slower sailing over a shoal) is proved by the [WebGL probe](wave-agreement.md) and the
+`shallow water` journey in [hull contact](hull-contact.md); this recipe is only the look.

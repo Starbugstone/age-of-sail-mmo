@@ -1,17 +1,9 @@
-# Journey: approach land, shoal warning, grounding
+# Journey: approach land, shoal warning and refloat
 
-**Run:** `$S/run.sh journeys -g 'approach land'` (about 30 s; stepped simulation).
-**Relies on:** chart place `wild-shore`; `WorldQuery.elevationAt`; the ship grounds where
-elevation > -draft.
-**Calibration (2026-12-07):** with the world removed from the sailing conditions, the journey failed
-(ship reached elevation -3.07 m with draft 3.1 m). Passes on the fixed code.
+Run `$S/run.sh journeys -g 'approach land|shallow water|traffic contact'` against a worktree lab.
 
-| # | Action | Expected |
-| --- | --- | --- |
-| 1 | `approachPose(page, 'wild-shore', 700)` finds a deep-water start whose line reaches shore near the place; `setPose` there at 5 kn, full sail, paused | ship in deep water |
-| 2 | `step(2)` repeatedly | "Shoal water ahead" appears before grounding; elevation under the ship never > -draft |
-| 3 | until grounded | `grounded: true`, 0 kn, "Aground — turn away from the shore"; screenshot `aground.png` |
-| 4 | `setHelm({rudder: 1})`, step, then rudder 0, `step(60)` | not grounded, > 0.5 kn: the ship can leave a lee shore |
+The approach starts 700 m from wild-shore with 5 kn of way and full sails. Advance one simulated second at a time. At each position check the depth at the brig's centre and 15 m forward at its bow. Observe the HUD's shoal warning before grounding, then zero speed and the aground message. The screenshot is saved as aground.png in the journey results.
 
-World owners: keep the place id (or update `e2e/support/scenarios.ts` and this recipe). A failure
-at step 1 means no deep water within 700 m of the place.
+Hold the starboard helm until the bow has turned 160 degrees from its inbound course. A glancing scrape can briefly clear the keel while the ship is still pointing along the bank. Centre the rudder and sail for one minute. Require the brig to be afloat and making more than half a knot.
+
+The shallow-water journey compares four seconds of sailing away from the same coast and in deep water with matched wind, heading, sail plan and initial speed. The traffic journey places the brig ahead of the moving trader and steers bow to bow. Check the collision event, vessel identity and loss of speed.

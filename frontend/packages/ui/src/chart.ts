@@ -4,14 +4,8 @@
  */
 import type { Bounds2, ChartData, Vec2 } from '@aos/contracts';
 
-export interface ChartView {
-  /** World point at the canvas centre. */
-  readonly center: Vec2;
-  /** Metres shown across the canvas width. */
-  readonly spanM: number;
-  /** 0 = north up. Set to the ship heading for heading-up (the heading then points to the top). */
-  readonly rotationRad: number;
-}
+import { worldToCanvas, type ChartView } from './chartView';
+import { canvasBearingRotation } from './navigation';
 
 export interface ChartMarker {
   readonly pos: Vec2;
@@ -26,30 +20,10 @@ export const CHART_COLOURS = {
   land: '#E1C798',
   ink: '#3B2A1A',
   shallows: '#D7D1AD',
+  soundingInk: '#52786D',
   player: '#173E59',
   route: '#7A4A1E',
 } as const;
-
-/** World → canvas transform. North up when rotationRad = 0 (canvas y grows southward). */
-export function worldToCanvas(p: Vec2, view: ChartView, w: number, h: number): { x: number; y: number } {
-  const s = w / view.spanM;
-  const dx = p.x - view.center.x;
-  const dz = p.z - view.center.z;
-  const c = Math.cos(view.rotationRad);
-  const sn = Math.sin(view.rotationRad);
-  const rx = dx * c - dz * sn;
-  const rz = dx * sn + dz * c;
-  return { x: w / 2 + rx * s, y: h / 2 - rz * s };
-}
-
-export function canvasToWorld(x: number, y: number, view: ChartView, w: number, h: number): Vec2 {
-  const s = w / view.spanM;
-  const rx = (x - w / 2) / s;
-  const rz = (h / 2 - y) / s;
-  const c = Math.cos(-view.rotationRad);
-  const sn = Math.sin(-view.rotationRad);
-  return { x: view.center.x + rx * c - rz * sn, z: view.center.z + rx * sn + rz * c };
-}
 
 const engraved = new WeakMap<ReadonlyArray<ReadonlyArray<Vec2>>, Path2D>();
 
@@ -73,10 +47,11 @@ export function drawChart(
   chart: ChartData,
   view: ChartView,
   markers: ReadonlyArray<ChartMarker>,
-  opts: { labels: boolean; grid: boolean; route?: ReadonlyArray<Vec2> },
+  opts: { width: number; height: number; labels: boolean; grid: boolean; route?: ReadonlyArray<Vec2> },
 ): void {
-  const { width: w, height: h } = ctx.canvas;
+  const { width: w, height: h } = opts;
   ctx.save();
+  ctx.scale(ctx.canvas.width / w, ctx.canvas.height / h);
   ctx.fillStyle = CHART_COLOURS.sea;
   ctx.fillRect(0, 0, w, h);
 
@@ -97,7 +72,7 @@ export function drawChart(
   ctx.fillStyle = CHART_COLOURS.shallows;
   ctx.fill(soundings, 'evenodd');
   ctx.setLineDash([1.3 / scale, 2.4 / scale]);
-  ctx.strokeStyle = CHART_COLOURS.shallows;
+  ctx.strokeStyle = CHART_COLOURS.soundingInk;
   ctx.lineWidth = 1.5 / scale;
   ctx.stroke(soundings);
   ctx.setLineDash([]);
@@ -211,26 +186,26 @@ function drawGrid(ctx: CanvasRenderingContext2D, b: Bounds2, view: ChartView, w:
 
 function drawMarker(ctx: CanvasRenderingContext2D, m: ChartMarker, view: ChartView, w: number, h: number): void {
   const c = worldToCanvas(m.pos, view, w, h);
-  const size = Math.max(7, w / 40);
+  const size = Math.max(7, Math.min(13, w / 40));
   ctx.save();
   ctx.translate(c.x, c.y);
   if (m.kind === 'waypoint') {
     ctx.strokeStyle = CHART_COLOURS.route;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, size * 0.6, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-size, 0);
-    ctx.lineTo(size, 0);
-    ctx.moveTo(0, -size);
-    ctx.lineTo(0, size);
+    ctx.moveTo(0, -size * 0.85);
+    ctx.lineTo(size * 0.72, 0);
+    ctx.lineTo(0, size * 0.85);
+    ctx.lineTo(-size * 0.72, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#fbe5af';
+    ctx.fill();
     ctx.stroke();
   } else {
     // Ship arrow pointing along heading (chart rotation applied).
-    ctx.rotate(m.headingRad - view.rotationRad);
-    ctx.fillStyle = m.kind === 'player' ? CHART_COLOURS.player : CHART_COLOURS.ink;
-    ctx.strokeStyle = '#F4ECD8';
+    ctx.rotate(canvasBearingRotation(m.headingRad, view.rotationRad));
+    ctx.fillStyle = m.kind === 'player' ? CHART_COLOURS.player : '#fbe5af';
+    ctx.strokeStyle = m.kind === 'player' ? '#f4ecd8' : CHART_COLOURS.ink;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0, -size);
@@ -242,7 +217,7 @@ function drawMarker(ctx: CanvasRenderingContext2D, m: ChartMarker, view: ChartVi
     ctx.stroke();
   }
   ctx.restore();
-  if (m.label) {
+  if (m.label && w >= 250) {
     ctx.fillStyle = CHART_COLOURS.ink;
     ctx.font = `${Math.max(11, Math.round(w / 60))}px Georgia, serif`;
     ctx.textAlign = 'center';

@@ -4,9 +4,11 @@
  * Client-only scenery; in the game, other ships come from server-approved paths instead.
  */
 import type { Scene } from '@babylonjs/core/scene';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { msToKnots } from '@aos/contracts';
 import type {
   FrameContext,
+  SeaStateId,
   HullDefinition,
   QualityPreset,
   ShipVisual,
@@ -18,12 +20,23 @@ import type {
   OceanSystem,
 } from '@aos/contracts';
 import { createBuoyancy } from '@aos/ocean';
-import { HULLS, LocalShipSimulator, apparentWind, windHeel } from '@aos/sailing-model';
+import {
+  HULLS,
+  LocalShipSimulator,
+  FIXED_STEP_SEC,
+  currentDraft,
+  resolveFleet,
+  apparentWind,
+  windHeel,
+} from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
-import { steerToWaypoint } from './autopilot';
+import { bestUpwindAngle, steerToWaypoint } from './autopilot';
 import { inspectShipVisual, type TrafficInspection } from './inspect';
 
 export interface TrafficShipInfo {
+  readonly heaveM: number;
+  readonly draftM: number;
+  readonly speedMs: number;
   readonly id: string;
   readonly pos: Vec2;
   readonly headingRad: number;
@@ -32,6 +45,7 @@ export interface TrafficShipInfo {
 interface Vessel {
   readonly id: string;
   readonly hull: HullDefinition;
+  readonly closeHauledAngleRad: number;
   readonly sim: LocalShipSimulator;
   readonly visual: ShipVisual;
   readonly buoyancy: BuoyancySolver;
@@ -93,6 +107,7 @@ export function planRoute(world: WorldQuery, centre: Vec2, rng: () => number, po
 }
 
 export interface TrafficOptions {
+  readonly loadFraction?: number;
   readonly world: WorldQuery;
   readonly ocean: OceanSystem;
   readonly sampler: WaveSampler;
@@ -108,21 +123,29 @@ const FLEET: readonly string[] = ['three-mast-trader', 'lateen-coaster', 'lateen
 export class TrafficFleet {
   private readonly vessels: Vessel[] = [];
 
-  private constructor(private readonly world: WorldQuery) {}
+  private constructor(
+    private readonly world: WorldQuery,
+    private readonly loadFraction: number,
+  ) {}
 
   static async create(scene: Scene, opts: TrafficOptions): Promise<TrafficFleet> {
-    const fleet = new TrafficFleet(opts.world);
+    const fleet = new TrafficFleet(opts.world, opts.loadFraction ?? 0.6);
     const rng = seededRandom(opts.seed ?? 1805);
     const fallback = HULLS['hero-merchant'];
     if (!fallback) return fleet;
-    const count = opts.quality === 'low' ? 2 : FLEET.length;
+    const count = FLEET.length;
+    const upwindAngles = new Map<HullDefinition, number>();
     for (let i = 0; i < count; i++) {
       const id = FLEET[i]!;
       const route = planRoute(opts.world, opts.centre, rng);
       if (!route) continue;
       const hull = HULLS[id] ?? fallback;
+      const closeHauledAngleRad = upwindAngles.get(hull) ?? bestUpwindAngle(hull);
+      upwindAngles.set(hull, closeHauledAngleRad);
+      const instanceId = `${id}-${i}`;
       const visual = await loadShip(scene, {
         id,
+        instanceId,
         quality: opts.quality === 'high' ? 'medium' : 'low',
         assetBaseUrl: opts.assetBaseUrl,
       });
@@ -139,11 +162,12 @@ export class TrafficFleet {
         grounded: false,
       });
       const vessel: Vessel = {
-        id: `${id}-${i}`,
+        id: instanceId,
         hull,
+        closeHauledAngleRad,
         sim,
         visual,
-        buoyancy: createBuoyancy(visual.spec, opts.sampler),
+        buoyancy: createBuoyancy(visual.spec, opts.sampler, hull, opts.world),
         route,
         leg: (leg + 1) % route.length,
         unregisterWake: () => {},
@@ -160,19 +184,45 @@ export class TrafficFleet {
     return fleet;
   }
 
-  update(ctx: FrameContext, wind: WindState, lightsOn: boolean): void {
+  step(
+    player: LocalShipSimulator,
+    hull: HullDefinition,
+    load: number,
+    wind: WindState,
+    seaState: SeaStateId,
+  ): string[] {
     for (const v of this.vessels) {
       const s = v.sim.authoritative();
       const target = v.route[v.leg]!;
-      const cmd = steerToWaypoint(s.pos, s.headingRad, s.yawRateRadS, target, wind);
+      const cmd = steerToWaypoint(s.pos, s.headingRad, s.yawRateRadS, target, wind, v.closeHauledAngleRad);
       if (cmd.arrived || s.grounded) v.leg = (v.leg + 1) % v.route.length;
       v.sim.advance(
-        ctx.dtSec,
+        FIXED_STEP_SEC,
         { rudder: cmd.rudder, sails: 'full' },
-        { hull: v.hull, wind, loadFraction: 0.6, world: this.world },
+        { hull: v.hull, wind, seaState, loadFraction: this.loadFraction, world: this.world },
       );
+    }
+    const bodies = [
+      { id: 'player', hull, state: player.authoritative(), draft: currentDraft(hull, load) },
+      ...this.vessels.map((v) => ({
+        id: v.id,
+        hull: v.hull,
+        state: v.sim.authoritative(),
+        draft: currentDraft(v.hull, this.loadFraction),
+      })),
+    ];
+    const result = resolveFleet(bodies, this.world);
+    for (const body of result.bodies) {
+      if (!result.contacts.has(body.id)) continue;
+      const sim = body.id === 'player' ? player : this.vessels.find((v) => v.id === body.id)!.sim;
+      sim.applyContact(body.state);
+    }
+    return [...(result.contacts.get('player') ?? [])];
+  }
 
-      const m = v.sim.current();
+  update(ctx: FrameContext, wind: WindState, lightsOn: boolean, alpha: number): void {
+    for (const v of this.vessels) {
+      const m = v.sim.current(alpha);
       const visible = Math.hypot(m.pos.x - ctx.focus.x, m.pos.z - ctx.focus.z) < VISIBLE_RANGE_M;
       v.visual.root.setEnabled(visible);
       if (!visible) continue;
@@ -183,7 +233,9 @@ export class TrafficFleet {
           headingRad: m.headingRad,
           speedMs: m.speedMs,
           windHeelRad: windHeel(apparent, m.sailFill),
-          loadFraction: 0.6,
+          loadFraction: this.loadFraction,
+          grounded: m.grounded,
+          squatM: m.squatM,
         }),
       );
       v.visual.updateRig(ctx, {
@@ -200,7 +252,14 @@ export class TrafficFleet {
   info(): TrafficShipInfo[] {
     return this.vessels.map((v) => {
       const m = v.sim.current();
-      return { id: v.id, pos: m.pos, headingRad: m.headingRad };
+      return {
+        id: v.id,
+        pos: m.pos,
+        headingRad: m.headingRad,
+        heaveM: v.visual.root.position.y,
+        draftM: currentDraft(v.hull, this.loadFraction),
+        speedMs: m.speedMs,
+      };
     });
   }
 
@@ -220,8 +279,15 @@ export class TrafficFleet {
     });
   }
 
+  ownsMesh(mesh: AbstractMesh): boolean {
+    return this.vessels.some((v) => mesh.isDescendantOf(v.visual.root));
+  }
+
   setQuality(q: QualityPreset): void {
-    for (const v of this.vessels) v.visual.setQuality(q === 'high' ? 'medium' : 'low');
+    for (const v of this.vessels) {
+      v.buoyancy.setQuality?.(q);
+      v.visual.setQuality(q === 'high' ? 'medium' : 'low');
+    }
   }
 
   dispose(): void {

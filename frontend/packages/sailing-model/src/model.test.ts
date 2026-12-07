@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShipMotionState, WorldQuery } from '@aos/contracts';
-import { HULLS, LocalShipSimulator, stepShip } from './index';
+import { HULLS, LocalShipSimulator, stepShip, shallowest, resolvePair } from './index';
 
 const hull = HULLS['hero-merchant']!;
 const start: ShipMotionState = {
@@ -121,4 +121,113 @@ describe('merchant handling', () => {
       sail(reach, 120, 0, 'full', 0.5, 23).speedMs,
     );
   });
+});
+
+describe('hull contact', () => {
+  const dt = 1 / 30;
+  const coast = { ...sea, elevationAt: (_x: number, z: number) => z - 100 };
+  const cond = { hull, wind: { fromRad: 4, speedMs: 10 }, loadFraction: 0, world: coast };
+  const helm = { rudder: 0, sails: 'full' } as const;
+  it('stops bow-first, scrapes, then refloats while turning', () => {
+    let s = { ...start, pos: { x: 0, z: 78 }, speedMs: 5 };
+    let scraped = false;
+    for (let i = 0; i < 5000 && !s.grounded; i++) {
+      s = stepShip(s, helm, cond, dt);
+      expect(s.pos.z + 15).toBeLessThanOrEqual(100 - hull.draftEmptyM);
+      scraped ||= !!s.scraping;
+    }
+    expect(scraped).toBe(true);
+    expect(s.grounded).toBe(true);
+    expect(s.speedMs).toBe(0);
+    for (let i = 0; i < 7000 && Math.sin(s.headingRad) >= 0 && s.headingRad < 2.8; i++)
+      s = stepShip(s, { ...helm, rudder: 1 }, cond, dt);
+    for (let i = 0; i < 900; i++) s = stepShip(s, helm, cond, dt);
+    expect(s.grounded).toBe(false);
+    expect(s.pos.z).toBeLessThan(77);
+  });
+  it('retains tangential travel at a glancing contact without entering the bank', () => {
+    const bank = { ...sea, elevationAt: (_x: number, z: number) => (z >= 100 ? 2 : -40) };
+    let s = { ...start, pos: { x: 0, z: 91 }, headingRad: 1.2, speedMs: 5 };
+    let first = NaN;
+    for (let i = 0; i < 200; i++) {
+      s = stepShip(s, helm, { ...cond, world: bank }, dt);
+      expect(shallowest(bank, hull, s.pos, s.headingRad).depth).toBe(40);
+      if (s.scraping && Number.isNaN(first)) first = s.pos.x;
+    }
+    expect(s.pos.x - first).toBeGreaterThan(0.5);
+  });
+  it('detects an authored pier at the bow using the same clearance rule', () => {
+    const pier = { ...sea, obstructionAt: (_x: number, z: number) => (z > 15 ? 0.2 : -Infinity) };
+    expect(stepShip({ ...start, speedMs: 3 }, helm, { ...cond, world: pier }, dt).grounded).toBe(true);
+  });
+  it('separates head-on hulls symmetrically at maximum speed without passing through', () => {
+    const run = () => {
+      let a = { ...start, pos: { x: 0, z: -25 }, speedMs: hull.maxSpeedMs };
+      let b = { ...a, pos: { x: 0, z: 25 }, headingRad: Math.PI };
+      const body = (id: string, state: ShipMotionState) => ({ id, hull, draft: hull.draftEmptyM, state });
+      let hit = false;
+      for (let i = 0; i < 180; i++) {
+        a = stepShip(a, helm, { ...cond, world: sea }, dt);
+        b = stepShip(b, helm, { ...cond, world: sea }, dt);
+        const pair = resolvePair(body('a', a), body('b', b), sea);
+        if (pair) {
+          const reverse = resolvePair(body('b', b), body('a', a), sea)!;
+          expect(reverse[1].pos.z).toBeCloseTo(pair[0].pos.z, 9);
+          expect(pair[0].pos.z - a.pos.z).toBeCloseTo(b.pos.z - pair[1].pos.z, 9);
+          [a, b] = pair;
+          hit = true;
+        }
+        expect(b.pos.z - a.pos.z).toBeGreaterThanOrEqual(30 - 1e-8);
+      }
+      expect(hit).toBe(true);
+      return [a, b];
+    };
+    expect(run()).toEqual(run());
+  });
+});
+
+describe('empty and laden handling on a 12 m/s beam reach', () => {
+  const wind = { fromRad: 1.5 * Math.PI, speedMs: 12 };
+  function trial(vessel: typeof hull, loadFraction: number) {
+    const conditions = { hull: vessel, wind, loadFraction, world: sea };
+    const helm = { rudder: 0, sails: 'full' } as const;
+    let s = start,
+      atTen = 0;
+    for (let i = 1; i <= 18000; i++) {
+      s = stepShip(s, helm, conditions, 1 / 30);
+      if (i === 300) atTen = s.speedMs;
+    }
+    const startX = s.pos.x,
+      steady = s.speedMs;
+    let quarter = 0,
+      diameter = 0;
+    for (let i = 1; i < 6000; i++) {
+      const before = s;
+      s = stepShip(s, { ...helm, rudder: 1 }, conditions, 1 / 30);
+      const timeAt = (angle: number) => (i - 1 + (angle - before.headingRad) / (s.headingRad - before.headingRad)) / 30;
+      if (!quarter && s.headingRad >= Math.PI / 2) quarter = timeAt(Math.PI / 2);
+      if (s.headingRad >= Math.PI) {
+        const f = (Math.PI - before.headingRad) / (s.headingRad - before.headingRad);
+        diameter = before.pos.x + f * (s.pos.x - before.pos.x) - startX;
+        break;
+      }
+    }
+    return { steady, atTen, quarter, diameter };
+  }
+  for (const vessel of Object.values(HULLS)) {
+    it(vessel.name + ' has a moderate speed penalty and a wider tactical diameter', () => {
+      const empty = trial(vessel, 0),
+        full = trial(vessel, 1);
+      expect(empty.steady).toBeCloseTo(vessel.maxSpeedMs, 4);
+      expect(full.steady / empty.steady).toBeGreaterThan(0.85);
+      expect(full.steady / empty.steady).toBeLessThan(0.92);
+      expect(full.atTen).toBeLessThan(empty.atTen);
+      expect(empty.quarter).toBeGreaterThan(0);
+      expect(full.quarter).toBeGreaterThan(empty.quarter);
+      expect(full.quarter / empty.quarter).toBeLessThan(1.4);
+      expect(empty.diameter).toBeGreaterThan(vessel.lengthM);
+      expect(full.diameter).toBeGreaterThan(empty.diameter);
+      console.info('handling trial', vessel.id, JSON.stringify({ empty, full }));
+    });
+  }
 });

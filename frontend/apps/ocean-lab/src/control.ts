@@ -64,6 +64,7 @@ export interface LabControl {
   setOrbit(deg: number): void;
   setEnvironment(env: LabEnvironmentRequest): void;
   setQuality(quality: string): void;
+  setBuoyancyLayout(layout: string): void;
   setLoad(fraction: number): void;
   setReducedMotion(on: boolean): void;
   setWaypoint(p: { x: number; z: number } | null): void;
@@ -140,6 +141,9 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
       }
       h.setEnvironment(patch);
     },
+    setBuoyancyLayout(layout) {
+      need().setBuoyancyLayout(requireOneOf('buoyancy layout', layout, ['tripod', 'waterplane'] as const));
+    },
     setQuality(quality) {
       need().setQuality(requireOneOf('quality', quality, QUALITY_PRESETS));
     },
@@ -180,6 +184,10 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     openChart(open = true) {
       need();
       state.ui.chartOpen = requireBoolean('open', open);
+      if (open) {
+        state.ui.creditsOpen = false;
+        state.ui.helpOpen = false;
+      }
     },
     openDiagnostics(open = true) {
       need();
@@ -188,6 +196,11 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     showHud(visible = true) {
       need();
       state.ui.hudVisible = requireBoolean('visible', visible);
+      if (!visible) {
+        state.ui.creditsOpen = false;
+        state.ui.helpOpen = false;
+        state.ui.chartOpen = false;
+      }
     },
     pause() {
       need().setPaused(true);

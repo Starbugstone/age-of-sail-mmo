@@ -26,14 +26,28 @@ export function sampleShore(scene: Scene, query: WorldQuery): ShoreInfo {
     Constants.TEXTURETYPE_FLOAT,
   );
   elevationTexture.wrapU = elevationTexture.wrapV = Texture.CLAMP_ADDRESSMODE;
-  return { bounds: b, elevationTexture };
+  function elevationAt(x: number, z: number) {
+    const u = Math.max(0, Math.min(size - 1, ((x - b.minX) / (b.maxX - b.minX)) * size - 0.5));
+    const v = Math.max(0, Math.min(size - 1, ((z - b.minZ) / (b.maxZ - b.minZ)) * size - 0.5));
+    const i = Math.min(size - 2, Math.floor(u)),
+      j = Math.min(size - 2, Math.floor(v)),
+      fx = u - i,
+      fz = v - j;
+    const at = j * size + i;
+    return (
+      (elevations[at]! * (1 - fx) + elevations[at + 1]! * fx) * (1 - fz) +
+      (elevations[at + size]! * (1 - fx) + elevations[at + size + 1]! * fx) * fz
+    );
+  }
+  return { bounds: b, elevationTexture, elevationAt };
 }
 
-export const shoreDepthGLSL = `float depthAt(vec2 uv){
+export const shoreDepthGLSL = `uniform float nodeAligned;
+float depthAt(vec2 uv){
   if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)))) return 80.;
   // Linear elevation even on WebGL2 devices without OES_texture_float_linear.
   ivec2 dim=textureSize(shoreMap,0);
-  vec2 ij=uv*vec2(dim)-.5;
+  vec2 ij=mix(uv*vec2(dim)-.5,uv*vec2(dim-1),nodeAligned);
   ivec2 i=ivec2(floor(ij)),last=dim-1;
   vec2 f=fract(ij);
   float a=texelFetch(shoreMap,clamp(i,ivec2(0),last),0).r;

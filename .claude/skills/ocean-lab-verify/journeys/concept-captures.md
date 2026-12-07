@@ -17,8 +17,8 @@ pixel-reproducible unless a package adds unseeded randomness):
 | medium-zoom | sailing-medium-zoom | zoom 0.42, orbit 15, 18.5 h |
 | far-zoom | sailing-far-zoom | zoom 0.72, orbit 10, 18.6 h |
 | sunset | ocean-sunset | zoom 0.1, orbit 30, 18.8 h, no HUD |
-| wild-shore | wild-shore-refined | 600 m off `wild-shore`, heading 25° to port of it, zoom 0.2, 15.5 h |
-| shallows | wild-shore-refined | 420 m off `wild-shore`, heading at it, zoom 0.3, orbit 0, 13 h, calm, reefed |
+| wild-shore | wild-shore-refined | 600 m off `wild-shore`, heading 8° to port of it, approach marked, zoom 0.32, orbit 15, 15.5 h |
+| close-coastal-approach | harbour-close-approach | 350 m off `wild-shore`, approach marked, zoom 0.22, 16 h |
 | night | night-sailing | zoom 0.05, orbit 40, 23 h, calm, no HUD |
 | storm | storm-at-sea | zoom 0.05, 15 h, storm, 40 kn, reefed, no HUD |
 | chart | navigation-market-ui | chart open with a waypoint route |

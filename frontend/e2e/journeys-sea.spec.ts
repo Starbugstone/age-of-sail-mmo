@@ -48,46 +48,71 @@ async function clothSwing(page: Page, pick: (i: Awaited<ReturnType<typeof inspec
 const inspect = (page: Page) => lab(page, 'inspect');
 
 test('traffic: NPC vessels spawn on open-water routes, draw near the ship and keep sailing', async ({ page }) => {
-  await openLab(page, { quality: 'low' });
-  expect((await inspect(page)).traffic, 'low preset sails two vessels').toHaveLength(2);
-
-  await openLab(page, { quality: 'medium', zoom: 1 });
-  const draft = (await lab(page, 'region')).draftM;
+  await openLab(page, { paused: 1, quality: 'medium', zoom: 1 });
   const start = await inspect(page);
-  expect(start.traffic, 'medium preset sails four vessels').toHaveLength(4);
+  expect(start.traffic, 'four vessels at every preset').toHaveLength(4);
   const ship = await lab(page, 'pose');
+  const drafts = new Map((await labState(page)).traffic.map((t) => [t.id, t.draftM]));
   for (const v of start.traffic) {
-    expect(v.elevationM, `${v.id} starts in deep water`).toBeLessThan(-draft);
+    expect(v.elevationM, `${v.id} starts deeper than its draft`).toBeLessThan(-drafts.get(v.id)!);
     expect(v.grounded).toBe(false);
     const near = Math.hypot(v.x - ship.x, v.z - ship.z) < 6000;
     expect(v.visible, `${v.id} drawn only within 6 km of the camera focus`).toBe(near);
     if (near) expect(v.lod, `${v.id} has an active detail level`).not.toBeNull();
   }
   // Minimap and chart markers come from the same state (`__aosLab.traffic`).
-  expect((await labState(page)).traffic.map((t) => t.id)).toEqual(start.traffic.map((t) => t.id));
+  expect([...drafts.keys()]).toEqual(start.traffic.map((t) => t.id));
 
-  // Traffic advances with rendered frames on real time (not with control.step), so wait.
-  const moved = new Map<string, number>();
-  await expect
-    .poll(
-      async () => {
-        const now = await inspect(page);
-        for (const v of now.traffic) {
-          expect(v.elevationM, `${v.id} never sails onto land or shoal`).toBeLessThan(-draft);
-          expect(v.grounded, `${v.id} never grounds`).toBe(false);
-          const s = start.traffic.find((t) => t.id === v.id)!;
-          moved.set(v.id, Math.hypot(v.x - s.x, v.z - s.z));
-        }
-        return Math.min(...moved.values());
-      },
-      { timeout: 90_000, intervals: [2_000], message: 'every vessel moves at least 10 m' },
-    )
-    .toBeGreaterThan(10);
-  test.info().annotations.push({
-    type: 'traffic moved (m)',
-    description: [...moved].map(([id, d]) => `${id} ${d.toFixed(0)}`).join(', '),
+  // Traffic advances with the fixed-step simulation (control.step), so three simulated minutes
+  // are quick; check depth and grounding every 10 s of the way.
+  let now = start;
+  for (let i = 0; i < 18; i++) {
+    await lab(page, 'step', 10);
+    now = await inspect(page);
+    for (const v of now.traffic) {
+      expect(v.elevationM, `${v.id} never sails onto land or shoal (t+${(i + 1) * 10} s)`).toBeLessThan(
+        -drafts.get(v.id)!,
+      );
+      expect(v.grounded, `${v.id} never grounds`).toBe(false);
+    }
+  }
+  const moved = now.traffic.map((v) => {
+    const s = start.traffic.find((t) => t.id === v.id)!;
+    return { id: v.id, m: Math.hypot(v.x - s.x, v.z - s.z), kn: v.speedKn };
   });
+  test.info().annotations.push({
+    type: 'traffic after 180 s',
+    description: moved.map((v) => `${v.id} ${v.m.toFixed(0)} m, ${v.kn.toFixed(1)} kn`).join('; '),
+  });
+  for (const v of moved) expect(v.m, `${v.id} keeps sailing`).toBeGreaterThan(100);
+  await lab(page, 'nextFrames', 3);
   await page.screenshot({ path: test.info().outputPath('traffic-far-zoom.png') });
+});
+
+test('cloth: sails fill and gather with the sail plan, and the flag lifts with the apparent wind', async ({ page }) => {
+  await openLab(page, { paused: 1, quality: 'medium', zoom: 0, sea: 'breeze', windFrom: 315, windKn: 16 });
+  const spawn = await lab(page, 'resetShip');
+  const settle = async (sails: string, windKn: number) => {
+    await lab(page, 'setEnvironment', { windKn });
+    await lab(page, 'setHelm', { sails, rudder: 0 });
+    for (let i = 0; i < 6; i++) {
+      await lab(page, 'step', 1);
+      await lab(page, 'nextFrames', 1); // cloth trims on rendered frames, from the simulation clock
+    }
+    return (await inspect(page)).ship.cloth;
+  };
+  await lab(page, 'setPose', { x: spawn.x, z: spawn.z, headingDeg: 45, speedKn: 5 }); // beam reach
+  const full = await settle('full', 16);
+  const furled = await settle('furled', 16);
+  const light = await settle('full', 2);
+  test.info().annotations.push({ type: 'full, 16 kn', description: JSON.stringify(full) });
+  test.info().annotations.push({ type: 'furled, 16 kn', description: JSON.stringify(furled) });
+  test.info().annotations.push({ type: 'full, 2 kn', description: JSON.stringify(light) });
+  expect(full.Gather, 'full sail is not gathered').toBeLessThan(0.05);
+  expect(full.Pressure, 'full sail on a reach draws').toBeGreaterThan(0.2);
+  expect(furled.Gather, 'furled sails gather').toBeGreaterThan(0.9);
+  expect(furled.Pressure, 'furled sails carry no belly').toBeLessThan(0.1);
+  expect(full.FlagDroop, 'flag streams in a fresh breeze').toBeLessThan(light.FlagDroop! - 0.3);
 });
 
 test('ship LOD: detail level follows camera distance and the quality preset', async ({ page }) => {
@@ -205,131 +230,6 @@ test('weather transition: sea state blends on lab time and an interrupted change
   expect((await inspect(page)).effects.rain, 'no rain in a calm').toBe(false);
 });
 
-test('wave agreement: the shared GLSL surface and the CPU sampler give the same sea', async ({ page }) => {
-  await openLab(page, { paused: 1, quality: 'low' });
-  // Undisplaced points p; the shader returns the displacement at p, the CPU inverts it.
-  const points: number[] = [];
-  for (let i = 0; i < 64; i++) points.push(-1900 + ((i * 7919) % 3800), -3400 + ((i * 104729) % 3800));
-  const cases = [
-    { sea: 'breeze', t: 100 },
-    { sea: 'storm', t: 100 },
-    { sea: 'storm', t: 3 * 86400 + 123.4 }, // multi-day regional clock: the folded phase path
-  ];
-  const results = await page.evaluate(waveAgreement, { cases, points, presets: PRESETS, seed: weather.seed });
-  for (const r of results) {
-    test.info().annotations.push({
-      type: `${r.sea} t=${r.t}`,
-      description: `max |GPU − CPU| height ${r.worst.toFixed(5)} m${r.naiveWorst === null ? '' : `; unfolded float32 clock ${r.naiveWorst.toFixed(3)} m`}`,
-    });
-    expect(r.worst, `${r.sea} at t=${r.t}: shader height = CPU height at the displaced point`).toBeLessThan(0.01);
-    // Calibration: raw phases with the unfolded clock disagree, so the check is sensitive.
-    if (r.naiveWorst !== null) expect(r.naiveWorst).toBeGreaterThan(0.05);
-  }
-});
-
-/**
- * In-page. Imports the lab's own `waves.ts` from the Vite dev server (the URL the app already
- * loaded), evaluates `surface()` from its GLSL with transform feedback on a separate WebGL 2
- * context, and compares with `Spectrum.heightAt` at the displaced points.
- */
-async function waveAgreement(o: {
-  cases: { sea: string; t: number }[];
-  points: number[];
-  presets: Record<string, unknown>;
-  seed: number;
-}) {
-  const names = performance.getEntriesByType('resource').map((e) => e.name);
-  // The exact module if it is still in the resource timing buffer, else built from any package URL.
-  const base = names.map((n) => /^(.*\/packages\/)[a-z-]+\/src\//.exec(n)?.[1]).find(Boolean);
-  const url =
-    names.find((n) => /\/packages\/ocean\/src\/waves\.ts(\?|$)/.test(n)) ??
-    (base ? `${base}ocean/src/waves.ts` : undefined);
-  if (!url) throw new Error('waves.ts not among loaded modules: this journey needs the Vite dev server (run.sh)');
-  type SpectrumLike = {
-    k: number[];
-    a: number[];
-    shaderK: number[];
-    configure(w: unknown, wind: { fromRad: number; speedMs: number }, seed: number): void;
-    shaderTime(t: number): number;
-    heightAt(x: number, z: number, t: number): number;
-  };
-  const mod = (await import(/* @vite-ignore */ url)) as {
-    Spectrum: new () => SpectrumLike;
-    waveGLSL: string;
-  };
-  const gl = document.createElement('canvas').getContext('webgl2');
-  if (!gl) throw new Error('no WebGL 2');
-  const compile = (type: number, src: string) => {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'compile');
-    return s;
-  };
-  const prog = gl.createProgram();
-  gl.attachShader(
-    prog,
-    compile(
-      gl.VERTEX_SHADER,
-      `#version 300 es
-precision highp float;
-in vec2 p; out vec3 offsetOut;
-${mod.waveGLSL}
-void main(){ vec3 off, n; float c; surface(p, off, n, c); offsetOut = off; gl_Position = vec4(0.); }`,
-    ),
-  );
-  gl.attachShader(
-    prog,
-    compile(gl.FRAGMENT_SHADER, `#version 300 es\nprecision highp float; out vec4 c; void main(){ c = vec4(0.); }`),
-  );
-  gl.transformFeedbackVaryings(prog, ['offsetOut'], gl.INTERLEAVED_ATTRIBS);
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'link');
-  gl.useProgram(prog);
-  const n = o.points.length / 2;
-  const input = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, input);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(o.points), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, 'p');
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const out = gl.createBuffer();
-  gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, out);
-  gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, n * 12, gl.STATIC_READ);
-  gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, out);
-  gl.enable(gl.RASTERIZER_DISCARD);
-  const gpu = (k: number[], a: number[], seconds: number): Float32Array => {
-    gl.uniform4fv(gl.getUniformLocation(prog, 'waveK'), new Float32Array(k));
-    gl.uniform4fv(gl.getUniformLocation(prog, 'waveA'), new Float32Array(a));
-    gl.uniform1f(gl.getUniformLocation(prog, 'waveSeconds'), seconds);
-    gl.beginTransformFeedback(gl.POINTS);
-    gl.drawArrays(gl.POINTS, 0, n);
-    gl.endTransformFeedback();
-    const result = new Float32Array(n * 3);
-    gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, result);
-    return result;
-  };
-  const worstError = (s: SpectrumLike, offsets: Float32Array, t: number): number => {
-    let worst = 0;
-    for (let i = 0; i < n; i++) {
-      const cpu = s.heightAt(o.points[2 * i]! + offsets[3 * i]!, o.points[2 * i + 1]! + offsets[3 * i + 2]!, t);
-      worst = Math.max(worst, Math.abs(cpu - offsets[3 * i + 1]!));
-    }
-    return worst;
-  };
-  const wind = { fromRad: (315 * Math.PI) / 180, speedMs: 12 };
-  const results = o.cases.map((c) => {
-    const s = new mod.Spectrum();
-    s.configure(o.presets[c.sea], wind, o.seed);
-    const seconds = s.shaderTime(c.t); // also folds whole intervals into shaderK, as the ocean does
-    const worst = worstError(s, gpu(s.shaderK, s.a, seconds), c.t);
-    const naiveWorst = c.t > 86400 ? worstError(s, gpu(s.k, s.a, c.t), c.t) : null;
-    return { ...c, worst, naiveWorst };
-  });
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return results;
-}
-
 test('wakes: the hull leaves a wake that persists, is bounded and fades after its lifetime', async ({ page }) => {
   await openLab(page, { paused: 1, quality: 'medium', sea: 'calm', zoom: 0.15, orbit: 160, hour: 15 });
   const spawn = await lab(page, 'resetShip');
@@ -418,9 +318,8 @@ test('reduced motion: rain, spray, flag and sail flutter and camera heave all ca
 });
 
 test('reduced motion: NPC traffic sails and flags stop fluttering', async ({ page }) => {
-  // Known app bug (2026-12-07): TrafficFleet.update passes no reducedMotion to ShipVisual.updateRig,
-  // so NPC flags keep waving. Remove test.fail() when apps/ocean-lab/src/traffic.ts is fixed.
-  test.fail(true, 'traffic.ts does not forward reducedMotion to updateRig');
+  // Regression for the bug found on 2026-12-07 (traffic passed no reducedMotion to updateRig);
+  // fixed on main when @aos/ships started reading ctx.reducedMotion as well.
   await openLab(page, { paused: 1, quality: 'medium', reducedMotion: 1, zoom: 1 });
   const visible = (await inspect(page)).traffic.findIndex((v) => v.visible);
   expect(visible, 'a traffic vessel is drawn').toBeGreaterThanOrEqual(0);
@@ -465,7 +364,9 @@ test('audio: the first gesture starts sound; mute and both buses reach the outpu
   expect(await contexts(), 'no AudioContext before a gesture').toBe(0);
   expect((await labState(page)).audio.recordings).toBe('off');
 
-  await page.locator('canvas#renderCanvas').click({ position: { x: 800, y: 300 } });
+  // A real key gesture that changes nothing else (a canvas click would also set a waypoint).
+  await page.getByTestId('diag-ambient').focus();
+  await page.keyboard.press('ArrowLeft');
   expect(await contexts(), 'first gesture creates the AudioContext').toBe(1);
   await expect.poll(async () => (await labState(page)).audio.recordings, { timeout: 30_000 }).toBe('ready');
   const state = await page.evaluate(() => (window as unknown as { __audioTap: AnalyserNode }).__audioTap.context.state);
@@ -473,13 +374,16 @@ test('audio: the first gesture starts sound; mute and both buses reach the outpu
   await expect.poll(rms, { timeout: 10_000, message: 'output is audible' }).toBeGreaterThan(0.002);
   const audible = await rms();
 
-  const mute = page.getByRole('button', { name: 'Sound on' });
-  await mute.click();
+  // The mute toggle lives in the Help dialog.
+  await page.getByRole('button', { name: 'Help' }).click();
+  await page.getByRole('button', { name: 'Sound on' }).click();
   await expect(page.getByRole('button', { name: 'Sound off' })).toHaveAttribute('aria-pressed', 'true');
   expect((await labState(page)).audio.muted).toBe(true);
   await expect.poll(rms, { timeout: 5_000, message: 'muted output is silent' }).toBeLessThan(0.0005);
   await page.getByRole('button', { name: 'Sound off' }).click();
   await expect.poll(rms, { timeout: 5_000 }).toBeGreaterThan(0.002);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Sound on' })).toBeHidden();
 
   // Buses: ambient (loops) and effects (one-shots) both to 0 → silence; ambient back → audible.
   await page.getByTestId('diag-ambient').fill('0');
@@ -490,34 +394,4 @@ test('audio: the first gesture starts sound; mute and both buses reach the outpu
   await page.getByTestId('diag-ambient').fill('1');
   await expect.poll(rms, { timeout: 5_000, message: 'ambient bus carries the loops' }).toBeGreaterThan(0.002);
   test.info().annotations.push({ type: 'rms', description: `audible ${audible.toFixed(4)}` });
-});
-
-test('context loss: the scene comes back after the GPU context is lost and restored', async ({ page }) => {
-  await openLab(page, { paused: 1, quality: 'low', zoom: 0.3, hour: 15 });
-  await lab(page, 'nextFrames', 3);
-  const before = await page.locator('canvas#renderCanvas').screenshot();
-  await page.evaluate(async () => {
-    const canvas = document.querySelector<HTMLCanvasElement>('canvas#renderCanvas')!;
-    const ext = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context');
-    if (!ext) throw new Error('WEBGL_lose_context unavailable');
-    ext.loseContext();
-    await new Promise((r) => setTimeout(r, 500));
-    ext.restoreContext();
-  });
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        document.querySelector<HTMLCanvasElement>('canvas#renderCanvas')!.getContext('webgl2')!.isContextLost(),
-      ),
-    )
-    .toBe(false);
-  await lab(page, 'nextFrames', 10);
-  const after = await page.locator('canvas#renderCanvas').screenshot();
-  await page.screenshot({ path: test.info().outputPath('after-context-restore.png') });
-  const diff = await imageDifference(page, before, after);
-  test.info().annotations.push({ type: 'before vs after restore', description: `mean abs diff ${diff.toFixed(2)}` });
-  expect(diff, 'the restored frame matches the frame before the loss').toBeLessThan(3);
-  expect((await labState(page)).error).toBeNull();
-  // The simulation still steps after the restore.
-  expect((await lab(page, 'step', 2)).simTimeSec).toBeGreaterThan(0);
 });

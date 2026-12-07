@@ -1,24 +1,38 @@
 import { TAU, type WaveSampler, type WeatherState, type WindState } from '@aos/contracts';
 import definition from '@shared/data/ocean/spectrum.json';
 
+import { type PhaseAtlas, phaseGLSL, shoaling } from './dispersion';
+
 export const WAVE_COUNT = definition.bands.length;
 // vec4(kx, kz, omega, phase), vec4(vertical amplitude, horizontal X, horizontal Z, compression).
 // Both consumers evaluate dot(k, undisplaced world XZ) - omega * lab seconds + phase.
 export const waveGLSL = `
 uniform vec4 waveK[${WAVE_COUNT}], waveA[${WAVE_COUNT}];
-uniform float waveSeconds;
-void surface(vec2 p, out vec3 offset, out vec3 normal, out float compression) {
+uniform float waveSeconds, amplitudeSum;
+${phaseGLSL}
+
+void surface(vec2 p, float depth, out vec3 offset, out vec3 normal, out float compression) {
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
   compression = 0.;
+  vec4 phases[3],gx[3],gz[3];
+  for(int g=0;g<3;g++) phaseGroup(p,g,phases[g],gx[g],gz[g]);
+  float gain=clamp(pow(8./max(.5,depth),.25),1.,1.7);
+  float breaker=min(gain,.39*max(0.,depth)/max(.00001,amplitudeSum));
+  float lost=1.-breaker/gain;
   for (int i=0; i<${WAVE_COUNT}; ++i) {
     vec4 k=waveK[i], a=waveA[i];
-    float theta=dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
+    float k0=length(k.xy);
+    vec2 gradient=k.xy+vec2(gx[i/4][i%4],gz[i/4][i%4]);
+    float localK=length(gradient);
+    float scale=min(breaker,max(.32,a.x*k0)/max(.00001,a.x*localK));
+    a*=scale;
+    float theta=phases[i/4][i%4]+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
     offset += vec3(a.y*c,a.x*s,a.z*c);
     vec3 derivative=vec3(-a.y*s,a.x*c,-a.z*s);
-    dx += derivative*k.x;
-    dz += derivative*k.y;
-    compression += a.w*s;
+    dx += derivative*gradient.x;
+    dz += derivative*gradient.y;
+    compression += a.w*s*(localK/k0) + lost*max(0.,s)*waveA[i].x/max(.00001,amplitudeSum);
   }
   normal=normalize(cross(dz,dx));
 }`;
@@ -80,16 +94,57 @@ export class Spectrum implements WaveSampler {
     }
   }
 
+  depthAt?: (x: number, z: number) => number;
+  private field?: PhaseAtlas;
+  set atlas(value: PhaseAtlas | undefined) {
+    this.field = value;
+    if (!value) {
+      this.phases.fill(0);
+      this.gx.fill(0);
+      this.gz.fill(0);
+    }
+  }
+  get atlas() {
+    return this.field;
+  }
+  private readonly phases = new Float64Array(WAVE_COUNT);
+  private readonly scales = new Float64Array(WAVE_COUNT);
+  private readonly gx = new Float64Array(WAVE_COUNT);
+  private readonly gz = new Float64Array(WAVE_COUNT);
+  get amplitudeSum() {
+    let sum = 0;
+    for (let j = 0; j < this.a.length; j += 4) sum += this.a[j]!;
+    return sum;
+  }
+
+  private local(x: number, z: number) {
+    const depth = this.depthAt?.(x, z) ?? 1000;
+    this.atlas?.sample(x, z, this.phases, this.gx, this.gz);
+    const breaker = Math.min(shoaling(depth), (0.39 * Math.max(0, depth)) / Math.max(0.00001, this.amplitudeSum));
+    for (let i = 0; i < WAVE_COUNT; i++) {
+      const localK = Math.hypot(this.k[i * 4]! + this.gx[i]!, this.k[i * 4 + 1]! + this.gz[i]!);
+      this.scales[i] = Math.min(
+        breaker,
+        Math.max(0.32, (this.a[4 * i]! * TAU) / definition.bands[i]!.lengthM) /
+          Math.max(0.00001, this.a[4 * i]! * localK),
+      );
+    }
+  }
   private px = 0;
   private pz = 0;
   private inverse(x: number, z: number, t: number): void {
     this.px = x;
     this.pz = z;
     for (let n = 0; n < 7; n++) {
+      this.local(this.px, this.pz);
       let dx = 0,
         dz = 0;
       for (let j = 0; j < this.k.length; j += 4) {
-        const c = Math.cos(this.k[j]! * this.px + this.k[j + 1]! * this.pz - this.k[j + 2]! * t + this.k[j + 3]!);
+        const c =
+          this.scales[j / 4]! *
+          Math.cos(
+            this.phases[j / 4]! + this.k[j]! * this.px + this.k[j + 1]! * this.pz - this.k[j + 2]! * t + this.k[j + 3]!,
+          );
         dx += this.a[j + 1]! * c;
         dz += this.a[j + 2]! * c;
       }
@@ -101,33 +156,41 @@ export class Spectrum implements WaveSampler {
   }
   heightAt(x: number, z: number, t: number): number {
     this.inverse(x, z, t);
+    this.local(this.px, this.pz);
     let height = 0;
     for (let j = 0; j < this.k.length; j += 4)
       height +=
-        this.a[j]! * Math.sin(this.k[j]! * this.px + this.k[j + 1]! * this.pz - this.k[j + 2]! * t + this.k[j + 3]!);
+        this.a[j]! *
+        this.scales[j / 4]! *
+        Math.sin(
+          this.phases[j / 4]! + this.k[j]! * this.px + this.k[j + 1]! * this.pz - this.k[j + 2]! * t + this.k[j + 3]!,
+        );
     return height;
   }
   sample(x: number, z: number, t: number) {
     const height = this.heightAt(x, z, t);
     let xx = 1,
       xz = 0,
+      zx = 0,
       xy = 0,
       zz = 1,
       zy = 0;
     for (let j = 0; j < this.k.length; j += 4) {
-      const kx = this.k[j]!,
-        kz = this.k[j + 1]!,
-        theta = kx * this.px + kz * this.pz - this.k[j + 2]! * t + this.k[j + 3]!;
-      const s = Math.sin(theta),
-        c = this.a[j]! * Math.cos(theta);
+      const kx = this.k[j]! + this.gx[j / 4]!,
+        kz = this.k[j + 1]! + this.gz[j / 4]!,
+        theta =
+          this.phases[j / 4]! + this.k[j]! * this.px + this.k[j + 1]! * this.pz - this.k[j + 2]! * t + this.k[j + 3]!;
+      const s = this.scales[j / 4]! * Math.sin(theta),
+        c = this.scales[j / 4]! * this.a[j]! * Math.cos(theta);
       xx -= this.a[j + 1]! * s * kx;
       xz -= this.a[j + 1]! * s * kz;
+      zx -= this.a[j + 2]! * s * kx;
       zz -= this.a[j + 2]! * s * kz;
       xy += c * kx;
       zy += c * kz;
     }
-    const nx = zy * xz - zz * xy,
-      ny = zz * xx - xz * xz,
+    const nx = zy * zx - zz * xy,
+      ny = zz * xx - xz * zx,
       nz = xz * xy - xx * zy,
       len = Math.hypot(nx, ny, nz);
     return { height, normal: { x: nx / len, y: ny / len, z: nz / len } };

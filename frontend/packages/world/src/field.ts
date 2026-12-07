@@ -1,4 +1,4 @@
-import type { Bounds2, ChartData, WorldQuery, WorldSystem } from '@aos/contracts';
+import type { Bounds2, ChartData, Vec3, WorldQuery, WorldSystem } from '@aos/contracts';
 
 export const species = ['pine', 'cypress', 'macchia', 'talus'] as const;
 export type Species = (typeof species)[number];
@@ -83,5 +83,34 @@ export class ElevationField implements WorldQuery {
     const a = this.metres[k]! * (1 - tx) + this.metres[k + 1]! * tx;
     const b = this.metres[k + this.width]! * (1 - tx) + this.metres[k + this.width + 1]! * tx;
     return a * (1 - tz) + b * tz;
+  }
+
+  /** The GPU displaces flat tile meshes with this field. Sample the in-region ray segment on demand. */
+  occludes(from: Vec3, to: Vec3): boolean {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const dy = to.y - from.y;
+    let enter = 0;
+    let exit = 1;
+    for (const [origin, delta, min, max] of [
+      [from.x, dx, this.bounds.minX, this.bounds.maxX],
+      [from.z, dz, this.bounds.minZ, this.bounds.maxZ],
+    ] as const) {
+      if (delta === 0) {
+        if (origin < min || origin > max) return false;
+        continue;
+      }
+      const a = (min - origin) / delta;
+      const b = (max - origin) / delta;
+      enter = Math.max(enter, Math.min(a, b));
+      exit = Math.min(exit, Math.max(a, b));
+    }
+    if (enter > exit) return false;
+    const steps = Math.max(1, Math.ceil((Math.hypot(dx, dz) * (exit - enter)) / (this.spacing / 4)));
+    for (let i = 0; i <= steps; i++) {
+      const t = enter + ((exit - enter) * i) / steps;
+      if (t < 1 && this.elevationAt(from.x + dx * t, from.z + dz * t) >= from.y + dy * t) return true;
+    }
+    return false;
   }
 }

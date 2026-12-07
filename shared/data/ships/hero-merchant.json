@@ -7,6 +7,28 @@
   "draftLoadedM": 3.6,
   "massEmptyKg": 160000,
   "cargoCapacityKg": 120000,
+  "physics": {
+    "tripodQualities": [],
+    "tripodPoints": [
+      {"x": 0, "y": 0, "z": 11.962},
+      {"x": -2.2129, "y": 0, "z": -12.3452},
+      {"x": 2.2129, "y": 0, "z": -12.3452}
+    ],
+    "addedMassFactor": 1.6,
+    "metacentricHeightM": 1.05,
+    "emptyMassShares": [
+      0.25,
+      0.5,
+      0.25
+    ],
+    "cargoMassShares": [
+      0.225,
+      0.55,
+      0.225
+    ],
+    "capsuleLengthM": 30,
+    "capsuleRadiusM": 4.0
+  },
   "polar": {
     "twaDeg":      [0,    36,   49,   65,   90,   120,  150,  180],
     "speedFactor": [0,    0,    0.27, 0.41, 0.52, 0.55, 0.48, 0.38]

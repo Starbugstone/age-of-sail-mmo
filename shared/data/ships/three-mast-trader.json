@@ -1,18 +1,54 @@
 {
   "id": "three-mast-trader",
-  "name": "Three-masted trader (placeholder tuning)",
+  "name": "Three-masted trader",
   "lengthM": 27,
   "beamM": 7.1,
   "draftEmptyM": 2.1,
   "draftLoadedM": 2.8,
   "massEmptyKg": 94000,
   "cargoCapacityKg": 65000,
+  "physics": {
+    "tripodQualities": [
+      "low"
+    ],
+    "tripodPoints": [
+      {
+        "x": 0,
+        "y": 0,
+        "z": 10.7658
+      },
+      {
+        "x": -1.964,
+        "y": 0,
+        "z": -11.1106
+      },
+      {
+        "x": 1.964,
+        "y": 0,
+        "z": -11.1106
+      }
+    ],
+    "addedMassFactor": 1.85,
+    "metacentricHeightM": 0.85,
+    "emptyMassShares": [
+      0.25,
+      0.5,
+      0.25
+    ],
+    "cargoMassShares": [
+      0.225,
+      0.55,
+      0.225
+    ],
+    "capsuleLengthM": 27,
+    "capsuleRadiusM": 3.55
+  },
   "polar": {
     "twaDeg": [
       0,
-      35,
-      45,
-      60,
+      40,
+      52,
+      68,
       90,
       120,
       150,
@@ -21,16 +57,16 @@
     "speedFactor": [
       0,
       0,
-      0.32,
-      0.42,
-      0.48,
-      0.46,
-      0.4,
-      0.33
+      0.22,
+      0.38,
+      0.47,
+      0.56,
+      0.54,
+      0.44
     ]
   },
-  "maxSpeedMs": 5.6,
-  "accelTimeSec": 18,
-  "maxYawRateRadS": 0.09,
-  "yawAccelRadS2": 0.03
+  "maxSpeedMs": 5.3,
+  "accelTimeSec": 26,
+  "maxYawRateRadS": 0.058,
+  "yawAccelRadS2": 0.012
 }

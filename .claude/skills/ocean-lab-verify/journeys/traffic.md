@@ -1,23 +1,20 @@
 # Journey: NPC traffic
 
-**Run:** `$S/run.sh journeys -g traffic` (about 1–2 min; real time).
+**Run:** `$S/run.sh journeys -g 'traffic'` (about 2–3 min: this journey plus `traffic contact` and
+`traffic uses` in `journeys.spec.ts`, see [hull contact](hull-contact.md)).
 **Relies on:** `TrafficFleet` (`apps/ocean-lab/src/traffic.ts`): seeded routes (seed 1805) of 4
-legs around the spawn, every leg in water deeper than 12 m; 4 vessels at medium/high, 2 at low;
-drawn only within 6 km of the camera focus; the same sailing model and autopilot as the player.
-**Calibration:** (2026-12-07) with `VISIBLE_RANGE_M` cut from 6000 to 600, step 2 failed ("three-mast-trader-0 drawn only within 6 km"). Passes on the real code.
+legs around the spawn, every leg in water deeper than 12 m; 4 vessels (2 traders, 2 lateen
+coasters) at every preset; drawn only within 6 km of the camera focus; the same sailing model,
+autopilot and fixed step as the player (`traffic.step` runs inside the lab's simulation step, so
+`control.step()` moves traffic too); hull contact through `resolveFleet`; cargo from `trafficLoad`
+(default 0.6).
+**Calibration:** CALIBRATION_TRAFFIC
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | Open `/?quality=low` | `inspect().traffic` has 2 vessels |
-| 2 | Open `/?quality=medium&zoom=1` | 4 vessels, each in water deeper than the player's draft, not grounded; `visible` exactly when within 6 km of the ship; an active LOD when visible; `__aosLab.traffic` lists the same ids (minimap and chart markers) |
-| 3 | Poll every 2 s until each vessel has moved > 10 m | elevation under every vessel stays below −draft and none grounds, at every poll; screenshot `traffic-far-zoom.png` |
+| 1 | Open `/?paused=1&quality=medium&zoom=1` | `inspect().traffic` has 4 vessels, each deeper than its own draft (`__aosLab.traffic[].draftM`), not grounded; `visible` exactly when within 6 km of the ship; an active LOD when visible; `__aosLab.traffic` (minimap and chart markers) lists the same ids |
+| 2 | 18 × `step(10)` | after every step, no vessel over water shallower than its draft and none grounded |
+| 3 | After 180 s | every vessel has moved more than 100 m; screenshot `traffic-far-zoom.png` |
 
-**Traffic runs on rendered frames, not on `control.step()`.** `TrafficFleet.update` uses the
-frame's `dtSec`, so a paused lab freezes it (captures stay reproducible) and `step(600)` moves the
-player but not the traffic. Recipes that need traffic to move must run the clock (`resume()`) and
-wait in real time; SwiftShader frames are slow and `dtSec` is clamped to 0.1 s, so simulated time
-runs slower than wall time.
-
-Not covered: traffic never grounding over a long run (the unit tests in `traffic.test.ts` check
-that `planRoute` legs clear land), traffic–player collision (not implemented; see the
-`t3/buoyancy-collision-shallows` TODO in SKILL.md), and how the ships look (concept captures).
+Not covered here: how the ships look (concept captures and a real browser), and NPC routes over
+long sessions (unit tests in `traffic.test.ts` check that `planRoute` legs clear land).

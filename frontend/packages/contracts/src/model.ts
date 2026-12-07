@@ -97,6 +97,8 @@ export interface WaveSampler {
  * later, mirrored by PHP for server-side path validation.
  */
 export interface WorldQuery {
+  /** Optional solid fixtures, in chart-datum metres. Return -Infinity outside their footprint. */
+  obstructionAt?(x: number, z: number): number;
   readonly bounds: Bounds2;
   /** Terrain or seabed elevation relative to mean sea level, metres. Negative = under water. */
   elevationAt(x: number, z: number): number;
@@ -145,6 +147,9 @@ export interface ShipMotionState {
   /** 0 = luffing/empty, 1 = fully drawing. For visuals and audio. */
   readonly sailFill: number;
   readonly grounded: boolean;
+  readonly scraping?: boolean;
+  readonly clearanceM?: number;
+  readonly squatM?: number;
 }
 
 /**
@@ -156,7 +161,22 @@ export interface ShipMotionSource {
 }
 
 /** Data-driven hull tuning (lives in shared/data/ships). Tuning defaults, not historical measurements. */
+export type BuoyancyLayout = 'tripod' | 'waterplane';
+
+export interface HullPhysics {
+  readonly tripodQualities?: readonly string[];
+  readonly tripodPoints?: readonly Vec3[];
+  readonly addedMassFactor: number;
+  readonly metacentricHeightM: number;
+  /** Stern, midships and bow shares of the total mass. */
+  readonly emptyMassShares: readonly number[];
+  readonly cargoMassShares: readonly number[];
+  readonly capsuleLengthM: number;
+  readonly capsuleRadiusM: number;
+}
+
 export interface HullDefinition {
+  readonly physics?: HullPhysics;
   readonly id: string;
   readonly name: string;
   readonly lengthM: number;

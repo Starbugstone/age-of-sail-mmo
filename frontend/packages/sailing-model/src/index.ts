@@ -12,3 +12,5 @@ export const HULLS: Readonly<Record<string, HullDefinition>> = {
   [lateenCoaster.id]: lateenCoaster,
   [threeMastTrader.id]: threeMastTrader,
 };
+
+export * from './contact';

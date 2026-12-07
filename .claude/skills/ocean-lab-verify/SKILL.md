@@ -19,7 +19,8 @@ only correctness and leak signals. Frame-time evidence comes from the
 | Start | `$S/lab-up.sh` | Fresh worktree OK: runs `make init` (creates `.docker/.env`), runs `npm ci` in the container when `frontend/node_modules` is missing or older than `package-lock.json` (a merge added a dependency), refuses a Windows-reserved `LAB_PORT`, starts the lab detached, waits for `__aosLab.ready`. Prints the URL. |
 | Doctor | `$S/doctor.sh` | Exit 0 only if `node_modules` is current, the port is not Windows-reserved, this project's lab container is healthy, mounts **this** checkout, answers HTTP and the 3D scene is ready with no console error. `--quick` skips the browser. |
 | Run suites | `$S/run.sh <suite> [playwright args]` | `smoke`, `health`, `journeys`, `capture`, `soak`, `all`. Starts the lab if needed. `journeys` runs `e2e/journeys*.spec.ts`; narrow with a file (`journeys-sea`) or `-g`. |
-| Captures | `$S/captures.sh` | Concept-art framings + comparison sheets. |
+| Captures | `$S/captures.sh [-g …]` | Concept-art framings, navigation HUD, ship physics and loaded waterlines; comparison sheets. |
+| WebGL probe | `$S/webgl-probe.sh` | `packages/ocean/tests/webgl.js` in the e2e container: shader/CPU wave agreement (deep and shoaling) and context restore. |
 | Stop | `$S/down.sh [--dry-run]` | Removes only this project's containers and network. |
 
 **Parallel worktrees.** `env.sh` gives each checkout its own Compose project and port: the main
@@ -54,46 +55,34 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 
 | Feature (owner) | Recipe | Proven by | Source anchor |
 | --- | --- | --- | --- |
-| Boot, URL start params, hook validation (app) | [journeys/boot.md](journeys/boot.md) | `smoke` + `journeys -g boot`: ready, no console error, every param applied, traffic spawned, bad params warn, control throws RangeError | `apps/ocean-lab/src/testParams.ts`, `main.ts` |
-| Helm: sails, gather way, turn (sailing-model, app input) | [journeys/helm.md](journeys/helm.md) | real W/D/S keys: "Full sail", speed > 1 kn, heading turns clockwise > 3°, slows when furled | `packages/sailing-model`, `apps/ocean-lab/src/input.ts` |
-| Approach land, shoal warning, grounding (world, sailing-model) | [journeys/approach-land.md](journeys/approach-land.md) | "Shoal water ahead" before grounding; never at elevation > -draft; `grounded`, 0 kn, "Aground" text; sails clear after turning | `packages/world` (`elevationAt`, Cala Velastra tiles `shared/data/world/lab-region/`), `sailing-model/src/model.ts` |
-| Waypoints from minimap and chart (ui, app) | [journeys/waypoints.md](journeys/waypoints.md) | real clicks map to the right world point; player marker pixels on both maps; autopilot closes distance | `apps/ocean-lab/src/LabHud.vue`, `packages/ui/src/chart.ts` |
-| Quality presets keep motion identical (all) | [journeys/quality-determinism.md](journeys/quality-determinism.md) | same pose after the same stepped time under low / high→medium / medium→high; render width differs | `apps/ocean-lab/src/lab.ts` (`applyQuality`) |
-| Reduced motion: camera, particles, cloth (app, ocean, ships) | [journeys/reduced-motion.md](journeys/reduced-motion.md) | OS preference, URL override and diagnostics toggle reach the rig and HUD; rain and spray meshes off; player cloth morphs stop cycling; camera heave follow < 50 % of normal; NPC cloth = known bug (`test.fail`) | `apps/ocean-lab/src/cameraRig.ts`, `packages/ocean/src/particles.ts`, `packages/ships/src/index.ts` (`flutter`), `apps/ocean-lab/src/traffic.ts` |
-| Weather and time of day controls (ocean) | [journeys/weather-time.md](journeys/weather-time.md) | diagnostics controls change state; night darker than noon; storm image differs from calm | `packages/ocean/src/sky.ts` |
-| Weather transitions, rain, storm (ocean) | [journeys/weather-transition.md](journeys/weather-transition.md) | `inspect().weather` blends over 14 s of lab time; interrupted blend starts from the mix; storm: preset Hs and visibility, rain mesh on; paused change is immediate | `packages/ocean/src/weather.ts` (`MarineClimate`), `shared/data/ocean/weather.json` |
-| Shader/CPU wave agreement (ocean) | [journeys/wave-agreement.md](journeys/wave-agreement.md) | lab's `waveGLSL` on WebGL 2 vs `Spectrum.heightAt` at displaced points: < 1 cm at 100 s and 3 days; unfolded clock > 5 cm (calibration) | `packages/ocean/src/waves.ts`, `shared/data/ocean/spectrum.json` |
-| Wakes persist and fade (ocean) | [journeys/wakes.md](journeys/wakes.md) | `inspect().wake`: samples grow under way, oldest ≤ 24.5 s, bounded; stay after the ship stops; 0 after 25 s more | `packages/ocean/src/wake.ts` |
-| Shore foam and shallow colour (ocean, world) | [journeys/shore-shallows.md](journeys/shore-shallows.md) | by eye: `shallows` and `wild-shore` comparison sheets | `packages/ocean/src/waterShader.ts`, `shore.ts`, `packages/world` (`shore`) |
-| Ship LOD switching (ships) | [journeys/ship-lod.md](journeys/ship-lod.md) | `inspect().ship.lod` 0 → 1 → 2 with zoom at medium; low never 0; high 0 and 2 | `packages/ships/src/index.ts` (`updateRig`) |
-| Cargo load: draft, speed, turning (sailing-model, ocean) | [journeys/cargo-load.md](journeys/cargo-load.md) | laden vs empty from the same start: deeper draft, mean heave > 0.5 m lower, < 97 % speed, < 95 % turn; `diag-load` slider | `packages/sailing-model/src/model.ts`, `packages/ocean/src/buoyancy.ts`, docs/ship-physics.md |
-| NPC traffic (app, ships) | [journeys/traffic.md](journeys/traffic.md) | 2 vessels at low, 4 at medium; deep water, never grounded while sailing; drawn within 6 km only; each moves > 10 m | `apps/ocean-lab/src/traffic.ts` |
-| Sound: recordings, gesture start, buses, mute, credits (audio, app) | [journeys/sound.md](journeys/sound.md) | every manifest file decodes; no `AudioContext` before a gesture, one after, `running`, output RMS audible; mute and both buses at 0 silence the output; credits list every file; fallback on garbage files | `packages/audio/src/sounds.ts`, `seaAudio.ts`, `apps/ocean-lab/src/LabHud.vue` |
-| WebGL context loss and restore (app, all GPU resources) | [journeys/context-loss.md](journeys/context-loss.md) | `WEBGL_lose_context` lose → restore: same picture (mean abs diff < 3/255), no console error, simulation steps | `apps/ocean-lab/src/lab.ts` (Babylon `Engine`) |
-| Concept-art comparison (ocean, ships, world, ui) | [journeys/concept-captures.md](journeys/concept-captures.md) | sheets `frontend/lab-captures/sheets/*.png`, inspected by eye against the "Compare" line | `e2e/support/scenarios.ts` |
-| Soak: long sail, leaks, stutters (all) | [journeys/soak.md](journeys/soak.md) | 600 s simulated, no console error, retained heap growth < 16 MB, scene resource counts unchanged, frame report | `e2e/soak.spec.ts` |
-| Real-hardware profile (maintainer) | [journeys/profile-real-hardware.md](journeys/profile-real-hardware.md) | downloaded `aos-lab-profile-*.json` per browser/GPU/preset; export journey in `journeys -g profile` | `apps/ocean-lab/src/profile.ts` |
+| Boot, URL start params, hook validation (app) | [boot](journeys/boot.md) | `smoke` + `journeys -g boot`: ready, no console error, every param applied, traffic spawned, bad params warn, control throws RangeError | `apps/ocean-lab/src/testParams.ts`, `main.ts` |
+| Helm: sails, gather way, turn (sailing-model, app input) | [helm](journeys/helm.md) | real W/D/S keys: "Full sail", speed > 1 kn, heading turns clockwise > 3°, slows when furled | `packages/sailing-model`, `apps/ocean-lab/src/input.ts` |
+| Compass, on-screen helm, Help, interface scale, keyboard modals (ui, app) | [hud](journeys/hud.md) | `journeys -g 'compass\|helm controls\|layout\|keyboard'`; `capture -g 'navigation HUD'` at 1280×720, 1920×1080, 390×844 | `apps/ocean-lab/src/LabHud.vue`, `HelmControls.vue`, `packages/ui/src/CompassRose.vue` |
+| Waypoints from the 3D view, minimap and chart; chart pan/zoom (ui, app) | [waypoints](journeys/waypoints.md) | real clicks on sea, minimap and chart map to the right world point; ships and islands reject the ray; pan/zoom keeps the mapping; autopilot closes distance | `apps/ocean-lab/src/input.ts` (`bindWaterClick`), `ChartPanel.vue`, `packages/ui/src/chart.ts` |
+| Approach land, shoal warning, footprint grounding, refloat (world, sailing-model) | [approach-land](journeys/approach-land.md) | "Shoal water ahead" before grounding; centre and bow never over elevation > -draft; aground at 0 kn with "Aground" text; refloats after turning 160° | `packages/world` (`elevationAt`, tiles `shared/data/world/lab-region/`), `packages/sailing-model/src/contact.ts` |
+| Hull support (tripod/waterplane), shallow-water slowdown, ship–ship contact, NPC laden handling (ocean, sailing-model) | [hull-contact](journeys/hull-contact.md) | `journeys -g 'shallow water\|traffic contact\|traffic uses'`; `capture -g 'ship physics comparison\|loaded waterlines'` sheets and `load-trials.json` | `packages/sailing-model/src/contact.ts`, `packages/ocean/src/buoyancy.ts`, `dispersion.ts`, docs/ship-physics.md §9 |
+| Cargo load on the player: draft, heave, speed, turning (sailing-model, ocean) | [cargo-load](journeys/cargo-load.md) | laden vs empty from the same start: draft +0.5 m, mean heave > 0.5 m lower, < 97 % speed, < 95 % turn; `diag-load` slider | `packages/sailing-model/src/model.ts`, `packages/ocean/src/buoyancy.ts` |
+| NPC traffic (app, ships) | [traffic](journeys/traffic.md) | 4 vessels, each deeper than its own draft and never grounded over 180 stepped seconds; drawn within 6 km only; each moves > 100 m | `apps/ocean-lab/src/traffic.ts` |
+| Sail and flag cloth (ships) | [cloth](journeys/cloth.md) | `inspect().ship.cloth`: full sail drawn and pressed, furled gathered, flag streams in wind and droops in a calm | `packages/ships/src/cloth.ts`, `index.ts` (`updateRig`) |
+| Reduced motion: camera, particles, cloth (app, ocean, ships) | [reduced-motion](journeys/reduced-motion.md) | OS preference, URL override and diagnostics toggle reach the rig and HUD; rain and spray off; player and NPC cloth stop cycling; camera heave follow < 50 % of normal | `apps/ocean-lab/src/cameraRig.ts`, `packages/ocean/src/particles.ts`, `packages/ships/src/cloth.ts` |
+| Quality presets keep motion identical (all) | [quality-determinism](journeys/quality-determinism.md) | same pose after the same stepped time under low / high→medium / medium→high; render width differs | `apps/ocean-lab/src/lab.ts` (`applyQuality`) |
+| Weather and time of day controls (ocean) | [weather-time](journeys/weather-time.md) | diagnostics controls change state; night darker than noon; storm image differs from calm | `packages/ocean/src/sky.ts` |
+| Weather transitions, rain, storm (ocean) | [weather-transition](journeys/weather-transition.md) | `inspect().weather` blends over 14 s of lab time; interrupted blend starts from the mix; storm: preset Hs and visibility, rain on; paused change is immediate | `packages/ocean/src/weather.ts` (`MarineClimate`), `shared/data/ocean/weather.json` |
+| Shader/CPU wave agreement, finite depth, context restore (ocean) | [wave-agreement](journeys/wave-agreement.md), [context-loss](journeys/context-loss.md) | `$S/webgl-probe.sh`: 144 samples agree in deep and shoaling water, multi-day clock folded; lose/restore context gives byte-identical pixels | `packages/ocean/src/waves.ts`, `dispersion.ts`, `packages/ocean/tests/webgl.js` |
+| Wakes persist and fade (ocean) | [wakes](journeys/wakes.md) | `inspect().wake`: samples grow under way, oldest ≤ 24.5 s, bounded; stay after the ship stops; 0 after 25 s more | `packages/ocean/src/wake.ts` |
+| Shore foam and shallow colour (ocean, world) | [shore-shallows](journeys/shore-shallows.md) | by eye: `wild-shore` and `close-coastal-approach` comparison sheets | `packages/ocean/src/waterShader.ts`, `shore.ts`, `packages/world` |
+| Ship LOD switching (ships) | [ship-lod](journeys/ship-lod.md) | `inspect().ship.lod` 0 → 1 → 2 with zoom at medium; low never 0; high 0 and 2 | `packages/ships/src/index.ts` (`updateRig`) |
+| Sound: recordings, gesture start, buses, mute, credits (audio, app) | [sound](journeys/sound.md) | every manifest file decodes; no `AudioContext` before a gesture, one after, output RMS audible; mute (Help dialog) and both buses at 0 silence the output; credits list every file; fallback on garbage files | `packages/audio/src/sounds.ts`, `seaAudio.ts`, `apps/ocean-lab/src/LabHud.vue` |
+| Concept-art comparison (ocean, ships, world, ui) | [concept-captures](journeys/concept-captures.md) | sheets `frontend/lab-captures/sheets/*.png`, inspected by eye against the "Compare" line | `e2e/support/scenarios.ts` |
+| Soak: long sail, leaks, stutters (all) | [soak](journeys/soak.md) | 600 s simulated, no console error, retained heap growth < 16 MB, scene resource counts unchanged, frame report | `e2e/soak.spec.ts` |
+| Real-hardware profile (maintainer) | [profile-real-hardware](journeys/profile-real-hardware.md) | downloaded `aos-lab-profile-*.json` per browser/GPU/preset; export journey in `journeys -g profile` | `apps/ocean-lab/src/profile.ts` |
 
 Every journey test also fails on any console error or uncaught exception (`e2e/support/lab.ts`).
 Last verified: LAST_VERIFIED. Calibration notes are in each recipe.
 
-### Waiting for other branches (TODO: no recipe or test until the code is on `main`)
-
-When one of these merges, its author (or the next maintenance pass) adds the recipe, the
-Playwright journey and the row above, and deletes the TODO row here.
-
-| Branch | Feature | Recipe to write | Likely proof |
-| --- | --- | --- | --- |
-| `t3/ocean-lab-navigation-hud-2` | Compass/HUD redesign | `journeys/hud.md` | HUD texts and test ids still in **Contracts** (or update them); compass heading matches `pose().headingDeg` |
-| `t3/ocean-lab-navigation-hud-2` | Waypoints from the 3D view, minimap and chart | extend `journeys/waypoints.md` | real click on the sea in the canvas maps to the picked world point (needs a projection hook or a known camera); minimap and chart as today |
-| `t3/ocean-lab-navigation-hud-2` | Chart pan and zoom | extend `journeys/waypoints.md` | after a real wheel/drag, a chart click still maps to the right world point (the test's `toCanvas` must read the new view) |
-| `t3/ocean-lab-navigation-hud-2` | Help overlay and UI scale | `journeys/hud.md` | help opens from a key and a button, lists the real bindings; UI scale changes layout size without overlap at 1280×720 and 1920×1080 |
-| `t3/ship-cloth-wind` | Sail and flag cloth motion | `journeys/cloth.md`, update `reduced-motion.md` | `inspect().ship.cloth` (or its successor) responds to apparent wind and sail plan; no cyclic flutter under reduced motion; captures for the look |
-| `t3/buoyancy-collision-shallows` | Weighted three/eight-point buoyancy | update `cargo-load.md`, `wave-agreement.md` | bounded heave/pitch/roll in every sea state; laden ship rides lower and responds slower to swell (docs/ship-physics.md acceptance tests) |
-| `t3/buoyancy-collision-shallows` | Shallow-water waves | update `shore-shallows.md`, `wave-agreement.md` | CPU and shader still agree where depth modulates the waves; capture near the shoal |
-| `t3/buoyancy-collision-shallows` | Footprint grounding | update `approach-land.md` | grounds when any part of the hull footprint is shallower than the draft, not only the centre |
-| `t3/buoyancy-collision-shallows` | Ship–ship collision | `journeys/collision.md` | player on a collision course with an NPC stops or deflects, never overlaps; needs traffic placement or stepping (traffic currently ignores `control.step`) |
-| `t3/buoyancy-collision-shallows` | Mass-driven draft | update `cargo-load.md` | draft from displaced volume = mass; empty/laden drafts match hull data |
+Not proved by any automated check (judge by eye or ear, and say so in a report): the look of
+foam, shallows, cloth and lighting against the concepts; wave and lighting precision on a real
+GPU (SwiftShader only); the sound mix; frame time (real-hardware recipe only).
 
 ## Test and control hooks
 
@@ -113,7 +102,8 @@ panel and as console warnings):
 | `windFrom`, `windKn` | 0–360 °, 0–50 kn | wind direction (from) and speed |
 | `x`, `z`, `heading` | metres, 0–360 ° | ship pose (not navigable water → spawn + warning) |
 | `sails` | `furled\|reefed\|full` | sail plan |
-| `load` | 0–1 | cargo fraction |
+| `load`, `trafficLoad` | 0–1 | player and NPC cargo fractions; traffic defaults to 0.6 |
+| `hull` | `hero-merchant\|lateen-coaster\|three-mast-trader` | player hull, default hero-merchant |
 | `reducedMotion` | `1\|0` | overrides the OS preference |
 | `t`, `paused` | seconds, `1\|0` | simulation clock start; `paused=1` freezes it (reproducible frames) |
 | `chart`, `diag`, `hud` | `1\|0` | open chart / diagnostics; `hud=0` hides the HUD |
@@ -121,7 +111,7 @@ panel and as console warnings):
 **`window.__aosLab`**: live state (`ready`, `error`, `ship`, `environment`, `stats`, `session`,
 `sim`, `ui`, `paramWarnings`) plus `control` (strict: wrong type → TypeError, out of range →
 RangeError; units are degrees, knots, seconds):
-`setZoom`, `setOrbit`, `setEnvironment({sea, hour, windFromDeg, windKn})`, `setQuality`, `setLoad`,
+`setZoom`, `setOrbit`, `setEnvironment({sea, hour, windFromDeg, windKn})`, `setQuality`, `setBuoyancyLayout("tripod" or "waterplane")`, `setLoad`,
 `setReducedMotion`, `setWaypoint({x,z}|null)`, `setPose({x,z,headingDeg,speedKn?})` (throws on
 land; clears wakes), `resetShip`, `setHelm({sails?, rudder?: -1..1|null})`, `openChart`,
 `openDiagnostics`, `showHud`, `pause`, `resume`, `isPaused`, `step(seconds ≤ 600)` (whole fixed
@@ -142,9 +132,11 @@ grounding, depth, visibility, LOD and cloth. It reads `@aos/ocean`'s lab-only
 `null`/0 in a failing journey, not a silent pass.
 
 **Clocks the recipes must respect** (found the hard way):
-- `step()` advances the player, waves, weather blends, wakes and the sky, **not** NPC traffic,
-  the camera's heave smoothing or particle animation: those integrate rendered frames' `dtSec`.
-  For them, `resume()`, wait in real time, `pause()`.
+- `step()` advances the player, NPC traffic (`traffic.step` is inside the fixed simulation step),
+  waves, weather blends, wakes and the sky, **not** the camera's heave smoothing, particle
+  animation or cloth trim: those run on rendered frames. Cloth reads the simulation clock, so one
+  frame after a `step()` is enough (`nextFrames(1)`); for the camera and particles, `resume()`,
+  wait in real time, `pause()`.
 - `setEnvironment` while **paused applies at once**; while running it blends over 14 s of lab time.
   To test a blend from a paused lab, run `resume`, `setEnvironment`, `pause` inside one
   `page.evaluate` (no frame renders in between), then `step`.
@@ -182,12 +174,23 @@ the console `__aosLab.control.step(30)` and `__aosLab.control.inspect()`.
   attribute), so a spec that needs package code with JSON either reads the JSON with `fs`
   (`journeys-sea.spec.ts` does this for `weather.json`) or imports the module **in the page** from
   the Vite dev server (the wave-agreement journey).
+- **Main's journeys live in `journeys.spec.ts`, the sea-feature journeys in `journeys-sea.spec.ts`.**
+  Before adding a test, `grep -n "^test(" e2e/journeys*.spec.ts` and the capture spec: reuse a
+  journey or capture that already exists rather than writing a second one.
 - Known app bugs are pinned with `test.fail(true, reason)`: the test passes while the bug exists and
   fails once it is fixed, telling the fixer to remove the marker.
 
 ## Evidence and cleanup
 
-`frontend/test-results/` (journey screenshots, failure traces; wiped by the next run),
-`frontend/playwright-report/index.html`, `frontend/lab-captures/` (captures, sheets,
-`soak-report.json`). All git-ignored. `$S/down.sh` stops only your project; it never removes
-volumes. CI runs only `smoke` (`AOS_E2E_SUITES` defaults to it).
+Run outputs are git-ignored and stay out of commits: `frontend/test-results/` (journey
+screenshots, failure traces; wiped by the next run), `frontend/playwright-report/index.html`, and
+`frontend/lab-captures/` (captures, sheets, `soak-report.json`, `load-trials.json`).
+
+**Rule: capture outputs stay in `frontend/lab-captures/`.** Evidence meant for the repository
+goes to `docs/provenance/` as compressed WebP (`cwebp -q 80` or similar, a few hundred kB at most)
+or JSON, e.g. `docs/provenance/captures/ship-physics.webp`, `docs/provenance/load-trials.json`.
+Docs never link into `lab-captures/` (it does not exist in a fresh clone). Never `git add -f` a
+PNG sheet: one branch committed 3.3 MB of them and they had to be stripped.
+
+`$S/down.sh` stops only your project; it never removes volumes. CI runs only `smoke`
+(`AOS_E2E_SUITES` defaults to it).

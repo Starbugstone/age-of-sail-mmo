@@ -53,6 +53,8 @@ A ship is not a car. The desired sensation is mass and momentum: wind fills canv
 
 ### Gameplay movement model (portable between TypeScript and PHP)
 
+See the dedicated [wind physics specification](wind-physics.md) for precise direction conventions, current per-hull polar diagrams and formulas, apparent wind, sail state, weather modifiers, inertia, heel and the distinction between current waypoint assistance and proposed complete tacking.
+
 - Use a logical horizontal plane, metres/seconds/radians or a consistently documented internal unit system; explicitly convert nautical miles and knots for display and distinguish logical world from visual scale.
 - Define per hull: displacement/load capacity, empty/loaded draft, acceleration response, drag, max speed/polar by wind angle, wind response, turn rate/inertia, reefed/full sail behaviour and seaworthiness. Cargo mass influences these smoothly within safe bounds. More capacity should be a choice, not a strictly better hull.
 - Define wind as a vector and document whether direction means coming from or going toward. Choose a simple per-rig polar with a no-go zone into the wind, useful close/broad reaches and plausible downwind speed; interpolate a data table rather than hardcode a universal sine curve. A sloop/lateen rig and square-rigged merchant need not behave alike. For the lab, true-wind polar plus a simplified acceleration/drag model is sufficient; apparent wind and richer sail controls can be evaluated later. Never claim these tuned numbers are historical measured polars.
@@ -62,7 +64,7 @@ A ship is not a car. The desired sensation is mass and momentum: wind fills canv
 
 ### Cosmetic buoyancy and rig response (client-only)
 
-See [ship buoyancy, mass and cargo physics](ship-physics.md) for the documented eight-sample implementation and the proposed three-point, mass- and cargo-aware refinement. The three-point method is a design experiment; this general multi-point specification remains the baseline until the refinement is tested and approved.
+The lab uses weighted waterline points and damped heave, pitch and roll. The brig uses eight points. The other hulls can use a three-point tripod on low quality. See the [matched comparisons and measured selection](ship-physics.md#measured-layout-decision).
 
 Sample roughly 6–8 hull points (bow, stern, port/starboard) with a documented reference waterline. Fit a target heave/pitch/roll from those samples or use bounded damped spring forces/torques. Add wind heel and cargo-dependent draft/damping; small vessels bob more responsively, heavy hulls respond with slower, weightier motion. Clamp plausible pitch/roll, handle abrupt weather changes and large frame gaps stably; avoid visible penetration or floating above crests, spring explosions and perpetual bobbing disconnected from sea state. Smooth cosmetic correction independently of horizontal motion. No need for a rigid-body library unless profiling and quality justify it. Visual buoyancy must not grant speed, alter hit detection, or permit docking by itself.
 

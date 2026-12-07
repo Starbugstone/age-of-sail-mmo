@@ -33,7 +33,13 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
   return {
     query: field,
     chart,
-    shore: { elevationTexture: terrain.heights, bounds: field.bounds },
+    shore: {
+      elevationTexture: terrain.heights,
+      bounds: field.bounds,
+      nodeAligned: true,
+      elevationAt: (x, z) => field.elevationAt(x, z),
+    },
+    terrainOccludes: (from, to) => field.occludes(from, to),
     spawn: field.region.spawn,
     update(ctx) {
       const selectionStep = size / 8;

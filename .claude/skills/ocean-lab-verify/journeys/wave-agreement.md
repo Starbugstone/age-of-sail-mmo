@@ -1,23 +1,21 @@
-# Journey: shader and CPU wave agreement
+# Journey: shader and CPU wave agreement (WebGL probe)
 
-**Run:** `$S/run.sh journeys -g 'wave agreement'` (about 15 s). Needs the Vite dev server
-(`run.sh`/`lab-up.sh`); against `make lab-preview` it fails with "needs the Vite dev server".
+**Run:** `$S/webgl-probe.sh` (about 30 s). Needs the Vite dev server (`lab-up.sh`); it imports the
+package modules by `/@fs/` URL, so it does not run against `make lab-preview`.
+**Owner and source:** `@aos/ocean`'s probe, `frontend/packages/ocean/tests/webgl.js` (described in
+docs/provenance/ocean.md). The skill only wraps it; change the probe, not a copy of it.
 **Relies on:** one Gerstner definition (`packages/ocean/src/waves.ts`): `waveGLSL` for the water
-shader and `Spectrum.heightAt` for buoyancy, spray and anything else on the CPU; both evaluate
-`dot(k, undisplaced XZ) − ω·t + phase`. For long regional clocks the ocean uploads
-`shaderTime(t)` and `shaderK` (whole 1024 s intervals folded into the phases in double precision).
-**Calibration:** (2026-12-07) with 0.05 s added to the shader clock inside `waveGLSL`, the breeze case failed (max error 0.098 m). The unfolded-clock control runs on every pass.
+shader and `Spectrum.sample` on the CPU, both evaluating `dot(k, undisplaced XZ) − ω·t + phase`, with
+finite-depth phase from the `PhaseAtlas` (`dispersion.ts`) and the same shoaling/breaker scale. Long
+clocks upload `shaderTime(t)` and `shaderK` (whole 1024 s intervals folded in double precision).
+**Calibration:** CALIBRATION_WAVES
 
-| # | Action | Expected |
+| # | What the probe does | Expected |
 | --- | --- | --- |
-| 1 | In the page, import the lab's own `waves.ts` (the module URL the app loaded), configure a `Spectrum` with the breeze and storm presets and the data seed | |
-| 2 | Compile `waveGLSL` in a separate WebGL 2 context; transform feedback returns the displacement at 64 undisplaced points | |
-| 3 | CPU `heightAt` at each displaced point, t = 100 s and t = 3 days + 123.4 s | max \|GPU − CPU\| < 1 cm for every case |
-| 4 | Calibration in the same test: unfolded `k` and raw `t` at 3 days | error > 5 cm (proves the check sees phase drift) |
+| 1 | Compiles `shoreDepthGLSL` + `waveGLSL` in its own WebGL 2 context; transform feedback returns displaced position, normal and depth for four sea states × nine times up to 1 000 000 s × four points, over a synthetic float shore and phase atlas | shore depth matches; max height error < 4 mm, normal < 0.003; prints "144 GPU samples vs inverse CPU surface" |
+| 2 | Opens `/?quality=low&paused=1&sea=storm&hud=0`, loses and restores the context | the canvas screenshot is byte-identical; no console error; prints "Synthetic float shore and live context restoration passed." |
 
-Unit side: `npm test` runs `packages/ocean/src/ocean.test.ts` (CPU heights and normals, phase across
-clock rebases, interrupted blends, bounded buoyancy). What this journey does not prove: that the
-water material binds these uniforms (read `ocean.ts`: `waveK` = `shaderK`, `waveSeconds` =
-`shaderTime`), or the distance fade of displacement in `waterShader.ts` (beyond 220 m the rendered
-surface is deliberately flatter than the CPU sea). SwiftShader computes in float32 like a GPU, but
-a real GPU's precision is not covered.
+Unit side: `npm test` runs `packages/ocean/src/physics.test.ts` and `ocean.test.ts`. What the probe
+does not prove: that the water material binds these uniforms (read `ocean.ts`), the far-field
+displacement fade in `waterShader.ts`, or a real GPU's precision (SwiftShader is float32 like a GPU,
+but not every GPU).

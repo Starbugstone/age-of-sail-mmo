@@ -128,6 +128,8 @@ Here y is heave and angle is pitch or roll. Approximate k_heave from waterplane 
 
 ## 6. Sailing handling and gameplay consequences
 
+The companion [wind physics specification](wind-physics.md) documents the exact current polar, target-speed, mass-ratio, acceleration, yaw and apparent-wind heel equations; consult both documents when refining cargo-dependent sailing.
+
 Retain the data-driven true-wind polar and existing deterministic fixed-step horizontal simulation. Replace or derive the lab load fraction from validated added cargo mass relative to hull capacity; also account for other non-reference loads consistently if introduced. Compare with empty/reference hull mass, not cargo percentage alone. Calibrate speed/drag, acceleration and deceleration, rudder authority/yaw inertia and wind response per hull. A heavily laden merchant should generally be slower to accelerate and turn under comparable wind and trim; do not equate greater mass with a universal fixed top-speed penalty. Preserve the existing empirical speed/turn curves until a replacement is tested.
 
 Draft affects navigation: a heavily loaded ship may no longer fit a shallow route or approach. Keep gameplay grounding conservative and use authoritative draft (and, if approved, a bounded trim/freeboard allowance); never use cosmetic heave or a graphical water preset to decide whether a ship may cross land. Cargo mass, prices, provisions, route choice and transport cost thus interact without requiring twitch physics. Wakes, bow spray, sail movement, timber sounds and camera motion communicate loading and sea state without affecting outcomes.
@@ -156,3 +158,98 @@ Draft affects navigation: a heavily loaded ship may no longer fit a shallow rout
 | Multiplayer integration | No forged load/position, no duplicate cargo, deterministic authoritative movement/draft, no added per-frame network traffic |
 
 Record camera zoom, ship ID, actual mass/CG, sample positions, wave heights, targets, rendered pose, measured frame time and screenshots/video. Test pure TypeScript functions and eventual server parity independently of Babylon. Use the existing [ocean-lab verification skill](../.claude/skills/ocean-lab-verify/SKILL.md) and add a focused cargo/buoyancy fixture as needed. Do not claim a browser performance improvement or choose three points over eight without measurement and playtesting. Adoption of the proposed solver or manual stowage needs a maintainer decision; the current working solver stays intact in the meantime.
+
+## 9. Implemented lab model
+
+Sections 2–8 above record the baseline and the maintainer’s proposal. The following sections describe the implementation on this branch. See the [buoyancy solver](../frontend/packages/ocean/src/buoyancy.ts), [hull tuning](../shared/data/ships/hero-merchant.json), [wave phase](../frontend/packages/ocean/src/dispersion.ts) and [contact rules](../frontend/packages/sailing-model/src/contact.ts).
+
+The brig has a 30 m hull. Its bow can touch a bank while the helmsman still sees deep water amidships. The sailing step checks that footprint against chart datum. The renderer separately estimates where the water supports the hull and how quickly the hull can follow it. All coefficients below are lab tuning defaults. The hulls have no surveyed lines, inclining tests or measured periods.
+
+### Three points and their weights
+
+Look down on the ship, with +z towards the bow and +x to starboard. A tripod takes one height at the bow and one on each aft quarter. The difference between the quarters gives roll. The difference between the bow and the average of the quarters gives pitch. Three non-collinear points define a plane exactly. Changing positive weights on just three points cannot change that plane. A short crest under a single quarter can therefore rock the whole ship.
+
+The three current Blender exports supply four pairs of local waterline points. The default player brig uses all eight on every quality setting. The coaster and three-master use the tripod on low quality and eight points on medium and high, including when selected as the player hull. Each hull JSON specifies its tripod points and the qualities that select them. The tripod uses the midpoint of the forward export pair and the aft pair. A quality switch keeps the mode velocities and hull inertia. The lab control setBuoyancyLayout can override the player layout for comparisons. This costs eight inverse surface queries per hull pose, compared with three for the tripod. It samples both sides at both ends and puts more of the support amidships. The short-wave test compares heave over a phase sweep, alongside an exact tilted-plane test for both layouts. With 1 m amplitude, wavelengths 5–12 m, 12 headings and 12 phases, the representative brig fixture gives 0.378 m RMS heave for the tripod and 0.263 m for eight points, before damping. This is a sampling comparison. Graphics quality changes mesh detail independently.
+
+Each station owns the strip between the midpoints to its neighbours, extending to the hull ends at ±L/2. Approximate the strip area by its length times its local waterline width (twice the largest absolute transverse coordinate). Split it equally between the points at that station. Normalise these tributary areas to weights w summing to one. The brig’s four pairs carry 15.9%, 35.3%, 38.3% and 10.5%, from stern to bow. The fit minimises Σ wᵢ(yᵢ − H − b xᵢ − c zᵢ)². With rows Xᵢ = [1,xᵢ,zᵢ], its solution is (XᵀWX)⁻¹XᵀWy. Precompute the three rows multiplying the heights. At rest the targets are H, atan(c) bow up, and −atan(b) starboard down. Subtract each point's reference height before fitting. The rig's y=0 is the half-load waterline.
+
+Cargo presses down independently of the upward waterplane support. Hull data assign longitudinal mass shares to stern, midships and bow at −0.35L, 0 and +0.35L. They set the centre of mass, pitch inertia and static trim moment. Side-to-side load is balanced. No different cargo weight is applied to an identical wave merely because a hold is full. For cargo fraction f, draft D = Dempty + f(Dfull − Dempty). The visual waterline offset is (0.5 − f)(Dfull − Dempty). Exported point coordinates remain the source of the shape. A future exporter could supply measured strip areas in the visual spec.
+
+### Mass, stiffness and response
+
+Use seawater density ρ = 1025 kg/m³ and gravity g = 9.81 m/s². Infer the effective waterplane area A = cargoCapacity / [ρ(Dfull − Dempty)] so a tonne added produces the same sinkage in both models. M is empty mass plus cargo. The pitch waterplane moment Iwp = A Σ wᵢ(zᵢ − z̄)². Approximate the rigid pitch moment Ip from the three longitudinal mass stations about their combined centre, including the finite size of each hold. Evaluate static cargo trim about the half-load reference. Empty hulls and fully laden hulls use the same local waterplane approximation.
+
+| Motion | Undamped natural period | Damping ratio |
+| --- | --- | --- |
+| Heave | 2π √(addedMassFactor M / ρgA) | 0.48 |
+| Pitch | 2π √(addedMassFactor Ip / ρgIwp) | 0.45 |
+| Roll | 2π kroll / √(g GM), with kroll = 0.36 beam | 0.32 |
+
+Hull JSON sets the effective added mass factor and metacentric height GM. The roll approximation reduces GM as the laden hull's effective inertia grows. Cargo increases heave and pitch inertia too. Empty mass shares are 25/50/25% and synthetic cargo shares are 22.5/55/22.5%, aft to forward. This centres the slider cargo in both horizontal axes. Each station contributes mᵢ[(0.10L)² + (zᵢ − zCG)² + (yᵢ − yCG)²] to Ip. The lab computes draft from cargo kg and inferred waterplane area. The pure cargoHydrostatics function also accepts discrete mass positions. It computes the combined CG and uses −Mg·zCG/(ρgIwp) for bow-up trim and xCG/GM for starboard-down list. Clamp static trim to ±0.10 rad and static list to ±0.18 rad. Raising the combined CG reduces GM. Reject negative or nonfinite mass, overweight totals and nonpositive GM. The slider uses secured cargo centred at the equilibrium CG height. Hold zones, volume enforcement, inventory persistence and a stowage UI remain proposals.
+
+| Hull | Heave, empty → full (s) | Pitch (s) | Roll (s) |
+| --- | --- | --- | --- |
+| Lateen coaster | 1.98 → 2.63 | 2.04 → 2.67 | 3.75 → 4.99 |
+| Three-masted trader | 2.75 → 3.57 | 2.84 → 3.62 | 5.56 → 7.23 |
+| Merchant brig | 2.93 → 3.88 | 3.03 → 3.93 | 5.64 → 7.46 |
+
+These are small-angle, uncoupled modes. Wind pressure adds the existing apparent-wind heel. Squat lowers the waterline in shallow water under way and adds a small stern-down trim. Targets and motion are bounded to 5 m wave heave, 0.27 rad pitch and 0.46 rad roll. Integrate q″ + 2ζωq′ + ω²(q−target) = 0 using the exact damped solution over each held-target frame (ω=2π/T). Discard time above 0.1 s on a frame gap. Retain velocity across weather changes. With still water and steady wind the hull settles.
+
+A flat reference keel at half-load draft defines the cosmetic bottom limit. Test the pitched and rolled keel under the footprint, lift the rendered hull just enough to clear the highest contact and cancel downward velocity there. A bed within 0.12 m of the static keel can support the ship through a passing crest. A wall alongside deep water cannot pull the ship down to the sea floor. This contact influences only the rendered pose.
+
+### Crossing a shoal
+
+An incident wave retains its frequency ω. At depth h its wave number k solves ω² = g k tanh(kh), giving a shorter wavelength 2π/k inshore. Precompute a phase correction along each fixed propagation direction across a static 257 × 257 regional grid (31.25 m spacing here). Cap the dispersion depth at a minimum of 0.5 m and restart lost incident waves beyond dry cells. Integrate (k−kdeep) along the incoming ray and interpolate neighbouring rays. A quadratic B-spline over nine atlas nodes gives continuous phase and phase gradient at cell boundaries. Add that correction to the original deep-water phase. This keeps phase continuous across cells and through time, including clock rebases. Multiplying a changing local k by an absolute map position would introduce arbitrary phase gradients. Rays travel straight. Diffraction, reflected waves and refraction around headlands remain outside the lab model.
+
+Use the shallow-water energy-flux approximation (Green's law, amplitude proportional to h⁻¹ᐟ⁴) starting at 8 m depth, with gain capped at 1.7. Cap total half-height at 0.39h and limit each component’s local amplitude times phase gradient to 0.32 or its existing deep-water steepness, whichever is larger. Surface normals include the phase gradient and approximate the local amplitude as constant. Energy removed by the breaker limit feeds crest foam. CPU and vertex shader sample the same elevation grid, phase grid, coordinates and band parameters. The seabed beneath the displayed ship comes from the full-resolution world query.
+
+### Horizontal contact at 30 Hz
+
+At each candidate pose sample bow, stern, centre, shoulders and sides. Clearance is the shallowest sampled depth minus draft and speed squat. Squat scales with speed squared, increasing in confined water and bounded to a fraction of draft. Reduce target speed over the final two drafts of clearance. Use squat = min(0.18D, 0.12v²/g × clamp(2D/h, 0, 1.5)). The speed multiplier rises linearly from 0.32 to 1 over the last two drafts of effective clearance. Below 0.12 m apply exponential scraping drag at 0.8 per second. Static draft is the hard stop. If the proposed footprint crosses the bed, retain safe travel, remove motion into the bank, and try the alongshore component with reduced yaw. A head-on contact stops. Turning away and moving towards deeper clearance refloats the hull, including after loading aground. The same test applies to rocks represented in the height field. An optional WorldQuery obstruction elevation lets a future pier raise the effective bed under its footprint.
+
+Each hull supplies a capsule length and radius. Use the two segment normals and the endpoint-to-endpoint directions as separating axes, expanding both segments by their hull radii. Resolve intersecting pairs in stable vessel-ID order, with up to four passes for multiple contacts after all ships take the same fixed step. Separate along the contact normal, reduce closing speed and yaw, and check the shore before moving a hull. The current smallest diameter is 4.7 m. At two opposing maximum speeds of 5.9 m/s the relative advance per tick is under 0.40 m. This envelope matters for discrete collision. Tests run a head-on encounter starting outside contact. Tighter future obstacles or faster ships will need swept tests.
+
+The lab exposes contact transitions with a sequence number for sound, camera and HUD consumers. Damage belongs to the future server. Horizontal movement, grounding and ship contacts live in the pure, PHP-portable sailing model and read only WorldQuery for terrain. The lab drives those rules locally for the player and NPCs. Wave phase, buoyancy and contact effects stay on the client. No per-frame network or database work is needed. **Maintainer decision.** Should two player ships collide, ghost through one another or use soft avoidance?
+
+### Verification and limits
+
+Vitest covers area normalisation, plane and tripod recovery, short-wave aliasing, free-decay period, calm settling, cargo, frame gaps, seabed support, dispersion, amplitude, shoreline approach, glancing contact, refloat and symmetric hull contact. WebGL transform feedback compares the shader with inverse CPU samples. Browser journeys exercise a real coast, shoal slowdown and NPC collision. Controlled shore, sea-state and cargo captures show the visual result. Headless checks establish correctness only. A maintainer still needs to measure frame times on reference hardware. Discrete footprint samples and a regional phase grid cannot resolve structures narrower than their spacing.
+
+With the wind, rig and navigation changes through 761d875 integrated, npm run check passed 140 Vitest cases, lint, formatting and type checking. The production build passed. All 20 browser journeys, the smoke and health checks, and both capture checks passed. Across 144 live WebGL transform-feedback comparisons, including shoaling and breaking water, the largest height difference was 0.404 mm (rounded up) and the largest normal-vector difference was 0.000186. The paused storm rendered identically after WebGL context restoration. [Wave and buoyancy fixtures](../frontend/packages/ocean/src/physics.test.ts) · [Terrain and hull contact fixtures](../frontend/packages/sailing-model/src/model.test.ts) · [WebGL probe](../frontend/packages/ocean/tests/webgl.js) · [Browser journeys](../frontend/e2e/journeys.spec.ts)
+
+### Sampling comparison protocol
+
+Use the same code revision for both layouts. The comparison replays 900 steps at 30 Hz, seed 1805, a half-loaded hull and storm waves on a gently sloping 12 m shoal. The trajectory turns at 0.05 rad/s and advances at 2.5 m/s. Discard the first four seconds of pose error to allow the springs to settle. Measure RMS vertical hull-to-water error at 24 independent waterline positions and RMS combined pitch/roll angular acceleration as a jitter proxy. Use seven alternating pairs of warmed CPU timings per hull, including wave sampling, spring response and keel checks. The timed interval excludes recording validation samples and rendering. Choose the waterplane layout for the player unless the tripod is within 5% on both pose metrics. Consider the tripod for low-detail traffic if its error and jitter are within 15% and the timing ranges separate. Timing differences smaller than the run-to-run spread are inconclusive. These decision tolerances are lab defaults.
+
+### Measured layout decision
+
+| Half-loaded hull | Points | RMS waterline error (m) | Angular acceleration RMS (°/s²) | CPU µs/pose, median [min–max] |
+| --- | ---: | ---: | ---: | ---: |
+| lateen-coaster | 3 | 1.163 | 81.9 | 72.1 [64.9–92.3] |
+| lateen-coaster | 8 | 1.292 | 75.8 | 188.3 [176.1–253.9] |
+| hero-merchant | 3 | 1.469 | 17.0 | 93.8 [87.3–97.7] |
+| hero-merchant | 8 | 1.377 | 16.4 | 240.2 [213.2–276.3] |
+| three-mast-trader | 3 | 1.456 | 21.1 | 82.3 [60.4–89.8] |
+| three-mast-trader | 8 | 1.410 | 23.3 | 213.4 [183.3–226.9] |
+
+The brig’s tripod increased RMS waterline error by 6.7%, above the 5% player tolerance. Keep the eight-point player fit. For the coaster and three-master the tripod met both low-detail tolerances and the timing ranges were disjoint. Use it for low-quality traffic, retaining eight points for medium and high. The metre-scale storm errors include the lag of a massive hull and the inability of a single rigid plane to follow every crest. They are separate from the submillimetre CPU/shader sampling error.
+
+The timing run used Node 24.19.0 on an i7-10750H, without Babylon rendering. One separate CPU profile put most solver samples in ray-atlas interpolation and inverse wave queries. The captures use zoom 0.22 and include the two player layouts at identical storm time and helm. Reference-device browser frame costs and subjective approval still need a human sail. Keep the current hull coefficients provisional. The JSON includes every timing, mass, CG, support coordinates, sampled heights, plane target and rendered pose at t = 55 s. Reproduce from frontend with node packages/ocean/tests/compareBuoyancy.js. [Raw comparison](provenance/buoyancy-comparison.json) · [Capture sheet](provenance/captures/ship-physics.webp)
+
+### Loaded waterline and handling
+
+The player's slider and the NPC fleet feed the same hull mass into the same draft, propulsion, rudder and visual equations. The hull’s true-wind polar also determines the recommended close-hauled course for the player’s waypoint assist and NPC helms. See [wind physics](wind-physics.md#4-points-of-sail-and-hull-polars). The lab accepts hull=hero-merchant, lateen-coaster or three-mast-trader to change the player vessel and trafficLoad=0…1 to change fleet load at startup. Traffic defaults to 60% cargo. The coaster's lateen rig has a closer no-go angle, shorter acceleration time and more yaw authority. The larger trader has a wider no-go angle, stronger broad-reaching polar and slower steering. These are tuning choices for the lab.
+
+Apply the cargo speed multiplier R⁻⁰·²² after the polar speed cap, where R is total mass divided by empty mass. This preserves the load penalty when a strong wind would otherwise drive both loads into the same cap. The acceleration time factor is 1 + 0.65(R−1). At load fraction f, divide the commanded yaw rate by 1 + 0.27f and yaw acceleration by 1 + 0.32f. Rudder authority also depends on current speed.
+
+Measured from the production 30 Hz sailing step in deep water. Both loads start from rest at heading north with full sail, a 12 m/s westerly beam wind and clear water. Read speed at ten seconds and after ten minutes, then hold full starboard rudder in that same fixed wind. Interpolate the time of the first 90° turn. Tactical diameter is the cross-track distance from the entry position at 180° heading change. Each value pair runs from empty to full.
+
+| Hull | Draft (m) | Speed at 10 s (kn) | Steady speed (kn) | Speed loss | Time to 90° (s) | Tactical diameter (m) |
+| --- | --- | --- | --- | ---: | --- | --- |
+| Two-masted merchant brig | 2.6 → 3.6 | 4.28 → 2.75 | 10.89 → 9.62 | 11.6% | 24.0 → 30.0 | 153.2 → 172.2 |
+| Lateen coaster | 1.3 → 1.9 | 5.58 → 3.62 | 11.47 → 10.11 | 11.8% | 18.1 → 22.5 | 117.6 → 132.3 |
+| Three-masted trader | 2.1 → 2.8 | 3.29 → 2.14 | 10.30 → 9.18 | 10.9% | 29.5 → 36.9 | 183.1 → 207.0 |
+
+The close-zoom capture uses the same camera, heading, wave phase and furled sails for each stationary pair. Its labels report the in-browser acceleration and turn trials for the pictured load. [Loaded waterlines and trials](provenance/captures/loaded-waterlines.webp) · [Portable handling tests](../frontend/packages/sailing-model/src/model.test.ts)
+
+The browser recorded the rendered Babylon heave difference as 1.00 m on the brig, 0.60 m on the coaster and 0.70 m on the trader. Browser turn diameters agreed with the 30 Hz pure-function trials within 0.1 m. The browser samples turn positions once per second and interpolates heading crossings. [Six browser tracks and measurements](provenance/load-trials.json)
