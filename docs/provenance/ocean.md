@@ -24,7 +24,7 @@ For a future region subscriber, accept ordered `RegionalWeatherSnapshot` revisio
 | Medium | 14,337 | 28,544 |
 | High | 30,337 | 60,480 |
 
-One opaque water draw and one sky draw share the main framebuffer. Rain adds one draw in wet weather. Moving ships can add one bow spray draw each on medium and high. Reduced motion suppresses both particle effects. The wake is a 256-square single-channel texture, updated at most ten times per simulated second during steady pursuit. Each source retains at most 76 stern samples. There are no auxiliary render targets, planar reflection passes or runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V.
+One opaque water draw and one sky draw share the main framebuffer. On Medium and High, wet weather adds one rain draw, each moving ship can add a bow spray draw, and breaking crests in a strong breeze can add one shared spray draw. Reduced motion suppresses airborne particles. The wake is a 256-square single-channel texture, updated at most ten times per simulated second during steady pursuit. Each source retains at most 76 stern samples. There are no auxiliary render targets, planar reflection passes or runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V.
 
 The package's WebGL probe compares actual displaced vertex positions and analytic normals from the production wave function against inverse CPU queries. It covers four sea states, 144 phased samples up to 1,000,000 seconds including a clock-rebase boundary, both coordinate signs, a synthetic float shore and a context-loss/restore cycle. The tolerance is 4 mm of height and 0.003 Euclidean normal error. Triangle interpolation, far-field geometric attenuation and cosmetic ripple normals are outside that analytic tolerance.
 
@@ -36,3 +36,25 @@ source .claude/skills/ocean-lab-verify/scripts/env.sh
 ```
 
 Profile the reference GPUs at native resolution while sailing, changing zoom, crossing a weather front and approaching a coast. Compare vertex cost at high zoom, water fragment cost at grazing angles, alpha overdraw during rain, wake upload cost and frame-time tails over a ten-minute sail.
+
+## Wind on the water and shore
+
+The renderer reads effective true wind from `FrameContext.wind` and uses environment wind when the ocean runs on its own. Wind bearings run clockwise from north and describe where the air comes from. Cat’s-paws, chart ink, rain and spindrift travel toward the opposite bearing. The rig continues to use apparent wind.
+
+The water fragment shader reuses the project’s original `water-detail.png` slope and froth channels. A procedurally staggered field of tapered gust footprints modulates capillary normals, roughness and colour. Their world-space translation accumulates in simulation time, with travel proportional to the current wind speed. Gusts strengthen the contrast, heavy breaking attenuates it, and reduced motion holds the translation and fades the footprint. Wind-aligned spume starts at 10.8 m/s (Beaufort 6). Features share the water pass and its existing texture samplers.
+
+| Preset | Surface | Maximum airborne quads | Shore foliage |
+| --- | --- | --- | --- |
+| Low | Cat’s-paws and spume | 0 | Still |
+| Medium | Cat’s-paws and spume | 470 rain, 40 per moving bow, 90 shared crest spray | Still |
+| High | Cat’s-paws, spume and longer foam windrows | 750 rain, 70 per moving bow, 160 shared crest spray | Up to 0.5 m of downwind crown deflection, with fixed roots |
+
+World-space rain wraps at the boundary of its viewing volume. Bow spray mixes hull-driven ejection with downwind drag. Crest droplets share launch sites on the displaced ocean, with opacity gated by local crest compression and water depth. Shore foliage uses bounded vertex deformation in the vegetation material. Reduced motion keeps the shore still. Chimney smoke awaits a port with chimney emitters.
+
+The optional chart assist starts off at the ocean-system boundary. It uses 144 thin instances of one ink-and-parchment arrow quad, wrapped around the focus ship in world space. Arrowheads show the direction of air travel. Static mode holds the anchors, and reduced motion also holds them if animated mode is requested. Both modes sample the water surface. The HUD owns first-voyage activation and dismissal.
+
+See the [zoom and sea-state comparison](captures/wind-water.webp), [storm, shore, assist and gust comparison](captures/wind-effects.webp) and [WebGL measurements](wind-visuals.json). The captures use the existing lab region and original project concept art. The three-second direction-reading score and sustained frame times on the reference GPUs require maintainer trials.
+
+In the paused storm benchmark (960 × 540 viewport, camera zoom 0.42), Low, Medium and High submitted 10, 17 and 18 draws with the assist off. Enabling it added one instanced draw and 288 triangles at each preset. All three kept 37 textures and zero render-target textures. A one-second lab step at 30 kn moved both patch and animated hatch coordinates 6.482 m downwind; reduced motion held both coordinates fixed. At the shore, the canopy shader received an eastward bend for a 13 kn westerly on High and zero bend on Medium, Low and reduced motion.
+
+At far zoom the calm-water signature is subtle, especially in reduced motion. In the storm comparison, whitecaps carry more contrast than the airborne spray and rain. The captured gust pair keeps the viewpoint and simulation time fixed so differences in the water can be inspected at full size.
