@@ -34,8 +34,16 @@ export function createHorizon(scene: Scene, region: Region) {
           slope === 0 ? -25 : slope === 1 ? h * (0.36 + 0.18 * Math.sin(t * 32)) : h,
           cz + d * Math.cos(a),
         );
-        const wash = 0.6 + 0.18 * profile + 0.1 * Math.sin(t * 63) + slope * 0.045;
-        colours.push(0.4 * wash, 0.445 * wash, 0.49 * wash, 1);
+        // Aerial perspective, as in the concept art: blue-violet stone that pales into the haze
+        // lying on the water. The key light still models the flanks.
+        const wash = 0.62 + 0.16 * profile + 0.08 * Math.sin(t * 63);
+        const veil = slope === 0 ? 0.55 : slope === 1 ? 0.24 : 0;
+        colours.push(
+          0.35 * wash + (0.62 - 0.35 * wash) * veil,
+          0.45 * wash + (0.72 - 0.45 * wash) * veil,
+          0.64 * wash + (0.86 - 0.64 * wash) * veil,
+          1,
+        );
         if (j > 0 && slope > 0) {
           const i = begin + j * 3 + slope;
           indices.push(i - 4, i - 1, i, i - 4, i, i - 3);
@@ -59,8 +67,28 @@ export function createHorizon(scene: Scene, region: Region) {
   mesh.material = mat;
   mesh.isPickable = false;
   mesh.freezeWorldMatrix();
-  return () => {
-    mesh.dispose();
-    mat.dispose();
+  // Overlapping skylines must not show through each other while the range fades into bad weather.
+  mat.forceDepthWrite = true;
+  const nearest = Math.min(...region.horizon.map((ridge) => ridge.distance));
+  return {
+    /** Dissolve the range into the sky as visibility closes in, instead of leaving a fog-coloured cut-out. */
+    update() {
+      const seen = horizonVisibility(nearest * scene.fogDensity);
+      mesh.setEnabled(seen > 0.01);
+      mesh.visibility = seen;
+      // Scattered skylight keeps the shaded flanks blue-violet against a warm or grey horizon.
+      const air = scene.fogColor.b;
+      mat.emissiveColor.set(0, 0.035 * air, 0.26 * air);
+    },
+    dispose() {
+      mesh.dispose();
+      mat.dispose();
+    },
   };
+}
+
+/** Opacity of the distant range from its optical depth in the scene's exponential-squared fog. */
+export function horizonVisibility(opticalDepth: number): number {
+  const transmitted = Math.exp(-opticalDepth * opticalDepth);
+  return Math.min(1, Math.max(0, (transmitted - 0.02) / 0.3));
 }
