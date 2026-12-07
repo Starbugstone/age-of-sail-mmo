@@ -1,83 +1,178 @@
-/**
- * PLACEHOLDER ship. Owner: Blender/3D assets agent, who replaces this with GLB ships authored
- * in Blender (assets/blender/ships) and exported to apps/ocean-lab/public/assets/ships.
- * Keep `loadShip` and the ShipVisual contract; pose mapping below is the reference convention.
- */
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import { PointLight } from '@babylonjs/core/Lights/pointLight';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { Quaternion } from '@babylonjs/core/Maths/math.vector';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
-import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
-import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { MorphTarget } from '@babylonjs/core/Morph/morphTarget';
 import type { Scene } from '@babylonjs/core/scene';
-import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec } from '@aos/contracts';
+import '@babylonjs/loaders/glTF/2.0/glTFLoader';
+import { clamp, type QualityPreset, type ShipPose, type ShipVisual, type ShipVisualSpec } from '@aos/contracts';
+import brig from './specs/hero-merchant.json';
+import coaster from './specs/lateen-coaster.json';
+import trader from './specs/three-mast-trader.json';
+
+const catalogue = new Map<string, ShipVisualSpec>([brig, coaster, trader].map((ship) => [ship.id, ship]));
 
 export interface LoadShipOptions {
-  /** Ship catalogue id, e.g. "hero-merchant". */
   readonly id: string;
-  readonly quality: QualityPreset;
-  /** Base URL for assets (Vite `import.meta.env.BASE_URL` + 'assets/'). */
-  readonly assetBaseUrl: string;
+  readonly quality?: QualityPreset;
+  /** Vite base path followed by assets/. */
+  readonly assetBaseUrl?: string;
 }
 
-/**
- * Pose → Babylon transform. Babylon is left-handed, Y up, +Z forward:
- * yaw = heading (clockwise from north), pitch = -pitchRad (bow-up positive in ShipPose),
- * roll = -rollRad (starboard-down positive in ShipPose).
- */
+/** Logical heading is clockwise, pitch is bow-up and roll is starboard-down. */
 export function poseToTransform(root: TransformNode, pose: ShipPose): void {
   root.position.set(pose.pos.x, pose.heaveM, pose.pos.z);
   root.rotationQuaternion ??= new Quaternion();
   Quaternion.RotationYawPitchRollToRef(pose.headingRad, -pose.pitchRad, -pose.rollRad, root.rotationQuaternion);
 }
 
-export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<ShipVisual> {
-  const root = new TransformNode(`ship-${options.id}`, scene);
-  const wood = new StandardMaterial('ph-wood', scene);
-  wood.diffuseColor = Color3.FromHexString('#A66C47');
-  const canvas = new StandardMaterial('ph-canvas', scene);
-  canvas.diffuseColor = Color3.FromHexString('#E3D4B5');
-  canvas.backFaceCulling = false;
+interface DetailLevel {
+  meshes: AbstractMesh[];
+  cloth: Record<string, MorphTarget>;
+}
 
-  const hull = CreateBox('ph-hull', { width: 8, height: 5, depth: 30 }, scene);
-  hull.position.y = 0.5;
-  hull.material = wood;
-  hull.parent = root;
-  for (const [i, z] of [6, -5].entries()) {
-    const mast = CreateCylinder(`ph-mast-${i}`, { height: 24, diameter: 0.6 }, scene);
-    mast.position.set(0, 14, z);
-    mast.material = wood;
-    mast.parent = root;
-    const sail = CreatePlane(`ph-sail-${i}`, { width: 12, height: 14 }, scene);
-    sail.position.set(0, 15, z - 0.5);
-    sail.material = canvas;
-    sail.parent = root;
+function groupDetails(meshes: AbstractMesh[]): Map<number, DetailLevel> {
+  const levels = new Map<number, DetailLevel>();
+  for (const mesh of meshes) {
+    const name = /^LOD([0-2])_(Hull|Rig|Glass)$/.exec(mesh.name);
+    if (!name) continue;
+    const index = Number(name[1]);
+    const level: DetailLevel = levels.get(index) ?? { meshes: [], cloth: {} };
+    level.meshes.push(mesh);
+    mesh.isPickable = false;
+    mesh.setEnabled(false);
+    const manager = mesh.morphTargetManager;
+    if (manager) {
+      manager.numMaxInfluencers = manager.numTargets;
+      for (let i = 0; i < manager.numTargets; i++) {
+        const target = manager.getTarget(i);
+        level.cloth[target.name] = target;
+      }
+    }
+    levels.set(index, level);
   }
+  for (const [index, level] of levels) {
+    for (const name of ['Gather', 'Pressure', 'Backwind', 'LuffSin', 'LuffCos', 'FlagWave', 'FlagReturn']) {
+      if (!level.cloth[name]) throw new Error(`Missing sail shape ${name} in LOD${index}`);
+    }
+  }
+  return levels;
+}
 
-  const spec: ShipVisualSpec = {
-    id: options.id,
-    lengthM: 30,
-    beamM: 8,
-    buoyancyPoints: [
-      { x: 0, y: 0, z: 13 },
-      { x: 0, y: 0, z: -13 },
-      { x: -3.5, y: 0, z: 6 },
-      { x: 3.5, y: 0, z: 6 },
-      { x: -3.5, y: 0, z: -6 },
-      { x: 3.5, y: 0, z: -6 },
-    ],
-    anchors: { bowWake: { x: 0, y: 0, z: 15 }, sternWake: { x: 0, y: 0, z: -15 } },
-  };
+export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<ShipVisual> {
+  const spec = catalogue.get(options.id);
+  if (!spec) throw new RangeError(`Unknown ship "${options.id}"`);
+  const base = options.assetBaseUrl ?? `${import.meta.env.BASE_URL}assets/`;
+  const assets = await LoadAssetContainerAsync(`${base}ships/${spec.id}.glb`, scene);
+  const root = new TransformNode(`ship-${spec.id}`, scene);
+  try {
+    const imported = assets.meshes[0];
+    const glass = assets.materials.find((mat) => mat.name === 'LanternGlass');
+    const skeleton = assets.skeletons[0];
+    if (!imported || !(glass instanceof PBRMaterial) || !skeleton) throw new Error(`Incomplete rig for ${spec.id}`);
+    // The automatic glTF → Babylon conversion mirrors X. The lab's attachment coordinates
+    // use the literal glTF axes, including which stern lantern is on the starboard side.
+    if (!scene.useRightHandedSystem) imported.scaling.x *= -1;
+    const finish = assets.materials.find((mat) => mat.name === 'Shipwright');
+    if (finish instanceof PBRMaterial) {
+      // The unused alpha of the metallic/roughness atlas carries the linen transmission mask.
+      finish.subSurface.useGltfStyleTextures = true;
+      finish.subSurface.isTranslucencyEnabled = true;
+      finish.subSurface.translucencyIntensityTexture = finish.metallicTexture;
+      finish.subSurface.translucencyIntensity = 0.53;
+      finish.subSurface.translucencyColor = new Color3(1, 0.78, 0.52);
+      finish.subSurface.maximumThickness = 0.08;
+    }
+    const levels = groupDetails(assets.meshes);
+    const joints = skeleton.bones.flatMap((bone) => {
+      const node = bone.getTransformNode();
+      if (!node || bone.getIndex() < 0 || bone.name === 'Belay') return [];
+      node.rotationQuaternion ??= Quaternion.Identity();
+      const flag = bone.name === 'Flag' || bone.name === 'Ensign';
+      const foreAndAft = bone.name.startsWith('Jib') || bone.name === 'Driver' || bone.name === 'LateenYard';
+      return [{ flag, foreAndAft, rotation: node.rotationQuaternion, rest: node.rotationQuaternion.clone() }];
+    });
+    const litColor = new Color3(1, 0.41, 0.09);
+    glass.emissiveColor.set(0, 0, 0);
+    const lanterns = Object.entries(spec.anchors)
+      .filter(([name]) => name.startsWith('lantern'))
+      .map(([name, p]) => {
+        const light = new PointLight(name, new Vector3(p.x, p.y, p.z), scene);
+        light.parent = root;
+        light.diffuse.set(1, 0.53, 0.19);
+        light.range = 9;
+        light.intensity = 9;
+        light.includedOnlyMeshes = assets.meshes;
+        light.setEnabled(false);
+        return light;
+      });
+    assets.addAllToScene();
+    imported.parent = root;
 
-  return {
-    root,
-    spec,
-    applyPose: (pose) => poseToTransform(root, pose),
-    updateRig() {},
-    setQuality() {},
-    dispose() {
-      root.dispose(false, true);
-    },
-  };
+    let quality = options.quality ?? 'medium';
+    let active = levels.get(quality !== 'low' && levels.has(0) ? 0 : 1);
+    active?.meshes.forEach((mesh) => mesh.setEnabled(true));
+    let lit = false;
+    const turn = Quaternion.Identity();
+    const up = Vector3.Up();
+    return {
+      root,
+      spec,
+      applyPose: (pose) => poseToTransform(root, pose),
+      setQuality(preset) {
+        quality = preset;
+      },
+      updateRig(ctx, rig) {
+        const distance = Vector3.Distance(ctx.camera.globalPosition, root.position);
+        const near = quality === 'high' ? 95 : quality === 'medium' ? 68 : 0;
+        const far = quality === 'high' ? 240 : quality === 'medium' ? 175 : 100;
+        const detail = levels.get(distance < near && levels.has(0) ? 0 : distance < far ? 1 : 2);
+        if (!detail) throw new Error(`Missing ship LOD in ${spec.id}`);
+        if (detail !== active) {
+          active?.meshes.forEach((mesh) => mesh.setEnabled(false));
+          detail.meshes.forEach((mesh) => mesh.setEnabled(true));
+          active = detail;
+        }
+
+        const wind = rig.apparentWindRelRad;
+        const brace = Math.atan2(-0.76 * Math.sin(wind), 0.87 - 0.5 * Math.cos(wind));
+        const sheet = 0.73 * Math.sin(wind);
+        for (const joint of joints) {
+          const angle = joint.flag ? wind : joint.foreAndAft ? sheet : brace;
+          Quaternion.RotationAxisToRef(up, angle, turn);
+          joint.rest.multiplyToRef(turn, joint.rotation);
+        }
+        const gather = rig.sails === 'furled' ? 1 : rig.sails === 'reefed' ? 0.5 : 0;
+        const fill = clamp(rig.sailFill, 0, 1);
+        const breeze = clamp(rig.apparentWindSpeedMs / 7, 0, 1);
+        const flutter = rig.reducedMotion ? 0 : breeze;
+        const phase = ctx.timeSec * (2.9 + 1.4 * breeze);
+        const flap = flutter * (1 - fill) * (1 - gather);
+        const cloth = detail.cloth;
+        cloth.Gather!.influence = gather;
+        cloth.Pressure!.influence = fill * (1 - gather);
+        cloth.Backwind!.influence = fill * (1 - gather) * clamp(4 * Math.sin(wind), 0, 1);
+        cloth.LuffSin!.influence = flap * Math.sin(phase);
+        cloth.LuffCos!.influence = flap * Math.cos(phase);
+        cloth.FlagWave!.influence = flutter * Math.sin(phase * 1.37);
+        cloth.FlagReturn!.influence = flutter * Math.cos(phase * 1.37);
+        if (lit !== rig.lightsOn) {
+          lit = rig.lightsOn;
+          glass.emissiveColor.copyFrom(lit ? litColor : Color3.BlackReadOnly);
+          lanterns.forEach((light) => light.setEnabled(lit));
+        }
+      },
+      dispose() {
+        assets.dispose();
+        root.dispose();
+      },
+    };
+  } catch (error) {
+    assets.dispose();
+    root.dispose();
+    throw error;
+  }
 }

@@ -128,7 +128,7 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
-@media (max-width: 360px) {
+@container helm-space (max-width: 30em) {
   .wide-label {
     display: none;
   }

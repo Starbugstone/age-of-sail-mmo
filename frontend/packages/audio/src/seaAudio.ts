@@ -1,25 +1,87 @@
 /**
- * Procedural sailing ambience with Web Audio: wind, open-sea wash, bow wash, shore surf, canvas
- * and hull creaks. Fully synthesised, so there are no third-party recordings to license.
- * Placeholder quality: recorded, licensed layers can replace individual voices later without
- * changing the update() inputs.
+ * Sailing ambience with Web Audio.
+ *
+ * Recorded CC0 loops (sea, wind, bow wash, surf) and randomly chosen one-shots (creaks, hull
+ * groans, canvas, gulls, thunder) are listed in sounds.ts and loaded lazily once start() runs from
+ * the first user gesture. Until a recording has decoded, or if it fails to load, the synthesised
+ * voices (noise and oscillators) play that layer instead, so the lab never goes silent or throws.
+ *
+ * Graph: layer voices -> ambient bus | effects bus -> master (volume, mute) -> compressor -> out.
+ * update() writes into preallocated objects and only moves AudioParams; one-shots run on a 4 Hz
+ * timer and reuse a fixed pool of gain/pan voices (only the buffer source is created per event).
  */
-import { layerLevels, type SoundConditions } from './levels';
+import { clamp } from '@aos/contracts';
+import { emptyLayerLevels, writeLayerLevels, type LayerLevels, type SoundConditions } from './levels';
+import { LOOP_KINDS, ONE_SHOT_KINDS, SAILING_SOUNDS, type LoopKind, type OneShotKind, type SoundFile } from './sounds';
+
+export type AudioBus = 'ambient' | 'effects';
+
+export interface SeaAudioOptions {
+  /**
+   * Directory URL of the recorded files, ending in '/' (the app passes
+   * `${import.meta.env.BASE_URL}assets/audio/`). Without it only the synthesised voices play.
+   */
+  readonly assetBaseUrl?: string;
+  /** Defaults to the shipped manifest; tests may pass a subset. */
+  readonly sounds?: readonly SoundFile[];
+}
+
+export interface SeaAudioStatus {
+  /** off: not started or no asset URL; loading; ready: all decoded; partial: some failed; failed: none decoded. */
+  readonly recordings: 'off' | 'loading' | 'ready' | 'partial' | 'failed';
+  readonly loaded: number;
+  readonly failed: number;
+  readonly total: number;
+}
 
 export interface SeaAudio {
   /** Must be called from a user gesture (browser autoplay policy). Safe to call repeatedly. */
   start(): void;
-  /** Call at a modest rate (e.g. 10 Hz); parameters glide smoothly. */
+  /** Call at a modest rate (e.g. 10 Hz); parameters glide smoothly. Allocation-free. */
   update(conditions: SoundConditions): void;
+  /** Master volume 0..1. */
   setVolume(volume01: number): void;
   setMuted(muted: boolean): void;
+  /** Ambient (loops) or effects (one-shots) bus volume 0..1, under the master volume. */
+  setBusVolume(bus: AudioBus, volume01: number): void;
+  status(): SeaAudioStatus;
   readonly started: boolean;
   dispose(): void;
 }
 
 const GLIDE_SEC = 0.6;
+const TICK_SEC = 0.25;
 
-function noiseBuffer(ctx: AudioContext, seconds: number, colour: 'white' | 'pink' | 'brown'): AudioBuffer {
+/**
+ * Gain trims that bring the normalised recordings (-25..-28 LUFS loops, -21..-26 LUFS one-shots)
+ * to a mix level comparable with the synthesised voices. Tuning defaults: set by ear.
+ */
+const LOOP_TRIM: Record<LoopKind, number> = {
+  'sea-calm': 2.6,
+  'sea-rough': 2.4,
+  'wind-light': 2.6,
+  'wind-strong': 3.1, // the file measures ~3 dB under its -26 LUFS target (gusty, short-term loudness)
+  'bow-wash': 2.4,
+  surf: 2.2,
+};
+const ONE_SHOT: Record<
+  OneShotKind,
+  { trim: number; voices: number; minGapSec: number; detune: number; pan: number; jitter: number }
+> = {
+  creak: { trim: 1.4, voices: 3, minGapSec: 0.7, detune: 0.08, pan: 0.5, jitter: 0.3 },
+  'creak-heavy': { trim: 1.4, voices: 2, minGapSec: 2.5, detune: 0.06, pan: 0.3, jitter: 0.25 },
+  canvas: { trim: 1.0, voices: 3, minGapSec: 0.5, detune: 0.07, pan: 0.4, jitter: 0.35 },
+  gull: { trim: 1.2, voices: 2, minGapSec: 2, detune: 0.06, pan: 0.85, jitter: 0.4 },
+  thunder: { trim: 1.0, voices: 2, minGapSec: 14, detune: 0.1, pan: 0.6, jitter: 0.3 },
+};
+
+interface Voice {
+  readonly gain: GainNode;
+  readonly pan: StereoPannerNode;
+  busyUntil: number;
+}
+
+function noiseBuffer(ctx: BaseAudioContext, seconds: number, colour: 'white' | 'pink' | 'brown'): AudioBuffer {
   const length = Math.floor(ctx.sampleRate * seconds);
   const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
   const data = buffer.getChannelData(0);
@@ -49,22 +111,76 @@ function noiseBuffer(ctx: AudioContext, seconds: number, colour: 'white' | 'pink
   return buffer;
 }
 
-export function createSeaAudio(): SeaAudio {
+/**
+ * Loop points that skip MP3 encoder priming and padding if the browser's decoder kept them
+ * (Chromium and Firefox drop them using the LAME header; others may not). The prepared loops are
+ * continuous ambience, so near-silent samples at either end can only be codec padding.
+ */
+export function loopBounds(data: Float32Array, sampleRate: number): { startSec: number; endSec: number } {
+  const limit = Math.min(4096, data.length >> 2);
+  const quiet = 2e-3;
+  let start = 0;
+  while (start < limit && Math.abs(data[start]!) < quiet) start++;
+  let end = data.length;
+  while (data.length - end < limit && Math.abs(data[end - 1]!) < quiet) end--;
+  return { startSec: start / sampleRate, endSec: end / sampleRate };
+}
+
+export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
+  const sounds = options.sounds ?? SAILING_SOUNDS;
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
+  const buses: Record<AudioBus, GainNode | null> = { ambient: null, effects: null };
+  const busVolume: Record<AudioBus, number> = { ambient: 1, effects: 1 };
   let volume = 0.6;
   let muted = false;
-  let creakTimer: ReturnType<typeof setTimeout> | null = null;
-  let creakRate = 0.1;
-  const gains: Record<'wind' | 'sea' | 'bowWash' | 'surf' | 'canvas', GainNode | null> = {
-    wind: null,
-    sea: null,
-    bowWash: null,
-    surf: null,
-    canvas: null,
-  };
+  let ticker: ReturnType<typeof setInterval> | null = null;
+  const levels = emptyLayerLevels();
+  let haveLevels = false;
+
+  // Synthesised fallback voices.
+  type SynthLayer = 'wind' | 'sea' | 'bowWash' | 'surf' | 'canvas';
+  const synth: Record<SynthLayer, GainNode | null> = { wind: null, sea: null, bowWash: null, surf: null, canvas: null };
   let windFilter: BiquadFilterNode | null = null;
   const sources: AudioScheduledSourceNode[] = [];
+
+  // Recorded voices.
+  const loopGain: Record<LoopKind, GainNode | null> = {
+    'sea-calm': null,
+    'sea-rough': null,
+    'wind-light': null,
+    'wind-strong': null,
+    'bow-wash': null,
+    surf: null,
+  };
+  const loopReady: Record<LoopKind, boolean> = {
+    'sea-calm': false,
+    'sea-rough': false,
+    'wind-light': false,
+    'wind-strong': false,
+    'bow-wash': false,
+    surf: false,
+  };
+  let recordedWindFilter: BiquadFilterNode | null = null;
+  const shots: Record<OneShotKind, AudioBuffer[]> = {
+    creak: [],
+    'creak-heavy': [],
+    canvas: [],
+    gull: [],
+    thunder: [],
+  };
+  const voices: Record<OneShotKind, Voice[]> = { creak: [], 'creak-heavy': [], canvas: [], gull: [], thunder: [] };
+  const lastPick: Record<OneShotKind, number> = { creak: -1, 'creak-heavy': -1, canvas: -1, gull: -1, thunder: -1 };
+  const nextAllowed: Record<OneShotKind, number> = { creak: 0, 'creak-heavy': 0, canvas: 0, gull: 0, thunder: 0 };
+  let synthCreakNext = 0;
+  let loaded = 0;
+  let failed = 0;
+  let loading = false;
+
+  const glide = (param: AudioParam | null | undefined, value: number): void => {
+    if (!ctx || !param) return;
+    param.setTargetAtTime(value, ctx.currentTime, GLIDE_SEC / 3);
+  };
 
   const loop = (buffer: AudioBuffer, ...chain: AudioNode[]): void => {
     if (!ctx) return;
@@ -91,17 +207,8 @@ export function createSeaAudio(): SeaAudio {
     sources.push(osc);
   };
 
-  const scheduleCreak = (): void => {
-    if (!ctx || !master) return;
-    const wait = (-Math.log(1 - Math.random()) / Math.max(0.02, creakRate)) * 1000;
-    creakTimer = setTimeout(() => {
-      creak();
-      scheduleCreak();
-    }, wait);
-  };
-
-  const creak = (): void => {
-    if (!ctx || !master || ctx.state !== 'running') return;
+  const synthCreak = (): void => {
+    if (!ctx || !buses.effects) return;
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
@@ -116,9 +223,150 @@ export function createSeaAudio(): SeaAudio {
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(0.05 + Math.random() * 0.05, t + 0.08);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.6 + Math.random() * 0.4);
-    osc.connect(filter).connect(gain).connect(master);
+    osc.connect(filter).connect(gain).connect(buses.effects);
     osc.start(t);
     osc.stop(t + 1.1);
+  };
+
+  /** Plays one recording of `kind`, never the same one twice running, on a free pooled voice. */
+  const playShot = (kind: OneShotKind, gain: number): void => {
+    const c = ctx;
+    const list = shots[kind];
+    if (!c || list.length === 0) return;
+    const now = c.currentTime;
+    const voice = voices[kind].find((v) => v.busyUntil <= now);
+    if (!voice) return; // voice budget reached: skip rather than cut a sound off
+    let pick = Math.floor(Math.random() * (list.length > 1 ? list.length - 1 : 1));
+    if (list.length > 1 && pick >= lastPick[kind]) pick++;
+    lastPick[kind] = pick;
+    const buffer = list[pick]!;
+    const tune = ONE_SHOT[kind];
+    const rate = 1 + (Math.random() * 2 - 1) * tune.detune;
+    const src = c.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    voice.gain.gain.setValueAtTime(gain * tune.trim * (1 - tune.jitter * Math.random()), now);
+    voice.pan.pan.setValueAtTime((Math.random() * 2 - 1) * tune.pan, now);
+    src.connect(voice.gain);
+    src.onended = () => src.disconnect();
+    src.start(now);
+    const length = buffer.duration / rate;
+    voice.busyUntil = now + length;
+    nextAllowed[kind] = now + tune.minGapSec + 0.5 * length;
+  };
+
+  const shotRate = (kind: OneShotKind): number => {
+    switch (kind) {
+      case 'creak':
+        return levels.creakRate;
+      case 'creak-heavy':
+        return levels.heavyCreakRate;
+      case 'canvas':
+        return levels.canvasFlapRate;
+      case 'gull':
+        return levels.gullRate;
+      case 'thunder':
+        return levels.thunderRate;
+    }
+  };
+  const shotGain = (kind: OneShotKind): number => {
+    switch (kind) {
+      case 'creak':
+      case 'creak-heavy':
+        return levels.creakGain;
+      case 'canvas':
+        return levels.canvasFlapGain;
+      case 'gull':
+        return levels.gullGain;
+      case 'thunder':
+        return levels.thunderGain;
+    }
+  };
+
+  /** Poisson events per tick: adapts immediately when rates change; a minimum gap per kind. */
+  const tick = (): void => {
+    if (!ctx || ctx.state !== 'running' || muted || !haveLevels) return;
+    const now = ctx.currentTime;
+    for (const kind of ONE_SHOT_KINDS) {
+      const rate = shotRate(kind);
+      if (rate <= 0 || now < nextAllowed[kind]) continue;
+      if (Math.random() >= 1 - Math.exp(-rate * TICK_SEC)) continue;
+      if (shots[kind].length > 0) playShot(kind, shotGain(kind));
+      else if (kind === 'creak' && now >= synthCreakNext) {
+        synthCreak();
+        synthCreakNext = now + 0.4;
+      }
+    }
+  };
+
+  /** Moves every layer to the current levels; recorded layers take over from synth ones. */
+  const applyLevels = (): void => {
+    const l: LayerLevels = levels;
+    // Sea: calm + rough recordings, or whichever loaded, or the synth sea.
+    const calm = loopReady['sea-calm'];
+    const rough = loopReady['sea-rough'];
+    glide(loopGain['sea-calm']?.gain, calm ? (rough ? l.seaCalm : l.sea) * LOOP_TRIM['sea-calm'] : 0);
+    glide(loopGain['sea-rough']?.gain, rough ? (calm ? l.seaRough : l.sea) * LOOP_TRIM['sea-rough'] : 0);
+    glide(synth.sea?.gain, calm || rough ? 0 : l.sea);
+    // Wind: light + strong recordings, brighter with more wind.
+    const light = loopReady['wind-light'];
+    const strong = loopReady['wind-strong'];
+    glide(loopGain['wind-light']?.gain, light ? (strong ? l.windLight : l.wind) * LOOP_TRIM['wind-light'] : 0);
+    glide(loopGain['wind-strong']?.gain, strong ? (light ? l.windStrong : l.wind) * LOOP_TRIM['wind-strong'] : 0);
+    glide(recordedWindFilter?.frequency, l.windBrightHz);
+    glide(synth.wind?.gain, light || strong ? 0 : l.wind);
+    glide(windFilter?.frequency, l.windPitchHz);
+    // Bow wash and surf.
+    glide(loopGain['bow-wash']?.gain, loopReady['bow-wash'] ? l.bowWash * LOOP_TRIM['bow-wash'] : 0);
+    glide(synth.bowWash?.gain, loopReady['bow-wash'] ? 0 : l.bowWash);
+    glide(loopGain.surf?.gain, loopReady.surf ? l.surf * LOOP_TRIM.surf : 0);
+    glide(synth.surf?.gain, loopReady.surf ? 0 : l.surf);
+    // Canvas: recorded flaps replace the synth flutter.
+    glide(synth.canvas?.gain, shots.canvas.length > 0 ? 0 : l.canvas);
+  };
+
+  const startLoop = (kind: LoopKind, buffer: AudioBuffer): void => {
+    const c = ctx;
+    const target = loopGain[kind];
+    if (!c || !target) return;
+    const src = c.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const { startSec, endSec } = loopBounds(buffer.getChannelData(0), buffer.sampleRate);
+    src.loopStart = startSec;
+    src.loopEnd = endSec;
+    src.connect(target);
+    src.start(0, startSec + Math.random() * (endSec - startSec));
+    sources.push(src);
+    loopReady[kind] = true;
+  };
+
+  const load = (c: AudioContext, base: string): void => {
+    loading = true;
+    let pending = sounds.length;
+    const settle = (): void => {
+      if (--pending === 0) loading = false;
+    };
+    for (const s of sounds) {
+      void fetch(base + s.file)
+        .then((r) => {
+          if (!r.ok) throw new Error(`${s.file}: HTTP ${r.status}`);
+          return r.arrayBuffer();
+        })
+        .then((bytes) => c.decodeAudioData(bytes))
+        .then((buffer) => {
+          if (ctx !== c) return; // disposed meanwhile
+          if ((LOOP_KINDS as readonly string[]).includes(s.kind)) startLoop(s.kind as LoopKind, buffer);
+          else shots[s.kind as OneShotKind].push(buffer);
+          loaded++;
+          if (haveLevels) applyLevels();
+        })
+        .catch((e: unknown) => {
+          failed++;
+          console.warn(`sea audio: ${s.file} unavailable, using the synthesised voice`, e);
+        })
+        .finally(settle);
+    }
   };
 
   const build = (): void => {
@@ -128,12 +376,20 @@ export function createSeaAudio(): SeaAudio {
     master.gain.value = muted ? 0 : volume;
     const comp = c.createDynamicsCompressor();
     master.connect(comp).connect(c.destination);
+    for (const bus of ['ambient', 'effects'] as const) {
+      const g = c.createGain();
+      g.gain.value = busVolume[bus];
+      g.connect(master);
+      buses[bus] = g;
+    }
+    const ambient = buses.ambient!;
+    const effects = buses.effects!;
 
-    for (const key of Object.keys(gains) as Array<keyof typeof gains>) {
+    for (const key of Object.keys(synth) as SynthLayer[]) {
       const g = c.createGain();
       g.gain.value = 0;
-      g.connect(master);
-      gains[key] = g;
+      g.connect(ambient);
+      synth[key] = g;
     }
     const pink = noiseBuffer(c, 6, 'pink');
     const brown = noiseBuffer(c, 8, 'brown');
@@ -142,7 +398,7 @@ export function createSeaAudio(): SeaAudio {
     windFilter = c.createBiquadFilter();
     windFilter.type = 'bandpass';
     windFilter.Q.value = 0.8;
-    loop(pink, windFilter, gains.wind!);
+    loop(pink, windFilter, synth.wind!);
     lfo(windFilter.frequency, 0.13, 120);
 
     const seaFilter = c.createBiquadFilter();
@@ -150,20 +406,20 @@ export function createSeaAudio(): SeaAudio {
     seaFilter.frequency.value = 520;
     const swell = c.createGain();
     swell.gain.value = 0.75;
-    loop(brown, seaFilter, swell, gains.sea!);
+    loop(brown, seaFilter, swell, synth.sea!);
     lfo(swell.gain, 0.11, 0.25);
 
     const washFilter = c.createBiquadFilter();
     washFilter.type = 'highpass';
     washFilter.frequency.value = 900;
-    loop(white, washFilter, gains.bowWash!);
+    loop(white, washFilter, synth.bowWash!);
 
     const surfFilter = c.createBiquadFilter();
     surfFilter.type = 'lowpass';
     surfFilter.frequency.value = 1400;
     const surfSwell = c.createGain();
     surfSwell.gain.value = 0.6;
-    loop(pink, surfFilter, surfSwell, gains.surf!);
+    loop(pink, surfFilter, surfSwell, synth.surf!);
     lfo(surfSwell.gain, 0.09, 0.4);
 
     const canvasFilter = c.createBiquadFilter();
@@ -172,15 +428,32 @@ export function createSeaAudio(): SeaAudio {
     canvasFilter.Q.value = 2.5;
     const flutter = c.createGain();
     flutter.gain.value = 0.7;
-    loop(white, canvasFilter, flutter, gains.canvas!);
+    loop(white, canvasFilter, flutter, synth.canvas!);
     lfo(flutter.gain, 3.1, 0.3);
 
-    scheduleCreak();
-  };
+    // Recorded loop voices (silent until their buffer decodes).
+    recordedWindFilter = c.createBiquadFilter();
+    recordedWindFilter.type = 'lowpass';
+    recordedWindFilter.frequency.value = 3000;
+    recordedWindFilter.connect(ambient);
+    for (const kind of LOOP_KINDS) {
+      const g = c.createGain();
+      g.gain.value = 0;
+      g.connect(kind === 'wind-light' || kind === 'wind-strong' ? recordedWindFilter : ambient);
+      loopGain[kind] = g;
+    }
+    // One-shot voice pool.
+    for (const kind of ONE_SHOT_KINDS) {
+      for (let i = 0; i < ONE_SHOT[kind].voices; i++) {
+        const gain = c.createGain();
+        const pan = c.createStereoPanner();
+        gain.connect(pan).connect(effects);
+        voices[kind].push({ gain, pan, busyUntil: 0 });
+      }
+    }
 
-  const glide = (param: AudioParam | undefined, value: number): void => {
-    if (!ctx || !param) return;
-    param.setTargetAtTime(value, ctx.currentTime, GLIDE_SEC / 3);
+    ticker = setInterval(tick, TICK_SEC * 1000);
+    if (options.assetBaseUrl !== undefined) load(c, options.assetBaseUrl);
   };
 
   return {
@@ -193,25 +466,39 @@ export function createSeaAudio(): SeaAudio {
     },
     update(conditions) {
       if (!ctx) return;
-      const l = layerLevels(conditions);
-      glide(gains.wind?.gain, l.wind);
-      glide(windFilter?.frequency, l.windPitchHz);
-      glide(gains.sea?.gain, l.sea);
-      glide(gains.bowWash?.gain, l.bowWash);
-      glide(gains.surf?.gain, l.surf);
-      glide(gains.canvas?.gain, l.canvas);
-      creakRate = l.creakRate;
+      writeLayerLevels(conditions, levels);
+      haveLevels = true;
+      applyLevels();
     },
     setVolume(v) {
-      volume = Math.min(1, Math.max(0, v));
+      volume = clamp(v, 0, 1);
       glide(master?.gain, muted ? 0 : volume);
     },
     setMuted(m) {
       muted = m;
       glide(master?.gain, muted ? 0 : volume);
     },
+    setBusVolume(bus, v) {
+      busVolume[bus] = clamp(v, 0, 1);
+      glide(buses[bus]?.gain, busVolume[bus]);
+    },
+    status() {
+      const total = options.assetBaseUrl === undefined ? 0 : sounds.length;
+      const recordings: SeaAudioStatus['recordings'] =
+        !ctx || total === 0
+          ? 'off'
+          : loading
+            ? 'loading'
+            : failed === 0
+              ? 'ready'
+              : loaded === 0
+                ? 'failed'
+                : 'partial';
+      return { recordings, loaded, failed, total };
+    },
     dispose() {
-      if (creakTimer) clearTimeout(creakTimer);
+      if (ticker) clearInterval(ticker);
+      ticker = null;
       for (const s of sources) s.stop();
       sources.length = 0;
       void ctx?.close();

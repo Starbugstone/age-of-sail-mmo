@@ -1,0 +1,124 @@
+"""Mesh lofts and fittings. Points throughout the shipyard are (starboard, up, bow)."""
+
+from math import cos, sin, tau
+import bpy
+from mathutils import Vector
+from paint import REGIONS
+
+
+def blender_point(p):
+    x, y, z = p
+    return (x, -z, y)
+
+
+def uv(region, u, v):
+    x, y, xx, yy = REGIONS[region]
+    # Two texels of margin to keep neighbouring materials out of the first mip levels.
+    return (x + 0.002 + (xx - x - 0.004) * u, y + 0.002 + (yy - y - 0.004) * v)
+
+
+class Batch:
+    def __init__(self):
+        self.vertices, self.faces, self.uvs, self.smooth = [], [], [], []
+        self.weights, self.targets, self.colors = {}, {}, []
+        self.bone = None
+        self.tint = 1.0
+
+    def vertex(self, p, color=None):
+        i = len(self.vertices)
+        self.vertices.append(blender_point(p))
+        self.colors.append(self.tint if color is None else color)
+        if self.bone:
+            self.weights.setdefault(self.bone, []).append(i)
+        return i
+
+    def target(self, i, name, p):
+        self.targets.setdefault(name, {})[i] = blender_point(p)
+
+    def face(self, indices, coords, smooth=False):
+        self.faces.append(indices)
+        self.uvs.extend(coords)
+        self.smooth.append(smooth)
+
+    def quad(self, pts, region, rect=(0, 0, 1, 1)):
+        a, b, c, d = rect
+        self.face(
+            [self.vertex(p) for p in pts], [uv(region, u, v) for u, v in ((a, b), (c, b), (c, d), (a, d))]
+        )
+
+    def rod(self, a, b, r, region, tip=None, sides=6):
+        a, b = Vector(a), Vector(b)
+        axis = (b - a).normalized()
+        if axis.length < 0.1:
+            return
+        side = axis.cross(Vector((0, 1, 0) if abs(axis.y) < 0.9 else (0, 0, 1))).normalized()
+        across = axis.cross(side)
+        rings = []
+        for p, rad in ((a, r), (b, r if tip is None else tip)):
+            rings.append(
+                [
+                    self.vertex(p + rad * (side * cos(tau * j / sides) + across * sin(tau * j / sides)))
+                    for j in range(sides)
+                ]
+            )
+        for j in range(sides):
+            k = (j + 1) % sides
+            self.face(
+                [rings[0][j], rings[0][k], rings[1][k], rings[1][j]],
+                [
+                    uv(region, u, v)
+                    for u, v in ((0, j / sides), (0, (j + 1) / sides), (1, (j + 1) / sides), (1, j / sides))
+                ],
+                sides >= 6,
+            )
+        for ring in (rings[0][::-1], rings[1]):
+            self.face(
+                ring,
+                [
+                    uv(region, 0.5 + 0.48 * cos(tau * j / sides), 0.5 + 0.48 * sin(tau * j / sides))
+                    for j in range(sides)
+                ],
+            )
+
+    def box(self, center, size, region):
+        x, y, z = center
+        w, h, l = (v / 2 for v in size)
+        pts = [(x + i * w, y + j * h, z + k * l) for k in (-1, 1) for j in (-1, 1) for i in (-1, 1)]
+        for idx in ((0, 1, 5, 4), (2, 6, 7, 3), (0, 2, 3, 1), (4, 5, 7, 6), (0, 4, 6, 2), (1, 3, 7, 5)):
+            self.quad([pts[i] for i in idx], region)
+
+    def chain(self, points, radius, region, sides=5):
+        for a, b in zip(points, points[1:]):
+            self.rod(a, b, radius, region, sides=sides)
+
+    def object(self, name, mat, scale=(1, 1, 1)):
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(self.vertices, [], self.faces)
+        mesh.materials.append(mat)
+        mesh.update()
+        mesh.polygons.foreach_set("use_smooth", self.smooth)
+        layer = mesh.uv_layers.new(name="Shipwright UV")
+        layer.uv.foreach_set("vector", [n for coords in self.uvs for n in coords])
+        if min(self.colors) < 0.999 or max(self.colors) > 1.001:
+            color = mesh.color_attributes.new(name="Contact shade", type="BYTE_COLOR", domain="POINT")
+            color.data.foreach_set("color", [n for shade in self.colors for n in (shade, shade, shade, 1)])
+        obj = bpy.data.objects.new(name, mesh)
+        bpy.context.collection.objects.link(obj)
+        # Bake dimensions into geometry so all rig nodes retain metre-scale transforms.
+        sx, sy, sz = scale
+        for vert in mesh.vertices:
+            vert.co.x *= sx
+            vert.co.y *= sz
+            vert.co.z *= sy
+        for bone, indices in self.weights.items():
+            obj.vertex_groups.new(name=bone).add(indices, 1, "REPLACE")
+        if self.targets:
+            obj.shape_key_add(name="Basis", from_mix=False)
+            for key, positions in self.targets.items():
+                target = obj.shape_key_add(name=key, from_mix=False)
+                target.value = 0.0
+                for vert in mesh.vertices:
+                    target.data[vert.index].co = vert.co
+                for i, (x, y, z) in positions.items():
+                    target.data[i].co = (sx * x, sz * y, sy * z)
+        return obj

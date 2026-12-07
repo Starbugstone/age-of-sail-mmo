@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { canvasBearingRotation } from './navigation';
-import { canvasToWorld, chartScale, panChart, worldToCanvas, zoomChartAt, type ChartView } from './chartView';
+import type { ChartData } from '@aos/contracts';
+import { describe, expect, it, vi } from 'vitest';
+import { drawChart } from './chart';
+import {
+  boundedChartCentre,
+  canvasToWorld,
+  chartScale,
+  panChart,
+  worldToCanvas,
+  zoomChartAt,
+  type ChartView,
+} from './chartView';
 
 describe('chart projection', () => {
   const view: ChartView = { center: { x: 100, z: 200 }, spanM: 2000, rotationRad: 0.7 };
@@ -20,16 +29,60 @@ describe('chart projection', () => {
 describe('chart navigation view', () => {
   const view: ChartView = { center: { x: 100, z: 200 }, spanM: 18520, rotationRad: 0 };
 
-  it('aligns the player marker rotation and the projected course in a rotated view', () => {
+  it('draws the player marker tip along the projected course in a rotated view', () => {
     const rotated = { ...view, rotationRad: Math.PI / 2 };
-    const east = worldToCanvas({ x: 1500, z: 200 }, rotated, 400, 400);
-    expect(east.x).toBeCloseTo(200);
-    expect(east.y).toBeLessThan(200);
-    const north = worldToCanvas({ x: 100, z: 2000 }, rotated, 400, 400);
-    expect(north.x).toBeLessThan(200);
-    expect(north.y).toBeCloseTo(200);
-    expect(canvasBearingRotation(Math.PI / 2, rotated.rotationRad)).toBe(0);
-    expect(canvasBearingRotation(0, rotated.rotationRad)).toBeCloseTo(-Math.PI / 2);
+    const chart: ChartData = {
+      regionId: 'fixture',
+      bounds: { minX: -4000, maxX: 4000, minZ: -4000, maxZ: 4000 },
+      coastlines: [],
+      shallows: [],
+      places: [],
+    };
+    vi.stubGlobal('Path2D', class {});
+    try {
+      for (const [headingRad, ahead] of [
+        [0, { x: 100, z: 1200 }],
+        [Math.PI / 2, { x: 1100, z: 200 }],
+      ] as const) {
+        const noop = () => {};
+        const rotate = vi.fn<(angle: number) => void>();
+        const moveTo = vi.fn<(x: number, y: number) => void>();
+        const ctx = {
+          canvas: { width: 400, height: 400 },
+          save: noop,
+          restore: noop,
+          scale: noop,
+          translate: noop,
+          fillRect: noop,
+          setLineDash: noop,
+          stroke: noop,
+          fill: noop,
+          beginPath: noop,
+          lineTo: noop,
+          closePath: noop,
+          rotate,
+          moveTo,
+        } as unknown as CanvasRenderingContext2D;
+        drawChart(ctx, chart, rotated, [{ kind: 'player', pos: view.center, headingRad }], {
+          width: 400,
+          height: 400,
+          labels: false,
+          grid: false,
+        });
+        const [rotation] = rotate.mock.calls.at(-1)!;
+        const [x, y] = moveTo.mock.calls[0]!;
+        const tip = {
+          x: x * Math.cos(rotation) - y * Math.sin(rotation),
+          y: x * Math.sin(rotation) + y * Math.cos(rotation),
+        };
+        const target = worldToCanvas(ahead, rotated, 400, 400);
+        const dx = target.x - 200;
+        const dy = target.y - 200;
+        expect((tip.x * dx + tip.y * dy) / (Math.hypot(tip.x, tip.y) * Math.hypot(dx, dy))).toBeCloseTo(1);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('drags the map along the pointer and keeps a zoom anchor under the pointer', () => {
@@ -42,8 +95,19 @@ describe('chart navigation view', () => {
     expect(canvasToWorld(300, 100, { ...view, center, spanM }, ...size)).toEqual(pos);
   });
 
-  it('shows a real nautical mile scale as a fraction of the canvas width', () => {
-    expect(chartScale(18520)).toEqual({ nm: 2, percent: 20 });
-    expect(chartScale(1852)).toEqual({ nm: 0.2, percent: 20 });
+  it('clamps both axes, including asymmetric bounds, and leaves interior centres alone', () => {
+    const bounds = { minX: -400, maxX: 800, minZ: -600, maxZ: 200 };
+    expect(boundedChartCentre({ x: -500, z: 350 }, bounds)).toEqual({ x: -400, z: 200 });
+    expect(boundedChartCentre({ x: 1000, z: -900 }, bounds)).toEqual({ x: 800, z: -600 });
+    expect(boundedChartCentre({ x: 0, z: -100 }, bounds)).toEqual({ x: 0, z: -100 });
+  });
+
+  it.each([
+    [7_408, 1, 25],
+    [18_520, 2, 20],
+    [37_040, 5, 25],
+    [1_852, 0.2, 20],
+  ])('uses the largest 1/2/5 scale increment up to a quarter of %s m', (span, nm, percent) => {
+    expect(chartScale(span)).toEqual({ nm, percent });
   });
 });

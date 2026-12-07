@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watchPostEffect } from 'vue';
+import { computed, ref, watch, watchPostEffect } from 'vue';
 import { clamp, type ChartData, type Vec2 } from '@aos/contracts';
 import { boundedChartCentre, ChartCanvas, chartScale, panChart, zoomChartAt, type ChartMarker } from '@aos/ui';
 
@@ -8,19 +8,25 @@ const props = defineProps<{
   markers: ReadonlyArray<ChartMarker>;
   route?: ReadonlyArray<Vec2>;
   shipPosition: Vec2;
-  tick: number;
   notice: string;
 }>();
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{ pick: [pos: Vec2] }>();
 const dialog = ref<HTMLDialogElement | null>(null);
-const bounds = props.chart.bounds;
-const regionCentre = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
-const regionSpanM = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) * 1.05;
-const centre = ref(regionCentre);
-const span = ref(regionSpanM);
-const minSpan = regionSpanM / 12;
-const maxSpan = regionSpanM * 1.5;
+const bounds = computed(() => props.chart.bounds);
+const regionCentre = computed(() => {
+  const { minX, maxX, minZ, maxZ } = bounds.value;
+  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
+});
+const regionSpanM = computed(() => {
+  const { minX, maxX, minZ, maxZ } = bounds.value;
+  return Math.max(maxX - minX, maxZ - minZ) * 1.05;
+});
+const centre = ref(regionCentre.value);
+const span = ref(regionSpanM.value);
+const minSpan = computed(() => regionSpanM.value / 12);
+const maxSpan = computed(() => regionSpanM.value * 1.5);
+watch(bounds, fitRegion);
 const view = computed(() => ({ center: centre.value, spanM: span.value, rotationRad: 0 }));
 const scale = computed(() => chartScale(span.value));
 
@@ -30,31 +36,25 @@ watchPostEffect(() => {
 });
 
 function pan(dx: number, dy: number, w: number, h: number): void {
-  centre.value = boundedChartCentre(panChart(view.value, dx, dy, w, h), bounds);
+  centre.value = boundedChartCentre(panChart(view.value, dx, dy, w, h), bounds.value);
 }
 
 function zoom(factor: number, x?: number, y?: number, w?: number, h?: number): void {
-  const next = clamp(span.value * factor, minSpan, maxSpan);
+  const next = clamp(span.value * factor, minSpan.value, maxSpan.value);
   if (x !== undefined && y !== undefined && w !== undefined && h !== undefined) {
-    centre.value = boundedChartCentre(zoomChartAt(view.value, next, x, y, w, h), bounds);
+    centre.value = boundedChartCentre(zoomChartAt(view.value, next, x, y, w, h), bounds.value);
   }
   span.value = next;
 }
 
 function fitRegion(): void {
-  span.value = regionSpanM;
-  centre.value = regionCentre;
+  span.value = regionSpanM.value;
+  centre.value = regionCentre.value;
 }
 </script>
 
 <template>
-  <dialog
-    ref="dialog"
-    class="chart-panel"
-    data-testid="chart"
-    aria-label="Nautical chart"
-    @cancel.prevent="open = false"
-  >
+  <dialog ref="dialog" class="chart-panel" data-testid="chart" aria-label="Nautical chart" @close="open = false">
     <header class="chart-head">
       <h2>Chart of the laboratory waters</h2>
       <button autofocus type="button" @click="open = false">Close <kbd>M</kbd></button>
@@ -71,7 +71,6 @@ function fitRegion(): void {
         :view="view"
         :markers="markers"
         :route="route"
-        :tick="tick"
         labels
         grid
         pannable
@@ -80,18 +79,12 @@ function fitRegion(): void {
         @pan="pan"
         @zoom="zoom"
       />
-      <svg class="chart-rose" viewBox="-35 -35 70 70" aria-hidden="true">
-        <circle r="25" fill="none" stroke="#674b35" />
-        <path d="M 0,-25 L 5,-5 25,0 5,5 0,25 -5,5 -25,0 -5,-5 Z" fill="#79563c" />
-        <path d="M 0,-25 L 5,-5 0,0 Z M 25,0 L 5,5 0,0 Z M 0,25 L -5,5 0,0 Z M -25,0 L -5,-5 0,0 Z" fill="#d9c497" />
-        <text y="-27">N</text>
-        <text x="30" y="3">E</text>
-        <text y="34">S</text>
-        <text x="-30" y="3">W</text>
-      </svg>
-      <div class="chart-scale" :style="{ width: `${scale.percent}%` }">{{ scale.nm }} nm</div>
+      <div class="chart-scale">
+        <span>{{ scale.nm }} nm</span>
+        <span class="chart-scale-bar" :style="{ width: `${scale.percent}%` }" aria-hidden="true"></span>
+      </div>
     </div>
-    <p v-if="notice" class="chart-notice" role="status">{{ notice }}</p>
+    <p class="chart-notice" role="status">{{ notice }}</p>
     <footer class="chart-foot">
       Click or press Enter to mark a waypoint. Drag or use arrow keys to pan.
       <span class="chart-key"
@@ -151,37 +144,29 @@ h2 {
   background: #d9cdae;
   box-shadow: 0 0 0 1px #b99661;
 }
-.chart-rose {
-  width: 4.65em;
-  position: absolute;
-  bottom: 0.35em;
-  left: 0.4em;
-  pointer-events: none;
-  filter: drop-shadow(0 0 1px #eee0ba);
-}
-.chart-rose text {
-  font:
-    700 8px Georgia,
-    serif;
-  text-anchor: middle;
-  fill: #302218;
-  stroke: #eee0ba;
-  stroke-width: 1.5px;
-  paint-order: stroke;
-}
 .chart-scale {
+  display: grid;
+  justify-items: end;
   position: absolute;
-  bottom: 0.8em;
+  width: 100%;
   right: 0.8em;
-  border: solid #312217;
-  border-width: 0 1.5px 2px;
+  bottom: 0.75em;
   text-align: center;
   line-height: 1.15;
-  white-space: nowrap;
   color: #282016;
-  background: #eee0ba;
   font-weight: 650;
   pointer-events: none;
+}
+.chart-scale > span:first-child {
+  padding-inline: 0.22em;
+  background: #eee0ba;
+}
+.chart-scale-bar {
+  box-sizing: border-box;
+  height: 0.3em;
+  border: solid #312217;
+  border-width: 0 1.5px 2px;
+  background: #eee0ba;
 }
 .chart-foot {
   justify-content: space-between;
@@ -191,6 +176,9 @@ h2 {
 .chart-notice {
   margin: 0.5em 0 0;
   color: #ffda98;
+}
+.chart-notice:empty {
+  margin: 0;
 }
 .chart-key {
   color: #ffda98;

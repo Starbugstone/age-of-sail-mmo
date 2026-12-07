@@ -19,6 +19,7 @@ export interface LabState {
   reducedMotion: boolean;
   loadFraction: number;
   noGoHalfAngleRad: number;
+  closeHauledAngleRad: number;
   environment: EnvironmentState;
   chart: ChartData | null;
   ship: {
@@ -44,16 +45,35 @@ export interface LabState {
   };
   /** Whole-session frame statistics (profile export). */
   session: SessionSummary;
-  ui: { chartOpen: boolean; diagnosticsOpen: boolean; helpOpen: boolean; hudVisible: boolean; waypointNotice: string };
+  ui: {
+    chartOpen: boolean;
+    diagnosticsOpen: boolean;
+    helpOpen: boolean;
+    creditsOpen: boolean;
+    hudVisible: boolean;
+    waypointNotice: string;
+  };
   /** NPC vessels, refreshed at HUD rate for the minimap and chart. */
   traffic: TrafficShipInfo[];
-  audio: { volume: number; muted: boolean };
+  audio: {
+    volume: number;
+    muted: boolean;
+    /** Bus volumes under the master volume: loops and one-shots. */
+    ambient: number;
+    effects: number;
+    /** Recorded sounds: loading progress, or 'off' before the first gesture (synth fallback otherwise). */
+    recordings: 'off' | 'loading' | 'ready' | 'partial' | 'failed';
+    loaded: number;
+    total: number;
+  };
   /** Simulation clock: continuous seconds since the lab epoch, frozen while paused. */
   sim: { timeSec: number; paused: boolean };
   /** Problems with the URL parameters (ignored or clamped values). */
   paramWarnings: string[];
-  /** Incremented at HUD refresh rate (10 Hz) to repaint canvases. */
-  tick: number;
+}
+
+export function hasHudModal(ui: LabState['ui']): boolean {
+  return ui.hudVisible && (ui.chartOpen || ui.helpOpen || ui.creditsOpen);
 }
 
 /** Initial state. `params` come from the URL (testParams.ts) and are already validated and bounded. */
@@ -65,6 +85,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     reducedMotion: params.reducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     loadFraction: params.load ?? 0.5,
     noGoHalfAngleRad: 0,
+    closeHauledAngleRad: 0,
     environment: {
       seaState: params.sea ?? 'breeze',
       // Concept art reference: "Wind NW (4 Bft)", late-afternoon light.
@@ -88,13 +109,13 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       chartOpen: params.chart ?? false,
       diagnosticsOpen: params.diagnostics ?? false,
       helpOpen: false,
+      creditsOpen: false,
       hudVisible: params.hud ?? true,
       waypointNotice: '',
     },
     traffic: [],
-    audio: { volume: 0.6, muted: false },
+    audio: { volume: 0.6, muted: false, ambient: 1, effects: 1, recordings: 'off', loaded: 0, total: 0 },
     sim: { timeSec: params.timeSec ?? 0, paused: params.paused ?? false },
     paramWarnings: [...paramWarnings],
-    tick: 0,
   });
 }

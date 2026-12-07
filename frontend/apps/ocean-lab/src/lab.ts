@@ -5,6 +5,7 @@
  * The future game app reuses the same packages and swaps LocalShipSimulator for a
  * follower of server-approved path segments (ShipMotionSource).
  */
+import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import {
@@ -18,16 +19,16 @@ import {
   type ShipPose,
   type Vec2,
 } from '@aos/contracts';
-import { createSeaAudio } from '@aos/audio';
+import { createSeaAudio, type AudioBus, type SoundConditions } from '@aos/audio';
 import { createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
 import { FIXED_STEP_SEC, HULLS, LocalShipSimulator, apparentWind, currentDraft, windHeel } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
 import { createWorld } from '@aos/world';
-import { ARRIVAL_RADIUS_M, polarNoGoHalfAngle, steerToWaypoint } from './autopilot';
+import { ARRIVAL_RADIUS_M, bestUpwindAngle, polarNoGoHalfAngle, steerToWaypoint } from './autopilot';
 import { CameraRig } from './cameraRig';
 import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats';
 import { bindWaterClick, HelmKeyboard } from './input';
-import type { LabState } from './state';
+import { hasHudModal, type LabState } from './state';
 import { TrafficFleet } from './traffic';
 import { degToRad, type LabStartParams } from './testParams';
 import { pickMeanSeaLevel, WorldWaypoint } from './worldWaypoint';
@@ -80,6 +81,7 @@ export interface LabHandle {
   resetShip(): void;
   setVolume(volume01: number): void;
   setMuted(muted: boolean): void;
+  setBusVolume(bus: AudioBus, volume01: number): void;
   dispose(): void;
 
   // Test and dev surface (wrapped and validated by control.ts).
@@ -129,13 +131,14 @@ export async function startLab(
   const environment = createEnvironment(scene, { initial: state.environment });
   const ocean = createOcean(scene, { environment });
   const world = await createWorld(scene, { regionId: REGION_ID, quality: state.quality, assetBaseUrl });
-  ocean.setShore(world.shore);
+  if (world.shore) ocean.setShore(world.shore);
+  else ocean.setFallbackShore(world.query);
   const ship = await loadShip(scene, { id: HULL_ID, quality: state.quality, assetBaseUrl });
-  const buoyancy = createBuoyancy(ship.spec, ocean.sampler);
   const hull = HULLS[HULL_ID];
   if (!hull) throw new Error(`Unknown hull ${HULL_ID}`);
-  const noGoHalfAngleRad = polarNoGoHalfAngle(hull.polar);
-  state.noGoHalfAngleRad = noGoHalfAngleRad;
+  const closeHauledAngleRad = bestUpwindAngle(hull);
+  state.noGoHalfAngleRad = polarNoGoHalfAngle(hull.polar);
+  state.closeHauledAngleRad = closeHauledAngleRad;
   const worldWaypoint = new WorldWaypoint(scene, canvas, world.query, ocean.sampler);
   const traffic = await TrafficFleet.create(scene, {
     world: world.query,
@@ -146,14 +149,17 @@ export async function startLab(
     assetBaseUrl,
   });
 
-  // Sound starts on the first user gesture (browser autoplay policy).
-  const audio = createSeaAudio();
+  // Sound starts on the first user gesture (browser autoplay policy); recordings load lazily then.
+  const audio = createSeaAudio({ assetBaseUrl: `${assetBaseUrl}audio/` });
   audio.setVolume(state.audio.volume);
   audio.setMuted(state.audio.muted);
+  audio.setBusVolume('ambient', state.audio.ambient);
+  audio.setBusVolume('effects', state.audio.effects);
   const startAudio = (): void => audio.start();
   window.addEventListener('pointerdown', startAudio, { once: true });
   window.addEventListener('keydown', startAudio, { once: true });
 
+  const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull.draftLoadedM - hull.draftEmptyM);
   const draftM = (): number => currentDraft(hull, state.loadFraction);
   const navigable = (p: Vec2): boolean => {
     const b = world.query.bounds;
@@ -187,11 +193,20 @@ export async function startLab(
   let waypoint: Vec2 | null = null;
   let rudderOverride: number | null = null;
   let autopilotInfo: LabState['ship']['autopilot'] = null;
+  let noticeTimeout: number | undefined;
+  const showWaypointNotice = (message: string): void => {
+    window.clearTimeout(noticeTimeout);
+    state.ui.waypointNotice = message;
+    if (message) {
+      noticeTimeout = window.setTimeout(() => (state.ui.waypointNotice = ''), 6000);
+    }
+  };
 
+  let wakeMotion = initial;
   const unregisterWake = ocean.addWakeSource({
-    position: () => sim.current().pos,
-    headingRad: () => sim.current().headingRad,
-    speedMs: () => sim.current().speedMs,
+    position: () => wakeMotion.pos,
+    headingRad: () => wakeMotion.headingRad,
+    speedMs: () => wakeMotion.speedMs,
     lengthM: ship.spec.lengthM,
     beamM: ship.spec.beamM,
   });
@@ -199,26 +214,25 @@ export async function startLab(
   const helm = new HelmKeyboard(
     window,
     (action) => {
+      if (state.ui.hudVisible && state.ui.creditsOpen) return;
       if (action === 'chart') {
+        if (!state.ui.hudVisible || !state.chart) return;
         state.ui.helpOpen = false;
         state.ui.chartOpen = !state.ui.chartOpen;
       }
       if (action === 'help') {
+        if (!state.ui.hudVisible) return;
         state.ui.chartOpen = false;
         state.ui.helpOpen = !state.ui.helpOpen;
       }
       if (action === 'diagnostics') {
+        if (!state.ui.hudVisible || hasHudModal(state.ui)) return;
         state.ui.diagnosticsOpen = !state.ui.diagnosticsOpen;
-        state.ui.helpOpen = false;
       }
       if (action === 'reset') handle.resetShip();
-      if (action === 'escape') {
-        if (state.ui.chartOpen) state.ui.chartOpen = false;
-        else if (state.ui.helpOpen) state.ui.helpOpen = false;
-        else handle.setWaypoint(null);
-      }
+      if (action === 'escape') handle.setWaypoint(null);
     },
-    () => !state.ui.chartOpen && !state.ui.helpOpen,
+    () => !hasHudModal(state.ui),
   );
   if (params.sails) helm.sails = params.sails;
 
@@ -255,20 +269,24 @@ export async function startLab(
         before.yawRateRadS,
         waypoint,
         env.wind,
-        noGoHalfAngleRad,
+        closeHauledAngleRad,
       );
       if (cmd.arrived) waypoint = null;
-      else if (!manual) rudder = cmd.rudder;
-      autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack };
+      else {
+        if (!manual) rudder = cmd.rudder;
+        autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack };
+      }
     }
 
     sim.advance(
       dtSec,
       { rudder, sails: helm.sails },
-      { hull, wind: env.wind, loadFraction: state.loadFraction, world: world.query },
+      { hull, wind: env.wind, seaState: env.seaState, loadFraction: state.loadFraction, world: world.query },
     );
     timeSec += dtSec;
     const motion = sim.current();
+    wakeMotion = motion;
+    ocean.advance(timeSec);
     const apparent = apparentWind(env.wind, motion.headingRad, motion.speedMs);
     return buoyancy.step(dtSec, timeSec, {
       pos: motion.pos,
@@ -296,17 +314,29 @@ export async function startLab(
     return clamp(near / 12, 0, 1);
   };
 
+  // Reused every HUD tick: the audio update path allocates nothing of its own.
+  const soundConditions: { -readonly [K in keyof SoundConditions]: SoundConditions[K] } = {
+    apparentWindMs: 0,
+    speedMs: 0,
+    seaState: 'calm',
+    sailFill: 0,
+    shoreProximity: 0,
+    closeness: 0,
+  };
   const updateAudio = (motion: ShipMotionState): void => {
+    const status = audio.status();
+    state.audio.recordings = status.recordings;
+    state.audio.loaded = status.loaded;
+    state.audio.total = status.total;
     if (!audio.started) return;
     const env = environment.environment;
-    audio.update({
-      apparentWindMs: apparentWind(env.wind, motion.headingRad, motion.speedMs).speedMs,
-      speedMs: motion.speedMs,
-      seaState: env.seaState,
-      sailFill: motion.sailFill,
-      shoreProximity: shoreProximity(motion.pos),
-      closeness: 1 - rig.zoom,
-    });
+    soundConditions.apparentWindMs = apparentWind(env.wind, motion.headingRad, motion.speedMs).speedMs;
+    soundConditions.speedMs = motion.speedMs;
+    soundConditions.seaState = env.seaState;
+    soundConditions.sailFill = motion.sailFill;
+    soundConditions.shoreProximity = shoreProximity(motion.pos);
+    soundConditions.closeness = 1 - rig.zoom;
+    audio.update(soundConditions);
   };
 
   const refreshHud = (): void => {
@@ -329,7 +359,6 @@ export async function startLab(
     state.traffic = traffic.info();
     worldWaypoint.update(motion.pos, state.ui.hudVisible ? waypoint : null, timeSec, world.chart.places);
     updateAudio(motion);
-    state.tick++;
   };
 
   engine.runRenderLoop(() => {
@@ -345,8 +374,15 @@ export async function startLab(
     ship.applyPose(pose);
     rig.update(dtSec, motion.pos.x, motion.pos.z, motion.headingRad, pose.heaveM);
 
-    const ctx: FrameContext = { dtSec, timeSec, camera: rig.camera, focus: rig.focus };
+    const ctx: FrameContext = {
+      dtSec,
+      timeSec,
+      camera: rig.camera,
+      focus: rig.focus,
+      reducedMotion: state.reducedMotion,
+    };
     ship.updateRig(ctx, {
+      reducedMotion: state.reducedMotion,
       apparentWindRelRad: apparent.relRad,
       apparentWindSpeedMs: apparent.speedMs,
       sails: motion.sails,
@@ -359,7 +395,7 @@ export async function startLab(
     ocean.update(ctx);
     world.update(ctx);
     scene.render();
-    worldWaypoint.project(state.ui.hudVisible && !state.ui.chartOpen && !state.ui.helpOpen);
+    worldWaypoint.project(state.ui.hudVisible && !hasHudModal(state.ui));
 
     if (now - lastHud > HUD_INTERVAL_MS) {
       lastHud = now;
@@ -381,16 +417,24 @@ export async function startLab(
   window.addEventListener('resize', onResize);
 
   const unbindWaterClick = bindWaterClick(canvas, (x, y) => {
-    if (!state.ui.hudVisible || state.ui.chartOpen || state.ui.helpOpen) return;
-    const target = pickMeanSeaLevel(scene, rig.camera, x, y);
-    if (target) handle.pickWaypoint(target);
-    else state.ui.waypointNotice = 'Choose open water below the horizon.';
+    if (!state.ui.hudVisible || hasHudModal(state.ui)) return;
+    const target = pickMeanSeaLevel(
+      scene,
+      rig.camera,
+      x,
+      y,
+      world,
+      (mesh) => mesh.isDescendantOf(ship.root) || traffic.ownsMesh(mesh),
+    );
+    if (target === 'obstructed') showWaypointNotice('Choose open water clear of land and ships.');
+    else if (target) handle.pickWaypoint(target);
+    else showWaypointNotice('Choose open water below the horizon.');
   });
 
   const handle: LabHandle = {
     setEnvironment(patch) {
       const next = { ...environment.environment, ...patch };
-      environment.setEnvironment(next);
+      environment.setEnvironment(next, state.sim.paused);
       ocean.setEnvironment(next);
       state.environment = next;
     },
@@ -401,14 +445,14 @@ export async function startLab(
     setWaypoint(p) {
       waypoint = p;
       state.ship.waypoint = p;
-      state.ui.waypointNotice = '';
+      showWaypointNotice('');
     },
     pickWaypoint(p) {
       const pos = sim.current().pos;
       if (!navigable(p)) {
-        state.ui.waypointNotice = 'Choose water deep enough for this ship inside the charted waters.';
+        showWaypointNotice('Choose water deep enough for this ship inside the charted waters.');
       } else if (Math.hypot(p.x - pos.x, p.z - pos.z) < ARRIVAL_RADIUS_M) {
-        state.ui.waypointNotice = 'Choose a waypoint farther from the ship.';
+        showWaypointNotice('Choose a waypoint farther from the ship.');
       } else {
         handle.setWaypoint(p);
       }
@@ -427,9 +471,10 @@ export async function startLab(
       sim.reset(spawnState());
       helm.sails = 'reefed';
       buoyancy.reset();
+      ocean.resetWakes();
       waypoint = null;
       autopilotInfo = null;
-      state.ui.waypointNotice = '';
+      showWaypointNotice('');
       rig.snap();
       refreshHud();
     },
@@ -441,7 +486,12 @@ export async function startLab(
       state.audio.muted = m;
       audio.setMuted(m);
     },
+    setBusVolume(bus, v) {
+      state.audio[bus] = clamp(v, 0, 1);
+      audio.setBusVolume(bus, state.audio[bus]);
+    },
     dispose() {
+      window.clearTimeout(noticeTimeout);
       unregisterWake();
       unbindWaterClick();
       helm.dispose();
@@ -471,6 +521,7 @@ export async function startLab(
         grounded: false,
       });
       buoyancy.reset();
+      ocean.resetWakes();
       rig.snap();
       refreshHud();
     },

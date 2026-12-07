@@ -1,49 +1,26 @@
 import { isInNoGoSector } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
-import {
-  bearingLabel,
-  canvasBearingRotation,
-  dialPoint,
-  noGoSectorPath,
-  pointOfSail,
-  relativeBearing,
-  svgBearingRotation,
-  windToBearing,
-} from './navigation';
+import { bearingLabel, dialPoint, noGoSectorPath, pointOfSail, relativeBearing } from './navigation';
 
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
 describe('north-up compass', () => {
   it.each([
-    [0, 0, '000° N'],
-    [90, 90, '090° E'],
-    [180, 180, '180° S'],
-    [270, -90, '270° W'],
-    [359.8, -0.2, '000° N'],
-    [360, 0, '000° N'],
-    [-45, -45, '315° NW'],
-  ])('draws the heading %s° without rotating the rose', (heading, rotation, label) => {
-    expect(svgBearingRotation(rad(heading))).toBeCloseTo(rotation);
+    [0, '000° N'],
+    [90, '090° E'],
+    [180, '180° S'],
+    [270, '270° W'],
+    [359.8, '000° N'],
+    [360, '000° N'],
+    [-45, '315° NW'],
+  ])('labels heading %s°', (heading, label) => {
     expect(bearingLabel(rad(heading))).toBe(label);
   });
 
-  it('uses clockwise SVG degrees and Canvas radians in the right/down screen plane', () => {
-    expect(canvasBearingRotation(rad(90))).toBeCloseTo(Math.PI / 2);
-    expect(svgBearingRotation(rad(90))).toBe(90);
+  it('puts north at negative screen y and east at positive x', () => {
     expect(dialPoint(0, 10)).toEqual({ x: 0, y: -10 });
     expect(dialPoint(rad(90), 10).x).toBeCloseTo(10);
     expect(dialPoint(rad(270), 10).x).toBeCloseTo(-10);
-  });
-
-  it('converts northwesterly wind into a southeast flow arrow; its tail stays northwest', () => {
-    const from = rad(315);
-    const to = windToBearing(from);
-    expect(to).toBeCloseTo(rad(135));
-    expect(dialPoint(from, 10).x).toBeLessThan(0);
-    expect(dialPoint(from, 10).y).toBeLessThan(0);
-    expect(dialPoint(to, 10).x).toBeGreaterThan(0);
-    expect(dialPoint(to, 10).y).toBeGreaterThan(0);
-    expect(windToBearing(rad(180))).toBe(0);
   });
 
   it('keeps relative bearings signed across north', () => {

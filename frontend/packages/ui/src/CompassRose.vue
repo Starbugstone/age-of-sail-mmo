@@ -67,7 +67,7 @@ const sailPoint = computed(() => pointOfSail(props.headingRad, props.windFromRad
 <style scoped>
 .compass {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--compass-gap, 0.7em);
 }
@@ -140,7 +140,7 @@ text {
 .readings {
   display: grid;
   gap: 0.12em;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .heading strong {
   font-variant-numeric: tabular-nums;

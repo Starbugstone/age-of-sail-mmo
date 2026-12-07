@@ -4,6 +4,7 @@
  * Client-only scenery; in the game, other ships come from server-approved paths instead.
  */
 import type { Scene } from '@babylonjs/core/scene';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type {
   FrameContext,
   HullDefinition,
@@ -19,7 +20,7 @@ import type {
 import { createBuoyancy } from '@aos/ocean';
 import { HULLS, LocalShipSimulator, apparentWind, windHeel } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
-import { steerToWaypoint } from './autopilot';
+import { bestUpwindAngle, steerToWaypoint } from './autopilot';
 
 export interface TrafficShipInfo {
   readonly id: string;
@@ -30,6 +31,7 @@ export interface TrafficShipInfo {
 interface Vessel {
   readonly id: string;
   readonly hull: HullDefinition;
+  readonly closeHauledAngleRad: number;
   readonly sim: LocalShipSimulator;
   readonly visual: ShipVisual;
   readonly buoyancy: BuoyancySolver;
@@ -100,8 +102,8 @@ export interface TrafficOptions {
   readonly seed?: number;
 }
 
-/** Vessel types to spawn; a missing hull definition falls back to the hero hull's tuning. */
-const FLEET: readonly string[] = ['three-master', 'coastal-sloop', 'coastal-sloop', 'three-master'];
+/** Vessel types to spawn; each id needs a model in @aos/ships and a hull in HULLS (else the hero tuning is used). */
+const FLEET: readonly string[] = ['three-mast-trader', 'lateen-coaster', 'lateen-coaster', 'three-mast-trader'];
 
 export class TrafficFleet {
   private readonly vessels: Vessel[] = [];
@@ -114,11 +116,14 @@ export class TrafficFleet {
     const fallback = HULLS['hero-merchant'];
     if (!fallback) return fleet;
     const count = opts.quality === 'low' ? 2 : FLEET.length;
+    const upwindAngles = new Map<HullDefinition, number>();
     for (let i = 0; i < count; i++) {
       const id = FLEET[i]!;
       const route = planRoute(opts.world, opts.centre, rng);
       if (!route) continue;
       const hull = HULLS[id] ?? fallback;
+      const closeHauledAngleRad = upwindAngles.get(hull) ?? bestUpwindAngle(hull);
+      upwindAngles.set(hull, closeHauledAngleRad);
       const visual = await loadShip(scene, {
         id,
         quality: opts.quality === 'high' ? 'medium' : 'low',
@@ -139,6 +144,7 @@ export class TrafficFleet {
       const vessel: Vessel = {
         id: `${id}-${i}`,
         hull,
+        closeHauledAngleRad,
         sim,
         visual,
         buoyancy: createBuoyancy(visual.spec, opts.sampler),
@@ -162,7 +168,7 @@ export class TrafficFleet {
     for (const v of this.vessels) {
       const s = v.sim.authoritative();
       const target = v.route[v.leg]!;
-      const cmd = steerToWaypoint(s.pos, s.headingRad, s.yawRateRadS, target, wind);
+      const cmd = steerToWaypoint(s.pos, s.headingRad, s.yawRateRadS, target, wind, v.closeHauledAngleRad);
       if (cmd.arrived || s.grounded) v.leg = (v.leg + 1) % v.route.length;
       v.sim.advance(
         ctx.dtSec,
@@ -200,6 +206,10 @@ export class TrafficFleet {
       const m = v.sim.current();
       return { id: v.id, pos: m.pos, headingRad: m.headingRad };
     });
+  }
+
+  ownsMesh(mesh: AbstractMesh): boolean {
+    return this.vessels.some((v) => mesh.isDescendantOf(v.visual.root));
   }
 
   setQuality(q: QualityPreset): void {

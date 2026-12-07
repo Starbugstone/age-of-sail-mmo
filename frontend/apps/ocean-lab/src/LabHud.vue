@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch, watchPostEffect } from 'vue';
-import {
-  isInNoGoSector,
-  msToKnots,
-  vectorToHeading,
-  type QualityPreset,
-  type SeaStateId,
-  type Vec2,
-} from '@aos/contracts';
+import { soundCredits, type AudioBus } from '@aos/audio';
+import { msToKnots, vectorToHeading, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
 import { bearingLabel, ChartCanvas, CompassRose, type ChartMarker } from '@aos/ui';
-import { closeHauledCourse } from './autopilot';
+import { closeHauledCourse, shouldTack } from './autopilot';
 import ChartPanel from './ChartPanel.vue';
 import HelmControls from './HelmControls.vue';
+import { isFormControl } from './input';
 import type { LabHandle } from './lab';
 import { nauticalDistance, waypointTitle } from './navigationPresentation';
 import { buildProfile } from './profile';
@@ -37,11 +32,11 @@ const waypoint = computed(() => {
 const tackCourses = computed(() => {
   const w = waypoint.value;
   const from = s.environment.wind.fromRad;
-  const sector = s.noGoHalfAngleRad;
-  if (!w || !isInNoGoSector(w.bearingRad, from, sector)) return null;
+  const angle = s.closeHauledAngleRad;
+  if (!w || !shouldTack(w.bearingRad, from, angle)) return null;
   return {
-    port: bearingLabel(closeHauledCourse(from, sector, 1)),
-    starboard: bearingLabel(closeHauledCourse(from, sector, -1)),
+    port: bearingLabel(closeHauledCourse(from, angle, 1)),
+    starboard: bearingLabel(closeHauledCourse(from, angle, -1)),
   };
 });
 const trafficMarkers = computed<ChartMarker[]>(() =>
@@ -70,6 +65,7 @@ const warning = computed(() => {
   return '';
 });
 const helpDialog = ref<HTMLDialogElement | null>(null);
+const creditsDialog = ref<HTMLDialogElement | null>(null);
 const uiScale = ref(100);
 watch(uiScale, (percent) => document.documentElement.style.setProperty('--lab-ui-scale', String(percent / 100)));
 watchPostEffect(() => {
@@ -77,6 +73,22 @@ watchPostEffect(() => {
   if (s.ui.helpOpen && el && !el.open) el.showModal();
   if (!s.ui.helpOpen && el?.open) el.close();
 });
+watchPostEffect(() => {
+  const el = creditsDialog.value;
+  if (s.ui.creditsOpen && el && !el.open) el.showModal();
+  if (!s.ui.creditsOpen && el?.open) el.close();
+});
+watch(
+  () => s.ui.chartOpen,
+  (open) => {
+    if (!open) s.ui.waypointNotice = '';
+  },
+  { flush: 'sync' },
+);
+
+function onHelpCancel(event: Event): void {
+  if (isFormControl(document.activeElement)) event.preventDefault();
+}
 
 const pick = (p: Vec2): void => props.lab()?.pickWaypoint(p);
 const setSea = (e: Event): void =>
@@ -95,6 +107,30 @@ const setWindSpeed = (e: Event): void =>
 const setLoad = (e: Event): void => props.lab()?.setLoad(Number((e.target as HTMLInputElement).value));
 const setVolume = (e: Event): void => props.lab()?.setVolume(Number((e.target as HTMLInputElement).value));
 const toggleMute = (): void => props.lab()?.setMuted(!s.audio.muted);
+const setBus =
+  (bus: AudioBus) =>
+  (e: Event): void =>
+    props.lab()?.setBusVolume(bus, Number((e.target as HTMLInputElement).value));
+const setAmbient = setBus('ambient');
+const setEffects = setBus('effects');
+const recordingsLabel = computed(() => {
+  const a = s.audio;
+  switch (a.recordings) {
+    case 'off':
+      return 'starts with your first click or key';
+    case 'loading':
+      return `loading ${a.loaded}/${a.total}`;
+    case 'ready':
+      return `${a.loaded} recordings`;
+    case 'partial':
+      return `${a.loaded}/${a.total} recordings, synthesised fallback for the rest`;
+    case 'failed':
+      return 'recordings unavailable, synthesised fallback';
+  }
+  return '';
+});
+// One data file (packages/audio/src/sounds.ts) feeds this list, the prepare script and the docs check.
+const credits = soundCredits();
 const setReduced = (e: Event): void => props.lab()?.setReducedMotion((e.target as HTMLInputElement).checked);
 const ms = (v: number): string => v.toFixed(1);
 
@@ -134,7 +170,7 @@ const resetStats = (): void => {
 <template>
   <div class="hud" :class="{ reduced: s.reducedMotion }">
     <div v-if="s.error" class="error" role="alert">Ocean laboratory failed to start: {{ s.error }}</div>
-    <div v-else-if="!s.ready" class="loading" role="status">Raising sail…</div>
+    <div class="loading" role="status">{{ !s.ready && !s.error ? 'Raising sail…' : '' }}</div>
 
     <template v-if="s.ui.hudVisible">
       <div class="top-hud">
@@ -148,11 +184,11 @@ const resetStats = (): void => {
             <button type="button" aria-label="Clear waypoint" @click="lab()?.setWaypoint(null)">×</button>
           </div>
           <p v-else>Mark a waypoint on the water or chart.</p>
-          <p v-if="tackCourses" class="tack" role="status">
-            Waypoint upwind. Tack between {{ tackCourses.port }} and {{ tackCourses.starboard }}.
+          <p class="tack" role="status">
+            {{ tackCourses ? `Waypoint upwind. Tack between ${tackCourses.port} and ${tackCourses.starboard}.` : '' }}
           </p>
-          <p v-if="s.ui.waypointNotice" class="tack" role="status">{{ s.ui.waypointNotice }}</p>
-          <p v-if="warning" class="warning" role="status">{{ warning }}</p>
+          <p class="tack" role="status">{{ s.ui.waypointNotice }}</p>
+          <p class="warning" role="status">{{ warning }}</p>
           <div v-if="$slots.money || $slots.cargo || $slots.crew" class="vessel-status">
             <slot name="money" />
             <slot name="cargo" />
@@ -201,7 +237,6 @@ const resetStats = (): void => {
               :markers="markers"
               :route="route"
               :labels="false"
-              :tick="s.tick"
               label="North-up minimap. Arrow keys move the target. Enter marks a waypoint."
               @pick="pick"
             />
@@ -236,7 +271,6 @@ const resetStats = (): void => {
         :route="route"
         :ship-position="s.ship.pos"
         :notice="s.ui.waypointNotice"
-        :tick="s.tick"
         @pick="pick"
       />
 
@@ -244,7 +278,8 @@ const resetStats = (): void => {
         ref="helpDialog"
         class="panel help"
         aria-label="Sailing help and settings"
-        @cancel.prevent="s.ui.helpOpen = false"
+        @cancel="onHelpCancel"
+        @close="s.ui.helpOpen = false"
       >
         <header class="help-head">
           <h2>Sailing help</h2>
@@ -285,6 +320,7 @@ const resetStats = (): void => {
           <button type="button" :aria-pressed="s.audio.muted" @click="toggleMute">
             {{ s.audio.muted ? 'Sound off' : 'Sound on' }}
           </button>
+          <button type="button" data-testid="sound-credits-open" @click="s.ui.creditsOpen = true">Sound credits</button>
           <button
             type="button"
             @click="
@@ -295,6 +331,34 @@ const resetStats = (): void => {
             Diagnostics
           </button>
         </div>
+        <dialog
+          ref="creditsDialog"
+          class="panel credits"
+          data-testid="sound-credits"
+          aria-labelledby="sound-credits-title"
+          @close="s.ui.creditsOpen = false"
+        >
+          <div class="credits-head">
+            <h2 id="sound-credits-title">Sound credits</h2>
+            <button type="button" autofocus @click="s.ui.creditsOpen = false">Close</button>
+          </div>
+          <p>
+            Field recordings from Freesound, released under Creative Commons 0 (public domain) by their authors and
+            edited for this laboratory. Thank you to every recordist below.
+          </p>
+          <ul>
+            <li v-for="c in credits" :key="c.source.page">
+              <a :href="c.source.page" target="_blank" rel="noopener">“{{ c.source.title }}”</a> by
+              {{ c.source.author }} ·
+              <a :href="c.source.licenceUrl" target="_blank" rel="noopener">{{ c.source.licence }}</a>
+              <ul class="credit-files">
+                <li v-for="f in c.files" :key="f.file">
+                  <code>{{ f.file }}</code> — {{ f.edits }}
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </dialog>
       </dialog>
 
       <aside v-if="s.ui.diagnosticsOpen" class="diag panel" aria-label="Diagnostics">
@@ -389,13 +453,36 @@ const resetStats = (): void => {
           >Sound volume {{ Math.round(s.audio.volume * 100) }}%
           <input type="range" min="0" max="1" step="0.05" :value="s.audio.volume" @input="setVolume"
         /></label>
+        <label
+          >Ambience {{ Math.round(s.audio.ambient * 100) }}%
+          <input
+            data-testid="diag-ambient"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            :value="s.audio.ambient"
+            @input="setAmbient"
+        /></label>
+        <label
+          >Effects {{ Math.round(s.audio.effects * 100) }}%
+          <input
+            data-testid="diag-effects"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            :value="s.audio.effects"
+            @input="setEffects"
+        /></label>
+        <p class="audio-status" data-testid="diag-audio" role="status">Sound: {{ recordingsLabel }}</p>
         <button type="button" @click="lab()?.resetShip()">Reset ship (R)</button>
         <div class="profile-actions">
           <button type="button" data-testid="profile-reset" @click="resetStats">Reset frame stats</button>
           <button type="button" data-testid="profile-download" @click="downloadProfile">Download profile JSON</button>
           <button type="button" data-testid="profile-copy" @click="copyProfile">Copy profile JSON</button>
         </div>
-        <p v-if="profileStatus" class="profile-status" role="status">{{ profileStatus }}</p>
+        <p class="profile-status" role="status">{{ profileStatus }}</p>
       </aside>
     </template>
   </div>
@@ -436,6 +523,7 @@ const resetStats = (): void => {
   justify-content: space-between;
 }
 .bottom-hud {
+  container: helm-space / inline-size;
   bottom: 0.9em;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: end;
@@ -445,7 +533,8 @@ const resetStats = (): void => {
 .hud-actions,
 .helm,
 .minimap,
-.help {
+.help,
+.credits {
   pointer-events: auto;
 }
 .tracker {
@@ -462,6 +551,9 @@ const resetStats = (): void => {
 }
 .tracker p {
   margin: 0.3em 0 0;
+}
+.tracker p:empty {
+  margin: 0;
 }
 .vessel-status {
   display: flex;
@@ -496,6 +588,9 @@ const resetStats = (): void => {
   min-height: max(42px, 2.65em);
 }
 .navigation {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   justify-self: start;
   padding: 0.38em 0.63em 0.38em 0.42em;
 }
@@ -522,6 +617,7 @@ const resetStats = (): void => {
   height: var(--map-size);
 }
 .minimap-disc {
+  --chart-radius: 50%;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -689,6 +785,48 @@ const resetStats = (): void => {
   align-items: center;
   gap: 6px;
 }
+.diag .audio-status {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.credits {
+  box-sizing: border-box;
+  width: min(94vw, 37em);
+  max-height: min(80dvh, 37em);
+  overflow: auto;
+  padding: 0.85em;
+  color: var(--hud-ink);
+  background: #1c2831;
+}
+.credits::backdrop {
+  background: #050e16b8;
+}
+.credits-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.credits h2 {
+  margin: 0;
+  font-size: 16px;
+  color: #dab075;
+}
+.credits a {
+  color: #f0d29c;
+}
+.credits ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+.credits .credit-files {
+  font-size: 12px;
+  opacity: 0.85;
+}
+.diag .profile-status:empty {
+  position: absolute;
+}
 .loading,
 .error {
   position: absolute;
@@ -698,6 +836,10 @@ const resetStats = (): void => {
   padding: 12px 18px;
   background: rgb(0 0 0 / 70%);
   border-radius: 6px;
+}
+.loading:empty {
+  padding: 0;
+  background: none;
 }
 .error {
   color: #ffd7c2;

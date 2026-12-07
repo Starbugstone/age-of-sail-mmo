@@ -1,0 +1,125 @@
+{
+  "regionId": "lab-region",
+  "bounds": {
+    "minX": -4000,
+    "maxX": 4000,
+    "minZ": -4000,
+    "maxZ": 4000
+  },
+  "chunkSize": 500,
+  "cellsPerChunk": 64,
+  "spawn": {
+    "pos": {
+      "x": 0,
+      "z": -1470
+    },
+    "headingRad": 0.35
+  },
+  "places": [
+    {
+      "id": "wild-shore",
+      "kind": "bay",
+      "name": "Cala Velastra",
+      "pos": {
+        "x": 125,
+        "z": 190
+      }
+    },
+    {
+      "id": "cape",
+      "kind": "cape",
+      "name": "Capo dei Franti",
+      "pos": {
+        "x": 1240,
+        "z": 180
+      }
+    },
+    {
+      "id": "sparrow",
+      "kind": "island",
+      "name": "Scoglio del Passero",
+      "pos": {
+        "x": -1440,
+        "z": -3290
+      }
+    },
+    {
+      "id": "sister",
+      "kind": "island",
+      "name": "Sorella Grigia",
+      "pos": {
+        "x": 2380,
+        "z": -1390
+      }
+    },
+    {
+      "id": "ridge",
+      "kind": "landmark",
+      "name": "Serra d’Albèra",
+      "pos": {
+        "x": 950,
+        "z": 2520
+      }
+    }
+  ],
+  "placement": {
+    "seed": 76853,
+    "pine": {
+      "attempts": 88,
+      "minHeight": 6,
+      "maxHeight": 460,
+      "maxSlope": 0.83
+    },
+    "cypress": {
+      "attempts": 31,
+      "minHeight": 9,
+      "maxHeight": 310,
+      "maxSlope": 0.71
+    },
+    "macchia": {
+      "attempts": 350,
+      "minHeight": 3,
+      "maxHeight": 540,
+      "maxSlope": 1.15
+    },
+    "talus": {
+      "attempts": 440,
+      "minHeight": -3.2,
+      "maxHeight": 62,
+      "maxSlope": 2.8
+    }
+  },
+  "horizon": [
+    {
+      "bearing": 238,
+      "arc": 113,
+      "distance": 6000,
+      "height": 375,
+      "seed": 1003
+    },
+    {
+      "bearing": 266,
+      "arc": 155,
+      "distance": 8150,
+      "height": 770,
+      "seed": 2313
+    },
+    {
+      "bearing": 34,
+      "arc": 144,
+      "distance": 7800,
+      "height": 920,
+      "seed": 5643
+    },
+    {
+      "bearing": 144,
+      "arc": 70,
+      "distance": 7300,
+      "height": 310,
+      "seed": 8041
+    }
+  ],
+  "version": 1,
+  "tiles": "tiles.bin",
+  "chart": "chart.json"
+}

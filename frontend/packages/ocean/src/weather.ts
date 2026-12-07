@@ -1,0 +1,72 @@
+import { angleDelta, clamp, type EnvironmentState, type WeatherState } from '@aos/contracts';
+import defaults from '@shared/data/ocean/weather.json';
+import { Spectrum } from './waves';
+
+const keys = Object.keys(defaults.presets.calm) as (keyof WeatherState)[];
+
+/** A revision blends fixed world-space modes at the same epoch. Changing wind never rotates an
+ * existing wave through the hull. A second change begins at the current interpolated spectrum. */
+export class MarineClimate {
+  readonly waves = new Spectrum();
+  readonly weather: { -readonly [K in keyof WeatherState]: WeatherState[K] };
+  windFromRad: number;
+  windSpeedMs: number;
+  private fromAngle = 0;
+  private fromSpeed = 0;
+  private readonly target = new Spectrum();
+  private startA: number[] = [];
+  private startPhase: number[] = [];
+  private from: WeatherState;
+  private to: WeatherState;
+  private start = 0;
+  private duration = 0;
+  private time = 0;
+  private env: EnvironmentState;
+  private seed: number;
+
+  constructor(initial: EnvironmentState, seed = defaults.seed) {
+    this.seed = seed;
+    this.windFromRad = initial.wind.fromRad;
+    this.windSpeedMs = initial.wind.speedMs;
+    this.env = initial;
+    this.to = this.from = defaults.presets[initial.seaState];
+    this.weather = { ...this.to };
+    this.waves.configure(this.to, initial.wind, seed);
+  }
+  set(env: EnvironmentState, immediate = false, seed = this.seed, effectiveSec = this.time): void {
+    const changed =
+      this.seed !== seed ||
+      env.seaState !== this.env.seaState ||
+      env.wind.fromRad !== this.env.wind.fromRad ||
+      env.wind.speedMs !== this.env.wind.speedMs;
+    this.env = env;
+    this.seed = seed;
+    if (!changed) return;
+    this.fromAngle = this.windFromRad;
+    this.fromSpeed = this.windSpeedMs;
+    this.from = { ...this.weather };
+    this.to = defaults.presets[env.seaState];
+    this.target.configure(this.to, env.wind, seed);
+    this.startA = this.waves.a.slice();
+    this.startPhase = this.waves.k.slice();
+    this.start = effectiveSec;
+    this.duration = defaults.transitionSec;
+    const now = this.time;
+    this.advance(immediate ? this.start + this.duration : now);
+    this.time = now;
+  }
+  advance(t: number): void {
+    this.time = t;
+    if (!this.duration) return;
+    const u = clamp((t - this.start) / this.duration, 0, 1),
+      f = u * u * (3 - 2 * u);
+    this.windFromRad = this.fromAngle + angleDelta(this.fromAngle, this.env.wind.fromRad) * f;
+    this.windSpeedMs = this.fromSpeed + (this.env.wind.speedMs - this.fromSpeed) * f;
+    for (const key of keys) this.weather[key] = this.from[key] + (this.to[key] - this.from[key]) * f;
+    for (let i = 0; i < this.startA.length; i++) {
+      this.waves.a[i] = this.startA[i]! + (this.target.a[i]! - this.startA[i]!) * f;
+      if (i % 4 === 3) this.waves.k[i] = this.startPhase[i]! + angleDelta(this.startPhase[i]!, this.target.k[i]!) * f;
+    }
+    if (u === 1) this.duration = 0;
+  }
+}

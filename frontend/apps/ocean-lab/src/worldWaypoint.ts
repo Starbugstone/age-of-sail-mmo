@@ -6,20 +6,32 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Plane } from '@babylonjs/core/Maths/math.plane';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Viewport } from '@babylonjs/core/Maths/math.viewport';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { clamp, type ChartPlace, type Vec2, type WaveSampler, type WorldQuery } from '@aos/contracts';
+import { clamp, type ChartPlace, type Vec2, type WaveSampler, type WorldQuery, type WorldSystem } from '@aos/contracts';
 import { nauticalDistance, waypointTitle } from './navigationPresentation';
 import './worldWaypoint.css';
 
 const WATER_PLANE = new Plane(0, 1, 0, 0);
 
-export function pickMeanSeaLevel(scene: Scene, camera: Camera, x: number, y: number): Vec2 | null {
+export function pickMeanSeaLevel(
+  scene: Scene,
+  camera: Camera,
+  x: number,
+  y: number,
+  world: WorldSystem,
+  isShipMesh: (mesh: AbstractMesh) => boolean,
+): Vec2 | 'obstructed' | null {
   const ray = scene.createPickingRay(x, y, null, camera);
   const distance = ray.intersectsPlane(WATER_PLANE);
   if (distance === null) return null;
-  return { x: ray.origin.x + distance * ray.direction.x, z: ray.origin.z + distance * ray.direction.z };
+  const water = { x: ray.origin.x + distance * ray.direction.x, y: 0, z: ray.origin.z + distance * ray.direction.z };
+  if (world.terrainOccludes(ray.origin, water)) return 'obstructed';
+  const hit = scene.pickWithRay(ray, (mesh) => mesh.isEnabled() && mesh.isVisible && isShipMesh(mesh));
+  if (hit?.hit && hit.distance < distance) return 'obstructed';
+  return { x: water.x, z: water.z };
 }
 
 const MAX_MARKS = 36;

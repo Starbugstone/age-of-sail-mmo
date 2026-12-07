@@ -12,11 +12,13 @@ import type {
   ShipPose,
   ShipVisualSpec,
   Vec2,
+  Vec3,
   WaveSampler,
   WorldQuery,
 } from './model';
 
 export interface FrameContext {
+  readonly reducedMotion?: boolean;
   /** Render-frame delta, seconds, already clamped by the app (max 0.1 s). */
   readonly dtSec: number;
   readonly timeSec: number;
@@ -99,6 +101,8 @@ export interface WorldSystem extends LabSystem {
   readonly query: WorldQuery;
   readonly chart: ChartData;
   readonly shore: ShoreInfo | null;
+  /** Does the displaced terrain cross the segment from the camera to mean sea level? */
+  terrainOccludes(from: Vec3, to: Vec3): boolean;
   /** Suggested spawn point and heading for the player ship. */
   readonly spawn: { readonly pos: Vec2; readonly headingRad: number };
 }

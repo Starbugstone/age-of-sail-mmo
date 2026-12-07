@@ -12,8 +12,6 @@ const props = defineProps<{
   labels?: boolean;
   grid?: boolean;
   pannable?: boolean;
-  /** Redraw counter: repaint on a HUD tick or when the canvas size changes. */
-  tick: number;
   label: string;
 }>();
 
@@ -24,43 +22,60 @@ const emit = defineEmits<{
 }>();
 const canvas = ref<HTMLCanvasElement | null>(null);
 const target = ref({ x: 0, y: 0 });
-let paintedView = props.view;
 let observer: ResizeObserver | null = null;
+let repaint = 0;
 let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
+let suppressClick = false;
 
 function paint(): void {
   const el = canvas.value;
   const ctx = el?.getContext('2d');
   if (!el || !ctx) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.round(el.clientWidth * dpr);
-  const h = Math.round(el.clientHeight * dpr);
-  if (!w || !h) return;
+  const { width, height } = el.getBoundingClientRect();
+  if (!width || !height) return;
+  const w = Math.max(1, Math.round(width * dpr));
+  const h = Math.max(1, Math.round(height * dpr));
   if (el.width !== w || el.height !== h) {
     el.width = w;
     el.height = h;
   }
-  paintedView = props.view;
-  drawChart(ctx, props.chart, paintedView, props.markers, {
-    dpr,
+  drawChart(ctx, props.chart, props.view, props.markers, {
+    width,
+    height,
     labels: props.labels ?? true,
     grid: props.grid ?? false,
     ...(props.route ? { route: props.route } : {}),
   });
 }
 
+function schedulePaint(): void {
+  if (repaint) return;
+  repaint = requestAnimationFrame(() => {
+    repaint = 0;
+    paint();
+  });
+}
+
 function pick(x: number, y: number, box: DOMRect): void {
-  emit('pick', canvasToWorld(x, y, paintedView, box.width, box.height));
+  // Input may arrive after the view changes and before its scheduled paint.
+  emit('pick', canvasToWorld(x, y, props.view, box.width, box.height));
 }
 
 function pointerDown(event: PointerEvent): void {
-  if (!event.isPrimary || event.button !== 0 || !props.pannable || !canvas.value) return;
+  if (!event.isPrimary || event.button !== 0) return;
+  suppressClick = false;
+  if (!props.pannable || !canvas.value) return;
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   canvas.value.setPointerCapture(event.pointerId);
 }
 
 function pointerMove(event: PointerEvent): void {
   if (drag?.id !== event.pointerId || !canvas.value) return;
+  if (event.buttons === 0) {
+    endDrag(event);
+    return;
+  }
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
@@ -69,14 +84,15 @@ function pointerMove(event: PointerEvent): void {
   Object.assign(drag, { x: event.clientX, y: event.clientY, moved: true });
 }
 
-function pointerCancel(): void {
+function endDrag(event: PointerEvent): void {
+  if (drag?.id !== event.pointerId) return;
+  suppressClick = drag.moved;
   drag = null;
 }
 
 function click(event: MouseEvent): void {
   const box = canvas.value?.getBoundingClientRect();
-  if (event.detail > 0 && box && !drag?.moved) pick(event.clientX - box.left, event.clientY - box.top, box);
-  drag = null;
+  if (event.detail > 0 && box && !suppressClick) pick(event.clientX - box.left, event.clientY - box.top, box);
 }
 
 function wheel(event: WheelEvent): void {
@@ -117,11 +133,15 @@ function keydown(event: KeyboardEvent): void {
 }
 
 onMounted(() => {
-  observer = new ResizeObserver(paint);
+  observer = new ResizeObserver(schedulePaint);
   if (canvas.value) observer.observe(canvas.value);
+  schedulePaint();
 });
-onBeforeUnmount(() => observer?.disconnect());
-watch(() => props.tick, paint);
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  cancelAnimationFrame(repaint);
+});
+watch(() => [props.view, props.chart, props.markers, props.route, props.labels, props.grid], schedulePaint);
 </script>
 
 <template>
@@ -136,7 +156,9 @@ watch(() => props.tick, paint);
       @click="click"
       @pointerdown="pointerDown"
       @pointermove="pointerMove"
-      @pointercancel="pointerCancel"
+      @pointerup="endDrag"
+      @pointercancel="endDrag"
+      @lostpointercapture="endDrag"
       @wheel="wheel"
       @keydown="keydown"
       @blur="target = { x: 0, y: 0 }"
@@ -158,6 +180,7 @@ watch(() => props.tick, paint);
   height: 100%;
   display: block;
   cursor: crosshair;
+  border-radius: var(--chart-radius, 0);
 }
 .chart-canvas.pannable {
   touch-action: none;

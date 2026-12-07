@@ -1,33 +1,82 @@
 import { describe, expect, it } from 'vitest';
-import { headingToVector } from '@aos/contracts';
-import { HULLS } from '@aos/sailing-model';
-import { polarNoGoHalfAngle, steerToWaypoint } from './autopilot';
+import { headingToVector, type ShipMotionState } from '@aos/contracts';
+import { FIXED_STEP_SEC, HULLS, polarFactor, stepShip } from '@aos/sailing-model';
+import { bestUpwindAngle, closeHauledCourse, polarNoGoHalfAngle, steerToWaypoint } from './autopilot';
+
+const rad = (deg: number): number => (deg * Math.PI) / 180;
+const origin = { x: 0, z: 0 };
+const hull = HULLS['hero-merchant']!;
+const angle = bestUpwindAngle(hull);
+const wind = { fromRad: 0, speedMs: 8 };
 
 describe('waypoint autopilot', () => {
-  const noGo = polarNoGoHalfAngle(HULLS['hero-merchant']!.polar);
-  const wind = { fromRad: 0, speedMs: 8 }; // from the north
-
-  it('steers towards a reachable waypoint', () => {
-    const cmd = steerToWaypoint({ x: 0, z: 0 }, Math.PI, 0, { x: 1000, z: 0 }, wind, noGo); // heading S, target E
+  it('steers to port from south to east for a reachable waypoint', () => {
+    const cmd = steerToWaypoint(origin, Math.PI, 0, { x: 1000, z: 0 }, wind, angle);
     expect(cmd.mustTack).toBe(false);
-    expect(cmd.rudder).toBeLessThan(0); // turn to port (left) from south to east
+    expect(cmd.rudder).toBeLessThan(0);
   });
 
-  it('holds the edge of the no-go zone when the waypoint is dead upwind', () => {
-    const cmd = steerToWaypoint({ x: 0, z: 0 }, 1.2, 0, { x: 0, z: 2000 }, wind, noGo);
+  it('tacks for a sailable bearing that has poorer upwind progress', () => {
+    const noGo = polarNoGoHalfAngle(hull.polar);
+    const bearing = rad(45);
+    expect(noGo).toBeCloseTo(rad(36));
+    expect(polarFactor(hull, bearing)).toBeGreaterThan(0);
+    const cmd = steerToWaypoint(origin, rad(70), 0, headingToVector(bearing), wind, angle);
     expect(cmd.mustTack).toBe(true);
-    expect(Math.abs(cmd.courseRad - wind.fromRad)).toBeGreaterThanOrEqual(noGo);
+    expect(cmd.courseRad).toBeGreaterThan(bearing);
+    expect(polarFactor(hull, cmd.courseRad) * Math.cos(cmd.courseRad)).toBeGreaterThan(
+      polarFactor(hull, bearing) * Math.cos(bearing),
+    );
   });
 
-  it('uses the zero-speed part of the hull polar and tacks at the exact edge', () => {
-    expect(noGo).toBeCloseTo((35 * Math.PI) / 180);
-    const edge = headingToVector(noGo);
-    const outside = headingToVector(noGo + 0.001);
-    expect(steerToWaypoint({ x: 0, z: 0 }, 0, 0, edge, wind, noGo).mustTack).toBe(true);
-    expect(steerToWaypoint({ x: 0, z: 0 }, 0, 0, outside, wind, noGo).mustTack).toBe(false);
+  it('wraps both close-hauled courses through north', () => {
+    expect(closeHauledCourse(rad(355), rad(55), 1)).toBeCloseTo(rad(50));
+    expect(closeHauledCourse(rad(5), rad(55), -1)).toBeCloseTo(rad(310));
   });
 
   it('reports arrival', () => {
-    expect(steerToWaypoint({ x: 0, z: 0 }, 0, 0, { x: 10, z: 10 }, wind, noGo).arrived).toBe(true);
+    expect(steerToWaypoint(origin, 0, 0, { x: 10, z: 10 }, wind, angle).arrived).toBe(true);
+  });
+
+  describe.each([0, 355])('full sail in wind from %i°', (from) => {
+    it.each([0, 10, 20, 36, 45, 50])('reaches a 3 km waypoint %i° off the wind on both tacks', (offset) => {
+      for (const side of [-1, 1] as const) {
+        const wind = { fromRad: rad(from), speedMs: 8 };
+        const target = headingToVector(wind.fromRad + rad(offset) * side);
+        const waypoint = { x: target.x * 3000, z: target.z * 3000 };
+        let ship: ShipMotionState = {
+          pos: origin,
+          headingRad: closeHauledCourse(wind.fromRad, angle, side),
+          speedMs: 0,
+          yawRateRadS: 0,
+          sails: 'full',
+          sailFill: 0,
+          grounded: false,
+        };
+        let arrived = false;
+        for (let t = 0; t < 4000; t += FIXED_STEP_SEC) {
+          const command = steerToWaypoint(ship.pos, ship.headingRad, ship.yawRateRadS, waypoint, wind, angle);
+          if (command.arrived) {
+            arrived = true;
+            break;
+          }
+          ship = stepShip(
+            ship,
+            { rudder: command.rudder, sails: 'full' },
+            {
+              hull,
+              wind,
+              loadFraction: 0.5,
+              seaState: 'breeze',
+            },
+            FIXED_STEP_SEC,
+          );
+        }
+        expect(
+          arrived,
+          `tack ${side}: stopped ${Math.hypot(ship.pos.x - waypoint.x, ship.pos.z - waypoint.z)} m away`,
+        ).toBe(true);
+      }
+    });
   });
 });

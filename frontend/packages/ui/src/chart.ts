@@ -1,8 +1,9 @@
 /**
  * Canvas renderer for the nautical chart (minimap and full chart view).
- * Portolan-inspired but readable: parchment sea, ink coastline, text labels, patterned shallows.
+ * Portolan-inspired but readable: washed sea, ink coastline, text labels, patterned shallows.
  */
 import type { Bounds2, ChartData, Vec2 } from '@aos/contracts';
+
 import { worldToCanvas, type ChartView } from './chartView';
 import { canvasBearingRotation } from './navigation';
 
@@ -14,23 +15,31 @@ export interface ChartMarker {
 }
 
 export const CHART_COLOURS = {
-  sea: '#b8cbbd',
-  seaDeep: '#C9BC98',
-  land: '#d3b88a',
+  sea: '#98B4B0',
+  seaDeep: '#6E9296',
+  land: '#E1C798',
   ink: '#3B2A1A',
-  shallows: '#52786d',
+  shallows: '#D7D1AD',
+  soundingInk: '#52786D',
   player: '#173E59',
   route: '#7A4A1E',
 } as const;
 
-function ring(ctx: CanvasRenderingContext2D, pts: ReadonlyArray<Vec2>, view: ChartView, w: number, h: number): void {
-  ctx.beginPath();
-  pts.forEach((p, i) => {
-    const c = worldToCanvas(p, view, w, h);
-    if (i === 0) ctx.moveTo(c.x, c.y);
-    else ctx.lineTo(c.x, c.y);
-  });
-  ctx.closePath();
+const engraved = new WeakMap<ReadonlyArray<ReadonlyArray<Vec2>>, Path2D>();
+
+function plate(rings: ReadonlyArray<ReadonlyArray<Vec2>>): Path2D {
+  let path = engraved.get(rings);
+  if (!path) {
+    path = new Path2D();
+    for (const ring of rings) {
+      if (!ring.length) continue;
+      path.moveTo(ring[0]!.x, ring[0]!.z);
+      for (let i = 1; i < ring.length; i++) path.lineTo(ring[i]!.x, ring[i]!.z);
+      path.closePath();
+    }
+    engraved.set(rings, path);
+  }
+  return path;
 }
 
 export function drawChart(
@@ -38,35 +47,51 @@ export function drawChart(
   chart: ChartData,
   view: ChartView,
   markers: ReadonlyArray<ChartMarker>,
-  opts: { labels: boolean; grid: boolean; route?: ReadonlyArray<Vec2>; dpr?: number },
+  opts: { width: number; height: number; labels: boolean; grid: boolean; route?: ReadonlyArray<Vec2> },
 ): void {
-  const dpr = opts.dpr ?? 1;
-  const w = ctx.canvas.width / dpr;
-  const h = ctx.canvas.height / dpr;
+  const { width: w, height: h } = opts;
   ctx.save();
-  ctx.scale(dpr, dpr);
+  ctx.scale(ctx.canvas.width / w, ctx.canvas.height / h);
   ctx.fillStyle = CHART_COLOURS.sea;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.setLineDash([3, 3]);
-  ctx.strokeStyle = CHART_COLOURS.shallows;
-  ctx.lineWidth = 1;
-  for (const s of chart.shallows) {
-    ring(ctx, s, view, w, h);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-
-  ctx.fillStyle = CHART_COLOURS.land;
-  ctx.strokeStyle = CHART_COLOURS.ink;
-  ctx.lineWidth = Math.max(1, w / 300);
-  for (const c of chart.coastlines) {
-    ring(ctx, c, view, w, h);
-    ctx.fill();
-    ctx.stroke();
-  }
-
   if (opts.grid) drawGrid(ctx, chart.bounds, view, w, h);
+
+  const scale = w / view.spanM;
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(scale, -scale);
+  ctx.rotate(view.rotationRad);
+  ctx.translate(-view.center.x, -view.center.z);
+  const shore = plate(chart.coastlines);
+  const soundings = plate(chart.shallows);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = CHART_COLOURS.seaDeep;
+  ctx.lineWidth = 5 / scale;
+  ctx.stroke(soundings);
+  ctx.fillStyle = CHART_COLOURS.shallows;
+  ctx.fill(soundings, 'evenodd');
+  ctx.setLineDash([1.3 / scale, 2.4 / scale]);
+  ctx.strokeStyle = CHART_COLOURS.soundingInk;
+  ctx.lineWidth = 1.5 / scale;
+  ctx.stroke(soundings);
+  ctx.setLineDash([]);
+  ctx.fillStyle = CHART_COLOURS.land;
+  ctx.fill(shore, 'evenodd');
+  if (chart.relief) {
+    ctx.fillStyle = 'rgba(151,115,70,.15)';
+    ctx.strokeStyle = 'rgba(113,81,56,.32)';
+    ctx.lineWidth = 0.65 / scale;
+    for (const level of chart.relief) {
+      const path = plate(level.rings);
+      ctx.fill(path, 'evenodd');
+      ctx.stroke(path);
+    }
+  }
+  ctx.strokeStyle = CHART_COLOURS.ink;
+  ctx.lineWidth = Math.max(0.85, w / 820) / scale;
+  ctx.stroke(shore);
+  ctx.restore();
 
   if (opts.route && opts.route.length > 1) {
     ctx.setLineDash([6, 5]);
@@ -86,10 +111,11 @@ export function drawChart(
     ctx.fillStyle = CHART_COLOURS.ink;
     ctx.font = `italic ${Math.max(11, Math.round(w / 55))}px Georgia, 'Times New Roman', serif`;
     ctx.textAlign = 'center';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#e9ddbf';
     for (const place of chart.places) {
       const c = worldToCanvas(place.pos, view, w, h);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(242,226,189,.9)';
+      ctx.lineJoin = 'round';
       ctx.strokeText(place.name, c.x, c.y);
       ctx.fillText(place.name, c.x, c.y);
     }
@@ -100,8 +126,45 @@ export function drawChart(
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, b: Bounds2, view: ChartView, w: number, h: number): void {
+  // Rhumb bearings radiate from a fixed windrose on the sheet, beneath the coast ink.
+  const hub = worldToCanvas({ x: b.minX + (b.maxX - b.minX) * 0.12, z: b.minZ + (b.maxZ - b.minZ) * 0.21 }, view, w, h);
+  const reach = Math.hypot(w, h);
+  ctx.strokeStyle = 'rgba(104,76,45,.22)';
+  ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const bearing = (i * Math.PI) / 8 - view.rotationRad;
+    ctx.moveTo(hub.x, hub.y);
+    ctx.lineTo(hub.x + Math.sin(bearing) * reach, hub.y - Math.cos(bearing) * reach);
+  }
+  ctx.stroke();
+  const arm = Math.max(9, w / 46);
+  ctx.save();
+  ctx.translate(hub.x, hub.y);
+  ctx.rotate(-view.rotationRad);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = CHART_COLOURS.ink;
+  ctx.beginPath();
+  ctx.arc(0, 0, arm * 0.61, 0, 2 * Math.PI);
+  ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    const length = i % 2 ? arm * 0.55 : arm;
+    ctx.fillStyle = i % 2 ? '#B88850' : '#62482D';
+    ctx.beginPath();
+    ctx.moveTo(0, -length);
+    ctx.lineTo(arm * 0.15, 0);
+    ctx.lineTo(0, arm * 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.rotate(Math.PI / 4);
+  }
+  ctx.fillStyle = CHART_COLOURS.ink;
+  ctx.font = `bold ${Math.max(11, w / 65)}px Georgia, serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('N', 0, -arm - 4);
+  ctx.restore();
   const step = 1000;
-  ctx.strokeStyle = 'rgba(59,42,26,0.18)';
+  ctx.strokeStyle = 'rgba(59,42,26,0.10)';
   ctx.lineWidth = 1;
   for (let x = Math.ceil(b.minX / step) * step; x <= b.maxX; x += step) {
     const a = worldToCanvas({ x, z: b.minZ }, view, w, h);

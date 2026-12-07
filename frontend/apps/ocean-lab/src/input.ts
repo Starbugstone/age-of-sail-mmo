@@ -8,15 +8,23 @@ const SAIL_KEYS = new Map([
   ['KeyS', -1],
   ['ArrowDown', -1],
 ]);
-const ACTION_KEYS = {
-  KeyM: 'chart',
-  F3: 'diagnostics',
-  Backquote: 'diagnostics',
-  Slash: 'help',
-  KeyR: 'reset',
-  Escape: 'escape',
-} as const;
-type Action = (typeof ACTION_KEYS)[keyof typeof ACTION_KEYS];
+type Action = 'chart' | 'diagnostics' | 'help' | 'reset' | 'escape';
+const ACTION_KEYS = new Map<string, Action>([
+  ['KeyM', 'chart'],
+  ['F3', 'diagnostics'],
+  ['Backquote', 'diagnostics'],
+  ['KeyR', 'reset'],
+  ['Escape', 'escape'],
+]);
+
+export function helmAction({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): Action | undefined {
+  if (key === '?') return 'help';
+  return ACTION_KEYS.get(code);
+}
+
+export function isFormControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('input, select, textarea, [contenteditable]') !== null;
+}
 
 export function adjacentSailPlan(sails: SailPlan, step: number): SailPlan {
   return SAIL_ORDER[Math.max(0, Math.min(SAIL_ORDER.length - 1, SAIL_ORDER.indexOf(sails) + step))] ?? sails;
@@ -39,12 +47,10 @@ export class HelmKeyboard {
       'keydown',
       (event) => {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-        const editing =
-          event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]');
-        if (editing && event.code !== 'Escape') return;
-        const action = ACTION_KEYS[event.code as keyof typeof ACTION_KEYS];
+        if (isFormControl(event.target)) return;
+        const action = helmAction(event);
         if (action) {
-          if (action === 'reset' && !acceptsHelm()) return;
+          if ((action === 'reset' || action === 'escape') && !acceptsHelm()) return;
           event.preventDefault();
           if (!event.repeat) onAction(action);
           return;
