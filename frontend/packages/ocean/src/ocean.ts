@@ -28,6 +28,8 @@ export interface OceanOptions {
 export interface LabOcean extends OceanSystem {
   advance(timeSec: number): void;
   resetWakes(): void;
+  /** Read-only wake history of one source (or all) at lab time t, for the lab's verification hook. */
+  wakeStats(timeSec: number, source?: WakeSource): { samples: number; oldestAgeSec: number | null };
   setFallbackShore(query: WorldQuery): void;
 }
 export function createOcean(scene: Scene, { environment: env }: OceanOptions): LabOcean {
@@ -115,6 +117,9 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     },
     resetWakes() {
       wakes.reset();
+    },
+    wakeStats(timeSec, source) {
+      return wakes.stats(timeSec, source);
     },
     setEnvironment(next) {
       climate.set(next);

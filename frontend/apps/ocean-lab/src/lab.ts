@@ -10,6 +10,7 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import {
   clamp,
+  msToKnots,
   type Bounds2,
   type BuoyancyLayout,
   type EnvironmentState,
@@ -19,6 +20,7 @@ import {
   type ShipMotionState,
   type ShipPose,
   type Vec2,
+  type WakeSource,
 } from '@aos/contracts';
 import { createSeaAudio, type AudioBus, type SoundConditions } from '@aos/audio';
 import { createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
@@ -37,6 +39,7 @@ import { ARRIVAL_RADIUS_M, bestUpwindAngle, polarNoGoHalfAngle, steerToWaypoint 
 import { CameraRig } from './cameraRig';
 import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats';
 import { bindWaterClick, HelmKeyboard } from './input';
+import { inspectShipVisual, type LabInspection } from './inspect';
 import { hasHudModal, type LabState } from './state';
 import { TrafficFleet } from './traffic';
 import { degToRad, type LabStartParams } from './testParams';
@@ -67,6 +70,8 @@ export interface CameraInfo {
   readonly reducedMotion: boolean;
   readonly radiusM: number;
   readonly betaRad: number;
+  /** Height of the camera's look-at point: lift for the zoom plus the damped share of the ship's heave. */
+  readonly targetY: number;
 }
 
 export interface SceneResources {
@@ -116,6 +121,8 @@ export interface LabHandle {
   readonly draftM: number;
   camera(): CameraInfo;
   renderInfo(): RenderInfo;
+  /** Read-only render state for the verification recipes (see inspect.ts). */
+  inspect(): LabInspection;
 }
 
 export async function startLab(
@@ -237,13 +244,14 @@ export async function startLab(
   };
 
   let wakeMotion = initial;
-  const unregisterWake = ocean.addWakeSource({
+  const playerWake: WakeSource = {
     position: () => wakeMotion.pos,
     headingRad: () => wakeMotion.headingRad,
     speedMs: () => wakeMotion.speedMs,
     lengthM: ship.spec.lengthM,
     beamM: ship.spec.beamM,
-  });
+  };
+  const unregisterWake = ocean.addWakeSource(playerWake);
 
   const helm = new HelmKeyboard(
     window,
@@ -655,6 +663,33 @@ export async function startLab(
         reducedMotion: rig.reducedMotion,
         radiusM: rig.camera.radius,
         betaRad: rig.camera.beta,
+        targetY: rig.camera.target.y,
+      };
+    },
+    inspect() {
+      const climate = environment.optics.climate;
+      const cam = rig.camera.globalPosition,
+        root = ship.root.position;
+      const rain = scene.getMeshByName('rain');
+      return {
+        weather: {
+          ...climate.weather,
+          windFromDeg: (climate.windFromRad * 180) / Math.PI,
+          windKn: msToKnots(climate.windSpeedMs),
+        },
+        ship: {
+          ...inspectShipVisual(ship.root),
+          heaveM: lastPose?.heaveM ?? 0,
+          pitchDeg: ((lastPose?.pitchRad ?? 0) * 180) / Math.PI,
+          rollDeg: ((lastPose?.rollRad ?? 0) * 180) / Math.PI,
+          cameraDistanceM: Math.hypot(cam.x - root.x, cam.y - root.y, cam.z - root.z),
+        },
+        effects: {
+          rain: rain ? rain.isEnabled(false) : null,
+          spray: scene.meshes.filter((m) => m.name === 'spray' && m.isEnabled(false)).length,
+        },
+        wake: ocean.wakeStats(timeSec, playerWake),
+        traffic: traffic.inspect(),
       };
     },
     renderInfo() {

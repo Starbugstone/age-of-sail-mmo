@@ -13,7 +13,14 @@ dirty=$(git status --porcelain | head -1)
 ok "checkout $ROOT @ $(git rev-parse --short HEAD)${dirty:+ (uncommitted changes)}"
 ok "project $COMPOSE_PROJECT_NAME, port $LAB_PORT"
 [ -f .docker/.env ] && ok ".docker/.env present" || bad ".docker/.env missing: run make init (lab-up.sh does)"
-[ -d frontend/node_modules ] && ok "frontend/node_modules present" || bad "frontend/node_modules missing: lab-up.sh installs it"
+if [ ! -d frontend/node_modules ]; then
+  bad "frontend/node_modules missing: lab-up.sh installs it"
+elif node_modules_stale; then
+  bad "frontend/node_modules older than package-lock.json (a merge changed dependencies): rerun lab-up.sh"
+else
+  ok "frontend/node_modules present and current"
+fi
+windows_reserved_port "$LAB_PORT" && bad "LAB_PORT=$LAB_PORT is in a Windows-excluded TCP range"
 
 container=$("${DC[@]}" --profile lab ps -q ocean-lab 2>/dev/null | cut -c1-12)
 if [ -z "$container" ]; then

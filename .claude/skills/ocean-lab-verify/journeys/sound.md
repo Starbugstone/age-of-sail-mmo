@@ -1,6 +1,6 @@
-# Journey: sound recordings, fallback and credits
+# Journey: sound recordings, gesture start, buses, mute, fallback and credits
 
-**Run:** `$S/run.sh journeys -g sound` (about 15–30 s).
+**Run:** `$S/run.sh journeys -g 'sound|audio'` (about 1–2 min).
 **Unit side:** `npm test` runs `apps/ocean-lab/src/audioAssets.test.ts` (files on disk = manifest, all
 credited in `docs/provenance/audio.md`, total < 4 MB) and `packages/audio/src/levels.test.ts` (mix).
 
@@ -11,7 +11,21 @@ credited in `docs/provenance/audio.md`, total < 4 MB) and `packages/audio/src/le
 | 3 | Focus `diag-ambient`, press ArrowLeft (a real key gesture) | `__aosLab.audio.recordings` = `ready`, `loaded` = manifest length, ambient bus 0.95 |
 | 4 | Open Help and click Sound credits | dialog `sound-credits` lists every file name and one Freesound link per source; Close and Escape return focus to Sound credits in Help |
 
-Headless Chromium has no audio device, so this proves loading, decoding and wiring, not the mix.
+**Output** (`-g audio`, `journeys-sea.spec.ts`): an init script wraps `AudioContext` and taps every
+node the app connects to the speakers with an `AnalyserNode` (test-side; no app hook).
+
+| # | Action | Expected |
+| --- | --- | --- |
+| 1 | Open `/?quality=low&diag=1&sea=rough&windKn=20`, 10 frames, no input | no `AudioContext` created; `audio.recordings` = `off` |
+| 2 | Focus `diag-ambient`, press ArrowLeft (a canvas click would also set a waypoint) | exactly one `AudioContext`, `running`; recordings `ready`; output RMS > 0.002 |
+| 3 | Open Help, click "Sound on" | button reads "Sound off", `aria-pressed=true`, `audio.muted`; RMS < 0.0005 |
+| 4 | Click "Sound off", Escape closes Help | audible again |
+| 5 | `diag-ambient` and `diag-effects` to 0 (real input) | state 0/0; RMS < 0.0005; ambient back to 1 → audible |
+
+Calibration: (2026-12-07) with `setMuted` no longer touching the master gain, step 3 failed (muted RMS 0.046). Passes on the real code.
+
+Chromium's headless audio runs without a device (the context reaches `running` and renders), so
+this proves loading, decoding, gesture start and the gain graph, not how the mix sounds.
 Listening checks (by a person): loop seams, relative levels across calm/breeze/rough/storm, gull and
 thunder frequency, creak and canvas variety.
 
