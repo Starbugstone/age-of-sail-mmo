@@ -49,6 +49,7 @@ not an agent's. Prefer `make lab-preview` (production build) for anything you me
 | Boot, URL start params, hook validation (app) | [journeys/boot.md](journeys/boot.md) | `smoke` + `journeys -g boot`: ready, no console error, every param applied, bad params warn, control throws RangeError | `apps/ocean-lab/src/testParams.ts`, `main.ts` |
 | Helm: sails, gather way, turn (sailing-model, app input) | [journeys/helm.md](journeys/helm.md) | real W/D/S keys: "Full sail", speed > 1 kn, heading turns clockwise > 3°, slows when furled | `packages/sailing-model`, `apps/ocean-lab/src/input.ts` |
 | Approach land, shoal warning, grounding (world, sailing-model) | [journeys/approach-land.md](journeys/approach-land.md) | "Shoal water ahead" before grounding; never at elevation > -draft; `grounded`, 0 kn, "Aground" text; sails clear after turning | `packages/world` (`elevationAt`), `sailing-model/src/model.ts` |
+| Hull contact, traffic and cargo | [approach-land](journeys/approach-land.md), [ship physics](../../../docs/ship-physics.md) | `journeys -g 'shallow water\|traffic contact\|traffic uses'` checks slowdown, moving NPC contact and NPC waterlines; `capture -g 'loaded waterlines\|ship physics comparison'` saves labelled sheets and load trials | `packages/sailing-model/src/contact.ts`, `packages/ocean/src/buoyancy.ts` |
 | Waypoints from minimap and chart (ui, app) | [journeys/waypoints.md](journeys/waypoints.md) | real clicks map to the right world point; player marker pixels on both maps; autopilot closes distance | `apps/ocean-lab/src/LabHud.vue`, `packages/ui/src/chart.ts` |
 | Quality presets keep motion identical (all) | [journeys/quality-determinism.md](journeys/quality-determinism.md) | same pose after the same stepped time under low / high→medium / medium→high; render width differs | `apps/ocean-lab/src/lab.ts` (`applyQuality`) |
 | Reduced motion (app, ocean, ships) | [journeys/reduced-motion.md](journeys/reduced-motion.md) | OS preference, URL override and diagnostics toggle reach the camera rig and HUD | `apps/ocean-lab/src/cameraRig.ts` |
@@ -79,7 +80,8 @@ panel and as console warnings):
 | `windFrom`, `windKn` | 0–360 °, 0–50 kn | wind direction (from) and speed |
 | `x`, `z`, `heading` | metres, 0–360 ° | ship pose (not navigable water → spawn + warning) |
 | `sails` | `furled\|reefed\|full` | sail plan |
-| `load` | 0–1 | cargo fraction |
+| `load`, `trafficLoad` | 0–1 | player and NPC cargo fractions; traffic defaults to 0.6 |
+| `hull` | `hero-merchant\|lateen-coaster\|three-mast-trader` | player hull, default hero-merchant |
 | `reducedMotion` | `1\|0` | overrides the OS preference |
 | `t`, `paused` | seconds, `1\|0` | simulation clock start; `paused=1` freezes it (reproducible frames) |
 | `chart`, `diag`, `hud` | `1\|0` | open chart / diagnostics; `hud=0` hides the HUD |
@@ -87,7 +89,7 @@ panel and as console warnings):
 **`window.__aosLab`**: live state (`ready`, `error`, `ship`, `environment`, `stats`, `session`,
 `sim`, `ui`, `paramWarnings`) plus `control` (strict: wrong type → TypeError, out of range →
 RangeError; units are degrees, knots, seconds):
-`setZoom`, `setOrbit`, `setEnvironment({sea, hour, windFromDeg, windKn})`, `setQuality`, `setLoad`,
+`setZoom`, `setOrbit`, `setEnvironment({sea, hour, windFromDeg, windKn})`, `setQuality`, `setBuoyancyLayout("tripod" or "waterplane")`, `setLoad`,
 `setReducedMotion`, `setWaypoint({x,z}|null)`, `setPose({x,z,headingDeg,speedKn?})` (throws on
 land), `resetShip`, `setHelm({sails?, rudder?: -1..1|null})`, `openChart`, `openDiagnostics`,
 `showHud`, `pause`, `resume`, `isPaused`, `step(seconds ≤ 600)` (whole fixed steps, independent of
