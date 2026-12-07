@@ -3,14 +3,14 @@
  * in Blender (assets/blender/ships) and exported to apps/ocean-lab/public/assets/ships.
  * Keep `loadShip` and the ShipVisual contract; pose mapping below is the reference convention.
  */
-import {
-  Color3,
-  MeshBuilder,
-  Quaternion,
-  StandardMaterial,
-  TransformNode,
-  type Scene,
-} from '@babylonjs/core';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Quaternion } from '@babylonjs/core/Maths/math.vector';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
 import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec } from '@aos/contracts';
 
 export interface LoadShipOptions {
@@ -40,16 +40,16 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
   canvas.diffuseColor = Color3.FromHexString('#E3D4B5');
   canvas.backFaceCulling = false;
 
-  const hull = MeshBuilder.CreateBox('ph-hull', { width: 8, height: 5, depth: 30 }, scene);
+  const hull = CreateBox('ph-hull', { width: 8, height: 5, depth: 30 }, scene);
   hull.position.y = 0.5;
   hull.material = wood;
   hull.parent = root;
   for (const [i, z] of [6, -5].entries()) {
-    const mast = MeshBuilder.CreateCylinder(`ph-mast-${i}`, { height: 24, diameter: 0.6 }, scene);
+    const mast = CreateCylinder(`ph-mast-${i}`, { height: 24, diameter: 0.6 }, scene);
     mast.position.set(0, 14, z);
     mast.material = wood;
     mast.parent = root;
-    const sail = MeshBuilder.CreatePlane(`ph-sail-${i}`, { width: 12, height: 14 }, scene);
+    const sail = CreatePlane(`ph-sail-${i}`, { width: 12, height: 14 }, scene);
     sail.position.set(0, 15, z - 0.5);
     sail.material = canvas;
     sail.parent = root;
@@ -60,9 +60,12 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     lengthM: 30,
     beamM: 8,
     buoyancyPoints: [
-      { x: 0, y: 0, z: 13 }, { x: 0, y: 0, z: -13 },
-      { x: -3.5, y: 0, z: 6 }, { x: 3.5, y: 0, z: 6 },
-      { x: -3.5, y: 0, z: -6 }, { x: 3.5, y: 0, z: -6 },
+      { x: 0, y: 0, z: 13 },
+      { x: 0, y: 0, z: -13 },
+      { x: -3.5, y: 0, z: 6 },
+      { x: 3.5, y: 0, z: 6 },
+      { x: -3.5, y: 0, z: -6 },
+      { x: 3.5, y: 0, z: -6 },
     ],
     anchors: { bowWake: { x: 0, y: 0, z: 15 }, sternWake: { x: 0, y: 0, z: -15 } },
   };
@@ -73,6 +76,8 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     applyPose: (pose) => poseToTransform(root, pose),
     updateRig() {},
     setQuality() {},
-    dispose() { root.dispose(false, true); },
+    dispose() {
+      root.dispose(false, true);
+    },
   };
 }

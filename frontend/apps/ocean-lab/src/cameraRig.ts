@@ -1,4 +1,6 @@
-import { ArcRotateCamera, Vector3, type Scene } from '@babylonjs/core';
+import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Scene } from '@babylonjs/core/scene';
 import { clamp } from '@aos/contracts';
 
 /**
@@ -27,12 +29,23 @@ export class CameraRig {
     // Inputs are handled here so the rig stays in control of follow behaviour.
     this.camera.inputs.clear();
 
-    canvas.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      this.zoom = clamp(this.zoom + e.deltaY * 0.0008, 0, 1);
-    }, { passive: false });
-    canvas.addEventListener('pointerdown', (e) => { this.dragging = true; this.lastX = e.clientX; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener('pointerup', (e) => { this.dragging = false; canvas.releasePointerCapture(e.pointerId); });
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        this.zoom = clamp(this.zoom + e.deltaY * 0.0008, 0, 1);
+      },
+      { passive: false },
+    );
+    canvas.addEventListener('pointerdown', (e) => {
+      this.dragging = true;
+      this.lastX = e.clientX;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      this.dragging = false;
+      canvas.releasePointerCapture(e.pointerId);
+    });
     canvas.addEventListener('pointermove', (e) => {
       if (!this.dragging) return;
       this.orbitOffset -= (e.clientX - this.lastX) * 0.005;

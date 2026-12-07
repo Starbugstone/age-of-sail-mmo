@@ -1,0 +1,76 @@
+# Continuous integration: quality gates only. No deployment and no secrets here
+# (deployment is pulled by the hosting account, see docs/decisions.md).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  frontend:
+    name: Frontend lint, types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    name: Ocean lab smoke test (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Same image as the local `make e2e` runner. Its tag must equal @playwright/test in
+    # frontend/package-lock.json. Software WebGL: smoke test only, never performance evidence.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --ipc=host
+    env:
+      HOME: /root
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      # Playwright starts `vite preview` on the built lab (E2E_SERVE_BUILD, see playwright.config.ts).
+      - run: npx playwright test
+        env:
+          E2E_SERVE_BUILD: '1'
+      - name: Upload Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+
+  # Backend gates, added together with backend/ (Symfony): PHPUnit, PHPStan, PHP-CS-Fixer and
+  # Deptrac (layer rules: domain logic independent of HTTP transport). Not a job until then.

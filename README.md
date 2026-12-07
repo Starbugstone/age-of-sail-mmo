@@ -35,6 +35,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)
 - [Ocean laboratory: code layout and ownership](docs/ocean-lab.md)
+- [Code quality gates: lint, formatting, CI](docs/quality.md)
 - [Maintainer decisions](docs/decisions.md)
 - [Local Docker environment](.docker/README.md)
 - [Coding agent guidance](AGENTS.md)

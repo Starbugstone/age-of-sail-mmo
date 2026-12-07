@@ -21,6 +21,13 @@ export class FrameStats {
     const sorted = Array.from(this.samples.subarray(0, this.count)).sort((a, b) => a - b);
     const pct = (p: number): number => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] ?? 0;
     const mean = sorted.reduce((s, v) => s + v, 0) / sorted.length;
-    return { fps: 1000 / mean, p50: pct(0.5), p95: pct(0.95), p99: pct(0.99), longFrames: this.longFrames, samples: this.count };
+    return {
+      fps: 1000 / mean,
+      p50: pct(0.5),
+      p95: pct(0.95),
+      p99: pct(0.99),
+      longFrames: this.longFrames,
+      samples: this.count,
+    };
   }
 }

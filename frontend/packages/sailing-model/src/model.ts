@@ -71,7 +71,7 @@ export function stepShip(
 
   // Rudder authority grows with speed; a little steerage way remains when nearly stopped.
   const authority = clamp(0.15 + speed / (0.35 * hull.maxSpeedMs), 0, 1);
-  const yawTarget = clamp(input.rudder, -1, 1) * hull.maxYawRateRadS * authority / (1 + 0.4 * load);
+  const yawTarget = (clamp(input.rudder, -1, 1) * hull.maxYawRateRadS * authority) / (1 + 0.4 * load);
   const maxDeltaYaw = (hull.yawAccelRadS2 / (1 + 0.5 * load)) * dtSec;
   const yawRate = state.yawRateRadS + clamp(yawTarget - state.yawRateRadS, -maxDeltaYaw, maxDeltaYaw);
   const heading = wrapAngle(state.headingRad + yawRate * dtSec);
@@ -87,5 +87,13 @@ export function stepShip(
     speed = 0;
   }
 
-  return { pos, headingRad: heading, speedMs: speed, yawRateRadS: yawRate, sails: input.sails, sailFill: fill, grounded };
+  return {
+    pos,
+    headingRad: heading,
+    speedMs: speed,
+    yawRateRadS: yawRate,
+    sails: input.sails,
+    sailFill: fill,
+    grounded,
+  };
 }

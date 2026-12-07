@@ -2,6 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "noEmit": true },
   "include": [
+    "types/**/*.d.ts",
     "apps/*/src/**/*.ts",
     "apps/*/src/**/*.vue",
     "apps/*/vite.config.ts",

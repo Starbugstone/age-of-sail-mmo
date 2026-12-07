@@ -26,7 +26,10 @@ function paint(): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.round(el.clientWidth * dpr);
   const h = Math.round(el.clientHeight * dpr);
-  if (el.width !== w || el.height !== h) { el.width = w; el.height = h; }
+  if (el.width !== w || el.height !== h) {
+    el.width = w;
+    el.height = h;
+  }
   drawChart(ctx, props.chart, props.view, props.markers, {
     labels: props.labels ?? true,
     grid: props.grid ?? false,
@@ -55,5 +58,10 @@ watch(() => props.tick, paint);
 </template>
 
 <style scoped>
-.chart-canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+.chart-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
 </style>

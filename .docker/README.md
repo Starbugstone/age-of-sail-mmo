@@ -10,6 +10,7 @@ make build    # builds the PHP image
 make install  # composer install + npm ci, once backend/ and frontend/ exist
 make up       # db + API + game shell
 make lab      # ocean laboratory only, no backend
+make check    # lint, format check, typecheck and unit tests (see docs/quality.md)
 make help     # every target
 ```
 

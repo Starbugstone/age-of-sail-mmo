@@ -1,5 +1,12 @@
 import { reactive } from 'vue';
-import { knotsToMs, type ChartData, type EnvironmentState, type QualityPreset, type SailPlan, type Vec2 } from '@aos/contracts';
+import {
+  knotsToMs,
+  type ChartData,
+  type EnvironmentState,
+  type QualityPreset,
+  type SailPlan,
+  type Vec2,
+} from '@aos/contracts';
 
 export interface LabState {
   ready: boolean;
@@ -20,7 +27,16 @@ export interface LabState {
     /** Terrain elevation 80 m ahead; > -4 means shoal water ahead. */
     elevationAhead: number;
   };
-  stats: { fps: number; p50: number; p95: number; p99: number; longFrames: number; samples: number; drawCalls: number; meshes: number };
+  stats: {
+    fps: number;
+    p50: number;
+    p95: number;
+    p99: number;
+    longFrames: number;
+    samples: number;
+    drawCalls: number;
+    meshes: number;
+  };
   ui: { chartOpen: boolean; diagnosticsOpen: boolean };
   /** Incremented at HUD refresh rate (10 Hz) to repaint canvases. */
   tick: number;
@@ -45,7 +61,16 @@ export function createLabState(): LabState {
       timeOfDayHours: 17.5,
     },
     chart: null,
-    ship: { pos: { x: 0, z: 0 }, headingRad: 0, speedMs: 0, sails: 'reefed', grounded: false, waypoint: null, autopilot: null, elevationAhead: -50 },
+    ship: {
+      pos: { x: 0, z: 0 },
+      headingRad: 0,
+      speedMs: 0,
+      sails: 'reefed',
+      grounded: false,
+      waypoint: null,
+      autopilot: null,
+      elevationAhead: -50,
+    },
     stats: { fps: 0, p50: 0, p95: 0, p99: 0, longFrames: 0, samples: 0, drawCalls: 0, meshes: 0 },
     ui: { chartOpen: false, diagnosticsOpen: false },
     tick: 0,

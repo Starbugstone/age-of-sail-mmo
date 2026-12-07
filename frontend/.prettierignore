@@ -1,0 +1,8 @@
+# Generated, vendored or binary content
+node_modules/
+dist/
+playwright-report/
+test-results/
+blob-report/
+apps/*/public/
+package-lock.json

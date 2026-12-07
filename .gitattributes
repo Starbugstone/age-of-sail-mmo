@@ -1,0 +1,18 @@
+# Normalise text to LF in the repository and in working trees (WSL, Docker and Windows editors).
+* text=auto eol=lf
+
+# Binary assets: never diff or convert.
+*.glb   binary
+*.blend binary
+*.png   binary
+*.webp  binary
+*.jpg   binary
+*.jpeg  binary
+*.ktx2  binary
+*.ogg   binary
+*.mp3   binary
+*.wav   binary
+*.hdr   binary
+*.exr   binary
+*.ico   binary
+*.woff2 binary

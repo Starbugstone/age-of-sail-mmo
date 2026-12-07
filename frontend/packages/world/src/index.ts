@@ -3,7 +3,11 @@
  * chunked/streamed coastal region (shared/data/world) matching the concept art.
  * Keep `createWorld` and the WorldSystem contract.
  */
-import { Color3, MeshBuilder, StandardMaterial, VertexBuffer, type Scene } from '@babylonjs/core';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
+import type { Scene } from '@babylonjs/core/scene';
 import type { Bounds2, ChartData, QualityPreset, Vec2, WorldQuery, WorldSystem } from '@aos/contracts';
 
 export interface WorldOptions {
@@ -47,7 +51,7 @@ function buildChart(): ChartData {
 export async function createWorld(scene: Scene, _options: WorldOptions): Promise<WorldSystem> {
   const query: WorldQuery = { bounds: BOUNDS, elevationAt };
   const size = BOUNDS.maxX - BOUNDS.minX;
-  const ground = MeshBuilder.CreateGround('ph-terrain', { width: size, height: size, subdivisions: 200, updatable: true }, scene);
+  const ground = CreateGround('ph-terrain', { width: size, height: size, subdivisions: 200, updatable: true }, scene);
   const positions = ground.getVerticesData(VertexBuffer.PositionKind)!;
   for (let i = 0; i < positions.length; i += 3) {
     positions[i + 1] = elevationAt(positions[i]!, positions[i + 2]!);
@@ -66,6 +70,9 @@ export async function createWorld(scene: Scene, _options: WorldOptions): Promise
     spawn: { pos: { x: 0, z: -1500 }, headingRad: 0.35 },
     update() {},
     setQuality() {},
-    dispose() { ground.dispose(); mat.dispose(); },
+    dispose() {
+      ground.dispose();
+      mat.dispose();
+    },
   };
 }

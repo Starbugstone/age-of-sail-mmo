@@ -1,0 +1,148 @@
+// ESLint flat config for the frontend workspace. Rules and their reasons: docs/quality.md.
+import js from '@eslint/js';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import prettier from 'eslint-config-prettier/flat';
+import pluginVue from 'eslint-plugin-vue';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+import aos from './eslint/aos-rules.js';
+
+// ---------------------------------------------------------------------------------------------
+// Architecture rules (docs/ocean-lab.md). ESLint does not merge options of the same rule across
+// config objects, so every package gets one complete `no-restricted-imports` list built here.
+// ---------------------------------------------------------------------------------------------
+
+const babylonAny = {
+  group: ['@babylonjs/*', '@babylonjs/**'],
+  message: 'This code must stay renderer-independent: no Babylon.js.',
+};
+const babylonTypesOnly = { ...babylonAny, allowTypeImports: true, message: 'Contracts may import Babylon types only.' };
+const vue = { group: ['vue', 'vue/**', '@vue/*', '@vue/**'], message: 'Vue belongs in @aos/ui and the apps only.' };
+const babylonRoot = {
+  regex: '^@babylonjs/(core|loaders)(/index(\\.js)?)?$',
+  message:
+    "Deep-import Babylon for bundle size, e.g. '@babylonjs/core/Meshes/Builders/groundBuilder' or " +
+    "'@babylonjs/core/scene'. Keep side-effect imports Babylon needs (loaders, shaders).",
+};
+const otherPackagesExcept = (...allowed) => ({
+  group: ['@aos/*', ...allowed.map((name) => `!@aos/${name}`)],
+  message:
+    allowed.length > 0
+      ? `This package may depend on ${allowed.map((n) => '@aos/' + n).join(', ')} only. Compose packages in the app through @aos/contracts.`
+      : '@aos/contracts is the base package and imports no other @aos package.',
+});
+const packageInternals = {
+  group: ['@aos/*/**'],
+  message: 'Import a package through its entry point (@aos/<name>), not its internal files.',
+};
+
+const restrictImports = (...patterns) => ({
+  '@typescript-eslint/no-restricted-imports': ['error', { patterns: [packageInternals, ...patterns] }],
+});
+
+// Browser-only globals (DOM, window, canvas...). Globals that Node also has are allowed.
+const nodeAndEs = new Set([...Object.keys(globals.builtin), ...Object.keys(globals['shared-node-browser'])]);
+const domGlobals = Object.keys(globals.browser)
+  .filter((name) => !nodeAndEs.has(name))
+  .map((name) => ({ name, message: 'Portable model code must not touch the DOM or browser APIs.' }));
+const noDom = { 'no-restricted-globals': ['error', ...domGlobals] };
+
+const PORTABLE_CONTRACTS = ['packages/contracts/src/model.ts', 'packages/contracts/src/math.ts'];
+
+export default defineConfig([
+  globalIgnores([
+    '**/node_modules/',
+    '**/dist/',
+    'playwright-report/',
+    'test-results/',
+    'blob-report/',
+    'apps/*/public/',
+  ]),
+
+  js.configs.recommended,
+  tseslint.configs.recommendedTypeChecked,
+  pluginVue.configs['flat/recommended'],
+
+  {
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: { ...globals.browser },
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+        extraFileExtensions: ['.vue'],
+      },
+    },
+    plugins: { aos },
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    rules: {
+      'aos/no-cross-package-relative': 'error',
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
+      ],
+      // `import { type A } from 'x'` keeps a side-effect import under verbatimModuleSyntax.
+      '@typescript-eslint/no-import-type-side-effects': 'error',
+      '@typescript-eslint/consistent-type-imports': ['error', { fixStyle: 'inline-type-imports' }],
+      // Contract factories are async so implementations can load assets; placeholders need not await.
+      '@typescript-eslint/require-await': 'off',
+      eqeqeq: ['error', 'always'],
+    },
+  },
+
+  {
+    files: ['**/*.vue'],
+    languageOptions: { parserOptions: { parser: tseslint.parser } },
+  },
+
+  // Node-side config and test-runner files.
+  {
+    files: ['*.config.{js,ts}', 'apps/*/vite.config.ts', 'eslint/**/*.js', 'e2e/**/*.ts'],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    files: ['**/*.js'],
+    extends: [tseslint.configs.disableTypeChecked],
+  },
+
+  // --- Architecture boundaries -----------------------------------------------------------------
+  {
+    files: ['packages/contracts/src/**/*.ts'],
+    rules: restrictImports(babylonTypesOnly, vue, otherPackagesExcept()),
+  },
+  {
+    files: PORTABLE_CONTRACTS,
+    rules: {
+      ...restrictImports(babylonAny, vue, otherPackagesExcept(), {
+        group: ['./runtime', './runtime.ts'],
+        message: 'model.ts and math.ts stay portable (future PHP parity): no renderer contracts.',
+      }),
+      ...noDom,
+    },
+  },
+  {
+    files: ['packages/sailing-model/src/**/*.ts'],
+    rules: { ...restrictImports(babylonAny, vue, otherPackagesExcept('contracts')), ...noDom },
+  },
+  {
+    files: ['packages/{ocean,ships,world}/src/**/*.ts'],
+    rules: restrictImports(babylonRoot, vue, otherPackagesExcept('contracts')),
+  },
+  {
+    files: ['packages/ui/src/**/*.{ts,vue}'],
+    rules: restrictImports(babylonAny, otherPackagesExcept('contracts')),
+  },
+  {
+    files: ['apps/*/src/**/*.{ts,vue}'],
+    rules: restrictImports(babylonRoot),
+  },
+
+  // Tests may use the runner's globals and loose typing for fixtures.
+  {
+    files: ['**/*.test.ts', 'e2e/**/*.ts'],
+    rules: { '@typescript-eslint/unbound-method': 'off' },
+  },
+
+  prettier,
+]);

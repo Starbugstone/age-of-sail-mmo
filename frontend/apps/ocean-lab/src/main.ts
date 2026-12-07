@@ -1,5 +1,5 @@
 import { createApp } from 'vue';
-import Hud from './Hud.vue';
+import LabHud from './LabHud.vue';
 import { startLab, type LabHandle } from './lab';
 import { createLabState } from './state';
 
@@ -10,11 +10,14 @@ const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 (window as unknown as { __aosLab: unknown }).__aosLab = state;
 
 let handle: LabHandle | null = null;
-const app = createApp(Hud, { state, lab: () => handle });
+const app = createApp(LabHud, { state, lab: () => handle });
 app.mount('#hud');
 
 startLab(canvas, state)
-  .then((h) => { handle = h; canvas.focus(); })
+  .then((h) => {
+    handle = h;
+    canvas.focus();
+  })
   .catch((err: unknown) => {
     state.error = err instanceof Error ? err.message : String(err);
     console.error(err);

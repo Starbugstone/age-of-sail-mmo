@@ -3,16 +3,13 @@
  * Gerstner ocean, sky/atmosphere, wakes and buoyancy described in docs/art-and-sailing.md.
  * Keep the exported factory names and signatures (the app composes them).
  */
-import {
-  Color3,
-  Color4,
-  DirectionalLight,
-  HemisphericLight,
-  MeshBuilder,
-  Scene,
-  StandardMaterial,
-  Vector3,
-} from '@babylonjs/core';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
+import { Scene } from '@babylonjs/core/scene';
 import {
   clamp,
   type BuoyancyInput,
@@ -53,13 +50,25 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): En
   apply();
 
   return {
-    get environment() { return env; },
-    get lightDirection() { return sun.direction.scale(-1); },
-    get isDark() { return env.timeOfDayHours < 6.5 || env.timeOfDayHours > 19.5; },
-    setEnvironment(next) { env = next; apply(); },
+    get environment() {
+      return env;
+    },
+    get lightDirection() {
+      return sun.direction.scale(-1);
+    },
+    get isDark() {
+      return env.timeOfDayHours < 6.5 || env.timeOfDayHours > 19.5;
+    },
+    setEnvironment(next) {
+      env = next;
+      apply();
+    },
     update(_ctx: FrameContext) {},
     setQuality() {},
-    dispose() { hemi.dispose(); sun.dispose(); },
+    dispose() {
+      hemi.dispose();
+      sun.dispose();
+    },
   };
 }
 
@@ -73,7 +82,7 @@ export interface OceanOptions {
 
 export function createOcean(scene: Scene, _options: OceanOptions): OceanSystem {
   const size = 12000;
-  const water = MeshBuilder.CreateGround('ocean', { width: size, height: size, subdivisions: 4 }, scene);
+  const water = CreateGround('ocean', { width: size, height: size, subdivisions: 4 }, scene);
   const mat = new StandardMaterial('ocean-mat', scene);
   mat.diffuseColor = Color3.FromHexString('#327B91');
   mat.specularColor = new Color3(0.4, 0.4, 0.4);
@@ -84,14 +93,20 @@ export function createOcean(scene: Scene, _options: OceanOptions): OceanSystem {
     sampler: flatSampler,
     setEnvironment() {},
     setShore() {},
-    addWakeSource(src) { wakes.add(src); return () => wakes.delete(src); },
+    addWakeSource(src) {
+      wakes.add(src);
+      return () => wakes.delete(src);
+    },
     update(ctx) {
       // Follow the camera in coarse steps so the plane always reaches the horizon.
       water.position.x = Math.round(ctx.focus.x / 500) * 500;
       water.position.z = Math.round(ctx.focus.z / 500) * 500;
     },
     setQuality() {},
-    dispose() { water.dispose(); mat.dispose(); },
+    dispose() {
+      water.dispose();
+      mat.dispose();
+    },
   };
 }
 
@@ -102,6 +117,8 @@ export function createBuoyancy(_spec: ShipVisualSpec, _sampler: WaveSampler): Bu
       roll += (input.windHeelRad - roll) * (1 - Math.exp(-dtSec / 2));
       return { pos: input.pos, headingRad: input.headingRad, heaveM: 0, pitchRad: 0, rollRad: roll };
     },
-    reset() { roll = 0; },
+    reset() {
+      roll = 0;
+    },
   };
 }

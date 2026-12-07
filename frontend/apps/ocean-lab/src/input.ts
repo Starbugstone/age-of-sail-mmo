@@ -9,7 +9,10 @@ export class HelmKeyboard {
   /** Set when the player steers manually, so the autopilot yields. */
   manualSteering = false;
 
-  constructor(target: Window, private readonly onAction: (action: 'chart' | 'diagnostics' | 'reset' | 'clearWaypoint') => void) {
+  constructor(
+    target: Window,
+    private readonly onAction: (action: 'chart' | 'diagnostics' | 'reset' | 'clearWaypoint') => void,
+  ) {
     target.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (!e.repeat) this.press(e.code);

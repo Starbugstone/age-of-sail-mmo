@@ -40,13 +40,51 @@ const windLabel = computed(() => `Wind ${compassPoint(props.windFromRad)} · For
 </template>
 
 <style scoped>
-.compass { width: 132px; text-align: center; }
-svg { width: 120px; height: 120px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 45%)); }
-.ring { fill: #E9DDBF; stroke: #8A6A2E; stroke-width: 3; }
-.north { fill: #8E2F22; }
-.south, .ew { fill: #3B2A1A; }
-.pt { font: 700 9px Georgia, serif; fill: #3B2A1A; text-anchor: middle; }
-.wind { stroke: #173E59; stroke-width: 3; fill: none; stroke-linecap: round; }
-.lubber { fill: #DAB075; stroke: #3B2A1A; stroke-width: 1; }
-.label { margin-top: 2px; font: 600 13px Georgia, serif; color: #F4ECD8; text-shadow: 0 1px 2px #000; }
+.compass {
+  width: 132px;
+  text-align: center;
+}
+svg {
+  width: 120px;
+  height: 120px;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 45%));
+}
+.ring {
+  fill: #e9ddbf;
+  stroke: #8a6a2e;
+  stroke-width: 3;
+}
+.north {
+  fill: #8e2f22;
+}
+.south,
+.ew {
+  fill: #3b2a1a;
+}
+.pt {
+  font:
+    700 9px Georgia,
+    serif;
+  fill: #3b2a1a;
+  text-anchor: middle;
+}
+.wind {
+  stroke: #173e59;
+  stroke-width: 3;
+  fill: none;
+  stroke-linecap: round;
+}
+.lubber {
+  fill: #dab075;
+  stroke: #3b2a1a;
+  stroke-width: 1;
+}
+.label {
+  margin-top: 2px;
+  font:
+    600 13px Georgia,
+    serif;
+  color: #f4ecd8;
+  text-shadow: 0 1px 2px #000;
+}
 </style>

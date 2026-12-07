@@ -46,7 +46,8 @@ Defined in [`frontend/packages/contracts/src/model.ts`](../frontend/packages/con
 ## Quality bar
 
 - Visuals are judged against the concept art at the same camera distances (close, medium, far zoom are one continuous camera).
-- Use deep Babylon imports (`@babylonjs/core/Meshes/meshBuilder`) in new code to keep the bundle small.
-- `npm run typecheck`, `npm run lint` and `npm test` must pass. `make e2e` runs the browser smoke test (software WebGL: not performance evidence).
+- Use deep Babylon imports (`@babylonjs/core/Meshes/Builders/groundBuilder`), never the `@babylonjs/core` root, to keep the bundle small. Lint enforces this in the packages and the app.
+- `make check` (lint, format check, typecheck, unit tests) must pass before every push. `make e2e` runs the browser smoke test (software WebGL: not performance evidence).
+- The package boundaries in the table above are lint rules. Commands, rules and CI are described in [code quality gates](quality.md).
 - Profile on the reference Windows machines listed in [decisions](decisions.md); record browser, GPU, resolution and preset with every frame-time figure.
 - Every imported or generated asset is listed in `docs/provenance/` with author, tool, source and licence.

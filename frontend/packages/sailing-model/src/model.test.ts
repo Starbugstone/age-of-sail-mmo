@@ -4,14 +4,25 @@ import { HULLS, LocalShipSimulator, stepShip } from './index';
 
 const hull = HULLS['hero-merchant']!;
 const start: ShipMotionState = {
-  pos: { x: 0, z: 0 }, headingRad: 0, speedMs: 0, yawRateRadS: 0, sails: 'full', sailFill: 0, grounded: false,
+  pos: { x: 0, z: 0 },
+  headingRad: 0,
+  speedMs: 0,
+  yawRateRadS: 0,
+  sails: 'full',
+  sailFill: 0,
+  grounded: false,
 };
 const sea: WorldQuery = { bounds: { minX: -1e5, minZ: -1e5, maxX: 1e5, maxZ: 1e5 }, elevationAt: () => -50 };
 
 function run(heading: number, windFrom: number, seconds: number): ShipMotionState {
   let s = { ...start, headingRad: heading };
   for (let i = 0; i < seconds * 30; i++) {
-    s = stepShip(s, { rudder: 0, sails: 'full' }, { hull, wind: { fromRad: windFrom, speedMs: 8 }, loadFraction: 0.5, world: sea }, 1 / 30);
+    s = stepShip(
+      s,
+      { rudder: 0, sails: 'full' },
+      { hull, wind: { fromRad: windFrom, speedMs: 8 }, loadFraction: 0.5, world: sea },
+      1 / 30,
+    );
   }
   return s;
 }
@@ -33,7 +44,12 @@ describe('sailing model baseline', () => {
     const coast: WorldQuery = { ...sea, elevationAt: (_x, z) => (z > 100 ? 5 : -50) };
     let s: ShipMotionState = { ...start, speedMs: 4 };
     for (let i = 0; i < 30 * 60; i++) {
-      s = stepShip(s, { rudder: 0, sails: 'full' }, { hull, wind: { fromRad: Math.PI, speedMs: 8 }, loadFraction: 0, world: coast }, 1 / 30);
+      s = stepShip(
+        s,
+        { rudder: 0, sails: 'full' },
+        { hull, wind: { fromRad: Math.PI, speedMs: 8 }, loadFraction: 0, world: coast },
+        1 / 30,
+      );
     }
     expect(s.pos.z).toBeLessThanOrEqual(100);
     expect(s.grounded).toBe(true);

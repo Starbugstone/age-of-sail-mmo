@@ -78,13 +78,20 @@ export function drawChart(
   ctx.setLineDash([3, 3]);
   ctx.strokeStyle = CHART_COLOURS.shallows;
   ctx.lineWidth = 1;
-  for (const s of chart.shallows) { ring(ctx, s, view, w, h); ctx.stroke(); }
+  for (const s of chart.shallows) {
+    ring(ctx, s, view, w, h);
+    ctx.stroke();
+  }
   ctx.setLineDash([]);
 
   ctx.fillStyle = CHART_COLOURS.land;
   ctx.strokeStyle = CHART_COLOURS.ink;
   ctx.lineWidth = Math.max(1, w / 300);
-  for (const c of chart.coastlines) { ring(ctx, c, view, w, h); ctx.fill(); ctx.stroke(); }
+  for (const c of chart.coastlines) {
+    ring(ctx, c, view, w, h);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   if (opts.route && opts.route.length > 1) {
     ctx.setLineDash([6, 5]);
@@ -121,12 +128,18 @@ function drawGrid(ctx: CanvasRenderingContext2D, b: Bounds2, view: ChartView, w:
   for (let x = Math.ceil(b.minX / step) * step; x <= b.maxX; x += step) {
     const a = worldToCanvas({ x, z: b.minZ }, view, w, h);
     const c = worldToCanvas({ x, z: b.maxZ }, view, w, h);
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(c.x, c.y);
+    ctx.stroke();
   }
   for (let z = Math.ceil(b.minZ / step) * step; z <= b.maxZ; z += step) {
     const a = worldToCanvas({ x: b.minX, z }, view, w, h);
     const c = worldToCanvas({ x: b.maxX, z }, view, w, h);
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(c.x, c.y);
+    ctx.stroke();
   }
 }
 
@@ -138,8 +151,15 @@ function drawMarker(ctx: CanvasRenderingContext2D, m: ChartMarker, view: ChartVi
   if (m.kind === 'waypoint') {
     ctx.strokeStyle = CHART_COLOURS.route;
     ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(0, 0, size * 0.6, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-size, 0); ctx.lineTo(size, 0); ctx.moveTo(0, -size); ctx.lineTo(0, size); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-size, 0);
+    ctx.lineTo(size, 0);
+    ctx.moveTo(0, -size);
+    ctx.lineTo(0, size);
+    ctx.stroke();
   } else {
     // Ship arrow pointing along heading (chart rotation applied).
     ctx.rotate(m.headingRad - view.rotationRad);
