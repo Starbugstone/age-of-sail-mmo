@@ -78,7 +78,14 @@ export interface OceanSystem extends LabSystem {
   setShore(shore: ShoreInfo | null): void;
   /** Returns an unregister function. */
   addWakeSource(source: WakeSource): () => void;
+  /**
+   * Optional chart-hatch wind-lines assist drawn on the water around the focus ship.
+   * 'static' is the reduced-motion form (no drift). Default 'off'.
+   */
+  setWindAssist?(mode: WindAssistMode): void;
 }
+
+export type WindAssistMode = 'off' | 'animated' | 'static';
 
 /** Cosmetic buoyancy: logical horizontal pose in, rendered pose out. Owned by @aos/ocean. */
 export interface BuoyancySolver {
