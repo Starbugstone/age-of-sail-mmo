@@ -3,7 +3,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import type { FrameContext, QualityPreset, WakeSource } from '@aos/contracts';
+import type { FrameContext, WakeSource } from '@aos/contracts';
 
 import { surfaceEffectGLSL, surfaceUniforms } from './surfaceEffects';
 import { windBudget, type SurfaceWind } from './windVisuals';
@@ -117,14 +117,13 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     mat,
     update(
       ctx: FrameContext,
-      q: QualityPreset,
+      budget: number,
       amount: number,
       wind: SurfaceWind,
       windSpeed: number,
       waterHeight: number,
       light: number,
     ) {
-      const budget = windBudget[q][pool];
       const on = !ctx.reducedMotion && amount > 0.02 && budget > 0;
       mesh.setEnabled(on);
       if (!on) return;

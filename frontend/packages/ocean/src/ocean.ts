@@ -21,7 +21,7 @@ import { createParticles } from './particles';
 import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
 import { createWindAssist } from './windAssist';
-import { spumeStrength, SurfaceWind, windBudget } from './windVisuals';
+import { bowQuads, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
 import { surfaceUniforms } from './surfaceEffects';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
@@ -224,22 +224,32 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setFloat('visibility', w.visibilityM)
         .setFloat('breaking', w.breaking);
       const light = env.isDark ? 0.58 : 1;
-      rain.update(ctx, quality, w.precipitation, wind, air.speedMs, 0, light);
-      crests.update(ctx, quality, w.breaking * spumeStrength(air.speedMs), wind, air.speedMs, 0, light);
-      for (const { source, drops } of spray) {
+      rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, light);
+      crests.update(
+        ctx,
+        windBudget[quality].crest,
+        w.breaking * spumeStrength(air.speedMs),
+        wind,
+        air.speedMs,
+        0,
+        light,
+      );
+      for (let i = 0; i < spray.length; i++) {
+        const { source, drops } = spray[i]!;
+        const budget = bowQuads(quality, spray.length, i);
         const speed = source.speedMs(),
           p = source.position(),
           h = source.headingRad();
         const strength = clamp(speed / 4, 0, 1) * (0.35 + w.breaking * 0.65);
         const y =
-          strength > 0.02 && !ctx.reducedMotion && windBudget[quality].bow > 0
+          strength > 0.02 && !ctx.reducedMotion && budget > 0
             ? waves.heightAt(
                 p.x + Math.sin(h) * source.lengthM * 0.47,
                 p.z + Math.cos(h) * source.lengthM * 0.47,
                 ctx.timeSec,
               )
             : 0;
-        drops.update(ctx, quality, strength, wind, air.speedMs, y, light);
+        drops.update(ctx, budget, strength, wind, air.speedMs, y, light);
       }
     },
     dispose() {

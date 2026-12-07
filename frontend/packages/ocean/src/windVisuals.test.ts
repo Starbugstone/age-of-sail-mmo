@@ -1,7 +1,7 @@
 import { beaufort, type WindState } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
 import weather from '@shared/data/ocean/weather.json';
-import { HATCH_GRID, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
+import { bowQuads, HATCH_GRID, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
 
 describe('world-space wind visuals', () => {
   it.each([0, 0.1, 45, 90, 180, 270, 359.9, 360])('advects surface and chart ink downwind of %s°', (degrees) => {
@@ -53,6 +53,13 @@ describe('world-space wind visuals', () => {
       medium: { rain: 470, bow: 40, crest: 90, windrows: false },
       high: { rain: 750, bow: 70, crest: 160, windrows: true },
     });
+    for (const q of ['low', 'medium', 'high'] as const) {
+      for (const n of [1, 5, 6, 29, 400]) {
+        const counts = Array.from({ length: n }, (_, i) => bowQuads(q, n, i));
+        expect(Math.max(...counts)).toBeLessThanOrEqual(windBudget[q].bow);
+        expect(counts.reduce((sum, v) => sum + v, 0)).toBe(Math.min(5, n) * windBudget[q].bow);
+      }
+    }
     expect(HATCH_GRID ** 2).toBeLessThanOrEqual(150);
   });
 });

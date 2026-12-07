@@ -46,8 +46,8 @@ The water fragment shader reuses the project’s original `water-detail.png` slo
 | Preset | Surface | Maximum airborne quads | Shore foliage |
 | --- | --- | --- | --- |
 | Low | Cat’s-paws and spume | 0 | Still |
-| Medium | Cat’s-paws and spume | 470 rain, 40 per moving bow, 90 shared crest spray | Still |
-| High | Cat’s-paws, spume and longer foam windrows | 750 rain, 70 per moving bow, 160 shared crest spray | Up to 0.5 m of downwind crown deflection, with fixed roots |
+| Medium | Cat’s-paws and spume | 470 rain, 40 per bow (200 across all bows), 90 shared crest spray | Still |
+| High | Cat’s-paws, spume and longer foam windrows | 750 rain, 70 per bow (350 across all bows), 160 shared crest spray | Up to 0.5 m of downwind crown deflection, with fixed roots |
 
 World-space rain wraps at the boundary of its viewing volume. Bow spray mixes hull-driven ejection with downwind drag. Crest droplets share launch sites on the displaced ocean, with opacity gated by local crest compression and water depth. Shore foliage uses bounded vertex deformation in the vegetation material. Reduced motion keeps the shore still. Chimney smoke awaits a port with chimney emitters.
 

@@ -7,6 +7,14 @@ export const windBudget = {
   high: { rain: 750, bow: 70, crest: 160, windrows: true },
 } as const satisfies Record<QualityPreset, { rain: number; bow: number; crest: number; windrows: boolean }>;
 
+/** Five full-density bow plumes fit in the lab budget. Larger groups share the same index budget. */
+export function bowQuads(quality: QualityPreset, sourceCount: number, index: number): number {
+  const perBow = windBudget[quality].bow;
+  if (sourceCount <= 5) return perBow;
+  const total = 5 * perBow;
+  return Math.floor(total / sourceCount) + Number(index < total % sourceCount);
+}
+
 // Lower bound of Beaufort 6 in m/s (contracts/math). Introduce the texture gently inside force 6.
 export const spumeStrength = (speedMs: number) => (speedMs < 10.8 ? 0 : clamp(0.16 + (speedMs - 10.8) * 0.1, 0, 1));
 
