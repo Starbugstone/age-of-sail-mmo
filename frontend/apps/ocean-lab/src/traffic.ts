@@ -1,0 +1,216 @@
+/**
+ * Ambient NPC traffic for the lab: a few vessels sailing looped routes through deep water.
+ * Uses the same sailing model and autopilot as the player, so traffic obeys wind and land.
+ * Client-only scenery; in the game, other ships come from server-approved paths instead.
+ */
+import type { Scene } from '@babylonjs/core/scene';
+import type {
+  FrameContext,
+  HullDefinition,
+  QualityPreset,
+  ShipVisual,
+  Vec2,
+  WindState,
+  WorldQuery,
+  WaveSampler,
+  BuoyancySolver,
+  OceanSystem,
+} from '@aos/contracts';
+import { createBuoyancy } from '@aos/ocean';
+import { HULLS, LocalShipSimulator, apparentWind, windHeel } from '@aos/sailing-model';
+import { loadShip } from '@aos/ships';
+import { steerToWaypoint } from './autopilot';
+
+export interface TrafficShipInfo {
+  readonly id: string;
+  readonly pos: Vec2;
+  readonly headingRad: number;
+}
+
+interface Vessel {
+  readonly id: string;
+  readonly hull: HullDefinition;
+  readonly sim: LocalShipSimulator;
+  readonly visual: ShipVisual;
+  readonly buoyancy: BuoyancySolver;
+  readonly route: readonly Vec2[];
+  leg: number;
+  unregisterWake: () => void;
+}
+
+const VISIBLE_RANGE_M = 6000;
+const MIN_DEPTH_M = 12;
+
+/** Small deterministic PRNG so routes are the same on every load (mulberry32). */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** True when the straight leg a → b stays in water deeper than MIN_DEPTH_M. */
+export function clearLeg(world: WorldQuery, a: Vec2, b: Vec2): boolean {
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  const steps = Math.max(2, Math.ceil(len / 40));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    if (world.elevationAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) > -MIN_DEPTH_M) return false;
+  }
+  return true;
+}
+
+/**
+ * Builds a closed loop of `points` waypoints around `centre`, each leg clear of land.
+ * Returns null when the region has no room for one (e.g. a tiny lagoon).
+ */
+export function planRoute(world: WorldQuery, centre: Vec2, rng: () => number, points = 4): Vec2[] | null {
+  const b = world.bounds;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const radius = 900 + rng() * 2400;
+    const start = rng() * Math.PI * 2;
+    const ox = centre.x + (rng() - 0.5) * 2000;
+    const oz = centre.z + (rng() - 0.5) * 2000;
+    const route: Vec2[] = [];
+    for (let i = 0; i < points; i++) {
+      const a = start + (i / points) * Math.PI * 2 + (rng() - 0.5) * 0.5;
+      const r = radius * (0.7 + rng() * 0.5);
+      const p = {
+        x: Math.min(b.maxX - 200, Math.max(b.minX + 200, ox + Math.sin(a) * r)),
+        z: Math.min(b.maxZ - 200, Math.max(b.minZ + 200, oz + Math.cos(a) * r)),
+      };
+      route.push(p);
+    }
+    if (route.every((p, i) => clearLeg(world, p, route[(i + 1) % route.length]!))) return route;
+  }
+  return null;
+}
+
+export interface TrafficOptions {
+  readonly world: WorldQuery;
+  readonly ocean: OceanSystem;
+  readonly sampler: WaveSampler;
+  readonly centre: Vec2;
+  readonly quality: QualityPreset;
+  readonly assetBaseUrl: string;
+  readonly seed?: number;
+}
+
+/** Vessel types to spawn; a missing hull definition falls back to the hero hull's tuning. */
+const FLEET: readonly string[] = ['three-master', 'coastal-sloop', 'coastal-sloop', 'three-master'];
+
+export class TrafficFleet {
+  private readonly vessels: Vessel[] = [];
+
+  private constructor(private readonly world: WorldQuery) {}
+
+  static async create(scene: Scene, opts: TrafficOptions): Promise<TrafficFleet> {
+    const fleet = new TrafficFleet(opts.world);
+    const rng = seededRandom(opts.seed ?? 1805);
+    const fallback = HULLS['hero-merchant'];
+    if (!fallback) return fleet;
+    const count = opts.quality === 'low' ? 2 : FLEET.length;
+    for (let i = 0; i < count; i++) {
+      const id = FLEET[i]!;
+      const route = planRoute(opts.world, opts.centre, rng);
+      if (!route) continue;
+      const hull = HULLS[id] ?? fallback;
+      const visual = await loadShip(scene, {
+        id,
+        quality: opts.quality === 'high' ? 'medium' : 'low',
+        assetBaseUrl: opts.assetBaseUrl,
+      });
+      const leg = Math.floor(rng() * route.length);
+      const from = route[leg]!;
+      const to = route[(leg + 1) % route.length]!;
+      const sim = new LocalShipSimulator({
+        pos: from,
+        headingRad: Math.atan2(to.x - from.x, to.z - from.z),
+        speedMs: hull.maxSpeedMs * 0.6,
+        yawRateRadS: 0,
+        sails: 'full',
+        sailFill: 1,
+        grounded: false,
+      });
+      const vessel: Vessel = {
+        id: `${id}-${i}`,
+        hull,
+        sim,
+        visual,
+        buoyancy: createBuoyancy(visual.spec, opts.sampler),
+        route,
+        leg: (leg + 1) % route.length,
+        unregisterWake: () => {},
+      };
+      vessel.unregisterWake = opts.ocean.addWakeSource({
+        position: () => sim.current().pos,
+        headingRad: () => sim.current().headingRad,
+        speedMs: () => sim.current().speedMs,
+        lengthM: visual.spec.lengthM,
+        beamM: visual.spec.beamM,
+      });
+      fleet.vessels.push(vessel);
+    }
+    return fleet;
+  }
+
+  update(ctx: FrameContext, wind: WindState, lightsOn: boolean): void {
+    for (const v of this.vessels) {
+      const s = v.sim.authoritative();
+      const target = v.route[v.leg]!;
+      const cmd = steerToWaypoint(s.pos, s.headingRad, s.yawRateRadS, target, wind);
+      if (cmd.arrived || s.grounded) v.leg = (v.leg + 1) % v.route.length;
+      v.sim.advance(
+        ctx.dtSec,
+        { rudder: cmd.rudder, sails: 'full' },
+        { hull: v.hull, wind, loadFraction: 0.6, world: this.world },
+      );
+
+      const m = v.sim.current();
+      const visible = Math.hypot(m.pos.x - ctx.focus.x, m.pos.z - ctx.focus.z) < VISIBLE_RANGE_M;
+      v.visual.root.setEnabled(visible);
+      if (!visible) continue;
+      const apparent = apparentWind(wind, m.headingRad, m.speedMs);
+      v.visual.applyPose(
+        v.buoyancy.step(ctx.dtSec, ctx.timeSec, {
+          pos: m.pos,
+          headingRad: m.headingRad,
+          speedMs: m.speedMs,
+          windHeelRad: windHeel(apparent, m.sailFill),
+          loadFraction: 0.6,
+        }),
+      );
+      v.visual.updateRig(ctx, {
+        apparentWindRelRad: apparent.relRad,
+        apparentWindSpeedMs: apparent.speedMs,
+        sails: m.sails,
+        sailFill: m.sailFill,
+        speedMs: m.speedMs,
+        lightsOn,
+      });
+    }
+  }
+
+  info(): TrafficShipInfo[] {
+    return this.vessels.map((v) => {
+      const m = v.sim.current();
+      return { id: v.id, pos: m.pos, headingRad: m.headingRad };
+    });
+  }
+
+  setQuality(q: QualityPreset): void {
+    for (const v of this.vessels) v.visual.setQuality(q === 'high' ? 'medium' : 'low');
+  }
+
+  dispose(): void {
+    for (const v of this.vessels) {
+      v.unregisterWake();
+      v.visual.dispose();
+    }
+    this.vessels.length = 0;
+  }
+}

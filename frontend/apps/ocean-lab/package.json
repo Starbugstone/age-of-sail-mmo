@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@aos/audio": "*",
     "@aos/contracts": "*",
     "@aos/ocean": "*",
     "@aos/sailing-model": "*",

@@ -14,6 +14,7 @@ const sailLabel = computed(() => ({ furled: 'Sails furled', reefed: 'Sails reefe
 const markers = computed<ChartMarker[]>(() => {
   void s.tick;
   const m: ChartMarker[] = [{ pos: s.ship.pos, headingRad: s.ship.headingRad, kind: 'player', label: 'You' }];
+  for (const t of s.traffic) m.push({ pos: t.pos, headingRad: t.headingRad, kind: 'ship' });
   if (s.ship.waypoint) m.push({ pos: s.ship.waypoint, headingRad: 0, kind: 'waypoint' });
   return m;
 });
@@ -53,6 +54,8 @@ const setWindSpeed = (e: Event): void =>
     .lab()
     ?.setEnvironment({ wind: { ...s.environment.wind, speedMs: Number((e.target as HTMLInputElement).value) } });
 const setLoad = (e: Event): void => props.lab()?.setLoad(Number((e.target as HTMLInputElement).value));
+const setVolume = (e: Event): void => props.lab()?.setVolume(Number((e.target as HTMLInputElement).value));
+const toggleMute = (): void => props.lab()?.setMuted(!s.audio.muted);
 const setReduced = (e: Event): void => props.lab()?.setReducedMotion((e.target as HTMLInputElement).checked);
 const ms = (v: number): string => v.toFixed(1);
 
@@ -246,6 +249,10 @@ const resetStats = (): void => {
           ><input data-testid="diag-reduced-motion" type="checkbox" :checked="s.reducedMotion" @change="setReduced" />
           Reduced motion</label
         >
+        <label
+          >Sound volume {{ Math.round(s.audio.volume * 100) }}%
+          <input type="range" min="0" max="1" step="0.05" :value="s.audio.volume" @input="setVolume"
+        /></label>
         <button type="button" @click="lab()?.resetShip()">Reset ship (R)</button>
         <div class="profile-actions">
           <button type="button" data-testid="profile-reset" @click="resetStats">Reset frame stats</button>
@@ -257,6 +264,9 @@ const resetStats = (): void => {
 
       <footer class="keys panel">
         A/D steer · W/S sail · wheel zoom · drag orbit · click map for waypoint · M chart · F3 diagnostics
+        <button type="button" class="chip" :aria-pressed="s.audio.muted" @click="toggleMute">
+          {{ s.audio.muted ? 'Sound off' : 'Sound on' }}
+        </button>
         <button type="button" class="chip" @click="s.ui.diagnosticsOpen = !s.ui.diagnosticsOpen">Diagnostics</button>
       </footer>
     </template>

@@ -77,6 +77,8 @@ test('boot: URL parameters set a deterministic start and bad values only warn', 
   expect(s.reducedMotion).toBe(true);
   expect(s.ui.diagnosticsOpen).toBe(true);
   expect(s.sim).toEqual({ timeSec: 123, paused: true });
+  // Ambient NPC traffic spawned on routes through open water.
+  expect(s.traffic.length).toBeGreaterThan(0);
   const pose = await lab(page, 'pose');
   expect(pose).toMatchObject({ x: -300, z: -1800, sails: 'full', speedKn: 0, grounded: false, simTimeSec: 123 });
   expect(pose.headingDeg).toBeCloseTo(90, 6);

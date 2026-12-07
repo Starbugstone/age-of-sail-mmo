@@ -131,6 +131,11 @@ export default defineConfig([
     rules: restrictImports(babylonRoot, vue, otherPackagesExcept('contracts')),
   },
   {
+    // Web Audio only: no renderer, no UI framework.
+    files: ['packages/audio/src/**/*.ts'],
+    rules: restrictImports(babylonAny, vue, otherPackagesExcept('contracts')),
+  },
+  {
     files: ['packages/ui/src/**/*.{ts,vue}'],
     rules: restrictImports(babylonAny, otherPackagesExcept('contracts')),
   },

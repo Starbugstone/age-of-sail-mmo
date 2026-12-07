@@ -18,6 +18,7 @@ import {
   type ShipPose,
   type Vec2,
 } from '@aos/contracts';
+import { createSeaAudio } from '@aos/audio';
 import { createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
 import { FIXED_STEP_SEC, HULLS, LocalShipSimulator, apparentWind, currentDraft, windHeel } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
@@ -27,6 +28,7 @@ import { CameraRig } from './cameraRig';
 import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats';
 import { HelmKeyboard } from './input';
 import type { LabState } from './state';
+import { TrafficFleet } from './traffic';
 import { degToRad, type LabStartParams } from './testParams';
 
 const HULL_ID = 'hero-merchant';
@@ -72,6 +74,8 @@ export interface LabHandle {
   setReducedMotion(on: boolean): void;
   setZoom(zoom: number): void;
   resetShip(): void;
+  setVolume(volume01: number): void;
+  setMuted(muted: boolean): void;
   dispose(): void;
 
   // Test and dev surface (wrapped and validated by control.ts).
@@ -127,6 +131,22 @@ export async function startLab(
   const buoyancy = createBuoyancy(ship.spec, ocean.sampler);
   const hull = HULLS[HULL_ID];
   if (!hull) throw new Error(`Unknown hull ${HULL_ID}`);
+  const traffic = await TrafficFleet.create(scene, {
+    world: world.query,
+    ocean,
+    sampler: ocean.sampler,
+    centre: world.spawn.pos,
+    quality: state.quality,
+    assetBaseUrl,
+  });
+
+  // Sound starts on the first user gesture (browser autoplay policy).
+  const audio = createSeaAudio();
+  audio.setVolume(state.audio.volume);
+  audio.setMuted(state.audio.muted);
+  const startAudio = (): void => audio.start();
+  window.addEventListener('pointerdown', startAudio, { once: true });
+  window.addEventListener('keydown', startAudio, { once: true });
 
   const draftM = (): number => currentDraft(hull, state.loadFraction);
   const navigable = (p: Vec2): boolean => {
@@ -189,7 +209,7 @@ export async function startLab(
   const applyQuality = (q: QualityPreset): void => {
     const dpr = window.devicePixelRatio || 1;
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(dpr, 2));
-    for (const s of [environment, ocean, world, ship]) s.setQuality(q);
+    for (const s of [environment, ocean, world, ship, traffic]) s.setQuality(q);
   };
   applyQuality(state.quality);
 
@@ -233,6 +253,31 @@ export async function startLab(
     session: stats.session(),
   });
 
+  /** 0 = open sea, 1 = surf line: share of a 250 m ring around the ship that is land or surf. */
+  const shoreProximity = (p: Vec2): number => {
+    let near = 0;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      for (const r of [80, 250]) {
+        if (world.query.elevationAt(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r) > -1.5) near += r === 80 ? 2 : 1;
+      }
+    }
+    return clamp(near / 12, 0, 1);
+  };
+
+  const updateAudio = (motion: ShipMotionState): void => {
+    if (!audio.started) return;
+    const env = environment.environment;
+    audio.update({
+      apparentWindMs: apparentWind(env.wind, motion.headingRad, motion.speedMs).speedMs,
+      speedMs: motion.speedMs,
+      seaState: env.seaState,
+      sailFill: motion.sailFill,
+      shoreProximity: shoreProximity(motion.pos),
+      closeness: 1 - rig.zoom,
+    });
+  };
+
   const refreshHud = (): void => {
     const motion = sim.current();
     state.ship.pos = motion.pos;
@@ -250,6 +295,8 @@ export async function startLab(
     state.stats = f.window;
     state.session = f.session;
     state.sim.timeSec = timeSec;
+    state.traffic = traffic.info();
+    updateAudio(motion);
     state.tick++;
   };
 
@@ -275,6 +322,7 @@ export async function startLab(
       speedMs: motion.speedMs,
       lightsOn: environment.isDark,
     });
+    traffic.update(ctx, environment.environment.wind, environment.isDark);
     environment.update(ctx);
     ocean.update(ctx);
     world.update(ctx);
@@ -329,10 +377,21 @@ export async function startLab(
       rig.snap();
       refreshHud();
     },
+    setVolume(v) {
+      state.audio.volume = clamp(v, 0, 1);
+      audio.setVolume(state.audio.volume);
+    },
+    setMuted(m) {
+      state.audio.muted = m;
+      audio.setMuted(m);
+    },
     dispose() {
       unregisterWake();
       window.removeEventListener('resize', onResize);
-      for (const s of [ship, world, ocean, environment]) s.dispose();
+      window.removeEventListener('pointerdown', startAudio);
+      window.removeEventListener('keydown', startAudio);
+      audio.dispose();
+      for (const s of [traffic, ship, world, ocean, environment]) s.dispose();
       engine.dispose();
     },
 

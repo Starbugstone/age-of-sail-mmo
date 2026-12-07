@@ -1,4 +1,5 @@
 import { reactive } from 'vue';
+import type { TrafficShipInfo } from './traffic';
 import {
   knotsToMs,
   wrapAngle,
@@ -43,6 +44,9 @@ export interface LabState {
   /** Whole-session frame statistics (profile export). */
   session: SessionSummary;
   ui: { chartOpen: boolean; diagnosticsOpen: boolean; hudVisible: boolean };
+  /** NPC vessels, refreshed at HUD rate for the minimap and chart. */
+  traffic: TrafficShipInfo[];
+  audio: { volume: number; muted: boolean };
   /** Simulation clock: continuous seconds since the lab epoch, frozen while paused. */
   sim: { timeSec: number; paused: boolean };
   /** Problems with the URL parameters (ignored or clamped values). */
@@ -83,6 +87,8 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       diagnosticsOpen: params.diagnostics ?? false,
       hudVisible: params.hud ?? true,
     },
+    traffic: [],
+    audio: { volume: 0.6, muted: false },
     sim: { timeSec: params.timeSec ?? 0, paused: params.paused ?? false },
     paramWarnings: [...paramWarnings],
     tick: 0,
