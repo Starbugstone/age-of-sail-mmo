@@ -1,5 +1,9 @@
 import {
   bedAt,
+  GRAVITY,
+  SEAWATER_DENSITY,
+  waterplaneArea,
+  draftAtCargoMass,
   clamp,
   hullFootprint,
   TAU,
@@ -7,6 +11,7 @@ import {
   type HullDefinition,
   type ShipVisualSpec,
   type Vec3,
+  type BuoyancyLayout,
   type WaveSampler,
   type WorldQuery,
 } from '@aos/contracts';
@@ -41,32 +46,56 @@ export function waterplane(points: readonly Vec3[], length: number) {
   return { weights: w, rows, varianceZ: zz };
 }
 
-export function hydrostatics(hull: HullDefinition, load: number, varianceZ: number) {
-  const ph = hull.physics;
-  const cargo = hull.cargoCapacityKg * load,
-    mass = hull.massEmptyKg + cargo;
-  const length = hull.lengthM,
-    draftRange = hull.draftLoadedM - hull.draftEmptyM;
-  const area = hull.cargoCapacityKg / (1025 * draftRange);
-  const stiffness = 1025 * 9.81 * area;
-  const added = ph?.addedMassFactor ?? 1.5;
-  const empty = ph?.emptyMassShares ?? [0.25, 0.5, 0.25],
-    shares = ph?.cargoMassShares ?? [0.25, 0.5, 0.25];
-  const arm = 0.35 * length;
-  const cargoArm = arm * (shares[2]! - shares[0]!);
-  const moment = arm * hull.massEmptyKg * (empty[2]! - empty[0]!) + cargo * cargoArm;
-  const inertia =
-    mass * (0.1 * length) ** 2 +
-    arm ** 2 * (hull.massEmptyKg * (empty[0]! + empty[2]!) + cargo * (shares[0]! + shares[2]!)) -
-    moment ** 2 / mass;
+interface MassElement extends Vec3 {
+  readonly massKg: number;
+}
+
+export function cargoHydrostatics(hull: HullDefinition, cargo: readonly MassElement[], varianceZ: number) {
+  const ph = hull.physics,
+    length = hull.lengthM,
+    arm = 0.35 * length;
+  const empty = ph?.emptyMassShares ?? [0.25, 0.5, 0.25];
+  const emptyElements = empty.map((w, i) => ({ massKg: w * hull.massEmptyKg, x: 0, y: 0, z: (i - 1) * arm }));
+  const cargoMass = cargo.reduce((sum, p) => {
+    if (![p.x, p.y, p.z, p.massKg].every(Number.isFinite) || p.massKg < 0) throw new RangeError('Invalid mass element');
+    return sum + p.massKg;
+  }, 0);
+  const draft = draftAtCargoMass(hull, cargoMass);
+  const mass = hull.massEmptyKg + cargoMass,
+    elements = [...emptyElements, ...cargo];
+  const cg = { x: 0, y: 0, z: 0 };
+  for (const p of elements) {
+    cg.x += (p.massKg * p.x) / mass;
+    cg.y += (p.massKg * p.y) / mass;
+    cg.z += (p.massKg * p.z) / mass;
+  }
+  const inertia = elements.reduce(
+    (sum, p) => sum + p.massKg * ((p.y - cg.y) ** 2 + (p.z - cg.z) ** 2),
+    mass * (0.1 * length) ** 2,
+  );
+  const added = ph?.addedMassFactor ?? 1.5,
+    stiffness = SEAWATER_DENSITY * GRAVITY * waterplaneArea(hull);
   const pitchStiffness = stiffness * Math.max(varianceZ, length ** 2 * 0.005);
-  const gm = ((ph?.metacentricHeightM ?? 1) * hull.massEmptyKg) / mass;
+  const gm = ((ph?.metacentricHeightM ?? 1) * hull.massEmptyKg) / mass - cg.y;
+  if (gm <= 0) throw new RangeError('Load has no positive metacentric height');
   return {
+    mass,
+    cg,
+    draft,
+    gm,
     heave: TAU * Math.sqrt((added * mass) / stiffness),
     pitch: TAU * Math.sqrt((added * inertia) / pitchStiffness),
-    roll: (TAU * 0.36 * hull.beamM) / Math.sqrt(9.81 * gm),
-    trim: (-(load - 0.5) * hull.cargoCapacityKg * cargoArm * 9.81) / pitchStiffness,
+    roll: (TAU * 0.36 * hull.beamM) / Math.sqrt(GRAVITY * gm),
+    trim: clamp((-mass * GRAVITY * cg.z) / pitchStiffness, -0.1, 0.1),
+    list: clamp(cg.x / gm, -0.18, 0.18),
   };
+}
+export function hydrostatics(hull: HullDefinition, load: number, varianceZ: number) {
+  const cargoMass = hull.cargoCapacityKg * clamp(load, 0, 1),
+    arm = 0.35 * hull.lengthM;
+  const shares = hull.physics?.cargoMassShares ?? [0.25, 0.5, 0.25];
+  const cargo = shares.map((share, i) => ({ massKg: cargoMass * share, x: 0, y: 0, z: (i - 1) * arm }));
+  return cargoHydrostatics(hull, cargo, varianceZ);
 }
 
 class Mode {
@@ -101,17 +130,30 @@ export function createBuoyancy(
 ): BuoyancySolver {
   const hull = typeof hullOrRange === 'number' ? undefined : hullOrRange;
   const range = typeof hullOrRange === 'number' ? hullOrRange : hullOrRange.draftLoadedM - hullOrRange.draftEmptyM;
-  const points = spec.buoyancyPoints.length ? spec.buoyancyPoints : [{ x: 0, y: 0, z: 0 }];
-  const plane = waterplane(points, spec.lengthM),
-    keel = hullFootprint(hull ?? spec);
+  const allPoints = spec.buoyancyPoints.length ? spec.buoyancyPoints : [{ x: 0, y: 0, z: 0 }];
+  const full = waterplane(allPoints, spec.lengthM);
+  const triangle = hull?.physics?.tripodPoints;
+  const three = triangle?.length === 3 ? waterplane(triangle, spec.lengthM) : undefined;
+  let points = allPoints,
+    plane = full;
+  const select = (layout: BuoyancyLayout) => {
+    const useTripod = layout === 'tripod' && triangle && three;
+    points = useTripod ? triangle : allPoints;
+    plane = useTripod ? three : full;
+  };
+  const keel = hullFootprint(hull ?? spec);
   const refDraft = hull ? (hull.draftEmptyM + hull.draftLoadedM) / 2 : 0;
   const heave = new Mode(),
     pitch = new Mode(),
     roll = new Mode();
   let fresh = true,
     previousLoad = -1,
-    periods = { heave: 3, pitch: 4, roll: 6, trim: 0 };
+    periods = { heave: 3, pitch: 4, roll: 6, trim: 0, list: 0, draft: refDraft };
   return {
+    setLayout: select,
+    setQuality(q) {
+      select(hull?.physics?.tripodQualities?.includes(q) ? 'tripod' : 'waterplane');
+    },
     step(dt, t, input) {
       const c = Math.cos(input.headingRad),
         s = Math.sin(input.headingRad);
@@ -130,11 +172,11 @@ export function createBuoyancy(
       const load = clamp(input.loadFraction, 0, 1),
         squat = input.squatM ?? 0;
       if (hull && load !== previousLoad) {
-        periods = hydrostatics(hull, load, plane.varianceZ);
+        periods = hydrostatics(hull, load, full.varianceZ);
         previousLoad = load;
       }
       const step = clamp(dt, 0, 0.1),
-        offset = (0.5 - load) * range - squat;
+        offset = (hull ? refDraft - periods.draft : (0.5 - load) * range) - squat;
       pitch.update(
         clamp(Math.atan(dz) + periods.trim + squat / spec.lengthM, -0.27, 0.27),
         periods.pitch,
@@ -143,7 +185,14 @@ export function createBuoyancy(
         fresh,
         0.27,
       );
-      roll.update(clamp(-Math.atan(dx) + input.windHeelRad, -0.46, 0.46), periods.roll, 0.32, step, fresh, 0.46);
+      roll.update(
+        clamp(-Math.atan(dx) + periods.list + input.windHeelRad, -0.46, 0.46),
+        periods.roll,
+        0.32,
+        step,
+        fresh,
+        0.46,
+      );
       heave.update(clamp(h, -5, 5) + offset, periods.heave, 0.48, step, fresh, 5 + Math.abs(offset));
       if (world && hull) {
         const sp = Math.sin(pitch.value),

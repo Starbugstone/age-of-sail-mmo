@@ -11,6 +11,7 @@ import { Scene } from '@babylonjs/core/scene';
 import {
   clamp,
   type Bounds2,
+  type BuoyancyLayout,
   type EnvironmentState,
   type FrameContext,
   type QualityPreset,
@@ -78,6 +79,7 @@ export interface SceneResources {
 export interface LabHandle {
   setEnvironment(patch: Partial<EnvironmentState>): void;
   setQuality(q: QualityPreset): void;
+  setBuoyancyLayout(layout: BuoyancyLayout): void;
   setWaypoint(p: Vec2 | null): void;
   setLoad(fraction: number): void;
   setReducedMotion(on: boolean): void;
@@ -237,6 +239,7 @@ export async function startLab(
   const frameWaiters: Array<{ remaining: number; resolve: () => void }> = [];
 
   const applyQuality = (q: QualityPreset): void => {
+    buoyancy.setQuality?.(q);
     const dpr = window.devicePixelRatio || 1;
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(dpr, 2));
     for (const s of [environment, ocean, world, ship, traffic]) s.setQuality(q);
@@ -427,6 +430,9 @@ export async function startLab(
       environment.setEnvironment(next, state.sim.paused);
       ocean.setEnvironment(next);
       state.environment = next;
+    },
+    setBuoyancyLayout(layout) {
+      buoyancy.setLayout?.(layout);
     },
     setQuality(q) {
       state.quality = q;

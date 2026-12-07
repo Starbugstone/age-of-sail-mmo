@@ -62,46 +62,66 @@ export class PhaseAtlas {
       }
     });
   }
+  // Quadratic B-spline interpolation keeps both phase and steepness continuous at cell edges.
+  private wx = new Float64Array(3);
+  private wz = new Float64Array(3);
+  private dx = new Float64Array(3);
+  private dz = new Float64Array(3);
+  private axis(value: number, low: number, high: number, w: Float64Array, d: Float64Array) {
+    const scale = (this.size - 1) / (high - low);
+    const u = clamp((value - low) * scale, -0.5, this.size - 0.5),
+      centre = Math.floor(u + 0.5),
+      f = u - centre;
+    w[0] = 0.5 * (0.5 - f) ** 2;
+    w[1] = 0.75 - f * f;
+    w[2] = 0.5 * (0.5 + f) ** 2;
+    d[0] = (f - 0.5) * scale;
+    d[1] = -2 * f * scale;
+    d[2] = (f + 0.5) * scale;
+    return centre - 1;
+  }
   sample(x: number, z: number, out: Float64Array, gx?: Float64Array, gz?: Float64Array) {
     const n = this.size,
       b = this.bounds;
-    const u = clamp(((x - b.minX) / (b.maxX - b.minX)) * (n - 1), 0, n - 1),
-      v = clamp(((z - b.minZ) / (b.maxZ - b.minZ)) * (n - 1), 0, n - 1);
-    const i = Math.min(n - 2, Math.floor(u)),
-      j = Math.min(n - 2, Math.floor(v)),
-      fx = u - i,
-      fz = v - j;
-    for (let band = 0; band < out.length; band++) {
-      const p = 4 * ((Math.floor(band / 4) * n + j) * n + i) + (band % 4);
-      const a = this.data[p]! * (1 - fx) + this.data[p + 4]! * fx,
-        b = this.data[p + 4 * n]! * (1 - fx) + this.data[p + 4 * n + 4]! * fx;
-      out[band] = a + (b - a) * fz;
-      if (gx)
-        gx[band] =
-          u === 0 || u === n - 1
-            ? 0
-            : (((1 - fz) * (this.data[p + 4]! - this.data[p]!) +
-                fz * (this.data[p + 4 * n + 4]! - this.data[p + 4 * n]!)) *
-                (n - 1)) /
-              (this.bounds.maxX - this.bounds.minX);
-      if (gz) gz[band] = v === 0 || v === n - 1 ? 0 : ((b - a) * (n - 1)) / (this.bounds.maxZ - this.bounds.minZ);
+    const i = this.axis(x, b.minX, b.maxX, this.wx, this.dx),
+      j = this.axis(z, b.minZ, b.maxZ, this.wz, this.dz);
+    out.fill(0);
+    gx?.fill(0);
+    gz?.fill(0);
+    for (let row = 0; row < 3; row++) {
+      const p = clamp(j + row, 0, n - 1) * n;
+      for (let col = 0; col < 3; col++) {
+        const at = 4 * (p + clamp(i + col, 0, n - 1)),
+          w = this.wx[col]! * this.wz[row]!;
+        const sx = this.dx[col]! * this.wz[row]!,
+          sz = this.wx[col]! * this.dz[row]!;
+        for (let band = 0; band < out.length; band++) {
+          const phase = this.data[at + (band >> 2) * 4 * n * n + (band % 4)]!;
+          out[band]! += w * phase;
+          if (gx) gx[band]! += sx * phase;
+          if (gz) gz[band]! += sz * phase;
+        }
+      }
     }
   }
 }
 
 export const phaseGLSL = `
-uniform sampler2D phaseMap;
+uniform highp sampler2D phaseMap;
 uniform vec4 phaseBounds;
+vec3 spline(float f){return vec3(.5*(.5-f)*(.5-f),.75-f*f,.5*(.5+f)*(.5+f));}
 void phaseGroup(vec2 p,int group,out vec4 phase,out vec4 gx,out vec4 gz){
   int n=textureSize(phaseMap,0).x;
-  vec2 grid=clamp((p-phaseBounds.xy)*phaseBounds.zw,0.,1.)*float(n-1);
-  ivec2 ij=ivec2(floor(grid)), end=ivec2(n-1);
-  ivec2 tile=ivec2(0,group*n);
-  vec2 f=fract(grid);
-  vec4 a=texelFetch(phaseMap,tile+ij,0),b=texelFetch(phaseMap,tile+min(ij+ivec2(1,0),end),0);
-  vec4 c=texelFetch(phaseMap,tile+min(ij+ivec2(0,1),end),0),d=texelFetch(phaseMap,tile+min(ij+1,end),0);
-  vec4 south=mix(a,b,f.x),north=mix(c,d,f.x);
-  phase=mix(south,north,f.y);
-  gx=grid.x<=0.||grid.x>=float(n-1)?vec4(0.):mix(b-a,d-c,f.y)*float(n-1)*phaseBounds.z;
-  gz=grid.y<=0.||grid.y>=float(n-1)?vec4(0.):(north-south)*float(n-1)*phaseBounds.w;
+  vec2 scale=float(n-1)*phaseBounds.zw;
+  vec2 grid=clamp((p-phaseBounds.xy)*scale,-.5,float(n)-.5);
+  vec2 centre=floor(grid+.5),f=grid-centre;
+  vec3 wx=spline(f.x), wz=spline(f.y);
+  vec3 dx=vec3(f.x-.5,-2.*f.x,f.x+.5)*scale.x;
+  vec3 dz=vec3(f.y-.5,-2.*f.y,f.y+.5)*scale.y;
+  phase=vec4(0.);gx=vec4(0.);gz=vec4(0.);
+  for(int j=0;j<3;j++)for(int i=0;i<3;i++){
+    ivec2 ij=clamp(ivec2(centre)+ivec2(i-1,j-1),ivec2(0),ivec2(n-1));
+    vec4 value=texelFetch(phaseMap,ij+ivec2(0,group*n),0);
+    phase+=value*(wx[i]*wz[j]);gx+=value*(dx[i]*wz[j]);gz+=value*(wx[i]*dz[j]);
+  }
 }`;

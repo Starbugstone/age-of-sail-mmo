@@ -72,7 +72,8 @@ try {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.uniform1i(loc('phaseMap'), 1);
       gl.uniform4f(loc('phaseBounds'), -4000, -4000, 1 / 8000, 1 / 8000);
-      let index = 0; const differing=[];
+      let index = 0;
+      const differing = [];
       let heightM = 0,
         normal = 0;
       for (const seaState of ['calm', 'breeze', 'rough', 'storm']) {
@@ -99,14 +100,17 @@ try {
             gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, out);
             if (Math.abs(out[6] - expectedDepth) > 0.0001) throw Error('Shore UV or depth mismatch at ' + [u, v]);
             const s = w.sample(out[0], out[2], t);
-            if(Math.abs(out[1]-s.height)>.002 || Math.hypot(s.normal.x-out[3],s.normal.y-out[4],s.normal.z-out[5])>.003)
-              differing.push([seaState,t,x,z,expectedDepth, out[1]-s.height]);
+            if (
+              Math.abs(out[1] - s.height) > 0.002 ||
+              Math.hypot(s.normal.x - out[3], s.normal.y - out[4], s.normal.z - out[5]) > 0.003
+            )
+              differing.push([seaState, t, x, z, expectedDepth, out[1] - s.height]);
             heightM = Math.max(heightM, Math.abs(out[1] - s.height));
             normal = Math.max(normal, Math.hypot(s.normal.x - out[3], s.normal.y - out[4], s.normal.z - out[5]));
           }
       }
       if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL feedback read failed');
-      return { heightM, normal, differing:differing.slice(-9) };
+      return { heightM, normal, differing: differing.slice(-9) };
     },
     '/@fs' + fileURLToPath(new URL('../src/', import.meta.url)),
   );

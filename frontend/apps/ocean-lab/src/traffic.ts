@@ -240,7 +240,10 @@ export class TrafficFleet {
   }
 
   setQuality(q: QualityPreset): void {
-    for (const v of this.vessels) v.visual.setQuality(q === 'high' ? 'medium' : 'low');
+    for (const v of this.vessels) {
+      v.buoyancy.setQuality?.(q);
+      v.visual.setQuality(q === 'high' ? 'medium' : 'low');
+    }
   }
 
   dispose(): void {

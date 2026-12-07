@@ -63,6 +63,7 @@ export interface LabControl {
   setOrbit(deg: number): void;
   setEnvironment(env: LabEnvironmentRequest): void;
   setQuality(quality: string): void;
+  setBuoyancyLayout(layout: string): void;
   setLoad(fraction: number): void;
   setReducedMotion(on: boolean): void;
   setWaypoint(p: { x: number; z: number } | null): void;
@@ -136,6 +137,9 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
         };
       }
       h.setEnvironment(patch);
+    },
+    setBuoyancyLayout(layout) {
+      need().setBuoyancyLayout(requireOneOf('buoyancy layout', layout, ['tripod', 'waterplane'] as const));
     },
     setQuality(quality) {
       need().setQuality(requireOneOf('quality', quality, QUALITY_PRESETS));

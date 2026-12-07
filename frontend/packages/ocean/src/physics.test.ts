@@ -3,7 +3,7 @@ import type { BuoyancyInput, ShipVisualSpec, Vec3, WaveSampler, WorldQuery } fro
 import brig from '@shared/data/ships/hero-merchant.json';
 import coaster from '@shared/data/ships/lateen-coaster.json';
 import trader from '@shared/data/ships/three-mast-trader.json';
-import { createBuoyancy, hydrostatics, waterplane } from './buoyancy';
+import { createBuoyancy, cargoHydrostatics, hydrostatics, waterplane } from './buoyancy';
 import { PhaseAtlas, finiteWaveNumber, shoaling } from './dispersion';
 import { MarineClimate } from './weather';
 
@@ -197,4 +197,51 @@ it('stays afloat when a vertical quarry wall blocks a bow over deep water', () =
     sea,
   );
   expect(solver.step(1 / 30, 0, { ...input, grounded: true }).heaveM).toBeCloseTo(0);
+});
+
+describe('mass-driven loading and sampling choice', () => {
+  it('balances centred cargo, lowers the loaded side, and bounds or rejects unstable loads', () => {
+    const massKg = 40000;
+    const props = (x: number, y: number, z: number) => cargoHydrostatics(brig, [{ x, y, z, massKg }], 65);
+    const centred = props(0, 0, 0),
+      bow = props(0, 0, 5),
+      aft = props(0, 0, -5);
+    expect(centred.cg).toEqual({ x: 0, y: 0, z: 0 });
+    expect(centred.draft).toBeCloseTo(2.6 + massKg / 120000);
+    expect(bow.cg.z).toBeCloseTo(1);
+    expect(bow.trim).toBeLessThan(0);
+    expect(aft.trim).toBeCloseTo(-bow.trim);
+    expect(props(1, 0, 0).list).toBeGreaterThan(0);
+    expect(props(-1, 0, 0).list).toBeLessThan(0);
+    expect(props(2, 0, 14).list).toBeLessThanOrEqual(0.18);
+    expect(Math.abs(props(2, 0, 14).trim)).toBeLessThanOrEqual(0.1);
+    expect(props(0, 1, 0).gm).toBeLessThan(props(0, -1, 0).gm);
+    expect(() => props(0, 10, 0)).toThrow(RangeError);
+    expect(() => cargoHydrostatics(brig, [{ x: 0, y: 0, z: 0, massKg: brig.cargoCapacityKg + 1 }], 65)).toThrow(
+      RangeError,
+    );
+    expect(hydrostatics(brig, 1, 65).cg.z).toBeCloseTo(0);
+  });
+  it('changes sample count by hull and quality while preserving the motion and hydrostatic periods', () => {
+    const tuned = { ...brig, physics: { ...brig.physics, tripodQualities: ['low'] } };
+    let count = 0;
+    const b = createBuoyancy(
+      spec,
+      sample((x, z) => {
+        count++;
+        return 0.02 * x + 0.08 * z;
+      }),
+      tuned,
+    );
+    b.setQuality?.('low');
+    const a = b.step(1 / 30, 0, input);
+    expect(count).toBe(3);
+    b.setQuality?.('high');
+    count = 0;
+    const c = b.step(1 / 30, 1 / 30, input);
+    expect(count).toBe(8);
+    expect(c.pitchRad).toBeCloseTo(a.pitchRad, 10);
+    expect(c.rollRad).toBeCloseTo(a.rollRad, 10);
+    expect(c.pos).toEqual(a.pos);
+  });
 });

@@ -195,10 +195,18 @@ test('ship physics comparison sheet', async ({ page }) => {
         ['breeze', 1],
       ],
     },
+    {
+      label: 'Brig support layout',
+      near: false,
+      pairs: [
+        ['storm', 0.5],
+        ['storm', 0.5],
+      ],
+    },
   ] as const;
   const images: string[] = [];
   for (const row of rows)
-    for (const [sea, load] of row.pairs) {
+    for (const [index, [sea, load]] of row.pairs.entries()) {
       // Restart at the same epoch for each panel; route and waves have deterministic seeds.
       await openLab(page, {
         paused: 1,
@@ -214,12 +222,14 @@ test('ship physics comparison sheet', async ({ page }) => {
       });
       const x = row.near ? approach.landfall.x - 65 * Math.sin(r) : approach.start.x;
       const z = row.near ? approach.landfall.z - 65 * Math.cos(r) : approach.start.z;
+      const layout = row.label === 'Brig support layout' && index === 0 ? 'tripod' : 'waterplane';
+      await lab(page, 'setBuoyancyLayout', layout);
       await lab(page, 'setPose', { x, z, headingDeg: heading, speedKn: 4 });
       await lab(page, 'step', 4);
       await lab(page, 'nextFrames', 2);
       const png = await page.locator('#renderCanvas').screenshot();
       images.push(
-        `<figure><img src="data:image/png;base64,${png.toString('base64')}"><figcaption>${row.label} · ${sea} · ${load * 100}% cargo</figcaption></figure>`,
+        `<figure><img src="data:image/png;base64,${png.toString('base64')}"><figcaption>${row.label} · ${sea} · ${load * 100}% cargo${row.label === 'Brig support layout' ? ' · ' + layout : ''}</figcaption></figure>`,
       );
     }
   await page.goto('about:blank');

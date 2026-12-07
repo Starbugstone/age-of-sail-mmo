@@ -161,7 +161,11 @@ export interface ShipMotionSource {
 }
 
 /** Data-driven hull tuning (lives in shared/data/ships). Tuning defaults, not historical measurements. */
+export type BuoyancyLayout = 'tripod' | 'waterplane';
+
 export interface HullPhysics {
+  readonly tripodQualities?: readonly string[];
+  readonly tripodPoints?: readonly Vec3[];
   readonly addedMassFactor: number;
   readonly metacentricHeightM: number;
   /** Stern, midships and bow shares of the total mass. */

@@ -5,6 +5,7 @@
  */
 import {
   angleDelta,
+  draftAtCargoMass,
   clamp,
   headingToVector,
   wrapAngle,
@@ -51,7 +52,7 @@ export function trueWindAngle(headingRad: number, wind: WindState): number {
 }
 
 export function currentDraft(hull: HullDefinition, loadFraction: number): number {
-  return hull.draftEmptyM + (hull.draftLoadedM - hull.draftEmptyM) * clamp(loadFraction, 0, 1);
+  return draftAtCargoMass(hull, hull.cargoCapacityKg * clamp(loadFraction, 0, 1));
 }
 
 /** Advance one fixed step. Deterministic for identical inputs. */

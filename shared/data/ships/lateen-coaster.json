@@ -8,6 +8,12 @@
   "massEmptyKg": 22000,
   "cargoCapacityKg": 17000,
   "physics": {
+    "tripodQualities": ["low"],
+    "tripodPoints": [
+      {"x": 0, "y": 0, "z": 6.3797},
+      {"x": -1.3001, "y": 0, "z": -6.5841},
+      {"x": 1.3001, "y": 0, "z": -6.5841}
+    ],
     "addedMassFactor": 1.25,
     "metacentricHeightM": 0.82,
     "emptyMassShares": [
@@ -16,9 +22,9 @@
       0.25
     ],
     "cargoMassShares": [
-      0.24,
+      0.225,
       0.55,
-      0.21
+      0.225
     ],
     "capsuleLengthM": 16,
     "capsuleRadiusM": 2.35
