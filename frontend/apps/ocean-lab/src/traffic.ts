@@ -119,8 +119,10 @@ export class TrafficFleet {
       const route = planRoute(opts.world, opts.centre, rng);
       if (!route) continue;
       const hull = HULLS[id] ?? fallback;
+      const instanceId = `${id}-${i}`;
       const visual = await loadShip(scene, {
         id,
+        instanceId,
         quality: opts.quality === 'high' ? 'medium' : 'low',
         assetBaseUrl: opts.assetBaseUrl,
       });
@@ -137,7 +139,7 @@ export class TrafficFleet {
         grounded: false,
       });
       const vessel: Vessel = {
-        id: `${id}-${i}`,
+        id: instanceId,
         hull,
         sim,
         visual,
