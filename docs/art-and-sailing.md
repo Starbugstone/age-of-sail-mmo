@@ -64,7 +64,7 @@ See the dedicated [wind physics specification](wind-physics.md) for precise dire
 
 ### Cosmetic buoyancy and rig response (client-only)
 
-See [ship buoyancy, mass and cargo physics](ship-physics.md) for the documented eight-sample implementation and the proposed three-point, mass- and cargo-aware refinement. The three-point method is a design experiment; this general multi-point specification remains the baseline until the refinement is tested and approved.
+The lab uses weighted waterline points and damped heave, pitch and roll. The brig uses eight points. The other hulls can use a three-point tripod on low quality. See the [matched comparisons and measured selection](ship-physics.md#measured-layout-decision).
 
 Sample roughly 6–8 hull points (bow, stern, port/starboard) with a documented reference waterline. Fit a target heave/pitch/roll from those samples or use bounded damped spring forces/torques. Add wind heel and cargo-dependent draft/damping; small vessels bob more responsively, heavy hulls respond with slower, weightier motion. Clamp plausible pitch/roll, handle abrupt weather changes and large frame gaps stably; avoid visible penetration or floating above crests, spring explosions and perpetual bobbing disconnected from sea state. Smooth cosmetic correction independently of horizontal motion. No need for a rigid-body library unless profiling and quality justify it. Visual buoyancy must not grant speed, alter hit detection, or permit docking by itself.
 

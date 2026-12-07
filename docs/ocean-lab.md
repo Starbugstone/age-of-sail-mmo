@@ -50,7 +50,7 @@ The [wind physics specification](wind-physics.md) records the current true-wind 
 
 ## Ship physics and loading
 
-The existing lab uses eight waterline samples per exported hull and a fitted wave plane with damped heave, pitch and roll. The portable sailing model uses hull-specific empty mass, cargo capacity, interpolated draft and a load fraction. See [ship physics](ship-physics.md) for the existing behaviour, its limits, the proposed three-point solver and cargo mass/balance acceptance tests. No change to the running lab is implied by that design document.
+The brig uses eight weighted waterline samples. The other hulls use a three-point tripod on low quality. Cargo mass sets equilibrium draft and the natural periods of heave, pitch and roll. The portable 30 Hz sailing step uses the same draft for shallow-water resistance, footprint grounding and hull contact. [Physics model, tuning and trials](ship-physics.md#9-implemented-lab-model)
 
 ## Navigation display
 

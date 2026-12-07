@@ -249,3 +249,5 @@ Measured from the production 30 Hz sailing step in deep water. Both loads start 
 | Three-masted trader | 2.1 → 2.8 | 3.29 → 2.14 | 10.30 → 9.18 | 10.9% | 29.5 → 36.9 | 183.1 → 207.0 |
 
 The close-zoom capture uses the same camera, heading, wave phase and furled sails for each stationary pair. Its labels report the in-browser acceleration and turn trials for the pictured load. [Loaded waterlines and trials](../frontend/lab-captures/sheets/loaded-waterlines.png) · [Portable handling tests](../frontend/packages/sailing-model/src/model.test.ts)
+
+The browser recorded the rendered Babylon heave difference as 1.00 m on the brig, 0.60 m on the coaster and 0.70 m on the trader. Browser turn diameters agreed with the 30 Hz pure-function trials within 0.1 m. The browser samples turn positions once per second and interpolates heading crossings. [Six browser tracks and measurements](../frontend/lab-captures/load-trials.json)
