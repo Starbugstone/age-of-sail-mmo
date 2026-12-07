@@ -177,3 +177,15 @@ it('waits for recovered speed on a layline but bounds an unrecovered tack', () =
     else expect(planner.steer(shifted, goal, base, 900).tack).toBe(-1);
   }
 });
+
+it('uses a same-side close-hauled escape when both the direct reach and opposite tack meet shoals', () => {
+  const world: WorldQuery = {
+    bounds,
+    elevationAt: (x, z) => ((x > 60 && x < 130 && z < 8) || (z > 42 && x < 42) ? -1 : -40),
+  };
+  const planner = new TackPlanner(angle);
+  const ship = { ...start(Math.PI / 2), speedMs: 3 };
+  const cmd = planner.steer(ship, { x: 1200, z: 0 }, { ...base, world }, 0);
+  expect(cmd.unreachable).toBe(false);
+  expect(cmd.courseRad).toBeCloseTo(angle, 6);
+});

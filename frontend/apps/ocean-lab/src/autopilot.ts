@@ -136,6 +136,7 @@ export class TackPlanner {
   private checkAt = -Infinity;
   private bestDistance = Infinity;
   private lastProgress = 0;
+  private avoidUntil = -Infinity;
 
   constructor(private readonly angle: number) {}
 
@@ -176,13 +177,21 @@ export class TackPlanner {
       unreachable =
         !clearAt(endpoint, cond, currentDraft(cond.hull, cond.loadFraction)) ||
         now - this.lastProgress > 2 * MAX_TACK_SEC;
-      if (!unreachable && !clearCourse(ship, cond, course(), waypoint)) {
-        const alternate = (this.side || headingSide) === 1 ? -1 : 1;
-        if (clearCourse(ship, cond, tackCourse(alternate), waypoint)) {
-          this.side = alternate;
+      const preferred = course();
+      if (!unreachable && !clearCourse(ship, cond, preferred, waypoint)) {
+        // On a direct reach the safer escape may be a small turn on the current tack.
+        const first = this.side === 0 ? headingSide : this.side === 1 ? -1 : 1;
+        const candidates: readonly (-1 | 1)[] = [first, first === 1 ? -1 : 1];
+        const safe = candidates.find((side) => {
+          const escape = tackCourse(side);
+          return Math.abs(angleDelta(preferred, escape)) > 1e-6 && clearCourse(ship, cond, escape, waypoint);
+        });
+        if (safe === undefined) unreachable = true;
+        else {
+          this.side = safe;
           this.since = now;
           this.avoidUntil = now + MIN_TACK_SEC;
-        } else unreachable = true;
+        }
       }
     }
     const courseRad = course();
@@ -194,6 +203,4 @@ export class TackPlanner {
       unreachable,
     };
   }
-
-  private avoidUntil = -Infinity;
 }

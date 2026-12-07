@@ -8,6 +8,7 @@ import {
   type QualityPreset,
   type SailPlan,
   type Vec2,
+  type WindAssistMode,
 } from '@aos/contracts';
 import type { SessionSummary } from './frameStats';
 import { degToRad, type GustMode, type LabStartParams } from './testParams';
@@ -26,7 +27,7 @@ export interface LabState {
   quality: QualityPreset;
   reducedMotion: boolean;
   gusts: GustMode;
-  windAssist: 'off' | 'static' | 'animated';
+  windAssist: WindAssistMode;
   windReadings: { trueMs: number; gust: number; apparentMs: number; apparentRelRad: number };
   windCues: { gale: boolean; irons: boolean; luffing: boolean };
   loadFraction: number;

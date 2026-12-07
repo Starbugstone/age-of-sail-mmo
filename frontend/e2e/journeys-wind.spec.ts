@@ -40,6 +40,11 @@ test('wind: autopilot tacks to an upwind waypoint without grounding and yields t
   await lab(page, 'setWaypoint', { x: -400, z: -2000 });
   await page.locator('#renderCanvas').press('KeyA');
   expect((await labState(page)).ship.waypoint).toBeNull();
+  await lab(page, 'setWaypoint', { x: 4500, z: -2000 });
+  await lab(page, 'step', 1);
+  await expect(
+    page.getByRole('region', { name: 'Exploration and waypoint' }).getByText('Waypoint unreachable. Sails furled.'),
+  ).toBeVisible();
 });
 
 test('wind: full rudder recovers from head to wind without gaining way in irons', async ({ page }) => {
@@ -49,27 +54,45 @@ test('wind: full rudder recovers from head to wind without gaining way in irons'
   const p = await lab(page, 'step', 35);
   expect(p.headingDeg).toBeLessThan(36);
   expect(p.speedKn).toBe(0);
-  expect((await lab(page, 'step', 15)).headingDeg).toBeGreaterThan(36);
+  const crossing = await lab(page, 'step', 15);
+  expect(crossing.headingDeg).toBeGreaterThan(36);
+  expect(crossing.headingDeg).toBeLessThan(37);
+  await expect(page.getByTestId('hud-point-of-sail')).toHaveText('In irons');
+  // The HUD holds the label one degree past the geometric edge.
+  expect((await lab(page, 'step', 10)).headingDeg).toBeGreaterThan(37);
   await expect(page.getByTestId('hud-point-of-sail')).toHaveText('Close-hauled');
 });
 
 test('wind: cosmetic and gameplay gusts share a reading but only gameplay alters passage', async ({ page }) => {
-  await openLab(page, { paused: 1, windFrom: 0, windKn: 16, heading: 90, sails: 'full', quality: 'low' });
-  const start = await lab(page, 'pose');
   const speeds: number[] = [];
+  const trafficSpeeds: number[][] = [];
   for (const gusts of ['cosmetic', 'gameplay']) {
-    await lab(page, 'setGustMode', gusts);
     for (const factor of [0.85, 1.15]) {
-      await lab(page, 'setPose', { x: start.x, z: start.z, headingDeg: 90 });
+      // A fresh epoch also restores the four traffic ships and their planner state.
+      await openLab(page, { paused: 1, windFrom: 0, windKn: 16, heading: 90, sails: 'full', quality: 'low' });
+      expect((await labState(page)).gusts).toBe('cosmetic');
+      await lab(page, 'setGustMode', gusts);
       await lab(page, 'setGustOverride', factor);
       speeds.push((await lab(page, 'step', 25)).speedKn);
       await expect(page.getByTestId('hud-gust')).toHaveText(factor > 1 ? 'Gust' : 'Lull');
-      expect((await labState(page)).windReadings.gust).toBe(factor);
+      const readings = await labState(page);
+      expect(readings.windReadings.gust).toBe(factor);
+      trafficSpeeds.push(readings.traffic.map((v) => v.speedMs));
     }
   }
+  expect(trafficSpeeds[0]).toHaveLength(4);
+  expect(trafficSpeeds[0]).toEqual(trafficSpeeds[1]);
+  expect(trafficSpeeds[2]!.some((speed, i) => speed < trafficSpeeds[3]![i]! - 0.05)).toBe(true);
   expect(speeds[0]).toBe(speeds[1]);
   expect(speeds[2]!).toBeLessThan(speeds[0]!);
   expect(speeds[3]!).toBeGreaterThan(speeds[1]!);
+  await mkdir(captures, { recursive: true });
+  await writeFile(captures + '/gust-modes.json', JSON.stringify({ playerKn: speeds, trafficMs: trafficSpeeds }));
+  await lab(page, 'setEnvironment', { windKn: 24, sea: 'rough' });
+  await lab(page, 'step', 0);
+  await expect(page.getByText('Gale · consider reefing')).toBeVisible();
+  await lab(page, 'openDiagnostics');
+  await page.screenshot({ path: captures + '/gust-diagnostics.png' });
   await lab(page, 'setGustOverride', null);
   await lab(page, 'step', 1);
   expect((await labState(page)).windReadings.gust).not.toBe(1.15);
