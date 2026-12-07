@@ -18,6 +18,10 @@ The ocean is the main character. A merchant should enjoy the voyage itself, not 
 
 Sea: deep marine #173E59, ocean blue #327B91, turquoise #68B4B5. Canvas/sand #E3D4B5, warm timber #A66C47, muted gold #DAB075. Port accents: slate blue #294E63, limestone #C5BA98, terracotta #BD7957, olive #758563. Vary saturation and temperature with region, hour and weather; keep shadows readable. Check contrast and colour-vision accessibility. Never use red/green or colour alone for buy/sell, wind suitability, danger or player state.
 
+### Project concept art
+
+See the [concept art gallery](concept-art/README.md) for the project's original generated visual references and mock gameplay captures. The refined wild shoreline is preferred over the earlier iteration: match the ship's painterly realism with natural limestone strata, believable vegetation scale, wet rock and depth-aware turquoise shallows; avoid cartoon terrain. The close harbour approach sets the intended visual transition into a working port, with readable quays, fortifications, small boats and docking guidance. Close, medium and far sailing views illustrate one continuous zoomable camera. All HUD labels, names, figures, distances, route lines and keys in the mock-ups are illustrative rather than final requirements. Images are visual targets, not implemented gameplay or measured rendering capability.
+
 ### Reference touchstones (inspiration only)
 
 - Sea of Thieves: expressive ocean, sky, weather and sense of ship motion, but less exaggerated/cartoonish.
