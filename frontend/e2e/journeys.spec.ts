@@ -429,7 +429,7 @@ test('waypoints: the camera ray rejects a ship and Sorella Grigia in front of wa
   const sin = Math.sin(camera.betaRad);
   const cos = Math.cos(camera.betaRad);
   const eyeX = x - camera.radiusM * sin;
-  const eyeY = 9 + 30 * zoom + camera.radiusM * cos;
+  const eyeY = camera.targetY + camera.radiusM * cos;
   // At heading east, points sharing the ship's northing project onto the centre column.
   const screenY = (east: number, height: number) => {
     const dx = east - eyeX;
