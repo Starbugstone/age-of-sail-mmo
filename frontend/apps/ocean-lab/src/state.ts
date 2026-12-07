@@ -10,7 +10,7 @@ import {
   type Vec2,
 } from '@aos/contracts';
 import type { SessionSummary } from './frameStats';
-import { degToRad, type LabStartParams } from './testParams';
+import { degToRad, type GustMode, type LabStartParams } from './testParams';
 
 export interface ContactEvent {
   sequence: number;
@@ -25,6 +25,10 @@ export interface LabState {
   error: string | null;
   quality: QualityPreset;
   reducedMotion: boolean;
+  gusts: GustMode;
+  windAssist: 'off' | 'static' | 'animated';
+  windReadings: { trueMs: number; gust: number; apparentMs: number; apparentRelRad: number };
+  windCues: { gale: boolean; irons: boolean; luffing: boolean };
   loadFraction: number;
   noGoHalfAngleRad: number;
   closeHauledAngleRad: number;
@@ -40,7 +44,7 @@ export interface LabState {
     clearanceM: number | null;
     scraping: boolean;
     waypoint: Vec2 | null;
-    autopilot: { distanceM: number; mustTack: boolean } | null;
+    autopilot: { distanceM: number; mustTack: boolean; tack: number } | null;
     /** Terrain elevation 80 m ahead; > -4 means shoal water ahead. */
     elevationAhead: number;
   };
@@ -89,12 +93,23 @@ export function hasHudModal(ui: LabState['ui']): boolean {
 
 /** Initial state. `params` come from the URL (testParams.ts) and are already validated and bounded. */
 export function createLabState(params: LabStartParams = {}, paramWarnings: readonly string[] = []): LabState {
+  const reducedMotion = params.reducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let lines = true;
+  try {
+    lines = localStorage.getItem('aos.windLinesDismissed') !== '1';
+  } catch {
+    /* Storage is optional on a first voyage. */
+  }
   return reactive<LabState>({
+    gusts: params.gusts ?? 'cosmetic',
+    windAssist: lines ? (reducedMotion ? 'static' : 'animated') : 'off',
+    windReadings: { trueMs: 0, gust: 1, apparentMs: 0, apparentRelRad: 0 },
+    windCues: { gale: false, irons: false, luffing: false },
     ready: false,
     lastContact: null,
     error: null,
     quality: params.quality ?? 'medium',
-    reducedMotion: params.reducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    reducedMotion,
     loadFraction: params.load ?? 0.5,
     noGoHalfAngleRad: 0,
     closeHauledAngleRad: 0,

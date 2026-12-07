@@ -4,6 +4,8 @@ The ocean laboratory is a standalone browser scene: a merchant brig, ambient tra
 
 Run it with `make lab` (Docker) or `cd frontend && npm install && npm run dev:lab`, then open http://localhost:5174. `?quality=low|medium|high` selects a preset; the other start parameters (zoom, hour, sea state, wind, ship pose, paused clock...) are listed in the verification skill.
 
+Use `?gusts=cosmetic` (default) for steady passage speed with gusted cloth, heel, audio and frame wind. Use `?gusts=gameplay` to apply the same wind to the player and traffic. The lab clock stands in for server UTC, so `?t=25&paused=1` freezes a reproducible gust. `control.setGustMode('cosmetic' | 'gameplay')` switches at runtime. `control.setGustOverride(factor)` holds a factor in [0.85, 1.2] for captures. Pass `null` to resume the schedule at the current clock time.
+
 ## Verification
 
 The project skill [`.claude/skills/ocean-lab-verify`](../.claude/skills/ocean-lab-verify/SKILL.md) is how a change to the lab is proved in the running app: start/doctor/stop scripts that let several git worktrees run their own lab side by side, journey recipes (helm, approaching land and hull contact, waypoints and chart, compass and HUD, quality presets, reduced motion, weather and weather transitions, sail cloth, shader/CPU wave agreement, wakes, cargo load, ship LOD, NPC traffic, sound, context loss, soak, profile export) and concept-art captures with side-by-side comparison sheets. Read its feature map before changing a package, and run the recipes your change touches.
@@ -66,11 +68,11 @@ The compass, minimap and chart all stay north-up. Camera orbit changes the view 
 
 Click the scene to mark a waypoint on mean sea level at y = 0, or pick a point on either chart. On a scene click the lab checks the terrain height field and the active ship meshes along the ray before the water intersection. The waypoint must be inside the region, deep enough for the current draft and at least 60 m from the ship. The chart and wave-following chevrons show the direct bearing. Check the charted coast and shoals when choosing a waypoint.
 
-The helm assist samples each hull's polar at 0.1° intervals and chooses the angle that maximises upwind velocity made good, `polarFactor(θ) × cos θ`. For the merchant brig this is 56.3° off the true wind. A waypoint closer to the wind than that course prompts the tracker to show both tack headings. The assist holds the close-hauled course on the current tack while the player can steer onto the other tack. It resumes after manual steering and clears its state on arrival.
+The helm assist samples each hull's polar at 0.1° intervals and chooses the angle that maximises upwind velocity made good, `polarFactor(θ) × cos θ`. For the merchant brig this is 56.3° off the true wind. A waypoint closer to the wind than that course prompts the tracker to show both tack headings. The assist alternates tacks on the layline and checks the turning footprint for shoals. Manual sail or rudder input cancels the waypoint. An unreachable waypoint produces a notice and the player’s sails furl. [Planner and recovery](wind-physics.md#9-tacking-navigation-and-waypoints)
 
 The ship and traffic readings refresh at 10 Hz. Chart canvases repaint on the next animation frame after the view, size or data changes. Picks use the current view in CSS pixels. The backing buffer scales with pixel density. The full chart draws the rhumb lines and windrose beneath the coast and relief. Drag or use arrow keys to pan the full chart. On the minimap, the arrow keys move the target. Enter places a waypoint on either chart. The tracker exposes `money`, `cargo` and `crew` slots for game data.
 
-**Help** offers an interface scale for the current session. Chart, Help and Sound credits are modal. Escape closes the active dialog from its buttons or the chart canvas. Outside dialogs, Escape clears the waypoint when focus is outside form controls. Waypoint notices update a mounted status region and clear after six seconds or when the chart closes.
+**Help** offers an interface scale and the wind-lines toggle. Wind lines default on until dismissed and use the static mode under reduced motion. Chart, Help and Sound credits are modal. Escape closes the active dialog from its buttons or the chart canvas. Outside dialogs, Escape clears the waypoint when focus is outside form controls. Waypoint notices update a mounted status region and clear after six seconds or when the chart closes.
 
 ## Sound
 

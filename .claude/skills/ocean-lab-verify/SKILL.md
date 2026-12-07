@@ -68,6 +68,7 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 | Sail and flag cloth (ships) | [cloth](journeys/cloth.md) | `inspect().ship.cloth`: full sail drawn and pressed, furled gathered, flag streams in wind and droops in a calm | `packages/ships/src/cloth.ts`, `index.ts` (`updateRig`) |
 | Reduced motion: camera, particles, cloth (app, ocean, ships) | [reduced-motion](journeys/reduced-motion.md) | OS preference, URL override and diagnostics toggle reach the rig and HUD; rain and spray off; player and NPC cyclic cloth morphs stop; camera heave follow < 50 % of normal (Vitest `cameraRig.test.ts`) | `apps/ocean-lab/src/cameraRig.ts`, `packages/ocean/src/particles.ts`, `packages/ships/src/cloth.ts` |
 | Quality presets keep motion identical (all) | [quality-determinism](journeys/quality-determinism.md) | same pose after the same stepped time under low / high→medium / medium→high; render width differs | `apps/ocean-lab/src/lab.ts` (`applyQuality`) |
+| Gusts, recovery, auto-tack and wind lines (sailing-model, app) | [wind physics](../../../docs/wind-physics.md) | `journeys journeys-wind.spec.ts` checks upwind arrival without grounding, helm override, irons recovery, cosmetic/gameplay speeds and first-visit Help persistence | `apps/ocean-lab/src/autopilot.ts`, `packages/sailing-model/src/gusts.ts` |
 | Weather and time of day controls (ocean) | [weather-time](journeys/weather-time.md) | diagnostics controls change state; night darker than noon; storm image differs from calm | `packages/ocean/src/sky.ts` |
 | Weather transitions, rain, storm (ocean) | [weather-transition](journeys/weather-transition.md) | `inspect().weather` blends over 14 s of lab time; interrupted blend starts from the mix; storm: preset Hs and visibility, rain on; paused change is immediate | `packages/ocean/src/weather.ts` (`MarineClimate`), `shared/data/ocean/weather.json` |
 | Shader/CPU wave agreement, finite depth, context restore (ocean) | [wave-agreement](journeys/wave-agreement.md), [context-loss](journeys/context-loss.md) | `$S/webgl-probe.sh`: 144 samples agree in deep and shoaling water, multi-day clock folded; lose/restore context gives byte-identical pixels | `packages/ocean/src/waves.ts`, `dispersion.ts`, `packages/ocean/tests/webgl.js` |
@@ -104,6 +105,7 @@ panel and as console warnings):
 | `orbit` | -180–180 ° | camera around the ship; + = starboard quarter |
 | `hour` | 0–24 | time of day |
 | `sea` | `calm\|breeze\|rough\|storm` | sea state |
+| `gusts` | `cosmetic\|gameplay` | default cosmetic, gameplay also drives the player and NPCs |
 | `windFrom`, `windKn` | 0–360 °, 0–50 kn | wind direction (from) and speed |
 | `x`, `z`, `heading` | metres, 0–360 ° | ship pose (not navigable water → spawn + warning) |
 | `sails` | `furled\|reefed\|full` | sail plan |
@@ -116,7 +118,7 @@ panel and as console warnings):
 **`window.__aosLab`**: live state (`ready`, `error`, `ship`, `environment`, `stats`, `session`,
 `sim`, `ui`, `paramWarnings`) plus `control` (strict: wrong type → TypeError, out of range →
 RangeError; units are degrees, knots, seconds):
-`setZoom`, `setOrbit`, `setEnvironment({sea, hour, windFromDeg, windKn})`, `setQuality`, `setBuoyancyLayout("tripod" or "waterplane")`, `setLoad`,
+`setGustMode("cosmetic" or "gameplay")`, `setGustOverride(0.85–1.2 or null)`, `setZoom`, `setOrbit`, `setEnvironment({sea, hour, windFromDeg, windKn})`, `setQuality`, `setBuoyancyLayout("tripod" or "waterplane")`, `setLoad`,
 `setReducedMotion`, `setWaypoint({x,z}|null)`, `setPose({x,z,headingDeg,speedKn?})` (throws on
 land; clears wakes), `resetShip`, `setHelm({sails?, rudder?: -1..1|null})`, `openChart`,
 `openDiagnostics`, `showHud`, `pause`, `resume`, `isPaused`, `step(seconds ≤ 600)` (whole fixed

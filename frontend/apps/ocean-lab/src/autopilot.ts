@@ -4,19 +4,23 @@ import {
   vectorToHeading,
   wrapAngle,
   type HullDefinition,
+  type ShipMotionState,
   type Vec2,
   type WindState,
 } from '@aos/contracts';
-import { polarFactor } from '@aos/sailing-model';
+import {
+  currentDraft,
+  passageTarget,
+  polarFactor,
+  shallowest,
+  squatAt,
+  stepShip,
+  type SailingConditions,
+} from '@aos/sailing-model';
 
 export const ARRIVAL_RADIUS_M = 60;
 
-/** The polar is interpolated, so the sector ends at the last zero before the first positive speed. */
-export function polarNoGoHalfAngle(polar: HullDefinition['polar']): number {
-  const firstSailable = polar.speedFactor.findIndex((factor) => factor > 0);
-  if (firstSailable === -1) return Math.PI;
-  return ((polar.twaDeg[firstSailable - 1] ?? 0) * Math.PI) / 180;
-}
+export { polarNoGoHalfAngle } from '@aos/sailing-model';
 
 /** Best upwind velocity made good, sampled every tenth of a degree once per hull. */
 export function bestUpwindAngle(hull: HullDefinition): number {
@@ -76,7 +80,120 @@ export function steerToWaypoint(
     const side = angleDelta(wind.fromRad, headingRad) < 0 ? -1 : 1;
     courseRad = closeHauledCourse(wind.fromRad, closeHauledAngleRad, side);
   }
-  const error = angleDelta(headingRad, courseRad);
-  const rudder = clamp(error * 2.2 - yawRateRadS * 9, -1, 1);
+  const rudder = helmRudder(headingRad, yawRateRadS, courseRad);
   return { rudder, courseRad, bearingRad, distanceM, arrived: distanceM < ARRIVAL_RADIUS_M, mustTack };
+}
+
+function helmRudder(heading: number, yaw: number, course: number): number {
+  return clamp(angleDelta(heading, course) * 2.2 - yaw * 9, -1, 1);
+}
+
+export const MIN_TACK_SEC = 60;
+export const MAX_TACK_SEC = 900;
+
+function clearAt(ship: ShipMotionState, cond: SailingConditions, draft: number): boolean {
+  const { world, hull } = cond;
+  if (!world) return true;
+  const { x, z } = ship.pos;
+  const b = world.bounds;
+  const margin = hull.lengthM / 2;
+  if (x < b.minX + margin || x > b.maxX - margin || z < b.minZ + margin || z > b.maxZ - margin) return false;
+  const { depth } = shallowest(world, hull, ship.pos, ship.headingRad);
+  return depth - draft - squatAt(ship.speedMs, depth, draft) >= 0.25;
+}
+
+/** Forecast the turning hull and its run-out in open-water motion; sample clearance at each pose. */
+function clearCourse(ship: ShipMotionState, cond: SailingConditions, course: number, waypoint: Vec2): boolean {
+  if (!cond.world) return true;
+  const draft = currentDraft(cond.hull, cond.loadFraction);
+  const deep = { ...cond, world: undefined };
+  let forecast = ship;
+  // A laden hull needs longer to turn. Limit travel between footprint checks to half a beam.
+  const dt = Math.min(1, cond.hull.beamM / (2 * Math.max(ship.speedMs, cond.hull.maxSpeedMs)));
+  const horizon = 12 + (2 * (1 + 0.27 * cond.loadFraction)) / cond.hull.maxYawRateRadS;
+  for (let t = 0; t < horizon; t += dt) {
+    forecast = stepShip(
+      forecast,
+      { rudder: helmRudder(forecast.headingRad, forecast.yawRateRadS, course), sails: ship.sails },
+      deep,
+      dt,
+    );
+    if (!clearAt(forecast, cond, draft)) return false;
+    if (Math.hypot(forecast.pos.x - waypoint.x, forecast.pos.z - waypoint.z) < ARRIVAL_RADIUS_M) break;
+  }
+  return true;
+}
+
+export interface TackCommand extends AutopilotCommand {
+  readonly unreachable: boolean;
+  readonly tack: -1 | 0 | 1;
+}
+
+/** One instance per active waypoint. Decisions use simulation seconds and survive gust changes. */
+export class TackPlanner {
+  private side: -1 | 0 | 1 = 0;
+  private since = 0;
+  private checkAt = -Infinity;
+  private bestDistance = Infinity;
+  private lastProgress = 0;
+
+  constructor(private readonly angle: number) {}
+
+  steer(ship: ShipMotionState, waypoint: Vec2, cond: SailingConditions, now: number): TackCommand {
+    const { wind } = cond;
+    const direct = steerToWaypoint(ship.pos, ship.headingRad, ship.yawRateRadS, waypoint, wind, this.angle);
+    const bearingOffset = angleDelta(wind.fromRad, direct.bearingRad);
+    const headingSide = angleDelta(wind.fromRad, ship.headingRad) < 0 ? -1 : 1;
+    let unreachable = false;
+    if (direct.distanceM < this.bestDistance - 5) {
+      this.bestDistance = direct.distanceM;
+      this.lastProgress = now;
+    }
+    const tackCourse = (side: number) => wrapAngle(wind.fromRad + side * this.angle);
+    const course = () =>
+      this.side === 0 || (now >= this.avoidUntil && !direct.mustTack && bearingOffset * this.side > 0)
+        ? direct.bearingRad
+        : tackCourse(this.side);
+    if (now >= this.checkAt && !direct.arrived) {
+      this.checkAt = now + 1;
+      if (this.side === 0 && direct.mustTack) {
+        this.side = headingSide;
+        this.since = now;
+      }
+      if (this.side !== 0) {
+        const dwell = now - this.since;
+        const target = passageTarget(cond, ship.sails, polarFactor(cond.hull, this.angle));
+        const onLayline = bearingOffset * this.side <= -this.angle;
+        if (
+          (onLayline && dwell >= MIN_TACK_SEC && ship.speedMs >= 0.8 * target) ||
+          (dwell >= MAX_TACK_SEC && (direct.mustTack || onLayline))
+        ) {
+          this.side = this.side === 1 ? -1 : 1;
+          this.since = now;
+        }
+      }
+      const endpoint = { ...ship, pos: waypoint, headingRad: direct.bearingRad };
+      unreachable =
+        !clearAt(endpoint, cond, currentDraft(cond.hull, cond.loadFraction)) ||
+        now - this.lastProgress > 2 * MAX_TACK_SEC;
+      if (!unreachable && !clearCourse(ship, cond, course(), waypoint)) {
+        const alternate = (this.side || headingSide) === 1 ? -1 : 1;
+        if (clearCourse(ship, cond, tackCourse(alternate), waypoint)) {
+          this.side = alternate;
+          this.since = now;
+          this.avoidUntil = now + MIN_TACK_SEC;
+        } else unreachable = true;
+      }
+    }
+    const courseRad = course();
+    return {
+      ...direct,
+      tack: this.side,
+      courseRad,
+      rudder: helmRudder(ship.headingRad, ship.yawRateRadS, courseRad),
+      unreachable,
+    };
+  }
+
+  private avoidUntil = -Infinity;
 }

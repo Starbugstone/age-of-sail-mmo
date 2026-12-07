@@ -30,7 +30,7 @@ import {
   windHeel,
 } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
-import { bestUpwindAngle, steerToWaypoint } from './autopilot';
+import { bestUpwindAngle, TackPlanner } from './autopilot';
 import { inspectShipVisual, type TrafficInspection } from './inspect';
 
 export interface TrafficShipInfo {
@@ -46,6 +46,7 @@ interface Vessel {
   readonly id: string;
   readonly hull: HullDefinition;
   readonly closeHauledAngleRad: number;
+  planner: TackPlanner;
   readonly sim: LocalShipSimulator;
   readonly visual: ShipVisual;
   readonly buoyancy: BuoyancySolver;
@@ -165,6 +166,7 @@ export class TrafficFleet {
         id: instanceId,
         hull,
         closeHauledAngleRad,
+        planner: new TackPlanner(closeHauledAngleRad),
         sim,
         visual,
         buoyancy: createBuoyancy(visual.spec, opts.sampler, hull, opts.world),
@@ -190,17 +192,18 @@ export class TrafficFleet {
     load: number,
     wind: WindState,
     seaState: SeaStateId,
+    tickTime: number,
   ): string[] {
     for (const v of this.vessels) {
       const s = v.sim.authoritative();
       const target = v.route[v.leg]!;
-      const cmd = steerToWaypoint(s.pos, s.headingRad, s.yawRateRadS, target, wind, v.closeHauledAngleRad);
-      if (cmd.arrived || s.grounded) v.leg = (v.leg + 1) % v.route.length;
-      v.sim.advance(
-        FIXED_STEP_SEC,
-        { rudder: cmd.rudder, sails: 'full' },
-        { hull: v.hull, wind, seaState, loadFraction: this.loadFraction, world: this.world },
-      );
+      const cond = { hull: v.hull, wind, seaState, loadFraction: this.loadFraction, world: this.world };
+      const cmd = v.planner.steer(s, target, cond, tickTime);
+      if (cmd.arrived || cmd.unreachable || s.grounded) {
+        v.leg = (v.leg + 1) % v.route.length;
+        v.planner = new TackPlanner(v.closeHauledAngleRad);
+      }
+      v.sim.advance(FIXED_STEP_SEC, { rudder: cmd.rudder, sails: 'full' }, cond);
     }
     const bodies = [
       { id: 'player', hull, state: player.authoritative(), draft: currentDraft(hull, load) },
@@ -239,6 +242,7 @@ export class TrafficFleet {
         }),
       );
       v.visual.updateRig(ctx, {
+        reducedMotion: ctx.reducedMotion,
         apparentWindRelRad: apparent.relRad,
         apparentWindSpeedMs: apparent.speedMs,
         sails: m.sails,

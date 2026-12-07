@@ -23,10 +23,15 @@ export class LocalShipSimulator implements ShipMotionSource {
 
   /** Advance by render dt; long frames catch up at most MAX_STEPS_PER_ADVANCE steps (the rest is dropped). */
   advance(dtSec: number, input: HelmInput, cond: SailingConditions, afterStep?: () => void): void {
+    this.advanceTicks(dtSec, (state) => stepShip(state, input, cond, FIXED_STEP_SEC), afterStep);
+  }
+
+  /** Sample time-varying wind and helm at each physics tick, independently of render batching. */
+  advanceTicks(dtSec: number, tick: (state: ShipMotionState) => ShipMotionState, afterStep?: () => void): void {
     this.accumulator = Math.min(this.accumulator + dtSec, FIXED_STEP_SEC * MAX_STEPS_PER_ADVANCE);
     while (this.accumulator >= FIXED_STEP_SEC) {
       this.prev = this.curr;
-      this.curr = stepShip(this.curr, input, cond, FIXED_STEP_SEC);
+      this.curr = tick(this.curr);
       afterStep?.();
       this.accumulator -= FIXED_STEP_SEC;
     }

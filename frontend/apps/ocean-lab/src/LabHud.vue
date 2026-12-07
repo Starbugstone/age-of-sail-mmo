@@ -190,6 +190,8 @@ const resetStats = (): void => {
           </p>
           <p class="tack" role="status">{{ s.ui.waypointNotice }}</p>
           <p class="warning" role="status">{{ warning }}</p>
+          <p v-if="s.windCues.gale" class="warning">Gale · consider reefing</p>
+          <p v-if="s.windCues.luffing" class="warning">Luffing</p>
           <div v-if="$slots.money || $slots.cargo || $slots.crew" class="vessel-status">
             <slot name="money" />
             <slot name="cargo" />
@@ -208,7 +210,8 @@ const resetStats = (): void => {
           <CompassRose
             :heading-rad="s.ship.headingRad"
             :wind-from-rad="s.environment.wind.fromRad"
-            :wind-speed-ms="s.environment.wind.speedMs"
+            :wind-speed-ms="s.windReadings.trueMs"
+            :in-irons="s.windCues.irons"
             :no-go-half-angle-rad="s.noGoHalfAngleRad"
             :waypoint-bearing-rad="waypoint?.bearingRad ?? null"
           >
@@ -218,6 +221,9 @@ const resetStats = (): void => {
               >
             </div>
             <div class="sail-plan">{{ sailLabel }}</div>
+            <div data-testid="hud-gust">
+              {{ s.windReadings.gust > 1.025 ? 'Gust' : s.windReadings.gust < 0.975 ? 'Lull' : 'Steady wind' }}
+            </div>
           </CompassRose>
         </section>
 
@@ -318,6 +324,13 @@ const resetStats = (): void => {
               <option :value="130">130%</option>
             </select>
           </label>
+          <button
+            type="button"
+            :aria-pressed="s.windAssist !== 'off'"
+            @click="lab()?.setWindAssist(s.windAssist === 'off')"
+          >
+            Wind lines · {{ s.windAssist }}
+          </button>
           <button type="button" :aria-pressed="s.audio.muted" @click="toggleMute">
             {{ s.audio.muted ? 'Sound off' : 'Sound on' }}
           </button>
@@ -380,6 +393,17 @@ const resetStats = (): void => {
           </dd>
           <dt>Draw calls</dt>
           <dd>{{ s.stats.drawCalls }} · meshes {{ s.stats.meshes }}</dd>
+          <dt>True wind</dt>
+          <dd>
+            {{ bearingLabel(s.environment.wind.fromRad) }} · {{ ms(s.windReadings.trueMs) }} m/s · ×{{
+              s.windReadings.gust.toFixed(2)
+            }}
+          </dd>
+          <dt>Apparent wind</dt>
+          <dd>
+            {{ Math.round((s.windReadings.apparentRelRad * 180) / Math.PI) }}° from bow (+ starboard) ·
+            {{ ms(s.windReadings.apparentMs) }} m/s
+          </dd>
           <dt>Position</dt>
           <dd>{{ s.ship.pos.x.toFixed(0) }}, {{ s.ship.pos.z.toFixed(0) }} m</dd>
           <dt>Sim time</dt>

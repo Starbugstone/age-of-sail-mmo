@@ -4,6 +4,7 @@ import { beaufort, compassPoint } from '@aos/contracts';
 import { bearingLabel, noGoSectorPath, pointOfSail, svgBearingRotation, windToBearing } from './navigation';
 
 const props = defineProps<{
+  inIrons?: boolean;
   headingRad: number;
   windFromRad: number;
   windSpeedMs: number;
@@ -20,7 +21,9 @@ const waypointRotation = computed(() =>
 const sector = computed(() => noGoSectorPath(props.windFromRad, props.noGoHalfAngleRad, 36));
 const headingLabel = computed(() => bearingLabel(props.headingRad));
 const windLabel = computed(() => `Wind ${compassPoint(props.windFromRad)} · Force ${beaufort(props.windSpeedMs)}`);
-const sailPoint = computed(() => pointOfSail(props.headingRad, props.windFromRad, props.noGoHalfAngleRad));
+const sailPoint = computed(() =>
+  props.inIrons ? 'In irons' : pointOfSail(props.headingRad, props.windFromRad, props.noGoHalfAngleRad),
+);
 </script>
 
 <template>
