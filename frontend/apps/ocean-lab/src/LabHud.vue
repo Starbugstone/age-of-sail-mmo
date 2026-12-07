@@ -88,6 +88,7 @@ watch(
 
 function onHelpCancel(event: Event): void {
   if (isFormControl(document.activeElement)) event.preventDefault();
+  else s.ui.helpOpen = false;
 }
 
 const pick = (p: Vec2): void => props.lab()?.pickWaypoint(p);
@@ -336,6 +337,7 @@ const resetStats = (): void => {
           class="panel credits"
           data-testid="sound-credits"
           aria-labelledby="sound-credits-title"
+          @cancel="s.ui.creditsOpen = false"
           @close="s.ui.creditsOpen = false"
         >
           <div class="credits-head">

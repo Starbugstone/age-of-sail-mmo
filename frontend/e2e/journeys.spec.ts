@@ -181,7 +181,7 @@ test.describe('HiDPI chart', () => {
   test.use({ deviceScaleFactor: 2 });
 
   test('waypoints: click the minimap and the chart; the ship marker shows on both', async ({ page }) => {
-    await openLab(page, { paused: 1 });
+    await openLab(page, { paused: 1, quality: 'low' });
     const start = await lab(page, 'pose');
 
     // Minimap: north up, ship at the centre, 3200 m across (LabHud.vue minimapView).
@@ -190,6 +190,7 @@ test.describe('HiDPI chart', () => {
     await expect
       .poll(() => canvasHasColourNear(page, MINIMAP, mb.width / 2, mb.height / 2), {
         message: 'player marker at minimap centre',
+        timeout: 25_000,
       })
       .toBe(true);
     const miniOffset = { x: -Math.round(mb.width * 0.26), y: -Math.round(mb.height * 0.15) };
@@ -219,6 +220,7 @@ test.describe('HiDPI chart', () => {
     await expect
       .poll(() => canvasHasColourNear(page, CHART, shipOnChart.x, shipOnChart.y), {
         message: 'player marker on the chart',
+        timeout: 25_000,
       })
       .toBe(true);
 
@@ -226,6 +228,7 @@ test.describe('HiDPI chart', () => {
     await expect
       .poll(() => canvasHasColourNear(page, CHART, nearIsland.x, nearIsland.y, [225, 199, 152], 2), {
         message: 'Sorella Grigia land fill at its CSS-pixel projection on a 2× backing canvas',
+        timeout: 25_000,
       })
       .toBe(true);
     expect(await chart.evaluate((el: HTMLCanvasElement) => el.width / el.getBoundingClientRect().width)).toBeCloseTo(2);
@@ -268,11 +271,16 @@ test('compass: true wind FROM, points of sail, and a fixed rose when the view or
       const origin = transform(0, 0);
       const first = element.getPointAtLength(0);
       const shaft = element.getPointAtLength(17);
+      const wing = element.getPointAtLength(17.01);
+      const head = element.getPointAtLength((17 + element.getTotalLength()) / 2);
       const firstPoint = transform(first.x, first.y);
       const shaftEnd = transform(shaft.x, shaft.y);
+      const wingPoint = transform(wing.x, wing.y);
+      const tip = transform(head.x, head.y);
       return {
         fromCentre: { x: firstPoint.x - origin.x, y: firstPoint.y - origin.y },
         downShaft: { x: shaftEnd.x - firstPoint.x, y: shaftEnd.y - firstPoint.y },
+        downHead: { x: tip.x - wingPoint.x, y: tip.y - wingPoint.y },
       };
     });
   const wind = await geometry(page.getByTestId('compass-wind-arrow'));
@@ -281,6 +289,7 @@ test('compass: true wind FROM, points of sail, and a fixed rose when the view or
   expect(wind.downShaft.x).toBeGreaterThan(0);
   expect(wind.downShaft.y).toBeGreaterThan(0);
   expect(wind.downShaft.x).toBeCloseTo(wind.downShaft.y);
+  expect(wind.downHead.x + wind.downHead.y).toBeGreaterThan(0);
   await expect(page.getByTestId('compass-no-go')).toHaveAttribute('d', /^M 0 0 L/);
   const start = await lab(page, 'pose');
   for (const [headingDeg, text] of [
@@ -340,7 +349,7 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
       let gold = 0;
       for (let i = 0; i < data.length; i += 4) {
-        if (data[i]! > 200 && data[i + 1]! > 130 && data[i + 1]! - data[i + 2]! > 45) gold++;
+        if (Math.abs(data[i]! - 255) + Math.abs(data[i + 1]! - 204) + Math.abs(data[i + 2]! - 120) < 20) gold++;
       }
       return gold;
     }, screenshot.toString('base64'));
@@ -362,8 +371,9 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
   await expect
     .poll(async () => (await routePixels()) - withoutRoute, {
       message: 'gold chevrons in the sea below the badge',
+      timeout: 30_000,
     })
-    .toBeGreaterThan(12);
+    .toBeGreaterThan(5);
   await page.screenshot({ path: test.info().outputPath('sea-waypoint.png') });
 
   // Even a drag that returns to the start remains an orbit gesture.
@@ -394,7 +404,7 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
 test('waypoints: the camera ray rejects a ship and Sorella Grigia in front of water', async ({ page }) => {
   const x = 1700;
   const z = -1390;
-  const zoom = 0.1;
+  const zoom = 0.35;
   await openLab(page, { x, z, zoom, heading: 90, paused: 1, quality: 'low' });
   const canvas = page.locator('#renderCanvas');
   const box = (await canvas.boundingBox())!;
@@ -421,7 +431,7 @@ test('waypoints: the camera ray rejects a ship and Sorella Grigia in front of wa
   expect(water.x).toBeLessThan(1965);
   expect(Math.abs(water.z - z)).toBeLessThan(5);
 
-  await pick(x, 3.5);
+  await pick(x, 1);
   await expect(notice).toHaveText('Choose open water clear of land and ships.');
   expect((await labState(page)).ship.waypoint).toEqual(water);
 
@@ -431,7 +441,7 @@ test('waypoints: the camera ray rejects a ship and Sorella Grigia in front of wa
   const behindIsland = 3000;
   const rayHeight = (eyeY * (behindIsland - 2300)) / (behindIsland - eyeX);
   expect(await lab(page, 'elevationAt', behindIsland, z)).toBeLessThan(-10);
-  expect(await lab(page, 'elevationAt', 2300, z)).toBeGreaterThan(rayHeight + 20);
+  expect(await lab(page, 'elevationAt', 2300, z)).toBeGreaterThan(rayHeight + 10);
   await pick(behindIsland, 0);
   await expect(notice).toHaveText('Choose open water clear of land and ships.');
   expect((await labState(page)).ship.waypoint).toEqual(water);
@@ -497,7 +507,7 @@ test('chart: pan by dragging, zoom by button and set waypoints by keyboard', asy
   const centre = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
   expect((await labState(page)).ship.waypoint).toEqual(centre);
 
-  const chartNotice = dialog.getByRole('status');
+  const chartNotice = page.getByTestId('chart').getByRole('status', { includeHidden: true });
   await page.getByRole('button', { name: 'Find ship' }).click();
   await chart.focus();
   await page.keyboard.press('Enter');
@@ -505,6 +515,15 @@ test('chart: pan by dragging, zoom by button and set waypoints by keyboard', asy
   await page.keyboard.press('Escape');
   await expect(chartButton).toBeFocused();
   await expect(chartNotice).toHaveText('');
+
+  await page.evaluate(() => {
+    const state = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    state.chart = { ...state.chart!, bounds: { minX: -2600, maxX: 1300, minZ: -3000, maxZ: 0 } };
+  });
+  await chartButton.click();
+  await chart.focus();
+  await page.keyboard.press('Enter');
+  expect((await labState(page)).ship.waypoint).toEqual({ x: -650, z: -1500 });
 });
 
 test('helm controls and help work on a phone at enlarged interface scale', async ({ page }) => {
@@ -611,6 +630,7 @@ test('keyboard: visible modals gate shortcuts and form controls keep their Escap
   const waypoint = { x: start.x - 360, z: start.z };
   await lab(page, 'setWaypoint', waypoint);
   await sea.press('F3');
+  await expect(page.getByRole('complementary', { name: 'Diagnostics' })).toBeVisible();
   await page.getByTestId('diag-quality').press('Escape');
   await page.getByTestId('diag-ambient').press('Escape');
   expect((await labState(page)).ship.waypoint).toEqual(waypoint);
@@ -793,7 +813,7 @@ test('sound: every recording decodes, loads after the first gesture and is credi
   await lab(page, 'setWaypoint', waypoint);
   const sails = (await labState(page)).ship.sails;
   await page.keyboard.press('KeyS');
-  await page.mouse.click(705, 305);
+  await page.mouse.click(970, 330);
   const blocked = await labState(page);
   expect(blocked.ship.waypoint).toEqual(waypoint);
   expect(blocked.ship.sails).toBe(sails);

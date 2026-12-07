@@ -54,7 +54,14 @@ function fitRegion(): void {
 </script>
 
 <template>
-  <dialog ref="dialog" class="chart-panel" data-testid="chart" aria-label="Nautical chart" @close="open = false">
+  <dialog
+    ref="dialog"
+    class="chart-panel"
+    data-testid="chart"
+    aria-label="Nautical chart"
+    @cancel="open = false"
+    @close="open = false"
+  >
     <header class="chart-head">
       <h2>Chart of the laboratory waters</h2>
       <button autofocus type="button" @click="open = false">Close <kbd>M</kbd></button>
