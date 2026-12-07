@@ -34,6 +34,11 @@ export interface WindState {
   readonly fromRad: number;
   /** True wind speed, m/s. */
   readonly speedMs: number;
+  /**
+   * Instantaneous gust multiplier already applied to `speedMs` (1 = the weather revision's mean wind).
+   * Absent on a steady wind. Visual layers use it for gust intensity (cat's-paws, flutter, audio).
+   */
+  readonly gust?: number;
 }
 
 export type SeaStateId = 'calm' | 'breeze' | 'rough' | 'storm';

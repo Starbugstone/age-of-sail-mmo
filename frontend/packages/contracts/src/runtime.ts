@@ -15,6 +15,7 @@ import type {
   Vec2,
   Vec3,
   WaveSampler,
+  WindState,
   WorldQuery,
 } from './model';
 
@@ -26,6 +27,11 @@ export interface FrameContext {
   readonly camera: Camera;
   /** World position the camera is following (the player ship). */
   readonly focus: Vector3;
+  /**
+   * The effective true wind this frame, including any gust (see `WindState.gust`).
+   * Absent means the environment's steady wind applies.
+   */
+  readonly wind?: WindState;
 }
 
 export interface LabSystem {
