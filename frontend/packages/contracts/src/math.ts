@@ -20,6 +20,11 @@ export function angleDelta(a: number, b: number): number {
   return d;
 }
 
+/** A heading on the edge of a nonempty no-go sector is still inside it. */
+export function isInNoGoSector(headingRad: number, windFromRad: number, halfAngleRad: number): boolean {
+  return halfAngleRad > 0 && Math.abs(angleDelta(windFromRad, headingRad)) <= halfAngleRad + 1e-12;
+}
+
 /** Unit vector (x = east, z = north) for a heading measured clockwise from north. */
 export function headingToVector(headingRad: number): { x: number; z: number } {
   return { x: Math.sin(headingRad), z: Math.cos(headingRad) };

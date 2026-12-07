@@ -18,6 +18,7 @@ export interface LabState {
   quality: QualityPreset;
   reducedMotion: boolean;
   loadFraction: number;
+  noGoHalfAngleRad: number;
   environment: EnvironmentState;
   chart: ChartData | null;
   ship: {
@@ -43,7 +44,7 @@ export interface LabState {
   };
   /** Whole-session frame statistics (profile export). */
   session: SessionSummary;
-  ui: { chartOpen: boolean; diagnosticsOpen: boolean; hudVisible: boolean };
+  ui: { chartOpen: boolean; diagnosticsOpen: boolean; helpOpen: boolean; hudVisible: boolean; waypointNotice: string };
   /** NPC vessels, refreshed at HUD rate for the minimap and chart. */
   traffic: TrafficShipInfo[];
   audio: { volume: number; muted: boolean };
@@ -63,6 +64,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     quality: params.quality ?? 'medium',
     reducedMotion: params.reducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     loadFraction: params.load ?? 0.5,
+    noGoHalfAngleRad: 0,
     environment: {
       seaState: params.sea ?? 'breeze',
       // Concept art reference: "Wind NW (4 Bft)", late-afternoon light.
@@ -85,7 +87,9 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     ui: {
       chartOpen: params.chart ?? false,
       diagnosticsOpen: params.diagnostics ?? false,
+      helpOpen: false,
       hudVisible: params.hud ?? true,
+      waypointNotice: '',
     },
     traffic: [],
     audio: { volume: 0.6, muted: false },

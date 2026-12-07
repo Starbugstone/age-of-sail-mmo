@@ -177,6 +177,7 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     openChart(open = true) {
       need();
       state.ui.chartOpen = requireBoolean('open', open);
+      if (open) state.ui.helpOpen = false;
     },
     openDiagnostics(open = true) {
       need();

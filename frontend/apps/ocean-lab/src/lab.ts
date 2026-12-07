@@ -23,13 +23,14 @@ import { createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
 import { FIXED_STEP_SEC, HULLS, LocalShipSimulator, apparentWind, currentDraft, windHeel } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
 import { createWorld } from '@aos/world';
-import { steerToWaypoint } from './autopilot';
+import { ARRIVAL_RADIUS_M, polarNoGoHalfAngle, steerToWaypoint } from './autopilot';
 import { CameraRig } from './cameraRig';
 import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats';
-import { HelmKeyboard } from './input';
+import { bindWaterClick, HelmKeyboard } from './input';
 import type { LabState } from './state';
 import { TrafficFleet } from './traffic';
 import { degToRad, type LabStartParams } from './testParams';
+import { pickMeanSeaLevel, WorldWaypoint } from './worldWaypoint';
 
 const HULL_ID = 'hero-merchant';
 const REGION_ID = 'lab-region';
@@ -70,6 +71,9 @@ export interface LabHandle {
   setEnvironment(patch: Partial<EnvironmentState>): void;
   setQuality(q: QualityPreset): void;
   setWaypoint(p: Vec2 | null): void;
+  pickWaypoint(p: Vec2): void;
+  setSails(sails: SailPlan): void;
+  setHelmRudder(rudder: -1 | 0 | 1): void;
   setLoad(fraction: number): void;
   setReducedMotion(on: boolean): void;
   setZoom(zoom: number): void;
@@ -82,8 +86,7 @@ export interface LabHandle {
   setOrbit(rad: number): void;
   /** Teleports the ship; throws when the position is not navigable water. */
   setPose(p: ShipPoseRequest): void;
-  setSails(sails: SailPlan): void;
-  /** Held rudder for tests (-1 port … +1 starboard); null releases it. Keyboard steering wins. */
+  /** Held rudder for tests (-1 port … +1 starboard); null releases it. Manual steering wins. */
   setRudderOverride(rudder: number | null): void;
   setPaused(on: boolean): void;
   /** Advances the simulation by whole fixed steps, independent of rendering. */
@@ -131,6 +134,9 @@ export async function startLab(
   const buoyancy = createBuoyancy(ship.spec, ocean.sampler);
   const hull = HULLS[HULL_ID];
   if (!hull) throw new Error(`Unknown hull ${HULL_ID}`);
+  const noGoHalfAngleRad = polarNoGoHalfAngle(hull.polar);
+  state.noGoHalfAngleRad = noGoHalfAngleRad;
+  const worldWaypoint = new WorldWaypoint(scene, canvas, world.query, ocean.sampler);
   const traffic = await TrafficFleet.create(scene, {
     world: world.query,
     ocean,
@@ -190,12 +196,30 @@ export async function startLab(
     beamM: ship.spec.beamM,
   });
 
-  const helm = new HelmKeyboard(window, (action) => {
-    if (action === 'chart') state.ui.chartOpen = !state.ui.chartOpen;
-    if (action === 'diagnostics') state.ui.diagnosticsOpen = !state.ui.diagnosticsOpen;
-    if (action === 'reset') handle.resetShip();
-    if (action === 'clearWaypoint') handle.setWaypoint(null);
-  });
+  const helm = new HelmKeyboard(
+    window,
+    (action) => {
+      if (action === 'chart') {
+        state.ui.helpOpen = false;
+        state.ui.chartOpen = !state.ui.chartOpen;
+      }
+      if (action === 'help') {
+        state.ui.chartOpen = false;
+        state.ui.helpOpen = !state.ui.helpOpen;
+      }
+      if (action === 'diagnostics') {
+        state.ui.diagnosticsOpen = !state.ui.diagnosticsOpen;
+        state.ui.helpOpen = false;
+      }
+      if (action === 'reset') handle.resetShip();
+      if (action === 'escape') {
+        if (state.ui.chartOpen) state.ui.chartOpen = false;
+        else if (state.ui.helpOpen) state.ui.helpOpen = false;
+        else handle.setWaypoint(null);
+      }
+    },
+    () => !state.ui.chartOpen && !state.ui.helpOpen,
+  );
   if (params.sails) helm.sails = params.sails;
 
   const stats = new FrameStats();
@@ -217,7 +241,7 @@ export async function startLab(
   const simulate = (dtSec: number): ShipPose => {
     const env = environment.environment;
     let rudder = helm.rudder();
-    let manual = helm.manualSteering;
+    let manual = rudder !== 0;
     if (!manual && rudderOverride !== null) {
       rudder = rudderOverride;
       manual = true;
@@ -225,7 +249,14 @@ export async function startLab(
     autopilotInfo = null;
     const before = sim.authoritative();
     if (waypoint) {
-      const cmd = steerToWaypoint(before.pos, before.headingRad, before.yawRateRadS, waypoint, env.wind);
+      const cmd = steerToWaypoint(
+        before.pos,
+        before.headingRad,
+        before.yawRateRadS,
+        waypoint,
+        env.wind,
+        noGoHalfAngleRad,
+      );
       if (cmd.arrived) waypoint = null;
       else if (!manual) rudder = cmd.rudder;
       autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack };
@@ -296,6 +327,7 @@ export async function startLab(
     state.session = f.session;
     state.sim.timeSec = timeSec;
     state.traffic = traffic.info();
+    worldWaypoint.update(motion.pos, state.ui.hudVisible ? waypoint : null, timeSec, world.chart.places);
     updateAudio(motion);
     state.tick++;
   };
@@ -327,6 +359,7 @@ export async function startLab(
     ocean.update(ctx);
     world.update(ctx);
     scene.render();
+    worldWaypoint.project(state.ui.hudVisible && !state.ui.chartOpen && !state.ui.helpOpen);
 
     if (now - lastHud > HUD_INTERVAL_MS) {
       lastHud = now;
@@ -341,8 +374,18 @@ export async function startLab(
     }
   });
 
-  const onResize = (): void => engine.resize();
+  const onResize = (): void => {
+    engine.resize();
+    worldWaypoint.resize(canvas);
+  };
   window.addEventListener('resize', onResize);
+
+  const unbindWaterClick = bindWaterClick(canvas, (x, y) => {
+    if (!state.ui.hudVisible || state.ui.chartOpen || state.ui.helpOpen) return;
+    const target = pickMeanSeaLevel(scene, rig.camera, x, y);
+    if (target) handle.pickWaypoint(target);
+    else state.ui.waypointNotice = 'Choose open water below the horizon.';
+  });
 
   const handle: LabHandle = {
     setEnvironment(patch) {
@@ -358,6 +401,17 @@ export async function startLab(
     setWaypoint(p) {
       waypoint = p;
       state.ship.waypoint = p;
+      state.ui.waypointNotice = '';
+    },
+    pickWaypoint(p) {
+      const pos = sim.current().pos;
+      if (!navigable(p)) {
+        state.ui.waypointNotice = 'Choose water deep enough for this ship inside the charted waters.';
+      } else if (Math.hypot(p.x - pos.x, p.z - pos.z) < ARRIVAL_RADIUS_M) {
+        state.ui.waypointNotice = 'Choose a waypoint farther from the ship.';
+      } else {
+        handle.setWaypoint(p);
+      }
     },
     setLoad(f) {
       state.loadFraction = clamp(f, 0, 1);
@@ -374,6 +428,8 @@ export async function startLab(
       helm.sails = 'reefed';
       buoyancy.reset();
       waypoint = null;
+      autopilotInfo = null;
+      state.ui.waypointNotice = '';
       rig.snap();
       refreshHud();
     },
@@ -387,6 +443,9 @@ export async function startLab(
     },
     dispose() {
       unregisterWake();
+      unbindWaterClick();
+      helm.dispose();
+      worldWaypoint.dispose();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointerdown', startAudio);
       window.removeEventListener('keydown', startAudio);
@@ -417,6 +476,10 @@ export async function startLab(
     },
     setSails(sails) {
       helm.sails = sails;
+      state.ship.sails = sails;
+    },
+    setHelmRudder(rudder) {
+      helm.buttonRudder = rudder;
     },
     setRudderOverride(rudder) {
       rudderOverride = rudder === null ? null : clamp(rudder, -1, 1);

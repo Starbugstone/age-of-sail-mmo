@@ -22,7 +22,12 @@ export interface CaptureScenario {
   /** Give the ship way (knots) and sail this many seconds before capturing, so wakes exist. */
   readonly underWay?: { readonly speedKn: number; readonly seconds: number };
   /** Place the ship off a chart place instead of the spawn point. */
-  readonly approach?: { readonly placeId: string; readonly distanceM: number; readonly headingOffsetDeg: number };
+  readonly approach?: {
+    readonly placeId: string;
+    readonly distanceM: number;
+    readonly headingOffsetDeg: number;
+    readonly markApproach?: boolean;
+  };
   /** Set a waypoint relative to the ship (bearing clockwise from north), e.g. to show a route line. */
   readonly waypoint?: { readonly bearingDeg: number; readonly distanceM: number };
 }
@@ -46,6 +51,7 @@ export const SCENARIOS: readonly CaptureScenario[] = [
     concept: 'sailing-medium-zoom.webp',
     compare: 'Whole ship readable, wake trail, sun glint path ahead-right, wave silhouettes, distant coast and haze.',
     params: { ...BASE, zoom: 0.42, orbit: 15, hour: 18.5, heading: 250 },
+    waypoint: { bearingDeg: 245, distanceM: 900 },
     ...SAILING,
   },
   {
@@ -54,6 +60,7 @@ export const SCENARIOS: readonly CaptureScenario[] = [
     concept: 'sailing-far-zoom.webp',
     compare: 'Ship still readable at small size, coastline context, whitecaps scale, sunset sky and glint.',
     params: { ...BASE, zoom: 0.72, orbit: 10, hour: 18.6, heading: 250 },
+    waypoint: { bearingDeg: 258, distanceM: 1400 },
     ...SAILING,
   },
   {
@@ -70,8 +77,18 @@ export const SCENARIOS: readonly CaptureScenario[] = [
     concept: 'wild-shore-refined.webp',
     compare:
       'Limestone strata, wet rock, beach, vegetation scale, turquoise shallows and shore foam against the ship scale.',
-    params: { ...BASE, zoom: 0.2, orbit: 25, hour: 15.5 },
-    approach: { placeId: 'wild-shore', distanceM: 600, headingOffsetDeg: -25 },
+    params: { ...BASE, zoom: 0.32, orbit: 15, hour: 15.5 },
+    approach: { placeId: 'wild-shore', distanceM: 600, headingOffsetDeg: -8, markApproach: true },
+    ...SAILING,
+  },
+  {
+    id: 'close-coastal-approach',
+    title: 'Close approach framing off Wild Shore',
+    concept: 'harbour-close-approach.webp',
+    compare:
+      'Placement of the HUD, direct bearing and waypoint at coastal approach distance in the current lab region.',
+    params: { ...BASE, zoom: 0.22, orbit: 10, hour: 16 },
+    approach: { placeId: 'wild-shore', distanceM: 350, headingOffsetDeg: -8, markApproach: true },
     ...SAILING,
   },
   {
