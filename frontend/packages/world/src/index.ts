@@ -1,11 +1,12 @@
 import type { Scene } from '@babylonjs/core/scene';
-import type { QualityPreset, WorldSystem } from '@aos/contracts';
+import type { EnvironmentSystem, QualityPreset, WorldSystem } from '@aos/contracts';
 import { createHorizon } from './horizon';
 import { loadRegion } from './region';
 import { createScatter } from './scatter';
 import { createTerrain } from './terrain';
 
 export interface WorldOptions {
+  readonly environment?: EnvironmentSystem;
   readonly regionId: string;
   readonly quality: QualityPreset;
   readonly assetBaseUrl: string;
@@ -42,6 +43,11 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     terrainOccludes: (from, to) => field.occludes(from, to),
     spawn: field.region.spawn,
     update(ctx) {
+      props.canopy.setSway(
+        ctx.wind ?? options.environment?.environment.wind,
+        ctx.timeSec,
+        quality === 'high' && !ctx.reducedMotion,
+      );
       const selectionStep = size / 8;
       const col = Math.floor((ctx.focus.x - field.bounds.minX) / selectionStep);
       const row = Math.floor((ctx.focus.z - field.bounds.minZ) / selectionStep);
