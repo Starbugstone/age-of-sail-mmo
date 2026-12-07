@@ -1,6 +1,5 @@
-import { clamp, type QualityPreset, type WindState } from '@aos/contracts';
+import { clamp, type QualityPreset, type WindAssistMode, type WindState } from '@aos/contracts';
 
-export type WindAssistMode = 'off' | 'animated' | 'static';
 export const HATCH_GRID = 12;
 export const windBudget = {
   low: { rain: 0, bow: 0, crest: 0, windrows: false },

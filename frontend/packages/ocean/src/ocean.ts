@@ -12,6 +12,7 @@ import {
   type OceanSystem,
   type QualityPreset,
   type WakeSource,
+  type WindAssistMode,
   type WorldQuery,
 } from '@aos/contracts';
 import detailUrl from '../art/water-detail.png?url';
@@ -20,7 +21,7 @@ import { createParticles } from './particles';
 import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
 import { createWindAssist } from './windAssist';
-import { spumeStrength, SurfaceWind, windBudget, type WindAssistMode } from './windVisuals';
+import { spumeStrength, SurfaceWind, windBudget } from './windVisuals';
 import { surfaceUniforms } from './surfaceEffects';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
