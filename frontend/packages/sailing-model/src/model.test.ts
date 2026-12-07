@@ -92,6 +92,13 @@ describe('merchant handling', () => {
       state = stepShip(state, { rudder, sails }, { hull, wind: { fromRad: 0, speedMs: windMs }, loadFraction }, 1 / 30);
     return state;
   }
+  it('gathers steerage on both close-hauled courses used by the lab pilot', () => {
+    // The pilot flags destinations inside 42° and steers 44.1° on either tack.
+    for (const side of [-1, 1]) {
+      expect(run((side * 42.5 * Math.PI) / 180, 0, 90).speedMs).toBeGreaterThan(0.6);
+      expect(run((side * 44.1 * Math.PI) / 180, 0, 90).speedMs).toBeGreaterThan(1);
+    }
+  });
   it('makes a tack on existing way, loses speed in irons, and fills on the opposite tack', () => {
     const close = { ...reach, headingRad: Math.PI / 3, speedMs: 3 };
     const turning = sail(close, 1, -1, 'full', 0.4);
