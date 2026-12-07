@@ -9,6 +9,7 @@
  */
 import { msToKnots, knotsToMs, wrapAngle, type ChartPlace, type EnvironmentState, type Bounds2 } from '@aos/contracts';
 import type { CameraInfo, LabHandle, SceneResources } from './lab';
+import type { LabInspection } from './inspect';
 import { buildProfile, type LabProfile } from './profile';
 import type { LabState } from './state';
 import type { FrameSummary, SessionSummary } from './frameStats';
@@ -86,6 +87,8 @@ export interface LabControl {
   sceneResources(): SceneResources;
   nextFrames(n?: number): Promise<void>;
   profile(): LabProfile;
+  /** Read-only render state: blended weather, rendered ship attitude and LOD, cloth, particles, wake, traffic. */
+  inspect(): LabInspection;
 }
 
 export function createControl(state: LabState, lab: () => LabHandle | null): LabControl {
@@ -238,6 +241,9 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     },
     profile() {
       return buildProfile(state, need());
+    },
+    inspect() {
+      return need().inspect();
     },
   };
 }

@@ -1,0 +1,25 @@
+# Journey: weather transitions, rain and storm
+
+**Run:** `$S/run.sh journeys -g 'weather transition'` (about 30 s; stepped).
+**Relies on:** `MarineClimate` (`packages/ocean/src/weather.ts`): a change blends every preset
+value, wave amplitude and the wind over `transitionSec` (14 s, `shared/data/ocean/weather.json`)
+of **lab time** with a smoothstep; a second change starts from the current blend. The lab applies a
+change at once while the clock is paused (`setEnvironment(next, state.sim.paused)` in `lab.ts`).
+`inspect().weather` is what the renderer uses now; `__aosLab.environment` is the target.
+**Calibration:** (2026-12-07) with every change applied immediately, step 2 failed (rendered Hs already 5.9 m). Passes on the real code.
+
+| # | Action | Expected |
+| --- | --- | --- |
+| 1 | Open paused, calm, noon, `hud=0`; canvas shot | Hs = calm preset (0.43 m) |
+| 2 | In one page task: `resume()`, `setEnvironment({sea:'storm', windFromDeg:225})`, `pause()` | target is storm at once; rendered Hs has not jumped |
+| 3 | `step(7)` (half the transition) | Hs within 0.6 m of the calm/storm mid-point; precipitation 0.2–0.7; wind direction within 15° of the mid-point |
+| 4 | Interrupt: back to calm the same way | no jump (< 0.3 m); `step(7)`: between the interrupted value and calm; `step(14)`: calm |
+| 5 | Storm, `step(15)`, 3 frames | Hs and visibility = storm preset; rain mesh enabled; canvas differs from calm (mean abs diff > 4/255); screenshot `storm.png` |
+| 6 | Paused `setEnvironment({sea:'calm'})` | applies at once; rain off |
+
+The older [weather-time](weather-time.md) journey covers the diagnostics controls and day/night.
+Judge the look (sky, clouds, rain streaks, whitecaps) on the storm and sunset sheets of the
+[concept captures](concept-captures.md) and in a real browser: switch sea state in the diagnostics
+panel with the clock running and watch the 14 s blend. The `RegionalWeatherSnapshot` seam
+(`packages/contracts/src/model.ts`, docs/provenance/ocean.md) has no server feed yet: nothing to
+drive live.

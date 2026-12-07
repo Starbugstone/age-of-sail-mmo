@@ -29,7 +29,7 @@ const MINUTE = 60_000;
 const suites: Project[] = [
   { name: 'smoke', testMatch: 'ocean-lab.spec.ts' },
   { name: 'health', testMatch: 'health.spec.ts', timeout: 3 * MINUTE },
-  { name: 'journeys', testMatch: 'journeys.spec.ts', timeout: 5 * MINUTE },
+  { name: 'journeys', testMatch: /journeys(-[a-z]+)?\.spec\.ts$/, timeout: 5 * MINUTE },
   { name: 'capture', testMatch: 'capture.spec.ts', timeout: 20 * MINUTE },
   { name: 'soak', testMatch: 'soak.spec.ts', timeout: 60 * MINUTE },
 ];

@@ -1,0 +1,65 @@
+/**
+ * Read-only render-state inspection for the verification recipes (`window.__aosLab.control.inspect()`).
+ * Client-only test surface, like the rest of control.ts: it reads what the renderer is doing now
+ * (blended weather, rendered ship attitude, active LOD, cloth morph weights, particle meshes, wake
+ * history) and changes nothing. The game app must not use it.
+ */
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { WeatherState } from '@aos/contracts';
+
+export interface ShipVisualInspection {
+  /** Active detail level from the `LOD<n>_` mesh names: 0 closest … 2 farthest; null if none is enabled. */
+  readonly lod: number | null;
+  /** Whether the ship root is enabled (traffic is hidden beyond its visible range). */
+  readonly visible: boolean;
+  /** Current morph target weights of the active level, by target name (sail fill, luff, flag...). */
+  readonly cloth: Readonly<Record<string, number>>;
+}
+
+export interface TrafficInspection extends ShipVisualInspection {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly speedKn: number;
+  readonly grounded: boolean;
+  /** Terrain elevation under the vessel, metres (negative = depth). */
+  readonly elevationM: number;
+}
+
+export interface LabInspection {
+  /** Sea and sky the renderer is using now. Lags `environment` while a transition blends. */
+  readonly weather: WeatherState & { readonly windFromDeg: number; readonly windKn: number };
+  /** Rendered (cosmetic) attitude of the player ship from the buoyancy solver. */
+  readonly ship: ShipVisualInspection & {
+    readonly heaveM: number;
+    readonly pitchDeg: number;
+    readonly rollDeg: number;
+    /** Camera to ship root, metres: the LOD input. */
+    readonly cameraDistanceM: number;
+  };
+  /** Particle meshes currently enabled: rain curtain and bow spray emitters. null if the mesh is not found. */
+  readonly effects: { readonly rain: boolean | null; readonly spray: number };
+  /** Player wake history: samples younger than the wake lifetime and the oldest one's age. */
+  readonly wake: { readonly samples: number; readonly oldestAgeSec: number | null };
+  readonly traffic: readonly TrafficInspection[];
+}
+
+const LOD_NAME = /^LOD(\d)_/;
+
+/** Detail level, visibility and cloth weights of a ship loaded by @aos/ships. */
+export function inspectShipVisual(root: TransformNode): ShipVisualInspection {
+  let lod: number | null = null;
+  const cloth: Record<string, number> = {};
+  for (const mesh of root.getChildMeshes(false)) {
+    const match = LOD_NAME.exec(mesh.name);
+    if (!match || !mesh.isEnabled(false)) continue;
+    lod = Number(match[1]);
+    const manager = mesh.morphTargetManager;
+    if (!manager) continue;
+    for (let i = 0; i < manager.numTargets; i++) {
+      const target = manager.getTarget(i);
+      cloth[target.name] = target.influence;
+    }
+  }
+  return { lod, visible: root.isEnabled(false), cloth };
+}
