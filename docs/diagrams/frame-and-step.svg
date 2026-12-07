@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="1000" viewBox="0 0 1160 1000" role="img" aria-labelledby="t d">
+<title id="t">One frame and one fixed step</title>
+<desc id="d">Each render frame clamps its time step to 0.1 s and feeds LocalShipSimulator, which runs whole 1/30 s ticks: helm or tack planner, wind for the tick (gusted only in gameplay mode), stepShip, terrain contact, then NPC traffic and ship capsule contact. Only the previous and current states and an interpolation factor cross to the per-frame side, which interpolates, solves cosmetic buoyancy, poses the ship and camera, animates cloth, updates the ocean shader and renders. The HUD and audio refresh at 10 Hz.</desc>
+<defs>
+<style>
+.t{font:bold 22px Georgia,'Times New Roman',serif;fill:#2b2620}
+.c{font:italic 13.5px Georgia,'Times New Roman',serif;fill:#5a4a35}
+.h{font:bold 14px Georgia,'Times New Roman',serif;fill:#2b2620}
+.h2{font:bold 13px Georgia,'Times New Roman',serif;fill:#2b2620}
+.s{font:11px Georgia,'Times New Roman',serif;fill:#3d342a}
+.s2{font:10.5px Georgia,'Times New Roman',serif;fill:#3d342a}
+.i{font:italic 11.5px Georgia,'Times New Roman',serif;fill:#5a4a35}
+.m{font:11px 'Courier New',Courier,monospace;fill:#2b2620}
+.b{fill:#fbf6e8;stroke:#2b2620;stroke-width:1.2}
+.a{stroke:#2b2620;stroke-width:1.5;fill:none;marker-end:url(#ar)}
+.halo{paint-order:stroke;stroke:#f3ead3;stroke-width:4px;stroke-linejoin:round}
+</style>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#2b2620"/></marker>
+<pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#8a6a3e" stroke-width="1.1" opacity=".5"/></pattern>
+</defs>
+<rect width="1160" height="1000" fill="#f3ead3"/>
+<rect x="10" y="10" width="1140" height="980" fill="none" stroke="#2b2620" stroke-width="2"/><rect x="15" y="15" width="1130" height="970" fill="none" stroke="#2b2620" stroke-width=".7"/>
+<text x="40" y="50" class="t">One frame and one fixed step</text>
+<text x="40" y="73" class="c">lab.ts render loop: whole 1/30 s physics ticks above the boundary, cosmetic work once per frame below it.</text>
+
+<rect x="40" y="90" width="1080" height="44" class="b" stroke-width="2"/>
+<text x="56" y="110" class="h2">Render frame starts</text>
+<text x="56" y="126" class="s">dt = clamp(engine delta, 0, 0.1 s), or 0 while paused. simulate(dt) hands dt to LocalShipSimulator.advanceTicks.</text>
+<path d="M580 134V166" class="a"/>
+
+<!-- Fixed step zone -->
+<rect x="30" y="168" width="1100" height="380" fill="url(#hatch)" stroke="#2b2620" stroke-width="2" stroke-dasharray="9 4"/>
+<rect x="36" y="174" width="1088" height="368" fill="#f3ead3" opacity=".9"/>
+<text x="46" y="194" class="h">FIXED STEP, 1/30 s (hatched frame): deterministic, no Babylon or DOM, portable to PHP</text>
+<rect x="40" y="204" width="1080" height="36" class="b"/>
+<text x="56" y="226" class="s">accumulator = min(accumulator + dt, 10 × 1/30 s). While accumulator ≥ 1/30 s, run one tick. Time beyond ten ticks is dropped, so a long frame never runs away.</text>
+
+<g>
+<rect x="40" y="256" width="170" height="210" class="b"/>
+<text x="50" y="276" class="h2">1 · Helm</text>
+<text x="50" y="295" class="s2">Keyboard or button rudder,</text>
+<text x="50" y="310" class="s2">or the rudder override;</text>
+<text x="50" y="325" class="s2">otherwise TackPlanner.steer,</text>
+<text x="50" y="340" class="s2">which re-plans once per</text>
+<text x="50" y="355" class="s2">simulated second.</text>
+<text x="50" y="378" class="s2">Any manual input cancels</text>
+<text x="50" y="393" class="s2">the waypoint first.</text>
+</g>
+<path d="M210 360H220" class="a"/>
+<g>
+<rect x="222" y="256" width="170" height="210" class="b"/>
+<text x="232" y="276" class="h2">2 · Wind this tick</text>
+<text x="232" y="295" class="s2">?gusts=gameplay:</text>
+<text x="232" y="310" class="m">effectiveWind(</text>
+<text x="232" y="324" class="m"> snapshot, tickTime)</text>
+<text x="232" y="347" class="s2">?gusts=cosmetic (default):</text>
+<text x="232" y="362" class="s2">steady snapshot wind; the</text>
+<text x="232" y="377" class="s2">gusted wind is used only</text>
+<text x="232" y="392" class="s2">below the boundary.</text>
+</g>
+<path d="M392 360H402" class="a"/>
+<g>
+<rect x="404" y="256" width="350" height="210" class="b" stroke-width="2"/>
+<text x="414" y="276" class="h2">3 · stepShip(state, helm, conditions, 1/30 s)</text>
+<text x="414" y="296" class="s">TWA from the old heading → polar factor P(TWA)</text>
+<text x="414" y="311" class="s">sail fill → q·clamp(P / 0.22, 0, 1), time constant 1.8 s</text>
+<text x="414" y="326" class="s">target = shoal · sea · gale · min(vmax, P·V·q) / R^0.22</text>
+<text x="414" y="341" class="s">shoal: 0.32 → 1 over the last two drafts of clearance</text>
+<text x="414" y="356" class="s">τ = accel · (1 + 0.65(R − 1)), × 1.2 when slowing</text>
+<text x="414" y="371" class="s">scraping (clearance &lt; 0.12 m): speed × e^(−0.8 dt)</text>
+<text x="414" y="386" class="s">rudder floor 0.04 + 0.18·r, r = irons recovery inside</text>
+<text x="414" y="401" class="s">the no-go edge below 0.8 m/s; 0.32 while touching</text>
+<text x="414" y="416" class="s">yaw target ÷ (1 + 0.27f), yaw acceleration ÷ (1 + 0.32f)</text>
+<text x="414" y="431" class="s">new heading, then position += heading × speed × dt</text>
+<text x="414" y="454" class="i">R: mass ratio · f: cargo fraction · q: sail power</text>
+</g>
+<path d="M754 360H764" class="a"/>
+<g>
+<rect x="766" y="256" width="164" height="210" class="b"/>
+<text x="776" y="276" class="h2">4 · terrainContact</text>
+<text x="776" y="295" class="s2">13 footprint probes</text>
+<text x="776" y="310" class="s2">against the WorldQuery</text>
+<text x="776" y="325" class="s2">bed; clearance = depth</text>
+<text x="776" y="340" class="s2">− draft − squat.</text>
+<text x="776" y="363" class="s2">Into the bank: slide,</text>
+<text x="776" y="378" class="s2">pivot or stop. Turning</text>
+<text x="776" y="393" class="s2">to deeper water refloats.</text>
+</g>
+<path d="M930 360H940" class="a"/>
+<g>
+<rect x="942" y="256" width="178" height="210" class="b"/>
+<text x="952" y="276" class="h2">5 · After each tick</text>
+<text x="952" y="295" class="s2">traffic.step: NPCs run the</text>
+<text x="952" y="310" class="s2">same stepShip and planner.</text>
+<text x="952" y="333" class="s2">resolveFleet: player and</text>
+<text x="952" y="348" class="s2">NPC capsules in ID order,</text>
+<text x="952" y="363" class="s2">up to 4 passes, shore</text>
+<text x="952" y="378" class="s2">checked before moving.</text>
+<text x="952" y="401" class="s2">Contact events: grounding,</text>
+<text x="952" y="416" class="s2">refloat, scrape, collision.</text>
+</g>
+<path d="M1031 466V494H125V474" class="a"/>
+<text x="580" y="488" class="i halo" text-anchor="middle">repeat while accumulator ≥ 1/30 s</text>
+<text x="46" y="530" class="s"><tspan font-weight="bold">Output:</tspan> previous and current ShipMotionState (position, heading, speed, yaw rate, sail fill, grounded, clearance, squat) and alpha = accumulator ÷ (1/30 s).</text>
+
+<!-- Boundary -->
+<line x1="20" y1="566" x2="1140" y2="566" stroke="#9a3b26" stroke-width="3" stroke-dasharray="12 5"/>
+<text x="580" y="561" class="h2 halo" text-anchor="middle" fill="#7a2c1c">fixed-step boundary: only prev, curr and alpha cross; nothing below changes horizontal motion</text>
+<text x="46" y="592" class="h">PER RENDER FRAME (plain frame): cosmetic, may vary with quality preset and frame rate</text>
+
+<g>
+<rect x="40" y="604" width="530" height="54" class="b"/>
+<text x="54" y="623" class="h2">6 · sim.current(alpha)</text>
+<text x="54" y="641" class="s">Interpolates position, heading on the shortest arc, and speed.</text>
+</g>
+<path d="M305 658V670" class="a"/>
+<g>
+<rect x="40" y="672" width="530" height="134" class="b"/>
+<text x="54" y="691" class="h2">7 · ocean.advance(t), then buoyancy.step(dt ≤ 0.1 s)</text>
+<text x="54" y="710" class="s">Sample the shared wave field at the tripod (3) or waterplane (8) points.</text>
+<text x="54" y="725" class="s">Weighted plane fit → heave, pitch, roll targets.</text>
+<text x="54" y="740" class="s">Add cargo trim and list, apparent-wind heel, squat, draft offset.</text>
+<text x="54" y="755" class="s">Exact damped second-order modes per frame (ζ 0.48, 0.45, 0.32).</text>
+<text x="54" y="770" class="s">Keel clearance lifts the rendered hull only.</text>
+<text x="54" y="794" class="i">Pose only: no effect on position, speed or contact.</text>
+</g>
+<path d="M305 806V818" class="a"/>
+<g>
+<rect x="40" y="820" width="530" height="44" class="b"/>
+<text x="54" y="839" class="h2">8 · ship.applyPose, camera rig.update</text>
+<text x="54" y="855" class="s">Rendered pose = interpolated horizontal motion + cosmetic heave, pitch, roll.</text>
+</g>
+<path d="M570 842C580 842 580 631 588 631" class="a"/>
+<g>
+<rect x="590" y="604" width="530" height="54" class="b"/>
+<text x="604" y="623" class="h2">9 · ship.updateRig</text>
+<text x="604" y="641" class="s">Cloth morphs, flag and lanterns from apparent wind (gusted), fill, furl.</text>
+</g>
+<path d="M855 658V670" class="a"/>
+<g>
+<rect x="590" y="672" width="530" height="134" class="b"/>
+<text x="604" y="691" class="h2">10 · traffic, environment, ocean, world .update(ctx)</text>
+<text x="604" y="710" class="s">Water shader: wave bands, cat's-paws moved in world metres, spume</text>
+<text x="604" y="725" class="s">from 10.8 m/s, windrows on High, wind-lines assist.</text>
+<text x="604" y="740" class="s">Wake ribbons, bow and crest spray, rain; budgets per preset.</text>
+<text x="604" y="755" class="s">Sky, fog and lighting; terrain chunk selection.</text>
+<text x="604" y="794" class="i">FrameContext carries dt, time, camera, wind, reduced motion.</text>
+</g>
+<path d="M855 806V818" class="a"/>
+<g>
+<rect x="590" y="820" width="530" height="44" class="b"/>
+<text x="604" y="839" class="h2">11 · scene.render()</text>
+<text x="604" y="855" class="s">Then project the waypoint marker and resolve frame waiters.</text>
+</g>
+<path d="M855 864V884" class="a"/>
+<g>
+<rect x="40" y="886" width="1080" height="84" class="b" stroke-width="2"/>
+<text x="54" y="906" class="h2">12 · Every 100 ms (10 Hz): refreshHud and audio.update</text>
+<text x="54" y="925" class="s">Wind readings (true, gust factor, apparent). Cues with hysteresis: Gust above ×1.025, Lull below ×0.975; gale on above 12.5 m/s, off below 11.5 m/s;</text>
+<text x="54" y="941" class="s">“In irons” holds 1° past the no-go edge; “Luffing” starts below fill 0.16 and clears at 0.28. Ship readings, contacts, traffic, frame statistics.</text>
+<text x="54" y="957" class="s">audio.update(SoundConditions): apparent wind, speed, sea state, sail fill, shore proximity, camera closeness. No network or database work anywhere.</text>
+</g>
+</svg>
