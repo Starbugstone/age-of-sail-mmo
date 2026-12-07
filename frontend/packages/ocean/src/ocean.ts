@@ -19,6 +19,9 @@ import { buildGrid } from './grid';
 import { createParticles } from './particles';
 import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
+import { createWindAssist } from './windAssist';
+import { spumeStrength, SurfaceWind, windBudget, type WindAssistMode } from './windVisuals';
+import { surfaceUniforms } from './surfaceEffects';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
 
@@ -50,14 +53,13 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'viewProjection',
         'cameraPosition',
         'gridCentre',
-        'waveK',
-        'waveSeconds',
-        'amplitudeSum',
-        'phaseBounds',
-        'nodeAligned',
-        'waveA',
+        ...surfaceUniforms,
         ...skyUniforms,
-        'shoreBounds',
+        'windTo',
+        'patchOffset',
+        'patchContrast',
+        'spumeStrength',
+        'windrows',
         'wakeBounds',
         'visibility',
         'breaking',
@@ -73,16 +75,15 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
 
   const wakes = new WakeField(scene);
   const rain = createParticles(scene, 'rain');
+  const crests = createParticles(scene, 'crest');
+  const assist = createWindAssist(scene);
+  let assistMode: WindAssistMode = 'off';
+  const wind = new SurfaceWind();
+  const surfaces = [material, crests.mat, assist.mat];
   const spray: { source: WakeSource; drops: ReturnType<typeof createParticles> }[] = [];
-  material
-    .setTexture('detailMap', detail)
-    .setTexture('clouds', optics.cloudMap)
-    .setTexture('wakeMap', wakes.texture)
-    .setArray4('waveK', waves.shaderK)
-    .setArray4('waveA', waves.a);
+  material.setTexture('detailMap', detail).setTexture('clouds', optics.cloudMap).setTexture('wakeMap', wakes.texture);
   const region = { x: 1e8, y: 1e8, z: 1, w: 1 },
-    centre = { x: 0, y: 0 },
-    wind = { x: 0, y: 0 };
+    centre = { x: 0, y: 0 };
   const zeroPhase = RawTexture.CreateRGBATexture(
     new Float32Array(12),
     1,
@@ -94,7 +95,15 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     Constants.TEXTURETYPE_FLOAT,
   );
   let phaseTexture: RawTexture | undefined;
-  material.setTexture('phaseMap', zeroPhase).setVector4('phaseBounds', region);
+  for (const mat of surfaces) {
+    mat
+      .setArray4('waveK', waves.shaderK)
+      .setArray4('waveA', waves.a)
+      .setTexture('phaseMap', zeroPhase)
+      .setVector4('phaseBounds', region)
+      .setTexture('shoreMap', wakes.texture)
+      .setVector4('shoreBounds', region);
+  }
   let fallback: ReturnType<typeof sampleShore> | undefined;
   let quality: QualityPreset = 'medium';
   function meshQuality(q: QualityPreset) {
@@ -104,11 +113,11 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     data.indices = grid.indices;
     data.applyToMesh(water);
     quality = q;
+    material.setFloat('windrows', Number(windBudget[q].windrows));
     detail.anisotropicFilteringLevel = q === 'high' ? 2 : 1;
     material.setFloat('detail', q === 'low' ? 0 : q === 'medium' ? 1 : 2);
   }
   meshQuality(quality);
-  material.setTexture('shoreMap', wakes.texture).setVector4('shoreBounds', region);
   return {
     sampler: waves,
     advance(timeSec) {
@@ -155,10 +164,11 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
           Constants.TEXTURETYPE_FLOAT,
         );
       }
-      material
-        .setTexture('phaseMap', phaseTexture ?? zeroPhase)
-        .setFloat('nodeAligned', shore?.nodeAligned ? 1 : 0)
-        .setTexture('shoreMap', shore?.elevationTexture ?? wakes.texture);
+      for (const mat of surfaces)
+        mat
+          .setTexture('phaseMap', phaseTexture ?? zeroPhase)
+          .setFloat('nodeAligned', shore?.nodeAligned ? 1 : 0)
+          .setTexture('shoreMap', shore?.elevationTexture ?? wakes.texture);
     },
     setFallbackShore(query) {
       this.setShore(null);
@@ -178,6 +188,9 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         spray.splice(index, 1);
       };
     },
+    setWindAssist(mode) {
+      assistMode = mode;
+    },
     setQuality(q) {
       if (q !== quality) meshQuality(q);
     },
@@ -192,39 +205,48 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       wakes.advance(ctx.timeSec);
       centre.x = Math.round(ctx.camera.position.x / 2) * 2;
       centre.y = Math.round(ctx.camera.position.z / 2) * 2;
-      wind.x = -Math.sin(climate.windFromRad);
-      wind.y = -Math.cos(climate.windFromRad);
+      const air = ctx.wind ?? snapshot.wind;
+      wind.update(air, ctx.timeSec, !!ctx.reducedMotion, assistMode);
+      const waveSeconds = waves.shaderTime(ctx.timeSec);
+      for (const mat of surfaces) mat.setFloat('amplitudeSum', waves.amplitudeSum).setFloat('waveSeconds', waveSeconds);
+      assist.update(ctx, wind, assistMode !== 'off' && air.speedMs > 0);
+
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
       material
-        .setFloat('amplitudeSum', waves.amplitudeSum)
-        .setFloat('waveSeconds', waves.shaderTime(ctx.timeSec))
+        .setVector2('windTo', wind.down)
+        .setVector2('patchOffset', wind.patchOffset)
+        .setFloat('patchContrast', wind.contrast)
+        .setFloat('spumeStrength', spumeStrength(air.speedMs))
         .setVector2('gridCentre', centre)
         .setVector4('wakeBounds', wakes.bounds)
-        .setFloat('windStrength', clamp(climate.windSpeedMs / 11, 0.12, 1.35))
+        .setFloat('windStrength', clamp(air.speedMs / 11, 0.12, 1.35))
         .setFloat('visibility', w.visibilityM)
         .setFloat('breaking', w.breaking);
       const light = env.isDark ? 0.58 : 1;
-      rain.update(ctx, quality, w.precipitation, wind, 0, light);
+      rain.update(ctx, quality, w.precipitation, wind, air.speedMs, 0, light);
+      crests.update(ctx, quality, w.breaking * spumeStrength(air.speedMs), wind, air.speedMs, 0, light);
       for (const { source, drops } of spray) {
         const speed = source.speedMs(),
           p = source.position(),
           h = source.headingRad();
         const strength = clamp(speed / 4, 0, 1) * (0.35 + w.breaking * 0.65);
         const y =
-          strength > 0.02
+          strength > 0.02 && !ctx.reducedMotion && windBudget[quality].bow > 0
             ? waves.heightAt(
                 p.x + Math.sin(h) * source.lengthM * 0.47,
                 p.z + Math.cos(h) * source.lengthM * 0.47,
                 ctx.timeSec,
               )
             : 0;
-        drops.update(ctx, quality, strength, wind, y, light);
+        drops.update(ctx, quality, strength, wind, air.speedMs, y, light);
       }
     },
     dispose() {
       for (const { drops } of spray) drops.dispose();
       spray.length = 0;
       rain.dispose();
+      crests.dispose();
+      assist.dispose();
       water.dispose();
       material.dispose();
       detail.dispose();

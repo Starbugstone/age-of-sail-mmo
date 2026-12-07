@@ -134,7 +134,7 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
   const rock = new StandardMaterial('Weathered talus', scene);
   rock.specularColor = Color3.Black();
   const pigment = new Texture(base + 'earth.png', scene);
-  new LittoralPigment(mat, pigment, false);
+  const canopy = new LittoralPigment(mat, pigment, false);
   new LittoralPigment(rock, pigment, true);
   const batches: InstanceBatch[][] = [];
   for (let type = 0; type < species.length; type++) {
@@ -160,6 +160,7 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
   const stands = Array.from({ length: f.tileMax.length }, (_, tile) => populate(f, tile, samplers));
   return {
     batches,
+    canopy,
     shade: groundShade(f, stands),
     select(tile: number, x: number, z: number, detail: number, terrainLod: number) {
       const stand = stands[tile]!;

@@ -3,6 +3,8 @@ import type { StandardMaterial } from '@babylonjs/core/Materials/standardMateria
 import type { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 
+import type { WindState } from '@aos/contracts';
+
 /** Break up the canopy edge and exposed bedding at close range. The pigment mip chain
  * averages the marks into the vertex wash as the silhouettes recede offshore. */
 export class LittoralPigment extends MaterialPluginBase {
@@ -13,13 +15,38 @@ export class LittoralPigment extends MaterialPluginBase {
   ) {
     super(mat, 'Littoral pigment', 302, {}, true, true);
   }
+  private east = 0;
+  private north = 0;
+  private seconds = 0;
+  setSway(wind: WindState | undefined, seconds: number, enabled: boolean) {
+    const bend = enabled && wind ? Math.min(1, wind.speedMs / 15) : 0;
+    this.east = -Math.sin(wind?.fromRad ?? 0) * bend;
+    this.north = -Math.cos(wind?.fromRad ?? 0) * bend;
+    this.seconds = seconds;
+  }
+  override getUniforms() {
+    return this.stone
+      ? {}
+      : { ubo: [{ name: 'canopyWind', size: 3, type: 'vec3' }], vertex: 'uniform vec3 canopyWind;' };
+  }
   override getSamplers(names: string[]) {
     names.push('propPigment');
   }
   override bindForSubMesh(buffer: UniformBuffer) {
+    if (!this.stone) buffer.updateFloat3('canopyWind', this.east, this.north, this.seconds);
     buffer.setTexture('propPigment', this.pigment);
   }
   override getCustomCode(stage: string): Record<string, string> {
+    if (stage === 'vertex' && !this.stone)
+      return {
+        CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+      if(dot(canopyWind.xy,canopyWind.xy)>0.){
+        float crown=smoothstep(.15,8.,positionUpdated.y);
+        float phase=dot(finalWorld[3].xz,vec2(.071,.095));
+        float bend=.29+.14*sin(phase+canopyWind.z*1.7)+.07*sin(2.4*phase-canopyWind.z*2.9);
+        worldPos.xz+=canopyWind.xy*crown*bend;
+      }`,
+      };
     if (stage !== 'fragment') return {};
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: 'uniform sampler2D propPigment;',
