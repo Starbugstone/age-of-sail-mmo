@@ -53,6 +53,8 @@ A ship is not a car. The desired sensation is mass and momentum: wind fills canv
 
 ### Gameplay movement model (portable between TypeScript and PHP)
 
+See the dedicated [wind physics specification](wind-physics.md) for precise direction conventions, current per-hull polar diagrams and formulas, apparent wind, sail state, weather modifiers, inertia, heel and the distinction between current waypoint assistance and proposed complete tacking.
+
 - Use a logical horizontal plane, metres/seconds/radians or a consistently documented internal unit system; explicitly convert nautical miles and knots for display and distinguish logical world from visual scale.
 - Define per hull: displacement/load capacity, empty/loaded draft, acceleration response, drag, max speed/polar by wind angle, wind response, turn rate/inertia, reefed/full sail behaviour and seaworthiness. Cargo mass influences these smoothly within safe bounds. More capacity should be a choice, not a strictly better hull.
 - Define wind as a vector and document whether direction means coming from or going toward. Choose a simple per-rig polar with a no-go zone into the wind, useful close/broad reaches and plausible downwind speed; interpolate a data table rather than hardcode a universal sine curve. A sloop/lateen rig and square-rigged merchant need not behave alike. For the lab, true-wind polar plus a simplified acceleration/drag model is sufficient; apparent wind and richer sail controls can be evaluated later. Never claim these tuned numbers are historical measured polars.
