@@ -1,0 +1,32 @@
+# Persistent economy
+
+## Market state
+
+Each port/commodity has an InnoDB row keyed by (port_id, commodity_id): stock, target stock, capacity, base value, production and consumption parameters, fractional carry, last materialised server timestamp, version. Example producers/importers: Alexandria grain and cotton; Athens oil and wine; Genoa ship components and weapons, importing timber/iron. These are illustrative, not historical guarantees. A stock-based NPC port market is the alpha; player order books and direct transfers are a later system.
+
+### Advance by elapsed time
+
+Read projections are pure and do not write each market on every poll. Compute stock at an authoritative UTC time by advancing the stored value over elapsed time. Apply production and consumption, clamp within bounds, retain fractional carry and account for unfulfilled demand if modelled. Production can depend on input stocks in later iterations; keep initial commodity rates independent. To avoid a permanent surplus or shortage, give net flow a bounded tendency toward a port-specific target while allowing meaningful producer/consumer differences. NPC commerce supplies liquidity and counteracts low population; never conjure cargo for a player without recording its source.
+
+When a world event changes a rate, advance using the previous rate until the event boundary, then apply the new rate. Use persisted time-stamped event definitions and deterministic catch-up rules; cap catch-up computational work, not the economy's logical clock. Cron may maintain event schedules, retention and aggregate price history; it is not required for every trade or second of simulation.
+
+### Pricing
+
+Illustrative curve: p(s) = clamp(min, max, base * (target / max(1,s)) ^ 0.5). Use a bid/ask spread, e.g. ask = p * 1.05, bid = p * 0.95, with integer minor units and deterministic rounding. Integrate along the stock curve for a whole order (or sum marginal prices with a bounded order size). When buying, evaluate each unit at the pre-purchase stock; when selling, evaluate each at the post-sale stock to maintain non-profitable immediate reversals even at rounding/bounds. Validate monotonic prices and no same-port round-trip profit in tests. Sell orders may be limited by port capacity; purchases may be limited by available inventory. Include transaction fees/transport expenses where appropriate. Price caps, stability, liquidity and demand are balance parameters, not fixed promises.
+
+A big timber purchase makes the remaining timber more expensive. A later sale in another port increases supply there and reduces future sale revenue. Quotes include a version, expiry and estimated total; the user supplies a maximum cost/minimum revenue or accepts a refreshed quote. No client sets price, time or stock. Historic charts should distinguish observed trades from projected snapshots.
+
+### Authoritative trade
+
+Within a short database transaction:
+
+1. Authenticate character; verify current dock, active ship, session ownership and idempotency key (unique per actor/action, bound to request hash).
+2. Lock affected player/economy rows in a globally consistent order; materialise market to the transaction's server time. Validate requested quantity and funds, cargo capacity, available stock or port capacity.
+3. Calculate actual execution and check slippage limit. Update market, wallet, inventory, immutable ledger and idempotent result atomically. Record commodity/gold creation and destruction from defined sources/sinks.
+4. Commit, then expose new stock/market version. Concurrent players see the new committed state on their next read, with no need for background simulation. Retry transient deadlocks in a bounded way; a failed action changes nothing.
+
+Use InnoDB SELECT ... FOR UPDATE within transactions (not autocommit). Store currency as integers, never browser-controlled floats. Keep simulation/write paths deterministic and auditable. Use unique keys, foreign keys, invariants, server-side bounds and log correlation. Do not lock market rows for normal reads. A database ledger is not a blockchain.
+
+## World events and anti-exploit design
+
+Storms, harvest failures, disruptions and increased shipbuilding demand change rate schedules; keep recovery bounded and introduce NPC trade and economic sinks (maintenance, repairs, crew/provisions). Prevent buy/sell wash profits, duplicated trades, negative stock, teleporting between markets, money laundering through future direct trades, bot spam and runaway inflation. Tests simulate NPC agents at different player populations and concentrated trading; measure route profitability, resource starvation, gold creation vs sinks and price saturation. No runtime LLM is necessary.
