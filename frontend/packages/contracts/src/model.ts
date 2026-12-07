@@ -39,6 +39,29 @@ export interface WindState {
 export type SeaStateId = 'calm' | 'breeze' | 'rough' | 'storm';
 export type QualityPreset = 'low' | 'medium' | 'high';
 
+/** Continuous regional water/sky parameters. Directions describe travelling waves. */
+export interface WeatherState {
+  readonly cloudCover: number;
+  readonly overcast: number;
+  readonly precipitation: number;
+  readonly visibilityM: number;
+  readonly significantHeightM: number;
+  readonly swellToRad: number;
+  readonly peakPeriodSec: number;
+  readonly windSeaFraction: number;
+  readonly breaking: number;
+}
+
+/** Accepted region projection. Epoch milliseconds are converted once at the client boundary. */
+export interface RegionalWeatherSnapshot {
+  readonly regionId: string;
+  readonly revision: number;
+  readonly effectiveAtMs: number;
+  readonly seaState: SeaStateId;
+  readonly wind: WindState;
+  readonly waveSeed: number;
+}
+
 export interface EnvironmentState {
   readonly seaState: SeaStateId;
   readonly wind: WindState;
@@ -63,6 +86,8 @@ export interface WaveSurfaceSample {
  */
 export interface WaveSampler {
   sample(x: number, z: number, timeSec: number): WaveSurfaceSample;
+  /** Allocation-free height query for multi-point hull fitting. */
+  heightAt?(x: number, z: number, timeSec: number): number;
 }
 
 /* ------------------------------------------------------------------ world */

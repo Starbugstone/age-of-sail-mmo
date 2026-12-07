@@ -1,0 +1,112 @@
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Scene } from '@babylonjs/core/scene';
+import type { FrameContext, QualityPreset, WakeSource } from '@aos/contracts';
+
+/** Fixed transparent quads. Rain wraps in a world-space volume about the observer, bow droplets
+ * follow a short ballistic arc. The seed and birth phase are vertex attributes. */
+export function createParticles(scene: Scene, kind: 'rain' | 'spray', source?: WakeSource) {
+  const count = kind === 'rain' ? 750 : 70;
+  const mesh = new Mesh(kind, scene);
+  const pos: number[] = [],
+    indices: number[] = [];
+  for (let i = 0; i < count; i++) {
+    for (const [x, y] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ])
+      pos.push(x!, y!, i + 0.5);
+    const k = 4 * i;
+    indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  const geo = new VertexData();
+  geo.positions = pos;
+  geo.indices = indices;
+  geo.applyToMesh(mesh);
+  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.isPickable = false;
+  const mat = new ShaderMaterial(
+    kind,
+    scene,
+    {
+      vertexSource: `precision highp float; attribute vec3 position;
+    uniform mat4 viewProjection; uniform vec3 eye,emitter; uniform vec2 direction,wind;
+    uniform float seconds,amount,width;
+    varying vec2 uv; varying float alpha;
+    float hash(float n){return fract(sin(n*37.217)*4387.132);}
+    void main(){float id=position.z; uv=position.xy; vec3 p;
+    ${
+      kind === 'rain'
+        ? `
+    vec3 travel=vec3(wind.x*6.,-21.,wind.y*6.);
+    p=vec3(hash(id),hash(id+17.),hash(id+49.))*42.+seconds*travel;
+    p=eye+mod(p-eye+21.,42.)-21.;
+    vec3 right=normalize(cross(normalize(eye-p),normalize(travel)));
+    p+=right*uv.x*.019+travel*uv.y*.019;
+    alpha=.28*(1.-smoothstep(16.,21.,length(p-eye)));`
+        : `
+    float t=fract(seconds*(1.1+.44*hash(id))+hash(id+21.));
+    float side=hash(id+52.)>.5?1.:-1.;
+    vec2 across=vec2(direction.y,-direction.x)*side;
+    p=emitter+vec3(across.x,0.,across.y)*(width*(.16+.28*t)+t*hash(id+5.)*1.6);
+    p.xz-=direction*(t*(2.+3.*hash(id))+hash(id+16.)*1.4);
+    p.y+=t*(1.-t)*(2.+5.*hash(id+3.))*amount+.14;
+    vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
+    p+=right*uv.x*.075+vec3(0.,uv.y*.13,0.);
+    alpha=(1.-t*t)*.58;`
+    }
+    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,amount);
+    gl_Position=viewProjection*vec4(p,1.);}`,
+      fragmentSource: `precision highp float; varying vec2 uv; varying float alpha;
+      uniform float light;void main(){gl_FragColor=vec4(vec3(.69,.78,.82)*light,alpha*max(0.,1.-dot(uv,uv)));}`,
+    },
+    {
+      attributes: ['position'],
+      uniforms: ['viewProjection', 'seconds', 'eye', 'emitter', 'direction', 'width', 'amount', 'light', 'wind'],
+      needAlphaBlending: true,
+    },
+  );
+  mat.backFaceCulling = false;
+  mat.disableDepthWrite = true;
+  mesh.material = mat;
+  const emitter = new Vector3(),
+    dir = { x: 0, y: 0 };
+  return {
+    update(
+      ctx: FrameContext,
+      q: QualityPreset,
+      amount: number,
+      wind: { x: number; y: number },
+      waterHeight: number,
+      light: number,
+    ) {
+      const on = !ctx.reducedMotion && amount > 0.02 && (kind === 'rain' || q !== 'low');
+      mesh.setEnabled(on);
+      if (!on) return;
+      if (source) {
+        const p = source.position(),
+          h = source.headingRad();
+        dir.x = Math.sin(h);
+        dir.y = Math.cos(h);
+        emitter.set(p.x + dir.x * source.lengthM * 0.47, waterHeight, p.z + dir.y * source.lengthM * 0.47);
+      }
+      mat
+        .setVector3('eye', ctx.camera.position)
+        .setVector3('emitter', emitter)
+        .setVector2('direction', dir)
+        .setVector2('wind', wind)
+        .setFloat('seconds', ctx.timeSec)
+        .setFloat('amount', amount * (q === 'high' ? 1 : q === 'medium' ? 0.63 : 0.3))
+        .setFloat('width', source?.beamM ?? 1)
+        .setFloat('light', light);
+    },
+    dispose() {
+      mesh.dispose();
+      mat.dispose();
+    },
+  };
+}

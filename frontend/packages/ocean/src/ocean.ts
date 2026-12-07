@@ -1,0 +1,186 @@
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Scene } from '@babylonjs/core/scene';
+import {
+  clamp,
+  type EnvironmentSystem,
+  type OceanSystem,
+  type QualityPreset,
+  type WakeSource,
+  type WorldQuery,
+} from '@aos/contracts';
+import detailUrl from '../art/water-detail.png?url';
+import { buildGrid } from './grid';
+import { createParticles } from './particles';
+import { sampleShore } from './shore';
+import { skyUniforms, MarineOptics } from './sky';
+import { WakeField } from './wake';
+import { waterVertex, waterFragment } from './waterShader';
+
+export interface OceanOptions {
+  readonly environment: EnvironmentSystem;
+}
+export interface LabOcean extends OceanSystem {
+  advance(timeSec: number): void;
+  resetWakes(): void;
+  setFallbackShore(query: WorldQuery): void;
+}
+export function createOcean(scene: Scene, { environment: env }: OceanOptions): LabOcean {
+  const shared = 'optics' in env && env.optics instanceof MarineOptics ? env.optics : undefined;
+  const optics = shared ?? new MarineOptics(scene, env.environment);
+  const climate = optics.climate,
+    waves = climate.waves;
+  const water = new Mesh('Gerstner ocean', scene);
+  water.isPickable = false;
+  water.alwaysSelectAsActiveMesh = true;
+  const material = new ShaderMaterial(
+    'sea surface',
+    scene,
+    { vertexSource: waterVertex, fragmentSource: waterFragment },
+    {
+      attributes: ['position'],
+      uniforms: [
+        'viewProjection',
+        'cameraPosition',
+        'gridCentre',
+        'waveK',
+        'waveA',
+        ...skyUniforms,
+        'shoreBounds',
+        'wakeBounds',
+        'visibility',
+        'breaking',
+        'detail',
+        'windStrength',
+      ],
+      samplers: ['shoreMap', 'detailMap', 'wakeMap', 'clouds'],
+    },
+  );
+  water.material = material;
+  material.backFaceCulling = false;
+  const detail = new Texture(detailUrl, scene);
+
+  const wakes = new WakeField(scene);
+  const rain = createParticles(scene, 'rain');
+  const spray: { source: WakeSource; drops: ReturnType<typeof createParticles> }[] = [];
+  material
+    .setTexture('detailMap', detail)
+    .setTexture('clouds', optics.cloudMap)
+    .setTexture('wakeMap', wakes.texture)
+    .setArray4('waveK', waves.k)
+    .setArray4('waveA', waves.a);
+  const region = { x: 1e8, y: 1e8, z: 1, w: 1 },
+    centre = { x: 0, y: 0 },
+    wind = { x: 0, y: 0 };
+  let fallback: ReturnType<typeof sampleShore> | undefined;
+  let quality: QualityPreset = 'medium';
+  function meshQuality(q: QualityPreset) {
+    const grid = buildGrid(q),
+      data = new VertexData();
+    data.positions = grid.positions;
+    data.indices = grid.indices;
+    data.applyToMesh(water);
+    quality = q;
+    detail.anisotropicFilteringLevel = q === 'high' ? 2 : 1;
+    material.setFloat('detail', q === 'low' ? 0 : q === 'medium' ? 1 : 2);
+  }
+  meshQuality(quality);
+  material.setTexture('shoreMap', wakes.texture).setVector4('shoreBounds', region);
+  return {
+    sampler: waves,
+    advance(timeSec) {
+      climate.advance(timeSec);
+      wakes.advance(timeSec);
+    },
+    resetWakes() {
+      wakes.reset();
+    },
+    setEnvironment(next) {
+      climate.set(next);
+    },
+    setShore(shore) {
+      if (fallback && fallback !== shore) {
+        fallback.elevationTexture.dispose();
+        fallback = undefined;
+      }
+      const b = shore?.bounds;
+      region.x = b?.minX ?? 1e8;
+      region.y = b?.minZ ?? 1e8;
+      region.z = b ? 1 / (b.maxX - b.minX) : 1;
+      region.w = b ? 1 / (b.maxZ - b.minZ) : 1;
+      material.setTexture('shoreMap', shore?.elevationTexture ?? wakes.texture);
+    },
+    setFallbackShore(query) {
+      this.setShore(null);
+      fallback = sampleShore(scene, query);
+      this.setShore(fallback);
+    },
+    addWakeSource(source) {
+      const unregister = wakes.add(source);
+      const drops = createParticles(scene, 'spray', source);
+      const emitter = { source, drops };
+      spray.push(emitter);
+      return () => {
+        const index = spray.indexOf(emitter);
+        if (index < 0) return;
+        unregister();
+        drops.dispose();
+        spray.splice(index, 1);
+      };
+    },
+    setQuality(q) {
+      if (q !== quality) meshQuality(q);
+    },
+    update(ctx) {
+      const w = climate.weather;
+      const snapshot = env.environment;
+      if (!shared) {
+        climate.advance(ctx.timeSec);
+        optics.atHour(snapshot.timeOfDayHours);
+      }
+      optics.bind(material, ctx.timeSec);
+      wakes.advance(ctx.timeSec);
+      centre.x = Math.round(ctx.camera.position.x / 2) * 2;
+      centre.y = Math.round(ctx.camera.position.z / 2) * 2;
+      wind.x = -Math.sin(climate.windFromRad);
+      wind.y = -Math.cos(climate.windFromRad);
+      wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
+      material
+        .setVector2('gridCentre', centre)
+        .setVector4('wakeBounds', wakes.bounds)
+        .setFloat('windStrength', clamp(climate.windSpeedMs / 11, 0.12, 1.35))
+        .setFloat('visibility', w.visibilityM)
+        .setFloat('breaking', w.breaking);
+      const light = env.isDark ? 0.58 : 1;
+      rain.update(ctx, quality, w.precipitation, wind, 0, light);
+      for (const { source, drops } of spray) {
+        const speed = source.speedMs(),
+          p = source.position(),
+          h = source.headingRad();
+        const strength = clamp(speed / 4, 0, 1) * (0.35 + w.breaking * 0.65);
+        const y =
+          strength > 0.02
+            ? waves.heightAt(
+                p.x + Math.sin(h) * source.lengthM * 0.47,
+                p.z + Math.cos(h) * source.lengthM * 0.47,
+                ctx.timeSec,
+              )
+            : 0;
+        drops.update(ctx, quality, strength, wind, y, light);
+      }
+    },
+    dispose() {
+      for (const { drops } of spray) drops.dispose();
+      spray.length = 0;
+      rain.dispose();
+      water.dispose();
+      material.dispose();
+      detail.dispose();
+      if (!shared) optics.cloudMap.dispose();
+      wakes.dispose();
+      fallback?.elevationTexture.dispose();
+    },
+  };
+}
