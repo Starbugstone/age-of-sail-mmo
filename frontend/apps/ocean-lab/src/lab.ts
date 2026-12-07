@@ -507,7 +507,7 @@ export async function startLab(
     },
     pickWaypoint(p) {
       const pos = sim.current().pos;
-      if (!navigable(p)) {
+      if (!navigable(p, Math.atan2(p.x - pos.x, p.z - pos.z))) {
         showWaypointNotice('Choose water deep enough for this ship inside the charted waters.');
       } else if (Math.hypot(p.x - pos.x, p.z - pos.z) < ARRIVAL_RADIUS_M) {
         showWaypointNotice('Choose a waypoint farther from the ship.');

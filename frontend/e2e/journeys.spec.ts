@@ -16,7 +16,6 @@ import {
   meanLuminance,
   openLab,
   test,
-  type LabHook,
 } from './support/lab';
 
 test.use({ viewport: { width: 1280, height: 720 } });
