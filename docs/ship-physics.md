@@ -15,7 +15,7 @@ Use a lightweight arcade-simulation model suitable for the browser and the O2swi
 - [Portable sailing model](../frontend/packages/sailing-model/src/model.ts): loadFraction in [0,1], hull empty mass and cargo capacity, linear draft interpolation, cargo-dependent target speed, acceleration time and yaw response. Grounding uses the current draft and the world elevation query at the candidate position. This is not a swept, attitude-aware hull collision model.
 - [Hero merchant hull tuning](../shared/data/ships/hero-merchant.json) and [sailing-model tests](../frontend/packages/sailing-model/src/model.test.ts): the 30 m × 8 m brig is configured with 160,000 kg empty mass, 120,000 kg cargo capacity, and draft 2.6–3.6 m. Full cargo gives a mass ratio of 1.75 relative to empty. These are tuning data, not verified historical measurements.
 
-The existing equations are approximately:
+The equations at that baseline were approximately (superseded: the laden handling now uses `accelTimeSec × (1 + 0.65(massRatio − 1))` and yaw divisors `1 + 0.27f` and `1 + 0.32f`; see the implemented model further down and [wind physics §7](wind-physics.md)):
 
 ```text
 f = clamp(loadFraction, 0, 1)
@@ -213,7 +213,7 @@ At each candidate pose sample bow, stern, centre, shoulders and sides. Clearance
 
 Each hull supplies a capsule length and radius. Use the two segment normals and the endpoint-to-endpoint directions as separating axes, expanding both segments by their hull radii. Resolve intersecting pairs in stable vessel-ID order, with up to four passes for multiple contacts after all ships take the same fixed step. Separate along the contact normal, reduce closing speed and yaw, and check the shore before moving a hull. The current smallest diameter is 4.7 m. At two opposing maximum speeds of 5.9 m/s the relative advance per tick is under 0.40 m. This envelope matters for discrete collision. Tests run a head-on encounter starting outside contact. Tighter future obstacles or faster ships will need swept tests.
 
-The lab exposes contact transitions with a sequence number for sound, camera and HUD consumers. Damage belongs to the future server. Horizontal movement, grounding and ship contacts live in the pure, PHP-portable sailing model and read only WorldQuery for terrain. The lab drives those rules locally for the player and NPCs. Wave phase, buoyancy and contact effects stay on the client. No per-frame network or database work is needed. **Maintainer decision.** Should two player ships collide, ghost through one another or use soft avoidance?
+The lab exposes contact transitions with a sequence number for sound, camera and HUD consumers. Damage belongs to the future server. Horizontal movement, grounding and ship contacts live in the pure, PHP-portable sailing model and read only WorldQuery for terrain. The lab drives those rules locally for the player and NPCs. Wave phase, buoyancy and contact effects stay on the client. No per-frame network or database work is needed. **Decided (2026-12-07, panel 3–0):** player ships pass through each other everywhere, with a visual fade where they overlap; NPC and terrain contact stay as implemented. See [decisions](decisions.md).
 
 ### Verification and limits
 
