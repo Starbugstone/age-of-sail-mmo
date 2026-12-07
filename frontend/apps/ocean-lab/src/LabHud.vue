@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { METRES_PER_NM, msToKnots, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
 import { ChartCanvas, CompassRose, type ChartMarker } from '@aos/ui';
 import type { LabHandle } from './lab';
+import { buildProfile } from './profile';
 import type { LabState } from './state';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
@@ -54,6 +55,38 @@ const setWindSpeed = (e: Event): void =>
 const setLoad = (e: Event): void => props.lab()?.setLoad(Number((e.target as HTMLInputElement).value));
 const setReduced = (e: Event): void => props.lab()?.setReducedMotion((e.target as HTMLInputElement).checked);
 const ms = (v: number): string => v.toFixed(1);
+
+// Profile export for real-hardware runs (recipe: .claude/skills/ocean-lab-verify/journeys/profile-real-hardware.md).
+const profileStatus = ref('');
+const profileJson = (): string | null => {
+  const h = props.lab();
+  return h ? JSON.stringify(buildProfile(s, h), null, 2) : null;
+};
+const downloadProfile = (): void => {
+  const json = profileJson();
+  if (!json) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  a.download = `aos-lab-profile-${s.quality}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  profileStatus.value = 'Profile downloaded';
+};
+const copyProfile = async (): Promise<void> => {
+  const json = profileJson();
+  if (!json) return;
+  try {
+    // The Clipboard API needs a secure context (https or localhost); a LAN http URL is not one.
+    await navigator.clipboard.writeText(json);
+    profileStatus.value = 'Profile copied to the clipboard';
+  } catch {
+    profileStatus.value = 'Clipboard unavailable here: use Download';
+  }
+};
+const resetStats = (): void => {
+  props.lab()?.resetFrameStats();
+  profileStatus.value = 'Frame statistics reset';
+};
 </script>
 
 <template>
@@ -61,127 +94,172 @@ const ms = (v: number): string => v.toFixed(1);
     <div v-if="s.error" class="error" role="alert">Ocean laboratory failed to start: {{ s.error }}</div>
     <div v-else-if="!s.ready" class="loading" role="status">Raising sail…</div>
 
-    <header class="title panel">Ocean Laboratory <span class="sub">prototype · no backend</span></header>
+    <template v-if="s.ui.hudVisible">
+      <header class="title panel">Ocean Laboratory <span class="sub">prototype · no backend</span></header>
 
-    <section class="nav" aria-label="Navigation">
-      <CompassRose
-        :heading-rad="s.ship.headingRad"
-        :wind-from-rad="s.environment.wind.fromRad"
-        :wind-speed-ms="s.environment.wind.speedMs"
-      />
-      <div class="panel readout">
-        <div data-testid="hud-speed" class="speed">
-          <span class="num">{{ knots }}</span> kn
+      <section class="nav" aria-label="Navigation">
+        <CompassRose
+          :heading-rad="s.ship.headingRad"
+          :wind-from-rad="s.environment.wind.fromRad"
+          :wind-speed-ms="s.environment.wind.speedMs"
+        />
+        <div class="panel readout">
+          <div data-testid="hud-speed" class="speed">
+            <span class="num">{{ knots }}</span> kn
+          </div>
+          <div>{{ sailLabel }}</div>
+          <div v-if="distance">Waypoint {{ distance }}</div>
         </div>
-        <div>{{ sailLabel }}</div>
-        <div v-if="distance">Waypoint {{ distance }}</div>
+      </section>
+
+      <div v-if="warning" class="warning panel" role="status" aria-live="polite">⚠ {{ warning }}</div>
+
+      <section class="minimap panel" data-testid="minimap" aria-label="Minimap">
+        <ChartCanvas
+          v-if="s.chart"
+          :chart="s.chart"
+          :view="minimapView"
+          :markers="markers"
+          :route="route"
+          :labels="false"
+          :tick="s.tick"
+          label="Minimap, north up, your ship at the centre. Click to set a waypoint."
+          @pick="pick"
+        />
+        <button class="chip" type="button" @click="s.ui.chartOpen = true">Chart (M)</button>
+      </section>
+
+      <div
+        v-if="s.ui.chartOpen && s.chart"
+        class="chart-overlay"
+        data-testid="chart"
+        role="dialog"
+        aria-label="Nautical chart"
+      >
+        <div class="chart-frame panel">
+          <div class="chart-head">
+            <strong>Chart of the laboratory waters</strong>
+            <span>Click to set a waypoint · Esc clears it</span>
+            <button type="button" @click="s.ui.chartOpen = false">Close (M)</button>
+          </div>
+          <div class="chart-body">
+            <ChartCanvas
+              :chart="s.chart"
+              :view="chartView"
+              :markers="markers"
+              :route="route"
+              :labels="true"
+              :grid="true"
+              :tick="s.tick"
+              label="Nautical chart of the region, north up"
+              @pick="pick"
+            />
+          </div>
+        </div>
       </div>
-    </section>
 
-    <div v-if="warning" class="warning panel" role="status" aria-live="polite">⚠ {{ warning }}</div>
-
-    <section class="minimap panel" data-testid="minimap" aria-label="Minimap">
-      <ChartCanvas
-        v-if="s.chart"
-        :chart="s.chart"
-        :view="minimapView"
-        :markers="markers"
-        :route="route"
-        :labels="false"
-        :tick="s.tick"
-        label="Minimap, north up, your ship at the centre. Click to set a waypoint."
-        @pick="pick"
-      />
-      <button class="chip" type="button" @click="s.ui.chartOpen = true">Chart (M)</button>
-    </section>
-
-    <div v-if="s.ui.chartOpen && s.chart" class="chart-overlay" role="dialog" aria-label="Nautical chart">
-      <div class="chart-frame panel">
-        <div class="chart-head">
-          <strong>Chart of the laboratory waters</strong>
-          <span>Click to set a waypoint · Esc clears it</span>
-          <button type="button" @click="s.ui.chartOpen = false">Close (M)</button>
+      <aside v-if="s.ui.diagnosticsOpen" class="diag panel" aria-label="Diagnostics">
+        <h2>Diagnostics</h2>
+        <dl>
+          <dt>Frame</dt>
+          <dd>
+            {{ s.stats.fps.toFixed(0) }} fps · p50 {{ ms(s.stats.p50) }} · p95 {{ ms(s.stats.p95) }} · p99
+            {{ ms(s.stats.p99) }} ms
+          </dd>
+          <dt>Long frames</dt>
+          <dd>{{ s.stats.longFrames }} (&gt;50 ms)</dd>
+          <dt>Session</dt>
+          <dd data-testid="diag-session">
+            {{ s.session.durationSec.toFixed(0) }} s · p95 {{ ms(s.session.p95) }} · p99 {{ ms(s.session.p99) }} ms ·
+            {{ s.session.longFrames }} long
+          </dd>
+          <dt>Draw calls</dt>
+          <dd>{{ s.stats.drawCalls }} · meshes {{ s.stats.meshes }}</dd>
+          <dt>Position</dt>
+          <dd>{{ s.ship.pos.x.toFixed(0) }}, {{ s.ship.pos.z.toFixed(0) }} m</dd>
+          <dt>Sim time</dt>
+          <dd>{{ s.sim.timeSec.toFixed(1) }} s{{ s.sim.paused ? ' (paused)' : '' }}</dd>
+        </dl>
+        <p v-for="w in s.paramWarnings" :key="w" class="param-warning" role="status">URL: {{ w }}</p>
+        <label
+          >Quality
+          <select data-testid="diag-quality" :value="s.quality" @change="setQuality">
+            <option>low</option>
+            <option>medium</option>
+            <option>high</option>
+          </select></label
+        >
+        <label
+          >Sea state
+          <select data-testid="diag-sea" :value="s.environment.seaState" @change="setSea">
+            <option>calm</option>
+            <option>breeze</option>
+            <option>rough</option>
+            <option>storm</option>
+          </select></label
+        >
+        <label
+          >Time of day {{ s.environment.timeOfDayHours.toFixed(1) }} h
+          <input
+            data-testid="diag-hour"
+            type="range"
+            min="0"
+            max="24"
+            step="0.25"
+            :value="s.environment.timeOfDayHours"
+            @input="setHour"
+        /></label>
+        <label
+          >Wind from {{ Math.round((s.environment.wind.fromRad * 180) / Math.PI) }}°
+          <input
+            data-testid="diag-wind-from"
+            type="range"
+            min="0"
+            max="359"
+            step="1"
+            :value="Math.round((s.environment.wind.fromRad * 180) / Math.PI)"
+            @input="setWindDir"
+        /></label>
+        <label
+          >Wind speed {{ s.environment.wind.speedMs.toFixed(1) }} m/s
+          <input
+            data-testid="diag-wind-speed"
+            type="range"
+            min="0"
+            max="25"
+            step="0.5"
+            :value="s.environment.wind.speedMs"
+            @input="setWindSpeed"
+        /></label>
+        <label
+          >Cargo load {{ Math.round(s.loadFraction * 100) }}%
+          <input
+            data-testid="diag-load"
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            :value="s.loadFraction"
+            @input="setLoad"
+        /></label>
+        <label class="check"
+          ><input data-testid="diag-reduced-motion" type="checkbox" :checked="s.reducedMotion" @change="setReduced" />
+          Reduced motion</label
+        >
+        <button type="button" @click="lab()?.resetShip()">Reset ship (R)</button>
+        <div class="profile-actions">
+          <button type="button" data-testid="profile-reset" @click="resetStats">Reset frame stats</button>
+          <button type="button" data-testid="profile-download" @click="downloadProfile">Download profile JSON</button>
+          <button type="button" data-testid="profile-copy" @click="copyProfile">Copy profile JSON</button>
         </div>
-        <div class="chart-body">
-          <ChartCanvas
-            :chart="s.chart"
-            :view="chartView"
-            :markers="markers"
-            :route="route"
-            :labels="true"
-            :grid="true"
-            :tick="s.tick"
-            label="Nautical chart of the region, north up"
-            @pick="pick"
-          />
-        </div>
-      </div>
-    </div>
+        <p v-if="profileStatus" class="profile-status" role="status">{{ profileStatus }}</p>
+      </aside>
 
-    <aside v-if="s.ui.diagnosticsOpen" class="diag panel" aria-label="Diagnostics">
-      <h2>Diagnostics</h2>
-      <dl>
-        <dt>Frame</dt>
-        <dd>
-          {{ s.stats.fps.toFixed(0) }} fps · p50 {{ ms(s.stats.p50) }} · p95 {{ ms(s.stats.p95) }} · p99
-          {{ ms(s.stats.p99) }} ms
-        </dd>
-        <dt>Long frames</dt>
-        <dd>{{ s.stats.longFrames }} (&gt;50 ms)</dd>
-        <dt>Draw calls</dt>
-        <dd>{{ s.stats.drawCalls }} · meshes {{ s.stats.meshes }}</dd>
-        <dt>Position</dt>
-        <dd>{{ s.ship.pos.x.toFixed(0) }}, {{ s.ship.pos.z.toFixed(0) }} m</dd>
-      </dl>
-      <label
-        >Quality
-        <select :value="s.quality" @change="setQuality">
-          <option>low</option>
-          <option>medium</option>
-          <option>high</option>
-        </select></label
-      >
-      <label
-        >Sea state
-        <select :value="s.environment.seaState" @change="setSea">
-          <option>calm</option>
-          <option>breeze</option>
-          <option>rough</option>
-          <option>storm</option>
-        </select></label
-      >
-      <label
-        >Time of day {{ s.environment.timeOfDayHours.toFixed(1) }} h
-        <input type="range" min="0" max="24" step="0.25" :value="s.environment.timeOfDayHours" @input="setHour"
-      /></label>
-      <label
-        >Wind from {{ Math.round((s.environment.wind.fromRad * 180) / Math.PI) }}°
-        <input
-          type="range"
-          min="0"
-          max="359"
-          step="1"
-          :value="Math.round((s.environment.wind.fromRad * 180) / Math.PI)"
-          @input="setWindDir"
-      /></label>
-      <label
-        >Wind speed {{ s.environment.wind.speedMs.toFixed(1) }} m/s
-        <input type="range" min="0" max="25" step="0.5" :value="s.environment.wind.speedMs" @input="setWindSpeed"
-      /></label>
-      <label
-        >Cargo load {{ Math.round(s.loadFraction * 100) }}%
-        <input type="range" min="0" max="1" step="0.05" :value="s.loadFraction" @input="setLoad"
-      /></label>
-      <label class="check"
-        ><input type="checkbox" :checked="s.reducedMotion" @change="setReduced" /> Reduced motion</label
-      >
-      <button type="button" @click="lab()?.resetShip()">Reset ship (R)</button>
-    </aside>
-
-    <footer class="keys panel">
-      A/D steer · W/S sail · wheel zoom · drag orbit · click map for waypoint · M chart · F3 diagnostics
-      <button type="button" class="chip" @click="s.ui.diagnosticsOpen = !s.ui.diagnosticsOpen">Diagnostics</button>
-    </footer>
+      <footer class="keys panel">
+        A/D steer · W/S sail · wheel zoom · drag orbit · click map for waypoint · M chart · F3 diagnostics
+        <button type="button" class="chip" @click="s.ui.diagnosticsOpen = !s.ui.diagnosticsOpen">Diagnostics</button>
+      </footer>
+    </template>
   </div>
 </template>
 
@@ -344,6 +422,17 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.diag .profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.diag .param-warning,
+.diag .profile-status {
+  margin: 0;
+  font-size: 12px;
+  color: #dab075;
 }
 .diag label.check {
   flex-direction: row;

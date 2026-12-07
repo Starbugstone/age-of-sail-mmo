@@ -9,24 +9,60 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import {
   clamp,
+  type Bounds2,
   type EnvironmentState,
   type FrameContext,
   type QualityPreset,
+  type SailPlan,
   type ShipMotionState,
+  type ShipPose,
   type Vec2,
 } from '@aos/contracts';
 import { createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
-import { HULLS, LocalShipSimulator, apparentWind, windHeel } from '@aos/sailing-model';
+import { FIXED_STEP_SEC, HULLS, LocalShipSimulator, apparentWind, currentDraft, windHeel } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
 import { createWorld } from '@aos/world';
 import { steerToWaypoint } from './autopilot';
 import { CameraRig } from './cameraRig';
-import { FrameStats } from './frameStats';
+import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats';
 import { HelmKeyboard } from './input';
 import type { LabState } from './state';
+import { degToRad, type LabStartParams } from './testParams';
 
 const HULL_ID = 'hero-merchant';
 const REGION_ID = 'lab-region';
+/** Wall-clock HUD refresh interval. Wall time, so the HUD still updates while the simulation is paused. */
+const HUD_INTERVAL_MS = 100;
+
+export interface ShipPoseRequest {
+  readonly pos: Vec2;
+  readonly headingRad: number;
+  readonly speedMs?: number;
+}
+
+export interface RenderInfo {
+  readonly webglVersion: number;
+  readonly gpuVendor: string;
+  readonly gpuRenderer: string;
+  readonly renderWidth: number;
+  readonly renderHeight: number;
+  readonly hardwareScaling: number;
+}
+
+export interface CameraInfo {
+  readonly zoom: number;
+  readonly orbitRad: number;
+  readonly reducedMotion: boolean;
+  readonly radiusM: number;
+  readonly betaRad: number;
+}
+
+export interface SceneResources {
+  readonly meshes: number;
+  readonly materials: number;
+  readonly textures: number;
+  readonly lights: number;
+}
 
 export interface LabHandle {
   setEnvironment(patch: Partial<EnvironmentState>): void;
@@ -37,9 +73,37 @@ export interface LabHandle {
   setZoom(zoom: number): void;
   resetShip(): void;
   dispose(): void;
+
+  // Test and dev surface (wrapped and validated by control.ts).
+  setOrbit(rad: number): void;
+  /** Teleports the ship; throws when the position is not navigable water. */
+  setPose(p: ShipPoseRequest): void;
+  setSails(sails: SailPlan): void;
+  /** Held rudder for tests (-1 port … +1 starboard); null releases it. Keyboard steering wins. */
+  setRudderOverride(rudder: number | null): void;
+  setPaused(on: boolean): void;
+  /** Advances the simulation by whole fixed steps, independent of rendering. */
+  step(seconds: number): void;
+  nextFrames(n: number): Promise<void>;
+  resetFrameStats(): void;
+  /** Live frame statistics (the HUD copy in state refreshes at 10 Hz). */
+  frameStats(): { window: FrameSummary & { drawCalls: number; meshes: number }; session: SessionSummary };
+  /** Babylon objects alive in the scene: a leak shows as counts that grow under unchanged settings. */
+  sceneResources(): SceneResources;
+  elevationAt(x: number, z: number): number;
+  authoritative(): ShipMotionState;
+  simTimeSec(): number;
+  readonly bounds: Bounds2;
+  readonly draftM: number;
+  camera(): CameraInfo;
+  renderInfo(): RenderInfo;
 }
 
-export async function startLab(canvas: HTMLCanvasElement, state: LabState): Promise<LabHandle> {
+export async function startLab(
+  canvas: HTMLCanvasElement,
+  state: LabState,
+  params: LabStartParams = {},
+): Promise<LabHandle> {
   const engine = new Engine(
     canvas,
     true,
@@ -51,6 +115,8 @@ export async function startLab(canvas: HTMLCanvasElement, state: LabState): Prom
   const assetBaseUrl = `${import.meta.env.BASE_URL}assets/`;
 
   const rig = new CameraRig(scene, canvas);
+  if (params.zoom !== undefined) rig.zoom = params.zoom;
+  if (params.orbitDeg !== undefined) rig.orbitOffset = degToRad(params.orbitDeg);
   scene.activeCamera = rig.camera;
 
   const environment = createEnvironment(scene, { initial: state.environment });
@@ -62,6 +128,14 @@ export async function startLab(canvas: HTMLCanvasElement, state: LabState): Prom
   const hull = HULLS[HULL_ID];
   if (!hull) throw new Error(`Unknown hull ${HULL_ID}`);
 
+  const draftM = (): number => currentDraft(hull, state.loadFraction);
+  const navigable = (p: Vec2): boolean => {
+    const b = world.query.bounds;
+    return (
+      p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ && world.query.elevationAt(p.x, p.z) <= -draftM()
+    );
+  };
+
   const spawnState = (): ShipMotionState => ({
     pos: world.spawn.pos,
     headingRad: world.spawn.headingRad,
@@ -71,8 +145,22 @@ export async function startLab(canvas: HTMLCanvasElement, state: LabState): Prom
     sailFill: 0,
     grounded: false,
   });
-  const sim = new LocalShipSimulator(spawnState());
+
+  const initial = ((): ShipMotionState => {
+    const spawn: { -readonly [K in keyof ShipMotionState]: ShipMotionState[K] } = spawnState();
+    const headingRad = params.headingDeg !== undefined ? degToRad(params.headingDeg) : spawn.headingRad;
+    if (params.sails) spawn.sails = params.sails;
+    if (params.shipX === undefined && params.shipZ === undefined) return { ...spawn, headingRad };
+    const pos = { x: params.shipX ?? spawn.pos.x, z: params.shipZ ?? spawn.pos.z };
+    if (navigable(pos)) return { ...spawn, pos, headingRad };
+    state.paramWarnings.push(`ship position ${pos.x}, ${pos.z} is not navigable water; using the spawn point`);
+    return { ...spawn, headingRad };
+  })();
+
+  const sim = new LocalShipSimulator(initial);
   let waypoint: Vec2 | null = null;
+  let rudderOverride: number | null = null;
+  let autopilotInfo: LabState['ship']['autopilot'] = null;
 
   const unregisterWake = ocean.addWakeSource({
     position: () => sim.current().pos,
@@ -88,11 +176,15 @@ export async function startLab(canvas: HTMLCanvasElement, state: LabState): Prom
     if (action === 'reset') handle.resetShip();
     if (action === 'clearWaypoint') handle.setWaypoint(null);
   });
+  if (params.sails) helm.sails = params.sails;
 
   const stats = new FrameStats();
-  let timeSec = 0;
-  let hudTimer = 0;
   let lastFrame = performance.now();
+  let lastHud = 0;
+  let lastPose: ShipPose | null = null;
+  /** Simulation clock, mirrored into state.sim.timeSec at HUD rate (not a reactive write per frame). */
+  let timeSec = state.sim.timeSec;
+  const frameWaiters: Array<{ remaining: number; resolve: () => void }> = [];
 
   const applyQuality = (q: QualityPreset): void => {
     const dpr = window.devicePixelRatio || 1;
@@ -101,21 +193,21 @@ export async function startLab(canvas: HTMLCanvasElement, state: LabState): Prom
   };
   applyQuality(state.quality);
 
-  engine.runRenderLoop(() => {
-    const now = performance.now();
-    stats.push(now - lastFrame);
-    lastFrame = now;
-    const dtSec = clamp(engine.getDeltaTime() / 1000, 0, 0.1);
-    timeSec += dtSec;
+  /** Horizontal motion and cosmetic buoyancy for one slice of simulated time. */
+  const simulate = (dtSec: number): ShipPose => {
     const env = environment.environment;
-
     let rudder = helm.rudder();
-    let autopilotInfo: LabState['ship']['autopilot'] = null;
+    let manual = helm.manualSteering;
+    if (!manual && rudderOverride !== null) {
+      rudder = rudderOverride;
+      manual = true;
+    }
+    autopilotInfo = null;
     const before = sim.authoritative();
     if (waypoint) {
       const cmd = steerToWaypoint(before.pos, before.headingRad, before.yawRateRadS, waypoint, env.wind);
       if (cmd.arrived) waypoint = null;
-      else if (!helm.manualSteering) rudder = cmd.rudder;
+      else if (!manual) rudder = cmd.rudder;
       autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack };
     }
 
@@ -124,15 +216,53 @@ export async function startLab(canvas: HTMLCanvasElement, state: LabState): Prom
       { rudder, sails: helm.sails },
       { hull, wind: env.wind, loadFraction: state.loadFraction, world: world.query },
     );
+    timeSec += dtSec;
     const motion = sim.current();
     const apparent = apparentWind(env.wind, motion.headingRad, motion.speedMs);
-    const pose = buoyancy.step(dtSec, timeSec, {
+    return buoyancy.step(dtSec, timeSec, {
       pos: motion.pos,
       headingRad: motion.headingRad,
       speedMs: motion.speedMs,
       windHeelRad: windHeel(apparent, motion.sailFill),
       loadFraction: state.loadFraction,
     });
+  };
+
+  const frameStats = (): ReturnType<LabHandle['frameStats']> => ({
+    window: { ...stats.summary(), drawCalls: engine._drawCalls?.current ?? 0, meshes: scene.getActiveMeshes().length },
+    session: stats.session(),
+  });
+
+  const refreshHud = (): void => {
+    const motion = sim.current();
+    state.ship.pos = motion.pos;
+    state.ship.headingRad = motion.headingRad;
+    state.ship.speedMs = motion.speedMs;
+    state.ship.sails = helm.sails; // commanded plan: shows immediately, even while paused
+    state.ship.grounded = motion.grounded;
+    state.ship.waypoint = waypoint;
+    state.ship.autopilot = autopilotInfo;
+    state.ship.elevationAhead = world.query.elevationAt(
+      motion.pos.x + Math.sin(motion.headingRad) * 80,
+      motion.pos.z + Math.cos(motion.headingRad) * 80,
+    );
+    const f = frameStats();
+    state.stats = f.window;
+    state.session = f.session;
+    state.sim.timeSec = timeSec;
+    state.tick++;
+  };
+
+  engine.runRenderLoop(() => {
+    const now = performance.now();
+    stats.push(now - lastFrame);
+    lastFrame = now;
+    const dtSec = state.sim.paused ? 0 : clamp(engine.getDeltaTime() / 1000, 0, 0.1);
+
+    const pose = simulate(dtSec);
+    lastPose = pose;
+    const motion = sim.current();
+    const apparent = apparentWind(environment.environment.wind, motion.headingRad, motion.speedMs);
     ship.applyPose(pose);
     rig.update(dtSec, motion.pos.x, motion.pos.z, motion.headingRad, pose.heaveM);
 
@@ -150,26 +280,16 @@ export async function startLab(canvas: HTMLCanvasElement, state: LabState): Prom
     world.update(ctx);
     scene.render();
 
-    hudTimer += dtSec;
-    if (hudTimer > 0.1) {
-      hudTimer = 0;
-      state.ship.pos = motion.pos;
-      state.ship.headingRad = motion.headingRad;
-      state.ship.speedMs = motion.speedMs;
-      state.ship.sails = motion.sails;
-      state.ship.grounded = motion.grounded;
-      state.ship.waypoint = waypoint;
-      state.ship.autopilot = autopilotInfo;
-      state.ship.elevationAhead = world.query.elevationAt(
-        motion.pos.x + Math.sin(motion.headingRad) * 80,
-        motion.pos.z + Math.cos(motion.headingRad) * 80,
-      );
-      state.stats = {
-        ...stats.summary(),
-        drawCalls: engine._drawCalls?.current ?? 0,
-        meshes: scene.getActiveMeshes().length,
-      };
-      state.tick++;
+    if (now - lastHud > HUD_INTERVAL_MS) {
+      lastHud = now;
+      refreshHud();
+    }
+    for (let i = frameWaiters.length - 1; i >= 0; i--) {
+      const w = frameWaiters[i]!;
+      if (--w.remaining <= 0) {
+        frameWaiters.splice(i, 1);
+        w.resolve();
+      }
     }
   });
 
@@ -203,8 +323,11 @@ export async function startLab(canvas: HTMLCanvasElement, state: LabState): Prom
     },
     resetShip() {
       sim.reset(spawnState());
+      helm.sails = 'reefed';
       buoyancy.reset();
       waypoint = null;
+      rig.snap();
+      refreshHud();
     },
     dispose() {
       unregisterWake();
@@ -212,9 +335,98 @@ export async function startLab(canvas: HTMLCanvasElement, state: LabState): Prom
       for (const s of [ship, world, ocean, environment]) s.dispose();
       engine.dispose();
     },
+
+    setOrbit(rad) {
+      rig.orbitOffset = rad;
+    },
+    setPose(p) {
+      if (!navigable(p.pos)) {
+        throw new RangeError(`(${p.pos.x}, ${p.pos.z}) is outside the region or not navigable water`);
+      }
+      sim.reset({
+        pos: p.pos,
+        headingRad: p.headingRad,
+        speedMs: p.speedMs ?? 0,
+        yawRateRadS: 0,
+        sails: helm.sails,
+        sailFill: 0,
+        grounded: false,
+      });
+      buoyancy.reset();
+      rig.snap();
+      refreshHud();
+    },
+    setSails(sails) {
+      helm.sails = sails;
+    },
+    setRudderOverride(rudder) {
+      rudderOverride = rudder === null ? null : clamp(rudder, -1, 1);
+    },
+    setPaused(on) {
+      state.sim.paused = on;
+    },
+    step(seconds) {
+      const steps = Math.round(seconds / FIXED_STEP_SEC);
+      for (let i = 0; i < steps; i++) lastPose = simulate(FIXED_STEP_SEC);
+      if (lastPose) ship.applyPose(lastPose);
+      rig.snap();
+      refreshHud();
+    },
+    nextFrames(n) {
+      return new Promise<void>((resolve) => frameWaiters.push({ remaining: Math.max(1, Math.round(n)), resolve }));
+    },
+    resetFrameStats() {
+      stats.reset();
+      refreshHud();
+    },
+    frameStats,
+    sceneResources() {
+      return {
+        meshes: scene.meshes.length,
+        materials: scene.materials.length,
+        textures: scene.textures.length,
+        lights: scene.lights.length,
+      };
+    },
+    elevationAt(x, z) {
+      return world.query.elevationAt(x, z);
+    },
+    authoritative() {
+      return sim.authoritative();
+    },
+    simTimeSec() {
+      return timeSec;
+    },
+    get bounds() {
+      return world.query.bounds;
+    },
+    get draftM() {
+      return draftM();
+    },
+    camera() {
+      return {
+        zoom: rig.zoom,
+        orbitRad: rig.orbitOffset,
+        reducedMotion: rig.reducedMotion,
+        radiusM: rig.camera.radius,
+        betaRad: rig.camera.beta,
+      };
+    },
+    renderInfo() {
+      const gl = engine.getGlInfo();
+      return {
+        webglVersion: engine.webGLVersion,
+        gpuVendor: gl.vendor,
+        gpuRenderer: gl.renderer,
+        renderWidth: engine.getRenderWidth(),
+        renderHeight: engine.getRenderHeight(),
+        hardwareScaling: engine.getHardwareScalingLevel(),
+      };
+    },
   };
   rig.reducedMotion = state.reducedMotion;
   state.chart = world.chart;
+  refreshHud();
   state.ready = true;
   return handle;
 }

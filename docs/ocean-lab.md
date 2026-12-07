@@ -2,7 +2,13 @@
 
 The ocean laboratory is a standalone browser scene: one ship, a stretch of sea and coast, a chart, and nothing from the backend. It must reach the look of the [concept art](concept-art/README.md) and the sailing feel in [art direction and sailing](art-and-sailing.md) before any other game system is built on it.
 
-Run it with `make lab` (Docker) or `cd frontend && npm install && npm run dev:lab`, then open http://localhost:5174. `?quality=low|medium|high` selects a preset.
+Run it with `make lab` (Docker) or `cd frontend && npm install && npm run dev:lab`, then open http://localhost:5174. `?quality=low|medium|high` selects a preset; the other start parameters (zoom, hour, sea state, wind, ship pose, paused clock...) are listed in the verification skill.
+
+## Verification
+
+The project skill [`.claude/skills/ocean-lab-verify`](../.claude/skills/ocean-lab-verify/SKILL.md) is how a change to the lab is proved in the running app: start/doctor/stop scripts that let several git worktrees run their own lab side by side, journey recipes (helm, approaching land, waypoints, quality presets, reduced motion, weather, soak, profile export) and concept-art captures with side-by-side comparison sheets. Read its feature map before changing a package, and run the recipes your change touches.
+
+The lab exposes a client-only test surface for this: URL start parameters and `window.__aosLab.control` ([`control.ts`](../frontend/apps/ocean-lab/src/control.ts)), validated and bounded, including a pausable clock and `step(seconds)` that advances the simulation in whole fixed steps independent of rendering. The lab has no backend, so this surface grants nothing; the game app must not reuse it, because the server will own position, weather and time there.
 
 ## Scope of the first lab region
 
@@ -47,7 +53,7 @@ Defined in [`frontend/packages/contracts/src/model.ts`](../frontend/packages/con
 
 - Visuals are judged against the concept art at the same camera distances (close, medium, far zoom are one continuous camera).
 - Use deep Babylon imports (`@babylonjs/core/Meshes/Builders/groundBuilder`), never the `@babylonjs/core` root, to keep the bundle small. Lint enforces this in the packages and the app.
-- `make check` (lint, format check, typecheck, unit tests) must pass before every push. `make e2e` runs the browser smoke test (software WebGL: not performance evidence).
+- `make check` (lint, format check, typecheck, unit tests) must pass before every push. `make e2e` runs the browser smoke test (software WebGL: not performance evidence). `make journeys`, `make captures` and `make soak` run the slower recipes of the [verification skill](../.claude/skills/ocean-lab-verify/SKILL.md).
 - The package boundaries in the table above are lint rules. Commands, rules and CI are described in [code quality gates](quality.md).
-- Profile on the reference Windows machines listed in [decisions](decisions.md); record browser, GPU, resolution and preset with every frame-time figure.
+- Profile on the reference Windows machines listed in [decisions](decisions.md); record browser, GPU, resolution and preset with every frame-time figure. The diagnostics panel (F3) exports a profile JSON with whole-session p50/p95/p99 and long frames ([recipe](../.claude/skills/ocean-lab-verify/journeys/profile-real-hardware.md)).
 - Every imported or generated asset is listed in `docs/provenance/` with author, tool, source and licence.

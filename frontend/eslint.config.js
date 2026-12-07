@@ -56,6 +56,7 @@ export default defineConfig([
     'playwright-report/',
     'test-results/',
     'blob-report/',
+    'lab-captures/',
     'apps/*/public/',
   ]),
 

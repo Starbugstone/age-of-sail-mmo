@@ -81,6 +81,11 @@ export class CameraRig {
     this.camera.target.copyFrom(this.target);
   }
 
+  /** Jump straight to the follow position on the next update (teleport, reset, test step). */
+  snap(): void {
+    this.snapNext = true;
+  }
+
   get focus(): Vector3 {
     return this.target;
   }

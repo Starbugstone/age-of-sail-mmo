@@ -1,19 +1,27 @@
-import { createApp } from 'vue';
+import { createApp, markRaw } from 'vue';
 import LabHud from './LabHud.vue';
+import { createControl, type LabControl } from './control';
 import { startLab, type LabHandle } from './lab';
-import { createLabState } from './state';
+import { createLabState, type LabState } from './state';
+import { parseLabParams } from './testParams';
 
-const state = createLabState();
+const { params, warnings } = parseLabParams(new URLSearchParams(location.search));
+for (const w of warnings) console.warn(`[ocean-lab] URL parameter: ${w}`);
+const state = createLabState(params, warnings);
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 
-// Test hook for Playwright: readiness and live state, no control surface.
-(window as unknown as { __aosLab: unknown }).__aosLab = state;
-
 let handle: LabHandle | null = null;
+
+// Test and dev hook (documented in .claude/skills/ocean-lab-verify/SKILL.md): live state plus
+// `control`, a validated client-only control surface for Playwright recipes. Never part of the game.
+const hook = state as LabState & { control?: LabControl };
+hook.control = markRaw(createControl(state, () => handle));
+(window as unknown as { __aosLab: unknown }).__aosLab = hook;
+
 const app = createApp(LabHud, { state, lab: () => handle });
 app.mount('#hud');
 
-startLab(canvas, state)
+startLab(canvas, state, params)
   .then((h) => {
     handle = h;
     canvas.focus();

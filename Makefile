@@ -1,14 +1,27 @@
 # Local development shortcuts. Everything runs through .docker/compose.yaml.
+# Several checkouts (git worktrees) can run side by side with their own project and port:
+#   COMPOSE_PROJECT_NAME=aos-sea LAB_PORT=5181 make lab-up lab-wait journeys down
+# COMPOSE_PROJECT_NAME and LAB_PORT from the shell override the compose file and .docker/.env.
 DC = docker compose -f .docker/compose.yaml --env-file .docker/.env
+# Which checkout and commit the lab was started from (shown by the doctor and in profiles).
+export LAB_CHECKOUT ?= $(CURDIR)
+export LAB_GIT_SHA ?= $(shell git rev-parse --short HEAD 2>/dev/null)
+# Start the lab if it is not running. --no-recreate: a later command with a different LAB_PORT,
+# LAB_GIT_SHA or LAB_CHECKOUT never restarts a running lab (change the port with `make down` first).
+LAB_UP = $(DC) --profile lab up -d --wait --no-recreate ocean-lab
+# Playwright projects for `make e2e`: smoke (default), health, journeys, capture, soak or all.
+E2E_SUITES ?= smoke
+E2E_ARGS ?=
 ALL_PROFILES = --profile lab --profile tools --profile e2e
 # One-shot Node commands in the ocean-lab image (no host Node, no backend, no published ports).
 NODE_RUN = $(DC) --profile lab run --rm --no-deps ocean-lab
 
 .DEFAULT_GOAL := help
-.PHONY: help init build install up lab tools down ps logs sh db test lint format check e2e cron reset-db
+.PHONY: help init build install up lab lab-up lab-wait lab-url lab-preview tools down ps logs sh db test lint format \
+	check e2e journeys captures soak cron reset-db
 
 help: ## List targets
-	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
 init: .docker/.env ## Create .docker/.env with your UID/GID and random local passwords
 
@@ -28,8 +41,26 @@ install: init ## Install Composer and npm dependencies (skips apps that do not e
 up: init ## Start db, API and game shell
 	$(DC) up -d --build db php game
 
-lab: init ## Run the standalone ocean laboratory only (no backend)
+lab: init ## Run the standalone ocean laboratory only (no backend), in the foreground
 	$(DC) --profile lab up ocean-lab
+
+lab-up: init ## Start the ocean laboratory in the background and wait until Vite answers
+	$(LAB_UP)
+	@$(MAKE) --no-print-directory lab-url
+
+lab-wait: init ## Wait until the 3D scene is ready (window.__aosLab.ready) and serves this checkout
+	$(LAB_UP)
+	$(DC) --profile lab --profile e2e run --rm --no-deps -e AOS_E2E_SUITES=health e2e npx playwright test --reporter=list
+
+lab-url: ## Print the host URL of this project's running lab
+	@port=$$($(DC) --profile lab port ocean-lab 5174 2>/dev/null | tail -1); \
+	if [ -n "$$port" ]; then echo "Ocean lab: http://$$port/"; \
+	else echo "Ocean lab is not running in project $${COMPOSE_PROJECT_NAME:-aos}"; exit 1; fi
+
+lab-preview: init ## Build the lab and serve the production build on LAB_PORT (real-hardware profiling)
+	$(NODE_RUN) npm run build
+	$(DC) --profile lab run --rm --no-deps --service-ports ocean-lab \
+		npm run preview -w apps/ocean-lab -- --host 0.0.0.0 --port 5174 --strictPort
 
 tools: init ## Start Adminer and Mailpit
 	$(DC) --profile tools up -d adminer mailpit
@@ -62,8 +93,18 @@ format: init ## Format the frontend with Prettier
 check: init ## Pre-push gate: lint, format check, typecheck and unit tests
 	$(NODE_RUN) npm run check
 
-e2e: ## Run Playwright against the game shell and ocean lab
-	$(DC) --profile lab --profile e2e run --rm e2e
+e2e: init ## Run Playwright (E2E_SUITES, default smoke) against this project's lab, starting it if needed
+	$(LAB_UP)
+	$(DC) --profile lab --profile e2e run --rm --no-deps -e AOS_E2E_SUITES=$(E2E_SUITES) e2e npx playwright test $(E2E_ARGS)
+
+journeys: ## Ocean-lab journeys: helm, land, waypoints, presets, motion, weather, profile export
+	@$(MAKE) --no-print-directory e2e E2E_SUITES=journeys
+
+captures: ## Render the concept-art framings and comparison sheets into frontend/lab-captures/
+	@$(MAKE) --no-print-directory e2e E2E_SUITES=capture
+
+soak: ## Long sail checking long frames and JS heap growth (software GL: not performance evidence)
+	@$(MAKE) --no-print-directory e2e E2E_SUITES=soak
 
 cron: ## Run the bounded cron command once, as production cron would
 	$(DC) exec -u app php bin/console app:cron:run

@@ -1,0 +1,230 @@
+/**
+ * `window.__aosLab.control`: the lab's explicit test and dev control surface.
+ *
+ * Used by Playwright recipes (frontend/e2e, .claude/skills/ocean-lab-verify) to set a
+ * deterministic scene and read results. It is client-only and the lab has no backend, so it
+ * grants nothing; it must never be copied into the game app as a gameplay path (the server will
+ * own position, weather and time there). Public units are degrees, knots and seconds.
+ * Every argument is validated: wrong types throw TypeError, out-of-range values throw RangeError.
+ */
+import { msToKnots, knotsToMs, wrapAngle, type ChartPlace, type EnvironmentState, type Bounds2 } from '@aos/contracts';
+import type { CameraInfo, LabHandle, SceneResources } from './lab';
+import { buildProfile, type LabProfile } from './profile';
+import type { LabState } from './state';
+import type { FrameSummary, SessionSummary } from './frameStats';
+import {
+  QUALITY_PRESETS,
+  SAIL_PLANS,
+  SEA_STATES,
+  degToRad,
+  radToDeg,
+  requireBoolean,
+  requireNumber,
+  requireObject,
+  requireOneOf,
+} from './testParams';
+
+export interface LabPoseSnapshot {
+  readonly x: number;
+  readonly z: number;
+  readonly headingDeg: number;
+  readonly speedKn: number;
+  readonly grounded: boolean;
+  readonly sails: string;
+  /** Terrain elevation under the ship, metres (negative = water depth). */
+  readonly elevationM: number;
+  readonly simTimeSec: number;
+}
+
+export interface LabFrameStats {
+  /** Last ~600 frames. */
+  readonly window: FrameSummary & { drawCalls: number; meshes: number };
+  /** Every frame since start or resetFrameStats(). */
+  readonly session: SessionSummary;
+}
+
+export interface LabRegionInfo {
+  readonly bounds: Bounds2;
+  /** Current draft; the ship grounds where elevation > -draftM. */
+  readonly draftM: number;
+  readonly places: ReadonlyArray<ChartPlace>;
+}
+
+export interface LabEnvironmentRequest {
+  sea?: string;
+  hour?: number;
+  windFromDeg?: number;
+  windKn?: number;
+}
+
+export interface LabControl {
+  readonly version: 1;
+  setZoom(zoom: number): void;
+  setOrbit(deg: number): void;
+  setEnvironment(env: LabEnvironmentRequest): void;
+  setQuality(quality: string): void;
+  setLoad(fraction: number): void;
+  setReducedMotion(on: boolean): void;
+  setWaypoint(p: { x: number; z: number } | null): void;
+  setPose(p: { x: number; z: number; headingDeg: number; speedKn?: number }): LabPoseSnapshot;
+  resetShip(): LabPoseSnapshot;
+  setHelm(h: { sails?: string; rudder?: number | null }): void;
+  openChart(open?: boolean): void;
+  openDiagnostics(open?: boolean): void;
+  showHud(visible?: boolean): void;
+  pause(): void;
+  resume(): void;
+  isPaused(): boolean;
+  step(seconds: number): LabPoseSnapshot;
+  pose(): LabPoseSnapshot;
+  elevationAt(x: number, z: number): number;
+  region(): LabRegionInfo;
+  camera(): CameraInfo & { orbitDeg: number };
+  frameStats(): LabFrameStats;
+  resetFrameStats(): void;
+  sceneResources(): SceneResources;
+  nextFrames(n?: number): Promise<void>;
+  profile(): LabProfile;
+}
+
+export function createControl(state: LabState, lab: () => LabHandle | null): LabControl {
+  const need = (): LabHandle => {
+    const h = lab();
+    if (!h || !state.ready) throw new Error('ocean lab is not ready yet: wait for window.__aosLab.ready');
+    return h;
+  };
+
+  const pose = (): LabPoseSnapshot => {
+    const h = need();
+    const m = h.authoritative();
+    return {
+      x: m.pos.x,
+      z: m.pos.z,
+      headingDeg: radToDeg(m.headingRad),
+      speedKn: msToKnots(m.speedMs),
+      grounded: m.grounded,
+      sails: m.sails,
+      elevationM: h.elevationAt(m.pos.x, m.pos.z),
+      simTimeSec: h.simTimeSec(),
+    };
+  };
+
+  const coord = (name: string, v: unknown): number => requireNumber(name, v, 'coordM');
+
+  return {
+    version: 1,
+    setZoom(zoom) {
+      need().setZoom(requireNumber('zoom', zoom, 'zoom'));
+    },
+    setOrbit(deg) {
+      need().setOrbit(degToRad(requireNumber('orbit', deg, 'orbitDeg')));
+    },
+    setEnvironment(env) {
+      const e = requireObject('environment', env);
+      const h = need();
+      const patch: { -readonly [K in keyof EnvironmentState]?: EnvironmentState[K] } = {};
+      if (e.sea !== undefined) patch.seaState = requireOneOf('sea', e.sea, SEA_STATES);
+      if (e.hour !== undefined) patch.timeOfDayHours = requireNumber('hour', e.hour, 'hour');
+      if (e.windFromDeg !== undefined || e.windKn !== undefined) {
+        const w = state.environment.wind;
+        patch.wind = {
+          fromRad:
+            e.windFromDeg !== undefined
+              ? wrapAngle(degToRad(requireNumber('windFromDeg', e.windFromDeg, 'windFromDeg')))
+              : w.fromRad,
+          speedMs: e.windKn !== undefined ? knotsToMs(requireNumber('windKn', e.windKn, 'windKn')) : w.speedMs,
+        };
+      }
+      h.setEnvironment(patch);
+    },
+    setQuality(quality) {
+      need().setQuality(requireOneOf('quality', quality, QUALITY_PRESETS));
+    },
+    setLoad(fraction) {
+      need().setLoad(requireNumber('load', fraction, 'load'));
+    },
+    setReducedMotion(on) {
+      need().setReducedMotion(requireBoolean('reducedMotion', on));
+    },
+    setWaypoint(p) {
+      const h = need();
+      if (p === null) return h.setWaypoint(null);
+      const o = requireObject('waypoint', p);
+      h.setWaypoint({ x: coord('waypoint.x', o.x), z: coord('waypoint.z', o.z) });
+    },
+    setPose(p) {
+      const o = requireObject('pose', p);
+      const h = need();
+      h.setPose({
+        pos: { x: coord('x', o.x), z: coord('z', o.z) },
+        headingRad: wrapAngle(degToRad(requireNumber('headingDeg', o.headingDeg, 'headingDeg'))),
+        speedMs: o.speedKn === undefined ? 0 : knotsToMs(requireNumber('speedKn', o.speedKn, 'speedKn')),
+      });
+      return pose();
+    },
+    resetShip() {
+      need().resetShip();
+      return pose();
+    },
+    setHelm(helm) {
+      const o = requireObject('helm', helm);
+      const h = need();
+      if (o.sails !== undefined) h.setSails(requireOneOf('sails', o.sails, SAIL_PLANS));
+      if (o.rudder !== undefined) {
+        h.setRudderOverride(o.rudder === null ? null : requireNumber('rudder', o.rudder, 'rudder'));
+      }
+    },
+    openChart(open = true) {
+      need();
+      state.ui.chartOpen = requireBoolean('open', open);
+    },
+    openDiagnostics(open = true) {
+      need();
+      state.ui.diagnosticsOpen = requireBoolean('open', open);
+    },
+    showHud(visible = true) {
+      need();
+      state.ui.hudVisible = requireBoolean('visible', visible);
+    },
+    pause() {
+      need().setPaused(true);
+    },
+    resume() {
+      need().setPaused(false);
+    },
+    isPaused() {
+      return state.sim.paused;
+    },
+    step(seconds) {
+      need().step(requireNumber('seconds', seconds, 'stepSec'));
+      return pose();
+    },
+    pose,
+    elevationAt(x, z) {
+      return need().elevationAt(coord('x', x), coord('z', z));
+    },
+    region() {
+      const h = need();
+      return { bounds: h.bounds, draftM: h.draftM, places: state.chart?.places ?? [] };
+    },
+    camera() {
+      const c = need().camera();
+      return { ...c, orbitDeg: radToDeg(c.orbitRad) };
+    },
+    frameStats() {
+      return need().frameStats();
+    },
+    resetFrameStats() {
+      need().resetFrameStats();
+    },
+    sceneResources() {
+      return need().sceneResources();
+    },
+    nextFrames(n = 2) {
+      return need().nextFrames(requireNumber('frames', n, 'frames'));
+    },
+    profile() {
+      return buildProfile(state, need());
+    },
+  };
+}

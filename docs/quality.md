@@ -11,7 +11,8 @@ From the repository root, with Docker only (no host Node needed):
 | `make lint` | ESLint, including the architecture rules below |
 | `make format` | Prettier, rewrites files |
 | `make check` | lint + format check + typecheck + unit tests |
-| `make e2e` | Playwright smoke test against `make lab` (start the lab first) |
+| `make e2e` | Playwright smoke test; starts this project's lab if it is not running |
+| `make journeys` / `make captures` / `make soak` | Slower Playwright suites of the [ocean-lab verification skill](../.claude/skills/ocean-lab-verify/SKILL.md): feature journeys, concept-art comparison sheets, long-sail leak check |
 
 From `frontend/` with Node 24:
 
@@ -26,6 +27,8 @@ From `frontend/` with Node 24:
 | `npm run build` | production build of the ocean lab |
 
 **Before every push, run `make check`** (or `npm run check`). There is no git hook: a hook would need host Node or a Docker start on every commit. CI runs the same checks plus the build and the browser smoke test, and must be green on `main`.
+
+Playwright suites are selected with `AOS_E2E_SUITES` (`smoke` by default; also `health`, `journeys`, `capture`, `soak`, `all`; see `frontend/playwright.config.ts`), so CI and `make e2e` stay on the fast smoke test. Run the other suites, and the recipes in the [verification skill](../.claude/skills/ocean-lab-verify/SKILL.md), for any change they cover.
 
 CI's `e2e` job builds the lab and lets Playwright serve it with `vite preview` (`E2E_SERVE_BUILD=1`, see `frontend/playwright.config.ts`) inside `mcr.microsoft.com/playwright:v1.65.2-noble`. On failure it uploads the HTML report and traces as the `playwright-report` artifact. Headless Chromium uses software WebGL, so its frame times are never performance evidence.
 

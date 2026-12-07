@@ -1,12 +1,15 @@
 import { reactive } from 'vue';
 import {
   knotsToMs,
+  wrapAngle,
   type ChartData,
   type EnvironmentState,
   type QualityPreset,
   type SailPlan,
   type Vec2,
 } from '@aos/contracts';
+import type { SessionSummary } from './frameStats';
+import { degToRad, type LabStartParams } from './testParams';
 
 export interface LabState {
   ready: boolean;
@@ -37,28 +40,30 @@ export interface LabState {
     drawCalls: number;
     meshes: number;
   };
-  ui: { chartOpen: boolean; diagnosticsOpen: boolean };
+  /** Whole-session frame statistics (profile export). */
+  session: SessionSummary;
+  ui: { chartOpen: boolean; diagnosticsOpen: boolean; hudVisible: boolean };
+  /** Simulation clock: continuous seconds since the lab epoch, frozen while paused. */
+  sim: { timeSec: number; paused: boolean };
+  /** Problems with the URL parameters (ignored or clamped values). */
+  paramWarnings: string[];
   /** Incremented at HUD refresh rate (10 Hz) to repaint canvases. */
   tick: number;
 }
 
-function initialQuality(): QualityPreset {
-  const q = new URLSearchParams(location.search).get('quality');
-  return q === 'low' || q === 'high' ? q : 'medium';
-}
-
-export function createLabState(): LabState {
+/** Initial state. `params` come from the URL (testParams.ts) and are already validated and bounded. */
+export function createLabState(params: LabStartParams = {}, paramWarnings: readonly string[] = []): LabState {
   return reactive<LabState>({
     ready: false,
     error: null,
-    quality: initialQuality(),
-    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-    loadFraction: 0.5,
+    quality: params.quality ?? 'medium',
+    reducedMotion: params.reducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    loadFraction: params.load ?? 0.5,
     environment: {
-      seaState: 'breeze',
+      seaState: params.sea ?? 'breeze',
       // Concept art reference: "Wind NW (4 Bft)", late-afternoon light.
-      wind: { fromRad: (315 * Math.PI) / 180, speedMs: knotsToMs(13) },
-      timeOfDayHours: 17.5,
+      wind: { fromRad: wrapAngle(degToRad(params.windFromDeg ?? 315)), speedMs: knotsToMs(params.windKn ?? 13) },
+      timeOfDayHours: params.hour ?? 17.5,
     },
     chart: null,
     ship: {
@@ -72,7 +77,14 @@ export function createLabState(): LabState {
       elevationAhead: -50,
     },
     stats: { fps: 0, p50: 0, p95: 0, p99: 0, longFrames: 0, samples: 0, drawCalls: 0, meshes: 0 },
-    ui: { chartOpen: false, diagnosticsOpen: false },
+    session: { fps: 0, p50: 0, p95: 0, p99: 0, longFrames: 0, samples: 0, maxMs: 0, durationSec: 0 },
+    ui: {
+      chartOpen: params.chart ?? false,
+      diagnosticsOpen: params.diagnostics ?? false,
+      hudVisible: params.hud ?? true,
+    },
+    sim: { timeSec: params.timeSec ?? 0, paused: params.paused ?? false },
+    paramWarnings: [...paramWarnings],
     tick: 0,
   });
 }

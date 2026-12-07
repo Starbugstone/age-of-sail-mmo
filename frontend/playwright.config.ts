@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, type Project } from '@playwright/test';
 
 // Smoke and correctness only. Headless Chromium renders WebGL in software (SwiftShader),
 // so frame times measured here are never performance evidence.
@@ -7,15 +7,47 @@ import { defineConfig } from '@playwright/test';
 // - LAB_URL: an already running lab (Docker `make e2e` points it at the ocean-lab dev server).
 // - E2E_SERVE_BUILD=1: Playwright serves the built lab (`npm run build` first) with `vite preview`. Used by CI.
 // - otherwise the local dev server on http://127.0.0.1:5174 (`npm run dev:lab`).
+//
+// Suites (AOS_E2E_SUITES, comma-separated, default "smoke" so CI and `make e2e` stay fast):
+//   smoke     boot and helm smoke test (CI)
+//   health    readiness doctor used by `make lab-wait`
+//   journeys  feature journeys (.claude/skills/ocean-lab-verify/journeys/)
+//   capture   concept-art framings and comparison sheets (slow)
+//   soak      long sail, frame stats and heap growth (slow)
+//   all       every suite above
 const PREVIEW_PORT = 4173;
 const serveBuild = !process.env.LAB_URL && process.env.E2E_SERVE_BUILD === '1';
 const baseURL = process.env.LAB_URL ?? (serveBuild ? `http://127.0.0.1:${PREVIEW_PORT}` : 'http://127.0.0.1:5174');
 
+const requested = new Set(
+  (process.env.AOS_E2E_SUITES ?? 'smoke')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+);
+const MINUTE = 60_000;
+const suites: Project[] = [
+  { name: 'smoke', testMatch: 'ocean-lab.spec.ts' },
+  { name: 'health', testMatch: 'health.spec.ts', timeout: 3 * MINUTE },
+  { name: 'journeys', testMatch: 'journeys.spec.ts', timeout: 5 * MINUTE },
+  { name: 'capture', testMatch: 'capture.spec.ts', timeout: 20 * MINUTE },
+  { name: 'soak', testMatch: 'soak.spec.ts', timeout: 60 * MINUTE },
+];
+const projects = suites.filter((p) => requested.has('all') || requested.has(p.name ?? ''));
+if (projects.length === 0) {
+  throw new Error(
+    `AOS_E2E_SUITES="${process.env.AOS_E2E_SUITES}" matches no suite (smoke, health, journeys, capture, soak, all)`,
+  );
+}
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 90_000,
+  // One software-GL browser at a time: parallel SwiftShader contexts starve each other of CPU.
+  workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: [['list'], ['html', { open: 'never' }]],
+  projects,
   use: {
     baseURL,
     viewport: { width: 1600, height: 900 },
