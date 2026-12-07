@@ -13,7 +13,8 @@ export class LittoralPigment extends MaterialPluginBase {
     private readonly pigment: Texture,
     private readonly stone: boolean,
   ) {
-    super(mat, 'Littoral pigment', 302, {}, true, true);
+    // Babylon caches the compiled effect by defines. Canopy and talus have different uniform layouts.
+    super(mat, 'Littoral pigment', 302, stone ? { AOS_TALUS: true } : { AOS_CANOPY: true }, true, true);
   }
   private east = 0;
   private north = 0;
