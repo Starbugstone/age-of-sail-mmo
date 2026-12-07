@@ -1,0 +1,158 @@
+"""Seeded brush fields, board-end shadow, caulk and edge rub, in sRGB atlas space."""
+
+import struct
+import zlib
+from math import pi
+import numpy as np
+
+
+REGIONS = {
+    "oak": (0, 0, 1, 0.125),
+    "deck": (0, 0.125, 1, 0.25),
+    "pitch": (0, 0.25, 0.25, 0.375),
+    "blue": (0.25, 0.25, 0.5, 0.375),
+    "gilt": (0.5, 0.25, 0.75, 0.375),
+    "cord": (0.75, 0.25, 1, 0.375),
+    "ensign": (0, 0.375, 0.5, 0.5),
+    "bale": (0.5, 0.375, 0.75, 0.5),
+    "umber": (0.75, 0.375, 1, 0.5),
+    "linen": (0, 0.5, 1, 1),
+}
+
+
+def save_png(path, rgb):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    # Sub filter compresses long brush strokes well.
+    delta = rgb.copy()
+    delta[:, 1:] -= rgb[:, :-1]
+    raw = b"".join(b"\1" + row.tobytes() for row in delta[::-1])
+    h, w, _ = rgb.shape
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6 if rgb.shape[2] == 4 else 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
+
+
+def brush(rng, u, v, nx, ny):
+    noise = rng.uniform(-1, 1, (ny + 1, nx + 1))
+    x, y = u * nx, v * ny
+    i, j = x.astype(int), y.astype(int)
+    a, b = x - i, y - j
+    a, b = a * a * (3 - 2 * a), b * b * (3 - 2 * b)
+    return ((1 - a) * noise[j, i] + a * noise[j, i + 1]) * (1 - b) + (
+        (1 - a) * noise[j + 1, i] + a * noise[j + 1, i + 1]
+    ) * b
+
+
+def paint(directory):
+    rng = np.random.default_rng(1816)
+    size = 1024
+    atlas = np.zeros((size, size, 3), dtype=np.uint8)
+    orm = np.zeros((size, size, 4), dtype=np.uint8)
+    for name, (x0, y0, x1, y1) in REGIONS.items():
+        area = np.s_[int(size * y0) : int(size * y1), int(size * x0) : int(size * x1)]
+        h, w, _ = atlas[area].shape
+        v, u = np.mgrid[:h, :w]
+        u, v = (u + 0.5) / w, (v + 0.5) / h
+        cloud = brush(rng, u, v, 9, 7)
+        stroke = brush(rng, u, v, 28, 38)
+        grain = brush(rng, u, v, 70, 65)
+        edge = np.minimum.reduce([u, 1 - u, v, 1 - v])
+        occlusion = np.ones_like(u)
+        rough, metal = 0.83, 0.0
+        colors = {
+            "oak": (131, 85, 54),
+            "deck": (161, 126, 87),
+            "pitch": (56, 48, 42),
+            "gilt": (198, 151, 72),
+            "cord": (133, 111, 82),
+            "blue": (59, 81, 91),
+            "bale": (176, 151, 113),
+            "umber": (138, 83, 56),
+            "ensign": (35, 68, 106),
+            "linen": (217, 198, 161),
+        }
+        base = np.broadcast_to(colors[name], (h, w, 3)).copy().astype(float)
+        value = 5 * cloud + 3 * grain
+        if name in ("oak", "deck", "pitch", "blue", "gilt", "umber"):
+            # A single board course. Hull UVs follow the strake sheer, deck UVs its camber.
+            grain_y = v + 0.043 * cloud + 0.017 * np.sin(10 * u + 3 * v)
+            value += 13 * brush(rng, u, v, 8, 110) + 10 * stroke + 5 * np.sin(grain_y * 175)
+            for x, y in ((0.17, 0.37), (0.71, 0.68), (0.91, 0.16)):
+                ring = np.sqrt(((u - x) * 20) ** 2 + ((v - y) * 4.3) ** 2)
+                value += np.exp(-2 * ring**2) * (14 * np.sin(23 * ring) - 13)
+            for n in range(4):
+                joint = abs(u - (0.095 + 0.25 * n + 0.012 * rng.random()))
+                value -= 32 * np.exp(-((joint / 0.0018) ** 2))
+                for vy in (0.23, 0.78):
+                    peg = ((joint - 0.006) / 0.0025) ** 2 + ((v - vy) / 0.035) ** 2
+                    value -= 32 * np.exp(-peg)
+            value += 16 * np.exp(-(((v - 0.055) / 0.037) ** 2))
+            occlusion -= 0.26 * np.exp(-np.minimum(v, 1 - v) * 42)
+            if name == "blue":
+                wear = np.clip((stroke + 0.55 * cloud - 0.46) * 2.8, 0, 1)
+                base += wear[:, :, None] * np.array([69, 24, -15])
+            rough = 0.46 if name == "gilt" else 0.70
+            metal = 0.43 if name == "gilt" else 0
+        elif name == "linen":
+            panel = np.floor(12 * u)
+            base += (np.sin(panel * 3.71) * 3.0)[:, :, None]
+            seam = abs((12 * u + 0.5) % 1 - 0.5)
+            patch = ((u > 0.333) & (u < 0.421) & (v > 0.34) & (v < 0.53)) | (
+                (u > 0.742) & (u < 0.836) & (v > 0.60) & (v < 0.77)
+            )
+            value += (
+                11 * cloud
+                + 5 * stroke
+                + 2.8 * np.sin(2 * pi * u * w / 3.4)
+                + 2 * np.sin(2 * pi * v * h / 3.1)
+            )
+            value -= 20 * np.exp(-seam * 28) + 17 * np.exp(-edge * 39) + 9 * patch
+            value += 7 * np.exp(-abs(seam - 0.055) * 30)
+            value -= 12 * np.exp(-abs(v - 0.35) * 200) + 8 * np.exp(-abs(v - 0.69) * 210)
+            # Dirt accumulates in the hems and the lower corners of the individual panels.
+            value -= 13 * np.exp(-v * 8) * (1 + 0.5 * stroke)
+            distance = np.minimum(u, 1 - u)
+            fan = np.sin(5.5 * np.arctan2(v + 0.018, distance + 0.01) + 32 * distance - 4.5 * v)
+            value += 13 * fan * np.exp(-2.2 * v - 2 * distance)
+            value -= 14 * (v < (0.21 - 1.6 * distance))
+            # Stitched reef band and pairs of hanging reef nettles.
+            nettle = (u * 12 + 0.17 * v) % 1
+            value -= 25 * np.exp(-(((nettle - 0.49) / 0.023) ** 2)) * ((v > 0.29) & (v < 0.35))
+            value -= 19 * np.exp(-(((nettle - 0.56) / 0.025) ** 2)) * ((v > 0.30) & (v < 0.35))
+            value -= 12 * np.exp(-abs(v - 0.96) * 280)
+            occlusion -= 0.1 * np.exp(-seam * 35)
+        elif name == "ensign":
+            # Compass-flower with four long and four short rays, flanked by two salt stars.
+            for cx, cy, radius in ((0.41, 0.51, 0.37), (0.19, 0.51, 0.075), (0.64, 0.51, 0.075)):
+                dx, dy = (u - cx) * 2.2, v - cy
+                a = np.arctan2(dy, dx)
+                idx = np.floor((a + 2 * pi) / (pi / 8)).astype(int)
+                radii = [
+                    radius if i % 4 == 0 else 0.7 * radius if i % 2 == 0 else 0.26 * radius for i in range(16)
+                ]
+                r0, r1 = np.take(radii, idx % 16), np.take(radii, (idx + 1) % 16)
+                t = (a + 2 * pi) % (pi / 8)
+                limit = r0 * r1 * np.sin(pi / 8) / (r1 * np.sin(pi / 8 - t) + r0 * np.sin(t))
+                base[np.hypot(dx, dy) < limit] = [231, 185, 93]
+            base[abs(u - 0.038) < 0.007] = (221, 177, 95)
+            value += 8 * stroke + 3 * np.sin(v * h * 2)
+        elif name == "cord":
+            value += 18 * np.sin((u * 34 + v * 1.6) * 2 * pi)
+        else:
+            value += 12 * stroke + 4 * np.sin(v * 210) * np.sin(u * 250)
+        atlas[area] = np.clip((base + value[:, :, None]) * occlusion[:, :, None], 0, 255)
+        orm[area][:, :, :3] = (
+            np.stack([occlusion, np.clip(rough + 0.055 * stroke, 0, 1), np.full_like(u, metal)], axis=-1)
+            * 255
+        )
+        if name == "linen":
+            orm[area][:, :, 3] = (
+                np.clip(0.77 - 0.27 * np.exp(-seam * 22) - 0.22 * patch + 0.06 * cloud, 0, 1) * 255
+            )
+    save_png(directory / "shipwright.png", atlas)
+    save_png(directory / "surfaces.png", orm[::4, ::4])

@@ -174,6 +174,8 @@ export interface ShipPose {
 }
 
 export interface RigState {
+  /** Suppress cyclic sail and pennant flutter when reduced motion is requested. */
+  readonly reducedMotion?: boolean;
   /** Apparent wind angle relative to the bow, radians, positive from starboard. */
   readonly apparentWindRelRad: number;
   readonly apparentWindSpeedMs: number;

@@ -268,6 +268,7 @@ export async function startLab(
 
     const ctx: FrameContext = { dtSec, timeSec, camera: rig.camera, focus: rig.focus };
     ship.updateRig(ctx, {
+      reducedMotion: state.reducedMotion,
       apparentWindRelRad: apparent.relRad,
       apparentWindSpeedMs: apparent.speedMs,
       sails: motion.sails,
