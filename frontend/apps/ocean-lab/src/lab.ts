@@ -12,6 +12,7 @@ import {
   clamp,
   msToKnots,
   type Bounds2,
+  type RegionalWeatherSnapshot,
   type BuoyancyLayout,
   type EnvironmentState,
   type FrameContext,
@@ -30,12 +31,17 @@ import {
   LocalShipSimulator,
   apparentWind,
   currentDraft,
+  effectiveWind,
+  stepShip,
+  trueWindAngle,
   shallowest,
   windHeel,
 } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
 import { createWorld } from '@aos/world';
-import { ARRIVAL_RADIUS_M, bestUpwindAngle, polarNoGoHalfAngle, steerToWaypoint } from './autopilot';
+import { ARRIVAL_RADIUS_M, bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from './autopilot';
+import weatherDefaults from '@shared/data/ocean/weather.json';
+import { windCues } from './windCues';
 import { CameraRig } from './cameraRig';
 import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats';
 import { bindWaterClick, HelmKeyboard } from './input';
@@ -82,6 +88,7 @@ export interface SceneResources {
 }
 
 export interface LabHandle {
+  setWindAssist(on: boolean): void;
   setGustOverride(factor: number | null): void;
   setEnvironment(patch: Partial<EnvironmentState>): void;
   setQuality(q: QualityPreset): void;
@@ -214,11 +221,20 @@ export async function startLab(
 
   const sim = new LocalShipSimulator(initial);
   let gustOverride: number | null = null;
-  const visualWind = () => {
-    const wind = environment.environment.wind;
-    const gust = gustOverride ?? 1;
-    return { fromRad: wind.fromRad, speedMs: wind.speedMs * gust, gust };
+  let snapshot: RegionalWeatherSnapshot = {
+    regionId: REGION_ID,
+    revision: 1,
+    waveSeed: weatherDefaults.seed,
+    effectiveAtMs: 0,
+    seaState: state.environment.seaState,
+    wind: state.environment.wind,
   };
+  // Lab seconds stand in for server UTC and stop when the lab is paused.
+  const visualWind = (seconds = timeSec) => {
+    if (gustOverride === null) return effectiveWind(snapshot, seconds);
+    return { fromRad: snapshot.wind.fromRad, speedMs: snapshot.wind.speedMs * gustOverride, gust: gustOverride };
+  };
+  let planner = new TackPlanner(closeHauledAngleRad);
   let waypoint: Vec2 | null = null;
   let rudderOverride: number | null = null;
   let autopilotInfo: LabState['ship']['autopilot'] = null;
@@ -275,6 +291,7 @@ export async function startLab(
       if (action === 'escape') handle.setWaypoint(null);
     },
     () => !hasHudModal(state.ui),
+    () => handle.setWaypoint(null),
   );
   if (params.sails) helm.sails = params.sails;
 
@@ -297,38 +314,33 @@ export async function startLab(
   /** Horizontal motion and cosmetic buoyancy for one slice of simulated time. */
   const simulate = (dtSec: number): ShipPose => {
     const env = environment.environment;
-    let rudder = helm.rudder();
-    let manual = rudder !== 0;
-    if (!manual && rudderOverride !== null) {
-      rudder = rudderOverride;
-      manual = true;
-    }
-    autopilotInfo = null;
-    const before = sim.authoritative();
-    if (waypoint) {
-      const cmd = steerToWaypoint(
-        before.pos,
-        before.headingRad,
-        before.yawRateRadS,
-        waypoint,
-        env.wind,
-        closeHauledAngleRad,
-      );
-      if (cmd.arrived) waypoint = null;
-      else {
-        if (!manual) rudder = cmd.rudder;
-        autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack };
-      }
-    }
-
     let tickTime = timeSec - sim.interpolation * FIXED_STEP_SEC;
-    sim.advance(
+    let wind = env.wind;
+    sim.advanceTicks(
       dtSec,
-      { rudder, sails: helm.sails },
-      { hull, wind: env.wind, seaState: env.seaState, loadFraction: state.loadFraction, world: world.query },
+      (before) => {
+        wind = state.gusts === 'gameplay' ? visualWind(tickTime) : env.wind;
+        const cond = { hull, wind, seaState: env.seaState, loadFraction: state.loadFraction, world: world.query };
+        let rudder = helm.rudder() || rudderOverride || 0;
+        autopilotInfo = null;
+        if (waypoint && !rudder && rudderOverride === null) {
+          const cmd = planner.steer({ ...before, sails: helm.sails }, waypoint, cond, tickTime);
+          if (cmd.arrived || cmd.unreachable) {
+            waypoint = null;
+            if (cmd.unreachable) {
+              helm.sails = 'furled';
+              showWaypointNotice('Waypoint unreachable. Sails furled.');
+            }
+          } else {
+            rudder = cmd.rudder;
+            autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack, tack: cmd.tack };
+          }
+        }
+        return stepShip(before, { rudder, sails: helm.sails }, cond, FIXED_STEP_SEC);
+      },
       () => {
+        const ships = traffic.step(sim, hull, state.loadFraction, wind, env.seaState, tickTime);
         tickTime += FIXED_STEP_SEC;
-        const ships = traffic.step(sim, hull, state.loadFraction, env.wind, env.seaState);
         const m = sim.authoritative();
         const kind =
           m.grounded && !previousGrounded
@@ -407,6 +419,22 @@ export async function startLab(
 
   const refreshHud = (): void => {
     const motion = sim.current();
+    const wind = visualWind();
+    const apparent = apparentWind(wind, motion.headingRad, motion.speedMs);
+    state.windReadings = {
+      trueMs: wind.speedMs,
+      gust: wind.gust ?? 1,
+      apparentMs: apparent.speedMs,
+      apparentRelRad: apparent.relRad,
+    };
+    state.windCues = windCues(
+      state.windCues,
+      wind.speedMs,
+      trueWindAngle(motion.headingRad, wind),
+      state.noGoHalfAngleRad,
+      motion.sailFill,
+      helm.sails,
+    );
     state.ship.pos = motion.pos;
     state.ship.headingRad = motion.headingRad;
     state.ship.speedMs = motion.speedMs;
@@ -509,6 +537,19 @@ export async function startLab(
     },
     setEnvironment(patch) {
       const next = { ...environment.environment, ...patch };
+      if (
+        next.wind.speedMs !== snapshot.wind.speedMs ||
+        next.wind.fromRad !== snapshot.wind.fromRad ||
+        next.seaState !== snapshot.seaState
+      ) {
+        snapshot = {
+          ...snapshot,
+          revision: snapshot.revision + 1,
+          effectiveAtMs: Math.round(timeSec * 1000),
+          wind: next.wind,
+          seaState: next.seaState,
+        };
+      }
       environment.setEnvironment(next, state.sim.paused);
       ocean.setEnvironment(next);
       state.environment = next;
@@ -521,6 +562,8 @@ export async function startLab(
       applyQuality(q);
     },
     setWaypoint(p) {
+      planner = new TackPlanner(closeHauledAngleRad);
+      autopilotInfo = state.ship.autopilot = null;
       waypoint = p;
       state.ship.waypoint = p;
       showWaypointNotice('');
@@ -538,9 +581,20 @@ export async function startLab(
     setLoad(f) {
       state.loadFraction = clamp(f, 0, 1);
     },
+    setWindAssist(on) {
+      state.windAssist = on ? (state.reducedMotion ? 'static' : 'animated') : 'off';
+      ocean.setWindAssist?.(state.windAssist);
+      if (!on)
+        try {
+          localStorage.setItem('aos.windLinesDismissed', '1');
+        } catch {
+          /* Session toggle still works. */
+        }
+    },
     setReducedMotion(on) {
       state.reducedMotion = on;
       rig.reducedMotion = on;
+      if (state.windAssist !== 'off') handle.setWindAssist(true);
     },
     setZoom(z) {
       rig.zoom = clamp(z, 0, 1);
@@ -606,13 +660,16 @@ export async function startLab(
       refreshHud();
     },
     setSails(sails) {
+      if (waypoint) handle.setWaypoint(null);
       helm.sails = sails;
       state.ship.sails = sails;
     },
     setHelmRudder(rudder) {
+      if (rudder && waypoint) handle.setWaypoint(null);
       helm.buttonRudder = rudder;
     },
     setRudderOverride(rudder) {
+      if (rudder !== null && waypoint) handle.setWaypoint(null);
       rudderOverride = rudder === null ? null : clamp(rudder, -1, 1);
     },
     setPaused(on) {
@@ -705,6 +762,7 @@ export async function startLab(
     },
   };
   rig.reducedMotion = state.reducedMotion;
+  ocean.setWindAssist?.(state.windAssist);
   state.chart = world.chart;
   refreshHud();
   state.ready = true;

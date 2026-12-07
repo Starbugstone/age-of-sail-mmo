@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { headingToVector, type ShipMotionState } from '@aos/contracts';
 import { FIXED_STEP_SEC, HULLS, polarFactor, stepShip } from '@aos/sailing-model';
-import { bestUpwindAngle, closeHauledCourse, polarNoGoHalfAngle, steerToWaypoint } from './autopilot';
+import { bestUpwindAngle, closeHauledCourse, polarNoGoHalfAngle, steerToWaypoint, TackPlanner } from './autopilot';
 
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 const origin = { x: 0, z: 0 };
@@ -53,24 +53,16 @@ describe('waypoint autopilot', () => {
           sailFill: 0,
           grounded: false,
         };
+        const planner = new TackPlanner(angle);
+        const conditions = { hull, wind, loadFraction: 0.5, seaState: 'breeze' as const };
         let arrived = false;
         for (let t = 0; t < 4000; t += FIXED_STEP_SEC) {
-          const command = steerToWaypoint(ship.pos, ship.headingRad, ship.yawRateRadS, waypoint, wind, angle);
+          const command = planner.steer(ship, waypoint, conditions, t);
           if (command.arrived) {
             arrived = true;
             break;
           }
-          ship = stepShip(
-            ship,
-            { rudder: command.rudder, sails: 'full' },
-            {
-              hull,
-              wind,
-              loadFraction: 0.5,
-              seaState: 'breeze',
-            },
-            FIXED_STEP_SEC,
-          );
+          ship = stepShip(ship, { rudder: command.rudder, sails: 'full' }, conditions, FIXED_STEP_SEC);
         }
         expect(
           arrived,

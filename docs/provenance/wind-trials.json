@@ -1,0 +1,199 @@
+{
+  "fixedStepHz": 30,
+  "recovery": {
+    "start": "Head to true wind at rest, full sail, full rudder. Time to first heading beyond the no-go edge. Speed and displacement zero through crossing tick.",
+    "samples": [
+      {
+        "hull": "hero-merchant",
+        "load": 0,
+        "rudder": -1,
+        "seconds": 38.0
+      },
+      {
+        "hull": "hero-merchant",
+        "load": 0,
+        "rudder": 1,
+        "seconds": 38.0
+      },
+      {
+        "hull": "hero-merchant",
+        "load": 1,
+        "rudder": -1,
+        "seconds": 48.133
+      },
+      {
+        "hull": "hero-merchant",
+        "load": 1,
+        "rudder": 1,
+        "seconds": 48.133
+      },
+      {
+        "hull": "lateen-coaster",
+        "load": 0,
+        "rudder": -1,
+        "seconds": 37.233
+      },
+      {
+        "hull": "lateen-coaster",
+        "load": 0,
+        "rudder": 1,
+        "seconds": 37.233
+      },
+      {
+        "hull": "lateen-coaster",
+        "load": 1,
+        "rudder": -1,
+        "seconds": 47.233
+      },
+      {
+        "hull": "lateen-coaster",
+        "load": 1,
+        "rudder": 1,
+        "seconds": 47.233
+      },
+      {
+        "hull": "three-mast-trader",
+        "load": 0,
+        "rudder": -1,
+        "seconds": 37.8
+      },
+      {
+        "hull": "three-mast-trader",
+        "load": 0,
+        "rudder": 1,
+        "seconds": 37.8
+      },
+      {
+        "hull": "three-mast-trader",
+        "load": 1,
+        "rudder": -1,
+        "seconds": 48.633
+      },
+      {
+        "hull": "three-mast-trader",
+        "load": 1,
+        "rudder": 1,
+        "seconds": 48.633
+      }
+    ]
+  },
+  "passage": {
+    "region": "trials",
+    "revision": 1,
+    "hull": "hero-merchant",
+    "load": 0.5,
+    "sails": "full",
+    "sea": "rough",
+    "meanWindMs": 12,
+    "startSpeedMs": 0,
+    "distanceM": 3000,
+    "arrivalRadiusM": 60,
+    "bearingDeg": 120,
+    "samples": [
+      {
+        "seed": 1,
+        "steadySeconds": 657.567,
+        "gustedSeconds": 675.267,
+        "deltaPercent": 2.692
+      },
+      {
+        "seed": 19,
+        "steadySeconds": 657.567,
+        "gustedSeconds": 673.333,
+        "deltaPercent": 2.398
+      },
+      {
+        "seed": 710,
+        "steadySeconds": 657.567,
+        "gustedSeconds": 669.7,
+        "deltaPercent": 1.845
+      }
+    ]
+  },
+  "oracle": {
+    "seed": 19,
+    "method": "Same start at rest, gusted hull speed dynamics and arrival circle as the pilot. Every second choose the heading (0.1 degree resolution) and sail plan maximizing VMG towards the waypoint with gust foreknowledge. Heading changes are instantaneous and free.",
+    "samples": [
+      {
+        "bearingDeg": 0,
+        "pilotSeconds": 1709.0,
+        "oracleSeconds": 1670.933,
+        "advantagePercent": 2.227
+      },
+      {
+        "bearingDeg": 120,
+        "pilotSeconds": 673.333,
+        "oracleSeconds": 673.333,
+        "advantagePercent": 0.0
+      }
+    ]
+  },
+  "browserUpwind": {
+    "startM": [
+      0,
+      -2850
+    ],
+    "waypointM": [
+      0,
+      -2000
+    ],
+    "meanWindKn": 16,
+    "gusts": "gameplay",
+    "samplePeriodSec": 1,
+    "observedTackSec": [
+      324.0
+    ],
+    "elapsedSec": 639.0,
+    "finalDistanceM": 57.5,
+    "grounded": false
+  },
+  "browserSpeedComparison": {
+    "start": "Fresh paused lab at default spawn, full sail, heading 90 degrees, north wind 16 kn. Advance 25 s from rest at each fixed factor.",
+    "samples": [
+      {
+        "mode": "cosmetic",
+        "factor": 0.85,
+        "playerKn": 4.9177,
+        "fleetMs": [
+          3.1478,
+          2.3766,
+          2.829,
+          3.7531
+        ]
+      },
+      {
+        "mode": "cosmetic",
+        "factor": 1.15,
+        "playerKn": 4.9177,
+        "fleetMs": [
+          3.1478,
+          2.3766,
+          2.829,
+          3.7531
+        ]
+      },
+      {
+        "mode": "gameplay",
+        "factor": 0.85,
+        "playerKn": 4.18,
+        "fleetMs": [
+          2.9296,
+          2.1895,
+          2.5852,
+          3.414
+        ]
+      },
+      {
+        "mode": "gameplay",
+        "factor": 1.15,
+        "playerKn": 5.6554,
+        "fleetMs": [
+          3.3911,
+          2.5703,
+          3.0836,
+          4.0922
+        ]
+      }
+    ]
+  }
+}
