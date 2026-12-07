@@ -146,5 +146,54 @@
     "elapsedSec": 639.0,
     "finalDistanceM": 57.5,
     "grounded": false
+  },
+  "browserSpeedComparison": {
+    "start": "Fresh paused lab at default spawn, full sail, heading 90 degrees, north wind 16 kn. Advance 25 s from rest at each fixed factor.",
+    "samples": [
+      {
+        "mode": "cosmetic",
+        "factor": 0.85,
+        "playerKn": 4.9177,
+        "fleetMs": [
+          3.1478,
+          2.3766,
+          2.829,
+          3.7531
+        ]
+      },
+      {
+        "mode": "cosmetic",
+        "factor": 1.15,
+        "playerKn": 4.9177,
+        "fleetMs": [
+          3.1478,
+          2.3766,
+          2.829,
+          3.7531
+        ]
+      },
+      {
+        "mode": "gameplay",
+        "factor": 0.85,
+        "playerKn": 4.18,
+        "fleetMs": [
+          2.9296,
+          2.1895,
+          2.5852,
+          3.414
+        ]
+      },
+      {
+        "mode": "gameplay",
+        "factor": 1.15,
+        "playerKn": 5.6554,
+        "fleetMs": [
+          3.3911,
+          2.5703,
+          3.0836,
+          4.0922
+        ]
+      }
+    ]
   }
 }

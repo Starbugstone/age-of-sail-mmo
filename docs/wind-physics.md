@@ -226,7 +226,7 @@ Proposed for the MMO are PHP parity fixtures and server-approved revision transi
 
 ## 11. HUD and chart cues
 
-The compass shows wind FROM bearing, effective Beaufort force, heading, speed, point of sail and sail plan. The HUD labels deviations above ×1.025 as “Gust” and below ×0.975 as “Lull”. “In irons” persists for one degree beyond the sector edge while bearing away. With sails set near the edge, “Luffing” starts below 0.16 fill and clears at 0.28. The gale/reef cue enters above 12.5 m/s and clears below 11.5 m/s. Diagnostics report true wind bearing and speed, apparent speed and signed angle from the bow, and the gust multiplier.
+The compass shows wind FROM bearing, effective Beaufort force, heading, speed, point of sail and sail plan. The HUD labels deviations above ×1.025 as “Gust” and below ×0.975 as “Lull”. “In irons” persists for one degree beyond the sector edge while bearing away. With sails set near the edge, “Luffing” starts below 0.16 fill and clears at 0.28. The gale/reef cue enters above 12.5 m/s and clears below 11.5 m/s. Diagnostics report true wind bearing and speed, apparent speed and signed angle from the bow, and the gust multiplier. [Captured gale cue and diagnostics](provenance/captures/gust-diagnostics.webp)
 
 Wind lines start enabled on a first visit. The Help toggle dismisses them and stores that dismissal locally when storage is available. Re-enabling them in Help affects the current visit. Reduced motion selects static lines. The app supplies these modes to the ocean renderer via its optional assist hook. The chart and chevrons continue to show direct bearing. Charted tack legs and a weather-aware ETA remain proposed.
 
