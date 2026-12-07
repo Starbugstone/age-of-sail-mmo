@@ -77,6 +77,7 @@ export interface SceneResources {
 }
 
 export interface LabHandle {
+  setGustOverride(factor: number | null): void;
   setEnvironment(patch: Partial<EnvironmentState>): void;
   setQuality(q: QualityPreset): void;
   setBuoyancyLayout(layout: BuoyancyLayout): void;
@@ -205,6 +206,12 @@ export async function startLab(
   })();
 
   const sim = new LocalShipSimulator(initial);
+  let gustOverride: number | null = null;
+  const visualWind = () => {
+    const wind = environment.environment.wind;
+    const gust = gustOverride ?? 1;
+    return { fromRad: wind.fromRad, speedMs: wind.speedMs * gust, gust };
+  };
   let waypoint: Vec2 | null = null;
   let rudderOverride: number | null = null;
   let autopilotInfo: LabState['ship']['autopilot'] = null;
@@ -336,7 +343,7 @@ export async function startLab(
     const motion = sim.current();
     wakeMotion = motion;
     ocean.advance(timeSec);
-    const apparent = apparentWind(env.wind, motion.headingRad, motion.speedMs);
+    const apparent = apparentWind(visualWind(), motion.headingRad, motion.speedMs);
     return buoyancy.step(dtSec, timeSec, {
       grounded: motion.grounded,
       squatM: motion.squatM,
@@ -381,7 +388,7 @@ export async function startLab(
     state.audio.total = status.total;
     if (!audio.started) return;
     const env = environment.environment;
-    soundConditions.apparentWindMs = apparentWind(env.wind, motion.headingRad, motion.speedMs).speedMs;
+    soundConditions.apparentWindMs = apparentWind(visualWind(), motion.headingRad, motion.speedMs).speedMs;
     soundConditions.speedMs = motion.speedMs;
     soundConditions.seaState = env.seaState;
     soundConditions.sailFill = motion.sailFill;
@@ -425,7 +432,8 @@ export async function startLab(
     const pose = simulate(dtSec);
     lastPose = pose;
     const motion = sim.current();
-    const apparent = apparentWind(environment.environment.wind, motion.headingRad, motion.speedMs);
+    const wind = visualWind();
+    const apparent = apparentWind(wind, motion.headingRad, motion.speedMs);
     ship.applyPose(pose);
     rig.update(dtSec, motion.pos.x, motion.pos.z, motion.headingRad, pose.heaveM);
 
@@ -433,6 +441,7 @@ export async function startLab(
       dtSec,
       timeSec,
       camera: rig.camera,
+      wind,
       focus: rig.focus,
       reducedMotion: state.reducedMotion,
     };
@@ -445,7 +454,7 @@ export async function startLab(
       speedMs: motion.speedMs,
       lightsOn: environment.isDark,
     });
-    traffic.update(ctx, environment.environment.wind, environment.isDark, sim.interpolation);
+    traffic.update(ctx, wind, environment.isDark, sim.interpolation);
     environment.update(ctx);
     ocean.update(ctx);
     world.update(ctx);
@@ -487,6 +496,9 @@ export async function startLab(
   });
 
   const handle: LabHandle = {
+    setGustOverride(factor) {
+      gustOverride = factor;
+    },
     setEnvironment(patch) {
       const next = { ...environment.environment, ...patch };
       environment.setEnvironment(next, state.sim.paused);

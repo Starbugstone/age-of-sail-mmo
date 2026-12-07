@@ -28,6 +28,7 @@ export const LIMITS = {
   timeSec: [0, 1_000_000],
   /** Longest single `step()`; longer runs are a loop of steps in the test. */
   stepSec: [0, 600],
+  gustFactor: [0.85, 1.2],
   rudder: [-1, 1],
   frames: [1, 600],
 } as const satisfies Record<string, readonly [number, number]>;

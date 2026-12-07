@@ -59,6 +59,7 @@ export interface LabEnvironmentRequest {
 
 export interface LabControl {
   readonly version: 1;
+  setGustOverride(factor: number | null): void;
   setZoom(zoom: number): void;
   setOrbit(deg: number): void;
   setEnvironment(env: LabEnvironmentRequest): void;
@@ -114,6 +115,9 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
 
   return {
     version: 1,
+    setGustOverride(factor) {
+      need().setGustOverride(factor === null ? null : requireNumber('gust override', factor, 'gustFactor'));
+    },
     setZoom(zoom) {
       need().setZoom(requireNumber('zoom', zoom, 'zoom'));
     },
