@@ -82,16 +82,16 @@ export function stepShip(
   const target =
     shoalFactor *
     seaSpeed *
-    Math.min(hull.maxSpeedMs * efficiency, (polar * wind.speedMs * area * efficiency) / Math.pow(massRatio, 0.22));
-  const tau = hull.accelTimeSec * massRatio * (target < state.speedMs ? 1.2 : 1);
+    ((Math.min(hull.maxSpeedMs, polar * wind.speedMs * area) * efficiency) / Math.pow(massRatio, 0.22));
+  const tau = hull.accelTimeSec * (1 + 0.65 * (massRatio - 1)) * (target < state.speedMs ? 1.2 : 1);
   let speed = state.speedMs + (target - state.speedMs) * (1 - Math.exp(-dtSec / tau));
 
   if (clearance < 0.12) speed *= Math.exp(-dtSec * 0.8);
 
   // Rudder authority grows with speed; a little steerage way remains when nearly stopped.
   const authority = clamp((state.grounded || state.scraping ? 0.32 : 0.04) + speed / (0.49 * hull.maxSpeedMs), 0, 1);
-  const yawTarget = (clamp(input.rudder, -1, 1) * hull.maxYawRateRadS * authority) / (1 + 0.4 * load);
-  const maxDeltaYaw = (hull.yawAccelRadS2 / (1 + 0.5 * load)) * dtSec;
+  const yawTarget = (clamp(input.rudder, -1, 1) * hull.maxYawRateRadS * authority) / (1 + 0.27 * load);
+  const maxDeltaYaw = (hull.yawAccelRadS2 / (1 + 0.32 * load)) * dtSec;
   const yawRate = state.yawRateRadS + clamp(yawTarget - state.yawRateRadS, -maxDeltaYaw, maxDeltaYaw);
   const heading = wrapAngle(state.headingRad + yawRate * dtSec);
 

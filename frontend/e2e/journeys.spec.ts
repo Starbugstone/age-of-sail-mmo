@@ -147,7 +147,8 @@ test('approach land: shoal warning, never on land, aground, then sail clear', as
   const draft = (await lab(page, 'region')).draftM;
 
   const arrival = await page.evaluate(async (draft) => {
-    const api = (window as unknown as { __aosLab: LabHook }).__aosLab.control;
+    const hook = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    const api = hook.control;
     let sawShoal = false,
       maxBow = -Infinity,
       maxCentre = -Infinity,
@@ -157,8 +158,10 @@ test('approach land: shoal warning, never on land, aground, then sail clear', as
       const h = (pose.headingDeg * Math.PI) / 180;
       maxBow = Math.max(maxBow, api.elevationAt(pose.x + 15 * Math.sin(h), pose.z + 15 * Math.cos(h)));
       maxCentre = Math.max(maxCentre, pose.elevationM);
-      await Promise.resolve(); // Let Vue publish this tick's warning before taking the next one.
-      sawShoal ||= !pose.grounded && !!document.querySelector('.warning')?.textContent?.includes('Shoal water ahead');
+      if (!pose.grounded && !sawShoal && hook.ship.elevationAhead > -4) {
+        await Promise.resolve();
+        sawShoal = !!document.querySelector('.warning')?.textContent?.includes('Shoal water ahead');
+      }
       if (maxBow > -draft + 1e-6) break;
     }
     return { pose, sawShoal, maxBow, maxCentre };
@@ -244,6 +247,8 @@ test('quality presets never change horizontal motion', async ({ page }) => {
   await openLab(page, { paused: 1 });
   const start = await lab(page, 'resetShip');
   const sail = async (first: string, second: string) => {
+    // Rewind the NPCs as well: after a ship contact their trajectories can diverge.
+    await openLab(page, { paused: 1 });
     await lab(page, 'setPose', { x: start.x, z: start.z, headingDeg: start.headingDeg, speedKn: 0 });
     await lab(page, 'setHelm', { sails: 'full', rudder: 0.3 });
     await lab(page, 'setQuality', first);
@@ -468,4 +473,39 @@ test('shallow water reduces speed with the same wind, heading and initial way', 
   await lab(page, 'setPose', { x: a.start.x, z: a.start.z, headingDeg: heading, speedKn: 5 });
   const deep = await lab(page, 'step', 4);
   expect(deep.speedKn - shallow.speedKn).toBeGreaterThan(0.1);
+});
+
+test('traffic uses loaded draft at the rendered waterline on every NPC', async ({ page }) => {
+  const run = async (load: number) => {
+    await openLab(page, { trafficLoad: load, sea: 'calm', windKn: 0, quality: 'low', paused: 1, t: 40 });
+    // A zero-step refresh reads the applied Babylon transforms on the same stationary frame.
+    await lab(page, 'step', 0);
+    const initial = (await labState(page)).traffic;
+    const acceleration: number[] = [];
+    for (const vessel of initial.slice(0, 2)) {
+      const before = (await labState(page)).traffic.find((v) => v.id === vessel.id)!;
+      await lab(page, 'setEnvironment', {
+        windFromDeg: ((before.headingRad * 180) / Math.PI + 450) % 360,
+        windKn: 23.33,
+      });
+      await lab(page, 'step', 3);
+      const after = (await labState(page)).traffic.find((v) => v.id === vessel.id)!;
+      acceleration.push(after.speedMs - before.speedMs);
+    }
+    return { initial, acceleration };
+  };
+  const empty = await run(0),
+    full = await run(1);
+  expect(empty.initial).toHaveLength(4);
+  for (let i = 0; i < 2; i++) {
+    expect(empty.acceleration[i]!).toBeGreaterThan(0);
+    expect(full.acceleration[i]!).toBeLessThan(empty.acceleration[i]!);
+  }
+  for (const a of empty.initial) {
+    const b = full.initial.find((v) => v.id === a.id)!;
+    expect(a.pos).toEqual(b.pos);
+    const draftChange = a.id.startsWith('lateen-coaster') ? 0.6 : 0.7;
+    expect(b.draftM - a.draftM).toBeCloseTo(draftChange, 6);
+    expect(a.heaveM - b.heaveM).toBeCloseTo(draftChange, 6);
+  }
 });

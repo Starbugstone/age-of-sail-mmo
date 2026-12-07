@@ -31,6 +31,9 @@ import { loadShip } from '@aos/ships';
 import { steerToWaypoint } from './autopilot';
 
 export interface TrafficShipInfo {
+  readonly heaveM: number;
+  readonly draftM: number;
+  readonly speedMs: number;
   readonly id: string;
   readonly pos: Vec2;
   readonly headingRad: number;
@@ -100,6 +103,7 @@ export function planRoute(world: WorldQuery, centre: Vec2, rng: () => number, po
 }
 
 export interface TrafficOptions {
+  readonly loadFraction?: number;
   readonly world: WorldQuery;
   readonly ocean: OceanSystem;
   readonly sampler: WaveSampler;
@@ -115,10 +119,13 @@ const FLEET: readonly string[] = ['three-mast-trader', 'lateen-coaster', 'lateen
 export class TrafficFleet {
   private readonly vessels: Vessel[] = [];
 
-  private constructor(private readonly world: WorldQuery) {}
+  private constructor(
+    private readonly world: WorldQuery,
+    private readonly loadFraction: number,
+  ) {}
 
   static async create(scene: Scene, opts: TrafficOptions): Promise<TrafficFleet> {
-    const fleet = new TrafficFleet(opts.world);
+    const fleet = new TrafficFleet(opts.world, opts.loadFraction ?? 0.6);
     const rng = seededRandom(opts.seed ?? 1805);
     const fallback = HULLS['hero-merchant'];
     if (!fallback) return fleet;
@@ -182,7 +189,7 @@ export class TrafficFleet {
       v.sim.advance(
         FIXED_STEP_SEC,
         { rudder: cmd.rudder, sails: 'full' },
-        { hull: v.hull, wind, seaState, loadFraction: 0.6, world: this.world },
+        { hull: v.hull, wind, seaState, loadFraction: this.loadFraction, world: this.world },
       );
     }
     const bodies = [
@@ -191,7 +198,7 @@ export class TrafficFleet {
         id: v.id,
         hull: v.hull,
         state: v.sim.authoritative(),
-        draft: currentDraft(v.hull, 0.6),
+        draft: currentDraft(v.hull, this.loadFraction),
       })),
     ];
     const result = resolveFleet(bodies, this.world);
@@ -216,7 +223,7 @@ export class TrafficFleet {
           headingRad: m.headingRad,
           speedMs: m.speedMs,
           windHeelRad: windHeel(apparent, m.sailFill),
-          loadFraction: 0.6,
+          loadFraction: this.loadFraction,
           grounded: m.grounded,
           squatM: m.squatM,
         }),
@@ -235,7 +242,14 @@ export class TrafficFleet {
   info(): TrafficShipInfo[] {
     return this.vessels.map((v) => {
       const m = v.sim.current();
-      return { id: v.id, pos: m.pos, headingRad: m.headingRad };
+      return {
+        id: v.id,
+        pos: m.pos,
+        headingRad: m.headingRad,
+        heaveM: v.visual.root.position.y,
+        draftM: currentDraft(v.hull, this.loadFraction),
+        speedMs: m.speedMs,
+      };
     });
   }
 

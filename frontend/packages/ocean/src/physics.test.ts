@@ -1,3 +1,4 @@
+import { draftAtCargoMass } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
 import type { BuoyancyInput, ShipVisualSpec, Vec3, WaveSampler, WorldQuery } from '@aos/contracts';
 import brig from '@shared/data/ships/hero-merchant.json';
@@ -244,4 +245,22 @@ describe('mass-driven loading and sampling choice', () => {
     expect(c.rollRad).toBeCloseTo(a.rollRad, 10);
     expect(c.pos).toEqual(a.pos);
   });
+});
+
+it('matches rendered sinkage and authoritative draft change for every hull and sample layout', () => {
+  for (const hull of [brig, coaster, trader])
+    for (const layout of ['waterplane', 'tripod'] as const) {
+      const solver = createBuoyancy(
+        { ...spec, lengthM: hull.lengthM, beamM: hull.beamM },
+        sample(() => 0),
+        hull,
+      );
+      solver.setLayout?.(layout);
+      const empty = solver.step(0, 0, { ...input, loadFraction: 0 }).heaveM;
+      let full = empty;
+      for (let tick = 0; tick < 1500; tick++)
+        full = solver.step(1 / 30, tick / 30, { ...input, loadFraction: 1 }).heaveM;
+      expect(empty - full).toBeCloseTo(hull.draftLoadedM - hull.draftEmptyM, 6);
+      expect(empty - full).toBeCloseTo(draftAtCargoMass(hull, hull.cargoCapacityKg) - draftAtCargoMass(hull, 0), 6);
+    }
 });

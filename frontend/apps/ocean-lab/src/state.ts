@@ -31,6 +31,7 @@ export interface LabState {
   ship: {
     pos: Vec2;
     headingRad: number;
+    heaveM: number;
     speedMs: number;
     sails: SailPlan;
     grounded: boolean;
@@ -94,6 +95,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     ship: {
       pos: { x: 0, z: 0 },
       headingRad: 0,
+      heaveM: 0,
       speedMs: 0,
       sails: 'reefed',
       grounded: false,

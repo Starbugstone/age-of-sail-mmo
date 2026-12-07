@@ -185,3 +185,49 @@ describe('hull contact', () => {
     expect(run()).toEqual(run());
   });
 });
+
+describe('empty and laden handling on a 12 m/s beam reach', () => {
+  const wind = { fromRad: 1.5 * Math.PI, speedMs: 12 };
+  function trial(vessel: typeof hull, loadFraction: number) {
+    const conditions = { hull: vessel, wind, loadFraction, world: sea };
+    const helm = { rudder: 0, sails: 'full' } as const;
+    let s = start,
+      atTen = 0;
+    for (let i = 1; i <= 18000; i++) {
+      s = stepShip(s, helm, conditions, 1 / 30);
+      if (i === 300) atTen = s.speedMs;
+    }
+    const startX = s.pos.x,
+      steady = s.speedMs;
+    let quarter = 0,
+      diameter = 0;
+    for (let i = 1; i < 6000; i++) {
+      const before = s;
+      s = stepShip(s, { ...helm, rudder: 1 }, conditions, 1 / 30);
+      const timeAt = (angle: number) => (i - 1 + (angle - before.headingRad) / (s.headingRad - before.headingRad)) / 30;
+      if (!quarter && s.headingRad >= Math.PI / 2) quarter = timeAt(Math.PI / 2);
+      if (s.headingRad >= Math.PI) {
+        const f = (Math.PI - before.headingRad) / (s.headingRad - before.headingRad);
+        diameter = before.pos.x + f * (s.pos.x - before.pos.x) - startX;
+        break;
+      }
+    }
+    return { steady, atTen, quarter, diameter };
+  }
+  for (const vessel of Object.values(HULLS)) {
+    it(vessel.name + ' has a moderate speed penalty and a wider tactical diameter', () => {
+      const empty = trial(vessel, 0),
+        full = trial(vessel, 1);
+      expect(empty.steady).toBeCloseTo(vessel.maxSpeedMs, 4);
+      expect(full.steady / empty.steady).toBeGreaterThan(0.85);
+      expect(full.steady / empty.steady).toBeLessThan(0.92);
+      expect(full.atTen).toBeLessThan(empty.atTen);
+      expect(empty.quarter).toBeGreaterThan(0);
+      expect(full.quarter).toBeGreaterThan(empty.quarter);
+      expect(full.quarter / empty.quarter).toBeLessThan(1.4);
+      expect(empty.diameter).toBeGreaterThan(vessel.lengthM);
+      expect(full.diameter).toBeGreaterThan(empty.diameter);
+      console.info('handling trial', vessel.id, JSON.stringify({ empty, full }));
+    });
+  }
+});

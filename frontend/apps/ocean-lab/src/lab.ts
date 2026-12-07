@@ -41,7 +41,6 @@ import type { LabState } from './state';
 import { TrafficFleet } from './traffic';
 import { degToRad, type LabStartParams } from './testParams';
 
-const HULL_ID = 'hero-merchant';
 const REGION_ID = 'lab-region';
 /** Wall-clock HUD refresh interval. Wall time, so the HUD still updates while the simulation is paused. */
 const HUD_INTERVAL_MS = 100;
@@ -140,14 +139,16 @@ export async function startLab(
   const world = await createWorld(scene, { regionId: REGION_ID, quality: state.quality, assetBaseUrl });
   if (world.shore) ocean.setShore(world.shore);
   else ocean.setFallbackShore(world.query);
-  const ship = await loadShip(scene, { id: HULL_ID, quality: state.quality, assetBaseUrl });
-  const hull = HULLS[HULL_ID];
-  if (!hull) throw new Error(`Unknown hull ${HULL_ID}`);
+  const hullId = params.hull ?? 'hero-merchant';
+  const ship = await loadShip(scene, { id: hullId, quality: state.quality, assetBaseUrl });
+  const hull = HULLS[hullId];
+  if (!hull) throw new Error(`Unknown hull ${hullId}`);
   const traffic = await TrafficFleet.create(scene, {
     world: world.query,
     ocean,
     sampler: ocean.sampler,
     centre: world.spawn.pos,
+    loadFraction: params.trafficLoad,
     quality: state.quality,
     assetBaseUrl,
   });
@@ -354,6 +355,7 @@ export async function startLab(
     state.ship.headingRad = motion.headingRad;
     state.ship.speedMs = motion.speedMs;
     state.ship.sails = helm.sails; // commanded plan: shows immediately, even while paused
+    state.ship.heaveM = ship.root.position.y;
     state.ship.grounded = motion.grounded;
     state.ship.scraping = !!motion.scraping;
     state.ship.clearanceM = motion.clearanceM ?? null;

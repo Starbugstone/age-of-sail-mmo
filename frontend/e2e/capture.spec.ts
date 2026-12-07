@@ -10,7 +10,7 @@ import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
-import { approachPose, expect, lab, labState, openLab, test } from './support/lab';
+import { type LabHook, approachPose, expect, lab, labState, openLab, test } from './support/lab';
 import { SCENARIOS, type CaptureScenario } from './support/scenarios';
 
 const OUT = path.resolve(process.env.LAB_CAPTURE_DIR ?? 'lab-captures');
@@ -239,4 +239,92 @@ test('ship physics comparison sheet', async ({ page }) => {
   );
   await page.evaluate(() => Promise.all(Array.from(document.images, (i) => i.decode())));
   await page.screenshot({ path: path.join(SHEETS, 'ship-physics.png'), fullPage: true });
+});
+
+test('loaded waterlines at close zoom', async ({ page }) => {
+  await mkdir(SHEETS, { recursive: true });
+  await page.setViewportSize({ width: 840, height: 472 });
+  const images: string[] = [];
+  const trials = [];
+  for (const [hull, name, change] of [
+    ['hero-merchant', 'Merchant brig', 1],
+    ['lateen-coaster', 'Lateen coaster', 0.6],
+    ['three-mast-trader', 'Three-masted trader', 0.7],
+  ] as const) {
+    let empty = 0;
+    for (const load of [0, 1]) {
+      await openLab(page, {
+        hull,
+        load,
+        hud: 0,
+        paused: 1,
+        zoom: 0,
+        orbit: 90,
+        heading: 32,
+        hour: 15,
+        sea: 'calm',
+        t: 55,
+        sails: 'furled',
+        windKn: 0,
+      });
+      await lab(page, 'step', 0);
+      const { ship } = await labState(page),
+        draft = (await lab(page, 'region')).draftM;
+      if (!load) empty = ship.heaveM;
+      else expect(empty - ship.heaveM).toBeCloseTo(change, 6);
+      const png = await page.locator('#renderCanvas').screenshot();
+      const trial = await page.evaluate(() => {
+        const hook = (window as unknown as { __aosLab: LabHook }).__aosLab,
+          api = hook.control;
+        api.setEnvironment({ windFromDeg: 270, windKn: 12 / 0.5144444444444445 });
+        api.setPose({ x: -3000, z: -3800, headingDeg: 0, speedKn: 0 });
+        api.setHelm({ sails: 'full', rudder: 0 });
+        const ten = api.step(10),
+          steady = api.step(590);
+        if (steady.grounded || hook.lastContact) throw new Error('Deep-water speed trial met an obstruction');
+        api.setPose({ x: -3000, z: -3200, headingDeg: 0, speedKn: steady.speedKn });
+        api.setHelm({ sails: 'full', rudder: 1 });
+        let previous = api.pose(),
+          quarter = 0,
+          diameter = 0;
+        const track = [{ x: 0, z: 0 }];
+        for (let i = 1; i <= 200; i++) {
+          const pose = api.step(1);
+          if (pose.grounded || hook.lastContact) throw new Error('Deep-water turn met an obstruction');
+          track.push({ x: pose.x + 3000, z: pose.z + 3200 });
+          const fraction = (angle: number) => (angle - previous.headingDeg) / (pose.headingDeg - previous.headingDeg);
+          if (!quarter && pose.headingDeg >= 90) quarter = i - 1 + fraction(90);
+          if (pose.headingDeg >= 180) {
+            diameter = previous.x + 3000 + fraction(180) * (pose.x - previous.x);
+            break;
+          }
+          previous = pose;
+        }
+        return { speedAtTenKn: ten.speedKn, steadyKn: steady.speedKn, quarterSec: quarter, diameterM: diameter, track };
+      });
+      expect(trial.quarterSec).toBeGreaterThan(0);
+      expect(trial.diameterM).toBeGreaterThan(0);
+      trials.push({ hull, load, draft, heaveM: ship.heaveM, ...trial });
+      images.push(
+        `<figure><img src="data:image/png;base64,${png.toString('base64')}"><figcaption>${name} · ${load ? 'Full' : 'Empty'} · ${draft.toFixed(1)} m draft<br>10 s: ${trial.speedAtTenKn.toFixed(1)} kn · steady: ${trial.steadyKn.toFixed(1)} kn<br>90°: ${trial.quarterSec.toFixed(1)} s · tactical diameter: ${trial.diameterM.toFixed(0)} m</figcaption></figure>`,
+      );
+    }
+  }
+  for (let i = 0; i < trials.length; i += 2) {
+    const empty = trials[i]!,
+      full = trials[i + 1]!;
+    expect(full.speedAtTenKn).toBeLessThan(empty.speedAtTenKn);
+    expect(full.steadyKn / empty.steadyKn).toBeGreaterThan(0.85);
+    expect(full.steadyKn / empty.steadyKn).toBeLessThan(0.92);
+    expect(full.quarterSec).toBeGreaterThan(empty.quarterSec);
+    expect(full.diameterM).toBeGreaterThan(empty.diameterM);
+  }
+  await writeFile(path.join(OUT, 'load-trials.json'), JSON.stringify(trials, null, 2));
+  await page.goto('about:blank');
+  await page.setViewportSize({ width: 1280, height: 1140 });
+  await page.setContent(
+    `<style>*{box-sizing:border-box}body{margin:0;padding:16px;background:#13252b;color:white;font:18px system-ui;display:grid;grid-template-columns:1fr 1fr;gap:12px}figure{margin:0}img{width:100%;display:block}figcaption{padding:5px 0}</style>${images.join('')}`,
+  );
+  await page.evaluate(() => Promise.all(Array.from(document.images, (i) => i.decode())));
+  await page.screenshot({ path: path.join(SHEETS, 'loaded-waterlines.png'), fullPage: true });
 });
