@@ -28,6 +28,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 
 - [Game design](docs/game-design.md)
 - [Art direction, ocean rendering and sailing physics](docs/art-and-sailing.md)
+- [Ship buoyancy, mass and cargo physics](docs/ship-physics.md) (current model and proposed three-point refinement)
 - [Economy and trading](docs/economy.md)
 - [Architecture, deployment and performance](docs/architecture.md)
 - [Live players and proximity chat](docs/presence.md)

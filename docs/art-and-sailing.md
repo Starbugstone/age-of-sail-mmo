@@ -62,6 +62,8 @@ A ship is not a car. The desired sensation is mass and momentum: wind fills canv
 
 ### Cosmetic buoyancy and rig response (client-only)
 
+See [ship buoyancy, mass and cargo physics](ship-physics.md) for the documented eight-sample implementation and the proposed three-point, mass- and cargo-aware refinement. The three-point method is a design experiment; this general multi-point specification remains the baseline until the refinement is tested and approved.
+
 Sample roughly 6–8 hull points (bow, stern, port/starboard) with a documented reference waterline. Fit a target heave/pitch/roll from those samples or use bounded damped spring forces/torques. Add wind heel and cargo-dependent draft/damping; small vessels bob more responsively, heavy hulls respond with slower, weightier motion. Clamp plausible pitch/roll, handle abrupt weather changes and large frame gaps stably; avoid visible penetration or floating above crests, spring explosions and perpetual bobbing disconnected from sea state. Smooth cosmetic correction independently of horizontal motion. No need for a rigid-body library unless profiling and quality justify it. Visual buoyancy must not grant speed, alter hit detection, or permit docking by itself.
 
 Animate sail billow/flapping based on wind angle and trim; yards/booms turn plausibly; rigging follows attachment points, with inexpensive procedural deformation or bones. Distinguish lowered/reefed sails. Wake length/width, bow foam, spray and sound track speed and hull characteristics; coast/docking should reduce wake smoothly. Start with one ship, then define reusable rig anchors and hull metadata. Avoid per-frame heap allocations and unnecessary high-cost physics on distant ships.

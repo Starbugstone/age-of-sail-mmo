@@ -20,6 +20,11 @@ Standalone Babylon.js + TypeScript/Vite sandbox: no login, database, network sim
 - Low/medium/high presets with WebGL 2 baseline. Profile a declared representative hardware/browser matrix, at a recorded resolution and scene complexity; target 30+ FPS low and 60 FPS medium/high on appropriate hardware, not guaranteed rates. Track frame-time percentiles, CPU/GPU bottlenecks, memory, draw calls, asset download/load and sustained performance. Optional WebGPU/FFT only after comparing visual benefit and cost.
 - Acceptance: visually inspect calm/rough water for hull gaps, clipping, discontinuity, mesh seams and camera nausea; CPU/GPU wave agreement within documented tolerance; finite stable buoyancy and handling at different frame rates, long frames and cargo loads; no instantaneous turns/teleports; wake matches direction/speed; same gameplay handling across presets; context-loss/fallback handling and no leaks over a ten-minute session. Capture representative screenshots/video and frame-time logs; obtain maintainer approval of the feel and visual direction before expanding the fleet or port assets. If the goals fail, tune/simplify and re-test rather than add content.
 
+### M0A follow-up — buoyancy and cargo mass experiment
+
+- Compare the current eight-point wave-plane fit against the proposed three-point non-collinear hull sampler on the same recorded ship trajectories, with identical weather, wave phases and load. Inspect hull contact, pitch/roll, stability and frame time; do not replace the baseline until the result is validated.
+- Introduce a deterministic mass/draft contract driven by cargo kilograms rather than a UI slider alone. Evaluate cargo stowage moments and centre of gravity as a separate refinement; prove that empty/full, equal-mass/different-volume and unbalanced load cases behave as intended. Keep ship mass and gameplay-relevant draft independent of visual quality. See [ship physics](ship-physics.md) for the design and acceptance matrix. This is a follow-up proposal, not a claim that cargo distribution is implemented or a new alpha dependency.
+
 ## M1 — economy prototype
 
 - Three ports, stock projection and price impact; buy/sell with authoritative docking and capacity. Include market quotes, trade receipt, basic charts.
