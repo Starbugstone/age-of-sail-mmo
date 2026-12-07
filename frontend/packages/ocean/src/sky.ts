@@ -56,14 +56,23 @@ vec3 skyColor(vec3 d, bool reflectSky){
   if(!reflectSky){
     float size=max(fwidth(sunCos),.000006);
     float disc=smoothstep(.99989-size,.99989+size,sunCos);
-    float moon=smoothstep(.99976-size,.99976+size,moonCos);
+    float lunarEdge=max(fwidth(moonCos),.000002);
+    float moon=smoothstep(.99976-lunarEdge,.99976+lunarEdge,moonCos);
+    float faceLight=1.;
+    if(moon>0. && day<1.){
+      vec3 east=normalize(cross(vec3(0.,1.,0.),moonDir));
+      vec2 face=vec2(dot(d,east),dot(d,cross(moonDir,east)))/.0219;
+      vec2 basin=(face-vec2(.17,.18))*vec2(2.4,3.8);
+      vec2 basin2=(face+vec2(.47,.02))*vec2(5.,3.2);
+      faceLight=.98-.31*exp(-dot(basin,basin))-.21*exp(-dot(basin2,basin2))-.1*dot(face,face);
+    }
     float trans=(1.-.91*cloud)*(1.-veil);
     sky+=trans*(vec3(1.,.87,.54)*(disc+pow(sunCos,480.)*.42)*day
-           +vec3(.90,.92,.89)*(moon*1.35+pow(moonCos,160.)*.18)*(1.-day));
+           +vec3(.99,.96,.85)*(moon*faceLight+pow(moonCos,160.)*.13)*(1.-day));
     vec2 cell=uv*vec2(1350.,370.);
     float seed=fract(sin(dot(floor(cell),vec2(12.9898,78.233)))*43758.54);
     float star=(1.-smoothstep(.04,.26,length(fract(cell)-.5)))*step(.967,seed);
-    sky+=star*(1.-day)*(1.-cloud)*(1.-veil)*smoothstep(.0,.18,elevation)*.70;
+    sky+=star*(1.-moon)*(1.-day)*(1.-cloud)*(1.-veil)*smoothstep(.0,.18,elevation)*.70;
   }
   #endif
   return sky;
