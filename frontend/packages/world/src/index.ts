@@ -34,6 +34,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     query: field,
     chart,
     shore: { elevationTexture: terrain.heights, bounds: field.bounds },
+    terrainOccludes: (from, to) => field.occludes(from, to),
     spawn: field.region.spawn,
     update(ctx) {
       const selectionStep = size / 8;

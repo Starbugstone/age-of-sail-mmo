@@ -208,25 +208,26 @@ A ship cannot sustain a straight upwind route inside its hull-specific no-go sec
 
 ### What the current lab does
 
-[autopilot.ts](../frontend/apps/ocean-lab/src/autopilot.ts) is a heading-hold assistant, not a full route planner:
+[autopilot.ts](../frontend/apps/ocean-lab/src/autopilot.ts) holds a heading toward a waypoint. At hull setup it samples the polar every 0.1° from 0° to just below 90° and selects the angle that maximises upwind velocity made good.
 
 ```text
+closeHauled = argmax P(theta) * cos(theta)
 d = waypoint - pos
 bearing = vectorToHeading(d.x,d.z)
-mustTack = abs(delta(W,bearing)) < radians(42)
+mustTack = abs(delta(W,bearing)) < closeHauled
 course = bearing
 if mustTack:
     side = sign(delta(W,H)) or +1
-    course = wrap(W + side * radians(42) * 1.05)  // ±44.1°
+    course = wrap(W + side * closeHauled)
 rudder = clamp(2.2 * delta(H,course) - 9 * yawRate, -1, 1)
 arrived = hypot(d.x,d.z) < 60 m
 ```
 
-The ±42° threshold is a conservative fixed UI/assist angle, not the brig's physical ±36° zero polar. Current assist stays on the current side of the wind when the waypoint bearing is inside that threshold. It does not deliberately switch tacks at laylines, optimise velocity made good, or guarantee arrival at a directly upwind waypoint. It does not modify speed rules or perform full obstacle avoidance. Existing tests verify reachable steering, holding the no-go edge and arrival; not a complete upwind voyage.
+The merchant brig holds 56.3° off the true wind when the waypoint lies closer to the wind. The zero polar through 36° defines the charted no-go sector and the In irons label. The assist holds the current tack inside its close-hauled threshold and resumes after manual steering. Layline planning and route clearance remain future work. Fixed-step tests use the real brig model at half load, full sail and 8 m/s wind and reach 3 km waypoints directly upwind and at five offsets on each tack.
 
 ### Proposed complete tacking assistance (not implemented)
 
-- Choose safe tack angles per hull/load/weather, based on the polar and manoeuvring reserve. For direct upwind travel, approximate velocity made good along the upwind axis as S(θ)*cos(θ); for an arbitrary target bearing B, progress is S(θ)*cos(delta(course,B)). Optimise projected progress, not raw speed.
+- Refine tack angles for load, weather and manoeuvring reserve. For an arbitrary target bearing B, optimise projected progress as S(θ)*cos(delta(course,B)).
 - Plan alternating port/starboard legs using laylines or bounded cross-track corridor and a validated waypoint graph. A layline is a course from which the destination can be approached on a chosen tack without another switch, under fixed wind and no drift. Evaluate both candidate headings, projected tack intersection with the destination approach, remaining distance, depth/shore hazards, minimum tack leg time and expected speed loss while turning. A route must stay navigable over its whole swept path; a waypoint near land must not force a tack into rocks.
 - Use hysteresis, a minimum tack dwell and a state machine (sailing leg → preparing tack with steerage → turning through irons → filling on new tack → next leg). Avoid oscillation on minor gusts or heading noise. A stopped ship inside the no-go zone needs a recovery policy that respects the model's limited steerage; no free teleport or instant pivot.
 - Replan on meaningful changes in wind, sea state, cargo or obstacles; avoid per-frame expensive planning. Mark impossible routes or suggest a safe alternative. Manual controls remain available; enable assistance by default for traders if approved. Future server validates route and model revisions, not client-reported speed or arbitrary coordinates.
@@ -283,7 +284,7 @@ Existing source tests: [model.test.ts](../frontend/packages/sailing-model/src/mo
 | Same load/wind/sails, calm vs storm | Exact 1.00 vs .71 target multiplier |
 | Brig full/reefed in a 23 m/s gale on beam reach, same load/sea | Reefed target greater than full with current tuning |
 | Light/full cargo, same conditions | Full cargo slower acceleration and reduced yaw response; verify draft-dependent access |
-| Waypoint directly upwind, current assist | mustTack=true, course ±44.1° relative to wind; no claim of automatic arrival |
+| Waypoint directly upwind, current assist | mustTack=true, brig course ±56.3° relative to wind. In the fixed-step open-water fixture the ship reaches the 60 m arrival radius within 4,000 s |
 | Future alternating tack planner | Reach upwind waypoint safely on both tacks, no oscillation, honour shoals and speed |
 | Wind from 359° transitioning to 1° | Proposed blended wind takes shortest arc or consistent vector transition |
 | Identical fixed steps at low/high render rates | Same horizontal result; long frame catch-up limit explicitly tested |

@@ -1,12 +1,12 @@
 # Ocean laboratory (M0A): code layout and ownership
 
-The ocean laboratory is a standalone browser scene: one ship, a stretch of sea and coast, a chart, and nothing from the backend. It must reach the look of the [concept art](concept-art/README.md) and the sailing feel in [art direction and sailing](art-and-sailing.md) before any other game system is built on it.
+The ocean laboratory is a standalone browser scene: a merchant brig, ambient traffic, the Cala Velastra coast and a nautical chart. It must reach the look of the [concept art](concept-art/README.md) and the sailing feel in [art direction and sailing](art-and-sailing.md) before any other game system is built on it.
 
 Run it with `make lab` (Docker) or `cd frontend && npm install && npm run dev:lab`, then open http://localhost:5174. `?quality=low|medium|high` selects a preset; the other start parameters (zoom, hour, sea state, wind, ship pose, paused clock...) are listed in the verification skill.
 
 ## Verification
 
-The project skill [`.claude/skills/ocean-lab-verify`](../.claude/skills/ocean-lab-verify/SKILL.md) is how a change to the lab is proved in the running app: start/doctor/stop scripts that let several git worktrees run their own lab side by side, journey recipes (helm, approaching land, waypoints, quality presets, reduced motion, weather, soak, profile export) and concept-art captures with side-by-side comparison sheets. Read its feature map before changing a package, and run the recipes your change touches.
+The project skill [`.claude/skills/ocean-lab-verify`](../.claude/skills/ocean-lab-verify/SKILL.md) is how a change to the lab is proved in the running app: start/doctor/stop scripts that let several git worktrees run their own lab side by side, journey recipes (helm, approaching land, waypoints, quality presets, reduced motion, weather, sound, soak, profile export) and concept-art captures with side-by-side comparison sheets. Read its feature map before changing a package, and run the recipes your change touches.
 
 The lab exposes a client-only test surface for this: URL start parameters and `window.__aosLab.control` ([`control.ts`](../frontend/apps/ocean-lab/src/control.ts)), validated and bounded, including a pausable clock and `step(seconds)` that advances the simulation in whole fixed steps independent of rendering. The lab has no backend, so this surface grants nothing; the game app must not reuse it, because the server will own position, weather and time there.
 
@@ -51,10 +51,30 @@ The [wind physics specification](wind-physics.md) records the current true-wind 
 
 The existing lab uses eight waterline samples per exported hull and a fitted wave plane with damped heave, pitch and roll. The portable sailing model uses hull-specific empty mass, cargo capacity, interpolated draft and a load fraction. See [ship physics](ship-physics.md) for the existing behaviour, its limits, the proposed three-point solver and cargo mass/balance acceptance tests. No change to the running lab is implied by that design document.
 
+## Navigation display
+
+The compass, minimap and chart all stay north-up. Camera orbit changes the view of the sea while the compass retains the same geographic reference as both maps. The pale needle is the ship's heading. The cyan arrow starts on the wind's **FROM** side and points inward along the flow. Text names the source and Beaufort force of the true wind. A gold diamond marks the waypoint bearing.
+
+| Quantity | Convention | Regression coverage |
+| --- | --- | --- |
+| World heading and compass needle | North is 0°, east 90°. The rose stays at 0° rotation and the needle turns clockwise. Display degrees round and wrap to `000°` at north. | [Compass journey](../frontend/e2e/journeys.spec.ts) |
+| SVG and canvas angles | Both draw in a right/down screen plane. North is negative screen y. SVG takes clockwise degrees and Canvas takes clockwise radians. A chart marker rotates by its bearing relative to the chart's up bearing. | [Compass journey](../frontend/e2e/journeys.spec.ts), [projection and marker alignment](../frontend/packages/ui/src/chart.test.ts) |
+| Wind FROM and flow TO | The flow bearing is FROM + 180°, wrapped once around the dial. Wind from 315° NW flows toward 135° SE. The striped sector stays centred on FROM. | [Compass journey](../frontend/e2e/journeys.spec.ts) |
+| Relative bearing | The shortest clockwise difference is positive to starboard. From 359° to 001° it is +2°, and the reverse is −2°. | [Compass geometry](../frontend/packages/ui/src/navigation.test.ts) |
+| No-go and points of sail | The last zero-speed angle of the active hull's polar is the inclusive edge of the striped sector. The current brig's half-angle is 36°. Outside it, the geometric true-wind bands start at 75° for beam reach, 105° for broad reach and 150° for running. The band between the no-go sector and beam reach is close-hauled. | [Both tacks at the boundaries](../frontend/packages/ui/src/navigation.test.ts), [hull sector and steering](../frontend/apps/ocean-lab/src/autopilot.test.ts) |
+
+Click the scene to mark a waypoint on mean sea level at y = 0, or pick a point on either chart. On a scene click the lab checks the terrain height field and the active ship meshes along the ray before the water intersection. The waypoint must be inside the region, deep enough for the current draft and at least 60 m from the ship. The chart and wave-following chevrons show the direct bearing. Check the charted coast and shoals when choosing a waypoint.
+
+The helm assist samples each hull's polar at 0.1° intervals and chooses the angle that maximises upwind velocity made good, `polarFactor(θ) × cos θ`. For the merchant brig this is 56.3° off the true wind. A waypoint closer to the wind than that course prompts the tracker to show both tack headings. The assist holds the close-hauled course on the current tack while the player can steer onto the other tack. It resumes after manual steering and clears its state on arrival.
+
+The ship and traffic readings refresh at 10 Hz. Chart canvases repaint on the next animation frame after the view, size or data changes. Picks use the current view in CSS pixels. The backing buffer scales with pixel density. The full chart draws the rhumb lines and windrose beneath the coast and relief. Drag or use arrow keys to pan the full chart. On the minimap, the arrow keys move the target. Enter places a waypoint on either chart. The tracker exposes `money`, `cargo` and `crew` slots for game data.
+
+**Help** offers an interface scale for the current session. Chart, Help and Sound credits are modal. Escape closes the active dialog from its buttons or the chart canvas. Outside dialogs, Escape clears the waypoint when focus is outside form controls. Waypoint notices update a mounted status region and clear after six seconds or when the chart closes.
+
 ## Sound
 
 - Decision (2026-12-07): recorded CC0 field recordings replace the synthesised layers where recordings sound better; the synthesised voices stay as the fallback before decoding finishes or when a file fails, so the lab never goes silent or throws.
-- One data file, `frontend/packages/audio/src/sounds.ts`, drives the prepare script (`tools/audio/prepare-sailing-audio.mjs`), the engine and the in-lab **Sound credits** dialog; [`docs/provenance/audio.md`](provenance/audio.md) lists every file and is checked against it by `apps/ocean-lab/src/audioAssets.test.ts`.
+- One data file, `frontend/packages/audio/src/sounds.ts`, drives the prepare script (`tools/audio/prepare-sailing-audio.mjs`), the engine and the in-lab **Sound credits** dialog in **Help**; [`docs/provenance/audio.md`](provenance/audio.md) lists every file and is checked against it by `apps/ocean-lab/src/audioAssets.test.ts`.
 - MP3 (44.1 kHz; 96 kbps stereo loops, 64 kbps mono wind loops and one-shots): every browser decodes it with `decodeAudioData`. Loops are seam-cross-faded offline; the engine also skips any MP3 priming a decoder leaves in (`loopBounds`). 28 files, 2.74 MiB in plain git.
 - Loading is lazy: `start()` runs on the first pointer or key gesture, creates the `AudioContext` and fetches the files from the URL the app passes (`${BASE_URL}assets/audio/`).
 - Mix: `levels.ts` maps `SoundConditions` (apparent wind, speed, sea state, sail fill, shore proximity, camera closeness, optional storm intensity) to layer gains and one-shot rates; equal-power cross-fades calm↔rough sea and light↔strong wind. Pure and unit-tested; `writeLayerLevels` fills a preallocated object.

@@ -177,6 +177,10 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     openChart(open = true) {
       need();
       state.ui.chartOpen = requireBoolean('open', open);
+      if (open) {
+        state.ui.creditsOpen = false;
+        state.ui.helpOpen = false;
+      }
     },
     openDiagnostics(open = true) {
       need();
@@ -185,6 +189,11 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     showHud(visible = true) {
       need();
       state.ui.hudVisible = requireBoolean('visible', visible);
+      if (!visible) {
+        state.ui.creditsOpen = false;
+        state.ui.helpOpen = false;
+        state.ui.chartOpen = false;
+      }
     },
     pause() {
       need().setPaused(true);
