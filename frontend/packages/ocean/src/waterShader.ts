@@ -21,7 +21,11 @@ ${shoreDepthGLSL}
 void main(){
   vec2 p=gridCentre+position.xz;
   vec3 displacement;
-  surface(p,displacement,normal,ridge);
+  seabedDepth=depthAt((p-shoreBounds.xy)*shoreBounds.zw);
+  // Texture-only legacy shores still colour the water. Displace at finite depth
+  // only when the region also supplies the CPU elevation grid and ray atlas.
+  float waveDepth=textureSize(phaseMap,0).x>1?seabedDepth:1000.;
+  surface(p,waveDepth,displacement,normal,ridge);
   // Distant geometry is below a pixel. Fade displacement smoothly before spacing undersamples it.
   float resolved=1.-smoothstep(220.,1500.,length(position.xz));
   surfacePos=vec3(p.x,0.,p.y)+displacement*resolved;
@@ -32,7 +36,7 @@ void main(){
   mirror.y=max(.012,mirror.y);
   skyReflection=skyColor(normalize(mirror),true);
   hazeColor=horizon(ray);
-  seabedDepth=depthAt((surfacePos.xz-shoreBounds.xy)*shoreBounds.zw);
+
   gl_Position=viewProjection*vec4(surfacePos,1.);
 }`;
 

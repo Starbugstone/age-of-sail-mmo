@@ -5,6 +5,7 @@
 import type { BaseTexture, Camera, Scene, TransformNode, Vector3 } from '@babylonjs/core';
 import type {
   Bounds2,
+  BuoyancyLayout,
   ChartData,
   EnvironmentState,
   QualityPreset,
@@ -48,6 +49,9 @@ export interface EnvironmentSystem extends LabSystem {
  * Texture covers `bounds` in world x/z; red channel = elevation in metres (float texture).
  */
 export interface ShoreInfo {
+  readonly nodeAligned?: boolean;
+  /** CPU twin of the elevation texture at world coordinates. */
+  readonly elevationAt?: (x: number, z: number) => number;
   readonly elevationTexture: BaseTexture;
   readonly bounds: Bounds2;
 }
@@ -72,11 +76,15 @@ export interface OceanSystem extends LabSystem {
 
 /** Cosmetic buoyancy: logical horizontal pose in, rendered pose out. Owned by @aos/ocean. */
 export interface BuoyancySolver {
+  setLayout?(layout: BuoyancyLayout): void;
+  setQuality?(quality: QualityPreset): void;
   step(dtSec: number, timeSec: number, input: BuoyancyInput): ShipPose;
   reset(): void;
 }
 
 export interface BuoyancyInput {
+  readonly squatM?: number;
+  readonly grounded?: boolean;
   readonly pos: Vec2;
   readonly headingRad: number;
   readonly speedMs: number;

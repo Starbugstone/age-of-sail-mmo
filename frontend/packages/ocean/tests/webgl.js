@@ -17,6 +17,7 @@ try {
     async (moduleBase) => {
       const { MarineClimate } = await import(moduleBase + 'weather.ts');
       const { shoreDepthGLSL } = await import(moduleBase + 'shore.ts');
+      const { PhaseAtlas } = await import(moduleBase + 'dispersion.ts');
       const { waveGLSL } = await import(moduleBase + 'waves.ts');
       const gl = document.createElement('canvas').getContext('webgl2');
       const program = gl.createProgram();
@@ -33,8 +34,8 @@ try {
       precision highp float; uniform vec2 p, uv; uniform sampler2D shoreMap; out vec3 position, normal; out float depth;
       ${shoreDepthGLSL}
       ${waveGLSL}
-      void main(){vec3 offset;float ridge;surface(p,offset,normal,ridge);
-      depth=depthAt(uv);position=vec3(p.x,0.,p.y)+offset;gl_Position=vec4(0.,0.,0.,1.);}`,
+      void main(){vec3 offset;float ridge;depth=depthAt(uv);surface(p,depth,offset,normal,ridge);
+      position=vec3(p.x,0.,p.y)+offset;gl_Position=vec4(0.,0.,0.,1.);}`,
       );
       attach(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(1.);}');
       gl.transformFeedbackVaryings(program, ['position', 'normal', 'depth'], gl.INTERLEAVED_ATTRIBS);
@@ -59,11 +60,26 @@ try {
         [0.75, 0.75, 0],
         [-0.1, 0.5, 80],
       ];
+      const atlas = new PhaseAtlas(
+        { minX: -4000, minZ: -4000, maxX: 4000, maxZ: 4000 },
+        (x, z) => 7 + 3 * Math.sin((x + z) / 500),
+        65,
+      );
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, atlas.size, atlas.size * 3, 0, gl.RGBA, gl.FLOAT, atlas.data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.uniform1i(loc('phaseMap'), 1);
+      gl.uniform4f(loc('phaseBounds'), -4000, -4000, 1 / 8000, 1 / 8000);
       let index = 0;
+      const differing = [];
       let heightM = 0,
         normal = 0;
       for (const seaState of ['calm', 'breeze', 'rough', 'storm']) {
         const w = new MarineClimate({ seaState, wind: { fromRad: 2.1, speedMs: 9 }, timeOfDayHours: 17 }).waves;
+        w.atlas = atlas;
+        gl.uniform1f(loc('amplitudeSum'), w.amplitudeSum);
         gl.uniform4fv(loc('waveA'), w.a);
         for (const t of [0, 107.375, 1023.999, 1024, 1024.001, 3600, 86399.93, 999999.93, 1000000])
           for (const [x, z] of [
@@ -73,6 +89,7 @@ try {
             [44.5, 130.75],
           ]) {
             const [u, v, expectedDepth] = samples[index++ % samples.length];
+            w.depthAt = () => expectedDepth;
             gl.uniform2f(loc('uv'), u, v);
             gl.uniform1f(loc('waveSeconds'), w.shaderTime(t));
             gl.uniform4fv(loc('waveK'), w.shaderK);
@@ -83,12 +100,17 @@ try {
             gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, out);
             if (Math.abs(out[6] - expectedDepth) > 0.0001) throw Error('Shore UV or depth mismatch at ' + [u, v]);
             const s = w.sample(out[0], out[2], t);
+            if (
+              Math.abs(out[1] - s.height) > 0.002 ||
+              Math.hypot(s.normal.x - out[3], s.normal.y - out[4], s.normal.z - out[5]) > 0.003
+            )
+              differing.push([seaState, t, x, z, expectedDepth, out[1] - s.height]);
             heightM = Math.max(heightM, Math.abs(out[1] - s.height));
             normal = Math.max(normal, Math.hypot(s.normal.x - out[3], s.normal.y - out[4], s.normal.z - out[5]));
           }
       }
       if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL feedback read failed');
-      return { heightM, normal };
+      return { heightM, normal, differing: differing.slice(-9) };
     },
     '/@fs' + fileURLToPath(new URL('../src/', import.meta.url)),
   );

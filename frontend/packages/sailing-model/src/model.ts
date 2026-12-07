@@ -5,6 +5,7 @@
  */
 import {
   angleDelta,
+  draftAtCargoMass,
   clamp,
   headingToVector,
   wrapAngle,
@@ -16,6 +17,7 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 
+import { shallowest, squatAt, terrainContact } from './contact';
 import weather from '@shared/data/ocean/weather.json';
 
 export interface SailingConditions {
@@ -50,7 +52,7 @@ export function trueWindAngle(headingRad: number, wind: WindState): number {
 }
 
 export function currentDraft(hull: HullDefinition, loadFraction: number): number {
-  return hull.draftEmptyM + (hull.draftLoadedM - hull.draftEmptyM) * clamp(loadFraction, 0, 1);
+  return draftAtCargoMass(hull, hull.cargoCapacityKg * clamp(loadFraction, 0, 1));
 }
 
 /** Advance one fixed step. Deterministic for identical inputs. */
@@ -73,37 +75,37 @@ export function stepShip(
 
   // Target speed from polar, sail plan and cargo. Heavier ships are a little slower and much lazier.
   const seaSpeed = weather.passageSpeedFactor[cond.seaState ?? 'breeze'];
+  const draft = currentDraft(hull, load);
+  const depth = cond.world ? shallowest(cond.world, hull, state.pos, state.headingRad).depth : Infinity;
+  const clearance = depth - draft - squatAt(state.speedMs, depth, draft);
+  const shoalFactor = 0.32 + 0.68 * clamp(clearance / (2 * draft), 0, 1);
   const target =
+    shoalFactor *
     seaSpeed *
-    Math.min(hull.maxSpeedMs * efficiency, (polar * wind.speedMs * area * efficiency) / Math.pow(massRatio, 0.22));
-  const tau = hull.accelTimeSec * massRatio * (target < state.speedMs ? 1.2 : 1);
+    ((Math.min(hull.maxSpeedMs, polar * wind.speedMs * area) * efficiency) / Math.pow(massRatio, 0.22));
+  const tau = hull.accelTimeSec * (1 + 0.65 * (massRatio - 1)) * (target < state.speedMs ? 1.2 : 1);
   let speed = state.speedMs + (target - state.speedMs) * (1 - Math.exp(-dtSec / tau));
 
+  if (clearance < 0.12) speed *= Math.exp(-dtSec * 0.8);
+
   // Rudder authority grows with speed; a little steerage way remains when nearly stopped.
-  const authority = clamp((state.grounded ? 0.16 : 0.04) + speed / (0.49 * hull.maxSpeedMs), 0, 1);
-  const yawTarget = (clamp(input.rudder, -1, 1) * hull.maxYawRateRadS * authority) / (1 + 0.4 * load);
-  const maxDeltaYaw = (hull.yawAccelRadS2 / (1 + 0.5 * load)) * dtSec;
+  const authority = clamp((state.grounded || state.scraping ? 0.32 : 0.04) + speed / (0.49 * hull.maxSpeedMs), 0, 1);
+  const yawTarget = (clamp(input.rudder, -1, 1) * hull.maxYawRateRadS * authority) / (1 + 0.27 * load);
+  const maxDeltaYaw = (hull.yawAccelRadS2 / (1 + 0.32 * load)) * dtSec;
   const yawRate = state.yawRateRadS + clamp(yawTarget - state.yawRateRadS, -maxDeltaYaw, maxDeltaYaw);
   const heading = wrapAngle(state.headingRad + yawRate * dtSec);
 
   const dir = headingToVector(heading);
   const next = { x: state.pos.x + dir.x * speed * dtSec, z: state.pos.z + dir.z * speed * dtSec };
 
-  let grounded = false;
-  let pos = next;
-  if (cond.world && cond.world.elevationAt(next.x, next.z) > -currentDraft(hull, load)) {
-    grounded = true;
-    pos = state.pos;
-    speed = 0;
-  }
-
-  return {
-    pos,
+  const motion = {
+    pos: next,
     headingRad: heading,
     speedMs: speed,
     yawRateRadS: yawRate,
     sails: input.sails,
     sailFill: fill,
-    grounded,
+    grounded: false,
   };
+  return cond.world ? terrainContact(cond.world, hull, state, motion, draft, dtSec) : motion;
 }

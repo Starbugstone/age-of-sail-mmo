@@ -35,6 +35,8 @@ export const LIMITS = {
 export type LimitName = keyof typeof LIMITS;
 
 export interface LabStartParams {
+  hull?: string;
+  trafficLoad?: number;
   quality?: QualityPreset;
   zoom?: number;
   orbitDeg?: number;
@@ -75,6 +77,7 @@ const NUMERIC: ReadonlyArray<readonly [string, KeysOfType<number>, LimitName]> =
   ['z', 'shipZ', 'coordM'],
   ['heading', 'headingDeg', 'headingDeg'],
   ['load', 'load', 'load'],
+  ['trafficLoad', 'trafficLoad', 'load'],
   ['t', 'timeSec', 'timeSec'],
 ];
 const BOOLEAN: ReadonlyArray<readonly [string, KeysOfType<boolean>]> = [
@@ -84,7 +87,7 @@ const BOOLEAN: ReadonlyArray<readonly [string, KeysOfType<boolean>]> = [
   ['diag', 'diagnostics'],
   ['hud', 'hud'],
 ];
-const KNOWN = new Set(['quality', 'sea', 'sails', ...NUMERIC.map((n) => n[0]), ...BOOLEAN.map((b) => b[0])]);
+const KNOWN = new Set(['hull', 'quality', 'sea', 'sails', ...NUMERIC.map((n) => n[0]), ...BOOLEAN.map((b) => b[0])]);
 
 function oneOf<T extends string>(allowed: readonly T[], value: string): T | undefined {
   return (allowed as readonly string[]).includes(value) ? (value as T) : undefined;
@@ -105,6 +108,8 @@ export function parseLabParams(search: URLSearchParams): ParsedLabParams {
     if (value === undefined) warnings.push(`${name}="${raw}" ignored: expected ${allowed.join('|')}`);
     return value;
   };
+  const hull = enumParam('hull', ['hero-merchant', 'lateen-coaster', 'three-mast-trader']);
+  if (hull) params.hull = hull;
   const quality = enumParam('quality', QUALITY_PRESETS);
   if (quality) params.quality = quality;
   const sea = enumParam('sea', SEA_STATES);

@@ -27,7 +27,7 @@ Standalone Babylon.js + TypeScript/Vite sandbox: no login, database, network sim
 
 ### M0A follow-up — buoyancy and cargo mass experiment
 
-- Compare the current eight-point wave-plane fit against the proposed three-point non-collinear hull sampler on the same recorded ship trajectories, with identical weather, wave phases and load. Inspect hull contact, pitch/roll, stability and frame time; do not replace the baseline until the result is validated.
+- Playtest the [three- and eight-point lab comparison](ship-physics.md#measured-layout-decision) on reference hardware. The portable replay records waterline error, angular jitter and CPU cost. Evaluate frame times and sailing feel at the same weather, phase, trajectory and load.
 - Introduce a deterministic mass/draft contract driven by cargo kilograms rather than a UI slider alone. Evaluate cargo stowage moments and centre of gravity as a separate refinement; prove that empty/full, equal-mass/different-volume and unbalanced load cases behave as intended. Keep ship mass and gameplay-relevant draft independent of visual quality. See [ship physics](ship-physics.md) for the design and acceptance matrix. This is a follow-up proposal, not a claim that cargo distribution is implemented or a new alpha dependency.
 
 ## M1 — economy prototype

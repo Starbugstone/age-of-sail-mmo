@@ -1,6 +1,6 @@
 # Wind physics, sailing polars and navigation
 
-**Status:** exact reference to the ocean-lab implementation at parent commit `b3592d8` (7 December 2026), followed by clearly marked proposals and acceptance criteria. This is a documentation change, not a change to the running simulation. Current numerical tuning is game design data, not measured historical ship performance. The source and JSON definitions are authoritative for the current prototype; update this document and diagram when their semantics change.
+**Status:** reference to the ocean-lab implementation, including the mass-aware hulls, footprint grounding and polar-derived tack assist. Later sections identify proposed extensions. Current numerical tuning is game design data, not measured historical ship performance. The source and JSON definitions are authoritative for the current prototype; update this document and diagram when their semantics change.
 
 ## 1. Design goals and responsibility
 
@@ -8,7 +8,7 @@ Wind is a central gameplay mechanic: direction and strength determine the best s
 
 - Current gameplay: data-driven true-wind polar, sail plan, cargo mass proxy, sea-state factor, speed cap, acceleration and yaw inertia, shallow-water grounding. The local lab runs a deterministic horizontal model; future PHP validation must share its semantics and fixtures.
 - Presentation: apparent wind, sail/rig response, flags, heel, waves, foam/wake, audio and camera are local. Heave/pitch/roll must not change horizontal position, legal docking, proximity or economy. See [ship buoyancy and cargo physics](ship-physics.md).
-- Future: versioned server-approved weather and movement plans, distinct rig polars and complete route/tack planning. No continuous server tick, GPU server, paid VPS or runtime LLM required.
+- Future: versioned server-approved weather and movement plans, calibrated historical rig polars and complete route/tack planning. No continuous server tick, GPU server, paid VPS or runtime LLM required.
 
 ## 2. Units, vectors and sign conventions (binding)
 
@@ -99,10 +99,10 @@ The actual current tables are:
 | Hull | Angle samples (degrees) | Speed factors (same order) |
 | --- | --- | --- |
 | [Merchant brig](../shared/data/ships/hero-merchant.json) | 0, 36, 49, 65, 90, 120, 150, 180 | 0, 0, .27, .41, .52, .55, .48, .38 |
-| [Lateen coaster](../shared/data/ships/lateen-coaster.json) | 0, 35, 45, 60, 90, 120, 150, 180 | 0, 0, .32, .42, .48, .46, .40, .33 |
-| [Three-mast trader](../shared/data/ships/three-mast-trader.json) | 0, 35, 45, 60, 90, 120, 150, 180 | 0, 0, .32, .42, .48, .46, .40, .33 |
+| [Lateen coaster](../shared/data/ships/lateen-coaster.json) | 0, 32, 44, 60, 90, 120, 150, 180 | 0, 0, .29, .45, .53, .52, .45, .35 |
+| [Three-mast trader](../shared/data/ships/three-mast-trader.json) | 0, 40, 52, 68, 90, 120, 150, 180 | 0, 0, .22, .38, .47, .56, .54, .44 |
 
-The latter two are explicitly placeholders; their equal curves and identical handling coefficients do not establish authentic differences between rigs. The brig's zero target-speed sector is ±36° inclusive; the placeholders' is ±35°. The brig's maximum P is 0.55 at 120°, not dead downwind. Between 36° and 49° the factor rises continuously, e.g. P(42.5°)=0.135.
+The coaster can sail closer to the wind and the trader makes its best speed on a broad reach. Their zero-speed sectors are ±32° and ±40° respectively. The brig’s is ±36°. The brig's maximum P is 0.55 at 120°, not dead downwind. Between 36° and 49° the factor rises continuously, e.g. P(42.5°)=0.135.
 
 Validate hull data before use: matched arrays, finite nonnegative factors, strictly increasing angles, endpoints 0° and 180°, documented zero sector, positive mass, capacity and handling constants. The present interpolation assumes valid content. Proposed tuning: let a lateen coaster be useful on upwind/coastal routes and a square-rigged merchant excel on suitable reaches and long trade routes; establish exact differences by playtesting, not fabricated historical polar measurements. Plot loaded and empty curves in diagnostic tools as needed.
 
@@ -138,10 +138,9 @@ massRatio = 1 + f * C / Me
 gale = clamp((V - 12) / 10, 0, 1)     // V in m/s, not knots
 eff = (sails == full) ? (1 - 0.48*gale) : (1 - 0.12*gale)
 sea = passageSpeedFactor[seaState or breeze]
-target = sea * min(
-    hull.maxSpeedMs * eff,
-    P(TWA) * V * q * eff / massRatio^0.22
-)
+clearance = shallowestFootprintDepth - draft - squat
+shoal = 0.32 + 0.68 * clamp(clearance / (2*draft), 0, 1)
+target = shoal * sea * eff * min(hull.maxSpeedMs, P(TWA) * V * q) / massRatio^0.22
 ```
 
 The storm penalty begins above 12 m/s (~23.33 kn) and saturates at 22 m/s (~42.76 kn). Full sail efficiency drops to 0.52; reefed efficiency bottoms at 0.88, with its separate q=0.6. Strong winds can therefore make reefing more effective at an appropriate heading. Wind and rough water are independent inputs.
@@ -164,23 +163,21 @@ The model is deliberately phenomenological: P and the mass exponent are tuned va
 For each fixed simulation step dt:
 
 ```text
-tau = hull.accelTimeSec * massRatio * (target < oldSpeed ? 1.2 : 1)
+tau = hull.accelTimeSec * (1 + 0.65*(massRatio-1)) * (target < oldSpeed ? 1.2 : 1)
 speed = oldSpeed + (target - oldSpeed) * (1 - exp(-dt/tau))
-authority = clamp((wasGrounded ? 0.16 : 0.04)
+if clearance < 0.12 m: speed *= exp(-0.8*dt)
+authority = clamp(((wasGrounded or wasScraping) ? 0.32 : 0.04)
                   + speed/(0.49*hull.maxSpeedMs), 0, 1)
-yawTarget = clamp(rudder,-1,1)*hull.maxYawRateRadS*authority/(1 + 0.4*f)
-maxDeltaYaw = hull.yawAccelRadS2*dt/(1 + 0.5*f)
+yawTarget = clamp(rudder,-1,1)*hull.maxYawRateRadS*authority/(1 + 0.27*f)
+maxDeltaYaw = hull.yawAccelRadS2*dt/(1 + 0.32*f)
 yawRate = oldYawRate + clamp(yawTarget-oldYawRate,-maxDeltaYaw,+maxDeltaYaw)
 heading = wrap(oldHeading + yawRate*dt)
 nextPos = oldPos + u(heading)*speed*dt
 draft = hull.draftEmptyM + f*(hull.draftLoadedM-hull.draftEmptyM)
-if world exists and elevationAt(nextPos) > -draft:
-    pos = oldPos; speed = 0; grounded = true
-else:
-    pos = nextPos; grounded = false
+resolve terrain contact at the proposed footprint, then resolve ship pairs in vessel-ID order
 ```
 
-The polar uses the old heading for this step; movement uses the updated heading. Grounding is currently a destination-point depth check against mean sea level, not swept-hull collision; improve it separately before authoritative routing. Steerage increases with speed; the small low-speed authority floor permits slow corrective turns in the lab. Mass increases acceleration/deceleration time; cargo fraction separately reduces yaw response. Do not claim a true moment-of-inertia solver is implemented. No current or leeway is included. See ship-physics.md for proposed actual mass and inertia improvements.
+The polar uses the old heading for this step; movement uses the updated heading. The bow, stern, shoulders and sides share one mean-sea-level clearance test. An oblique contact can slide. Turning into deeper water allows refloating. The lab resolves player and traffic capsules together after each 30 Hz tick. Steerage increases with speed; the small low-speed authority floor permits slow corrective turns in the lab. Mass increases acceleration/deceleration time; cargo fraction separately reduces yaw response. Do not claim a true moment-of-inertia solver is implemented. No current or leeway is included. See the [implemented hull model and measured turning circles](ship-physics.md#loaded-waterline-and-handling).
 
 [LocalShipSimulator](../frontend/packages/sailing-model/src/simulator.ts) uses 1/30 s steps, interpolates the last two states for rendering, and caps accumulated work at ten steps per advance (drops excess local time on long frames). Same inputs and number of fixed steps give the same result, not necessarily equal elapsed wall-clock progress across arbitrarily long stalls. For the future server, do not discard authoritative voyage time because a client stalls. Bound the accepted segment and catch-up work and reconcile to server time.
 
@@ -198,7 +195,7 @@ heel = clamp(
 )
 ```
 
-Positive roll = starboard down; wind from starboard (positive A_rel) creates negative heel (port down). Wind from port creates positive heel. Wind exactly from ahead/astern gives zero lateral heel; zero apparent wind or zero sail fill gives zero heel. At 14 m/s apparent beam wind and full fill, |heel|=0.14 rad. The default clamp is ±0.182 rad (~10.43°). This is a cosmetic angle added to the wave response and smoothed/clamped in the buoyancy solver, not a simulated force or gameplay capsize risk. Cargo-dependent righting moments and centre-of-gravity effects are proposed in [ship physics](ship-physics.md); extra mass does not automatically imply a more stable ship.
+Positive roll = starboard down; wind from starboard (positive A_rel) creates negative heel (port down). Wind from port creates positive heel. Wind exactly from ahead/astern gives zero lateral heel; zero apparent wind or zero sail fill gives zero heel. At 14 m/s apparent beam wind and full fill, |heel|=0.14 rad. The default clamp is ±0.182 rad (~10.43°). This is a cosmetic angle added to the wave response and smoothed/clamped in the buoyancy solver, not a simulated force or gameplay capsize risk. Cargo mass determines the visual natural periods. The lab uses centred cargo and also provides a pure calculation for the trim and list of an explicitly positioned load. [Ship physics](ship-physics.md#mass-stiffness-and-response)
 
 Use the same apparent wind signal for sail animation, local audio and heel so they tell a consistent story. Do not exaggerate visual rocking into camera roll or make higher quality settings change speed/grounding.
 
