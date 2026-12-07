@@ -5,6 +5,7 @@
  * The future game app reuses the same packages and swaps LocalShipSimulator for a
  * follower of server-approved path segments (ShipMotionSource).
  */
+import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import {

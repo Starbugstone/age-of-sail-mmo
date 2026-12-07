@@ -94,6 +94,8 @@ export interface ChartData {
   readonly coastlines: ReadonlyArray<ReadonlyArray<Vec2>>;
   /** Optional closed rings marking shallow water hazards (e.g. elevation > -3 m). */
   readonly shallows: ReadonlyArray<ReadonlyArray<Vec2>>;
+  /** Optional inland topographic contours, in ascending elevation order. */
+  readonly relief?: ReadonlyArray<{ readonly elevationM: number; readonly rings: ReadonlyArray<ReadonlyArray<Vec2>> }>;
   readonly places: ReadonlyArray<ChartPlace>;
 }
 

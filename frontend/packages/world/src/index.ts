@@ -1,14 +1,9 @@
-/**
- * PLACEHOLDER region. Owner: scenery & land agent, who replaces this with a data-driven,
- * chunked/streamed coastal region (shared/data/world) matching the concept art.
- * Keep `createWorld` and the WorldSystem contract.
- */
-import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
-import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Scene } from '@babylonjs/core/scene';
-import type { Bounds2, ChartData, QualityPreset, Vec2, WorldQuery, WorldSystem } from '@aos/contracts';
+import type { QualityPreset, WorldSystem } from '@aos/contracts';
+import { createHorizon } from './horizon';
+import { loadRegion } from './region';
+import { createScatter } from './scatter';
+import { createTerrain } from './terrain';
 
 export interface WorldOptions {
   readonly regionId: string;
@@ -16,63 +11,103 @@ export interface WorldOptions {
   readonly assetBaseUrl: string;
 }
 
-const BOUNDS: Bounds2 = { minX: -4000, minZ: -4000, maxX: 4000, maxZ: 4000 };
-const ISLAND = { x: 900, z: -600, r: 450 };
-const coastZ = (x: number): number => 2200 + 250 * Math.sin(x / 600) + 120 * Math.sin(x / 230);
-
-function elevationAt(x: number, z: number): number {
-  const mainland = (z - coastZ(x)) * 0.06;
-  const island = (ISLAND.r - Math.hypot(x - ISLAND.x, z - ISLAND.z)) * 0.08;
-  const e = Math.max(mainland, island);
-  return e > 0 ? Math.min(160, e + 6 * Math.sin(x / 90) * Math.cos(z / 110)) : Math.max(-45, e);
-}
-
-function buildChart(): ChartData {
-  const mainland: Vec2[] = [];
-  for (let x = BOUNDS.minX; x <= BOUNDS.maxX; x += 40) mainland.push({ x, z: coastZ(x) });
-  mainland.push({ x: BOUNDS.maxX, z: BOUNDS.maxZ }, { x: BOUNDS.minX, z: BOUNDS.maxZ });
-  const island: Vec2[] = [];
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * Math.PI * 2;
-    island.push({ x: ISLAND.x + Math.sin(a) * ISLAND.r, z: ISLAND.z + Math.cos(a) * ISLAND.r });
-  }
+export async function createWorld(scene: Scene, options: WorldOptions): Promise<WorldSystem> {
+  const { field, chart } = await loadRegion(options.regionId);
+  const base = options.assetBaseUrl + 'world/';
+  const props = await createScatter(scene, field, base);
+  const terrain = createTerrain(scene, field, base);
+  const disposeHorizon = createHorizon(scene, field.region);
+  const batches = [...terrain.lods, ...props.batches.flat()];
+  const { chunkSize: size } = field.region;
+  // A fixed neighbourhood sorted once, nearest first when a species reaches its instance cap.
+  const offsets: { x: number; z: number }[] = [];
+  for (let z = -9; z <= 9; z++) for (let x = -9; x <= 9; x++) offsets.push({ x, z });
+  offsets.sort((a, b) => a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z);
+  let quality = options.quality;
+  let cellX = NaN,
+    cellZ = NaN;
+  let cameraCellX = NaN,
+    cameraCellZ = NaN,
+    sector = NaN,
+    aspect = NaN;
   return {
-    regionId: 'lab-region',
-    bounds: BOUNDS,
-    coastlines: [mainland, island],
-    shallows: [],
-    places: [
-      { id: 'isola', name: 'Isola Bianca', kind: 'island', pos: { x: ISLAND.x, z: ISLAND.z } },
-      { id: 'wild-shore', name: 'Wild Shore', kind: 'bay', pos: { x: -600, z: 2050 } },
-    ],
-  };
-}
-
-export async function createWorld(scene: Scene, _options: WorldOptions): Promise<WorldSystem> {
-  const query: WorldQuery = { bounds: BOUNDS, elevationAt };
-  const size = BOUNDS.maxX - BOUNDS.minX;
-  const ground = CreateGround('ph-terrain', { width: size, height: size, subdivisions: 200, updatable: true }, scene);
-  const positions = ground.getVerticesData(VertexBuffer.PositionKind)!;
-  for (let i = 0; i < positions.length; i += 3) {
-    positions[i + 1] = elevationAt(positions[i]!, positions[i + 2]!);
-  }
-  ground.updateVerticesData(VertexBuffer.PositionKind, positions);
-  ground.createNormals(true);
-  const mat = new StandardMaterial('ph-terrain-mat', scene);
-  mat.diffuseColor = Color3.FromHexString('#C5BA98');
-  mat.specularColor = Color3.Black();
-  ground.material = mat;
-
-  return {
-    query,
-    chart: buildChart(),
-    shore: null,
-    spawn: { pos: { x: 0, z: -1500 }, headingRad: 0.35 },
-    update() {},
-    setQuality() {},
+    query: field,
+    chart,
+    shore: { elevationTexture: terrain.heights, bounds: field.bounds },
+    spawn: field.region.spawn,
+    update(ctx) {
+      const selectionStep = size / 8;
+      const col = Math.floor((ctx.focus.x - field.bounds.minX) / selectionStep);
+      const row = Math.floor((ctx.focus.z - field.bounds.minZ) / selectionStep);
+      const camera = ctx.camera;
+      const eyeX = Math.floor((camera.position.x - field.bounds.minX) / selectionStep);
+      const eyeZ = Math.floor((camera.position.z - field.bounds.minZ) / selectionStep);
+      const turn = Math.round(
+        (Math.atan2(ctx.focus.x - camera.position.x, ctx.focus.z - camera.position.z) * 8) / Math.PI,
+      );
+      const ratio = scene.getEngine().getAspectRatio(camera);
+      if (
+        col === cellX &&
+        row === cellZ &&
+        eyeX === cameraCellX &&
+        eyeZ === cameraCellZ &&
+        turn === sector &&
+        ratio === aspect
+      )
+        return;
+      cameraCellX = eyeX;
+      cameraCellZ = eyeZ;
+      sector = turn;
+      aspect = ratio;
+      const east = Math.sin((turn * Math.PI) / 8),
+        north = Math.cos((turn * Math.PI) / 8);
+      // Enclose the camera frustum plus the half-sector, tile radius and snapped eye cell.
+      const halfAngle = Math.min(1.55, Math.atan(Math.tan(camera.fov * 0.5) * ratio) * 1.12 + Math.PI / 16);
+      const sinHalf = Math.sin(halfAngle),
+        cosHalf = Math.cos(halfAngle);
+      const margin = size * 0.71 + selectionStep * 1.5;
+      const eyeWorldX = field.bounds.minX + (eyeX + 0.5) * selectionStep;
+      const eyeWorldZ = field.bounds.minZ + (eyeZ + 0.5) * selectionStep;
+      cellX = col;
+      cellZ = row;
+      const focusX = (col + 0.5) * selectionStep + field.bounds.minX,
+        focusZ = (row + 0.5) * selectionStep + field.bounds.minZ;
+      const detail = quality === 'high' ? 1 : quality === 'medium' ? 0.79 : 0.56;
+      for (let i = 0; i < batches.length; i++) batches[i]!.count = 0;
+      for (let i = 0; i < offsets.length; i++) {
+        const offset = offsets[i]!;
+        const x = Math.floor(col / 8) + offset.x,
+          z = Math.floor(row / 8) + offset.z;
+        if (x < 0 || z < 0 || x >= field.columns || z >= field.rows) continue;
+        const tile = z * field.columns + x;
+        if (field.tileMax[tile]! < -4) continue;
+        const west = field.bounds.minX + x * size,
+          south = field.bounds.minZ + z * size;
+        const rx = west + size * 0.5 - eyeWorldX,
+          rz = south + size * 0.5 - eyeWorldZ;
+        const ahead = rx * east + rz * north,
+          side = Math.abs(rx * north - rz * east);
+        if (side * cosHalf - ahead * sinHalf > margin || ahead < -margin) continue;
+        const dx = Math.max(0, west - focusX, focusX - (west + size));
+        const dz = Math.max(0, south - focusZ, focusZ - (south + size));
+        const d2 = dx * dx + dz * dz;
+        if (d2 > (8 * size) ** 2) continue;
+        const lod = d2 < (size * 1.65 * detail) ** 2 ? 0 : d2 < (size * 4 * detail) ** 2 ? 1 : 2;
+        terrain.lods[lod]!.add(west, 0, south);
+        if (d2 < (detail * 2050) ** 2) props.select(tile, focusX, focusZ, detail, lod);
+      }
+      for (let i = 0; i < batches.length; i++) batches[i]!.apply();
+    },
+    setQuality(next) {
+      if (next !== quality) {
+        quality = next;
+        cellX = NaN;
+      }
+    },
     dispose() {
-      ground.dispose();
-      mat.dispose();
+      props.dispose();
+      terrain.dispose();
+      disposeHorizon();
     },
   };
 }
