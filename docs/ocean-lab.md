@@ -43,15 +43,19 @@ Defined in [`frontend/packages/contracts/src/model.ts`](../frontend/packages/con
 - glTF exports: metres, +Y up, ship bow along glTF +Z, origin at the waterline amidships.
 - Rendered pose = logical horizontal motion + cosmetic heave/pitch/roll. Visual quality never changes speed, grounding or position.
 
+## Ship physics and loading
+
+The existing lab uses eight waterline samples per exported hull and a fitted wave plane with damped heave, pitch and roll. The portable sailing model uses hull-specific empty mass, cargo capacity, interpolated draft and a load fraction. See [ship physics](ship-physics.md) for the existing behaviour, its limits, the proposed three-point solver and cargo mass/balance acceptance tests. No change to the running lab is implied by that design document.
+
 ## Navigation display
 
 The compass, minimap and chart all stay north-up. Camera orbit changes the view of the sea while the compass retains the same geographic reference as both maps. The pale needle is the ship's heading. The cyan arrow starts on the wind's **FROM** side and points inward along the flow. Text names the source and Beaufort force of the true wind. A gold diamond marks the waypoint bearing.
 
 | Quantity | Convention | Regression coverage |
 | --- | --- | --- |
-| World heading and compass needle | North is 0°, east 90°. The rose stays at 0° rotation and the needle turns clockwise. Display degrees round and wrap to `000°` at north. | [Compass geometry](../frontend/packages/ui/src/navigation.test.ts), [compass journey](../frontend/e2e/journeys.spec.ts) |
-| SVG and canvas angles | Both draw in a right/down screen plane. North is negative screen y. SVG takes clockwise degrees and Canvas takes clockwise radians. A chart marker rotates by its bearing relative to the chart's up bearing. | [Compass geometry](../frontend/packages/ui/src/navigation.test.ts), [projection and marker alignment](../frontend/packages/ui/src/chart.test.ts) |
-| Wind FROM and flow TO | The flow bearing is FROM + 180°, wrapped once around the dial. Wind from 315° NW flows toward 135° SE. The striped sector stays centred on FROM. | [Compass geometry](../frontend/packages/ui/src/navigation.test.ts), [compass journey](../frontend/e2e/journeys.spec.ts) |
+| World heading and compass needle | North is 0°, east 90°. The rose stays at 0° rotation and the needle turns clockwise. Display degrees round and wrap to `000°` at north. | [Compass journey](../frontend/e2e/journeys.spec.ts) |
+| SVG and canvas angles | Both draw in a right/down screen plane. North is negative screen y. SVG takes clockwise degrees and Canvas takes clockwise radians. A chart marker rotates by its bearing relative to the chart's up bearing. | [Compass journey](../frontend/e2e/journeys.spec.ts), [projection and marker alignment](../frontend/packages/ui/src/chart.test.ts) |
+| Wind FROM and flow TO | The flow bearing is FROM + 180°, wrapped once around the dial. Wind from 315° NW flows toward 135° SE. The striped sector stays centred on FROM. | [Compass journey](../frontend/e2e/journeys.spec.ts) |
 | Relative bearing | The shortest clockwise difference is positive to starboard. From 359° to 001° it is +2°, and the reverse is −2°. | [Compass geometry](../frontend/packages/ui/src/navigation.test.ts) |
 | No-go and points of sail | The last zero-speed angle of the active hull's polar is the inclusive edge of the striped sector. The current brig's half-angle is 36°. Outside it, the geometric true-wind bands start at 75° for beam reach, 105° for broad reach and 150° for running. The band between the no-go sector and beam reach is close-hauled. | [Both tacks at the boundaries](../frontend/packages/ui/src/navigation.test.ts), [hull sector and steering](../frontend/apps/ocean-lab/src/autopilot.test.ts) |
 
