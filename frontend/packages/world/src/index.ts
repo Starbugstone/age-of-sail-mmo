@@ -39,6 +39,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       nodeAligned: true,
       elevationAt: (x, z) => field.elevationAt(x, z),
     },
+    terrainOccludes: (from, to) => field.occludes(from, to),
     spawn: field.region.spawn,
     update(ctx) {
       const selectionStep = size / 8;

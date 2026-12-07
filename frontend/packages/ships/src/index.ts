@@ -8,7 +8,8 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { MorphTarget } from '@babylonjs/core/Morph/morphTarget';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
-import { clamp, type QualityPreset, type ShipPose, type ShipVisual, type ShipVisualSpec } from '@aos/contracts';
+import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec } from '@aos/contracts';
+import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
 import trader from './specs/three-mast-trader.json';
@@ -18,6 +19,8 @@ const catalogue = new Map<string, ShipVisualSpec>([brig, coaster, trader].map((s
 export interface LoadShipOptions {
   readonly id: string;
   readonly quality?: QualityPreset;
+  /** Stable vessel identity for cosmetic cloth motion when a hull appears more than once. */
+  readonly instanceId?: string;
   /** Vite base path followed by assets/. */
   readonly assetBaseUrl?: string;
 }
@@ -28,6 +31,17 @@ export function poseToTransform(root: TransformNode, pose: ShipPose): void {
   root.rotationQuaternion ??= new Quaternion();
   Quaternion.RotationYawPitchRollToRef(pose.headingRad, -pose.pitchRad, -pose.rollRad, root.rotationQuaternion);
 }
+
+const clothNames = [
+  'Gather',
+  'Pressure',
+  'Backwind',
+  'LuffSin',
+  'LuffCos',
+  'FlagDroop',
+  'FlagWave',
+  'FlagReturn',
+] as const;
 
 interface DetailLevel {
   meshes: AbstractMesh[];
@@ -55,7 +69,7 @@ function groupDetails(meshes: AbstractMesh[]): Map<number, DetailLevel> {
     levels.set(index, level);
   }
   for (const [index, level] of levels) {
-    for (const name of ['Gather', 'Pressure', 'Backwind', 'LuffSin', 'LuffCos', 'FlagWave', 'FlagReturn']) {
+    for (const name of clothNames) {
       if (!level.cloth[name]) throw new Error(`Missing sail shape ${name} in LOD${index}`);
     }
   }
@@ -115,6 +129,8 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     let quality = options.quality ?? 'medium';
     let active = levels.get(quality !== 'low' && levels.has(0) ? 0 : 1);
     active?.meshes.forEach((mesh) => mesh.setEnabled(true));
+    const phase = vesselPhase(options.instanceId ?? spec.id);
+    let trim: ReturnType<typeof trimCloth> | undefined;
     let lit = false;
     const turn = Quaternion.Identity();
     const up = Vector3.Up();
@@ -137,7 +153,8 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           active = detail;
         }
 
-        const wind = rig.apparentWindRelRad;
+        trim = trimCloth(trim, rig, ctx.timeSec, phase);
+        const wind = trim.windRad;
         const brace = Math.atan2(-0.76 * Math.sin(wind), 0.87 - 0.5 * Math.cos(wind));
         const sheet = 0.73 * Math.sin(wind);
         for (const joint of joints) {
@@ -145,20 +162,8 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           Quaternion.RotationAxisToRef(up, angle, turn);
           joint.rest.multiplyToRef(turn, joint.rotation);
         }
-        const gather = rig.sails === 'furled' ? 1 : rig.sails === 'reefed' ? 0.5 : 0;
-        const fill = clamp(rig.sailFill, 0, 1);
-        const breeze = clamp(rig.apparentWindSpeedMs / 7, 0, 1);
-        const flutter = rig.reducedMotion ? 0 : breeze;
-        const phase = ctx.timeSec * (2.9 + 1.4 * breeze);
-        const flap = flutter * (1 - fill) * (1 - gather);
-        const cloth = detail.cloth;
-        cloth.Gather!.influence = gather;
-        cloth.Pressure!.influence = fill * (1 - gather);
-        cloth.Backwind!.influence = fill * (1 - gather) * clamp(4 * Math.sin(wind), 0, 1);
-        cloth.LuffSin!.influence = flap * Math.sin(phase);
-        cloth.LuffCos!.influence = flap * Math.cos(phase);
-        cloth.FlagWave!.influence = flutter * Math.sin(phase * 1.37);
-        cloth.FlagReturn!.influence = flutter * Math.cos(phase * 1.37);
+        const weights = clothWeights(trim, rig.sailFill, !!(ctx.reducedMotion || rig.reducedMotion), phase);
+        for (const name of clothNames) detail.cloth[name]!.influence = weights[name];
         if (lit !== rig.lightsOn) {
           lit = rig.lightsOn;
           glass.emissiveColor.copyFrom(lit ? litColor : Color3.BlackReadOnly);

@@ -23,7 +23,7 @@ ship_script=$(wslpath -w "$PWD/assets/blender/ships/build.py")
 "$blender_bin" --background --python-exit-code 1 --python "$ship_script"
 ```
 
-The build regenerates the PNGs, three editable scenes, GLBs and package sidecars. The Blender files use relative paths to the shared textures. Only the most detailed hull is visible when a scene opens. Lower detail objects can be enabled in the Outliner. Blender exports metre-scale geometry with the origin amidships, y = 0 at the design waterline and +Z at the bow. Bowsprits extend beyond the stated hull lengths.
+The cloth exports were rebuilt twice with Blender 5.2.0 LTS (fbe6228777e7) and Khronos glTF Blender I/O v5.2.39. Both runs produced byte-identical GLBs for all three vessels. The build regenerates the PNGs, three editable scenes, GLBs and package sidecars. The Blender files use relative paths to the shared textures. Only the most detailed hull is visible when a scene opens. Lower detail objects can be enabled in the Outliner. Blender exports metre-scale geometry with the origin amidships, y = 0 at the design waterline and +Z at the bow. Bowsprits extend beyond the stated hull lengths.
 
 ## Geometry and rendering budgets
 
@@ -34,8 +34,16 @@ The build regenerates the PNGs, three editable scenes, GLBs and package sidecars
 | Three-masted trader | — | 11,974 | 2,654 |
 | Budget ceiling per ship | 30,000 | 12,000 | 3,000 |
 
-Each active level uses two PBR materials and three indexed draws in the ship colour pass. The three meshes contain the rigid hull and fittings, the joint-driven rig, and the window and lantern glass. All levels share one skin and the same two atlases. Each ship's levels arrive in one GLB. The entire fleet and textures total 6.29 MB at runtime. Editable Blender binaries add 1.62 MB, for 7.91 MB of binaries in plain Git (decimal MB).
+Each active level uses two PBR materials and three indexed draws in the ship colour pass. The three meshes contain the rigid hull and fittings, the joint-driven rig, and the window and lantern glass. All levels share one skin and the same two atlases. Each ship's levels arrive in one GLB. The entire fleet and textures total 6.33 MB at runtime. Editable Blender binaries add 1.63 MB, for 7.97 MB of binaries in plain Git (decimal MB).
 
-High quality switches levels at 95 and 240 m from the camera. Medium switches at 68 and 175 m. Low draws LOD1 inside 100 m and LOD2 beyond it. Traffic starts at LOD1. Call `loadShip(scene, { id })` with any catalogue ID above, then apply pose and rig state through `ShipVisual`. Each square sail and its yard share a joint at the mast. Jib joints follow their inclined stays. Seven blend shapes control gathering, pressure on either tack, luff and flag ripples using simulation time. Reduced motion suppresses cyclic flutter. The two lantern point lights affect meshes on their own ship.
+High quality switches levels at 95 and 240 m from the camera. Medium switches at 68 and 175 m. Low draws LOD1 inside 100 m and LOD2 beyond it. Traffic starts at LOD1. Call `loadShip(scene, { id })` with any catalogue ID above, then apply pose and rig state through `ShipVisual`. Each square sail and its yard share a joint at the mast. Jib joints follow their inclined stays. Eight GPU blend shapes per rig control gathering, pressure, reverse camber on fore-and-aft sails, two travelling sail folds, flag droop and two flag ripples. Every detail level samples the same authored folds and keeps the same hoist, spar attachments and per-sail phase. The two lantern point lights affect meshes on their own ship.
 
 The source of the buoyancy samples is the intersection of each hull station with the design waterline. Paired samples sit 8% inboard at four stations. Wake anchors use the stem and stern intersections. Lantern and flag anchors use the same coordinates as their geometry. The sailing-model tuning for traffic is provisional.
+
+## Wind in the canvas
+
+The eighth shape, `FlagDroop`, folds the free end of the swallowtail below its hoist. The hero's stern ensign has the same shape at its own scale and a separate ripple phase. The released shape streams aft in bind pose. Turning its joint by the apparent wind-from angle carries the fly downwind on either tack and forward when running. The single sparse shape and revised folds add 32,120 bytes to the hero GLB, 4,004 bytes to the coaster and 12,016 bytes to the trader.
+
+The artist-authored shapes deform positions and normals together. The WebGL 2 renderer uses Babylon's morph texture arrays, including on low quality. The rig samples eight scalar weights once per visible hull per frame. Sail folds start below the yard or stay and change phase by rig name across the square sails, jibs, driver and lateen. The ship instance ID offsets both sail and flag cycles. The simulation clock advances their phase as the apparent wind changes, so a change of speed cannot jump the animation forward by the age of the session.
+
+Sail fill and apparent wind pressure determine the belly. A drawing sail breathes and carries a small travelling fold. Canvas loses pressure through the eye of the wind, flogs harder in a gale and fills on the new tack. Sail gathering and yard trim ease with elapsed simulation time, including after a paused lab step. Reduced motion keeps the eased trim, pressure and flag droop and suppresses the cyclic motion on player and traffic alike.

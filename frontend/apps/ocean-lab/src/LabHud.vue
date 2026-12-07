@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch, watchPostEffect } from 'vue';
 import { soundCredits, type AudioBus } from '@aos/audio';
-import { METRES_PER_NM, msToKnots, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
-import { ChartCanvas, CompassRose, type ChartMarker } from '@aos/ui';
+import { msToKnots, vectorToHeading, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
+import { bearingLabel, ChartCanvas, CompassRose, type ChartMarker } from '@aos/ui';
+import { closeHauledCourse, shouldTack } from './autopilot';
+import ChartPanel from './ChartPanel.vue';
+import HelmControls from './HelmControls.vue';
+import { isFormControl } from './input';
 import type { LabHandle } from './lab';
+import { nauticalDistance, waypointTitle } from './navigationPresentation';
 import { buildProfile } from './profile';
 import type { LabState } from './state';
 
@@ -12,35 +17,81 @@ const s = props.state;
 
 const knots = computed(() => msToKnots(s.ship.speedMs).toFixed(1));
 const sailLabel = computed(() => ({ furled: 'Sails furled', reefed: 'Sails reefed', full: 'Full sail' })[s.ship.sails]);
-const markers = computed<ChartMarker[]>(() => {
-  void s.tick;
-  const m: ChartMarker[] = [{ pos: s.ship.pos, headingRad: s.ship.headingRad, kind: 'player', label: 'You' }];
-  for (const t of s.traffic) m.push({ pos: t.pos, headingRad: t.headingRad, kind: 'ship' });
-  if (s.ship.waypoint) m.push({ pos: s.ship.waypoint, headingRad: 0, kind: 'waypoint' });
-  return m;
-});
-const route = computed<Vec2[] | undefined>(() => (s.ship.waypoint ? [s.ship.pos, s.ship.waypoint] : undefined));
-const minimapView = computed(() => ({ center: s.ship.pos, spanM: 3200, rotationRad: 0 }));
-const chartView = computed(() => {
-  const b = s.chart?.bounds;
-  if (!b) return { center: { x: 0, z: 0 }, spanM: 8000, rotationRad: 0 };
+const waypoint = computed(() => {
+  const pos = s.ship.waypoint;
+  if (!pos) return null;
+  const dx = pos.x - s.ship.pos.x;
+  const dz = pos.z - s.ship.pos.z;
   return {
-    center: { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 },
-    spanM: (b.maxX - b.minX) * 1.05,
-    rotationRad: 0,
+    pos,
+    name: waypointTitle(pos, s.chart?.places ?? []),
+    bearingRad: vectorToHeading(dx, dz),
+    distance: nauticalDistance(Math.hypot(dx, dz)),
   };
 });
+const tackCourses = computed(() => {
+  const w = waypoint.value;
+  const from = s.environment.wind.fromRad;
+  const angle = s.closeHauledAngleRad;
+  if (!w || !shouldTack(w.bearingRad, from, angle)) return null;
+  return {
+    port: bearingLabel(closeHauledCourse(from, angle, 1)),
+    starboard: bearingLabel(closeHauledCourse(from, angle, -1)),
+  };
+});
+const trafficMarkers = computed<ChartMarker[]>(() =>
+  s.traffic.map((t) => ({ pos: t.pos, headingRad: t.headingRad, kind: 'ship' })),
+);
+const markers = computed<ChartMarker[]>(() => [
+  ...trafficMarkers.value,
+  { pos: s.ship.pos, headingRad: s.ship.headingRad, kind: 'player' },
+  ...(waypoint.value
+    ? [
+        {
+          pos: waypoint.value.pos,
+          headingRad: waypoint.value.bearingRad,
+          kind: 'waypoint' as const,
+          label: waypoint.value.name,
+        },
+      ]
+    : []),
+]);
+const route = computed(() => (waypoint.value ? [s.ship.pos, waypoint.value.pos] : undefined));
+const minimapSpanM = ref(3200);
+const minimapView = computed(() => ({ center: s.ship.pos, spanM: minimapSpanM.value, rotationRad: 0 }));
 const warning = computed(() => {
   if (s.ship.grounded) return 'Aground — turn away from the shore';
   if (s.ship.elevationAhead > -4) return 'Shoal water ahead';
-  if (s.ship.autopilot?.mustTack) return 'Destination is upwind — holding close-hauled, tack when needed';
   return '';
 });
-const distance = computed(() =>
-  s.ship.autopilot ? `${(s.ship.autopilot.distanceM / METRES_PER_NM).toFixed(2)} nm` : '',
+const helpDialog = ref<HTMLDialogElement | null>(null);
+const creditsDialog = ref<HTMLDialogElement | null>(null);
+const uiScale = ref(100);
+watch(uiScale, (percent) => document.documentElement.style.setProperty('--lab-ui-scale', String(percent / 100)));
+watchPostEffect(() => {
+  const el = helpDialog.value;
+  if (s.ui.helpOpen && el && !el.open) el.showModal();
+  if (!s.ui.helpOpen && el?.open) el.close();
+});
+watchPostEffect(() => {
+  const el = creditsDialog.value;
+  if (s.ui.creditsOpen && el && !el.open) el.showModal();
+  if (!s.ui.creditsOpen && el?.open) el.close();
+});
+watch(
+  () => s.ui.chartOpen,
+  (open) => {
+    if (!open) s.ui.waypointNotice = '';
+  },
+  { flush: 'sync' },
 );
 
-const pick = (p: Vec2): void => props.lab()?.setWaypoint(p);
+function onHelpCancel(event: Event): void {
+  if (isFormControl(document.activeElement)) event.preventDefault();
+  else s.ui.helpOpen = false;
+}
+
+const pick = (p: Vec2): void => props.lab()?.pickWaypoint(p);
 const setSea = (e: Event): void =>
   props.lab()?.setEnvironment({ seaState: (e.target as HTMLSelectElement).value as SeaStateId });
 const setQuality = (e: Event): void => props.lab()?.setQuality((e.target as HTMLSelectElement).value as QualityPreset);
@@ -81,7 +132,6 @@ const recordingsLabel = computed(() => {
 });
 // One data file (packages/audio/src/sounds.ts) feeds this list, the prepare script and the docs check.
 const credits = soundCredits();
-const creditsOpen = ref(false);
 const setReduced = (e: Event): void => props.lab()?.setReducedMotion((e.target as HTMLInputElement).checked);
 const ms = (v: number): string => v.toFixed(1);
 
@@ -121,71 +171,197 @@ const resetStats = (): void => {
 <template>
   <div class="hud" :class="{ reduced: s.reducedMotion }">
     <div v-if="s.error" class="error" role="alert">Ocean laboratory failed to start: {{ s.error }}</div>
-    <div v-else-if="!s.ready" class="loading" role="status">Raising sail…</div>
+    <div class="loading" role="status">{{ !s.ready && !s.error ? 'Raising sail…' : '' }}</div>
 
     <template v-if="s.ui.hudVisible">
-      <header class="title panel">Ocean Laboratory <span class="sub">prototype · no backend</span></header>
-
-      <section class="nav" aria-label="Navigation">
-        <CompassRose
-          :heading-rad="s.ship.headingRad"
-          :wind-from-rad="s.environment.wind.fromRad"
-          :wind-speed-ms="s.environment.wind.speedMs"
-        />
-        <div class="panel readout">
-          <div data-testid="hud-speed" class="speed">
-            <span class="num">{{ knots }}</span> kn
+      <div class="top-hud">
+        <section class="panel tracker" aria-label="Exploration and waypoint">
+          <h1>Explore the coastline</h1>
+          <div v-if="waypoint" class="waypoint-line">
+            <div>
+              <strong>{{ waypoint.name }}</strong>
+              <div data-testid="hud-waypoint">{{ waypoint.distance }} · {{ bearingLabel(waypoint.bearingRad) }}</div>
+            </div>
+            <button type="button" aria-label="Clear waypoint" @click="lab()?.setWaypoint(null)">×</button>
           </div>
-          <div>{{ sailLabel }}</div>
-          <div v-if="distance">Waypoint {{ distance }}</div>
-        </div>
-      </section>
-
-      <div v-if="warning" class="warning panel" role="status" aria-live="polite">⚠ {{ warning }}</div>
-
-      <section class="minimap panel" data-testid="minimap" aria-label="Minimap">
-        <ChartCanvas
-          v-if="s.chart"
-          :chart="s.chart"
-          :view="minimapView"
-          :markers="markers"
-          :route="route"
-          :labels="false"
-          :tick="s.tick"
-          label="Minimap, north up, your ship at the centre. Click to set a waypoint."
-          @pick="pick"
-        />
-        <button class="chip" type="button" @click="s.ui.chartOpen = true">Chart (M)</button>
-      </section>
-
-      <div
-        v-if="s.ui.chartOpen && s.chart"
-        class="chart-overlay"
-        data-testid="chart"
-        role="dialog"
-        aria-label="Nautical chart"
-      >
-        <div class="chart-frame panel">
-          <div class="chart-head">
-            <strong>Chart of the laboratory waters</strong>
-            <span>Click to set a waypoint · Esc clears it</span>
-            <button type="button" @click="s.ui.chartOpen = false">Close (M)</button>
+          <p v-else>Mark a waypoint on the water or chart.</p>
+          <p class="tack" role="status">
+            {{ tackCourses ? `Waypoint upwind. Tack between ${tackCourses.port} and ${tackCourses.starboard}.` : '' }}
+          </p>
+          <p class="tack" role="status">{{ s.ui.waypointNotice }}</p>
+          <p class="warning" role="status">{{ warning }}</p>
+          <div v-if="$slots.money || $slots.cargo || $slots.crew" class="vessel-status">
+            <slot name="money" />
+            <slot name="cargo" />
+            <slot name="crew" />
           </div>
-          <div class="chart-body">
-            <ChartCanvas
-              :chart="s.chart"
-              :view="chartView"
-              :markers="markers"
-              :route="route"
-              :labels="true"
-              :grid="true"
-              :tick="s.tick"
-              label="Nautical chart of the region, north up"
-              @pick="pick"
-            />
-          </div>
+        </section>
+
+        <div class="hud-actions">
+          <button type="button" :disabled="!s.chart" @click="s.ui.chartOpen = true">Chart <kbd>M</kbd></button>
+          <button type="button" @click="s.ui.helpOpen = true">Help <kbd>?</kbd></button>
         </div>
       </div>
+
+      <div class="bottom-hud">
+        <section class="navigation panel" aria-label="Navigation">
+          <CompassRose
+            :heading-rad="s.ship.headingRad"
+            :wind-from-rad="s.environment.wind.fromRad"
+            :wind-speed-ms="s.environment.wind.speedMs"
+            :no-go-half-angle-rad="s.noGoHalfAngleRad"
+            :waypoint-bearing-rad="waypoint?.bearingRad ?? null"
+          >
+            <div class="speed" data-testid="hud-speed" role="group" :aria-label="`Speed ${knots} knots`">
+              <span aria-hidden="true"
+                ><strong class="num">{{ knots }}</strong> kn</span
+              >
+            </div>
+            <div class="sail-plan">{{ sailLabel }}</div>
+          </CompassRose>
+        </section>
+
+        <HelmControls
+          class="panel helm"
+          :sails="s.ship.sails"
+          :ready="s.ready"
+          @sails="lab()?.setSails($event)"
+          @steer="lab()?.setHelmRudder($event)"
+        />
+
+        <section class="minimap" data-testid="minimap" aria-label="Minimap">
+          <div class="minimap-disc">
+            <ChartCanvas
+              v-if="s.chart"
+              :chart="s.chart"
+              :view="minimapView"
+              :markers="markers"
+              :route="route"
+              :labels="false"
+              label="North-up minimap. Arrow keys move the target. Enter marks a waypoint."
+              @pick="pick"
+            />
+            <span class="minimap-north" aria-hidden="true">N</span>
+          </div>
+          <div class="minimap-zoom" role="group" aria-label="Minimap zoom">
+            <button
+              type="button"
+              aria-label="Zoom minimap in"
+              :disabled="minimapSpanM <= 800"
+              @click="minimapSpanM /= 2"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              aria-label="Zoom minimap out"
+              :disabled="minimapSpanM >= 12800"
+              @click="minimapSpanM *= 2"
+            >
+              −
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <ChartPanel
+        v-if="s.chart"
+        v-model="s.ui.chartOpen"
+        :chart="s.chart"
+        :markers="markers"
+        :route="route"
+        :ship-position="s.ship.pos"
+        :notice="s.ui.waypointNotice"
+        @pick="pick"
+      />
+
+      <dialog
+        ref="helpDialog"
+        class="panel help"
+        aria-label="Sailing help and settings"
+        @cancel="onHelpCancel"
+        @close="s.ui.helpOpen = false"
+      >
+        <header class="help-head">
+          <h2>Sailing help</h2>
+          <button type="button" autofocus @click="s.ui.helpOpen = false">Close <kbd>Esc</kbd></button>
+        </header>
+        <dl class="bindings">
+          <dt><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd></dt>
+          <dd>Hold to steer port or starboard</dd>
+          <dt><kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd></dt>
+          <dd>Raise or lower sails one step</dd>
+          <dt><kbd>M</kbd> · <kbd>Esc</kbd></dt>
+          <dd>Open chart · close panel or clear waypoint</dd>
+          <dt><kbd>?</kbd> · <kbd>F3</kbd> · <kbd>R</kbd></dt>
+          <dd>Help · diagnostics · reset ship</dd>
+          <dt>Wheel · drag sea</dt>
+          <dd>Zoom camera · orbit ship</dd>
+          <dt>Click sea or maps</dt>
+          <dd>Mark a waypoint. Focus a map and use arrow keys and Enter to mark one by keyboard.</dd>
+        </dl>
+        <p>
+          North stays at the top as the camera orbits. The pale needle is your heading, the blue arrow shows wind flow
+          from its source, and the gold diamond marks the waypoint bearing.
+        </p>
+        <p>
+          The striped sector shows the {{ Math.round((s.noGoHalfAngleRad * 180) / Math.PI) }}° on either side of the
+          wind where your sails lose drive. The route marks the direct bearing. Watch the chart for shoals and land.
+        </p>
+        <div class="help-options">
+          <label>
+            Interface scale
+            <select v-model.number="uiScale">
+              <option :value="90">90%</option>
+              <option :value="100">100%</option>
+              <option :value="115">115%</option>
+              <option :value="130">130%</option>
+            </select>
+          </label>
+          <button type="button" :aria-pressed="s.audio.muted" @click="toggleMute">
+            {{ s.audio.muted ? 'Sound off' : 'Sound on' }}
+          </button>
+          <button type="button" data-testid="sound-credits-open" @click="s.ui.creditsOpen = true">Sound credits</button>
+          <button
+            type="button"
+            @click="
+              s.ui.diagnosticsOpen = !s.ui.diagnosticsOpen;
+              s.ui.helpOpen = false;
+            "
+          >
+            Diagnostics
+          </button>
+        </div>
+        <dialog
+          ref="creditsDialog"
+          class="panel credits"
+          data-testid="sound-credits"
+          aria-labelledby="sound-credits-title"
+          @cancel="s.ui.creditsOpen = false"
+          @close="s.ui.creditsOpen = false"
+        >
+          <div class="credits-head">
+            <h2 id="sound-credits-title">Sound credits</h2>
+            <button type="button" autofocus @click="s.ui.creditsOpen = false">Close</button>
+          </div>
+          <p>
+            Field recordings from Freesound, released under Creative Commons 0 (public domain) by their authors and
+            edited for this laboratory. Thank you to every recordist below.
+          </p>
+          <ul>
+            <li v-for="c in credits" :key="c.source.page">
+              <a :href="c.source.page" target="_blank" rel="noopener">“{{ c.source.title }}”</a> by
+              {{ c.source.author }} ·
+              <a :href="c.source.licenceUrl" target="_blank" rel="noopener">{{ c.source.licence }}</a>
+              <ul class="credit-files">
+                <li v-for="f in c.files" :key="f.file">
+                  <code>{{ f.file }}</code> — {{ f.edits }}
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </dialog>
+      </dialog>
 
       <aside v-if="s.ui.diagnosticsOpen" class="diag panel" aria-label="Diagnostics">
         <h2>Diagnostics</h2>
@@ -302,197 +478,275 @@ const resetStats = (): void => {
             @input="setEffects"
         /></label>
         <p class="audio-status" data-testid="diag-audio" role="status">Sound: {{ recordingsLabel }}</p>
-        <button type="button" data-testid="sound-credits-open" @click="creditsOpen = true">Sound credits</button>
         <button type="button" @click="lab()?.resetShip()">Reset ship (R)</button>
         <div class="profile-actions">
           <button type="button" data-testid="profile-reset" @click="resetStats">Reset frame stats</button>
           <button type="button" data-testid="profile-download" @click="downloadProfile">Download profile JSON</button>
           <button type="button" data-testid="profile-copy" @click="copyProfile">Copy profile JSON</button>
         </div>
-        <p v-if="profileStatus" class="profile-status" role="status">{{ profileStatus }}</p>
+        <p class="profile-status" role="status">{{ profileStatus }}</p>
       </aside>
-
-      <footer class="keys panel">
-        A/D steer · W/S sail · wheel zoom · drag orbit · click map for waypoint · M chart · F3 diagnostics
-        <button type="button" class="chip" :aria-pressed="s.audio.muted" @click="toggleMute">
-          {{ s.audio.muted ? 'Sound off' : 'Sound on' }}
-        </button>
-        <button type="button" class="chip" @click="s.ui.diagnosticsOpen = !s.ui.diagnosticsOpen">Diagnostics</button>
-        <button type="button" class="chip" @click="creditsOpen = true">Sound credits</button>
-      </footer>
-
-      <div
-        v-if="creditsOpen"
-        class="credits-overlay"
-        data-testid="sound-credits"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="sound-credits-title"
-        @keydown.esc.stop="creditsOpen = false"
-      >
-        <div class="credits panel">
-          <div class="credits-head">
-            <h2 id="sound-credits-title">Sound credits</h2>
-            <button type="button" autofocus @click="creditsOpen = false">Close</button>
-          </div>
-          <p>
-            Field recordings from Freesound, released under Creative Commons 0 (public domain) by their authors and
-            edited for this laboratory. Thank you to every recordist below.
-          </p>
-          <ul>
-            <li v-for="c in credits" :key="c.source.page">
-              <a :href="c.source.page" target="_blank" rel="noopener">“{{ c.source.title }}”</a> by
-              {{ c.source.author }} ·
-              <a :href="c.source.licenceUrl" target="_blank" rel="noopener">{{ c.source.licence }}</a>
-              <ul class="credit-files">
-                <li v-for="f in c.files" :key="f.file">
-                  <code>{{ f.file }}</code> — {{ f.edits }}
-                </li>
-              </ul>
-            </li>
-          </ul>
-        </div>
-      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
 .hud {
+  --hud-ink: #f7ebd8;
+  --hud-gold: #ffda98;
+  --hud-border: #b99661;
+  --hud-paper: #1c2831f5;
   position: fixed;
   inset: 0;
   pointer-events: none;
   font:
-    14px/1.35 Georgia,
-    'Times New Roman',
-    serif;
-  color: #f4ecd8;
-}
-.hud > * {
-  pointer-events: auto;
+    calc(14px * var(--lab-ui-scale, 1)) / 1.35 system-ui,
+    sans-serif;
+  color: var(--hud-ink);
 }
 .panel {
-  background: rgb(24 32 40 / 78%);
-  border: 1px solid #8a6a2e;
-  border-radius: 6px;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 40%);
+  background: var(--hud-paper);
+  border: 1px solid var(--hud-border);
+  border-radius: 0.45em;
+  box-shadow: 0 2px 8px #0814218c;
 }
-.title {
+.top-hud,
+.bottom-hud {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 6px 12px;
-  font-size: 17px;
-  letter-spacing: 0.03em;
+  left: 0.9em;
+  right: 0.9em;
+  display: grid;
+  align-items: start;
+  gap: 0.6em;
 }
-.sub {
-  font-size: 12px;
-  opacity: 0.75;
-  margin-left: 6px;
+.top-hud {
+  top: 0.9em;
+  grid-template-columns: minmax(0, 20em) auto;
+  justify-content: space-between;
 }
-.nav {
-  position: absolute;
-  left: 12px;
-  bottom: 44px;
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  pointer-events: none;
+.bottom-hud {
+  container: helm-space / inline-size;
+  bottom: 0.9em;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
 }
-.readout {
-  padding: 8px 12px;
-  min-width: 130px;
+.tracker,
+.navigation,
+.hud-actions,
+.helm,
+.minimap,
+.help,
+.credits {
   pointer-events: auto;
 }
-.speed {
-  font-size: 15px;
+.tracker {
+  padding: 0.55em 0.75em;
+  border-left: 3px solid var(--hud-border);
 }
-.speed .num {
-  font-size: 26px;
-  font-weight: 700;
-  color: #dab075;
+.tracker h1,
+.help h2 {
+  margin: 0;
+  color: var(--hud-gold);
+  font:
+    600 1.24em/1.2 Georgia,
+    serif;
 }
-.warning {
-  position: absolute;
-  top: 60px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 6px 14px;
-  border-color: #dab075;
+.tracker p {
+  margin: 0.3em 0 0;
 }
-.minimap {
-  position: absolute;
-  right: 12px;
-  bottom: 44px;
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  overflow: hidden;
-  border: 3px solid #8a6a2e;
+.tracker p:empty {
+  margin: 0;
 }
-.minimap .chip {
-  position: absolute;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-}
-button,
-.chip,
-select,
-input {
-  font: inherit;
-}
-button {
-  background: #2b3a46;
-  color: #f4ecd8;
-  border: 1px solid #dab075;
-  border-radius: 4px;
-  padding: 3px 10px;
-  cursor: pointer;
-}
-button:focus-visible,
-select:focus-visible,
-input:focus-visible {
-  outline: 2px solid #dab075;
-  outline-offset: 2px;
-}
-.chart-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / 45%);
-  display: grid;
-  place-items: center;
-}
-.chart-frame {
-  width: min(92vw, 92vh);
-  padding: 10px;
-  background: #2b2117;
-}
-.chart-head {
+.vessel-status {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin-top: 0.4em;
+}
+.waypoint-line {
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  gap: 0.5em;
+  margin-top: 0.4em;
+  font-variant-numeric: tabular-nums;
 }
-.chart-head span {
-  opacity: 0.8;
-  font-size: 13px;
+.waypoint-line button {
+  min-width: max(36px, 2em);
+  min-height: max(36px, 2em);
 }
-.chart-body {
-  aspect-ratio: 1;
-  border: 2px solid #8a6a2e;
+.warning,
+.tack {
+  color: var(--hud-gold);
+}
+.warning {
+  font-weight: 650;
+}
+.hud-actions {
+  display: flex;
+  gap: 0.35em;
+}
+.hud-actions button {
+  min-height: max(42px, 2.65em);
+}
+.navigation {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  justify-self: start;
+  padding: 0.38em 0.63em 0.38em 0.42em;
+}
+.speed {
+  font-size: 0.95em;
+  line-height: 1.1;
+}
+.speed .num {
+  font:
+    700 1.75em/1 Georgia,
+    serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--hud-gold);
+}
+.sail-plan {
+  margin-bottom: 0.12em;
+  font-weight: 650;
+}
+.minimap {
+  --map-size: 11em;
+  position: relative;
+  justify-self: end;
+  width: var(--map-size);
+  height: var(--map-size);
+}
+.minimap-disc {
+  --chart-radius: 50%;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 2px solid #d5ab70;
+  background: #d9cdae;
+  box-shadow:
+    0 0 0 1px #182936,
+    0 2px 8px #0814218c;
+}
+.minimap-north {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 0.25em;
+  border-radius: 0 0 0.25em 0.25em;
+  pointer-events: none;
+  background: #172936;
+  color: var(--hud-gold);
+  font:
+    bold 0.9em Georgia,
+    serif;
+}
+.minimap-zoom {
+  display: grid;
+  gap: 0.2em;
+  position: absolute;
+  right: -0.15em;
+  bottom: 0;
+}
+.minimap-zoom button {
+  width: max(32px, 2em);
+  height: max(32px, 2em);
+  padding: 0;
+  font-weight: 650;
+}
+.hud :deep(button),
+.hud select,
+.hud input {
+  font: inherit;
+}
+.hud :deep(button),
+.hud select {
+  color: var(--hud-ink);
+  background: #263d4c;
+  border: 1px solid var(--hud-border);
+  border-radius: 0.35em;
+  padding: 0.26em 0.56em;
+  cursor: pointer;
+}
+.hud :deep(button:not(:disabled):hover),
+.hud :deep(button[aria-pressed='true']) {
+  color: #ffedc5;
+  background: #46505a;
+}
+.hud :deep(button:disabled) {
+  color: #d0c0a5;
+  border-color: #9c8b70;
+  background: #23313b;
+  cursor: default;
+}
+.hud :deep(button:focus-visible),
+.hud select:focus-visible,
+.hud input:focus-visible {
+  outline: 2px solid #ffdf97;
+  outline-offset: 2px;
+}
+.hud :deep(kbd) {
+  font:
+    600 0.83em ui-monospace,
+    monospace;
+  color: var(--hud-gold);
+  white-space: nowrap;
+}
+.help {
+  box-sizing: border-box;
+  width: min(94vw, 37em);
+  max-height: calc(100dvh - 1em);
+  overflow: auto;
+  padding: 0.85em;
+  color: var(--hud-ink);
+  background: #1c2831;
+}
+.help::backdrop {
+  background: #050e16b8;
+}
+.help-head,
+.help-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+  justify-content: space-between;
+}
+.help-options {
+  justify-content: start;
+}
+.help-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+}
+.bindings {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.4em 0.7em;
+}
+.bindings dd {
+  margin: 0;
 }
 .diag {
   position: absolute;
-  top: 56px;
-  right: 12px;
-  width: 300px;
-  padding: 10px 12px;
+  top: 4.1em;
+  right: 0.9em;
+  bottom: auto;
+  z-index: 1;
+  width: min(92vw, 24em);
+  max-height: calc(100dvh - 5em);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 0.75em 0.85em;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  pointer-events: auto;
+  font-size: 0.93em;
 }
 .diag h2 {
   margin: 0;
@@ -538,21 +792,17 @@ input:focus-visible {
   font-size: 12px;
   opacity: 0.85;
 }
-.credits-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / 45%);
-  display: grid;
-  place-items: center;
-  padding: 16px;
-}
 .credits {
-  width: min(760px, 100%);
-  max-height: min(80vh, 100%);
-  overflow-y: auto;
-  padding: 12px 16px;
-  background: #2b2117;
-  font-size: 13px;
+  box-sizing: border-box;
+  width: min(94vw, 37em);
+  max-height: min(80dvh, 37em);
+  overflow: auto;
+  padding: 0.85em;
+  color: var(--hud-ink);
+  background: #1c2831;
+}
+.credits::backdrop {
+  background: #050e16b8;
 }
 .credits-head {
   display: flex;
@@ -576,14 +826,8 @@ input:focus-visible {
   font-size: 12px;
   opacity: 0.85;
 }
-.keys {
+.diag .profile-status:empty {
   position: absolute;
-  left: 50%;
-  bottom: 8px;
-  transform: translateX(-50%);
-  padding: 4px 10px;
-  font-size: 12px;
-  white-space: nowrap;
 }
 .loading,
 .error {
@@ -595,16 +839,69 @@ input:focus-visible {
   background: rgb(0 0 0 / 70%);
   border-radius: 6px;
 }
+.loading:empty {
+  padding: 0;
+  background: none;
+}
 .error {
   color: #ffd7c2;
 }
-@media (max-width: 720px) {
-  .keys {
-    display: none;
+@media (max-width: 1020px) {
+  .bottom-hud {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'navigation minimap' 'helm helm';
+  }
+  .navigation {
+    grid-area: navigation;
   }
   .minimap {
-    width: 150px;
-    height: 150px;
+    grid-area: minimap;
+  }
+  .helm {
+    grid-area: helm;
+    justify-self: center;
+  }
+}
+@media (max-width: 720px) {
+  .hud {
+    font-size: calc(12px * var(--lab-ui-scale, 1));
+  }
+  .top-hud,
+  .bottom-hud {
+    left: 0.55em;
+    right: 0.55em;
+  }
+  .top-hud {
+    top: 0.55em;
+    grid-template-columns: minmax(0, 18em) auto;
+  }
+  .hud-actions kbd {
+    display: none;
+  }
+  .bottom-hud {
+    bottom: 0.55em;
+  }
+  .navigation {
+    --compass-size: min(6.6em, 22vw);
+    --compass-gap: 0.42em;
+  }
+  .minimap {
+    --map-size: min(9em, 28vw);
+  }
+  .helm {
+    justify-self: stretch;
+  }
+  .hud :deep(.helm-controls button) {
+    padding-inline: 0.2em;
+  }
+}
+@media (max-width: 360px) {
+  .navigation {
+    --compass-size: min(6.6em, 17vw);
+    padding-inline: 0.28em;
+  }
+  .minimap {
+    --map-size: min(9em, 25vw);
   }
 }
 </style>

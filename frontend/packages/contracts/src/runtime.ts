@@ -13,6 +13,7 @@ import type {
   ShipPose,
   ShipVisualSpec,
   Vec2,
+  Vec3,
   WaveSampler,
   WorldQuery,
 } from './model';
@@ -108,6 +109,8 @@ export interface WorldSystem extends LabSystem {
   readonly query: WorldQuery;
   readonly chart: ChartData;
   readonly shore: ShoreInfo | null;
+  /** Does the displaced terrain cross the segment from the camera to mean sea level? */
+  terrainOccludes(from: Vec3, to: Vec3): boolean;
   /** Suggested spawn point and heading for the player ship. */
   readonly spawn: { readonly pos: Vec2; readonly headingRad: number };
 }

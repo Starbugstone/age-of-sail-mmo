@@ -60,6 +60,39 @@ for (const sc of SCENARIOS) {
   });
 }
 
+for (const viewport of [
+  { width: 1280, height: 720 },
+  { width: 1920, height: 1080 },
+  { width: 390, height: 844 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+  test(`capture navigation HUD at ${size}`, async ({ page }) => {
+    await mkdir(OUT, { recursive: true });
+    const scenario = SCENARIOS.find((s) => s.id === 'medium-zoom')!;
+    await page.setViewportSize(viewport);
+    await openLab(page, viewport.width < 720 ? { ...scenario.params, orbit: 5 } : scenario.params);
+    await placeShip(page, scenario);
+    await lab(page, 'nextFrames', 4);
+    await expect(page.getByTestId('hud-waypoint')).toBeVisible();
+    await expect(page.getByTestId('world-waypoint')).toBeVisible();
+    const outsideViewport = await page
+      .locator('.tracker, .hud-actions, .navigation, .helm, .minimap')
+      .evaluateAll((panels) =>
+        panels.some((p) => {
+          const r = p.getBoundingClientRect();
+          return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight;
+        }),
+      );
+    expect(outsideViewport).toBe(false);
+    await page.screenshot({ path: path.join(OUT, `navigation-${size}.png`) });
+    if (viewport.width < 720) {
+      await page.getByRole('button', { name: 'Chart', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'Nautical chart' })).toBeVisible();
+      await page.screenshot({ path: path.join(OUT, `chart-${size}.png`) });
+    }
+  });
+}
+
 test('comparison sheets', async ({ page }) => {
   await mkdir(SHEETS, { recursive: true });
   const rows: Array<{ sc: CaptureScenario; meta: CaptureMeta | null }> = [];
@@ -96,6 +129,13 @@ async function placeShip(page: Page, sc: CaptureScenario): Promise<void> {
       z: a.start.z,
       headingDeg: (((a.headingDeg + sc.approach.headingOffsetDeg) % 360) + 360) % 360,
     });
+    if (sc.approach.markApproach) {
+      // Mark the approach in navigable water before the first shoal.
+      await lab(page, 'setWaypoint', {
+        x: a.start.x + (a.landfall.x - a.start.x) * 0.78,
+        z: a.start.z + (a.landfall.z - a.start.z) * 0.78,
+      });
+    }
   }
   if (sc.waypoint) {
     const p = await lab(page, 'pose');
