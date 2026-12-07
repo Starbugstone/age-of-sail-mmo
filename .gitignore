@@ -1,0 +1,24 @@
+# Local environment and secrets
+.docker/.env
+.env.local
+.env.*.local
+backend/.env.local*
+
+# PHP
+backend/vendor/
+backend/var/
+.phpunit.cache/
+.php-cs-fixer.cache
+
+# Node
+node_modules/
+dist/
+playwright-report/
+test-results/
+blob-report/
+
+# Assets and editors
+*.blend1
+.idea/
+.vscode/
+.DS_Store

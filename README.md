@@ -34,6 +34,8 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [API and data model](docs/api.md)
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)
+- [Maintainer decisions](docs/decisions.md)
+- [Local Docker environment](.docker/README.md)
 - [Coding agent guidance](AGENTS.md)
 
 ## Status
