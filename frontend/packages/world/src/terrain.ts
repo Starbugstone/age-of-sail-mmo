@@ -19,13 +19,14 @@ class TerrainPigment extends MaterialPluginBase {
     private readonly field: ElevationField,
     private readonly heights: RawTexture,
     private readonly biome: RawTexture,
+    private readonly shade: RawTexture,
     private readonly pigment: Texture,
   ) {
     super(mat, 'Coastal pigment', 301, {}, true, true);
   }
 
   override getSamplers(names: string[]) {
-    names.push('coastHeight', 'coastBiome', 'coastPigment');
+    names.push('coastHeight', 'coastBiome', 'coastPigment', 'coastShade');
   }
   override getUniforms() {
     return { ubo: [{ name: 'coastTransform', size: 4, type: 'vec4' }], vertex: 'uniform vec4 coastTransform;' };
@@ -41,13 +42,13 @@ class TerrainPigment extends MaterialPluginBase {
     );
     buffer.setTexture('coastHeight', this.heights);
     buffer.setTexture('coastBiome', this.biome);
+    buffer.setTexture('coastShade', this.shade);
     buffer.setTexture('coastPigment', this.pigment);
   }
   override getCustomCode(stage: string): Record<string, string> {
     if (stage === 'vertex')
       return {
-        CUSTOM_VERTEX_DEFINITIONS:
-          'uniform highp sampler2D coastHeight; uniform sampler2D coastBiome; varying vec2 coastMapUV;',
+        CUSTOM_VERTEX_DEFINITIONS: 'uniform highp sampler2D coastHeight; varying vec2 coastMapUV;',
         CUSTOM_VERTEX_UPDATE_POSITION: `
         vec2 coastXZ=positionUpdated.xz;
         #ifdef INSTANCES
@@ -55,15 +56,12 @@ class TerrainPigment extends MaterialPluginBase {
         #endif
         vec2 coastUV=(coastXZ-coastTransform.xy)*coastTransform.zw;
         positionUpdated.y=texture2D(coastHeight,coastUV).r;
-        vec4 biome=texture2D(coastBiome,coastUV);
         coastMapUV=coastUV;
-        vec2 slope=biome.rg*2.0-1.0;
-        normalUpdated=normalize(vec3(slope.x,sqrt(max(0.001,1.0-dot(slope,slope))),slope.y));
       `,
       };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS:
-        'uniform sampler2D coastPigment; uniform sampler2D coastBiome; varying vec2 coastMapUV;',
+        'uniform sampler2D coastPigment; uniform sampler2D coastBiome; uniform sampler2D coastShade; varying vec2 coastMapUV;',
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
         vec3 p=vPositionW;
         vec4 sheet=texture2D(coastBiome,coastMapUV);
@@ -89,13 +87,16 @@ class TerrainPigment extends MaterialPluginBase {
         float beach=sheet.b*smoothstep(.82,.99,n.y)*(1.0-smoothstep(4.0,24.0,p.y));
         albedo=mix(albedo,vec3(.855,.754,.564)*(.83+.25*ground.b),beach);
         float dry=smoothstep(.45,3.8,p.y+.8*(ground.g-.5));
+        vec2 posts=vec2(textureSize(coastBiome,0));
+        vec2 shadeUV=(coastMapUV*posts-.5)/(posts-1.);
+        albedo*=1.-.33*texture2D(coastShade,shadeUV).r;
         baseColor.rgb=albedo*mix(vec3(.39,.425,.43),vec3(1.),mix(dry,1.,.51*beach));
       `,
     };
   }
 }
 
-export function createTerrain(scene: Scene, f: ElevationField, base: string) {
+export function createTerrain(scene: Scene, f: ElevationField, base: string, canopy: Uint8Array) {
   const mode = scene.getEngine().getCaps().textureFloatLinearFiltering
     ? Texture.BILINEAR_SAMPLINGMODE
     : Texture.NEAREST_SAMPLINGMODE;
@@ -131,11 +132,21 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string) {
     false,
     Texture.BILINEAR_SAMPLINGMODE,
   );
-  for (const texture of [heights, biome]) texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+  const shade = RawTexture.CreateRTexture(
+    canopy,
+    f.width - 1,
+    f.height - 1,
+    scene,
+    false,
+    false,
+    Texture.BILINEAR_SAMPLINGMODE,
+    Constants.TEXTURETYPE_UNSIGNED_BYTE,
+  );
+  for (const texture of [heights, biome, shade]) texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
   const pigment = new Texture(base + 'earth.png', scene);
   const mat = new StandardMaterial('Limestone, maquis and sand', scene);
   mat.specularColor = Color3.Black();
-  new TerrainPigment(mat, f, heights, biome, pigment);
+  new TerrainPigment(mat, f, heights, biome, shade, pigment);
   const lods = [1, 4, 8].map((stride) => {
     const mesh = new Mesh(`Rock shelf 1:${stride}`, scene);
     const { positions, indices } = patchGeometry(f.region.cellsPerChunk, stride, f.spacing);
@@ -157,6 +168,7 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string) {
       mat.dispose();
       heights.dispose();
       biome.dispose();
+      shade.dispose();
       pigment.dispose();
     },
   };

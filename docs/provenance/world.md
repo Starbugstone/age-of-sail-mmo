@@ -14,7 +14,7 @@ Cala Velastra is a fictional Mediterranean archipelago. The 8 × 8 km square lea
 
 All scenery inputs originate in this repository. The project concept images guided the silhouettes and palette. The maintainer has not selected a reuse licence.
 
-From the repository root, install the pinned offline tools in a Python environment, then run:
+Run the generators from the repository root in a Python environment with the pinned tools.
 
 ```sh
 python -m pip install -r tools/world/requirements.txt
@@ -27,7 +27,7 @@ python tools/world/paint_surface.py
 
 ## Elevation, chart and shore texture
 
-The active region has 16 × 16 chunks of 500 m. Each tile contains 65 × 65 posts at 7.8125 m intervals, including both boundaries. The compressed archive uses gzip with a zero timestamp. Tiles run west to east, then south to north. Each tile stores all signed little-endian 16-bit heights in decimetres, followed by one byte per post containing sand in the high nibble and scrub in the low nibble. Shared edge posts are identical. The pure query reconstructs a 1025 × 1025 lattice and bilinearly interpolates four posts. Out-of-bounds queries clamp to the region edge. The sailing model separately enforces region bounds.
+The active region has 16 × 16 chunks of 500 m. Each tile contains 65 × 65 posts at 7.8125 m intervals, including both boundaries. The compressed archive uses gzip with a zero timestamp. Tiles run west to east, then south to north. Each tile stores all signed little-endian 16-bit heights in decimetres, followed by one byte per post containing sand in the high nibble and scrub in the low nibble. Shared edge posts are identical. The pure query reconstructs a 1025 × 1025 lattice and bilinearly interpolates four posts. Out-of-bounds queries clamp to the region edge. The lab checks bounds separately when accepting a requested spawn or teleport.
 
 The ocean receives that lattice as a 1025 × 1025 WebGL 2 R32F texture. Red contains metres above mean sea level. The closed bounds are x and z −4000 to +4000 m. Row zero is the **south** edge, with no Y inversion. For exact post-centred sampling, use `uv = ((xz - minXZ) / (maxXZ - minXZ) * (size - 1.) + .5) / size`, where `size = vec2(textureSize(elevation, 0))`. The texture clamps at its edges and uses linear filtering where the driver supports float-linear sampling. A consumer requiring bilinear samples on other WebGL 2 devices can mix four `texelFetch` values.
 
@@ -46,6 +46,6 @@ Only the selected region loads. Vite resolves manifest, contour and tile URLs by
 | Talus cluster | 348 / 68 | Up to 2, capped at 100 and 480 |
 | Four horizon ranges | 2880 total | 1 |
 
-Every terrain LOD retains all 65 posts per edge. A stitched triangle fan joins coarse interiors to that common rim. Props sit on the actual triangle plane of the selected LOD. Colour, biome and surface normals use world coordinates. The terrain and the horizon use the ocean agent’s scene lights and fog.
+Every terrain LOD retains all 65 posts per edge. A stitched triangle fan joins coarse interiors to that common rim. Props sit on the actual triangle plane of the selected LOD. A 1024 × 1024 R8 canopy and talus contact mask darkens the ground beneath the actual placements. Foliage and stone reuse the pigment sheet for needle clusters, strata and wet rock. Colour, biome and surface normals use world coordinates. The terrain and the horizon use the ocean agent’s scene lights and fog.
 
 On steady frames the selector checks the 62.5 m focus and camera cells, view sector and aspect ratio. When that selection or quality changes, it visits at most 361 tile addresses, rejects deep water and chunks outside a conservative horizontal camera wedge or 4 km viewing radius, and updates the existing instance buffers. The high preset uses full terrain inside 825 m of a chunk and medium terrain inside 2 km. High-detail vegetation ends at 230 m, with simplified instances thinned again at 800 and 1300 m, then culled at 2050 m. Medium and low multiply these detail distances and prop density by 0.79 and 0.56. Each tile allows at most 88 pine, 31 cypress, 350 macchia and 440 rock candidates before habitat rejection. Steady frames allocate no world objects, regenerate no geometry and issue no network requests. At most 12 scenery batches draw in a single camera pass.

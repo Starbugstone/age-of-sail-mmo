@@ -1,12 +1,14 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { InstanceBatch } from './batches';
 import { species, type ElevationField, type Species } from './field';
 
+import { LittoralPigment } from './propMaterial';
 import { patchSampler } from './patch';
 
 const limits = [
@@ -103,10 +105,37 @@ function populate(f: ElevationField, tile: number, samplers: ReturnType<typeof p
   return result;
 }
 
+/** Local ambient occlusion under the crowns and stone feet, baked once from actual placements. */
+function groundShade(f: ElevationField, stands: Placement[][]) {
+  const sizeX = f.width - 1,
+    sizeZ = f.height - 1;
+  const pixels = new Uint8Array(sizeX * sizeZ);
+  const canopy = [7.8, 3.8, 4.1, 4.5];
+  for (const stand of stands)
+    for (const p of stand) {
+      const u = (p.x - f.bounds.minX) / f.spacing - 0.5,
+        v = (p.z - f.bounds.minZ) / f.spacing - 0.5;
+      const r = (canopy[p.type]! * Math.max(p.sx, p.sz)) / f.spacing + 0.7;
+      for (let z = Math.max(0, Math.floor(v - r)); z <= Math.min(sizeZ - 1, v + r); z++) {
+        for (let x = Math.max(0, Math.floor(u - r)); x <= Math.min(sizeX - 1, u + r); x++) {
+          const w = Math.max(0, 1 - ((x - u) ** 2 + (z - v) ** 2) / (r * r));
+          const k = z * sizeX + x;
+          pixels[k] = Math.max(pixels[k]!, Math.round(255 * w * w));
+        }
+      }
+    }
+  return pixels;
+}
+
 export async function createScatter(scene: Scene, f: ElevationField, base: string) {
   const container = await LoadAssetContainerAsync(base + 'littoral.glb', scene);
   const mat = new StandardMaterial('Coastal foliage and talus', scene);
   mat.specularColor = Color3.Black();
+  const rock = new StandardMaterial('Weathered talus', scene);
+  rock.specularColor = Color3.Black();
+  const pigment = new Texture(base + 'earth.png', scene);
+  new LittoralPigment(mat, pigment, false);
+  new LittoralPigment(rock, pigment, true);
   const batches: InstanceBatch[][] = [];
   for (let type = 0; type < species.length; type++) {
     const name: Species = species[type]!;
@@ -115,7 +144,7 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
       const mesh = container.meshes.find((m) => m.name === `${name}-${lod}`);
       if (!(mesh instanceof Mesh)) throw new Error(`Missing littoral mesh ${name}-${lod}`);
       mesh.parent = null;
-      mesh.material = mat;
+      mesh.material = name === 'talus' ? rock : mat;
       // glTF stores linear pigments. StandardMaterial's vertex tint is in display space.
       const colours = mesh.getVerticesData(VertexBuffer.ColorKind);
       if (colours) {
@@ -131,6 +160,7 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
   const stands = Array.from({ length: f.tileMax.length }, (_, tile) => populate(f, tile, samplers));
   return {
     batches,
+    shade: groundShade(f, stands),
     select(tile: number, x: number, z: number, detail: number, terrainLod: number) {
       const stand = stands[tile]!;
       const near = detail * 230,
@@ -149,6 +179,8 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
     dispose() {
       container.dispose();
       mat.dispose();
+      rock.dispose();
+      pigment.dispose();
     },
   };
 }

@@ -15,7 +15,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
   const { field, chart } = await loadRegion(options.regionId);
   const base = options.assetBaseUrl + 'world/';
   const props = await createScatter(scene, field, base);
-  const terrain = createTerrain(scene, field, base);
+  const terrain = createTerrain(scene, field, base, props.shade);
   const disposeHorizon = createHorizon(scene, field.region);
   const batches = [...terrain.lods, ...props.batches.flat()];
   const { chunkSize: size } = field.region;
