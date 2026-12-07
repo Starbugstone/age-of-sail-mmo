@@ -148,6 +148,22 @@ export class WakeField {
     }
     this.texture.update(this.pixels);
   }
+  /** Read-only diagnostics for the lab's verification hook: live history samples of one source
+   * (or all) at time t and the oldest one's age. Allocates one small object; not for per-frame use. */
+  stats(t: number, source?: WakeSource): { samples: number; oldestAgeSec: number | null } {
+    let samples = 0,
+      oldest: number | null = null;
+    for (const tr of this.tracks) {
+      if (source && tr.source !== source) continue;
+      for (let i = 0; i < COUNT; i++) {
+        const age = t - tr.birth[i]!;
+        if (age < 0 || age > LIFETIME) continue;
+        samples++;
+        oldest = Math.max(oldest ?? 0, age);
+      }
+    }
+    return { samples, oldestAgeSec: oldest };
+  }
   dispose() {
     this.texture.dispose();
     this.tracks.length = 0;

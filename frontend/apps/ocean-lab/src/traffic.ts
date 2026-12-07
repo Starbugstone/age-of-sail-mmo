@@ -5,6 +5,7 @@
  */
 import type { Scene } from '@babylonjs/core/scene';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { msToKnots } from '@aos/contracts';
 import type {
   FrameContext,
   SeaStateId,
@@ -30,6 +31,7 @@ import {
 } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
 import { bestUpwindAngle, steerToWaypoint } from './autopilot';
+import { inspectShipVisual, type TrafficInspection } from './inspect';
 
 export interface TrafficShipInfo {
   readonly heaveM: number;
@@ -257,6 +259,22 @@ export class TrafficFleet {
         heaveM: v.visual.root.position.y,
         draftM: currentDraft(v.hull, this.loadFraction),
         speedMs: m.speedMs,
+      };
+    });
+  }
+
+  /** Read-only test inspection (control.inspect()). */
+  inspect(): TrafficInspection[] {
+    return this.vessels.map((v) => {
+      const m = v.sim.current();
+      return {
+        id: v.id,
+        x: m.pos.x,
+        z: m.pos.z,
+        speedKn: msToKnots(m.speedMs),
+        grounded: m.grounded,
+        elevationM: this.world.elevationAt(m.pos.x, m.pos.z),
+        ...inspectShipVisual(v.visual.root),
       };
     });
   }

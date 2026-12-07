@@ -8,7 +8,7 @@ error. Both pass on the fixed code.
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | Open `/?quality=low&zoom=0.6&orbit=20&hour=6.5&sea=rough&windFrom=270&windKn=18&x=-300&z=-1800&heading=90&sails=full&load=0.8&reducedMotion=1&t=123&paused=1&diag=1&zoomz=3&windKnots=x` | `__aosLab.ready`; state, `control.pose()` and `control.camera()` reflect every value |
+| 1 | Open `/?quality=low&zoom=0.6&orbit=20&hour=6.5&sea=rough&windFrom=270&windKn=18&x=-300&z=-1800&heading=90&sails=full&load=0.8&reducedMotion=1&t=123&paused=1&diag=1&zoomz=3&windKnots=x` | `__aosLab.ready`; state, `control.pose()` and `control.camera()` reflect every value; `__aosLab.traffic` is not empty (NPC traffic spawned) |
 | 2 | Read diagnostics | "URL: unknown parameter "zoomz"" shown; console warning, no console error |
 | 3 | `control.nextFrames(10)` | `simTimeSec` still 123 (paused clock) |
 | 4 | `control.setZoom(2)` | throws `RangeError` |

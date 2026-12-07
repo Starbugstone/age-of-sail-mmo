@@ -7,7 +7,8 @@
 #   LAB_PORT              env value, else the port this project already publishes, else 5174 for
 #                         "aos", else the first free port in 5181-5199
 # Windows (Docker Desktop host) reserves some TCP ranges; on this machine 7598-7878 and 7979-8478
-# among others (`netsh.exe int ipv4 show excludedportrange protocol=tcp`). 5174-5199 is clear.
+# among others (`netsh.exe int ipv4 show excludedportrange protocol=tcp`; the list can change after
+# a reboot or a Windows update). lab-up.sh refuses a reserved LAB_PORT; auto-selection skips them.
 
 set -euo pipefail
 
@@ -34,6 +35,22 @@ port_in_use() {
   return 1
 }
 
+# True when Windows (Docker Desktop's host under WSL2) excludes this TCP port: Docker then fails
+# to bind it. Reads the live list from netsh.exe (any locale: lines of two port numbers); no-op
+# where netsh.exe is absent (plain Linux, CI).
+windows_reserved_port() {
+  local p=$1
+  command -v netsh.exe >/dev/null 2>&1 || return 1
+  netsh.exe int ipv4 show excludedportrange protocol=tcp 2>/dev/null | tr -d '\r' |
+    awk -v p="$p" '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && p >= $1 && p <= $2 { found = 1 } END { exit !found }'
+}
+
+# True when package-lock.json changed after the last install (e.g. a merge added a dependency).
+node_modules_stale() {
+  [ -f frontend/node_modules/.package-lock.json ] || return 0
+  [ frontend/package-lock.json -nt frontend/node_modules/.package-lock.json ]
+}
+
 if [ -z "${LAB_PORT:-}" ]; then
   published=""
   if [ -f .docker/.env ]; then
@@ -45,7 +62,7 @@ if [ -z "${LAB_PORT:-}" ]; then
     LAB_PORT=5174
   else
     for p in $(seq 5181 5199); do
-      if ! port_in_use "$p"; then LAB_PORT=$p; break; fi
+      if ! port_in_use "$p" && ! windows_reserved_port "$p"; then LAB_PORT=$p; break; fi
     done
   fi
   [ -n "${LAB_PORT:-}" ] || { echo "no free lab port in 5181-5199; set LAB_PORT" >&2; exit 1; }
