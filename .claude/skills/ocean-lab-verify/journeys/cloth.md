@@ -4,7 +4,8 @@
 **Source:** `packages/ships/src/cloth.ts` (`trimCloth`: per-hull trim history on the simulation
 clock; `clothWeights`: Gather, Pressure, Backwind, LuffSin/Cos, FlagDroop, FlagWave/Return) and
 `packages/ships/src/index.ts` (`updateRig`). Unit side: `packages/ships/src/cloth.test.ts`.
-**Calibration:** CALIBRATION_CLOTH
+**Calibration (2026-12-07, after the merge):** with furled sails given a gather target of 0 in
+`trimCloth`, step 2 failed ("furled sails gather", Gather 3.7e-7). Passes on the real code.
 
 | # | Action | Expected |
 | --- | --- | --- |

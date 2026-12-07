@@ -10,7 +10,9 @@ Everything runs in Docker from the checkout you are in; no host Node needed. Scr
 Rules from `AGENTS.md` still apply. Playwright runs headless Chromium with software WebGL
 (SwiftShader): its frame times, long-frame counts and soak timings are never performance evidence,
 only correctness and leak signals. Frame-time evidence comes from the
-[real-hardware recipe](journeys/profile-real-hardware.md).
+[real-hardware recipe](journeys/profile-real-hardware.md). At 2–4 fps, anything that integrates
+rendered frames over real time (camera smoothing, particles) samples too little motion to compare
+two short windows; prove it with a unit test driving the class directly (`cameraRig.test.ts`).
 
 ## Start, check, stop
 
@@ -64,7 +66,7 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 | Cargo load on the player: draft, heave, speed, turning (sailing-model, ocean) | [cargo-load](journeys/cargo-load.md) | laden vs empty from the same start: draft +0.5 m, mean heave > 0.5 m lower, < 97 % speed, < 95 % turn; `diag-load` slider | `packages/sailing-model/src/model.ts`, `packages/ocean/src/buoyancy.ts` |
 | NPC traffic (app, ships) | [traffic](journeys/traffic.md) | 4 vessels, each deeper than its own draft and never grounded over 180 stepped seconds; drawn within 6 km only; each moves > 100 m | `apps/ocean-lab/src/traffic.ts` |
 | Sail and flag cloth (ships) | [cloth](journeys/cloth.md) | `inspect().ship.cloth`: full sail drawn and pressed, furled gathered, flag streams in wind and droops in a calm | `packages/ships/src/cloth.ts`, `index.ts` (`updateRig`) |
-| Reduced motion: camera, particles, cloth (app, ocean, ships) | [reduced-motion](journeys/reduced-motion.md) | OS preference, URL override and diagnostics toggle reach the rig and HUD; rain and spray off; player and NPC cloth stop cycling; camera heave follow < 50 % of normal | `apps/ocean-lab/src/cameraRig.ts`, `packages/ocean/src/particles.ts`, `packages/ships/src/cloth.ts` |
+| Reduced motion: camera, particles, cloth (app, ocean, ships) | [reduced-motion](journeys/reduced-motion.md) | OS preference, URL override and diagnostics toggle reach the rig and HUD; rain and spray off; player and NPC cyclic cloth morphs stop; camera heave follow < 50 % of normal (Vitest `cameraRig.test.ts`) | `apps/ocean-lab/src/cameraRig.ts`, `packages/ocean/src/particles.ts`, `packages/ships/src/cloth.ts` |
 | Quality presets keep motion identical (all) | [quality-determinism](journeys/quality-determinism.md) | same pose after the same stepped time under low / high→medium / medium→high; render width differs | `apps/ocean-lab/src/lab.ts` (`applyQuality`) |
 | Weather and time of day controls (ocean) | [weather-time](journeys/weather-time.md) | diagnostics controls change state; night darker than noon; storm image differs from calm | `packages/ocean/src/sky.ts` |
 | Weather transitions, rain, storm (ocean) | [weather-transition](journeys/weather-transition.md) | `inspect().weather` blends over 14 s of lab time; interrupted blend starts from the mix; storm: preset Hs and visibility, rain on; paused change is immediate | `packages/ocean/src/weather.ts` (`MarineClimate`), `shared/data/ocean/weather.json` |
@@ -135,8 +137,8 @@ grounding, depth, visibility, LOD and cloth. It reads `@aos/ocean`'s lab-only
 - `step()` advances the player, NPC traffic (`traffic.step` is inside the fixed simulation step),
   waves, weather blends, wakes and the sky, **not** the camera's heave smoothing, particle
   animation or cloth trim: those run on rendered frames. Cloth reads the simulation clock, so one
-  frame after a `step()` is enough (`nextFrames(1)`); for the camera and particles, `resume()`,
-  wait in real time, `pause()`.
+  frame after a `step()` is enough (`nextFrames(1)`). Particles are on/off checks
+  (`inspect().effects`); the camera's smoothing is a unit test (see the SwiftShader note above).
 - `setEnvironment` while **paused applies at once**; while running it blends over 14 s of lab time.
   To test a blend from a paused lab, run `resume`, `setEnvironment`, `pause` inside one
   `page.evaluate` (no frame renders in between), then `step`.

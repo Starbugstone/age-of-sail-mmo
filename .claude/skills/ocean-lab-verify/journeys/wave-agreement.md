@@ -8,7 +8,8 @@ docs/provenance/ocean.md). The skill only wraps it; change the probe, not a copy
 shader and `Spectrum.sample` on the CPU, both evaluating `dot(k, undisplaced XZ) − ω·t + phase`, with
 finite-depth phase from the `PhaseAtlas` (`dispersion.ts`) and the same shoaling/breaker scale. Long
 clocks upload `shaderTime(t)` and `shaderK` (whole 1024 s intervals folded in double precision).
-**Calibration:** CALIBRATION_WAVES
+**Calibration (2026-12-07):** with 0.05 s added to `waveSeconds` in the GLSL phase only, the probe
+failed (max height error 0.229 m, normal 0.075). Clean run: 0.0004 m and 0.0002, about 9 s.
 
 | # | What the probe does | Expected |
 | --- | --- | --- |

@@ -8,7 +8,8 @@ coasters) at every preset; drawn only within 6 km of the camera focus; the same 
 autopilot and fixed step as the player (`traffic.step` runs inside the lab's simulation step, so
 `control.step()` moves traffic too); hull contact through `resolveFleet`; cargo from `trafficLoad`
 (default 0.6).
-**Calibration:** CALIBRATION_TRAFFIC
+**Calibration (2026-12-07, after the merge):** with `VISIBLE_RANGE_M` set to 600, step 1 failed
+("three-mast-trader-0 drawn only within 6 km of the camera focus"). Passes on the real code.
 
 | # | Action | Expected |
 | --- | --- | --- |

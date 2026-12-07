@@ -29,7 +29,11 @@ async function atomically(page: Page, calls: ReadonlyArray<readonly [string, ...
   );
 }
 
-/** Largest swing of any cloth morph weight across samples taken after each simulated step and frame. */
+/** Morphs that cycle with time (luffing and the flag's ripple); reduced motion must zero them. The
+ * others (Gather, Pressure, Backwind, FlagDroop) follow the real sail plan and apparent wind. */
+const CYCLIC_CLOTH = ['LuffSin', 'LuffCos', 'FlagWave', 'FlagReturn'] as const;
+
+/** Largest range of any cyclic cloth morph over 2 s of stepped time, one frame per sample. */
 async function clothSwing(page: Page, pick: (i: Awaited<ReturnType<typeof inspect>>) => Record<string, number>) {
   const samples: Record<string, number>[] = [];
   for (let i = 0; i < 8; i++) {
@@ -38,7 +42,7 @@ async function clothSwing(page: Page, pick: (i: Awaited<ReturnType<typeof inspec
     samples.push(pick(await inspect(page)));
   }
   let swing = 0;
-  for (const name of Object.keys(samples[0]!)) {
+  for (const name of CYCLIC_CLOTH) {
     const values = samples.map((s) => s[name] ?? 0);
     swing = Math.max(swing, Math.max(...values) - Math.min(...values));
   }
@@ -270,7 +274,7 @@ test('wakes: the hull leaves a wake that persists, is bounded and fades after it
   expect((await inspect(page)).wake.samples, 'and has faded 25 s later').toBe(0);
 });
 
-test('reduced motion: rain, spray, flag and sail flutter and camera heave all calm down', async ({ page }) => {
+test('reduced motion: rain, spray, flag and sail flutter calm down', async ({ page }) => {
   await openLab(page, { paused: 1, quality: 'medium', sea: 'storm', windKn: 30, reducedMotion: 0, zoom: 0.1 });
   const spawn = await lab(page, 'resetShip');
   await lab(page, 'setHelm', { sails: 'reefed', rudder: 0 });
@@ -295,26 +299,8 @@ test('reduced motion: rain, spray, flag and sail flutter and camera heave all ca
   });
   expect(reducedSwing, 'no cyclic flag or sail flutter').toBeLessThan(0.02);
 
-  // Camera: heave follow is damped (real time; the rig integrates rendered frames, not control.step).
-  const heaveRange = async (on: boolean): Promise<number> => {
-    await lab(page, 'setReducedMotion', on);
-    await lab(page, 'resume');
-    const ys: number[] = [];
-    for (let i = 0; i < 16; i++) {
-      await page.waitForTimeout(400);
-      ys.push((await lab(page, 'camera')).targetY);
-    }
-    await lab(page, 'pause');
-    return Math.max(...ys) - Math.min(...ys);
-  };
-  const camNormal = await heaveRange(false);
-  const camReduced = await heaveRange(true);
-  test.info().annotations.push({
-    type: 'camera target y range',
-    description: `normal ${camNormal.toFixed(3)} m, reduced ${camReduced.toFixed(3)} m`,
-  });
-  expect(camNormal).toBeGreaterThan(0.05);
-  expect(camReduced, 'camera follows heave far less').toBeLessThan(camNormal * 0.5);
+  // Camera heave follow is checked in apps/ocean-lab/src/cameraRig.test.ts: the rig integrates
+  // rendered frames, and at SwiftShader's 2–4 fps a real-time window samples too little swell.
 });
 
 test('reduced motion: NPC traffic sails and flags stop fluttering', async ({ page }) => {

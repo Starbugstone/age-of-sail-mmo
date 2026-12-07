@@ -3,7 +3,9 @@
 **Run:** `$S/webgl-probe.sh` (step 2 of the [wave-agreement probe](wave-agreement.md)).
 **Relies on:** Babylon's built-in context restore (the engine is created without
 `doNotHandleContextLost`); the lab adds no handler of its own.
-**Calibration:** CALIBRATION_CONTEXT
+**Calibration (2026-12-07):** with `doNotHandleContextLost: true` on the lab engine, the context
+is never restored and `webgl.js` waits for ever; `webgl-probe.sh` stops it after `PROBE_TIMEOUT`
+(default 240 s) with "FAIL webgl probe gave no result" and exit 124. Passes on the real code.
 
 | # | Action | Expected |
 | --- | --- | --- |
