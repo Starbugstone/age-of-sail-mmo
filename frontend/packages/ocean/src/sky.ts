@@ -15,9 +15,9 @@ uniform vec3 sunDir, moonDir;
 uniform float day,dusk,overcast,cover;
 uniform sampler2D clouds;
 vec3 horizon(vec3 d){
-  float west=pow(max(0.,dot(d,sunDir)),3.);
-  vec3 daySky=mix(vec3(.57,.72,.84),vec3(.81,.57,.53),dusk);
-  daySky=mix(daySky,vec3(1.,.72,.38),west*dusk);
+  float west=pow(max(0.,dot(d,sunDir)),10.);
+  float afterglow=smoothstep(.70,.94,dusk); vec3 daySky=mix(vec3(.57,.72,.86),vec3(.82,.56,.52),afterglow);
+  daySky=mix(daySky,vec3(1.,.69,.34),west*dusk);
   return mix(mix(vec3(.14,.20,.29),daySky,day),mix(vec3(.10,.14,.19),vec3(.40,.46,.51),day),overcast);
 }
 vec3 cloudSample(vec2 uv) {
@@ -34,14 +34,14 @@ vec3 skyColor(vec3 d, bool reflectSky){
   vec2 uv=vec2(atan(d.x,d.z)*.15915494,asin(elevation)*.63661977);
   uv.x+=seconds*.000035;
   vec3 baked=cloudSample(uv);
-  float cloud=smoothstep(.72-cover*.84,1.02-cover*.39,baked.r)*mix(.53,1.,cover);
+  float bank=cloudSample(vec2(uv.x+.31,.085+uv.y*.65)).r; float cloud=smoothstep(.72-cover*.84,1.02-cover*.39,baked.r)*mix(.53,1.,cover)*mix(.48+.52*bank,1.,overcast);
   float veil=overcast*.87;
   float sunCos=max(0.,dot(d,sunDir)), moonCos=max(0.,dot(d,moonDir));
-  vec3 zenith=mix(vec3(.023,.055,.116),mix(vec3(.17,.39,.66),vec3(.24,.31,.52),dusk),day);
-  vec3 air=mix(horizon(d),zenith,1.-exp(-elevation*8.6));
+  vec3 zenith=mix(vec3(.023,.055,.116),mix(vec3(.135,.35,.67),vec3(.24,.29,.49),smoothstep(.72,.95,dusk)),day);
+  vec3 air=mix(horizon(d),zenith,1.-exp(-elevation*11.));
   air+=day*pow(sunCos,24.)*mix(vec3(.12,.12,.08),vec3(.55,.21,.005),dusk)*(1.-veil);
-  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.38,.47,.59),vec3(.38,.30,.40),dusk),day);
-  vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(.98,.96,.88),vec3(1.,.72,.44),dusk),day);
+  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.35,.43,.58),vec3(.39,.30,.42),dusk),day);
+  vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.,.94,.85),vec3(1.,.70,.47),dusk),day);
   float light=clamp(mix(baked.b,baked.g,dusk)/max(.025,baked.r),0.,1.);
   vec3 cloudColor=mix(under,lit,pow(light,.42));
   cloudColor=mix(horizon(d),cloudColor,smoothstep(.005,.09,elevation)*.81+.19);
