@@ -101,7 +101,7 @@ export interface TrafficOptions {
 }
 
 /** Vessel types to spawn; a missing hull definition falls back to the hero hull's tuning. */
-const FLEET: readonly string[] = ['three-master', 'coastal-sloop', 'coastal-sloop', 'three-master'];
+const FLEET: readonly string[] = ['three-mast-trader', 'lateen-coaster', 'lateen-coaster', 'three-mast-trader'];
 
 export class TrafficFleet {
   private readonly vessels: Vessel[] = [];
