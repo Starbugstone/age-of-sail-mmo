@@ -1,7 +1,7 @@
 /**
  * Portable horizontal sailing model. Pure TypeScript: no Babylon, DOM or wall clock.
  * Written so it can be ported line-for-line to PHP for server-side validation.
- * Owner: sea & physics. Baseline implementation; tune against the art/sailing doc.
+ * The true-wind polar and displacement belong to the hull definition.
  */
 import {
   angleDelta,
@@ -11,11 +11,15 @@ import {
   type HelmInput,
   type HullDefinition,
   type ShipMotionState,
+  type SeaStateId,
   type WindState,
   type WorldQuery,
 } from '@aos/contracts';
 
+import weather from '@shared/data/ocean/weather.json';
+
 export interface SailingConditions {
+  readonly seaState?: SeaStateId;
   readonly hull: HullDefinition;
   readonly wind: WindState;
   /** 0 = empty, 1 = full cargo. */
@@ -59,18 +63,24 @@ export function stepShip(
   const { hull, wind } = cond;
   const load = clamp(cond.loadFraction, 0, 1);
   const twa = trueWindAngle(state.headingRad, wind);
-  const fill = polarFactor(hull, twa) > 0 ? SAIL_POWER[input.sails] : 0;
+  const polar = polarFactor(hull, twa);
+  const area = SAIL_POWER[input.sails];
+  const fillTarget = area * clamp(polar / 0.22, 0, 1);
+  const fill = state.sailFill + (fillTarget - state.sailFill) * -Math.expm1(-dtSec / 1.8);
+  const massRatio = 1 + (load * hull.cargoCapacityKg) / hull.massEmptyKg;
+  const gale = clamp((wind.speedMs - 12) / 10, 0, 1);
+  const efficiency = input.sails === 'full' ? 1 - 0.48 * gale : 1 - 0.12 * gale;
 
   // Target speed from polar, sail plan and cargo. Heavier ships are a little slower and much lazier.
-  const target = Math.min(
-    hull.maxSpeedMs,
-    polarFactor(hull, twa) * wind.speedMs * SAIL_POWER[input.sails] * (1 - 0.12 * load),
-  );
-  const tau = hull.accelTimeSec * (1 + 0.6 * load) * (target < state.speedMs ? 0.7 : 1);
+  const seaSpeed = weather.passageSpeedFactor[cond.seaState ?? 'breeze'];
+  const target =
+    seaSpeed *
+    Math.min(hull.maxSpeedMs * efficiency, (polar * wind.speedMs * area * efficiency) / Math.pow(massRatio, 0.22));
+  const tau = hull.accelTimeSec * massRatio * (target < state.speedMs ? 1.2 : 1);
   let speed = state.speedMs + (target - state.speedMs) * (1 - Math.exp(-dtSec / tau));
 
   // Rudder authority grows with speed; a little steerage way remains when nearly stopped.
-  const authority = clamp(0.15 + speed / (0.35 * hull.maxSpeedMs), 0, 1);
+  const authority = clamp((state.grounded ? 0.16 : 0.04) + speed / (0.49 * hull.maxSpeedMs), 0, 1);
   const yawTarget = (clamp(input.rudder, -1, 1) * hull.maxYawRateRadS * authority) / (1 + 0.4 * load);
   const maxDeltaYaw = (hull.yawAccelRadS2 / (1 + 0.5 * load)) * dtSec;
   const yawRate = state.yawRateRadS + clamp(yawTarget - state.yawRateRadS, -maxDeltaYaw, maxDeltaYaw);

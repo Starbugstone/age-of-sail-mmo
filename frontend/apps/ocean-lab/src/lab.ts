@@ -122,12 +122,13 @@ export async function startLab(
   const environment = createEnvironment(scene, { initial: state.environment });
   const ocean = createOcean(scene, { environment });
   const world = await createWorld(scene, { regionId: REGION_ID, quality: state.quality, assetBaseUrl });
-  ocean.setShore(world.shore);
+  if (world.shore) ocean.setShore(world.shore);
+  else ocean.setFallbackShore(world.query);
   const ship = await loadShip(scene, { id: HULL_ID, quality: state.quality, assetBaseUrl });
-  const buoyancy = createBuoyancy(ship.spec, ocean.sampler);
   const hull = HULLS[HULL_ID];
   if (!hull) throw new Error(`Unknown hull ${HULL_ID}`);
 
+  const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull.draftLoadedM - hull.draftEmptyM);
   const draftM = (): number => currentDraft(hull, state.loadFraction);
   const navigable = (p: Vec2): boolean => {
     const b = world.query.bounds;
@@ -162,10 +163,11 @@ export async function startLab(
   let rudderOverride: number | null = null;
   let autopilotInfo: LabState['ship']['autopilot'] = null;
 
+  let wakeMotion = initial;
   const unregisterWake = ocean.addWakeSource({
-    position: () => sim.current().pos,
-    headingRad: () => sim.current().headingRad,
-    speedMs: () => sim.current().speedMs,
+    position: () => wakeMotion.pos,
+    headingRad: () => wakeMotion.headingRad,
+    speedMs: () => wakeMotion.speedMs,
     lengthM: ship.spec.lengthM,
     beamM: ship.spec.beamM,
   });
@@ -214,10 +216,12 @@ export async function startLab(
     sim.advance(
       dtSec,
       { rudder, sails: helm.sails },
-      { hull, wind: env.wind, loadFraction: state.loadFraction, world: world.query },
+      { hull, wind: env.wind, seaState: env.seaState, loadFraction: state.loadFraction, world: world.query },
     );
     timeSec += dtSec;
     const motion = sim.current();
+    wakeMotion = motion;
+    ocean.advance(timeSec);
     const apparent = apparentWind(env.wind, motion.headingRad, motion.speedMs);
     return buoyancy.step(dtSec, timeSec, {
       pos: motion.pos,
@@ -266,7 +270,13 @@ export async function startLab(
     ship.applyPose(pose);
     rig.update(dtSec, motion.pos.x, motion.pos.z, motion.headingRad, pose.heaveM);
 
-    const ctx: FrameContext = { dtSec, timeSec, camera: rig.camera, focus: rig.focus };
+    const ctx: FrameContext = {
+      dtSec,
+      timeSec,
+      camera: rig.camera,
+      focus: rig.focus,
+      reducedMotion: state.reducedMotion,
+    };
     ship.updateRig(ctx, {
       apparentWindRelRad: apparent.relRad,
       apparentWindSpeedMs: apparent.speedMs,
@@ -299,7 +309,7 @@ export async function startLab(
   const handle: LabHandle = {
     setEnvironment(patch) {
       const next = { ...environment.environment, ...patch };
-      environment.setEnvironment(next);
+      environment.setEnvironment(next, state.sim.paused);
       ocean.setEnvironment(next);
       state.environment = next;
     },
@@ -325,6 +335,7 @@ export async function startLab(
       sim.reset(spawnState());
       helm.sails = 'reefed';
       buoyancy.reset();
+      ocean.resetWakes();
       waypoint = null;
       rig.snap();
       refreshHud();
@@ -353,6 +364,7 @@ export async function startLab(
         grounded: false,
       });
       buoyancy.reset();
+      ocean.resetWakes();
       rig.snap();
       refreshHud();
     },
