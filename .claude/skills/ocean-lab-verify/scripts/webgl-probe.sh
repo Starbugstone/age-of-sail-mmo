@@ -18,7 +18,7 @@ case "$probe" in
   *) echo "unknown probe '$probe' (webgl, windAssist)" >&2; exit 2 ;;
 esac
 if [ ! -f .docker/.env ] || [ -z "$("${DC[@]}" --profile lab ps -q --status running ocean-lab 2>/dev/null)" ]; then
-  "$(dirname "${BASH_SOURCE[0]}")/lab-up.sh"
+  "$SCRIPTS/lab-up.sh"
   [ "$LAB_PORT_AUTO" != 1 ] || resolve_lab_port
 fi
 echo "project $COMPOSE_PROJECT_NAME · port $LAB_PORT · $probe probe · $ROOT @ $(git rev-parse --short HEAD)"

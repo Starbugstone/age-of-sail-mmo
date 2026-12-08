@@ -3,7 +3,7 @@
 # open with an image reader. Usage: captures.sh [playwright args...]   e.g. captures.sh -g 'night|storm|sheets'
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 status=0
-"$(dirname "${BASH_SOURCE[0]}")/run.sh" capture "$@" || status=$?
+"$SCRIPTS/run.sh" capture "$@" || status=$?
 out="$ROOT/frontend/lab-captures"
 if [ -d "$out/sheets" ]; then
   echo

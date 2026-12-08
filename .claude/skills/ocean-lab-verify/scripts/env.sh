@@ -12,7 +12,9 @@
 
 set -euo pipefail
 
-ROOT=$(git -C "${BASH_SOURCE[0]%/*}" rev-parse --show-toplevel)
+# Absolute, because the cd below breaks the relative paths callers were started with.
+SCRIPTS=$(cd "${BASH_SOURCE[0]%/*}" && pwd)
+ROOT=$(git -C "$SCRIPTS" rev-parse --show-toplevel)
 cd "$ROOT"
 
 if [ -z "${COMPOSE_PROJECT_NAME:-}" ]; then
@@ -90,3 +92,4 @@ if [ -z "${LAB_PORT:-}" ]; then LAB_PORT_AUTO=1; fi
 LAB_PORT_AUTO=${LAB_PORT_AUTO:-}
 if [ "$LAB_PORT_AUTO" = 1 ]; then resolve_lab_port; fi
 export LAB_PORT LAB_PORT_AUTO
+
