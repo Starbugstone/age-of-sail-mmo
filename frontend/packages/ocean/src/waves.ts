@@ -4,11 +4,58 @@ import definition from '@shared/data/ocean/spectrum.json';
 import { SurfaceFootprint, gridGLSL } from './grid';
 import { type PhaseAtlas, phaseGLSL, shoaling } from './dispersion';
 
+// Second harmonic in quadrature makes the front steeper than the back without a new trig evaluation.
+const peak = 0.29,
+  lean = 0.24;
+const normalise = 1 / Math.sqrt(1 + (peak * peak + lean * lean) / 4);
+const fundamentalFade = [0.65, 1.55] as const;
+const harmonicFade = [0.55, 1.35] as const;
+function resolvedBand(radians: number, [start, end]: readonly [number, number]) {
+  const u = Math.min(1, Math.max(0, (radians - start) / (end - start)));
+  return 1 - u * u * (3 - 2 * u);
+}
+export const windElevation = (s: number, c: number, harmonic = 1) =>
+  normalise * (s + harmonic * (peak * (s * s - 0.5) - lean * s * c));
+const windTangent = (s: number, c: number, harmonic: number) =>
+  normalise * (c + harmonic * (2 * peak * s * c - lean * (c * c - s * s)));
+// Two broad crossing groups bend the four long swell fronts. Their analytic phase
+// gradients enter the same refraction and fold bounds as the bathymetric phase.
+const groupX = [0.029, -0.011] as const;
+const groupZ = [0.013, 0.023] as const;
+const groupFrequency = [0.055, 0.042] as const;
+const groupBendX = [12, 6] as const;
+const groupBendZ = [-8, 13] as const;
+const groups = [0, 1] as const;
+export class SwellSpread {
+  x = 0;
+  z = 0;
+  xx = 0;
+  xz = 0;
+  zx = 0;
+  zz = 0;
+  set(x: number, z: number, t: number) {
+    this.x = this.z = this.xx = this.xz = this.zx = this.zz = 0;
+    for (const i of groups) {
+      const phase = groupX[i] * x + groupZ[i] * z - groupFrequency[i] * t;
+      const sine = Math.sin(phase),
+        cosine = Math.cos(phase);
+      this.x += groupBendX[i] * sine;
+      this.z += groupBendZ[i] * sine;
+      this.xx += groupBendX[i] * cosine * groupX[i];
+      this.xz += groupBendX[i] * cosine * groupZ[i];
+      this.zx += groupBendZ[i] * cosine * groupX[i];
+      this.zz += groupBendZ[i] * cosine * groupZ[i];
+    }
+    return this;
+  }
+}
 export const WAVE_COUNT = definition.bands.length;
-// A one-second-old crest at the same parcel, using angle addition with the current sine/cosine.
+// Two past crest passages, backtracked by the drift of spent foam at the surface.
 const foamLag = definition.bands.map(({ lengthM }) => {
-  const angle = Math.sqrt((definition.gravityMs2 * TAU) / lengthM);
-  return `vec2(${Math.cos(angle).toFixed(8)},${Math.sin(angle).toFixed(8)})`;
+  const k = TAU / lengthM,
+    omega = Math.sqrt(definition.gravityMs2 * k) - 0.55 * k;
+  const phases = [1.65, 3.9].flatMap((age) => [Math.cos(age * omega), Math.sin(age * omega)]);
+  return `vec4(${phases.map((v) => v.toFixed(8)).join(',')})`;
 });
 // vec4(kx, kz, omega, phase), vec3(vertical amplitude, horizontal X, horizontal Z).
 // Both consumers evaluate dot(k, undisplaced world XZ) - omega * lab seconds + phase.
@@ -16,43 +63,63 @@ export const waveGLSL = `
 uniform vec4 waveK[${WAVE_COUNT}];
 uniform vec3 waveA[${WAVE_COUNT}];
 uniform float waveSeconds, amplitudeSum, slopeHeadroom;
+uniform vec2 swellOrigin;
+const vec2 groupX=vec2(${groupX.join(',')}),groupZ=vec2(${groupZ.join(',')});
+const vec2 groupBendX=vec2(${groupBendX.map((v) => v.toFixed(1)).join(',')}),groupBendZ=vec2(${groupBendZ.map((v) => v.toFixed(1)).join(',')});
 ${phaseGLSL}
 ${gridGLSL}
 
-const vec2 foamLag[${WAVE_COUNT}]=vec2[${WAVE_COUNT}](${foamLag.join(',')});
+const vec4 foamLag[${WAVE_COUNT}]=vec4[${WAVE_COUNT}](${foamLag.join(',')});
 void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec3 crests) {
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
-  float shoreBreak=0., oldFold=0., missingVariance=0.;
-  vec4 phases[3],gx[3],gz[3];
-  for(int g=0;g<3;g++) phaseGroup(p,g,phases[g],gx[g],gz[g]);
+  vec2 groupPhase=groupX*p.x+groupZ*p.y+swellOrigin-vec2(${groupFrequency.join(',')})*waveSeconds;
+  vec2 groupSin=sin(groupPhase),groupCos=cos(groupPhase);
+  float shoreBreak=0., missingVariance=0.; vec2 history=vec2(0.);
+  vec4 phases,gx,gz;
+  phaseGroup(p,0,phases,gx,gz);
   float gain=clamp(pow(8./max(.5,depth),.25),1.,1.7);
-  float breaker=min(gain,.39*max(0.,depth)/max(.00001,amplitudeSum));
+  float breaker=min(gain,.33*max(0.,depth)/max(.00001,amplitudeSum));
   float lost=1.-breaker/gain;
   for (int i=0; i<${WAVE_COUNT}; ++i) {
     vec4 k=waveK[i]; vec3 a=waveA[i];
-    float k0=length(k.xy);
-    vec2 gradient=k.xy+vec2(gx[i/4][i%4],gz[i/4][i%4]);
-    float localK=length(gradient);
-    float scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
+    float k0=k.z*k.z/${definition.gravityMs2};
+    vec2 gradient=k.xy;float spread=0.;
+    float localK=k0,scale=min(breaker,slopeHeadroom);
+    if(i<4){
+      vec2 bend=k.x*groupBendX+k.y*groupBendZ;
+      spread=dot(bend,groupSin);
+      vec2 d=bend*groupCos;
+      gradient+=vec2(gx[i]+dot(d,groupX),gz[i]+dot(d,groupZ));
+      localK=length(gradient);
+      scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
+    }
     // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
-    float resolved=1.-smoothstep(.6,1.6,localK*spacing);
+    float edgePhase=localK*spacing;
+    float resolved=1.-smoothstep(${fundamentalFade.join(',')},edgePhase);
     float slope=a.x*scale*localK;
     missingVariance+=.5*slope*slope*(1.-resolved*resolved);
+    if(resolved<=0.)continue;
     a*=scale*resolved;
-    float theta=phases[i/4][i%4]+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
-    offset += vec3(a.y*c,a.x*s,a.z*c);
-    vec3 derivative=vec3(-a.y*s,a.x*c,-a.z*s);
+    float theta=(i<4?phases[i%4]+spread:0.)+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
+    float y=s, tangent=c;
+    if(i>=4){
+      float harmonic=1.-smoothstep(${harmonicFade.join(',')},2.*edgePhase);
+      y=${normalise}*(s+harmonic*(${peak}*(s*s-.5)-${lean}*s*c));
+      tangent=${normalise}*(c+harmonic*(${2 * peak}*s*c-${lean}*(c*c-s*s)));
+    }
+    offset += vec3(a.y*c,a.x*y,a.z*c);
+    vec3 derivative=vec3(-a.y*s,a.x*tangent,-a.z*s);
     dx += derivative*gradient.x;
     dz += derivative*gradient.y;
     shoreBreak+=lost*max(0.,s)*waveA[i].x*resolved/max(.00001,amplitudeSum);
     #ifdef WATER_HIGH
-    oldFold+=dot(a.yz,gradient)*dot(vec2(s,c),foamLag[i]);
+    history+=dot(a.yz,gradient)*vec2(dot(vec2(s,c),foamLag[i].xy),dot(vec2(s,c),foamLag[i].zw));
     #endif
   }
   vec3 area=cross(dz,dx);
   normal=area.y>0.?area*inversesqrt(max(1.e-12,dot(area,area))):vec3(0.,1.,0.);
-  crests=vec3(1.-area.y+shoreBreak,oldFold,missingVariance);
+  crests=vec3(1.-area.y+shoreBreak,max(history.x,.78*history.y),missingVariance);
 }
 void surface(vec2 p,float depth,out vec3 offset,out vec3 normal,out float compression){
   vec3 crests;
@@ -65,6 +132,8 @@ export class Spectrum implements WaveSampler {
   readonly k: number[] = [];
   readonly a: number[] = [];
   readonly shaderK: Float32Array;
+  readonly swellOrigin = { x: 0, y: 0 };
+  private readonly spread = new SwellSpread();
   readonly shaderA = new Float32Array(3 * WAVE_COUNT);
   slopeHeadroom = 1;
   constructor() {
@@ -86,6 +155,10 @@ export class Spectrum implements WaveSampler {
         (this.k[j + 3]! + this.k[j]! * this.footprint.x + this.k[j + 1]! * this.footprint.z - this.k[j + 2]! * origin) %
         TAU;
     }
+    this.swellOrigin.x =
+      (groupX[0] * this.footprint.x + groupZ[0] * this.footprint.z - groupFrequency[0] * origin) % TAU;
+    this.swellOrigin.y =
+      (groupX[1] * this.footprint.x + groupZ[1] * this.footprint.z - groupFrequency[1] * origin) % TAU;
     return timeSec - origin;
   }
 
@@ -95,12 +168,18 @@ export class Spectrum implements WaveSampler {
     for (const [i, b] of definition.bands.entries()) {
       const direction = b.windSea ? wind.fromRad + Math.PI : weather.swellToRad;
       const alignment = (1 + Math.cos((b.headingDeg * Math.PI) / 180 - direction)) * 0.5;
+      if (b.windSea) {
+        // Wind headings in the data are offsets from downwind. Swell rays retain chart headings.
+        const heading = direction + (b.headingDeg * Math.PI) / 180;
+        this.k[i * 4] = (Math.sin(heading) * TAU) / b.lengthM;
+        this.k[i * 4 + 1] = (Math.cos(heading) * TAU) / b.lengthM;
+      }
       const period = TAU / this.k[i * 4 + 2]!;
       // Mature wind waves move energy out of the shortest bands. Keep crossing seas even at the peak.
       const peak = weather.peakPeriodSec * (b.windSea ? 0.53 : 1);
-      const width = b.windSea ? 1.65 : 2.6;
+      const width = b.windSea ? 2.2 : 2.6;
       const spectralWeight = Math.exp(-0.5 * ((period - peak) / width) ** 2);
-      const spread = b.windSea ? 0.025 + 0.975 * alignment ** 8 : 0.12 + 0.88 * alignment ** 2;
+      const spread = b.windSea ? 1 : 0.12 + 0.88 * alignment ** 2;
       const w = b.weight * spectralWeight * spread;
       this.a[i * 3] = w;
       energy[Number(b.windSea)]! += w * w;
@@ -178,6 +257,7 @@ export class Spectrum implements WaveSampler {
     // of their norms. Bound it even when refraction turns all gradients together.
     this.slopeHeadroom = 0.85 / Math.max(1e-8, horizontalSlope);
     for (let i = 0; i < WAVE_COUNT; i++) this.slopeLimit[i] = (this.slopeHeadroom * TAU) / definition.bands[i]!.lengthM;
+    this.shaderK.set(this.k);
     this.shaderA.set(this.a);
   }
 
@@ -187,9 +267,10 @@ export class Spectrum implements WaveSampler {
     for (let pass = 0; ; pass++) {
       const depth = this.depthAt?.(px, pz) ?? 1000;
       const gain = depth >= 8 ? 1 : shoaling(depth);
-      const breaker = Math.min(gain, (0.39 * Math.max(0, depth)) / Math.max(0.00001, this.sum));
+      const breaker = Math.min(gain, (0.33 * Math.max(0, depth)) / Math.max(0.00001, this.sum));
       this.field?.sample(px, pz, this.phases, this.gx, this.gz);
       const spacing = this.footprint.spacing(px, pz);
+      const bend = this.spread.set(px, pz, time);
       let rx = px - x,
         rz = pz - z,
         xx = 1,
@@ -203,31 +284,40 @@ export class Spectrum implements WaveSampler {
         const j = i * 4,
           kx = this.k[j]!,
           kz = this.k[j + 1]!;
-        const gx = kx + this.gx[i]!,
-          gz = kz + this.gz[i]!;
+        let gx = kx + this.gx[i]!,
+          gz = kz + this.gz[i]!,
+          spread = 0;
+        if (i < 4) {
+          spread = kx * bend.x + kz * bend.z;
+          gx += kx * bend.xx + kz * bend.zx;
+          gz += kx * bend.xz + kz * bend.zz;
+        }
         const amp = this.a[3 * i]!,
           ax = this.a[3 * i + 1]!,
           az = this.a[3 * i + 2]!;
         const limit = this.slopeLimit[i]!;
         const k2 = gx * gx + gz * gz;
         let scale = breaker * breaker * k2 > limit * limit ? limit / Math.sqrt(k2) : breaker;
-        if (spacing > 0) {
-          const u = Math.min(1, Math.max(0, Math.sqrt(k2) * spacing - 0.6));
-          scale *= 1 - u * u * (3 - 2 * u);
-        }
-        const theta = this.phases[i]! + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;
-        const c = scale * Math.cos(theta),
-          s = scale * Math.sin(theta);
+        const edgePhase = spacing > 0 ? Math.sqrt(k2) * spacing : 0;
+        if (edgePhase > fundamentalFade[0]) scale *= resolvedBand(edgePhase, fundamentalFade);
+        if (scale === 0) continue;
+        const harmonic = i >= 4 && 2 * edgePhase > harmonicFade[0] ? resolvedBand(2 * edgePhase, harmonicFade) : 1;
+        const theta = this.phases[i]! + spread + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;
+        const cos = Math.cos(theta),
+          sin = Math.sin(theta);
+        const c = scale * cos,
+          s = scale * sin;
         rx += ax * c;
         rz += az * c;
-        height += amp * s;
+        height += amp * scale * (i < 4 ? sin : windElevation(sin, cos, harmonic));
         xx -= ax * s * gx;
         xz -= ax * s * gz;
         zx -= az * s * gx;
         zz -= az * s * gz;
         if (withNormal) {
-          xy += amp * c * gx;
-          zy += amp * c * gz;
+          const tangent = amp * scale * (i < 4 ? cos : windTangent(sin, cos, harmonic));
+          xy += tangent * gx;
+          zy += tangent * gz;
         }
       }
       const det = xx * zz - xz * zx;

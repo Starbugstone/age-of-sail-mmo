@@ -66,8 +66,22 @@ export class MarineClimate {
     for (let i = 0; i < this.startA.length; i++) {
       this.waves.a[i] = this.startA[i]! + (this.target.a[i]! - this.startA[i]!) * f;
     }
-    for (let i = 3; i < this.startPhase.length; i += 4)
-      this.waves.k[i] = this.startPhase[i]! + angleDelta(this.startPhase[i]!, this.target.k[i]!) * f;
+    for (let j = 0; j < this.startPhase.length; j += 4) {
+      this.waves.k[j + 3] = this.startPhase[j + 3]! + angleDelta(this.startPhase[j + 3]!, this.target.k[j + 3]!) * f;
+      if (this.startPhase[j] === this.target.k[j] && this.startPhase[j + 1] === this.target.k[j + 1]) continue;
+      // Retire one direction at a time. Rotating a live plane wave sweeps its phase
+      // arbitrarily fast across distant chart coordinates.
+      const band = j / 4;
+      const change = 0.13 + ((band * 5) % 8) * 0.105;
+      const newTrain = u >= change;
+      const visibility = Math.min(1, Math.abs(u - change) / 0.12);
+      const envelope = visibility * visibility * (3 - 2 * visibility);
+      const k = newTrain ? this.target.k : this.startPhase;
+      const amps = newTrain ? this.target.a : this.startA;
+      this.waves.k[j] = k[j]!;
+      this.waves.k[j + 1] = k[j + 1]!;
+      for (let d = 0; d < 3; d++) this.waves.a[3 * band + d] = amps[3 * band + d]! * envelope;
+    }
     this.waves.updateSamplingWeights();
     if (u === 1) this.duration = 0;
   }

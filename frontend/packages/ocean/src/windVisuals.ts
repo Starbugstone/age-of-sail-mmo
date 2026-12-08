@@ -28,10 +28,11 @@ export class SurfaceWind {
   private x = 0;
   private z = 0;
   readonly gustUV = { x: 0, y: 0 };
-  readonly longUV = { x: 0, y: 0 };
+  readonly packetUV = { x: 0, y: 0 };
+  private packetTravel = 0;
+  readonly chopUV = { x: 0, y: 0 };
   readonly shortUV = { x: 0, y: 0 };
   readonly laceUV = { x: 0, y: 0 };
-  readonly streakUV = { x: 0, y: 0 };
   readonly hatchOffset = { x: 0, y: 0 };
   contrast = 0;
   private lastTime = 0;
@@ -48,16 +49,19 @@ export class SurfaceWind {
     this.patchOffset.y = this.z % 42;
     const a = -(this.x * this.down.x + this.z * this.down.y),
       b = -(this.x * this.down.y - this.z * this.down.x);
+    this.packetTravel += reduced
+      ? 0
+      : dt * Math.sqrt((9.81 * (17 + Math.min(1, wind.speedMs / 19) * 20)) / (2 * Math.PI));
+    this.packetTravel %= 154;
+    this.packetUV.x = -(this.packetTravel / 154) % 1;
     this.gustUV.x = (a * 0.00062) % 1;
     this.gustUV.y = (b * 0.00195) % 1;
-    this.longUV.x = (a * 0.143 * 0.01) % 1;
-    this.longUV.y = (b * 0.143 * 0.008) % 1;
-    this.shortUV.x = ((0.8 * a - 0.6 * b) * 0.00271) % 1;
-    this.shortUV.y = ((0.6 * a + 0.8 * b) * 0.00271) % 1;
+    this.chopUV.x = ((0.79 * a - 0.49 * b) / 19.7) % 1;
+    this.chopUV.y = ((0.49 * a + 0.79 * b) / 19.7) % 1;
+    this.shortUV.x = ((0.74 * a - 0.66 * b) * 0.029) % 1;
+    this.shortUV.y = ((0.38 * a + 0.91 * b) * 0.029) % 1;
     this.laceUV.x = (a * 0.055 * 0.58) % 1;
     this.laceUV.y = (b * 0.055 * 0.58) % 1;
-    this.streakUV.x = (a * 0.057 * 0.003) % 1;
-    this.streakUV.y = (b * 0.057 * 0.019) % 1;
     if (assist === 'animated') {
       this.hatchOffset.x += this.down.x * travel;
       this.hatchOffset.y += this.down.y * travel;

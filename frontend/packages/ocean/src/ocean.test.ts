@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { BuoyancyInput, EnvironmentState, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { MarineClimate } from './weather';
-import { Spectrum, WAVE_COUNT } from './waves';
+import { Spectrum, SwellSpread, WAVE_COUNT, windElevation } from './waves';
 import { createBuoyancy } from './buoyancy';
 import { buildGrid, SurfaceFootprint } from './grid';
 import { solarDirection } from './sky';
@@ -10,15 +10,18 @@ import { Track } from './wake';
 
 const sea: EnvironmentState = { seaState: 'breeze', timeOfDayHours: 17, wind: { fromRad: 1.9, speedMs: 7 } };
 function forward(w: Spectrum, px: number, pz: number, t: number) {
+  const spread = new SwellSpread().set(px, pz, t);
   let x = px,
     z = pz,
     y = 0;
   for (let i = 0; i < WAVE_COUNT; i++) {
     const j = i * 4;
-    const theta = w.k[j]! * px + w.k[j + 1]! * pz - w.k[j + 2]! * t + w.k[j + 3]!;
+    const bentX = i < 4 ? px + spread.x : px;
+    const bentZ = i < 4 ? pz + spread.z : pz;
+    const theta = w.k[j]! * bentX + w.k[j + 1]! * bentZ - w.k[j + 2]! * t + w.k[j + 3]!;
     x += w.a[3 * i + 1]! * Math.cos(theta);
     z += w.a[3 * i + 2]! * Math.cos(theta);
-    y += w.a[3 * i]! * Math.sin(theta);
+    y += w.a[3 * i]! * (i < 4 ? Math.sin(theta) : windElevation(Math.sin(theta), Math.cos(theta)));
   }
   return { x, z, y };
 }
@@ -52,7 +55,7 @@ describe('regional sea', () => {
   });
   it('keeps the height variance and worst aligned horizontal compression bounded for any wind heading', () => {
     for (const seaState of ['calm', 'breeze', 'rough', 'storm'] as const) {
-      for (let heading = 0; heading < 360; heading += 15) {
+      for (const heading of [...Array.from({ length: 24 }, (_, i) => 15 * i), 143]) {
         const c = new MarineClimate({ ...sea, seaState, wind: { ...sea.wind, fromRad: (heading * Math.PI) / 180 } });
         const w = c.waves;
         let energy = 0,
@@ -66,8 +69,40 @@ describe('regional sea', () => {
           xz += w.a[3 * i + 1]! * w.k[j + 1]!;
           zz += w.a[3 * i + 2]! * w.k[j + 1]!;
         }
+        const wind = w.a.filter((_, n) => n >= 12 && n % 3 === 0).map((a) => a * a);
+        expect(Math.max(...wind) / wind.reduce((a, b) => a + b, 0)).toBeLessThan(0.35);
         expect(4 * Math.sqrt(energy)).toBeCloseTo(c.weather.significantHeightM, 8);
         expect((xx + zz + Math.hypot(xx - zz, 2 * xz)) / 2).toBeLessThanOrEqual(0.43000001);
+      }
+    }
+  });
+  it('removes aliased wind-wave harmonics while their longer fundamental still moves the far mesh', () => {
+    const w = new MarineClimate(sea).waves;
+    const i = 10; // 43 m wind wave.
+    w.a.fill(0);
+    w.a[3 * i] = 1;
+    w.updateSamplingWeights();
+    w.footprint.set('high', 0, 0, 12, 8, 24, 0.0015);
+    w.k[4 * i + 3] = 0;
+    expect(w.heightAt(0, 0, 0)).toBeCloseTo(windElevation(0, 1), 8);
+    w.k[4 * i + 3] = -400 * w.k[4 * i]!;
+    expect(w.heightAt(400, 0, 0)).toBeCloseTo(0, 8);
+    w.k[4 * i + 3] = Math.PI / 2 - 400 * w.k[4 * i]!;
+    expect(w.heightAt(400, 0, 0)).toBeGreaterThan(0.2);
+  });
+  it('retains the dominant swell out to a neighbouring ship 400 metres away', () => {
+    for (const seaState of ['breeze', 'rough', 'storm'] as const) {
+      const c = new MarineClimate({ ...sea, seaState });
+      for (const quality of ['low', 'medium', 'high'] as const) {
+        c.waves.footprint.set(quality, 0, 0, 12, 8, 24, 0.0015);
+        let variance = 0;
+        for (let i = 0; i < 512; i++) {
+          const azimuth = i * 2.4;
+          const h = c.waves.heightAt(400 * Math.cos(azimuth), 400 * Math.sin(azimuth), 3.17 * i);
+          variance += (h * h) / 512;
+        }
+        // Half of the prescribed significant height still remains in the resolved macro bands.
+        expect(4 * Math.sqrt(variance)).toBeGreaterThan(c.weather.significantHeightM * 0.5);
       }
     }
   });
@@ -126,11 +161,34 @@ describe('regional sea', () => {
   it('joins both dense patches in a single grid and preserves the hull spectrum at every zoom', () => {
     for (const preset of ['low', 'medium', 'high'] as const) {
       const { positions, indices } = buildGrid(preset);
-      const side = Math.sqrt(positions.length / 3);
-      expect(indices.length).toBe(6 * (side - 1) ** 2);
+      const edges = new Map<string, number>();
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = indices[i]!,
+          b = indices[i + 1]!,
+          c = indices[i + 2]!;
+        for (const [x, y] of [
+          [a, b],
+          [b, c],
+          [c, a],
+        ] as const) {
+          const key = x < y ? `${x}/${y}` : `${y}/${x}`;
+          edges.set(key, (edges.get(key) ?? 0) + 1);
+        }
+      }
+      const border = Math.max(...positions.filter((_, i) => i % 3 === 0));
+      for (const [key, count] of edges) {
+        if (count === 2) continue;
+        const [a, b] = key.split('/').map(Number) as [number, number];
+        const onEdge = [0, 2].some((axis) => {
+          const v = positions[3 * a + axis]!;
+          return v === positions[3 * b + axis] && (v === border || v === 1 - border);
+        });
+        expect(onEdge && count === 1, 'open edge ' + key).toBe(true);
+      }
       const fp = new SurfaceFootprint();
       fp.set(preset, 0, 0, -550, 310, 230, 0.001);
-      expect(fp.spacing(17, -12)).toBe(0);
+      expect(fp.spacing(17, -12)).toBeLessThan(3.2);
+      expect(fp.spacing(400, 0)).toBeLessThan(13);
       expect(fp.spacing(-550, 230)).toBeLessThan(2);
       expect(fp.spacing(1200, -1300)).toBeGreaterThan(100);
       expect(Math.abs(fp.spacing(38.001, 0) - fp.spacing(38, 0))).toBeLessThan(0.01);

@@ -19,6 +19,8 @@ export function shoaling(depth: number): number {
 
 export const phaseCacheSlot = (ix: number, iz: number) => (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663)) & 31;
 
+const swellBands = definition.bands.filter((b) => !b.windSea).length;
+
 /** A stationary ray phase atlas. Four bands share each RGBA texel, atlas strips stacked vertically. */
 export class PhaseAtlas {
   readonly data: Float32Array;
@@ -35,6 +37,8 @@ export class PhaseAtlas {
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) depth[j * n + i] = depthAt(bounds.minX + i * dx, bounds.minZ + j * dz);
     definition.bands.forEach((band, bandIndex) => {
+      // Only fixed-heading swell propagates in from the boundary. Wind sea is locally generated.
+      if (band.windSea) return;
       const angle = (band.headingDeg * Math.PI) / 180,
         vx = Math.sin(angle) / dx,
         vz = Math.cos(angle) / dz;
@@ -88,7 +92,7 @@ export class PhaseAtlas {
   // Cache its exact coefficients for recently visited cells. Hull probes and nearby animals
   // cross cell boundaries independently, and an inverse usually stays in its starting cell.
   private readonly cacheCells = new Int32Array(32).fill(-1);
-  private readonly coefficients = new Float64Array(32 * definition.bands.length * 9);
+  private readonly coefficients = new Float64Array(32 * swellBands * 9);
   private readonly row = new Float64Array(9);
 
   private fillCell(ix: number, iz: number, slot: number): void {
@@ -96,7 +100,7 @@ export class PhaseAtlas {
     const left = 4 * clamp(ix - 1, 0, n - 1);
     const mid = 4 * clamp(ix, 0, n - 1);
     const right = 4 * clamp(ix + 1, 0, n - 1);
-    for (let band = 0; band < definition.bands.length; band++) {
+    for (let band = 0; band < swellBands; band++) {
       const strip = (band >> 2) * 4 * n * n + (band % 4);
       for (let j = 0; j < 3; j++) {
         const offset = strip + 4 * n * clamp(iz + j - 1, 0, n - 1);
@@ -107,7 +111,7 @@ export class PhaseAtlas {
         this.row[j * 3 + 1] = 0.5 * (c - a);
         this.row[j * 3 + 2] = 0.5 * (a + c) - b;
       }
-      const start = 9 * (slot * definition.bands.length + band);
+      const start = 9 * (slot * swellBands + band);
       for (let i = 0; i < 3; i++) {
         const a = this.row[i]!,
           b = this.row[i + 3]!,
@@ -137,8 +141,11 @@ export class PhaseAtlas {
       this.cacheCells[slot] = cell;
     }
     const a = this.coefficients;
-    let k = slot * definition.bands.length * 9;
-    for (let band = 0; band < out.length; band++, k += 9) {
+    let k = slot * swellBands * 9;
+    out.fill(0, swellBands);
+    gx?.fill(0, swellBands);
+    gz?.fill(0, swellBands);
+    for (let band = 0; band < Math.min(out.length, swellBands); band++, k += 9) {
       const p0 = a[k]! + fz * (a[k + 1]! + fz * a[k + 2]!);
       const p1 = a[k + 3]! + fz * (a[k + 4]! + fz * a[k + 5]!);
       const p2 = a[k + 6]! + fz * (a[k + 7]! + fz * a[k + 8]!);

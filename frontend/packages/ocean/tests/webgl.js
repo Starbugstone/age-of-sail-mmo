@@ -24,7 +24,7 @@ try {
   });
   const error = await page.evaluate(
     async ({ moduleBase, referenceGPU }) => {
-      const { buildGrid, gridEdge } = await import(moduleBase + 'grid.ts');
+      const { buildGrid, gridEdge, gridSpan, bridgeStride, axisPoint } = await import(moduleBase + 'grid.ts');
       const { MarineClimate } = await import(moduleBase + 'weather.ts');
       const { shoreDepthGLSL } = await import(moduleBase + 'shore.ts');
       const { PhaseAtlas } = await import(moduleBase + 'dispersion.ts');
@@ -48,8 +48,8 @@ try {
       precision highp float; uniform vec2 p, uv; uniform bool meshVertex; uniform sampler2D shoreMap; out vec3 position, normal; out float depth;
       ${shoreDepthGLSL}
       ${waveGLSL}
-      void main(){vec3 offset;float ridge;vec2 local=meshVertex?gridPoint(p):p;
-      depth=depthAt(meshVertex?.5+local/640.:uv);surface(local,depth,offset,normal,ridge);
+      void main(){vec3 offset,crests;vec3 vertex=meshVertex?gridVertex(p):vec3(p,gridSpacing(p));vec2 local=vertex.xy;
+      depth=depthAt(meshVertex?.5+local/640.:uv);surfaceBands(local,depth,vertex.z,offset,normal,crests);
       position=vec3(local.x,0.,local.y)+offset;gl_Position=vec4(0.,0.,0.,1.);}`,
       );
       attach(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(1.);}');
@@ -110,6 +110,7 @@ try {
             w.depthAt = () => expectedDepth;
             gl.uniform2f(loc('uv'), u, v);
             gl.uniform1f(loc('waveSeconds'), w.shaderTime(t));
+            gl.uniform2f(loc('swellOrigin'), w.swellOrigin.x, w.swellOrigin.y);
             gl.uniform4fv(loc('waveK'), w.shaderK);
             gl.uniform2f(loc('p'), x, z);
             gl.beginTransformFeedback(gl.POINTS);
@@ -160,49 +161,66 @@ try {
         const climate = new MarineClimate(env),
           w = climate.waves;
         climate.advance(999993);
-        climate.set({ ...env, seaState: 'storm' });
+        climate.set({ ...env, seaState: 'storm', wind: { fromRad: 4.2, speedMs: 21 } });
         climate.advance(1000000);
         w.depthAt = depthAt;
         w.atlas = slopeAtlas;
         const fp = w.footprint;
         fp.set(q, originX, originZ, originX - 85, 37, originZ + 60, 0.0015);
         gl.uniform2f(loc('eyeOffset'), fp.eye.x, fp.eye.y);
-        gl.uniform2f(loc('bridgeLog'), fp.bridge.x, fp.bridge.y);
+        gl.uniform2f(loc('bridgeExtra'), fp.bridge.x, fp.bridge.y);
         gl.uniform4f(loc('gridLod'), fp.lod.x, fp.lod.y, fp.lod.z, fp.lod.w);
         gl.uniform1f(loc('gridEdge'), gridEdge(q));
         gl.uniform1f(loc('amplitudeSum'), w.amplitudeSum);
         gl.uniform3fv(loc('waveA'), w.shaderA);
         gl.uniform1f(loc('slopeHeadroom'), w.slopeHeadroom);
-        const positions = buildGrid(q).positions;
-        const axis = Array.from({ length: Math.sqrt(positions.length / 3) }, (_, i) => positions[3 * i]);
-        function axisKnots(eye, logSpan) {
-          return axis.map((u) => {
-            const lo = Math.min(0, eye),
-              hi = Math.max(0, eye);
-            if (u <= 0) return lo + u;
-            if (u >= 1) return hi + u - 1;
-            const d = 6 * Math.expm1(2 * Math.min(u, 1 - u) * logSpan);
-            return u < 0.5 ? lo + d : hi - d;
-          });
+        const { positions, indices } = buildGrid(
+          q,
+          bridgeStride(q, fp.eye.x),
+          bridgeStride(q, fp.eye.y),
+          gridSpan(fp.eye.x),
+          gridSpan(fp.eye.y),
+        );
+        const points = [];
+        for (let i = 0; i < positions.length; i += 3) {
+          points.push([
+            axisPoint(positions[i], fp.eye.x, fp.bridge.x),
+            axisPoint(positions[i + 2], fp.eye.y, fp.bridge.y),
+          ]);
         }
-        const xs = axisKnots(fp.eye.x, fp.bridge.x),
-          zs = axisKnots(fp.eye.y, fp.bridge.y);
         function triangleHeight(x, z, t) {
-          const ix = xs.findIndex((v) => v > x) - 1,
-            iz = zs.findIndex((v) => v > z) - 1;
-          const u = (x - xs[ix]) / (xs[ix + 1] - xs[ix]),
-            v = (z - zs[iz]) / (zs[iz + 1] - zs[iz]);
-          const vertices = [
-            [ix, iz, 1 - Math.max(u, v)],
-            [ix + 1, iz + 1, Math.min(u, v)],
-            u > v ? [ix + 1, iz, u - v] : [ix, iz + 1, v - u],
-          ];
+          let vertices;
+          for (let i = 0; i < indices.length; i += 3) {
+            const a = indices[i],
+              b = indices[i + 1],
+              c = indices[i + 2];
+            const [ax, az] = points[a],
+              [bx, bz] = points[b],
+              [cx, cz] = points[c];
+            const ux = bx - ax,
+              uz = bz - az,
+              vx = cx - ax,
+              vz = cz - az;
+            const det = ux * vz - uz * vx;
+            if (Math.abs(det) < 1e-10) continue;
+            const u = ((x - ax) * vz - (z - az) * vx) / det,
+              v = (ux * (z - az) - uz * (x - ax)) / det;
+            if (Math.min(u, v, 1 - u - v) >= -1e-8) {
+              vertices = [
+                [a, 1 - u - v],
+                [b, u],
+                [c, v],
+              ];
+              break;
+            }
+          }
+          if (!vertices) throw Error('Missing water triangle at ' + x + ', ' + z);
           let px = 0,
             py = 0,
             pz = 0;
           gl.uniform1i(loc('meshVertex'), 1);
-          for (const [a, b, weight] of vertices) {
-            gl.uniform2f(loc('p'), axis[a], axis[b]);
+          for (const [id, weight] of vertices) {
+            gl.uniform2f(loc('p'), positions[3 * id], positions[3 * id + 2]);
             gl.beginTransformFeedback(gl.POINTS);
             gl.drawArrays(gl.POINTS, 0, 1);
             gl.endTransformFeedback();
@@ -223,6 +241,7 @@ try {
             gl.uniform2f(loc('uv'), 0.5 + x / 640, 0.5 + z / 640);
             gl.uniform2f(loc('p'), x, z);
             gl.uniform1f(loc('waveSeconds'), w.shaderTime(t));
+            gl.uniform2f(loc('swellOrigin'), w.swellOrigin.x, w.swellOrigin.y);
             gl.uniform4fv(loc('waveK'), w.shaderK);
             gl.beginTransformFeedback(gl.POINTS);
             gl.drawArrays(gl.POINTS, 0, 1);
@@ -287,8 +306,17 @@ try {
       await window.__aosLab.control.nextFrames(1);
       return document.querySelector('#renderCanvas').toDataURL('image/png');
     });
-  const before = await pixels();
-  assert.equal((await pixels()) === before, true, 'paused reference frame must settle before loss');
+  // The driver can finish another material after the first water draws. Use a
+  // settled full scene as the reference for the byte-for-byte restore check.
+  let before = await pixels();
+  let matches = 0;
+  const settleDeadline = Date.now() + RESTORE_TIMEOUT_MS;
+  while (matches < 3 && Date.now() < settleDeadline) {
+    const next = await pixels();
+    matches = next === before ? matches + 1 : 0;
+    before = next;
+  }
+  assert.equal(matches, 3, 'paused reference frame must settle before loss');
   await page.evaluate(async (restoreTimeoutMs) => {
     const canvas = document.querySelector('#renderCanvas');
     const extension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');

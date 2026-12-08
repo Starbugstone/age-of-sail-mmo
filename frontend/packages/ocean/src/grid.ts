@@ -1,37 +1,138 @@
 import type { QualityPreset } from '@aos/contracts';
 
 const densities = {
-  low: { edge: 1.7, growth: 0.17, halfBridge: 12 },
-  medium: { edge: 1.25, growth: 0.135, halfBridge: 16 },
-  high: { edge: 0.9, growth: 0.103, halfBridge: 20 },
+  low: { edge: 1.7, growth: 0.18, halfBridge: 15 },
+  medium: { edge: 1.25, growth: 0.15, halfBridge: 19 },
+  high: { edge: 1.05, growth: 0.14, halfBridge: 22 },
 };
 
-/** Coordinates outside [0,1] measure metres beyond the nearer end. Inside, two
- * exponential half-intervals join fine patches at the eye and hull without a seam. */
-export function buildGrid(quality: QualityPreset) {
+// Hold an intermediate resolution across the sailing area before expanding to the horizon.
+function outerEdge(distance: number, edge: number, growth: number) {
+  return Math.max(edge, Math.min(distance * growth, 6.7 + edge), (distance - 440) * 0.6);
+}
+
+// Only skip bridge vertices if even the longest remaining edge is at most the hull patch spacing.
+export function bridgeStride(quality: QualityPreset, span: number) {
+  const { halfBridge, edge } = densities[quality];
+  const budget = (2 * halfBridge * edge) / Math.max(0.001, Math.abs(span));
+  for (const stride of [16, 8, 4, 2]) if (stride <= budget) return stride;
+  return 1;
+}
+
+// The mesh topology uses the upper end of a camera-span bucket; real bridge
+// intervals can only be shorter. Its vertex positions still follow both foci continuously.
+export function gridSpan(span: number) {
+  return Math.max(8, 2 ** Math.ceil(Math.log2(Math.max(1, Math.abs(span)))));
+}
+
+export function axisPoint(u: number, eye: number, extra: number) {
+  const lo = Math.min(0, eye),
+    hi = Math.max(0, eye);
+  if (u <= 0) return lo + u;
+  if (u >= 1) return hi + u - 1;
+  const t = 2 * Math.min(u, 1 - u),
+    base = 0.5 * Math.abs(eye) - 0.875 * extra;
+  const d = t * base + extra * (t < 0.25 ? 2 * t * t : t - 0.125);
+  return u < 0.5 ? lo + d : hi - d;
+}
+
+type Knot = { id: number; t: number };
+
+/** Join two nested rectangle edges. Each edge is shared by the rings on both
+ * sides. Advancing one triangle at a time admits fewer vertices on a coarser ring. */
+function joinEdges(inner: Knot[], outer: Knot[], indices: number[]) {
+  let i = 0,
+    j = 0;
+  while (i + 1 < inner.length || j + 1 < outer.length) {
+    if (j + 1 === outer.length || (i + 1 < inner.length && inner[i + 1]!.t <= outer[j + 1]!.t)) {
+      indices.push(inner[i]!.id, inner[i + 1]!.id, outer[j]!.id);
+      i++;
+    } else {
+      indices.push(inner[i]!.id, outer[j + 1]!.id, outer[j]!.id);
+      j++;
+    }
+  }
+}
+
+export function buildGrid(quality: QualityPreset, strideX = 1, strideZ = 1, spanX = 64, spanZ = 64) {
   const { edge, growth, halfBridge } = densities[quality];
   const outside: number[] = [];
   let r = 0;
   while (r < 24000) {
-    r += Math.max(edge, r * growth, (r - 650) * 0.46);
+    r += outerEdge(r, edge, growth);
     outside.push(r);
   }
-  const axis = [
-    ...outside.map((v) => -v).reverse(),
-    ...Array.from({ length: 2 * halfBridge + 1 }, (_, i) => i / (2 * halfBridge)),
-    ...outside.map((v) => 1 + v),
-  ];
+  const axis = (stride: number, span: number) => {
+    const core = Array.from({ length: 2 * halfBridge + 1 }, (_, i) => i / (2 * halfBridge)).filter(
+      (u, i) => u === 1 || i % stride === 0,
+    );
+    const uv = [...outside.map((v) => -v).reverse(), ...core, ...outside.map((v) => 1 + v)];
+    const extra = (Math.max(0, 0.5 * span - edge * halfBridge) * 8) / 7;
+    return { uv, world: uv.map((u) => axisPoint(u, span, extra)), end: outside.length + core.length - 1 };
+  };
+  const xs = axis(strideX, spanX),
+    zs = axis(strideZ, spanZ);
   const positions: number[] = [],
     indices: number[] = [];
-  for (const [j, z] of axis.entries())
-    for (const [i, x] of axis.entries()) {
-      positions.push(x, 0, z);
-      if (i && j) {
-        const d = j * axis.length + i,
-          a = d - axis.length - 1;
-        indices.push(a, d - 1, d, a, d, a + 1);
-      }
+  const ids = new Int32Array(xs.uv.length * zs.uv.length).fill(-1);
+  function vertex(x: number, z: number) {
+    const key = z * xs.uv.length + x;
+    let id = ids[key]!;
+    if (id < 0) {
+      id = positions.length / 3;
+      positions.push(xs.uv[x]!, 0, zs.uv[z]!);
+      ids[key] = id;
     }
+    return id;
+  }
+  const start = outside.length;
+  for (let z = start; z < zs.end; z++)
+    for (let x = start; x < xs.end; x++) {
+      const a = vertex(x, z),
+        b = vertex(x + 1, z),
+        c = vertex(x, z + 1),
+        d = vertex(x + 1, z + 1);
+      indices.push(a, c, d, a, d, b);
+    }
+  function knots(axis: typeof xs, ring: number, spacing: number) {
+    const first = start - ring,
+      last = axis.end + ring;
+    const points = [first];
+    for (let i = first; i < last;) {
+      let next = i + 1;
+      while (next < last && axis.world[next + 1]! - axis.world[i]! <= spacing) next++;
+      points.push(next);
+      i = next;
+    }
+    return points;
+  }
+  function sides(ring: number, spacing: number) {
+    const x = knots(xs, ring, spacing),
+      z = knots(zs, ring, spacing);
+    const x0 = start - ring,
+      x1 = xs.end + ring,
+      z0 = start - ring,
+      z1 = zs.end + ring;
+    function edgeKnots(axis: typeof xs, knots: number[], id: (k: number) => number, reverse: boolean) {
+      const first = axis.world[knots[0]!]!,
+        width = axis.world[knots[knots.length - 1]!]! - first;
+      const out = knots.map((k) => ({ id: id(k), t: (axis.world[k]! - first) / width }));
+      return reverse ? out.reverse().map((k) => ({ id: k.id, t: 1 - k.t })) : out;
+    }
+    return [
+      edgeKnots(xs, x, (k) => vertex(k, z0), false),
+      edgeKnots(zs, z, (k) => vertex(x1, k), false),
+      edgeKnots(xs, x, (k) => vertex(k, z1), true),
+      edgeKnots(zs, z, (k) => vertex(x0, k), true),
+    ];
+  }
+  let inner = sides(0, 0);
+  for (let i = 0; i < outside.length; i++) {
+    const step = outside[i]! - (i ? outside[i - 1]! : 0);
+    const outer = sides(i + 1, step);
+    for (let side = 0; side < 4; side++) joinEdges(inner[side]!, outer[side]!, indices);
+    inner = outer;
+  }
   return { positions, indices };
 }
 
@@ -47,8 +148,8 @@ export class SurfaceFootprint {
     this.z = z;
     this.eye.x = eyeX - x;
     this.eye.y = eyeZ - z;
-    this.bridge.x = Math.log1p(Math.abs(this.eye.x) / 12);
-    this.bridge.y = Math.log1p(Math.abs(this.eye.y) / 12);
+    this.bridge.x = (Math.max(0, 0.5 * Math.abs(this.eye.x) - edge * halfBridge) * 8) / 7;
+    this.bridge.y = (Math.max(0, 0.5 * Math.abs(this.eye.y) - edge * halfBridge) * 8) / 7;
     this.lod.x = growth;
     this.lod.y = 1 / halfBridge;
     this.lod.z = pixelAngle;
@@ -56,43 +157,52 @@ export class SurfaceFootprint {
     this.edge = edge;
   }
   private edge = 0;
-  private axisSpacing(p: number, eye: number, logSpan: number) {
+  private axisSpacing(p: number, eye: number, extra: number) {
     const d = Math.min(Math.abs(p), Math.abs(p - eye));
-    return p * (p - eye) < 0
-      ? (6 + d) * Math.expm1(logSpan * this.lod.y)
-      : Math.max(this.edge, d * this.lod.x, (d - 650) * 0.46);
+    if (p * (p - eye) >= 0) return outerEdge(d, this.edge, this.lod.x);
+    const base = 0.5 * Math.abs(eye) - 0.875 * extra;
+    return Math.max(this.edge, this.lod.y * Math.min(base + extra, Math.sqrt(base * base + 8 * extra * d)));
   }
   spacing(x: number, z: number) {
     x -= this.x;
     z -= this.z;
-    const r2 = x * x + z * z;
-    if (!this.edge || r2 <= 24 * 24) return 0;
+    if (!this.edge) return 0;
     const dx = x - this.eye.x,
       dz = z - this.eye.y;
     const pixel = this.lod.z * Math.sqrt(dx * dx + dz * dz + this.lod.w * this.lod.w);
-    return (
-      Math.max(pixel, this.axisSpacing(x, this.eye.x, this.bridge.x), this.axisSpacing(z, this.eye.y, this.bridge.y)) *
-      Math.min(1, (Math.sqrt(r2) - 24) / 24)
+    return Math.max(
+      pixel,
+      this.axisSpacing(x, this.eye.x, this.bridge.x),
+      this.axisSpacing(z, this.eye.y, this.bridge.y),
     );
   }
 }
 
 export const gridGLSL = `
-uniform vec2 gridCentre,eyeOffset,bridgeLog;
+uniform vec2 gridCentre,eyeOffset,bridgeExtra;
 uniform vec4 gridLod;
 uniform float gridEdge;
-vec2 gridPoint(vec2 uv){
-  vec2 lo=min(eyeOffset,vec2(0.)), hi=max(eyeOffset,vec2(0.));
-  vec2 d=6.*(exp(2.*min(clamp(uv,0.,1.),1.-clamp(uv,0.,1.))*bridgeLog)-1.);
-  return mix(lo+d,hi-d,step(.5,uv))+min(uv,0.)+max(uv-1.,0.);
+vec3 gridVertex(vec2 uv){
+  vec2 u=clamp(uv,0.,1.), outside=uv-u, t=2.*min(u,1.-u);
+  vec2 span=abs(eyeOffset), base=.5*span-.875*bridgeExtra;
+  vec2 d=t*base+bridgeExtra*mix(2.*t*t,t-.125,step(.25,t));
+  vec2 p=mix(min(eyeOffset,vec2(0.))+d,max(eyeOffset,vec2(0.))-d,step(.5,uv))+outside;
+  // At a mesh vertex the derivative follows directly from t. The
+  // quadratic is only inverted below for arbitrary sample points.
+  vec2 outer=max(min(abs(outside)*gridLod.x,vec2(6.7+gridEdge)),(abs(outside)-440.)*.6);
+  vec2 inner=gridLod.y*(base+bridgeExtra*min(4.*t,1.));
+  vec2 edge=max(outer,inner);
+  float pixel=gridLod.z*length(vec3(p-eyeOffset,gridLod.w));
+  return vec3(p,gridEdge==0.?0.:max(max(gridEdge,pixel),max(edge.x,edge.y)));
 }
 float gridSpacing(vec2 p){
   if(gridEdge==0.)return 0.;
   vec2 d=min(abs(p),abs(p-eyeOffset));
-  vec2 outer=max(max(vec2(gridEdge),d*gridLod.x),(d-650.)*.46);
-  vec2 inner=(6.+d)*(exp(bridgeLog*gridLod.y)-1.);
+  vec2 outer=max(max(vec2(gridEdge),min(d*gridLod.x,vec2(6.7+gridEdge))),(d-440.)*.6);
+  vec2 base=.5*abs(eyeOffset)-.875*bridgeExtra;
+  vec2 inner=max(vec2(gridEdge),gridLod.y*min(base+bridgeExtra,sqrt(base*base+8.*bridgeExtra*d)));
   vec2 edge=mix(inner,outer,step(vec2(0.),p*(p-eyeOffset)));
   float pixel=gridLod.z*length(vec3(p-eyeOffset,gridLod.w));
-  return max(pixel,max(edge.x,edge.y))*clamp((length(p)-24.)/24.,0.,1.);
+  return max(pixel,max(edge.x,edge.y));
 }`;
 export const gridEdge = (quality: QualityPreset) => densities[quality].edge;
