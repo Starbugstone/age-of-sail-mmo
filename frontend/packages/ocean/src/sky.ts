@@ -9,9 +9,9 @@ import { clamp, type EnvironmentState, type EnvironmentSystem } from '@aos/contr
 import { MarineClimate } from './weather';
 import cloudsUrl from '../art/cloud-light.webp?url';
 
-export const skyUniforms = ['sunDir', 'moonDir', 'day', 'dusk', 'overcast', 'cover', 'seconds'];
+export const skyUniforms = ['sunDir', 'moonDir', 'day', 'dusk', 'overcast', 'cover', 'seconds', 'rainHaze'];
 export const skyGLSL = `
-uniform vec3 sunDir, moonDir;
+uniform vec3 sunDir, moonDir, rainHaze;
 uniform float day,dusk,overcast,cover;
 uniform sampler2D clouds;
 vec3 horizon(vec3 d){
@@ -21,7 +21,8 @@ vec3 horizon(vec3 d){
   float glow=toSun*toSun*toSun;
   float afterglow=smoothstep(.70,.94,dusk); vec3 daySky=mix(vec3(.57,.72,.86),vec3(.86,.58,.47),afterglow);
   daySky=mix(daySky,vec3(1.,.66,.30),min(1.,west+.5*glow)*dusk);
-  return mix(mix(vec3(.14,.20,.29),daySky,day),mix(vec3(.085,.115,.155),vec3(.30,.345,.385),day),overcast);
+  vec3 air=mix(mix(vec3(.14,.20,.29),daySky,day),mix(vec3(.085,.115,.155),vec3(.30,.345,.385),day),overcast);
+  return mix(air,rainHaze,smoothstep(.55,.94,overcast));
 }
 vec3 cloudSample(vec2 uv) {
   #ifdef REFLECTION
@@ -55,7 +56,9 @@ vec3 skyColor(vec3 d, bool reflectSky){
   float shelf=cloudSample(vec2(uv.x+.39,uv.y*.73+.04)).r;
   // Storm concept: charcoal cloud with slate breaks, never white cumulus showing through.
   sky=mix(sky,mix(vec3(.07,.09,.125),vec3(.30,.34,.39),(.12+.62*(1.-shelf))*(.28+.72*day)),min(1.,veil*(1.02+.13*shelf)));
-  sky=mix(horizon(d),sky,smoothstep(0.,.052,elevation));
+  // A rain curtain also veils low clouds behind headlands that are already fully fogged.
+  float rainBank=smoothstep(.55,.94,overcast);
+  sky=mix(horizon(d),sky,smoothstep(.10*rainBank,.052+.21*rainBank,elevation));
   #ifndef REFLECTION
   if(!reflectSky){
     float size=max(fwidth(sunCos),.000006);
@@ -99,6 +102,7 @@ export class MarineOptics {
   readonly cloudMap: Texture;
   readonly sun = new Vector3();
   readonly moon = new Vector3();
+  readonly rainHaze = new Vector3();
   day = 1;
   dusk = 0;
   constructor(scene: Scene, initial: EnvironmentState) {
@@ -113,11 +117,13 @@ export class MarineOptics {
     const lunar = ((hour - 23) * Math.PI) / 12;
     this.moon.set(-0.86 * Math.cos(lunar), 0.105 + 0.55 * Math.sin(lunar), -0.64).normalize();
     this.day = clamp((this.sun.y + 0.13) / 0.16, 0, 1);
+    this.rainHaze.set(0.06 + 0.071 * this.day, 0.082 + 0.082 * this.day, 0.111 + 0.09 * this.day);
     this.dusk = (1 - clamp((this.sun.y - 0.01) / 0.46, 0, 1)) * this.day;
   }
   bind(m: ShaderMaterial, time: number) {
     m.setVector3('sunDir', this.sun)
       .setVector3('moonDir', this.moon)
+      .setVector3('rainHaze', this.rainHaze)
       .setFloat('day', this.day)
       .setFloat('dusk', this.dusk)
       .setFloat('overcast', this.climate.weather.overcast)
@@ -172,6 +178,12 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
       0.2 + 0.54 * day - 0.08 * dusk - 0.4 * storm * day,
       0.29 + 0.52 * day - 0.25 * dusk - 0.43 * storm * day,
     );
+    const u = clamp((storm - 0.55) / (0.94 - 0.55), 0, 1);
+    const rain = u * u * (3 - 2 * u);
+    const fog = scene.fogColor;
+    fog.r += (optics.rainHaze.x - fog.r) * rain;
+    fog.g += (optics.rainHaze.y - fog.g) * rain;
+    fog.b += (optics.rainHaze.z - fog.b) * rain;
     scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
   }
   illuminate();
