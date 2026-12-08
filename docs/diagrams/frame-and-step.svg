@@ -29,8 +29,8 @@
 <path d="M580 134V166" class="a"/>
 
 <!-- Fixed step zone -->
-<rect x="30" y="168" width="1100" height="380" fill="url(#hatch)" stroke="#2b2620" stroke-width="2" stroke-dasharray="9 4"/>
-<rect x="36" y="174" width="1088" height="368" fill="#f3ead3" opacity=".9"/>
+<rect x="30" y="168" width="1100" height="372" fill="url(#hatch)" stroke="#2b2620" stroke-width="2" stroke-dasharray="9 4"/>
+<rect x="36" y="174" width="1088" height="360" fill="#f3ead3" opacity=".9"/>
 <text x="46" y="194" class="h">FIXED STEP, 1/30 s (hatched frame): deterministic, no Babylon or DOM, portable to PHP</text>
 <rect x="40" y="204" width="1080" height="36" class="b"/>
 <text x="56" y="226" class="s">accumulator = min(accumulator + dt, 10 × 1/30 s). While accumulator ≥ 1/30 s, run one tick. Time beyond ten ticks is dropped, so a long frame never runs away.</text>
@@ -101,11 +101,11 @@
 </g>
 <path d="M1031 466V494H125V474" class="a"/>
 <text x="580" y="488" class="i halo" text-anchor="middle">repeat while accumulator ≥ 1/30 s</text>
-<text x="46" y="530" class="s"><tspan font-weight="bold">Output:</tspan> previous and current ShipMotionState (position, heading, speed, yaw rate, sail fill, grounded, clearance, squat) and alpha = accumulator ÷ (1/30 s).</text>
+<text x="46" y="522" class="s"><tspan font-weight="bold">Output:</tspan> previous and current ShipMotionState (position, heading, speed, yaw rate, sail fill, grounded, clearance, squat) and alpha = accumulator ÷ (1/30 s).</text>
 
 <!-- Boundary -->
-<line x1="20" y1="566" x2="1140" y2="566" stroke="#9a3b26" stroke-width="3" stroke-dasharray="12 5"/>
-<text x="580" y="561" class="h2 halo" text-anchor="middle" fill="#7a2c1c">fixed-step boundary: only prev, curr and alpha cross; nothing below changes horizontal motion</text>
+<line x1="20" y1="572" x2="1140" y2="572" stroke="#9a3b26" stroke-width="3" stroke-dasharray="12 5"/>
+<text x="580" y="561" class="h2" text-anchor="middle" fill="#7a2c1c">fixed-step boundary: only prev, curr and alpha cross; nothing below changes horizontal motion</text>
 <text x="46" y="592" class="h">PER RENDER FRAME (plain frame): cosmetic, may vary with quality preset and frame rate</text>
 
 <g>
@@ -150,13 +150,13 @@
 <g>
 <rect x="590" y="820" width="530" height="44" class="b"/>
 <text x="604" y="839" class="h2">11 · scene.render()</text>
-<text x="604" y="855" class="s">Then project the waypoint marker and resolve frame waiters.</text>
+<text x="604" y="855" class="s">Then project the waypoint marker. Frame waiters resolve after step 12.</text>
 </g>
 <path d="M855 864V884" class="a"/>
 <g>
 <rect x="40" y="886" width="1080" height="84" class="b" stroke-width="2"/>
 <text x="54" y="906" class="h2">12 · Every 100 ms (10 Hz): refreshHud and audio.update</text>
-<text x="54" y="925" class="s">Wind readings (true, gust factor, apparent). Cues with hysteresis: Gust above ×1.025, Lull below ×0.975; gale on above 12.5 m/s, off below 11.5 m/s;</text>
+<text x="54" y="925" class="s">Wind readings (true, gust factor, apparent); “Gust” above ×1.025, “Lull” below ×0.975. Cues with hysteresis: gale on above 12.5 m/s, off below 11.5 m/s;</text>
 <text x="54" y="941" class="s">“In irons” holds 1° past the no-go edge; “Luffing” starts below fill 0.16 and clears at 0.28. Ship readings, contacts, traffic, frame statistics.</text>
 <text x="54" y="957" class="s">audio.update(SoundConditions): apparent wind, speed, sea state, sail fill, shore proximity, camera closeness. No network or database work anywhere.</text>
 </g>
