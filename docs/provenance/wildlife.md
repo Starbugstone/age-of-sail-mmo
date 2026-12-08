@@ -140,15 +140,7 @@ Raw captures are in `frontend/lab-captures/wildlife-2026-12-08/`, which git igno
 | Clips, two seconds each at 12 frames a second and 960 × 540, stepped frame by frame: close zoom by day in a calm sea, close at dusk in a rough sea, medium at dawn, and close by day with reduced motion | `clips/<name>.mp4` (H.264) and the PNG frames in `clips/<name>/` |
 | Counts, draw calls, frame intervals, soak | `budget-*.json`, `draws.json`, `soak.json` |
 
-Small copies kept in the repository:
-
-| | |
-| --- | --- |
-| ![Shearwater sheet](captures/wildlife-sheet-scopolis-shearwater.webp) | ![Gull sheet](captures/wildlife-sheet-yellow-legged-gull.webp) |
-| ![Dolphin sheet](captures/wildlife-sheet-bottlenose-dolphin.webp) | ![Scheduled pod beside the ship](captures/wildlife-lab-scheduled-pod.webp) |
-| ![Close zoom, dawn, calm](captures/wildlife-lab-close-dawn-calm.webp) | ![Close zoom, day, rough](captures/wildlife-lab-close-day-rough.webp) |
-| ![Close zoom, dusk, calm](captures/wildlife-lab-close-dusk-calm.webp) | ![Detail of the dusk still](captures/wildlife-lab-close-dusk-detail.webp) |
-| ![Medium zoom, day, calm](captures/wildlife-lab-medium-day-calm.webp) | |
+No capture is kept in the repository: the maintainer's rule is that stills, sheets and clips stay in the git-ignored folder. Smaller WebP copies of the sheets and of five lab stills are in `frontend/lab-captures/wildlife-2026-12-08/webp/`.
 
 What the stills show, and what they do not:
 
