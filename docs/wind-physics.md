@@ -264,7 +264,7 @@ The compass shows wind FROM bearing, effective Beaufort force, heading, speed, p
 
 The gale/reef cue enters above 12.5 m/s and clears below 11.5 m/s. It reads mean wind in the default cosmetic gust mode and effective wind in gameplay gust mode. Switching modes evaluates the new source against the entry threshold. Diagnostics still display the gusted true wind, apparent speed and signed angle from the bow, and the gust multiplier. [Captured gale cue and diagnostics](provenance/captures/gust-diagnostics.webp)
 
-Wind lines start enabled on a first visit. The Help toggle dismisses them and stores that dismissal locally when storage is available. Re-enabling them in Help affects the current visit. Reduced motion selects static lines. The renderer draws 144 chart hatches in one instanced draw. Strokes grow, spread out and gain contrast with camera distance so they read against whitecaps at tactical zoom and stay quiet in the close chase view. The chart and chevrons continue to show direct bearing. Charted tack legs and a weather-aware ETA remain proposed.
+Wind lines start enabled on a first visit. The Help toggle dismisses them and stores that dismissal locally when storage is available. Re-enabling them in Help affects the current visit. Reduced motion selects still strokes. The renderer draws the [wind trails](art-and-sailing.md#wind-trails) in one instanced draw. They travel downwind at the effective true wind speed, and gusts add more trails within each preset's budget. The chart and chevrons continue to show direct bearing. Charted tack legs and a weather-aware ETA remain proposed.
 
 ## 12. Multiplayer contract and hosting
 
