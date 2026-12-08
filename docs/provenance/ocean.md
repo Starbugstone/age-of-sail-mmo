@@ -348,3 +348,37 @@ Production bundles at native 1920 × 1080 ran in Windows Edge on Intel UHD throu
 | Storm medium | `863ab6d` | 10.37, 9.76, 10.48 | 16.6 / 19.0, 16.7 / 19.2, 16.9 / 20.9 |
 
 All three clear-day poses missed the 16.7 ms target at the median. Storm reached 16.7 ms at the median and 19.2 ms at p95. Compared with integrated main, the median water-draw increases were 3.88, 4.38, 4.38 and 2.28 ms. Removing the foam path in a diagnostic copy reduced the High medium-Breeze draw from 13.72 to 9.59 ms. Flattening the chop sample reduced it to 12.34 ms. These separate substitutions change the compiled shader and their differences cannot be added. The ten-minute route above records both slower round-one sessions. This round measured the four fixed High poses.
+
+### Native-resolution performance handoff
+
+The visual reference at `863ab6d` cost 23.2 ms per frame in close Breeze. The optimized renderer at `9494f6f` keeps the same spectrum, 440 m grid transition, 19.7 m wind chop, 3.3 m capillaries and breakup textures. The old rectangular grid carried densely spaced rows from the hull all the way to the horizon. The new grid keeps the fine camera and hull patches, then joins successive rings with longer edges as their permitted spacing grows. The wave vertex shader computes the local spacing directly. Pixels with zero foam contribution skip the lace shading.
+
+At a camera offset of (−85, 60) m from the hull, the High mesh fell from 50,625 vertices and 100,352 triangles to 26,381 vertices and 52,732 triangles. At the same offset, Low went from 72,200 to 42,232 triangles and Medium from 89,888 to 47,696. The topology test checks that adjacent rings share their edges on all three presets. The analytic surface and the actual triangles are checked separately below.
+
+**Final two-build timings.** Integrated main (`f387186`) and the optimized production bundle ran three times at each pose on Intel UHD, using the native 1080p High method above. These 24 windows returned 936 water-draw queries with zero disjoints. The frame columns give the median of the three run-level p50s and p95s. The ranges show the individual run medians.
+
+| High pose | Main frame p50 / p95 (ms) | Optimized frame p50 / p95 (ms) | Frame p50 change (ms) | Main / optimized p50 ranges (ms) | Main / optimized water GPU (ms) |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Breeze close | 18.5 / 22.3 | 19.6 / 23.5 | +1.1 | 17.9–20.3 / 18.8–20.7 | 8.53 / 9.78 |
+| Breeze medium | 16.4 / 19.6 | 16.3 / 18.3 | −0.1 | 15.9–16.7 / 16.3–16.4 | 8.96 / 9.66 |
+| Breeze far | 16.2 / 19.7 | 16.4 / 18.4 | +0.2 | 16.1–16.6 / 16.2–16.5 | 9.68 / 10.20 |
+| Storm medium | 14.3 / 17.5 | 13.7 / 14.8 | −0.6 | 14.0–14.5 / 13.6–13.8 | 7.88 / 7.64 |
+
+A separate set of 36 windows alternated main, the retained mesh and an experimental 420 m transition. It returned 1,404 valid queries with zero disjoints. In pose order, main's p50s were 18.9, 16.3, 16.6 and 15.0 ms. The retained mesh measured 20.3, 17.5, 17.8 and 13.9 ms. The shorter transition measured 20.1, 17.3, 16.7 and 15.0 ms. The original 440 m transition stayed within the requested 1.5 ms of main in every pose in both comparisons. Close Breeze remains above the 16.7 ms absolute target. Only Storm met the target at p95 in the final series. The moving ten-minute route was last measured in round one, and Low and Medium have no new per-preset GPU measurements for this optimization.
+
+The timing ledger includes all 293 recorded windows, including diagnostics and slow runs. During two earlier diagnostic series, main reached a 37.8 ms frame p50 and an experimental draw-order change reached 57.2 ms. Replacing the optical packet with an interpolated mask altered the far water in matched captures. Reducing the water render resolution would also have changed the image across the screen. The retained changes reduce mesh work at native resolution. [Per-run timings, sample counts, disjoints and long frames](wave-timings-neon-r2.csv)
+
+**CPU and rendered surface.** The probe reconstructs the triangle containing each sample from the optimized mesh indices. Both Intel and SwiftShader passed 600 samples, including the sloping-bed crossfade at one million seconds. Each radius below contains 96 measurements.
+
+| Radius (m) | Intel analytic maximum (mm) | SwiftShader analytic maximum (mm) | Intel triangle RMS (cm) | Intel triangle maximum (cm) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.064 | 0.123 | 0.0023 | 0.0064 |
+| 50 | 0.066 | 0.164 | 2.19 | 6.81 |
+| 100 | 0.031 | 0.139 | 2.36 | 8.29 |
+| 200 | 0.031 | 0.158 | 2.14 | 6.04 |
+
+Across all 600 samples, the maximum analytic height errors were 0.384 mm on Intel and 0.667 mm on SwiftShader. Both restored the same paused storm image byte-for-byte after WebGL context loss.
+
+**Matched images.** Windows Edge replayed all 29 stills at the specified viewport and simulation time. Across those pairs the median whole-image RGB RMS difference between the visual reference and the optimized build was 3.31 on a 0–255 scale. Breeze far measured 2.14, Rough far 3.23, Storm close 3.48 and Storm far 2.29. In the Breeze-far water crop at x = 142–379, y = 183–264, the standard deviation of row brightness between Gaussian scales of 1 and 8 pixels was 1.801 originally and 1.793 after optimization. This checks one location for a return of horizontal banding. All four optimized motion sequences decoded at their original frame counts and playback rates. [Matched water crops](../../frontend/lab-captures/waves-neon-r2/optimization.webp) · [All 29 optimized stills](../../frontend/lab-captures/waves-neon-r2/optimized/stills) · [Four optimized clips](../../frontend/lab-captures/waves-neon-r2/optimized/motion)
+
+Nine sea journeys and the cross-preset horizontal motion test passed on the optimized production bundle in Docker Chromium. The workspace check passed with 261 Vitest tests and both wildlife tooling tests. The opt-in wildlife CPU timing test was skipped. The production build passed.
