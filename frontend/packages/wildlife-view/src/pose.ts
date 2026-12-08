@@ -31,8 +31,10 @@ export type RestSurface = (typeof REST_SURFACE)[keyof typeof REST_SURFACE];
  * animation phase (0–1, wraps), state index into POSE_STATES.
  *
  * How `render/` reads them:
- * - y is the moving body's centre. For a resting bird it is the water or terrain contact height.
- *   Meshes and impostors use that height directly. restSurface identifies its support.
+ * - y is the moving body's centre. For a grounded animal (including a wading heron or a
+ *   hauled-out seal) it is the terrain contact height at its x/z; for a floating bird it is
+ *   the water height. Render applies the model's footing from that contact. restSurface
+ *   distinguishes a perched bird from a floating one.
  * - Phase is progress from 0 to 1 through `surface` and `plunge` (the breath and the folding wings
  *   are timed from it). In every other state it is free: wing beats and tail strokes run on the
  *   renderer's clocks, and splashes follow the body's height above the sea.

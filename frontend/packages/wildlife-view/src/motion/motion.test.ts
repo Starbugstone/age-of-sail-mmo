@@ -170,6 +170,29 @@ describe('wildlife motion', () => {
     l.motion.update(frame(22));
     expect(birds.count).toBe(0);
   });
+  it.each([
+    ['goat', 24, 'graze'],
+    ['grey-heron', -0.25, 'rest'],
+    ['monk-seal', 1.4, 'rest'],
+    ['mediterranean-shag', 2.8, 'rest'],
+  ] as const)('places each grounded %s at the terrain contact under its own slot', (species, base, state) => {
+    const ground = (x: number, z: number) => base + (x - 120) * 0.035 + (z - 20) * 0.018;
+    const l = lab('low', 0, ground);
+    const group = { ...event(species, 120, 20, 3), layer: 'site' as const, siteId: 'shore' };
+    l.motion.setEvents([group], summer, 20);
+    const animals = l.draw(species);
+    for (const q of ['low', 'medium', 'high'] as const) {
+      l.motion.setQuality(q);
+      l.motion.update(frame(20));
+      expect(animals.count).toBe(3);
+      for (let slot = 0; slot < animals.count; slot++) {
+        const k = slot * POSE_STRIDE;
+        expect(animals.data[k + 7]).toBe(POSE_STATES.indexOf(state));
+        expect(animals.data[k + 1]).toBeCloseTo(ground(animals.data[k]!, animals.data[k + 2]!), 5);
+      }
+    }
+  });
+
   it('writes rock and water contact for resting birds and clears the support when a slot flies', () => {
     const l = lab('high', 0, (x) => (x > 0 ? 2.4 : -20));
     const shag = { ...event('mediterranean-shag', 120, 20, 1), siteId: 'rock' };

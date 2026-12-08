@@ -252,7 +252,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
           (g.kind === 'seal' && bed < 0.5)
         )
           continue;
-        y = bed + 0.12;
+        y = bed;
         state = g.species.behaviours.includes('graze') ? graze : rest;
       } else if (resting && bed >= 0) {
         support = REST_SURFACE.perched;
