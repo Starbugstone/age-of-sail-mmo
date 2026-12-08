@@ -15,6 +15,8 @@
     "@aos/sailing-model": "*",
     "@aos/ships": "*",
     "@aos/ui": "*",
+    "@aos/wildlife": "*",
+    "@aos/wildlife-view": "*",
     "@aos/world": "*",
     "@babylonjs/core": "^9.38.1",
     "@babylonjs/loaders": "^9.38.1",

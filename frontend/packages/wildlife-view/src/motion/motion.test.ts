@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest';
+import {
+  knotsToMs,
+  type FrameContext,
+  type QualityPreset,
+  type WildlifeEvent,
+  type WildlifeConditions,
+} from '@aos/contracts';
+import { createWildlifeMotion } from './index';
+import { POSE_STATES, POSE_STRIDE } from '../pose';
+const summer: WildlifeConditions = { season: 'summer', seaState: 'breeze', dayPhase: 'day', visibilityM: 12500 };
+function event(speciesId: string, x: number, z: number, count: number): WildlifeEvent {
+  return {
+    key: speciesId + '/' + x,
+    speciesId,
+    layer: 'cell',
+    startUtcSec: 0,
+    endUtcSec: 600,
+    count,
+    track: { kind: 'loiter', centre: { x, z }, radiusM: 0, periodSec: 0 },
+  };
+}
+const frame = (t: number, reducedMotion = false) =>
+  ({ timeSec: t, dtSec: 1 / 60, reducedMotion, camera: { globalPosition: { x: 0, z: 0 } } }) as FrameContext;
+function lab(q: QualityPreset, speed = 0) {
+  let sampled = 0;
+  const ship = { pos: { x: 0, z: 0 }, headingRad: 0, speedMs: speed };
+  const height = (x: number, z: number, t: number) => Math.sin(x / 12 + t) * Math.cos(z / 17);
+  const motion = createWildlifeMotion({
+    quality: q,
+    ship: () => ship,
+    world: { bounds: { minX: -4000, maxX: 4000, minZ: -4000, maxZ: 4000 }, elevationAt: () => -2 },
+    sampler: {
+      heightAt: (x, z, t) => {
+        sampled++;
+        return height(x, z, t);
+      },
+      sample: () => {
+        throw Error('allocating wave sample');
+      },
+    },
+  });
+  return {
+    motion,
+    ship,
+    height,
+    sampled: () => sampled,
+    draw: (id: string) => motion.batches.find((b) => b.speciesId === id)!,
+  };
+}
+
+describe('wildlife motion', () => {
+  it.each([
+    ['low', 16, 40],
+    ['medium', 48, 120],
+    ['high', 96, 240],
+  ] as const)(
+    'shares one %s budget across swimmers, skimmers, look-ahead and resting normals',
+    (q, limit, animalCap) => {
+      const l = lab(q);
+      const pod = event('bottlenose-dolphin', 25, 20, 7);
+      const birds = { ...event('yellow-legged-gull', 90, 100, 30), siteId: 'rock' };
+      const flock = event('scopolis-shearwater', 180, 150, 80);
+      l.motion.setEvents([birds, pod, flock], summer, 20);
+      const buffers = l.motion.batches.map((b) => b.data);
+      l.motion.update(frame(20));
+      expect(l.sampled()).toBe(l.motion.samplesUsed);
+      expect(l.motion.samplesUsed).toBeLessThanOrEqual(limit);
+      expect(l.motion.sampleBudget).toBe(limit);
+      const resting = l.draw('yellow-legged-gull');
+      expect(resting.count).toBeGreaterThan(0);
+      expect(resting.data[7]).toBe(POSE_STATES.indexOf('rest'));
+      for (const b of l.motion.batches)
+        for (let j = 0; j < b.count; j++) {
+          const o = j * POSE_STRIDE,
+            h = l.height(b.data[o]!, b.data[o + 2]!, 20);
+          expect(b.data[o + 1]).toBeGreaterThan(-2);
+          if (b.data[o + 7] === POSE_STATES.indexOf('rest')) expect(Math.abs(b.data[o + 1]! - h)).toBeLessThan(0.25);
+          if (b.data[o + 7] === POSE_STATES.indexOf('glide') || b.data[o + 7] === POSE_STATES.indexOf('fly'))
+            expect(b.data[o + 1]! - h).toBeGreaterThanOrEqual(0.3);
+        }
+      const shoals = Array.from({ length: 6 }, (_, i) => event('bluefin-tuna', 800 + i, 100, 80));
+      l.motion.setEvents(shoals, summer, 21);
+      l.motion.update(frame(21));
+      expect(l.motion.animals).toBe(animalCap);
+      expect(l.motion.batches.every((b, i) => b.data === buffers[i])).toBe(true);
+      const sample = l.draw('bluefin-tuna').data.slice();
+      l.motion.setEvents([...shoals].reverse(), summer, 21);
+      l.motion.update(frame(21));
+      expect(l.draw('bluefin-tuna').data).toEqual(sample);
+    },
+  );
+  it('keeps canonical tracks identical across tabs and returns a local bow ride to the pod', () => {
+    const a = lab('high', knotsToMs(4)),
+      b = lab('low'),
+      c = lab('medium');
+    const pod = {
+      ...event('bottlenose-dolphin', 0, 0, 6),
+      track: {
+        kind: 'lane',
+        laneId: 'shelf',
+        from: { x: 24, z: 0 },
+        to: { x: 224, z: 0 },
+        startM: 0,
+        speedMs: 1,
+        direction: 1,
+      },
+    } as const;
+    for (const l of [a, b, c]) l.motion.setEvents([pod], summer, 0);
+    for (const t of [0, 12, 100]) {
+      for (const l of [a, b, c]) {
+        l.motion.setEvents([pod], summer, t);
+        l.motion.update(frame(t));
+      }
+      const lead = (l: typeof a) => l.draw('bottlenose-dolphin').data[0]!;
+      expect(Math.abs(lead(b) - lead(c))).toBeLessThan(1);
+      expect(lead(b)).toBeCloseTo(24 + t);
+      if (t === 12) expect(Math.abs(lead(a) - lead(b))).toBeGreaterThan(10);
+      else expect(Math.abs(lead(a) - lead(b))).toBeLessThan(1);
+    }
+  });
+  it('replays the same UTC lane from different local animation clock origins', () => {
+    const a = lab('low'),
+      b = lab('high');
+    const pod = {
+      ...event('bottlenose-dolphin', 0, 0, 1),
+      startUtcSec: 1_000_000,
+      endUtcSec: 1_000_300,
+      track: {
+        kind: 'lane',
+        laneId: 'shelf',
+        from: { x: 50, z: 0 },
+        to: { x: 350, z: 0 },
+        startM: 0,
+        speedMs: 1,
+        direction: 1,
+      },
+    } as const;
+    for (const l of [a, b]) l.motion.setEvents([pod], summer, 1_000_040);
+    a.motion.update(frame(5));
+    b.motion.update(frame(250));
+    a.motion.update(frame(8));
+    b.motion.update(frame(253));
+    expect(a.draw('bottlenose-dolphin').count).toBe(1);
+    expect(a.draw('bottlenose-dolphin').data[0]).toBe(93);
+    expect(b.draw('bottlenose-dolphin').data[0]).toBe(93);
+  });
+  it('reuses the exact crest six metres ahead, rafts at dusk and keeps colony calls sound-only at night', () => {
+    const l = lab('medium'),
+      flock = { ...event('scopolis-shearwater', 180, 150, 80), siteId: 'islet' };
+    l.motion.setEvents([flock], summer, 20);
+    l.motion.update(frame(20));
+    const birds = l.draw('scopolis-shearwater');
+    // Six from the colony and five local birds, one additional leading sample for each flight.
+    expect(birds.count).toBe(11);
+    expect(l.motion.samplesUsed).toBe(13);
+    for (let i = 0; i < birds.count; i++) {
+      const o = i * POSE_STRIDE,
+        x = birds.data[o]!,
+        z = birds.data[o + 2]!,
+        heading = birds.data[o + 3]!;
+      const crest = Math.max(l.height(x, z, 20), l.height(x + 6 * Math.sin(heading), z + 6 * Math.cos(heading), 20));
+      expect(birds.data[o + 1]! - crest).toBeGreaterThan(0.79);
+    }
+    l.motion.setEvents([flock], { ...summer, dayPhase: 'dusk' }, 21);
+    l.motion.update(frame(21));
+    expect(birds.data[7]).toBe(POSE_STATES.indexOf('rest'));
+    expect(birds.count).toBeGreaterThan(11);
+    l.motion.setEvents([flock], { ...summer, dayPhase: 'night' }, 22);
+    l.motion.update(frame(22));
+    expect(birds.count).toBe(0);
+  });
+  it('lowers leap arcs under reduced motion and empties the ambient sky in a storm', () => {
+    const l = lab('high'),
+      pod = event('bottlenose-dolphin', 25, 0, 1);
+    l.motion.setEvents([pod], summer, 0);
+    let full = -Infinity,
+      reduced = -Infinity;
+    for (let i = 0; i < 60; i++)
+      for (const small of [true, false]) {
+        const t = i / 10;
+        l.motion.update(frame(t, small));
+        const height = l.draw('bottlenose-dolphin').data[1]! - l.height(25, 0, t);
+        if (small) reduced = Math.max(reduced, height);
+        else full = Math.max(full, height);
+      }
+    expect(full).toBeGreaterThan(1.3);
+    expect(reduced).toBeLessThan(0.3);
+    expect(l.draw('scopolis-shearwater').count).toBeGreaterThan(0);
+    l.motion.setEvents([], { ...summer, seaState: 'storm' }, 10);
+    l.motion.update(frame(10));
+    expect(l.motion.animals).toBe(0);
+  });
+});

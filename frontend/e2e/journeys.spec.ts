@@ -153,12 +153,14 @@ test('approach land: shoal warning, never on land, aground, then sail clear', as
   const arrival = await page.evaluate(async (draft) => {
     const hook = (window as unknown as { __aosLab: LabHook }).__aosLab;
     const api = hook.control;
+    let firstScrape: number | undefined;
     let sawShoal = false,
       maxBow = -Infinity,
       maxCentre = -Infinity,
       pose = api.pose();
     for (let i = 0; i < 720 && !pose.grounded; i++) {
       pose = api.step(1);
+      if (hook.ship.scraping) firstScrape ??= pose.simTimeSec;
       const h = (pose.headingDeg * Math.PI) / 180;
       maxBow = Math.max(maxBow, api.elevationAt(pose.x + 15 * Math.sin(h), pose.z + 15 * Math.cos(h)));
       maxCentre = Math.max(maxCentre, pose.elevationM);
@@ -168,30 +170,52 @@ test('approach land: shoal warning, never on land, aground, then sail clear', as
       }
       if (maxBow > -draft + 1e-6) break;
     }
-    return { pose, sawShoal, maxBow, maxCentre };
+    return {
+      pose,
+      sawShoal,
+      maxBow,
+      maxCentre,
+      scrapeSec: pose.simTimeSec - (firstScrape ?? -Infinity),
+      contact: hook.lastContact,
+    };
   }, draft);
   expect(arrival.maxBow, 'bow clears the bed along the approach').toBeLessThanOrEqual(-draft + 1e-6);
   expect(arrival.maxCentre).toBeLessThanOrEqual(-draft);
   expect(arrival.sawShoal, 'shoal warning before grounding').toBe(true);
   expect(arrival.pose.grounded).toBe(true);
   expect(arrival.pose.speedKn).toBe(0);
+  expect(arrival.scrapeSec).toBeLessThan(10);
+  expect(arrival.contact?.kind).toBe('grounding');
   await expect(page.getByText('Aground — turn away from the shore')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('aground.png') });
 
-  // The footprint can scrape along the coast even after the first refloat. Hold the helm
-  // until the ship actually points back towards the approach water.
-  await lab(page, 'setHelm', { rudder: 1 });
-  await page.evaluate((inbound) => {
+  const departure = await page.evaluate(async (inbound) => {
     const api = (window as unknown as { __aosLab: LabHook }).__aosLab.control;
-    for (let i = 0; i < 240; i++) {
-      const turned = (api.step(2).headingDeg - inbound + 360) % 360;
-      if (turned > 160 && turned < 220) break;
+    api.setHelm({ rudder: 1 });
+    let centredAt: number | undefined;
+    let warning = true;
+    let changes = 0;
+    let pose = api.pose();
+    for (let second = 1; second <= 540; second++) {
+      pose = api.step(1);
+      await Promise.resolve();
+      const aground = !!document.querySelector('.warning')?.textContent?.includes('Aground');
+      if (aground !== pose.grounded) throw new Error('HUD grounding state disagrees with the sailing model');
+      if (warning !== aground) changes++;
+      warning = aground;
+      const turned = (pose.headingDeg - inbound + 360) % 360;
+      if (centredAt === undefined && turned > 160 && turned < 220) {
+        api.setHelm({ rudder: 0 });
+        centredAt = second;
+      }
+      if (centredAt !== undefined && second - centredAt === 60) break;
     }
+    return { pose, centredAt, changes };
   }, approach.headingDeg);
-  await lab(page, 'setHelm', { rudder: 0 });
-  const pose = await lab(page, 'step', 60);
-  expect(pose.grounded, 'ship can turn away and sail off a lee shore').toBe(false);
-  expect(pose.speedKn).toBeGreaterThan(0.5);
+  expect(departure.centredAt).toBeDefined();
+  expect(departure.changes, 'the aground warning clears once during the turn and departure').toBe(1);
+  expect(departure.pose.grounded, 'ship can turn away and sail off a lee shore').toBe(false);
+  expect(departure.pose.speedKn).toBeGreaterThan(0.5);
 });
 
 test.describe('HiDPI chart', () => {

@@ -1,0 +1,155 @@
+{
+  "regionId": "lab-region",
+  "revision": 3,
+  "seed": 52817,
+  "excludedSpecies": ["striped-dolphin", "fin-whale", "sperm-whale"],
+  "schedule": {
+    "windowSec": 600,
+    "spillSec": 300,
+    "cellSizeM": 1000,
+    "cellChance": { "open-sea": 0.24, "coast": 0.31, "reef": 0.15 },
+    "zoneSizeM": 8000,
+    "zoneBlockSec": 1800,
+    "zoneChance": 0.5,
+    "repeatCooldownWindows": 2,
+    "factors": { "night": 0.6, "rough": 0.38 },
+    "leaveFadeSec": 20,
+    "clearVisibilityM": 5000
+  },
+  "bake": {
+    "openSeaMinDepthM": 60,
+    "openSeaMinShoreDistanceM": 1000,
+    "reefHaloM": 150,
+    "shoreLandMaxElevationM": 300,
+    "shoreLandMaxDistanceM": 800,
+    "laneSampleStepM": 25
+  },
+  "sites": [
+    {
+      "id": "franti-headland",
+      "habitat": "shore-land",
+      "pos": { "x": 1150, "z": 110 },
+      "radiusM": 200,
+      "placeId": "cape",
+      "species": [{ "speciesId": "goat", "chance": 1 }]
+    },
+    {
+      "id": "grotta-della-foca",
+      "name": "Grotta della Foca",
+      "habitat": "coast",
+      "pos": { "x": 1240, "z": -130 },
+      "radiusM": 60,
+      "species": [{ "speciesId": "monk-seal", "chance": 0.10 }]
+    },
+    {
+      "id": "velastra-beach",
+      "habitat": "shore-land",
+      "pos": { "x": -341, "z": 690 },
+      "radiusM": 180,
+      "species": [{ "speciesId": "grey-heron", "chance": 0.7 }]
+    },
+    {
+      "id": "east-beach",
+      "habitat": "shore-land",
+      "pos": { "x": 790, "z": 320 },
+      "radiusM": 120,
+      "species": [{ "speciesId": "grey-heron", "chance": 0.5 }]
+    },
+    {
+      "id": "scogli-dei-marangoni",
+      "name": "Scogli dei Marangoni",
+      "habitat": "reef",
+      "pos": { "x": -235, "z": 15 },
+      "radiusM": 90,
+      "species": [
+        { "speciesId": "mediterranean-shag", "chance": 0.9 },
+        { "speciesId": "yellow-legged-gull", "chance": 0.6 }
+      ]
+    },
+    {
+      "id": "west-rocks",
+      "habitat": "reef",
+      "pos": { "x": -845, "z": 260 },
+      "radiusM": 220,
+      "species": [{ "speciesId": "mediterranean-shag", "chance": 0.8 }]
+    },
+    {
+      "id": "sorella-grigia",
+      "habitat": "shore-land",
+      "pos": { "x": 2380, "z": -1390 },
+      "radiusM": 300,
+      "placeId": "sister",
+      "species": [
+        { "speciesId": "eleonoras-falcon", "chance": 0.35 },
+        { "speciesId": "scopolis-shearwater", "chance": 0.8 },
+        { "speciesId": "yellow-legged-gull", "chance": 0.8 }
+      ]
+    },
+    {
+      "id": "scoglio-del-passero",
+      "habitat": "shore-land",
+      "pos": { "x": -1440, "z": -3290 },
+      "radiusM": 350,
+      "placeId": "sparrow",
+      "species": [
+        { "speciesId": "scopolis-shearwater", "chance": 0.9 },
+        { "speciesId": "eleonoras-falcon", "chance": 0.2 }
+      ]
+    }
+  ],
+  "lanes": [
+    {
+      "id": "outer-passage",
+      "habitat": "open-sea",
+      "points": [
+        { "x": -3800, "z": -2300 },
+        { "x": -1000, "z": -2500 },
+        { "x": 1500, "z": -2300 },
+        { "x": 3800, "z": -2700 }
+      ]
+    },
+    {
+      "id": "cape-run",
+      "habitat": "open-sea",
+      "points": [
+        { "x": -3600, "z": -500 },
+        { "x": -1500, "z": -700 },
+        { "x": 500, "z": -800 },
+        { "x": 2000, "z": -600 },
+        { "x": 3600, "z": -200 }
+      ]
+    },
+    {
+      "id": "coast-west",
+      "habitat": "coast",
+      "points": [
+        { "x": -3000, "z": 400 },
+        { "x": -2000, "z": 300 },
+        { "x": -1300, "z": 0 },
+        { "x": -600, "z": -100 },
+        { "x": -300, "z": -250 }
+      ]
+    },
+    {
+      "id": "coast-east",
+      "habitat": "coast",
+      "points": [
+        { "x": 400, "z": -150 },
+        { "x": 900, "z": -300 },
+        { "x": 1500, "z": -200 },
+        { "x": 2300, "z": 150 },
+        { "x": 3100, "z": 600 }
+      ]
+    },
+    {
+      "id": "grigia-channel",
+      "habitat": "coast",
+      "points": [
+        { "x": 1500, "z": -1100 },
+        { "x": 2000, "z": -1700 },
+        { "x": 2600, "z": -1900 },
+        { "x": 3300, "z": -1500 }
+      ]
+    }
+  ]
+}

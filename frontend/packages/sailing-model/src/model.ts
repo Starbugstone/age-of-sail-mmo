@@ -17,7 +17,7 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 
-import { shallowest, squatAt, terrainContact } from './contact';
+import { bottomDrag, shallowest, squatAt, terrainContact } from './contact';
 import weather from '@shared/data/ocean/weather.json';
 
 export interface SailingConditions {
@@ -101,7 +101,9 @@ export function stepShip(
   const tau = hull.accelTimeSec * (1 + 0.65 * (massRatio - 1)) * (target < state.speedMs ? 1.2 : 1);
   let speed = state.speedMs + (target - state.speedMs) * (1 - Math.exp(-dtSec / tau));
 
-  if (clearance < 0.12) speed *= Math.exp(-dtSec * 0.8);
+  // Squat can put a moving keel on the bed before static draft blocks the footprint.
+  // Once aground, terrainContact constrains the pivot and lets the ship work back into deeper water.
+  if (!state.grounded) speed = Math.max(0, speed - bottomDrag(clearance) * dtSec);
 
   // Rudder authority grows with speed; a little steerage way remains when nearly stopped.
   const edge = polarNoGoHalfAngle(hull.polar);

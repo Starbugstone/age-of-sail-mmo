@@ -5,7 +5,7 @@
  * history) and changes nothing. The game app must not use it.
  */
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { WeatherState } from '@aos/contracts';
+import type { WeatherState, WildlifeEvent } from '@aos/contracts';
 
 export interface ShipVisualInspection {
   /** Active detail level from the `LOD<n>_` mesh names: 0 closest … 2 farthest; null if none is enabled. */
@@ -41,6 +41,14 @@ export interface LabInspection {
   readonly effects: { readonly rain: boolean | null; readonly spray: number };
   /** Player wake history: samples younger than the wake lifetime and the oldest one's age. */
   readonly wake: { readonly samples: number; readonly oldestAgeSec: number | null };
+  readonly wildlife: {
+    readonly mode: 'off' | 'on' | 'fixture';
+    readonly events: readonly WildlifeEvent[];
+    readonly animals: number;
+    readonly samplesUsed: number;
+    readonly sampleBudget: number;
+    readonly drawCalls: number;
+  };
   readonly traffic: readonly TrafficInspection[];
 }
 
