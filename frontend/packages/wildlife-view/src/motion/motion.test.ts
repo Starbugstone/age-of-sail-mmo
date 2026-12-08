@@ -145,6 +145,31 @@ describe('wildlife motion', () => {
     expect(a.draw('bottlenose-dolphin').data[0]).toBe(93);
     expect(b.draw('bottlenose-dolphin').data[0]).toBe(93);
   });
+  it('reuses the exact crest six metres ahead, rafts at dusk and keeps colony calls sound-only at night', () => {
+    const l = lab('medium'),
+      flock = { ...event('scopolis-shearwater', 180, 150, 80), siteId: 'islet' };
+    l.motion.setEvents([flock], summer, 20);
+    l.motion.update(frame(20));
+    const birds = l.draw('scopolis-shearwater');
+    // Six from the colony and five local birds, one additional leading sample for each flight.
+    expect(birds.count).toBe(11);
+    expect(l.motion.samplesUsed).toBe(13);
+    for (let i = 0; i < birds.count; i++) {
+      const o = i * POSE_STRIDE,
+        x = birds.data[o]!,
+        z = birds.data[o + 2]!,
+        heading = birds.data[o + 3]!;
+      const crest = Math.max(l.height(x, z, 20), l.height(x + 6 * Math.sin(heading), z + 6 * Math.cos(heading), 20));
+      expect(birds.data[o + 1]! - crest).toBeGreaterThan(0.79);
+    }
+    l.motion.setEvents([flock], { ...summer, dayPhase: 'dusk' }, 21);
+    l.motion.update(frame(21));
+    expect(birds.data[7]).toBe(POSE_STATES.indexOf('rest'));
+    expect(birds.count).toBeGreaterThan(11);
+    l.motion.setEvents([flock], { ...summer, dayPhase: 'night' }, 22);
+    l.motion.update(frame(22));
+    expect(birds.count).toBe(0);
+  });
   it('lowers leap arcs under reduced motion and empties the ambient sky in a storm', () => {
     const l = lab('high'),
       pod = event('bottlenose-dolphin', 25, 0, 1);
