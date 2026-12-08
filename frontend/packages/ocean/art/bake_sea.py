@@ -53,11 +53,19 @@ def periodic_field(envelope):
     spectrum = np.fft.fft2(rng.normal(size=radius.shape)) * envelope
     values = np.fft.ifft2(spectrum).real
     return values / values.std()
-power = np.exp(-.5*((radius-4.1)/2.0)**2) * (radius >= 2) * (radius <= 9)
-chop = periodic_field(power * (.42 + .58*kx*kx/np.maximum(1.,radius*radius)))
-def chop_slope(axis):
-    slope = np.roll(chop,1,axis) - np.roll(chop,-1,axis)
-    return .5 + .21*slope/slope.std()
+# Spread the slope variance over windlets of several lengths. In two dimensions
+# the gradient and number of modes together contribute r^4 per log-frequency bin.
+r = np.maximum(1., radius)
+def slope_band(centre, width):
+    return np.exp(-.5*(np.log2(r/centre)/width)**2)
+bands = slope_band(2.6,.55) + .82*slope_band(6.3,.55) + .55*slope_band(13.,.58)
+direction = .16 + .84*(kx/r)**2
+chop = periodic_field((radius > 1) * bands * direction / r**2)
+sx = np.roll(chop,1,1) - np.roll(chop,-1,1)
+sz = np.roll(chop,1,0) - np.roll(chop,-1,0)
+# One normalization preserves the weaker crosswind slope. The WebGL upload
+# flips the source rows, so the v derivative has the opposite sign.
+slope_scale = .21/sx.std()
 envelope = periodic_field(np.exp(-.5*((radius-2.6)/.7)**2) * (radius >= 1))
 # Scatter bends across the drifting chop tile, with long axes aligned to downwind in world space.
 along = .92*kx + .392*kz
@@ -66,5 +74,5 @@ fibres = periodic_field(np.exp(-.5*((np.abs(across)-8)/3.2)**2-.5*(along/1.1)**2
 iy, ix = np.indices(chop.shape)
 fibres = map_coordinates(fibres,[iy+2.7*envelope,ix-1.6*envelope],order=1,mode='grid-wrap')
 streaks = np.clip(.30 + .16*fibres + .10*envelope,0,1)
-channels = np.stack((chop_slope(1),chop_slope(0),.5+.21*envelope,.25+.75*streaks),axis=-1)
+channels = np.stack((.5+slope_scale*sx,.5-slope_scale*sz,.5+.21*envelope,.25+.75*streaks),axis=-1)
 Image.fromarray(np.uint8(255*np.clip(channels,0,1))).save(out/'wind-chop.webp',lossless=True)

@@ -101,21 +101,23 @@ void main(){
   mat2 turn=mat2(.8,.6,-.6,.8);
   vec3 longRipple=texture2D(packetMap,oceanUV/154.+packetDrift+(field.rg-.5)*.24).rgb;
   mat2 crossTurn=mat2(.92,.392,-.392,.92);
-  vec2 chopUV=crossTurn*warped/19.7+chopDrift+(longRipple.rg-.5)*.54;
+  vec2 chopUV=crossTurn*warped/19.7+chopDrift+(longRipple.rg-.5)*.08;
   vec4 chop=texture2D(chopMap,chopUV);
   vec2 capUV=turn*warped/3.3+shortDrift;
   vec2 capX=dFdx(capUV),capY=dFdy(capUV);
   float capFootprint=max(dot(capX,capX),dot(capY,capY));
   vec3 smallRipple=vec3(.5);
   if(capFootprint<.10) smallRipple=mix(textureGrad(detailMap,capUV,capX,capY).rgb,vec3(.5),smoothstep(.015,.10,capFootprint));
+  // Keep the metre-scale chop visible after the capillaries fall below a pixel.
+  float footprintWidth=sqrt(capFootprint);
+  float chopWeight=.52+.22*smoothstep(.02,.24,footprintWidth)+.06*breaking;
   vec2 slope=(longRipple.rg-.5)*(.41+.13*breaking)
-             +((chop.rg-.5)*crossTurn)*(.89+.14*breaking)+((smallRipple.rg-.5)*turn)*.31;
+             +((chop.rg-.5)*crossTurn)*chopWeight+((smallRipple.rg-.5)*turn)*.42;
   vec2 faceSlope=windTo*slope.x+across*slope.y;
   float breeze=smoothstep(.12,1.06,windStrength);
   float rippleStrength=mix(.14,.20,clamp(gustMask,0.,1.))+.97*breeze+.22*gustMask;
   // Grazing pixels cover several facets. Average the long-wave face as that
   // footprint grows, while the filtered chop still turns the reflected light.
-  float footprintWidth=sqrt(capFootprint);
   float unresolvedFace=smoothstep(.04,.40,footprintWidth);
   vec3 waveN=normalize(mix(normal,vec3(0.,1.,0.),.90*unresolvedFace));
   vec3 N=normalize(waveN+vec3(faceSlope.x,0.,faceSlope.y)*rippleStrength);
@@ -128,7 +130,7 @@ void main(){
   float shoulder=smoothstep(-.30,.42,surfacePos.y/max(.12,amplitudeSum));
   float sunVisible=1.-smoothstep(.40,.93,overcast);
   vec3 deep=bodyColor;
-  vec3 mirror=reflect(-view,normalize(mix(waveN,N,.71)));
+  vec3 mirror=reflect(-view,normalize(mix(waveN,N,mix(.58,.71,unresolvedFace))));
   float elevation=clamp(mirror.y,0.,1.);
   vec3 zenith=mix(vec3(.032,.065,.13),mix(vec3(.14,.36,.62),vec3(.39,.28,.40),dusk),day);
   vec3 reflected=mix(hazeColor,zenith,smoothstep(.0,.56,elevation))*(1.-.35*overcast);
@@ -155,7 +157,7 @@ void main(){
     vec3 halfVector=normalize(view+disc);
     float nh=max(dot(N,halfVector),0.);
     float grazingFootprint=smoothstep(.04,.8,footprintWidth);
-    float a2=.004+.005*windStrength+.008*gustMask+.019*smoothstep(60.,1400.,dist)
+    float a2=.004+.005*(1.-unresolvedFace)+.005*windStrength+.008*gustMask+.019*smoothstep(60.,1400.,dist)
              +.006*(1.-breeze)*grazingFootprint+aa;
     float denom=1.-nh*nh+a2*nh*nh;
     float glitter=.048*a2/(denom*denom+.000016);
