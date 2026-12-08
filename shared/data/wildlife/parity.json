@@ -178,6 +178,38 @@
         "z": -290
       },
       "events": []
+    },
+    {
+      "utc": -307,
+      "centre": {
+        "x": 780,
+        "z": -290
+      },
+      "events": [
+        {
+          "key": "lab-region/3/52817/cell/29/-2",
+          "speciesId": "bottlenose-dolphin",
+          "layer": "cell",
+          "startUtcSec": -679,
+          "endUtcSec": -300,
+          "count": 8,
+          "track": {
+            "kind": "lane",
+            "laneId": "coast-east",
+            "from": {
+              "x": 1200,
+              "z": -250
+            },
+            "to": {
+              "x": 1500,
+              "z": -200
+            },
+            "startM": 304.13812651491094,
+            "direction": -1,
+            "speedMs": 0.8024752678493692
+          }
+        }
+      ]
     }
   ],
   "thresholds": [
