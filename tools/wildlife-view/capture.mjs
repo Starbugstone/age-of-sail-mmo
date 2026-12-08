@@ -113,16 +113,24 @@ if (mode === 'sheets') {
     ['near-below', { distanceM: 2.4, aroundDeg: -35, aboveDeg: -25, column: 0, fit: true }],
     ['near-mid', { distanceM: 2.4, aroundDeg: 25, aboveDeg: 14, column: 2.5, low: true, fit: true }],
     ['near-rest', { distanceM: 2.2, aroundDeg: 20, aboveDeg: 12, column: 4, low: true, fit: true }],
-    // One close view of each column, aimed at the animal wherever its state puts it.
+    // One close view of each column, aimed at the animal wherever its state puts it. SHEET_AROUND
+    // and SHEET_ABOVE turn the camera: 90 degrees around looks at the animal head on.
     ...[0, 1, 2, 3, 4].map((column) => [
       `column-${column}`,
-      { distanceM: 2.2, aroundDeg: 14, aboveDeg: 9, column, aim: true, fit: true },
+      {
+        distanceM: 2.2,
+        aroundDeg: Number(process.env.SHEET_AROUND ?? 14),
+        aboveDeg: Number(process.env.SHEET_ABOVE ?? 9),
+        column,
+        aim: true,
+        fit: true,
+      },
     ]),
     ['far', { distanceM: 120, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
     ['speck', { distanceM: 420, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
   ];
   for (const [row, id] of species.entries()) {
-    if (filter && !id.includes(filter)) continue;
+    if (filter && !filter.split(',').some((part) => id.includes(part))) continue;
     for (const [name, view] of views.filter(([name]) => name.includes(process.env.SHEET_VIEWS ?? '')))
       for (const timeSec of (process.env.SHEET_TIMES ?? '0.31,0.47').split(',').map(Number)) {
         const stats = await page.evaluate((v) => window.__turntable.shot(v), {
@@ -489,7 +497,7 @@ if (mode === 'species') {
   }
 
   // --- The shore. Lie off it, bows to seaward, close enough for full detail.
-  if (only('shore') || only('shag') || only('heron') || only('goat') || only('seal')) {
+  if (!filter || filter.split(',').some((part) => /shore|shag|heron|goat|seal/.test(part))) {
     const depthOk = (d) =>
       page.evaluate(
         ([s, d]) => {
