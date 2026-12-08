@@ -15,10 +15,12 @@ test('wind: autopilot tacks to an upwind waypoint without grounding and yields t
     quality: 'low',
     gusts: 'gameplay',
   });
+  await lab(page, 'setWaypoint', { x: 0, z: -2000 });
+  await lab(page, 'step', 1);
+  await expect(page.getByTestId('hud-tack')).toHaveText('Port tack · Auto-tacking');
   const result = await page.evaluate(() => {
     const s = (window as unknown as { __aosLab: LabHook }).__aosLab;
     const goal = { x: 0, z: -2000 };
-    s.control.setWaypoint(goal);
     const tacks: number[] = [];
     let side = 0;
     let grounded = false;
@@ -40,6 +42,7 @@ test('wind: autopilot tacks to an upwind waypoint without grounding and yields t
   await lab(page, 'setWaypoint', { x: -400, z: -2000 });
   await page.locator('#renderCanvas').press('KeyA');
   expect((await labState(page)).ship.waypoint).toBeNull();
+  await expect(page.getByTestId('hud-tack')).not.toContainText('Auto');
   await lab(page, 'setWaypoint', { x: 4500, z: -2000 });
   await lab(page, 'step', 1);
   await expect(
@@ -88,14 +91,32 @@ test('wind: cosmetic and gameplay gusts share a reading but only gameplay alters
   expect(speeds[3]!).toBeGreaterThan(speeds[1]!);
   await mkdir(captures, { recursive: true });
   await writeFile(captures + '/gust-modes.json', JSON.stringify({ playerKn: speeds, trafficMs: trafficSpeeds }));
+  const gale = page.getByText('Gale · consider reefing');
+  await lab(page, 'setGustMode', 'cosmetic');
   await lab(page, 'setEnvironment', { windKn: 24, sea: 'rough' });
   await lab(page, 'step', 0);
-  await expect(page.getByText('Gale · consider reefing')).toBeVisible();
+  expect((await labState(page)).windReadings.trueMs).toBeGreaterThan(12.5);
+  await expect(gale).toBeHidden();
+  await lab(page, 'setGustMode', 'gameplay');
+  await lab(page, 'step', 0);
+  await expect(gale).toBeVisible();
   await lab(page, 'openDiagnostics');
   await page.screenshot({ path: captures + '/gust-diagnostics.png' });
+  await lab(page, 'setGustOverride', 0.96);
+  await lab(page, 'step', 0);
+  await expect(gale).toBeVisible();
+  await lab(page, 'setGustOverride', 0.9);
+  await lab(page, 'step', 0);
+  await expect(gale).toBeHidden();
+  await lab(page, 'setGustMode', 'cosmetic');
+  await lab(page, 'setGustOverride', 0.85);
+  await lab(page, 'setEnvironment', { windKn: 26 });
+  await lab(page, 'step', 0);
+  expect((await labState(page)).windReadings.trueMs).toBeLessThan(11.5);
+  await expect(gale).toBeVisible();
   await lab(page, 'setGustOverride', null);
   await lab(page, 'step', 1);
-  expect((await labState(page)).windReadings.gust).not.toBe(1.15);
+  expect((await labState(page)).windReadings.gust).not.toBe(0.85);
 });
 
 test('wind: first voyage wind lines, dismissal, reload and reduced-motion Help toggle', async ({ page }) => {

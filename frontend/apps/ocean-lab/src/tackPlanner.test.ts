@@ -8,7 +8,6 @@ import {
 } from '@aos/contracts';
 import { HULLS, effectiveWind, FIXED_STEP_SEC, passageTarget, polarFactor, stepShip } from '@aos/sailing-model';
 import { ARRIVAL_RADIUS_M, bestUpwindAngle, MIN_TACK_SEC, TackPlanner } from './autopilot';
-import { windCues } from './windCues';
 
 const hull = HULLS['hero-merchant']!;
 const angle = bestUpwindAngle(hull);
@@ -152,22 +151,6 @@ it('reports a deep waypoint unreachable when neither turn has room', () => {
   const planner = new TackPlanner(angle);
   const ship = { ...start(0), speedMs: 4 };
   expect(planner.steer(ship, goal, { ...base, world }, 0).unreachable).toBe(true);
-});
-
-it('keeps gale, irons and luffing cues stable across a gust ramp and small threshold reversals', () => {
-  const edge = (36 * Math.PI) / 180;
-  let cues = { gale: false, irons: false, luffing: false };
-  for (const v of [12, 12.5, 12.6, 12.4, 12.1, 11.5, 11.4]) {
-    cues = windCues(cues, v, edge, edge, 0, 'full');
-    expect(cues.irons).toBe(true);
-    expect(cues.gale).toBe(v === 12.6 || (v >= 11.5 && v < 12.5 && v !== 12));
-  }
-  expect(windCues(cues, 12, edge + 0.01, edge, 0, 'full').irons).toBe(true);
-  for (const fill of [0.15, 0.17, 0.21, 0.17, 0.27]) {
-    cues = windCues(cues, 12, edge + 0.08, edge, fill, 'full');
-    expect(cues.luffing).toBe(true);
-  }
-  expect(windCues(cues, 12, edge + 0.08, edge, 0.3, 'full').luffing).toBe(false);
 });
 
 it('waits for recovered speed on a layline but bounds an unrecovered tack', () => {

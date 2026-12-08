@@ -10,7 +10,7 @@ import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
-import { type LabHook, approachPose, expect, lab, labState, openLab, test } from './support/lab';
+import { type LabHook, approachPose, expect, imageDifference, lab, labState, openLab, test } from './support/lab';
 import { SCENARIOS, type CaptureScenario } from './support/scenarios';
 
 const OUT = path.resolve(process.env.LAB_CAPTURE_DIR ?? 'lab-captures');
@@ -69,11 +69,13 @@ for (const viewport of [
   test(`capture navigation HUD at ${size}`, async ({ page }) => {
     await mkdir(OUT, { recursive: true });
     const scenario = SCENARIOS.find((s) => s.id === 'medium-zoom')!;
+    await watchChartNames(page);
     await page.setViewportSize(viewport);
     await openLab(page, viewport.width < 720 ? { ...scenario.params, orbit: 5 } : scenario.params);
     await placeShip(page, scenario);
     await lab(page, 'nextFrames', 4);
     await expect(page.getByTestId('hud-waypoint')).toBeVisible();
+    await expect(page.getByTestId('hud-tack')).toContainText(/(?:Port|Starboard) tack/);
     await expect(page.getByTestId('world-waypoint')).toBeVisible();
     const outsideViewport = await page
       .locator('.tracker, .hud-actions, .navigation, .helm, .minimap')
@@ -85,12 +87,102 @@ for (const viewport of [
       );
     expect(outsideViewport).toBe(false);
     await page.screenshot({ path: path.join(OUT, `navigation-${size}.png`) });
-    if (viewport.width < 720) {
-      await page.getByRole('button', { name: 'Chart', exact: true }).click();
-      await expect(page.getByRole('dialog', { name: 'Nautical chart' })).toBeVisible();
-      await page.screenshot({ path: path.join(OUT, `chart-${size}.png`) });
-    }
+    await page.getByRole('button', { name: /^Chart(?: M)?$/ }).click({ timeout: 15_000 });
+    const dialog = page.getByRole('dialog', { name: 'Nautical chart' });
+    await expect(dialog).toBeVisible();
+    const names = (await lab(page, 'region')).places.map(({ name }) => name);
+    const fit = await checkChartNames(page, names);
+    await page.screenshot({ path: path.join(OUT, `chart-${size}.png`) });
+    await dialog.getByRole('button', { name: 'Zoom chart in' }).click();
+    expect(await checkChartNames(page, names)).not.toEqual(fit);
+    await page.screenshot({ path: path.join(OUT, `chart-zoomed-${size}.png`) });
+    await dialog.getByRole('button', { name: 'Fit region' }).click();
+    expect(await checkChartNames(page, names)).toEqual(fit);
   });
+}
+
+test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
+  await mkdir(OUT, { recursive: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openLab(page, {
+    paused: 1,
+    t: 100,
+    zoom: 1,
+    hour: 13,
+    windFrom: 300,
+    windKn: 30,
+    heading: 30,
+    sails: 'full',
+    quality: 'high',
+    reducedMotion: 0,
+    hud: 0,
+  });
+  expect((await labState(page)).windAssist).toBe('animated');
+  const lines = await page.screenshot({ path: path.join(OUT, 'wind-lines-far.png') });
+  await lab(page, 'showHud', true);
+  await page.getByRole('button', { name: /Help/ }).click();
+  await page.getByRole('button', { name: /Wind lines/ }).click();
+  await lab(page, 'showHud', false);
+  await lab(page, 'nextFrames', 2);
+  const bareWater = await page.screenshot();
+  expect(await imageDifference(page, lines, bareWater)).toBeGreaterThan(0.08);
+});
+
+interface PaintedName {
+  text: string;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+type ChartCanvasWithNames = HTMLCanvasElement & { paintedNames?: PaintedName[] };
+
+async function watchChartNames(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const proto = CanvasRenderingContext2D.prototype;
+    const { fillRect, strokeText } = proto;
+    proto.fillRect = function (this: CanvasRenderingContext2D, ...args) {
+      if (this.canvas.matches('[data-testid="chart"] canvas')) {
+        (this.canvas as ChartCanvasWithNames).paintedNames = [];
+      }
+      fillRect.apply(this, args);
+    };
+    proto.strokeText = function (this: CanvasRenderingContext2D, ...args) {
+      const painted = (this.canvas as ChartCanvasWithNames).paintedNames;
+      if (painted) {
+        const [text, x, y] = args;
+        const ink = this.measureText(text);
+        const halo = this.lineWidth / 2;
+        painted.push({
+          text,
+          left: x - ink.actualBoundingBoxLeft - halo,
+          right: x + ink.actualBoundingBoxRight + halo,
+          top: y - ink.actualBoundingBoxAscent - halo,
+          bottom: y + ink.actualBoundingBoxDescent + halo,
+        });
+      }
+      strokeText.apply(this, args);
+    };
+  });
+}
+
+async function checkChartNames(page: Page, names: string[]): Promise<PaintedName[]> {
+  await lab(page, 'nextFrames', 2);
+  const painted = await page
+    .getByTestId('chart')
+    .locator('canvas')
+    .evaluate((canvas: ChartCanvasWithNames) => {
+      return canvas.paintedNames ?? [];
+    });
+  expect(painted.map(({ text }) => text)).toEqual(names);
+  for (const [i, a] of painted.entries()) {
+    for (const b of painted.slice(i + 1)) {
+      const gap = Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom);
+      expect(gap, `${a.text} and ${b.text} on the chart`).toBeGreaterThan(5.99);
+    }
+  }
+  return painted;
 }
 
 test('comparison sheets', async ({ page }) => {
