@@ -38,6 +38,38 @@ describe('regional sea', () => {
         }
     }
   });
+  it('reuses the full sample and preserves it across height-only hull probes', () => {
+    const w = new MarineClimate(sea).waves;
+    const borrowed = w.sample(27, -13, 30);
+    const saved = structuredClone(borrowed);
+    expect(w.heightAt(27, -13, 30)).toBe(saved.height);
+    w.heightAt(110, 63, 54);
+    expect(borrowed).toEqual(saved);
+    const normal = borrowed.normal;
+    expect(w.sample(110, 63, 54)).toBe(borrowed);
+    expect(borrowed.normal).toBe(normal);
+    expect(borrowed.height).not.toBe(saved.height);
+  });
+  it('keeps the height variance and worst aligned horizontal compression bounded for any wind heading', () => {
+    for (const seaState of ['calm', 'breeze', 'rough', 'storm'] as const) {
+      for (let heading = 0; heading < 360; heading += 15) {
+        const c = new MarineClimate({ ...sea, seaState, wind: { ...sea.wind, fromRad: (heading * Math.PI) / 180 } });
+        const w = c.waves;
+        let energy = 0,
+          xx = 0,
+          xz = 0,
+          zz = 0;
+        for (let j = 0; j < w.a.length; j += 4) {
+          energy += w.a[j]! ** 2 / 2;
+          xx += w.a[j + 1]! * w.k[j]!;
+          xz += w.a[j + 1]! * w.k[j + 1]!;
+          zz += w.a[j + 2]! * w.k[j + 1]!;
+        }
+        expect(4 * Math.sqrt(energy)).toBeCloseTo(c.weather.significantHeightM, 8);
+        expect((xx + zz + Math.hypot(xx - zz, 2 * xz)) / 2).toBeLessThanOrEqual(0.43000001);
+      }
+    }
+  });
   it('preserves physical phase across clock rebases and the largest URL start time', () => {
     const w = new MarineClimate(sea).waves;
     for (const t of [1023.999, 1024, 1024.001, 999999.93, 1000000]) {
@@ -56,12 +88,12 @@ describe('regional sea', () => {
   it('crossfades revisions on lab time, including interrupted blends and a changed seed', () => {
     const c = new MarineClimate(sea);
     c.advance(70);
-    const start = c.waves.sample(1400, -1920, 70);
+    const start = structuredClone(c.waves.sample(1400, -1920, 70));
     c.set({ ...sea, seaState: 'storm' }, false, 22);
     expect(c.waves.sample(1400, -1920, 70)).toEqual(start);
     c.advance(77);
     expect(c.weather.precipitation).toBeCloseTo(0.455);
-    const mid = c.waves.sample(1400, -1920, 77);
+    const mid = structuredClone(c.waves.sample(1400, -1920, 77));
     c.set({ ...sea, seaState: 'rough' });
     expect(c.waves.sample(1400, -1920, 77)).toEqual(mid);
     c.advance(1000);
@@ -98,6 +130,20 @@ describe('regional sea', () => {
         if (count !== 1 || Math.abs(Math.hypot(positions[i * 3]!, positions[i * 3 + 2]!) - outerRadius) > 0.0001) bad++;
       }
       expect(bad).toBe(0);
+    }
+  });
+  it('keeps full wave displacement across the hull footprint and filters progressively coarser rings', () => {
+    for (const preset of ['low', 'medium', 'high'] as const) {
+      const { positions } = buildGrid(preset);
+      let previous = 0;
+      for (let i = 0; i < positions.length; i += 3) {
+        const radius = Math.hypot(positions[i]!, positions[i + 2]!);
+        const spacing = positions[i + 1]!;
+        if (radius <= 24 && spacing !== 0) throw Error('Filtered wave band inside the hull footprint');
+        if (spacing < previous) throw Error('Wave filter spacing decreased between rings');
+        previous = spacing;
+      }
+      expect(previous).toBeGreaterThan(104);
     }
   });
   it('keeps emitted stern positions anchored after the helm turns', () => {

@@ -17,6 +17,11 @@ const s = props.state;
 
 const knots = computed(() => msToKnots(s.ship.speedMs).toFixed(1));
 const sailLabel = computed(() => ({ furled: 'Sails furled', reefed: 'Sails reefed', full: 'Full sail' })[s.ship.sails]);
+const sailingStatus = computed(() => {
+  const tack = s.ship.tack && { port: 'Port tack', starboard: 'Starboard tack' }[s.ship.tack];
+  const pilot = s.ship.autopilot && (s.ship.autopilot.mustTack ? 'Auto-tacking' : 'Autopilot');
+  return [tack, pilot].filter(Boolean).join(' · ');
+});
 const waypoint = computed(() => {
   const pos = s.ship.waypoint;
   if (!pos) return null;
@@ -185,12 +190,13 @@ const resetStats = (): void => {
             <button type="button" aria-label="Clear waypoint" @click="lab()?.setWaypoint(null)">×</button>
           </div>
           <p v-else>Mark a waypoint on the water or chart.</p>
+          <p class="sailing-status" data-testid="hud-tack" role="status">{{ sailingStatus }}</p>
           <p class="tack" role="status">
             {{ tackCourses ? `Waypoint upwind. Tack between ${tackCourses.port} and ${tackCourses.starboard}.` : '' }}
           </p>
           <p class="tack" role="status">{{ s.ui.waypointNotice }}</p>
           <p class="warning" role="status">{{ warning }}</p>
-          <p v-if="s.windCues.gale" class="warning">Gale · consider reefing</p>
+          <p class="warning" role="status">{{ s.windCues.gale ? 'Gale · consider reefing' : '' }}</p>
           <p v-if="s.windCues.luffing" class="warning">Luffing</p>
           <div v-if="$slots.money || $slots.cargo || $slots.crew" class="vessel-status">
             <slot name="money" />
@@ -598,6 +604,9 @@ const resetStats = (): void => {
 .waypoint-line button {
   min-width: max(36px, 2em);
   min-height: max(36px, 2em);
+}
+.sailing-status {
+  font-weight: 650;
 }
 .warning,
 .tack {

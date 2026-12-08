@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run @aos/ocean's live WebGL probe (frontend/packages/ocean/tests/webgl.js) against THIS checkout's
-# lab in the Docker e2e runner: shader vs CPU wave agreement (144 samples, four sea states, clock
+# lab in the Docker e2e runner: shader vs CPU wave agreement (216 samples, four sea states, clock
 # rebases, a synthetic float shore, shoaling) and a WebGL context loss/restore that must render the
 # paused storm byte-identically. Needs the Vite dev server (it imports package modules by /@fs/ URL).
 # webgl.js fails by itself when the context is not restored within PROBE_RESTORE_TIMEOUT_MS

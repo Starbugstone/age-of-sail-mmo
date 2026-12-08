@@ -38,27 +38,32 @@ export function createWindAssist(scene: Scene) {
       vertexSource: `precision highp float; attribute vec3 position;
     #include<instancesDeclaration>
     uniform mat4 viewProjection; uniform vec3 focus,eye; uniform vec2 wind,drift; uniform float strength;
-    varying vec2 uv; varying float opacity;
+    varying vec2 uv; varying float opacity,farInk;
     ${surfaceEffectGLSL}
     void main(){
-      const float span=${HATCH_GRID * 24}.;
+      float rangeM=distance(eye,focus);
+      // Widen the same 12×12 tile as the strokes grow, preserving room between arrowheads.
+      float spacing=clamp(rangeM/135.,1.,5.);
+      float span=${HATCH_GRID * 24}.*spacing;
       vec2 seed=vec2(0.);
       #ifdef INSTANCES
       seed=world3.xz;
       #endif
-      vec2 local=mod(seed+drift-focus.xz+span*.5,span)-span*.5;
+      vec2 local=mod(seed*spacing+drift-focus.xz+span*.5,span)-span*.5;
       float radius=length(local);
       opacity=(1.-smoothstep(span*.32,span*.48,radius))*smoothstep(8.,20.,radius);
-      float size=clamp(.015*distance(eye,focus),1.,3.5);
+      float size=clamp(.0135*rangeM,1.,9.5);
+      farInk=smoothstep(135.,600.,rangeM);
       uv=position.xz;
       vec2 p=focus.xz+local+size*(wind*uv.x*3.4+vec2(-wind.y,wind.x)*uv.y*1.35);
       float depth,ridge;
       vec3 s=waterPoint(p,depth,ridge);
       opacity*=smoothstep(.15,1.,depth)*strength;
-      s.y+=.14;
+      // A longer quad spans more wave crests. Give it a little clearance at tactical zoom.
+      s.y+=mix(.14,.55,farInk);
       gl_Position=viewProjection*vec4(s,1.);
     }`,
-      fragmentSource: `precision highp float; varying vec2 uv; varying float opacity;
+      fragmentSource: `precision highp float; varying vec2 uv; varying float opacity,farInk;
     float segment(vec2 p,vec2 a,vec2 b){
       vec2 v=b-a;return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));
     }
@@ -67,9 +72,11 @@ export function createWindAssist(scene: Scene) {
       float d=min(segment(p,vec2(-2.2,0.),vec2(2.,0.)),segment(vec2(p.x,abs(p.y)),vec2(2.,0.),vec2(.80,.68)));
       float aa=max(.04,fwidth(d));
       float ink=1.-smoothstep(.08,.08+aa,d);
-      float rim=1.-smoothstep(.17,.17+aa,d);
+      float edge=mix(.17,.22,farInk);
+      float rim=1.-smoothstep(edge,edge+aa,d);
       // Chart ink laid on the sea: legible, but quieter than the ship, wake and waypoint chevrons.
-      gl_FragColor=vec4(mix(vec3(.82,.78,.62),vec3(.055,.15,.18),ink),opacity*rim*mix(.34,.72,ink));
+      vec2 alpha=mix(vec2(.34,.72),vec2(.59,.76),farInk);
+      gl_FragColor=vec4(mix(vec3(.82,.78,.62),vec3(.055,.15,.18),ink),opacity*rim*mix(alpha.x,alpha.y,ink));
     }`,
     },
     {

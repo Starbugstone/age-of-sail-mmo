@@ -13,7 +13,7 @@
     { "lengthM": 13.7, "headingDeg": 100, "weight": 0.61, "windSea": true },
     { "lengthM": 10.3, "headingDeg": 196, "weight": 0.46, "windSea": true },
     { "lengthM": 8.4, "headingDeg": 36, "weight": 0.40, "windSea": true },
-    { "lengthM": 6.2, "headingDeg": 279, "weight": 0.31, "windSea": true },
-    { "lengthM": 4.7, "headingDeg": 154, "weight": 0.23, "windSea": true }
+    { "lengthM": 33.6, "headingDeg": 96, "weight": 0.68, "windSea": true },
+    { "lengthM": 25.1, "headingDeg": 187, "weight": 0.64, "windSea": true }
   ]
 }

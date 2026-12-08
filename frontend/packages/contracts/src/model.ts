@@ -90,6 +90,7 @@ export interface WaveSurfaceSample {
  * displacement (bounded inverse iteration) so the result is the surface at (x, z).
  */
 export interface WaveSampler {
+  /** Borrowed result, valid until the next sample() from this sampler. Copy values to retain them. */
   sample(x: number, z: number, timeSec: number): WaveSurfaceSample;
   /** Allocation-free height query for multi-point hull fitting. */
   heightAt?(x: number, z: number, timeSec: number): number;

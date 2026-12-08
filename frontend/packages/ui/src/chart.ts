@@ -4,6 +4,7 @@
  */
 import type { Bounds2, ChartData, Vec2 } from '@aos/contracts';
 
+import { clamp } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from './chartView';
 import { canvasBearingRotation } from './navigation';
 
@@ -26,6 +27,34 @@ export const CHART_COLOURS = {
 } as const;
 
 const engraved = new WeakMap<ReadonlyArray<ReadonlyArray<Vec2>>, Path2D>();
+const labelHalo = 3;
+const labelGap = 6;
+
+interface ChartLabel {
+  readonly x: number;
+  readonly y: number;
+  /** Ink extents relative to the centred, alphabetic baseline, including any halo. */
+  readonly left: number;
+  readonly right: number;
+  readonly ascent: number;
+  readonly descent: number;
+}
+
+function measureLabel(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, halo = 0): ChartLabel {
+  const ink = ctx.measureText(text);
+  return {
+    x,
+    y,
+    left: ink.actualBoundingBoxLeft + halo,
+    right: ink.actualBoundingBoxRight + halo,
+    ascent: ink.actualBoundingBoxAscent + halo,
+    descent: ink.actualBoundingBoxDescent + halo,
+  };
+}
+
+function horizontalGap(a: ChartLabel, b: ChartLabel): number {
+  return Math.max(b.x - a.x - b.left - a.right, a.x - b.x - a.left - b.right);
+}
 
 function plate(rings: ReadonlyArray<ReadonlyArray<Vec2>>): Path2D {
   let path = engraved.get(rings);
@@ -107,55 +136,52 @@ export function drawChart(
     ctx.setLineDash([]);
   }
 
+  let placeNames: readonly ChartLabel[] = [];
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
   if (opts.labels) {
     ctx.fillStyle = CHART_COLOURS.ink;
-    ctx.font = `italic ${Math.max(11, Math.round(w / 55))}px Georgia, 'Times New Roman', serif`;
-    ctx.textAlign = 'center';
-    const lineHeight = Math.max(11, Math.round(w / 55));
+    ctx.font = `italic ${Math.max(11, w / 55)}px Georgia, 'Times New Roman', serif`;
+    ctx.lineWidth = labelHalo;
+    ctx.strokeStyle = 'rgba(242,226,189,.9)';
+    ctx.lineJoin = 'round';
     const anchors = chart.places.map((place) => {
       const c = worldToCanvas(place.pos, view, w, h);
-      return { x: c.x, y: c.y, width: ctx.measureText(place.name).width };
+      return measureLabel(ctx, place.name, c.x, c.y, labelHalo / 2);
     });
-    const spots = placeLabels(anchors, lineHeight);
-    for (let i = 0; i < chart.places.length; i++) {
-      const place = chart.places[i]!;
-      const c = spots[i]!;
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(242,226,189,.9)';
-      ctx.lineJoin = 'round';
-      ctx.strokeText(place.name, c.x, c.y);
-      ctx.fillText(place.name, c.x, c.y);
-    }
+    placeNames = placeLabels(anchors);
+    chart.places.forEach((place, i) => {
+      const { x, y } = placeNames[i]!;
+      ctx.strokeText(place.name, x, y);
+      ctx.fillText(place.name, x, y);
+    });
   }
 
-  for (const m of markers) drawMarker(ctx, m, view, w, h);
+  for (const m of markers) drawMarker(ctx, m, view, w, h, placeNames);
   ctx.restore();
 }
 
-/**
- * Keep place names apart on a small sheet (a phone chart at "Fit region" put two names on one
- * line). Greedy and stable: each name keeps its anchor when free, otherwise it takes the nearest
- * free line below or above. Positions are text baselines with centred alignment, in CSS pixels.
- */
-export function placeLabels(
-  anchors: ReadonlyArray<{ readonly x: number; readonly y: number; readonly width: number }>,
-  lineHeight: number,
-): Array<{ x: number; y: number }> {
-  const placed: Array<{ x: number; y: number; half: number }> = [];
-  const gap = 4;
-  const clear = (x: number, y: number, half: number) =>
-    placed.every((p) => Math.abs(p.x - x) >= p.half + half + gap || Math.abs(p.y - y) >= lineHeight);
-  return anchors.map((a) => {
-    const half = a.width / 2;
-    let y = a.y;
-    for (const lines of [0, 1, -1, 2, -2]) {
-      y = a.y + lines * lineHeight * 1.15;
-      if (clear(a.x, y, half)) break;
-      y = a.y;
+export function placeLabels(anchors: readonly ChartLabel[]): ChartLabel[] {
+  // Lay out the whole sheet top to bottom, even off-screen, so panning only translates the ink.
+  const order = anchors.map((_, i) => i).sort((a, b) => anchors[a]!.y - anchors[b]!.y);
+  const labels = [...anchors];
+  const placed: ChartLabel[] = [];
+  for (const i of order) {
+    const anchor = anchors[i]!;
+    let y = anchor.y;
+    for (const above of placed) {
+      // Keep full vertical clearance until the ink is safely apart horizontally, then ease
+      // back to the anchor over another gap. Zooming never flips a label across its neighbour.
+      const gap = horizontalGap(above, anchor);
+      const separation = clamp(2 - gap / labelGap, 0, 1);
+      const below = above.y + above.descent + anchor.ascent + labelGap;
+      y = Math.max(y, anchor.y + Math.max(0, below - anchor.y) * separation);
     }
-    placed.push({ x: a.x, y, half });
-    return { x: a.x, y };
-  });
+    const label = { ...anchor, y };
+    labels[i] = label;
+    placed.push(label);
+  }
+  return labels;
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, b: Bounds2, view: ChartView, w: number, h: number): void {
@@ -217,7 +243,14 @@ function drawGrid(ctx: CanvasRenderingContext2D, b: Bounds2, view: ChartView, w:
   }
 }
 
-function drawMarker(ctx: CanvasRenderingContext2D, m: ChartMarker, view: ChartView, w: number, h: number): void {
+function drawMarker(
+  ctx: CanvasRenderingContext2D,
+  m: ChartMarker,
+  view: ChartView,
+  w: number,
+  h: number,
+  placeNames: readonly ChartLabel[],
+): void {
   const c = worldToCanvas(m.pos, view, w, h);
   const size = Math.max(7, Math.min(13, w / 40));
   ctx.save();
@@ -253,7 +286,13 @@ function drawMarker(ctx: CanvasRenderingContext2D, m: ChartMarker, view: ChartVi
   if (m.label && w >= 250) {
     ctx.fillStyle = CHART_COLOURS.ink;
     ctx.font = `${Math.max(11, Math.round(w / 60))}px Georgia, serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText(m.label, c.x, c.y + size * 1.9);
+    const name = measureLabel(ctx, m.label, c.x, c.y + size * 1.9);
+    const clear = placeNames.every(
+      (place) =>
+        horizontalGap(name, place) >= labelGap ||
+        name.y - name.ascent >= place.y + place.descent + labelGap ||
+        place.y - place.ascent >= name.y + name.descent + labelGap,
+    );
+    if (clear) ctx.fillText(m.label, name.x, name.y);
   }
 }
