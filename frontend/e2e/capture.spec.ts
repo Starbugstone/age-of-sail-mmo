@@ -104,6 +104,19 @@ for (const viewport of [
 test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
   await mkdir(OUT, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 720 });
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const draw = proto.drawElements;
+    proto.drawElements = function (...args) {
+      draw.apply(this, args);
+      const canvas = this.canvas;
+      if (!(canvas instanceof HTMLCanvasElement) || canvas.dataset.waterPainted) return;
+      const program: unknown = this.getParameter(this.CURRENT_PROGRAM);
+      if (program instanceof WebGLProgram && this.getUniformLocation(program, 'patchOffset')) {
+        canvas.dataset.waterPainted = 'true';
+      }
+    };
+  });
   await openLab(page, {
     paused: 1,
     t: 100,
@@ -118,6 +131,8 @@ test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
     hud: 0,
   });
   expect((await labState(page)).windAssist).toBe('animated');
+  // Shader compilation can outlast lab readiness. Compare trails over the rendered water.
+  await expect(page.locator('#renderCanvas')).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
   const lines = await page.screenshot({ path: path.join(OUT, 'wind-lines-far.png') });
   await lab(page, 'showHud', true);
   await page.getByRole('button', { name: /Help/ }).click();
@@ -125,7 +140,9 @@ test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
   await lab(page, 'showHud', false);
   await lab(page, 'nextFrames', 2);
   const bareWater = await page.screenshot();
-  expect(await imageDifference(page, lines, bareWater)).toBeGreaterThan(0.08);
+  const difference = await imageDifference(page, lines, bareWater);
+  expect(difference).toBeGreaterThan(0.08);
+  expect(difference).toBeLessThan(3);
 });
 
 interface PaintedName {
