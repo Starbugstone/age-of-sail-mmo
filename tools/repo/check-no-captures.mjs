@@ -14,7 +14,17 @@ const forbiddenDir = /(^|\/)(lab-captures|test-results|playwright-report)\/|^doc
 // Docs must not point at capture output either: it does not exist in a fresh clone.
 const captureLink = /\]\([^)]*(lab-captures\/|provenance\/captures\/|\bcaptures\/)[^)]*\)/;
 
-const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+let root;
+try {
+  root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+} catch (error) {
+  // The lab container has no git binary. CI and host runs still enforce the rule.
+  if (error.code === 'ENOENT') {
+    console.warn('check-no-captures: skipped, git is not installed here (CI enforces it)');
+    process.exit(0);
+  }
+  throw error;
+}
 const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' })
   .split('\0')
   .filter(Boolean);
