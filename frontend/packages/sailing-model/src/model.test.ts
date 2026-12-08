@@ -145,9 +145,10 @@ describe('hull contact', () => {
     expect(s.grounded).toBe(false);
     expect(s.pos.z).toBeLessThan(77);
   });
+  const beach = { ...sea, elevationAt: (_x: number, z: number) => 0.035 * z - 5 };
+  const wall = { ...sea, elevationAt: (_x: number, z: number) => (z >= 100 ? 2 : -40) };
   // Five knots onto a gently shelving beach, followed by the approach-land journey's 160° turn.
   function beachTrial() {
-    const beach = { ...sea, elevationAt: (_x: number, z: number) => 0.035 * z - 5 };
     const conditions = { ...cond, loadFraction: 0.5, world: beach };
     let ship: ShipMotionState = { ...start, speedMs: knotsToMs(5) };
     let contactTick = -1;
@@ -183,13 +184,29 @@ describe('hull contact', () => {
     expect(ship.speedMs).toBeGreaterThan(knotsToMs(0.5));
   });
 
+  it.each([
+    ['beach', beach],
+    ['vertical bank', wall],
+  ] as const)('stays stopped against a %s under full sail', (_name, world) => {
+    const conditions = { ...cond, loadFraction: 0.5, world };
+    let ship: ShipMotionState = { ...start, speedMs: knotsToMs(5) };
+    for (let tick = 0; tick < 120 / dt && !ship.grounded; tick++) ship = stepShip(ship, helm, conditions, dt);
+    expect(ship.grounded).toBe(true);
+    const stoppedAt = ship.pos;
+    for (let tick = 0; tick < 10 / dt; tick++) {
+      ship = stepShip(ship, helm, conditions, dt);
+      expect(ship.grounded).toBe(true);
+      expect(ship.speedMs).toBe(0);
+      expect(ship.pos).toEqual(stoppedAt);
+    }
+  });
+
   it('retains tangential travel at a glancing contact without entering the bank', () => {
-    const bank = { ...sea, elevationAt: (_x: number, z: number) => (z >= 100 ? 2 : -40) };
     let s = { ...start, pos: { x: 0, z: 91 }, headingRad: 1.2, speedMs: 5 };
     let first = NaN;
     for (let i = 0; i < 200; i++) {
-      s = stepShip(s, helm, { ...cond, world: bank }, dt);
-      expect(shallowest(bank, hull, s.pos, s.headingRad).depth).toBe(40);
+      s = stepShip(s, helm, { ...cond, world: wall }, dt);
+      expect(shallowest(wall, hull, s.pos, s.headingRad).depth).toBe(40);
       if (s.scraping && Number.isNaN(first)) first = s.pos.x;
     }
     expect(s.pos.x - first).toBeGreaterThan(0.5);
