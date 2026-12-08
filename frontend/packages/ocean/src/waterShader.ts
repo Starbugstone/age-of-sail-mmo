@@ -40,7 +40,7 @@ void main(){
 }`;
 
 export const waterFragment = `precision highp float;
-uniform float seconds,breaking,visibility,detail,windStrength,patchContrast,spumeStrength,windrows;
+uniform float amplitudeSum,seconds,breaking,visibility,detail,windStrength,patchContrast,spumeStrength,windrows;
 uniform vec2 windTo,patchOffset;
 uniform vec3 cameraPosition;
 uniform vec4 wakeBounds;
@@ -74,59 +74,67 @@ void main(){
   float gustMask=clamp(.59*gustBody+front*(.32+.46*tails)+.24*smoothstep(.43,.69,tails)*gustBody,0.,1.)
               *patchContrast*(1.-.86*breaking);
   vec2 drift=-patchOffset;
-  // Long rolls disturb the periodic detail coordinates before the two shorter bands enter.
-  vec3 rolls=texture2D(detailMap,(p+drift)*.0027).rgb;
-  p+=(rolls.rg-.5)*3.2;
-  vec3 longRipple=texture2D(detailMap,(p+drift*.48)*.018).rgb;
-  vec2 shortBand=p+drift*.38;
-  vec2 crossUV=vec2(.79*shortBand.x-.61*shortBand.y,.61*shortBand.x+.79*shortBand.y);
-  vec3 smallRipple=texture2D(detailMap,crossUV*.071).rgb;
-  vec2 slope=(rolls.rg-.5)*.44+(longRipple.rg-.5)*.48+(smallRipple.rg-.5)*.23;
-  if(detail>.5) slope+=(texture2D(detailMap,(p.yx+drift.yx*.22)*.21).rg-.5)*.11;
-  // Above a fresh breeze the swell carries the relief: more fine slope only bands the faces.
-  vec3 N=normalize(normal+vec3(slope.x,0.,slope.y)*(.40+.72*min(windStrength,.95)+.80*gustMask));
+  // The longest texture band carries relief through the geometry LOD. Rotate each sampled
+  // slope back into world space before adding it. All bands use mipmaps in screen space.
+  vec2 oceanUV=vec2(dot(p,windTo),dot(p,across));
+  vec2 slip=vec2(dot(drift,windTo),dot(drift,across));
+  vec3 rolls=texture2D(detailMap,(oceanUV+slip*.18)*vec2(.0023,.0017)).rgb;
+  vec2 warped=oceanUV+(rolls.rg-.5)*8.+(field.rg-.5)*11.;
+  vec3 longRipple=texture2D(detailMap,(warped+slip*.14)*vec2(.013,.009)).rgb;
+  mat2 turn=mat2(.8,.6,-.6,.8);
+  vec2 crossUV=turn*(warped+slip*.09);
+  vec3 smallRipple=texture2D(detailMap,crossUV*.048).rgb;
+  vec2 slope=(rolls.rg-.5)*(.23+.35*breaking)+(longRipple.rg-.5)*.49+((smallRipple.rg-.5)*turn)*.26;
+  if(detail>.5) slope+=(texture2D(detailMap,(warped+slip*.06)*.14).rg-.5)*.12;
+  vec2 faceSlope=windTo*slope.x+across*slope.y;
+  vec3 N=normalize(normal+vec3(faceSlope.x,0.,faceSlope.y)*(.24+.78*windStrength+.54*gustMask));
   vec3 sun=mix(moonDir,sunDir,day);
   vec3 halfVector=normalize(view+sun);
   float facing=clamp(dot(N,view),0.,1.);
-  float fresnel=.032+.58*pow(1.-facing,4.0);
+  float fresnel=.028+.79*pow(1.-facing,5.);
   float depth=seabedDepth+surfacePos.y;
   float shallow=1.-smoothstep(.2,14.,depth);
-  float tilt=clamp(.5+(N.z*.73-N.x*.68)*2.1,0.,1.);
-  // Deep marine #173E59 towards ocean blue #327B91: teal-leaning, as in the concept sea, not ultramarine.
-  vec3 deep=mix(vec3(.013,.084,.128),vec3(.03,.232,.298),tilt);
-  deep=mix(deep,vec3(.087,.48,.46)+vec3(.05,.07,.00)*tilt,shallow);
-  float crest=smoothstep(.018,.19,ridge)*clamp(.45+dot(-sun.xz,N.xz)*2.,0.,1.);
-  deep+=vec3(.04,.17,.12)*crest;
+  float shoulder=smoothstep(-.30,.42,surfacePos.y/max(.12,amplitudeSum));
+  float litFace=clamp(.5+dot(N.xz,sun.xz)*1.6,0.,1.);
+  vec3 deep=mix(vec3(.023,.096,.137),vec3(.057,.235,.281),.56*litFace+.44*shoulder);
+  deep=mix(deep,vec3(.09,.43,.42)+vec3(.04,.08,.04)*litFace,shallow);
+  // Light through a thinning shoulder is strongest looking into the light, beneath the foam.
+  float through=shoulder*smoothstep(.025,.19,ridge)*(.30+.70*max(0.,dot(-view,sun)));
+  deep+=vec3(.045,.20,.135)*through;
   deep*=mix(vec3(.29,.38,.54),vec3(.96,.98,1.),day)*(1.-.33*overcast);
-  vec3 sky=skyReflection;
-  vec3 color=mix(deep,sky,fresnel)*(1.-.40*gustMask);
-  float rough=.048+.082*gustMask+.032*overcast+.014*(1.-day)+.055*smoothstep(220.,2400.,dist);
-  float nh=max(dot(N,halfVector),0.), a2=rough*rough;
+  vec3 color=mix(deep,skyReflection,fresnel)*(1.-.31*gustMask);
+  // Broaden the solar highlight by unresolved normal variation across this pixel.
+  vec3 dx=dFdx(N),dy=dFdy(N);
+  float rough=.05+.055*gustMask+.036*overcast+.014*(1.-day);
+  float nh=max(dot(N,halfVector),0.), a2=rough*rough+min(.035,.22*(dot(dx,dx)+dot(dy,dy)));
   float denom=(1.-nh*nh)+a2*nh*nh;
-  float glitter=.013*a2/(denom*denom+.000004);
+  float glitter=.014*a2/(denom*denom+.000005);
   vec3 gleam=mix(vec3(.68,.81,1.),mix(vec3(1.,.96,.79),vec3(1.,.57,.225),dusk),day);
   color+=gleam*glitter*(.32+.68*fresnel)*(1.-overcast*.92);
-  float swirl=longRipple.b*.61+smallRipple.b*.39;
-  float broken=smoothstep(.36,.68,swirl);
-  // Whitecaps come in families: a slow, broad field gathers them so the far sea is not an even sprinkle.
-  float family=texture2D(detailMap,(surfacePos.xz+drift*.3)*.0043+vec2(.37,.11)).b;
-  float whitecap=smoothstep(.079-.032*breaking,.17-.063*breaking,ridge+(.53-swirl)*.145+(family-.52)*.085)*min(1.,breaking*2.1);
+  float swirl=longRipple.b*.60+smallRipple.b*.40;
+  float broken=smoothstep(.35,.68,swirl);
+  // A crest breaks in patches. At distance the broad roll texture carries the unresolved chop.
+  float family=texture2D(detailMap,(warped+slip*.07)*vec2(.0031,.0049)+vec2(.37,.11)).b;
+  float chop=(rolls.g-.5)*breaking*.23;
+  float threshold=mix(.16,.095,breaking)+(.5-family)*.22;
+  float lip=smoothstep(threshold,threshold+.11,ridge+chop+(swirl-.5)*.16)*breaking;
+  float residue=smoothstep(threshold-.035,threshold+.075,oldFold+chop)*breaking;
   vec2 wakeUV=(surfacePos.xz-wakeBounds.xy)*wakeBounds.zw;
   float wake=0.;
   if(all(greaterThanEqual(wakeUV,vec2(0.)))&&all(lessThanEqual(wakeUV,vec2(1.))))wake=texture2D(wakeMap,wakeUV).r;
   float surf=(1.-smoothstep(.05,2.4,depth))*(.48+.52*cos(3.1*depth-seconds*1.45+5.*swirl));
-  float cell=1.-smoothstep(.025,.17,abs(smallRipple.b-.52));
+  float cell=1.-smoothstep(.018,.15,abs(smallRipple.b-.5));
   float churn=smoothstep(.22,.62,.48*wake+.5*swirl+.3*smallRipple.b);
-  float foam=clamp((whitecap*(.20+.80*broken)+surf*.85)*(.47+.53*cell)+wake*churn*(.51+.39*broken+.19*cell),0.,.94);
+  float foam=lip*(.32+.51*broken+.21*cell)+surf*(.46+.47*cell)+wake*churn*(.51+.39*broken+.19*cell);
   if(spumeStrength>0.){
-    // Wind tears the crest into short filaments. Longer rows collect in the lanes between breakers.
-    float fibres=texture2D(detailMap,lane*vec2(.006,.085)+field.rg*.032).b;
-    float threads=smoothstep(.51,.77,fibres)*smoothstep(.38,.64,tails);
-    foam+=spumeStrength*threads*(.12+.43*whitecap);
+    vec2 filament=(warped+slip*.065)*vec2(.005,.051)+longRipple.rg*.035;
+    float fibres=texture2D(detailMap,filament).b;
+    float threads=smoothstep(.36,.69,fibres)*smoothstep(.28,.65,tails);
+    foam+=spumeStrength*threads*(.035+.51*residue+.24*lip);
   }
   if(windrows>.5 && windStrength>.43){
-      float rows=texture2D(detailMap,lane*vec2(.00078,.019)+field.rg*.045).b;
-      foam+=smoothstep(.43,1.35,windStrength)*.28*smoothstep(.57,.77,rows)*smoothstep(.24,.62,tails);
+    float rows=texture2D(detailMap,(warped+slip*.055)*vec2(.00091,.013)+field.rg*.075).b;
+    foam+=smoothstep(.43,1.35,windStrength)*.21*smoothstep(.51,.76,rows)*smoothstep(.24,.62,tails);
   }
   vec3 spume=mix(vec3(.29,.40,.48),mix(vec3(.90,.94,.93),vec3(.96,.82,.66),dusk),day)*(1.-.24*overcast);
   color=mix(color,spume,min(.96,foam));
