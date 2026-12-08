@@ -54,11 +54,10 @@ vec3 skyColor(vec3 d, bool reflectSky){
   vec3 sky=mix(air,cloudColor,cloud);
   // A second, lower shelf closes the clear patches when a front moves in.
   float shelf=cloudSample(vec2(uv.x+.39,uv.y*.73+.04)).r;
-  // Storm concept: charcoal cloud with slate breaks, never white cumulus showing through.
-  sky=mix(sky,mix(vec3(.07,.09,.125),vec3(.30,.34,.39),(.12+.62*(1.-shelf))*(.28+.72*day)),min(1.,veil*(1.02+.13*shelf)));
-  // A rain curtain also veils low clouds behind headlands that are already fully fogged.
-  float rainBank=smoothstep(.55,.94,overcast);
-  sky=mix(horizon(d),sky,smoothstep(.10*rainBank,.052+.21*rainBank,elevation));
+  float breakLight=clamp(.19+.52*(1.-shelf)+.30*light-.20*baked.r,0.,1.);
+  vec3 deck=mix(vec3(.065,.083,.11),vec3(.39,.43,.48),breakLight*(.30+.70*day));
+  sky=mix(sky,deck,min(1.,veil*(1.02+.13*shelf)));
+  sky=mix(horizon(d),sky,smoothstep(0.,.052+.05*overcast,elevation));
   #ifndef REFLECTION
   if(!reflectSky){
     float size=max(fwidth(sunCos),.000006);

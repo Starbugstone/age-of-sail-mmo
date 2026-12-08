@@ -44,7 +44,7 @@ uniform float amplitudeSum,seconds,breaking,visibility,detail,windStrength,patch
 uniform vec2 windTo,patchOffset;
 uniform vec3 cameraPosition;
 uniform vec4 wakeBounds;
-uniform sampler2D wakeMap,detailMap;
+uniform sampler2D wakeMap,detailMap,foamMap;
 varying vec3 surfacePos,normal;
 varying float ridge,oldFold,seabedDepth;
 varying vec3 skyReflection,hazeColor;
@@ -79,7 +79,7 @@ void main(){
   vec2 oceanUV=vec2(dot(p,windTo),dot(p,across));
   vec2 slip=vec2(dot(drift,windTo),dot(drift,across));
   vec3 rolls=texture2D(detailMap,(oceanUV+slip*.18)*vec2(.0023,.0017)).rgb;
-  vec2 warped=oceanUV+(rolls.rg-.5)*8.+(field.rg-.5)*11.;
+  vec2 warped=oceanUV+(rolls.rg-.5)*1.8+(field.rg-.5)*3.;
   vec3 longRipple=texture2D(detailMap,(warped+slip*.14)*vec2(.013,.009)).rgb;
   mat2 turn=mat2(.8,.6,-.6,.8);
   vec2 crossUV=turn*(warped+slip*.09);
@@ -117,7 +117,9 @@ void main(){
   float family=texture2D(detailMap,(warped+slip*.07)*vec2(.0031,.0049)+vec2(.37,.11)).b;
   float chop=(rolls.g-.5)*breaking*.23;
   float threshold=mix(.16,.095,breaking)+(.5-family)*.22;
-  float lip=smoothstep(threshold,threshold+.11,ridge+chop+(swirl-.5)*.16)*breaking;
+  // Coarse sheets split into porous lace as a breaker spills down its back.
+  vec3 bubbles=texture2D(foamMap,(warped+slip*.065)*vec2(.041,.062)+longRipple.rg*.016).rgb;
+  float lip=smoothstep(threshold-.02,threshold+.12,ridge+chop+(swirl-.5)*.11+(bubbles.b-.5)*.11)*breaking;
   float residue=smoothstep(threshold-.035,threshold+.075,oldFold+chop)*breaking;
   vec2 wakeUV=(surfacePos.xz-wakeBounds.xy)*wakeBounds.zw;
   float wake=0.;
@@ -125,12 +127,15 @@ void main(){
   float surf=(1.-smoothstep(.05,2.4,depth))*(.48+.52*cos(3.1*depth-seconds*1.45+5.*swirl));
   float cell=1.-smoothstep(.018,.15,abs(smallRipple.b-.5));
   float churn=smoothstep(.22,.62,.48*wake+.5*swirl+.3*smallRipple.b);
-  float foam=lip*(.32+.51*broken+.21*cell)+surf*(.46+.47*cell)+wake*churn*(.51+.39*broken+.19*cell);
+  float sheet=smoothstep(.35,.76,bubbles.b+.22*lip+.12*(broken-.5));
+  float froth=clamp(.08+.52*sheet+.55*bubbles.r+.24*bubbles.g,0.,1.);
+  float foam=lip*froth+residue*(.18*bubbles.r+.09*bubbles.g);
+  foam+=surf*(.46+.47*cell)+wake*churn*(.51+.39*broken+.19*cell);
   if(spumeStrength>0.){
     vec2 filament=(warped+slip*.065)*vec2(.005,.051)+longRipple.rg*.035;
     float fibres=texture2D(detailMap,filament).b;
     float threads=smoothstep(.36,.69,fibres)*smoothstep(.28,.65,tails);
-    foam+=spumeStrength*threads*(.035+.51*residue+.24*lip);
+    foam+=spumeStrength*threads*(.035+.52*residue+.17*lip)*(.42+.58*froth);
   }
   if(windrows>.5 && windStrength>.43){
     float rows=texture2D(detailMap,(warped+slip*.055)*vec2(.00091,.013)+field.rg*.075).b;
