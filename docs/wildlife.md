@@ -231,7 +231,7 @@ See questions 3–8 in §12.
 | Submerged shapes (mullet, reef fish, dolphins under water) | None | Calm, clear water only | Yes, and luminous trails |
 | Land animals (goats) | Impostors only | Simplified through 160 m, then impostors | Full through 80 m, simplified through 320 m, then impostors |
 
-- **Instancing.** One thin-instance batch per species, LOD and material (as the world's vegetation does), so draw calls do not grow with animal count. Shared painterly albedo atlas (1024², KTX2) and an impostor flipbook atlas. Triangle caps per LOD0: bird 300, dolphin 800, goat 600, whale 2 500; LOD1 about a third.
+- **Instancing.** One thin-instance batch per species, LOD and material (as the world's vegetation does), so draw calls do not grow with animal count. Shared painterly albedo atlas (1024², PNG until KTX2 can be hosted; §9.7) and an impostor flipbook atlas. Triangle caps per LOD0: bird 300, dolphin 800, goat 600, whale 2 500; LOD1 about a third. Within 60 m on Medium and High a Blender-built close model replaces LOD0 (§9.7): bird 1 500, heron 2 000, dolphin, seal and goat 3 000, whale 8 000.
 - **Animation.** Procedural vertex animation in the shader from per-instance phase, rate and amplitude: wing flap blended with glide, body undulation for fish, dolphins and sharks, two-pose blends for walking. No skeletons at sea; WebGL 2 does not instance them cheaply. Baked vertex-animation textures only where review shows procedural motion fails (whale breach, goat walk). Flocks use precomputed formation offsets plus noise, not boids.
 - **Surfacing and diving.** Each posed dolphin samples the shared wave field at its own position. Motion omits swimmers from that pod once its allowance runs out. In a five-second cycle the body swims 0.62 m below the local surface and makes one 1.35 s stroke that crests 0.58 m above it (0.10 m under reduced motion). Pitch follows the rise and fall and returns to level at both ends. Other swimmers may reuse the group-centre height at a distance. Splash rings use the renderer's surface samples. A fin uses the surface minus its fin offset. Skimming birds clear the local surface and the crest six metres ahead by at least 0.8 m. Nearby floating birds use two extra queries for pitch and roll when the budget permits. Terrain elevation bounds swimmer depth.
 - **Motion budget (R6).** Motion reuses one pose batch per species. On a schedule refresh it orders groups by tier (rare first), then distance, then canonical key. Local flocks and bow fish run last. Daytime shearwaters fly in files of up to six. A follower reuses the preceding bird’s sample exactly six metres ahead. Large groups raft by their islet at dusk. Colony calls are sound-only at night. Group-centre heights, individual swimmers, bird look-ahead and floating-bird normals all debit motion’s 13/40/80 height queries. The combined 16/48/96 budget reserves 3/8/16 queries for renderer surface effects. Once exhausted, other swimmers in an admitted group reuse its centre height and birds requiring a fresh surface sample stop. The bow ride lasts 30–90 s with an eased approach and return. `wildlifePosition` always returns the canonical track, including during a local flourish. Draw-call enforcement belongs to the renderer. The animal limits remain provisional until paired full-scene hardware profiles include the 2 Hz refresh.
@@ -318,10 +318,12 @@ Each level is one mesh object named `<species-id>.<level>`, with one primitive: 
 
 | Level | Name | Needed | Used |
 | --- | --- | --- | --- |
-| Close | `lod0c` | Yes | Within a near band the renderer chooses per preset |
+| Close | `lod0c` | Yes | Within the near band: 60 m from the camera on Medium and High, for every kind of animal. Low has no near band, and Medium has none on land, where it draws no full mesh either |
 | Full | `lod0` | Optional | Out to the full-mesh distance in §9.2 |
 | Simplified | `lod1` | Optional | Out to the simplified distance in §9.2 |
 | Impostor | none | No | The renderer repaints its impostor atlas from `lod0c` |
+
+The near band is a tuning default (`CLOSE_RANGE_M` in `render/budget.ts`); widen it only on measured cost. A close model is one more batch for its species, so it counts against the draw-call cap like any other: when a scene is over the cap, the batches whose nearest animal is farthest become impostors first, and the close models, being nearest, are kept.
 
 Where an optional level is missing, the procedural mesh of that level stays. A full and a simplified level made by the same script keep the shape and colour from changing as an animal crosses a distance band, so they are wanted, but they can follow the close level.
 
@@ -402,9 +404,16 @@ A joint is an empty at the scene root named `<species-id>.joint.<name>`, with a 
 | Reserved for the rest of the roster | 0, 544, 1024, 480 |
 
 - How the islands lie inside a rectangle is the modeller's choice. That gives a gull about 5 mm a texel and the whale about 2 cm, against 13 mm a pixel for an animal 15 m from the lab camera.
-- Colour as the animal looks in full light: the scene has no tone mapping. No painted sunlight or cast shadow. Soft painted occlusion under wings and between legs is welcome. Brushwork in the manner of the ships' atlas.
+- Colour is albedo, not the colour seen in sun. The scene has no tone mapping, and its sun and sky together light a surface that faces them with more than its own colour, about 2.3 times at midday, so a mid-grey back painted as it looks in full light comes out pale. The first atlas was painted to the earlier wording of this line ("as the animal looks in full light"), so the renderer shows a share of each species' paint (`PAINT_GAIN` in `render/visuals.ts`: 1 for the gull down to 0.45 for the shag). When the atlas is next painted, paint the dark animals that much darker and the gains go back to 1. No painted sunlight or cast shadow. Soft painted occlusion under wings and between legs is welcome. Brushwork in the manner of the ships' atlas.
 - Opaque only: no alpha cut-outs. Leave a 4-pixel gutter of edge colour around every island for the mipmaps.
 - KTX2 is not available yet. The repository has no encoder, and Babylon fetches its KTX2 decoder from a CDN by default, which shared hosting rules out until the decoder is hosted with the game. It is a later swap that changes no UV.
+
+**Loading**
+
+- The lab asks for `wildlife.png` and then one glb per species listed in `SHIPPED_SPECIES` (`render/assetLoader.ts`), in the background. Nothing waits for them, and a preset with no near band asks for nothing until the preset changes to one that has.
+- A file that arrives only joins a queue. A drawn frame takes one step from it: the atlas texture; then for each species one frame to read and check its file and one to make its material and meshes and repaint its impostor cells; then one upload of the impostor cards for all of them. Eighteen frames for the eight species, however many files arrive at once.
+- `?wildlifeModels=off` keeps the procedural meshes, to compare the two in the lab.
+- `inspect().wildlife` reports `close` (animals drawn with a close model in the last frame), `assets` (species loaded), `assetErrors` (one reason per refused file) and `assetState` (`none`, `loading` or `ready`) and `adoption` (steps taken, the longest with its name and their sum in milliseconds, and the longest and the sum of the reading steps among them).
 
 **Checks**
 

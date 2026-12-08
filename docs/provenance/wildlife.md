@@ -38,6 +38,72 @@ The eight GLBs and shared PNG total 1,657,219 bytes on disk. A High-preset compa
 
 With the bytes already fetched and the PNG decoded, adopting the atlas and all eight GLBs together took 122 ms in this run (88 ms in the preceding run). The GPU timings cover warmed animal geometry; startup, effects, the world and presentation are outside those queries. The capture comparisons used SwiftShader. Sustained voyage frame time, peak herds and mobile hardware remain unmeasured.
 
+### Close models in the renderer
+
+Fable wired the eight models into `frontend/packages/wildlife-view/src/render/` on 2026-12-08. The contract they are read against is [docs/wildlife.md §9.7](../wildlife.md).
+
+- **Reading.** `glb.ts` is a small glb reader with no Babylon in it. `asset.ts` turns a file into the renderer's model data, or refuses it with every breach of the contract named. `shipped.test.ts` reads the eight shipped files in Node on every test run.
+- **Loading.** `assetLoader.ts` fetches `wildlife.png` and then the eight glbs in the background. A file that arrives only joins a queue. The renderer takes one step from it in each drawn frame: the atlas texture; then for each species one frame to read and check its file and one to make its material and meshes and repaint its impostor cells; last, one upload of the impostor cards. That is 18 frames for the eight species, however many files arrive together.
+- **Fallback.** The procedural meshes are drawn until a species' file is in use, and for good when its file is missing or refused. `inspect().wildlife.assetErrors` gives one reason per refused file. `?wildlifeModels=off` keeps the procedural meshes.
+- **Near band.** A close model is drawn within 60 m of the camera on Medium and High, for every kind of animal (the coordinator's decision of 2026-12-08). Low has no near band and never asks for the files. Medium has none on land, where it draws no full mesh either. Beyond the band the procedural full and simplified meshes and the impostors are as before; the files carry the close level only.
+- **Draw calls.** A close model is one more thin-instanced batch for its species. The caps of 6, 12 and 20 and the arbitration under them are unchanged: when a scene is over its cap, the batches whose nearest animal is farthest become impostors.
+- **Impostor cards.** A loaded species' cards are painted from its close model, with the colour its vertices take from the atlas.
+- **Paint.** The atlas was painted as the animals look in full light, to the wording the contract then had. The lab's sun and sky light a surface that faces them about 2.3 times (sun 1.49, sky 0.79 at 13:30), and a modelled back is round and faces the sun squarely, where the procedural meshes' few facets tilt away. So the dark animals came out pale. `PAINT_GAIN` in `visuals.ts` shows a share of each species' paint: gull 1, heron 0.9, shearwater 0.7, fin whale 0.65, goat 0.65, dolphin 0.55, monk seal 0.5, shag 0.45. The wet-skin sheen is strongest where skin faces the sky, and a modelled back took about 2.5 times the sheen of a procedural one on the turntable; `PAINT_SHEEN` shows 0.4 of it. All are tuning defaults that belong in the atlas when it is next painted.
+- **Reduced motion.** The close batches take the same per-instance pose values as the others: a unit test checks the halved wing-beat rate and the 0.6 amplitude on a close model.
+
+Measured on 2026-12-08 on the development workstation (Intel i7-10750H, WSL2, Node 24.19.0) with the eight files loaded, the same way as the procedural figures under [Measurements](#measurements) and beside them. The browser is headless Chromium on SwiftShader, so nothing here is frame time.
+
+Counts in the running lab with `?wildlife=fixture` (`capture.mjs budget`). The procedural renderer's figure is in brackets where it differs:
+
+| | Low | Medium | High |
+| --- | --- | --- | --- |
+| Open sea: animals drawn / cap | 40 / 40 | 120 / 120 | 240 / 240 |
+| Open sea: wildlife draw calls / cap | 4 / 6 | 12 / 12 (9) | 12 / 20 (9) |
+| Open sea: animals drawn with a close model | 0 | 16 | 16 |
+| Open sea: impostors | 32 | 80 | 88 |
+| 60 m off the shore: animals drawn / cap | 40 / 40 | 120 / 120 | 240 / 240 |
+| 60 m off the shore: wildlife draw calls / cap | 4 / 6 | 12 / 12 | 17 / 20 (14) |
+| 60 m off the shore: animals drawn with a close model | 0 | 17 | 17 |
+| 60 m off the shore: impostors | 32 | 77 (60) | 71 |
+
+The close models add three draw calls where there is room: one batch each for the gulls, the shearwaters and the dolphins near the ship. Medium is at its cap at both stations in this run. Off the shore it was there already, so the three close batches displace the three whose animals are farthest, and 17 more animals are impostors. Animals drawn, animals left out and wave samples are as before.
+
+Draw calls counted by the engine in one frame of the lab (`capture.mjs draws`, three readings each, all equal):
+
+| | Low | Medium | High |
+| --- | --- | --- | --- |
+| Open sea: wildlife hidden, shown | 9, 13 | 15, 26 | 17, 29 |
+| Open sea: difference, and reported by `inspect()` | 4, 4 | 11, 11 | 12, 12 |
+| Off the shore: wildlife hidden, shown | 17, 21 | 22, 34 | 22, 39 |
+| Off the shore: difference, and reported by `inspect()` | 4, 4 | 12, 12 | 17, 17 |
+
+In the lab stills at High, close zoom draws 10 wildlife draw calls with the models and 9 without, with 29 animals on close models. Medium and far zoom draw 9 and 7 either way: no animal is within 60 m of the camera.
+
+CPU time per update under the NullEngine, the timing test described under [CPU time per update](#cpu-time-per-update), run for both renderers in the same process. Each figure is the middle one of three runs, at a load average of 5.6 to 6.8:
+
+| Median, 95th, 99th percentile in ms | Low | Medium | High |
+| --- | --- | --- | --- |
+| Open sea, procedural | 0.064, 0.105, 0.151 | 0.093, 0.118, 0.163 | 0.123, 0.152, 0.196 |
+| Open sea, models | 0.074, 0.100, 0.146 | 0.101, 0.141, 0.191 | 0.140, 0.160, 0.183 |
+| Open sea, models: animals on close models, draw calls | 0, 4 | up to 24, 11 | up to 24, 12 |
+| 60 m off an island, procedural | 0.087, 0.144, 0.201 | 0.111, 0.174, 0.256 | 0.150, 0.194, 0.257 |
+| 60 m off an island, models | 0.084, 0.108, 0.140 | 0.120, 0.143, 0.173 | 0.153, 0.199, 0.256 |
+| 60 m off an island, models: animals on close models, draw calls | 0, 4 | up to 28, 12 | up to 28, 17 |
+
+The close models add between 0.003 and 0.017 ms to the median on Medium and High. Low does the same work in both rows, and its two medians differ by up to 0.010 ms, so only the largest of those differences is clear of the noise. A close model costs the CPU one more batch to fill; its triangles are the GPU's, which this test does not see.
+
+Loading cost, from `inspect().wildlife.adoption`: the time each loading step took on the main thread, without the GPU work it causes later.
+
+| Where | Loads | Frames with a step | Longest step | Sum of the steps |
+| --- | ---: | ---: | --- | --- |
+| Node, NullEngine | 12 | 18 | 3.0 to 20.5 ms, eleven of the twelve at or under 9.1 ms | 24 to 68 ms |
+| Turntable page, SwiftShader | 1 | 18 | 6.8 ms | 56 ms |
+| Lab, SwiftShader, load average about 8 | 9 | 18 | 16.9 to 32.4 ms | 92 to 160 ms |
+
+The longest step is the reading of one file, or the making of the gull's meshes, which comes first and runs cold. Reading takes about three fifths of the sum. An earlier arrangement read each file as it arrived, between frames: the frame steps then took 2 to 7 ms, but the reads took 116 to 183 ms in the lab and could all fall between the same two frames. None of this is real hardware. Astra's 88 to 122 ms on Intel is for everything at once, so the two are not to be compared; the same reading with this renderer is still to be taken.
+
+Soak with the models (`capture.mjs soak`, 24 cycles, 503 simulated seconds, 240 rendered frames, sea, hour and preset changing): 88 meshes, 43 materials and 43 textures at the start and at the end. The heap after a forced collection went from 30.7 MB to 34.3 MB. The procedural soak under [Soak](#soak) rose by about as much in half as many frames. In Node, a test draws every preset for 40 simulated seconds with all eight files loaded and finds the scene's meshes, materials, textures and geometries as they were once the files were in, and `dispose()` leaves the scene as it was before the renderer.
+
 ## Procedural models and effects
 
 The original TypeScript models supply the longer-distance meshes and the fallback. The measurements below describe the procedural renderer before the close assets arrived.
@@ -295,6 +361,31 @@ The first pass's captures of the gull, shearwater and dolphin (lab stills at thr
 - In a rough sea, crests hide resting birds and swimming dolphins part of the time.
 - The pale streaks across the water and the thin vertical lines in rough weather are the lab's wind trails and rain, not wildlife. They are there with `?wildlife=off` too.
 
+### Close models
+
+The before and after captures of the close models are in `frontend/lab-captures/wildlife-models/`, which git ignores. `before/` was taken with `ASSETS=off` (the lab's `?wildlifeModels=off`), `after/` with the eight files loaded and the paint gains above, both with the same renderer, at High in headless Chromium on SwiftShader.
+
+| What | Mode | Where, in both `before/` and `after/` |
+| --- | --- | --- |
+| Each species on the turntable at simulation time 0.31: from the side at 6 m, three-quarter views at 10 m in motion and at rest, at 45 m, in the second and third pose, and from above | `sheets` with `SHEET_VIEWS=side,near,near-rest,mid,column-2,column-3,above` | `sheets/<species>-<view>-0.31.png`, 56 a side |
+| The lab at close, medium and far zoom, calm sea, 13:30 | `stills day-calm` | `stills/close-day-calm.png`, `medium-day-calm.png`, `far-day-calm.png`, each with a `.json` of the counts |
+| The lab at close zoom in a rough sea and at dusk | `stills close-day-rough`, `stills close-dusk-calm` | `stills/close-day-rough.png`, `close-dusk-calm.png` |
+| Before beside after, three pairs of views a species | made from the sheets with ffmpeg | `compare/<species>-side-near.png`, `-near-rest-column-2.png`, `-column-3-mid.png` |
+| The dolphins and gulls beside the ship, before above after | cropped from the close stills | `compare/lab-close-day-calm-dolphins.png` |
+| Counts, draw calls, soak, with the models loaded | `budget`, `draws`, `soak` | `measure/budget-*.json`, `measure/draws*.json`, `measure/soak.json` |
+
+What the after captures show, against the before captures:
+
+- **Gull.** A rounded body, a hooked yellow bill, feathered wings with dark tips and white mirrors. The clearest gain of the eight. At rest on the water its feet show above the waterline behind the belly.
+- **Shag.** Dark green-black with a crest, a hooked bill and a snaking neck. The perched bird stands on its feet with its wings hanging. The floating bird rides high, with its wings and tail lying on the surface.
+- **Dolphin.** A melon, a short beak, a curved fin and a notched fluke. Its paint is a greener grey than the procedural blue-grey. In the lab still it is a mid grey with a pale belly where the procedural one is a blue-grey spindle.
+- **Shearwater.** Long narrow wings, but grey above with dark tips, so from above it reads as a small gull. The bird is brown above.
+- **Heron.** An S-shaped neck, a plume, long legs with toes. At rest it holds its wings slightly open.
+- **Monk seal.** A modelled head with an eye and whisker pads, and flippers. Its paint is one grey-olive from nose to tail. The gain makes it dark, not two-toned: the dark grey-brown back and pale throat of round three are not in the atlas.
+- **Goat.** Horns, a beard, a bell and split hooves. The upper legs are pale flat plates that stand off the body, and the body's stripes read as bands up close.
+- **Fin whale.** A rounder back, so less of it shows above the water at the same moment of a surfacing. Dark slate.
+- **In the lab.** At close zoom 29 animals are within 60 m of the camera and take close models: gulls, shearwaters and dolphins. At medium and far zoom the camera is more than 60 m from every animal, so those stills differ from the before stills only in the impostor cards. The shore animals and the whale were beyond 60 m at both stations, so their close models were seen on the turntable only.
+
 ### Terrain contact follow-up
 
 The full-resolution height query now follows the mesh triangles. At the two photographed perches the measured mesh height minus the old query was +0.008 m and +0.211 m, at the seal +0.062 m, and at the two photographed goats −0.055 m and +0.022 m. Replaying all four perches, the ledge and nine goat locations gave a maximum absolute difference below 0.000001 m for both the original coordinates and the newly placed animals.
@@ -311,8 +402,15 @@ The full-resolution height query now follows the mesh triangles. At the two phot
 - Reduced motion in the lab by eye. The unit tests check that it lowers leaps and slows wings and strides.
 - Any shore other than the lab's nearest one, and any animal posed by the motion code and not by the fixtures. The lab's scheduled wildlife did not put a shag, heron, goat, seal or whale in view during this work.
 - Sound. This slice makes none.
+- Loading the models on real hardware: the longest frame step and the frame time around it. The figures above are from Node and from SwiftShader.
+- The close models in motion. They were judged in stills and on the turntable's sheets, not in a clip.
+- The close models of the shag, heron, seal, goat and whale in the lab. No station used here brings one within 60 m of the camera.
+- The close models at dawn, and on Medium by eye.
 
 ## Open points for other owners
 
 - **Perched shags take motion's height as the rock.** The renderer does not ask the terrain again for a perched bird. It lifts the perched pose so that its lowest point is at that height.
 - **Wind for the blow.** The lab gives the renderer no wind, so a whale's blow rises straight.
+- **The atlas is painted for full light.** Repainting the dark animals as albedo lets `PAINT_GAIN` go back to 1 for every species and `PAINT_SHEEN` be judged again.
+- **Monk seal and shearwater paint.** The seal needs a dark grey-brown back and a pale throat. The shearwater needs brown upperparts, darker than a gull's.
+- **Poses in three files.** The gull's feet at rest on the water, the height the floating shag rides at, and the goat's upper-leg plates.
