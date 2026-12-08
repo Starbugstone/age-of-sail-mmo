@@ -8,12 +8,13 @@ The cloud and water artwork was created for this project by the ocean implementa
 | `frontend/packages/ocean/art/water-detail.png` | The same script filters independent periodic noise fields in frequency space using a fixed seed. | Two slope channels break up capillary highlights. The third channel varies crest and wake foam. |
 | `frontend/packages/ocean/art/reflected-clouds.webp` | `bake_sea.py` resamples the project cloud deck onto an octahedral hemisphere. | One filtered lookup in the reflected view direction per sunlit water fragment. |
 | `frontend/packages/ocean/art/wind-packets.webp` | The same script superposes 39 periodic modes with curved crests and a varying group envelope. | Wind-aligned slopes and whitecap coverage over a 154 m patch. |
+| `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum. RG stores slopes, B a 6–10 m envelope and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
 | `frontend/packages/ocean/art/foam.webp` | `bake_foam.py` distorts two scales of periodic noise contours into torn, open arcs and fine bubbles. | Mipmapped breakup of spilling whitecaps and their residue. |
 | Ocean, sun, moon, stars, rain, spray and wake | Original geometry and shaders in `frontend/packages/ocean/src`. | Animated locally from lab time and region settings. |
 
 ## Wave and weather coordinates
 
-The four chart-relative swell directions, eight downwind-relative wind-sea directions and their wavelengths are in `shared/data/ocean/spectrum.json`. Both GLSL and TypeScript consume the same packed wave numbers, angular frequencies, amplitudes, horizontal displacements and phase offsets. In deep water the incident phase at the undisplaced position is `kx*x + kz*z - omega*t + phase`. The time origin is the lab epoch. The CPU folds the grid centre and complete 1,024-second intervals into each shader phase before upload. The vertex shader evaluates local metre coordinates and the remaining clock interval. A CPU lookup in displayed coordinates inverts horizontal displacement with at most seven iterations. The incident deep-water horizontal slope budget is 0.43. A static, quadratically interpolated float atlas adds finite-depth ray phase to the four incoming swells, shared between the CPU sampler and the vertex shader. Shoreline foam includes the depth-limited breaker contribution. See [ship physics](../ship-physics.md) for phase integration, shoaling and limits.
+The four chart-relative swell directions, eight downwind-relative wind-sea directions and their wavelengths are in `shared/data/ocean/spectrum.json`. Both GLSL and TypeScript consume the same packed wave numbers, angular frequencies, amplitudes, horizontal displacements and phase offsets. The incident phase at the undisplaced position is `dot(k, p) - omega*t + phase` for the wind sea. For the four swells, two broader moving groups add a smooth bend to `p`. The sampler and shader both include the spatial derivatives of that bend when they compute the surface normal, the local wavelength and the fold limit. The time origin is the lab epoch. The CPU folds the grid centre and complete 1,024-second intervals into each shader phase before upload. The vertex shader evaluates local metre coordinates and the remaining clock interval. A CPU lookup in displayed coordinates inverts horizontal displacement with at most seven iterations. The incident deep-water horizontal slope budget is 0.43. A static, quadratically interpolated float atlas adds finite-depth ray phase to the four incoming swells, shared between the CPU sampler and the vertex shader. Shoreline foam includes the depth-limited breaker contribution. See [ship physics](../ship-physics.md) for phase integration, shoaling and limits.
 
 Weather presets allocate swell and wind-sea variance from significant wave height. Wind direction steers the eight locally generated wind waves. When the prevailing wind turns, each old train fades out at its own time and its successor grows in the new direction. A running revision crosses to its target over 14 simulation seconds. A new revision starts at the currently interpolated values, including phase when the regional seed changes. A paused diagnostics edit previews the destination immediately. Teleporting clears the ship's wake history. Sailing through the fixed-step control records the intervening stern positions.
 
@@ -292,6 +293,7 @@ Edge starts paused in Rough at 17:30, wind from 315° at 24 knots, full sails, z
 | 600 s | Export whole-session frame statistics. |
 
 The route and fixed-pose profiles use the reviewed renderer, before integration of the new wildlife meshes and wind trails. Both builds render at native 1920 × 1080 on High. Each route uses a fresh browser process. The final build ran twice between the two baseline runs. Our own capture and test jobs had finished before the second final run started. Other development jobs continued on the shared machine.
+
 | Build | Run | Frames | Mean FPS | Frame p50 / p95 / p99 (ms) | Frames over 50 ms | Longest frame (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `963baac` | 1 | 37,129 | 61.9 | 16.5 / 20.0 / 22.0 | 3 | 163.8 |
@@ -301,3 +303,48 @@ The route and fixed-pose profiles use the reviewed renderer, before integration 
 Both final sessions missed the 16.7 ms median and sustained 60 FPS targets. The first averaged 45.2 FPS and the second 51.7 FPS, compared with 61.9 FPS in the completed baseline. The repeat baseline was stopped during the independent visual review. Windows reported 100% total CPU utilisation in one sample on the second final sail. The fixed-pose GPU queries isolate the water draw. The full route also includes simulation and the other scene draws, so the change in the timing tails cannot be assigned to water shading alone. An earlier intermediate renderer at `1a488ca` delivered 64.0 FPS on this route, with frame p50 / p95 / p99 of 16.0 / 19.0 / 20.0 ms.
 
 Neon's independent review passed the crossing wind seas, close storm breaking crests, storm night, hull contact and long wake, bow spray and shore collar. The horizon line, sunset pole, missing reflections, whitecap moat and confetti also passed. The review requested another pass for glossy intermediate water, horizontal bars, distant foam breakup and lantern falloff.
+
+## Neon wave review, round two
+
+Neon reviewed the first round at `a3e500a`. The round-two visual reference is `863ab6d`, based on the integrated wildlife and trail changes at `f387186`. Each still uses Neon's recorded controls, viewport and cumulative simulation clock. The four open-water sequences cover sunset glitter, Rough at medium and far zoom, and breaking Storm crests at close range. The Intel reference includes 29 full-viewport stills and 84 motion frames. [Intel stills](../../frontend/lab-captures/waves-neon-r2/review-intel/stills) · [Intel motion](../../frontend/lab-captures/waves-neon-r2/review-intel/motion)
+
+Docker replayed both builds at the same poses. These sheets compare integrated main, the rejected round-one build and the round-two visual reference from left to right. [Chop](../../frontend/lab-captures/waves-neon-r2/wind-chop.webp) · [Reflections](../../frontend/lab-captures/waves-neon-r2/reflections.webp) · [Storm](../../frontend/lab-captures/waves-neon-r2/breaking-seas.webp) · [Low and Medium](../../frontend/lab-captures/waves-neon-r2/presets.webp) · [Hull contact](../../frontend/lab-captures/waves-neon-r2/hull-contact.webp) · [All main stills](../../frontend/lab-captures/waves-neon-r2/webp/main) · [All round-two stills](../../frontend/lab-captures/waves-neon-r2/webp/after) · [Four motion clips](../../frontend/lab-captures/waves-neon-r2/webp/motion)
+
+| Review finding | Change in the visual reference |
+| --- | --- |
+| Glossy middle distance and smooth light paths | A 3.3 m capillary tile and a rotated 19.7 m chop tile turn the reflected light. The chop contains 2–10 m waves and stays active beyond 400 m. Gusts vary the calm ripple floor. The reflected normal takes 71% of the perturbed slope. [Breeze medium](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/breeze-medium.webp) · [Moon path](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/tod-night-moon.webp) |
+| Horizontal bars at 120–440 m | The fundamental fades between 0.65 and 1.55 radians per edge and the second harmonic between 0.55 and 1.35 radians at twice the frequency. An ablation in the matched far Breeze view traced the remaining rows to the grazing reflection of the chart-relative swells. Two broad moving groups bend those swells. The CPU inverse and GPU apply the same phase derivatives. The reflected face averages over larger pixel footprints at grazing angles. [Breeze far](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/breeze-far.webp) · [Rough far in motion](../../frontend/lab-captures/waves-neon-r2/review-intel/motion/clip-waves-rough-far.webp) |
+| Grey whitecap splatter and repeated foam lace | Unresolved slope energy supplies distant foam. A 6–10 m envelope breaks the fine lace across crests and wakes. Short downwind filaments scatter beside breaking groups. [Storm far](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/storm-far.webp) · [Storm close in motion](../../frontend/lab-captures/waves-neon-r2/review-intel/motion/clip-waves-storm-close.webp) |
+| Blended hull IDs and stern-lamp cutoff | An integer texel lookup selects the hull for analytic contact foam. Stern light follows the interpolated ship position and fades smoothly from 22 m to about 32 m. At 7.95 knots the tracked wake retained 20% coverage at 119 m astern and 10% at 171 m at all three zooms. [Bow contact](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/diag-bow-closeup.webp) |
+
+At 400 m the same five-bearing, three-preset fixture measured four times RMS height of 1.24–1.34 m in Breeze, 1.78–1.90 m in Rough and 3.00–3.21 m in Storm. The largest wind band contributed 19.0%, 23.1% and 26.2% of wind-sea energy respectively.
+
+### Agreement and restore on the round-two visual reference
+
+Each radius includes 96 measurements on the sloping seabed halfway through a weather and heading transition. Time is one million seconds. The rendered triangle includes interpolation between its three displaced vertices.
+
+| Radius (m) | Intel analytic maximum (mm) | SwiftShader analytic maximum (mm) | Intel triangle RMS (cm) | Intel triangle maximum (cm) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.064 | 0.123 | 0.0023 | 0.0064 |
+| 50 | 0.066 | 0.164 | 2.41 | 8.07 |
+| 100 | 0.031 | 0.139 | 1.69 | 5.67 |
+| 200 | 0.031 | 0.158 | 2.21 | 6.54 |
+
+The largest analytic errors across all 600 samples were 0.384 mm on Intel and 0.667 mm on SwiftShader. Both restored the settled storm frame byte-for-byte after context loss. Nine sea journeys and cross-preset motion determinism passed in Docker Chromium.
+
+### Intel High, visual reference against integrated main
+
+Production bundles at native 1920 × 1080 ran in Windows Edge on Intel UHD through ANGLE D3D11. For each pose, the two builds ran in three alternating pairs in A/B, B/A, A/B order. Each window recorded 160 frames and timed every fourth indexed water draw after warm-up. All 936 returned queries were valid, with zero disjoints. Each triplet below gives the observations in run order. Other development jobs were active on the workstation.
+
+| High pose | Build | Water GPU medians (ms) | Frame p50 / p95 per run (ms) |
+| --- | --- | --- | --- |
+| Breeze close | `f387186` | 8.57, 9.18, 8.99 | 18.8 / 21.5, 19.9 / 22.9, 19.6 / 22.0 |
+| Breeze close | `863ab6d` | 12.87, 12.93, 12.60 | 23.3 / 26.7, 22.8 / 26.0, 23.2 / 25.9 |
+| Breeze medium | `f387186` | 9.26, 9.31, 9.31 | 17.3 / 19.8, 17.0 / 19.5, 16.9 / 19.5 |
+| Breeze medium | `863ab6d` | 14.10, 13.69, 13.56 | 21.0 / 23.5, 21.0 / 24.0, 20.6 / 23.6 |
+| Breeze far | `f387186` | 9.78, 9.98, 10.28 | 17.1 / 19.4, 17.2 / 19.1, 16.7 / 19.8 |
+| Breeze far | `863ab6d` | 14.45, 14.36, 14.22 | 20.8 / 23.6, 20.7 / 23.8, 21.1 / 23.5 |
+| Storm medium | `f387186` | 8.35, 8.09, 7.87 | 14.5 / 16.8, 14.8 / 17.0, 14.4 / 17.0 |
+| Storm medium | `863ab6d` | 10.37, 9.76, 10.48 | 16.6 / 19.0, 16.7 / 19.2, 16.9 / 20.9 |
+
+All three clear-day poses missed the 16.7 ms target at the median. Storm reached 16.7 ms at the median and 19.2 ms at p95. Compared with integrated main, the median water-draw increases were 3.88, 4.38, 4.38 and 2.28 ms. Removing the foam path in a diagnostic copy reduced the High medium-Breeze draw from 13.72 to 9.59 ms. Flattening the chop sample reduced it to 12.34 ms. These separate substitutions change the compiled shader and their differences cannot be added. The ten-minute route above records both slower round-one sessions. This round measured the four fixed High poses.
