@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FrameContext, QualityPreset, WaveSampler, WildlifeEvent } from '@aos/contracts';
 import { createWildlife, createWildlifeMotion, type WildlifeMotion, type WildlifeView } from '../index';
 import { POSE_STATES, POSE_STRIDE, REST_SURFACE, createPoseBatch, type PoseState } from '../pose';
@@ -753,43 +755,145 @@ function emptyMotion(): WildlifeMotion {
   return { batches: [], update() {}, setEvents() {}, setQuality() {}, samplesUsed: 0, sampleBudget: 0, animals: 0 };
 }
 
+describe('wildlife models and presets', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks for no file until the preset has a near band, and then once', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      asked.push(url);
+      return Promise.resolve({ ok: false, status: 404 });
+    });
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'low',
+      ship,
+      environment,
+      fixture: true,
+      assets: { baseUrl: '/w/' },
+    });
+    view.update(frame(0));
+    // Low draws no close model: the 1.6 MB of models is not fetched for it.
+    expect(asked).toEqual([]);
+    expect(view.inspect().assetState).toBe('none');
+    view.setQuality('medium');
+    expect(asked).toEqual(['/w/wildlife.png']);
+    expect(view.inspect().assetState).toBe('loading');
+    await new Promise((done) => setTimeout(done, 0));
+    view.update(frame(0.1));
+    // Without its atlas no model can be painted: every species stays procedural, and loading is over.
+    expect(view.inspect().assetState).toBe('ready');
+    expect(view.inspect().assetErrors).toEqual(['wildlife.png: HTTP 404']);
+    expect(view.inspect().close).toBe(0);
+    view.setQuality('low');
+    view.setQuality('high');
+    expect(asked).toHaveLength(1);
+    view.dispose();
+  });
+
+  it('asks for nothing when it is given no source', () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      asked.push(url);
+      return Promise.resolve({ ok: false, status: 404 });
+    });
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, { world, sampler: sea, quality: 'high', ship, environment, fixture: true });
+    view.update(frame(0));
+    expect(asked).toEqual([]);
+    expect(view.inspect().assetState).toBe('none');
+    view.dispose();
+  });
+});
+
 // A measurement, not a check; it prints and asserts nothing about speed. Run it on its own:
 //   VITE_WILDLIFE_TIMING=1 npx vitest run packages/wildlife-view -t "CPU cost"
 // It times fixture posing, the draw plan and the instance writes under NullEngine with this file's
-// two-sine sea. It leaves out the real wave sampler, buffer upload and everything on the GPU.
+// two-sine sea, with the procedural meshes and again with the shipped models loaded. It leaves out
+// the real wave sampler, buffer upload and everything on the GPU.
 describe.runIf(import.meta.env.VITE_WILDLIFE_TIMING)('wildlife CPU cost', () => {
-  it('per update, by preset', { timeout: 600_000 }, () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The lab's asset folder served from disk, and a decoder that returns a grey atlas: paint costs the CPU nothing. */
+  function serveShippedFiles(): void {
+    const dir = fileURLToPath(new URL('../../../../apps/ocean-lab/public/assets/wildlife/', import.meta.url));
+    vi.stubGlobal('fetch', (url: string) => {
+      const bytes = readFileSync(dir + url.slice(url.lastIndexOf('/') + 1));
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        blob: () => Promise.resolve(new Blob([])),
+        arrayBuffer: () => Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)),
+      });
+    });
+    vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 1024, height: 1024, close: () => undefined }));
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext() {
+          return {
+            drawImage: () => undefined,
+            getImageData: () => ({ data: new Uint8ClampedArray(1024 * 1024 * 4).fill(128) }),
+          };
+        }
+      },
+    );
+  }
+
+  it('per update, by preset', { timeout: 600_000 }, async () => {
     // Open sea: dolphins, seabirds and whales. Off the island: shore life as well, 60 m from the
     // ship, where every land animal is a mesh and is set on the terrain under its feet.
     const alongside = {
       bounds: world.bounds,
       elevationAt: (x: number, z: number) => Math.max(-60, 75 - 0.25 * Math.hypot(x - 860, z + 200)),
     };
-    for (const [where, land] of [
-      ['open sea', world],
-      ['60 m off an island', alongside],
-    ] as const)
-      for (const quality of PRESETS) {
-        const { scene, frame } = stage();
-        const view = createWildlife(scene, { world: land, sampler: sea, quality, ship, environment, fixture: true });
-        const ctx = frame(0) as { timeSec: number };
-        const times = new Float64Array(4000);
-        for (let i = -1000; i < times.length; i++) {
-          ctx.timeSec = 50 + i / 60;
-          const start = performance.now();
-          view.update(ctx as FrameContext);
-          if (i >= 0) times[i] = performance.now() - start;
+    serveShippedFiles();
+    for (const models of [false, true])
+      for (const [where, land] of [
+        ['open sea', world],
+        ['60 m off an island', alongside],
+      ] as const)
+        for (const quality of PRESETS) {
+          const { scene, frame } = stage();
+          const view = createWildlife(scene, {
+            world: land,
+            sampler: sea,
+            quality,
+            ship,
+            environment,
+            fixture: true,
+            ...(models ? { assets: { baseUrl: '/assets/wildlife/' } } : {}),
+          });
+          // The files arrive between frames; the warm-up frames below take them one step a frame.
+          if (models) await new Promise((done) => setTimeout(done, 50));
+          const ctx = frame(0) as { timeSec: number };
+          const times = new Float64Array(4000);
+          let close = 0;
+          for (let i = -1000; i < times.length; i++) {
+            ctx.timeSec = 50 + i / 60;
+            const start = performance.now();
+            view.update(ctx as FrameContext);
+            if (i >= 0) times[i] = performance.now() - start;
+            if (i >= 0) close = Math.max(close, view.inspect().close);
+          }
+          times.sort();
+          const at = (p: number) => times[Math.floor(p * times.length)]!.toFixed(3);
+          const seen = view.inspect();
+          console.log(
+            `[wildlife timing] ${models ? 'models' : 'procedural'}, ${where}, ${quality}: ${seen.posed} posed, ` +
+              `${seen.animals} drawn (up to ${close} close), ${seen.drawCalls} draw calls, ${seen.samplesUsed} samples; ` +
+              `update median ${at(0.5)} ms, p95 ${at(0.95)} ms, p99 ${at(0.99)} ms` +
+              (models
+                ? `; loading ${seen.assets.length} models took ${seen.adoption.steps} frames, ` +
+                  `worst ${seen.adoption.worstMs.toFixed(1)} ms (${seen.adoption.worstStep}), sum ${seen.adoption.totalMs.toFixed(1)} ms; ` +
+                  `of that, reading the files took ${seen.adoption.readTotalMs.toFixed(1)} ms, worst ${seen.adoption.readWorstMs.toFixed(1)} ms`
+                : ''),
+          );
+          view.dispose();
+          engine?.dispose();
+          engine = undefined;
         }
-        times.sort();
-        const at = (p: number) => times[Math.floor(p * times.length)]!.toFixed(3);
-        const seen = view.inspect();
-        console.log(
-          `[wildlife timing] ${where}, ${quality}: ${seen.posed} posed, ${seen.animals} drawn, ${seen.drawCalls} draw calls, ` +
-            `${seen.samplesUsed} samples; update median ${at(0.5)} ms, p95 ${at(0.95)} ms, p99 ${at(0.99)} ms`,
-        );
-        view.dispose();
-        engine?.dispose();
-        engine = undefined;
-      }
   });
 });

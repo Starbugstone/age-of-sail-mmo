@@ -4,12 +4,13 @@
  */
 import type { WildlifeLodKind as AnimalKind } from '@aos/contracts';
 import type { MotionClass, MotionParams } from './animation';
+import type { AssetRules } from './asset';
 import { GULL, SHEARWATER, buildBird, type BirdSpec } from './birds';
 import { DOLPHIN_FLUKE_Z, DOLPHIN_LENGTH_M, DOLPHIN_LODS, buildDolphin } from './dolphin';
 import { GOAT_HIP_Y, GOAT_LEG_M, GOAT_LENGTH_M, GOAT_LODS, GOAT_STANDS_M, GOAT_STRIDE_M, buildGoat } from './goat';
 import type { AtlasCell } from './impostors';
 import type { ModelData } from './model';
-import { HERON, HERON_STANDS_M, SHAG } from './shorebirds';
+import { HERON, HERON_STANDS_M, HERON_STRIDE_M, SHAG } from './shorebirds';
 import {
   FIN_WHALE,
   SEAL,
@@ -90,7 +91,13 @@ export interface SpeciesVisual {
   readonly perch?: Perch;
   readonly footing?: Footing;
   readonly blow?: Blow;
+  /** What a Blender-built file of this species must be (docs/wildlife.md §9.7). */
+  readonly asset: AssetRules;
 }
+
+/** Triangle caps for the close, full and simplified levels of a file, and each species' atlas rectangle. */
+const BIRD_CAPS = [1500, 300, 100] as const;
+const NO_LIFT = { base: 0, rest: 0, perch: 0 };
 
 function birdParams(spec: BirdSpec, beat: number, hand: number, lag: number, trim: number): MotionParams {
   const shoulder = spec.stations[0]!,
@@ -102,6 +109,34 @@ export interface Catalogue {
   readonly species: readonly SpeciesVisual[];
   readonly cells: readonly AtlasCell[];
 }
+
+/**
+ * How much of its atlas colour a painted model shows. The atlas is painted as the animals look, but
+ * the lab's sun and sky together light a surface that faces them about 2.3 times at midday, and a
+ * modelled back is round and faces the sun squarely where the procedural meshes' few facets tilt
+ * away. So the dark animals came out pale. White plumage is meant to reach white: the gull keeps
+ * all of its paint, and the darkest animals give up the most. Tuning defaults, judged on lab stills
+ * beside the procedural meshes. They belong in the atlas itself when it is next painted: then every
+ * value here is 1.
+ */
+export const PAINT_GAIN: Readonly<Record<string, number>> = {
+  'yellow-legged-gull': 1,
+  'grey-heron': 0.9,
+  'scopolis-shearwater': 0.7,
+  'fin-whale': 0.65,
+  goat: 0.65,
+  'bottlenose-dolphin': 0.55,
+  'monk-seal': 0.5,
+  'mediterranean-shag': 0.45,
+};
+
+/**
+ * The share of a species' wet-skin sheen a painted model shows. The sheen is strongest where skin
+ * faces the sky, and it was tuned on the procedural meshes, whose few broad facets mostly face
+ * sideways; a modelled back is round and faces up along its whole length, and took about two and a
+ * half times as much (measured on the turntable). Tuning default.
+ */
+export const PAINT_SHEEN = 0.4;
 
 /** Builds every model once. Pure: no Babylon, so tests can count triangles and check shapes. */
 export function buildCatalogue(): Catalogue {
@@ -115,7 +150,9 @@ export function buildCatalogue(): Catalogue {
     priority: number,
     params: MotionParams,
     cycleHz: number,
+    file: Pick<AssetRules, 'lengthM' | 'spanM' | 'boundM' | 'atlas'> & { triangles?: AssetRules['triangles'] },
     footing?: Footing,
+    strideM = 0,
   ): SpeciesVisual => {
     const lods = [buildBird(spec, 0), buildBird(spec, 1)] as const;
     const cardSizeM = 2 * spec.stations[spec.stations.length - 1]!.x;
@@ -141,6 +178,18 @@ export function buildCatalogue(): Catalogue {
       splashes: false,
       perch,
       footing,
+      asset: {
+        id,
+        motion: 'bird',
+        poses: perch ? ['rest', 'perch'] : ['rest'],
+        triangles: BIRD_CAPS,
+        ...file,
+        lift: { base: 0, rest: footing?.liftM ?? 0, perch: perch?.liftM ?? 0 },
+        // A floating bird's waterline is at the origin; only a standing or a perched pose touches ground.
+        grounded: [...(footing ? (['rest'] as const) : []), ...(perch ? (['perch'] as const) : [])],
+        strideM,
+        joints: ['shoulder', 'wrist'],
+      },
     };
   };
 
@@ -152,6 +201,7 @@ export function buildCatalogue(): Catalogue {
     cycleHz: number,
     sheen: number,
     extra: Pick<SpeciesVisual, 'splashes' | 'footing' | 'blow'>,
+    file: Pick<AssetRules, 'boundM' | 'atlas' | 'triangles'>,
   ): SpeciesVisual => {
     const cardSizeM = lengthM + 0.2;
     const side = cell(lods[0], 'side', cardSizeM);
@@ -171,6 +221,18 @@ export function buildCatalogue(): Catalogue {
       restCell: rest,
       sheen,
       ...extra,
+      asset: {
+        id,
+        motion: 'swimmer',
+        poses: extra.footing ? ['rest'] : [],
+        lengthM,
+        spanM: 0,
+        ...file,
+        lift: { ...NO_LIFT, rest: extra.footing?.liftM ?? 0 },
+        grounded: extra.footing ? ['rest'] : [],
+        strideM: 0,
+        joints: extra.blow ? ['fluke', 'blowhole'] : ['fluke'],
+      },
     };
   };
 
@@ -189,6 +251,7 @@ export function buildCatalogue(): Catalogue {
       1.4,
       0.4,
       { splashes: true },
+      { boundM: 1.25, atlas: [0, 160, 384, 192], triangles: [3000, 800, 270] },
     ),
     // A slow, shallow beat. The arch is the roll of the back as the whale goes under again.
     swimmer(
@@ -212,6 +275,7 @@ export function buildCatalogue(): Catalogue {
           rangeM: 3000,
         },
       },
+      { boundM: 10.5, atlas: [0, 0, 1024, 160], triangles: [8000, 2500, 830] },
     ),
     // The seal sweeps from side to side. Hauled out it lies along the rock, whatever its slope.
     swimmer(
@@ -233,22 +297,47 @@ export function buildCatalogue(): Catalogue {
           shadowM: [1.25, 0.42],
         },
       },
+      { boundM: 1.35, atlas: [384, 160, 384, 192], triangles: [3000, 800, 270] },
     ),
     // Gull: deep, loose beats with a flexing hand. Shearwater: shallow, stiff beats between glides.
-    bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 3.1),
-    bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 4.2),
-    // Shag: quick, shallow beats low over the water; it floats with its back awash.
-    bird('mediterranean-shag', SHAG, 1, birdParams(SHAG, 0.45, 0.15, 0.3, 0), 5),
-    // Heron: slow, deep beats on arched wings. It stands level on its long legs.
-    bird('grey-heron', HERON, 1, birdParams(HERON, 0.5, 0.3, 0.5, 0.12), 2.2, {
-      liftM: HERON_STANDS_M,
-      spanM: 0,
-      lean: 0,
-      maxLeanRad: 0,
-      legs: false,
-      strideHz: 0.7,
-      shadowM: [0.2, 0.13],
+    bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 3.1, {
+      lengthM: 0.58,
+      spanM: 1.4,
+      boundM: 0.8,
+      atlas: [0, 352, 256, 192],
     }),
+    bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 4.2, {
+      lengthM: 0.5,
+      spanM: 1.18,
+      boundM: 0.7,
+      atlas: [256, 352, 256, 192],
+    }),
+    // Shag: quick, shallow beats low over the water; it floats with its back awash.
+    bird('mediterranean-shag', SHAG, 1, birdParams(SHAG, 0.45, 0.15, 0.3, 0), 5, {
+      lengthM: 0.72,
+      spanM: 1,
+      boundM: 0.65,
+      atlas: [512, 352, 256, 192],
+    }),
+    // Heron: slow, deep beats on arched wings. It stands level on its long legs.
+    bird(
+      'grey-heron',
+      HERON,
+      1,
+      birdParams(HERON, 0.5, 0.3, 0.5, 0.12),
+      2.2,
+      { lengthM: 0, spanM: 1.85, boundM: 1.05, atlas: [768, 352, 256, 192], triangles: [2000, 300, 100] },
+      {
+        liftM: HERON_STANDS_M,
+        spanM: 0,
+        lean: 0,
+        maxLeanRad: 0,
+        legs: false,
+        strideHz: 0.7,
+        shadowM: [0.2, 0.13],
+      },
+      HERON_STRIDE_M,
+    ),
     {
       id: 'goat',
       kind: 'land',
@@ -274,6 +363,21 @@ export function buildCatalogue(): Catalogue {
         legs: true,
         strideHz: 1.5,
         shadowM: [0.52, 0.24],
+      },
+      asset: {
+        id: 'goat',
+        motion: 'walker',
+        poses: ['rest'],
+        lengthM: GOAT_LENGTH_M,
+        spanM: 0,
+        boundM: 1.3,
+        triangles: [3000, 600, 200],
+        atlas: [768, 160, 256, 192],
+        // The file stands on the ground; the renderer holds the goat by the middle of its body.
+        lift: { base: GOAT_STANDS_M, rest: GOAT_STANDS_M, perch: 0 },
+        grounded: ['base', 'rest'],
+        strideM: GOAT_STRIDE_M,
+        joints: ['hip.fl', 'hip.fr', 'hip.hl', 'hip.hr'],
       },
     },
   ];

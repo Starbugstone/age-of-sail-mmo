@@ -15,6 +15,8 @@
 //            shown
 //   soak     the lab under way with the fixtures while sea, hour and preset change: scene object
 //            counts and the heap after garbage collection, start against end
+// ASSETS=off keeps the procedural meshes in every mode (the lab's ?wildlifeModels=off), for the
+// "before" of a comparison; otherwise each mode waits until the Blender models have loaded.
 // Output goes to lab-captures/wildlife-species/ (git-ignored; WILDLIFE_CAPTURE_DIR moves it).
 // Headless Chromium renders with SwiftShader: these prove looks and counts, never frame time.
 import { existsSync } from 'node:fs';
@@ -30,6 +32,11 @@ const [mode = 'sheets', filter = ''] = process.argv.slice(2);
 const BASE = process.env.LAB_URL ?? 'http://127.0.0.1:5174';
 const OUT = path.resolve(process.env.WILDLIFE_CAPTURE_DIR ?? 'lab-captures/wildlife-species');
 const TURNTABLE = '/@fs/app/frontend/packages/wildlife-view/src/render/turntable.ts';
+
+const MODELS = process.env.ASSETS !== 'off';
+let loadedBefore = -1;
+/** What loading the models cost the last lab that was opened: steps, worst step and sum, ms (SwiftShader). */
+let lastAdoption;
 
 const TIMES = { dawn: 6.4, day: 13.5, dusk: 18.6 };
 const ZOOMS = { close: 0, medium: 0.42, far: 0.75 };
@@ -54,6 +61,20 @@ async function openLab(params) {
   });
   const error = await page.evaluate(() => window.__aosLab.error);
   if (error) throw new Error(`lab failed to start: ${error}`);
+  if (MODELS && params.wildlife && params.wildlife !== 'off') {
+    // The models load in the background and are adopted one a frame: wait until every file is in use
+    // or refused. A preset with no near band asks for none, and there is nothing to wait for.
+    await page.waitForFunction(() => window.__aosLab.control.inspect().wildlife.assetState !== 'loading', null, {
+      timeout: 120_000,
+    });
+    const { assets, assetErrors, adoption } = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
+    lastAdoption = Object.fromEntries(
+      Object.entries(adoption).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(2)) : v]),
+    );
+    if (assets.length !== loadedBefore || assetErrors.length)
+      console.log('models', assets.length, JSON.stringify(assetErrors), JSON.stringify(lastAdoption));
+    loadedBefore = assets.length;
+  }
 }
 const lab = (method, ...args) => page.evaluate(([m, a]) => window.__aosLab.control[m](...a), [method, args]);
 
@@ -78,6 +99,7 @@ const tag = SHIP ? '-shore' : '';
 const WILDLIFE = process.env.WILDLIFE ?? 'fixture';
 const labParams = (extra) => ({
   wildlife: WILDLIFE,
+  ...(MODELS ? {} : { wildlifeModels: 'off' }),
   paused: 1,
   t: 100,
   quality: 'high',
@@ -94,15 +116,19 @@ if (mode === 'sheets') {
   // A module shown as text is a bare document on the lab's origin: Vite serves the turntable's
   // imports to it, but the lab itself never starts.
   await page.goto(`${BASE}/@vite/client`);
-  await page.evaluate(async (url) => {
-    document.body.innerHTML =
-      '<canvas id="turntable" style="position:fixed;inset:0;width:100vw;height:100vh"></canvas>';
-    const canvas = document.getElementById('turntable');
-    canvas.width = innerWidth;
-    canvas.height = innerHeight;
-    const { createTurntable } = await import(url);
-    window.__turntable = createTurntable(canvas);
-  }, TURNTABLE);
+  await page.evaluate(
+    async ([url, models]) => {
+      document.body.innerHTML =
+        '<canvas id="turntable" style="position:fixed;inset:0;width:100vw;height:100vh"></canvas>';
+      const canvas = document.getElementById('turntable');
+      canvas.width = innerWidth;
+      canvas.height = innerHeight;
+      const { createTurntable } = await import(url);
+      window.__turntable = createTurntable(canvas, models ? { baseUrl: '/assets/wildlife/' } : undefined);
+    },
+    [TURNTABLE, MODELS],
+  );
+  console.log('models', JSON.stringify(await page.evaluate(() => window.__turntable.loaded())));
   const species = await page.evaluate(() => window.__turntable.species);
   const views = [
     // `fit` scales the distance to the row, so a whale fills the frame the way a gull does.
@@ -126,12 +152,17 @@ if (mode === 'sheets') {
         fit: true,
       },
     ]),
+    // Inside the near band at the distance the lab's camera really gets to: the model at a few dozen pixels.
+    ['mid', { distanceM: 30, aroundDeg: 20, aboveDeg: 12, column: 1 }],
     ['far', { distanceM: 120, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
     ['speck', { distanceM: 420, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
   ];
   for (const [row, id] of species.entries()) {
     if (filter && !filter.split(',').some((part) => id.includes(part))) continue;
-    for (const [name, view] of views.filter(([name]) => name.includes(process.env.SHEET_VIEWS ?? '')))
+    // SHEET_VIEWS=side,near-rest takes the views of those names; one word takes every view it is part of.
+    const wanted = (process.env.SHEET_VIEWS ?? '').split(',');
+    const chosen = views.filter(([name]) => (wanted.length > 1 ? wanted.includes(name) : name.includes(wanted[0])));
+    for (const [name, view] of chosen)
       for (const timeSec of (process.env.SHEET_TIMES ?? '0.31,0.47').split(',').map(Number)) {
         const stats = await page.evaluate((v) => window.__turntable.shot(v), {
           row,
@@ -259,7 +290,8 @@ if (mode === 'species') {
       positions() {
         const out = {};
         for (const mesh of scene.meshes) {
-          const match = /^wildlife (.+) (\d)$/.exec(mesh.name);
+          // A procedural mesh is named by its level's number, a model's by its name in the file.
+          const match = /^wildlife (.+) (\d|lod0c|lod0|lod1)$/.exec(mesh.name);
           if (!match || !mesh.isEnabled() || !mesh.thinInstanceCount) continue;
           const data = mesh._thinInstanceDataStorage.matrixData;
           for (let i = 0; i < mesh.thinInstanceCount; i++) {
@@ -271,7 +303,7 @@ if (mode === 'species') {
               // The body's forward axis: heading, and how upright it stands.
               headingRad: Math.atan2(data[k + 8], data[k + 10]),
               upright: data[k + 9] / Math.hypot(data[k + 8], data[k + 9], data[k + 10]),
-              level: Number(match[2]),
+              level: /^\d$/.test(match[2]) ? Number(match[2]) : match[2],
               ground: control.elevationAt(data[k + 12], data[k + 14]),
             });
           }
