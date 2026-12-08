@@ -86,7 +86,7 @@ export function prepareWildlife(
       !positive(s.group.min) ||
       !positive(s.group.max) ||
       s.group.min > s.group.max ||
-      !(s.weight > 0 && Number.isSafeInteger(Math.round(s.weight * 10000))) ||
+      !positive(Math.round(s.weight * 10000)) ||
       (s.durationSec &&
         (!positive(s.durationSec.min) || !positive(s.durationSec.max) || s.durationSec.min > s.durationSec.max)) ||
       !(s.sightingRadiusM > 0 && s.sightingRadiusM <= 3000)
@@ -155,7 +155,11 @@ export function prepareWildlife(
     for (let z = Math.min(z0, z1); z <= Math.max(z0, z1); z++)
       for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) byCell[z * grid.columns + x]!.add(source);
   }
-  for (const s of sources.values()) s.choices.sort((a, b) => (a.species.id < b.species.id ? -1 : 1));
+  for (const s of sources.values()) {
+    if (s.choices.length > 64 || s.choices.reduce((sum, c) => sum + c.weight, 0) > 2 ** 32)
+      throw new RangeError('Excess wildlife choices at source ' + s.id);
+    s.choices.sort((a, b) => (a.species.id < b.species.id ? -1 : 1));
+  }
   if (byCell.some((c) => c.size > 64)) throw new RangeError('Excess wildlife sources in interest cell');
   return { region, grid, byCell, activeFromUtcSec, definitions };
 }
