@@ -61,6 +61,8 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
   let quality = options.quality,
     samplesUsed = 0,
     animals = 0;
+  let syncUtc: number | undefined,
+    utcOffset = 0;
   let groups: Group[] = [],
     conditions: WildlifeConditions | undefined;
   const batches = definitions.map((s) => createPoseBatch(s.id, 240));
@@ -96,6 +98,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
   let nearbyCoast = false;
   function setEvents(events: readonly WildlifeEvent[], next: WildlifeConditions, utc: number) {
     const ship = options.ship();
+    syncUtc = utc;
     const previous = new Map(groups.map((g) => [g.event.key, g.rideStart]));
     const updated: Group[] = [];
     for (const event of events) {
@@ -133,11 +136,18 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       when.seaStates.includes(conditions.seaState)
     );
   }
-  function draw(g: Group, ctx: FrameContext, ship: ReturnType<WildlifeMotionOptions['ship']>, local: boolean) {
+  function draw(
+    g: Group,
+    ctx: FrameContext,
+    ship: ReturnType<WildlifeMotionOptions['ship']>,
+    local: boolean,
+    utc: number,
+  ) {
+    if (animals >= animalCaps[quality] || g.batch.count >= g.batch.capacity) return;
+    if (!local && (utc < g.event.startUtcSec || utc >= g.event.endUtcSec)) return;
     const t = ctx.timeSec,
       cap = sampleCaps[quality];
-    if (!local && (t < g.event.startUtcSec || t >= g.event.endUtcSec)) return;
-    wildlifePosition(g.event, t, pos);
+    wildlifePosition(g.event, utc, pos);
     if (local) {
       const a = t / 36 + g.phase * TAU;
       pos.x = ship.pos.x + Math.sin(a) * (g === fish ? 22 : 64);
@@ -152,9 +162,9 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       distance <= (g.species.id === 'bottlenose-dolphin' ? 80 : 150) &&
       g.rideStart === Infinity
     )
-      g.rideStart = t;
+      g.rideStart = utc;
     if (g.kind === 'dolphin' && Number.isFinite(g.rideStart) && !ctx.reducedMotion) {
-      const age = t - g.rideStart,
+      const age = utc - g.rideStart,
         duration = 30 + g.phase * 60;
       const weight = smooth(age / 8) * smooth((duration - age) / 12);
       const bx = ship.pos.x + Math.sin(ship.headingRad) * 16,
@@ -230,7 +240,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
           state = arc > 0.15 ? leap : swim;
         }
         if (g.event.leavesAtUtcSec !== undefined) {
-          y -= smooth((t - g.event.leavesAtUtcSec) / 20) * 4;
+          y -= smooth((utc - g.event.leavesAtUtcSec) / 20) * 4;
           state = dive;
         }
         y = Math.max(bed + 0.15, y);
@@ -255,15 +265,20 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       quality = q;
     },
     update(ctx) {
+      if (syncUtc !== undefined) {
+        utcOffset = syncUtc - ctx.timeSec;
+        syncUtc = undefined;
+      }
+      const utc = ctx.timeSec + utcOffset;
       samplesUsed = 0;
       animals = 0;
       for (let i = 0; i < batches.length; i++) batches[i]!.count = 0;
       const ship = options.ship();
-      for (let i = 0; i < groups.length && animals < animalCaps[quality]; i++) draw(groups[i]!, ctx, ship, false);
+      for (let i = 0; i < groups.length && animals < animalCaps[quality]; i++) draw(groups[i]!, ctx, ship, false, utc);
       const flock = nearbyCoast ? gull : shearwater;
-      if (eligible(flock)) draw(flock, ctx, ship, true);
+      if (eligible(flock)) draw(flock, ctx, ship, true, utc);
       if (!ctx.reducedMotion && eligible(fish) && ship.speedMs >= knotsToMs(3) && ctx.timeSec % 45 < 4)
-        draw(fish, ctx, ship, true);
+        draw(fish, ctx, ship, true, utc);
     },
     get samplesUsed() {
       return samplesUsed;

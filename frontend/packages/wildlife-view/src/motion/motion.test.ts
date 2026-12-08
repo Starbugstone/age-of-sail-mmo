@@ -119,6 +119,32 @@ describe('wildlife motion', () => {
       else expect(Math.abs(lead(a) - lead(b))).toBeLessThan(1);
     }
   });
+  it('replays the same UTC lane from different local animation clock origins', () => {
+    const a = lab('low'),
+      b = lab('high');
+    const pod = {
+      ...event('bottlenose-dolphin', 0, 0, 1),
+      startUtcSec: 1_000_000,
+      endUtcSec: 1_000_300,
+      track: {
+        kind: 'lane',
+        laneId: 'shelf',
+        from: { x: 50, z: 0 },
+        to: { x: 350, z: 0 },
+        startM: 0,
+        speedMs: 1,
+        direction: 1,
+      },
+    } as const;
+    for (const l of [a, b]) l.motion.setEvents([pod], summer, 1_000_040);
+    a.motion.update(frame(5));
+    b.motion.update(frame(250));
+    a.motion.update(frame(8));
+    b.motion.update(frame(253));
+    expect(a.draw('bottlenose-dolphin').count).toBe(1);
+    expect(a.draw('bottlenose-dolphin').data[0]).toBe(93);
+    expect(b.draw('bottlenose-dolphin').data[0]).toBe(93);
+  });
   it('lowers leap arcs under reduced motion and empties the ambient sky in a storm', () => {
     const l = lab('high'),
       pod = event('bottlenose-dolphin', 25, 0, 1);
