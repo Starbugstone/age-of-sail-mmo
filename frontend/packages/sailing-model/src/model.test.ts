@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ShipMotionState, WorldQuery } from '@aos/contracts';
+import { knotsToMs, type ShipMotionState, type WorldQuery } from '@aos/contracts';
 import { HULLS, LocalShipSimulator, stepShip, shallowest, resolvePair } from './index';
 
 const hull = HULLS['hero-merchant']!;
@@ -145,6 +145,44 @@ describe('hull contact', () => {
     expect(s.grounded).toBe(false);
     expect(s.pos.z).toBeLessThan(77);
   });
+  // Five knots onto a gently shelving beach, followed by the approach-land journey's 160° turn.
+  function beachTrial() {
+    const beach = { ...sea, elevationAt: (_x: number, z: number) => 0.035 * z - 5 };
+    const conditions = { ...cond, loadFraction: 0.5, world: beach };
+    let ship: ShipMotionState = { ...start, speedMs: knotsToMs(5) };
+    let contactTick = -1;
+    let groundedTick = -1;
+    let centredTick = -1;
+    const transitions: number[] = [];
+    for (let tick = 1; tick <= 900 / dt; tick++) {
+      const wasGrounded = ship.grounded;
+      const rudder = groundedTick >= 0 && centredTick < 0 ? 1 : 0;
+      ship = stepShip(ship, { ...helm, rudder }, conditions, dt);
+      if (contactTick < 0 && ship.scraping) contactTick = tick;
+      if (groundedTick < 0 && ship.grounded) groundedTick = tick;
+      if (ship.grounded !== wasGrounded) transitions.push(tick * dt);
+      if (rudder && ship.headingRad >= (160 * Math.PI) / 180) centredTick = tick;
+      if (centredTick >= 0 && (tick - centredTick) * dt >= 60) break;
+    }
+    return { contactTick, groundedTick, centredTick, transitions, ship };
+  }
+
+  it('grounds within ten seconds of the first scrape on a shelving beach', () => {
+    const { contactTick, groundedTick } = beachTrial();
+    expect(contactTick).toBeGreaterThan(0);
+    expect(groundedTick).toBeGreaterThanOrEqual(contactTick);
+    expect((groundedTick - contactTick) * dt).toBeLessThan(10);
+  });
+
+  it('refloats once while working free, with at least five seconds between state changes', () => {
+    const { transitions, centredTick, ship } = beachTrial();
+    expect(centredTick).toBeGreaterThan(0);
+    expect(transitions).toHaveLength(2);
+    expect(transitions[1]! - transitions[0]!).toBeGreaterThanOrEqual(5);
+    expect(ship.grounded).toBe(false);
+    expect(ship.speedMs).toBeGreaterThan(knotsToMs(0.5));
+  });
+
   it('retains tangential travel at a glancing contact without entering the bank', () => {
     const bank = { ...sea, elevationAt: (_x: number, z: number) => (z >= 100 ? 2 : -40) };
     let s = { ...start, pos: { x: 0, z: 91 }, headingRad: 1.2, speedMs: 5 };
