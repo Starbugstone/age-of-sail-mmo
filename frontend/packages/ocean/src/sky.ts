@@ -15,12 +15,13 @@ uniform vec3 sunDir, moonDir, rainHaze;
 uniform float day,dusk,overcast,cover,cloudOffset;
 uniform sampler2D clouds;
 vec3 horizon(vec3 d){
-  float toSun=max(0.,dot(d.xz,sunDir.xz)/max(.000001,length(d.xz)*length(sunDir.xz)));
-  float west=pow(toSun,10.);
-  // A broad amber band around the setting sun: the concept sunsets are gold and orange, not mauve.
-  float glow=toSun*toSun*toSun;
-  float afterglow=smoothstep(.70,.94,dusk); vec3 daySky=mix(vec3(.57,.72,.86),vec3(.86,.58,.47),afterglow);
-  daySky=mix(daySky,vec3(1.,.66,.30),min(1.,west+.5*glow)*dusk);
+  vec3 daySky=vec3(.57,.72,.86);
+  if(dusk>0.){
+    float toSun=max(0.,dot(d.xz,sunDir.xz)/max(.000001,length(d.xz)*length(sunDir.xz)));
+    float west=pow(toSun,10.),glow=toSun*toSun*toSun;
+    daySky=mix(daySky,vec3(.86,.58,.47),smoothstep(.70,.94,dusk));
+    daySky=mix(daySky,vec3(1.,.66,.30),min(1.,west+.5*glow)*dusk);
+  }
   vec3 air=mix(mix(vec3(.14,.20,.29),daySky,day),mix(vec3(.085,.115,.155),vec3(.30,.345,.385),day),overcast);
   return mix(air,rainHaze,smoothstep(.55,.94,overcast));
 }

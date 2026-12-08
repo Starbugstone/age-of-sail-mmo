@@ -26,13 +26,13 @@ void main(){
   vec3 base=vec3(p.x,0.,p.y);
   vec4 clip=viewProjection*vec4(base,1.);
   float spacing=gridSpacing(local);
-  // A vertex whose entire incident cells and wave envelope miss the frustum
-  // can keep its undisplaced clip position. No affected triangle reaches a pixel.
+  // Skip displacement outside the guarded frustum. Coarse triangles at the far
+  // clip plane can still interpolate this vertex’s horizon colour into an edge pixel.
   float guard=(3.*max(spacing,2.)+2.*amplitudeSum+3.)
             *(2.+max(length(viewProjection[0].xy),length(viewProjection[1].xy)));
   if(max(abs(clip.x),abs(clip.y))>clip.w+guard) {
     surfacePos=base;normal=vec3(0.,1.,0.); ridge=0.;oldFold=0.;missingVariance=0.;
-    seabedDepth=80.;field=vec3(.5);bodyColor=rainHaze;hazeColor=rainHaze;gl_Position=clip;return;
+    seabedDepth=80.;field=vec3(.5);bodyColor=rainHaze;hazeColor=horizon(base-cameraPosition);gl_Position=clip;return;
   }
   vec3 displacement;
   seabedDepth=depthAt((p-shoreBounds.xy)*shoreBounds.zw);
