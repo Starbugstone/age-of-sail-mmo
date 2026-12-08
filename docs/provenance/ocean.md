@@ -6,26 +6,30 @@ The cloud and water artwork was created for this project by the ocean implementa
 | --- | --- | --- |
 | `frontend/packages/ocean/art/cloud-light.webp` | `bake.py` in the same directory traces a seeded 3D density field and two light paths with NumPy, SciPy and Numba. Pillow writes the lossless WebP. | The three channels store opacity and premultiplied low-sun and overhead illumination across a hemisphere. Sky and water sample the same cloud deck. |
 | `frontend/packages/ocean/art/water-detail.png` | The same script filters independent periodic noise fields in frequency space using a fixed seed. | Two slope channels break up capillary highlights. The third channel varies crest and wake foam. |
-| `frontend/packages/ocean/art/foam.webp` | Original project texture. `bake_foam.py` uses seeded, periodic nearest-neighbour cells and filtered noise to generate two bubble scales and a sheet-coverage channel. | Mipmapped breakup of spilling whitecaps and their residue. |
+| `frontend/packages/ocean/art/reflected-clouds.webp` | `bake_sea.py` resamples the project cloud deck onto an octahedral hemisphere. | One filtered lookup in the reflected view direction per sunlit water fragment. |
+| `frontend/packages/ocean/art/wind-packets.webp` | The same script superposes 39 periodic modes with curved crests and a varying group envelope. | Wind-aligned slopes and whitecap coverage over a 154 m patch. |
+| `frontend/packages/ocean/art/foam.webp` | `bake_foam.py` distorts two scales of periodic noise contours into torn, open arcs and fine bubbles. | Mipmapped breakup of spilling whitecaps and their residue. |
 | Ocean, sun, moon, stars, rain, spray and wake | Original geometry and shaders in `frontend/packages/ocean/src`. | Animated locally from lab time and region settings. |
 
 ## Wave and weather coordinates
 
-The twelve fixed directions and wavelengths are in `shared/data/ocean/spectrum.json`. Both GLSL and TypeScript consume the same packed wave numbers, angular frequencies, amplitudes, horizontal displacements and phase offsets. In deep water the incident phase at the undisplaced position is `kx*x + kz*z - omega*t + phase`. The time origin is the lab epoch. The CPU folds the grid centre and complete 1,024-second intervals into each shader phase before upload. The vertex shader evaluates local metre coordinates and the remaining clock interval. A CPU lookup in displayed coordinates inverts horizontal displacement with at most seven iterations. The incident deep-water horizontal slope budget is 0.43. A static, quadratically interpolated float atlas adds the finite-depth ray phase, shared between the CPU sampler and the vertex shader. Shoreline foam includes the depth-limited breaker contribution. See [ship physics](../ship-physics.md) for phase integration, shoaling and limits.
+The four chart-relative swell directions, eight downwind-relative wind-sea directions and their wavelengths are in `shared/data/ocean/spectrum.json`. Both GLSL and TypeScript consume the same packed wave numbers, angular frequencies, amplitudes, horizontal displacements and phase offsets. In deep water the incident phase at the undisplaced position is `kx*x + kz*z - omega*t + phase`. The time origin is the lab epoch. The CPU folds the grid centre and complete 1,024-second intervals into each shader phase before upload. The vertex shader evaluates local metre coordinates and the remaining clock interval. A CPU lookup in displayed coordinates inverts horizontal displacement with at most seven iterations. The incident deep-water horizontal slope budget is 0.43. A static, quadratically interpolated float atlas adds finite-depth ray phase to the four incoming swells, shared between the CPU sampler and the vertex shader. Shoreline foam includes the depth-limited breaker contribution. See [ship physics](../ship-physics.md) for phase integration, shoaling and limits.
 
-Weather presets allocate swell and wind-sea variance from significant wave height. Wind changes redistribute energy among existing directions. A running revision crosses to its target over 14 simulation seconds. A new revision starts at the currently interpolated values, including phase when the regional seed changes. A paused diagnostics edit previews the destination immediately. Teleporting clears the ship's wake history. Sailing through the fixed-step control records the intervening stern positions.
+Weather presets allocate swell and wind-sea variance from significant wave height. Wind direction steers the eight locally generated wind waves. When the prevailing wind turns, each old train fades out at its own time and its successor grows in the new direction. A running revision crosses to its target over 14 simulation seconds. A new revision starts at the currently interpolated values, including phase when the regional seed changes. A paused diagnostics edit previews the destination immediately. Teleporting clears the ship's wake history. Sailing through the fixed-step control records the intervening stern positions.
 
 For a future region subscriber, accept ordered `RegionalWeatherSnapshot` revisions for the active region, convert server `effectiveAtMs` to seconds relative to the agreed regional epoch, and supply the accepted sea state, wind and wave seed to `MarineClimate.set` at that time. Clients replaying from the same prior revision use the same phase origin. Navigation takes its wind and passage speed multiplier from the logical conditions. Buoyancy reads height at the hull footprint and only changes the rendered pose.
 
 ## Rendering and verification
 
-| Quality | Water vertices | Water triangles |
-| --- | ---: | ---: |
-| Low | 14,161 | 27,848 |
-| Medium | 21,025 | 41,472 |
-| High | 32,041 | 63,368 |
+The bridge between the camera and hull omits redundant vertices whenever the remaining intervals fit inside the fine patch spacing. Counts vary with camera offset.
 
-One opaque water draw and one sky draw share the main framebuffer. On Medium and High, wet weather adds one rain draw, each moving ship can add a bow spray draw, and breaking crests in a strong breeze can add one shared spray draw. Reduced motion suppresses airborne particles. The wake is a 256-square RG texture holding churn and hull-contact darkening, updated at most ten times per simulated second during steady pursuit. Each source retains at most 76 stern samples. There are no auxiliary render targets, planar reflection passes or runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V.
+| Quality | Water vertices, min–max | Water triangles, min–max |
+| --- | ---: | ---: |
+| Low | 17,161–25,281 | 33,800–49,928 |
+| Medium | 20,736–32,041 | 40,898–63,368 |
+| High | 23,104–37,249 | 45,602–73,728 |
+
+One opaque water draw and one sky draw share the main framebuffer. On Medium and High, wet weather adds one rain draw, each moving ship can add a bow spray draw, and breaking crests in a strong breeze can add one shared spray draw. Reduced motion suppresses airborne particles. A 384-square RG wake texture spans 1,440 m. Red records churn and lingering aerated water. Green selects a hull whose live position, heading and dimensions place the waterline foam each render. During steady pursuit the mask repaints at 10 Hz. Each source retains up to 183 stern samples over 58 s, with bright foam fading after 24 s. There are no auxiliary render targets, planar reflection passes or runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V.
 
 The WebGL probe compares actual displaced positions and analytic normals against inverse CPU queries. It covers four sea states, both coordinate signs, atlas edges, a synthetic float shore, clock rebases and context restoration. The analytic tolerance is 4 mm of height and 0.003 of Euclidean normal error. The half-blend fixture adds a spatially sloping bed, a large world origin and actual triangle interpolation across all three presets. A separate live check reads the camera and hull patch uniforms at both zoom extremes. [Distance-specific errors](#matched-views-and-shore-agreement)
 
@@ -213,3 +217,22 @@ source .claude/skills/ocean-lab-verify/scripts/env.sh
 ```
 
 An optional final argument supplies a baseline directory inside the container with its `waves.ts`, `dispersion.ts` and their local dependencies. The benchmark reports the maximum height difference as well as timings.
+
+## Neon wave review, round one
+
+The eight wind waves range from 6.4 to 43 m and span 76 degrees around downwind. The four swells retain their chart headings and 35–104 m wavelengths. Across wind bearings 0°, 90°, 143°, 225° and 315°, the largest wind band carries 23.1% of wind-sea energy in Rough and 26.2% in Storm. A shared, variance-normalised second harmonic steepens the leeward face. The CPU inverse, shader displacement and analytic derivatives use the same shape. High reconstructs crest compression 1.65 and 3.9 seconds in the past to leave porous foam behind the breaking lip.
+
+The intermediate grid holds its spacing to 440 m from the camera–hull patch. At 400 m, four times the RMS of 512 sampled heights ranges from 1.21–1.33 m in Breeze, 1.76–1.91 m in Rough and 3.01–3.24 m in Storm across the five bearings and all presets. The fixture samples evenly around the hull over 27 minutes of simulated time in deep water. Unresolved crests draw from the moving wind-wave texture, whose translation follows the phase speed of a 17–37 m deep-water wave. The reflected sky uses the local facet normal. Direct crest transmission fades with daylight and sun visibility.
+
+### Agreement on the sloping seabed
+
+At one million seconds the fixture samples a turn from 2.1 to 4.2 radians halfway through the Rough-to-Storm transition. Each radius contains 96 measurements across the three presets. The triangle column compares interpolated rendered geometry to the analytic CPU inverse, including the faceting error between mesh vertices.
+
+| Radius (m) | Intel analytic maximum (mm) | SwiftShader analytic maximum (mm) | Intel triangle RMS (cm) | Intel triangle maximum (cm) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.038 | 0.200 | 0.0018 | 0.0038 |
+| 50 | 0.058 | 0.160 | 3.39 | 8.84 |
+| 100 | 0.038 | 0.099 | 2.75 | 10.54 |
+| 200 | 0.027 | 0.064 | 2.20 | 10.04 |
+
+Across all 600 tests, maximum analytic height error was 0.300 mm on Intel and 0.478 mm on SwiftShader. Both restored the paused storm byte-for-byte after WebGL context loss.
