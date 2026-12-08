@@ -101,9 +101,11 @@ for (const viewport of [
   });
 }
 
-test('capture far-zoom wind lines at 30 knots and close and medium breeze trails', async ({ page }) => {
+test('capture far-zoom wind lines and legible trails across presets and in a close storm', async ({ page }) => {
   await mkdir(OUT, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 720 });
+  type WindCoverage = { strokes: number; centre: number; area: number };
+  type WindCanvas = HTMLCanvasElement & { measureWind?: boolean; windCoverage?: WindCoverage };
   await page.addInitScript(() => {
     const proto = WebGL2RenderingContext.prototype;
     const draw = proto.drawElements;
@@ -115,6 +117,75 @@ test('capture far-zoom wind lines at 30 knots and close and medium breeze trails
       if (program instanceof WebGLProgram && this.getUniformLocation(program, 'patchOffset')) {
         canvas.dataset.waterPainted = 'true';
       }
+    };
+    const instanced = proto.drawElementsInstanced;
+    proto.drawElementsInstanced = function (...args) {
+      const canvas = this.canvas as WindCanvas;
+      if (!canvas.measureWind) return instanced.apply(this, args);
+      const program: unknown = this.getParameter(this.CURRENT_PROGRAM);
+      if (!(program instanceof WebGLProgram) || !this.getUniformLocation(program, 'trailDownwind')) {
+        instanced.apply(this, args);
+        return;
+      }
+      canvas.measureWind = false;
+      const width = this.drawingBufferWidth;
+      const height = this.drawingBufferHeight;
+      const a = new Uint8Array(width * height * 4);
+      const b = new Uint8Array(a.length);
+      // Compare just the trail draw, in one frame. Rain can move even while the voyage is paused.
+      this.readPixels(0, 0, width, height, this.RGBA, this.UNSIGNED_BYTE, a);
+      instanced.apply(this, args);
+      this.readPixels(0, 0, width, height, this.RGBA, this.UNSIGNED_BYTE, b);
+      const mask = new Uint8Array(width * height);
+      let changed = 0;
+      let centre = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        const contrast = Math.max(
+          Math.abs(a[i]! - b[i]!),
+          Math.abs(a[i + 1]! - b[i + 1]!),
+          Math.abs(a[i + 2]! - b[i + 2]!),
+        );
+        if (contrast < 16) continue;
+        const pixel = i / 4;
+        const x = pixel % width;
+        const y = Math.floor(pixel / width);
+        mask[pixel] = 1;
+        changed++;
+        if (Math.abs(x / width - 0.5) <= 0.053 && Math.abs(y / height - 0.5) <= 0.08) centre++;
+      }
+
+      // Count distinct marks with enough area and length to read as ribbons at this render scale.
+      const queue = new Int32Array(mask.length);
+      let strokes = 0;
+      for (let start = 0; start < mask.length; start++) {
+        if (!mask[start]) continue;
+        mask[start] = 0;
+        queue[0] = start;
+        let size = 1;
+        let minX = width;
+        let maxX = 0;
+        let minY = height;
+        let maxY = 0;
+        for (let i = 0; i < size; i++) {
+          const pixel = queue[i]!;
+          const x = pixel % width;
+          const y = (pixel - x) / width;
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+          for (let j = Math.max(0, y - 1); j <= Math.min(height - 1, y + 1); j++) {
+            for (let k = Math.max(0, x - 1); k <= Math.min(width - 1, x + 1); k++) {
+              const next = j * width + k;
+              if (!mask[next]) continue;
+              mask[next] = 0;
+              queue[size++] = next;
+            }
+          }
+        }
+        if (size >= mask.length * 0.000032 && Math.hypot(maxX - minX, maxY - minY) >= width * 0.017) strokes++;
+      }
+      canvas.windCoverage = { strokes, centre, area: changed / mask.length };
     };
   });
   await openLab(page, {
@@ -143,58 +214,41 @@ test('capture far-zoom wind lines at 30 knots and close and medium breeze trails
     return Buffer.from(data, 'base64');
   }
   const views = [
-    { name: 'far', zoom: 1, windFromDeg: 300, windKn: 30, minimumPixels: 75 },
-    { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, minimumPixels: 180 },
-    { name: 'close', zoom: 0, windFromDeg: 115, windKn: 13, minimumPixels: 180 },
-  ];
-  async function trailCoverage(on: Buffer, off: Buffer): Promise<number> {
-    return page.evaluate(
-      async (frames) => {
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-        async function pixels(frame: string): Promise<Uint8ClampedArray> {
-          const img = new Image();
-          img.src = `data:image/png;base64,${frame}`;
-          await img.decode();
-          canvas.width = img.width;
-          canvas.height = img.height;
-          ctx.drawImage(img, 0, 0);
-          return ctx.getImageData(0, 0, img.width, img.height).data;
-        }
-        const [a, b] = await Promise.all([pixels(frames[0]), pixels(frames[1])]);
-        let changed = 0;
-        for (let i = 0; i < a.length; i += 4) {
-          const contrast = Math.max(
-            Math.abs(a[i]! - b[i]!),
-            Math.abs(a[i + 1]! - b[i + 1]!),
-            Math.abs(a[i + 2]! - b[i + 2]!),
-          );
-          if (contrast >= 24) changed++;
-        }
-        return changed;
-      },
-      [on.toString('base64'), off.toString('base64')] as const,
-    );
-  }
-  async function toggleTrails() {
-    await lab(page, 'showHud', true);
-    await page.getByRole('button', { name: /Help/ }).click();
-    await page.getByRole('button', { name: /Wind lines/ }).click();
-    await lab(page, 'showHud', false);
-  }
-  for (const [index, view] of views.entries()) {
-    await lab(page, 'setEnvironment', { windFromDeg: view.windFromDeg, windKn: view.windKn });
+    { name: 'far', zoom: 1, windFromDeg: 300, windKn: 30, sea: 'breeze', quality: 'high' },
+    { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, sea: 'breeze', quality: 'medium' },
+    { name: 'close', zoom: 0, windFromDeg: 115, windKn: 13, sea: 'breeze', quality: 'low' },
+    { name: 'storm-close', zoom: 0.06, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'low' },
+    { name: 'storm-far', zoom: 1, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'low' },
+    { name: 'far-downwind', zoom: 1, windFromDeg: 315, windKn: 13, sea: 'breeze', quality: 'low' },
+  ] as const;
+  for (const view of views) {
+    await lab(page, 'setQuality', view.quality);
+    await lab(page, 'setEnvironment', { windFromDeg: view.windFromDeg, windKn: view.windKn, sea: view.sea });
     await lab(page, 'setZoom', view.zoom);
-    await lab(page, 'nextFrames', 2);
+    if (view.name === 'far-downwind') {
+      await lab(page, 'setPose', { x: -500, z: -1800, headingDeg: 135 });
+      await lab(page, 'step', 0.4);
+    }
+    const canvas = page.locator('#renderCanvas');
+    await canvas.evaluate((element) => element.removeAttribute('data-water-painted'));
+    await expect(canvas).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
+    await canvas.evaluate((element: WindCanvas) => {
+      delete element.windCoverage;
+      element.measureWind = true;
+    });
+    await page.waitForFunction(
+      () => document.querySelector<WindCanvas>('#renderCanvas')?.windCoverage !== undefined,
+      undefined,
+      { timeout: 120_000 },
+    );
     const frame = await captureWater();
     await writeFile(path.join(OUT, `wind-lines-${view.name}.png`), frame);
-    // Keep the wave field at this camera and wind setting for both sides of the comparison.
-    await toggleTrails();
-    // Measure contrasting pixels at capture resolution so thin distant trails count.
-    const coverage = await trailCoverage(frame, await captureWater());
-    expect(coverage, `${view.name} zoom shows the trails`).toBeGreaterThan(view.minimumPixels);
-    expect(coverage, `${view.name} zoom leaves most of the view clear`).toBeLessThan(15_000);
-    if (index < views.length - 1) await toggleTrails();
+    const coverage = await canvas.evaluate((element: WindCanvas) => element.windCoverage);
+    if (!coverage) throw new Error(`No trail draw captured at ${view.name}`);
+    expect(coverage.strokes, `${view.name} shows multiple legible trails`).toBeGreaterThanOrEqual(3);
+    expect(coverage.strokes, `${view.name} stays sparse`).toBeLessThanOrEqual(7);
+    expect(coverage.centre, `${view.name} leaves the sightline clear`).toBe(0);
+    expect(coverage.area, `${view.name} leaves most of the view clear`).toBeLessThan(0.03);
   }
 });
 

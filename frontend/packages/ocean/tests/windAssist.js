@@ -32,20 +32,31 @@ try {
       draw.call(this, mode, count, type, offset, instances);
       if (!window.windDraws) return;
       const program = this.getParameter(this.CURRENT_PROGRAM);
-      const field = this.getUniformLocation(program, 'trailField');
-      if (!field) return;
+      const downwind = this.getUniformLocation(program, 'trailDownwind');
+      if (!downwind) return;
       const uniform = (name) => this.getUniform(program, this.getUniformLocation(program, name));
+      const packed = new Float32Array(instances * 16);
+      const previousBuffer = this.getParameter(this.ARRAY_BUFFER_BINDING);
+      const matrix = this.getVertexAttrib(
+        this.getAttribLocation(program, 'world3'),
+        this.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING,
+      );
+      this.bindBuffer(this.ARRAY_BUFFER, matrix);
+      this.getBufferSubData(this.ARRAY_BUFFER, 0, packed);
+      this.bindBuffer(this.ARRAY_BUFFER, previousBuffer);
+      const slots = Array.from({ length: instances }, (_, i) => {
+        const k = i * 16;
+        return { phase: packed[k + 1], amplitude: packed[k + 4], position: Array.from(packed.slice(k + 12, k + 15)) };
+      });
       window.windDraws.push({
         instances,
         indicesPerInstance: count,
         triangles: (count / 3) * instances,
-        field: Array.from(this.getUniform(program, field)),
-        downwind: Array.from(uniform('trailDownwind')),
-        phase: uniform('trailTime'),
-        speed: uniform('trailSpeed'),
+        slots,
+        downwind: Array.from(this.getUniform(program, downwind)),
         still: uniform('trailStatic'),
         dark: uniform('trailDark'),
-        rain: uniform('trailRain'),
+        overcast: uniform('trailOvercast'),
         fogDensity: uniform('vFogInfos')[3],
         blending: this.isEnabled(this.BLEND),
         depthTest: this.isEnabled(this.DEPTH_TEST),
@@ -153,35 +164,50 @@ try {
     first.afterWater && first.blending && first.depthTest && !first.depthWrite,
     'trails blend after the water with the opaque depth buffer intact',
   );
-  const moved = await oneDraw({ step: 1 });
-  const fromEast = first.field[0] - moved.field[0];
-  assert.ok(fromEast > 6 && Math.abs(moved.field[1] - first.field[1]) < 0.001);
-  assert.notEqual(moved.phase, first.phase, 'the shader ages trails on the simulation clock');
-  const gust = await oneDraw({ step: 1, gust: 1.15, windFromDeg: 0 });
-  assert.ok(Math.abs(gust.field[0] - moved.field[0]) < 0.001 && Math.abs(gust.downwind[1] + 1) < 0.001);
-  assert.ok(Math.abs((moved.field[1] - gust.field[1]) / fromEast - 1.15) < 0.001, 'gust speed is applied once');
-  assert.ok(Math.abs(gust.speed / moved.speed - 1.15) < 0.001, 'the head path uses the effective gust speed');
+  const moved = await oneDraw({ step: 0.3 });
+  const steadyDistance = 13 * (1852 / 3600) * 0.3;
+  assert.ok(
+    moved.slots.some(({ position, phase }, i) => {
+      const before = first.slots[i];
+      return (
+        phase > before.phase &&
+        Math.abs(before.position[0] - position[0] - steadyDistance) < 0.001 &&
+        Math.abs(before.position[2] - position[2]) < 0.001
+      );
+    }),
+    'world anchors advect downwind while the shader advances their head and tail',
+  );
+  const gust = await oneDraw({ step: 0.3, gust: 1.15 });
+  assert.ok(
+    moved.slots.some(
+      ({ position }, i) => Math.abs(position[0] - gust.slots[i].position[0] - 1.15 * steadyDistance) < 0.001,
+    ),
+    'gust speed is applied once',
+  );
+  assert.ok(Math.abs((await oneDraw({ windFromDeg: 0 })).downwind[1] + 1) < 0.001);
   assert.ok(gust.instances > moved.instances, 'a positive gust adds trail slots');
   assert.equal((await oneDraw({ gust: 1 })).instances, first.instances, 'the extra slots fade with the gust');
 
   const presets = {};
-  const instanceBudgets = { low: [12, 15], medium: [16, 20], high: [22, 28] };
+  const instanceBudgets = { low: [4, 5], medium: [5, 6], high: [6, 7] };
   for (const [quality, budget] of Object.entries(instanceBudgets)) {
     const steady = await oneDraw({ quality, gust: 1 });
     const peak = await oneDraw({ quality, gust: 1.2 });
     presets[quality] = { steady, peak };
     assert.deepEqual([steady.instances, peak.instances], budget, `${quality} steady and gust draw budgets`);
-    assert.ok(peak.triangles <= 1568, 'gusts stay within the smaller pool budget');
+    assert.ok(peak.triangles <= 448, 'gusts stay within the smaller pool budget');
   }
   const night = await oneDraw({ quality: 'medium', gust: 1, hour: 1, sea: 'storm' });
   assert.equal(night.dark, 1);
-  assert.ok(night.rain > 0.8);
+  assert.ok(night.overcast > 0.9);
   const dayStorm = await oneDraw({ hour: 15 });
-  assert.equal(dayStorm.dark, 0, 'daytime rain keeps daytime trail lighting');
-  assert.ok(dayStorm.rain > 0.8);
+  assert.equal(dayStorm.dark, 0, 'daytime storm dimming comes from overcast');
+  assert.ok(dayStorm.overcast > 0.9);
+  const hs = await page.evaluate(() => window.__aosLab.control.inspect().weather.significantHeightM);
+  assert.ok(dayStorm.slots.every(({ position, amplitude }) => position[1] - amplitude * 0.95 >= 4 + 0.8 * hs));
   const daylight = await oneDraw({ hour: 15, sea: 'breeze', windFromDeg: 90 });
   assert.equal(daylight.dark, 0);
-  assert.equal(daylight.rain, 0);
+  assert.ok(daylight.overcast < 0.1);
   assert.ok(dayStorm.fogDensity > 4 * daylight.fogDensity, 'trails use the same aerial fog as the scene');
 
   const animated = await screenshot('animated');
@@ -190,7 +216,7 @@ try {
   const off = await screenshot('off');
   const animatedPixels = await changedTrailPixels(animated, off);
   assert.equal(animatedPixels.centre, 0, 'animated trails leave the camera sightline clear');
-  assert.ok(animatedPixels.periphery > 100 && animatedPixels.periphery < 15_000, 'animated trails show at the sides');
+  assert.ok(animatedPixels.periphery > 450 && animatedPixels.periphery < 15_000, 'animated trails show at the sides');
 
   url.searchParams.set('reducedMotion', '1');
   await visit();
@@ -205,7 +231,7 @@ try {
   const staticOff = await screenshot('static-off');
   const staticPixels = await changedTrailPixels(still, staticOff);
   assert.equal(staticPixels.centre, 0, 'static trails leave the camera sightline clear');
-  assert.ok(staticPixels.periphery > 100 && staticPixels.periphery < 15_000, 'static trails show at the sides');
+  assert.ok(staticPixels.periphery > 450 && staticPixels.periphery < 15_000, 'static trails show at the sides');
   assert.deepEqual(errors, []);
   const gpu = await page.evaluate(() => window.__aosLab.control.profile().gpu);
   const report = {
@@ -213,7 +239,7 @@ try {
     drawCallsPerFrame: { on: 1, off: 0 },
     presets,
     first,
-    afterOneSecond: moved,
+    afterStepping: moved,
     gust,
     static: fixed,
     changedTrailPixels: { animated: animatedPixels, static: staticPixels },
