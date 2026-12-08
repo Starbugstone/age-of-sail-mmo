@@ -1,6 +1,7 @@
 import { TAU, type WaveSampler, type WaveSurfaceSample, type WeatherState, type WindState } from '@aos/contracts';
 import definition from '@shared/data/ocean/spectrum.json';
 
+import { SurfaceFootprint, gridGLSL } from './grid';
 import { type PhaseAtlas, phaseGLSL, shoaling } from './dispersion';
 
 export const WAVE_COUNT = definition.bands.length;
@@ -15,6 +16,7 @@ export const waveGLSL = `
 uniform vec4 waveK[${WAVE_COUNT}], waveA[${WAVE_COUNT}];
 uniform float waveSeconds, amplitudeSum;
 ${phaseGLSL}
+${gridGLSL}
 
 const vec2 foamLag[${WAVE_COUNT}]=vec2[${WAVE_COUNT}](${foamLag.join(',')});
 void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec2 crests) {
@@ -33,7 +35,7 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     float localK=length(gradient);
     float scale=min(breaker,max(.32,a.x*k0)/max(.00001,a.x*localK));
     // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
-    float resolved=1.-smoothstep(.85,2.7,localK*spacing);
+    float resolved=1.-smoothstep(.6,1.6,localK*spacing);
     a*=scale*resolved;
     float theta=phases[i/4][i%4]+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
     offset += vec3(a.y*c,a.x*s,a.z*c);
@@ -41,7 +43,9 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     dx += derivative*gradient.x;
     dz += derivative*gradient.y;
     shoreBreak+=lost*max(0.,s)*waveA[i].x*resolved/max(.00001,amplitudeSum);
+    #ifdef WATER_HIGH
     oldFold+=dot(a.yz,gradient)*dot(vec2(s,c),foamLag[i]);
+    #endif
   }
   vec3 area=cross(dz,dx);
   normal=normalize(area);
@@ -49,11 +53,12 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
 }
 void surface(vec2 p,float depth,out vec3 offset,out vec3 normal,out float compression){
   vec2 crests;
-  surfaceBands(p,depth,0.,offset,normal,crests);
+  surfaceBands(p,depth,gridSpacing(p),offset,normal,crests);
   compression=crests.x;
 }`;
 
 export class Spectrum implements WaveSampler {
+  readonly footprint = new SurfaceFootprint();
   readonly k: number[] = [];
   readonly a: number[] = [];
   readonly shaderK: number[];
@@ -72,7 +77,9 @@ export class Spectrum implements WaveSampler {
   shaderTime(timeSec: number): number {
     const origin = Math.floor(timeSec / 1024) * 1024;
     for (let j = 0; j < this.k.length; j += 4) {
-      this.shaderK[j + 3] = (this.k[j + 3]! - this.k[j + 2]! * origin) % TAU;
+      this.shaderK[j + 3] =
+        (this.k[j + 3]! + this.k[j]! * this.footprint.x + this.k[j + 1]! * this.footprint.z - this.k[j + 2]! * origin) %
+        TAU;
     }
     return timeSec - origin;
   }
@@ -180,6 +187,7 @@ export class Spectrum implements WaveSampler {
       const gain = depth >= 8 ? 1 : shoaling(depth);
       const breaker = Math.min(gain, (0.39 * Math.max(0, depth)) / Math.max(0.00001, this.sum));
       this.field?.sample(px, pz, this.phases, this.gx, this.gz);
+      const spacing = this.footprint.spacing(px, pz);
       const predicting = pass === 0 && this.hasPredictorSkip;
       let rx = px - x,
         rz = pz - z,
@@ -203,7 +211,11 @@ export class Spectrum implements WaveSampler {
         const limit = this.slopeLimit[i]!;
         const scaledAmp = amp * breaker;
         const k2 = gx * gx + gz * gz;
-        const scale = scaledAmp * scaledAmp * k2 > limit * limit ? limit / (amp * Math.sqrt(k2)) : breaker;
+        let scale = scaledAmp * scaledAmp * k2 > limit * limit ? limit / (amp * Math.sqrt(k2)) : breaker;
+        if (spacing > 0) {
+          const u = Math.min(1, Math.max(0, Math.sqrt(k2) * spacing - 0.6));
+          scale *= 1 - u * u * (3 - 2 * u);
+        }
         const theta = this.phases[i]! + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;
         const c = scale * Math.cos(theta),
           s = scale * Math.sin(theta);

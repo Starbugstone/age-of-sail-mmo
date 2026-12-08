@@ -65,7 +65,7 @@ class TerrainPigment extends MaterialPluginBase {
       // Fully extinguished slopes would still cover the storm deck with opaque fog colour.
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
         #ifdef FOG
-        if(vFogInfos.x==FOGMODE_EXP2 && fog<.10){
+        if(vFogInfos.x==FOGMODE_EXP2 && vFogInfos.w>0.00022 && fog<.10){
           float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
           if(noise>=smoothstep(.012,.10,fog)) discard;
         }

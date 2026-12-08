@@ -17,6 +17,7 @@ try {
   });
   const error = await page.evaluate(
     async (moduleBase) => {
+      const { gridEdge } = await import(moduleBase + 'grid.ts');
       const { MarineClimate } = await import(moduleBase + 'weather.ts');
       const { shoreDepthGLSL } = await import(moduleBase + 'shore.ts');
       const { PhaseAtlas } = await import(moduleBase + 'dispersion.ts');
@@ -113,23 +114,95 @@ try {
             normal = Math.max(normal, Math.hypot(s.normal.x - out[3], s.normal.y - out[4], s.normal.z - out[5]));
           }
       }
+      // Exercise the same footprint and inverse at the shoulder of the hull patch,
+      // in the camera patch and beyond both. Return local XZ from feedback so a
+      // large world origin cannot quantise the input to the inverse test.
+      const byDistance = {};
+      const originX = 855678.25,
+        originZ = -741093.5;
+      const bounds = { minX: originX - 320, minZ: originZ - 320, maxX: originX + 320, maxZ: originZ + 320 };
+      const depthAt = (x, z) => 8 + 0.011 * (x - originX) - 0.006 * (z - originZ);
+      const slopeAtlas = new PhaseAtlas(bounds, depthAt, 65);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 65, 195, 0, gl.RGBA, gl.FLOAT, slopeAtlas.data);
+      gl.uniform4f(loc('phaseBounds'), -320, -320, 1 / 640, 1 / 640);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.R32F,
+        2,
+        2,
+        0,
+        gl.RED,
+        gl.FLOAT,
+        new Float32Array(
+          [0, 1, 2, 3].map((i) => -depthAt(bounds.minX + 640 * (i % 2), bounds.minZ + 640 * Math.floor(i / 2))),
+        ),
+      );
+      gl.uniform1f(loc('nodeAligned'), 1);
+      gl.uniform2f(loc('gridCentre'), originX, originZ);
+      for (const q of ['low', 'medium', 'high']) {
+        const env = { seaState: 'rough', wind: { fromRad: 2.1, speedMs: 9 }, timeOfDayHours: 17 };
+        const climate = new MarineClimate(env),
+          w = climate.waves;
+        climate.advance(999993);
+        climate.set({ ...env, seaState: 'storm' });
+        climate.advance(1000000);
+        w.depthAt = depthAt;
+        w.atlas = slopeAtlas;
+        const fp = w.footprint;
+        fp.set(q, originX, originZ, originX - 85, 37, originZ + 60, 0.0015);
+        gl.uniform2f(loc('eyeOffset'), fp.eye.x, fp.eye.y);
+        gl.uniform2f(loc('bridgeLog'), fp.bridge.x, fp.bridge.y);
+        gl.uniform4f(loc('gridLod'), fp.lod.x, fp.lod.y, fp.lod.z, fp.lod.w);
+        gl.uniform1f(loc('gridEdge'), gridEdge(q));
+        gl.uniform1f(loc('amplitudeSum'), w.amplitudeSum);
+        gl.uniform4fv(loc('waveA'), w.a);
+        for (const radius of [0, 50, 100, 200]) {
+          const row = (byDistance[radius] ??= { maxHeightM: 0, maxNormal: 0, count: 0 });
+          for (let i = 0; i < 32; i++) {
+            const x = Math.cos(i * 0.7) * radius,
+              z = Math.sin(i * 0.7) * radius,
+              t = 1000000 + i * 0.125;
+            gl.uniform2f(loc('uv'), 0.5 + x / 640, 0.5 + z / 640);
+            gl.uniform2f(loc('p'), x, z);
+            gl.uniform1f(loc('waveSeconds'), w.shaderTime(t));
+            gl.uniform4fv(loc('waveK'), w.shaderK);
+            gl.beginTransformFeedback(gl.POINTS);
+            gl.drawArrays(gl.POINTS, 0, 1);
+            gl.endTransformFeedback();
+            gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, out);
+            const sample = w.sample(originX + out[0], originZ + out[2], t);
+            row.maxHeightM = Math.max(row.maxHeightM, Math.abs(out[1] - sample.height));
+            row.maxNormal = Math.max(
+              row.maxNormal,
+              Math.hypot(out[3] - sample.normal.x, out[4] - sample.normal.y, out[5] - sample.normal.z),
+            );
+            row.count++;
+          }
+          heightM = Math.max(heightM, row.maxHeightM);
+          normal = Math.max(normal, row.maxNormal);
+        }
+      }
       if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL feedback read failed');
-      return { heightM, normal, differing: differing.slice(-9) };
+      return { heightM, normal, byDistance, differing: differing.slice(-9) };
     },
     '/@fs' + fileURLToPath(new URL('../src/', import.meta.url)),
   );
   assert.ok(error.heightM < 0.004 && error.normal < 0.003, JSON.stringify(error));
-  console.log('216 GPU samples vs inverse CPU surface. Maximum errors', error);
+  console.log('600 GPU samples vs inverse CPU surface. Maximum errors', error);
 
   await page.goto(new URL('/?quality=low&paused=1&sea=storm&hud=0', url).href);
   await page.waitForFunction(() => window.__aosLab?.ready);
-  await page.evaluate(() => window.__aosLab.control.nextFrames(4));
+  await page.evaluate(() => window.__aosLab.control.nextFrames(24));
   const pixels = () =>
     page.evaluate(async () => {
       await window.__aosLab.control.nextFrames(1);
       return document.querySelector('#renderCanvas').toDataURL('image/png');
     });
   const before = await pixels();
+  assert.equal((await pixels()) === before, true, 'paused reference frame must settle before loss');
   await page.evaluate(async (restoreTimeoutMs) => {
     const canvas = document.querySelector('#renderCanvas');
     const extension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
@@ -166,10 +239,12 @@ try {
     // Inspect only these paused test frames, including a zoom where camera and ship are 650 m apart.
     gl.drawElements = function (...args) {
       draw.apply(this, args);
-      if (centre) return;
+
       const program = gl.getParameter(gl.CURRENT_PROGRAM);
       const loc = gl.getUniformLocation(program, 'gridCentre');
-      if (loc) centre = gl.getUniform(program, loc);
+      if (!gl.getUniformLocation(program, 'windStrength')) return;
+      if (loc)
+        centre = [gl.getUniform(program, loc), gl.getUniform(program, gl.getUniformLocation(program, 'eyeOffset'))];
     };
     try {
       for (const quality of ['low', 'medium', 'high']) {
@@ -180,7 +255,9 @@ try {
           await control.nextFrames(4);
           if (!centre) throw Error('Ocean draw missing at ' + [quality, zoom]);
           const pose = control.pose();
-          samples.push(Math.hypot(pose.x - centre[0], pose.z - centre[1]));
+          samples.push(Math.hypot(pose.x - centre[0][0], pose.z - centre[0][1]));
+          if (zoom === 1 && Math.hypot(...centre[1]) < 80)
+            throw Error('Missing tactical camera patch ' + JSON.stringify([quality, pose, Array.from(centre[1])]));
         }
       }
     } finally {
@@ -188,10 +265,7 @@ try {
     }
     return samples;
   });
-  assert.ok(
-    Math.max(...footprint) <= Math.SQRT2 + 0.001,
-    'full-band grid must stay on the hull at every zoom and preset',
-  );
+  assert.ok(Math.max(...footprint) <= 0.001, 'full-band grid must stay on the hull at every zoom and preset');
   assert.deepEqual(errors, []);
   console.log('Synthetic float shore and live context restoration passed.');
 } finally {
