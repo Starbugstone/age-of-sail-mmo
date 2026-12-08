@@ -6,6 +6,24 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-08 — Wildlife and points of interest (delegated to Opus)
+
+The maintainer delegated these to one agent (Opus). Design, rationale and rejected alternatives: [wildlife](wildlife.md). All numbers are tuning defaults. The maintainer may overturn any row; open questions are listed in the design's §12.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Roster | About twenty plausible Mediterranean species in five habitats: open sea, coast and shallows, reef, harbour, land near the shore. A small night set; no birds in a storm. | Draft data in `shared/data/wildlife/`. Content grows one species at a time after the ocean and ship look is approved. |
+| Who sees what | Occasional and rare groups (dolphins, whales, the monk seal) come from a shared deterministic schedule, so every client sees the same species, place, start and track. Ambient life and ship-relative flourishes (bow-riding, gulls trailing your ship) are client-side. | Captains talking about a pod see the same pod. No server entities, polling or database work for animals. |
+| Schedule key | Region, wildlife revision, seed, layer, 1 km cell or site or 8 km zone, and UTC window, hashed like gusts. Not the weather revision. Conditions are read from the snapshot in effect at the event's start; a later revision can end an event early but never starts one mid-window. | A weather change does not reshuffle the sea. Pure function; replayable; ready for a PHP port. |
+| Habitat data | Baked to whole-number JSON from the region tiles (habitat per cell, anchors, lane checks), plus authored sites and lanes. | PHP and TypeScript read the same integers and never classify floating-point terrain. |
+| Rarity and cooldowns | Common (always present when conditions allow), occasional (2–4 an hour of sailing), rare (0.3–0.8 an hour, never two within 20 minutes). One event per cell per window; species cooldown of two windows; one zone event per 30 minutes. Notices are rate-limited per client; scheduled groups are never hidden. | Checked by a deterministic rate harness before any art. |
+| Noticing | Sight, positional sound and an optional log line with the bearing in words and degrees. The camera never moves for wildlife. Live groups never appear on the chart or minimap. | No radar for farming; accessible without sound or colour. |
+| What counts | Cosmetic in the lab and alpha. Later, a captain's journal of first sightings: claims folded into sync, verified by the server against its own schedule and the accepted trajectory, idempotent per character and event. No gold, XP or items. | Server-authoritative when it exists; nothing to farm. |
+| Sharks and harm | Sharks are ambient points of interest only, never a hazard. Wildlife never creates or alters a PvE encounter, never collides with ships, and cannot be hunted or harmed. | Consistent with [PvE](pve.md); no PvP and no co-op requirement. |
+| Fishing (later) | Grounds are region data. Their cues come from the same schedule, gated by a server-published abundance band. Stock is a server row advanced by elapsed time; cast and haul are atomic, idempotent commands; fish are ledgered commodities with integer prices. | Pointers in [economy](economy.md#fish-and-fishing-later), [game design](game-design.md) and [roadmap](roadmap.md). Built after the M3 economy and a separate review. |
+| Packages | `@aos/wildlife` holds the pure schedule (no Babylon or DOM). `@aos/wildlife-view` holds the rendering. The app composes them through `contracts/src/wildlife.ts`, which lint keeps portable. | Matches the existing package boundaries. |
+| Rendering | Thin instances per species and LOD, procedural vertex animation, impostors at range, and per-preset caps (40/120/240 animals, 6/12/20 draw calls). Swimmers and skimming birds follow `heightAt` per group. Reduced motion removes breaches and close flocks. | Budgets are to be validated by profiling on the reference machines. |
+
 ## 2026-12-07 — Wind, gusts, recovery and player contact (delegated panel)
 
 The maintainer delegated these to a panel of three agents (Fable, Astra, Opus). Each voted independently and the majority decided. Two earlier independent reviews (Gemini Neon, Opus) had already agreed the baseline: no forward push inside the no-go zone. The maintainer may overturn any row.

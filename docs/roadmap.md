@@ -30,6 +30,10 @@ Standalone Babylon.js + TypeScript/Vite sandbox: no login, database, network sim
 - Playtest the [three- and eight-point lab comparison](ship-physics.md#measured-layout-decision) on reference hardware. The portable replay records waterline error, angular jitter and CPU cost. Evaluate frame times and sailing feel at the same weather, phase, trajectory and load.
 - Introduce a deterministic mass/draft contract driven by cargo kilograms rather than a UI slider alone. Evaluate cargo stowage moments and centre of gravity as a separate refinement; prove that empty/full, equal-mass/different-volume and unbalanced load cases behave as intended. Keep ship mass and gameplay-relevant draft independent of visual quality. See [ship physics](ship-physics.md) for the design and acceptance matrix. This is a follow-up proposal, not a claim that cargo distribution is implemented or a new alpha dependency.
 
+### M0A follow-up — wildlife
+
+- Follow the slices in [wildlife](wildlife.md#10-implementation-slices). The pure schedule, habitat bake and rate harness (W1–W3) need no art and can start any time. Animals in the lab (W4–W8) wait for maintainer approval of the ocean and ship look and arrive one species at a time, first gulls and shearwaters, then dolphins. All of it is cosmetic in the lab: no backend, no effect on sailing, and quality presets change only what is drawn.
+
 ## M1 — economy prototype
 
 - Three ports, stock projection and price impact; buy/sell with authoritative docking and capacity. Include market quotes, trade receipt, basic charts.
@@ -52,5 +56,6 @@ Standalone Babylon.js + TypeScript/Vite sandbox: no login, database, network sim
 ## M4 — expand after evidence
 
 - More ports and routes, Atlantic, professions, production chains, warehouses and trading companies. Expand regional sea states, ship rigs and port architecture; consider more complex sail management, advanced storms and FFT/WebGPU only if the existing art/physics pipeline and performance measurements justify them.
+- Captain's journal of server-verified wildlife sightings (W9) and fishing grounds with server-owned stock (W10, after a separate design review); see [wildlife](wildlife.md).
 - Prototype asynchronous group objectives and optional small instanced cooperative PvE with timed commands, not continuous physics. Gate each on correctness, hosting capacity and playability; see [PvE proposal](pve.md). Real-time cooperative naval combat is not a commitment.
 - Consider direct player transfers only after anti-duplication, audit and abuse design. Introduce delta snapshots, further zoning or an optional free Oracle push gateway only when profiling justifies it. A full MMORPG is an ongoing project, not an alpha feature.
