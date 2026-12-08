@@ -6,3 +6,4 @@ export * from './footprint';
 export * from './displacement';
 
 export * from './schedule';
+export * from './wildlifeBudgets';

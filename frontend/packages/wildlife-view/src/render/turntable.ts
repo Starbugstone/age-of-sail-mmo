@@ -13,7 +13,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import type { FrameContext, QualityPreset } from '@aos/contracts';
-import { POSE_STATES, POSE_STRIDE, createPoseBatch, type PoseBatch, type PoseState } from '../pose';
+import { POSE_STATES, POSE_STRIDE, REST_SURFACE, createPoseBatch, type PoseBatch, type PoseState } from '../pose';
 import { SampleBudget } from './budget';
 import { WildlifeRenderer } from './renderer';
 
@@ -97,6 +97,7 @@ export function createTurntable(canvas: HTMLCanvasElement) {
           y = -0.3 - 0.6 * progress;
           pitch = -0.5 * (1 - progress);
         } else if (state === 'fly' && column === 2) roll = 0.5;
+        batch.restSurface[column] = bird && state === 'rest' ? REST_SURFACE.floating : REST_SURFACE.none;
         batch.data.set(
           [column * SPACING_M, y, row * ROW_M, Math.PI / 2, pitch, roll, progress, POSE_STATES.indexOf(state)],
           column * POSE_STRIDE,

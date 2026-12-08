@@ -7,7 +7,7 @@ import {
   type WildlifeConditions,
 } from '@aos/contracts';
 import { createWildlifeMotion } from './index';
-import { POSE_STATES, POSE_STRIDE } from '../pose';
+import { POSE_STATES, POSE_STRIDE, REST_SURFACE } from '../pose';
 const summer: WildlifeConditions = { season: 'summer', seaState: 'breeze', dayPhase: 'day', visibilityM: 12500 };
 function event(speciesId: string, x: number, z: number, count: number): WildlifeEvent {
   return {
@@ -22,14 +22,14 @@ function event(speciesId: string, x: number, z: number, count: number): Wildlife
 }
 const frame = (t: number, reducedMotion = false) =>
   ({ timeSec: t, dtSec: 1 / 60, reducedMotion, camera: { globalPosition: { x: 0, z: 0 } } }) as FrameContext;
-function lab(q: QualityPreset, speed = 0) {
+function lab(q: QualityPreset, speed = 0, elevationAt: (x: number, z: number) => number = () => -2) {
   let sampled = 0;
   const ship = { pos: { x: 0, z: 0 }, headingRad: 0, speedMs: speed };
   const height = (x: number, z: number, t: number) => Math.sin(x / 12 + t) * Math.cos(z / 17);
   const motion = createWildlifeMotion({
     quality: q,
     ship: () => ship,
-    world: { bounds: { minX: -4000, maxX: 4000, minZ: -4000, maxZ: 4000 }, elevationAt: () => -2 },
+    world: { bounds: { minX: -4000, maxX: 4000, minZ: -4000, maxZ: 4000 }, elevationAt },
     sampler: {
       heightAt: (x, z, t) => {
         sampled++;
@@ -51,9 +51,9 @@ function lab(q: QualityPreset, speed = 0) {
 
 describe('wildlife motion', () => {
   it.each([
-    ['low', 16, 40],
-    ['medium', 48, 120],
-    ['high', 96, 240],
+    ['low', 13, 40],
+    ['medium', 40, 120],
+    ['high', 80, 240],
   ] as const)(
     'shares one %s budget across swimmers, skimmers, look-ahead and resting normals',
     (q, limit, animalCap) => {
@@ -75,7 +75,7 @@ describe('wildlife motion', () => {
           const o = j * POSE_STRIDE,
             h = l.height(b.data[o]!, b.data[o + 2]!, 20);
           expect(b.data[o + 1]).toBeGreaterThan(-2);
-          if (b.data[o + 7] === POSE_STATES.indexOf('rest')) expect(Math.abs(b.data[o + 1]! - h)).toBeLessThan(0.25);
+          if (b.data[o + 7] === POSE_STATES.indexOf('rest')) expect(b.data[o + 1]).toBeCloseTo(h, 5);
           if (b.data[o + 7] === POSE_STATES.indexOf('glide') || b.data[o + 7] === POSE_STATES.indexOf('fly'))
             expect(b.data[o + 1]! - h).toBeGreaterThanOrEqual(0.3);
         }
@@ -170,6 +170,74 @@ describe('wildlife motion', () => {
     l.motion.update(frame(22));
     expect(birds.count).toBe(0);
   });
+  it('writes rock and water contact for resting birds and clears the support when a slot flies', () => {
+    const l = lab('high', 0, (x) => (x > 0 ? 2.4 : -20));
+    const shag = { ...event('mediterranean-shag', 120, 20, 1), siteId: 'rock' };
+    const gull = { ...event('yellow-legged-gull', -130, 20, 1), siteId: 'reef' };
+    const rock = l.draw(shag.speciesId);
+    const water = l.draw(gull.speciesId);
+    for (const events of [
+      [gull, shag],
+      [shag, gull],
+    ]) {
+      l.motion.setEvents(events, summer, 20);
+      l.motion.update(frame(20));
+      expect(rock.data[7]).toBe(POSE_STATES.indexOf('rest'));
+      expect(rock.data[1]).toBeCloseTo(2.4, 6);
+      expect(rock.restSurface[0]).toBe(REST_SURFACE.perched);
+      expect(water.data[1]).toBeCloseTo(l.height(-130, 20, 20), 6);
+      expect(water.restSurface[0]).toBe(REST_SURFACE.floating);
+    }
+    l.ship.pos.x = 115;
+    l.motion.update(frame(21));
+    expect(rock.data[7]).not.toBe(POSE_STATES.indexOf('rest'));
+    expect(rock.restSurface[0]).toBe(REST_SURFACE.none);
+  });
+
+  it('crosses each dolphin’s sampled surface nose-up and nose-down in a bounded stroke', () => {
+    // At 650 m a group-centre sample can lie on the opposite side of the wave.
+    const l = lab('low', 0, () => -40);
+    const pod = event('bottlenose-dolphin', 650, 20, 18);
+    l.motion.setEvents([pod], summer, 20);
+    const batch = l.draw(pod.speciesId);
+    const previous = new Float64Array(13).fill(NaN);
+    const entries = new Uint8Array(13),
+      exits = new Uint8Array(13),
+      underwater = new Uint16Array(13);
+    for (let frameNumber = 0; frameNumber <= 300; frameNumber++) {
+      const t = 20 + frameNumber / 60;
+      l.motion.update(frame(t));
+      expect(batch.count).toBe(13);
+      for (let i = 0; i < batch.count; i++) {
+        const k = i * POSE_STRIDE,
+          d = batch.data;
+        const clearance = d[k + 1]! - l.height(d[k]!, d[k + 2]!, t);
+        expect(clearance).toBeGreaterThanOrEqual(-0.621);
+        expect(clearance).toBeLessThanOrEqual(0.581);
+        expect(Math.abs(d[k + 4]!)).toBeLessThan(1);
+        if (d[k + 7] === POSE_STATES.indexOf('swim')) {
+          // The top of the dorsal fin is less than 0.62 m above the level body centre.
+          expect(clearance).toBeCloseTo(-0.62, 5);
+          expect(d[k + 4]).toBe(0);
+          underwater[i] = underwater[i]! + 1;
+        }
+        if (Number.isFinite(previous[i])) expect(Math.abs(clearance - previous[i]!)).toBeLessThan(0.05);
+        if (previous[i]! < 0 && clearance >= 0) {
+          expect(d[k + 4]).toBeGreaterThan(0.3);
+          exits[i] = exits[i]! + 1;
+        }
+        if (previous[i]! > 0 && clearance <= 0) {
+          expect(d[k + 4]).toBeLessThan(-0.3);
+          entries[i] = entries[i]! + 1;
+        }
+        previous[i] = clearance;
+      }
+    }
+    expect([...exits]).toEqual(Array(13).fill(1));
+    expect([...entries]).toEqual(Array(13).fill(1));
+    expect(Math.min(...underwater)).toBeGreaterThan(210);
+  });
+
   it('lowers leap arcs under reduced motion and empties the ambient sky in a storm', () => {
     const l = lab('high'),
       pod = event('bottlenose-dolphin', 25, 0, 1);
@@ -184,7 +252,7 @@ describe('wildlife motion', () => {
         if (small) reduced = Math.max(reduced, height);
         else full = Math.max(full, height);
       }
-    expect(full).toBeGreaterThan(1.3);
+    expect(full).toBeGreaterThan(0.5);
     expect(reduced).toBeLessThan(0.3);
     expect(l.draw('scopolis-shearwater').count).toBeGreaterThan(0);
     l.motion.setEvents([], { ...summer, seaState: 'storm' }, 10);
