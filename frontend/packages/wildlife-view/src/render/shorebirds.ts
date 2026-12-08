@@ -4,8 +4,8 @@
  * (docs/provenance/wildlife.md); the shapes are original.
  *
  * - Shag: flies with the neck out. Second pose: wings folded and the neck raised, for a bird
- *   floating low. Perched, the renderer stands the flying shape upright, which leaves the wings
- *   held out to dry.
+ *   floating low. Perched, the renderer stands the body upright with the wings part folded, which
+ *   leaves them held out to dry; a third neck pose brings the head level again.
  * - Heron: flies with the neck drawn back and the legs trailing. Second pose: the body stood up,
  *   the neck raised in its S and the legs down, for a bird standing or stalking.
  */
@@ -23,8 +23,21 @@ const SHAG_TIP: Rgb = [0.07, 0.08, 0.08];
 const SHAG_GAPE: Rgb = [0.74, 0.65, 0.3];
 const SHAG_BILL: Rgb = [0.33, 0.3, 0.22];
 
+/** A perched shag stands this upright, propped on its tail, with its wings this far folded. */
+export const SHAG_PERCH_RAD = 1.15;
+export const SHAG_PERCH_FOLD = 0.4;
+/** The model's origin above the rock: the tail tip touches it. */
+export const SHAG_PERCH_LIFT_M = 0.3;
+/** A point given upright (metres up and forward of the origin) in the model's frame, which is pitched. */
+const perched = (up: number, forward: number, r: number): TubePoint => {
+  const c = Math.cos(SHAG_PERCH_RAD),
+    s = Math.sin(SHAG_PERCH_RAD);
+  return { x: 0, y: up * c - forward * s, z: up * s + forward * c, r };
+};
+
 /** Mediterranean shag, 0.72 m long with a 1.0 m wingspan: slim, dark, long in the neck and tail. */
 export const SHAG: BirdSpec = {
+  perchFold: SHAG_PERCH_FOLD,
   sections: [
     { z: 0.16, rx: 0, top: 0, bottom: 0, cy: 0.02 },
     { z: 0.13, rx: 0.032, top: 0.034, bottom: 0.034, cy: 0.015 },
@@ -53,8 +66,31 @@ export const SHAG: BirdSpec = {
   limbs: [
     {
       // Neck, head and the thin hooked bill.
-      flight: [at(0.012, 0.11, 0.034), at(0.022, 0.21, 0.023), at(0.034, 0.305, 0.027), at(0.033, 0.33, 0.015), at(0.03, 0.375, 0.006), at(0.026, 0.38, 0)],
-      rest: [at(0.012, 0.11, 0.034), at(0.12, 0.165, 0.023), at(0.225, 0.185, 0.027), at(0.228, 0.21, 0.015), at(0.236, 0.255, 0.006), at(0.233, 0.26, 0)],
+      flight: [
+        at(0.012, 0.11, 0.034),
+        at(0.022, 0.21, 0.023),
+        at(0.034, 0.305, 0.027),
+        at(0.033, 0.33, 0.015),
+        at(0.03, 0.375, 0.006),
+        at(0.026, 0.38, 0),
+      ],
+      rest: [
+        at(0.012, 0.11, 0.034),
+        at(0.12, 0.165, 0.023),
+        at(0.225, 0.185, 0.027),
+        at(0.228, 0.21, 0.015),
+        at(0.236, 0.255, 0.006),
+        at(0.233, 0.26, 0),
+      ],
+      // Perched: the neck in a shallow S over the breast, the bill level or a little raised.
+      perch: [
+        at(0.012, 0.11, 0.034),
+        perched(0.19, 0.03, 0.024),
+        perched(0.27, 0.045, 0.027),
+        perched(0.276, 0.07, 0.015),
+        perched(0.288, 0.115, 0.006),
+        perched(0.287, 0.12, 0),
+      ],
       colour: (i) => (i < 3 ? SHAG_DARK : i === 3 ? SHAG_GAPE : SHAG_BILL),
       sides: [4, 3],
       simple: [0, 2, 5],
@@ -90,7 +126,12 @@ const heronLeg = (side: number) => {
   const hip = at(-0.045, -0.08, 0.018, side * 0.035);
   const down = standing(hip);
   return {
-    flight: [hip, at(-0.04, -0.3, 0.009, side * 0.03), at(-0.035, -0.52, 0.007, side * 0.03), at(-0.04, -0.6, 0, side * 0.03)],
+    flight: [
+      hip,
+      at(-0.04, -0.3, 0.009, side * 0.03),
+      at(-0.035, -0.52, 0.007, side * 0.03),
+      at(-0.04, -0.6, 0, side * 0.03),
+    ],
     rest: [
       { ...down, x: side * 0.04 },
       at(-0.22, -0.03, 0.009, side * 0.04),
@@ -137,13 +178,29 @@ export const HERON: BirdSpec = {
   body: (_z, up) => mixRgb(HERON_PALE, HERON_GREY, smooth(-0.35, 0.3, up)),
   // Grey coverts against dark flight feathers: the two-tone wing that marks a heron in the air.
   upperwing: (u, chord) => mixRgb(HERON_GREY, HERON_DARK, Math.max(smooth(0.45, 0.75, chord), smooth(0.6, 0.9, u))),
-  underwing: (u, chord) => mixRgb([0.4, 0.42, 0.46], HERON_DARK, Math.max(smooth(0.5, 0.8, chord), smooth(0.6, 0.9, u))),
+  underwing: (u, chord) =>
+    mixRgb([0.4, 0.42, 0.46], HERON_DARK, Math.max(smooth(0.5, 0.8, chord), smooth(0.6, 0.9, u))),
   limbs: [
     {
       // Neck (drawn back into the shoulders in flight), head with its dark crest, dagger bill.
-      flight: [neckBase, at(0.085, 0.22, 0.042), at(0.1, 0.305, 0.033), at(0.095, 0.34, 0.018), at(0.086, 0.44, 0.005), at(0.084, 0.455, 0)],
-      rest: [standing(neckBase), at(0.33, 0.13, 0.027), at(0.53, 0.095, 0.033), at(0.528, 0.13, 0.018), at(0.514, 0.23, 0.005), at(0.511, 0.245, 0)],
-      colour: (i, up) => (i < 2 ? HERON_WHITE : i === 2 ? mixRgb(HERON_WHITE, HERON_BLACK, smooth(0.1, 0.7, up)) : HERON_BILL),
+      flight: [
+        neckBase,
+        at(0.085, 0.22, 0.042),
+        at(0.1, 0.305, 0.033),
+        at(0.095, 0.34, 0.018),
+        at(0.086, 0.44, 0.005),
+        at(0.084, 0.455, 0),
+      ],
+      rest: [
+        standing(neckBase),
+        at(0.33, 0.13, 0.027),
+        at(0.53, 0.095, 0.033),
+        at(0.528, 0.13, 0.018),
+        at(0.514, 0.23, 0.005),
+        at(0.511, 0.245, 0),
+      ],
+      colour: (i, up) =>
+        i < 2 ? HERON_WHITE : i === 2 ? mixRgb(HERON_WHITE, HERON_BLACK, smooth(0.1, 0.7, up)) : HERON_BILL,
       sides: [4, 3],
       simple: [0, 2, 5],
     },

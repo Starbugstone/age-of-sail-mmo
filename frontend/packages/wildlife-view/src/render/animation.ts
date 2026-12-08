@@ -5,7 +5,8 @@
  * vector (`wildPose`).
  *
  * `wildPose` per class:
- * - bird: cycle (0–1), flap amount (0 glide … 1 full beat), fold (0 spread … 1 second pose), walk
+ * - bird: cycle (0–1), flap amount (0 glide … 1 full beat), fold (0 spread … 1 second pose), and
+ *   walk or perch (legs stride with the cycle; at cycle 0.25 a neck takes its third pose)
  * - swimmer: cycle (0–1), stroke amount, arch (1 rolled over the surface, negative: ends raised), unused
  * - walker: cycle (0–1), stride amount, graze (0 head up … 1 second pose, muzzle down), unused
  * - impostor: wing bend (radians), atlas cell, unused, unused
@@ -44,11 +45,12 @@ const BIRD = `
     positionUpdated.xy=vec2(wSide*q.x,q.y);
   }
   positionUpdated=mix(positionUpdated,wildRest,wildPose.z);
-  // A wading bird's legs: each swings from the hip and lifts as it comes forward.
+  // A wading bird's legs: each swings from the hip and lifts as it comes forward. The same step,
+  // held at a quarter cycle and with a rise of its own, is a perched bird's neck.
   float leg=wildAnim.z*wildPose.w;
   float gait=6.2831853*wildPose.x;
   positionUpdated.z+=leg*sin(gait);
-  positionUpdated.y+=.4*max(0.,leg*cos(gait));
+  positionUpdated.y+=.4*max(0.,leg*cos(gait))+wildAnim.w*wildPose.w;
 `;
 const BIRD_NORMAL = `
   float nSide=wildAnim.x;
@@ -207,7 +209,8 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
           attribute vec4 ${ANIM_KIND}; attribute vec4 ${POSE_KIND};
           ${c === 'bird' || c === 'walker' ? `attribute vec3 ${REST_KIND};` : ''}
           ${card ? 'varying vec2 vWildUV; varying float vWildCut;' : 'float wildTurn;'}`,
-        CUSTOM_VERTEX_UPDATE_POSITION: c === 'bird' ? BIRD : c === 'swimmer' ? SWIMMER : c === 'walker' ? WALKER : IMPOSTOR,
+        CUSTOM_VERTEX_UPDATE_POSITION:
+          c === 'bird' ? BIRD : c === 'swimmer' ? SWIMMER : c === 'walker' ? WALKER : IMPOSTOR,
         CUSTOM_VERTEX_UPDATE_NORMAL: c === 'bird' ? BIRD_NORMAL : c === 'swimmer' ? SWIMMER_NORMAL : '',
       };
     if (stage !== 'fragment') return {};

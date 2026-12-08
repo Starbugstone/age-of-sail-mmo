@@ -9,7 +9,7 @@ import { DOLPHIN_FLUKE_Z, DOLPHIN_LENGTH_M, DOLPHIN_LODS, buildDolphin } from '.
 import { GOAT_LENGTH_M, GOAT_LODS, GOAT_STANDS_M, buildGoat } from './goat';
 import type { AtlasCell } from './impostors';
 import type { ModelData } from './model';
-import { HERON, HERON_STANDS_M, SHAG } from './shorebirds';
+import { HERON, HERON_STANDS_M, SHAG, SHAG_PERCH_FOLD, SHAG_PERCH_LIFT_M, SHAG_PERCH_RAD } from './shorebirds';
 import {
   FIN_WHALE,
   SEAL,
@@ -28,6 +28,8 @@ export interface Perch {
   readonly pitchRad: number;
   /** The origin's height above the rock. */
   readonly liftM: number;
+  /** How far the wings are folded: the mix the model's perched neck was built from. */
+  readonly fold: number;
 }
 
 /** An animal that stands, walks or lies on the ground. */
@@ -212,7 +214,7 @@ export function buildCatalogue(): Catalogue {
     bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 4.2),
     // Shag: quick, shallow beats low over the water; it floats with its back awash.
     bird('mediterranean-shag', SHAG, 1, birdParams(SHAG, 0.45, 0.15, 0.3, 0), 5, {
-      perch: { pitchRad: 1.15, liftM: 0.3 },
+      perch: { pitchRad: SHAG_PERCH_RAD, liftM: SHAG_PERCH_LIFT_M, fold: SHAG_PERCH_FOLD },
     }),
     // Heron: slow, deep beats on arched wings.
     bird('grey-heron', HERON, 1, birdParams(HERON, 0.5, 0.3, 0.5, 0.12), 2.2, {

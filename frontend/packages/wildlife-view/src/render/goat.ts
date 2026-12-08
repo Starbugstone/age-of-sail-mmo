@@ -34,8 +34,22 @@ const BARREL: readonly Section[] = [
 const at = (y: number, z: number, r: number, x = 0): TubePoint => ({ x, y, z, r });
 
 /** Neck and head with the head up, and with the muzzle at the grass. */
-const NECK_UP = [at(0.02, 0.32, 0.1), at(0.2, 0.44, 0.07), at(0.31, 0.5, 0.062), at(0.3, 0.58, 0.05), at(0.26, 0.67, 0.032), at(0.25, 0.7, 0)];
-const NECK_DOWN = [at(0.02, 0.32, 0.1), at(-0.1, 0.5, 0.07), at(-0.3, 0.57, 0.062), at(-0.38, 0.6, 0.05), at(-0.47, 0.63, 0.032), at(-0.5, 0.635, 0)];
+const NECK_UP = [
+  at(0.02, 0.32, 0.1),
+  at(0.2, 0.44, 0.07),
+  at(0.31, 0.5, 0.062),
+  at(0.3, 0.58, 0.05),
+  at(0.26, 0.67, 0.032),
+  at(0.25, 0.7, 0),
+];
+const NECK_DOWN = [
+  at(0.02, 0.32, 0.1),
+  at(-0.1, 0.5, 0.07),
+  at(-0.3, 0.57, 0.062),
+  at(-0.38, 0.6, 0.05),
+  at(-0.47, 0.63, 0.032),
+  at(-0.5, 0.635, 0),
+];
 const NECK_WEIGHT = [0, 0.4, 1, 1, 1, 1];
 
 /** Where a point given in the head's own frame (right, up, forward of the poll) lies in each pose. */
@@ -116,7 +130,7 @@ export function buildGoat(lod: GoatLod): ModelData {
       const z = fore ? 0.27 : -0.3,
         x = side * 0.085;
       // Diagonal legs move together.
-      const pair = (side > 0) === fore ? -1 : 1;
+      const pair = side > 0 === fore ? -1 : 1;
       const path = [
         at(-0.1, z, fore ? 0.05 : 0.06, x),
         at(-0.33, z + (fore ? 0.012 : -0.035), 0.028, x),
@@ -142,7 +156,11 @@ export function buildGoat(lod: GoatLod): ModelData {
       DARK,
     );
     // The bell hangs from the throat and swings down with it.
-    const bell = (y: number, z: number): TubePoint[] => [at(y + 0.035, z, 0), at(y + 0.01, z, 0.025), at(y - 0.03, z, 0.032)];
+    const bell = (y: number, z: number): TubePoint[] => [
+      at(y + 0.035, z, 0),
+      at(y + 0.01, z, 0.025),
+      at(y - 0.03, z, 0.032),
+    ];
     b.tube(
       bell(0.07, 0.46),
       4,

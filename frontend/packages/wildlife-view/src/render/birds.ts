@@ -50,6 +50,8 @@ export interface BirdSpec {
   readonly stand?: (x: number, y: number, z: number) => Point;
   /** A long neck and head, and legs: each as it is held in flight and in the second pose. */
   readonly limbs?: readonly BirdLimb[];
+  /** A perched bird's wings: how far from spread (0) to folded (1). Limbs' `perch` paths start from this mix. */
+  readonly perchFold?: number;
   /** Its own levels of detail, for a bird that spends triangles on a neck and legs. */
   readonly lods?: readonly [BirdLod, BirdLod];
 }
@@ -60,6 +62,8 @@ export interface BirdLimb {
   readonly colour: (index: number, up: number) => Rgb;
   /** Legs stride when the bird walks: metres of swing at each point, signed by side. */
   readonly stride?: readonly number[];
+  /** How a perched bird holds it, in the model's own frame; needs `BirdSpec.perchFold`. */
+  readonly perch?: readonly TubePoint[];
   /** Sides of the tube at the full and the simplified level, and the points the simplified one keeps. */
   readonly sides: readonly [number, number];
   readonly simple: readonly number[];
@@ -87,6 +91,9 @@ export function buildBird(spec: BirdSpec, level: 0 | 1): ModelData {
       (i, up) => limb.colour(keep[i]!, up),
       (i) => [0, 0, limb.stride?.[keep[i]!] ?? 0, 0],
       keep.map((i) => limb.rest[i]!),
+      limb.perch && spec.perchFold !== undefined
+        ? { path: keep.map((i) => limb.perch![i]!), mix: spec.perchFold }
+        : undefined,
     );
   }
 

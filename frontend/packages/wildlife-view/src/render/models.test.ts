@@ -26,13 +26,23 @@ describe('wildlife models', () => {
     expect(extent(visual('yellow-legged-gull').lods[0], 2)).toBeCloseTo(0.58, 2);
     expect(extent(visual('scopolis-shearwater').lods[0], 0)).toBeCloseTo(1.18, 2);
     expect(extent(visual('bottlenose-dolphin').lods[0], 2)).toBeCloseTo(2.22, 2);
+    // Shag: 1.0 m span. Grey heron: 1.85 m span. Feral goat: about 1.2 m nose to tail and 0.7 m at
+    // the shoulder. Monk seal: 2.4 m. Fin whale: 20 m.
+    expect(extent(visual('mediterranean-shag').lods[0], 0)).toBeCloseTo(1.0, 1);
+    expect(extent(visual('grey-heron').lods[0], 0)).toBeCloseTo(1.85, 1);
+    expect(extent(visual('goat').lods[0], 2)).toBeCloseTo(1.17, 1);
+    expect(visual('goat').footing!.liftM + 0.15).toBeCloseTo(0.7, 1);
+    expect(extent(visual('monk-seal').lods[0], 2)).toBeCloseTo(2.42, 1);
+    expect(extent(visual('fin-whale').lods[0], 2)).toBeCloseTo(20.1, 1);
   });
 
   it('stay inside the triangle caps, with a simplified mesh at a third or less', () => {
-    const caps = { bird: 300, swimmer: 800 };
+    // docs/wildlife.md §9.2: bird 300, dolphin 800, goat 600, whale 2,500. A seal is held to the dolphin's.
+    const caps: Record<string, number> = { goat: 600, 'fin-whale': 2500, 'monk-seal': 800, 'bottlenose-dolphin': 800 };
     for (const s of catalogue.species) {
-      expect(s.lods[0].triangles, s.id).toBeLessThanOrEqual(caps[s.kind]);
-      expect(s.lods[1].triangles, s.id).toBeLessThanOrEqual(caps[s.kind] / 3);
+      const cap = caps[s.id] ?? 300;
+      expect(s.lods[0].triangles, s.id).toBeLessThanOrEqual(cap);
+      expect(s.lods[1].triangles, s.id).toBeLessThanOrEqual(cap / 3);
       expect(s.lods[1].triangles, s.id).toBeLessThan(s.lods[0].triangles / 2);
     }
   });
@@ -45,6 +55,26 @@ describe('wildlife models', () => {
       'bottlenose-dolphin': [
         [318, 196],
         [102, 88],
+      ],
+      'fin-whale': [
+        [318, 196],
+        [102, 88],
+      ],
+      'monk-seal': [
+        [288, 174],
+        [96, 78],
+      ],
+      'mediterranean-shag': [
+        [300, 190],
+        [96, 76],
+      ],
+      'grey-heron': [
+        [296, 192],
+        [96, 80],
+      ],
+      goat: [
+        [318, 185],
+        [92, 62],
       ],
       'yellow-legged-gull': [
         [262, 169],
@@ -82,7 +112,10 @@ describe('wildlife models', () => {
           body = 0;
         for (let i = 0; i < model.positions.length; i += 3) {
           const k = (i / 3) * 4;
-          if (model.anim[k] !== 0 && s.kind === 'bird') continue;
+          // Wings, and a goat's head and legs (their tops, inside the thigh, face the spine): only
+          // the trunk has a spine to face away from.
+          const limb = model.anim[k] !== 0 || model.anim[k + 1] !== 0 || model.positions[i + 1]! < -0.08;
+          if (s.motion === 'bird' ? model.anim[k] !== 0 : s.motion === 'walker' && limb) continue;
           const x = model.positions[i]!;
           // Fins and flukes face up and down; only the flanks say which way is out.
           if (Math.abs(x) < 0.03 || Math.abs(model.normals[i]!) < 0.6) continue;

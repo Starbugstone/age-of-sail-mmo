@@ -181,6 +181,11 @@ export class ModelBuilder {
     colour: (index: number, up: number) => Rgb,
     anim: (index: number) => readonly [number, number, number, number] = () => [0, 0, 0, 0],
     restPath?: readonly TubePoint[],
+    /**
+     * A third pose, reached from the two others mixed at `mix`: each vertex's step to it replaces
+     * the last two animation weights (z: metres along z, w: metres up). The tube stays in its plane.
+     */
+    third?: { readonly path: readonly TubePoint[]; readonly mix: number },
   ): void {
     const ringAt = (points: readonly TubePoint[], i: number, j: number): Point => {
       const here = points[i]!,
@@ -217,7 +222,19 @@ export class ModelBuilder {
       for (let j = 0; j < count; j++) {
         const at = ringAt(path, i, j);
         const up = count === 1 ? 0 : Math.cos((j / sides) * Math.PI * 2);
-        ring.push(this.vertex(at[0], at[1], at[2], colour(i, up), anim(i), restPath && ringAt(restPath, i, j)));
+        const rest = restPath && ringAt(restPath, i, j);
+        let weights = anim(i);
+        if (third) {
+          const to = ringAt(third.path, i, j),
+            from = rest ?? at;
+          weights = [
+            weights[0],
+            weights[1],
+            to[2] - (at[2] + (from[2] - at[2]) * third.mix),
+            to[1] - (at[1] + (from[1] - at[1]) * third.mix),
+          ];
+        }
+        ring.push(this.vertex(at[0], at[1], at[2], colour(i, up), weights, rest));
       }
       rings.push(ring);
     });

@@ -64,13 +64,15 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
   const { sampler } = options;
   const surfaceAt = (x: number, z: number): number =>
     sampler.heightAt?.(x, z, timeSec) ?? sampler.sample(x, z, timeSec).height;
+  const { world } = options;
+  const groundAt = (x: number, z: number): number => world.elevationAt(x, z);
   return {
     update(ctx) {
       timeSec = ctx.timeSec;
       motion.update(ctx);
       // One allowance for the frame: the renderer spends only what motion left.
       samples.begin(WILDLIFE_BUDGETS[quality].waveSamples, motion.samplesUsed);
-      renderer.draw(ctx, motion.batches, samples, surfaceAt);
+      renderer.draw(ctx, motion.batches, samples, surfaceAt, groundAt);
     },
     setEvents(events, conditions, utcSec) {
       motion.setEvents(events, conditions, utcSec);
