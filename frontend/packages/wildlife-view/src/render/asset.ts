@@ -329,19 +329,26 @@ export function readSpeciesAsset(
 }
 
 /**
- * Gives each vertex the atlas colour under its UV. The impostor painter draws cards from vertex
- * colours, so a card of a painted model shows that model's paint.
+ * Gives each vertex the atlas colour under its UV, times `gain`. The impostor painter draws cards
+ * from vertex colours, so a card of a painted model shows that model's paint as the model shows it.
  */
-export function tintFromAtlas(model: ModelData, pixels: ArrayLike<number>, width: number, height: number): void {
+export function tintFromAtlas(
+  model: ModelData,
+  pixels: ArrayLike<number>,
+  width: number,
+  height: number,
+  gain = 1,
+): void {
   const { uvs, colors } = model;
   if (!uvs) return;
+  const scale = gain / 255;
   for (let v = 0; v < uvs.length / 2; v++) {
     const x = Math.min(width - 1, Math.max(0, Math.floor(uvs[v * 2]! * width))),
       y = Math.min(height - 1, Math.max(0, Math.floor(uvs[v * 2 + 1]! * height)));
     const k = (y * width + x) * 4;
-    colors[v * 4] = pixels[k]! / 255;
-    colors[v * 4 + 1] = pixels[k + 1]! / 255;
-    colors[v * 4 + 2] = pixels[k + 2]! / 255;
+    colors[v * 4] = pixels[k]! * scale;
+    colors[v * 4 + 1] = pixels[k + 1]! * scale;
+    colors[v * 4 + 2] = pixels[k + 2]! * scale;
   }
 }
 

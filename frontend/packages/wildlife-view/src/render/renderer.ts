@@ -47,7 +47,7 @@ import { ATLAS_COLUMNS, ATLAS_ROWS, CELL_PX, cardGeometry, paintAtlas, type Atla
 import type { ModelData } from './model';
 import { BURST_BLOW, BURST_SPLASH, BURST_SPOUT, SprayPool } from './spray';
 import { writePoseMatrix } from './transform';
-import { buildCatalogue, type Blow, type SpeciesVisual } from './visuals';
+import { PAINT_GAIN, buildCatalogue, type Blow, type SpeciesVisual } from './visuals';
 
 const state = (name: PoseState): number => POSE_STATES.indexOf(name);
 const SWIM = state('swim'),
@@ -326,12 +326,14 @@ export class WildlifeRenderer {
     const material = new StandardMaterial(`wildlife ${id} painted`, this.scene);
     material.specularColor = Color3.Black();
     material.diffuseTexture = this.paint;
+    const gain = PAINT_GAIN[id] ?? 1;
+    material.diffuseColor.setAll(gain);
     new WildlifeMotionPlugin(material, visual.motion, { shape: asset.shape, motion: visual.params.motion }).sheen =
       visual.sheen;
     this.painted[v] = material;
     asset.levels.forEach((model, level) => {
       if (!model) return;
-      tintFromAtlas(model, this.paintPixels, this.paintWidth, this.paintHeight);
+      tintFromAtlas(model, this.paintPixels, this.paintWidth, this.paintHeight, gain);
       const mesh = modelMesh(this.scene, `wildlife ${id} ${ASSET_LEVELS[level]!}`, model, visual.motion === 'bird');
       mesh.material = material;
       const b = v * MESH_LEVELS + level;

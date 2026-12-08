@@ -14,6 +14,7 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import type { FrameContext, QualityPreset } from '@aos/contracts';
 import { POSE_STATES, POSE_STRIDE, REST_SURFACE, createPoseBatch, type PoseBatch, type PoseState } from '../pose';
+import { loadWildlifeAssets, type AssetSource } from './assetLoader';
 import { SampleBudget } from './budget';
 import { WildlifeRenderer } from './renderer';
 
@@ -86,7 +87,8 @@ export interface TurntableView {
   readonly aim?: boolean;
 }
 
-export function createTurntable(canvas: HTMLCanvasElement) {
+/** With `assets`, the Blender-built models load as they do in the lab; without, the sheet is procedural. */
+export function createTurntable(canvas: HTMLCanvasElement, assets?: AssetSource) {
   const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: false }, false);
   const scene = new Scene(engine);
   // The lab's clear-day light and haze (sky.ts at about 15 h, 12 km visibility).
@@ -113,6 +115,7 @@ export function createTurntable(canvas: HTMLCanvasElement) {
   scene.activeCamera = camera;
 
   const renderer = new WildlifeRenderer(scene, 'high');
+  const loading = assets ? loadWildlifeAssets(renderer, assets) : undefined;
   const batches: PoseBatch[] = renderer.species.map((visual) => createPoseBatch(visual.id, 8));
   const samples = new SampleBudget(64);
   const focus = new Vector3();
@@ -161,6 +164,11 @@ export function createTurntable(canvas: HTMLCanvasElement) {
   return {
     scene,
     species: renderer.species.map((s) => s.id),
+    /** Waits for the files, and says which species loaded and why any was refused. */
+    async loaded() {
+      await loading?.done;
+      return renderer.assets;
+    },
     /** Renders one frame of the sheet from `view` and returns what the renderer drew. */
     async shot(view: TurntableView) {
       renderer.setQuality(view.quality ?? 'high');
@@ -188,6 +196,7 @@ export function createTurntable(canvas: HTMLCanvasElement) {
       return { ...renderer.stats };
     },
     dispose() {
+      loading?.cancel();
       renderer.dispose();
       scene.dispose();
       engine.dispose();

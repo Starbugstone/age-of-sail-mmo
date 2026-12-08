@@ -7,10 +7,20 @@
 import type { WildlifeRenderer } from './renderer';
 
 /**
- * Species whose files ship in `assets/wildlife/`. A species is added here when its model has been
- * reviewed in the lab, so a missing file is never requested.
+ * Species whose files ship in `assets/wildlife/`, the first batch first. A species is added here
+ * when its model has been reviewed in the lab, so a missing file is never requested;
+ * `shipped.test.ts` checks every file named here against the contract.
  */
-export const SHIPPED_SPECIES: readonly string[] = [];
+export const SHIPPED_SPECIES: readonly string[] = [
+  'yellow-legged-gull',
+  'mediterranean-shag',
+  'bottlenose-dolphin',
+  'scopolis-shearwater',
+  'grey-heron',
+  'monk-seal',
+  'goat',
+  'fin-whale',
+];
 
 export interface AssetSource {
   /** Where the files are: the app's base path followed by `assets/wildlife/`. */
@@ -36,13 +46,20 @@ async function decode(blob: Blob): Promise<{ pixels: Uint8ClampedArray; width: n
   return { pixels: context.getImageData(0, 0, width, height).data, width, height };
 }
 
-/** Starts loading and returns at once. `cancel` stops anything still on its way from being used. */
-export function loadWildlifeAssets(renderer: WildlifeRenderer, source: AssetSource): { cancel(): void } {
+export interface AssetLoading {
+  /** Settles when every file has been adopted or refused; it never rejects. */
+  readonly done: Promise<void>;
+  /** Stops anything still on its way from being used. */
+  cancel(): void;
+}
+
+/** Starts loading and returns at once. */
+export function loadWildlifeAssets(renderer: WildlifeRenderer, source: AssetSource): AssetLoading {
   const species = source.species ?? SHIPPED_SPECIES;
   let cancelled = false;
   const fetched = async (file: string): Promise<Response> => {
     const response = await fetch(source.baseUrl + file);
-    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response;
   };
   const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -68,8 +85,8 @@ export function loadWildlifeAssets(renderer: WildlifeRenderer, source: AssetSour
       }),
     );
   };
-  void run();
   return {
+    done: run(),
     cancel() {
       cancelled = true;
     },

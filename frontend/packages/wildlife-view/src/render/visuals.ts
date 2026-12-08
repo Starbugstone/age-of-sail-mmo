@@ -110,6 +110,25 @@ export interface Catalogue {
   readonly cells: readonly AtlasCell[];
 }
 
+/**
+ * How much of its atlas colour a painted model shows. The atlas is painted as the animals look, but
+ * the lab's sun and sky together light a surface that faces them with more than its own colour; the
+ * procedural palettes are darker to allow for it. White plumage is meant to reach white, so the
+ * gull keeps all of its paint; the dark animals give up the most. Tuning defaults, judged on stills
+ * beside the procedural meshes. They belong in the atlas itself when it is next painted: then
+ * every value here is 1.
+ */
+export const PAINT_GAIN: Readonly<Record<string, number>> = {
+  'yellow-legged-gull': 1,
+  'grey-heron': 0.9,
+  'scopolis-shearwater': 0.85,
+  'fin-whale': 0.8,
+  goat: 0.75,
+  'bottlenose-dolphin': 0.7,
+  'mediterranean-shag': 0.6,
+  'monk-seal': 0.6,
+};
+
 /** Builds every model once. Pure: no Babylon, so tests can count triangles and check shapes. */
 export function buildCatalogue(): Catalogue {
   const cells: AtlasCell[] = [];
