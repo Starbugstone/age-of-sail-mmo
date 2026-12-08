@@ -21,13 +21,21 @@
 | [cargo](cargo-load.md) (`journeys-sea`) | the player's own laden brig: deeper draft, lower mean heave, slower, turns less |
 | squat (`lab-eval`, below) | clearance under way is smaller than at rest by `squatAt`, large in shallow water, near zero in deep water |
 
-**Footprint grounding.** `shallowest()` samples the hull footprint (`hullFootprint`: bow, stern,
-centre, shoulders and sides) at the candidate pose; clearance = shallowest depth − draft − squat.
-Below 0.12 m clearance the hull scrapes (drag 0.8/s); a footprint below the bed stops it, keeps the
-safe part of the move and slides along the bank when the heading is within ~50° of it. State:
+**Footprint grounding and refloat hysteresis** (merged 2026-12-08, 24a95d7). `shallowest()` samples
+the hull footprint (`hullFootprint`: bow, stern, centre, shoulders and sides) at the candidate pose;
+clearance = shallowest depth − draft − squat. Below 0.12 m the hull scrapes, and squat pressing a
+moving keel into the bed removes up to `bottomDrag = clamp(−4 × clearance, 0, 2)` m/s of speed per
+second, so a scrape becomes a stop in seconds, not a slow slide. A footprint below static draft
+stops the hull; a glancing contact may slide along the bank with the same friction. Once grounded,
+the hull stays grounded until every probe has ≥ 0.25 m of clearance after squat **and** a
+footprint half a beam ahead on the new heading clears static draft (4 m for the brig), so a pivot
+beside a rock face cannot flicker between aground and afloat. State:
 `__aosLab.ship.clearanceM`, `.scraping`, `.grounded`; events in `__aosLab.lastContact`
 (`{sequence, timeSec, kind: 'grounding' | 'scrape' | 'refloat' | 'collision', otherId?}`, one per
-transition, from the fixed step).
+transition, from the fixed step). The `approach land` journey asserts first scrape to grounding
+< 10 s of simulation, a `grounding` contact, and exactly one change of the "Aground" warning
+through the turn and departure (the HUD and the model agree every second); details in
+[approach-land](approach-land.md). Unit side: `$S/unit.sh model.test` (`hull contact`, including `grounds within ten seconds of the first scrape on a shelving beach`).
 
 **Shallow-water squat** (no spec asserts it; run by hand): `squatAt(v, h, D) = min(0.18 D,
 0.12 v²/g × clamp(2D/h, 0, 1.5))` lowers the effective keel under way and, in `buoyancy.ts`, the
@@ -47,7 +55,7 @@ const shallow = read(at, 0) - read(at, 6), deep = read(sp, 0) - read(sp, 6);
 return { draft, at, shallow, deep };'
 ```
 
-Expected (2026-12-08 @ 782bd5c, brig draft 3.1 m at load 0.5): about 4.5 m of water under the
+Expected (2026-12-08 @ 782bd5c and again after merging main 82fbf0f, brig draft 3.1 m at load 0.5): about 4.5 m of water under the
 footprint, squat at 6 kn 0.171 m (formula: 0.161 m at 4.49 m, the step moves 0.1 m shoreward); deep
 water 0.009 m. A squat of 0 in shallow water, or equal in both, is a regression.
 
@@ -59,16 +67,3 @@ CPU agreement at finite depth is the [WebGL probe](wave-agreement.md).
 Evidence for the repository goes to `docs/provenance/` as compressed WebP or JSON
 (`docs/provenance/captures/ship-physics.webp`, `captures/loaded-waterlines.webp`, `load-trials.json`), never
 the raw PNGs from `lab-captures/` (see SKILL.md, Evidence).
-
-## Pending merge
-
-- **Grounding hysteresis.** Expected: a hull driven onto a shoal goes from first `scrape` to
-  `grounding` quickly (bound and numbers from the merging branch), and while it sits on the bank
-  with the helm held there is no aground/afloat flicker. Recipe: the `approach land` start
-  (`approachPose(page, 'wild-shore', 700)`, 5 kn, full sail), then `step(1/30)` per tick for 60 s
-  of lab time, recording `pose().grounded`, `__aosLab.ship.scraping` and every new
-  `lastContact.sequence`/`kind`; then the same with rudder 1 held. Pass: exactly one `grounding`
-  before any `refloat`; no `grounding`→`refloat`→`grounding` within the branch's hold time; the
-  HUD "Aground — turn away from the shore" text does not toggle between 10 Hz HUD refreshes
-  (sample `document.body.innerText` after each `step`). The existing `approach land` journey must
-  still pass. Calibrate by removing the hysteresis and seeing the flicker count rise above zero.

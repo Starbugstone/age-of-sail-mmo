@@ -26,7 +26,7 @@ two short windows; prove it with a unit test driving the class directly (`camera
 | One-off check | `$S/lab-eval.sh '<query>' '<js>'` | Opens the lab at `/?<query>`, runs `<js>` as an async body with `s` = `__aosLab`, `c` = `control`, prints the JSON it returns; fails on an exception or console error. `SHOT=name` saves `lab-captures/eval/name.png`; `VIEWPORT=WxH`; `REDUCED_MOTION=1`. No test runner, so it can run beside a suite. |
 | Clip | `$S/media.sh <name> <frames> '<query, paused=1>' ['<setup js>']` | Deterministic frames (one `step(1/30)` and one render each) encoded by the host's ffmpeg as H.264 to `lab-captures/media/<name>.mp4`. |
 | Unit tests | `$S/unit.sh [file filters]` | Vitest in the node container, e.g. `unit.sh tackPlanner gusts`. The pre-push gate stays `make check`. |
-| Stop | `$S/down.sh [--dry-run]` | Removes only this project's containers and network. |
+| Stop | `$S/down.sh [--dry-run\|--runs]` | Removes only this project's containers and network, selected by its exact Compose project label; refuses if they mount another checkout. `--runs` removes only this project's one-off e2e runs (a stuck Playwright run) and keeps the lab. |
 
 **Parallel worktrees.** `env.sh` gives each checkout its own Compose project and port: the main
 checkout is `aos` on 5174; a worktree is `aos-<dir name>` on a free, non-reserved port in
@@ -55,6 +55,16 @@ list when `netsh.exe` is reachable from WSL). The rest of the stack uses 5173
 start the backend in a worktree (`make up`), override `GAME_PORT`, `API_PORT` and `DB_PORT` too
 (for example 5175, 3308 and 8610: 8603 and up, never 7979–8478).
 
+**Clean up only your own project.** Several agents run labs on this machine at once. Stop and
+remove things with `$S/down.sh` (or `down.sh --runs`) from your own checkout, which selects by the
+exact `com.docker.compose.project` label of this worktree and refuses a project whose containers
+mount another checkout. **Never remove containers or kill processes by a name or command-line
+pattern shared across worktrees** (`docker rm -f $(docker ps -q --filter name=e2e-run)`,
+`pkill -f 'run.sh journeys'`, `pkill -f playwright`): every worktree's runner is called
+`…-e2e-run-…` and runs the same commands. On 2026-12-08 one such `docker rm -f` killed other
+worktrees' journey runs. To stop one of your own processes, use its PID (`ps -o pid,args` and check
+the checkout path) or `down.sh --runs`.
+
 **Viewing from Windows.** Docker Desktop forwards `127.0.0.1` ports to Windows: open
 `http://localhost:<port>/` (from `doctor.sh` or `make lab-url`) in any Windows browser on this
 machine. For the other Windows PC on the LAN (ordi-nat) the lab would need a non-loopback bind
@@ -72,7 +82,7 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 | Helm: sails, gather way, turn (sailing-model, app input) | [helm](journeys/helm.md) | real W/D/S keys: "Full sail", speed > 1 kn, heading turns clockwise > 3°, slows when furled | `packages/sailing-model`, `apps/ocean-lab/src/input.ts` |
 | Compass, on-screen helm, Help, interface scale, keyboard modals (ui, app) | [hud](journeys/hud.md) | `journeys -g 'compass\|helm controls\|layout\|keyboard'`; `capture -g 'navigation HUD'` at 1280×720, 1920×1080, 390×844 | `apps/ocean-lab/src/LabHud.vue`, `HelmControls.vue`, `packages/ui/src/CompassRose.vue` |
 | Waypoints from the 3D view, minimap and chart; chart pan/zoom (ui, app) | [waypoints](journeys/waypoints.md) | real clicks on sea, minimap and chart map to the right world point; ships and islands reject the ray; pan/zoom keeps the mapping; autopilot closes distance | `apps/ocean-lab/src/input.ts` (`bindWaterClick`), `ChartPanel.vue`, `packages/ui/src/chart.ts` |
-| Approach land, shoal warning, footprint grounding, refloat (world, sailing-model) | [approach-land](journeys/approach-land.md) | "Shoal water ahead" before grounding; centre and bow never over elevation > -draft; aground at 0 kn with "Aground" text; refloats after turning 160° | `packages/world` (`elevationAt`, tiles `shared/data/world/lab-region/`), `packages/sailing-model/src/contact.ts` |
+| Approach land, shoal warning, footprint grounding, refloat hysteresis (world, sailing-model) | [approach-land](journeys/approach-land.md) | "Shoal water ahead" before grounding; centre and bow never over elevation > -draft; first scrape to grounding < 10 s; aground at 0 kn with "Aground" text; refloats after turning 160° with exactly one warning change (no aground/afloat flicker) | `packages/world` (`elevationAt`, tiles `shared/data/world/lab-region/`), `packages/sailing-model/src/contact.ts` |
 | Hull support (tripod/waterplane), footprint clearance, shallow-water slowdown and squat, ship–ship contact, NPC laden handling (ocean, sailing-model) | [hull-contact](journeys/hull-contact.md) | `journeys -g 'shallow water\|traffic contact\|traffic uses'`; squat by `lab-eval` (0.17 m at 6 kn over 4.5 m, 0.009 m deep); `capture -g 'ship physics comparison\|loaded waterlines'` sheets and `load-trials.json` | `packages/sailing-model/src/contact.ts` (`shallowest`, `squatAt`, `terrainContact`), `packages/ocean/src/buoyancy.ts`, `dispersion.ts`, docs/ship-physics.md §9 |
 | Cargo load and laden waterlines: draft, heave, speed, turning (sailing-model, ocean) | [cargo-load](journeys/cargo-load.md), [hull-contact](journeys/hull-contact.md) | laden vs empty from the same start: draft +0.5 m, mean heave > 0.5 m lower, < 97 % speed, < 95 % turn; `diag-load` slider; every hull empty vs laden on the `loaded waterlines` sheet | `packages/sailing-model/src/model.ts`, `packages/ocean/src/buoyancy.ts` |
 | NPC traffic (app, ships) | [traffic](journeys/traffic.md) | 4 vessels, each deeper than its own draft and never grounded over 180 stepped seconds; drawn within 6 km only; each moves > 100 m | `apps/ocean-lab/src/traffic.ts` |
@@ -90,16 +100,19 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 | Sound: recordings, gesture start, buses, mute, credits (audio, app) | [sound](journeys/sound.md) | every manifest file decodes; no `AudioContext` before a gesture, one after, output RMS audible; mute (Help dialog) and both buses at 0 silence the output; credits list every file; fallback on garbage files | `packages/audio/src/sounds.ts`, `seaAudio.ts`, `apps/ocean-lab/src/LabHud.vue` |
 | Concept-art comparison (ocean, ships, world, ui) | [concept-captures](journeys/concept-captures.md) | sheets `frontend/lab-captures/sheets/*.png`, inspected by eye against the "Compare" line | `e2e/support/scenarios.ts` |
 | Soak: long sail, leaks, stutters (all) | [soak](journeys/soak.md) | 600 s simulated, no console error, retained heap growth < 16 MB, scene resource counts unchanged, frame report | `e2e/soak.spec.ts` |
+| Wildlife schedule W1–W3 and motion (wildlife, wildlife-view, app) | [wildlife](journeys/wildlife.md) | `lab-eval` at `?wildlife=on&season=summer&hour=10&t=39600&x=780&z=-290&sea=breeze&paused=1`: one 4-dolphin pod event; random access equals sequential with the ship held still; a storm ends the pod after 20 s and it does not return; identical poses with wildlife off/on/fixture; `unit.sh wildlife motion schedule notices rates` and `unit.sh --npm test:wildlife-tools`. Renderer (animals, draw calls) pending | `packages/wildlife/src/schedule.ts`, `packages/wildlife-view/src/motion/`, `apps/ocean-lab/src/wildlife.ts`, `shared/data/wildlife/`, docs/wildlife.md |
 | Real-hardware profile (maintainer) | [profile-real-hardware](journeys/profile-real-hardware.md) | downloaded `aos-lab-profile-*.json` per browser/GPU/preset; export journey in `journeys -g profile` | `apps/ocean-lab/src/profile.ts` |
 
 **Pending merge** (stubs with expected results; turn each into real steps in the merge that brings
 the code): improved waves, storm shading and an optional FFT path on High
 ([wave-agreement](journeys/wave-agreement.md#pending-merge-improved-waves-storm-shading-optional-fft-on-high));
-grounding hysteresis ([hull-contact](journeys/hull-contact.md#pending-merge)); chart labels never
+chart labels never
 overlapping at 390×844, 1280×720, 1920×1080 ([hud](journeys/hud.md#pending-merge-chart-labels-never-overlap));
 current-tack HUD and a gale cue that ignores cosmetic gusts ([wind-sailing](journeys/wind-sailing.md#pending-merge));
-far-zoom wind lines ([wind-visuals](journeys/wind-visuals.md#pending-merge)); wildlife and points
-of interest ([wildlife-poi](journeys/wildlife-poi.md), design in a future `docs/wildlife.md`).
+far-zoom wind lines ([wind-visuals](journeys/wind-visuals.md#pending-merge)); the wildlife
+renderer W4+: animals, draw calls, bounds, reduced motion ([wildlife](journeys/wildlife.md#pending-merge-renderer-w4)).
+Merged since the stubs were written, now real journeys: grounding hysteresis (24a95d7) and the
+wildlife schedule and motion (2de9231).
 
 Every journey test also fails on any console error or uncaught exception (`e2e/support/lab.ts`).
 Last verified: 2026-12-08 at df68bde plus the polish pass (main f26aa42 merged), SwiftShader, load
@@ -127,6 +140,8 @@ panel and as console warnings):
 | `hour` | 0–24 | time of day |
 | `sea` | `calm\|breeze\|rough\|storm` | sea state |
 | `gusts` | `cosmetic\|gameplay` | default cosmetic, gameplay also drives the player and NPCs |
+| `wildlife` | `off\|on\|fixture` | default off; `fixture` bypasses the schedule |
+| `season` | `spring\|summer\|autumn\|winter` | wildlife calendar, default summer |
 | `windFrom`, `windKn` | 0–360 °, 0–50 kn | wind direction (from) and speed |
 | `x`, `z`, `heading` | metres, 0–360 ° | ship pose (not navigable water → spawn + warning) |
 | `sails` | `furled\|reefed\|full` | sail plan |
@@ -157,7 +172,9 @@ a snapshot of what the renderer uses now, taking no arguments and changing nothi
 during a 14 s transition); `ship` has the rendered heave/pitch/roll, active `lod`, camera distance
 and `cloth` morph weights; `effects` has whether the `rain` mesh and how many `spray` meshes are
 enabled; `wake` counts the player's live wake samples; `traffic` lists each NPC's position, speed,
-grounding, depth, visibility, LOD and cloth. It reads `@aos/ocean`'s lab-only
+grounding, depth, visibility, LOD and cloth; `wildlife` has the mode, the scheduled `events`
+near the ship and the renderer's counts (`animals`, `samplesUsed`, `sampleBudget`, `drawCalls`; 0
+until the renderer merges). It reads `@aos/ocean`'s lab-only
 `LabOcean.wakeStats()` and mesh names (`LOD<n>_*`, `rain`, `spray`); a rename there shows as a
 `null`/0 in a failing journey, not a silent pass.
 
