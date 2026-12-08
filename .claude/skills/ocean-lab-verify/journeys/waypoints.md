@@ -19,3 +19,23 @@ Run `$S/captures.sh -g 'navigation HUD'` to check the actual canvas text and hal
 and 1920×1080. The capture checks spacing between every pair of place names in Fit region and one
 step zoomed in, then checks that Fit region restores the same positions. `npm run check` also
 projects the real region through eight zoom levels and checks that panning only translates the labels.
+
+**Load-sensitive journeys: rerun on a quiet host before calling a failure a regression.** These
+two run in real time and poll pixels or DOM boxes, so heavy parallel SwiftShader load times them out:
+
+- `waypoints: click open water in 3D…` (`journeys.spec.ts:436` at 5558233, the camera-orbit check
+  that the badge moves more than 40 px): timed out under parallel load; one pixel read took 133 s
+  (coordinator, 2026-12-08). Here it failed three times earlier, at `world-waypoint` still
+  hidden after the 5 s `toBeVisible`: on 005eba6 at load average 50–62, and on b90f010 at load 35
+  when run with only five other tests (44 s). The badge needs two rendered frames: the HUD refresh
+  enables it, and the next frame projects it. At the same load the same scene showed it on the
+  second frame, 2.8 s after `setWaypoint`, with one frame taking 1.9 s:
+  `VIEWPORT=1280x720 $S/lab-eval.sh 'paused=1&quality=medium&zoom=0.72&heading=0&orbit=0&hour=18.5'`
+  with `c.setWaypoint({x: p.x + 30, z: p.z + 290})`, then `hidden` after each `nextFrames(1)`.
+- `HiDPI chart › waypoints: click the minimap and the chart…` (`journeys.spec.ts:224`): failed
+  "player marker on the chart" (25 s poll) twice in full suites at load 50–62. The same frame read
+  with `DPR=2 $S/lab-eval.sh` found `#173E59` exactly at the tested pixel, so the marker is drawn.
+  Run with only five other tests on b90f010 at load 35, it passed (3.5 min).
+
+Rerun one at a time when the load average is low: `$S/run.sh journeys -g 'click open water'`.
+
