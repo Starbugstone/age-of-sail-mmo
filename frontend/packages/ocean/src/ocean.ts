@@ -80,7 +80,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   const assist = createWindAssist(scene);
   let assistMode: WindAssistMode = 'off';
   const wind = new SurfaceWind();
-  const surfaces = [material, crests.mat, assist.mat];
+  const surfaces = [material, crests.mat];
   const spray: { source: WakeSource; drops: ReturnType<typeof createParticles> }[] = [];
   material.setTexture('detailMap', detail).setTexture('clouds', optics.cloudMap).setTexture('wakeMap', wakes.texture);
   const region = { x: 1e8, y: 1e8, z: 1, w: 1 },
@@ -210,7 +210,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       wind.update(air, ctx.timeSec, !!ctx.reducedMotion, assistMode);
       const waveSeconds = waves.shaderTime(ctx.timeSec);
       for (const mat of surfaces) mat.setFloat('amplitudeSum', waves.amplitudeSum).setFloat('waveSeconds', waveSeconds);
-      assist.update(ctx, wind, assistMode !== 'off' && air.speedMs > 0);
+      assist.update(ctx, air, assistMode, quality, env.isDark, w.precipitation);
 
       wakes.agitation = w.breaking;
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
