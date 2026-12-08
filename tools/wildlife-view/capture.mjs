@@ -7,13 +7,15 @@
 //            scheduled pod from ?wildlife=on
 //   clips    frame-stepped PNG sequences for a few of those views at 960 × 540 and 12 frames a
 //            second (CLIP_SIZE, CLIP_FPS, CLIP_FRAMES; assemble with ffmpeg on the host)
+//   species  each shore and whale species where the fixtures put it, seen from the lab's own camera
+//            position through a long lens (a spyglass view), with the lab's wide view beside it
 //   budget   per preset: inspect() counts and animation-frame intervals with wildlife on and off
 //            (ROUNDS alternating page loads), as JSON
 //   draws    per preset: the engine's own draw calls per frame with the wildlife meshes hidden and
 //            shown
 //   soak     the lab under way with the fixtures while sea, hour and preset change: scene object
 //            counts and the heap after garbage collection, start against end
-// Output goes to lab-captures/wildlife-2026-12-08/ (git-ignored). Headless Chromium renders with
+// Output goes to lab-captures/wildlife-species/ (git-ignored; WILDLIFE_CAPTURE_DIR moves it). Headless Chromium renders with
 // SwiftShader: these prove looks and counts, never frame time.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -25,7 +27,7 @@ const { chromium } = createRequire(path.resolve('package.json'))('@playwright/te
 
 const [mode = 'sheets', filter = ''] = process.argv.slice(2);
 const BASE = process.env.LAB_URL ?? 'http://127.0.0.1:5174';
-const OUT = path.resolve(process.env.WILDLIFE_CAPTURE_DIR ?? 'lab-captures/wildlife-2026-12-08');
+const OUT = path.resolve(process.env.WILDLIFE_CAPTURE_DIR ?? 'lab-captures/wildlife-species');
 const TURNTABLE = '/@fs/app/frontend/packages/wildlife-view/src/render/turntable.ts';
 
 const TIMES = { dawn: 6.4, day: 13.5, dusk: 18.6 };
@@ -97,19 +99,26 @@ if (mode === 'sheets') {
   }, TURNTABLE);
   const species = await page.evaluate(() => window.__turntable.species);
   const views = [
-    ['side', { distanceM: 7.5, aroundDeg: 0, aboveDeg: 4 }],
-    ['above', { distanceM: 9, aroundDeg: 25, aboveDeg: 55 }],
-    ['below', { distanceM: 8, aroundDeg: -30, aboveDeg: -30 }],
-    ['near', { distanceM: 2.6, aroundDeg: 30, aboveDeg: 18, column: 1 }],
-    ['near-below', { distanceM: 2.4, aroundDeg: -35, aboveDeg: -25, column: 0 }],
-    ['near-rest', { distanceM: 2.2, aroundDeg: 20, aboveDeg: 12, column: 4, low: true }],
+    // `fit` scales the distance to the row, so a whale fills the frame the way a gull does.
+    ['side', { distanceM: 7.5, aroundDeg: 0, aboveDeg: 4, fit: true }],
+    ['above', { distanceM: 9, aroundDeg: 25, aboveDeg: 55, fit: true }],
+    ['below', { distanceM: 8, aroundDeg: -30, aboveDeg: -30, fit: true }],
+    ['near', { distanceM: 2.6, aroundDeg: 30, aboveDeg: 18, column: 1, fit: true }],
+    ['near-below', { distanceM: 2.4, aroundDeg: -35, aboveDeg: -25, column: 0, fit: true }],
+    ['near-mid', { distanceM: 2.4, aroundDeg: 25, aboveDeg: 14, column: 2.5, low: true, fit: true }],
+    ['near-rest', { distanceM: 2.2, aroundDeg: 20, aboveDeg: 12, column: 4, low: true, fit: true }],
+    // One close view of each column, aimed at the animal wherever its state puts it.
+    ...[0, 1, 2, 3, 4].map((column) => [
+      `column-${column}`,
+      { distanceM: 2.2, aroundDeg: 14, aboveDeg: 9, column, aim: true, fit: true },
+    ]),
     ['far', { distanceM: 120, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
     ['speck', { distanceM: 420, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
   ];
   for (const [row, id] of species.entries()) {
     if (filter && !id.includes(filter)) continue;
-    for (const [name, view] of views)
-      for (const timeSec of [0.31, 0.47]) {
+    for (const [name, view] of views.filter(([name]) => name.includes(process.env.SHEET_VIEWS ?? '')))
+      for (const timeSec of (process.env.SHEET_TIMES ?? '0.31,0.47').split(',').map(Number)) {
         const stats = await page.evaluate((v) => window.__turntable.shot(v), {
           row,
           timeSec,
@@ -171,6 +180,280 @@ if (mode === 'stills' && (!filter || 'scheduled'.includes(filter))) {
     const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
     await writeFile(path.join(OUT, 'stills', `${id}.json`), JSON.stringify({ url: page.url(), ...seen }, null, 2));
     console.log(id, seen.animals, 'animals', seen.drawCalls, 'draws', seen.events.length, 'events');
+  }
+}
+
+if (mode === 'species') {
+  // The lab camera never comes nearer than 38 m to the ship, and the ship cannot go ashore, so a
+  // shag fills a dozen pixels in the lab's own view. These stills keep the camera where the lab
+  // has it (levels of detail are chosen from there) and narrow the lens onto the animals.
+  await mkdir(OUT, { recursive: true });
+  const only = (name) => !filter || filter.split(',').some((part) => name.includes(part));
+  const start = { sea: 'calm', hour: 10.5, zoom: 0, orbit: 0, sails: 'furled' };
+  await openLab(labParams(start));
+
+  /** The fixture's own search (fixtures.ts findShore), to learn where it will set shore life out. */
+  const findShore = (reach) =>
+    page.evaluate((reach) => {
+      const { control } = window.__aosLab;
+      const from = control.pose();
+      let best;
+      for (let i = 0; i < 16; i++) {
+        const ux = Math.sin((i * Math.PI) / 8),
+          uz = Math.cos((i * Math.PI) / 8);
+        for (let d = 50; d <= reach && (!best || d < best.d); d += 50) {
+          if (control.elevationAt(from.x + ux * d, from.z + uz * d) < 0.5) continue;
+          let wet = d - 50,
+            dry = d;
+          for (let n = 0; n < 8; n++) {
+            const mid = 0.5 * (wet + dry);
+            if (control.elevationAt(from.x + ux * mid, from.z + uz * mid) >= 0) dry = mid;
+            else wet = mid;
+          }
+          best = { d: dry, x: from.x + ux * dry, z: from.z + uz * dry, ux, uz };
+          break;
+        }
+      }
+      if (!best) return null;
+      const gx = control.elevationAt(best.x + 4, best.z) - control.elevationAt(best.x - 4, best.z),
+        gz = control.elevationAt(best.x, best.z + 4) - control.elevationAt(best.x, best.z - 4);
+      const steep = Math.hypot(gx, gz);
+      return { ...best, from, inX: steep > 1e-3 ? gx / steep : best.ux, inZ: steep > 1e-3 ? gz / steep : best.uz };
+    }, reach);
+
+  let shore = await findShore(2500);
+  if (!shore) {
+    // No land near the lab's starting point: start again 700 m off the nearest shore there is.
+    const far = await findShore(20000);
+    if (!far) throw new Error('no shore in this region');
+    await openLab(labParams({ ...start, x: Math.round(far.x - far.ux * 700), z: Math.round(far.z - far.uz * 700) }));
+    shore = await findShore(2500);
+  }
+  console.log('shore', JSON.stringify(shore));
+
+  // Page helpers: instance positions by species, and one frame through a long lens.
+  await page.evaluate(async () => {
+    const url = performance
+      .getEntriesByType('resource')
+      .map((r) => r.name)
+      .find((n) => n.includes('@babylonjs_core_Engines_engine.js'));
+    const { Engine } = await import(url);
+    const scene = Engine.LastCreatedScene;
+    const { control } = window.__aosLab;
+    let lens;
+    window.__species = {
+      positions() {
+        const out = {};
+        for (const mesh of scene.meshes) {
+          const match = /^wildlife (.+) (\d)$/.exec(mesh.name);
+          if (!match || !mesh.isEnabled() || !mesh.thinInstanceCount) continue;
+          const data = mesh._thinInstanceDataStorage.matrixData;
+          for (let i = 0; i < mesh.thinInstanceCount; i++) {
+            const k = i * 16;
+            (out[match[1]] ??= []).push({
+              x: data[k + 12],
+              y: data[k + 13],
+              z: data[k + 14],
+              // The body's forward axis: heading, and how upright it stands.
+              headingRad: Math.atan2(data[k + 8], data[k + 10]),
+              upright: data[k + 9] / Math.hypot(data[k + 8], data[k + 9], data[k + 10]),
+              level: Number(match[2]),
+              ground: control.elevationAt(data[k + 12], data[k + 14]),
+            });
+          }
+        }
+        return out;
+      },
+      camera() {
+        const p = scene.activeCamera.globalPosition;
+        return { x: p.x, y: p.y, z: p.z };
+      },
+      /** Renders one frame from the lab camera's position, aimed at a point, and returns it as PNG. */
+      shot(target, fovRad) {
+        const rig = scene.activeCamera;
+        lens ??= rig.clone('wildlife-lens');
+        lens.target.set(target.x, target.y, target.z);
+        lens.setPosition(rig.globalPosition.clone());
+        lens.fov = fovRad;
+        lens.minZ = 1;
+        lens.maxZ = rig.maxZ;
+        scene.activeCamera = lens;
+        scene.render();
+        const png = scene.getEngine().getRenderingCanvas().toDataURL('image/png');
+        scene.activeCamera = rig;
+        return png;
+      },
+    };
+  });
+  const positions = () => page.evaluate(() => window.__species.positions());
+
+  /** Puts the ship at a point, turns the lab camera to look past her at `target`, and lets it settle. */
+  async function station(ship, headingDeg, target, clearDeg = 35) {
+    const hold = () => lab('setPose', { x: ship.x, z: ship.z, headingDeg, speedKn: 0 });
+    await hold();
+    const bearing = (Math.atan2(target.x - ship.x, target.z - ship.z) * 180) / Math.PI;
+    // Looking straight at the animals would put the ship's rig in front of them: stand off to one side.
+    let orbit = -(bearing - headingDeg) + clearDeg;
+    orbit = ((((orbit + 180) % 360) + 360) % 360) - 180;
+    await lab('setOrbit', orbit);
+    // The camera eases round over simulated time; the ship drifts a little meanwhile.
+    for (let i = 0; i < 4; i++) {
+      await lab('step', 1.5);
+      await hold();
+    }
+    await lab('nextFrames', 3);
+  }
+
+  /** One spyglass still of `target`, framed to show `radiusM` around it, with what was drawn. */
+  async function still(name, target, radiusM, notes = {}) {
+    const eye = await page.evaluate(() => window.__species.camera());
+    const distance = Math.hypot(target.x - eye.x, target.y - eye.y, target.z - eye.z);
+    const fovRad = Math.min(0.8, Math.max(0.02, 2 * Math.atan((1.7 * radiusM) / distance)));
+    const png = await page.evaluate(([t, f]) => window.__species.shot(t, f), [target, fovRad]);
+    await writeFile(path.join(OUT, `${name}.png`), Buffer.from(png.split(',')[1], 'base64'));
+    const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
+    const record = {
+      name,
+      cameraDistanceM: Math.round(distance),
+      lensFovRad: Number(fovRad.toFixed(3)),
+      labFovRad: 0.8,
+      target,
+      ...notes,
+      wildlife: { ...seen, events: undefined },
+    };
+    await writeFile(path.join(OUT, `${name}.json`), JSON.stringify(record, null, 2));
+    console.log(name, `${record.cameraDistanceM} m`, `fov ${record.lensFovRad}`, JSON.stringify(notes));
+  }
+  const centre = (list) => ({
+    x: list.reduce((sum, p) => sum + p.x, 0) / list.length,
+    y: list.reduce((sum, p) => sum + p.y, 0) / list.length,
+    z: list.reduce((sum, p) => sum + p.z, 0) / list.length,
+  });
+  const spread = (list, c) => Math.max(...list.map((p) => Math.hypot(p.x - c.x, p.z - c.z)));
+  const levels = (list) => [...new Set(list.map((p) => p.level))].sort();
+
+  // --- The passing fin whale, before the ship leaves the stage: one surfacing, frame by frame.
+  if (only('whale')) {
+    let whale = (await positions())['fin-whale']?.[0];
+    if (!whale) console.log('no fin whale drawn from the start position');
+    else {
+      for (let n = 0; n < 9; n++) {
+        // Abeam of the whale and 75 m off, both on the same course.
+        const ship = { x: whale.x + 75 * Math.cos(whale.headingRad), z: whale.z - 75 * Math.sin(whale.headingRad) };
+        await station(ship, (whale.headingRad * 180) / Math.PI, whale, 28);
+        whale = (await positions())['fin-whale']?.[0] ?? whale;
+        const ahead = {
+          x: whale.x + 3 * Math.sin(whale.headingRad),
+          y: 1.5,
+          z: whale.z + 3 * Math.cos(whale.headingRad),
+        };
+        await still(`fin-whale-${n}`, ahead, 13, { level: whale.level, originY: Number(whale.y.toFixed(2)) });
+      }
+      await page.screenshot({ path: path.join(OUT, 'fin-whale-lab-view.png') });
+    }
+  }
+  if (only('far-blow')) {
+    // The second whale is posed 1.5 km to port and 2.3 km or more ahead of the stage (fixtures.ts),
+    // beyond every preset's last level: only its blow is drawn. Look where it must be for a period.
+    const pose = await lab('pose');
+    const heading = (shore.from.headingDeg * Math.PI) / 180;
+    for (let n = 0; n < 9; n++) {
+      if (n > 0) await lab('step', 2.5);
+      const time = (await lab('pose')).simTimeSec;
+      const a = 2300 + 2.6 * (time % 400),
+        b = -1500;
+      const target = {
+        x: shore.from.x + a * Math.sin(heading) + b * Math.cos(heading),
+        y: 3,
+        z: shore.from.z + a * Math.cos(heading) - b * Math.sin(heading),
+      };
+      if (n === 0) await station({ x: pose.x, z: pose.z }, pose.headingDeg, target, 30);
+      else await lab('nextFrames', 2);
+      await still(`fin-whale-far-blow-${n}`, target, 60, { whaleDrawn: false });
+    }
+  }
+
+  // --- The shore. Lie off it, bows to seaward, close enough for full detail.
+  if (only('shore') || only('shag') || only('heron') || only('goat') || only('seal')) {
+    const depthOk = (d) =>
+      page.evaluate(
+        ([s, d]) => {
+          const { control } = window.__aosLab;
+          for (const along of [-20, 0, 20])
+            for (const out of [-15, 0, 15])
+              if (
+                control.elevationAt(s.x - s.inX * (d + out) + s.inZ * along, s.z - s.inZ * (d + out) - s.inX * along) >
+                -7
+              )
+                return false;
+          return true;
+        },
+        [shore, d],
+      );
+    let off = 30;
+    while (off < 400 && !(await depthOk(off))) off += 5;
+    const ship = { x: shore.x - shore.inX * off, z: shore.z - shore.inZ * off };
+    const seawardDeg = (Math.atan2(-shore.inX, -shore.inZ) * 180) / Math.PI;
+    console.log('lying', off, 'm off the shore');
+    await station(ship, seawardDeg, { x: shore.x, z: shore.z });
+    const seen = await positions();
+    await writeFile(path.join(OUT, 'shore-positions.json'), JSON.stringify({ shore, ship, seen }, null, 2));
+    await page.screenshot({ path: path.join(OUT, 'shore-lab-view.png') });
+
+    const groups = [];
+    const shags = seen['mediterranean-shag'] ?? [];
+    const perched = shags.filter((p) => p.upright > 0.6);
+    const floating = shags.filter((p) => p.upright < 0.3 && p.ground < 0 && p.y < 0.6);
+    if (perched.length) {
+      groups.push(['shag-perched', perched, 1.2]);
+      groups.push(['shag-perched-close', [perched[0]], 1.1]);
+    }
+    if (floating.length) groups.push(['shag-floating', floating, 1.5]);
+    const herons = (seen['grey-heron'] ?? []).filter((p) => p.y - p.ground < 1.2);
+    if (herons.length) {
+      groups.push(['heron-shallows', herons, 2]);
+      for (const [i, heron] of herons.entries()) groups.push([`heron-${i}`, [heron], 1.6]);
+    }
+    const goats = seen.goat ?? [];
+    if (goats.length) {
+      groups.push(['goat-herd', goats, 3]);
+      groups.push(['goat-close', [goats[0]], 1.8]);
+      if (goats[1]) groups.push(['goat-walking', [goats[1]], 1.8]);
+    }
+    const seals = seen['monk-seal'] ?? [];
+    const hauled = seals.filter((p) => p.ground > 0.2),
+      swimming = seals.filter((p) => p.ground <= 0.2);
+    if (hauled.length) groups.push(['seal-hauled-out', hauled, 2.6]);
+    if (swimming.length) groups.push(['seal-swimming', swimming, 3]);
+
+    for (const [name, list, margin] of groups) {
+      if (!only(name)) continue;
+      const c = centre(list);
+      await station(ship, seawardDeg, c);
+      // Animals that move are read again where they are now.
+      const now =
+        (await positions())[
+          name.startsWith('shag')
+            ? 'mediterranean-shag'
+            : name.startsWith('heron')
+              ? 'grey-heron'
+              : name.startsWith('goat')
+                ? 'goat'
+                : 'monk-seal'
+        ] ?? [];
+      const moved = list.map((p) =>
+        now.reduce(
+          (best, q) => (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(best.x - p.x, best.z - p.z) ? q : best),
+          now[0] ?? p,
+        ),
+      );
+      const at = centre(moved.length ? moved : list);
+      await still(name, { x: at.x, y: at.y + 0.2, z: at.z }, spread(moved, at) + margin, {
+        animals: list.length,
+        levels: levels(moved),
+        groundM: moved.map((p) => Number(p.ground.toFixed(2))),
+      });
+    }
   }
 }
 

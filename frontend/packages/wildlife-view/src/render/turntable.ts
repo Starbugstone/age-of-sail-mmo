@@ -21,8 +21,49 @@ import { WildlifeRenderer } from './renderer';
 const SPACING_M = 3.2;
 const ROW_M = 80;
 
-const BIRD_STATES: readonly PoseState[] = ['glide', 'fly', 'fly', 'plunge', 'rest'];
-const SWIMMER_STATES: readonly PoseState[] = ['swim', 'surface', 'leap', 'dive', 'rest'];
+/** One column of a species' row: a state, and for some states what the animal rests on or how far through it is. */
+interface Stance {
+  readonly state: PoseState;
+  readonly perched?: boolean;
+  /** Fixed progress through the state, where the sheet should show its stages side by side. */
+  readonly progress?: number;
+}
+const BIRD: readonly Stance[] = [
+  { state: 'glide' },
+  { state: 'fly' },
+  { state: 'fly' },
+  { state: 'plunge' },
+  { state: 'rest' },
+];
+const SWIMMER: readonly Stance[] = [
+  { state: 'swim' },
+  { state: 'surface' },
+  { state: 'leap' },
+  { state: 'dive' },
+  { state: 'rest' },
+];
+/** Rows that are not the plain bird or swimmer set. */
+const STANCES: Readonly<Record<string, readonly Stance[]>> = {
+  'mediterranean-shag': [
+    { state: 'glide' },
+    { state: 'fly' },
+    { state: 'rest', perched: true },
+    { state: 'rest', perched: true },
+    { state: 'rest' },
+  ],
+  'grey-heron': [{ state: 'glide' }, { state: 'fly' }, { state: 'walk' }, { state: 'walk' }, { state: 'rest' }],
+  goat: [{ state: 'walk' }, { state: 'walk' }, { state: 'graze' }, { state: 'graze' }, { state: 'rest' }],
+  'monk-seal': [{ state: 'swim' }, { state: 'surface' }, { state: 'dive' }, { state: 'rest' }, { state: 'rest' }],
+  // A surfacing from start to finish: under, rising, the blow, the roll, going down.
+  'fin-whale': [
+    { state: 'surface', progress: 0.02 },
+    { state: 'surface', progress: 0.25 },
+    { state: 'surface', progress: 0.45 },
+    { state: 'surface', progress: 0.7 },
+    { state: 'surface', progress: 0.9 },
+  ],
+};
+const COLUMNS = 5;
 
 export interface TurntableView {
   /** Row on the sheet: the species' index in the renderer's catalogue. */
@@ -39,6 +80,10 @@ export interface TurntableView {
   readonly column?: number;
   /** Aim at the waterline instead of flying height. */
   readonly low?: boolean;
+  /** Scale the distance to the row's spacing, so a whale fills the frame as a gull does. */
+  readonly fit?: boolean;
+  /** Aim at the height the animal in `column` is posed at, wherever its state puts it. */
+  readonly aim?: boolean;
 }
 
 export function createTurntable(canvas: HTMLCanvasElement) {
@@ -56,7 +101,7 @@ export function createTurntable(canvas: HTMLCanvasElement) {
   const sun = new DirectionalLight('sun', new Vector3(-0.55, -0.72, 0.42), scene);
   sun.diffuse.set(1, 0.98, 0.9);
   sun.intensity = 1.52;
-  const sea = CreateGround('sea', { width: 400, height: 400 }, scene);
+  const sea = CreateGround('sea', { width: 4000, height: 4000 }, scene);
   const water = new StandardMaterial('sea', scene);
   water.diffuseColor = new Color3(0.07, 0.2, 0.3);
   water.specularColor = new Color3(0.2, 0.2, 0.2);
@@ -71,35 +116,42 @@ export function createTurntable(canvas: HTMLCanvasElement) {
   const batches: PoseBatch[] = renderer.species.map((visual) => createPoseBatch(visual.id, 8));
   const samples = new SampleBudget(64);
   const focus = new Vector3();
+  const flat = (): number => 0;
+  /** Metres between neighbours in a row: room for the animal's own length or span. */
+  const spacing = (row: number): number => Math.max(SPACING_M, 1.15 * (renderer.species[row]?.cardSizeM ?? 0));
 
-  function pose(timeSec: number): void {
+  /** Poses the one row a view looks at: the others would stand in its background. */
+  function pose(timeSec: number, shown: number): void {
     renderer.species.forEach((visual, row) => {
-      const states = visual.kind === 'bird' ? BIRD_STATES : SWIMMER_STATES;
+      const bird = visual.motion === 'bird';
+      const stances = STANCES[visual.id] ?? (bird ? BIRD : SWIMMER);
       const batch = batches[row]!;
-      batch.count = states.length;
-      states.forEach((state, column) => {
-        const progress = (timeSec * 0.5 + column * 0.13) % 1;
-        const bird = visual.kind === 'bird';
-        let y = bird ? 2.2 : -0.25,
+      batch.count = row === shown ? stances.length : 0;
+      stances.forEach(({ state, perched, progress: fixed }, column) => {
+        const progress = fixed ?? (timeSec * 0.5 + column * 0.13) % 1;
+        // The sheet's sea and ground are both at height 0. A whale's pose is its waterline.
+        let y = bird ? 2.2 : visual.blow ? -0.12 : visual.motion === 'walker' ? 0 : -0.25,
           pitch = 0,
           roll = 0;
-        if (state === 'rest') y = bird ? 0 : -0.12;
+        if (state === 'rest') y = bird || visual.footing ? 0 : -0.12;
+        else if (state === 'walk' || state === 'graze') y = 0;
         else if (state === 'plunge') {
           y = 2.6 - 1.6 * progress;
           pitch = -0.9;
         } else if (state === 'leap') {
           y = -0.3 + 4.8 * progress * (1 - progress);
           pitch = Math.atan(1.15 * (1 - 2 * progress));
-        } else if (state === 'surface') {
+        } else if (state === 'surface' && !visual.blow) {
           y = -0.58 + 0.5 * Math.sin(Math.PI * progress);
           pitch = 0.22 * Math.cos(Math.PI * progress);
         } else if (state === 'dive') {
           y = -0.3 - 0.6 * progress;
           pitch = -0.5 * (1 - progress);
         } else if (state === 'fly' && column === 2) roll = 0.5;
-        batch.restSurface[column] = bird && state === 'rest' ? REST_SURFACE.floating : REST_SURFACE.none;
+        batch.restSurface[column] =
+          bird && state === 'rest' ? (perched ? REST_SURFACE.perched : REST_SURFACE.floating) : REST_SURFACE.none;
         batch.data.set(
-          [column * SPACING_M, y, row * ROW_M, Math.PI / 2, pitch, roll, progress, POSE_STATES.indexOf(state)],
+          [column * spacing(row), y, row * ROW_M, Math.PI / 2, pitch, roll, progress, POSE_STATES.indexOf(state)],
           column * POSE_STRIDE,
         );
       });
@@ -112,21 +164,22 @@ export function createTurntable(canvas: HTMLCanvasElement) {
     /** Renders one frame of the sheet from `view` and returns what the renderer drew. */
     async shot(view: TurntableView) {
       renderer.setQuality(view.quality ?? 'high');
-      pose(view.timeSec);
-      const column = view.column ?? (BIRD_STATES.length - 1) / 2;
-      const swimmer = renderer.species[view.row]?.kind === 'swimmer';
-      camera.target.set(column * SPACING_M, swimmer || view.low ? 0.15 : 2.2, view.row * ROW_M);
+      pose(view.timeSec, view.row);
+      const column = view.column ?? (COLUMNS - 1) / 2;
+      const low = renderer.species[view.row]?.motion !== 'bird' || view.low;
+      const posed = batches[view.row]?.data[Math.round(column) * POSE_STRIDE + 1] ?? 0;
+      camera.target.set(column * spacing(view.row), view.aim ? posed + 0.25 : low ? 0.15 : 2.2, view.row * ROW_M);
       // The row runs east and the animals face east, so a camera to the south sees them in profile.
       // ArcRotate: alpha -90° is south of the target; beta is measured from straight up.
       camera.alpha = ((view.aroundDeg - 90) * Math.PI) / 180;
       camera.beta = ((90 - view.aboveDeg) * Math.PI) / 180;
-      camera.radius = view.distanceM;
+      camera.radius = view.distanceM * (view.fit ? spacing(view.row) / SPACING_M : 1);
       // Place the camera now: the renderer picks levels of detail from where it stands.
       camera.getViewMatrix(true);
       focus.copyFrom(camera.target);
       const ctx: FrameContext = { dtSec: 1 / 30, timeSec: view.timeSec, camera, focus };
       samples.begin(64);
-      renderer.draw(ctx, batches, samples, () => 0);
+      renderer.draw(ctx, batches, samples, flat, flat);
       // Shaders compile asynchronously and a mesh is skipped until its own is ready.
       scene.render();
       // A shader that fails to compile never becomes ready; its error is on the console.
