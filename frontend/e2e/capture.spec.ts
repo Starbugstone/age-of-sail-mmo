@@ -147,25 +147,24 @@ test('capture far-zoom wind lines at 30 knots and close and medium breeze trails
     { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, minimumDifference: 0.16 },
     { name: 'close', zoom: 0, windFromDeg: 115, windKn: 13, minimumDifference: 0.16 },
   ];
-  async function captureView({ zoom, windFromDeg, windKn }: (typeof views)[number]) {
-    await lab(page, 'setEnvironment', { windFromDeg, windKn });
-    await lab(page, 'setZoom', zoom);
-    return captureWater();
+  async function toggleTrails() {
+    await lab(page, 'showHud', true);
+    await page.getByRole('button', { name: /Help/ }).click();
+    await page.getByRole('button', { name: /Wind lines/ }).click();
+    await lab(page, 'showHud', false);
   }
-  const frames = new Map<string, Buffer>();
-  for (const view of views) {
-    const frame = await captureView(view);
-    frames.set(view.name, frame);
+  for (const [index, view] of views.entries()) {
+    await lab(page, 'setEnvironment', { windFromDeg: view.windFromDeg, windKn: view.windKn });
+    await lab(page, 'setZoom', view.zoom);
+    await lab(page, 'nextFrames', 2);
+    const frame = await captureWater();
     await writeFile(path.join(OUT, `wind-lines-${view.name}.png`), frame);
-  }
-  await lab(page, 'showHud', true);
-  await page.getByRole('button', { name: /Help/ }).click();
-  await page.getByRole('button', { name: /Wind lines/ }).click();
-  await lab(page, 'showHud', false);
-  for (const view of views) {
-    const difference = await imageDifference(page, frames.get(view.name)!, await captureView(view));
+    // Keep the wave field at this camera and wind setting for both sides of the comparison.
+    await toggleTrails();
+    const difference = await imageDifference(page, frame, await captureWater());
     expect(difference, `${view.name} zoom shows the trails`).toBeGreaterThan(view.minimumDifference);
     expect(difference, `${view.name} zoom changes only part of the frame`).toBeLessThan(3);
+    if (index < views.length - 1) await toggleTrails();
   }
 });
 
