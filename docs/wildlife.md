@@ -295,7 +295,7 @@ The renderer draws each species as thin instances and blends poses per instance 
 | Bottlenose dolphin | 2.22 m | | 1.25 m |
 | Mediterranean monk seal | 2.42 m | | 1.35 m |
 | Fin whale | 20.1 m | | 10.5 m |
-| Goat | 1.17 m | 0.70 m at the shoulder | 1.20 m |
+| Goat | 1.17 m | 0.70 m at the shoulder | 1.30 m |
 
 Sizes are held within 3%. The bound is a radius: every vertex of every pose lies within that distance of the origin. The renderer culls and sizes impostor cards by it. Each `POSITION` accessor also carries its `min` and `max`, as glTF requires.
 
