@@ -44,7 +44,7 @@ uniform float amplitudeSum,seconds,breaking,visibility,detail,windStrength,patch
 uniform vec2 windTo,patchOffset;
 uniform vec3 cameraPosition;
 uniform vec4 wakeBounds;
-uniform sampler2D wakeMap,detailMap,foamMap;
+uniform sampler2D wakeMap,detailMap,foamMap,clouds;
 varying vec3 surfacePos,normal;
 varying float ridge,oldFold,seabedDepth;
 varying vec3 skyReflection,hazeColor;
@@ -87,7 +87,7 @@ void main(){
   vec2 slope=(rolls.rg-.5)*(.23+.35*breaking)+(longRipple.rg-.5)*.49+((smallRipple.rg-.5)*turn)*.26;
   if(detail>.5) slope+=(texture2D(detailMap,(warped+slip*.06)*.14).rg-.5)*.12;
   vec2 faceSlope=windTo*slope.x+across*slope.y;
-  vec3 N=normalize(normal+vec3(faceSlope.x,0.,faceSlope.y)*(.24+.78*windStrength+.54*gustMask));
+  vec3 N=normalize(normal+vec3(faceSlope.x,0.,faceSlope.y)*(.62+.62*windStrength+.66*gustMask));
   vec3 sun=mix(moonDir,sunDir,day);
   vec3 halfVector=normalize(view+sun);
   float facing=clamp(dot(N,view),0.,1.);
@@ -95,14 +95,22 @@ void main(){
   float depth=seabedDepth+surfacePos.y;
   float shallow=1.-smoothstep(.2,14.,depth);
   float shoulder=smoothstep(-.30,.42,surfacePos.y/max(.12,amplitudeSum));
-  float litFace=clamp(.5+dot(N.xz,sun.xz)*1.6,0.,1.);
-  vec3 deep=mix(vec3(.023,.096,.137),vec3(.057,.235,.281),.56*litFace+.44*shoulder);
+  float litFace=clamp(.5+dot(N.xz,normalize(sun.xz))*(2.3-.48*breaking),0.,1.);
+  vec3 deep=mix(vec3(.012,.073,.12),vec3(.065,.255,.31),.72*litFace+.28*shoulder);
   deep=mix(deep,vec3(.09,.43,.42)+vec3(.04,.08,.04)*litFace,shallow);
   // Light through a thinning shoulder is strongest looking into the light, beneath the foam.
   float through=shoulder*smoothstep(.025,.19,ridge)*(.30+.70*max(0.,dot(-view,sun)));
   deep+=vec3(.045,.20,.135)*through;
   deep*=mix(vec3(.29,.38,.54),vec3(.96,.98,1.),day)*(1.-.33*overcast);
-  vec3 color=mix(deep,skyReflection,fresnel)*(1.-.31*gustMask);
+  vec3 reflected=skyReflection;
+  if(detail>1.5){
+    vec3 ray=reflect(-view,N);
+    vec2 uv=vec2(atan(ray.x,ray.z)*.15915494+seconds*.000035,asin(clamp(ray.y,0.,1.))*.63661977);
+    vec3 skyPatch=textureLod(clouds,uv,3.+2.5*smoothstep(90.,1200.,dist)).rgb;
+    float cloudLight=skyPatch.b-.48*skyPatch.r;
+    reflected=max(vec3(0.),reflected+vec3(.32,.33,.32)*cloudLight*(.3+.7*day)*(.6+.4*overcast));
+  }
+  vec3 color=mix(deep,reflected,fresnel)*(1.-.31*gustMask);
   // Broaden the solar highlight by unresolved normal variation across this pixel.
   vec3 dx=dFdx(N),dy=dFdy(N);
   float rough=.05+.055*gustMask+.036*overcast+.014*(1.-day);
@@ -127,9 +135,11 @@ void main(){
   float surf=(1.-smoothstep(.05,2.4,depth))*(.48+.52*cos(3.1*depth-seconds*1.45+5.*swirl));
   float cell=1.-smoothstep(.018,.15,abs(smallRipple.b-.5));
   float churn=smoothstep(.22,.62,.48*wake+.5*swirl+.3*smallRipple.b);
-  float sheet=smoothstep(.35,.76,bubbles.b+.22*lip+.12*(broken-.5));
-  float froth=clamp(.08+.52*sheet+.55*bubbles.r+.24*bubbles.g,0.,1.);
-  float foam=lip*froth+residue*(.18*bubbles.r+.09*bubbles.g);
+  float flakes=smallRipple.b;
+  if(detail>1.5) flakes=texture2D(foamMap,(oceanUV+slip*.045)*vec2(.127,.219)+rolls.rb*.041).b;
+  float sheet=smoothstep(.42,.79,bubbles.b+.15*lip+.16*(broken-.5)+.37*(flakes-.5));
+  float froth=clamp(.055+.56*sheet+(.56*bubbles.r+.34*bubbles.g)*(.30+1.04*flakes),0.,1.);
+  float foam=lip*froth+residue*(.16*bubbles.r+.12*bubbles.g)*(.24+1.2*flakes);
   foam+=surf*(.46+.47*cell)+wake*churn*(.51+.39*broken+.19*cell);
   if(spumeStrength>0.){
     vec2 filament=(warped+slip*.065)*vec2(.005,.051)+longRipple.rg*.035;
