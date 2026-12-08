@@ -149,3 +149,9 @@ done
 "${DC[@]}" --profile lab --profile e2e run --rm --no-deps e2e \
   node packages/ocean/tests/benchmarkSampler.js /@fs/app/frontend/lab-captures/sampler-baseline
 ```
+
+## Directional sea and shoreline revision
+
+The wind-sea wavelengths in descending order were 33.6, 29, 25.1, 22.8, 17.1, 13.7, 10.3 and 8.4 m. They now span 43, 32, 25.9, 20.5, 15, 11.3, 8.5 and 6.4 m. The 104, 73, 55 and 35 m swell bands retain their headings. Wind energy concentrates around the downwind heading while the swell supplies the crossing train. The wind and swell groups still normalise independently to their prescribed height variance.
+
+The original detail bake now combines broad overlapping octaves at two orientations. The surface cross-scrolls two rotated samples. The shader accumulates the slope variance removed by the mesh filter and uses it to seed groups of distant breakers. The foam tile spans about 1.7 m, putting the two lace scales near 17 and 7 cm. The wet hull and bow share the live hull footprint with the wake mask.

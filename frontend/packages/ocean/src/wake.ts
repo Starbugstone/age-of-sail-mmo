@@ -43,16 +43,17 @@ export class WakeField {
   readonly texture: RawTexture;
   readonly tracks: Track[] = [];
   readonly bounds = { x: 0, y: 0, z: 1 / SPAN, w: 1 / SPAN };
-  private readonly pixels = new Uint8Array(SIZE * SIZE);
+  private readonly pixels = new Uint8Array(2 * SIZE * SIZE);
   /** Sea-state breaking, 0–1. A hull working in a seaway throws foam at its waterline even at low speed. */
   agitation = 0;
   private painted = -Infinity;
   private dirty = true;
   constructor(scene: Scene) {
-    this.texture = RawTexture.CreateRTexture(
+    this.texture = new RawTexture(
       this.pixels,
       SIZE,
       SIZE,
+      Constants.TEXTUREFORMAT_RG,
       scene,
       false,
       false,
@@ -82,7 +83,7 @@ export class WakeField {
       else track.record(t);
     }
   }
-  private stamp(x: number, z: number, r: number, strength: number) {
+  private stamp(x: number, z: number, r: number, strength: number, channel = 0) {
     const u = ((x - this.bounds.x) * SIZE) / SPAN - 0.5,
       v = ((z - this.bounds.y) * SIZE) / SPAN - 0.5,
       rad = (r * SIZE) / SPAN;
@@ -91,7 +92,7 @@ export class WakeField {
       const dz = (v - j) ** 2;
       for (let i = Math.max(0, Math.floor(u - rad)); i <= Math.min(SIZE - 1, u + rad); i++) {
         const f = 1 - ((u - i) ** 2 + dz) * inv;
-        const k = j * SIZE + i;
+        const k = 2 * (j * SIZE + i) + channel;
         this.pixels[k] = Math.max(this.pixels[k]!, 255 * strength * Math.max(0, f));
       }
     }
@@ -142,11 +143,12 @@ export class WakeField {
         // The bow wave is the widest, brightest part of the contact foam (storm and close-zoom concepts).
         const bow = Math.max(0, 1 - u * 4.5);
         for (let side = -1; side <= 1; side += 2) {
+          this.stamp(p.x + along * s + side * c * across, p.z + along * c - side * s * across, beam * 0.17, 0.62, 1);
           this.stamp(
             p.x + along * s + side * c * across * (1 + 0.3 * sea),
             p.z + along * c - side * s * across * (1 + 0.3 * sea),
             beam * (0.13 + 0.14 * u) * (1 + 0.45 * sea + 0.5 * bow * power),
-            power * (1 - 0.35 * u),
+            Math.min(1, power * (1 - 0.35 * u) * (1 + 0.65 * bow)),
           );
         }
       }

@@ -60,12 +60,10 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'patchOffset',
         'patchContrast',
         'spumeStrength',
-        'windrows',
         'wakeBounds',
         'visibility',
         'surfPhase',
         'breaking',
-        'detail',
         'windStrength',
       ],
       samplers: ['phaseMap', 'shoreMap', 'detailMap', 'foamMap', 'wakeMap', 'clouds'],
@@ -124,9 +122,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       .setDefine('WATER_HIGH', q === 'high')
       .setDefine('WATER_MEDIUM', q === 'medium');
     for (const mat of surfaces) mat.setFloat('gridEdge', gridEdge(q));
-    material.setFloat('windrows', Number(windBudget[q].windrows));
-    detail.anisotropicFilteringLevel = q === 'high' ? 2 : 1;
-    material.setFloat('detail', q === 'low' ? 0 : q === 'medium' ? 1 : 2);
+
+    detail.anisotropicFilteringLevel = foam.anisotropicFilteringLevel = q === 'low' ? 1 : 4;
   }
   meshQuality(quality);
   return {

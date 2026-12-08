@@ -56,7 +56,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     p=eye+mod(p-eye+21.,42.)-21.;
     vec3 right=normalize(cross(normalize(eye-p),normalize(travel)));
     p+=right*uv.x*.019+travel*uv.y*.019;
-    alpha=.28*(1.-smoothstep(16.,21.,length(p-eye)));`
+    float dist=length(p-eye);
+    alpha=.28*smoothstep(2.5,6.,dist)*(1.-smoothstep(16.,21.,dist));`
         : kind === 'crest'
           ? `
     // Four droplets share a world-space source; only breaking crests emit.

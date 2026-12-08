@@ -19,10 +19,10 @@ ${phaseGLSL}
 ${gridGLSL}
 
 const vec2 foamLag[${WAVE_COUNT}]=vec2[${WAVE_COUNT}](${foamLag.join(',')});
-void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec2 crests) {
+void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec3 crests) {
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
-  float shoreBreak=0., oldFold=0.;
+  float shoreBreak=0., oldFold=0., missingVariance=0.;
   vec4 phases[3],gx[3],gz[3];
   for(int g=0;g<3;g++) phaseGroup(p,g,phases[g],gx[g],gz[g]);
   float gain=clamp(pow(8./max(.5,depth),.25),1.,1.7);
@@ -36,6 +36,8 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     float scale=min(breaker,max(.32,a.x*k0)/max(.00001,a.x*localK));
     // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
     float resolved=1.-smoothstep(.6,1.6,localK*spacing);
+    float slope=a.x*scale*localK;
+    missingVariance+=.5*slope*slope*(1.-resolved*resolved);
     a*=scale*resolved;
     float theta=phases[i/4][i%4]+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
     offset += vec3(a.y*c,a.x*s,a.z*c);
@@ -49,10 +51,10 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
   }
   vec3 area=cross(dz,dx);
   normal=normalize(area);
-  crests=vec2(1.-area.y+shoreBreak,oldFold);
+  crests=vec3(1.-area.y+shoreBreak,oldFold,missingVariance);
 }
 void surface(vec2 p,float depth,out vec3 offset,out vec3 normal,out float compression){
-  vec2 crests;
+  vec3 crests;
   surfaceBands(p,depth,gridSpacing(p),offset,normal,crests);
   compression=crests.x;
 }`;
@@ -95,7 +97,8 @@ export class Spectrum implements WaveSampler {
       const peak = weather.peakPeriodSec * (b.windSea ? 0.53 : 1);
       const width = b.windSea ? 1.65 : 2.6;
       const spectralWeight = Math.exp(-0.5 * ((period - peak) / width) ** 2);
-      const w = b.weight * spectralWeight * (0.32 + 0.68 * alignment ** 2);
+      const spread = b.windSea ? 0.025 + 0.975 * alignment ** 8 : 0.12 + 0.88 * alignment ** 2;
+      const w = b.weight * spectralWeight * spread;
       this.a[i * 4] = w;
       energy[Number(b.windSea)]! += w * w;
       random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
