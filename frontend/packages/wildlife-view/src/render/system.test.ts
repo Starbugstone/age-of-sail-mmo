@@ -39,7 +39,7 @@ function stage(): { scene: Scene; frame(timeSec: number, reducedMotion?: boolean
   // The lab's close chase view: 38 m behind the ship, a little above the deck.
   const camera = new FreeCamera('camera', new Vector3(500 - 24, 14, -200 - 29), scene);
   camera.setTarget(new Vector3(500, 6, -200));
-  camera.computeWorldMatrix(true);
+  camera.computeWorldMatrix();
   return {
     scene,
     frame: (timeSec, reducedMotion = false) => ({

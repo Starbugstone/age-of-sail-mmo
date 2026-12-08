@@ -1,5 +1,5 @@
-// Wildlife evidence captures. Run in the Playwright container against this checkout's lab:
-//   docker compose ... run --rm --no-deps e2e node packages/wildlife-view/tools/capture.mjs <mode> [filter]
+// Wildlife evidence captures. Run from frontend/ in the Playwright container against this checkout's lab:
+//   docker compose ... run --rm --no-deps e2e node ../tools/wildlife-view/capture.mjs <mode> [filter]
 // Modes:
 //   sheets   close contact sheets of every species and state from the turntable scene
 //   stills   the full lab with ?wildlife=fixture: close, medium, far × dawn, day, dusk × calm, rough
@@ -8,9 +8,12 @@
 // Output goes to lab-captures/wildlife-2026-12-08/ (git-ignored). Headless Chromium renders with
 // SwiftShader: these prove looks and counts, never frame time.
 import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
-import { chromium } from '@playwright/test';
+
+// Playwright is installed for the frontend workspace, the working directory, not beside this file.
+const { chromium } = createRequire(path.resolve('package.json'))('@playwright/test');
 
 const [mode = 'sheets', filter = ''] = process.argv.slice(2);
 const BASE = process.env.LAB_URL ?? 'http://127.0.0.1:5174';

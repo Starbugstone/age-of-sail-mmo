@@ -125,7 +125,7 @@ export function createTurntable(canvas: HTMLCanvasElement) {
       camera.alpha = ((view.aroundDeg - 90) * Math.PI) / 180;
       camera.beta = ((90 - view.aboveDeg) * Math.PI) / 180;
       camera.radius = view.distanceM;
-      camera.computeWorldMatrix(true);
+      camera.computeWorldMatrix();
       focus.copyFrom(camera.target);
       const ctx: FrameContext = { dtSec: 1 / 30, timeSec: view.timeSec, camera, focus };
       samples.begin(64);
