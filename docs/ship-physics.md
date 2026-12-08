@@ -1,6 +1,6 @@
 # Ship buoyancy, weight and cargo physics
 
-**Status:** documentation of the existing ocean-lab implementation plus a proposed three-point, mass-aware refinement. The maintainer recalls a separate three-point buoyancy and cargo design; that original document could not be located in the repository or available conversation/file history. The proposal here is a reconstruction, not a verbatim recovery. The point arrangement, equations, parameters and adoption criteria require validation. This commit changes documentation only.
+**Status:** implemented in the ocean lab. Three-point (tripod) and eight-point (waterplane) buoyancy, mass-aware draft, laden handling, footprint grounding with refloat hysteresis, shallow-water squat and capsule hull contact are in the code and tests; §9 records the measured layout decision. The original three-point design document the maintainer recalls was never found, so this one is a reconstruction. All parameters are tuning defaults to validate on reference hardware.
 
 ## 1. Goal
 
