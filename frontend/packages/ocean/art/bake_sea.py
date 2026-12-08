@@ -1,0 +1,44 @@
+"""Bake wind-wave packets and a hemisphere reflection lookup from the lab's own cloud atlas.
+Run with uv run --with numpy --with scipy --with pillow python bake_sea.py.
+"""
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter, map_coordinates
+
+out = Path(__file__).parent
+rng = np.random.default_rng(86455)
+size = 384
+y, x = np.indices((size, size))/size
+def noise(width):
+    a = gaussian_filter(rng.normal(size=x.shape),width,mode='wrap')
+    return a/a.std()
+# A periodic 154 m patch. Curvature and a group envelope interrupt the long crest lines.
+u = x + .036*noise(28)
+v = y + .021*noise(19)
+height = np.zeros_like(x)
+for k in range(4,17):
+    for cross in rng.choice(np.arange(-k//2,k//2+1),3,replace=False):
+        height += np.sin(2*np.pi*(k*u+cross*v)+rng.uniform(0,2*np.pi))/k**.8
+height /= height.std()
+sx=(np.roll(height,-1,1)-np.roll(height,1,1))*.5
+sz=(np.roll(height,-1,0)-np.roll(height,1,0))*.5
+group=noise(13)
+coverage=np.clip((height-.58-group*.24)*1.32,0,1)*np.clip(.46+.36*group+.22*noise(3),0,1)
+a=np.stack((.5-.16*sx/sx.std(),.5-.16*sz/sx.std(),coverage),axis=-1)
+Image.fromarray(np.uint8(255*np.clip(a,0,1))).save(out/'wind-packets.webp',lossless=True)
+
+# View-direction lookup for the same atlas the dome uses. Octahedral coordinates avoid two
+# transcendental functions per water pixel. The reflected hemisphere occupies the entire square.
+source=np.asarray(Image.open(out/'cloud-light.webp').convert('RGB')).astype(float)
+q=(np.arange(256)+.5)/256*2-1
+a,b=np.meshgrid(q,q)
+dx=(a+b)*.5
+dz=(a-b)*.5
+dy=1-np.abs(dx)-np.abs(dz)
+elevation=dy/np.sqrt(dx*dx+dy*dy+dz*dz)
+h,w=source.shape[:2]
+v=np.clip(h-.5-h*np.arcsin(np.clip(elevation,0,1))*2/np.pi,0,h-1)
+u=(w*np.arctan2(dx,dz)/(2*np.pi)-.5)%w
+rgb=np.stack([map_coordinates(c,[v,u],order=1,mode='grid-wrap') for c in source.transpose(2,0,1)],axis=-1)
+Image.fromarray(np.uint8(rgb)).save(out/'reflected-clouds.webp',lossless=True)

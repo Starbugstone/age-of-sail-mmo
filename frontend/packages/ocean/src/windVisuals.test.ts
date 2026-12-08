@@ -34,9 +34,9 @@ describe('world-space wind visuals', () => {
     const field = new SurfaceWind();
     field.update({ fromRad: Math.PI, speedMs: 20 }, 1e6, false, 'off');
     expect(Math.abs(field.patchOffset.y)).toBeLessThan(42);
-    const previous = field.longUV.x;
+    const previous = field.packetUV.x;
     field.update({ fromRad: Math.PI, speedMs: 20 }, 1e6 + 1, false, 'off');
-    const delta = field.longUV.x - previous + 8.4 * 0.143 * 0.01;
+    const delta = field.packetUV.x - previous + Math.sqrt((9.81 * 37) / (2 * Math.PI)) / 154;
     expect(delta - Math.round(delta)).toBeCloseTo(0, 8);
   });
   it('freezes patch and assist translation and fades the surface signal for reduced motion', () => {

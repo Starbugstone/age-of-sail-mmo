@@ -1,19 +1,27 @@
 import type { QualityPreset } from '@aos/contracts';
 
 const densities = {
-  low: { edge: 1.7, growth: 0.17, halfBridge: 15 },
-  medium: { edge: 1.25, growth: 0.135, halfBridge: 19 },
-  high: { edge: 0.9, growth: 0.103, halfBridge: 22 },
+  low: { edge: 1.7, growth: 0.18, halfBridge: 15 },
+  medium: { edge: 1.25, growth: 0.15, halfBridge: 19 },
+  high: { edge: 1.05, growth: 0.14, halfBridge: 22 },
 };
 
 // Hold an intermediate resolution across the sailing area before expanding to the horizon.
 function outerEdge(distance: number, edge: number, growth: number) {
-  return Math.max(edge, Math.min(distance * growth, 8 + 2.5 * edge), (distance - 440) * 0.42);
+  return Math.max(edge, Math.min(distance * growth, 10 + 1.5 * edge), (distance - 440) * 0.6);
+}
+
+// Only skip bridge vertices if even the longest remaining edge is at most the hull patch spacing.
+export function bridgeStride(quality: QualityPreset, span: number) {
+  const { halfBridge, edge } = densities[quality];
+  const budget = (2 * halfBridge * edge) / Math.max(0.001, Math.abs(span));
+  for (const stride of [16, 8, 4, 2]) if (stride <= budget) return stride;
+  return 1;
 }
 
 /** Coordinates outside [0,1] measure metres beyond the nearer end. Inside, two
- * exponential half-intervals join fine patches at the eye and hull without a seam. */
-export function buildGrid(quality: QualityPreset) {
+ * eased half-intervals join fine patches at the eye and hull without a seam. */
+export function buildGrid(quality: QualityPreset, strideX = 1, strideZ = 1) {
   const { edge, growth, halfBridge } = densities[quality];
   const outside: number[] = [];
   let r = 0;
@@ -21,19 +29,23 @@ export function buildGrid(quality: QualityPreset) {
     r += outerEdge(r, edge, growth);
     outside.push(r);
   }
-  const axis = [
+  const axis = (stride: number) => [
     ...outside.map((v) => -v).reverse(),
-    ...Array.from({ length: 2 * halfBridge + 1 }, (_, i) => i / (2 * halfBridge)),
+    ...Array.from({ length: 2 * halfBridge + 1 }, (_, i) => i / (2 * halfBridge)).filter(
+      (u, i) => u === 1 || i % stride === 0,
+    ),
     ...outside.map((v) => 1 + v),
   ];
+  const xs = axis(strideX),
+    zs = axis(strideZ);
   const positions: number[] = [],
     indices: number[] = [];
-  for (const [j, z] of axis.entries())
-    for (const [i, x] of axis.entries()) {
+  for (const [j, z] of zs.entries())
+    for (const [i, x] of xs.entries()) {
       positions.push(x, 0, z);
       if (i && j) {
-        const d = j * axis.length + i,
-          a = d - axis.length - 1;
+        const d = j * xs.length + i,
+          a = d - xs.length - 1;
         indices.push(a, d - 1, d, a, d, a + 1);
       }
     }
@@ -96,7 +108,7 @@ vec2 gridPoint(vec2 uv){
 float gridSpacing(vec2 p){
   if(gridEdge==0.)return 0.;
   vec2 d=min(abs(p),abs(p-eyeOffset));
-  vec2 outer=max(max(vec2(gridEdge),min(d*gridLod.x,vec2(8.+2.5*gridEdge))),(d-440.)*.42);
+  vec2 outer=max(max(vec2(gridEdge),min(d*gridLod.x,vec2(10.+1.5*gridEdge))),(d-440.)*.6);
   vec2 base=.5*abs(eyeOffset)-.875*bridgeExtra;
   vec2 inner=max(vec2(gridEdge),gridLod.y*min(base+bridgeExtra,sqrt(base*base+8.*bridgeExtra*d)));
   vec2 edge=mix(inner,outer,step(vec2(0.),p*(p-eyeOffset)));

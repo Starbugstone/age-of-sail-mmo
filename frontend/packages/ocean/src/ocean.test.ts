@@ -52,7 +52,7 @@ describe('regional sea', () => {
   });
   it('keeps the height variance and worst aligned horizontal compression bounded for any wind heading', () => {
     for (const seaState of ['calm', 'breeze', 'rough', 'storm'] as const) {
-      for (let heading = 0; heading < 360; heading += 15) {
+      for (const heading of [...Array.from({ length: 24 }, (_, i) => 15 * i), 143]) {
         const c = new MarineClimate({ ...sea, seaState, wind: { ...sea.wind, fromRad: (heading * Math.PI) / 180 } });
         const w = c.waves;
         let energy = 0,
@@ -70,6 +70,22 @@ describe('regional sea', () => {
         expect(Math.max(...wind) / wind.reduce((a, b) => a + b, 0)).toBeLessThan(0.35);
         expect(4 * Math.sqrt(energy)).toBeCloseTo(c.weather.significantHeightM, 8);
         expect((xx + zz + Math.hypot(xx - zz, 2 * xz)) / 2).toBeLessThanOrEqual(0.43000001);
+      }
+    }
+  });
+  it('retains the dominant swell out to a neighbouring ship 400 metres away', () => {
+    for (const seaState of ['breeze', 'rough', 'storm'] as const) {
+      const c = new MarineClimate({ ...sea, seaState });
+      for (const quality of ['low', 'medium', 'high'] as const) {
+        c.waves.footprint.set(quality, 0, 0, 12, 8, 24, 0.0015);
+        let variance = 0;
+        for (let i = 0; i < 512; i++) {
+          const azimuth = i * 2.4;
+          const h = c.waves.heightAt(400 * Math.cos(azimuth), 400 * Math.sin(azimuth), 3.17 * i);
+          variance += (h * h) / 512;
+        }
+        // Half of the prescribed significant height still remains in the resolved macro bands.
+        expect(4 * Math.sqrt(variance)).toBeGreaterThan(c.weather.significantHeightM * 0.5);
       }
     }
   });
