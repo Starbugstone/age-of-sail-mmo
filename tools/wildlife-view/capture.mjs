@@ -8,8 +8,8 @@
 //   clips    frame-stepped PNG sequences for a few of those views (assemble with ffmpeg on the host)
 //   budget   per preset: inspect() counts and animation-frame intervals with wildlife on and off
 //            (ROUNDS alternating page loads), as JSON
-//   draws    per preset: the engine's own draw-call counter for one paused frame with the wildlife
-//            meshes shown, hidden, and shown again
+//   draws    per preset: the engine's own draw-call counter for paused frames with the wildlife
+//            meshes alternately shown and hidden
 //   soak     the lab under way with the fixtures while sea, hour and preset change: scene object
 //            counts and the heap after garbage collection, start against end
 // Output goes to lab-captures/wildlife-2026-12-08/ (git-ignored). Headless Chromium renders with
@@ -277,8 +277,8 @@ if (mode === 'budget') {
 }
 
 if (mode === 'draws') {
-  // What the engine counts, against what inspect() reports. The lab is paused, so the frame is the
-  // same one each time; a layer mask hides the wildlife meshes without the renderer noticing.
+  // What the engine counts, against what inspect() reports. The lab is paused, so the animals stay
+  // where they are; a layer mask hides the wildlife meshes without the renderer noticing.
   await mkdir(OUT, { recursive: true });
   await openLab(labParams({ wildlife: 'fixture', quality: 'high', sea: 'breeze', hour: 13.5, zoom: 0.2, orbit: -140 }));
   await underWay();
@@ -294,30 +294,22 @@ if (mode === 'draws') {
         .find((n) => n.includes('@babylonjs_core_Engines_engine.js'));
       const { Engine } = await import(url);
       const meshes = Engine.LastCreatedScene.meshes.filter((m) => m.name.startsWith('wildlife'));
-      const read = async () => {
+      const count = async (mask) => {
+        for (const m of meshes) m.layerMask = mask;
         await control.nextFrames(2);
         return control.frameStats().window.drawCalls;
       };
-      // The world streams in on the wall clock, so the scene's own count climbs for a while after
-      // the page opens. Wait until it has held still before comparing.
-      let settled = await read();
-      for (let same = 0, tries = 0; same < 6 && tries < 400; tries++) {
-        await new Promise((done) => setTimeout(done, 500));
-        const next = await read();
-        same = next === settled ? same + 1 : 0;
-        settled = next;
-      }
-      const count = async (mask) => {
-        for (const m of meshes) m.layerMask = mask;
-        return read();
-      };
-      const shown = await count(0x0fffffff),
-        hidden = await count(0),
-        shownAgain = await count(0x0fffffff);
+      // The scene's own count climbs for many frames after the page opens while the world streams
+      // in, so one shown-minus-hidden pair is off by that climb. Shown, hidden, shown, hidden,
+      // shown: each hidden reading is compared with the mean of its two neighbours, which cancels
+      // a steady climb.
+      const readings = [];
+      for (let i = 0; i < 5; i++) readings.push(await count(i % 2 ? 0 : 0x0fffffff));
+      const shares = [1, 3].map((i) => (readings[i - 1] + readings[i + 1]) / 2 - readings[i]);
       const seen = control.inspect().wildlife;
       return {
-        sceneDrawCalls: { shown, hidden, shownAgain },
-        engineDrawCallsFromWildlife: shown - hidden,
+        sceneDrawCallsShownHiddenAlternating: readings,
+        engineDrawCallsFromWildlife: shares,
         reportedDrawCalls: seen.drawCalls,
         animals: seen.animals,
         meshes: meshes.filter((m) => m.isEnabled()).map((m) => `${m.name}: ${m.thinInstanceCount ?? 0}`),
