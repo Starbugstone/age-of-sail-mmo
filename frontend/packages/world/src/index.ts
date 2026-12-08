@@ -17,7 +17,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
   const base = options.assetBaseUrl + 'world/';
   const props = await createScatter(scene, field, base);
   const terrain = createTerrain(scene, field, base, props.shade);
-  const disposeHorizon = createHorizon(scene, field.region);
+  const horizon = createHorizon(scene, field.region);
   const batches = [...terrain.lods, ...props.batches.flat()];
   const { chunkSize: size } = field.region;
   // A fixed neighbourhood sorted once, nearest first when a species reaches its instance cap.
@@ -43,6 +43,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     terrainOccludes: (from, to) => field.occludes(from, to),
     spawn: field.region.spawn,
     update(ctx) {
+      horizon.update();
       props.canopy.setSway(
         ctx.wind ?? options.environment?.environment.wind,
         ctx.timeSec,
@@ -119,7 +120,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     dispose() {
       props.dispose();
       terrain.dispose();
-      disposeHorizon();
+      horizon.dispose();
     },
   };
 }

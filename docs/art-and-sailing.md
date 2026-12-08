@@ -22,6 +22,19 @@ Sea: deep marine #173E59, ocean blue #327B91, turquoise #68B4B5. Canvas/sand #E3
 
 See the [concept art gallery](concept-art/README.md) for the project's original generated visual references and mock gameplay captures. The refined wild shoreline is preferred over the earlier iteration: match the ship's painterly realism with natural limestone strata, believable vegetation scale, wet rock and depth-aware turquoise shallows; avoid cartoon terrain. The close harbour approach sets the intended visual transition into a working port, with readable quays, fortifications, small boats and docking guidance. Close, medium and far sailing views illustrate one continuous zoomable camera. All HUD labels, names, figures, distances, route lines and keys in the mock-ups are illustrative rather than final requirements. Images are visual targets, not implemented gameplay or measured rendering capability.
 
+### Look settled in the lab (2026-12-08)
+
+A review of the capture sheets against the concept art fixed these points. They are tuning defaults, like every number here; the [before and after images](provenance/ocean.md#concept-art-polish-pass-2026-12-08) show each one.
+
+- **Distant land is aerial perspective.** Far ranges are blue-violet, pale towards the waterline, and fade out with visibility. A range the weather hides is not drawn; it never shows as a fog-coloured cut-out.
+- **Sunset is amber and gold, with mauve only in the cloud shadows.** The sky light warms with the sun so shaded canvas and timber stay warm.
+- **A storm is dark all round:** charcoal cloud with slate breaks, a dark horizon, hull and sails in the gloom with lit lanterns. Foam, not sky, carries the highlights.
+- **Deep water leans teal** (deep marine #173E59 towards ocean blue #327B91). Foam is near white by day and greys under overcast. Whitecaps gather in families; an even sprinkle to the horizon reads as a pattern.
+- **Contact foam follows the sea as well as the speed.** A hull working in a seaway shows foam at the waterline when nearly stopped, widest at the bow.
+- **Wind-line hatches are chart ink, quieter than the ship, wake and route chevrons.** They print darker in the static reduced-motion mode, where they are the main moving-air cue.
+- **Canvas shows the wind strength:** nearly flat at 2 kn, about three quarters of full camber at 12 kn on a reach.
+- **The close chase view keeps the stern and waterline above the helm controls.**
+
 ### Reference touchstones (inspiration only)
 
 - Sea of Thieves: expressive ocean, sky, weather and sense of ship motion, but less exaggerated/cartoonish.

@@ -15,10 +15,13 @@ uniform vec3 sunDir, moonDir;
 uniform float day,dusk,overcast,cover;
 uniform sampler2D clouds;
 vec3 horizon(vec3 d){
-  float west=pow(max(0.,dot(d,sunDir)),10.);
-  float afterglow=smoothstep(.70,.94,dusk); vec3 daySky=mix(vec3(.57,.72,.86),vec3(.82,.56,.52),afterglow);
-  daySky=mix(daySky,vec3(1.,.69,.34),west*dusk);
-  return mix(mix(vec3(.14,.20,.29),daySky,day),mix(vec3(.10,.14,.19),vec3(.40,.46,.51),day),overcast);
+  float toSun=max(0.,dot(normalize(d.xz+vec2(1e-5)),normalize(sunDir.xz)));
+  float west=pow(toSun,10.);
+  // A broad amber band around the setting sun: the concept sunsets are gold and orange, not mauve.
+  float glow=toSun*toSun*toSun;
+  float afterglow=smoothstep(.70,.94,dusk); vec3 daySky=mix(vec3(.57,.72,.86),vec3(.86,.58,.47),afterglow);
+  daySky=mix(daySky,vec3(1.,.66,.30),min(1.,west+.5*glow)*dusk);
+  return mix(mix(vec3(.14,.20,.29),daySky,day),mix(vec3(.085,.115,.155),vec3(.30,.345,.385),day),overcast);
 }
 vec3 cloudSample(vec2 uv) {
   #ifdef REFLECTION
@@ -40,8 +43,8 @@ vec3 skyColor(vec3 d, bool reflectSky){
   vec3 zenith=mix(vec3(.023,.055,.116),mix(vec3(.135,.35,.67),vec3(.24,.29,.49),smoothstep(.72,.95,dusk)),day);
   vec3 air=mix(horizon(d),zenith,1.-exp(-elevation*11.));
   air+=day*pow(sunCos,24.)*mix(vec3(.12,.12,.08),vec3(.55,.21,.005),dusk)*(1.-veil);
-  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.35,.43,.58),vec3(.39,.30,.42),dusk),day);
-  vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.,.94,.85),vec3(1.,.70,.47),dusk),day);
+  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.35,.43,.58),vec3(.45,.29,.37),dusk),day);
+  vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.,.94,.85),vec3(1.,.66,.38),dusk),day);
   float light=clamp(mix(baked.b,baked.g,dusk)/max(.025,baked.r),0.,1.);
   vec3 cloudColor=mix(under,lit,pow(light,.42));
   cloudColor=mix(horizon(d),cloudColor,smoothstep(.005,.09,elevation)*.81+.19);
@@ -50,7 +53,8 @@ vec3 skyColor(vec3 d, bool reflectSky){
   vec3 sky=mix(air,cloudColor,cloud);
   // A second, lower shelf closes the clear patches when a front moves in.
   float shelf=cloudSample(vec2(uv.x+.39,uv.y*.73+.04)).r;
-  sky=mix(sky,mix(vec3(.105,.14,.19),vec3(.42,.46,.51),(.24+.67*(1.-shelf))*(.28+.72*day)),veil*(.68+.32*shelf));
+  // Storm concept: charcoal cloud with slate breaks, never white cumulus showing through.
+  sky=mix(sky,mix(vec3(.07,.09,.125),vec3(.30,.34,.39),(.12+.62*(1.-shelf))*(.28+.72*day)),min(1.,veil*(1.02+.13*shelf)));
   sky=mix(horizon(d),sky,smoothstep(0.,.052,elevation));
   #ifndef REFLECTION
   if(!reflectSky){
@@ -157,14 +161,16 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     light.scaleToRef(-1, key.direction);
     key.diffuse.set(0.58 + 0.42 * day, 0.72 + 0.26 * day - 0.34 * dusk, 1 - 0.1 * day - 0.51 * dusk);
     key.intensity = (0.37 + 1.15 * day) * (1 - 0.75 * storm);
-    hemi.diffuse.set(0.65 + 0.25 * day, 0.74 + 0.16 * day, 0.91);
-    hemi.groundColor.set(0.13, 0.21, 0.23);
-    hemi.intensity = (0.22 + 0.58 * day) * (1 - 0.34 * storm);
+    // At dusk the sky light itself is warm: without it the shaded canvas reads cold white.
+    hemi.diffuse.set(0.65 + 0.25 * day + 0.1 * dusk, 0.74 + 0.16 * day - 0.17 * dusk, 0.91 - 0.36 * dusk);
+    hemi.groundColor.set(0.13 + 0.07 * dusk, 0.21 - 0.03 * dusk, 0.23 - 0.04 * dusk);
+    // Under a storm deck the hull and canvas must sit in the gloom, not in daylight.
+    hemi.intensity = (0.22 + 0.58 * day) * (1 - 0.52 * storm) * (1 - 0.12 * dusk);
     scene.fogDensity = 1.53 / climate.weather.visibilityM;
     scene.fogColor.set(
-      0.14 + 0.49 * day + 0.15 * dusk - 0.27 * storm * day,
-      0.2 + 0.54 * day - 0.08 * dusk - 0.28 * storm * day,
-      0.29 + 0.52 * day - 0.25 * dusk - 0.3 * storm * day,
+      0.14 + 0.49 * day + 0.15 * dusk - 0.34 * storm * day,
+      0.2 + 0.54 * day - 0.08 * dusk - 0.4 * storm * day,
+      0.29 + 0.52 * day - 0.25 * dusk - 0.43 * storm * day,
     );
     scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
   }

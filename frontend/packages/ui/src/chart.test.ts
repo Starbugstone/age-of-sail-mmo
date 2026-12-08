@@ -1,6 +1,6 @@
 import type { ChartData } from '@aos/contracts';
 import { describe, expect, it, vi } from 'vitest';
-import { drawChart } from './chart';
+import { drawChart, placeLabels } from './chart';
 import {
   boundedChartCentre,
   canvasToWorld,
@@ -109,5 +109,36 @@ describe('chart navigation view', () => {
     [1_852, 0.2, 20],
   ])('uses the largest 1/2/5 scale increment up to a quarter of %s m', (span, nm, percent) => {
     expect(chartScale(span)).toEqual({ nm, percent });
+  });
+});
+
+describe('chart place names', () => {
+  it('leaves names that are apart on their anchors', () => {
+    const anchors = [
+      { x: 60, y: 100, width: 70 },
+      { x: 220, y: 102, width: 80 },
+      { x: 60, y: 140, width: 70 },
+    ];
+    expect(placeLabels(anchors, 12)).toEqual(anchors.map(({ x, y }) => ({ x, y })));
+  });
+
+  it('moves the later of two colliding names to a free line and keeps the result stable', () => {
+    // Cala Velastra and Capo dei Franti on a 390 px phone chart at "Fit region".
+    const anchors = [
+      { x: 180, y: 300, width: 74 },
+      { x: 232, y: 300.5, width: 86 },
+      { x: 205, y: 311, width: 60 },
+    ];
+    const spots = placeLabels(anchors, 12);
+    expect(spots[0]).toEqual({ x: 180, y: 300 });
+    for (let i = 0; i < spots.length; i++)
+      for (let j = i + 1; j < spots.length; j++) {
+        const apartX = Math.abs(spots[i]!.x - spots[j]!.x) >= (anchors[i]!.width + anchors[j]!.width) / 2;
+        const apartY = Math.abs(spots[i]!.y - spots[j]!.y) >= 12;
+        expect(apartX || apartY, `names ${i} and ${j} overlap`).toBe(true);
+      }
+    expect(spots[1]!.x).toBe(232);
+    expect(Math.abs(spots[1]!.y - 300.5)).toBeLessThanOrEqual(2 * 12 * 1.15);
+    expect(placeLabels(anchors, 12)).toEqual(spots);
   });
 });

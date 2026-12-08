@@ -58,7 +58,8 @@ export class CameraRig {
     const radius = 38 * Math.pow(650 / 38, z); // 38 m … 650 m, exponential feels linear
     // Concept art keeps the horizon in the upper fifth at every zoom: elevation ≈ 12° close to ≈ 17° far.
     const beta = 1.36 - 0.08 * z;
-    const lift = 9 + 30 * z;
+    // Close in, aim nearer the deck so the stern and waterline sit above the helm bar (concept close zoom).
+    const lift = 6.5 + 32.5 * z;
 
     this.heave += (heaveM - this.heave) * (1 - Math.exp(-dtSec / (this.reducedMotion ? 3 : 1.2)));
     const follow = 1 - Math.exp(-dtSec / 0.15);

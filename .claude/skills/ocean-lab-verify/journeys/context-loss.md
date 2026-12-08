@@ -4,8 +4,9 @@
 **Relies on:** Babylon's built-in context restore (the engine is created without
 `doNotHandleContextLost`); the lab adds no handler of its own.
 **Calibration (2026-12-07):** with `doNotHandleContextLost: true` on the lab engine, the context
-is never restored and `webgl.js` waits for ever; `webgl-probe.sh` stops it after `PROBE_TIMEOUT`
-(default 240 s) with "FAIL webgl probe gave no result" and exit 124. Passes on the real code.
+is never restored. Since 2026-12-08 `webgl.js` rejects after `PROBE_RESTORE_TIMEOUT_MS` (default
+30 000) with "WebGL context not restored within … ms"; `webgl-probe.sh` keeps `PROBE_TIMEOUT`
+(default 240 s, exit 124) as the outer guard for any other hang. Passes on the real code.
 
 | # | Action | Expected |
 | --- | --- | --- |

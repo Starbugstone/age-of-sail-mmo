@@ -4,7 +4,7 @@
   "passageSpeedFactor": { "calm": 1, "breeze": 1, "rough": 0.89, "storm": 0.71 },
   "presets": {
     "calm":   { "cloudCover": 0.29, "overcast": 0.03, "precipitation": 0, "visibilityM": 14500, "significantHeightM": 0.43, "swellToRad": 1.24, "peakPeriodSec": 5.3, "windSeaFraction": 0.18, "breaking": 0.06 },
-    "breeze": { "cloudCover": 0.56, "overcast": 0.08, "precipitation": 0, "visibilityM": 12500, "significantHeightM": 2.12, "swellToRad": 1.15, "peakPeriodSec": 6.2, "windSeaFraction": 0.43, "breaking": 0.32 },
+    "breeze": { "cloudCover": 0.47, "overcast": 0.08, "precipitation": 0, "visibilityM": 12500, "significantHeightM": 2.12, "swellToRad": 1.15, "peakPeriodSec": 6.2, "windSeaFraction": 0.43, "breaking": 0.32 },
     "rough":  { "cloudCover": 0.76, "overcast": 0.44, "precipitation": 0.08, "visibilityM": 5400, "significantHeightM": 3.2, "swellToRad": 1.02, "peakPeriodSec": 7.3, "windSeaFraction": 0.54, "breaking": 0.60 },
     "storm":  { "cloudCover": 0.97, "overcast": 0.96, "precipitation": 0.91, "visibilityM": 1500, "significantHeightM": 5.9, "swellToRad": 0.83, "peakPeriodSec": 8.2, "windSeaFraction": 0.65, "breaking": 0.94 }
   }

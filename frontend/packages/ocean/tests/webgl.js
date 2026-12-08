@@ -5,6 +5,8 @@ import { chromium } from 'playwright';
 import process from 'node:process';
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const url = process.env.LAB_URL ?? 'http://127.0.0.1:5174';
+// The lab restores 300 ms after the loss; SwiftShader on a loaded machine rebuilds in a few seconds.
+const RESTORE_TIMEOUT_MS = Number(process.env.PROBE_RESTORE_TIMEOUT_MS ?? 30_000);
 try {
   const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
   await page.goto(new URL('/@vite/client', url).href);
@@ -121,17 +123,31 @@ try {
   await page.waitForFunction(() => window.__aosLab?.ready);
   await page.evaluate(() => window.__aosLab.control.nextFrames(4));
   const before = await page.locator('#renderCanvas').screenshot();
-  await page.evaluate(async () => {
+  await page.evaluate(async (restoreTimeoutMs) => {
     const canvas = document.querySelector('#renderCanvas');
     const extension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
-    const restored = new Promise((resolve) => canvas.addEventListener('webglcontextrestored', resolve, { once: true }));
+    // A context that never comes back must fail here, not hang the probe until an outer timeout.
+    const restored = new Promise((resolve, reject) => {
+      const deadline = setTimeout(
+        () => reject(new Error(`WebGL context not restored within ${restoreTimeoutMs} ms`)),
+        restoreTimeoutMs,
+      );
+      canvas.addEventListener(
+        'webglcontextrestored',
+        () => {
+          clearTimeout(deadline);
+          resolve();
+        },
+        { once: true },
+      );
+    });
     canvas.addEventListener('webglcontextlost', () => setTimeout(() => extension.restoreContext(), 300), {
       once: true,
     });
     extension.loseContext();
     await restored;
     await window.__aosLab.control.nextFrames(12);
-  });
+  }, RESTORE_TIMEOUT_MS);
   const after = await page.locator('#renderCanvas').screenshot();
   assert.ok(after.equals(before), 'paused storm must render identically after WebGL context restoration');
   assert.deepEqual(errors, []);

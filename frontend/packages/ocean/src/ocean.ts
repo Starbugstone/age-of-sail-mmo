@@ -212,6 +212,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       for (const mat of surfaces) mat.setFloat('amplitudeSum', waves.amplitudeSum).setFloat('waveSeconds', waveSeconds);
       assist.update(ctx, wind, assistMode !== 'off' && air.speedMs > 0);
 
+      wakes.agitation = w.breaking;
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
       material
         .setVector2('windTo', wind.down)
