@@ -167,7 +167,7 @@ try {
         const fp = w.footprint;
         fp.set(q, originX, originZ, originX - 85, 37, originZ + 60, 0.0015);
         gl.uniform2f(loc('eyeOffset'), fp.eye.x, fp.eye.y);
-        gl.uniform2f(loc('bridgeLog'), fp.bridge.x, fp.bridge.y);
+        gl.uniform2f(loc('bridgeExtra'), fp.bridge.x, fp.bridge.y);
         gl.uniform4f(loc('gridLod'), fp.lod.x, fp.lod.y, fp.lod.z, fp.lod.w);
         gl.uniform1f(loc('gridEdge'), gridEdge(q));
         gl.uniform1f(loc('amplitudeSum'), w.amplitudeSum);
@@ -175,13 +175,15 @@ try {
         gl.uniform1f(loc('slopeHeadroom'), w.slopeHeadroom);
         const positions = buildGrid(q).positions;
         const axis = Array.from({ length: Math.sqrt(positions.length / 3) }, (_, i) => positions[3 * i]);
-        function axisKnots(eye, logSpan) {
+        function axisKnots(eye, extra) {
           return axis.map((u) => {
             const lo = Math.min(0, eye),
               hi = Math.max(0, eye);
             if (u <= 0) return lo + u;
             if (u >= 1) return hi + u - 1;
-            const d = 6 * Math.expm1(2 * Math.min(u, 1 - u) * logSpan);
+            const t = 2 * Math.min(u, 1 - u),
+              base = 0.5 * Math.abs(eye) - 0.875 * extra;
+            const d = t * base + extra * (t < 0.25 ? 2 * t * t : t - 0.125);
             return u < 0.5 ? lo + d : hi - d;
           });
         }

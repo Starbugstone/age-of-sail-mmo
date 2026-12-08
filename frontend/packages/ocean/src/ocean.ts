@@ -246,7 +246,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         mat
           .setVector2('gridCentre', centre)
           .setVector2('eyeOffset', fp.eye)
-          .setVector2('bridgeLog', fp.bridge)
+          .setVector2('bridgeExtra', fp.bridge)
           .setVector4('gridLod', fp.lod);
       const waveSeconds = waves.shaderTime(ctx.timeSec);
       for (const mat of surfaces)

@@ -4,7 +4,7 @@ import { waveGLSL } from './waves';
 export const surfaceUniforms = [
   'gridCentre',
   'eyeOffset',
-  'bridgeLog',
+  'bridgeExtra',
   'gridLod',
   'gridEdge',
   'waveK',

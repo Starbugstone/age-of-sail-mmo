@@ -52,8 +52,8 @@ export class SurfaceFootprint {
     this.z = z;
     this.eye.x = eyeX - x;
     this.eye.y = eyeZ - z;
-    this.bridge.x = Math.log1p(Math.abs(this.eye.x) / 12);
-    this.bridge.y = Math.log1p(Math.abs(this.eye.y) / 12);
+    this.bridge.x = (Math.max(0, 0.5 * Math.abs(this.eye.x) - edge * halfBridge) * 8) / 7;
+    this.bridge.y = (Math.max(0, 0.5 * Math.abs(this.eye.y) - edge * halfBridge) * 8) / 7;
     this.lod.x = growth;
     this.lod.y = 1 / halfBridge;
     this.lod.z = pixelAngle;
@@ -61,9 +61,11 @@ export class SurfaceFootprint {
     this.edge = edge;
   }
   private edge = 0;
-  private axisSpacing(p: number, eye: number, logSpan: number) {
+  private axisSpacing(p: number, eye: number, extra: number) {
     const d = Math.min(Math.abs(p), Math.abs(p - eye));
-    return p * (p - eye) < 0 ? (6 + d) * Math.expm1(logSpan * this.lod.y) : outerEdge(d, this.edge, this.lod.x);
+    if (p * (p - eye) >= 0) return outerEdge(d, this.edge, this.lod.x);
+    const base = 0.5 * Math.abs(eye) - 0.875 * extra;
+    return Math.max(this.edge, this.lod.y * Math.min(base + extra, Math.sqrt(base * base + 8 * extra * d)));
   }
   spacing(x: number, z: number) {
     x -= this.x;
@@ -81,19 +83,22 @@ export class SurfaceFootprint {
 }
 
 export const gridGLSL = `
-uniform vec2 gridCentre,eyeOffset,bridgeLog;
+uniform vec2 gridCentre,eyeOffset,bridgeExtra;
 uniform vec4 gridLod;
 uniform float gridEdge;
 vec2 gridPoint(vec2 uv){
   vec2 lo=min(eyeOffset,vec2(0.)), hi=max(eyeOffset,vec2(0.));
-  vec2 d=6.*(exp(2.*min(clamp(uv,0.,1.),1.-clamp(uv,0.,1.))*bridgeLog)-1.);
+  vec2 t=2.*min(clamp(uv,0.,1.),1.-clamp(uv,0.,1.));
+  vec2 base=.5*abs(eyeOffset)-.875*bridgeExtra;
+  vec2 d=t*base+bridgeExtra*mix(2.*t*t,t-.125,step(.25,t));
   return mix(lo+d,hi-d,step(.5,uv))+min(uv,0.)+max(uv-1.,0.);
 }
 float gridSpacing(vec2 p){
   if(gridEdge==0.)return 0.;
   vec2 d=min(abs(p),abs(p-eyeOffset));
   vec2 outer=max(max(vec2(gridEdge),min(d*gridLod.x,vec2(8.+2.5*gridEdge))),(d-440.)*.42);
-  vec2 inner=(6.+d)*(exp(bridgeLog*gridLod.y)-1.);
+  vec2 base=.5*abs(eyeOffset)-.875*bridgeExtra;
+  vec2 inner=max(vec2(gridEdge),gridLod.y*min(base+bridgeExtra,sqrt(base*base+8.*bridgeExtra*d)));
   vec2 edge=mix(inner,outer,step(vec2(0.),p*(p-eyeOffset)));
   float pixel=gridLod.z*length(vec3(p-eyeOffset,gridLod.w));
   return max(pixel,max(edge.x,edge.y));
