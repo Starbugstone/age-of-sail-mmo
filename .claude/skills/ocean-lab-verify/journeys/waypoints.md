@@ -14,3 +14,8 @@
 | 6 | Click projected water east of the ship, then the ship and the island with water behind it | open water picks within 15 m; the ship and island show a notice and preserve the waypoint; the notice clears after six seconds |
 
 The test uses the minimap view in `LabHud.vue` and the full chart view in `ChartPanel.vue`. Run `journeys -g "chart: pan"` for keyboard picks after zoom, Find ship and Fit region, and for pointer release without a click.
+
+Run `$S/captures.sh -g 'navigation HUD'` to check the actual canvas text and halos at 390×844, 1280×720
+and 1920×1080. The capture checks spacing between every pair of place names in Fit region and one
+step zoomed in, then checks that Fit region restores the same positions. `npm run check` also
+projects the real region through eight zoom levels and checks that panning only translates the labels.

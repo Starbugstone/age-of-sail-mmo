@@ -1,4 +1,5 @@
 import type { ChartData } from '@aos/contracts';
+import region from '@shared/data/world/lab-region/manifest.json';
 import { describe, expect, it, vi } from 'vitest';
 import { drawChart, placeLabels } from './chart';
 import {
@@ -113,32 +114,59 @@ describe('chart navigation view', () => {
 });
 
 describe('chart place names', () => {
+  const ink = { left: 36, right: 38, ascent: 9, descent: 4 };
+
   it('leaves names that are apart on their anchors', () => {
     const anchors = [
-      { x: 60, y: 100, width: 70 },
-      { x: 220, y: 102, width: 80 },
-      { x: 60, y: 140, width: 70 },
+      { x: 60, y: 100, ...ink },
+      { x: 220, y: 102, ...ink },
+      { x: 60, y: 140, ...ink },
     ];
-    expect(placeLabels(anchors, 12)).toEqual(anchors.map(({ x, y }) => ({ x, y })));
+    expect(placeLabels(anchors)).toEqual(anchors);
   });
 
-  it('moves the later of two colliding names to a free line and keeps the result stable', () => {
-    // Cala Velastra and Capo dei Franti on a 390 px phone chart at "Fit region".
-    const anchors = [
-      { x: 180, y: 300, width: 74 },
-      { x: 232, y: 300.5, width: 86 },
-      { x: 205, y: 311, width: 60 },
-    ];
-    const spots = placeLabels(anchors, 12);
-    expect(spots[0]).toEqual({ x: 180, y: 300 });
-    for (let i = 0; i < spots.length; i++)
-      for (let j = i + 1; j < spots.length; j++) {
-        const apartX = Math.abs(spots[i]!.x - spots[j]!.x) >= (anchors[i]!.width + anchors[j]!.width) / 2;
-        const apartY = Math.abs(spots[i]!.y - spots[j]!.y) >= 12;
-        expect(apartX || apartY, `names ${i} and ${j} overlap`).toBe(true);
+  it('finds space even when a cluster fills more than five lines', () => {
+    const anchors = Array.from({ length: 10 }, () => ({ x: 180, y: 300, ...ink }));
+    const labels = placeLabels(anchors);
+    expect(labels.map(({ y }) => y)).toEqual(anchors.map((_, i) => 300 + 19 * i));
+  });
+
+  it.each([
+    [390, 844, 12],
+    [1280, 720, 14],
+    [1920, 1080, 14],
+  ])('keeps the real region names apart at %i×%i throughout the zoom range', (width, height, uiFont) => {
+    // ChartPanel's square sheet at 100% interface scale. Playwright also checks the browser's real font metrics.
+    const size = Math.min(0.91 * width, height - 11.4 * uiFont, 52 * uiFont);
+    const { minX, maxX, minZ, maxZ } = region.bounds;
+    const center = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
+    const fit = Math.max(maxX - minX, maxZ - minZ) * 1.05;
+    const font = Math.max(11, size / 55);
+    const layout = (view: ChartView) =>
+      placeLabels(
+        region.places.map(({ name, pos }) => {
+          const half = name.length * font * 0.29;
+          return { ...worldToCanvas(pos, view, size, size), ...ink, left: half + 1, right: half + 3 };
+        }),
+      );
+    for (const zoom of [1 / 12, 0.16, 0.33, 0.64, 0.8, 1, 1.25, 1.5]) {
+      const view = { center, spanM: fit * zoom, rotationRad: 0 };
+      const labels = layout(view);
+      expect(layout(view)).toEqual(labels);
+      labels.forEach((a, i) => {
+        labels.slice(i + 1).forEach((b, j) => {
+          const gapX = Math.max(b.x - b.left - a.x - a.right, a.x - a.left - b.x - b.right);
+          const gapY = Math.max(b.y - b.ascent - a.y - a.descent, a.y - a.ascent - b.y - b.descent);
+          const pair = `${region.places[i]!.name} and ${region.places[i + j + 1]!.name}, zoom ${zoom}`;
+          expect(Math.max(gapX, gapY), pair).toBeGreaterThanOrEqual(6 - 1e-8);
+        });
+      });
+
+      const panned = layout({ ...view, center: panChart(view, -137, 54, size, size) });
+      for (const [i, label] of labels.entries()) {
+        expect(panned[i]!.x - label.x).toBeCloseTo(-137);
+        expect(panned[i]!.y - label.y).toBeCloseTo(54);
       }
-    expect(spots[1]!.x).toBe(232);
-    expect(Math.abs(spots[1]!.y - 300.5)).toBeLessThanOrEqual(2 * 12 * 1.15);
-    expect(placeLabels(anchors, 12)).toEqual(spots);
+    }
   });
 });
