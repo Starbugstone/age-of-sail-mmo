@@ -7,7 +7,7 @@
  * with a warning). The `window.__aosLab.control` API is strict: it throws on bad input, so a
  * broken test fails loudly instead of silently testing something else.
  */
-import { clamp, type QualityPreset, type SailPlan, type SeaStateId } from '@aos/contracts';
+import { clamp, type QualityPreset, type SailPlan, type Season, type SeaStateId } from '@aos/contracts';
 
 export const QUALITY_PRESETS: readonly QualityPreset[] = ['low', 'medium', 'high'];
 export const SEA_STATES: readonly SeaStateId[] = ['calm', 'breeze', 'rough', 'storm'];
@@ -39,6 +39,8 @@ export const GUST_MODES = ['cosmetic', 'gameplay'] as const;
 export type GustMode = (typeof GUST_MODES)[number];
 
 export interface LabStartParams {
+  wildlife?: 'off' | 'on' | 'fixture';
+  season?: Season;
   gusts?: GustMode;
   hull?: string;
   trafficLoad?: number;
@@ -93,6 +95,8 @@ const BOOLEAN: ReadonlyArray<readonly [string, KeysOfType<boolean>]> = [
   ['hud', 'hud'],
 ];
 const KNOWN = new Set([
+  'wildlife',
+  'season',
   'gusts',
   'hull',
   'quality',
@@ -121,6 +125,10 @@ export function parseLabParams(search: URLSearchParams): ParsedLabParams {
     if (value === undefined) warnings.push(`${name}="${raw}" ignored: expected ${allowed.join('|')}`);
     return value;
   };
+  const wildlife = enumParam('wildlife', ['off', 'on', 'fixture'] as const);
+  if (wildlife) params.wildlife = wildlife;
+  const season = enumParam('season', ['spring', 'summer', 'autumn', 'winter'] as const);
+  if (season) params.season = season;
   const gusts = enumParam('gusts', GUST_MODES);
   if (gusts) params.gusts = gusts;
   const hull = enumParam('hull', ['hero-merchant', 'lateen-coaster', 'three-mast-trader']);
