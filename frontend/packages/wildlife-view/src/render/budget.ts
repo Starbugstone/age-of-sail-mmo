@@ -86,7 +86,12 @@ export class DrawPlan {
     this.order[i] = i;
   }
 
-  resolve(budget: WildlifeBudget, sprayWanted: boolean): void {
+  /**
+   * `sprayWanted`: an animal in the plan throws water or casts a shadow. `distantSpray`: something
+   * too far to be an animal in the plan still shows spray (a whale's blow on the horizon), so the
+   * spray draw may stand alone when no animal is drawn.
+   */
+  resolve(budget: WildlifeBudget, sprayWanted: boolean, distantSpray = false): void {
     const { order, key, level, species, wanted, nearest, ranked, keep } = this;
     const n = this.count;
     if (n > budget.animals) {
@@ -133,7 +138,7 @@ export class DrawPlan {
     }
     // Spray and the shared impostor draw are reserved first; mesh batches fill what is left, and the
     // farthest ones fall back to impostors.
-    const spray = sprayWanted && budget.drawCalls >= 2 ? 1 : 0;
+    const spray = (sprayWanted || distantSpray) && budget.drawCalls >= 2 ? 1 : 0;
     let allowed = budget.drawCalls - spray - (impostors > 0 ? 1 : 0);
     if (meshes > allowed) allowed = Math.max(0, budget.drawCalls - spray - 1);
     const kept = Math.min(meshes, allowed);
@@ -150,8 +155,10 @@ export class DrawPlan {
     const impostorDraw = impostors + demoted > 0 ? 1 : 0;
     // A cap of zero draws nothing at all.
     if (kept + impostorDraw > budget.drawCalls) this.kept = 0;
-    this.sprayAllowed = spray === 1 && this.kept > 0;
-    this.drawCalls = this.kept === 0 ? 0 : kept + impostorDraw + spray;
+    // With no animal drawn, a distant blow is the one draw; a cap of one draw allows it too.
+    const alone = this.kept === 0 && distantSpray && budget.drawCalls >= 1;
+    this.sprayAllowed = alone || (spray === 1 && this.kept > 0);
+    this.drawCalls = (this.kept === 0 ? 0 : kept + impostorDraw) + (this.sprayAllowed ? 1 : 0);
   }
 }
 

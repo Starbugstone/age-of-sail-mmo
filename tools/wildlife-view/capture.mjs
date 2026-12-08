@@ -17,7 +17,8 @@
 //            counts and the heap after garbage collection, start against end
 // Output goes to lab-captures/wildlife-species/ (git-ignored; WILDLIFE_CAPTURE_DIR moves it).
 // Headless Chromium renders with SwiftShader: these prove looks and counts, never frame time.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
@@ -112,16 +113,24 @@ if (mode === 'sheets') {
     ['near-below', { distanceM: 2.4, aroundDeg: -35, aboveDeg: -25, column: 0, fit: true }],
     ['near-mid', { distanceM: 2.4, aroundDeg: 25, aboveDeg: 14, column: 2.5, low: true, fit: true }],
     ['near-rest', { distanceM: 2.2, aroundDeg: 20, aboveDeg: 12, column: 4, low: true, fit: true }],
-    // One close view of each column, aimed at the animal wherever its state puts it.
+    // One close view of each column, aimed at the animal wherever its state puts it. SHEET_AROUND
+    // and SHEET_ABOVE turn the camera: 90 degrees around looks at the animal head on.
     ...[0, 1, 2, 3, 4].map((column) => [
       `column-${column}`,
-      { distanceM: 2.2, aroundDeg: 14, aboveDeg: 9, column, aim: true, fit: true },
+      {
+        distanceM: 2.2,
+        aroundDeg: Number(process.env.SHEET_AROUND ?? 14),
+        aboveDeg: Number(process.env.SHEET_ABOVE ?? 9),
+        column,
+        aim: true,
+        fit: true,
+      },
     ]),
     ['far', { distanceM: 120, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
     ['speck', { distanceM: 420, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
   ];
   for (const [row, id] of species.entries()) {
-    if (filter && !id.includes(filter)) continue;
+    if (filter && !filter.split(',').some((part) => id.includes(part))) continue;
     for (const [name, view] of views.filter(([name]) => name.includes(process.env.SHEET_VIEWS ?? '')))
       for (const timeSec of (process.env.SHEET_TIMES ?? '0.31,0.47').split(',').map(Number)) {
         const stats = await page.evaluate((v) => window.__turntable.shot(v), {
@@ -274,11 +283,14 @@ if (mode === 'species') {
         return { x: p.x, y: p.y, z: p.z };
       },
       /** Renders one frame from the lab camera's position, aimed at a point, and returns it as PNG. */
-      shot(target, fovRad) {
+      shot(target, fovRad, eyeY) {
         const rig = scene.activeCamera;
         lens ??= rig.clone('wildlife-lens');
         lens.target.set(target.x, target.y, target.z);
-        lens.setPosition(rig.globalPosition.clone());
+        const eye = rig.globalPosition.clone();
+        // From the deck: the same bearing, the eye brought down to a height above the sea.
+        if (eyeY !== null) eye.y = eyeY;
+        lens.setPosition(eye);
         lens.fov = fovRad;
         lens.minZ = 1;
         lens.maxZ = rig.maxZ;
@@ -310,18 +322,33 @@ if (mode === 'species') {
     await lab('nextFrames', 3);
   }
 
-  /** One spyglass still of `target`, framed to show `radiusM` around it, with what was drawn. */
-  async function still(name, target, radiusM, notes = {}) {
+  /**
+   * One spyglass still of `target`, framed to show `radiusM` around it, with what was drawn.
+   * `eyeY` brings the eye down from the lab camera to that height above the sea. With REFERENCE set
+   * to a folder of earlier stills, the aim and the lens of the still of the same name are used
+   * again, so a before and an after are taken through the same camera.
+   */
+  async function still(name, target, radiusM, notes = {}, eyeY = null) {
     const eye = await page.evaluate(() => window.__species.camera());
+    if (eyeY !== null) eye.y = eyeY;
+    let fovRad;
+    const earlier = process.env.REFERENCE && path.join(path.resolve(process.env.REFERENCE), `${name}.json`);
+    if (earlier && existsSync(earlier)) {
+      const reference = JSON.parse(await readFile(earlier, 'utf8'));
+      target = reference.target;
+      fovRad = reference.lensFovRad;
+      notes = { ...notes, sameCameraAs: process.env.REFERENCE };
+    }
     const distance = Math.hypot(target.x - eye.x, target.y - eye.y, target.z - eye.z);
-    const fovRad = Math.min(0.8, Math.max(0.02, 2 * Math.atan((1.7 * radiusM) / distance)));
-    const png = await page.evaluate(([t, f]) => window.__species.shot(t, f), [target, fovRad]);
+    fovRad ??= Math.min(0.8, Math.max(0.02, 2 * Math.atan((1.7 * radiusM) / distance)));
+    const png = await page.evaluate(([t, f, y]) => window.__species.shot(t, f, y), [target, fovRad, eyeY]);
     await writeFile(path.join(OUT, `${name}.png`), Buffer.from(png.split(',')[1], 'base64'));
     const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
     const record = {
       name,
       cameraDistanceM: Math.round(distance),
-      lensFovRad: Number(fovRad.toFixed(3)),
+      eye: { x: Number(eye.x.toFixed(2)), y: Number(eye.y.toFixed(2)), z: Number(eye.z.toFixed(2)) },
+      lensFovRad: Number(fovRad.toFixed(4)),
       labFovRad: 0.8,
       target,
       ...notes,
@@ -470,7 +497,7 @@ if (mode === 'species') {
   }
 
   // --- The shore. Lie off it, bows to seaward, close enough for full detail.
-  if (only('shore') || only('shag') || only('heron') || only('goat') || only('seal')) {
+  if (!filter || filter.split(',').some((part) => /shore|shag|heron|goat|seal/.test(part))) {
     const depthOk = (d) =>
       page.evaluate(
         ([s, d]) => {
@@ -496,33 +523,48 @@ if (mode === 'species') {
     await writeFile(path.join(OUT, 'shore-positions.json'), JSON.stringify({ shore, ship, seen }, null, 2));
     await page.screenshot({ path: path.join(OUT, 'shore-lab-view.png') });
 
+    // Each group: name, animals, margin round them (metres) and, for a view from the deck, the
+    // eye's height above the sea. The lab camera is high above the deck and looks down on a shore.
+    const DECK_EYE_M = 6;
     const groups = [];
+    /** A close still from the lab camera, the same from the deck, and a wider one of its surroundings. */
+    const portrait = (name, animal, margin) => {
+      groups.push([name, [animal], margin]);
+      groups.push([`${name}-deck`, [animal], margin, DECK_EYE_M]);
+      groups.push([`${name}-medium`, [animal], 5 * margin]);
+      groups.push([`${name}-medium-deck`, [animal], 5 * margin, DECK_EYE_M]);
+    };
     const shags = seen['mediterranean-shag'] ?? [];
-    const perched = shags.filter((p) => p.upright > 0.6);
-    const floating = shags.filter((p) => p.upright < 0.3 && p.ground < 0 && p.y < 0.6);
+    // Perched: on land and within a bird's height of it. Floating: over water, at the surface.
+    const perched = shags.filter((p) => p.ground > 0.2 && p.y - p.ground < 1.5);
+    const floating = shags.filter((p) => p.ground < 0 && p.y < 0.6);
     if (perched.length) {
       groups.push(['shag-perched', perched, 1.2]);
-      groups.push(['shag-perched-close', [perched[0]], 1.1]);
+      portrait('shag-perched-close', perched[0], 1.1);
     }
     if (floating.length) groups.push(['shag-floating', floating, 1.5]);
     const herons = (seen['grey-heron'] ?? []).filter((p) => p.y - p.ground < 1.2);
     if (herons.length) {
       groups.push(['heron-shallows', herons, 2]);
       for (const [i, heron] of herons.entries()) groups.push([`heron-${i}`, [heron], 1.6]);
+      groups.push(['heron-0-deck', [herons[0]], 1.6, DECK_EYE_M]);
     }
     const goats = seen.goat ?? [];
     if (goats.length) {
       groups.push(['goat-herd', goats, 3]);
-      groups.push(['goat-close', [goats[0]], 1.8]);
-      if (goats[1]) groups.push(['goat-walking', [goats[1]], 1.8]);
+      portrait('goat-close', goats[0], 1.8);
+      if (goats[1]) {
+        groups.push(['goat-walking', [goats[1]], 1.8]);
+        groups.push(['goat-walking-deck', [goats[1]], 1.8, DECK_EYE_M]);
+      }
     }
     const seals = seen['monk-seal'] ?? [];
     const hauled = seals.filter((p) => p.ground > 0.2),
       swimming = seals.filter((p) => p.ground <= 0.2);
-    if (hauled.length) groups.push(['seal-hauled-out', hauled, 2.6]);
+    if (hauled.length) portrait('seal-hauled-out', hauled[0], 2.6);
     if (swimming.length) groups.push(['seal-swimming', swimming, 3]);
 
-    for (const [name, list, margin] of groups) {
+    for (const [name, list, margin, eyeY = null] of groups) {
       if (!only(name) && !only('shore')) continue;
       const c = centre(list);
       await station(ship, seawardDeg, c);
@@ -544,11 +586,13 @@ if (mode === 'species') {
         ),
       );
       const at = centre(moved.length ? moved : list);
-      await still(name, { x: at.x, y: at.y + 0.2, z: at.z }, spread(moved, at) + margin, {
-        animals: list.length,
-        levels: levels(moved),
-        groundM: moved.map((p) => Number(p.ground.toFixed(2))),
-      });
+      await still(
+        name,
+        { x: at.x, y: at.y + 0.2, z: at.z },
+        spread(moved, at) + margin,
+        { animals: list.length, levels: levels(moved), groundM: moved.map((p) => Number(p.ground.toFixed(2))) },
+        eyeY,
+      );
     }
   }
 }

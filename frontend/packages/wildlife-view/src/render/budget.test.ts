@@ -130,6 +130,33 @@ describe('wildlife budgets (review gate R6)', () => {
     expect(b.drawCalls).toBe(a.drawCalls);
   });
 
+  it('keeps the spray draw for a distant blow, alone when no animal is drawn', () => {
+    const plan = new DrawPlan(64, KINDS.length);
+    // Nothing in range: the blow of a whale too far to draw is the one draw.
+    plan.reset();
+    plan.resolve(WILDLIFE_BUDGETS.low, false, true);
+    expect(plan).toMatchObject({ kept: 0, sprayAllowed: true, drawCalls: 1 });
+    // A cap of one draw still shows it; a cap of none shows nothing.
+    plan.reset();
+    plan.resolve({ ...WILDLIFE_BUDGETS.low, drawCalls: 1 }, false, true);
+    expect(plan).toMatchObject({ sprayAllowed: true, drawCalls: 1 });
+    plan.reset();
+    plan.resolve({ ...WILDLIFE_BUDGETS.low, drawCalls: 0 }, false, true);
+    expect(plan).toMatchObject({ sprayAllowed: false, drawCalls: 0 });
+    // Without a distant blow an empty plan draws nothing, whatever the animals wanted.
+    plan.reset();
+    plan.resolve(WILDLIFE_BUDGETS.low, true);
+    expect(plan).toMatchObject({ sprayAllowed: false, drawCalls: 0 });
+    // Beside animals the blow shares the spray draw, inside the cap, though none of them asked for it.
+    for (const preset of PRESETS) {
+      offer(plan, preset);
+      plan.resolve(WILDLIFE_BUDGETS[preset], false, true);
+      expect(plan.kept).toBeGreaterThan(0);
+      expect(plan.sprayAllowed).toBe(true);
+      expect(plan.drawCalls).toBeLessThanOrEqual(WILDLIFE_BUDGETS[preset].drawCalls);
+    }
+  });
+
   it('survives tiny caps and a full candidate pool', () => {
     const plan = new DrawPlan(64, KINDS.length);
     offer(plan, 'high');

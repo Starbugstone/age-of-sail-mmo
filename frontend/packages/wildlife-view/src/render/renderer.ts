@@ -19,7 +19,16 @@ import {
   type QualityPreset,
 } from '@aos/contracts';
 import { POSE_STATES, POSE_STRIDE, REST_SURFACE, type PoseBatch, type PoseState } from '../pose';
-import { ANIM_KIND, POSE_KIND, REST_KIND, WildlifeMotionPlugin } from './animation';
+import {
+  ANIM_KIND,
+  PERCH_KIND,
+  PERCH_NORMAL_KIND,
+  POSE_KIND,
+  REST_KIND,
+  REST_NORMAL_KIND,
+  WildlifeMotionPlugin,
+  packGround,
+} from './animation';
 import { DrawPlan, LEVEL_IMPOSTOR, levelFor, type SampleBudget } from './budget';
 import { ATLAS_COLUMNS, ATLAS_ROWS, CELL_PX, cardGeometry, paintAtlas } from './impostors';
 import type { ModelData } from './model';
@@ -46,8 +55,11 @@ const SPRAY_RANGE_M = 450;
 const HALF_PI = Math.PI / 2;
 /** Whales too far to draw whose blow still shows: x, y, z, heading, slot offset each. */
 const FAR_BLOWS = 8;
-/** An animal on a slope leans with it this far and no farther, radians. */
-const MAX_LEAN_RAD = 0.6;
+/** Beyond this an animal's contact shadow is too small to see, and none is drawn. */
+const SHADOW_RANGE_M = 260;
+/** Ground this near the sea's level is awash: nothing casts a shadow on it. */
+const SHADOW_DRY_M = 0.15;
+const SHADOW_DARKNESS = 0.42;
 const fract = (x: number): number => x - Math.floor(x);
 
 /** Each animal's place in its wing or tail cycle, from the slot alone, so a flock is never in step. */
@@ -111,7 +123,7 @@ class Batch {
   }
 }
 
-function modelMesh(scene: Scene, name: string, model: ModelData, withRest: boolean): Mesh {
+function modelMesh(scene: Scene, name: string, model: ModelData, withPerch: boolean): Mesh {
   const mesh = new Mesh(name, scene);
   const data = new VertexData();
   data.positions = model.positions;
@@ -120,7 +132,12 @@ function modelMesh(scene: Scene, name: string, model: ModelData, withRest: boole
   data.indices = model.indices;
   data.applyToMesh(mesh);
   mesh.setVerticesData(ANIM_KIND, model.anim, false, 4);
-  if (withRest) mesh.setVerticesData(REST_KIND, model.rest, false, 3);
+  mesh.setVerticesData(REST_KIND, model.rest, false, 3);
+  mesh.setVerticesData(REST_NORMAL_KIND, model.restNormals, false, 3);
+  if (withPerch) {
+    mesh.setVerticesData(PERCH_KIND, model.perch, false, 3);
+    mesh.setVerticesData(PERCH_NORMAL_KIND, model.perchNormals, false, 3);
+  }
   return mesh;
 }
 
@@ -166,7 +183,7 @@ export class WildlifeRenderer {
       new WildlifeMotionPlugin(material, visual.motion, visual.params).sheen = visual.sheen;
       this.materials.push(material);
       visual.lods.forEach((model, level) => {
-        const mesh = modelMesh(scene, `wildlife ${visual.id} ${level}`, model, visual.motion !== 'swimmer');
+        const mesh = modelMesh(scene, `wildlife ${visual.id} ${level}`, model, visual.motion === 'bird');
         mesh.material = material;
         this.batches.push(new Batch(mesh, MAX_WILDLIFE_ANIMALS));
       });
@@ -218,8 +235,9 @@ export class WildlifeRenderer {
    * says which state an animal is in. Reduced motion halves those rates and lowers the beat.
    *
    * `groundAt` is the terrain height. With it, an animal drawn as a mesh that stands, walks or lies
-   * on land is set on the ground under its own feet and leans with the slope. Without it the pose's
-   * height is taken as the ground and the animal stands level.
+   * on land is set on the ground under it: a seal lies along the slope, a goat leans half as far
+   * and sets each hoof down where the ground is. Without it the pose's height is taken as the ground
+   * and the animal stands level.
    */
   draw(
     ctx: FrameContext,
@@ -260,15 +278,23 @@ export class WildlifeRenderer {
             this.farBlows[f + 2] = data[k + 2]!;
             this.farBlows[f + 3] = data[k + 3]!;
             this.farBlows[f + 4] = v * 64 + ((i + s * 17) & 63);
-            sprayWanted = true;
           }
           continue;
         }
         plan.add(v, s, i, distance, visual.priority, level);
         if (blow ? distance < blow.rangeM : visual.splashes && distance < SPRAY_RANGE_M) sprayWanted = true;
+        // The spray draw also carries the contact shadows of animals on the ground.
+        else if (level !== LEVEL_IMPOSTOR && distance < SHADOW_RANGE_M) {
+          const pose = data[k + 7]!;
+          if (
+            (pose === REST || pose === WALK || pose === GRAZE) &&
+            (visual.footing || (visual.perch && source.restSurface[i] === REST_SURFACE.perched))
+          )
+            sprayWanted = true;
+        }
       }
     }
-    plan.resolve(budget, sprayWanted);
+    plan.resolve(budget, sprayWanted, far > 0);
 
     for (let b = 0; b < this.batches.length; b++) this.batches[b]!.count = 0;
     this.impostors.count = 0;
@@ -297,16 +323,18 @@ export class WildlifeRenderer {
       const { motion, footing, blow } = visual;
       const fx = Math.sin(heading),
         fz = Math.cos(heading);
-      // Animation inputs: cycle, amount, fold (birds), arch (swimmers) or graze (walkers), and a
-      // wading bird's stride. `height` and `tilt` are the pose's, changed only for an animal on the
-      // ground, a bird on a rock and a whale's surfacing.
+      // Animation inputs: cycle, amount, the pose (birds), arch (swimmers) or graze (walkers), and a
+      // fourth: a wading bird's stride, a seal hauled out, the ground under a goat. `height` and
+      // `tilt` are the pose's, changed only for an animal on the ground, a bird on a rock and a
+      // whale's surfacing.
       let cycle = ctx.timeSec * visual.cycleHz * pace + OFFSET[own]!,
         amount = 0,
         blend = 0,
-        stride = 0,
+        fourth = 0,
         height = y,
         tilt = pitch,
         grounded = false,
+        perched = false,
         breath = -1;
       const flying = motion === 'bird' && (pose === FLY || pose === GLIDE || pose === PLUNGE);
       if (motion === 'bird') {
@@ -321,16 +349,13 @@ export class WildlifeRenderer {
           grounded = footing !== undefined;
           if (pose === WALK && footing) {
             cycle = ctx.timeSec * footing.strideHz * pace + OFFSET[own]!;
-            stride = 1;
+            fourth = 1;
           } else if (visual.perch && source.restSurface[slot] === REST_SURFACE.perched) {
-            // Upright on the rock with the wings held out to dry, each bird's a little higher or
-            // lower. A quarter cycle holds the neck in its perched pose and the wings still.
-            blend = visual.perch.fold;
-            cycle = 0.25;
-            amount = 0.6 * (OFFSET[own]! - 0.5);
-            stride = 1;
+            // The third pose: upright on the rock with the wings held out to dry, each bird's a
+            // little more or less open. The pose stands the bird up; the instance stays level.
+            blend = 2 - 0.12 * OFFSET[own]!;
+            perched = true;
             height += visual.perch.liftM * size;
-            tilt += visual.perch.pitchRad;
           }
         }
       } else if (motion === 'walker') {
@@ -357,10 +382,12 @@ export class WildlifeRenderer {
           tilt += 0.05 * Math.cos(Math.PI * breath);
         }
       } else if (footing && pose === REST) {
-        // Hauled out: lying along the rock, and now and then lifting head and hind flippers off it.
+        // Hauled out: the second pose, lying along the rock with the head up, and now and then
+        // lifting head and hind flippers farther off it.
         grounded = true;
+        fourth = 1;
         const look = fract(ctx.timeSec / 23 + OFFSET[own]!);
-        blend = -0.3 - (look < 0.25 ? 0.9 * Math.sin((Math.PI * look) / 0.25) : 0);
+        blend = look < 0.25 ? -0.6 * Math.sin((Math.PI * look) / 0.25) : 0;
       } else if (pose === SWIM) amount = 1;
       else if (pose === SURFACE) {
         amount = 0.5;
@@ -374,18 +401,27 @@ export class WildlifeRenderer {
       } else amount = 0.12;
       cycle -= Math.floor(cycle);
 
+      // The ground under the animal: its height, and how it rises ahead and to the animal's right.
+      let ground = y,
+        aheadRise = 0,
+        rightRise = 0;
       if (grounded && footing) {
-        let ground = y;
         if (groundAt && level !== LEVEL_IMPOSTOR) {
           const half = 0.5 * footing.spanM * size;
           if (half > 0) {
             const fore = groundAt(x + fx * half, z + fz * half),
               aft = groundAt(x - fx * half, z - fz * half);
             ground = 0.5 * (fore + aft);
-            tilt = Math.max(-MAX_LEAN_RAD, Math.min(MAX_LEAN_RAD, Math.atan2(fore - aft, 2 * half)));
+            aheadRise = (fore - aft) / (2 * half);
+            if (footing.legs) rightRise = (groundAt(x + fz * half, z - fx * half) - ground) / half;
+            tilt = Math.max(-footing.maxLeanRad, Math.min(footing.maxLeanRad, footing.lean * Math.atan(aheadRise)));
           } else ground = groundAt(x, z);
         }
-        height = ground + (footing.liftM * size) / Math.cos(tilt);
+        if (footing.legs) {
+          // The legs take up whatever of the slope the body does not.
+          height = ground + footing.liftM * size;
+          fourth = packGround(aheadRise, rightRise);
+        } else height = ground + (footing.liftM * size) / Math.cos(tilt);
       }
 
       if (level === LEVEL_IMPOSTOR) {
@@ -394,16 +430,28 @@ export class WildlifeRenderer {
           const beat = visual.params.motion;
           const bend = amount * (beat[3] + beat[0] * Math.sin(2 * Math.PI * cycle)) + 0.06;
           this.impostors.add(x, height, z, heading, tilt, roll, card, bend, visual.cell, 0, 0);
+        } else if (perched) {
+          // The perched bird from in front, on a card that stands up and turns to the viewer.
+          const toEye = Math.atan2(eye.x - x, eye.z - z);
+          this.impostors.add(x, height, z, toEye, HALF_PI, 0, card, 0, visual.perch!.cell, 0, 0);
         } else {
           // A side view stands in the vertical plane through the heading.
-          const cell = motion === 'bird' ? visual.restCell : visual.cell;
+          const cell = motion === 'bird' || grounded ? visual.restCell : visual.cell;
           this.impostors.add(x, height, z, heading, tilt, -HALF_PI, card, 0, cell, 0, 0);
         }
       } else {
-        this.batches[v * 2 + level]!.add(x, height, z, heading, tilt, roll, size, cycle, amount, blend, stride);
+        this.batches[v * 2 + level]!.add(x, height, z, heading, tilt, roll, size, cycle, amount, blend, fourth);
       }
 
       if (!plan.sprayAllowed) continue;
+      if (level !== LEVEL_IMPOSTOR && plan.distance[c]! < SHADOW_RANGE_M && (perched || (grounded && footing))) {
+        if (perched) this.spray.shadow(x, y, z, heading, 0.2 * size, 0.17 * size, 0, 0, SHADOW_DARKNESS);
+        else if (footing && ground > SHADOW_DRY_M) {
+          const [long, wide] = footing.shadowM;
+          this.spray.shadow(x, ground, z, heading, long * size, wide * size, aheadRise, rightRise, SHADOW_DARKNESS);
+        }
+        continue;
+      }
       const length = visual.lengthM * size;
       const seed = slot + plan.source[c]! * 31;
       if (blow) {
@@ -454,8 +502,8 @@ export class WildlifeRenderer {
       }
     }
 
-    // The plan allows spray only beside an animal it drew. A blow on the horizon stands alone.
-    const sprayOn = plan.sprayAllowed || (far > 0 && plan.kept === 0 && budget.drawCalls >= 1);
+    // A blow on the horizon: the whale is not in the plan, and the plan keeps the spray draw for it.
+    const sprayOn = plan.sprayAllowed;
     if (sprayOn) {
       for (let n = 0; n < far; n++) {
         const f = n * 5;

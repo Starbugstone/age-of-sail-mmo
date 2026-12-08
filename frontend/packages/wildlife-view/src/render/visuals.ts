@@ -6,10 +6,10 @@ import type { WildlifeLodKind as AnimalKind } from '@aos/contracts';
 import type { MotionClass, MotionParams } from './animation';
 import { GULL, SHEARWATER, buildBird, type BirdSpec } from './birds';
 import { DOLPHIN_FLUKE_Z, DOLPHIN_LENGTH_M, DOLPHIN_LODS, buildDolphin } from './dolphin';
-import { GOAT_LENGTH_M, GOAT_LODS, GOAT_STANDS_M, buildGoat } from './goat';
+import { GOAT_HIP_Y, GOAT_LEG_M, GOAT_LENGTH_M, GOAT_LODS, GOAT_STANDS_M, GOAT_STRIDE_M, buildGoat } from './goat';
 import type { AtlasCell } from './impostors';
 import type { ModelData } from './model';
-import { HERON, HERON_STANDS_M, SHAG, SHAG_PERCH_FOLD, SHAG_PERCH_LIFT_M, SHAG_PERCH_RAD } from './shorebirds';
+import { HERON, HERON_STANDS_M, SHAG } from './shorebirds';
 import {
   FIN_WHALE,
   SEAL,
@@ -22,24 +22,29 @@ import {
   buildSwimmer,
 } from './swimmers';
 
-/** A bird that perches upright on a rock with its wings held out. */
+/** A bird that perches upright on a rock with its wings held out: the model's third pose. */
 export interface Perch {
-  /** The body's angle from level, radians. */
-  readonly pitchRad: number;
-  /** The origin's height above the rock. */
+  /** The origin's height above the rock: the third pose's lowest point touches it. */
   readonly liftM: number;
-  /** How far the wings are folded: the mix the model's perched neck was built from. */
-  readonly fold: number;
+  /** Atlas cell of the perched bird seen from in front. */
+  readonly cell: number;
 }
 
 /** An animal that stands, walks or lies on the ground. */
 export interface Footing {
   /** The origin's height above the ground. */
   readonly liftM: number;
-  /** Distance between the fore and the hind support, metres: the animal leans with the slope between them. */
+  /** Distance between the fore and the hind support, metres: the slope is measured between them. */
   readonly spanM: number;
+  /** How much of that slope the body takes (1 lies along it, 0.5 leans half as far), and the most it leans, radians. */
+  readonly lean: number;
+  readonly maxLeanRad: number;
+  /** Legs make up the rest: each hoof is set on the ground under its own hip. */
+  readonly legs: boolean;
   /** Strides per second at a walk. */
   readonly strideHz: number;
+  /** The contact shadow under it: half its length and half its width, metres. */
+  readonly shadowM: readonly [number, number];
 }
 
 /** A whale's surfacing: it rises, blows and rolls under again on the renderer's clock. */
@@ -110,10 +115,16 @@ export function buildCatalogue(): Catalogue {
     priority: number,
     params: MotionParams,
     cycleHz: number,
-    extra: Pick<SpeciesVisual, 'perch' | 'footing'> = {},
+    footing?: Footing,
   ): SpeciesVisual => {
     const lods = [buildBird(spec, 0), buildBird(spec, 1)] as const;
     const cardSizeM = 2 * spec.stations[spec.stations.length - 1]!.x;
+    let perch: Perch | undefined;
+    if (spec.perch) {
+      let lowest = 0;
+      for (let i = 1; i < lods[0].perch.length; i += 3) lowest = Math.min(lowest, lods[0].perch[i]!);
+      perch = { liftM: -lowest, cell: cell(lods[0], 'front-perch', cardSizeM) };
+    }
     return {
       id,
       kind: 'bird',
@@ -128,7 +139,8 @@ export function buildCatalogue(): Catalogue {
       restCell: cell(lods[0], 'side-rest', cardSizeM),
       sheen: 0,
       splashes: false,
-      ...extra,
+      perch,
+      footing,
     };
   };
 
@@ -143,6 +155,8 @@ export function buildCatalogue(): Catalogue {
   ): SpeciesVisual => {
     const cardSizeM = lengthM + 0.2;
     const side = cell(lods[0], 'side', cardSizeM);
+    // An animal that hauls out has a second pose, and a card of it.
+    const rest = extra.footing ? cell(lods[0], 'side-rest', cardSizeM) : side;
     return {
       id,
       kind: 'swimmer',
@@ -154,7 +168,7 @@ export function buildCatalogue(): Catalogue {
       lengthM,
       cardSizeM,
       cell: side,
-      restCell: side,
+      restCell: rest,
       sheen,
       ...extra,
     };
@@ -199,35 +213,51 @@ export function buildCatalogue(): Catalogue {
         },
       },
     ),
-    // The seal sweeps from side to side and lies with head and hind flippers raised.
+    // The seal sweeps from side to side. Hauled out it lies along the rock, whatever its slope.
     swimmer(
       'monk-seal',
       [buildSwimmer(SEAL, 0), buildSwimmer(SEAL, 1)],
       SEAL_LENGTH_M,
       { shape: [SEAL_LENGTH_M, 2.2, -1.0, 1], motion: [0.05, 0, 0.1, 0] },
       1.1,
-      0.2,
-      { splashes: false, footing: { liftM: SEAL_LIES_M, spanM: 1.3, strideHz: 0 } },
+      0.12,
+      {
+        splashes: false,
+        footing: {
+          liftM: SEAL_LIES_M,
+          spanM: 1.3,
+          lean: 1,
+          maxLeanRad: 0.6,
+          legs: false,
+          strideHz: 0,
+          shadowM: [1.25, 0.42],
+        },
+      },
     ),
     // Gull: deep, loose beats with a flexing hand. Shearwater: shallow, stiff beats between glides.
     bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 3.1),
     bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 4.2),
     // Shag: quick, shallow beats low over the water; it floats with its back awash.
-    bird('mediterranean-shag', SHAG, 1, birdParams(SHAG, 0.45, 0.15, 0.3, 0), 5, {
-      perch: { pitchRad: SHAG_PERCH_RAD, liftM: SHAG_PERCH_LIFT_M, fold: SHAG_PERCH_FOLD },
-    }),
-    // Heron: slow, deep beats on arched wings.
+    bird('mediterranean-shag', SHAG, 1, birdParams(SHAG, 0.45, 0.15, 0.3, 0), 5),
+    // Heron: slow, deep beats on arched wings. It stands level on its long legs.
     bird('grey-heron', HERON, 1, birdParams(HERON, 0.5, 0.3, 0.5, 0.12), 2.2, {
-      footing: { liftM: HERON_STANDS_M, spanM: 0, strideHz: 0.7 },
+      liftM: HERON_STANDS_M,
+      spanM: 0,
+      lean: 0,
+      maxLeanRad: 0,
+      legs: false,
+      strideHz: 0.7,
+      shadowM: [0.2, 0.13],
     }),
     {
       id: 'goat',
-      kind: 'bird',
+      kind: 'land',
       motion: 'walker',
       priority: 1,
       lods: goatLods,
-      // Motion: how far the trunk rises in a stride and how far a grazing head works, metres.
-      params: { shape: [0, 0, 0, 0], motion: [0.012, 0.02, 0, 0] },
+      // Shape: stride, leg length and the hips' height, for the legs. Motion: how far the trunk
+      // rises in a stride and how far a grazing head works, metres.
+      params: { shape: [GOAT_STRIDE_M, GOAT_LEG_M, GOAT_HIP_Y, 0], motion: [0.012, 0.02, 0, 0] },
       cycleHz: 1.5,
       lengthM: GOAT_LENGTH_M,
       cardSizeM: goatCard,
@@ -235,7 +265,16 @@ export function buildCatalogue(): Catalogue {
       restCell: goatCell,
       sheen: 0,
       splashes: false,
-      footing: { liftM: GOAT_STANDS_M, spanM: 0.57, strideHz: 1.5 },
+      // A goat keeps its back nearer level than the hill: half the slope and no more than 0.25 rad.
+      footing: {
+        liftM: GOAT_STANDS_M,
+        spanM: 0.57,
+        lean: 0.5,
+        maxLeanRad: 0.25,
+        legs: true,
+        strideHz: 1.5,
+        shadowM: [0.52, 0.24],
+      },
     },
   ];
   return { species, cells };

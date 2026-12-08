@@ -5,7 +5,9 @@
  *
  * The origin is the middle of the barrel; the hooves are `GOAT_STANDS_M` below it.
  * Animation weights per vertex: x = how far the point swings in a walk (metres; diagonal legs share
- * a sign, the body is 0), y = 1 on the head, which nods while the animal grazes.
+ * a sign, the body is 0), y = 1 on the head, which nods while the animal grazes, z and w = on a leg,
+ * how far its hip is ahead and to the right of the origin, so the shader can hang the leg plumb and
+ * set its hoof on sloping ground.
  * The second pose lowers the neck and head to the ground.
  */
 import { ModelBuilder, mixRgb, smooth, type ModelData, type Rgb, type Section, type TubePoint } from './model';
@@ -18,7 +20,11 @@ const BELL: Rgb = [0.5, 0.4, 0.2];
 
 export const GOAT_STANDS_M = 0.55;
 export const GOAT_LENGTH_M = 1.17;
-const STRIDE_M = 0.1;
+/** A hoof swings this far each way at a walk. */
+export const GOAT_STRIDE_M = 0.1;
+/** The hips' height above the origin (they are below it), and the leg's length from there to the hoof. */
+export const GOAT_HIP_Y = -0.1;
+export const GOAT_LEG_M = GOAT_STANDS_M + GOAT_HIP_Y;
 
 const BARREL: readonly Section[] = [
   { z: 0.42, rx: 0, top: 0, bottom: 0, cy: 0.02 },
@@ -132,7 +138,7 @@ export function buildGoat(lod: GoatLod): ModelData {
       // Diagonal legs move together.
       const pair = side > 0 === fore ? -1 : 1;
       const path = [
-        at(-0.1, z, fore ? 0.05 : 0.06, x),
+        at(GOAT_HIP_Y, z, fore ? 0.05 : 0.06, x),
         at(-0.33, z + (fore ? 0.012 : -0.035), 0.028, x),
         at(-GOAT_STANDS_M, z, 0.024, x),
       ];
@@ -142,7 +148,7 @@ export function buildGoat(lod: GoatLod): ModelData {
         keep.map((i) => path[i]!),
         lod.legSides,
         (i) => mixRgb(COAT, DARK, keep[i]! / 2),
-        (i) => [pair * STRIDE_M * weight[keep[i]!]!, 0, 0, 0],
+        (i) => [pair * GOAT_STRIDE_M * weight[keep[i]!]!, 0, z, x],
       );
     }
   }
