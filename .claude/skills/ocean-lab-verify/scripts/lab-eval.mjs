@@ -37,9 +37,28 @@ try {
     return fn(s, c);
   }, body);
   console.log(JSON.stringify(result, null, 2));
-  if (process.env.SHOT) {
+  if (process.env.FRAMES) {
+    // Deterministic frames: the clock must be paused; each frame is one fixed step plus one render.
+    const frames = Number(process.env.FRAMES);
+    const dir = `lab-captures/media/${process.env.SHOT || 'frames'}`;
+    if (!(frames >= 1 && frames <= 1800)) throw new Error('FRAMES must be 1..1800');
+    if (!(await page.evaluate(() => window.__aosLab.control.isPaused()))) {
+      throw new Error('FRAMES needs a paused clock: add paused=1 to the query');
+    }
+    await mkdir(dir, { recursive: true });
+    for (let i = 1; i <= frames; i++) {
+      await page.evaluate(async () => {
+        const c = window.__aosLab.control;
+        c.step(1 / 30);
+        await c.nextFrames(1);
+      });
+      await page.screenshot({ path: `${dir}/${String(i).padStart(4, '0')}.png`, timeout: 180_000 });
+    }
+    console.error(`${frames} frames in frontend/${dir}/`);
+  } else if (process.env.SHOT) {
     await mkdir('lab-captures/eval', { recursive: true });
-    await page.screenshot({ path: `lab-captures/eval/${process.env.SHOT}.png` });
+    // At load average 30+ a Medium/High SwiftShader frame can keep Playwright's 30 s default busy.
+    await page.screenshot({ path: `lab-captures/eval/${process.env.SHOT}.png`, timeout: 180_000 });
     console.error(`screenshot frontend/lab-captures/eval/${process.env.SHOT}.png`);
   }
 } catch (e) {
