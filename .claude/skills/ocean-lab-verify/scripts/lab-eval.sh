@@ -11,12 +11,14 @@
 # Env: VIEWPORT=1280x720 (default 1600x900), SHOT=<name> (frontend/lab-captures/eval/<name>.png),
 #      REDUCED_MOTION=1 (emulate the OS preference), DPR=2 (device pixel ratio),
 #      FRAMES=<n> (after <js>: n × (step(1/30) + one render + screenshot) into
-#      frontend/lab-captures/media/<SHOT>/0001.png...; needs paused=1; media.sh encodes them).
+#      frontend/lab-captures/media/<SHOT>/0001.png...; needs paused=1; media.sh encodes them),
+#      TABS=<1..4> (open that many tabs, all ready before <js> runs in each; prints {tab1, tab2...}),
+#      RELOAD=1 (then reload every tab and run <js> again: {tab1Reloaded...}).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
-[ $# -ge 1 ] || { sed -n '2,14p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,16p' "$SCRIPTS/lab-eval.sh" >&2; exit 2; }
 if [ ! -f .docker/.env ] || [ -z "$("${DC[@]}" --profile lab ps -q --status running ocean-lab 2>/dev/null)" ]; then
-  "$(dirname "${BASH_SOURCE[0]}")/lab-up.sh" >&2
+  "$SCRIPTS/lab-up.sh" >&2
 fi
 exec "${DC[@]}" --profile lab --profile e2e run --rm --no-deps -T \
-  -e VIEWPORT -e SHOT -e REDUCED_MOTION -e FRAMES -e DPR e2e \
+  -e VIEWPORT -e SHOT -e REDUCED_MOTION -e FRAMES -e DPR -e TABS -e RELOAD e2e \
   node /app/.claude/skills/ocean-lab-verify/scripts/lab-eval.mjs "$@" 2> >(grep -vE '^ Container ' >&2)
