@@ -89,8 +89,8 @@
 <path d="M878 410H762" class="a"/>
 <text x="820" y="429" class="s halo" text-anchor="middle">60 s elapsed</text>
 <path d="M760 150C900 150 1000 190 1000 288" class="a"/>
-<text x="870" y="178" class="s halo">forecast unsafe</text>
-<text x="870" y="193" class="i halo">(from Direct: heading side first)</text>
+<text x="778" y="124" class="s">forecast unsafe</text>
+<text x="778" y="138" class="i">(from Direct: heading side first)</text>
 
 <!-- S4 Arrived -->
 <rect x="40" y="560" width="250" height="86" rx="14" class="st"/>
@@ -99,8 +99,8 @@
 <text x="56" y="618" class="s">set; the ship coasts on.</text>
 <text x="56" y="636" class="i">→ Manual helm</text>
 <path d="M440 450C440 520 330 590 292 595" class="a"/>
-<text x="350" y="505" class="s halo">distance &lt; 60 m</text>
-<text x="350" y="520" class="i halo">from any steering state</text>
+<text x="454" y="480" class="s">distance &lt; 60 m</text>
+<text x="454" y="494" class="i">from any steering state</text>
 <path d="M40 603H27V150H38" class="a"/>
 
 <!-- S5 Unreachable -->
@@ -110,12 +110,12 @@
 <text x="836" y="603" class="s">Sails furled; “Waypoint unreachable.</text>
 <text x="836" y="618" class="s">Sails furled.” for 6 s; waypoint cleared.</text>
 <text x="836" y="634" class="i">→ Manual helm</text>
-<path d="M700 450C700 520 760 580 818 596" class="a"/>
+<path d="M720 450C720 520 900 490 900 558" class="a"/>
 <path d="M1000 450V558" class="a"/>
 <text x="474" y="560" class="h2">To Unreachable, from any steering state, when:</text>
 <text x="474" y="578" class="s">• the waypoint footprint has less than 0.25 m</text>
-<text x="474" y="593" class="s">  under the keel with squat, or lies within half</text>
-<text x="474" y="608" class="s">  a hull length of the chart edge;</text>
+<text x="483" y="593" class="s">under the keel with squat, or lies within half</text>
+<text x="483" y="608" class="s">a hull length of the chart edge;</text>
 <text x="474" y="623" class="s">• no 5 m gain in distance for 1800 s (2 × 900 s);</text>
 <text x="474" y="638" class="s">• neither escape tack has a clear forecast.</text>
 
