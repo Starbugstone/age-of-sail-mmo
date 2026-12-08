@@ -267,6 +267,149 @@ Log lines name the species and bearing in text, with no colour coding. Journal a
 
 Animals are part of the painting, not its subject. They are true to scale (a gull's wingspan is 1.4 m, a dolphin 2.2 m long, a fin whale 20 m) and never enlarged for readability. Motion, splashes and birds against the sky make them readable. Use muted natural colours, the same fog, light and aerial perspective as the world props, believable silhouettes, period-plausible domestic animals (belled goats, no modern tags), and no cartoon faces or human poses. Models are original Blender work in `assets/blender/wildlife/`. References are the team's own photographs or public-domain natural-history plates, used for reference and never traced. Each asset is recorded in a new `docs/provenance/wildlife.md` with author, tool, references and licence. No copied commercial assets or styles.
 
+### 9.7 Asset contract for Blender wildlife models
+
+The close-up models are scripted Blender work in `assets/blender/wildlife/`, exported as glb with one shared painted atlas, as the ships are. This section is the contract between that build and the renderer in `frontend/packages/wildlife-view/src/render/`. All numbers are tuning defaults.
+
+The renderer draws each species as thin instances and blends poses per instance in the vertex shader. So everything an animal needs is per-vertex data in one mesh. There are no skeletons, no glTF animations and no morph-target playback at run time. The loader reads the file's shape keys once and turns them into vertex attributes.
+
+**Files**
+
+- The build writes one `frontend/apps/ocean-lab/public/assets/wildlife/<species-id>.glb` per species and one shared `wildlife.png` beside them.
+- Species ids are the ones in `shared/data/wildlife/species.json`: `yellow-legged-gull`, `scopolis-shearwater`, `mediterranean-shag`, `grey-heron`, `bottlenose-dolphin`, `monk-seal`, `fin-whale`, `goat`.
+- Until a file arrives, and if it fails to load or breaks this contract, the renderer keeps its procedural mesh for that species.
+- A glb is binary glTF 2.0 with one buffer. No Draco, meshopt or quantization extensions, no skins, no animations, no cameras or lights. Materials and embedded images are ignored, so embed none.
+
+**Units, axes and scale**
+
+- Metres, life size, scale 1, all transforms applied. Every mesh and joint node sits at the scene root with no rotation and no scale.
+- In the glb: +Y is up, +Z is forward (bill, beak, muzzle) and +X is the animal's left. In Blender that is Z up, facing −Y, left on +X, exported with "+Y Up".
+- The loader mirrors X into the renderer's left-handed frame, so left stays left. A fin whale's pale right lower jaw can be painted on the right.
+
+| Species | Length, nose to tail tip | Other | Bound |
+| --- | --- | --- | --- |
+| Yellow-legged gull | 0.58 m | wingspan 1.40 m | 0.80 m |
+| Scopoli's shearwater | 0.50 m | wingspan 1.18 m | 0.70 m |
+| Mediterranean shag | 0.72 m | wingspan 1.00 m | 0.65 m |
+| Grey heron | | wingspan 1.85 m, 0.90 m tall standing | 1.05 m |
+| Bottlenose dolphin | 2.22 m | | 1.25 m |
+| Mediterranean monk seal | 2.42 m | | 1.35 m |
+| Fin whale | 20.1 m | | 10.5 m |
+| Goat | 1.17 m | 0.70 m at the shoulder | 1.20 m |
+
+Sizes are held within 3%. The bound is a radius: every vertex of every pose lies within that distance of the origin. The renderer culls and sizes impostor cards by it. Each `POSITION` accessor also carries its `min` and `max`, as glTF requires.
+
+**Origin**
+
+The origin is the point motion places. It depends on the pose, and each pose is modelled around its own:
+
+| Pose | Origin |
+| --- | --- |
+| Flying (base pose of every bird) | Centre of mass: on the midline, at mid-height of the trunk, between the wing roots |
+| Swimming (base pose of the dolphin, seal and whale) | On the midline, on the body's long axis, halfway between the nose and the tail tip |
+| Floating (`rest` of the gull, shearwater and shag) | On the water: y = 0 is the waterline, and x = z = 0 is under the middle of the body |
+| Standing, walking, perched or hauled out (the goat's base pose, `rest` of the heron and the seal, `perch` of the shag) | On the ground: y = 0 is the ground, and x = z = 0 is midway between the feet, or under the middle of the belly for the seal |
+
+In a pose on the ground nothing is below y = 0, and the feet, the shag's tail tip or the seal's belly touch it.
+
+**Levels of detail**
+
+Each level is one mesh object named `<species-id>.<level>`, with one primitive: `yellow-legged-gull.lod0c`, `yellow-legged-gull.lod0`, `yellow-legged-gull.lod1`, and so on for each species.
+
+| Level | Name | Needed | Used |
+| --- | --- | --- | --- |
+| Close | `lod0c` | Yes | Within a near band the renderer chooses per preset |
+| Full | `lod0` | Optional | Out to the full-mesh distance in §9.2 |
+| Simplified | `lod1` | Optional | Out to the simplified distance in §9.2 |
+| Impostor | none | No | The renderer repaints its impostor atlas from `lod0c` |
+
+Where an optional level is missing, the procedural mesh of that level stays. A full and a simplified level made by the same script keep the shape and colour from changing as an animal crosses a distance band, so they are wanted, but they can follow the close level.
+
+| Triangle cap | `lod0c` | `lod0` | `lod1` |
+| --- | --- | --- | --- |
+| Gull, shearwater, shag | 1,500 | 300 | 100 |
+| Grey heron | 2,000 | 300 | 100 |
+| Bottlenose dolphin | 3,000 | 800 | 270 |
+| Monk seal | 3,000 | 800 | 270 |
+| Goat | 3,000 | 600 | 200 |
+| Fin whale | 8,000 | 2,500 | 830 |
+
+A level has no more vertices in the file than triangles, so keep UV seams and hard edges few. Every level of a species has the same poses, weights and joints. The draw-call caps stay at 6, 12 and 20: the renderer's draw plan decides which levels are drawn.
+
+**Vertex data**
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `POSITION`, `NORMAL` | float vec3 | The base pose |
+| `TEXCOORD_0` | float vec2 | Into `wildlife.png`, in glTF's convention |
+| `_WILD_WING` | float, 0 to 1 | Birds: 1 on a wing, 0 on the body. A blend across the shoulder is allowed |
+| `_WILD_TIP` | float, 0 to 1 | Birds: 0 inside the wrist, 1 on the hand. Swimmers: 0 on the tail stock, 1 on the flukes or hind flippers |
+| `_WILD_LEG` | float, 0 to 1 | Heron and goat: 0 on the body, and on a leg the fraction of the way from the hip down to the sole |
+| `_WILD_HEAD` | float, 0 to 1 | Goat: 1 on the head, graded down the neck to 0 at the shoulders |
+
+- The four weights are four separate custom float attributes on the point domain, exported with the exporter's "Attributes" option. One that is missing counts as 0. They are not packed in the file: the loader packs them, with the joints, into the shader's one `wildAnim` vector.
+- Indices are 16-bit. There is no `COLOR_0`, tangent, second UV set or skin.
+
+**Poses**
+
+The cycles are procedural and need no shape keys. The shader beats the wings about the shoulder and the wrist, runs a wave down a swimmer's body, pitches the flukes, arches a leap, and swings and fits the legs. It uses the weights and joints for that. A held pose is a shape key:
+
+| Species | Base pose (Basis) | `rest` | `perch` |
+| --- | --- | --- | --- |
+| Gull, shearwater | Gliding, wings spread | Floating, wings folded | none |
+| Mediterranean shag | Flying, neck out | Floating low, wings folded, neck up | Upright on a rock: S-neck, wings half open and hanging, tail on the rock |
+| Grey heron | Flying, neck drawn back, legs trailing | Standing, neck raised | none |
+| Bottlenose dolphin, fin whale | Swimming, body straight | none | none |
+| Monk seal | Swimming, body straight | Hauled out on its belly, head raised, fore flippers spread | none |
+| Goat | Standing square | Grazing, muzzle at the ground | none |
+
+- Shape keys are relative to Basis, named exactly `rest` and `perch`, and exported with their normals ("Shape Key Normals" on, tangents off). Sparse accessors are read.
+- Order: Basis, then `rest`, then `perch`. In the glb that makes `rest` morph target 0 and `perch` morph target 1, on every level, and the mesh's `extras.targetNames` lists them in that order. The loader finds a pose by name and rejects a file whose order differs.
+- Every shape key is exported at value 0.
+- Each pose brings its own normals this way, so an animal is lit as it is posed.
+- Two keys are the limit for now. WebGL 2 guarantees 16 vertex attributes, and the base pose, the UV, the weights, two poses with normals and the instance data use 13. A third key fits if a species needs one. A fourth does not.
+- What the procedural cycles need from the base pose:
+  - Birds: wings straight out along X and near level, so that turning them about a fore-and-aft axis through the shoulder is the beat.
+  - Swimmers: the spine straight along Z, with an edge loop at least every 6% of the length aft of mid-body.
+  - Goat and heron (standing): legs plumb under the hips, with an edge loop at the hip.
+
+**Joints**
+
+A joint is an empty at the scene root named `<species-id>.joint.<name>`, with a translation only. Left and right mirror each other, so give the left one (x > 0) where there is a pair.
+
+| Species | Joints |
+| --- | --- |
+| Every bird | `shoulder`, `wrist`: the left wing's, in the base pose |
+| Dolphin, seal, whale | `fluke`: where the flukes or hind flippers hinge on the tail stock |
+| Fin whale | `blowhole` |
+| Goat | `hip.fl`, `hip.fr`, `hip.hl`, `hip.hr`: the top of each leg, fore and hind, left and right |
+
+**Atlas**
+
+- `wildlife.png`: 1024 × 1024, 8-bit sRGB, RGB, shared by every species and level. Paint at 2048 × 2048 and ship the half-size copy. A larger or compressed copy can replace it later without touching a model, because UVs do not change.
+- Each species has one rectangle, and every level of it unwraps inside that rectangle. Pixels at 1024 × 1024, origin at the top left, as x, y, width, height:
+
+| Species | Rectangle |
+| --- | --- |
+| Fin whale | 0, 0, 1024, 160 |
+| Bottlenose dolphin | 0, 160, 384, 192 |
+| Mediterranean monk seal | 384, 160, 384, 192 |
+| Goat | 768, 160, 256, 192 |
+| Yellow-legged gull | 0, 352, 256, 192 |
+| Scopoli's shearwater | 256, 352, 256, 192 |
+| Mediterranean shag | 512, 352, 256, 192 |
+| Grey heron | 768, 352, 256, 192 |
+| Reserved for the rest of the roster | 0, 544, 1024, 480 |
+
+- How the islands lie inside a rectangle is the modeller's choice. That gives a gull about 5 mm a texel and the whale about 2 cm, against 13 mm a pixel for an animal 15 m from the lab camera.
+- Colour as the animal looks in full light: the scene has no tone mapping. No painted sunlight or cast shadow. Soft painted occlusion under wings and between legs is welcome. Brushwork in the manner of the ships' atlas.
+- Opaque only: no alpha cut-outs. Leave a 4-pixel gutter of edge colour around every island for the mipmaps.
+- KTX2 is not available yet. The repository has no encoder, and Babylon fetches its KTX2 decoder from a CDN by default, which shared hosting rules out until the decoder is hosted with the game. It is a later swap that changes no UV.
+
+**Checks**
+
+The loader validates each file against this section and falls back to the procedural mesh on any failure. A unit test reads every shipped glb in Node and checks sizes, triangle caps, attributes, pose names, joints, that the grounded poses touch y = 0, that UVs are inside the atlas and that normals are unit length. Provenance for each model goes in [docs/provenance/wildlife.md](provenance/wildlife.md), as text.
+
 ## 10. Implementation slices
 
 W1–W3 have no art and can start at any time. The maintainer approved building wildlife now. Add one species at a time and judge the art against the concepts. HUD log integration waits until the current lab HUD work has merged.
