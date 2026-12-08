@@ -73,6 +73,20 @@ describe('regional sea', () => {
       }
     }
   });
+  it('removes aliased wind-wave harmonics while their longer fundamental still moves the far mesh', () => {
+    const w = new MarineClimate(sea).waves;
+    const i = 10; // 43 m wind wave.
+    w.a.fill(0);
+    w.a[3 * i] = 1;
+    w.updateSamplingWeights();
+    w.footprint.set('high', 0, 0, 12, 8, 24, 0.0015);
+    w.k[4 * i + 3] = 0;
+    expect(w.heightAt(0, 0, 0)).toBeCloseTo(windElevation(0, 1), 8);
+    w.k[4 * i + 3] = -400 * w.k[4 * i]!;
+    expect(w.heightAt(400, 0, 0)).toBeCloseTo(0, 8);
+    w.k[4 * i + 3] = Math.PI / 2 - 400 * w.k[4 * i]!;
+    expect(w.heightAt(400, 0, 0)).toBeGreaterThan(0.2);
+  });
   it('retains the dominant swell out to a neighbouring ship 400 metres away', () => {
     for (const seaState of ['breeze', 'rough', 'storm'] as const) {
       const c = new MarineClimate({ ...sea, seaState });

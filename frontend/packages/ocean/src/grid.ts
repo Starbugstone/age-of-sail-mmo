@@ -8,7 +8,7 @@ const densities = {
 
 // Hold an intermediate resolution across the sailing area before expanding to the horizon.
 function outerEdge(distance: number, edge: number, growth: number) {
-  return Math.max(edge, Math.min(distance * growth, 10 + 1.5 * edge), (distance - 440) * 0.6);
+  return Math.max(edge, Math.min(distance * growth, 7.1 + edge), (distance - 440) * 0.6);
 }
 
 // Only skip bridge vertices if even the longest remaining edge is at most the hull patch spacing.
@@ -108,7 +108,7 @@ vec2 gridPoint(vec2 uv){
 float gridSpacing(vec2 p){
   if(gridEdge==0.)return 0.;
   vec2 d=min(abs(p),abs(p-eyeOffset));
-  vec2 outer=max(max(vec2(gridEdge),min(d*gridLod.x,vec2(10.+1.5*gridEdge))),(d-440.)*.6);
+  vec2 outer=max(max(vec2(gridEdge),min(d*gridLod.x,vec2(7.1+gridEdge))),(d-440.)*.6);
   vec2 base=.5*abs(eyeOffset)-.875*bridgeExtra;
   vec2 inner=max(vec2(gridEdge),gridLod.y*min(base+bridgeExtra,sqrt(base*base+8.*bridgeExtra*d)));
   vec2 edge=mix(inner,outer,step(vec2(0.),p*(p-eyeOffset)));

@@ -8,8 +8,16 @@ import { type PhaseAtlas, phaseGLSL, shoaling } from './dispersion';
 const peak = 0.29,
   lean = 0.24;
 const normalise = 1 / Math.sqrt(1 + (peak * peak + lean * lean) / 4);
-export const windElevation = (s: number, c: number) => normalise * (s + peak * (s * s - 0.5) - lean * s * c);
-const windTangent = (s: number, c: number) => normalise * (c + 2 * peak * s * c - lean * (c * c - s * s));
+const fundamentalFade = [0.65, 1.55] as const;
+const harmonicFade = [0.55, 1.35] as const;
+function resolvedBand(radians: number, [start, end]: readonly [number, number]) {
+  const u = Math.min(1, Math.max(0, (radians - start) / (end - start)));
+  return 1 - u * u * (3 - 2 * u);
+}
+export const windElevation = (s: number, c: number, harmonic = 1) =>
+  normalise * (s + harmonic * (peak * (s * s - 0.5) - lean * s * c));
+const windTangent = (s: number, c: number, harmonic: number) =>
+  normalise * (c + harmonic * (2 * peak * s * c - lean * (c * c - s * s)));
 export const WAVE_COUNT = definition.bands.length;
 // Two past crest passages, backtracked by the drift of spent foam at the surface.
 const foamLag = definition.bands.map(({ lengthM }) => {
@@ -48,7 +56,8 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
       scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
     }
     // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
-    float resolved=1.-smoothstep(.82,2.25,localK*spacing);
+    float edgePhase=localK*spacing;
+    float resolved=1.-smoothstep(${fundamentalFade.join(',')},edgePhase);
     float slope=a.x*scale*localK;
     missingVariance+=.5*slope*slope*(1.-resolved*resolved);
     if(resolved<=0.)continue;
@@ -56,8 +65,9 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     float theta=(i<4?phases[i%4]:0.)+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
     float y=s, tangent=c;
     if(i>=4){
-      y=${normalise}*(s+${peak}*(s*s-.5)-${lean}*s*c);
-      tangent=${normalise}*(c+${2 * peak}*s*c-${lean}*(c*c-s*s));
+      float harmonic=1.-smoothstep(${harmonicFade.join(',')},2.*edgePhase);
+      y=${normalise}*(s+harmonic*(${peak}*(s*s-.5)-${lean}*s*c));
+      tangent=${normalise}*(c+harmonic*(${2 * peak}*s*c-${lean}*(c*c-s*s)));
     }
     offset += vec3(a.y*c,a.x*y,a.z*c);
     vec3 derivative=vec3(-a.y*s,a.x*tangent,-a.z*s);
@@ -236,11 +246,10 @@ export class Spectrum implements WaveSampler {
         const limit = this.slopeLimit[i]!;
         const k2 = gx * gx + gz * gz;
         let scale = breaker * breaker * k2 > limit * limit ? limit / Math.sqrt(k2) : breaker;
-        if (spacing > 0) {
-          const u = Math.min(1, Math.max(0, (Math.sqrt(k2) * spacing - 0.82) / 1.43));
-          scale *= 1 - u * u * (3 - 2 * u);
-        }
+        const edgePhase = spacing > 0 ? Math.sqrt(k2) * spacing : 0;
+        if (edgePhase > fundamentalFade[0]) scale *= resolvedBand(edgePhase, fundamentalFade);
         if (scale === 0) continue;
+        const harmonic = i >= 4 && 2 * edgePhase > harmonicFade[0] ? resolvedBand(2 * edgePhase, harmonicFade) : 1;
         const theta = this.phases[i]! + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;
         const cos = Math.cos(theta),
           sin = Math.sin(theta);
@@ -248,13 +257,13 @@ export class Spectrum implements WaveSampler {
           s = scale * sin;
         rx += ax * c;
         rz += az * c;
-        height += amp * scale * (i < 4 ? sin : windElevation(sin, cos));
+        height += amp * scale * (i < 4 ? sin : windElevation(sin, cos, harmonic));
         xx -= ax * s * gx;
         xz -= ax * s * gz;
         zx -= az * s * gx;
         zz -= az * s * gz;
         if (withNormal) {
-          const tangent = amp * scale * (i < 4 ? cos : windTangent(sin, cos));
+          const tangent = amp * scale * (i < 4 ? cos : windTangent(sin, cos, harmonic));
           xy += tangent * gx;
           zy += tangent * gz;
         }
