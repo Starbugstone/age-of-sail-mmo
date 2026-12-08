@@ -38,23 +38,24 @@ varying vec2 brush;
 varying float opacity, tint;
 
 vec3 windPath(float s, vec3 origin, vec2 downwind, float size, float amplitude, float seed, float curl) {
-  float body = mix(s, min(s, .57), curl);
-  float wave = 6.2831853 * (mix(2.40, 2.64, seed) * body + seed);
-  float taper = 1. - curl * smoothstep(.39, .57, body);
+  float body = mix(s, min(s, .74), curl);
+  float wave = 6.2831853 * (mix(1.77, 2., seed) * body + seed);
+  float taper = 1. - curl * smoothstep(.59, .74, body);
   float along = (body - .5) * size;
-  float sway = taper * .70 * amplitude * sin(wave + .4);
-  float rise = amplitude * (taper * .85 * sin(wave) + (2. * seed - 1.) * (body - .5) * .28);
+  float sway = taper * .76 * amplitude * sin(wave + .85);
+  float rise = amplitude * (taper * .57 * sin(wave) + (2. * seed - 1.) * (body - .5) * .28);
 
   // Match the spine's tangent before rolling into the shrinking, rising spiral.
   // A 25° crosswind tilt keeps the opening visible from downwind.
-  float turn = clamp((s - .57) / .43, 0., 1.);
-  float angle = mix(4.65, 5.28, seed) * turn * turn * (2. - turn);
-  float radius = amplitude * mix(1.46, 1.13, turn);
+  float turn = clamp((s - .74) / .26, 0., 1.);
+  float angle = mix(3.84, 4.52, seed) * turn * turn * (2. - turn);
+  float radius = amplitude * mix(.68, .24, turn);
+  float advance = .26 * turn / (1. + 7. * turn);
   float roll = radius * sin(angle);
-  along += curl * (.43 * size * turn / (1. + 7. * turn) + .90631 * roll);
+  along += curl * (size * advance + .90631 * roll);
   sway += curl * .42262 * roll * sign(seed - .5);
-  rise += curl * (radius * (1. - cos(angle)) + 1.55 * amplitude * turn * turn
-    + amplitude * (2. * seed - 1.) * .28 * .43 * turn / (1. + 7. * turn));
+  rise += curl * (radius * (1. - cos(angle)) + .35 * amplitude * turn * turn
+    + amplitude * (2. * seed - 1.) * .28 * advance);
 
   vec2 lateral = vec2(-downwind.y, downwind.x);
   vec2 p = origin.xz + downwind * along + lateral * sway;
@@ -77,11 +78,12 @@ void main() {
   float size = timing.x;
   float phase = timing.y;
   float u = position.x;
-  // The brush travels over a fixed path about 1.5 times the length of the visible stroke.
-  float progress = phase * 1.67;
+  // The brush slides along the path. On a curled path it fades while the spine is still attached.
+  float progress = .09 + phase * 1.67;
   float head = mix(min(progress, 1.), 1., trailStatic);
-  float tail = mix(max(progress - .67, 0.), .23, trailStatic);
-  float s = mix(tail, head, u);
+  float tail = mix(mix(.42, .32, shape.y) * smoothstep(.27, .97, phase), 0., trailStatic);
+  // Spread the opaque part of a still brush over more of its spine.
+  float s = mix(tail, head, mix(u, u * u, .8 * trailStatic));
   vec3 p = windPath(s, origin, downwind, size, shape.x, seed, shape.y);
   vec4 clip = viewProjection * vec4(p, 1.);
 
@@ -205,8 +207,9 @@ function outsideFrustum(trail: Trail, matrix: Matrix, p: Vector3, bounds: Bounds
 // Sample the same centreline as the vertex shader. Ignore the nearly transparent tips for framing,
 // and keep the conservative full-path bound above for recycling world-space anchors.
 function projectBrush(trail: Trail, matrix: Matrix, p: Vector3, bounds: Bounds, phase: number, still: boolean): number {
-  const progress = 1.67 * phase;
-  const tail = still ? 0.23 : Math.max(progress - 0.67, 0);
+  const progress = 0.09 + 1.67 * phase;
+  const retraction = clamp((phase - 0.27) / 0.7, 0, 1);
+  const tail = still ? 0 : (trail.curl ? 0.32 : 0.42) * retraction * retraction * (3 - 2 * retraction);
   const head = still ? 1 : Math.min(progress, 1);
   const window = head - tail;
   const { centre, downwind, size, seed, curl } = trail;
@@ -221,23 +224,23 @@ function projectBrush(trail: Trail, matrix: Matrix, p: Vector3, bounds: Bounds, 
   let inkHigh = -Infinity;
   for (let sample = 0; sample <= 12; sample++) {
     const u = 0.14 + (0.85 * sample) / 12;
-    const s = tail + window * u;
-    const body = curl ? Math.min(s, 0.57) : s;
-    const wave = 2 * Math.PI * ((2.4 + 0.24 * seed) * body + seed);
-    const fade = clamp((body - 0.39) / 0.18, 0, 1);
+    const s = tail + window * (still ? u * (0.2 + 0.8 * u) : u);
+    const body = curl ? Math.min(s, 0.74) : s;
+    const wave = 2 * Math.PI * ((1.77 + 0.23 * seed) * body + seed);
+    const fade = clamp((body - 0.59) / 0.15, 0, 1);
     const taper = curl ? 1 - fade * fade * (3 - 2 * fade) : 1;
     let along = (body - 0.5) * size;
-    let sway = taper * 0.7 * amplitude * Math.sin(wave + 0.4);
-    let rise = amplitude * (taper * 0.85 * Math.sin(wave) + slope * (body - 0.5));
-    if (curl && s > 0.57) {
-      const turn = (s - 0.57) / 0.43;
-      const angle = (4.65 + 0.63 * seed) * turn * turn * (2 - turn);
-      const radius = amplitude * (1.46 - 0.33 * turn);
-      const advance = (0.43 * turn) / (1 + 7 * turn);
+    let sway = taper * 0.76 * amplitude * Math.sin(wave + 0.85);
+    let rise = amplitude * (taper * 0.57 * Math.sin(wave) + slope * (body - 0.5));
+    if (curl && s > 0.74) {
+      const turn = (s - 0.74) / 0.26;
+      const angle = (3.84 + 0.68 * seed) * turn * turn * (2 - turn);
+      const radius = amplitude * (0.68 - 0.44 * turn);
+      const advance = (0.26 * turn) / (1 + 7 * turn);
       const roll = radius * Math.sin(angle);
       along += size * advance + 0.90631 * roll;
       sway += 0.42262 * roll * Math.sign(seed - 0.5);
-      rise += radius * (1 - Math.cos(angle)) + amplitude * (1.55 * turn * turn + slope * advance);
+      rise += radius * (1 - Math.cos(angle)) + amplitude * (0.35 * turn * turn + slope * advance);
     }
     p.set(
       centre.x + downwind.x * along - downwind.y * sway,

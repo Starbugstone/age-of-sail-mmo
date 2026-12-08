@@ -41,6 +41,7 @@ it.each(['animated', 'static'] as const)('keeps %s wind trails in world space du
         const offset = index * 16;
         return {
           id: data[offset + 3],
+          seed: data[offset + 9],
           phase: data[offset + 1]!,
           direction: [data[offset + 8], data[offset + 10]],
           x: data[offset + 12]!,
@@ -54,7 +55,8 @@ it.each(['animated', 'static'] as const)('keeps %s wind trails in world space du
     camera.alpha += 0.35;
     const after = update(100.1, mode === 'static' ? 0 : Math.PI / 2);
     const retained = after.flatMap((next) => {
-      const first = before.find((row) => row.id === next.id);
+      // The tint identifies a pool slot. A different seed means the off-screen slot was reborn.
+      const first = before.find((row) => row.id === next.id && row.seed === next.seed);
       if (!first || (mode === 'animated' && next.phase <= first.phase)) return [];
       return [{ first, next }];
     });
