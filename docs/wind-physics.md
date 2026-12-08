@@ -260,9 +260,11 @@ Proposed for the MMO are PHP parity fixtures and server-approved revision transi
 
 ## 11. HUD and chart cues
 
-The compass shows wind FROM bearing, effective Beaufort force, heading, speed, point of sail and sail plan. The HUD labels deviations above ×1.025 as “Gust” and below ×0.975 as “Lull”. “In irons” persists for one degree beyond the sector edge while bearing away. With sails set near the edge, “Luffing” starts below 0.16 fill and clears at 0.28. The gale/reef cue enters above 12.5 m/s and clears below 11.5 m/s. Diagnostics report true wind bearing and speed, apparent speed and signed angle from the bow, and the gust multiplier. [Captured gale cue and diagnostics](provenance/captures/gust-diagnostics.webp)
+The compass shows wind FROM bearing, effective Beaufort force, heading, speed, point of sail and sail plan. The HUD labels deviations above ×1.025 as “Gust” and below ×0.975 as “Lull”. “In irons” persists for one degree beyond the sector edge while bearing away. The tracker takes port or starboard tack from the sign of the true wind angle. It holds the previous tack in irons and within 3° of dead downwind, where small heading changes could flip the label. With sails set near the sector edge, “Luffing” starts below 0.16 fill and clears at 0.28.
 
-Wind lines start enabled on a first visit. The Help toggle dismisses them and stores that dismissal locally when storage is available. Re-enabling them in Help affects the current visit. Reduced motion selects static lines. The app supplies these modes to the ocean renderer via its optional assist hook. The chart and chevrons continue to show direct bearing. Charted tack legs and a weather-aware ETA remain proposed.
+The gale/reef cue enters above 12.5 m/s and clears below 11.5 m/s. It reads mean wind in the default cosmetic gust mode and effective wind in gameplay gust mode. Switching modes evaluates the new source against the entry threshold. Diagnostics still display the gusted true wind, apparent speed and signed angle from the bow, and the gust multiplier. [Captured gale cue and diagnostics](provenance/captures/gust-diagnostics.webp)
+
+Wind lines start enabled on a first visit. The Help toggle dismisses them and stores that dismissal locally when storage is available. Re-enabling them in Help affects the current visit. Reduced motion selects static lines. The renderer draws 144 chart hatches in one instanced draw. Strokes grow, spread out and gain contrast with camera distance so they read against whitecaps at tactical zoom and stay quiet in the close chase view. The chart and chevrons continue to show direct bearing. Charted tack legs and a weather-aware ETA remain proposed.
 
 ## 12. Multiplayer contract and hosting
 
@@ -283,7 +285,7 @@ This is a contract example, not a deployed API endpoint. Display equivalent is w
 
 ## 13. Numerical and gameplay acceptance matrix
 
-Existing source tests: [model.test.ts](../frontend/packages/sailing-model/src/model.test.ts), [autopilot.test.ts](../frontend/apps/ocean-lab/src/autopilot.test.ts), [math.test.ts](../frontend/packages/contracts/src/math.test.ts). The [gust and recovery tests](../frontend/packages/sailing-model/src/gusts.test.ts), [route and cue tests](../frontend/apps/ocean-lab/src/tackPlanner.test.ts), and [wind journeys](../frontend/e2e/journeys-wind.spec.ts) cover the implemented wind decisions. [Trial settings and measurements](provenance/wind-trials.json) include the oracle’s steering and arrival assumptions. Use tolerance appropriate for floating-point evaluation; compare fixed-step states, not rendered transforms.
+Existing source tests: [model.test.ts](../frontend/packages/sailing-model/src/model.test.ts), [autopilot.test.ts](../frontend/apps/ocean-lab/src/autopilot.test.ts), [math.test.ts](../frontend/packages/contracts/src/math.test.ts). The [gust and recovery tests](../frontend/packages/sailing-model/src/gusts.test.ts), [route tests](../frontend/apps/ocean-lab/src/tackPlanner.test.ts), [cue tests](../frontend/apps/ocean-lab/src/windCues.test.ts) and [wind journeys](../frontend/e2e/journeys-wind.spec.ts) cover the implemented wind decisions. [Trial settings and measurements](provenance/wind-trials.json) include the oracle’s steering and arrival assumptions. Use tolerance appropriate for floating-point evaluation; compare fixed-step states, not rendered transforms.
 
 | Fixture | Expected result |
 | --- | --- |

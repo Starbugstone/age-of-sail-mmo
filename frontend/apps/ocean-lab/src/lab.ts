@@ -9,6 +9,7 @@ import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import {
+  angleDelta,
   clamp,
   msToKnots,
   type Bounds2,
@@ -33,7 +34,6 @@ import {
   currentDraft,
   effectiveWind,
   stepShip,
-  trueWindAngle,
   shallowest,
   windHeel,
 } from '@aos/sailing-model';
@@ -46,6 +46,7 @@ import { CameraRig } from './cameraRig';
 import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats';
 import { bindWaterClick, HelmKeyboard } from './input';
 import { inspectShipVisual, type LabInspection } from './inspect';
+import { currentTack } from './navigationPresentation';
 import { hasHudModal, type LabState } from './state';
 import { createLabWildlife } from './wildlife';
 import { TrafficFleet } from './traffic';
@@ -429,6 +430,8 @@ export async function startLab(
   const refreshHud = (): void => {
     const motion = sim.current();
     const wind = visualWind();
+    const meanWind = environment.environment.wind;
+    const windAngle = angleDelta(motion.headingRad, wind.fromRad);
     const apparent = apparentWind(wind, motion.headingRad, motion.speedMs);
     state.windReadings = {
       trueMs: wind.speedMs,
@@ -438,8 +441,8 @@ export async function startLab(
     };
     state.windCues = windCues(
       state.windCues,
-      wind.speedMs,
-      trueWindAngle(motion.headingRad, wind),
+      { mode: state.gusts, meanMs: meanWind.speedMs, effectiveMs: wind.speedMs },
+      Math.abs(windAngle),
       state.noGoHalfAngleRad,
       motion.sailFill,
       helm.sails,
@@ -454,6 +457,7 @@ export async function startLab(
     state.ship.clearanceM = motion.clearanceM ?? null;
     state.lastContact = lastContact;
     state.ship.waypoint = waypoint;
+    state.ship.tack = meanWind.speedMs > 0 ? currentTack(state.ship.tack, windAngle, state.windCues.irons) : null;
     state.ship.autopilot = autopilotInfo;
     state.ship.elevationAhead = world.query.elevationAt(
       motion.pos.x + Math.sin(motion.headingRad) * 80,
@@ -613,6 +617,7 @@ export async function startLab(
     resetShip() {
       sim.reset(spawnState());
       helm.sails = 'reefed';
+      state.ship.tack = null;
       clearContacts();
       buoyancy.reset();
       ocean.resetWakes();
