@@ -289,6 +289,16 @@ describe('impostor atlas', () => {
   it('is deterministic', () => {
     expect(paintAtlas(buildCatalogue().cells)).toEqual(pixels);
   });
+
+  it('repaints one cell in place and leaves the others as they were', () => {
+    // What loading a species' model does: its card is painted again, and nobody else's.
+    const cells = [...catalogue.cells];
+    const gull = visual('yellow-legged-gull');
+    cells[gull.cell] = { ...cells[gull.cell]!, model: visual('grey-heron').lods[0] };
+    const inPlace = paintAtlas(cells, Uint8Array.from(pixels), [gull.cell]);
+    expect(inPlace).toEqual(paintAtlas(cells));
+    expect(inPlace).not.toEqual(pixels);
+  });
 });
 
 describe('pose transform', () => {

@@ -167,7 +167,9 @@ export function createTurntable(canvas: HTMLCanvasElement, assets?: AssetSource)
     /** Waits for the files, and says which species loaded and why any was refused. */
     async loaded() {
       await loading?.done;
-      return renderer.assets;
+      // The sheet draws no frames while it waits: take every step now.
+      while (renderer.adoptStep());
+      return { ...renderer.assets, adoption: renderer.adoption };
     },
     /** Renders one frame of the sheet from `view` and returns what the renderer drew. */
     async shot(view: TurntableView) {

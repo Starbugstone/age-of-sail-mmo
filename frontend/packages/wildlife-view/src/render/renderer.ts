@@ -3,9 +3,10 @@
  * batch and one spray pool. Every buffer is allocated at construction for the largest preset, so a
  * frame only writes numbers and a quality change only swaps the budget.
  *
- * A species starts with its procedural meshes. When its Blender-built file arrives (`adoptAsset`,
+ * A species starts with its procedural meshes. When its Blender-built file arrives (`queueAsset`,
  * docs/wildlife.md §9.7) the file's levels take their places and the species gains a close level.
- * That allocates once, when the file loads, never in a frame.
+ * That allocates in the few frames that take a loading step, one step a frame, and in no frame
+ * after them.
  */
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
@@ -33,7 +34,7 @@ import {
   WildlifeMotionPlugin,
   packGround,
 } from './animation';
-import { ASSET_LEVELS, readSpeciesAsset, tintFromAtlas } from './asset';
+import { ASSET_LEVELS, readSpeciesAsset, tintFromAtlas, type SpeciesAsset } from './asset';
 import {
   CLOSE_RANGE_M,
   DrawPlan,
@@ -47,7 +48,7 @@ import { ATLAS_COLUMNS, ATLAS_ROWS, CELL_PX, cardGeometry, paintAtlas, type Atla
 import type { ModelData } from './model';
 import { BURST_BLOW, BURST_SPLASH, BURST_SPOUT, SprayPool } from './spray';
 import { writePoseMatrix } from './transform';
-import { PAINT_GAIN, buildCatalogue, type Blow, type SpeciesVisual } from './visuals';
+import { PAINT_GAIN, PAINT_SHEEN, buildCatalogue, type Blow, type SpeciesVisual } from './visuals';
 
 const state = (name: PoseState): number => POSE_STATES.indexOf(name);
 const SWIM = state('swim'),
@@ -176,6 +177,34 @@ export interface AssetStatus {
   readonly failed: string[];
 }
 
+/**
+ * What loading has cost the frames it was spread over: steps taken, the longest of them and their
+ * sum, in milliseconds of this thread. GPU work a step causes later is not in it.
+ */
+export interface AdoptionCost {
+  steps: number;
+  worstMs: number;
+  totalMs: number;
+  /** Which step was the longest: `atlas`, `read <species id>`, a species id (its meshes) or `cards`. */
+  worstStep: string;
+  /** The steps that read and checked a file, which are the long ones: the longest and their sum. */
+  readWorstMs: number;
+  readTotalMs: number;
+}
+
+/** A file that has arrived, waiting for the frame that reads it. */
+interface Arrived {
+  /** The species' index in the catalogue. */
+  readonly v: number;
+  readonly bytes: ArrayBuffer | Uint8Array;
+}
+
+/** A file that has been read and checked, waiting for the frame that makes its meshes. */
+interface Ready {
+  readonly v: number;
+  readonly asset: SpeciesAsset;
+}
+
 export class WildlifeRenderer {
   readonly stats: RenderStats = {
     animals: 0,
@@ -187,6 +216,18 @@ export class WildlifeRenderer {
     close: 0,
   };
   readonly assets: AssetStatus = { loaded: [], failed: [] };
+  readonly adoption: AdoptionCost = {
+    steps: 0,
+    worstMs: 0,
+    totalMs: 0,
+    worstStep: '',
+    readWorstMs: 0,
+    readTotalMs: 0,
+  };
+  /** What has arrived and waits its turn: `draw` takes one a frame. */
+  private readonly waiting: (Arrived | Ready | 'atlas')[] = [];
+  /** A loaded model's impostor cards still show the procedural mesh. */
+  private cardsStale = false;
   readonly species: readonly SpeciesVisual[];
   private budget: WildlifeBudget;
   private close: (typeof CLOSE_RANGE_M)[QualityPreset];
@@ -197,11 +238,17 @@ export class WildlifeRenderer {
   private readonly closeReady: Uint8Array;
   /** The painted atlas the files' UVs point into, and its pixels for tinting impostor cards. */
   private paint: RawTexture | undefined;
-  private paintPixels: ArrayLike<number> = [];
+  private paintPixels: Uint8Array | Uint8ClampedArray | undefined;
   private paintWidth = 0;
   private paintHeight = 0;
+  /** The texture in `paint` was made from `paintPixels`. */
+  private paintBound = false;
+  /** Species with a file waiting or in use: a second file for one is refused. */
+  private readonly claimed: Uint8Array;
   private readonly painted: (StandardMaterial | undefined)[] = [];
   private readonly cells: AtlasCell[];
+  /** The impostor atlas as painted: a loaded species' cells are repainted in place. */
+  private readonly cardPixels: Uint8Array;
   /** Where each species' blow leaves the head, metres ahead of the origin. */
   private readonly blowAheadM: Float32Array;
   private disposed = false;
@@ -222,8 +269,10 @@ export class WildlifeRenderer {
     const catalogue = buildCatalogue();
     this.species = catalogue.species;
     this.cells = [...catalogue.cells];
+    this.cardPixels = paintAtlas(this.cells);
     this.plan = new DrawPlan(CANDIDATES, this.species.length);
     this.closeReady = new Uint8Array(this.species.length);
+    this.claimed = new Uint8Array(this.species.length);
     this.blowAheadM = Float32Array.from(this.species, (visual) => visual.blow?.aheadM ?? 0);
     this.species.forEach((visual, s) => {
       this.index.set(visual.id, s);
@@ -240,7 +289,7 @@ export class WildlifeRenderer {
     });
 
     this.atlas = RawTexture.CreateRGBATexture(
-      paintAtlas(this.cells),
+      this.cardPixels,
       ATLAS_COLUMNS * CELL_PX,
       ATLAS_ROWS * CELL_PX,
       scene,
@@ -281,15 +330,109 @@ export class WildlifeRenderer {
   }
 
   /**
+   * Hands over a file that has arrived, to be adopted by later frames. Reading and adopting all
+   * eight models and the atlas at once is a visible hitch, and files from a warm cache do arrive at
+   * once. So arriving costs nothing, and `draw` takes one step a frame: the atlas; then for each
+   * species one frame to read its file and one to make its meshes; then one upload of the impostor
+   * cards for all of them. Order is kept: the atlas goes first.
+   */
+  queueAtlas(pixels: Uint8Array | Uint8ClampedArray, width: number, height: number): void {
+    if (this.disposed) return;
+    // The pixels are kept now, so files that follow can be read against them; the texture waits for a frame.
+    this.keepPaint(pixels, width, height);
+    this.waiting.push('atlas');
+  }
+
+  /**
+   * Keeps a file for the frames that will read it and make its meshes. A file for no species, one
+   * that comes before the atlas and a second file for a species are refused here; a file that breaks
+   * the contract is refused by the frame that reads it.
+   */
+  queueAsset(id: string, bytes: ArrayBuffer | Uint8Array): void {
+    if (this.disposed) return;
+    const v = this.admit(id);
+    if (typeof v === 'number') this.waiting.push({ v, bytes });
+  }
+
+  /** Nothing is waiting for a frame: every file handed over has been adopted or refused. */
+  get settled(): boolean {
+    return this.waiting.length === 0 && !this.cardsStale;
+  }
+
+  /**
+   * Takes one step of loading, if any is waiting, and says whether it did. `draw` calls it once a
+   * frame; a caller that draws no frames while it waits (the turntable, a test) calls it until it
+   * returns false.
+   */
+  adoptStep(): boolean {
+    const { waiting, adoption } = this;
+    const next = waiting[0];
+    if (!next && !this.cardsStale) return false;
+    const started = performance.now();
+    let step: string;
+    if (!next) {
+      step = 'cards';
+      this.repaintCards();
+    } else if (next === 'atlas') {
+      step = 'atlas';
+      waiting.shift();
+      this.bindPaint();
+    } else if ('bytes' in next) {
+      // The file is read in this frame and takes the same place in the queue for the next one.
+      step = `read ${this.species[next.v]?.id ?? ''}`;
+      const ready = this.read(next.v, next.bytes);
+      if (ready) waiting[0] = ready;
+      else waiting.shift();
+    } else {
+      step = this.species[next.v]?.id ?? '';
+      waiting.shift();
+      this.build(next, false);
+    }
+    const took = performance.now() - started;
+    adoption.steps++;
+    adoption.totalMs += took;
+    if (took > adoption.worstMs) {
+      adoption.worstMs = took;
+      adoption.worstStep = step;
+    }
+    if (next && next !== 'atlas' && 'bytes' in next) {
+      adoption.readTotalMs += took;
+      adoption.readWorstMs = Math.max(adoption.readWorstMs, took);
+    }
+    return true;
+  }
+
+  /** Sends the impostor cards as they are now painted. A loaded species' cells were repainted with its meshes. */
+  private repaintCards(): void {
+    this.cardsStale = false;
+    if (!this.disposed) this.atlas.update(this.cardPixels);
+  }
+
+  /**
    * The painted atlas every file's UVs point into: RGBA rows from the top, as an image decodes.
    * It must arrive before the first file.
    */
   adoptAtlas(pixels: Uint8Array | Uint8ClampedArray, width: number, height: number): void {
     if (this.disposed) return;
+    this.keepPaint(pixels, width, height);
+    this.bindPaint();
+  }
+
+  private keepPaint(pixels: Uint8Array | Uint8ClampedArray, width: number, height: number): void {
+    this.paintPixels = pixels;
+    this.paintWidth = width;
+    this.paintHeight = height;
+    this.paintBound = false;
+  }
+
+  /** Makes the texture from the pixels last kept, if that has not been done. */
+  private bindPaint(): void {
+    if (this.disposed || this.paintBound || !this.paintPixels) return;
+    const pixels = this.paintPixels;
     const texture = RawTexture.CreateRGBATexture(
       new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength),
-      width,
-      height,
+      this.paintWidth,
+      this.paintHeight,
       this.scene,
       true,
       false,
@@ -300,9 +443,7 @@ export class WildlifeRenderer {
     for (const material of this.painted) if (material) material.diffuseTexture = texture;
     this.paint?.dispose();
     this.paint = texture;
-    this.paintPixels = pixels;
-    this.paintWidth = width;
-    this.paintHeight = height;
+    this.paintBound = true;
   }
 
   /**
@@ -312,28 +453,73 @@ export class WildlifeRenderer {
    */
   adoptAsset(id: string, bytes: ArrayBuffer | Uint8Array): string | undefined {
     if (this.disposed) return undefined;
+    const before = this.assets.failed.length;
+    const v = this.admit(id);
+    const ready = typeof v === 'number' ? this.read(v, bytes) : undefined;
+    if (!ready) return this.assets.failed[before];
+    this.build(ready, true);
+    return undefined;
+  }
+
+  /** Claims a species for a file that has arrived: its index, or the reason the file is refused. */
+  private admit(id: string): number | string {
     const v = this.index.get(id);
-    const visual = v === undefined ? undefined : this.species[v];
-    if (v === undefined || !visual) return this.refuse(id, 'no such species');
-    if (!this.paint) return this.refuse(id, 'the painted atlas has not loaded');
-    if (this.closeReady[v]) return this.refuse(id, 'already loaded');
+    if (v === undefined) return this.refuse(id, 'no such species');
+    if (!this.paintPixels) return this.refuse(id, 'the painted atlas has not loaded');
+    if (this.claimed[v]) return this.refuse(id, 'already loaded');
+    this.claimed[v] = 1;
+    return v;
+  }
+
+  /**
+   * Reads a file against its species' rules and paints its vertices from the atlas. A file that
+   * breaks the contract is refused with the reason, and its species is free to take another.
+   */
+  private read(v: number, bytes: ArrayBuffer | Uint8Array): Ready | undefined {
+    const visual = this.species[v];
+    const pixels = this.paintPixels;
+    if (!visual || !pixels) return undefined;
     let asset;
     try {
       asset = readSpeciesAsset(bytes, visual.asset, visual.params.shape);
     } catch (error) {
-      return this.refuse(id, error instanceof Error ? error.message : String(error));
+      this.claimed[v] = 0;
+      this.refuse(visual.id, error instanceof Error ? error.message : String(error));
+      return undefined;
     }
+    const gain = PAINT_GAIN[visual.id] ?? 1;
+    for (const model of asset.levels) if (model) tintFromAtlas(model, pixels, this.paintWidth, this.paintHeight, gain);
+    return { v, asset };
+  }
+
+  /**
+   * Makes a read file's material and meshes, brings its close level into use and repaints the
+   * species' impostor cells from the close model. With `repaint` false the cards are not sent to
+   * the GPU yet, so several files share one upload.
+   */
+  private build({ v, asset }: Ready, repaint: boolean): void {
+    const visual = this.species[v];
+    if (this.disposed || !visual) return;
+    this.bindPaint();
+    const { id } = visual;
+    // The cards at range are painted from the model that is seen up close: this species' cells only.
+    const close = asset.levels[0];
+    const own: number[] = [];
+    for (const cell of [visual.cell, visual.restCell, visual.perch?.cell])
+      if (cell !== undefined) {
+        this.cells[cell] = { ...this.cells[cell]!, model: close };
+        own.push(cell);
+      }
+    paintAtlas(this.cells, this.cardPixels, own);
     const material = new StandardMaterial(`wildlife ${id} painted`, this.scene);
     material.specularColor = Color3.Black();
-    material.diffuseTexture = this.paint;
-    const gain = PAINT_GAIN[id] ?? 1;
-    material.diffuseColor.setAll(gain);
+    material.diffuseTexture = this.paint ?? null;
+    material.diffuseColor.setAll(PAINT_GAIN[id] ?? 1);
     new WildlifeMotionPlugin(material, visual.motion, { shape: asset.shape, motion: visual.params.motion }).sheen =
-      visual.sheen;
+      visual.sheen * PAINT_SHEEN;
     this.painted[v] = material;
     asset.levels.forEach((model, level) => {
       if (!model) return;
-      tintFromAtlas(model, this.paintPixels, this.paintWidth, this.paintHeight, gain);
       const mesh = modelMesh(this.scene, `wildlife ${id} ${ASSET_LEVELS[level]!}`, model, visual.motion === 'bird');
       mesh.material = material;
       const b = v * MESH_LEVELS + level;
@@ -341,15 +527,11 @@ export class WildlifeRenderer {
       this.batches[b] = new Batch(mesh, MAX_WILDLIFE_ANIMALS);
     });
     this.closeReady[v] = 1;
-    // The cards at range are painted from the model that is seen up close.
-    const close = asset.levels[0];
-    for (const cell of [visual.cell, visual.restCell, visual.perch?.cell])
-      if (cell !== undefined) this.cells[cell] = { ...this.cells[cell]!, model: close };
-    this.atlas.update(paintAtlas(this.cells));
+    if (repaint) this.repaintCards();
+    else this.cardsStale = true;
     const blowhole = asset.joints.blowhole;
     if (blowhole) this.blowAheadM[v] = blowhole[2];
-    if (!this.assets.loaded.includes(id)) this.assets.loaded.push(id);
-    return undefined;
+    this.assets.loaded.push(id);
   }
 
   /** Records a file that could not be used; the species keeps the meshes it has. */
@@ -377,6 +559,8 @@ export class WildlifeRenderer {
     groundAt?: (x: number, z: number) => number,
   ): void {
     const { plan, budget, species, stats } = this;
+    // Loading: at most one step a frame, and nothing at all once the files are in.
+    if (this.waiting.length > 0 || this.cardsStale) this.adoptStep();
     const eye = ctx.camera.globalPosition;
     const reduced = !!ctx.reducedMotion;
     plan.reset();
@@ -745,6 +929,8 @@ export class WildlifeRenderer {
 
   dispose(): void {
     this.disposed = true;
+    this.waiting.length = 0;
+    this.cardsStale = false;
     for (const batch of this.batches) batch?.mesh.dispose();
     this.impostors.mesh.dispose();
     this.spray.dispose();

@@ -34,9 +34,9 @@ const OUT = path.resolve(process.env.WILDLIFE_CAPTURE_DIR ?? 'lab-captures/wildl
 const TURNTABLE = '/@fs/app/frontend/packages/wildlife-view/src/render/turntable.ts';
 
 const MODELS = process.env.ASSETS !== 'off';
-/** Species with a shipped model (assetLoader.ts SHIPPED_SPECIES). */
-const MODEL_COUNT = 8;
 let loadedBefore = -1;
+/** What loading the models cost the last lab that was opened: steps, worst step and sum, ms (SwiftShader). */
+let lastAdoption;
 
 const TIMES = { dawn: 6.4, day: 13.5, dusk: 18.6 };
 const ZOOMS = { close: 0, medium: 0.42, far: 0.75 };
@@ -62,18 +62,17 @@ async function openLab(params) {
   const error = await page.evaluate(() => window.__aosLab.error);
   if (error) throw new Error(`lab failed to start: ${error}`);
   if (MODELS && params.wildlife && params.wildlife !== 'off') {
-    // The models load in the background: wait until each has been adopted or refused.
-    await page.waitForFunction(
-      (count) => {
-        const { assets = [], assetErrors = [] } = window.__aosLab.control.inspect().wildlife;
-        return assets.length + assetErrors.length >= count || assetErrors.some((e) => e.startsWith('wildlife.png'));
-      },
-      MODEL_COUNT,
-      { timeout: 120_000 },
+    // The models load in the background and are adopted one a frame: wait until every file is in use
+    // or refused. A preset with no near band asks for none, and there is nothing to wait for.
+    await page.waitForFunction(() => window.__aosLab.control.inspect().wildlife.assetState !== 'loading', null, {
+      timeout: 120_000,
+    });
+    const { assets, assetErrors, adoption } = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
+    lastAdoption = Object.fromEntries(
+      Object.entries(adoption).map(([k, v]) => [k, typeof v === 'number' ? Number(v.toFixed(2)) : v]),
     );
-    const { assets, assetErrors } = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
     if (assets.length !== loadedBefore || assetErrors.length)
-      console.log('models', assets.length, JSON.stringify(assetErrors));
+      console.log('models', assets.length, JSON.stringify(assetErrors), JSON.stringify(lastAdoption));
     loadedBefore = assets.length;
   }
 }

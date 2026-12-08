@@ -20,17 +20,26 @@ export interface AtlasCell {
   readonly sizeM: number;
 }
 
-/** RGBA8, `ATLAS_COLUMNS × ATLAS_ROWS` cells; cell `i` sits at column `i % columns`, row `floor(i / columns)`. */
-export function paintAtlas(cells: readonly AtlasCell[]): Uint8Array {
+/**
+ * RGBA8, `ATLAS_COLUMNS × ATLAS_ROWS` cells; cell `i` sits at column `i % columns`, row `floor(i / columns)`.
+ * With `into` and `only`, repaints just those cells of an atlas painted before, so a species whose
+ * model has changed costs its own cells and not the whole atlas.
+ */
+export function paintAtlas(cells: readonly AtlasCell[], into?: Uint8Array, only?: readonly number[]): Uint8Array {
   if (cells.length > ATLAS_COLUMNS * ATLAS_ROWS) throw new RangeError('Too many impostor cells for the atlas');
   const width = ATLAS_COLUMNS * CELL_PX,
     height = ATLAS_ROWS * CELL_PX;
-  const pixels = new Uint8Array(width * height * 4);
+  const pixels = into ?? new Uint8Array(width * height * 4);
   const depth = new Float32Array(CELL_PX * CELL_PX);
   cells.forEach((cell, index) => {
+    if (only && !only.includes(index)) return;
     depth.fill(-Infinity);
     const left = (index % ATLAS_COLUMNS) * CELL_PX,
       top = Math.floor(index / ATLAS_COLUMNS) * CELL_PX;
+    // A cell painted before starts clear again.
+    if (into)
+      for (let y = 0; y < CELL_PX; y++)
+        pixels.fill(0, ((top + y) * width + left) * 4, ((top + y) * width + left + CELL_PX) * 4);
     const { model, view, sizeM } = cell;
     const source = view === 'side-rest' ? model.rest : view === 'front-perch' ? model.perch : model.positions;
     // Card axes: u across (right for a top or front view, up for a side view), v along the body

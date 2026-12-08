@@ -29,6 +29,12 @@ export const CLOSE_RANGE_M: Readonly<Record<QualityPreset, Readonly<Record<Anima
   high: { bird: CLOSE_M, swimmer: CLOSE_M, land: CLOSE_M },
 };
 
+/** Whether a preset draws close models at all: without a near band their files are never asked for. */
+export function hasNearBand(quality: QualityPreset): boolean {
+  const band = CLOSE_RANGE_M[quality];
+  return band.bird > 0 || band.swimmer > 0 || band.land > 0;
+}
+
 /**
  * Which level an animal at `distanceM` is drawn at, or -1 when it is out of range. `closeM` is the
  * near band for an animal whose close model is loaded, and 0 otherwise.

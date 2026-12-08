@@ -1,6 +1,7 @@
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
@@ -241,6 +242,87 @@ describe('wildlife assets in the renderer', () => {
       renderer.dispose();
     });
   }
+
+  it('adopts what has arrived one step a frame: the atlas, a read and a build for each species, then the cards once', () => {
+    const { scene, renderer, draw } = stage('high');
+    const SHAG = 'mediterranean-shag',
+      DOLPHIN = 'bottlenose-dolphin',
+      HERON = 'grey-heron';
+    const gulls = [ahead(GULL, 'fly', DISTANCES)];
+    draw(gulls);
+    expect(renderer.adoption).toEqual({
+      steps: 0,
+      worstMs: 0,
+      totalMs: 0,
+      worstStep: '',
+      readWorstMs: 0,
+      readTotalMs: 0,
+    });
+    // Everything arrives between two frames, as it does from a warm cache. Arriving costs nothing:
+    // no file is read until a frame takes it.
+    renderer.queueAtlas(paint(128, 128, 128), ATLAS_PX, ATLAS_PX);
+    for (const id of [GULL, SHAG, DOLPHIN]) renderer.queueAsset(id, file(id));
+    renderer.queueAsset(HERON, new Uint8Array(64));
+    // A file for no species, and a second file for one that is waiting, are turned away at the door.
+    renderer.queueAsset('sea-serpent', file(GULL));
+    renderer.queueAsset(GULL, file(GULL));
+    expect(renderer.assets.failed).toEqual(['sea-serpent: no such species', `${GULL}: already loaded`]);
+    expect(renderer.adoption.steps).toBe(0);
+    expect(renderer.settled).toBe(false);
+    const cards = scene.getTextureByName('wildlife impostor atlas') as RawTexture;
+    const update = cards.update.bind(cards);
+    let repaints = 0;
+    cards.update = (data) => {
+      repaints++;
+      update(data);
+    };
+    const loadedAfter: number[] = [];
+    for (let frame = 0; frame < 12; frame++) {
+      draw(gulls, frame / 60);
+      loadedAfter.push(renderer.assets.loaded.length);
+      // Every frame on the way is a whole frame: all five gulls, within the cap.
+      expect(renderer.stats.animals).toBe(DISTANCES.length);
+      expect(renderer.stats.drawCalls).toBe(drawing(scene));
+    }
+    // Frame 0 takes the atlas. Each species then takes two frames, one to read its file and one to
+    // make its meshes. Frame 7 reads the heron's broken file and refuses it; frame 8 sends the cards.
+    expect(loadedAfter).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3]);
+    expect(renderer.assets.loaded).toEqual([GULL, SHAG, DOLPHIN]);
+    expect(renderer.assets.failed).toHaveLength(3);
+    expect(renderer.assets.failed[2]).toMatch(new RegExp(`^${HERON}: `));
+    expect(renderer.adoption.steps).toBe(9);
+    expect(renderer.adoption.readWorstMs).toBeGreaterThan(0);
+    expect(renderer.adoption.totalMs).toBeGreaterThanOrEqual(renderer.adoption.readTotalMs);
+    expect(renderer.settled).toBe(true);
+    expect(repaints).toBe(1);
+    expect(renderer.adoption.worstMs).toBeGreaterThan(0);
+    expect(renderer.adoption.worstStep).toMatch(
+      new RegExp(`^(atlas|cards|(read )?(${[GULL, SHAG, DOLPHIN, HERON].join('|')}))$`),
+    );
+    expect(renderer.adoption.totalMs).toBeGreaterThanOrEqual(renderer.adoption.worstMs);
+    // A refused file gives its species back: a good file for the heron is taken afterwards.
+    renderer.queueAsset(HERON, file(HERON));
+    for (let frame = 12; frame < 16; frame++) draw(gulls, frame / 60);
+    expect(renderer.assets.loaded).toEqual([GULL, SHAG, DOLPHIN, HERON]);
+    expect(renderer.adoption.steps).toBe(12);
+    expect(repaints).toBe(2);
+    // Nothing is left to do: later frames take no step.
+    expect(renderer.adoptStep()).toBe(false);
+    // The close model was in use from the frame after its own step.
+    expect(count(scene, `wildlife ${GULL} lod0c`)).toBe(2);
+    renderer.dispose();
+  });
+
+  it('drops what is still waiting when it is disposed', () => {
+    const { scene, renderer, before } = stage('high');
+    renderer.queueAtlas(paint(128, 128, 128), ATLAS_PX, ATLAS_PX);
+    renderer.queueAsset(GULL, file(GULL));
+    renderer.dispose();
+    expect(renderer.adoptStep()).toBe(false);
+    renderer.queueAsset(GULL, file(GULL));
+    expect(renderer.adoptStep()).toBe(false);
+    expect(resources(scene)).toEqual(before);
+  });
 
   it('leaves nothing behind when it is disposed with files loaded', () => {
     const { scene, renderer, before } = stage('high');

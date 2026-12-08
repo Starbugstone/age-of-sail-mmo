@@ -51,6 +51,11 @@ afterEach(() => {
   engine?.dispose();
   engine = undefined;
 });
+/** What the frames after loading would do: take every waiting step. */
+async function settle(view: WildlifeRenderer, loading: { done: Promise<void> }): Promise<void> {
+  await loading.done;
+  while (view.adoptStep());
+}
 function renderer(): WildlifeRenderer {
   engine = new NullEngine();
   return new WildlifeRenderer(new Scene(engine), 'high');
@@ -61,7 +66,7 @@ describe('the wildlife asset loader', () => {
     stubDecoder();
     const asked = serve({ '/a/wildlife.png': new Uint8Array(1), [`/a/${GULL}.glb`]: glb(GULL) });
     const view = renderer();
-    await loadWildlifeAssets(view, { baseUrl: '/a/', species: [GULL, SHAG] }).done;
+    await settle(view, loadWildlifeAssets(view, { baseUrl: '/a/', species: [GULL, SHAG] }));
     expect(asked).toEqual(['/a/wildlife.png', `/a/${GULL}.glb`, `/a/${SHAG}.glb`]);
     // The gull has its model; the shag's file is missing, so the shag stays procedural.
     expect(view.assets.loaded).toEqual([GULL]);
@@ -84,11 +89,11 @@ describe('the wildlife asset loader', () => {
     stubDecoder();
     serve({ [`/a/${GULL}.glb`]: glb(GULL) });
     const view = renderer();
-    await loadWildlifeAssets(view, { baseUrl: '/a/', species: [GULL] }).done;
+    await settle(view, loadWildlifeAssets(view, { baseUrl: '/a/', species: [GULL] }));
     expect(view.assets).toEqual({ loaded: [], failed: ['wildlife.png: HTTP 404'] });
     // A network failure is a refusal too, never an unhandled rejection.
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
-    await loadWildlifeAssets(view, { baseUrl: '/a/', species: [GULL] }).done;
+    await settle(view, loadWildlifeAssets(view, { baseUrl: '/a/', species: [GULL] }));
     expect(view.assets.failed).toEqual(['wildlife.png: HTTP 404', 'wildlife.png: offline']);
   });
 
@@ -100,7 +105,7 @@ describe('the wildlife asset loader', () => {
       [`/a/${SHAG}.glb`]: glb(SHAG),
     });
     const view = renderer();
-    await loadWildlifeAssets(view, { baseUrl: '/a/', species: [GULL, SHAG] }).done;
+    await settle(view, loadWildlifeAssets(view, { baseUrl: '/a/', species: [GULL, SHAG] }));
     expect(view.assets).toEqual({ loaded: [SHAG], failed: [`${GULL}: not a glb file`] });
   });
 
@@ -110,7 +115,7 @@ describe('the wildlife asset loader', () => {
     const view = renderer();
     const loading = loadWildlifeAssets(view, { baseUrl: '/a/', species: [GULL] });
     loading.cancel();
-    await loading.done;
+    await settle(view, loading);
     expect(view.assets).toEqual({ loaded: [], failed: [] });
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Fetches the Blender-built wildlife files and hands them to the renderer (docs/wildlife.md §9.7).
- * Nothing waits for it: the renderer draws its procedural meshes until a file has arrived, and
- * keeps them for a species whose file is missing or refused. Browser only: it needs fetch and an
+ * Nothing waits for it: the renderer draws its procedural meshes until a file has arrived, adopts
+ * the files one a frame, and keeps the procedural mesh of a species whose file is missing or refused. Browser only: it needs fetch and an
  * image decoder. What it loads is checked by `asset.ts`, which the unit tests cover.
  */
 import type { WildlifeRenderer } from './renderer';
@@ -38,8 +38,9 @@ async function decode(blob: Blob): Promise<{ pixels: Uint8ClampedArray; width: n
     typeof OffscreenCanvas === 'undefined'
       ? Object.assign(document.createElement('canvas'), { width, height })
       : new OffscreenCanvas(width, height);
-  const context = canvas.getContext('2d', { willReadFrequently: true }) as
-    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  const context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null = canvas.getContext('2d', {
+    willReadFrequently: true,
+  });
   if (!context) throw new Error('no 2D canvas to decode the atlas with');
   context.drawImage(image, 0, 0);
   image.close();
@@ -47,7 +48,10 @@ async function decode(blob: Blob): Promise<{ pixels: Uint8ClampedArray; width: n
 }
 
 export interface AssetLoading {
-  /** Settles when every file has been adopted or refused; it never rejects. */
+  /**
+   * Settles when every file has been handed to the renderer or refused; it never rejects. The
+   * renderer adopts what it was handed one step a frame (`WildlifeRenderer.adoptStep`).
+   */
   readonly done: Promise<void>;
   /** Stops anything still on its way from being used. */
   cancel(): void;
@@ -68,7 +72,7 @@ export function loadWildlifeAssets(renderer: WildlifeRenderer, source: AssetSour
     try {
       const atlas = await decode(await (await fetched('wildlife.png')).blob());
       if (cancelled) return;
-      renderer.adoptAtlas(atlas.pixels, atlas.width, atlas.height);
+      renderer.queueAtlas(atlas.pixels, atlas.width, atlas.height);
     } catch (error) {
       // Without its paint no model can be drawn: every species keeps its procedural mesh.
       if (!cancelled) renderer.refuse('wildlife.png', reason(error));
@@ -78,7 +82,7 @@ export function loadWildlifeAssets(renderer: WildlifeRenderer, source: AssetSour
       species.map(async (id) => {
         try {
           const bytes = await (await fetched(`${id}.glb`)).arrayBuffer();
-          if (!cancelled) renderer.adoptAsset(id, bytes);
+          if (!cancelled) renderer.queueAsset(id, bytes);
         } catch (error) {
           if (!cancelled) renderer.refuse(id, reason(error));
         }

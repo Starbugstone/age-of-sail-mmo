@@ -43,11 +43,11 @@ describe('the shipped wildlife files (docs/wildlife.md §9.7)', () => {
       for (const pose of visual.asset.poses) {
         const [positions, normals] =
           pose === 'rest' ? [close.rest, close.restNormals] : [close.perch, close.perchNormals];
-        expect(positions?.length, pose).toBe(close.positions.length);
-        expect(normals?.length, pose).toBe(close.positions.length);
+        expect(positions.length, pose).toBe(close.positions.length);
+        expect(normals.length, pose).toBe(close.positions.length);
         let moved = 0;
         for (let i = 0; i < close.positions.length; i++)
-          moved = Math.max(moved, Math.abs(positions![i]! - close.positions[i]!));
+          moved = Math.max(moved, Math.abs(positions[i]! - close.positions[i]!));
         expect(moved, pose).toBeGreaterThan(0.01);
       }
     });
