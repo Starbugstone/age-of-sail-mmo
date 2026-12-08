@@ -29,7 +29,11 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
   if (mode !== 'off') {
     // Loaded on demand: wildlife is off by default, and the lab's first paint does not wait for it.
     const { createWildlife } = await import('@aos/wildlife-view');
-    system = createWildlife(scene, { ...options, fixture: mode === 'fixture' });
+    system = createWildlife(scene, {
+      ...options,
+      fixture: mode === 'fixture',
+      assets: { baseUrl: `${import.meta.env.BASE_URL}assets/wildlife/` },
+    });
   }
   const schedule = mode === 'on' ? await import('@aos/wildlife') : undefined;
   const data = schedule?.loadLabWildlife();

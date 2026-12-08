@@ -2,6 +2,10 @@
  * Draws pose batches: one thin-instance batch per species and level of detail, one shared impostor
  * batch and one spray pool. Every buffer is allocated at construction for the largest preset, so a
  * frame only writes numbers and a quality change only swaps the budget.
+ *
+ * A species starts with its procedural meshes. When its Blender-built file arrives (`adoptAsset`,
+ * docs/wildlife.md §9.7) the file's levels take their places and the species gains a close level.
+ * That allocates once, when the file loads, never in a frame.
  */
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
@@ -29,8 +33,17 @@ import {
   WildlifeMotionPlugin,
   packGround,
 } from './animation';
-import { DrawPlan, LEVEL_IMPOSTOR, levelFor, type SampleBudget } from './budget';
-import { ATLAS_COLUMNS, ATLAS_ROWS, CELL_PX, cardGeometry, paintAtlas } from './impostors';
+import { ASSET_LEVELS, readSpeciesAsset, tintFromAtlas } from './asset';
+import {
+  CLOSE_RANGE_M,
+  DrawPlan,
+  LEVEL_CLOSE,
+  LEVEL_IMPOSTOR,
+  MESH_LEVELS,
+  levelFor,
+  type SampleBudget,
+} from './budget';
+import { ATLAS_COLUMNS, ATLAS_ROWS, CELL_PX, cardGeometry, paintAtlas, type AtlasCell } from './impostors';
 import type { ModelData } from './model';
 import { BURST_BLOW, BURST_SPLASH, BURST_SPOUT, SprayPool } from './spray';
 import { writePoseMatrix } from './transform';
@@ -128,7 +141,9 @@ function modelMesh(scene: Scene, name: string, model: ModelData, withPerch: bool
   const data = new VertexData();
   data.positions = model.positions;
   data.normals = model.normals;
-  data.colors = model.colors;
+  // A model from a file is painted by the atlas under its UVs; a procedural one by its vertex colours.
+  if (model.uvs) data.uvs = model.uvs;
+  else data.colors = model.colors;
   data.indices = model.indices;
   data.applyToMesh(mesh);
   mesh.setVerticesData(ANIM_KIND, model.anim, false, 4);
@@ -151,15 +166,45 @@ export interface RenderStats {
   unknown: number;
   /** Animals in range that the animal cap left out. */
   culled: number;
+  /** Animals drawn with a close model this frame. */
+  close: number;
+}
+
+/** Which Blender-built files have loaded, and why any was refused. */
+export interface AssetStatus {
+  readonly loaded: string[];
+  readonly failed: string[];
 }
 
 export class WildlifeRenderer {
-  readonly stats: RenderStats = { animals: 0, drawCalls: 0, impostors: 0, bursts: 0, unknown: 0, culled: 0 };
+  readonly stats: RenderStats = {
+    animals: 0,
+    drawCalls: 0,
+    impostors: 0,
+    bursts: 0,
+    unknown: 0,
+    culled: 0,
+    close: 0,
+  };
+  readonly assets: AssetStatus = { loaded: [], failed: [] };
   readonly species: readonly SpeciesVisual[];
   private budget: WildlifeBudget;
+  private close: (typeof CLOSE_RANGE_M)[QualityPreset];
   private readonly plan: DrawPlan;
-  /** Species × level, then the impostor batch last. */
-  private readonly batches: Batch[] = [];
+  /** Species × mesh level. The close level of a species is empty until its file has loaded. */
+  private readonly batches: (Batch | undefined)[] = [];
+  /** 1 for a species whose close model has loaded. */
+  private readonly closeReady: Uint8Array;
+  /** The painted atlas the files' UVs point into, and its pixels for tinting impostor cards. */
+  private paint: RawTexture | undefined;
+  private paintPixels: ArrayLike<number> = [];
+  private paintWidth = 0;
+  private paintHeight = 0;
+  private readonly painted: (StandardMaterial | undefined)[] = [];
+  private readonly cells: AtlasCell[];
+  /** Where each species' blow leaves the head, metres ahead of the origin. */
+  private readonly blowAheadM: Float32Array;
+  private disposed = false;
   private readonly impostors: Batch;
   private readonly impostorPlugin: WildlifeMotionPlugin;
   private readonly spray: SprayPool;
@@ -173,15 +218,20 @@ export class WildlifeRenderer {
     quality: QualityPreset,
   ) {
     this.budget = WILDLIFE_BUDGETS[quality];
+    this.close = CLOSE_RANGE_M[quality];
     const catalogue = buildCatalogue();
     this.species = catalogue.species;
+    this.cells = [...catalogue.cells];
     this.plan = new DrawPlan(CANDIDATES, this.species.length);
+    this.closeReady = new Uint8Array(this.species.length);
+    this.blowAheadM = Float32Array.from(this.species, (visual) => visual.blow?.aheadM ?? 0);
     this.species.forEach((visual, s) => {
       this.index.set(visual.id, s);
       const material = new StandardMaterial(`wildlife ${visual.id}`, scene);
       material.specularColor = Color3.Black();
       new WildlifeMotionPlugin(material, visual.motion, visual.params).sheen = visual.sheen;
       this.materials.push(material);
+      this.batches.push(undefined);
       visual.lods.forEach((model, level) => {
         const mesh = modelMesh(scene, `wildlife ${visual.id} ${level}`, model, visual.motion === 'bird');
         mesh.material = material;
@@ -190,7 +240,7 @@ export class WildlifeRenderer {
     });
 
     this.atlas = RawTexture.CreateRGBATexture(
-      paintAtlas(catalogue.cells),
+      paintAtlas(this.cells),
       ATLAS_COLUMNS * CELL_PX,
       ATLAS_ROWS * CELL_PX,
       scene,
@@ -227,6 +277,84 @@ export class WildlifeRenderer {
 
   setQuality(quality: QualityPreset): void {
     this.budget = WILDLIFE_BUDGETS[quality];
+    this.close = CLOSE_RANGE_M[quality];
+  }
+
+  /**
+   * The painted atlas every file's UVs point into: RGBA rows from the top, as an image decodes.
+   * It must arrive before the first file.
+   */
+  adoptAtlas(pixels: Uint8Array | Uint8ClampedArray, width: number, height: number): void {
+    if (this.disposed) return;
+    const texture = RawTexture.CreateRGBATexture(
+      new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength),
+      width,
+      height,
+      this.scene,
+      true,
+      false,
+      Texture.TRILINEAR_SAMPLINGMODE,
+    );
+    texture.name = 'wildlife painted atlas';
+    texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+    for (const material of this.painted) if (material) material.diffuseTexture = texture;
+    this.paint?.dispose();
+    this.paint = texture;
+    this.paintPixels = pixels;
+    this.paintWidth = width;
+    this.paintHeight = height;
+  }
+
+  /**
+   * Takes one species' file. Its levels replace the procedural meshes, the close level comes into
+   * use within the near band, and the species' impostor cards are repainted from the close model.
+   * A file that breaks the contract changes nothing: the reason is returned and kept in `assets`.
+   */
+  adoptAsset(id: string, bytes: ArrayBuffer | Uint8Array): string | undefined {
+    if (this.disposed) return undefined;
+    const v = this.index.get(id);
+    const visual = v === undefined ? undefined : this.species[v];
+    if (v === undefined || !visual) return this.refuse(id, 'no such species');
+    if (!this.paint) return this.refuse(id, 'the painted atlas has not loaded');
+    if (this.closeReady[v]) return this.refuse(id, 'already loaded');
+    let asset;
+    try {
+      asset = readSpeciesAsset(bytes, visual.asset, visual.params.shape);
+    } catch (error) {
+      return this.refuse(id, error instanceof Error ? error.message : String(error));
+    }
+    const material = new StandardMaterial(`wildlife ${id} painted`, this.scene);
+    material.specularColor = Color3.Black();
+    material.diffuseTexture = this.paint;
+    new WildlifeMotionPlugin(material, visual.motion, { shape: asset.shape, motion: visual.params.motion }).sheen =
+      visual.sheen;
+    this.painted[v] = material;
+    asset.levels.forEach((model, level) => {
+      if (!model) return;
+      tintFromAtlas(model, this.paintPixels, this.paintWidth, this.paintHeight);
+      const mesh = modelMesh(this.scene, `wildlife ${id} ${ASSET_LEVELS[level]!}`, model, visual.motion === 'bird');
+      mesh.material = material;
+      const b = v * MESH_LEVELS + level;
+      this.batches[b]?.mesh.dispose();
+      this.batches[b] = new Batch(mesh, MAX_WILDLIFE_ANIMALS);
+    });
+    this.closeReady[v] = 1;
+    // The cards at range are painted from the model that is seen up close.
+    const close = asset.levels[0];
+    for (const cell of [visual.cell, visual.restCell, visual.perch?.cell])
+      if (cell !== undefined) this.cells[cell] = { ...this.cells[cell]!, model: close };
+    this.atlas.update(paintAtlas(this.cells));
+    const blowhole = asset.joints.blowhole;
+    if (blowhole) this.blowAheadM[v] = blowhole[2];
+    if (!this.assets.loaded.includes(id)) this.assets.loaded.push(id);
+    return undefined;
+  }
+
+  /** Records a file that could not be used; the species keeps the meshes it has. */
+  refuse(id: string, reason: string): string {
+    const text = reason.startsWith(`${id}:`) ? reason : `${id}: ${reason}`;
+    this.assets.failed.push(text);
+    return text;
   }
 
   /**
@@ -267,7 +395,7 @@ export class WildlifeRenderer {
       for (let i = 0; i < count; i++) {
         const k = i * POSE_STRIDE;
         const distance = Math.hypot(data[k]! - eye.x, data[k + 1]! - eye.y, data[k + 2]! - eye.z);
-        const level = levelFor(budget, visual.kind, distance);
+        const level = levelFor(budget, visual.kind, distance, this.closeReady[v] ? this.close[visual.kind] : 0);
         const blow = visual.blow;
         if (level < 0) {
           // A whale beyond the last level is not drawn, but its blow is what a lookout sees.
@@ -296,8 +424,12 @@ export class WildlifeRenderer {
     }
     plan.resolve(budget, sprayWanted, far > 0);
 
-    for (let b = 0; b < this.batches.length; b++) this.batches[b]!.count = 0;
+    for (let b = 0; b < this.batches.length; b++) {
+      const batch = this.batches[b];
+      if (batch) batch.count = 0;
+    }
     this.impostors.count = 0;
+    let close = 0;
     this.spray.begin();
     const burstScale = reduced ? 0.5 : 1;
     const pace = reduced ? 0.5 : 1;
@@ -440,7 +572,20 @@ export class WildlifeRenderer {
           this.impostors.add(x, height, z, heading, tilt, -HALF_PI, card, 0, cell, 0, 0);
         }
       } else {
-        this.batches[v * 2 + level]!.add(x, height, z, heading, tilt, roll, size, cycle, amount, blend, fourth);
+        if (level === LEVEL_CLOSE) close++;
+        this.batches[v * MESH_LEVELS + level]!.add(
+          x,
+          height,
+          z,
+          heading,
+          tilt,
+          roll,
+          size,
+          cycle,
+          amount,
+          blend,
+          fourth,
+        );
       }
 
       if (!plan.sprayAllowed) continue;
@@ -456,7 +601,18 @@ export class WildlifeRenderer {
       const seed = slot + plan.source[c]! * 31;
       if (blow) {
         if (breath >= 0)
-          this.spout(blow, x, y, z, fx, fz, size, breath, seed + Math.floor(ctx.timeSec / blow.periodSec));
+          this.spout(
+            blow,
+            this.blowAheadM[v]!,
+            x,
+            y,
+            z,
+            fx,
+            fz,
+            size,
+            breath,
+            seed + Math.floor(ctx.timeSec / blow.periodSec),
+          );
         continue;
       }
       if (!visual.splashes || plan.distance[c]! > SPRAY_RANGE_M) continue;
@@ -509,12 +665,14 @@ export class WildlifeRenderer {
         const f = n * 5;
         const tag = this.farBlows[f + 4]!;
         const own = tag & 63;
-        const blow = species[tag >> 6]!.blow!;
+        const whale = tag >> 6;
+        const blow = species[whale]!.blow!;
         const turn = fract(ctx.timeSec / blow.periodSec + OFFSET[own]!) * (blow.periodSec / blow.surfaceSec);
         if (turn >= 1) continue;
         const heading = this.farBlows[f + 3]!;
         this.spout(
           blow,
+          this.blowAheadM[whale]!,
           this.farBlows[f]!,
           this.farBlows[f + 1]!,
           this.farBlows[f + 2]!,
@@ -528,7 +686,10 @@ export class WildlifeRenderer {
     }
 
     let draws = 0;
-    for (let b = 0; b < this.batches.length; b++) draws += this.batches[b]!.apply();
+    for (let b = 0; b < this.batches.length; b++) {
+      const batch = this.batches[b];
+      if (batch) draws += batch.apply();
+    }
     const pixelAngle = (2 * Math.tan(ctx.camera.fov / 2)) / Math.max(1, this.scene.getEngine().getRenderHeight());
     if (this.impostors.count > 0) this.impostorPlugin.setView(eye.x, eye.y, eye.z, pixelAngle);
     draws += this.impostors.apply();
@@ -538,6 +699,7 @@ export class WildlifeRenderer {
     stats.bursts = sprayOn ? this.spray.count : 0;
     stats.culled = plan.count - plan.kept + plan.overflow;
     stats.drawCalls = draws;
+    stats.close = close;
   }
 
   /**
@@ -546,6 +708,7 @@ export class WildlifeRenderer {
    */
   private spout(
     blow: Blow,
+    aheadM: number,
     x: number,
     y: number,
     z: number,
@@ -555,7 +718,7 @@ export class WildlifeRenderer {
     breath: number,
     seed: number,
   ): void {
-    const ahead = blow.aheadM * size;
+    const ahead = aheadM * size;
     this.spray.add(
       x + fx * ahead,
       y + 0.2,
@@ -579,10 +742,13 @@ export class WildlifeRenderer {
   }
 
   dispose(): void {
-    for (const batch of this.batches) batch.mesh.dispose();
+    this.disposed = true;
+    for (const batch of this.batches) batch?.mesh.dispose();
     this.impostors.mesh.dispose();
     this.spray.dispose();
     for (const material of this.materials) material.dispose();
+    for (const material of this.painted) material?.dispose();
     this.atlas.dispose();
+    this.paint?.dispose();
   }
 }

@@ -1,0 +1,77 @@
+/**
+ * Fetches the Blender-built wildlife files and hands them to the renderer (docs/wildlife.md §9.7).
+ * Nothing waits for it: the renderer draws its procedural meshes until a file has arrived, and
+ * keeps them for a species whose file is missing or refused. Browser only: it needs fetch and an
+ * image decoder. What it loads is checked by `asset.ts`, which the unit tests cover.
+ */
+import type { WildlifeRenderer } from './renderer';
+
+/**
+ * Species whose files ship in `assets/wildlife/`. A species is added here when its model has been
+ * reviewed in the lab, so a missing file is never requested.
+ */
+export const SHIPPED_SPECIES: readonly string[] = [];
+
+export interface AssetSource {
+  /** Where the files are: the app's base path followed by `assets/wildlife/`. */
+  readonly baseUrl: string;
+  /** Which species to load; `SHIPPED_SPECIES` when left out. */
+  readonly species?: readonly string[];
+}
+
+/** The atlas as RGBA rows from the top, as the files' UVs expect. */
+async function decode(blob: Blob): Promise<{ pixels: Uint8ClampedArray; width: number; height: number }> {
+  // The painted colours are used as they are stored: no colour-space conversion, no premultiplying.
+  const image = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const { width, height } = image;
+  const canvas =
+    typeof OffscreenCanvas === 'undefined'
+      ? Object.assign(document.createElement('canvas'), { width, height })
+      : new OffscreenCanvas(width, height);
+  const context = canvas.getContext('2d', { willReadFrequently: true }) as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!context) throw new Error('no 2D canvas to decode the atlas with');
+  context.drawImage(image, 0, 0);
+  image.close();
+  return { pixels: context.getImageData(0, 0, width, height).data, width, height };
+}
+
+/** Starts loading and returns at once. `cancel` stops anything still on its way from being used. */
+export function loadWildlifeAssets(renderer: WildlifeRenderer, source: AssetSource): { cancel(): void } {
+  const species = source.species ?? SHIPPED_SPECIES;
+  let cancelled = false;
+  const fetched = async (file: string): Promise<Response> => {
+    const response = await fetch(source.baseUrl + file);
+    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+    return response;
+  };
+  const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+  const run = async (): Promise<void> => {
+    if (species.length === 0) return;
+    try {
+      const atlas = await decode(await (await fetched('wildlife.png')).blob());
+      if (cancelled) return;
+      renderer.adoptAtlas(atlas.pixels, atlas.width, atlas.height);
+    } catch (error) {
+      // Without its paint no model can be drawn: every species keeps its procedural mesh.
+      if (!cancelled) renderer.refuse('wildlife.png', reason(error));
+      return;
+    }
+    await Promise.all(
+      species.map(async (id) => {
+        try {
+          const bytes = await (await fetched(`${id}.glb`)).arrayBuffer();
+          if (!cancelled) renderer.adoptAsset(id, bytes);
+        } catch (error) {
+          if (!cancelled) renderer.refuse(id, reason(error));
+        }
+      }),
+    );
+  };
+  void run();
+  return {
+    cancel() {
+      cancelled = true;
+    },
+  };
+}

@@ -5,14 +5,36 @@
  * scene always resolves the same way. Nothing here allocates after construction.
  * Every number is a tuning default to validate by profiling.
  */
-import type { WildlifeBudget, WildlifeLodKind as AnimalKind } from '@aos/contracts';
+import type { QualityPreset, WildlifeBudget, WildlifeLodKind as AnimalKind } from '@aos/contracts';
 
-export const LEVEL_FULL = 0;
-export const LEVEL_SIMPLE = 1;
-export const LEVEL_IMPOSTOR = 2;
+/** The close level is a Blender-built model (docs/wildlife.md §9.7); a species has one once its file has loaded. */
+export const LEVEL_CLOSE = 0;
+export const LEVEL_FULL = 1;
+export const LEVEL_SIMPLE = 2;
+export const LEVEL_IMPOSTOR = 3;
+/** Mesh levels a species can have: a batch each. */
+export const MESH_LEVELS = 3;
 
-/** Which level an animal at `distanceM` is drawn at, or -1 when it is out of range. */
-export function levelFor(budget: WildlifeBudget, kind: AnimalKind, distanceM: number): number {
+/**
+ * The near band: within it an animal is drawn with its close model, metres from the camera. It is
+ * 60 m for every kind on every preset that has one, and never wider than the full-mesh distance of
+ * the same preset. Low has none: its six draw calls go to the animals in view, not to a second
+ * batch for the nearest of them. Medium has none on land, where it draws no full mesh either.
+ * Tuning defaults: widen them only on measured cost.
+ */
+const CLOSE_M = 60;
+export const CLOSE_RANGE_M: Readonly<Record<QualityPreset, Readonly<Record<AnimalKind, number>>>> = {
+  low: { bird: 0, swimmer: 0, land: 0 },
+  medium: { bird: CLOSE_M, swimmer: CLOSE_M, land: 0 },
+  high: { bird: CLOSE_M, swimmer: CLOSE_M, land: CLOSE_M },
+};
+
+/**
+ * Which level an animal at `distanceM` is drawn at, or -1 when it is out of range. `closeM` is the
+ * near band for an animal whose close model is loaded, and 0 otherwise.
+ */
+export function levelFor(budget: WildlifeBudget, kind: AnimalKind, distanceM: number, closeM = 0): number {
+  if (closeM > 0 && distanceM <= closeM) return LEVEL_CLOSE;
   if (distanceM <= budget.full[kind]) return LEVEL_FULL;
   if (distanceM <= budget.simple[kind]) return LEVEL_SIMPLE;
   return distanceM <= budget.impostor ? LEVEL_IMPOSTOR : -1;
@@ -56,10 +78,10 @@ export class DrawPlan {
     this.distance = new Float32Array(capacity);
     this.level = new Uint8Array(capacity);
     this.key = new Float64Array(capacity);
-    this.wanted = new Uint16Array(speciesCount * 2);
-    this.nearest = new Float32Array(speciesCount * 2);
-    this.ranked = new Uint8Array(speciesCount * 2);
-    this.keep = new Uint8Array(speciesCount * 2);
+    this.wanted = new Uint16Array(speciesCount * MESH_LEVELS);
+    this.nearest = new Float32Array(speciesCount * MESH_LEVELS);
+    this.ranked = new Uint8Array(speciesCount * MESH_LEVELS);
+    this.keep = new Uint8Array(speciesCount * MESH_LEVELS);
   }
 
   reset(): void {
@@ -120,7 +142,7 @@ export class DrawPlan {
         impostors++;
         continue;
       }
-      const batch = species[i]! * 2 + level[i]!;
+      const batch = species[i]! * MESH_LEVELS + level[i]!;
       wanted[batch] = wanted[batch]! + 1;
       if (this.distance[i]! < nearest[batch]!) nearest[batch] = this.distance[i]!;
     }
@@ -147,7 +169,7 @@ export class DrawPlan {
     if (kept < meshes)
       for (let k = 0; k < this.kept; k++) {
         const i = order[k]!;
-        if (level[i] !== LEVEL_IMPOSTOR && keep[species[i]! * 2 + level[i]!] === 0) {
+        if (level[i] !== LEVEL_IMPOSTOR && keep[species[i]! * MESH_LEVELS + level[i]!] === 0) {
           level[i] = LEVEL_IMPOSTOR;
           demoted++;
         }

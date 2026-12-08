@@ -7,6 +7,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { WILDLIFE_BUDGETS, type EnvironmentState, type WildlifeSystem } from '@aos/contracts';
 import { createWildlifeMotion } from './motion';
 import type { WildlifeMotion, WildlifeMotionOptions } from './pose';
+import { loadWildlifeAssets, type AssetSource } from './render/assetLoader';
 import { SampleBudget } from './render/budget';
 import { createFixtureMotion } from './render/fixtures';
 import { WildlifeRenderer } from './render/renderer';
@@ -25,6 +26,7 @@ export { createWildlifeMotion } from './motion';
 export type { WildlifeMotion, WildlifeMotionOptions } from './pose';
 export { WILDLIFE_BUDGETS, type WildlifeBudget } from '@aos/contracts';
 
+export type { AssetSource } from './render/assetLoader';
 export type WildlifeMotionFactory = (options: WildlifeMotionOptions) => WildlifeMotion;
 
 export interface WildlifeOptions extends WildlifeMotionOptions {
@@ -33,6 +35,11 @@ export interface WildlifeOptions extends WildlifeMotionOptions {
   readonly fixture: boolean;
   /** Replaces the default motion: tests drive the renderer with their own poses. */
   readonly motion?: WildlifeMotionFactory;
+  /**
+   * Where the Blender-built models are (docs/wildlife.md §9.7). They load in the background and
+   * replace the procedural meshes as they arrive. Without it nothing is fetched.
+   */
+  readonly assets?: AssetSource;
 }
 
 export interface WildlifeInspection {
@@ -51,6 +58,11 @@ export interface WildlifeInspection {
   readonly culled: number;
   /** Animals posed for a species with no model yet. */
   readonly unknown: number;
+  /** Animals drawn with a close, Blender-built model in the last frame. */
+  readonly close: number;
+  /** Species whose files have loaded, and the reason for each file that was refused. */
+  readonly assets: readonly string[];
+  readonly assetErrors: readonly string[];
 }
 
 export type WildlifeView = WildlifeSystem & { inspect(): WildlifeInspection };
@@ -59,6 +71,7 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
   let quality = options.quality;
   const motion = (options.motion ?? (options.fixture ? createFixtureMotion : createWildlifeMotion))(options);
   const renderer = new WildlifeRenderer(scene, quality);
+  const loading = options.assets ? loadWildlifeAssets(renderer, options.assets) : undefined;
   const samples = new SampleBudget(WILDLIFE_BUDGETS[quality].waveSamples);
   let timeSec = 0;
   const { sampler } = options;
@@ -94,9 +107,13 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
         bursts: stats.bursts,
         culled: stats.culled,
         unknown: stats.unknown,
+        close: stats.close,
+        assets: renderer.assets.loaded,
+        assetErrors: renderer.assets.failed,
       };
     },
     dispose() {
+      loading?.cancel();
       renderer.dispose();
     },
   };

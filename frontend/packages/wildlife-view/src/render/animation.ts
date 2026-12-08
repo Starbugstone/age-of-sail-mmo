@@ -50,9 +50,13 @@ const BIRD = `
   wildTurn=0.;
   if(wSide!=0.){
     float cycle=6.2831853*wildPose.x;
+    // The weight's sign is the side. Its size is how much of the beat a vertex takes: all of it on
+    // the wing, part of it where a modelled wing blends into the shoulder.
+    float wing=abs(wSide);
+    wSide=sign(wSide);
     // Inner wing: the beat about the shoulder. Hand: it trails the arm, drooping on the upstroke.
-    float arm=wildPose.y*(wildMotion.w+wildMotion.x*sin(cycle));
-    float hand=-wildAnim.y*wildPose.y*wildMotion.y*(.35+cos(cycle-wildMotion.z));
+    float arm=wing*wildPose.y*(wildMotion.w+wildMotion.x*sin(cycle));
+    float hand=-wing*wildAnim.y*wildPose.y*wildMotion.y*(.35+cos(cycle-wildMotion.z));
     vec2 wrist=(wildShape.zw-wildShape.xy)*wildAnim.y;
     vec2 p=vec2(abs(positionUpdated.x),positionUpdated.y)-wildShape.xy-wrist;
     float ca=cos(arm),sa=sin(arm);
@@ -69,7 +73,7 @@ const BIRD = `
   positionUpdated.y+=.4*max(0.,leg*cos(gait));
 `;
 const BIRD_NORMAL = `
-  float nSide=wildAnim.x;
+  float nSide=sign(wildAnim.x);
   if(nSide!=0.){
     float cn=cos(wildTurn),sn=sin(wildTurn);
     vec2 n=vec2(nSide*normalUpdated.x,normalUpdated.y);
