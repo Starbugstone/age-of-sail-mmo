@@ -123,7 +123,7 @@ test('capture far-zoom wind lines and legible trails across presets and in a clo
       const canvas = this.canvas as WindCanvas;
       if (!canvas.measureWind) return instanced.apply(this, args);
       const program: unknown = this.getParameter(this.CURRENT_PROGRAM);
-      if (!(program instanceof WebGLProgram) || !this.getUniformLocation(program, 'trailDownwind')) {
+      if (!(program instanceof WebGLProgram) || !this.getUniformLocation(program, 'trailPixel')) {
         instanced.apply(this, args);
         return;
       }
@@ -220,35 +220,50 @@ test('capture far-zoom wind lines and legible trails across presets and in a clo
     { name: 'storm-close', zoom: 0.06, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'low' },
     { name: 'storm-far', zoom: 1, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'low' },
     { name: 'far-downwind', zoom: 1, windFromDeg: 315, windKn: 13, sea: 'breeze', quality: 'low' },
+    { name: 'reduced-close', zoom: 0.05, windFromDeg: 315, windKn: 13, sea: 'breeze', quality: 'medium' },
+    { name: 'storm-resume', zoom: 0.35, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'high' },
   ] as const;
   for (const view of views) {
     await lab(page, 'setQuality', view.quality);
     await lab(page, 'setEnvironment', { windFromDeg: view.windFromDeg, windKn: view.windKn, sea: view.sea });
-    await lab(page, 'setZoom', view.zoom);
     if (view.name === 'far-downwind') {
       await lab(page, 'setPose', { x: -500, z: -1800, headingDeg: 135 });
       await lab(page, 'step', 0.4);
     }
+    if (view.name === 'reduced-close') {
+      await lab(page, 'setReducedMotion', true);
+      await lab(page, 'setOrbit', 90);
+    }
+    if (view.name === 'storm-resume') {
+      await lab(page, 'setReducedMotion', false);
+      await lab(page, 'setOrbit', 15);
+    }
+    // Leave the assist enabled between views so zoom and a static orbit must replenish the field.
+    await lab(page, 'setZoom', view.zoom);
     const canvas = page.locator('#renderCanvas');
     await canvas.evaluate((element) => element.removeAttribute('data-water-painted'));
     await expect(canvas).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
-    await canvas.evaluate((element: WindCanvas) => {
-      delete element.windCoverage;
-      element.measureWind = true;
-    });
-    await page.waitForFunction(
-      () => document.querySelector<WindCanvas>('#renderCanvas')?.windCoverage !== undefined,
-      undefined,
-      { timeout: 120_000 },
-    );
-    const frame = await captureWater();
-    await writeFile(path.join(OUT, `wind-lines-${view.name}.png`), frame);
-    const coverage = await canvas.evaluate((element: WindCanvas) => element.windCoverage);
-    if (!coverage) throw new Error(`No trail draw captured at ${view.name}`);
-    expect(coverage.strokes, `${view.name} shows multiple legible trails`).toBeGreaterThanOrEqual(3);
-    expect(coverage.strokes, `${view.name} stays sparse`).toBeLessThanOrEqual(7);
-    expect(coverage.centre, `${view.name} leaves the sightline clear`).toBe(0);
-    expect(coverage.area, `${view.name} leaves most of the view clear`).toBeLessThan(0.03);
+    let readableFrames = 0;
+    for (let sample = 0; sample < 4; sample++) {
+      if (sample) await lab(page, 'step', view.name === 'storm-resume' ? 0.37 : 0.15);
+      await canvas.evaluate((element: WindCanvas) => {
+        delete element.windCoverage;
+        element.measureWind = true;
+      });
+      const frame = await captureWater();
+      const coverage = await canvas.evaluate((element: WindCanvas) => element.windCoverage);
+      expect(coverage, `${view.name} draws the wind assist`).toBeDefined();
+      if (!coverage) break;
+      expect(coverage.strokes, `${view.name} has multiple legible trails in every sample`).toBeGreaterThanOrEqual(2);
+      expect(coverage.strokes, `${view.name} stays sparse`).toBeLessThanOrEqual(7);
+      expect(coverage.centre, `${view.name} leaves the sightline clear`).toBe(0);
+      expect(coverage.area, `${view.name} leaves most of the view clear`).toBeLessThan(0.03);
+      if (coverage.strokes >= 3) {
+        if (readableFrames === 0) await writeFile(path.join(OUT, `wind-lines-${view.name}.png`), frame);
+        readableFrames++;
+      }
+    }
+    expect(readableFrames, `${view.name} has at least three legible trails in most samples`).toBeGreaterThanOrEqual(3);
   }
 });
 
