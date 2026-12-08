@@ -49,9 +49,9 @@ Use these as high-level design references, not instructions to reproduce distinc
 
 The wind-lines assist takes the idea of animated airborne streaks from *The Legend of Zelda: The Wind Waker*. The mist and parchment palette, broken pigment, tapered brush shapes and curling curves are original procedural artwork for the lab. The renderer uses no imported textures, shapes or animation.
 
-Each mark comes into view, travels downwind and fades over roughly two to three seconds. The brushstroke broadens toward its downwind tip so the still form keeps a directional cue. Gusts increase the speed and density. Marks lengthen and spread at tactical zoom. They fade near the ship, dim after dark and recede against rain in storms.
+Each ribbon follows a gently winding path a few metres above the sea. The head traces that path downwind and the tail follows over roughly two to three seconds. About a third of the ribbons end in an open curl. Broad, soft edges and a warm mist colour help distinguish the ribbons from whitecaps. The still form keeps the same taper and curves. Gusts increase the speed and density, and the ribbons lengthen and spread at tactical zoom. They fade close to the ship and dim after dark.
 
-[Breeze at chase zoom](provenance/captures/wind-trails-breeze.webp) · [Storm at tactical zoom](provenance/captures/wind-trails-storm.webp)
+[Breeze at medium zoom](provenance/captures/wind-trails-breeze.webp) · [Storm at medium zoom](provenance/captures/wind-trails-storm.webp)
 
 ## 2. Ocean visual architecture
 

@@ -101,7 +101,7 @@ for (const viewport of [
   });
 }
 
-test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
+test('capture far-zoom wind lines at 30 knots and close and medium breeze trails', async ({ page }) => {
   await mkdir(OUT, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.addInitScript(() => {
@@ -131,6 +131,7 @@ test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
     hud: 0,
   });
   expect((await labState(page)).windAssist).toBe('animated');
+  await lab(page, 'setGustOverride', 1);
   // Shader compilation can outlast lab readiness. Compare trails over the rendered water.
   await expect(page.locator('#renderCanvas')).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
   async function captureWater(): Promise<Buffer> {
@@ -141,16 +142,31 @@ test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
     });
     return Buffer.from(data, 'base64');
   }
-  const lines = await captureWater();
-  await writeFile(path.join(OUT, 'wind-lines-far.png'), lines);
+  const views = [
+    { name: 'far', zoom: 1, windFromDeg: 300, windKn: 30, minimumDifference: 0.08 },
+    { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, minimumDifference: 0.16 },
+    { name: 'close', zoom: 0, windFromDeg: 115, windKn: 13, minimumDifference: 0.16 },
+  ];
+  async function captureView({ zoom, windFromDeg, windKn }: (typeof views)[number]) {
+    await lab(page, 'setEnvironment', { windFromDeg, windKn });
+    await lab(page, 'setZoom', zoom);
+    return captureWater();
+  }
+  const frames = new Map<string, Buffer>();
+  for (const view of views) {
+    const frame = await captureView(view);
+    frames.set(view.name, frame);
+    await writeFile(path.join(OUT, `wind-lines-${view.name}.png`), frame);
+  }
   await lab(page, 'showHud', true);
   await page.getByRole('button', { name: /Help/ }).click();
   await page.getByRole('button', { name: /Wind lines/ }).click();
   await lab(page, 'showHud', false);
-  const bareWater = await captureWater();
-  const difference = await imageDifference(page, lines, bareWater);
-  expect(difference).toBeGreaterThan(0.08);
-  expect(difference).toBeLessThan(3);
+  for (const view of views) {
+    const difference = await imageDifference(page, frames.get(view.name)!, await captureView(view));
+    expect(difference, `${view.name} zoom shows the trails`).toBeGreaterThan(view.minimumDifference);
+    expect(difference, `${view.name} zoom changes only part of the frame`).toBeLessThan(3);
+  }
 });
 
 interface PaintedName {

@@ -42,6 +42,7 @@ try {
         field: Array.from(this.getUniform(program, field)),
         downwind: Array.from(uniform('trailDownwind')),
         phase: uniform('trailTime'),
+        speed: uniform('trailSpeed'),
         still: uniform('trailStatic'),
         dark: uniform('trailDark'),
         rain: uniform('trailRain'),
@@ -146,6 +147,7 @@ try {
   const gust = await oneDraw({ step: 1, gust: 1.15, windFromDeg: 0 });
   assert.ok(Math.abs(gust.field[0] - moved.field[0]) < 0.001 && Math.abs(gust.downwind[1] + 1) < 0.001);
   assert.ok(Math.abs((moved.field[1] - gust.field[1]) / fromEast - 1.15) < 0.001, 'gust speed is applied once');
+  assert.ok(Math.abs(gust.speed / moved.speed - 1.15) < 0.001, 'the head path uses the effective gust speed');
   assert.ok(gust.instances > moved.instances, 'a positive gust adds trail slots');
   assert.equal((await oneDraw({ gust: 1 })).instances, first.instances, 'the extra slots fade with the gust');
 
@@ -154,13 +156,17 @@ try {
     const steady = await oneDraw({ quality, gust: 1 });
     const peak = await oneDraw({ quality, gust: 1.2 });
     presets[quality] = { steady, peak };
-    assert.ok(peak.instances > steady.instances && peak.instances <= 150);
+    assert.ok(peak.instances > steady.instances && peak.instances <= 55);
+    assert.ok(peak.triangles <= 3100, 'longer ribbons stay within the pool budget');
   }
   assert.ok(presets.low.steady.instances < presets.medium.steady.instances);
   assert.ok(presets.medium.steady.instances < presets.high.steady.instances);
   const night = await oneDraw({ quality: 'medium', gust: 1, hour: 1, sea: 'storm' });
   assert.equal(night.dark, 1);
   assert.ok(night.rain > 0.8);
+  const dayStorm = await oneDraw({ hour: 15 });
+  assert.equal(dayStorm.dark, 0, 'daytime rain keeps daytime trail lighting');
+  assert.ok(dayStorm.rain > 0.8);
   const daylight = await oneDraw({ hour: 15, sea: 'breeze', windFromDeg: 90 });
   assert.equal(daylight.dark, 0);
   assert.equal(daylight.rain, 0);
@@ -178,6 +184,7 @@ try {
   await toggle();
   const fixed = await oneDraw();
   assert.equal(fixed.still, 1);
+  assert.ok(fixed.instances < first.instances, 'still strokes leave more room around the ship');
   assert.deepEqual(await oneDraw({ step: 1, gust: 1.15 }), fixed, 'reduced motion freezes anchors, phase and count');
   const still = await screenshot('static');
   await toggle();
