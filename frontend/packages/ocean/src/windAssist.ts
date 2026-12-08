@@ -1,5 +1,5 @@
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Vector2 } from '@babylonjs/core/Maths/math.vector';
+import { type Matrix, Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
@@ -9,13 +9,28 @@ import '@babylonjs/core/Shaders/ShadersInclude/fogVertex';
 import '@babylonjs/core/Shaders/ShadersInclude/fogVertexDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import type { Scene } from '@babylonjs/core/scene';
-import { clamp, type FrameContext, type QualityPreset, type WindAssistMode, type WindState } from '@aos/contracts';
+import {
+  clamp,
+  type FrameContext,
+  type QualityPreset,
+  type WeatherState,
+  type WindAssistMode,
+  type WindState,
+} from '@aos/contracts';
 
-const TRAIL_BUDGET = { low: 12, medium: 16, high: 22 } satisfies Record<QualityPreset, number>;
-const MAX_GUST_DENSITY = 1.25;
-const TRAIL_CAPACITY = Math.ceil(TRAIL_BUDGET.high * MAX_GUST_DENSITY);
-const TRAIL_SEGMENTS = 28;
-const MOTION_CLOCK_SEC = 180;
+const TRAIL_BUDGET = { low: 4, medium: 5, high: 6 } satisfies Record<QualityPreset, number>;
+const TRAIL_SEGMENTS = 32;
+const CYCLE_SEC = 3.6;
+const BOUND_SIDES = [-1, 1] as const;
+const LANES = [
+  { side: -1, depth: 0.9, height: 1, seed: 0.17, curl: false },
+  { side: 1, depth: 1.0, height: 12, seed: 0.63, curl: false },
+  { side: -1, depth: 1.45, height: 27, seed: 0.38, curl: true },
+  { side: 1, depth: 0.78, height: 2, seed: 0.83, curl: false },
+  { side: 1, depth: 1.53, height: 33, seed: 0.29, curl: true },
+  { side: -1, depth: 1.16, height: 11, seed: 0.54, curl: false },
+  { side: 1, depth: 1.25, height: 21, seed: 0.91, curl: false },
+] as const;
 
 const vertexSource = `
 precision highp float;
@@ -24,102 +39,71 @@ attribute vec3 position;
 #include<fogVertexDeclaration>
 uniform mat4 view;
 uniform mat4 viewProjection;
-uniform vec3 focus, eye;
-uniform vec2 trailDownwind, trailField;
-uniform float trailTime, trailSpeed, trailStatic, trailCount, trailDark, trailRain;
+uniform vec2 trailDownwind;
+uniform float trailDark, trailOvercast, trailStatic;
 varying vec2 brush;
 varying float opacity, tint;
-varying vec3 cameraRay;
 
-vec3 windPath(float s, float travel, float seed, float variation, float zoom, float lift, float slope) {
-  float entry = .35 * travel;
-  float curled = step(.667, variation);
-  float plain = mix(s, min(s, entry), curled);
-  float sway = plain * mix(.26, .12, zoom) + 10. * seed;
-  float vertical = lift * (mix(1.05, 1.4, zoom) * sin(sway) + .21 * sin(sway * 1.9 + seed));
-  vertical += plain * slope;
-  vec3 p = vec3(plain, vertical, mix(.85, 1.8, zoom) * sin(sway * .76 + seed));
+vec3 windPath(float s, vec3 origin, float size, float amplitude, float seed, float curl) {
+  float wave = 6.2831853 * (mix(1.34, 1.48, seed) * s + seed);
+  float body = 1. - .82 * curl * smoothstep(.64, .89, s);
+  float sway = body * .62 * amplitude * sin(wave + .4);
+  float rise = amplitude * (body * .77 * sin(wave) + (2. * seed - 1.) * (s - .5) * .34);
 
-  // Open the turn as it rises so the bright part of the curl never doubles back over itself.
-  float arcRun = .50 * travel;
-  float turn = clamp((s - entry) / arcRun, 0., 1.);
-  float angle = turn * mix(5.35, 5.94, seed);
-  float radius = mix(1.70, 2.45, seed) + .28 * zoom;
-  float rise = radius * (1. - cos(angle));
-  float across = sign(seed - .5) * mix(.31, .55, variation);
-  p += curled * vec3(
-    radius * (sin(angle) + .75 * turn) + max(0., s - entry - arcRun),
-    rise * .88,
-    rise * across
-  );
-  return p;
+  // The hook turns in the crosswind/vertical plane while the downwind coordinate keeps increasing.
+  // Leave the last quadrant open and lift the hook away from the body of the stroke.
+  float turn = smoothstep(.68, 1., s);
+  float angle = 4.40 * turn;
+  sway += curl * amplitude * .87 * sin(angle);
+  rise += curl * amplitude * (.72 * turn + .71 * (1. - cos(angle)));
+
+  vec2 lateral = vec2(-trailDownwind.y, trailDownwind.x);
+  vec2 p = origin.xz + trailDownwind * ((s - .5) * size) + lateral * sway;
+  return vec3(p.x, origin.y + rise, p.y);
 }
 
 void main() {
-  vec3 slot = vec3(0.);
+  vec4 timing = vec4(1., .5, 1., .5);
+  vec4 shape = vec4(1., .1, 0., 0.);
+  vec3 origin = vec3(0.);
   #ifdef INSTANCES
-  slot = world3.xyz;
+  timing = world0;
+  shape = world1;
+  origin = world3.xyz;
   #endif
-  float seed = fract(slot.y * .61803399 + .51);
-  float variation = fract(slot.y * .41421356 + .19);
-  float clock = trailTime / ${MOTION_CLOCK_SEC}.;
-  // Whole cycles on the folded clock vary the spawn cadence without a seam when it wraps.
-  float cycles = 34. + floor(19. * fract(slot.y * .73205081 + .25));
-  float phase = fract(clock * cycles + seed);
-  float life = mix(2.40, 2.98, variation);
-  float age = min(1., phase * ${MOTION_CLOCK_SEC}. / (cycles * life));
-  float pulse = smoothstep(.0, .17, age) * (1. - smoothstep(.80, 1., age));
-
-  // Spread the same cells as the strokes grow. Keep their anchors in world space as the camera turns.
-  float rangeM = distance(eye, focus);
-  float zoom = smoothstep(100., 630., rangeM);
-  float span = 128. * clamp(rangeM / 99., 1., 6.6);
-  vec2 relative = mod(slot.xz * span + trailField - focus.xz + .5 * span, span) - .5 * span;
-  float radius = length(relative);
-  float size = clamp(13. + .070 * rangeM, 15., 40.) * mix(.84, 1.09, seed);
-  float travel = mix(clamp(trailSpeed * life, 6., size), .85 * size, trailStatic);
-  float lead = mix(age, .84, trailStatic) * travel;
+  float size = timing.x;
+  float phase = timing.y;
   float u = position.x;
-  float band = fract(slot.y * .47213595 + .67);
-  float heightSeed = fract(slot.y * .23606798 + .37);
-  float height = mix(9.4, 18.4, heightSeed);
-  if (band < .18) height = mix(3.2, 4.6, heightSeed);
-  if (band > .85) height = mix(31.5, 46.5, heightSeed);
-  float lift = mix(.36, 1., step(.18, band));
-  float slope = lift * mix(-1.45, 1.45, fract(slot.y * .69282032 + .75)) / size;
-  float driftCycles = 5. + floor(4. * variation);
-  height += lift * .88 * sin(6.2831853 * (clock * driftCycles + heightSeed));
+  float head = mix(smoothstep(0., .14, phase), 1., trailStatic);
+  float tail = (1. - trailStatic) * smoothstep(.86, 1., phase);
+  float s = mix(tail, head, u);
+  vec3 p = windPath(s, origin, size, shape.x, timing.w, shape.y);
+  vec4 clip = viewProjection * vec4(p, 1.);
 
-  // The head traces the path first. Every following vertex reads an earlier point on that path.
-  float s = lead - (1. - u) * size;
-  vec3 p = windPath(s, travel, seed, variation, zoom, lift, slope);
-  vec3 d = windPath(s + .04, travel, seed, variation, zoom, lift, slope)
-    - windPath(s - .04, travel, seed, variation, zoom, lift, slope);
-  vec2 lateral = vec2(-trailDownwind.y, trailDownwind.x);
-  vec2 horizontal = focus.xz + relative + trailDownwind * (p.x - lead + .45 * size) + lateral * p.z;
-  vec3 worldPoint = vec3(horizontal.x, height + p.y, horizontal.y);
-  vec2 direction = trailDownwind * d.x + lateral * d.z;
-  vec3 tangent = vec3(direction.x, d.y, direction.y);
-  vec3 toEye = eye - worldPoint;
-  float viewDistance = length(toEye);
-  // Turn the ribbon about its 3D tangent to show its width at both chase and tactical angles.
-  vec3 facing = cross(tangent, toEye);
-  facing *= inversesqrt(max(dot(facing, facing), 1e-8));
-  float shoulder = smoothstep(0., .42, u) * (1. - smoothstep(.92, 1., u));
-  float width = clamp(.25 + .0038 * rangeM, .44, 2.6) * mix(.81, 1.16, variation) * mix(.13, 1., shoulder);
-  worldPoint += facing * (position.z * width);
+  // Expand in the view plane. The full projected chord gives even an end-on ribbon a stable
+  // orientation. Limit local rotation so bends cannot reverse the two sides of the strip.
+  vec4 a = viewProjection * vec4(windPath(0., origin, size, shape.x, timing.w, shape.y), 1.);
+  vec4 b = viewProjection * vec4(windPath(1., origin, size, shape.x, timing.w, shape.y), 1.);
+  vec2 scale = vec2(shape.z, 1.);
+  vec2 chord = (b.xy / b.w - a.xy / a.w) * scale;
+  vec2 along = normalize(chord + vec2(.0001, .0001));
+  vec2 across = vec2(-along.y, along.x);
+  vec4 ahead = viewProjection * vec4(windPath(s + .008, origin, size, shape.x, timing.w, shape.y), 1.);
+  vec2 tangent = (ahead.xy / ahead.w - clip.xy / clip.w) * scale;
+  float forward = max(dot(tangent, along), .00025);
+  vec2 normal = normalize(across * forward - along * clamp(dot(tangent, across), -1.5 * forward, 1.5 * forward));
+  float taper = mix(.13, 1., smoothstep(.05, .86, u)) * (1. - .62 * smoothstep(.91, 1., u));
+  float width = min(shape.w, .0125 * clip.w) * taper;
+  clip.xy += normal / scale * (width * position.z);
 
-  float perimeter = 1. - smoothstep(.37 * span, .49 * span, radius);
-  float nearEye = smoothstep(max(15., .13 * rangeM), max(29., .28 * rangeM), viewDistance);
-  float weather = mix(1., .86, trailRain) * mix(1., .50, trailDark);
-  opacity = mix(pulse, .68, trailStatic) * mix(.93, .97, zoom) * weather
-    * perimeter * nearEye * clamp(trailCount - slot.y, 0., 1.);
-  tint = seed;
+  float pulse = smoothstep(0., .08, phase) * (1. - smoothstep(.93, 1., phase));
+  float weather = mix(1., .81, trailOvercast) * mix(1., .53, trailDark);
+  opacity = mix(pulse, .82, trailStatic) * timing.z * weather;
+  tint = timing.w;
   brush = vec2(u, position.z);
-  cameraRay = worldPoint - eye;
-  vec4 worldPos = vec4(worldPoint, 1.);
+  vec4 worldPos = vec4(p, 1.);
   #include<fogVertex>
-  gl_Position = viewProjection * worldPos;
+  gl_Position = clip;
 }`;
 
 const fragmentSource = `
@@ -127,33 +111,7 @@ precision highp float;
 #include<fogFragmentDeclaration>
 varying vec2 brush;
 varying float opacity, tint;
-varying vec3 cameraRay;
-uniform vec3 focus, eye;
-uniform float trailDark, trailRain;
-
-float chaseClearance(vec3 ray) {
-  vec3 sight = focus - eye;
-  float angle = 1. - dot(normalize(ray), normalize(sight));
-  float centre = smoothstep(.008, .024, angle);
-
-  // Protect the hull and rigging from foreground trails. Behind the ship, opaque depth
-  // already keeps the hull clear, and the centre cone still applies.
-  float horizontalLength = max(.001, length(ray.xz));
-  vec2 horizontalDirection = ray.xz / horizontalLength;
-  float forward = dot(sight.xz, horizontalDirection);
-  float across = abs(sight.x * horizontalDirection.y - sight.z * horizontalDirection.x);
-  float slope = ray.y / horizontalLength;
-  float height = eye.y + forward * slope;
-  float foreAndAft = sqrt(max(22. * 22. - across * across, 0.));
-  float padding = foreAndAft * abs(slope);
-  float bottom = height - padding;
-  float top = height + padding;
-  float beam = mix(22., 15., smoothstep(14., 25., bottom));
-  float outside = max(across - beam, max(bottom - 33., -7. - top));
-  float behind = horizontalLength - forward - foreAndAft;
-  float ship = smoothstep(0., 4.5, max(outside, max(-forward, behind)));
-  return min(centre, ship);
-}
+uniform float trailDark, trailOvercast;
 
 float brushSeed(float cell) {
   float grain = fract(cell * .1031);
@@ -164,22 +122,66 @@ float brushSeed(float cell) {
 void main() {
   float u = brush.x;
   float edge = abs(brush.y);
-  float sampleAt = u * 63. + tint * 231. + brush.y * 1.4;
+  float sampleAt = u * 51. + tint * 231. + brush.y * 1.4;
   float cell = floor(sampleAt);
   float grain = mix(brushSeed(cell), brushSeed(cell + 1.), smoothstep(0., 1., fract(sampleAt)));
-  float core = 1. - smoothstep(.04, .70 + .09 * grain, edge);
-  float haze = 1. - smoothstep(.25, 1., edge);
-  float pigment = mix(.87, 1., grain);
-  float tips = smoothstep(.0, .32, u) * (1. - smoothstep(.92, 1., u));
-  vec3 mist = mix(vec3(.94, .94, .90), vec3(1., .93, .81), .30 + tint * .60 * (1. - .72 * trailRain));
-  mist = mix(mist, vec3(.58, .69, .73), trailDark);
-  vec4 color = vec4(mist, opacity * mix(haze, core, .63) * pigment * tips * chaseClearance(cameraRay));
+  float core = 1. - smoothstep(.08, .74 + .08 * grain, edge);
+  float haze = 1. - smoothstep(.30, 1., edge);
+  float pigment = mix(.80, 1., grain);
+  float tips = mix(.06, 1., smoothstep(.01, .72, u)) * (1. - smoothstep(.94, 1., u));
+  vec3 mist = mix(vec3(.91, .92, .87), vec3(.98, .93, .83), tint);
+  mist = mix(mist, vec3(.48, .57, .64), trailOvercast);
+  mist = mix(mist, vec3(.50, .61, .67), trailDark);
+  vec4 color = vec4(mist, opacity * mix(haze, core, .67) * pigment * tips);
   #include<fogFragment>
   #ifdef FOG
   color.a *= fog;
   #endif
   gl_FragColor = color;
 }`;
+
+interface Trail {
+  readonly centre: Vector3;
+  size: number;
+  phase: number;
+  elevation: number;
+}
+
+function sideCorrection(
+  trail: Trail,
+  lane: (typeof LANES)[number],
+  downwind: Vector2,
+  point: Vector3,
+  projected: Vector3,
+  matrix: Matrix,
+): number {
+  const size = trail.size;
+  const amplitude = size * 0.078;
+  let inside = Infinity;
+  let outside = -Infinity;
+  let height = 0;
+  for (const end of BOUND_SIDES) {
+    const along = end * size * 0.5;
+    for (const edge of BOUND_SIDES) {
+      const across = edge * amplitude * (lane.curl ? 2.15 : 0.65);
+      for (const top of BOUND_SIDES) {
+        point.set(
+          trail.centre.x + downwind.x * along - downwind.y * across,
+          trail.centre.y + top * (0.35 + amplitude * (lane.curl && top > 0 ? 2.42 : 0.95)),
+          trail.centre.z + downwind.y * along + downwind.x * across,
+        );
+        Vector3.TransformCoordinatesToRef(point, matrix, projected);
+        if (projected.z < 0 || projected.z > 1 || !Number.isFinite(projected.x)) return Infinity;
+        const x = projected.x * lane.side;
+        inside = Math.min(inside, x);
+        outside = Math.max(outside, x);
+        height = Math.max(height, Math.abs(projected.y));
+      }
+    }
+  }
+  if (height > 0.98 || outside - inside > 0.82) return Infinity;
+  return clamp(0, 0.18 - inside, 1 - outside) * lane.side;
+}
 
 export function createWindAssist(scene: Scene) {
   const mesh = new Mesh('Wind trails', scene);
@@ -198,18 +200,9 @@ export function createWindAssist(scene: Scene) {
   geometry.indices = indices;
   geometry.applyToMesh(mesh);
 
-  // Low-discrepancy spacing stays even when a preset draws only a prefix of the pool.
-  // The shader reads the matrix translations as fractional cell coordinates and the slot index.
-  const matrices = new Float32Array(TRAIL_CAPACITY * 16);
-  for (let i = 0; i < TRAIL_CAPACITY; i++) {
-    const k = i * 16;
-    matrices[k] = matrices[k + 5] = matrices[k + 10] = matrices[k + 15] = 1;
-    matrices[k + 12] = (0.5 + 0.754877666 * i) % 1;
-    matrices[k + 13] = i;
-    matrices[k + 14] = (0.5 + 0.569840291 * i) % 1;
-  }
+  const matrices = new Float32Array(LANES.length * 16);
   mesh.doNotSyncBoundingInfo = true;
-  mesh.thinInstanceSetBuffer('matrix', matrices, 16, true);
+  mesh.thinInstanceSetBuffer('matrix', matrices, 16, false);
   mesh.alwaysSelectAsActiveMesh = true;
   mesh.isPickable = false;
 
@@ -219,33 +212,24 @@ export function createWindAssist(scene: Scene) {
     { vertexSource, fragmentSource },
     {
       attributes: ['position'],
-      uniforms: [
-        'view',
-        'viewProjection',
-        'focus',
-        'eye',
-        'trailDownwind',
-        'trailField',
-        'trailTime',
-        'trailSpeed',
-        'trailStatic',
-        'trailCount',
-        'trailDark',
-        'trailRain',
-      ],
+      uniforms: ['view', 'viewProjection', 'trailDownwind', 'trailStatic', 'trailDark', 'trailOvercast'],
       needAlphaBlending: true,
     },
   );
   mat.backFaceCulling = false;
-  // Blend over opaque water and depth-test against the hull and sails.
   mat.disableDepthWrite = true;
   mesh.material = mat;
   mesh.setEnabled(false);
 
+  const trails: Trail[] = LANES.map(() => ({ centre: new Vector3(), size: 0, phase: 1, elevation: 0 }));
   const downwind = new Vector2();
-  const field = new Vector2();
-  const anchor = new Vector2();
-  let lastTimeSec: number | undefined;
+  const sight = new Vector3();
+  const point = new Vector3();
+  const projected = new Vector3();
+  let lastTime: number | undefined;
+  let lastStatic = false;
+  let lastCount = 0;
+
   return {
     update(
       ctx: FrameContext,
@@ -253,42 +237,101 @@ export function createWindAssist(scene: Scene) {
       mode: WindAssistMode,
       quality: QualityPreset,
       night: number,
-      precipitation: number,
+      weather: WeatherState,
     ) {
-      const elapsed = lastTimeSec === undefined ? 0 : Math.max(0, ctx.timeSec - lastTimeSec);
-      lastTimeSec = ctx.timeSec;
+      const elapsed = lastTime === undefined ? 0 : Math.max(0, ctx.timeSec - lastTime);
+      lastTime = ctx.timeSec;
       const on = mode !== 'off' && wind.speedMs > 0;
-      if (mesh.isEnabled() !== on) {
-        mesh.setEnabled(on);
-        if (on) {
-          anchor.set(ctx.focus.x, ctx.focus.z);
-          field.copyFrom(anchor);
-        }
-      }
+      const justEnabled = on && !mesh.isEnabled();
+      if (mesh.isEnabled() !== on) mesh.setEnabled(on);
       if (!on) return;
 
       const still = mode === 'static' || !!ctx.reducedMotion;
+      const gust = still ? 0 : clamp(((wind.gust ?? 1) - 1) * 7, 0, 1);
+      const budget = TRAIL_BUDGET[quality] - Number(still && quality !== 'low');
+      const count = budget + Math.ceil(gust);
+      const camera = ctx.camera;
+      const eye = camera.globalPosition;
+      ctx.focus.subtractToRef(eye, sight);
+      const range = sight.length();
+      sight.scaleInPlace(1 / range);
+      const flat = Math.hypot(sight.x, sight.z);
+      const fx = sight.x / flat;
+      const fz = sight.z / flat;
+      const projection = camera.getProjectionMatrix().m;
+      const viewProjection = camera.getTransformationMatrix();
+      const scale = projection[5]! / projection[0]!;
+      const spread = 1 + 0.85 * clamp((eye.y - 22) / 180, 0, 1);
+      const floor = 4 + 0.8 * weather.significantHeightM;
       downwind.set(-Math.sin(wind.fromRad), -Math.cos(wind.fromRad));
-      // The effective speed already includes the gust. Integrate once for the whole field.
-      if (!still) {
-        const distanceM = elapsed * wind.speedMs;
-        field.x += downwind.x * distanceM;
-        field.y += downwind.y * distanceM;
+
+      for (let i = 0; i < count; i++) {
+        const lane = LANES[i]!;
+        const trail = trails[i]!;
+        // Stagger the short drawing and retracting windows so the periphery always has live strokes.
+        const cycle = still ? 0 : ctx.timeSec / CYCLE_SEC + i * 0.193;
+        const phase = still ? 0.5 : cycle % 1;
+        const renew = justEnabled || still !== lastStatic || i >= lastCount || phase < trail.phase;
+        trail.phase = phase;
+        if (!still && !renew) {
+          trail.centre.x += downwind.x * elapsed * wind.speedMs;
+          trail.centre.z += downwind.y * elapsed * wind.speedMs;
+        }
+        // Keep the entire stroke above the crest clearance even during weather transitions.
+        trail.centre.y += floor - trail.elevation;
+        trail.elevation = floor;
+        let shift = renew ? Infinity : sideCorrection(trail, lane, downwind, point, projected, viewProjection);
+        // Keep a world anchor while it fits. On a small orbit or drift across the edge of a lane,
+        // shift the entire stroke by just enough to stay clear of the ship or viewport edge.
+        if (Math.abs(shift) > 0.001 && Math.abs(shift) < 0.25) {
+          trail.centre.subtractToRef(eye, point);
+          const depth = Vector3.Dot(point, sight);
+          const metres = (shift * depth * 1.15) / projection[0]!;
+          trail.centre.x += fz * metres;
+          trail.centre.z -= fx * metres;
+          shift = sideCorrection(trail, lane, downwind, point, projected, viewProjection);
+        }
+        if (Math.abs(shift) > 0.018) {
+          // Choose a peripheral world position for the whole ribbon. Once placed, the trail
+          // only moves with the wind until the camera or the end of its life takes it out of view.
+          const jitter = (Math.floor(cycle) * 0.618034 + lane.seed) % 1;
+          for (let attempt = 0; attempt < 4; attempt++) {
+            const depth =
+              Math.max(50 + 1.75 * lane.height, range * lane.depth) * (0.93 + 0.14 * jitter + attempt * 0.09);
+            const side = lane.side * (0.51 + 0.19 * jitter);
+            const normalX = (fz * side * depth) / projection[0]!;
+            const normalZ = (-fx * side * depth) / projection[0]!;
+            trail.size = Math.min(depth * 0.25, 115) * (1 - attempt * 0.14);
+            const height = floor + lane.height * spread + trail.size * 0.105;
+            const distance = (depth - (height - eye.y) * sight.y) / flat;
+            trail.centre.set(eye.x + fx * distance + normalX, height, eye.z + fz * distance + normalZ);
+            if (sideCorrection(trail, lane, downwind, point, projected, viewProjection) === 0) break;
+          }
+        }
+
+        const k = i * 16;
+        matrices[k] = trail.size;
+        matrices[k + 1] = phase;
+        matrices[k + 2] = i < budget ? 1 : gust;
+        matrices[k + 3] = lane.seed;
+        matrices[k + 4] = trail.size * 0.078;
+        matrices[k + 5] = Number(lane.curl);
+        matrices[k + 6] = scale;
+        matrices[k + 7] = (0.014 * trail.size + 0.032) * projection[5]!;
+        matrices[k + 12] = trail.centre.x;
+        matrices[k + 13] = trail.centre.y + (still ? 0 : 0.3 * Math.sin(cycle * 0.77 + lane.seed * Math.PI * 2));
+        matrices[k + 14] = trail.centre.z;
+        matrices[k + 15] = 1;
       }
-      const gust = clamp(((wind.gust ?? 1) - 1) * 1.6, 0, MAX_GUST_DENSITY - 1);
-      const count = TRAIL_BUDGET[quality] * (still ? 0.72 : 1 + gust);
-      mesh.thinInstanceCount = Math.ceil(count);
+      lastStatic = still;
+      lastCount = count;
+      mesh.thinInstanceCount = count;
+      mesh.thinInstanceBufferUpdated('matrix');
       mat
-        .setVector3('focus', ctx.focus)
-        .setVector3('eye', ctx.camera.position)
         .setVector2('trailDownwind', downwind)
-        .setVector2('trailField', still ? anchor : field)
-        .setFloat('trailTime', still ? 0 : ctx.timeSec % MOTION_CLOCK_SEC)
-        .setFloat('trailSpeed', still ? 0 : wind.speedMs)
         .setFloat('trailStatic', Number(still))
-        .setFloat('trailCount', count)
         .setFloat('trailDark', night)
-        .setFloat('trailRain', precipitation);
+        .setFloat('trailOvercast', weather.overcast);
     },
     dispose() {
       mesh.dispose();

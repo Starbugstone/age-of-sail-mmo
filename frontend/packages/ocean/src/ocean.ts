@@ -249,7 +249,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
           .setFloat('slopeHeadroom', waves.slopeHeadroom)
           .setFloat('amplitudeSum', waves.amplitudeSum)
           .setFloat('waveSeconds', waveSeconds);
-      assist.update(ctx, air, assistMode, quality, 1 - optics.day, w.precipitation);
+      assist.update(ctx, air, assistMode, quality, 1 - optics.day, w);
 
       wakes.agitation = w.breaking;
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
