@@ -17,5 +17,17 @@ docs/ocean-lab.md ("Navigation display"). Journeys live in `frontend/e2e/journey
 Waypoints from the 3D view, the minimap and the chart, including chart pan/zoom, keyboard picks and
 the ray rejecting ships and islands, are in [waypoints](waypoints.md).
 
+## Pending merge: chart labels never overlap
+
+Expected when it merges: at 390×844, 1280×720 and 1920×1080 no two chart place labels (and no
+label and the player marker) overlap, on the minimap and in the full chart, including after Fit
+region. Today `capture navigation HUD at <size>` saves `navigation-<size>.png` at all three sizes
+but the open chart only at 390×844 (`chart-390x844.png`); the merging branch should add an
+automated check (label boxes from the layout function, or a DOM/canvas readout) and chart captures
+at the two desktop sizes. Until then, by eye: `$S/captures.sh -g 'navigation HUD|sheets'` and
+`VIEWPORT=1920x1080 SHOT=chart-1920 $S/lab-eval.sh 'paused=1&chart=1' 'await c.nextFrames(3); return c.region().places.map((p) => p.id)'`
+(repeat at 1280x720), then open `frontend/lab-captures/eval/chart-*.png`. Calibrate the automated
+check by forcing two labels to the same anchor.
+
 By eye in a real browser: legibility of the compass at night and in rain, the interface-scale
 options at 1366×768 and on a phone, and focus outlines when tabbing through Help.
