@@ -16,7 +16,7 @@ port side, −1 on starboard, 0 not tacking), `__aosLab.lastContact`. HUD test i
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | `/?paused=1&windFrom=0&windKn=16&heading=56.3&x=0&z=-2850&sails=full&quality=low&gusts=gameplay`; waypoint (0, −2000), 850 m dead upwind; `step(1)` until the waypoint clears (≤ 1800 s) | at least one change of `ship.autopilot.tack`; no `grounded` pose and no `grounding`/`refloat` contact; ends within 60 m (arrival clears the waypoint). `tacks.json` lists the tack times: consecutive tacks are ≥ 60 s apart (dwell) |
+| 1 | `/?paused=1&windFrom=0&windKn=16&heading=56.3&x=0&z=-2850&sails=full&quality=low&gusts=gameplay`; waypoint (0, −2000), 850 m dead upwind; `step(1)` until the waypoint clears (≤ 1800 s) | at least one change of `ship.autopilot.tack`; no `grounded` pose and no `grounding`/`refloat` contact; ends within 60 m (arrival clears the waypoint). `tacks.json` lists the tack times (2026-12-08 @ 782bd5c: one tack at 322 s, arrival at 643 s, 59.9 m off); with a single tack this run cannot show the 60 s dwell, which the unit test below proves |
 | 2 | Waypoint (−400, −2000), press `A` on the canvas | the helm key cancels the autopilot: `ship.waypoint` null |
 | 3 | Waypoint (4500, −2000) (inland), `step(1)` | region "Exploration and waypoint" shows "Waypoint unreachable. Sails furled." |
 | 4 | `/?paused=1&windFrom=0&heading=0&sails=full&quality=low&load=1` | `hud-point-of-sail` "In irons" |
@@ -56,6 +56,6 @@ brings the code, and run it.
   cosmetic check must fail.
 - **Current-tack HUD.** Expected: a HUD text names the tack the autopilot holds; it matches the
   sign of `__aosLab.ship.autopilot.tack` (+1 port tack, wind on the port side; −1 starboard) and
-  flips at each tack time recorded in step 1's `tacks.json`; nothing (or "No tack") on a reach or
+  flips at the tack time recorded in step 1's `tacks.json` (sample the HUD text after each `step(1)`); nothing (or "No tack") on a reach or
   without a waypoint. Check at 390×844 that it does not push a HUD panel out of the viewport
   (`layout:` journey in [hud](hud.md)).
