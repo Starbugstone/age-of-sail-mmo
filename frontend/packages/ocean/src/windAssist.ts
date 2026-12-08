@@ -142,6 +142,7 @@ void main() {
 interface Trail {
   readonly centre: Vector3;
   size: number;
+  range: number;
   phase: number;
   elevation: number;
 }
@@ -220,7 +221,7 @@ export function createWindAssist(scene: Scene) {
   mesh.material = mat;
   mesh.setEnabled(false);
 
-  const trails: Trail[] = LANES.map(() => ({ centre: new Vector3(), size: 0, phase: 1, elevation: 0 }));
+  const trails: Trail[] = LANES.map(() => ({ centre: new Vector3(), size: 0, range: 0, phase: 1, elevation: 0 }));
   const downwind = new Vector2();
   const sight = new Vector3();
   const point = new Vector3();
@@ -262,6 +263,7 @@ export function createWindAssist(scene: Scene) {
       const scale = projection[5]! / projection[0]!;
       const spread = 1 + 0.85 * clamp((eye.y - 22) / 180, 0, 1);
       const floor = 4 + 0.8 * weather.significantHeightM;
+      const visibleDepth = Math.max(130, 0.45 * weather.visibilityM);
       downwind.set(-Math.sin(wind.fromRad), -Math.cos(wind.fromRad));
       const endOn = clamp((Math.abs(fx * downwind.x + fz * downwind.y) - 0.75) / 0.25, 0, 1);
 
@@ -271,7 +273,8 @@ export function createWindAssist(scene: Scene) {
         // Stagger the short drawing and retracting windows so the periphery always has live strokes.
         const cycle = still ? 0 : ctx.timeSec / CYCLE_SEC + i * 0.193;
         const phase = still ? 0.5 : cycle % 1;
-        const renew = justEnabled || still !== lastStatic || i >= lastCount || phase < trail.phase;
+        const zoomChanged = range < trail.range * 0.82 || range > trail.range * 1.22;
+        const renew = justEnabled || still !== lastStatic || i >= lastCount || phase < trail.phase || zoomChanged;
         trail.phase = phase;
         if (!still && !renew) {
           trail.centre.x += downwind.x * elapsed * wind.speedMs;
@@ -295,9 +298,11 @@ export function createWindAssist(scene: Scene) {
           // Choose a peripheral world position for the whole ribbon. Once placed, the trail
           // only moves with the wind until the camera or the end of its life takes it out of view.
           const jitter = (Math.floor(cycle) * 0.618034 + lane.seed) % 1;
+          trail.range = range;
           for (let attempt = 0; attempt < 4; attempt++) {
-            const depth =
-              Math.max(50 + 1.75 * lane.height, range * lane.depth) * (0.93 + 0.14 * jitter + attempt * 0.09);
+            // In a storm, place distant ribbons inside the haze instead of boosting their pigment.
+            const nominalDepth = Math.max(50 + 1.75 * lane.height, range * lane.depth);
+            const depth = Math.min(nominalDepth, visibleDepth) * (0.93 + 0.14 * jitter + attempt * 0.09);
             const side = lane.side * (0.51 + 0.19 * jitter);
             const normalX = (fz * side * depth) / projection[0]!;
             const normalZ = (-fx * side * depth) / projection[0]!;
