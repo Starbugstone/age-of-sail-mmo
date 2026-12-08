@@ -222,6 +222,7 @@ test.describe('HiDPI chart', () => {
     await page.locator('canvas#renderCanvas').focus();
     await page.keyboard.press('KeyM');
     await expect(page.getByRole('dialog', { name: 'Nautical chart' })).toBeVisible();
+    await lab(page, 'nextFrames', 2);
     const region = await lab(page, 'region');
     const chart = page.locator(CHART);
     const cb = (await chart.boundingBox())!;
@@ -391,12 +392,8 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
   await expect(badge).toHaveText(/Waypoint.*nm/);
   const anchor = (await badge.boundingBox())!;
   expect(Math.abs(anchor.x + anchor.width / 2 - clickX)).toBeLessThan(12);
-  await expect
-    .poll(async () => (await routePixels()) - withoutRoute, {
-      message: 'gold chevrons in the sea below the badge',
-      timeout: 30_000,
-    })
-    .toBeGreaterThan(5);
+  await lab(page, 'nextFrames', 2);
+  expect((await routePixels()) - withoutRoute, 'gold chevrons in the sea below the badge').toBeGreaterThan(5);
   await page.screenshot({ path: test.info().outputPath('sea-waypoint.png') });
 
   // Even a drag that returns to the start remains an orbit gesture.
@@ -445,8 +442,11 @@ test('waypoints: the camera ray rejects a ship and Sorella Grigia in front of wa
   };
   const pick = (east: number, height: number) =>
     canvas.click({ position: { x: box.width / 2, y: screenY(east, height) } });
-  const notice = page.getByRole('region', { name: 'Exploration and waypoint' }).getByRole('status').nth(1);
-  await expect(notice).toBeEmpty();
+  const notice = page
+    .getByRole('region', { name: 'Exploration and waypoint' })
+    .getByRole('status')
+    .filter({ hasText: 'Choose open water clear of land and ships.' });
+  await expect(notice).toBeHidden();
 
   await pick(1950, 0);
   const water = (await labState(page)).ship.waypoint!;
@@ -455,20 +455,20 @@ test('waypoints: the camera ray rejects a ship and Sorella Grigia in front of wa
   expect(Math.abs(water.z - z)).toBeLessThan(5);
 
   await pick(x, 1);
-  await expect(notice).toHaveText('Choose open water clear of land and ships.');
+  await expect(notice).toBeVisible();
   expect((await labState(page)).ship.waypoint).toEqual(water);
 
   await pick(1950, 0);
-  await expect(notice).toBeEmpty();
+  await expect(notice).toBeHidden();
 
   const behindIsland = 3000;
   const rayHeight = (eyeY * (behindIsland - 2300)) / (behindIsland - eyeX);
   expect(await lab(page, 'elevationAt', behindIsland, z)).toBeLessThan(-10);
   expect(await lab(page, 'elevationAt', 2300, z)).toBeGreaterThan(rayHeight + 10);
   await pick(behindIsland, 0);
-  await expect(notice).toHaveText('Choose open water clear of land and ships.');
+  await expect(notice).toBeVisible();
   expect((await labState(page)).ship.waypoint).toEqual(water);
-  await expect(notice).toBeEmpty({ timeout: 8000 });
+  await expect(notice).toBeHidden({ timeout: 8000 });
 });
 
 test('chart: pan by dragging, zoom by button and set waypoints by keyboard', async ({ page }) => {
