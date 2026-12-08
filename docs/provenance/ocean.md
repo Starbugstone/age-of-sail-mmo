@@ -108,6 +108,42 @@ The completed water draw added 0.74, 1.43 and 2.97 ms respectively in this pose.
 | Medium | 7.0 / 8.4 | 7.4 / 9.6 |
 | High | 7.7 / 9.8 | 10.4 / 12.4 |
 
-These measurements cover the fixed camera and hardware above. The full ten-minute sailing profile, other browsers, mobile GPUs and the second reference workstation remain unmeasured. The paired stills show clock 100 s on High, at zooms 0.05, 0.42 and 0.80, with chart ink and HUD hidden. [Calm](captures/waves-calm.webp) · [Breeze](captures/waves-breeze.webp) · [Rough](captures/waves-rough.webp) · [Storm](captures/waves-storm.webp)
+After merging the grounding and wildlife work and optimising the CPU sampler, a second three-round paired run rechecked the original build against the merged production build at the same camera. The baseline and merged water-draw medians were 2.76 → 3.18 ms on Low, 3.15 → 4.43 ms on Medium and 4.14 → 7.41 ms on High. The corresponding render-loop p50/p95 values were 6.9/7.3 → 6.9/7.3 ms, 7.0/7.4 → 7.2/8.4 ms and 7.2/9.1 → 10.8/12.6 ms. Low had the widest run-to-run spread, from 1.92 to 3.46 ms at baseline and 2.22 to 3.35 ms on the merged build.
+
+These measurements cover the fixed camera and hardware above. The full-screen comparison across browsers and presets, mobile GPUs and the second reference workstation remain unmeasured. The paired stills show clock 100 s on High, at zooms 0.05, 0.42 and 0.80, with chart ink and HUD hidden. [Calm](captures/waves-calm.webp) · [Breeze](captures/waves-breeze.webp) · [Rough](captures/waves-rough.webp) · [Storm](captures/waves-storm.webp)
 
 The 1280 × 720 storm film uses 120 fixed steps of 1/30 s and H.264 encoding. A second render on the same Intel driver reproduced all 120 source frames byte for byte.
+
+## Ten-minute moving sail
+
+On the same Intel workstation, a scripted High production sail ran at 1920 × 1080, DPR 1 in headless Edge. It started under full sail in rough water, changed rudder and sail plan, swept from close to far zoom in a 40 kn storm, passed through night and approached the Wild Shore in daylight. Wildlife was off. The final merged run recorded 31,198 frame intervals in 600.05 s. The median was 19.5 ms, p95 22.5 ms and p99 26.0 ms. Twelve frames exceeded 50 ms, with a maximum of 144.1 ms. The earlier visual build on that route recorded 19.5 / 23.5 / 25.0 ms and three frames over 50 ms. Each build ran once with other jobs on the workstation, so these tails do not isolate the CPU sampler change.
+
+## CPU wave sampling with hull and wildlife queries
+
+The compiler and GPU still receive twelve bands. The CPU resolves horizontal displacement by Newton iteration using the local two-dimensional Jacobian. Near a singular fold it falls back to the fixed-point correction. It stops at a 10 µm horizontal residual or seven corrections and evaluates all twelve bands at the accepted point. Only the starting prediction can omit components shorter than 18 m, with a combined worst-case horizontal displacement of 1 cm after maximum shoaling. The 32-cell cache evaluates the same quadratic B-spline and phase derivatives as the GPU's nine taps. Height-only probes leave the most recent full sample untouched, and successive full samples reuse both their result and normal objects.
+
+The benchmark reproduces the rough-water Medium wildlife fixture at (780, −290) with eighteen shearwater flocks, 41 visible animals and 48 calls per update. It alternates sampler order in one browser process, discards ten warm-up batches and records seventy batches of twenty updates. The per-call figures are percentiles of batch means over 960 calls. The old and new sampler use identical wave amplitudes, phases, depth and probe coordinates. The Docker CPU measurements varied with competing jobs. They cover JavaScript elapsed time only.
+
+| Browser and operation | Previous median / p95 | New median / p95 |
+| --- | ---: | ---: |
+| Docker Chromium, height-only call (µs) | 139.38 / 470.73 | 38.33 / 141.56 |
+| Docker Chromium, full height and normal (µs) | 64.90 / 205.63 | 18.12 / 60.83 |
+| Docker Chromium, entire 41-animal update (ms) | 3.135 / 19.175 | 0.905 / 4.295 |
+| Windows Edge, height-only call (µs) | 22.81 / 26.04 | 6.77 / 7.71 |
+| Windows Edge, full height and normal (µs) | 23.65 / 25.73 | 6.77 / 7.29 |
+| Windows Edge, entire 41-animal update (ms) | 1.095 / 1.190 | 0.350 / 0.380 |
+
+The constant-height control took 0.030 / 0.645 ms per wildlife update in Docker and 0.025 / 0.030 ms in Edge. Across 960 queries, atlas evaluations fell from 6.20 to 3.20 per call on average, with a maximum old/new height difference of 0.0069 mm. The independent WebGL probe's maximum CPU/GPU height difference was 0.39 mm on Intel and 0.25 mm on SwiftShader. The Docker p95 still exceeds the provisional 0.6 ms Medium wildlife CPU budget in this stress case. [Wildlife fixture and original control](../wildlife.md#92-budgets-per-preset-tuning-defaults-to-validate-by-profiling)
+
+To repeat the paired CPU benchmark, start the verification skill's development lab, then run these commands from the repository root. Omit the final module path for a current-versus-constant run.
+
+```bash
+source .claude/skills/ocean-lab-verify/scripts/env.sh
+base=frontend/lab-captures/sampler-baseline
+mkdir -p "$base"
+for module in waves dispersion; do
+  git show "e94174a:frontend/packages/ocean/src/$module.ts" > "$base/$module.ts"
+done
+"${DC[@]}" --profile lab --profile e2e run --rm --no-deps e2e \
+  node packages/ocean/tests/benchmarkSampler.js /@fs/app/frontend/lab-captures/sampler-baseline
+```
