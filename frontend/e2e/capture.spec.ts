@@ -10,7 +10,7 @@ import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
-import { type LabHook, approachPose, expect, imageDifference, lab, labState, openLab, test } from './support/lab';
+import { type LabHook, approachPose, expect, lab, labState, openLab, test } from './support/lab';
 import { SCENARIOS, type CaptureScenario } from './support/scenarios';
 
 const OUT = path.resolve(process.env.LAB_CAPTURE_DIR ?? 'lab-captures');
