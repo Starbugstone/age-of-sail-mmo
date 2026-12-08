@@ -1,6 +1,6 @@
 # Journey: approach land, shoal warning and refloat
 
-Run `$S/run.sh journeys -g 'approach land|shallow water|traffic contact'` against a worktree lab.
+Run `$S/run.sh journeys -g 'approach land|shallow water|traffic contact'` against a worktree lab. Footprint grounding, squat, contact events and the pending hysteresis check are in [hull contact](hull-contact.md).
 
 The approach starts 700 m from wild-shore with 5 kn of way and full sails. Advance one simulated second at a time. At each position check the depth at the brig's centre and 15 m forward at its bow. Observe the HUD's shoal warning, then measure from the first scrape sample to grounding. Require less than ten simulated seconds, zero speed and the aground message. The screenshot is saved as aground.png in the journey results.
 

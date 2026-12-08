@@ -18,3 +18,49 @@ failed (max height error 0.229 m, normal 0.075). Clean run: 0.0004 m and 0.0002,
 | 3 | Reads the submitted ocean draw's grid centre at close and far zoom on Low, Medium and High | the centre stays within the 2 m grid snap of the ship at all six settings |
 
 The unit tests also check that the inner 24 m of every grid has zero band filtering and that the filter spacing grows towards the outer rings. The transform-feedback comparison measures the analytic surface; distant triangle interpolation and shading detail are assessed in the matched stills.
+
+Measured 2026-12-08 at 9b51920 (main 4823315 merged), SwiftShader: max height error 0.24 mm, normal
+0.00007, all six grid-centre settings passed, about 75 s at load average 30. The ocean pass
+recorded 0.39 mm on Intel UHD/D3D11 and 0.25 mm on SwiftShader (docs/provenance/ocean.md).
+
+## Waves pass: crossing seas, breaking foam, crest light, storm haze (merged 2026-12-08, 69458d7)
+
+**What changed** (docs/ocean-lab.md, "Water under the hull and at the horizon"): twelve bands with
+two crossing wind waves (25.1 and 33.6 m), a hull-centred grid with the full spectrum in the inner
+24 m and per-ring band filtering further out, a crest Jacobian for breaking lips and one second of
+residue, the seeded `foam.webp` breakup, crest transmission and widened glints, cloud light and
+fine foam on High, storm haze that blends headlands into the rain-darkened sky. The CPU sampler
+solves the hull inverse with Newton steps on the local Jacobian and caches 32 phase-atlas cells.
+
+| # | Check | Command | Expected (measured 2026-12-08 @ 9b51920) |
+| --- | --- | --- | --- |
+| 1 | CPU and GPU agree on the new spectrum | `$S/webgl-probe.sh` | rows 1–3 above; height error < 4 mm (0.24 mm) |
+| 2 | CPU sampler cost on the 41-animal rough-water fixture | `$S/webgl-probe.sh benchmarkSampler` | prints `animals` 41, `samples` 48 and per-operation `{medianMs, p95Ms}` for the production sampler and a constant-height control. Measured at load 30: `heightAt` 12.3 µs median, 44.5 µs p95 per call; full `sample` 12.2 / 26.9 µs; whole wildlife update 1.07 / 3.02 ms (control 0.03 / 0.60 ms) |
+| 3 | Paired against the sampler before the change (e94174a) | see below | `maxHeightDifferenceM` < 0.5 mm, or the probe fails (measured 0.0069 mm, as recorded in provenance). At load 30: `heightAt` 8.4 µs against 27.2 µs; `sample` 14.1 against 45.9 µs; update 0.41 against 1.31 ms |
+| 4 | Water follows the hull through the zoom range | `$S/webgl-probe.sh` row 3; unit `npm test` (`ocean.test.ts`, `physics.test.ts`) | the grid centre stays within the 2 m snap; inner 24 m unfiltered, filter spacing grows outwards |
+| 5 | Sea journeys still pass | `$S/run.sh journeys journeys-sea`, then `-g 'quality presets'` | as in [weather-transition](weather-transition.md), [wakes](wakes.md) and [quality-determinism](quality-determinism.md) |
+| 6 | Look: storm, rough, breeze, calm and the horizon | by eye | matched before/after sheets in docs/provenance/captures/waves-{calm,breeze,rough,storm,horizon}.webp; locally `$S/captures.sh -g 'storm\|sheets'` against `storm-at-sea` |
+| 7 | Storm motion | `VIEWPORT=1280x720 $S/media.sh storm-sea 120 'sea=storm&windKn=40&quality=high&zoom=0.05&windFrom=315&t=100&paused=1&hud=0&heading=28&orbit=12&hour=15&sails=reefed&reducedMotion=0'` | the ocean pass's storm-film framing (four seconds, 120 fixed steps of 1/30 s, H.264); by eye: breaking lips, residue fading behind the crest, porous foam. Not completed here: on 2026-12-08 at load average 50–60 the first High screenshot exceeded the 180 s limit; run it on a quiet host |
+
+Paired benchmark (row 3). The baseline modules go under the git-ignored `lab-captures/` and are served by Vite:
+
+```sh
+base=frontend/lab-captures/sampler-baseline; mkdir -p "$base"
+for m in waves dispersion; do git show "e94174a:frontend/packages/ocean/src/$m.ts" > "$base/$m.ts"; done
+PROBE_TIMEOUT=900 $S/webgl-probe.sh benchmarkSampler /@fs/app/frontend/lab-captures/sampler-baseline
+```
+
+**Benchmark caveats.** Docker and SwiftShader CPU timings vary with competing jobs: the same build
+gave 12.3 µs and then 8.4 µs `heightAt` medians 30 s apart. Compare only the paired run's
+columns, which alternate order within one browser process. Report them as relative, not as hardware
+cost. The Windows Edge figures (6.77 µs height-only, 0.35 ms per 41-animal update) and the GPU
+water-draw timer queries (Low/Medium/High 2.66/4.50/7.21 ms on Intel UHD) are in
+docs/provenance/ocean.md. They were produced on the Windows host by the ocean pass's own scripts
+(see [profile-real-hardware](profile-real-hardware.md#recorded-runs)), not by this skill. The Docker
+p95 of the whole update still exceeds the provisional 0.6 ms Medium wildlife CPU budget in this
+stress case (docs/wildlife.md §9.2).
+
+Not proved here: an FFT path on High (none was added; the Gerstner sum still feeds both the shader
+and buoyancy), frame-time cost on SwiftShader (never evidence), and the look on the second
+reference GPU.
+

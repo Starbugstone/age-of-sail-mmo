@@ -5,14 +5,16 @@
 #   ROOT                  checkout root (git toplevel)
 #   COMPOSE_PROJECT_NAME  env value, else "aos" in the main checkout, else "aos-<worktree dir name>"
 #   LAB_PORT              env value, else the port this project already publishes, else 5174 for
-#                         "aos", else the first free port in 5181-5199
-# Windows (Docker Desktop host) reserves some TCP ranges; on this machine 7598-7878 and 7979-8478
-# among others (`netsh.exe int ipv4 show excludedportrange protocol=tcp`; the list can change after
+#                         "aos", else a free port in 5181-5199 (see resolve_lab_port)
+# Windows (Docker Desktop host) reserves some TCP ranges; on this machine 7598-7697, 7779-7878 and
+# 7979-8478 among others (`netsh.exe int ipv4 show excludedportrange protocol=tcp`; the list can change after
 # a reboot or a Windows update). lab-up.sh refuses a reserved LAB_PORT; auto-selection skips them.
 
 set -euo pipefail
 
-ROOT=$(git -C "${BASH_SOURCE[0]%/*}" rev-parse --show-toplevel)
+# Absolute, because the cd below breaks the relative paths callers were started with.
+SCRIPTS=$(cd "${BASH_SOURCE[0]%/*}" && pwd)
+ROOT=$(git -C "$SCRIPTS" rev-parse --show-toplevel)
 cd "$ROOT"
 
 if [ -z "${COMPOSE_PROJECT_NAME:-}" ]; then
@@ -51,8 +53,13 @@ node_modules_stale() {
   [ frontend/package-lock.json -nt frontend/node_modules/.package-lock.json ]
 }
 
-if [ -z "${LAB_PORT:-}" ]; then
-  published=""
+# Auto-selected ports: the port this project already publishes, else 5174 for "aos", else the first
+# free one in 5181-5199 starting from a slot derived from the project name (stable per worktree).
+# "Free" is only true until a container binds it, so two worktrees starting at once could pick the
+# same port; lab-up.sh re-resolves under lock_lab_ports and holds the lock until Docker has bound it.
+resolve_lab_port() {
+  local published="" p i start
+  LAB_PORT=""
   if [ -f .docker/.env ]; then
     published=$("${DC[@]}" --profile lab port ocean-lab 5174 2>/dev/null | tail -1 | sed 's/.*://' || true)
   fi
@@ -61,10 +68,38 @@ if [ -z "${LAB_PORT:-}" ]; then
   elif [ "$COMPOSE_PROJECT_NAME" = aos ] && ! port_in_use 5174; then
     LAB_PORT=5174
   else
-    for p in $(seq 5181 5199); do
+    start=$(($(printf '%s' "$COMPOSE_PROJECT_NAME" | cksum | cut -d' ' -f1) % 19))
+    for i in $(seq 0 18); do
+      p=$((5181 + (start + i) % 19))
       if ! port_in_use "$p" && ! windows_reserved_port "$p"; then LAB_PORT=$p; break; fi
     done
   fi
-  [ -n "${LAB_PORT:-}" ] || { echo "no free lab port in 5181-5199; set LAB_PORT" >&2; exit 1; }
-fi
-export LAB_PORT
+  [ -n "$LAB_PORT" ] || { echo "no free lab port in 5181-5199; set LAB_PORT" >&2; return 1; }
+}
+
+# Host-wide lock (all worktrees on this machine) around choosing a port and binding it. Released
+# when the calling script exits, or earlier with `exec 9>&-`. No-op without flock.
+LAB_PORT_LOCK=${LAB_PORT_LOCK:-/tmp/aos-lab-ports.lock}
+lock_lab_ports() {
+  command -v flock >/dev/null 2>&1 || return 0
+  exec 9>>"$LAB_PORT_LOCK"
+  flock -w 600 9 || { echo "waited 10 min for $LAB_PORT_LOCK (another lab start)" >&2; return 1; }
+}
+
+# LAB_PORT_AUTO=1 when this script chose the port (children inherit it, so lab-up.sh started from
+# run.sh may still re-resolve); empty when the caller set LAB_PORT.
+if [ -z "${LAB_PORT:-}" ]; then LAB_PORT_AUTO=1; fi
+LAB_PORT_AUTO=${LAB_PORT_AUTO:-}
+if [ "$LAB_PORT_AUTO" = 1 ]; then resolve_lab_port; fi
+export LAB_PORT LAB_PORT_AUTO
+
+# Headless readiness check: the Makefile's `lab-wait` Playwright health test, with Playwright's
+# output directory inside the container. `make lab-wait` uses frontend/test-results/, and every
+# Playwright run empties that directory first: on 2026-12-08 a doctor.sh run deleted the traces
+# of a journeys suite running in the same checkout. Expects a running lab.
+lab_wait() {
+  make --no-print-directory init >/dev/null
+  LAB_CHECKOUT=${LAB_CHECKOUT:-$ROOT} LAB_GIT_SHA=${LAB_GIT_SHA:-$(git rev-parse --short HEAD)} \
+    "${DC[@]}" --profile lab --profile e2e run --rm --no-deps -T -e AOS_E2E_SUITES=health e2e \
+    npx playwright test --reporter=list --output=/tmp/lab-health-results
+}

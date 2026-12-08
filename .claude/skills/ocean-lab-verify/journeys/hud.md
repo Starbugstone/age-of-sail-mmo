@@ -20,5 +20,20 @@ and `frontend/e2e/journeys-wind.spec.ts`.
 Waypoints from the 3D view, the minimap and the chart, including chart pan/zoom, keyboard picks and
 the ray rejecting ships and islands, are in [waypoints](waypoints.md).
 
+## Chart place names never overlap (merged 2026-12-08, 20b0aef)
+
+`$S/captures.sh -g 'navigation HUD'` runs at 390×844, 1280×720 and 1920×1080. Before the page
+loads it wraps `strokeText` on the chart canvas and records each painted name's ink box plus its halo
+in CSS pixels. It expects every region place name to be painted, with at least 6 px between every
+pair: in Fit region, one step zoomed in (positions must change), then back in Fit region (positions
+identical). It saves `chart-<size>.png` and `chart-zoomed-<size>.png`. Unit
+`$S/unit.sh chart.test` (`chart place names`): names that are apart stay on their anchors, a
+cluster of more than five lines still finds space, and the real region stays apart at all three sizes
+across the zoom range, with panning only translating the labels.
+
+The minimap draws no place names (`labels` false in `LabHud.vue`). Not covered: names against
+the player marker or the waypoint diamond (docs/ocean-lab.md keeps a colliding waypoint name in the
+tracker instead); check by eye on the captures.
+
 By eye in a real browser: legibility of the compass at night and in rain, the interface-scale
 options at 1366×768 and on a phone, and focus outlines when tabbing through Help.
