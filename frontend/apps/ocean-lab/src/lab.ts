@@ -147,6 +147,9 @@ export async function startLab(
   );
   if (engine.webGLVersion < 2) throw new Error('WebGL 2 is required for the ocean laboratory.');
   const scene = new Scene(engine);
+  // Babylon only resets its draw-call counter per frame when SceneInstrumentation exists; without
+  // this, frameStats().window.drawCalls was a running total since engine creation.
+  scene.onBeforeRenderObservable.add(() => engine._drawCalls?.fetchNewFrame());
   const assetBaseUrl = `${import.meta.env.BASE_URL}assets/`;
 
   const rig = new CameraRig(scene, canvas);
