@@ -21,6 +21,7 @@ import {
 const sampleCaps = { low: 16, medium: 48, high: 96 };
 const animalCaps = { low: 40, medium: 120, high: 240 };
 const closeSwimmer = { low: 120, medium: 250, high: 400 };
+const closeBird = { low: 40, medium: 80, high: 120 };
 const TAU = 2 * Math.PI;
 const swim = POSE_STATES.indexOf('swim'),
   leap = POSE_STATES.indexOf('leap'),
@@ -48,6 +49,7 @@ interface Group {
   distance: number;
   priority: number;
   rideStart: number;
+  raft?: { x: number; z: number };
 }
 const smooth = (t: number) => {
   const u = Math.max(0, Math.min(1, t));
@@ -61,6 +63,8 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
   let quality = options.quality,
     samplesUsed = 0,
     animals = 0;
+  let syncUtc: number | undefined,
+    utcOffset = 0;
   let groups: Group[] = [],
     conditions: WildlifeConditions | undefined;
   const batches = definitions.map((s) => createPoseBatch(s.id, 240));
@@ -96,12 +100,27 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
   let nearbyCoast = false;
   function setEvents(events: readonly WildlifeEvent[], next: WildlifeConditions, utc: number) {
     const ship = options.ship();
+    syncUtc = utc;
     const previous = new Map(groups.map((g) => [g.event.key, g.rideStart]));
     const updated: Group[] = [];
     for (const event of events) {
       const g = group(event);
       if (!g) continue;
       wildlifePosition(event, utc, pos);
+      // Large shearwater groups raft beside their islet at dusk. The baked colony anchor can
+      // be ashore, so find a wet centre once at refresh and check each resting bird against land.
+      if (next.dayPhase === 'dusk' && event.siteId && g.species.behaviours.includes('raft')) {
+        for (let distance = 0; distance <= 250 && !g.raft; distance += 25) {
+          for (let bearing = 0; bearing < 8; bearing++) {
+            const x = pos.x + distance * Math.sin((bearing * Math.PI) / 4),
+              z = pos.z + distance * Math.cos((bearing * Math.PI) / 4);
+            if (world.elevationAt(x, z) < -1) {
+              g.raft = { x, z };
+              break;
+            }
+          }
+        }
+      }
       g.distance = Math.hypot(pos.x - ship.pos.x, pos.z - ship.pos.z);
       g.rideStart = previous.get(event.key) ?? Infinity;
       updated.push(g);
@@ -133,15 +152,33 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       when.seaStates.includes(conditions.seaState)
     );
   }
-  function draw(g: Group, ctx: FrameContext, ship: ReturnType<WildlifeMotionOptions['ship']>, local: boolean) {
+  function draw(
+    g: Group,
+    ctx: FrameContext,
+    ship: ReturnType<WildlifeMotionOptions['ship']>,
+    local: boolean,
+    utc: number,
+  ) {
+    if (animals >= animalCaps[quality] || g.batch.count >= g.batch.capacity) return;
+    if (!local && (utc < g.event.startUtcSec || utc >= g.event.endUtcSec)) return;
     const t = ctx.timeSec,
       cap = sampleCaps[quality];
-    if (!local && (t < g.event.startUtcSec || t >= g.event.endUtcSec)) return;
-    wildlifePosition(g.event, t, pos);
-    if (local) {
+    wildlifePosition(g.event, utc, pos);
+    const skimmer = g.species.behaviours.includes('skim');
+    if (skimmer && conditions?.dayPhase === 'night') return;
+    if (g.raft) {
+      pos.x = g.raft.x;
+      pos.z = g.raft.z;
+    }
+    if (local && g === fish) {
+      const advance = 8 + (t % 45) * 6;
+      pos.x = ship.pos.x + Math.sin(ship.headingRad) * advance;
+      pos.z = ship.pos.z + Math.cos(ship.headingRad) * advance;
+      pos.headingRad = ship.headingRad;
+    } else if (local) {
       const a = t / 36 + g.phase * TAU;
-      pos.x = ship.pos.x + Math.sin(a) * (g === fish ? 22 : 64);
-      pos.z = ship.pos.z + Math.cos(a) * (g === fish ? 22 : 64);
+      pos.x = ship.pos.x + Math.sin(a) * 64;
+      pos.z = ship.pos.z + Math.cos(a) * 64;
       pos.headingRad = a + Math.PI / 2;
     }
     const distance = Math.hypot(pos.x - ship.pos.x, pos.z - ship.pos.z);
@@ -152,9 +189,9 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       distance <= (g.species.id === 'bottlenose-dolphin' ? 80 : 150) &&
       g.rideStart === Infinity
     )
-      g.rideStart = t;
+      g.rideStart = utc;
     if (g.kind === 'dolphin' && Number.isFinite(g.rideStart) && !ctx.reducedMotion) {
-      const age = t - g.rideStart,
+      const age = utc - g.rideStart,
         duration = 30 + g.phase * 60;
       const weight = smooth(age / 8) * smooth((duration - age) / 12);
       const bx = ship.pos.x + Math.sin(ship.headingRad) * 16,
@@ -166,19 +203,29 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     }
     const bird = g.kind === 'bird',
       grounded = g.kind === 'land' || g.kind === 'seal';
-    const resting = bird && g.event.siteId !== undefined && g.species.behaviours.includes('perch') && distance >= 80;
+    const resting =
+      !!g.raft || (bird && g.event.siteId !== undefined && g.species.behaviours.includes('perch') && distance >= 80);
+    const flightLine = skimmer && !resting;
+    const stepX = 6 * Math.sin(pos.headingRad),
+      stepZ = 6 * Math.cos(pos.headingRad);
+    let lastSurface = 0,
+      lastSampledIndex = -2;
     const aquatic = !bird && !grounded;
     if (aquatic && samplesUsed >= cap) return;
     const centreHeight = aquatic ? sample(pos.x, pos.z, t) : 0;
-    const count = Math.min(g.event.count, animalCaps[quality] - animals, g.batch.capacity - g.batch.count);
+    const count = Math.min(
+      flightLine ? Math.min(6, g.event.count) : g.event.count,
+      animalCaps[quality] - animals,
+      g.batch.capacity - g.batch.count,
+    );
     const n = ctx.reducedMotion && bird ? Math.ceil(count / 2) : count;
     for (let i = 0; i < n; i++) {
       const f = (t / (g.kind === 'dolphin' ? 5 : 9) + g.phase + i * 0.381966) % 1,
         phase = f < 0 ? f + 1 : f;
       const spacing = i === 0 ? 0 : Math.min(9, Math.sqrt(i) * 2.5);
       const angle = i * 2.39996 + g.phase * TAU;
-      const x = pos.x + Math.sin(angle) * spacing,
-        z = pos.z + Math.cos(angle) * spacing;
+      const x = flightLine ? pos.x - i * stepX : pos.x + Math.sin(angle) * spacing,
+        z = flightLine ? pos.z - i * stepZ : pos.z + Math.cos(angle) * spacing;
       const bed = world.elevationAt(x, z);
       if (x < world.bounds.minX || x >= world.bounds.maxX || z < world.bounds.minZ || z >= world.bounds.maxZ) continue;
       if (
@@ -191,6 +238,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
         pitch = 0,
         roll = 0,
         state = swim;
+      if (g.raft && bed >= -0.1) continue;
       if (grounded) {
         if (
           (g.species.land && (bed < g.species.land.minElevationM || bed > g.species.land.maxElevationM)) ||
@@ -203,18 +251,22 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
         y = bed + 0.12;
         state = rest;
       } else if (bird) {
-        if (samplesUsed + (resting ? 1 : 2) > cap) break;
+        const needsAhead = flightLine && lastSampledIndex !== i - 1;
+        if (samplesUsed + (needsAhead ? 2 : 1) > cap) break;
         const surface = sample(x, z, t);
         if (resting) {
-          if (distance < closeSwimmer[quality] && samplesUsed + 2 <= cap) {
+          if (distance < closeBird[quality] && samplesUsed + 2 <= cap) {
             pitch = Math.atan2(sample(x, z + 1, t) - surface, 1);
             roll = -Math.atan2(sample(x + 1, z, t) - surface, 1);
           }
           y = surface + 0.1;
           state = rest;
         } else {
-          const ahead = sample(x + 6 * Math.sin(pos.headingRad), z + 6 * Math.cos(pos.headingRad), t);
-          const height = g.species.behaviours.includes('skim') ? 0.8 : 5;
+          // In a flight line each follower's look-ahead is the preceding bird's exact sample.
+          const ahead = needsAhead ? sample(x + stepX, z + stepZ, t) : flightLine ? lastSurface : surface;
+          lastSurface = surface;
+          lastSampledIndex = i;
+          const height = skimmer ? 0.8 : 5;
           y = Math.max(bed, surface, ahead) + height + Math.sin(phase * Math.PI) * 0.6;
           state = phase < 0.35 ? fly : glide;
           roll = ctx.reducedMotion ? 0 : Math.sin(phase * TAU) * 0.15;
@@ -230,7 +282,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
           state = arc > 0.15 ? leap : swim;
         }
         if (g.event.leavesAtUtcSec !== undefined) {
-          y -= smooth((t - g.event.leavesAtUtcSec) / 20) * 4;
+          y -= smooth((utc - g.event.leavesAtUtcSec) / 20) * 4;
           state = dive;
         }
         y = Math.max(bed + 0.15, y);
@@ -255,15 +307,20 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       quality = q;
     },
     update(ctx) {
+      if (syncUtc !== undefined) {
+        utcOffset = syncUtc - ctx.timeSec;
+        syncUtc = undefined;
+      }
+      const utc = ctx.timeSec + utcOffset;
       samplesUsed = 0;
       animals = 0;
       for (let i = 0; i < batches.length; i++) batches[i]!.count = 0;
       const ship = options.ship();
-      for (let i = 0; i < groups.length && animals < animalCaps[quality]; i++) draw(groups[i]!, ctx, ship, false);
+      for (let i = 0; i < groups.length && animals < animalCaps[quality]; i++) draw(groups[i]!, ctx, ship, false, utc);
       const flock = nearbyCoast ? gull : shearwater;
-      if (eligible(flock)) draw(flock, ctx, ship, true);
+      if (eligible(flock)) draw(flock, ctx, ship, true, utc);
       if (!ctx.reducedMotion && eligible(fish) && ship.speedMs >= knotsToMs(3) && ctx.timeSec % 45 < 4)
-        draw(fish, ctx, ship, true);
+        draw(fish, ctx, ship, true, utc);
     },
     get samplesUsed() {
       return samplesUsed;

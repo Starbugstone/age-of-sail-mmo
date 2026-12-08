@@ -34,6 +34,7 @@ function synthetic(
   layer: 'cell' | 'zone' = 'cell',
   override: Partial<WildlifeSpeciesDefinition> = {},
   activeFrom = -Infinity,
+  chance = 0.6,
 ) {
   const s = {
     ...species.find((s) => s.id === 'bottlenose-dolphin')!,
@@ -64,7 +65,7 @@ function synthetic(
     anchors: [p],
   };
   const data = prepareWildlife(
-    { ...region, sites: [], schedule: { ...region.schedule, cellChance: { coast: 0.6 }, zoneChance: 0.6 } },
+    { ...region, sites: [], schedule: { ...region.schedule, cellChance: { coast: chance }, zoneChance: chance } },
     { version: 1, species: [s] },
     grid,
     activeFrom,
@@ -81,6 +82,14 @@ describe('portable wildlife replay', () => {
       expect(Math.floor(v.utc / 1800)).toBe(v.zone);
     }
     for (const e of fixture.encounters) expect(query(e.utc)).toEqual(e.events);
+  });
+  it('compares a raw chance draw at the exact integer threshold', () => {
+    for (const v of fixture.thresholds) {
+      expect(scheduleHash(v.key) % 10000).toBe(v.roll);
+      const { data } = synthetic('cell', {}, -Infinity, v.threshold / 10000);
+      const events = wildlifeEvents(data, weather, calendar, v.utc, { x: 0, z: 0 });
+      expect(events.some((e) => e.key + '/1' === v.key)).toBe(v.accepted);
+    }
   });
   it('replays sequential, scrambled and negative UTC without wall time or randomness', () => {
     const times = Array.from({ length: 300 }, (_, i) => (i - 100) * 40);

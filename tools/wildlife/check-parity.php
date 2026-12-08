@@ -30,10 +30,16 @@ foreach ($vectors['hashes'] as $v) {
         throw new RuntimeException($v['key']);
     }
 }
+foreach ($vectors['thresholds'] as $v) {
+    $roll = scheduleWord($v['key']) % 10000;
+    if ($roll !== $v['roll'] || ($roll < $v['threshold']) !== $v['accepted']) {
+        throw new RuntimeException('Chance threshold mismatch at ' . $v['key']);
+    }
+}
 foreach ($vectors['windows'] as $v) {
     $window = floorWindow($v['utc'], 600);
     if ($window !== $v['window'] || $v['utc'] - $window * 600 !== $v['offset'] || floorWindow($v['utc'], 1800) !== $v['zone']) {
         throw new RuntimeException('Window mismatch at ' . $v['utc']);
     }
 }
-echo "Shared hashes and UTC windows match on PHP ", PHP_VERSION, PHP_EOL;
+echo "Shared hashes, chance boundaries and UTC windows match on PHP ", PHP_VERSION, PHP_EOL;
