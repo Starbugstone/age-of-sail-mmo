@@ -38,6 +38,18 @@ describe('regional sea', () => {
         }
     }
   });
+  it('reuses the full sample and preserves it across height-only hull probes', () => {
+    const w = new MarineClimate(sea).waves;
+    const borrowed = w.sample(27, -13, 30);
+    const saved = structuredClone(borrowed);
+    expect(w.heightAt(27, -13, 30)).toBe(saved.height);
+    w.heightAt(110, 63, 54);
+    expect(borrowed).toEqual(saved);
+    const normal = borrowed.normal;
+    expect(w.sample(110, 63, 54)).toBe(borrowed);
+    expect(borrowed.normal).toBe(normal);
+    expect(borrowed.height).not.toBe(saved.height);
+  });
   it('keeps the height variance and worst aligned horizontal compression bounded for any wind heading', () => {
     for (const seaState of ['calm', 'breeze', 'rough', 'storm'] as const) {
       for (let heading = 0; heading < 360; heading += 15) {
@@ -76,12 +88,12 @@ describe('regional sea', () => {
   it('crossfades revisions on lab time, including interrupted blends and a changed seed', () => {
     const c = new MarineClimate(sea);
     c.advance(70);
-    const start = c.waves.sample(1400, -1920, 70);
+    const start = structuredClone(c.waves.sample(1400, -1920, 70));
     c.set({ ...sea, seaState: 'storm' }, false, 22);
     expect(c.waves.sample(1400, -1920, 70)).toEqual(start);
     c.advance(77);
     expect(c.weather.precipitation).toBeCloseTo(0.455);
-    const mid = c.waves.sample(1400, -1920, 77);
+    const mid = structuredClone(c.waves.sample(1400, -1920, 77));
     c.set({ ...sea, seaState: 'rough' });
     expect(c.waves.sample(1400, -1920, 77)).toEqual(mid);
     c.advance(1000);

@@ -153,6 +153,54 @@ describe('stationary finite-depth waves', () => {
     expect(delta + k).toBeCloseTo(finiteWaveNumber(k, 2), 5);
     expect(Math.abs(samplePhase(50.00001, 50) - samplePhase(49.99999, 50))).toBeLessThan(0.0001);
   });
+  it('matches the nine shader taps after moving between and revisiting spline cells', () => {
+    const n = 33;
+    const atlas = new PhaseAtlas(
+      { minX: 0, minZ: 0, maxX: 32, maxZ: 32 },
+      (x, z) => 4 + 0.1 * x + 0.4 * Math.sin(z),
+      n,
+    );
+    const out = new Float64Array(12),
+      gx = out.slice(),
+      gz = out.slice();
+    const weights = (f: number) => [0.5 * (0.5 - f) ** 2, 0.75 - f * f, 0.5 * (0.5 + f) ** 2];
+    const derivatives = (f: number) => [f - 0.5, -2 * f, f + 0.5];
+    const clampNode = (v: number) => Math.min(n - 1, Math.max(0, v));
+    for (const [x, z] of [
+      [6.37, 8.5],
+      [6.45, 8.49],
+      [-10, 4],
+      [31.99, 34],
+      [4.1, 25.3],
+      [6.37, 8.5],
+    ] as const) {
+      const u = Math.min(n - 0.5, Math.max(-0.5, x)),
+        v = Math.min(n - 0.5, Math.max(-0.5, z));
+      const ix = Math.floor(u + 0.5),
+        iz = Math.floor(v + 0.5);
+      const wx = weights(u - ix),
+        wz = weights(v - iz),
+        dx = derivatives(u - ix),
+        dz = derivatives(v - iz);
+      atlas.sample(x, z, out, gx, gz);
+      for (let band = 0; band < out.length; band++) {
+        let phase = 0,
+          xSlope = 0,
+          zSlope = 0;
+        for (let j = 0; j < 3; j++)
+          for (let i = 0; i < 3; i++) {
+            const index = ((band >> 2) * n + clampNode(iz + j - 1)) * n + clampNode(ix + i - 1);
+            const value = atlas.data[4 * index + (band % 4)]!;
+            phase += wx[i]! * wz[j]! * value;
+            xSlope += dx[i]! * wz[j]! * value;
+            zSlope += wx[i]! * dz[j]! * value;
+          }
+        expect(out[band]).toBeCloseTo(phase, 11);
+        expect(gx[band]).toBeCloseTo(xSlope, 11);
+        expect(gz[band]).toBeCloseTo(zSlope, 11);
+      }
+    }
+  });
   it('inverts the shallow shader surface at a shoaling crest and at the breaker limit', () => {
     const waves = new MarineClimate({ seaState: 'storm', wind: { fromRad: 1, speedMs: 7 }, timeOfDayHours: 17 }).waves;
     for (const depth of [9, 3, 1, 0.25]) {
