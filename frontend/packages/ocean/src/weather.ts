@@ -67,6 +67,7 @@ export class MarineClimate {
       this.waves.a[i] = this.startA[i]! + (this.target.a[i]! - this.startA[i]!) * f;
       if (i % 4 === 3) this.waves.k[i] = this.startPhase[i]! + angleDelta(this.startPhase[i]!, this.target.k[i]!) * f;
     }
+    this.waves.updateSamplingWeights();
     if (u === 1) this.duration = 0;
   }
 }

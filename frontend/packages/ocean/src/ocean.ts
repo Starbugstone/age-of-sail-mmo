@@ -15,6 +15,7 @@ import {
   type WindAssistMode,
   type WorldQuery,
 } from '@aos/contracts';
+import foamUrl from '../art/foam.webp?url';
 import detailUrl from '../art/water-detail.png?url';
 import { buildGrid } from './grid';
 import { createParticles } from './particles';
@@ -67,12 +68,15 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'detail',
         'windStrength',
       ],
-      samplers: ['phaseMap', 'shoreMap', 'detailMap', 'wakeMap', 'clouds'],
+      samplers: ['phaseMap', 'shoreMap', 'detailMap', 'foamMap', 'wakeMap', 'clouds'],
     },
   );
   water.material = material;
   material.backFaceCulling = false;
   const detail = new Texture(detailUrl, scene);
+  const foam = new Texture(foamUrl, scene);
+  foam.anisotropicFilteringLevel = 1;
+  material.setTexture('foamMap', foam);
 
   const wakes = new WakeField(scene);
   const rain = createParticles(scene, 'rain');
@@ -204,8 +208,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       }
       optics.bind(material, ctx.timeSec);
       wakes.advance(ctx.timeSec);
-      centre.x = Math.round(ctx.camera.position.x / 2) * 2;
-      centre.y = Math.round(ctx.camera.position.z / 2) * 2;
+      centre.x = Math.round(ctx.focus.x / 2) * 2;
+      centre.y = Math.round(ctx.focus.z / 2) * 2;
       const air = ctx.wind ?? snapshot.wind;
       wind.update(air, ctx.timeSec, !!ctx.reducedMotion, assistMode);
       const waveSeconds = waves.shaderTime(ctx.timeSec);
@@ -262,6 +266,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       water.dispose();
       material.dispose();
       detail.dispose();
+      foam.dispose();
       phaseTexture?.dispose();
       zeroPhase.dispose();
       if (!shared) optics.cloudMap.dispose();

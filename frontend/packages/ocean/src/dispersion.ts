@@ -62,46 +62,72 @@ export class PhaseAtlas {
       }
     });
   }
-  // Quadratic B-spline interpolation keeps both phase and steepness continuous at cell edges.
-  private wx = new Float64Array(3);
-  private wz = new Float64Array(3);
-  private dx = new Float64Array(3);
-  private dz = new Float64Array(3);
-  private axis(value: number, low: number, high: number, w: Float64Array, d: Float64Array) {
-    const scale = (this.size - 1) / (high - low);
-    const u = clamp((value - low) * scale, -0.5, this.size - 0.5),
-      centre = Math.floor(u + 0.5),
-      f = u - centre;
-    w[0] = 0.5 * (0.5 - f) ** 2;
-    w[1] = 0.75 - f * f;
-    w[2] = 0.5 * (0.5 + f) ** 2;
-    d[0] = (f - 0.5) * scale;
-    d[1] = -2 * f * scale;
-    d[2] = (f + 0.5) * scale;
-    return centre - 1;
+  // Within a texel the GPU's tensor-product quadratic B-spline is a biquadratic polynomial.
+  // Cache its exact coefficients for recently visited cells. Hull probes and nearby animals
+  // cross cell boundaries independently, and an inverse usually stays in its starting cell.
+  private readonly cacheCells = new Int32Array(32).fill(-1);
+  private readonly coefficients = new Float64Array(32 * definition.bands.length * 9);
+  private readonly row = new Float64Array(9);
+
+  private fillCell(ix: number, iz: number, slot: number): void {
+    const n = this.size;
+    const left = 4 * clamp(ix - 1, 0, n - 1);
+    const mid = 4 * clamp(ix, 0, n - 1);
+    const right = 4 * clamp(ix + 1, 0, n - 1);
+    for (let band = 0; band < definition.bands.length; band++) {
+      const strip = (band >> 2) * 4 * n * n + (band % 4);
+      for (let j = 0; j < 3; j++) {
+        const offset = strip + 4 * n * clamp(iz + j - 1, 0, n - 1);
+        const a = this.data[offset + left]!,
+          b = this.data[offset + mid]!,
+          c = this.data[offset + right]!;
+        this.row[j * 3] = 0.125 * (a + c) + 0.75 * b;
+        this.row[j * 3 + 1] = 0.5 * (c - a);
+        this.row[j * 3 + 2] = 0.5 * (a + c) - b;
+      }
+      const start = 9 * (slot * definition.bands.length + band);
+      for (let i = 0; i < 3; i++) {
+        const a = this.row[i]!,
+          b = this.row[i + 3]!,
+          c = this.row[i + 6]!;
+        this.coefficients[start + 3 * i] = 0.125 * (a + c) + 0.75 * b;
+        this.coefficients[start + 3 * i + 1] = 0.5 * (c - a);
+        this.coefficients[start + 3 * i + 2] = 0.5 * (a + c) - b;
+      }
+    }
   }
+
   sample(x: number, z: number, out: Float64Array, gx?: Float64Array, gz?: Float64Array) {
     const n = this.size,
       b = this.bounds;
-    const i = this.axis(x, b.minX, b.maxX, this.wx, this.dx),
-      j = this.axis(z, b.minZ, b.maxZ, this.wz, this.dz);
-    out.fill(0);
-    gx?.fill(0);
-    gz?.fill(0);
-    for (let row = 0; row < 3; row++) {
-      const p = clamp(j + row, 0, n - 1) * n;
-      for (let col = 0; col < 3; col++) {
-        const at = 4 * (p + clamp(i + col, 0, n - 1)),
-          w = this.wx[col]! * this.wz[row]!;
-        const sx = this.dx[col]! * this.wz[row]!,
-          sz = this.wx[col]! * this.dz[row]!;
-        for (let band = 0; band < out.length; band++) {
-          const phase = this.data[at + (band >> 2) * 4 * n * n + (band % 4)]!;
-          out[band]! += w * phase;
-          if (gx) gx[band]! += sx * phase;
-          if (gz) gz[band]! += sz * phase;
-        }
-      }
+    const sx = (n - 1) / (b.maxX - b.minX),
+      sz = (n - 1) / (b.maxZ - b.minZ);
+    const u = clamp((x - b.minX) * sx, -0.5, n - 0.5),
+      v = clamp((z - b.minZ) * sz, -0.5, n - 0.5);
+    const ix = Math.floor(u + 0.5),
+      iz = Math.floor(v + 0.5);
+    const fx = u - ix,
+      fz = v - iz;
+    const cell = iz * (n + 1) + ix,
+      slot = cell % this.cacheCells.length;
+    if (this.cacheCells[slot] !== cell) {
+      this.fillCell(ix, iz, slot);
+      this.cacheCells[slot] = cell;
+    }
+    const a = this.coefficients;
+    let k = slot * definition.bands.length * 9;
+    for (let band = 0; band < out.length; band++, k += 9) {
+      const p0 = a[k]! + fz * (a[k + 1]! + fz * a[k + 2]!);
+      const p1 = a[k + 3]! + fz * (a[k + 4]! + fz * a[k + 5]!);
+      const p2 = a[k + 6]! + fz * (a[k + 7]! + fz * a[k + 8]!);
+      out[band] = p0 + fx * (p1 + fx * p2);
+      if (gx) gx[band] = sx * (p1 + 2 * fx * p2);
+      if (gz)
+        gz[band] =
+          sz *
+          (a[k + 1]! +
+            2 * fz * a[k + 2]! +
+            fx * (a[k + 4]! + 2 * fz * a[k + 5]! + fx * (a[k + 7]! + 2 * fz * a[k + 8]!)));
     }
   }
 }

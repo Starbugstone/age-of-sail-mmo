@@ -102,6 +102,14 @@ flowchart TD
 
 </details>
 
+## Water under the hull and at the horizon
+
+The twelve incident bands use the directions and wavelengths in `shared/data/ocean/spectrum.json`. Wind-sea and swell each get a period envelope and a directional weight. Two crossing wind waves at 25.1 and 33.6 metres put more displacement at ship scale. Normalising each band's group preserves the weather preset's significant height and wind-sea variance. The maximum eigenvalue of the summed directional slope matrices bounds horizontal compression even if all deep-water crests coincide.
+
+The radial grid follows the focus ship. The inner 24 metres carry the full spectrum on every preset. Beyond the hull, each ring supplies its spacing to the vertex shader, which filters individual wavelengths as the grid stops resolving them. CPU hull queries and the central mesh use the same finite-depth phase and horizontal displacement. The CPU caches the quadratic spline coefficients for 32 recently visited phase-atlas cells (27 KiB). It uses the horizontal Jacobian to solve for each probe's undisplaced position, then reads height and normal in that same pass. Only the initial prediction can skip short bands, up to 1 cm of combined horizontal offset including shoaling. The final evaluation uses all twelve. The optional normal comes in a borrowed result, valid until the sampler's next full `sample()` call. Mipmapped wind ripples supply the smaller scales.
+
+The current horizontal Jacobian marks a crest that is squeezing water into a small area. Angle addition gives the compression trace one second earlier at the same parcel, so the water left by a breaker stays visible behind its lip. This analytic approximation also works when the lab jumps forward or pauses. A seeded foam texture breaks the coverage into bubble walls, pores and thicker patches. All presets use mipmapped ripples, crest transmission and a solar highlight widened by the variation in neighbouring normals. High also resolves cloud light against the ripple normal and samples fine foam within the breaking sheet. Reduced motion holds the wind-driven texture drift and disables airborne spray. Sea state and visibility continue to blend on lab time. [Measured water-draw costs by preset](provenance/ocean.md#wave-pass-gpu-measurements)
+
 ## Wind and sailing
 
 The [wind physics specification](wind-physics.md) records the current true-wind speed model, apparent-wind and heel equations, hull polars, sail plans, weather multipliers and waypoint steering limits. It also distinguishes the lab's current heading assist from proposed complete automatic tacking. Use its numerical fixtures and the existing verification journeys when changing sailing behaviour.

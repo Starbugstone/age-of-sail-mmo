@@ -62,6 +62,15 @@ class TerrainPigment extends MaterialPluginBase {
     return {
       CUSTOM_FRAGMENT_DEFINITIONS:
         'uniform sampler2D coastPigment; uniform sampler2D coastBiome; uniform sampler2D coastShade; varying vec2 coastMapUV;',
+      // Fully extinguished slopes would still cover the storm deck with opaque fog colour.
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
+        #ifdef FOG
+        if(vFogInfos.x==FOGMODE_EXP2 && fog<.10){
+          float noise=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+          if(noise>=smoothstep(.012,.10,fog)) discard;
+        }
+        #endif
+      `,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
         vec3 p=vPositionW;
         vec4 sheet=texture2D(coastBiome,coastMapUV);

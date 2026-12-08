@@ -14,11 +14,15 @@ export function buildGrid(quality: QualityPreset) {
       radius * ((Math.PI * 2) / spokes) * 0.92,
       Math.max(0, radius - 650) * 0.46,
     );
+    // The full spectrum supports the hull. Outside its footprint, Y carries the ring spacing
+    // for the vertex shader's wavelength filter (the actual surface elevation comes from waves).
+    const spacing = Math.max((radius * Math.PI * 2) / spokes, Math.max(0, radius - 650) * 0.46);
+    const filterSpacing = spacing * Math.min(1, Math.max(0, (radius - 24) / 24));
     const start = positions.length / 3;
     for (let j = 0; j < spokes; j++) {
       const angle = (Math.PI * 2 * j) / spokes,
         next = (j + 1) % spokes;
-      positions.push(radius * Math.sin(angle), 0, radius * Math.cos(angle));
+      positions.push(radius * Math.sin(angle), filterSpacing, radius * Math.cos(angle));
       if (previous === 0) indices.push(0, start + j, start + next);
       else indices.push(previous + j, start + j, start + next, previous + j, start + next, previous + next);
     }
