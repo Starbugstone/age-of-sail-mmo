@@ -23,6 +23,15 @@ export const spumeStrength = (speedMs: number) => (speedMs < 10.8 ? 0 : clamp(0.
 export class SurfaceWind {
   readonly down = { x: 0, y: 0 };
   readonly patchOffset = { x: 0, y: 0 };
+  // Keep the integrated displacement in doubles. Upload each repeating texture
+  // layer in its own tile space so a wrap is an exact whole tile at any heading.
+  private x = 0;
+  private z = 0;
+  readonly gustUV = { x: 0, y: 0 };
+  readonly longUV = { x: 0, y: 0 };
+  readonly shortUV = { x: 0, y: 0 };
+  readonly laceUV = { x: 0, y: 0 };
+  readonly streakUV = { x: 0, y: 0 };
   readonly hatchOffset = { x: 0, y: 0 };
   contrast = 0;
   private lastTime = 0;
@@ -33,8 +42,22 @@ export class SurfaceWind {
     const dt = Math.max(0, seconds - this.lastTime);
     this.lastTime = seconds;
     const travel = reduced ? 0 : dt * wind.speedMs * 0.42;
-    this.patchOffset.x += this.down.x * travel;
-    this.patchOffset.y += this.down.y * travel;
+    this.x += this.down.x * travel;
+    this.z += this.down.y * travel;
+    this.patchOffset.x = this.x % 42;
+    this.patchOffset.y = this.z % 42;
+    const a = -(this.x * this.down.x + this.z * this.down.y),
+      b = -(this.x * this.down.y - this.z * this.down.x);
+    this.gustUV.x = (a * 0.00062) % 1;
+    this.gustUV.y = (b * 0.00195) % 1;
+    this.longUV.x = (a * 0.143 * 0.01) % 1;
+    this.longUV.y = (b * 0.143 * 0.008) % 1;
+    this.shortUV.x = ((0.8 * a - 0.6 * b) * 0.00271) % 1;
+    this.shortUV.y = ((0.6 * a + 0.8 * b) * 0.00271) % 1;
+    this.laceUV.x = (a * 0.055 * 0.58) % 1;
+    this.laceUV.y = (b * 0.055 * 0.58) % 1;
+    this.streakUV.x = (a * 0.057 * 0.003) % 1;
+    this.streakUV.y = (b * 0.057 * 0.019) % 1;
     if (assist === 'animated') {
       this.hatchOffset.x += this.down.x * travel;
       this.hatchOffset.y += this.down.y * travel;

@@ -65,8 +65,9 @@ export class MarineClimate {
     for (const key of keys) this.weather[key] = this.from[key] + (this.to[key] - this.from[key]) * f;
     for (let i = 0; i < this.startA.length; i++) {
       this.waves.a[i] = this.startA[i]! + (this.target.a[i]! - this.startA[i]!) * f;
-      if (i % 4 === 3) this.waves.k[i] = this.startPhase[i]! + angleDelta(this.startPhase[i]!, this.target.k[i]!) * f;
     }
+    for (let i = 3; i < this.startPhase.length; i += 4)
+      this.waves.k[i] = this.startPhase[i]! + angleDelta(this.startPhase[i]!, this.target.k[i]!) * f;
     this.waves.updateSamplingWeights();
     if (u === 1) this.duration = 0;
   }

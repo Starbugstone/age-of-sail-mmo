@@ -30,6 +30,15 @@ describe('world-space wind visuals', () => {
     field.update({ ...wind, speedMs: 12 }, 11, false, 'animated');
     expect(Math.hypot(field.patchOffset.x - offset.x, field.patchOffset.y - offset.y)).toBeCloseTo(0.42 * 12);
   });
+  it('wraps rain metres and texture UVs independently through a long epoch', () => {
+    const field = new SurfaceWind();
+    field.update({ fromRad: Math.PI, speedMs: 20 }, 1e6, false, 'off');
+    expect(Math.abs(field.patchOffset.y)).toBeLessThan(42);
+    const previous = field.longUV.x;
+    field.update({ fromRad: Math.PI, speedMs: 20 }, 1e6 + 1, false, 'off');
+    const delta = field.longUV.x - previous + 8.4 * 0.143 * 0.01;
+    expect(delta - Math.round(delta)).toBeCloseTo(0, 8);
+  });
   it('freezes patch and assist translation and fades the surface signal for reduced motion', () => {
     const f = new SurfaceWind(),
       wind = { fromRad: 1, speedMs: 8 };

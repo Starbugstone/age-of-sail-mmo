@@ -144,7 +144,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         .setVector2('wind', wind.down)
         .setFloat('windSpeed', windSpeed)
         .setVector2('airOffset', wind.patchOffset)
-        .setFloat('seconds', ctx.timeSec)
+        .setFloat('seconds', kind === 'rain' ? ctx.timeSec % 2 : ctx.timeSec)
         .setFloat('amount', (amount * budget) / count)
         .setFloat('width', source?.beamM ?? 1)
         .setFloat('light', light);

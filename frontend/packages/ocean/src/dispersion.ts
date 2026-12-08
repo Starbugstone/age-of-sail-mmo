@@ -17,6 +17,8 @@ export function shoaling(depth: number): number {
   return Math.min(1.7, Math.max(1, (8 / Math.max(0.5, depth)) ** 0.25));
 }
 
+export const phaseCacheSlot = (ix: number, iz: number) => (Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663)) & 31;
+
 /** A stationary ray phase atlas. Four bands share each RGBA texel, atlas strips stacked vertically. */
 export class PhaseAtlas {
   readonly data: Float32Array;
@@ -55,9 +57,29 @@ export class PhaseAtlas {
           const incoming = this.data[offset + 4 * i0]! * (1 - f) + this.data[offset + 4 * i1]! * f;
           const h = depth[at]!,
             upstream = depth[i0]! * (1 - f) + depth[i1]! * f;
-          // Waves incident from behind dry terrain start a new train at its seaward face.
+          // Carry the incoming phase across dry terrain without accumulating further delay.
+          // Resetting to zero introduces a phase cliff along the neighbouring wet ray.
           this.data[offset + 4 * at] =
-            h <= 0 ? 0 : incoming + step * (finiteWaveNumber(k0, 0.5 * (h + Math.max(0, upstream))) - k0);
+            incoming + (h <= 0 ? 0 : step * (finiteWaveNumber(k0, 0.5 * (h + Math.max(0, upstream))) - k0));
+        }
+      }
+      // Bound the cross-ray phase slope as well. A deep ray alongside a long
+      // shallow bank can accumulate many more cycles than its neighbour.
+      // Separable forward/backward envelopes retain linear ramps below the bound.
+      const maxGradient = finiteWaveNumber(k0, 0.5) - k0;
+      for (const horizontal of [true, false]) {
+        const stride = horizontal ? 4 : 4 * n,
+          limit = maxGradient * (horizontal ? dx : dz);
+        for (let line = 0; line < n; line++) {
+          const first = offset + (horizontal ? 4 * n * line : 4 * line);
+          for (let t = 1; t < n; t++) {
+            const at = first + t * stride;
+            this.data[at] = Math.min(this.data[at]!, this.data[at - stride]! + limit);
+          }
+          for (let t = n - 2; t >= 0; t--) {
+            const at = first + t * stride;
+            this.data[at] = Math.min(this.data[at]!, this.data[at + stride]! + limit);
+          }
         }
       }
     });
@@ -109,7 +131,7 @@ export class PhaseAtlas {
     const fx = u - ix,
       fz = v - iz;
     const cell = iz * (n + 1) + ix,
-      slot = cell % this.cacheCells.length;
+      slot = phaseCacheSlot(ix, iz);
     if (this.cacheCells[slot] !== cell) {
       this.fillCell(ix, iz, slot);
       this.cacheCells[slot] = cell;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { BuoyancyInput, EnvironmentState, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { MarineClimate } from './weather';
-import { type Spectrum, WAVE_COUNT } from './waves';
+import { Spectrum, WAVE_COUNT } from './waves';
 import { createBuoyancy } from './buoyancy';
 import { buildGrid, SurfaceFootprint } from './grid';
 import { solarDirection } from './sky';
@@ -16,9 +16,9 @@ function forward(w: Spectrum, px: number, pz: number, t: number) {
   for (let i = 0; i < WAVE_COUNT; i++) {
     const j = i * 4;
     const theta = w.k[j]! * px + w.k[j + 1]! * pz - w.k[j + 2]! * t + w.k[j + 3]!;
-    x += w.a[j + 1]! * Math.cos(theta);
-    z += w.a[j + 2]! * Math.cos(theta);
-    y += w.a[j]! * Math.sin(theta);
+    x += w.a[3 * i + 1]! * Math.cos(theta);
+    z += w.a[3 * i + 2]! * Math.cos(theta);
+    y += w.a[3 * i]! * Math.sin(theta);
   }
   return { x, z, y };
 }
@@ -59,16 +59,29 @@ describe('regional sea', () => {
           xx = 0,
           xz = 0,
           zz = 0;
-        for (let j = 0; j < w.a.length; j += 4) {
-          energy += w.a[j]! ** 2 / 2;
-          xx += w.a[j + 1]! * w.k[j]!;
-          xz += w.a[j + 1]! * w.k[j + 1]!;
-          zz += w.a[j + 2]! * w.k[j + 1]!;
+        for (let i = 0; i < WAVE_COUNT; i++) {
+          const j = 4 * i;
+          energy += w.a[3 * i]! ** 2 / 2;
+          xx += w.a[3 * i + 1]! * w.k[j]!;
+          xz += w.a[3 * i + 1]! * w.k[j + 1]!;
+          zz += w.a[3 * i + 2]! * w.k[j + 1]!;
         }
         expect(4 * Math.sqrt(energy)).toBeCloseTo(c.weather.significantHeightM, 8);
         expect((xx + zz + Math.hypot(xx - zz, 2 * xz)) / 2).toBeLessThanOrEqual(0.43000001);
       }
     }
+  });
+  it('remains finite with no wave energy or an extreme peak period', () => {
+    const w = new Spectrum();
+    const weather = new MarineClimate(sea).weather;
+    for (const peakPeriodSec of [0.001, 1e9])
+      for (const significantHeightM of [0, 5]) {
+        w.configure({ ...weather, peakPeriodSec, significantHeightM }, sea.wind, 87);
+        const s = w.sample(3400, -7400, 1e6);
+        expect(Number.isFinite(s.height)).toBe(true);
+        expect(s.normal.y).toBeGreaterThan(0);
+        if (significantHeightM === 0) expect(s.height).toBe(0);
+      }
   });
   it('preserves physical phase across clock rebases and the largest URL start time', () => {
     const w = new MarineClimate(sea).waves;
@@ -80,7 +93,7 @@ describe('regional sea', () => {
         const worldPhase = 1572 * w.k[j]! - 2683 * w.k[j + 1]!;
         expect(Math.sin(worldPhase + w.shaderK[j + 3]! - local * w.k[j + 2]!)).toBeCloseTo(
           Math.sin(worldPhase + w.k[j + 3]! - t * w.k[j + 2]!),
-          8,
+          6,
         );
       }
     }

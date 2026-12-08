@@ -58,6 +58,10 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         ...skyUniforms,
         'windTo',
         'patchOffset',
+        'longDrift',
+        'shortDrift',
+        'laceDrift',
+        'streakDrift',
         'patchContrast',
         'spumeStrength',
         'wakeBounds',
@@ -100,9 +104,11 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   const phaseBounds = { ...region };
   let phaseTexture: RawTexture | undefined;
   for (const mat of surfaces) {
+    mat.onBindObservable.add(() => {
+      const fx = mat.getEffect();
+      fx.setFloatArray4('waveK', waves.shaderK).setFloatArray3('waveA', waves.shaderA);
+    });
     mat
-      .setArray4('waveK', waves.shaderK)
-      .setArray4('waveA', waves.a)
       .setTexture('phaseMap', zeroPhase)
       .setVector4('phaseBounds', phaseBounds)
       .setTexture('shoreMap', wakes.texture)
@@ -238,14 +244,22 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
           .setVector2('bridgeLog', fp.bridge)
           .setVector4('gridLod', fp.lod);
       const waveSeconds = waves.shaderTime(ctx.timeSec);
-      for (const mat of surfaces) mat.setFloat('amplitudeSum', waves.amplitudeSum).setFloat('waveSeconds', waveSeconds);
+      for (const mat of surfaces)
+        mat
+          .setFloat('slopeHeadroom', waves.slopeHeadroom)
+          .setFloat('amplitudeSum', waves.amplitudeSum)
+          .setFloat('waveSeconds', waveSeconds);
       assist.update(ctx, air, assistMode, quality, 1 - optics.day, w.precipitation);
 
       wakes.agitation = w.breaking;
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
       material
         .setVector2('windTo', wind.down)
-        .setVector2('patchOffset', wind.patchOffset)
+        .setVector2('patchOffset', wind.gustUV)
+        .setVector2('longDrift', wind.longUV)
+        .setVector2('shortDrift', wind.shortUV)
+        .setVector2('laceDrift', wind.laceUV)
+        .setVector2('streakDrift', wind.streakUV)
         .setFloat('patchContrast', wind.contrast)
         .setFloat('spumeStrength', spumeStrength(air.speedMs))
         .setVector4('wakeBounds', wakes.bounds)

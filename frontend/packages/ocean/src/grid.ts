@@ -1,9 +1,9 @@
 import type { QualityPreset } from '@aos/contracts';
 
 const densities = {
-  low: { edge: 1.7, growth: 0.13, halfBridge: 16 },
-  medium: { edge: 1.25, growth: 0.095, halfBridge: 22 },
-  high: { edge: 0.9, growth: 0.075, halfBridge: 28 },
+  low: { edge: 1.7, growth: 0.17, halfBridge: 12 },
+  medium: { edge: 1.25, growth: 0.135, halfBridge: 16 },
+  high: { edge: 0.9, growth: 0.103, halfBridge: 20 },
 };
 
 /** Coordinates outside [0,1] measure metres beyond the nearer end. Inside, two

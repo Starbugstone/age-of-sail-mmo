@@ -15,7 +15,7 @@ uniform vec3 sunDir, moonDir, rainHaze;
 uniform float day,dusk,overcast,cover,cloudOffset;
 uniform sampler2D clouds;
 vec3 horizon(vec3 d){
-  float toSun=max(0.,dot(normalize(d.xz+vec2(1e-5)),normalize(sunDir.xz)));
+  float toSun=max(0.,dot(d.xz,sunDir.xz)/max(.000001,length(d.xz)*length(sunDir.xz)));
   float west=pow(toSun,10.);
   // A broad amber band around the setting sun: the concept sunsets are gold and orange, not mauve.
   float glow=toSun*toSun*toSun;
@@ -146,7 +146,7 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     {
       vertexSource: `precision highp float; attribute vec3 position; uniform mat4 worldViewProjection;
     varying vec3 ray; void main(){ray=position;gl_Position=worldViewProjection*vec4(position,1.);}`,
-      fragmentSource: `precision highp float; uniform float seconds; varying vec3 ray; ${skyGLSL}
+      fragmentSource: `precision highp float; varying vec3 ray; ${skyGLSL}
     void main(){gl_FragColor=vec4(skyColor(normalize(ray),false),1.);}`,
     },
     { attributes: ['position'], uniforms: ['worldViewProjection', ...skyUniforms], samplers: ['clouds'] },

@@ -9,6 +9,7 @@ export const surfaceUniforms = [
   'gridEdge',
   'waveK',
   'waveA',
+  'slopeHeadroom',
   'waveSeconds',
   'amplitudeSum',
   'phaseBounds',

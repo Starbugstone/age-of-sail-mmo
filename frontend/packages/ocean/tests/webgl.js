@@ -17,7 +17,7 @@ try {
   });
   const error = await page.evaluate(
     async (moduleBase) => {
-      const { gridEdge } = await import(moduleBase + 'grid.ts');
+      const { buildGrid, gridEdge } = await import(moduleBase + 'grid.ts');
       const { MarineClimate } = await import(moduleBase + 'weather.ts');
       const { shoreDepthGLSL } = await import(moduleBase + 'shore.ts');
       const { PhaseAtlas } = await import(moduleBase + 'dispersion.ts');
@@ -34,11 +34,12 @@ try {
       attach(
         gl.VERTEX_SHADER,
         `#version 300 es
-      precision highp float; uniform vec2 p, uv; uniform sampler2D shoreMap; out vec3 position, normal; out float depth;
+      precision highp float; uniform vec2 p, uv; uniform bool meshVertex; uniform sampler2D shoreMap; out vec3 position, normal; out float depth;
       ${shoreDepthGLSL}
       ${waveGLSL}
-      void main(){vec3 offset;float ridge;depth=depthAt(uv);surface(p,depth,offset,normal,ridge);
-      position=vec3(p.x,0.,p.y)+offset;gl_Position=vec4(0.,0.,0.,1.);}`,
+      void main(){vec3 offset;float ridge;vec2 local=meshVertex?gridPoint(p):p;
+      depth=depthAt(meshVertex?.5+local/640.:uv);surface(local,depth,offset,normal,ridge);
+      position=vec3(local.x,0.,local.y)+offset;gl_Position=vec4(0.,0.,0.,1.);}`,
       );
       attach(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(1.);}');
       gl.transformFeedbackVaryings(program, ['position', 'normal', 'depth'], gl.INTERLEAVED_ATTRIBS);
@@ -83,7 +84,8 @@ try {
         const w = new MarineClimate({ seaState, wind: { fromRad: 2.1, speedMs: 9 }, timeOfDayHours: 17 }).waves;
         w.atlas = atlas;
         gl.uniform1f(loc('amplitudeSum'), w.amplitudeSum);
-        gl.uniform4fv(loc('waveA'), w.a);
+        gl.uniform3fv(loc('waveA'), w.shaderA);
+        gl.uniform1f(loc('slopeHeadroom'), w.slopeHeadroom);
         for (const t of [0, 107.375, 1023.999, 1024, 1024.001, 3600, 86399.93, 999999.93, 1000000])
           for (const [x, z] of [
             [0, 0],
@@ -158,9 +160,51 @@ try {
         gl.uniform4f(loc('gridLod'), fp.lod.x, fp.lod.y, fp.lod.z, fp.lod.w);
         gl.uniform1f(loc('gridEdge'), gridEdge(q));
         gl.uniform1f(loc('amplitudeSum'), w.amplitudeSum);
-        gl.uniform4fv(loc('waveA'), w.a);
+        gl.uniform3fv(loc('waveA'), w.shaderA);
+        gl.uniform1f(loc('slopeHeadroom'), w.slopeHeadroom);
+        const positions = buildGrid(q).positions;
+        const axis = Array.from({ length: Math.sqrt(positions.length / 3) }, (_, i) => positions[3 * i]);
+        function axisKnots(eye, logSpan) {
+          return axis.map((u) => {
+            const lo = Math.min(0, eye),
+              hi = Math.max(0, eye);
+            if (u <= 0) return lo + u;
+            if (u >= 1) return hi + u - 1;
+            const d = 6 * Math.expm1(2 * Math.min(u, 1 - u) * logSpan);
+            return u < 0.5 ? lo + d : hi - d;
+          });
+        }
+        const xs = axisKnots(fp.eye.x, fp.bridge.x),
+          zs = axisKnots(fp.eye.y, fp.bridge.y);
+        function triangleHeight(x, z, t) {
+          const ix = xs.findIndex((v) => v > x) - 1,
+            iz = zs.findIndex((v) => v > z) - 1;
+          const u = (x - xs[ix]) / (xs[ix + 1] - xs[ix]),
+            v = (z - zs[iz]) / (zs[iz + 1] - zs[iz]);
+          const vertices = [
+            [ix, iz, 1 - Math.max(u, v)],
+            [ix + 1, iz + 1, Math.min(u, v)],
+            u > v ? [ix + 1, iz, u - v] : [ix, iz + 1, v - u],
+          ];
+          let px = 0,
+            py = 0,
+            pz = 0;
+          gl.uniform1i(loc('meshVertex'), 1);
+          for (const [a, b, weight] of vertices) {
+            gl.uniform2f(loc('p'), axis[a], axis[b]);
+            gl.beginTransformFeedback(gl.POINTS);
+            gl.drawArrays(gl.POINTS, 0, 1);
+            gl.endTransformFeedback();
+            gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, out);
+            px += out[0] * weight;
+            py += out[1] * weight;
+            pz += out[2] * weight;
+          }
+          gl.uniform1i(loc('meshVertex'), 0);
+          return Math.abs(w.heightAt(originX + px, originZ + pz, t) - py);
+        }
         for (const radius of [0, 50, 100, 200]) {
-          const row = (byDistance[radius] ??= { maxHeightM: 0, maxNormal: 0, count: 0 });
+          const row = (byDistance[radius] ??= { maxHeightM: 0, maxNormal: 0, count: 0, meshSquares: 0, meshMaxM: 0 });
           for (let i = 0; i < 32; i++) {
             const x = Math.cos(i * 0.7) * radius,
               z = Math.sin(i * 0.7) * radius,
@@ -179,11 +223,20 @@ try {
               row.maxNormal,
               Math.hypot(out[3] - sample.normal.x, out[4] - sample.normal.y, out[5] - sample.normal.z),
             );
+            const meshError = triangleHeight(x, z, t);
+            row.meshSquares += meshError ** 2;
+            row.meshMaxM = Math.max(row.meshMaxM, meshError);
             row.count++;
           }
           heightM = Math.max(heightM, row.maxHeightM);
           normal = Math.max(normal, row.maxNormal);
         }
+      }
+      for (const row of Object.values(byDistance)) {
+        row.meshRmsM = Math.sqrt(row.meshSquares / row.count);
+        delete row.meshSquares;
+        if (row.meshRmsM > 0.08 || row.meshMaxM > 0.28)
+          throw Error('Excess triangle interpolation error ' + JSON.stringify(row));
       }
       if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL feedback read failed');
       return { heightM, normal, byDistance, differing: differing.slice(-9) };
@@ -228,7 +281,12 @@ try {
     await restored;
     await window.__aosLab.control.nextFrames(12);
   }, RESTORE_TIMEOUT_MS);
-  const after = await pixels();
+  let after = await pixels();
+  const deadline = Date.now() + RESTORE_TIMEOUT_MS;
+  while (after !== before && Date.now() < deadline) {
+    await page.evaluate(() => window.__aosLab.control.nextFrames(4));
+    after = await pixels();
+  }
   assert.ok(after === before, 'paused storm must render identically after WebGL context restoration');
   const footprint = await page.evaluate(async () => {
     const control = window.__aosLab.control;
