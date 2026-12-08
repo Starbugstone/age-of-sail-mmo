@@ -17,7 +17,7 @@ ALL_PROFILES = --profile lab --profile tools --profile e2e
 NODE_RUN = $(DC) --profile lab run --rm --no-deps ocean-lab
 
 .DEFAULT_GOAL := help
-.PHONY: help init build install up lab lab-up lab-wait lab-url lab-preview tools down ps logs sh db test lint format \
+.PHONY: help init build install up lab lab-up lab-lan lab-wait lab-url lab-preview tools down ps logs sh db test lint format \
 	check e2e journeys captures soak cron reset-db
 
 help: ## List targets
@@ -56,6 +56,10 @@ lab-url: ## Print the host URL of this project's running lab
 	@port=$$($(DC) --profile lab port ocean-lab 5174 2>/dev/null | tail -1); \
 	if [ -n "$$port" ]; then echo "Ocean lab: http://$$port/"; \
 	else echo "Ocean lab is not running in project $${COMPOSE_PROJECT_NAME:-aos}"; exit 1; fi
+
+lab-lan: init ## Serve the live lab (reloads on changes) to the local network on LAB_PORT, for phones and other PCs
+	LAB_BIND=0.0.0.0 $(DC) --profile lab up -d --wait --force-recreate ocean-lab
+	@echo "Ocean lab on the LAN: http://<this PC's LAN address>:$${LAB_PORT:-5174}/ (Windows: ipconfig)"
 
 lab-preview: init ## Build the lab and serve the production build on LAB_PORT (real-hardware profiling)
 	$(NODE_RUN) npm run build

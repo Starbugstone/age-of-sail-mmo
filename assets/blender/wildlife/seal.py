@@ -39,33 +39,38 @@ def sculpt(m, pose):
         (0.469, 0.053, 0.016, 0.019),
     ]
     m.loft([(0, y * L, z * L, w * L, d * L) for z, y, w, d in rows], "pelt", sides=20, cuts=3)
+    skin = m.flank_sampler()
     for side in (-1, 1):
         m.weight = lambda p: (0, 0, 0, 0)
-        eye = Vector((side * 0.069 * L, 0.078 * L, 0.379 * L))
-        m.lens(
-            eye,
-            (side, 0.16, 0.17),
-            L * 0.014,
-            L * 0.010,
-            [(1, 0, "seal-dark"), (0.72, 0.0008, "horn"), (0.51, 0.0017, "eye")],
+        m.flank_detail(
+            skin,
+            side,
+            0.078 * L,
+            0.379 * L,
+            0.014 * L,
+            0.0105 * L,
+            [(1, 0, "seal-dark"), (0.74, 0.0009, "horn"), (0.52, 0.0016, "eye")],
             12,
         )
-        m.lens(
-            (side * 0.013 * L, 0.065 * L, 0.463 * L),
-            (side * 0.48, 0.30, 0.83),
-            L * 0.009,
-            L * 0.0075,
-            [(1, 0, "seal-dark"), (0.59, 0.001, "eye")],
+        m.flank_detail(
+            skin,
+            side,
+            0.063 * L,
+            0.456 * L,
+            0.008 * L,
+            0.0055 * L,
+            [(1, 0, "seal-dark"), (0.61, 0.0005, "eye")],
             8,
         )
         # Whisker follicles in three offset rows on each side of the lip pad.
         for j in range(3):
             for k in range(3):
                 z = 0.422 + 0.009 * k + 0.003 * j
-                x = 0.061 - (z - 0.421) * 0.62
-                m.lens(
-                    (side * x * L, (0.049 + 0.007 * j) * L, z * L),
-                    (side, 0.05, 0.22),
+                m.flank_detail(
+                    skin,
+                    side,
+                    (0.049 + 0.007 * j) * L,
+                    z * L,
                     L * 0.0018,
                     L * 0.0013,
                     [(1, 0, "seal-dark")],

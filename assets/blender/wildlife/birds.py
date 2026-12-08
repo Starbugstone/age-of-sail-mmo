@@ -138,6 +138,7 @@ def bird(m, pose, s):
         m.weight = lambda p: (0, 0, 0, 0)
         m.deform = lambda p: p
     # Fan of rectrices: each vane starts underneath the rump.
+    tail_start = len(m.vertices)
     for j in range(-2, 3):
         spread = j / 2
         y0, z0 = s.rest[0] if upright else (s.body[0][1], s.body[0][0])
@@ -158,6 +159,7 @@ def bird(m, pose, s):
         ]
         m.loft(tail, s.tail_colour, sides=4)
     # Tarsus and joint from abdomen. Trailing toes in flight, spread contact on the ground.
+    leg_start = len(m.vertices)
     for side in (-1, 1):
         leg = s.leg
         hip = Vector((side * 0.05 * L, sections[3][1] - 0.035 * L, sections[3][2] + 0.04 * L))
@@ -224,6 +226,18 @@ def bird(m, pose, s):
                 s.leg_colour,
                 sides=6,
             )
+    if pose in ("perch", "stand"):
+        legs = m.vertices[leg_start:]
+        ground = min(p.y for p in legs)
+        toes = [p.z for p in legs if p.y < ground + 0.006]
+        foot_centre = (min(toes) + max(toes)) / 2
+        if perched:
+            # The central rectrix and both feet meet the ledge. Keep the tail rooted at the rump.
+            rump_z = s.rest[0][1] * L
+            tail = m.vertices[tail_start:leg_start]
+            slope = min((p.y - ground) / (rump_z - p.z) for p in tail if p.z < rump_z - 0.001)
+            for p in tail:
+                p.y -= slope * max(0, rump_z - p.z)
     m.weight = lambda p: (0, 0, 0, 0)
     if s.name in ("shag", "heron"):
         # Breeding crest: swept forelock in the shag, two dark nape streamers in the heron.
@@ -247,3 +261,6 @@ def bird(m, pose, s):
                 s.tail_colour,
                 sides=4,
             )
+    if pose in ("perch", "stand"):
+        for p in m.vertices:
+            p.z -= foot_centre

@@ -37,11 +37,13 @@ class Skin:
         self.rect = islands(species)
         self.vertices, self.faces, self.uvs = [], [], []
         self.anim = []
+        self.neutral = []
         self.weight = lambda p: (0, 0, 0, 0)
         self.deform = lambda p: p
 
     def point(self, p):
         p = Vector(p)
+        self.neutral.append(p)
         self.anim.append(self.weight(p))
         self.vertices.append(self.deform(Vector(p)))
         return len(self.vertices) - 1
@@ -129,7 +131,7 @@ class Skin:
     def flank_sampler(self):
         """Intersect the sculpted torso in YZ so an eye rim or mouth seam sits flush with its skin."""
         triangles = [
-            (self.vertices[f[0]], self.vertices[f[k]], self.vertices[f[k + 1]])
+            (self.neutral[f[0]], self.neutral[f[k]], self.neutral[f[k + 1]])
             for f in self.faces
             for k in range(1, len(f) - 1)
         ]
@@ -151,6 +153,18 @@ class Skin:
             return max(hits)
 
         return sample
+
+    def flank_detail(self, surface, side, y, z, width, height, layers, sides=10):
+        """Conform each rim vertex to the cheek before applying the animal's held pose."""
+        outer = self.deform
+
+        def attach(p):
+            x = side * (surface(p.y, p.z) + 0.0003 + abs(p.x))
+            return outer(Vector((x, p.y, p.z)))
+
+        self.deform = attach
+        self.lens((0, y, z), (side, 0, 0), width, height, layers, sides)
+        self.deform = outer
 
     def lens(self, centre, outward, width, height, layers, sides=10):
         """Concentric raised elliptical patches for eyes, nostrils and a cetacean blowhole."""

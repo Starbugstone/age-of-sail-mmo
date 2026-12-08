@@ -53,9 +53,6 @@ def geometry(name, spec, pose):
         z_offset = {"bottlenose-dolphin": -0.017, "fin-whale": 0.034, "monk-seal": -0.064}[name]
     elif name == "goat":
         z_offset = -0.0415
-    elif pose in ("perch", "stand"):
-        feet = [p.z for p in m.vertices if p.y < 0.006]
-        z_offset = (min(feet) + max(feet)) / 2
     else:
         z_offset = 0.0
     for p in m.vertices:
