@@ -43,7 +43,7 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     float localK=length(gradient);
     float scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
     // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
-    float resolved=1.-smoothstep(.6,1.6,localK*spacing);
+    float resolved=1.-smoothstep(.82,2.25,localK*spacing);
     float slope=a.x*scale*localK;
     missingVariance+=.5*slope*slope*(1.-resolved*resolved);
     a*=scale*resolved;
@@ -231,7 +231,7 @@ export class Spectrum implements WaveSampler {
         const k2 = gx * gx + gz * gz;
         let scale = breaker * breaker * k2 > limit * limit ? limit / Math.sqrt(k2) : breaker;
         if (spacing > 0) {
-          const u = Math.min(1, Math.max(0, Math.sqrt(k2) * spacing - 0.6));
+          const u = Math.min(1, Math.max(0, (Math.sqrt(k2) * spacing - 0.82) / 1.43));
           scale *= 1 - u * u * (3 - 2 * u);
         }
         const theta = this.phases[i]! + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;

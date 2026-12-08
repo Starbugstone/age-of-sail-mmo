@@ -11,6 +11,7 @@ uniform sampler2D detailMap;
 varying vec3 surfacePos, normal;
 varying float ridge, oldFold, missingVariance, seabedDepth;
 varying vec3 skyReflection,hazeColor,field;
+varying vec3 breakerPhase;
 uniform vec3 cameraPosition;
 uniform vec4 shoreBounds;
 uniform sampler2D shoreMap;
@@ -29,9 +30,12 @@ void main(){
   float guard=(3.*max(spacing,2.)+2.*amplitudeSum+3.)
             *(2.+max(length(viewProjection[0].xy),length(viewProjection[1].xy)));
   if(max(abs(clip.x),abs(clip.y))>clip.w+guard) {
-    surfacePos=base;normal=vec3(0.,1.,0.); ridge=0.;oldFold=0.;missingVariance=0.;
+    breakerPhase=vec3(0.);surfacePos=base;normal=vec3(0.,1.,0.); ridge=0.;oldFold=0.;missingVariance=0.;
     seabedDepth=80.;field=vec3(.5);skyReflection=vec3(0.);hazeColor=rainHaze;gl_Position=clip;return;
   }
+  // Interpolation of unwrapped linear phase is exact on every triangle.
+  breakerPhase=vec3(dot(waveK[4].xy,local),dot(waveK[6].xy,local),dot(waveK[10].xy,local))
+    +vec3(waveK[4].w,waveK[6].w,waveK[10].w)-waveSeconds*vec3(waveK[4].z,waveK[6].z,waveK[10].z);
   vec3 displacement;
   seabedDepth=depthAt((p-shoreBounds.xy)*shoreBounds.zw);
   // Texture-only legacy shores still colour the water. Displace at finite depth
@@ -76,6 +80,7 @@ uniform sampler2D wakeMap,detailMap,foamMap;
 varying vec3 surfacePos,normal;
 varying float ridge,oldFold,missingVariance,seabedDepth;
 varying vec3 skyReflection,hazeColor,field;
+varying vec3 breakerPhase;
 uniform vec3 sunDir,moonDir;
 uniform float day,dusk,overcast;
 void main(){
@@ -141,8 +146,11 @@ void main(){
   float lip=smoothstep(threshold-.025,threshold+.11,ridge+(swirl-.5)*.11)*min(1.,2.05*breaking);
   // Unresolved slope energy supplies distant wind breaks, clustered by the broad air field.
   float unresolved=smoothstep(.00035,.012,missingVariance);
-  float whitecaps=unresolved*smoothstep(.57,.74,.50*longRipple.b+.35*field.b+.15*smallRipple.b)
-                 *smoothstep(.11,.68,breaking)*(.55+.45*family);
+  vec3 bandAA=1.-smoothstep(vec3(.4),vec3(2.4),fwidth(breakerPhase));
+  vec3 trains=sin(breakerPhase)*bandAA;
+  float crestLine=.48*trains.x+.22*trains.y+.30*trains.z;
+  float whitecaps=smoothstep(.43,.75,crestLine+(swirl-.5)*.24)
+                 *smoothstep(.1,.68,breaking)*(.06+.50*unresolved)*(.48+.52*family);
   vec2 wakeUV=(surfacePos.xz-wakeBounds.xy)*wakeBounds.zw;
   vec2 wake=vec2(0.);
   if(all(greaterThanEqual(wakeUV,vec2(0.)))&&all(lessThanEqual(wakeUV,vec2(1.))))wake=texture2D(wakeMap,wakeUV).rg;

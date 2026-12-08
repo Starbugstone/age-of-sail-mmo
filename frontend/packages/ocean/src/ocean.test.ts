@@ -132,7 +132,8 @@ describe('regional sea', () => {
       expect(indices.length).toBe(6 * (side - 1) ** 2);
       const fp = new SurfaceFootprint();
       fp.set(preset, 0, 0, -550, 310, 230, 0.001);
-      expect(fp.spacing(17, -12)).toBe(0);
+      expect(fp.spacing(17, -12)).toBeLessThan(3.2);
+      expect(fp.spacing(400, 0)).toBeLessThan(13);
       expect(fp.spacing(-550, 230)).toBeLessThan(2);
       expect(fp.spacing(1200, -1300)).toBeGreaterThan(100);
       expect(Math.abs(fp.spacing(38.001, 0) - fp.spacing(38, 0))).toBeLessThan(0.01);

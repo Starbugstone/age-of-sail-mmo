@@ -160,7 +160,7 @@ try {
         const climate = new MarineClimate(env),
           w = climate.waves;
         climate.advance(999993);
-        climate.set({ ...env, seaState: 'storm' });
+        climate.set({ ...env, seaState: 'storm', wind: { fromRad: 4.2, speedMs: 21 } });
         climate.advance(1000000);
         w.depthAt = depthAt;
         w.atlas = slopeAtlas;
