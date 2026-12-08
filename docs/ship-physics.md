@@ -242,7 +242,7 @@ Use the same code revision for both layouts. The comparison replays 900 steps at
 
 The brig’s tripod increased RMS waterline error by 6.7%, above the 5% player tolerance. Keep the eight-point player fit. For the coaster and three-master the tripod met both low-detail tolerances and the timing ranges were disjoint. Use it for low-quality traffic, retaining eight points for medium and high. The metre-scale storm errors include the lag of a massive hull and the inability of a single rigid plane to follow every crest. They are separate from the submillimetre CPU/shader sampling error.
 
-The timing run used Node 24.19.0 on an i7-10750H, without Babylon rendering. One separate CPU profile put most solver samples in ray-atlas interpolation and inverse wave queries. The captures use zoom 0.22 and include the two player layouts at identical storm time and helm. Reference-device browser frame costs and subjective approval still need a human sail. Keep the current hull coefficients provisional. The JSON includes every timing, mass, CG, support coordinates, sampled heights, plane target and rendered pose at t = 55 s. Reproduce from frontend with node packages/ocean/tests/compareBuoyancy.js. [Raw comparison](provenance/buoyancy-comparison.json) · [Capture sheet](provenance/captures/ship-physics.webp)
+The timing run used Node 24.19.0 on an i7-10750H, without Babylon rendering. One separate CPU profile put most solver samples in ray-atlas interpolation and inverse wave queries. The captures use zoom 0.22 and include the two player layouts at identical storm time and helm. Reference-device browser frame costs and subjective approval still need a human sail. Keep the current hull coefficients provisional. The JSON includes every timing, mass, CG, support coordinates, sampled heights, plane target and rendered pose at t = 55 s. Reproduce from frontend with node packages/ocean/tests/compareBuoyancy.js. [Raw comparison](provenance/buoyancy-comparison.json)
 
 ### Loaded waterline and handling
 
@@ -258,6 +258,6 @@ Measured from the production 30 Hz sailing step in deep water. Both loads start 
 | Lateen coaster | 1.3 → 1.9 | 5.58 → 3.62 | 11.47 → 10.11 | 11.8% | 18.1 → 22.5 | 117.6 → 132.3 |
 | Three-masted trader | 2.1 → 2.8 | 3.29 → 2.14 | 10.30 → 9.18 | 10.9% | 29.5 → 36.9 | 183.1 → 207.0 |
 
-The close-zoom capture uses the same camera, heading, wave phase and furled sails for each stationary pair. Its labels report the in-browser acceleration and turn trials for the pictured load. [Loaded waterlines and trials](provenance/captures/loaded-waterlines.webp) · [Portable handling tests](../frontend/packages/sailing-model/src/model.test.ts)
+The close-zoom capture uses the same camera, heading, wave phase and furled sails for each stationary pair. Its labels report the in-browser acceleration and turn trials for the pictured load. [Portable handling tests](../frontend/packages/sailing-model/src/model.test.ts)
 
 The browser recorded the rendered Babylon heave difference as 1.00 m on the brig, 0.60 m on the coaster and 0.70 m on the trader. Browser turn diameters agreed with the 30 Hz pure-function trials within 0.1 m. The browser samples turn positions once per second and interpolates heading crossings. [Six browser tracks and measurements](provenance/load-trials.json)

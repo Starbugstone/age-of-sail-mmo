@@ -37,7 +37,7 @@ A review of the capture sheets against the concept art fixed these points. They 
 
 ### Breaking seas and the storm horizon
 
-In the December wave pass, the lab keeps long swell visible under a crossing wind sea. Look for individual spilling shoulders with clear water between them. The fresh lip catches light, then breaks into smaller bubbles and downwind streaks on the darker face behind it. In a calm, the same surface shows sky colour and small wind ripples. At strategic zoom, short bands fade at the local mesh or pixel limit. Their lost slope energy feeds scattered whitecaps in the distance. The paired stills use the same clock, ship pose, wind and three zoom settings. [Calm](provenance/captures/waves-fix-calm.webp) · [Breeze](provenance/captures/waves-fix-breeze.webp) · [Rough](provenance/captures/waves-fix-rough.webp) · [Storm](provenance/captures/waves-fix-storm.webp)
+In the December wave pass, the lab keeps long swell visible under a crossing wind sea. Look for individual spilling shoulders with clear water between them. The fresh lip catches light, then breaks into smaller bubbles and downwind streaks on the darker face behind it. In a calm, the same surface shows sky colour and small wind ripples. At strategic zoom, short bands fade at the local mesh or pixel limit. Their lost slope energy feeds scattered whitecaps in the distance. The paired stills use the same clock, ship pose, wind and three zoom settings.
 
 The later review compares wind headings, day and night reflections, and the same open-water sail in motion. Rough and Storm retain measurable swell 400 m from the hull. The moving clips let reviewers follow a crest through its breaking lip and the foam left behind. [Round-one capture gallery](provenance/ocean.md#neon-wave-review-round-one)
 
@@ -59,7 +59,6 @@ The wind-lines assist takes the idea of animated airborne streaks from *The Lege
 
 Ribbons follow gently winding paths about 4–25 m above mean sea level. The head traces the path downwind and the tail follows over roughly two to three seconds. About a third of the ribbons end in a rising curl. The ribbon turns towards the eye around its path, so its soft edges stay visible at low camera angles. World-space height gives the trails parallax as the camera orbits, and scene fog fades distant ribbons into the air. The still form keeps the same taper and curves. Gusts increase the speed and density, and the ribbons lengthen and spread at tactical zoom. They fade close to the ship and dim after dark.
 
-[Breeze above the horizon](provenance/captures/wind-trails-breeze.webp) · [Storm at medium zoom](provenance/captures/wind-trails-storm.webp)
 
 ## 2. Ocean visual architecture
 

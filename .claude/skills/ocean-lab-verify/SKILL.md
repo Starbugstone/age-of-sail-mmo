@@ -258,22 +258,24 @@ screenshots, failure traces; wiped by the next run), `frontend/playwright-report
 
 Rules for evidence:
 
-1. **Raw output stays in git-ignored `frontend/lab-captures/`** (captures, sheets, frames, clips,
-   probe and eval output), `frontend/test-results/` or `frontend/playwright-report/`. Never
-   `git add -f` it: one branch committed 3.3 MB of PNG sheets and they had to be stripped.
-2. **Committed evidence is small WebP or JSON in `docs/provenance/`**, a few hundred kB at most,
-   e.g. `docs/provenance/captures/ship-physics.webp`, `docs/provenance/load-trials.json`. Convert
-   with the host's ffmpeg (`ffmpeg -i in.png -c:v libwebp -quality 80 out.webp`) or `cwebp -q 80`.
-3. **Docs never link into `lab-captures/`**: it does not exist in a fresh clone. Check before a
-   commit: `grep -rnE '\]\([^)]*lab-captures' docs README.md .claude` prints nothing.
+1. **Hard rule: no captures in git.** Captures, sheets, crops, frames, clips, probe and eval output
+   stay in git-ignored `frontend/lab-captures/`, `frontend/test-results/` or
+   `frontend/playwright-report/`. Never `git add -f` them and never copy them into `docs/` or
+   anywhere else in the tree. `npm run check` runs `tools/repo/check-no-captures.mjs`, which fails
+   on any tracked capture or on an image outside `docs/concept-art/` and the art/asset folders.
+2. **Committed evidence is text only**: numbers, tables, JSON or CSV in `docs/provenance/`, e.g.
+   `docs/provenance/load-trials.json`. Report images by their local path in the handoff message.
+   Keep evidence focused: a few stills that answer the question, not full matrices.
+3. **Docs never link to captures**: they do not exist in a fresh clone. The same check fails on any
+   Markdown link into `lab-captures/` or a `captures/` folder.
 4. **SwiftShader timings are never performance evidence** (frame times, long frames, soak and
    probe durations). Real-GPU numbers come only from the
    [real-hardware recipe](journeys/profile-real-hardware.md) on the Windows machines.
 5. **Deterministic media uses frame stepping**: open paused, then per frame `step(1/30)` and one
    render, then encode with ffmpeg as H.264 (`$S/media.sh`; it keeps frames in
    `lab-captures/media/<name>/`). Never record a real-time video of the lab as evidence: at
-   SwiftShader's frame rate it shows the machine's load, not the sea. Commit a clip only when a
-   doc needs it, short and small, next to its provenance.
+   SwiftShader's frame rate it shows the machine's load, not the sea. Clips stay local, like
+   every other capture.
 
 `$S/down.sh` stops only your project; it never removes volumes. CI runs only `smoke`
 (`AOS_E2E_SUITES` defaults to it).

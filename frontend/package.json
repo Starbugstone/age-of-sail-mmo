@@ -21,7 +21,8 @@
     "test:wildlife-tools": "node --test ../tools/wildlife/*.test.mjs",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:wildlife-tools"
+    "check": "npm run check:captures && npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:wildlife-tools",
+    "check:captures": "node ../tools/repo/check-no-captures.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

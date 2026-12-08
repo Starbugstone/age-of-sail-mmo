@@ -68,7 +68,7 @@ source .claude/skills/ocean-lab-verify/scripts/env.sh
 "${DC[@]}" --profile lab --profile e2e run --rm --no-deps e2e node packages/ocean/tests/windAssist.js
 ```
 
-See the [zoom and sea-state comparison](captures/wind-water.webp), [storm, shore, assist and gust comparison](captures/wind-effects.webp) and [WebGL measurements](wind-visuals.json). The captures use the existing lab region and original project concept art. The three-second direction-reading score and sustained frame times on the reference GPUs require maintainer trials.
+See the [WebGL measurements](wind-visuals.json). The captures used the existing lab region and original project concept art. The three-second direction-reading score and sustained frame times on the reference GPUs require maintainer trials.
 
 In the paused storm benchmark (960 × 540 viewport, camera zoom 0.42), Low, Medium and High submitted 10, 17 and 18 draws with the assist off. Enabling it added one instanced draw and 288 triangles at each preset. All three kept 37 textures and zero render-target textures. A one-second lab step at 30 kn moved both patch and animated hatch coordinates 6.482 m downwind. Reduced motion held both coordinates fixed. At the shore, the canopy shader received an eastward bend for a 13 kn westerly on High and zero bend on Medium, Low and reduced motion.
 
@@ -78,19 +78,19 @@ At far zoom the calm-water signature is subtle. Since 2026-12-08 reduced motion 
 
 A final review compared every capture sheet with its concept image and tuned materials, light and foam. No asset, texture or wave parameter changed; breeze cloud cover went from 0.56 to 0.47 in `shared/data/ocean/weather.json`. Each image is the lab before (left) and after (right) at the same paused scenario from `frontend/e2e/support/scenarios.ts`, software WebGL, High preset.
 
-| Scenario | What changed | Image |
-| --- | --- | --- |
-| Sunset, close | Amber band and warmer cloud lights, warm sky light on canvas, blue-violet range instead of grey, quieter wind hatches | [sunset](captures/polish-sunset.webp) |
-| Storm, close | Range hidden by 1.5 km visibility, charcoal deck, darker horizon and ambient light, contact foam at low speed | [storm](captures/polish-storm.webp) |
-| Far zoom at sunset | Hatch size and opacity, whitecap families, range colour | [far zoom](captures/polish-far-zoom.webp) |
-| Close chase | Camera aims at 6.5 m instead of 9 m so the stern clears the helm bar; fuller canvas at 13 kn | [close zoom](captures/polish-close-zoom.webp) |
-| Phone chart at Fit region | Place names no longer share a line | [chart](captures/polish-chart-phone.webp) |
+| Scenario | What changed |
+| --- | --- |
+| Sunset, close | Amber band and warmer cloud lights, warm sky light on canvas, blue-violet range instead of grey, quieter wind hatches |
+| Storm, close | Range hidden by 1.5 km visibility, charcoal deck, darker horizon and ambient light, contact foam at low speed |
+| Far zoom at sunset | Hatch size and opacity, whitecap families, range colour |
+| Close chase | Camera aims at 6.5 m instead of 9 m so the stern clears the helm bar; fuller canvas at 13 kn |
+| Phone chart at Fit region | Place names no longer share a line |
 
 Still short of the concept art, by eye: storm wave faces are regular and sharp-crested (the Gerstner set, shared with buoyancy, was left alone); sails have no seam or shadow detail at close range; night has no lantern or town reflections on the water; clouds are a single painted layer. Colour and foam were judged in SwiftShader only and need a look on the reference GPUs.
 
 ## Storm horizon diagnosis
 
-The distant sierras were disabled at the storm's 1,500 m visibility. Hiding the ocean draw left the grey ridge visible. Hiding just the coastal terrain draw removed it. In a 960 × 540 capture, 21,475 pixels in the top 125 rows changed by at least 8 of 255 RGB levels on average when the coast was hidden. Across those pixels, hiding the coast changed the baseline by 33.2 levels on average, and the finished image by less than 0.01. [Matched horizon isolation](captures/waves-horizon.webp)
+The distant sierras were disabled at the storm's 1,500 m visibility. Hiding the ocean draw left the grey ridge visible. Hiding just the coastal terrain draw removed it. In a 960 × 540 capture, 21,475 pixels in the top 125 rows changed by at least 8 of 255 RGB levels on average when the coast was hidden. Across those pixels, hiding the coast changed the baseline by 33.2 levels on average, and the finished image by less than 0.01.
 
 ## Wave pass GPU measurements
 
@@ -119,7 +119,7 @@ The 144 Hz display has a 6.94 ms refresh interval. Low and Medium p50 at or near
 
 After merging the grounding and wildlife work and optimising the CPU sampler, a second three-round paired run rechecked the original build against the merged production build at the same camera. The baseline and merged water-draw medians were 2.76 → 3.18 ms on Low, 3.15 → 4.43 ms on Medium and 4.14 → 7.41 ms on High. The corresponding render-loop p50/p95 values were 6.9/7.3 → 6.9/7.3 ms, 7.0/7.4 → 7.2/8.4 ms and 7.2/9.1 → 10.8/12.6 ms. Low had the widest run-to-run spread, from 1.92 to 3.46 ms at baseline and 2.22 to 3.35 ms on the merged build.
 
-These measurements cover the fixed camera and hardware above. The full-screen comparison across browsers and presets, mobile GPUs and the second reference workstation remain unmeasured. The paired stills show clock 100 s on High, at zooms 0.05, 0.42 and 0.80, with chart ink and HUD hidden. [Calm](captures/waves-calm.webp) · [Breeze](captures/waves-breeze.webp) · [Rough](captures/waves-rough.webp) · [Storm](captures/waves-storm.webp)
+These measurements cover the fixed camera and hardware above. The full-screen comparison across browsers and presets, mobile GPUs and the second reference workstation remain unmeasured. The paired stills show clock 100 s on High, at zooms 0.05, 0.42 and 0.80, with chart ink and HUD hidden.
 
 The 1280 × 720 storm film uses 120 fixed steps of 1/30 s and H.264 encoding. A second render on the same Intel driver reproduced all 120 source frames byte for byte.
 
@@ -154,9 +154,9 @@ The original detail bake now combines broad overlapping octaves at two orientati
 
 ### Matched views and shore agreement
 
-Each sheet pairs the branch base and revised renderer on Edge D3D11. The hull starts at the same world pose and time in each pair. The direction and phase changes affect its visual heave and roll. The comparison includes 13 kn breeze and 40 kn storm, a sunset looking down the solar reflection, and storm at both lower presets. [Calm](captures/waves-fix-calm.webp) · [Breeze](captures/waves-fix-breeze.webp) · [Rough](captures/waves-fix-rough.webp) · [Storm](captures/waves-fix-storm.webp) · [Low, Medium and sun-facing glitter](captures/waves-fix-presets.webp)
+Each sheet pairs the branch base and revised renderer on Edge D3D11. The hull starts at the same world pose and time in each pair. The direction and phase changes affect its visual heave and roll. The comparison includes 13 kn breeze and 40 kn storm, a sunset looking down the solar reflection, and storm at both lower presets.
 
-The individual 848 × 477 WebPs preserve all fifteen poses per build. [Before frames](../../frontend/lab-captures/waves-fix-2026-12-08/before) · [After frames](../../frontend/lab-captures/waves-fix-2026-12-08/after)
+The individual 848 × 477 WebPs preserve all fifteen poses per build.
 
 The transform-feedback probe evaluates a rough-to-storm half blend at a clock of one million seconds, with a sloping bilinear seabed centred near (855678, −741094) m. Each distance has 32 direction/time samples per preset. It also draws the three corners of the actual mesh triangle containing each undisplaced point. Barycentric interpolation gives a drawn world position to compare with the CPU inverse. This quantifies the remaining faceting separately from agreement on the continuous filtered surface.
 
@@ -231,18 +231,17 @@ The comparison uses Neon's two original sequential still sessions on Docker Chro
 
 | Review finding | Implementation and evidence |
 | --- | --- |
-| Wind energy collapses into one band | Wind wavelengths turn as a group and retain their relative spread. Across the tested headings, the largest share in Breeze is 19.0%. [Heading comparison](../../frontend/lab-captures/waves-neon-r1/headings.webp) |
-| Swells flatten and whitecaps crawl | The grid resolves intermediate waves beyond nearby traffic. Breaking packets travel with wave phase and concentrate along the wind-sea crests. [Rough zooms](../../frontend/lab-captures/waves-neon-r1/rough.webp) · [Far motion](../../frontend/lab-captures/waves-neon-r1/webp/motion/clip-waves-rough-far.webp) |
-| Rounded crests, crown foam and cyan shoulders | Asymmetric displacement, a leading breaking lip and two earlier crest samples separate active foam from residue. Solar crest transmission fades at night and under cloud. [Storm zooms](../../frontend/lab-captures/waves-neon-r1/storm.webp) · [Storm motion](../../frontend/lab-captures/waves-neon-r1/webp/motion/clip-waves-storm-close.webp) |
-| Horizon glitter, weak midground and no lamp reflection | Filtered microfacet highlights receive the actual sun and moon vectors. Nearby stern lamps reflect on wave facets. [Day and night](../../frontend/lab-captures/waves-neon-r1/light.webp) · [Sunset motion](../../frontend/lab-captures/waves-neon-r1/webp/motion/clip-waves-breeze-sunset-30fps.webp) |
-| Calm sandpaper, vertex sky and detail scale | Small ripples weaken in light air. Facets sample the reflected sky per pixel. Pixel footprint filters the capillaries and blends lace into larger foam at distance. [Calm zooms](../../frontend/lab-captures/waves-neon-r1/calm.webp) · [Breeze zooms](../../frontend/lab-captures/waves-neon-r1/breeze.webp) |
-| Wake stutter, cellular foam and short trail | The bow and hull contact follow the interpolated hull every frame. Persistent churn uses an irregular bubble texture and the wake mask retains the track for up to 58 seconds. [Bow and shore](../../frontend/lab-captures/waves-neon-r1/shore-and-contact.webp) · [Under way in Rough](../../frontend/lab-captures/waves-neon-r1/webp/motion/clip-waves-rough-medium.webp) |
-| Medium unused crest foam and Low pixel sparkles | Medium applies the lace texture to crests. Low broadens unresolved highlights. [Preset comparisons](../../frontend/lab-captures/waves-neon-r1/presets.webp) |
-| Surf at steep rocky banks | The wet collar accounts for the projected depth gradient, including steep banks. [Wild shore](../../frontend/lab-captures/waves-neon-r1/webp/after/diag-wild-shore.webp) |
+| Wind energy collapses into one band | Wind wavelengths turn as a group and retain their relative spread. Across the tested headings, the largest share in Breeze is 19.0%. |
+| Swells flatten and whitecaps crawl | The grid resolves intermediate waves beyond nearby traffic. Breaking packets travel with wave phase and concentrate along the wind-sea crests. |
+| Rounded crests, crown foam and cyan shoulders | Asymmetric displacement, a leading breaking lip and two earlier crest samples separate active foam from residue. Solar crest transmission fades at night and under cloud. |
+| Horizon glitter, weak midground and no lamp reflection | Filtered microfacet highlights receive the actual sun and moon vectors. Nearby stern lamps reflect on wave facets. |
+| Calm sandpaper, vertex sky and detail scale | Small ripples weaken in light air. Facets sample the reflected sky per pixel. Pixel footprint filters the capillaries and blends lace into larger foam at distance. |
+| Wake stutter, cellular foam and short trail | The bow and hull contact follow the interpolated hull every frame. Persistent churn uses an irregular bubble texture and the wake mask retains the track for up to 58 seconds. |
+| Medium unused crest foam and Low pixel sparkles | Medium applies the lace texture to crests. Low broadens unresolved highlights. |
+| Surf at steep rocky banks | The wet collar accounts for the projected depth gradient, including steep banks. |
 
-[All 29 baseline views](../../frontend/lab-captures/waves-neon-r1/webp/before) · [All 29 round-one views](../../frontend/lab-captures/waves-neon-r1/webp/after)
 
-A separate Edge capture followed the player for 65 seconds on a constant heading in open water. The ship reached 7.95 knots. The wake texture had at least 20% coverage 119 m astern and at least 10% at 171 m, at all three zooms. These are mask values before the shader applies lighting, foam texture and haze. [Underway at three zooms](../../frontend/lab-captures/waves-neon-r1/underway.webp)
+A separate Edge capture followed the player for 65 seconds on a constant heading in open water. The ship reached 7.95 knots. The wake texture had at least 20% coverage 119 m astern and at least 10% at 171 m, at all three zooms. These are mask values before the shader applies lighting, foam texture and haze.
 
 ### Agreement on the sloping seabed
 
@@ -306,16 +305,16 @@ Neon's independent review passed the crossing wind seas, close storm breaking cr
 
 ## Neon wave review, round two
 
-Neon reviewed the first round at `a3e500a`. The round-two visual reference is `863ab6d`, based on the integrated wildlife and trail changes at `f387186`. Each still uses Neon's recorded controls, viewport and cumulative simulation clock. The four open-water sequences cover sunset glitter, Rough at medium and far zoom, and breaking Storm crests at close range. The Intel reference includes 29 full-viewport stills and 84 motion frames. [Intel stills](../../frontend/lab-captures/waves-neon-r2/review-intel/stills) · [Intel motion](../../frontend/lab-captures/waves-neon-r2/review-intel/motion)
+Neon reviewed the first round at `a3e500a`. The round-two visual reference is `863ab6d`, based on the integrated wildlife and trail changes at `f387186`. Each still uses Neon's recorded controls, viewport and cumulative simulation clock. The four open-water sequences cover sunset glitter, Rough at medium and far zoom, and breaking Storm crests at close range. The Intel reference includes 29 full-viewport stills and 84 motion frames.
 
-Docker replayed both builds at the same poses. These sheets compare integrated main, the rejected round-one build and the round-two visual reference from left to right. [Chop](../../frontend/lab-captures/waves-neon-r2/wind-chop.webp) · [Reflections](../../frontend/lab-captures/waves-neon-r2/reflections.webp) · [Storm](../../frontend/lab-captures/waves-neon-r2/breaking-seas.webp) · [Low and Medium](../../frontend/lab-captures/waves-neon-r2/presets.webp) · [Hull contact](../../frontend/lab-captures/waves-neon-r2/hull-contact.webp) · [All main stills](../../frontend/lab-captures/waves-neon-r2/webp/main) · [All round-two stills](../../frontend/lab-captures/waves-neon-r2/webp/after) · [Four motion clips](../../frontend/lab-captures/waves-neon-r2/webp/motion)
+Docker replayed both builds at the same poses. These sheets compare integrated main, the rejected round-one build and the round-two visual reference from left to right.
 
 | Review finding | Change in the visual reference |
 | --- | --- |
-| Glossy middle distance and smooth light paths | A 3.3 m capillary tile and a rotated 19.7 m chop tile turn the reflected light. The chop contains 2–10 m waves and stays active beyond 400 m. Gusts vary the calm ripple floor. The reflected normal takes 71% of the perturbed slope. [Breeze medium](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/breeze-medium.webp) · [Moon path](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/tod-night-moon.webp) |
-| Horizontal bars at 120–440 m | The fundamental fades between 0.65 and 1.55 radians per edge and the second harmonic between 0.55 and 1.35 radians at twice the frequency. An ablation in the matched far Breeze view traced the remaining rows to the grazing reflection of the chart-relative swells. Two broad moving groups bend those swells. The CPU inverse and GPU apply the same phase derivatives. The reflected face averages over larger pixel footprints at grazing angles. [Breeze far](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/breeze-far.webp) · [Rough far in motion](../../frontend/lab-captures/waves-neon-r2/review-intel/motion/clip-waves-rough-far.webp) |
-| Grey whitecap splatter and repeated foam lace | Unresolved slope energy supplies distant foam. A 6–10 m envelope breaks the fine lace across crests and wakes. Short downwind filaments scatter beside breaking groups. [Storm far](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/storm-far.webp) · [Storm close in motion](../../frontend/lab-captures/waves-neon-r2/review-intel/motion/clip-waves-storm-close.webp) |
-| Blended hull IDs and stern-lamp cutoff | An integer texel lookup selects the hull for analytic contact foam. Stern light follows the interpolated ship position and fades smoothly from 22 m to about 32 m. At 7.95 knots the tracked wake retained 20% coverage at 119 m astern and 10% at 171 m at all three zooms. [Bow contact](../../frontend/lab-captures/waves-neon-r2/review-intel/stills/diag-bow-closeup.webp) |
+| Glossy middle distance and smooth light paths | A 3.3 m capillary tile and a rotated 19.7 m chop tile turn the reflected light. The chop contains 2–10 m waves and stays active beyond 400 m. Gusts vary the calm ripple floor. The reflected normal takes 71% of the perturbed slope. |
+| Horizontal bars at 120–440 m | The fundamental fades between 0.65 and 1.55 radians per edge and the second harmonic between 0.55 and 1.35 radians at twice the frequency. An ablation in the matched far Breeze view traced the remaining rows to the grazing reflection of the chart-relative swells. Two broad moving groups bend those swells. The CPU inverse and GPU apply the same phase derivatives. The reflected face averages over larger pixel footprints at grazing angles. |
+| Grey whitecap splatter and repeated foam lace | Unresolved slope energy supplies distant foam. A 6–10 m envelope breaks the fine lace across crests and wakes. Short downwind filaments scatter beside breaking groups. |
+| Blended hull IDs and stern-lamp cutoff | An integer texel lookup selects the hull for analytic contact foam. Stern light follows the interpolated ship position and fades smoothly from 22 m to about 32 m. At 7.95 knots the tracked wake retained 20% coverage at 119 m astern and 10% at 171 m at all three zooms. |
 
 At 400 m the same five-bearing, three-preset fixture measured four times RMS height of 1.24–1.34 m in Breeze, 1.78–1.90 m in Rough and 3.00–3.21 m in Storm. The largest wind band contributed 19.0%, 23.1% and 26.2% of wind-sea energy respectively.
 
@@ -379,7 +378,7 @@ The timing ledger includes all 293 recorded windows, including diagnostics and s
 
 Across all 600 samples, the maximum analytic height errors were 0.384 mm on Intel and 0.667 mm on SwiftShader. Both restored the same paused storm image byte-for-byte after WebGL context loss.
 
-**Matched images.** Windows Edge replayed all 29 stills at the specified viewport and simulation time. Across those pairs the median whole-image RGB RMS difference between the visual reference and the optimized build was 3.31 on a 0–255 scale. Breeze far measured 2.14, Rough far 3.23, Storm close 3.48 and Storm far 2.29. In the Breeze-far water crop at x = 142–379, y = 183–264, the standard deviation of row brightness between Gaussian scales of 1 and 8 pixels was 1.801 originally and 1.793 after optimization. This checks one location for a return of horizontal banding. All four optimized motion sequences decoded at their original frame counts and playback rates. [Matched water crops](../../frontend/lab-captures/waves-neon-r2/optimization.webp) · [All 29 optimized stills](../../frontend/lab-captures/waves-neon-r2/optimized/stills) · [Four optimized clips](../../frontend/lab-captures/waves-neon-r2/optimized/motion)
+**Matched images.** Windows Edge replayed all 29 stills at the specified viewport and simulation time. Across those pairs the median whole-image RGB RMS difference between the visual reference and the optimized build was 3.31 on a 0–255 scale. Breeze far measured 2.14, Rough far 3.23, Storm close 3.48 and Storm far 2.29. In the Breeze-far water crop at x = 142–379, y = 183–264, the standard deviation of row brightness between Gaussian scales of 1 and 8 pixels was 1.801 originally and 1.793 after optimization. This checks one location for a return of horizontal banding. All four optimized motion sequences decoded at their original frame counts and playback rates.
 
 Nine sea journeys and the cross-preset horizontal motion test passed on the optimized production bundle in Docker Chromium. The workspace check passed with 261 Vitest tests and both wildlife tooling tests. The opt-in wildlife CPU timing test was skipped. The production build passed.
 
@@ -393,7 +392,7 @@ The chop texture also encoded both slope axes at almost identical RMS strength. 
 
 The capillary slope weight increases from 0.31 to 0.42. The chop starts at 0.52 and gains up to 0.22 as the pixel footprint grows, plus up to 0.06 in breaking seas. That retains small facets in the far view after the 3.3 m capillary tile is filtered. Reflection uses 0.58 of the perturbed normal close up and returns to 0.71 on grazing pixels with a broad footprint. The near-field GGX roughness parameter increases by up to 0.005. Comparisons with the same slope texture and the former gloss settings showed that redistributing the slopes accounted for most of the visible change. The number of texture fetches, wave-height definition and mesh topology are unchanged.
 
-**Matched crops.** The left column in each sheet comes from the original Intel capture at `84db8ce`. The right comes from round three. Each row samples the same 386 × 143 pixels at native scale. In the Breeze-far foreground the RMS of fine luminance detail measured 2.68 levels on the rejected round-one build, 20.65 on round two and 10.27 on round three. Between the camera and the ship in Breeze medium it fell from 17.69 on round two to 6.63. On SwiftShader the same foreground measurement fell from 17.74 to 6.69 in Breeze medium and from 20.82 to 10.32 in Breeze far. These values measure contrast after subtracting a three-pixel Gaussian average. The crops show the shape of the highlights. [Breeze medium](../../frontend/lab-captures/waves-neon-r3/breeze-medium-crops.webp) · [Breeze far](../../frontend/lab-captures/waves-neon-r3/breeze-far-crops.webp) · [All 29 Intel stills](../../frontend/lab-captures/waves-neon-r3/stills) · [Four Intel motion clips](../../frontend/lab-captures/waves-neon-r3/motion)
+**Matched crops.** The left column in each sheet comes from the original Intel capture at `84db8ce`. The right comes from round three. Each row samples the same 386 × 143 pixels at native scale. In the Breeze-far foreground the RMS of fine luminance detail measured 2.68 levels on the rejected round-one build, 20.65 on round two and 10.27 on round three. Between the camera and the ship in Breeze medium it fell from 17.69 on round two to 6.63. On SwiftShader the same foreground measurement fell from 17.74 to 6.69 in Breeze medium and from 20.82 to 10.32 in Breeze far. These values measure contrast after subtracting a three-pixel Gaussian average. The crops show the shape of the highlights.
 
 ### Round-three Intel High timings and surface agreement
 

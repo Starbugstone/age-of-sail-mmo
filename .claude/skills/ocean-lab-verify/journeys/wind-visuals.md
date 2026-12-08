@@ -52,4 +52,4 @@ override ×1, and waits until the water has drawn. Far zoom (`zoom` 1, 30 kn fro
 differ from the trails-off frame by more than 0.08, and medium (0.43) and close (0) zoom
 (13 kn from 115°) by more than 0.16, all by less than 3. It saves
 `frontend/lab-captures/wind-lines-{far,medium,close}.png`. Judge legibility against the sea and the
-sky by eye on those stills and on docs/provenance/captures/wind-trails-*.webp.
+sky by eye on those stills.
