@@ -38,6 +38,26 @@ describe('regional sea', () => {
         }
     }
   });
+  it('keeps the height variance and worst aligned horizontal compression bounded for any wind heading', () => {
+    for (const seaState of ['calm', 'breeze', 'rough', 'storm'] as const) {
+      for (let heading = 0; heading < 360; heading += 15) {
+        const c = new MarineClimate({ ...sea, seaState, wind: { ...sea.wind, fromRad: (heading * Math.PI) / 180 } });
+        const w = c.waves;
+        let energy = 0,
+          xx = 0,
+          xz = 0,
+          zz = 0;
+        for (let j = 0; j < w.a.length; j += 4) {
+          energy += w.a[j]! ** 2 / 2;
+          xx += w.a[j + 1]! * w.k[j]!;
+          xz += w.a[j + 1]! * w.k[j + 1]!;
+          zz += w.a[j + 2]! * w.k[j + 1]!;
+        }
+        expect(4 * Math.sqrt(energy)).toBeCloseTo(c.weather.significantHeightM, 8);
+        expect((xx + zz + Math.hypot(xx - zz, 2 * xz)) / 2).toBeLessThanOrEqual(0.43000001);
+      }
+    }
+  });
   it('preserves physical phase across clock rebases and the largest URL start time', () => {
     const w = new MarineClimate(sea).waves;
     for (const t of [1023.999, 1024, 1024.001, 999999.93, 1000000]) {

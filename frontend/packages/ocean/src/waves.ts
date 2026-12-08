@@ -4,6 +4,11 @@ import definition from '@shared/data/ocean/spectrum.json';
 import { type PhaseAtlas, phaseGLSL, shoaling } from './dispersion';
 
 export const WAVE_COUNT = definition.bands.length;
+// A one-second-old crest at the same parcel, using angle addition with the current sine/cosine.
+const foamLag = definition.bands.map(({ lengthM }) => {
+  const angle = Math.sqrt((definition.gravityMs2 * TAU) / lengthM);
+  return `vec2(${Math.cos(angle).toFixed(8)},${Math.sin(angle).toFixed(8)})`;
+});
 // vec4(kx, kz, omega, phase), vec4(vertical amplitude, horizontal X, horizontal Z, compression).
 // Both consumers evaluate dot(k, undisplaced world XZ) - omega * lab seconds + phase.
 export const waveGLSL = `
@@ -11,10 +16,11 @@ uniform vec4 waveK[${WAVE_COUNT}], waveA[${WAVE_COUNT}];
 uniform float waveSeconds, amplitudeSum;
 ${phaseGLSL}
 
-void surface(vec2 p, float depth, out vec3 offset, out vec3 normal, out float compression) {
+const vec2 foamLag[${WAVE_COUNT}]=vec2[${WAVE_COUNT}](${foamLag.join(',')});
+void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec2 crests) {
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
-  compression = 0.;
+  float shoreBreak=0., oldFold=0.;
   vec4 phases[3],gx[3],gz[3];
   for(int g=0;g<3;g++) phaseGroup(p,g,phases[g],gx[g],gz[g]);
   float gain=clamp(pow(8./max(.5,depth),.25),1.,1.7);
@@ -26,15 +32,25 @@ void surface(vec2 p, float depth, out vec3 offset, out vec3 normal, out float co
     vec2 gradient=k.xy+vec2(gx[i/4][i%4],gz[i/4][i%4]);
     float localK=length(gradient);
     float scale=min(breaker,max(.32,a.x*k0)/max(.00001,a.x*localK));
-    a*=scale;
+    // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
+    float resolved=1.-smoothstep(.85,2.7,localK*spacing);
+    a*=scale*resolved;
     float theta=phases[i/4][i%4]+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
     offset += vec3(a.y*c,a.x*s,a.z*c);
     vec3 derivative=vec3(-a.y*s,a.x*c,-a.z*s);
     dx += derivative*gradient.x;
     dz += derivative*gradient.y;
-    compression += a.w*s*(localK/k0) + lost*max(0.,s)*waveA[i].x/max(.00001,amplitudeSum);
+    shoreBreak+=lost*max(0.,s)*waveA[i].x*resolved/max(.00001,amplitudeSum);
+    oldFold+=dot(a.yz,gradient)*dot(vec2(s,c),foamLag[i]);
   }
-  normal=normalize(cross(dz,dx));
+  vec3 area=cross(dz,dx);
+  normal=normalize(area);
+  crests=vec2(1.-area.y+shoreBreak,oldFold);
+}
+void surface(vec2 p,float depth,out vec3 offset,out vec3 normal,out float compression){
+  vec2 crests;
+  surfaceBands(p,depth,0.,offset,normal,crests);
+  compression=crests.x;
 }`;
 
 export class Spectrum implements WaveSampler {
@@ -68,22 +84,36 @@ export class Spectrum implements WaveSampler {
       const direction = b.windSea ? wind.fromRad + Math.PI : weather.swellToRad;
       const alignment = (1 + Math.cos((b.headingDeg * Math.PI) / 180 - direction)) * 0.5;
       const period = TAU / this.k[i * 4 + 2]!;
-      const spectralWeight = b.windSea ? 1 : Math.exp(-0.5 * ((period - weather.peakPeriodSec) / 2.3) ** 2);
-      const w = b.weight * spectralWeight * (0.12 + 0.88 * alignment ** 2);
+      // Mature wind waves move energy out of the shortest bands. Keep crossing seas even at the peak.
+      const peak = weather.peakPeriodSec * (b.windSea ? 0.53 : 1);
+      const width = b.windSea ? 1.65 : 2.6;
+      const spectralWeight = Math.exp(-0.5 * ((period - peak) / width) ** 2);
+      const w = b.weight * spectralWeight * (0.32 + 0.68 * alignment ** 2);
       this.a[i * 4] = w;
       energy[Number(b.windSea)]! += w * w;
       random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
       this.k[i * 4 + 3] = (random / 4294967296) * TAU;
     }
-    let slope = 0;
+    let xx = 0,
+      xz = 0,
+      zz = 0;
     for (const [i, b] of definition.bands.entries()) {
       const fraction = b.windSea ? weather.windSeaFraction : 1 - weather.windSeaFraction;
       const amp = this.a[4 * i]! * weather.significantHeightM * Math.sqrt(fraction / (8 * energy[Number(b.windSea)]!));
       this.a[4 * i] = amp;
-      slope += (amp * TAU) / b.lengthM;
+      const k = TAU / b.lengthM;
+      const dirX = this.k[4 * i]! / k,
+        dirZ = this.k[4 * i + 1]! / k;
+      xx += amp * k * dirX * dirX;
+      xz += amp * k * dirX * dirZ;
+      zz += amp * k * dirZ * dirZ;
     }
-    // Contractive horizontal map even with all crests aligned in a storm.
-    const q = Math.min(definition.steepness, definition.maxHorizontalSlope / slope);
+    // Largest eigenvalue bounds compression along any heading, including the all-crests case.
+    const maxSlope = (xx + zz + Math.hypot(xx - zz, 2 * xz)) / 2;
+    const q = Math.min(
+      definition.steepness * (0.62 + 0.95 * weather.breaking),
+      definition.maxHorizontalSlope / maxSlope,
+    );
     for (let i = 0; i < WAVE_COUNT; i++) {
       const j = 4 * i,
         k = TAU / definition.bands[i]!.lengthM,

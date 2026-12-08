@@ -89,6 +89,8 @@ try {
             [205, -311],
             [-3719.75, 2820.125],
             [44.5, 130.75],
+            [-3999.875, 3999.75],
+            [4010.5, -4067],
           ]) {
             const [u, v, expectedDepth] = samples[index++ % samples.length];
             w.depthAt = () => expectedDepth;
@@ -117,7 +119,7 @@ try {
     '/@fs' + fileURLToPath(new URL('../src/', import.meta.url)),
   );
   assert.ok(error.heightM < 0.004 && error.normal < 0.003, JSON.stringify(error));
-  console.log('144 GPU samples vs inverse CPU surface. Maximum errors', error);
+  console.log('216 GPU samples vs inverse CPU surface. Maximum errors', error);
 
   await page.goto(new URL('/?quality=low&paused=1&sea=storm&hud=0', url).href);
   await page.waitForFunction(() => window.__aosLab?.ready);

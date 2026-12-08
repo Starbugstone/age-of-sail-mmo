@@ -8,7 +8,7 @@ uniform mat4 viewProjection;
 uniform vec2 gridCentre;
 uniform float seconds;
 varying vec3 surfacePos, normal;
-varying float ridge, seabedDepth;
+varying float ridge, oldFold, seabedDepth;
 varying vec3 skyReflection, hazeColor;
 uniform vec3 cameraPosition;
 uniform vec4 shoreBounds;
@@ -25,12 +25,11 @@ void main(){
   // Texture-only legacy shores still colour the water. Displace at finite depth
   // only when the region also supplies the CPU elevation grid and ray atlas.
   float waveDepth=textureSize(phaseMap,0).x>1?seabedDepth:1000.;
-  surface(p,waveDepth,displacement,normal,ridge);
-  // Distant geometry is below a pixel. Fade displacement smoothly before spacing undersamples it.
-  float resolved=1.-smoothstep(220.,1500.,length(position.xz));
-  surfacePos=vec3(p.x,0.,p.y)+displacement*resolved;
-  normal=normalize(mix(vec3(0.,1.,0.),normal,resolved));
-  ridge*=resolved;
+  vec2 crests;
+  surfaceBands(p,waveDepth,position.y,displacement,normal,crests);
+  surfacePos=vec3(p.x,0.,p.y)+displacement;
+  ridge=crests.x;
+  oldFold=crests.y;
   vec3 ray=normalize(surfacePos-cameraPosition);
   vec3 mirror=reflect(ray,normal);
   mirror.y=max(.012,mirror.y);
@@ -47,7 +46,7 @@ uniform vec3 cameraPosition;
 uniform vec4 wakeBounds;
 uniform sampler2D wakeMap,detailMap;
 varying vec3 surfacePos,normal;
-varying float ridge,seabedDepth;
+varying float ridge,oldFold,seabedDepth;
 varying vec3 skyReflection,hazeColor;
 uniform vec3 sunDir,moonDir;
 uniform float day,dusk,overcast;

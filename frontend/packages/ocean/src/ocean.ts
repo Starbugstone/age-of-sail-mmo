@@ -204,8 +204,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       }
       optics.bind(material, ctx.timeSec);
       wakes.advance(ctx.timeSec);
-      centre.x = Math.round(ctx.camera.position.x / 2) * 2;
-      centre.y = Math.round(ctx.camera.position.z / 2) * 2;
+      centre.x = Math.round(ctx.focus.x / 2) * 2;
+      centre.y = Math.round(ctx.focus.z / 2) * 2;
       const air = ctx.wind ?? snapshot.wind;
       wind.update(air, ctx.timeSec, !!ctx.reducedMotion, assistMode);
       const waveSeconds = waves.shaderTime(ctx.timeSec);
