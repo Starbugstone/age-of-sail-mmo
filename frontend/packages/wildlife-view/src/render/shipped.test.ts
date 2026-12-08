@@ -9,6 +9,21 @@ import { buildCatalogue } from './visuals';
 const DIR = fileURLToPath(new URL('../../../../apps/ocean-lab/public/assets/wildlife/', import.meta.url));
 const catalogue = buildCatalogue();
 
+/** Six times the volume the triangles enclose; its sign says which way the faces wind. */
+function signedVolume(p: ArrayLike<number>, idx: ArrayLike<number>): number {
+  let sum = 0;
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t]! * 3,
+      b = idx[t + 1]! * 3,
+      c = idx[t + 2]! * 3;
+    sum +=
+      p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) -
+      p[a + 1]! * (p[b]! * p[c + 2]! - p[b + 2]! * p[c]!) +
+      p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!);
+  }
+  return sum;
+}
+
 describe('the shipped wildlife files (docs/wildlife.md §9.7)', () => {
   it('are one glb for each species the loader asks for, and the atlas', () => {
     expect(existsSync(DIR)).toBe(true);
@@ -50,6 +65,11 @@ describe('the shipped wildlife files (docs/wildlife.md §9.7)', () => {
           moved = Math.max(moved, Math.abs(positions[i]! - close.positions[i]!));
         expect(moved, pose).toBeGreaterThan(0.01);
       }
+      // Faces point outward: an exporter or loader change that turns the skin inside out flips the
+      // sign of the enclosed volume away from the procedural mesh's (Babylon's front-face rule).
+      expect(Math.sign(signedVolume(close.positions, close.indices))).toBe(
+        Math.sign(signedVolume(visual.lods[0].positions, visual.lods[0].indices)),
+      );
     });
   }
 });

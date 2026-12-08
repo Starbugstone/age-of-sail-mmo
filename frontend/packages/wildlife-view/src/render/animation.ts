@@ -157,7 +157,8 @@ const IMPOSTOR = `
 
 /**
  * Lighting notes. The scene has no tone mapping and StandardMaterial clamps the summed light at 1
- * before the surface colour, so model colours are written as they look in full light.
+ * before the surface colour, so procedural vertex colours are written as they look in full light.
+ * The painted atlas is albedo instead (docs/wildlife.md §9.7).
  *
  * The sky light gives anything facing down only its dark ground colour, which suits a hull over its
  * own shadow and not an animal over open water: feathers pass light and the sea throws it back up.

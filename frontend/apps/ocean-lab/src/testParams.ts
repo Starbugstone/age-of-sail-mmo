@@ -96,6 +96,8 @@ const BOOLEAN: ReadonlyArray<readonly [string, KeysOfType<boolean>]> = [
 ];
 const KNOWN = new Set([
   'wildlife',
+  // Read by wildlife.ts, not here: `off` keeps the procedural meshes.
+  'wildlifeModels',
   'season',
   'gusts',
   'hull',
