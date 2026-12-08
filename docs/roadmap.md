@@ -23,7 +23,7 @@ Standalone Babylon.js + TypeScript/Vite sandbox: no login, database, network sim
 ### M0A follow-up — wind physics and navigation
 
 - Use [wind physics](wind-physics.md) as the current-model reference: true/apparent wind direction, hull-specific polar curves, no-go angles, full/reefed/furled sails, storm response, cargo inertia, and cosmetic heel. Validate numerical and visual fixtures, including port/starboard sign, angle wrapping and unchanged gameplay across presets.
-- Compare and tune distinct rig polars instead of retaining the identical placeholder coaster/trader profiles. Validate tacking through the no-go sector with carried momentum; the existing waypoint assist holds one tack but is not a complete upwind route planner. Evaluate layline/tack-switch assistance, readable chart/HUD wind cues and shared deterministic weather boundaries before multiplayer integration. Proposed extensions remain subject to playtesting and do not require a separate VPS or real-time simulation server.
+- Compare and tune distinct rig polars instead of retaining the identical placeholder coaster/trader profiles. Validate tacking through the no-go sector with carried momentum; the waypoint assist now alternates tacks on the laylines with hazard and unreachable handling ([wind physics](wind-physics.md) §9). Playtest that planner, readable chart/HUD wind cues and shared deterministic weather boundaries before multiplayer integration. Proposed extensions remain subject to playtesting and do not require a separate VPS or real-time simulation server.
 
 ### M0A follow-up — buoyancy and cargo mass experiment
 
