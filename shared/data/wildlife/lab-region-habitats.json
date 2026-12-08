@@ -1,0 +1,2009 @@
+{
+  "regionId": "lab-region",
+  "revision": 2,
+  "origin": {
+    "x": -4000,
+    "z": -4000
+  },
+  "cellSizeM": 1000,
+  "columns": 8,
+  "rows": 8,
+  "cells": [
+    "open-sea",
+    "coast",
+    "coast",
+    "coast",
+    "open-sea",
+    "open-sea",
+    "open-sea",
+    "open-sea",
+    "open-sea",
+    "open-sea",
+    "coast",
+    "coast",
+    "open-sea",
+    "open-sea",
+    "coast",
+    "open-sea",
+    "open-sea",
+    "open-sea",
+    "open-sea",
+    "open-sea",
+    "open-sea",
+    "coast",
+    "coast",
+    "coast",
+    "open-sea",
+    "open-sea",
+    "coast",
+    "coast",
+    "coast",
+    "coast",
+    "coast",
+    "open-sea",
+    "coast",
+    "coast",
+    "shore-land",
+    "coast",
+    "shore-land",
+    "shore-land",
+    "coast",
+    "coast",
+    "coast",
+    "shore-land",
+    null,
+    "shore-land",
+    null,
+    null,
+    "shore-land",
+    "coast",
+    "coast",
+    "shore-land",
+    "shore-land",
+    "shore-land",
+    null,
+    null,
+    "shore-land",
+    "coast",
+    "open-sea",
+    "coast",
+    "coast",
+    "coast",
+    "coast",
+    "coast",
+    "coast",
+    "coast"
+  ],
+  "anchors": [
+    {
+      "x": -3500,
+      "z": -3500,
+      "cell": 0,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -3500,
+      "cell": 0,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -3500,
+      "cell": 0,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -3500,
+      "cell": 0,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -3500,
+      "cell": 0,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -3500,
+      "cell": 1,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -3500,
+      "cell": 1,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -3500,
+      "cell": 1,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -3500,
+      "cell": 1,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -3500,
+      "cell": 2,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 11
+    },
+    {
+      "x": -500,
+      "z": -3500,
+      "cell": 3,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -3500,
+      "cell": 3,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -3500,
+      "cell": 3,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -3500,
+      "cell": 3,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -3500,
+      "cell": 4,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -3500,
+      "cell": 4,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -3500,
+      "cell": 4,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -3500,
+      "cell": 4,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -3500,
+      "cell": 4,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -3500,
+      "cell": 5,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -3500,
+      "cell": 5,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -3500,
+      "cell": 5,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -3500,
+      "cell": 5,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -3500,
+      "cell": 5,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -3500,
+      "cell": 6,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -3500,
+      "cell": 6,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -3500,
+      "cell": 6,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -3500,
+      "cell": 6,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -3500,
+      "cell": 6,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -3500,
+      "cell": 7,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -3500,
+      "cell": 7,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -3500,
+      "cell": 7,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -3500,
+      "cell": 7,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -3500,
+      "cell": 7,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -2500,
+      "cell": 8,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -2500,
+      "cell": 8,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -2500,
+      "cell": 8,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -2500,
+      "cell": 8,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -2500,
+      "cell": 8,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -2500,
+      "cell": 9,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -2500,
+      "cell": 9,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -2500,
+      "cell": 9,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -2500,
+      "cell": 9,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -2500,
+      "cell": 9,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -2500,
+      "cell": 10,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -2500,
+      "cell": 10,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -2500,
+      "cell": 10,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -2500,
+      "cell": 10,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -2500,
+      "cell": 11,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -2500,
+      "cell": 11,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -2500,
+      "cell": 11,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -2500,
+      "cell": 11,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -2500,
+      "cell": 12,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -2500,
+      "cell": 12,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -2500,
+      "cell": 12,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -2500,
+      "cell": 12,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -2500,
+      "cell": 12,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -2500,
+      "cell": 13,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -2500,
+      "cell": 13,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -2500,
+      "cell": 13,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -2500,
+      "cell": 13,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -2500,
+      "cell": 13,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -2500,
+      "cell": 14,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -2500,
+      "cell": 14,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -2500,
+      "cell": 14,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -2500,
+      "cell": 14,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -2500,
+      "cell": 15,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -2500,
+      "cell": 15,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -2500,
+      "cell": 15,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -2500,
+      "cell": 15,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -2500,
+      "cell": 15,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -1500,
+      "cell": 16,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -1500,
+      "cell": 16,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -1500,
+      "cell": 16,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -1500,
+      "cell": 16,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -1500,
+      "cell": 16,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -1500,
+      "cell": 17,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -1500,
+      "cell": 17,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -1500,
+      "cell": 17,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -1500,
+      "cell": 17,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -1500,
+      "cell": 17,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -1500,
+      "cell": 18,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -1500,
+      "cell": 18,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -1500,
+      "cell": 18,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -1500,
+      "cell": 18,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -1500,
+      "cell": 18,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -1500,
+      "cell": 19,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -1500,
+      "cell": 19,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -1500,
+      "cell": 19,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -1500,
+      "cell": 19,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -1500,
+      "cell": 19,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -1500,
+      "cell": 20,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -1500,
+      "cell": 20,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -1500,
+      "cell": 20,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -1500,
+      "cell": 20,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -1500,
+      "cell": 20,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -1500,
+      "cell": 21,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -1500,
+      "cell": 21,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -1500,
+      "cell": 21,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -1500,
+      "cell": 21,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -1500,
+      "cell": 22,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 6
+    },
+    {
+      "x": 3500,
+      "z": -1500,
+      "cell": 23,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -1500,
+      "cell": 23,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -1500,
+      "cell": 23,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -1500,
+      "cell": 23,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -500,
+      "cell": 24,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -500,
+      "cell": 24,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -500,
+      "cell": 24,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -500,
+      "cell": 24,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": -500,
+      "cell": 24,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -500,
+      "cell": 25,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -500,
+      "cell": 25,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -500,
+      "cell": 25,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -500,
+      "cell": 25,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": -500,
+      "cell": 25,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -500,
+      "cell": 26,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -500,
+      "cell": 26,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -500,
+      "cell": 26,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -1500,
+      "z": -500,
+      "cell": 26,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -500,
+      "cell": 27,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -500,
+      "cell": 27,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -500,
+      "cell": 27,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -500,
+      "z": -500,
+      "cell": 27,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -500,
+      "cell": 28,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -500,
+      "cell": 28,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -500,
+      "cell": 28,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 500,
+      "z": -500,
+      "cell": 28,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -500,
+      "cell": 29,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -500,
+      "cell": 29,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -500,
+      "cell": 29,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 1500,
+      "z": -500,
+      "cell": 29,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -500,
+      "cell": 30,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -500,
+      "cell": 30,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -500,
+      "cell": 30,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 2500,
+      "z": -500,
+      "cell": 30,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -500,
+      "cell": 31,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -500,
+      "cell": 31,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -500,
+      "cell": 31,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -500,
+      "cell": 31,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": -500,
+      "cell": 31,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": 500,
+      "cell": 32,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": 500,
+      "cell": 32,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": 500,
+      "cell": 32,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": 500,
+      "cell": 32,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": 500,
+      "cell": 33,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -2500,
+      "z": 500,
+      "cell": 33,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -2500,
+      "z": 500,
+      "cell": 33,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -2500,
+      "z": 500,
+      "cell": 33,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -500,
+      "z": 500,
+      "cell": 35,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 19
+    },
+    {
+      "x": -500,
+      "z": 500,
+      "cell": 35,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 19
+    },
+    {
+      "x": 2500,
+      "z": 500,
+      "cell": 38,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 14
+    },
+    {
+      "x": 2500,
+      "z": 500,
+      "cell": 38,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 14
+    },
+    {
+      "x": 3500,
+      "z": 500,
+      "cell": 39,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": 500,
+      "cell": 39,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": 500,
+      "cell": 39,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": 500,
+      "cell": 39,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": 1500,
+      "cell": 40,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 31
+    },
+    {
+      "x": -3500,
+      "z": 1500,
+      "cell": 40,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 31
+    },
+    {
+      "x": -3500,
+      "z": 1500,
+      "cell": 40,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 31
+    },
+    {
+      "x": 3500,
+      "z": 1500,
+      "cell": 47,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 35
+    },
+    {
+      "x": 3500,
+      "z": 1500,
+      "cell": 47,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 35
+    },
+    {
+      "x": 3500,
+      "z": 1500,
+      "cell": 47,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 35
+    },
+    {
+      "x": -3500,
+      "z": 2500,
+      "cell": 48,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -3500,
+      "z": 2500,
+      "cell": 48,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -3500,
+      "z": 2500,
+      "cell": 48,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -3500,
+      "z": 2500,
+      "cell": 48,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": 3500,
+      "z": 2500,
+      "cell": 55,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 18
+    },
+    {
+      "x": 3500,
+      "z": 2500,
+      "cell": 55,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 18
+    },
+    {
+      "x": -3500,
+      "z": 3500,
+      "cell": 56,
+      "speciesId": "blue-shark",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": 3500,
+      "cell": 56,
+      "speciesId": "ocean-sunfish",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": 3500,
+      "cell": 56,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": 3500,
+      "cell": 56,
+      "speciesId": "bluefin-tuna",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -3500,
+      "z": 3500,
+      "cell": 56,
+      "speciesId": "northern-gannet",
+      "habitat": "open-sea",
+      "depthM": 80
+    },
+    {
+      "x": -2500,
+      "z": 3500,
+      "cell": 57,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 75
+    },
+    {
+      "x": -2500,
+      "z": 3500,
+      "cell": 57,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 75
+    },
+    {
+      "x": -2500,
+      "z": 3500,
+      "cell": 57,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 75
+    },
+    {
+      "x": -2500,
+      "z": 3500,
+      "cell": 57,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 75
+    },
+    {
+      "x": -1500,
+      "z": 3500,
+      "cell": 58,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -1500,
+      "z": 3500,
+      "cell": 58,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -1500,
+      "z": 3500,
+      "cell": 58,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -1500,
+      "z": 3500,
+      "cell": 58,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 43
+    },
+    {
+      "x": -500,
+      "z": 3500,
+      "cell": 59,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 21
+    },
+    {
+      "x": -500,
+      "z": 3500,
+      "cell": 59,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 21
+    },
+    {
+      "x": 500,
+      "z": 3500,
+      "cell": 60,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 3
+    },
+    {
+      "x": 2500,
+      "z": 3500,
+      "cell": 62,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 76
+    },
+    {
+      "x": 2500,
+      "z": 3500,
+      "cell": 62,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 76
+    },
+    {
+      "x": 2500,
+      "z": 3500,
+      "cell": 62,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 76
+    },
+    {
+      "x": 2500,
+      "z": 3500,
+      "cell": 62,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 76
+    },
+    {
+      "x": 3500,
+      "z": 3500,
+      "cell": 63,
+      "speciesId": "blue-shark",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": 3500,
+      "cell": 63,
+      "speciesId": "ocean-sunfish",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": 3500,
+      "cell": 63,
+      "speciesId": "loggerhead-turtle",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 3500,
+      "z": 3500,
+      "cell": 63,
+      "speciesId": "northern-gannet",
+      "habitat": "coast",
+      "depthM": 80
+    },
+    {
+      "x": 1150,
+      "z": 110,
+      "cell": 37,
+      "speciesId": "goat",
+      "habitat": "shore-land",
+      "depthM": -63,
+      "siteId": "franti-headland"
+    },
+    {
+      "x": 1216,
+      "z": -98,
+      "cell": 29,
+      "speciesId": "monk-seal",
+      "habitat": "coast",
+      "depthM": -1,
+      "siteId": "grotta-della-foca"
+    },
+    {
+      "x": -317,
+      "z": 746,
+      "cell": 35,
+      "speciesId": "grey-heron",
+      "habitat": "shore-land",
+      "depthM": 0,
+      "siteId": "velastra-beach"
+    },
+    {
+      "x": 790,
+      "z": 320,
+      "cell": 36,
+      "speciesId": "grey-heron",
+      "habitat": "shore-land",
+      "depthM": 0,
+      "siteId": "east-beach"
+    },
+    {
+      "x": -237,
+      "z": 13,
+      "cell": 35,
+      "speciesId": "mediterranean-shag",
+      "habitat": "reef",
+      "depthM": -5,
+      "siteId": "scogli-dei-marangoni"
+    },
+    {
+      "x": -237,
+      "z": 13,
+      "cell": 35,
+      "speciesId": "yellow-legged-gull",
+      "habitat": "reef",
+      "depthM": -5,
+      "siteId": "scogli-dei-marangoni"
+    },
+    {
+      "x": -897,
+      "z": 220,
+      "cell": 35,
+      "speciesId": "mediterranean-shag",
+      "habitat": "reef",
+      "depthM": -1,
+      "siteId": "west-rocks"
+    },
+    {
+      "x": 2380,
+      "z": -1390,
+      "cell": 22,
+      "speciesId": "eleonoras-falcon",
+      "habitat": "shore-land",
+      "depthM": -52,
+      "siteId": "sorella-grigia"
+    },
+    {
+      "x": 2380,
+      "z": -1390,
+      "cell": 22,
+      "speciesId": "scopolis-shearwater",
+      "habitat": "shore-land",
+      "depthM": -52,
+      "siteId": "sorella-grigia"
+    },
+    {
+      "x": 2380,
+      "z": -1390,
+      "cell": 22,
+      "speciesId": "yellow-legged-gull",
+      "habitat": "shore-land",
+      "depthM": -52,
+      "siteId": "sorella-grigia"
+    },
+    {
+      "x": -1442,
+      "z": -3292,
+      "cell": 2,
+      "speciesId": "scopolis-shearwater",
+      "habitat": "shore-land",
+      "depthM": -42,
+      "siteId": "scoglio-del-passero"
+    },
+    {
+      "x": -1442,
+      "z": -3292,
+      "cell": 2,
+      "speciesId": "eleonoras-falcon",
+      "habitat": "shore-land",
+      "depthM": -42,
+      "siteId": "scoglio-del-passero"
+    },
+    {
+      "x": -3000,
+      "z": 400,
+      "cell": 33,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 80,
+      "laneId": "coast-west",
+      "to": {
+        "x": -2667,
+        "z": 367
+      }
+    },
+    {
+      "x": -2667,
+      "z": 367,
+      "cell": 33,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 80,
+      "laneId": "coast-west",
+      "to": {
+        "x": -2333,
+        "z": 333
+      }
+    },
+    {
+      "x": -2333,
+      "z": 333,
+      "cell": 33,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 76,
+      "laneId": "coast-west",
+      "to": {
+        "x": -2000,
+        "z": 300
+      }
+    },
+    {
+      "x": -2000,
+      "z": 300,
+      "cell": 34,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 50,
+      "laneId": "coast-west",
+      "to": {
+        "x": -1650,
+        "z": 150
+      }
+    },
+    {
+      "x": -1650,
+      "z": 150,
+      "cell": 34,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 44,
+      "laneId": "coast-west",
+      "to": {
+        "x": -1300,
+        "z": 0
+      }
+    },
+    {
+      "x": -1300,
+      "z": 0,
+      "cell": 34,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 63,
+      "laneId": "coast-west",
+      "to": {
+        "x": -950,
+        "z": -50
+      }
+    },
+    {
+      "x": -950,
+      "z": -50,
+      "cell": 27,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 43,
+      "laneId": "coast-west",
+      "to": {
+        "x": -600,
+        "z": -100
+      }
+    },
+    {
+      "x": -600,
+      "z": -100,
+      "cell": 27,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 52,
+      "laneId": "coast-west",
+      "to": {
+        "x": -300,
+        "z": -250
+      }
+    },
+    {
+      "x": 400,
+      "z": -150,
+      "cell": 28,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 36,
+      "laneId": "coast-east",
+      "to": {
+        "x": 650,
+        "z": -225
+      }
+    },
+    {
+      "x": 650,
+      "z": -225,
+      "cell": 28,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 61,
+      "laneId": "coast-east",
+      "to": {
+        "x": 900,
+        "z": -300
+      }
+    },
+    {
+      "x": 900,
+      "z": -300,
+      "cell": 28,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 50,
+      "laneId": "coast-east",
+      "to": {
+        "x": 1200,
+        "z": -250
+      }
+    },
+    {
+      "x": 1200,
+      "z": -250,
+      "cell": 29,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 25,
+      "laneId": "coast-east",
+      "to": {
+        "x": 1500,
+        "z": -200
+      }
+    },
+    {
+      "x": 1500,
+      "z": -200,
+      "cell": 29,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 30,
+      "laneId": "coast-east",
+      "to": {
+        "x": 1900,
+        "z": -25
+      }
+    },
+    {
+      "x": 1900,
+      "z": -25,
+      "cell": 29,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 79,
+      "laneId": "coast-east",
+      "to": {
+        "x": 2300,
+        "z": 150
+      }
+    },
+    {
+      "x": 2300,
+      "z": 150,
+      "cell": 38,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 48,
+      "laneId": "coast-east",
+      "to": {
+        "x": 2700,
+        "z": 375
+      }
+    },
+    {
+      "x": 2700,
+      "z": 375,
+      "cell": 38,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 47,
+      "laneId": "coast-east",
+      "to": {
+        "x": 3100,
+        "z": 600
+      }
+    },
+    {
+      "x": 1500,
+      "z": -1100,
+      "cell": 21,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 80,
+      "laneId": "grigia-channel",
+      "to": {
+        "x": 1750,
+        "z": -1400
+      }
+    },
+    {
+      "x": 1750,
+      "z": -1400,
+      "cell": 21,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 76,
+      "laneId": "grigia-channel",
+      "to": {
+        "x": 2000,
+        "z": -1700
+      }
+    },
+    {
+      "x": 2000,
+      "z": -1700,
+      "cell": 22,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 53,
+      "laneId": "grigia-channel",
+      "to": {
+        "x": 2300,
+        "z": -1800
+      }
+    },
+    {
+      "x": 2300,
+      "z": -1800,
+      "cell": 22,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 47,
+      "laneId": "grigia-channel",
+      "to": {
+        "x": 2600,
+        "z": -1900
+      }
+    },
+    {
+      "x": 2600,
+      "z": -1900,
+      "cell": 22,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 79,
+      "laneId": "grigia-channel",
+      "to": {
+        "x": 2950,
+        "z": -1700
+      }
+    },
+    {
+      "x": 2950,
+      "z": -1700,
+      "cell": 22,
+      "speciesId": "bottlenose-dolphin",
+      "habitat": "coast",
+      "depthM": 80,
+      "laneId": "grigia-channel",
+      "to": {
+        "x": 3300,
+        "z": -1500
+      }
+    }
+  ]
+}

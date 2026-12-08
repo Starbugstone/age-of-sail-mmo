@@ -1,7 +1,8 @@
 {
   "regionId": "lab-region",
-  "revision": 1,
+  "revision": 2,
   "seed": 52817,
+  "excludedSpecies": ["striped-dolphin", "fin-whale", "sperm-whale"],
   "schedule": {
     "windowSec": 600,
     "spillSec": 300,
@@ -92,7 +93,6 @@
       "placeId": "sparrow",
       "species": [
         { "speciesId": "scopolis-shearwater", "chance": 0.9 },
-        { "speciesId": "mediterranean-shag", "chance": 0.7 },
         { "speciesId": "eleonoras-falcon", "chance": 0.2 }
       ]
     }
