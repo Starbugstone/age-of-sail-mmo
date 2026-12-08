@@ -59,5 +59,12 @@ def chop_slope(axis):
     slope = np.roll(chop,1,axis) - np.roll(chop,-1,axis)
     return .5 + .21*slope/slope.std()
 envelope = periodic_field(np.exp(-.5*((radius-2.6)/.7)**2) * (radius >= 1))
-channels = np.stack((chop_slope(1),chop_slope(0),.5+.21*envelope),axis=-1)
+# Scatter bends across the drifting chop tile, with long axes aligned to downwind in world space.
+along = .92*kx + .392*kz
+across = -.392*kx + .92*kz
+fibres = periodic_field(np.exp(-.5*((np.abs(across)-8)/3.2)**2-.5*(along/1.1)**2))
+iy, ix = np.indices(chop.shape)
+fibres = map_coordinates(fibres,[iy+2.7*envelope,ix-1.6*envelope],order=1,mode='grid-wrap')
+streaks = np.clip(.30 + .16*fibres + .10*envelope,0,1)
+channels = np.stack((chop_slope(1),chop_slope(0),.5+.21*envelope,.25+.75*streaks),axis=-1)
 Image.fromarray(np.uint8(255*np.clip(channels,0,1))).save(out/'wind-chop.webp',lossless=True)

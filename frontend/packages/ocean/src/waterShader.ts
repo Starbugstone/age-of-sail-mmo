@@ -101,7 +101,7 @@ void main(){
   vec3 longRipple=texture2D(packetMap,oceanUV/154.+packetDrift+(field.rg-.5)*.24).rgb;
   mat2 crossTurn=mat2(.92,.392,-.392,.92);
   vec2 chopUV=crossTurn*warped/19.7+chopDrift+(longRipple.rg-.5)*.24;
-  vec3 chop=texture2D(chopMap,chopUV).rgb;
+  vec4 chop=texture2D(chopMap,chopUV);
   vec2 capUV=turn*warped/3.3+shortDrift;
   vec2 capX=dFdx(capUV),capY=dFdy(capUV);
   float capFootprint=max(dot(capX,capX),dot(capY,capY));
@@ -155,7 +155,7 @@ void main(){
     vec3 gleam=mix(vec3(.61,.76,1.),mix(vec3(1.,.98,.83),vec3(1.,.53,.145),dusk),day);
     color+=gleam*(glitter/(1.+.52*glitter))*(.45+.62*fresnel)*sunVisible;
   }
-  float swirl=.45*smallRipple.b+.31*field.r+.24*longRipple.r;
+  float swirl=.29*smallRipple.b+.26*field.r+.20*longRipple.r+.25*chop.b;
   float broken=smoothstep(.35,.68,swirl);
   float family=field.b;
   float threshold=mix(.135,.095,breaking)+(.5-family)*.17;
@@ -164,8 +164,12 @@ void main(){
             *smoothstep(-.19,.10,front+.10)*min(1.,2.05*breaking);
   // Unresolved slope energy supplies distant wind breaks, clustered by the broad air field.
   float unresolved=smoothstep(.00035,.012,missingVariance);
-  float crestPatch=smoothstep(.20,.79,longRipple.b)*(.64+.36*family);
-  float whitecaps=crestPatch*smoothstep(.10,.74,breaking)*(.08+.45*unresolved);
+  float crestPatch=smoothstep(.08,.70,longRipple.b+.20*(chop.b-.5))*(.60+.40*family);
+  float holes=smoothstep(.29,.69,.70*chop.b+.30*chop.r);
+  float strands=smoothstep(.41,.70,chop.a);
+  float whitecaps=unresolved*smoothstep(.10,.74,breaking)*crestPatch*(.13+.47*holes+.21*strands);
+  // Short, wind-aligned flecks spread beside active breakers as the wind tears them off.
+  whitecaps+=unresolved*spumeStrength*strands*(.045+.25*crestPatch)*smoothstep(.20,.64,longRipple.r);
   vec2 wakeUV=(surfacePos.xz-wakeBounds.xy)*wakeBounds.zw;
   vec2 wake=vec2(0.);
   float contact=0.;
@@ -215,13 +219,14 @@ void main(){
   float churn=.42+.55*broken;
   #ifndef WATER_LOW
   // About 1.7 m per tile with ten primary and twenty-four fine bubbles across it.
-  vec2 laceUV=warped*.58+laceDrift+longRipple.rg*.07;
+  vec2 laceUV=warped*.58+laceDrift+longRipple.rg*.07+.55*(chop.rg-.5);
+  float coarseLace=mix(.63,1.20,smoothstep(.20,.79,chop.b));
   vec2 laceX=dFdx(laceUV),laceY=dFdy(laceUV);
   float footprint=max(dot(laceX,laceX),dot(laceY,laceY));
   vec3 lace=vec3(.15,.16,.34);
   if(footprint<.08 && (lip>.005 || wake.r>.01 || contact>.01 || oldFold>threshold-.035)) lace=mix(textureGrad(foamMap,laceUV,laceX,laceY).rgb,lace,smoothstep(.018,.08,footprint));
-  churn=.24+.50*smoothstep(.27,.65,lace.b)+.34*lace.r+.21*lace.g;
-  foam=lip*(.29+.48*smoothstep(.35,.68,swirl+.47*(lace.b-.5))+.28*lace.r+.16*lace.g)+whitecaps;
+  churn=(.24+.50*smoothstep(.27,.65,lace.b)+.34*lace.r+.21*lace.g)*coarseLace;
+  foam=lip*(.29+.48*smoothstep(.35,.68,swirl+.47*(lace.b-.5))+.28*lace.r+.16*lace.g)*coarseLace+whitecaps;
   #ifdef WATER_HIGH
   float residue=smoothstep(threshold-.035,threshold+.075,oldFold)*breaking;
   foam+=residue*(1.-.6*lip)*(.18+.41*lace.r+.26*lace.g)
