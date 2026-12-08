@@ -20,5 +20,8 @@ failed. Passes on the fixed code.
 | 6 | Camera heave follow | Vitest `apps/ocean-lab/src/cameraRig.test.ts` (in `npm run check`): the real `CameraRig` on a Babylon `NullEngine`, 3 m swell, 9 s period: normal target range 0.3–1.5 m, reduced < 50 % of normal. Calibration: with the reduced gain equal to the normal one it failed (0.45 vs limit 0.40). Not in Playwright: at SwiftShader's 2–4 fps a real-time window samples too little swell, and the range measured the sea's phase, not the rig |
 | 7 | NPC traffic under reduced motion: a visible vessel's cyclic cloth morphs across the same steps | swing < 0.02. Regression for a bug found 2026-12-07 (traffic passed no `reducedMotion` to `updateRig`); main fixed it when `@aos/ships` began reading `ctx.reducedMotion` |
 
+Wind visuals under reduced motion (cat's-paw and wind-line translation frozen, surface contrast × 0.62,
+wind lines "static", rain and spray off) are in [wind visuals](wind-visuals.md).
+
 Not covered: camera shake and flashing (none implemented), and whether the reduced scene still
 reads well; judge that in a real browser with the OS setting on.
