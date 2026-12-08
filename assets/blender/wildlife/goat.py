@@ -2,15 +2,19 @@
 
 from math import sin, cos, pi
 from mathutils import Vector
-from mesh import clamp
+from mesh import clamp, mix
 
 
 def sculpt(m, pose):
+    def neck_weight(p):
+        neck = clamp((p.z - 0.08) / 0.19)
+        return neck * max(clamp((p.y - 0.46) / 0.19), clamp((p.z - 0.24) / 0.11))
+
     def head(p):
         # Rotation around the withers, followed by neck extension as the muzzle seeks the turf.
         if pose != "graze":
             return p
-        w = clamp((p.z - 0.08) / 0.19)
+        w = neck_weight(p)
         a = -1.42 * w
         y, z = p.y - 0.54, p.z - 0.14
         return Vector(
@@ -21,7 +25,7 @@ def sculpt(m, pose):
             )
         )
 
-    m.weight = lambda p: (0, 0, 0, clamp((p.z - 0.08) / 0.19))
+    m.weight = lambda p: (0, 0, 0, neck_weight(p))
     m.deform = head
     m.loft(
         [
@@ -47,6 +51,8 @@ def sculpt(m, pose):
         sides=16,
         cuts=2,
     )
+    body_rings = len(m.vertices) // 16
+    remove = set()
     skin = m.flank_sampler()
     for side in (-1, 1):
         m.flank_detail(
@@ -121,20 +127,46 @@ def sculpt(m, pose):
             m.deform = lambda p: p
             m.weight = lambda p: (0, 0, clamp((0.46 - p.y) / 0.43), 0)
             marks = [
-                (0.098, 0.553, 0, 0.052),
-                (0.103, 0.459, -0.014, 0.051),
+                (0.091, 0.390, 0.018 if fore == 1 else 0.032, 0.043 if fore == 1 else 0.050),
                 (0.103, 0.343, 0.009 if fore == 1 else 0.053, 0.035),
                 (0.106, 0.253, -0.014 if fore == 1 else -0.025, 0.030),
                 (0.106, 0.182, -0.006 if fore == 1 else -0.042, 0.021),
                 (0.108, 0.078, 0.001, 0.019),
                 (0.109, 0.043, 0.014, 0.018),
             ]
+            top = len(m.vertices)
             m.loft(
                 [(side * x, y, hip + z, r, r * 1.10) for x, y, z, r in marks],
-                lambda t, v: "sock" if t > 0.54 else "goat",
+                "goat",
                 sides=8,
                 cuts=2,
             )
+            # Open four quads in the torso and join the eight boundary vertices directly to the
+            # thigh. The shared rim carries smooth normals and stays joined through the stride.
+            remove.add(len(m.faces) - 2)  # upper leg cap
+            ring = 10 if fore == 1 else 3
+            sector = 13 if side == 1 else 9
+            for i in (0, 1):
+                for k in (0, 1):
+                    remove.add((ring + i) * 16 + sector + k)
+            outline = [(0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 1), (2, 0), (1, 0)]
+            rim = [(ring + i) * 16 + sector + k for i, k in outline]
+            shift = min(
+                range(8),
+                key=lambda o: sum(
+                    (m.neutral[r] - m.neutral[top + (k + o) % 8]).length_squared
+                    for k, r in enumerate(rim)
+                ),
+            )
+            coords = [((ring + i) / (body_rings - 1), (sector + k) / 16) for i, k in outline]
+            inner = [(u, mix(v, 0.75, 0.9)) for u, v in coords]
+            for k, r in enumerate(rim):
+                j = (k + 1) % 8
+                m.face(
+                    (r, rim[j], top + (shift + j) % 8, top + (shift + k) % 8),
+                    "pelt",
+                    [coords[k], coords[j], inner[j], inner[k]],
+                )
             for toe in (-1, 1):
                 m.loft(
                     [
@@ -146,7 +178,7 @@ def sculpt(m, pose):
                     sides=6,
                     across=(1, 0, 0),
                 )
-    m.weight = lambda p: (0, 0, 0, clamp((p.z - 0.08) / 0.19))
+    m.weight = lambda p: (0, 0, 0, neck_weight(p))
     m.deform = head
     # Buckled leather collar and flared, open-mouthed livestock bell.
     m.loft([(0, 0.667, 0.303, 0.080, 0.100), (0, 0.678, 0.317, 0.080, 0.100)], "leather", sides=14)
@@ -161,3 +193,5 @@ def sculpt(m, pose):
         "bell",
         sides=10,
     )
+    m.faces = [face for i, face in enumerate(m.faces) if i not in remove]
+    m.uvs = [uv for i, uv in enumerate(m.uvs) if i not in remove]

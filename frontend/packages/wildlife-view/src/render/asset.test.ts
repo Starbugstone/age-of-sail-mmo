@@ -139,6 +139,26 @@ describe('wildlife asset contract', () => {
     }
   });
 
+  it('keeps an outward glTF face front-facing in the left-handed scene', () => {
+    const dolphin = visual('bottlenose-dolphin');
+    const writer = new GlbWriter();
+    // A tetrahedron. Its first face is counterclockwise in glTF when seen from +Z.
+    const attributes = {
+      POSITION: writer.floats([0, 0, 0.5, 0.2, 0, 0.5, 0, 0.2, 0.5, 0, 0, -0.5], 3),
+      NORMAL: writer.floats([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1], 3),
+      TEXCOORD_0: writer.floats(new Float32Array(8).fill(0.25), 2),
+    };
+    writer.meshes.push({ primitives: [{ attributes, indices: writer.indices([0, 1, 2, 1, 0, 3, 0, 2, 3, 2, 1, 3]) }] });
+    writer.nodes.push({ name: 'bottlenose-dolphin.lod0c', mesh: 0 }, { name: 'bottlenose-dolphin.joint.fluke' });
+    const model = readSpeciesAsset(writer.finish(), { ...dolphin.asset, lengthM: 1 }, dolphin.params.shape).levels[0];
+    const [a, b, c] = Array.from(model.indices.slice(0, 3), (index) => index * 3) as [number, number, number];
+    const p = model.positions;
+    // The same +Z face must appear clockwise after the X mirror.
+    const signedArea = (p[b]! - p[a]!) * (p[c + 1]! - p[a + 1]!) - (p[b + 1]! - p[a + 1]!) * (p[c]! - p[a]!);
+    expect(signedArea).toBeLessThan(0);
+    expect(model.normals[a + 2]).toBe(1);
+  });
+
   it('mirrors the file: the animal’s left is +X there and -X when drawn', () => {
     const gull = visual('yellow-legged-gull');
     const glb = Glb.parse(file(gull));
