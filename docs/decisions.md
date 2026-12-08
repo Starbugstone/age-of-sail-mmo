@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-08 — Wind-lines assist (maintainer decision)
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Wind-lines assist | Replace the chart-hatch arrows with original painterly wind trails above the sea. This supersedes the panel's ban on stylised streaks for the assist. | On during the first voyage until dismissed. Reduced motion uses still strokes. The three-second direction-reading trial runs with the HUD and assist off, then with both on. See the [wind-trail design](art-and-sailing.md#wind-trails). |
+
 ## 2026-12-08 — Wildlife and points of interest (delegated to Opus)
 
 The maintainer delegated these to one agent (Opus). Design, rationale and rejected alternatives: [wildlife](wildlife.md). All numbers are tuning defaults. The maintainer may overturn any row; open questions are listed in the design's §12.
