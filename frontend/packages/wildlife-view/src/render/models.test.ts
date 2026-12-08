@@ -37,6 +37,26 @@ describe('wildlife models', () => {
     }
   });
 
+  it('have the triangle and vertex counts recorded in docs/provenance/wildlife.md', () => {
+    const counts = Object.fromEntries(
+      catalogue.species.map((s) => [s.id, s.lods.map((m) => [m.triangles, m.positions.length / 3])]),
+    );
+    expect(counts).toEqual({
+      'bottlenose-dolphin': [
+        [318, 196],
+        [102, 88],
+      ],
+      'yellow-legged-gull': [
+        [262, 169],
+        [86, 69],
+      ],
+      'scopolis-shearwater': [
+        [262, 169],
+        [86, 69],
+      ],
+    });
+  });
+
   it('keep the same silhouette at both levels of detail', () => {
     for (const s of catalogue.species)
       for (const axis of [0, 2]) expect(extent(s.lods[1], axis), s.id).toBeCloseTo(extent(s.lods[0], axis), 1);

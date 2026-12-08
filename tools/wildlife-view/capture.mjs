@@ -6,7 +6,8 @@
 //            alternating calm and rough (STILLS=all for every combination); `scheduled` adds the
 //            scheduled pod from ?wildlife=on
 //   clips    frame-stepped PNG sequences for a few of those views (assemble with ffmpeg on the host)
-//   budget   inspect() counts and draw-call difference per preset, written as JSON
+//   budget   per preset: inspect() counts, the scene's draw-call difference with wildlife on and
+//            off, and animation-frame intervals for both (ROUNDS alternating page loads), as JSON
 // Output goes to lab-captures/wildlife-2026-12-08/ (git-ignored). Headless Chromium renders with
 // SwiftShader: these prove looks and counts, never frame time.
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -211,39 +212,60 @@ if (mode === 'clips') {
 
 if (mode === 'budget') {
   await mkdir(OUT, { recursive: true });
+  const ROUNDS = Number(process.env.ROUNDS ?? 1),
+    FRAMES = Number(process.env.TIMING_FRAMES ?? 40);
+  const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+  // Intervals between animation frames while the paused lab redraws the same scene.
+  const frameTimes = () =>
+    page.evaluate(
+      (n) =>
+        new Promise((done) => {
+          const out = [];
+          let last;
+          const tick = (t) => {
+            if (last !== undefined) out.push(t - last);
+            last = t;
+            if (out.length < n) requestAnimationFrame(tick);
+            else done(out);
+          };
+          requestAnimationFrame(tick);
+        }),
+      FRAMES,
+    );
   const rows = [];
   for (const quality of ['low', 'medium', 'high']) {
-    const counts = {};
-    for (const wildlife of ['off', 'fixture']) {
-      await openLab(
-        labParams({
-          wildlife,
-          quality,
-          sea: 'breeze',
-          hour: 13.5,
-          zoom: 0.2,
-          orbit: -38,
-        }),
-      );
-      await underWay(4);
-      const stats = await lab('frameStats');
-      const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
-      counts[wildlife] = {
-        sceneDrawCalls: stats.window.drawCalls,
-        ...seen,
-        events: undefined,
-      };
-    }
+    if (filter && quality !== filter) continue;
+    const counts = {},
+      times = { off: [], fixture: [] };
+    // Off and on alternate, so drift in the machine's load lands on both.
+    for (let round = 0; round < ROUNDS; round++)
+      for (const wildlife of ['off', 'fixture']) {
+        await openLab(labParams({ wildlife, quality, sea: 'breeze', hour: 13.5, zoom: 0.2, orbit: -140 }));
+        await underWay(4);
+        await lab('nextFrames', 5);
+        times[wildlife].push(...(await frameTimes()));
+        const stats = await lab('frameStats');
+        const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
+        counts[wildlife] = { sceneDrawCalls: stats.window.drawCalls, ...seen, events: undefined };
+      }
+    const summary = (list) => {
+      const sorted = [...list].sort((x, y) => x - y);
+      return { frames: sorted.length, p50Ms: percentile(sorted, 0.5), p95Ms: percentile(sorted, 0.95) };
+    };
+    const off = summary(times.off),
+      on = summary(times.fixture);
     const row = {
       quality,
       wildlifeDrawCalls: counts.fixture.drawCalls,
       sceneDrawCallDifference: counts.fixture.sceneDrawCalls - counts.off.sceneDrawCalls,
       ...counts.fixture,
+      // SwiftShader on a shared machine: evidence that the measurement runs, not of frame time.
+      swiftShaderFrameMs: { rounds: ROUNDS, off, on, p95DifferenceMs: on.p95Ms - off.p95Ms },
     };
     rows.push(row);
     console.log(JSON.stringify(row));
+    await writeFile(path.join(OUT, `budget-${quality}.json`), JSON.stringify(row, null, 2));
   }
-  await writeFile(path.join(OUT, 'budget.json'), JSON.stringify(rows, null, 2));
 }
 
 await browser.close();

@@ -205,7 +205,7 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
       // over the pod, the way they work the water dolphins disturb.
       company();
       for (let i = 0; i < 6; i++) {
-        const angle = TAU * (time / 40) - i * 0.055;
+        const angle = TAU * (time / 40 + 0.5) - i * 0.055;
         const a = 20 + 110 * Math.cos(angle) + (i % 2) * 3,
           b = -63 + 45 * Math.sin(angle) - (i % 3) * 2.5;
         const turn = Math.atan2(45 * Math.cos(angle), -110 * Math.sin(angle));
@@ -260,8 +260,9 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
         );
       }
       for (let i = 0; i < 3; i++) {
-        const lap = fract(time / 30 + i * 0.045);
-        put(gulls, -150 + 350 * lap, -42 + i * 6 + 20 * lap, 7.5 + i * 1.4, 0.057, 0.03, 0, 0, FLY);
+        // They come up the port side over the pod, the way gulls follow feeding dolphins.
+        const lap = fract(time / 30 + 0.76 + i * 0.045);
+        put(gulls, -150 + 350 * lap, -20 + i * 5 + 8 * lap, 7.5 + i * 1.4, 0.023, 0.03, 0, 0, FLY);
       }
       stage();
       for (let i = 0; i < 3; i++) {

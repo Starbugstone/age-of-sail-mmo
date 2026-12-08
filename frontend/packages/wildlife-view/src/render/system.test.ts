@@ -381,3 +381,34 @@ describe('fixture poses', () => {
 function emptyMotion(): WildlifeMotion {
   return { batches: [], update() {}, setEvents() {}, setQuality() {}, samplesUsed: 0, sampleBudget: 0, animals: 0 };
 }
+
+// A measurement, not a check; it prints and asserts nothing about speed. Run it on its own:
+//   VITE_WILDLIFE_TIMING=1 npx vitest run packages/wildlife-view -t "CPU cost"
+// It times fixture posing, the draw plan and the instance writes under NullEngine with this file's
+// two-sine sea. It leaves out the real wave sampler, buffer upload and everything on the GPU.
+describe.runIf(import.meta.env.VITE_WILDLIFE_TIMING)('wildlife CPU cost', () => {
+  it('per update, by preset', { timeout: 600_000 }, () => {
+    for (const quality of PRESETS) {
+      const { scene, frame } = stage();
+      const view = createWildlife(scene, { world, sampler: sea, quality, ship, environment, fixture: true });
+      const ctx = frame(0) as { timeSec: number };
+      const times = new Float64Array(4000);
+      for (let i = -1000; i < times.length; i++) {
+        ctx.timeSec = 50 + i / 60;
+        const start = performance.now();
+        view.update(ctx as FrameContext);
+        if (i >= 0) times[i] = performance.now() - start;
+      }
+      times.sort();
+      const at = (p: number) => times[Math.floor(p * times.length)]!.toFixed(3);
+      const seen = view.inspect();
+      console.log(
+        `[wildlife timing] ${quality}: ${seen.posed} posed, ${seen.animals} drawn, ${seen.drawCalls} draw calls, ` +
+          `${seen.samplesUsed} samples; update median ${at(0.5)} ms, p95 ${at(0.95)} ms, p99 ${at(0.99)} ms`,
+      );
+      view.dispose();
+      engine?.dispose();
+      engine = undefined;
+    }
+  });
+});
