@@ -11,6 +11,8 @@ export interface ModelData {
   readonly normals: Float32Array;
   /** RGBA in display space, as StandardMaterial's vertex tint expects. */
   readonly colors: Float32Array;
+  /** Into the painted atlas, for a model that came from a file; a procedural model has none. */
+  readonly uvs?: Float32Array;
   /** Four animation weights per vertex. Their meaning belongs to the motion class (animation.ts). */
   readonly anim: Float32Array;
   /** Second pose (folded wings, lowered head, hauled out) as a position; equals `positions` where unused. */

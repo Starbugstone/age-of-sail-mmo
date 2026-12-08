@@ -161,7 +161,7 @@ const heronLeg = (side: number) => {
       at(-0.47, 0.01, 0, side * 0.04),
     ],
     colour: (): Rgb => HERON_LEG,
-    stride: [0, side * 0.04, side * 0.1, side * 0.1],
+    stride: [0, side * 0.4 * HERON_STRIDE_M, side * HERON_STRIDE_M, side * HERON_STRIDE_M],
     sides: [3, 3] as const,
     simple: [0, 3],
   };
@@ -169,6 +169,8 @@ const heronLeg = (side: number) => {
 
 /** How far a standing heron's hips are above the ground it stands on, metres. */
 export const HERON_STANDS_M = 0.47;
+/** How far a wading heron's foot swings in a stride, metres. */
+export const HERON_STRIDE_M = 0.1;
 
 const neckBase = at(0.02, 0.15, 0.05);
 
