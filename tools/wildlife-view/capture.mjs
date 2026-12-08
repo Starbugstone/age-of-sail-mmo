@@ -5,11 +5,12 @@
 //   stills   the full lab with ?wildlife=fixture: close, medium, far × dawn, day, dusk, the sea
 //            alternating calm and rough (STILLS=all for every combination); `scheduled` adds the
 //            scheduled pod from ?wildlife=on
-//   clips    frame-stepped PNG sequences for a few of those views (assemble with ffmpeg on the host)
+//   clips    frame-stepped PNG sequences for a few of those views at 960 × 540 and 12 frames a
+//            second (CLIP_SIZE, CLIP_FPS, CLIP_FRAMES; assemble with ffmpeg on the host)
 //   budget   per preset: inspect() counts and animation-frame intervals with wildlife on and off
 //            (ROUNDS alternating page loads), as JSON
-//   draws    per preset: the engine's own draw-call counter for paused frames with the wildlife
-//            meshes alternately shown and hidden
+//   draws    per preset: the engine's own draw calls per frame with the wildlife meshes hidden and
+//            shown
 //   soak     the lab under way with the fixtures while sea, hour and preset change: scene object
 //            counts and the heap after garbage collection, start against end
 // Output goes to lab-captures/wildlife-2026-12-08/ (git-ignored). Headless Chromium renders with
@@ -197,17 +198,21 @@ if (mode === 'clips') {
       reducedMotion: 1,
     },
   };
-  const FPS = 20,
-    FRAMES = Number(process.env.CLIP_FRAMES ?? 80);
+  // Software rendering takes tens of seconds over a full-size frame, so clips are smaller and
+  // slower than the stills by default.
+  const FPS = Number(process.env.CLIP_FPS ?? 12),
+    FRAMES = Number(process.env.CLIP_FRAMES ?? 24);
+  const [width, height] = (process.env.CLIP_SIZE ?? '960x540').split('x').map(Number);
+  await page.setViewportSize({ width, height });
   for (const [id, params] of Object.entries(clips)) {
-    if (filter && !id.includes(filter)) continue;
+    if (filter && !filter.split(',').some((part) => id.includes(part))) continue;
     const dir = path.join(OUT, 'clips', id);
     await mkdir(dir, { recursive: true });
     await openLab(labParams(params));
     await underWay();
     for (let f = 0; f < FRAMES; f++) {
       await lab('step', 1 / FPS);
-      await lab('nextFrames', 2);
+      await lab('nextFrames', 1);
       await page.screenshot({
         path: path.join(dir, `${String(f).padStart(4, '0')}.png`),
       });
@@ -250,11 +255,8 @@ if (mode === 'budget') {
         await underWay(4);
         await lab('nextFrames', 5);
         times[wildlife].push(...(await frameTimes()));
-        const stats = await lab('frameStats');
         const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
-        // Two page loads do not show the same scene: the world streams in on the wall clock. The
-        // scene totals are recorded for context; `draws` measures wildlife's share in one frame.
-        counts[wildlife] = { sceneDrawCalls: stats.window.drawCalls, ...seen, events: undefined };
+        counts[wildlife] = { ...seen, events: undefined };
       }
     const summary = (list) => {
       const sorted = [...list].sort((x, y) => x - y);
@@ -265,7 +267,6 @@ if (mode === 'budget') {
     const row = {
       quality,
       wildlifeDrawCalls: counts.fixture.drawCalls,
-      sceneDrawCallsOff: counts.off.sceneDrawCalls,
       ...counts.fixture,
       // SwiftShader on a shared machine: evidence that the measurement runs, not of frame time.
       swiftShaderFrameMs: { rounds: ROUNDS, off, on, p95DifferenceMs: on.p95Ms - off.p95Ms },
@@ -294,22 +295,26 @@ if (mode === 'draws') {
         .find((n) => n.includes('@babylonjs_core_Engines_engine.js'));
       const { Engine } = await import(url);
       const meshes = Engine.LastCreatedScene.meshes.filter((m) => m.name.startsWith('wildlife'));
-      const count = async (mask) => {
+      // Babylon resets its draw-call counter each frame only when a SceneInstrumentation exists.
+      // The lab has none, so frameStats().window.drawCalls is a running total since the engine was
+      // made, and the calls in one frame are the difference between two readings.
+      const FRAMES = 4;
+      const perFrame = async (mask) => {
         for (const m of meshes) m.layerMask = mask;
-        await control.nextFrames(2);
-        return control.frameStats().window.drawCalls;
+        const before = control.frameStats().window.drawCalls;
+        await control.nextFrames(FRAMES);
+        return (control.frameStats().window.drawCalls - before) / FRAMES;
       };
-      // The scene's own count climbs for many frames after the page opens while the world streams
-      // in, so one shown-minus-hidden pair is off by that climb. Shown, hidden, shown, hidden,
-      // shown: each hidden reading is compared with the mean of its two neighbours, which cancels
-      // a steady climb.
-      const readings = [];
-      for (let i = 0; i < 5; i++) readings.push(await count(i % 2 ? 0 : 0x0fffffff));
-      const shares = [1, 3].map((i) => (readings[i - 1] + readings[i + 1]) / 2 - readings[i]);
+      const shown = [],
+        hidden = [];
+      for (let i = 0; i < 3; i++) {
+        hidden.push(await perFrame(0));
+        shown.push(await perFrame(0x0fffffff));
+      }
       const seen = control.inspect().wildlife;
       return {
-        sceneDrawCallsShownHiddenAlternating: readings,
-        engineDrawCallsFromWildlife: shares,
+        sceneDrawCallsPerFrame: { wildlifeHidden: hidden, wildlifeShown: shown },
+        engineDrawCallsFromWildlife: shown.map((n, i) => n - hidden[i]),
         reportedDrawCalls: seen.drawCalls,
         animals: seen.animals,
         meshes: meshes.filter((m) => m.isEnabled()).map((m) => `${m.name}: ${m.thinInstanceCount ?? 0}`),
