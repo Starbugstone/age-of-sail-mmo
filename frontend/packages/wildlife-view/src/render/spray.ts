@@ -1,7 +1,7 @@
 /**
- * Splashes and blows: one pooled mesh of soft quads, one draw. A burst has no memory: the renderer
- * derives its place and progress from the swimmer's pose each frame, so a paused or stepped lab
- * shows the same water as a running one.
+ * Splashes, blows and contact shadows: one pooled mesh of soft quads, one draw. A burst has no
+ * memory: the renderer derives its place and progress from the animal's pose each frame, so a paused
+ * or stepped lab shows the same as a running one.
  */
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -9,13 +9,18 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
-export const MAX_BURSTS = 24;
+export const MAX_BURSTS = 32;
 const PUFFS = 8;
 
 export const BURST_SPLASH = 0;
 export const BURST_BLOW = 1;
 /** A whale's blow: a tall column that shoots up, hangs and thins. */
 export const BURST_SPOUT = 2;
+/**
+ * The soft dark patch under an animal that stands or lies on the ground: one flat quad on the
+ * slope. The scene has no shadow maps, and without it nothing says what the animal stands on.
+ */
+export const BURST_SHADOW = 3;
 
 export class SprayPool {
   readonly mesh: Mesh;
@@ -55,7 +60,8 @@ export class SprayPool {
       {
         vertexSource: `precision highp float; attribute vec3 position;
         uniform mat4 viewProjection; uniform vec3 eye; uniform vec4 burst[${MAX_BURSTS}]; uniform vec4 form[${MAX_BURSTS}];
-        varying vec2 uv; varying float alpha; varying float haze; uniform float fogDensity; uniform float pixelAngle;
+        varying vec2 uv; varying float alpha; varying float haze; varying float shade;
+        uniform float fogDensity; uniform float pixelAngle;
         float hash(float n){return fract(sin(n*37.217)*4387.132);}
         void main(){
           float id=position.z; uv=position.xy;
@@ -63,7 +69,23 @@ export class SprayPool {
           vec4 b=burst[slot], f=form[slot];
           float q=b.w, seed=id+f.w*91.7;
           float turn=6.2831853*hash(seed);
-          vec3 p=b.xyz; float size;
+          vec3 p=b.xyz; float size; shade=0.;
+          if(f.z>2.5){
+            // Shadow: the first quad of the burst, laid on the ground along the animal. burst.w is
+            // the darkness, form.x the half-length, form.y the half-width, the kind's fraction the
+            // rise of the ground ahead and the seed its rise to the right and the heading.
+            float heading=floor(f.w)*.0030679616, rightRise=(fract(f.w)-.5)*5., aheadRise=(f.z-3.4)*5.;
+            vec2 fwd=vec2(sin(heading),cos(heading));
+            float keep=mod(id,${PUFFS}.0)<1.?1.:0.;
+            vec2 lay=uv*vec2(f.y,f.x)*keep;
+            p.xz+=fwd*lay.y+vec2(fwd.y,-fwd.x)*lay.x;
+            p.y+=lay.y*aheadRise+lay.x*rightRise+.03;
+            alpha=q*keep; shade=1.;
+            float reachS=distance(p,eye)*fogDensity;
+            haze=exp(-reachS*reachS);
+            gl_Position=viewProjection*vec4(p,1.);
+            return;
+          }
           if(f.z<.5){
             // Thrown water: out along a ring, up on a ballistic arc, gone as it falls back.
             float reach=f.x*(.25+.75*hash(seed+7.))*q;
@@ -95,11 +117,12 @@ export class SprayPool {
           haze=exp(-reach*reach);
           gl_Position=viewProjection*vec4(p,1.);
         }`,
-        fragmentSource: `precision highp float; varying vec2 uv; varying float alpha; varying float haze;
+        fragmentSource: `precision highp float; varying vec2 uv; varying float alpha; varying float haze; varying float shade;
         uniform float light; uniform vec3 fogColor;
         void main(){
           float disc=max(0.,1.-dot(uv,uv));
-          gl_FragColor=vec4(mix(fogColor,vec3(.69,.78,.82)*light,haze),alpha*disc*disc);
+          vec3 tint=mix(vec3(.69,.78,.82)*light,vec3(.05,.045,.04),shade);
+          gl_FragColor=vec4(mix(fogColor,tint,haze),alpha*mix(disc*disc,disc,shade)*mix(1.,haze,shade));
         }`,
       },
       {
@@ -118,7 +141,37 @@ export class SprayPool {
     this.count = 0;
   }
 
-  /** Ignored once the pool is full: nearer swimmers are written first. */
+  /**
+   * A contact shadow on the ground at (x, y, z), `halfLengthM` along `heading` and `halfWidthM`
+   * across; the ground rises `aheadRise` and `rightRise` metres per metre (each within ±1).
+   */
+  shadow(
+    x: number,
+    y: number,
+    z: number,
+    heading: number,
+    halfLengthM: number,
+    halfWidthM: number,
+    aheadRise: number,
+    rightRise: number,
+    darkness: number,
+  ): void {
+    const turns = heading / (2 * Math.PI);
+    const step = Math.round((turns - Math.floor(turns)) * 2048) % 2048;
+    const clamp = (v: number): number => Math.max(-1, Math.min(1, v));
+    this.add(
+      x,
+      y,
+      z,
+      Math.max(0.01, Math.min(0.99, darkness)),
+      halfLengthM,
+      halfWidthM,
+      BURST_SHADOW + 0.4 + clamp(aheadRise) / 5,
+      step + 0.5 + clamp(rightRise) / 5,
+    );
+  }
+
+  /** Ignored once the pool is full: nearer animals are written first. */
   add(x: number, y: number, z: number, progress: number, radiusM: number, heightM: number, kind: number, seed: number) {
     if (this.count >= MAX_BURSTS || progress <= 0 || progress >= 1) return;
     const k = this.count++ * 4;

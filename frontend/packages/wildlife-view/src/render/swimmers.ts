@@ -5,8 +5,19 @@
  *
  * Animation weights per vertex: x = position along the body (-1 at the tail, +1 at the nose),
  * y = how much the point pitches with the flukes or hind flippers.
+ * The seal has a second pose: hauled out, lying on its belly with its head up.
  */
-import { ModelBuilder, mixRgb, sectionAt, smooth, type ModelData, type Point, type Rgb, type Section } from './model';
+import {
+  ModelBuilder,
+  mix,
+  mixRgb,
+  sectionAt,
+  smooth,
+  type ModelData,
+  type Point,
+  type Rgb,
+  type Section,
+} from './model';
 
 interface Fin {
   readonly outline: readonly Point[];
@@ -15,6 +26,8 @@ interface Fin {
   readonly colour: Rgb;
   /** 1 on the flukes. */
   readonly flukes: number;
+  /** The fin in the second pose: its outline, point for point, and its normal there. */
+  readonly rest?: { readonly outline: readonly Point[]; readonly normal: Point };
 }
 
 export interface SwimmerSpec {
@@ -23,6 +36,8 @@ export interface SwimmerSpec {
   readonly sections: readonly Section[];
   readonly skin: (s: Section, up: number) => Rgb;
   readonly fins: readonly Fin[];
+  /** Where a point of the body goes in the second pose, for an animal that hauls out. */
+  readonly rest?: (x: number, y: number, z: number) => Point;
   /** Sides and sections of the full and the simplified level. */
   readonly lods: readonly [SwimmerLod, SwimmerLod];
 }
@@ -47,9 +62,18 @@ export function buildSwimmer(spec: SwimmerSpec, level: 0 | 1): ModelData {
     lod.sides,
     spec.skin,
     (s) => [s.z / spec.half, 0, 0, 0],
+    spec.rest,
   );
   for (const fin of spec.fins)
-    b.sheet(fin.outline, BLADE, fin.normal, fin.thickness, fin.colour, (p) => [p[2] / spec.half, fin.flukes, 0, 0]);
+    b.sheet(
+      fin.outline,
+      BLADE,
+      fin.normal,
+      fin.thickness,
+      fin.colour,
+      (p) => [p[2] / spec.half, fin.flukes, 0, 0],
+      fin.rest,
+    );
   return b.build();
 }
 
@@ -57,42 +81,67 @@ const pair = (make: (side: number) => Fin): Fin[] => [make(-1), make(1)];
 
 /* ------------------------------------------------------ Mediterranean monk seal */
 
-const SEAL_BACK: Rgb = [0.27, 0.25, 0.235];
-const SEAL_FLANK: Rgb = [0.4, 0.375, 0.345];
-const SEAL_BELLY: Rgb = [0.67, 0.63, 0.57];
-const SEAL_FLIPPER: Rgb = [0.23, 0.215, 0.2];
+const SEAL_BACK: Rgb = [0.17, 0.145, 0.125];
+const SEAL_FLANK: Rgb = [0.3, 0.26, 0.22];
+const SEAL_BELLY: Rgb = [0.6, 0.55, 0.47];
+const SEAL_MUZZLE: Rgb = [0.42, 0.38, 0.33];
+const SEAL_FLIPPER: Rgb = [0.15, 0.13, 0.115];
 
 export const SEAL_LENGTH_M = 2.42;
-/** A hauled-out seal's middle is this far above the rock it lies on. */
-export const SEAL_LIES_M = 0.26;
+/** A hauled-out seal's origin is this far above the rock it lies on. */
+export const SEAL_LIES_M = 0.2;
+
+const SEAL_SECTIONS: readonly Section[] = [
+  { z: 1.2, rx: 0, top: 0, bottom: 0, cy: 0.02 },
+  { z: 1.16, rx: 0.055, top: 0.045, bottom: 0.045, cy: 0.02 },
+  { z: 1.08, rx: 0.1, top: 0.09, bottom: 0.08, cy: 0.03 },
+  { z: 0.96, rx: 0.13, top: 0.125, bottom: 0.11, cy: 0.03 },
+  { z: 0.82, rx: 0.115, top: 0.115, bottom: 0.115, cy: 0.015 },
+  { z: 0.6, rx: 0.215, top: 0.18, bottom: 0.2, cy: 0 },
+  { z: 0.3, rx: 0.27, top: 0.235, bottom: 0.26, cy: 0 },
+  { z: 0, rx: 0.29, top: 0.25, bottom: 0.27, cy: 0 },
+  { z: -0.3, rx: 0.26, top: 0.225, bottom: 0.24, cy: 0 },
+  { z: -0.6, rx: 0.19, top: 0.17, bottom: 0.18, cy: 0 },
+  { z: -0.85, rx: 0.12, top: 0.11, bottom: 0.11, cy: 0 },
+  { z: -1.02, rx: 0.075, top: 0.06, bottom: 0.06, cy: 0 },
+  { z: -1.1, rx: 0, top: 0, bottom: 0, cy: 0 },
+];
+
+/** A resting seal lies a little curved: both ends lie this far to one side. */
+const curl = (z: number): number => 0.09 * (z / 1.2) ** 2;
+/**
+ * Hauled out. The body sags onto the rock, lower and wider with a flat belly; the neck comes up
+ * from the chest and carries the head clear; the hind end tapers along the rock.
+ */
+const hauled = (x: number, y: number, z: number): Point => {
+  const s = sectionAt(SEAL_SECTIONS, z);
+  const depth = s.top + s.bottom;
+  // 0 on the belly line, 1 on the back; the lowest eighth lies flat on the rock.
+  const t = depth > 0 ? (y - (s.cy - s.bottom)) / depth : 0.5;
+  const neck = smooth(0.5, 1.12, z);
+  const sag = mix(0.84, 1, neck);
+  const lift = 0.3 * neck + 0.025 * smooth(-0.8, -1.1, z);
+  return [
+    x * (1 + 0.16 * (1 - neck) * (1 - t)) + curl(z),
+    -SEAL_LIES_M + lift + depth * sag * Math.max(0, (t - 0.12) / 0.88),
+    z - 0.07 * neck,
+  ];
+};
 
 /** Monk seal: a round head on a thick neck, a heavy body tapering to two hind flippers. */
 export const SEAL: SwimmerSpec = {
   half: 1.2,
-  sections: [
-    { z: 1.2, rx: 0, top: 0, bottom: 0, cy: 0.02 },
-    { z: 1.16, rx: 0.05, top: 0.045, bottom: 0.045, cy: 0.02 },
-    { z: 1.08, rx: 0.095, top: 0.09, bottom: 0.08, cy: 0.03 },
-    { z: 0.96, rx: 0.125, top: 0.125, bottom: 0.11, cy: 0.03 },
-    { z: 0.82, rx: 0.13, top: 0.125, bottom: 0.125, cy: 0.015 },
-    { z: 0.6, rx: 0.2, top: 0.18, bottom: 0.2, cy: 0 },
-    { z: 0.3, rx: 0.27, top: 0.235, bottom: 0.26, cy: 0 },
-    { z: 0, rx: 0.29, top: 0.25, bottom: 0.27, cy: 0 },
-    { z: -0.3, rx: 0.26, top: 0.225, bottom: 0.24, cy: 0 },
-    { z: -0.6, rx: 0.19, top: 0.17, bottom: 0.18, cy: 0 },
-    { z: -0.85, rx: 0.12, top: 0.11, bottom: 0.11, cy: 0 },
-    { z: -1.02, rx: 0.075, top: 0.06, bottom: 0.06, cy: 0 },
-    { z: -1.1, rx: 0, top: 0, bottom: 0, cy: 0 },
-  ],
+  sections: SEAL_SECTIONS,
+  rest: hauled,
   skin(s, up) {
-    // Dark above, with the pale belly patch that marks the species; a paler muzzle.
-    const upper = mixRgb(SEAL_FLANK, SEAL_BACK, smooth(-0.1, 0.6, up));
-    const patch = smooth(-0.25, -0.8, up) * smooth(0.95, 0.55, s.z) * smooth(-0.95, -0.6, s.z);
-    return mixRgb(mixRgb(upper, SEAL_BELLY, patch), SEAL_FLANK, 0.5 * smooth(1.0, 1.15, s.z));
+    // Dark grey-brown above, with the pale belly patch that marks the species; a paler muzzle.
+    const upper = mixRgb(SEAL_FLANK, SEAL_BACK, smooth(-0.3, 0.45, up));
+    const patch = smooth(-0.35, -0.85, up) * smooth(0.95, 0.55, s.z) * smooth(-0.95, -0.6, s.z);
+    return mixRgb(mixRgb(upper, SEAL_BELLY, patch), SEAL_MUZZLE, 0.7 * smooth(1.02, 1.16, s.z));
   },
   fins: [
     ...pair((side) => ({
-      // Fore flipper: short, low on the flank, swept back.
+      // Fore flipper: short, low on the flank, swept back. Hauled out it lies flat on the rock, out to the side.
       outline: [
         [side * 0.2, -0.14, 0.55],
         [side * 0.33, -0.2, 0.45],
@@ -104,9 +153,19 @@ export const SEAL: SwimmerSpec = {
       thickness: [0.014, 0.008, 0, 0.004, 0.012],
       colour: SEAL_FLIPPER,
       flukes: 0,
+      rest: {
+        outline: [
+          [side * 0.25 + curl(0.55), -0.13, 0.55],
+          [side * 0.43 + curl(0.5), -0.175, 0.5],
+          [side * 0.6 + curl(0.3), -0.185, 0.29],
+          [side * 0.43 + curl(0.3), -0.185, 0.3],
+          [side * 0.27 + curl(0.4), -0.14, 0.4],
+        ],
+        normal: [side * 0.2, 0.98, 0],
+      },
     })),
     ...pair((side) => ({
-      // Hind flipper: one of the pair that trails and sweeps.
+      // Hind flipper: one of the pair that trails and sweeps. Hauled out the two lie spread on the rock.
       outline: [
         [0, 0, -1.0],
         [side * 0.1, 0, -1.08],
@@ -118,6 +177,16 @@ export const SEAL: SwimmerSpec = {
       thickness: [0.016, 0.01, 0, 0.004, 0.01],
       colour: SEAL_FLIPPER,
       flukes: 0.5,
+      rest: {
+        outline: [
+          [curl(-1.0), -0.13, -1.0],
+          [side * 0.14 + curl(-1.07), -0.155, -1.07],
+          [side * 0.28 + curl(-1.2), -0.17, -1.2],
+          [side * 0.12 + curl(-1.2), -0.175, -1.21],
+          [curl(-1.12), -0.15, -1.12],
+        ],
+        normal: [0, 1, 0],
+      },
     })),
   ],
   lods: [

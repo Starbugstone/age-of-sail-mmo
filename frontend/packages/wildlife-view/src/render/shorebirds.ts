@@ -4,8 +4,8 @@
  * (docs/provenance/wildlife.md); the shapes are original.
  *
  * - Shag: flies with the neck out. Second pose: wings folded and the neck raised, for a bird
- *   floating low. Perched, the renderer stands the body upright with the wings part folded, which
- *   leaves them held out to dry; a third neck pose brings the head level again.
+ *   floating low. Third pose: perched upright and propped on its tail, the neck in an S, the wings
+ *   held half open and hanging from the shoulders to dry.
  * - Heron: flies with the neck drawn back and the legs trailing. Second pose: the body stood up,
  *   the neck raised in its S and the legs down, for a bird standing or stalking.
  */
@@ -18,26 +18,39 @@ const at = (y: number, z: number, r: number, x = 0): TubePoint => ({ x, y, z, r 
 
 const SHAG_DARK: Rgb = [0.115, 0.14, 0.13];
 const SHAG_BELLY: Rgb = [0.17, 0.17, 0.15];
-const SHAG_WING: Rgb = [0.13, 0.15, 0.145];
+const SHAG_WING: Rgb = [0.2, 0.19, 0.16];
 const SHAG_TIP: Rgb = [0.07, 0.08, 0.08];
 const SHAG_GAPE: Rgb = [0.74, 0.65, 0.3];
 const SHAG_BILL: Rgb = [0.33, 0.3, 0.22];
 
-/** A perched shag stands this upright, propped on its tail, with its wings this far folded. */
-export const SHAG_PERCH_RAD = 1.15;
-export const SHAG_PERCH_FOLD = 0.4;
-/** The model's origin above the rock: the tail tip touches it. */
-export const SHAG_PERCH_LIFT_M = 0.3;
-/** A point given upright (metres up and forward of the origin) in the model's frame, which is pitched. */
-const perched = (up: number, forward: number, r: number): TubePoint => {
-  const c = Math.cos(SHAG_PERCH_RAD),
-    s = Math.sin(SHAG_PERCH_RAD);
-  return { x: 0, y: up * c - forward * s, z: up * s + forward * c, r };
+/**
+ * A perched shag stands this upright, turned about a point in the middle of its body. From the rump
+ * back the tail does not follow: it lies along the rock behind the bird and props it.
+ */
+const PERCH_RAD = 1.2;
+const PERCH_PIVOT_Z = -0.05;
+const TAIL_HINGE_Z = -0.2,
+  TAIL_HINGE_Y = 0.004,
+  TAIL_RAD = 0.25;
+const turn = (y: number, z: number, rad: number): [number, number] => [
+  y * Math.cos(rad) + z * Math.sin(rad),
+  z * Math.cos(rad) - y * Math.sin(rad),
+];
+const perchBody = (x: number, y: number, z: number): Point => {
+  if (z >= TAIL_HINGE_Z) {
+    const [up, ahead] = turn(y, z - PERCH_PIVOT_Z, PERCH_RAD);
+    return [x, up, PERCH_PIVOT_Z + ahead];
+  }
+  const [hingeUp, hingeAhead] = turn(TAIL_HINGE_Y, TAIL_HINGE_Z - PERCH_PIVOT_Z, PERCH_RAD);
+  const [up, ahead] = turn(y - TAIL_HINGE_Y, z - TAIL_HINGE_Z, TAIL_RAD);
+  return [x, hingeUp + up, PERCH_PIVOT_Z + hingeAhead + ahead];
 };
+/** A point of the perched neck: metres up and ahead of the origin as the bird stands. */
+const perched = (up: number, ahead: number, r: number): TubePoint => ({ x: 0, y: up, z: ahead, r });
 
 /** Mediterranean shag, 0.72 m long with a 1.0 m wingspan: slim, dark, long in the neck and tail. */
 export const SHAG: BirdSpec = {
-  perchFold: SHAG_PERCH_FOLD,
+  perch: { body: perchBody, armDroop: 0.15, handDroop: 0.9, chord: 0.85, cup: 0.1 },
   sections: [
     { z: 0.16, rx: 0, top: 0, bottom: 0, cy: 0.02 },
     { z: 0.13, rx: 0.032, top: 0.034, bottom: 0.034, cy: 0.015 },
@@ -45,7 +58,7 @@ export const SHAG: BirdSpec = {
     { z: 0.03, rx: 0.062, top: 0.052, bottom: 0.062, cy: 0 },
     { z: -0.05, rx: 0.068, top: 0.054, bottom: 0.066, cy: -0.002 },
     { z: -0.13, rx: 0.058, top: 0.046, bottom: 0.054, cy: 0 },
-    { z: -0.2, rx: 0.04, top: 0.03, bottom: 0.032, cy: 0.004 },
+    { z: TAIL_HINGE_Z, rx: 0.04, top: 0.03, bottom: 0.032, cy: TAIL_HINGE_Y },
     { z: -0.25, rx: 0.03, top: 0.012, bottom: 0.012, cy: 0.006 },
     { z: -0.3, rx: 0.042, top: 0.005, bottom: 0.004, cy: 0.006 },
     { z: -0.34, rx: 0.036, top: 0.003, bottom: 0.003, cy: 0.006 },
@@ -61,14 +74,16 @@ export const SHAG: BirdSpec = {
   wrist: 2,
   foldedTipZ: -0.3,
   body: (_z, up) => mixRgb(SHAG_BELLY, SHAG_DARK, smooth(-0.4, 0.3, up)),
-  upperwing: (u, chord) => mixRgb(SHAG_WING, SHAG_TIP, Math.max(smooth(0.5, 0.95, u), 0.5 * smooth(0.6, 1, chord))),
+  // Bronze-brown coverts with dark edges against the black-green body: what shows when the wings are held out.
+  upperwing: (u, chord) => mixRgb(SHAG_WING, SHAG_TIP, Math.max(smooth(0.5, 0.95, u), 0.7 * smooth(0.45, 0.95, chord))),
   underwing: (u) => mixRgb([0.15, 0.155, 0.15], SHAG_TIP, smooth(0.6, 1, u)),
   limbs: [
     {
       // Neck, head and the thin hooked bill.
       flight: [
         at(0.012, 0.11, 0.034),
-        at(0.022, 0.21, 0.023),
+        at(0.018, 0.16, 0.027),
+        at(0.026, 0.225, 0.023),
         at(0.034, 0.305, 0.027),
         at(0.033, 0.33, 0.015),
         at(0.03, 0.375, 0.006),
@@ -76,25 +91,32 @@ export const SHAG: BirdSpec = {
       ],
       rest: [
         at(0.012, 0.11, 0.034),
-        at(0.12, 0.165, 0.023),
+        at(0.07, 0.146, 0.027),
+        at(0.14, 0.168, 0.023),
         at(0.225, 0.185, 0.027),
         at(0.228, 0.21, 0.015),
         at(0.236, 0.255, 0.006),
         at(0.233, 0.26, 0),
       ],
-      // Perched: the neck in a shallow S over the breast, the bill level or a little raised.
+      // Perched: the neck drawn back over the shoulders and forward again in an S, the bill a little raised.
       perch: [
-        at(0.012, 0.11, 0.034),
-        perched(0.19, 0.03, 0.024),
-        perched(0.27, 0.045, 0.027),
-        perched(0.276, 0.07, 0.015),
-        perched(0.288, 0.115, 0.006),
-        perched(0.287, 0.12, 0),
+        perched(0.153, -0.003, 0.034),
+        perched(0.215, -0.034, 0.027),
+        perched(0.285, -0.018, 0.023),
+        perched(0.335, 0.022, 0.027),
+        perched(0.339, 0.05, 0.015),
+        perched(0.351, 0.096, 0.006),
+        perched(0.35, 0.102, 0),
       ],
-      colour: (i) => (i < 3 ? SHAG_DARK : i === 3 ? SHAG_GAPE : SHAG_BILL),
+      colour: (i) => (i < 4 ? SHAG_DARK : i === 4 ? SHAG_GAPE : SHAG_BILL),
       sides: [4, 3],
-      simple: [0, 2, 5],
+      simple: [0, 3, 6],
     },
+  ],
+  // Seven sides to the body pay for the second bend in the neck.
+  lods: [
+    { sides: 7, sections: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], stations: [0, 1, 2, 3, 4, 5], chords: [0, 0.4, 0.8, 1] },
+    { sides: 4, sections: [0, 2, 4, 6, 8, 9], stations: [0, 2, 4, 5], chords: [0, 0.45, 1] },
   ],
 };
 

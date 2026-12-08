@@ -13,8 +13,13 @@ export interface ModelData {
   readonly colors: Float32Array;
   /** Four animation weights per vertex. Their meaning belongs to the motion class (animation.ts). */
   readonly anim: Float32Array;
-  /** Second pose (folded wings, lowered head) as a position; equals `positions` where unused. */
+  /** Second pose (folded wings, lowered head, hauled out) as a position; equals `positions` where unused. */
   readonly rest: Float32Array;
+  /** The second pose's own normals, so an animal that stands up or lies down is lit as it is posed. */
+  readonly restNormals: Float32Array;
+  /** Third pose (a bird perched upright), in the frame the animal is drawn in; equals `rest` where unused. */
+  readonly perch: Float32Array;
+  readonly perchNormals: Float32Array;
   readonly indices: Uint16Array;
   readonly triangles: number;
 }
@@ -73,6 +78,7 @@ export class ModelBuilder {
   private readonly c: number[] = [];
   private readonly a: number[] = [];
   private readonly r: number[] = [];
+  private readonly q: number[] = [];
   private readonly idx: number[] = [];
 
   get vertexCount(): number {
@@ -86,11 +92,15 @@ export class ModelBuilder {
     rgb: Rgb,
     anim: readonly [number, number, number, number] = [0, 0, 0, 0],
     rest?: readonly [number, number, number],
+    perch?: readonly [number, number, number],
   ): number {
     this.p.push(x, y, z);
     this.c.push(rgb[0], rgb[1], rgb[2], 1);
     this.a.push(anim[0], anim[1], anim[2], anim[3]);
-    this.r.push(rest ? rest[0] : x, rest ? rest[1] : y, rest ? rest[2] : z);
+    const second: readonly [number, number, number] = rest ?? [x, y, z];
+    this.r.push(second[0], second[1], second[2]);
+    const third = perch ?? second;
+    this.q.push(third[0], third[1], third[2]);
     return this.p.length / 3 - 1;
   }
 
@@ -130,6 +140,7 @@ export class ModelBuilder {
     colour: (s: Section, up: number, side: number) => Rgb,
     anim: (s: Section) => readonly [number, number, number, number] = () => [0, 0, 0, 0],
     rest?: (x: number, y: number, z: number) => Point,
+    perch?: (x: number, y: number, z: number) => Point,
   ): void {
     const rings: number[][] = [];
     for (const s of sections) {
@@ -141,7 +152,7 @@ export class ModelBuilder {
           up = count === 1 ? 0 : Math.cos(angle);
         const x = s.rx * side,
           y = s.cy + (up > 0 ? s.top : s.bottom) * up;
-        ring.push(this.vertex(x, y, s.z, colour(s, up, side), anim(s), rest?.(x, y, s.z)));
+        ring.push(this.vertex(x, y, s.z, colour(s, up, side), anim(s), rest?.(x, y, s.z), perch?.(x, y, s.z)));
       }
       rings.push(ring);
     }
@@ -172,8 +183,9 @@ export class ModelBuilder {
 
   /**
    * A tapering tube along `path`: a neck, a leg, a horn. A radius of zero closes it in a point.
-   * `restPath` is the same tube in the second pose, point for point. `colour` gets the path index
-   * and `up`, 1 on the side that faces up on a level tube (forward on one that hangs down).
+   * `restPath` and `perchPath` are the same tube in the second and third poses, point for point.
+   * `colour` gets the path index and `up`, 1 on the side that faces up on a level tube (forward on
+   * one that hangs down).
    */
   tube(
     path: readonly TubePoint[],
@@ -181,11 +193,7 @@ export class ModelBuilder {
     colour: (index: number, up: number) => Rgb,
     anim: (index: number) => readonly [number, number, number, number] = () => [0, 0, 0, 0],
     restPath?: readonly TubePoint[],
-    /**
-     * A third pose, reached from the two others mixed at `mix`: each vertex's step to it replaces
-     * the last two animation weights (z: metres along z, w: metres up). The tube stays in its plane.
-     */
-    third?: { readonly path: readonly TubePoint[]; readonly mix: number },
+    perchPath?: readonly TubePoint[],
   ): void {
     const ringAt = (points: readonly TubePoint[], i: number, j: number): Point => {
       const here = points[i]!,
@@ -223,18 +231,8 @@ export class ModelBuilder {
         const at = ringAt(path, i, j);
         const up = count === 1 ? 0 : Math.cos((j / sides) * Math.PI * 2);
         const rest = restPath && ringAt(restPath, i, j);
-        let weights = anim(i);
-        if (third) {
-          const to = ringAt(third.path, i, j),
-            from = rest ?? at;
-          weights = [
-            weights[0],
-            weights[1],
-            to[2] - (at[2] + (from[2] - at[2]) * third.mix),
-            to[1] - (at[1] + (from[1] - at[1]) * third.mix),
-          ];
-        }
-        ring.push(this.vertex(at[0], at[1], at[2], colour(i, up), weights, rest));
+        const perch = perchPath && ringAt(perchPath, i, j);
+        ring.push(this.vertex(at[0], at[1], at[2], colour(i, up), anim(i), rest, perch));
       }
       rings.push(ring);
     });
@@ -283,13 +281,22 @@ export class ModelBuilder {
     thickness: readonly number[],
     colour: Rgb,
     anim: (point: Point) => readonly [number, number, number, number] = () => [0, 0, 0, 0],
-    rest?: (point: Point) => Point,
+    /** The same sheet in the second pose: its outline, point for point, and its normal there. */
+    rest?: { readonly outline: readonly Point[]; readonly normal: Point },
   ): void {
     for (const face of [1, -1]) {
       const ids = outline.map((q, i) => {
         const t = face * thickness[i]!;
         const at: Point = [q[0] + normal[0] * t, q[1] + normal[1] * t, q[2] + normal[2] * t];
-        return this.vertex(at[0], at[1], at[2], colour, anim(q), rest?.(at));
+        const r = rest?.outline[i];
+        return this.vertex(
+          at[0],
+          at[1],
+          at[2],
+          colour,
+          anim(q),
+          r && rest && [r[0] + rest.normal[0] * t, r[1] + rest.normal[1] * t, r[2] + rest.normal[2] * t],
+        );
       });
       for (const t of triangles)
         this.tri(ids[t[0]]!, ids[t[1]]!, ids[t[2]]!, face * normal[0], face * normal[1], face * normal[2]);
@@ -297,43 +304,62 @@ export class ModelBuilder {
   }
 
   build(): ModelData {
-    const positions = new Float32Array(this.p);
-    const normals = new Float32Array(positions.length);
-    const idx = this.idx;
-    for (let t = 0; t < idx.length; t += 3) {
-      const i1 = idx[t]! * 3,
-        i2 = idx[t + 1]! * 3,
-        i3 = idx[t + 2]! * 3;
-      const ax = positions[i1]! - positions[i2]!,
-        ay = positions[i1 + 1]! - positions[i2 + 1]!,
-        az = positions[i1 + 2]! - positions[i2 + 2]!;
-      const bx = positions[i3]! - positions[i2]!,
-        by = positions[i3 + 1]! - positions[i2 + 1]!,
-        bz = positions[i3 + 2]! - positions[i2 + 2]!;
-      // Area-weighted: the cross product's length is twice the triangle's area.
-      const nx = ay * bz - az * by,
-        ny = az * bx - ax * bz,
-        nz = ax * by - ay * bx;
-      for (const i of [i1, i2, i3]) {
-        normals[i] = normals[i]! + nx;
-        normals[i + 1] = normals[i + 1]! + ny;
-        normals[i + 2] = normals[i + 2]! + nz;
-      }
-    }
-    for (let i = 0; i < normals.length; i += 3) {
-      const length = Math.hypot(normals[i]!, normals[i + 1]!, normals[i + 2]!) || 1;
-      normals[i] = normals[i]! / length;
-      normals[i + 1] = normals[i + 1]! / length;
-      normals[i + 2] = normals[i + 2]! / length;
-    }
+    const positions = new Float32Array(this.p),
+      rest = new Float32Array(this.r),
+      perch = new Float32Array(this.q);
+    const normals = normalsOf(positions, this.idx);
     return {
       positions,
       normals,
       colors: new Float32Array(this.c),
       anim: new Float32Array(this.a),
-      rest: new Float32Array(this.r),
-      indices: new Uint16Array(idx),
-      triangles: idx.length / 3,
+      rest,
+      restNormals: normalsOf(rest, this.idx, normals),
+      perch,
+      perchNormals: normalsOf(perch, this.idx, normals),
+      indices: new Uint16Array(this.idx),
+      triangles: this.idx.length / 3,
     };
   }
+}
+
+/**
+ * Area-weighted vertex normals of one pose. A vertex whose triangles all collapse in this pose (a
+ * folded wing's hidden face) keeps the normal it has in `fallback`.
+ */
+function normalsOf(positions: Float32Array, idx: readonly number[], fallback?: Float32Array): Float32Array {
+  const normals = new Float32Array(positions.length);
+  for (let t = 0; t < idx.length; t += 3) {
+    const i1 = idx[t]! * 3,
+      i2 = idx[t + 1]! * 3,
+      i3 = idx[t + 2]! * 3;
+    const ax = positions[i1]! - positions[i2]!,
+      ay = positions[i1 + 1]! - positions[i2 + 1]!,
+      az = positions[i1 + 2]! - positions[i2 + 2]!;
+    const bx = positions[i3]! - positions[i2]!,
+      by = positions[i3 + 1]! - positions[i2 + 1]!,
+      bz = positions[i3 + 2]! - positions[i2 + 2]!;
+    // The cross product's length is twice the triangle's area.
+    const nx = ay * bz - az * by,
+      ny = az * bx - ax * bz,
+      nz = ax * by - ay * bx;
+    for (const i of [i1, i2, i3]) {
+      normals[i] = normals[i]! + nx;
+      normals[i + 1] = normals[i + 1]! + ny;
+      normals[i + 2] = normals[i + 2]! + nz;
+    }
+  }
+  for (let i = 0; i < normals.length; i += 3) {
+    const length = Math.hypot(normals[i]!, normals[i + 1]!, normals[i + 2]!);
+    if (length < 1e-9) {
+      normals[i] = fallback ? fallback[i]! : 0;
+      normals[i + 1] = fallback ? fallback[i + 1]! : 1;
+      normals[i + 2] = fallback ? fallback[i + 2]! : 0;
+      continue;
+    }
+    normals[i] = normals[i]! / length;
+    normals[i + 1] = normals[i + 1]! / length;
+    normals[i + 2] = normals[i + 2]! / length;
+  }
+  return normals;
 }

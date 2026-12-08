@@ -7,6 +7,7 @@
  * z = how far a leg swings in a walk (metres, signed by side).
  * The second pose folds the wings along the flanks for a bird on the water or on a rock. A heron's
  * also stands the body up, raises the neck and puts the legs down; a shag's raises the neck.
+ * A shag has a third pose as well: perched upright with its wings held half open to dry.
  */
 import {
   ModelBuilder,
@@ -50,8 +51,8 @@ export interface BirdSpec {
   readonly stand?: (x: number, y: number, z: number) => Point;
   /** A long neck and head, and legs: each as it is held in flight and in the second pose. */
   readonly limbs?: readonly BirdLimb[];
-  /** A perched bird's wings: how far from spread (0) to folded (1). Limbs' `perch` paths start from this mix. */
-  readonly perchFold?: number;
+  /** A bird that perches upright with its wings held out: its third pose. */
+  readonly perch?: BirdPerch;
   /** Its own levels of detail, for a bird that spends triangles on a neck and legs. */
   readonly lods?: readonly [BirdLod, BirdLod];
 }
@@ -62,11 +63,26 @@ export interface BirdLimb {
   readonly colour: (index: number, up: number) => Rgb;
   /** Legs stride when the bird walks: metres of swing at each point, signed by side. */
   readonly stride?: readonly number[];
-  /** How a perched bird holds it, in the model's own frame; needs `BirdSpec.perchFold`. */
+  /** How a perched bird holds it, in the frame the perched bird is drawn in; needs `BirdSpec.perch`. */
   readonly perch?: readonly TubePoint[];
   /** Sides of the tube at the full and the simplified level, and the points the simplified one keeps. */
   readonly sides: readonly [number, number];
   readonly simple: readonly number[];
+}
+
+export interface BirdPerch {
+  /**
+   * Where a point of the body goes when the bird stands up. The wings are laid out half open in
+   * the model's own frame and stood up with it.
+   */
+  readonly body: (x: number, y: number, z: number) => Point;
+  /** How far the arm and the hand hang back from straight out, radians: the hand hangs steeply. */
+  readonly armDroop: number;
+  readonly handDroop: number;
+  /** The wing's chord against its spread chord: half-open feathers overlap. */
+  readonly chord: number;
+  /** How far the wing comes forward of the back's plane per metre of span. */
+  readonly cup: number;
 }
 
 export interface BirdLod {
@@ -82,7 +98,8 @@ export function buildBird(spec: BirdSpec, level: 0 | 1): ModelData {
   const lod = (spec.lods ?? BIRD_LODS)[level];
   const b = new ModelBuilder();
   const sections = lod.sections.map((i) => spec.sections[i]!);
-  b.loft(sections, lod.sides, (s, up) => spec.body(s.z, up), undefined, spec.stand);
+  const perch = spec.perch;
+  b.loft(sections, lod.sides, (s, up) => spec.body(s.z, up), undefined, spec.stand, perch?.body);
   for (const limb of spec.limbs ?? []) {
     const keep = level === 0 ? limb.flight.map((_, i) => i) : limb.simple;
     b.tube(
@@ -91,9 +108,7 @@ export function buildBird(spec: BirdSpec, level: 0 | 1): ModelData {
       (i, up) => limb.colour(keep[i]!, up),
       (i) => [0, 0, limb.stride?.[keep[i]!] ?? 0, 0],
       keep.map((i) => limb.rest[i]!),
-      limb.perch && spec.perchFold !== undefined
-        ? { path: keep.map((i) => limb.perch![i]!), mix: spec.perchFold }
-        : undefined,
+      limb.perch && perch ? keep.map((i) => limb.perch![i]!) : undefined,
     );
   }
 
@@ -117,6 +132,27 @@ export function buildBird(spec: BirdSpec, level: 0 | 1): ModelData {
           const high = mix(-0.35, 0.92, chord) * (1 - 0.35 * u);
           const fx = flank.rx * Math.sqrt(Math.max(0.05, 1 - high * high)) + (top ? 0.006 : 0.002);
           const fy = flank.cy + (high > 0 ? flank.top : flank.bottom) * high + (top ? 0.004 : 0);
+          const folded: Point = spec.stand ? spec.stand(side * fx, fy, fz) : [side * fx, fy, fz];
+          let held: Point | undefined;
+          if (perch) {
+            // Held out to dry: the arm slopes back from the shoulder and the hand hangs from the
+            // wrist, each feather's chord square to its own bone.
+            const along = st.x - root.x,
+              arm = Math.min(along, wristX - root.x),
+              hand = along - arm;
+            const droop =
+              Math.abs(st.x - wristX) < 1e-6
+                ? (perch.armDroop + perch.handDroop) / 2
+                : hand > 0
+                  ? perch.handDroop
+                  : perch.armDroop;
+            const edge = st.chord * perch.chord * (0.3 - chord);
+            const out =
+              root.x + arm * Math.cos(perch.armDroop) + hand * Math.cos(perch.handDroop) + edge * Math.sin(droop);
+            const ahead =
+              root.z - arm * Math.sin(perch.armDroop) - hand * Math.sin(perch.handDroop) + edge * Math.cos(droop);
+            held = perch.body(side * out, root.y + arch + (top ? 0.004 : 0) - perch.cup * along, ahead);
+          }
           row.push(
             b.vertex(
               side * st.x,
@@ -124,7 +160,8 @@ export function buildBird(spec: BirdSpec, level: 0 | 1): ModelData {
               z,
               top ? spec.upperwing(u, chord) : spec.underwing(u, chord),
               [side, st.x > wristX + 1e-6 ? 1 : 0, 0, 0],
-              spec.stand ? spec.stand(side * fx, fy, fz) : [side * fx, fy, fz],
+              folded,
+              held,
             ),
           );
         }

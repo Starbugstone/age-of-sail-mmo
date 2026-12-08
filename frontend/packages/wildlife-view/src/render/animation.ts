@@ -1,14 +1,17 @@
 /**
  * Vertex animation for every wildlife mesh, as a plugin on StandardMaterial so the animals take the
  * scene's fog and lights exactly as the coastal props do. No skeletons: the shader moves vertices
- * from per-vertex weights (`wildAnim`, plus `wildRest` for the folded pose) and one per-instance
- * vector (`wildPose`).
+ * from per-vertex weights (`wildAnim`), a second pose (`wildRest`, with its normals `wildRestN`), for
+ * birds a third (`wildPerch`, `wildPerchN`), and one per-instance vector (`wildPose`). Every pose
+ * carries its own normals, so an animal that stands up, perches or lies down is lit as it is posed.
  *
  * `wildPose` per class:
- * - bird: cycle (0–1), flap amount (0 glide … 1 full beat), fold (0 spread … 1 second pose), and
- *   walk or perch (legs stride with the cycle; at cycle 0.25 a neck takes its third pose)
- * - swimmer: cycle (0–1), stroke amount, arch (1 rolled over the surface, negative: ends raised), unused
- * - walker: cycle (0–1), stride amount, graze (0 head up … 1 second pose, muzzle down), unused
+ * - bird: cycle (0–1), flap amount (0 glide … 1 full beat), pose (0 spread … 1 second pose … 2
+ *   third pose), and walk (legs stride with the cycle)
+ * - swimmer: cycle (0–1), stroke amount, arch (1 rolled over the surface, negative: ends raised),
+ *   hauled out (0 … 1 second pose)
+ * - walker: cycle (0–1), stride amount, graze (0 head up … 1 second pose, muzzle down), and the
+ *   ground under the feet (`packGround`)
  * - impostor: wing bend (radians), atlas cell, unused, unused
  */
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
@@ -20,7 +23,21 @@ export type MotionClass = 'bird' | 'swimmer' | 'walker' | 'impostor';
 
 export const ANIM_KIND = 'wildAnim';
 export const REST_KIND = 'wildRest';
+export const REST_NORMAL_KIND = 'wildRestN';
+export const PERCH_KIND = 'wildPerch';
+export const PERCH_NORMAL_KIND = 'wildPerchN';
 export const POSE_KIND = 'wildPose';
+
+const GROUND_STEPS = 64,
+  GROUND_SIDE = 0.4;
+/**
+ * A walker's fourth pose value: how the ground under it rises ahead and to its right (metres per
+ * metre, each held within ±1), in one number. The shader sets each hoof on that plane.
+ */
+export function packGround(ahead: number, right: number): number {
+  const a = Math.round(Math.max(-1, Math.min(1, ahead)) * GROUND_STEPS);
+  return a + GROUND_SIDE * Math.max(-1, Math.min(1, right));
+}
 
 /** Shape and motion constants for one material; see the shader for each class's meaning. */
 export interface MotionParams {
@@ -44,13 +61,12 @@ const BIRD = `
     vec2 q=vec2(wrist.x*ca-wrist.y*sa,wrist.x*sa+wrist.y*ca)+vec2(p.x*ch-p.y*sh,p.x*sh+p.y*ch)+wildShape.xy;
     positionUpdated.xy=vec2(wSide*q.x,q.y);
   }
-  positionUpdated=mix(positionUpdated,wildRest,wildPose.z);
-  // A wading bird's legs: each swings from the hip and lifts as it comes forward. The same step,
-  // held at a quarter cycle and with a rise of its own, is a perched bird's neck.
+  positionUpdated=mix(mix(positionUpdated,wildRest,min(wildPose.z,1.)),wildPerch,clamp(wildPose.z-1.,0.,1.));
+  // A wading bird's legs: each swings from the hip and lifts as it comes forward.
   float leg=wildAnim.z*wildPose.w;
   float gait=6.2831853*wildPose.x;
   positionUpdated.z+=leg*sin(gait);
-  positionUpdated.y+=.4*max(0.,leg*cos(gait))+wildAnim.w*wildPose.w;
+  positionUpdated.y+=.4*max(0.,leg*cos(gait));
 `;
 const BIRD_NORMAL = `
   float nSide=wildAnim.x;
@@ -58,11 +74,12 @@ const BIRD_NORMAL = `
     float cn=cos(wildTurn),sn=sin(wildTurn);
     vec2 n=vec2(nSide*normalUpdated.x,normalUpdated.y);
     normalUpdated.xy=vec2(nSide*(n.x*cn-n.y*sn),n.x*sn+n.y*cn);
-    // Folded, both sheets face out and up from the flank.
-    normalUpdated=normalize(mix(normalUpdated,vec3(nSide*.55,.83,0.),wildPose.z));
   }
+  normalUpdated=mix(mix(normalUpdated,wildRestN,min(wildPose.z,1.)),wildPerchN,clamp(wildPose.z-1.,0.,1.));
 `;
 const SWIMMER = `
+  // Hauled out: the body as it lies on the rock. The arch still lifts the head and the hind flippers.
+  positionUpdated=mix(positionUpdated,wildRest,wildPose.w);
   float along=wildAnim.x;
   float cycle=6.2831853*wildPose.x+wildShape.y*along;
   // The stroke grows from the flippers to the flukes; the arch drops both ends for a roll or a leap.
@@ -80,6 +97,7 @@ const SWIMMER = `
   wildTurn-=pitch;
 `;
 const SWIMMER_NORMAL = `
+  normalUpdated=mix(normalUpdated,wildRestN,wildPose.w);
   normalUpdated=normalize(vec3(normalUpdated.x,normalUpdated.y,normalUpdated.z-wildTurn*normalUpdated.y));
 `;
 const WALKER = `
@@ -92,6 +110,29 @@ const WALKER = `
   // The trunk rises twice a stride; a grazing head works at the grass.
   positionUpdated.y+=(wildAnim.x==0.?1.:0.)*wildPose.y*wildMotion.x*sin(2.*gait);
   positionUpdated.z+=wildAnim.y*wildPose.z*wildMotion.y*sin(3.*gait);
+  // Legs. wildAnim.zw is the hip's place (ahead, right) and wildShape.x the stride, so |wildAnim.x|
+  // over it runs 0 at the hip to 1 at the hoof. The body leans less than the slope it stands on, so
+  // each leg hangs plumb from its hip and is as long as the ground under that hip asks.
+  float down=abs(wildAnim.x)/wildShape.x;
+  if(down>0.){
+    #ifdef INSTANCES
+      float lean=clamp(world2.y/length(world2.xyz),-.7,.7);
+    #else
+      float lean=0.;
+    #endif
+    float level=sqrt(1.-lean*lean);
+    float ahead=floor(wildPose.w+.5);
+    float right=(wildPose.w-ahead)/${GROUND_SIDE.toFixed(1)};
+    ahead/=${GROUND_STEPS}.;
+    float hipY=wildShape.z, legM=wildShape.y;
+    float reach=legM+wildAnim.z*lean-(wildAnim.z*level-hipY*lean)*ahead-wildAnim.w*right;
+    reach=clamp(reach,.55*legM,1.5*legM);
+    positionUpdated.y+=down*(legM-reach*level);
+    positionUpdated.z-=down*reach*lean;
+  }
+`;
+const WALKER_NORMAL = `
+  normalUpdated=mix(normalUpdated,wildRestN,wildPose.z);
 `;
 const IMPOSTOR = `
   // Babylon also compiles a variant without instances when it checks a mesh for readiness.
@@ -169,7 +210,8 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
 
   override getAttributes(attributes: string[]): void {
     attributes.push(ANIM_KIND, POSE_KIND);
-    if (this.motionClass === 'bird' || this.motionClass === 'walker') attributes.push(REST_KIND);
+    if (this.motionClass !== 'impostor') attributes.push(REST_KIND, REST_NORMAL_KIND);
+    if (this.motionClass === 'bird') attributes.push(PERCH_KIND, PERCH_NORMAL_KIND);
   }
 
   override getSamplers(names: string[]): void {
@@ -207,11 +249,13 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
       return {
         CUSTOM_VERTEX_DEFINITIONS: `
           attribute vec4 ${ANIM_KIND}; attribute vec4 ${POSE_KIND};
-          ${c === 'bird' || c === 'walker' ? `attribute vec3 ${REST_KIND};` : ''}
+          ${card ? '' : `attribute vec3 ${REST_KIND}; attribute vec3 ${REST_NORMAL_KIND};`}
+          ${c === 'bird' ? `attribute vec3 ${PERCH_KIND}; attribute vec3 ${PERCH_NORMAL_KIND};` : ''}
           ${card ? 'varying vec2 vWildUV; varying float vWildCut;' : 'float wildTurn;'}`,
         CUSTOM_VERTEX_UPDATE_POSITION:
           c === 'bird' ? BIRD : c === 'swimmer' ? SWIMMER : c === 'walker' ? WALKER : IMPOSTOR,
-        CUSTOM_VERTEX_UPDATE_NORMAL: c === 'bird' ? BIRD_NORMAL : c === 'swimmer' ? SWIMMER_NORMAL : '',
+        CUSTOM_VERTEX_UPDATE_NORMAL:
+          c === 'bird' ? BIRD_NORMAL : c === 'swimmer' ? SWIMMER_NORMAL : c === 'walker' ? WALKER_NORMAL : '',
       };
     if (stage !== 'fragment') return {};
     return {

@@ -10,7 +10,8 @@ export const CELL_PX = 64;
 export const ATLAS_COLUMNS = 8;
 export const ATLAS_ROWS = 2;
 
-export type ImpostorView = 'top' | 'side' | 'side-rest';
+/** `front-perch` is the third pose seen from in front: a card that stands up and faces the viewer. */
+export type ImpostorView = 'top' | 'side' | 'side-rest' | 'front-perch';
 
 export interface AtlasCell {
   readonly model: ModelData;
@@ -31,10 +32,12 @@ export function paintAtlas(cells: readonly AtlasCell[]): Uint8Array {
     const left = (index % ATLAS_COLUMNS) * CELL_PX,
       top = Math.floor(index / ATLAS_COLUMNS) * CELL_PX;
     const { model, view, sizeM } = cell;
-    const source = view === 'side-rest' ? model.rest : model.positions;
-    // Card axes: u across (right for a top view, up for a side view), v along the body.
-    const across = view === 'top' ? 0 : 1,
-      towards = view === 'top' ? 1 : 0;
+    const source = view === 'side-rest' ? model.rest : view === 'front-perch' ? model.perch : model.positions;
+    // Card axes: u across (right for a top or front view, up for a side view), v along the body
+    // (up it for a front view). `towards` is the axis that points at the viewer.
+    const across = view === 'top' || view === 'front-perch' ? 0 : 1,
+      along = view === 'front-perch' ? 1 : 2,
+      towards = view === 'top' ? 1 : view === 'front-perch' ? 2 : 0;
     const px = (i: number, axis: number): number => (source[i * 3 + axis]! / sizeM + 0.5) * CELL_PX;
     let sum = [0, 0, 0],
       covered = 0;
@@ -43,11 +46,11 @@ export function paintAtlas(cells: readonly AtlasCell[]): Uint8Array {
         b = model.indices[t + 1]!,
         c = model.indices[t + 2]!;
       const ax = px(a, across),
-        ay = px(a, 2),
+        ay = px(a, along),
         bx = px(b, across),
-        by = px(b, 2),
+        by = px(b, along),
         cx = px(c, across),
-        cy = px(c, 2);
+        cy = px(c, along);
       const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
       if (Math.abs(area) < 1e-9) continue;
       const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))),

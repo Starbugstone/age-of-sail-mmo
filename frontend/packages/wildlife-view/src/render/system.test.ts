@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { FrameContext, QualityPreset, WaveSampler, WildlifeEvent } from '@aos/contracts';
 import { createWildlife, createWildlifeMotion, type WildlifeMotion, type WildlifeView } from '../index';
 import { POSE_STATES, POSE_STRIDE, REST_SURFACE, createPoseBatch, type PoseState } from '../pose';
-import { POSE_KIND } from './animation';
+import { POSE_KIND, packGround } from './animation';
 import { WILDLIFE_BUDGETS } from '@aos/contracts';
 import { createFixtureMotion } from './fixtures';
 import { buildCatalogue } from './visuals';
@@ -216,7 +216,7 @@ describe('wildlife system', () => {
   function single(
     speciesId: string,
     pose: readonly number[],
-    options: { quality?: QualityPreset; support?: number; back?: number } = {},
+    options: { quality?: QualityPreset; support?: number; back?: number; world?: typeof island } = {},
   ) {
     const { scene, frame } = stage();
     const batch = createPoseBatch(speciesId, 1);
@@ -228,7 +228,7 @@ describe('wildlife system', () => {
     camera.setTarget(new Vector3(pose[0], pose[1], pose[2]));
     camera.computeWorldMatrix();
     const view = createWildlife(scene, {
-      world: island,
+      world: options.world ?? island,
       sampler: sea,
       quality: options.quality ?? 'high',
       ship,
@@ -242,7 +242,8 @@ describe('wildlife system', () => {
       // The buffer itself: Babylon's matrix objects are built once and not refreshed.
       const m = mesh._thinInstanceDataStorage.matrixData!;
       const scale = Math.hypot(m[8]!, m[9]!, m[10]!);
-      return { count: mesh.thinInstanceCount, y: m[13]!, scale, pitch: Math.asin(m[9]! / scale) };
+      const fourth = mesh._userThinInstanceBuffersStorage.data[POSE_KIND]![3]!;
+      return { count: mesh.thinInstanceCount, y: m[13]!, scale, pitch: Math.asin(m[9]! / scale), fourth };
     };
     return { view, frame, instance };
   }
@@ -252,21 +253,32 @@ describe('wildlife system', () => {
     // 220 m from the top of the island the ground is 20 m up and rises a quarter of a metre a metre.
     const rest = POSE_STATES.indexOf('rest');
     const footing = visualOf('goat').footing!;
-    for (const [heading, slope] of [
-      [Math.PI / 2, 0.25],
-      [-Math.PI / 2, -0.25],
-      [0, 0],
+    // Facing up the hill, down it, and along it with the hill rising on the right.
+    for (const [heading, slope, right] of [
+      [Math.PI / 2, 0.25, 0],
+      [-Math.PI / 2, -0.25, 0],
+      [0, 0, 0.25],
     ] as const) {
       // Motion's height is deliberately wrong here: the renderer asks the terrain.
       const { view, frame, instance } = single('goat', [1000, 20.5, -200, heading, 0, 0, 0, rest]);
       view.update(frame(2));
       const goat = instance();
       expect(goat.count).toBe(1);
-      expect(goat.pitch).toBeCloseTo(Math.atan(slope), 2);
-      expect(goat.y).toBeCloseTo(20 + (footing.liftM * goat.scale) / Math.cos(goat.pitch), 2);
+      // The back takes half the slope; the legs take the rest, each hoof set down by the shader
+      // from the ground's rise ahead, which the instance carries.
+      expect(goat.pitch).toBeCloseTo(footing.lean * Math.atan(slope), 2);
+      expect(Math.abs(goat.pitch)).toBeLessThanOrEqual(footing.maxLeanRad);
+      expect(goat.y).toBeCloseTo(20 + footing.liftM * goat.scale, 2);
+      expect(goat.fourth).toBeCloseTo(packGround(slope, right), 2);
       view.dispose();
       engine?.dispose();
     }
+    // A slope steeper than a goat leans: the back stops at its limit.
+    const steep = { bounds: island.bounds, elevationAt: (x: number) => 20 + 1.2 * (x - 1000) };
+    const climbing = single('goat', [1000, 20, -200, Math.PI / 2, 0, 0, 0, rest], { world: steep });
+    climbing.view.update(climbing.frame(2));
+    expect(climbing.instance().pitch).toBeCloseTo(footing.maxLeanRad, 3);
+    climbing.view.dispose();
   });
 
   it('walks and grazes: a stride only at a walk, the head down only to graze', () => {
@@ -305,11 +317,41 @@ describe('wildlife system', () => {
     };
     const perched = on(REST_SURFACE.perched),
       floating = on(REST_SURFACE.floating);
-    expect(perched.pitch).toBeCloseTo(perch.pitchRad, 3);
+    // The third pose stands the bird up, so the instance stays level, raised until the tail touches.
+    expect(perched.pitch).toBeCloseTo(0, 5);
     expect(perched.y).toBeCloseTo(1.5 + perch.liftM * perched.scale, 3);
-    expect(perched.fold).toBe(Math.fround(perch.fold));
+    expect(perched.fold).toBeGreaterThan(1.85);
+    expect(perched.fold).toBeLessThanOrEqual(2);
     // On the water the pose's height is used as it is: motion already gives the contact height.
     expect(floating).toMatchObject({ y: 1.5, pitch: 0, fold: 1 });
+  });
+
+  it('lays a soft shadow under an animal on the ground, in the spray draw, and none under one in the water', () => {
+    const rest = POSE_STATES.indexOf('rest');
+    const stats = (speciesId: string, pose: readonly number[], options = {}) => {
+      const { view, frame } = single(speciesId, pose, options);
+      view.update(frame(1));
+      const seen = view.inspect();
+      view.dispose();
+      engine?.dispose();
+      return { bursts: seen.bursts, drawCalls: seen.drawCalls };
+    };
+    // One mesh and the spray draw that carries its shadow.
+    expect(stats('goat', [1000, 20, -200, 0, 0, 0, 0, rest])).toEqual({ bursts: 1, drawCalls: 2 });
+    expect(stats('monk-seal', [922.8, 0.7, -200, 0, 0, 0, 0, rest])).toEqual({ bursts: 1, drawCalls: 2 });
+    expect(stats('mediterranean-shag', [915, 1.5, -200, 0, 0, 0, 0, rest], { support: REST_SURFACE.perched })).toEqual({
+      bursts: 1,
+      drawCalls: 2,
+    });
+    // A heron standing in the wash, a shag afloat and a seal swimming cast none.
+    expect(stats('grey-heron', [919.9, -0.03, -200, 0, 0, 0, 0, rest]).bursts).toBe(0);
+    expect(stats('mediterranean-shag', [800, 0, -200, 0, 0, 0, 0, rest], { support: REST_SURFACE.floating })).toEqual({
+      bursts: 0,
+      drawCalls: 1,
+    });
+    expect(stats('monk-seal', [800, -0.3, -200, 0, 0, 0, 0, POSE_STATES.indexOf('swim')]).bursts).toBe(0);
+    // Low draws land animals as cards only, and a card has no shadow.
+    expect(stats('goat', [1000, 20, -200, 0, 0, 0, 0, rest], { quality: 'low' })).toEqual({ bursts: 0, drawCalls: 1 });
   });
 
   it('hauls a seal out on its belly along the rock, and leaves a swimming seal where motion put it', () => {
@@ -320,12 +362,15 @@ describe('wildlife system', () => {
     const hauled = lying.instance();
     expect(hauled.pitch).toBeCloseTo(Math.atan(0.25), 2);
     expect(hauled.y).toBeCloseTo(0.7 + (footing.liftM * hauled.scale) / Math.cos(hauled.pitch), 2);
+    // The fourth pose value lays it out in its second pose.
+    expect(hauled.fourth).toBe(1);
     lying.view.dispose();
     engine?.dispose();
     const swimming = single('monk-seal', [800, -0.3, -200, 0, 0.1, 0, 0, POSE_STATES.indexOf('swim')]);
     swimming.view.update(swimming.frame(1));
     expect(swimming.instance().y).toBeCloseTo(-0.3, 5);
     expect(swimming.instance().pitch).toBeCloseTo(0.1, 5);
+    expect(swimming.instance().fourth).toBe(0);
     swimming.view.dispose();
   });
 

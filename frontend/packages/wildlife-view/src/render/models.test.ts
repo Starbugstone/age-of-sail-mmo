@@ -65,7 +65,7 @@ describe('wildlife models', () => {
         [96, 78],
       ],
       'mediterranean-shag': [
-        [300, 190],
+        [290, 185],
         [96, 76],
       ],
       'grey-heron': [
@@ -139,6 +139,114 @@ describe('wildlife models', () => {
       }
   });
 
+  it('light each pose with normals of its own', () => {
+    for (const s of catalogue.species)
+      for (const model of s.lods)
+        for (const [pose, normals] of [
+          [model.rest, model.restNormals],
+          [model.perch, model.perchNormals],
+        ] as const) {
+          const expected = new Float32Array(pose.length);
+          VertexData.ComputeNormals(pose, model.indices, expected);
+          let compared = 0,
+            close = 0,
+            sum = 0;
+          for (let i = 0; i < pose.length; i += 3) {
+            expect(Math.hypot(normals[i]!, normals[i + 1]!, normals[i + 2]!), s.id).toBeCloseTo(1, 4);
+            // A vertex whose faces all collapse in this pose has no normal of its own to compare.
+            if (Math.hypot(expected[i]!, expected[i + 1]!, expected[i + 2]!) < 0.5) continue;
+            const dot =
+              expected[i]! * normals[i]! + expected[i + 1]! * normals[i + 1]! + expected[i + 2]! * normals[i + 2]!;
+            compared++;
+            sum += dot;
+            if (dot > 0.8) close++;
+          }
+          // Babylon counts every face equally and this build weights them by area, so the two part
+          // at tail tips, tube ends and folded wing tips, where slivers meet. Elsewhere they agree.
+          expect(sum / compared, s.id).toBeGreaterThan(0.9);
+          expect(close / compared, s.id).toBeGreaterThan(0.85);
+        }
+    // A heron's back faces up in flight. Standing, the body is tilted 0.66 rad and the back faces aft.
+    const heron = visual('grey-heron').lods[0];
+    let checked = 0;
+    for (let i = 0; i < heron.normals.length; i += 3) {
+      if (heron.anim[(i / 3) * 4] !== 0 || heron.normals[i + 1]! < 0.97 || Math.abs(heron.positions[i + 2]!) > 0.1)
+        continue;
+      expect(heron.restNormals[i + 1]).toBeCloseTo(Math.cos(0.66), 1);
+      expect(heron.restNormals[i + 2]).toBeCloseTo(-Math.sin(0.66), 1);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('stand a shag up to perch: upright, wings half open and hanging, bill level at the top', () => {
+    const shag = visual('mediterranean-shag');
+    for (const model of shag.lods) {
+      let lowest = Infinity,
+        highest = -Infinity,
+        widest = 0,
+        tipY = 0,
+        billY = 0,
+        billZ = -Infinity,
+        shoulderY = -Infinity;
+      for (let i = 0; i < model.perch.length; i += 3) {
+        const x = model.perch[i]!,
+          y = model.perch[i + 1]!,
+          z = model.perch[i + 2]!;
+        lowest = Math.min(lowest, y);
+        highest = Math.max(highest, y);
+        const wing = model.anim[(i / 3) * 4] !== 0;
+        if (wing) shoulderY = Math.max(shoulderY, y);
+        if (wing && Math.abs(x) > widest) {
+          widest = Math.abs(x);
+          tipY = y;
+        }
+        if (z > billZ) {
+          billZ = z;
+          billY = y;
+        }
+      }
+      // About half a metre tall, where it is 0.72 m long in flight.
+      expect(highest - lowest).toBeGreaterThan(0.48);
+      expect(highest - lowest).toBeLessThan(0.6);
+      // Half open: each wing reaches 0.3 to 0.42 m, against 0.5 m spread.
+      expect(widest).toBeGreaterThan(0.3);
+      expect(widest).toBeLessThan(0.42);
+      // The wing hangs: its outermost point is well below the shoulder and above the rock.
+      expect(tipY).toBeLessThan(shoulderY - 0.12);
+      expect(tipY).toBeGreaterThan(lowest + 0.02);
+      // The bill is the foremost point and near the top of the bird.
+      expect(billY).toBeGreaterThan(highest - 0.06);
+    }
+    expect(shag.perch!.liftM).toBeGreaterThan(0.14);
+    expect(shag.perch!.liftM).toBeLessThan(0.2);
+  });
+
+  it('lay a seal out on the rock: a flat belly, the head up, the fore flippers out to the side', () => {
+    const seal = visual('monk-seal');
+    for (const model of seal.lods) {
+      let lowest = Infinity,
+        noseZ = -Infinity,
+        noseY = 0,
+        widest = 0,
+        onRock = 0;
+      for (let i = 0; i < model.rest.length; i += 3) lowest = Math.min(lowest, model.rest[i + 1]!);
+      for (let i = 0; i < model.rest.length; i += 3) {
+        if (model.rest[i + 1]! < lowest + 0.005) onRock++;
+        widest = Math.max(widest, Math.abs(model.rest[i]!));
+        if (model.rest[i + 2]! > noseZ) {
+          noseZ = model.rest[i + 2]!;
+          noseY = model.rest[i + 1]!;
+        }
+      }
+      expect(lowest).toBeCloseTo(-seal.footing!.liftM, 2);
+      // Three points of each ring amidships at the full level, one at the simplified level.
+      expect(onRock).toBeGreaterThanOrEqual(model === seal.lods[0] ? 12 : 2);
+      expect(noseY).toBeGreaterThan(lowest + 0.3);
+      expect(widest).toBeGreaterThan(0.55);
+    }
+  });
+
   it('fold a bird into the length of its body', () => {
     for (const id of ['yellow-legged-gull', 'scopolis-shearwater']) {
       const model = visual(id).lods[0];
@@ -171,7 +279,10 @@ describe('impostor atlas', () => {
       expect(coverage(s.cell), s.id).toBeGreaterThan(0.04);
       expect(coverage(s.cell), s.id).toBeLessThan(0.6);
       expect(coverage(s.restCell), s.id).toBeGreaterThan(0.01);
+      if (s.perch) expect(coverage(s.perch.cell), s.id).toBeGreaterThan(0.02);
     }
+    // The hauled-out seal has a card of its own.
+    expect(visual('monk-seal').restCell).not.toBe(visual('monk-seal').cell);
     for (let cell = catalogue.cells.length; cell < ATLAS_COLUMNS * ATLAS_ROWS; cell++) expect(coverage(cell)).toBe(0);
   });
 
