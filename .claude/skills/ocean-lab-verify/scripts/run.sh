@@ -15,7 +15,11 @@ case ",$suite," in
   *) echo "unknown suite '$suite' (smoke, health, journeys, capture, soak, all)" >&2; exit 2 ;;
 esac
 
-[ -f .docker/.env ] && [ -d frontend/node_modules ] || { echo "run lab-up.sh first (no .docker/.env or node_modules)" >&2; exit 1; }
+# Start through lab-up.sh (init, npm ci, port lock) rather than make's unlocked start.
+if [ ! -f .docker/.env ] || [ -z "$("${DC[@]}" --profile lab ps -q --status running ocean-lab 2>/dev/null)" ]; then
+  "$(dirname "${BASH_SOURCE[0]}")/lab-up.sh"
+  [ "$LAB_PORT_AUTO" != 1 ] || resolve_lab_port
+fi
 echo "project $COMPOSE_PROJECT_NAME · port $LAB_PORT · suite $suite · $ROOT @ $(git rev-parse --short HEAD)"
 # Arguments go through make's shell: quote each one.
 args=""

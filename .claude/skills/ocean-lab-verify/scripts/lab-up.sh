@@ -2,6 +2,8 @@
 # Start this checkout's ocean lab from a clean state and wait until the 3D scene is ready.
 # Works in a fresh git worktree: creates .docker/.env (make init) and installs npm dependencies
 # in the container when frontend/node_modules is missing. Prints the URL to open.
+# Safe to run in several worktrees at once: an auto-selected port is chosen and bound under a
+# host-wide lock (env.sh, lock_lab_ports), so two starts never take the same port.
 #
 # Usage: lab-up.sh            (project and port resolved by env.sh)
 #        COMPOSE_PROJECT_NAME=aos-sea LAB_PORT=5181 lab-up.sh
@@ -9,13 +11,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
 echo "checkout  $ROOT @ $(git rev-parse --short HEAD)"
 echo "project   $COMPOSE_PROJECT_NAME"
-echo "port      $LAB_PORT"
 
-if windows_reserved_port "$LAB_PORT"; then
-  echo "LAB_PORT=$LAB_PORT is in a Windows-excluded TCP range: Docker cannot bind it. Pick another" >&2
-  echo "(netsh.exe int ipv4 show excludedportrange protocol=tcp)." >&2
-  exit 1
-fi
 make --no-print-directory init
 if [ ! -d frontend/node_modules ] || node_modules_stale; then
   echo "frontend/node_modules missing or older than package-lock.json: npm ci in the container (one to three minutes)"
@@ -31,6 +27,17 @@ if [ -n "$existing" ] && [ -z "$running" ]; then
   echo "removing this project's stopped ocean-lab container ($existing)"
   "${DC[@]}" --profile lab rm -f -s ocean-lab
 fi
+
+lock_lab_ports
+# Another worktree may have bound the port env.sh picked while we installed: choose again.
+[ "$LAB_PORT_AUTO" != 1 ] || resolve_lab_port
+echo "port      $LAB_PORT"
+if windows_reserved_port "$LAB_PORT"; then
+  echo "LAB_PORT=$LAB_PORT is in a Windows-excluded TCP range: Docker cannot bind it. Pick another" >&2
+  echo "(netsh.exe int ipv4 show excludedportrange protocol=tcp)." >&2
+  exit 1
+fi
 make --no-print-directory lab-up
+exec 9>&- # Docker has bound the port: let the next worktree choose.
 make --no-print-directory lab-wait
 echo "Ready: http://127.0.0.1:$LAB_PORT/  (project $COMPOSE_PROJECT_NAME; stop with $(dirname "${BASH_SOURCE[0]}")/down.sh)"
