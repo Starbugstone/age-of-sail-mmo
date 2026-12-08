@@ -1,4 +1,7 @@
 import {
+  MAX_WILDLIFE_ANIMALS,
+  WILDLIFE_BUDGETS,
+  wildlifeMotionSamples,
   knotsToMs,
   scheduleHash,
   wildlifePosition,
@@ -12,16 +15,18 @@ import roster from '@shared/data/wildlife/species.json';
 import {
   POSE_STATES,
   POSE_STRIDE,
+  REST_SURFACE,
+  type RestSurface,
   createPoseBatch,
   type PoseBatch,
   type WildlifeMotion,
   type WildlifeMotionOptions,
 } from '../pose';
 
-const sampleCaps = { low: 16, medium: 48, high: 96 };
-const animalCaps = { low: 40, medium: 120, high: 240 };
-const closeSwimmer = { low: 120, medium: 250, high: 400 };
-const closeBird = { low: 40, medium: 80, high: 120 };
+// A five-second porpoising cycle with a short excursion through the waterline.
+const DOLPHIN_PERIOD_SEC = 5;
+const DOLPHIN_STROKE_SEC = 1.35;
+const DOLPHIN_SWIM_DEPTH_M = 0.62;
 const TAU = 2 * Math.PI;
 const swim = POSE_STATES.indexOf('swim'),
   leap = POSE_STATES.indexOf('leap'),
@@ -60,14 +65,15 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
   const { world, sampler } = options;
   if (!sampler.heightAt) throw new Error('Wildlife motion requires allocation-free WaveSampler.heightAt');
   const heightAt = sampler.heightAt.bind(sampler);
-  let quality = options.quality,
-    samplesUsed = 0,
+  let samplesUsed = 0,
     animals = 0;
+  let budget = WILDLIFE_BUDGETS[options.quality],
+    cap = wildlifeMotionSamples(options.quality);
   let syncUtc: number | undefined,
     utcOffset = 0;
   let groups: Group[] = [],
     conditions: WildlifeConditions | undefined;
-  const batches = definitions.map((s) => createPoseBatch(s.id, 240));
+  const batches = definitions.map((s) => createPoseBatch(s.id, MAX_WILDLIFE_ANIMALS));
   const speciesById = new Map(definitions.map((s, i) => [s.id, { species: s, batch: batches[i]!, kind: kind(s) }]));
   const pos = { x: 0, z: 0, headingRad: 0 };
   const emptyTrack = { kind: 'loiter' as const, centre: { x: 0, z: 0 }, radiusM: 0, periodSec: 0 };
@@ -159,10 +165,9 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     local: boolean,
     utc: number,
   ) {
-    if (animals >= animalCaps[quality] || g.batch.count >= g.batch.capacity) return;
+    if (animals >= budget.animals || g.batch.count >= g.batch.capacity) return;
     if (!local && (utc < g.event.startUtcSec || utc >= g.event.endUtcSec)) return;
-    const t = ctx.timeSec,
-      cap = sampleCaps[quality];
+    const t = ctx.timeSec;
     wildlifePosition(g.event, utc, pos);
     const skimmer = g.species.behaviours.includes('skim');
     if (skimmer && conditions?.dayPhase === 'night') return;
@@ -215,12 +220,13 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     const centreHeight = aquatic ? sample(pos.x, pos.z, t) : 0;
     const count = Math.min(
       flightLine ? Math.min(6, g.event.count) : g.event.count,
-      animalCaps[quality] - animals,
+      budget.animals - animals,
       g.batch.capacity - g.batch.count,
     );
     const n = ctx.reducedMotion && bird ? Math.ceil(count / 2) : count;
     for (let i = 0; i < n; i++) {
-      const f = (t / (g.kind === 'dolphin' ? 5 : 9) + g.phase + i * 0.381966) % 1,
+      const clock = g.kind === 'dolphin' ? utc / DOLPHIN_PERIOD_SEC : t / 9;
+      const f = (clock + g.phase + i * 0.381966) % 1,
         phase = f < 0 ? f + 1 : f;
       const spacing = i === 0 ? 0 : Math.min(9, Math.sqrt(i) * 2.5);
       const angle = i * 2.39996 + g.phase * TAU;
@@ -234,6 +240,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
         Math.hypot(x - ctx.camera.globalPosition.x, z - ctx.camera.globalPosition.z) < 15
       )
         continue;
+      let support: RestSurface = REST_SURFACE.none;
       let y: number,
         pitch = 0,
         roll = 0,
@@ -247,19 +254,21 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
           continue;
         y = bed + 0.12;
         state = g.species.behaviours.includes('graze') ? graze : rest;
-      } else if (resting && bed > 0) {
-        y = bed + 0.12;
+      } else if (resting && bed >= 0) {
+        support = REST_SURFACE.perched;
+        y = bed;
         state = rest;
       } else if (bird) {
         const needsAhead = flightLine && lastSampledIndex !== i - 1;
         if (samplesUsed + (needsAhead ? 2 : 1) > cap) break;
         const surface = sample(x, z, t);
         if (resting) {
-          if (distance < closeBird[quality] && samplesUsed + 2 <= cap) {
+          if (distance < budget.full.bird && samplesUsed + 2 <= cap) {
             pitch = Math.atan2(sample(x, z + 1, t) - surface, 1);
             roll = -Math.atan2(sample(x + 1, z, t) - surface, 1);
           }
-          y = surface + 0.1;
+          support = REST_SURFACE.floating;
+          y = surface;
           state = rest;
         } else {
           // In a flight line each follower's look-ahead is the preceding bird's exact sample.
@@ -273,9 +282,28 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
         }
       } else {
         if (bed >= -0.4) continue;
-        const surface = i && distance < closeSwimmer[quality] && samplesUsed < cap ? sample(x, z, t) : centreHeight;
+        // Each dolphin crosses its own waterline. When its sample cannot be paid for,
+        // omit that individual instead of reusing a neighbouring crest or trough.
+        const dolphin = g.kind === 'dolphin';
+        if (dolphin && i > 0 && samplesUsed >= cap) break;
+        const surface =
+          i && (dolphin || distance < budget.full.swimmer) && samplesUsed < cap ? sample(x, z, t) : centreHeight;
+        if (dolphin && bed + 0.15 > surface - DOLPHIN_SWIM_DEPTH_M) continue;
         y = surface - 0.12;
-        if (g.kind === 'dolphin' || g.kind === 'flying-fish') {
+        if (dolphin) {
+          y = surface - DOLPHIN_SWIM_DEPTH_M;
+          const progress = (phase * DOLPHIN_PERIOD_SEC) / DOLPHIN_STROKE_SEC;
+          if (progress < 1) {
+            // A raised cosine joins level swimming with zero velocity at both ends.
+            // Pitch follows its vertical derivative through emergence, crest and re-entry.
+            const rise = ctx.reducedMotion ? 0.72 : 1.2;
+            y += 0.5 * rise * (1 - Math.cos(TAU * progress));
+            const verticalMs = (Math.PI * rise * Math.sin(TAU * progress)) / DOLPHIN_STROKE_SEC;
+            const forwardMs = g.event.track.kind === 'lane' ? g.event.track.speedMs : 0;
+            pitch = Math.atan2(verticalMs, Math.max(2, forwardMs));
+            state = leap;
+          }
+        } else if (g.kind === 'flying-fish') {
           const arc = Math.sin(phase * TAU);
           y += arc * (arc > 0 ? (ctx.reducedMotion ? 0.25 : 1.6) : 0.9);
           pitch = Math.cos(phase * TAU) * (ctx.reducedMotion ? 0.12 : 0.38);
@@ -287,7 +315,9 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
         }
         y = Math.max(bed + 0.15, y);
       }
-      const offset = g.batch.count++ * POSE_STRIDE,
+      const slot = g.batch.count++;
+      g.batch.restSurface[slot] = support;
+      const offset = slot * POSE_STRIDE,
         data = g.batch.data;
       data[offset] = x;
       data[offset + 1] = y;
@@ -304,7 +334,8 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     batches,
     setEvents,
     setQuality(q: QualityPreset) {
-      quality = q;
+      budget = WILDLIFE_BUDGETS[q];
+      cap = wildlifeMotionSamples(q);
     },
     update(ctx) {
       if (syncUtc !== undefined) {
@@ -316,7 +347,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       animals = 0;
       for (let i = 0; i < batches.length; i++) batches[i]!.count = 0;
       const ship = options.ship();
-      for (let i = 0; i < groups.length && animals < animalCaps[quality]; i++) draw(groups[i]!, ctx, ship, false, utc);
+      for (let i = 0; i < groups.length && animals < budget.animals; i++) draw(groups[i]!, ctx, ship, false, utc);
       const flock = nearbyCoast ? gull : shearwater;
       if (eligible(flock)) draw(flock, ctx, ship, true, utc);
       if (!ctx.reducedMotion && eligible(fish) && ship.speedMs >= knotsToMs(3) && ctx.timeSec % 45 < 4)
@@ -326,7 +357,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       return samplesUsed;
     },
     get sampleBudget() {
-      return sampleCaps[quality];
+      return cap;
     },
     get animals() {
       return animals;

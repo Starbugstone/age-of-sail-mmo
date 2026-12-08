@@ -140,7 +140,7 @@ Raw captures are in `frontend/lab-captures/wildlife-2026-12-08/`, which git igno
 | Clips, two seconds each at 12 frames a second and 960 × 540, stepped frame by frame: close zoom by day in a calm sea, close at dusk in a rough sea, medium at dawn, and close by day with reduced motion | `clips/<name>.mp4` (H.264) and the PNG frames in `clips/<name>/` |
 | Counts, draw calls, frame intervals, soak | `budget-*.json`, `draws.json`, `soak.json` |
 
-No capture is kept in the repository: the maintainer's rule is that stills, sheets and clips stay in the git-ignored folder. Smaller WebP copies of the sheets and of five lab stills are in `frontend/lab-captures/wildlife-2026-12-08/webp/`.
+Captures are not kept in git; regenerate them with the recipe above.
 
 What the stills show, and what they do not:
 

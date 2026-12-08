@@ -64,6 +64,5 @@ Solver comparison without rendering: `node packages/ocean/tests/compareBuoyancy.
 browser frame-time evidence). Shader and
 CPU agreement at finite depth is the [WebGL probe](wave-agreement.md).
 
-Evidence for the repository goes to `docs/provenance/` as compressed WebP or JSON
-(`docs/provenance/captures/ship-physics.webp`, `captures/loaded-waterlines.webp`, `load-trials.json`), never
-the raw PNGs from `lab-captures/` (see SKILL.md, Evidence).
+Evidence for the repository is text only, such as `docs/provenance/load-trials.json`. Images stay in
+git-ignored `lab-captures/` (see SKILL.md, Evidence).

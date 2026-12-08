@@ -2,9 +2,9 @@
  * The species the renderer can draw: geometry per level of detail, shader constants, impostor cells
  * and the priority used when a budget forces a choice. Ids match shared/data/wildlife/species.json.
  */
+import type { WildlifeLodKind as AnimalKind } from '@aos/contracts';
 import type { MotionClass, MotionParams } from './animation';
 import { GULL, SHEARWATER, buildBird, type BirdSpec } from './birds';
-import type { AnimalKind } from './budget';
 import { DOLPHIN_FLUKE_Z, DOLPHIN_LENGTH_M, DOLPHIN_LODS, buildDolphin } from './dolphin';
 import { GOAT_LENGTH_M, GOAT_LODS, GOAT_STANDS_M, buildGoat } from './goat';
 import type { AtlasCell } from './impostors';
@@ -36,6 +36,8 @@ export interface Footing {
   readonly liftM: number;
   /** Distance between the fore and the hind support, metres: the animal leans with the slope between them. */
   readonly spanM: number;
+  /** Strides per second at a walk. */
+  readonly strideHz: number;
 }
 
 /** A whale's surfacing: it rises, blows and rolls under again on the renderer's clock. */
@@ -46,7 +48,7 @@ export interface Blow {
   /** Between blows the origin runs this far below the depth motion gives; it rises by `riseM` to blow. */
   readonly cruiseM: number;
   readonly riseM: number;
-  /** The spout's width and height, metres, and where it leaves the head. */
+  /** The spout's width and height, metres, and how far ahead of the origin it leaves the head. */
   readonly radiusM: number;
   readonly heightM: number;
   readonly aheadM: number;
@@ -74,8 +76,6 @@ export interface SpeciesVisual {
   /** Atlas cells: moving (top view for birds, side view for swimmers) and at rest. */
   readonly cell: number;
   readonly restCell: number;
-  /** A resting bird's origin sits this far above the water or rock it rests on. */
-  readonly restLiftM: number;
   /** Wet skin shines; feathers do not. */
   readonly sheen: number;
   /** Leaps and rolls throw water, and a breath shows (dolphins). */
@@ -107,7 +107,6 @@ export function buildCatalogue(): Catalogue {
     spec: BirdSpec,
     priority: number,
     params: MotionParams,
-    restLiftM: number,
     cycleHz: number,
     extra: Pick<SpeciesVisual, 'perch' | 'footing'> = {},
   ): SpeciesVisual => {
@@ -125,7 +124,6 @@ export function buildCatalogue(): Catalogue {
       cardSizeM,
       cell: cell(lods[0], 'top', cardSizeM),
       restCell: cell(lods[0], 'side-rest', cardSizeM),
-      restLiftM,
       sheen: 0,
       splashes: false,
       ...extra,
@@ -155,7 +153,6 @@ export function buildCatalogue(): Catalogue {
       cardSizeM,
       cell: side,
       restCell: side,
-      restLiftM: 0,
       sheen,
       ...extra,
     };
@@ -208,18 +205,18 @@ export function buildCatalogue(): Catalogue {
       { shape: [SEAL_LENGTH_M, 2.2, -1.0, 1], motion: [0.05, 0, 0.1, 0] },
       1.1,
       0.2,
-      { splashes: false, footing: { liftM: SEAL_LIES_M, spanM: 1.3 } },
+      { splashes: false, footing: { liftM: SEAL_LIES_M, spanM: 1.3, strideHz: 0 } },
     ),
     // Gull: deep, loose beats with a flexing hand. Shearwater: shallow, stiff beats between glides.
-    bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 0.035, 3.1),
-    bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 0.03, 4.2),
+    bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 3.1),
+    bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 4.2),
     // Shag: quick, shallow beats low over the water; it floats with its back awash.
-    bird('mediterranean-shag', SHAG, 1, birdParams(SHAG, 0.45, 0.15, 0.3, 0), -0.02, 5, {
+    bird('mediterranean-shag', SHAG, 1, birdParams(SHAG, 0.45, 0.15, 0.3, 0), 5, {
       perch: { pitchRad: 1.15, liftM: 0.3 },
     }),
     // Heron: slow, deep beats on arched wings.
-    bird('grey-heron', HERON, 1, birdParams(HERON, 0.5, 0.3, 0.5, 0.12), 0, 2.2, {
-      footing: { liftM: HERON_STANDS_M, spanM: 0 },
+    bird('grey-heron', HERON, 1, birdParams(HERON, 0.5, 0.3, 0.5, 0.12), 2.2, {
+      footing: { liftM: HERON_STANDS_M, spanM: 0, strideHz: 0.7 },
     }),
     {
       id: 'goat',
@@ -234,10 +231,9 @@ export function buildCatalogue(): Catalogue {
       cardSizeM: goatCard,
       cell: goatCell,
       restCell: goatCell,
-      restLiftM: 0,
       sheen: 0,
       splashes: false,
-      footing: { liftM: GOAT_STANDS_M, spanM: 0.57 },
+      footing: { liftM: GOAT_STANDS_M, spanM: 0.57, strideHz: 1.5 },
     },
   ];
   return { species, cells };
