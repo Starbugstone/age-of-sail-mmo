@@ -41,7 +41,8 @@ SWATCHES = {
     "umber": ("44392e", "655341", "fur"),
     "goat": ("6b5b4b", "8b7861", "fur"),
     "sock": ("39332e", "534939", "fur"),
-    "beard": ("796959", "a29279", "fur"),
+    "beard": ("292320", "554235", "fur"),
+    "tail": ("796959", "a29279", "fur"),
     "hoof": ("302e2a", "484139", "horn"),
     "ear": ("685447", "8b7361", "skin"),
     "leather": ("493527", "654b36", "skin"),
@@ -53,7 +54,7 @@ RECT = {
     "fin-whale": (0, 0, 1024, 160, "whaleback whaleside pleat fin milk lip eye"),
     "bottlenose-dolphin": (0, 160, 384, 192, "dorsal flank milk fin lip eye"),
     "monk-seal": (384, 160, 384, 192, "seal seal-light seal-dark muzzle horn eye"),
-    "goat": (768, 160, 256, 192, "goat umber sock beard horn hoof ear leather bell amber eye"),
+    "goat": (768, 160, 256, 192, "goat umber beard tail horn hoof ear leather bell amber eye"),
     "yellow-legged-gull": (0, 352, 256, 192, BIRD_SKIN),
     "scopolis-shearwater": (256, 352, 256, 192, "sepia cream ivory flight ochre ear horn eye lip"),
     "mediterranean-shag": (512, 352, 256, 192, "shag bronze quill gape horn jade eye lip"),
@@ -210,6 +211,35 @@ def coat(name, x, y, wash, wing):
     return np.clip(base + grain[:, :, None], 0, 1)
 
 
+def goat_hair(colour, patch, rng):
+    """Short tapered brush marks in the direction the hair grows, in double-resolution pixels."""
+    # The Y axis wraps around each section. Wrap strokes too, before extending the gutter.
+    skin = colour[8:-8, 8:-8]
+    h, w = skin.shape[:2]
+    count = {"pelt": 760, "goat": 72, "beard": 64}[patch]
+    for _ in range(count):
+        u, v = rng.random(2)
+        if patch == "pelt":
+            # Hair sweeps aft and down the sides, becoming shorter across the face.
+            length = rng.uniform(8, 25) * (1 - 0.55 * fade(0.62, 0.90, u))
+            dx = -length
+            dy = length * np.cos(2 * np.pi * v) * (0.25 + 0.88 * np.sin(np.pi * u) ** 2)
+        else:
+            # The leg and beard islands both run from root to tip along U.
+            dx = rng.uniform(6, 16)
+            dy = dx * (0.18 * np.sin(2 * np.pi * v) + rng.uniform(-0.15, 0.15))
+        x0, y0 = u * w, v * h
+        radius = rng.uniform(0.75, 2.0)
+        x = np.arange(max(0, int(x0 + min(dx, 0)) - 3), min(w, int(x0 + max(dx, 0)) + 4))
+        y = np.arange(int(y0 + min(dy, 0)) - 3, int(y0 + max(dy, 0)) + 4)
+        along = (x - x0) / dx
+        distance = y[:, None] - (y0 + along * dy)
+        taper = np.sin(np.pi * np.clip(along, 0, 1))
+        stroke = taper * np.exp(-((distance / (0.45 + radius * taper)) ** 2))
+        pigment = rng.uniform(-0.095, 0.105)
+        skin[(y % h)[:, None], x] += (pigment * stroke)[..., None]
+
+
 def paint(path):
     # Work in sRGB at double resolution; a box filter integrates four brush samples per final texel.
     pixels = np.full((2048, 2048, 3), 0.38, dtype=np.float32)
@@ -257,6 +287,13 @@ def paint(path):
             elif name == "goat" and patch == "goat":
                 # The thigh picks up the belly pigment, grading into a dark stocking below the knee.
                 colour = glaze(colour, "sock", fade(0.39, 0.73, x + 0.045 * np.cos(2 * np.pi * y)))
+                # Ochre guard hair over the front of the cannon, with umber flecks at the hock.
+                ridge = np.maximum(0, np.cos(2 * np.pi * y + 0.45))
+                colour = glaze(colour, "umber", 0.42 * ridge * np.exp(-(((x - 0.54) / 0.14) ** 2)))
+                colour += (0.036 * ridge**3 * np.exp(-(((x - 0.76) / 0.21) ** 2)))[..., None]
+            if name == "goat" and patch in ("pelt", "goat", "beard"):
+                goat_hair(colour, patch, rng)
+                colour = np.clip(colour, 0, 1)
             # Replicate the edge pigment through the entire seam gutter.
             colour[:8] = colour[8]
             colour[-8:] = colour[-9]

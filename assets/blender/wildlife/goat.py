@@ -97,17 +97,43 @@ def sculpt(m, pose):
             sides=8,
             across=(0, 0, 1),
         )
-    # Wedge-like beard with two unequal locks.
-    for side in (-1, 1):
+    # Locks share the underside of the jaw, then separate fore-to-aft as well as across it.
+    # Each tuple gives the root, the tip and the thickness of the lock.
+    locks = [
+        ((-0.017, 0.687, 0.540), (-0.028, 0.582, 0.492), 0.018),
+        ((0.011, 0.687, 0.544), (0.025, 0.559, 0.509), 0.022),
+        ((-0.006, 0.693, 0.559), (-0.013, 0.543, 0.529), 0.023),
+        ((0.017, 0.696, 0.568), (0.027, 0.571, 0.550), 0.017),
+        ((-0.012, 0.694, 0.576), (-0.024, 0.589, 0.562), 0.014),
+    ]
+    for root, tip, width in locks:
+        a, b = Vector(root), Vector(tip)
+        mid = a.lerp(b, 0.43)
+        end = a.lerp(b, 0.77)
+        mid.z -= 0.004
+        end.z -= 0.006
+        if pose == "graze":
+            # Hair hangs from the lowered chin. The longest ends brush back along the grass.
+            chin = head(a)
+            clearance = chin.y - 0.012
+            length = a.y - b.y
+
+            def drape(p):
+                down = a.y - p.y
+                t = clamp(down / length)
+                bend = max(0, length - clearance) * t * t
+                return chin + Vector((p.x - a.x, -down + bend, p.z - a.z - bend * 0.8))
+
+            m.deform = drape
         m.loft(
             [
-                (side * 0.013, 0.692, 0.565, 0.025, 0.028),
-                (side * 0.015, 0.641, 0.553, 0.021, 0.024),
-                (side * 0.014, 0.6, 0.539, 0.014, 0.017),
-                (side * 0.02, 0.557 + 0.01 * side, 0.527, 0.001, 0.002),
+                (*a, width, width),
+                (*mid, width * 0.82, width * 0.76),
+                (*end, width * 0.42, width * 0.36),
+                (*b, 0.001, 0.001),
             ],
             "beard",
-            sides=7,
+            sides=6,
         )
     m.weight = lambda p: (0, 0, 0, 0)
     m.deform = lambda p: p
@@ -118,7 +144,7 @@ def sculpt(m, pose):
             (0, 0.69, -0.47, 0.027, 0.039),
             (0, 0.708, -0.504, 0.006, 0.008),
         ],
-        "beard",
+        "tail",
         sides=8,
     )
     for side in (-1, 1):
@@ -126,14 +152,26 @@ def sculpt(m, pose):
             hip = 0.217 if fore == 1 else -0.30
             m.deform = lambda p: p
             m.weight = lambda p: (0, 0, clamp((0.46 - p.y) / 0.43), 0)
-            marks = [
-                (0.091, 0.390, 0.018 if fore == 1 else 0.032, 0.043 if fore == 1 else 0.050),
-                (0.103, 0.343, 0.009 if fore == 1 else 0.053, 0.035),
-                (0.106, 0.253, -0.014 if fore == 1 else -0.025, 0.030),
-                (0.106, 0.182, -0.006 if fore == 1 else -0.042, 0.021),
-                (0.108, 0.078, 0.001, 0.019),
-                (0.109, 0.043, 0.014, 0.018),
-            ]
+            # Fore cannon and pastern stay fine. The hind thigh tapers through the stifle
+            # to a fleshy gaskin; the hock sits just behind the line from hip to hoof.
+            if fore == 1:
+                marks = [
+                    (0.091, 0.390, 0.018, 0.043),
+                    (0.103, 0.343, 0.009, 0.035),
+                    (0.106, 0.253, -0.014, 0.030),
+                    (0.106, 0.182, -0.006, 0.021),
+                    (0.108, 0.078, 0.001, 0.019),
+                    (0.109, 0.043, 0.014, 0.018),
+                ]
+            else:
+                marks = [
+                    (0.089, 0.390, 0.021, 0.060),
+                    (0.101, 0.340, 0.026, 0.049),
+                    (0.103, 0.264, 0.002, 0.040),
+                    (0.106, 0.188, -0.016, 0.029),
+                    (0.108, 0.078, 0.001, 0.023),
+                    (0.109, 0.043, 0.014, 0.019),
+                ]
             top = len(m.vertices)
             m.loft(
                 [(side * x, y, hip + z, r, r * 1.10) for x, y, z, r in marks],

@@ -10,7 +10,7 @@ Astra authored the eight close meshes in Blender 5.2.0 LTS and the shared albedo
 | `mediterranean-shag.glb` | 1,496 | 290 / 96 | Forward crest, hooked bill, dark green plumage and bronze coverts. The perch has a separate S-neck and drooping wings. [Gould, The Birds of Europe](https://commons.wikimedia.org/wiki/File:GouldBirdsEuropeVBlack_Cormorant.jpg). |
 | `bottlenose-dolphin.glb` | 2,928 | 318 / 102 | Melon, short rostrum, countershading, recurved dorsal and a notched fluke. [Berridge, A Book of Whales, plate XVII](https://commons.wikimedia.org/wiki/File:A_book_of_whales_%28Plate_XVII%29_%286002557894%29.jpg). |
 | `monk-seal.glb` | 2,874 | 288 / 96 | Broad whisker pads, short foreflippers and paired webbed hind feet. In haul-out the belly flattens against the ledge. [The Monk Seal, Yale Center for British Art](https://commons.wikimedia.org/wiki/File:Anonymous_-_The_Monk_Seal-Monachus_monachus_-_B1977.14.5681_-_Yale_Center_for_British_Art.jpg). |
-| `goat.glb` | 2,812 | 318 / 92 | Small landrace, swept-back horns, split hooves, beard and a livestock bell. The Angora engraving informed the horns and beard. [Brehm, Life of Animals, 1896](https://commons.wikimedia.org/wiki/File:Brehm%27s_Life_of_animals_-_a_complete_natural_history_for_popular_home_instruction_and_for_the_use_of_schools._Mammalia_%281896%29_%2820225681100%29.jpg). |
+| `goat.glb` | 2,928 | 318 / 92 | Small landrace, swept-back horns, split hooves, beard and a livestock bell. The Angora engraving informed the horns and beard. [Brehm, Life of Animals, 1896](https://commons.wikimedia.org/wiki/File:Brehm%27s_Life_of_animals_-_a_complete_natural_history_for_popular_home_instruction_and_for_the_use_of_schools._Mammalia_%281896%29_%2820225681100%29.jpg). |
 | `grey-heron.glb` | 1,572 | 296 / 96 | Long tarsi and toes, gathered flight neck, nape streamers and spear bill. [Nozeman & Sepp, plate 289](https://commons.wikimedia.org/wiki/File:Nederlandsche_vogelen_%28KB%29_-_Ardea_cinerea_%28289pl%29.jpg). |
 | `scopolis-shearwater.glb` | 1,416 | 262 / 86 | Long bowed wing and pale underside. The Manx and sooty shearwaters in the plate informed the wing and body proportions. [Naumann, vol. XII, plate 4](https://commons.wikimedia.org/wiki/File:P_puffinus_griseus.jpg). |
 | `fin-whale.glb` | 6,368 | 318 / 102 | Long rostrum, low aft dorsal fin, throat pleats and a pale right lower jaw. [Physalus antiquorum, Common Fin-back Whale](https://commons.wikimedia.org/wiki/File:FMIB_34096_Physalus_antiquorum%2C_Gray_Common_Fin-back_Whale.jpeg). |
@@ -29,7 +29,7 @@ Append `-- --species yellow-legged-gull mediterranean-shag bottlenose-dolphin` t
 
 ### Albedo and waterline revision
 
-Astra repainted the shared atlas in Blender’s Python build using the original plate references above. The eight current GLBs and the PNG total 1,626,838 bytes. The goat uses 120 fewer triangles after joining its four thighs to the torso. Every other triangle count stayed the same.
+Astra repainted the shared atlas in Blender’s Python build using the original plate references above. At that revision the eight GLBs and the PNG totalled 1,626,838 bytes. The goat uses 120 fewer triangles after joining its four thighs to the torso. Every other triangle count stayed the same.
 
 At `6cf75e2` the X mirror and an extra triangle reversal exposed the inside of the models. The loader now retains the glTF indices through that mirror. A turntable comparison held pose, atlas, material and camera fixed while switching which side of the triangles was visible. The clearest signs were the shearwater’s underside showing through the upper wing and the goat’s far legs showing through its flank. The revised pigments were judged on the external surface at unit gain. The former sheen multiplier was 0.4; each painted mesh now uses its species’ native sheen.
 
@@ -47,6 +47,12 @@ At `6cf75e2` the X mirror and an extra triangle reversal exposed the inside of t
 All eight turntable comparisons used matched view angles and poses. The lab comparisons staged each species within the close band against the same water or terrain at 13:30 on High. The eight GLBs and atlas repeated byte-for-byte in an independent Blender 5.2.0 build.
 
 **Staged loading on Intel.** Three loads of the High fixture at 840 × 540 in Windows Edge 158.0.4370.61, Intel i7-10750H/UHD Graphics, ANGLE D3D11. Each load completed all 18 steps. The first navigation in a fresh browser context peaked at 18.7 ms and totalled 112.7 ms. The two subsequent navigations peaked at 9.2 and 9.1 ms, totalling 80.3 and 80.4 ms respectively. All three named `read yellow-legged-gull` as the longest step in `inspect().wildlife.adoption`. These are elapsed times inside the adoption steps; they exclude fetch, image decode and the rest of the frame.
+
+### Goat coat and gait refinement
+
+Astra reshaped the close goat in Blender 5.2.0 using the same project-original source and historical plate. Five overlapping dark locks give the beard a broken outline. In the grazing shape key the hair hangs from the lowered chin and bends back at the ground. The hind legs have a fuller thigh and lower leg. The fore-to-aft offset between the stifle and hock section centres fell from 9.5 cm to 4.2 cm. Short brush marks follow the coat around the flank and run down the legs into the dark stockings. Only the goat’s 256 × 192 atlas rectangle changed.
+
+The close mesh uses 2,928 of its 3,000 triangles, up from 2,812. The full and simplified meshes retain 318 and 92 triangles. Matched daylight views covered two phases of the walk and the grazing pose. All eight GLBs and the atlas reproduced byte-for-byte in an independent build.
 
 ### Close model cost
 
