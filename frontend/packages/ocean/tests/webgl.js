@@ -110,6 +110,7 @@ try {
             w.depthAt = () => expectedDepth;
             gl.uniform2f(loc('uv'), u, v);
             gl.uniform1f(loc('waveSeconds'), w.shaderTime(t));
+            gl.uniform2f(loc('swellOrigin'), w.swellOrigin.x, w.swellOrigin.y);
             gl.uniform4fv(loc('waveK'), w.shaderK);
             gl.uniform2f(loc('p'), x, z);
             gl.beginTransformFeedback(gl.POINTS);
@@ -225,6 +226,7 @@ try {
             gl.uniform2f(loc('uv'), 0.5 + x / 640, 0.5 + z / 640);
             gl.uniform2f(loc('p'), x, z);
             gl.uniform1f(loc('waveSeconds'), w.shaderTime(t));
+            gl.uniform2f(loc('swellOrigin'), w.swellOrigin.x, w.swellOrigin.y);
             gl.uniform4fv(loc('waveK'), w.shaderK);
             gl.beginTransformFeedback(gl.POINTS);
             gl.drawArrays(gl.POINTS, 0, 1);
@@ -289,8 +291,17 @@ try {
       await window.__aosLab.control.nextFrames(1);
       return document.querySelector('#renderCanvas').toDataURL('image/png');
     });
-  const before = await pixels();
-  assert.equal((await pixels()) === before, true, 'paused reference frame must settle before loss');
+  // The driver can finish another material after the first water draws. Use a
+  // settled full scene as the reference for the byte-for-byte restore check.
+  let before = await pixels();
+  let matches = 0;
+  const settleDeadline = Date.now() + RESTORE_TIMEOUT_MS;
+  while (matches < 3 && Date.now() < settleDeadline) {
+    const next = await pixels();
+    matches = next === before ? matches + 1 : 0;
+    before = next;
+  }
+  assert.equal(matches, 3, 'paused reference frame must settle before loss');
   await page.evaluate(async (restoreTimeoutMs) => {
     const canvas = document.querySelector('#renderCanvas');
     const extension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');

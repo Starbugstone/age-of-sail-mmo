@@ -279,6 +279,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         mat
           .setFloat('slopeHeadroom', waves.slopeHeadroom)
           .setFloat('amplitudeSum', waves.amplitudeSum)
+          .setVector2('swellOrigin', waves.swellOrigin)
           .setFloat('waveSeconds', waveSeconds);
       assist.update(ctx, air, assistMode, quality, 1 - optics.day, w);
 

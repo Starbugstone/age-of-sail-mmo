@@ -18,6 +18,37 @@ export const windElevation = (s: number, c: number, harmonic = 1) =>
   normalise * (s + harmonic * (peak * (s * s - 0.5) - lean * s * c));
 const windTangent = (s: number, c: number, harmonic: number) =>
   normalise * (c + harmonic * (2 * peak * s * c - lean * (c * c - s * s)));
+// Two broad crossing groups bend the four long swell fronts. Their analytic phase
+// gradients enter the same refraction and fold bounds as the bathymetric phase.
+const groupX = [0.029, -0.011] as const;
+const groupZ = [0.013, 0.023] as const;
+const groupFrequency = [0.055, 0.042] as const;
+const groupBendX = [12, 6] as const;
+const groupBendZ = [-8, 13] as const;
+const groups = [0, 1] as const;
+export class SwellSpread {
+  x = 0;
+  z = 0;
+  xx = 0;
+  xz = 0;
+  zx = 0;
+  zz = 0;
+  set(x: number, z: number, t: number) {
+    this.x = this.z = this.xx = this.xz = this.zx = this.zz = 0;
+    for (const i of groups) {
+      const phase = groupX[i] * x + groupZ[i] * z - groupFrequency[i] * t;
+      const sine = Math.sin(phase),
+        cosine = Math.cos(phase);
+      this.x += groupBendX[i] * sine;
+      this.z += groupBendZ[i] * sine;
+      this.xx += groupBendX[i] * cosine * groupX[i];
+      this.xz += groupBendX[i] * cosine * groupZ[i];
+      this.zx += groupBendZ[i] * cosine * groupX[i];
+      this.zz += groupBendZ[i] * cosine * groupZ[i];
+    }
+    return this;
+  }
+}
 export const WAVE_COUNT = definition.bands.length;
 // Two past crest passages, backtracked by the drift of spent foam at the surface.
 const foamLag = definition.bands.map(({ lengthM }) => {
@@ -32,6 +63,9 @@ export const waveGLSL = `
 uniform vec4 waveK[${WAVE_COUNT}];
 uniform vec3 waveA[${WAVE_COUNT}];
 uniform float waveSeconds, amplitudeSum, slopeHeadroom;
+uniform vec2 swellOrigin;
+const vec2 groupX=vec2(${groupX.join(',')}),groupZ=vec2(${groupZ.join(',')});
+const vec2 groupBendX=vec2(${groupBendX.map((v) => v.toFixed(1)).join(',')}),groupBendZ=vec2(${groupBendZ.map((v) => v.toFixed(1)).join(',')});
 ${phaseGLSL}
 ${gridGLSL}
 
@@ -39,6 +73,8 @@ const vec4 foamLag[${WAVE_COUNT}]=vec4[${WAVE_COUNT}](${foamLag.join(',')});
 void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec3 crests) {
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
+  vec2 groupPhase=groupX*p.x+groupZ*p.y+swellOrigin-vec2(${groupFrequency.join(',')})*waveSeconds;
+  vec2 groupSin=sin(groupPhase),groupCos=cos(groupPhase);
   float shoreBreak=0., missingVariance=0.; vec2 history=vec2(0.);
   vec4 phases,gx,gz;
   phaseGroup(p,0,phases,gx,gz);
@@ -48,10 +84,13 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
   for (int i=0; i<${WAVE_COUNT}; ++i) {
     vec4 k=waveK[i]; vec3 a=waveA[i];
     float k0=k.z*k.z/${definition.gravityMs2};
-    vec2 gradient=k.xy;
+    vec2 gradient=k.xy;float spread=0.;
     float localK=k0,scale=min(breaker,slopeHeadroom);
     if(i<4){
-      gradient+=vec2(gx[i],gz[i]);
+      vec2 bend=k.x*groupBendX+k.y*groupBendZ;
+      spread=dot(bend,groupSin);
+      vec2 d=bend*groupCos;
+      gradient+=vec2(gx[i]+dot(d,groupX),gz[i]+dot(d,groupZ));
       localK=length(gradient);
       scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
     }
@@ -62,7 +101,7 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     missingVariance+=.5*slope*slope*(1.-resolved*resolved);
     if(resolved<=0.)continue;
     a*=scale*resolved;
-    float theta=(i<4?phases[i%4]:0.)+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
+    float theta=(i<4?phases[i%4]+spread:0.)+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
     float y=s, tangent=c;
     if(i>=4){
       float harmonic=1.-smoothstep(${harmonicFade.join(',')},2.*edgePhase);
@@ -93,6 +132,8 @@ export class Spectrum implements WaveSampler {
   readonly k: number[] = [];
   readonly a: number[] = [];
   readonly shaderK: Float32Array;
+  readonly swellOrigin = { x: 0, y: 0 };
+  private readonly spread = new SwellSpread();
   readonly shaderA = new Float32Array(3 * WAVE_COUNT);
   slopeHeadroom = 1;
   constructor() {
@@ -114,6 +155,10 @@ export class Spectrum implements WaveSampler {
         (this.k[j + 3]! + this.k[j]! * this.footprint.x + this.k[j + 1]! * this.footprint.z - this.k[j + 2]! * origin) %
         TAU;
     }
+    this.swellOrigin.x =
+      (groupX[0] * this.footprint.x + groupZ[0] * this.footprint.z - groupFrequency[0] * origin) % TAU;
+    this.swellOrigin.y =
+      (groupX[1] * this.footprint.x + groupZ[1] * this.footprint.z - groupFrequency[1] * origin) % TAU;
     return timeSec - origin;
   }
 
@@ -225,6 +270,7 @@ export class Spectrum implements WaveSampler {
       const breaker = Math.min(gain, (0.33 * Math.max(0, depth)) / Math.max(0.00001, this.sum));
       this.field?.sample(px, pz, this.phases, this.gx, this.gz);
       const spacing = this.footprint.spacing(px, pz);
+      const bend = this.spread.set(px, pz, time);
       let rx = px - x,
         rz = pz - z,
         xx = 1,
@@ -238,8 +284,14 @@ export class Spectrum implements WaveSampler {
         const j = i * 4,
           kx = this.k[j]!,
           kz = this.k[j + 1]!;
-        const gx = kx + this.gx[i]!,
-          gz = kz + this.gz[i]!;
+        let gx = kx + this.gx[i]!,
+          gz = kz + this.gz[i]!,
+          spread = 0;
+        if (i < 4) {
+          spread = kx * bend.x + kz * bend.z;
+          gx += kx * bend.xx + kz * bend.zx;
+          gz += kx * bend.xz + kz * bend.zz;
+        }
         const amp = this.a[3 * i]!,
           ax = this.a[3 * i + 1]!,
           az = this.a[3 * i + 2]!;
@@ -250,7 +302,7 @@ export class Spectrum implements WaveSampler {
         if (edgePhase > fundamentalFade[0]) scale *= resolvedBand(edgePhase, fundamentalFade);
         if (scale === 0) continue;
         const harmonic = i >= 4 && 2 * edgePhase > harmonicFade[0] ? resolvedBand(2 * edgePhase, harmonicFade) : 1;
-        const theta = this.phases[i]! + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;
+        const theta = this.phases[i]! + spread + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;
         const cos = Math.cos(theta),
           sin = Math.sin(theta);
         const c = scale * cos,

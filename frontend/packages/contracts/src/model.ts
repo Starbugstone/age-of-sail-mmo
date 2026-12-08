@@ -89,6 +89,8 @@ export interface WaveSurfaceSample {
  * At each inverse iteration use the current frame’s local mesh spacing and projected
  * pixel footprint. The fine patches follow the focus hull and the camera. CPU and GPU
  * attenuate short waves continuously using the larger footprint at the query position.
+ * Filter the wind-wave fundamental and its second harmonic at their own frequencies.
+ * Both samplers include the long swell groups’ directional spread in phase and derivatives.
  * Queries are in rendered world coordinates: implementations resolve Gerstner horizontal
  * displacement (bounded inverse iteration) so the result is the surface at (x, z).
  */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { BuoyancyInput, EnvironmentState, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { MarineClimate } from './weather';
-import { Spectrum, WAVE_COUNT, windElevation } from './waves';
+import { Spectrum, SwellSpread, WAVE_COUNT, windElevation } from './waves';
 import { createBuoyancy } from './buoyancy';
 import { buildGrid, SurfaceFootprint } from './grid';
 import { solarDirection } from './sky';
@@ -10,12 +10,15 @@ import { Track } from './wake';
 
 const sea: EnvironmentState = { seaState: 'breeze', timeOfDayHours: 17, wind: { fromRad: 1.9, speedMs: 7 } };
 function forward(w: Spectrum, px: number, pz: number, t: number) {
+  const spread = new SwellSpread().set(px, pz, t);
   let x = px,
     z = pz,
     y = 0;
   for (let i = 0; i < WAVE_COUNT; i++) {
     const j = i * 4;
-    const theta = w.k[j]! * px + w.k[j + 1]! * pz - w.k[j + 2]! * t + w.k[j + 3]!;
+    const bentX = i < 4 ? px + spread.x : px;
+    const bentZ = i < 4 ? pz + spread.z : pz;
+    const theta = w.k[j]! * bentX + w.k[j + 1]! * bentZ - w.k[j + 2]! * t + w.k[j + 3]!;
     x += w.a[3 * i + 1]! * Math.cos(theta);
     z += w.a[3 * i + 2]! * Math.cos(theta);
     y += w.a[3 * i]! * (i < 4 ? Math.sin(theta) : windElevation(Math.sin(theta), Math.cos(theta)));

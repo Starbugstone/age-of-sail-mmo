@@ -11,6 +11,7 @@ export const surfaceUniforms = [
   'waveA',
   'slopeHeadroom',
   'waveSeconds',
+  'swellOrigin',
   'amplitudeSum',
   'phaseBounds',
   'shoreBounds',

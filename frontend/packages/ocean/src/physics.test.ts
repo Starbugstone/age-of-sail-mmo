@@ -1,4 +1,4 @@
-import { windElevation } from './waves';
+import { SwellSpread, windElevation } from './waves';
 import { draftAtCargoMass } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
 import type { BuoyancyInput, ShipVisualSpec, Vec3, WaveSampler, WorldQuery } from '@aos/contracts';
@@ -223,12 +223,15 @@ describe('stationary finite-depth waves', () => {
       for (const x of [-14, -0.001, 0.001, 4, 36])
         for (const z of [-32, -8, 8, 12, 30]) {
           atlas.sample(x, z, phases, gx, gz);
+          const bend = new SwellSpread().set(x, z, 1e6);
           const breaker = Math.min(shoaling(depth(x, z)), (0.39 * Math.max(0, depth(x, z))) / w.amplitudeSum);
           let worstCompression = 0;
           for (let i = 0; i < 12; i++) {
             const kx = w.k[4 * i]!,
               kz = w.k[4 * i + 1]!;
-            const k = Math.hypot(kx + gx[i]!, kz + gz[i]!);
+            const gradX = kx + gx[i]! + (i < 4 ? kx * bend.xx + kz * bend.zx : 0);
+            const gradZ = kz + gz[i]! + (i < 4 ? kx * bend.xz + kz * bend.zz : 0);
+            const k = Math.hypot(gradX, gradZ);
             const scale = Math.min(breaker, (w.slopeHeadroom * Math.hypot(kx, kz)) / Math.max(0.00001, k));
             worstCompression += Math.hypot(w.a[3 * i + 1]!, w.a[3 * i + 2]!) * scale * k;
           }
@@ -252,6 +255,7 @@ describe('stationary finite-depth waves', () => {
           gx = phases.slice(),
           gz = phases.slice();
         atlas.sample(50, 45, phases, gx, gz);
+        const bend = new SwellSpread().set(50, 45, t);
         let x = 50,
           z = 45,
           y = 0;
@@ -260,12 +264,20 @@ describe('stationary finite-depth waves', () => {
             kx = waves.k[j]!,
             kz = waves.k[j + 1]!,
             a = waves.a[3 * i]!;
+          const gradX = kx + gx[i]! + (i < 4 ? kx * bend.xx + kz * bend.zx : 0);
+          const gradZ = kz + gz[i]! + (i < 4 ? kx * bend.xz + kz * bend.zz : 0);
           const gain = Math.min(
             shoaling(depth),
             (0.33 * depth) / waves.amplitudeSum,
-            (waves.slopeHeadroom * Math.hypot(kx, kz)) / Math.max(0.00001, Math.hypot(kx + gx[i]!, kz + gz[i]!)),
+            (waves.slopeHeadroom * Math.hypot(kx, kz)) / Math.max(0.00001, Math.hypot(gradX, gradZ)),
           );
-          const phase = kx * 50 + kz * 45 + phases[i]! - waves.k[j + 2]! * t + waves.k[j + 3]!;
+          const phase =
+            kx * 50 +
+            kz * 45 +
+            (i < 4 ? kx * bend.x + kz * bend.z : 0) +
+            phases[i]! -
+            waves.k[j + 2]! * t +
+            waves.k[j + 3]!;
           x += gain * waves.a[3 * i + 1]! * Math.cos(phase);
           z += gain * waves.a[3 * i + 2]! * Math.cos(phase);
           y += gain * a * (i < 4 ? Math.sin(phase) : windElevation(Math.sin(phase), Math.cos(phase)));
