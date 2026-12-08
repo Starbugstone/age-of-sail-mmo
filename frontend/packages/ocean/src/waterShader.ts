@@ -22,10 +22,11 @@ ${horizonGLSL}
 ${shoreDepthGLSL}
 
 void main(){
-  vec2 local=gridPoint(position.xz), p=gridCentre+local;
+  vec3 vertex=gridVertex(position.xz);
+  vec2 local=vertex.xy, p=gridCentre+local;
   vec3 base=vec3(p.x,0.,p.y);
   vec4 clip=viewProjection*vec4(base,1.);
-  float spacing=gridSpacing(local);
+  float spacing=vertex.z;
   // Skip displacement outside the guarded frustum. Coarse triangles at the far
   // clip plane can still interpolate this vertex’s horizon colour into an edge pixel.
   float guard=(3.*max(spacing,2.)+2.*amplitudeSum+3.)
@@ -114,7 +115,8 @@ void main(){
   float rippleStrength=mix(.14,.20,clamp(gustMask,0.,1.))+.97*breeze+.22*gustMask;
   // Grazing pixels cover several facets. Average the long-wave face as that
   // footprint grows, while the filtered chop still turns the reflected light.
-  float unresolvedFace=smoothstep(.04,.40,sqrt(capFootprint));
+  float footprintWidth=sqrt(capFootprint);
+  float unresolvedFace=smoothstep(.04,.40,footprintWidth);
   vec3 waveN=normalize(mix(normal,vec3(0.,1.,0.),.90*unresolvedFace));
   vec3 N=normalize(waveN+vec3(faceSlope.x,0.,faceSlope.y)*rippleStrength);
   vec3 sun=mix(moonDir,sunDir,day);
@@ -152,7 +154,7 @@ void main(){
     vec3 disc=vec3(sun.x,max(sun.y,.11),sun.z);
     vec3 halfVector=normalize(view+disc);
     float nh=max(dot(N,halfVector),0.);
-    float grazingFootprint=smoothstep(.04,.8,max(length(capX),length(capY)));
+    float grazingFootprint=smoothstep(.04,.8,footprintWidth);
     float a2=.004+.005*windStrength+.008*gustMask+.019*smoothstep(60.,1400.,dist)
              +.006*(1.-breeze)*grazingFootprint+aa;
     float denom=1.-nh*nh+a2*nh*nh;
@@ -234,14 +236,19 @@ void main(){
   float coarseLace=mix(.63,1.20,smoothstep(.20,.79,chop.b));
   vec2 laceX=dFdx(laceUV),laceY=dFdy(laceUV);
   float footprint=max(dot(laceX,laceX),dot(laceY,laceY));
-  vec3 lace=vec3(.15,.16,.34);
-  if(footprint<.08 && (lip>.005 || wake.r>.01 || contact>.01 || oldFold>threshold-.035)) lace=mix(textureGrad(foamMap,laceUV,laceX,laceY).rgb,lace,smoothstep(.018,.08,footprint));
-  churn=(.24+.50*smoothstep(.27,.65,lace.b)+.34*lace.r+.21*lace.g)*coarseLace;
-  foam=lip*(.29+.48*smoothstep(.35,.68,swirl+.47*(lace.b-.5))+.28*lace.r+.16*lace.g)*coarseLace+whitecaps;
   #ifdef WATER_HIGH
   float residue=smoothstep(threshold-.035,threshold+.075,oldFold)*breaking;
-  foam+=residue*(1.-.6*lip)*(.18+.41*lace.r+.26*lace.g)
-      *smoothstep(.26,.66,swirl+.42*(lace.b-.5));
+  #else
+  float residue=0.;
+  #endif
+  if(lip>0. || wake.r>0. || contact>0. || residue>0.){
+    vec3 lace=vec3(.15,.16,.34);
+    if(footprint<.08 && (lip>.005 || wake.r>.01 || contact>.01 || oldFold>threshold-.035)) lace=mix(textureGrad(foamMap,laceUV,laceX,laceY).rgb,lace,smoothstep(.018,.08,footprint));
+    churn=(.24+.50*smoothstep(.27,.65,lace.b)+.34*lace.r+.21*lace.g)*coarseLace;
+    foam=lip*(.29+.48*smoothstep(.35,.68,swirl+.47*(lace.b-.5))+.28*lace.r+.16*lace.g)*coarseLace+whitecaps;
+    foam+=residue*(1.-.6*lip)*(.18+.41*lace.r+.26*lace.g)*smoothstep(.26,.66,swirl+.42*(lace.b-.5));
+  }
+  #ifdef WATER_HIGH
   // Torn windrows wander with the swell. Missing crests feed spindrift in the distance.
   float threads=smoothstep(.13,.64,longRipple.b)*smoothstep(.42,.68,swirl+.22*(family-.5));
   foam+=threads*(.12*smoothstep(.43,1.35,windStrength)*(.3+.7*shoulder)

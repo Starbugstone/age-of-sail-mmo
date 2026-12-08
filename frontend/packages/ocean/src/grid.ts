@@ -182,12 +182,18 @@ export const gridGLSL = `
 uniform vec2 gridCentre,eyeOffset,bridgeExtra;
 uniform vec4 gridLod;
 uniform float gridEdge;
-vec2 gridPoint(vec2 uv){
-  vec2 lo=min(eyeOffset,vec2(0.)), hi=max(eyeOffset,vec2(0.));
-  vec2 t=2.*min(clamp(uv,0.,1.),1.-clamp(uv,0.,1.));
-  vec2 base=.5*abs(eyeOffset)-.875*bridgeExtra;
+vec3 gridVertex(vec2 uv){
+  vec2 u=clamp(uv,0.,1.), outside=uv-u, t=2.*min(u,1.-u);
+  vec2 span=abs(eyeOffset), base=.5*span-.875*bridgeExtra;
   vec2 d=t*base+bridgeExtra*mix(2.*t*t,t-.125,step(.25,t));
-  return mix(lo+d,hi-d,step(.5,uv))+min(uv,0.)+max(uv-1.,0.);
+  vec2 p=mix(min(eyeOffset,vec2(0.))+d,max(eyeOffset,vec2(0.))-d,step(.5,uv))+outside;
+  // At a mesh vertex the derivative follows directly from t. The
+  // quadratic is only inverted below for arbitrary sample points.
+  vec2 outer=max(min(abs(outside)*gridLod.x,vec2(6.7+gridEdge)),(abs(outside)-440.)*.6);
+  vec2 inner=gridLod.y*(base+bridgeExtra*min(4.*t,1.));
+  vec2 edge=max(outer,inner);
+  float pixel=gridLod.z*length(vec3(p-eyeOffset,gridLod.w));
+  return vec3(p,gridEdge==0.?0.:max(max(gridEdge,pixel),max(edge.x,edge.y)));
 }
 float gridSpacing(vec2 p){
   if(gridEdge==0.)return 0.;

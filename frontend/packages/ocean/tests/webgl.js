@@ -48,8 +48,8 @@ try {
       precision highp float; uniform vec2 p, uv; uniform bool meshVertex; uniform sampler2D shoreMap; out vec3 position, normal; out float depth;
       ${shoreDepthGLSL}
       ${waveGLSL}
-      void main(){vec3 offset;float ridge;vec2 local=meshVertex?gridPoint(p):p;
-      depth=depthAt(meshVertex?.5+local/640.:uv);surface(local,depth,offset,normal,ridge);
+      void main(){vec3 offset,crests;vec3 vertex=meshVertex?gridVertex(p):vec3(p,gridSpacing(p));vec2 local=vertex.xy;
+      depth=depthAt(meshVertex?.5+local/640.:uv);surfaceBands(local,depth,vertex.z,offset,normal,crests);
       position=vec3(local.x,0.,local.y)+offset;gl_Position=vec4(0.,0.,0.,1.);}`,
       );
       attach(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(1.);}');
