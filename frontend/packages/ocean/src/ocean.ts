@@ -16,6 +16,7 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 import cloudHemisphereUrl from '../art/reflected-clouds.webp?url';
+import chopUrl from '../art/wind-chop.webp?url';
 import packetUrl from '../art/wind-packets.webp?url';
 import foamUrl from '../art/foam.webp?url';
 import detailUrl from '../art/water-detail.png?url';
@@ -63,6 +64,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'cloudTurn',
         'packetDrift',
         'shortDrift',
+        'chopDrift',
         'laceDrift',
         'patchContrast',
         'spumeStrength',
@@ -74,12 +76,14 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'breaking',
         'windStrength',
       ],
-      samplers: ['phaseMap', 'shoreMap', 'detailMap', 'foamMap', 'wakeMap', 'cloudHemisphere', 'packetMap'],
+      samplers: ['phaseMap', 'shoreMap', 'detailMap', 'foamMap', 'wakeMap', 'cloudHemisphere', 'packetMap', 'chopMap'],
     },
   );
   water.material = material;
   material.backFaceCulling = false;
   const detail = new Texture(detailUrl, scene);
+  const chop = new Texture(chopUrl, scene);
+  material.setTexture('chopMap', chop);
   const hemisphere = new Texture(cloudHemisphereUrl, scene),
     packets = new Texture(packetUrl, scene);
   hemisphere.wrapU = hemisphere.wrapV = Texture.CLAMP_ADDRESSMODE;
@@ -150,7 +154,10 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       .setDefine('WATER_MEDIUM', q === 'medium');
     for (const mat of surfaces) mat.setFloat('gridEdge', gridEdge(q));
 
-    detail.anisotropicFilteringLevel = foam.anisotropicFilteringLevel = q === 'low' ? 1 : 4;
+    chop.anisotropicFilteringLevel =
+      detail.anisotropicFilteringLevel =
+      foam.anisotropicFilteringLevel =
+        q === 'low' ? 1 : 4;
   }
   meshQuality(quality);
   return {
@@ -285,6 +292,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setVector2('patchOffset', wind.gustUV)
         .setVector2('cloudTurn', turn)
         .setVector2('packetDrift', wind.packetUV)
+        .setVector2('chopDrift', wind.chopUV)
         .setVector2('shortDrift', wind.shortUV)
         .setVector2('laceDrift', wind.laceUV)
         .setFloat('patchContrast', wind.contrast)
@@ -332,6 +340,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       water.dispose();
       material.dispose();
       detail.dispose();
+      chop.dispose();
       foam.dispose();
       hemisphere.dispose();
       packets.dispose();

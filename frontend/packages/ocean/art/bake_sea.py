@@ -42,3 +42,22 @@ v=np.clip(h-.5-h*np.arcsin(np.clip(elevation,0,1))*2/np.pi,0,h-1)
 u=(w*np.arctan2(dx,dz)/(2*np.pi)-.5)%w
 rgb=np.stack([map_coordinates(c,[v,u],order=1,mode='grid-wrap') for c in source.transpose(2,0,1)],axis=-1)
 Image.fromarray(np.uint8(rgb)).save(out/'reflected-clouds.webp',lossless=True)
+
+# A 19.7 m tile between the capillaries and long wave packets. The blue channel
+# carries a separate 6–10 m envelope for scraps of foam and disturbed water.
+size = 192
+freq = np.fft.fftfreq(size) * size
+kx, kz = np.meshgrid(freq, freq)
+radius = np.hypot(kx, kz)
+def periodic_field(envelope):
+    spectrum = np.fft.fft2(rng.normal(size=radius.shape)) * envelope
+    values = np.fft.ifft2(spectrum).real
+    return values / values.std()
+power = np.exp(-.5*((radius-4.1)/2.0)**2) * (radius >= 2) * (radius <= 9)
+chop = periodic_field(power * (.42 + .58*kx*kx/np.maximum(1.,radius*radius)))
+def chop_slope(axis):
+    slope = np.roll(chop,1,axis) - np.roll(chop,-1,axis)
+    return .5 + .21*slope/slope.std()
+envelope = periodic_field(np.exp(-.5*((radius-2.6)/.7)**2) * (radius >= 1))
+channels = np.stack((chop_slope(1),chop_slope(0),.5+.21*envelope),axis=-1)
+Image.fromarray(np.uint8(255*np.clip(channels,0,1))).save(out/'wind-chop.webp',lossless=True)

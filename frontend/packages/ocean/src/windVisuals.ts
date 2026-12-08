@@ -30,6 +30,7 @@ export class SurfaceWind {
   readonly gustUV = { x: 0, y: 0 };
   readonly packetUV = { x: 0, y: 0 };
   private packetTravel = 0;
+  readonly chopUV = { x: 0, y: 0 };
   readonly shortUV = { x: 0, y: 0 };
   readonly laceUV = { x: 0, y: 0 };
   readonly hatchOffset = { x: 0, y: 0 };
@@ -55,6 +56,8 @@ export class SurfaceWind {
     this.packetUV.x = -(this.packetTravel / 154) % 1;
     this.gustUV.x = (a * 0.00062) % 1;
     this.gustUV.y = (b * 0.00195) % 1;
+    this.chopUV.x = ((0.79 * a - 0.49 * b) / 19.7) % 1;
+    this.chopUV.y = ((0.49 * a + 0.79 * b) / 19.7) % 1;
     this.shortUV.x = ((0.74 * a - 0.66 * b) * 0.029) % 1;
     this.shortUV.y = ((0.38 * a + 0.91 * b) * 0.029) % 1;
     this.laceUV.x = (a * 0.055 * 0.58) % 1;

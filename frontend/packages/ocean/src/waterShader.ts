@@ -70,7 +70,7 @@ void main(){
 
 export const waterFragment = `precision highp float;
 uniform float amplitudeSum,surfPhase,breaking,visibility,windStrength,patchContrast,spumeStrength;
-uniform vec2 windTo,shortDrift,laceDrift;
+uniform vec2 windTo,shortDrift,chopDrift,laceDrift;
 uniform vec3 cameraPosition;
 uniform vec4 wakeBounds;
 uniform sampler2D wakeMap,detailMap,foamMap;
@@ -80,7 +80,7 @@ varying vec3 hazeColor,field,bodyColor;
 
 uniform vec3 sunDir,moonDir;
 uniform float day,dusk,overcast,cloudOffset,cover;
-uniform sampler2D cloudHemisphere,packetMap;
+uniform sampler2D cloudHemisphere,packetMap,chopMap;
 uniform vec2 cloudTurn,packetDrift;
 uniform vec4 hullPoses[${CONTACT_HULLS}];
 uniform vec3 hullSizes[${CONTACT_HULLS}];
@@ -99,12 +99,20 @@ void main(){
   vec2 warped=oceanUV+(field.rg-.5)*3.;
   mat2 turn=mat2(.8,.6,-.6,.8);
   vec3 longRipple=texture2D(packetMap,oceanUV/154.+packetDrift+(field.rg-.5)*.24).rgb;
+  mat2 crossTurn=mat2(.92,.392,-.392,.92);
+  vec2 chopUV=crossTurn*warped/19.7+chopDrift+(longRipple.rg-.5)*.24;
+  vec3 chop=texture2D(chopMap,chopUV).rgb;
+  vec2 capUV=turn*warped/3.3+shortDrift;
+  vec2 capX=dFdx(capUV),capY=dFdy(capUV);
+  float capFootprint=max(dot(capX,capX),dot(capY,capY));
   vec3 smallRipple=vec3(.5);
-  if(dist<180.) smallRipple=texture2D(detailMap,turn*warped*.12+shortDrift).rgb;
-  float fine=1.-smoothstep(20.,115.,dist);
-  vec2 slope=(longRipple.rg-.5)*(.46+.16*breaking)+((smallRipple.rg-.5)*turn)*(.39*fine);
+  if(capFootprint<.10) smallRipple=mix(textureGrad(detailMap,capUV,capX,capY).rgb,vec3(.5),smoothstep(.015,.10,capFootprint));
+  vec2 slope=(longRipple.rg-.5)*(.41+.13*breaking)
+             +((chop.rg-.5)*crossTurn)*(.89+.14*breaking)+((smallRipple.rg-.5)*turn)*.31;
   vec2 faceSlope=windTo*slope.x+across*slope.y;
-  vec3 N=normalize(normal+vec3(faceSlope.x,0.,faceSlope.y)*(.035+.99*smoothstep(.15,1.35,windStrength)+.30*gustMask));
+  float breeze=smoothstep(.12,1.06,windStrength);
+  float rippleStrength=mix(.14,.20,clamp(gustMask,0.,1.))+.97*breeze+.22*gustMask;
+  vec3 N=normalize(normal+vec3(faceSlope.x,0.,faceSlope.y)*rippleStrength);
   vec3 sun=mix(moonDir,sunDir,day);
 
   float facing=clamp(dot(N,view),0.,1.);
@@ -113,7 +121,7 @@ void main(){
   float shoulder=smoothstep(-.30,.42,surfacePos.y/max(.12,amplitudeSum));
   float sunVisible=1.-smoothstep(.40,.93,overcast);
   vec3 deep=bodyColor;
-  vec3 mirror=reflect(-view,normalize(mix(normal,N,.46)));
+  vec3 mirror=reflect(-view,normalize(mix(normal,N,.71)));
   float elevation=clamp(mirror.y,0.,1.);
   vec3 zenith=mix(vec3(.032,.065,.13),mix(vec3(.14,.36,.62),vec3(.39,.28,.40),dusk),day);
   vec3 reflected=mix(hazeColor,zenith,smoothstep(.0,.56,elevation))*(1.-.35*overcast);
@@ -139,7 +147,9 @@ void main(){
     vec3 disc=vec3(sun.x,max(sun.y,.11),sun.z);
     vec3 halfVector=normalize(view+disc);
     float nh=max(dot(N,halfVector),0.);
-    float a2=.004+.005*windStrength+.008*gustMask+.019*smoothstep(60.,1400.,dist)+aa;
+    float grazingFootprint=smoothstep(.04,.8,max(length(capX),length(capY)));
+    float a2=.004+.005*windStrength+.008*gustMask+.019*smoothstep(60.,1400.,dist)
+             +.006*(1.-breeze)*grazingFootprint+aa;
     float denom=1.-nh*nh+a2*nh*nh;
     float glitter=.048*a2/(denom*denom+.000016);
     vec3 gleam=mix(vec3(.61,.76,1.),mix(vec3(1.,.98,.83),vec3(1.,.53,.145),dusk),day);
