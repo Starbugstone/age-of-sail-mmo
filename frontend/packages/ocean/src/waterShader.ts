@@ -100,7 +100,7 @@ void main(){
   mat2 turn=mat2(.8,.6,-.6,.8);
   vec3 longRipple=texture2D(packetMap,oceanUV/154.+packetDrift+(field.rg-.5)*.24).rgb;
   mat2 crossTurn=mat2(.92,.392,-.392,.92);
-  vec2 chopUV=crossTurn*warped/19.7+chopDrift+(longRipple.rg-.5)*.24;
+  vec2 chopUV=crossTurn*warped/19.7+chopDrift+(longRipple.rg-.5)*.54;
   vec4 chop=texture2D(chopMap,chopUV);
   vec2 capUV=turn*warped/3.3+shortDrift;
   vec2 capX=dFdx(capUV),capY=dFdy(capUV);
@@ -112,16 +112,21 @@ void main(){
   vec2 faceSlope=windTo*slope.x+across*slope.y;
   float breeze=smoothstep(.12,1.06,windStrength);
   float rippleStrength=mix(.14,.20,clamp(gustMask,0.,1.))+.97*breeze+.22*gustMask;
-  vec3 N=normalize(normal+vec3(faceSlope.x,0.,faceSlope.y)*rippleStrength);
+  // Grazing pixels cover several facets. Average the long-wave face as that
+  // footprint grows, while the filtered chop still turns the reflected light.
+  float unresolvedFace=smoothstep(.04,.40,sqrt(capFootprint));
+  vec3 waveN=normalize(mix(normal,vec3(0.,1.,0.),.90*unresolvedFace));
+  vec3 N=normalize(waveN+vec3(faceSlope.x,0.,faceSlope.y)*rippleStrength);
   vec3 sun=mix(moonDir,sunDir,day);
 
-  float facing=clamp(dot(N,view),0.,1.);
+  float nv=dot(N,view);
+  float facing=clamp(.5*(nv+sqrt(nv*nv+(.01+.07*breeze)*unresolvedFace)),0.,1.);
   float fresnel=.028+.79*pow(1.-facing,5.);
   float depth=seabedDepth+surfacePos.y;
   float shoulder=smoothstep(-.30,.42,surfacePos.y/max(.12,amplitudeSum));
   float sunVisible=1.-smoothstep(.40,.93,overcast);
   vec3 deep=bodyColor;
-  vec3 mirror=reflect(-view,normalize(mix(normal,N,.71)));
+  vec3 mirror=reflect(-view,normalize(mix(waveN,N,.71)));
   float elevation=clamp(mirror.y,0.,1.);
   vec3 zenith=mix(vec3(.032,.065,.13),mix(vec3(.14,.36,.62),vec3(.39,.28,.40),dusk),day);
   vec3 reflected=mix(hazeColor,zenith,smoothstep(.0,.56,elevation))*(1.-.35*overcast);
@@ -169,7 +174,7 @@ void main(){
   float strands=smoothstep(.41,.70,chop.a);
   float whitecaps=unresolved*smoothstep(.10,.74,breaking)*crestPatch*(.13+.47*holes+.21*strands);
   // Short, wind-aligned flecks spread beside active breakers as the wind tears them off.
-  whitecaps+=unresolved*spumeStrength*strands*(.045+.25*crestPatch)*smoothstep(.20,.64,longRipple.r);
+  whitecaps+=unresolved*spumeStrength*strands*(.26+.30*crestPatch)*smoothstep(.25,.68,.67*longRipple.r+.33*chop.b);
   vec2 wakeUV=(surfacePos.xz-wakeBounds.xy)*wakeBounds.zw;
   vec2 wake=vec2(0.);
   float contact=0.;
