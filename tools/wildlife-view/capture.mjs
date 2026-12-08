@@ -688,15 +688,12 @@ if (mode === 'draws') {
         .find((n) => n.includes('@babylonjs_core_Engines_engine.js'));
       const { Engine } = await import(url);
       const meshes = Engine.LastCreatedScene.meshes.filter((m) => m.name.startsWith('wildlife'));
-      // Babylon resets its draw-call counter each frame only when a SceneInstrumentation exists.
-      // The lab has none, so frameStats().window.drawCalls is a running total since the engine was
-      // made, and the calls in one frame are the difference between two readings.
-      const FRAMES = 4;
+      // The lab resets Babylon's draw-call counter before each frame (lab.ts), so after a frame
+      // frameStats().window.drawCalls is that frame's count.
       const perFrame = async (mask) => {
         for (const m of meshes) m.layerMask = mask;
-        const before = control.frameStats().window.drawCalls;
-        await control.nextFrames(FRAMES);
-        return (control.frameStats().window.drawCalls - before) / FRAMES;
+        await control.nextFrames(3);
+        return control.frameStats().window.drawCalls;
       };
       const shown = [],
         hidden = [];
