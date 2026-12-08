@@ -113,8 +113,8 @@ try {
     await writeFile(output + '/' + name + '.png', png);
     return png;
   }
-  // Exclude the ship, horizon and HUD. Compare paused frames at the same simulation time.
-  async function changedWaterPixels(before, after) {
+  // Compare paused frames at the same simulation time, including the air above the horizon.
+  async function changedTrailPixels(before, after) {
     return page.evaluate(
       async (pair) => {
         const canvas = document.createElement('canvas');
@@ -130,16 +130,18 @@ try {
             return ctx.getImageData(0, 0, image.width, image.height).data;
           }),
         );
-        let changed = 0;
-        for (let y = Math.ceil(canvas.height * 0.48); y < canvas.height; y++) {
+        let centre = 0;
+        let periphery = 0;
+        for (let y = 0; y < canvas.height; y++) {
           for (let x = 0; x < canvas.width; x++) {
-            if (x > canvas.width * 0.33 && x < canvas.width * 0.67) continue;
             const i = 4 * (y * canvas.width + x);
-            if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) >= 8)
-              changed++;
+            if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) < 8)
+              continue;
+            if (Math.abs(x / canvas.width - 0.5) <= 0.053 && Math.abs(y / canvas.height - 0.5) <= 0.08) centre++;
+            else periphery++;
           }
         }
-        return changed;
+        return { centre, periphery };
       },
       [before.toString('base64'), after.toString('base64')],
     );
@@ -163,15 +165,14 @@ try {
   assert.equal((await oneDraw({ gust: 1 })).instances, first.instances, 'the extra slots fade with the gust');
 
   const presets = {};
-  for (const quality of ['low', 'medium', 'high']) {
+  const instanceBudgets = { low: [12, 15], medium: [16, 20], high: [22, 28] };
+  for (const [quality, budget] of Object.entries(instanceBudgets)) {
     const steady = await oneDraw({ quality, gust: 1 });
     const peak = await oneDraw({ quality, gust: 1.2 });
     presets[quality] = { steady, peak };
-    assert.ok(peak.instances > steady.instances && peak.instances <= 55);
-    assert.ok(peak.triangles <= 3100, 'longer ribbons stay within the pool budget');
+    assert.deepEqual([steady.instances, peak.instances], budget, `${quality} steady and gust draw budgets`);
+    assert.ok(peak.triangles <= 1568, 'gusts stay within the smaller pool budget');
   }
-  assert.ok(presets.low.steady.instances < presets.medium.steady.instances);
-  assert.ok(presets.medium.steady.instances < presets.high.steady.instances);
   const night = await oneDraw({ quality: 'medium', gust: 1, hour: 1, sea: 'storm' });
   assert.equal(night.dark, 1);
   assert.ok(night.rain > 0.8);
@@ -187,8 +188,9 @@ try {
   await toggle();
   assert.deepEqual(await readDraws(), [], 'dismissal stops the draw');
   const off = await screenshot('off');
-  const animatedPixels = await changedWaterPixels(animated, off);
-  assert.ok(animatedPixels > 100 && animatedPixels < 15_000, 'animated trails change only part of the paused scene');
+  const animatedPixels = await changedTrailPixels(animated, off);
+  assert.equal(animatedPixels.centre, 0, 'animated trails leave the camera sightline clear');
+  assert.ok(animatedPixels.periphery > 100 && animatedPixels.periphery < 15_000, 'animated trails show at the sides');
 
   url.searchParams.set('reducedMotion', '1');
   await visit();
@@ -201,8 +203,9 @@ try {
   const still = await screenshot('static');
   await toggle();
   const staticOff = await screenshot('static-off');
-  const staticPixels = await changedWaterPixels(still, staticOff);
-  assert.ok(staticPixels > 100 && staticPixels < 15_000, 'static trails change only part of the paused scene');
+  const staticPixels = await changedTrailPixels(still, staticOff);
+  assert.equal(staticPixels.centre, 0, 'static trails leave the camera sightline clear');
+  assert.ok(staticPixels.periphery > 100 && staticPixels.periphery < 15_000, 'static trails show at the sides');
   assert.deepEqual(errors, []);
   const gpu = await page.evaluate(() => window.__aosLab.control.profile().gpu);
   const report = {
@@ -213,14 +216,14 @@ try {
     afterOneSecond: moved,
     gust,
     static: fixed,
-    changedWaterPixels: { animated: animatedPixels, static: staticPixels },
+    changedTrailPixels: { animated: animatedPixels, static: staticPixels },
   };
   await writeFile(output + '/draws.json', JSON.stringify(report, null, 2));
   console.log('Wind trails: first voyage, dismissal, speed, gust, quality, weather and static render checks passed.', {
     instances: Object.fromEntries(
       Object.entries(presets).map(([name, p]) => [name, [p.steady.instances, p.peak.instances]]),
     ),
-    changedWaterPixels: report.changedWaterPixels,
+    changedTrailPixels: report.changedTrailPixels,
   });
 } finally {
   await browser.close();

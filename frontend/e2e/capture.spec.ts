@@ -143,10 +143,39 @@ test('capture far-zoom wind lines at 30 knots and close and medium breeze trails
     return Buffer.from(data, 'base64');
   }
   const views = [
-    { name: 'far', zoom: 1, windFromDeg: 300, windKn: 30, minimumDifference: 0.08 },
-    { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, minimumDifference: 0.16 },
-    { name: 'close', zoom: 0, windFromDeg: 115, windKn: 13, minimumDifference: 0.16 },
+    { name: 'far', zoom: 1, windFromDeg: 300, windKn: 30, minimumPixels: 75 },
+    { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, minimumPixels: 180 },
+    { name: 'close', zoom: 0, windFromDeg: 115, windKn: 13, minimumPixels: 180 },
   ];
+  async function trailCoverage(on: Buffer, off: Buffer): Promise<number> {
+    return page.evaluate(
+      async (frames) => {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+        async function pixels(frame: string): Promise<Uint8ClampedArray> {
+          const img = new Image();
+          img.src = `data:image/png;base64,${frame}`;
+          await img.decode();
+          canvas.width = img.width;
+          canvas.height = img.height;
+          ctx.drawImage(img, 0, 0);
+          return ctx.getImageData(0, 0, img.width, img.height).data;
+        }
+        const [a, b] = await Promise.all([pixels(frames[0]), pixels(frames[1])]);
+        let changed = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          const contrast = Math.max(
+            Math.abs(a[i]! - b[i]!),
+            Math.abs(a[i + 1]! - b[i + 1]!),
+            Math.abs(a[i + 2]! - b[i + 2]!),
+          );
+          if (contrast >= 24) changed++;
+        }
+        return changed;
+      },
+      [on.toString('base64'), off.toString('base64')] as const,
+    );
+  }
   async function toggleTrails() {
     await lab(page, 'showHud', true);
     await page.getByRole('button', { name: /Help/ }).click();
@@ -161,9 +190,10 @@ test('capture far-zoom wind lines at 30 knots and close and medium breeze trails
     await writeFile(path.join(OUT, `wind-lines-${view.name}.png`), frame);
     // Keep the wave field at this camera and wind setting for both sides of the comparison.
     await toggleTrails();
-    const difference = await imageDifference(page, frame, await captureWater());
-    expect(difference, `${view.name} zoom shows the trails`).toBeGreaterThan(view.minimumDifference);
-    expect(difference, `${view.name} zoom changes only part of the frame`).toBeLessThan(3);
+    // Measure contrasting pixels at capture resolution so thin distant trails count.
+    const coverage = await trailCoverage(frame, await captureWater());
+    expect(coverage, `${view.name} zoom shows the trails`).toBeGreaterThan(view.minimumPixels);
+    expect(coverage, `${view.name} zoom leaves most of the view clear`).toBeLessThan(15_000);
     if (index < views.length - 1) await toggleTrails();
   }
 });
