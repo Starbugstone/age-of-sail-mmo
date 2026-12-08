@@ -18,14 +18,14 @@ import {
   type FrameContext,
   type QualityPreset,
 } from '@aos/contracts';
-import { POSE_STATES, POSE_STRIDE, type PoseBatch, type PoseState } from '../pose';
+import { POSE_STATES, POSE_STRIDE, REST_SURFACE, type PoseBatch, type PoseState } from '../pose';
 import { ANIM_KIND, POSE_KIND, REST_KIND, WildlifeMotionPlugin } from './animation';
 import { DrawPlan, LEVEL_IMPOSTOR, levelFor, type SampleBudget } from './budget';
 import { ATLAS_COLUMNS, ATLAS_ROWS, CELL_PX, cardGeometry, paintAtlas } from './impostors';
 import type { ModelData } from './model';
-import { BURST_BLOW, BURST_SPLASH, SprayPool } from './spray';
+import { BURST_BLOW, BURST_SPLASH, BURST_SPOUT, SprayPool } from './spray';
 import { writePoseMatrix } from './transform';
-import { buildCatalogue, type SpeciesVisual } from './visuals';
+import { buildCatalogue, type Blow, type SpeciesVisual } from './visuals';
 
 const state = (name: PoseState): number => POSE_STATES.indexOf(name);
 const SWIM = state('swim'),
@@ -34,13 +34,21 @@ const SWIM = state('swim'),
   DIVE = state('dive'),
   FLY = state('fly'),
   GLIDE = state('glide'),
-  PLUNGE = state('plunge');
+  PLUNGE = state('plunge'),
+  REST = state('rest'),
+  WALK = state('walk'),
+  GRAZE = state('graze');
 
 /** More candidates than any preset draws, so the cap chooses among them rather than by arrival. */
 const CANDIDATES = 1024;
 /** Swimmers farther than this from the camera raise no spray. */
 const SPRAY_RANGE_M = 450;
 const HALF_PI = Math.PI / 2;
+/** Whales too far to draw whose blow still shows: x, y, z, heading, slot offset each. */
+const FAR_BLOWS = 8;
+/** An animal on a slope leans with it this far and no farther, radians. */
+const MAX_LEAN_RAD = 0.6;
+const fract = (x: number): number => x - Math.floor(x);
 
 /** Each animal's place in its wing or tail cycle, from the slot alone, so a flock is never in step. */
 const OFFSET = Float32Array.from({ length: 64 }, (_, i) => (Math.imul(i + 3, 0x85ebca6b) >>> 0) / 2 ** 32);
@@ -81,6 +89,7 @@ class Batch {
     p0: number,
     p1: number,
     p2: number,
+    p3: number,
   ): void {
     const i = this.count++;
     writePoseMatrix(this.matrices, i * 16, x, y, z, heading, pitch, roll, scale);
@@ -88,6 +97,7 @@ class Batch {
     this.poses[q] = p0;
     this.poses[q + 1] = p1;
     this.poses[q + 2] = p2;
+    this.poses[q + 3] = p3;
   }
 
   /** Returns 1 when the batch draws this frame. */
@@ -139,6 +149,7 @@ export class WildlifeRenderer {
   private readonly materials: StandardMaterial[] = [];
   private readonly atlas: RawTexture;
   private readonly index = new Map<string, number>();
+  private readonly farBlows = new Float32Array(FAR_BLOWS * 5);
 
   constructor(
     private readonly scene: Scene,
@@ -152,10 +163,10 @@ export class WildlifeRenderer {
       this.index.set(visual.id, s);
       const material = new StandardMaterial(`wildlife ${visual.id}`, scene);
       material.specularColor = Color3.Black();
-      new WildlifeMotionPlugin(material, visual.kind, visual.params).sheen = visual.sheen;
+      new WildlifeMotionPlugin(material, visual.motion, visual.params).sheen = visual.sheen;
       this.materials.push(material);
       visual.lods.forEach((model, level) => {
-        const mesh = modelMesh(scene, `wildlife ${visual.id} ${level}`, model, visual.kind === 'bird');
+        const mesh = modelMesh(scene, `wildlife ${visual.id} ${level}`, model, visual.motion !== 'swimmer');
         mesh.material = material;
         this.batches.push(new Batch(mesh, MAX_WILDLIFE_ANIMALS));
       });
@@ -205,19 +216,25 @@ export class WildlifeRenderer {
    * `surfaceAt` is the wave sampler at the frame's time; every call is paid for from `samples`.
    * Wing beats and tail strokes run on the renderer's own clocks from `ctx.timeSec`, so motion only
    * says which state an animal is in. Reduced motion halves those rates and lowers the beat.
+   *
+   * `groundAt` is the terrain height. With it, an animal drawn as a mesh that stands, walks or lies
+   * on land is set on the ground under its own feet and leans with the slope. Without it the pose's
+   * height is taken as the ground and the animal stands level.
    */
   draw(
     ctx: FrameContext,
     sources: readonly PoseBatch[],
     samples: SampleBudget,
     surfaceAt: (x: number, z: number) => number,
+    groundAt?: (x: number, z: number) => number,
   ): void {
     const { plan, budget, species, stats } = this;
     const eye = ctx.camera.globalPosition;
     const reduced = !!ctx.reducedMotion;
     plan.reset();
     stats.unknown = 0;
-    let sprayWanted = false;
+    let sprayWanted = false,
+      far = 0;
     for (let s = 0; s < sources.length; s++) {
       const source = sources[s]!;
       const count = Math.min(source.count, source.capacity);
@@ -233,9 +250,22 @@ export class WildlifeRenderer {
         const k = i * POSE_STRIDE;
         const distance = Math.hypot(data[k]! - eye.x, data[k + 1]! - eye.y, data[k + 2]! - eye.z);
         const level = levelFor(budget, visual.kind, distance);
-        if (level < 0) continue;
+        const blow = visual.blow;
+        if (level < 0) {
+          // A whale beyond the last level is not drawn, but its blow is what a lookout sees.
+          if (blow && distance < blow.rangeM && far < FAR_BLOWS) {
+            const f = far++ * 5;
+            this.farBlows[f] = data[k]!;
+            this.farBlows[f + 1] = data[k + 1]!;
+            this.farBlows[f + 2] = data[k + 2]!;
+            this.farBlows[f + 3] = data[k + 3]!;
+            this.farBlows[f + 4] = v * 64 + ((i + s * 17) & 63);
+            sprayWanted = true;
+          }
+          continue;
+        }
         plan.add(v, s, i, distance, visual.priority, level);
-        if (visual.kind === 'swimmer' && distance < SPRAY_RANGE_M) sprayWanted = true;
+        if (blow ? distance < blow.rangeM : visual.splashes && distance < SPRAY_RANGE_M) sprayWanted = true;
       }
     }
     plan.resolve(budget, sprayWanted);
@@ -250,7 +280,8 @@ export class WildlifeRenderer {
       const v = plan.species[c]!;
       const visual = species[v]!;
       const slot = plan.slot[c]!;
-      const data = sources[plan.source[c]!]!.data;
+      const source = sources[plan.source[c]!]!;
+      const data = source.data;
       const k = slot * POSE_STRIDE;
       const x = data[k]!,
         y = data[k + 1]!,
@@ -263,18 +294,73 @@ export class WildlifeRenderer {
       const own = (slot + plan.source[c]! * 17) & 63;
       const size = SIZE[own]!;
       const level = plan.level[c]!;
-      // Animation inputs: cycle, amount, and fold (birds) or arch (swimmers).
+      const { motion, footing, blow } = visual;
+      const fx = Math.sin(heading),
+        fz = Math.cos(heading);
+      // Animation inputs: cycle, amount, fold (birds), arch (swimmers) or graze (walkers), and a
+      // wading bird's stride. `height` and `tilt` are the pose's, changed only for an animal on the
+      // ground, a bird on a rock and a whale's surfacing.
       let cycle = ctx.timeSec * visual.cycleHz * pace + OFFSET[own]!,
         amount = 0,
-        blend = 0;
-      if (visual.kind === 'bird') {
+        blend = 0,
+        stride = 0,
+        height = y,
+        tilt = pitch,
+        grounded = false,
+        breath = -1;
+      const flying = motion === 'bird' && (pose === FLY || pose === GLIDE || pose === PLUNGE);
+      if (motion === 'bird') {
         if (pose === FLY) amount = reduced ? 0.6 : 1;
         else if (pose === GLIDE) {
           // Wings held: only a slow trim remains.
           cycle = ctx.timeSec * 0.35 * pace + OFFSET[own]!;
           amount = 0.07;
         } else if (pose === PLUNGE) blend = 0.45 + 0.35 * phase;
-        else blend = 1;
+        else {
+          blend = 1;
+          grounded = footing !== undefined;
+          if (pose === WALK && footing) {
+            cycle = ctx.timeSec * footing.strideHz * pace + OFFSET[own]!;
+            stride = 1;
+          } else if (visual.perch && source.restSurface[slot] === REST_SURFACE.perched) {
+            // Upright on the rock with the wings held out to dry, each bird's a little higher or
+            // lower. A quarter cycle holds the neck in its perched pose and the wings still.
+            blend = visual.perch.fold;
+            cycle = 0.25;
+            amount = 0.6 * (OFFSET[own]! - 0.5);
+            stride = 1;
+            height += visual.perch.liftM * size;
+            tilt += visual.perch.pitchRad;
+          }
+        }
+      } else if (motion === 'walker') {
+        grounded = true;
+        if (pose === WALK) {
+          amount = 1;
+          if (footing) cycle = ctx.timeSec * footing.strideHz * pace + OFFSET[own]!;
+        } else if (pose === GRAZE) {
+          // Muzzle down, working at the grass; the head comes up to look about a few seconds in twenty.
+          const look = fract(ctx.timeSec / 19 + OFFSET[own]!);
+          blend = 1 - Math.min(1, 1.5 * Math.max(0, Math.sin((Math.PI * look) / 0.2)) * (look < 0.2 ? 1 : 0));
+          cycle = ctx.timeSec * 0.45 * pace + OFFSET[own]!;
+        }
+      } else if (blow && (pose === SWIM || pose === SURFACE)) {
+        // A whale travels with its back just under, and comes up to blow on its own clock unless
+        // motion times the surfacing. It rises level, blows, then rolls its back over and down.
+        const turn = fract(ctx.timeSec / blow.periodSec + OFFSET[own]!) * (blow.periodSec / blow.surfaceSec);
+        breath = pose === SURFACE ? phase : turn < 1 ? turn : -1;
+        amount = 0.6;
+        height -= blow.cruiseM * size;
+        if (breath >= 0) {
+          height += blow.riseM * size * Math.sin(Math.PI * breath);
+          blend = breath > 0.35 ? Math.sin((Math.PI * (breath - 0.35)) / 0.65) : 0;
+          tilt += 0.05 * Math.cos(Math.PI * breath);
+        }
+      } else if (footing && pose === REST) {
+        // Hauled out: lying along the rock, and now and then lifting head and hind flippers off it.
+        grounded = true;
+        const look = fract(ctx.timeSec / 23 + OFFSET[own]!);
+        blend = -0.3 - (look < 0.25 ? 0.9 * Math.sin((Math.PI * look) / 0.25) : 0);
       } else if (pose === SWIM) amount = 1;
       else if (pose === SURFACE) {
         amount = 0.5;
@@ -288,26 +374,44 @@ export class WildlifeRenderer {
       } else amount = 0.12;
       cycle -= Math.floor(cycle);
 
-      if (level === LEVEL_IMPOSTOR) {
-        const card = visual.cardSizeM * size;
-        if (visual.kind === 'bird' && blend < 1) {
-          const beat = visual.params.motion;
-          const bend = amount * (beat[3] + beat[0] * Math.sin(2 * Math.PI * cycle)) + 0.06;
-          this.impostors.add(x, y, z, heading, pitch, roll, card, bend, visual.cell, 0);
-        } else {
-          // A side view stands in the vertical plane through the heading.
-          const cell = visual.kind === 'bird' ? visual.restCell : visual.cell;
-          this.impostors.add(x, y, z, heading, pitch, -HALF_PI, card, 0, cell, 0);
+      if (grounded && footing) {
+        let ground = y;
+        if (groundAt && level !== LEVEL_IMPOSTOR) {
+          const half = 0.5 * footing.spanM * size;
+          if (half > 0) {
+            const fore = groundAt(x + fx * half, z + fz * half),
+              aft = groundAt(x - fx * half, z - fz * half);
+            ground = 0.5 * (fore + aft);
+            tilt = Math.max(-MAX_LEAN_RAD, Math.min(MAX_LEAN_RAD, Math.atan2(fore - aft, 2 * half)));
+          } else ground = groundAt(x, z);
         }
-      } else {
-        this.batches[v * 2 + level]!.add(x, y, z, heading, pitch, roll, size, cycle, amount, blend);
+        height = ground + (footing.liftM * size) / Math.cos(tilt);
       }
 
-      if (visual.kind !== 'swimmer' || !plan.sprayAllowed || plan.distance[c]! > SPRAY_RANGE_M) continue;
-      const fx = Math.sin(heading),
-        fz = Math.cos(heading);
+      if (level === LEVEL_IMPOSTOR) {
+        const card = visual.cardSizeM * size;
+        if (flying) {
+          const beat = visual.params.motion;
+          const bend = amount * (beat[3] + beat[0] * Math.sin(2 * Math.PI * cycle)) + 0.06;
+          this.impostors.add(x, height, z, heading, tilt, roll, card, bend, visual.cell, 0, 0);
+        } else {
+          // A side view stands in the vertical plane through the heading.
+          const cell = motion === 'bird' ? visual.restCell : visual.cell;
+          this.impostors.add(x, height, z, heading, tilt, -HALF_PI, card, 0, cell, 0, 0);
+        }
+      } else {
+        this.batches[v * 2 + level]!.add(x, height, z, heading, tilt, roll, size, cycle, amount, blend, stride);
+      }
+
+      if (!plan.sprayAllowed) continue;
       const length = visual.lengthM * size;
       const seed = slot + plan.source[c]! * 31;
+      if (blow) {
+        if (breath >= 0)
+          this.spout(blow, x, y, z, fx, fz, size, breath, seed + Math.floor(ctx.timeSec / blow.periodSec));
+        continue;
+      }
+      if (!visual.splashes || plan.distance[c]! > SPRAY_RANGE_M) continue;
       if (pose === SURFACE) {
         // The breath as the blowhole clears, just behind the melon.
         if (phase > 0.28 && phase < 0.78) {
@@ -350,20 +454,70 @@ export class WildlifeRenderer {
       }
     }
 
+    // The plan allows spray only beside an animal it drew. A blow on the horizon stands alone.
+    const sprayOn = plan.sprayAllowed || (far > 0 && plan.kept === 0 && budget.drawCalls >= 1);
+    if (sprayOn) {
+      for (let n = 0; n < far; n++) {
+        const f = n * 5;
+        const tag = this.farBlows[f + 4]!;
+        const own = tag & 63;
+        const blow = species[tag >> 6]!.blow!;
+        const turn = fract(ctx.timeSec / blow.periodSec + OFFSET[own]!) * (blow.periodSec / blow.surfaceSec);
+        if (turn >= 1) continue;
+        const heading = this.farBlows[f + 3]!;
+        this.spout(
+          blow,
+          this.farBlows[f]!,
+          this.farBlows[f + 1]!,
+          this.farBlows[f + 2]!,
+          Math.sin(heading),
+          Math.cos(heading),
+          SIZE[own]!,
+          turn,
+          own + Math.floor(ctx.timeSec / blow.periodSec),
+        );
+      }
+    }
+
     let draws = 0;
     for (let b = 0; b < this.batches.length; b++) draws += this.batches[b]!.apply();
-    if (this.impostors.count > 0) {
-      const engine = this.scene.getEngine();
-      const pixelAngle = (2 * Math.tan(ctx.camera.fov / 2)) / Math.max(1, engine.getRenderHeight());
-      this.impostorPlugin.setView(eye.x, eye.y, eye.z, pixelAngle);
-    }
+    const pixelAngle = (2 * Math.tan(ctx.camera.fov / 2)) / Math.max(1, this.scene.getEngine().getRenderHeight());
+    if (this.impostors.count > 0) this.impostorPlugin.setView(eye.x, eye.y, eye.z, pixelAngle);
     draws += this.impostors.apply();
-    if (this.spray.apply(this.scene, eye, this.light(), plan.sprayAllowed)) draws++;
+    if (this.spray.apply(this.scene, eye, this.light(), sprayOn, pixelAngle)) draws++;
     stats.animals = plan.kept;
     stats.impostors = this.impostors.count;
-    stats.bursts = plan.sprayAllowed ? this.spray.count : 0;
+    stats.bursts = sprayOn ? this.spray.count : 0;
     stats.culled = plan.count - plan.kept + plan.overflow;
     stats.drawCalls = draws;
+  }
+
+  /**
+   * The blow stands for about a third of a surfacing, from just after the head clears. `y` is the
+   * pose's height, which motion keeps at the waterline for a whale.
+   */
+  private spout(
+    blow: Blow,
+    x: number,
+    y: number,
+    z: number,
+    fx: number,
+    fz: number,
+    size: number,
+    breath: number,
+    seed: number,
+  ): void {
+    const ahead = blow.aheadM * size;
+    this.spray.add(
+      x + fx * ahead,
+      y + 0.2,
+      z + fz * ahead,
+      (breath - 0.2) / 0.36,
+      blow.radiusM * size,
+      blow.heightM * size,
+      BURST_SPOUT,
+      seed & 255,
+    );
   }
 
   /** Spray brightness from the scene's sky light, like the bow spray's day and dark levels. */

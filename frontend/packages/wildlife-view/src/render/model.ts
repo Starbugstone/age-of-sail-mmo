@@ -1,6 +1,6 @@
 /**
  * Procedural animal geometry. Models are built in code (no skeleton, no file to download): a lofted
- * body plus thin sheets for wings and fins, coloured per vertex. Axes match the ships: metres,
+ * body, tubes for necks, legs and horns, and thin sheets for wings and fins, coloured per vertex. Axes match the ships: metres,
  * +z towards the bill or beak, +x to the animal's right, +y up.
  */
 
@@ -28,6 +28,16 @@ export interface Section {
   readonly bottom: number;
   /** Height of the widest line of the section. */
   readonly cy: number;
+}
+
+export type Point = readonly [number, number, number];
+
+/** One point on a tube's centre line, with the tube's radius there. */
+export interface TubePoint {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly r: number;
 }
 
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -119,6 +129,7 @@ export class ModelBuilder {
     sides: number,
     colour: (s: Section, up: number, side: number) => Rgb,
     anim: (s: Section) => readonly [number, number, number, number] = () => [0, 0, 0, 0],
+    rest?: (x: number, y: number, z: number) => Point,
   ): void {
     const rings: number[][] = [];
     for (const s of sections) {
@@ -128,7 +139,9 @@ export class ModelBuilder {
         const angle = (j / sides) * Math.PI * 2;
         const side = count === 1 ? 0 : Math.sin(angle),
           up = count === 1 ? 0 : Math.cos(angle);
-        ring.push(this.vertex(s.rx * side, s.cy + (up > 0 ? s.top : s.bottom) * up, s.z, colour(s, up, side), anim(s)));
+        const x = s.rx * side,
+          y = s.cy + (up > 0 ? s.top : s.bottom) * up;
+        ring.push(this.vertex(x, y, s.z, colour(s, up, side), anim(s), rest?.(x, y, s.z)));
       }
       rings.push(ring);
     }
@@ -155,6 +168,132 @@ export class ModelBuilder {
     const last = rings[rings.length - 1]!;
     // A flat end (a tail fan) is closed with a fan; its normal faces aft.
     for (let j = 1; j + 1 < last.length; j++) this.tri(last[0]!, last[j]!, last[j + 1]!, 0, 0, -1);
+  }
+
+  /**
+   * A tapering tube along `path`: a neck, a leg, a horn. A radius of zero closes it in a point.
+   * `restPath` is the same tube in the second pose, point for point. `colour` gets the path index
+   * and `up`, 1 on the side that faces up on a level tube (forward on one that hangs down).
+   */
+  tube(
+    path: readonly TubePoint[],
+    sides: number,
+    colour: (index: number, up: number) => Rgb,
+    anim: (index: number) => readonly [number, number, number, number] = () => [0, 0, 0, 0],
+    restPath?: readonly TubePoint[],
+    /**
+     * A third pose, reached from the two others mixed at `mix`: each vertex's step to it replaces
+     * the last two animation weights (z: metres along z, w: metres up). The tube stays in its plane.
+     */
+    third?: { readonly path: readonly TubePoint[]; readonly mix: number },
+  ): void {
+    const ringAt = (points: readonly TubePoint[], i: number, j: number): Point => {
+      const here = points[i]!,
+        before = points[Math.max(0, i - 1)]!,
+        after = points[Math.min(points.length - 1, i + 1)]!;
+      // The ring lies across the path. A tube stays in its own vertical plane or leans sideways, so
+      // "across" is the model's x axis turned to stay square to the path.
+      let tx = after.x - before.x,
+        ty = after.y - before.y,
+        tz = after.z - before.z;
+      const length = Math.hypot(tx, ty, tz) || 1;
+      tx /= length;
+      ty /= length;
+      tz /= length;
+      let sx = 1 - tx * tx,
+        sy = -tx * ty,
+        sz = -tx * tz;
+      const sl = Math.hypot(sx, sy, sz) || 1;
+      sx /= sl;
+      sy /= sl;
+      sz /= sl;
+      const ux = ty * sz - tz * sy,
+        uy = tz * sx - tx * sz,
+        uz = tx * sy - ty * sx;
+      const angle = (j / sides) * Math.PI * 2;
+      const c = Math.cos(angle) * here.r,
+        d = Math.sin(angle) * here.r;
+      return [here.x + d * sx + c * ux, here.y + d * sy + c * uy, here.z + d * sz + c * uz];
+    };
+    const rings: number[][] = [];
+    path.forEach((point, i) => {
+      const ring: number[] = [];
+      const count = point.r <= 0 ? 1 : sides;
+      for (let j = 0; j < count; j++) {
+        const at = ringAt(path, i, j);
+        const up = count === 1 ? 0 : Math.cos((j / sides) * Math.PI * 2);
+        const rest = restPath && ringAt(restPath, i, j);
+        let weights = anim(i);
+        if (third) {
+          const to = ringAt(third.path, i, j),
+            from = rest ?? at;
+          weights = [
+            weights[0],
+            weights[1],
+            to[2] - (at[2] + (from[2] - at[2]) * third.mix),
+            to[1] - (at[1] + (from[1] - at[1]) * third.mix),
+          ];
+        }
+        ring.push(this.vertex(at[0], at[1], at[2], colour(i, up), weights, rest));
+      }
+      rings.push(ring);
+    });
+    const p = this.p;
+    for (let i = 0; i + 1 < rings.length; i++) {
+      const a0 = rings[i]!,
+        b0 = rings[i + 1]!;
+      const mx = (path[i]!.x + path[i + 1]!.x) / 2,
+        my = (path[i]!.y + path[i + 1]!.y) / 2,
+        mz = (path[i]!.z + path[i + 1]!.z) / 2;
+      for (let j = 0; j < sides; j++) {
+        const k = (j + 1) % sides;
+        const a = a0[j % a0.length]!,
+          b = a0[k % a0.length]!,
+          c = b0[k % b0.length]!,
+          d = b0[j % b0.length]!;
+        const ox = (p[a * 3]! + p[b * 3]! + p[c * 3]! + p[d * 3]!) / 4 - mx,
+          oy = (p[a * 3 + 1]! + p[b * 3 + 1]! + p[c * 3 + 1]! + p[d * 3 + 1]!) / 4 - my,
+          oz = (p[a * 3 + 2]! + p[b * 3 + 2]! + p[c * 3 + 2]! + p[d * 3 + 2]!) / 4 - mz;
+        if (a !== b) this.tri(a, b, c, ox, oy, oz);
+        if (c !== d) this.tri(a, c, d, ox, oy, oz);
+      }
+    }
+    // Open ends are closed flat, facing away from the tube.
+    for (const [ring, inner] of [
+      [rings[0]!, 1],
+      [rings[rings.length - 1]!, rings.length - 2],
+    ] as const) {
+      if (ring.length < 3) continue;
+      const end = ring === rings[0] ? 0 : path.length - 1;
+      const ox = path[end]!.x - path[inner]!.x,
+        oy = path[end]!.y - path[inner]!.y,
+        oz = path[end]!.z - path[inner]!.z;
+      for (let j = 1; j + 1 < ring.length; j++) this.tri(ring[0]!, ring[j]!, ring[j + 1]!, ox, oy, oz);
+    }
+  }
+
+  /**
+   * A thin sheet: an ear, a flipper, a fin. `outline` is in the sheet's own plane and is drawn on
+   * both faces, `thickness` apart along the normal at each point (zero at a knife edge).
+   */
+  sheet(
+    outline: readonly Point[],
+    triangles: readonly (readonly [number, number, number])[],
+    normal: Point,
+    thickness: readonly number[],
+    colour: Rgb,
+    anim: (point: Point) => readonly [number, number, number, number] = () => [0, 0, 0, 0],
+    rest?: (point: Point) => Point,
+  ): void {
+    for (const face of [1, -1]) {
+      const ids = outline.map((q, i) => {
+        const t = face * thickness[i]!;
+        const at: Point = [q[0] + normal[0] * t, q[1] + normal[1] * t, q[2] + normal[2] * t];
+        return this.vertex(at[0], at[1], at[2], colour, anim(q), rest?.(at));
+      });
+      for (const t of triangles)
+        this.tri(ids[t[0]]!, ids[t[1]]!, ids[t[2]]!, face * normal[0], face * normal[1], face * normal[2]);
+    }
   }
 
   build(): ModelData {

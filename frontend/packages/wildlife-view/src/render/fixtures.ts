@@ -11,8 +11,14 @@
  * The stage is laid out for a ship that has sailed about 30 m past it (the capture tool's ten
  * seconds under way): the rafts are then close along her port side.
  *
- * Near groups (30 animals) are for looking at. Far groups (about 260 more) exist to exceed every
- * preset's animal cap, so the lab shows the budget choosing.
+ * Shore life (shags, herons, goats, a seal) needs land. The fixture looks for the nearest shore within
+ * `SHORE_SEARCH_M` of the ship once, and sets the animals out from that point: shags on the first
+ * rock above the water and on the water off it, herons in the shallows, goats up the slope, a seal
+ * on a low ledge and another swimming off it. With no shore in reach, or no world to ask, they are
+ * left out. The whales keep to the stage.
+ *
+ * Near groups (55 animals with a shore) are for looking at. Far groups (about 260 more) exist to
+ * exceed every preset's animal cap, so the lab shows the budget choosing.
  */
 import { wildlifeMotionSamples, type FrameContext } from '@aos/contracts';
 import {
@@ -29,6 +35,7 @@ import { SampleBudget } from './budget';
 
 const REANCHOR_M = 400;
 const TAU = Math.PI * 2;
+const HALF_PI = Math.PI / 2;
 const fract = (x: number): number => x - Math.floor(x);
 const id = (name: PoseState): number => POSE_STATES.indexOf(name);
 const SWIM = id('swim'),
@@ -38,19 +45,55 @@ const SWIM = id('swim'),
   FLY = id('fly'),
   GLIDE = id('glide'),
   PLUNGE = id('plunge'),
-  REST = id('rest');
+  REST = id('rest'),
+  WALK = id('walk'),
+  GRAZE = id('graze');
 
 /** Extra height for a skimming bird the wave-sample budget could not cover. */
 const UNSAMPLED_CLIMB_M = 3.5;
 const REDUCED_CLEARANCE_M = 15;
 
-export type FixtureOptions = Pick<WildlifeMotionOptions, 'sampler' | 'quality' | 'ship'>;
+/** How far from the ship the fixture looks for a shore, and the step it looks in. */
+const SHORE_SEARCH_M = 2500;
+const SHORE_STEP_M = 50;
+/** Shore places found once per shore: four shag rocks, two heron shallows, the seal's ledge, nine goats. */
+const SPOT_SHAG = 0,
+  SPOT_HERON = 4,
+  SPOT_SEAL = 6,
+  SPOT_GOAT = 7,
+  GOATS = 9,
+  SPOTS = SPOT_GOAT + GOATS;
+/** Speeds that match the strides the shaders draw, so feet do not slide: metres a second. */
+const GOAT_WALK_MS = 0.6;
+const HERON_WADE_MS = 0.28;
+
+export type FixtureOptions = Pick<WildlifeMotionOptions, 'sampler' | 'quality' | 'ship'> &
+  Partial<Pick<WildlifeMotionOptions, 'world'>>;
 
 export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
   const shearwaters = createPoseBatch('scopolis-shearwater', 200);
   const gulls = createPoseBatch('yellow-legged-gull', 100);
   const dolphins = createPoseBatch('bottlenose-dolphin', 16);
-  const batches = [dolphins, gulls, shearwaters];
+  const whales = createPoseBatch('fin-whale', 2);
+  const seals = createPoseBatch('monk-seal', 2);
+  const shags = createPoseBatch('mediterranean-shag', 12);
+  const herons = createPoseBatch('grey-heron', 4);
+  const goats = createPoseBatch('goat', 12);
+  const batches = [dolphins, whales, seals, gulls, shearwaters, shags, herons, goats];
+  const elevationAt = options.world ? options.world.elevationAt.bind(options.world) : undefined;
+  /** x, z and ground height of each shore place. */
+  const spots = new Float32Array(SPOTS * 3);
+  let shore = false,
+    searched = false,
+    searchX = 0,
+    searchZ = 0,
+    shoreX = 0,
+    shoreZ = 0,
+    // Unit vectors at the shore: inland (uphill), and along it with the land on the left.
+    inX = 0,
+    inZ = 1,
+    alongX = 1,
+    alongZ = 0;
   let quality = options.quality;
   const samples = new SampleBudget(wildlifeMotionSamples(quality));
   let anchored = false,
@@ -75,6 +118,40 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
     return options.sampler.heightAt?.(x, z, time) ?? options.sampler.sample(x, z, time).height;
   };
 
+  /** Writes one animal at a world position; `support` is what a resting bird rests on. */
+  const place = (
+    batch: PoseBatch,
+    x: number,
+    z: number,
+    y: number,
+    bearing: number,
+    pitch: number,
+    roll: number,
+    phase: number,
+    state: number,
+    support: number,
+  ): void => {
+    if (batch.count >= batch.capacity) return;
+    // Every placement has a fixed number, so the same birds are left out on every frame.
+    const number = wing++;
+    if (thin && (state === FLY || state === GLIDE || state === PLUNGE)) {
+      if ((number & 1) === 1 || Math.hypot(x - eyeX, z - eyeZ) < REDUCED_CLEARANCE_M) return;
+    }
+    const slot = batch.count++;
+    batch.restSurface[slot] = support;
+    const k = slot * POSE_STRIDE;
+    const d = batch.data;
+    d[k] = x;
+    d[k + 1] = y;
+    d[k + 2] = z;
+    d[k + 3] = bearing;
+    d[k + 4] = pitch;
+    d[k + 5] = roll;
+    d[k + 6] = fract(phase);
+    d[k + 7] = state;
+  };
+
+  /** Writes one animal `a` metres ahead and `b` to starboard of the current origin. */
   const put = (
     batch: PoseBatch,
     a: number,
@@ -85,27 +162,83 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
     roll: number,
     phase: number,
     state: number,
-  ): void => {
-    if (batch.count >= batch.capacity) return;
-    const x = ox + a * sin + b * cos,
-      z = oz + a * cos - b * sin;
-    // Every placement has a fixed number, so the same birds are left out on every frame.
-    const number = wing++;
-    if (thin && (state === FLY || state === GLIDE || state === PLUNGE)) {
-      if ((number & 1) === 1 || Math.hypot(x - eyeX, z - eyeZ) < REDUCED_CLEARANCE_M) return;
+  ): void =>
+    place(
+      batch,
+      ox + a * sin + b * cos,
+      oz + a * cos - b * sin,
+      y,
+      heading + turn,
+      pitch,
+      roll,
+      phase,
+      state,
+      state === REST && (batch === gulls || batch === shearwaters) ? REST_SURFACE.floating : REST_SURFACE.none,
+    );
+
+  /**
+   * Finds the nearest shore in sixteen directions from a point and sets out the shore places.
+   * A few thousand terrain lookups, once per shore and never per frame.
+   */
+  const findShore = (fromX: number, fromZ: number): boolean => {
+    if (!elevationAt) return false;
+    let nearest = Infinity;
+    for (let i = 0; i < 16; i++) {
+      const ux = Math.sin((i * TAU) / 16),
+        uz = Math.cos((i * TAU) / 16);
+      for (let d = SHORE_STEP_M; d <= SHORE_SEARCH_M && d < nearest; d += SHORE_STEP_M) {
+        if (elevationAt(fromX + ux * d, fromZ + uz * d) < 0.5) continue;
+        // Close in on the waterline between the last wet step and this dry one.
+        let wet = d - SHORE_STEP_M,
+          dry = d;
+        for (let n = 0; n < 8; n++) {
+          const mid = 0.5 * (wet + dry);
+          if (elevationAt(fromX + ux * mid, fromZ + uz * mid) >= 0) dry = mid;
+          else wet = mid;
+        }
+        nearest = dry;
+        shoreX = fromX + ux * dry;
+        shoreZ = fromZ + uz * dry;
+        inX = ux;
+        inZ = uz;
+        break;
+      }
     }
-    const slot = batch.count++;
-    batch.restSurface[slot] = state === REST && batch !== dolphins ? REST_SURFACE.floating : REST_SURFACE.none;
-    const k = slot * POSE_STRIDE;
-    const d = batch.data;
-    d[k] = x;
-    d[k + 1] = y;
-    d[k + 2] = z;
-    d[k + 3] = heading + turn;
-    d[k + 4] = pitch;
-    d[k + 5] = roll;
-    d[k + 6] = fract(phase);
-    d[k + 7] = state;
+    if (nearest === Infinity) return false;
+    // Uphill at the waterline is the way inland; the search direction may cross the shore at a slant.
+    const gx = elevationAt(shoreX + 4, shoreZ) - elevationAt(shoreX - 4, shoreZ),
+      gz = elevationAt(shoreX, shoreZ + 4) - elevationAt(shoreX, shoreZ - 4);
+    const steep = Math.hypot(gx, gz);
+    if (steep > 1e-3) {
+      inX = gx / steep;
+      inZ = gz / steep;
+    }
+    alongX = inZ;
+    alongZ = -inX;
+    /** Walks inland from 40 m off the shore to the first ground at `target` metres, or the highest found. */
+    const settle = (spot: number, along: number, target: number): void => {
+      const bx = shoreX + alongX * along,
+        bz = shoreZ + alongZ * along;
+      let best = -Infinity;
+      for (let d = -40; d <= 200; d += 1.5) {
+        const x = bx + inX * d,
+          z = bz + inZ * d;
+        const e = elevationAt(x, z);
+        if (e <= best) continue;
+        best = e;
+        spots[spot * 3] = x;
+        spots[spot * 3 + 1] = z;
+        spots[spot * 3 + 2] = e;
+        if (e >= target) break;
+      }
+    };
+    for (let i = 0; i < 4; i++) settle(SPOT_SHAG + i, -7 + i * 2.6, 0.7 + ((i * 5) % 3) * 0.35);
+    settle(SPOT_HERON, 24, -0.12);
+    settle(SPOT_HERON + 1, 38, -0.2);
+    settle(SPOT_SEAL, -26, 0.7);
+    for (let i = 0; i < GOATS; i++)
+      settle(SPOT_GOAT + i, 62 + (i % 5) * 7.5 + Math.floor(i / 5) * 3, 11 + ((i * 7) % 9) * 3.2);
+    return true;
   };
 
   /** A bird that drops from a glide, hits the water, sits, and climbs away: one loop of `period` s. */
@@ -187,13 +320,199 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
       oz = stageZ;
       put(dolphins, 25, -17, surface(25, -17, 0) - 0.13, 0.3, 0.03, 0, time * 0.2, REST);
 
+      // --- Shore: found once, and looked for again only when the ship has left it far behind.
+      const fromShore = Math.hypot(ship.pos.x - shoreX, ship.pos.z - shoreZ);
+      if (
+        elevationAt &&
+        (shore
+          ? fromShore > SHORE_SEARCH_M + REANCHOR_M
+          : !searched || Math.hypot(ship.pos.x - searchX, ship.pos.z - searchZ) > REANCHOR_M)
+      ) {
+        searched = true;
+        searchX = ship.pos.x;
+        searchZ = ship.pos.z;
+        shore = findShore(searchX, searchZ);
+      }
+      // The swimming seal circles twenty metres off its ledge; the shags float off their rocks.
+      const sealTurn = TAU * (time / 44);
+      const sealX = shoreX - 26 * alongX - 22 * inX + 7 * Math.sin(sealTurn),
+        sealZ = shoreZ - 26 * alongZ - 22 * inZ + 7 * Math.cos(sealTurn);
+      const shagX = shoreX - 3 * alongX - 14 * inX,
+        shagZ = shoreZ - 3 * alongZ - 14 * inZ;
+      const wave = (x: number, z: number, fallback: number): number =>
+        samples.take()
+          ? (options.sampler.heightAt?.(x, z, time) ?? options.sampler.sample(x, z, time).height)
+          : fallback;
+
       // Wave samples go to the animals whose error would show first: swimmers, then birds sitting on
       // the water, then the skimming flock. On Low a raft shares its centre's sample.
+      const sealTop = shore ? wave(sealX, sealZ, 0) : 0;
+      // --- Fin whales: one passing a cable off the port side, one near the horizon whose blow is
+      // all that shows. They travel straight and level; the renderer times the surfacing.
+      const passage = fract(time / 400) * 400;
+      for (let i = 0; i < 2; i++) {
+        const a = i === 0 ? -260 + 2.6 * passage : 2300 + 2.6 * passage,
+          b = i === 0 ? -230 : -1500;
+        const x = ox + a * sin + b * cos,
+          z = oz + a * cos - b * sin;
+        if (elevationAt && elevationAt(x, z) > -8) continue;
+        place(whales, x, z, (i === 0 ? wave(x, z, 0) : 0) - 0.12, heading, 0, 0, time / 9, SWIM, REST_SURFACE.none);
+      }
       const raftTop = surface(17, -14, 0),
         gullTop = surface(29, -15, 0),
+        shagTop = shore ? wave(shagX, shagZ, 0) : 0,
         shearwaterDrop = surface(40, -34, raftTop),
         gullDrop = surface(13, -16, gullTop);
       let skimTop = raftTop;
+
+      if (shore) {
+        // --- Monk seals: one hauled out on a low ledge, one swimming with its head showing.
+        const ledge = SPOT_SEAL * 3;
+        place(
+          seals,
+          spots[ledge]!,
+          spots[ledge + 1]!,
+          spots[ledge + 2]!,
+          Math.atan2(alongX, alongZ) + 0.5,
+          0,
+          0,
+          0,
+          REST,
+          REST_SURFACE.none,
+        );
+        place(seals, sealX, sealZ, sealTop - 0.12, sealTurn + HALF_PI, 0.16, 0, 0, SWIM, REST_SURFACE.none);
+
+        // --- Shags: four on the rocks facing the sea, two floating off them, three low on the wing.
+        const seaward = Math.atan2(-inX, -inZ);
+        for (let i = 0; i < 4; i++) {
+          const k = (SPOT_SHAG + i) * 3;
+          place(
+            shags,
+            spots[k]!,
+            spots[k + 1]!,
+            spots[k + 2]!,
+            seaward + 0.5 * Math.sin(i * 2.3),
+            0,
+            0,
+            0,
+            REST,
+            REST_SURFACE.perched,
+          );
+        }
+        for (let i = 0; i < 2; i++) {
+          const x = shagX + i * 2.8 * alongX - i * 1.5 * inX,
+            z = shagZ + i * 2.8 * alongZ - i * 1.5 * inZ;
+          const top = i === 0 ? shagTop : wave(x, z, shagTop);
+          place(shags, x, z, top, seaward + 1.1 + 0.3 * Math.sin(time * 0.2 + i), 0, 0, 0, REST, REST_SURFACE.floating);
+        }
+        for (let i = 0; i < 3; i++) {
+          // Fast and straight along the shore, a wing's length above the water.
+          const lap = fract(time / 26 + i * 0.03) * 26;
+          const run = -170 + 13 * lap,
+            out = 32 + i * 3;
+          place(
+            shags,
+            shoreX + alongX * run - inX * out,
+            shoreZ + alongZ * run - inZ * out,
+            Math.max(shagTop, 0) + 1.3 + 0.3 * i,
+            Math.atan2(alongX, alongZ),
+            0.02,
+            0,
+            0,
+            FLY,
+            REST_SURFACE.none,
+          );
+        }
+
+        // --- Herons: one standing in the shallows, one stalking along them, one on the wing.
+        const still = SPOT_HERON * 3;
+        place(
+          herons,
+          spots[still]!,
+          spots[still + 1]!,
+          spots[still + 2]!,
+          seaward - 0.4,
+          0,
+          0,
+          0,
+          REST,
+          REST_SURFACE.none,
+        );
+        {
+          // Out along the shore, a wait, back, a wait: the bird only walks while it is moving.
+          const k = (SPOT_HERON + 1) * 3;
+          const lap = fract(time / 70);
+          const reach = 0.4 * 70 * HERON_WADE_MS;
+          const out = lap < 0.4 ? lap / 0.4 : lap < 0.5 ? 1 : lap < 0.9 ? 1 - (lap - 0.5) / 0.4 : 0;
+          const x = spots[k]! + alongX * reach * out,
+            z = spots[k + 1]! + alongZ * reach * out;
+          const walking = lap < 0.4 || (lap >= 0.5 && lap < 0.9);
+          place(
+            herons,
+            x,
+            z,
+            elevationAt!(x, z),
+            Math.atan2(alongX, alongZ) + (lap >= 0.45 && lap < 0.95 ? Math.PI : 0),
+            0,
+            0,
+            0,
+            walking ? WALK : REST,
+            REST_SURFACE.none,
+          );
+        }
+        {
+          const turn = TAU * (time / 50);
+          place(
+            herons,
+            shoreX + 60 * alongX - 30 * inX + 70 * Math.sin(turn),
+            shoreZ + 60 * alongZ - 30 * inZ + 70 * Math.cos(turn),
+            9 + 2 * Math.sin(time * 0.2),
+            turn + HALF_PI,
+            0.03,
+            0.2,
+            0,
+            FLY,
+            REST_SURFACE.none,
+          );
+        }
+
+        // --- Goats: nine up the slope. Five graze, two walk the contour and stop to graze, two stand.
+        for (let i = 0; i < GOATS; i++) {
+          const k = (SPOT_GOAT + i) * 3;
+          const facing = Math.atan2(alongX, alongZ) + (i % 2 ? Math.PI : 0) + 0.6 * Math.sin(i * 1.7);
+          if (i % 4 === 1) {
+            const lap = fract(time / 40 + i * 0.31);
+            const reach = 0.4 * 40 * GOAT_WALK_MS;
+            const out = lap < 0.4 ? lap / 0.4 : lap < 0.5 ? 1 : lap < 0.9 ? 1 - (lap - 0.5) / 0.4 : 0;
+            const x = spots[k]! + alongX * reach * out,
+              z = spots[k + 1]! + alongZ * reach * out;
+            place(
+              goats,
+              x,
+              z,
+              elevationAt!(x, z),
+              Math.atan2(alongX, alongZ) + (lap >= 0.45 && lap < 0.95 ? Math.PI : 0),
+              0,
+              0,
+              0,
+              lap < 0.4 || (lap >= 0.5 && lap < 0.9) ? WALK : lap < 0.5 ? GRAZE : REST,
+              REST_SURFACE.none,
+            );
+          } else
+            place(
+              goats,
+              spots[k]!,
+              spots[k + 1]!,
+              spots[k + 2]!,
+              facing,
+              0,
+              0,
+              0,
+              i % 4 === 3 ? REST : GRAZE,
+              REST_SURFACE.none,
+            );
+        }
+      }
 
       // --- Shearwaters: six shearing along a long oval whose near side runs down the port side,
       // over the pod, the way they work the water dolphins disturb.
@@ -308,7 +627,8 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
         const lap = fract(time / 60) * 60;
         put(dolphins, 380 + 3 * lap + (i % 4) * 6, 260 + Math.floor(i / 4) * 7, -0.2, 0, 0, 0, 0, SWIM);
       }
-      animals = dolphins.count + gulls.count + shearwaters.count;
+      animals = 0;
+      for (const batch of batches) animals += batch.count;
     },
   };
 }

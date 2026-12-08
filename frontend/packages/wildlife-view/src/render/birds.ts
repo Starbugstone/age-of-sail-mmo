@@ -3,10 +3,23 @@
  * underwing carry their own colours. Dimensions are life size from field-guide measurements
  * (docs/provenance/wildlife.md); the shapes are original.
  *
- * Animation weights per vertex: x = wing side (-1 left, +1 right, 0 body), y = 1 beyond the wrist.
- * The second pose folds the wings along the flanks for a bird on the water or on a rock.
+ * Animation weights per vertex: x = wing side (-1 left, +1 right, 0 body), y = 1 beyond the wrist,
+ * z = how far a leg swings in a walk (metres, signed by side).
+ * The second pose folds the wings along the flanks for a bird on the water or on a rock. A heron's
+ * also stands the body up, raises the neck and puts the legs down; a shag's raises the neck.
  */
-import { ModelBuilder, mix, mixRgb, sectionAt, smooth, type ModelData, type Rgb, type Section } from './model';
+import {
+  ModelBuilder,
+  mix,
+  mixRgb,
+  sectionAt,
+  smooth,
+  type ModelData,
+  type Point,
+  type Rgb,
+  type Section,
+  type TubePoint,
+} from './model';
 
 export interface WingStation {
   /** Distance from the centreline, metres. */
@@ -30,6 +43,30 @@ export interface BirdSpec {
   readonly underwing: (u: number, chord: number) => Rgb;
   /** Where the folded wing tip ends, metres ahead of the origin (negative: behind). */
   readonly foldedTipZ: number;
+  /**
+   * Where a point of the body goes in the second pose, for a bird that stands up to rest. The
+   * folded wings follow it. Without it the body rests as it flies.
+   */
+  readonly stand?: (x: number, y: number, z: number) => Point;
+  /** A long neck and head, and legs: each as it is held in flight and in the second pose. */
+  readonly limbs?: readonly BirdLimb[];
+  /** A perched bird's wings: how far from spread (0) to folded (1). Limbs' `perch` paths start from this mix. */
+  readonly perchFold?: number;
+  /** Its own levels of detail, for a bird that spends triangles on a neck and legs. */
+  readonly lods?: readonly [BirdLod, BirdLod];
+}
+
+export interface BirdLimb {
+  readonly flight: readonly TubePoint[];
+  readonly rest: readonly TubePoint[];
+  readonly colour: (index: number, up: number) => Rgb;
+  /** Legs stride when the bird walks: metres of swing at each point, signed by side. */
+  readonly stride?: readonly number[];
+  /** How a perched bird holds it, in the model's own frame; needs `BirdSpec.perchFold`. */
+  readonly perch?: readonly TubePoint[];
+  /** Sides of the tube at the full and the simplified level, and the points the simplified one keeps. */
+  readonly sides: readonly [number, number];
+  readonly simple: readonly number[];
 }
 
 export interface BirdLod {
@@ -41,10 +78,24 @@ export interface BirdLod {
   readonly chords: readonly number[];
 }
 
-export function buildBird(spec: BirdSpec, lod: BirdLod): ModelData {
+export function buildBird(spec: BirdSpec, level: 0 | 1): ModelData {
+  const lod = (spec.lods ?? BIRD_LODS)[level];
   const b = new ModelBuilder();
   const sections = lod.sections.map((i) => spec.sections[i]!);
-  b.loft(sections, lod.sides, (s, up) => spec.body(s.z, up));
+  b.loft(sections, lod.sides, (s, up) => spec.body(s.z, up), undefined, spec.stand);
+  for (const limb of spec.limbs ?? []) {
+    const keep = level === 0 ? limb.flight.map((_, i) => i) : limb.simple;
+    b.tube(
+      keep.map((i) => limb.flight[i]!),
+      limb.sides[level],
+      (i, up) => limb.colour(keep[i]!, up),
+      (i) => [0, 0, limb.stride?.[keep[i]!] ?? 0, 0],
+      keep.map((i) => limb.rest[i]!),
+      limb.perch && spec.perchFold !== undefined
+        ? { path: keep.map((i) => limb.perch![i]!), mix: spec.perchFold }
+        : undefined,
+    );
+  }
 
   const stations = lod.stations.map((i) => spec.stations[i]!);
   const root = stations[0]!,
@@ -73,7 +124,7 @@ export function buildBird(spec: BirdSpec, lod: BirdLod): ModelData {
               z,
               top ? spec.upperwing(u, chord) : spec.underwing(u, chord),
               [side, st.x > wristX + 1e-6 ? 1 : 0, 0, 0],
-              [side * fx, fy, fz],
+              spec.stand ? spec.stand(side * fx, fy, fz) : [side * fx, fy, fz],
             ),
           );
         }

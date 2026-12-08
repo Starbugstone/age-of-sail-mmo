@@ -6,9 +6,11 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FrameContext, QualityPreset, WaveSampler, WildlifeEvent } from '@aos/contracts';
 import { createWildlife, createWildlifeMotion, type WildlifeMotion, type WildlifeView } from '../index';
-import { POSE_STATES, POSE_STRIDE, createPoseBatch } from '../pose';
+import { POSE_STATES, POSE_STRIDE, REST_SURFACE, createPoseBatch, type PoseState } from '../pose';
+import { POSE_KIND } from './animation';
 import { WILDLIFE_BUDGETS } from '@aos/contracts';
 import { createFixtureMotion } from './fixtures';
+import { buildCatalogue } from './visuals';
 
 const PRESETS: QualityPreset[] = ['low', 'medium', 'high'];
 /** A moving sea with a known answer: 1.2 m swell and a short chop. */
@@ -19,6 +21,11 @@ const sea: WaveSampler = {
   },
 };
 const world = { bounds: { minX: -1e4, minZ: -1e4, maxX: 1e4, maxZ: 1e4 }, elevationAt: () => -60 };
+/** The same sea with a hill of an island 420 m east of the ship: shore at 300 m from its top, 75 m high. */
+const island = {
+  bounds: world.bounds,
+  elevationAt: (x: number, z: number) => Math.max(-60, 75 - 0.25 * Math.hypot(x - 1220, z + 200)),
+};
 const ship = () => ({ pos: { x: 500, z: -200 }, headingRad: 0.7, speedMs: 2.5 });
 const environment = () => ({ seaState: 'breeze' as const, wind: { fromRad: 0, speedMs: 6 }, timeOfDayHours: 10 });
 
@@ -185,9 +192,185 @@ describe('wildlife system', () => {
     view.dispose();
   });
 
+  it('holds the caps with shore life on an island as well', () => {
+    for (const quality of PRESETS) {
+      const { scene, frame } = stage();
+      const view = createWildlife(scene, { world: island, sampler: sea, quality, ship, environment, fixture: true });
+      const budget = WILDLIFE_BUDGETS[quality];
+      for (let t = 0; t < 60; t += 0.61) {
+        view.update(frame(t));
+        const seen = view.inspect();
+        expect(seen.posed).toBeGreaterThan(265);
+        expect(seen.animals).toBeLessThanOrEqual(budget.animals);
+        expect(seen.drawCalls).toBeLessThanOrEqual(budget.drawCalls);
+        expect(seen.samplesUsed).toBeLessThanOrEqual(budget.waveSamples);
+        expect(drawing(scene)).toBe(seen.drawCalls);
+        expect(seen.unknown).toBe(0);
+      }
+      view.dispose();
+      engine?.dispose();
+    }
+  });
+
+  /** One animal of one species, drawn from a camera `back` metres south of it and a little above. */
+  function single(
+    speciesId: string,
+    pose: readonly number[],
+    options: { quality?: QualityPreset; support?: number; back?: number } = {},
+  ) {
+    const { scene, frame } = stage();
+    const batch = createPoseBatch(speciesId, 1);
+    batch.data.set(pose);
+    batch.restSurface[0] = options.support ?? REST_SURFACE.none;
+    batch.count = 1;
+    const camera = scene.activeCamera as FreeCamera;
+    camera.position.set(pose[0]!, pose[1]! + 4, pose[2]! - (options.back ?? 12));
+    camera.setTarget(new Vector3(pose[0], pose[1], pose[2]));
+    camera.computeWorldMatrix();
+    const view = createWildlife(scene, {
+      world: island,
+      sampler: sea,
+      quality: options.quality ?? 'high',
+      ship,
+      environment,
+      fixture: false,
+      motion: () => ({ ...emptyMotion(), batches: [batch], animals: 1 }),
+    });
+    /** The instance matrix of the level-0 mesh: height, uniform scale and head-up pitch. */
+    const instance = () => {
+      const mesh = scene.getMeshByName(`wildlife ${speciesId} 0`) as Mesh;
+      // The buffer itself: Babylon's matrix objects are built once and not refreshed.
+      const m = mesh._thinInstanceDataStorage.matrixData!;
+      const scale = Math.hypot(m[8]!, m[9]!, m[10]!);
+      return { count: mesh.thinInstanceCount, y: m[13]!, scale, pitch: Math.asin(m[9]! / scale) };
+    };
+    return { view, frame, instance };
+  }
+  const visualOf = (id: string) => buildCatalogue().species.find((s) => s.id === id)!;
+
+  it('stands a goat on the ground under its own feet and leans it with the slope', () => {
+    // 220 m from the top of the island the ground is 20 m up and rises a quarter of a metre a metre.
+    const rest = POSE_STATES.indexOf('rest');
+    const footing = visualOf('goat').footing!;
+    for (const [heading, slope] of [
+      [Math.PI / 2, 0.25],
+      [-Math.PI / 2, -0.25],
+      [0, 0],
+    ] as const) {
+      // Motion's height is deliberately wrong here: the renderer asks the terrain.
+      const { view, frame, instance } = single('goat', [1000, 20.5, -200, heading, 0, 0, 0, rest]);
+      view.update(frame(2));
+      const goat = instance();
+      expect(goat.count).toBe(1);
+      expect(goat.pitch).toBeCloseTo(Math.atan(slope), 2);
+      expect(goat.y).toBeCloseTo(20 + (footing.liftM * goat.scale) / Math.cos(goat.pitch), 2);
+      view.dispose();
+      engine?.dispose();
+    }
+  });
+
+  it('walks and grazes: a stride only at a walk, the head down only to graze', () => {
+    const poseOf = (state: PoseState, timeSec: number) => {
+      const { view, frame } = single('goat', [1000, 20, -200, 0, 0, 0, 0, POSE_STATES.indexOf(state)]);
+      view.update(frame(timeSec));
+      const mesh = engine!.scenes[0]!.getMeshByName('wildlife goat 0') as Mesh;
+      const p = mesh._userThinInstanceBuffersStorage.data[POSE_KIND]!;
+      view.dispose();
+      engine?.dispose();
+      return { cycle: p[0]!, stride: p[1]!, graze: p[2]! };
+    };
+    expect(poseOf('walk', 3)).toMatchObject({ stride: 1, graze: 0 });
+    expect(poseOf('rest', 3)).toMatchObject({ stride: 0, graze: 0 });
+    // The legs keep time with the clock at a walk.
+    expect(poseOf('walk', 3).cycle).not.toBeCloseTo(poseOf('walk', 3.2).cycle, 2);
+    // Grazing, the muzzle is down most of the time and comes right up now and then.
+    const grazing = Array.from({ length: 80 }, (_, i) => poseOf('graze', i * 0.5));
+    expect(grazing.every((g) => g.stride === 0)).toBe(true);
+    expect(grazing.filter((g) => g.graze === 1).length).toBeGreaterThan(50);
+    expect(Math.min(...grazing.map((g) => g.graze))).toBe(0);
+  });
+
+  it('sets a shag upright on a rock with its wings out, and level on the water with them folded', () => {
+    const rest = POSE_STATES.indexOf('rest');
+    const perch = visualOf('mediterranean-shag').perch!;
+    const on = (support: number) => {
+      const { view, frame, instance } = single('mediterranean-shag', [915, 1.5, -200, 0, 0, 0, 0, rest], { support });
+      view.update(frame(1));
+      const mesh = engine!.scenes[0]!.getMeshByName('wildlife mediterranean-shag 0') as Mesh;
+      const fold = mesh._userThinInstanceBuffersStorage.data[POSE_KIND]![2]!;
+      const seen = { ...instance(), fold };
+      view.dispose();
+      engine?.dispose();
+      return seen;
+    };
+    const perched = on(REST_SURFACE.perched),
+      floating = on(REST_SURFACE.floating);
+    expect(perched.pitch).toBeCloseTo(perch.pitchRad, 3);
+    expect(perched.y).toBeCloseTo(1.5 + perch.liftM * perched.scale, 3);
+    expect(perched.fold).toBe(Math.fround(perch.fold));
+    // On the water the pose's height is used as it is: motion already gives the contact height.
+    expect(floating).toMatchObject({ y: 1.5, pitch: 0, fold: 1 });
+  });
+
+  it('hauls a seal out on its belly along the rock, and leaves a swimming seal where motion put it', () => {
+    const footing = visualOf('monk-seal').footing!;
+    // 2.8 m inside the shore the ledge is 0.7 m up; the seal lies facing inland, up the slope.
+    const lying = single('monk-seal', [922.8, 0.9, -200, Math.PI / 2, 0, 0, 0, POSE_STATES.indexOf('rest')]);
+    lying.view.update(lying.frame(1));
+    const hauled = lying.instance();
+    expect(hauled.pitch).toBeCloseTo(Math.atan(0.25), 2);
+    expect(hauled.y).toBeCloseTo(0.7 + (footing.liftM * hauled.scale) / Math.cos(hauled.pitch), 2);
+    lying.view.dispose();
+    engine?.dispose();
+    const swimming = single('monk-seal', [800, -0.3, -200, 0, 0.1, 0, 0, POSE_STATES.indexOf('swim')]);
+    swimming.view.update(swimming.frame(1));
+    expect(swimming.instance().y).toBeCloseTo(-0.3, 5);
+    expect(swimming.instance().pitch).toBeCloseTo(0.1, 5);
+    swimming.view.dispose();
+  });
+
+  it('brings a fin whale up to blow on its own clock, and shows the blow of one too far to draw', () => {
+    const swim = POSE_STATES.indexOf('swim');
+    const blow = visualOf('fin-whale').blow!;
+    for (const [quality, back, drawn] of [
+      ['high', 60, 1],
+      // Low draws nothing past 800 m; the blow still stands out to the sighting radius.
+      ['low', 2000, 0],
+      ['low', 3200, 0],
+    ] as const) {
+      const { view, frame, instance } = single('fin-whale', [500, -0.12, 400, 0, 0, 0, 0, swim], { quality, back });
+      let blowing = 0,
+        highest = -Infinity,
+        lowest = Infinity;
+      for (let t = 0; t < blow.periodSec; t += 0.25) {
+        view.update(frame(t));
+        const seen = view.inspect();
+        expect(seen.animals).toBe(drawn);
+        expect(seen.drawCalls).toBeLessThanOrEqual(drawn + 1);
+        if (seen.bursts > 0) blowing++;
+        if (drawn) {
+          highest = Math.max(highest, instance().y);
+          lowest = Math.min(lowest, instance().y);
+        }
+      }
+      if (back > blow.rangeM) expect(blowing).toBe(0);
+      else {
+        // The spout stands for about a third of a seven-second surfacing, once a period.
+        expect(blowing * 0.25).toBeGreaterThan(1.5);
+        expect(blowing * 0.25).toBeLessThan(0.5 * blow.surfaceSec);
+      }
+      if (drawn) {
+        expect(highest - lowest).toBeCloseTo(blow.riseM * instance().scale, 1);
+        expect(lowest).toBeCloseTo(-0.12 - blow.cruiseM * instance().scale, 2);
+      }
+      view.dispose();
+      engine?.dispose();
+    }
+  });
+
   it('skips a species it has no model for and says so', () => {
     const { scene, frame } = stage();
-    const whales = createPoseBatch('fin-whale', 2);
+    const whales = createPoseBatch('sperm-whale', 2);
     whales.count = 2;
     whales.data.set([500, 0, -180, 0, 0, 0, 0, 0], 0);
     whales.data.set([510, 0, -180, 0, 0, 0, 0, 0], POSE_STRIDE);
@@ -374,6 +557,66 @@ describe('fixture poses', () => {
     expect([...seen.get('scopolis-shearwater')!].sort()).toEqual(['fly', 'glide', 'plunge', 'rest']);
   });
 
+  it('set shore life out where it belongs when there is a shore', () => {
+    const { frame } = stage();
+    const motion = createFixtureMotion({ sampler: sea, quality: 'high', ship, world: island });
+    const seen = new Map<string, Set<string>>();
+    const supports = new Set<number>();
+    for (let t = 0; t < 80; t += 0.5) {
+      motion.update(frame(t));
+      for (const [id, set] of states(motion)) seen.set(id, new Set([...(seen.get(id) ?? []), ...set]));
+      for (const batch of motion.batches)
+        for (let i = 0; i < batch.count; i++) {
+          const k = i * POSE_STRIDE;
+          const x = batch.data[k]!,
+            y = batch.data[k + 1]!,
+            z = batch.data[k + 2]!;
+          const ground = island.elevationAt(x, z);
+          const pose = POSE_STATES[batch.data[k + 7]!]!;
+          const where = `${batch.speciesId} ${i} ${pose} at ${t}`;
+          if (batch.speciesId === 'goat') {
+            // On the slope, on the ground, never in the sea.
+            expect(ground, where).toBeGreaterThan(8);
+            expect(y, where).toBeCloseTo(ground, 3);
+          } else if (batch.speciesId === 'mediterranean-shag' && pose === 'rest') {
+            supports.add(batch.restSurface[i]!);
+            if (batch.restSurface[i] === REST_SURFACE.perched) {
+              expect(ground, where).toBeGreaterThan(0.3);
+              expect(ground, where).toBeLessThan(2.5);
+              expect(y, where).toBeCloseTo(ground, 3);
+            } else {
+              expect(ground, where).toBeLessThan(-1);
+              expect(Math.abs(y - sea.heightAt!(x, z, t)), where).toBeLessThan(0.01);
+            }
+          } else if (batch.speciesId === 'grey-heron' && pose !== 'fly') {
+            // Wading: within half a metre of the waterline, on the bed.
+            expect(Math.abs(ground), where).toBeLessThan(0.5);
+            expect(y, where).toBeCloseTo(ground, 3);
+          } else if (batch.speciesId === 'monk-seal') {
+            if (pose === 'rest') expect(ground, where).toBeGreaterThan(0.5);
+            else expect(ground, where).toBeLessThan(-2);
+          } else if (batch.speciesId === 'fin-whale') expect(ground, where).toBeLessThan(-8);
+        }
+    }
+    expect([...seen.get('mediterranean-shag')!].sort()).toEqual(['fly', 'rest']);
+    expect([...supports].sort()).toEqual([REST_SURFACE.floating, REST_SURFACE.perched]);
+    expect([...seen.get('grey-heron')!].sort()).toEqual(['fly', 'rest', 'walk']);
+    expect([...seen.get('goat')!].sort()).toEqual(['graze', 'rest', 'walk']);
+    expect([...seen.get('monk-seal')!].sort()).toEqual(['rest', 'swim']);
+    expect([...seen.get('fin-whale')!].sort()).toEqual(['swim']);
+  });
+
+  it('leave shore life out when there is no shore in reach', () => {
+    const { frame } = stage();
+    for (const land of [undefined, world]) {
+      const motion = createFixtureMotion({ sampler: sea, quality: 'high', ship, ...(land ? { world: land } : {}) });
+      motion.update(frame(5));
+      for (const id of ['mediterranean-shag', 'grey-heron', 'goat', 'monk-seal'])
+        expect(motion.batches.find((b) => b.speciesId === id)!.count, id).toBe(0);
+      expect(motion.batches.find((b) => b.speciesId === 'fin-whale')!.count).toBe(2);
+    }
+  });
+
   it('are a pure function of the clock', () => {
     const { frame } = stage();
     const a = createFixtureMotion({ sampler: sea, quality: 'medium', ship });
@@ -439,7 +682,7 @@ describe('fixture poses', () => {
       let wing = 0,
         water = 0,
         nearest = Infinity;
-      for (const batch of motion.batches.slice(1))
+      for (const batch of motion.batches.filter((b) => /gull|shearwater/.test(b.speciesId)))
         for (let i = 0; i < batch.count; i++) {
           const k = i * POSE_STRIDE;
           const pose = POSE_STATES[batch.data[k + 7]!]!;
@@ -471,27 +714,37 @@ function emptyMotion(): WildlifeMotion {
 // two-sine sea. It leaves out the real wave sampler, buffer upload and everything on the GPU.
 describe.runIf(import.meta.env.VITE_WILDLIFE_TIMING)('wildlife CPU cost', () => {
   it('per update, by preset', { timeout: 600_000 }, () => {
-    for (const quality of PRESETS) {
-      const { scene, frame } = stage();
-      const view = createWildlife(scene, { world, sampler: sea, quality, ship, environment, fixture: true });
-      const ctx = frame(0) as { timeSec: number };
-      const times = new Float64Array(4000);
-      for (let i = -1000; i < times.length; i++) {
-        ctx.timeSec = 50 + i / 60;
-        const start = performance.now();
-        view.update(ctx as FrameContext);
-        if (i >= 0) times[i] = performance.now() - start;
+    // Open sea: dolphins, seabirds and whales. Off the island: shore life as well, 60 m from the
+    // ship, where every land animal is a mesh and is set on the terrain under its feet.
+    const alongside = {
+      bounds: world.bounds,
+      elevationAt: (x: number, z: number) => Math.max(-60, 75 - 0.25 * Math.hypot(x - 860, z + 200)),
+    };
+    for (const [where, land] of [
+      ['open sea', world],
+      ['60 m off an island', alongside],
+    ] as const)
+      for (const quality of PRESETS) {
+        const { scene, frame } = stage();
+        const view = createWildlife(scene, { world: land, sampler: sea, quality, ship, environment, fixture: true });
+        const ctx = frame(0) as { timeSec: number };
+        const times = new Float64Array(4000);
+        for (let i = -1000; i < times.length; i++) {
+          ctx.timeSec = 50 + i / 60;
+          const start = performance.now();
+          view.update(ctx as FrameContext);
+          if (i >= 0) times[i] = performance.now() - start;
+        }
+        times.sort();
+        const at = (p: number) => times[Math.floor(p * times.length)]!.toFixed(3);
+        const seen = view.inspect();
+        console.log(
+          `[wildlife timing] ${where}, ${quality}: ${seen.posed} posed, ${seen.animals} drawn, ${seen.drawCalls} draw calls, ` +
+            `${seen.samplesUsed} samples; update median ${at(0.5)} ms, p95 ${at(0.95)} ms, p99 ${at(0.99)} ms`,
+        );
+        view.dispose();
+        engine?.dispose();
+        engine = undefined;
       }
-      times.sort();
-      const at = (p: number) => times[Math.floor(p * times.length)]!.toFixed(3);
-      const seen = view.inspect();
-      console.log(
-        `[wildlife timing] ${quality}: ${seen.posed} posed, ${seen.animals} drawn, ${seen.drawCalls} draw calls, ` +
-          `${seen.samplesUsed} samples; update median ${at(0.5)} ms, p95 ${at(0.95)} ms, p99 ${at(0.99)} ms`,
-      );
-      view.dispose();
-      engine?.dispose();
-      engine = undefined;
-    }
   });
 });

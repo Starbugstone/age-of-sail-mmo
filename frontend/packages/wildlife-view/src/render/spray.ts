@@ -14,6 +14,8 @@ const PUFFS = 8;
 
 export const BURST_SPLASH = 0;
 export const BURST_BLOW = 1;
+/** A whale's blow: a tall column that shoots up, hangs and thins. */
+export const BURST_SPOUT = 2;
 
 export class SprayPool {
   readonly mesh: Mesh;
@@ -53,7 +55,7 @@ export class SprayPool {
       {
         vertexSource: `precision highp float; attribute vec3 position;
         uniform mat4 viewProjection; uniform vec3 eye; uniform vec4 burst[${MAX_BURSTS}]; uniform vec4 form[${MAX_BURSTS}];
-        varying vec2 uv; varying float alpha; varying float haze; uniform float fogDensity;
+        varying vec2 uv; varying float alpha; varying float haze; uniform float fogDensity; uniform float pixelAngle;
         float hash(float n){return fract(sin(n*37.217)*4387.132);}
         void main(){
           float id=position.z; uv=position.xy;
@@ -69,12 +71,23 @@ export class SprayPool {
             p.y+=f.y*(.35+.65*hash(seed+13.))*4.*q*(1.-q)+.04;
             size=f.x*mix(.10,.24,hash(seed+3.))*(.6+.6*q);
             alpha=(1.-q*q)*.72;
-          }else{
+          }else if(f.z<1.5){
             // Breath: a low bushy puff that lifts, spreads and thins.
             p.xz+=vec2(sin(turn),cos(turn))*f.x*.35*q*hash(seed+7.);
             p.y+=f.y*q*(.4+.6*hash(seed+13.));
             size=f.x*(.25+.55*q)*(.6+.4*hash(seed+3.));
             alpha=sin(3.14159*min(1.,q*1.6+.12))*(1.-q)*.42;
+          }else{
+            // Spout: the puffs stand one above another. The column shoots up in the first fifth of
+            // its life, narrow at the foot and wider at the head, then hangs and thins.
+            float rank=(mod(id,${PUFFS}.0)+hash(seed+13.))/${PUFFS}.0;
+            float up=1.-(1.-min(1.,q*5.))*(1.-min(1.,q*5.));
+            p.xz+=vec2(sin(turn),cos(turn))*f.x*.3*rank*(.3+q);
+            p.y+=f.y*rank*up*(1.+.15*q);
+            size=f.x*(.22+.5*rank)*(.7+.6*q);
+            alpha=(1.-q)*(1.-q)*mix(.62,.34,rank)*step(rank,up+.1);
+            // Seen from miles off the column is thinner than a pixel: keep it one wide.
+            size=max(size,.8*pixelAngle*distance(p,eye));
           }
           vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
           p+=right*uv.x*size+vec3(0.,uv.y*size,0.);
@@ -91,7 +104,7 @@ export class SprayPool {
       },
       {
         attributes: ['position'],
-        uniforms: ['viewProjection', 'eye', 'burst', 'form', 'light', 'fogColor', 'fogDensity'],
+        uniforms: ['viewProjection', 'eye', 'burst', 'form', 'light', 'fogColor', 'fogDensity', 'pixelAngle'],
         needAlphaBlending: true,
       },
     );
@@ -120,7 +133,7 @@ export class SprayPool {
   }
 
   /** Returns true when the pool draws this frame. */
-  apply(scene: Scene, eye: Vector3, light: number, allowed: boolean): boolean {
+  apply(scene: Scene, eye: Vector3, light: number, allowed: boolean, pixelAngle: number): boolean {
     const on = allowed && this.count > 0;
     this.mesh.setEnabled(on);
     if (!on) return false;
@@ -132,7 +145,8 @@ export class SprayPool {
       .setArray4('form', this.form as unknown as number[])
       .setFloat('light', light)
       .setColor3('fogColor', scene.fogColor)
-      .setFloat('fogDensity', scene.fogDensity);
+      .setFloat('fogDensity', scene.fogDensity)
+      .setFloat('pixelAngle', pixelAngle);
     return true;
   }
 
