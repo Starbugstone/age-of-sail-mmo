@@ -134,12 +134,16 @@ let ticks = '';
 for (let deg = -170; deg <= 180; deg += 10) ticks += `M${pt(deg, R)}L${pt(deg, R - (deg % 30 === 0 ? 9 : 5))}`;
 push(`<path d="${ticks}" class="ink" stroke-width=".9"/>`);
 
-// Curves, both tacks. One-degree steps include every table angle.
+// Curves, both tacks: every third degree plus each table angle, where the slope changes.
 for (const h of HULLS) {
-  let d = '';
-  for (let deg = -180; deg <= 180; deg++) d += `${deg === -180 ? 'M' : 'L'}${pt(deg, polarFactor(h.hull.polar, Math.abs(deg)) * SCALE)}`;
-  if (h === brig) push(`<path d="${d}Z" fill="${h.colour}" opacity=".1"/>`);
-  push(`<path d="${d}" fill="none" stroke="${h.colour}" stroke-width="${h.width}" stroke-linejoin="round"${h.dash ? ` stroke-dasharray="${h.dash}"` : ''}/>`);
+  const angles = new Set(h.hull.polar.twaDeg);
+  for (let deg = 0; deg <= 180; deg += 3) angles.add(deg);
+  const half = [...angles].sort((a, b) => a - b);
+  const all = [...half.map((deg) => -deg).reverse(), ...half.slice(1)];
+  const d = all.map((deg, i) => `${i ? 'L' : 'M'}${pt(deg, polarFactor(h.hull.polar, Math.abs(deg)) * SCALE)}`).join('');
+  push(
+    `<path d="${d}" fill="${h === brig ? h.colour : 'none'}" fill-opacity=".1" stroke="${h.colour}" stroke-width="${h.width}" stroke-linejoin="round"${h.dash ? ` stroke-dasharray="${h.dash}"` : ''}/>`,
+  );
 }
 // Table points as dots; the best upwind course as an open ring.
 for (const h of HULLS) {

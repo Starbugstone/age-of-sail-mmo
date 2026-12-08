@@ -81,8 +81,9 @@ const py = (m) => Y_BOT - ((Y_BOT - Y_TOP) * (m - LO)) / (HI - LO);
 const f = (v) => (Math.round(v * 10) / 10).toString();
 const sec = (v) => `${f(v)} s`;
 
-// Curve: drop interior points of flat plateaus.
-const kept = samples.filter((s, i) => i === 0 || i === samples.length - 1 || !(samples[i - 1][1] === s[1] && samples[i + 1][1] === s[1]));
+// Curve: every plateau corner and lobe boundary, and one point per second along the ramps.
+const corner = (i) => i === 0 || i === samples.length - 1 || (samples[i - 1][1] === samples[i][1]) !== (samples[i + 1][1] === samples[i][1]);
+const kept = samples.filter(([t, m], i) => corner(i) || (t % 1 === 0 && !(samples[i - 1][1] === m && samples[i + 1][1] === m)));
 const curve = kept.map(([t, m], i) => `${i ? 'L' : 'M'}${f(px(t))} ${f(py(m))}`).join('');
 const fill = `${curve}L${f(px(BLOCK))} ${f(py(1))}L${f(px(0))} ${f(py(1))}Z`;
 
