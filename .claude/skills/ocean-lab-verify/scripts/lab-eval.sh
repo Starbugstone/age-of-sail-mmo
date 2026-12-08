@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# One-off live check against THIS checkout's lab, without writing a spec: opens
+# http://ocean-lab:5174/?<query> in the e2e container's headless Chromium, waits for
+# __aosLab.ready, runs <js> as an async function body with `s` = window.__aosLab and
+# `c` = s.control, and prints the JSON it returns. Fails on an exception, console error or page
+# error (console warnings go to stderr). Uses no Playwright test runner, so it never touches
+# frontend/test-results/ and may run while a suite runs (SwiftShader will be slower).
+#
+# Usage: lab-eval.sh '<query>' '<js>'
+#   lab-eval.sh 'paused=1&quality=low' 'c.setPose({x:0,z:-1470,headingDeg:45,speedKn:6}); c.step(1); return s.ship;'
+# Env: VIEWPORT=1280x720 (default 1600x900), SHOT=<name> (frontend/lab-captures/eval/<name>.png),
+#      REDUCED_MOTION=1 (emulate the OS preference).
+source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+[ $# -ge 1 ] || { sed -n '2,13p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+if [ ! -f .docker/.env ] || [ -z "$("${DC[@]}" --profile lab ps -q --status running ocean-lab 2>/dev/null)" ]; then
+  "$(dirname "${BASH_SOURCE[0]}")/lab-up.sh" >&2
+fi
+exec "${DC[@]}" --profile lab --profile e2e run --rm --no-deps -T \
+  -e VIEWPORT -e SHOT -e REDUCED_MOTION e2e \
+  node /app/.claude/skills/ocean-lab-verify/scripts/lab-eval.mjs "$@" 2> >(grep -vE '^ Container ' >&2)
