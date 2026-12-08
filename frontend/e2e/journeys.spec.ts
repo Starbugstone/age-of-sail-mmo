@@ -205,12 +205,10 @@ test.describe('HiDPI chart', () => {
     // Minimap: north up, ship at the centre, 3200 m across (LabHud.vue minimapView).
     const mini = page.locator(MINIMAP);
     const mb = (await mini.boundingBox())!;
-    await expect
-      .poll(() => canvasHasColourNear(page, MINIMAP, mb.width / 2, mb.height / 2), {
-        message: 'player marker at minimap centre',
-        timeout: 25_000,
-      })
-      .toBe(true);
+    expect(
+      await canvasHasColourNear(page, MINIMAP, mb.width / 2, mb.height / 2),
+      'player marker at minimap centre',
+    ).toBe(true);
     const miniOffset = { x: -Math.round(mb.width * 0.26), y: -Math.round(mb.height * 0.15) };
     await mini.click({ position: { x: mb.width / 2 + miniOffset.x, y: mb.height / 2 + miniOffset.y } });
     const metresPerPx = 3200 / mb.width;
@@ -236,20 +234,15 @@ test.describe('HiDPI chart', () => {
       y: cb.height / 2 - ((p.z - centre.z) * cb.width) / span,
     });
     const shipOnChart = toCanvas(start);
-    await expect
-      .poll(() => canvasHasColourNear(page, CHART, shipOnChart.x, shipOnChart.y), {
-        message: 'player marker on the chart',
-        timeout: 25_000,
-      })
-      .toBe(true);
+    expect(await canvasHasColourNear(page, CHART, shipOnChart.x, shipOnChart.y), 'player marker on the chart').toBe(
+      true,
+    );
 
     const nearIsland = toCanvas({ x: 2220, z: -1390 });
-    await expect
-      .poll(() => canvasHasColourNear(page, CHART, nearIsland.x, nearIsland.y, [225, 199, 152], 2), {
-        message: 'Sorella Grigia land fill at its CSS-pixel projection on a 2× backing canvas',
-        timeout: 25_000,
-      })
-      .toBe(true);
+    expect(
+      await canvasHasColourNear(page, CHART, nearIsland.x, nearIsland.y, [225, 199, 152], 2),
+      'Sorella Grigia land fill at its CSS-pixel projection on a 2× backing canvas',
+    ).toBe(true);
     expect(await chart.evaluate((el: HTMLCanvasElement) => el.width / el.getBoundingClientRect().width)).toBeCloseTo(2);
 
     const target = await openWaterTarget(page, 1000);
@@ -359,25 +352,27 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
     width: Math.round(size.width * 0.12),
     height: Math.round(size.height * 0.27),
   };
-  const routePixels = async (): Promise<number> => {
-    const screenshot = await page.screenshot({ clip: water });
-    return page.evaluate(async (png) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${png}`;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const ctx = canvas.getContext('2d')!;
-      ctx.drawImage(image, 0, 0);
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const routePixels = () =>
+    page.evaluate(async (area) => {
+      const { control } = (window as unknown as { __aosLab: LabHook }).__aosLab;
+      const canvas = document.querySelector<HTMLCanvasElement>('#renderCanvas')!;
+      const gl = canvas.getContext('webgl2')!;
+      // Sample in the frame that just rendered, before the browser discards the drawing buffer.
+      await control.nextFrames(1);
+      const scaleX = gl.drawingBufferWidth / canvas.clientWidth;
+      const scaleY = gl.drawingBufferHeight / canvas.clientHeight;
+      const x = Math.round(area.x * scaleX);
+      const y = gl.drawingBufferHeight - Math.round((area.y + area.height) * scaleY);
+      const width = Math.round(area.width * scaleX);
+      const height = Math.round(area.height * scaleY);
+      const data = new Uint8Array(width * height * 4);
+      gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
       let gold = 0;
       for (let i = 0; i < data.length; i += 4) {
         if (Math.abs(data[i]! - 255) + Math.abs(data[i + 1]! - 204) + Math.abs(data[i + 2]! - 120) < 20) gold++;
       }
       return gold;
-    }, screenshot.toString('base64'));
-  };
+    }, water);
   const withoutRoute = await routePixels();
   const start = await lab(page, 'pose');
 
@@ -663,6 +658,7 @@ test('keyboard: visible modals gate shortcuts and form controls keep their Escap
   await sea.press('Shift+Slash');
   expect((await labState(page)).ui).toMatchObject({ chartOpen: false, helpOpen: false });
   await sea.press('KeyW');
+  await lab(page, 'nextFrames', 2);
   await expect.poll(async () => (await labState(page)).ship.sails).toBe('full');
 });
 
