@@ -4,7 +4,7 @@
  */
 import type { MotionParams } from './animation';
 import { BIRD_LODS, GULL, SHEARWATER, buildBird, type BirdSpec } from './birds';
-import type { AnimalKind } from './budget';
+import type { WildlifeLodKind as AnimalKind } from '@aos/contracts';
 import { DOLPHIN_FLUKE_Z, DOLPHIN_LENGTH_M, DOLPHIN_LODS, buildDolphin } from './dolphin';
 import type { AtlasCell } from './impostors';
 import type { ModelData } from './model';
@@ -26,8 +26,6 @@ export interface SpeciesVisual {
   /** Atlas cells: moving (top view for birds, side view for swimmers) and at rest. */
   readonly cell: number;
   readonly restCell: number;
-  /** A resting bird's origin sits this far above the water or rock it rests on. */
-  readonly restLiftM: number;
   /** Wet skin shines; feathers do not. */
   readonly sheen: number;
 }
@@ -49,14 +47,7 @@ export function buildCatalogue(): Catalogue {
   const cell = (model: ModelData, view: AtlasCell['view'], sizeM: number): number =>
     cells.push({ model, view, sizeM }) - 1;
 
-  const bird = (
-    id: string,
-    spec: BirdSpec,
-    priority: number,
-    params: MotionParams,
-    restLiftM: number,
-    cycleHz: number,
-  ): SpeciesVisual => {
+  const bird = (id: string, spec: BirdSpec, priority: number, params: MotionParams, cycleHz: number): SpeciesVisual => {
     const lods = [buildBird(spec, BIRD_LODS[0]), buildBird(spec, BIRD_LODS[1])] as const;
     const cardSizeM = 2 * spec.stations[spec.stations.length - 1]!.x;
     return {
@@ -70,7 +61,6 @@ export function buildCatalogue(): Catalogue {
       cardSizeM,
       cell: cell(lods[0], 'top', cardSizeM),
       restCell: cell(lods[0], 'side-rest', cardSizeM),
-      restLiftM,
       sheen: 0,
     };
   };
@@ -91,12 +81,11 @@ export function buildCatalogue(): Catalogue {
       cardSizeM: dolphinCard,
       cell: dolphinCell,
       restCell: dolphinCell,
-      restLiftM: 0,
       sheen: 0.4,
     },
     // Gull: deep, loose beats with a flexing hand. Shearwater: shallow, stiff beats between glides.
-    bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 0.035, 3.1),
-    bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 0.03, 4.2),
+    bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 3.1),
+    bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 4.2),
   ];
   return { species, cells };
 }

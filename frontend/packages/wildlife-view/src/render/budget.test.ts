@@ -1,13 +1,6 @@
+import { WILDLIFE_BUDGETS, type WildlifeLodKind as AnimalKind } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
-import {
-  DrawPlan,
-  LEVEL_FULL,
-  LEVEL_IMPOSTOR,
-  LEVEL_SIMPLE,
-  WILDLIFE_BUDGETS,
-  levelFor,
-  type AnimalKind,
-} from './budget';
+import { DrawPlan, LEVEL_FULL, LEVEL_IMPOSTOR, LEVEL_SIMPLE, levelFor } from './budget';
 
 const PRESETS = ['low', 'medium', 'high'] as const;
 /** Eight species, as the full roster will have: enough mesh batches to break every draw cap. */

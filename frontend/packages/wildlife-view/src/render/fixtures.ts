@@ -14,17 +14,18 @@
  * Near groups (30 animals) are for looking at. Far groups (about 260 more) exist to exceed every
  * preset's animal cap, so the lab shows the budget choosing.
  */
-import type { FrameContext, QualityPreset } from '@aos/contracts';
+import { wildlifeMotionSamples, type FrameContext } from '@aos/contracts';
 import {
   POSE_STATES,
   POSE_STRIDE,
+  REST_SURFACE,
   createPoseBatch,
   type PoseBatch,
   type PoseState,
   type WildlifeMotion,
   type WildlifeMotionOptions,
 } from '../pose';
-import { SampleBudget, WILDLIFE_BUDGETS } from './budget';
+import { SampleBudget } from './budget';
 
 const REANCHOR_M = 400;
 const TAU = Math.PI * 2;
@@ -51,9 +52,7 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
   const dolphins = createPoseBatch('bottlenose-dolphin', 16);
   const batches = [dolphins, gulls, shearwaters];
   let quality = options.quality;
-  const motionSamples = (q: QualityPreset): number =>
-    WILDLIFE_BUDGETS[q].waveSamples - WILDLIFE_BUDGETS[q].renderSamples;
-  const samples = new SampleBudget(motionSamples(quality));
+  const samples = new SampleBudget(wildlifeMotionSamples(quality));
   let anchored = false,
     stageX = 0,
     stageZ = 0,
@@ -95,7 +94,9 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
     if (thin && (state === FLY || state === GLIDE || state === PLUNGE)) {
       if ((number & 1) === 1 || Math.hypot(x - eyeX, z - eyeZ) < REDUCED_CLEARANCE_M) return;
     }
-    const k = batch.count++ * POSE_STRIDE;
+    const slot = batch.count++;
+    batch.restSurface[slot] = state === REST && batch !== dolphins ? REST_SURFACE.floating : REST_SURFACE.none;
+    const k = slot * POSE_STRIDE;
     const d = batch.data;
     d[k] = x;
     d[k + 1] = y;
@@ -152,22 +153,14 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
       thin = !!ctx.reducedMotion;
       eyeX = ctx.camera.globalPosition.x;
       eyeZ = ctx.camera.globalPosition.z;
-      samples.begin(motionSamples(quality));
+      samples.begin(wildlifeMotionSamples(quality));
       for (const batch of batches) batch.count = 0;
       wing = 0;
 
-      const company = (): void => {
-        ox = ship.pos.x;
-        oz = ship.pos.z;
-      };
-      const stage = (): void => {
-        ox = stageX;
-        oz = stageZ;
-      };
-
       // --- Dolphins: a pod of six riding off the port bow. Each one cycles swim → surface (with a
       // breath) → swim → leap → dive, out of step with its neighbours.
-      company();
+      ox = ship.pos.x;
+      oz = ship.pos.z;
       const leapHeight = ctx.reducedMotion ? 0.55 : 1.2;
       const speed = 3.2;
       for (let i = 0; i < 6; i++) {
@@ -190,7 +183,8 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
         }
       }
       // One more lying at the surface, to show the resting pose.
-      stage();
+      ox = stageX;
+      oz = stageZ;
       put(dolphins, 25, -17, surface(25, -17, 0) - 0.13, 0.3, 0.03, 0, time * 0.2, REST);
 
       // Wave samples go to the animals whose error would show first: swimmers, then birds sitting on
@@ -203,7 +197,8 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
 
       // --- Shearwaters: six shearing along a long oval whose near side runs down the port side,
       // over the pod, the way they work the water dolphins disturb.
-      company();
+      ox = ship.pos.x;
+      oz = ship.pos.z;
       for (let i = 0; i < 6; i++) {
         const angle = TAU * (time / 40 + 0.5) - i * 0.055;
         const a = 20 + 110 * Math.cos(angle) + (i % 2) * 3,
@@ -230,7 +225,8 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
         );
       }
       // A raft of five on the water, close along the port side as the ship passes.
-      stage();
+      ox = stageX;
+      oz = stageZ;
       for (let i = 0; i < 5; i++) {
         const a = 17 + (i % 3) * 2.6 - i * 0.7,
           b = -14 - Math.floor(i / 3) * 2.4 - i * 0.9;
@@ -240,7 +236,8 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
       plunger(shearwaters, 40, -34, shearwaterDrop, 9, 0);
 
       // --- Gulls: five wheeling over the stern, three crossing on the wing, three on the water.
-      company();
+      ox = ship.pos.x;
+      oz = ship.pos.z;
       for (let i = 0; i < 5; i++) {
         const angle = TAU * (time / 17 + i / 5);
         const radius = 20 + (i % 3) * 5;
@@ -264,7 +261,8 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
         const lap = fract(time / 30 + 0.76 + i * 0.045);
         put(gulls, -150 + 350 * lap, -20 + i * 5 + 8 * lap, 7.5 + i * 1.4, 0.023, 0.03, 0, 0, FLY);
       }
-      stage();
+      ox = stageX;
+      oz = stageZ;
       for (let i = 0; i < 3; i++) {
         const a = 29 + i * 2.2,
           b = -15 - (i % 2) * 1.8;

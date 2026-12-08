@@ -1,12 +1,13 @@
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FrameContext, QualityPreset, WaveSampler, WildlifeEvent } from '@aos/contracts';
-import { createWildlife, type WildlifeMotion, type WildlifeView } from '../index';
+import { createWildlife, createWildlifeMotion, type WildlifeMotion, type WildlifeView } from '../index';
 import { POSE_STATES, POSE_STRIDE, createPoseBatch } from '../pose';
-import { WILDLIFE_BUDGETS } from './budget';
+import { WILDLIFE_BUDGETS } from '@aos/contracts';
 import { createFixtureMotion } from './fixtures';
 
 const PRESETS: QualityPreset[] = ['low', 'medium', 'high'];
@@ -99,6 +100,88 @@ describe('wildlife system', () => {
     view.update(frame(3));
     expect(view.inspect()).toMatchObject({ animals: 0, drawCalls: 0, posed: 0 });
     expect(drawing(scene)).toBe(0);
+    view.dispose();
+  });
+
+  it('uses the resting contact height directly for full, simple and impostor draws', () => {
+    const { scene, frame } = stage();
+    const gulls = createPoseBatch('yellow-legged-gull', 3);
+    const names = ['wildlife yellow-legged-gull 0', 'wildlife yellow-legged-gull 1', 'wildlife impostors'];
+    for (const [i, x] of [480, 640, 980].entries()) {
+      gulls.data.set([x, i + 0.25, -220, 0, 0, 0, 0, POSE_STATES.indexOf('rest')], i * POSE_STRIDE);
+    }
+    gulls.count = 3;
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'medium',
+      ship,
+      environment,
+      fixture: false,
+      motion: () => ({ ...emptyMotion(), batches: [gulls], animals: 3 }),
+    });
+    view.update(frame(0));
+    for (const [i, name] of names.entries()) {
+      const mesh = scene.getMeshByName(name) as Mesh;
+      expect(mesh.thinInstanceCount).toBe(1);
+      expect(mesh.thinInstanceGetWorldMatrices()[0]!.m[13]).toBe(i + 0.25);
+    }
+    view.dispose();
+  });
+
+  it('reserves the renderer’s 3/8/16 samples under scheduled pod saturation and quality changes', () => {
+    const { scene, frame } = stage();
+    let motion!: WildlifeMotion;
+    let calls = 0;
+    const sampler = {
+      ...sea,
+      heightAt(x: number, z: number, t: number) {
+        calls++;
+        return sea.heightAt!(x, z, t);
+      },
+    };
+    const view = createWildlife(scene, {
+      world,
+      sampler,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      motion: (options) => (motion = createWildlifeMotion(options)),
+    });
+    view.setEvents(
+      [
+        {
+          key: 'pod',
+          speciesId: 'bottlenose-dolphin',
+          layer: 'cell',
+          startUtcSec: 0,
+          endUtcSec: 600,
+          count: 100,
+          track: { kind: 'loiter', centre: { x: 520, z: -180 }, radiusM: 0, periodSec: 0 },
+        },
+      ],
+      { seaState: 'breeze', visibilityM: 12000, dayPhase: 'day', season: 'summer' },
+      0,
+    );
+    for (const [q, total, reserved] of [
+      ['low', 16, 3],
+      ['medium', 48, 8],
+      ['high', 96, 16],
+      ['low', 16, 3],
+    ] as const) {
+      view.setQuality(q);
+      let maxRendered = 0;
+      for (let n = 0; n < 20; n++) {
+        calls = 0;
+        view.update(frame(n / 4));
+        expect(motion.samplesUsed).toBe(total - reserved);
+        expect(view.inspect().samplesUsed).toBe(calls);
+        expect(calls).toBeLessThanOrEqual(total);
+        maxRendered = Math.max(maxRendered, calls - motion.samplesUsed);
+      }
+      expect(maxRendered).toBe(reserved);
+    }
     view.dispose();
   });
 

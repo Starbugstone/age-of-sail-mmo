@@ -11,18 +11,16 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import type { FrameContext, QualityPreset } from '@aos/contracts';
+import {
+  MAX_WILDLIFE_ANIMALS,
+  WILDLIFE_BUDGETS,
+  type WildlifeBudget,
+  type FrameContext,
+  type QualityPreset,
+} from '@aos/contracts';
 import { POSE_STATES, POSE_STRIDE, type PoseBatch, type PoseState } from '../pose';
 import { ANIM_KIND, POSE_KIND, REST_KIND, WildlifeMotionPlugin } from './animation';
-import {
-  DrawPlan,
-  LEVEL_IMPOSTOR,
-  MAX_ANIMALS,
-  WILDLIFE_BUDGETS,
-  levelFor,
-  type SampleBudget,
-  type WildlifeBudget,
-} from './budget';
+import { DrawPlan, LEVEL_IMPOSTOR, levelFor, type SampleBudget } from './budget';
 import { ATLAS_COLUMNS, ATLAS_ROWS, CELL_PX, cardGeometry, paintAtlas } from './impostors';
 import type { ModelData } from './model';
 import { BURST_BLOW, BURST_SPLASH, SprayPool } from './spray';
@@ -159,7 +157,7 @@ export class WildlifeRenderer {
       visual.lods.forEach((model, level) => {
         const mesh = modelMesh(scene, `wildlife ${visual.id} ${level}`, model, visual.kind === 'bird');
         mesh.material = material;
-        this.batches.push(new Batch(mesh, MAX_ANIMALS));
+        this.batches.push(new Batch(mesh, MAX_WILDLIFE_ANIMALS));
       });
     });
 
@@ -195,7 +193,7 @@ export class WildlifeRenderer {
     cardData.applyToMesh(cardMesh);
     cardMesh.setVerticesData(ANIM_KIND, card.anim, false, 4);
     cardMesh.material = cardMaterial;
-    this.impostors = new Batch(cardMesh, MAX_ANIMALS);
+    this.impostors = new Batch(cardMesh, MAX_WILDLIFE_ANIMALS);
     this.spray = new SprayPool(scene);
   }
 
@@ -299,22 +297,10 @@ export class WildlifeRenderer {
         } else {
           // A side view stands in the vertical plane through the heading.
           const cell = visual.kind === 'bird' ? visual.restCell : visual.cell;
-          this.impostors.add(
-            x,
-            y + (blend === 1 ? visual.restLiftM : 0),
-            z,
-            heading,
-            pitch,
-            -HALF_PI,
-            card,
-            0,
-            cell,
-            0,
-          );
+          this.impostors.add(x, y, z, heading, pitch, -HALF_PI, card, 0, cell, 0);
         }
       } else {
-        const lift = visual.kind === 'bird' && blend === 1 ? visual.restLiftM * size : 0;
-        this.batches[v * 2 + level]!.add(x, y + lift, z, heading, pitch, roll, size, cycle, amount, blend);
+        this.batches[v * 2 + level]!.add(x, y, z, heading, pitch, roll, size, cycle, amount, blend);
       }
 
       if (visual.kind !== 'swimmer' || !plan.sprayAllowed || plan.distance[c]! > SPRAY_RANGE_M) continue;

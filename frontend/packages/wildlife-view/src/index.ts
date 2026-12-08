@@ -4,18 +4,26 @@
  * `@aos/wildlife` through `@aos/contracts`.
  */
 import type { Scene } from '@babylonjs/core/scene';
-import type { EnvironmentState, WildlifeSystem } from '@aos/contracts';
+import { WILDLIFE_BUDGETS, type EnvironmentState, type WildlifeSystem } from '@aos/contracts';
 import { createWildlifeMotion } from './motion';
 import type { WildlifeMotion, WildlifeMotionOptions } from './pose';
-import { SampleBudget, WILDLIFE_BUDGETS } from './render/budget';
+import { SampleBudget } from './render/budget';
 import { createFixtureMotion } from './render/fixtures';
 import { WildlifeRenderer } from './render/renderer';
 
-export { POSE_STATES, POSE_STRIDE, createPoseBatch, type PoseBatch, type PoseState } from './pose';
+export {
+  POSE_STATES,
+  POSE_STRIDE,
+  REST_SURFACE,
+  type RestSurface,
+  createPoseBatch,
+  type PoseBatch,
+  type PoseState,
+} from './pose';
 
 export { createWildlifeMotion } from './motion';
 export type { WildlifeMotion, WildlifeMotionOptions } from './pose';
-export { WILDLIFE_BUDGETS, type WildlifeBudget } from './render/budget';
+export { WILDLIFE_BUDGETS, type WildlifeBudget } from '@aos/contracts';
 
 export type WildlifeMotionFactory = (options: WildlifeMotionOptions) => WildlifeMotion;
 

@@ -21,14 +21,18 @@ export const POSE_STATES = [
 ] as const;
 export type PoseState = (typeof POSE_STATES)[number];
 
+/** Contact of a resting bird. Other animals and flight poses use none. */
+export const REST_SURFACE = { none: 0, floating: 1, perched: 2 } as const;
+export type RestSurface = (typeof REST_SURFACE)[keyof typeof REST_SURFACE];
+
 /**
  * Floats per animal: world x, y, z (metres; y up, +x east, +z north), heading (radians clockwise
  * from north), pitch (bow/head up positive), roll (starboard/right wing down positive),
  * animation phase (0–1, wraps), state index into POSE_STATES.
  *
  * How `render/` reads them:
- * - y is the body's centre in the air and in the water. For `rest`, `walk` and `graze` it is the
- *   water or ground the animal is on; the renderer adds each species' own height above it.
+ * - y is the moving body's centre. For a resting bird it is the water or terrain contact height.
+ *   Meshes and impostors use that height directly. restSurface identifies its support.
  * - Phase is progress from 0 to 1 through `surface` and `plunge` (the breath and the folding wings
  *   are timed from it). In every other state it is free: wing beats and tail strokes run on the
  *   renderer's clocks, and splashes follow the body's height above the sea.
@@ -44,10 +48,18 @@ export interface PoseBatch {
   readonly capacity: number;
   /** Length `capacity * POSE_STRIDE`. */
   readonly data: Float32Array;
+  /** One REST_SURFACE value per slot, written alongside the pose each frame. */
+  readonly restSurface: Uint8Array;
 }
 
 export function createPoseBatch(speciesId: string, capacity: number): PoseBatch {
-  return { speciesId, count: 0, capacity, data: new Float32Array(capacity * POSE_STRIDE) };
+  return {
+    speciesId,
+    count: 0,
+    capacity,
+    data: new Float32Array(capacity * POSE_STRIDE),
+    restSurface: new Uint8Array(capacity),
+  };
 }
 
 export interface WildlifeMotionOptions {
@@ -64,6 +76,7 @@ export interface WildlifeMotionOptions {
 export interface WildlifeMotion extends Pick<WildlifeSystem, 'update' | 'setEvents' | 'setQuality'> {
   readonly batches: readonly PoseBatch[];
   readonly samplesUsed: number;
+  /** Maximum samples motion can use after reserving the renderer’s share. */
   readonly sampleBudget: number;
   readonly animals: number;
 }
