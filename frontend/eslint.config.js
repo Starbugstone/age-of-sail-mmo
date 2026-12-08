@@ -47,7 +47,11 @@ const domGlobals = Object.keys(globals.browser)
   .map((name) => ({ name, message: 'Portable model code must not touch the DOM or browser APIs.' }));
 const noDom = { 'no-restricted-globals': ['error', ...domGlobals] };
 
-const PORTABLE_CONTRACTS = ['packages/contracts/src/model.ts', 'packages/contracts/src/math.ts'];
+const PORTABLE_CONTRACTS = [
+  'packages/contracts/src/model.ts',
+  'packages/contracts/src/math.ts',
+  'packages/contracts/src/wildlife.ts',
+];
 
 export default defineConfig([
   globalIgnores([
@@ -117,7 +121,7 @@ export default defineConfig([
     rules: {
       ...restrictImports(babylonAny, vue, otherPackagesExcept(), {
         group: ['./runtime', './runtime.ts'],
-        message: 'model.ts and math.ts stay portable (future PHP parity): no renderer contracts.',
+        message: 'model.ts, math.ts and wildlife.ts stay portable (future PHP parity): no renderer contracts.',
       }),
       ...noDom,
     },

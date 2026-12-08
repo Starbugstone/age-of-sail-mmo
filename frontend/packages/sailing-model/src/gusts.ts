@@ -1,9 +1,11 @@
 import type { RegionalWeatherSnapshot, WindState } from '@aos/contracts';
 
 /**
- * FNV-1a over the key's UTF-16 code units, then the MurmurHash3 32-bit finaliser, modulo 2^32
- * (portable with 64-bit PHP integers: mask to 32 bits after each multiply). FNV-1a alone mixes the
- * last character poorly, so consecutive pairs got alternating signs and plateaus 1 s apart.
+ * FNV-1a over the key's UTF-16 code units, then the MurmurHash3 32-bit finaliser, modulo 2^32.
+ * FNV-1a alone mixes the last character poorly, so consecutive pairs got alternating signs and
+ * plateaus 1 s apart. A PHP port must reproduce `Math.imul` exactly: multiplying two 32-bit values
+ * can exceed PHP_INT_MAX and silently become a float, so multiply in 16-bit limbs and mask, and use
+ * floor division for `pair` (PHP `intdiv` truncates towards zero for negative times).
  */
 function pulseKey(snapshot: RegionalWeatherSnapshot, pair: number): number {
   const key = `${snapshot.regionId}/${snapshot.revision}/${snapshot.waveSeed}/${pair}`;

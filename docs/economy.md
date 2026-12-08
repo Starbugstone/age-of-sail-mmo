@@ -30,3 +30,7 @@ Use InnoDB SELECT ... FOR UPDATE within transactions (not autocommit). Store cur
 ## World events and anti-exploit design
 
 Storms, harvest failures, disruptions and increased shipbuilding demand change rate schedules; keep recovery bounded and introduce NPC trade and economic sinks (maintenance, repairs, crew/provisions). Prevent buy/sell wash profits, duplicated trades, negative stock, teleporting between markets, money laundering through future direct trades, bot spam and runaway inflation. Tests simulate NPC agents at different player populations and concentrated trading; measure route profitability, resource starvation, gold creation vs sinks and price saturation. No runtime LLM is necessary.
+
+## Fish and fishing (later)
+
+Not part of the M1 prototype. Fishing grounds and their cues are designed in [wildlife §8](wildlife.md#8-fishing-grounds-later). Each ground's stock is a server row advanced by elapsed time, like a market row. A catch is a short atomic, idempotent transaction that moves integer units from the ground into the hold and records a ledger source `fishing:<ground>`; regeneration bounds what all players together can take. Fish enter port markets as ordinary commodities with integer prices: fresh fish spoil in the hold (a sink), and salted fish need salt and port crafting. The visible cue (birds working, fish breaking) shows only while the shared schedule has a feeding bout and the server's abundance band for that ground is high enough, so a cue never advertises a depleted ground.
