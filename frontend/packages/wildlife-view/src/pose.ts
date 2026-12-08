@@ -1,3 +1,5 @@
+import type { QualityPreset, Vec2, WaveSampler, WildlifeSystem, WorldQuery } from '@aos/contracts';
+
 /**
  * Internal seam between `motion/` (positions from events, terrain and the wave sampler) and
  * `render/` (meshes, instancing, animation). Allocation-free: motion writes into reused buffers,
@@ -37,4 +39,22 @@ export interface PoseBatch {
 
 export function createPoseBatch(speciesId: string, capacity: number): PoseBatch {
   return { speciesId, count: 0, capacity, data: new Float32Array(capacity * POSE_STRIDE) };
+}
+
+export interface WildlifeMotionOptions {
+  readonly sampler: WaveSampler;
+  readonly world: WorldQuery;
+  readonly quality: QualityPreset;
+  readonly ship: () => {
+    readonly pos: Vec2;
+    readonly headingRad: number;
+    readonly speedMs: number;
+  };
+}
+
+export interface WildlifeMotion extends Pick<WildlifeSystem, 'update' | 'setEvents' | 'setQuality'> {
+  readonly batches: readonly PoseBatch[];
+  readonly samplesUsed: number;
+  readonly sampleBudget: number;
+  readonly animals: number;
 }

@@ -1,0 +1,278 @@
+import {
+  knotsToMs,
+  scheduleHash,
+  wildlifePosition,
+  type FrameContext,
+  type QualityPreset,
+  type WildlifeConditions,
+  type WildlifeEvent,
+  type WildlifeSpeciesDefinition,
+} from '@aos/contracts';
+import roster from '@shared/data/wildlife/species.json';
+import {
+  POSE_STATES,
+  POSE_STRIDE,
+  createPoseBatch,
+  type PoseBatch,
+  type WildlifeMotion,
+  type WildlifeMotionOptions,
+} from '../pose';
+
+const sampleCaps = { low: 16, medium: 48, high: 96 };
+const animalCaps = { low: 40, medium: 120, high: 240 };
+const closeSwimmer = { low: 120, medium: 250, high: 400 };
+const TAU = 2 * Math.PI;
+const swim = POSE_STATES.indexOf('swim'),
+  leap = POSE_STATES.indexOf('leap'),
+  rest = POSE_STATES.indexOf('rest'),
+  fly = POSE_STATES.indexOf('fly'),
+  glide = POSE_STATES.indexOf('glide'),
+  graze = POSE_STATES.indexOf('graze'),
+  dive = POSE_STATES.indexOf('dive');
+const definitions = roster.species as WildlifeSpeciesDefinition[];
+type AnimalKind = 'bird' | 'land' | 'seal' | 'swimmer' | 'dolphin' | 'flying-fish';
+function kind(s: WildlifeSpeciesDefinition): AnimalKind {
+  if (s.id === 'flying-fish') return 'flying-fish';
+  if (s.behaviours.includes('bow-ride')) return 'dolphin';
+  if (s.behaviours.includes('haul-out')) return 'seal';
+  if (s.land) return 'land';
+  if (s.behaviours.some((b) => ['soar', 'skim', 'plunge-dive', 'perch', 'hover'].includes(b))) return 'bird';
+  return 'swimmer';
+}
+interface Group {
+  event: WildlifeEvent;
+  species: WildlifeSpeciesDefinition;
+  batch: PoseBatch;
+  kind: AnimalKind;
+  phase: number;
+  distance: number;
+  priority: number;
+  rideStart: number;
+}
+const smooth = (t: number) => {
+  const u = Math.max(0, Math.min(1, t));
+  return u * u * (3 - 2 * u);
+};
+
+export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMotion {
+  const { world, sampler } = options;
+  if (!sampler.heightAt) throw new Error('Wildlife motion requires allocation-free WaveSampler.heightAt');
+  const heightAt = sampler.heightAt.bind(sampler);
+  let quality = options.quality,
+    samplesUsed = 0,
+    animals = 0;
+  let groups: Group[] = [],
+    conditions: WildlifeConditions | undefined;
+  const batches = definitions.map((s) => createPoseBatch(s.id, 240));
+  const speciesById = new Map(definitions.map((s, i) => [s.id, { species: s, batch: batches[i]!, kind: kind(s) }]));
+  const pos = { x: 0, z: 0, headingRad: 0 };
+  const emptyTrack = { kind: 'loiter' as const, centre: { x: 0, z: 0 }, radiusM: 0, periodSec: 0 };
+  function group(event: WildlifeEvent): Group | undefined {
+    const info = speciesById.get(event.speciesId);
+    if (!info) return;
+    return {
+      ...info,
+      event,
+      priority: info.species.tier === 'rare' ? 0 : info.species.tier === 'occasional' ? 1 : 2,
+      phase: (scheduleHash(event.key) % 10000) / 10000,
+      distance: 0,
+      rideStart: Infinity,
+    };
+  }
+  function ambient(id: string, count: number) {
+    return group({
+      key: 'local/' + id,
+      speciesId: id,
+      count,
+      layer: 'cell',
+      startUtcSec: 0,
+      endUtcSec: Infinity,
+      track: emptyTrack,
+    })!;
+  }
+  const gull = ambient('yellow-legged-gull', 6),
+    shearwater = ambient('scopolis-shearwater', 5),
+    fish = ambient('flying-fish', 5);
+  let nearbyCoast = false;
+  function setEvents(events: readonly WildlifeEvent[], next: WildlifeConditions, utc: number) {
+    const ship = options.ship();
+    const previous = new Map(groups.map((g) => [g.event.key, g.rideStart]));
+    const updated: Group[] = [];
+    for (const event of events) {
+      const g = group(event);
+      if (!g) continue;
+      wildlifePosition(event, utc, pos);
+      g.distance = Math.hypot(pos.x - ship.pos.x, pos.z - ship.pos.z);
+      g.rideStart = previous.get(event.key) ?? Infinity;
+      updated.push(g);
+    }
+    groups = updated.sort(
+      (a, b) => a.priority - b.priority || a.distance - b.distance || (a.event.key < b.event.key ? -1 : 1),
+    );
+    conditions = next;
+    nearbyCoast = false;
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI) / 4;
+      for (let d = 250; d <= 1000; d *= 2) {
+        const x = ship.pos.x + Math.sin(angle) * d,
+          z = ship.pos.z + Math.cos(angle) * d;
+        if (world.elevationAt(x, z) >= 0) nearbyCoast = true;
+      }
+    }
+  }
+  function sample(x: number, z: number, t: number) {
+    samplesUsed++;
+    return heightAt(x, z, t);
+  }
+  function eligible(g: Group) {
+    const when = g.species.when;
+    return (
+      conditions &&
+      when.dayPhases.includes(conditions.dayPhase) &&
+      when.seasons.includes(conditions.season) &&
+      when.seaStates.includes(conditions.seaState)
+    );
+  }
+  function draw(g: Group, ctx: FrameContext, ship: ReturnType<WildlifeMotionOptions['ship']>, local: boolean) {
+    const t = ctx.timeSec,
+      cap = sampleCaps[quality];
+    if (!local && (t < g.event.startUtcSec || t >= g.event.endUtcSec)) return;
+    wildlifePosition(g.event, t, pos);
+    if (local) {
+      const a = t / 36 + g.phase * TAU;
+      pos.x = ship.pos.x + Math.sin(a) * (g === fish ? 22 : 64);
+      pos.z = ship.pos.z + Math.cos(a) * (g === fish ? 22 : 64);
+      pos.headingRad = a + Math.PI / 2;
+    }
+    const distance = Math.hypot(pos.x - ship.pos.x, pos.z - ship.pos.z);
+    if (
+      g.kind === 'dolphin' &&
+      !ctx.reducedMotion &&
+      ship.speedMs >= knotsToMs(4) &&
+      distance <= (g.species.id === 'bottlenose-dolphin' ? 80 : 150) &&
+      g.rideStart === Infinity
+    )
+      g.rideStart = t;
+    if (g.kind === 'dolphin' && Number.isFinite(g.rideStart) && !ctx.reducedMotion) {
+      const age = t - g.rideStart,
+        duration = 30 + g.phase * 60;
+      const weight = smooth(age / 8) * smooth((duration - age) / 12);
+      const bx = ship.pos.x + Math.sin(ship.headingRad) * 16,
+        bz = ship.pos.z + Math.cos(ship.headingRad) * 16;
+      pos.x += (bx - pos.x) * weight;
+      pos.z += (bz - pos.z) * weight;
+      pos.headingRad +=
+        Math.atan2(Math.sin(ship.headingRad - pos.headingRad), Math.cos(ship.headingRad - pos.headingRad)) * weight;
+    }
+    const bird = g.kind === 'bird',
+      grounded = g.kind === 'land' || g.kind === 'seal';
+    const resting = bird && g.event.siteId !== undefined && g.species.behaviours.includes('perch') && distance >= 80;
+    const aquatic = !bird && !grounded;
+    if (aquatic && samplesUsed >= cap) return;
+    const centreHeight = aquatic ? sample(pos.x, pos.z, t) : 0;
+    const count = Math.min(g.event.count, animalCaps[quality] - animals, g.batch.capacity - g.batch.count);
+    const n = ctx.reducedMotion && bird ? Math.ceil(count / 2) : count;
+    for (let i = 0; i < n; i++) {
+      const f = (t / (g.kind === 'dolphin' ? 5 : 9) + g.phase + i * 0.381966) % 1,
+        phase = f < 0 ? f + 1 : f;
+      const spacing = i === 0 ? 0 : Math.min(9, Math.sqrt(i) * 2.5);
+      const angle = i * 2.39996 + g.phase * TAU;
+      const x = pos.x + Math.sin(angle) * spacing,
+        z = pos.z + Math.cos(angle) * spacing;
+      const bed = world.elevationAt(x, z);
+      if (x < world.bounds.minX || x >= world.bounds.maxX || z < world.bounds.minZ || z >= world.bounds.maxZ) continue;
+      if (
+        ctx.reducedMotion &&
+        bird &&
+        Math.hypot(x - ctx.camera.globalPosition.x, z - ctx.camera.globalPosition.z) < 15
+      )
+        continue;
+      let y: number,
+        pitch = 0,
+        roll = 0,
+        state = swim;
+      if (grounded) {
+        if (
+          (g.species.land && (bed < g.species.land.minElevationM || bed > g.species.land.maxElevationM)) ||
+          (g.kind === 'seal' && bed < 0.5)
+        )
+          continue;
+        y = bed + 0.12;
+        state = g.species.behaviours.includes('graze') ? graze : rest;
+      } else if (resting && bed > 0) {
+        y = bed + 0.12;
+        state = rest;
+      } else if (bird) {
+        if (samplesUsed + (resting ? 1 : 2) > cap) break;
+        const surface = sample(x, z, t);
+        if (resting) {
+          if (distance < closeSwimmer[quality] && samplesUsed + 2 <= cap) {
+            pitch = Math.atan2(sample(x, z + 1, t) - surface, 1);
+            roll = -Math.atan2(sample(x + 1, z, t) - surface, 1);
+          }
+          y = surface + 0.1;
+          state = rest;
+        } else {
+          const ahead = sample(x + 6 * Math.sin(pos.headingRad), z + 6 * Math.cos(pos.headingRad), t);
+          const height = g.species.behaviours.includes('skim') ? 0.8 : 5;
+          y = Math.max(bed, surface, ahead) + height + Math.sin(phase * Math.PI) * 0.6;
+          state = phase < 0.35 ? fly : glide;
+          roll = ctx.reducedMotion ? 0 : Math.sin(phase * TAU) * 0.15;
+        }
+      } else {
+        if (bed >= -0.4) continue;
+        const surface = i && distance < closeSwimmer[quality] && samplesUsed < cap ? sample(x, z, t) : centreHeight;
+        y = surface - 0.12;
+        if (g.kind === 'dolphin' || g.kind === 'flying-fish') {
+          const arc = Math.sin(phase * TAU);
+          y += arc * (arc > 0 ? (ctx.reducedMotion ? 0.25 : 1.6) : 0.9);
+          pitch = Math.cos(phase * TAU) * (ctx.reducedMotion ? 0.12 : 0.38);
+          state = arc > 0.15 ? leap : swim;
+        }
+        if (g.event.leavesAtUtcSec !== undefined) {
+          y -= smooth((t - g.event.leavesAtUtcSec) / 20) * 4;
+          state = dive;
+        }
+        y = Math.max(bed + 0.15, y);
+      }
+      const offset = g.batch.count++ * POSE_STRIDE,
+        data = g.batch.data;
+      data[offset] = x;
+      data[offset + 1] = y;
+      data[offset + 2] = z;
+      data[offset + 3] = pos.headingRad;
+      data[offset + 4] = pitch;
+      data[offset + 5] = roll;
+      data[offset + 6] = phase;
+      data[offset + 7] = state;
+      animals++;
+    }
+  }
+  return {
+    batches,
+    setEvents,
+    setQuality(q: QualityPreset) {
+      quality = q;
+    },
+    update(ctx) {
+      samplesUsed = 0;
+      animals = 0;
+      for (let i = 0; i < batches.length; i++) batches[i]!.count = 0;
+      const ship = options.ship();
+      for (let i = 0; i < groups.length && animals < animalCaps[quality]; i++) draw(groups[i]!, ctx, ship, false);
+      const flock = nearbyCoast ? gull : shearwater;
+      if (eligible(flock)) draw(flock, ctx, ship, true);
+      if (!ctx.reducedMotion && eligible(fish) && ship.speedMs >= knotsToMs(3) && ctx.timeSec % 45 < 4)
+        draw(fish, ctx, ship, true);
+    },
+    get samplesUsed() {
+      return samplesUsed;
+    },
+    get sampleBudget() {
+      return sampleCaps[quality];
+    },
+    get animals() {
+      return animals;
+    },
+  };
+}
