@@ -39,5 +39,5 @@ if windows_reserved_port "$LAB_PORT"; then
 fi
 make --no-print-directory lab-up
 exec 9>&- # Docker has bound the port: let the next worktree choose.
-make --no-print-directory lab-wait
+lab_wait
 echo "Ready: http://127.0.0.1:$LAB_PORT/  (project $COMPOSE_PROJECT_NAME; stop with $SCRIPTS/down.sh)"

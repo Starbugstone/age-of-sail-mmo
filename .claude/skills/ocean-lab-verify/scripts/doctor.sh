@@ -47,7 +47,7 @@ fi
 
 if [ "${1:-}" != --quick ] && [ $fail -eq 0 ]; then
   log=$(mktemp)
-  if make --no-print-directory lab-wait >"$log" 2>&1; then
+  if lab_wait >"$log" 2>&1; then
     ok "3D scene ready: $(grep -o '\[lab-health\].*' "$log" | head -1)"
   else
     bad "3D scene not ready (headless check):"

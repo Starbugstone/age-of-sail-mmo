@@ -93,3 +93,13 @@ LAB_PORT_AUTO=${LAB_PORT_AUTO:-}
 if [ "$LAB_PORT_AUTO" = 1 ]; then resolve_lab_port; fi
 export LAB_PORT LAB_PORT_AUTO
 
+# Headless readiness check: the Makefile's `lab-wait` Playwright health test, with Playwright's
+# output directory inside the container. `make lab-wait` uses frontend/test-results/, and every
+# Playwright run empties that directory first: on 2026-12-08 a doctor.sh run deleted the traces
+# of a journeys suite running in the same checkout. Expects a running lab.
+lab_wait() {
+  make --no-print-directory init >/dev/null
+  LAB_CHECKOUT=${LAB_CHECKOUT:-$ROOT} LAB_GIT_SHA=${LAB_GIT_SHA:-$(git rev-parse --short HEAD)} \
+    "${DC[@]}" --profile lab --profile e2e run --rm --no-deps -T -e AOS_E2E_SUITES=health e2e \
+    npx playwright test --reporter=list --output=/tmp/lab-health-results
+}

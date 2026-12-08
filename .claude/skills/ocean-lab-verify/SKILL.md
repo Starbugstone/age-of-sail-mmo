@@ -223,8 +223,12 @@ the console `__aosLab.control.step(30)` and `__aosLab.control.inspect()`.
   the Vite dev server (the wave-agreement journey).
 - **One Playwright run per checkout at a time.** Playwright wipes `frontend/test-results/` at start,
   so a second run in the same checkout deletes the first one's trace files (seen 2026-12-08:
-  "ENOENT … .playwright-artifacts-0/traces"). Separate worktrees are independent; `lab-eval.sh`
-  and `media.sh` use no test runner.
+  "ENOENT … .playwright-artifacts-0/traces"). `make lab-wait` is such a run (its health test):
+  a raw `make lab-wait` or a doctor from before 2026-12-08 during a journeys suite emptied the
+  directory, and the suite reported a trace ENOENT and lost two failure traces. `doctor.sh` and
+  `lab-up.sh` now run the same health test with its output inside the container
+  (`lab_wait` in `env.sh`), so they are safe during a suite. Separate worktrees are
+  independent; `lab-eval.sh` and `media.sh` use no test runner.
 - **Screenshots under heavy load.** At load average 30–50 (several labs plus suites) one Medium or
   High SwiftShader frame can outlast Playwright's 30 s screenshot default ("page.screenshot:
   Timeout 30000ms exceeded" after "fonts loaded"); Low passes. `lab-eval.sh` waits 180 s. Rerun
