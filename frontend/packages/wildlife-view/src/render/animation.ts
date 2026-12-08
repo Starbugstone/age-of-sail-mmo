@@ -5,8 +5,9 @@
  * vector (`wildPose`).
  *
  * `wildPose` per class:
- * - bird: cycle (0–1), flap amount (0 glide … 1 full beat), fold (0 spread … 1 folded), unused
- * - swimmer: cycle (0–1), stroke amount, arch (0 straight … 1 rolled over the surface), unused
+ * - bird: cycle (0–1), flap amount (0 glide … 1 full beat), fold (0 spread … 1 second pose), walk
+ * - swimmer: cycle (0–1), stroke amount, arch (1 rolled over the surface, negative: ends raised), unused
+ * - walker: cycle (0–1), stride amount, graze (0 head up … 1 second pose, muzzle down), unused
  * - impostor: wing bend (radians), atlas cell, unused, unused
  */
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
@@ -14,7 +15,7 @@ import type { StandardMaterial } from '@babylonjs/core/Materials/standardMateria
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 
-export type MotionClass = 'bird' | 'swimmer' | 'impostor';
+export type MotionClass = 'bird' | 'swimmer' | 'walker' | 'impostor';
 
 export const ANIM_KIND = 'wildAnim';
 export const REST_KIND = 'wildRest';
@@ -43,6 +44,11 @@ const BIRD = `
     positionUpdated.xy=vec2(wSide*q.x,q.y);
   }
   positionUpdated=mix(positionUpdated,wildRest,wildPose.z);
+  // A wading bird's legs: each swings from the hip and lifts as it comes forward.
+  float leg=wildAnim.z*wildPose.w;
+  float gait=6.2831853*wildPose.x;
+  positionUpdated.z+=leg*sin(gait);
+  positionUpdated.y+=.4*max(0.,leg*cos(gait));
 `;
 const BIRD_NORMAL = `
   float nSide=wildAnim.x;
@@ -61,8 +67,11 @@ const SWIMMER = `
   float aft=clamp(.25-along,0.,1.25)*.8;
   float stroke=wildPose.y*wildMotion.x*aft*aft;
   float arch=wildPose.z*wildMotion.z;
-  positionUpdated.y+=wildShape.x*(stroke*sin(cycle)-arch*along*along);
-  wildTurn=2.*(stroke*wildShape.y*cos(cycle)-2.*arch*along);
+  // A whale and a dolphin beat up and down; a seal sweeps its hind flippers from side to side.
+  float sweep=wildShape.x*stroke*sin(cycle);
+  positionUpdated.x+=wildShape.w*sweep;
+  positionUpdated.y+=(1.-wildShape.w)*sweep-wildShape.x*arch*along*along;
+  wildTurn=2.*((1.-wildShape.w)*stroke*wildShape.y*cos(cycle)-2.*arch*along);
   // Flukes pitch a quarter cycle ahead of the tail stock.
   float pitch=wildAnim.y*wildPose.y*wildMotion.y*cos(cycle);
   positionUpdated.y+=(wildShape.z-positionUpdated.z)*pitch;
@@ -70,6 +79,17 @@ const SWIMMER = `
 `;
 const SWIMMER_NORMAL = `
   normalUpdated=normalize(vec3(normalUpdated.x,normalUpdated.y,normalUpdated.z-wildTurn*normalUpdated.y));
+`;
+const WALKER = `
+  positionUpdated=mix(positionUpdated,wildRest,wildPose.z);
+  float gait=6.2831853*wildPose.x;
+  // Diagonal legs swing together, and a hoof lifts as it comes forward.
+  float leg=wildAnim.x*wildPose.y;
+  positionUpdated.z+=leg*sin(gait);
+  positionUpdated.y+=.45*max(0.,leg*cos(gait));
+  // The trunk rises twice a stride; a grazing head works at the grass.
+  positionUpdated.y+=(wildAnim.x==0.?1.:0.)*wildPose.y*wildMotion.x*sin(2.*gait);
+  positionUpdated.z+=wildAnim.y*wildPose.z*wildMotion.y*sin(3.*gait);
 `;
 const IMPOSTOR = `
   // Babylon also compiles a variant without instances when it checks a mesh for readiness.
@@ -147,7 +167,7 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
 
   override getAttributes(attributes: string[]): void {
     attributes.push(ANIM_KIND, POSE_KIND);
-    if (this.motionClass === 'bird') attributes.push(REST_KIND);
+    if (this.motionClass === 'bird' || this.motionClass === 'walker') attributes.push(REST_KIND);
   }
 
   override getSamplers(names: string[]): void {
@@ -185,10 +205,10 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
       return {
         CUSTOM_VERTEX_DEFINITIONS: `
           attribute vec4 ${ANIM_KIND}; attribute vec4 ${POSE_KIND};
-          ${c === 'bird' ? `attribute vec3 ${REST_KIND};` : ''}
+          ${c === 'bird' || c === 'walker' ? `attribute vec3 ${REST_KIND};` : ''}
           ${card ? 'varying vec2 vWildUV; varying float vWildCut;' : 'float wildTurn;'}`,
-        CUSTOM_VERTEX_UPDATE_POSITION: c === 'bird' ? BIRD : c === 'swimmer' ? SWIMMER : IMPOSTOR,
-        CUSTOM_VERTEX_UPDATE_NORMAL: card ? '' : c === 'bird' ? BIRD_NORMAL : SWIMMER_NORMAL,
+        CUSTOM_VERTEX_UPDATE_POSITION: c === 'bird' ? BIRD : c === 'swimmer' ? SWIMMER : c === 'walker' ? WALKER : IMPOSTOR,
+        CUSTOM_VERTEX_UPDATE_NORMAL: c === 'bird' ? BIRD_NORMAL : c === 'swimmer' ? SWIMMER_NORMAL : '',
       };
     if (stage !== 'fragment') return {};
     return {
