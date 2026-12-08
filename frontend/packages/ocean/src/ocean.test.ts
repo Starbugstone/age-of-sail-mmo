@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { BuoyancyInput, EnvironmentState, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { MarineClimate } from './weather';
-import { Spectrum, WAVE_COUNT } from './waves';
+import { Spectrum, WAVE_COUNT, windElevation } from './waves';
 import { createBuoyancy } from './buoyancy';
 import { buildGrid, SurfaceFootprint } from './grid';
 import { solarDirection } from './sky';
@@ -18,7 +18,7 @@ function forward(w: Spectrum, px: number, pz: number, t: number) {
     const theta = w.k[j]! * px + w.k[j + 1]! * pz - w.k[j + 2]! * t + w.k[j + 3]!;
     x += w.a[3 * i + 1]! * Math.cos(theta);
     z += w.a[3 * i + 2]! * Math.cos(theta);
-    y += w.a[3 * i]! * Math.sin(theta);
+    y += w.a[3 * i]! * (i < 4 ? Math.sin(theta) : windElevation(Math.sin(theta), Math.cos(theta)));
   }
   return { x, z, y };
 }
@@ -66,6 +66,8 @@ describe('regional sea', () => {
           xz += w.a[3 * i + 1]! * w.k[j + 1]!;
           zz += w.a[3 * i + 2]! * w.k[j + 1]!;
         }
+        const wind = w.a.filter((_, n) => n >= 12 && n % 3 === 0).map((a) => a * a);
+        expect(Math.max(...wind) / wind.reduce((a, b) => a + b, 0)).toBeLessThan(0.35);
         expect(4 * Math.sqrt(energy)).toBeCloseTo(c.weather.significantHeightM, 8);
         expect((xx + zz + Math.hypot(xx - zz, 2 * xz)) / 2).toBeLessThanOrEqual(0.43000001);
       }

@@ -4,6 +4,12 @@ import definition from '@shared/data/ocean/spectrum.json';
 import { SurfaceFootprint, gridGLSL } from './grid';
 import { type PhaseAtlas, phaseGLSL, shoaling } from './dispersion';
 
+// Second harmonic in quadrature makes the front steeper than the back without a new trig evaluation.
+const peak = 0.29,
+  lean = 0.24;
+const normalise = 1 / Math.sqrt(1 + (peak * peak + lean * lean) / 4);
+export const windElevation = (s: number, c: number) => normalise * (s + peak * (s * s - 0.5) - lean * s * c);
+const windTangent = (s: number, c: number) => normalise * (c + 2 * peak * s * c - lean * (c * c - s * s));
 export const WAVE_COUNT = definition.bands.length;
 // A one-second-old crest at the same parcel, using angle addition with the current sine/cosine.
 const foamLag = definition.bands.map(({ lengthM }) => {
@@ -25,14 +31,15 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
   float shoreBreak=0., oldFold=0., missingVariance=0.;
   vec4 phases[3],gx[3],gz[3];
-  for(int g=0;g<3;g++) phaseGroup(p,g,phases[g],gx[g],gz[g]);
+  phaseGroup(p,0,phases[0],gx[0],gz[0]);
   float gain=clamp(pow(8./max(.5,depth),.25),1.,1.7);
-  float breaker=min(gain,.39*max(0.,depth)/max(.00001,amplitudeSum));
+  float breaker=min(gain,.33*max(0.,depth)/max(.00001,amplitudeSum));
   float lost=1.-breaker/gain;
   for (int i=0; i<${WAVE_COUNT}; ++i) {
     vec4 k=waveK[i]; vec3 a=waveA[i];
     float k0=length(k.xy);
-    vec2 gradient=k.xy+vec2(gx[i/4][i%4],gz[i/4][i%4]);
+    vec2 gradient=k.xy;
+    if(i<4) gradient+=vec2(gx[0][i],gz[0][i]);
     float localK=length(gradient);
     float scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
     // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
@@ -40,9 +47,14 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     float slope=a.x*scale*localK;
     missingVariance+=.5*slope*slope*(1.-resolved*resolved);
     a*=scale*resolved;
-    float theta=phases[i/4][i%4]+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
-    offset += vec3(a.y*c,a.x*s,a.z*c);
-    vec3 derivative=vec3(-a.y*s,a.x*c,-a.z*s);
+    float theta=(i<4?phases[0][i%4]:0.)+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
+    float y=s, tangent=c;
+    if(i>=4){
+      y=${normalise}*(s+${peak}*(s*s-.5)-${lean}*s*c);
+      tangent=${normalise}*(c+${2 * peak}*s*c-${lean}*(c*c-s*s));
+    }
+    offset += vec3(a.y*c,a.x*y,a.z*c);
+    vec3 derivative=vec3(-a.y*s,a.x*tangent,-a.z*s);
     dx += derivative*gradient.x;
     dz += derivative*gradient.y;
     shoreBreak+=lost*max(0.,s)*waveA[i].x*resolved/max(.00001,amplitudeSum);
@@ -95,12 +107,18 @@ export class Spectrum implements WaveSampler {
     for (const [i, b] of definition.bands.entries()) {
       const direction = b.windSea ? wind.fromRad + Math.PI : weather.swellToRad;
       const alignment = (1 + Math.cos((b.headingDeg * Math.PI) / 180 - direction)) * 0.5;
+      if (b.windSea) {
+        // Wind headings in the data are offsets from downwind. Swell rays retain chart headings.
+        const heading = direction + (b.headingDeg * Math.PI) / 180;
+        this.k[i * 4] = (Math.sin(heading) * TAU) / b.lengthM;
+        this.k[i * 4 + 1] = (Math.cos(heading) * TAU) / b.lengthM;
+      }
       const period = TAU / this.k[i * 4 + 2]!;
       // Mature wind waves move energy out of the shortest bands. Keep crossing seas even at the peak.
       const peak = weather.peakPeriodSec * (b.windSea ? 0.53 : 1);
-      const width = b.windSea ? 1.65 : 2.6;
+      const width = b.windSea ? 2.2 : 2.6;
       const spectralWeight = Math.exp(-0.5 * ((period - peak) / width) ** 2);
-      const spread = b.windSea ? 0.025 + 0.975 * alignment ** 8 : 0.12 + 0.88 * alignment ** 2;
+      const spread = b.windSea ? 1 : 0.12 + 0.88 * alignment ** 2;
       const w = b.weight * spectralWeight * spread;
       this.a[i * 3] = w;
       energy[Number(b.windSea)]! += w * w;
@@ -178,6 +196,7 @@ export class Spectrum implements WaveSampler {
     // of their norms. Bound it even when refraction turns all gradients together.
     this.slopeHeadroom = 0.85 / Math.max(1e-8, horizontalSlope);
     for (let i = 0; i < WAVE_COUNT; i++) this.slopeLimit[i] = (this.slopeHeadroom * TAU) / definition.bands[i]!.lengthM;
+    this.shaderK.set(this.k);
     this.shaderA.set(this.a);
   }
 
@@ -187,7 +206,7 @@ export class Spectrum implements WaveSampler {
     for (let pass = 0; ; pass++) {
       const depth = this.depthAt?.(px, pz) ?? 1000;
       const gain = depth >= 8 ? 1 : shoaling(depth);
-      const breaker = Math.min(gain, (0.39 * Math.max(0, depth)) / Math.max(0.00001, this.sum));
+      const breaker = Math.min(gain, (0.33 * Math.max(0, depth)) / Math.max(0.00001, this.sum));
       this.field?.sample(px, pz, this.phases, this.gx, this.gz);
       const spacing = this.footprint.spacing(px, pz);
       let rx = px - x,
@@ -216,18 +235,21 @@ export class Spectrum implements WaveSampler {
           scale *= 1 - u * u * (3 - 2 * u);
         }
         const theta = this.phases[i]! + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;
-        const c = scale * Math.cos(theta),
-          s = scale * Math.sin(theta);
+        const cos = Math.cos(theta),
+          sin = Math.sin(theta);
+        const c = scale * cos,
+          s = scale * sin;
         rx += ax * c;
         rz += az * c;
-        height += amp * s;
+        height += amp * scale * (i < 4 ? sin : windElevation(sin, cos));
         xx -= ax * s * gx;
         xz -= ax * s * gz;
         zx -= az * s * gx;
         zz -= az * s * gz;
         if (withNormal) {
-          xy += amp * c * gx;
-          zy += amp * c * gz;
+          const tangent = amp * scale * (i < 4 ? cos : windTangent(sin, cos));
+          xy += tangent * gx;
+          zy += tangent * gz;
         }
       }
       const det = xx * zz - xz * zx;

@@ -1,3 +1,4 @@
+import { windElevation } from './waves';
 import { draftAtCargoMass } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
 import type { BuoyancyInput, ShipVisualSpec, Vec3, WaveSampler, WorldQuery } from '@aos/contracts';
@@ -261,13 +262,13 @@ describe('stationary finite-depth waves', () => {
             a = waves.a[3 * i]!;
           const gain = Math.min(
             shoaling(depth),
-            (0.39 * depth) / waves.amplitudeSum,
+            (0.33 * depth) / waves.amplitudeSum,
             (waves.slopeHeadroom * Math.hypot(kx, kz)) / Math.max(0.00001, Math.hypot(kx + gx[i]!, kz + gz[i]!)),
           );
           const phase = kx * 50 + kz * 45 + phases[i]! - waves.k[j + 2]! * t + waves.k[j + 3]!;
           x += gain * waves.a[3 * i + 1]! * Math.cos(phase);
           z += gain * waves.a[3 * i + 2]! * Math.cos(phase);
-          y += gain * a * Math.sin(phase);
+          y += gain * a * (i < 4 ? Math.sin(phase) : windElevation(Math.sin(phase), Math.cos(phase)));
         }
         expect(Math.abs(y)).toBeLessThanOrEqual(0.39 * depth);
         expect(waves.heightAt(x, z, t)).toBeCloseTo(y, 3);

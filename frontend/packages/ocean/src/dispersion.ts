@@ -35,6 +35,8 @@ export class PhaseAtlas {
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) depth[j * n + i] = depthAt(bounds.minX + i * dx, bounds.minZ + j * dz);
     definition.bands.forEach((band, bandIndex) => {
+      // Only fixed-heading swell propagates in from the boundary. Wind sea is locally generated.
+      if (band.windSea) return;
       const angle = (band.headingDeg * Math.PI) / 180,
         vx = Math.sin(angle) / dx,
         vz = Math.cos(angle) / dz;
