@@ -6,8 +6,10 @@
 //            alternating calm and rough (STILLS=all for every combination); `scheduled` adds the
 //            scheduled pod from ?wildlife=on
 //   clips    frame-stepped PNG sequences for a few of those views (assemble with ffmpeg on the host)
-//   budget   per preset: inspect() counts, the scene's draw-call difference with wildlife on and
-//            off, and animation-frame intervals for both (ROUNDS alternating page loads), as JSON
+//   budget   per preset: inspect() counts and animation-frame intervals with wildlife on and off
+//            (ROUNDS alternating page loads), as JSON
+//   draws    per preset: the engine's own draw-call counter for one paused frame with the wildlife
+//            meshes shown, hidden, and shown again
 //   soak     the lab under way with the fixtures while sea, hour and preset change: scene object
 //            counts and the heap after garbage collection, start against end
 // Output goes to lab-captures/wildlife-2026-12-08/ (git-ignored). Headless Chromium renders with
@@ -63,8 +65,10 @@ async function underWay(seconds = 10) {
   await lab('nextFrames', 3);
 }
 
+// WILDLIFE=off repeats a still without animals, to tell their marks from the lab's own.
+const WILDLIFE = process.env.WILDLIFE ?? 'fixture';
 const labParams = (extra) => ({
-  wildlife: 'fixture',
+  wildlife: WILDLIFE,
   paused: 1,
   t: 100,
   quality: 'high',
@@ -123,7 +127,7 @@ if (mode === 'stills') {
   for (const [t, [time, hour]] of Object.entries(TIMES).entries())
     for (const [z, [zoom, value]] of Object.entries(ZOOMS).entries())
       for (const sea of SEAS) {
-        const id = `${zoom}-${time}-${sea}`;
+        const id = `${zoom}-${time}-${sea}${WILDLIFE === 'fixture' ? '' : `-${WILDLIFE}`}`;
         if (filter ? !id.includes(filter) : !every && sea !== SEAS[(t + z) % 2]) continue;
         // Close: off the port bow looking aft, the pod in front of the ship. Wider: the port quarter.
         await openLab(
@@ -248,6 +252,8 @@ if (mode === 'budget') {
         times[wildlife].push(...(await frameTimes()));
         const stats = await lab('frameStats');
         const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
+        // Two page loads do not show the same scene: the world streams in on the wall clock. The
+        // scene totals are recorded for context; `draws` measures wildlife's share in one frame.
         counts[wildlife] = { sceneDrawCalls: stats.window.drawCalls, ...seen, events: undefined };
       }
     const summary = (list) => {
@@ -259,7 +265,7 @@ if (mode === 'budget') {
     const row = {
       quality,
       wildlifeDrawCalls: counts.fixture.drawCalls,
-      sceneDrawCallDifference: counts.fixture.sceneDrawCalls - counts.off.sceneDrawCalls,
+      sceneDrawCallsOff: counts.off.sceneDrawCalls,
       ...counts.fixture,
       // SwiftShader on a shared machine: evidence that the measurement runs, not of frame time.
       swiftShaderFrameMs: { rounds: ROUNDS, off, on, p95DifferenceMs: on.p95Ms - off.p95Ms },
@@ -268,6 +274,59 @@ if (mode === 'budget') {
     console.log(JSON.stringify(row));
     await writeFile(path.join(OUT, `budget-${quality}.json`), JSON.stringify(row, null, 2));
   }
+}
+
+if (mode === 'draws') {
+  // What the engine counts, against what inspect() reports. The lab is paused, so the frame is the
+  // same one each time; a layer mask hides the wildlife meshes without the renderer noticing.
+  await mkdir(OUT, { recursive: true });
+  await openLab(labParams({ wildlife: 'fixture', quality: 'high', sea: 'breeze', hour: 13.5, zoom: 0.2, orbit: -140 }));
+  await underWay();
+  const rows = [];
+  for (const quality of ['low', 'medium', 'high']) {
+    await lab('setQuality', quality);
+    await lab('nextFrames', 5);
+    const row = await page.evaluate(async () => {
+      const control = window.__aosLab.control;
+      const url = performance
+        .getEntriesByType('resource')
+        .map((r) => r.name)
+        .find((n) => n.includes('@babylonjs_core_Engines_engine.js'));
+      const { Engine } = await import(url);
+      const meshes = Engine.LastCreatedScene.meshes.filter((m) => m.name.startsWith('wildlife'));
+      const read = async () => {
+        await control.nextFrames(2);
+        return control.frameStats().window.drawCalls;
+      };
+      // The world streams in on the wall clock, so the scene's own count climbs for a while after
+      // the page opens. Wait until it has held still before comparing.
+      let settled = await read();
+      for (let same = 0, tries = 0; same < 6 && tries < 400; tries++) {
+        await new Promise((done) => setTimeout(done, 500));
+        const next = await read();
+        same = next === settled ? same + 1 : 0;
+        settled = next;
+      }
+      const count = async (mask) => {
+        for (const m of meshes) m.layerMask = mask;
+        return read();
+      };
+      const shown = await count(0x0fffffff),
+        hidden = await count(0),
+        shownAgain = await count(0x0fffffff);
+      const seen = control.inspect().wildlife;
+      return {
+        sceneDrawCalls: { shown, hidden, shownAgain },
+        engineDrawCallsFromWildlife: shown - hidden,
+        reportedDrawCalls: seen.drawCalls,
+        animals: seen.animals,
+        meshes: meshes.filter((m) => m.isEnabled()).map((m) => `${m.name}: ${m.thinInstanceCount ?? 0}`),
+      };
+    });
+    rows.push({ quality, ...row });
+    console.log(JSON.stringify(rows.at(-1)));
+  }
+  await writeFile(path.join(OUT, 'draws.json'), JSON.stringify(rows, null, 2));
 }
 
 if (mode === 'soak') {
