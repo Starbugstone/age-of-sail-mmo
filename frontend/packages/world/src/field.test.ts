@@ -14,7 +14,7 @@ const tiles = readFileSync(new URL('../../../../shared/data/world/lab-region/til
 const field = new ElevationField(region, Uint8Array.from(gunzipSync(tiles)).buffer);
 
 describe('signed elevation tiles', () => {
-  it('interpolates all four corners, including across chunk boundaries, and clamps to the outer posts', () => {
+  it('follows both triangle planes across chunk boundaries and clamps to the outer posts', () => {
     const sample = { ...region, bounds: { minX: 100, maxX: 104, minZ: -8, maxZ: -6 }, chunkSize: 2, cellsPerChunk: 1 };
     const bytes = new ArrayBuffer(24);
     const data = new DataView(bytes);
@@ -25,12 +25,62 @@ describe('signed elevation tiles', () => {
     ].entries())
       posts.forEach((v, i) => data.setInt16(tile * 12 + i * 2, v * 10, true));
     const query = new ElevationField(sample, bytes);
-    expect(query.elevationAt(101, -7.5)).toBeCloseTo(3.75);
+    expect(query.elevationAt(101, -7.5)).toBe(4);
     expect(query.elevationAt(102, -7)).toBe(10);
-    expect(query.elevationAt(103, -7)).toBe(18.5);
+    expect(query.elevationAt(103, -7)).toBe(17);
     expect(query.elevationAt(500, 3)).toBe(30);
     expect(query.elevationAt(-500, -99)).toBe(-2);
     expect(() => new ElevationField(sample, new ArrayBuffer(23))).toThrow('tile archive');
+  });
+  it('matches barycentric heights on both indexed mesh triangles, their edges and vertices', () => {
+    const cells = region.cellsPerChunk;
+    const mesh = patchGeometry(cells, 1, 1);
+    let seed = 1208;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    // The first cells straddle the rocky fixture coast and a chunk seam. Include outer posts too.
+    const samples: [number, number][] = [
+      [511, 557],
+      [512, 557],
+      [512, 556],
+      [0, 0],
+      [field.width - 2, field.height - 2],
+    ];
+    for (let n = 0; n < 128; n++)
+      samples.push([Math.floor(random() * (field.width - 1)), Math.floor(random() * (field.height - 1))]);
+    for (const [col, row] of samples) {
+      const tileX = col - (col % cells),
+        tileZ = row - (row % cells);
+      const start = 6 * ((row % cells) * cells + (col % cells));
+      for (const first of [start, start + 3]) {
+        const vertices = mesh.indices.slice(first, first + 3).map((id) => {
+          const x = tileX + mesh.positions[id * 3]!,
+            z = tileZ + mesh.positions[id * 3 + 2]!;
+          return { x, z, y: field.metres[z * field.width + x]! };
+        });
+        const weights = [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+          [0.5, 0.5, 0],
+          [0, 0.5, 0.5],
+          [0.5, 0, 0.5],
+        ];
+        for (let n = 0; n < 4; n++) {
+          const a = random(),
+            b = random() * (1 - a);
+          weights.push([a, b, 1 - a - b]);
+        }
+        for (const w of weights) {
+          const blend = (axis: 'x' | 'y' | 'z') => vertices.reduce((sum, v, i) => sum + w[i]! * v[axis], 0);
+          const x = field.bounds.minX + blend('x') * field.spacing;
+          const z = field.bounds.minZ + blend('z') * field.spacing;
+          expect(field.elevationAt(x, z)).toBeCloseTo(blend('y'), 6);
+        }
+      }
+    }
   });
   it('spawns in deep water with the wild coast in sailing distance', () => {
     const { x, z } = region.spawn.pos;

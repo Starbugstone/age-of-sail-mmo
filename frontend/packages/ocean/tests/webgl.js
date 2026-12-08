@@ -69,11 +69,16 @@ try {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       const samples = [
-        [0.25, 0.25, 9],
-        [0.75, 0.25, 5],
-        [0.5, 0.5, 4],
-        [0.75, 0.75, 0],
-        [-0.1, 0.5, 80],
+        [0.25, 0.25, 9, 0],
+        [0.75, 0.25, 5, 0],
+        [0.5, 0.5, 4, 0],
+        [0.75, 0.75, 0, 0],
+        [-0.1, 0.5, 80, 0],
+        // Same four posts on terrain triangles, including the shared diagonal and north edge.
+        [0.75, 0.25, 4.75, 1],
+        [0.25, 0.75, 3.25, 1],
+        [0.5, 0.5, 4.5, 1],
+        [0.5, 1, 1, 1],
       ];
       const atlas = new PhaseAtlas(
         { minX: -4000, minZ: -4000, maxX: 4000, maxZ: 4000 },
@@ -106,7 +111,8 @@ try {
             [-3999.875, 3999.75],
             [4010.5, -4067],
           ]) {
-            const [u, v, expectedDepth] = samples[index++ % samples.length];
+            const [u, v, expectedDepth, nodeAligned] = samples[index++ % samples.length];
+            gl.uniform1f(loc('nodeAligned'), nodeAligned);
             w.depthAt = () => expectedDepth;
             gl.uniform2f(loc('uv'), u, v);
             gl.uniform1f(loc('waveSeconds'), w.shaderTime(t));

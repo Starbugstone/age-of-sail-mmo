@@ -106,9 +106,7 @@ class TerrainPigment extends MaterialPluginBase {
 }
 
 export function createTerrain(scene: Scene, f: ElevationField, base: string, canopy: Uint8Array) {
-  const mode = scene.getEngine().getCaps().textureFloatLinearFiltering
-    ? Texture.BILINEAR_SAMPLINGMODE
-    : Texture.NEAREST_SAMPLINGMODE;
+  // Mesh vertices coincide with posts. Read their exact heights on every GPU.
   const heights = RawTexture.CreateRTexture(
     f.metres,
     f.width,
@@ -116,7 +114,7 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
     scene,
     false,
     false,
-    mode,
+    Texture.NEAREST_SAMPLINGMODE,
     Constants.TEXTURETYPE_FLOAT,
   );
   heights.name = 'Region elevation (metres)';
