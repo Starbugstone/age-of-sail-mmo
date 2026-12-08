@@ -2,6 +2,9 @@
 // Run from the repository root with Node 24 (native TypeScript type stripping):
 //   node docs/diagrams/src/gust-schedule.mjs
 // Both imported modules use type-only imports, so Node can load them without a build step.
+//
+// Every label is measured from the samples the curve is drawn from. Nothing here re-implements
+// the schedule, so a change to the hash or the lobe shape in gusts.ts cannot leave a stale label.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { effectiveWind } from '../../../frontend/packages/sailing-model/src/gusts.ts';
@@ -19,16 +22,25 @@ const snapshot = {
 };
 const MEAN = snapshot.wind.speedMs;
 const BLOCK = 600;
+const PAIR = 150;
+const LOBE = 75;
+const STEP = 0.5; // plateaus and ramps are multiples of 0.5 s, so this grid lands on every corner
 const gust = (t) => effectiveWind(snapshot, t).gust;
 
-// Same key derivation as gusts.ts, only to label each lobe with its parameters.
-function lobeParams(pair) {
-  const key = `${snapshot.regionId}/${snapshot.revision}/${snapshot.waveSeed}/${pair}`;
-  let hash = 2166136261;
-  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
-  hash >>>= 0;
-  const plateau = 35 + (hash % 36);
-  return { plateau, ramp: (75 - plateau) / 2, height: (7 + ((hash >>> 8) % 9)) / 100, first: (hash >>> 24) % 2 === 0 ? 1 : -1 };
+// The plotted samples. Everything below reads this array.
+const samples = [];
+for (let i = 0; i <= BLOCK / STEP; i++) samples.push([i * STEP, gust(i * STEP)]);
+
+// Measure each 75 s lobe from the samples: its extreme, and where the curve sits on it.
+const lobes = [];
+for (let n = 0; n < BLOCK / LOBE; n++) {
+  const t0 = n * LOBE;
+  const inside = samples.filter(([t]) => t > t0 && t < t0 + LOBE);
+  const peak = inside.reduce((best, [, m]) => (Math.abs(m - 1) > Math.abs(best - 1) ? m : best), 1);
+  const flat = inside.filter(([, m]) => m === peak).map(([t]) => t);
+  const from = flat[0];
+  const to = flat[flat.length - 1];
+  lobes.push({ t0, peak, sign: Math.sign(peak - 1), from, to, plateau: to - from, rampIn: from - t0, rampOut: t0 + LOBE - to });
 }
 
 // Numerical block mean, to print on the figure.
@@ -37,22 +49,39 @@ const fine = 0.01;
 for (let i = 0; i < BLOCK / fine; i++) sum += gust((i + 0.5) * fine);
 const blockMean = (sum * fine) / BLOCK;
 
-// Plot frame.
+// The figure states the documented schedule (docs/wind-physics.md §10), so refuse to draw one that breaks it.
+const check = (ok, message) => {
+  if (!ok) throw new Error(`gust-schedule.mjs: ${message}`);
+};
+for (const [n, l] of lobes.entries()) {
+  check(l.sign !== 0, `lobe ${n} is flat`);
+  check(l.rampIn === l.rampOut, `lobe ${n} has unequal ramps ${l.rampIn} and ${l.rampOut}`);
+  check(l.plateau >= 35 && l.plateau <= 70, `lobe ${n} plateau ${l.plateau} s is outside 35–70 s`);
+  check(l.peak >= 0.85 - 1e-12 && l.peak <= 1.15 + 1e-12, `lobe ${n} peak ${l.peak} is outside ×0.85–1.15`);
+  check(gust(l.t0) === 1, `lobe ${n} does not start at ×1.00`);
+}
+for (let p = 0; p < BLOCK / PAIR; p++) {
+  const [a, b] = [lobes[2 * p], lobes[2 * p + 1]];
+  check(a.sign === -b.sign, `pair ${p} lobes have the same sign`);
+  check(Math.abs(a.peak - 1 + (b.peak - 1)) < 1e-12 && a.plateau === b.plateau, `pair ${p} lobes are not mirror images`);
+}
+check(Math.abs(blockMean - 1) < 1e-6, `block mean ${blockMean} is not 1`);
+
+// Plot frame. The right margin holds the m/s scale and the labels of the three reference lines.
 const W = 1160;
-const H = 760;
+const H = 800;
 const X0 = 96;
-const X1 = 1050;
-const Y_TOP = 150;
-const Y_BOT = 470;
-const LO = 0.78;
-const HI = 1.2;
+const X1 = 920;
+const Y_TOP = 166;
+const Y_BOT = 486;
+const LO = 0.76;
+const HI = 1.24;
 const px = (t) => X0 + ((X1 - X0) * t) / BLOCK;
 const py = (m) => Y_BOT - ((Y_BOT - Y_TOP) * (m - LO)) / (HI - LO);
 const f = (v) => (Math.round(v * 10) / 10).toString();
+const sec = (v) => `${f(v)} s`;
 
-// Curve: 0.5 s samples, dropping interior points of flat plateaus.
-const samples = [];
-for (let i = 0; i <= BLOCK * 2; i++) samples.push([i / 2, gust(i / 2)]);
+// Curve: drop interior points of flat plateaus.
 const kept = samples.filter((s, i) => i === 0 || i === samples.length - 1 || !(samples[i - 1][1] === s[1] && samples[i + 1][1] === s[1]));
 const curve = kept.map(([t, m], i) => `${i ? 'L' : 'M'}${f(px(t))} ${f(py(m))}`).join('');
 const fill = `${curve}L${f(px(BLOCK))} ${f(py(1))}L${f(px(0))} ${f(py(1))}Z`;
@@ -76,7 +105,10 @@ const push = (s) => out.push(s);
 push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="t d">`);
 push(`<title id="t">Gust schedule: one ten-minute block</title>`);
 push(
-  `<desc id="d">Speed multiplier from effectiveWind for region lab-region, revision 12, wave seed 17491, mean wind 12 m/s in a rough sea, UTC 0 to 600 s. Four 150 s pairs, each a gust lobe and a lull lobe of equal area, so the block mean is ${blockMean.toFixed(4)}. Horizontal lines mark the 12 m/s gale threshold and the HUD gale cue thresholds of 12.5 m/s on and 11.5 m/s off. A strip shows when the cue is displayed. Generated by docs/diagrams/src/gust-schedule.mjs.</desc>`,
+  `<desc id="d">Speed multiplier from effectiveWind for region lab-region, revision 12, wave seed 17491, mean wind 12 m/s in a rough sea, UTC 0 to 600 s. Four 150 s pairs, each a gust lobe and a lull lobe of equal area, so the block mean is ${blockMean.toFixed(4)}. ${lobes
+    .filter((_, n) => n % 2 === 0)
+    .map((l, p) => `Pair ${p}: ${l.sign > 0 ? 'gust' : 'lull'} first, ±${Math.abs(l.peak - 1).toFixed(2)}, ${sec(l.plateau)} plateaus, ${sec(l.rampIn)} ramps.`)
+    .join(' ')} Horizontal lines mark the 12 m/s gale threshold and the HUD gale cue thresholds of 12.5 m/s on and 11.5 m/s off. A strip shows when the cue is displayed. Generated by docs/diagrams/src/gust-schedule.mjs.</desc>`,
 );
 push(`<defs><style>
 .t{font:bold 22px Georgia,'Times New Roman',serif;fill:#2b2620}
@@ -87,7 +119,6 @@ push(`<defs><style>
 .m{font:12px 'Courier New',Courier,monospace;fill:#2b2620}
 .g{stroke:#b9a782;stroke-width:.8;fill:none}
 .ink{stroke:#2b2620;fill:none}
-.halo{paint-order:stroke;stroke:#f3ead3;stroke-width:4px;stroke-linejoin:round}
 </style>
 <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#9a3b26" stroke-width="1" opacity=".45"/></pattern>
 </defs>`);
@@ -98,70 +129,75 @@ push(
   `<text x="40" y="73" class="c">effectiveWind(snapshot, utc) for lab-region, revision 12, seed 17491, mean 12 m/s, rough sea. Speed only; direction is unchanged.</text>`,
 );
 
-// Gale band above 12 m/s (the §6 sail-efficiency loss), hatched, with label.
+// Pair headers, from the measured lobes.
+for (let p = 0; p < BLOCK / PAIR; p++) {
+  const l = lobes[2 * p];
+  const x = f(px(p * PAIR + LOBE));
+  push(`<text x="${x}" y="${Y_TOP - 30}" class="h" text-anchor="middle">pair ${p}: ±${Math.abs(l.peak - 1).toFixed(2)}</text>`);
+  push(`<text x="${x}" y="${Y_TOP - 12}" class="s" text-anchor="middle">${sec(l.plateau)} plateaus, ${sec(l.rampIn)} ramps</text>`);
+}
+
+// Gale band above 12 m/s (the §6 sail-efficiency loss), hatched.
 push(`<rect x="${X0}" y="${Y_TOP}" width="${X1 - X0}" height="${f(py(1) - Y_TOP)}" fill="url(#hatch)" opacity=".55"/>`);
-// Grid.
+// Grid. The m/s scale skips the rows that sit next to a labelled reference line.
 for (let m = 0.8; m <= 1.201; m += 0.05) {
   const y = f(py(m));
   push(`<line x1="${X0}" y1="${y}" x2="${X1}" y2="${y}" class="g"/>`);
   push(`<text x="${X0 - 8}" y="${f(py(m) + 4)}" class="m" text-anchor="end">×${m.toFixed(2)}</text>`);
-  push(`<text x="${X1 + 8}" y="${f(py(m) + 4)}" class="m">${(MEAN * m).toFixed(1)}</text>`);
+  if (Math.abs(m - 1) > 0.075) push(`<text x="${X1 + 10}" y="${f(py(m) + 4)}" class="m">${(MEAN * m).toFixed(1)} m/s</text>`);
 }
-for (let t = 0; t <= BLOCK; t += 75) {
+for (let t = 0; t <= BLOCK; t += LOBE) {
   const x = f(px(t));
-  const major = t % 150 === 0;
+  const major = t % PAIR === 0;
   push(`<line x1="${x}" y1="${Y_TOP}" x2="${x}" y2="${Y_BOT}" stroke="#2b2620" stroke-width="${major ? 1.1 : 0.6}" ${major ? '' : 'stroke-dasharray="3 4"'}/>`);
   push(`<text x="${x}" y="${Y_BOT + 18}" class="m" text-anchor="middle">${t}</text>`);
 }
-push(`<text x="${(X0 + X1) / 2}" y="${Y_BOT + 38}" class="s" text-anchor="middle">server UTC seconds in the block · pair = floor(utc / 150) · lobe = plateau + two smoothstep ramps = 75 s · lobes in a pair cancel</text>`);
+push(`<text x="${(X0 + X1) / 2}" y="${Y_BOT + 38}" class="s" text-anchor="middle">server UTC, seconds into the block · pair = floor(utc ÷ 150) · solid lines: pair boundaries · dashed: lobe boundaries</text>`);
+push(`<text x="${(X0 + X1) / 2}" y="${Y_BOT + 55}" class="s" text-anchor="middle">Each 75 s lobe is a plateau between two equal smoothstep ramps. The two lobes of a pair have equal and opposite area.</text>`);
 push(`<text x="${X0 - 62}" y="${(Y_TOP + Y_BOT) / 2}" class="s" text-anchor="middle" transform="rotate(-90 ${X0 - 62} ${(Y_TOP + Y_BOT) / 2})">speed multiplier (gust)</text>`);
-push(`<text x="${X1 + 46}" y="${(Y_TOP + Y_BOT) / 2}" class="s" text-anchor="middle" transform="rotate(90 ${X1 + 46} ${(Y_TOP + Y_BOT) / 2})">true wind speed, m/s</text>`);
+push(`<text x="${X1 + 10}" y="${Y_TOP - 12}" class="s">true wind speed</text>`);
 
 // Curve and its area against the mean.
 push(`<path d="${fill}" fill="#2f5d73" opacity=".13"/>`);
+
+// Reference lines, labelled in the right margin so no label sits on the curve.
+const hline = (m, dash, label) => {
+  push(`<line x1="${X0}" y1="${f(py(m))}" x2="${X1 + 6}" y2="${f(py(m))}" stroke="#2b2620" stroke-width="1.3" stroke-dasharray="${dash}"/>`);
+  push(`<text x="${X1 + 10}" y="${f(py(m) + 4)}" class="s"><tspan class="m">${(MEAN * m).toFixed(1)} m/s</tspan> ${label}</text>`);
+};
+hline(12.5 / MEAN, '9 4', 'gale cue shows above');
+hline(1, '2 3', 'mean; gale band above');
+hline(11.5 / MEAN, '9 4', 'gale cue clears below');
 push(`<path d="${curve}" stroke="#2f5d73" stroke-width="2.4" fill="none" stroke-linejoin="round"/>`);
 
-// Reference lines.
-const hline = (m, dash, label, dy = -6, anchor = 'start', x = X0 + 6) => {
-  push(`<line x1="${X0}" y1="${f(py(m))}" x2="${X1}" y2="${f(py(m))}" stroke="#2b2620" stroke-width="1.3" stroke-dasharray="${dash}"/>`);
-  push(`<text x="${x}" y="${f(py(m) + dy)}" class="s halo" text-anchor="${anchor}">${label}</text>`);
-};
-hline(12.5 / MEAN, '9 4', 'HUD gale cue ON above 12.5 m/s', -6, 'end', X1 - 6);
-hline(1, '2 3', `mean ×1.00 = 12 m/s · hatched: gale band, full-sail efficiency 1 − 0.48·(V−12)/10`, 15, 'end', X1 - 6);
-hline(11.5 / MEAN, '9 4', 'HUD gale cue OFF below 11.5 m/s', 15, 'end', X1 - 6);
-
-// Lobe annotations.
-for (let pair = 0; pair < 4; pair++) {
-  const p = lobeParams(pair);
-  for (let lobe = 0; lobe < 2; lobe++) {
-    const sign = lobe === 0 ? p.first : -p.first;
-    const t0 = pair * 150 + lobe * 75;
-    const peak = 1 + sign * p.height;
-    const xa = px(t0);
-    const xb = px(t0 + p.ramp);
-    const xc = px(t0 + 75 - p.ramp);
-    const xd = px(t0 + 75);
-    const yLab = sign > 0 ? py(peak) - 8 : py(peak) + 18;
-    push(`<text x="${f((xa + xd) / 2)}" y="${f(yLab)}" class="l halo" text-anchor="middle">${sign > 0 ? 'Gust' : 'Lull'} ×${peak.toFixed(2)}</text>`);
-    // Plateau bracket and ramp ticks along the lobe.
-    const yb = sign > 0 ? py(peak) - 26 : py(peak) + 28;
-    push(`<path d="M${f(xb)} ${f(yb - 4)}V${f(yb + 4)}M${f(xb)} ${f(yb)}H${f(xc)}M${f(xc)} ${f(yb - 4)}V${f(yb + 4)}" class="ink" stroke-width="1"/>`);
-    push(`<text x="${f((xb + xc) / 2)}" y="${f(sign > 0 ? yb - 5 : yb + 14)}" class="s halo" text-anchor="middle">${p.plateau} s + 2×${p.ramp} s</text>`);
-  }
-  push(`<text x="${f(px(pair * 150 + 75))}" y="${Y_TOP - 12}" class="h" text-anchor="middle">pair ${pair}: ±${p.height.toFixed(2)}</text>`);
+// Lobe annotations: a bracket over the measured plateau, then the peak on a plate clear of the grid.
+const plate = (x, y, w, h) => push(`<rect x="${f(x - w / 2)}" y="${f(y)}" width="${w}" height="${h}" rx="3" fill="#f3ead3" opacity=".92"/>`);
+for (const l of lobes) {
+  const up = l.sign > 0;
+  const yPeak = py(l.peak);
+  const xa = px(l.from);
+  const xb = px(l.to);
+  const xm = (xa + xb) / 2;
+  const yb = up ? yPeak - 9 : yPeak + 9;
+  push(`<path d="M${f(xa)} ${f(yb - 4)}V${f(yb + 4)}M${f(xa)} ${f(yb)}H${f(xb)}M${f(xb)} ${f(yb - 4)}V${f(yb + 4)}" class="ink" stroke-width="1"/>`);
+  plate(xm, up ? yb - 42 : yb + 8, 96, 34);
+  push(`<text x="${f(xm)}" y="${f(up ? yb - 27 : yb + 22)}" class="l" text-anchor="middle">${up ? 'Gust' : 'Lull'} ×${l.peak.toFixed(2)}</text>`);
+  push(`<text x="${f(xm)}" y="${f(up ? yb - 12 : yb + 37)}" class="s" text-anchor="middle">${sec(l.plateau)} plateau</text>`);
 }
 
-// Gale cue strip.
-const SY = Y_BOT + 60;
+// Gale cue strip, with the span times underneath.
+const SY = Y_BOT + 76;
 push(`<text x="${X0 - 8}" y="${SY + 15}" class="s" text-anchor="end">gale cue</text>`);
 push(`<rect x="${X0}" y="${SY}" width="${X1 - X0}" height="22" fill="none" stroke="#2b2620" stroke-width=".8"/>`);
 for (const [a, b] of galeSpans) {
   push(`<rect x="${f(px(a))}" y="${SY}" width="${f(px(b) - px(a))}" height="22" fill="url(#hatch)" stroke="#9a3b26" stroke-width="1.2"/>`);
-  push(`<text x="${f((px(a) + px(b)) / 2)}" y="${SY + 15}" class="s" text-anchor="middle">shown ${f(a)}–${f(b)} s</text>`);
+  push(`<text x="${f((px(a) + px(b)) / 2)}" y="${SY + 38}" class="s" text-anchor="middle">${f(a)}–${f(b)} s</text>`);
 }
+push(`<text x="${X1 + 10}" y="${SY + 15}" class="s">hatched: “Gale · consider reefing”</text>`);
+push(`<text x="${X1 + 10}" y="${SY + 38}" class="s">shown, at the HUD's 10 Hz</text>`);
 
 // Footer: cosmetic versus gameplay flag.
-const FY = SY + 50;
+const FY = SY + 58;
 push(`<rect x="40" y="${FY}" width="530" height="118" fill="#fbf6e8" stroke="#2b2620"/>`);
 push(`<text x="54" y="${FY + 22}" class="h">?gusts=cosmetic (lab default)</text>`);
 push(`<text x="54" y="${FY + 44}" class="l">Cloth, heel, audio, cat's-paw contrast and HUD readings use this curve.</text>`);
@@ -176,9 +212,11 @@ push(`<text x="604" y="${FY + 64}" class="l">The MMO keeps gameplay gusts off un
 push(`<text x="604" y="${FY + 84}" class="l">Gusts never create a weather revision or per-frame server work.</text>`);
 push(`<text x="604" y="${FY + 104}" class="s">Pure function of (region, revision, seed, UTC): any time is replayable.</text>`);
 
-push(`<text x="40" y="${H - 22}" class="s">Numerical block mean ${blockMean.toFixed(4)} (0.01 s midpoint sum). Generated by docs/diagrams/src/gust-schedule.mjs from gusts.ts and windCues.ts.</text>`);
+push(`<text x="40" y="${H - 26}" class="s">Numerical block mean ${blockMean.toFixed(4)} (0.01 s midpoint sum). Labels are measured from the plotted samples. Hatched band: full-sail efficiency 1 − 0.48·(V − 12) ÷ 10.</text>`);
 push(`</svg>`);
 
 const target = fileURLToPath(new URL('../gust-schedule.svg', import.meta.url));
 writeFileSync(target, out.join('\n') + '\n');
-console.log(`wrote ${target}: mean ${blockMean.toFixed(6)}, gale spans ${JSON.stringify(galeSpans)}`);
+console.log(`wrote ${target}: mean ${blockMean.toFixed(6)}`);
+for (const [n, l] of lobes.entries()) console.log(`  lobe ${n}: ×${l.peak.toFixed(2)}, plateau ${l.plateau} s, ramps ${l.rampIn} s`);
+console.log(`  gale cue spans ${JSON.stringify(galeSpans)}`);
