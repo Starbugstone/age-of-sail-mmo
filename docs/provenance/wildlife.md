@@ -27,6 +27,17 @@ blender --background --factory-startup --python-exit-code 1 --python assets/blen
 
 Append `-- --species yellow-legged-gull mediterranean-shag bottlenose-dolphin` to build the first three. Append `-- --out /absolute/path` for an independent rebuild. Two clean Blender processes produced identical bytes for all eight GLBs and the PNG. The GLBs carry UV0, float animation weights, and for held poses, position and normal deltas. The named joint empties locate the shader’s pivots. The renderer binds the atlas once.
 
+### Close model cost
+
+The eight GLBs and shared PNG total 1,657,219 bytes on disk. A High-preset comparison staged one of each species inside the near band at Wild Shore, with the same camera, poses, simulation times and 1280 × 720 viewport in each pass. The lab used the renderer from `cbdbe31`, an Intel Core i7-10750H with integrated UHD Graphics, and Windows Edge 158.0.4370.61 through ANGLE D3D11. WebGL timer queries enclosed each animal draw. Four interleaved blocks of 32 frames per variant gave 128 samples per variant.
+
+| Eight animals | Submitted mesh triangles | Animal draws | Wildlife draws including effects | Animal GPU time, median | 95th percentile |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Procedural full | 2,352 | 8 | 9 | 0.147 ms | 0.313 ms |
+| Blender close | 21,002 | 8 | 9 | 0.356 ms | 0.628 ms |
+
+With the bytes already fetched and the PNG decoded, adopting the atlas and all eight GLBs together took 122 ms in this run (88 ms in the preceding run). The GPU timings cover warmed animal geometry; startup, effects, the world and presentation are outside those queries. The capture comparisons used SwiftShader. Sustained voyage frame time, peak herds and mobile hardware remain unmeasured.
+
 ## Procedural models and effects
 
 The original TypeScript models supply the longer-distance meshes and the fallback. The measurements below describe the procedural renderer before the close assets arrived.

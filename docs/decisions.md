@@ -6,6 +6,19 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-08 — Close wildlife seen from the deck
+
+Use a distinct close mesh for wildlife within 60 m of the camera on High, and for birds and swimmers within 60 m on Medium. Low uses the existing distance levels. Each species uses one thin-instance draw per retained mesh level and shares the same painted albedo. The draw planner still budgets 6, 12 and 20 calls on Low, Medium and High, including effects.
+
+| Close mesh | Triangle ceiling per animal |
+| --- | ---: |
+| Yellow-legged gull, Mediterranean shag, Scopoli’s shearwater | 1,500 |
+| Grey heron | 2,000 |
+| Bottlenose dolphin, monk seal, goat | 3,000 |
+| Fin whale | 8,000 |
+
+The close tier spends triangles on the parts that change the silhouette from deck level, including primary feathers, flukes, hooves and horns. Beyond the near band the procedural full and simplified meshes keep their existing costs. The renderer can also derive its distant cards from the close model. The first eight exports use 1,416–6,368 triangles each. Their actual counts and the High-preset GPU measurement are in the [wildlife asset record](provenance/wildlife.md#close-model-cost).
+
 ## 2026-12-08 — Wind-lines assist (maintainer decision)
 
 | Topic | Decision | Consequence |

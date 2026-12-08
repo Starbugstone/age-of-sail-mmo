@@ -16,7 +16,7 @@ def sculpt(m, pose):
         return Vector(
             (
                 p.x,
-                0.54 + y * cos(a) + z * sin(a) - 0.11 * w,
+                0.54 + y * cos(a) + z * sin(a) - 0.065 * w,
                 0.14 + z * cos(a) - y * sin(a) + 0.045 * w,
             )
         )
@@ -47,18 +47,19 @@ def sculpt(m, pose):
         sides=16,
         cuts=2,
     )
+    skin = m.flank_sampler()
     for side in (-1, 1):
-        m.lens(
-            (side * 0.07, 0.79, 0.506),
-            (side, 0.11, 0.08),
+        m.flank_detail(
+            skin,
+            side,
+            0.79,
+            0.506,
             0.018,
             0.012,
             [(1, 0, "umber"), (0.76, 0.0008, "amber"), (0.28, 0.0015, "eye")],
             10,
         )
-        m.lens(
-            (side * 0.032, 0.712, 0.632), (side * 0.7, 0.3, 0.6), 0.007, 0.005, [(1, 0, "hoof")], 8
-        )
+        m.flank_detail(skin, side, 0.712, 0.627, 0.007, 0.0045, [(1, 0, "hoof")], 8)
         m.loft(
             [
                 (side * x, y, z, w, d)
@@ -145,7 +146,6 @@ def sculpt(m, pose):
                     sides=6,
                     across=(1, 0, 0),
                 )
-    m.weight = lambda p: (0, 0, 0, 0)
     m.weight = lambda p: (0, 0, 0, clamp((p.z - 0.08) / 0.19))
     m.deform = head
     # Buckled leather collar and flared, open-mouthed livestock bell.
