@@ -78,7 +78,8 @@ export function wildlifeEvents(
   radiusM = 3000,
 ): WildlifeEvent[] {
   if (
-    !Number.isFinite(utc) ||
+    !Number.isSafeInteger(Math.floor(utc)) ||
+    history.length > 7201 ||
     !Number.isFinite(centre.x) ||
     !Number.isFinite(centre.z) ||
     !(radiusM >= 0 && radiusM <= 3000)

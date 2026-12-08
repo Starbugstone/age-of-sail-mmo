@@ -1,10 +1,6 @@
-import type { DayPhase, SeaStateId, Season, WildlifeConditions } from '@aos/contracts';
+import type { DayPhase, Season, WildlifeConditions, WildlifeWeatherRecord } from '@aos/contracts';
 
-export interface WildlifeWeather {
-  readonly effectiveUtcSec: number;
-  readonly seaState: SeaStateId;
-  readonly visibilityM: number;
-}
+export type WildlifeWeather = WildlifeWeatherRecord;
 export type WildlifeCalendar = (utc: number) => { season: Season; dayPhase: DayPhase };
 export const HISTORY_SECONDS = 7200;
 

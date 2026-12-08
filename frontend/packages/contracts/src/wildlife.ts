@@ -183,6 +183,20 @@ export interface WildlifePlacement extends Vec2 {
   readonly to?: Vec2;
 }
 
+/** Wildlife portion of the existing presence snapshot. The enclosing response supplies server UTC. */
+export interface WildlifeWeatherRecord {
+  readonly effectiveUtcSec: number;
+  readonly seaState: SeaStateId;
+  readonly visibilityM: number;
+}
+export interface WildlifeReplaySync {
+  readonly regionId: string;
+  /** Current revision and, if already announced, its successor, ordered by activation time. */
+  readonly revisions: readonly { readonly revision: number; readonly activeFromUtcSec: number }[];
+  /** Predecessor at sync UTC minus two hours, followed by every accepted change. */
+  readonly weather: readonly WildlifeWeatherRecord[];
+}
+
 /** Conditions at an event's start. Weather from the accepted snapshot; day phase and season from the calendar. */
 export interface WildlifeConditions {
   readonly seaState: SeaStateId;

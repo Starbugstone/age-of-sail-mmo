@@ -17,6 +17,7 @@ import {
   gridCell,
   loadLabWildlife,
   prepareWildlife,
+  prepareWildlifeReplay,
   wildlifeEvents,
   type WildlifeWeather,
 } from './index';
@@ -26,7 +27,8 @@ const species = speciesJson.species as WildlifeSpeciesDefinition[];
 const base = loadLabWildlife();
 const calendar = () => ({ dayPhase: 'day' as const, season: 'summer' as const });
 const weather = fixture.weather as WildlifeWeather[];
-const centre = { x: 780, z: -290 };
+const centre = fixture.encounters[0]!.centre;
+const sighting = fixture.encounters[0]!.utc;
 const query = (utc: number, h = weather) => wildlifeEvents(base, h, calendar, utc, centre);
 function synthetic(
   layer: 'cell' | 'zone' = 'cell',
@@ -102,18 +104,43 @@ describe('portable wildlife replay', () => {
     }
   });
   it('changes the sea with region, revision or seed and activates revisions on a server boundary', () => {
-    for (const patch of [{ regionId: 'outer' }, { revision: 3 }, { seed: 19 }]) {
+    for (const patch of [{ regionId: 'outer' }, { revision: region.revision + 1 }, { seed: 19 }]) {
       const r = { ...region, ...patch },
         data = prepareWildlife(
           r,
           { version: 1, species },
           { ...base.grid, regionId: r.regionId, revision: r.revision },
         );
-      expect(wildlifeEvents(data, weather, calendar, 5400, centre)).not.toEqual(query(5400));
+      expect(wildlifeEvents(data, weather, calendar, sighting, centre)).not.toEqual(query(sighting));
     }
-    const next = prepareWildlife(region, { version: 1, species }, base.grid, 5400);
-    expect(wildlifeEvents(next, weather, calendar, 5400, centre)).toEqual([]);
-    expect(() => prepareWildlife(region, { version: 1, species }, base.grid, 5399)).toThrow();
+    const next = prepareWildlife(region, { version: 1, species }, base.grid, sighting);
+    expect(wildlifeEvents(next, weather, calendar, sighting, centre)).toEqual([]);
+    expect(() => prepareWildlife(region, { version: 1, species }, base.grid, sighting - 1)).toThrow();
+  });
+  it('uses the server activation for a preloaded revision and reconstructs it from a fresh sync', () => {
+    const version = region.revision + 1;
+    const next = prepareWildlife(
+      { ...region, revision: version },
+      { version: 1, species },
+      { ...base.grid, revision: version },
+    );
+    const old = { revision: region.revision, activeFromUtcSec: -1800 },
+      pending = { revision: version, activeFromUtcSec: sighting };
+    const rolling = prepareWildlifeReplay(
+      { regionId: region.regionId, weather, revisions: [old, pending] },
+      sighting - 1,
+      [base, next],
+    );
+    const reload = prepareWildlifeReplay({ regionId: region.regionId, weather, revisions: [pending] }, sighting, [
+      next,
+    ]);
+    expect(rolling(sighting - 1, centre, 3000, calendar)).toEqual(query(sighting - 1));
+    expect(rolling(sighting, centre, 3000, calendar)).toEqual([]);
+    for (let i = 0; i < 1800; i += 30)
+      expect(rolling(sighting + i, centre, 3000, calendar)).toEqual(reload(sighting + i, centre, 3000, calendar));
+    expect(() =>
+      prepareWildlifeReplay({ regionId: region.regionId, weather: [], revisions: [pending] }, sighting, [next]),
+    ).toThrow('history');
   });
   it('replays exclusion, fade, pending starts and recovery for a late join and reload with skewed local clocks', () => {
     const change = (utc: number, seaState: WildlifeWeather['seaState']) => ({
@@ -121,21 +148,35 @@ describe('portable wildlife replay', () => {
       seaState,
       visibilityM: 12500,
     });
-    const h = appendWeather(appendWeather(weather, change(5401, 'storm')), change(5405, 'calm'));
-    const at = (utc: number, offset: number) =>
-      query(utc + offset - offset, JSON.parse(JSON.stringify(h)) as WildlifeWeather[]);
-    expect(at(5410, 86400)).toEqual(at(5410, -1245));
-    expect(at(5410, 86400)[0]).toMatchObject({ leavesAtUtcSec: 5401, endUtcSec: 5421 });
-    expect(at(5421, 0)).toEqual([]);
-    expect(query(5400, appendWeather(appendWeather(weather, change(5300, 'storm')), change(5310, 'breeze')))).toEqual(
-      [],
-    );
+    const h = appendWeather(appendWeather(weather, change(sighting + 1, 'storm')), change(sighting + 5, 'calm'));
+    // Presence supplies server UTC at the midpoint of the request. The client advances from
+    // that anchor on its own monotonic clock, even after a tab restart changes the time origin.
+    const at = (utc: number, localOrigin: number) => {
+      const syncUtc = sighting + 5;
+      const requestMs = localOrigin - 40,
+        responseMs = localOrigin + 40;
+      const nowMs = localOrigin + (utc - syncUtc) * 1000;
+      const estimatedUtc = syncUtc + (nowMs - (requestMs + responseMs) / 2) / 1000;
+      return query(estimatedUtc, JSON.parse(JSON.stringify(h)) as WildlifeWeather[]);
+    };
+    expect(at(sighting + 10, 86400)).toEqual(at(sighting + 10, -1245));
+    expect(at(sighting + 10, 86400)[0]).toMatchObject({ leavesAtUtcSec: sighting + 1, endUtcSec: sighting + 21 });
+    expect(at(sighting + 21, 0)).toEqual([]);
+    expect(
+      query(
+        sighting,
+        appendWeather(
+          appendWeather(weather, change(fixture.encounters[0]!.events[0]!.startUtcSec - 5, 'storm')),
+          change(fixture.encounters[0]!.events[0]!.startUtcSec - 2, 'breeze'),
+        ),
+      ),
+    ).toEqual([]);
     const dense = Array.from({ length: 8000 }, (_, i) => change(i, 'calm'));
     const sync = appendWeather(dense, change(8000, 'calm'));
     expect(sync).toHaveLength(7201);
     expect(sync[0]!.effectiveUtcSec).toBe(800);
     expect(appendWeather(sync, change(8000, 'rough'))).toHaveLength(7201);
-    expect(() => query(5400, [change(5390, 'calm')])).toThrow('history');
+    expect(() => query(sighting, [change(sighting - 10, 'calm')])).toThrow('history');
   });
   it.each(['cell', 'zone'] as const)(
     'finds a %s track crossing from outside the home cell, including lane endpoints',
@@ -169,6 +210,22 @@ describe('portable wildlife replay', () => {
         }
     },
   );
+  it('rejects invalid grids, probabilities, track endpoints and unresolved sites', () => {
+    expect(() => prepareWildlife({ ...region, seed: 0.5 }, { version: 1, species }, base.grid)).toThrow();
+    expect(() => prepareWildlife(region, { version: 1, species: [...species, species[0]!] }, base.grid)).toThrow();
+    expect(() =>
+      prepareWildlife(
+        { ...region, schedule: { ...region.schedule, zoneChance: -1 } },
+        { version: 1, species },
+        base.grid,
+      ),
+    ).toThrow();
+    for (const p of [
+      { ...base.grid.anchors[0]!, to: { x: 1e6, z: 0 } },
+      { ...base.grid.anchors[0]!, siteId: 'missing' },
+    ])
+      expect(() => prepareWildlife(region, { version: 1, species }, { ...base.grid, anchors: [p] })).toThrow();
+  });
   it('applies calendar phase, season, storm and visibility exclusions', () => {
     expect([5, 7, 18, 20, -1].map(dayPhaseAt)).toEqual(['dawn', 'day', 'dusk', 'night', 'night']);
     const { data } = synthetic('cell', { when: { dayPhases: ['night'], seasons: ['winter'], seaStates: ['calm'] } });
@@ -182,7 +239,7 @@ describe('portable wildlife replay', () => {
       expect(wildlifeEvents(data, [{ ...h[0]!, seaState: 'storm' }], night, t, { x: 0, z: 0 })).toEqual([]);
     }
     expect(hits).toBeGreaterThan(0);
-    expect(query(5400, [{ ...weather[0]!, visibilityM: 1 }])).toEqual([]);
-    expect(conditionsAt(weather, calendar, 5400)).toMatchObject({ season: 'summer', seaState: 'breeze' });
+    expect(query(sighting, [{ ...weather[0]!, visibilityM: 1 }])).toEqual([]);
+    expect(conditionsAt(weather, calendar, sighting)).toMatchObject({ season: 'summer', seaState: 'breeze' });
   });
 });

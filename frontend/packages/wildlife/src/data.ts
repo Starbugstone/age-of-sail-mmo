@@ -66,6 +66,15 @@ export function prepareWildlife(
     !(activeFromUtcSec === -Infinity || (Number.isSafeInteger(activeFromUtcSec) && activeFromUtcSec % 1800 === 0))
   )
     throw new RangeError('Invalid region grid, window or activation boundary');
+  for (const chance of [
+    ...Object.values(params.cellChance),
+    params.zoneChance,
+    params.factors.night,
+    params.factors.rough,
+  ])
+    threshold(chance);
+  if (!Number.isSafeInteger(grid.origin.x) || !Number.isSafeInteger(grid.origin.z) || !positive(params.leaveFadeSec))
+    throw new RangeError('Invalid wildlife geometry or departure duration');
   uniqueIds(table.species);
   uniqueIds(region.sites);
   uniqueIds(region.lanes);
@@ -94,13 +103,19 @@ export function prepareWildlife(
     const species = definitions.get(p.speciesId);
     if (
       !species ||
+      (p.siteId !== undefined && !sites.has(p.siteId)) ||
       gridCell(grid, p) !== p.cell ||
       p.cell < 0 ||
       !species.habitats.includes(p.habitat) ||
       !Number.isSafeInteger(p.x) ||
       !Number.isSafeInteger(p.z) ||
       !Number.isSafeInteger(p.depthM) ||
-      (p.to && (gridCell(grid, p.to) < 0 || !p.laneId || !lanes.has(p.laneId)))
+      (p.to &&
+        (!Number.isSafeInteger(p.to.x) ||
+          !Number.isSafeInteger(p.to.z) ||
+          gridCell(grid, p.to) < 0 ||
+          !p.laneId ||
+          !lanes.has(p.laneId)))
     )
       throw new RangeError('Invalid wildlife placement');
     if (region.excludedSpecies?.includes(species.id)) continue;
