@@ -20,12 +20,14 @@ failed. Passes on the fixed code.
 | 6 | Camera heave follow | Vitest `apps/ocean-lab/src/cameraRig.test.ts` (in `npm run check`): the real `CameraRig` on a Babylon `NullEngine`, 3 m swell, 9 s period: normal target range 0.3–1.5 m, reduced < 50 % of normal. Calibration: with the reduced gain equal to the normal one it failed (0.45 vs limit 0.40). Not in Playwright: at SwiftShader's 2–4 fps a real-time window samples too little swell, and the range measured the sea's phase, not the rig |
 | 7 | NPC traffic under reduced motion: a visible vessel's cyclic cloth morphs across the same steps | swing < 0.02. Regression for a bug found 2026-12-07 (traffic passed no `reducedMotion` to `updateRig`); main fixed it when `@aos/ships` began reading `ctx.reducedMotion` |
 
-Run `$S/run.sh journeys -g 'first voyage wind lines'` to check that Help re-enables the static wind
-lines when reduced motion is on and switches to animated lines when it is off. The
-`packages/ocean/tests/windAssist.js` WebGL probe (`$S/webgl-probe.sh windAssist`) reads the 144-instance draw and checks that the
-static drift uniform stays fixed across simulation steps. `$S/captures.sh -g 'far-zoom wind lines'`
-captures the animated hatches at maximum tactical zoom and checks that dismissing them changes the
-same paused water image. Inspect the still to judge the contrast against the sea.
+Run `$S/run.sh journeys -g 'first voyage wind lines'` to check that Help re-enables the wind trails
+as "Wind lines · static" when reduced motion is on and as "animated" when it is off, and that the
+dismissal survives a reload. `$S/webgl-probe.sh windAssist` (`packages/ocean/tests/windAssist.js`)
+reads the submitted trail draw: under reduced motion `trailStatic` is 1, there are fewer trails, and
+the draw (anchors, phase and count) is identical after `step(1)` with a ×1.15 gust; the still
+trails change 100–15 000 water pixels of the paused frame. `$S/captures.sh -g 'far-zoom wind lines'`
+compares trails on and off at far, medium and close zoom (animated mode). Judge the contrast
+against the sea by eye on those stills.
 
 Wind visuals under reduced motion (cat's-paw and wind-line translation frozen, surface contrast × 0.62,
 wind lines "static", rain and spray off) are in [wind visuals](wind-visuals.md).

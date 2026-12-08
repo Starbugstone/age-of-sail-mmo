@@ -22,7 +22,7 @@ two short windows; prove it with a unit test driving the class directly (`camera
 | Doctor | `$S/doctor.sh` | Exit 0 only if `node_modules` is current, the port is not Windows-reserved, this project's lab container is healthy, mounts **this** checkout, answers HTTP and the 3D scene is ready with no console error. `--quick` skips the browser. |
 | Run suites | `$S/run.sh <suite> [playwright args]` | `smoke`, `health`, `journeys`, `capture`, `soak`, `all`. Starts the lab through `lab-up.sh` if needed. `journeys` runs `e2e/journeys*.spec.ts` (`journeys`, `journeys-sea`, `journeys-wind`); narrow with a file name or `-g`. |
 | Captures | `$S/captures.sh [-g …]` | Concept-art framings, navigation HUD, ship physics and loaded waterlines; comparison sheets. |
-| WebGL probes | `$S/webgl-probe.sh [webgl\|windAssist]` | `@aos/ocean`'s probes in the e2e container: `webgl` (default) shader/CPU wave agreement (deep and shoaling) and context restore; `windAssist` the wind-lines draw, dismissal, reload and static mode. |
+| Browser probes | `$S/webgl-probe.sh [webgl\|windAssist\|benchmarkSampler [/@fs/dir]]` | `@aos/ocean`'s probes in the e2e container: `webgl` (default) shader/CPU wave agreement (deep and shoaling), the hull-centred grid and context restore; `windAssist` the wind-trail draw, gusts, presets, dismissal, reload and still mode; `benchmarkSampler` the CPU sampler's cost per call on the 41-animal fixture, optionally paired with older modules. |
 | One-off check | `$S/lab-eval.sh '<query>' '<js>'` | Opens the lab at `/?<query>`, runs `<js>` as an async body with `s` = `__aosLab`, `c` = `control`, prints the JSON it returns; fails on an exception or console error. `SHOT=name` saves `lab-captures/eval/name.png`; `VIEWPORT=WxH`; `REDUCED_MOTION=1`; `DPR=2`; `TABS=2` runs it in two tabs of one browser, `RELOAD=1` then reloads each. Saved bodies in `scripts/evals/` (`"$(cat $S/evals/bow-ride.js)"`). No test runner, so it can run beside a suite. |
 | Clip | `$S/media.sh <name> <frames> '<query, paused=1>' ['<setup js>']` | Deterministic frames (one `step(1/30)` and one render each) encoded by the host's ffmpeg as H.264 to `lab-captures/media/<name>.mp4`. |
 | Unit tests | `$S/unit.sh [file filters]` | Vitest in the node container, e.g. `unit.sh tackPlanner gusts`. The pre-push gate stays `make check`. |
@@ -90,10 +90,10 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 | Reduced motion: camera, particles, cloth (app, ocean, ships) | [reduced-motion](journeys/reduced-motion.md) | OS preference, URL override and diagnostics toggle reach the rig and HUD; rain and spray off; player and NPC cyclic cloth morphs stop; camera heave follow < 50 % of normal (Vitest `cameraRig.test.ts`) | `apps/ocean-lab/src/cameraRig.ts`, `packages/ocean/src/particles.ts`, `packages/ships/src/cloth.ts` |
 | Quality presets keep motion identical (all) | [quality-determinism](journeys/quality-determinism.md) | same pose after the same stepped time under low / high→medium / medium→high; render width differs | `apps/ocean-lab/src/lab.ts` (`applyQuality`) |
 | Gusts (cosmetic default, `gusts=gameplay`, `setGustOverride`), auto-tack (dwell, hazard override, unreachable), irons recovery, gale cue, current tack (sailing-model, app) | [wind-sailing](journeys/wind-sailing.md) | `journeys journeys-wind -g 'tacks\|recovers\|gusts'`: "Port tack · Auto-tacking", upwind arrival with ≥ 1 tack and no grounding, helm key cancels, "Waypoint unreachable", no way in irons then "Close-hauled" past 37°, cosmetic gusts change no speed and gameplay gusts do; gale cue reads the mean in cosmetic mode and the gusted wind (11.5–12.5 m/s hysteresis) in gameplay; `unit.sh tackPlanner windCues gusts model.test` for dwell, hazard override, escape, cue and tack hysteresis | `apps/ocean-lab/src/autopilot.ts` (`TackPlanner`), `windCues.ts`, `lab.ts`, `packages/sailing-model/src/gusts.ts`, docs/wind-physics.md |
-| Wind on the water per preset, wind-lines assist, reduced motion (ocean, app) | [wind-visuals](journeys/wind-visuals.md) | `inspect().effects` per preset (low: no rain or spray); `journeys -g 'wind lines'` (first voyage, dismissal survives reload, static under reduced motion); `webgl-probe.sh windAssist` (hatch draw, drift, ink on paused water); `capture -g 'far-zoom wind lines'` (lines visible at `zoom=1`, 30 kn); `unit.sh windVisuals` (budgets, windrows only on High, Beaufort-6 spume, frozen drift under reduced motion) | `packages/ocean/src/windVisuals.ts`, `windAssist.ts`, `particles.ts`, `apps/ocean-lab/src/state.ts` |
+| Wind on the water per preset, wind-lines assist (wind trails), reduced motion (ocean, app) | [wind-visuals](journeys/wind-visuals.md) | `inspect().effects` per preset (low: no rain or spray); `journeys -g 'wind lines'` (first voyage, dismissal survives reload, static under reduced motion); `webgl-probe.sh windAssist` (one trail draw after the water, downwind travel, gust trails, 20/30/42 per preset, still under reduced motion); `capture -g 'far-zoom wind lines'` (trails visible at far, medium and close zoom); `unit.sh windVisuals` (budgets, windrows only on High, Beaufort-6 spume, frozen drift under reduced motion) | `packages/ocean/src/windVisuals.ts`, `windAssist.ts`, `particles.ts`, `apps/ocean-lab/src/state.ts` |
 | Weather and time of day controls (ocean) | [weather-time](journeys/weather-time.md) | diagnostics controls change state; night darker than noon; storm image differs from calm | `packages/ocean/src/sky.ts` |
 | Weather transitions, rain, storm (ocean) | [weather-transition](journeys/weather-transition.md) | `inspect().weather` blends over 14 s of lab time; interrupted blend starts from the mix; storm: preset Hs and visibility, rain on; paused change is immediate | `packages/ocean/src/weather.ts` (`MarineClimate`), `shared/data/ocean/weather.json` |
-| Shader/CPU wave agreement, finite depth, context restore (ocean) | [wave-agreement](journeys/wave-agreement.md), [context-loss](journeys/context-loss.md) | `$S/webgl-probe.sh`: 216 samples agree in deep and shoaling water, multi-day clock folded; lose/restore context gives byte-identical pixels | `packages/ocean/src/waves.ts`, `dispersion.ts`, `packages/ocean/tests/webgl.js` |
+| Shader/CPU wave agreement, waves pass (crossing seas, foam, crest light, storm haze), sampler cost, context restore (ocean) | [wave-agreement](journeys/wave-agreement.md), [context-loss](journeys/context-loss.md) | `$S/webgl-probe.sh`: 216 samples agree in deep and shoaling water (< 4 mm), multi-day clock folded, grid follows the hull; lose/restore context gives byte-identical pixels; `webgl-probe.sh benchmarkSampler` µs per `heightAt` call (relative only); storm clip by `media.sh` | `packages/ocean/src/waves.ts`, `dispersion.ts`, `packages/ocean/tests/webgl.js` |
 | Wakes persist and fade (ocean) | [wakes](journeys/wakes.md) | `inspect().wake`: samples grow under way, oldest ≤ 24.5 s, bounded; stay after the ship stops; 0 after 25 s more | `packages/ocean/src/wake.ts` |
 | Shore foam and shallow colour (ocean, world) | [shore-shallows](journeys/shore-shallows.md) | by eye: `wild-shore` and `close-coastal-approach` comparison sheets | `packages/ocean/src/waterShader.ts`, `shore.ts`, `packages/world` |
 | Ship LOD switching (ships) | [ship-lod](journeys/ship-lod.md) | `inspect().ship.lod` 0 → 1 → 2 with zoom at medium; low never 0; high 0 and 2 | `packages/ships/src/index.ts` (`updateRig`) |
@@ -104,15 +104,12 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 | Real-hardware profile (maintainer) | [profile-real-hardware](journeys/profile-real-hardware.md) | downloaded `aos-lab-profile-*.json` per browser/GPU/preset; export journey in `journeys -g profile` | `apps/ocean-lab/src/profile.ts` |
 
 **Pending merge** (stubs with expected results; turn each into real steps in the merge that brings
-the code): improved waves, storm shading and an optional FFT path on High
-([wave-agreement](journeys/wave-agreement.md#pending-merge-improved-waves-storm-shading-optional-fft-on-high));
-wind trails replacing the wind-line arrows, from Sol
-([wind-visuals](journeys/wind-visuals.md#pending-merge-wind-trails-replace-the-hatch-arrows-sol));
-the wildlife renderer W4+: animals, draw calls, live sample counts, bounds, reduced motion
-([wildlife](journeys/wildlife.md#pending-merge-renderer-w4)).
+the code): the wildlife renderer W4+: animals, draw calls, live sample counts, bounds, reduced
+motion ([wildlife](journeys/wildlife.md#pending-merge-renderer-w4)).
 Merged since the stubs were written, now real journeys: grounding hysteresis (24a95d7), the
 wildlife schedule and motion (2de9231, finished by 5558233), chart place names (20b0aef),
-current tack and the gale cue (f8f1716), far-zoom wind lines (22b8551).
+current tack and the gale cue (f8f1716), far-zoom wind lines (22b8551), the waves pass (69458d7;
+no FFT path was added) and the wind trails (4823315).
 
 **Load-sensitive journeys** (rerun alone on a quiet host before calling a failure a regression):
 `waypoints: click open water in 3D…` (`journeys.spec.ts:436`, the badge moving after a camera
@@ -121,10 +118,14 @@ orbit; one pixel read took 133 s under parallel load) and `HiDPI chart › waypo
 see [helm](journeys/helm.md)).
 
 Every journey test also fails on any console error or uncaught exception (`e2e/support/lab.ts`).
-Last verified: 2026-12-08 at df68bde plus the polish pass (main f26aa42 merged), SwiftShader, load
-average about 5: `journeys` 33/33 in 8.9 min; `captures.sh` 15/15 in 8.4 min; `webgl-probe.sh`
-passed (and fails in seconds with `PROBE_RESTORE_TIMEOUT_MS=100`); `windAssist.js` passed;
-`npm run check` green (21 Vitest files, 185 tests); `npm run build` green. Calibration notes are in each recipe.
+Last verified: 2026-12-08 at 9b51920 (main 4823315 merged), SwiftShader, load average 30–60
+with other agents' labs and suites. Full `journeys` on 005eba6: 30/33 in 54 min, with three
+failures from load or artefact loss, not product (see [waypoints](journeys/waypoints.md) and the
+test-results pitfall). On b90f010: `wind:` 4/4, HiDPI chart, quality presets passed, open water
+in 3D failed (load-sensitive). `captures.sh -g 'navigation HUD|far-zoom'` 4/4. On 9b51920: doctor
+OK; `webgl-probe.sh` passed (0.24 mm); `windAssist` passed; `benchmarkSampler` plain and paired
+passed; trails journey and three-zoom capture passed; `npm run check` 27 files, 222 tests at load
+30 (a rerun at load 60 timed out on Vitest's 5 s default). Calibration notes are in each recipe.
 
 Not proved by any automated check (judge by eye or ear, and say so in a report): the look of
 foam, shallows, cloth and lighting against the concepts; wave and lighting precision on a real
@@ -235,6 +236,9 @@ the console `__aosLab.control.step(30)` and `__aosLab.control.inspect()`.
   `lab-up.sh` now run the same health test with its output inside the container
   (`lab_wait` in `env.sh`), so they are safe during a suite. Separate worktrees are
   independent; `lab-eval.sh` and `media.sh` use no test runner.
+- **Vitest timeouts under heavy load.** At load average 60, `unit.sh --npm check` failed nine
+  slow tests (autopilot, physics, schedule) with "Test timed out in 5000ms"; the same tree passed
+  222/222 at load 30. A timeout is not an assertion failure: rerun when the load drops.
 - **Screenshots under heavy load.** At load average 30–50 (several labs plus suites) one Medium or
   High SwiftShader frame can outlast Playwright's 30 s screenshot default ("page.screenshot:
   Timeout 30000ms exceeded" after "fonts loaded"); Low passes. `lab-eval.sh` waits 180 s. Rerun
