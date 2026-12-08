@@ -30,7 +30,8 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
     // Loaded on demand: wildlife is off by default, and the lab's first paint does not wait for it.
     const { createWildlife } = await import('@aos/wildlife-view');
     // `?wildlifeModels=off` keeps the procedural meshes, to compare them with the Blender models.
-    const models = new URLSearchParams(window.location.search).get('wildlifeModels') !== 'off';
+    const query = typeof window === 'undefined' ? '' : window.location.search;
+    const models = new URLSearchParams(query).get('wildlifeModels') !== 'off';
     system = createWildlife(scene, {
       ...options,
       fixture: mode === 'fixture',
