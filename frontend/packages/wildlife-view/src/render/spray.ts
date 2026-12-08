@@ -1,0 +1,143 @@
+/**
+ * Splashes and blows: one pooled mesh of soft quads, one draw. A burst has no memory: the renderer
+ * derives its place and progress from the swimmer's pose each frame, so a paused or stepped lab
+ * shows the same water as a running one.
+ */
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Scene } from '@babylonjs/core/scene';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
+
+export const MAX_BURSTS = 24;
+const PUFFS = 8;
+
+export const BURST_SPLASH = 0;
+export const BURST_BLOW = 1;
+
+export class SprayPool {
+  readonly mesh: Mesh;
+  private readonly material: ShaderMaterial;
+  /** x, y, z, progress (0–1) per burst. */
+  private readonly burst = new Float32Array(MAX_BURSTS * 4);
+  /** Radius (m), height (m), kind, seed per burst. */
+  private readonly form = new Float32Array(MAX_BURSTS * 4);
+  count = 0;
+
+  constructor(scene: Scene) {
+    const mesh = new Mesh('wildlife spray', scene);
+    const positions: number[] = [],
+      indices: number[] = [];
+    for (let i = 0; i < MAX_BURSTS * PUFFS; i++) {
+      for (const [x, y] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ])
+        positions.push(x!, y!, i + 0.5);
+      const k = 4 * i;
+      indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+    const data = new VertexData();
+    data.positions = positions;
+    data.indices = indices;
+    data.applyToMesh(mesh);
+    mesh.subMeshes[0]!.setBoundingInfo(mesh.getBoundingInfo());
+    mesh.alwaysSelectAsActiveMesh = true;
+    mesh.isPickable = false;
+    mesh.setEnabled(false);
+    this.material = new ShaderMaterial(
+      'wildlife spray',
+      scene,
+      {
+        vertexSource: `precision highp float; attribute vec3 position;
+        uniform mat4 viewProjection; uniform vec3 eye; uniform vec4 burst[${MAX_BURSTS}]; uniform vec4 form[${MAX_BURSTS}];
+        varying vec2 uv; varying float alpha; varying float haze; uniform float fogDensity;
+        float hash(float n){return fract(sin(n*37.217)*4387.132);}
+        void main(){
+          float id=position.z; uv=position.xy;
+          int slot=int(id/${PUFFS}.0);
+          vec4 b=burst[slot], f=form[slot];
+          float q=b.w, seed=id+f.w*91.7;
+          float turn=6.2831853*hash(seed);
+          vec3 p=b.xyz; float size;
+          if(f.z<.5){
+            // Thrown water: out along a ring, up on a ballistic arc, gone as it falls back.
+            float out=f.x*(.25+.75*hash(seed+7.))*q;
+            p.xz+=vec2(sin(turn),cos(turn))*out;
+            p.y+=f.y*(.35+.65*hash(seed+13.))*4.*q*(1.-q)+.04;
+            size=f.x*mix(.10,.24,hash(seed+3.))*(.6+.6*q);
+            alpha=(1.-q*q)*.72;
+          }else{
+            // Breath: a low bushy puff that lifts, spreads and thins.
+            p.xz+=vec2(sin(turn),cos(turn))*f.x*.35*q*hash(seed+7.);
+            p.y+=f.y*q*(.4+.6*hash(seed+13.));
+            size=f.x*(.25+.55*q)*(.6+.4*hash(seed+3.));
+            alpha=sin(3.14159*min(1.,q*1.6+.12))*(1.-q)*.42;
+          }
+          vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
+          p+=right*uv.x*size+vec3(0.,uv.y*size,0.);
+          float reach=distance(p,eye)*fogDensity;
+          haze=exp(-reach*reach);
+          gl_Position=viewProjection*vec4(p,1.);
+        }`,
+        fragmentSource: `precision highp float; varying vec2 uv; varying float alpha; varying float haze;
+        uniform float light; uniform vec3 fogColor;
+        void main(){
+          float disc=max(0.,1.-dot(uv,uv));
+          gl_FragColor=vec4(mix(fogColor,vec3(.69,.78,.82)*light,haze),alpha*disc*disc);
+        }`,
+      },
+      {
+        attributes: ['position'],
+        uniforms: ['viewProjection', 'eye', 'burst', 'form', 'light', 'fogColor', 'fogDensity'],
+        needAlphaBlending: true,
+      },
+    );
+    this.material.backFaceCulling = false;
+    this.material.disableDepthWrite = true;
+    mesh.material = this.material;
+    this.mesh = mesh;
+  }
+
+  begin(): void {
+    this.count = 0;
+  }
+
+  /** Ignored once the pool is full: nearer swimmers are written first. */
+  add(x: number, y: number, z: number, progress: number, radiusM: number, heightM: number, kind: number, seed: number) {
+    if (this.count >= MAX_BURSTS || progress <= 0 || progress >= 1) return;
+    const k = this.count++ * 4;
+    this.burst[k] = x;
+    this.burst[k + 1] = y;
+    this.burst[k + 2] = z;
+    this.burst[k + 3] = progress;
+    this.form[k] = radiusM;
+    this.form[k + 1] = heightM;
+    this.form[k + 2] = kind;
+    this.form[k + 3] = seed;
+  }
+
+  /** Returns true when the pool draws this frame. */
+  apply(scene: Scene, eye: Vector3, light: number, allowed: boolean): boolean {
+    const on = allowed && this.count > 0;
+    this.mesh.setEnabled(on);
+    if (!on) return false;
+    this.mesh.subMeshes[0]!.indexCount = this.count * PUFFS * 6;
+    this.material
+      .setVector3('eye', eye)
+      // Babylon passes the array straight to uniform4fv, which takes a Float32Array without converting.
+      .setArray4('burst', this.burst as unknown as number[])
+      .setArray4('form', this.form as unknown as number[])
+      .setFloat('light', light)
+      .setColor3('fogColor', scene.fogColor)
+      .setFloat('fogDensity', scene.fogDensity);
+    return true;
+  }
+
+  dispose(): void {
+    this.mesh.dispose();
+    this.material.dispose();
+  }
+}
