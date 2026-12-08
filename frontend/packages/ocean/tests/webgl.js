@@ -24,7 +24,7 @@ try {
   });
   const error = await page.evaluate(
     async ({ moduleBase, referenceGPU }) => {
-      const { buildGrid, gridEdge } = await import(moduleBase + 'grid.ts');
+      const { buildGrid, gridEdge, gridSpan, bridgeStride, axisPoint } = await import(moduleBase + 'grid.ts');
       const { MarineClimate } = await import(moduleBase + 'weather.ts');
       const { shoreDepthGLSL } = await import(moduleBase + 'shore.ts');
       const { PhaseAtlas } = await import(moduleBase + 'dispersion.ts');
@@ -174,38 +174,53 @@ try {
         gl.uniform1f(loc('amplitudeSum'), w.amplitudeSum);
         gl.uniform3fv(loc('waveA'), w.shaderA);
         gl.uniform1f(loc('slopeHeadroom'), w.slopeHeadroom);
-        const positions = buildGrid(q).positions;
-        const axis = Array.from({ length: Math.sqrt(positions.length / 3) }, (_, i) => positions[3 * i]);
-        function axisKnots(eye, extra) {
-          return axis.map((u) => {
-            const lo = Math.min(0, eye),
-              hi = Math.max(0, eye);
-            if (u <= 0) return lo + u;
-            if (u >= 1) return hi + u - 1;
-            const t = 2 * Math.min(u, 1 - u),
-              base = 0.5 * Math.abs(eye) - 0.875 * extra;
-            const d = t * base + extra * (t < 0.25 ? 2 * t * t : t - 0.125);
-            return u < 0.5 ? lo + d : hi - d;
-          });
+        const { positions, indices } = buildGrid(
+          q,
+          bridgeStride(q, fp.eye.x),
+          bridgeStride(q, fp.eye.y),
+          gridSpan(fp.eye.x),
+          gridSpan(fp.eye.y),
+        );
+        const points = [];
+        for (let i = 0; i < positions.length; i += 3) {
+          points.push([
+            axisPoint(positions[i], fp.eye.x, fp.bridge.x),
+            axisPoint(positions[i + 2], fp.eye.y, fp.bridge.y),
+          ]);
         }
-        const xs = axisKnots(fp.eye.x, fp.bridge.x),
-          zs = axisKnots(fp.eye.y, fp.bridge.y);
         function triangleHeight(x, z, t) {
-          const ix = xs.findIndex((v) => v > x) - 1,
-            iz = zs.findIndex((v) => v > z) - 1;
-          const u = (x - xs[ix]) / (xs[ix + 1] - xs[ix]),
-            v = (z - zs[iz]) / (zs[iz + 1] - zs[iz]);
-          const vertices = [
-            [ix, iz, 1 - Math.max(u, v)],
-            [ix + 1, iz + 1, Math.min(u, v)],
-            u > v ? [ix + 1, iz, u - v] : [ix, iz + 1, v - u],
-          ];
+          let vertices;
+          for (let i = 0; i < indices.length; i += 3) {
+            const a = indices[i],
+              b = indices[i + 1],
+              c = indices[i + 2];
+            const [ax, az] = points[a],
+              [bx, bz] = points[b],
+              [cx, cz] = points[c];
+            const ux = bx - ax,
+              uz = bz - az,
+              vx = cx - ax,
+              vz = cz - az;
+            const det = ux * vz - uz * vx;
+            if (Math.abs(det) < 1e-10) continue;
+            const u = ((x - ax) * vz - (z - az) * vx) / det,
+              v = (ux * (z - az) - uz * (x - ax)) / det;
+            if (Math.min(u, v, 1 - u - v) >= -1e-8) {
+              vertices = [
+                [a, 1 - u - v],
+                [b, u],
+                [c, v],
+              ];
+              break;
+            }
+          }
+          if (!vertices) throw Error('Missing water triangle at ' + x + ', ' + z);
           let px = 0,
             py = 0,
             pz = 0;
           gl.uniform1i(loc('meshVertex'), 1);
-          for (const [a, b, weight] of vertices) {
-            gl.uniform2f(loc('p'), axis[a], axis[b]);
+          for (const [id, weight] of vertices) {
+            gl.uniform2f(loc('p'), positions[3 * id], positions[3 * id + 2]);
             gl.beginTransformFeedback(gl.POINTS);
             gl.drawArrays(gl.POINTS, 0, 1);
             gl.endTransformFeedback();

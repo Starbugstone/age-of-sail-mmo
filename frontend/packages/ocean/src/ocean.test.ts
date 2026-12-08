@@ -161,8 +161,30 @@ describe('regional sea', () => {
   it('joins both dense patches in a single grid and preserves the hull spectrum at every zoom', () => {
     for (const preset of ['low', 'medium', 'high'] as const) {
       const { positions, indices } = buildGrid(preset);
-      const side = Math.sqrt(positions.length / 3);
-      expect(indices.length).toBe(6 * (side - 1) ** 2);
+      const edges = new Map<string, number>();
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = indices[i]!,
+          b = indices[i + 1]!,
+          c = indices[i + 2]!;
+        for (const [x, y] of [
+          [a, b],
+          [b, c],
+          [c, a],
+        ] as const) {
+          const key = x < y ? `${x}/${y}` : `${y}/${x}`;
+          edges.set(key, (edges.get(key) ?? 0) + 1);
+        }
+      }
+      const border = Math.max(...positions.filter((_, i) => i % 3 === 0));
+      for (const [key, count] of edges) {
+        if (count === 2) continue;
+        const [a, b] = key.split('/').map(Number) as [number, number];
+        const onEdge = [0, 2].some((axis) => {
+          const v = positions[3 * a + axis]!;
+          return v === positions[3 * b + axis] && (v === border || v === 1 - border);
+        });
+        expect(onEdge && count === 1, 'open edge ' + key).toBe(true);
+      }
       const fp = new SurfaceFootprint();
       fp.set(preset, 0, 0, -550, 310, 230, 0.001);
       expect(fp.spacing(17, -12)).toBeLessThan(3.2);

@@ -20,7 +20,7 @@ import chopUrl from '../art/wind-chop.webp?url';
 import packetUrl from '../art/wind-packets.webp?url';
 import foamUrl from '../art/foam.webp?url';
 import detailUrl from '../art/water-detail.png?url';
-import { bridgeStride, buildGrid, gridEdge } from './grid';
+import { bridgeStride, buildGrid, gridEdge, gridSpan } from './grid';
 import { createParticles } from './particles';
 import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
@@ -135,11 +135,13 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   let fallback: ReturnType<typeof sampleShore> | undefined;
   let quality: QualityPreset = 'medium';
   let strideX = 1,
-    strideZ = 1;
+    strideZ = 1,
+    spanX = 64,
+    spanZ = 64;
   function updateGrid(q: QualityPreset, x: number, z: number) {
     strideX = x;
     strideZ = z;
-    const grid = buildGrid(q, x, z),
+    const grid = buildGrid(q, x, z, spanX, spanZ),
       data = new VertexData();
     data.positions = grid.positions;
     data.indices = grid.indices;
@@ -267,7 +269,13 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       );
       const xStride = bridgeStride(quality, fp.eye.x),
         zStride = bridgeStride(quality, fp.eye.y);
-      if (xStride !== strideX || zStride !== strideZ) updateGrid(quality, xStride, zStride);
+      const xSpan = gridSpan(fp.eye.x),
+        zSpan = gridSpan(fp.eye.y);
+      if (xStride !== strideX || zStride !== strideZ || xSpan !== spanX || zSpan !== spanZ) {
+        spanX = xSpan;
+        spanZ = zSpan;
+        updateGrid(quality, xStride, zStride);
+      }
       for (const mat of surfaces)
         mat
           .setVector2('gridCentre', centre)
