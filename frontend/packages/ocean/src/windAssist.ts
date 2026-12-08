@@ -133,10 +133,9 @@ void main() {
   mist = mix(mist, vec3(.48, .57, .64), trailOvercast);
   mist = mix(mist, vec3(.50, .61, .67), trailDark);
   vec4 color = vec4(mist, opacity * mix(haze, core, .67) * pigment * tips);
+  // The scene fog already attenuates pigment toward the air colour.
+  // Attenuating alpha again makes thin ribbons disappear twice into the same haze.
   #include<fogFragment>
-  #ifdef FOG
-  color.a *= fog;
-  #endif
   gl_FragColor = color;
 }`;
 

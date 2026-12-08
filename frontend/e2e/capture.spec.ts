@@ -218,6 +218,7 @@ test('capture far-zoom wind lines and legible trails across presets and in a clo
     { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, sea: 'breeze', quality: 'medium' },
     { name: 'close', zoom: 0, windFromDeg: 115, windKn: 13, sea: 'breeze', quality: 'low' },
     { name: 'storm-close', zoom: 0.06, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'low' },
+    { name: 'storm-far', zoom: 1, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'low' },
     { name: 'far-downwind', zoom: 1, windFromDeg: 315, windKn: 13, sea: 'breeze', quality: 'low' },
   ] as const;
   for (const view of views) {
