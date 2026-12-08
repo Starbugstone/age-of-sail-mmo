@@ -151,7 +151,22 @@ The original detail bake now combines broad overlapping octaves at two orientati
 
 Each sheet pairs the branch base and revised renderer on Edge D3D11. The hull starts at the same world pose and time in each pair. The direction and phase changes affect its visual heave and roll. The comparison includes 13 kn breeze and 40 kn storm, a sunset looking down the solar reflection, and storm at both lower presets. [Calm](captures/waves-fix-calm.webp) · [Breeze](captures/waves-fix-breeze.webp) · [Rough](captures/waves-fix-rough.webp) · [Storm](captures/waves-fix-storm.webp) · [Low, Medium and sun-facing glitter](captures/waves-fix-presets.webp)
 
+The individual 848 × 477 WebPs preserve all fifteen poses per build. [Before frames](../../frontend/lab-captures/waves-fix-2026-12-08/before) · [After frames](../../frontend/lab-captures/waves-fix-2026-12-08/after)
+
 The transform-feedback probe evaluates a rough-to-storm half blend at a clock of one million seconds, with a sloping bilinear seabed centred near (855678, −741094) m. Each distance has 32 direction/time samples per preset. It also draws the three corners of the actual mesh triangle containing each undisplaced point. Barycentric interpolation gives a drawn world position to compare with the CPU inverse. This quantifies the remaining faceting separately from agreement on the continuous filtered surface.
+
+| Distance from hull (m) | Intel maximum surface error (mm) | SwiftShader maximum surface error (mm) | Intel triangle RMS (cm) | Intel triangle maximum (cm) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.078 | 0.287 | 0.0034 | 0.0078 |
+| 50 | 0.047 | 0.151 | 2.090 | 8.35 |
+| 100 | 0.052 | 0.128 | 1.726 | 6.13 |
+| 200 | 0.0064 | 0.010 | 0.440 | 2.01 |
+
+Across all 600 continuous-surface probes, including the other sea states and depths, maximum absolute height error was 0.223 mm on Intel and 0.503 mm on SwiftShader. Maximum Euclidean normal error was 0.000108 and 0.000212 respectively. The live test waits for sixteen water draws before saving the paused frame. Both drivers restored it byte-for-byte after context loss.
+
+Run `frontend/packages/ocean/tests/webgl.js` in the e2e container against the Vite lab. For the hardware run, use Windows Node with `PROBE_BROWSER=msedge`, `LAB_URL` set to the published lab URL and `PROBE_MODULE_BASE=/@fs/app/frontend/packages/ocean/src/` when Vite runs in Docker. The hardware probe asserts that the renderer identifies an Intel GPU.
+
+The production Edge suite passed all 27 checks. It exercised the nine sea journeys, cross-preset horizontal motion, profile export, comparison sheets and loaded waterlines. The ten-minute sail measured wildlife off. Wildlife motion and ship buoyancy also have separate deterministic unit coverage.
 
 ### Production water-draw and frame intervals
 
@@ -176,6 +191,10 @@ Three rounds alternated build order for each preset and pose. Each navigation wa
 
 At storm medium zoom High meets 16.7 ms at the median and exceeds it at p95. All three clear High poses exceed the target at the median. Low's clear-far GPU ranges overlap. The water draw improves most in storm, where directional lighting and the sky reflection both fade under overcast.
 
+The final 600.04 s production sail on High used the same route as the earlier ten-minute measurement, at native 1080p with wildlife off. It delivered 33,619 frame intervals, 56.0 FPS, with p50 / p95 / p99 of **18.0 / 22.0 / 24.5 ms**. Five frames exceeded 50 ms and the longest was 136.3 ms. It still misses the sustained 60 FPS target. These moving-route runs were taken once per build.
+
+Two further High runs with reversed variant order sampled 160 frames per variant. Replacing water fragment shading with a constant colour reduced the clear-close draw from 9.42 ms in both passes to 4.33–4.53 ms. Removing vertex displacement while retaining shading gave 8.15–8.35 ms. In storm at medium zoom the corresponding draws were 8.55–9.22, 3.94–4.18 and 7.72–7.73 ms. Fragment shading thus accounts for about 4–5 ms of this draw. Even the constant-colour clear-close scene reached a 16.6 ms median in one pass. Its other pass reached 14.9 ms. Changes in pixel coverage and lighting also affect these timings, so the individual differences cannot be added. The reference GPU has little headroom for full High shading when the hull fills the view.
+
 The intermediate blocker build kept the original detail and lighting. Three paired rounds in the same 1080p storm gave baseline/candidate water-draw medians of 4.17/4.59 ms on Low, 9.63/9.78 on Medium and 14.82/15.98 on High. The two-focus grid initially offset the cheaper shaders. The final renderer spends fewer vertices in both patches, skips distant off-screen work and evaluates the broad air field and cloud lighting at mesh resolution.
 
 To reproduce the matrix, serve each checkout's `frontend/apps/ocean-lab/dist` at its own origin after `npm run build` in `frontend`. Run Windows Node from the final `frontend` directory with `node packages/ocean/tests/benchmarkWater.js BASE_URL FINAL_URL results.json`. The timer identifies the water by the `windStrength` uniform. The crest-particle shader also has the grid centre uniform, so that uniform alone cannot identify the water draw.
@@ -186,7 +205,7 @@ The benchmark builds the normal Vite production entry into a temporary directory
 
 On Docker Chromium, the full predictor took 0.600 / 2.325 ms median / p95 per wildlife update. Restoring the old first-pass short-band skip to the same sampler gave 0.610 / 2.445 ms. Height-only medians were 11.35 and 11.15 µs, and full-sample medians were 11.25 and 11.46 µs. Maximum paired height difference was 0.0012 mm. These elapsed-time results on a busy host give no consistent benefit to retaining the extra predictor branch. The p95 exceeds the provisional 0.6 ms Medium wildlife CPU budget.
 
-From the repository root, run the current-versus-constant fixture with:
+Run the current-versus-constant fixture from the repository root.
 
 ```bash
 source .claude/skills/ocean-lab-verify/scripts/env.sh

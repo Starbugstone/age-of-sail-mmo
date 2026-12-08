@@ -3,12 +3,19 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import process from 'node:process';
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const referenceGPU = process.env.PROBE_BROWSER === 'msedge';
+const browser = await chromium.launch(
+  referenceGPU
+    ? { channel: 'msedge', args: ['--enable-gpu', '--use-angle=d3d11', '--disable-software-rasterizer'] }
+    : { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+);
 const url = process.env.LAB_URL ?? 'http://127.0.0.1:5174';
 // The lab restores 300 ms after the loss; SwiftShader on a loaded machine rebuilds in a few seconds.
 const RESTORE_TIMEOUT_MS = Number(process.env.PROBE_RESTORE_TIMEOUT_MS ?? 30_000);
 try {
   const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
+  // Edge requests an icon even for a JavaScript entry URL. The lab has no favicon.
+  await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
   await page.goto(new URL('/@vite/client', url).href);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -16,13 +23,17 @@ try {
     if (m.type() === 'error' || m.text().includes('INVALID_OPERATION')) errors.push(m.text());
   });
   const error = await page.evaluate(
-    async (moduleBase) => {
+    async ({ moduleBase, referenceGPU }) => {
       const { buildGrid, gridEdge } = await import(moduleBase + 'grid.ts');
       const { MarineClimate } = await import(moduleBase + 'weather.ts');
       const { shoreDepthGLSL } = await import(moduleBase + 'shore.ts');
       const { PhaseAtlas } = await import(moduleBase + 'dispersion.ts');
       const { waveGLSL } = await import(moduleBase + 'waves.ts');
       const gl = document.createElement('canvas').getContext('webgl2');
+      if (referenceGPU) {
+        const renderer = gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+        if (!renderer.includes('Intel')) throw Error('Expected Intel hardware, got ' + renderer);
+      }
       const program = gl.createProgram();
       function attach(type, source) {
         const shader = gl.createShader(type);
@@ -241,14 +252,36 @@ try {
       if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL feedback read failed');
       return { heightM, normal, byDistance, differing: differing.slice(-9) };
     },
-    '/@fs' + fileURLToPath(new URL('../src/', import.meta.url)),
+    {
+      moduleBase: process.env.PROBE_MODULE_BASE ?? '/@fs' + fileURLToPath(new URL('../src/', import.meta.url)),
+      referenceGPU,
+    },
   );
   assert.ok(error.heightM < 0.004 && error.normal < 0.003, JSON.stringify(error));
   console.log('600 GPU samples vs inverse CPU surface. Maximum errors', error);
 
   await page.goto(new URL('/?quality=low&paused=1&sea=storm&hud=0', url).href);
   await page.waitForFunction(() => window.__aosLab?.ready);
-  await page.evaluate(() => window.__aosLab.control.nextFrames(24));
+  await page.waitForLoadState('networkidle');
+  // On hardware, several identical frames can pass while the driver compiles the first water program.
+  await page.evaluate(async (timeoutMs) => {
+    const gl = document.querySelector('#renderCanvas').getContext('webgl2');
+    const draw = gl.drawElements;
+    let waterDraws = 0;
+    gl.drawElements = function (...args) {
+      draw.apply(this, args);
+      if (gl.getUniformLocation(gl.getParameter(gl.CURRENT_PROGRAM), 'windStrength')) waterDraws++;
+    };
+    try {
+      const deadline = performance.now() + timeoutMs;
+      while (waterDraws < 16) {
+        if (performance.now() > deadline) throw Error('Water draw did not settle before context loss');
+        await window.__aosLab.control.nextFrames(1);
+      }
+    } finally {
+      gl.drawElements = draw;
+    }
+  }, RESTORE_TIMEOUT_MS);
   const pixels = () =>
     page.evaluate(async () => {
       await window.__aosLab.control.nextFrames(1);
@@ -310,7 +343,10 @@ try {
         for (const zoom of [0, 1]) {
           centre = null;
           control.setZoom(zoom);
-          await control.nextFrames(4);
+          const deadline = performance.now() + 30_000;
+          do {
+            await control.nextFrames(2);
+          } while (!centre && performance.now() < deadline);
           if (!centre) throw Error('Ocean draw missing at ' + [quality, zoom]);
           const pose = control.pose();
           samples.push(Math.hypot(pose.x - centre[0][0], pose.z - centre[0][1]));
