@@ -85,8 +85,9 @@ void main(){
   vec2 warped=oceanUV+(field.rg-.5)*3.;
   mat2 turn=mat2(.8,.6,-.6,.8);
   vec3 longRipple=texture2D(detailMap,warped*vec2(.010,.008)+longDrift).rgb;
-  vec3 smallRipple=texture2D(detailMap,turn*warped*.036+shortDrift).rgb;
-  vec2 slope=(longRipple.rg-.5)*(.53+.13*breaking)+((smallRipple.rg-.5)*turn)*.26;
+  vec3 smallRipple=texture2D(detailMap,turn*warped*.12+shortDrift).rgb;
+  float fine=1.-smoothstep(20.,115.,dist);
+  vec2 slope=(longRipple.rg-.5)*(.46+.16*breaking)+((smallRipple.rg-.5)*turn)*(.39*fine);
   vec2 faceSlope=windTo*slope.x+across*slope.y;
   vec3 N=normalize(normal+vec3(faceSlope.x,0.,faceSlope.y)*(.035+.99*smoothstep(.15,1.35,windStrength)+.30*gustMask));
   vec3 sun=mix(moonDir,sunDir,day);
@@ -155,7 +156,9 @@ void main(){
   float broken=smoothstep(.35,.68,swirl);
   float family=field.b;
   float threshold=mix(.135,.095,breaking)+(.5-family)*.17;
-  float lip=smoothstep(threshold-.025,threshold+.11,ridge+(swirl-.5)*.11)*min(1.,2.05*breaking);
+  float front=dot(normal.xz,windTo);
+  float lip=smoothstep(threshold+.018,threshold+.068,ridge+.16*front+(swirl-.5)*.14)
+            *smoothstep(-.19,.10,front+.10)*min(1.,2.05*breaking);
   // Unresolved slope energy supplies distant wind breaks, clustered by the broad air field.
   float unresolved=smoothstep(.00035,.012,missingVariance);
   vec3 bandAA=1.-smoothstep(vec3(.4),vec3(2.4),fwidth(breakerPhase));
@@ -168,8 +171,9 @@ void main(){
   if(all(greaterThanEqual(wakeUV,vec2(0.)))&&all(lessThanEqual(wakeUV,vec2(1.))))wake=texture2D(wakeMap,wakeUV).rg;
   color*=1.-.19*wake.g;
   float shorePhase=3.1*depth-surfPhase+5.*swirl;
-  float wet=smoothstep(.0,.22,seabedDepth)*smoothstep(.0,.2,depth)*(1.-smoothstep(.4,2.4,depth));
-  float surf=wet*(1.-smoothstep(80.,400.,dist))*(.48+.45*cos(shorePhase)*(1.-smoothstep(.6,2.8,fwidth(shorePhase))));
+  float collarWidth=clamp(2.+1.8*length(vec2(dFdx(seabedDepth),dFdy(seabedDepth))),2.,6.);
+  float wet=smoothstep(-.12,.15,seabedDepth)*smoothstep(-.16,.14,depth)*(1.-smoothstep(.32,collarWidth,depth));
+  float surf=wet*(1.-smoothstep(80.,400.,dist))*(.67+.29*cos(shorePhase)*(1.-smoothstep(.6,2.8,fwidth(shorePhase))));
   float foam=lip*(.29+.70*broken)+whitecaps;
   float churn=.42+.55*broken;
   #ifndef WATER_LOW
@@ -180,10 +184,11 @@ void main(){
   vec3 lace=vec3(.15,.16,.34);
   if(footprint<.08) lace=mix(textureGrad(foamMap,laceUV,laceX,laceY).rgb,lace,smoothstep(.018,.08,footprint));
   churn=.24+.50*smoothstep(.27,.65,lace.b)+.34*lace.r+.21*lace.g;
+  foam=lip*(.29+.48*smoothstep(.35,.68,swirl+.47*(lace.b-.5))+.28*lace.r+.16*lace.g)+whitecaps;
   #ifdef WATER_HIGH
   float residue=smoothstep(threshold-.035,threshold+.075,oldFold)*breaking;
-  foam=lip*(.22+.54*smoothstep(.32,.68,swirl+.45*(lace.b-.5))+.28*lace.r+.18*lace.g)
-      +residue*(.22*lace.r+.13*lace.g)+whitecaps;
+  foam+=residue*(1.-.6*lip)*(.18+.41*lace.r+.26*lace.g)
+      *smoothstep(.26,.66,swirl+.42*(lace.b-.5));
   // Torn windrows wander with the swell. Missing crests feed spindrift in the distance.
   vec2 filament=oceanUV*vec2(.003,.019)+streakDrift
               +(field.rg-.5)*.38+(longRipple.rg-.5)*.068;

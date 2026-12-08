@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
-from scipy.spatial import cKDTree
+from scipy.ndimage import map_coordinates
 
 rng = np.random.default_rng(4135)
 size = 256
@@ -16,19 +16,17 @@ def noise(radius):
     return field / field.std()
 
 
-def cells(count, bend):
-    # Distance between the two nearest nuclei vanishes on the bubble wall.
-    sites = rng.uniform(size=(count, 2))
-    coords = np.stack(((x + bend * noise(6)) % 1, (y + bend * noise(6)) % 1), axis=-1)
-    distances, _ = cKDTree(sites, boxsize=1).query(coords, k=2)
-    return (distances[:, :, 1] - distances[:, :, 0]) * np.sqrt(count)
+# Stretch and tear contours of advected periodic density fields. Open arcs and
+# overlapping pore sizes keep broad wake coverage from revealing a cell grid.
+def advect(field, bend):
+    coords = np.array([y*size + bend*noise(8), x*size + bend*noise(11)])
+    return map_coordinates(field, coords, order=1, mode="grid-wrap")
 
-
-gap = cells(105, 0.012)
-fine_gap = cells(585, 0.005)
-islands = noise(10) * 0.63 + noise(3) * 0.28 + noise(0.7) * 0.09
-lace = np.exp(-((gap / 0.12) ** 2))
-pores = np.exp(-((fine_gap / 0.17) ** 2))
-body = np.clip(0.55 + islands * 0.32 - gap * 0.48, 0, 1)
+eddies = advect(noise(5) + .32*noise(2.2), 5.2)
+patch = advect(noise(12), 7)
+grain = noise(1.1)
+lace = np.exp(-((eddies-.22)/.31)**2) * np.clip(.72+.42*patch+.15*grain, 0, 1)
+pores = np.exp(-((advect(noise(1.8), 3)+.2*eddies)/.39)**2)
+body = np.clip(.46 + .25*patch + .20*eddies + .09*grain, 0, 1)
 coverage = np.stack((lace, pores, body), axis=-1)
 Image.fromarray(np.uint8(255 * coverage + 0.5)).save(Path(__file__).with_name("foam.webp"), lossless=True, method=6)

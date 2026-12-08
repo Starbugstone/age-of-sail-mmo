@@ -11,10 +11,12 @@ const normalise = 1 / Math.sqrt(1 + (peak * peak + lean * lean) / 4);
 export const windElevation = (s: number, c: number) => normalise * (s + peak * (s * s - 0.5) - lean * s * c);
 const windTangent = (s: number, c: number) => normalise * (c + 2 * peak * s * c - lean * (c * c - s * s));
 export const WAVE_COUNT = definition.bands.length;
-// A one-second-old crest at the same parcel, using angle addition with the current sine/cosine.
+// Two past crest passages, backtracked by the drift of spent foam at the surface.
 const foamLag = definition.bands.map(({ lengthM }) => {
-  const angle = Math.sqrt((definition.gravityMs2 * TAU) / lengthM);
-  return `vec2(${Math.cos(angle).toFixed(8)},${Math.sin(angle).toFixed(8)})`;
+  const k = TAU / lengthM,
+    omega = Math.sqrt(definition.gravityMs2 * k) - 0.55 * k;
+  const phases = [1.65, 3.9].flatMap((age) => [Math.cos(age * omega), Math.sin(age * omega)]);
+  return `vec4(${phases.map((v) => v.toFixed(8)).join(',')})`;
 });
 // vec4(kx, kz, omega, phase), vec3(vertical amplitude, horizontal X, horizontal Z).
 // Both consumers evaluate dot(k, undisplaced world XZ) - omega * lab seconds + phase.
@@ -25,11 +27,11 @@ uniform float waveSeconds, amplitudeSum, slopeHeadroom;
 ${phaseGLSL}
 ${gridGLSL}
 
-const vec2 foamLag[${WAVE_COUNT}]=vec2[${WAVE_COUNT}](${foamLag.join(',')});
+const vec4 foamLag[${WAVE_COUNT}]=vec4[${WAVE_COUNT}](${foamLag.join(',')});
 void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec3 crests) {
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
-  float shoreBreak=0., oldFold=0., missingVariance=0.;
+  float shoreBreak=0., missingVariance=0.; vec2 history=vec2(0.);
   vec4 phases[3],gx[3],gz[3];
   phaseGroup(p,0,phases[0],gx[0],gz[0]);
   float gain=clamp(pow(8./max(.5,depth),.25),1.,1.7);
@@ -59,12 +61,12 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     dz += derivative*gradient.y;
     shoreBreak+=lost*max(0.,s)*waveA[i].x*resolved/max(.00001,amplitudeSum);
     #ifdef WATER_HIGH
-    oldFold+=dot(a.yz,gradient)*dot(vec2(s,c),foamLag[i]);
+    history+=dot(a.yz,gradient)*vec2(dot(vec2(s,c),foamLag[i].xy),dot(vec2(s,c),foamLag[i].zw));
     #endif
   }
   vec3 area=cross(dz,dx);
   normal=area.y>0.?area*inversesqrt(max(1.e-12,dot(area,area))):vec3(0.,1.,0.);
-  crests=vec3(1.-area.y+shoreBreak,oldFold,missingVariance);
+  crests=vec3(1.-area.y+shoreBreak,max(history.x,.78*history.y),missingVariance);
 }
 void surface(vec2 p,float depth,out vec3 offset,out vec3 normal,out float compression){
   vec3 crests;

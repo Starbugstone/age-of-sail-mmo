@@ -52,8 +52,8 @@ export class SurfaceWind {
     this.gustUV.y = (b * 0.00195) % 1;
     this.longUV.x = (a * 0.143 * 0.01) % 1;
     this.longUV.y = (b * 0.143 * 0.008) % 1;
-    this.shortUV.x = ((0.8 * a - 0.6 * b) * 0.00271) % 1;
-    this.shortUV.y = ((0.6 * a + 0.8 * b) * 0.00271) % 1;
+    this.shortUV.x = ((0.74 * a - 0.66 * b) * 0.029) % 1;
+    this.shortUV.y = ((0.38 * a + 0.91 * b) * 0.029) % 1;
     this.laceUV.x = (a * 0.055 * 0.58) % 1;
     this.laceUV.y = (b * 0.055 * 0.58) % 1;
     this.streakUV.x = (a * 0.057 * 0.003) % 1;
