@@ -47,6 +47,7 @@ import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats
 import { bindWaterClick, HelmKeyboard } from './input';
 import { inspectShipVisual, type LabInspection } from './inspect';
 import { hasHudModal, type LabState } from './state';
+import { createLabWildlife } from './wildlife';
 import { TrafficFleet } from './traffic';
 import { degToRad, type LabStartParams } from './testParams';
 import { pickMeanSeaLevel, WorldWaypoint } from './worldWaypoint';
@@ -301,9 +302,17 @@ export async function startLab(
   let lastPose: ShipPose | null = null;
   /** Simulation clock, mirrored into state.sim.timeSec at HUD rate (not a reactive write per frame). */
   let timeSec = state.sim.timeSec;
+  const wildlife = await createLabWildlife(scene, params, {
+    sampler: ocean.sampler,
+    world: world.query,
+    quality: state.quality,
+    ship: () => wakeMotion,
+    environment: () => state.environment,
+  });
   const frameWaiters: Array<{ remaining: number; resolve: () => void }> = [];
 
   const applyQuality = (q: QualityPreset): void => {
+    wildlife.setQuality(q);
     buoyancy.setQuality?.(q);
     const dpr = window.devicePixelRatio || 1;
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(dpr, 2));
@@ -494,6 +503,7 @@ export async function startLab(
     environment.update(ctx);
     ocean.update(ctx);
     world.update(ctx);
+    wildlife.update(ctx);
     scene.render();
     worldWaypoint.project(state.ui.hudVisible && !hasHudModal(state.ui));
 
@@ -550,6 +560,7 @@ export async function startLab(
           seaState: next.seaState,
         };
       }
+      wildlife.environmentChanged(next, timeSec);
       environment.setEnvironment(next, state.sim.paused);
       ocean.setEnvironment(next);
       state.environment = next;
@@ -632,6 +643,7 @@ export async function startLab(
       window.removeEventListener('resize', onResize);
       window.removeEventListener('pointerdown', startAudio);
       window.removeEventListener('keydown', startAudio);
+      wildlife.dispose();
       audio.dispose();
       for (const s of [traffic, ship, world, ocean, environment]) s.dispose();
       engine.dispose();
@@ -746,6 +758,7 @@ export async function startLab(
           spray: scene.meshes.filter((m) => m.name === 'spray' && m.isEnabled(false)).length,
         },
         wake: ocean.wakeStats(timeSec, playerWake),
+        wildlife: wildlife.inspect(),
         traffic: traffic.inspect(),
       };
     },

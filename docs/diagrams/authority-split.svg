@@ -141,12 +141,14 @@
 <text x="140" y="647" class="h2 halo">revision 12</text>
 <text x="660" y="647" class="h2 halo">revision 13 (new wind or sea state)</text>
 <path d="M240 660C260 652 280 652 300 660S340 668 360 660 400 652 420 660 460 668 480 660 520 652 540 660 580 668 600 660 640 652 650 656" stroke="#2f5d73" stroke-width="1.8" fill="none"/>
-<text x="240" y="684" class="i">gusts: a schedule inside the revision, keyed by region, revision, seed, UTC; no revision per gust</text>
+<text x="140" y="686" class="i">gusts: a schedule inside the revision, keyed by region, revision, seed and UTC</text>
+<text x="660" y="686" class="i">a gust never starts a revision</text>
 <text x="40" y="716" class="s">segments</text>
 <rect x="130" y="700" width="230" height="26" class="b"/><text x="140" y="718" class="s">segment 1</text>
 <rect x="360" y="700" width="290" height="26" class="b"/><text x="370" y="718" class="s">segment 2, clipped at the boundary</text>
 <rect x="650" y="700" width="260" height="26" class="b"/><text x="660" y="718" class="s">segment 3, revalidated with rev 13</text>
-<path d="M360 744L354 754H366Z" fill="#2b2620"/><text x="372" y="753" class="i halo">command: new segment from the authoritative position</text>
+<path d="M360 744L354 754H366Z" fill="#2b2620"/><text x="372" y="753" class="i">command: a new segment starts from</text>
+<text x="372" y="767" class="i">the authoritative position</text>
 <line x1="650" y1="625" x2="650" y2="800" stroke="#9a3b26" stroke-width="2" stroke-dasharray="5 3"/>
 <text x="656" y="773" class="i halo">effectiveAt of revision 13: split and revalidate</text>
 <line x1="910" y1="696" x2="910" y2="760" stroke="#2b2620" stroke-width="2"/>

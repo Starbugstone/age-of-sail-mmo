@@ -37,6 +37,14 @@ export function squatAt(speed: number, depth: number, draft: number) {
   return Math.min(0.18 * draft, ((0.12 * speed ** 2) / 9.81) * clamp((2 * draft) / Math.max(0.1, depth), 0, 1.5));
 }
 
+const SCRAPE_CLEARANCE_M = 0.12;
+const REFLOAT_CLEARANCE_M = 0.25;
+
+/** Kinetic friction (m/s²) from effective keel penetration, capped for hard faces. */
+export function bottomDrag(clearance: number): number {
+  return clamp(-4 * clearance, 0, 2);
+}
+
 export function terrainContact(
   world: WorldQuery,
   hull: HullDefinition,
@@ -48,7 +56,42 @@ export function terrainContact(
   const bed = shallowest(world, hull, next.pos, next.headingRad);
   const squat = squatAt(next.speedMs, bed.depth, draft);
   const clearance = bed.depth - draft - squat;
-  if (bed.depth >= draft) return { ...next, clearanceM: clearance, squatM: squat, scraping: clearance < 0.12 };
+  if (bed.depth >= draft) {
+    // A pivot at a vertical face can put every probe back in deep water for a moment.
+    // Require room to depart on the new heading before releasing the grounded state.
+    let blockedAhead = false;
+    if (previous.grounded && clearance >= REFLOAT_CLEARANCE_M) {
+      const reach = hull.beamM / 2;
+      const ahead = {
+        x: next.pos.x + Math.sin(next.headingRad) * reach,
+        z: next.pos.z + Math.cos(next.headingRad) * reach,
+      };
+      blockedAhead = shallowest(world, hull, ahead, next.headingRad).depth < draft;
+    }
+    const grounded = previous.grounded && (clearance < REFLOAT_CLEARANCE_M || blockedAhead);
+    if (grounded) {
+      // Allow the pivot, but hold thrust against the bank while the helm works the bow clear.
+      const pivot = shallowest(world, hull, previous.pos, next.headingRad);
+      if (pivot.depth >= draft && (blockedAhead || pivot.depth > bed.depth + 1e-8)) {
+        return {
+          ...next,
+          pos: previous.pos,
+          speedMs: 0,
+          grounded,
+          scraping: true,
+          clearanceM: pivot.depth - draft,
+          squatM: 0,
+        };
+      }
+    }
+    return {
+      ...next,
+      grounded,
+      clearanceM: clearance,
+      squatM: squat,
+      scraping: grounded || clearance < SCRAPE_CLEARANCE_M,
+    };
+  }
   // Keep the deepest available pose when loading in place has already put the keel on the bottom.
   const prior = shallowest(world, hull, previous.pos, previous.headingRad).depth;
   if (prior < draft && bed.depth > prior + 1e-8)
@@ -72,11 +115,12 @@ export function terrainContact(
       tz = nx / norm,
       tangent = Math.sin(heading) * tx + Math.cos(heading) * tz;
     if (Math.abs(tangent) > 0.65) {
-      const along = next.speedMs * tangent * dt;
+      const slideSpeed = Math.max(0, next.speedMs - (0.25 + bottomDrag(clearance)) * dt);
+      const along = slideSpeed * tangent * dt;
       const slide = { x: pos.x + tx * along, z: pos.z + tz * along };
       if (shallowest(world, hull, slide, heading).depth >= Math.min(draft, prior) - 1e-8) {
         pos = slide;
-        speed = next.speedMs * Math.exp(-dt * 1.1);
+        speed = slideSpeed;
       }
     }
   }
@@ -88,7 +132,7 @@ export function terrainContact(
     headingRad: heading,
     speedMs: speed,
     yawRateRadS: heading === previous.headingRad ? 0 : next.yawRateRadS * Math.exp(-dt * 0.65),
-    grounded: speed === 0,
+    grounded: previous.grounded || speed === 0,
     scraping: true,
     clearanceM: depth - draft - settledSquat,
     squatM: settledSquat,

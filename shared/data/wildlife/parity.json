@@ -1,0 +1,231 @@
+{
+  "hashes": [
+    {
+      "key": "lab-region/1/52817/cell/0/0/0",
+      "hash": 2193319670
+    },
+    {
+      "key": "lab-region/2/52817/site/grotta-della-foca/monk-seal/-1/1",
+      "hash": 3434606859
+    },
+    {
+      "key": "lab-region/2/52817/zone/0/0/0",
+      "hash": 3428546070
+    },
+    {
+      "key": "lab-region/12/17491/-1",
+      "hash": 1059278413
+    }
+  ],
+  "windows": [
+    {
+      "utc": -1801,
+      "window": -4,
+      "offset": 599,
+      "zone": -2
+    },
+    {
+      "utc": -1800,
+      "window": -3,
+      "offset": 0,
+      "zone": -1
+    },
+    {
+      "utc": -601,
+      "window": -2,
+      "offset": 599,
+      "zone": -1
+    },
+    {
+      "utc": -600,
+      "window": -1,
+      "offset": 0,
+      "zone": -1
+    },
+    {
+      "utc": -1,
+      "window": -1,
+      "offset": 599,
+      "zone": -1
+    },
+    {
+      "utc": 0,
+      "window": 0,
+      "offset": 0,
+      "zone": 0
+    },
+    {
+      "utc": 599,
+      "window": 0,
+      "offset": 599,
+      "zone": 0
+    },
+    {
+      "utc": 600,
+      "window": 1,
+      "offset": 0,
+      "zone": 0
+    },
+    {
+      "utc": 1799,
+      "window": 2,
+      "offset": 599,
+      "zone": 0
+    },
+    {
+      "utc": 1800,
+      "window": 3,
+      "offset": 0,
+      "zone": 1
+    }
+  ],
+  "gusts": [
+    {
+      "utc": -150,
+      "gust": 1
+    },
+    {
+      "utc": -125,
+      "gust": 0.91
+    },
+    {
+      "utc": -50,
+      "gust": 1.09
+    },
+    {
+      "utc": 0,
+      "gust": 1
+    },
+    {
+      "utc": 9,
+      "gust": 1.0335814265690089
+    },
+    {
+      "utc": 25,
+      "gust": 1.07
+    },
+    {
+      "utc": 115,
+      "gust": 0.9299999999999999
+    },
+    {
+      "utc": 184,
+      "gust": 1.08
+    },
+    {
+      "utc": 337,
+      "gust": 1.08
+    },
+    {
+      "utc": 1796652025,
+      "gust": 0.9299999999999999
+    }
+  ],
+  "weather": [
+    {
+      "effectiveUtcSec": -100000,
+      "seaState": "breeze",
+      "visibilityM": 12500
+    }
+  ],
+  "season": "summer",
+  "dayPhase": "day",
+  "encounters": [
+    {
+      "utc": 39600,
+      "centre": {
+        "x": 780,
+        "z": -290
+      },
+      "events": [
+        {
+          "key": "lab-region/3/52817/cell/28/65",
+          "speciesId": "bottlenose-dolphin",
+          "layer": "cell",
+          "startUtcSec": 39301,
+          "endUtcSec": 39679,
+          "count": 4,
+          "track": {
+            "kind": "lane",
+            "laneId": "coast-east",
+            "from": {
+              "x": 650,
+              "z": -225
+            },
+            "to": {
+              "x": 900,
+              "z": -300
+            },
+            "startM": 0,
+            "direction": 1,
+            "speedMs": 0.6904964622295338
+          }
+        }
+      ]
+    },
+    {
+      "utc": 39679,
+      "centre": {
+        "x": 780,
+        "z": -290
+      },
+      "events": []
+    },
+    {
+      "utc": -1,
+      "centre": {
+        "x": 780,
+        "z": -290
+      },
+      "events": []
+    },
+    {
+      "utc": -307,
+      "centre": {
+        "x": 780,
+        "z": -290
+      },
+      "events": [
+        {
+          "key": "lab-region/3/52817/cell/29/-2",
+          "speciesId": "bottlenose-dolphin",
+          "layer": "cell",
+          "startUtcSec": -679,
+          "endUtcSec": -300,
+          "count": 8,
+          "track": {
+            "kind": "lane",
+            "laneId": "coast-east",
+            "from": {
+              "x": 1200,
+              "z": -250
+            },
+            "to": {
+              "x": 1500,
+              "z": -200
+            },
+            "startM": 304.13812651491094,
+            "direction": -1,
+            "speedMs": 0.8024752678493692
+          }
+        }
+      ]
+    }
+  ],
+  "thresholds": [
+    {
+      "key": "lab-region/3/52817/cell/7/3/1",
+      "roll": 3012,
+      "utc": 2365,
+      "threshold": 3012,
+      "accepted": false
+    },
+    {
+      "key": "lab-region/3/52817/cell/7/3/1",
+      "roll": 3012,
+      "utc": 2365,
+      "threshold": 3013,
+      "accepted": true
+    }
+  ]
+}

@@ -111,13 +111,18 @@ function oracleSeconds(bearing: number, seed: number): number {
   throw new Error('oracle missed waypoint');
 }
 
-it.each([0, 120])('limits the attentive VMG advantage on a %i degree route', (degrees) => {
-  const bearing = (degrees * Math.PI) / 180;
-  const auto = passage(bearing, 19).now;
-  const oracle = oracleSeconds(bearing, 19);
-  console.info('oracle', degrees, auto, oracle, 100 * (1 - oracle / auto));
-  expect(1 - oracle / auto).toBeLessThanOrEqual(0.03);
-});
+it.each([0, 120])(
+  'limits the attentive VMG advantage on a %i degree route',
+  (degrees) => {
+    const bearing = (degrees * Math.PI) / 180;
+    const auto = passage(bearing, 19).now;
+    const oracle = oracleSeconds(bearing, 19);
+    console.info('oracle', degrees, auto, oracle, 100 * (1 - oracle / auto));
+    expect(1 - oracle / auto).toBeLessThanOrEqual(0.03);
+    // A full passage plus a brute-force oracle: about 4 s alone, past the 5 s default under parallel load.
+  },
+  30_000,
+);
 
 it('tacks before the dwell when its turning footprint approaches a shoal', () => {
   const world: WorldQuery = { bounds, elevationAt: (x) => (x > 86 ? -1 : -40) };

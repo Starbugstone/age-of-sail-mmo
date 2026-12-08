@@ -1,27 +1,10 @@
-import type { RegionalWeatherSnapshot, WindState } from '@aos/contracts';
-
-/**
- * FNV-1a over the key's UTF-16 code units, then the MurmurHash3 32-bit finaliser, modulo 2^32
- * (portable with 64-bit PHP integers: mask to 32 bits after each multiply). FNV-1a alone mixes the
- * last character poorly, so consecutive pairs got alternating signs and plateaus 1 s apart.
- */
-function pulseKey(snapshot: RegionalWeatherSnapshot, pair: number): number {
-  const key = `${snapshot.regionId}/${snapshot.revision}/${snapshot.waveSeed}/${pair}`;
-  let hash = 2166136261;
-  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
-  hash ^= hash >>> 16;
-  hash = Math.imul(hash, 0x85ebca6b);
-  hash ^= hash >>> 13;
-  hash = Math.imul(hash, 0xc2b2ae35);
-  hash ^= hash >>> 16;
-  return hash >>> 0;
-}
+import { scheduleHash, type RegionalWeatherSnapshot, type WindState } from '@aos/contracts';
 
 /** Four equal-area gust/lull pairs per UTC-aligned ten minutes. No position or mutable PRNG. */
 export function effectiveWind(snapshot: RegionalWeatherSnapshot, serverUtcSec: number): WindState {
   const pair = Math.floor(serverUtcSec / 150);
   const local = serverUtcSec - pair * 150;
-  const key = pulseKey(snapshot, pair);
+  const key = scheduleHash(`${snapshot.regionId}/${snapshot.revision}/${snapshot.waveSeed}/${pair}`);
   const plateau = 35 + (key % 36);
   const ramp = (75 - plateau) / 2;
   const phase = local % 75;

@@ -29,20 +29,23 @@
 <rect x="30" y="90" width="270" height="628" class="pane"/>
 <text x="44" y="112" class="h2">Tripod: 3 points</text>
 <text x="44" y="128" class="i">coaster and three-master on Low quality</text>
+<text x="44" y="144" class="i">points (x, z) in m, at the waterline</text>
 <path d="M170 155C200 190 229 250 229 335L229 425C229 510 215 575 205 605L135 605C125 575 111 510 111 425L111 335C111 250 140 190 170 155Z" class="hull"/>
 <path d="M170 200.6L136.8 565.2H203.2Z" fill="#2f5d73" fill-opacity=".12" stroke="#2f5d73" stroke-width="1.4" stroke-dasharray="5 3"/>
 <path d="M162 380h16M170 372v16" stroke="#2b2620" stroke-width="1.4"/>
 <circle cx="170" cy="200.6" r="7" fill="#2b2620"/><circle cx="136.8" cy="565.2" r="7" fill="#2b2620"/><circle cx="203.2" cy="565.2" r="7" fill="#2b2620"/>
-<text x="181" y="205" class="h2">A bow</text>
-<text x="126" y="586" class="h2" text-anchor="end">B port aft</text>
-<text x="212" y="586" class="h2">C stbd aft</text>
-<text x="180" y="397" class="i halo">origin, z = 0</text>
-<text x="44" y="634" class="m">A ( 0.00, +11.96)  B (−2.21, −12.35)</text>
-<text x="44" y="649" class="m">C (+2.21, −12.35) m, at the waterline</text>
-<text x="44" y="666" class="s">The plane through A, B and C is exact:</text>
-<text x="44" y="680" class="s">heave H = 0.508·hA + 0.246·(hB + hC)</text>
-<text x="44" y="694" class="s">pitch: c = (hA − ½(hB+hC)) ÷ 24.31 m</text>
-<text x="44" y="708" class="s">roll: b = (hC − hB) ÷ 4.43 m</text>
+<path d="M179 200.6H234M180 380H234" stroke="#2b2620" stroke-width=".8"/>
+<text x="238" y="205" class="h2">A <tspan class="s">bow</tspan></text>
+<text x="117" y="570" class="h2" text-anchor="end">B <tspan class="s">port aft</tspan></text>
+<text x="224" y="570" class="h2">C <tspan class="s">stbd aft</tspan></text>
+<text x="238" y="384" class="i">origin</text>
+<text x="44" y="624" class="m" xml:space="preserve">A ( 0.00, +11.96)</text>
+<text x="44" y="637" class="m">B (−2.21, −12.35)</text>
+<text x="44" y="650" class="m">C (+2.21, −12.35)</text>
+<text x="44" y="667" class="s">The plane through A, B and C is exact:</text>
+<text x="44" y="681" class="s">heave H = 0.508·hA + 0.246·(hB + hC)</text>
+<text x="44" y="695" class="s">pitch: c = (hA − ½(hB+hC)) ÷ 24.31 m</text>
+<text x="44" y="709" class="s">roll: b = (hC − hB) ÷ 4.43 m</text>
 
 <!-- Waterplane plan -->
 <rect x="310" y="90" width="270" height="628" class="pane"/>
@@ -63,12 +66,12 @@
 <text x="364" y="569" class="m" text-anchor="end">−12.35</text>
 <text x="364" y="452" class="m" text-anchor="end">−6.42</text>
 <text x="364" y="338" class="m" text-anchor="end">+4.50</text>
-<text x="404" y="186" class="m" text-anchor="end">+11.96</text>
+<text x="398" y="186" class="m" text-anchor="end">+11.96</text>
 <text x="324" y="148" class="i">station z in m; dashed: strip edges</text>
 <text x="324" y="634" class="s">Weight ∝ strip length × waterline width.</text>
-<text x="324" y="649" class="s">Per pair, stern → bow: 15.9, 35.3, 38.3, 10.5 %.</text>
+<text x="324" y="649" class="s">Pairs, stern → bow: 15.9, 35.3, 38.3, 10.5 %.</text>
 <text x="324" y="666" class="s">Fit minimises Σ wᵢ (yᵢ − H − b·xᵢ − c·zᵢ)².</text>
-<text x="324" y="680" class="s">Short-wave fixture, RMS heave before damping:</text>
+<text x="324" y="680" class="s">Short-wave fixture, undamped RMS heave:</text>
 <text x="324" y="694" class="s">0.263 m here against 0.378 m for the tripod.</text>
 <text x="44" y="734" class="i">Dot area ∝ weight. The tripod's weights cannot change an exact plane, so its dots are equal.</text>
 
@@ -77,7 +80,7 @@
 <text x="614" y="112" class="h2">Side view, starboard side (vertical scale ×3.5)</text>
 <text x="614" y="129" class="s">Waterplane area A = 120 000 kg ÷ (1025 kg/m³ × 1.0 m) = 117.1 m²,</text>
 <text x="614" y="144" class="s">so each tonne of cargo adds 8.3 mm of draft.</text>
-<rect x="616" y="250" width="500" height="148" fill="url(#sea)"/>
+<rect x="616" y="250" width="500" height="134" fill="url(#sea)"/>
 <path d="M655 165Q840 177 1025 153L1008 250Q990 378 950 380L720 380Q680 378 668 300Z" class="hull"/>
 <path d="M1025 153L1075 137" stroke="#2b2620" stroke-width="1.6"/>
 <line x1="616" y1="229" x2="1116" y2="229" class="wl" stroke-dasharray="7 4"/>
@@ -87,16 +90,16 @@
 <text x="700" y="246" class="h2 halo">reference y = 0: half load, draft 3.1 m</text>
 <text x="700" y="267" class="s halo">empty: draft 2.6 m, hull 0.5 m higher</text>
 <line x1="716" y1="380" x2="954" y2="380" stroke="#2b2620" stroke-width="2.4"/>
-<text x="700" y="398" class="i halo">flat keel at half-load draft: cosmetic bottom limit</text>
+<text x="700" y="398" class="i">flat keel at half-load draft: cosmetic bottom limit</text>
 <path d="M632 250V216" class="a"/><text x="634" y="208" class="s" text-anchor="middle" font-weight="bold">heave +</text>
 <path d="M1040 250A200 200 0 0 0 1033.2 198.2" class="a" stroke-width="1.8"/>
-<text x="1046" y="226" class="h2">pitch +</text><text x="1046" y="241" class="s">bow up</text>
-<text x="1046" y="303" class="s">bow →</text><text x="622" y="303" class="s">← stern</text>
+<text x="1046" y="206" class="h2">pitch +</text><text x="1046" y="221" class="s">bow up</text>
+<text x="1046" y="303" class="s halo">bow →</text><text x="622" y="303" class="s halo">← stern</text>
 
 <!-- Stern view -->
 <rect x="600" y="420" width="280" height="290" class="pane"/>
 <text x="614" y="442" class="h2">Looking forward from astern</text>
-<rect x="616" y="530" width="250" height="168" fill="url(#sea)"/>
+<rect x="616" y="530" width="250" height="82" fill="url(#sea)"/>
 <path d="M650 490L810 490L805 530Q790 590 730 594Q670 590 655 530Z" class="hull"/>
 <line x1="616" y1="530" x2="866" y2="530" class="wl" stroke-width="2.4"/>
 <text x="652" y="482" class="h2">port</text><text x="808" y="482" class="h2" text-anchor="end">starboard</text>
@@ -127,7 +130,7 @@
 
 <!-- Response table -->
 <rect x="30" y="746" width="1100" height="130" class="pane"/>
-<text x="44" y="768" class="h2">Response: one exact damped second-order mode per axis, q″ + 2ζω q′ + ω² (q − target) = 0, ω = 2π ÷ T. Frame gaps over 0.1 s are discarded.</text>
+<text x="44" y="768" class="h2">Response: one exact damped second-order mode per axis, q″ + 2ζω q′ + ω² (q − target) = 0, ω = 2π ÷ T. Frame time above 0.1 s is dropped.</text>
 <text x="44" y="792" class="h2">Brig mode</text><text x="210" y="792" class="h2">Period empty → full</text><text x="420" y="792" class="h2">Damping ζ</text><text x="560" y="792" class="h2">Bound</text><text x="700" y="792" class="h2">Period formula</text>
 <line x1="44" y1="798" x2="1116" y2="798" stroke="#2b2620" stroke-width=".8"/>
 <text x="44" y="815" class="s">Heave</text><text x="210" y="815" class="s">2.93 → 3.88 s</text><text x="420" y="815" class="s">0.48</text><text x="560" y="815" class="s">±5 m wave part</text><text x="700" y="815" class="s">2π √(1.6 M ÷ ρgA)</text>

@@ -18,6 +18,7 @@ import type {
   WindState,
   WorldQuery,
 } from './model';
+import type { WildlifeConditions, WildlifeEvent } from './wildlife';
 
 export interface FrameContext {
   readonly reducedMotion?: boolean;
@@ -126,6 +127,15 @@ export interface WorldSystem extends LabSystem {
   terrainOccludes(from: Vec3, to: Vec3): boolean;
   /** Suggested spawn point and heading for the player ship. */
   readonly spawn: { readonly pos: Vec2; readonly headingRad: number };
+}
+
+/**
+ * Scheduled and local wildlife around the focus ship. Owned by @aos/wildlife-view; the app feeds it
+ * events from @aos/wildlife. Animals follow `OceanSystem.sampler` and never affect ship motion.
+ */
+export interface WildlifeSystem extends LabSystem {
+  /** Replace the scheduled groups near the focus. Called at about 2 Hz, never per frame. */
+  setEvents(events: readonly WildlifeEvent[], conditions: WildlifeConditions, utcSec: number): void;
 }
 
 export type SceneFactory<T, O = Record<string, never>> = (scene: Scene, options: O) => T;

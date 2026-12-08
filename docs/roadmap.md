@@ -23,12 +23,16 @@ Standalone Babylon.js + TypeScript/Vite sandbox: no login, database, network sim
 ### M0A follow-up — wind physics and navigation
 
 - Use [wind physics](wind-physics.md) as the current-model reference: true/apparent wind direction, hull-specific polar curves, no-go angles, full/reefed/furled sails, storm response, cargo inertia, and cosmetic heel. Validate numerical and visual fixtures, including port/starboard sign, angle wrapping and unchanged gameplay across presets.
-- Compare and tune distinct rig polars instead of retaining the identical placeholder coaster/trader profiles. Validate tacking through the no-go sector with carried momentum; the existing waypoint assist holds one tack but is not a complete upwind route planner. Evaluate layline/tack-switch assistance, readable chart/HUD wind cues and shared deterministic weather boundaries before multiplayer integration. Proposed extensions remain subject to playtesting and do not require a separate VPS or real-time simulation server.
+- Compare and tune distinct rig polars instead of retaining the identical placeholder coaster/trader profiles. Validate tacking through the no-go sector with carried momentum; the waypoint assist now alternates tacks on the laylines with hazard and unreachable handling ([wind physics](wind-physics.md) §9). Playtest that planner, readable chart/HUD wind cues and shared deterministic weather boundaries before multiplayer integration. Proposed extensions remain subject to playtesting and do not require a separate VPS or real-time simulation server.
 
 ### M0A follow-up — buoyancy and cargo mass experiment
 
 - Playtest the [three- and eight-point lab comparison](ship-physics.md#measured-layout-decision) on reference hardware. The portable replay records waterline error, angular jitter and CPU cost. Evaluate frame times and sailing feel at the same weather, phase, trajectory and load.
 - Introduce a deterministic mass/draft contract driven by cargo kilograms rather than a UI slider alone. Evaluate cargo stowage moments and centre of gravity as a separate refinement; prove that empty/full, equal-mass/different-volume and unbalanced load cases behave as intended. Keep ship mass and gameplay-relevant draft independent of visual quality. See [ship physics](ship-physics.md) for the design and acceptance matrix. This is a follow-up proposal, not a claim that cargo distribution is implemented or a new alpha dependency.
+
+### M0A follow-up — wildlife
+
+- Follow the slices in [wildlife](wildlife.md#10-implementation-slices). The pure schedule, habitat bake and rate harness (W1–W3) need no art and can start any time. Animals in the lab (W4–W8) wait for maintainer approval of the ocean and ship look and arrive one species at a time, first gulls and shearwaters, then dolphins. All of it is cosmetic in the lab: no backend, no effect on sailing, and quality presets change only what is drawn.
 
 ## M1 — economy prototype
 
@@ -52,5 +56,6 @@ Standalone Babylon.js + TypeScript/Vite sandbox: no login, database, network sim
 ## M4 — expand after evidence
 
 - More ports and routes, Atlantic, professions, production chains, warehouses and trading companies. Expand regional sea states, ship rigs and port architecture; consider more complex sail management, advanced storms and FFT/WebGPU only if the existing art/physics pipeline and performance measurements justify them.
+- Captain's journal of server-verified wildlife sightings (W9) and fishing grounds with server-owned stock (W10, after a separate design review); see [wildlife](wildlife.md).
 - Prototype asynchronous group objectives and optional small instanced cooperative PvE with timed commands, not continuous physics. Gate each on correctness, hosting capacity and playability; see [PvE proposal](pve.md). Real-time cooperative naval combat is not a commitment.
 - Consider direct player transfers only after anti-duplication, audit and abuse design. Introduce delta snapshots, further zoning or an optional free Oracle push gateway only when profiling justifies it. A full MMORPG is an ongoing project, not an alpha feature.

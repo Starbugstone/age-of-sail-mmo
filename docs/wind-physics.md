@@ -86,7 +86,7 @@ Read the polar radially from the ship at the centre, with wind coming from the t
 | ~100–165° | Broad reach | Wind from aft quarter |
 | 180° | Run | Wind directly astern |
 
-Angle labels are approximate nautical descriptions, not rigid thresholds for gameplay. Each rig has its own polar table, linearly interpolated in [sailing-model/model.ts](../frontend/packages/sailing-model/src/model.ts):
+Angle labels are approximate nautical descriptions, not rigid thresholds for gameplay. The lab HUD uses fixed display bands for the brig: close-hauled up to 75°, beam reach 75–105°, broad reach 105–150°, running from 150° (no separate close reach); see the [polar figure](diagrams/wind-polars.svg). Each rig has its own polar table, linearly interpolated in [sailing-model/model.ts](../frontend/packages/sailing-model/src/model.ts):
 
 ```text
 Given θ between consecutive angles a and b:
