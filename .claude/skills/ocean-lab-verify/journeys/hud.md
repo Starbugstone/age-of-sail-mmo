@@ -20,17 +20,20 @@ and `frontend/e2e/journeys-wind.spec.ts`.
 Waypoints from the 3D view, the minimap and the chart, including chart pan/zoom, keyboard picks and
 the ray rejecting ships and islands, are in [waypoints](waypoints.md).
 
-## Pending merge: chart labels never overlap
+## Chart place names never overlap (merged 2026-12-08, 20b0aef)
 
-Expected when it merges: at 390×844, 1280×720 and 1920×1080 no two chart place labels (and no
-label and the player marker) overlap, on the minimap and in the full chart, including after Fit
-region. Today `capture navigation HUD at <size>` saves `navigation-<size>.png` at all three sizes
-but the open chart only at 390×844 (`chart-390x844.png`); the merging branch should add an
-automated check (label boxes from the layout function, or a DOM/canvas readout) and chart captures
-at the two desktop sizes. Until then, by eye: `$S/captures.sh -g 'navigation HUD|sheets'` and
-`VIEWPORT=1920x1080 SHOT=chart-1920 $S/lab-eval.sh 'paused=1&chart=1' 'await c.nextFrames(3); return c.region().places.map((p) => p.id)'`
-(repeat at 1280x720), then open `frontend/lab-captures/eval/chart-*.png`. Calibrate the automated
-check by forcing two labels to the same anchor.
+`$S/captures.sh -g 'navigation HUD'` runs at 390×844, 1280×720 and 1920×1080. Before the page
+loads it wraps `strokeText` on the chart canvas and records each painted name's ink box plus its halo
+in CSS pixels. It expects every region place name to be painted, with at least 6 px between every
+pair: in Fit region, one step zoomed in (positions must change), then back in Fit region (positions
+identical). It saves `chart-<size>.png` and `chart-zoomed-<size>.png`. Unit
+`$S/unit.sh chart.test` (`chart place names`): names that are apart stay on their anchors, a
+cluster of more than five lines still finds space, and the real region stays apart at all three sizes
+across the zoom range, with panning only translating the labels.
+
+The minimap draws no place names (`labels` false in `LabHud.vue`). Not covered: names against
+the player marker or the waypoint diamond (docs/ocean-lab.md keeps a colliding waypoint name in the
+tracker instead); check by eye on the captures.
 
 By eye in a real browser: legibility of the compass at night and in rain, the interface-scale
 options at 1366×768 and on a phone, and focus outlines when tabbing through Help.

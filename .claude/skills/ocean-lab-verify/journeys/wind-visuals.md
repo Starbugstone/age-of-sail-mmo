@@ -44,10 +44,19 @@ exceeded Playwright's 30 s default twice ("page.screenshot: Timeout 30000ms exce
 "fonts loaded"); a Low screenshot of the same scene passed. Rerun on a quieter machine before
 calling it a regression.
 
-## Pending merge
+**Far zoom (merged 2026-12-08, 22b8551).** The hatch shader scales stroke size, spacing, height
+above the water, rim and opacity with camera distance (`farInk` from 135 m to 600 m), so the
+lines read against whitecaps at tactical zoom and stay quiet in the chase view.
+`$S/captures.sh -g 'far-zoom wind lines'` opens `zoom=1`, 30 kn from 300°, High, HUD hidden,
+paused. It expects `windAssist` `animated` and saves `frontend/lab-captures/wind-lines-far.png`.
+After dismissing the lines in Help it expects the same paused frame to differ by more than 0.08
+(`imageDifference`). Judge legibility against the sea by eye on that still. The calibration
+"break it once" was not run here: the old near-only shader is not a lab setting.
 
-- **Far-zoom wind lines.** Expected: at the far-zoom framing (`zoom=0.72`, and `zoom=1`) the
-  assist still submits its hatch draw (`webgl-probe.sh windAssist`-style draw count, or
-  `lab-eval` + screenshot) and the strokes are legible on the `far-zoom` concept capture
-  (`$S/captures.sh -g 'far-zoom|sheets'`); reduced motion still gives static strokes. Calibrate by
-  forcing the old near-only behaviour and seeing the far-zoom check fail.
+## Pending merge: wind trails replace the hatch arrows (Sol)
+
+Expected: flowing wind trails replace the arrow hatches. When it merges, update step 4, the far-zoom
+paragraph, the probe description in [reduced motion](reduced-motion.md) and SKILL.md wherever they
+name arrows, the 144-instance draw (`HATCH_GRID`) or the `drift` uniform. Rerun
+`$S/webgl-probe.sh windAssist`, the `first voyage wind lines` journey and the far-zoom capture.
+Details from the coordinator are still to come.
