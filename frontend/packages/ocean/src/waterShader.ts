@@ -10,7 +10,7 @@ uniform sampler2D detailMap;
 
 varying vec3 surfacePos, normal;
 varying float ridge, oldFold, missingVariance, seabedDepth;
-varying vec3 skyReflection,hazeColor,field;
+varying vec3 hazeColor,field;
 varying vec3 breakerPhase;
 uniform vec3 cameraPosition;
 uniform vec4 shoreBounds;
@@ -31,7 +31,7 @@ void main(){
             *(2.+max(length(viewProjection[0].xy),length(viewProjection[1].xy)));
   if(max(abs(clip.x),abs(clip.y))>clip.w+guard) {
     breakerPhase=vec3(0.);surfacePos=base;normal=vec3(0.,1.,0.); ridge=0.;oldFold=0.;missingVariance=0.;
-    seabedDepth=80.;field=vec3(.5);skyReflection=vec3(0.);hazeColor=rainHaze;gl_Position=clip;return;
+    seabedDepth=80.;field=vec3(.5);hazeColor=rainHaze;gl_Position=clip;return;
   }
   // Interpolation of unwrapped linear phase is exact on every triangle.
   breakerPhase=vec3(dot(waveK[4].xy,local),dot(waveK[6].xy,local),dot(waveK[10].xy,local))
@@ -48,22 +48,6 @@ void main(){
   oldFold=crests.y;
   missingVariance=crests.z;
   vec3 ray=normalize(surfacePos-cameraPosition);
-  vec3 mirror=reflect(ray,normal);
-  mirror.y=max(.012,mirror.y);
-  vec3 zenith=mix(vec3(.045,.07,.13),mix(vec3(.18,.39,.62),vec3(.39,.34,.45),dusk),day);
-  float elevation=clamp(mirror.y,0.,1.);
-  skyReflection=mix(horizon(mirror),mix(zenith,rainHaze,overcast),1.-exp(-5.*elevation));
-  #ifdef WATER_HIGH
-  // Only the broad geometric normal steers the cloud deck; wind ripples steer the glitter.
-  if(overcast<.93){
-    float angle=dot(mirror.xz,mirror.xz)>1.e-7?atan(mirror.x,mirror.z):0.;
-    vec2 uv=vec2(angle*.15915494+cloudOffset,asin(elevation)*.63661977);
-    vec3 cloud=textureLod(clouds,uv,4.+1.5*smoothstep(100.,1000.,length(surfacePos-cameraPosition))).rgb;
-    float light=clamp(mix(cloud.b,cloud.g,dusk)/max(.08,cloud.r),0.,1.)*smoothstep(.05,.25,cloud.r);
-    vec3 deck=mix(vec3(.29,.36,.46),mix(vec3(.88,.9,.88),vec3(1.,.62,.36),dusk),light);
-    skyReflection=mix(skyReflection,deck*(.27+.73*day),(1.-smoothstep(.4,.93,overcast))*smoothstep(.24,.81,cloud.r)*.72);
-  }
-  #endif
   vec2 airUV=vec2(dot(surfacePos.xz,windTo),dot(surfacePos.xz,vec2(windTo.y,-windTo.x)));
   field=textureLod(detailMap,airUV*vec2(.00062,.00195)+patchOffset,max(1.,log2(max(1.,spacing)))).rgb;
   hazeColor=horizon(ray);
@@ -79,10 +63,13 @@ uniform vec4 wakeBounds;
 uniform sampler2D wakeMap,detailMap,foamMap;
 varying vec3 surfacePos,normal;
 varying float ridge,oldFold,missingVariance,seabedDepth;
-varying vec3 skyReflection,hazeColor,field;
+varying vec3 hazeColor,field;
 varying vec3 breakerPhase;
 uniform vec3 sunDir,moonDir;
-uniform float day,dusk,overcast;
+uniform float day,dusk,overcast,cloudOffset,cover;
+uniform sampler2D clouds;
+uniform vec4 hullPose;
+uniform vec3 hullSize;
 void main(){
   vec2 p=surfacePos.xz;
   vec3 view=cameraPosition-surfacePos;
@@ -101,7 +88,7 @@ void main(){
   vec3 smallRipple=texture2D(detailMap,turn*warped*.036+shortDrift).rgb;
   vec2 slope=(longRipple.rg-.5)*(.53+.13*breaking)+((smallRipple.rg-.5)*turn)*.26;
   vec2 faceSlope=windTo*slope.x+across*slope.y;
-  vec3 N=normalize(normal+vec3(faceSlope.x,0.,faceSlope.y)*(.62+.62*windStrength+.66*gustMask));
+  vec3 N=normalize(normal+vec3(faceSlope.x,0.,faceSlope.y)*(.035+.99*smoothstep(.15,1.35,windStrength)+.30*gustMask));
   vec3 sun=mix(moonDir,sunDir,day);
 
   float facing=clamp(dot(N,view),0.,1.);
@@ -111,33 +98,58 @@ void main(){
   float shoulder=smoothstep(-.30,.42,surfacePos.y/max(.12,amplitudeSum));
   float sunVisible=1.-smoothstep(.40,.93,overcast);
   vec2 solar=sun.xz/max(length(sun.xz),.0001);
-  float litFace=clamp(.5+sunVisible*dot(N.xz,solar)*(2.3-.48*breaking),0.,1.);
+  float litFace=clamp(.5+sunVisible*dot(normal.xz,solar)*(2.3-.48*breaking),0.,1.);
   vec3 deep=mix(vec3(.012,.073,.12),vec3(.065,.255,.31),.72*litFace+.28*shoulder);
   deep=mix(deep,vec3(.09,.43,.42)+vec3(.04,.08,.04)*litFace,shallow);
   // Light through a thinning shoulder is strongest looking into the light, beneath the foam.
   #ifdef WATER_HIGH
-  float through=shoulder*smoothstep(.025,.19,ridge)*(.46+.54*sunVisible*max(0.,dot(-view,sun)));
+  float through=day*sunVisible*smoothstep(.14,.37,ridge)*shoulder*smoothstep(.3,.94,dot(-view,sunDir));
   deep+=vec3(.045,.20,.135)*through;
   #endif
   deep*=mix(vec3(.29,.38,.54),vec3(.96,.98,1.),day)*(1.-.33*overcast);
-  vec3 reflected=skyReflection;
-  vec3 color=mix(deep,reflected,fresnel)*(1.-.31*gustMask);
-  // Broaden the solar highlight by unresolved normal variation across this pixel.
-
-  #ifdef WATER_HIGH
-  vec3 dx=dFdx(N),dy=dFdy(N);
-  #endif
+  vec3 mirror=reflect(-view,normalize(mix(normal,N,.46)));
+  float elevation=clamp(mirror.y,0.,1.);
+  vec3 zenith=mix(vec3(.032,.065,.13),mix(vec3(.14,.36,.62),vec3(.39,.28,.40),dusk),day);
+  vec3 reflected=mix(hazeColor,zenith,smoothstep(.0,.56,elevation))*(1.-.35*overcast);
   if(overcast<.93){
-  vec3 halfVector=normalize(view+sun);
-  float rough=.05+.055*gustMask+.036*overcast+.014*(1.-day);
-  float nh=max(dot(N,halfVector),0.), a2=rough*rough;
-  #ifdef WATER_HIGH
-  a2+=min(.035,.22*(dot(dx,dx)+dot(dy,dy)));
-  #endif
-  float denom=(1.-nh*nh)+a2*nh*nh;
-  float glitter=.014*a2/(denom*denom+.000005);
-  vec3 gleam=mix(vec3(.68,.81,1.),mix(vec3(1.,.96,.79),vec3(1.,.57,.225),dusk),day);
-  color+=gleam*glitter*(.32+.68*fresnel)*(1.-overcast*.92);
+    float angle=dot(mirror.xz,mirror.xz)>.000001?atan(mirror.x,mirror.z):0.;
+    vec2 uv=vec2(angle*.15915494+cloudOffset,asin(elevation)*.63661977);
+    #ifdef WATER_HIGH
+    float cloudMip=1.6;
+    #else
+    float cloudMip=3.2;
+    #endif
+    vec3 cloud=textureLod(clouds,uv,cloudMip+smoothstep(80.,1600.,dist)).rgb;
+    float light=clamp(mix(cloud.b,cloud.g,dusk)/max(.06,cloud.r),0.,1.);
+    vec3 deck=mix(vec3(.26,.33,.41),mix(vec3(.92,.93,.92),vec3(1.,.62,.35),dusk),light);
+    reflected=mix(reflected,deck*(.17+.83*day),sunVisible*smoothstep(.62-cover*.55,.95-cover*.43,cloud.r)*.90);
+  }
+  deep*=vec3(1.+.14*dusk,1.-.05*dusk,1.-.12*dusk);
+  vec3 color=mix(deep,reflected,fresnel)*(1.-.26*gustMask);
+  // Unresolved slopes retain variance even when every texture sample has reached its mean mip.
+  vec2 grad=fwidth(N.xz);
+  float aa=min(.004,.075*dot(grad,grad));
+  if(overcast<.93){
+    vec3 disc=vec3(sun.xz,max(sun.y,.11));
+    vec3 halfVector=normalize(view+disc);
+    float nh=max(dot(N,halfVector),0.);
+    float a2=.004+.005*windStrength+.008*gustMask+.019*smoothstep(60.,1400.,dist)+aa;
+    float denom=1.-nh*nh+a2*nh*nh;
+    float glitter=.048*a2/(denom*denom+.000016);
+    vec3 gleam=mix(vec3(.61,.76,1.),mix(vec3(1.,.98,.83),vec3(1.,.53,.145),dusk),day);
+    color+=gleam*(glitter/(1.+.52*glitter))*(.45+.62*fresnel)*sunVisible;
+  }
+  // The stern windows are a small area light. The reflected streak bends over passing faces.
+  if(day<.96){
+    vec2 stern=hullPose.xy-hullPose.zw*hullSize.x*.44;
+    vec2 toLamp=stern-p;
+    float range=dot(toLamp,toLamp);
+    if(range<1000.){
+      vec3 lamp=normalize(vec3(toLamp.x,3.8-surfacePos.y,toLamp.y));
+      float nh=max(0.,dot(N,normalize(view+lamp)));
+      float lobe=.07/(1.03-nh*nh);
+      color+=vec3(1.,.46,.11)*(1.-day)*lobe*lobe/(1.+range*.05);
+    }
   }
   float swirl=longRipple.b*.60+smallRipple.b*.40;
   float broken=smoothstep(.35,.68,swirl);
