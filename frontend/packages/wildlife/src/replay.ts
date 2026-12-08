@@ -25,7 +25,8 @@ export function prepareWildlifeReplay(sync: WildlifeReplaySync, serverUtcSec: nu
     !revisions.length ||
     revisions.length > 2 ||
     revisions[0]!.activeFromUtcSec > serverUtcSec ||
-    (revisions[1] && revisions[1].activeFromUtcSec <= serverUtcSec)
+    (revisions[1] &&
+      (revisions[1].activeFromUtcSec <= serverUtcSec || revisions[0]!.revision === revisions[1].revision))
   )
     throw new RangeError('Invalid wildlife revision timeline');
   const prepared = revisions.map((r) => {
