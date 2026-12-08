@@ -133,13 +133,21 @@ test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
   expect((await labState(page)).windAssist).toBe('animated');
   // Shader compilation can outlast lab readiness. Compare trails over the rendered water.
   await expect(page.locator('#renderCanvas')).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
-  const lines = await page.screenshot({ path: path.join(OUT, 'wind-lines-far.png') });
+  async function captureWater(): Promise<Buffer> {
+    const data = await page.evaluate(async () => {
+      const { control } = (window as unknown as { __aosLab: LabHook }).__aosLab;
+      await control.nextFrames(1);
+      return document.querySelector<HTMLCanvasElement>('#renderCanvas')!.toDataURL('image/png').split(',')[1]!;
+    });
+    return Buffer.from(data, 'base64');
+  }
+  const lines = await captureWater();
+  await writeFile(path.join(OUT, 'wind-lines-far.png'), lines);
   await lab(page, 'showHud', true);
   await page.getByRole('button', { name: /Help/ }).click();
   await page.getByRole('button', { name: /Wind lines/ }).click();
   await lab(page, 'showHud', false);
-  await lab(page, 'nextFrames', 2);
-  const bareWater = await page.screenshot();
+  const bareWater = await captureWater();
   const difference = await imageDifference(page, lines, bareWater);
   expect(difference).toBeGreaterThan(0.08);
   expect(difference).toBeLessThan(3);

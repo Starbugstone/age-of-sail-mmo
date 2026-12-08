@@ -1,6 +1,7 @@
 // Run in the lab's Docker e2e runner. Read the submitted WebGL draw so a working Help toggle
 // with a disconnected ocean hook still fails.
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { mkdir, writeFile } from 'node:fs/promises';
 import process from 'node:process';
 import { chromium } from 'playwright';
@@ -49,8 +50,8 @@ try {
   });
 
   async function visit() {
-    await page.goto(url.href);
-    await page.waitForFunction(() => window.__aosLab?.ready);
+    await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+    await page.waitForFunction(() => window.__aosLab?.ready, undefined, { timeout: 150_000 });
     await page.evaluate(async () => {
       const c = window.__aosLab.control;
       c.setGustOverride(1);
@@ -94,8 +95,15 @@ try {
       window.windWaterPainted = false;
       await c.nextFrames(2);
     });
-    await page.waitForFunction(() => window.windWaterPainted);
-    return page.screenshot({ path: output + '/' + name + '.png' });
+    await page.waitForFunction(() => window.windWaterPainted, undefined, { timeout: 120_000 });
+    const data = await page.evaluate(async () => {
+      // Read just after rendering, before the compositor discards the drawing buffer.
+      await window.__aosLab.control.nextFrames(1);
+      return document.querySelector('#renderCanvas').toDataURL('image/png').split(',')[1];
+    });
+    const png = Buffer.from(data, 'base64');
+    await writeFile(output + '/' + name + '.png', png);
+    return png;
   }
   // Exclude the ship, horizon and HUD. Compare paused frames at the same simulation time.
   async function changedWaterPixels(before, after) {
