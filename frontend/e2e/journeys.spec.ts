@@ -309,15 +309,21 @@ test('compass: true wind FROM, points of sail, and a fixed rose when the view or
   expect(wind.downHead.x + wind.downHead.y).toBeGreaterThan(0);
   await expect(page.getByTestId('compass-no-go')).toHaveAttribute('d', /^M 0 0 L/);
   const start = await lab(page, 'pose');
-  for (const [headingDeg, text] of [
-    [305, 'In irons'],
-    [0, 'Close-hauled'],
-    [45, 'Beam reach'],
-    [90, 'Broad reach'],
-    [135, 'Running'],
+  const tack = page.getByTestId('hud-tack');
+  await expect(tack).toHaveText('Port tack');
+  for (const [headingDeg, point, side] of [
+    [325, 'In irons', 'Port tack'],
+    [305, 'In irons', 'Port tack'],
+    [270, 'Close-hauled', 'Starboard tack'],
+    [0, 'Close-hauled', 'Port tack'],
+    [45, 'Beam reach', 'Port tack'],
+    [90, 'Broad reach', 'Port tack'],
+    [137, 'Running', 'Port tack'],
+    [135, 'Running', 'Port tack'],
   ] as const) {
     await lab(page, 'setPose', { x: start.x, z: start.z, headingDeg, speedKn: 4.5 });
-    await expect(page.getByTestId('hud-point-of-sail')).toHaveText(text);
+    await expect(page.getByTestId('hud-point-of-sail')).toHaveText(point);
+    await expect(tack).toHaveText(side);
   }
   await expect(page.getByRole('group', { name: 'Speed 4.5 knots' })).toBeVisible();
   const needle = page.getByTestId('compass-needle');

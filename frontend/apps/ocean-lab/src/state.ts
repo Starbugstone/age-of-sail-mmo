@@ -1,5 +1,7 @@
 import { reactive } from 'vue';
 import type { TrafficShipInfo } from './traffic';
+import type { Tack } from './navigationPresentation';
+import type { WindCues } from './windCues';
 import {
   knotsToMs,
   wrapAngle,
@@ -29,7 +31,7 @@ export interface LabState {
   gusts: GustMode;
   windAssist: WindAssistMode;
   windReadings: { trueMs: number; gust: number; apparentMs: number; apparentRelRad: number };
-  windCues: { gale: boolean; irons: boolean; luffing: boolean };
+  windCues: WindCues;
   loadFraction: number;
   noGoHalfAngleRad: number;
   closeHauledAngleRad: number;
@@ -45,6 +47,7 @@ export interface LabState {
     clearanceM: number | null;
     scraping: boolean;
     waypoint: Vec2 | null;
+    tack: Tack | null;
     autopilot: { distanceM: number; mustTack: boolean; tack: number } | null;
     /** Terrain elevation 80 m ahead; > -4 means shoal water ahead. */
     elevationAhead: number;
@@ -95,6 +98,7 @@ export function hasHudModal(ui: LabState['ui']): boolean {
 /** Initial state. `params` come from the URL (testParams.ts) and are already validated and bounded. */
 export function createLabState(params: LabStartParams = {}, paramWarnings: readonly string[] = []): LabState {
   const reducedMotion = params.reducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const gusts = params.gusts ?? 'cosmetic';
   let lines = true;
   try {
     lines = localStorage.getItem('aos.windLinesDismissed') !== '1';
@@ -102,10 +106,10 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     /* Storage is optional on a first voyage. */
   }
   return reactive<LabState>({
-    gusts: params.gusts ?? 'cosmetic',
+    gusts,
     windAssist: lines ? (reducedMotion ? 'static' : 'animated') : 'off',
     windReadings: { trueMs: 0, gust: 1, apparentMs: 0, apparentRelRad: 0 },
-    windCues: { gale: false, irons: false, luffing: false },
+    windCues: { gale: false, galeMode: gusts, irons: false, luffing: false },
     ready: false,
     lastContact: null,
     error: null,
@@ -131,6 +135,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       clearanceM: null,
       scraping: false,
       waypoint: null,
+      tack: null,
       autopilot: null,
       elevationAhead: -50,
     },

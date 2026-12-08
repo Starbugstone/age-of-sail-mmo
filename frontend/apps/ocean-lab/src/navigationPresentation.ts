@@ -1,5 +1,14 @@
 import { METRES_PER_NM, type ChartPlace, type Vec2 } from '@aos/contracts';
 
+export type Tack = 'port' | 'starboard';
+
+/** Wind from starboard is positive. Keep the last tack head to wind or near a dead run. */
+export function currentTack(previous: Tack | null, signedWindAngle: number, inIrons: boolean): Tack | null {
+  const deadRun = Math.abs(signedWindAngle) >= Math.PI - (3 * Math.PI) / 180;
+  if (inIrons || deadRun) return previous;
+  return signedWindAngle > 0 ? 'starboard' : 'port';
+}
+
 export function waypointTitle(pos: Vec2, places: ReadonlyArray<ChartPlace>): string {
   let nearest = 100;
   let title = 'Waypoint';
