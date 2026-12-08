@@ -264,6 +264,7 @@ export function createWindAssist(scene: Scene) {
       const spread = 1 + 0.85 * clamp((eye.y - 22) / 180, 0, 1);
       const floor = 4 + 0.8 * weather.significantHeightM;
       downwind.set(-Math.sin(wind.fromRad), -Math.cos(wind.fromRad));
+      const endOn = clamp((Math.abs(fx * downwind.x + fz * downwind.y) - 0.75) / 0.25, 0, 1);
 
       for (let i = 0; i < count; i++) {
         const lane = LANES[i]!;
@@ -301,7 +302,9 @@ export function createWindAssist(scene: Scene) {
             const side = lane.side * (0.51 + 0.19 * jitter);
             const normalX = (fz * side * depth) / projection[0]!;
             const normalZ = (-fx * side * depth) / projection[0]!;
-            trail.size = Math.min(depth * 0.25, 115) * (1 - attempt * 0.14);
+            // A distant ribbon seen along the wind needs more length to survive foreshortening.
+            const lengthLimit = 115 + 58 * endOn * clamp((depth - 340) / 370, 0, 1);
+            trail.size = Math.min(depth * 0.25, lengthLimit) * (1 - attempt * 0.14);
             const height = floor + lane.height * spread + trail.size * 0.105;
             const distance = (depth - (height - eye.y) * sight.y) / flat;
             trail.centre.set(eye.x + fx * distance + normalX, height, eye.z + fz * distance + normalZ);

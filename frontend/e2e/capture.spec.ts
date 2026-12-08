@@ -218,11 +218,16 @@ test('capture far-zoom wind lines and legible trails across presets and in a clo
     { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, sea: 'breeze', quality: 'medium' },
     { name: 'close', zoom: 0, windFromDeg: 115, windKn: 13, sea: 'breeze', quality: 'low' },
     { name: 'storm-close', zoom: 0.06, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'low' },
+    { name: 'far-downwind', zoom: 1, windFromDeg: 315, windKn: 13, sea: 'breeze', quality: 'low' },
   ] as const;
   for (const view of views) {
     await lab(page, 'setQuality', view.quality);
     await lab(page, 'setEnvironment', { windFromDeg: view.windFromDeg, windKn: view.windKn, sea: view.sea });
     await lab(page, 'setZoom', view.zoom);
+    if (view.name === 'far-downwind') {
+      await lab(page, 'setPose', { x: -500, z: -1800, headingDeg: 135 });
+      await lab(page, 'step', 0.4);
+    }
     const canvas = page.locator('#renderCanvas');
     await canvas.evaluate((element) => element.removeAttribute('data-water-painted'));
     await expect(canvas).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
@@ -231,7 +236,7 @@ test('capture far-zoom wind lines and legible trails across presets and in a clo
       element.measureWind = true;
     });
     await page.waitForFunction(
-      () => (document.querySelector('#renderCanvas') as WindCanvas | null)?.windCoverage !== undefined,
+      () => document.querySelector<WindCanvas>('#renderCanvas')?.windCoverage !== undefined,
       undefined,
       { timeout: 120_000 },
     );
