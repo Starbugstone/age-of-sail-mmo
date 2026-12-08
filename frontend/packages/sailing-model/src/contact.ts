@@ -57,11 +57,11 @@ export function terrainContact(
   const squat = squatAt(next.speedMs, bed.depth, draft);
   const clearance = bed.depth - draft - squat;
   if (bed.depth >= draft) {
-    // At a vertical face the last safe footprint can still be in deep water. Check the
-    // gap left by rejecting one step at hull speed before releasing the grounded state.
+    // A pivot at a vertical face can put every probe back in deep water for a moment.
+    // Require room to depart on the new heading before releasing the grounded state.
     let blockedAhead = false;
     if (previous.grounded && clearance >= REFLOAT_CLEARANCE_M) {
-      const reach = hull.maxSpeedMs * dt;
+      const reach = hull.beamM / 2;
       const ahead = {
         x: next.pos.x + Math.sin(next.headingRad) * reach,
         z: next.pos.z + Math.cos(next.headingRad) * reach,

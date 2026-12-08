@@ -148,8 +148,8 @@ describe('hull contact', () => {
   const beach = { ...sea, elevationAt: (_x: number, z: number) => 0.035 * z - 5 };
   const wall = { ...sea, elevationAt: (_x: number, z: number) => (z >= 100 ? 2 : -40) };
   // Five knots onto a gently shelving beach, followed by the approach-land journey's 160° turn.
-  function beachTrial() {
-    const conditions = { ...cond, loadFraction: 0.5, world: beach };
+  function shoreTrial(world: WorldQuery) {
+    const conditions = { ...cond, loadFraction: 0.5, world };
     let ship: ShipMotionState = { ...start, speedMs: knotsToMs(5) };
     let contactTick = -1;
     let groundedTick = -1;
@@ -169,14 +169,17 @@ describe('hull contact', () => {
   }
 
   it('grounds within ten seconds of the first scrape on a shelving beach', () => {
-    const { contactTick, groundedTick } = beachTrial();
+    const { contactTick, groundedTick } = shoreTrial(beach);
     expect(contactTick).toBeGreaterThan(0);
     expect(groundedTick).toBeGreaterThanOrEqual(contactTick);
     expect((groundedTick - contactTick) * dt).toBeLessThan(10);
   });
 
-  it('refloats once while working free, with at least five seconds between state changes', () => {
-    const { transitions, centredTick, ship } = beachTrial();
+  it.each([
+    ['shelving beach', beach],
+    ['vertical bank', wall],
+  ] as const)('refloats once while working free of a %s, with no transition under five seconds', (_name, world) => {
+    const { transitions, centredTick, ship } = shoreTrial(world);
     expect(centredTick).toBeGreaterThan(0);
     expect(transitions).toHaveLength(2);
     expect(transitions[1]! - transitions[0]!).toBeGreaterThanOrEqual(5);
