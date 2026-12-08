@@ -4,3 +4,5 @@ export type * from './wildlife';
 export * from './math';
 export * from './footprint';
 export * from './displacement';
+
+export * from './schedule';

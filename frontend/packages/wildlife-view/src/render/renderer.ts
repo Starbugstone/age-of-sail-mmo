@@ -42,10 +42,10 @@ const SWIM = state('swim'),
 const CANDIDATES = 1024;
 /** Swimmers farther than this from the camera raise no spray. */
 const SPRAY_RANGE_M = 450;
-/** Reduced motion keeps flocks out of the viewer's face (docs/wildlife.md §9.3). */
-const REDUCED_BIRD_CLEARANCE_M = 15;
 const HALF_PI = Math.PI / 2;
 
+/** Each animal's place in its wing or tail cycle, from the slot alone, so a flock is never in step. */
+const OFFSET = Float32Array.from({ length: 64 }, (_, i) => (Math.imul(i + 3, 0x85ebca6b) >>> 0) / 2 ** 32);
 /** Individual size, 0.94–1.06, from the slot alone: stable across frames and presets. */
 const SIZE = Float32Array.from(
   { length: 64 },
@@ -141,7 +141,6 @@ export class WildlifeRenderer {
   private readonly materials: StandardMaterial[] = [];
   private readonly atlas: RawTexture;
   private readonly index = new Map<string, number>();
-  private lastSurface = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -207,6 +206,8 @@ export class WildlifeRenderer {
 
   /**
    * `surfaceAt` is the wave sampler at the frame's time; every call is paid for from `samples`.
+   * Wing beats and tail strokes run on the renderer's own clocks from `ctx.timeSec`, so motion only
+   * says which state an animal is in. Reduced motion halves those rates and lowers the beat.
    */
   draw(
     ctx: FrameContext,
@@ -222,8 +223,9 @@ export class WildlifeRenderer {
     let sprayWanted = false;
     for (let s = 0; s < sources.length; s++) {
       const source = sources[s]!;
-      const v = this.index.get(source.speciesId);
       const count = Math.min(source.count, source.capacity);
+      if (count === 0) continue;
+      const v = this.index.get(source.speciesId);
       if (v === undefined) {
         stats.unknown += count;
         continue;
@@ -233,21 +235,10 @@ export class WildlifeRenderer {
       for (let i = 0; i < count; i++) {
         const k = i * POSE_STRIDE;
         const distance = Math.hypot(data[k]! - eye.x, data[k + 1]! - eye.y, data[k + 2]! - eye.z);
-        const pose = data[k + 7]!;
-        if (reduced && visual.kind === 'bird') {
-          if (distance < REDUCED_BIRD_CLEARANCE_M) continue;
-          // Halve the flock on the wing; birds at rest are still and stay.
-          if ((i & 1) === 1 && (pose === FLY || pose === GLIDE)) continue;
-        }
         const level = levelFor(budget, visual.kind, distance);
         if (level < 0) continue;
         plan.add(v, s, i, distance, visual.priority, level);
-        if (
-          visual.kind === 'swimmer' &&
-          distance < SPRAY_RANGE_M &&
-          (pose === SURFACE || pose === LEAP || pose === DIVE)
-        )
-          sprayWanted = true;
+        if (visual.kind === 'swimmer' && distance < SPRAY_RANGE_M) sprayWanted = true;
       }
     }
     plan.resolve(budget, sprayWanted);
@@ -256,6 +247,7 @@ export class WildlifeRenderer {
     this.impostors.count = 0;
     this.spray.begin();
     const burstScale = reduced ? 0.5 : 1;
+    const pace = reduced ? 0.5 : 1;
     for (let n = 0; n < plan.kept; n++) {
       const c = plan.order[n]!;
       const v = plan.species[c]!;
@@ -264,94 +256,107 @@ export class WildlifeRenderer {
       const data = sources[plan.source[c]!]!.data;
       const k = slot * POSE_STRIDE;
       const x = data[k]!,
+        y = data[k + 1]!,
         z = data[k + 2]!,
         heading = data[k + 3]!,
         pitch = data[k + 4]!,
         roll = data[k + 5]!,
         phase = data[k + 6]!,
         pose = data[k + 7]!;
-      let y = data[k + 1]!;
-      const size = SIZE[(slot + plan.source[c]! * 17) & 63]!;
+      const own = (slot + plan.source[c]! * 17) & 63;
+      const size = SIZE[own]!;
       const level = plan.level[c]!;
       // Animation inputs: cycle, amount, and fold (birds) or arch (swimmers).
-      let amount = 0,
+      let cycle = ctx.timeSec * visual.cycleHz * pace + OFFSET[own]!,
+        amount = 0,
         blend = 0;
       if (visual.kind === 'bird') {
         if (pose === FLY) amount = reduced ? 0.6 : 1;
-        else if (pose === GLIDE) amount = 0.08;
-        else if (pose === PLUNGE) blend = 0.45 + 0.35 * phase;
-        else {
-          blend = 1;
-          y += visual.restLiftM * size;
-        }
-      } else {
-        if (pose === SWIM) amount = 1;
-        else if (pose === SURFACE) {
-          amount = 0.5;
-          blend = Math.sin(Math.PI * phase);
-        } else if (pose === LEAP) {
-          amount = 0.7;
-          blend = 0.55 * Math.sin(Math.PI * phase);
-        } else if (pose === DIVE) {
-          amount = 0.8;
-          blend = 0.7 * (1 - phase);
-        } else amount = 0.15;
-      }
+        else if (pose === GLIDE) {
+          // Wings held: only a slow trim remains.
+          cycle = ctx.timeSec * 0.35 * pace + OFFSET[own]!;
+          amount = 0.07;
+        } else if (pose === PLUNGE) blend = 0.45 + 0.35 * phase;
+        else blend = 1;
+      } else if (pose === SWIM) amount = 1;
+      else if (pose === SURFACE) {
+        amount = 0.5;
+        blend = Math.sin(Math.PI * phase);
+      } else if (pose === LEAP) {
+        amount = 0.35;
+        blend = 0.45;
+      } else if (pose === DIVE) {
+        amount = 0.8;
+        blend = 0.3;
+      } else amount = 0.12;
+      cycle -= Math.floor(cycle);
 
       if (level === LEVEL_IMPOSTOR) {
         const card = visual.cardSizeM * size;
         if (visual.kind === 'bird' && blend < 1) {
           const beat = visual.params.motion;
-          const bend = amount * (beat[3] + beat[0] * Math.sin(2 * Math.PI * phase)) + 0.06;
+          const bend = amount * (beat[3] + beat[0] * Math.sin(2 * Math.PI * cycle)) + 0.06;
           this.impostors.add(x, y, z, heading, pitch, roll, card, bend, visual.cell, 0);
         } else {
           // A side view stands in the vertical plane through the heading.
           const cell = visual.kind === 'bird' ? visual.restCell : visual.cell;
-          this.impostors.add(x, y, z, heading, pitch, -HALF_PI, card, 0, cell, 0);
+          this.impostors.add(
+            x,
+            y + (blend === 1 ? visual.restLiftM : 0),
+            z,
+            heading,
+            pitch,
+            -HALF_PI,
+            card,
+            0,
+            cell,
+            0,
+          );
         }
       } else {
-        this.batches[v * 2 + level]!.add(x, y, z, heading, pitch, roll, size, phase, amount, blend);
+        const lift = visual.kind === 'bird' && blend === 1 ? visual.restLiftM * size : 0;
+        this.batches[v * 2 + level]!.add(x, y + lift, z, heading, pitch, roll, size, cycle, amount, blend);
       }
 
       if (visual.kind !== 'swimmer' || !plan.sprayAllowed || plan.distance[c]! > SPRAY_RANGE_M) continue;
-      if (pose !== SURFACE && pose !== LEAP && pose !== DIVE) continue;
       const fx = Math.sin(heading),
         fz = Math.cos(heading);
-      const length = visual.cardSizeM * size;
+      const length = visual.lengthM * size;
       const seed = slot + plan.source[c]! * 31;
       if (pose === SURFACE) {
         // The breath as the blowhole clears, just behind the melon.
         if (phase > 0.28 && phase < 0.78) {
           const bx = x + fx * 0.3 * length,
             bz = z + fz * 0.3 * length;
-          const top = this.surface(samples, surfaceAt, bx, bz, y + 0.2);
-          this.spray.add(bx, top + 0.1, bz, (phase - 0.28) / 0.5, 0.5 * burstScale, 0.8 * burstScale, BURST_BLOW, seed);
+          this.spray.add(bx, y + 0.3, bz, (phase - 0.28) / 0.5, 0.5 * burstScale, 0.8 * burstScale, BURST_BLOW, seed);
         }
-      } else if (pose === LEAP) {
-        // Water thrown where the body left the sea, then where it goes back in. The leap covers
-        // about a length and a half, so both places hold still while the animal passes over them.
-        const reach = 1.5 * length;
-        if (phase < 0.42) {
-          const bx = x - fx * phase * reach,
-            bz = z - fz * phase * reach;
-          const top = this.surface(samples, surfaceAt, bx, bz, this.lastSurface);
-          this.spray.add(bx, top, bz, phase / 0.42, 0.9 * burstScale, 1.1 * burstScale, BURST_SPLASH, seed);
-        }
-        if (phase > 0.8) {
-          const bx = x + fx * (1 - phase) * reach,
-            bz = z + fz * (1 - phase) * reach;
-          const top = this.surface(samples, surfaceAt, bx, bz, this.lastSurface);
-          this.spray.add(bx, top, bz, (phase - 0.8) / 0.6, 1.3 * burstScale, 1.5 * burstScale, BURST_SPLASH, seed + 5);
-        }
-      } else if (phase < 0.5) {
-        const bx = x - fx * phase * length,
-          bz = z - fz * phase * length;
-        const top = this.surface(samples, surfaceAt, bx, bz, y + 0.3);
+        continue;
+      }
+      // Thrown water follows the body's height above the sea, not a clock: it opens as the animal
+      // climbs out and again as the head goes back in, whatever cycle motion uses for the leap.
+      if (pose !== LEAP && pose !== DIVE && !(pose === SWIM && Math.abs(pitch) > 0.15)) continue;
+      if (!samples.take()) continue;
+      const top = surfaceAt(x, z);
+      const above = y - top;
+      if (pitch > 0) {
+        const progress = (above + 0.18 * length) / (0.55 * length);
         this.spray.add(
-          bx,
+          x - fx * 0.25 * length,
           top,
-          bz,
-          1 / 3 + (phase / 0.5) * (2 / 3),
+          z - fz * 0.25 * length,
+          progress,
+          0.9 * burstScale,
+          1.1 * burstScale,
+          BURST_SPLASH,
+          seed,
+        );
+      } else {
+        const progress = (0.23 * length - above) / (0.6 * length);
+        this.spray.add(
+          x + fx * 0.3 * length,
+          top,
+          z + fz * 0.3 * length,
+          progress,
           1.3 * burstScale,
           1.5 * burstScale,
           BURST_SPLASH,
@@ -374,18 +379,6 @@ export class WildlifeRenderer {
     stats.bursts = plan.sprayAllowed ? this.spray.count : 0;
     stats.culled = plan.count - plan.kept + plan.overflow;
     stats.drawCalls = draws;
-  }
-
-  private surface(
-    samples: SampleBudget,
-    surfaceAt: (x: number, z: number) => number,
-    x: number,
-    z: number,
-    fallback: number,
-  ): number {
-    if (!samples.take()) return fallback;
-    this.lastSurface = surfaceAt(x, z);
-    return this.lastSurface;
   }
 
   /** Spray brightness from the scene's sky light, like the bow spray's day and dark levels. */

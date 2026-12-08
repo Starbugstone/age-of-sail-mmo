@@ -1,3 +1,5 @@
+import type { WildlifeWeather } from '@aos/wildlife';
+import weatherDefaults from '@shared/data/ocean/weather.json';
 import type { Scene } from '@babylonjs/core/scene';
 import type {
   EnvironmentState,
@@ -25,15 +27,46 @@ type Factory = (scene: Scene, options: Options & { fixture: boolean }) => Wildli
 
 export async function createLabWildlife(scene: Scene, params: LabStartParams, options: Options) {
   const mode = params.wildlife ?? 'off';
-  const events: readonly WildlifeEvent[] = [];
+  let events: readonly WildlifeEvent[] = [];
   let system: ReturnType<Factory> | undefined;
   if (mode !== 'off') {
     // The independently developed renderer can land after the composition hook.
     const view: { createWildlife?: Factory } = (await import('@aos/wildlife-view')) as { createWildlife?: Factory };
     system = view.createWildlife?.(scene, { ...options, fixture: mode === 'fixture' });
   }
+  const schedule = mode === 'on' ? await import('@aos/wildlife') : undefined;
+  const data = schedule?.loadLabWildlife();
+  const weatherRecord = (env: EnvironmentState, effectiveUtcSec: number): WildlifeWeather => ({
+    seaState: env.seaState,
+    effectiveUtcSec,
+    visibilityM: weatherDefaults.presets[env.seaState].visibilityM,
+  });
+  let history = [weatherRecord(options.environment(), Number.MIN_SAFE_INTEGER)];
+  let hour = options.environment().timeOfDayHours;
+  let lastTick = -Infinity,
+    lastX = Infinity,
+    lastZ = Infinity;
+  const calendar = () => ({ season: params.season ?? ('summer' as const), dayPhase: schedule!.dayPhaseAt(hour) });
   return {
+    environmentChanged(env: EnvironmentState, utc: number) {
+      if (!schedule) return;
+      if (env.seaState !== history.at(-1)!.seaState)
+        history = schedule.appendWeather(history, weatherRecord(env, Math.floor(utc)));
+      hour = env.timeOfDayHours;
+      lastTick = -Infinity;
+    },
     update(ctx: FrameContext) {
+      if (schedule && data) {
+        const tick = Math.floor(ctx.timeSec * 2);
+        const pos = options.ship().pos;
+        if (tick !== lastTick || Math.hypot(pos.x - lastX, pos.z - lastZ) > 25) {
+          events = schedule.wildlifeEvents(data, history, calendar, ctx.timeSec, pos);
+          system?.setEvents(events, schedule.conditionsAt(history, calendar, ctx.timeSec), ctx.timeSec);
+          lastTick = tick;
+          lastX = pos.x;
+          lastZ = pos.z;
+        }
+      }
       system?.update(ctx);
     },
     setQuality(q: QualityPreset) {

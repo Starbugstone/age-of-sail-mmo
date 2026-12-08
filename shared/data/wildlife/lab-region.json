@@ -1,17 +1,18 @@
 {
   "regionId": "lab-region",
-  "revision": 1,
+  "revision": 3,
   "seed": 52817,
+  "excludedSpecies": ["striped-dolphin", "fin-whale", "sperm-whale"],
   "schedule": {
     "windowSec": 600,
     "spillSec": 300,
     "cellSizeM": 1000,
-    "cellChance": { "open-sea": 0.1, "coast": 0.08, "reef": 0.05 },
+    "cellChance": { "open-sea": 0.24, "coast": 0.31, "reef": 0.15 },
     "zoneSizeM": 8000,
     "zoneBlockSec": 1800,
     "zoneChance": 0.5,
     "repeatCooldownWindows": 2,
-    "factors": { "night": 0.3, "rough": 0.5 },
+    "factors": { "night": 0.6, "rough": 0.38 },
     "leaveFadeSec": 20,
     "clearVisibilityM": 5000
   },
@@ -38,7 +39,7 @@
       "habitat": "coast",
       "pos": { "x": 1240, "z": -130 },
       "radiusM": 60,
-      "species": [{ "speciesId": "monk-seal", "chance": 0.04 }]
+      "species": [{ "speciesId": "monk-seal", "chance": 0.10 }]
     },
     {
       "id": "velastra-beach",
@@ -92,7 +93,6 @@
       "placeId": "sparrow",
       "species": [
         { "speciesId": "scopolis-shearwater", "chance": 0.9 },
-        { "speciesId": "mediterranean-shag", "chance": 0.7 },
         { "speciesId": "eleonoras-falcon", "chance": 0.2 }
       ]
     }

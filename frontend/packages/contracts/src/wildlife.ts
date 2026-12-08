@@ -152,6 +152,7 @@ export interface WildlifeRegionData {
   /** Bumped whenever a change alters outcomes. The server refuses claims made against another revision. */
   readonly revision: number;
   readonly seed: number;
+  readonly excludedSpecies?: readonly string[];
   readonly schedule: WildlifeScheduleParams;
   readonly bake: WildlifeBakeRules;
   readonly sites: readonly WildlifeSite[];
@@ -165,16 +166,35 @@ export interface WildlifeHabitatGrid {
   readonly cellSizeM: number;
   readonly columns: number;
   readonly rows: number;
+  readonly origin: Vec2;
   /** Row-major from the south-west cell; null for land beyond the shore band. */
   readonly cells: readonly (WildlifeHabitat | null)[];
-  /** Candidate group positions; `depthM` is positive under water and negative on land. */
-  readonly anchors: readonly {
-    readonly cell: number;
-    readonly habitat: WildlifeHabitat;
-    readonly x: number;
-    readonly z: number;
-    readonly depthM: number;
-  }[];
+  readonly anchors: readonly WildlifePlacement[];
+}
+
+export interface WildlifePlacement extends Vec2 {
+  readonly speciesId: string;
+  readonly cell: number;
+  readonly habitat: WildlifeHabitat;
+  readonly depthM: number;
+  readonly siteId?: string;
+  readonly laneId?: string;
+  /** End of this clearance-checked straight section; both endpoints are whole metres. */
+  readonly to?: Vec2;
+}
+
+/** Wildlife portion of the existing presence snapshot. The enclosing response supplies server UTC. */
+export interface WildlifeWeatherRecord {
+  readonly effectiveUtcSec: number;
+  readonly seaState: SeaStateId;
+  readonly visibilityM: number;
+}
+export interface WildlifeReplaySync {
+  readonly regionId: string;
+  /** Current revision and, if already announced, its successor, ordered by activation time. */
+  readonly revisions: readonly { readonly revision: number; readonly activeFromUtcSec: number }[];
+  /** Predecessor at sync UTC minus two hours, followed by every accepted change. */
+  readonly weather: readonly WildlifeWeatherRecord[];
 }
 
 /** Conditions at an event's start. Weather from the accepted snapshot; day phase and season from the calendar. */
@@ -189,6 +209,8 @@ export type WildlifeTrack =
   | {
       readonly kind: 'lane';
       readonly laneId: string;
+      readonly from: Vec2;
+      readonly to: Vec2;
       /** Distance along the lane at the event's start, metres. */
       readonly startM: number;
       readonly direction: 1 | -1;

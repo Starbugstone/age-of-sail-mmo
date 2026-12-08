@@ -17,12 +17,16 @@ export interface SpeciesVisual {
   /** Full and simplified meshes. */
   readonly lods: readonly [ModelData, ModelData];
   readonly params: MotionParams;
+  /** Wing beats or tail strokes per second; tuning defaults from field descriptions, not measurements. */
+  readonly cycleHz: number;
+  /** Body length, metres. */
+  readonly lengthM: number;
   /** Edge of the impostor card, metres. */
   readonly cardSizeM: number;
   /** Atlas cells: moving (top view for birds, side view for swimmers) and at rest. */
   readonly cell: number;
   readonly restCell: number;
-  /** A resting bird's origin sits this far above the surface it rests on. */
+  /** A resting bird's origin sits this far above the water or rock it rests on. */
   readonly restLiftM: number;
   /** Wet skin shines; feathers do not. */
   readonly sheen: number;
@@ -51,6 +55,7 @@ export function buildCatalogue(): Catalogue {
     priority: number,
     params: MotionParams,
     restLiftM: number,
+    cycleHz: number,
   ): SpeciesVisual => {
     const lods = [buildBird(spec, BIRD_LODS[0]), buildBird(spec, BIRD_LODS[1])] as const;
     const cardSizeM = 2 * spec.stations[spec.stations.length - 1]!.x;
@@ -60,6 +65,8 @@ export function buildCatalogue(): Catalogue {
       priority,
       lods,
       params,
+      cycleHz,
+      lengthM: spec.sections[0]!.z - spec.sections[spec.sections.length - 1]!.z,
       cardSizeM,
       cell: cell(lods[0], 'top', cardSizeM),
       restCell: cell(lods[0], 'side-rest', cardSizeM),
@@ -79,6 +86,8 @@ export function buildCatalogue(): Catalogue {
       lods: dolphinLods,
       // Shape: length, wave number along the body, fluke hinge. Motion: stroke, fluke pitch, arch.
       params: { shape: [DOLPHIN_LENGTH_M, 2.4, DOLPHIN_FLUKE_Z, 0], motion: [0.075, 0.5, 0.115, 0] },
+      cycleHz: 1.4,
+      lengthM: DOLPHIN_LENGTH_M,
       cardSizeM: dolphinCard,
       cell: dolphinCell,
       restCell: dolphinCell,
@@ -86,8 +95,8 @@ export function buildCatalogue(): Catalogue {
       sheen: 0.4,
     },
     // Gull: deep, loose beats with a flexing hand. Shearwater: shallow, stiff beats between glides.
-    bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 0.035),
-    bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 0.03),
+    bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 0.035, 3.1),
+    bird('scopolis-shearwater', SHEARWATER, 1, birdParams(SHEARWATER, 0.4, 0.12, 0.3, -0.04), 0.03, 4.2),
   ];
   return { species, cells };
 }

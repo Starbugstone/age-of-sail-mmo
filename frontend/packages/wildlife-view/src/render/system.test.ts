@@ -181,15 +181,11 @@ describe('wildlife system', () => {
     view.dispose();
   });
 
-  it('halves flocks and clears the camera under reduced motion', () => {
+  it("draws every animal motion poses under reduced motion: thinning a flock is motion's job", () => {
     const { scene, frame } = stage();
     const near = createPoseBatch('yellow-legged-gull', 12);
-    const fly = POSE_STATES.indexOf('fly'),
-      rest = POSE_STATES.indexOf('rest');
-    // Ten on the wing 30 m ahead of the camera, one in its face, one sitting on the water.
-    for (let i = 0; i < 10; i++) near.data.set([500 + i, 8, -200, 0, 0, 0, 0.1 * i, fly], i * POSE_STRIDE);
-    near.data.set([500 - 22, 14, -200 - 26, 0, 0, 0, 0, fly], 10 * POSE_STRIDE);
-    near.data.set([503, 0, -196, 0, 0, 0, 0, rest], 11 * POSE_STRIDE);
+    const fly = POSE_STATES.indexOf('fly');
+    for (let i = 0; i < 12; i++) near.data.set([500 + i, 8, -200, 0, 0, 0, 0, fly], i * POSE_STRIDE);
     near.count = 12;
     const view = createWildlife(scene, {
       world,
@@ -200,10 +196,41 @@ describe('wildlife system', () => {
       fixture: false,
       motion: () => ({ ...emptyMotion(), batches: [near], animals: 12 }),
     });
-    view.update(frame(1));
-    expect(view.inspect().animals).toBe(12);
     view.update(frame(1, true));
-    expect(view.inspect().animals).toBe(5 + 1);
+    expect(view.inspect().animals).toBe(12);
+    view.dispose();
+  });
+
+  it('composes the scheduled motion: a pod on its track is drawn inside the budgets', () => {
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, { world, sampler: sea, quality: 'medium', ship, environment, fixture: false });
+    view.setEvents(
+      [
+        {
+          key: 'lab-region/3/52817/cell/3/4/66',
+          speciesId: 'bottlenose-dolphin',
+          layer: 'cell',
+          startUtcSec: 0,
+          endUtcSec: 600,
+          count: 4,
+          track: { kind: 'loiter', centre: { x: 520, z: -180 }, radiusM: 0, periodSec: 0 },
+        },
+      ],
+      { seaState: 'breeze', visibilityM: 12000, dayPhase: 'day', season: 'summer' },
+      10,
+    );
+    let bursts = 0;
+    for (let t = 10; t < 30; t += 0.1) {
+      view.update(frame(t));
+      const seen = view.inspect();
+      expect(seen.animals).toBeGreaterThanOrEqual(4);
+      expect(seen.unknown).toBe(0);
+      expect(seen.drawCalls).toBeLessThanOrEqual(WILDLIFE_BUDGETS.medium.drawCalls);
+      expect(seen.samplesUsed).toBeLessThanOrEqual(WILDLIFE_BUDGETS.medium.waveSamples);
+      bursts += seen.bursts;
+    }
+    // Porpoising animals throw water as they leave and re-enter it.
+    expect(bursts).toBeGreaterThan(0);
     view.dispose();
   });
 
@@ -320,6 +347,33 @@ describe('fixture poses', () => {
       return top;
     };
     expect(peak(true)).toBeLessThan(0.6 * peak(false));
+    // Flocks on the wing are halved and kept 15 m from the camera; birds on the water stay.
+    const count = (reduced: boolean): { wing: number; water: number; nearest: number } => {
+      const motion = createFixtureMotion({ sampler: sea, quality: 'high', ship });
+      const ctx = frame(12, reduced);
+      motion.update(ctx);
+      const eye = ctx.camera.globalPosition;
+      let wing = 0,
+        water = 0,
+        nearest = Infinity;
+      for (const batch of motion.batches.slice(1))
+        for (let i = 0; i < batch.count; i++) {
+          const k = i * POSE_STRIDE;
+          const pose = POSE_STATES[batch.data[k + 7]!]!;
+          if (pose === 'rest') water++;
+          else {
+            wing++;
+            nearest = Math.min(nearest, Math.hypot(batch.data[k]! - eye.x, batch.data[k + 2]! - eye.z));
+          }
+        }
+      return { wing, water, nearest };
+    };
+    const all = count(false),
+      calm = count(true);
+    expect(calm.water).toBe(all.water);
+    expect(calm.wing).toBeLessThanOrEqual(Math.ceil(all.wing / 2));
+    expect(calm.wing).toBeGreaterThan(all.wing / 3);
+    expect(calm.nearest).toBeGreaterThanOrEqual(15);
     expect(peak(false)).toBeLessThan(1.5);
   });
 });
