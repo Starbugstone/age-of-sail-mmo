@@ -81,10 +81,10 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 | Real-hardware profile (maintainer) | [profile-real-hardware](journeys/profile-real-hardware.md) | downloaded `aos-lab-profile-*.json` per browser/GPU/preset; export journey in `journeys -g profile` | `apps/ocean-lab/src/profile.ts` |
 
 Every journey test also fails on any console error or uncaught exception (`e2e/support/lab.ts`).
-Last verified: 2026-12-07 at 50c2258 (main 6cb0dca merged), SwiftShader, load average about 3:
-`smoke,health,journeys` 31/31 in 7.9 min; `captures.sh` 15/15 in 8.0 min; `webgl-probe.sh` passed
-in 9 s; `npm run check` green (17 Vitest files, 141 tests); two projects side by side on 5210 and
-5211. Calibration notes are in each recipe.
+Last verified: 2026-12-08 at df68bde plus the polish pass (main f26aa42 merged), SwiftShader, load
+average about 5: `journeys` 33/33 in 8.9 min; `captures.sh` 15/15 in 8.4 min; `webgl-probe.sh`
+passed (and fails in seconds with `PROBE_RESTORE_TIMEOUT_MS=100`); `windAssist.js` passed;
+`npm run check` green (21 Vitest files, 185 tests); `npm run build` green. Calibration notes are in each recipe.
 
 Not proved by any automated check (judge by eye or ear, and say so in a report): the look of
 foam, shallows, cloth and lighting against the concepts; wave and lighting precision on a real

@@ -64,4 +64,18 @@ See the [zoom and sea-state comparison](captures/wind-water.webp), [storm, shore
 
 In the paused storm benchmark (960 × 540 viewport, camera zoom 0.42), Low, Medium and High submitted 10, 17 and 18 draws with the assist off. Enabling it added one instanced draw and 288 triangles at each preset. All three kept 37 textures and zero render-target textures. A one-second lab step at 30 kn moved both patch and animated hatch coordinates 6.482 m downwind. Reduced motion held both coordinates fixed. At the shore, the canopy shader received an eastward bend for a 13 kn westerly on High and zero bend on Medium, Low and reduced motion.
 
-At far zoom the calm-water signature is subtle, especially in reduced motion. In the storm comparison, whitecaps carry more contrast than the airborne spray and rain. The captured gust pair keeps the viewpoint and simulation time fixed so differences in the water can be inspected at full size.
+At far zoom the calm-water signature is subtle. Since 2026-12-08 reduced motion keeps 62 % of the footprint contrast (was 48 %) and prints the static hatches 1.3 times darker; whether that passes the three-second reading test is still a maintainer trial. In the storm comparison, whitecaps carry more contrast than the airborne spray and rain. The captured gust pair keeps the viewpoint and simulation time fixed so differences in the water can be inspected at full size.
+
+## Concept-art polish pass (2026-12-08)
+
+A final review compared every capture sheet with its concept image and tuned materials, light and foam. No asset, texture or wave parameter changed; breeze cloud cover went from 0.56 to 0.47 in `shared/data/ocean/weather.json`. Each image is the lab before (left) and after (right) at the same paused scenario from `frontend/e2e/support/scenarios.ts`, software WebGL, High preset.
+
+| Scenario | What changed | Image |
+| --- | --- | --- |
+| Sunset, close | Amber band and warmer cloud lights, warm sky light on canvas, blue-violet range instead of grey, quieter wind hatches | [sunset](captures/polish-sunset.webp) |
+| Storm, close | Range hidden by 1.5 km visibility, charcoal deck, darker horizon and ambient light, contact foam at low speed | [storm](captures/polish-storm.webp) |
+| Far zoom at sunset | Hatch size and opacity, whitecap families, range colour | [far zoom](captures/polish-far-zoom.webp) |
+| Close chase | Camera aims at 6.5 m instead of 9 m so the stern clears the helm bar; fuller canvas at 13 kn | [close zoom](captures/polish-close-zoom.webp) |
+| Phone chart at Fit region | Place names no longer share a line | [chart](captures/polish-chart-phone.webp) |
+
+Still short of the concept art, by eye: storm wave faces are regular and sharp-crested (the Gerstner set, shared with buoyancy, was left alone); sails have no seam or shadow detail at close range; night has no lantern or town reflections on the water; clouds are a single painted layer. Colour and foam were judged in SwiftShader only and need a look on the reference GPUs.
