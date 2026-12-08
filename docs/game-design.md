@@ -10,7 +10,7 @@
 
 ## Core loop
 
-Check known port prices and stock → plan route and provisions → buy cargo → sail → encounter traffic, weather, NPC pirates or discoveries → dock and sell → gather or craft → improve ship → explore farther. Losing a cargo must be a recoverable setback, not a mandatory real-money purchase. The core loop must work without combat; solo NPC encounters can be added after the economy and presence work.
+Check known port prices and stock → plan route and provisions → buy cargo → sail → encounter traffic, weather, wildlife, NPC pirates or discoveries → dock and sell → gather or craft → improve ship → explore farther. Losing a cargo must be a recoverable setback, not a mandatory real-money purchase. The core loop must work without combat; solo NPC encounters can be added after the economy and presence work.
 
 ## Initial geography and scenes
 
@@ -19,6 +19,10 @@ Begin in a compact fictionalised Mediterranean inspired by historical geography.
 World coordinates are separate from rendered scene scale. Ships on the ocean use logical two-dimensional coordinates; port scenes use local coordinates and approved walkable paths. Docks are authoritative transitions between sea and land. The approved art direction is painterly maritime realism: immersive sea views, authentic-looking ship silhouettes and rigging, richly lit stylised water, and compact miniature-like walkable port scenes with readable landmarks. Use simplified, carefully shaped geometry and authored materials rather than photorealistic assets or a generic flat-shaded look. A smoothly zoomable, stabilised chase/orbit camera connects immersive sailing to tactical views, with a separate illustrated nautical chart for navigation and trade. The browser handles rendering and cosmetic buoyancy; the host never renders 3D. See [art direction and sailing](art-and-sailing.md) for the visual language, ocean laboratory and detailed technical design.
 
 Ship handling uses ship-specific wind polar curves, acceleration, drag, turning inertia and cargo effects. Wind and weather should influence journey duration and route profitability without making trading inaccessible to casual players. Reefing/automatic sail trim and waypoint assistance can simplify control; precise manual rigging is not an alpha dependency. Sea-state visuals, pitch, roll, heave, wake and audio communicate conditions, while movement and any gameplay-relevant consequences are server-validated.
+
+## Wildlife and points of interest
+
+Gulls, shearwaters, dolphins, a rare whale, shags on the rocks and goats on the headlands make each voyage a little different. Notable groups follow a shared deterministic schedule, so nearby captains see the same pod at the same time; everything else is client-side decoration. Wildlife never affects sailing, cargo or damage, sharks are never a hazard, and live sightings never appear on the chart. A server-verified captain's journal and fishing grounds come later. See [wildlife and points of interest](wildlife.md).
 
 ## Alpha content targets (proposed)
 
@@ -30,7 +34,7 @@ Ship handling uses ship-specific wind polar curves, acceleration, drag, turning 
 
 ## Professions and future expansion
 
-Merchant (trade), explorer (charts/discoveries), fisherman (food), shipwright (equipment and ships), privateer (NPC enemies and escorts), industrialist (warehouses and production), pirate (NPC cargo raids). Professions can develop through activities instead of fixed classes. Player markets, direct transfers, guilds, trading companies, NPC fleets, cooperative bosses and larger geography follow after the alpha economy and security are stable. See [PvE](pve.md) for a staged feasibility proposal. PvP is not a committed future feature.
+Merchant (trade), explorer (charts/discoveries, and later a server-verified wildlife journal), fisherman (food, from fishing grounds designed in [wildlife §8](wildlife.md#8-fishing-grounds-later)), shipwright (equipment and ships), privateer (NPC enemies and escorts), industrialist (warehouses and production), pirate (NPC cargo raids). Professions can develop through activities instead of fixed classes. Player markets, direct transfers, guilds, trading companies, NPC fleets, cooperative bosses and larger geography follow after the alpha economy and security are stable. See [PvE](pve.md) for a staged feasibility proposal. PvP is not a committed future feature.
 
 ## Open design questions
 

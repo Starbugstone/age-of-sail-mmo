@@ -1,5 +1,8 @@
 export * from './model';
 export type * from './runtime';
+export type * from './wildlife';
 export * from './math';
 export * from './footprint';
 export * from './displacement';
+
+export * from './schedule';

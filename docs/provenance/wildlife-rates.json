@@ -1,0 +1,1398 @@
+{
+  "revision": 3,
+  "seed": 52817,
+  "hoursPerRun": 48,
+  "stepSec": 20,
+  "speedMs": 3,
+  "routes": [
+    {
+      "id": "outer-shelf",
+      "points": [
+        [
+          -3400,
+          -2400
+        ],
+        [
+          -1000,
+          -2500
+        ],
+        [
+          1500,
+          -2300
+        ],
+        [
+          3500,
+          -2600
+        ]
+      ]
+    },
+    {
+      "id": "coastal-passage",
+      "points": [
+        [
+          -2850,
+          330
+        ],
+        [
+          -1800,
+          210
+        ],
+        [
+          -700,
+          -160
+        ],
+        [
+          -290,
+          -300
+        ],
+        [
+          400,
+          -150
+        ],
+        [
+          900,
+          -300
+        ],
+        [
+          1500,
+          -200
+        ],
+        [
+          2300,
+          150
+        ],
+        [
+          3020,
+          555
+        ]
+      ]
+    },
+    {
+      "id": "cave-approach",
+      "points": [
+        [
+          1050,
+          -310
+        ],
+        [
+          1170,
+          -170
+        ],
+        [
+          1240,
+          -130
+        ],
+        [
+          1300,
+          -225
+        ],
+        [
+          1470,
+          -280
+        ]
+      ]
+    }
+  ],
+  "rateColumns": [
+    "occasional",
+    "rare"
+  ],
+  "rows": [
+    {
+      "route": "outer-shelf",
+      "season": "spring",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 147,
+        "rare": 0
+      },
+      "eligibleHours": [
+        31.33,
+        0
+      ],
+      "perSailingHour": [
+        3.06,
+        0
+      ],
+      "perEligibleHour": [
+        4.69,
+        null
+      ],
+      "medianQuietMin": 8.67,
+      "longestQuietMin": 577.33,
+      "pairsWithin20Min": 118,
+      "maxSimultaneous": 3,
+      "notices": 98,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "spring",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 150,
+        "rare": 0
+      },
+      "eligibleHours": [
+        31.33,
+        0
+      ],
+      "perSailingHour": [
+        3.13,
+        0
+      ],
+      "perEligibleHour": [
+        4.79,
+        null
+      ],
+      "medianQuietMin": 10,
+      "longestQuietMin": 577.33,
+      "pairsWithin20Min": 117,
+      "maxSimultaneous": 4,
+      "notices": 89,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "spring",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "spring",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "summer",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 113,
+        "rare": 0
+      },
+      "eligibleHours": [
+        31.33,
+        0
+      ],
+      "perSailingHour": [
+        2.35,
+        0
+      ],
+      "perEligibleHour": [
+        3.61,
+        null
+      ],
+      "medianQuietMin": 10.67,
+      "longestQuietMin": 577.33,
+      "pairsWithin20Min": 76,
+      "maxSimultaneous": 3,
+      "notices": 84,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "summer",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 133,
+        "rare": 0
+      },
+      "eligibleHours": [
+        31.33,
+        0
+      ],
+      "perSailingHour": [
+        2.77,
+        0
+      ],
+      "perEligibleHour": [
+        4.25,
+        null
+      ],
+      "medianQuietMin": 10.33,
+      "longestQuietMin": 577.33,
+      "pairsWithin20Min": 101,
+      "maxSimultaneous": 3,
+      "notices": 92,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "summer",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "summer",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "autumn",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 26,
+        "rare": 0
+      },
+      "eligibleHours": [
+        11.83,
+        0
+      ],
+      "perSailingHour": [
+        0.54,
+        0
+      ],
+      "perEligibleHour": [
+        2.2,
+        null
+      ],
+      "medianQuietMin": 46.67,
+      "longestQuietMin": 875.33,
+      "pairsWithin20Min": 7,
+      "maxSimultaneous": 1,
+      "notices": 22,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "autumn",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 26,
+        "rare": 0
+      },
+      "eligibleHours": [
+        11.83,
+        0
+      ],
+      "perSailingHour": [
+        0.54,
+        0
+      ],
+      "perEligibleHour": [
+        2.2,
+        null
+      ],
+      "medianQuietMin": 46.67,
+      "longestQuietMin": 875.33,
+      "pairsWithin20Min": 7,
+      "maxSimultaneous": 1,
+      "notices": 22,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "autumn",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "autumn",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "winter",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 1,
+        "rare": 0
+      },
+      "eligibleHours": [
+        3.47,
+        0
+      ],
+      "perSailingHour": [
+        0.02,
+        0
+      ],
+      "perEligibleHour": [
+        0.29,
+        null
+      ],
+      "medianQuietMin": 1770,
+      "longestQuietMin": 1770,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 1,
+      "notices": 1,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "winter",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 196,
+        "rare": 0
+      },
+      "eligibleHours": [
+        23.83,
+        0
+      ],
+      "perSailingHour": [
+        4.08,
+        0
+      ],
+      "perEligibleHour": [
+        8.23,
+        null
+      ],
+      "medianQuietMin": 5.33,
+      "longestQuietMin": 752,
+      "pairsWithin20Min": 185,
+      "maxSimultaneous": 4,
+      "notices": 88,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "winter",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 105,
+        "rare": 0
+      },
+      "eligibleHours": [
+        22,
+        0
+      ],
+      "perSailingHour": [
+        2.19,
+        0
+      ],
+      "perEligibleHour": [
+        4.77,
+        null
+      ],
+      "medianQuietMin": 10,
+      "longestQuietMin": 788.67,
+      "pairsWithin20Min": 81,
+      "maxSimultaneous": 4,
+      "notices": 63,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "outer-shelf",
+      "season": "winter",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "coastal-passage",
+      "season": "spring",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 107,
+        "rare": 9
+      },
+      "eligibleHours": [
+        48,
+        2.57
+      ],
+      "perSailingHour": [
+        2.23,
+        0.19
+      ],
+      "perEligibleHour": [
+        2.23,
+        3.51
+      ],
+      "medianQuietMin": 14.67,
+      "longestQuietMin": 153,
+      "pairsWithin20Min": 68,
+      "maxSimultaneous": 2,
+      "notices": 97,
+      "minRareNoticeGapSec": 2820
+    },
+    {
+      "route": "coastal-passage",
+      "season": "spring",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 113,
+        "rare": 9
+      },
+      "eligibleHours": [
+        48,
+        2.57
+      ],
+      "perSailingHour": [
+        2.35,
+        0.19
+      ],
+      "perEligibleHour": [
+        2.35,
+        3.51
+      ],
+      "medianQuietMin": 14.33,
+      "longestQuietMin": 153,
+      "pairsWithin20Min": 76,
+      "maxSimultaneous": 2,
+      "notices": 103,
+      "minRareNoticeGapSec": 2820
+    },
+    {
+      "route": "coastal-passage",
+      "season": "spring",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "coastal-passage",
+      "season": "spring",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "coastal-passage",
+      "season": "summer",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 87,
+        "rare": 9
+      },
+      "eligibleHours": [
+        48,
+        2.57
+      ],
+      "perSailingHour": [
+        1.81,
+        0.19
+      ],
+      "perEligibleHour": [
+        1.81,
+        3.51
+      ],
+      "medianQuietMin": 20,
+      "longestQuietMin": 206,
+      "pairsWithin20Min": 47,
+      "maxSimultaneous": 2,
+      "notices": 85,
+      "minRareNoticeGapSec": 2820
+    },
+    {
+      "route": "coastal-passage",
+      "season": "summer",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 97,
+        "rare": 9
+      },
+      "eligibleHours": [
+        48,
+        2.57
+      ],
+      "perSailingHour": [
+        2.02,
+        0.19
+      ],
+      "perEligibleHour": [
+        2.02,
+        3.51
+      ],
+      "medianQuietMin": 15.67,
+      "longestQuietMin": 192.33,
+      "pairsWithin20Min": 58,
+      "maxSimultaneous": 3,
+      "notices": 89,
+      "minRareNoticeGapSec": 2820
+    },
+    {
+      "route": "coastal-passage",
+      "season": "summer",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "coastal-passage",
+      "season": "summer",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "coastal-passage",
+      "season": "autumn",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 72,
+        "rare": 9
+      },
+      "eligibleHours": [
+        48,
+        2.57
+      ],
+      "perSailingHour": [
+        1.5,
+        0.19
+      ],
+      "perEligibleHour": [
+        1.5,
+        3.51
+      ],
+      "medianQuietMin": 27.33,
+      "longestQuietMin": 205,
+      "pairsWithin20Min": 33,
+      "maxSimultaneous": 2,
+      "notices": 68,
+      "minRareNoticeGapSec": 2820
+    },
+    {
+      "route": "coastal-passage",
+      "season": "autumn",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 72,
+        "rare": 9
+      },
+      "eligibleHours": [
+        48,
+        2.57
+      ],
+      "perSailingHour": [
+        1.5,
+        0.19
+      ],
+      "perEligibleHour": [
+        1.5,
+        3.51
+      ],
+      "medianQuietMin": 27.33,
+      "longestQuietMin": 205,
+      "pairsWithin20Min": 33,
+      "maxSimultaneous": 2,
+      "notices": 68,
+      "minRareNoticeGapSec": 2820
+    },
+    {
+      "route": "coastal-passage",
+      "season": "autumn",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "coastal-passage",
+      "season": "autumn",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "coastal-passage",
+      "season": "winter",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 75,
+        "rare": 9
+      },
+      "eligibleHours": [
+        48,
+        2.57
+      ],
+      "perSailingHour": [
+        1.56,
+        0.19
+      ],
+      "perEligibleHour": [
+        1.56,
+        3.51
+      ],
+      "medianQuietMin": 26,
+      "longestQuietMin": 170.67,
+      "pairsWithin20Min": 36,
+      "maxSimultaneous": 2,
+      "notices": 70,
+      "minRareNoticeGapSec": 2820
+    },
+    {
+      "route": "coastal-passage",
+      "season": "winter",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 187,
+        "rare": 9
+      },
+      "eligibleHours": [
+        48,
+        2.57
+      ],
+      "perSailingHour": [
+        3.9,
+        0.19
+      ],
+      "perEligibleHour": [
+        3.9,
+        3.51
+      ],
+      "medianQuietMin": 8,
+      "longestQuietMin": 170.67,
+      "pairsWithin20Min": 159,
+      "maxSimultaneous": 5,
+      "notices": 129,
+      "minRareNoticeGapSec": 2820
+    },
+    {
+      "route": "coastal-passage",
+      "season": "winter",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 73,
+        "rare": 0
+      },
+      "eligibleHours": [
+        22,
+        0
+      ],
+      "perSailingHour": [
+        1.52,
+        0
+      ],
+      "perEligibleHour": [
+        3.32,
+        null
+      ],
+      "medianQuietMin": 11.67,
+      "longestQuietMin": 811.67,
+      "pairsWithin20Min": 48,
+      "maxSimultaneous": 3,
+      "notices": 44,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "coastal-passage",
+      "season": "winter",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "cave-approach",
+      "season": "spring",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 87,
+        "rare": 18
+      },
+      "eligibleHours": [
+        48,
+        29.3
+      ],
+      "perSailingHour": [
+        1.81,
+        0.38
+      ],
+      "perEligibleHour": [
+        1.81,
+        0.61
+      ],
+      "medianQuietMin": 22,
+      "longestQuietMin": 181.67,
+      "pairsWithin20Min": 48,
+      "maxSimultaneous": 3,
+      "notices": 96,
+      "minRareNoticeGapSec": 1740
+    },
+    {
+      "route": "cave-approach",
+      "season": "spring",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 90,
+        "rare": 18
+      },
+      "eligibleHours": [
+        48,
+        29.3
+      ],
+      "perSailingHour": [
+        1.88,
+        0.38
+      ],
+      "perEligibleHour": [
+        1.88,
+        0.61
+      ],
+      "medianQuietMin": 21,
+      "longestQuietMin": 181.67,
+      "pairsWithin20Min": 50,
+      "maxSimultaneous": 3,
+      "notices": 98,
+      "minRareNoticeGapSec": 1740
+    },
+    {
+      "route": "cave-approach",
+      "season": "spring",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "cave-approach",
+      "season": "spring",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "cave-approach",
+      "season": "summer",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 70,
+        "rare": 18
+      },
+      "eligibleHours": [
+        48,
+        29.3
+      ],
+      "perSailingHour": [
+        1.46,
+        0.38
+      ],
+      "perEligibleHour": [
+        1.46,
+        0.61
+      ],
+      "medianQuietMin": 24.67,
+      "longestQuietMin": 181.67,
+      "pairsWithin20Min": 34,
+      "maxSimultaneous": 2,
+      "notices": 82,
+      "minRareNoticeGapSec": 1740
+    },
+    {
+      "route": "cave-approach",
+      "season": "summer",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 83,
+        "rare": 18
+      },
+      "eligibleHours": [
+        48,
+        29.3
+      ],
+      "perSailingHour": [
+        1.73,
+        0.38
+      ],
+      "perEligibleHour": [
+        1.73,
+        0.61
+      ],
+      "medianQuietMin": 21.33,
+      "longestQuietMin": 181.67,
+      "pairsWithin20Min": 48,
+      "maxSimultaneous": 3,
+      "notices": 89,
+      "minRareNoticeGapSec": 1740
+    },
+    {
+      "route": "cave-approach",
+      "season": "summer",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "cave-approach",
+      "season": "summer",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "cave-approach",
+      "season": "autumn",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 73,
+        "rare": 18
+      },
+      "eligibleHours": [
+        48,
+        29.3
+      ],
+      "perSailingHour": [
+        1.52,
+        0.38
+      ],
+      "perEligibleHour": [
+        1.52,
+        0.61
+      ],
+      "medianQuietMin": 22.67,
+      "longestQuietMin": 181.67,
+      "pairsWithin20Min": 38,
+      "maxSimultaneous": 3,
+      "notices": 81,
+      "minRareNoticeGapSec": 1740
+    },
+    {
+      "route": "cave-approach",
+      "season": "autumn",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 73,
+        "rare": 18
+      },
+      "eligibleHours": [
+        48,
+        29.3
+      ],
+      "perSailingHour": [
+        1.52,
+        0.38
+      ],
+      "perEligibleHour": [
+        1.52,
+        0.61
+      ],
+      "medianQuietMin": 22.67,
+      "longestQuietMin": 181.67,
+      "pairsWithin20Min": 38,
+      "maxSimultaneous": 3,
+      "notices": 81,
+      "minRareNoticeGapSec": 1740
+    },
+    {
+      "route": "cave-approach",
+      "season": "autumn",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "cave-approach",
+      "season": "autumn",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "cave-approach",
+      "season": "winter",
+      "seaState": "calm",
+      "encounters": {
+        "occasional": 67,
+        "rare": 18
+      },
+      "eligibleHours": [
+        48,
+        29.3
+      ],
+      "perSailingHour": [
+        1.4,
+        0.38
+      ],
+      "perEligibleHour": [
+        1.4,
+        0.61
+      ],
+      "medianQuietMin": 25.33,
+      "longestQuietMin": 181.67,
+      "pairsWithin20Min": 30,
+      "maxSimultaneous": 2,
+      "notices": 77,
+      "minRareNoticeGapSec": 1740
+    },
+    {
+      "route": "cave-approach",
+      "season": "winter",
+      "seaState": "breeze",
+      "encounters": {
+        "occasional": 155,
+        "rare": 18
+      },
+      "eligibleHours": [
+        48,
+        29.3
+      ],
+      "perSailingHour": [
+        3.23,
+        0.38
+      ],
+      "perEligibleHour": [
+        3.23,
+        0.61
+      ],
+      "medianQuietMin": 9.67,
+      "longestQuietMin": 181.67,
+      "pairsWithin20Min": 125,
+      "maxSimultaneous": 4,
+      "notices": 126,
+      "minRareNoticeGapSec": 1740
+    },
+    {
+      "route": "cave-approach",
+      "season": "winter",
+      "seaState": "rough",
+      "encounters": {
+        "occasional": 72,
+        "rare": 0
+      },
+      "eligibleHours": [
+        22,
+        0
+      ],
+      "perSailingHour": [
+        1.5,
+        0
+      ],
+      "perEligibleHour": [
+        3.27,
+        null
+      ],
+      "medianQuietMin": 13.67,
+      "longestQuietMin": 816.33,
+      "pairsWithin20Min": 45,
+      "maxSimultaneous": 3,
+      "notices": 49,
+      "minRareNoticeGapSec": null
+    },
+    {
+      "route": "cave-approach",
+      "season": "winter",
+      "seaState": "storm",
+      "encounters": {
+        "occasional": 0,
+        "rare": 0
+      },
+      "eligibleHours": [
+        0,
+        0
+      ],
+      "perSailingHour": [
+        0,
+        0
+      ],
+      "perEligibleHour": [
+        null,
+        null
+      ],
+      "medianQuietMin": 2880,
+      "longestQuietMin": 2880,
+      "pairsWithin20Min": 0,
+      "maxSimultaneous": 0,
+      "notices": 0,
+      "minRareNoticeGapSec": null
+    }
+  ]
+}
