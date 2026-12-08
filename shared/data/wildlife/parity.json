@@ -132,19 +132,19 @@
   "dayPhase": "day",
   "encounters": [
     {
-      "utc": 5400,
+      "utc": 39600,
       "centre": {
         "x": 780,
         "z": -290
       },
       "events": [
         {
-          "key": "lab-region/2/52817/cell/28/8",
+          "key": "lab-region/3/52817/cell/28/65",
           "speciesId": "bottlenose-dolphin",
           "layer": "cell",
-          "startUtcSec": 5388,
-          "endUtcSec": 5700,
-          "count": 7,
+          "startUtcSec": 39301,
+          "endUtcSec": 39679,
+          "count": 4,
           "track": {
             "kind": "lane",
             "laneId": "coast-east",
@@ -156,15 +156,15 @@
               "x": 900,
               "z": -300
             },
-            "startM": 261.00766272276377,
-            "direction": -1,
-            "speedMs": 0.8365630215473198
+            "startM": 0,
+            "direction": 1,
+            "speedMs": 0.6904964622295338
           }
         }
       ]
     },
     {
-      "utc": 5700,
+      "utc": 39679,
       "centre": {
         "x": 780,
         "z": -290
