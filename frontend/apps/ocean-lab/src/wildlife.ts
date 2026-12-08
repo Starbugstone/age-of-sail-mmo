@@ -1,6 +1,7 @@
 import type { WildlifeWeather } from '@aos/wildlife';
 import weatherDefaults from '@shared/data/ocean/weather.json';
 import type { Scene } from '@babylonjs/core/scene';
+import type { WildlifeView } from '@aos/wildlife-view';
 import type {
   EnvironmentState,
   FrameContext,
@@ -8,7 +9,6 @@ import type {
   Vec2,
   WaveSampler,
   WildlifeEvent,
-  WildlifeSystem,
   WorldQuery,
 } from '@aos/contracts';
 import type { LabInspection } from './inspect';
@@ -22,17 +22,14 @@ interface Options {
   environment: () => EnvironmentState;
 }
 
-type Counts = Pick<LabInspection['wildlife'], 'animals' | 'samplesUsed' | 'sampleBudget' | 'drawCalls'>;
-type Factory = (scene: Scene, options: Options & { fixture: boolean }) => WildlifeSystem & { inspect(): Counts };
-
 export async function createLabWildlife(scene: Scene, params: LabStartParams, options: Options) {
   const mode = params.wildlife ?? 'off';
   let events: readonly WildlifeEvent[] = [];
-  let system: ReturnType<Factory> | undefined;
+  let system: WildlifeView | undefined;
   if (mode !== 'off') {
-    // The independently developed renderer can land after the composition hook.
-    const view: { createWildlife?: Factory } = (await import('@aos/wildlife-view')) as { createWildlife?: Factory };
-    system = view.createWildlife?.(scene, { ...options, fixture: mode === 'fixture' });
+    // Loaded on demand: wildlife is off by default, and the lab's first paint does not wait for it.
+    const { createWildlife } = await import('@aos/wildlife-view');
+    system = createWildlife(scene, { ...options, fixture: mode === 'fixture' });
   }
   const schedule = mode === 'on' ? await import('@aos/wildlife') : undefined;
   const data = schedule?.loadLabWildlife();
