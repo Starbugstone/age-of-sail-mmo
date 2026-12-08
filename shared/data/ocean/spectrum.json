@@ -7,13 +7,13 @@
     { "lengthM": 73, "headingDeg": 84, "weight": 0.76, "windSea": false },
     { "lengthM": 55, "headingDeg": 62, "weight": 0.91, "windSea": false },
     { "lengthM": 35, "headingDeg": 115, "weight": 0.56, "windSea": false },
-    { "lengthM": 29, "headingDeg": 142, "weight": 0.82, "windSea": true },
-    { "lengthM": 22.8, "headingDeg": 253, "weight": 0.69, "windSea": true },
-    { "lengthM": 17.1, "headingDeg": 323, "weight": 0.65, "windSea": true },
-    { "lengthM": 13.7, "headingDeg": 100, "weight": 0.61, "windSea": true },
-    { "lengthM": 10.3, "headingDeg": 196, "weight": 0.46, "windSea": true },
-    { "lengthM": 8.4, "headingDeg": 36, "weight": 0.40, "windSea": true },
-    { "lengthM": 33.6, "headingDeg": 96, "weight": 0.68, "windSea": true },
-    { "lengthM": 25.1, "headingDeg": 187, "weight": 0.64, "windSea": true }
+    { "lengthM": 32, "headingDeg": 142, "weight": 0.82, "windSea": true },
+    { "lengthM": 20.5, "headingDeg": 253, "weight": 0.69, "windSea": true },
+    { "lengthM": 15, "headingDeg": 323, "weight": 0.65, "windSea": true },
+    { "lengthM": 11.3, "headingDeg": 100, "weight": 0.61, "windSea": true },
+    { "lengthM": 8.5, "headingDeg": 196, "weight": 0.46, "windSea": true },
+    { "lengthM": 6.4, "headingDeg": 36, "weight": 0.40, "windSea": true },
+    { "lengthM": 43, "headingDeg": 96, "weight": 0.68, "windSea": true },
+    { "lengthM": 25.9, "headingDeg": 187, "weight": 0.64, "windSea": true }
   ]
 }

@@ -5,7 +5,7 @@ import brig from '@shared/data/ships/hero-merchant.json';
 import coaster from '@shared/data/ships/lateen-coaster.json';
 import trader from '@shared/data/ships/three-mast-trader.json';
 import { createBuoyancy, cargoHydrostatics, hydrostatics, waterplane } from './buoyancy';
-import { PhaseAtlas, finiteWaveNumber, shoaling } from './dispersion';
+import { PhaseAtlas, finiteWaveNumber, phaseCacheSlot, shoaling } from './dispersion';
 import { MarineClimate } from './weather';
 
 const tripod = [
@@ -153,6 +153,15 @@ describe('stationary finite-depth waves', () => {
     expect(delta + k).toBeCloseTo(finiteWaveNumber(k, 2), 5);
     expect(Math.abs(samplePhase(50.00001, 50) - samplePhase(49.99999, 50))).toBeLessThan(0.0001);
   });
+  it('keeps neighbouring probes in separate cache slots on a 257-node shore', () => {
+    const slots = new Set<number>();
+    for (let i = 0; i < 4; i++) {
+      expect(phaseCacheSlot(i + 2, 0)).not.toBe(phaseCacheSlot(i, 1));
+      slots.add(phaseCacheSlot(i, 0));
+      slots.add(phaseCacheSlot(i, 1));
+    }
+    expect(slots.size).toBe(8);
+  });
   it('matches the nine shader taps after moving between and revisiting spline cells', () => {
     const n = 33;
     const atlas = new PhaseAtlas(
@@ -201,6 +210,36 @@ describe('stationary finite-depth waves', () => {
       }
     }
   });
+  it('keeps cliff phase continuous and the horizontal Jacobian positive through shoals', () => {
+    const bounds = { minX: -64, minZ: -64, maxX: 64, maxZ: 64 };
+    const depth = (x: number, z: number) => (x < 0 && z > 10 ? -30 : Math.min(16, Math.max(0.4, 4 + 0.19 * z)));
+    const atlas = new PhaseAtlas(bounds, depth, 65);
+    const phases = new Float64Array(12),
+      gx = phases.slice(),
+      gz = phases.slice();
+    for (const seaState of ['calm', 'breeze', 'rough', 'storm'] as const) {
+      const w = new MarineClimate({ seaState, wind: { fromRad: 1.9, speedMs: 20 }, timeOfDayHours: 17 }).waves;
+      for (const x of [-14, -0.001, 0.001, 4, 36])
+        for (const z of [-32, -8, 8, 12, 30]) {
+          atlas.sample(x, z, phases, gx, gz);
+          const breaker = Math.min(shoaling(depth(x, z)), (0.39 * Math.max(0, depth(x, z))) / w.amplitudeSum);
+          let worstCompression = 0;
+          for (let i = 0; i < 12; i++) {
+            const kx = w.k[4 * i]!,
+              kz = w.k[4 * i + 1]!;
+            const k = Math.hypot(kx + gx[i]!, kz + gz[i]!);
+            const scale = Math.min(breaker, (w.slopeHeadroom * Math.hypot(kx, kz)) / Math.max(0.00001, k));
+            worstCompression += Math.hypot(w.a[3 * i + 1]!, w.a[3 * i + 2]!) * scale * k;
+          }
+          // Bounds both singular values away from zero at every phase, including t=1e6.
+          expect(worstCompression).toBeLessThan(1);
+        }
+    }
+    const before = phases.slice();
+    atlas.sample(-0.0001, 18, before);
+    atlas.sample(0.0001, 18, phases);
+    expect(Math.max(...phases.map((v, i) => Math.abs(v - before[i]!)))).toBeLessThan(0.001);
+  });
   it('inverts the shallow shader surface at a shoaling crest and at the breaker limit', () => {
     const waves = new MarineClimate({ seaState: 'storm', wind: { fromRad: 1, speedMs: 7 }, timeOfDayHours: 17 }).waves;
     for (const depth of [9, 3, 1, 0.25]) {
@@ -219,15 +258,15 @@ describe('stationary finite-depth waves', () => {
           const j = i * 4,
             kx = waves.k[j]!,
             kz = waves.k[j + 1]!,
-            a = waves.a[j]!;
+            a = waves.a[3 * i]!;
           const gain = Math.min(
             shoaling(depth),
             (0.39 * depth) / waves.amplitudeSum,
-            Math.max(0.32, a * Math.hypot(kx, kz)) / Math.max(0.00001, a * Math.hypot(kx + gx[i]!, kz + gz[i]!)),
+            (waves.slopeHeadroom * Math.hypot(kx, kz)) / Math.max(0.00001, Math.hypot(kx + gx[i]!, kz + gz[i]!)),
           );
           const phase = kx * 50 + kz * 45 + phases[i]! - waves.k[j + 2]! * t + waves.k[j + 3]!;
-          x += gain * waves.a[j + 1]! * Math.cos(phase);
-          z += gain * waves.a[j + 2]! * Math.cos(phase);
+          x += gain * waves.a[3 * i + 1]! * Math.cos(phase);
+          z += gain * waves.a[3 * i + 2]! * Math.cos(phase);
           y += gain * a * Math.sin(phase);
         }
         expect(Math.abs(y)).toBeLessThanOrEqual(0.39 * depth);

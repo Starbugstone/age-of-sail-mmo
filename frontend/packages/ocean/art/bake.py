@@ -19,9 +19,12 @@ def field(power):
     signal = np.fft.fft2(rng.normal(size=(size,size))) * power
     img = np.fft.ifft2(signal).real
     return (img-img.mean()) / img.std()
-swell = field(np.exp(-((r-12)/7)**2)*(.15+(np.abs(fx*.46+fy*.89)/(r+.01))**5))
-ripples = field(np.exp(-((r-37)/15)**2)*(.12+(np.abs(fx*.78-fy*.62)/(r+.01))**7))
-height = swell + .32*ripples
+# Two broad, overlapping octave sums. Slopes turn across scales and have no isolated carrier.
+def octave_band(peak):
+    return (r / peak) ** 1.5 * np.exp(-1.5 * (r / peak) ** 1.3)
+long_band = field((octave_band(5)+.52*octave_band(13)) * (.55+.45*(fx/(r+.01))**2))
+short_band = field((octave_band(22)+.38*octave_band(51)) * (.65+.35*((.6*fx+.8*fy)/(r+.01))**2))
+height = long_band + .19*short_band
 def slope(axis):
     d=np.roll(height,1,axis)-np.roll(height,-1,axis)
     return np.clip(.5+.18*d/d.std(),0,1)

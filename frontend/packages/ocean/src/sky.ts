@@ -9,13 +9,13 @@ import { clamp, type EnvironmentState, type EnvironmentSystem } from '@aos/contr
 import { MarineClimate } from './weather';
 import cloudsUrl from '../art/cloud-light.webp?url';
 
-export const skyUniforms = ['sunDir', 'moonDir', 'day', 'dusk', 'overcast', 'cover', 'seconds', 'rainHaze'];
+export const skyUniforms = ['sunDir', 'moonDir', 'day', 'dusk', 'overcast', 'cover', 'cloudOffset', 'rainHaze'];
 export const skyGLSL = `
 uniform vec3 sunDir, moonDir, rainHaze;
-uniform float day,dusk,overcast,cover;
+uniform float day,dusk,overcast,cover,cloudOffset;
 uniform sampler2D clouds;
 vec3 horizon(vec3 d){
-  float toSun=max(0.,dot(normalize(d.xz+vec2(1e-5)),normalize(sunDir.xz)));
+  float toSun=max(0.,dot(d.xz,sunDir.xz)/max(.000001,length(d.xz)*length(sunDir.xz)));
   float west=pow(toSun,10.);
   // A broad amber band around the setting sun: the concept sunsets are gold and orange, not mauve.
   float glow=toSun*toSun*toSun;
@@ -35,8 +35,8 @@ vec3 cloudSample(vec2 uv) {
 }
 vec3 skyColor(vec3 d, bool reflectSky){
   float elevation=clamp(d.y,0.,1.);
-  vec2 uv=vec2(atan(d.x,d.z)*.15915494,asin(elevation)*.63661977);
-  uv.x+=seconds*.000035;
+  vec2 uv=vec2((dot(d.xz,d.xz)>.0000001?atan(d.x,d.z):0.)*.15915494,asin(elevation)*.63661977);
+  uv.x+=cloudOffset;
   vec3 baked=cloudSample(uv);
   float bank=cloudSample(vec2(uv.x+.31,.085+uv.y*.65)).r; float cloud=smoothstep(.72-cover*.84,1.02-cover*.39,baked.r)*mix(.53,1.,cover)*mix(.48+.52*bank,1.,overcast);
   float veil=overcast*.87;
@@ -46,7 +46,7 @@ vec3 skyColor(vec3 d, bool reflectSky){
   air+=day*pow(sunCos,24.)*mix(vec3(.12,.12,.08),vec3(.55,.21,.005),dusk)*(1.-veil);
   vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.35,.43,.58),vec3(.45,.29,.37),dusk),day);
   vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.,.94,.85),vec3(1.,.66,.38),dusk),day);
-  float light=clamp(mix(baked.b,baked.g,dusk)/max(.025,baked.r),0.,1.);
+  float light=clamp(mix(baked.b,baked.g,dusk)/max(.025,baked.r),0.,1.)*smoothstep(.05,.25,baked.r);
   vec3 cloudColor=mix(under,lit,pow(light,.42));
   cloudColor=mix(horizon(d),cloudColor,smoothstep(.005,.09,elevation)*.81+.19);
   float moonWindow=pow(moonCos,32.)*(1.-day)*(1.-cover);
@@ -127,7 +127,7 @@ export class MarineOptics {
       .setFloat('dusk', this.dusk)
       .setFloat('overcast', this.climate.weather.overcast)
       .setFloat('cover', this.climate.weather.cloudCover)
-      .setFloat('seconds', time);
+      .setFloat('cloudOffset', (time * 0.000035) % 1);
   }
 }
 
@@ -146,7 +146,7 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     {
       vertexSource: `precision highp float; attribute vec3 position; uniform mat4 worldViewProjection;
     varying vec3 ray; void main(){ray=position;gl_Position=worldViewProjection*vec4(position,1.);}`,
-      fragmentSource: `precision highp float; uniform float seconds; varying vec3 ray; ${skyGLSL}
+      fragmentSource: `precision highp float; varying vec3 ray; ${skyGLSL}
     void main(){gl_FragColor=vec4(skyColor(normalize(ray),false),1.);}`,
     },
     { attributes: ['position'], uniforms: ['worldViewProjection', ...skyUniforms], samplers: ['clouds'] },
