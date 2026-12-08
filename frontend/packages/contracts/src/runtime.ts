@@ -56,6 +56,7 @@ export interface EnvironmentSystem extends LabSystem {
  * Texture covers `bounds` in world x/z; red channel = elevation in metres (float texture).
  */
 export interface ShoreInfo {
+  /** Region terrain posts use SW–NE triangles. A cell-centred fallback raster uses bilinear filtering. */
   readonly nodeAligned?: boolean;
   /** CPU twin of the elevation texture at world coordinates. */
   readonly elevationAt?: (x: number, z: number) => number;

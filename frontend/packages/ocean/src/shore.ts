@@ -45,7 +45,7 @@ export function sampleShore(scene: Scene, query: WorldQuery): ShoreInfo {
 export const shoreDepthGLSL = `uniform float nodeAligned;
 float depthAt(vec2 uv){
   if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)))) return 80.;
-  // Linear elevation even on WebGL2 devices without OES_texture_float_linear.
+  // Fetch the posts explicitly so float-linear filtering is optional.
   ivec2 dim=textureSize(shoreMap,0);
   vec2 ij=mix(uv*vec2(dim)-.5,uv*vec2(dim-1),nodeAligned);
   ivec2 i=ivec2(floor(ij)),last=dim-1;
@@ -54,6 +54,9 @@ float depthAt(vec2 uv){
   float b=texelFetch(shoreMap,clamp(i+ivec2(1,0),ivec2(0),last),0).r;
   float c=texelFetch(shoreMap,clamp(i+ivec2(0,1),ivec2(0),last),0).r;
   float d=texelFetch(shoreMap,clamp(i+1,ivec2(0),last),0).r;
+  if(nodeAligned>.5) {
+    return -(f.x>=f.y ? (1.-f.x)*a+(f.x-f.y)*b+f.y*d : (1.-f.y)*a+(f.y-f.x)*c+f.x*d);
+  }
   return -mix(mix(a,b,f.x),mix(c,d,f.x),f.y);
 }
 `;

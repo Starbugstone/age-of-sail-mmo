@@ -1,4 +1,11 @@
-import type { Bounds2, ChartData, Vec3, WorldQuery, WorldSystem } from '@aos/contracts';
+import {
+  terrainCellHeight,
+  type Bounds2,
+  type ChartData,
+  type Vec3,
+  type WorldQuery,
+  type WorldSystem,
+} from '@aos/contracts';
 
 export const species = ['pine', 'cypress', 'macchia', 'talus'] as const;
 export type Species = (typeof species)[number];
@@ -80,9 +87,14 @@ export class ElevationField implements WorldQuery {
     const k = iz * this.width + ix;
     const tx = col - ix;
     const tz = row - iz;
-    const a = this.metres[k]! * (1 - tx) + this.metres[k + 1]! * tx;
-    const b = this.metres[k + this.width]! * (1 - tx) + this.metres[k + this.width + 1]! * tx;
-    return a * (1 - tz) + b * tz;
+    return terrainCellHeight(
+      this.metres[k]!,
+      this.metres[k + 1]!,
+      this.metres[k + this.width]!,
+      this.metres[k + this.width + 1]!,
+      tx,
+      tz,
+    );
   }
 
   /** The GPU displaces flat tile meshes with this field. Sample the in-region ray segment on demand. */

@@ -242,7 +242,7 @@ Round three changed the perched shag, the hauled-out seal, the goat's stance and
 What the after stills show, against the before stills:
 
 - **The perched shag** stands upright with its neck up and its wings half open and hanging, where before it was a flying bird tipped on end. The nearer of the two has a soft shadow at its feet.
-- **The farther shag is sunk about 0.2 m into the rock.** The renderer puts it at the height the world's `elevationAt` gives. The terrain that is drawn lies 0.21 m above that at this point. See [Open points](#open-points-for-other-owners).
+- **The farther shag is sunk about 0.2 m into the rock.** The renderer puts it at the height the world's `elevationAt` gives. The terrain that is drawn lies 0.21 m above that at this point. The terrain contact follow-up below measures the correction.
 - **The goat** stands with its legs plumb and its back near level, with a dark patch under its hooves. Before, the whole animal leaned with the slope, legs and all.
 - **The seal** is dark grey-brown above with a pale throat, its head raised off the rock and its body tapering behind. Before, it was a pale spindle.
 - **The heron** looks the same in both: it stood correctly before, and at this size the corrected normals change its shading very little. It stands in the wash and gets no contact shadow.
@@ -254,6 +254,10 @@ The first pass's captures of the gull, shearwater and dolphin (lab stills at thr
 - At medium zoom they are specks of about 12 pixels. At far zoom they cannot be seen at all. Nothing is enlarged to compensate, except the whale's blow.
 - In a rough sea, crests hide resting birds and swimming dolphins part of the time.
 - The pale streaks across the water and the thin vertical lines in rough weather are the lab's wind trails and rain, not wildlife. They are there with `?wildlife=off` too.
+
+### Terrain contact follow-up
+
+The full-resolution height query now follows the mesh triangles. At the two photographed perches the measured mesh height minus the old query was +0.008 m and +0.211 m, at the seal +0.062 m, and at the two photographed goats −0.055 m and +0.022 m. Replaying all four perches, the ledge and nine goat locations gave a maximum absolute difference below 0.000001 m for both the original coordinates and the newly placed animals.
 
 ## Not checked
 
@@ -270,6 +274,5 @@ The first pass's captures of the gull, shearwater and dolphin (lab stills at thr
 
 ## Open points for other owners
 
-- **The drawn terrain is not the surface `elevationAt` describes.** `ElevationField.elevationAt` blends the four corners of a 7.8 m cell bilinearly. The terrain mesh draws each cell as two triangles. The two differ inside a cell by up to a quarter of the cell's twist. Motion's contact heights and the renderer's ground lookups both use `elevationAt`, so a grounded animal can float above or sink into what is drawn. Measured in the lab under the round-three animals: the two perched shags in the still stand 0.01 m and 0.21 m below the drawn surface, the seal 0.06 m, the goats between 0.05 m above and 0.02 m below. A lookup in `packages/world` that follows the mesh's triangles (the diagonal runs from the south-west corner to the north-east) would put every grounded animal on the rock that is drawn, at the nearest terrain level of detail.
 - **Perched shags take motion's height as the rock.** The renderer does not ask the terrain again for a perched bird. It lifts the perched pose so that its lowest point is at that height.
 - **Wind for the blow.** The lab gives the renderer no wind, so a whale's blow rises straight.

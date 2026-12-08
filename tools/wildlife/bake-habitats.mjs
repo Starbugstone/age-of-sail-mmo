@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { terrainCellHeight } from '../../frontend/packages/contracts/src/terrain.ts';
 
 const root = new URL('../../shared/data/', import.meta.url);
 const json = (path) => JSON.parse(readFileSync(new URL(path, root), 'utf8'));
@@ -26,23 +27,27 @@ function nodeHeight(ix, iz) {
   const cx = Math.min(tilesWide - 1, Math.floor(ix / n));
   const cz = Math.min(tileCountZ - 1, Math.floor(iz / n));
   const offset = (cz * tilesWide + cx) * (n + 1) ** 2 * 3 + ((iz - cz * n) * (n + 1) + ix - cx * n) * 2;
-  return bytes.readInt16LE(offset) / 10;
+  return Math.fround(bytes.readInt16LE(offset) / 10);
 }
 
 export function elevation(x, z) {
-  const gx = (x - minX) / step,
-    gz = (z - minZ) / step;
-  const ix = Math.floor(gx),
-    iz = Math.floor(gz);
-  const a = gx - ix,
-    b = gz - iz;
-  return (
-    (nodeHeight(ix, iz) * (1 - a) + nodeHeight(ix + 1, iz) * a) * (1 - b) +
-    (nodeHeight(ix, iz + 1) * (1 - a) + nodeHeight(ix + 1, iz + 1) * a) * b
+  const lastX = tilesWide * n,
+    lastZ = tileCountZ * n;
+  const gx = Math.min(lastX, Math.max(0, (x - minX) / step));
+  const gz = Math.min(lastZ, Math.max(0, (z - minZ) / step));
+  const ix = Math.min(lastX - 1, Math.floor(gx)),
+    iz = Math.min(lastZ - 1, Math.floor(gz));
+  return terrainCellHeight(
+    nodeHeight(ix, iz),
+    nodeHeight(ix + 1, iz),
+    nodeHeight(ix, iz + 1),
+    nodeHeight(ix + 1, iz + 1),
+    gx - ix,
+    gz - iz,
   );
 }
 
-// All four vertices bound the bilinear surface. Cover every terrain square under the
+// All four vertices bound both triangle planes. Cover every terrain square under the
 // segment as well as a 12 m corridor on either side for the pod's formation.
 function clearWater(a, b, depth) {
   const pieces = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / rules.laneSampleStepM));

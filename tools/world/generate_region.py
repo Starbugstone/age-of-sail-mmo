@@ -14,6 +14,47 @@ from skimage.measure import approximate_polygon, find_contours
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def coastal_rings(posts, level):
+    """Trace exact cross-sections of the full-resolution mesh, in (row, column) posts."""
+    above = posts > level
+    sw, se, nw, ne = above[:-1, :-1], above[:-1, 1:], above[1:, :-1], above[1:, 1:]
+    width = posts.shape[1]
+    heights = posts.ravel()
+    points = {}
+    neighbours = {}
+    for row, col in zip(*np.nonzero((sw != se) | (sw != nw) | (sw != ne))):
+        a = row * width + col
+        for triangle in ((a, a + 1, a + width + 1), (a, a + width + 1, a + width)):
+            crossings = []
+            for i, j in zip(triangle, triangle[1:] + triangle[:1]):
+                if (heights[i] > level) == (heights[j] > level):
+                    continue
+                edge = min(i, j), max(i, j)
+                if edge not in points:
+                    t = (level - heights[i]) / (int(heights[j]) - int(heights[i]))
+                    r, c = divmod(i, width)
+                    rr, cc = divmod(j, width)
+                    points[edge] = (r + t * (rr - r), c + t * (cc - c))
+                crossings.append(edge)
+            if crossings:
+                left, right = crossings
+                neighbours.setdefault(left, []).append(right)
+                neighbours.setdefault(right, []).append(left)
+
+    while neighbours:
+        start = next(iter(neighbours))
+        current = start
+        previous = None
+        ring = []
+        while True:
+            ring.append(points[current])
+            a, b = neighbours.pop(current)  # closed contours have exactly two neighbours
+            previous, current = current, b if a == previous else a
+            if current == start:
+                break
+        yield np.array([*ring, ring[0]])
+
+
 def generate(folder):
     design = json.loads((folder / "design.json").read_text())
     b = design["bounds"]
@@ -83,26 +124,16 @@ def generate(folder):
             payload += elevation[tile].tobytes() + biome[tile].tobytes()
     (folder / "tiles.bin").write_bytes(gzip.compress(bytes(payload), compresslevel=9, mtime=0))
 
-    # March finer cells near the waterline: a straight chord across an entire saddle
-    # cell can miss the bilinear sounding even when both endpoints are exact.
-    refinement = 3
-    near_shore = ndimage.affine_transform(
-        elevation.astype("f4"),
-        np.eye(2) / refinement,
-        output_shape=((height - 1) * refinement + 1, (width - 1) * refinement + 1),
-        order=1,
-        prefilter=False,
-    )
-
     def contours(level, tolerance=0.045):
         rings = []
         # Move off exact integer samples by 1 mm to avoid degenerate junctions.
-        coastal = level <= 0
-        for line in find_contours(
-            near_shore if coastal else elevation, level * 10 + 0.01, fully_connected="high"
-        ):
-            if coastal:
-                line /= refinement
+        cut = level * 10 + 0.01
+        lines = (
+            coastal_rings(elevation, cut)
+            if level <= 0
+            else find_contours(elevation, cut, fully_connected="high")
+        )
+        for line in lines:
             if len(line) < 4:
                 continue
             if not np.allclose(line[0], line[-1]):
