@@ -220,48 +220,50 @@ test('capture far-zoom wind lines and legible trails across presets and in a clo
     { name: 'storm-close', zoom: 0.06, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'low' },
     { name: 'storm-far', zoom: 1, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'low' },
     { name: 'far-downwind', zoom: 1, windFromDeg: 315, windKn: 13, sea: 'breeze', quality: 'low' },
+    { name: 'reduced-close', zoom: 0.05, windFromDeg: 315, windKn: 13, sea: 'breeze', quality: 'medium' },
+    { name: 'storm-resume', zoom: 0.35, windFromDeg: 315, windKn: 40, sea: 'storm', quality: 'high' },
   ] as const;
-  async function toggleWindLines() {
-    await lab(page, 'showHud', true);
-    await page.getByRole('button', { name: /Help/ }).click();
-    await page.getByRole('button', { name: /Wind lines/ }).click();
-    await lab(page, 'showHud', false);
-  }
   for (const view of views) {
-    // Measure a settled field at this view. A live stroke keeps its old world position across a zoom.
-    await toggleWindLines();
     await lab(page, 'setQuality', view.quality);
     await lab(page, 'setEnvironment', { windFromDeg: view.windFromDeg, windKn: view.windKn, sea: view.sea });
-    await lab(page, 'setZoom', view.zoom);
     if (view.name === 'far-downwind') {
       await lab(page, 'setPose', { x: -500, z: -1800, headingDeg: 135 });
       await lab(page, 'step', 0.4);
     }
+    if (view.name === 'reduced-close') {
+      await lab(page, 'setReducedMotion', true);
+      await lab(page, 'setOrbit', 90);
+    }
+    if (view.name === 'storm-resume') {
+      await lab(page, 'setReducedMotion', false);
+      await lab(page, 'setOrbit', 15);
+    }
+    // Leave the assist enabled between views so zoom and a static orbit must replenish the field.
+    await lab(page, 'setZoom', view.zoom);
     const canvas = page.locator('#renderCanvas');
     await canvas.evaluate((element) => element.removeAttribute('data-water-painted'));
     await expect(canvas).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
-    await toggleWindLines();
-    let best = 0;
-    // Let the stationary paths develop briefly without changing the camera or rearranging the field.
+    let readableFrames = 0;
     for (let sample = 0; sample < 4; sample++) {
-      if (sample) await lab(page, 'step', 0.15);
+      if (sample) await lab(page, 'step', view.name === 'storm-resume' ? 0.37 : 0.15);
       await canvas.evaluate((element: WindCanvas) => {
         delete element.windCoverage;
         element.measureWind = true;
       });
       const frame = await captureWater();
       const coverage = await canvas.evaluate((element: WindCanvas) => element.windCoverage);
-      if (!coverage) continue;
+      expect(coverage, `${view.name} draws the wind assist`).toBeDefined();
+      if (!coverage) break;
+      expect(coverage.strokes, `${view.name} has multiple legible trails in every sample`).toBeGreaterThanOrEqual(2);
       expect(coverage.strokes, `${view.name} stays sparse`).toBeLessThanOrEqual(7);
       expect(coverage.centre, `${view.name} leaves the sightline clear`).toBe(0);
       expect(coverage.area, `${view.name} leaves most of the view clear`).toBeLessThan(0.03);
-      best = Math.max(best, coverage.strokes);
-      if (best >= 2) {
-        await writeFile(path.join(OUT, `wind-lines-${view.name}.png`), frame);
-        break;
+      if (coverage.strokes >= 3) {
+        if (readableFrames === 0) await writeFile(path.join(OUT, `wind-lines-${view.name}.png`), frame);
+        readableFrames++;
       }
     }
-    expect(best, `${view.name} develops multiple legible trails`).toBeGreaterThanOrEqual(2);
+    expect(readableFrames, `${view.name} has at least three legible trails in most samples`).toBeGreaterThanOrEqual(3);
   }
 });
 
