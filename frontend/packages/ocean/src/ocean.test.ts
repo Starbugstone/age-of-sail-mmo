@@ -120,6 +120,20 @@ describe('regional sea', () => {
       expect(bad).toBe(0);
     }
   });
+  it('keeps full wave displacement across the hull footprint and filters progressively coarser rings', () => {
+    for (const preset of ['low', 'medium', 'high'] as const) {
+      const { positions } = buildGrid(preset);
+      let previous = 0;
+      for (let i = 0; i < positions.length; i += 3) {
+        const radius = Math.hypot(positions[i]!, positions[i + 2]!);
+        const spacing = positions[i + 1]!;
+        if (radius <= 24 && spacing !== 0) throw Error('Filtered wave band inside the hull footprint');
+        if (spacing < previous) throw Error('Wave filter spacing decreased between rings');
+        previous = spacing;
+      }
+      expect(previous).toBeGreaterThan(104);
+    }
+  });
   it('keeps emitted stern positions anchored after the helm turns', () => {
     const pos = { x: 11, z: 75 };
     let h = 0;

@@ -124,7 +124,12 @@ try {
   await page.goto(new URL('/?quality=low&paused=1&sea=storm&hud=0', url).href);
   await page.waitForFunction(() => window.__aosLab?.ready);
   await page.evaluate(() => window.__aosLab.control.nextFrames(4));
-  const before = await page.locator('#renderCanvas').screenshot();
+  const pixels = () =>
+    page.evaluate(async () => {
+      await window.__aosLab.control.nextFrames(1);
+      return document.querySelector('#renderCanvas').toDataURL('image/png');
+    });
+  const before = await pixels();
   await page.evaluate(async (restoreTimeoutMs) => {
     const canvas = document.querySelector('#renderCanvas');
     const extension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
@@ -150,8 +155,43 @@ try {
     await restored;
     await window.__aosLab.control.nextFrames(12);
   }, RESTORE_TIMEOUT_MS);
-  const after = await page.locator('#renderCanvas').screenshot();
-  assert.ok(after.equals(before), 'paused storm must render identically after WebGL context restoration');
+  const after = await pixels();
+  assert.ok(after === before, 'paused storm must render identically after WebGL context restoration');
+  const footprint = await page.evaluate(async () => {
+    const control = window.__aosLab.control;
+    const gl = document.querySelector('#renderCanvas').getContext('webgl2');
+    const draw = gl.drawElements;
+    let centre;
+    const samples = [];
+    // Inspect only these paused test frames, including a zoom where camera and ship are 650 m apart.
+    gl.drawElements = function (...args) {
+      draw.apply(this, args);
+      if (centre) return;
+      const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      const loc = gl.getUniformLocation(program, 'gridCentre');
+      if (loc) centre = gl.getUniform(program, loc);
+    };
+    try {
+      for (const quality of ['low', 'medium', 'high']) {
+        control.setQuality(quality);
+        for (const zoom of [0, 1]) {
+          centre = null;
+          control.setZoom(zoom);
+          await control.nextFrames(4);
+          if (!centre) throw Error('Ocean draw missing at ' + [quality, zoom]);
+          const pose = control.pose();
+          samples.push(Math.hypot(pose.x - centre[0], pose.z - centre[1]));
+        }
+      }
+    } finally {
+      gl.drawElements = draw;
+    }
+    return samples;
+  });
+  assert.ok(
+    Math.max(...footprint) <= Math.SQRT2 + 0.001,
+    'full-band grid must stay on the hull at every zoom and preset',
+  );
   assert.deepEqual(errors, []);
   console.log('Synthetic float shore and live context restoration passed.');
 } finally {
