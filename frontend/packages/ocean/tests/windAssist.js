@@ -1,13 +1,14 @@
-// Run in the verification skill's e2e container against the lab. Read uniforms from the draw
-// itself so a working Help toggle with a disconnected ocean hook fails this probe.
+// Run in the lab's Docker e2e runner. Read the submitted WebGL draw so a working Help toggle
+// with a disconnected ocean hook still fails.
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { mkdir, writeFile } from 'node:fs/promises';
 import process from 'node:process';
 import { chromium } from 'playwright';
 
 const url = new URL(process.env.LAB_URL ?? 'http://127.0.0.1:5174');
 url.search = 'paused=1&quality=medium&t=100&zoom=.28&hour=15&sea=breeze&windFrom=90&windKn=13&reducedMotion=0';
-const output = 'lab-captures/wind/hud';
+const output = process.env.WIND_PROBE_OUTPUT ?? 'lab-captures/wind/hud';
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 try {
@@ -19,31 +20,75 @@ try {
   });
   await page.addInitScript(() => {
     const proto = WebGL2RenderingContext.prototype;
+    const drawSurface = proto.drawElements;
+    proto.drawElements = function (mode, count, type, offset) {
+      drawSurface.call(this, mode, count, type, offset);
+      if (window.windWaterPainted) return;
+      const program = this.getParameter(this.CURRENT_PROGRAM);
+      if (program && this.getUniformLocation(program, 'patchOffset')) window.windWaterPainted = true;
+    };
     const draw = proto.drawElementsInstanced;
     proto.drawElementsInstanced = function (mode, count, type, offset, instances) {
       draw.call(this, mode, count, type, offset, instances);
-      if (!window.inspectHatches || count !== 6) return;
-      const prog = this.getParameter(this.CURRENT_PROGRAM);
-      const drift = this.getUniformLocation(prog, 'drift');
-      if (drift) window.windDraw = { instances, drift: Array.from(this.getUniform(prog, drift)) };
+      if (!window.windDraws) return;
+      const program = this.getParameter(this.CURRENT_PROGRAM);
+      const field = this.getUniformLocation(program, 'trailField');
+      if (!field) return;
+      const uniform = (name) => this.getUniform(program, this.getUniformLocation(program, name));
+      window.windDraws.push({
+        instances,
+        indicesPerInstance: count,
+        triangles: (count / 3) * instances,
+        field: Array.from(this.getUniform(program, field)),
+        downwind: Array.from(uniform('trailDownwind')),
+        phase: uniform('trailTime'),
+        speed: uniform('trailSpeed'),
+        still: uniform('trailStatic'),
+        dark: uniform('trailDark'),
+        rain: uniform('trailRain'),
+        fogDensity: uniform('vFogInfos')[3],
+        blending: this.isEnabled(this.BLEND),
+        depthTest: this.isEnabled(this.DEPTH_TEST),
+        depthWrite: this.getParameter(this.DEPTH_WRITEMASK),
+        afterWater: window.windWaterPainted === true,
+      });
     };
   });
 
   async function visit() {
-    await page.goto(url.href);
-    await page.waitForFunction(() => window.__aosLab?.ready);
-    await page.evaluate(() => window.__aosLab.control.setGustOverride(1));
-  }
-  async function readDraw(step = 0) {
-    return page.evaluate(async (seconds) => {
+    await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 120_000 });
+    await page.waitForFunction(() => window.__aosLab?.ready, undefined, { timeout: 150_000 });
+    await page.evaluate(async () => {
       const c = window.__aosLab.control;
-      window.windDraw = null;
-      window.inspectHatches = true;
-      if (seconds) c.step(seconds);
-      await c.nextFrames(3);
-      window.inspectHatches = false;
-      return window.windDraw;
-    }, step);
+      c.setGustOverride(1);
+      await c.nextFrames(2);
+    });
+    await page.waitForFunction(() => window.windWaterPainted, undefined, { timeout: 120_000 });
+  }
+  async function readDraws({ step = 0, quality, gust, windFromDeg, sea, hour } = {}) {
+    return page.evaluate(
+      async (params) => {
+        const c = window.__aosLab.control;
+        if (params.quality) c.setQuality(params.quality);
+        if (params.gust) c.setGustOverride(params.gust);
+        if (params.windFromDeg !== undefined || params.sea || params.hour !== undefined) {
+          c.setEnvironment({ windFromDeg: params.windFromDeg, sea: params.sea, hour: params.hour });
+        }
+        if (params.step) c.step(params.step);
+        window.windWaterPainted = false;
+        window.windDraws = [];
+        await c.nextFrames(1);
+        const draws = window.windDraws;
+        window.windDraws = null;
+        return draws;
+      },
+      { step, quality, gust, windFromDeg, sea, hour },
+    );
+  }
+  async function oneDraw(params) {
+    const draws = await readDraws(params);
+    assert.equal(draws.length, 1, 'wind trails submit one draw per rendered frame');
+    return draws[0];
   }
   async function toggle() {
     await page.evaluate(() => window.__aosLab.control.showHud(true));
@@ -55,11 +100,20 @@ try {
     await page.evaluate(async () => {
       const c = window.__aosLab.control;
       c.showHud(false);
+      window.windWaterPainted = false;
       await c.nextFrames(2);
     });
-    return page.screenshot({ path: output + '/' + name + '.png' });
+    await page.waitForFunction(() => window.windWaterPainted, undefined, { timeout: 120_000 });
+    const data = await page.evaluate(async () => {
+      // Read just after rendering, before the compositor discards the drawing buffer.
+      await window.__aosLab.control.nextFrames(1);
+      return document.querySelector('#renderCanvas').toDataURL('image/png').split(',')[1];
+    });
+    const png = Buffer.from(data, 'base64');
+    await writeFile(output + '/' + name + '.png', png);
+    return png;
   }
-  // Exclude the ship, horizon and HUD. Compare visible strokes with the same paused water after dismissal.
+  // Exclude the ship, horizon and HUD. Compare paused frames at the same simulation time.
   async function changedWaterPixels(before, after) {
     return page.evaluate(
       async (pair) => {
@@ -90,42 +144,84 @@ try {
       [before.toString('base64'), after.toString('base64')],
     );
   }
+
   await visit();
-  const first = await readDraw();
-  assert.equal(first?.instances, 144, 'first voyage submits the hatch draw');
-  const moved = await readDraw(1);
-  assert.ok(moved.drift[0] < first.drift[0] - 2 && Math.abs(moved.drift[1] - first.drift[1]) < 0.001);
+  const first = await oneDraw();
+  assert.ok(
+    first.afterWater && first.blending && first.depthTest && !first.depthWrite,
+    'trails blend after the water with the opaque depth buffer intact',
+  );
+  const moved = await oneDraw({ step: 1 });
+  const fromEast = first.field[0] - moved.field[0];
+  assert.ok(fromEast > 6 && Math.abs(moved.field[1] - first.field[1]) < 0.001);
+  assert.notEqual(moved.phase, first.phase, 'the shader ages trails on the simulation clock');
+  const gust = await oneDraw({ step: 1, gust: 1.15, windFromDeg: 0 });
+  assert.ok(Math.abs(gust.field[0] - moved.field[0]) < 0.001 && Math.abs(gust.downwind[1] + 1) < 0.001);
+  assert.ok(Math.abs((moved.field[1] - gust.field[1]) / fromEast - 1.15) < 0.001, 'gust speed is applied once');
+  assert.ok(Math.abs(gust.speed / moved.speed - 1.15) < 0.001, 'the head path uses the effective gust speed');
+  assert.ok(gust.instances > moved.instances, 'a positive gust adds trail slots');
+  assert.equal((await oneDraw({ gust: 1 })).instances, first.instances, 'the extra slots fade with the gust');
+
+  const presets = {};
+  for (const quality of ['low', 'medium', 'high']) {
+    const steady = await oneDraw({ quality, gust: 1 });
+    const peak = await oneDraw({ quality, gust: 1.2 });
+    presets[quality] = { steady, peak };
+    assert.ok(peak.instances > steady.instances && peak.instances <= 55);
+    assert.ok(peak.triangles <= 3100, 'longer ribbons stay within the pool budget');
+  }
+  assert.ok(presets.low.steady.instances < presets.medium.steady.instances);
+  assert.ok(presets.medium.steady.instances < presets.high.steady.instances);
+  const night = await oneDraw({ quality: 'medium', gust: 1, hour: 1, sea: 'storm' });
+  assert.equal(night.dark, 1);
+  assert.ok(night.rain > 0.8);
+  const dayStorm = await oneDraw({ hour: 15 });
+  assert.equal(dayStorm.dark, 0, 'daytime rain keeps daytime trail lighting');
+  assert.ok(dayStorm.rain > 0.8);
+  const daylight = await oneDraw({ hour: 15, sea: 'breeze', windFromDeg: 90 });
+  assert.equal(daylight.dark, 0);
+  assert.equal(daylight.rain, 0);
+  assert.ok(dayStorm.fogDensity > 4 * daylight.fogDensity, 'trails use the same aerial fog as the scene');
+
   const animated = await screenshot('animated');
   await toggle();
-  assert.equal(await readDraw(), null, 'dismissal stops the draw');
+  assert.deepEqual(await readDraws(), [], 'dismissal stops the draw');
   const off = await screenshot('off');
   const animatedPixels = await changedWaterPixels(animated, off);
-  assert.ok(animatedPixels > 100, 'animated ink changes the paused water image');
+  assert.ok(animatedPixels > 100 && animatedPixels < 15_000, 'animated trails change only part of the paused scene');
 
   url.searchParams.set('reducedMotion', '1');
   await visit();
-  assert.equal(await readDraw(), null, 'dismissal survives reload');
+  assert.deepEqual(await readDraws(), [], 'dismissal survives reload');
   await toggle();
-  const fixed = await readDraw();
-  assert.equal(fixed?.instances, 144);
-  assert.deepEqual(await readDraw(1), fixed, 'static strokes keep their anchors');
+  const fixed = await oneDraw();
+  assert.equal(fixed.still, 1);
+  assert.ok(fixed.instances < first.instances, 'still strokes leave more room around the ship');
+  assert.deepEqual(await oneDraw({ step: 1, gust: 1.15 }), fixed, 'reduced motion freezes anchors, phase and count');
   const still = await screenshot('static');
   await toggle();
   const staticOff = await screenshot('static-off');
   const staticPixels = await changedWaterPixels(still, staticOff);
-  assert.ok(staticPixels > 100, 'static ink changes the paused water image');
+  assert.ok(staticPixels > 100 && staticPixels < 15_000, 'static trails change only part of the paused scene');
   assert.deepEqual(errors, []);
+  const gpu = await page.evaluate(() => window.__aosLab.control.profile().gpu);
   const report = {
+    gpu,
+    drawCallsPerFrame: { on: 1, off: 0 },
+    presets,
     first,
     afterOneSecond: moved,
-    afterDismissal: null,
-    afterReload: null,
+    gust,
     static: fixed,
-    staticAfterOneSecond: fixed,
     changedWaterPixels: { animated: animatedPixels, static: staticPixels },
   };
   await writeFile(output + '/draws.json', JSON.stringify(report, null, 2));
-  console.log('First-voyage, dismissal, reload, animated and static chart ink passed.', report);
+  console.log('Wind trails: first voyage, dismissal, speed, gust, quality, weather and static render checks passed.', {
+    instances: Object.fromEntries(
+      Object.entries(presets).map(([name, p]) => [name, [p.steady.instances, p.peak.instances]]),
+    ),
+    changedWaterPixels: report.changedWaterPixels,
+  });
 } finally {
   await browser.close();
 }

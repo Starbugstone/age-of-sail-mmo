@@ -31,7 +31,7 @@ A review of the capture sheets against the concept art fixed these points. They 
 - **A storm is dark all round:** charcoal cloud with slate breaks, a dark horizon, hull and sails in the gloom with lit lanterns. Foam, not sky, carries the highlights.
 - **Deep water leans teal** (deep marine #173E59 towards ocean blue #327B91). Foam is near white by day and greys under overcast. Whitecaps gather in families; an even sprinkle to the horizon reads as a pattern.
 - **Contact foam follows the sea as well as the speed.** A hull working in a seaway shows foam at the waterline when nearly stopped, widest at the bow.
-- **Wind-line hatches are chart ink, quieter than the ship, wake and route chevrons.** They print darker in the static reduced-motion mode, where they are the main moving-air cue.
+- **Wind trails are thin strokes of sea mist above the waves.** Their tapered tails stream downwind and their fuller tips sometimes curl. The strokes stay still under reduced motion.
 - **Canvas shows the wind strength:** nearly flat at 2 kn, about three quarters of full camber at 12 kn on a reach.
 - **The close chase view keeps the stern and waterline above the helm controls.**
 
@@ -50,6 +50,14 @@ The pale silhouette in the previous storm capture came from coastal terrain. Eve
 - Voyage Century Online: social world structure and progression, not assets or branding.
 
 Use these as high-level design references, not instructions to reproduce distinctive assets, logos, UI or proprietary code. Original art, audio and properly licensed third-party assets only. Track authorship, source URL, licence, modifications and attribution for every imported asset; public repository visibility is not an asset licence.
+
+### Wind trails
+
+The wind-lines assist takes the idea of animated airborne streaks from *The Legend of Zelda: The Wind Waker*. The mist and parchment palette, broken pigment, tapered brush shapes and curling curves are original procedural artwork for the lab. The renderer uses no imported textures, shapes or animation.
+
+Ribbons follow gently winding paths about 4–25 m above mean sea level. The head traces the path downwind and the tail follows over roughly two to three seconds. About a third of the ribbons end in a rising curl. The ribbon turns towards the eye around its path, so its soft edges stay visible at low camera angles. World-space height gives the trails parallax as the camera orbits, and scene fog fades distant ribbons into the air. The still form keeps the same taper and curves. Gusts increase the speed and density, and the ribbons lengthen and spread at tactical zoom. They fade close to the ship and dim after dark.
+
+[Breeze above the horizon](provenance/captures/wind-trails-breeze.webp) · [Storm at medium zoom](provenance/captures/wind-trails-storm.webp)
 
 ## 2. Ocean visual architecture
 

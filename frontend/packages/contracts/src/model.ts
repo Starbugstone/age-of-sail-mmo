@@ -86,6 +86,9 @@ export interface WaveSurfaceSample {
 /**
  * CPU wave sampler. Must agree with the GPU vertex shader for the same wave definition,
  * world position and time (shared parameters, phase, time origin and units).
+ * Use the current visual frame’s camera/mesh footprint at each inverse iteration. Inside
+ * 24 m of the focus hull every band contributes at every preset. Outside it, CPU and GPU
+ * attenuate the same bands against local mesh spacing and projected pixel size.
  * Queries are in rendered world coordinates: implementations resolve Gerstner horizontal
  * displacement (bounded inverse iteration) so the result is the surface at (x, z).
  */

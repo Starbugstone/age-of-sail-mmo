@@ -17,7 +17,7 @@ import {
 } from '@aos/contracts';
 import foamUrl from '../art/foam.webp?url';
 import detailUrl from '../art/water-detail.png?url';
-import { buildGrid } from './grid';
+import { buildGrid, gridEdge } from './grid';
 import { createParticles } from './particles';
 import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
@@ -54,7 +54,6 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       uniforms: [
         'viewProjection',
         'cameraPosition',
-        'gridCentre',
         ...surfaceUniforms,
         ...skyUniforms,
         'windTo',
@@ -64,6 +63,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'windrows',
         'wakeBounds',
         'visibility',
+        'surfPhase',
         'breaking',
         'detail',
         'windStrength',
@@ -84,7 +84,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   const assist = createWindAssist(scene);
   let assistMode: WindAssistMode = 'off';
   const wind = new SurfaceWind();
-  const surfaces = [material, crests.mat, assist.mat];
+  const surfaces = [material, crests.mat];
   const spray: { source: WakeSource; drops: ReturnType<typeof createParticles> }[] = [];
   material.setTexture('detailMap', detail).setTexture('clouds', optics.cloudMap).setTexture('wakeMap', wakes.texture);
   const region = { x: 1e8, y: 1e8, z: 1, w: 1 },
@@ -99,13 +99,14 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     Texture.NEAREST_SAMPLINGMODE,
     Constants.TEXTURETYPE_FLOAT,
   );
+  const phaseBounds = { ...region };
   let phaseTexture: RawTexture | undefined;
   for (const mat of surfaces) {
     mat
       .setArray4('waveK', waves.shaderK)
       .setArray4('waveA', waves.a)
       .setTexture('phaseMap', zeroPhase)
-      .setVector4('phaseBounds', region)
+      .setVector4('phaseBounds', phaseBounds)
       .setTexture('shoreMap', wakes.texture)
       .setVector4('shoreBounds', region);
   }
@@ -118,6 +119,11 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     data.indices = grid.indices;
     data.applyToMesh(water);
     quality = q;
+    material
+      .setDefine('WATER_LOW', q === 'low')
+      .setDefine('WATER_HIGH', q === 'high')
+      .setDefine('WATER_MEDIUM', q === 'medium');
+    for (const mat of surfaces) mat.setFloat('gridEdge', gridEdge(q));
     material.setFloat('windrows', Number(windBudget[q].windrows));
     detail.anisotropicFilteringLevel = q === 'high' ? 2 : 1;
     material.setFloat('detail', q === 'low' ? 0 : q === 'medium' ? 1 : 2);
@@ -208,13 +214,35 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       }
       optics.bind(material, ctx.timeSec);
       wakes.advance(ctx.timeSec);
-      centre.x = Math.round(ctx.focus.x / 2) * 2;
-      centre.y = Math.round(ctx.focus.z / 2) * 2;
+      centre.x = ctx.focus.x;
+      centre.y = ctx.focus.z;
       const air = ctx.wind ?? snapshot.wind;
       wind.update(air, ctx.timeSec, !!ctx.reducedMotion, assistMode);
+      phaseBounds.x = region.x - centre.x;
+      phaseBounds.y = region.y - centre.y;
+      phaseBounds.z = region.z;
+      phaseBounds.w = region.w;
+      ctx.camera.getViewMatrix();
+      const fp = waves.footprint,
+        eye = ctx.camera.globalPosition;
+      fp.set(
+        quality,
+        centre.x,
+        centre.y,
+        eye.x,
+        eye.y,
+        eye.z,
+        (2 * Math.tan(ctx.camera.fov / 2)) / scene.getEngine().getRenderHeight(),
+      );
+      for (const mat of surfaces)
+        mat
+          .setVector2('gridCentre', centre)
+          .setVector2('eyeOffset', fp.eye)
+          .setVector2('bridgeLog', fp.bridge)
+          .setVector4('gridLod', fp.lod);
       const waveSeconds = waves.shaderTime(ctx.timeSec);
       for (const mat of surfaces) mat.setFloat('amplitudeSum', waves.amplitudeSum).setFloat('waveSeconds', waveSeconds);
-      assist.update(ctx, wind, assistMode !== 'off' && air.speedMs > 0);
+      assist.update(ctx, air, assistMode, quality, 1 - optics.day, w.precipitation);
 
       wakes.agitation = w.breaking;
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
@@ -223,9 +251,9 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setVector2('patchOffset', wind.patchOffset)
         .setFloat('patchContrast', wind.contrast)
         .setFloat('spumeStrength', spumeStrength(air.speedMs))
-        .setVector2('gridCentre', centre)
         .setVector4('wakeBounds', wakes.bounds)
         .setFloat('windStrength', clamp(air.speedMs / 11, 0.12, 1.35))
+        .setFloat('surfPhase', (ctx.timeSec * 1.45) % (2 * Math.PI))
         .setFloat('visibility', w.visibilityM)
         .setFloat('breaking', w.breaking);
       const light = env.isDark ? 0.58 : 1;

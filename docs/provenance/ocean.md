@@ -40,6 +40,8 @@ Profile the reference GPUs at native resolution while sailing, changing zoom, cr
 
 ## Wind on the water and shore
 
+The chart-hatch captures and measurements below record the old assist. The maintainer replaced it with [wind trails](../art-and-sailing.md#wind-trails) on 2026-12-08.
+
 The renderer reads effective true wind from `FrameContext.wind` and uses environment wind when the ocean runs on its own. Wind bearings run clockwise from north and describe where the air comes from. Cat’s-paws, chart ink, rain and spindrift travel toward the opposite bearing. The rig continues to use apparent wind.
 
 The water fragment shader reuses the project’s original `water-detail.png` slope and froth channels. A procedurally staggered field of tapered gust footprints modulates capillary normals, roughness and colour. Their world-space translation accumulates in simulation time, with travel proportional to the current wind speed. Gusts strengthen the contrast, heavy breaking attenuates it, and reduced motion holds the translation and fades the footprint. Wind-aligned spume starts at 10.8 m/s (Beaufort 6). Features share the water pass and its existing texture samplers.

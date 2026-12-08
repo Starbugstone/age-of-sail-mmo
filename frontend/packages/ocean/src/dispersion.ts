@@ -138,6 +138,7 @@ uniform vec4 phaseBounds;
 vec3 spline(float f){return vec3(.5*(.5-f)*(.5-f),.75-f*f,.5*(.5+f)*(.5+f));}
 void phaseGroup(vec2 p,int group,out vec4 phase,out vec4 gx,out vec4 gz){
   int n=textureSize(phaseMap,0).x;
+  if(n==1){phase=vec4(0.);gx=vec4(0.);gz=vec4(0.);return;}
   vec2 scale=float(n-1)*phaseBounds.zw;
   vec2 grid=clamp((p-phaseBounds.xy)*scale,-.5,float(n)-.5);
   vec2 centre=floor(grid+.5),f=grid-centre;

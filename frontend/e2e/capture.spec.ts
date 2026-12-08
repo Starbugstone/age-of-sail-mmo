@@ -101,9 +101,22 @@ for (const viewport of [
   });
 }
 
-test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
+test('capture far-zoom wind lines at 30 knots and close and medium breeze trails', async ({ page }) => {
   await mkdir(OUT, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 720 });
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const draw = proto.drawElements;
+    proto.drawElements = function (...args) {
+      draw.apply(this, args);
+      const canvas = this.canvas;
+      if (!(canvas instanceof HTMLCanvasElement) || canvas.dataset.waterPainted) return;
+      const program: unknown = this.getParameter(this.CURRENT_PROGRAM);
+      if (program instanceof WebGLProgram && this.getUniformLocation(program, 'patchOffset')) {
+        canvas.dataset.waterPainted = 'true';
+      }
+    };
+  });
   await openLab(page, {
     paused: 1,
     t: 100,
@@ -118,14 +131,41 @@ test('capture far-zoom wind lines at 30 knots', async ({ page }) => {
     hud: 0,
   });
   expect((await labState(page)).windAssist).toBe('animated');
-  const lines = await page.screenshot({ path: path.join(OUT, 'wind-lines-far.png') });
-  await lab(page, 'showHud', true);
-  await page.getByRole('button', { name: /Help/ }).click();
-  await page.getByRole('button', { name: /Wind lines/ }).click();
-  await lab(page, 'showHud', false);
-  await lab(page, 'nextFrames', 2);
-  const bareWater = await page.screenshot();
-  expect(await imageDifference(page, lines, bareWater)).toBeGreaterThan(0.08);
+  await lab(page, 'setGustOverride', 1);
+  // Shader compilation can outlast lab readiness. Compare trails over the rendered water.
+  await expect(page.locator('#renderCanvas')).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
+  async function captureWater(): Promise<Buffer> {
+    const data = await page.evaluate(async () => {
+      const { control } = (window as unknown as { __aosLab: LabHook }).__aosLab;
+      await control.nextFrames(1);
+      return document.querySelector<HTMLCanvasElement>('#renderCanvas')!.toDataURL('image/png').split(',')[1]!;
+    });
+    return Buffer.from(data, 'base64');
+  }
+  const views = [
+    { name: 'far', zoom: 1, windFromDeg: 300, windKn: 30, minimumDifference: 0.08 },
+    { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, minimumDifference: 0.16 },
+    { name: 'close', zoom: 0, windFromDeg: 115, windKn: 13, minimumDifference: 0.16 },
+  ];
+  async function toggleTrails() {
+    await lab(page, 'showHud', true);
+    await page.getByRole('button', { name: /Help/ }).click();
+    await page.getByRole('button', { name: /Wind lines/ }).click();
+    await lab(page, 'showHud', false);
+  }
+  for (const [index, view] of views.entries()) {
+    await lab(page, 'setEnvironment', { windFromDeg: view.windFromDeg, windKn: view.windKn });
+    await lab(page, 'setZoom', view.zoom);
+    await lab(page, 'nextFrames', 2);
+    const frame = await captureWater();
+    await writeFile(path.join(OUT, `wind-lines-${view.name}.png`), frame);
+    // Keep the wave field at this camera and wind setting for both sides of the comparison.
+    await toggleTrails();
+    const difference = await imageDifference(page, frame, await captureWater());
+    expect(difference, `${view.name} zoom shows the trails`).toBeGreaterThan(view.minimumDifference);
+    expect(difference, `${view.name} zoom changes only part of the frame`).toBeLessThan(3);
+    if (index < views.length - 1) await toggleTrails();
+  }
 });
 
 interface PaintedName {

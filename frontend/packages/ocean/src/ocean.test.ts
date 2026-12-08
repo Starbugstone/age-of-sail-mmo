@@ -4,7 +4,7 @@ import type { BuoyancyInput, EnvironmentState, ShipVisualSpec, WaveSampler } fro
 import { MarineClimate } from './weather';
 import { type Spectrum, WAVE_COUNT } from './waves';
 import { createBuoyancy } from './buoyancy';
-import { buildGrid } from './grid';
+import { buildGrid, SurfaceFootprint } from './grid';
 import { solarDirection } from './sky';
 import { Track } from './wake';
 
@@ -110,40 +110,17 @@ describe('regional sea', () => {
     expect(d.x).toBeGreaterThan(0.9);
     expect(d.y).toBeCloseTo(0);
   });
-  it('has concentric, connected surfaces with exactly one outer boundary', () => {
-    for (const q of ['low', 'medium', 'high'] as const) {
-      const { positions, indices } = buildGrid(q);
-      const n = positions.length / 3,
-        edges = new Map<number, number>();
-      for (let i = 0; i < indices.length; i += 3)
-        for (let j = 0; j < 3; j++) {
-          const a = indices[i + j]!,
-            b = indices[i + ((j + 1) % 3)]!,
-            key = Math.min(a, b) * n + Math.max(a, b);
-          edges.set(key, (edges.get(key) ?? 0) + 1);
-        }
-      const outerRadius = Math.hypot(positions[n * 3 - 3]!, positions[n * 3 - 1]!);
-      let bad = 0;
-      for (const [key, count] of edges) {
-        if (count === 2) continue;
-        const i = key % n;
-        if (count !== 1 || Math.abs(Math.hypot(positions[i * 3]!, positions[i * 3 + 2]!) - outerRadius) > 0.0001) bad++;
-      }
-      expect(bad).toBe(0);
-    }
-  });
-  it('keeps full wave displacement across the hull footprint and filters progressively coarser rings', () => {
+  it('joins both dense patches in a single grid and preserves the hull spectrum at every zoom', () => {
     for (const preset of ['low', 'medium', 'high'] as const) {
-      const { positions } = buildGrid(preset);
-      let previous = 0;
-      for (let i = 0; i < positions.length; i += 3) {
-        const radius = Math.hypot(positions[i]!, positions[i + 2]!);
-        const spacing = positions[i + 1]!;
-        if (radius <= 24 && spacing !== 0) throw Error('Filtered wave band inside the hull footprint');
-        if (spacing < previous) throw Error('Wave filter spacing decreased between rings');
-        previous = spacing;
-      }
-      expect(previous).toBeGreaterThan(104);
+      const { positions, indices } = buildGrid(preset);
+      const side = Math.sqrt(positions.length / 3);
+      expect(indices.length).toBe(6 * (side - 1) ** 2);
+      const fp = new SurfaceFootprint();
+      fp.set(preset, 0, 0, -550, 310, 230, 0.001);
+      expect(fp.spacing(17, -12)).toBe(0);
+      expect(fp.spacing(-550, 230)).toBeLessThan(2);
+      expect(fp.spacing(1200, -1300)).toBeGreaterThan(100);
+      expect(Math.abs(fp.spacing(38.001, 0) - fp.spacing(38, 0))).toBeLessThan(0.01);
     }
   });
   it('keeps emitted stern positions anchored after the helm turns', () => {

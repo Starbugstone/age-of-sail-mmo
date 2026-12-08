@@ -119,7 +119,9 @@ test('wind: cosmetic and gameplay gusts share a reading but only gameplay alters
   expect((await labState(page)).windReadings.gust).not.toBe(0.85);
 });
 
-test('wind: first voyage wind lines, dismissal, reload and reduced-motion Help toggle', async ({ page }) => {
+test('wind: first voyage wind lines use trails, with persistent dismissal and a reduced-motion Help toggle', async ({
+  page,
+}) => {
   await openLab(page, { paused: 1, quality: 'low', reducedMotion: 0 });
   expect((await labState(page)).windAssist).toBe('animated');
   await page.getByRole('button', { name: /Help/ }).click();
@@ -132,8 +134,14 @@ test('wind: first voyage wind lines, dismissal, reload and reduced-motion Help t
   await page.getByRole('button', { name: /Help/ }).click();
   await lines.click();
   await expect(lines).toHaveText('Wind lines · static');
+  await expect(lines).toHaveAttribute('aria-pressed', 'true');
   await lab(page, 'setReducedMotion', false);
   await expect(lines).toHaveText('Wind lines · animated');
+  await lab(page, 'setReducedMotion', true);
+  await expect(lines).toHaveText('Wind lines · static');
   await mkdir(captures, { recursive: true });
   await page.screenshot({ path: captures + '/help.png' });
+  await page.reload();
+  await expect(page.getByRole('button', { name: /Help/ })).toBeVisible();
+  expect((await labState(page)).windAssist).toBe('off');
 });
