@@ -176,7 +176,11 @@ void main(){
   if(all(greaterThanEqual(wakeUV,vec2(0.)))&&all(lessThanEqual(wakeUV,vec2(1.)))){
     vec2 eddy=(longRipple.rg-.5)*(.85+1.6*field.b);
     wake=texture2D(wakeMap,wakeUV+eddy*wakeBounds.zw).rg;
-    int index=int(wake.g*255.+.5)-1;
+    int index=-1;
+    if(wake.g>0.){
+      ivec2 cell=ivec2(wakeUV*vec2(textureSize(wakeMap,0)));
+      index=int(texelFetch(wakeMap,clamp(cell,ivec2(0),textureSize(wakeMap,0)-1),0).g*255.+.5)-1;
+    }
     if(index>=0 && index<${CONTACT_HULLS}){
       vec4 hullPose=hullPoses[index]; vec3 hullSize=hullSizes[index];
       vec2 relative=p-hullPose.xy;
@@ -191,18 +195,20 @@ void main(){
       float width=.24+.8*bow+.36*speed;
       contact=ends*(1.-smoothstep(.04,width,abs(side+.19*(swirl-.5))))*(.18+.63*speed+.22*breaking);
       color*=1.-.19*ends*(1.-smoothstep(.05,.4,abs(side)));
-  // The stern windows are a small area light. The reflected streak bends over passing faces.
-  if(day<.96){
-    vec2 stern=hullPose.xy-hullPose.zw*hullSize.x*.44;
-    vec2 toLamp=stern-p;
-    float range=dot(toLamp,toLamp);
-    if(range<1000.){
-      vec3 lamp=normalize(vec3(toLamp.x,3.8-surfacePos.y,toLamp.y));
-      float nh=max(0.,dot(N,normalize(view+lamp)));
-      float lobe=.07/(1.03-nh*nh);
-      color+=vec3(1.,.46,.11)*(1.-day)*lobe*lobe/(1.+range*.05);
     }
   }
+  // Lamp reach is measured from the stern, independently of the contact-mask cells.
+  if(day<.96){
+    for(int i=0;i<${CONTACT_HULLS};i++){
+      vec4 pose=hullPoses[i];float lengthM=hullSizes[i].x;
+      vec2 toLamp=pose.xy-.44*lengthM*pose.zw-p;
+      float range=dot(toLamp,toLamp);
+      if(lengthM>0. && range<1000.){
+        vec3 lamp=normalize(vec3(toLamp.x,3.8-surfacePos.y,toLamp.y));
+        float nh=max(0.,dot(N,normalize(view+lamp)));
+        float lobe=.07/(1.03-nh*nh);
+        color+=vec3(1.,.46,.11)*(1.-day)*lobe*lobe*(1.-smoothstep(484.,1000.,range))/(1.+range*.05);
+      }
     }
   }
   color=mix(color,vec3(.11,.49,.48)*(.25+.75*day)*(1.-.3*overcast),
