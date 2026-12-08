@@ -2,98 +2,86 @@
 //   docker compose ... run --rm --no-deps e2e node ../tools/wildlife-view/capture.mjs <mode> [filter]
 // Modes:
 //   sheets   close contact sheets of every species and state from the turntable scene
-//   stills   the full lab with ?wildlife=fixture: close, medium, far × dawn, day, dusk × calm, rough
+//   stills   the full lab with ?wildlife=fixture: close, medium, far × dawn, day, dusk, the sea
+//            alternating calm and rough (STILLS=all for every combination); `scheduled` adds the
+//            scheduled pod from ?wildlife=on
 //   clips    frame-stepped PNG sequences for a few of those views (assemble with ffmpeg on the host)
 //   budget   inspect() counts and draw-call difference per preset, written as JSON
 // Output goes to lab-captures/wildlife-2026-12-08/ (git-ignored). Headless Chromium renders with
 // SwiftShader: these prove looks and counts, never frame time.
-import { mkdir, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import path from "node:path";
-import process from "node:process";
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import process from 'node:process';
 
 // Playwright is installed for the frontend workspace, the working directory, not beside this file.
-const { chromium } = createRequire(path.resolve("package.json"))(
-  "@playwright/test",
-);
+const { chromium } = createRequire(path.resolve('package.json'))('@playwright/test');
 
-const [mode = "sheets", filter = ""] = process.argv.slice(2);
-const BASE = process.env.LAB_URL ?? "http://127.0.0.1:5174";
-const OUT = path.resolve(
-  process.env.WILDLIFE_CAPTURE_DIR ?? "lab-captures/wildlife-2026-12-08",
-);
-const TURNTABLE =
-  "/@fs/app/frontend/packages/wildlife-view/src/render/turntable.ts";
+const [mode = 'sheets', filter = ''] = process.argv.slice(2);
+const BASE = process.env.LAB_URL ?? 'http://127.0.0.1:5174';
+const OUT = path.resolve(process.env.WILDLIFE_CAPTURE_DIR ?? 'lab-captures/wildlife-2026-12-08');
+const TURNTABLE = '/@fs/app/frontend/packages/wildlife-view/src/render/turntable.ts';
 
 const TIMES = { dawn: 6.4, day: 13.5, dusk: 18.6 };
 const ZOOMS = { close: 0, medium: 0.42, far: 0.75 };
-const SEAS = ["calm", "rough"];
+const SEAS = ['calm', 'rough'];
 
 const browser = await chromium.launch({
-  args: [
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
-    "--ignore-gpu-blocklist",
-  ],
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-page.on("pageerror", (e) => console.error("pageerror:", e.message));
-page.on("console", (m) => {
-  if (m.type() === "error") console.error("console.error:", m.text());
+// SwiftShader on a busy machine can take minutes over one screenshot of the full lab.
+page.setDefaultTimeout(600_000);
+page.on('pageerror', (e) => console.error('pageerror:', e.message));
+page.on('console', (m) => {
+  if (m.type() === 'error') console.error('console.error:', m.text());
 });
 
 async function openLab(params) {
-  const search = new URLSearchParams(
-    Object.entries(params).map(([k, v]) => [k, String(v)]),
-  );
+  const search = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
   await page.goto(`${BASE}/?${search}`);
-  await page.waitForFunction(
-    () => window.__aosLab?.ready === true || window.__aosLab?.error,
-    null,
-    {
-      timeout: 300_000,
-    },
-  );
+  await page.waitForFunction(() => window.__aosLab?.ready === true || window.__aosLab?.error, null, {
+    timeout: 300_000,
+  });
   const error = await page.evaluate(() => window.__aosLab.error);
   if (error) throw new Error(`lab failed to start: ${error}`);
 }
-const lab = (method, ...args) =>
-  page.evaluate(([m, a]) => window.__aosLab.control[m](...a), [method, args]);
+const lab = (method, ...args) => page.evaluate(([m, a]) => window.__aosLab.control[m](...a), [method, args]);
 
 async function underWay(seconds = 10) {
-  const p = await lab("pose");
-  await lab("setPose", {
+  const p = await lab('pose');
+  await lab('setPose', {
     x: p.x,
     z: p.z,
     headingDeg: p.headingDeg,
     speedKn: 6,
   });
-  await lab("step", seconds);
-  await lab("nextFrames", 3);
+  await lab('step', seconds);
+  await lab('nextFrames', 3);
 }
 
 const labParams = (extra) => ({
-  wildlife: "fixture",
+  wildlife: 'fixture',
   paused: 1,
   t: 100,
-  quality: "high",
+  quality: 'high',
   windFrom: 315,
   windKn: 13,
-  sails: "full",
+  sails: 'full',
   heading: 250,
   hud: 0,
   ...extra,
 });
 
-if (mode === "sheets") {
-  await mkdir(path.join(OUT, "sheets"), { recursive: true });
+if (mode === 'sheets') {
+  await mkdir(path.join(OUT, 'sheets'), { recursive: true });
   // A module shown as text is a bare document on the lab's origin: Vite serves the turntable's
   // imports to it, but the lab itself never starts.
   await page.goto(`${BASE}/@vite/client`);
   await page.evaluate(async (url) => {
     document.body.innerHTML =
       '<canvas id="turntable" style="position:fixed;inset:0;width:100vw;height:100vh"></canvas>';
-    const canvas = document.getElementById("turntable");
+    const canvas = document.getElementById('turntable');
     canvas.width = innerWidth;
     canvas.height = innerHeight;
     const { createTurntable } = await import(url);
@@ -101,20 +89,14 @@ if (mode === "sheets") {
   }, TURNTABLE);
   const species = await page.evaluate(() => window.__turntable.species);
   const views = [
-    ["side", { distanceM: 7.5, aroundDeg: 0, aboveDeg: 4 }],
-    ["above", { distanceM: 9, aroundDeg: 25, aboveDeg: 55 }],
-    ["below", { distanceM: 8, aroundDeg: -30, aboveDeg: -30 }],
-    ["near", { distanceM: 2.6, aroundDeg: 30, aboveDeg: 18, column: 1 }],
-    [
-      "near-below",
-      { distanceM: 2.4, aroundDeg: -35, aboveDeg: -25, column: 0 },
-    ],
-    [
-      "near-rest",
-      { distanceM: 2.2, aroundDeg: 20, aboveDeg: 12, column: 4, low: true },
-    ],
-    ["far", { distanceM: 120, aroundDeg: 0, aboveDeg: 8, quality: "medium" }],
-    ["speck", { distanceM: 420, aroundDeg: 0, aboveDeg: 8, quality: "medium" }],
+    ['side', { distanceM: 7.5, aroundDeg: 0, aboveDeg: 4 }],
+    ['above', { distanceM: 9, aroundDeg: 25, aboveDeg: 55 }],
+    ['below', { distanceM: 8, aroundDeg: -30, aboveDeg: -30 }],
+    ['near', { distanceM: 2.6, aroundDeg: 30, aboveDeg: 18, column: 1 }],
+    ['near-below', { distanceM: 2.4, aroundDeg: -35, aboveDeg: -25, column: 0 }],
+    ['near-rest', { distanceM: 2.2, aroundDeg: 20, aboveDeg: 12, column: 4, low: true }],
+    ['far', { distanceM: 120, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
+    ['speck', { distanceM: 420, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
   ];
   for (const [row, id] of species.entries()) {
     if (filter && !id.includes(filter)) continue;
@@ -125,75 +107,86 @@ if (mode === "sheets") {
           timeSec,
           ...view,
         });
-        const file = path.join(OUT, "sheets", `${id}-${name}-${timeSec}.png`);
+        const file = path.join(OUT, 'sheets', `${id}-${name}-${timeSec}.png`);
         await page.screenshot({ path: file });
         console.log(file, JSON.stringify(stats));
       }
   }
 }
 
-if (mode === "stills") {
-  await mkdir(path.join(OUT, "stills"), { recursive: true });
-  for (const sea of SEAS)
-    for (const [time, hour] of Object.entries(TIMES))
-      for (const [zoom, value] of Object.entries(ZOOMS)) {
+if (mode === 'stills') {
+  await mkdir(path.join(OUT, 'stills'), { recursive: true });
+  const every = process.env.STILLS === 'all';
+  for (const [t, [time, hour]] of Object.entries(TIMES).entries())
+    for (const [z, [zoom, value]] of Object.entries(ZOOMS).entries())
+      for (const sea of SEAS) {
         const id = `${zoom}-${time}-${sea}`;
-        if (filter && !id.includes(filter)) continue;
-        // Port quarter close in (the pod and the rafts are to port); wider views sit astern.
+        if (filter ? !id.includes(filter) : !every && sea !== SEAS[(t + z) % 2]) continue;
+        // Close: off the port bow looking aft, the pod in front of the ship. Wider: the port quarter.
         await openLab(
-          labParams({
-            sea,
-            hour,
-            zoom: value,
-            orbit: zoom === "close" ? -38 : -18,
-          }),
+          labParams({ sea, hour, zoom: value, orbit: zoom === 'close' ? -140 : zoom === 'medium' ? -38 : -18 }),
         );
         await underWay();
-        await page.screenshot({ path: path.join(OUT, "stills", `${id}.png`) });
-        const seen = await page.evaluate(
-          () => window.__aosLab.control.inspect().wildlife,
-        );
+        await page.screenshot({ path: path.join(OUT, 'stills', `${id}.png`) });
+        const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
         await writeFile(
-          path.join(OUT, "stills", `${id}.json`),
-          JSON.stringify(
-            { url: page.url(), ...seen, events: undefined },
-            null,
-            2,
-          ),
+          path.join(OUT, 'stills', `${id}.json`),
+          JSON.stringify({ url: page.url(), ...seen, events: undefined }, null, 2),
         );
-        console.log(
-          id,
-          seen.animals,
-          "animals",
-          seen.drawCalls,
-          "draws",
-          seen.samplesUsed,
-          "samples",
-        );
+        console.log(id, seen.animals, 'animals', seen.drawCalls, 'draws', seen.samplesUsed, 'samples');
       }
 }
 
-if (mode === "clips") {
+if (mode === 'stills' && (!filter || 'scheduled'.includes(filter))) {
+  // The scheduled path: the W1 schedule and motion from src/motion, four bottlenose dolphins.
+  for (const [id, zoom, orbit] of [
+    ['scheduled-close', 0, -140],
+    ['scheduled-medium', 0.3, -38],
+  ]) {
+    await openLab({
+      wildlife: 'on',
+      season: 'summer',
+      hour: 10,
+      t: 39600,
+      x: 780,
+      z: -290,
+      sea: 'breeze',
+      paused: 1,
+      quality: 'high',
+      hud: 0,
+      zoom,
+      orbit,
+    });
+    await lab('step', 2);
+    await lab('nextFrames', 3);
+    await page.screenshot({ path: path.join(OUT, 'stills', `${id}.png`) });
+    const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
+    await writeFile(path.join(OUT, 'stills', `${id}.json`), JSON.stringify({ url: page.url(), ...seen }, null, 2));
+    console.log(id, seen.animals, 'animals', seen.drawCalls, 'draws', seen.events.length, 'events');
+  }
+}
+
+if (mode === 'clips') {
   const clips = {
-    "close-day-calm": { sea: "calm", hour: TIMES.day, zoom: 0, orbit: -38 },
-    "close-dusk-rough": {
-      sea: "rough",
+    'close-day-calm': { sea: 'calm', hour: TIMES.day, zoom: 0, orbit: -140 },
+    'close-dusk-rough': {
+      sea: 'rough',
       hour: TIMES.dusk,
       zoom: 0.08,
-      orbit: -50,
+      orbit: -128,
     },
-    "medium-dawn-calm": {
-      sea: "calm",
+    'medium-dawn-calm': {
+      sea: 'calm',
       hour: TIMES.dawn,
       zoom: 0.42,
-      orbit: -18,
+      orbit: -38,
     },
-    "far-day-rough": { sea: "rough", hour: TIMES.day, zoom: 0.75, orbit: -18 },
-    "close-day-reduced": {
-      sea: "calm",
+    'far-day-rough': { sea: 'rough', hour: TIMES.day, zoom: 0.75, orbit: -38 },
+    'close-day-reduced': {
+      sea: 'calm',
       hour: TIMES.day,
       zoom: 0,
-      orbit: -38,
+      orbit: -140,
       reducedMotion: 1,
     },
   };
@@ -201,42 +194,40 @@ if (mode === "clips") {
     FRAMES = Number(process.env.CLIP_FRAMES ?? 80);
   for (const [id, params] of Object.entries(clips)) {
     if (filter && !id.includes(filter)) continue;
-    const dir = path.join(OUT, "clips", id);
+    const dir = path.join(OUT, 'clips', id);
     await mkdir(dir, { recursive: true });
     await openLab(labParams(params));
     await underWay();
     for (let f = 0; f < FRAMES; f++) {
-      await lab("step", 1 / FPS);
-      await lab("nextFrames", 2);
+      await lab('step', 1 / FPS);
+      await lab('nextFrames', 2);
       await page.screenshot({
-        path: path.join(dir, `${String(f).padStart(4, "0")}.png`),
+        path: path.join(dir, `${String(f).padStart(4, '0')}.png`),
       });
     }
     console.log(`${id}: ${FRAMES} frames at ${FPS} fps in ${dir}`);
   }
 }
 
-if (mode === "budget") {
+if (mode === 'budget') {
   await mkdir(OUT, { recursive: true });
   const rows = [];
-  for (const quality of ["low", "medium", "high"]) {
+  for (const quality of ['low', 'medium', 'high']) {
     const counts = {};
-    for (const wildlife of ["off", "fixture"]) {
+    for (const wildlife of ['off', 'fixture']) {
       await openLab(
         labParams({
           wildlife,
           quality,
-          sea: "breeze",
+          sea: 'breeze',
           hour: 13.5,
           zoom: 0.2,
-          orbit: -30,
+          orbit: -38,
         }),
       );
       await underWay(4);
-      const stats = await lab("frameStats");
-      const seen = await page.evaluate(
-        () => window.__aosLab.control.inspect().wildlife,
-      );
+      const stats = await lab('frameStats');
+      const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
       counts[wildlife] = {
         sceneDrawCalls: stats.window.drawCalls,
         ...seen,
@@ -246,14 +237,13 @@ if (mode === "budget") {
     const row = {
       quality,
       wildlifeDrawCalls: counts.fixture.drawCalls,
-      sceneDrawCallDifference:
-        counts.fixture.sceneDrawCalls - counts.off.sceneDrawCalls,
+      sceneDrawCallDifference: counts.fixture.sceneDrawCalls - counts.off.sceneDrawCalls,
       ...counts.fixture,
     };
     rows.push(row);
     console.log(JSON.stringify(row));
   }
-  await writeFile(path.join(OUT, "budget.json"), JSON.stringify(rows, null, 2));
+  await writeFile(path.join(OUT, 'budget.json'), JSON.stringify(rows, null, 2));
 }
 
 await browser.close();

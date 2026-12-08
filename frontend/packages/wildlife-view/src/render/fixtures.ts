@@ -4,9 +4,12 @@
  * capture or a clip can be repeated exactly. Phase is progress through `surface`, `leap`, `dive`
  * and `plunge`; the renderer runs wing beats and tail strokes on its own clocks.
  *
- * Positions are relative to an anchor: the ship's position and heading at the first frame, taken
- * again whenever the ship is teleported more than `REANCHOR_M` away. `a` is metres ahead of the
- * anchor along that heading, `b` metres to starboard.
+ * `a` is metres ahead along the heading the ship had at the first frame, `b` metres to starboard.
+ * Company (the pod, the wheeling gulls, the shearing flock) is placed from where the ship is now,
+ * so it keeps station as she sails. Everything on the water and the far groups are placed from the
+ * stage: where the ship was at the first frame, taken again when she is `REANCHOR_M` from it.
+ * The stage is laid out for a ship that has sailed about 30 m past it (the capture tool's ten
+ * seconds under way): the rafts are then close along her port side.
  *
  * Near groups (30 animals) are for looking at. Far groups (about 260 more) exist to exceed every
  * preset's animal cap, so the lab shows the budget choosing.
@@ -23,7 +26,7 @@ import {
 } from '../pose';
 import { SampleBudget, WILDLIFE_BUDGETS } from './budget';
 
-const REANCHOR_M = 900;
+const REANCHOR_M = 400;
 const TAU = Math.PI * 2;
 const fract = (x: number): number => x - Math.floor(x);
 const id = (name: PoseState): number => POSE_STATES.indexOf(name);
@@ -52,6 +55,8 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
     WILDLIFE_BUDGETS[q].waveSamples - WILDLIFE_BUDGETS[q].renderSamples;
   const samples = new SampleBudget(motionSamples(quality));
   let anchored = false,
+    stageX = 0,
+    stageZ = 0,
     ox = 0,
     oz = 0,
     heading = 0,
@@ -133,10 +138,10 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
     },
     update(ctx: FrameContext) {
       const ship = options.ship();
-      if (!anchored || Math.hypot(ship.pos.x - ox, ship.pos.z - oz) > REANCHOR_M) {
+      if (!anchored || Math.hypot(ship.pos.x - stageX, ship.pos.z - stageZ) > REANCHOR_M) {
         anchored = true;
-        ox = ship.pos.x;
-        oz = ship.pos.z;
+        stageX = ship.pos.x;
+        stageZ = ship.pos.z;
         heading = ship.headingRad;
         sin = Math.sin(heading);
         cos = Math.cos(heading);
@@ -151,21 +156,30 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
       for (const batch of batches) batch.count = 0;
       wing = 0;
 
-      // --- Dolphins: a pod of six off the port bow, travelling with the ship. Each one cycles
-      // swim → surface (with a breath) → swim → leap → dive, out of step with its neighbours.
+      const company = (): void => {
+        ox = ship.pos.x;
+        oz = ship.pos.z;
+      };
+      const stage = (): void => {
+        ox = stageX;
+        oz = stageZ;
+      };
+
+      // --- Dolphins: a pod of six riding off the port bow. Each one cycles swim → surface (with a
+      // breath) → swim → leap → dive, out of step with its neighbours.
+      company();
       const leapHeight = ctx.reducedMotion ? 0.55 : 1.2;
       const speed = 3.2;
       for (let i = 0; i < 6; i++) {
-        const lap = fract(time / 26 + 0.07) * 26;
-        const a = -22 + speed * lap + (i % 3) * 5.5 - i * 0.8,
-          b = -26 - (i % 2) * 5 - i * 2.2;
+        const a = 8 + 4 * Math.sin(time / 9 + i * 1.1) + (i % 3) * 4.5 - i * 0.6,
+          b = -9 - (i % 2) * 3.5 - i * 1.7;
         const top = surface(a, b, 0);
         const t = fract(time / 8 + i * 0.37) * 8;
-        if (t < 3.1) put(dolphins, a, b, top - 0.9, 0, 0, 0, 0, SWIM);
+        if (t < 3.1) put(dolphins, a, b, top - 0.46, 0, 0, 0, 0, SWIM);
         else if (t < 4.9) {
           const p = (t - 3.1) / 1.8;
           put(dolphins, a, b, top - 0.58 + 0.5 * Math.sin(Math.PI * p), 0, 0.22 * Math.cos(Math.PI * p), 0, p, SURFACE);
-        } else if (t < 5.6) put(dolphins, a, b, top - 0.7, 0, 0.1, 0, 0, SWIM);
+        } else if (t < 5.6) put(dolphins, a, b, top - 0.5, 0, 0.1, 0, 0, SWIM);
         else if (t < 6.9) {
           const p = (t - 5.6) / 1.3;
           const rise = (4 * leapHeight * (1 - 2 * p)) / (1.3 * speed);
@@ -176,22 +190,25 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
         }
       }
       // One more lying at the surface, to show the resting pose.
-      put(dolphins, 18, -14, surface(18, -14, 0) - 0.13, 0.3, 0.03, 0, time * 0.2, REST);
+      stage();
+      put(dolphins, 25, -17, surface(25, -17, 0) - 0.13, 0.3, 0.03, 0, time * 0.2, REST);
 
       // Wave samples go to the animals whose error would show first: swimmers, then birds sitting on
       // the water, then the skimming flock. On Low a raft shares its centre's sample.
-      const raftTop = surface(62, -36, 0),
-        gullTop = surface(36, -19, 0),
-        shearwaterDrop = surface(48, 42, raftTop),
-        gullDrop = surface(22, 32, gullTop);
+      const raftTop = surface(17, -14, 0),
+        gullTop = surface(29, -15, 0),
+        shearwaterDrop = surface(40, -34, raftTop),
+        gullDrop = surface(13, -16, gullTop);
       let skimTop = raftTop;
 
-      // --- Shearwaters: six shearing along a long oval that passes 25 m off the starboard beam.
+      // --- Shearwaters: six shearing along a long oval whose near side runs down the port side,
+      // over the pod, the way they work the water dolphins disturb.
+      company();
       for (let i = 0; i < 6; i++) {
         const angle = TAU * (time / 40) - i * 0.055;
-        const a = 30 + 120 * Math.cos(angle) + (i % 2) * 3,
-          b = 70 + 45 * Math.sin(angle) + (i % 3) * 2.5;
-        const turn = Math.atan2(45 * Math.cos(angle), -120 * Math.sin(angle));
+        const a = 20 + 110 * Math.cos(angle) + (i % 2) * 3,
+          b = -63 + 45 * Math.sin(angle) - (i % 3) * 2.5;
+        const turn = Math.atan2(45 * Math.cos(angle), -110 * Math.sin(angle));
         const swing = TAU * (time / 6.5) + i * 1.3;
         // With no sample left, a bird cannot see the crest ahead: it rides higher instead.
         const sampled = surface(a, b, NaN);
@@ -212,21 +229,23 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
           beating ? FLY : GLIDE,
         );
       }
-      // A raft of five on the water off the port bow.
+      // A raft of five on the water, close along the port side as the ship passes.
+      stage();
       for (let i = 0; i < 5; i++) {
-        const a = 62 + (i % 3) * 2.6 - i * 0.7,
-          b = -36 - Math.floor(i / 3) * 2.4 - i * 0.9;
+        const a = 17 + (i % 3) * 2.6 - i * 0.7,
+          b = -14 - Math.floor(i / 3) * 2.4 - i * 0.9;
         const top = i === 0 ? raftTop : surface(a, b, raftTop);
         put(shearwaters, a, b, top, 0.5 + 0.35 * Math.sin(i * 2.1 + time * 0.2), 0, 0, time * 0.25 + i * 0.3, REST);
       }
-      plunger(shearwaters, 48, 42, shearwaterDrop, 9, 0);
+      plunger(shearwaters, 40, -34, shearwaterDrop, 9, 0);
 
       // --- Gulls: five wheeling over the stern, three crossing on the wing, three on the water.
+      company();
       for (let i = 0; i < 5; i++) {
         const angle = TAU * (time / 17 + i / 5);
         const radius = 20 + (i % 3) * 5;
-        const a = -24 + radius * Math.cos(angle),
-          b = 6 + radius * Math.sin(angle);
+        const a = -12 + radius * Math.cos(angle),
+          b = -4 + radius * Math.sin(angle);
         const beating = fract(time / 7 + i * 0.41) < 0.22;
         put(
           gulls,
@@ -244,13 +263,14 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
         const lap = fract(time / 30 + i * 0.045);
         put(gulls, -150 + 350 * lap, -42 + i * 6 + 20 * lap, 7.5 + i * 1.4, 0.057, 0.03, 0, 0, FLY);
       }
+      stage();
       for (let i = 0; i < 3; i++) {
-        const a = 36 + i * 2.2,
-          b = -19 - (i % 2) * 1.8;
+        const a = 29 + i * 2.2,
+          b = -15 - (i % 2) * 1.8;
         const top = i === 0 ? gullTop : surface(a, b, gullTop);
         put(gulls, a, b, top, -0.7 + 0.5 * i + 0.2 * Math.sin(time * 0.3 + i), 0, 0, time * 0.25, REST);
       }
-      plunger(gulls, 22, 32, gullDrop, 11, 0.45);
+      plunger(gulls, 13, -16, gullDrop, 11, 0.45);
 
       // --- Far groups, no wave samples: a feeding flock of gulls, a long line of shearwaters, a
       // big raft and a second pod. They are what the animal cap sorts through.
