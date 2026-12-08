@@ -15,8 +15,8 @@
 //            shown
 //   soak     the lab under way with the fixtures while sea, hour and preset change: scene object
 //            counts and the heap after garbage collection, start against end
-// Output goes to lab-captures/wildlife-species/ (git-ignored; WILDLIFE_CAPTURE_DIR moves it). Headless Chromium renders with
-// SwiftShader: these prove looks and counts, never frame time.
+// Output goes to lab-captures/wildlife-species/ (git-ignored; WILDLIFE_CAPTURE_DIR moves it).
+// Headless Chromium renders with SwiftShader: these prove looks and counts, never frame time.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -382,25 +382,90 @@ if (mode === 'species') {
   }
   if (only('far-blow')) {
     // The second whale is posed 1.5 km to port and 2.3 km or more ahead of the stage (fixtures.ts),
-    // beyond every preset's last level: only its blow is drawn. Look where it must be while it blows.
-    const pose = await lab('pose');
-    const heading = (shore.from.headingDeg * Math.PI) / 180;
-    const where = (time) => {
-      const a = 2300 + 2.6 * (time % 400),
-        b = -1500;
-      return {
-        x: shore.from.x + a * Math.sin(heading) + b * Math.cos(heading),
-        y: 3,
-        z: shore.from.z + a * Math.cos(heading) - b * Math.sin(heading),
-      };
+    // beyond every preset's last level: only its blow is drawn, and only within 3 km (the fin
+    // whale's `blow.rangeM`), which is the first 115 s of each 400 s passage. The stage is wherever
+    // the ship was when she last got 400 m from the one before, so take her somewhere new with open
+    // water all the way to the whale's track and look where the whale must be.
+    const AHEAD_M = 2300,
+      PORT_M = 1500,
+      PASSAGE_SEC = 400,
+      IN_RANGE_SEC = 100;
+    const track = (stage, time) => {
+      const a = AHEAD_M + WHALE_MS * (time % PASSAGE_SEC),
+        sin = Math.sin((stage.headingDeg * Math.PI) / 180),
+        cos = Math.cos((stage.headingDeg * Math.PI) / 180);
+      return { x: stage.x + a * sin - PORT_M * cos, y: 3, z: stage.z + a * cos + PORT_M * sin };
     };
-    await station({ x: pose.x, z: pose.z }, pose.headingDeg, where(pose.simTimeSec), 30);
-    for (const breath of [0.32, 0.42, 0.52]) {
-      const wait = untilBreath(1, (await lab('pose')).simTimeSec, breath);
-      if (wait > 0.05) await lab('step', wait);
+    const from = await lab('pose');
+    const candidates = [];
+    for (let ring = 1; ring <= 6; ring++)
+      for (let around = 0; around < 8; around++)
+        for (let turn = 0; turn < 12; turn++) {
+          const stage = {
+            x: Math.round(from.x + ring * 1000 * Math.sin((around * Math.PI) / 4)),
+            z: Math.round(from.z + ring * 1000 * Math.cos((around * Math.PI) / 4)),
+            headingDeg: turn * 30,
+          };
+          // The nearer whale starts 260 m astern and 230 m to port. If it were left out for want of
+          // water the distant one would take its slot, and with it another surfacing time.
+          const sin = Math.sin((turn * Math.PI) / 6),
+            cos = Math.cos((turn * Math.PI) / 6);
+          const near = [-260, 800].map((a) => ({ x: stage.x + a * sin - 230 * cos, z: stage.z + a * cos + 230 * sin }));
+          candidates.push({ stage, near, ends: [track(stage, 0), track(stage, IN_RANGE_SEC)] });
+        }
+    const stage = await page.evaluate((list) => {
+      const { control } = window.__aosLab;
+      // Deep water under the ship and along the whale's track, and nothing dry on the way there.
+      const open = (a, b, deepest) => {
+        const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 50));
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          if (control.elevationAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) > deepest) return false;
+        }
+        return true;
+      };
+      for (const { stage, near, ends } of list)
+        if (
+          open(stage, stage, -20) &&
+          open(near[0], near[1], -10) &&
+          open(ends[0], ends[1], -10) &&
+          open(stage, ends[0], -2) &&
+          open(stage, ends[1], -2)
+        )
+          return stage;
+      return null;
+    }, candidates);
+    if (!stage) console.log('no open water for the distant whale within 6 km');
+    else {
+      await lab('setPose', { ...stage, speedKn: 0 });
       await lab('nextFrames', 3);
-      const target = where((await lab('pose')).simTimeSec);
-      await still(`fin-whale-far-blow-${breath}`, target, 45, { surfacing: breath, whaleDrawn: false });
+      const passage = (await lab('pose')).simTimeSec % PASSAGE_SEC;
+      // Leave room for the camera to come round (6 s) and for one whole surfacing.
+      if (passage > IN_RANGE_SEC - 30) {
+        for (let left = PASSAGE_SEC - passage + 2; left > 0; left -= 20) {
+          await lab('step', Math.min(20, left));
+          await lab('setPose', { ...stage, speedKn: 0 });
+        }
+      }
+      await station(stage, stage.headingDeg, track(stage, (await lab('pose')).simTimeSec + 12), 30);
+      for (const breath of [0.32, 0.42, 0.52]) {
+        const wait = untilBreath(1, (await lab('pose')).simTimeSec, breath);
+        if (wait > 0.05) await lab('step', wait);
+        await lab('setPose', { ...stage, speedKn: 0 });
+        await lab('nextFrames', 3);
+        const time = (await lab('pose')).simTimeSec;
+        const target = track(stage, time);
+        const drawn = (await positions())['fin-whale']?.length ?? 0;
+        await still(`fin-whale-far-blow-${breath}`, target, 45, {
+          surfacing: breath,
+          passageSec: Number((time % PASSAGE_SEC).toFixed(1)),
+          whaleDistanceM: Math.round(Math.hypot(target.x - stage.x, target.z - stage.z)),
+          whalesDrawn: drawn,
+          // The puffs are held at a least size on the lab's screen, so the long lens magnifies them.
+          lens: 'magnified',
+        });
+        if (breath === 0.42) await page.screenshot({ path: path.join(OUT, 'fin-whale-far-blow-lab-view.png') });
+      }
     }
   }
 
@@ -458,7 +523,7 @@ if (mode === 'species') {
     if (swimming.length) groups.push(['seal-swimming', swimming, 3]);
 
     for (const [name, list, margin] of groups) {
-      if (!only(name)) continue;
+      if (!only(name) && !only('shore')) continue;
       const c = centre(list);
       await station(ship, seawardDeg, c);
       // Animals that move are read again where they are now.

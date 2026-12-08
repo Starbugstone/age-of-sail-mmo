@@ -225,7 +225,7 @@ describe('wildlife system', () => {
     batch.count = 1;
     const camera = scene.activeCamera as FreeCamera;
     camera.position.set(pose[0]!, pose[1]! + 4, pose[2]! - (options.back ?? 12));
-    camera.setTarget(new Vector3(pose[0]!, pose[1]!, pose[2]!));
+    camera.setTarget(new Vector3(pose[0], pose[1], pose[2]));
     camera.computeWorldMatrix();
     const view = createWildlife(scene, {
       world: island,
