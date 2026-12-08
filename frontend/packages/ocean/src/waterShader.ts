@@ -1,3 +1,4 @@
+import { CONTACT_HULLS } from './wake';
 import { shoreDepthGLSL } from './shore';
 import { skyGLSL } from './sky';
 import { waveGLSL } from './waves';
@@ -68,8 +69,8 @@ varying vec3 breakerPhase;
 uniform vec3 sunDir,moonDir;
 uniform float day,dusk,overcast,cloudOffset,cover;
 uniform sampler2D clouds;
-uniform vec4 hullPose;
-uniform vec3 hullSize;
+uniform vec4 hullPoses[${CONTACT_HULLS}];
+uniform vec3 hullSizes[${CONTACT_HULLS}];
 void main(){
   vec2 p=surfacePos.xz;
   vec3 view=cameraPosition-surfacePos;
@@ -140,18 +141,6 @@ void main(){
     vec3 gleam=mix(vec3(.61,.76,1.),mix(vec3(1.,.98,.83),vec3(1.,.53,.145),dusk),day);
     color+=gleam*(glitter/(1.+.52*glitter))*(.45+.62*fresnel)*sunVisible;
   }
-  // The stern windows are a small area light. The reflected streak bends over passing faces.
-  if(day<.96){
-    vec2 stern=hullPose.xy-hullPose.zw*hullSize.x*.44;
-    vec2 toLamp=stern-p;
-    float range=dot(toLamp,toLamp);
-    if(range<1000.){
-      vec3 lamp=normalize(vec3(toLamp.x,3.8-surfacePos.y,toLamp.y));
-      float nh=max(0.,dot(N,normalize(view+lamp)));
-      float lobe=.07/(1.03-nh*nh);
-      color+=vec3(1.,.46,.11)*(1.-day)*lobe*lobe/(1.+range*.05);
-    }
-  }
   float swirl=longRipple.b*.60+smallRipple.b*.40;
   float broken=smoothstep(.35,.68,swirl);
   float family=field.b;
@@ -168,8 +157,41 @@ void main(){
                  *smoothstep(.1,.68,breaking)*(.06+.50*unresolved)*(.48+.52*family);
   vec2 wakeUV=(surfacePos.xz-wakeBounds.xy)*wakeBounds.zw;
   vec2 wake=vec2(0.);
-  if(all(greaterThanEqual(wakeUV,vec2(0.)))&&all(lessThanEqual(wakeUV,vec2(1.))))wake=texture2D(wakeMap,wakeUV).rg;
-  color*=1.-.19*wake.g;
+  float contact=0.;
+  if(all(greaterThanEqual(wakeUV,vec2(0.)))&&all(lessThanEqual(wakeUV,vec2(1.)))){
+    vec2 eddy=(longRipple.rg-.5)*(.85+1.6*field.b);
+    wake.r=texture2D(wakeMap,wakeUV+eddy*wakeBounds.zw).r;
+    int index=int(texelFetch(wakeMap,clamp(ivec2(wakeUV*vec2(textureSize(wakeMap,0))),ivec2(0),textureSize(wakeMap,0)-1),0).g*255.+.5)-1;
+    if(index>=0 && index<${CONTACT_HULLS}){
+      vec4 hullPose=hullPoses[index]; vec3 hullSize=hullSizes[index];
+      vec2 relative=p-hullPose.xy;
+      float along=dot(relative,hullPose.zw)/max(.1,hullSize.x);
+      float across=abs(dot(relative,vec2(hullPose.w,-hullPose.z)));
+      float v=clamp(.53-along,0.,1.);
+      float beam=hullSize.y*(.045+.52*sin(v*2.35));
+      float side=across-beam;
+      float speed=smoothstep(.15,3.8,hullSize.z);
+      float bow=1.-smoothstep(.0,.32,v);
+      float ends=smoothstep(-.55,-.42,along)*(1.-smoothstep(.48,.56,along));
+      float width=.24+.8*bow+.36*speed;
+      contact=ends*(1.-smoothstep(.04,width,abs(side+.19*(swirl-.5))))*(.18+.63*speed+.22*breaking);
+      color*=1.-.19*ends*(1.-smoothstep(.05,.4,abs(side)));
+  // The stern windows are a small area light. The reflected streak bends over passing faces.
+  if(day<.96){
+    vec2 stern=hullPose.xy-hullPose.zw*hullSize.x*.44;
+    vec2 toLamp=stern-p;
+    float range=dot(toLamp,toLamp);
+    if(range<1000.){
+      vec3 lamp=normalize(vec3(toLamp.x,3.8-surfacePos.y,toLamp.y));
+      float nh=max(0.,dot(N,normalize(view+lamp)));
+      float lobe=.07/(1.03-nh*nh);
+      color+=vec3(1.,.46,.11)*(1.-day)*lobe*lobe/(1.+range*.05);
+    }
+  }
+    }
+  }
+  color=mix(color,vec3(.11,.49,.48)*(.25+.75*day)*(1.-.3*overcast),
+            wake.r*(.30+.19*broken));
   float shorePhase=3.1*depth-surfPhase+5.*swirl;
   float collarWidth=clamp(2.+1.8*length(vec2(dFdx(seabedDepth),dFdy(seabedDepth))),2.,6.);
   float wet=smoothstep(-.12,.15,seabedDepth)*smoothstep(-.16,.14,depth)*(1.-smoothstep(.32,collarWidth,depth));
@@ -198,7 +220,7 @@ void main(){
               +spumeStrength*(.36*residue+.19*lip+.13*unresolved));
   #endif
   #endif
-  foam+=surf*(.46+.47*broken)+wake.r*churn*(.67+.40*broken);
+  foam+=contact*(.64+.47*churn)+surf*(.46+.47*broken)+wake.r*churn*(.67+.40*broken);
   vec3 spume=mix(vec3(.29,.40,.48),mix(vec3(.90,.94,.93),vec3(.96,.82,.66),dusk),day)*(1.-.24*overcast);
   color=mix(color,spume,min(.96,foam));
   float fogDistance=1.53*dist/visibility;

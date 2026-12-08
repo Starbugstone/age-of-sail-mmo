@@ -65,8 +65,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'patchContrast',
         'spumeStrength',
         'wakeBounds',
-        'hullPose',
-        'hullSize',
+        'hullPoses',
+        'hullSizes',
         'visibility',
         'surfPhase',
         'breaking',
@@ -91,8 +91,9 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   const surfaces = [material, crests.mat];
   const spray: { source: WakeSource; drops: ReturnType<typeof createParticles> }[] = [];
   material.setTexture('detailMap', detail).setTexture('clouds', optics.cloudMap).setTexture('wakeMap', wakes.texture);
-  const hullPose = { x: 0, y: 0, z: 0, w: 1 },
-    hullSize = { x: 0, y: 0, z: 0 };
+  material.onBindObservable.add(() => {
+    material.getEffect().setFloatArray4('hullPoses', wakes.poses).setFloatArray3('hullSizes', wakes.sizes);
+  });
   const region = { x: 1e8, y: 1e8, z: 1, w: 1 },
     centre = { x: 0, y: 0 };
   const zeroPhase = RawTexture.CreateRGBATexture(
@@ -255,21 +256,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
           .setFloat('waveSeconds', waveSeconds);
       assist.update(ctx, air, assistMode, quality, 1 - optics.day, w.precipitation);
 
-      const hull = wakes.tracks[0]?.source;
-      if (hull) {
-        const h = hull.headingRad(),
-          p = hull.position();
-        hullPose.x = p.x;
-        hullPose.y = p.z;
-        hullPose.z = Math.sin(h);
-        hullPose.w = Math.cos(h);
-        material.setVector4('hullPose', hullPose);
-        hullSize.x = hull.lengthM;
-        hullSize.y = hull.beamM;
-        hullSize.z = hull.speedMs();
-        material.setVector3('hullSize', hullSize);
-      }
-      wakes.agitation = w.breaking;
+      wakes.updateContacts();
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
       material
         .setVector2('windTo', wind.down)
@@ -285,7 +272,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setFloat('surfPhase', (ctx.timeSec * 1.45) % (2 * Math.PI))
         .setFloat('visibility', w.visibilityM)
         .setFloat('breaking', w.breaking);
-      const light = env.isDark ? 0.58 : 1;
+      const light = env.isDark ? 0.78 : 1;
       rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, light);
       crests.update(
         ctx,

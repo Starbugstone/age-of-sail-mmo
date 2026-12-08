@@ -55,9 +55,9 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     p=vec3(hash(id),hash(id+17.),hash(id+49.))*42.+vec3(airOffset.x,-21.*seconds,airOffset.y);
     p=eye+mod(p-eye+21.,42.)-21.;
     vec3 right=normalize(cross(normalize(eye-p),normalize(travel)));
-    p+=right*uv.x*.019+travel*uv.y*.019;
+    p+=right*uv.x*.028+travel*uv.y*.023;
     float dist=length(p-eye);
-    alpha=.28*smoothstep(2.5,6.,dist)*(1.-smoothstep(16.,21.,dist));`
+    alpha=.34*smoothstep(2.5,6.,dist)*(1.-smoothstep(16.,21.,dist));`
         : kind === 'crest'
           ? `
     // Four droplets share a world-space source; only breaking crests emit.
@@ -70,7 +70,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     p.xz+=wind*(.26*windSpeed*t+hash(id)) + vec2(wind.y,-wind.x)*(hash(id+3.)-.5)*1.6;
     p.y+=.12+(1.-t)*t*(2.+hash(id+9.)*3.);
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    p+=right*uv.x*.19+vec3(0.,uv.y*.21,0.);
+    p+=right*uv.x*.38+vec3(0.,uv.y*.32,0.);
     alpha=(1.-t*t)*smoothstep(.045,.15,ridge)*smoothstep(.4,2.,depth)*(1.-smoothstep(54.,73.,length(local)))*.68;`
           : `
     float t=fract(seconds*(1.1+.44*hash(id))+hash(id+21.));
@@ -81,8 +81,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     p.xz+=wind*(windSpeed*.34*t*t);
     p.y+=t*(1.-t)*(2.+5.*hash(id+3.))*amount+.14;
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    p+=right*uv.x*.075+vec3(0.,uv.y*.13,0.);
-    alpha=(1.-t*t)*.58;`
+    p+=right*uv.x*.18+vec3(0.,uv.y*.24,0.);
+    alpha=(1.-t*t)*.78;`
     }
     alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,amount);
     gl_Position=viewProjection*vec4(p,1.);}`,
