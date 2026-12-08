@@ -174,6 +174,10 @@ def bird(m, pose, s):
                 leg * 0.04 if standing else -leg * 0.98,
             )
         )
+        if folded and s.name == "gull":
+            # The tarsus folds forward below the belly, with the web tucked back underneath.
+            foot = hip + Vector((0, -0.68 * leg, -0.24 * leg))
+            heel = hip + Vector((0, -0.38 * leg, -0.48 * leg))
         r = s.leg_radius * L
         if s.name == "heron":
             m.weight = lambda p: (0, 0, clamp((hip - p).length / leg), 0)
@@ -264,3 +268,7 @@ def bird(m, pose, s):
     if pose in ("perch", "stand"):
         for p in m.vertices:
             p.z -= foot_centre
+    if pose == "rest" and s.name == "shag":
+        # The water cuts across the mantle. The upright neck remains clear.
+        for p in m.vertices:
+            p.y -= 0.105

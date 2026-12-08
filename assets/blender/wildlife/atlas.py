@@ -2,50 +2,50 @@
 
 import numpy as np
 
-# sRGB endpoints are dry-brush shadow and light colours, in the same daylight as the ships.
+# sRGB pigment ranges. Light and wet sky reflection are applied by the scene.
 SWATCHES = {
-    "ivory": ("bcbcaf", "efece0", "feather"),
-    "mantle": ("697783", "a2abb2", "feather"),
-    "slate": ("414c55", "6c7679", "feather"),
-    "flight": ("252a30", "424449", "primary"),
-    "white-tip": ("d1d1c5", "eeece2", "primary"),
-    "cream": ("b4a997", "e0d9c6", "feather"),
-    "shag": ("252e2e", "424a42", "feather"),
-    "bronze": ("353b33", "64634c", "feather"),
-    "quill": ("252e30", "484c43", "primary"),
+    "ivory": ("9d9c94", "cdcac1", "feather"),
+    "mantle": ("505760", "7a828b", "feather"),
+    "slate": ("353c47", "545e66", "feather"),
+    "flight": ("18181c", "38363a", "primary"),
+    "white-tip": ("b4b3ad", "d6d3c8", "primary"),
+    "cream": ("9d9a8f", "c5c1b2", "feather"),
+    "shag": ("0d1214", "1d2524", "feather"),
+    "bronze": ("131917", "303126", "feather"),
+    "quill": ("111417", "242622", "primary"),
     "buff": ("837865", "aea28a", "feather"),
-    "ochre": ("917237", "ccb369", "skin"),
-    "gape": ("a28139", "d0ac56", "skin"),
+    "ochre": ("8d6a2b", "c9a94f", "skin"),
+    "gape": ("705521", "a48a41", "skin"),
     "red": ("914833", "b45b3a", "skin"),
-    "horn": ("4a453b", "938673", "horn"),
-    "eye": ("17191a", "272727", "skin"),
-    "jade": ("567664", "90a68c", "skin"),
-    "amber": ("88794e", "baab76", "skin"),
-    "heron": ("657785", "99a5ad", "feather"),
-    "plume": ("353d47", "535b64", "primary"),
-    "dove": ("8a857a", "bdb8a8", "feather"),
-    "sepia": ("47463e", "716d5f", "feather"),
-    "leg": ("58584a", "8a8872", "skin"),
-    "dorsal": ("495c62", "73838a", "skin"),
-    "flank": ("78898d", "9aaaa8", "skin"),
-    "milk": ("acb6b0", "d1d4c6", "skin"),
-    "lip": ("3c4849", "536261", "skin"),
-    "whaleback": ("3d4c53", "53636a", "skin"),
-    "whaleside": ("657477", "8e9897", "skin"),
-    "pleat": ("a1a79d", "cbcdbd", "pleat"),
-    "fin": ("515b5c", "738181", "skin"),
-    "seal": ("625e55", "898475", "fur"),
-    "seal-light": ("a29b89", "c8c0ab", "fur"),
-    "seal-dark": ("474741", "65665b", "skin"),
-    "muzzle": ("b6ac93", "d1c6ae", "fur"),
-    "umber": ("6b5741", "988065", "fur"),
-    "goat": ("a3947b", "d3c4a7", "fur"),
-    "sock": ("524d45", "776d5c", "fur"),
-    "beard": ("b2a58e", "ddd1b9", "fur"),
-    "hoof": ("443f37", "6e6552", "horn"),
-    "ear": ("947e70", "b4a18e", "skin"),
-    "leather": ("634735", "85674a", "skin"),
-    "bell": ("857140", "b5a16b", "horn"),
+    "horn": ("322e29", "6b604e", "horn"),
+    "eye": ("0b0c0e", "18191a", "skin"),
+    "jade": ("344d3e", "61715a", "skin"),
+    "amber": ("685b38", "95865a", "skin"),
+    "heron": ("475562", "71818d", "feather"),
+    "plume": ("222832", "39424f", "primary"),
+    "dove": ("655f58", "918d80", "feather"),
+    "sepia": ("342d28", "534b40", "feather"),
+    "leg": ("444238", "6b6955", "skin"),
+    "dorsal": ("202937", "37465c", "skin"),
+    "flank": ("435062", "6c7b8b", "skin"),
+    "milk": ("849099", "b6b7b3", "skin"),
+    "lip": ("20242d", "353a45", "skin"),
+    "whaleback": ("1d252d", "364049", "skin"),
+    "whaleside": ("394449", "5c6669", "skin"),
+    "pleat": ("797b74", "a7a79a", "pleat"),
+    "fin": ("2c353f", "47515a", "skin"),
+    "seal": ("423a36", "635750", "fur"),
+    "seal-light": ("99978b", "c4c2b6", "fur"),
+    "seal-dark": ("252323", "3b3634", "skin"),
+    "muzzle": ("87837a", "aba99f", "fur"),
+    "umber": ("44392e", "655341", "fur"),
+    "goat": ("6b5b4b", "8b7861", "fur"),
+    "sock": ("39332e", "534939", "fur"),
+    "beard": ("796959", "a29279", "fur"),
+    "hoof": ("302e2a", "484139", "horn"),
+    "ear": ("685447", "8b7361", "skin"),
+    "leather": ("493527", "654b36", "skin"),
+    "bell": ("66542f", "8a7448", "horn"),
 }
 # Pixel rectangles in the shipped atlas, with an independent palette for each animal.
 BIRD_SKIN = "ivory mantle flight white-tip ochre horn eye amber lip red"
@@ -127,6 +127,10 @@ def coat(name, x, y, wash, wing):
             upper = fade(-0.17, 0.23, height)
             base = glaze(swatch(belly), back, upper)
             base = glaze(base, quill, fade(0.63, 0.91, x + 0.07 * np.cos(2 * np.pi * y)))
+            if name == "scopolis-shearwater":
+                # The vane turns around the leading edge at v=0 and the trailing edge at v=0.5.
+                trailing = fade(0.52, 0.96, -np.cos(2 * np.pi * y))
+                base = glaze(base, "flight", 0.87 * trailing)
             if name == "yellow-legged-gull":
                 base = glaze(
                     base, "ivory", 0.88 * fade(0.74, 0.97, x) * fade(0.42, 0.14, abs(height - 0.05))
@@ -146,7 +150,10 @@ def coat(name, x, y, wash, wing):
         else:
             base = glaze(swatch(belly), back, fade(0.07, 0.55, height) * (1 - fade(0.44, 0.67, x)))
             if name == "scopolis-shearwater":
-                base = glaze(base, "sepia", fade(0.53, 0.71, x) * fade(-0.42, 0.09, height))
+                # A continuous hood and mantle meet the white breast at cheek level.
+                base = glaze(
+                    swatch("ivory"), "sepia", fade(-0.25, 0.11, height + 0.12 * np.cos(7 * x))
+                )
             if name == "grey-heron":
                 base = glaze(
                     base,
@@ -185,17 +192,21 @@ def coat(name, x, y, wash, wing):
                 base, "lip", 0.27 * fade(0.59, 0.78, x) * fade(0.18, 0, abs(height - 0.05))
             )
     elif name == "monk-seal":
-        base = glaze(
-            swatch("seal-light"), "seal", fade(-0.74, -0.08, height + 0.10 * np.sin(8 * x))
-        )
-        base = glaze(base, "muzzle", fade(0.80, 0.98, x) * fade(0.61, -0.14, height))
-        grain += 0.013 * np.cos(85 * y + 7 * np.sin(10 * x))
+        # Continuous charcoal saddle over taupe sides. The ventral blaze broadens below
+        # the ribs and again at the throat, with a narrow darker waist between the two.
+        base = glaze(swatch("seal"), "seal-dark", fade(0.06, 0.64, height))
+        belly = np.exp(-(((x - 0.44) / 0.25) ** 4))
+        throat = np.exp(-(((x - 0.79) / 0.15) ** 4))
+        boundary = -0.84 + 0.57 * belly + 0.97 * throat + 0.035 * np.sin(24 * x)
+        base = glaze(base, "seal-light", fade(boundary + 0.15, boundary - 0.10, height))
+        base = glaze(base, "muzzle", fade(0.84, 0.97, x) * fade(0.37, -0.03, height))
+        grain += 0.006 * np.cos(85 * y + 7 * np.sin(10 * x))
     else:
         base = glaze(
             swatch("goat"), "umber", fade(0.12, 0.95, height + 0.30 * np.sin(9 * x + 2 * y))
         )
         base = glaze(base, "sock", 0.80 * fade(0.83, 0.99, x) * fade(0.46, -0.08, height))
-        grain += 0.031 * np.sin(123 * y + 12 * x + 3 * np.sin(8 * x))
+        grain += 0.005 * np.sin(123 * y + 12 * x + 3 * np.sin(8 * x))
     return np.clip(base + grain[:, :, None], 0, 1)
 
 
@@ -243,6 +254,9 @@ def paint(path):
             colour = a + (b - a) * np.clip(wash, 0, 1)[:, :, None]
             if patch in ("pelt", "wing"):
                 colour = coat(name, x, y, wash, patch == "wing")
+            elif name == "goat" and patch == "goat":
+                # The thigh picks up the belly pigment, grading into a dark stocking below the knee.
+                colour = glaze(colour, "sock", fade(0.39, 0.73, x + 0.045 * np.cos(2 * np.pi * y)))
             # Replicate the edge pigment through the entire seam gutter.
             colour[:8] = colour[8]
             colour[-8:] = colour[-9]

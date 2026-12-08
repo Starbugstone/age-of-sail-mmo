@@ -10,7 +10,7 @@ Astra authored the eight close meshes in Blender 5.2.0 LTS and the shared albedo
 | `mediterranean-shag.glb` | 1,496 | 290 / 96 | Forward crest, hooked bill, dark green plumage and bronze coverts. The perch has a separate S-neck and drooping wings. [Gould, The Birds of Europe](https://commons.wikimedia.org/wiki/File:GouldBirdsEuropeVBlack_Cormorant.jpg). |
 | `bottlenose-dolphin.glb` | 2,928 | 318 / 102 | Melon, short rostrum, countershading, recurved dorsal and a notched fluke. [Berridge, A Book of Whales, plate XVII](https://commons.wikimedia.org/wiki/File:A_book_of_whales_%28Plate_XVII%29_%286002557894%29.jpg). |
 | `monk-seal.glb` | 2,874 | 288 / 96 | Broad whisker pads, short foreflippers and paired webbed hind feet. In haul-out the belly flattens against the ledge. [The Monk Seal, Yale Center for British Art](https://commons.wikimedia.org/wiki/File:Anonymous_-_The_Monk_Seal-Monachus_monachus_-_B1977.14.5681_-_Yale_Center_for_British_Art.jpg). |
-| `goat.glb` | 2,932 | 318 / 92 | Small landrace, swept-back horns, split hooves, beard and a livestock bell. The Angora engraving informed the horns and beard. [Brehm, Life of Animals, 1896](https://commons.wikimedia.org/wiki/File:Brehm%27s_Life_of_animals_-_a_complete_natural_history_for_popular_home_instruction_and_for_the_use_of_schools._Mammalia_%281896%29_%2820225681100%29.jpg). |
+| `goat.glb` | 2,812 | 318 / 92 | Small landrace, swept-back horns, split hooves, beard and a livestock bell. The Angora engraving informed the horns and beard. [Brehm, Life of Animals, 1896](https://commons.wikimedia.org/wiki/File:Brehm%27s_Life_of_animals_-_a_complete_natural_history_for_popular_home_instruction_and_for_the_use_of_schools._Mammalia_%281896%29_%2820225681100%29.jpg). |
 | `grey-heron.glb` | 1,572 | 296 / 96 | Long tarsi and toes, gathered flight neck, nape streamers and spear bill. [Nozeman & Sepp, plate 289](https://commons.wikimedia.org/wiki/File:Nederlandsche_vogelen_%28KB%29_-_Ardea_cinerea_%28289pl%29.jpg). |
 | `scopolis-shearwater.glb` | 1,416 | 262 / 86 | Long bowed wing and pale underside. The Manx and sooty shearwaters in the plate informed the wing and body proportions. [Naumann, vol. XII, plate 4](https://commons.wikimedia.org/wiki/File:P_puffinus_griseus.jpg). |
 | `fin-whale.glb` | 6,368 | 318 / 102 | Long rostrum, low aft dorsal fin, throat pleats and a pale right lower jaw. [Physalus antiquorum, Common Fin-back Whale](https://commons.wikimedia.org/wiki/File:FMIB_34096_Physalus_antiquorum%2C_Gray_Common_Fin-back_Whale.jpeg). |
@@ -27,9 +27,30 @@ blender --background --factory-startup --python-exit-code 1 --python assets/blen
 
 Append `-- --species yellow-legged-gull mediterranean-shag bottlenose-dolphin` to build the first three. Append `-- --out /absolute/path` for an independent rebuild. Two clean Blender processes produced identical bytes for all eight GLBs and the PNG. The GLBs carry UV0, float animation weights, and for held poses, position and normal deltas. The named joint empties locate the shader’s pivots. The renderer binds the atlas once.
 
+### Albedo and waterline revision
+
+Astra repainted the shared atlas in Blender’s Python build using the original plate references above. The eight current GLBs and the PNG total 1,626,838 bytes. The goat uses 120 fewer triangles after joining its four thighs to the torso. Every other triangle count stayed the same.
+
+At `6cf75e2` the X mirror and an extra triangle reversal exposed the inside of the models. The loader now retains the glTF indices through that mirror. A turntable comparison held pose, atlas, material and camera fixed while switching which side of the triangles was visible. The clearest signs were the shearwater’s underside showing through the upper wing and the goat’s far legs showing through its flank. The revised pigments were judged on the external surface at unit gain. The former sheen multiplier was 0.4; each painted mesh now uses its species’ native sheen.
+
+| Species | Prior paint gain | Appearance at the same camera angle after the revision |
+| --- | ---: | --- |
+| Yellow-legged gull | 1.00 | The mantle is a cooler grey, the primary mirrors stay white, and the folded web now lies below the belly. Its deepest point moved from 4.1 to 7.1 cm below the modelled waterline. |
+| Mediterranean shag | 0.45 | Dark green-black plumage retains bronze marks on the wing. At rest the sampled trunk of the back projects 3.5 cm above the waterline, down from 14.0 cm. The neck and bill stay clear. |
+| Bottlenose dolphin | 0.55 | A cool slate back and pale grey belly replace the green-grey cast. The near eye, mouth and flipper are visible through a leap. |
+| Monk seal | 0.50 | The grey-olive flank now has a dark grey-brown saddle, taupe sides and pale patches at the throat and belly. |
+| Goat | 0.65 | The pale upper-leg plates have given way to a continuous flank. Shared vertices join each thigh to the body, fur markings are quieter and the dark stocking grades into the knee. |
+| Grey heron | 0.90 | The blue-grey mantle, dark crown and cream neck are visible from the side; the light underwing no longer shows through the flight pose from above. |
+| Scopoli’s shearwater | 0.70 | From above the light gull-like wing is now grey-brown with dark primaries and a charcoal trailing edge. From below the breast and wing lining are white. The bill is yellow-ochre. |
+| Fin whale | 0.65 | The green-grey upper roll is now dark slate, with pale ventral skin visible in profile. The dorsal fin breaks the water at the same stage of surfacing. |
+
+All eight turntable comparisons used matched view angles and poses. The lab comparisons staged each species within the close band against the same water or terrain at 13:30 on High. The eight GLBs and atlas repeated byte-for-byte in an independent Blender 5.2.0 build.
+
+**Staged loading on Intel.** Three loads of the High fixture at 840 × 540 in Windows Edge 158.0.4370.61, Intel i7-10750H/UHD Graphics, ANGLE D3D11. Each load completed all 18 steps. The first navigation in a fresh browser context peaked at 18.7 ms and totalled 112.7 ms. The two subsequent navigations peaked at 9.2 and 9.1 ms, totalling 80.3 and 80.4 ms respectively. All three named `read yellow-legged-gull` as the longest step in `inspect().wildlife.adoption`. These are elapsed times inside the adoption steps; they exclude fetch, image decode and the rest of the frame.
+
 ### Close model cost
 
-The eight GLBs and shared PNG total 1,657,219 bytes on disk. A High-preset comparison staged one of each species inside the near band at Wild Shore, with the same camera, poses, simulation times and 1280 × 720 viewport in each pass. The lab used the renderer from `cbdbe31`, an Intel Core i7-10750H with integrated UHD Graphics, and Windows Edge 158.0.4370.61 through ANGLE D3D11. WebGL timer queries enclosed each animal draw. Four interleaved blocks of 32 frames per variant gave 128 samples per variant.
+The first eight GLBs and shared PNG totalled 1,657,219 bytes on disk. A High-preset comparison staged one of each species inside the near band at Wild Shore, with the same camera, poses, simulation times and 1280 × 720 viewport in each pass. The lab used the renderer from `cbdbe31`, an Intel Core i7-10750H with integrated UHD Graphics, and Windows Edge 158.0.4370.61 through ANGLE D3D11. WebGL timer queries enclosed each animal draw. Four interleaved blocks of 32 frames per variant gave 128 samples per variant.
 
 | Eight animals | Submitted mesh triangles | Animal draws | Wildlife draws including effects | Animal GPU time, median | 95th percentile |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -48,7 +69,7 @@ Fable wired the eight models into `frontend/packages/wildlife-view/src/render/` 
 - **Near band.** A close model is drawn within 60 m of the camera on Medium and High, for every kind of animal (the coordinator's decision of 2026-12-08). Low has no near band and never asks for the files. Medium has none on land, where it draws no full mesh either. Beyond the band the procedural full and simplified meshes and the impostors are as before; the files carry the close level only.
 - **Draw calls.** A close model is one more thin-instanced batch for its species. The caps of 6, 12 and 20 and the arbitration under them are unchanged: when a scene is over its cap, the batches whose nearest animal is farthest become impostors.
 - **Impostor cards.** A loaded species' cards are painted from its close model, with the colour its vertices take from the atlas.
-- **Paint.** The atlas was painted as the animals look in full light, to the wording the contract then had. The lab's sun and sky light a surface that faces them about 2.3 times (sun 1.49, sky 0.79 at 13:30), and a modelled back is round and faces the sun squarely, where the procedural meshes' few facets tilt away. So the dark animals came out pale. `PAINT_GAIN` in `visuals.ts` shows a share of each species' paint: gull 1, heron 0.9, shearwater 0.7, fin whale 0.65, goat 0.65, dolphin 0.55, monk seal 0.5, shag 0.45. The wet-skin sheen is strongest where skin faces the sky, and a modelled back took about 2.5 times the sheen of a procedural one on the turntable; `PAINT_SHEEN` shows 0.4 of it. All are tuning defaults that belong in the atlas when it is next painted.
+- **Original paint review.** The first integration used species-specific gains and a reduced wet sheen. The [albedo and waterline revision](#albedo-and-waterline-revision) records their values, the winding correction and the subsequent repaint.
 - **Reduced motion.** The close batches take the same per-instance pose values as the others: a unit test checks the halved wing-beat rate and the 0.6 amplitude on a close model.
 
 Measured on 2026-12-08 on the development workstation (Intel i7-10750H, WSL2, Node 24.19.0) with the eight files loaded, the same way as the procedural figures under [Measurements](#measurements) and beside them. The browser is headless Chromium on SwiftShader, so nothing here is frame time.
@@ -402,15 +423,12 @@ The full-resolution height query now follows the mesh triangles. At the two phot
 - Reduced motion in the lab by eye. The unit tests check that it lowers leaps and slows wings and strides.
 - Any shore other than the lab's nearest one, and any animal posed by the motion code and not by the fixtures. The lab's scheduled wildlife did not put a shag, heron, goat, seal or whale in view during this work.
 - Sound. This slice makes none.
-- Loading the models on real hardware: the longest frame step and the frame time around it. The figures above are from Node and from SwiftShader.
+- Full frame time during staged loading. The Intel measurement above covers the named adoption steps.
 - The close models in motion. They were judged in stills and on the turntable's sheets, not in a clip.
-- The close models of the shag, heron, seal, goat and whale in the lab. No station used here brings one within 60 m of the camera.
+- A scheduled shore encounter or whale within 60 m of the deck camera. The albedo comparison staged each species close to the camera.
 - The close models at dawn, and on Medium by eye.
 
 ## Open points for other owners
 
 - **Perched shags take motion's height as the rock.** The renderer does not ask the terrain again for a perched bird. It lifts the perched pose so that its lowest point is at that height.
 - **Wind for the blow.** The lab gives the renderer no wind, so a whale's blow rises straight.
-- **The atlas is painted for full light.** Repainting the dark animals as albedo lets `PAINT_GAIN` go back to 1 for every species and `PAINT_SHEEN` be judged again.
-- **Monk seal and shearwater paint.** The seal needs a dark grey-brown back and a pale throat. The shearwater needs brown upperparts, darker than a gull's.
-- **Poses in three files.** The gull's feet at rest on the water, the height the floating shag rides at, and the goat's upper-leg plates.
