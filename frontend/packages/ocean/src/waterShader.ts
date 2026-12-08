@@ -1,6 +1,6 @@
 import { CONTACT_HULLS } from './wake';
 import { shoreDepthGLSL } from './shore';
-import { skyGLSL } from './sky';
+import { horizonGLSL } from './sky';
 import { waveGLSL } from './waves';
 
 export const waterVertex = `precision highp float;
@@ -18,8 +18,7 @@ uniform vec3 cameraPosition;
 uniform vec4 shoreBounds;
 uniform sampler2D shoreMap;
 ${waveGLSL}
-#define REFLECTION
-${skyGLSL}
+${horizonGLSL}
 ${shoreDepthGLSL}
 
 void main(){
@@ -137,7 +136,7 @@ void main(){
   vec2 grad=fwidth(N.xz);
   float aa=min(.004,.075*dot(grad,grad));
   if(overcast<.93){
-    vec3 disc=vec3(sun.xz,max(sun.y,.11));
+    vec3 disc=vec3(sun.x,max(sun.y,.11),sun.z);
     vec3 halfVector=normalize(view+disc);
     float nh=max(dot(N,halfVector),0.);
     float a2=.004+.005*windStrength+.008*gustMask+.019*smoothstep(60.,1400.,dist)+aa;
@@ -194,10 +193,14 @@ void main(){
   }
   color=mix(color,vec3(.11,.49,.48)*(.25+.75*day)*(1.-.3*overcast),
             wake.r*(.30+.19*broken));
-  float shorePhase=3.1*depth-surfPhase+5.*swirl;
-  float collarWidth=clamp(2.+1.8*length(vec2(dFdx(seabedDepth),dFdy(seabedDepth))),2.,6.);
-  float wet=smoothstep(-.12,.15,seabedDepth)*smoothstep(-.16,.14,depth)*(1.-smoothstep(.32,collarWidth,depth));
-  float surf=wet*(1.-smoothstep(80.,400.,dist))*(.67+.29*cos(shorePhase)*(1.-smoothstep(.6,2.8,fwidth(shorePhase))));
+  float depthFootprint=fwidth(depth);
+  float surf=0.;
+  if(dist<400. && depth<6. && seabedDepth>-.12){
+    float shorePhase=3.1*depth-surfPhase+5.*swirl;
+    float collarWidth=clamp(2.+1.8*depthFootprint,2.,6.);
+    float wet=smoothstep(-.12,.15,seabedDepth)*smoothstep(-.16,.14,depth)*(1.-smoothstep(.32,collarWidth,depth));
+    surf=wet*(1.-smoothstep(80.,400.,dist))*(.67+.29*cos(shorePhase)*(1.-smoothstep(.6,2.8,3.1*depthFootprint)));
+  }
   float foam=lip*(.29+.70*broken)+whitecaps;
   float churn=.42+.55*broken;
   #ifndef WATER_LOW

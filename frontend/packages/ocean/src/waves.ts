@@ -32,24 +32,28 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
   float shoreBreak=0., missingVariance=0.; vec2 history=vec2(0.);
-  vec4 phases[3],gx[3],gz[3];
-  phaseGroup(p,0,phases[0],gx[0],gz[0]);
+  vec4 phases,gx,gz;
+  phaseGroup(p,0,phases,gx,gz);
   float gain=clamp(pow(8./max(.5,depth),.25),1.,1.7);
   float breaker=min(gain,.33*max(0.,depth)/max(.00001,amplitudeSum));
   float lost=1.-breaker/gain;
   for (int i=0; i<${WAVE_COUNT}; ++i) {
     vec4 k=waveK[i]; vec3 a=waveA[i];
-    float k0=length(k.xy);
+    float k0=k.z*k.z/${definition.gravityMs2};
     vec2 gradient=k.xy;
-    if(i<4) gradient+=vec2(gx[0][i],gz[0][i]);
-    float localK=length(gradient);
-    float scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
+    float localK=k0,scale=min(breaker,slopeHeadroom);
+    if(i<4){
+      gradient+=vec2(gx[i],gz[i]);
+      localK=length(gradient);
+      scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
+    }
     // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
     float resolved=1.-smoothstep(.82,2.25,localK*spacing);
     float slope=a.x*scale*localK;
     missingVariance+=.5*slope*slope*(1.-resolved*resolved);
+    if(resolved<=0.)continue;
     a*=scale*resolved;
-    float theta=(i<4?phases[0][i%4]:0.)+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
+    float theta=(i<4?phases[i%4]:0.)+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
     float y=s, tangent=c;
     if(i>=4){
       y=${normalise}*(s+${peak}*(s*s-.5)-${lean}*s*c);
@@ -236,6 +240,7 @@ export class Spectrum implements WaveSampler {
           const u = Math.min(1, Math.max(0, (Math.sqrt(k2) * spacing - 0.82) / 1.43));
           scale *= 1 - u * u * (3 - 2 * u);
         }
+        if (scale === 0) continue;
         const theta = this.phases[i]! + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;
         const cos = Math.cos(theta),
           sin = Math.sin(theta);
