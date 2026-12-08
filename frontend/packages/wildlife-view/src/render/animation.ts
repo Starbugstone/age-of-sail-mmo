@@ -72,14 +72,43 @@ const SWIMMER_NORMAL = `
   normalUpdated=normalize(vec3(normalUpdated.x,normalUpdated.y,normalUpdated.z-wildTurn*normalUpdated.y));
 `;
 const IMPOSTOR = `
-  float reach=distance(world3.xyz,wildEye.xyz);
-  float pixels=length(world0.xyz)/(reach*wildView.x);
+  // Babylon also compiles a variant without instances when it checks a mesh for readiness.
+  #ifdef INSTANCES
+    float reach=distance(world3.xyz,wildEye.xyz);
+    float pixels=length(world0.xyz)/(reach*wildView.x);
+  #else
+    float reach=distance(world[3].xyz,wildEye.xyz);
+    float pixels=length(world[0].xyz)/(reach*wildView.x);
+  #endif
   // Never smaller than a couple of pixels: a distant bird is a speck, not a flicker.
   positionUpdated*=max(1.,wildView.w/pixels);
   positionUpdated.y+=abs(positionUpdated.x)*sin(wildPose.x);
   positionUpdated.x*=cos(wildPose.x);
   vWildUV=(vec2(mod(wildPose.y,wildView.y),floor(wildPose.y/wildView.y))+wildAnim.xy)/wildView.yz;
   vWildCut=mix(.1,.5,clamp(pixels/20.,0.,1.));
+`;
+
+/**
+ * Lighting notes. The scene has no tone mapping and StandardMaterial clamps the summed light at 1
+ * before the surface colour, so model colours are written as they look in full light.
+ *
+ * The sky light gives anything facing down only its dark ground colour, which suits a hull over its
+ * own shadow and not an animal over open water: feathers pass light and the sea throws it back up.
+ * Lifting the normal for lighting (left unnormalised on purpose) lets sun and sky wrap underneath,
+ * so a white underwing reads about half as bright as the back instead of a fifth.
+ */
+const FILL = 'vec3 wildN=normalW;normalW=vec3(normalW.x,normalW.y*.45+.55,normalW.z);';
+/**
+ * Wet skin mirrors the sky: brightest at grazing angles and along the back. The haze colour stands
+ * in for the sky, so the sheen follows the hour and the weather. Babylon's own specular term is not
+ * used: it would read the lifted normal above.
+ */
+const SHEEN = `
+  #ifdef FOG
+    float wildRim=1.-max(dot(wildN,viewDirectionW),0.);
+    float wildSky=max(wildN.y,0.);
+    color.rgb+=wildEye.w*(.8*wildRim*wildRim*wildRim*(.4+.6*wildSky)+.3*wildSky*wildSky*wildSky*wildSky)*vFogColor;
+  #endif
 `;
 
 export class WildlifeMotionPlugin extends MaterialPluginBase {
@@ -91,6 +120,8 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
   atlasColumns = 1;
   atlasRows = 1;
   minPixels = 2.2;
+  /** How strongly wet skin mirrors the sky; 0 for feathers. */
+  sheen = 0;
 
   constructor(
     material: StandardMaterial,
@@ -132,6 +163,7 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
         { name: 'wildView', size: 4, type: 'vec4' },
       ],
       vertex: 'uniform vec4 wildShape; uniform vec4 wildMotion; uniform vec4 wildEye; uniform vec4 wildView;',
+      fragment: 'uniform vec4 wildEye;',
     };
   }
 
@@ -139,32 +171,41 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
     const { shape, motion } = this.params;
     buffer.updateFloat4('wildShape', shape[0], shape[1], shape[2], shape[3]);
     buffer.updateFloat4('wildMotion', motion[0], motion[1], motion[2], motion[3]);
-    buffer.updateFloat4('wildEye', this.eyeX, this.eyeY, this.eyeZ, 0);
+    buffer.updateFloat4('wildEye', this.eyeX, this.eyeY, this.eyeZ, this.sheen);
     buffer.updateFloat4('wildView', this.pixelAngle, this.atlasColumns, this.atlasRows, this.minPixels);
     if (this.atlas) buffer.setTexture('wildAtlas', this.atlas);
   }
 
   override getCustomCode(stage: string): Record<string, string> {
-    const c = this.motionClass;
+    // Babylon first asks from the base constructor, before this class's fields exist, only to learn
+    // which points to patch. Every class therefore names the same points and leaves unused ones empty.
+    const c = this.motionClass as MotionClass | undefined;
+    const card = c === 'impostor';
     if (stage === 'vertex')
       return {
         CUSTOM_VERTEX_DEFINITIONS: `
           attribute vec4 ${ANIM_KIND}; attribute vec4 ${POSE_KIND};
           ${c === 'bird' ? `attribute vec3 ${REST_KIND};` : ''}
-          ${c === 'impostor' ? 'varying vec2 vWildUV; varying float vWildCut;' : 'float wildTurn;'}`,
+          ${card ? 'varying vec2 vWildUV; varying float vWildCut;' : 'float wildTurn;'}`,
         CUSTOM_VERTEX_UPDATE_POSITION: c === 'bird' ? BIRD : c === 'swimmer' ? SWIMMER : IMPOSTOR,
-        ...(c === 'impostor' ? {} : { CUSTOM_VERTEX_UPDATE_NORMAL: c === 'bird' ? BIRD_NORMAL : SWIMMER_NORMAL }),
+        CUSTOM_VERTEX_UPDATE_NORMAL: card ? '' : c === 'bird' ? BIRD_NORMAL : SWIMMER_NORMAL,
       };
-    if (stage !== 'fragment' || c !== 'impostor') return {};
+    if (stage !== 'fragment') return {};
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: 'uniform sampler2D wildAtlas; varying vec2 vWildUV; varying float vWildCut;',
+      CUSTOM_FRAGMENT_DEFINITIONS: card
+        ? 'uniform sampler2D wildAtlas; varying vec2 vWildUV; varying float vWildCut;'
+        : '',
       // A card has no useful normal of its own: light it from above and from the viewer's side.
-      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: card
+        ? `
         vec4 paint=texture2D(wildAtlas,vWildUV);
         if(paint.a<vWildCut) discard;
         baseColor.rgb=paint.rgb;
         normalW=normalize(vec3(0.,.75,0.)+.65*viewDirectionW);
-      `,
+      `
+        : '',
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: card ? '' : FILL,
+      CUSTOM_FRAGMENT_BEFORE_FOG: c === 'swimmer' ? SHEEN : '',
     };
   }
 }

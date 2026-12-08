@@ -17,8 +17,9 @@ import { POSE_STATES, POSE_STRIDE, createPoseBatch, type PoseBatch, type PoseSta
 import { SampleBudget } from './budget';
 import { WildlifeRenderer } from './renderer';
 
-/** Metres between neighbours on the sheet. */
+/** Metres between neighbours on the sheet, and between one species' row and the next. */
 const SPACING_M = 3.2;
+const ROW_M = 80;
 
 const BIRD_STATES: readonly PoseState[] = ['glide', 'fly', 'fly', 'plunge', 'rest'];
 const SWIMMER_STATES: readonly PoseState[] = ['swim', 'surface', 'leap', 'dive', 'rest'];
@@ -36,6 +37,8 @@ export interface TurntableView {
   readonly quality?: QualityPreset;
   /** Look at one column instead of the middle of the row. */
   readonly column?: number;
+  /** Aim at the waterline instead of flying height. */
+  readonly low?: boolean;
 }
 
 export function createTurntable(canvas: HTMLCanvasElement) {
@@ -95,16 +98,7 @@ export function createTurntable(canvas: HTMLCanvasElement) {
           pitch = -0.5 * (1 - progress);
         } else if (state === 'fly' && column === 2) roll = 0.5;
         batch.data.set(
-          [
-            column * SPACING_M,
-            y,
-            row * SPACING_M * 1.5,
-            Math.PI / 2,
-            pitch,
-            roll,
-            progress,
-            POSE_STATES.indexOf(state),
-          ],
+          [column * SPACING_M, y, row * ROW_M, Math.PI / 2, pitch, roll, progress, POSE_STATES.indexOf(state)],
           column * POSE_STRIDE,
         );
       });
@@ -112,24 +106,30 @@ export function createTurntable(canvas: HTMLCanvasElement) {
   }
 
   return {
+    scene,
     species: renderer.species.map((s) => s.id),
     /** Renders one frame of the sheet from `view` and returns what the renderer drew. */
-    shot(view: TurntableView) {
+    async shot(view: TurntableView) {
       renderer.setQuality(view.quality ?? 'high');
       pose(view.timeSec);
       const column = view.column ?? (BIRD_STATES.length - 1) / 2;
       const swimmer = renderer.species[view.row]?.kind === 'swimmer';
-      camera.target.set(column * SPACING_M, swimmer ? 0.2 : 1.6, view.row * SPACING_M * 1.5);
+      camera.target.set(column * SPACING_M, swimmer || view.low ? 0.15 : 2.2, view.row * ROW_M);
       // The row runs east and the animals face east, so a camera to the south sees them in profile.
       // ArcRotate: alpha -90° is south of the target; beta is measured from straight up.
       camera.alpha = ((view.aroundDeg - 90) * Math.PI) / 180;
       camera.beta = ((90 - view.aboveDeg) * Math.PI) / 180;
       camera.radius = view.distanceM;
-      camera.computeWorldMatrix();
+      // Place the camera now: the renderer picks levels of detail from where it stands.
+      camera.getViewMatrix(true);
       focus.copyFrom(camera.target);
       const ctx: FrameContext = { dtSec: 1 / 30, timeSec: view.timeSec, camera, focus };
       samples.begin(64);
       renderer.draw(ctx, batches, samples, () => 0);
+      // Shaders compile asynchronously and a mesh is skipped until its own is ready.
+      scene.render();
+      // A shader that fails to compile never becomes ready; its error is on the console.
+      await Promise.race([scene.whenReadyAsync(), new Promise((done) => setTimeout(done, 20_000))]);
       scene.render();
       return { ...renderer.stats };
     },

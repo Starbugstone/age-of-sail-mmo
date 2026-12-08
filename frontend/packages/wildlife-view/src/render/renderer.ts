@@ -153,9 +153,8 @@ export class WildlifeRenderer {
     this.species.forEach((visual, s) => {
       this.index.set(visual.id, s);
       const material = new StandardMaterial(`wildlife ${visual.id}`, scene);
-      material.specularColor = new Color3(visual.sheen, visual.sheen, visual.sheen * 1.05);
-      material.specularPower = 56;
-      new WildlifeMotionPlugin(material, visual.kind, visual.params);
+      material.specularColor = Color3.Black();
+      new WildlifeMotionPlugin(material, visual.kind, visual.params).sheen = visual.sheen;
       this.materials.push(material);
       visual.lods.forEach((model, level) => {
         const mesh = modelMesh(scene, `wildlife ${visual.id} ${level}`, model, visual.kind === 'bird');

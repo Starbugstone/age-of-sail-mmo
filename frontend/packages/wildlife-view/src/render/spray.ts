@@ -64,8 +64,8 @@ export class SprayPool {
           vec3 p=b.xyz; float size;
           if(f.z<.5){
             // Thrown water: out along a ring, up on a ballistic arc, gone as it falls back.
-            float out=f.x*(.25+.75*hash(seed+7.))*q;
-            p.xz+=vec2(sin(turn),cos(turn))*out;
+            float reach=f.x*(.25+.75*hash(seed+7.))*q;
+            p.xz+=vec2(sin(turn),cos(turn))*reach;
             p.y+=f.y*(.35+.65*hash(seed+13.))*4.*q*(1.-q)+.04;
             size=f.x*mix(.10,.24,hash(seed+3.))*(.6+.6*q);
             alpha=(1.-q*q)*.72;

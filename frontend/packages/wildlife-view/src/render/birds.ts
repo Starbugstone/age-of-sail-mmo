@@ -37,6 +37,8 @@ export interface BirdLod {
   /** Which sections and wing stations this level keeps. */
   readonly sections: readonly number[];
   readonly stations: readonly number[];
+  /** Points across the wing, 0 at the leading edge to 1 at the trailing edge. */
+  readonly chords: readonly number[];
 }
 
 export function buildBird(spec: BirdSpec, lod: BirdLod): ModelData {
@@ -48,17 +50,16 @@ export function buildBird(spec: BirdSpec, lod: BirdLod): ModelData {
   const root = stations[0]!,
     tip = stations[stations.length - 1]!;
   const wristX = spec.stations[spec.wrist]!.x;
-  const chordAt = [0, 0.45, 1];
   for (const side of [-1, 1]) {
     for (const top of [true, false]) {
       const rows: number[][] = [];
       for (const st of stations) {
         const u = (st.x - root.x) / (tip.x - root.x);
         const row: number[] = [];
-        for (let k = 0; k < 3; k++) {
-          const chord = chordAt[k]!;
+        for (const chord of lod.chords) {
           const z = st.z + st.chord * (0.3 - chord);
-          const arch = k === 1 ? st.camber * (top ? 1 : 0.35) : 0;
+          // Thickest a third of the way back, like any wing.
+          const arch = st.camber * (top ? 1 : 0.35) * Math.sin(Math.PI * Math.sqrt(chord)) ** 1.5;
           // Folded: the wing lies along the flank, leading edge low, primaries crossing over the tail.
           const fz = mix(root.z + 0.02, spec.foldedTipZ, u) + (0.3 - chord) * st.chord * 0.25;
           const flank = sectionAt(spec.sections, Math.max(fz, spec.sections[spec.sections.length - 1]!.z));
@@ -79,7 +80,7 @@ export function buildBird(spec: BirdSpec, lod: BirdLod): ModelData {
         rows.push(row);
       }
       for (let i = 0; i + 1 < rows.length; i++)
-        for (let k = 0; k < 2; k++)
+        for (let k = 0; k + 1 < lod.chords.length; k++)
           b.quad(rows[i]![k]!, rows[i]![k + 1]!, rows[i + 1]![k + 1]!, rows[i + 1]![k]!, 0, top ? 1 : -1, 0);
     }
   }
@@ -182,15 +183,15 @@ export const SHEARWATER: BirdSpec = {
   underwing(u, chord) {
     // White lining framed by a dark trailing edge and tip.
     const frame = Math.max(
-      smooth(0.8, 0.95, u + 0.06 * chord),
-      smooth(0.72, 0.95, chord),
-      0.5 * smooth(0.12, 0, chord),
+      smooth(0.82, 0.96, u + 0.05 * chord),
+      0.85 * smooth(0.85, 1, chord),
+      0.3 * smooth(0.1, 0, chord),
     );
     return mixRgb(SHEAR_WHITE, [0.27, 0.25, 0.23], frame);
   },
 };
 
 export const BIRD_LODS: readonly [BirdLod, BirdLod] = [
-  { sides: 8, sections: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], stations: [0, 1, 2, 3, 4, 5] },
-  { sides: 4, sections: [0, 2, 4, 6, 8, 9], stations: [0, 2, 4, 5] },
+  { sides: 8, sections: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], stations: [0, 1, 2, 3, 4, 5], chords: [0, 0.4, 0.8, 1] },
+  { sides: 4, sections: [0, 2, 4, 6, 8, 9], stations: [0, 2, 4, 5], chords: [0, 0.45, 1] },
 ];
