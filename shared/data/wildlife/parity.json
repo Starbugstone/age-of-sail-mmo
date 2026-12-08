@@ -179,5 +179,21 @@
       },
       "events": []
     }
+  ],
+  "thresholds": [
+    {
+      "key": "lab-region/3/52817/cell/7/3/1",
+      "roll": 3012,
+      "utc": 2365,
+      "threshold": 3012,
+      "accepted": false
+    },
+    {
+      "key": "lab-region/3/52817/cell/7/3/1",
+      "roll": 3012,
+      "utc": 2365,
+      "threshold": 3013,
+      "accepted": true
+    }
   ]
 }
