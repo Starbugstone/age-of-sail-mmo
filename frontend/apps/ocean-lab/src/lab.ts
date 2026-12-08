@@ -306,7 +306,7 @@ export async function startLab(
     sampler: ocean.sampler,
     world: world.query,
     quality: state.quality,
-    ship: () => sim.current(),
+    ship: () => wakeMotion,
     environment: () => state.environment,
   });
   const frameWaiters: Array<{ remaining: number; resolve: () => void }> = [];
@@ -560,6 +560,7 @@ export async function startLab(
           seaState: next.seaState,
         };
       }
+      wildlife.environmentChanged(next, timeSec);
       environment.setEnvironment(next, state.sim.paused);
       ocean.setEnvironment(next);
       state.environment = next;
