@@ -35,6 +35,12 @@ A review of the capture sheets against the concept art fixed these points. They 
 - **Canvas shows the wind strength:** nearly flat at 2 kn, about three quarters of full camber at 12 kn on a reach.
 - **The close chase view keeps the stern and waterline above the helm controls.**
 
+### Breaking seas and the storm horizon
+
+In the December wave pass, the lab keeps long swell visible under a crossing wind sea. Look for individual spilling shoulders with clear water between them. The fresh lip catches light, then breaks into smaller bubbles and downwind streaks on the darker face behind it. In a calm, the same surface shows sky colour and small wind ripples. At strategic zoom, the shorter bands fade as their crests become too small for the mesh. The paired stills use the same clock, ship pose, wind and three zoom settings. [Calm](provenance/captures/waves-calm.webp) · [Breeze](provenance/captures/waves-breeze.webp) · [Rough](provenance/captures/waves-rough.webp) · [Storm](provenance/captures/waves-storm.webp)
+
+The pale silhouette in the previous storm capture came from coastal terrain. Even after fog washed out the slopes, their geometry still covered the low clouds. The very last part of the terrain's visibility now dissolves, and the sky, distant water and fog share a dark rain colour. Nearby coasts remain readable as the ship closes on them.
+
 ### Reference touchstones (inspiration only)
 
 - Sea of Thieves: expressive ocean, sky, weather and sense of ship motion, but less exaggerated/cartoonish.
@@ -47,7 +53,7 @@ Use these as high-level design references, not instructions to reproduce distinc
 
 ## 2. Ocean visual architecture
 
-Start with WebGL 2-compatible Gerstner waves (a small spectrum of directional long swells plus shorter wind-driven waves), not a full fluid simulation. A custom shader or Babylon water-material experiment can bootstrap the lab. Prefer a camera-centred tiled/LOD ocean surface extending to the horizon, stable world-coordinate phase, seam-free mesh transitions and depth-aware shoreline/waterline treatment. Keep sky and sea lighting coherent: Fresnel response, roughness, sun glint, reflection/environment colour, distance fog, shallow-water colour transition, contact foam and readable silhouettes. Use normal maps/procedural small ripples to provide high-frequency detail without dense geometry. Whitecaps track steepness/sea state. Bow foam and stern wake react to speed, heading and sea state; wakes should trail the ship, persist/fade naturally and not slide with the camera. Add spray sparingly. Do not render reflections of every object at full resolution every frame.
+Start with WebGL 2-compatible Gerstner waves (a small spectrum of directional long swells plus shorter wind-driven waves), not a full fluid simulation. A custom shader or Babylon water-material experiment can bootstrap the lab. Prefer a hull-centred LOD ocean surface extending to the horizon, stable world-coordinate phase, seam-free mesh transitions and depth-aware shoreline/waterline treatment. Keep sky and sea lighting coherent: Fresnel response, roughness, sun glint, reflection/environment colour, distance fog, shallow-water colour transition, contact foam and readable silhouettes. Use normal maps/procedural small ripples to provide high-frequency detail without dense geometry. Whitecaps track steepness/sea state. Bow foam and stern wake react to speed, heading and sea state; wakes should trail the ship, persist/fade naturally and not slide with the camera. Add spray sparingly. Do not render reflections of every object at full resolution every frame.
 
 Layered design:
 1. Sky, cloud cover, sun/moon, atmosphere and reflections.

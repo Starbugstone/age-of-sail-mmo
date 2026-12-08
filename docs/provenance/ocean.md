@@ -6,6 +6,7 @@ The cloud and water artwork was created for this project by the ocean implementa
 | --- | --- | --- |
 | `frontend/packages/ocean/art/cloud-light.webp` | `bake.py` in the same directory traces a seeded 3D density field and two light paths with NumPy, SciPy and Numba. Pillow writes the lossless WebP. | The three channels store opacity and premultiplied low-sun and overhead illumination across a hemisphere. Sky and water sample the same cloud deck. |
 | `frontend/packages/ocean/art/water-detail.png` | The same script filters independent periodic noise fields in frequency space using a fixed seed. | Two slope channels break up capillary highlights. The third channel varies crest and wake foam. |
+| `frontend/packages/ocean/art/foam.webp` | Original project texture. `bake_foam.py` uses seeded, periodic nearest-neighbour cells and filtered noise to generate two bubble scales and a sheet-coverage channel. | Mipmapped breakup of spilling whitecaps and their residue. |
 | Ocean, sun, moon, stars, rain, spray and wake | Original geometry and shaders in `frontend/packages/ocean/src`. | Animated locally from lab time and region settings. |
 
 ## Wave and weather coordinates
@@ -26,7 +27,7 @@ For a future region subscriber, accept ordered `RegionalWeatherSnapshot` revisio
 
 One opaque water draw and one sky draw share the main framebuffer. On Medium and High, wet weather adds one rain draw, each moving ship can add a bow spray draw, and breaking crests in a strong breeze can add one shared spray draw. Reduced motion suppresses airborne particles. The wake is a 256-square single-channel texture, updated at most ten times per simulated second during steady pursuit. Each source retains at most 76 stern samples. There are no auxiliary render targets, planar reflection passes or runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V.
 
-The package's WebGL probe compares actual displaced vertex positions and analytic normals from the production wave function against inverse CPU queries. It covers four sea states, 144 phased samples up to 1,000,000 seconds including a clock-rebase boundary, both coordinate signs, a synthetic float shore and a context-loss/restore cycle. The tolerance is 4 mm of height and 0.003 Euclidean normal error. Triangle interpolation, far-field geometric attenuation and cosmetic ripple normals are outside that analytic tolerance.
+The package's WebGL probe compares actual displaced vertex positions and analytic normals from the production wave function against inverse CPU queries. It covers four sea states, 216 phased samples up to 1,000,000 seconds including a clock-rebase boundary, both coordinate signs, points on either side of the atlas edge, a synthetic float shore and a context-loss/restore cycle. The tolerance is 4 mm of height and 0.003 Euclidean normal error. Across those samples, maximum height error was 0.39 mm on Intel UHD/D3D11 and 0.25 mm on SwiftShader. The probe also checks the actual hull-centred water draw at close and far zoom on each quality preset. Triangle interpolation, far-field geometric attenuation and cosmetic ripple normals are outside that analytic tolerance.
 
 Run the probe from the repository root with the skill's lab running:
 
@@ -79,3 +80,34 @@ A final review compared every capture sheet with its concept image and tuned mat
 | Phone chart at Fit region | Place names no longer share a line | [chart](captures/polish-chart-phone.webp) |
 
 Still short of the concept art, by eye: storm wave faces are regular and sharp-crested (the Gerstner set, shared with buoyancy, was left alone); sails have no seam or shadow detail at close range; night has no lantern or town reflections on the water; clouds are a single painted layer. Colour and foam were judged in SwiftShader only and need a look on the reference GPUs.
+
+## Storm horizon diagnosis
+
+The distant sierras were disabled at the storm's 1,500 m visibility. Hiding the ocean draw left the grey ridge visible. Hiding just the coastal terrain draw removed it. In a 960 × 540 capture, 21,475 pixels in the top 125 rows changed by at least 8 of 255 RGB levels on average when the coast was hidden. Across those pixels, hiding the coast changed the baseline by 33.2 levels on average, and the finished image by less than 0.01. [Matched horizon isolation](captures/waves-horizon.webp)
+
+## Wave pass GPU measurements
+
+The production WebGL 2 lab was measured at the same paused storm pose for each build. The scene used 40 kn wind from 315°, 15:00, clock 100 s, medium zoom (0.42) and a 1280 × 720 CSS viewport at DPR 1. Low rendered 853 × 480. Medium and High rendered 1280 × 720. The workstation ran Windows build 26300, Edge 158.0.4370.61, Intel Core i7-10750H and Intel UHD Graphics through ANGLE D3D11.
+
+Each row adds the named feature group to the preceding build. The table gives **GPU milliseconds for one water draw**. A WebGL disjoint timer query sampled every fourth draw. Three rounds per build and preset alternated forward, reverse and forward build order. Each run warmed up for at least 220 drawn frames and measured 480 frames. The figures are medians of the three run medians.
+
+| Cumulative production build | Low | Medium | High |
+| --- | ---: | ---: | ---: |
+| Baseline (`782bd5c`) | 1.92 | 3.07 | 4.24 |
+| Shared dark rain haze, storm deck and coastal visibility | 1.72 | 3.12 | 4.23 |
+| Crossing wind-sea bands, directional energy and bounded choppiness | 1.71 | 3.12 | 4.22 |
+| Hull-centred grid, per-band distance filtering and crest Jacobian | 2.03 | 4.00 | 5.48 |
+| Wind-oriented ripples, trough colour, crest transmission, sky reflection and filtered glitter | 2.06 | 4.24 | 6.59 |
+| Breaking lips, one-second residue, porous foam and downwind streaks | **2.66** | **4.50** | **7.21** |
+
+The completed water draw added 0.74, 1.43 and 2.97 ms respectively in this pose. The three Low baseline medians ranged from 1.46 to 2.17 ms and the completed Low medians ranged from 2.10 to 2.95 ms. Differences of a few hundredths of a millisecond are below the resolution of this comparison. The water timer excludes terrain and sky draws. The lab's `frameStats()` also recorded the render-loop intervals for the complete scene.
+
+| Preset | Baseline frame p50 / p95 (ms) | Completed frame p50 / p95 (ms) |
+| --- | ---: | ---: |
+| Low | 6.9 / 7.4 | 6.9 / 7.2 |
+| Medium | 7.0 / 8.4 | 7.4 / 9.6 |
+| High | 7.7 / 9.8 | 10.4 / 12.4 |
+
+These measurements cover the fixed camera and hardware above. The full ten-minute sailing profile, other browsers, mobile GPUs and the second reference workstation remain unmeasured. The paired stills show clock 100 s on High, at zooms 0.05, 0.42 and 0.80, with chart ink and HUD hidden. [Calm](captures/waves-calm.webp) · [Breeze](captures/waves-breeze.webp) · [Rough](captures/waves-rough.webp) · [Storm](captures/waves-storm.webp)
+
+The 1280 × 720 storm film uses 120 fixed steps of 1/30 s and H.264 encoding. A second render on the same Intel driver reproduced all 120 source frames byte for byte.
