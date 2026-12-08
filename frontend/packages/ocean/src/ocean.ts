@@ -273,7 +273,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
           .setFloat('slopeHeadroom', waves.slopeHeadroom)
           .setFloat('amplitudeSum', waves.amplitudeSum)
           .setFloat('waveSeconds', waveSeconds);
-      assist.update(ctx, air, assistMode, quality, 1 - optics.day, w.precipitation);
+      assist.update(ctx, air, assistMode, quality, 1 - optics.day, w);
 
       const skyAngle = ((ctx.timeSec * 0.000035) % 1) * Math.PI * 2;
       turn.x = Math.cos(skyAngle);

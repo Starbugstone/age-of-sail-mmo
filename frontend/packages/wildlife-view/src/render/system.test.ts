@@ -1,0 +1,414 @@
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Scene } from '@babylonjs/core/scene';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { FrameContext, QualityPreset, WaveSampler, WildlifeEvent } from '@aos/contracts';
+import { createWildlife, type WildlifeMotion, type WildlifeView } from '../index';
+import { POSE_STATES, POSE_STRIDE, createPoseBatch } from '../pose';
+import { WILDLIFE_BUDGETS } from './budget';
+import { createFixtureMotion } from './fixtures';
+
+const PRESETS: QualityPreset[] = ['low', 'medium', 'high'];
+/** A moving sea with a known answer: 1.2 m swell and a short chop. */
+const sea: WaveSampler = {
+  heightAt: (x, z, t) => 1.2 * Math.sin(0.05 * x + 0.6 * t) + 0.3 * Math.sin(0.31 * z - 1.7 * t),
+  sample(x, z, t) {
+    return { height: this.heightAt!(x, z, t), normal: { x: 0, y: 1, z: 0 } };
+  },
+};
+const world = { bounds: { minX: -1e4, minZ: -1e4, maxX: 1e4, maxZ: 1e4 }, elevationAt: () => -60 };
+const ship = () => ({ pos: { x: 500, z: -200 }, headingRad: 0.7, speedMs: 2.5 });
+const environment = () => ({ seaState: 'breeze' as const, wind: { fromRad: 0, speedMs: 6 }, timeOfDayHours: 10 });
+
+let engine: NullEngine | undefined;
+afterEach(() => {
+  engine?.dispose();
+  engine = undefined;
+});
+
+function stage(): { scene: Scene; frame(timeSec: number, reducedMotion?: boolean): FrameContext } {
+  engine = new NullEngine({
+    renderWidth: 1600,
+    renderHeight: 900,
+    textureSize: 512,
+    deterministicLockstep: false,
+    lockstepMaxSteps: 1,
+  });
+  const scene = new Scene(engine);
+  // The lab's close chase view: 38 m behind the ship, a little above the deck.
+  const camera = new FreeCamera('camera', new Vector3(500 - 24, 14, -200 - 29), scene);
+  camera.setTarget(new Vector3(500, 6, -200));
+  camera.computeWorldMatrix();
+  return {
+    scene,
+    frame: (timeSec, reducedMotion = false) => ({
+      dtSec: 1 / 60,
+      timeSec,
+      camera,
+      focus: new Vector3(500, 0, -200),
+      reducedMotion,
+    }),
+  };
+}
+
+const wildlifeMeshes = (scene: Scene) => scene.meshes.filter((m) => m.name.startsWith('wildlife'));
+const drawing = (scene: Scene) => wildlifeMeshes(scene).filter((m) => m.isEnabled()).length;
+const resources = (scene: Scene) => [
+  scene.meshes.length,
+  scene.materials.length,
+  scene.textures.length,
+  scene.geometries.length,
+];
+
+describe('wildlife system', () => {
+  for (const quality of PRESETS) {
+    it(`holds the ${quality} caps with more fixture animals than any preset draws`, () => {
+      const { scene, frame } = stage();
+      const view = createWildlife(scene, { world, sampler: sea, quality, ship, environment, fixture: true });
+      const budget = WILDLIFE_BUDGETS[quality];
+      for (let t = 0; t < 40; t += 0.37) {
+        view.update(frame(t));
+        const seen = view.inspect();
+        expect(seen.posed).toBeGreaterThan(240);
+        expect(seen.animals).toBeLessThanOrEqual(budget.animals);
+        expect(seen.drawCalls).toBeLessThanOrEqual(budget.drawCalls);
+        expect(seen.samplesUsed).toBeLessThanOrEqual(budget.waveSamples);
+        expect(seen.sampleBudget).toBe(budget.waveSamples);
+        // What the planner reports is what Babylon will draw: one call per enabled wildlife mesh.
+        expect(drawing(scene)).toBe(seen.drawCalls);
+        expect(seen.unknown).toBe(0);
+      }
+      expect(view.inspect().animals).toBe(Math.min(budget.animals, view.inspect().animals));
+      expect(view.inspect().animals).toBeGreaterThan(0.9 * Math.min(budget.animals, 240));
+      view.dispose();
+    });
+  }
+
+  it('draws nothing, and still runs, with no motion to compose', () => {
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      motion: () => emptyMotion(),
+    });
+    view.update(frame(3));
+    expect(view.inspect()).toMatchObject({ animals: 0, drawCalls: 0, posed: 0 });
+    expect(drawing(scene)).toBe(0);
+    view.dispose();
+  });
+
+  it('skips a species it has no model for and says so', () => {
+    const { scene, frame } = stage();
+    const whales = createPoseBatch('fin-whale', 2);
+    whales.count = 2;
+    whales.data.set([500, 0, -180, 0, 0, 0, 0, 0], 0);
+    whales.data.set([510, 0, -180, 0, 0, 0, 0, 0], POSE_STRIDE);
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      motion: () => ({ ...emptyMotion(), batches: [whales], animals: 2 }),
+    });
+    view.update(frame(1));
+    expect(view.inspect()).toMatchObject({ animals: 0, unknown: 2, drawCalls: 0 });
+    view.dispose();
+  });
+
+  it('forwards events once and leaves them alone when the quality changes', () => {
+    const { scene, frame } = stage();
+    const calls: (readonly WildlifeEvent[])[] = [];
+    const qualities: QualityPreset[] = [];
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'low',
+      ship,
+      environment,
+      fixture: false,
+      motion: () => ({
+        ...emptyMotion(),
+        setEvents: (events) => calls.push(events),
+        setQuality: (q) => qualities.push(q),
+      }),
+    });
+    const events: WildlifeEvent[] = [
+      {
+        key: 'lab-region/1/52817/cell/3/4/66',
+        speciesId: 'bottlenose-dolphin',
+        layer: 'cell',
+        startUtcSec: 39600,
+        endUtcSec: 40200,
+        count: 4,
+        track: { kind: 'loiter', centre: { x: 780, z: -290 }, radiusM: 60, periodSec: 240 },
+      },
+    ];
+    const frozen = JSON.stringify(events);
+    view.setEvents(events, { seaState: 'breeze', visibilityM: 12000, dayPhase: 'day', season: 'summer' }, 39600);
+    for (const q of PRESETS) {
+      view.setQuality(q);
+      view.update(frame(1));
+    }
+    expect(calls).toEqual([events]);
+    expect(calls[0]).toBe(events);
+    expect(JSON.stringify(events)).toBe(frozen);
+    expect(qualities).toEqual(PRESETS);
+    view.dispose();
+  });
+
+  it('changes what is drawn with quality, not what is posed', () => {
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, { world, sampler: sea, quality: 'high', ship, environment, fixture: true });
+    const posed: number[] = [],
+      drawn: number[] = [];
+    for (const q of ['high', 'low', 'medium', 'high'] as const) {
+      view.setQuality(q);
+      view.update(frame(12));
+      posed.push(view.inspect().posed);
+      drawn.push(view.inspect().animals);
+    }
+    expect(new Set(posed).size).toBe(1);
+    expect(drawn[1]).toBe(40);
+    expect(drawn[2]).toBe(120);
+    expect(drawn[3]).toBe(drawn[0]);
+    view.dispose();
+  });
+
+  it("draws every animal motion poses under reduced motion: thinning a flock is motion's job", () => {
+    const { scene, frame } = stage();
+    const near = createPoseBatch('yellow-legged-gull', 12);
+    const fly = POSE_STATES.indexOf('fly');
+    for (let i = 0; i < 12; i++) near.data.set([500 + i, 8, -200, 0, 0, 0, 0, fly], i * POSE_STRIDE);
+    near.count = 12;
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      motion: () => ({ ...emptyMotion(), batches: [near], animals: 12 }),
+    });
+    view.update(frame(1, true));
+    expect(view.inspect().animals).toBe(12);
+    view.dispose();
+  });
+
+  it('composes the scheduled motion: a pod on its track is drawn inside the budgets', () => {
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, { world, sampler: sea, quality: 'medium', ship, environment, fixture: false });
+    view.setEvents(
+      [
+        {
+          key: 'lab-region/3/52817/cell/3/4/66',
+          speciesId: 'bottlenose-dolphin',
+          layer: 'cell',
+          startUtcSec: 0,
+          endUtcSec: 600,
+          count: 4,
+          track: { kind: 'loiter', centre: { x: 520, z: -180 }, radiusM: 0, periodSec: 0 },
+        },
+      ],
+      { seaState: 'breeze', visibilityM: 12000, dayPhase: 'day', season: 'summer' },
+      10,
+    );
+    let bursts = 0;
+    for (let t = 10; t < 30; t += 0.1) {
+      view.update(frame(t));
+      const seen = view.inspect();
+      expect(seen.animals).toBeGreaterThanOrEqual(4);
+      expect(seen.unknown).toBe(0);
+      expect(seen.drawCalls).toBeLessThanOrEqual(WILDLIFE_BUDGETS.medium.drawCalls);
+      expect(seen.samplesUsed).toBeLessThanOrEqual(WILDLIFE_BUDGETS.medium.waveSamples);
+      bursts += seen.bursts;
+    }
+    // Porpoising animals throw water as they leave and re-enter it.
+    expect(bursts).toBeGreaterThan(0);
+    view.dispose();
+  });
+
+  it('soaks without growth and disposes everything it made', () => {
+    const { scene, frame } = stage();
+    const before = resources(scene);
+    const view = createWildlife(scene, { world, sampler: sea, quality: 'medium', ship, environment, fixture: true });
+    view.update(frame(0));
+    const steady = resources(scene);
+    const buffers = wildlifeMeshes(scene).map((m) => m.getVerticesData('position'));
+    // Ten simulated minutes at 15 fps, changing preset and reduced motion on the way.
+    for (let i = 1; i <= 9000; i++) {
+      if (i % 750 === 0) view.setQuality(PRESETS[(i / 750) % 3]!);
+      view.update(frame(i / 15, i % 2000 > 1500));
+    }
+    expect(resources(scene)).toEqual(steady);
+    wildlifeMeshes(scene).forEach((m, i) => expect(m.getVerticesData('position')).toBe(buffers[i]));
+    view.dispose();
+    expect(resources(scene)).toEqual(before);
+    // Repeated create and dispose leaves nothing behind either.
+    for (let i = 0; i < 12; i++) {
+      const again: WildlifeView = createWildlife(scene, {
+        world,
+        sampler: sea,
+        quality: 'high',
+        ship,
+        environment,
+        fixture: true,
+      });
+      again.update(frame(i));
+      again.dispose();
+    }
+    expect(resources(scene)).toEqual(before);
+  }, 120_000);
+});
+
+describe('fixture poses', () => {
+  const states = (m: WildlifeMotion) => {
+    const seen = new Map<string, Set<string>>();
+    for (const batch of m.batches) {
+      const set = seen.get(batch.speciesId) ?? new Set<string>();
+      for (let i = 0; i < batch.count; i++) set.add(POSE_STATES[batch.data[i * POSE_STRIDE + 7]!]!);
+      seen.set(batch.speciesId, set);
+    }
+    return seen;
+  };
+
+  it('show every state each species has within one loop', () => {
+    const { frame } = stage();
+    const motion = createFixtureMotion({ sampler: sea, quality: 'high', ship });
+    const seen = new Map<string, Set<string>>();
+    for (let t = 0; t < 30; t += 0.2) {
+      motion.update(frame(t));
+      for (const [id, set] of states(motion)) seen.set(id, new Set([...(seen.get(id) ?? []), ...set]));
+    }
+    expect([...seen.get('bottlenose-dolphin')!].sort()).toEqual(['dive', 'leap', 'rest', 'surface', 'swim']);
+    expect([...seen.get('yellow-legged-gull')!].sort()).toEqual(['fly', 'glide', 'plunge', 'rest']);
+    expect([...seen.get('scopolis-shearwater')!].sort()).toEqual(['fly', 'glide', 'plunge', 'rest']);
+  });
+
+  it('are a pure function of the clock', () => {
+    const { frame } = stage();
+    const a = createFixtureMotion({ sampler: sea, quality: 'medium', ship });
+    const b = createFixtureMotion({ sampler: sea, quality: 'medium', ship });
+    for (const t of [3, 250, 17.5]) a.update(frame(t));
+    b.update(frame(17.5));
+    a.batches.forEach((batch, i) => {
+      expect(batch.count).toBe(b.batches[i]!.count);
+      expect(batch.data).toEqual(b.batches[i]!.data);
+    });
+  });
+
+  it('keep birds on the wing clear of the sea, resting birds on it, and stay inside the sample budget', () => {
+    const { frame } = stage();
+    for (const quality of PRESETS) {
+      const motion = createFixtureMotion({ sampler: sea, quality, ship });
+      const allowance = WILDLIFE_BUDGETS[quality].waveSamples - WILDLIFE_BUDGETS[quality].renderSamples;
+      for (let t = 0; t < 45; t += 0.25) {
+        motion.update(frame(t));
+        expect(motion.samplesUsed).toBeLessThanOrEqual(allowance);
+        for (const batch of motion.batches) {
+          if (batch.speciesId === 'bottlenose-dolphin') continue;
+          // The near groups come first in each batch; the far ones are placed without samples.
+          const near = batch.speciesId === 'yellow-legged-gull' ? 12 : 12;
+          for (let i = 0; i < Math.min(near, batch.count); i++) {
+            const k = i * POSE_STRIDE;
+            const clearance = batch.data[k + 1]! - sea.heightAt!(batch.data[k]!, batch.data[k + 2]!, t);
+            const pose = POSE_STATES[batch.data[k + 7]!]!;
+            if (pose === 'fly' || pose === 'glide')
+              expect(clearance, `${batch.speciesId} ${i} at ${t}`).toBeGreaterThanOrEqual(0.3);
+            if (pose === 'rest' && quality !== 'low') expect(Math.abs(clearance)).toBeLessThanOrEqual(0.25);
+          }
+        }
+      }
+    }
+  });
+
+  it('lower the leaps and slow the wings under reduced motion', () => {
+    const { frame } = stage();
+    const leap = POSE_STATES.indexOf('leap');
+    const peak = (reduced: boolean): number => {
+      const motion = createFixtureMotion({
+        sampler: { heightAt: () => 0, sample: () => ({ height: 0, normal: { x: 0, y: 1, z: 0 } }) },
+        quality: 'high',
+        ship,
+      });
+      let top = -Infinity;
+      for (let t = 0; t < 16; t += 0.05) {
+        motion.update(frame(t, reduced));
+        const d = motion.batches[0]!;
+        for (let i = 0; i < 6; i++)
+          if (d.data[i * POSE_STRIDE + 7] === leap) top = Math.max(top, d.data[i * POSE_STRIDE + 1]!);
+      }
+      return top;
+    };
+    expect(peak(true)).toBeLessThan(0.6 * peak(false));
+    // Flocks on the wing are halved and kept 15 m from the camera; birds on the water stay.
+    const count = (reduced: boolean): { wing: number; water: number; nearest: number } => {
+      const motion = createFixtureMotion({ sampler: sea, quality: 'high', ship });
+      const ctx = frame(12, reduced);
+      motion.update(ctx);
+      const eye = ctx.camera.globalPosition;
+      let wing = 0,
+        water = 0,
+        nearest = Infinity;
+      for (const batch of motion.batches.slice(1))
+        for (let i = 0; i < batch.count; i++) {
+          const k = i * POSE_STRIDE;
+          const pose = POSE_STATES[batch.data[k + 7]!]!;
+          if (pose === 'rest') water++;
+          else {
+            wing++;
+            nearest = Math.min(nearest, Math.hypot(batch.data[k]! - eye.x, batch.data[k + 2]! - eye.z));
+          }
+        }
+      return { wing, water, nearest };
+    };
+    const all = count(false),
+      calm = count(true);
+    expect(calm.water).toBe(all.water);
+    expect(calm.wing).toBeLessThanOrEqual(Math.ceil(all.wing / 2));
+    expect(calm.wing).toBeGreaterThan(all.wing / 3);
+    expect(calm.nearest).toBeGreaterThanOrEqual(15);
+    expect(peak(false)).toBeLessThan(1.5);
+  });
+});
+
+function emptyMotion(): WildlifeMotion {
+  return { batches: [], update() {}, setEvents() {}, setQuality() {}, samplesUsed: 0, sampleBudget: 0, animals: 0 };
+}
+
+// A measurement, not a check; it prints and asserts nothing about speed. Run it on its own:
+//   VITE_WILDLIFE_TIMING=1 npx vitest run packages/wildlife-view -t "CPU cost"
+// It times fixture posing, the draw plan and the instance writes under NullEngine with this file's
+// two-sine sea. It leaves out the real wave sampler, buffer upload and everything on the GPU.
+describe.runIf(import.meta.env.VITE_WILDLIFE_TIMING)('wildlife CPU cost', () => {
+  it('per update, by preset', { timeout: 600_000 }, () => {
+    for (const quality of PRESETS) {
+      const { scene, frame } = stage();
+      const view = createWildlife(scene, { world, sampler: sea, quality, ship, environment, fixture: true });
+      const ctx = frame(0) as { timeSec: number };
+      const times = new Float64Array(4000);
+      for (let i = -1000; i < times.length; i++) {
+        ctx.timeSec = 50 + i / 60;
+        const start = performance.now();
+        view.update(ctx as FrameContext);
+        if (i >= 0) times[i] = performance.now() - start;
+      }
+      times.sort();
+      const at = (p: number) => times[Math.floor(p * times.length)]!.toFixed(3);
+      const seen = view.inspect();
+      console.log(
+        `[wildlife timing] ${quality}: ${seen.posed} posed, ${seen.animals} drawn, ${seen.drawCalls} draw calls, ` +
+          `${seen.samplesUsed} samples; update median ${at(0.5)} ms, p95 ${at(0.95)} ms, p99 ${at(0.99)} ms`,
+      );
+      view.dispose();
+      engine?.dispose();
+      engine = undefined;
+    }
+  });
+});

@@ -25,6 +25,15 @@ export type PoseState = (typeof POSE_STATES)[number];
  * Floats per animal: world x, y, z (metres; y up, +x east, +z north), heading (radians clockwise
  * from north), pitch (bow/head up positive), roll (starboard/right wing down positive),
  * animation phase (0–1, wraps), state index into POSE_STATES.
+ *
+ * How `render/` reads them:
+ * - y is the body's centre in the air and in the water. For `rest`, `walk` and `graze` it is the
+ *   water or ground the animal is on; the renderer adds each species' own height above it.
+ * - Phase is progress from 0 to 1 through `surface` and `plunge` (the breath and the folding wings
+ *   are timed from it). In every other state it is free: wing beats and tail strokes run on the
+ *   renderer's clocks, and splashes follow the body's height above the sea.
+ * - A slot keeps its animal from frame to frame while the group is unchanged: size and timing
+ *   offsets are derived from the slot index.
  */
 export const POSE_STRIDE = 8;
 
