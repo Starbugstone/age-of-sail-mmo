@@ -4,7 +4,7 @@
  *
  * The file and the renderer differ in three ways, all undone here so that a Blender level and a
  * procedural level of one species can stand in for each other:
- * - The file is right-handed with +X on the animal's left. X is mirrored and the triangles turned.
+ * - The file is right-handed with +X on the animal's left. Mirroring X supplies the renderer’s clockwise winding.
  * - The file models each pose around its own contact point (feet, belly, waterline). The renderer
  *   holds one origin per species and lifts it, so each pose is lowered by that lift.
  * - The file names its weights and joints. The shader wants them packed per motion class.
@@ -273,12 +273,8 @@ export function readSpeciesAsset(
       restNormals = rest ? mirror(rest.normals, 0, false) : drawnNormals;
     const perchDrawn = perch ? mirror(perch.positions, lift.perch, true) : restDrawn,
       perchNormals = perch ? mirror(perch.normals, 0, false) : restNormals;
-    const indices = new Uint16Array(raw.length);
-    for (let i = 0; i < raw.length; i += 3) {
-      indices[i] = raw[i]!;
-      indices[i + 1] = raw[i + 2]!;
-      indices[i + 2] = raw[i + 1]!;
-    }
+    // Mirroring X changes glTF's counterclockwise faces to Babylon's clockwise front faces.
+    const indices = Uint16Array.from(raw);
 
     const [wing, tip, leg, head] = weights as [Float32Array, Float32Array, Float32Array, Float32Array];
     const anim = new Float32Array(vertices * 4);
@@ -402,11 +398,6 @@ export function writeSpeciesAsset(
         weights[3]![v] = model.anim[a + 1]!;
       }
     }
-    const indices = Uint16Array.from(model.indices);
-    for (let i = 0; i < indices.length; i += 3) {
-      indices[i + 1] = model.indices[i + 2]!;
-      indices[i + 2] = model.indices[i + 1]!;
-    }
     const attributes: Record<string, number> = {
       POSITION: writer.floats(positions, 3),
       NORMAL: writer.floats(normals, 3),
@@ -429,7 +420,7 @@ export function writeSpeciesAsset(
     });
     writer.meshes.push({
       name: `${rules.id}.${ASSET_LEVELS[l]!}`,
-      primitives: [{ attributes, indices: writer.indices(indices), mode: 4, targets }],
+      primitives: [{ attributes, indices: writer.indices(model.indices), mode: 4, targets }],
       extras: { targetNames: [...rules.poses] },
     });
     writer.nodes.push({ name: `${rules.id}.${ASSET_LEVELS[l]!}`, mesh: writer.meshes.length - 1 });
