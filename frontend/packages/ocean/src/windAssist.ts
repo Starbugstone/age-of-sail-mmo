@@ -3,6 +3,10 @@ import { Vector2 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
+import '@babylonjs/core/Shaders/ShadersInclude/fogFragment';
+import '@babylonjs/core/Shaders/ShadersInclude/fogFragmentDeclaration';
+import '@babylonjs/core/Shaders/ShadersInclude/fogVertex';
+import '@babylonjs/core/Shaders/ShadersInclude/fogVertexDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import type { Scene } from '@babylonjs/core/scene';
 import { clamp, type FrameContext, type QualityPreset, type WindAssistMode, type WindState } from '@aos/contracts';
@@ -17,6 +21,8 @@ const vertexSource = `
 precision highp float;
 attribute vec3 position;
 #include<instancesDeclaration>
+#include<fogVertexDeclaration>
+uniform mat4 view;
 uniform mat4 viewProjection;
 uniform vec3 focus, eye;
 uniform vec2 trailDownwind, trailField;
@@ -29,7 +35,8 @@ vec3 windPath(float s, float travel, float seed, float variation, float zoom) {
   float curled = step(.667, variation);
   float plain = mix(s, min(s, entry), curled);
   float sway = plain * mix(.26, .12, zoom) + 10. * seed;
-  vec3 p = vec3(plain, mix(.75, 1.2, zoom) * sin(sway), mix(.85, 1.8, zoom) * sin(sway * .76 + seed));
+  float vertical = mix(1.05, 1.4, zoom) * sin(sway) + .21 * sin(sway * 1.9 + seed);
+  vec3 p = vec3(plain, vertical, mix(.85, 1.8, zoom) * sin(sway * .76 + seed));
 
   // Open the turn as it rises so the bright part of the curl never doubles back over itself.
   float arcRun = .50 * travel;
@@ -74,14 +81,17 @@ void main() {
   vec3 d = windPath(s + .04, travel, seed, variation, zoom) - windPath(s - .04, travel, seed, variation, zoom);
   vec2 lateral = vec2(-trailDownwind.y, trailDownwind.x);
   vec2 horizontal = focus.xz + relative + trailDownwind * (p.x - lead + .45 * size) + lateral * p.z;
-  float height = mix(4.0, 7.8, seed);
-  height = mix(height, mix(3.9, 5.1, seed), step(.667, variation)) + .48 * trailRain;
+  // Give the curling ribbons headroom for their rising tips. All heights are world metres.
+  float heightSeed = fract(slot.y * .23606798 + .37);
+  float ceiling = mix(23.1, 18.5, step(.667, variation));
+  float height = mix(5.65, ceiling, sqrt(heightSeed));
   vec3 worldPoint = vec3(horizontal.x, height + p.y, horizontal.y);
   vec2 direction = trailDownwind * d.x + lateral * d.z;
   vec3 tangent = vec3(direction.x, d.y, direction.y);
-  vec3 view = eye - worldPoint;
-  float viewDistance = length(view);
-  vec3 facing = cross(tangent, view);
+  vec3 toEye = eye - worldPoint;
+  float viewDistance = length(toEye);
+  // Turn the ribbon about its 3D tangent to show its width at both chase and tactical angles.
+  vec3 facing = cross(tangent, toEye);
   facing *= inversesqrt(max(dot(facing, facing), 1e-8));
   float shoulder = smoothstep(0., .42, u) * (1. - smoothstep(.92, 1., u));
   float width = clamp(.28 + .0042 * rangeM, .48, 2.85) * mix(.81, 1.16, variation) * mix(.13, 1., shoulder);
@@ -96,11 +106,14 @@ void main() {
     * perimeter * shipClearance * nearEye * clamp(trailCount - slot.y, 0., 1.);
   tint = seed;
   brush = vec2(u, position.z);
-  gl_Position = viewProjection * vec4(worldPoint, 1.);
+  vec4 worldPos = vec4(worldPoint, 1.);
+  #include<fogVertex>
+  gl_Position = viewProjection * worldPos;
 }`;
 
 const fragmentSource = `
 precision highp float;
+#include<fogFragmentDeclaration>
 varying vec2 brush;
 varying float opacity, tint;
 uniform float trailDark, trailRain;
@@ -121,9 +134,14 @@ void main() {
   float haze = 1. - smoothstep(.25, 1., edge);
   float pigment = mix(.87, 1., grain);
   float tips = smoothstep(.0, .32, u) * (1. - smoothstep(.92, 1., u));
-  vec3 mist = mix(vec3(.93, .95, .91), vec3(1., .93, .80), .20 + tint * .62 * (1. - .72 * trailRain));
+  vec3 mist = mix(vec3(.94, .94, .90), vec3(1., .93, .81), .30 + tint * .60 * (1. - .72 * trailRain));
   mist = mix(mist, vec3(.58, .69, .73), trailDark);
-  gl_FragColor = vec4(mist, opacity * mix(haze, core, .63) * pigment * tips);
+  vec4 color = vec4(mist, opacity * mix(haze, core, .63) * pigment * tips);
+  #include<fogFragment>
+  #ifdef FOG
+  color.a *= fog;
+  #endif
+  gl_FragColor = color;
 }`;
 
 export function createWindAssist(scene: Scene) {
@@ -165,6 +183,7 @@ export function createWindAssist(scene: Scene) {
     {
       attributes: ['position'],
       uniforms: [
+        'view',
         'viewProjection',
         'focus',
         'eye',
@@ -181,6 +200,7 @@ export function createWindAssist(scene: Scene) {
     },
   );
   mat.backFaceCulling = false;
+  // Blend over opaque water and depth-test against the hull and sails.
   mat.disableDepthWrite = true;
   mesh.material = mat;
   mesh.setEnabled(false);

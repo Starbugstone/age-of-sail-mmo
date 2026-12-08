@@ -46,6 +46,11 @@ try {
         still: uniform('trailStatic'),
         dark: uniform('trailDark'),
         rain: uniform('trailRain'),
+        fogDensity: uniform('vFogInfos')[3],
+        blending: this.isEnabled(this.BLEND),
+        depthTest: this.isEnabled(this.DEPTH_TEST),
+        depthWrite: this.getParameter(this.DEPTH_WRITEMASK),
+        afterWater: window.windWaterPainted === true,
       });
     };
   });
@@ -58,6 +63,7 @@ try {
       c.setGustOverride(1);
       await c.nextFrames(2);
     });
+    await page.waitForFunction(() => window.windWaterPainted, undefined, { timeout: 120_000 });
   }
   async function readDraws({ step = 0, quality, gust, windFromDeg, sea, hour } = {}) {
     return page.evaluate(
@@ -69,6 +75,7 @@ try {
           c.setEnvironment({ windFromDeg: params.windFromDeg, sea: params.sea, hour: params.hour });
         }
         if (params.step) c.step(params.step);
+        window.windWaterPainted = false;
         window.windDraws = [];
         await c.nextFrames(1);
         const draws = window.windDraws;
@@ -140,6 +147,10 @@ try {
 
   await visit();
   const first = await oneDraw();
+  assert.ok(
+    first.afterWater && first.blending && first.depthTest && !first.depthWrite,
+    'trails blend after the water with the opaque depth buffer intact',
+  );
   const moved = await oneDraw({ step: 1 });
   const fromEast = first.field[0] - moved.field[0];
   assert.ok(fromEast > 6 && Math.abs(moved.field[1] - first.field[1]) < 0.001);
@@ -170,6 +181,7 @@ try {
   const daylight = await oneDraw({ hour: 15, sea: 'breeze', windFromDeg: 90 });
   assert.equal(daylight.dark, 0);
   assert.equal(daylight.rain, 0);
+  assert.ok(dayStorm.fogDensity > 4 * daylight.fogDensity, 'trails use the same aerial fog as the scene');
 
   const animated = await screenshot('animated');
   await toggle();
