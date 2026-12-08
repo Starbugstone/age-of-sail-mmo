@@ -68,6 +68,11 @@ async function underWay(seconds = 10) {
   await lab('nextFrames', 3);
 }
 
+// SHIP=x,z,headingDeg holds the ship at a point for `budget` and `draws`, for example lying off the
+// shore the `species` mode found, where all eight species are in range at once.
+const SHIP = process.env.SHIP?.split(',').map(Number);
+const atStation = SHIP ? { x: SHIP[0], z: SHIP[1], heading: SHIP[2], sails: 'furled' } : {};
+const tag = SHIP ? '-shore' : '';
 // WILDLIFE=off repeats a still without animals, to tell their marks from the lab's own.
 const WILDLIFE = process.env.WILDLIFE ?? 'fixture';
 const labParams = (extra) => ({
@@ -289,6 +294,7 @@ if (mode === 'species') {
 
   /** Puts the ship at a point, turns the lab camera to look past her at `target`, and lets it settle. */
   async function station(ship, headingDeg, target, clearDeg = 35) {
+    headingDeg = ((headingDeg % 360) + 360) % 360;
     const hold = () => lab('setPose', { x: ship.x, z: ship.z, headingDeg, speedKn: 0 });
     await hold();
     const bearing = (Math.atan2(target.x - ship.x, target.z - ship.z) * 180) / Math.PI;
@@ -332,44 +338,69 @@ if (mode === 'species') {
   const spread = (list, c) => Math.max(...list.map((p) => Math.hypot(p.x - c.x, p.z - c.z)));
   const levels = (list) => [...new Set(list.map((p) => p.level))].sort();
 
-  // --- The passing fin whale, before the ship leaves the stage: one surfacing, frame by frame.
+  // The renderer brings a whale up every 20 s for 7 s, offset by its slot (renderer.ts OFFSET and
+  // the fin whale's `blow` in visuals.ts). The fixture's whales are the second batch, slots 0 and 1.
+  const PERIOD = 20,
+    SURFACING = 7,
+    WHALE_MS = 2.6;
+  const slotOffset = (slot) => (Math.imul(((slot + 17) & 63) + 3, 0x85ebca6b) >>> 0) / 2 ** 32;
+  /** Seconds from `timeSec` until the whale in `slot` is `breath` (0–1) of the way through a surfacing. */
+  const untilBreath = (slot, timeSec, breath) => {
+    const now = (timeSec / PERIOD + slotOffset(slot)) % 1;
+    return (((((breath * SURFACING) / PERIOD - now) % 1) + 1) % 1) * PERIOD;
+  };
+
+  // --- The passing fin whale, before the ship leaves the stage: one surfacing in five stills.
   if (only('whale')) {
     let whale = (await positions())['fin-whale']?.[0];
     if (!whale) console.log('no fin whale drawn from the start position');
     else {
-      for (let n = 0; n < 9; n++) {
-        // Abeam of the whale and 75 m off, both on the same course.
-        const ship = { x: whale.x + 75 * Math.cos(whale.headingRad), z: whale.z - 75 * Math.sin(whale.headingRad) };
-        await station(ship, (whale.headingRad * 180) / Math.PI, whale, 28);
+      for (const [n, breath] of [0.12, 0.3, 0.45, 0.62, 0.85].entries()) {
+        // Turning the camera takes six simulated seconds, and the whale swims on meanwhile: lie
+        // abeam of where it will be when the moment comes, 75 m off and on the same course.
+        const wait = untilBreath(0, (await lab('pose')).simTimeSec + 6, breath);
+        const run = WHALE_MS * (6 + wait);
+        const then = { x: whale.x + run * Math.sin(whale.headingRad), z: whale.z + run * Math.cos(whale.headingRad) };
+        const ship = { x: then.x + 75 * Math.cos(whale.headingRad), z: then.z - 75 * Math.sin(whale.headingRad) };
+        await station(ship, (whale.headingRad * 180) / Math.PI, then, 28);
+        if (wait > 0.05) await lab('step', wait);
+        await lab('nextFrames', 3);
         whale = (await positions())['fin-whale']?.[0] ?? whale;
         const ahead = {
           x: whale.x + 3 * Math.sin(whale.headingRad),
           y: 1.5,
           z: whale.z + 3 * Math.cos(whale.headingRad),
         };
-        await still(`fin-whale-${n}`, ahead, 13, { level: whale.level, originY: Number(whale.y.toFixed(2)) });
+        await still(`fin-whale-${n}-breath-${breath}`, ahead, 13, {
+          surfacing: breath,
+          level: whale.level,
+          originY: Number(whale.y.toFixed(2)),
+        });
+        if (n === 2) await page.screenshot({ path: path.join(OUT, 'fin-whale-lab-view.png') });
       }
-      await page.screenshot({ path: path.join(OUT, 'fin-whale-lab-view.png') });
     }
   }
   if (only('far-blow')) {
     // The second whale is posed 1.5 km to port and 2.3 km or more ahead of the stage (fixtures.ts),
-    // beyond every preset's last level: only its blow is drawn. Look where it must be for a period.
+    // beyond every preset's last level: only its blow is drawn. Look where it must be while it blows.
     const pose = await lab('pose');
     const heading = (shore.from.headingDeg * Math.PI) / 180;
-    for (let n = 0; n < 9; n++) {
-      if (n > 0) await lab('step', 2.5);
-      const time = (await lab('pose')).simTimeSec;
+    const where = (time) => {
       const a = 2300 + 2.6 * (time % 400),
         b = -1500;
-      const target = {
+      return {
         x: shore.from.x + a * Math.sin(heading) + b * Math.cos(heading),
         y: 3,
         z: shore.from.z + a * Math.cos(heading) - b * Math.sin(heading),
       };
-      if (n === 0) await station({ x: pose.x, z: pose.z }, pose.headingDeg, target, 30);
-      else await lab('nextFrames', 2);
-      await still(`fin-whale-far-blow-${n}`, target, 60, { whaleDrawn: false });
+    };
+    await station({ x: pose.x, z: pose.z }, pose.headingDeg, where(pose.simTimeSec), 30);
+    for (const breath of [0.32, 0.42, 0.52]) {
+      const wait = untilBreath(1, (await lab('pose')).simTimeSec, breath);
+      if (wait > 0.05) await lab('step', wait);
+      await lab('nextFrames', 3);
+      const target = where((await lab('pose')).simTimeSec);
+      await still(`fin-whale-far-blow-${breath}`, target, 45, { surfacing: breath, whaleDrawn: false });
     }
   }
 
@@ -534,8 +565,11 @@ if (mode === 'budget') {
     // Off and on alternate, so drift in the machine's load lands on both.
     for (let round = 0; round < ROUNDS; round++)
       for (const wildlife of ['off', 'fixture']) {
-        await openLab(labParams({ wildlife, quality, sea: 'breeze', hour: 13.5, zoom: 0.2, orbit: -140 }));
-        await underWay(4);
+        await openLab(
+          labParams({ wildlife, quality, sea: 'breeze', hour: 13.5, zoom: 0.2, orbit: -140, ...atStation }),
+        );
+        if (SHIP) await lab('step', 4);
+        else await underWay(4);
         await lab('nextFrames', 5);
         times[wildlife].push(...(await frameTimes()));
         const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
@@ -556,7 +590,7 @@ if (mode === 'budget') {
     };
     rows.push(row);
     console.log(JSON.stringify(row));
-    await writeFile(path.join(OUT, `budget-${quality}.json`), JSON.stringify(row, null, 2));
+    await writeFile(path.join(OUT, `budget-${quality}${tag}.json`), JSON.stringify(row, null, 2));
   }
 }
 
@@ -564,8 +598,19 @@ if (mode === 'draws') {
   // What the engine counts, against what inspect() reports. The lab is paused, so the animals stay
   // where they are; a layer mask hides the wildlife meshes without the renderer noticing.
   await mkdir(OUT, { recursive: true });
-  await openLab(labParams({ wildlife: 'fixture', quality: 'high', sea: 'breeze', hour: 13.5, zoom: 0.2, orbit: -140 }));
-  await underWay();
+  await openLab(
+    labParams({
+      wildlife: 'fixture',
+      quality: 'high',
+      sea: 'breeze',
+      hour: 13.5,
+      zoom: 0.2,
+      orbit: -140,
+      ...atStation,
+    }),
+  );
+  if (SHIP) await lab('step', 4);
+  else await underWay();
   const rows = [];
   for (const quality of ['low', 'medium', 'high']) {
     await lab('setQuality', quality);
@@ -606,7 +651,7 @@ if (mode === 'draws') {
     rows.push({ quality, ...row });
     console.log(JSON.stringify(rows.at(-1)));
   }
-  await writeFile(path.join(OUT, 'draws.json'), JSON.stringify(rows, null, 2));
+  await writeFile(path.join(OUT, `draws${tag}.json`), JSON.stringify(rows, null, 2));
 }
 
 if (mode === 'soak') {
