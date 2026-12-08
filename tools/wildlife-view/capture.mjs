@@ -8,6 +8,8 @@
 //   clips    frame-stepped PNG sequences for a few of those views (assemble with ffmpeg on the host)
 //   budget   per preset: inspect() counts, the scene's draw-call difference with wildlife on and
 //            off, and animation-frame intervals for both (ROUNDS alternating page loads), as JSON
+//   soak     the lab under way with the fixtures while sea, hour and preset change: scene object
+//            counts and the heap after garbage collection, start against end
 // Output goes to lab-captures/wildlife-2026-12-08/ (git-ignored). Headless Chromium renders with
 // SwiftShader: these prove looks and counts, never frame time.
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -266,6 +268,64 @@ if (mode === 'budget') {
     console.log(JSON.stringify(row));
     await writeFile(path.join(OUT, `budget-${quality}.json`), JSON.stringify(row, null, 2));
   }
+}
+
+if (mode === 'soak') {
+  // The lab under way with the fixtures while sea, hour and preset change, the way e2e/soak.spec.ts
+  // does it: Babylon object counts and the heap after garbage collection must end where they began.
+  const CYCLES = Number(process.env.SOAK_CYCLES ?? 24);
+  const presets = ['medium', 'low', 'high'],
+    seas = ['calm', 'breeze', 'rough'];
+  await mkdir(OUT, { recursive: true });
+  await openLab({ ...labParams({ sea: 'breeze', hour: 13.5, zoom: 0.3, orbit: -38, quality: 'medium' }), paused: 0 });
+  const cdp = await page.context().newCDPSession(page);
+  const heapMb = async () => {
+    await cdp.send('HeapProfiler.collectGarbage');
+    return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576;
+  };
+  const start = async () => {
+    await lab('setEnvironment', { sea: 'breeze', hour: 13.5 });
+    await lab('setQuality', 'medium');
+    await lab('nextFrames', 5);
+  };
+  // Warm-up: every preset and sea once, so one-time creation is not counted as growth.
+  for (const quality of presets)
+    for (const sea of seas) {
+      await lab('setEnvironment', { sea, hour: 12 });
+      await lab('setQuality', quality);
+      await lab('nextFrames', 2);
+    }
+  await start();
+  const resourcesStart = await lab('sceneResources'),
+    heapStart = await heapMb(),
+    simStart = (await lab('pose')).simTimeSec;
+  const series = [];
+  let frames = 0;
+  for (let cycle = 0; cycle < CYCLES; cycle++) {
+    await lab('setEnvironment', { sea: seas[cycle % seas.length], hour: (6 + cycle * 1.5) % 24 });
+    if (cycle % 2 === 0) await lab('setQuality', presets[(cycle / 2) % presets.length]);
+    await lab('step', 20);
+    await lab('nextFrames', 10);
+    frames += 10;
+    const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
+    series.push({ cycle, animals: seen.animals, drawCalls: seen.drawCalls, heapMb: await heapMb() });
+  }
+  await start();
+  const report = {
+    caveat: 'Headless software WebGL (SwiftShader): a leak and error check, not performance evidence.',
+    simulatedSec: Math.round((await lab('pose')).simTimeSec - simStart),
+    framesRendered: frames,
+    resourcesStart,
+    resourcesEnd: await lab('sceneResources'),
+    heapStartMb: heapStart,
+    heapEndMb: await heapMb(),
+    series,
+  };
+  await writeFile(path.join(OUT, 'soak.json'), JSON.stringify(report, null, 2));
+  console.log(
+    `soak: ${report.simulatedSec} s simulated, ${frames} frames, heap ${heapStart.toFixed(1)} -> ${report.heapEndMb.toFixed(1)} MB, ` +
+      `scene ${JSON.stringify(resourcesStart)} -> ${JSON.stringify(report.resourcesEnd)}`,
+  );
 }
 
 await browser.close();
