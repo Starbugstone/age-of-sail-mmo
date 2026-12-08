@@ -224,6 +224,25 @@ The eight wind waves range from 6.4 to 43 m and span 76 degrees around downwind.
 
 The intermediate grid holds its spacing to 440 m from the camera–hull patch. At 400 m, four times the RMS of 512 sampled heights ranges from 1.21–1.33 m in Breeze, 1.76–1.91 m in Rough and 3.01–3.24 m in Storm across the five bearings and all presets. The fixture samples evenly around the hull over 27 minutes of simulated time in deep water. Unresolved crests draw from the moving wind-wave texture, whose translation follows the phase speed of a 17–37 m deep-water wave. The reflected sky uses the local facet normal. Direct crest transmission fades with daylight and sun visibility.
 
+### Matched views and motion
+
+The comparison uses Neon's two original sequential still sessions on Docker Chromium with SwiftShader. Each session starts at 100 seconds. Both builds use the recorded viewport, storage state, helm, orbit, camera and cumulative simulation clock. The traffic brig crosses the player's route in some late stills. The four motion clips use the separate open-water start in the recipe. Each paused image waits for the water material to draw. The calm medium compositor capture matched the in-frame canvas readback pixel-for-pixel on both builds. Low comparisons use the compositor to preserve its viewport upscaling.
+
+| Review finding | Implementation and evidence |
+| --- | --- |
+| Wind energy collapses into one band | Wind wavelengths turn as a group and retain their relative spread. Across the tested headings, the largest share in Breeze is 19.0%. [Heading comparison](../../frontend/lab-captures/waves-neon-r1/headings.webp) |
+| Swells flatten and whitecaps crawl | The grid resolves intermediate waves beyond nearby traffic. Breaking packets travel with wave phase and concentrate along the wind-sea crests. [Rough zooms](../../frontend/lab-captures/waves-neon-r1/rough.webp) · [Far motion](../../frontend/lab-captures/waves-neon-r1/webp/motion/clip-waves-rough-far.webp) |
+| Rounded crests, crown foam and cyan shoulders | Asymmetric displacement, a leading breaking lip and two earlier crest samples separate active foam from residue. Solar crest transmission fades at night and under cloud. [Storm zooms](../../frontend/lab-captures/waves-neon-r1/storm.webp) · [Storm motion](../../frontend/lab-captures/waves-neon-r1/webp/motion/clip-waves-storm-close.webp) |
+| Horizon glitter, weak midground and no lamp reflection | Filtered microfacet highlights receive the actual sun and moon vectors. Nearby stern lamps reflect on wave facets. [Day and night](../../frontend/lab-captures/waves-neon-r1/light.webp) · [Sunset motion](../../frontend/lab-captures/waves-neon-r1/webp/motion/clip-waves-breeze-sunset-30fps.webp) |
+| Calm sandpaper, vertex sky and detail scale | Small ripples weaken in light air. Facets sample the reflected sky per pixel. Pixel footprint filters the capillaries and blends lace into larger foam at distance. [Calm zooms](../../frontend/lab-captures/waves-neon-r1/calm.webp) · [Breeze zooms](../../frontend/lab-captures/waves-neon-r1/breeze.webp) |
+| Wake stutter, cellular foam and short trail | The bow and hull contact follow the interpolated hull every frame. Persistent churn uses an irregular bubble texture and the wake mask retains the track for up to 58 seconds. [Bow and shore](../../frontend/lab-captures/waves-neon-r1/shore-and-contact.webp) · [Under way in Rough](../../frontend/lab-captures/waves-neon-r1/webp/motion/clip-waves-rough-medium.webp) |
+| Medium unused crest foam and Low pixel sparkles | Medium applies the lace texture to crests. Low broadens unresolved highlights. [Preset comparisons](../../frontend/lab-captures/waves-neon-r1/presets.webp) |
+| Surf at steep rocky banks | The wet collar accounts for the projected depth gradient, including steep banks. [Wild shore](../../frontend/lab-captures/waves-neon-r1/webp/after/diag-wild-shore.webp) |
+
+[All 29 baseline views](../../frontend/lab-captures/waves-neon-r1/webp/before) · [All 29 round-one views](../../frontend/lab-captures/waves-neon-r1/webp/after)
+
+A separate Edge capture followed the player for 65 seconds on a constant heading in open water. The ship reached 7.95 knots. The wake texture had at least 20% coverage 119 m astern and at least 10% at 171 m, at all three zooms. These are mask values before the shader applies lighting, foam texture and haze. [Underway at three zooms](../../frontend/lab-captures/waves-neon-r1/underway.webp)
+
 ### Agreement on the sloping seabed
 
 At one million seconds the fixture samples a turn from 2.1 to 4.2 radians halfway through the Rough-to-Storm transition. Each radius contains 96 measurements across the three presets. The triangle column compares interpolated rendered geometry to the analytic CPU inverse, including the faceting error between mesh vertices.
@@ -235,4 +254,50 @@ At one million seconds the fixture samples a turn from 2.1 to 4.2 radians halfwa
 | 100 | 0.038 | 0.099 | 2.75 | 10.54 |
 | 200 | 0.027 | 0.064 | 2.20 | 10.04 |
 
-Across all 600 tests, maximum analytic height error was 0.300 mm on Intel and 0.478 mm on SwiftShader. Both restored the paused storm byte-for-byte after WebGL context loss.
+Across all 600 tests, maximum analytic height error was 0.300 mm on Intel and 0.478 mm on SwiftShader. Both restored the paused storm byte-for-byte after WebGL context loss. Nine production sea journeys and the cross-preset horizontal motion test passed on Docker Chromium. After integrating the wildlife renderer and revised wind trails at `f387186`, the production build and `npm run check` passed, including 260 Vitest tests and both wildlife tooling tests. The opt-in wildlife CPU timing test was skipped.
+
+### Production timings for this round
+
+Edge on Windows used ANGLE D3D11 on the Intel UHD at a 1920 × 1080 viewport. Low rendered 1280 × 720, Medium and High rendered native 1080p. The baseline was `963baac` and the candidate was `f503c0f`. The water timer encloses the submitted indexed draw. Each cell reports the median of three run medians and their range. Each run warmed the scene, recorded 160 frames and timed every fourth water draw. The builds alternated in baseline/candidate, candidate/baseline, baseline/candidate order at each pose. Frame columns give the median of the three run-level p50s and p95s. The final matrix returned 2,813 completed timer queries with zero disjoint events. The host also ran other development jobs.
+
+| Preset | Pose | Baseline water GPU ms | Round-one water GPU ms | Baseline frame p50 / p95 ms | Round-one frame p50 / p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Low | Breeze 0.05 | 2.66 (2.63–2.69) | 3.55 (3.50–3.84) | 7.9 / 8.8 | 8.5 / 10.0 |
+| Low | Breeze 0.42 | 2.76 (2.73–2.87) | 3.87 (3.85–4.18) | 6.9 / 7.5 | 7.6 / 8.7 |
+| Low | Breeze 0.8 | 2.86 (2.85–2.96) | 4.07 (4.01–4.40) | 6.9 / 8.9 | 8.0 / 9.0 |
+| Low | Storm 0.42 | 2.86 (2.86–2.96) | 3.46 (2.98–3.51) | 6.9 / 7.6 | 7.0 / 7.8 |
+| Medium | Breeze 0.05 | 5.72 (5.64–6.08) | 7.73 (7.29–7.75) | 16.0 / 17.2 | 17.2 / 18.6 |
+| Medium | Breeze 0.42 | 6.14 (6.02–6.31) | 8.18 (7.84–8.18) | 13.5 / 17.4 | 15.3 / 18.6 |
+| Medium | Breeze 0.8 | 6.29 (6.15–6.54) | 8.45 (8.04–8.45) | 13.7 / 17.5 | 14.9 / 18.5 |
+| Medium | Storm 0.42 | 5.65 (5.19–5.81) | 6.28 (5.81–6.29) | 12.4 / 15.4 | 12.9 / 16.5 |
+| High | Breeze 0.05 | 7.91 (7.90–7.94) | 8.70 (8.67–8.78) | 17.7 / 19.8 | 18.6 / 19.8 |
+| High | Breeze 0.42 | 8.14 (7.94–8.23) | 9.10 (9.09–9.11) | 15.8 / 18.9 | 16.0 / 18.1 |
+| High | Breeze 0.8 | 9.07 (8.94–9.19) | 9.41 (9.25–9.72) | 15.8 / 17.2 | 16.7 / 19.5 |
+| High | Storm 0.42 | 7.32 (6.97–7.81) | 7.13 (6.79–7.60) | 14.1 / 16.1 | 14.5 / 18.3 |
+
+Across the four measured poses, the additional water-draw cost was 0.60–1.21 ms on Low and 0.63–2.16 ms on Medium. Both resolve more distant geometry and shade the reflected sky on the water facets. On High, the three clear-day water draws cost 0.34–0.96 ms more. The storm draw fell by 0.19 ms within overlapping run ranges. The clear close whole-frame median went from 17.7 to 18.6 ms and exceeds the 16.7 ms target. Clear medium, clear far and storm reached 16.0, 16.7 and 14.5 ms respectively at the median. All four High poses exceeded the target at p95. Several Low frame medians sat at the 144 Hz refresh interval of 6.9 ms. The GPU timer reports the work attributable to the water draw.
+
+### Ten-minute High sailing route
+
+Edge starts paused in Rough at 17:30, wind from 315° at 24 knots, full sails, zoom 0.42, simulation time 100 seconds and wildlife off. After 90 warm-up frames, place the player at (−3000, −3200) m, heading 200° at 7 knots. Set a waypoint at (−4100, −2200) m and rudder 0.23. Resume and reset frame statistics. Apply these controls at elapsed wall-clock times. Settings carry forward between rows.
+
+| Elapsed | Change |
+| --- | --- |
+| 60 s | Set rudder to −0.31. |
+| 120 s | Set Storm, 40 knots, 15:00, zoom 0.05, reefed sails and rudder 0.30. |
+| 240 s | Set zoom 0.8 and orbit 55°. |
+| 300 s | Set Rough, 24 knots, 22:00, zoom 0.39 and orbit 0°. |
+| 395 s | Set Breeze, 13 knots and 15:00. Place the player at (−12.87, −98.99) m on heading 201.87° at 5 knots. Set full sails, rudder 0.04 and zoom 0.18. |
+| 480 s | Set Rough, 24 knots, 17:30, zoom 0.42, orbit −28° and rudder −0.25. |
+| 600 s | Export whole-session frame statistics. |
+
+The route and fixed-pose profiles use the reviewed renderer, before integration of the new wildlife meshes and wind trails. Both builds render at native 1920 × 1080 on High. Each route uses a fresh browser process. The final build ran twice between the two baseline runs. Our own capture and test jobs had finished before the second final run started. Other development jobs continued on the shared machine.
+| Build | Run | Frames | Mean FPS | Frame p50 / p95 / p99 (ms) | Frames over 50 ms | Longest frame (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `963baac` | 1 | 37,129 | 61.9 | 16.5 / 20.0 / 22.0 | 3 | 163.8 |
+| `f503c0f` | 1 | 27,120 | 45.2 | 19.5 / 43.5 / 59.0 | 635 | 223.5 |
+| `f503c0f` | 2 | 31,009 | 51.7 | 17.5 / 36.0 / 54.5 | 444 | 260.4 |
+
+Both final sessions missed the 16.7 ms median and sustained 60 FPS targets. The first averaged 45.2 FPS and the second 51.7 FPS, compared with 61.9 FPS in the completed baseline. The repeat baseline was stopped during the independent visual review. Windows reported 100% total CPU utilisation in one sample on the second final sail. The fixed-pose GPU queries isolate the water draw. The full route also includes simulation and the other scene draws, so the change in the timing tails cannot be assigned to water shading alone. An earlier intermediate renderer at `1a488ca` delivered 64.0 FPS on this route, with frame p50 / p95 / p99 of 16.0 / 19.0 / 20.0 ms.
+
+Neon's independent review passed the crossing wind seas, close storm breaking crests, storm night, hull contact and long wake, bow spray and shore collar. The horizon line, sunset pole, missing reflections, whitecap moat and confetti also passed. The review requested another pass for glossy intermediate water, horizontal bars, distant foam breakup and lantern falloff.

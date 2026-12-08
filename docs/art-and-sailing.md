@@ -39,6 +39,8 @@ A review of the capture sheets against the concept art fixed these points. They 
 
 In the December wave pass, the lab keeps long swell visible under a crossing wind sea. Look for individual spilling shoulders with clear water between them. The fresh lip catches light, then breaks into smaller bubbles and downwind streaks on the darker face behind it. In a calm, the same surface shows sky colour and small wind ripples. At strategic zoom, short bands fade at the local mesh or pixel limit. Their lost slope energy feeds scattered whitecaps in the distance. The paired stills use the same clock, ship pose, wind and three zoom settings. [Calm](provenance/captures/waves-fix-calm.webp) · [Breeze](provenance/captures/waves-fix-breeze.webp) · [Rough](provenance/captures/waves-fix-rough.webp) · [Storm](provenance/captures/waves-fix-storm.webp)
 
+The later review compares wind headings, day and night reflections, and the same open-water sail in motion. Rough and Storm retain measurable swell 400 m from the hull. The moving clips let reviewers follow a crest through its breaking lip and the foam left behind. [Round-one capture gallery](provenance/ocean.md#neon-wave-review-round-one)
+
 The pale silhouette in the previous storm capture came from coastal terrain. Even after fog washed out the slopes, their geometry still covered the low clouds. The very last part of the terrain's visibility now dissolves, and the sky, distant water and fog share a dark rain colour. Nearby coasts remain readable as the ship closes on them.
 
 ### Reference touchstones (inspiration only)
