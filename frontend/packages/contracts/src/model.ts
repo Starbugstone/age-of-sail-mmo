@@ -243,7 +243,7 @@ export interface ShipPose {
 }
 
 export type CrewLod = 'full' | 'simple' | 'hidden';
-export type CrewActivity = 'idle' | 'helm' | 'lookout' | 'coiling' | 'hauling' | 'capstan';
+export type CrewActivity = 'idle' | 'helm' | 'lookout' | 'coiling' | 'hauling' | 'haul net' | 'capstan';
 export interface CrewInspection {
   readonly lod: CrewLod;
   readonly count: number;
@@ -253,6 +253,8 @@ export interface CrewInspection {
 export interface RigState {
   readonly rudder?: number;
   readonly haulUntilSec?: number;
+  /** Working rail, -1 port or +1 starboard, during net handling. */
+  readonly netSide?: number;
   readonly weighRemainingSec?: number;
   /** Suppress cyclic sail and pennant flutter when reduced motion is requested. */
   readonly reducedMotion?: boolean;

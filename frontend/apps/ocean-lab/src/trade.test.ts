@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { knotsToMs, type ShipMotionState } from '@aos/contracts';
 import { loadLabTradeData } from '@aos/trade-lab';
 import { dayPhaseAt, loadLabWildlife, wildlifeEvents, type WildlifeWeather } from '@aos/wildlife';
-import { createLabTrade, fishingChartPlaces } from './trade';
+import { netPose } from '@aos/ships';
+import { createLabTrade, fishingChartPlaces, readNets } from './trade';
 
 const data = loadLabTradeData();
 const shoal = data.ground('banco-dei-tonni')!;
@@ -91,4 +92,45 @@ describe('lab trading composition', () => {
       expect(authority.dock(id)).toMatchObject({ ok: true, receipt: { settlementId: id } });
     }
   });
+});
+
+it('draws the trade authority through an early refusal, full haul, cooldown, recast and both foul paths', () => {
+  let ship = motion(),
+    time = 0;
+  const trade = createLabTrade(
+    { motion: () => ship, timeSec: () => time, calendar: summerDay, capacityKg: 120000, feedingBout: () => true },
+    data,
+  );
+  const nets = () => netPose(readNets(trade, ship.pos));
+  expect(nets().phase).toBe('idle');
+  trade.cast();
+  expect(nets().phase).toBe('cast');
+  time = 30;
+  expect(trade.haul().ok).toBe(false);
+  expect(nets().phase).toBe('soak');
+  time = 60;
+  expect(nets().phase).toBe('ready');
+  time = 120;
+  expect(nets().phase).toBe('full');
+  const haul = trade.haul();
+  expect(haul.ok).toBe(true);
+  if (!haul.ok) throw Error(haul.reason);
+  expect(nets()).toMatchObject({ phase: 'haul', catchUnits: haul.receipt.units });
+  expect(trade.haul().ok).toBe(false);
+  time += 9;
+  expect(nets().phase).toBe('cooldown');
+  time += 300;
+  expect(nets().phase).toBe('idle');
+  for (const action of ['observe', 'haul'] as const) {
+    ship = motion();
+    trade.cast();
+    time += 65;
+    ship = motion({ speedMs: 2 });
+    trade[action]();
+    expect(nets()).toMatchObject({ phase: 'fouled', catchUnits: 0 });
+    time += 6;
+    expect(nets().phase).toBe('idle');
+  }
+  trade.resetSave();
+  expect(nets().phase).toBe('idle');
 });

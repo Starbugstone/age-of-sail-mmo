@@ -11,6 +11,8 @@ import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec } from '@aos/contracts';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
+import { createNetView } from './netView';
+import type { WaveSampler } from '@aos/contracts';
 import { createCrew } from './crewView';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
@@ -208,3 +210,9 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
 export { haulingOrder, turnHelm } from './crew';
 export { createBower } from './bower';
 export type { BowerState } from './anchorPose';
+
+export function createFishingNet(ship: ShipVisual, waves: WaveSampler) {
+  return createNetView(ship, waves, catalogue.get(ship.spec.id)!.crewStations);
+}
+export { netPose, type NetReading } from './nets';
+export type NetInspection = ReturnType<ReturnType<typeof createFishingNet>['inspect']>;

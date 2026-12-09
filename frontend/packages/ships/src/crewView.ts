@@ -82,6 +82,7 @@ export function createCrew(
             time < (rig.haulUntilSec ?? -Infinity),
             rig.weighRemainingSec !== undefined,
             calm,
+            rig.netSide === Math.sign(p.x),
           );
           batch.activities[i] = activity;
           if (p.job === 'capstan' && angle !== batch.lastAngle) {

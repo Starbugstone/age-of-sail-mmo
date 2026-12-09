@@ -38,7 +38,7 @@ import {
   shallowest,
   windHeel,
 } from '@aos/sailing-model';
-import { createBower, haulingOrder, loadShip, turnHelm, type BowerState } from '@aos/ships';
+import { createFishingNet, createBower, haulingOrder, loadShip, turnHelm, type BowerState } from '@aos/ships';
 import { createWorld } from '@aos/world';
 import { arrivalRadiusM, bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from './autopilot';
 import weatherDefaults from '@shared/data/ocean/weather.json';
@@ -66,7 +66,7 @@ import {
 } from './route';
 import { hasHudModal, type LabState } from './state';
 import { createLabWildlife } from './wildlife';
-import { createLabTrade, fishingChartPlaces } from './trade';
+import { createLabTrade, fishingChartPlaces, readNets } from './trade';
 import type {
   CatchReceipt,
   FishingCast,
@@ -211,6 +211,7 @@ export async function startLab(
   else ocean.setFallbackShore(world.query);
   const hullId = params.hull ?? 'hero-merchant';
   const ship = await loadShip(scene, { id: hullId, quality: state.quality, assetBaseUrl });
+  const net = createFishingNet(ship, ocean.sampler);
   const bower = createBower(ship, ocean.sampler);
   const anchorSpray = createAnchorSpray(scene);
   let bowerState: BowerState = 'stowed';
@@ -657,7 +658,12 @@ export async function startLab(
       reducedMotion: state.reducedMotion,
     };
     const anchor = sim.authoritative().anchor;
+    const nets = readNets(trade, motion.pos);
+    net.update(ctx, state.quality, motion.headingRad, nets);
+    audio.setNetSound('net-splash', !state.sim.paused && nets.kind === 'out' ? nets.elapsedSec - 0.4 : null);
+    audio.setNetSound('net-haul', !state.sim.paused && nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {
+      netSide: net.workingSide(),
       rudder: visualRudder,
       haulUntilSec,
       weighRemainingSec: anchor?.phase === 'weighing' ? anchor.weighRemainingSec : undefined,
@@ -881,6 +887,7 @@ export async function startLab(
       window.removeEventListener('keydown', startAudio);
       wildlife.dispose();
       anchorSpray.dispose();
+      net.dispose();
       bower.dispose();
       audio.dispose();
       for (const s of [traffic, ship, world, ocean, environment]) s.dispose();
@@ -1003,6 +1010,7 @@ export async function startLab(
         },
         ship: {
           ...inspectShipVisual(ship),
+          net: net.inspect(),
           anchorVisual: bowerState,
           anchor: sim.authoritative().anchor?.phase ?? null,
           route: routeSnapshot(),

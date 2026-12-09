@@ -24,7 +24,14 @@ export function haulingOrder(before: SailPlan, after: SailPlan, oldTack: number,
   return before !== after || (newTack !== 0 && newTack !== oldTack);
 }
 
-export function crewActivity(job: string, hauling: boolean, weighing: boolean, calm: boolean): CrewActivity {
+export function crewActivity(
+  job: string,
+  hauling: boolean,
+  weighing: boolean,
+  calm: boolean,
+  workingNet = false,
+): CrewActivity {
+  if (job === 'rail' && workingNet) return 'haul net';
   if (calm) return 'idle';
   switch (job) {
     case 'captain':
@@ -69,6 +76,11 @@ export function writeCrewPose(
     case 'coiling':
       height = 0.048 * lift;
       reach = 0.063 * stroke;
+      break;
+    case 'haul net':
+      reach = 0.13 + 0.17 * stroke;
+      height = -0.07 + 0.15 * lift;
+      lean = 0.075 + 0.08 * stroke;
       break;
     case 'hauling':
       reach = 0.08 + 0.19 * stroke;

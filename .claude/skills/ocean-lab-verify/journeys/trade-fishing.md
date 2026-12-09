@@ -33,6 +33,22 @@ The fishing capture also checks "Nets full" at the end of the cast.
 
 Related: cargo mass driving draft and speed is [cargo load](cargo-load.md); the tuna event is the
 [wildlife](wildlife.md) schedule. Not covered: the tuna-boil and birds-working visuals (no renderer
-yet; the cue is HUD text), casting at the reef ground in a browser (unit-tested only), timber and salt round
+yet; the cue is HUD text), timber and salt round
 trips (unit property tests), and anything server-side: there are no stock, price curve, ledger or
 idempotency in the lab test, and the localStorage save is untrusted by design.
+
+## Net on the water
+
+The Banco journey also checks the rendered cast, cork freeboard, spread, raised fish, working
+deckhand and stowed gear during cooldown. The fouling journey checks the trailing gear and its
+removal. Read `inspect().ship.net` after `nextFrames(1)`. The phase follows the clock even when
+the camera is too far away to draw the gear. An empty hold receipt has zero fish in the bunt.
+
+From the repository root, render a whole cycle with the real commands and a compressed soak:
+
+```sh
+S=.claude/skills/ocean-lab-verify/scripts
+common='paused=1&quality=medium&sails=furled&season=summer&hud=0&heading=0&windFrom=85&zoom=0.2'
+VIEWPORT=800x480 "$S/media.sh" net-secca-cycle 73 "$common&x=1060&z=-220&hour=12&sea=calm" "$(cat "$S/evals/fishing-cycle.js")"
+VIEWPORT=800x480 "$S/media.sh" net-banco-cycle 73 "$common&x=1500&z=-2500&t=3540&hour=18.5&sea=breeze" "$(cat "$S/evals/fishing-cycle.js")"
+```

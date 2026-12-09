@@ -11,6 +11,7 @@ const SHOAL = { x: 1500, z: -2500 };
 /** Summer daylight in a breeze: the shared schedule has tuna feeding on the Banco from 3524 to 3732 s. */
 const TUNA_BOUT = { t: 3540, hour: 10, season: 'summer', sea: 'breeze', paused: 1 };
 
+const net = async (page: Page) => (await lab(page, 'inspect')).ship.net;
 const economy = async (page: Page) => (await lab(page, 'inspect')).economy;
 
 async function holdingAnchor(page: Page): Promise<void> {
@@ -161,7 +162,7 @@ test('trade: sail into Torre Grigia, anchor, dock and sell for the expected inte
 
 test('fishing: heave to on the Banco during a tuna bout, cast, haul, and sell the catch', async ({ page }) => {
   // The Banco is 80 m deep, beyond the 40 m anchor cable: heave to with the sails furled (under 1 kn).
-  await openLab(page, { ...TUNA_BOUT, sails: 'furled' });
+  await openLab(page, { ...TUNA_BOUT, sails: 'furled', zoom: 0.1, quality: 'medium' });
   await expect(page.getByRole('button', { name: 'Cast nets' })).toHaveCount(0);
   await lab(page, 'setPose', { ...SHOAL, headingDeg: 240 });
   await lab(page, 'step', 5);
@@ -173,9 +174,17 @@ test('fishing: heave to on the Banco during a tuna bout, cast, haul, and sell th
 
   await page.getByTestId('hud-trade').getByRole('button', { name: 'Cast nets' }).click();
   expect((await economy(page)).fishing.cast).toMatchObject({ groundId: 'banco-dei-tonni', bout: true });
+  await expect.poll(async () => (await net(page)).phase).toBe('cast');
+  await expect.poll(async () => (await net(page)).drawCalls).toBeGreaterThan(0);
   const haul = page.getByTestId('hud-haul');
   await expect(haul).toBeDisabled();
   await lab(page, 'step', 30);
+  await lab(page, 'nextFrames', 2);
+  const soaking = await net(page);
+  expect(soaking.phase).toBe('soak');
+  expect(soaking.floatCount).toBeGreaterThan(8);
+  expect(soaking.floats.every((p) => Math.abs(p.y - p.waterY - 0.075) < 0.001)).toBe(true);
+  expect(Math.max(...soaking.floats.map((p) => p.x)) - Math.min(...soaking.floats.map((p) => p.x))).toBeGreaterThan(8);
   // The cast began a fraction of a second into a fixed step, so the rounded-up countdown reads 30 or 31.
   await expect(haul).toHaveText(/Haul in 0:3[01]/);
   await expect(haul).toBeDisabled();
@@ -195,6 +204,18 @@ test('fishing: heave to on the Banco during a tuna bout, cast, haul, and sell th
   await expect(page.getByTestId('hud-trade-message')).toContainText(`Hauled ${fish} baskets of fresh fish`);
   await expect(fishing).toContainText('Banco dei Tonni rests · 5:00');
   expect(await lab(page, 'haul')).toEqual({ ok: false, reason: 'No nets are out.' });
+
+  await lab(page, 'step', 6.5);
+  await lab(page, 'nextFrames', 1);
+  await expect.poll(async () => (await net(page)).drawCalls).toBe(3);
+  const hauled = await net(page);
+  expect(hauled).toMatchObject({ phase: 'haul', catchUnits: fish });
+  expect(hauled.lift).toBeGreaterThan(0.8);
+  expect(hauled.fishCount).toBeGreaterThan(0);
+  expect((await lab(page, 'inspect')).ship.crew.activities).toContain('haul net');
+  await lab(page, 'step', 2);
+  await expect.poll(async () => (await net(page)).drawCalls).toBe(0);
+  expect((await net(page)).phase).toBe('cooldown');
 
   // Go alongside at Torre Grigia and sell the catch.
   await lab(page, 'setPose', TORRE_BERTH);
@@ -265,6 +286,11 @@ test('fishing: nets foul when the ship gets under way', async ({ page }) => {
   await lab(page, 'step', 1);
   const e = await economy(page);
   expect(e.fishing.cast).toBeNull();
+  await lab(page, 'nextFrames', 2);
+  expect(await net(page)).toMatchObject({ phase: 'fouled', catchUnits: 0, fishCount: 0 });
+  expect((await net(page)).trail).toBeGreaterThan(0);
+  await lab(page, 'step', 5);
+  await expect.poll(async () => (await net(page)).phase).toBe('idle');
   expect(e.lastMessage).toBe('Nets fouled and lost their catch: the ship made way above 1 kn.');
   expect(e.hold.items).toEqual([]);
 });

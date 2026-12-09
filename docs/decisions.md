@@ -21,6 +21,8 @@ After a playtest of the public demo the maintainer asked for "2 test settlements
   - **Limits.** Each ground has a 300 s cooldown per captain after a haul. There is no shared stock, regeneration, abundance band or spoilage.
 - **Lab authority.** The rules are pure TypeScript in `@aos/trade-lab`. An in-browser lab authority holds the purse, hold, dock and nets. It reads position, speed, anchor and time from the lab simulation, never from the HUD. It saves to the localStorage key `aos.tradeLab.v1`, rejects a tampered save, and offers **Reset lab save** in Help. The demo has no backend, so nothing here is trusted. The backend replaces the authority.
 
+The net renderer reads cast progress and the settled catch. The authority retains its last cast outcome in memory so the crew can finish hauling or clear fouled nets after the save has settled. A reload restores a live cast from the existing save. Replaying a visual never settles a second catch. Gear uses the ship's rail stations, shared wave sampler and simulation clock. [Visual construction](provenance/ships.md#fishing-net)
+
 [Rules, tests and journeys](economy.md#lab-test-fixed-prices-and-fishing)
 
 ## 2026-12-09 — Coastal anchoring
