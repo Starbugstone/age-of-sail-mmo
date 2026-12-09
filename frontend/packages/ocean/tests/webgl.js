@@ -307,6 +307,18 @@ try {
       gl.drawElements = draw;
     }
   }, RESTORE_TIMEOUT_MS);
+  // A paused frame can repeat while the driver compiles the ship or terrain.
+  // Wait on the active scene's materials before taking either side of the comparison.
+  const waitForMaterials = () =>
+    page.evaluate(async () => {
+      const loaded = performance
+        .getEntriesByType('resource')
+        .find((entry) => entry.name.includes('/@babylonjs_core_Engines_engine.js?'));
+      if (!loaded) throw Error('Cannot locate the active Babylon engine module');
+      const { Engine } = await import(loaded.name);
+      await Engine.LastCreatedScene.whenReadyAsync();
+    });
+  await waitForMaterials();
   const pixels = () =>
     page.evaluate(async () => {
       await window.__aosLab.control.nextFrames(1);
@@ -348,6 +360,7 @@ try {
     await restored;
     await window.__aosLab.control.nextFrames(12);
   }, RESTORE_TIMEOUT_MS);
+  await waitForMaterials();
   let after = await pixels();
   const deadline = Date.now() + RESTORE_TIMEOUT_MS;
   while (after !== before && Date.now() < deadline) {
