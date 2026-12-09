@@ -9,7 +9,7 @@ import numpy as np
 REGIONS = {
     "oak": (0, 0, 1, 0.125),
     "deck": (0, 0.125, 1, 0.25),
-    "pitch": (0, 0.25, 0.25, 0.375),
+    "pitch": (0, 0.25, 0.21875, 0.375),
     "blue": (0.25, 0.25, 0.5, 0.375),
     "gilt": (0.5, 0.25, 0.75, 0.375),
     "cord": (0.75, 0.25, 1, 0.375),
@@ -17,6 +17,7 @@ REGIONS = {
     "bale": (0.5, 0.375, 0.75, 0.5),
     "umber": (0.75, 0.375, 1, 0.5),
     "linen": (0, 0.5, 1, 1),
+    "iron": (0.21875, 0.25, 0.25, 0.375),
 }
 
 
@@ -68,6 +69,7 @@ def paint(directory):
             "oak": (131, 85, 54),
             "deck": (161, 126, 87),
             "pitch": (56, 48, 42),
+            "iron": (76, 80, 78),
             "gilt": (198, 151, 72),
             "cord": (133, 111, 82),
             "blue": (59, 81, 91),
@@ -98,6 +100,10 @@ def paint(directory):
                 base += wear[:, :, None] * np.array([69, 24, -15])
             rough = 0.46 if name == "gilt" else 0.70
             metal = 0.43 if name == "gilt" else 0
+        elif name == "iron":
+            # Dull forged faces, worn edges and islands of scale in the hammer marks.
+            value += 9 * stroke - 18 * np.maximum(0, cloud) + 15 * np.exp(-edge * 16)
+            rough, metal = 0.58, 0.62
         elif name == "linen":
             panel = np.floor(12 * u)
             base += (np.sin(panel * 3.71) * 3.0)[:, :, None]

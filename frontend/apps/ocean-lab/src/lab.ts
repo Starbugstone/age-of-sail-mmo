@@ -25,7 +25,7 @@ import {
   type WakeSource,
 } from '@aos/contracts';
 import { createSeaAudio, type AudioBus, type SoundConditions } from '@aos/audio';
-import { createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
+import { createAnchorSpray, createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
   VOYAGE_SCALE,
@@ -38,7 +38,7 @@ import {
   shallowest,
   windHeel,
 } from '@aos/sailing-model';
-import { loadShip } from '@aos/ships';
+import { createBower, loadShip, type BowerState } from '@aos/ships';
 import { createWorld } from '@aos/world';
 import { arrivalRadiusM, bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from './autopilot';
 import weatherDefaults from '@shared/data/ocean/weather.json';
@@ -166,6 +166,9 @@ export async function startLab(
   else ocean.setFallbackShore(world.query);
   const hullId = params.hull ?? 'hero-merchant';
   const ship = await loadShip(scene, { id: hullId, quality: state.quality, assetBaseUrl });
+  const bower = createBower(ship, ocean.sampler);
+  const anchorSpray = createAnchorSpray(scene);
+  let bowerState: BowerState = 'stowed';
   const hull = HULLS[hullId];
   if (!hull) throw new Error(`Unknown hull ${hullId}`);
   const closeHauledAngleRad = bestUpwindAngle(hull);
@@ -259,7 +262,13 @@ export async function startLab(
   let previousShips: string[] = [];
   let previousGrounded = false,
     previousScraping = false;
-  const clearContacts = () => {
+  const resetShipVisuals = () => {
+    const reset = sim.current();
+    lastPose = { pos: reset.pos, headingRad: reset.headingRad, heaveM: 0, pitchRad: 0, rollRad: 0 };
+    ship.applyPose(lastPose);
+    updateBower();
+    buoyancy.reset();
+    ocean.resetWakes();
     lastContact = null;
     previousShips = [];
     previousGrounded = false;
@@ -310,6 +319,20 @@ export async function startLab(
   let lastPose: ShipPose | null = null;
   /** Simulation clock, mirrored into state.sim.timeSec at HUD rate (not a reactive write per frame). */
   let timeSec = state.sim.timeSec;
+  const updateBower = (): void => {
+    const pose = bower.update(sim.authoritative().anchor, timeSec, state.quality);
+    bowerState = pose.state;
+    anchorSpray.update(
+      state.reducedMotion ? null : pose.spray,
+      rig.camera.globalPosition,
+      ship.spec.beamM / 8,
+      environment.isDark ? 0.4 : 1,
+      state.quality === 'low',
+    );
+    audio.setAnchorSound('anchor-run', state.sim.paused ? null : pose.runAge);
+    audio.setAnchorSound('anchor-splash', state.sim.paused ? null : pose.impactAge);
+    audio.setAnchorSound('windlass', state.sim.paused ? null : pose.weighAge);
+  };
   const wildlife = await createLabWildlife(scene, params, {
     sampler: ocean.sampler,
     world: world.query,
@@ -518,6 +541,7 @@ export async function startLab(
       speedMs: motion.speedMs,
       lightsOn: environment.isDark,
     });
+    updateBower();
     traffic.update(ctx, wind, environment.isDark, sim.interpolation);
     environment.update(ctx);
     ocean.update(ctx, playerWake);
@@ -637,9 +661,7 @@ export async function startLab(
       sim.reset(spawnState());
       helm.sails = 'reefed';
       state.ship.tack = null;
-      clearContacts();
-      buoyancy.reset();
-      ocean.resetWakes();
+      resetShipVisuals();
       waypoint = null;
       autopilotInfo = null;
       showWaypointNotice('');
@@ -668,6 +690,8 @@ export async function startLab(
       window.removeEventListener('pointerdown', startAudio);
       window.removeEventListener('keydown', startAudio);
       wildlife.dispose();
+      anchorSpray.dispose();
+      bower.dispose();
       audio.dispose();
       for (const s of [traffic, ship, world, ocean, environment]) s.dispose();
       engine.dispose();
@@ -689,9 +713,7 @@ export async function startLab(
         sailFill: 0,
         grounded: false,
       });
-      clearContacts();
-      buoyancy.reset();
-      ocean.resetWakes();
+      resetShipVisuals();
       rig.snap();
       refreshHud();
     },
@@ -702,7 +724,10 @@ export async function startLab(
         showWaypointNotice(`Too deep to anchor (${Math.round(order.refusedDepthM)} m)`);
         return;
       }
-      if (order.state === current) return;
+      if (order.state === current || !order.state.anchor) return;
+      const anchor = order.state.anchor;
+      bower.order(current.anchor, anchor, timeSec, world.query.elevationAt(anchor.point.x, anchor.point.z));
+      updateBower();
       handle.setWaypoint(null);
       showWaypointNotice('');
       helm.sails = 'furled';
@@ -730,6 +755,7 @@ export async function startLab(
       const steps = Math.round(seconds / FIXED_STEP_SEC);
       for (let i = 0; i < steps; i++) lastPose = simulate(FIXED_STEP_SEC);
       if (lastPose) ship.applyPose(lastPose);
+      updateBower();
       rig.snap();
       refreshHud();
     },
@@ -787,6 +813,7 @@ export async function startLab(
         },
         ship: {
           ...inspectShipVisual(ship.root),
+          anchorVisual: bowerState,
           anchor: sim.authoritative().anchor?.phase ?? null,
           heaveM: lastPose?.heaveM ?? 0,
           pitchDeg: ((lastPose?.pitchRad ?? 0) * 180) / Math.PI,

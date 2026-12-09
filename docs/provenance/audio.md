@@ -6,13 +6,13 @@ Sound follows the game-audio rules of the `media-tooling` skill: only CC0 or CC-
 
 - One data file, [`frontend/packages/audio/src/sounds.ts`](../../frontend/packages/audio/src/sounds.ts), lists every source (title, author, page, licence, download URL, SHA-256) and every shipped file (trim, filters, loudness target, seam or fades, encoding). The prepare script, the Web Audio engine and the in-lab **Sound credits** dialog all read it.
 - [`tools/audio/prepare-sailing-audio.mjs`](../../tools/audio/prepare-sailing-audio.mjs) rebuilds the files into `frontend/apps/ocean-lab/public/assets/audio/`:
-  `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each Freesound HQ preview, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -25…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
+  `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each Freesound HQ preview, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
 - `frontend/apps/ocean-lab/src/audioAssets.test.ts` fails if a file is missing, unlisted, not credited here, or the set exceeds 4 MB. The `sound` journey (`e2e/journeys.spec.ts`) decodes every file in Chromium and opens the credits dialog.
-- Format: MP3, because every browser's `decodeAudioData` accepts it. The engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 2.74 MiB (2,871,531 bytes) for 28 files; loops are 96 kbps stereo (sea, bow wash, surf) or 64 kbps mono (wind), one-shots 64 kbps mono.
+- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 2.79 MiB for 31 files; loops are 96 kbps stereo (sea, bow wash, surf) or 64 kbps mono (wind and windlass), one-shots 64 kbps mono.
 
 ## Sources
 
-All sources are Freesound recordings released under [Creative Commons 0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain dedication). The licence was confirmed on each sound's own page on 2026-12-07. CC0 asks for no attribution; we credit the recordists anyway.
+The sailing ambience sources below are Freesound recordings released under [Creative Commons 0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain dedication). The licence was confirmed on each sound's own page on 2026-12-07. CC0 asks for no attribution; we credit the recordists anyway.
 
 | Source | Author | Page | Licence | Used for |
 | --- | --- | --- | --- | --- |
@@ -32,6 +32,16 @@ All sources are Freesound recordings released under [Creative Commons 0 1.0](htt
 | Distant Thunder Clap_Gentle.wav | mikala_oidua | https://freesound.org/people/mikala_oidua/sounds/347562/ | CC0 1.0 | `thunder-4.mp3` |
 
 `StormAtSea.mp3` is described by its uploader as "a combination of wind and water sounds to simulate a storm at sea"; we rely on the uploader's CC0 dedication for its components.
+
+## Ground tackle
+
+The effects bus plays a short chain run at release, water impact at entry and a hand-powered ratchet loop during weighing. Each uses the Freesound HQ MP3 from the manifest. Source licences verified on 2026-12-09.
+
+| File and recording | Recordist | Source and licence | Edits | Source SHA-256 |
+| --- | --- | --- | --- | --- |
+| `anchor-run.mp3` · Anchor Chain 2.wav | Benboncan | https://freesound.org/people/Benboncan/sounds/61688/ · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 0.31–1.86 s, band-limited, -22 LUFS, faded tail | `552301fa7227d04db73e56a7fb0af2cd70b47b88ef5584d4faabe4d394f18215` |
+| `anchor-splash.mp3` · Rock Splash 7 | deadrobotmusic | https://freesound.org/people/deadrobotmusic/sounds/609950/ · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Band-limited, -21 LUFS, short fades | `8ec867e609e639b50dad4fb948aa2c3897061f730b2d4aad6e48902438e2bbfb` |
+| `windlass.mp3` · Hand Winch, Double Ratchet.wav | Benboncan | https://freesound.org/people/Benboncan/sounds/69158/ · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 0.45–4.00 s, band-limited, -22 LUFS, 0.22 s seam crossfade | `1949aecb4626366e3bff7dfbb0bddba2b9ce3cb19fd414827aabe344195a90af` |
 
 ## Files
 

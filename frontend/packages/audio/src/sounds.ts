@@ -10,7 +10,8 @@
 /** Looping ambience layers and randomly chosen one-shots. */
 export type LoopKind = 'sea-calm' | 'sea-rough' | 'wind-light' | 'wind-strong' | 'bow-wash' | 'surf';
 export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder';
-export type SoundKind = LoopKind | OneShotKind;
+export type AnchorSound = 'anchor-run' | 'anchor-splash' | 'windlass';
+export type SoundKind = LoopKind | OneShotKind | AnchorSound;
 
 export const LOOP_KINDS: readonly LoopKind[] = [
   'sea-calm',
@@ -27,7 +28,7 @@ export interface SoundSource {
   readonly author: string;
   /** The sound's own page, where its licence was confirmed. */
   readonly page: string;
-  readonly licence: 'CC0 1.0';
+  readonly licence: 'CC0 1.0' | 'CC BY 4.0';
   readonly licenceUrl: string;
   /** What the prepare script downloads (Freesound HQ preview). */
   readonly download: string;
@@ -58,7 +59,33 @@ export interface SoundFile {
 
 const CC0 = { licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' } as const;
 
+const BY = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/' } as const;
+
 export const SOUND_SOURCES = {
+  'fs-61688': {
+    title: 'Anchor Chain 2.wav',
+    author: 'Benboncan',
+    page: 'https://freesound.org/people/Benboncan/sounds/61688/',
+    download: 'https://cdn.freesound.org/previews/61/61688_634166-hq.mp3',
+    sha256: '552301fa7227d04db73e56a7fb0af2cd70b47b88ef5584d4faabe4d394f18215',
+    ...BY,
+  },
+  'fs-69158': {
+    title: 'Hand Winch, Double Ratchet.wav',
+    author: 'Benboncan',
+    page: 'https://freesound.org/people/Benboncan/sounds/69158/',
+    download: 'https://cdn.freesound.org/previews/69/69158_634166-hq.mp3',
+    sha256: '1949aecb4626366e3bff7dfbb0bddba2b9ce3cb19fd414827aabe344195a90af',
+    ...BY,
+  },
+  'fs-609950': {
+    title: 'Rock Splash 7',
+    author: 'deadrobotmusic',
+    page: 'https://freesound.org/people/deadrobotmusic/sounds/609950/',
+    download: 'https://cdn.freesound.org/previews/609/609950_11532701-hq.mp3',
+    sha256: '8ec867e609e639b50dad4fb948aa2c3897061f730b2d4aad6e48902438e2bbfb',
+    ...CC0,
+  },
   'fs-371169': {
     title: 'Sailboat, mic at the side of the boat',
     author: 'borralbi',
@@ -177,7 +204,7 @@ export type SoundSourceId = keyof typeof SOUND_SOURCES;
 
 const loop = (
   file: string,
-  kind: LoopKind,
+  kind: LoopKind | 'windlass',
   source: SoundSourceId,
   start: number,
   duration: number,
@@ -201,7 +228,7 @@ const loop = (
 
 const shot = (
   file: string,
-  kind: OneShotKind,
+  kind: OneShotKind | 'anchor-run' | 'anchor-splash',
   source: SoundSourceId,
   trim: { start: number; duration: number } | undefined,
   filter: string,
@@ -227,6 +254,38 @@ const GULL = 'highpass=f=400,lowpass=f=9000';
 const THUNDER = 'highpass=f=30,lowpass=f=5000';
 
 export const SAILING_SOUNDS: readonly SoundFile[] = [
+  shot(
+    'anchor-run.mp3',
+    'anchor-run',
+    'fs-61688',
+    { start: 0.31, duration: 1.55 },
+    'highpass=f=90,lowpass=f=4200',
+    -22,
+    { in: 0.015, out: 0.24 },
+    'short running chain with the metallic top rolled off',
+  ),
+  shot(
+    'anchor-splash.mp3',
+    'anchor-splash',
+    'fs-609950',
+    undefined,
+    'highpass=f=60,lowpass=f=7500',
+    -21,
+    { in: 0.005, out: 0.15 },
+    'close water impact and settling drops',
+  ),
+  loop(
+    'windlass.mp3',
+    'windlass',
+    'fs-69158',
+    0.45,
+    3.55,
+    'highpass=f=75,lowpass=f=4400',
+    -22,
+    0.22,
+    1,
+    'hand-driven ratchet working against a suspended weight',
+  ),
   loop(
     'sea-calm.mp3',
     'sea-calm',

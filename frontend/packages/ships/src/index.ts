@@ -103,7 +103,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const levels = groupDetails(assets.meshes);
     const joints = skeleton.bones.flatMap((bone) => {
       const node = bone.getTransformNode();
-      if (!node || bone.getIndex() < 0 || bone.name === 'Belay') return [];
+      if (!node || bone.getIndex() < 0 || bone.name === 'Belay' || bone.name === 'Bower') return [];
       node.rotationQuaternion ??= Quaternion.Identity();
       const flag = bone.name === 'Flag' || bone.name === 'Ensign';
       const foreAndAft = bone.name.startsWith('Jib') || bone.name === 'Driver' || bone.name === 'LateenYard';
@@ -181,3 +181,6 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     throw error;
   }
 }
+
+export { createBower } from './bower';
+export type { BowerState } from './anchorPose';

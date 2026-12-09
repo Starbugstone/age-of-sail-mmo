@@ -12,7 +12,15 @@
  */
 import { clamp } from '@aos/contracts';
 import { emptyLayerLevels, writeLayerLevels, type LayerLevels, type SoundConditions } from './levels';
-import { LOOP_KINDS, ONE_SHOT_KINDS, SAILING_SOUNDS, type LoopKind, type OneShotKind, type SoundFile } from './sounds';
+import {
+  LOOP_KINDS,
+  ONE_SHOT_KINDS,
+  SAILING_SOUNDS,
+  type AnchorSound,
+  type LoopKind,
+  type OneShotKind,
+  type SoundFile,
+} from './sounds';
 
 export type AudioBus = 'ambient' | 'effects';
 
@@ -39,6 +47,8 @@ export interface SeaAudio {
   start(): void;
   /** Call at a modest rate (e.g. 10 Hz); parameters glide smoothly. Allocation-free. */
   update(conditions: SoundConditions): void;
+  /** Elapsed simulation seconds in a commanded cue, or null when stopped or paused. */
+  setAnchorSound(kind: AnchorSound, elapsed: number | null): void;
   /** Master volume 0..1. */
   setVolume(volume01: number): void;
   setMuted(muted: boolean): void;
@@ -172,6 +182,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
   const voices: Record<OneShotKind, Voice[]> = { creak: [], 'creak-heavy': [], canvas: [], gull: [], thunder: [] };
   const lastPick: Record<OneShotKind, number> = { creak: -1, 'creak-heavy': -1, canvas: -1, gull: -1, thunder: -1 };
   const nextAllowed: Record<OneShotKind, number> = { creak: 0, 'creak-heavy': 0, canvas: 0, gull: 0, thunder: 0 };
+  const tackleBuffers = new Map<AnchorSound, AudioBuffer>();
+  const tackleVoices = new Map<AnchorSound, { source: AudioBufferSourceNode; started: number }>();
   let synthCreakNext = 0;
   let loaded = 0;
   let failed = 0;
@@ -356,14 +368,16 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
         .then((bytes) => c.decodeAudioData(bytes))
         .then((buffer) => {
           if (ctx !== c) return; // disposed meanwhile
-          if ((LOOP_KINDS as readonly string[]).includes(s.kind)) startLoop(s.kind as LoopKind, buffer);
+          if (s.kind === 'anchor-run' || s.kind === 'anchor-splash' || s.kind === 'windlass')
+            tackleBuffers.set(s.kind, buffer);
+          else if ((LOOP_KINDS as readonly string[]).includes(s.kind)) startLoop(s.kind as LoopKind, buffer);
           else shots[s.kind as OneShotKind].push(buffer);
           loaded++;
           if (haveLevels) applyLevels();
         })
         .catch((e: unknown) => {
           failed++;
-          console.warn(`sea audio: ${s.file} unavailable, using the synthesised voice`, e);
+          console.warn(`sea audio: ${s.file} unavailable`, e);
         })
         .finally(settle);
     }
@@ -470,6 +484,26 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       haveLevels = true;
       applyLevels();
     },
+    setAnchorSound(kind, elapsed) {
+      const buffer = tackleBuffers.get(kind);
+      if (!ctx || !buffer || !buses.effects) return;
+      const voice = tackleVoices.get(kind);
+      const loop = kind === 'windlass';
+      const audible = elapsed !== null && elapsed >= 0 && (loop || elapsed < buffer.duration);
+      if (voice) {
+        if (audible && Math.abs(ctx.currentTime - voice.started - elapsed) < 0.3) return;
+        voice.source.stop();
+        voice.source.disconnect();
+        tackleVoices.delete(kind);
+      }
+      if (!audible) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = loop;
+      src.connect(buses.effects);
+      src.start(0, elapsed % buffer.duration);
+      tackleVoices.set(kind, { source: src, started: ctx.currentTime - elapsed });
+    },
     setVolume(v) {
       volume = clamp(v, 0, 1);
       glide(master?.gain, muted ? 0 : volume);
@@ -501,6 +535,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       ticker = null;
       for (const s of sources) s.stop();
       sources.length = 0;
+      for (const { source } of tackleVoices.values()) source.stop();
+      tackleVoices.clear();
       void ctx?.close();
       ctx = null;
     },

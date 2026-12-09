@@ -1,4 +1,4 @@
-// Rebuilds the recorded sailing sounds of the ocean laboratory from their CC0 sources.
+// Rebuilds the recorded sailing sounds of the ocean laboratory from their credited recording sources.
 //
 // Usage (Node 24, a full ffmpeg with libmp3lame and loudnorm):
 //   FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]
