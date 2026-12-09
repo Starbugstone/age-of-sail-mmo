@@ -20,24 +20,11 @@ const shots = [
   ['high-velastra', 87, -19, 30, .19, 12, 'calm'],
   ['sun-facing', 0, -2200, 0, .2, 18.3, 'calm', [0,8,-2200], [-100,22,-2239]],
   ['moon-facing', 0, -2200, 0, .2, 23, 'calm', [0,8,-2200], [-86,18,-2264]],
-  ['ridge-on', -350, 670, 240, 0, 17.8, 'calm', [-350,20,670], [-765,20,511]],
-  ['ridge-off', -350, 670, 240, 0, 17.8, 'calm', [-350,20,670], [-765,20,511]],
+
 ];
 const images = {};
 for (const [id, x, z, headingDeg, zoom, hour, sea, eye, target] of shots) {
   c.setQuality(id==='low-torre'?'low':id==='high-velastra'?'high':'medium');
-  if (id==='ridge-off') {
-    // Disable direct ridge occlusion only. The ambient contact, fog, sky and exposure stay matched.
-    for(const material of scene.materials) {
-      const plugin=material.pluginManager?.getPlugin('Island skylight');
-      if(!plugin) continue;
-      const bind=plugin.bindForSubMesh.bind(plugin);
-      plugin.bindForSubMesh=(buffer,...args)=>{
-        bind(buffer,...args);
-        buffer.updateFloat('landDirect',0);
-      };
-    }
-  }
   c.setEnvironment({ hour, sea });
   c.setPose({ x, z, headingDeg, speedKn: 0 });
   c.setZoom(zoom);
@@ -55,5 +42,41 @@ for (const [id, x, z, headingDeg, zoom, hour, sea, eye, target] of shots) {
     resolve(data.split(',')[1]);
   }));
   if (observer) scene.onBeforeRenderObservable.remove(observer);
+}
+// Keep the focus fixed and render twice in one browser task so only the direct ridge shadow varies.
+c.setQuality('medium');
+c.setEnvironment({ hour: 17.8, sea: 'calm' });
+c.setPose({ x: -350, z: 670, headingDeg: 240, speedKn: 0 });
+c.setZoom(0);
+c.step(0);
+const eye = camera.position.clone().set(-425, 24, 641);
+const fixCamera = scene.onBeforeRenderObservable.add(() => {
+  camera.target.set(-765, 20, 511);
+  camera.setPosition(eye);
+});
+const restores = [];
+try {
+  await c.nextFrames(4);
+  await scene.whenReadyAsync();
+  const canvas = scene.getEngine().getRenderingCanvas();
+  scene.render(false);
+  images['ridge-on'] = canvas.toDataURL('image/png').split(',')[1];
+  for (const material of scene.materials) {
+    const plugin = material.pluginManager?.getPlugin('Island skylight');
+    if (!plugin) continue;
+    const original = plugin.bindForSubMesh;
+    plugin.bindForSubMesh = (buffer, ...args) => {
+      original.call(plugin, buffer, ...args);
+      buffer.updateFloat('landDirect', 0);
+    };
+    restores.push(() => { plugin.bindForSubMesh = original; });
+  }
+  scene.resetCachedMaterial();
+  scene.render(false);
+  images['ridge-off'] = canvas.toDataURL('image/png').split(',')[1];
+} finally {
+  for (const restore of restores) restore();
+  scene.resetCachedMaterial();
+  scene.onBeforeRenderObservable.remove(fixCamera);
 }
 return images;

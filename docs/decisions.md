@@ -6,6 +6,14 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Preserve ship lighting on the island approach
+
+Restore the established solar and hemispheric light curves for the whole scene. Tune the limestone, scrub and wet sand in the terrain material. Land, ship and water use the existing scene fog. Direct ridge occlusion follows daylight and the blended clear-sky fraction. Put the available olive triangles into the nearest crowns and derive their ground contact from the visible instances. Medium and High animate foliage when motion is enabled.
+
+A coordinated sea and sky review will decide filmic tone mapping and grading. The scenery revision also defers cliff overhangs and rock kits, real directional shadows, emissive night windows, a new cumulus atlas and ground clutter.
+
+[Revised terrain, assets, lighting and costs](provenance/world.md#review-revision--limestone-grove-selection-and-atmospheric-light)
+
 ## 2026-12-09 — Light and vegetation on the island approach
 
 Keep the coast on the shared heightfield. Cliff bedding, wet sand, canopy shade and haze can change the appearance of a face down to the waterline without moving its vertices or the harbour obstructions. Use the existing environment direction and fog colour for ridge shadows and aerial perspective. Keep the sky and sea on their shared celestial directions and cloud density. Medium adds material relief and clustered olives, High adds finer pigment and cloud-edge lighting, and Low skips the additional tree batches and ridge lookups. Defer cascaded shadow maps and displaced cliffs pending a hardware profile and a geometry envelope at the coast.
