@@ -3,5 +3,8 @@
   "hardTurnScale": 1.35,
   "furledCoastFactor": 0.4,
   "ironsRecoverySec": 22,
-  "rowingHelmFloor": 0.34
+  "rowingHelmFloor": 0.34,
+  "runOutSec": 5,
+  "shipSweepsSec": 4.5,
+  "firstSweepCatch": 0.72
 }

@@ -9,6 +9,9 @@ const { HULLS, FIXED_STEP_SEC, LocalShipSimulator, orderAnchor, stepShip } = awa
 const { settlements } = JSON.parse(readFileSync(new URL('../../shared/data/economy/settlements.json', import.meta.url), 'utf8'));
 const orders = [
   { ticks: 1, rowing: true, sails: 'furled', rudder: 1 },
+  { ticks: 125, sails: 'furled', rudder: 1 },
+  { ticks: 8, rowing: false, sails: 'furled', rudder: 1 },
+  { ticks: 4, rowing: true, sails: 'furled', rudder: 1 },
   { ticks: 150, sails: 'furled', rudder: 1 },
   { ticks: 1800, sails: 'furled', rudder: 0 },
   { ticks: 900, rowing: false, sails: 'furled', rudder: 0 },
@@ -19,6 +22,7 @@ const orders = [
   { ticks: 600, sails: 'full', rudder: 0 },
   { ticks: 1, rowing: true, anchor: true, depthM: 80, sails: 'full', rudder: 0 },
   { ticks: 1, anchor: true, depthM: 15, pierDistanceM: 5, sails: 'furled', rudder: 0 },
+  { ticks: 95, sails: 'furled', rudder: 0 },
   { ticks: 15, anchor: true, depthM: 40, sails: 'full', rudder: 1 },
   { ticks: 3600, windFromDeg: 310, sails: 'full', rudder: 1 },
   { ticks: 45, windFromDeg: 15, anchor: false, depthM: 40, sails: 'full', rudder: 1 },
@@ -75,7 +79,8 @@ for (const [i, trial] of trials.entries()) {
     for (let tick = 0; tick < order.ticks; tick++) ship = stepShip(ship, order, conditions, FIXED_STEP_SEC);
     const checkpoint = reference[i][j];
     assert.equal(ship.mooredAt ?? null, checkpoint.mooredAt);
-    assert.equal(ship.rowing, checkpoint.rowing);
+    assert.equal(ship.rowing.phase, checkpoint.phase);
+    assert.ok(Math.abs(ship.rowing.deployment - checkpoint.deployment) < 1e-9);
     assert.equal(ship.sails, checkpoint.sails);
     assert.equal(ship.anchor?.phase ?? null, checkpoint.anchor?.phase ?? null);
     if (ship.anchor) {

@@ -153,6 +153,17 @@ export interface HelmInput {
   readonly sails: SailPlan;
 }
 
+export interface ShipRowing {
+  readonly phase: 'stowed' | 'running-out' | 'rowing' | 'shipping';
+  /** Fraction of the reversible journey from the gangway to the working stroke. */
+  readonly deployment: number;
+}
+
+export const STOWED_SWEEPS: ShipRowing = { phase: 'stowed', deployment: 0 };
+export function sweepsOrdered(state: ShipRowing | undefined): boolean {
+  return state?.phase === 'running-out' || state?.phase === 'rowing';
+}
+
 export interface ShipAnchor {
   readonly phase: 'setting' | 'holding' | 'weighing';
   /** Seabed position at the bow when the drop was accepted. */
@@ -163,7 +174,7 @@ export interface ShipAnchor {
 /** Authoritative-style horizontal state. Never includes cosmetic wave motion. */
 export interface ShipMotionState {
   readonly mooredAt?: string;
-  readonly rowing?: boolean;
+  readonly rowing?: ShipRowing;
   readonly anchor?: ShipAnchor;
   readonly pos: Vec2;
   readonly headingRad: number;
@@ -258,7 +269,7 @@ export interface CrewInspection {
 }
 
 export interface RigState {
-  readonly rowing?: boolean;
+  readonly rowing?: ShipRowing;
   readonly rudder?: number;
   readonly haulUntilSec?: number;
   /** Working rail, -1 port or +1 starboard, during net handling. */

@@ -7,6 +7,7 @@ import {
   type WindState,
   type WorldQuery,
 } from '@aos/contracts';
+import { advanceSweeps } from './rowing';
 import gear from '@shared/data/sailing/anchor.json';
 import voyage from '@shared/data/sailing/voyage.json';
 
@@ -45,7 +46,12 @@ export function orderAnchor(
   const depth = -world.elevationAt(point.x, point.z);
   if (!Number.isFinite(depth) || depth > gear.maxDepthM) return { state, refusedDepthM: depth };
   return {
-    state: { ...state, rowing: false, sails: 'furled', anchor: { point, phase: 'setting', weighRemainingSec: 0 } },
+    state: {
+      ...state,
+      rowing: advanceSweeps(state.rowing, false),
+      sails: 'furled',
+      anchor: { point, phase: 'setting', weighRemainingSec: 0 },
+    },
   };
 }
 
@@ -86,7 +92,7 @@ export function stepAtAnchor(
   const weighing = anchor.phase === 'weighing';
   return {
     ...state,
-    rowing: false,
+    rowing: advanceSweeps(state.rowing, false, dt),
     pos: taut
       ? { x: anchor.point.x + (dx * radius) / distance, z: anchor.point.z + (dz * radius) / distance }
       : { x, z },

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import { beaufort, compassPoint } from '@aos/contracts';
+import { beaufort, compassPoint, type ShipRowing } from '@aos/contracts';
 import { bearingLabel, noGoSectorPath, pointOfSail, svgBearingRotation, windToBearing } from './navigation';
 
 const props = defineProps<{
   moored?: boolean;
-  rowing?: boolean;
+  rowing?: ShipRowing['phase'];
   inIrons?: boolean;
   /** Riding at anchor: the point of sail means nothing, so the line says so instead. */
   atAnchor?: boolean;
@@ -25,17 +25,14 @@ const waypointRotation = computed(() =>
 const sector = computed(() => noGoSectorPath(props.windFromRad, props.noGoHalfAngleRad, 36));
 const headingLabel = computed(() => bearingLabel(props.headingRad));
 const windLabel = computed(() => `Wind ${compassPoint(props.windFromRad)} · Force ${beaufort(props.windSpeedMs)}`);
-const sailPoint = computed(() =>
-  props.moored
-    ? 'Moored'
-    : props.rowing
-      ? 'Under oars'
-      : props.atAnchor
-        ? 'At anchor'
-        : props.inIrons
-          ? 'In irons'
-          : pointOfSail(props.headingRad, props.windFromRad, props.noGoHalfAngleRad),
-);
+const sailPoint = computed(() => {
+  if (props.moored) return 'Moored';
+  if (props.atAnchor) return 'At anchor';
+  if (props.rowing === 'running-out') return 'Running out sweeps…';
+  if (props.rowing === 'shipping') return 'Shipping sweeps…';
+  if (props.rowing === 'rowing') return 'Under oars';
+  return props.inIrons ? 'In irons' : pointOfSail(props.headingRad, props.windFromRad, props.noGoHalfAngleRad);
+});
 </script>
 
 <template>

@@ -10,6 +10,8 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import {
   angleDelta,
+  sweepsOrdered,
+  STOWED_SWEEPS,
   clamp,
   msToKnots,
   type Bounds2,
@@ -49,6 +51,7 @@ import {
 } from '@aos/ships';
 import { createWorld } from '@aos/world';
 import { arrivalRadiusM, bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from './autopilot';
+import voyage from '@shared/data/sailing/voyage.json';
 import weatherDefaults from '@shared/data/ocean/weather.json';
 import { windCues } from './windCues';
 import { CameraRig } from './cameraRig';
@@ -401,7 +404,7 @@ export async function startLab(
         if (!state.ui.hudVisible || hasHudModal(state.ui)) return;
         state.ui.diagnosticsOpen = !state.ui.diagnosticsOpen;
       }
-      if (action === 'row') handle.setRowing(!sim.authoritative().rowing);
+      if (action === 'row') handle.setRowing(!sweepsOrdered(sim.authoritative().rowing));
       if (action === 'anchor') handle.setAnchor(!sim.authoritative().anchor);
       if (action === 'reset') handle.resetShip();
       if (action === 'escape') handle.setWaypoint(null);
@@ -626,7 +629,8 @@ export async function startLab(
     state.ship.pos = motion.pos;
     state.ship.headingRad = motion.headingRad;
     state.ship.speedMs = motion.speedMs;
-    state.ship.rowing = !!motion.rowing;
+    state.ship.rowing = sweepsOrdered(motion.rowing);
+    state.ship.rowingPhase = motion.rowing?.phase ?? 'stowed';
     state.ship.anchor = motion.anchor?.phase ?? null;
     state.ship.sails = helm.sails; // commanded plan: shows immediately, even while paused
     state.ship.heaveM = ship.root.position.y;
@@ -697,7 +701,11 @@ export async function startLab(
       speedMs: motion.speedMs,
       lightsOn: environment.isDark,
     });
-    audio.setOarSound(motion.rowing && !state.sim.paused ? timeSec % strokePeriodSec(state.reducedMotion) : null);
+    audio.setOarSound(
+      (motion.rowing?.deployment ?? 0) > voyage.firstSweepCatch && !state.sim.paused
+        ? timeSec % strokePeriodSec(state.reducedMotion)
+        : null,
+    );
     updateBower();
     traffic.update(ctx, wind, environment.isDark, sim.interpolation);
     environment.update(ctx);
@@ -1058,7 +1066,7 @@ export async function startLab(
         },
         ship: {
           ...inspectShipVisual(ship),
-          rowing: !!sim.authoritative().rowing,
+          rowing: { ...(sim.authoritative().rowing ?? STOWED_SWEEPS) },
           net: net.inspect(),
           anchorVisual: bowerState,
           anchor: sim.authoritative().anchor?.phase ?? null,
