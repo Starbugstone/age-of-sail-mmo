@@ -6,6 +6,7 @@ import { bearingLabel, ChartCanvas, CompassRose, type ChartMarker, type ChartRou
 import { closeHauledCourse, shouldTack } from './autopilot';
 import ChartPanel from './ChartPanel.vue';
 import HelmControls from './HelmControls.vue';
+import TradePanel from './TradePanel.vue';
 import { isFormControl } from './input';
 import type { LabHandle } from './lab';
 import { nauticalDistance, waypointTitle } from './navigationPresentation';
@@ -117,6 +118,8 @@ const setWindSpeed = (e: Event): void =>
     .lab()
     ?.setEnvironment({ wind: { ...s.environment.wind, speedMs: Number((e.target as HTMLInputElement).value) } });
 const setLoad = (e: Event): void => props.lab()?.setLoad(Number((e.target as HTMLInputElement).value));
+const followCargo = (e: Event): void =>
+  props.lab()?.setLoad((e.target as HTMLInputElement).checked ? null : s.loadFraction);
 const setVolume = (e: Event): void => props.lab()?.setVolume(Number((e.target as HTMLInputElement).value));
 const toggleMute = (): void => props.lab()?.setMuted(!s.audio.muted);
 const setBus =
@@ -143,6 +146,11 @@ const recordingsLabel = computed(() => {
 });
 // One data file (packages/audio/src/sounds.ts) feeds this list, the prepare script and the docs check.
 const credits = soundCredits();
+// The purse, hold and dock live in this browser only (lab authority); this starts them afresh.
+const resetLabSave = (): void => {
+  s.ui.marketOpen = false;
+  props.lab()?.resetTradeSave();
+};
 const setReduced = (e: Event): void => props.lab()?.setReducedMotion((e.target as HTMLInputElement).checked);
 const ms = (v: number): string => v.toFixed(1);
 
@@ -235,6 +243,7 @@ const resetStats = (): void => {
           <p class="warning" role="status">{{ warning }}</p>
           <p class="warning" role="status">{{ s.windCues.gale ? 'Gale · consider reefing' : '' }}</p>
           <p v-if="s.windCues.luffing" class="warning">Luffing</p>
+          <TradePanel :state="s" :lab="lab" />
           <div v-if="$slots.money || $slots.cargo || $slots.crew" class="vessel-status">
             <slot name="money" />
             <slot name="cargo" />
@@ -360,6 +369,12 @@ const resetStats = (): void => {
           <dd>
             Mark a waypoint. Hold Shift while clicking or pressing Enter to add a stop. The chart also has Add stop.
           </dd>
+          <dt>Dock · Market · Cast nets</dt>
+          <dd>
+            Stop within reach of Velastra or Torre Grigia, slower than 1 kn or anchored, to dock and trade. Anchor or
+            heave to on a charted fishing ground to cast nets; haul after a minute. The purse and hold are saved in this
+            browser only.
+          </dd>
           <dt>Resume route</dt>
           <dd>Steer, trim sail or anchor to pause a planned route. Resume from the navigation tracker.</dd>
         </dl>
@@ -392,6 +407,7 @@ const resetStats = (): void => {
             {{ s.audio.muted ? 'Sound off' : 'Sound on' }}
           </button>
           <button type="button" data-testid="sound-credits-open" @click="s.ui.creditsOpen = true">Sound credits</button>
+          <button type="button" data-testid="reset-lab-save" @click="resetLabSave">Reset lab save</button>
           <button
             type="button"
             @click="
@@ -528,6 +544,15 @@ const resetStats = (): void => {
             :value="s.loadFraction"
             @input="setLoad"
         /></label>
+        <label class="check"
+          ><input
+            data-testid="diag-load-cargo"
+            type="checkbox"
+            :checked="s.loadSource === 'cargo'"
+            @change="followCargo"
+          />
+          Load follows the hold's cargo</label
+        >
         <label class="check"
           ><input data-testid="diag-reduced-motion" type="checkbox" :checked="s.reducedMotion" @change="setReduced" />
           Reduced motion</label

@@ -31,6 +31,8 @@ export const LIMITS = {
   gustFactor: [0.85, 1.2],
   rudder: [-1, 1],
   frames: [1, 600],
+  /** Units in one lab trade (MAX_TRADE_UNITS in @aos/trade-lab). */
+  tradeUnits: [1, 10_000],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export type LimitName = keyof typeof LIMITS;

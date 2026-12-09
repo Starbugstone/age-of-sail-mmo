@@ -127,7 +127,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['packages/{sailing-model,wildlife}/src/**/*.ts'],
+    files: ['packages/{sailing-model,wildlife,trade-lab}/src/**/*.ts'],
     rules: { ...restrictImports(babylonAny, vue, otherPackagesExcept('contracts')), ...noDom },
   },
   {

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "regionId": "lab-region",
+  "note": "Lab fishing grounds (docs/decisions.md 2026-12-09, docs/wildlife.md §8). The shoal ground sits on the bluefin-tuna cell anchor at (1500, -2500), 80 m deep, so its feeding bouts are the shared wildlife schedule's tuna events there. The reef ground is the rocky shelf south of Capo dei Franti, about 24 m deep at its centre. Catch rates are integer units per hour of nets in the water.",
+  "grounds": [
+    {
+      "id": "banco-dei-tonni",
+      "name": "Banco dei Tonni",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "centre": { "x": 1500, "z": -2500 },
+      "radiusM": 300,
+      "catches": [
+        {
+          "commodityId": "fresh-fish",
+          "seasons": ["spring", "summer", "autumn", "winter"],
+          "dayPhases": ["dawn", "day", "dusk"],
+          "unitsPerHour": 600
+        }
+      ],
+      "cueSpeciesIds": ["bluefin-tuna"],
+      "charted": true
+    },
+    {
+      "id": "secca-dei-franti",
+      "name": "Secca dei Franti",
+      "kind": "reef",
+      "habitat": "reef",
+      "centre": { "x": 1060, "z": -220 },
+      "radiusM": 130,
+      "catches": [
+        {
+          "commodityId": "fresh-fish",
+          "seasons": ["spring", "summer", "autumn", "winter"],
+          "dayPhases": ["dawn", "day", "dusk", "night"],
+          "unitsPerHour": 420
+        }
+      ],
+      "cueSpeciesIds": [],
+      "charted": true
+    }
+  ]
+}

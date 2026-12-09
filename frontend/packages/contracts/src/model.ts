@@ -115,7 +115,7 @@ export interface WorldQuery {
   elevationAt(x: number, z: number): number;
 }
 
-export type ChartPlaceKind = 'cape' | 'bay' | 'island' | 'landmark' | 'anchorage' | 'reef' | 'port';
+export type ChartPlaceKind = 'cape' | 'bay' | 'island' | 'landmark' | 'anchorage' | 'reef' | 'port' | 'fishing-ground';
 
 export interface ChartPlace {
   readonly id: string;

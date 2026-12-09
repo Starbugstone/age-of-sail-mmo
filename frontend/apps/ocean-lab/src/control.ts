@@ -14,6 +14,16 @@ import { buildProfile, type LabProfile } from './profile';
 import type { LabState } from './state';
 import { readRouteStops, type RouteSnapshot } from './route';
 import type { FrameSummary, SessionSummary } from './frameStats';
+import type {
+  CatchReceipt,
+  FishingCast,
+  LabResult,
+  Quote,
+  Refusal,
+  TradeLabSnapshot,
+  TradeReceipt,
+  TradeRequest,
+} from '@aos/trade-lab';
 import {
   GUST_MODES,
   QUALITY_PRESETS,
@@ -69,7 +79,8 @@ export interface LabControl {
   setEnvironment(env: LabEnvironmentRequest): void;
   setQuality(quality: string): void;
   setBuoyancyLayout(layout: string): void;
-  setLoad(fraction: number): void;
+  /** Manual load fraction 0–1; null follows the cargo in the lab hold again (the default without `?load=`). */
+  setLoad(fraction: number | null): void;
   setReducedMotion(on: boolean): void;
   setWaypoint(p: { x: number; z: number } | null): void;
   setRoute(stops: ReadonlyArray<{ x: number; z: number }> | null): void;
@@ -96,6 +107,38 @@ export interface LabControl {
   profile(): LabProfile;
   /** Read-only render state: blended weather, rendered ship attitude and LOD, cloth, particles, wake, traffic. */
   inspect(): LabInspection;
+
+  // Lab trading and fishing (lab authority, saved in localStorage; nothing is trusted). Refusals return
+  // { ok: false, reason }; malformed arguments throw like every other hook.
+  /** Dock at the settlement in reach (or the one named): inside its radius under 1 kn, or anchored there. */
+  dock(settlementId?: string): LabResult<{ settlementId: string }>;
+  undock(): LabResult<{ settlementId: string | null }>;
+  /** Unit price and total at the docked settlement, without trading. */
+  quote(req: { side: string; commodityId: string; quantity: number }): Quote | Refusal;
+  trade(req: { side: string; commodityId: string; quantity: number }): LabResult<TradeReceipt>;
+  /** Cast nets on the charted ground under the ship: under 1 kn or anchored, nothing docked. */
+  cast(): LabResult<FishingCast>;
+  /** Haul after 60 s of game time; the catch grows until 120 s. */
+  haul(): LabResult<CatchReceipt>;
+  wallet(): TradeLabSnapshot['wallet'];
+  hold(): TradeLabSnapshot['hold'];
+  /** Forget the lab save: a fresh purse, an empty hold, undocked. */
+  resetSave(): TradeLabSnapshot;
+}
+
+function tradeRequest(h: LabHandle, req: unknown): TradeRequest {
+  const o = requireObject('trade', req);
+  const quantity = requireNumber('quantity', o.quantity, 'tradeUnits');
+  if (!Number.isInteger(quantity)) throw new RangeError(`quantity=${quantity} must be a whole number of units`);
+  return {
+    side: requireOneOf('side', o.side, ['buy', 'sell'] as const),
+    commodityId: requireOneOf(
+      'commodityId',
+      o.commodityId,
+      h.tradeData.commodities.map((c) => c.id),
+    ),
+    quantity,
+  };
 }
 
 export function createControl(state: LabState, lab: () => LabHandle | null): LabControl {
@@ -162,7 +205,7 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
       need().setQuality(requireOneOf('quality', quality, QUALITY_PRESETS));
     },
     setLoad(fraction) {
-      need().setLoad(requireNumber('load', fraction, 'load'));
+      need().setLoad(fraction === null ? null : requireNumber('load', fraction, 'load'));
     },
     setReducedMotion(on) {
       need().setReducedMotion(requireBoolean('reducedMotion', on));
@@ -267,6 +310,45 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     },
     inspect() {
       return need().inspect();
+    },
+    dock(settlementId) {
+      const h = need();
+      if (settlementId === undefined) return h.dock();
+      return h.dock(
+        requireOneOf(
+          'settlementId',
+          settlementId,
+          h.tradeData.settlements.map((s) => s.id),
+        ),
+      );
+    },
+    undock() {
+      return need().undock();
+    },
+    quote(req) {
+      const h = need();
+      return h.quote(tradeRequest(h, req));
+    },
+    trade(req) {
+      const h = need();
+      return h.trade(tradeRequest(h, req));
+    },
+    cast() {
+      return need().castNets();
+    },
+    haul() {
+      return need().haulNets();
+    },
+    wallet() {
+      return need().tradeSnapshot().wallet;
+    },
+    hold() {
+      return need().tradeSnapshot().hold;
+    },
+    resetSave() {
+      const h = need();
+      h.resetTradeSave();
+      return h.tradeSnapshot();
     },
   };
 }

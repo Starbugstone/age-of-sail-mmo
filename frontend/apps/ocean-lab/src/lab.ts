@@ -66,6 +66,18 @@ import {
 } from './route';
 import { hasHudModal, type LabState } from './state';
 import { createLabWildlife } from './wildlife';
+import { createLabTrade, fishingChartPlaces } from './trade';
+import type {
+  CatchReceipt,
+  FishingCast,
+  LabResult,
+  Quote,
+  Refusal,
+  TradeLabData,
+  TradeLabSnapshot,
+  TradeReceipt,
+  TradeRequest,
+} from '@aos/trade-lab';
 import { TrafficFleet } from './traffic';
 import { degToRad, type LabStartParams } from './testParams';
 import { pickMeanSeaLevel, WorldWaypoint } from './worldWaypoint';
@@ -122,7 +134,8 @@ export interface LabHandle {
   setSails(sails: SailPlan): void;
   setAnchor(down: boolean): void;
   setHelmRudder(rudder: -1 | 0 | 1): void;
-  setLoad(fraction: number): void;
+  /** A manual load fraction for tests and diagnostics; null follows the cargo in the lab hold again. */
+  setLoad(fraction: number | null): void;
   setReducedMotion(on: boolean): void;
   setZoom(zoom: number): void;
   resetShip(): void;
@@ -155,6 +168,17 @@ export interface LabHandle {
   renderInfo(): RenderInfo;
   /** Read-only render state for the verification recipes (see inspect.ts). */
   inspect(): LabInspection;
+
+  // Lab trading and fishing: the in-browser lab authority (trade.ts), untrusted by anything.
+  dock(settlementId?: string): LabResult<{ settlementId: string }>;
+  undock(): LabResult<{ settlementId: string | null }>;
+  quote(req: TradeRequest): Quote | Refusal;
+  trade(req: TradeRequest): LabResult<TradeReceipt>;
+  castNets(): LabResult<FishingCast>;
+  haulNets(): LabResult<CatchReceipt>;
+  tradeSnapshot(): TradeLabSnapshot;
+  resetTradeSave(): void;
+  readonly tradeData: TradeLabData;
 }
 
 export async function startLab(
@@ -348,7 +372,7 @@ export async function startLab(
   const helm = new HelmKeyboard(
     window,
     (action) => {
-      if (state.ui.hudVisible && state.ui.creditsOpen) return;
+      if (state.ui.hudVisible && (state.ui.creditsOpen || state.ui.marketOpen)) return;
       if (action === 'chart') {
         if (!state.ui.hudVisible || !state.chart) return;
         state.ui.helpOpen = false;
@@ -400,6 +424,29 @@ export async function startLab(
     ship: () => wakeMotion,
     environment: () => state.environment,
   });
+  const trade = createLabTrade({
+    motion: () => sim.authoritative(),
+    timeSec: () => timeSec,
+    capacityKg: hull.cargoCapacityKg,
+    calendar: () => wildlife.calendar(),
+    feedingBout: (centre, radiusM, species, utc) => wildlife.feedingBout(centre, radiusM, species, utc),
+  });
+  /** Mirrors the lab hold into the HUD state and, unless overridden, into the sailing load. */
+  const publishTrade = (): void => {
+    if (state.loadSource === 'cargo') {
+      const load = trade.loadFraction();
+      if (load !== state.loadFraction) {
+        state.loadFraction = load;
+        updateRouteWarnings();
+      }
+    }
+    state.trade = trade.snapshot();
+  };
+  const tradeAction = <R>(result: R): R => {
+    publishTrade();
+    return result;
+  };
+  publishTrade();
   const frameWaiters: Array<{ remaining: number; resolve: () => void }> = [];
 
   const applyQuality = (q: QualityPreset): void => {
@@ -462,6 +509,8 @@ export async function startLab(
           if (!previousShips.includes(otherId))
             lastContact = { sequence: ++contactSequence, timeSec: tickTime, kind: 'collision', otherId };
         previousShips = ships;
+        // Fouls nets left out under way and undocks a ship that sails out of the harbour.
+        if (trade.observe()) publishTrade();
         previousGrounded = m.grounded;
         previousScraping = !!m.scraping;
       },
@@ -525,6 +574,7 @@ export async function startLab(
   };
 
   const refreshHud = (): void => {
+    publishTrade();
     const motion = sim.current();
     const wind = visualWind();
     const meanWind = environment.environment.wind;
@@ -748,8 +798,26 @@ export async function startLab(
       changeRoute(resumeRoute(route));
     },
     setLoad(f) {
+      if (f === null) {
+        state.loadSource = 'cargo';
+        publishTrade();
+        return;
+      }
+      state.loadSource = 'manual';
       state.loadFraction = clamp(f, 0, 1);
       updateRouteWarnings();
+    },
+    dock: (settlementId) => tradeAction(trade.dock(settlementId)),
+    undock: () => tradeAction(trade.undock()),
+    quote: (req) => trade.quote(req),
+    trade: (req) => tradeAction(trade.trade(req)),
+    castNets: () => tradeAction(trade.cast()),
+    haulNets: () => tradeAction(trade.haul()),
+    tradeSnapshot: () => trade.snapshot(),
+    tradeData: trade.data,
+    resetTradeSave() {
+      trade.resetSave();
+      publishTrade();
     },
     setWindAssist(on) {
       state.windAssist = on ? (state.reducedMotion ? 'static' : 'animated') : 'off';
@@ -938,6 +1006,7 @@ export async function startLab(
         wake: ocean.wakeStats(timeSec, playerWake),
         wildlife: wildlife.inspect(),
         traffic: traffic.inspect(),
+        economy: trade.snapshot(),
       };
     },
     renderInfo() {
@@ -954,7 +1023,7 @@ export async function startLab(
   };
   rig.reducedMotion = state.reducedMotion;
   ocean.setWindAssist?.(state.windAssist);
-  state.chart = world.chart;
+  state.chart = { ...world.chart, places: [...world.chart.places, ...fishingChartPlaces(trade.data)] };
   refreshHud();
   state.ready = true;
   return handle;
