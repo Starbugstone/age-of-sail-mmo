@@ -37,7 +37,7 @@ measurements"). This was a scripted run, not the manual sail above. It was produ
   Intel UHD Graphics 0x9BC4, D3D11), so a silent fallback to software rendering cannot pass.
 - Start: `/?quality=high&sea=rough&windFrom=315&windKn=24&zoom=0.42&hour=17.5&sails=full&t=100&paused=1`,
   90 warm-up frames, `setPose`, a waypoint, `setHelm` full sail and rudder, `resume()`,
-  `resetFrameStats()`. Wildlife off.
+  `resetFrameStats()`. Wildlife off (since 2026-12-09 it is on by default: add `&wildlife=off` to repeat this run, or leave it on and say so).
 - Wall-clock schedule over 600 s: tack at 60 s; 40 kn storm at close zoom, reefed, at 120 s; far
   zoom and 55° orbit at 240 s; night at 300 s; Wild Shore approach in daylight at 395 s; rough sea
   at 480 s. The script logs pose, camera and `frameStats()` at each mark, then saves

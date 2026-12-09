@@ -6,8 +6,17 @@
 # host-wide lock (env.sh, lock_lab_ports), so two starts never take the same port.
 #
 # Usage: lab-up.sh            (project and port resolved by env.sh)
+#        lab-up.sh --recreate (replace this project's running lab container: a fresh Vite server)
 #        COMPOSE_PROJECT_NAME=aos-sea LAB_PORT=5181 lab-up.sh
+# --recreate is the cure for a dev server left stale by a large merge or branch switch: the page
+# fails with "The requested module '…' does not provide an export named '…'" (seen 2026-12-09).
+# It stops any suite running against this lab; it binds 127.0.0.1 like a normal start.
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
+case "${1:-}" in
+  '') recreate="" ;;
+  --recreate) recreate=1 ;;
+  *) echo "usage: lab-up.sh [--recreate]" >&2; exit 2 ;;
+esac
 
 echo "checkout  $ROOT @ $(git rev-parse --short HEAD)"
 echo "project   $COMPOSE_PROJECT_NAME"
@@ -19,6 +28,10 @@ if [ ! -d frontend/node_modules ] || node_modules_stale; then
   # A running dev server holds files under node_modules/.vite; stop it before reinstalling.
   [ -z "$running" ] || "${DC[@]}" --profile lab rm -f -s ocean-lab
   "${DC[@]}" --profile lab run --rm --no-deps ocean-lab npm ci --no-audit --no-fund
+fi
+if [ -n "$recreate" ] && [ -n "$("${DC[@]}" --profile lab ps -a -q ocean-lab 2>/dev/null)" ]; then
+  echo "--recreate: removing this project's ocean-lab container"
+  "${DC[@]}" --profile lab rm -f -s ocean-lab
 fi
 # A stopped or never-started container of this project keeps its old port; recreate it.
 existing=$("${DC[@]}" --profile lab ps -a -q ocean-lab 2>/dev/null)

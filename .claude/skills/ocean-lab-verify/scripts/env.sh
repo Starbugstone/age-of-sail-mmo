@@ -93,6 +93,21 @@ LAB_PORT_AUTO=${LAB_PORT_AUTO:-}
 if [ "$LAB_PORT_AUTO" = 1 ]; then resolve_lab_port; fi
 export LAB_PORT LAB_PORT_AUTO
 
+# One line on the host's CPU load, to stderr. Under SwiftShader every lab, suite and eval on the
+# machine shares the CPUs: on 2026-12-09, at load average 35-60 on 8 CPUs, captures and checks hit
+# their timeouts or were killed, clip runs were cut off before ffmpeg ran, and Vitest's 5 s default
+# test timeout failed slow tests. Above 3 per CPU the line says so; it never blocks.
+load_note() {
+  local load cpus
+  load=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null) || return 0
+  cpus=$(nproc 2>/dev/null || echo 1)
+  if awk -v l="$load" -v c="$cpus" 'BEGIN { exit !(l > 3 * c) }'; then
+    echo "load  $load on $cpus CPUs: heavy. Expect SwiftShader timeouts; run one job at a time from this checkout, in the background with a log." >&2
+  else
+    echo "load  $load on $cpus CPUs" >&2
+  fi
+}
+
 # Headless readiness check: the Makefile's `lab-wait` Playwright health test, with Playwright's
 # output directory inside the container. `make lab-wait` uses frontend/test-results/, and every
 # Playwright run empties that directory first: on 2026-12-08 a doctor.sh run deleted the traces

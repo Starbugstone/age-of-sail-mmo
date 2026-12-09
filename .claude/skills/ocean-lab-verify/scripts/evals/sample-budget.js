@@ -1,7 +1,7 @@
 // lab-eval body (journeys/wildlife.md, sample limits): for each preset, setQuality, read the live
 // schedule's event keys and inspect().wildlife counters, then feed those live events to the real
 // motion layer at that preset for 90 frames with a counting wave sampler. Throws if the motion
-// layer samples more than it reports. The renderer, when merged, makes inspect() report the same.
+// layer samples more than it reports. inspect() also carries the live renderer's own counts.
 const { createWildlifeMotion } = await import('/@fs/app/frontend/packages/wildlife-view/src/motion/index.ts');
 await c.nextFrames(2);
 const out = {};

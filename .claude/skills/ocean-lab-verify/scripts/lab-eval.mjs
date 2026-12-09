@@ -4,6 +4,7 @@
 // and runs it again. Exits 1 on an exception, a console error or a page error. Run through
 // lab-eval.sh (Docker).
 import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import process from 'node:process';
 
@@ -81,15 +82,21 @@ try {
       throw new Error('FRAMES needs a paused clock: add paused=1 to the query');
     }
     await mkdir(dir, { recursive: true });
+    // RESUME=1 keeps the frames a cut-off run already wrote: every frame is still stepped and
+    // rendered, so the state at each missing frame is the same as in an uninterrupted run.
+    const resume = process.env.RESUME === '1';
+    let kept = 0;
     for (let i = 1; i <= frames; i++) {
       await page.evaluate(async () => {
         const c = window.__aosLab.control;
         c.step(1 / 30);
         await c.nextFrames(1);
       });
-      await page.screenshot({ path: `${dir}/${String(i).padStart(4, '0')}.png`, timeout: 180_000 });
+      const path = `${dir}/${String(i).padStart(4, '0')}.png`;
+      if (resume && existsSync(path)) kept++;
+      else await page.screenshot({ path, timeout: 180_000 });
     }
-    console.error(`${frames} frames in frontend/${dir}/`);
+    console.error(`${frames} frames in frontend/${dir}/${resume ? ` (${kept} kept from the earlier run)` : ''}`);
   } else if (process.env.SHOT) {
     await mkdir('lab-captures/eval', { recursive: true });
     // At load average 30+ a Medium/High SwiftShader frame can keep Playwright's 30 s default busy.
