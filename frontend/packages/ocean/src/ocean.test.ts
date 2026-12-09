@@ -7,6 +7,14 @@ import { createBuoyancy } from './buoyancy';
 import { buildGrid, SurfaceFootprint } from './grid';
 import { solarDirection } from './sky';
 import { Track } from './wake';
+import {
+  bowToTrail,
+  kelvinSpread,
+  surfRadiansPerMetre,
+  surfRadiansPerSecond,
+  wakeTexelM,
+  waterline,
+} from './wakeGeometry';
 
 const sea: EnvironmentState = { seaState: 'breeze', timeOfDayHours: 17, wind: { fromRad: 1.9, speedMs: 7 } };
 function forward(w: Spectrum, px: number, pz: number, t: number) {
@@ -337,5 +345,122 @@ describe('churned water (a feeding shoal)', () => {
       field.dispose();
       engine.dispose();
     }
+  });
+});
+
+describe('waterline, wake and swash geometry', () => {
+  const specs = import.meta.glob<ShipVisualSpec>('../../ships/src/specs/*.json', { eager: true, import: 'default' });
+  it('uses the shipyard waterline and the bow-to-history distance on every hull', () => {
+    expect(Object.keys(specs).length).toBeGreaterThan(0);
+    for (const spec of Object.values(specs)) {
+      expect(spec.anchors.bowWake!.z / spec.lengthM).toBeCloseTo(waterline.bow, 4);
+      expect(spec.anchors.sternWake!.z / spec.lengthM).toBeCloseTo(waterline.stern, 4);
+      expect(bowToTrail).toBeCloseTo(spec.anchors.bowWake!.z / spec.lengthM + 0.48, 4);
+      expect(bowToTrail).toBeCloseTo(0.919, 3);
+      for (const point of spec.buoyancyPoints) {
+        const along = point.z / spec.lengthM;
+        const square = (along / (along > 0 ? waterline.bow : waterline.stern)) ** 2;
+        const [linear, cubic] = along > 0 ? waterline.foreTaper : waterline.aftTaper;
+        const breadth = spec.beamM * (waterline.halfBeam - square * (linear + cubic * square * square));
+        // build.py places the probes at 92% of the design waterline breadth.
+        expect(0.92 * breadth).toBeCloseTo(Math.abs(point.x), 2);
+      }
+    }
+  });
+  it('paints straight Kelvin ridges on both sides at the bow handover and the downstream envelope', async () => {
+    const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');
+    const { Scene } = await import('@babylonjs/core/scene');
+    const { WakeField } = await import('./wake');
+    const { default: voyage } = await import('@shared/data/sailing/voyage.json');
+    const engine = new NullEngine(),
+      field = new WakeField(new Scene(engine));
+    const pixels = (field as unknown as { pixels: Uint8Array }).pixels;
+    const source = { position: () => ({ x: 0, z: 0 }), headingRad: () => 0, speedMs: () => 5, lengthM: 30, beamM: 8 };
+    field.add(source);
+    try {
+      field.advance(0);
+      for (const age of [0, 2.4]) {
+        field.paint(age, 0, 0);
+        const row = Math.floor((source.lengthM * waterline.trailStation - field.bounds.y) / wakeTexelM);
+        for (let side = -1; side <= 1; side += 2) {
+          let maximum = 0,
+            centre = NaN,
+            positive = 0;
+          for (let i = 0; i < 384; i++) {
+            const x = field.bounds.x + (i + 0.5) * wakeTexelM;
+            const a = pixels[4 * (384 * row + i) + 3]!;
+            if (x * side <= 0 || !a) continue;
+            positive++;
+            if (a > maximum) {
+              maximum = a;
+              centre = x;
+            }
+          }
+          const travel = source.speedMs() * age * voyage.groundScale;
+          const expected =
+            side * (source.beamM * waterline.bowOffsetBeam + kelvinSpread * (bowToTrail * source.lengthM + travel));
+          expect(maximum).toBeGreaterThan(0);
+          expect(positive).toBeGreaterThanOrEqual(4);
+          expect(Math.abs(centre - expected)).toBeLessThanOrEqual(wakeTexelM / 2);
+        }
+      }
+    } finally {
+      field.dispose();
+      engine.dispose();
+    }
+  });
+  it('holds the inside arm within the turn radius through a wrapped heading', async () => {
+    const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');
+    const { Scene } = await import('@babylonjs/core/scene');
+    const { WakeField } = await import('./wake');
+    const { default: voyage } = await import('@shared/data/sailing/voyage.json');
+    const engine = new NullEngine();
+    const field = new WakeField(new Scene(engine));
+    let heading = 2 * Math.PI - 0.1;
+    const source = {
+      position: () => ({ x: 0, z: 0 }),
+      headingRad: () => heading,
+      speedMs: () => 5,
+      lengthM: 30,
+      beamM: 8,
+    };
+    field.add(source);
+    try {
+      field.advance(0);
+      heading = 0;
+      field.advance(0.1);
+      const sample = field.tracks[0]!;
+      const radius = voyage.groundScale * source.speedMs();
+      expect(sample.curvature[1]).toBeCloseTo(1 / radius, 5);
+      // Isolate the newest stamp, recorded with the ship pointing north.
+      sample.birth[0] = -Infinity;
+      field.paint(2.5, 0, 0);
+      const pixels = (field as unknown as { pixels: Uint8Array }).pixels;
+      const row = Math.floor((sample.z[1]! - field.bounds.y) / wakeTexelM);
+      const inside = 0.75 * radius;
+      const outside =
+        source.beamM * waterline.bowOffsetBeam + kelvinSpread * (bowToTrail * source.lengthM + radius * 2.4);
+      for (const [centre, opposite] of [
+        [inside, outside],
+        [-outside, -inside],
+      ] as const) {
+        const alpha = (x: number) => pixels[4 * (row * 384 + Math.floor((x - field.bounds.x) / wakeTexelM)) + 3]!;
+        expect(alpha(centre)).toBeGreaterThan(0);
+        expect(alpha(opposite)).toBe(0);
+      }
+    } finally {
+      field.dispose();
+      engine.dispose();
+    }
+  });
+  it('moves a spilling crest toward smaller charted depths as lab time advances', () => {
+    // At one location the packet and chop perturbations are fixed.
+    const phase = (depth: number, time: number) => surfRadiansPerMetre * depth + surfRadiansPerSecond * time;
+    const period = (2 * Math.PI) / surfRadiansPerSecond;
+    const start = (2 * Math.PI) / surfRadiansPerMetre;
+    const end = start - (surfRadiansPerSecond * (period / 4)) / surfRadiansPerMetre;
+    expect(end).toBeLessThan(start);
+    expect(Math.cos(phase(end, period / 4))).toBeCloseTo(Math.cos(phase(start, 0)), 12);
+    expect(Math.cos(phase(start, period / 4))).toBeCloseTo(0, 12);
   });
 });

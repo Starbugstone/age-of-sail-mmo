@@ -5,6 +5,8 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { FrameContext, Vec3, WakeSource } from '@aos/contracts';
 
+import { spumeGLSL } from './waterShader';
+import { waterline } from './wakeGeometry';
 import { surfaceEffectGLSL, surfaceUniforms } from './surfaceEffects';
 import { windBudget, type SurfaceWind } from './windVisuals';
 
@@ -94,13 +96,20 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     p.xz+=wind*(windSpeed*.18*t*t);
     p.y+=.08+4.*lift*t*(1.-t);
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    float radius=(.047+.066*seed)*(1.+.65*t);
+    float radius=mix(.12+.045*seed,.205+.075*seed,step(.70,hash(id+81.)))*(1.+.32*t);
     p+=right*uv.x*radius+vec3(0.,uv.y*radius*(1.8-.65*t),0.);
-    alpha=(1.-t*t)*(.60+.25*seed);`
+    alpha=(1.-t*t)*(.36+.20*seed);`
     }
     alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);
     gl_Position=viewProjection*vec4(p,1.);}`,
-      fragmentSource: dropletFragment,
+      fragmentSource:
+        kind === 'spray'
+          ? `precision highp float;
+        varying vec2 uv; varying float alpha; uniform vec3 airLight;
+        ${spumeGLSL}
+        void main(){float fade=1.-smoothstep(.05,1.,dot(uv,uv));
+          gl_FragColor=vec4(spumeLight(airLight.x,airLight.y,airLight.z),alpha*fade);}`
+          : dropletFragment,
     },
     {
       attributes: ['position'],
@@ -113,6 +122,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         'width',
         'amount',
         'density',
+        ...(kind === 'spray' ? ['airLight'] : []),
         'light',
         'wind',
         'windSpeed',
@@ -149,7 +159,11 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
           h = source.headingRad();
         dir.x = Math.sin(h);
         dir.y = Math.cos(h);
-        emitter.set(p.x + dir.x * source.lengthM * 0.47, waterHeight, p.z + dir.y * source.lengthM * 0.47);
+        emitter.set(
+          p.x + dir.x * source.lengthM * waterline.bow,
+          waterHeight,
+          p.z + dir.y * source.lengthM * waterline.bow,
+        );
       }
       mat
         .setVector3('eye', ctx.camera.position)

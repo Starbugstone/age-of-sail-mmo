@@ -1,14 +1,14 @@
 import type { QualityPreset } from '@aos/contracts';
 
 const densities = {
-  low: { edge: 1.7, growth: 0.18, halfBridge: 15 },
-  medium: { edge: 1.25, growth: 0.15, halfBridge: 19 },
-  high: { edge: 1.05, growth: 0.14, halfBridge: 22 },
+  low: { edge: 1.7, maxEdge: 8.4, growth: 0.18, halfBridge: 15 },
+  medium: { edge: 1.4, maxEdge: 8.5, growth: 0.17, halfBridge: 17 },
+  high: { edge: 1.05, maxEdge: 7.75, growth: 0.14, halfBridge: 22 },
 };
 
 // Hold an intermediate resolution across the sailing area before expanding to the horizon.
-function outerEdge(distance: number, edge: number, growth: number) {
-  return Math.max(edge, Math.min(distance * growth, 6.7 + edge), (distance - 440) * 0.6);
+function outerEdge(distance: number, edge: number, growth: number, maxEdge: number) {
+  return Math.max(edge, Math.min(distance * growth, maxEdge), (distance - 440) * 0.6);
 }
 
 // Only skip bridge vertices if even the longest remaining edge is at most the hull patch spacing.
@@ -55,11 +55,11 @@ function joinEdges(inner: Knot[], outer: Knot[], indices: number[]) {
 }
 
 export function buildGrid(quality: QualityPreset, strideX = 1, strideZ = 1, spanX = 64, spanZ = 64) {
-  const { edge, growth, halfBridge } = densities[quality];
+  const { edge, maxEdge, growth, halfBridge } = densities[quality];
   const outside: number[] = [];
   let r = 0;
   while (r < 24000) {
-    r += outerEdge(r, edge, growth);
+    r += outerEdge(r, edge, growth, maxEdge);
     outside.push(r);
   }
   const axis = (stride: number, span: number) => {
@@ -143,7 +143,7 @@ export class SurfaceFootprint {
   readonly bridge = { x: 0, y: 0 };
   readonly lod = { x: 0, y: 0, z: 0, w: 0 };
   set(quality: QualityPreset, x: number, z: number, eyeX: number, eyeY: number, eyeZ: number, pixelAngle: number) {
-    const { edge, growth, halfBridge } = densities[quality];
+    const { edge, maxEdge, growth, halfBridge } = densities[quality];
     this.x = x;
     this.z = z;
     this.eye.x = eyeX - x;
@@ -155,11 +155,13 @@ export class SurfaceFootprint {
     this.lod.z = pixelAngle;
     this.lod.w = eyeY;
     this.edge = edge;
+    this.maxEdge = maxEdge;
   }
   private edge = 0;
+  private maxEdge = 0;
   private axisSpacing(p: number, eye: number, extra: number) {
     const d = Math.min(Math.abs(p), Math.abs(p - eye));
-    if (p * (p - eye) >= 0) return outerEdge(d, this.edge, this.lod.x);
+    if (p * (p - eye) >= 0) return outerEdge(d, this.edge, this.lod.x, this.maxEdge);
     const base = 0.5 * Math.abs(eye) - 0.875 * extra;
     return Math.max(this.edge, this.lod.y * Math.min(base + extra, Math.sqrt(base * base + 8 * extra * d)));
   }
@@ -181,7 +183,7 @@ export class SurfaceFootprint {
 export const gridGLSL = `
 uniform vec2 gridCentre,eyeOffset,bridgeExtra;
 uniform vec4 gridLod;
-uniform float gridEdge;
+uniform float gridEdge,gridMaxEdge;
 vec3 gridVertex(vec2 uv){
   vec2 u=clamp(uv,0.,1.), outside=uv-u, t=2.*min(u,1.-u);
   vec2 span=abs(eyeOffset), base=.5*span-.875*bridgeExtra;
@@ -189,7 +191,7 @@ vec3 gridVertex(vec2 uv){
   vec2 p=mix(min(eyeOffset,vec2(0.))+d,max(eyeOffset,vec2(0.))-d,step(.5,uv))+outside;
   // At a mesh vertex the derivative follows directly from t. The
   // quadratic is only inverted below for arbitrary sample points.
-  vec2 outer=max(min(abs(outside)*gridLod.x,vec2(6.7+gridEdge)),(abs(outside)-440.)*.6);
+  vec2 outer=max(min(abs(outside)*gridLod.x,vec2(gridMaxEdge)),(abs(outside)-440.)*.6);
   vec2 inner=gridLod.y*(base+bridgeExtra*min(4.*t,1.));
   vec2 edge=max(outer,inner);
   float pixel=gridLod.z*length(vec3(p-eyeOffset,gridLod.w));
@@ -198,7 +200,7 @@ vec3 gridVertex(vec2 uv){
 float gridSpacing(vec2 p){
   if(gridEdge==0.)return 0.;
   vec2 d=min(abs(p),abs(p-eyeOffset));
-  vec2 outer=max(max(vec2(gridEdge),min(d*gridLod.x,vec2(6.7+gridEdge))),(d-440.)*.6);
+  vec2 outer=max(max(vec2(gridEdge),min(d*gridLod.x,vec2(gridMaxEdge))),(d-440.)*.6);
   vec2 base=.5*abs(eyeOffset)-.875*bridgeExtra;
   vec2 inner=max(vec2(gridEdge),gridLod.y*min(base+bridgeExtra,sqrt(base*base+8.*bridgeExtra*d)));
   vec2 edge=mix(inner,outer,step(vec2(0.),p*(p-eyeOffset)));
@@ -206,3 +208,5 @@ float gridSpacing(vec2 p){
   return max(pixel,max(edge.x,edge.y));
 }`;
 export const gridEdge = (quality: QualityPreset) => densities[quality].edge;
+
+export const gridMaxEdge = (quality: QualityPreset) => densities[quality].maxEdge;
