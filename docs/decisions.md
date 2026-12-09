@@ -8,7 +8,7 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 ## 2026-12-09 — Scrub, exposed beds and the golden-hour sky
 
-Recover olive-green scrub on the south-facing approaches and keep limestone exposed on steep faces. Retain broad pigment contrast offshore while fine rock relief fades with viewing distance. Keep the golden-hour zenith blue until the sun approaches the horizon. The solar glow and its opposite horizon can warm earlier. Both decisions preserve the established scene lights and the authoritative region.
+Recover olive-green scrub on the south-facing approaches and keep limestone exposed on steep faces. Retain broad pigment contrast offshore while fine rock relief fades with viewing distance. Keep the golden-hour zenith blue until the sun approaches the horizon. The solar glow and its opposite horizon can warm earlier. Both decisions preserve the established scene lights and the authoritative region. The existing water shader samples `horizon()` for far-sea haze. Accept the measured dusk warmth at sea to keep the horizon continuous. The coordinated sea and sky review will decide full dusk reflection parity through `AOS_SKY_AIR`.
 
 From the ship, spend the 30 detailed olive slots on the nearest qualifying crowns within 305 m on Medium and 340 m on High. The two ports and the back of the beach have authored grove centres within those sightlines.
 
