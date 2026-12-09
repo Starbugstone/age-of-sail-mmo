@@ -23,11 +23,12 @@ interface Options {
 }
 
 export async function createLabWildlife(scene: Scene, params: LabStartParams, options: Options) {
-  const mode = params.wildlife ?? 'off';
+  // On by default (maintainer, 2026-12-09): the sea is never empty. `?wildlife=off` compares without it.
+  const mode = params.wildlife ?? 'on';
   let events: readonly WildlifeEvent[] = [];
   let system: WildlifeView | undefined;
   if (mode !== 'off') {
-    // Loaded on demand: wildlife is off by default, and the lab's first paint does not wait for it.
+    // Loaded on demand: the lab's first paint does not wait for it.
     const { createWildlife } = await import('@aos/wildlife-view');
     // `?wildlifeModels=off` keeps the procedural meshes, to compare them with the Blender models.
     const query = typeof window === 'undefined' ? '' : window.location.search;

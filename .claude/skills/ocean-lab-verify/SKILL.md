@@ -147,7 +147,7 @@ panel and as console warnings):
 | `hour` | 0–24 | time of day |
 | `sea` | `calm\|breeze\|rough\|storm` | sea state |
 | `gusts` | `cosmetic\|gameplay` | default cosmetic, gameplay also drives the player and NPCs |
-| `wildlife` | `off\|on\|fixture` | default off; `fixture` bypasses the schedule |
+| `wildlife` | `off\|on\|fixture` | default on (2026-12-09); `off` for comparisons; `fixture` bypasses the schedule |
 | `season` | `spring\|summer\|autumn\|winter` | wildlife calendar, default summer |
 | `windFrom`, `windKn` | 0–360 °, 0–50 kn | wind direction (from) and speed |
 | `x`, `z`, `heading` | metres, 0–360 ° | ship pose (not navigable water → spawn + warning) |

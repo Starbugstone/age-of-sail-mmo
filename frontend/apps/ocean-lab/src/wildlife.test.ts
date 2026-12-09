@@ -24,8 +24,13 @@ const options = {
 };
 const frame = (timeSec: number) => ({ timeSec }) as FrameContext;
 beforeEach(() => vi.clearAllMocks());
-it('defaults to off and passes fixture mode straight to the view without schedule events', async () => {
-  const off = await createLabWildlife(scene, {}, options);
+it('defaults to on, stays off when asked, and passes fixture mode straight to the view', async () => {
+  const byDefault = await createLabWildlife(scene, {}, options);
+  expect(byDefault.inspect().mode).toBe('on');
+  expect(factory).toHaveBeenCalledWith(scene, expect.objectContaining({ fixture: false }));
+  byDefault.dispose();
+  vi.clearAllMocks();
+  const off = await createLabWildlife(scene, { wildlife: 'off' }, options);
   off.update(frame(39600));
   expect(factory).not.toHaveBeenCalled();
   expect(off.inspect().mode).toBe('off');
