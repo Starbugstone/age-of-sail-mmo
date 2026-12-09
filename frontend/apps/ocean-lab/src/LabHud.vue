@@ -369,7 +369,7 @@ const resetStats = (): void => {
           <dd>
             Mark a waypoint. Hold Shift while clicking or pressing Enter to add a stop. The chart also has Add stop.
           </dd>
-          <dt>Dock · Market · Cast nets</dt>
+          <dt>Dock · Market <kbd>B</kbd> · Cast nets</dt>
           <dd>
             Stop within reach of Velastra or Torre Grigia, slower than 1 kn or anchored, to dock and trade. Anchor or
             heave to on a charted fishing ground to cast nets; haul after a minute. The purse and hold are saved in this

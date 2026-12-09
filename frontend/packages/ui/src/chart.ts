@@ -31,6 +31,7 @@ export const CHART_COLOURS = {
   soundingInk: '#52786D',
   player: '#173E59',
   route: '#7A4A1E',
+  fishing: '#244C48',
 } as const;
 
 const engraved = new WeakMap<ReadonlyArray<ReadonlyArray<Vec2>>, Path2D>();
@@ -137,6 +138,12 @@ export function drawChart(
   ctx.stroke(shore);
   ctx.restore();
 
+  const grounds = chart.places.filter((place) => place.kind === 'fishing-ground');
+  for (const ground of grounds) {
+    const { x, y } = worldToCanvas(ground.pos, view, w, h);
+    drawFishingGround(ctx, x, y, ground.radiusM * scale);
+  }
+
   const route = opts.route;
   const points = route ? [route.origin, ...route.stops] : (opts.waypointLine ?? []);
   ctx.strokeStyle = CHART_COLOURS.route;
@@ -171,15 +178,40 @@ export function drawChart(
     ctx.lineWidth = labelHalo;
     ctx.strokeStyle = 'rgba(242,226,189,.9)';
     ctx.lineJoin = 'round';
-    const anchors = named.map((place) => {
+    const nameAnchor = (place: (typeof named)[number], offset = 0) => {
       const c = worldToCanvas(place.pos, view, w, h);
-      return measureLabel(ctx, place.name, c.x, c.y + (place.kind === 'port' ? 22 : 0), labelHalo / 2);
-    });
-    placeNames = placeLabels(anchors, symbols);
-    named.forEach((place, i) => {
-      const { x, y } = placeNames[i]!;
-      ctx.strokeText(place.name, x, y);
-      ctx.fillText(place.name, x, y);
+      return measureLabel(ctx, place.name, c.x, c.y + offset, labelHalo / 2);
+    };
+
+    // Harbour names keep their first line under the anchor symbol. Nearby names yield around them.
+    const harbourLabels = placeLabels(
+      ports.map((place) => nameAnchor(place, 22)),
+      symbols,
+    );
+    const positions = new Map(ports.map((port, i) => [port.id, harbourLabels[i]!]));
+    const occupied = [...symbols, ...harbourLabels];
+    const positionName = (id: string, anchor: ChartLabel) => {
+      const label = placeSecondaryLabel(anchor, occupied);
+      occupied.push(label);
+      positions.set(id, label);
+    };
+    if (opts.labels) {
+      const geographic = named.filter((place) => place.kind !== 'port' && place.kind !== 'fishing-ground');
+      const geographicLabels = placeLabels(
+        geographic.map((place) => nameAnchor(place)),
+        symbols,
+      );
+      geographic.forEach((place, i) => positionName(place.id, geographicLabels[i]!));
+      for (const ground of grounds) {
+        const anchor = nameAnchor(ground);
+        const y = anchor.y + ground.radiusM * scale + anchor.ascent + labelGap;
+        positionName(ground.id, { ...anchor, y });
+      }
+    }
+    placeNames = named.map((place) => {
+      const label = positions.get(place.id)!;
+      drawLabel(ctx, place.name, label);
+      return label;
     });
   }
 
@@ -209,6 +241,31 @@ export function drawChart(
       ctx.fillText(String(i + 1), c.x, c.y);
     });
   }
+  ctx.restore();
+}
+
+function drawLabel(ctx: CanvasRenderingContext2D, name: string, { x, y }: ChartLabel): void {
+  ctx.strokeText(name, x, y);
+  ctx.fillText(name, x, y);
+}
+
+function drawFishingGround(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
+  ctx.save();
+  ctx.strokeStyle = CHART_COLOURS.fishing;
+  ctx.fillStyle = '#e5e3b973';
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.clip();
+  ctx.beginPath();
+  ctx.lineWidth = 1;
+  for (let offset = -2 * radius; offset < 2 * radius; offset += 5) {
+    ctx.moveTo(x + offset, y + radius);
+    ctx.lineTo(x + offset + 2 * radius, y - radius);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -275,6 +332,26 @@ export function placeLabels(anchors: readonly ChartLabel[], symbols: readonly Ch
     placed.push(label);
   }
   return labels;
+}
+
+/** Find the nearest free line around the labels and symbols already placed. */
+function placeSecondaryLabel(anchor: ChartLabel, occupied: readonly ChartLabel[]): ChartLabel {
+  const ranges = occupied
+    .filter((label) => horizontalGap(anchor, label) < labelGap)
+    .map((label) => ({
+      start: label.y - label.ascent - anchor.descent - labelGap,
+      end: label.y + label.descent + anchor.ascent + labelGap,
+    }))
+    .sort((a, b) => a.start - b.start);
+  let below = anchor.y;
+  let above = anchor.y;
+  for (const range of ranges) {
+    if (range.start < below && below < range.end) below = range.end;
+  }
+  for (const range of ranges.reverse()) {
+    if (range.start < above && above < range.end) above = range.start;
+  }
+  return { ...anchor, y: anchor.y - above <= below - anchor.y ? above : below };
 }
 
 function drawGrid(ctx: CanvasRenderingContext2D, b: Bounds2, view: ChartView, w: number, h: number): void {

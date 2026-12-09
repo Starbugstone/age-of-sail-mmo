@@ -86,20 +86,93 @@ for (const viewport of [
         }),
       );
     expect(outsideViewport).toBe(false);
+    if (viewport.width >= 1280) {
+      const purse = await page.getByTestId('hud-wallet').boundingBox();
+      const hold = await page.getByTestId('hud-hold').boundingBox();
+      expect(purse!.y).toBeCloseTo(hold!.y);
+    }
     await page.screenshot({ path: path.join(OUT, `navigation-${size}.png`) });
     await page.getByRole('button', { name: /^Chart(?: M)?$/ }).click({ timeout: 15_000 });
     const dialog = page.getByRole('dialog', { name: 'Nautical chart' });
     await expect(dialog).toBeVisible();
-    const names = (await lab(page, 'region')).places.map(({ name }) => name);
+    const region = await lab(page, 'region');
+    const names = region.places.map(({ name }) => name);
+    const port = region.places.find(({ id }) => id === 'velastra')!;
+    const span = Math.max(region.bounds.maxX - region.bounds.minX, region.bounds.maxZ - region.bounds.minZ) * 1.05;
+    const canvas = await dialog.locator('canvas').boundingBox();
+    const centreZ = (region.bounds.maxZ + region.bounds.minZ) / 2;
+    const expectVelastraAtAnchor = (painted: PaintedName[], spanM: number) => {
+      const label = painted.find(({ text }) => text === 'Velastra')!;
+      const symbolY = canvas!.height / 2 - ((port.pos.z - centreZ) * canvas!.width) / spanM;
+      const inkAscent = label.baseline - label.top;
+      expect(label.baseline).toBeCloseTo(symbolY + Math.max(22, 7 + 6 + inkAscent));
+    };
     const fit = await checkChartNames(page, names);
+    expectVelastraAtAnchor(fit, span);
     await page.screenshot({ path: path.join(OUT, `chart-${size}.png`) });
     await dialog.getByRole('button', { name: 'Zoom chart in' }).click();
-    expect(await checkChartNames(page, names)).not.toEqual(fit);
+    const zoomed = await checkChartNames(page, names);
+    expect(zoomed).not.toEqual(fit);
+    expectVelastraAtAnchor(zoomed, span * 0.8);
     await page.screenshot({ path: path.join(OUT, `chart-zoomed-${size}.png`) });
     await dialog.getByRole('button', { name: 'Fit region' }).click();
     expect(await checkChartNames(page, names)).toEqual(fit);
   });
 }
+
+for (const viewport of [
+  { width: 1280, height: 720 },
+  { width: 390, height: 844 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+  test(`capture market order at ${size}`, async ({ page }) => {
+    await mkdir(OUT, { recursive: true });
+    await page.setViewportSize(viewport);
+    await openLab(page, { x: 125, z: 43, heading: 90, paused: 1, hour: 11 });
+    await page.getByRole('button', { name: 'Dock at Velastra' }).click();
+    await page.getByRole('button', { name: 'Market B' }).click();
+    const market = page.getByRole('dialog', { name: 'Market at Velastra' });
+    const oil = market.getByTestId('market-olive-oil');
+    await oil.getByRole('spinbutton').fill('120');
+    await oil.getByRole('button', { name: 'Buy 120 olive oil for 216.00 silver' }).click();
+    const receipt = market.getByTestId('market-receipt');
+    await expect(receipt).toContainText('Bought 120 jars of olive oil');
+    await expect(receipt).toBeInViewport({ ratio: 1 });
+    await oil.getByRole('spinbutton').fill('30');
+    await expect(oil).toContainText('Hold after 9 of 120 t');
+    await market.getByRole('button', { name: 'Close Esc' }).focus();
+    await page.screenshot({ path: path.join(OUT, `market-${size}.png`) });
+  });
+}
+
+test('capture fishing HUD before and after the nets are ready', async ({ page }) => {
+  await mkdir(OUT, { recursive: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openLab(page, {
+    x: 1500,
+    z: -2500,
+    heading: 240,
+    t: 3540,
+    hour: 10,
+    season: 'summer',
+    sea: 'breeze',
+    paused: 1,
+    sails: 'furled',
+  });
+  await page.getByRole('button', { name: 'Cast nets' }).click();
+  const haul = page.getByTestId('hud-haul');
+  await lab(page, 'step', 30);
+  await expect(haul).toBeDisabled();
+  await expect(haul).toHaveText(/Haul in 0:3[01]/);
+  await page.screenshot({ path: path.join(OUT, 'fishing-countdown.png') });
+  await lab(page, 'step', 31);
+  await expect(haul).toBeEnabled();
+  await expect(page.getByTestId('hud-trade')).toContainText('Ready to haul');
+  await page.screenshot({ path: path.join(OUT, 'fishing-ready.png') });
+  await lab(page, 'step', 60);
+  await expect(haul).toBeEnabled();
+  await expect(page.getByTestId('hud-trade')).toContainText('Nets full');
+});
 
 test('capture far-zoom wind lines and legible trails across presets and in a close storm', async ({ page }) => {
   await mkdir(OUT, { recursive: true });
@@ -233,6 +306,7 @@ interface PaintedName {
   right: number;
   top: number;
   bottom: number;
+  baseline: number;
 }
 
 type ChartCanvasWithNames = HTMLCanvasElement & { paintedNames?: PaintedName[] };
@@ -259,6 +333,7 @@ async function watchChartNames(page: Page): Promise<void> {
           right: x + ink.actualBoundingBoxRight + halo,
           top: y - ink.actualBoundingBoxAscent - halo,
           bottom: y + ink.actualBoundingBoxDescent + halo,
+          baseline: y,
         });
       }
       strokeText.apply(this, args);

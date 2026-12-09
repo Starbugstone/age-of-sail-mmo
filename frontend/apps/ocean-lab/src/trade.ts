@@ -46,11 +46,11 @@ export function createLabTrade(options: LabTradeOptions, data: TradeLabData = lo
 }
 
 /**
- * Chart labels for the charted fishing grounds. The settlements are already `port` places with
+ * Names and boundaries of the charted fishing grounds. The settlements are already `port` places with
  * harbour symbols, from the same settlements.json (@aos/world `portPlaces`).
  */
 export function fishingChartPlaces(data: TradeLabData): ChartPlace[] {
   return data.grounds
     .filter((g) => g.charted)
-    .map((g) => ({ id: g.id, name: `${g.name} · fishing`, kind: 'fishing-ground' as const, pos: g.centre }));
+    .map((g) => ({ id: g.id, name: g.name, kind: 'fishing-ground', pos: g.centre, radiusM: g.radiusM }));
 }

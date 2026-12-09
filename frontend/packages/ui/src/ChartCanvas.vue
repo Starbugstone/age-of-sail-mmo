@@ -18,9 +18,13 @@ const props = defineProps<{
   label: string;
 }>();
 
-const harbourDescription = computed(() => {
-  const names = props.chart.places.filter((p) => p.kind === 'port').map((p) => p.name);
-  return names.length ? 'Harbour anchor symbols mark ' + names.join(' and ') + '.' : undefined;
+const symbolDescription = computed(() => {
+  const ports = props.chart.places.filter((p) => p.kind === 'port').map((p) => p.name);
+  const grounds = props.chart.places.filter((p) => p.kind === 'fishing-ground').map((p) => p.name);
+  const description = [];
+  if (ports.length) description.push(`Harbour anchor symbols mark ${ports.join(' and ')}.`);
+  if (grounds.length) description.push(`Hatched circles mark ${grounds.join(' and ')} fishing grounds.`);
+  return description.join(' ') || undefined;
 });
 
 const emit = defineEmits<{
@@ -218,7 +222,7 @@ watch(
       role="application"
       tabindex="0"
       :aria-label="label"
-      :aria-description="harbourDescription"
+      :aria-description="symbolDescription"
       @click="click"
       @pointerdown="pointerDown"
       @pointermove="pointerMove"
