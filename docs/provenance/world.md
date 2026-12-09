@@ -214,7 +214,7 @@ In the ridge pair both frames are rendered in one browser task at 17.8 h, holdin
 
 #### Round-two frame submissions
 
-The WebGL draw intercept used the same harbour and offshore cameras, 1088 × 612 CSS pixels and default preset scaling. Each entry gives whole-frame draws / submitted triangles. The last column counts actual close and distant olive instances in the revised frame.
+The WebGL draw intercept used the same harbour and offshore cameras, 1088 × 612 CSS pixels and default preset scaling. Each entry gives whole-frame draws / submitted triangles. The last column counts actual close and distant olive instances in the revised frame. These three budget cameras use 0.4 zoom. In the closer Medium cliff-deck still at Capo dei Franti, 20 olives use the 818-triangle crown and 34 use the distance crown.
 
 | View | Preset | Main | First pass | Review revision | Olives, close / far |
 | --- | --- | ---: | ---: | ---: | ---: |
