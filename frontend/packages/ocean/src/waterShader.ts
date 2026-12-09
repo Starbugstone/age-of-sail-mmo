@@ -505,6 +505,12 @@ void main(){
     #endif
     surf*=.27+.92*pockets+.53*lace.r;
     foam=lip*(.29+.48*smoothstep(.35,.68,swirl+.47*(lace.b-.5))+.28*lace.r+.16*lace.g)*coarseLace+whitecaps;
+    #ifdef WATER_MEDIUM
+    // Restore the bright bubble walls where the storm lip spills close to the camera.
+    float spill=smoothstep(.48,.88,breaking)*(1.-smoothstep(.007,.045,footprint));
+    float walls=smoothstep(.20,.64,lace.r+.60*lace.g+.38*lace.b);
+    foam+=spill*lip*(.65*walls-.10);
+    #endif
     foam+=residue*(1.-.6*lip)*(.18+.41*lace.r+.26*lace.g)*smoothstep(.26,.66,swirl+.42*(lace.b-.5));
   }
   #ifdef WATER_HIGH
