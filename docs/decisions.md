@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Water depth, breaking surf and ship wakes
+
+The ocean lab keeps one opaque WebGL 2 water draw. A bounded, timestamped stern history feeds separate surface foam, hull contact, entrained bubbles and pressure-ridge channels. The latter turns reflected light along the widening wake on Medium and High. The same bathymetry used for shoaling sets the optical depth and surf line. High spends additional material work near a visible bed, breaking foam or rain. The hull, wildlife and navigation continue to sample the shared wave surface. No new network messages, persistent state or auxiliary render targets are involved. [Audit, preset costs and verification](ocean-lab.md#water-review-9-december-2026)
+
 ## 2026-12-09 — Sweeps, anchoring room and mooring alongside
 
 The port playtest triggered the earlier decision to revisit sweeps. **Row (O)** puts out the sweeps and the same order ships them. The crew can row with any sail plan. They can pull a hull through the eye of the wind with canvas still set, then let the sails take over on a reach. The faster of the sail and sweep targets drives the hull. Empty-hull sweep defaults are 2.92 kn for the coaster, 2.33 kn for the brig and 1.85 kn for the trader. Load, shallow water, acceleration and voyage scale apply as usual. The crew can help turn from the first stroke. Dropping anchor or taking a berth ships the sweeps.

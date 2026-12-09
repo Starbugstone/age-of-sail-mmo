@@ -111,6 +111,45 @@ The grid follows the camera and focus hull continuously. Two eased half-interval
 
 The horizontal Jacobian marks a crest that is squeezing water into a small area. On High, two earlier crest passages leave residue behind the lip for up to 3.9 seconds. This analytic approximation also works when the lab jumps forward or pauses. A seeded foam texture breaks the coverage into bubble walls, pores and thicker patches. Unresolved slope variance feeds whitecaps. The chop tile breaks up their coverage and scatters downwind spindrift in strong wind. All presets reflect the filtered cloud deck in water facets and broaden the solar or lunar highlight with distance. High adds sunlit transmission through thin crests. Medium and High apply lace to both crest and wake foam and emit storm crest spray. Reduced motion holds the wind-driven texture drift and disables airborne spray. Sea state and visibility continue to blend on lab time. [Measured water-draw costs by preset](provenance/ocean.md#production-timings-for-this-round)
 
+### Water review, 9 December 2026
+
+The audit compared the brig under way at midday, golden hour, night and in rough weather with the sailing, storm and wild-shore concepts. Two views inside Cala Velastra distinguish the bay colour from individual breaking waves. The following priorities came from the matched views.
+
+| Rank | Visible gap | Implementation and limits |
+| --- | --- | --- |
+| 1 | At close chase the white line floated outside the brig. Astern, the central plume and the two widening arms all had the same milky finish. | Fit the foam skirt to the shipyard loft’s design waterline. Medium and High turn the reflected light at the bow and along the two arms. Surface froth dies first and blue-green entrained bubbles spread through the older wake. Bow droplets spread outward and downwind. |
+| 2 | The coast changed from blue to a uniform turquoise band. A broad pale collar pulsed beside the rock. | Medium and High attenuate the red, green and blue components of the bottom light separately along a refracted path through the water. High resolves mottled sand and rock colour and shifting highlights. The bathymetry comes from the region. The material represents the bed colour procedurally. Breakers advance towards decreasing depth, spill into a broken wash and fade across the submerged bar. |
+| 3 | Individual bubbles dissolved too early at chase distance, while the whitecaps still covered broad, soft patches. | An eight-metre lace tile breaks up crest, contact and surf coverage on Medium and High. High resolves a second scale of bubble walls close to the camera. The hull's shadowed side and the clear water between breakers stay visible. |
+| 4 | Sunlit shoulders on the open sea read weakly between the highlights. A storm flattened the reflection of the overhead cloud shelf. | Daylight scatters through oblique, elevated wave faces. Medium and High read the filtered cloud hemisphere under heavy overcast. The water material can use the dome's shared base sky gradient. High adds footprint-filtered raindrop rings near the observer. Reduced motion suppresses the rings and airborne spray. |
+| 5 | Wave shape, distant chop, sun glitter and the lunar path already read across the audit distances. | Retain the shared displacement spectrum and inverse sampler, the three filtered optical scales, distance haze and the broadening specular lobe. Full scene refraction and reflected harbour geometry remain open. No additional evidence here justified an FFT, WebGPU renderer or full-resolution scene capture. |
+
+The ring buffer holds up to 183 stern positions per source. Its 384 × 384 RGBA8 window covers 1,440 m, anchored to world texels. R contains the short-lived surface foam, G the candidate hull index, B the longer-lived bubbles and A the pressure ridge. The hull's heading at emission determines each arm as the stern turns. The deep-water envelope opens at about 19.5° per side. The ridge changes optical normals only. Foam and bubbles last up to 24 and 58 voyage-scaled seconds respectively, about 5.6 and 13.5 seconds of lab time at the current voyage scale. A fishing boil writes only R. Changing quality repaints at the paused simulation time without clearing track history.
+
+| Water cost | Low | Medium (default) | High |
+| --- | ---: | ---: | ---: |
+| Main surface draws per rendered frame | 1 | 1 | 1 |
+| Fragment texture lookups, upper bound at one covered pixel | 6 | 7 | 9 |
+| Wake texture, GPU bytes | 589,824 | 589,824 | 589,824 |
+| Auxiliary render-target bytes | 0 | 0 | 0 |
+| Maximum rain / shared crest / bow quads per ship (fleet bow cap) | 0 / 0 / 0 | 470 / 90 / 40 (200) | 750 / 160 / 70 (350) |
+
+The lookup count is a shader-source proxy. It counts calls before hardware filtering and excludes vertex fetches. Two wind-scale samples are common. Capillaries, the sky reflection, the wake window and its exact hull lookup are conditional. Medium adds lace. High can also read fine bubble walls and a bottom sample. The rain rings use arithmetic. The wake texture was previously 294,912 bytes. Its CPU staging buffer matches the GPU allocation, and each repaint uploads the whole window. The usual cadence is 10 Hz with additional repaints after a large window move, a quality change or a new fishing boil. The bounded history already follows turns, fades after stopping and can repaint exactly when paused. A ping-pong target would duplicate that state.
+
+Windows Edge 158 ran both production builds on Intel UHD Graphics (ANGLE D3D11, device 0x9BC4). The viewport was 1920 × 1080 at DPR 1. Low rendered 1280 × 720, Medium and High 1920 × 1080. The open-sea brig came to the same pose after nine seconds at sail. The coastal camera faced Cala Velastra. Each paused pose had 76 warm-up frames after positioning and three alternating baseline/candidate pairs of 160 measured frames. The table gives medians of the three run-level statistics. Every window submitted exactly one water draw per measured frame. All 1398 completed GPU timer queries were valid, with zero disjoints. [All 36 measured windows](provenance/water-wake-timings.csv)
+
+| Pose | Preset | Before frame p50 / p95, ms | After frame p50 / p95, ms | Water GPU p50, ms | Scene draws/frame |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Midday | Low | 7.1 / 8.2 | 7.1 / 8.6 | 4.18 → 4.18 | 11 → 11 |
+| Midday | Medium | 15.4 / 17.2 | 17.0 / 19.8 | 8.55 → 10.19 | 18 → 18 |
+| Midday | High | 15.8 / 18.6 | 16.9 / 19.3 | 9.05 → 10.55 | 20 → 20 |
+| Coast | Low | 8.7 / 10.0 | 8.7 / 10.2 | 3.89 → 3.91 | 15 → 15 |
+| Coast | Medium | 18.1 / 20.3 | 20.1 / 21.9 | 7.82 → 9.28 | 23 → 23 |
+| Coast | High | 19.1 / 21.2 | 20.7 / 21.7 | 8.50 → 10.34 | 24 → 24 |
+
+The full-frame intervals include the rest of the scene on this shared workstation. The isolated GPU timer covers the indexed water draw. At the coast the Medium frame median rose by 2.0 ms and High by 1.6 ms. These two paused poses do not establish a moving-route or second-machine frame budget.
+
+A separate Node 24.19.0 run on the i7-10750H timed just the CPU rasterizer. Five 30 m hulls made different straight tracks at 3.0–4.6 m/s with the lab voyage scale. The fixture sampled the ship positions at 30 Hz, warmed for 600 ticks and timed 225 full repaints per window. It alternated the two builds in three rounds with texture submission disabled. Median repaint times on Low, Medium and High moved from 1.22 / 1.32 / 1.25 ms to 1.70 / 1.81 / 1.63 ms respectively. The workstation was shared with browser tests and the candidate p95s ranged from 5.44 to 10.62 ms. Texture upload time was outside this fixture.
+
 ## Wind and sailing
 
 The [wind physics specification](wind-physics.md) records the current true-wind speed model, apparent-wind and heel equations, hull polars, sail plans, weather multipliers and waypoint steering limits. It also distinguishes the lab's current heading assist from proposed complete automatic tacking. Use its numerical fixtures and the existing verification journeys when changing sailing behaviour.
