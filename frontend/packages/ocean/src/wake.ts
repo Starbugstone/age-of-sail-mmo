@@ -143,7 +143,7 @@ export class WakeField {
           z = tr.z[i]!;
         const foam = Math.max(0, 1 - age / LIFETIME);
         const bubbles = (1 - age / BUBBLE_LIFETIME) ** 1.3;
-        const power = Math.min(1, v / 2.5);
+        const power = Math.min(1, Math.sqrt(v / 6));
         // Churn brightens the fresh wake. Submerged bubbles spread and linger after the surface foam fades.
         const width = Math.max(2.6, beam * (0.27 + 0.023 * age));
         const curl = beam * (0.09 + 0.004 * age) * Math.sin(0.57 * tr.birth[i]! + 0.15 * age);

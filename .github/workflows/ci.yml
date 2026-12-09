@@ -38,6 +38,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:wildlife-tools
+      - run: node ../tools/sailing/check-parity.mjs
       - run: npm run build
 
   e2e:

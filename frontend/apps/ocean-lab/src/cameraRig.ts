@@ -11,7 +11,7 @@ import { clamp } from '@aos/contracts';
 export class CameraRig {
   readonly camera: ArcRotateCamera;
   /** 0 = close chase, 1 = far tactical. */
-  zoom = 0.38;
+  zoom = 0.22;
   /** User orbit offset around the ship, radians. */
   orbitOffset = 0;
   reducedMotion = false;

@@ -17,7 +17,7 @@ bake, gust parity; part of `npm run check`), then the live checks below with `$S
 PHP parity (`php tools/wildlife/check-parity.php`, 64-bit PHP) needs a PHP the lab containers do
 not have; it is the backend's check, not this skill's.
 
-**URL and state:** `wildlife=off|on|fixture` (default `off`; `fixture` bypasses the schedule and
+**URL and state:** `wildlife=off|on|fixture` (default `on` since 2026-12-09; `fixture` bypasses the schedule and
 hands the view a fixture), `season=spring|summer|autumn|winter` (default summer), `hour`, `t` (the
 lab clock stands in for server UTC). `control.inspect().wildlife`: `{mode, events, animals,
 samplesUsed, sampleBudget, drawCalls}`; each event `{key, speciesId, layer, startUtcSec, endUtcSec,

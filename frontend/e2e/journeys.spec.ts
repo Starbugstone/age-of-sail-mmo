@@ -146,16 +146,22 @@ test('helm: raise sail with the keyboard, gather way and turn to starboard', asy
 test('approach land: shoal warning, never on land, aground, then sail clear', async ({ page }) => {
   await openLab(page, { paused: 1, zoom: 0.35, hour: 15, quality: 'low' });
   const approach = await approachPose(page, 'wild-shore', 700);
+  await lab(page, 'setEnvironment', { windFromDeg: (approach.headingDeg + 120) % 360, windKn: 18 });
   await lab(page, 'setHelm', { sails: 'full' });
-  await lab(page, 'setPose', { x: approach.start.x, z: approach.start.z, headingDeg: approach.headingDeg, speedKn: 5 });
+  await lab(page, 'setPose', {
+    x: approach.start.x,
+    z: approach.start.z,
+    headingDeg: approach.headingDeg,
+    speedKn: 11.6,
+  });
   const draft = (await lab(page, 'region')).draftM;
 
   const arrival = await page.evaluate(async (draft) => {
     const hook = (window as unknown as { __aosLab: LabHook }).__aosLab;
     const api = hook.control;
     let firstScrape: number | undefined;
-    let sawShoal = false,
-      maxBow = -Infinity,
+    let firstWarning: number | undefined;
+    let maxBow = -Infinity,
       maxCentre = -Infinity,
       pose = api.pose();
     for (let i = 0; i < 720 && !pose.grounded; i++) {
@@ -164,15 +170,16 @@ test('approach land: shoal warning, never on land, aground, then sail clear', as
       const h = (pose.headingDeg * Math.PI) / 180;
       maxBow = Math.max(maxBow, api.elevationAt(pose.x + 15 * Math.sin(h), pose.z + 15 * Math.cos(h)));
       maxCentre = Math.max(maxCentre, pose.elevationM);
-      if (!pose.grounded && !sawShoal && hook.ship.elevationAhead > -4) {
+      if (!pose.grounded && firstWarning === undefined && hook.ship.elevationAhead > -4) {
         await Promise.resolve();
-        sawShoal = !!document.querySelector('.warning')?.textContent?.includes('Shoal water ahead');
+        if (document.querySelector('.warning')?.textContent?.includes('Shoal water ahead'))
+          firstWarning = pose.simTimeSec;
       }
       if (maxBow > -draft + 1e-6) break;
     }
     return {
       pose,
-      sawShoal,
+      warningLeadSec: pose.simTimeSec - (firstWarning ?? Infinity),
       maxBow,
       maxCentre,
       scrapeSec: pose.simTimeSec - (firstScrape ?? -Infinity),
@@ -181,7 +188,8 @@ test('approach land: shoal warning, never on land, aground, then sail clear', as
   }, draft);
   expect(arrival.maxBow, 'bow clears the bed along the approach').toBeLessThanOrEqual(-draft + 1e-6);
   expect(arrival.maxCentre).toBeLessThanOrEqual(-draft);
-  expect(arrival.sawShoal, 'shoal warning before grounding').toBe(true);
+  expect(arrival.warningLeadSec, 'at least a cruising quarter-turn of warning').toBeGreaterThanOrEqual(10);
+  console.info('Approach to Wild Shore', { warningLeadSec: arrival.warningLeadSec, scrapeSec: arrival.scrapeSec });
   expect(arrival.pose.grounded).toBe(true);
   expect(arrival.pose.speedKn).toBe(0);
   expect(arrival.scrapeSec).toBeLessThan(10);

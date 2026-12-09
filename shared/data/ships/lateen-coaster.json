@@ -59,14 +59,15 @@
       0,
       0.29,
       0.45,
-      0.53,
-      0.52,
-      0.45,
-      0.35
+      0.68,
+      0.67,
+      0.59,
+      0.5
     ]
   },
-  "maxSpeedMs": 5.9,
-  "accelTimeSec": 15,
-  "maxYawRateRadS": 0.096,
-  "yawAccelRadS2": 0.028
+  "maxSpeedMs": 6,
+  "accelTimeSec": 3.8,
+  "coastTimeSec": 8,
+  "maxYawRateRadS": 0.25,
+  "yawAccelRadS2": 0.24
 }

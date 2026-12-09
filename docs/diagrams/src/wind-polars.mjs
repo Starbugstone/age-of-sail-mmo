@@ -119,15 +119,15 @@ text(40, 73, 'c', 'Hull polars from shared/data/ships/*.json. Radius = speed fac
 // ---------------------------------------------------------------------------------------------
 const CX = 335;
 const CY = 386;
-const SCALE = 350; // px per unit of speed factor
-const R = 0.6 * SCALE;
+const SCALE = 262.5; // px per unit of speed factor
+const R = 0.8 * SCALE;
 const at = (deg, r) => [CX + r * Math.sin((deg * Math.PI) / 180), CY - r * Math.cos((deg * Math.PI) / 180)];
 const pt = (deg, r) => at(deg, r).map(f).join(' ');
 
 push(`<circle cx="${CX}" cy="${CY}" r="${R}" fill="#fbf6e8" stroke="#2b2620" stroke-width="1.2"/>`);
 // The brig's no-go sector: hatched as a warning, and labelled.
 push(`<path d="M${CX} ${CY}L${pt(-brig.noGo, R)}A${R} ${R} 0 0 1 ${pt(brig.noGo, R)}Z" fill="url(#hatch)" stroke="#9a3b26" stroke-width="1" stroke-dasharray="5 4"/>`);
-for (const r of [0.15, 0.3, 0.45]) push(`<circle cx="${CX}" cy="${CY}" r="${f(r * SCALE)}" class="g"/>`);
+for (const r of [0.2, 0.4, 0.6]) push(`<circle cx="${CX}" cy="${CY}" r="${f(r * SCALE)}" class="g"/>`);
 for (const deg of [60, 90, 120, 150, 180, -150, -120, -90, -60]) push(`<line x1="${CX}" y1="${CY}" x2="${at(deg, R).map(f).join('" y2="')}" class="g"/>`);
 // Protractor ticks inside the rim, every 10°.
 let ticks = '';
@@ -160,13 +160,13 @@ push(`<circle cx="${CX}" cy="${CY}" r="3.2" fill="#2b2620"/>`);
 
 // Ring values up the head-to-wind axis, on plates.
 // The rim value sits just inside the rim, clear of the wind arrow.
-for (const r of [0.15, 0.3, 0.45, 0.6]) {
-  const y = CY - r * SCALE + (r === 0.6 ? 14 : 0);
+for (const r of [0.2, 0.4, 0.6, 0.8]) {
+  const y = CY - r * SCALE + (r === 0.8 ? 14 : 0);
   push(`<rect x="${CX - 18}" y="${f(y - 8)}" width="36" height="16" rx="3" fill="#fbf6e8"/>`);
   text(CX, y + 4, 'm', r.toFixed(2), ' text-anchor="middle"');
 }
-push(`<rect x="${CX - 70}" y="${f(CY - 0.375 * SCALE - 9)}" width="140" height="18" rx="3" fill="#fbf6e8"/>`);
-text(CX, CY - 0.375 * SCALE + 4, 'b', `No-go ±${brig.noGo}° (brig)`, ' text-anchor="middle"');
+push(`<rect x="${CX - 70}" y="${f(CY - 0.5 * SCALE - 9)}" width="140" height="18" rx="3" fill="#fbf6e8"/>`);
+text(CX, CY - 0.5 * SCALE + 4, 'b', `No-go ±${brig.noGo}° (brig)`, ' text-anchor="middle"');
 
 // Wind arrow.
 push(`<path d="M${CX} ${CY - R - 62}V${CY - R - 10}" class="ink" stroke-width="2.4"/><path d="M${CX - 7} ${CY - R - 21}L${CX} ${CY - R - 9}L${CX + 7} ${CY - R - 21}Z" fill="#2b2620"/>`);

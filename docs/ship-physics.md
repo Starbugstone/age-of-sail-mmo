@@ -215,7 +215,7 @@ The scrape flag starts below 0.12 m of effective clearance. Where squat presses 
 
 Once stopped against the bed, the hull stays grounded until **all footprint probes have at least 0.25 m of clearance after squat**. A pivot beside a vertical face can briefly put every probe in deep water. Before refloating, check that a footprint half a beam ahead on the new heading also clears static draft (4 m ahead for the brig). The 0.32 rudder-authority floor lets the player pivot. Inside the release band, the hull can rotate and work towards deeper water while the aground warning stays on. Continued pressure into a shoaling bank holds the ship at rest. Loading in place can also put the keel below the bed, so the solver accepts incremental improvements in depth on the way out. A `WorldQuery` obstruction elevation can raise the bed under a pier. These distances and braking rates are lab tuning defaults.
 
-Each hull supplies a capsule length and radius. Use the two segment normals and the endpoint-to-endpoint directions as separating axes, expanding both segments by their hull radii. Resolve intersecting pairs in stable vessel-ID order, with up to four passes for multiple contacts after all ships take the same fixed step. Separate along the contact normal, reduce closing speed and yaw, and check the shore before moving a hull. The current smallest diameter is 4.7 m. At two opposing maximum speeds of 5.9 m/s the relative advance per tick is under 0.40 m. This envelope matters for discrete collision. Tests run a head-on encounter starting outside contact. Tighter future obstacles or faster ships will need swept tests.
+Each hull supplies a capsule length and radius. Use the two segment normals and the endpoint-to-endpoint directions as separating axes, expanding both segments by their hull radii. Resolve intersecting pairs in stable vessel-ID order, with up to four passes for multiple contacts after all ships take the same fixed step. Separate along the contact normal, reduce closing speed and yaw, and check the shore before moving a hull. The current smallest diameter is 4.7 m. At two opposing maximum speeds of 7 m/s the relative advance per tick is under 0.47 m. This envelope matters for discrete collision. Tests run a head-on encounter starting outside contact. Tighter future obstacles or faster ships will need swept tests.
 
 The lab exposes contact transitions with a sequence number for sound, camera and HUD consumers. Damage belongs to the future server. Horizontal movement, grounding and ship contacts live in the pure, PHP-portable sailing model and read only WorldQuery for terrain. The lab drives those rules locally for the player and NPCs. Wave phase, buoyancy and contact effects stay on the client. No per-frame network or database work is needed. **Decided (2026-12-07, panel 3–0):** player ships pass through each other everywhere, with a visual fade where they overlap; NPC and terrain contact stay as implemented. See [decisions](decisions.md).
 
@@ -254,10 +254,33 @@ Measured from the production 30 Hz sailing step in deep water. Both loads start 
 
 | Hull | Draft (m) | Speed at 10 s (kn) | Steady speed (kn) | Speed loss | Time to 90° (s) | Tactical diameter (m) |
 | --- | --- | --- | --- | ---: | --- | --- |
-| Two-masted merchant brig | 2.6 → 3.6 | 4.28 → 2.75 | 10.89 → 9.62 | 11.6% | 24.0 → 30.0 | 153.2 → 172.2 |
-| Lateen coaster | 1.3 → 1.9 | 5.58 → 3.62 | 11.47 → 10.11 | 11.8% | 18.1 → 22.5 | 117.6 → 132.3 |
-| Three-masted trader | 2.1 → 2.8 | 3.29 → 2.14 | 10.30 → 9.18 | 10.9% | 29.5 → 36.9 | 183.1 → 207.0 |
+| Two-masted merchant brig | 2.6 → 3.6 | 11.16 → 8.61 | 12.44 → 11.00 | 11.6% | 8.6 → 10.8 | 65.7 → 73.8 |
+| Lateen coaster | 1.3 → 1.9 | 10.82 → 8.50 | 11.66 → 10.28 | 11.8% | 6.8 → 8.5 | 48.1 → 53.8 |
+| Three-masted trader | 2.1 → 2.8 | 11.47 → 8.74 | 13.61 → 12.12 | 10.9% | 10.9 → 13.6 | 90.4 → 102.3 |
 
 The close-zoom capture uses the same camera, heading, wave phase and furled sails for each stationary pair. Its labels report the in-browser acceleration and turn trials for the pictured load. [Portable handling tests](../frontend/packages/sailing-model/src/model.test.ts)
 
-The browser recorded the rendered Babylon heave difference as 1.00 m on the brig, 0.60 m on the coaster and 0.70 m on the trader. Browser turn diameters agreed with the 30 Hz pure-function trials within 0.1 m. The browser samples turn positions once per second and interpolates heading crossings. [Six browser tracks and measurements](provenance/load-trials.json)
+Before the December 9 handling change, the browser recorded the rendered Babylon heave difference as 1.00 m on the brig, 0.60 m on the coaster and 0.70 m on the trader. Browser turn diameters agreed with the 30 Hz pure-function trials within 0.1 m. The browser samples turn positions once per second and interpolates heading crossings. [Six browser tracks and measurements](provenance/load-trials.json)
+
+### Public playtest handling trials
+
+At an 18 kn steady northerly, the half-loaded brig now makes 80% of its broad-reach cruising speed in 8.83 s, down from 40.07 s. The opening 020° coastward course now has a 13 kn wind from 260°. On that broad reach the brig settles at 5.45 kn reefed and 9.09 kn under full sail. The speed trials use the Breeze sea preset and steady gameplay wind.
+
+Each pair below reads **before → after**, with the public-demo revision `9322cfb` as the baseline. Speed trials start from rest on a fixed heading. Turn and stopping trials each start from the same settled course after 300 s in deep water. Turn times are the first 30 Hz tick past 90° and 180° under full starboard helm in the original wind. The stopping trial holds course under bare poles to 0.2 kn. Head to wind has no cruising turn because the ship starts at rest.
+
+| Initial point of sail, 18 kn wind | Speed at 10 s (kn) | Speed at 30 s (kn) | 90° (s) | 180° (s) | Furl to 0.2 kn (m) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Head to wind, 0° | 0.0 → 0.0 | 0.0 → 0.0 | — | — | 0.0 → 0.0 |
+| Close-hauled, 50° | 1.5 → 3.9 | 3.3 → 4.7 | 27.3 → 10.1 | 52.0 → 19.2 | 68.7 → 37.2 |
+| Close reach, 70° | 2.4 → 6.4 | 5.1 → 7.7 | 27.1 → 9.8 | 51.8 → 18.9 | 108.2 → 62.2 |
+| Beam reach, 90° | 2.9 → 9.2 | 6.1 → 10.9 | 27.1 → 9.8 | 51.8 → 18.9 | 130.9 → 89.0 |
+| Broad reach, 120° | 3.1 → 9.7 | 6.5 → 11.6 | 27.1 → 9.8 | 51.8 → 18.9 | 138.6 → 94.7 |
+| Run, 180° | 2.1 → 7.7 | 4.5 → 9.2 | 27.1 → 9.8 | 51.8 → 18.9 | 94.8 → 75.0 |
+
+The brig's empty-hull time constants are 4.4 s to gather way and 13 s to shed it. Both scale with cargo mass. The difference lets the brig carry its bow through a tack after sail drive falls to zero. At the new broad-reach cruise a 24 s foam trail covers about 143 m, and the 58 s submerged bubbles cover about 346 m. Wake brightness and the bow wave now respond up to 6 m/s. The chase camera starts 71 m from the brig, down from 112 m, with a fixed 0.8 rad vertical field of view. World-space water detail passes at actual ship speed. The HUD reads interpolated speed at 10 Hz with no additional smoothing.
+
+The shoal warning samples ahead from the bow at intervals of at most one beam. The horizon is the greater of 80 m from the centre or 15 s of travel beyond the bow. At 11.6 kn on the Cala Velastra approach, the HUD warned 17 s before grounding. The first sampled scrape preceded grounding by 1 s, and the brig refloated once after turning away.
+
+The ambient traffic uses the same polars and yaw response. In one-hour navigation replays, each of the four seeded routes stayed afloat in a 13 kn wind from 260° and in 18 kn winds from 260°, 315° and 000°. The trial checked for grounding on each 30 Hz tick, with routes run independently at the fleet’s default 60% cargo. The separate browser collision journey covers ship-to-ship contact.
+
+Repeat the table with the verification skill’s `lab-eval.sh` and its `evals/handling.js` body. Run `node tools/sailing/check-parity.mjs` from the repository root with frontend dependencies installed and PHP on the path. It compares speed, yaw, heading and position across all three hulls at empty, half and full cargo for 108 deep-water checkpoints.

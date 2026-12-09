@@ -98,7 +98,8 @@ export function stepShip(
   const clearance = depth - draft - squatAt(state.speedMs, depth, draft);
   const shoalFactor = 0.32 + 0.68 * clamp(clearance / (2 * draft), 0, 1);
   const target = shoalFactor * passageTarget(cond, input.sails, polar);
-  const tau = hull.accelTimeSec * (1 + 0.65 * (massRatio - 1)) * (target < state.speedMs ? 1.2 : 1);
+  const response = target < state.speedMs ? hull.coastTimeSec : hull.accelTimeSec;
+  const tau = response * (1 + 0.65 * (massRatio - 1));
   let speed = state.speedMs + (target - state.speedMs) * (1 - Math.exp(-dtSec / tau));
 
   // Squat can put a moving keel on the bed before static draft blocks the footprint.

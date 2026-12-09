@@ -462,10 +462,17 @@ export async function startLab(
     state.ship.waypoint = waypoint;
     state.ship.tack = meanWind.speedMs > 0 ? currentTack(state.ship.tack, windAngle, state.windCues.irons) : null;
     state.ship.autopilot = autopilotInfo;
-    state.ship.elevationAhead = world.query.elevationAt(
-      motion.pos.x + Math.sin(motion.headingRad) * 80,
-      motion.pos.z + Math.cos(motion.headingRad) * 80,
-    );
+    const bow = hull.lengthM / 2;
+    const ahead = Math.max(80, bow + 15 * motion.speedMs);
+    const samples = Math.ceil((ahead - bow) / hull.beamM);
+    const dx = Math.sin(motion.headingRad);
+    const dz = Math.cos(motion.headingRad);
+    let highest = -Infinity;
+    for (let i = 0; i <= samples; i++) {
+      const distance = bow + ((ahead - bow) * i) / samples;
+      highest = Math.max(highest, world.query.elevationAt(motion.pos.x + dx * distance, motion.pos.z + dz * distance));
+    }
+    state.ship.elevationAhead = highest;
     const f = frameStats();
     state.stats = f.window;
     state.session = f.session;

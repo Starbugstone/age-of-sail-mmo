@@ -49,7 +49,7 @@ export interface LabState {
     waypoint: Vec2 | null;
     tack: Tack | null;
     autopilot: { distanceM: number; mustTack: boolean; tack: number } | null;
-    /** Terrain elevation 80 m ahead; > -4 means shoal water ahead. */
+    /** Highest terrain along the projected bow track; > -4 means shoal water ahead. */
     elevationAhead: number;
   };
   stats: {
@@ -121,7 +121,8 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     environment: {
       seaState: params.sea ?? 'breeze',
       // Concept art reference: "Wind NW (4 Bft)", late-afternoon light.
-      wind: { fromRad: wrapAngle(degToRad(params.windFromDeg ?? 315)), speedMs: knotsToMs(params.windKn ?? 13) },
+      // A westerly puts the coast-facing spawn on a broad reach.
+      wind: { fromRad: wrapAngle(degToRad(params.windFromDeg ?? 260)), speedMs: knotsToMs(params.windKn ?? 13) },
       timeOfDayHours: params.hour ?? 17.5,
     },
     chart: null,
