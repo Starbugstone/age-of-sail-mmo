@@ -8,7 +8,7 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 ## 2026-12-10 — One Medium water program through weather and dusk
 
-The water uses a continuous cloud and daylight fade on Medium. Weather and time can change while a voyage is running. Compiling a second program on that path caused stalls and changed the foreground crests abruptly at dusk. Precompiling both versions would still require matching their appearances at the handover. The single program preserves per-pixel spilling crests and near capillary detail. The paired Intel UHD measurements put the paused midday and daytime storm at 14.2 and 16.1 ms p50, respectively. Medium reaches 20.9 ms at storm dusk and 21.0 ms at night. The moving coastal passage reaches 15.4 ms p50 and 17.4 ms p95, including its wake uploads. [Third-pass measurements and moving route](ocean-lab.md#water-review-third-pass)
+The water uses a continuous cloud and daylight fade on Medium. Weather and time can change while a voyage is running. Compiling a second program on that path caused stalls and changed the foreground crests abruptly at dusk. Precompiling both versions would still require matching their appearances at the handover. The single program preserves per-pixel spilling crests and near capillary detail. The paired Intel UHD measurements put the paused midday and daytime storm at 14.7 and 15.5 ms p50, respectively. Medium reaches 21.0 ms at storm dusk and 21.0 ms at night. The moving coastal passage reaches 14.6 ms p50 and 16.5 ms p95, including its wake uploads. [Third-pass measurements and moving route](ocean-lab.md#water-review-third-pass)
 
 ## 2026-12-09 — Wake pressure and the default water budget
 

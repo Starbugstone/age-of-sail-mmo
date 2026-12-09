@@ -113,7 +113,7 @@ The horizontal Jacobian marks a crest that is squeezing water into a small area.
 
 ### Water review, third pass
 
-Medium uses one water program at every weather state and hour. The reflected cloud gradient takes over between 0.72 and 0.93 overcast. The pressure slope fades under diffuse daylight and returns as the sky darkens. Direct glints still use the per-pixel normal. The foreground keeps its capillary sample in a storm. The texture footprint sets its weight and the cloud cover narrows its visible range. The spilling front uses per-pixel crest compression and swirl at every hour. Changing a quality preset still selects its own material configuration.
+Medium uses one water program at every weather state and hour. The reflected cloud gradient takes over between 0.72 and 0.93 overcast. The pressure slope fades under diffuse daylight and returns as the sky darkens. Direct glints still use the per-pixel normal. The foreground keeps its capillary sample in a storm. The texture footprint sets its weight and the cloud cover narrows its visible range. The spilling front uses per-pixel crest compression and swirl at every hour. In rough and breaking seas, the foam texture brightens individual bubble walls on the near lip, fading them out as their projected footprint grows. Changing a quality preset still selects its own material configuration.
 
 The outer edge of each pressure stamp feathers from alpha 0.004 to 0.08. Dense High whitecaps retain a layer of aerated water beneath softer pore walls. Crest and bow spray share the foam illumination. At night the lantern warms a little more of the stern wash. The foam texture takes its screen footprint from camera-relative position and local warp derivatives.
 
@@ -123,26 +123,28 @@ The full transition probe advances calm to storm at 30 Hz, changes the storm hou
 
 A separate paused Intel capture straddled the former dusk switch at 18.895167 hours by ±0.0001 hours. In a 600 × 200 foreground sea crop, round two changed at least one 8-bit channel by eight levels in 29,706 of 120,000 pixels. The single-program surface changed zero pixels by eight levels. Its maximum change was one level. Repeating the same hour reproduced every pixel on both builds.
 
+In the matched 1440 × 810 daytime storm, a 536 × 244 water-only foreground crop measured the Medium crest edges. For pixels where the pixel or its right or lower neighbour reached luminance 85/255, the 90th percentile of the larger one-pixel difference was 35 levels on main, 19 in round two and 50 here. Pixels at or above 150/255 covered 3.3%, 0.3% and 3.1% respectively. The same crop on High reduced the area below 25/255 from 21.9% in round two to 19.4%.
+
 #### Paused and sailing costs
 
 Windows Edge 158 used Intel UHD Graphics 0x9BC4 through ANGLE D3D11. Three paired rounds alternated main a19b3d6 and this revision. Both production builds used a 1920 × 1080 viewport at DPR 1. Low rendered 1280 × 720, Medium and High 1920 × 1080. Each pose received 76 warm-up frames, then 160 measured frames while paused or 400 under sail. Values are the median of the three run-level percentiles. The indexed water draw yielded 3,155 valid GPU queries with zero disjoints. The clock hours for the three 40 kn storm rows were 15.0, 19.15 and 23.0. [All 72 timing windows](provenance/water-round-three-timings.csv)
 
 | Pose | Preset | Main frame p50 / p95, ms | Revised frame p50 / p95, ms | Main water GPU p50 / p95, ms | Revised water GPU p50 / p95, ms |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Midday | Low | 7.0 / 8.6 | 7.3 / 8.4 | 4.15 / 4.25 | 4.54 / 4.58 |
-| Midday | Medium | 14.5 / 16.4 | 14.2 / 16.2 | 8.28 / 8.93 | 7.97 / 8.39 |
-| Midday | High | 14.8 / 16.8 | 16.3 / 18.2 | 9.05 / 9.14 | 10.48 / 10.93 |
-| Cala coast | Low | 8.7 / 10.0 | 9.1 / 10.9 | 3.89 / 3.99 | 4.19 / 4.26 |
-| Cala coast | Medium | 17.6 / 19.8 | 17.0 / 19.1 | 7.79 / 7.94 | 6.94 / 7.07 |
-| Cala coast | High | 18.9 / 20.5 | 22.1 / 24.3 | 8.47 / 8.89 | 11.82 / 12.66 |
-| Storm, daylight | Low | 7.5 / 9.0 | 7.7 / 9.7 | 3.09 / 3.23 | 3.08 / 3.12 |
-| Storm, daylight | Medium | 16.1 / 18.4 | 16.1 / 19.0 | 6.26 / 6.71 | 6.44 / 6.72 |
-| Storm, daylight | High | 16.3 / 18.2 | 18.6 / 20.4 | 7.05 / 7.20 | 9.57 / 10.08 |
-| Storm, dusk | Medium | 20.7 / 23.1 | 20.9 / 24.0 | 11.16 / 11.90 | 11.56 / 12.29 |
-| Storm, night | Medium | 20.7 / 22.2 | 21.0 / 22.8 | 11.09 / 11.74 | 11.56 / 12.35 |
-| Coastal passage under sail | Medium | 16.4 / 18.4 | 15.4 / 17.4 | 8.72 / 8.85 | 7.70 / 8.04 |
+| Midday | Low | 7.1 / 8.2 | 7.5 / 8.6 | 4.16 / 4.22 | 4.54 / 4.62 |
+| Midday | Medium | 15.3 / 16.9 | 14.7 / 16.3 | 8.94 / 9.06 | 8.36 / 8.79 |
+| Midday | High | 14.9 / 17.0 | 16.5 / 19.1 | 8.99 / 9.38 | 10.49 / 10.95 |
+| Cala coast | Low | 8.4 / 9.5 | 8.7 / 10.2 | 3.88 / 3.92 | 4.17 / 4.24 |
+| Cala coast | Medium | 17.7 / 19.7 | 17.2 / 19.4 | 7.79 / 7.92 | 7.14 / 7.61 |
+| Cala coast | High | 18.7 / 21.2 | 21.7 / 24.9 | 8.46 / 8.93 | 11.66 / 12.98 |
+| Storm, daylight | Low | 7.5 / 8.6 | 7.4 / 9.0 | 3.09 / 3.13 | 3.06 / 3.19 |
+| Storm, daylight | Medium | 15.5 / 17.9 | 15.5 / 18.0 | 6.24 / 6.57 | 6.40 / 6.78 |
+| Storm, daylight | High | 16.1 / 17.7 | 18.7 / 20.4 | 6.97 / 7.37 | 9.61 / 10.08 |
+| Storm, dusk | Medium | 20.6 / 23.6 | 21.0 / 23.7 | 11.15 / 13.64 | 11.60 / 12.85 |
+| Storm, night | Medium | 20.7 / 22.9 | 21.0 / 22.7 | 11.07 / 11.77 | 11.59 / 12.11 |
+| Coastal passage under sail | Medium | 15.5 / 17.8 | 14.6 / 16.5 | 8.11 / 8.75 | 7.42 / 8.06 |
 
-For the moving coastal passage the brig sailed east off Cala at full sail, under a 12 kn northwesterly. Each revised window covered 105–113 m, from 7.8–7.9 to 8.3 kn, and submitted 56–57 wake textures. The complete frame measured 15.4 ms at p50 and 17.4 ms at p95. The median meets the 60 Hz frame budget on this route. The tail exceeds it. The paused Medium daytime storm also meets the median budget at 16.1 ms, with a 19.0 ms p95. The dusk and night storm medians both exceed the budget.
+For the moving coastal passage the brig sailed east off Cala at full sail, under a 12 kn northwesterly. Each revised window covered 104–111 m, ending at 8.2 kn, and submitted 56–57 wake textures. The complete frame measured 14.6 ms at p50 and 16.5 ms at p95. The median and p95 meet the 16.7 ms budget on this route. The median of its three p99s was 17.9 ms. The paused Medium daytime storm also meets the median budget at 15.5 ms, with an 18.0 ms p95. The dusk and night storm medians both exceed the budget.
 
 ### Water review, second pass
 
