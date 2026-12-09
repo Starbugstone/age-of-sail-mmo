@@ -2,7 +2,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
-import type { WakeSource } from '@aos/contracts';
+import type { QualityPreset, WakeSource } from '@aos/contracts';
 import voyage from '@shared/data/sailing/voyage.json';
 
 const INTERVAL = 0.32 / voyage.groundScale,
@@ -11,6 +11,8 @@ const INTERVAL = 0.32 / voyage.groundScale,
   COUNT = Math.ceil(BUBBLE_LIFETIME / INTERVAL) + 1;
 const SIZE = 384,
   SPAN = 1440;
+// tan(asin(1/3)): the half-angle of a steady deep-water Kelvin envelope.
+const KELVIN_SPREAD = 1 / Math.sqrt(8);
 export const CONTACT_HULLS = 8;
 /** Patches of churned water that are no wake (a feeding shoal): x, z, radius, strength each. */
 export const CHURN_SLOTS = 4;
@@ -53,8 +55,9 @@ export class WakeField {
   readonly poses = new Float32Array(CONTACT_HULLS * 4);
   readonly sizes = new Float32Array(CONTACT_HULLS * 3);
   readonly bounds = { x: 0, y: 0, z: 1 / SPAN, w: 1 / SPAN };
-  private readonly pixels = new Uint8Array(2 * SIZE * SIZE);
+  private readonly pixels = new Uint8Array(4 * SIZE * SIZE);
 
+  private quality: QualityPreset = 'medium';
   private readonly churn = new Float32Array(CHURN_SLOTS * 4);
   /** Each patch as it was last painted: a paused sea repaints only when one has changed. */
   private readonly churnPainted = new Float32Array(CHURN_SLOTS * 4);
@@ -65,7 +68,7 @@ export class WakeField {
       this.pixels,
       SIZE,
       SIZE,
-      Constants.TEXTUREFORMAT_RG,
+      Constants.TEXTUREFORMAT_RGBA,
       scene,
       false,
       false,
@@ -80,6 +83,10 @@ export class WakeField {
     return () => {
       track.active = false;
     };
+  }
+  setQuality(quality: QualityPreset) {
+    this.quality = quality;
+    this.dirty = true;
   }
   reset() {
     for (const track of this.tracks) {
@@ -119,7 +126,7 @@ export class WakeField {
       else track.record(t);
     }
   }
-  private stamp(x: number, z: number, r: number, strength: number, channel = 0) {
+  private stamp(x: number, z: number, r: number, foam: number, bubbles = 0, crest = 0) {
     const u = ((x - this.bounds.x) * SIZE) / SPAN - 0.5,
       v = ((z - this.bounds.y) * SIZE) / SPAN - 0.5,
       rad = (r * SIZE) / SPAN;
@@ -128,8 +135,12 @@ export class WakeField {
       const dz = (v - j) ** 2;
       for (let i = Math.max(0, Math.floor(u - rad)); i <= Math.min(SIZE - 1, u + rad); i++) {
         const f = 1 - ((u - i) ** 2 + dz) * inv;
-        const k = 2 * (j * SIZE + i) + channel;
-        this.pixels[k] = Math.max(this.pixels[k]!, Math.min(255, 255 * strength * Math.max(0, f)));
+        if (f <= 0) continue;
+        const k = 4 * (j * SIZE + i);
+        const weight = 255 * f;
+        this.pixels[k] = Math.max(this.pixels[k]!, Math.min(255, weight * foam));
+        this.pixels[k + 2] = Math.max(this.pixels[k + 2]!, weight * bubbles);
+        this.pixels[k + 3] = Math.max(this.pixels[k + 3]!, weight * crest);
       }
     }
   }
@@ -176,21 +187,45 @@ export class WakeField {
         const foam = Math.max(0, 1 - age / LIFETIME);
         const bubbles = (1 - age / BUBBLE_LIFETIME) ** 1.3;
         const power = Math.min(1, Math.sqrt(v / 6));
-        // Churn brightens the fresh wake. Submerged bubbles spread and linger after the surface foam fades.
-        const spreadAge = age * voyage.groundScale;
-        const width = Math.max(2.6, beam * (0.27 + 0.023 * spreadAge));
-        const curl = beam * (0.09 + 0.004 * spreadAge) * Math.sin(0.57 * tr.birth[i]! + 0.15 * age);
-        const centreX = x + Math.cos(h) * curl,
-          centreZ = z - Math.sin(h) * curl;
-        this.stamp(centreX, centreZ, width * 1.35, power * (0.45 * bubbles + 0.38 * foam));
-        const spread = beam * 0.3 + spreadAge * v * 0.22;
+        const elapsed = age * voyage.groundScale;
+        const distance = v * elapsed;
+        const rightX = Math.cos(h),
+          rightZ = -Math.sin(h);
+        // Stern water entrains separate port and starboard vortices. Age expands
+        // their bubble plumes; the stronger white water dies much sooner.
+        const width = Math.max(3, beam * (0.34 + 0.021 * elapsed));
+        const eddy = Math.sin(tr.birth[i]! * 1.77 + elapsed * 0.12);
+        const offset = beam * 0.15 * eddy;
+        this.stamp(
+          x + rightX * offset,
+          z + rightZ * offset,
+          width * 1.45,
+          power * foam * foam * (0.32 + 0.12 * eddy),
+          power * bubbles * 0.9,
+        );
         for (const side of [-1, 1]) {
-          const feather = 0.82 + 0.18 * Math.sin(0.82 * tr.birth[i]! + side);
+          const swirl = side * eddy;
+          const rail = offset + side * beam * (0.27 + 0.013 * elapsed + 0.12 * swirl);
           this.stamp(
-            centreX + side * Math.cos(h) * spread,
-            centreZ - side * Math.sin(h) * spread,
-            width * 0.72,
-            power * (0.74 * foam + 0.22 * bubbles) * feather,
+            x + rightX * rail,
+            z + rightZ * rail,
+            width * 0.84,
+            power * foam * (0.78 + 0.2 * swirl),
+            power * bubbles * 0.44,
+          );
+          if (!foam || this.quality === 'low') continue;
+          // The bow train already spans the hull's length when it passes the stern.
+          const spread = KELVIN_SPREAD * (0.919 * tr.source.lengthM + distance);
+          const wing = side * spread;
+          const feather = 0.55 + 0.45 * Math.cos(distance / Math.max(2.4, (v * v) / 9.81));
+          const energy = power * foam * foam;
+          this.stamp(
+            x + rightX * wing,
+            z + rightZ * wing,
+            Math.max(4.0, beam * 0.55),
+            energy * feather * 0.3,
+            0,
+            energy * (0.52 + 0.48 * feather),
           );
         }
       }
@@ -203,7 +238,7 @@ export class WakeField {
       const n = Math.ceil((radius * SIZE) / SPAN);
       for (let j = Math.max(0, v - n); j <= Math.min(SIZE - 1, v + n); j++)
         for (let i = Math.max(0, u - n); i <= Math.min(SIZE - 1, u + n); i++)
-          this.pixels[2 * (j * SIZE + i) + 1] = index + 1;
+          this.pixels[4 * (j * SIZE + i) + 1] = index + 1;
     }
     // Churned water: a ragged cluster of foam that works about its centre, never a clean disc.
     const { churn } = this;

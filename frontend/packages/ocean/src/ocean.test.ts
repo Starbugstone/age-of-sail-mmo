@@ -262,9 +262,9 @@ describe('churned water (a feeding shoal)', () => {
     const foamAt = (x: number, z: number): number => {
       const i = Math.round(((x - field.bounds.x) * SIZE) / SPAN - 0.5),
         j = Math.round(((z - field.bounds.y) * SIZE) / SPAN - 0.5);
-      return pixels[2 * (j * SIZE + i)]!;
+      return pixels[4 * (j * SIZE + i)]!;
     };
-    const lit = () => pixels.reduce((n, v, k) => n + (k % 2 === 0 && v > 0 ? 1 : 0), 0);
+    const lit = () => pixels.reduce((n, v, k) => n + (k % 4 === 0 && v > 0 ? 1 : 0), 0);
     field.paint(100, 1500, -2500);
     expect(lit()).toBe(0);
     // The clock does not move (a paused lab): only the new patch makes the mask repaint.
@@ -277,8 +277,8 @@ describe('churned water (a feeding shoal)', () => {
     // About the patch's own area: 19 m radius at 3.75 m a texel is some 80 texels, ragged at the rim.
     expect(lit()).toBeGreaterThan(40);
     expect(lit()).toBeLessThan(160);
-    // The G channel (hull contact lookup) is untouched.
-    expect(pixels.some((v, k) => k % 2 === 1 && v > 0)).toBe(false);
+    // A feeding shoal contributes only surface foam.
+    expect(pixels.some((v, k) => k % 4 !== 0 && v > 0)).toBe(false);
     // A small move is not worth a repaint; a real one is.
     const before = pixels.slice();
     field.setChurn(0, 1521, -2480, 19, 1);
@@ -299,5 +299,43 @@ describe('churned water (a feeding shoal)', () => {
     expect(lit()).toBe(0);
     field.dispose();
     engine.dispose();
+  });
+  it('keeps the bubble plume after the surface foam fades and switches the pressure train on a paused sea', async () => {
+    const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');
+    const { Scene } = await import('@babylonjs/core/scene');
+    const { WakeField } = await import('./wake');
+    const engine = new NullEngine();
+    const field = new WakeField(new Scene(engine));
+    const pixels = (field as unknown as { pixels: Uint8Array }).pixels;
+    const painted = (channel: number) => pixels.some((value, i) => i % 4 === channel && value > 0);
+    const stop = field.add({
+      position: () => ({ x: 4, z: 2 }),
+      headingRad: () => 0,
+      speedMs: () => 4,
+      lengthM: 30,
+      beamM: 8,
+    });
+    try {
+      field.advance(10);
+      stop();
+      for (const quality of ['high', 'low', 'medium'] as const) {
+        field.setQuality(quality);
+        field.paint(11, 0, 0);
+        expect(painted(0)).toBe(true);
+        expect(painted(2)).toBe(true);
+        expect(painted(3)).toBe(quality !== 'low');
+        expect(painted(1)).toBe(false);
+      }
+      field.paint(17, 0, 0);
+      expect(painted(0)).toBe(false);
+      expect(painted(2)).toBe(true);
+      expect(painted(3)).toBe(false);
+      field.advance(24);
+      field.paint(24, 0, 0);
+      expect(pixels.some((value) => value > 0)).toBe(false);
+    } finally {
+      field.dispose();
+      engine.dispose();
+    }
   });
 });

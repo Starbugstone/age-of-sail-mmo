@@ -359,7 +359,7 @@ try {
     const control = window.__aosLab.control;
     const gl = document.querySelector('#renderCanvas').getContext('webgl2');
     const draw = gl.drawElements;
-    let centre;
+    let centre, rainAmount;
     const samples = [];
     // Inspect only these paused test frames, including a zoom where camera and ship are 650 m apart.
     gl.drawElements = function (...args) {
@@ -368,10 +368,13 @@ try {
       const program = gl.getParameter(gl.CURRENT_PROGRAM);
       const loc = gl.getUniformLocation(program, 'gridCentre');
       if (!gl.getUniformLocation(program, 'windStrength')) return;
+      const rain = gl.getUniformLocation(program, 'rainAmount');
+      rainAmount = rain ? gl.getUniform(program, rain) : null;
       if (loc)
         centre = [gl.getUniform(program, loc), gl.getUniform(program, gl.getUniformLocation(program, 'eyeOffset'))];
     };
     try {
+      control.setReducedMotion(false);
       for (const quality of ['low', 'medium', 'high']) {
         control.setQuality(quality);
         for (const zoom of [0, 1]) {
@@ -380,14 +383,19 @@ try {
           const deadline = performance.now() + 30_000;
           do {
             await control.nextFrames(2);
-          } while (!centre && performance.now() < deadline);
+          } while ((!centre || (rainAmount !== null) !== (quality === 'high')) && performance.now() < deadline);
           if (!centre) throw Error('Ocean draw missing at ' + [quality, zoom]);
+          if (quality === 'high' ? !(rainAmount > 0) : rainAmount !== null)
+            throw Error('Unexpected storm ripple uniform at ' + [quality, zoom, rainAmount]);
           const pose = control.pose();
           samples.push(Math.hypot(pose.x - centre[0][0], pose.z - centre[0][1]));
           if (zoom === 1 && Math.hypot(...centre[1]) < 80)
             throw Error('Missing tactical camera patch ' + JSON.stringify([quality, pose, Array.from(centre[1])]));
         }
       }
+      control.setReducedMotion(true);
+      await control.nextFrames(3);
+      if (rainAmount !== 0) throw Error('Storm ripples should stop with reduced motion');
     } finally {
       gl.drawElements = draw;
     }

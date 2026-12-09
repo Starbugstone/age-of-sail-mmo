@@ -51,7 +51,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     {
       vertexSource: `precision highp float; attribute vec3 position;
     uniform mat4 viewProjection; uniform vec3 eye,emitter; uniform vec2 direction,wind;
-    uniform float seconds,amount,width,windSpeed;
+    uniform float seconds,amount,density,width,windSpeed;
     uniform vec2 airOffset;
     ${kind === 'crest' ? surfaceEffectGLSL : ''}
     varying vec2 uv; varying float alpha;
@@ -85,15 +85,20 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     float t=fract(seconds*(1.1+.44*hash(id))+hash(id+21.));
     float side=hash(id+52.)>.5?1.:-1.;
     vec2 across=vec2(direction.y,-direction.x)*side;
-    p=emitter+vec3(across.x,0.,across.y)*(width*(.16+.28*t)+t*hash(id+5.)*1.6);
-    p.xz-=direction*(t*(2.+3.*hash(id))+hash(id+16.)*1.4);
-    p.xz+=wind*(windSpeed*.34*t*t);
-    p.y+=t*(1.-t)*(2.+5.*hash(id+3.))*amount+.14;
+    float seed=hash(id+5.);
+    float lift=(.24+.76*amount)*(.9+2.6*hash(id+3.));
+    float throwM=(.55+1.6*amount)*(.6+seed);
+    p=emitter;
+    p.xz+=across*(width*(.12+.10*seed)+throwM*t);
+    p.xz-=direction*(.2+hash(id+16.)*1.7+t*(1.3+2.5*seed));
+    p.xz+=wind*(windSpeed*.18*t*t);
+    p.y+=.08+4.*lift*t*(1.-t);
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    p+=right*uv.x*.18+vec3(0.,uv.y*.24,0.);
-    alpha=(1.-t*t)*.78;`
+    float radius=(.047+.066*seed)*(1.+.65*t);
+    p+=right*uv.x*radius+vec3(0.,uv.y*radius*(1.8-.65*t),0.);
+    alpha=(1.-t*t)*(.60+.25*seed);`
     }
-    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,amount);
+    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);
     gl_Position=viewProjection*vec4(p,1.);}`,
       fragmentSource: dropletFragment,
     },
@@ -107,6 +112,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         'direction',
         'width',
         'amount',
+        'density',
         'light',
         'wind',
         'windSpeed',
@@ -153,7 +159,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         .setFloat('windSpeed', windSpeed)
         .setVector2('airOffset', wind.patchOffset)
         .setFloat('seconds', kind === 'rain' ? ctx.timeSec % 2 : ctx.timeSec)
-        .setFloat('amount', (amount * budget) / count)
+        .setFloat('amount', amount)
+        .setFloat('density', (amount * budget) / count)
         .setFloat('width', source?.beamM ?? 1)
         .setFloat('light', light);
     },

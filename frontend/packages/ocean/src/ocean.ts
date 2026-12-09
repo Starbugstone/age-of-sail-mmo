@@ -75,6 +75,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'hullSizes',
         'visibility',
         'surfPhase',
+        'rainAmount',
         'breaking',
         'windStrength',
       ],
@@ -152,6 +153,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   function meshQuality(q: QualityPreset) {
     updateGrid(q, 1, 1);
     quality = q;
+    wakes.setQuality(q);
     material
       .setDefine('WATER_LOW', q === 'low')
       .setDefine('WATER_HIGH', q === 'high')
@@ -313,6 +315,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setFloat('spumeStrength', spumeStrength(air.speedMs))
         .setVector4('wakeBounds', wakes.bounds)
         .setFloat('windStrength', clamp(air.speedMs / 11, 0.12, 1.35))
+        .setFloat('rainAmount', ctx.reducedMotion ? 0 : w.precipitation)
         .setFloat('surfPhase', (ctx.timeSec * 1.45) % (2 * Math.PI))
         .setFloat('visibility', w.visibilityM)
         .setFloat('breaking', w.breaking);
