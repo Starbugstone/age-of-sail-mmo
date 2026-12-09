@@ -1,4 +1,4 @@
-# Journey: waypoints from the sea, minimap and chart
+# Journey: waypoints and routes from the sea, minimap and chart
 
 **Run:** `$S/run.sh journeys -g waypoints` (about 15 s).
 **Calibration (2026-12-07):** with x and z swapped in the HUD pick handler, the minimap check failed
@@ -39,3 +39,28 @@ two run in real time and poll pixels or DOM boxes, so heavy parallel SwiftShader
 
 Rerun one at a time when the load average is low: `$S/run.sh journeys -g 'click open water'`.
 
+
+## Plan and sail a route
+
+Run `$S/run.sh journeys journeys-routes` and `$S/unit.sh route.test`.
+
+| Action | Expected |
+| --- | --- |
+| Shift-click three separate water points in Fit region | Three numbered stops are joined in order. The HUD shows Stop 1 of 3, the distance and bearing, and the total remaining distance. |
+| Step time to the first stop, press a helm key, and select Resume route | The pilot switches to Stop 2 inside the arrival radius. The helm pauses at Stop 2 until resuming. Stepping continues through Stop 3 and clears the route on arrival. |
+| On a 390×844 touch viewport, toggle Add stop and tap three times | Touch appends. Tap a stop to select it, drag to move it, remove it, or undo the last stop. Shift+Enter appends. A plain tap replaces the plan with a single waypoint. Clear route removes it. |
+| Anchor at Cala Velastra, then weigh and raise sail | The HUD shows the reason for the pause. The same stop remains active after the captain presses Resume. |
+| Try an endpoint on Sorella Grigia | Both chart and strict control reject the stop. The existing plan stays intact. |
+| Set a leg across the submerged shallows south of Sorella Grigia | The route is accepted and the chart says “Leg 2 crosses shoal water”. |
+| Append to a 12-stop route or sail to a stop inside the pilot's edge clearance | The chart reports the cap. The pilot pauses an unreachable route and furls sail. |
+
+`control.setRoute(stops | null)` replaces or clears the plan. Stops use world metres. Invalid shapes or
+non-finite coordinates throw TypeError, while an invalid count, out-of-bounds point or non-navigable
+endpoint throws RangeError. `control.route()` and `control.inspect().ship.route` return copied stops,
+a zero-based current index, paused state and pause reason. `null` means there is no plan.
+
+To capture four stops at 1280×720 and 390×844, use `lab-eval.sh` with
+`paused=1&quality=low&chart=1` and set stops to `(-1700,-1750),(-650,-2450),(1300,-1900),(3250,-1250)`.
+The fourth leg crosses shoal water. For a stepped turn, use `media.sh` with full sail, heading 90°,
+wind from 210° at 18 kn and stops `(550,-1470),(1050,-1050),(1580,-1300)`. Step 52.2 seconds in
+setup, then capture 105 frames at 30 fps as the ship rounds Stop 2.
