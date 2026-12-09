@@ -111,6 +111,39 @@ The grid follows the camera and focus hull continuously. Two eased half-interval
 
 The horizontal Jacobian marks a crest that is squeezing water into a small area. On High, two earlier crest passages leave residue behind the lip for up to 3.9 seconds. This analytic approximation also works when the lab jumps forward or pauses. A seeded foam texture breaks the coverage into bubble walls, pores and thicker patches. Unresolved slope variance feeds whitecaps. The chop tile breaks up their coverage and scatters downwind spindrift in strong wind. The cloud deck colours the water facets. Medium uses a cheaper sky gradient under heavy overcast. Solar and lunar highlights broaden with distance. Medium and High scatter light through the crests. Medium and High apply lace to both crest and wake foam and emit storm crest spray. Reduced motion holds the wind-driven texture drift and disables airborne spray. Sea state and visibility continue to blend on lab time. [Measured water-draw costs by preset](provenance/ocean.md#production-timings-for-this-round)
 
+### Water review, third pass
+
+Medium uses one water program at every weather state and hour. The reflected cloud gradient takes over between 0.72 and 0.93 overcast. The pressure slope fades under diffuse daylight and returns as the sky darkens. Direct glints still use the per-pixel normal. The foreground keeps its capillary sample in a storm. The texture footprint sets its weight and the cloud cover narrows its visible range. The spilling front uses per-pixel crest compression and swirl at every hour. Changing a quality preset still selects its own material configuration.
+
+The outer edge of each pressure stamp feathers from alpha 0.004 to 0.08. Dense High whitecaps retain a layer of aerated water beneath softer pore walls. Crest and bow spray share the foam illumination. At night the lantern warms a little more of the stern wash. The foam texture takes its screen footprint from camera-relative position and local warp derivatives.
+
+A Kelvin pressure stamp covers at least 2.7 texels in radius. The CPU skips alternate records when their centres are close, keeping the newest stamp, turns, and isolated records. Old, broad bubble plumes use the same test after their surface foam has disappeared. During the five-ship CPU fixture, median paint times on Low, Medium and High were 0.96, 1.32 and 1.09 ms. The corresponding p95s were 1.63, 2.01 and 1.38 ms. Each of three alternating runs measured 225 paints with texture submission disabled. The moving-route frame windows include the actual 576 KiB uploads.
+
+The full transition probe advances calm to storm at 30 Hz, changes the storm hour through dusk and night, and returns to noon. On Windows Edge with parallel shader compilation enabled and on Chromium SwiftShader, the water drew exactly once in all 455 observed frames. Both runs used one water program and recorded zero new water links. The earlier implementation linked a second water program in the same weather change. [Run the transition probe](../.claude/skills/ocean-lab-verify/journeys/weather-transition.md)
+
+A separate paused Intel capture straddled the former dusk switch at 18.895167 hours by ±0.0001 hours. In a 600 × 200 foreground sea crop, round two changed at least one 8-bit channel by eight levels in 29,706 of 120,000 pixels. The single-program surface changed zero pixels by eight levels. Its maximum change was one level. Repeating the same hour reproduced every pixel on both builds.
+
+#### Paused and sailing costs
+
+Windows Edge 158 used Intel UHD Graphics 0x9BC4 through ANGLE D3D11. Three paired rounds alternated main a19b3d6 and this revision. Both production builds used a 1920 × 1080 viewport at DPR 1. Low rendered 1280 × 720, Medium and High 1920 × 1080. Each pose received 76 warm-up frames, then 160 measured frames while paused or 400 under sail. Values are the median of the three run-level percentiles. The indexed water draw yielded 3,155 valid GPU queries with zero disjoints. The clock hours for the three 40 kn storm rows were 15.0, 19.15 and 23.0. [All 72 timing windows](provenance/water-round-three-timings.csv)
+
+| Pose | Preset | Main frame p50 / p95, ms | Revised frame p50 / p95, ms | Main water GPU p50 / p95, ms | Revised water GPU p50 / p95, ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Midday | Low | 7.0 / 8.6 | 7.3 / 8.4 | 4.15 / 4.25 | 4.54 / 4.58 |
+| Midday | Medium | 14.5 / 16.4 | 14.2 / 16.2 | 8.28 / 8.93 | 7.97 / 8.39 |
+| Midday | High | 14.8 / 16.8 | 16.3 / 18.2 | 9.05 / 9.14 | 10.48 / 10.93 |
+| Cala coast | Low | 8.7 / 10.0 | 9.1 / 10.9 | 3.89 / 3.99 | 4.19 / 4.26 |
+| Cala coast | Medium | 17.6 / 19.8 | 17.0 / 19.1 | 7.79 / 7.94 | 6.94 / 7.07 |
+| Cala coast | High | 18.9 / 20.5 | 22.1 / 24.3 | 8.47 / 8.89 | 11.82 / 12.66 |
+| Storm, daylight | Low | 7.5 / 9.0 | 7.7 / 9.7 | 3.09 / 3.23 | 3.08 / 3.12 |
+| Storm, daylight | Medium | 16.1 / 18.4 | 16.1 / 19.0 | 6.26 / 6.71 | 6.44 / 6.72 |
+| Storm, daylight | High | 16.3 / 18.2 | 18.6 / 20.4 | 7.05 / 7.20 | 9.57 / 10.08 |
+| Storm, dusk | Medium | 20.7 / 23.1 | 20.9 / 24.0 | 11.16 / 11.90 | 11.56 / 12.29 |
+| Storm, night | Medium | 20.7 / 22.2 | 21.0 / 22.8 | 11.09 / 11.74 | 11.56 / 12.35 |
+| Coastal passage under sail | Medium | 16.4 / 18.4 | 15.4 / 17.4 | 8.72 / 8.85 | 7.70 / 8.04 |
+
+For the moving coastal passage the brig sailed east off Cala at full sail, under a 12 kn northwesterly. Each revised window covered 105–113 m, from 7.8–7.9 to 8.3 kn, and submitted 56–57 wake textures. The complete frame measured 15.4 ms at p50 and 17.4 ms at p95. The median meets the 60 Hz frame budget on this route. The tail exceeds it. The paused Medium daytime storm also meets the median budget at 16.1 ms, with a 19.0 ms p95. The dusk and night storm medians both exceed the budget.
+
 ### Water review, second pass
 
 The second audit ranked the visible defects against the sailing, storm and wild-shore concepts.

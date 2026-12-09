@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-10 — One Medium water program through weather and dusk
+
+The water uses a continuous cloud and daylight fade on Medium. Weather and time can change while a voyage is running. Compiling a second program on that path caused stalls and changed the foreground crests abruptly at dusk. Precompiling both versions would still require matching their appearances at the handover. The single program preserves per-pixel spilling crests and near capillary detail. The paired Intel UHD measurements put the paused midday and daytime storm at 14.2 and 16.1 ms p50, respectively. Medium reaches 20.9 ms at storm dusk and 21.0 ms at night. The moving coastal passage reaches 15.4 ms p50 and 17.4 ms p95, including its wake uploads. [Third-pass measurements and moving route](ocean-lab.md#water-review-third-pass)
+
 ## 2026-12-09 — Wake pressure and the default water budget
 
 Medium keeps the fitted waterline, the shoreward-moving breaker and depth-dependent absorption. It evaluates sky colour, broad wind packets and haze on the displaced mesh. Under a daylit, heavily overcast sky, a diffuse highlight follows the pressure arm. Low sun, moonlight and lanterns still use a resolved optical slope. The camera can read the smaller spume pores, caustics and rain rings on High. Rain rings fade as the sea begins to break. Medium caps the shared crest spray at 60 quads and the rain at 330. The water still takes one draw and the local wake field uses 576 KiB of GPU texture memory on every preset.
