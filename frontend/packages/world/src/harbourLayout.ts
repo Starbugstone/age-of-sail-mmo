@@ -1,6 +1,7 @@
 import type { ChartPlace, Vec2, WorldQuery } from '@aos/contracts';
 import { velastraPlan, torreGrigiaPlan } from './harbourPlans';
 import catalogue from '@shared/data/economy/settlements.json';
+import quays from '@shared/data/world/harbour-quays.json';
 
 type Settlement = (typeof catalogue.settlements)[number];
 
@@ -80,13 +81,10 @@ function layOut(port: Settlement, field: WorldQuery) {
   // The moored centre is 5.3 m off the jetty face (2.7 m from its centreline).
   const head = -Math.hypot(port.berth.x - port.quay.x, port.berth.z - port.quay.z) + 8;
   const deck = 1.65;
-  const stoneEnd = -21;
-  const stoneStart = fishing ? 25 : 16;
-  const stoneWidth = fishing ? 7 : 9;
-  for (let i = 0; i < 8; i++) {
-    const length = (stoneStart - stoneEnd) / 8;
-    add('terrace', 0, stoneEnd + (i + 0.5) * length, deck, 0, stoneWidth, length);
-  }
+  const quay = quays.find((q) => q.id === port.id);
+  if (!quay) throw new Error('Missing stone quay plan for ' + port.id);
+  const { seawardEnd: stoneEnd, inlandEnd: stoneStart, width: stoneWidth } = quay;
+  add(port.id + '-quay', 0, 0, deck);
   obstacles.push({ side: 0, inland: (stoneEnd + stoneStart) / 2, width: stoneWidth, length: stoneStart - stoneEnd });
   const stemLength = stoneEnd - head - 2.7;
   const bents = Math.ceil(stemLength / 6);
@@ -99,14 +97,13 @@ function layOut(port: Settlement, field: WorldQuery) {
   const light = { ...position(-16, head), y: deck + 4.62 };
   add('goods', 1.3, -13, deck, 13, 1, 1, 1);
   add('goods', 11, head, deck, -93, 1, 1, 1);
-  if (!fishing) {
+  if (quay.yard) {
     add('crane', 0, -18, deck, 90, 1, 1, 1);
     // A flat walled salt yard at the foot of the climb to the watchtower.
-    for (const side of [-13, -7, 7, 13]) {
-      add('terrace', side, 5, deck, 0, 6, 9);
-      add('salt', side, 5, deck, side * 3, 0.8, 0.85, 1);
-      obstacles.push({ side, inland: 5, width: 6, length: 9 });
-    }
+    const { yard } = quay;
+    const inland = (yard.seawardEnd + yard.inlandEnd) / 2;
+    obstacles.push({ side: 0, inland, width: yard.width, length: yard.inlandEnd - yard.seawardEnd });
+    for (const side of [-13, -7, 7, 13]) add('salt', side, inland, deck, side * 3, 0.8, 0.85, 1);
   }
   // Switchbacks link the waterside to the upper streets. Each tread follows the actual rock profile.
   const lane = plan.lane;
@@ -116,11 +113,23 @@ function layOut(port: Settlement, field: WorldQuery) {
     const span = Math.hypot(s1 - s0, d1 - d0);
     const count = Math.ceil(span / 1.35);
     const turn = (Math.atan2(s1 - s0, d1 - d0) * 180) / Math.PI;
+    const width = 2.17;
+    const length = span / count - 0.035; // Masonry joints keep adjacent cheek walls disjoint.
+    const sideSlope = (s1 - s0) / span;
+    const inlandSlope = (d1 - d0) / span;
     for (let j = 0; j < count; j++) {
       const t = (j + 0.5) / count;
       const side = s0 + (s1 - s0) * t,
         inland = d0 + (d1 - d0) * t;
-      add('terrace', side, inland, ground(side, inland) + 0.32, turn, 2.17, span / count + 0.05, 1);
+      let top = -Infinity;
+      for (let col = -2; col <= 2; col++) {
+        const u = (col * width) / 4;
+        for (let row = -2; row <= 2; row++) {
+          const v = (row * length) / 4;
+          top = Math.max(top, ground(side + inlandSlope * u + sideSlope * v, inland - sideSlope * u + inlandSlope * v));
+        }
+      }
+      add('terrace', side, inland, top + 0.16, turn, width, length, 1);
     }
   }
   // Houses, trees and retaining walls follow the stepped lanes up from each landing.

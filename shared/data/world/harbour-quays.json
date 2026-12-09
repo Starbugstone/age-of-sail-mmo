@@ -1,0 +1,10 @@
+[
+  { "id": "velastra", "width": 7, "seawardEnd": -21, "inlandEnd": 25 },
+  {
+    "id": "torre-grigia",
+    "width": 9,
+    "seawardEnd": -21,
+    "inlandEnd": 16,
+    "yard": { "width": 32, "seawardEnd": 0.5, "inlandEnd": 9.5 }
+  }
+]
