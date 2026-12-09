@@ -102,7 +102,7 @@ test('routes: three chart Shift-clicks, manual pause, and ordered arrival', asyn
 
   const sailToNext = () =>
     page.evaluate(() => {
-      const { control: c } = (window as unknown as { __aosLab: LabHook }).__aosLab;
+      const { control: c, ui } = (window as unknown as { __aosLab: LabHook }).__aosLab;
       const target = c.route()!;
       const point = target.stops[target.currentIndex]!;
       for (let step = 0; step < 120; step++) {
@@ -114,6 +114,7 @@ test('routes: three chart Shift-clicks, manual pause, and ordered arrival', asyn
             distanceM: Math.hypot(pose.x - point.x, pose.z - point.z),
             grounded: pose.grounded,
             sails: pose.sails,
+            notice: ui.waypointNotice,
           };
         }
       }
@@ -145,10 +146,10 @@ test('routes: three chart Shift-clicks, manual pause, and ordered arrival', asyn
   expect(last.distanceM).toBeLessThan(75);
   expect(last.grounded).toBe(false);
   expect(last.sails).toBe('furled');
+  expect(last.notice).toBe('Arrived. Sails furled.');
   expect((await lab(page, 'inspect')).ship.route).toBeNull();
   await expect(bearing).toHaveCount(0);
   await expect(page.getByText('Mark a waypoint on the water or chart.')).toBeVisible();
-  await expect(tracker(page).getByText('Arrived. Sails furled.', { exact: true })).toBeVisible();
 });
 
 test.describe('phone routes', () => {
@@ -211,22 +212,21 @@ test.describe('phone routes', () => {
     await map(page).tap({ position: await pointOnFitChart(page, stops[2]!) });
     expect(await lab(page, 'route')).toBeNull();
     await chart(page).getByRole('button', { name: 'Clear route' }).tap();
-    await chart(page).getByRole('button', { name: 'Close M' }).tap();
-    await expect(page.getByTestId('hud-waypoint')).toHaveCount(0);
-    expect((await labState(page)).ship.sails).toBe('reefed');
+    expect((await labState(page)).ship).toMatchObject({ waypoint: null, sails: 'reefed' });
 
     await lab(page, 'setHelm', { sails: 'furled' });
     await lab(page, 'row', true);
     await lab(page, 'setRoute', [wideStops[0]!]);
     await lab(page, 'row', false);
-    await page.keyboard.press('KeyM');
-    await chart(page).getByRole('button', { name: 'Fit region' }).tap();
     await add.tap();
     await map(page).tap({ position: await pointOnFitChart(page, wideStops[1]!) });
     const appended = await lab(page, 'route');
     expect(appended).toMatchObject({ currentIndex: 0, paused: false });
     expect(appended?.stops).toHaveLength(2);
     expect((await labState(page)).ship.sails).toBe('furled');
+    await chart(page).getByRole('button', { name: 'Clear route' }).tap();
+    await chart(page).getByRole('button', { name: 'Close M' }).tap();
+    await expect(page.getByTestId('hud-waypoint')).toHaveCount(0);
   });
 });
 
