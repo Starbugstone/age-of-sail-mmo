@@ -87,7 +87,8 @@ test('tuna boil: tuna feeding where there is no fishing ground are not drawn', a
   await lab(page, 'nextFrames', 2);
   expect((await wildlife(page)).boils).toEqual([]);
   expect(await hasTuna(page)).toBe(false);
-  await expect(page.getByTestId('hud-fishing')).not.toContainText(CUE);
+  // Off any ground the fishing panel is not shown at all, so the cue must appear nowhere.
+  await expect(page.getByText(CUE)).toHaveCount(0);
 });
 
 // Fish on the fishing grounds (recipe: journeys/wildlife.md#ground-fish): seen in the water on a

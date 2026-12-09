@@ -214,7 +214,9 @@ test('approach land: an opening full-sail passage reaches Cala Velastra in 60–
     const start = pose;
     let peak = 0;
     let warningAt = Infinity;
-    for (let second = 0; second < 100 && !pose.grounded; second++) {
+    // The jetty stops the hull without grounding it (a pier is not seabed), so stop on either.
+    const stopped = () => pose.grounded || (pose.simTimeSec - start.simTimeSec > 5 && pose.speedKn < 0.5);
+    for (let second = 0; second < 100 && !stopped(); second++) {
       const previous = pose;
       pose = control.step(1);
       peak = Math.max(peak, Math.hypot(pose.x - previous.x, pose.z - previous.z));
@@ -222,16 +224,20 @@ test('approach land: an opening full-sail passage reaches Cala Velastra in 60–
     }
     return {
       grounded: pose.grounded,
+      stopped: stopped(),
       elapsed: pose.simTimeSec - start.simTimeSec,
       peak,
       fromHarbour: Math.hypot(pose.x - harbour.pos.x, pose.z - harbour.pos.z),
+      // Velastra's berth (shared/data/economy/settlements.json): the jetty now ends here.
+      fromBerth: Math.hypot(pose.x - 125, pose.z - 43),
       warningLead: pose.simTimeSec - warningAt,
     };
   });
   console.info('Default passage to Cala Velastra', result);
-  expect(result.grounded).toBe(true);
-  // The solid jetty now intercepts the opening course before the natural beach.
-  expect(result.fromHarbour).toBeLessThan(30);
+  expect(result.stopped).toBe(true);
+  expect(result.grounded).toBe(false);
+  // The solid jetty intercepts the opening course at its head, beside the berth, before the beach.
+  expect(result.fromBerth).toBeLessThan(30);
   expect(result.elapsed).toBeGreaterThanOrEqual(60);
   expect(result.elapsed).toBeLessThanOrEqual(90);
   expect(result.peak).toBeGreaterThan(19);
@@ -1012,7 +1018,8 @@ test('sound: every recording decodes, loads after the first gesture and is credi
       control.setAnchor(false);
       control.step(4);
       control.row(true);
-      for (let i = 0; i < 8; i++) {
+      // Sweeps take about five seconds to run out before the first stroke sounds.
+      for (let i = 0; i < 30; i++) {
         control.step(0.35);
         await control.nextFrames(1);
       }
@@ -1086,7 +1093,20 @@ test('shallow water reduces speed with the same wind, heading and initial way', 
       z = a.landfall.z + Math.cos(r) * offset;
     const sternDepth = -(await lab(page, 'elevationAt', x - 15 * Math.sin(r), z - 15 * Math.cos(r)));
     if (sternDepth < draft + 0.3 || sternDepth > draft + 2) continue;
-    await lab(page, 'setPose', { x, z, headingDeg: heading, speedKn: 5 });
+    // A quay or pier is solid but not terrain: setPose refuses a hull on it, so look further.
+    const placed = await page.evaluate(
+      (pose) => {
+        try {
+          (window as unknown as { __aosLab: LabHook }).__aosLab.control.setPose(pose);
+          return true;
+        } catch (e) {
+          if (e instanceof RangeError) return false;
+          throw e;
+        }
+      },
+      { x, z, headingDeg: heading, speedKn: 5 },
+    );
+    if (!placed) continue;
     found = true;
     break;
   }
