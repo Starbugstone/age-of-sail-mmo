@@ -118,7 +118,7 @@ def hull(h, glass, lod, kind):
             glass.rod((x, y - 0.25, z), (x, y + 0.24, z), 0.23, "gilt", sides=4)
         return lamps
     rng = Random(620)
-    sections = (42, 18)[lod]
+    sections = (42, 15 if kind == "three-mast-trader" else 18)[lod]
     ss = [-1 + 2 * j / sections for j in range(sections + 1)]
     rows = (24, 16, 10)[lod]
     for side in (-1, 1):

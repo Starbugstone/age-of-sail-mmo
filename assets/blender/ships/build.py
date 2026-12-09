@@ -12,6 +12,7 @@ sys.path.insert(0, str(HERE))
 from paint import paint
 from shipyard import Batch, blender_point
 from hull import hull, waterline
+from ground_tackle import bower
 from sailmaker import rigging
 
 PUBLIC = HERE.parents[2] / "frontend/apps/ocean-lab/public/assets/ships"
@@ -138,6 +139,7 @@ def build(kind, length, beam, vertical, minlod):
         h, r, g = Batch(), Batch(), Batch()
         anchors = hull(h, g, lod, kind)
         anchors.update(rigging(h, r, bones, kind, lod))
+        anchors.update(bower(h, r, bones, lod))
         rig_mesh = r.object(f"LOD{lod}_Rig", mat, scale)
         rig_meshes.append(rig_mesh)
         lod_objects[lod] = [

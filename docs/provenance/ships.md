@@ -23,18 +23,18 @@ ship_script=$(wslpath -w "$PWD/assets/blender/ships/build.py")
 "$blender_bin" --background --python-exit-code 1 --python "$ship_script"
 ```
 
-The cloth exports were rebuilt twice with Blender 5.2.0 LTS (fbe6228777e7) and Khronos glTF Blender I/O v5.2.39. Both runs produced byte-identical GLBs for all three vessels. The build regenerates the PNGs, three editable scenes, GLBs and package sidecars. The Blender files use relative paths to the shared textures. Only the most detailed hull is visible when a scene opens. Lower detail objects can be enabled in the Outliner. Blender exports metre-scale geometry with the origin amidships, y = 0 at the design waterline and +Z at the bow. Bowsprits extend beyond the stated hull lengths.
+The stocked-anchor exports were rebuilt twice with Blender 5.2.0 LTS (fbe6228777e7) and Khronos glTF Blender I/O v5.2.39. Both runs produced byte-identical GLBs for all three vessels. The build regenerates the PNGs, three editable scenes, GLBs and package sidecars. The Blender files use relative paths to the shared textures. Only the most detailed hull is visible when a scene opens. Lower detail objects can be enabled in the Outliner. Blender exports metre-scale geometry with the origin amidships, y = 0 at the design waterline and +Z at the bow. Bowsprits extend beyond the stated hull lengths.
 
 ## Geometry and rendering budgets
 
 | Ship | Close, LOD0 triangles | Medium, LOD1 triangles | Far, LOD2 triangles |
 | --- | ---: | ---: | ---: |
-| Hero merchant | 28,198 | 11,438 | 2,406 |
-| Lateen coaster | — | 7,590 | 954 |
-| Three-masted trader | — | 11,974 | 2,654 |
+| Hero merchant | 28,498 | 11,738 | 2,682 |
+| Lateen coaster | — | 7,890 | 1,230 |
+| Three-masted trader | — | 11,896 | 2,930 |
 | Budget ceiling per ship | 30,000 | 12,000 | 3,000 |
 
-Each active level uses two PBR materials and three indexed draws in the ship colour pass. The three meshes contain the rigid hull and fittings, the joint-driven rig, and the window and lantern glass. All levels share one skin and the same two atlases. Each ship's levels arrive in one GLB. The entire fleet and textures total 6.33 MB at runtime. Editable Blender binaries add 1.63 MB, for 7.97 MB of binaries in plain Git (decimal MB).
+Each active level uses two PBR materials and three indexed draws in the ship colour pass. The three meshes contain the rigid hull and fittings, the joint-driven rig, and the window and lantern glass. All levels share one skin and the same two atlases. Each ship's levels arrive in one GLB. The entire fleet and textures total 6.60 MB at runtime. Editable Blender binaries add 1.66 MB, for 8.26 MB of binaries in plain Git (decimal MB).
 
 High quality switches levels at 95 and 240 m from the camera. Medium switches at 68 and 175 m. Low draws LOD1 inside 100 m and LOD2 beyond it. Traffic starts at LOD1. Call `loadShip(scene, { id })` with any catalogue ID above, then apply pose and rig state through `ShipVisual`. Each square sail and its yard share a joint at the mast. Jib joints follow their inclined stays. Eight GPU blend shapes per rig control gathering, pressure, reverse camber on fore-and-aft sails, two travelling sail folds, flag droop and two flag ripples. Every detail level samples the same authored folds and keeps the same hoist, spar attachments and per-sail phase. The two lantern point lights affect meshes on their own ship.
 
@@ -47,3 +47,21 @@ The eighth shape, `FlagDroop`, folds the free end of the swallowtail below its h
 The artist-authored shapes deform positions and normals together. The WebGL 2 renderer uses Babylon's morph texture arrays, including on low quality. The rig samples eight scalar weights once per visible hull per frame. Sail folds start below the yard or stay and change phase by rig name across the square sails, jibs, driver and lateen. The ship instance ID offsets both sail and flag cycles. The simulation clock advances their phase as the apparent wind changes, so a change of speed cannot jump the animation forward by the age of the session.
 
 Sail fill and apparent wind pressure determine the belly. A drawing sail breathes and carries a small travelling fold. Canvas loses pressure through the eye of the wind, flogs harder in a gale and fills on the new tack. Sail gathering and yard trim ease with elapsed simulation time, including after a paused lab step. Reduced motion keeps the eased trim, pressure and flag droop and suppresses the cyclic motion on player and traffic alike.
+
+## Bower anchor and cable
+
+The starboard bower on each hull is original project artwork. `assets/blender/ships/ground_tackle.py` builds the shank, crown, arms, flukes, ring and banded wooden stock. The stock lies across the arms so a palm can bite when the anchor rolls onto its side. A forged-iron swatch in the existing shipwright atlas supplies the weathered faces and exposed edges. The iron hangs from a projecting timber cathead, clear of the topsides. Each hull's scale sets the size of its anchor. The trader uses 15 longitudinal hull subdivisions at LOD1 to accommodate its bower within the 12,000-triangle budget.
+
+Each exported rig level carries the iron on one joint. Traffic carries it stowed. For the player, the accepted order records the simulation time and the ring's world position at release. The eye falls from there even if the ship is still moving. The cable runs from the moving hawse to the ring, then towards the fixed seabed point. Weighing samples the shared four-second countdown. An early counter-order starts the lift from the current position. This presentation has no effect on navigation or the authoritative anchor state.
+
+Medium and High draw the tarred hemp cable as one swept tube with nine spans and a shallow catenary. Low omits this draw. The water impact uses up to 32 seeded spray quads, or ten on Low. Ten droplets follow the rising iron. Reduced motion suppresses both water effects. The effects bus carries the recorded chain run, splash and ratchet, credited in [audio provenance](audio.md).
+
+### Scene draw calls at Cala Velastra
+
+Chromium WebGL 2 with SwiftShader, 960 × 540 viewport, brig at (0, −180), heading 0°, orbit 108°, zoom 0.15, calm water and furled sails. The table compares the same stepped clock and camera on main `c8470ef` and the bower build. Entry is 0.7 seconds after release, riding follows a further 120 seconds and rising is 3.2 seconds into the heave. Counts include the visible traffic and the rest of the scene.
+
+| Preset | Stowed, before → after | Entry | Riding | Rising |
+| --- | ---: | ---: | ---: | ---: |
+| Low | 16 → 16 | 16 → 17 | 16 → 16 | 16 → 17 |
+| Medium | 22 → 22 | 22 → 24 | 21 → 22 | 21 → 23 |
+| High | 23 → 23 | 23 → 25 | 22 → 23 | 22 → 24 |

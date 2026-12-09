@@ -3,17 +3,13 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import type { FrameContext, WakeSource } from '@aos/contracts';
+import type { FrameContext, Vec3, WakeSource } from '@aos/contracts';
 
 import { surfaceEffectGLSL, surfaceUniforms } from './surfaceEffects';
 import { windBudget, type SurfaceWind } from './windVisuals';
 
-/** Fixed transparent quads. Rain wraps in a world-space volume about the observer, bow droplets
- * follow a short ballistic arc. The seed and birth phase are vertex attributes. */
-export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', source?: WakeSource) {
-  const pool = kind === 'spray' ? 'bow' : kind;
-  const count = windBudget.high[pool];
-  const mesh = new Mesh(kind, scene);
+function dropletMesh(scene: Scene, name: string, count: number) {
+  const mesh = new Mesh(name, scene);
   const pos: number[] = [],
     indices: number[] = [];
   for (let i = 0; i < count; i++) {
@@ -36,6 +32,19 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
   batch.setBoundingInfo(mesh.getBoundingInfo());
   mesh.alwaysSelectAsActiveMesh = true;
   mesh.isPickable = false;
+  return mesh;
+}
+
+const dropletFragment = `precision highp float; varying vec2 uv; varying float alpha;
+      uniform float light;void main(){gl_FragColor=vec4(vec3(.69,.78,.82)*light,alpha*max(0.,1.-dot(uv,uv)));}`;
+
+/** Fixed transparent quads. Rain wraps in a world-space volume about the observer, bow droplets
+ * follow a short ballistic arc. The seed and birth phase are vertex attributes. */
+export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', source?: WakeSource) {
+  const pool = kind === 'spray' ? 'bow' : kind;
+  const count = windBudget.high[pool];
+  const mesh = dropletMesh(scene, kind, count);
+  const batch = mesh.subMeshes[0]!;
   const mat = new ShaderMaterial(
     kind,
     scene,
@@ -86,8 +95,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     }
     alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,amount);
     gl_Position=viewProjection*vec4(p,1.);}`,
-      fragmentSource: `precision highp float; varying vec2 uv; varying float alpha;
-      uniform float light;void main(){gl_FragColor=vec4(vec3(.69,.78,.82)*light,alpha*max(0.,1.-dot(uv,uv)));}`,
+      fragmentSource: dropletFragment,
     },
     {
       attributes: ['position'],
@@ -148,6 +156,79 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         .setFloat('amount', (amount * budget) / count)
         .setFloat('width', source?.beamM ?? 1)
         .setFloat('light', light);
+    },
+    dispose() {
+      mesh.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+/** One indexed spray draw shared by the impact crown and water running off the iron. */
+export function createAnchorSpray(scene: Scene) {
+  const mesh = dropletMesh(scene, 'anchor spray', 32);
+  const mat = new ShaderMaterial(
+    'anchor droplets',
+    scene,
+    {
+      vertexSource: `precision highp float;
+      attribute vec3 position;
+      uniform mat4 viewProjection;
+      uniform vec3 emitter, eye;
+      uniform float seconds, drip, scale;
+      varying vec2 uv; varying float alpha;
+      float hash(float n){return fract(sin(n*37.217)*4387.132);}
+      void main(){
+        float id=position.z, a=id*2.39996, seed=hash(id);
+        float t=seconds-.08*seed;
+        vec2 radial=vec2(cos(a),sin(a));
+        vec3 p=emitter;
+        if(drip>.5){
+          t=fract(seconds*1.7+seed)*.52;
+          p.xz+=radial*(.12+.4*seed)*scale;
+          p.y-=4.9*t*t;
+        }else{
+          p.xz+=radial*(.12+t*(1.9+seed*1.6))*scale;
+          p.y+=t*(3.1+1.6*hash(id+7.))-5.8*t*t;
+        }
+        uv=position.xy;
+        vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
+        p+=scale*(right*uv.x*mix(.17,.046,drip)+vec3(0.,uv.y*mix(.22,.15,drip),0.));
+        alpha=step(0.,t)*mix((1.-smoothstep(.42,.76,t))*.87,.7,drip);
+        gl_Position=viewProjection*vec4(p,1.);
+      }`,
+      fragmentSource: dropletFragment,
+    },
+    {
+      attributes: ['position'],
+      uniforms: ['viewProjection', 'emitter', 'eye', 'seconds', 'drip', 'scale', 'light'],
+      needAlphaBlending: true,
+    },
+  );
+  mat.backFaceCulling = false;
+  mat.disableDepthWrite = true;
+  mesh.material = mat;
+  mesh.setEnabled(false);
+  const emitter = new Vector3();
+  return {
+    update(
+      effect: { kind: 'drips' | 'impact'; at: Vec3; age: number } | null,
+      camera: Vector3,
+      scale: number,
+      light: number,
+      low: boolean,
+    ) {
+      mesh.setEnabled(!!effect);
+      if (!effect) return;
+      const drip = effect.kind === 'drips';
+      mesh.subMeshes[0]!.indexCount = (drip || low ? 10 : 32) * 6;
+      mat
+        .setVector3('eye', camera)
+        .setVector3('emitter', emitter.copyFromFloats(effect.at.x, effect.at.y, effect.at.z))
+        .setFloat('seconds', effect.age)
+        .setFloat('drip', Number(drip))
+        .setFloat('light', light)
+        .setFloat('scale', scale);
     },
     dispose() {
       mesh.dispose();

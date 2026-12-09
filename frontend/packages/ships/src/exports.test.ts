@@ -48,7 +48,31 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       expect([...names].sort()).toEqual(Object.keys(motionBounds).sort());
       for (const primitive of mesh.primitives) {
         expect(primitive.attributes).toHaveProperty('JOINTS_0');
-        expect(document.accessors![primitive.attributes.POSITION!]!.min![1]).toBeGreaterThan(1.7);
+        // The bower is weighted into this same draw and hangs below the rigging.
+        // Check the two bind-pose envelopes separately, so a dropped sail still fails.
+        const position = document.accessors![primitive.attributes.POSITION!]!;
+        const joints = document.accessors![primitive.attributes.JOINTS_0!]!;
+        const bower = document.skins![0]!.joints.findIndex((i) => document.nodes![i]!.name === 'Bower');
+        expect(bower).toBeGreaterThanOrEqual(0);
+        const binary = 28 + file.readUInt32LE(12);
+        const vertexView = document.bufferViews![position.bufferView!]!;
+        const jointView = document.bufferViews![joints.bufferView!]!;
+        expect(joints.componentType).toBe(5121); // four unsigned byte joint indices per vertex
+        expect(position.componentType).toBe(5126); // three float32 coordinates
+        let minRig = Infinity,
+          minBower = Infinity;
+        for (let i = 0; i < position.count; i++) {
+          const y = file.readFloatLE(
+            binary + (vertexView.byteOffset ?? 0) + (position.byteOffset ?? 0) + i * (vertexView.byteStride ?? 12) + 4,
+          );
+          const joint =
+            file[binary + (jointView.byteOffset ?? 0) + (joints.byteOffset ?? 0) + i * (jointView.byteStride ?? 4)];
+          if (joint === bower) minBower = Math.min(minBower, y);
+          else minRig = Math.min(minRig, y);
+        }
+        expect(minRig).toBeGreaterThan(1.7);
+        expect(minBower).toBeGreaterThan(0);
+        expect(minBower).toBeLessThan(spec.anchors.hawse.y);
         for (const [i, target] of primitive.targets!.entries()) {
           const delta = document.accessors![target.POSITION!]!;
           const max = Math.max(...delta.max!.map(Math.abs), ...delta.min!.map(Math.abs));

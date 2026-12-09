@@ -415,8 +415,8 @@ const resetStats = (): void => {
             <button type="button" autofocus @click="s.ui.creditsOpen = false">Close</button>
           </div>
           <p>
-            Field recordings from Freesound, released under Creative Commons 0 (public domain) by their authors and
-            edited for this laboratory. Thank you to every recordist below.
+            Field recordings from Freesound, edited for this laboratory. Each credit lists the source, licence and
+            edits.
           </p>
           <ul>
             <li v-for="c in credits" :key="c.source.page">

@@ -32,12 +32,12 @@ describe('recorded sailing sounds', () => {
     }
   });
 
-  it('uses only CC0 sources, each credited in docs/provenance/audio.md with every file', () => {
+  it('uses only CC0 or attributed CC BY sources, each credited in docs/provenance/audio.md with every file', () => {
     const used = new Set(SAILING_SOUNDS.map((s) => s.source));
     expect([...used].sort()).toEqual(Object.keys(SOUND_SOURCES).sort());
     for (const id of used) {
       const src = SOUND_SOURCES[id];
-      expect(src.licence).toBe('CC0 1.0');
+      expect(['CC0 1.0', 'CC BY 4.0']).toContain(src.licence);
       expect(provenance, `${id} page`).toContain(src.page);
       expect(provenance, `${id} author`).toContain(src.author);
     }

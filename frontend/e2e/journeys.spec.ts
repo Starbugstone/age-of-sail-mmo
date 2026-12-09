@@ -152,7 +152,7 @@ test('helm: drop anchor at Cala, ride for two minutes, weigh and sail off', asyn
       .getByRole('region', { name: 'Exploration and waypoint' })
       .getByText('Too deep to anchor (80 m)', { exact: true }),
   ).toBeVisible();
-  expect((await lab(page, 'inspect')).ship.anchor).toBeNull();
+  expect((await lab(page, 'inspect')).ship).toMatchObject({ anchor: null, anchorVisual: 'stowed' });
   expect((await lab(page, 'pose')).sails).toBe('full');
 
   const start = await lab(page, 'setPose', { x: 0, z: -180, headingDeg: 90, speedKn: 8 });
@@ -162,6 +162,7 @@ test('helm: drop anchor at Cala, ride for two minutes, weigh and sail off', asyn
   await expect(page.getByTestId('hud-anchor')).toHaveText('Dropping anchor');
   expect((await labState(page)).ship).toMatchObject({ waypoint: null, autopilot: null, sails: 'furled' });
 
+  expect((await lab(page, 'inspect')).ship.anchorVisual).toBe('falling');
   const ride = await page.evaluate(() => {
     const { control } = (window as unknown as { __aosLab: LabHook }).__aosLab;
     const point = { x: 15, z: -180 };
@@ -175,6 +176,7 @@ test('helm: drop anchor at Cala, ride for two minutes, weigh and sail off', asyn
     return { maxRadius, grounded, pose: control.pose(), phase: control.inspect().ship.anchor };
   });
   expect(ride.phase).toBe('holding');
+  expect((await lab(page, 'inspect')).ship.anchorVisual).toBe('underwater');
   expect(ride.pose.simTimeSec - start.simTimeSec).toBeCloseTo(120, 6);
   expect(ride.maxRadius).toBeLessThanOrEqual(60);
   expect(ride.pose.speedKn).toBe(0);
@@ -189,8 +191,9 @@ test('helm: drop anchor at Cala, ride for two minutes, weigh and sail off', asyn
   await lab(page, 'setHelm', { sails: 'full' });
   await expect(page.getByRole('button', { name: 'Raise sails' })).toBeDisabled();
   await lab(page, 'step', 3);
-  expect((await lab(page, 'inspect')).ship.anchor).toBe('weighing');
+  expect((await lab(page, 'inspect')).ship).toMatchObject({ anchor: 'weighing', anchorVisual: 'rising' });
   expect((await lab(page, 'step', 1)).sails).toBe('furled');
+  expect((await lab(page, 'inspect')).ship.anchorVisual).toBe('stowed');
   await expect(button).toHaveAttribute('aria-pressed', 'false');
   await lab(page, 'setEnvironment', { windFromDeg: 270 });
   await page.locator('#renderCanvas').press('KeyW');
@@ -984,6 +987,45 @@ test('sound: every recording decodes, loads after the first gesture and is credi
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(creditsButton).toBeFocused();
+
+  // Exercise the gesture-started effects bus, including the stop at the end of the heave.
+  const tackle = await page.evaluate(() => {
+    const { control } = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    const proto = AudioBufferSourceNode.prototype;
+    const originalStart = proto.start,
+      originalStop = proto.stop;
+    const played: { duration: number; loop: boolean }[] = [];
+    let stoppedLoop = false;
+    proto.start = function (...args) {
+      if (this.buffer) played.push({ duration: this.buffer.duration, loop: this.loop });
+      originalStart.apply(this, args);
+    };
+    proto.stop = function (...args) {
+      stoppedLoop ||= this.loop;
+      originalStop.apply(this, args);
+    };
+    try {
+      control.setPose({ x: 0, z: -180, headingDeg: 0 });
+      control.setAnchor(true);
+      control.step(0.7);
+      control.setAnchor(false);
+      control.step(4);
+      return { played, stoppedLoop };
+    } finally {
+      proto.start = originalStart;
+      proto.stop = originalStop;
+    }
+  });
+  for (const file of ['anchor-run.mp3', 'anchor-splash.mp3', 'windlass.mp3']) {
+    const reference = decoded.find((d) => d.file === file)!;
+    expect(
+      tackle.played.some(
+        (p) => Math.abs(p.duration - reference.duration) < 0.01 && p.loop === (file === 'windlass.mp3'),
+      ),
+      file,
+    ).toBe(true);
+  }
+  expect(tackle.stoppedLoop).toBe(true);
 });
 
 test('sound fallback: undecodable recordings leave the synthesised voices and no error', async ({ page }) => {
