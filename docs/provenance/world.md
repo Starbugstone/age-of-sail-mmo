@@ -164,4 +164,33 @@ The grove sampler seeds eight candidate groups per 500 m tile, with up to 16 jit
 
 At region load the renderer samples the highest visible terrain angle in four directions at seven distances from 16 to 742 m. A 257 × 257 RGBA8 texture stores those angles at 31.25 m intervals. Medium and High interpolate the three southern bearings against the existing sun or moon direction and use all four bearings for diffuse skylight occlusion. Low skips the ridge lookup. This is a soft landscape shadow, with the position and width of its penumbra limited by the grid and the sampled bearings. The contact mask handles smaller objects. All fields are visual and local to the loaded region.
 
+The projection and lighting changes keep the same Babylon StandardMaterial draws. These counts describe the active shader paths for a terrain or sky fragment. Additional mesh-specific sampler reads, driver optimizations and texture filtering taps fall outside these counts.
+
+| Preset | Terrain pigment, biome and contact reads per fragment | Additional ridge reads per lit scenery vertex | Sky density and illumination reads, clear / overcast |
+| --- | ---: | ---: | ---: |
+| Low | 4 | 0 | 1 / 2 |
+| Medium | 6 | 1 | 2 / 3 |
+| High | 7 | 1 | 3 / 4 |
+
+The baseline used six terrain and three sky lookups per fragment on all presets. Each terrain vertex also fetches one original elevation post on every preset, both before and after the pass.
+
 The verification recipes `scenery-views.js` and `scenery-flyover.js` live beside the harbour budget probe in the ocean-lab-verify skill. Repeat the nine frames with the first recipe in `lab-eval.sh` at 1088 × 612, paused at 100 s, Medium, with the sails furled and regional wildlife off. The second runs with `media.sh` at 30 fixed steps per second.
+
+
+### Measured frame and texture budgets
+
+The existing harbour budget probe intercepted WebGL 2 draw calls at 1088 × 612 on SwiftShader. Each row uses its matched baseline camera, noon, calm sea, paused clock, full cargo, furled sails and regional wildlife off. Triangle counts include all submitted instances in the whole frame. The High Velastra view submits 49,608 extra triangles in one olive batch. The same preset at Torre Grigia adds 4,680.
+
+| View | Preset | Baseline draws / triangles | Revised draws / triangles |
+| --- | --- | ---: | ---: |
+| Velastra | Low | 16 / 182,438 | 16 / 182,438 |
+| Velastra | Medium | 24 / 282,090 | 25 / 305,646 |
+| Velastra | High | 25 / 432,120 | 26 / 481,728 |
+| Torre Grigia | Low | 16 / 93,041 | 16 / 93,041 |
+| Torre Grigia | Medium | 23 / 122,747 | 24 / 126,491 |
+| Torre Grigia | High | 24 / 140,543 | 25 / 145,223 |
+| Open sea | Low | 10 / 59,574 | 10 / 59,574 |
+| Open sea | Medium | 16 / 84,018 | 16 / 84,018 |
+| Open sea | High | 16 / 89,946 | 16 / 89,946 |
+
+The runtime texture inventory gave **17.27 MiB** of logical texel storage for the island, ports and sky dome on each preset, against **17.02 MiB** before the pass. A single 257 × 257 RGBA8 ridge field adds 264,196 bytes. The two pigment users share one Babylon internal texture ID. The 512 × 512 pigment sheet and harbour atlas each occupy 1,398,100 bytes as RGBA8 with mips. The sky's 2048 × 512 cloud atlas occupies 5,592,412 bytes with mips. The two 1025 × 1025 fields occupy 4,202,500 bytes each as R32F elevation and RGBA8 biome. The 1024 × 1024 R8 contact field occupies 1,048,576 bytes. These counts exclude driver padding, framebuffer attachments and other systems' textures. SwiftShader established geometry and shader correctness. Hardware frame time remains unmeasured.
