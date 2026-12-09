@@ -45,6 +45,7 @@ function windFixture(mode: WindAssistMode) {
           id: data[offset + 3],
           seed: data[offset + 9],
           phase: data[offset + 1]!,
+          lengthM: data[offset]!,
           halfWidthM: data[offset + 6]!,
           direction: [data[offset + 8], data[offset + 10]],
           x: data[offset + 12]!,
@@ -122,8 +123,40 @@ it('keeps admitted ribbons through their fade and starts replacements at zero ph
     }
     expect(retired).toBeGreaterThan(2);
     expect(admitted).toBeGreaterThan(2);
-    expect(active.length).toBeLessThanOrEqual(4);
+    expect(active.length).toBeLessThanOrEqual(5);
   } finally {
     dispose();
+  }
+});
+
+it('refills draw slots vacated by a half orbit without jumping newcomers into mid-life', () => {
+  const { update, camera, dispose } = windFixture('animated');
+  try {
+    const before = update(100);
+    camera.alpha += Math.PI;
+    const after = update(100 + 1 / 30);
+    const entered = after.filter((next) => !before.some((old) => old.id === next.id && old.seed === next.seed));
+    expect(after).toHaveLength(6);
+    expect(entered.length).toBeGreaterThan(0);
+    expect(entered.every((trail) => trail.phase === 0)).toBe(true);
+  } finally {
+    dispose();
+  }
+});
+
+it('gives tactical spawns a larger physical width and length', () => {
+  const near = windFixture('static');
+  const tactical = windFixture('static');
+  try {
+    const close = near.update(100);
+    tactical.camera.radius = 650;
+    const distant = tactical.update(100);
+    expect(distant).toHaveLength(5);
+    expect(Math.max(...close.map(({ halfWidthM }) => halfWidthM))).toBeLessThan(0.7);
+    expect(Math.min(...distant.map(({ halfWidthM }) => halfWidthM))).toBeGreaterThan(0.7);
+    expect(Math.min(...distant.map(({ lengthM }) => lengthM))).toBeGreaterThan(60);
+  } finally {
+    near.dispose();
+    tactical.dispose();
   }
 });

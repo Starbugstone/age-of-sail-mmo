@@ -24,7 +24,10 @@ const TRAIL_BUDGET = { low: 20, medium: 30, high: 42 } satisfies Record<QualityP
 const VISIBLE_TARGET = { low: 4, medium: 5, high: 6 } satisfies Record<QualityPreset, number>;
 const TRAIL_CAPACITY = TRAIL_BUDGET.high;
 const TRAIL_SEGMENTS = 40;
-const READABLE_SPAN = 0.065;
+const READABLE_SPAN = 0.075;
+const TRAIL_LIFE_SEC = 3.4;
+const CLOSE_OVERLAP_RANGE_M = 90;
+const MAX_RASTER_HALF_WIDTH_M = 6;
 const AMPLITUDE_RATIO = 0.043;
 const VESSEL_RADIUS_M = 14;
 const VESSEL_RIG_TOP_M = 37;
@@ -76,8 +79,8 @@ void main() {
   float phase = timing.y;
   float u = position.x;
   // The leading ink unfurls downwind as the tail starts to dissolve.
-  float front = mix(.24, 1., smoothstep(0., .67, phase));
-  float back = .69 * smoothstep(.23, 1., phase);
+  float front = mix(.44, 1., smoothstep(0., .53, phase));
+  float back = .58 * smoothstep(.34, 1., phase);
   float s = mix(mix(back, front, u), u, trailStatic);
   vec3 p = windPath(s, origin, downwind, size, shape.x, seed, shape.y);
   vec3 a = windPath(max(0., s - .009), origin, downwind, size, shape.x, seed, shape.y);
@@ -94,11 +97,13 @@ void main() {
   float w = max(clip.w, .5);
   float pixelsPerM = length((side.xy - clip.xy * side.w / w) * halfViewport) / w;
   // Broaden sub-pixel geometry for raster coverage and dilute the ink proportionally.
-  float raster = max(physical, min(2., 1.5 / max(pixelsPerM, .01)));
+  float tactical = smoothstep(190., 850., w);
+  float rasterLimit = mix(2., ${MAX_RASTER_HALF_WIDTH_M}., tactical);
+  float raster = max(physical, min(rasterLimit, mix(1.5, 2.05, tactical) / max(pixelsPerM, .01)));
   coverage = physical / raster;
   p += normal * (raster * position.z);
 
-  float pulse = smoothstep(0., .20, phase) * (1. - smoothstep(.66, 1., phase));
+  float pulse = smoothstep(0., .13, phase) * (1. - smoothstep(.78, 1., phase));
   float weather = mix(1., .81, trailOvercast) * mix(1., .53, trailDark);
   opacity = mix(pulse, .78, trailStatic) * timing.z * weather * mix(.2, 1., smoothstep(.04, .19, facing));
   tint = timing.w;
@@ -161,7 +166,6 @@ interface Trail {
   readonly downwind: Vector2;
   readonly tint: number;
   ageStart: number;
-  life: number;
   seed: number;
   size: number;
   halfWidthM: number;
@@ -170,9 +174,8 @@ interface Trail {
   live: boolean;
   selected: boolean;
   outside: boolean;
-  readable: boolean;
+  span: number;
   opacity: number;
-  availableAt: number;
 }
 
 interface Bounds {
@@ -185,15 +188,20 @@ interface Bounds {
 function outsideFrustum(trail: Trail, matrix: Matrix, p: Vector3, bounds: Bounds): boolean {
   const { downwind } = trail;
   const size = trail.size;
-  const amplitude = size * AMPLITUDE_RATIO + 2;
   const m = matrix.m;
+  const { x, y, z } = trail.centre;
+  const farDepth = x * m[3]! + y * m[7]! + z * m[11]! + m[15]! + 0.6 * size;
+  // Pad both ends and both sides for the broadest raster footprint along the spine.
+  const reach = clamp((farDepth - 190) / 660, 0, 1);
+  const padding = 2 + (MAX_RASTER_HALF_WIDTH_M - 2) * reach * reach * (3 - 2 * reach);
+  const amplitude = size * AMPLITUDE_RATIO + padding;
   bounds.left = bounds.low = Infinity;
   bounds.right = bounds.high = -Infinity;
   let behind = 0;
   for (const tip of BOUND_SIDES) {
     for (const side of BOUND_SIDES) {
       for (const top of BOUND_SIDES) {
-        const along = tip * 0.51 * size;
+        const along = tip * (0.51 * size + padding);
         const across = side * amplitude;
         p.set(
           trail.centre.x + downwind.x * along - downwind.y * across,
@@ -217,7 +225,7 @@ function outsideFrustum(trail: Trail, matrix: Matrix, p: Vector3, bounds: Bounds
 }
 
 // Project the ink-bearing part of the centreline to keep newly spawned trails legible.
-function projectedSpan(trail: Trail, matrix: Matrix, p: Vector3): number {
+function projectedSpan(trail: Trail, matrix: Matrix, eye: Vector3, p: Vector3): number {
   const { centre, downwind, size, seed, curl } = trail;
   const amplitude = size * AMPLITUDE_RATIO;
   const slope = (2 * seed - 1) * 0.28;
@@ -250,7 +258,12 @@ function projectedSpan(trail: Trail, matrix: Matrix, p: Vector3): number {
     inkHigh = Math.max(inkHigh, p.y);
   }
   if (inkLeft === Infinity) return 0;
-  return Math.hypot(inkRight - inkLeft, (inkHigh - inkLow) / 1.6);
+  // A head-on curl can have an appreciable bounding box while most of its ink foreshortens.
+  const dx = centre.x - eye.x;
+  const dz = centre.z - eye.z;
+  const crosswindView = Math.abs(dx * downwind.y - dz * downwind.x) / Math.hypot(dx, centre.y - eye.y, dz);
+  const alignment = 0.45 + 0.55 * clamp(crosswindView / 0.38, 0, 1);
+  return Math.hypot(inkRight - inkLeft, (inkHigh - inkLow) / 1.6) * alignment;
 }
 
 function overlapsVessel(trail: Trail, ship: Vec2, halfSpine: number): boolean {
@@ -316,7 +329,6 @@ export function createWindAssist(scene: Scene) {
     downwind: new Vector2(),
     tint: 0.08 + (0.84 * (index + 0.5)) / TRAIL_CAPACITY,
     ageStart: 0,
-    life: 3.25,
     seed: 0,
     size: 0,
     halfWidthM: 0,
@@ -325,9 +337,8 @@ export function createWindAssist(scene: Scene) {
     live: false,
     selected: false,
     outside: true,
-    readable: false,
+    span: 0,
     opacity: 0,
-    availableAt: -Infinity,
   }));
   const downwind = new Vector2();
   const sight = new Vector3();
@@ -367,13 +378,11 @@ export function createWindAssist(scene: Scene) {
       if (!on) return;
 
       const still = mode === 'static' || !!ctx.reducedMotion;
-      const frameStart = fieldTime;
       const dt = still || lastStatic || justEnabled ? 0 : elapsed;
       fieldTime += dt;
       lastStatic = still;
       const gust = !still && (wind.gust ?? 1) > 1.08;
       const budget = Math.min(6, VISIBLE_TARGET[quality] + Number(gust) - Number(still && quality !== 'low'));
-      const minimum = Math.min(3, budget);
       const population = TRAIL_BUDGET[quality];
       const camera = ctx.camera;
       const eye = camera.globalPosition;
@@ -399,7 +408,6 @@ export function createWindAssist(scene: Scene) {
       if (justEnabled) {
         for (const trail of trails) {
           trail.live = false;
-          trail.availableAt = -Infinity;
         }
         nextSpawn = fieldTime;
         nextSlot = 0;
@@ -408,142 +416,136 @@ export function createWindAssist(scene: Scene) {
       }
 
       let live = 0;
-      let visible = 0;
+      let selected = 0;
+      let finishing = false;
       for (const trail of trails) {
         if (!trail.live) continue;
-        if (!still && fieldTime - trail.ageStart >= trail.life) {
-          trail.availableAt = trail.ageStart + trail.life;
+        if (!still && fieldTime - trail.ageStart >= TRAIL_LIFE_SEC) {
           trail.live = false;
           continue;
         }
         trail.centre.x += travelX;
         trail.centre.z += travelZ;
         trail.outside = outsideFrustum(trail, viewProjection, point, bounds);
-        const leftField =
-          Math.hypot(trail.centre.x - ctx.focus.x, trail.centre.z - ctx.focus.z) > 1.9 * trail.spawnRange + 100;
-        if (trail.outside && (cameraCut || leftField || still)) {
-          trail.availableAt = fieldTime;
-          trail.live = false;
-          continue;
+        if (trail.outside) {
+          // The entire padded ribbon is out of frame. Keep the anchor as a spare, but free its draw slot.
+          trail.selected = false;
+          const leftField =
+            Math.hypot(trail.centre.x - ctx.focus.x, trail.centre.z - ctx.focus.z) > 1.9 * trail.spawnRange + 100;
+          if (cameraCut || leftField) {
+            trail.live = false;
+            continue;
+          }
         }
         const height = clamp((trail.centre.y - AMPLITUDE_RATIO * trail.size - floor) / 0.7, 0, 1);
         trail.opacity = height;
-        // A projected-length check can qualify a newcomer. An admitted ribbon keeps its slot
-        // through its terminal fade even when its visible span changes along the way.
-        trail.readable =
-          !trail.outside &&
-          height >= 0.84 &&
-          (trail.selected || projectedSpan(trail, viewProjection, point) >= READABLE_SPAN);
-        if (trail.readable) visible++;
+        trail.span =
+          !trail.outside && !trail.selected && height >= 0.84 ? projectedSpan(trail, viewProjection, eye, point) : 0;
+        if (trail.selected) {
+          selected++;
+          finishing ||= fieldTime - trail.ageStart >= 0.82 * TRAIL_LIFE_SEC;
+        }
         live++;
       }
 
-      // Replenish a sparse shot even after a cut or a static orbit. Spare slots let the old
-      // field fall out of frame naturally. Only the oldest fully off-screen anchor can be reused.
-      for (let births = 0; births < population; births++) {
-        const refill = visible < minimum;
-        if (!refill && (live >= population || fieldTime < nextSpawn)) break;
+      // Fill draw vacancies from the view first. Ring spawns are spare world anchors for future orbits.
+      // Compare each new candidate with the existing spares and admit the longest visible stroke.
+      // The brig covers more of a close shot, so start one replacement during the outgoing fade there.
+      const overlap = finishing && range < CLOSE_OVERLAP_RANGE_M && dt > 0 && !gust && !cameraCut;
+      const drawTarget = Math.min(6, budget + Number(overlap));
+      for (let births = 0; births <= drawTarget; births++) {
+        const inView = selected < drawTarget;
+        if (!inView && (live >= population || fieldTime < nextSpawn)) break;
         let slot = -1;
-        let oldest = -1;
+        let recycle = -1;
+        let best: Trail | undefined;
         for (let i = 0; i < TRAIL_CAPACITY; i++) {
           const index = (nextSlot + i) % TRAIL_CAPACITY;
           const candidate = trails[index]!;
-          if (slot < 0 && !candidate.live && candidate.availableAt <= fieldTime) {
-            slot = index;
-            if (!refill || live < population) break;
+          if (!candidate.live) {
+            if (slot < 0) slot = index;
+            continue;
           }
-          if (
-            candidate.live &&
-            !candidate.selected &&
-            candidate.outside &&
-            (oldest < 0 || candidate.ageStart < trails[oldest]!.ageStart)
-          ) {
-            oldest = index;
+          if (candidate.selected) continue;
+          if (candidate.span >= READABLE_SPAN && (!best || candidate.span > best.span)) best = candidate;
+          if (recycle < 0 || candidate.span < trails[recycle]!.span) recycle = index;
+        }
+        if (live >= population || slot < 0) slot = recycle;
+        if (slot >= 0) {
+          const trail = trails[slot]!;
+          if (trail === best) best = undefined;
+          if (trail.live) live--;
+          trail.live = false;
+          nextSlot = (slot + 1) % TRAIL_CAPACITY;
+          trail.downwind.copyFrom(downwind);
+          for (let attempt = 0; attempt < 63; attempt++) {
+            const stratum = (nextStratum + Math.floor(attempt / 21)) % 3;
+            const depthRatio = stratum === 0 ? 0.54 + 0.37 * random() : 1.02 + 0.55 * random();
+            const depth = Math.min(Math.max(28, range * depthRatio), Math.max(175, 0.56 * weather.visibilityM));
+            const jitter = random();
+            const altitude = stratum === 0 ? 1 + 10 * jitter : stratum === 1 ? 7 + 18 * jitter : 25 + 25 * jitter;
+            const bearing = 1.78 * (random() - 0.5);
+            trail.seed = random();
+            let distanceM = depth;
+            if (!inView) {
+              const azimuth = random() * Math.PI * 2;
+              const radius = Math.max(70, range) * (0.46 + 0.98 * random());
+              trail.centre.x = ctx.focus.x + Math.cos(azimuth) * radius;
+              trail.centre.z = ctx.focus.z + Math.sin(azimuth) * radius;
+              distanceM = Math.hypot(trail.centre.x - eye.x, floor + altitude - eye.y, trail.centre.z - eye.z);
+            }
+            // Tactical anchors are larger in world metres. Each ribbon retains its birth dimensions through zooms.
+            const tactical = clamp((distanceM - 180) / 620, 0, 1);
+            trail.size = Math.min(56 + 88 * tactical, 7 + distanceM * 0.24) * (0.79 + 0.42 * trail.seed);
+            trail.halfWidthM = 0.25 + 0.16 * trail.seed + 0.14 * clamp((trail.size - 18) / 30, 0, 1) + 1.1 * tactical;
+            trail.curl = trail.seed > 0.81;
+            const height = floor + Math.max(altitude, trail.size * AMPLITUDE_RATIO + 0.92);
+            if (inView) {
+              const forward = (depth - (height - eye.y) * sight.y) / flat;
+              const side = (bearing * depth) / projection[0]!;
+              trail.centre.set(eye.x + fx * forward + fz * side, height, eye.z + fz * forward - fx * side);
+            } else {
+              trail.centre.y = height;
+            }
+            if (overlapsVessel(trail, ship, halfSpine)) continue;
+            const outside = outsideFrustum(trail, viewProjection, point, bounds);
+            const span = outside ? 0 : projectedSpan(trail, viewProjection, eye, point);
+            if (inView && span < READABLE_SPAN) continue;
+            let crowded = false;
+            for (const other of trails) {
+              if (
+                other.live &&
+                (other.selected || other.span >= READABLE_SPAN) &&
+                Vector3.DistanceSquared(other.centre, trail.centre) < (0.38 * trail.size) ** 2
+              ) {
+                crowded = true;
+                break;
+              }
+            }
+            if (crowded) continue;
+
+            trail.ageStart = fieldTime;
+            trail.spawnRange = range;
+            trail.live = true;
+            trail.selected = false;
+            trail.outside = outside;
+            trail.opacity = 1;
+            trail.span = span;
+            live++;
+            nextStratum = (nextStratum + 1) % 3;
+            if (span >= READABLE_SPAN && (!best || span > best.span)) best = trail;
+            break;
           }
         }
-        if (refill && (slot < 0 || live >= population)) slot = oldest;
-        if (slot < 0) break;
-        const trail = trails[slot]!;
-        if (trail.live) live--;
-        trail.live = false;
-        nextSlot = (slot + 1) % TRAIL_CAPACITY;
-        const bornAt = refill ? fieldTime : Math.max(frameStart, nextSpawn, trail.availableAt);
-        const seedField = refill || justEnabled || cameraCut;
-        const inView = visible < budget;
-        trail.downwind.copyFrom(downwind);
-        for (let attempt = 0; attempt < 63; attempt++) {
-          const seedAge = 0.3 + 0.39 * ((slot * 0.618 + attempt * 0.382 + 0.19) % 1);
-          const stratum = (nextStratum + Math.floor(attempt / 21)) % 3;
-          const depthRatio = stratum === 0 ? 0.54 + 0.37 * random() : 1.02 + 0.55 * random();
-          const depth = Math.min(Math.max(28, range * depthRatio), Math.max(175, 0.56 * weather.visibilityM));
-          const jitter = random();
-          const altitude = stratum === 0 ? 1 + 10 * jitter : stratum === 1 ? 7 + 18 * jitter : 25 + 25 * jitter;
-          const bearing = 1.78 * (random() - 0.5);
-          trail.seed = random();
-          trail.size = Math.min(56, 7 + depth * 0.21) * (0.79 + 0.42 * trail.seed);
-          trail.halfWidthM = 0.25 + 0.16 * trail.seed + 0.14 * clamp((trail.size - 18) / 30, 0, 1);
-          trail.curl = trail.seed > 0.81;
-          const height = floor + Math.max(altitude, trail.size * AMPLITUDE_RATIO + 0.92);
-          const distance = (depth - (height - eye.y) * sight.y) / flat;
-          const side = (bearing * depth) / projection[0]!;
-          if (inView) {
-            trail.centre.set(eye.x + fx * distance + fz * side, height, eye.z + fz * distance - fx * side);
-          } else {
-            // A few strokes circulate around the ship in world space, outside the initial shot.
-            // These are already in the air when an orbit brings them into view.
-            const azimuth = random() * Math.PI * 2;
-            const radius = Math.max(70, range) * (0.46 + 0.98 * random());
-            trail.centre.set(
-              ctx.focus.x + Math.cos(azimuth) * radius,
-              height,
-              ctx.focus.z + Math.sin(azimuth) * radius,
-            );
-          }
-          if (overlapsVessel(trail, ship, halfSpine)) continue;
-          const outside = outsideFrustum(trail, viewProjection, point, bounds);
-          const span = outside ? 0 : projectedSpan(trail, viewProjection, point);
-          if (inView && span < READABLE_SPAN) continue;
-          let crowded = false;
-          for (const other of trails) {
-            if (
-              other.live &&
-              other.readable &&
-              Vector3.DistanceSquared(other.centre, trail.centre) < (0.44 * trail.size) ** 2
-            ) {
-              crowded = true;
-              break;
-            }
-          }
-          if (crowded) continue;
-
-          trail.life = 2.6 + 1.25 * random();
-          trail.ageStart = seedField && !still ? fieldTime - seedAge * trail.life : bornAt;
-          trail.spawnRange = range;
-          trail.live = true;
-          trail.selected = false;
-          trail.outside = outside;
-          trail.opacity = 1;
-          trail.readable = span >= READABLE_SPAN;
-          live++;
-          if (trail.readable) visible++;
-          nextStratum = (nextStratum + 1) % 3;
-          // A frame-stepped voyage can cross several scheduled births in one render.
-          if (!seedField) nextSpawn = bornAt + 0.13 + 0.09 * random();
+        if (!inView) {
+          nextSpawn = fieldTime + 0.13 + 0.09 * random();
           break;
         }
-        if (!trail.live) break;
-      }
-      if (live < population && nextSpawn <= fieldTime) nextSpawn = fieldTime + 0.12;
-
-      let selected = 0;
-      for (const trail of trails) {
-        if (trail.live && trail.selected) selected++;
-      }
-      for (const trail of trails) {
-        if (selected >= budget) break;
-        if (!trail.live || !trail.readable || trail.selected) continue;
-        trail.selected = true;
-        if (!still && !justEnabled && !cameraCut) trail.ageStart = fieldTime;
+        if (!best) break;
+        best.selected = true;
+        // Spread the starting field across the cycle. Subsequent admissions always fade in from zero.
+        const seedPhase = justEnabled || cameraCut ? 0.13 + (0.75 * selected) / Math.max(1, budget - 1) : 0;
+        best.ageStart = fieldTime - seedPhase * TRAIL_LIFE_SEC;
         selected++;
       }
 
@@ -552,7 +554,7 @@ export function createWindAssist(scene: Scene) {
         if (!trail.live || !trail.selected) continue;
         const k = count++ * 16;
         matrices[k] = trail.size;
-        matrices[k + 1] = still ? 0.5 : clamp((fieldTime - trail.ageStart) / trail.life, 0, 1);
+        matrices[k + 1] = still ? 0.5 : clamp((fieldTime - trail.ageStart) / TRAIL_LIFE_SEC, 0, 1);
         matrices[k + 2] = trail.opacity;
         matrices[k + 3] = trail.tint;
         matrices[k + 4] = trail.size * AMPLITUDE_RATIO;
