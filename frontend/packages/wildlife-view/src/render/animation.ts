@@ -18,6 +18,7 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
+import { KEY_SHADE_GLSL } from './lighting';
 
 export type MotionClass = 'bird' | 'swimmer' | 'walker' | 'impostor';
 
@@ -164,6 +165,10 @@ const IMPOSTOR = `
  * own shadow and not an animal over open water: feathers pass light and the sea throws it back up.
  * Lifting the normal for lighting (left unnormalised on purpose) lets sun and sky wrap underneath,
  * so a white underwing reads about half as bright as the back instead of a fifth.
+ *
+ * The lift also turns flanks and bellies towards a key light that is below the horizon, which the
+ * scene keeps at strength. `KEY_SHADE_GLSL` (lighting.ts) follows the lift and takes a set key light
+ * off the animal; by day it changes nothing.
  */
 const FILL = 'vec3 wildN=normalW;normalW=vec3(normalW.x,normalW.y*.45+.55,normalW.z);';
 /**
@@ -179,6 +184,9 @@ const SHEEN = `
   #endif
 `;
 
+/** A key light overhead: the shader leaves every normal as it is. */
+const RISEN_KEY = new Float32Array([0, 1, 0, 0]);
+
 export class WildlifeMotionPlugin extends MaterialPluginBase {
   private eyeX = 0;
   private eyeY = 0;
@@ -190,6 +198,8 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
   minPixels = 2.2;
   /** How strongly wet skin mirrors the sky; 0 for feathers. */
   sheen = 0;
+  /** The shader's `wildKey`, written by `keyShade` (lighting.ts); the renderer shares one between its materials. */
+  key: Float32Array = RISEN_KEY;
 
   constructor(
     material: StandardMaterial,
@@ -230,9 +240,10 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
         { name: 'wildMotion', size: 4, type: 'vec4' },
         { name: 'wildEye', size: 4, type: 'vec4' },
         { name: 'wildView', size: 4, type: 'vec4' },
+        { name: 'wildKey', size: 4, type: 'vec4' },
       ],
       vertex: 'uniform vec4 wildShape; uniform vec4 wildMotion; uniform vec4 wildEye; uniform vec4 wildView;',
-      fragment: 'uniform vec4 wildEye;',
+      fragment: 'uniform vec4 wildEye; uniform vec4 wildKey;',
     };
   }
 
@@ -242,6 +253,7 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
     buffer.updateFloat4('wildMotion', motion[0], motion[1], motion[2], motion[3]);
     buffer.updateFloat4('wildEye', this.eyeX, this.eyeY, this.eyeZ, this.sheen);
     buffer.updateFloat4('wildView', this.pixelAngle, this.atlasColumns, this.atlasRows, this.minPixels);
+    buffer.updateFloat4('wildKey', this.key[0]!, this.key[1]!, this.key[2]!, this.key[3]!);
     if (this.atlas) buffer.setTexture('wildAtlas', this.atlas);
   }
 
@@ -276,7 +288,7 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
         normalW=normalize(vec3(0.,.75,0.)+.65*viewDirectionW);
       `
         : '',
-      CUSTOM_FRAGMENT_BEFORE_LIGHTS: card ? '' : FILL,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: (card ? '' : FILL) + KEY_SHADE_GLSL,
       CUSTOM_FRAGMENT_BEFORE_FOG: c === 'swimmer' ? SHEEN : '',
     };
   }

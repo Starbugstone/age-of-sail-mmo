@@ -1,7 +1,9 @@
 // Wildlife evidence captures. Run from frontend/ in the Playwright container against this checkout's lab:
 //   docker compose ... run --rm --no-deps e2e node ../tools/wildlife-view/capture.mjs <mode> [filter]
 // Modes:
-//   sheets   close contact sheets of every species and state from the turntable scene
+//   sheets   close contact sheets of every species and state from the turntable scene; with
+//            SCENES=calm:19.6,rough:19.3 each view is taken again under the lab's own lights and haze
+//            at those seas and hours, read from the lab first, named `<view>-<time>@<sea>-<hour>`
 //   stills   the full lab with ?wildlife=fixture: close, medium, far × dawn, day, dusk, the sea
 //            alternating calm and rough (STILLS=all for every combination); `scheduled` adds the
 //            scheduled pod from ?wildlife=on
@@ -111,8 +113,41 @@ const labParams = (extra) => ({
   ...extra,
 });
 
+/** SCENES=calm:19.6,rough:19.3 as [sea, hour] pairs. */
+const SCENES = (process.env.SCENES ?? '')
+  .split(',')
+  .filter(Boolean)
+  .map((scene) => [scene.split(':')[0], Number(scene.split(':')[1])]);
+
 if (mode === 'sheets') {
   await mkdir(path.join(OUT, 'sheets'), { recursive: true });
+  // The lab's lights at each scene, as the lab sets them: the turntable has no sky of its own.
+  const lights = [];
+  if (SCENES.length) {
+    await openLab(labParams({ sea: 'calm', hour: 12, wildlife: 'off' }));
+    for (const [sea, hour] of SCENES) {
+      await lab('setEnvironment', { sea, hour });
+      await lab('nextFrames', 2);
+      lights.push(
+        await page.evaluate(async () => {
+          const url = performance
+            .getEntriesByType('resource')
+            .map((r) => r.name)
+            .find((n) => n.includes('@babylonjs_core_Engines_engine.js'));
+          const scene = (await import(url)).Engine.LastCreatedScene;
+          const rgb = (c) => [c.r, c.g, c.b];
+          const sky = scene.lights.find((l) => l.getClassName() === 'HemisphericLight');
+          const key = scene.lights.find((l) => l.getClassName() === 'DirectionalLight');
+          return {
+            sky: { diffuse: rgb(sky.diffuse), ground: rgb(sky.groundColor), intensity: sky.intensity },
+            key: { travel: key.direction.asArray(), diffuse: rgb(key.diffuse), intensity: key.intensity },
+            fog: { colour: rgb(scene.fogColor), density: scene.fogDensity },
+          };
+        }),
+      );
+    }
+    await writeFile(path.join(OUT, 'sheets', 'lights.json'), JSON.stringify({ scenes: SCENES, lights }, null, 2));
+  }
   // A module shown as text is a bare document on the lab's origin: Vite serves the turntable's
   // imports to it, but the lab itself never starts.
   await page.goto(`${BASE}/@vite/client`);
@@ -157,6 +192,29 @@ if (mode === 'sheets') {
     ['far', { distanceM: 120, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
     ['speck', { distanceM: 420, aroundDeg: 0, aboveDeg: 8, quality: 'medium' }],
   ];
+  /** In the page: sets the turntable's lights and haze to a scene read from the lab, or back with null. */
+  const relight = (light) => {
+    const { scene } = window.__turntable;
+    const sky = scene.lights.find((l) => l.getClassName() === 'HemisphericLight');
+    const key = scene.lights.find((l) => l.getClassName() === 'DirectionalLight');
+    const rgb = (c) => [c.r, c.g, c.b];
+    window.__turntableDay ??= {
+      sky: { diffuse: rgb(sky.diffuse), ground: rgb(sky.groundColor), intensity: sky.intensity },
+      key: { travel: key.direction.asArray(), diffuse: rgb(key.diffuse), intensity: key.intensity },
+      fog: { colour: rgb(scene.fogColor), density: scene.fogDensity },
+      clear: rgb(scene.clearColor),
+    };
+    const to = light ?? window.__turntableDay;
+    sky.diffuse.fromArray(to.sky.diffuse);
+    sky.groundColor.fromArray(to.sky.ground);
+    sky.intensity = to.sky.intensity;
+    key.direction.fromArray(to.key.travel);
+    key.diffuse.fromArray(to.key.diffuse);
+    key.intensity = to.key.intensity;
+    scene.fogColor.fromArray(to.fog.colour);
+    scene.fogDensity = to.fog.density;
+    scene.clearColor.set(...(to.clear ?? to.fog.colour), 1);
+  };
   for (const [row, id] of species.entries()) {
     if (filter && !filter.split(',').some((part) => id.includes(part))) continue;
     // SHEET_VIEWS=side,near-rest takes the views of those names; one word takes every view it is part of.
@@ -172,6 +230,13 @@ if (mode === 'sheets') {
         const file = path.join(OUT, 'sheets', `${id}-${name}-${timeSec}.png`);
         await page.screenshot({ path: file });
         console.log(file, JSON.stringify(stats));
+        // The same view under each scene's lights, then back to the sheet's own daylight.
+        for (const [n, [sea, hour]] of SCENES.entries()) {
+          await page.evaluate(relight, lights[n]);
+          await page.evaluate((v) => window.__turntable.shot(v), { row, timeSec, ...view });
+          await page.screenshot({ path: path.join(OUT, 'sheets', `${id}-${name}-${timeSec}@${sea}-${hour}.png`) });
+        }
+        if (SCENES.length) await page.evaluate(relight, null);
       }
   }
 }
@@ -235,6 +300,7 @@ if (mode === 'species') {
   await mkdir(OUT, { recursive: true });
   const only = (name) => !filter || filter.split(',').some((part) => name.includes(part));
   const start = { sea: 'calm', hour: 10.5, zoom: 0, orbit: 0, sails: 'furled' };
+  // SCENES repeats every still at those seas and hours, named `<still>@<sea>-<hour>`.
   await openLab(labParams(start));
 
   /** The fixture's own search (fixtures.ts findShore), to learn where it will set shore life out. */
@@ -373,8 +439,21 @@ if (mode === 'species') {
     }
     const distance = Math.hypot(target.x - eye.x, target.y - eye.y, target.z - eye.z);
     fovRad ??= Math.min(0.8, Math.max(0.02, 2 * Math.atan((1.7 * radiusM) / distance)));
-    const png = await page.evaluate(([t, f, y]) => window.__species.shot(t, f, y), [target, fovRad, eyeY]);
-    await writeFile(path.join(OUT, `${name}.png`), Buffer.from(png.split(',')[1], 'base64'));
+    const shoot = async (file) => {
+      const png = await page.evaluate(([t, f, y]) => window.__species.shot(t, f, y), [target, fovRad, eyeY]);
+      await writeFile(path.join(OUT, `${file}.png`), Buffer.from(png.split(',')[1], 'base64'));
+    };
+    await shoot(name);
+    // The same animals through the same lens under other light: the paused lab changes at once.
+    for (const [sea, hour] of SCENES) {
+      await lab('setEnvironment', { sea, hour });
+      await lab('nextFrames', 2);
+      await shoot(`${name}@${sea}-${hour}`);
+    }
+    if (SCENES.length) {
+      await lab('setEnvironment', { sea: start.sea, hour: start.hour });
+      await lab('nextFrames', 2);
+    }
     const seen = await page.evaluate(() => window.__aosLab.control.inspect().wildlife);
     const record = {
       name,
@@ -529,7 +608,7 @@ if (mode === 'species') {
   }
 
   // --- The shore. Lie off it, bows to seaward, close enough for full detail.
-  if (!filter || filter.split(',').some((part) => /shore|shag|heron|goat|seal/.test(part))) {
+  if (!filter || filter.split(',').some((part) => /shore|shag|heron|goat|seal|gull|dolphin/.test(part))) {
     const depthOk = (d) =>
       page.evaluate(
         ([s, d]) => {
@@ -595,6 +674,14 @@ if (mode === 'species') {
       swimming = seals.filter((p) => p.ground <= 0.2);
     if (hauled.length) portrait('seal-hauled-out', hauled[0], 2.6);
     if (swimming.length) groups.push(['seal-swimming', swimming, 3]);
+    // The ship's own company: the gull nearest the lab camera, and the dolphin highest out of the water.
+    const eye = await page.evaluate(() => window.__species.camera());
+    const gulls = [...(seen['yellow-legged-gull'] ?? [])].sort(
+      (p, q) => Math.hypot(p.x - eye.x, p.z - eye.z) - Math.hypot(q.x - eye.x, q.z - eye.z),
+    );
+    if (gulls.length) groups.push(['gull-nearest', [gulls[0]], 1.4]);
+    const dolphins = [...(seen['bottlenose-dolphin'] ?? [])].sort((p, q) => q.y - p.y);
+    if (dolphins.length) groups.push(['dolphin-highest', [dolphins[0]], 2.4]);
 
     for (const [name, list, margin, eyeY = null] of groups) {
       if (!only(name) && !only('shore')) continue;
@@ -609,7 +696,11 @@ if (mode === 'species') {
               ? 'grey-heron'
               : name.startsWith('goat')
                 ? 'goat'
-                : 'monk-seal'
+                : name.startsWith('gull')
+                  ? 'yellow-legged-gull'
+                  : name.startsWith('dolphin')
+                    ? 'bottlenose-dolphin'
+                    : 'monk-seal'
         ] ?? [];
       const moved = list.map((p) =>
         now.reduce(
