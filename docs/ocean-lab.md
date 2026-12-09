@@ -153,7 +153,9 @@ The full-frame intervals include the rest of the scene on this shared workstatio
 
 A separate Node 24.19.0 run on the i7-10750H timed just the CPU rasterizer. Five 30 m hulls made different straight tracks at 3.0–4.6 m/s with the lab voyage scale. The fixture sampled the ship positions at 30 Hz, warmed for 600 ticks and timed 225 full repaints per window. It alternated the two builds in three rounds with texture submission disabled. Median repaint times on Low, Medium and High moved from 1.22 / 1.32 / 1.25 ms to 1.70 / 1.81 / 1.63 ms respectively. The workstation was shared with browser tests and the candidate p95s ranged from 5.44 to 10.62 ms. Texture upload time was outside this fixture.
 
-The live WebGL probe compared 600 GPU samples with the inverse CPU surface. The largest analytic height difference was 0.32 mm under Chromium SwiftShader and 0.16 mm on Intel UHD. Both drivers reproduced the paused storm pixels after context loss and restoration, with all scene materials ready on each side of the comparison. The probe also exercised quality changes and reduced-motion rain.
+The live WebGL probe compared 600 GPU samples with the inverse CPU surface. The largest analytic height difference was 0.32 mm under Chromium SwiftShader and 0.16 mm on Intel UHD. Both drivers reproduced the paused storm pixels after context loss and restoration, with all scene materials ready on each side of the comparison. The probe also exercised quality changes and reduced-motion rain. A separate Intel run exercised the shared gradient from the sky branch (1f5caaf) in the water shader on all three presets.
+
+All 55 production journeys passed on Intel. The full Docker SwiftShader journey suite completed with 52 first-attempt passes. The ambient bus level, waypoint marker visibility and weather image comparison passed on retry. The frontend check passed 546 unit tests and the build succeeded. The PHP sailing replay matched all 675 checkpoints.
 
 ## Wind and sailing
 
