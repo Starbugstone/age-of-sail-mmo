@@ -2,6 +2,8 @@
 
 An original browser-based multiplayer maritime trading and exploration game. Think the economic freedom of a space trading simulator translated to the Age of Sail: start with a small ship, discover profitable routes, build a reputation and eventually cross the Atlantic.
 
+**Play the ocean laboratory in your browser:** <https://starbugstone.github.io/age-of-sail-mmo/>. It is the current sailing prototype: one brig, the sea, weather, wildlife and a chart, with no backend. W, A, S and D or the on-screen buttons sail it; M opens the chart, and Help (?) lists the rest. It needs WebGL 2. On a phone or a slow GPU, add `?quality=low` (or `medium`) to the address; F3 opens the diagnostics panel with the preset and the weather and time controls.
+
 ## Vision
 
 - One persistent shared economy: every successful trade changes local stock and therefore the opportunities available to other players.

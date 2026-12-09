@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Public playable demo on GitHub Pages
+
+Publish the ocean laboratory as a playable demo at <https://starbugstone.github.io/age-of-sail-mmo/>. The workflow `.github/workflows/pages.yml` builds it on every push to `main` and deploys it. The lab is static and client-side, with no backend, API, secrets or server-side state, so nothing in it is authoritative. Its URL and console test hooks are fine to expose. Pages is free for this public repository, so this adds no paid service.
+
+Everything the demo ships is original or CC0: ships, world, wildlife models, atlas and the sounds listed in [audio provenance](provenance/audio.md). Licensing of the code is still undecided; the demo grants no reuse rights. The game's own hosting stays the o2switch pull deployment below.
+
 ## 2026-12-08 — Close wildlife seen from the deck
 
 Use a distinct close mesh for wildlife within 60 m of the camera on High, and for birds and swimmers within 60 m on Medium. Low uses the existing distance levels. Each species uses one thin-instance draw per retained mesh level and shares the same painted albedo. The draw planner still budgets 6, 12 and 20 calls on Low, Medium and High, including effects.
