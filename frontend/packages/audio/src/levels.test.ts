@@ -24,6 +24,8 @@ const GAINS: (keyof LayerLevels)[] = [
   'canvasFlapGain',
   'gullGain',
   'thunderGain',
+  'boil',
+  'fishSplashGain',
 ];
 const RATES: (keyof LayerLevels)[] = ['creakRate', 'heavyCreakRate', 'canvasFlapRate', 'gullRate', 'thunderRate'];
 
@@ -54,6 +56,8 @@ describe('sound layer levels', () => {
         shoreProximity: 5,
         closeness: 3,
         stormIntensity: 9,
+        boilDistanceM: -50,
+        boilStrength: 4,
       },
       { ...base, apparentWindMs: -5, speedMs: -3, seaState: 'calm', sailFill: -1, shoreProximity: -1, closeness: -1 },
     ];
@@ -145,6 +149,75 @@ describe('one-shot rates', () => {
     expect(layerLevels({ ...base, apparentWindMs: 15 }).canvasFlapRate).toBeGreaterThan(
       layerLevels({ ...base, apparentWindMs: 5 }).canvasFlapRate,
     );
+  });
+});
+
+describe('tuna boil', () => {
+  const near = { ...base, boilDistanceM: 30, boilStrength: 1 };
+
+  it('is silent with no boil drawn', () => {
+    for (const c of [base, { ...base, boilDistanceM: 30 }, { ...base, boilDistanceM: 30, boilStrength: 0 }]) {
+      const l = layerLevels(c);
+      expect(l.boil).toBe(0);
+      expect(l.fishSplashGain).toBe(0);
+      expect(l.gullRate).toBe(0);
+    }
+    expect(layerLevels({ ...base, boilStrength: 1 }).boil).toBe(0);
+    expect(layerLevels({ ...base, boilStrength: 1, boilDistanceM: Infinity }).boil).toBe(0);
+  });
+
+  it('is heard from about 700 m and rises as the ship comes up on it', () => {
+    expect(layerLevels({ ...near, boilDistanceM: 800 }).boil).toBe(0);
+    expect(layerLevels({ ...near, boilDistanceM: 800 }).fishSplashGain).toBe(0);
+    let last = layerLevels({ ...near, boilDistanceM: 700 });
+    expect(last.boil).toBeGreaterThan(0);
+    for (const d of [600, 450, 300, 150, 60, 30]) {
+      const l = layerLevels({ ...near, boilDistanceM: d });
+      expect(l.boil, `${d} m`).toBeGreaterThan(last.boil);
+      expect(l.fishSplashGain, `${d} m`).toBeGreaterThan(last.fishSplashGain);
+      last = l;
+    }
+    expect(last.boil).toBeGreaterThan(0.5);
+    expect(last.fishSplashGain).toBe(1);
+    // Alongside is no louder than close by.
+    expect(layerLevels({ ...near, boilDistanceM: 0 }).boil).toBe(last.boil);
+  });
+
+  it('follows the strength of the boil as it gathers and breaks up', () => {
+    const full = layerLevels(near);
+    const half = layerLevels({ ...near, boilStrength: 0.5 });
+    const faint = layerLevels({ ...near, boilStrength: 0.1 });
+    expect(half.boil).toBeCloseTo(0.5 * full.boil, 10);
+    expect(faint.boil).toBeCloseTo(0.1 * full.boil, 10);
+    expect(faint.fishSplashGain).toBeLessThan(half.fishSplashGain);
+    expect(half.fishSplashGain).toBeLessThan(full.fishSplashGain);
+  });
+
+  it('brings the gulls: more calls nearer the boil, none from it in open water without one', () => {
+    const far = layerLevels({ ...near, boilDistanceM: 500 });
+    const close = layerLevels(near);
+    expect(far.gullRate).toBeGreaterThan(0);
+    expect(close.gullRate).toBeGreaterThan(far.gullRate);
+    expect(close.gullGain).toBeGreaterThan(far.gullGain);
+    // Added to the shore's gulls, and still sparse.
+    const shore = layerLevels({ ...base, shoreProximity: 0.6 });
+    expect(layerLevels({ ...near, shoreProximity: 0.6 }).gullRate).toBeGreaterThan(shore.gullRate);
+    expect(close.gullRate).toBeLessThan(0.5);
+    expect(layerLevels({ ...near, seaState: 'storm' }).gullRate).toBeLessThan(close.gullRate);
+  });
+
+  it('under reduced motion keeps a quieter churn and plays no splashes', () => {
+    const still = layerLevels({ ...near, reducedMotion: true });
+    expect(still.fishSplashGain).toBe(0);
+    expect(still.boil).toBeGreaterThan(0);
+    expect(still.boil).toBeLessThan(layerLevels(near).boil);
+  });
+
+  it('leaves the rest of the mix alone', () => {
+    const without = layerLevels(base),
+      withBoil = layerLevels({ ...near, boilDistanceM: 300 });
+    for (const k of ['wind', 'sea', 'bowWash', 'surf', 'canvas', 'creakRate', 'thunderRate'] as const)
+      expect(withBoil[k], k).toBe(without[k]);
   });
 });
 

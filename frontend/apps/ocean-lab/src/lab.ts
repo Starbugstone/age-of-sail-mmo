@@ -26,7 +26,7 @@ import {
   type Vec2,
   type WakeSource,
 } from '@aos/contracts';
-import { createSeaAudio, type AudioBus, type SoundConditions } from '@aos/audio';
+import { createSeaAudio, createSplashGate, type AudioBus, type SoundConditions } from '@aos/audio';
 import { createAnchorSpray, createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
@@ -590,7 +590,11 @@ export async function startLab(
     sailFill: 0,
     shoreProximity: 0,
     closeness: 0,
+    boilDistanceM: Infinity,
+    boilStrength: 0,
+    reducedMotion: false,
   };
+  const splashGate = createSplashGate();
   const updateAudio = (motion: ShipMotionState): void => {
     const status = audio.status();
     state.audio.recordings = status.recordings;
@@ -604,6 +608,11 @@ export async function startLab(
     soundConditions.sailFill = motion.sailFill;
     soundConditions.shoreProximity = shoreProximity(motion.pos);
     soundConditions.closeness = 1 - rig.zoom;
+    // The boil is heard only while it is drawn: the level follows the slots the wildlife posed.
+    const boil = wildlife.hearBoil(motion.pos);
+    soundConditions.boilDistanceM = boil.distanceM;
+    soundConditions.boilStrength = boil.strength;
+    soundConditions.reducedMotion = state.reducedMotion;
     audio.update(soundConditions);
   };
 
@@ -714,6 +723,12 @@ export async function startLab(
     ocean.update(ctx, playerWake);
     world.update(ctx);
     wildlife.update(ctx);
+    // A splash for a drawn fish falling back in: the gate plays each fall once and spaces them out.
+    if (!state.sim.paused && audio.started) {
+      const boil = wildlife.hearBoil(motion.pos);
+      if (boil.strength > 0 && splashGate.offer(boil.entryId, boil.entryAgeSec, now / 1000))
+        audio.fishSplash(boil.entrySlash);
+    }
     scene.render();
     worldWaypoint.project(state.ui.hudVisible && !hasHudModal(state.ui));
 
@@ -1084,6 +1099,7 @@ export async function startLab(
         },
         wake: ocean.wakeStats(timeSec, playerWake),
         wildlife: wildlife.inspect(),
+        audio: (updateAudio(sim.current()), audio.inspect()),
         traffic: traffic.inspect(),
         economy: trade.snapshot(),
       };

@@ -8,8 +8,8 @@
  */
 
 /** Looping ambience layers and randomly chosen one-shots. */
-export type LoopKind = 'sea-calm' | 'sea-rough' | 'wind-light' | 'wind-strong' | 'bow-wash' | 'surf';
-export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder';
+export type LoopKind = 'sea-calm' | 'sea-rough' | 'wind-light' | 'wind-strong' | 'bow-wash' | 'surf' | 'boil';
+export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder' | 'fish-splash';
 export type AnchorSound = 'anchor-run' | 'anchor-splash' | 'windlass';
 export type DeckSound = AnchorSound | 'oar-stroke';
 export type SoundKind = LoopKind | OneShotKind | DeckSound;
@@ -21,8 +21,16 @@ export const LOOP_KINDS: readonly LoopKind[] = [
   'wind-strong',
   'bow-wash',
   'surf',
+  'boil',
 ];
-export const ONE_SHOT_KINDS: readonly OneShotKind[] = ['creak', 'creak-heavy', 'canvas', 'gull', 'thunder'];
+export const ONE_SHOT_KINDS: readonly OneShotKind[] = [
+  'creak',
+  'creak-heavy',
+  'canvas',
+  'gull',
+  'thunder',
+  'fish-splash',
+];
 
 export interface SoundSource {
   readonly title: string;
@@ -207,6 +215,38 @@ export const SOUND_SOURCES = {
     sha256: '4812353aae8d844e6b72a721acac7839d0c754e24db0765d31f18458efe60902',
     ...CC0,
   },
+  'fs-679403': {
+    title: 'frantic splashing',
+    author: 'adviseme333',
+    page: 'https://freesound.org/people/adviseme333/sounds/679403/',
+    download: 'https://cdn.freesound.org/previews/679/679403_14805886-hq.mp3',
+    sha256: 'ed40a55fec2e13873afb682888d6d914a015196628169c97c2641b37a6c9ddc7',
+    ...CC0,
+  },
+  'fs-507092': {
+    title: 'Fish Jumping Splash 1.wav',
+    author: 'paulprit',
+    page: 'https://freesound.org/people/paulprit/sounds/507092/',
+    download: 'https://cdn.freesound.org/previews/507/507092_8682843-hq.mp3',
+    sha256: '19bc2418b81839f41d5d35e98f1b9d514cd91774a2164be77fcf79e7803c5d0a',
+    ...CC0,
+  },
+  'fs-507091': {
+    title: 'Fish Jumping Splash 2.wav',
+    author: 'paulprit',
+    page: 'https://freesound.org/people/paulprit/sounds/507091/',
+    download: 'https://cdn.freesound.org/previews/507/507091_8682843-hq.mp3',
+    sha256: 'f0ef515427c62c2fb6d80ba466f9ed5f4ff4cdcfe4e89b01312f67951cb12a1f',
+    ...CC0,
+  },
+  'fs-507094': {
+    title: 'Fish Splashing Release 1.wav',
+    author: 'paulprit',
+    page: 'https://freesound.org/people/paulprit/sounds/507094/',
+    download: 'https://cdn.freesound.org/previews/507/507094_8682843-hq.mp3',
+    sha256: '019b9fd64d205d0d3a88c1eb6dae84d8e22efb9a343d2d85036ec1337b1a83bf',
+    ...CC0,
+  },
 } as const satisfies Record<string, SoundSource>;
 
 export type SoundSourceId = keyof typeof SOUND_SOURCES;
@@ -261,6 +301,7 @@ const CREAK = 'highpass=f=80,lowpass=f=5000';
 const CANVAS = 'asetrate=44100*0.82,aresample=44100,highpass=f=70,lowpass=f=6000';
 const GULL = 'highpass=f=400,lowpass=f=9000';
 const THUNDER = 'highpass=f=30,lowpass=f=5000';
+const FISH_SPLASH = 'highpass=f=120,lowpass=f=9000';
 
 export const SAILING_SOUNDS: readonly SoundFile[] = [
   shot(
@@ -585,6 +626,48 @@ export const SAILING_SOUNDS: readonly SoundFile[] = [
     -21,
     { in: 0.2, out: 4 },
     'distant clap and rumble',
+  ),
+  loop(
+    'boil.mp3',
+    'boil',
+    'fs-679403',
+    15.2,
+    10.6,
+    'highpass=f=150,lowpass=f=10000',
+    -26,
+    1.6,
+    2,
+    'the heaviest stretch of hand-thrashed water, for the churn of a feeding shoal; rumble trimmed',
+  ),
+  shot(
+    'fish-splash-1.mp3',
+    'fish-splash',
+    'fs-507092',
+    { start: 0.15, duration: 2.2 },
+    FISH_SPLASH,
+    -24,
+    { in: 0.01, out: 0.4 },
+    'one fish leaping and falling back, band-limited',
+  ),
+  shot(
+    'fish-splash-2.mp3',
+    'fish-splash',
+    'fs-507091',
+    { start: 0.95, duration: 1.4 },
+    FISH_SPLASH,
+    -24,
+    { in: 0.01, out: 0.35 },
+    'the first landing of a jumping fish, band-limited',
+  ),
+  shot(
+    'fish-splash-3.mp3',
+    'fish-splash',
+    'fs-507094',
+    { start: 0.15, duration: 1.7 },
+    FISH_SPLASH,
+    -24,
+    { in: 0.01, out: 0.3 },
+    'a fish thrashing at the surface, band-limited',
   ),
 ];
 
