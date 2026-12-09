@@ -140,7 +140,6 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   let fallback: ReturnType<typeof sampleShore> | undefined;
   let lastSurfTime: number | undefined;
   let surfPhase = 0;
-  let mediumOvercast = false;
   const sprayLight = { x: 0, y: 0, z: 0 };
   let quality: QualityPreset = 'medium';
   let strideX = 1,
@@ -159,10 +158,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   function meshQuality(q: QualityPreset) {
     updateGrid(q, 1, 1);
     quality = q;
-    mediumOvercast = q === 'medium' && climate.weather.overcast >= 0.93 && optics.day >= 0.96;
     wakes.setQuality(q);
     material
-      .setDefine('WATER_OVERCAST', mediumOvercast)
       .setDefine('WATER_LOW', q === 'low')
       .setDefine('WATER_HIGH', q === 'high')
       .setDefine('WATER_MEDIUM', q === 'medium');
@@ -260,11 +257,6 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         climate.advance(ctx.timeSec);
         optics.atHour(snapshot.timeOfDayHours);
       }
-      const nextOvercast = quality === 'medium' && w.overcast >= 0.93 && optics.day >= 0.96;
-      if (nextOvercast !== mediumOvercast) {
-        mediumOvercast = nextOvercast;
-        material.setDefine('WATER_OVERCAST', mediumOvercast);
-      }
       optics.bind(material, ctx.timeSec);
       wakes.advance(ctx.timeSec);
       centre.x = ctx.focus.x;
@@ -351,6 +343,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       sprayLight.x = optics.day;
       sprayLight.y = optics.dusk;
       sprayLight.z = w.overcast;
+      crests.mat.setVector3('airLight', sprayLight);
       for (let i = 0; i < spray.length; i++) {
         const { source, drops } = spray[i]!;
         const budget = bowQuads(quality, spray.length, i);

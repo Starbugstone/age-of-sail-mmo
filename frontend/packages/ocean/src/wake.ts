@@ -149,20 +149,27 @@ export class WakeField {
   }
   private stamp(x: number, z: number, r: number, foam: number, bubbles = 0, crest = 0) {
     this.extendBounds(x, z, r);
-    const u = ((x - this.bounds.x) * SIZE) / SPAN - 0.5,
-      v = ((z - this.bounds.y) * SIZE) / SPAN - 0.5,
-      rad = (r * SIZE) / SPAN;
+    const u = (x - this.bounds.x) / wakeTexelM - 0.5;
+    const v = (z - this.bounds.y) / wakeTexelM - 0.5;
+    const rad = r / wakeTexelM;
     const inv = 1 / (rad * rad);
-    for (let j = Math.max(0, Math.floor(v - rad)); j <= Math.min(SIZE - 1, v + rad); j++) {
-      const dz = (v - j) ** 2;
-      for (let i = Math.max(0, Math.floor(u - rad)); i <= Math.min(SIZE - 1, u + rad); i++) {
-        const f = 1 - ((u - i) ** 2 + dz) * inv;
+    const x0 = Math.max(0, Math.ceil(u - rad)),
+      x1 = Math.min(SIZE - 1, Math.floor(u + rad));
+    const z0 = Math.max(0, Math.ceil(v - rad)),
+      z1 = Math.min(SIZE - 1, Math.floor(v + rad));
+    const channel = crest ? 3 : 2;
+    const amplitude = 255 * (crest || bubbles);
+    const foamByte = 255 * foam;
+    for (let j = z0; j <= z1; j++) {
+      const centre = 1 - (v - j) ** 2 * inv;
+      let k = 4 * (j * SIZE + x0);
+      for (let i = x0; i <= x1; i++, k += 4) {
+        const f = centre - (u - i) ** 2 * inv;
         if (f <= 0) continue;
-        const k = 4 * (j * SIZE + i);
-        const weight = 255 * f;
-        this.pixels[k] = Math.max(this.pixels[k]!, Math.min(255, weight * foam));
-        this.pixels[k + 2] = Math.max(this.pixels[k + 2]!, weight * bubbles);
-        this.pixels[k + 3] = Math.max(this.pixels[k + 3]!, weight * f * crest);
+        const surface = f * foamByte;
+        if (surface > this.pixels[k]!) this.pixels[k] = Math.min(255, surface);
+        const value = crest ? f * f * amplitude : f * amplitude;
+        if (value > this.pixels[k + channel]!) this.pixels[k + channel] = value;
       }
     }
   }
@@ -213,6 +220,15 @@ export class WakeField {
           x = tr.x[i]!,
           z = tr.z[i]!;
         const foam = Math.max(0, 1 - age / LIFETIME);
+        const previous = (i + COUNT - 1) % COUNT;
+        const densePair =
+          i % 2 !== 0 &&
+          (i + 1) % COUNT !== tr.next &&
+          tr.birth[i]! - tr.birth[previous]! <= 3 * INTERVAL &&
+          Math.abs(tr.curvature[i]!) * beam < 0.2 &&
+          Math.hypot(x - tr.x[previous]!, z - tr.z[previous]!) < 0.48 * Math.max(2.7 * wakeTexelM, 0.75 * beam);
+        // Once the surface froth has gone, adjacent records lie inside the same diffuse bubble plume.
+        if (!foam && densePair) continue;
         const bubbles = (1 - age / BUBBLE_LIFETIME) ** 1.3;
         const power = Math.min(1, Math.sqrt(v / 6));
         const elapsed = age * voyage.groundScale;
@@ -231,6 +247,9 @@ export class WakeField {
           power * foam * foam * (0.32 + 0.12 * eddy),
           power * bubbles * 0.9,
         );
+        // The wider pressure stamps overlap. Keep alternating records, the head and
+        // isolated samples (a gap, teleport or tight turn can separate their centres).
+        const pressure = foam > 0 && this.quality !== 'low' && !densePair;
         for (let side = -1; side <= 1; side += 2) {
           const swirl = side * eddy;
           const rail = offset + side * beam * (0.27 + 0.013 * elapsed + 0.12 * swirl);
@@ -241,7 +260,7 @@ export class WakeField {
             power * foam * (0.78 + 0.2 * swirl),
             power * bubbles * 0.44,
           );
-          if (!foam || this.quality === 'low') continue;
+          if (!pressure) continue;
           // The bow train already spans the hull's length when it passes the stern.
           const spread = waterline.bowOffsetBeam * beam + kelvinSpread * (bowToTrail * tr.source.lengthM + distance);
           // A parallel curve forms a cusp where its offset reaches the turn radius.

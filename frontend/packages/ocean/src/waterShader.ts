@@ -4,6 +4,11 @@ import { horizonGLSL } from './sky';
 import { kelvinSpread, surfRadiansPerMetre, wakeTexelM, waterline } from './wakeGeometry';
 import { waveGLSL } from './waves';
 
+// GLSL ES requires a floating-point literal even when a tuning value is an integer.
+function glslFloat(value: number) {
+  return Number.isInteger(value) ? value.toFixed(1) : String(value);
+}
+
 export const spumeGLSL = `vec3 spumeLight(float day,float dusk,float overcast){
   return mix(vec3(.29,.40,.48),mix(vec3(.90,.94,.93),vec3(.96,.82,.66),dusk),day)*(1.-.24*overcast);
 }`;
@@ -14,9 +19,6 @@ const reflectionGLSL = `uniform sampler2D cloudHemisphere;
 uniform vec2 cloudTurn;
 vec3 waterSky(vec3 mirror,vec3 hazeColor,float sunVisible,float dist){
   float elevation=clamp(mirror.y,0.,1.);
-  #ifdef WATER_OVERCAST
-  return mix(hazeColor,vec3(.235,.275,.315)*(.25+.75*day),elevation*.75);
-  #else
   #ifdef AOS_SKY_AIR
   vec3 reflected=skyAir(hazeColor,elevation)*(1.-.35*overcast);
   #else
@@ -47,10 +49,10 @@ vec3 waterSky(vec3 mirror,vec3 hazeColor,float sunVisible,float dist){
     #endif
   }
   #ifdef WATER_MEDIUM
-  else reflected=mix(hazeColor,vec3(.235,.275,.315)*(.25+.75*day),elevation*.75);
+  vec3 cloudAir=mix(hazeColor,vec3(.235,.275,.315)*(.25+.75*day),elevation*.75);
+  reflected=mix(reflected,cloudAir,smoothstep(.72,.93,overcast));
   #endif
   return reflected;
-  #endif
 }`;
 
 const crestFoamGLSL = `float lipThreshold(float breaking,float family){
@@ -92,9 +94,6 @@ varying vec2 eyeLocal;
 varying vec3 packet,skyPacket;
 varying vec2 crestLight;
 varying float mediumHaze;
-#ifdef WATER_OVERCAST
-varying float swellFacing,spillingLip,unresolvedBreak;
-#endif
 #endif
 
 uniform vec3 cameraPosition;
@@ -102,9 +101,6 @@ uniform vec4 shoreBounds;
 uniform sampler2D shoreMap;
 ${waveGLSL}
 ${horizonGLSL}
-#ifdef WATER_OVERCAST
-${crestFoamGLSL}
-#endif
 #ifdef WATER_MEDIUM
 ${reflectionGLSL}
 ${shallowsGLSL}
@@ -117,9 +113,6 @@ void main(){
   eyeLocal=local-eyeOffset;
   #ifdef WATER_MEDIUM
   packet=vec3(.5);skyPacket=rainHaze;crestLight=vec2(0.); mediumHaze=1.;
-  #endif
-  #ifdef WATER_OVERCAST
-  swellFacing=1.;spillingLip=0.;unresolvedBreak=0.;
   #endif
   vec3 base=vec3(p.x,0.,p.y);
   vec4 clip=viewProjection*vec4(base,1.);
@@ -176,15 +169,6 @@ void main(){
   float depth=seabedDepth+surfacePos.y;
   if(depth<20.) bodyColor=shallowBody(bodyColor,depth,ray.y,smoothstep(.13,.48,length(bedGradient*shoreBounds.zw)),.5,0.);
   #endif
-  #ifdef WATER_OVERCAST
-  // A solid cloud deck has no direct glint. Its broad reflection follows the resolved swell.
-  swellFacing=dot(normal,-ray);
-  crestLight.y*=smoothstep(-.025,.22,ridge+.14*dot(normal.xz,sunDir.xz));
-  float threshold=lipThreshold(breaking,field.b);
-  float front=dot(normal.xz,windTo);
-  spillingLip=crestLip(ridge,front,threshold,breaking);
-  unresolvedBreak=missingVariance*smoothstep(.10,.74,breaking)*smoothstep(.08,.70,packet.b)*(.60+.40*field.b);
-  #endif
   gl_Position=viewProjection*vec4(surfacePos,1.);
 }`;
 
@@ -205,9 +189,6 @@ varying vec2 eyeLocal;
 varying vec3 packet,skyPacket;
 varying vec2 crestLight;
 varying float mediumHaze;
-#ifdef WATER_OVERCAST
-varying float swellFacing,spillingLip,unresolvedBreak;
-#endif
 #endif
 
 ${horizonGLSL}
@@ -259,14 +240,20 @@ void main(){
   vec2 capY=turn*vec2(dot(dy,windTo),dot(dy,across))/3.3;
   float capFootprint=max(dot(capX,capX),dot(capY,capY));
   vec3 smallRipple=vec3(.5);
-  #ifndef WATER_OVERCAST
   #ifdef WATER_MEDIUM
-  if(capFootprint<.075 && overcast<.93)
+  float capLimit=mix(.075,.035,smoothstep(.60,.95,overcast));
+  if(capFootprint<capLimit)
   #else
   if(capFootprint<.10)
   #endif
-    smallRipple=mix(textureGrad(detailMap,capUV,capX,capY).rgb,vec3(.5),smoothstep(.015,.10,capFootprint));
-  #endif
+  {
+    #ifdef WATER_MEDIUM
+    float filterWeight=1.-smoothstep(.008,capLimit,capFootprint);
+    #else
+    float filterWeight=1.-smoothstep(.015,.10,capFootprint);
+    #endif
+    smallRipple+=filterWeight*(textureGrad(detailMap,capUV,capX,capY).rgb-.5);
+  }
   // Keep the metre-scale chop visible after the capillaries fall below a pixel.
   float footprintWidth=sqrt(capFootprint);
   float chopWeight=.52+.22*smoothstep(.02,.24,footprintWidth)+.06*breaking;
@@ -303,17 +290,24 @@ void main(){
   vec4 wake=vec4(0.);
   float contact=0., hullShade=0.;
   vec2 pressureSlope=vec2(0.);
+  #ifdef WATER_MEDIUM
+  // In diffuse daylight the sky has no glint to turn. Fade the pressure slope
+  // continuously as the cloud closes, and restore it under the moon and lantern.
+  float wakeGloss=1.-day*smoothstep(.72,.93,overcast);
+  #else
+  const float wakeGloss=1.;
+  #endif
   if(all(greaterThanEqual(p,wakeActive.xy))&&all(lessThanEqual(p,wakeActive.zw))){
     vec2 eddy=(longRipple.rg-.5)*(1.4+2.6*field.b);
     vec2 sampleUV=wakeUV+eddy*wakeBounds.zw;
     wake=texture2D(wakeMap,sampleUV);
-    #if !defined(WATER_LOW) && !defined(WATER_OVERCAST)
-    if(wake.a>.004){
+    #ifndef WATER_LOW
+    if(wake.a>.004 && wakeGloss>0.){
       vec2 texel=1./vec2(textureSize(wakeMap,0));
       vec2 rise=vec2(textureLod(wakeMap,sampleUV+vec2(texel.x,0.),0.).a-textureLod(wakeMap,sampleUV-vec2(texel.x,0.),0.).a,
                      textureLod(wakeMap,sampleUV+vec2(0.,texel.y),0.).a-textureLod(wakeMap,sampleUV-vec2(0.,texel.y),0.).a);
-      vec2 slope=rise*(2.4/(2.*${wakeTexelM}));
-      pressureSlope=-slope*min(1.,.4/max(.001,length(slope)));
+      vec2 slope=rise*(2.4/(2.*${glslFloat(wakeTexelM)}));
+      pressureSlope=-slope*min(1.,.4/max(.001,length(slope)))*smoothstep(.004,.08,wake.a);
     }
     #endif
     int index=-1;
@@ -327,51 +321,45 @@ void main(){
       vec2 relative=p-hullPose.xy;
       float along=dot(relative,hullPose.zw)*hullSize.w;
       float across=abs(dot(relative,vec2(hullPose.w,-hullPose.z)));
-      if(along>${waterline.stern}-.035 && along<${waterline.bow}+.021){
-        float station=min(1.,abs(along)/(along>0.?${waterline.bow}:${-waterline.stern}));
+      if(along>${glslFloat(waterline.stern)}-.035 && along<${glslFloat(waterline.bow)}+.021){
+        float station=min(1.,abs(along)/(along>0.?${glslFloat(waterline.bow)}:${glslFloat(-waterline.stern)}));
         float square=station*station;
-        vec2 taper=along>0.?vec2(${waterline.foreTaper.join(',')}):vec2(${waterline.aftTaper.join(',')});
-        float beam=hullSize.y*(${waterline.halfBeam}-square*(taper.x+taper.y*square*square));
+        vec2 taper=along>0.?vec2(${waterline.foreTaper.map(glslFloat).join(',')}):vec2(${waterline.aftTaper.map(glslFloat).join(',')});
+        float beam=hullSize.y*(${glslFloat(waterline.halfBeam)}-square*(taper.x+taper.y*square*square));
         float side=across-beam;
         float speed=hullSize.z;
         float bow=smoothstep(.14,.43,along);
-        float ends=smoothstep(${waterline.stern}-.035,${waterline.stern}+.015,along)*(1.-smoothstep(${waterline.bow}-.019,${waterline.bow}+.021,along));
+        float ends=smoothstep(${glslFloat(waterline.stern)}-.035,${glslFloat(waterline.stern)}+.015,along)*(1.-smoothstep(${glslFloat(waterline.bow)}-.019,${glslFloat(waterline.bow)}+.021,along));
         float width=.23+.60*bow+(.54+.84*bow)*speed;
         float skirt=smoothstep(-1.65,-.48,side)*(1.-smoothstep(.0,width,side+.58*(swirl-.5)));
         contact=ends*skirt*(.11+.53*speed+.19*breaking)*(.66+.60*broken);
         hullShade=ends*(1.-smoothstep(.04,.44,abs(side)));
-        #if !defined(WATER_LOW) && !defined(WATER_OVERCAST)
+        #ifndef WATER_LOW
         // Water piles against the stem and peels away from the hull. The pressure
         // ridge joins the history field astern, even while the ship is turning.
-        float aft=(${waterline.bow}-along)*lengthM;
-        float arm=across-${waterline.bowOffsetBeam}*hullSize.y-${kelvinSpread}*aft;
+        float aft=(${glslFloat(waterline.bow)}-along)*lengthM;
+        float arm=across-${glslFloat(waterline.bowOffsetBeam)}*hullSize.y-${glslFloat(kelvinSpread)}*aft;
         float widthM=.86+.038*max(aft,0.);
         float offset=arm/widthM+.40*(swirl-.5);
         if(abs(offset)<3.5 && speed>.001){
           float shoulder=exp(-.5*offset*offset)*(1.-smoothstep(3.,3.5,abs(offset)));
-          float train=speed*smoothstep(-.3,1.8,aft)*smoothstep(${waterline.stern},${waterline.stern}+.105,along);
+          float train=speed*smoothstep(-.3,1.8,aft)*smoothstep(${glslFloat(waterline.stern)},${glslFloat(waterline.stern)}+.105,along);
           vec2 right=vec2(hullPose.w,-hullPose.z);
           pressureSlope+=train*offset*shoulder*(.26+.18*broken)
-                        *(right*sign(dot(relative,right))+${kelvinSpread}*hullPose.zw);
+                        *(right*sign(dot(relative,right))+${glslFloat(kelvinSpread)}*hullPose.zw);
           contact+=train*shoulder*(.09+.40*broken)*(1.-smoothstep(.26,.86,aft*hullSize.w));
         }
         #endif
       }
     }
-    #if !defined(WATER_LOW) && !defined(WATER_OVERCAST)
-    waveN=normalize(waveN+vec3(pressureSlope.x,0.,pressureSlope.y));
+    #ifndef WATER_LOW
+    waveN=normalize(waveN+vec3(pressureSlope.x,0.,pressureSlope.y)*wakeGloss);
     #endif
   }
   vec3 sun=mix(moonDir,sunDir,day);
-  #ifdef WATER_OVERCAST
-  vec3 N=normal;
-  float nv=mix(swellFacing,view.y,.72*unresolvedFace)+(.20+.84*breeze)*dot(faceSlope,view.xz);
-  float variance=.055*unresolvedFace;
-  #else
   vec3 N=normalize(waveN+vec3(faceSlope.x,0.,faceSlope.y)*rippleStrength);
   float nv=dot(N,view);
   float variance=(.01+.07*breeze)*unresolvedFace;
-  #endif
   float facing=clamp(.5*(nv+sqrt(nv*nv+variance)),0.,1.);
   float fresnel=.028+.79*pow(1.-facing,5.);
   float depth=seabedDepth+surfacePos.y;
@@ -404,9 +392,7 @@ void main(){
   #endif
   #ifndef WATER_LOW
   // Backlit steep faces transmit more, while thin crests admit skylight from every direction.
-  #ifdef WATER_OVERCAST
-  float through=crestLight.y;
-  #elif defined(WATER_MEDIUM)
+  #ifdef WATER_MEDIUM
   float through=crestLight.y*smoothstep(-.025,.22,ridge+.14*dot(N.xz,sun.xz));
   #else
   float crest=shoulder*smoothstep(-.025,.22,ridge+.14*dot(N.xz,sun.xz));
@@ -425,7 +411,6 @@ void main(){
   deep*=vec3(1.+.14*dusk,1.-.05*dusk,1.-.12*dusk);
   vec3 color=mix(deep,reflected,fresnel)*(1.-.26*gustMask);
   // Unresolved slopes retain variance even when every texture sample has reached its mean mip.
-  #ifndef WATER_OVERCAST
   if(overcast<.93){
     vec2 grad=fwidth(N.xz);
     float aa=min(.004,.075*dot(grad,grad));
@@ -440,14 +425,7 @@ void main(){
     vec3 gleam=mix(vec3(.61,.76,1.),mix(vec3(1.,.98,.83),vec3(1.,.53,.145),dusk),day);
     color+=gleam*(glitter/(1.+.52*glitter))*(.45+.62*fresnel)*sunVisible;
   }
-  #endif
   float family=field.b;
-  #ifdef WATER_OVERCAST
-  float lip=spillingLip*(.68+.54*broken);
-  float strands=smoothstep(.41,.70,chop.a);
-  float whitecaps=unresolvedBreak*(.14+.52*chop.b+.26*strands)
-                +missingVariance*spumeStrength*strands*(.18+.36*longRipple.b)*smoothstep(.25,.68,.67*longRipple.r+.33*chop.b);
-  #else
   float threshold=lipThreshold(breaking,family);
   float front=dot(normal.xz,windTo);
   float lip=crestLip(ridge+(swirl-.5)*.14,front,threshold,breaking);
@@ -463,37 +441,33 @@ void main(){
   float whitecaps=unresolved*smoothstep(.10,.74,breaking)*crestPatch*(.13+.47*holes+.21*strands);
   // Short, wind-aligned flecks spread beside active breakers as the wind tears them off.
   whitecaps+=unresolved*spumeStrength*strands*(.26+.30*crestPatch)*smoothstep(.25,.68,.67*longRipple.r+.33*chop.b);
-  #endif
   color*=1.-.19*hullShade;
-  #ifdef WATER_OVERCAST
-  // A diffuse daylit sky softly catches the pressure train even without a solar path.
-  color+=.035*wake.a*skyPacket;
+  #ifdef WATER_MEDIUM
+  color+=.035*wake.a*(1.-wakeGloss)*skyPacket;
   #endif
   // Lamp reach is measured from the stern, independently of the contact-mask cells.
   float lantern=0.;
-  #ifndef WATER_OVERCAST
-  if(day<.96){
+  if(day<1. && all(greaterThanEqual(p,wakeActive.xy-32.)) && all(lessThanEqual(p,wakeActive.zw+32.))){
     for(int i=0;i<${CONTACT_HULLS};i++){
       vec4 pose=hullPoses[i];float lengthM=hullSizes[i].x;
-      vec2 toLamp=pose.xy+(${waterline.stern})*lengthM*pose.zw-p;
+      vec2 toLamp=pose.xy+(${glslFloat(waterline.stern)})*lengthM*pose.zw-p;
       float range=dot(toLamp,toLamp);
       if(lengthM>0. && range<1000.){
         vec3 lamp=normalize(vec3(toLamp.x,3.8-surfacePos.y,toLamp.y));
         float nh=max(0.,dot(N,normalize(view+lamp)));
         float lobe=.07/(1.03-nh*nh);
-        lantern=max(lantern,(1.-day)/(1.+range*.067));
+        lantern=max(lantern,(1.-day)/(1.+range*.040));
         color+=vec3(1.,.46,.11)*(1.-day)*lobe*lobe*(1.-smoothstep(484.,1000.,range))/(1.+range*.05);
       }
     }
   }
-  #endif
   float surf=0.;
   if(dist<450. && depth<3. && depth>-.36){
     float aaDepth=min(.30,depthFootprint*.5);
     float collar=smoothstep(-.18-aaDepth,-.05,depth)*(1.-smoothstep(.18,.45+aaDepth,depth));
-    float phase=${surfRadiansPerMetre}*depth+surfPhase+3.1*(longRipple.r-.5)+.74*(chop.b-.5);
+    float phase=${glslFloat(surfRadiansPerMetre)}*depth+surfPhase+3.1*(longRipple.r-.5)+.74*(chop.b-.5);
     float peak=max(0.,cos(phase));
-    float resolved=1.-smoothstep(.55,2.4,${surfRadiansPerMetre}*depthFootprint);
+    float resolved=1.-smoothstep(.55,2.4,${glslFloat(surfRadiansPerMetre)}*depthFootprint);
     float breaker=mix(.16,peak*peak*peak,resolved)*smoothstep(.08,.38,depth)*(1.-smoothstep(1.12,2.50,depth));
     surf=(collar*(.57+.40*broken)+breaker*(.38+.45*broken))*(1.-smoothstep(350.,450.,dist));
   }
@@ -502,13 +476,11 @@ void main(){
   float erosion=1.;
   #ifndef WATER_LOW
   // Metre-scale holes remain readable from the chase camera. High resolves the fine bubble walls inside them.
-  vec2 laceUV=warped*.31+laceDrift+longRipple.rg*.11+.16*(chop.rg-.5);
-  #ifdef WATER_OVERCAST
-  float coarseLace=.63+.57*chop.b;
-  #else
+  vec2 laceWarp=(field.rg-.5)*.93+longRipple.rg*.11+.16*(chop.rg-.5);
+  vec2 laceUV=oceanUV*.31+laceDrift+laceWarp;
   float coarseLace=mix(.63,1.20,smoothstep(.20,.79,chop.b));
-  #endif
-  vec2 laceX=dFdx(laceUV),laceY=dFdy(laceUV);
+  vec2 laceX=.31*vec2(dot(dx,windTo),dot(dx,across))+dFdx(laceWarp);
+  vec2 laceY=.31*vec2(dot(dy,windTo),dot(dy,across))+dFdy(laceWarp);
   float footprint=max(dot(laceX,laceX),dot(laceY,laceY));
   #ifdef WATER_HIGH
   float residue=smoothstep(threshold-.035,threshold+.075,oldFold)*breaking;
@@ -522,17 +494,13 @@ void main(){
   #endif
   if(max(foamSignal,max(surf,max(contact,wake.r)))>.01 && footprint<.08){
     vec3 lace=mix(textureGrad(foamMap,laceUV,laceX,laceY).rgb,vec3(.15,.16,.34),smoothstep(.018,.08,footprint));
-    #ifdef WATER_OVERCAST
-    float pockets=smoothstep(.24,.70,lace.b);
-    #else
     float pockets=smoothstep(.24,.70,lace.b+.23*(chop.b-.5));
-    #endif
     churn=(.12+.68*pockets+.49*lace.r+.13*lace.g)*coarseLace;
     #ifdef WATER_HIGH
     // Per-pixel bubble walls cut holes in every form of aerated water.
     if(footprint<.032){
       float porous=lace.b+.55*lace.r+.42*lace.g;
-      erosion=mix(smoothstep(.25,.48,porous),1.,smoothstep(.003,.032,footprint));
+      erosion=mix(smoothstep(.16,.43,porous),1.,smoothstep(.003,.032,footprint));
     }
     #endif
     surf*=.27+.92*pockets+.53*lace.r;
@@ -553,7 +521,13 @@ void main(){
   vec3 spume=spumeLight(day,dusk,overcast);
   float diffuse=.76+.18*max(0.,dot(N,sun))+.10*shoulder;
   spume*=diffuse;
-  spume+=vec3(.36,.14,.030)*lantern;
+  spume+=vec3(.49,.20,.045)*lantern;
+  #ifdef WATER_HIGH
+  // Dense breakers keep a base of aerated water visible beneath their porous surface.
+  float pocket=1.-erosion;
+  color=mix(color,bubbles,min(.52,foam*.63)*pocket);
+  erosion+=pocket*.60*smoothstep(.32,.85,foam);
+  #endif
   color=mix(color,spume,min(.96,foam*erosion));
   #ifdef WATER_MEDIUM
   float haze=mediumHaze;

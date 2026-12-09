@@ -23,3 +23,11 @@ Judge the look (sky, clouds, rain streaks, whitecaps) on the storm and sunset sh
 panel with the clock running and watch the 14 s blend. The `RegionalWeatherSnapshot` seam
 (`packages/contracts/src/model.ts`, docs/provenance/ocean.md) has no server feed yet: nothing to
 drive live.
+
+For the Medium water material, run the indexed-draw probe across the weather blend, dusk and the return to daylight:
+
+```sh
+$S/lab-eval.sh 'paused=1&quality=medium&sea=calm&hour=12&hud=0&wildlife=off' "$(cat "$S/evals/water-transitions.js")"
+```
+
+All 27 frames must draw the water once, using one water program and zero new water program links.

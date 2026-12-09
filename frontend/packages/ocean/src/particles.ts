@@ -103,7 +103,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);
     gl_Position=viewProjection*vec4(p,1.);}`,
       fragmentSource:
-        kind === 'spray'
+        kind !== 'rain'
           ? `precision highp float;
         varying vec2 uv; varying float alpha; uniform vec3 airLight;
         ${spumeGLSL}
@@ -122,8 +122,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         'width',
         'amount',
         'density',
-        ...(kind === 'spray' ? ['airLight'] : []),
-        'light',
+        ...(kind === 'rain' ? ['light'] : ['airLight']),
         'wind',
         'windSpeed',
         'airOffset',

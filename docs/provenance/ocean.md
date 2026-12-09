@@ -22,13 +22,15 @@ For a future region subscriber, accept ordered `RegionalWeatherSnapshot` revisio
 
 ## Rendering and verification
 
-The bridge between the camera and hull omits redundant vertices whenever the remaining intervals fit inside the fine patch spacing. Counts vary with camera offset.
+The bridge between the camera and hull omits redundant vertices whenever the remaining intervals fit inside the fine patch spacing. Counts vary with camera offset. These bounds enumerate the span buckets and bridge strides on both axes for offsets from 0 to 1,024 m.
 
 | Quality | Water vertices, min–max | Water triangles, min–max |
 | --- | ---: | ---: |
-| Low | 17,161–25,281 | 33,800–49,928 |
-| Medium | 20,736–32,041 | 40,898–63,368 |
-| High | 23,104–37,249 | 45,602–73,728 |
+| Low | 15,289–24,273 | 30,548–48,516 |
+| Medium | 15,152–25,597 | 30,274–51,164 |
+| High | 18,472–33,485 | 36,914–66,940 |
+
+Medium’s coarser 1.4 m hull spacing and 8.5 m outer spacing contribute to its frame-time saving. Its minimum and maximum vertex counts are 11.8% and 13.5% below the earlier Medium grid. Its minimum is 137 vertices below Low’s.
 
 One opaque water draw and one sky draw share the main framebuffer. On Medium and High, wet weather adds one rain draw, each moving ship can add a bow spray draw, and breaking crests in a strong breeze can add one shared spray draw. Reduced motion suppresses airborne particles. A 384-square RGBA8 wake texture spans 1,440 m. Red records surface foam and green selects a hull whose live pose places the waterline wash. Blue records entrained bubbles and alpha the diverging pressure ridge. During steady pursuit the mask repaints at about 10 Hz. Each source retains up to 183 stern samples. There are no auxiliary render targets, planar reflection passes or runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V. [Voyage-scaled lifetimes and current preset costs](../ocean-lab.md#water-review-9-december-2026)
 
