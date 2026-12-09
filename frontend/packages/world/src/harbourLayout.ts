@@ -1,0 +1,153 @@
+import type { ChartPlace, Vec2, WorldQuery } from '@aos/contracts';
+import { velastraPlan, torreGrigiaPlan } from './harbourPlans';
+import catalogue from '@shared/data/economy/settlements.json';
+
+type Settlement = (typeof catalogue.settlements)[number];
+
+export function portPlaces(regionId: string): ChartPlace[] {
+  return regionId === catalogue.regionId
+    ? catalogue.settlements.map(({ id, name, harbour }) => ({ id, name, pos: harbour, kind: 'port' }))
+    : [];
+}
+
+export interface HarbourPart {
+  kind: string;
+  x: number;
+  z: number;
+  y: number;
+  angle: number;
+  width: number;
+  length: number;
+  maxLod: number;
+}
+
+interface Obstacle {
+  side: number;
+  inland: number;
+  width: number;
+  length: number;
+}
+
+function layOut(port: Settlement, field: WorldQuery) {
+  const facing = ((port.quay.seawardDeg + 180) * Math.PI) / 180;
+  const dx = Math.sin(facing),
+    dz = Math.cos(facing);
+  const position = (side: number, inland: number): Vec2 => ({
+    x: port.quay.x + dz * side + dx * inland,
+    z: port.quay.z - dx * side + dz * inland,
+  });
+  const parts: HarbourPart[] = [],
+    obstacles: Obstacle[] = [];
+  function add(kind: string, side: number, inland: number, y: number, turn = 0, width = 1, length = 1, maxLod = 2) {
+    parts.push({ kind, ...position(side, inland), y, angle: facing + (turn * Math.PI) / 180, width, length, maxLod });
+  }
+  function ground(side: number, inland: number) {
+    const { x, z } = position(side, inland);
+    return field.elevationAt(x, z);
+  }
+  function houses(rows: readonly (readonly [string, number, number, number])[]) {
+    for (const [kind, side, inland, turn] of rows) {
+      // Cut into the uphill bank; stone cellars take up the fall on the seaward side.
+      const floor = ground(side, inland) + 0.22;
+      add(kind, side, inland, floor, turn);
+      // A paved landing and its parapet tie each door into the hillside.
+      const w = kind === 'warehouse' ? 16 : kind === 'watchtower' ? 14 : 11;
+      add('terrace', side, inland - 2.0, floor + 0.12, turn, w, 8.8);
+      add('terrace', side + w * 0.31, inland - 6.1, floor + 0.83, turn, w * 0.29, 0.49, 1);
+    }
+  }
+  const fishing = port.kind === 'fishing-village';
+  const centreSide = (port.pos.x - port.quay.x) * dz - (port.pos.z - port.quay.z) * dx;
+  const centreInland = (port.pos.x - port.quay.x) * dx + (port.pos.z - port.quay.z) * dz;
+  const feature = fishing ? 'chapel' : 'watchtower';
+  houses([[feature, centreSide, centreInland, fishing ? -9 : 12]]);
+  const plan = fishing ? velastraPlan : torreGrigiaPlan;
+  houses(plan.houses);
+  if (fishing) {
+    for (const [side, inland, turn] of [
+      [-5, 24, -15],
+      [-11, 35, -32],
+      [20, 12, -82],
+    ] as const)
+      add('skiff', side, inland, Math.max(0.15, ground(side, inland)), turn, 1, 1, 1);
+    for (const [side, inland] of [
+      [2, 23],
+      [16, 18],
+      [-13, 50],
+    ] as const)
+      add('nets', side, inland, Math.max(0.5, ground(side, inland)), 12, 1, 1, 0);
+  }
+  // Leave a full turning circle at the chart mark. The cross-berth lies 13 m inland of it.
+  const head = -Math.hypot(port.harbour.x - port.quay.x, port.harbour.z - port.quay.z) + 21;
+  const deck = 1.65;
+  const stoneEnd = -21;
+  const stoneStart = fishing ? 25 : 16;
+  const stoneWidth = fishing ? 7 : 9;
+  for (let i = 0; i < 8; i++) {
+    const length = (stoneStart - stoneEnd) / 8;
+    add('terrace', 0, stoneEnd + (i + 0.5) * length, deck, 0, stoneWidth, length);
+  }
+  obstacles.push({ side: 0, inland: (stoneEnd + stoneStart) / 2, width: stoneWidth, length: stoneStart - stoneEnd });
+  const stemLength = stoneEnd - head - 2.7;
+  const bents = Math.ceil(stemLength / 6);
+  for (let i = 0; i < bents; i++)
+    add('jetty', 0, stoneEnd - ((i + 0.5) * stemLength) / bents, deck, 0, 1, stemLength / bents / 6);
+  obstacles.push({ side: 0, inland: (stoneEnd + head + 2.7) / 2, width: 5.4, length: stemLength });
+  for (let i = -3; i < 3; i++) add('jetty', (i + 0.5) * 6, head, deck, 90);
+  obstacles.push({ side: 0, inland: head, width: 36, length: 5.4 });
+  add('lantern', -16, head, deck);
+  const light = { ...position(-16, head), y: deck + 4.62 };
+  add('goods', 1.3, -13, deck, 13, 1, 1, 1);
+  add('goods', 11, head, deck, -93, 1, 1, 1);
+  if (!fishing) {
+    add('crane', 0, -18, deck, 90, 1, 1, 1);
+    // A flat walled salt yard at the foot of the climb to the watchtower.
+    for (const side of [-13, -7, 7, 13]) {
+      add('terrace', side, 5, deck, 0, 6, 9);
+      add('salt', side, 5, deck, side * 3, 0.8, 0.85, 1);
+      obstacles.push({ side, inland: 5, width: 6, length: 9 });
+    }
+  }
+  // Switchbacks link the waterside to the upper streets. Each tread follows the actual rock profile.
+  const lane = plan.lane;
+  for (let i = 1; i < lane.length; i++) {
+    const [s0, d0] = lane[i - 1]!,
+      [s1, d1] = lane[i]!;
+    const span = Math.hypot(s1 - s0, d1 - d0);
+    const count = Math.ceil(span / 1.35);
+    const turn = (Math.atan2(s1 - s0, d1 - d0) * 180) / Math.PI;
+    for (let j = 0; j < count; j++) {
+      const t = (j + 0.5) / count;
+      const side = s0 + (s1 - s0) * t,
+        inland = d0 + (d1 - d0) * t;
+      add('terrace', side, inland, ground(side, inland) + 0.32, turn, 2.17, span / count + 0.05, 1);
+    }
+  }
+  // Houses, trees and retaining walls follow the stepped lanes up from each landing.
+  for (const [side, inland] of plan.trees) add('cypress', side, inland, ground(side, inland), 0, 1, 1, 1);
+  for (const [side, inland] of plan.walls) add('terrace', side, inland, ground(side, inland) + 1.4, 8, 7.2, 0.86, 1);
+  // Scheduled gulls use terrain-relative flight. These resting birds share the actual roof and pile height.
+  const roofs = parts.filter((p) => p.kind === 'white-house').slice(0, 2);
+  for (const roof of roofs) parts.push({ ...roof, kind: 'perched-gull', y: roof.y + 7.86, maxLod: 0 });
+  for (const side of [-12.6, 11.4]) add('perched-gull', side, head + 2.42, deck + 0.73, 32, 1, 1, 0);
+  return { port, parts, light, dx, dz, obstacles };
+}
+
+export function harbourLayouts(regionId: string, field: WorldQuery) {
+  return regionId === catalogue.regionId ? catalogue.settlements.map((p) => layOut(p, field)) : [];
+}
+export type HarbourLayout = ReturnType<typeof layOut>;
+
+/** The finite landing surfaces feed the existing hull footprint probes, independently of visual LOD. */
+export function harbourObstruction(layouts: readonly HarbourLayout[], x: number, z: number) {
+  for (const { port, dx, dz, obstacles } of layouts) {
+    const east = x - port.quay.x,
+      north = z - port.quay.z;
+    if (Math.abs(east) > 125 || Math.abs(north) > 125) continue;
+    const side = east * dz - north * dx,
+      inland = east * dx + north * dz;
+    for (const o of obstacles)
+      if (Math.abs(side - o.side) <= o.width / 2 && Math.abs(inland - o.inland) <= o.length / 2) return 1.65;
+  }
+  return -Infinity;
+}

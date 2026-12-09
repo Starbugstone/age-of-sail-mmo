@@ -5,6 +5,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
+import type { HarbourLayout } from './harbourLayout';
 import { InstanceBatch } from './batches';
 import { species, type ElevationField, type Species } from './field';
 
@@ -127,7 +128,7 @@ function groundShade(f: ElevationField, stands: Placement[][]) {
   return pixels;
 }
 
-export async function createScatter(scene: Scene, f: ElevationField, base: string) {
+export async function createScatter(scene: Scene, f: ElevationField, base: string, layouts: readonly HarbourLayout[]) {
   const container = await LoadAssetContainerAsync(base + 'littoral.glb', scene);
   const mat = new StandardMaterial('Coastal foliage and talus', scene);
   mat.specularColor = Color3.Black();
@@ -157,7 +158,17 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
     batches.push(pair);
   }
   const samplers = [1, 4, 8].map((stride) => patchSampler(f.region.cellsPerChunk, stride));
-  const stands = Array.from({ length: f.tileMax.length }, (_, tile) => populate(f, tile, samplers));
+  const stands = Array.from({ length: f.tileMax.length }, (_, tile) =>
+    populate(f, tile, samplers).filter(
+      (p) =>
+        !layouts.some(
+          ({ port, parts }) =>
+            Math.abs(p.x - port.quay.x) < 145 &&
+            Math.abs(p.z - port.quay.z) < 145 &&
+            parts.some((part) => Math.abs(p.x - part.x) < 9 && Math.abs(p.z - part.z) < 9),
+        ),
+    ),
+  );
   return {
     batches,
     canopy,

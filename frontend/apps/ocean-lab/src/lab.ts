@@ -206,7 +206,7 @@ export async function startLab(
 
   const environment = createEnvironment(scene, { initial: state.environment });
   const ocean = createOcean(scene, { environment });
-  const world = await createWorld(scene, { regionId: REGION_ID, quality: state.quality, assetBaseUrl });
+  const world = await createWorld(scene, { regionId: REGION_ID, quality: state.quality, assetBaseUrl, environment });
   if (world.shore) ocean.setShore(world.shore);
   else ocean.setFallbackShore(world.query);
   const hullId = params.hull ?? 'hero-merchant';
