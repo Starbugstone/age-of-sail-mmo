@@ -6,6 +6,23 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Lab test of buying, selling and fishing
+
+After a playtest of the public demo the maintainer asked for "2 test settlements that we can buy and sell and also fishing". The lab now has a test of that loop. It is lab-only: the persistent economy comes with the backend, and the [economy design](economy.md) stands unchanged. The lab test has no stock, price impact, projection over time, quotes with expiry, ledger, idempotency keys or PHP parity.
+
+- **Settlements.** Velastra, a fishing village in Cala Velastra, and Torre Grigia, a salt and grain outpost on Sorella Grigia. Positions, quays, anchorages and docking radii are in [`settlements.json`](../shared/data/economy/settlements.json), which the harbour buildings also read.
+- **Fixed prices.** Each settlement has an integer buy and sell price per commodity, in [`lab-trade.json`](../shared/data/economy/lab-trade.json). The sell price is below the buy price everywhere, so selling straight back in the same port always loses. Each port's exports sell at a profit in the other port. The seven [commodities](../shared/data/economy/commodities.json) each have a unit mass. A captain starts with 300 silver, held as 30,000 minor units (soldi).
+- **Docking.** A ship may dock inside a settlement's radius at under 1 kn, or once its anchor holds there. Trading requires being docked, and sailing out of the radius undocks the ship. The hold capacity is the hull's cargo capacity, and the cargo's mass sets the sailing load fraction. The default start is therefore an empty hold; `?load=` and `setLoad` remain manual overrides.
+- **Fishing.** These lab defaults leave [wildlife §12](wildlife.md#12-open-questions-for-the-maintainer) open for the real game:
+  - **Cast and haul.** Casting needs the ship inside a charted ground, under 1 kn or anchored. The nets can be hauled after 60 s of game time, and the catch stops growing at 120 s. Making way or leaving the ground fouls the nets, and the catch is lost.
+  - **Catch.** Rate × seconds × 1.5 during a feeding bout × a deterministic variation of 0.8–1.2, hashed from (ground, character, cast). The catch is capped by hold space. A cast is settled once.
+  - **Feeding bout.** A bout is a scheduled bluefin-tuna event at the ground in the shared wildlife schedule.
+  - **Grounds and gear.** The two grounds, Banco dei Tonni (shoal) and Secca dei Franti (reef), are charted from the start ([`fishing-grounds.json`](../shared/data/economy/fishing-grounds.json)). Every ship carries basic gear.
+  - **Limits.** Each ground has a 300 s cooldown per captain after a haul. There is no shared stock, regeneration, abundance band or spoilage.
+- **Lab authority.** The rules are pure TypeScript in `@aos/trade-lab`. An in-browser lab authority holds the purse, hold, dock and nets. It reads position, speed, anchor and time from the lab simulation, never from the HUD. It saves to the localStorage key `aos.tradeLab.v1`, rejects a tampered save, and offers **Reset lab save** in Help. The demo has no backend, so nothing here is trusted. The backend replaces the authority.
+
+[Rules, tests and journeys](economy.md#lab-test-fixed-prices-and-fishing)
+
 ## 2026-12-09 — Coastal anchoring
 
 Give the captain one helm action to drop or weigh anchor. A 40 m cable makes anchoring available near the coast. Dropping furls the sails and cancels waypoint steering. The hull takes several seconds to lose way, then rides head to wind within two ship lengths of the drop point. Weighing takes four seconds. The captain can set sail again once the anchor is aboard. [Anchor rules and trials](ship-physics.md#anchoring)

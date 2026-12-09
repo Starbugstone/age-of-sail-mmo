@@ -102,6 +102,7 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 | Concept-art comparison (ocean, ships, world, ui) | [concept-captures](journeys/concept-captures.md) | sheets `frontend/lab-captures/sheets/*.png`, inspected by eye against the "Compare" line | `e2e/support/scenarios.ts` |
 | Soak: long sail, leaks, stutters (all) | [soak](journeys/soak.md) | 600 s simulated, no console error, retained heap growth < 16 MB, scene resource counts unchanged, frame report | `e2e/soak.spec.ts` |
 | Wildlife schedule W1–W3 and motion (wildlife, wildlife-view, app) | [wildlife](journeys/wildlife.md) | `lab-eval` at `?wildlife=on&season=summer&hour=10&t=39600&x=780&z=-290&sea=breeze&paused=1`: one 4-dolphin pod event; random access equals sequential with the ship held still; a storm ends the pod after 20 s and it does not return; identical poses with wildlife off/on/fixture; two tabs and a reload give the same track (`TABS=2 RELOAD=1`); a storm cancels a pending start; the real motion layer stays within 16/48/96 samples on the live events and its bow ride follows only the own ship, never under reduced motion (`evals/`); `unit.sh wildlife motion schedule notices rates` and `unit.sh --npm test:wildlife-tools`. Renderer (animals, draw calls, live `samplesUsed`) pending | `packages/wildlife/src/schedule.ts`, `packages/wildlife-view/src/motion/`, `apps/ocean-lab/src/wildlife.ts`, `shared/data/wildlife/`, docs/wildlife.md |
+| Lab trading and fishing: docking, fixed-price market, purse and hold, cast and haul, save and reset (trade-lab, app) | [trade-fishing](journeys/trade-fishing.md) | `run.sh journeys journeys-trade` (5 tests: dock at Astra's Velastra berth, buy 100 oil to a 120.00 silver purse and load 0.05; sail to Torre Grigia, anchor and sell oil and wine for a 135.00 silver round-trip profit; heave to on the Banco in the tuna bout, haul 18–27 baskets and sell them at Torre Grigia; nets foul under way; reload keeps the save, Help › Reset lab save clears it); `unit.sh trade` (33 rules tests plus the app's probe and bout tests); `unit.sh --npm test:trade-tools` (settlement and ground placement on the terrain) | `packages/trade-lab/src/rules.ts`, `authority.ts`, `save.ts`, `apps/ocean-lab/src/trade.ts`, `TradePanel.vue`, `shared/data/economy/` |
 | Real-hardware profile (maintainer) | [profile-real-hardware](journeys/profile-real-hardware.md) | downloaded `aos-lab-profile-*.json` per browser/GPU/preset; export journey in `journeys -g profile` | `apps/ocean-lab/src/profile.ts` |
 
 **Pending merge** (stubs with expected results; turn each into real steps in the merge that brings
@@ -153,7 +154,7 @@ panel and as console warnings):
 | `windFrom`, `windKn` | 0–360 °, 0–50 kn | wind direction (from) and speed |
 | `x`, `z`, `heading` | metres, 0–360 ° | ship pose (not navigable water → spawn + warning) |
 | `sails` | `furled\|reefed\|full` | sail plan |
-| `load`, `trafficLoad` | 0–1 | player and NPC cargo fractions; traffic defaults to 0.6 |
+| `load`, `trafficLoad` | 0–1 | player and NPC cargo fractions; without `load` the player's load follows the hold's cargo mass (0 when empty, since 2026-12-09); traffic defaults to 0.6 |
 | `hull` | `hero-merchant\|lateen-coaster\|three-mast-trader` | player hull, default hero-merchant |
 | `reducedMotion` | `1\|0` | overrides the OS preference |
 | `t`, `paused` | seconds, `1\|0` | simulation clock start; `paused=1` freezes it (reproducible frames) |
@@ -164,8 +165,8 @@ panel and as console warnings):
 `waypoint`, `autopilot.tack`, `elevationAhead`), `lastContact`, `environment`, `traffic`, `audio`,
 `stats`, `session`, `sim`, `ui`, `paramWarnings`; typed in `apps/ocean-lab/src/state.ts`) plus `control` (strict: wrong type → TypeError, out of range →
 RangeError; units are degrees, knots, seconds):
-`setGustMode("cosmetic" or "gameplay")`, `setGustOverride(0.85–1.2 or null)`, `setZoom`, `setOrbit`, `setEnvironment({sea, hour, windFromDeg, windKn})`, `setQuality`, `setBuoyancyLayout("tripod" or "waterplane")`, `setLoad`,
-`setReducedMotion`, `setWaypoint({x,z}|null)`, `setRoute([{x,z},…]|null)`, `route()`, `setPose({x,z,headingDeg,speedKn?})` (throws on
+`setGustMode("cosmetic" or "gameplay")`, `setGustOverride(0.85–1.2 or null)`, `setZoom`, `setOrbit`, `setEnvironment({sea, hour, windFromDeg, windKn})`, `setQuality`, `setBuoyancyLayout("tripod" or "waterplane")`, `setLoad(0–1, or null to follow the cargo)`,
+`setReducedMotion`, the lab trade hooks `dock(settlementId?)`, `undock()`, `quote({side, commodityId, quantity})`, `trade({…})`, `cast()`, `haul()`, `wallet()`, `hold()`, `resetSave()` (a refused action returns `{ok: false, reason}` with the HUD message; a malformed argument throws like the other hooks), `setWaypoint({x,z}|null)`, `setRoute([{x,z},…]|null)`, `route()`, `setPose({x,z,headingDeg,speedKn?})` (throws on
 land; clears wakes), `resetShip`, `setHelm({sails?, rudder?: -1..1|null})`, `openChart`,
 `openDiagnostics`, `showHud`, `pause`, `resume`, `isPaused`, `step(seconds ≤ 600)` (whole fixed
 steps, independent of rendering), `pose()`, `elevationAt(x,z)`, `region()` (bounds, draft, chart
@@ -180,7 +181,7 @@ a snapshot of what the renderer uses now, taking no arguments and changing nothi
 during a 14 s transition); `ship` has the rendered heave/pitch/roll, active `lod`, camera distance
 and `cloth` morph weights plus the copied `route` snapshot; `effects` has whether the `rain` mesh and how many `spray` meshes are
 enabled; `wake` counts the player's live wake samples; `traffic` lists each NPC's position, speed,
-grounding, depth, visibility, LOD and cloth; `wildlife` has the mode, the scheduled `events`
+grounding, depth, visibility, LOD and cloth; `economy` is the lab trade authority's snapshot (wallet, hold, docked, dock refusal, market rows, fishing ground, bout, cast progress, cooldown, last message, save key); `wildlife` has the mode, the scheduled `events`
 near the ship and the renderer's counts (`animals`, `samplesUsed`, `sampleBudget`, `drawCalls`; 0
 until the renderer merges). It reads `@aos/ocean`'s lab-only
 `LabOcean.wakeStats()` and mesh names (`LOD<n>_*`, `rain`, `spray`); a rename there shows as a
@@ -204,6 +205,12 @@ the console `__aosLab.control.step(30)` and `__aosLab.control.inspect()`.
 - `WorldSystem.spawn` is open water; chart place id `wild-shore` exists near a shore.
 - HUD texts: "Full sail", "Sails reefed", "Sails furled", "Shoal water ahead",
   "Aground — turn away from the shore", "Sound on"/"Sound off" (mute button, `aria-pressed`);
+- Trade HUD: buttons "Dock at <settlement>", "Market", "Undock", "Cast nets", "Haul"; test ids
+  `hud-wallet`, `hud-hold`, `hud-docked`, `hud-fishing`, `hud-trade-message`, `market`,
+  `market-receipt`, `reset-lab-save`, `diag-load-cargo`; the fishing line contains "haul in N s",
+  "fish scattered, cast again in N s" and, in a tuna bout, "birds working, tuna breaking". The
+  save key is `aos.tradeLab.v1`; berths: Velastra (125, 43) heading 90°, Torre Grigia
+  (2123, −1395) heading 180°.
   test ids `hud-speed`, `minimap`, `chart`, `diag-*` (including `diag-load`, `diag-ambient`,
   `diag-effects`, `diag-audio`), `profile-*`, `sound-credits(-open)`; player marker colour
   `#173E59` on chart canvases.
