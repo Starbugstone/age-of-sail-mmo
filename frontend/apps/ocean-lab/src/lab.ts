@@ -56,7 +56,8 @@ import weatherDefaults from '@shared/data/ocean/weather.json';
 import { windCues } from './windCues';
 import { CameraRig } from './cameraRig';
 import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats';
-import { bindWaterClick, HelmKeyboard } from './input';
+import { HelmKeyboard } from './input';
+import { bindWaterInput } from './waterInput';
 import { inspectShipVisual, type LabInspection } from './inspect';
 import { currentTack } from './navigationPresentation';
 import {
@@ -735,7 +736,7 @@ export async function startLab(
   };
   window.addEventListener('resize', onResize);
 
-  const unbindWaterClick = bindWaterClick(canvas, (x, y, append) => {
+  const unbindWaterInput = bindWaterInput(canvas, rig, (x, y, append) => {
     if (!state.ui.hudVisible || hasHudModal(state.ui)) return;
     const target = pickMeanSeaLevel(
       scene,
@@ -921,7 +922,7 @@ export async function startLab(
     dispose() {
       window.clearTimeout(noticeTimeout);
       unregisterWake();
-      unbindWaterClick();
+      unbindWaterInput();
       helm.dispose();
       worldWaypoint.dispose();
       window.removeEventListener('resize', onResize);

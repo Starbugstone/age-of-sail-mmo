@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch, watchPostEffect } from 'vue';
 import { soundCredits, type AudioBus } from '@aos/audio';
-import { msToKnots, vectorToHeading, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
-import { bearingLabel, ChartCanvas, CompassRose, type ChartMarker, type ChartRoute } from '@aos/ui';
+import { clamp, msToKnots, vectorToHeading, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
+import {
+  bearingLabel,
+  boundedChartCentre,
+  ChartCanvas,
+  CompassRose,
+  transformChart,
+  type AnchoredZoom,
+  type ChartMarker,
+  type ChartRoute,
+} from '@aos/ui';
 import { closeHauledCourse, shouldTack } from './autopilot';
 import ChartPanel from './ChartPanel.vue';
 import HelmControls from './HelmControls.vue';
@@ -70,8 +79,31 @@ const route = computed<ChartRoute | undefined>(() => {
 });
 const waypointLine = computed(() => (waypoint.value && !route.value ? [s.ship.pos, waypoint.value.pos] : undefined));
 const remaining = computed(() => s.ship.route && nauticalDistance(remainingRouteDistance(s.ship.route, s.ship.pos)));
+const MINIMAP_MIN_SPAN = 800;
+const MINIMAP_MAX_SPAN = 12800;
 const minimapSpanM = ref(3200);
-const minimapView = computed(() => ({ center: s.ship.pos, spanM: minimapSpanM.value, rotationRad: 0 }));
+const minimapOffset = ref<Vec2>({ x: 0, z: 0 });
+const minimapView = computed(() => {
+  const center = { x: s.ship.pos.x + minimapOffset.value.x, z: s.ship.pos.z + minimapOffset.value.z };
+  return {
+    center: s.chart ? boundedChartCentre(center, s.chart.bounds) : center,
+    spanM: minimapSpanM.value,
+    rotationRad: 0,
+  };
+});
+
+function zoomMinimap(factor: number): void {
+  minimapSpanM.value = clamp(minimapSpanM.value * factor, MINIMAP_MIN_SPAN, MINIMAP_MAX_SPAN);
+}
+
+function zoomMinimapAt(anchor: AnchoredZoom, width: number, height: number): void {
+  if (!s.chart) return;
+  const next = transformChart(minimapView.value, anchor, width, height, MINIMAP_MIN_SPAN, MINIMAP_MAX_SPAN);
+  const center = boundedChartCentre(next.center, s.chart.bounds);
+  minimapOffset.value = { x: center.x - s.ship.pos.x, z: center.z - s.ship.pos.z };
+  minimapSpanM.value = next.spanM;
+}
+
 const warning = computed(() => {
   if (s.ship.grounded) return 'Aground — turn away from the shore';
   if (s.ship.elevationAhead > -4) return 'Shoal water ahead';
@@ -308,6 +340,7 @@ const resetStats = (): void => {
               :labels="false"
               label="North-up minimap. Arrow keys move the target. Enter marks a waypoint. Shift Enter adds a stop."
               @pick="pick"
+              @zoom="zoomMinimapAt"
             />
             <span class="minimap-north" aria-hidden="true">N</span>
           </div>
@@ -315,16 +348,16 @@ const resetStats = (): void => {
             <button
               type="button"
               aria-label="Zoom minimap in"
-              :disabled="minimapSpanM <= 800"
-              @click="minimapSpanM /= 2"
+              :disabled="minimapSpanM <= MINIMAP_MIN_SPAN"
+              @click="zoomMinimap(0.5)"
             >
               +
             </button>
             <button
               type="button"
               aria-label="Zoom minimap out"
-              :disabled="minimapSpanM >= 12800"
-              @click="minimapSpanM *= 2"
+              :disabled="minimapSpanM >= MINIMAP_MAX_SPAN"
+              @click="zoomMinimap(2)"
             >
               −
             </button>
@@ -373,6 +406,8 @@ const resetStats = (): void => {
           <dd>Help · diagnostics · reset ship</dd>
           <dt>Wheel · drag sea</dt>
           <dd>Zoom camera · orbit ship</dd>
+          <dt>Pinch · two-finger drag</dt>
+          <dd>Zoom the sea view and maps · pan the maps</dd>
           <dt>Click sea or maps</dt>
           <dd>
             Mark a waypoint. Hold Shift while clicking or pressing Enter to add a stop. The chart also has Add stop.

@@ -7,7 +7,8 @@ import {
   CHART_COLOURS,
   chartScale,
   panChart,
-  zoomChartAt,
+  transformChart,
+  type AnchoredZoom,
   type ChartMarker,
   type ChartRoute,
 } from '@aos/ui';
@@ -82,12 +83,14 @@ function pan(dx: number, dy: number, w: number, h: number): void {
   centre.value = boundedChartCentre(panChart(view.value, dx, dy, w, h), bounds.value);
 }
 
-function zoom(factor: number, x?: number, y?: number, w?: number, h?: number): void {
-  const next = clamp(span.value * factor, minSpan.value, maxSpan.value);
-  if (x !== undefined && y !== undefined && w !== undefined && h !== undefined) {
-    centre.value = boundedChartCentre(zoomChartAt(view.value, next, x, y, w, h), bounds.value);
-  }
-  span.value = next;
+function zoom(factor: number): void {
+  span.value = clamp(span.value * factor, minSpan.value, maxSpan.value);
+}
+
+function zoomAt(anchor: AnchoredZoom, width: number, height: number): void {
+  const next = transformChart(view.value, anchor, width, height, minSpan.value, maxSpan.value);
+  centre.value = boundedChartCentre(next.center, bounds.value);
+  span.value = next.spanM;
 }
 
 function fitRegion(): void {
@@ -175,7 +178,7 @@ function fitRegion(): void {
         @select-stop="selectStop"
         @move-stop="(index, pos) => emit('moveStop', index, pos)"
         @pan="pan"
-        @zoom="zoom"
+        @zoom="zoomAt"
       />
       <div class="chart-scale">
         <span>{{ scale.nm }} nm</span>

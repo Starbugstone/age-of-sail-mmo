@@ -8,6 +8,7 @@ import {
   canvasToWorld,
   chartScale,
   panChart,
+  transformChart,
   worldToCanvas,
   zoomChartAt,
   type ChartView,
@@ -95,6 +96,23 @@ describe('chart navigation view', () => {
     const spanM = view.spanM / 2;
     const center = zoomChartAt(view, spanM, 300, 100, ...size);
     expect(canvasToWorld(300, 100, { ...view, center, spanM }, ...size)).toEqual(pos);
+  });
+
+  it.each([
+    [0.01, 800],
+    [0.5, 2000],
+    [4, 12_800],
+  ])('anchors a moving pinch midpoint at scale %s, including at the zoom limits', (factor, spanM) => {
+    const rotated = { ...view, spanM: 4000, rotationRad: Math.PI / 3 };
+    const from = { x: 190, y: 60 };
+    const to = { x: 210, y: 112 };
+    const size = [300, 240] as const;
+    const result = transformChart(rotated, { factor, from, to }, ...size, 800, 12_800);
+    const before = canvasToWorld(from.x, from.y, rotated, ...size);
+    const after = canvasToWorld(to.x, to.y, result, ...size);
+    expect(result.spanM).toBe(spanM);
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.z).toBeCloseTo(before.z);
   });
 
   it('clamps both axes, including asymmetric bounds, and leaves interior centres alone', () => {
