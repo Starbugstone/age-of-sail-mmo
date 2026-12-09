@@ -106,3 +106,33 @@ Chromium WebGL 2 with SwiftShader, 960 × 540, paused calm sea at 15:00, (0, −
 | Trader | High | 20 → 22 | 359,488 → 367,566 |
 
 Two clean Blender 5.2.0 LTS exports produced identical bytes for the three GLBs, three PNGs and three JSON sidecars.
+
+## Fishing net
+
+The corks, leaded web, hauling warps and silver fish are original procedural geometry in
+`packages/ships/src/netGear.ts` and `netView.ts`. The float bodies use hand-cut sections with
+two darker lashings. Fish have a dark back, pale belly and forked tail. The staggered knots
+hang below the cork rope, with the upper course projected into the opaque sea surface for
+visibility. The corks sample the same world-space wave heights as the hull. A working
+deckhand handles the warps from a rail station on the lee side when available. The lateen
+coaster has a single working rail, to port.
+
+Medium and High reuse one batch each for the corks, the web with drops, and any visible fish.
+Below 78 m High draws 32 corks and seven rows of web. Medium and the next High detail level
+draw 22 corks and four rows. Low and views beyond 125 m use 12 corks alone. Beyond 240 m
+all gear is culled. Reduced motion keeps the wave contact, payout and lift, suppresses the
+drops and fish flashes and holds the deckhands and catch steady. Recorded effects reuse
+deadrobotmusic's CC0 water impact and laft2k's CC0 wood creak. [Recording credits](audio.md)
+
+Measured in WebGL 2 Chromium/SwiftShader at Banco dei Tonni, 850 × 510, camera zoom 0.06,
+six simulation seconds into a 24-basket haul during a scheduled bout. Each pair uses the
+same paused frame, first with the gear visible, then with its meshes hidden. The difference
+matches the net's own draw count. All presets drew zero net batches while idle or at zoom 1.
+
+| Preset | Corks | Visible fish | Scene with gear hidden | Scene with gear visible | Net draws |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Low | 12 | 0 | 10 | 11 | 1 |
+| Medium | 22 | 12 | 20 | 23 | 3 |
+| High | 32 | 12 | 22 | 25 | 3 |
+
+The measurement recipe is in the [trade and fishing journey](../../.claude/skills/ocean-lab-verify/journeys/trade-fishing.md#net-on-the-water).

@@ -12,6 +12,7 @@ import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler }
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
 import { createSweeps, sweepWatch } from './sweeps';
+import { createNetView } from './netView';
 import { createCrew } from './crewView';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
@@ -224,3 +225,9 @@ export { haulingOrder, turnHelm } from './crew';
 export { strokePeriodSec } from './sweeps';
 export { createBower } from './bower';
 export type { BowerState } from './anchorPose';
+
+export function createFishingNet(ship: ShipVisual, waves: WaveSampler) {
+  return createNetView(ship, waves, catalogue.get(ship.spec.id)!.crewStations);
+}
+export { netPose, type NetReading } from './nets';
+export type NetInspection = ReturnType<ReturnType<typeof createFishingNet>['inspect']>;

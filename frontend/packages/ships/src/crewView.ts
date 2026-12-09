@@ -89,7 +89,13 @@ export function createCrew(
           const grip = grips?.get(p);
           const activity = grip
             ? 'rowing'
-            : crewActivity(p.job, time < (rig.haulUntilSec ?? -Infinity), rig.weighRemainingSec !== undefined, calm);
+            : crewActivity(
+                p.job,
+                time < (rig.haulUntilSec ?? -Infinity),
+                rig.weighRemainingSec !== undefined,
+                calm,
+                rig.netSide === Math.sign(p.x),
+              );
           batch.activities[i] = activity;
           if (changeStations && (watch.has(p) || p.job === 'capstan')) {
             const station = grip

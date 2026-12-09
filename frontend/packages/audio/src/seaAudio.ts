@@ -43,6 +43,7 @@ export interface SeaAudioStatus {
   readonly total: number;
 }
 
+type TackleSound = DeckSound | 'net-splash' | 'net-haul';
 export interface SeaAudio {
   /** Must be called from a user gesture (browser autoplay policy). Safe to call repeatedly. */
   start(): void;
@@ -51,6 +52,7 @@ export interface SeaAudio {
   /** Elapsed simulation seconds in a commanded cue, or null when stopped or paused. */
   setAnchorSound(kind: AnchorSound, elapsed: number | null): void;
   setOarSound(elapsed: number | null): void;
+  setNetSound(kind: 'net-splash' | 'net-haul', elapsed: number | null): void;
   /** Master volume 0..1. */
   setVolume(volume01: number): void;
   setMuted(muted: boolean): void;
@@ -184,8 +186,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
   const voices: Record<OneShotKind, Voice[]> = { creak: [], 'creak-heavy': [], canvas: [], gull: [], thunder: [] };
   const lastPick: Record<OneShotKind, number> = { creak: -1, 'creak-heavy': -1, canvas: -1, gull: -1, thunder: -1 };
   const nextAllowed: Record<OneShotKind, number> = { creak: 0, 'creak-heavy': 0, canvas: 0, gull: 0, thunder: 0 };
-  const tackleBuffers = new Map<DeckSound, AudioBuffer>();
-  const tackleVoices = new Map<DeckSound, { source: AudioBufferSourceNode; started: number }>();
+  const tackleBuffers = new Map<TackleSound, AudioBuffer>();
+  const tackleVoices = new Map<TackleSound, { source: AudioBufferSourceNode; started: number }>();
   let synthCreakNext = 0;
   let loaded = 0;
   let failed = 0;
@@ -374,6 +376,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
             tackleBuffers.set(s.kind, buffer);
           else if ((LOOP_KINDS as readonly string[]).includes(s.kind)) startLoop(s.kind as LoopKind, buffer);
           else shots[s.kind as OneShotKind].push(buffer);
+          if (s.kind === 'anchor-splash') tackleBuffers.set('net-splash', buffer);
+          if (s.file === 'creak-2.mp3') tackleBuffers.set('net-haul', buffer);
           loaded++;
           if (haveLevels) applyLevels();
         })
@@ -472,7 +476,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     if (options.assetBaseUrl !== undefined) load(c, options.assetBaseUrl);
   };
 
-  function playDeckSound(kind: DeckSound, elapsed: number | null) {
+  function setTackleSound(kind: TackleSound, elapsed: number | null): void {
     const buffer = tackleBuffers.get(kind);
     if (!ctx || !buffer || !buses.effects) return;
     const voice = tackleVoices.get(kind);
@@ -507,8 +511,9 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       haveLevels = true;
       applyLevels();
     },
-    setAnchorSound: playDeckSound,
-    setOarSound: (elapsed) => playDeckSound('oar-stroke', elapsed),
+    setAnchorSound: setTackleSound,
+    setOarSound: (elapsed) => setTackleSound('oar-stroke', elapsed),
+    setNetSound: setTackleSound,
     setVolume(v) {
       volume = clamp(v, 0, 1);
       glide(master?.gain, muted ? 0 : volume);

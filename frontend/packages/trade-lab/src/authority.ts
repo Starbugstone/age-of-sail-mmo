@@ -92,7 +92,16 @@ export interface TradeLabSnapshot {
 
 const PERSIST_EVERY_SEC = 10;
 
+export interface CastOutcome {
+  readonly kind: 'haul' | 'fouled';
+  readonly cast: FishingCast;
+  readonly atSec: number;
+  readonly units: number;
+}
+
 export class LabTradeAuthority {
+  private outcome: CastOutcome | null = null;
+
   private save: TradeLabSave;
   /** Game clock = lab simulation clock + offset, so it continues across reloads. */
   private offset: number;
@@ -129,6 +138,15 @@ export class LabTradeAuthority {
   /** The current save (immutable). */
   state(): TradeLabSave {
     return this.save;
+  }
+
+  /** Last completed cast in this session, for cosmetic playback after the save has settled. */
+  lastCastOutcome(): CastOutcome | null {
+    return this.outcome;
+  }
+
+  private finishCast(kind: CastOutcome['kind'], units: number): void {
+    if (this.save.cast) this.outcome = { kind, units, cast: this.save.cast, atSec: this.now() };
   }
 
   dock(requested?: string): LabResult<{ settlementId: string }> {
@@ -171,6 +189,7 @@ export class LabTradeAuthority {
       nowSec: this.now(),
     });
     if (!result.ok) return this.refuse(result.reason);
+    this.outcome = null;
     this.commit(result.save);
     const g = this.data.ground(result.cast.groundId)!;
     const { minCastSec, maxCastSec } = this.data.fishing;
@@ -189,9 +208,13 @@ export class LabTradeAuthority {
     if (!result.ok) {
       // A fouled cast is spent: clear it so the captain can cast again.
       const watched = watchCast(this.data, this.save, this.probe.reading());
-      if (watched.fouled) this.commit(watched.save);
+      if (watched.fouled) {
+        this.finishCast('fouled', 0);
+        this.commit(watched.save);
+      }
       return this.refuse(result.reason);
     }
+    this.finishCast('haul', result.receipt.units);
     this.commit(result.save);
     return this.done(result.receipt.text, result.receipt);
   }
@@ -206,6 +229,7 @@ export class LabTradeAuthority {
     let message: string | null = null;
     const watched = watchCast(this.data, this.save, ship);
     if (watched.fouled) {
+      this.finishCast('fouled', 0);
       this.commit(watched.save);
       message = watched.fouled;
     }
@@ -231,6 +255,7 @@ export class LabTradeAuthority {
     } catch {
       /* Nothing stored. */
     }
+    this.outcome = null;
     this.save = freshSave(this.data, this.now());
     this.persist();
     this.lastMessage = 'Lab save reset.';

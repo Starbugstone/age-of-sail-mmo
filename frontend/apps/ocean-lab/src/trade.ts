@@ -6,11 +6,34 @@
 import type { ChartPlace, ShipMotionState, Vec2 } from '@aos/contracts';
 import {
   LabTradeAuthority,
+  castProgress,
+  groundAt,
   loadLabTradeData,
   type FishingCalendar,
   type KeyValueStorage,
   type TradeLabData,
 } from '@aos/trade-lab';
+
+import type { NetReading } from '@aos/ships';
+
+export function readNets(trade: LabTradeAuthority, position: Vec2): NetReading {
+  const save = trade.state();
+  const now = trade.now();
+  if (save.cast) return { kind: 'out', ...save.cast, ...castProgress(trade.data, save.cast, now) };
+  const last = trade.lastCastOutcome();
+  const ground = groundAt(trade.data, position);
+  const cooling = !!ground && (save.cooldowns[ground.id] ?? 0) > now;
+  if (!last) return { kind: cooling ? 'cooldown' : 'idle' };
+  return {
+    kind: last.kind,
+    id: last.cast.id,
+    elapsedSec: now - last.atSec,
+    soakSec: last.atSec - last.cast.startSec,
+    units: last.units,
+    bout: last.cast.bout,
+    cooling,
+  };
+}
 
 export interface LabTradeOptions {
   motion: () => ShipMotionState;

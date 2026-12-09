@@ -4,7 +4,7 @@
  * (blended weather, rendered ship attitude, active LOD, cloth morph weights, particle meshes, wake
  * history) and changes nothing. The game app must not use it.
  */
-import type { BowerState } from '@aos/ships';
+import type { BowerState, NetInspection } from '@aos/ships';
 import type { CrewInspection, ShipVisual, ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
 import type { TradeLabSnapshot } from '@aos/trade-lab';
 
@@ -36,6 +36,7 @@ export interface LabInspection {
   /** Rendered (cosmetic) attitude of the player ship from the buoyancy solver. */
   readonly ship: ShipVisualInspection & {
     readonly rowing: boolean;
+    readonly net: NetInspection;
     readonly anchorVisual: BowerState;
     readonly anchor: ShipAnchor['phase'] | null;
     readonly route: RouteSnapshot | null;
