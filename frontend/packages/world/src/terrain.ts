@@ -87,14 +87,17 @@ class TerrainPigment extends MaterialPluginBase {
         vec3 n=normalize(vec3(faceSlope.x,sqrt(max(.002,1.0-dot(faceSlope,faceSlope))),faceSlope.y));
         // A broad wash runs across tile boundaries. The shorter marks turn onto the cliff face.
         vec3 broad=texture2D(coastPigment,p.xz/317.+vec2(.31,.77)).rgb;
-        vec3 ground=texture2D(coastPigment,p.xz/49.+.14*broad.gb).rgb;
+        vec4 ground=texture2D(coastPigment,p.xz/49.+.14*broad.gb);
         float bed=ground.r;
+        float relief=0.;
         if(coastDetail>.5){
           vec2 bedding=vec2(dot(p.xz,vec2(.11,-.16)),p.y);
           vec2 drift=.14*broad.rg+.035*ground.gb;
-          float bx=texture2D(coastPigment,vec2(p.z*.88,bedding.y+bedding.x)/33.+drift).r;
-          float bz=texture2D(coastPigment,vec2(p.x*.91,bedding.y+bedding.x)/33.+drift).r;
-          bed=mix(bx,bz,abs(n.z)/max(.001,abs(n.x)+abs(n.z)));
+          vec4 bx=texture2D(coastPigment,vec2(p.z*.88,bedding.y+bedding.x)/33.+drift);
+          vec4 bz=texture2D(coastPigment,vec2(p.x*.91,bedding.y+bedding.x)/33.+drift);
+          vec2 pigment=mix(bx.ra,bz.ra,abs(n.z)/max(.001,abs(n.x)+abs(n.z)));
+          bed=pigment.x;
+          relief=2.*pigment.y-1.;
         }
         float steep=1.-smoothstep(.59,.93,n.y);
         float strata=mix(ground.r,bed,.45+.55*steep);
@@ -104,8 +107,9 @@ class TerrainPigment extends MaterialPluginBase {
         vec3 limestone=mix(vec3(.30,.292,.266),vec3(.84,.80,.69),smoothstep(.20,.80,strata));
         // Ochre dissolved out of bedding collects in fissures; pale crowns stay cool.
         limestone*=mix(vec3(.77,.65,.53),vec3(1.),smoothstep(.18,.57,bed+.18*(broad.r-.5)));
-        vec3 herb=mix(vec3(.60,.49,.30),vec3(.20,.29,.145),smoothstep(.48,.84,pockets));
-        herb*=.71+.38*ground.b+.20*broad.g;
+        float leaf=clamp(.24*sheet.a+.38*broad.g+.43*ground.g+.10*ground.b,0.,1.);
+        vec3 herb=mix(vec3(.63,.54,.35),vec3(.22,.31,.16),smoothstep(.35,.76,leaf));
+        herb*=.72+.40*ground.b+.17*broad.g;
         vec3 albedo=mix(limestone,herb,cover);
         float sand=sheet.b*smoothstep(.77,.98,n.y)*(1.-smoothstep(4.,24.,p.y));
         float shell=ground.b;
@@ -121,16 +125,11 @@ class TerrainPigment extends MaterialPluginBase {
         albedo*=1.-.41*texture2D(coastShade,shadeUV).r;
         baseColor.rgb=albedo;
 
-        // Surface-gradient bump mapping uses metres on both wall and ground projections.
-        normalW=n;
-        if(coastDetail>.5){
-          float relief=mix(strata*(.65+1.55*steep),.16*ground.b,cover);
-          relief=mix(relief,.12*shell,sand);
-          vec3 dx=dFdx(p),dy=dFdy(p),u=cross(dy,n),v=cross(n,dx);
-          float det=dot(dx,u);
-          vec3 grad=(u*dFdx(relief)+v*dFdy(relief))*sign(det)/max(abs(det),.0001);
-          normalW=normalize(n-grad/(1.+length(grad)*1.25));
-        }
+        // A prefiltered signed slope perturbs the local face along the projected bedding axis.
+        vec3 uphill=mix(vec3(0.,0.,1.),vec3(.11,1.,-.16),steep);
+        vec3 tangent=uphill-n*dot(uphill,n);
+        float pitch=mix(2.*ground.a-1.,relief,steep)*(.21+.50*steep)*(1.-.72*cover)*(1.-sand);
+        normalW=normalize(n-tangent*pitch*step(.5,coastDetail));
       `,
     };
   }

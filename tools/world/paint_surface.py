@@ -29,6 +29,9 @@ mottle = 0.5 + 0.3 * wide + 0.23 * mid + 0.10 * fine
 brush = (
     0.48 + 0.19 * mid + 0.16 * fine + 0.13 * grain + 0.05 * np.sin((x + y * 2) * 2 * np.pi / n * 91)
 )
-rgb = np.stack((stone, mottle, brush), axis=-1)
+# Signed relief along the bedding. Positive texture V runs towards the preceding source row.
+# Bake the slope before mip generation so distant joints average down without screen-quad derivatives.
+bedding_slope = 0.5 + 2.8 * (np.roll(stone, 1, axis=0) - np.roll(stone, -1, axis=0))
+pigment = np.stack((stone, mottle, brush, bedding_slope), axis=-1)
 path = Path(__file__).resolve().parents[2] / "frontend/apps/ocean-lab/public/assets/world/earth.png"
-Image.fromarray(np.uint8(np.clip(rgb, 0, 1) * 255)).save(path, optimize=True)
+Image.fromarray(np.uint8(np.clip(pigment, 0, 1) * 255)).save(path, optimize=True)
