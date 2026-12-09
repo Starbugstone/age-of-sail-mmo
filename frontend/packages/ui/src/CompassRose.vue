@@ -5,6 +5,8 @@ import { bearingLabel, noGoSectorPath, pointOfSail, svgBearingRotation, windToBe
 
 const props = defineProps<{
   inIrons?: boolean;
+  /** Riding at anchor: the point of sail means nothing, so the line says so instead. */
+  atAnchor?: boolean;
   headingRad: number;
   windFromRad: number;
   windSpeedMs: number;
@@ -22,7 +24,11 @@ const sector = computed(() => noGoSectorPath(props.windFromRad, props.noGoHalfAn
 const headingLabel = computed(() => bearingLabel(props.headingRad));
 const windLabel = computed(() => `Wind ${compassPoint(props.windFromRad)} · Force ${beaufort(props.windSpeedMs)}`);
 const sailPoint = computed(() =>
-  props.inIrons ? 'In irons' : pointOfSail(props.headingRad, props.windFromRad, props.noGoHalfAngleRad),
+  props.atAnchor
+    ? 'At anchor'
+    : props.inIrons
+      ? 'In irons'
+      : pointOfSail(props.headingRad, props.windFromRad, props.noGoHalfAngleRad),
 );
 </script>
 

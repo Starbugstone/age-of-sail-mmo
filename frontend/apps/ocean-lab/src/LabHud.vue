@@ -227,6 +227,7 @@ const resetStats = (): void => {
             :wind-from-rad="s.environment.wind.fromRad"
             :wind-speed-ms="s.windReadings.trueMs"
             :in-irons="s.windCues.irons"
+            :at-anchor="s.ship.anchor !== null"
             :no-go-half-angle-rad="s.noGoHalfAngleRad"
             :waypoint-bearing-rad="waypoint?.bearingRad ?? null"
           >

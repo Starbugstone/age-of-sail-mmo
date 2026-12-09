@@ -181,6 +181,8 @@ test('helm: drop anchor at Cala, ride for two minutes, weigh and sail off', asyn
   expect(Math.abs(angleDiff(ride.pose.headingDeg, 0))).toBeLessThan(0.1);
   expect(ride.grounded).toBe(false);
   await expect(page.getByTestId('hud-anchor')).toHaveText('Anchored');
+  // Head to wind at anchor is not "In irons": the point-of-sail line says where the ship is.
+  await expect(page.getByTestId('hud-point-of-sail')).toHaveText('At anchor');
   await button.click();
   await expect(page.getByTestId('hud-anchor')).toHaveText('Weighing anchor');
   await lab(page, 'setAnchor', false);
