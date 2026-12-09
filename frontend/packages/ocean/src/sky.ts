@@ -20,18 +20,31 @@ vec3 horizon(vec3 d){
   if(dusk>0.){
     float toSun=max(0.,dot(d.xz,sunDir.xz)/max(.000001,length(d.xz)*length(sunDir.xz)));
     float west=pow(toSun,10.),glow=toSun*toSun*toSun;
-    daySky=mix(daySky,vec3(.86,.58,.47),smoothstep(.70,.94,dusk));
+    daySky=mix(daySky,vec3(.96,.72,.58),smoothstep(.10,.86,dusk)*(.76+.24*toSun));
     daySky=mix(daySky,vec3(1.,.66,.30),min(1.,west+.5*glow)*dusk);
   }
   vec3 air=mix(mix(vec3(.14,.20,.29),daySky,day),mix(vec3(.085,.115,.155),vec3(.30,.345,.385),day),overcast);
   return mix(air,rainHaze,smoothstep(.55,.94,overcast));
 }
 vec3 skyAir(vec3 airHorizon, float elevation){
-  vec3 zenith=mix(vec3(.023,.055,.116),mix(vec3(.16,.36,.61),vec3(.24,.29,.49),smoothstep(.72,.95,dusk)),day);
-  return mix(airHorizon,zenith,1.-exp(-5.2*clamp(elevation,0.,1.)));
+  vec3 zenith=mix(vec3(.023,.055,.116),mix(vec3(.16,.36,.61),vec3(.49,.43,.54),smoothstep(.10,.94,dusk)),day);
+  return mix(airHorizon,zenith,1.-exp(-5.2*clamp(elevation,0.,1.)*(1.-.34*dusk)));
 }
 `;
-const skyGLSL = `${horizonGLSL}
+/** CPU mirror of the reflection contract, in the same display RGB space as the dome. */
+export function skyAir(airHorizon: readonly number[], elevation: number, day: number, dusk: number) {
+  const t = clamp((dusk - 0.1) / 0.84, 0, 1);
+  const sunset = t * t * (3 - 2 * t);
+  const depth = 1 - Math.exp(-5.2 * clamp(elevation, 0, 1) * (1 - 0.34 * dusk));
+  return [0.023, 0.055, 0.116].map((night, i) => {
+    const noon = [0.16, 0.36, 0.61][i]!;
+    const twilight = [0.49, 0.43, 0.54][i]!;
+    const zenith = night + day * (noon + sunset * (twilight - noon) - night);
+    return airHorizon[i]! + depth * (zenith - airHorizon[i]!);
+  });
+}
+
+export const skyGLSL = `${horizonGLSL}
 uniform float cloudDetail;
 vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   float elevation=clamp(d.y,0.,1.);
@@ -45,7 +58,7 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   float sunCos=max(0.,dot(d,sunDir)), moonCos=max(0.,dot(d,moonDir));
   vec3 air=skyAir(airHorizon,elevation);
   air+=day*pow(sunCos,24.)*mix(vec3(.12,.12,.08),vec3(.55,.21,.005),dusk)*(1.-veil);
-  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.29,.375,.49),vec3(.40,.32,.40),dusk),day);
+  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.44,.52,.63),vec3(.40,.32,.40),dusk),day);
   vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.,.94,.85),vec3(1.,.66,.38),dusk),day);
   float light=clamp(mix(baked.b,baked.g,dusk)/max(.025,baked.r),0.,1.)*smoothstep(.05,.25,baked.r);
   vec3 cloudColor=mix(under,lit,pow(light,.67));
@@ -55,7 +68,7 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
     float above=texture2D(clouds,uv+vec2(.0008,.0038)).r;
     fringe=clamp(fringe+1.4*max(0.,baked.r-above),0.,1.);
   }
-  cloudColor+=day*(1.-veil)*fringe*(.08+.39*pow(sunCos,8.))*mix(vec3(1.,.92,.76),vec3(1.,.66,.35),dusk);
+  cloudColor+=day*(1.-veil)*fringe*(.22+.78*light)*(.08+.39*pow(sunCos,8.))*mix(vec3(1.,.92,.76),vec3(1.,.66,.35),dusk);
   float lunarRim=pow(moonCos,6.)*(1.-day)*(1.-veil);
   cloudColor+=lunarRim*(.10+.26*fringe)*vec3(.50,.66,.88);
   cloudColor=mix(airHorizon,cloudColor,smoothstep(.005,.09,elevation)*.81+.19);
@@ -64,8 +77,9 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   vec3 sky=mix(air,cloudColor,cloud);
   // A second, lower shelf closes the clear patches when a front moves in.
   float shelf=baked.r;
-  if(overcast>.10) shelf=texture2D(clouds,vec2(uv.x+.39,uv.y*.73+.04)).r;
-  float breakLight=clamp(.19+.52*(1.-shelf)+.30*light-.20*baked.r,0.,1.);
+  float front=smoothstep(.05,.15,overcast);
+  if(front>0.) shelf=mix(shelf,texture2D(clouds,vec2(uv.x+.39,uv.y*.73+.04)).r,front);
+  float breakLight=clamp(.29+.34*(1.-shelf)+.19*light-.12*baked.r,0.,1.);
   vec3 deck=mix(vec3(.065,.083,.11),vec3(.39,.43,.48),breakLight*(.30+.70*day));
   sky=mix(sky,deck,min(1.,veil*(1.02+.13*shelf)));
   sky=mix(airHorizon,sky,smoothstep(0.,.052+.05*overcast,elevation));
@@ -89,7 +103,9 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
     vec2 cell=starUV*vec2(900.,245.);
     float seed=fract(sin(dot(floor(cell),vec2(12.9898,78.233)))*43758.54);
     float star=(1.-smoothstep(.04,.26,length(fract(cell)-.5)))*step(.967,seed);
-    sky+=star*(1.-moon)*(1.-day)*(1.-cloud)*(1.-veil)*smoothstep(.0,.18,elevation)*.70;
+    float magnitude=fract(seed*147.32);
+    vec3 tint=mix(vec3(.76,.85,1.),vec3(1.,.88,.72),fract(seed*382.49));
+    sky+=tint*(.20+.80*magnitude*magnitude)*star*(1.-moon)*(1.-day)*(1.-cloud)*(1.-veil)*smoothstep(.0,.18,elevation)*.70;
     }
   }
   return sky;
@@ -185,12 +201,12 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     light.normalize();
     light.scaleToRef(-1, key.direction);
     key.diffuse.set(0.58 + 0.42 * day, 0.72 + 0.26 * day - 0.34 * dusk, 1 - 0.1 * day - 0.51 * dusk);
-    key.intensity = (0.37 + 0.72 * day) * (1 - 0.72 * storm);
+    key.intensity = (0.37 + 1.15 * day) * (1 - 0.75 * storm);
     // At dusk the sky light itself is warm: without it the shaded canvas reads cold white.
     hemi.diffuse.set(0.65 + 0.25 * day + 0.1 * dusk, 0.74 + 0.16 * day - 0.17 * dusk, 0.91 - 0.36 * dusk);
     hemi.groundColor.set(0.13 + 0.07 * dusk, 0.21 - 0.03 * dusk, 0.23 - 0.04 * dusk);
     // Under a storm deck the hull and canvas must sit in the gloom, not in daylight.
-    hemi.intensity = (0.22 + 0.38 * day) * (1 - 0.42 * storm) * (1 - 0.12 * dusk);
+    hemi.intensity = (0.22 + 0.58 * day) * (1 - 0.52 * storm) * (1 - 0.12 * dusk);
     scene.fogDensity = 1.53 / climate.weather.visibilityM;
     scene.fogColor.set(
       0.14 + 0.49 * day + 0.15 * dusk - 0.34 * storm * day,
@@ -213,6 +229,9 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     },
     get lightDirection() {
       return light;
+    },
+    get directDaylight() {
+      return optics.day * (1 - climate.weather.overcast);
     },
     get isDark() {
       return optics.day < 0.8 || climate.weather.overcast > 0.85;

@@ -1,5 +1,5 @@
 // lab-eval.sh body. Paused at 100 s, Medium, no HUD, furled sails and wildlife off.
-// Return lossless canvas images keyed by view so all nine can share one browser launch.
+// Return lossless canvas images keyed by view so all views can share one browser launch.
 const moduleUrl = performance.getEntriesByType('resource').find(e => e.name.includes('/@babylonjs_core_Engines_engine.js?')).name;
 const { Engine } = await import(moduleUrl);
 const scene = Engine.LastCreatedScene;
@@ -16,9 +16,28 @@ const shots = [
   ['torre-grigia', 2055, -1450, 55, .15, 16.3, 'calm'],
   ['beach-deck', -350, 670, 8, 0, 15, 'calm', [-347, 6, 672], [-336, 8, 780]],
   ['cliff-deck', 1220, -179, 2, 0, 16, 'calm', [1224, 7, -177], [1228, 23, -60]],
+  ['low-torre', 2055, -1450, 55, .15, 16.3, 'calm'],
+  ['high-velastra', 87, -19, 30, .19, 12, 'calm'],
+  ['sun-facing', 0, -2200, 0, .2, 18.3, 'calm', [0,8,-2200], [-100,22,-2239]],
+  ['moon-facing', 0, -2200, 0, .2, 23, 'calm', [0,8,-2200], [-86,18,-2264]],
+  ['ridge-on', -350, 670, 240, 0, 17.8, 'calm', [-350,20,670], [-765,20,511]],
+  ['ridge-off', -350, 670, 240, 0, 17.8, 'calm', [-350,20,670], [-765,20,511]],
 ];
 const images = {};
 for (const [id, x, z, headingDeg, zoom, hour, sea, eye, target] of shots) {
+  c.setQuality(id==='low-torre'?'low':id==='high-velastra'?'high':'medium');
+  if (id==='ridge-off') {
+    // Disable direct ridge occlusion only. The ambient contact, fog, sky and exposure stay matched.
+    for(const material of scene.materials) {
+      const plugin=material.pluginManager?.getPlugin('Island skylight');
+      if(!plugin) continue;
+      const bind=plugin.bindForSubMesh.bind(plugin);
+      plugin.bindForSubMesh=(buffer,...args)=>{
+        bind(buffer,...args);
+        buffer.updateFloat('landDirect',0);
+      };
+    }
+  }
   c.setEnvironment({ hour, sea });
   c.setPose({ x, z, headingDeg, speedKn: 0 });
   c.setZoom(zoom);

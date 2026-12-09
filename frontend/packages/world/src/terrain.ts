@@ -1,3 +1,5 @@
+import { ThinEngine } from '@babylonjs/core/Engines/thinEngine';
+import { oliveShade } from './groundShade';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -71,6 +73,17 @@ class TerrainPigment extends MaterialPluginBase {
     return {
       CUSTOM_FRAGMENT_DEFINITIONS:
         'uniform sampler2D coastPigment; uniform sampler2D coastBiome; uniform sampler2D coastShade; varying vec2 coastMapUV;',
+      CUSTOM_FRAGMENT_BEFORE_FOG: `
+        // A grazing film takes the colour of the sky and a tight highlight from the scene lights.
+        float grazing=1.-clamp(dot(viewDirectionW,normalW),0.,1.);
+        float film=wet*(.32+.68*sand);
+        #ifdef FOG
+        color.rgb+=film*(.025+.15*grazing*grazing)*vFogColor;
+        #endif
+        #ifdef SPECULARTERM
+        color.rgb+=film*specularBase*.23;
+        #endif
+      `,
       // Fully extinguished slopes would still cover the storm deck with opaque fog colour.
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
         #ifdef FOG
@@ -88,6 +101,7 @@ class TerrainPigment extends MaterialPluginBase {
         // A broad wash runs across tile boundaries. The shorter marks turn onto the cliff face.
         vec3 broad=texture2D(coastPigment,p.xz/317.+vec2(.31,.77)).rgb;
         vec4 ground=texture2D(coastPigment,p.xz/49.+.14*broad.gb);
+        float nearFace=1.-smoothstep(160.,690.,distance(vEyePosition.xyz,p));
         float bed=ground.r;
         float relief=0.;
         if(coastDetail>.5){
@@ -96,28 +110,29 @@ class TerrainPigment extends MaterialPluginBase {
           vec4 bx=texture2D(coastPigment,vec2(p.z*.88,bedding.y+bedding.x)/33.+drift);
           vec4 bz=texture2D(coastPigment,vec2(p.x*.91,bedding.y+bedding.x)/33.+drift);
           vec2 pigment=mix(bx.ra,bz.ra,abs(n.z)/max(.001,abs(n.x)+abs(n.z)));
-          bed=pigment.x;
-          relief=2.*pigment.y-1.;
+          bed=mix(.56+.20*(broad.g-.5),pigment.x,nearFace);
+          relief=(2.*pigment.y-1.)*nearFace;
         }
         float steep=1.-smoothstep(.59,.93,n.y);
         float strata=mix(ground.r,bed,.45+.55*steep);
-        float pockets=clamp(.65*sheet.a+.45*broad.g+.38*ground.g-.22*steep,0.,1.);
-        float soil=smoothstep(.35,.78,n.y+.36*(ground.g-.5)+.28*(broad.b-.5));
-        float cover=soil*smoothstep(1.7,11.,p.y)*smoothstep(.36,.78,pockets);
-        vec3 limestone=mix(vec3(.30,.292,.266),vec3(.84,.80,.69),smoothstep(.20,.80,strata));
-        // Ochre dissolved out of bedding collects in fissures; pale crowns stay cool.
-        limestone*=mix(vec3(.77,.65,.53),vec3(1.),smoothstep(.18,.57,bed+.18*(broad.r-.5)));
-        float leaf=clamp(.24*sheet.a+.38*broad.g+.43*ground.g+.10*ground.b,0.,1.);
-        vec3 herb=mix(vec3(.63,.54,.35),vec3(.22,.31,.16),smoothstep(.35,.76,leaf));
-        herb*=.72+.40*ground.b+.17*broad.g;
+        float pockets=sheet.a+.38*(broad.g-.5)+.28*(ground.g-.5)-.20*steep;
+        float soil=smoothstep(.66,.92,n.y+.16*(ground.g-.5)+.12*(broad.b-.5));
+        float cover=soil*smoothstep(1.7,11.,p.y)*smoothstep(.24,.73,pockets);
+        vec3 limestone=mix(vec3(.47,.413,.345),vec3(.86,.79,.66),smoothstep(.16,.84,strata));
+        limestone*=mix(vec3(.93,.88,.81),vec3(1.),smoothstep(.20,.58,bed));
+        // South-facing ground dries out first in this northern Mediterranean climate.
+        float dry=clamp(.24-.42*n.z+.4*(broad.r-.5),0.,1.);
+        float leaf=sheet.a+.33*(broad.g-.5)+.26*(ground.g-.5)+.13*(ground.b-.5)-dry;
+        vec3 herb=mix(vec3(.64,.54,.34),vec3(.31,.35,.21),smoothstep(.29,.83,leaf));
+        herb*=.97+.19*(ground.b-.5)+.12*(broad.g-.5);
         vec3 albedo=mix(limestone,herb,cover);
         float sand=sheet.b*smoothstep(.77,.98,n.y)*(1.-smoothstep(4.,24.,p.y));
         float shell=ground.b;
-        if(coastDetail>1.5){
+        if(coastDetail>1.5 || (coastDetail>.5 && p.y<5. && nearFace>.0)){
           shell=texture2D(coastPigment,vec2(p.x*.73+p.z*.68,p.z*.73-p.x*.68)/4.3).b;
         }
-        float wet=1.-smoothstep(.22,2.4,p.y+.54*(ground.g-.5)+.35*(broad.r-.5));
-        vec3 sandColor=mix(vec3(.69,.58,.42),vec3(.91,.83,.66),.57*ground.g+.43*shell);
+        float wet=1.-smoothstep(.48,2.55,p.y+.77*(ground.g-.5)+.35*(broad.r-.5));
+        vec3 sandColor=mix(vec3(.69,.58,.42),vec3(.91,.83,.66),clamp(.48+.65*(ground.g-.5)+.82*(shell-.5),0.,1.));
         albedo=mix(albedo,sandColor,sand);
         albedo*=mix(vec3(1.),mix(vec3(.39,.46,.47),vec3(.60,.61,.57),sand),wet);
         vec2 posts=vec2(textureSize(coastBiome,0));
@@ -128,7 +143,8 @@ class TerrainPigment extends MaterialPluginBase {
         // A prefiltered signed slope perturbs the local face along the projected bedding axis.
         vec3 uphill=mix(vec3(0.,0.,1.),vec3(.11,1.,-.16),steep);
         vec3 tangent=uphill-n*dot(uphill,n);
-        float pitch=mix(2.*ground.a-1.,relief,steep)*(.21+.50*steep)*(1.-.72*cover)*(1.-sand);
+        tangent*=inversesqrt(max(.00001,dot(tangent,tangent)));
+        float pitch=mix(2.*ground.a-1.,relief,steep)*(.21+.50*steep)*(1.-.18*cover)*(1.-.86*sand);
         normalW=normalize(n-tangent*pitch*step(.5,coastDetail));
       `,
     };
@@ -169,8 +185,9 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
     false,
     Texture.BILINEAR_SAMPLINGMODE,
   );
+  const contacts = oliveShade(f, canopy);
   const shade = RawTexture.CreateRTexture(
-    canopy,
+    contacts.pixels,
     f.width - 1,
     f.height - 1,
     scene,
@@ -199,6 +216,15 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
   });
   return {
     heights,
+    shadeOlives(trees: readonly { x: number; z: number; sx: number }[]) {
+      const patch = contacts.update(trees);
+      if (!patch) return;
+      const engine = scene.getEngine(),
+        texture = shade.getInternalTexture();
+      if (engine instanceof ThinEngine && texture) {
+        engine.updateTextureData(texture, patch.data, patch.x, patch.z, patch.w, patch.h);
+      } else shade.update(contacts.pixels);
+    },
     surface,
     material: mat,
     lods,

@@ -6,22 +6,25 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { HarbourLayout } from './harbourLayout';
+import { shadeFootprint } from './groundShade';
 import { InstanceBatch } from './batches';
 import { species, type ElevationField } from './field';
 
 import { LittoralPigment } from './propMaterial';
 import { patchSampler } from './patch';
-import { oliveGrove, oliveLod } from './groves';
+import {
+  closestOlives,
+  oliveCaps,
+  oliveGrove,
+  oliveLod,
+  oliveViewDistance,
+  type OliveView,
+  type OliveCandidate,
+} from './groves';
 
 const renderSpecies = [...species, 'olive'] as const;
 
-const limits = [
-  [36, 650],
-  [30, 260],
-  [90, 640],
-  [100, 480],
-  [28, 380],
-] as const;
+const limits = [[36, 650], [30, 260], [90, 640], [100, 480], oliveCaps] as const;
 interface Placement {
   type: number;
   x: number;
@@ -115,24 +118,19 @@ function groundShade(f: ElevationField, stands: Placement[][], layouts: readonly
   const sizeX = f.width - 1,
     sizeZ = f.height - 1;
   const pixels = new Uint8Array(sizeX * sizeZ);
-  const canopy = [7.8, 3.8, 4.1, 4.5, 4.8];
-  function stamp(px: number, pz: number, radius: number) {
-    const u = (px - f.bounds.minX) / f.spacing - 0.5,
-      v = (pz - f.bounds.minZ) / f.spacing - 0.5;
-    const r = radius / f.spacing + 0.7;
-    for (let z = Math.max(0, Math.floor(v - r)); z <= Math.min(sizeZ - 1, v + r); z++) {
-      for (let x = Math.max(0, Math.floor(u - r)); x <= Math.min(sizeX - 1, u + r); x++) {
-        const w = Math.max(0, 1 - ((x - u) ** 2 + (z - v) ** 2) / (r * r));
-        const k = z * sizeX + x;
-        pixels[k] = Math.max(pixels[k]!, Math.round(255 * w * w));
-      }
-    }
+  const canopy = [7.8, 3.8, 4.1, 4.5];
+  function stamp(px: number, pz: number, radius: number, opacity = 1) {
+    shadeFootprint(f, px, pz, radius, (k, value) => {
+      pixels[k] = Math.max(pixels[k]!, Math.round(value * opacity));
+    });
   }
-  for (const stand of stands) for (const p of stand) stamp(p.x, p.z, canopy[p.type]! * Math.max(p.sx, p.sz));
+  for (const stand of stands)
+    for (const p of stand) if (p.type < 4) stamp(p.x, p.z, canopy[p.type]! * Math.max(p.sx, p.sz));
   for (const { parts } of layouts)
     for (const p of parts) {
       if (p.kind.includes('house') || p.kind === 'warehouse' || p.kind === 'watchtower' || p.kind === 'chapel')
-        stamp(p.x, p.z, 8.5);
+        stamp(p.x, p.z, 16, 0.77);
+      else if (p.kind === 'terrace' && p.width > 5) stamp(p.x, p.z, p.width * 0.92, 0.63);
     }
   return pixels;
 }
@@ -183,7 +181,8 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
       const { x, z, scale, angle, rank } = tree;
       if (stand.some((p) => p.type < 2 && (p.x - x) ** 2 + (p.z - z) ** 2 < 45)) continue;
       stand.push({
-        type: 4,
+        // Some gaps in the cultivated stands retain low maquis.
+        type: rank < 0.19 ? 2 : 4,
         x,
         z,
         heights: samplers.map((sample) => sample(f, tile, x, z) - 0.2),
@@ -196,23 +195,25 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
       });
     }
   }
+  const olives: OliveCandidate<Placement>[] = [];
   return {
     batches,
     canopy,
     materials: [mat, rock],
     shade: groundShade(f, stands, layouts),
-    select(tile: number, x: number, z: number, detail: number, terrainLod: number) {
+    select(tile: number, x: number, z: number, detail: number, terrainLod: number, view: OliveView) {
       const stand = stands[tile]!;
       const near = detail * 230,
         far = detail * 2050;
       for (let i = 0; i < stand.length; i++) {
         const p = stand[i]!;
-        const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
         if (p.type === 4) {
+          const d2 = oliveViewDistance(p.x, p.z, view);
           const lod = oliveLod(d2, detail, p.rank);
-          if (lod >= 0) batches[4]![lod]!.add(p.x, p.heights[terrainLod]!, p.z, p.sx, p.sy, p.sz, p.cos, p.sin);
+          if (lod >= 0) olives.push({ tree: p, d2, lod, terrainLod });
           continue;
         }
+        const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
         if (d2 > far * far || p.rank > detail) continue;
         // Low shrubs disappear first. Thin the remaining distant grove before switching geometry.
         if (d2 > (800 * detail) ** 2 && p.rank > (p.type === 2 ? 0.1 : 0.49)) continue;
@@ -220,6 +221,18 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
         const batch = batches[p.type]![d2 < near * near ? 0 : 1]!;
         batch.add(p.x, p.heights[terrainLod]!, p.z, p.sx, p.sy, p.sz, p.cos, p.sin);
       }
+    },
+    finishOlives() {
+      const drawn = closestOlives(olives);
+      const shadeTrees: Placement[] = [];
+      for (const [lod, trees] of drawn.entries()) {
+        for (const { tree: p, terrainLod } of trees) {
+          batches[4]![lod]!.add(p.x, p.heights[terrainLod]!, p.z, p.sx, p.sy, p.sz, p.cos, p.sin);
+          shadeTrees.push(p);
+        }
+      }
+      olives.length = 0;
+      return shadeTrees;
     },
     dispose() {
       container.dispose();

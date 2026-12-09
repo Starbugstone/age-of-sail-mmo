@@ -59,13 +59,15 @@ export function createLandLight(scene: Scene, field: ElevationField, environment
       return {
         ubo: [
           { name: 'landMap', size: 4, type: 'vec4' },
+          { name: 'landDirect', size: 1, type: 'float' },
           { name: 'landKey', size: 4, type: 'vec4' },
         ],
-        vertex: 'uniform vec4 landMap,landKey;',
+        vertex: 'uniform vec4 landMap,landKey; uniform float landDirect;',
       };
     }
     override bindForSubMesh(buffer: UniformBuffer) {
       const dir = environment?.lightDirection;
+      buffer.updateFloat('landDirect', environment?.directDaylight ?? 1);
       buffer.setTexture('landHorizons', texture);
       buffer.updateFloat4(
         'landMap',
@@ -86,21 +88,18 @@ export function createLandLight(scene: Scene, field: ElevationField, environment
             vec4 ridge=texture2D(landHorizons,(worldPos.xz-landMap.xy)*landMap.zw);
             float across=clamp(abs(landKey.x)/max(.001,-landKey.z)*.39,0.,1.);
             float angle=mix(ridge.g,landKey.x>0.?ridge.r:ridge.b,across);
-            ridgeShade.x=smoothstep(-.075,.075,angle-max(.001,landKey.y))*smoothstep(.0,.08,angle);
+            ridgeShade.x=landDirect*smoothstep(-.075,.075,angle-max(.001,landKey.y))*smoothstep(.0,.08,angle);
             ridgeShade.y=dot(ridge,vec4(.25));
           }`,
         };
       return {
-        CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec2 ridgeShade;',
-        CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
-          baseColor.rgb*=mix(vec3(1.),vec3(.53,.63,.74),ridgeShade.x)*(1.-.22*ridgeShade.y);
+        // StandardMaterial routes point and directional lights through computeLighting.
+        // Its light data has w=1 for directional lights, 0 for points. Sky fill has its own function.
+        CUSTOM_FRAGMENT_DEFINITIONS: `
+          varying vec2 ridgeShade;
+          #define computeLighting(v,n,d,c,s,r,g) computeLighting(v,n,d,(c)*(1.-.62*(d).w*ridgeShade.x),s,r,g)
         `,
-        CUSTOM_FRAGMENT_BEFORE_FOG: `
-          #ifdef FOG
-          float marineAir=1.-exp(-.56*length(vFogDistance)*vFogInfos.w);
-          color.rgb=mix(color.rgb,vFogColor,marineAir);
-          #endif
-        `,
+        CUSTOM_FRAGMENT_BEFORE_LIGHTS: 'baseColor.rgb*=1.-.12*ridgeShade.y;',
       };
     }
   }

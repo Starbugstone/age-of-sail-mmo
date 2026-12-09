@@ -142,3 +142,24 @@ for (const { port, parts } of harbourLayouts(manifest.regionId, field)) {
     expect(conflicts(placed)).toEqual({});
   });
 }
+
+it('exports shaded masonry at grade and full pigment above the contact band at each house LOD', () => {
+  for (const mesh of gltf.meshes!.filter((m) => m.name?.startsWith('white-house-') || m.name === 'terrace-0')) {
+    const attr = mesh.primitives[0]!.attributes;
+    const colour = gltf.accessors![attr.COLOR_0!]!;
+    expect(colour.normalized).toBe(true);
+    expect(colour.componentType).toBe(5123);
+    const pos = accessor(attr.POSITION!, 12),
+      tint = accessor(attr.COLOR_0!, 8);
+    let darkFoot = false,
+      paleTop = false;
+    for (let i = 0; i < colour.count; i++) {
+      const y = file.readFloatLE(pos(i) + 4);
+      const red = file.readUInt16LE(tint(i)) / 65535;
+      darkFoot ||= y < 0 && red < 0.78;
+      paleTop ||= (mesh.name === 'terrace-0' ? y >= -0.01 : y >= 2.1) && red > 0.98;
+    }
+    expect(darkFoot, mesh.name).toBe(true);
+    expect(paleTop, mesh.name).toBe(true);
+  }
+});

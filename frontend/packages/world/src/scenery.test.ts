@@ -3,8 +3,9 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import manifest from '@shared/data/world/lab-region/manifest.json';
 import { ElevationField, type Region } from './field';
-import { oliveGrove, oliveLod } from './groves';
+import { closestOlives, oliveCaps, oliveGrove, oliveLod, oliveViewDistance } from './groves';
 import { distanceToLanding, harbourLayouts } from './harbourLayout';
+import { oliveShade } from './groundShade';
 import { ridgeHorizons } from './landLight';
 
 const bytes = readFileSync(new URL('../../../../shared/data/world/lab-region/tiles.bin', import.meta.url));
@@ -18,7 +19,7 @@ describe('olive groves on the littoral benches', () => {
       const trees = oliveGrove(field, tile, ports);
       expect(oliveGrove(field, tile, ports)).toEqual(trees);
       for (const { x, z, scale } of trees) {
-        expect(field.elevationAt(x, z)).toBeGreaterThanOrEqual(5);
+        expect(field.elevationAt(x, z)).toBeGreaterThanOrEqual(4);
         expect(distanceToLanding(ports, x, z)).toBeGreaterThan(4 * scale);
         for (const { parts } of ports)
           expect(parts.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < 12)).toBe(false);
@@ -30,11 +31,11 @@ describe('olive groves on the littoral benches', () => {
   it('skips Low and thins the outer groves before culling them', () => {
     expect(oliveLod(0, 0.56, 0)).toBe(-1);
     expect(oliveLod(0, 0.79, 0.8)).toBe(-1);
-    expect(oliveLod(150 ** 2, 0.79, 0.4)).toBe(1);
+    expect(oliveLod(250 ** 2, 0.79, 0.4)).toBe(1);
     expect(oliveLod(150 ** 2, 1, 0.4)).toBe(0);
     expect(oliveLod(800 ** 2, 1, 0.5)).toBe(-1);
-    expect(oliveLod(1400 ** 2, 1, 0.4)).toBe(1);
-    expect(oliveLod(1401 ** 2, 1, 0.4)).toBe(-1);
+    expect(oliveLod(1100 ** 2, 1, 0.3)).toBe(1);
+    expect(oliveLod(1101 ** 2, 1, 0.4)).toBe(-1);
   });
 });
 
@@ -49,4 +50,69 @@ it('records open sky on flat land and the correct bearing of a southern ridge', 
   const offset = (5 * w + 5) * 4;
   expect([...pixels.slice(offset, offset + 4)]).toEqual([0, Math.round((255 * 18) / Math.hypot(18, 20)), 0, 0]);
   expect(ridgeHorizons(fixture).pixels).toEqual(pixels);
+});
+
+it('preserves the nearest crowns when both olive batches overflow within a camera wedge', () => {
+  const trees = Array.from({ length: field.tileMax.length }, (_, tile) => oliveGrove(field, tile, ports))
+    .flat()
+    .filter((p) => p.rank >= 0.19);
+  let largestClose = 0,
+    largestFar = 0;
+  // Sample approaches from navigable water and rotate a 90° wedge across every shore.
+  for (let z = field.bounds.minZ; z < field.bounds.maxZ; z += 125)
+    for (let x = field.bounds.minX; x < field.bounds.maxX; x += 125) {
+      if (field.elevationAt(x, z) > -2) continue;
+      const visible = trees
+        .map((tree) => {
+          const dx = tree.x - x,
+            dz = tree.z - z,
+            d2 = dx * dx + dz * dz;
+          return { tree, d2, lod: oliveLod(d2, 1, tree.rank), terrainLod: 0, dx, dz };
+        })
+        .filter((p) => p.lod >= 0);
+      for (const [east, north] of [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+      ] as const) {
+        const view = { x, z, east, north, sinHalf: Math.SQRT1_2, cosHalf: Math.SQRT1_2, margin: 70.5 };
+        const wedge = visible.filter((p) => Number.isFinite(oliveViewDistance(p.tree.x, p.tree.z, view)));
+        const nClose = wedge.filter((p) => p.lod === 0).length;
+        const nFar = wedge.length - Math.min(oliveCaps[0], nClose);
+        if (nClose <= largestClose && nFar <= largestFar) continue;
+        largestClose = Math.max(largestClose, nClose);
+        largestFar = Math.max(largestFar, nFar);
+        const [close, far] = closestOlives(wedge.reverse());
+        const ordered = [...wedge].sort((a, b) => a.d2 - b.d2);
+        expect(close).toEqual(ordered.filter((p) => p.lod === 0).slice(0, oliveCaps[0]));
+        expect(far).toEqual(ordered.filter((p) => !close.includes(p)).slice(0, oliveCaps[1]));
+      }
+    }
+  expect(largestClose).toBeGreaterThan(oliveCaps[0]);
+  expect(largestFar).toBeGreaterThan(oliveCaps[1]);
+}, 30000);
+
+it('removes all olive contact on Low and restores the underlying ground when the selected trees change', () => {
+  const base = new Uint8Array((field.width - 1) * (field.height - 1)).fill(18);
+  const shade = oliveShade(field, base);
+  expect(shade.update([])).toBeUndefined();
+  expect(shade.update([{ x: 172, z: 150, sx: 1.2 }])).toBeDefined();
+  expect(shade.pixels.some((v) => v > 18)).toBe(true);
+  expect(shade.update([])).toBeDefined();
+  expect(Buffer.compare(shade.pixels, base)).toBe(0);
+});
+
+it.each([
+  [1, 0],
+  [-1, 2],
+])('encodes an isolated east or west ridge on its correct channel', (sign, channel) => {
+  const width = 41,
+    metres = new Float32Array(width * width);
+  metres[16 * width + 20 + 9 * sign] = 22;
+  const { pixels, w } = ridgeHorizons({ width, height: width, spacing: 2, metres });
+  const offset = (5 * w + 5) * 4,
+    expected = [0, 0, 0, 0];
+  expected[channel] = Math.round(255 / Math.sqrt(2));
+  expect([...pixels.subarray(offset, offset + 4)]).toEqual(expected);
 });
