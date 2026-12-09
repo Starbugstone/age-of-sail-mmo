@@ -4,7 +4,8 @@
 `frontend/lab-captures/sheets/wild-shore.png` and `close-coastal-approach.png`.
 **Relies on:** the shore elevation texture (`world.shore`, else `setFallbackShore`) sampled by
 `depthAt` in the water shader: `shallow = 1 − smoothstep(0.2, 14, depth)` lifts deep blue to
-turquoise; surf foam within ~2.4 m depth, moving with lab time.
+turquoise; surf foam in a collar 2–6 m deep (wider where the depth changes fast on screen), moving
+with lab time, drawn only within 400 m of the camera and fading from 80 m: judge it at close zoom.
 
 | Look for | Wrong when |
 | --- | --- |

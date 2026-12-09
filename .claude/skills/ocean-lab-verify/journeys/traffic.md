@@ -1,6 +1,6 @@
 # Journey: NPC traffic
 
-**Run:** `$S/run.sh journeys -g 'traffic'` (about 2–3 min: this journey plus `traffic contact` and
+**Run:** `$S/run.sh journeys -g 'traffic'` (this journey, `reduced motion: NPC traffic sails…`, and `traffic contact` and
 `traffic uses` in `journeys.spec.ts`, see [hull contact](hull-contact.md)).
 **Relies on:** `TrafficFleet` (`apps/ocean-lab/src/traffic.ts`): seeded routes (seed 1805) of 4
 legs around the spawn, every leg in water deeper than 12 m; 4 vessels (2 traders, 2 lateen

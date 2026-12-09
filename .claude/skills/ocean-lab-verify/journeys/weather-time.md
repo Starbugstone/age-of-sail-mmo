@@ -1,6 +1,6 @@
 # Journey: weather and time of day
 
-**Run:** `$S/run.sh journeys -g weather` (about 20–40 s).
+**Run:** `$S/run.sh journeys -g 'weather and time'` (a bare `-g weather` also runs the [weather transition](weather-transition.md) journey).
 **Calibration (2026-12-07):** with `@aos/ocean` ignoring the hour, "night is darker than noon"
 failed (night luminance 228 vs noon 228). Passes on the fixed code.
 

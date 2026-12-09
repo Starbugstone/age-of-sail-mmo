@@ -1,6 +1,6 @@
 # Journey: reduced motion
 
-**Run:** `$S/run.sh journeys -g 'reduced motion'` (about 1–2 min; three tests in two specs) and
+**Run:** `$S/run.sh journeys -g 'reduced motion'` (four tests in two specs, including the crew resting under reduced motion) and
 `npm run check` (step 6).
 **Calibration (2026-12-07):** with the URL override ignored, "URL overrides the OS preference"
 failed. Passes on the fixed code.
@@ -23,9 +23,9 @@ failed. Passes on the fixed code.
 Run `$S/run.sh journeys -g 'first voyage wind lines'` to check that Help re-enables the wind trails
 as "Wind lines · static" when reduced motion is on and as "animated" when it is off, and that the
 dismissal survives a reload. `$S/webgl-probe.sh windAssist` (`packages/ocean/tests/windAssist.js`)
-reads the submitted trail draw: under reduced motion `trailStatic` is 1, there are fewer trails, and
-the draw (anchors, phase and count) is identical after `step(1)` with a ×1.15 gust; the still
-trails change 100–15 000 water pixels of the paused frame. `$S/captures.sh -g 'far-zoom wind lines'`
+reads the submitted trail draw: under reduced motion `trailStatic` is 1 with at most 4 instances,
+and after `step(1)` with a ×1.15 gust at least two trails are retained with identical anchors and
+phase; the still trails change between 60 and 4 000 pixels of the whole frame. `$S/captures.sh -g 'far-zoom wind lines'`
 compares trails on and off at far, medium and close zoom (animated mode). Judge the contrast
 against the sea by eye on those stills.
 

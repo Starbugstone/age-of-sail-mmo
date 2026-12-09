@@ -1,6 +1,7 @@
 # Journey: waypoints and routes from the sea, minimap and chart
 
-**Run:** `$S/run.sh journeys -g waypoints` (about 15 s).
+**Run:** `$S/run.sh journeys -g 'waypoints:|chart: pan'` (four tests; minutes under load), and
+`$S/run.sh journeys journeys-routes` for planned routes.
 **Calibration (2026-12-07):** with x and z swapped in the HUD pick handler, the minimap check failed
 (waypoint 1791 m off). Passes on the fixed code.
 
@@ -11,7 +12,7 @@
 | 3 | Press `M` | dialog "Nautical chart"; player colour and Sorella Grigia land fill at their chart positions at device pixel ratio 2 |
 | 4 | Real click on the chart at an open-water point 1000 m off the bow (found with `elevationAt`) | waypoint within 2 chart pixels; screenshot `chart-waypoint.png` |
 | 5 | `M` closes; full sail, `step(45)` | autopilot active, distance down by more than 150 m |
-| 6 | Click projected water east of the ship, then the ship and the island with water behind it | open water picks within 15 m; the ship and island show a notice and preserve the waypoint; the notice clears after six seconds |
+| 6 | Click projected water east of the ship, then the ship and the island with water behind it; Shift-click water, then a plain click | open water picks within 15 m; the ship and island show "Choose open water clear of land and ships." and preserve the waypoint; the notice clears after six seconds; Shift-click appends a route stop and a plain click replaces the route |
 
 The test uses the minimap view in `LabHud.vue` and the full chart view in `ChartPanel.vue`. Run `journeys -g "chart: pan"` for keyboard picks after zoom, Find ship and Fit region, and for pointer release without a click.
 
@@ -23,7 +24,7 @@ projects the real region through eight zoom levels and checks that panning only 
 **Load-sensitive journeys: rerun on a quiet host before calling a failure a regression.** These
 two run in real time and poll pixels or DOM boxes, so heavy parallel SwiftShader load times them out:
 
-- `waypoints: click open water in 3D…` (`journeys.spec.ts:436` at 5558233, the camera-orbit check
+- `waypoints: click open water in 3D…` (`journeys.spec.ts:477` at 6d6e34b, the camera-orbit check
   that the badge moves more than 40 px): timed out under parallel load; one pixel read took 133 s
   (coordinator, 2026-12-08). Here it failed three times earlier, at `world-waypoint` still
   hidden after the 5 s `toBeVisible`: on 005eba6 at load average 50–62, and on b90f010 at load 35
@@ -32,7 +33,7 @@ two run in real time and poll pixels or DOM boxes, so heavy parallel SwiftShader
   second frame, 2.8 s after `setWaypoint`, with one frame taking 1.9 s:
   `VIEWPORT=1280x720 $S/lab-eval.sh 'paused=1&quality=medium&zoom=0.72&heading=0&orbit=0&hour=18.5'`
   with `c.setWaypoint({x: p.x + 30, z: p.z + 290})`, then `hidden` after each `nextFrames(1)`.
-- `HiDPI chart › waypoints: click the minimap and the chart…` (`journeys.spec.ts:224`): failed
+- `HiDPI chart › waypoints: click the minimap and the chart…` (`journeys.spec.ts:334` at 6d6e34b): failed
   "player marker on the chart" (25 s poll) twice in full suites at load 50–62. The same frame read
   with `DPR=2 $S/lab-eval.sh` found `#173E59` exactly at the tested pixel, so the marker is drawn.
   Run with only five other tests on b90f010 at load 35, it passed (3.5 min).
@@ -64,3 +65,17 @@ To capture four stops at 1280×720 and 390×844, use `lab-eval.sh` with
 The fourth leg crosses shoal water. For a stepped turn, use `media.sh` with full sail, heading 90°,
 wind from 210° at 18 kn and stops `(550,-1470),(1050,-1050),(1580,-1300)`. Step 52.2 seconds in
 setup, then capture 105 frames at 30 fps as the ship rounds Stop 2.
+
+## Pinch and wheel zoom
+
+Merged 2026-12-09 (79393d5). Run `$S/run.sh journeys journeys-pinch` (4 tests; synthetic touch
+pointers on a phone viewport) and `$S/unit.sh pointerGesture chart.test cameraRig`.
+
+| Test | Expected |
+| --- | --- |
+| `sea: pinch out and in…` | pinching out halves `camera().radiusM` and pinching in restores it; `zoom` and `orbitDeg` unchanged, `visualViewport.scale` unchanged (no page zoom), no waypoint picked; a one-finger drag still orbits and keeps the waypoint |
+| `chart: pinch scales and pans…`, `minimap: …` | the map scales by the pinch factor about the moving midpoint and pans with it; no waypoint picked |
+| `chart: desktop ctrl+wheel zooms about the cursor` | the world point under the cursor stays put while the chart scales |
+
+Gestures live in `packages/ui/src/pointerGesture.ts` (shared by `ChartCanvas.vue`) and
+`apps/ocean-lab/src/waterInput.ts` (the sea view, which also owns click and Shift-click picks).
