@@ -73,9 +73,21 @@ Seven hands and a captain sail the brig, three hands and a tiller master sail th
 
 `crewStations` in each ship sidecar gives the watch's positions, bearings and deck slopes in ship space. The exporter samples the same crowned planks used by the hull mesh. The capstan has a fitted deck patch beneath the sweep of the handspike. The placement tests sample the actual deck triangles beneath both shoes, including 24 positions around the capstan on every crew-visible hull level. They check mast and furniture clearance.
 
-The renderer draws the sailors as one thin-instance batch and the skipper and helm as a second. Individual phases drive the vertex poses. Sail changes and a newly ordered tack start four seconds of hauling on the fixed simulation clock. The accepted rudder turns the wheel or tiller under the skipper's hands. During weighing, the hands walk the handspike through one revolution over the shared anchor countdown. Reduced motion holds the watch in its resting posture. The fabric uses deck PBR lights and fog, a nonmetallic surface at 0.96 roughness and zero emission. A below-horizon directional light fades out on the figures while the ship's lanterns retain their light.
+The renderer draws the sailors as one thin-instance batch and the skipper and helm as a second. Individual phases drive the vertex poses. Sail changes and a newly ordered tack start four seconds of hauling on the fixed simulation clock. The accepted rudder turns the wheel or tiller under the skipper's hands. During weighing, the hands walk the handspike through one revolution over the shared anchor countdown. Reduced motion settles the sail and capstan watch and slows the rowers. The fabric uses deck PBR lights and fog, a nonmetallic surface at 0.96 roughness and zero emission. A below-horizon directional light fades out on the figures while the ship's lanterns retain their light.
 
 Medium and High show full figures inside 76 m and simplified figures from 76 to 135 m. NPC crews appear only inside 60 m on these presets. Low omits the crew at every distance. A full hand uses 782 triangles and a simplified hand uses 344. Including the wheel, the skipper uses 1,040 and 576 triangles respectively. The tiller master uses 856 and 456.
+
+### Working sweeps
+
+The player’s sweeps are original procedural timber meshes with tapered grips, leather at the locks and widened blades. Two pairs serve the brig and trader, one pair serves the coaster. The rail watch and relief hands face aft at paired stations on the crowned deck. Each rigid sweep pivots at the gunwale. Its tip follows the sampled water and its inboard grip drives the rower’s arms. Reduced motion lengthens the stroke from 2.37 to 5.03 seconds and reduces its arc. The whole bank of sweeps uses one instanced draw inside 180 m. The existing crew distance limits still apply.
+
+Whole-scene WebGL draws at Velastra, 960 × 540, paused, furled brig at (125, 30) heading 219°, orbit 120°, zoom 0.04, 15:00, wildlife off. After shader warmup, each preset was measured with the sweeps shipped, working and shipped again, at the same clock and pose.
+
+| Preset | Shipped | Working | Shipped again |
+| --- | ---: | ---: | ---: |
+| Low | 17 | 18 | 17 |
+| Medium | 24 | 25 | 24 |
+| High | 24 | 25 | 24 |
 
 ### Measured close-chase cost
 

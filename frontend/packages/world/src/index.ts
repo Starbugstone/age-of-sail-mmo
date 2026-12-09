@@ -3,7 +3,7 @@ import type { EnvironmentSystem, QualityPreset, WorldSystem } from '@aos/contrac
 import { createHorizon } from './horizon';
 import { loadRegion } from './region';
 import { createScatter } from './scatter';
-import { harbourLayouts, harbourObstruction } from './harbourLayout';
+import { distanceToLanding, harbourLayouts, harbourObstruction } from './harbourLayout';
 import { createHarbours } from './harbours';
 import { createTerrain } from './terrain';
 
@@ -41,6 +41,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     query: {
       bounds: field.bounds,
       elevationAt: (x, z) => field.elevationAt(x, z),
+      distanceToLanding: (x, z) => distanceToLanding(layouts, x, z),
       obstructionAt: (x, z) => harbourObstruction(layouts, x, z),
     },
     chart,

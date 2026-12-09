@@ -51,7 +51,7 @@ export class CrewMaterial extends MaterialPluginBase {
           positionUpdated.xz = crewRotate(angle) * positionUpdated.xz;
           normalUpdated.xz = crewRotate(angle) * normalUpdated.xz;
         } else if (joint == 3 || joint == 9) {
-          float lifted = position.x < 0. ? min(crewPose.y, 0.09) : crewPose.y;
+          float lifted = position.x < 0. && crewLivery.z >= 0. ? min(crewPose.y, 0.09) : crewPose.y;
           positionUpdated.yz += w * vec2(lifted, crewPose.x);
           if (joint == 9 && crewLivery.z < 0.5) positionUpdated = vec3(0.);
         } else if (joint == 4 || joint == 5) {

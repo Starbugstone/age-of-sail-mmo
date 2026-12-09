@@ -35,6 +35,7 @@ export interface LabInspection {
   readonly weather: WeatherState & { readonly windFromDeg: number; readonly windKn: number };
   /** Rendered (cosmetic) attitude of the player ship from the buoyancy solver. */
   readonly ship: ShipVisualInspection & {
+    readonly rowing: boolean;
     readonly anchorVisual: BowerState;
     readonly anchor: ShipAnchor['phase'] | null;
     readonly route: RouteSnapshot | null;

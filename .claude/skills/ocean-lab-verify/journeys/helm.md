@@ -26,3 +26,9 @@ judged by the maintainer in a real browser, not here.
 Run `$S/run.sh journeys -g 'drop anchor at Cala'`. At the default 80 m spawn, click **Anchor**. Expect “Too deep to anchor (80 m)” with full sail still set. Move the brig to (0, −180), heading 090° at 8 kn in a 25 kn northerly. Set a waypoint, then press **X**. The pilot clears, sails furl and the tracker shows “Dropping anchor”.
 
 Step 120 seconds. Check zero sailing speed, a heading into the wind, a clear keel and a maximum distance of 60 m from the drop point. The button is pressed and the tracker reads “Anchored”. Click the button to weigh. Raising sail during “Weighing anchor” has no effect. After four seconds, set a westerly wind and raise sail to verify that the ship departs. For scripted checks, `control.setAnchor(true|false)` gives the same order. `control.inspect().ship.anchor` and `__aosLab.ship.anchor` report `setting`, `holding`, `weighing` or `null`.
+
+## Sweeps and port departures
+
+Run `$S/run.sh journeys journeys-harbours`. The two-port journey checks the refusal to drop anchor beside the pier, a two-minute ride at the chart mark through a wind shift, docking alongside and casting off. Click **Row** or press **O**. The compass reads “Under oars”. The brig pulls ahead with furled sails and answers starboard helm. Press **O** again to ship the sweeps and make sail. The level order is `control.row(true|false)` and the current order is `control.inspect().ship.rowing`.
+
+Run `$S/unit.sh sweeps harbourLayout model.test` for the working blade heights, the berth and full swing envelope of each hull, and sweep speed and steering. Run `node ../tools/sailing/check-parity.mjs` from `frontend/` for the PHP replay.

@@ -11,7 +11,13 @@ import {
 import { anchorRadiusM } from './anchor';
 
 const probes = new WeakMap<HullDefinition, readonly Vec2[]>();
-export function shallowest(world: WorldQuery, hull: HullDefinition, pos: Vec2, heading: number) {
+export function shallowest(
+  world: WorldQuery,
+  hull: HullDefinition,
+  pos: Vec2,
+  heading: number,
+  includeFixtures = true,
+) {
   let points = probes.get(hull);
   if (!points) {
     points = hullFootprint(hull);
@@ -25,7 +31,7 @@ export function shallowest(world: WorldQuery, hull: HullDefinition, pos: Vec2, h
   for (const p of points) {
     const px = pos.x + p.x * c + p.z * s,
       pz = pos.z + p.z * c - p.x * s;
-    const e = bedAt(world, px, pz);
+    const e = includeFixtures ? bedAt(world, px, pz) : world.elevationAt(px, pz);
     if (e > elevation) {
       elevation = e;
       x = px;
@@ -92,6 +98,32 @@ export function terrainContact(
       clearanceM: clearance,
       squatM: squat,
       scraping: grounded || clearance < SCRAPE_CLEARANCE_M,
+    };
+  }
+  // A swinging stern can touch a pier while there is still water ahead of the bow.
+  // Try the translation and pivot separately. Keep the seabed clearance and grounding semantics.
+  if ((world.obstructionAt?.(bed.x, bed.z) ?? -Infinity) > world.elevationAt(bed.x, bed.z)) {
+    const old = previous.headingRad;
+    const travel = Math.min(next.speedMs * dt, Math.hypot(next.pos.x - previous.pos.x, next.pos.z - previous.pos.z));
+    const straight = { x: previous.pos.x + Math.sin(old) * travel, z: previous.pos.z + Math.cos(old) * travel };
+    const canAdvance = travel > 0 && shallowest(world, hull, straight, old).depth >= draft;
+    const canPivot = shallowest(world, hull, previous.pos, next.headingRad).depth >= draft;
+    const pos = canAdvance ? straight : previous.pos;
+    const headingRad = !canAdvance && canPivot ? next.headingRad : old;
+    const speedMs = canAdvance ? next.speedMs : 0;
+    const bottom = shallowest(world, hull, pos, headingRad, false).depth;
+    const squatM = squatAt(speedMs, bottom, draft);
+    const clearanceM = bottom - draft - squatM;
+    return {
+      ...next,
+      pos,
+      headingRad,
+      speedMs,
+      yawRateRadS: headingRad === old ? 0 : next.yawRateRadS,
+      scraping: true,
+      grounded: clearanceM <= 0,
+      clearanceM,
+      squatM,
     };
   }
   // Keep the deepest available pose when loading in place has already put the keel on the bottom.
@@ -201,6 +233,7 @@ export function resolvePair(
   if (penetration <= 1e-8 || !Number.isFinite(penetration)) return null;
   const distance = penetration + 0.00001;
   function movable(v: ContactHull, sign: number, amount: number) {
+    if (v.state.mooredAt) return null;
     const pos = { x: v.state.pos.x + sign * amount * nx, z: v.state.pos.z + sign * amount * nz };
     const anchor = v.state.anchor;
     if (anchor && Math.hypot(pos.x - anchor.point.x, pos.z - anchor.point.z) > anchorRadiusM(v.hull)) return null;
@@ -211,6 +244,7 @@ export function resolvePair(
   if (!pa) pb = movable(b, 1, distance) ?? pb;
   if (!pb) pa = movable(a, -1, distance) ?? pa;
   function response(v: ContactHull, pos: Vec2 | null, sign: number) {
+    if (v.state.mooredAt) return v.state;
     const closing = Math.max(0, sign * (Math.sin(v.state.headingRad) * nx + Math.cos(v.state.headingRad) * nz));
     const speed = v.state.speedMs * (1 - closing) * 0.92;
     const depth = shallowest(world, v.hull, pos ?? v.state.pos, v.state.headingRad).depth;

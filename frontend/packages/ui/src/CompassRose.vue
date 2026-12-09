@@ -4,6 +4,8 @@ import { beaufort, compassPoint } from '@aos/contracts';
 import { bearingLabel, noGoSectorPath, pointOfSail, svgBearingRotation, windToBearing } from './navigation';
 
 const props = defineProps<{
+  moored?: boolean;
+  rowing?: boolean;
   inIrons?: boolean;
   /** Riding at anchor: the point of sail means nothing, so the line says so instead. */
   atAnchor?: boolean;
@@ -24,11 +26,15 @@ const sector = computed(() => noGoSectorPath(props.windFromRad, props.noGoHalfAn
 const headingLabel = computed(() => bearingLabel(props.headingRad));
 const windLabel = computed(() => `Wind ${compassPoint(props.windFromRad)} · Force ${beaufort(props.windSpeedMs)}`);
 const sailPoint = computed(() =>
-  props.atAnchor
-    ? 'At anchor'
-    : props.inIrons
-      ? 'In irons'
-      : pointOfSail(props.headingRad, props.windFromRad, props.noGoHalfAngleRad),
+  props.moored
+    ? 'Moored'
+    : props.rowing
+      ? 'Under oars'
+      : props.atAnchor
+        ? 'At anchor'
+        : props.inIrons
+          ? 'In irons'
+          : pointOfSail(props.headingRad, props.windFromRad, props.noGoHalfAngleRad),
 );
 </script>
 

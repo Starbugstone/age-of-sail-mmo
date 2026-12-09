@@ -39,6 +39,28 @@ export class LocalShipSimulator implements ShipMotionSource {
     this.alpha = this.accumulator / FIXED_STEP_SEC;
   }
 
+  moor(id: string, berth: { x: number; z: number; headingDeg: number }): void {
+    this.reset({
+      mooredAt: id,
+      pos: { x: berth.x, z: berth.z },
+      headingRad: (berth.headingDeg * Math.PI) / 180,
+      speedMs: 0,
+      yawRateRadS: 0,
+      grounded: false,
+      sails: 'furled',
+      sailFill: 0,
+      rowing: false,
+    });
+  }
+
+  castOff(): void {
+    if (this.curr.mooredAt) this.reset({ ...this.curr, mooredAt: undefined });
+  }
+
+  setRowing(on: boolean): void {
+    this.curr = { ...this.curr, rowing: on && !this.curr.anchor && !this.curr.mooredAt };
+  }
+
   setAnchor(down: boolean, hull: HullDefinition, world: WorldQuery) {
     const order = orderAnchor(this.curr, hull, world, down);
     this.curr = order.state;

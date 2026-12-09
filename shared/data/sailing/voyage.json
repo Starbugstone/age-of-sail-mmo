@@ -2,5 +2,6 @@
   "groundScale": 4.3,
   "hardTurnScale": 1.35,
   "furledCoastFactor": 0.4,
-  "ironsRecoverySec": 22
+  "ironsRecoverySec": 22,
+  "rowingHelmFloor": 0.34
 }

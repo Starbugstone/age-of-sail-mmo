@@ -90,6 +90,7 @@ export function stepShip(
   cond: SailingConditions,
   dtSec: number,
 ): ShipMotionState {
+  if (state.mooredAt) return state;
   const { hull, wind } = cond;
   const load = clamp(cond.loadFraction, 0, 1);
   if (state.anchor) {
@@ -106,7 +107,9 @@ export function stepShip(
   const depth = cond.world ? shallowest(cond.world, hull, state.pos, state.headingRad).depth : Infinity;
   const clearance = depth - draft - squatAt(state.speedMs, depth, draft);
   const shoalFactor = 0.32 + 0.68 * clamp(clearance / (2 * draft), 0, 1);
-  const target = shoalFactor * passageTarget(cond, input.sails, polar);
+  const rowing = input.rowing ?? state.rowing ?? false;
+  const sweepTarget = rowing ? hull.rowingSpeedMs / Math.pow(massRatio, 0.22) : 0;
+  const target = shoalFactor * Math.max(sweepTarget, passageTarget(cond, input.sails, polar));
   const coast = hull.coastTimeSec * (input.sails === 'furled' ? voyage.furledCoastFactor : 1);
   const response = target < state.speedMs ? coast : hull.accelTimeSec;
   const tau = response * (1 + 0.65 * (massRatio - 1));
@@ -119,8 +122,9 @@ export function stepShip(
   // Rudder authority grows with speed; a little steerage way remains when nearly stopped.
   const edge = polarNoGoHalfAngle(hull.polar);
   const touching = state.grounded || state.scraping;
-  const recovery = touching ? 0 : smoothWeight((edge - twa) / (Math.PI / 180)) * smoothWeight(1 - speed / 0.8);
-  const floor = touching ? 0.32 : 0.04 + 0.18 * recovery;
+  const recovery =
+    touching || rowing ? 0 : smoothWeight((edge - twa) / (Math.PI / 180)) * smoothWeight(1 - speed / 0.8);
+  const floor = rowing ? voyage.rowingHelmFloor : touching ? 0.32 : 0.04 + 0.18 * recovery;
   const authority = clamp(floor + speed / (0.49 * hull.maxSpeedMs), 0, 1);
   // Hulls have different sectors and cruising yaw rates. Calibrate stalled turning by
   // sector width, so even the trader can bear away on a laden helm without adding drive.
@@ -140,6 +144,7 @@ export function stepShip(
   const next = { x: state.pos.x + dir.x * travel, z: state.pos.z + dir.z * travel };
 
   const motion = {
+    rowing,
     pos: next,
     headingRad: heading,
     speedMs: speed,

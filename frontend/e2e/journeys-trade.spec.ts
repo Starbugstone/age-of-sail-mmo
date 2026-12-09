@@ -136,9 +136,10 @@ test('trade: sail into Torre Grigia, anchor, dock and sell for the expected inte
   // Sail in from the west on the authority's own simulation, then anchor inside the docking radius.
   await lab(page, 'setPose', { x: 1750, z: -1395, headingDeg: 90, speedKn: 6 });
   await lab(page, 'setHelm', { sails: 'reefed' });
+  const mark = (await lab(page, 'region')).places.find((p) => p.id === 'torre-grigia')!.pos;
   for (let i = 0; i < 60; i++) {
     const p = await lab(page, 'step', 1);
-    if (Math.hypot(p.x - 2110, p.z + 1395) < 90) break;
+    if (Math.hypot(p.x - mark.x, p.z - mark.z) < 10) break;
   }
   expect((await economy(page)).docked).toBeNull(); // sailing out of Velastra's radius undocked the ship
   await lab(page, 'setHelm', { sails: 'furled' });
@@ -270,13 +271,16 @@ test('fishing: nets foul when the ship gets under way', async ({ page }) => {
 });
 
 test('save: a reload keeps purse, hold and dock; Reset lab save starts afresh', async ({ page }) => {
-  await openLab(page, { paused: 1, hour: 11, x: 125, z: 43, heading: 90 });
+  await openLab(page, { paused: 1, quality: 'low', hour: 11, x: 125, z: 43, heading: 90 });
   await lab(page, 'dock');
   await lab(page, 'trade', { side: 'buy', commodityId: 'salted-fish', quantity: 40 });
   const saved = await economy(page);
-  await page.reload();
+  // A saved mooring supplies the pose even when reloading at the default ocean spawn.
+  await page.evaluate(() => history.replaceState(null, '', '?paused=1&quality=low'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => (window as never as { __aosLab?: { ready?: boolean } }).__aosLab?.ready === true);
   const restored = await economy(page);
+  expect(await lab(page, 'pose')).toMatchObject({ ...VELASTRA_BERTH, speedKn: 0, grounded: false });
   expect(restored.wallet).toEqual(saved.wallet);
   expect(restored.hold).toEqual(saved.hold);
   expect(restored.docked).toEqual({ settlementId: 'velastra', name: 'Velastra' });
@@ -288,7 +292,7 @@ test('save: a reload keeps purse, hold and dock; Reset lab save starts afresh', 
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('hud-wallet')).toHaveText('Purse 300.00 silver');
   expect(await lab(page, 'hold')).toMatchObject({ usedKg: 0, items: [] });
-  await page.reload();
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => (window as never as { __aosLab?: { ready?: boolean } }).__aosLab?.ready === true);
   expect((await economy(page)).wallet.minor).toBe(30000);
 });

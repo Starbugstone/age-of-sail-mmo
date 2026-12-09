@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { bedAt } from '@aos/contracts';
+import { bedAt, hullFootprint, type HullDefinition, type Vec2 } from '@aos/contracts';
 import hull from '@shared/data/ships/hero-merchant.json';
 import manifest from '@shared/data/world/lab-region/manifest.json';
 import { ElevationField, type Region } from './field';
-import { harbourLayouts, harbourObstruction, portPlaces } from './harbourLayout';
+import coaster from '@shared/data/ships/lateen-coaster.json';
+import trader from '@shared/data/ships/three-mast-trader.json';
+import gear from '@shared/data/sailing/anchor.json';
+import { distanceToLanding, harbourLayouts, harbourObstruction, portPlaces } from './harbourLayout';
 
 const bytes = readFileSync(new URL('../../../../shared/data/world/lab-region/tiles.bin', import.meta.url));
 const field = new ElevationField(manifest as Region, Uint8Array.from(gunzipSync(bytes)).buffer);
@@ -16,11 +19,52 @@ const world = {
   obstructionAt: (x: number, z: number) => harbourObstruction(harbours, x, z),
 };
 
+function footprintDepth(hull: HullDefinition, pos: Vec2, angle: number) {
+  return Math.min(
+    ...hullFootprint(hull).map(
+      (p) =>
+        -bedAt(
+          world,
+          pos.x + p.x * Math.cos(angle) + p.z * Math.sin(angle),
+          pos.z - p.x * Math.sin(angle) + p.z * Math.cos(angle),
+        ),
+    ),
+  );
+}
+
 describe.each(harbours)('$port.name landing', ({ port, dx, dz, parts }) => {
   const position = (side: number, inland: number) => ({
-    x: port.harbour.x + dz * side + dx * inland,
-    z: port.harbour.z - dx * side + dz * inland,
+    x: port.berth.x + dz * side + dx * inland,
+    z: port.berth.z - dx * side + dz * inland,
   });
+  it.each([hull, coaster, trader])(
+    'keeps the entire $name swing envelope off structures and the loaded hull afloat alongside',
+    (vessel) => {
+      // Drop from any heading (half a length to the bow), swing anywhere on the cable,
+      // and allow the hull another half length beyond the bounded centre.
+      expect(distanceToLanding(harbours, port.harbour.x, port.harbour.z)).toBeGreaterThan(
+        (gear.swingLengths + 1) * vessel.lengthM,
+      );
+      for (let deg = 0; deg < 360; deg++) {
+        const a = (deg * Math.PI) / 180;
+        const bow = {
+          x: port.harbour.x + (vessel.lengthM / 2) * Math.sin(a),
+          z: port.harbour.z + (vessel.lengthM / 2) * Math.cos(a),
+        };
+        expect(-field.elevationAt(bow.x, bow.z)).toBeLessThanOrEqual(gear.maxDepthM);
+        const riding = { x: bow.x - vessel.lengthM * Math.sin(a), z: bow.z - vessel.lengthM * Math.cos(a) };
+        expect(footprintDepth(vessel, riding, a)).toBeGreaterThan(vessel.draftLoadedM);
+      }
+      const a = (port.berth.headingDeg * Math.PI) / 180;
+      expect(footprintDepth(vessel, port.berth, a)).toBeGreaterThan(vessel.draftLoadedM);
+      // The entire keel line, expanded by the beam, has a fender gap on both sides.
+      for (let m = -vessel.lengthM / 2; m <= vessel.lengthM / 2; m += 0.25) {
+        expect(
+          distanceToLanding(harbours, port.berth.x + m * Math.sin(a), port.berth.z + m * Math.cos(a)),
+        ).toBeGreaterThan(vessel.beamM / 2 + 0.2);
+      }
+    },
+  );
   it('keeps the paving above the bank across each tread', () => {
     const treads = parts.filter((p) => p.kind === 'terrace' && p.width === 2.17);
     expect(treads.length).toBeGreaterThan(0);
@@ -41,10 +85,10 @@ describe.each(harbours)('$port.name landing', ({ port, dx, dz, parts }) => {
   it('places the chart mark in the turning basin and keeps the fender line beside the deep-water jetty', () => {
     expect(portPlaces(manifest.regionId).find((p) => p.id === port.id)?.pos).toEqual(port.harbour);
     for (let side = -75; side <= 0; side++) {
-      const along = position(side, 13);
+      const along = position(side, 0);
       expect(bedAt(world, along.x, along.z)).toBeLessThan(-hull.draftLoadedM - 1);
     }
-    const quay = position(0, 21);
+    const quay = position(0, 8);
     expect(world.elevationAt(quay.x, quay.z)).toBeLessThan(-hull.draftLoadedM);
     expect(bedAt(world, quay.x, quay.z)).toBeGreaterThan(0);
   });

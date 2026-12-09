@@ -1,22 +1,34 @@
 // Replay the same helm orders with the workspace TypeScript and the offline PHP reference.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadSchedule } from '../wildlife/load-schedule.mjs';
 
-const { HULLS, FIXED_STEP_SEC, orderAnchor, stepShip } = await loadSchedule('/packages/sailing-model/src/index.ts');
+const { HULLS, FIXED_STEP_SEC, LocalShipSimulator, orderAnchor, stepShip } = await loadSchedule('/packages/sailing-model/src/index.ts');
+const { settlements } = JSON.parse(readFileSync(new URL('../../shared/data/economy/settlements.json', import.meta.url), 'utf8'));
 const orders = [
+  { ticks: 1, rowing: true, sails: 'furled', rudder: 1 },
+  { ticks: 150, sails: 'furled', rudder: 1 },
+  { ticks: 1800, sails: 'furled', rudder: 0 },
+  { ticks: 900, rowing: false, sails: 'furled', rudder: 0 },
   { ticks: 300, sails: 'full', rudder: 0 },
   { ticks: 390, sails: 'full', rudder: -1 },
   { ticks: 240, sails: 'reefed', rudder: 0.4 },
   { ticks: 600, sails: 'furled', rudder: 0 },
   { ticks: 600, sails: 'full', rudder: 0 },
-  { ticks: 1, anchor: true, depthM: 80, sails: 'full', rudder: 0 },
+  { ticks: 1, rowing: true, anchor: true, depthM: 80, sails: 'full', rudder: 0 },
+  { ticks: 1, anchor: true, depthM: 15, pierDistanceM: 5, sails: 'furled', rudder: 0 },
   { ticks: 15, anchor: true, depthM: 40, sails: 'full', rudder: 1 },
   { ticks: 3600, windFromDeg: 310, sails: 'full', rudder: 1 },
   { ticks: 45, windFromDeg: 15, anchor: false, depthM: 40, sails: 'full', rudder: 1 },
   { ticks: 75, windFromDeg: 15, anchor: false, depthM: 40, sails: 'furled', rudder: 0 },
   { ticks: 300, sails: 'reefed', rudder: -1 },
+  { ticks: 30, dock: 'torre-grigia', rowing: true, sails: 'full', rudder: 1 },
+  { ticks: 60, anchor: true, depthM: 20, sails: 'full', rudder: 1 },
+  { ticks: 90, castOff: true, rowing: true, sails: 'furled', rudder: 0 },
+  { ticks: 30, dock: 'velastra', sails: 'full', rudder: 1 },
+  { ticks: 90, castOff: true, sails: 'furled', rudder: 0 },
 ];
 const trials = Object.keys(HULLS).flatMap((hull) =>
   [0, 0.5, 1].flatMap((loadFraction) =>
@@ -50,12 +62,20 @@ for (const [i, trial] of trials.entries()) {
   };
   for (const [j, order] of orders.entries()) {
     conditions.wind.fromRad = ((order.windFromDeg ?? 0) * Math.PI) / 180;
+    if (order.dock || order.castOff) {
+      const sim = new LocalShipSimulator(ship);
+      if (order.dock) sim.moor(order.dock, settlements.find((p) => p.id === order.dock).berth);
+      else sim.castOff();
+      ship = sim.authoritative();
+    }
     if (order.anchor !== undefined) {
-      const sea = { elevationAt: () => -order.depthM };
+      const sea = { elevationAt: () => -order.depthM, distanceToLanding: () => order.pierDistanceM ?? Infinity };
       ship = orderAnchor(ship, conditions.hull, sea, order.anchor).state;
     }
     for (let tick = 0; tick < order.ticks; tick++) ship = stepShip(ship, order, conditions, FIXED_STEP_SEC);
     const checkpoint = reference[i][j];
+    assert.equal(ship.mooredAt ?? null, checkpoint.mooredAt);
+    assert.equal(ship.rowing, checkpoint.rowing);
     assert.equal(ship.sails, checkpoint.sails);
     assert.equal(ship.anchor?.phase ?? null, checkpoint.anchor?.phase ?? null);
     if (ship.anchor) {
@@ -74,4 +94,4 @@ for (const [i, trial] of trials.entries()) {
     }
   }
 }
-console.log(`Matched PHP on ${trials.length * orders.length} sailing and anchor checkpoints.`);
+console.log(`Matched PHP on ${trials.length * orders.length} sailing, rowing, anchor and berth checkpoints.`);

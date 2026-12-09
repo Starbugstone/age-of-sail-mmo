@@ -62,8 +62,8 @@ The solid mole, salt yard and jetty surfaces feed the existing world obstruction
 
 | Port | Chart mark (x, z) | Alongside centre (x, z) | Minimum keel clearance on approach |
 | --- | --- | --- | --- |
-| Velastra | (125, 30) | (125, 43), eastbound | 6.47 m |
-| Torre Grigia | (2110, −1395) | (2123, −1395), southbound | 5.93 m |
+| Velastra | (125, −52) | (125, 43), eastbound | 6.47 m |
+| Torre Grigia | (2028, −1395) | (2123, −1395), southbound | 5.93 m |
 
 Build the paint and meshes together from the repository root. Two clean Blender processes produced identical bytes for both files.
 

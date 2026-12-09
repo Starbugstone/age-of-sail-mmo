@@ -6,13 +6,23 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Sweeps, anchoring room and mooring alongside
+
+The port playtest triggered the earlier decision to revisit sweeps. **Row (O)** puts out the sweeps and the same order ships them. The crew can row with any sail plan. They can pull a hull through the eye of the wind with canvas still set, then let the sails take over on a reach. The faster of the sail and sweep targets drives the hull. Empty-hull sweep defaults are 2.92 kn for the coaster, 2.33 kn for the brig and 1.85 kn for the trader. Load, shallow water, acceleration and voyage scale apply as usual. The crew can help turn from the first stroke. Dropping anchor or taking a berth ships the sweeps.
+
+The old Velastra berth had 7.48 m of keel clearance on the empty brig's first eastbound tick. At the old chart mark, the brig at 219° with a 14 kn wind from 247.5° had 8.34 m of clearance and stayed at 0 kn for ten seconds. Full port helm brought it to 205.7° and 0.57 kn in that time. A wind from exactly 260° gave a 41° wind angle and 1.31 kn on the same straight course. The brig's no-go half-angle is 36°.
+
+Docking used to leave a dropped anchor active. Its swing could push the hull against a jetty, whose collision height counted as ground. Thirty seconds after anchoring and docking in the 260° wind, the brig reported aground at both ports with **7.41 m** clearance at Velastra and **7.48 m** at Torre Grigia. An accepted dock now secures the ship at the surveyed berth with furled sails and the anchor aboard. Reload restores that berth. Undock releases the lines at rest. A quay can block a turn or forward motion while the keel remains clear.
+
+The new chart marks lie 100.3 m from the nearest pier face at Velastra and Torre Grigia. A drop uses the bow position and requires room around it for the full cable excursion plus half the hull length (75 m for the brig). At the berth the HUD directs the captain to the charted anchorage. In the two-minute browser replay, the brig dropped at each mark on heading 260°, with a 14 kn wind shifting from 260° to 90° at one minute. The minimum reported keel clearances were 16.73 m at Velastra and 19.98 m at Torre Grigia. After casting off and rowing for nine seconds straight and ten seconds at starboard helm, she made 2.12 and 2.26 kn respectively.
+
 ## 2026-12-09 — Lab test of buying, selling and fishing
 
 After a playtest of the public demo the maintainer asked for "2 test settlements that we can buy and sell and also fishing". The lab now has a test of that loop. It is lab-only: the persistent economy comes with the backend, and the [economy design](economy.md) stands unchanged. The lab test has no stock, price impact, projection over time, quotes with expiry, ledger, idempotency keys or PHP parity.
 
 - **Settlements.** Velastra, a fishing village in Cala Velastra, and Torre Grigia, a salt and grain outpost on Sorella Grigia. Positions, quays, anchorages and docking radii are in [`settlements.json`](../shared/data/economy/settlements.json), which the harbour buildings also read.
 - **Fixed prices.** Each settlement has an integer buy and sell price per commodity, in [`lab-trade.json`](../shared/data/economy/lab-trade.json). The sell price is below the buy price everywhere, so selling straight back in the same port always loses. Each port's exports sell at a profit in the other port. The seven [commodities](../shared/data/economy/commodities.json) each have a unit mass. A captain starts with 300 silver, held as 30,000 minor units (soldi).
-- **Docking.** A ship may dock inside a settlement's radius at under 1 kn, or once its anchor holds there. Trading requires being docked, and sailing out of the radius undocks the ship. The hold capacity is the hull's cargo capacity, and the cargo's mass sets the sailing load fraction. The default start is therefore an empty hold; `?load=` and `setLoad` remain manual overrides.
+- **Docking.** A ship may dock inside a settlement's radius at under 1 kn, or once its anchor holds there. Trading requires being docked. The captain casts off with Undock. The hold capacity is the hull's cargo capacity, and the cargo's mass sets the sailing load fraction. The default start is therefore an empty hold; `?load=` and `setLoad` remain manual overrides.
 - **Fishing.** These lab defaults leave [wildlife §12](wildlife.md#12-open-questions-for-the-maintainer) open for the real game:
   - **Cast and haul.** Casting needs the ship inside a charted ground, under 1 kn or anchored. The nets can be hauled after 60 s of game time, and the catch stops growing at 120 s. Making way or leaving the ground fouls the nets, and the catch is lost.
   - **Catch.** Rate × seconds × 1.5 during a feeding bout × a deterministic variation of 0.8–1.2, hashed from (ground, character, cast). The catch is capped by hold space. A cast is settled once.

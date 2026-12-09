@@ -8,9 +8,10 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { MorphTarget } from '@babylonjs/core/Morph/morphTarget';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
-import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec } from '@aos/contracts';
+import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
+import { createSweeps, sweepWatch } from './sweeps';
 import { createCrew } from './crewView';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
@@ -25,6 +26,7 @@ export interface LoadShipOptions {
   readonly quality?: QualityPreset;
   /** Stable vessel identity for cosmetic cloth motion when a hull appears more than once. */
   readonly instanceId?: string;
+  readonly sweepWater?: WaveSampler;
   readonly traffic?: boolean;
   /** Vite base path followed by assets/. */
   readonly assetBaseUrl?: string;
@@ -135,12 +137,15 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const bar = skeleton.bones.find((b) => b.name === 'Capstan')?.getTransformNode();
     if (!bar?.rotationQuaternion) throw new Error('Missing capstan spindle');
     const barRest = bar.rotationQuaternion.clone();
+    const watch = sweepWatch(spec.crewStations);
+    const sweeps = options.sweepWater && createSweeps(root, spec.beamM, watch, options.sweepWater);
     const crew = createCrew(
       assets.meshes,
       spec.crewStations,
       spec.anchors.capstan!.z,
       spec.capstanDeck,
       options.instanceId ?? spec.id,
+      watch,
     );
     let quality = options.quality ?? 'medium';
     let active = levels.get(quality !== 'low' && levels.has(0) ? 0 : 1);
@@ -164,7 +169,16 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         const angle = capstanAngle(rig.weighRemainingSec, calm);
         Quaternion.RotationAxisToRef(up, angle, turn);
         turn.multiplyToRef(barRest, bar.rotationQuaternion!);
-        crew.update(crewLod(quality, distance, !!options.traffic), ctx.timeSec, rig, calm, angle);
+        const rowing = !!rig.rowing && distance < 180;
+        sweeps?.update(rowing, ctx.timeSec, calm);
+        crew.update(
+          crewLod(quality, distance, !!options.traffic),
+          ctx.timeSec,
+          rig,
+          calm,
+          angle,
+          rowing ? sweeps?.grips : undefined,
+        );
         const hullQuality = options.traffic ? (quality === 'high' ? 'medium' : 'low') : quality;
         const near = hullQuality === 'high' ? 95 : hullQuality === 'medium' ? 68 : 0;
         const far = hullQuality === 'high' ? 240 : hullQuality === 'medium' ? 175 : 100;
@@ -194,6 +208,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         }
       },
       dispose() {
+        sweeps?.dispose();
         assets.dispose();
         root.dispose();
       },
@@ -206,5 +221,6 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
 }
 
 export { haulingOrder, turnHelm } from './crew';
+export { strokePeriodSec } from './sweeps';
 export { createBower } from './bower';
 export type { BowerState } from './anchorPose';
