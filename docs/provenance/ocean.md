@@ -6,9 +6,9 @@ The cloud and water artwork was created for this project by the ocean implementa
 | --- | --- | --- |
 | `frontend/packages/ocean/art/cloud-light.webp` | `bake.py` in the same directory traces a seeded 3D density field and two light paths with NumPy, SciPy and Numba. Pillow writes the lossless WebP. | The three channels store opacity and premultiplied low-sun and overhead illumination across a hemisphere. Sky and water sample the same cloud deck. |
 | `frontend/packages/ocean/art/water-detail.png` | The same script filters independent periodic noise fields in frequency space using a fixed seed. | Two slope channels break up capillary highlights. The third channel varies crest and wake foam. |
-| `frontend/packages/ocean/art/reflected-clouds.webp` | `bake_sea.py` resamples the project cloud deck onto an octahedral hemisphere. | One filtered lookup in the reflected view direction per sunlit water fragment. |
+| `frontend/packages/ocean/art/reflected-clouds.webp` | `bake_sea.py` resamples the project cloud deck onto an octahedral hemisphere. | Filtered reflection of the same cloud deck at water vertices on Medium and at water fragments on High. |
 | `frontend/packages/ocean/art/wind-packets.webp` | The same script superposes 39 periodic modes with curved crests and a varying group envelope. | Wind-aligned slopes and whitecap coverage over a 154 m patch. |
-| `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum. RG stores slopes, B a 6–10 m envelope and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
+| `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum with broad crossing angular lobes. RG stores slopes, B a 6–10 m envelope and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
 | `frontend/packages/ocean/art/foam.webp` | `bake_foam.py` distorts two scales of periodic noise contours into torn, open arcs and fine bubbles. | Mipmapped breakup of spilling whitecaps and their residue. |
 | Ocean, sun, moon, stars, rain, spray and wake | Original geometry and shaders in `frontend/packages/ocean/src`. | Animated locally from lab time and region settings. |
 
@@ -54,7 +54,7 @@ In the earlier wind pass, the water fragment shader reused the project’s origi
 | Preset | Surface | Maximum airborne quads | Shore foliage |
 | --- | --- | --- | --- |
 | Low | Cat’s-paws and spume | 0 | Still |
-| Medium | Cat’s-paws and spume | 470 rain, 40 per bow (200 across all bows), 90 shared crest spray | Still |
+| Medium | Cat’s-paws and spume | 330 rain, 40 per bow (200 across all bows), 60 shared crest spray | Still |
 | High | Cat’s-paws, spume and longer foam windrows | 750 rain, 70 per bow (350 across all bows), 160 shared crest spray | Up to 0.5 m of downwind crown deflection, with fixed roots |
 
 World-space rain wraps at the boundary of its viewing volume. Bow spray mixes hull-driven ejection with downwind drag. Crest droplets share launch sites on the displaced ocean, with opacity gated by local crest compression and water depth. Shore foliage uses bounded vertex deformation in the vegetation material. Reduced motion keeps the shore still. Chimney smoke awaits a port with chimney emitters.

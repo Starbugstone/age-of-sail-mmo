@@ -109,11 +109,65 @@ The twelve incident bands use the directions and wavelengths in `shared/data/oce
 
 The grid follows the camera and focus hull continuously. Two eased half-intervals join fine patches at both ends of each axis. Intermediate cells preserve long swell through 440 m. The CPU inverse and the vertex shader fade each fundamental between 0.65 and 1.55 radians per local edge or projected pixel, whichever footprint is larger. The wind waves’ second harmonic fades independently between 0.55 and 1.35 radians at twice the fundamental frequency. Each frame folds the grid origin and the clock epoch into the spectrum before the GPU upload. Triangle interpolation and texture-only capillaries are cosmetic. The CPU caches the quadratic spline coefficients for 32 recently visited phase-atlas cells (9 KiB for four swells). It uses the horizontal Jacobian to solve for each probe's undisplaced position, then reads height and normal in that same pass. Every inverse iteration uses the filtered spectrum. Shoaling and refraction share a horizontal compression limit of 0.85 even if every local gradient aligns. The optional normal comes in a borrowed result, valid until the sampler's next full `sample()` call. A 3.3 m capillary tile and a cross-drifting 19.7 m chop tile supply the smaller optical facets. Mipmaps filter them by projected footprint.
 
-The horizontal Jacobian marks a crest that is squeezing water into a small area. On High, two earlier crest passages leave residue behind the lip for up to 3.9 seconds. This analytic approximation also works when the lab jumps forward or pauses. A seeded foam texture breaks the coverage into bubble walls, pores and thicker patches. Unresolved slope variance feeds whitecaps. The chop tile breaks up their coverage and scatters downwind spindrift in strong wind. All presets reflect the filtered cloud deck in water facets and broaden the solar or lunar highlight with distance. High adds sunlit transmission through thin crests. Medium and High apply lace to both crest and wake foam and emit storm crest spray. Reduced motion holds the wind-driven texture drift and disables airborne spray. Sea state and visibility continue to blend on lab time. [Measured water-draw costs by preset](provenance/ocean.md#production-timings-for-this-round)
+The horizontal Jacobian marks a crest that is squeezing water into a small area. On High, two earlier crest passages leave residue behind the lip for up to 3.9 seconds. This analytic approximation also works when the lab jumps forward or pauses. A seeded foam texture breaks the coverage into bubble walls, pores and thicker patches. Unresolved slope variance feeds whitecaps. The chop tile breaks up their coverage and scatters downwind spindrift in strong wind. The cloud deck colours the water facets. Medium uses a cheaper sky gradient under heavy overcast. Solar and lunar highlights broaden with distance. Medium and High scatter light through the crests. Medium and High apply lace to both crest and wake foam and emit storm crest spray. Reduced motion holds the wind-driven texture drift and disables airborne spray. Sea state and visibility continue to blend on lab time. [Measured water-draw costs by preset](provenance/ocean.md#production-timings-for-this-round)
+
+### Water review, second pass
+
+The second audit ranked the visible defects against the sailing, storm and wild-shore concepts.
+
+| Priority | What the camera showed | Change |
+| --- | --- | --- |
+| 1 | Sharp diamonds and straight bars cut through the sunset and moonlit wake. Kelvin foam formed beads and crowded the inside of a turn. | Resolve the pressure train over several world texels, use a smooth bow slope, and limit the inner arm by the recorded turn. |
+| 2 | A milky cyan stern obscured the lantern and sunset. Foam on the brig and the rough sea lost its pores. | Put entrained air beneath the reflection, light the spume from the sky and stern, and cut holes at the scale of the foreground foam. |
+| 3 | Hard green edges beside dark rock contrasted with missing wash at the sandy beach. Directional bands showed through the bottom. | Read the bed slope, give dark limestone and pale sand separate optical colours, and resolve the waterline wash and narrow spilling crests. |
+| 4 | Grey chop stripes dominated the storm. Small rain rings cost GPU time even under breaking crests. | Broaden the baked wave directions, soften grazing chop, simplify the Medium storm sky and fade out rain rings in breaking water. |
+| 5 | Shaped swell and bow spray were weak away from the solar path. | Add a view-independent crest-light term, shade foam with height and normal, and give the spray two feathered droplet sizes. |
+
+The first pass exposed a crease on the Kelvin arms, diamonds in low-sun reflections and an abrupt stripe beside the bow. At 3.75 m per texel the old pressure stamp covered barely one texel. The wake now writes a squared radial falloff with a minimum radius of 2.7 texels. Four bilinear samples measure the height change one texel to either side. The normalized slope has a 0.4 upper bound. Only pixels with a pressure value above 0.004 take the four samples. The field tracks its occupied rectangle to skip empty water. A Gaussian slope along the hull fades out at the stern. A recorded turn limits the inner offset to three quarters of its local radius of curvature. Each arm spreads from the same five-percent-of-beam bow offset. The steady train has a continuous pressure envelope.
+
+The contact skirt uses the fore and aft anchors and taper ratios shared by the CPU and shader. Tests check all three exported hulls at every buoyancy station, accounting for the shipyard's 92% inset. Separate tests check the pressure peaks on either side of a straight track, the inner arc through a turn across north and the shoreward motion of a surf crest. The track is emitted at −0.48 hull lengths and the bow lies at +0.439225, giving a 0.919225-length handover. Entrained bubbles tint the body colour before Fresnel reflection. Dusk warms the crest transmission, the bubbles darken at night and the stern lantern colours nearby foam.
+
+Medium and High use a 3.23 m lace tile. High uses its pore walls to cut gaps in crest lips, residue, churn and surf. Light direction and crest height shade the foam. Broader crossing chop bands and a warp from the long-wave packets interrupt the directional tile. The High rain-ring centres use a PCG hash and stay within the middle 12% of each cell. The rings fade out as breaking reaches 0.72. Reduced motion holds the swash clock and suppresses airborne spray and rain rings. The spray plume mixes two droplet sizes, starting at 0.12–0.28 m radius, with soft edges in the same daylight, dusk and overcast colours as spume.
+
+Near shore the water reads the same triangulated bed as the terrain. Its optical slope distinguishes wet limestone and kelp from pale sand. High takes bottom variation from an isotropic density channel and concentrates caustics over sunny sand under five metres of water. The shallow collar spans approximately −0.18 to +0.45 m. The outer spilling crest peaks inside 2.5 m, and the collar fades between 350 and 450 m. Full scene hull reflections, a bow wave that lifts the surface and a new storm spindrift simulation remain deferred.
+
+#### Second-pass cost
+
+Medium evaluates the reflected cloud deck, long wind packets and distance haze at swell vertices. The direct sun, moon and lantern highlights still follow the fine surface normal. For a daylit deck above 0.93 overcast, the mesh carries broad incidence and breaking coverage. Fine slopes still turn the Fresnel response per pixel, and texture pores cut through the foam. The pressure ridge catches diffuse sky light. Directional lighting and the full pressure slope return below that threshold or after dusk. High keeps per-fragment sky and bed detail, softens the heavy cloud reflection by two mip levels, and reduces chop contrast at grazing angles. The Medium grid uses 1.4 m near the hull and holds its outer spacing to 8.5 m through the 400 m neighbouring-ship test.
+
+| Resource | Low | Medium | High |
+| --- | ---: | ---: | ---: |
+| Water draws per frame | 1 | 1 | 1 |
+| Maximum fragment texture lookups on the triangulated chart | 6 | 12 | 15 |
+| Maximum with a legacy bilinear depth grid | 6 | 13 | 16 |
+| GPU wake texture / CPU staging buffer | 576 / 576 KiB | 576 / 576 KiB | 576 / 576 KiB |
+| Auxiliary render targets | 0 bytes | 0 bytes | 0 bytes |
+| Rain / shared crest / bow quads per ship (fleet bow cap) | 0 / 0 / 0 | 330 / 60 / 40 (200) | 750 / 160 / 70 (350) |
+
+Texture counts are static worst-case source calls in one fragment, before hardware filtering. Regional chart triangles need three elevation posts. The legacy grid needs four. The four pressure taps run only on a live arm. Medium's daylit storm specialization omits them and the capillary lookup. The foam lookup requires coverage above 0.01 and visible pores. The source counts exclude vertex work. The CPU still paints the fixed RGBA8 window at up to 10 Hz during steady sailing. Five 30 m hulls sampled at 30 Hz produced median CPU repaint times of 1.84, 2.48 and 2.68 ms on Low, Medium and High, with p95s of 2.54, 3.35 and 3.91 ms. The same three alternating runs on baseline returned 1.10, 1.08 and 1.18 ms at p50. Each window had 225 measured paints with texture submission disabled.
+
+Windows Edge 158 ran the main 6d6e34b and revised production builds on Intel UHD Graphics (0x9BC4, ANGLE D3D11). The 1920 × 1080 viewport used DPR 1. Low rendered 1280 × 720, Medium and High 1920 × 1080. Each pose received 76 warm-up frames and 160 measured frames. Three runs alternated the build order. The table gives the median of the three run-level percentiles. GPU p95 uses the nearest rank among completed timers. All 2,099 water queries were valid, with zero disjoints. The scene and indexed water draw cover different portions of the frame. [All 54 windows](provenance/water-round-two-timings.csv)
+
+| Paused pose | Preset | Before frame p50 / p95, ms | After frame p50 / p95, ms | Before water GPU p50 / p95, ms | After water GPU p50 / p95, ms | Scene draws/frame |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Midday | Low | 7.2 / 8.4 | 7.7 / 8.9 | 4.17 / 4.25 | 4.60 / 4.70 | 11 → 11 |
+| Midday | Medium | 15.5 / 17.4 | 14.4 / 16.7 | 8.61 / 9.05 | 7.87 / 8.29 | 18 → 18 |
+| Midday | High | 15.8 / 18.0 | 17.2 / 19.5 | 9.42 / 9.89 | 11.05 / 11.59 | 20 → 20 |
+| Coast | Low | 8.6 / 10.9 | 8.9 / 10.1 | 3.89 / 3.93 | 4.18 / 4.29 | 15 → 15 |
+| Coast | Medium | 18.1 / 20.0 | 16.8 / 19.0 | 7.82 / 7.97 | 6.86 / 7.31 | 23 → 23 |
+| Coast | High | 18.8 / 20.4 | 22.0 / 24.8 | 8.48 / 8.58 | 11.57 / 12.59 | 24 → 24 |
+| Storm | Low | 7.5 / 8.3 | 7.5 / 9.4 | 3.09 / 3.13 | 3.09 / 3.23 | 10 → 10 |
+| Storm | Medium | 15.7 / 17.5 | 14.2 / 16.7 | 6.24 / 6.42 | 4.99 / 5.09 | 19 → 19 |
+| Storm | High | 16.5 / 19.0 | 18.9 / 21.1 | 7.03 / 7.18 | 9.41 / 9.88 | 21 → 21 |
+
+
+At native 1080p on Intel UHD, Medium's paused frame median was 14.4 ms at midday and 14.2 ms in the 40 kn storm. Both medians are below the 16.7 ms target. Both p95s round to 16.7 ms, leaving no measurable p95 margin at this precision. Main measured 15.5 / 15.7 ms at p50 on the same poses. The coastal Medium median was 16.8 ms. High spent its largest increment on the close, charted bed at Cala Velastra.
+
+The live probe compared 600 GPU samples with the inverse CPU surface. The maximum height error was 0.152 mm on Intel UHD and 0.318 mm on Chromium SwiftShader. Each driver reproduced the paused storm pixels after context loss and restoration, and exercised the three quality presets, rain gating and a frozen swash clock under reduced motion. A separate Intel run compiled and exercised the three presets with the shared sky gradient from the land branch at 0f1ad03. SwiftShader provided correctness evidence only. In a separate paused High view early in the transition from calm to storm, disabling only the rain-ring uniform changed at least two 8-bit channel levels in 17,945 of 201,280 foreground pixels. Re-enabling it reproduced every one of those pixels.
 
 ### Water review, 9 December 2026
 
-The audit compared the brig under way at midday, golden hour, night and in rough weather with the sailing, storm and wild-shore concepts. Two views inside Cala Velastra distinguish the bay colour from individual breaking waves. The following priorities came from the matched views.
+The first review compared the brig under way at midday, golden hour, night and in rough weather with the sailing, storm and wild-shore concepts. The table and profiles in this section record that earlier revision. Two views inside Cala Velastra distinguish the bay colour from individual breaking waves. The following priorities came from the matched views.
 
 | Rank | Visible gap | Implementation and limits |
 | --- | --- | --- |
