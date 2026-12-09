@@ -337,7 +337,7 @@ describe.each(Object.values(HULLS))('$name under oars', (vessel) => {
   const full = { sails: 'full', rudder: 0 } as const;
   it('gathers way head to wind, holds the hull speed and coasts when the sweeps are shipped', () => {
     let motion = stepShip(start, { ...full, rowing: true }, conditions, 1 / 30);
-    expect(motion.speedMs).toBeGreaterThan(0);
+    expect(motion.speedMs).toBe(0);
     for (let i = 0; i < 3600; i++) motion = stepShip(motion, full, conditions, 1 / 30);
     expect(motion.pos.z).toBeGreaterThan(300);
     expect(motion.speedMs).toBeCloseTo(vessel.rowingSpeedMs, 6);
@@ -348,7 +348,7 @@ describe.each(Object.values(HULLS))('$name under oars', (vessel) => {
     expect(coasting.speedMs).toBeLessThan(motion.speedMs);
     motion = coasting;
     for (let i = 0; i < 3600; i++) motion = stepShip(motion, full, conditions, 1 / 30);
-    expect(motion.rowing).toBe(false);
+    expect(motion.rowing?.phase).toBe('stowed');
     expect(motion.speedMs).toBeLessThan(0.01);
   });
   it('answers helm from the first stroke, even in a dead calm with the sails furled', () => {
@@ -356,8 +356,71 @@ describe.each(Object.values(HULLS))('$name under oars', (vessel) => {
     const calm = { ...conditions, wind: { fromRad: 0, speedMs: 0 }, loadFraction: 1 };
     let motion = stepShip(start, helm, calm, 1 / 30);
     expect(motion.headingRad).toBeGreaterThan(0);
-    for (let i = 0; i < 300; i++) motion = stepShip(motion, helm, calm, 1 / 30);
+    // Allow the five-second run-out before measuring ten seconds on the helm.
+    for (let i = 0; i < 450; i++) motion = stepShip(motion, helm, calm, 1 / 30);
     expect(motion.headingRad).toBeGreaterThan(Math.PI / 6);
     expect(motion.speedMs).toBeLessThan(vessel.rowingSpeedMs);
   });
+});
+
+describe('sweep orders on the fixed clock', () => {
+  const conditions = { hull, wind: { fromRad: 0, speedMs: 0 }, loadFraction: 0 };
+  const bare = { sails: 'furled', rudder: 0 } as const;
+  const dt = 1 / 30;
+  function ticks(sim: LocalShipSimulator, count: number) {
+    for (let i = 0; i < count; i++) sim.advance(dt, bare, conditions);
+    return sim.authoritative();
+  }
+  it('backs the same deployment up on reversal and respects repeated orders', () => {
+    const sim = new LocalShipSimulator(start);
+    sim.setRowing(true);
+    ticks(sim, 90);
+    sim.setRowing(true);
+    const before = sim.authoritative().rowing!;
+    expect(before.deployment).toBeCloseTo(0.6, 9);
+    sim.setRowing(false);
+    expect(sim.authoritative().rowing).toEqual({ phase: 'shipping', deployment: before.deployment });
+    const partial = ticks(sim, 27).rowing!;
+    expect(partial.deployment).toBeCloseTo(0.4, 9);
+    sim.setRowing(true);
+    expect(sim.authoritative().rowing?.deployment).toBe(partial.deployment);
+    expect(ticks(sim, 89).rowing?.phase).toBe('running-out');
+    expect(ticks(sim, 1).rowing).toEqual({ phase: 'rowing', deployment: 1 });
+    sim.setRowing(false);
+    expect(ticks(sim, 134).rowing?.phase).toBe('shipping');
+    expect(ticks(sim, 1).rowing).toEqual({ phase: 'stowed', deployment: 0 });
+  });
+  it('ramps the pull on the first and last catches', () => {
+    // At rest with bare poles, the one-tick speed gain measures thrust without any residual way.
+    const gain = (deployment: number, out: boolean) =>
+      stepShip(
+        { ...start, rowing: { phase: out ? 'running-out' : 'shipping', deployment } },
+        { ...bare, rowing: out },
+        conditions,
+        dt,
+      ).speedMs;
+    for (const out of [true, false]) {
+      expect(gain(0.6, out)).toBe(0);
+      expect(gain(0.8, out)).toBeGreaterThan(0);
+      expect(gain(0.93, out)).toBeGreaterThan(gain(0.8, out));
+      expect(gain(1, out)).toBeGreaterThan(gain(0.93, out));
+    }
+  });
+  it.each(['anchor', 'berth'])(
+    'ships from the current position when taking a %s and stays stowed on release',
+    (mode) => {
+      const sim = new LocalShipSimulator(start);
+      sim.setRowing(true);
+      const before = ticks(sim, 123).rowing!;
+      if (mode === 'anchor') sim.setAnchor(true, hull, { ...sea, elevationAt: () => -20 });
+      else sim.moor('test', { x: 40, z: 50, headingDeg: 90 });
+      sim.setRowing(true);
+      expect(sim.authoritative().rowing).toEqual({ phase: 'shipping', deployment: before.deployment });
+      expect(ticks(sim, 1).rowing!.deployment).toBeLessThan(before.deployment);
+      expect(ticks(sim, 120).rowing?.phase).toBe('stowed');
+      if (mode === 'anchor') sim.setAnchor(false, hull, sea);
+      else sim.castOff();
+      expect(ticks(sim, 150).rowing?.phase).toBe('stowed');
+    },
+  );
 });

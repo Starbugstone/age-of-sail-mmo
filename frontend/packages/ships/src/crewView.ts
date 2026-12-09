@@ -5,6 +5,7 @@ import { Matrix } from '@babylonjs/core/Maths/math.vector';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { CrewActivity, CrewInspection, CrewLod, RigState } from '@aos/contracts';
 import { atHandspike, crewActivity, writeCrewPose, type CapstanDeck, type DeckStation } from './crew';
+import type { SweepGrip } from './sweeps';
 import { CrewMaterial } from './crewMaterial';
 import { vesselPhase } from './cloth';
 
@@ -79,15 +80,16 @@ export function createCrew(
       rig: RigState,
       calm: boolean,
       angle: number,
-      grips?: ReadonlyMap<DeckStation, { reach: number; lift: number }>,
+      grips?: ReadonlyMap<DeckStation, SweepGrip>,
     ) {
       for (const batch of batches) {
         if (lod !== active) batch.mesh.setEnabled(lod === batch.lod);
         if (lod !== batch.lod) continue;
-        const changeStations = batch.rowing !== !!grips || angle !== batch.lastAngle;
+        const changeStations = !!grips || batch.rowing || angle !== batch.lastAngle;
         for (const [i, p] of batch.hands.entries()) {
           const grip = grips?.get(p);
-          const activity = grip
+          const atSweep = grip && grip.attendance > 0;
+          const activity = atSweep
             ? 'rowing'
             : crewActivity(
                 p.job,
@@ -98,14 +100,35 @@ export function createCrew(
               );
           batch.activities[i] = activity;
           if (changeStations && (watch.has(p) || p.job === 'capstan')) {
-            const station = grip
-              ? watch.get(p)!
-              : angle && p.job === 'capstan'
-                ? atHandspike(p, spindleZ, deck, angle)
-                : p;
+            let station = angle && p.job === 'capstan' ? atHandspike(p, spindleZ, deck, angle) : p;
+            if (atSweep) {
+              const seat = watch.get(p)!;
+              const a = grip.attendance;
+              const turn = ((seat.yaw - station.yaw + 540) % 360) - 180;
+              const dx = grip.x - station.x,
+                dz = grip.z - station.z;
+              const landing = seat.y + seat.slopeX * (grip.x - seat.x) + seat.slopeZ * (grip.z - seat.z);
+              const climb = landing - station.y;
+              // Follow the sheer between the two known plank heights and tangent planes.
+              const startSlope = station.slopeX * dx + station.slopeZ * dz;
+              const endSlope = seat.slopeX * dx + seat.slopeZ * dz;
+              station = {
+                ...seat,
+                x: station.x + dx * a,
+                y: station.y + climb * a + a * (1 - a) * ((1 - a) * (startSlope - climb) + a * (climb - endSlope)),
+                z: station.z + dz * a,
+                yaw: station.yaw + turn * a,
+              };
+            }
             stationMatrix(station).copyToArray(batch.matrices, i * 16);
-            batch.livery[i * 3 + 2] = grip ? -1 : p.job === 'rail' ? 1 : 0;
-            batch.livery[i * 3 + 1] = angle && p.job === 'capstan' ? Math.sin(4 * angle + batch.phases[i]!) : 0;
+            batch.livery[i * 3 + 2] = atSweep ? -1 : p.job === 'rail' ? 1 : 0;
+            batch.livery[i * 3 + 1] = atSweep
+              ? calm
+                ? 0
+                : Math.sin(grip.attendance * 15) * Math.sin(Math.PI * grip.attendance)
+              : angle && p.job === 'capstan'
+                ? Math.sin(4 * angle + batch.phases[i]!)
+                : 0;
           }
           writeCrewPose(batch.poses, i * 4, activity, time, batch.phases[i]!, rig.rudder ?? 0, calm, grip);
         }

@@ -104,6 +104,7 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
     $x = $z = $yaw = $speed = 0.0;
     $anchor = null;
     $rowing = false;
+    $deployment = 0.0;
     $mooredAt = null;
     // The sailing and anchor steps share the same position, yaw and speed.
     $pose = ['x' => &$x, 'z' => &$z, 'heading' => &$heading, 'speed' => &$speed, 'yaw' => &$yaw, 'anchor' => &$anchor];
@@ -129,6 +130,11 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
         $efficiency = 1 - ($order['sails'] === 'full' ? 0.48 : 0.12) * $gale;
         for ($tick = 0; $tick < $order['ticks']; ++$tick) {
             $rowing = $mooredAt === null && $anchor === null && ($order['rowing'] ?? $rowing);
+            $deployment += $rowing ? $dt / $voyage['runOutSec'] : -$dt / $voyage['shipSweepsSec'];
+            if ($deployment <= 1e-9) $deployment = 0.0;
+            if ($deployment >= 1 - 1e-9) $deployment = 1.0;
+            $phase = $rowing ? ($deployment === 1.0 ? 'rowing' : 'running-out') : ($deployment === 0.0 ? 'stowed' : 'shipping');
+            $pull = smoothWeight(($deployment - $voyage['firstSweepCatch']) / (1 - $voyage['firstSweepCatch']));
             $sails = $anchor === null && $mooredAt === null ? $order['sails'] : 'furled';
             if ($mooredAt !== null) continue;
             if ($anchor !== null) {
@@ -138,13 +144,14 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
             $angle = abs(angleDelta($heading, $from));
             $drive = polarAt($polar, rad2deg($angle)) * $wind * $power;
             $target = $sea * $efficiency * min($drive, $hull['maxSpeedMs']) / $mass ** 0.22;
-            if ($rowing) $target = max($target, $hull['rowingSpeedMs'] / $mass ** 0.22);
+            $target = max($target, $pull * $hull['rowingSpeedMs'] / $mass ** 0.22);
             $coast = $hull['coastTimeSec'] * ($order['sails'] === 'furled' ? $voyage['furledCoastFactor'] : 1);
             $response = $target < $speed ? $coast : $hull['accelTimeSec'];
             $speed += ($target - $speed) * -expm1(-$dt / ($response * (1 + 0.65 * ($mass - 1))));
 
-            $recovery = $rowing ? 0 : smoothWeight(rad2deg($edge - $angle)) * smoothWeight(1 - $speed / 0.8);
-            $floor = $rowing ? $voyage['rowingHelmFloor'] : 0.04 + 0.18 * $recovery;
+            $recovery = (1 - $pull) * smoothWeight(rad2deg($edge - $angle)) * smoothWeight(1 - $speed / 0.8);
+            $floor = 0.04 + 0.18 * $recovery;
+            $floor += $pull * ($voyage['rowingHelmFloor'] - $floor);
             $authority = min(1, $floor + $speed / (0.49 * $hull['maxSpeedMs']));
             $rate = $hull['maxYawRateRadS'] * (1 - $recovery) + $edge / (0.22 * $voyage['ironsRecoverySec']) * $recovery;
             $desiredYaw = $order['rudder'] * $authority * $rate / (1 + 0.27 * $load);
@@ -156,7 +163,7 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
             $x += sin($heading) * $speed * $dt * $scale;
             $z += cos($heading) * $speed * $dt * $scale;
         }
-        $checkpoints[] = compact('x', 'z', 'heading', 'speed', 'yaw', 'sails', 'anchor', 'rowing', 'mooredAt');
+        $checkpoints[] = compact('x', 'z', 'heading', 'speed', 'yaw', 'sails', 'anchor', 'phase', 'deployment', 'mooredAt');
     }
     return $checkpoints;
 }

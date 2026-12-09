@@ -1,5 +1,6 @@
 import type { HelmInput, HullDefinition, ShipMotionSource, ShipMotionState, WorldQuery } from '@aos/contracts';
 import { angleDelta, wrapAngle } from '@aos/contracts';
+import { advanceSweeps } from './rowing';
 import { orderAnchor } from './anchor';
 import { stepShip, type SailingConditions } from './model';
 
@@ -49,7 +50,7 @@ export class LocalShipSimulator implements ShipMotionSource {
       grounded: false,
       sails: 'furled',
       sailFill: 0,
-      rowing: false,
+      rowing: advanceSweeps(this.curr.rowing, false),
     });
   }
 
@@ -58,7 +59,10 @@ export class LocalShipSimulator implements ShipMotionSource {
   }
 
   setRowing(on: boolean): void {
-    this.curr = { ...this.curr, rowing: on && !this.curr.anchor && !this.curr.mooredAt };
+    this.curr = {
+      ...this.curr,
+      rowing: advanceSweeps(this.curr.rowing, on && !this.curr.anchor && !this.curr.mooredAt),
+    };
   }
 
   setAnchor(down: boolean, hull: HullDefinition, world: WorldQuery) {

@@ -20,7 +20,7 @@ const s = props.state;
 const knots = computed(() => msToKnots(s.ship.speedMs).toFixed(1));
 const sailLabel = computed(() => ({ furled: 'Sails furled', reefed: 'Sails reefed', full: 'Full sail' })[s.ship.sails]);
 const sailingStatus = computed(() => {
-  if (s.ship.anchor || s.ship.rowing || s.trade?.docked) return '';
+  if (s.ship.anchor || s.ship.rowingPhase !== 'stowed' || s.trade?.docked) return '';
   const tack = s.ship.tack && { port: 'Port tack', starboard: 'Starboard tack' }[s.ship.tack];
   const pilot = s.ship.autopilot && (s.ship.autopilot.mustTack ? 'Auto-tacking' : 'Autopilot');
   return [tack, pilot].filter(Boolean).join(' · ');
@@ -265,7 +265,7 @@ const resetStats = (): void => {
             :wind-from-rad="s.environment.wind.fromRad"
             :wind-speed-ms="s.windReadings.trueMs"
             :moored="!!s.trade?.docked"
-            :rowing="s.ship.rowing"
+            :rowing="s.ship.rowingPhase"
             :in-irons="s.windCues.irons"
             :at-anchor="s.ship.anchor !== null"
             :no-go-half-angle-rad="s.noGoHalfAngleRad"
@@ -285,7 +285,7 @@ const resetStats = (): void => {
 
         <HelmControls
           class="panel helm"
-          :rowing="s.ship.rowing"
+          :rowing="s.ship.rowingPhase"
           :docked="!!s.trade?.docked"
           :anchor="s.ship.anchor"
           :sails="s.ship.sails"

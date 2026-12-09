@@ -79,15 +79,15 @@ Medium and High show full figures inside 76 m and simplified figures from 76 to 
 
 ### Working sweeps
 
-The player’s sweeps are original procedural timber meshes with tapered grips, leather at the locks and widened blades. Two pairs serve the brig and trader, one pair serves the coaster. The rail watch and relief hands face aft at paired stations on the crowned deck. Each rigid sweep pivots at the gunwale. Its tip follows the sampled water and its inboard grip drives the rower’s arms. Reduced motion lengthens the stroke from 2.37 to 5.03 seconds and reduces its arc. The whole bank of sweeps uses one instanced draw inside 180 m. The existing crew distance limits still apply.
+The player’s sweeps are original procedural timber meshes with tapered grips, leather at the locks and widened blades. Two pairs serve the brig and trader, one pair serves the coaster. They rest blade-forward on chocks inside the bulwarks. The watch follows the handles as the sweeps lift, turn across the gunwales and slide outboard. Once lowered, each blade samples the water under its tip. The returning blades shed droplets before the hands lay them flat. Reduced motion spreads the lift and turn over more of the transition, narrows the arc and lengthens the stroke from 2.37 to 5.03 seconds.
 
-Whole-scene WebGL draws at Velastra, 960 × 540, paused, furled brig at (125, 30) heading 219°, orbit 120°, zoom 0.04, 15:00, wildlife off. After shader warmup, each preset was measured with the sweeps shipped, working and shipped again, at the same clock and pose.
+Sweeps, chocks and drips share one vertex-coloured mesh inside 180 m. The existing crew distance limits still apply. The table gives whole-scene WebGL draws on the brig at Velastra, 960 × 540, paused calm sea, bare poles, starting at (125, 30) on heading 219°, orbit 120°, zoom 0.04, 15:00, wildlife off. Each cell gives the count with the sweep mesh visible / hidden on consecutive frames at the same clock and pose. The last column moves the camera to zoom 1.
 
-| Preset | Shipped | Working | Shipped again |
-| --- | ---: | ---: | ---: |
-| Low | 17 | 18 | 17 |
-| Medium | 24 | 25 | 24 |
-| High | 24 | 25 | 24 |
+| Preset | Stowed | Running out (2.5 s) | Under oars | Shipping (1.3 s) | Back in chocks | Distant |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Low | 18 / 17 | 18 / 17 | 18 / 17 | 18 / 17 | 18 / 17 | 17 / 17 |
+| Medium | 25 / 24 | 25 / 24 | 25 / 24 | 26 / 25 | 25 / 24 | 22 / 22 |
+| High | 25 / 24 | 25 / 24 | 25 / 24 | 26 / 25 | 25 / 24 | 22 / 22 |
 
 ### Measured close-chase cost
 

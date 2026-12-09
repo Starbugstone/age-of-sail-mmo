@@ -5,7 +5,7 @@
  * history) and changes nothing. The game app must not use it.
  */
 import type { BowerState, NetInspection } from '@aos/ships';
-import type { CrewInspection, ShipVisual, ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
+import type { CrewInspection, ShipRowing, ShipVisual, ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
 import type { TradeLabSnapshot } from '@aos/trade-lab';
 
 import type { RouteSnapshot } from './route';
@@ -35,7 +35,7 @@ export interface LabInspection {
   readonly weather: WeatherState & { readonly windFromDeg: number; readonly windKn: number };
   /** Rendered (cosmetic) attitude of the player ship from the buoyancy solver. */
   readonly ship: ShipVisualInspection & {
-    readonly rowing: boolean;
+    readonly rowing: ShipRowing;
     readonly net: NetInspection;
     readonly anchorVisual: BowerState;
     readonly anchor: ShipAnchor['phase'] | null;

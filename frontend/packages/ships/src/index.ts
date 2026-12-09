@@ -8,6 +8,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { MorphTarget } from '@babylonjs/core/Morph/morphTarget';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
+import { STOWED_SWEEPS } from '@aos/contracts';
 import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
@@ -170,15 +171,15 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         const angle = capstanAngle(rig.weighRemainingSec, calm);
         Quaternion.RotationAxisToRef(up, angle, turn);
         turn.multiplyToRef(barRest, bar.rotationQuaternion!);
-        const rowing = !!rig.rowing && distance < 180;
-        sweeps?.update(rowing, ctx.timeSec, calm);
+        const rowing = rig.rowing ?? STOWED_SWEEPS;
+        sweeps?.update(rowing, ctx.timeSec, calm, distance < 180);
         crew.update(
           crewLod(quality, distance, !!options.traffic),
           ctx.timeSec,
           rig,
           calm,
           angle,
-          rowing ? sweeps?.grips : undefined,
+          rowing.deployment > 0 ? sweeps?.grips : undefined,
         );
         const hullQuality = options.traffic ? (quality === 'high' ? 'medium' : 'low') : quality;
         const near = hullQuality === 'high' ? 95 : hullQuality === 'medium' ? 68 : 0;

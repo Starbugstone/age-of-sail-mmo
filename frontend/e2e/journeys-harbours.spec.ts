@@ -65,7 +65,9 @@ test('harbours: anchor clear of both quays through a wind shift, take the berth 
     const mark = (await lab(page, 'region')).places.find((p) => p.id === id)!;
     await lab(page, 'setPose', { ...mark.pos, headingDeg: 260 });
     await lab(page, 'row', true);
+    await lab(page, 'step', 1);
     await lab(page, 'setAnchor', true);
+    expect((await lab(page, 'inspect')).ship.rowing.phase).toBe('shipping');
     const ride = await page.evaluate(() => {
       const s = (window as unknown as { __aosLab: LabHook }).__aosLab,
         c = s.control;
@@ -85,22 +87,35 @@ test('harbours: anchor clear of both quays through a wind shift, take the berth 
       await lab(page, 'setHelm', { sails: 'full', rudder: 0 });
       await expect(point).toHaveText('In irons');
       await lab(page, 'row', true);
-      expect((await lab(page, 'step', 6)).speedKn).toBeGreaterThan(1.5);
+      expect((await lab(page, 'step', 11)).speedKn).toBeGreaterThan(1.5);
       await lab(page, 'row', false);
       await lab(page, 'setHelm', { sails: 'furled' });
       await lab(page, 'step', 12);
       await lab(page, 'row', true);
+      await lab(page, 'step', 1.5);
     }
     expect((await lab(page, 'dock', id)).ok).toBe(true);
+    if (id === 'torre-grigia') expect((await lab(page, 'inspect')).ship.rowing.phase).toBe('shipping');
     await lab(page, 'setEnvironment', { windFromDeg: 260 });
     await lab(page, 'row', true);
     await lab(page, 'setHelm', { rudder: 1, sails: 'full' });
     expect(await lab(page, 'step', 120)).toMatchObject({ ...berth, grounded: false, speedKn: 0, sails: 'furled' });
-    expect((await lab(page, 'inspect')).ship).toMatchObject({ rowing: false, anchor: null });
+    expect((await lab(page, 'inspect')).ship).toMatchObject({
+      rowing: { phase: 'stowed', deployment: 0 },
+      anchor: null,
+    });
     await expect(row).toBeDisabled();
     await page.getByRole('button', { name: 'Undock', exact: true }).click();
     await lab(page, 'setHelm', { rudder: 0 });
     await row.click();
+    await expect(point).toHaveText('Running out sweeps…');
+    await lab(page, 'step', 2);
+    expect((await lab(page, 'inspect')).ship.rowing).toMatchObject({ phase: 'running-out' });
+    await row.click();
+    await expect(point).toHaveText('Shipping sweeps…');
+    await lab(page, 'step', 1);
+    await row.click();
+    await lab(page, 'step', 5);
     await expect(point).toHaveText('Under oars');
     await expect(row).toHaveAttribute('aria-pressed', 'true');
     const ahead = await lab(page, 'step', 9);
@@ -111,14 +126,24 @@ test('harbours: anchor clear of both quays through a wind shift, take the berth 
     const turn = await lab(page, 'step', 10);
     expect(turn.headingDeg - berth.headingDeg).toBeGreaterThan(50);
     expect(turn.grounded).toBe(false);
+    await lab(page, 'setHelm', { rudder: 0 });
     await page.keyboard.press('o');
+    await expect(point).toHaveText('Shipping sweeps…');
     await expect(row).toHaveAttribute('aria-pressed', 'false');
+    await lab(page, 'step', 4.5);
+    expect((await lab(page, 'inspect')).ship.rowing.phase).toBe('stowed');
     await lab(page, 'setHelm', { sails: 'full', rudder: 0 });
     // Torre's starboard turn heads into the wind. Bear away before making sail.
     if (id === 'torre-grigia') {
       await lab(page, 'row', true);
       await lab(page, 'setHelm', { rudder: 1 });
-      await lab(page, 'step', 7);
+      const bearing = await page.evaluate(() => {
+        const c = (window as unknown as { __aosLab: LabHook }).__aosLab.control;
+        let heading = c.pose().headingDeg;
+        for (let second = 0; second < 25 && heading < 325; second++) heading = c.step(1).headingDeg;
+        return heading;
+      });
+      expect(bearing).toBeGreaterThanOrEqual(325);
       await lab(page, 'row', false);
       await lab(page, 'setHelm', { rudder: 0 });
     }

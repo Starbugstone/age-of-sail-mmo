@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
-import type { SailPlan, ShipAnchor } from '@aos/contracts';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
+import type { SailPlan, ShipAnchor, ShipRowing } from '@aos/contracts';
 import { adjacentSailPlan } from './input';
 
 const props = defineProps<{
-  rowing: boolean;
+  rowing: ShipRowing['phase'];
   docked: boolean;
   sails: SailPlan;
   anchor: ShipAnchor['phase'] | null;
@@ -16,6 +16,11 @@ const emit = defineEmits<{
   sails: [plan: SailPlan];
   steer: [rudder: -1 | 0 | 1];
 }>();
+
+const sweepsOut = computed(() => props.rowing === 'running-out' || props.rowing === 'rowing');
+const rowLabel = computed(
+  () => ({ stowed: 'Row', 'running-out': 'Running out…', rowing: 'Ship oars', shipping: 'Shipping…' })[props.rowing],
+);
 
 const directions = [
   { rudder: -1, label: 'Port', key: 'A' },
@@ -116,12 +121,13 @@ onBeforeUnmount(() => {
     <button
       type="button"
       aria-label="Row"
+      :aria-description="rowLabel"
       aria-keyshortcuts="O"
-      :aria-pressed="rowing"
+      :aria-pressed="sweepsOut"
       :disabled="!ready || !!anchor || docked"
-      @click="emit('row', !rowing)"
+      @click="emit('row', !sweepsOut)"
     >
-      Row <kbd>O</kbd>
+      {{ rowLabel }} <kbd>O</kbd>
     </button>
     <button
       type="button"
