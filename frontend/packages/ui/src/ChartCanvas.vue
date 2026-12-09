@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ChartData, Vec2 } from '@aos/contracts';
 import { drawChart, type ChartMarker, type ChartRoute } from './chart';
 import { canvasToWorld, worldToCanvas, type ChartView } from './chartView';
+import { PointerGesture, type AnchoredZoom } from './pointerGesture';
 
 const props = defineProps<{
   chart: ChartData;
@@ -32,15 +33,15 @@ const emit = defineEmits<{
   selectStop: [index: number];
   moveStop: [index: number, pos: Vec2];
   pan: [dx: number, dy: number, width: number, height: number];
-  zoom: [factor: number, x: number, y: number, width: number, height: number];
+  zoom: [zoom: AnchoredZoom, width: number, height: number];
 }>();
 const canvas = ref<HTMLCanvasElement | null>(null);
 const target = ref({ x: 0, y: 0 });
 let observer: ResizeObserver | null = null;
 let repaint = 0;
-let drag: { id: number; x: number; y: number; moved: boolean; stop: number | null } | null = null;
+const gesture = new PointerGesture();
+let stop: number | null = null;
 const preview = ref<{ index: number; pos: Vec2 } | null>(null);
-let suppressClick = false;
 
 function paint(): void {
   const el = canvas.value;
@@ -97,56 +98,62 @@ function stopAt(event: MouseEvent, box: DOMRect): number | null {
 }
 
 function pointerDown(event: PointerEvent): void {
-  if (!event.isPrimary || event.button !== 0) return;
-  suppressClick = false;
   const el = canvas.value;
-  if (!props.pannable || !el) return;
-  const stop = props.editableStops && !event.shiftKey ? stopAt(event, el.getBoundingClientRect()) : null;
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, stop };
+  if (!el) return;
+  const start = gesture.start(event);
+  if (!start) return;
+  stop = start === 'press' && props.editableStops && !event.shiftKey ? stopAt(event, el.getBoundingClientRect()) : null;
+  preview.value = null;
   el.setPointerCapture(event.pointerId);
 }
 
 function pointerMove(event: PointerEvent): void {
-  if (drag?.id !== event.pointerId || !canvas.value) return;
+  const el = canvas.value;
+  if (!el) return;
   if (event.buttons === 0) {
     endDrag(event);
     return;
   }
-  const dx = event.clientX - drag.x;
-  const dy = event.clientY - drag.y;
-  if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-  const box = canvas.value.getBoundingClientRect();
-  if (drag.stop === null) emit('pan', dx, dy, box.width, box.height);
-  else {
-    if (!drag.moved) emit('selectStop', drag.stop);
-    preview.value = { index: drag.stop, pos: atPointer(event, box) };
+  const motion = gesture.move(event);
+  if (!motion) return;
+  const box = el.getBoundingClientRect();
+  if (motion.kind === 'pinch') {
+    const { factor, from, to } = motion.zoom;
+    emit(
+      'zoom',
+      { factor, from: { x: from.x - box.left, y: from.y - box.top }, to: { x: to.x - box.left, y: to.y - box.top } },
+      box.width,
+      box.height,
+    );
+  } else if (stop !== null) {
+    if (!preview.value) emit('selectStop', stop);
+    preview.value = { index: stop, pos: atPointer(event, box) };
+  } else if (props.pannable) {
+    emit('pan', motion.dx, motion.dy, box.width, box.height);
   }
-  Object.assign(drag, { x: event.clientX, y: event.clientY, moved: true });
 }
 
 function endDrag(event: PointerEvent): void {
-  if (drag?.id !== event.pointerId) return;
-  const stop = drag.stop;
-  suppressClick = drag.moved;
-  if (event.type === 'pointerup' && stop !== null) {
-    if (drag.moved && canvas.value) emit('moveStop', stop, atPointer(event, canvas.value.getBoundingClientRect()));
-    else emit('selectStop', stop);
-    suppressClick = true;
-  }
-  drag = null;
-  preview.value = null;
-}
-
-function click(event: MouseEvent): void {
+  const result = gesture.end(event, event.type !== 'pointerup');
+  if (!result) return;
   const box = canvas.value?.getBoundingClientRect();
-  if (event.detail > 0 && box && !suppressClick) emit('pick', atPointer(event, box), event.shiftKey);
+  if (result === 'tap' && box) {
+    if (stop === null) emit('pick', atPointer(event, box), event.shiftKey);
+    else emit('selectStop', stop);
+  } else if (result === 'drag' && box && preview.value) {
+    emit('moveStop', preview.value.index, atPointer(event, box));
+  }
+  stop = null;
+  preview.value = null;
 }
 
 function wheel(event: WheelEvent): void {
   const box = canvas.value?.getBoundingClientRect();
-  if (!props.pannable || !box || event.deltaY === 0) return;
+  if (!box || event.deltaY === 0) return;
   event.preventDefault();
-  emit('zoom', event.deltaY < 0 ? 0.8 : 1.25, event.clientX - box.left, event.clientY - box.top, box.width, box.height);
+  const anchor = { x: event.clientX - box.left, y: event.clientY - box.top };
+  const factor = event.ctrlKey ? Math.exp(event.deltaY * 0.01) : event.deltaY < 0 ? 0.8 : 1.25;
+  emit('zoom', { factor, from: anchor, to: anchor }, box.width, box.height);
 }
 
 const arrows: Readonly<Record<string, readonly [number, number]>> = {
@@ -223,7 +230,6 @@ watch(
       tabindex="0"
       :aria-label="label"
       :aria-description="symbolDescription"
-      @click="click"
       @pointerdown="pointerDown"
       @pointermove="pointerMove"
       @pointerup="endDrag"
@@ -251,8 +257,6 @@ watch(
   display: block;
   cursor: crosshair;
   border-radius: var(--chart-radius, 0);
-}
-.chart-canvas.pannable {
   touch-action: none;
 }
 .chart-canvas.pannable:active {

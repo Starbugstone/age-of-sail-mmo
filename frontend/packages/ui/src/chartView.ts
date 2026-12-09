@@ -1,4 +1,5 @@
 import { clamp, METRES_PER_NM, type Bounds2, type Vec2 } from '@aos/contracts';
+import type { AnchoredZoom } from './pointerGesture';
 
 export interface ChartView {
   /** World point at the canvas centre. */
@@ -44,6 +45,20 @@ export function zoomChartAt(view: ChartView, spanM: number, x: number, y: number
   const before = canvasToWorld(x, y, view, width, height);
   const after = canvasToWorld(x, y, { ...view, spanM }, width, height);
   return { x: view.center.x + before.x - after.x, z: view.center.z + before.z - after.z };
+}
+
+/** Move the world point at the old midpoint to the new midpoint, across a change of scale. */
+export function transformChart(
+  view: ChartView,
+  { factor, from, to }: AnchoredZoom,
+  width: number,
+  height: number,
+  minSpan: number,
+  maxSpan: number,
+): ChartView {
+  const spanM = clamp(view.spanM * factor, minSpan, maxSpan);
+  const scaled = { ...view, spanM, center: zoomChartAt(view, spanM, from.x, from.y, width, height) };
+  return { ...scaled, center: panChart(scaled, to.x - from.x, to.y - from.y, width, height) };
 }
 
 /** A labelled nautical mile increment no wider than a quarter of the chart. */
