@@ -164,7 +164,7 @@ app draws a fishing-cue species only on a ground that lists it (`apps/ocean-lab/
 bouts on the Banco at 3524–3732 s (40 fish), 10983–11200 s (64) and 13760–14044 s (80). Tuna also
 feed at the open-sea anchor (1500, −3500) at 6796–7120 s, where there is no ground: never drawn.
 
-**Run:** `$S/run.sh journeys journeys-boil` (2 tests, 1.4 min on SwiftShader, 2026-12-09) and
+**Run:** `$S/run.sh journeys journeys-boil` (the first 2 of its 4 tests, 1.4 min on SwiftShader, 2026-12-09) and
 `$S/unit.sh boil fishingCues motion system ocean.test wildlife.test`.
 
 | # | Action | Expected |
@@ -197,6 +197,39 @@ VIEWPORT=1280x720 $S/media.sh boil-clip 150 "$Q&hour=12&quality=high" 'await c.n
 - On Low nothing of wildlife is drawn past 800 m, so the boil reads from 800 m there.
 - High's sea has its own foam streaks in a breeze. A white patch with no birds over it is not a boil.
 - `fish` is the number breaking this frame and is often 0–2 for a small shoal: sum it over steps.
+
+## Tuna boil sound
+
+The boil's churn, the splashes of its falling fish and the gulls over it (docs/wildlife.md §9.8,
+Sound). The sound reads the boil slots motion drew in the last frame, so it is there exactly when
+the boil is. `inspect().audio` reports it: `boil.level` (before the bus and master volumes),
+`boil.voice`, `boil.audible`, `boil.splashes` (played since the start) and `gullRate`.
+
+**Run:** `$S/run.sh journeys -g 'tuna boil sound'` (35 s on SwiftShader, 2026-12-09; the last test
+of `journeys-boil`) and `$S/unit.sh packages/audio boil motion`.
+
+| # | Action | Expected |
+| --- | --- | --- |
+| 1 | Open the boil journey's query with `diag=1`, `t=3400`; focus `diag-ambient`, press ArrowLeft | `audio.recordings` `ready`; `inspect().audio.running`; `boil` is `{level: 0, audible: false, voice: 'recorded', splashes: 0, splashRecordings: 3}`; `gullRate` 0 |
+| 2 | `step(200)`, two frames | the Banco's boil is drawn; `boil.audible`, `level` > 0.3 (0.55 measured), `gullRate` > 0.2 |
+| 3 | `setPose` 300, 600 and 1000 m south of the ground's centre | level falls each time: below step 2, above 0 at 600 m, exactly 0 at 1000 m with `audible` false and `gullRate` 0, though the bout goes on |
+| 4 | Back to 60 m; `resume()` until `splashes` ≥ 2; `pause()` | 0 splashes while paused; then some, and no more than one per 0.55 s of simulated time |
+| 5 | `setReducedMotion(true)`, `resume()`, 20 frames, `pause()` | `splashes` unchanged; still `audible`, `level` below 0.7 of step 2 |
+| 6 | `step` to 3740 s | no boil; `level` 0, `audible` false, `gullRate` 0 |
+
+Levels measured on 2026-12-09 at metres from the patch's edge: 0.55 at 0, 0.46 at 100, 0.33 at
+200, 0.22 at 300, 0.10 at 450, 0.025 at 600, 0.003 at 700, 0 at 800.
+
+**By ear** (not proved by any check): whether the churn reads as fish, the loop's seam, the
+splash and gull levels against the sea, and the 750 m range. A stepped clip cannot record the
+browser's output: `media.sh` gives the picture, and a soundtrack has to be laid under it with
+ffmpeg from the same files, levels and fall times (`inspect().wildlife.boils[0].entryId` per frame).
+
+**Pitfalls.**
+- `inspect()` refreshes the sound conditions itself; `__aosLab.audio` (state) only follows the HUD tick.
+- Splashes play only with the clock running: a paused, stepped lab plays none by design.
+- Before the first gesture `boil.voice` is `off` and nothing is audible. A synthetic `keydown`
+  dispatched on `window` also starts sound in headless Chromium.
 
 ## Ground fish
 

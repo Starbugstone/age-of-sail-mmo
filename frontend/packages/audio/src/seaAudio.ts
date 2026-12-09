@@ -43,6 +43,25 @@ export interface SeaAudioStatus {
   readonly total: number;
 }
 
+export interface SeaAudioInspection {
+  /** The context is running: a gesture has started it and the browser has not suspended it. */
+  readonly running: boolean;
+  readonly muted: boolean;
+  readonly boil: {
+    /** Layer level before the bus and master volumes; 0 with no boil drawn or out of hearing. */
+    readonly level: number;
+    /** Which voice carries it: the recorded loop, the synthesised stand-in, or neither before start(). */
+    readonly voice: 'recorded' | 'synth' | 'off';
+    /** Whether anything of it reaches the output: a level, a voice, running and not muted. */
+    readonly audible: boolean;
+    /** Fish splashes played since start(), and how many recordings of them have decoded. */
+    readonly splashes: number;
+    readonly splashRecordings: number;
+  };
+  /** Average gull calls per second now. */
+  readonly gullRate: number;
+}
+
 type TackleSound = DeckSound | 'net-splash' | 'net-haul';
 export interface SeaAudio {
   /** Must be called from a user gesture (browser autoplay policy). Safe to call repeatedly. */
@@ -53,6 +72,14 @@ export interface SeaAudio {
   setAnchorSound(kind: AnchorSound, elapsed: number | null): void;
   setOarSound(elapsed: number | null): void;
   setNetSound(kind: 'net-splash' | 'net-haul', elapsed: number | null): void;
+  /**
+   * One fish of the boil falling back into the water, at the level of the last `update()`; a slash
+   * is lighter than a leap. Silent when no boil is heard, when muted, and inside the one-shot's own
+   * minimum gap, so it may be called for every fall.
+   */
+  fishSplash(slash: boolean): void;
+  /** What is sounding, for the verification recipes: not for the frame loop. */
+  inspect(): SeaAudioInspection;
   /** Master volume 0..1. */
   setVolume(volume01: number): void;
   setMuted(muted: boolean): void;
@@ -77,6 +104,7 @@ const LOOP_TRIM: Record<LoopKind, number> = {
   'wind-strong': 3.1, // the file measures ~3 dB under its -26 LUFS target (gusty, short-term loudness)
   'bow-wash': 2.4,
   surf: 2.2,
+  boil: 2.6,
 };
 const ONE_SHOT: Record<
   OneShotKind,
@@ -87,6 +115,7 @@ const ONE_SHOT: Record<
   canvas: { trim: 1.0, voices: 3, minGapSec: 0.5, detune: 0.07, pan: 0.4, jitter: 0.35 },
   gull: { trim: 1.2, voices: 2, minGapSec: 2, detune: 0.06, pan: 0.85, jitter: 0.4 },
   thunder: { trim: 1.0, voices: 2, minGapSec: 14, detune: 0.1, pan: 0.6, jitter: 0.3 },
+  'fish-splash': { trim: 1.5, voices: 3, minGapSec: 0.25, detune: 0.12, pan: 0.7, jitter: 0.35 },
 };
 
 interface Voice {
@@ -153,8 +182,15 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
   let haveLevels = false;
 
   // Synthesised fallback voices.
-  type SynthLayer = 'wind' | 'sea' | 'bowWash' | 'surf' | 'canvas';
-  const synth: Record<SynthLayer, GainNode | null> = { wind: null, sea: null, bowWash: null, surf: null, canvas: null };
+  type SynthLayer = 'wind' | 'sea' | 'bowWash' | 'surf' | 'canvas' | 'boil';
+  const synth: Record<SynthLayer, GainNode | null> = {
+    wind: null,
+    sea: null,
+    bowWash: null,
+    surf: null,
+    canvas: null,
+    boil: null,
+  };
   let windFilter: BiquadFilterNode | null = null;
   const sources: AudioScheduledSourceNode[] = [];
 
@@ -166,6 +202,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     'wind-strong': null,
     'bow-wash': null,
     surf: null,
+    boil: null,
   };
   const loopReady: Record<LoopKind, boolean> = {
     'sea-calm': false,
@@ -174,6 +211,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     'wind-strong': false,
     'bow-wash': false,
     surf: false,
+    boil: false,
   };
   let recordedWindFilter: BiquadFilterNode | null = null;
   const shots: Record<OneShotKind, AudioBuffer[]> = {
@@ -182,10 +220,33 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     canvas: [],
     gull: [],
     thunder: [],
+    'fish-splash': [],
   };
-  const voices: Record<OneShotKind, Voice[]> = { creak: [], 'creak-heavy': [], canvas: [], gull: [], thunder: [] };
-  const lastPick: Record<OneShotKind, number> = { creak: -1, 'creak-heavy': -1, canvas: -1, gull: -1, thunder: -1 };
-  const nextAllowed: Record<OneShotKind, number> = { creak: 0, 'creak-heavy': 0, canvas: 0, gull: 0, thunder: 0 };
+  const voices: Record<OneShotKind, Voice[]> = {
+    creak: [],
+    'creak-heavy': [],
+    canvas: [],
+    gull: [],
+    thunder: [],
+    'fish-splash': [],
+  };
+  const lastPick: Record<OneShotKind, number> = {
+    creak: -1,
+    'creak-heavy': -1,
+    canvas: -1,
+    gull: -1,
+    thunder: -1,
+    'fish-splash': -1,
+  };
+  const nextAllowed: Record<OneShotKind, number> = {
+    creak: 0,
+    'creak-heavy': 0,
+    canvas: 0,
+    gull: 0,
+    thunder: 0,
+    'fish-splash': 0,
+  };
+  let splashes = 0;
   const tackleBuffers = new Map<TackleSound, AudioBuffer>();
   const tackleVoices = new Map<TackleSound, { source: AudioBufferSourceNode; started: number }>();
   let synthCreakNext = 0;
@@ -283,6 +344,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
         return levels.gullRate;
       case 'thunder':
         return levels.thunderRate;
+      case 'fish-splash':
+        return 0; // played by fishSplash(), on the fall of a drawn fish
     }
   };
   const shotGain = (kind: OneShotKind): number => {
@@ -296,6 +359,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
         return levels.gullGain;
       case 'thunder':
         return levels.thunderGain;
+      case 'fish-splash':
+        return levels.fishSplashGain;
     }
   };
 
@@ -337,6 +402,9 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     glide(synth.bowWash?.gain, loopReady['bow-wash'] ? 0 : l.bowWash);
     glide(loopGain.surf?.gain, loopReady.surf ? l.surf * LOOP_TRIM.surf : 0);
     glide(synth.surf?.gain, loopReady.surf ? 0 : l.surf);
+    // Tuna boil: the recorded churn, or a hiss of broken water until it has decoded.
+    glide(loopGain.boil?.gain, loopReady.boil ? l.boil * LOOP_TRIM.boil : 0);
+    glide(synth.boil?.gain, loopReady.boil ? 0 : 0.5 * l.boil);
     // Canvas: recorded flaps replace the synth flutter.
     glide(synth.canvas?.gain, shots.canvas.length > 0 ? 0 : l.canvas);
   };
@@ -451,6 +519,15 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     loop(white, canvasFilter, flutter, synth.canvas!);
     lfo(flutter.gain, 3.1, 0.3);
 
+    const boilFilter = c.createBiquadFilter();
+    boilFilter.type = 'bandpass';
+    boilFilter.frequency.value = 2400;
+    boilFilter.Q.value = 0.6;
+    const thrash = c.createGain();
+    thrash.gain.value = 0.6;
+    loop(white, boilFilter, thrash, synth.boil!);
+    lfo(thrash.gain, 6.3, 0.35);
+
     // Recorded loop voices (silent until their buffer decodes).
     recordedWindFilter = c.createBiquadFilter();
     recordedWindFilter.type = 'lowpass';
@@ -514,6 +591,31 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     setAnchorSound: setTackleSound,
     setOarSound: (elapsed) => setTackleSound('oar-stroke', elapsed),
     setNetSound: setTackleSound,
+    fishSplash(slash) {
+      if (!ctx || ctx.state !== 'running' || muted || !haveLevels) return;
+      const gain = levels.fishSplashGain * (slash ? 0.7 : 1);
+      if (gain < 0.02 || ctx.currentTime < nextAllowed['fish-splash'] || shots['fish-splash'].length === 0) return;
+      const before = nextAllowed['fish-splash'];
+      playShot('fish-splash', gain);
+      if (nextAllowed['fish-splash'] !== before) splashes++;
+    },
+    inspect() {
+      const running = ctx?.state === 'running';
+      const voice = !ctx ? 'off' : loopReady.boil ? 'recorded' : 'synth';
+      const level = haveLevels ? levels.boil : 0;
+      return {
+        running,
+        muted,
+        boil: {
+          level,
+          voice,
+          audible: running && !muted && volume > 0 && busVolume.ambient > 0 && level > 0,
+          splashes,
+          splashRecordings: shots['fish-splash'].length,
+        },
+        gullRate: haveLevels ? levels.gullRate : 0,
+      };
+    },
     setVolume(v) {
       volume = clamp(v, 0, 1);
       glide(master?.gain, muted ? 0 : volume);

@@ -50,6 +50,17 @@ The Banco dei Tonni's feeding bout now shows on the water: churned foam, tuna le
 
 [Design](wildlife.md#98-the-tuna-boil)
 
+## 2026-12-09 — The tuna boil is heard, by the same gate as it is seen
+
+The maintainer asked for the splash sound the boil was waiting on. It has a churning loop, splashes for single fish and more frequent gulls.
+
+- **Heard only while drawn.** The sound reads the boil slots motion posed in the last frame, not the schedule. No boil drawn, no sound: the honest-cue rule holds for the ear as for the eye.
+- **Splashes follow the fish.** Each is the fall of a drawn fish, reported by motion and played through a gate that limits the rate. A random scheduler was rejected: it would splash with no fish in the air.
+- **Stand-in recordings.** No CC0 or CC BY recording of tuna feeding at sea was found. The churn is hand-thrashed water and the splashes are freshwater fish, all CC0, and the provenance says so.
+- **Levels are not yet judged by ear.** Range (750 m), curve and trims are tuning defaults chosen from loudness figures.
+
+[Design](wildlife.md#98-the-tuna-boil) · [Provenance](provenance/audio.md#tuna-boil)
+
 ## 2026-12-09 — Fishing grounds show their fish at all times
 
 The maintainer asked that fishing spots have visible fish in the water. Both lab grounds now do: tuna shadows cruising under the Banco dei Tonni, reef-fish schools milling over the Secca dei Franti.

@@ -112,7 +112,14 @@ export interface WildlifeInspection {
   };
 }
 
-export type WildlifeView = WildlifeSystem & { inspect(): WildlifeInspection };
+export type WildlifeView = WildlifeSystem & {
+  inspect(): WildlifeInspection;
+  /**
+   * The boil slots as motion posed them in the last frame, unused ones at strength 0: the same
+   * objects every frame, for a per-frame reader (the boil's sound) that must not allocate.
+   */
+  readonly boils: readonly Readonly<BoilState>[];
+};
 
 export function createWildlife(scene: Scene, options: WildlifeOptions): WildlifeView {
   let quality = options.quality;
@@ -160,7 +167,11 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
     }
     churned = any;
   };
+  const noBoils: readonly Readonly<BoilState>[] = [];
   return {
+    get boils() {
+      return motion.boils ?? noBoils;
+    },
     update(ctx) {
       timeSec = ctx.timeSec;
       motion.update(ctx);

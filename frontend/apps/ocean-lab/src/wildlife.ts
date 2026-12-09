@@ -12,6 +12,7 @@ import type {
   WildlifeEvent,
   WorldQuery,
 } from '@aos/contracts';
+import { createBoilHeard, hearBoils, type BoilHeard } from '@aos/audio';
 import { cueGroundAt, honestCues, type CueGround } from './fishingCues';
 import type { LabInspection } from './inspect';
 import type { LabStartParams } from './testParams';
@@ -79,6 +80,8 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
   let lastTick = -Infinity,
     lastX = Infinity,
     lastZ = Infinity;
+  const heard = createBoilHeard();
+  const noBoils: never[] = [];
   const calendar = () => ({ season: params.season ?? ('summer' as const), dayPhase: scheduleModule.dayPhaseAt(hour) });
   const feedingBout = (centre: Vec2, radiusM: number, speciesIds: readonly string[], utc: number): boolean => {
     if (!schedule || !data || speciesIds.length === 0) return false;
@@ -119,6 +122,13 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
         }
       }
       system?.update(ctx);
+    },
+    /**
+     * The boil a listener at `pos` hears: the nearest one drawn in the last frame, and nothing when
+     * none is drawn (outside a bout, off the grounds, wildlife off). The same object every call.
+     */
+    hearBoil(pos: Vec2): Readonly<BoilHeard> {
+      return hearBoils(system?.boils ?? noBoils, pos.x, pos.z, heard);
     },
     setQuality(q: QualityPreset) {
       system?.setQuality(q);

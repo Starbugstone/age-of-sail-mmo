@@ -4,6 +4,7 @@
  * (blended weather, rendered ship attitude, active LOD, cloth morph weights, particle meshes, wake
  * history) and changes nothing. The game app must not use it.
  */
+import type { SeaAudioInspection } from '@aos/audio';
 import type { BowerState, NetInspection } from '@aos/ships';
 import type { CrewInspection, ShipRowing, ShipVisual, ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
 import type { TradeLabSnapshot } from '@aos/trade-lab';
@@ -93,6 +94,11 @@ export interface LabInspection {
       readonly nearestM: number;
     }[];
   };
+  /**
+   * What the sound engine is playing now, from conditions refreshed for this call: the tuna boil's
+   * voice (heard only while a boil is drawn), its splashes and the gull rate.
+   */
+  readonly audio: SeaAudioInspection;
   readonly traffic: readonly TrafficInspection[];
   /** Lab trading and fishing: purse, hold, dock, market and nets as the lab authority holds them. */
   readonly economy: TradeLabSnapshot;

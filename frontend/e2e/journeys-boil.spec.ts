@@ -3,7 +3,7 @@
 // breaking, birds working) and the HUD line come from the same scheduled feeding bout as the catch
 // bonus: both are there during the bout and neither outside it. Cosmetic and client-side.
 import type { Page } from '@playwright/test';
-import { expect, lab, openLab, test } from './support/lab';
+import { expect, lab, labState, openLab, test } from './support/lab';
 
 const SHOAL = { x: 1500, z: -2500 };
 /** Summer daylight in a breeze: the shared schedule has tuna feeding on the Banco from 3524 to 3732 s. */
@@ -167,4 +167,82 @@ test('ground fish: tuna under the Banco and reef schools over the Secca, by day 
   const calm = (await wildlife(page)).groundFish[0]!;
   expect(calm.schools).toBeGreaterThan(0);
   expect(calm.ripples).toBe(0);
+});
+
+// The boil's sound (recipe: journeys/wildlife.md#tuna-boil-sound): heard through `inspect().audio`
+// only while the boil is drawn, louder nearer, with splashes for falling fish and gulls calling.
+test('tuna boil sound: heard during the bout near the Banco, louder nearer, and silent outside it', async ({
+  page,
+}) => {
+  const boilSound = async () => (await lab(page, 'inspect')).audio;
+  await openLab(page, { ...BANCO, diag: 1, t: 3400, x: SHOAL.x, z: SHOAL.z - 60, heading: 0 });
+  // A real key starts sound (autoplay policy) and loads the recordings.
+  expect((await boilSound()).boil.voice).toBe('off');
+  await page.getByTestId('diag-ambient').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => (await labState(page)).audio.recordings, { timeout: 30_000 }).toBe('ready');
+  await expect.poll(async () => (await boilSound()).running, { timeout: 15_000 }).toBe(true);
+
+  // 124 s before the bout: nothing drawn, nothing heard, no gulls in open water.
+  await lab(page, 'nextFrames', 2);
+  expect((await wildlife(page)).boils).toEqual([]);
+  let sound = await boilSound();
+  expect(sound.boil).toMatchObject({ level: 0, audible: false, voice: 'recorded', splashes: 0, splashRecordings: 3 });
+  expect(sound.gullRate).toBe(0);
+
+  // Into the bout, hove to beside the patch: the churn is up and the gulls call.
+  await lab(page, 'step', 200);
+  await lab(page, 'nextFrames', 2);
+  expect((await wildlife(page)).boils[0]).toMatchObject({ groundId: 'banco-dei-tonni', strength: 1 });
+  sound = await boilSound();
+  expect(sound.boil.audible).toBe(true);
+  expect(sound.boil.level).toBeGreaterThan(0.3);
+  expect(sound.gullRate).toBeGreaterThan(0.2);
+  const alongside = sound.boil.level;
+
+  // Fainter from farther off, and out of hearing a kilometre away though the bout goes on.
+  const levels: number[] = [];
+  for (const south of [300, 600, 1000]) {
+    await lab(page, 'setPose', { x: SHOAL.x, z: SHOAL.z - south, headingDeg: 0, speedKn: 0 });
+    await lab(page, 'nextFrames', 2);
+    levels.push((await boilSound()).boil.level);
+  }
+  expect(levels[0]).toBeLessThan(alongside);
+  expect(levels[0]).toBeGreaterThan(levels[1]!);
+  expect(levels[1]).toBeGreaterThan(0);
+  expect(levels[2]).toBe(0);
+  expect((await boilSound()).boil.audible).toBe(false);
+  expect((await boilSound()).gullRate).toBe(0);
+  await lab(page, 'setPose', { x: SHOAL.x, z: SHOAL.z - 60, headingDeg: 0, speedKn: 0 });
+  await lab(page, 'nextFrames', 2);
+  expect((await boilSound()).boil.level).toBeCloseTo(alongside, 1);
+
+  // Paused, no splash is played. Running, the falls of the drawn fish are: some, and not a volley.
+  expect((await boilSound()).boil.splashes).toBe(0);
+  const from = (await lab(page, 'pose')).simTimeSec;
+  await lab(page, 'resume');
+  await expect.poll(async () => (await boilSound()).boil.splashes, { timeout: 90_000 }).toBeGreaterThanOrEqual(2);
+  await lab(page, 'pause');
+  const ran = (await lab(page, 'pose')).simTimeSec - from;
+  const played = (await boilSound()).boil.splashes;
+  expect(played).toBeLessThanOrEqual(Math.ceil(ran / 0.55) + 1);
+
+  // Reduced motion: no fish leaps, so no splash; the patch is still drawn and its churn is quieter.
+  await lab(page, 'setReducedMotion', true);
+  await lab(page, 'resume');
+  await lab(page, 'nextFrames', 20);
+  await lab(page, 'pause');
+  sound = await boilSound();
+  expect(sound.boil.splashes).toBe(played);
+  expect(sound.boil.audible).toBe(true);
+  expect(sound.boil.level).toBeLessThan(0.7 * alongside);
+  await lab(page, 'setReducedMotion', false);
+
+  // Past the end of the bout (3732 s): the boil is gone and so is its sound.
+  await lab(page, 'step', 3740 - (await lab(page, 'pose')).simTimeSec);
+  await lab(page, 'nextFrames', 2);
+  expect((await wildlife(page)).boils).toEqual([]);
+  sound = await boilSound();
+  expect(sound.boil).toMatchObject({ level: 0, audible: false });
+  expect(sound.gullRate).toBe(0);
 });

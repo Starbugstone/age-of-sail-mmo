@@ -142,10 +142,12 @@ export interface FishBreak {
   roll: number;
   /** 0–1 through the break. */
   phase: number;
+  /** Which of this fish's breaks it is: a whole number that goes up by one with each. */
+  cycle: number;
 }
 
 export function createFishBreak(): FishBreak {
-  return { kind: FISH_HIDDEN, dx: 0, dz: 0, lift: 0, headingRad: 0, pitch: 0, roll: 0, phase: 0 };
+  return { kind: FISH_HIDDEN, dx: 0, dz: 0, lift: 0, headingRad: 0, pitch: 0, roll: 0, phase: 0, cycle: 0 };
 }
 
 /**
@@ -166,6 +168,7 @@ export function fishBreak(
   const cycle = Math.floor(clock);
   const local = (clock - cycle) * period;
   const lasts = reducedMotion ? ROLL_SEC : BREAK_SEC;
+  out.cycle = cycle;
   if (local >= lasts) {
     out.kind = FISH_HIDDEN;
     return out;
@@ -203,6 +206,15 @@ export function fishBreak(
   out.headingRad = heading;
   out.phase = phase;
   return out;
+}
+
+/**
+ * Seconds since a leaping or slashing fish fell back into the water, or -1 while it is still out,
+ * under, or only rolling. What a splash is heard from (`BoilState.entryAgeSec`).
+ */
+export function entryAgeSec(fish: Readonly<FishBreak>): number {
+  if ((fish.kind !== FISH_LEAP && fish.kind !== FISH_SLASH) || fish.phase < BREAK_AIR) return -1;
+  return (fish.phase - BREAK_AIR) * BREAK_SEC;
 }
 
 /** Height of the body's centre above the water for a leap or a slash at `phase`: the renderer's inverse. */
