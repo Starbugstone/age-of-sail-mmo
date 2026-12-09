@@ -12,6 +12,7 @@ bad() { echo "FAIL  $*"; fail=1; }
 dirty=$(git status --porcelain | head -1)
 ok "checkout $ROOT @ $(git rev-parse --short HEAD)${dirty:+ (uncommitted changes)}"
 ok "project $COMPOSE_PROJECT_NAME, port $LAB_PORT"
+load_note 2>&1
 [ -f .docker/.env ] && ok ".docker/.env present" || bad ".docker/.env missing: run make init (lab-up.sh does)"
 if [ ! -d frontend/node_modules ]; then
   bad "frontend/node_modules missing: lab-up.sh installs it"

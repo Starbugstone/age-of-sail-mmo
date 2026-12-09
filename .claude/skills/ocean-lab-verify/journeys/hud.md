@@ -9,7 +9,7 @@ docs/ocean-lab.md ("Navigation display"). Journeys live in `frontend/e2e/journey
 
 | Test (`-g`) | Proves |
 | --- | --- |
-| `compass` | heading wraps to `000° N`, arrow points along the flow from the wind's FROM side, and the rose stays north-up when orbiting. Port and starboard tack appear in text. The previous tack holds in irons and near dead downwind. With a waypoint, the rose shows its bearing and the upwind notice names both tack headings. |
+| `compass` | heading wraps to `000° N`, arrow points along the flow from the wind's FROM side, and the rose stays north-up when orbiting. Port and starboard tack appear in text. The previous tack holds in irons and near dead downwind. With a waypoint, the rose shows its bearing and the upwind notice names both tack headings. (The point-of-sail line, `hud-point-of-sail`, reads "Moored", "At anchor" or a sweeps phase instead, and `hud-tack` is blank, while moored, anchored or rowing: see [helm](helm.md).) |
 | `wind: autopilot` | “Port tack · Auto-tacking” when starting the upwind leg. Manual input clears the pilot status. |
 | `wind: cosmetic` | Both modes show gust and lull readings. Gameplay gusts change passage speed and the gale cue. The cue holds in the 11.5–12.5 m/s band and clears below it. A gale in the mean wind still shows through a cosmetic lull. |
 | `drop anchor at Cala` | The Anchor button and X key drop and weigh. The tracker reports depth refusal, setting, holding and weighing in text. The button exposes its pressed state and Raise sails is disabled while tethered. |

@@ -1,17 +1,16 @@
 # Journey: wildlife schedule (W1–W3) and motion
 
-**Status (all of Astra's schedule and motion work is in main by 5558233):** the pure schedule
-(`@aos/wildlife`), the motion layer (`@aos/wildlife-view` `createWildlifeMotion`) and the lab hook
-(`apps/ocean-lab/src/wildlife.ts`) are merged. The renderer (W4 onwards, Fable) is not:
-`@aos/wildlife-view` exports no `createWildlife` yet, so the lab never composes the motion layer.
-In the live lab, `inspect().wildlife` has real `events`, but `animals`, `samplesUsed`,
-`sampleBudget` and `drawCalls` are 0. Until the renderer lands, the four journeys below drive the
-real motion module in the lab's browser (imported from the Vite server) with a stand-in sea and
-seabed. Design and review gates: docs/wildlife.md (its "Verification journeys" table lists the
-full set this recipe grows into).
+**Status (main at 6d6e34b):** the pure schedule (`@aos/wildlife`), the motion layer
+(`createWildlifeMotion`), the renderer (`createWildlife`, with the Blender models loaded on demand)
+and the lab hook (`apps/ocean-lab/src/wildlife.ts`) are all merged, and wildlife is on by default.
+`inspect().wildlife` reports the live renderer: `animals`, `samplesUsed`, `sampleBudget`
+(16/48/96 by preset) and `drawCalls` are real counts (step 1). Journeys B–D below still drive
+the motion module directly with a stand-in sea where that isolates the behaviour. Design and
+review gates: docs/wildlife.md.
 
-**Run:** `$S/unit.sh wildlife motion schedule notices rates` (21 tests, all passing on 2026-12-08) (Vitest: `apps/ocean-lab/src/wildlife.test.ts`,
-`packages/wildlife/src/*.test.ts`, `packages/wildlife-view/src/motion/motion.test.ts`),
+**Run:** `$S/unit.sh wildlife motion schedule notices rates` (Vitest: `apps/ocean-lab/src/wildlife.test.ts`,
+`packages/wildlife/src/*.test.ts` and, since the renderer merged, every file under
+`packages/wildlife-view/`: 17 files, 187 tests on 2026-12-09),
 `$S/unit.sh --npm test:wildlife-tools` (Node's test runner over `tools/wildlife/*.test.mjs`: habitat
 bake, gust parity; part of `npm run check`), then the live checks below with `$S/lab-eval.sh`.
 PHP parity (`php tools/wildlife/check-parity.php`, 64-bit PHP) needs a PHP the lab containers do
@@ -19,8 +18,10 @@ not have; it is the backend's check, not this skill's.
 
 **URL and state:** `wildlife=off|on|fixture` (default `on` since 2026-12-09; `fixture` bypasses the schedule and
 hands the view a fixture), `season=spring|summer|autumn|winter` (default summer), `hour`, `t` (the
-lab clock stands in for server UTC). `control.inspect().wildlife`: `{mode, events, animals,
-samplesUsed, sampleBudget, drawCalls}`; each event `{key, speciesId, layer, startUtcSec, endUtcSec,
+lab clock stands in for server UTC), `wildlifeModels=off` (procedural meshes instead of the
+Blender models). `control.inspect().wildlife`: `{mode, events, animals, samplesUsed, sampleBudget,
+drawCalls, boils, groundFish}` plus the renderer's untyped extras (`bursts`, `posed`, `impostors`,
+`culled`, `close`, `assetState`, …); each event `{key, speciesId, layer, startUtcSec, endUtcSec,
 count, track}`. The query is centred on the player ship (≤ 3 km, scaled by species sighting radius
 and visibility) and refreshed at 2 Hz of lab time or after 25 m of travel.
 
@@ -30,13 +31,13 @@ differ for that reason alone.
 
 Base query `Q='wildlife=on&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled'`:
 
-| # | Action | Expected (2026-12-08 @ 005eba6) |
+| # | Action | Expected (2026-12-08 @ 005eba6; step 1 counts and step 5 re-measured 2026-12-09 @ 6d6e34b) |
 | --- | --- | --- |
-| 1 | Open `Q&t=39600` (docs/wildlife.md's pod scene), 2 frames, read `inspect().wildlife` | `mode` `on`; one event `lab-region/3/52817/cell/28/65`, `bottlenose-dolphin`, layer `cell`, 39301–39679, `count` 4, lane `coast-east` track; `animals`/`drawCalls` 0 (renderer pending) |
+| 1 | Open `Q&t=39600` (docs/wildlife.md's pod scene), 2 frames, read `inspect().wildlife` | `mode` `on`; one event `lab-region/3/52817/cell/28/65`, `bottlenose-dolphin`, layer `cell`, 39301–39679, `count` 4, lane `coast-east` track; at the default Medium the renderer draws it: `animals` 14, `drawCalls` 6, `samplesUsed` 15 of `sampleBudget` 48 (the ship's own birds are drawn too) |
 | 2 | Open `Q&t=39614`; separately open `Q&t=39007`, `step(600)`, `step(7)` (`step` takes ≤ 600 s) | same keys at 39614 both ways (random access equals sequential); ship still at (780, −290) |
 | 3 | Open `Q&t=39614`; `setEnvironment({sea:'storm'})`; read at +0, +10, +21 s; back to breeze, +1 s | the pod's `endUtcSec` drops to 39634 (20 s departure), still listed at +10, gone at +21; not back after the breeze returns |
 | 4 | Same stepped sail (rudder 0.3, full sail, 3 × `step(40)`) with `wildlife=off`, `on`, `fixture` | identical `pose()` (x, z, heading, speed) in all three: wildlife is cosmetic; `mode` reports each value |
-| 5 | Open with `wildlife=maybe` | `mode` `off`; `paramWarnings` and a console warning `wildlife="maybe" ignored: expected off\|on\|fixture` |
+| 5 | Open with `wildlife=maybe` | `mode` `on` (the invalid value is ignored and the default applies); `paramWarnings` and a console warning `wildlife="maybe" ignored: expected off\|on\|fixture` |
 
 Step 2 command (run for both opens and compare the printed keys):
 
@@ -79,8 +80,8 @@ event `lab-region/3/52817/cell/28/65` with count 4 at (847.751, −284.325): 0 m
 exception, the bow ride). Unit `keeps
 canonical tracks identical across tabs and returns a local bow ride to the pod` checks lead
 dolphins within 1 m at three presets. Unit `replays the same UTC lane from different local
-animation clock origins` checks two tabs whose local clocks started 245 s apart. When the renderer
-lands, add the drawn dolphin positions (per-animal poses in `inspect()`) to this command.
+animation clock origins` checks two tabs whose local clocks started 245 s apart. `inspect()` has no per-animal poses, so
+the drawn dolphins are not compared across tabs (a gap, not a check).
 
 **B. Weather interruption.** Hold the ship still (`sails=furled`):
 
@@ -113,42 +114,42 @@ clocks skewed by a day.
 **C. Quality sample limits.** `$S/lab-eval.sh "$W" "$(cat $S/evals/sample-budget.js)"`: per preset
 it reads the live event keys and `inspect().wildlife`. It then runs the real motion layer on those
 events for 90 frames with a counting sampler and throws if `samplesUsed` exceeds `sampleBudget`
-or undercounts. Measured: the same single key at Low, Medium and High; `inspect()` 0/0/0/0
-(renderer pending); motion at most 10 samples (4 dolphins and 5 ambient shearwaters) against
-budgets 16, 48 and 96. This scene never reaches even Low's cap. Unit `shares one <preset> budget
+or undercounts. Measured 2026-12-09 @ 6d6e34b: the same single key at Low, Medium and High; live
+`inspect()` `[samplesUsed, sampleBudget, animals, drawCalls]` = `[14, 16, 13, 4]`, `[15, 48, 14, 5]`,
+`[17, 96, 16, 4]`; the stand-alone motion layer at most 9 samples against its own 13/40/80 (the
+renderer reserves 3/8/16 of each preset's budget). Unit `shares one <preset> budget
 across swimmers, skimmers, look-ahead and resting normals` fills a crowded scene: samples stay
-within 16/48/96, the animal caps of 40/120/240 hold, and every sample is counted. When the renderer
-lands, `inspect().wildlife.samplesUsed ≤ sampleBudget` must hold live at each preset, with
-`sampleBudget` 16/48/96.
+within 16/48/96, the animal caps of 40/120/240 hold, and every sample is counted. Live,
+`inspect().wildlife.samplesUsed ≤ sampleBudget` must hold at each preset, with `sampleBudget`
+16/48/96.
 
 **D. Bow ride under reduced motion.** `$S/lab-eval.sh 'quality=low&paused=1' "$(cat
 $S/evals/bow-ride.js)"`. Measured: the lead dolphin of a 4 kn ship's pod is on the bow at t = 12
 (0, 16). A still ship's pod is on its lane at (36, 0) at the same time. At t = 100 both are back on
 the lane at (124, 0). The ride follows `options.ship()`, the player's own ship; other tabs and NPCs
 see the canonical track. **Under reduced motion the ride never starts** (the
-reduced-motion lead stays on the lane), and the highest leap on a flat sea is 0.13 m against
-1.48 m normal. Unit `lowers leap arcs under reduced motion…` checks the arcs (< 0.3 m against
-> 1.3 m). No unit test checks that reduced motion suppresses the ride; only this probe does.
-When the renderer lands, repeat with the player's ship at 4 kn near the step 1 pod and
-`REDUCED_MOTION=1`.
+reduced-motion lead stays on the lane), and the highest leap on a flat sea is 0.10 m against
+0.58 m normal (2026-12-09 @ 6d6e34b; 0.13 against 1.48 m on 2026-12-08, before the later motion
+passes). Unit `lowers leap arcs under reduced motion…` checks the arcs (< 0.3 m against
+> 0.5 m). No unit test checks that reduced motion suppresses the ride; only this probe does.
+Not yet done live in the drawn scene: the player's ship at 4 kn near the step 1 pod, with and
+without `REDUCED_MOTION=1`.
 
-## Pending merge: renderer (W4+)
+## Renderer checks
 
-When `createWildlife` lands, extend this recipe with docs/wildlife.md's journeys and calibrate
-each by breaking it once:
+Merged since this recipe's "Pending merge: renderer (W4+)" stubs; each stub now has a check.
 
-- **Budget:** per preset, `animals` ≤ 40/120/240 and `drawCalls` ≤ 6/12/20; `samplesUsed` ≤
-  `sampleBudget` (16/48/96); a `setQuality` change keeps the event keys identical (step 1 scene).
-- **Bounds:** after `step(300)`, every swimmer above the seabed, flying birds ≥ 0.3 m above
-  `heightAt`, resting birds within ±0.25 m (needs per-animal poses in `inspect()`).
-- **Weather and night:** storm empties the sky within the 20 s departure; `hour=23` gives only the
-  night set.
-- **Reduced motion:** lower leap arcs, no birds within 15 m of the camera, flocks halved.
-- **Look:** by eye with `SHOT=` at the pod scene against the concepts; a deterministic clip with
-  `$S/media.sh dolphins 90 "$Q&t=39600&quality=high&zoom=0.2"`.
-- **Soak:** `$S/run.sh soak` with wildlife on shows no growth in meshes or buffers.
-  Frame-time cost only from the [real-hardware recipe](profile-real-hardware.md) (docs/wildlife.md
-  §9.2 keeps the full-scene budget open).
+| Check | Proven by |
+| --- | --- |
+| Budget: `animals` ≤ 40/120/240, `drawCalls` ≤ 6/12/20, `samplesUsed` ≤ `sampleBudget` 16/48/96 | live at Medium in `journeys-boil` (boil and ground fish, 120/12/48); live at all three presets by journey C; unit `holds the <preset> caps with more fixture animals than any preset draws` (`render/system.test.ts`) |
+| A quality change keeps the events | unit `forwards events once and leaves them alone when the quality changes`, `changes what is drawn with quality, not what is posed` |
+| Bounds: flying birds clear of the sea, resting birds on it | unit `keep birds on the wing clear of the sea, resting birds on it, and stay inside the sample budget` |
+| Reduced motion | unit `lower the leaps and slow the wings under reduced motion`; live in `journeys-boil` (no leaps, plunges or splashes) |
+| Soak | unit `soaks without growth and disposes everything it made`; `$S/run.sh soak` runs with wildlife on (the default) |
+| Look | by eye: `SHOT=` at the pod scene against the concepts; `$S/media.sh dolphins 90 "$Q&t=39600&quality=high&zoom=0.2"` |
+
+Frame-time cost comes only from the [real-hardware recipe](profile-real-hardware.md) (docs/wildlife.md
+§9.2 keeps the full-scene budget open).
 
 Points of interest beyond the wildlife sites (chart places, landmarks) have no code yet: chart
 labels follow the [hud](hud.md) overlap rule; waypoints on them use [waypoints](waypoints.md).
@@ -164,13 +165,13 @@ app draws a fishing-cue species only on a ground that lists it (`apps/ocean-lab/
 bouts on the Banco at 3524–3732 s (40 fish), 10983–11200 s (64) and 13760–14044 s (80). Tuna also
 feed at the open-sea anchor (1500, −3500) at 6796–7120 s, where there is no ground: never drawn.
 
-**Run:** `$S/run.sh journeys journeys-boil` (2 tests, 1.4 min on SwiftShader, 2026-12-09) and
+**Run:** `$S/run.sh journeys journeys-boil -g 'tuna boil'` (the spec's first 2 of 3 tests; the third is [ground fish](#ground-fish)) and
 `$S/unit.sh boil fishingCues motion system ocean.test wildlife.test`.
 
 | # | Action | Expected |
 | --- | --- | --- |
 | 1 | Open `season=summer&hour=10&sea=breeze&paused=1&sails=furled&quality=medium&t=3400&x=1500&z=-2560` | `hud-fishing` names the Banco without the cue; `inspect().wildlife.boils` is `[]`; no tuna in `events`; `economy.fishing.bout` false |
-| 2 | `step(200)`, then twelve `step(0.5)` + `nextFrames(1)` | cue line "birds working, tuna breaking"; one boil `{groundId: 'banco-dei-tonni', strength: 1}` within 40 m of (1500, −2500); `birds` ≥ 6; over the steps `fish`, `plunging` and `bursts` each above 0; `drawCalls` 2–12, `animals` ≤ 120, `samplesUsed` ≤ 48 |
+| 2 | `step(200)`, then twelve `step(0.5)` + `nextFrames(1)` | cue line "Birds working · tuna breaking" (`tradePresentation.ts`); one boil `{groundId: 'banco-dei-tonni', strength: 1}` within 40 m of (1500, −2500); `birds` ≥ 6; over the steps `fish`, `plunging` and `bursts` each above 0; `drawCalls` 2–12, `animals` ≤ 120, `samplesUsed` ≤ 48 |
 | 3 | `setReducedMotion(true)`, six more steps | the boil stays with `plunging: 0` and `bursts: 0` (no leaps, plunges or splashes), at least 3 birds |
 | 4 | `setReducedMotion(false)`, `step(140)` (past 3732 s) | no boil, no cue line, no tuna event, `bout` false; the Banco is still named |
 | 5 | Open `…&t=6900&x=1500&z=-3440` | no boil, no tuna in `events`, no cue line: nobody can fish there |
