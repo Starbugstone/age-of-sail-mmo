@@ -3,6 +3,10 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import { clamp } from '@aos/contracts';
 
+const CLOSE_RADIUS_M = 38;
+const FAR_RADIUS_M = 650;
+const RADIUS_RATIO = FAR_RADIUS_M / CLOSE_RADIUS_M;
+
 /**
  * One continuous zoom from close chase to elevated tactical view (concept art: close, medium, far
  * are one camera). Follows the logical horizontal position, ignores hull pitch/roll so the horizon
@@ -17,8 +21,6 @@ export class CameraRig {
   reducedMotion = false;
   private readonly target = new Vector3();
   private heave = 0;
-  private dragging = false;
-  private lastX = 0;
   private snapNext = true;
 
   constructor(scene: Scene, canvas: HTMLCanvasElement) {
@@ -26,7 +28,7 @@ export class CameraRig {
     this.camera.minZ = 2; // Retain centimetre-scale depth separation at the middle harbour LOD.
     this.camera.maxZ = 30000;
     this.camera.fov = 0.8;
-    // Inputs are handled here so the rig stays in control of follow behaviour.
+    // Keep the lab's own follow and pointer controls.
     this.camera.inputs.clear();
 
     canvas.addEventListener(
@@ -37,25 +39,15 @@ export class CameraRig {
       },
       { passive: false },
     );
-    canvas.addEventListener('pointerdown', (e) => {
-      this.dragging = true;
-      this.lastX = e.clientX;
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointerup', (e) => {
-      this.dragging = false;
-      canvas.releasePointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', (e) => {
-      if (!this.dragging) return;
-      this.orbitOffset -= (e.clientX - this.lastX) * 0.005;
-      this.lastX = e.clientX;
-    });
+  }
+
+  pinchZoom(factor: number): void {
+    this.zoom = clamp(this.zoom + Math.log(factor) / Math.log(RADIUS_RATIO), 0, 1);
   }
 
   update(dtSec: number, shipX: number, shipZ: number, headingRad: number, heaveM: number): void {
     const z = this.zoom;
-    const radius = 38 * Math.pow(650 / 38, z); // 38 m … 650 m, exponential feels linear
+    const radius = CLOSE_RADIUS_M * RADIUS_RATIO ** z;
     // Concept art keeps the horizon in the upper fifth at every zoom: elevation ≈ 12° close to ≈ 17° far.
     const beta = 1.36 - 0.08 * z;
     // Close in, aim nearer the deck so the stern and waterline sit above the helm bar (concept close zoom).

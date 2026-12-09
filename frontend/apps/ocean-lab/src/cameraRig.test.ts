@@ -45,6 +45,25 @@ it('keeps the orbit centred as the brig sails at voyage speed across a frame gap
   expect(rig.camera.target.z).toBe(4);
 });
 
+it('scales camera distance with the pinch ratio and clamps to the chase and tactical limits', () => {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const rig = new CameraRig(new Scene(engine), canvas);
+  const radius = () => {
+    rig.update(1 / 30, 0, 0, 0, 0);
+    return rig.camera.radius;
+  };
+  const start = radius();
+  rig.pinchZoom(0.75);
+  expect(radius()).toBeCloseTo(start * 0.75);
+  rig.pinchZoom(1 / 0.75);
+  expect(radius()).toBeCloseTo(start);
+  rig.pinchZoom(20);
+  expect(radius()).toBeCloseTo(650);
+  rig.pinchZoom(0.01);
+  expect(radius()).toBe(38);
+});
+
 it('resolves two centimetres at the harbour middle LOD limit with a 24-bit depth buffer', () => {
   const engine = new NullEngine();
   engines.push(engine);
