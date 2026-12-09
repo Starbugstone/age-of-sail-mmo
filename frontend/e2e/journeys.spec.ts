@@ -548,6 +548,8 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
   expect(Math.abs((await badge.boundingBox())!.x - anchor.x)).toBeGreaterThan(40);
   await expect(needle).toHaveAttribute('transform', rotation);
   await page.keyboard.press('Escape');
+  expect((await labState(page)).ship.waypoint).toBeNull();
+  await lab(page, 'nextFrames', 2);
   await expect(badge).toBeHidden();
   await expect(page.getByTestId('compass-waypoint')).toHaveCount(0);
 });
