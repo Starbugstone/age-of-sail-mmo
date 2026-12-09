@@ -84,6 +84,9 @@ class Form:
         mesh.update()
         for f in mesh.polygons:
             f.use_smooth = True
+        if name.startswith("talus-"):
+            # Abraded flanks still roll into the light, with a broken plane along each ledge.
+            mesh.set_sharp_from_angle(angle=math.radians(52))
         colour = mesh.color_attributes.new(name="Pigment", type="BYTE_COLOR", domain="POINT")
         for i, col in enumerate(self.colours):
             colour.data[i].color_srgb = (*col, 1)
@@ -238,27 +241,52 @@ def talus(form, far):
         n = 6 if far else 10
         outline = [rng.uniform(0.8, 1.15) for _ in range(n)]
         loops = []
-        for j, (k, r) in enumerate(
-            [(-0.35, 0.8), (0.12, 1), (0.47, 0.96), (0.65, 0.86), (0.73, 0.88), (0.98, 0.54)]
-        ):
+        strike = rng.uniform(-0.65, 0.65)
+        for j, (k, radius) in enumerate([(-0.50, 1.12), (0.13, 1.04), (0.64, 0.84), (0.96, 0.58)]):
             loop = []
             for i in range(n):
                 a = TAU * i / n
-                dx = rx * math.cos(a) * outline[i] * r
-                dy = ry * math.sin(a) * outline[i] * r
-                z = h * (k + rng.uniform(-0.065, 0.065)) + 0.12 * dx
-                col = tint(
-                    (0.58, 0.52, 0.428),
-                    (0.67, 0.68, 1.0, 0.90, 1.03, 1.16)[j] * rng.uniform(0.89, 1.08),
-                )
-                loop.append(form.vertex((cx + dx - 0.36 * k, cy + dy, z), col))
+                # One chipped shoulder faces across the bedding; the opposite flank stays continuous.
+                cleave = max(0, math.cos(a - strike)) ** 2
+                r = radius * outline[i] * (1 - (0.25 if j == 2 else 0.09 if j == 3 else 0) * cleave)
+                dx, dy = rx * math.cos(a) * r, ry * math.sin(a) * r
+                cut = max(0, 0.22 * dx + 0.12 * dy - 0.18)
+                z = h * (k + rng.uniform(-0.055, 0.055)) + 0.19 * dx - 0.11 * dy
+                if j >= 2:
+                    z -= cut * (0.4 if j == 2 else 1.2)
+                col = tint((0.63, 0.555, 0.445), (0.77, 0.90, 0.99, 1.09)[j] * rng.uniform(.93, 1.06))
+                loop.append(form.vertex((cx + dx - 0.34 * k, cy + dy + 0.13 * k, z), col))
             loops.append(loop)
         form.rings(loops)
 
 
-for kind, fn in [("pine", pine), ("cypress", cypress), ("macchia", macchia), ("talus", talus)]:
+def olive(form, far):
+    bark = (0.43, 0.395, 0.31)
+    form.branch([(0, 0, -0.65), (-0.19, 0.11, 1.15), (0.27, 0.03, 2.45)],
+                [0.61, 0.42, 0.26], 3 if far else 7, bark)
+    # Broad upper caps catch sky light. Adjacent lobes overlap across the main fork.
+    for i in range(3 if far else 6):
+        a = i * (TAU / 3 if far else 2.39996) + 0.35
+        dx, dy = math.cos(a), math.sin(a)
+        r = (1.55 if far else 1.86) + 0.43 * (i % 3)
+        tip = (r * dx, r * dy, 3.50 + 0.49 * (i % 3))
+        crown = tint((0.59, 0.62, 0.50), rng.uniform(0.98, 1.11))
+        if far:
+            form.branch([(0.12, 0.03, 1.4), tip], [0.27, 0.12], 3, bark)
+            form.foliage(*tip, 2.68, 2.34, 1.14, 5, crown,
+                         [(-0.56, 0.75), (0.12, 1), (0.68, 0.65)])
+        else:
+            elbow = (dx * 1.12, dy * 0.99, 2.32 + 0.15 * (i % 2))
+            form.branch([(0.17, 0.06, 1.4), elbow, tip], [0.31, 0.21, 0.10], 5, bark)
+            for j in (-1, 1):
+                bud = (tip[0] - j * .78 * dy, tip[1] + j * .78 * dx, tip[2] + .23 * j)
+                form.foliage(*bud, 1.93, 1.56, 1.05, 7, crown,
+                             [(-.72, .46), (-.29, .91), (.23, 1), (.77, .58)])
+
+
+for kind, fn in [("pine", pine), ("cypress", cypress), ("macchia", macchia), ("talus", talus), ("olive", olive)]:
     for lod in (0, 1):
-        rng.seed(938 + ["pine", "cypress", "macchia", "talus"].index(kind) * 101)
+        rng.seed(938 + ["pine", "cypress", "macchia", "talus", "olive"].index(kind) * 101)
         f = Form()
         fn(f, lod == 1)
         o = f.save(f"{kind}-{lod}")

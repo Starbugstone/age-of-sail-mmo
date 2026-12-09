@@ -45,6 +45,8 @@ export const velastraPlan: HarbourPlan = {
     [31, 55],
     [43, 82],
     [-37, 99],
+    [-43, 91],
+    [17, 103],
     [-21, 93],
     [28, 75],
     [24, 70],
@@ -86,6 +88,8 @@ export const torreGrigiaPlan: HarbourPlan = {
     [21, 78],
     [-21, 88],
     [19, 102],
+    [9, 104],
+    [-17, 104],
   ],
   walls: [
     [-6, 40],

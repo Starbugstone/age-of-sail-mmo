@@ -6,6 +6,28 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Scrub, exposed beds and the golden-hour sky
+
+Recover olive-green scrub on the south-facing approaches and keep limestone exposed on steep faces. Retain broad pigment contrast offshore while fine rock relief fades with viewing distance. Keep the golden-hour zenith blue until the sun approaches the horizon. The solar glow and its opposite horizon can warm earlier. Both decisions preserve the established scene lights and the authoritative region. The existing water shader samples `horizon()` for far-sea haze. Accept the measured dusk warmth at sea to keep the horizon continuous. The coordinated sea and sky review will decide full dusk reflection parity through `AOS_SKY_AIR`.
+
+From the ship, spend the 30 detailed olive slots on the nearest qualifying crowns within 305 m on Medium and 340 m on High. The two ports and the back of the beach have authored grove centres within those sightlines.
+
+[Material calibration and measurements](provenance/world.md#third-review--scrub-bedding-and-the-golden-hour-sky)
+
+## 2026-12-09 — Preserve ship lighting on the island approach
+
+Restore the established solar and hemispheric light curves for the whole scene. Tune the limestone, scrub and wet sand in the terrain material. Land, ship and water use the existing scene fog. Direct ridge occlusion follows daylight and the blended clear-sky fraction. Put the available olive triangles into the nearest crowns and derive their ground contact from the visible instances. Medium and High animate foliage when motion is enabled.
+
+A coordinated sea and sky review will decide filmic tone mapping and grading. The scenery revision also defers cliff overhangs and rock kits, real directional shadows, emissive night windows, a new cumulus atlas and ground clutter.
+
+[Revised terrain, assets, lighting and costs](provenance/world.md#review-revision--limestone-grove-selection-and-atmospheric-light)
+
+## 2026-12-09 — Light and vegetation on the island approach
+
+Keep the coast on the shared heightfield. Cliff bedding, wet sand, canopy shade and haze can change the appearance of a face down to the waterline without moving its vertices or the harbour obstructions. Use the existing environment direction and fog colour for ridge shadows and aerial perspective. Keep the sky and sea on their shared celestial directions and cloud density. Medium adds material relief and clustered olives, High adds finer pigment and cloud-edge lighting, and Low skips the additional tree batches and ridge lookups. Defer cascaded shadow maps and displaced cliffs pending a hardware profile and a geometry envelope at the coast.
+
+[Ranked audit, source assets and rendering costs](provenance/world.md#island-material-and-lighting-review-december-2026)
+
 ## 2026-12-09 — Sweeps, anchoring room and mooring alongside
 
 The port playtest triggered the earlier decision to revisit sweeps. **Row (O)** puts out the sweeps and the same order ships them. The crew can row with any sail plan. They can pull a hull through the eye of the wind with canvas still set, then let the sails take over on a reach. The faster of the sail and sweep targets drives the hull. Empty-hull sweep defaults are 2.92 kn for the coaster, 2.33 kn for the brig and 1.85 kn for the trader. Load, shallow water, acceleration and voyage scale apply as usual. The crew can help turn from the first stroke. Dropping anchor or taking a berth ships the sweeps.

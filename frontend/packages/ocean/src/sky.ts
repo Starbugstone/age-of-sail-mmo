@@ -11,6 +11,7 @@ import cloudsUrl from '../art/cloud-light.webp?url';
 
 export const skyUniforms = ['sunDir', 'moonDir', 'day', 'dusk', 'overcast', 'cover', 'cloudOffset', 'rainHaze'];
 export const horizonGLSL = `
+#define AOS_SKY_AIR
 uniform vec3 sunDir, moonDir, rainHaze;
 uniform float day,dusk,overcast,cover,cloudOffset;
 uniform sampler2D clouds;
@@ -19,35 +20,68 @@ vec3 horizon(vec3 d){
   if(dusk>0.){
     float toSun=max(0.,dot(d.xz,sunDir.xz)/max(.000001,length(d.xz)*length(sunDir.xz)));
     float west=pow(toSun,10.),glow=toSun*toSun*toSun;
-    daySky=mix(daySky,vec3(.86,.58,.47),smoothstep(.70,.94,dusk));
+    daySky=mix(daySky,vec3(.96,.72,.58),smoothstep(.18,.90,dusk)*(.43+.57*toSun));
     daySky=mix(daySky,vec3(1.,.66,.30),min(1.,west+.5*glow)*dusk);
   }
   vec3 air=mix(mix(vec3(.14,.20,.29),daySky,day),mix(vec3(.085,.115,.155),vec3(.30,.345,.385),day),overcast);
   return mix(air,rainHaze,smoothstep(.55,.94,overcast));
 }
+vec3 skyAir(vec3 airHorizon, float elevation){
+  vec3 zenith=mix(vec3(.023,.055,.116),mix(vec3(.16,.36,.61),vec3(.49,.43,.54),smoothstep(.60,1.,dusk)),day);
+  return mix(airHorizon,zenith,1.-exp(-5.2*clamp(elevation,0.,1.)*(1.-.26*smoothstep(.6,1.,dusk))));
+}
 `;
-const skyGLSL = `${horizonGLSL}
+/** CPU mirror of the reflection contract, in the same display RGB space as the dome. */
+export function skyAir(airHorizon: readonly number[], elevation: number, day: number, dusk: number) {
+  const t = clamp((dusk - 0.6) / 0.4, 0, 1);
+  const sunset = t * t * (3 - 2 * t);
+  const depth = 1 - Math.exp(-5.2 * clamp(elevation, 0, 1) * (1 - 0.26 * sunset));
+  return [0.023, 0.055, 0.116].map((night, i) => {
+    const noon = [0.16, 0.36, 0.61][i]!;
+    const twilight = [0.49, 0.43, 0.54][i]!;
+    const zenith = night + day * (noon + sunset * (twilight - noon) - night);
+    return airHorizon[i]! + depth * (zenith - airHorizon[i]!);
+  });
+}
+
+export const skyGLSL = `${horizonGLSL}
+uniform float cloudDetail;
 vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   float elevation=clamp(d.y,0.,1.);
+  vec2 starUV=uv;
   uv.x+=cloudOffset;
   vec3 baked=texture2D(clouds,uv).rgb;
-  float bank=texture2D(clouds,vec2(uv.x+.31,.085+uv.y*.65)).r; float cloud=smoothstep(.72-cover*.84,1.02-cover*.39,baked.r)*mix(.53,1.,cover)*mix(.48+.52*bank,1.,overcast);
+  float bank=.72;
+  if(cloudDetail>.5) bank=texture2D(clouds,vec2(uv.x+.31,.085+uv.y*.65)).r;
+  float cloud=smoothstep(.72-cover*.84,.98-cover*.41,baked.r)*mix(.77,1.,cover)*mix(.80+.20*bank,1.,overcast);
+  // Thinner upper cloud still transmits the blue zenith during a clear sunset.
+  cloud*=1.-.32*dusk*(1.-overcast)*smoothstep(.10,.36,elevation);
   float veil=overcast*.87;
   float sunCos=max(0.,dot(d,sunDir)), moonCos=max(0.,dot(d,moonDir));
-  vec3 zenith=mix(vec3(.023,.055,.116),mix(vec3(.135,.35,.67),vec3(.24,.29,.49),smoothstep(.72,.95,dusk)),day);
-  vec3 air=mix(airHorizon,zenith,1.-exp(-elevation*11.));
+  vec3 air=skyAir(airHorizon,elevation);
   air+=day*pow(sunCos,24.)*mix(vec3(.12,.12,.08),vec3(.55,.21,.005),dusk)*(1.-veil);
-  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.35,.43,.58),vec3(.45,.29,.37),dusk),day);
+  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.44,.52,.63),vec3(.40,.32,.40),dusk),day);
   vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.,.94,.85),vec3(1.,.66,.38),dusk),day);
   float light=clamp(mix(baked.b,baked.g,dusk)/max(.025,baked.r),0.,1.)*smoothstep(.05,.25,baked.r);
-  vec3 cloudColor=mix(under,lit,pow(light,.42));
+  vec3 cloudColor=mix(under,lit,pow(light,.67));
+  // Forward scattering lights the thinner rim. Use the same baked density as the reflections.
+  float fringe=baked.r*(1.-baked.r)*4.;
+  if(cloudDetail>1.5){
+    float above=texture2D(clouds,uv+vec2(.0008,.0038)).r;
+    fringe=clamp(fringe+1.4*max(0.,baked.r-above),0.,1.);
+  }
+  cloudColor+=day*(1.-veil)*fringe*(.22+.78*light)*(.08+.24*pow(sunCos,24.))*mix(vec3(1.,.92,.76),vec3(1.,.66,.35),dusk);
+  float lunarRim=pow(moonCos,6.)*(1.-day)*(1.-veil);
+  cloudColor+=lunarRim*(.10+.26*fringe)*vec3(.50,.66,.88);
   cloudColor=mix(airHorizon,cloudColor,smoothstep(.005,.09,elevation)*.81+.19);
   float moonWindow=pow(moonCos,32.)*(1.-day)*(1.-cover);
   cloud*=1.-.85*moonWindow;
   vec3 sky=mix(air,cloudColor,cloud);
   // A second, lower shelf closes the clear patches when a front moves in.
-  float shelf=texture2D(clouds,vec2(uv.x+.39,uv.y*.73+.04)).r;
-  float breakLight=clamp(.19+.52*(1.-shelf)+.30*light-.20*baked.r,0.,1.);
+  float shelf=baked.r;
+  float front=smoothstep(.05,.15,overcast);
+  if(front>0.) shelf=mix(shelf,texture2D(clouds,vec2(uv.x+.39,uv.y*.73+.04)).r,front);
+  float breakLight=clamp(.29+.34*(1.-shelf)+.19*light-.12*baked.r,0.,1.);
   vec3 deck=mix(vec3(.065,.083,.11),vec3(.39,.43,.48),breakLight*(.30+.70*day));
   sky=mix(sky,deck,min(1.,veil*(1.02+.13*shelf)));
   sky=mix(airHorizon,sky,smoothstep(0.,.052+.05*overcast,elevation));
@@ -65,13 +99,17 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
       faceLight=.98-.31*exp(-dot(basin,basin))-.21*exp(-dot(basin2,basin2))-.1*dot(face,face);
     }
     float trans=(1.-.91*cloud)*(1.-veil);
-    sky+=trans*(vec3(1.,.87,.54)*(disc+pow(sunCos,480.)*.42)*day
-           +vec3(.99,.96,.85)*(moon*faceLight+pow(moonCos,160.)*.13)*(1.-day));
+    float openSun=1.-smoothstep(.20,.80,cloud);
+    sky+=day*(1.-veil)*(vec3(1.25,1.05,.68)*disc*openSun
+                        +vec3(1.,.81,.49)*pow(sunCos,160.)*.55*(1.-.65*cloud));
+    sky+=trans*vec3(.99,.96,.85)*(moon*faceLight+pow(moonCos,160.)*.13)*(1.-day);
     if(day<1.){
-    vec2 cell=uv*vec2(1350.,370.);
+    vec2 cell=starUV*vec2(900.,245.);
     float seed=fract(sin(dot(floor(cell),vec2(12.9898,78.233)))*43758.54);
     float star=(1.-smoothstep(.04,.26,length(fract(cell)-.5)))*step(.967,seed);
-    sky+=star*(1.-moon)*(1.-day)*(1.-cloud)*(1.-veil)*smoothstep(.0,.18,elevation)*.70;
+    float magnitude=fract(seed*147.32);
+    vec3 tint=mix(vec3(.76,.85,1.),vec3(1.,.88,.72),fract(seed*382.49));
+    sky+=tint*(.20+.80*magnitude*magnitude)*star*(1.-moon)*(1.-day)*(1.-cloud)*(1.-veil)*smoothstep(.0,.18,elevation)*.70;
     }
   }
   return sky;
@@ -146,12 +184,17 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
       fragmentSource: `precision highp float; varying vec3 ray,airHorizon; varying vec2 chartUV; ${skyGLSL}
     void main(){gl_FragColor=vec4(skyColor(normalize(ray),chartUV,airHorizon),1.);}`,
     },
-    { attributes: ['position', 'uv'], uniforms: ['worldViewProjection', ...skyUniforms], samplers: ['clouds'] },
+    {
+      attributes: ['position', 'uv'],
+      uniforms: ['worldViewProjection', 'cloudDetail', ...skyUniforms],
+      samplers: ['clouds'],
+    },
   );
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
   dome.material = material;
   material.setTexture('clouds', cloudMap);
+  material.setFloat('cloudDetail', 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
   let env = options.initial;
   function illuminate() {
@@ -191,6 +234,9 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     get lightDirection() {
       return light;
     },
+    get directDaylight() {
+      return optics.day * (1 - climate.weather.overcast);
+    },
     get isDark() {
       return optics.day < 0.8 || climate.weather.overcast > 0.85;
     },
@@ -204,7 +250,9 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
       illuminate();
       optics.bind(material, ctx.timeSec);
     },
-    setQuality() {},
+    setQuality(quality) {
+      material.setFloat('cloudDetail', quality === 'high' ? 2 : quality === 'medium' ? 1 : 0);
+    },
     dispose() {
       dome.dispose();
       material.dispose();
