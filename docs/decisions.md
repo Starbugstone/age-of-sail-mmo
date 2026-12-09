@@ -14,7 +14,7 @@ The old Velastra berth had 7.48 m of keel clearance on the empty brig's first ea
 
 Docking used to leave a dropped anchor active. Its swing could push the hull against a jetty, whose collision height counted as ground. Thirty seconds after anchoring and docking in the 260° wind, the brig reported aground at both ports with **7.41 m** clearance at Velastra and **7.48 m** at Torre Grigia. An accepted dock now secures the ship at the surveyed berth with furled sails and the anchor aboard. Reload restores that berth. Undock releases the lines at rest. A quay can block a turn or forward motion while the keel remains clear.
 
-The new chart marks lie 100.3 m from the nearest pier face at Velastra and Torre Grigia. A drop uses the bow position and requires room around it for the full cable excursion plus half the hull length (75 m for the brig). At the berth the HUD directs the captain to the charted anchorage. During a two-minute ride with the wind shifting from 260° to 90°, the minimum observed keel clearances were 18.71 m and 19.98 m respectively.
+The new chart marks lie 100.3 m from the nearest pier face at Velastra and Torre Grigia. A drop uses the bow position and requires room around it for the full cable excursion plus half the hull length (75 m for the brig). At the berth the HUD directs the captain to the charted anchorage. In the two-minute browser replay, the brig dropped at each mark on heading 260°, with a 14 kn wind shifting from 260° to 90° at one minute. The minimum reported keel clearances were 16.73 m at Velastra and 19.98 m at Torre Grigia. After casting off and rowing for nine seconds straight and ten seconds at starboard helm, she made 2.12 and 2.26 kn respectively.
 
 ## 2026-12-09 — Lab test of buying, selling and fishing
 
