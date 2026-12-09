@@ -34,3 +34,13 @@ describe('camera rig heave follow', () => {
     expect(reduced).toBeLessThan(normal * 0.5);
   });
 });
+
+it('keeps the orbit centred as the brig sails at voyage speed across a frame gap', () => {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const rig = new CameraRig(new Scene(engine), canvas);
+  rig.update(1 / 30, 0, 0, 0, 0);
+  rig.update(0.2, 3, 4, Math.atan2(3, 4), 1);
+  expect(rig.camera.target.x).toBe(3);
+  expect(rig.camera.target.z).toBe(4);
+});

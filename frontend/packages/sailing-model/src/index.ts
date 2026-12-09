@@ -15,3 +15,4 @@ export const HULLS: Readonly<Record<string, HullDefinition>> = {
 
 export * from './contact';
 export * from './gusts';
+export * from './anchor';

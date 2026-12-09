@@ -62,18 +62,12 @@ export class CameraRig {
     const lift = 6.5 + 32.5 * z;
 
     this.heave += (heaveM - this.heave) * (1 - Math.exp(-dtSec / (this.reducedMotion ? 3 : 1.2)));
-    const follow = 1 - Math.exp(-dtSec / 0.15);
-    this.target.x += (shipX - this.target.x) * follow;
-    this.target.z += (shipZ - this.target.z) * follow;
-    this.target.y = lift + this.heave * (this.reducedMotion ? 0.1 : 0.35);
-    if (this.snapNext || Math.abs(shipX - this.target.x) > 200 || Math.abs(shipZ - this.target.z) > 200) {
-      this.target.set(shipX, this.target.y, shipZ); // first frame, teleport or reset: snap
-    }
+    this.target.set(shipX, lift + this.heave * (this.reducedMotion ? 0.1 : 0.35), shipZ);
 
     // Behind the ship: camera offset = -forward. ArcRotate position = (cos α sin β, cos β, sin α sin β).
     const behind = Math.atan2(-Math.cos(headingRad), -Math.sin(headingRad));
     const desiredAlpha = behind + this.orbitOffset;
-    const turn = this.snapNext ? 1 : 1 - Math.exp(-dtSec / (this.reducedMotion ? 2.5 : 1.1));
+    const turn = this.snapNext ? 1 : 1 - Math.exp(-dtSec / (this.reducedMotion ? 2.5 : 0.75));
     this.snapNext = false;
     let d = desiredAlpha - this.camera.alpha;
     d = Math.atan2(Math.sin(d), Math.cos(d));

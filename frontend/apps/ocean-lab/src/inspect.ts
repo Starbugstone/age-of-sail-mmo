@@ -5,7 +5,7 @@
  * history) and changes nothing. The game app must not use it.
  */
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { WeatherState, WildlifeEvent } from '@aos/contracts';
+import type { ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
 
 export interface ShipVisualInspection {
   /** Active detail level from the `LOD<n>_` mesh names: 0 closest … 2 farthest; null if none is enabled. */
@@ -31,6 +31,7 @@ export interface LabInspection {
   readonly weather: WeatherState & { readonly windFromDeg: number; readonly windKn: number };
   /** Rendered (cosmetic) attitude of the player ship from the buoyancy solver. */
   readonly ship: ShipVisualInspection & {
+    readonly anchor: ShipAnchor['phase'] | null;
     readonly heaveM: number;
     readonly pitchDeg: number;
     readonly rollDeg: number;

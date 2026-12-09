@@ -1,0 +1,8 @@
+{
+  "maxDepthM": 40,
+  "swingLengths": 2,
+  "brakeMs2": 1.65,
+  "windTurnRadS": 0.06,
+  "settleSec": 18,
+  "weighSec": 4
+}

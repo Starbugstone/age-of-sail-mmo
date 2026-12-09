@@ -3,10 +3,11 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
 import type { WakeSource } from '@aos/contracts';
+import voyage from '@shared/data/sailing/voyage.json';
 
-const INTERVAL = 0.32,
-  LIFETIME = 24,
-  BUBBLE_LIFETIME = 58,
+const INTERVAL = 0.32 / voyage.groundScale,
+  LIFETIME = 24 / voyage.groundScale,
+  BUBBLE_LIFETIME = 58 / voyage.groundScale,
   COUNT = Math.ceil(BUBBLE_LIFETIME / INTERVAL) + 1;
 const SIZE = 384,
   SPAN = 1440;
@@ -145,12 +146,13 @@ export class WakeField {
         const bubbles = (1 - age / BUBBLE_LIFETIME) ** 1.3;
         const power = Math.min(1, Math.sqrt(v / 6));
         // Churn brightens the fresh wake. Submerged bubbles spread and linger after the surface foam fades.
-        const width = Math.max(2.6, beam * (0.27 + 0.023 * age));
-        const curl = beam * (0.09 + 0.004 * age) * Math.sin(0.57 * tr.birth[i]! + 0.15 * age);
+        const spreadAge = age * voyage.groundScale;
+        const width = Math.max(2.6, beam * (0.27 + 0.023 * spreadAge));
+        const curl = beam * (0.09 + 0.004 * spreadAge) * Math.sin(0.57 * tr.birth[i]! + 0.15 * age);
         const centreX = x + Math.cos(h) * curl,
           centreZ = z - Math.sin(h) * curl;
         this.stamp(centreX, centreZ, width * 1.35, power * (0.45 * bubbles + 0.38 * foam));
-        const spread = beam * 0.3 + age * v * 0.22;
+        const spread = beam * 0.3 + spreadAge * v * 0.22;
         for (const side of [-1, 1]) {
           const feather = 0.82 + 0.18 * Math.sin(0.82 * tr.birth[i]! + side);
           this.stamp(

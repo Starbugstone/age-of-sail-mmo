@@ -13,12 +13,16 @@ import {
   passageTarget,
   polarFactor,
   shallowest,
+  VOYAGE_SCALE,
   squatAt,
   stepShip,
   type SailingConditions,
 } from '@aos/sailing-model';
 
-export const ARRIVAL_RADIUS_M = 60;
+// Allow two seconds of run-in plus the bow, bounded for slow approaches and fast traffic.
+export function arrivalRadiusM(hull: HullDefinition, speedMs: number): number {
+  return clamp(hull.lengthM / 2 + 2 * VOYAGE_SCALE * speedMs, 35, 75);
+}
 
 export { polarNoGoHalfAngle } from '@aos/sailing-model';
 
@@ -68,6 +72,7 @@ export function steerToWaypoint(
   waypoint: Vec2,
   wind: WindState,
   closeHauledAngleRad: number,
+  arrivalRadius: number,
 ): AutopilotCommand {
   const dx = waypoint.x - pos.x;
   const dz = waypoint.z - pos.z;
@@ -81,15 +86,15 @@ export function steerToWaypoint(
     courseRad = closeHauledCourse(wind.fromRad, closeHauledAngleRad, side);
   }
   const rudder = helmRudder(headingRad, yawRateRadS, courseRad);
-  return { rudder, courseRad, bearingRad, distanceM, arrived: distanceM < ARRIVAL_RADIUS_M, mustTack };
+  return { rudder, courseRad, bearingRad, distanceM, arrived: distanceM < arrivalRadius, mustTack };
 }
 
 function helmRudder(heading: number, yaw: number, course: number): number {
-  return clamp(angleDelta(heading, course) * 2.2 - yaw * 9, -1, 1);
+  return clamp(angleDelta(heading, course) * 2.2 - yaw * 4, -1, 1);
 }
 
-export const MIN_TACK_SEC = 60;
-export const MAX_TACK_SEC = 900;
+export const MIN_TACK_SEC = 60 / VOYAGE_SCALE;
+export const MAX_TACK_SEC = 900 / VOYAGE_SCALE;
 
 function clearAt(ship: ShipMotionState, cond: SailingConditions, draft: number): boolean {
   const { world, hull } = cond;
@@ -109,7 +114,7 @@ function clearCourse(ship: ShipMotionState, cond: SailingConditions, course: num
   const deep = { ...cond, world: undefined };
   let forecast = ship;
   // A laden hull needs longer to turn. Limit travel between footprint checks to half a beam.
-  const dt = Math.min(1, cond.hull.beamM / (2 * Math.max(ship.speedMs, cond.hull.maxSpeedMs)));
+  const dt = Math.min(1, cond.hull.beamM / (2 * VOYAGE_SCALE * Math.max(ship.speedMs, cond.hull.maxSpeedMs)));
   const horizon = 12 + (2 * (1 + 0.27 * cond.loadFraction)) / cond.hull.maxYawRateRadS;
   for (let t = 0; t < horizon; t += dt) {
     forecast = stepShip(
@@ -119,7 +124,10 @@ function clearCourse(ship: ShipMotionState, cond: SailingConditions, course: num
       dt,
     );
     if (!clearAt(forecast, cond, draft)) return false;
-    if (Math.hypot(forecast.pos.x - waypoint.x, forecast.pos.z - waypoint.z) < ARRIVAL_RADIUS_M) break;
+    if (
+      Math.hypot(forecast.pos.x - waypoint.x, forecast.pos.z - waypoint.z) < arrivalRadiusM(cond.hull, forecast.speedMs)
+    )
+      break;
   }
   return true;
 }
@@ -142,7 +150,15 @@ export class TackPlanner {
 
   steer(ship: ShipMotionState, waypoint: Vec2, cond: SailingConditions, now: number): TackCommand {
     const { wind } = cond;
-    const direct = steerToWaypoint(ship.pos, ship.headingRad, ship.yawRateRadS, waypoint, wind, this.angle);
+    const direct = steerToWaypoint(
+      ship.pos,
+      ship.headingRad,
+      ship.yawRateRadS,
+      waypoint,
+      wind,
+      this.angle,
+      arrivalRadiusM(cond.hull, ship.speedMs),
+    );
     const bearingOffset = angleDelta(wind.fromRad, direct.bearingRad);
     const headingSide = angleDelta(wind.fromRad, ship.headingRad) < 0 ? -1 : 1;
     let unreachable = false;

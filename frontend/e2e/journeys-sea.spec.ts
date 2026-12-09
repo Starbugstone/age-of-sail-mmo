@@ -252,13 +252,13 @@ test('wakes: the hull leaves a wake that persists, is bounded and fades after it
   await lab(page, 'step', 12);
   const young = (await inspect(page)).wake;
   expect(young.samples).toBeGreaterThan(20);
-  expect(young.oldestAgeSec).toBeGreaterThan(10);
+  expect(young.oldestAgeSec).toBeGreaterThan(5);
   await lab(page, 'nextFrames', 3);
   await page.screenshot({ path: test.info().outputPath('wake-under-way.png') });
 
   await lab(page, 'step', 40);
   const steady = (await inspect(page)).wake;
-  expect(steady.oldestAgeSec!, 'old samples expire (lifetime ≈ 24 s)').toBeLessThanOrEqual(24.5);
+  expect(steady.oldestAgeSec!, 'old samples expire (lifetime ≈ 5.6 s)').toBeLessThanOrEqual(5.6);
   expect(steady.samples, 'history is bounded').toBeLessThanOrEqual(80);
 
   // Furl and drift to a stop: the wake stays on the water behind the stopped ship, then fades out.

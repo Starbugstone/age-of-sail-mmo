@@ -8,6 +8,8 @@ import {
   type ShipMotionState,
 } from '@aos/contracts';
 
+import { anchorRadiusM } from './anchor';
+
 const probes = new WeakMap<HullDefinition, readonly Vec2[]>();
 export function shallowest(world: WorldQuery, hull: HullDefinition, pos: Vec2, heading: number) {
   let points = probes.get(hull);
@@ -200,6 +202,8 @@ export function resolvePair(
   const distance = penetration + 0.00001;
   function movable(v: ContactHull, sign: number, amount: number) {
     const pos = { x: v.state.pos.x + sign * amount * nx, z: v.state.pos.z + sign * amount * nz };
+    const anchor = v.state.anchor;
+    if (anchor && Math.hypot(pos.x - anchor.point.x, pos.z - anchor.point.z) > anchorRadiusM(v.hull)) return null;
     return shallowest(world, v.hull, pos, v.state.headingRad).depth >= v.draft ? pos : null;
   }
   let pa = movable(a, -1, distance / 2),

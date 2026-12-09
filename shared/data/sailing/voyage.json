@@ -1,0 +1,6 @@
+{
+  "groundScale": 4.3,
+  "hardTurnScale": 1.35,
+  "furledCoastFactor": 0.4,
+  "ironsRecoverySec": 22
+}

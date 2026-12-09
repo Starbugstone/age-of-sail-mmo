@@ -254,9 +254,9 @@ Measured from the production 30 Hz sailing step in deep water. Both loads start 
 
 | Hull | Draft (m) | Speed at 10 s (kn) | Steady speed (kn) | Speed loss | Time to 90° (s) | Tactical diameter (m) |
 | --- | --- | --- | --- | ---: | --- | --- |
-| Two-masted merchant brig | 2.6 → 3.6 | 11.16 → 8.61 | 12.44 → 11.00 | 11.6% | 8.6 → 10.8 | 65.7 → 73.8 |
-| Lateen coaster | 1.3 → 1.9 | 10.82 → 8.50 | 11.66 → 10.28 | 11.8% | 6.8 → 8.5 | 48.1 → 53.8 |
-| Three-masted trader | 2.1 → 2.8 | 11.47 → 8.74 | 13.61 → 12.12 | 10.9% | 10.9 → 13.6 | 90.4 → 102.3 |
+| Two-masted merchant brig | 2.6 → 3.6 | 11.16 → 8.61 | 12.44 → 11.00 | 11.6% | 6.1 → 7.6 | 62.0 → 69.5 |
+| Lateen coaster | 1.3 → 1.9 | 10.82 → 8.50 | 11.66 → 10.28 | 11.8% | 4.8 → 6.0 | 45.3 → 50.6 |
+| Three-masted trader | 2.1 → 2.8 | 11.47 → 8.74 | 13.61 → 12.12 | 10.9% | 7.7 → 9.7 | 86.2 → 97.4 |
 
 The close-zoom capture uses the same camera, heading, wave phase and furled sails for each stationary pair. Its labels report the in-browser acceleration and turn trials for the pictured load. [Portable handling tests](../frontend/packages/sailing-model/src/model.test.ts)
 
@@ -264,7 +264,7 @@ Before the December 9 handling change, the browser recorded the rendered Babylon
 
 ### Public playtest handling trials
 
-At an 18 kn steady northerly, the half-loaded brig now makes 80% of its broad-reach cruising speed in 8.83 s, down from 40.07 s. The opening 020° coastward course now has a 13 kn wind from 260°. On that broad reach the brig settles at 5.45 kn reefed and 9.09 kn under full sail. The speed trials use the Breeze sea preset and steady gameplay wind.
+The first playtest revision, `fae2164`, brought the following changes. At an 18 kn steady northerly, the half-loaded brig made 80% of its broad-reach cruising speed in 8.83 s, down from 40.07 s. The opening 020° coastward course had a 13 kn wind from 260°. On that broad reach the brig settles at 5.45 kn reefed and 9.09 kn under full sail. The speed trials use the Breeze sea preset and steady gameplay wind.
 
 Each pair below reads **before → after**, with the public-demo revision `9322cfb` as the baseline. Speed trials start from rest on a fixed heading. Turn and stopping trials each start from the same settled course after 300 s in deep water. Turn times are the first 30 Hz tick past 90° and 180° under full starboard helm in the original wind. The stopping trial holds course under bare poles to 0.2 kn. Head to wind has no cruising turn because the ship starts at rest.
 
@@ -283,4 +283,39 @@ The shoal warning samples ahead from the bow at intervals of at most one beam. T
 
 The ambient traffic uses the same polars and yaw response. In one-hour navigation replays, each of the four seeded routes stayed afloat in a 13 kn wind from 260° and in 18 kn winds from 260°, 315° and 000°. The trial checked for grounding on each 30 Hz tick, with routes run independently at the fleet’s default 60% cargo. The separate browser collision journey covers ship-to-ship contact.
 
-Repeat the table with the verification skill’s `lab-eval.sh` and its `evals/handling.js` body. Run `node tools/sailing/check-parity.mjs` from the repository root with frontend dependencies installed and PHP on the path. It compares speed, yaw, heading and position across all three hulls at empty, half and full cargo for 108 deep-water checkpoints.
+The first-playtest table can be replayed at `fae2164` with the verification skill’s `lab-eval.sh` and its `evals/handling.js` body. Run `node tools/sailing/check-parity.mjs` from the repository root with frontend dependencies installed and PHP on the path. The original replay compared speed, yaw, heading and position across all three hulls at empty, half and full cargo for 108 deep-water checkpoints.
+
+### Voyage time scale
+
+The HUD reports sailing speed through the water. Use that speed for the polar, apparent wind, cargo response, keel squat and bow foam. To advance the ship on the chart each fixed tick, multiply sailing speed by the voyage scale. In open water the scale is 4.3× on a steady heading. As actual yaw approaches the hull's loaded cruising yaw limit, a smoothstep brings the scale down to 1.35×. That keeps the turning circle navigable. A scraping or grounded hull works free at 1× using the existing footprint and 0.25 m refloat clearance. Both helms use this step. [Shared voyage data](../shared/data/sailing/voyage.json) · [TypeScript movement](../frontend/packages/sailing-model/src/model.ts) · [PHP replay](../tools/sailing/deep-water.php)
+
+The table compares the first playtest fix at `19caaf1` with the voyage tuning. Both trials use the half-loaded brig under full sail in Breeze at 30 Hz. Ground speed is measured from successive positions on a settled broad reach. Each turn or furl starts from that cruise. Diameter is the displacement perpendicular to the entry course on completing 180°. Stopping distance ends at 0.2 kn. The crossing starts at rest at (0, −1470), points at the chart mark for Cala Velastra (125, 190) and ends at the first grounded footprint, about 1,567 m later.
+
+| Measurement | 13 kn wind, before → after | 18 kn wind, before → after |
+| --- | ---: | ---: |
+| Broad-reach ground speed (m/s) | 4.68 → 20.08 | 5.97 → 25.66 |
+| Broad-reach HUD speed (kn) | 9.1 → 9.1 | 11.6 → 11.6 |
+| Spawn to Cala shore (s) | 366.6 → 84.0 | 268.6 → 67.0 |
+| From rest to 80% cruise (s) | 8.8 → 8.8 | 8.8 → 8.8 |
+| Full rudder to 90° (s) | 9.8 → 6.9 | 9.8 → 6.9 |
+| Full rudder to 180° (s) | 18.9 → 13.2 | 18.9 → 13.2 |
+| Tactical diameter (m) | 51.6 → 49.2 | 67.6 → 64.2 |
+| Furl to 0.2 kn (m) | 73.9 → 126.7 | 94.7 → 162.7 |
+
+The two opening headings are 020° and 004°. The opening breeze rotates from 260° to 244° to keep the initial point of sail. With wind held at the old 260° on the identical Cala bearing, compression alone reduces the 13 kn crossing from 366.6 to 89.6 s. At the new default, the browser clocked 84 s to the shore and 15 s between the shoal warning and grounding. The shoal warning samples one beam apart along 15 s of straight-line ground travel beyond the bow, with an 80 m minimum reach from the centre.
+
+Furling reduces the hull’s coast time constant to 40%. A ship crossing the wind with sails set still carries its prior momentum. The pilot allows two seconds of ground travel plus the bow inside its waypoint arrival circle, bounded to 35–75 m. It hands back the helm with the selected sails set. Hazard forecasts sample the turning footprint at intervals of at most half a beam. At the default scale a tack normally needs 14 s of dwell and 80% recovered speed. The 850 m upwind browser journey changed tack at 69 s and arrived at 150 s. In one-hour navigation replays, the four seeded NPC routes completed legs without grounding under 13 and 18 kn winds from both 244° and 260°, 18 kn winds from 000° and 315°, and 22 kn winds from 045°, 090°, 135°, 180°, 225° and 270°.
+
+Wake sampling, foam lifetime and bubble lifetime shorten in proportion to the straight-line scale. At 11.6 kn this gives about 143 m of surface foam (5.6 s) and 346 m of bubbles (13.5 s). The bow foam reads sailing speed. The camera tracks the interpolated horizontal position directly while smoothing heave and orbit separately. The fixed field of view is 0.8 rad.
+
+To repeat the sea measurements, run the verification skill’s `lab-eval.sh` with its `evals/handling.js` body and a query of `paused=1&quality=low&windKn=13` or `windKn=18`. Use the 120° row. For the crossing, run the browser journey matching `opening full-sail passage`.
+
+### Anchoring
+
+Press **X** or the **Anchor** helm button to drop or weigh. The shared model samples the seabed at the bow when it receives the order. The cable reaches 40 m, inclusive. A refusal reports the measured depth and preserves the sail plan and waypoint. The opening anchorage trial refuses the 80 m spawn and accepts the coastal water near Cala Velastra. [Shared anchor data](../shared/data/sailing/anchor.json)
+
+A successful drop stores the seabed point and the setting phase in the ship’s horizontal state. The sails furl and the pilot relinquishes the helm. While the anchor sets, the brig keeps some way. A half-loaded brig entering at 6 m/s in Force 6 stopped in 4.10 s over 52.6 chart metres. As it settles, the wind turns the bow toward the wind source at up to 0.06 rad/s. The centre settles one hull length downwind. The cable bounds the swing to two lengths, or 60 m for the brig. The usual seabed footprint and hull contact checks still run, and the renderer continues to sample wave heave. [Anchor movement](../frontend/packages/sailing-model/src/anchor.ts)
+
+While weighing, the ship remains tethered for four seconds of fixed-step time. Repeating the order preserves the timer. Sail orders are ignored throughout setting, holding and weighing. On release the sails remain furled until the captain raises them. An absent anchor field means the ship is free. The combined replay compares 297 PHP and TypeScript checkpoints, including drop refusal, setting, a shift of wind while holding, weighing and release. The ten-minute Force 6 trial shifts the wind from north to west after five minutes and checks the swinging circle every tick. [Model trials](../frontend/packages/sailing-model/src/anchor.test.ts) · [Parity replay](../tools/sailing/check-parity.mjs)
+
+In the Cala browser journey the brig entered the anchorage at 8 kn in a 25 kn northerly. Across 120 stepped seconds its centre stayed within 30.0 m of the drop point and the hull settled head to wind at zero knots. After weighing, it reached 7.61 kn in ten seconds on reefed sails in a westerly beam wind.

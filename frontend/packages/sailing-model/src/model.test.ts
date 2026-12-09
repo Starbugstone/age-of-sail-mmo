@@ -104,9 +104,13 @@ describe('merchant handling', () => {
     const close = sail({ ...start, headingRad: (50 * Math.PI) / 180 }, 90, 0, 'full', 0.5, wind);
     expect(running.speedMs).toBeLessThan(cruise.speedMs);
     expect(close.speedMs).toBeLessThan(0.7 * running.speedMs);
+    const next = sail(cruise, 1, 0, 'full', 0.5, wind);
+    const groundSpeed = Math.hypot(next.pos.x - cruise.pos.x, next.pos.z - cruise.pos.z);
+    expect(groundSpeed).toBeGreaterThan(19);
+    expect(groundSpeed).toBeLessThan(26);
     const quarter = broad.headingRad + Math.PI / 2;
-    expect(sail(cruise, 8, 1, 'full', 0.5, wind).headingRad).toBeLessThan(quarter);
-    expect(sail(cruise, 12, 1, 'full', 0.5, wind).headingRad).toBeGreaterThan(quarter);
+    expect(sail(cruise, 6, 1, 'full', 0.5, wind).headingRad).toBeLessThan(quarter);
+    expect(sail(cruise, 8, 1, 'full', 0.5, wind).headingRad).toBeGreaterThan(quarter);
     const slowTurn = sail(broad, 2, 1, 'furled', 0.5, wind);
     expect(slowTurn.headingRad - broad.headingRad).toBeLessThan(
       0.1 * (sail(cruise, 2, 1, 'full', 0.5, wind).headingRad - cruise.headingRad),
@@ -142,8 +146,8 @@ describe('merchant handling', () => {
   });
   it('retains way with bare poles and reduces acceleration and steering response under load', () => {
     const drifting = sail({ ...reach, speedMs: 3 }, 10, 0, 'furled', 1).speedMs;
-    expect(drifting).toBeGreaterThan(1);
-    expect(drifting).toBeLessThan(2);
+    expect(drifting).toBeGreaterThan(0.7);
+    expect(drifting).toBeLessThan(1);
     expect(sail(reach, 12, 0, 'full', 1).speedMs).toBeLessThan(sail(reach, 12, 0, 'full', 0).speedMs);
     expect(sail({ ...reach, speedMs: 3 }, 2, 1, 'full', 1).yawRateRadS).toBeLessThan(
       sail({ ...reach, speedMs: 3 }, 2, 1, 'full', 0).yawRateRadS,

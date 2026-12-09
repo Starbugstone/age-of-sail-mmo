@@ -54,7 +54,7 @@ test('wind: full rudder recovers from head to wind without gaining way in irons'
   await openLab(page, { paused: 1, windFrom: 0, heading: 0, sails: 'full', quality: 'low', load: 1 });
   await expect(page.getByTestId('hud-point-of-sail')).toHaveText('In irons');
   await lab(page, 'setHelm', { rudder: 1 });
-  const p = await lab(page, 'step', 35);
+  const p = await lab(page, 'step', 21);
   expect(p.headingDeg).toBeLessThan(36);
   expect(p.speedKn).toBe(0);
   const crossing = await page.evaluate(() => {

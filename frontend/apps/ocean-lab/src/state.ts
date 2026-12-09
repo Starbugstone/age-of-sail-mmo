@@ -6,6 +6,7 @@ import {
   knotsToMs,
   wrapAngle,
   type ChartData,
+  type ShipAnchor,
   type EnvironmentState,
   type QualityPreset,
   type SailPlan,
@@ -43,6 +44,7 @@ export interface LabState {
     heaveM: number;
     speedMs: number;
     sails: SailPlan;
+    anchor: ShipAnchor['phase'] | null;
     grounded: boolean;
     clearanceM: number | null;
     scraping: boolean;
@@ -122,7 +124,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       seaState: params.sea ?? 'breeze',
       // Concept art reference: "Wind NW (4 Bft)", late-afternoon light.
       // A westerly puts the coast-facing spawn on a broad reach.
-      wind: { fromRad: wrapAngle(degToRad(params.windFromDeg ?? 260)), speedMs: knotsToMs(params.windKn ?? 13) },
+      wind: { fromRad: wrapAngle(degToRad(params.windFromDeg ?? 244)), speedMs: knotsToMs(params.windKn ?? 13) },
       timeOfDayHours: params.hour ?? 17.5,
     },
     chart: null,
@@ -132,6 +134,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       heaveM: 0,
       speedMs: 0,
       sails: 'reefed',
+      anchor: null,
       grounded: false,
       clearanceM: null,
       scraping: false,

@@ -20,3 +20,9 @@ Rerun on a quieter machine before calling it a regression.
 
 Sailing-model owners: also run `npm test` (polar, fixed step, apparent wind). Feel and tuning are
 judged by the maintainer in a real browser, not here.
+
+## Coastal anchor
+
+Run `$S/run.sh journeys -g 'drop anchor at Cala'`. At the default 80 m spawn, click **Anchor**. Expect “Too deep to anchor (80 m)” with full sail still set. Move the brig to (0, −180), heading 090° at 8 kn in a 25 kn northerly. Set a waypoint, then press **X**. The pilot clears, sails furl and the tracker shows “Dropping anchor”.
+
+Step 120 seconds. Check zero sailing speed, a heading into the wind, a clear keel and a maximum distance of 60 m from the drop point. The button is pressed and the tracker reads “Anchored”. Click the button to weigh. Raising sail during “Weighing anchor” has no effect. After four seconds, set a westerly wind and raise sail to verify that the ship departs. For scripted checks, `control.setAnchor(true|false)` gives the same order. `control.inspect().ship.anchor` and `__aosLab.ship.anchor` report `setting`, `holding`, `weighing` or `null`.

@@ -73,6 +73,7 @@ export interface LabControl {
   setWaypoint(p: { x: number; z: number } | null): void;
   setPose(p: { x: number; z: number; headingDeg: number; speedKn?: number }): LabPoseSnapshot;
   resetShip(): LabPoseSnapshot;
+  setAnchor(down: boolean): void;
   setHelm(h: { sails?: string; rudder?: number | null }): void;
   openChart(open?: boolean): void;
   openDiagnostics(open?: boolean): void;
@@ -182,6 +183,9 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     resetShip() {
       need().resetShip();
       return pose();
+    },
+    setAnchor(down) {
+      need().setAnchor(requireBoolean('anchor', down));
     },
     setHelm(helm) {
       const o = requireObject('helm', helm);

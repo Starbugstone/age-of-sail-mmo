@@ -7,7 +7,7 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 import { HULLS, effectiveWind, FIXED_STEP_SEC, passageTarget, polarFactor, stepShip } from '@aos/sailing-model';
-import { ARRIVAL_RADIUS_M, bestUpwindAngle, MIN_TACK_SEC, TackPlanner } from './autopilot';
+import { arrivalRadiusM, bestUpwindAngle, MAX_TACK_SEC, MIN_TACK_SEC, TackPlanner } from './autopilot';
 
 const hull = HULLS['hero-merchant']!;
 const angle = bestUpwindAngle(hull);
@@ -104,7 +104,8 @@ function oracleSeconds(bearing: number, seed: number): number {
     for (let i = 0; i < 30; i++) {
       const now = t + i * FIXED_STEP_SEC;
       ship = stepShip(ship, { sails, rudder: 0 }, { ...cond, wind: effectiveWind(revision, now) }, FIXED_STEP_SEC);
-      if (Math.hypot(goal.x - ship.pos.x, goal.z - ship.pos.z) < ARRIVAL_RADIUS_M) return now + FIXED_STEP_SEC;
+      if (Math.hypot(goal.x - ship.pos.x, goal.z - ship.pos.z) < arrivalRadiusM(hull, ship.speedMs))
+        return now + FIXED_STEP_SEC;
     }
   }
   throw new Error('oracle missed waypoint');
@@ -159,10 +160,10 @@ it('waits for recovered speed on a layline but bounds an unrecovered tack', () =
   for (const recover of [false, true]) {
     const planner = new TackPlanner(angle);
     expect(planner.steer(start(angle), goal, base, 0).tack).toBe(1);
-    expect(planner.steer({ ...shifted, speedMs: 4 }, goal, base, 59).tack).toBe(1);
-    expect(planner.steer(shifted, goal, base, 61).tack).toBe(1);
-    if (recover) expect(planner.steer({ ...shifted, speedMs: 4 }, goal, base, 62).tack).toBe(-1);
-    else expect(planner.steer(shifted, goal, base, 900).tack).toBe(-1);
+    expect(planner.steer({ ...shifted, speedMs: 4 }, goal, base, MIN_TACK_SEC - 1).tack).toBe(1);
+    expect(planner.steer(shifted, goal, base, MIN_TACK_SEC + 1).tack).toBe(1);
+    if (recover) expect(planner.steer({ ...shifted, speedMs: 4 }, goal, base, MIN_TACK_SEC + 2).tack).toBe(-1);
+    else expect(planner.steer(shifted, goal, base, MAX_TACK_SEC).tack).toBe(-1);
   }
 });
 

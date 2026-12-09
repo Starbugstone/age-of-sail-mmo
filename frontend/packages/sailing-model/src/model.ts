@@ -17,8 +17,12 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 
+import { stepAtAnchor } from './anchor';
 import { bottomDrag, shallowest, squatAt, terrainContact } from './contact';
 import weather from '@shared/data/ocean/weather.json';
+import voyage from '@shared/data/sailing/voyage.json';
+
+export const VOYAGE_SCALE = voyage.groundScale;
 
 export interface SailingConditions {
   readonly seaState?: SeaStateId;
@@ -64,7 +68,7 @@ export function polarNoGoHalfAngle(polar: HullDefinition['polar']): number {
 export function passageTarget(cond: SailingConditions, sails: HelmInput['sails'], polar: number): number {
   const { hull, wind } = cond;
   const massRatio = 1 + (clamp(cond.loadFraction, 0, 1) * hull.cargoCapacityKg) / hull.massEmptyKg;
-  const gale = clamp((wind.speedMs - 12) / 10, 0, 1);
+  const gale = smoothWeight((wind.speedMs - 12) / 10);
   const efficiency = sails === 'full' ? 1 - 0.48 * gale : 1 - 0.12 * gale;
   return (
     (weather.passageSpeedFactor[cond.seaState ?? 'breeze'] *
@@ -88,6 +92,11 @@ export function stepShip(
 ): ShipMotionState {
   const { hull, wind } = cond;
   const load = clamp(cond.loadFraction, 0, 1);
+  if (state.anchor) {
+    if (dtSec <= 0) return state;
+    const anchored = stepAtAnchor(state, state.anchor, hull, wind, load, dtSec);
+    return cond.world ? terrainContact(cond.world, hull, state, anchored, currentDraft(hull, load), dtSec) : anchored;
+  }
   const twa = trueWindAngle(state.headingRad, wind);
   const polar = polarFactor(hull, twa);
   const fillTarget = SAIL_POWER[input.sails] * clamp(polar / 0.22, 0, 1);
@@ -98,7 +107,8 @@ export function stepShip(
   const clearance = depth - draft - squatAt(state.speedMs, depth, draft);
   const shoalFactor = 0.32 + 0.68 * clamp(clearance / (2 * draft), 0, 1);
   const target = shoalFactor * passageTarget(cond, input.sails, polar);
-  const response = target < state.speedMs ? hull.coastTimeSec : hull.accelTimeSec;
+  const coast = hull.coastTimeSec * (input.sails === 'furled' ? voyage.furledCoastFactor : 1);
+  const response = target < state.speedMs ? coast : hull.accelTimeSec;
   const tau = response * (1 + 0.65 * (massRatio - 1));
   let speed = state.speedMs + (target - state.speedMs) * (1 - Math.exp(-dtSec / tau));
 
@@ -114,7 +124,7 @@ export function stepShip(
   const authority = clamp(floor + speed / (0.49 * hull.maxSpeedMs), 0, 1);
   // Hulls have different sectors and cruising yaw rates. Calibrate stalled turning by
   // sector width, so even the trader can bear away on a laden helm without adding drive.
-  const recoveryYaw = edge / (0.22 * 36);
+  const recoveryYaw = edge / (0.22 * voyage.ironsRecoverySec);
   const yawScale = hull.maxYawRateRadS + recovery * (recoveryYaw - hull.maxYawRateRadS);
   const yawTarget = (clamp(input.rudder, -1, 1) * yawScale * authority) / (1 + 0.27 * load);
   const maxDeltaYaw = (hull.yawAccelRadS2 / (1 + 0.32 * load)) * dtSec;
@@ -122,7 +132,12 @@ export function stepShip(
   const heading = wrapAngle(state.headingRad + yawRate * dtSec);
 
   const dir = headingToVector(heading);
-  const next = { x: state.pos.x + dir.x * speed * dtSec, z: state.pos.z + dir.z * speed * dtSec };
+  // Ease back to manoeuvring distances as the hull swings or touches bottom.
+  const cruisingYaw = hull.maxYawRateRadS / (1 + 0.27 * load);
+  const turn = smoothWeight(Math.abs(yawRate) / cruisingYaw);
+  const scale = touching ? 1 : VOYAGE_SCALE + turn * (voyage.hardTurnScale - VOYAGE_SCALE);
+  const travel = speed * dtSec * scale;
+  const next = { x: state.pos.x + dir.x * travel, z: state.pos.z + dir.z * travel };
 
   const motion = {
     pos: next,
