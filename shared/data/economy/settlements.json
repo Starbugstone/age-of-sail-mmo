@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "regionId": "lab-region",
+  "note": "Lab test settlements (docs/decisions.md 2026-12-09). World metres, +x east, +z north. 'pos' is the village centre on land for buildings; 'quay' is the shore end of the landing, with 'seawardDeg' the compass bearing from the quay out to sea; 'harbour' is the anchorage in navigable water. A ship may dock inside 'dockRadiusM' of 'harbour'. Depths were sampled from the lab-region tiles: harbour about 14 m (Velastra) and 13 m (Torre Grigia), quay about 2 m and 1 m.",
+  "settlements": [
+    {
+      "id": "velastra",
+      "name": "Velastra",
+      "kind": "fishing-village",
+      "placeId": "wild-shore",
+      "pos": { "x": 125, "z": 185 },
+      "quay": { "x": 125, "z": 108, "seawardDeg": 180 },
+      "harbour": { "x": 125, "z": 30 },
+      "dockRadiusM": 120,
+      "exports": ["olive-oil", "wine", "salted-fish"],
+      "imports": ["grain", "salt", "timber"]
+    },
+    {
+      "id": "torre-grigia",
+      "name": "Torre Grigia",
+      "kind": "salt-and-grain-outpost",
+      "placeId": "sister",
+      "pos": { "x": 2290, "z": -1395 },
+      "quay": { "x": 2185, "z": -1395, "seawardDeg": 270 },
+      "harbour": { "x": 2110, "z": -1395 },
+      "dockRadiusM": 120,
+      "exports": ["salt", "grain"],
+      "imports": ["fresh-fish", "salted-fish", "olive-oil", "wine"]
+    }
+  ]
+}

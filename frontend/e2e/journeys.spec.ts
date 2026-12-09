@@ -209,7 +209,7 @@ test('approach land: an opening full-sail passage reaches Cala Velastra in 60–
   await lab(page, 'setHelm', { sails: 'full', rudder: 0 });
   const result = await page.evaluate(() => {
     const { control, ship } = (window as unknown as { __aosLab: LabHook }).__aosLab;
-    const cala = control.region().places.find((p) => p.id === 'wild-shore')!;
+    const harbour = control.region().places.find((p) => p.id === 'velastra')!;
     let pose = control.pose();
     const start = pose;
     let peak = 0;
@@ -224,13 +224,14 @@ test('approach land: an opening full-sail passage reaches Cala Velastra in 60–
       grounded: pose.grounded,
       elapsed: pose.simTimeSec - start.simTimeSec,
       peak,
-      fromCala: Math.hypot(pose.x - cala.pos.x, pose.z - cala.pos.z),
+      fromHarbour: Math.hypot(pose.x - harbour.pos.x, pose.z - harbour.pos.z),
       warningLead: pose.simTimeSec - warningAt,
     };
   });
   console.info('Default passage to Cala Velastra', result);
   expect(result.grounded).toBe(true);
-  expect(result.fromCala).toBeLessThan(150);
+  // The solid jetty now intercepts the opening course before the natural beach.
+  expect(result.fromHarbour).toBeLessThan(30);
   expect(result.elapsed).toBeGreaterThanOrEqual(60);
   expect(result.elapsed).toBeLessThanOrEqual(90);
   expect(result.peak).toBeGreaterThan(19);

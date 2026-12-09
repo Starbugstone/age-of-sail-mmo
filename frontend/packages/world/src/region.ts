@@ -1,4 +1,5 @@
 import type { ChartData } from '@aos/contracts';
+import { portPlaces } from './harbourLayout';
 import { ElevationField, type Region } from './field';
 
 const root = '../../../../shared/data/world/';
@@ -24,6 +25,6 @@ export async function loadRegion(id: string) {
   const contours = (await chartResponse.json()) as Pick<ChartData, 'coastlines' | 'shallows' | 'relief'>;
   return {
     field: new ElevationField(region, bytes),
-    chart: { ...contours, regionId: id, bounds: region.bounds, places: region.places },
+    chart: { ...contours, regionId: id, bounds: region.bounds, places: [...region.places, ...portPlaces(id)] },
   };
 }
