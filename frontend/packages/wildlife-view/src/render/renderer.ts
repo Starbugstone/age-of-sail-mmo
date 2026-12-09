@@ -8,6 +8,7 @@
  * That allocates in the few frames that take a loading step, one step a frame, and in no frame
  * after them.
  */
+import type { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
@@ -45,6 +46,7 @@ import {
   type SampleBudget,
 } from './budget';
 import { ATLAS_COLUMNS, ATLAS_ROWS, CELL_PX, cardGeometry, paintAtlas, type AtlasCell } from './impostors';
+import { keyShade } from './lighting';
 import type { ModelData } from './model';
 import { BURST_BLOW, BURST_SPLASH, BURST_SPOUT, SprayPool } from './spray';
 import { writePoseMatrix } from './transform';
@@ -259,6 +261,8 @@ export class WildlifeRenderer {
   private readonly atlas: RawTexture;
   private readonly index = new Map<string, number>();
   private readonly farBlows = new Float32Array(FAR_BLOWS * 5);
+  /** The shader's `wildKey` for this frame, shared by every wildlife material. */
+  private readonly key = new Float32Array([0, 1, 0, 0]);
 
   constructor(
     private readonly scene: Scene,
@@ -278,7 +282,9 @@ export class WildlifeRenderer {
       this.index.set(visual.id, s);
       const material = new StandardMaterial(`wildlife ${visual.id}`, scene);
       material.specularColor = Color3.Black();
-      new WildlifeMotionPlugin(material, visual.motion, visual.params).sheen = visual.sheen;
+      const plugin = new WildlifeMotionPlugin(material, visual.motion, visual.params);
+      plugin.sheen = visual.sheen;
+      plugin.key = this.key;
       this.materials.push(material);
       this.batches.push(undefined);
       visual.lods.forEach((model, level) => {
@@ -308,6 +314,7 @@ export class WildlifeRenderer {
       { shape: [0, 0, 0, 0], motion: [0, 0, 0, 0] },
       this.atlas,
     );
+    this.impostorPlugin.key = this.key;
     this.impostorPlugin.atlasColumns = ATLAS_COLUMNS;
     this.impostorPlugin.atlasRows = ATLAS_ROWS;
     this.materials.push(cardMaterial);
@@ -513,8 +520,12 @@ export class WildlifeRenderer {
     const material = new StandardMaterial(`wildlife ${id} painted`, this.scene);
     material.specularColor = Color3.Black();
     material.diffuseTexture = this.paint ?? null;
-    new WildlifeMotionPlugin(material, visual.motion, { shape: asset.shape, motion: visual.params.motion }).sheen =
-      visual.sheen;
+    const plugin = new WildlifeMotionPlugin(material, visual.motion, {
+      shape: asset.shape,
+      motion: visual.params.motion,
+    });
+    plugin.sheen = visual.sheen;
+    plugin.key = this.key;
     this.painted[v] = material;
     asset.levels.forEach((model, level) => {
       if (!model) return;
@@ -869,6 +880,7 @@ export class WildlifeRenderer {
       }
     }
 
+    this.shadeKey();
     let draws = 0;
     for (let b = 0; b < this.batches.length; b++) {
       const batch = this.batches[b];
@@ -913,6 +925,18 @@ export class WildlifeRenderer {
       BURST_SPOUT,
       seed & 255,
     );
+  }
+
+  /** Takes the scene's key light off the animals as it sets (lighting.ts). */
+  private shadeKey(): void {
+    const lights = this.scene.lights;
+    for (let i = 0; i < lights.length; i++) {
+      const light = lights[i]!;
+      if (light.getClassName() !== 'DirectionalLight') continue;
+      const travel = (light as DirectionalLight).direction;
+      keyShade(travel.x, travel.y, travel.z, this.key);
+      return;
+    }
   }
 
   /** Spray brightness from the scene's sky light, like the bow spray's day and dark levels. */
