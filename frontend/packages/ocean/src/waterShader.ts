@@ -198,10 +198,10 @@ void main(){
       float v=clamp(.53-along,0.,1.);
       float beam=hullSize.y*(.045+.52*sin(v*2.35));
       float side=across-beam;
-      float speed=smoothstep(.15,3.8,hullSize.z);
+      float speed=smoothstep(.15,6.,hullSize.z);
       float bow=1.-smoothstep(.0,.32,v);
       float ends=smoothstep(-.55,-.42,along)*(1.-smoothstep(.48,.56,along));
-      float width=.24+.8*bow+.36*speed;
+      float width=.24+.8*bow+(.36+.55*bow)*speed;
       contact=ends*(1.-smoothstep(.04,width,abs(side+.19*(swirl-.5))))*(.18+.63*speed+.22*breaking);
       color*=1.-.19*ends*(1.-smoothstep(.05,.4,abs(side)));
     }

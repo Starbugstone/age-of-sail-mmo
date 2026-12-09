@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Helm response after the first public playtest
+
+The maintainer found the brig too slow and sluggish. Prioritise a helm that responds within the first few seconds of play. With full sail and half cargo, aim for 9–12 kn on a Force 4–5 broad reach, 80% of cruising speed in 6–10 s, and a 90° turn under full rudder in 8–12 s at cruising speed. Running should be fast, and a close-hauled leg should cost speed. A furled ship should carry enough way to finish a manoeuvre. Preserve low-speed steerage, the slower laden turn, the coaster’s agility and the three-master’s advantage on a reach.
+
+Player and traffic use the same hull definitions and 30 Hz movement step. The first view puts the camera closer to the water so a captain can judge speed from the wake and the sea alongside. These are playtest defaults. [Stepped handling trials](ship-physics.md#public-playtest-handling-trials)
+
 ## 2026-12-09 — Public playable demo on GitHub Pages
 
 Publish the ocean laboratory as a playable demo at <https://starbugstone.github.io/age-of-sail-mmo/>. The workflow `.github/workflows/pages.yml` builds it on every push to `main` and deploys it. The lab is static and client-side, with no backend, API, secrets or server-side state, so nothing in it is authoritative. Its URL and console test hooks are fine to expose. Pages is free for this public repository, so this adds no paid service.

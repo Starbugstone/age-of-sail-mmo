@@ -98,11 +98,11 @@ The actual current tables are:
 
 | Hull | Angle samples (degrees) | Speed factors (same order) |
 | --- | --- | --- |
-| [Merchant brig](../shared/data/ships/hero-merchant.json) | 0, 36, 49, 65, 90, 120, 150, 180 | 0, 0, .27, .41, .52, .55, .48, .38 |
-| [Lateen coaster](../shared/data/ships/lateen-coaster.json) | 0, 32, 44, 60, 90, 120, 150, 180 | 0, 0, .29, .45, .53, .52, .45, .35 |
-| [Three-mast trader](../shared/data/ships/three-mast-trader.json) | 0, 40, 52, 68, 90, 120, 150, 180 | 0, 0, .22, .38, .47, .56, .54, .44 |
+| [Merchant brig](../shared/data/ships/hero-merchant.json) | 0, 36, 49, 65, 90, 120, 150, 180 | 0, 0, .27, .41, .65, .75, .65, .55 |
+| [Lateen coaster](../shared/data/ships/lateen-coaster.json) | 0, 32, 44, 60, 90, 120, 150, 180 | 0, 0, .29, .45, .68, .67, .59, .50 |
+| [Three-mast trader](../shared/data/ships/three-mast-trader.json) | 0, 40, 52, 68, 90, 120, 150, 180 | 0, 0, .22, .38, .64, .80, .74, .60 |
 
-The coaster can sail closer to the wind and the trader makes its best speed on a broad reach. Their zero-speed sectors are ±32° and ±40° respectively. The brig’s is ±36°. The brig's maximum P is 0.55 at 120°, not dead downwind. Between 36° and 49° the factor rises continuously, e.g. P(42.5°)=0.135.
+The coaster can sail closer to the wind and the trader makes its best speed on a broad reach. Their zero-speed sectors are ±32° and ±40° respectively. The brig’s is ±36°. The brig's maximum P is 0.75 at 120°, not dead downwind. Between 36° and 49° the factor rises continuously, e.g. P(42.5°)=0.135.
 
 Validate hull data before use: matched arrays, finite nonnegative factors, strictly increasing angles, endpoints 0° and 180°, documented zero sector, positive mass, capacity and handling constants. The present interpolation assumes valid content. Proposed tuning: let a lateen coaster be useful on upwind/coastal routes and a square-rigged merchant excel on suitable reaches and long trade routes; establish exact differences by playtesting, not fabricated historical polar measurements. Plot loaded and empty curves in diagnostic tools as needed.
 
@@ -154,7 +154,7 @@ The storm penalty begins above 12 m/s (~23.33 kn) and saturates at 22 m/s (~42.7
 
 Source: [weather.json](../shared/data/ocean/weather.json). Do not apply the sea multiplier twice. With unchanged wind, the storm state reduces target speed to 71% of the breeze target. A calm sea need not mean zero wind; wind speed is a separate input. If V=0, target=0 regardless of apparent wind or sail fill.
 
-Example: brig, 8 m/s true wind, 120° TWA, full sails, half cargo, breeze. Me=160,000 kg, C=120,000 kg, f=0.5, massRatio=1.375, P=0.55, eff=1. Target = 4.4 / 1.375^0.22 = **4.102 m/s** (about 7.97 kn). This is an asymptotic target, not instantaneous speed.
+Example: brig, 8 m/s true wind, 120° TWA, full sails, half cargo, breeze. Me=160,000 kg, C=120,000 kg, f=0.5, massRatio=1.375, P=0.75, eff=1. Target = 6 / 1.375^0.22 = **5.594 m/s** (about 10.87 kn). This is an asymptotic target, not instantaneous speed.
 
 The model is deliberately phenomenological: P and the mass exponent are tuned values, not a calculation of actual aerodynamic force or hydrodynamic resistance. A physical refinement could use F = 0.5*rhoAir*A*Vapp²*C(angle,trim) and project drive/side force, balanced against hydrodynamic drag. That would be a different model requiring an explicit reference frame, rig data and calibration; it is not implemented or a prerequisite.
 
@@ -163,9 +163,10 @@ The model is deliberately phenomenological: P and the mass exponent are tuned va
 For each fixed simulation step dt:
 
 ```text
-tau = hull.accelTimeSec * (1 + 0.65*(massRatio-1)) * (target < oldSpeed ? 1.2 : 1)
+response = target < oldSpeed ? hull.coastTimeSec : hull.accelTimeSec
+tau = response * (1 + 0.65*(massRatio-1))
 speed = oldSpeed + (target - oldSpeed) * (1 - exp(-dt/tau))
-if clearance < 0.12 m: speed *= exp(-0.8*dt)
+if not previously grounded: speed = max(0, speed - clamp(-4*clearance, 0, 2)*dt)
 r = smoothstep((noGoEdge - TWA) / oneDegree) * smoothstep(1 - speed/0.8)
 if wasGrounded or wasScraping: r = 0
 floor = (wasGrounded or wasScraping) ? 0.32 : 0.04 + 0.18*r
@@ -182,7 +183,7 @@ resolve terrain contact at the proposed footprint, then resolve ship pairs in ve
 
 The polar uses the old heading for this step; movement uses the updated heading. The bow, stern, shoulders and sides share one mean-sea-level clearance test. An oblique contact can slide. Turning into deeper water allows refloating. The lab resolves player and traffic capsules together after each 30 Hz tick. Steerage increases with speed; the small low-speed authority floor permits slow corrective turns in the lab. Mass increases acceleration/deceleration time; cargo fraction separately reduces yaw response. Do not claim a true moment-of-inertia solver is implemented. No current or leeway is included. See the [implemented hull model and measured turning circles](ship-physics.md#loaded-waterline-and-handling).
 
-The recovery term peaks at rest inside the sector. It fades over the final degree before the polar begins to drive, and fades with speed up to 0.8 m/s. Both smoothsteps clamp their arguments to [0,1]. Calibrating the stalled yaw scale against each rig's no-go angle lets the wide-sector trader bear away within 50 s. The speed calculation still uses the zero polar. From rest, empty hulls cleared the edge in 37.2–38.0 s and laden hulls in 47.2–48.6 s with full rudder in either direction. [Per-hull results](provenance/wind-trials.json)
+The recovery term peaks at rest inside the sector. It fades over the final degree before the polar begins to drive, and fades with speed up to 0.8 m/s. Both smoothsteps clamp their arguments to [0,1]. Calibrating the stalled yaw scale against each rig's no-go angle lets the wide-sector trader bear away within 50 s. The speed calculation still uses the zero polar. From rest, empty hulls cleared the edge in 36.0–36.6 s and laden hulls in 45.7–46.5 s with full rudder in either direction. [Stalled-turn trials](../frontend/packages/sailing-model/src/gusts.test.ts)
 
 [LocalShipSimulator](../frontend/packages/sailing-model/src/simulator.ts) uses 1/30 s steps, interpolates the last two states for rendering, and caps accumulated work at ten steps per advance (drops excess local time on long frames). Same inputs and number of fixed steps give the same result, not necessarily equal elapsed wall-clock progress across arbitrarily long stalls. For the future server, do not discard authoritative voyage time because a client stalls. Bound the accepted segment and catch-up work and reconcile to server time.
 
@@ -294,7 +295,7 @@ Existing source tests: [model.test.ts](../frontend/packages/sailing-model/src/mo
 | H=10°, W=350° | signed true wind -20°, TWA=20°, opposite side |
 | H=90° / 270°, W=0° | TWA=90° on both tacks; same speed factor, opposite signed wind |
 | Brig TWA=36° / 42.5° / 49° | P=0 / .135 / .27, continuous interpolation |
-| Brig TWA=120° / 180° | P=.55 / .38, broad reach faster under equal uncapped conditions |
+| Brig TWA=120° / 180° | P=.75 / .55, broad reach faster under equal uncapped conditions |
 | H=0°, S=5 m/s, W=90°, V=5 m/s | Apparent +45°, sqrt(50) m/s |
 | Mirror preceding fixture to W=270° | Apparent -45°, same magnitude, opposite heel |
 | V=0, S=5 m/s | Apparent wind directly ahead, true-wind target=0 |
