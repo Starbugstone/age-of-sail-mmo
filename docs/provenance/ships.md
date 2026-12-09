@@ -113,15 +113,14 @@ drops and fish flashes and holds the deckhands and catch steady. Recorded effect
 deadrobotmusic's CC0 water impact and laft2k's CC0 wood creak. [Recording credits](audio.md)
 
 Measured in WebGL 2 Chromium/SwiftShader at Banco dei Tonni, 850 × 510, camera zoom 0.06,
-six simulation seconds into a full haul. Draws count the rendered net batches. The scene
-column includes sea, sky, ships, wildlife and scenery. At zoom 1, each preset drew zero
-net batches. These measurements establish draw counts only.
+six simulation seconds into a 24-basket haul during a scheduled bout. Each pair uses the
+same paused frame, first with the gear visible, then with its meshes hidden. The difference
+matches the net's own draw count. All presets drew zero net batches while idle or at zoom 1.
 
-| Preset | Corks | Visible fish | Net draws, idle | Net draws, haul | Whole scene, haul |
+| Preset | Corks | Visible fish | Scene with gear hidden | Scene with gear visible | Net draws |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Low | 12 | 0 | 0 | 1 | 11 |
-| Medium | 22 | 12 | 0 | 3 | 24 |
-| High | 32 | 10 | 0 | 3 | 25 |
+| Low | 12 | 0 | 10 | 11 | 1 |
+| Medium | 22 | 12 | 20 | 23 | 3 |
+| High | 32 | 12 | 22 | 25 | 3 |
 
-The three hauls ran successively on the simulation clock. Low displays only floats.
-On the other presets the school size comes from the receipt, which depends on the bout at cast.
+The measurement recipe is in the [trade and fishing journey](../../.claude/skills/ocean-lab-verify/journeys/trade-fishing.md#net-on-the-water).

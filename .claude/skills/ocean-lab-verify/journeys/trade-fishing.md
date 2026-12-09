@@ -52,3 +52,9 @@ common='paused=1&quality=medium&sails=furled&season=summer&hud=0&heading=0&windF
 VIEWPORT=800x480 "$S/media.sh" net-secca-cycle 73 "$common&x=1060&z=-220&hour=12&sea=calm" "$(cat "$S/evals/fishing-cycle.js")"
 VIEWPORT=800x480 "$S/media.sh" net-banco-cycle 73 "$common&x=1500&z=-2500&t=3540&hour=18.5&sea=breeze" "$(cat "$S/evals/fishing-cycle.js")"
 ```
+
+For matched whole-scene draw counts, put the paused brig on the Banco during the bout:
+
+```sh
+VIEWPORT=850x510 "$S/lab-eval.sh" "$common&x=1500&z=-2500&t=3540&hour=12&sea=breeze&orbit=-60" "$(cat "$S/evals/fishing-draws.js")"
+```

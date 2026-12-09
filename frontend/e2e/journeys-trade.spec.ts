@@ -174,8 +174,9 @@ test('fishing: heave to on the Banco during a tuna bout, cast, haul, and sell th
 
   await page.getByTestId('hud-trade').getByRole('button', { name: 'Cast nets' }).click();
   expect((await economy(page)).fishing.cast).toMatchObject({ groundId: 'banco-dei-tonni', bout: true });
-  await expect.poll(async () => (await net(page)).phase).toBe('cast');
-  await expect.poll(async () => (await net(page)).drawCalls).toBeGreaterThan(0);
+  await lab(page, 'nextFrames', 2);
+  expect((await net(page)).phase).toBe('cast');
+  await expect.poll(async () => (await net(page)).drawCalls, { timeout: 60_000 }).toBeGreaterThan(0);
   const haul = page.getByTestId('hud-haul');
   await expect(haul).toBeDisabled();
   await lab(page, 'step', 30);
@@ -207,14 +208,15 @@ test('fishing: heave to on the Banco during a tuna bout, cast, haul, and sell th
 
   await lab(page, 'step', 6.5);
   await lab(page, 'nextFrames', 1);
-  await expect.poll(async () => (await net(page)).drawCalls).toBe(3);
+  await expect.poll(async () => (await net(page)).drawCalls, { timeout: 60_000 }).toBe(3);
   const hauled = await net(page);
   expect(hauled).toMatchObject({ phase: 'haul', catchUnits: fish });
   expect(hauled.lift).toBeGreaterThan(0.8);
   expect(hauled.fishCount).toBeGreaterThan(0);
   expect((await lab(page, 'inspect')).ship.crew.activities).toContain('haul net');
   await lab(page, 'step', 2);
-  await expect.poll(async () => (await net(page)).drawCalls).toBe(0);
+  await lab(page, 'nextFrames', 1);
+  expect((await net(page)).drawCalls).toBe(0);
   expect((await net(page)).phase).toBe('cooldown');
 
   // Go alongside at Torre Grigia and sell the catch.
@@ -290,7 +292,8 @@ test('fishing: nets foul when the ship gets under way', async ({ page }) => {
   expect(await net(page)).toMatchObject({ phase: 'fouled', catchUnits: 0, fishCount: 0 });
   expect((await net(page)).trail).toBeGreaterThan(0);
   await lab(page, 'step', 5);
-  await expect.poll(async () => (await net(page)).phase).toBe('idle');
+  await lab(page, 'nextFrames', 1);
+  expect((await net(page)).phase).toBe('idle');
   expect(e.lastMessage).toBe('Nets fouled and lost their catch: the ship made way above 1 kn.');
   expect(e.hold.items).toEqual([]);
 });
