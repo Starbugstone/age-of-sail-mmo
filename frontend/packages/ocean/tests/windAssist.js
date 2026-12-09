@@ -258,12 +258,12 @@ try {
     assert.ok(retained >= 2, 'the live ribbon centres advect along the effective wind');
   }
   assert.ok(gust.instances <= 6, 'a gust stays within the visible trail budget');
-  assert.ok((await oneDraw({ gust: 1 })).instances <= 5, 'the steady scene stays within the Medium budget');
+  assert.ok((await oneDraw({ step: 4, gust: 1 })).instances <= 5, 'the steady scene returns to the Medium budget');
 
   const presets = {};
   const instanceBudgets = { low: [4, 5], medium: [5, 6], high: [6, 6] };
   for (const [quality, budget] of Object.entries(instanceBudgets)) {
-    const steady = await oneDraw({ quality, gust: 1 });
+    const steady = await oneDraw({ step: 4, quality, gust: 1 });
     const peak = await oneDraw({ quality, gust: 1.2 });
     presets[quality] = { steady, peak };
     assert.ok(steady.instances <= budget[0] && peak.instances <= budget[1], `${quality} steady and gust draw budgets`);
@@ -276,7 +276,9 @@ try {
   assert.equal(dayStorm.dark, 0, 'daytime storm dimming comes from overcast');
   assert.ok(dayStorm.overcast > 0.9);
   const hs = await page.evaluate(() => window.__aosLab.control.inspect().weather.significantHeightM);
-  assert.ok(dayStorm.slots.every(({ position, amplitude }) => position[1] - amplitude * 0.95 >= 4 + 0.8 * hs));
+  assert.ok(
+    dayStorm.slots.every(({ position, amplitude, opacity }) => !opacity || position[1] - amplitude >= 4 + 0.8 * hs),
+  );
   const daylight = await oneDraw({ hour: 15, sea: 'breeze', windFromDeg: 90 });
   assert.equal(daylight.dark, 0);
   assert.ok(daylight.overcast < 0.1);
@@ -284,11 +286,14 @@ try {
 
   // An identical crosswind ribbon projects thinner at twice the distance. Both measurements
   // are over sky so hull and water depth do not influence the width comparison.
-  const near = await drawFixture({ depth: 34, y: 0.36 });
-  const far = await drawFixture({ depth: 68, y: 0.36 });
+  const near = await drawFixture({ depth: 46, y: 0.36, halfWidthM: 0.38 });
+  const far = await drawFixture({ depth: 92, y: 0.36, halfWidthM: 0.38 });
   assert.ok(far.widthPx >= 1 && near.widthPx > far.widthPx, JSON.stringify({ near, far }));
-  const behind = { depth: 123, y: 0.025, length: 27 };
-  const front = { depth: 53, y: behind.y, length: 12 };
+  const cameraRange = await page.evaluate(() => window.__aosLab.control.camera().radiusM);
+  const inRig = await drawFixture({ depth: cameraRange, y: 0, ignoreDepth: true, halfWidthM: 0.38 });
+  assert.equal(inRig.pixels, 0, 'mist inside the vessel envelope stays clear even without depth testing');
+  const behind = { depth: cameraRange + 42, y: -0.035, length: 27, halfWidthM: 0.38 };
+  const front = { depth: cameraRange - 30, y: behind.y, length: 12, halfWidthM: 0.38 };
   const behindTested = await drawFixture(behind);
   const behindUnmasked = await drawFixture({ ...behind, ignoreDepth: true });
   const frontTested = await drawFixture(front);
@@ -341,7 +346,7 @@ try {
     gust,
     static: fixed,
     perspective: { near, far },
-    occlusion: { behindTested, behindUnmasked, frontTested, frontUnmasked },
+    occlusion: { inRig, behindTested, behindUnmasked, frontTested, frontUnmasked },
     changedTrailPixels: { animated: animatedPixels, static: staticPixels },
   };
   await writeFile(output + '/draws.json', JSON.stringify(report, null, 2));

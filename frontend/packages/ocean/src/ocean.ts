@@ -9,6 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import {
   clamp,
   type EnvironmentSystem,
+  type FrameContext,
   type OceanSystem,
   type QualityPreset,
   type WakeSource,
@@ -34,6 +35,7 @@ export interface OceanOptions {
   readonly environment: EnvironmentSystem;
 }
 export interface LabOcean extends OceanSystem {
+  update(ctx: FrameContext, player?: WakeSource): void;
   advance(timeSec: number): void;
   resetWakes(): void;
   /** Read-only wake history of one source (or all) at lab time t, for the lab's verification hook. */
@@ -238,7 +240,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     setQuality(q) {
       if (q !== quality) meshQuality(q);
     },
-    update(ctx) {
+    update(ctx, player) {
       const w = climate.weather;
       const snapshot = env.environment;
       if (!shared) {
@@ -289,7 +291,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
           .setFloat('amplitudeSum', waves.amplitudeSum)
           .setVector2('swellOrigin', waves.swellOrigin)
           .setFloat('waveSeconds', waveSeconds);
-      assist.update(ctx, air, assistMode, quality, 1 - optics.day, w);
+      assist.update(ctx, air, assistMode, quality, 1 - optics.day, w, player);
 
       const skyAngle = ((ctx.timeSec * 0.000035) % 1) * Math.PI * 2;
       turn.x = Math.cos(skyAngle);
