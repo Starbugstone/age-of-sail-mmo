@@ -1,5 +1,6 @@
 """Build the reusable one-atlas harbour kit. Blender units are metres, Z is up."""
 
+import json
 import math
 import sys
 from pathlib import Path
@@ -327,15 +328,51 @@ def tower(f):
 
 
 def terrace(f):
-    f.box(0, 0, -8, 1, 1, 8, "rubble")
-    f.box(0, 0, -0.3, 1.015, 1.015, 0.3, "ashlar")
+    def rim(half, z):
+        return [(u * half, v * half, z) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+    # One exposed coping surface, with a returned lip over the uncapped rubble wall.
+    shoulder = rim(0.4925, -0.3)
+    f.rings([rim(0.4925, -8), shoulder], "rubble", cap=False)
+    f.rings([shoulder, rim(0.5, -0.3), rim(0.5, 0)], "ashlar")
+
+
+def quay(f, spec):
+    # Tile the paving along the mole, drawing the ashlar course and rubble only on its perimeter.
+    # The unparented glTF kit in the lab maps Blender -Y to inland (+Z).
+    half = spec["width"] / 2
+    end, start = spec["seawardEnd"], spec["inlandEnd"]
+    yard = spec.get("yard")
+    stations = {end + (start - end) * i / 8 for i in range(9)}
+    widths = [-half, half]
+    if yard:
+        stations.update([yard["seawardEnd"], yard["inlandEnd"]])
+        widths = [-yard["width"] / 2, -half, half, yard["width"] / 2]
+    stations = sorted(stations)
+    perimeter = set()
+    for a, b in zip(stations, stations[1:]):
+        for left, right in zip(widths, widths[1:]):
+            if abs((left + right) / 2) > half and not (
+                yard and yard["seawardEnd"] <= a < yard["inlandEnd"]
+            ):
+                continue
+            corners = [(left, -b), (right, -b), (right, -a), (left, -a)]
+            f.face([(x, y, 0) for x, y in corners], "ashlar")
+            for u, v in zip(corners, corners[1:] + corners[:1]):
+                if (v, u) in perimeter:
+                    perimeter.remove((v, u))
+                else:
+                    perimeter.add((u, v))
+    for u, v in sorted(perimeter):
+        for low, high, pigment in [(-8, -0.30, "rubble"), (-0.30, 0, "ashlar")]:
+            f.face([(*u, low), (*v, low), (*v, high), (*u, high)], pigment)
 
 
 def jetty(f):
     # One six-metre bent, with external rubbing piles, diagonal bracing and mooring heads.
-    f.box(0, 0, -0.46, 5.4, 6, 0.46, "boards")
+    f.box(0, 0, -0.46, 5.4, 5.96, 0.46, "boards")
     for x in (-2.42, 2.42):
-        f.box(x, 0, -0.86, 0.42, 6, 0.45, "boards")
+        f.box(x, 0, -0.86, 0.42, 5.94, 0.40, "boards")
         for y in (-2.4,):
             f.spindle(x, y, [(-18, 0.30), (0.55, 0.29), (0.73, 0.38)], 6, "boards")
             if f.lod == 0:
@@ -509,6 +546,13 @@ parts = {
     "perched-gull": gull,
     "lantern": lantern,
 }
+quay_plans = Path(__file__).resolve().parents[3] / "shared/data/world/harbour-quays.json"
+quays = json.loads(quay_plans.read_text())
+for spec in quays:
+    f = Form(0)
+    quay(f, spec)
+    f.save(f"{spec['id']}-quay-0")
+
 for name, build in parts.items():
     for lod in range(
         3

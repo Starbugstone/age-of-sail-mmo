@@ -44,3 +44,13 @@ it('keeps the orbit centred as the brig sails at voyage speed across a frame gap
   expect(rig.camera.target.x).toBe(3);
   expect(rig.camera.target.z).toBe(4);
 });
+
+it('resolves two centimetres at the harbour middle LOD limit with a 24-bit depth buffer', () => {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const { camera } = new CameraRig(new Scene(engine), canvas);
+  const depth = 760;
+  const depthStepM = (depth ** 2 * (1 / camera.minZ - 1 / camera.maxZ)) / (2 ** 24 - 1);
+  expect(depthStepM).toBeLessThan(0.02);
+  expect(camera.maxZ).toBeGreaterThanOrEqual(24000); // outer ocean grid
+});
