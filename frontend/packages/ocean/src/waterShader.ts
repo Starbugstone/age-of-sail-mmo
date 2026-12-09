@@ -53,6 +53,14 @@ vec3 waterSky(vec3 mirror,vec3 hazeColor,float sunVisible,float dist){
   #endif
 }`;
 
+const crestFoamGLSL = `float lipThreshold(float breaking,float family){
+  return mix(.135,.095,breaking)+(.5-family)*.17;
+}
+float crestLip(float fold,float front,float threshold,float breaking){
+  return smoothstep(threshold+.018,threshold+.068,fold+.16*front)
+         *smoothstep(-.19,.10,front+.10)*min(1.,2.05*breaking);
+}`;
+
 const shallowsGLSL = `vec3 shallowBody(vec3 deep,float depth,float viewY,float rock,float bed,float shafts){
     float path=max(0.,depth)*inversesqrt(.437+.563*clamp(viewY*viewY,0.,1.));
     vec3 transmission=exp2(-path*vec3(.45,.19,.125));
@@ -84,6 +92,9 @@ varying vec2 eyeLocal;
 varying vec3 packet,skyPacket;
 varying vec2 crestLight;
 varying float mediumHaze;
+#ifdef WATER_OVERCAST
+varying float swellFacing,spillingLip,unresolvedBreak;
+#endif
 #endif
 
 uniform vec3 cameraPosition;
@@ -91,6 +102,9 @@ uniform vec4 shoreBounds;
 uniform sampler2D shoreMap;
 ${waveGLSL}
 ${horizonGLSL}
+#ifdef WATER_OVERCAST
+${crestFoamGLSL}
+#endif
 #ifdef WATER_MEDIUM
 ${reflectionGLSL}
 ${shallowsGLSL}
@@ -103,6 +117,9 @@ void main(){
   eyeLocal=local-eyeOffset;
   #ifdef WATER_MEDIUM
   packet=vec3(.5);skyPacket=rainHaze;crestLight=vec2(0.); mediumHaze=1.;
+  #endif
+  #ifdef WATER_OVERCAST
+  swellFacing=1.;spillingLip=0.;unresolvedBreak=0.;
   #endif
   vec3 base=vec3(p.x,0.,p.y);
   vec4 clip=viewProjection*vec4(base,1.);
@@ -159,12 +176,22 @@ void main(){
   float depth=seabedDepth+surfacePos.y;
   if(depth<20.) bodyColor=shallowBody(bodyColor,depth,ray.y,smoothstep(.13,.48,length(bedGradient*shoreBounds.zw)),.5,0.);
   #endif
+  #ifdef WATER_OVERCAST
+  // A solid cloud deck has no direct glint. Its broad reflection follows the resolved swell.
+  swellFacing=dot(normal,-ray);
+  crestLight.y*=smoothstep(-.025,.22,ridge+.14*dot(normal.xz,sunDir.xz));
+  float threshold=lipThreshold(breaking,field.b);
+  float front=dot(normal.xz,windTo);
+  spillingLip=crestLip(ridge,front,threshold,breaking);
+  unresolvedBreak=missingVariance*smoothstep(.10,.74,breaking)*smoothstep(.08,.70,packet.b)*(.60+.40*field.b);
+  #endif
   gl_Position=viewProjection*vec4(surfacePos,1.);
 }`;
 
 export const waterFragment = `precision highp float;
 precision highp int;
 ${spumeGLSL}
+${crestFoamGLSL}
 uniform float amplitudeSum,surfPhase,breaking,visibility,windStrength,patchContrast,spumeStrength,rainAmount;
 uniform vec2 windTo,shortDrift,chopDrift,laceDrift;
 uniform vec3 cameraPosition;
@@ -178,6 +205,9 @@ varying vec2 eyeLocal;
 varying vec3 packet,skyPacket;
 varying vec2 crestLight;
 varying float mediumHaze;
+#ifdef WATER_OVERCAST
+varying float swellFacing,spillingLip,unresolvedBreak;
+#endif
 #endif
 
 ${horizonGLSL}
@@ -332,11 +362,17 @@ void main(){
     waveN=normalize(waveN+vec3(pressureSlope.x,0.,pressureSlope.y));
     #endif
   }
-  vec3 N=normalize(waveN+vec3(faceSlope.x,0.,faceSlope.y)*rippleStrength);
   vec3 sun=mix(moonDir,sunDir,day);
-
+  #ifdef WATER_OVERCAST
+  vec3 N=normal;
+  float nv=mix(swellFacing,view.y,.72*unresolvedFace)+(.20+.84*breeze)*dot(faceSlope,view.xz);
+  float variance=.055*unresolvedFace;
+  #else
+  vec3 N=normalize(waveN+vec3(faceSlope.x,0.,faceSlope.y)*rippleStrength);
   float nv=dot(N,view);
-  float facing=clamp(.5*(nv+sqrt(nv*nv+(.01+.07*breeze)*unresolvedFace)),0.,1.);
+  float variance=(.01+.07*breeze)*unresolvedFace;
+  #endif
+  float facing=clamp(.5*(nv+sqrt(nv*nv+variance)),0.,1.);
   float fresnel=.028+.79*pow(1.-facing,5.);
   float depth=seabedDepth+surfacePos.y;
   #ifdef WATER_MEDIUM
@@ -368,7 +404,9 @@ void main(){
   #endif
   #ifndef WATER_LOW
   // Backlit steep faces transmit more, while thin crests admit skylight from every direction.
-  #ifdef WATER_MEDIUM
+  #ifdef WATER_OVERCAST
+  float through=crestLight.y;
+  #elif defined(WATER_MEDIUM)
   float through=crestLight.y*smoothstep(-.025,.22,ridge+.14*dot(N.xz,sun.xz));
   #else
   float crest=shoulder*smoothstep(-.025,.22,ridge+.14*dot(N.xz,sun.xz));
@@ -404,10 +442,15 @@ void main(){
   }
   #endif
   float family=field.b;
-  float threshold=mix(.135,.095,breaking)+(.5-family)*.17;
+  #ifdef WATER_OVERCAST
+  float lip=spillingLip*(.68+.54*broken);
+  float strands=smoothstep(.41,.70,chop.a);
+  float whitecaps=unresolvedBreak*(.14+.52*chop.b+.26*strands)
+                +missingVariance*spumeStrength*strands*(.18+.36*longRipple.b)*smoothstep(.25,.68,.67*longRipple.r+.33*chop.b);
+  #else
+  float threshold=lipThreshold(breaking,family);
   float front=dot(normal.xz,windTo);
-  float lip=smoothstep(threshold+.018,threshold+.068,ridge+.16*front+(swirl-.5)*.14)
-            *smoothstep(-.19,.10,front+.10)*min(1.,2.05*breaking);
+  float lip=crestLip(ridge+(swirl-.5)*.14,front,threshold,breaking);
   // Unresolved slope energy supplies distant wind breaks, clustered by the broad air field.
   #ifdef WATER_MEDIUM
   float unresolved=missingVariance;
@@ -415,15 +458,12 @@ void main(){
   float unresolved=smoothstep(.00035,.012,missingVariance);
   #endif
   float crestPatch=smoothstep(.08,.70,longRipple.b+.20*(chop.b-.5))*(.60+.40*family);
-  #ifdef WATER_OVERCAST
-  float holes=chop.b;
-  #else
   float holes=smoothstep(.29,.69,.70*chop.b+.30*chop.r);
-  #endif
   float strands=smoothstep(.41,.70,chop.a);
   float whitecaps=unresolved*smoothstep(.10,.74,breaking)*crestPatch*(.13+.47*holes+.21*strands);
   // Short, wind-aligned flecks spread beside active breakers as the wind tears them off.
   whitecaps+=unresolved*spumeStrength*strands*(.26+.30*crestPatch)*smoothstep(.25,.68,.67*longRipple.r+.33*chop.b);
+  #endif
   color*=1.-.19*hullShade;
   #ifdef WATER_OVERCAST
   // A diffuse daylit sky softly catches the pressure train even without a solar path.
