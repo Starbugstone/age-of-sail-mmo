@@ -38,7 +38,7 @@ import {
   shallowest,
   windHeel,
 } from '@aos/sailing-model';
-import { createBower, loadShip, type BowerState } from '@aos/ships';
+import { createBower, haulingOrder, loadShip, turnHelm, type BowerState } from '@aos/ships';
 import { createWorld } from '@aos/world';
 import { arrivalRadiusM, bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from './autopilot';
 import weatherDefaults from '@shared/data/ocean/weather.json';
@@ -275,6 +275,8 @@ export async function startLab(
     return { ...snapshot, stops: snapshot.stops.map((stop) => ({ ...stop })) };
   };
   let rudderOverride: number | null = null;
+  let visualRudder = 0;
+  let haulUntilSec = -Infinity;
   let autopilotInfo: LabState['ship']['autopilot'] = null;
   let noticeTimeout: number | undefined;
   const showWaypointNotice = (message: string): void => {
@@ -323,6 +325,8 @@ export async function startLab(
   let previousGrounded = false,
     previousScraping = false;
   const resetShipVisuals = () => {
+    visualRudder = 0;
+    haulUntilSec = -Infinity;
     const reset = sim.current();
     lastPose = { pos: reset.pos, headingRad: reset.headingRad, heaveM: 0, pitchRad: 0, rollRad: 0 };
     ship.applyPose(lastPose);
@@ -422,6 +426,7 @@ export async function startLab(
         wind = state.gusts === 'gameplay' ? visualWind(tickTime) : env.wind;
         const cond = { hull, wind, seaState: env.seaState, loadFraction: state.loadFraction, world: world.query };
         let rudder = helm.rudder() || rudderOverride || 0;
+        const previousTack = autopilotInfo?.tack ?? 0;
         autopilotInfo = null;
         const target = destination();
         if (target && !route?.paused && !rudder && rudderOverride === null) {
@@ -443,7 +448,10 @@ export async function startLab(
             autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack, tack: cmd.tack };
           }
         }
-        return stepShip(before, { rudder, sails: helm.sails }, cond, FIXED_STEP_SEC);
+        const next = stepShip(before, { rudder, sails: helm.sails }, cond, FIXED_STEP_SEC);
+        if (haulingOrder(before.sails, next.sails, previousTack, autopilotInfo?.tack ?? 0)) haulUntilSec = tickTime + 4;
+        visualRudder = turnHelm(visualRudder, rudder, FIXED_STEP_SEC);
+        return next;
       },
       () => {
         const ships = traffic.step(sim, hull, state.loadFraction, wind, env.seaState, tickTime);
@@ -598,7 +606,11 @@ export async function startLab(
       focus: rig.focus,
       reducedMotion: state.reducedMotion,
     };
+    const anchor = sim.authoritative().anchor;
     ship.updateRig(ctx, {
+      rudder: visualRudder,
+      haulUntilSec,
+      weighRemainingSec: anchor?.phase === 'weighing' ? anchor.weighRemainingSec : undefined,
       reducedMotion: state.reducedMotion,
       apparentWindRelRad: apparent.relRad,
       apparentWindSpeedMs: apparent.speedMs,
@@ -922,7 +934,7 @@ export async function startLab(
           windKn: msToKnots(climate.windSpeedMs),
         },
         ship: {
-          ...inspectShipVisual(ship.root),
+          ...inspectShipVisual(ship),
           anchorVisual: bowerState,
           anchor: sim.authoritative().anchor?.phase ?? null,
           route: routeSnapshot(),

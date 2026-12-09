@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { IGLTF } from '@babylonjs/loaders/glTF/2.0/glTFLoaderInterfaces';
 import { describe, expect, it } from 'vitest';
+import { atHandspike } from './crew';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
 import trader from './specs/three-mast-trader.json';
@@ -25,8 +26,12 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
   it('ships self-contained geometry, local PNG atlases and three draws per detail level', () => {
     expect(file.toString('ascii', 0, 4)).toBe('glTF');
     expect(file.readUInt32LE(8)).toBe(file.length);
-    expect(document.images?.map((image) => image.uri).sort()).toEqual(['shipwright.png', 'surfaces.png']);
-    for (const uri of ['shipwright.png', 'surfaces.png']) {
+    expect(document.images?.map((image) => image.uri).sort()).toEqual([
+      'crew-cloth.png',
+      'shipwright.png',
+      'surfaces.png',
+    ]);
+    for (const uri of ['crew-cloth.png', 'shipwright.png', 'surfaces.png']) {
       expect(readFileSync(resolve(assetDirectory, uri)).toString('ascii', 1, 4)).toBe('PNG');
     }
     const levels = spec.id === 'hero-merchant' ? [0, 1, 2] : [1, 2];
@@ -39,6 +44,73 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       expect(count).toBeLessThan(lastCount);
       expect(count).toBeLessThan([30000, 12000, 3000][level]!);
       lastCount = count;
+    }
+  });
+
+  it('plants both shoes on exported deck triangles and keeps the watch clear of furniture and mast partners', () => {
+    const binary = 28 + file.readUInt32LE(12);
+    const mastZ = spec.id === 'hero-merchant' ? [7, -4.9] : spec.id === 'lateen-coaster' ? [1.8] : [8.4, -0.85, -9.2];
+    for (const mesh of document.meshes!.filter((m) => /^LOD[01]_Hull$/.test(m.name!))) {
+      const primitive = mesh.primitives[0]!;
+      const positions = document.accessors![primitive.attributes.POSITION!]!;
+      const indices = document.accessors![primitive.indices!]!;
+      const view = document.bufferViews![positions.bufferView!]!;
+      const start = binary + (view.byteOffset ?? 0) + (positions.byteOffset ?? 0);
+      const points = Array.from({ length: positions.count }, (_, i) => {
+        const pos = start + i * (view.byteStride ?? 12);
+        return { x: file.readFloatLE(pos), y: file.readFloatLE(pos + 4), z: file.readFloatLE(pos + 8) };
+      });
+      const offset = binary + (document.bufferViews![indices.bufferView!]!.byteOffset ?? 0) + (indices.byteOffset ?? 0);
+      const bytes = Number(indices.componentType) === 5125 ? 4 : 2;
+      const faces = Array.from(
+        { length: indices.count },
+        (_, i) => points[file.readUIntLE(offset + i * bytes, bytes)]!,
+      );
+      for (const at of spec.crewStations) {
+        const path =
+          at.job === 'capstan'
+            ? Array.from({ length: 24 }, (_, i) =>
+                atHandspike(at, spec.anchors.capstan.z, spec.capstanDeck, (i * Math.PI) / 12),
+              )
+            : [at];
+        for (const p of path) {
+          for (const mast of mastZ)
+            expect(Math.hypot(p.x, p.z - (mast * spec.lengthM) / 30)).toBeGreaterThan((0.44 * spec.beamM) / 8 + 0.3);
+          const yaw = (p.yaw * Math.PI) / 180;
+          for (const foot of [-1, 1]) {
+            const x = p.x + foot * (0.153 * Math.cos(yaw) + 0.078 * Math.sin(yaw));
+            const z = p.z + foot * (-0.153 * Math.sin(yaw) + 0.078 * Math.cos(yaw));
+            const sole = p.y + (x - p.x) * p.slopeX + (z - p.z) * p.slopeZ;
+            const hits: number[] = [];
+            for (let i = 0; i < faces.length; i += 3) {
+              const a = faces[i]!,
+                b = faces[i + 1]!,
+                c = faces[i + 2]!;
+              if (
+                x < Math.min(a.x, b.x, c.x) ||
+                x > Math.max(a.x, b.x, c.x) ||
+                z < Math.min(a.z, b.z, c.z) ||
+                z > Math.max(a.z, b.z, c.z)
+              )
+                continue;
+              const det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+              if (Math.abs(det) < 1e-8) continue;
+              const u = ((x - a.x) * (c.z - a.z) - (z - a.z) * (c.x - a.x)) / det;
+              const v = ((z - a.z) * (b.x - a.x) - (x - a.x) * (b.z - a.z)) / det;
+              if (u >= 0 && v >= 0 && u + v <= 1) hits.push(a.y + u * (b.y - a.y) + v * (c.y - a.y) - sole);
+            }
+            const where = `${mesh.name} ${p.job} foot at ${x.toFixed(2)},${z.toFixed(2)}`;
+            expect(
+              hits.some((h) => Math.abs(h) < 0.016),
+              where,
+            ).toBe(true);
+            expect(
+              hits.filter((h) => h > 0.04 && h < 1.78),
+              where,
+            ).toEqual([]);
+          }
+        }
+      }
     }
   });
 

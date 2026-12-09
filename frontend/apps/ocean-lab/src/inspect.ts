@@ -4,13 +4,13 @@
  * (blended weather, rendered ship attitude, active LOD, cloth morph weights, particle meshes, wake
  * history) and changes nothing. The game app must not use it.
  */
-import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { BowerState } from '@aos/ships';
-import type { ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
+import type { CrewInspection, ShipVisual, ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
 
 import type { RouteSnapshot } from './route';
 
 export interface ShipVisualInspection {
+  readonly crew: CrewInspection;
   /** Active detail level from the `LOD<n>_` mesh names: 0 closest … 2 farthest; null if none is enabled. */
   readonly lod: number | null;
   /** Whether the ship root is enabled (traffic is hidden beyond its visible range). */
@@ -61,7 +61,8 @@ export interface LabInspection {
 const LOD_NAME = /^LOD(\d)_/;
 
 /** Detail level, visibility and cloth weights of a ship loaded by @aos/ships. */
-export function inspectShipVisual(root: TransformNode): ShipVisualInspection {
+export function inspectShipVisual(ship: ShipVisual): ShipVisualInspection {
+  const { root } = ship;
   let lod: number | null = null;
   const cloth: Record<string, number> = {};
   for (const mesh of root.getChildMeshes(false)) {
@@ -75,5 +76,5 @@ export function inspectShipVisual(root: TransformNode): ShipVisualInspection {
       cloth[target.name] = target.influence;
     }
   }
-  return { lod, visible: root.isEnabled(false), cloth };
+  return { crew: ship.inspectCrew(), lod, visible: root.isEnabled(false), cloth };
 }

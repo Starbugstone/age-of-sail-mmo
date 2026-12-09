@@ -55,6 +55,15 @@ def deck(s):
     return sheer(s) - 0.47
 
 
+def deck_surface(x, z):
+    s = z / 15
+    fraction = x / skin(s, 1, 1)[0]
+    return deck(s) + 0.12 * (1 - fraction * fraction)
+
+
+CAPSTAN_Z = {"hero-merchant": 10.60, "three-mast-trader": 6.0, "lateen-coaster": 7.0}
+
+
 def trim(batch, s_values, t, height, proud, region):
     for side in (-1, 1):
         for a, b in zip(s_values, s_values[1:]):
@@ -162,7 +171,8 @@ def hull(h, glass, lod, kind):
             points = []
             for s, v in ((a, lane), (b, lane), (b, lane + 1), (a, lane + 1)):
                 f = 2 * v / lanes - 1
-                points.append((skin(s, 1, 1)[0] * f, deck(s) + 0.12 * (1 - f * f), 15 * s))
+                x = skin(s, 1, 1)[0] * f
+                points.append((x, deck_surface(x, 15*s), 15 * s))
             h.quad(
                 points,
                 "deck",
@@ -224,14 +234,11 @@ def hull(h, glass, lod, kind):
             for i in range(7):
                 h.box((0, y + 0.15, z - 0.86 + i * 0.28), (2.05, 0.08, 0.066), "oak")
     cargo(h, lod)
-    if hero and lod == 0:
-        # Wheel in the after well, hoops and eight turned spokes.
-        y, z = deck(-0.60) + 0.94, -9.0
-        h.box((0, y - 0.48, z), (0.25, 0.97, 0.29), "oak")
-        ring = [(0.61 * cos(tau * i / 16), y + 0.61 * sin(tau * i / 16), z) for i in range(17)]
-        h.chain(ring, 0.065, "deck")
-        for i in range(8):
-            h.rod((0, y, z), (0.82 * cos(i * pi / 4), y + 0.82 * sin(i * pi / 4), z), 0.044, "gilt")
+    if lod != 0:
+        sy = 0.60 if coaster else 1 if hero else 0.90
+        z = CAPSTAN_Z[kind]
+        y = deck(z / 15) + 0.14
+        h.rod((0, y, z), (0, y + 0.89 / sy, z), 0.36, "oak", tip=0.46, sides=6)
     return lamps
 
 
