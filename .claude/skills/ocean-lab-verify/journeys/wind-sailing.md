@@ -19,7 +19,7 @@ helm assist steers).
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | `/?paused=1&windFrom=0&windKn=16&heading=56.3&x=0&z=-2850&sails=full&quality=low&gusts=gameplay`; waypoint (0, −2000), 850 m dead upwind, `step(1)`: `hud-tack` "Port tack · Auto-tacking"; then `step(1)` until the waypoint clears (≤ 1800 s) | at least one change of `ship.autopilot.tack`; no `grounded` pose and no `grounding`/`refloat` contact; ends within 60 m (arrival clears the waypoint). `tacks.json` lists the tack times (2026-12-08 @ 782bd5c: one tack at 322 s, arrival at 643 s, 59.9 m off); with a single tack this run cannot show the 14 s dwell, which the unit test below proves |
+| 1 | `/?paused=1&windFrom=0&windKn=16&heading=56.3&x=0&z=-2850&sails=full&quality=low&gusts=gameplay`; waypoint (0, −2000), 850 m dead upwind, `step(1)`: `hud-tack` "Port tack · Auto-tacking"; then `step(1)` until the waypoint clears (≤ 1800 s) | at least one change of `ship.autopilot.tack`; no `grounded` pose and no `grounding`/`refloat` contact; ends within 60 m (arrival clears the waypoint). `tacks.json` lists the tack times (2026-12-08 @ 782bd5c, before the voyage scale (342307b) shortened tack dwell to ~14 s: one tack at 322 s, arrival at 643 s, 59.9 m off; not asserted); with a single tack this run cannot show the 14 s dwell, which the unit test below proves |
 | 2 | Waypoint (−400, −2000), press `A` on the canvas | the helm key cancels the autopilot: `ship.waypoint` null; `hud-tack` no longer contains "Auto" |
 | 3 | Waypoint (4500, −2000) (inland), `step(1)` | region "Exploration and waypoint" shows "Waypoint unreachable. Sails furled." |
 | 4 | `/?paused=1&windFrom=0&heading=0&sails=full&quality=low&load=1` | `hud-point-of-sail` "In irons" |
@@ -30,7 +30,7 @@ helm assist steers).
 | 9 | `setGustMode('cosmetic')`, `setGustOverride(0.85)`, `setEnvironment({windKn: 26})`, `step(0)` | `trueMs` < 11.5 but gale visible: a gale in the mean shows through a cosmetic lull |
 | 10 | `setGustOverride(null)`, `step(1)` | the reading returns to the schedule (not 0.85) |
 
-**Unit side** (`$S/unit.sh tackPlanner gusts model.test`), not isolated by the browser run:
+**Unit side** (`$S/unit.sh tackPlanner windCues gusts model.test`), not isolated by the browser run:
 
 | Vitest case | Proves |
 | --- | --- |

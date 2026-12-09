@@ -15,3 +15,22 @@ level 2 beyond. `inspect().ship.lod` reads which `LOD<n>_` meshes are enabled.
 Judge popping by eye in a real browser with a slow zoom sweep (mouse wheel) at each preset; the
 headless run proves the switch, not that it is invisible. Traffic uses one preset lower than the
 player (high → medium, otherwise low).
+
+## Deck crew
+
+Merged 2026-12-09 (Astra): sailors and a captain on all three hulls, drawn in camera bands like the
+hull detail. **Run:** `$S/run.sh journeys -g 'crew:'` (`journeys-sea.spec.ts`, 2 tests) and
+`$S/unit.sh crew.test` (`packages/ships/src/crew.test.ts`: haul orders, clock-driven poses, the
+fixed reduced-motion stance, culling).
+
+| # | Action | Expected |
+| --- | --- | --- |
+| 1 | Paused, medium, zoom 0, calm, furled at (0, −180) | `inspect().ship.crew` `{lod: 'full', count: 8}` |
+| 2 | Full sail, rudder 0.6, `step(1)`, one frame | `activities` contains `hauling` |
+| 3 | `setAnchor(true)`, `step(18)`, `setAnchor(false)`, `step(1)`, one frame | two `capstan` |
+| 4 | `setReducedMotion(true)`, one frame | every activity `idle` |
+| 5 | `setZoom(1)`, three frames | `{lod: 'hidden', count: 0, activities: []}` |
+| 6 | Pose on a `lateen-coaster` NPC, zoom 0, then zoom 0.35 | that NPC's `traffic[].crew` is `full` with 4, then hidden; the player's own crew `simple` with 8 |
+
+Rowing adds the `rowing` activity ([helm](helm.md#sweeps-and-port-departures)). The look of the
+figures is judged by eye on a still (`SHOT=` with `zoom=0`).

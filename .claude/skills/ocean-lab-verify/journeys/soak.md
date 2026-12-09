@@ -1,6 +1,8 @@
 # Journey: soak (long sail)
 
-**Run:** `$S/run.sh soak` (defaults `SOAK_SIM_SEC=600`, `SOAK_WALL_SEC=120`; about 2.5 min).
+**Run:** `$S/run.sh soak` (defaults `SOAK_SIM_SEC=600`, `SOAK_WALL_SEC=120`; about 2.5 min on a quiet
+host, 23 min of wall time at load average 40–50 on 2026-12-09: run it in the background, and if
+the caller is killed the runner still finishes and writes `lab-captures/soak-report.json`).
 Longer: `SOAK_WALL_SEC=600 $S/run.sh soak`.
 **Caveat:** headless software WebGL. Frame times and long-frame counts here are a stutter/leak
 smoke signal only, never performance evidence.

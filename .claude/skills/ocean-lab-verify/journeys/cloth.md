@@ -1,6 +1,6 @@
 # Journey: sail and flag cloth
 
-**Run:** `$S/run.sh journeys -g 'cloth|reduced motion'` (about 2 min).
+**Run:** `$S/run.sh journeys -g 'cloth|reduced motion'` (five tests, including the crew at rest under reduced motion).
 **Source:** `packages/ships/src/cloth.ts` (`trimCloth`: per-hull trim history on the simulation
 clock; `clothWeights`: Gather, Pressure, Backwind, LuffSin/Cos, FlagDroop, FlagWave/Return) and
 `packages/ships/src/index.ts` (`updateRig`). Unit side: `packages/ships/src/cloth.test.ts`.

@@ -21,6 +21,7 @@ if [ ! -f .docker/.env ] || [ -z "$("${DC[@]}" --profile lab ps -q --status runn
   [ "$LAB_PORT_AUTO" != 1 ] || resolve_lab_port
 fi
 echo "project $COMPOSE_PROJECT_NAME · port $LAB_PORT · suite $suite · $ROOT @ $(git rev-parse --short HEAD)"
+load_note
 # Arguments go through make's shell: quote each one.
 args=""
 for a in "$@"; do args+=" $(printf '%q' "$a")"; done
