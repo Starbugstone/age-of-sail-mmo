@@ -139,3 +139,26 @@ VIEWPORT=1080x608 "$S/lab-eval.sh" \
   'x=87&z=-19&heading=55&orbit=37&zoom=.4&hour=12&sea=calm&hud=0&paused=1&quality=medium&sails=furled&load=1&wildlife=off' \
   "$(cat "$S/evals/harbour-budget.js")"
 ```
+
+## Island material and lighting review, December 2026
+
+The audit compared nine paused Medium views at revision `6d6e34b` with the project's refined wild shore, harbour approach, night and storm concepts. The two deck views put the eye 6–7 m above mean water. Other views use the sailing camera. The priorities below reflect what was visible from a ship.
+
+| Priority | Observed gap | Work in this pass |
+| --- | --- | --- |
+| 1 | At Velastra and Capo dei Franti a close limestone wall reads as a rounded, uniformly lit mound with a horizontal stain. From offshore, whole ridges have the same yellow-brown value. | Warped world-space pigment follows the bedding on both cliff axes. Mineral deposits, grass and maquis share boundaries set by slope, soil and broad pigment variation. Medium and High derive a surface normal from the relief in metres. The coast mesh still lands on the original height posts. |
+| 2 | Exposed pines stand in isolation on the same pale slopes behind both ports. The foreground and middle ground have little variation in crown height or colour. | Original short, forked olives with grey-green crowns grow in groups on lower benches. They share the foliage material, canopy contact mask and wind controls. The existing pines and cypresses still supply the tall silhouette. |
+| 3 | Buildings have a visible bottom edge against the hillside. In several directions the mainland behind them competes for attention with the nearer headland. | Foundation footprints contribute to the contact wash. A directional horizon field shades land, foliage and architecture together behind ridges. The marine haze uses the scene's existing fog colour and density. |
+| 4 | Dry beach and the darker intertidal strip merge into a narrow yellow band in the deck view. | Sand blends through damp shell-coloured sand to wet stone, with an irregular upper drying boundary. High adds a fine shell-grain projection. The visual transition uses height above chart datum. |
+| 5 | The clear sky has a sharply saturated blue band above the island. Many cloud tops have the same white value. At night stars travel with the cloud texture. | Broadened the horizon gradient, separated cool cloud undersides from sunlit rims and added lunar rim light. Stars keep a fixed azimuth as the clouds move. The dome calls the shared `skyAir(airHorizon, elevation)` shader function. Water can select the same gradient via `AOS_SKY_AIR`. Sun, moon, cloud density and fog continue through the existing interface. |
+| 6 | The underlying cape silhouette is still rounded and some distant tree crowns merge. | Larger cliff overhangs, tree impostors, small beach litter, cascaded object shadows and bloom remain deferred. Overhangs would need a separate navigation-safe mesh envelope. The present pass uses the existing contact mask and a small ridge field for shadows. |
+
+### Olive meshes and ridge light
+
+The `olive` function in `assets/blender/scenery/build_props.py` builds the new trunk, branching limbs and crowns from a fixed seed in Blender 5.2.0 LTS. The GLB now contains ten meshes. Two independent background exports produced the same 188,864-byte file, SHA-256 `62b21347b083538aa0c7b483309ee28c0a655ec0d21b07c9a6f0230c70fb3b0e`. The detail mesh has 1,778 triangles and the distance mesh 156. The trees use vertex pigment and the existing shared pigment texture. The talus keeps its original footprint and triangle counts. A stronger undercut, tilted bedding and split normals on edges over 33° give the small ledges separate lit and shaded planes.
+
+The grove sampler seeds eight candidate groups per 500 m tile, with up to 16 jittered trees per group. It rejects steep slopes, low sandy ground, heights outside 5–190 m, building and lane footprints, and the approaches within 8 m of a solid landing. Each accepted tree sits on the triangle used by the current terrain LOD. At High the detailed trees extend 170 m, distant groves thin after 750 m and end at 1,400 m. Medium scales those distances by 0.79. Low skips both olive batches. Batch capacities are 28 close and 380 distant trees for the entire view.
+
+At region load the renderer samples the highest visible terrain angle in four directions at seven distances from 16 to 742 m. A 257 × 257 RGBA8 texture stores those angles at 31.25 m intervals. Medium and High interpolate the three southern bearings against the existing sun or moon direction and use all four bearings for diffuse skylight occlusion. Low skips the ridge lookup. This is a soft landscape shadow, with the position and width of its penumbra limited by the grid and the sampled bearings. The contact mask handles smaller objects. All fields are visual and local to the loaded region.
+
+The verification recipes `scenery-views.js` and `scenery-flyover.js` live beside the harbour budget probe in the ocean-lab-verify skill. Repeat the nine frames with the first recipe in `lab-eval.sh` at 1088 × 612, paused at 100 s, Medium, with the sails furled and regional wildlife off. The second runs with `media.sh` at 30 fixed steps per second.

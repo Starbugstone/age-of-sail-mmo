@@ -84,6 +84,9 @@ class Form:
         mesh.update()
         for f in mesh.polygons:
             f.use_smooth = True
+        if name.startswith("talus-"):
+            # Abraded flanks still roll into the light, with a broken plane along each ledge.
+            mesh.set_sharp_from_angle(angle=math.radians(33))
         colour = mesh.color_attributes.new(name="Pigment", type="BYTE_COLOR", domain="POINT")
         for i, col in enumerate(self.colours):
             colour.data[i].color_srgb = (*col, 1)
@@ -239,14 +242,14 @@ def talus(form, far):
         outline = [rng.uniform(0.8, 1.15) for _ in range(n)]
         loops = []
         for j, (k, r) in enumerate(
-            [(-0.35, 0.8), (0.12, 1), (0.47, 0.96), (0.65, 0.86), (0.73, 0.88), (0.98, 0.54)]
+            [(-0.35, 0.8), (0.12, 1), (0.47, 0.95), (0.62, 0.76), (0.69, 0.91), (0.98, 0.56)]
         ):
             loop = []
             for i in range(n):
                 a = TAU * i / n
                 dx = rx * math.cos(a) * outline[i] * r
                 dy = ry * math.sin(a) * outline[i] * r
-                z = h * (k + rng.uniform(-0.065, 0.065)) + 0.12 * dx
+                z = h * (k + rng.uniform(-0.045, 0.045)) + 0.17 * dx - 0.08 * dy
                 col = tint(
                     (0.58, 0.52, 0.428),
                     (0.67, 0.68, 1.0, 0.90, 1.03, 1.16)[j] * rng.uniform(0.89, 1.08),
@@ -256,9 +259,39 @@ def talus(form, far):
         form.rings(loops)
 
 
-for kind, fn in [("pine", pine), ("cypress", cypress), ("macchia", macchia), ("talus", talus)]:
+def olive(form, far):
+    # A short knotted bole spreads into low limbs. The gaps between sprays survive the distance mesh.
+    bark = (0.40, 0.355, 0.27)
+    form.branch(
+        [(0, 0, -0.55), (-0.23, 0.16, 1.13), (0.41, 0.02, 2.45)],
+        [0.70, 0.44, 0.31], 4 if far else 9, bark,
+    )
+    for i in range(4 if far else 6):
+        a = i * 2.39996 + 0.24
+        dx, dy = math.cos(a), math.sin(a)
+        r = 1.9 + 0.58 * (i % 3)
+        tip = (r * dx, r * dy, 3.45 + 0.67 * (i % 3))
+        if far:
+            form.branch([(0.12, 0.04, 1.25), tip], [0.25, 0.10], 3, bark)
+            form.foliage(*tip, 1.68, 1.28, 1.18, 5, (0.385, 0.45, 0.322),
+                         [(-0.74, 0.41), (-0.10, 1), (0.77, 0.30)])
+            continue
+        elbow = (dx * 1.3, dy * 1.08, 2.35 + 0.14 * (i % 2))
+        form.branch([(0.22, 0.08, 1.52), elbow, tip], [0.30, 0.20, 0.09], 6, bark)
+        for j in range(4):
+            angle = a + (j - 1.5) * 0.95
+            reach = 0.9 + 0.23 * (j % 2)
+            bud = (tip[0] + reach * math.cos(angle), tip[1] + reach * math.sin(angle),
+                   tip[2] + 0.15 + 0.37 * math.sin(j * 2 + i))
+            form.branch([tip, bud], [0.095, 0.035], 4, bark)
+            col = tint((0.395, 0.47, 0.345), rng.uniform(0.82, 1.17))
+            form.foliage(*bud, 0.95, 0.96, 0.83, 7, col,
+                         [(-0.79, 0.28), (-0.24, 1), (0.33, 0.76), (0.84, 0.15)])
+
+
+for kind, fn in [("pine", pine), ("cypress", cypress), ("macchia", macchia), ("talus", talus), ("olive", olive)]:
     for lod in (0, 1):
-        rng.seed(938 + ["pine", "cypress", "macchia", "talus"].index(kind) * 101)
+        rng.seed(938 + ["pine", "cypress", "macchia", "talus", "olive"].index(kind) * 101)
         f = Form()
         fn(f, lod == 1)
         o = f.save(f"{kind}-{lod}")

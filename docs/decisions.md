@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Light and vegetation on the island approach
+
+Keep the coast on the shared heightfield. Cliff bedding, wet sand, canopy shade and haze can change the appearance of a face down to the waterline without moving its vertices or the harbour obstructions. Use the existing environment direction and fog colour for ridge shadows and aerial perspective. Keep the sky and sea on their shared celestial directions and cloud density. Medium adds material relief and clustered olives, High adds finer pigment and cloud-edge lighting, and Low skips the additional tree batches and ridge lookups. Defer cascaded shadow maps and displaced cliffs pending a hardware profile and a geometry envelope at the coast.
+
+[Ranked audit, source assets and rendering costs](provenance/world.md#island-material-and-lighting-review-december-2026)
+
 ## 2026-12-09 — Sweeps, anchoring room and mooring alongside
 
 The port playtest triggered the earlier decision to revisit sweeps. **Row (O)** puts out the sweeps and the same order ships them. The crew can row with any sail plan. They can pull a hull through the eye of the wind with canvas still set, then let the sails take over on a reach. The faster of the sail and sweep targets drives the hull. Empty-hull sweep defaults are 2.92 kn for the coaster, 2.33 kn for the brig and 1.85 kn for the trader. Load, shallow water, acceleration and voyage scale apply as usual. The crew can help turn from the first stroke. Dropping anchor or taking a berth ships the sweeps.

@@ -9,7 +9,7 @@ import type { FrameContext, QualityPreset } from '@aos/contracts';
 import type { HarbourLayout } from './harbourLayout';
 
 export async function createHarbours(scene: Scene, layouts: readonly HarbourLayout[], base: string) {
-  if (!layouts.length) return { update() {}, dispose() {} };
+  if (!layouts.length) return { materials: [], update() {}, dispose() {} };
   const container = await LoadAssetContainerAsync(base + 'harbour-kit.glb', scene);
   const kit = new Map(container.meshes.filter((m): m is Mesh => m instanceof Mesh).map((m) => [m.name, m]));
   const paint = new StandardMaterial('Harbour limewash, pantiles and timber', scene);
@@ -53,6 +53,7 @@ export async function createHarbours(scene: Scene, layouts: readonly HarbourLayo
   container.dispose();
   const detail = { low: 0.57, medium: 0.8, high: 1 };
   return {
+    materials: [paint],
     update(ctx: FrameContext, quality: QualityPreset, dark: boolean) {
       for (const { levels, glass, port } of ports) {
         const eye = ctx.camera.position;

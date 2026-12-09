@@ -5,6 +5,7 @@ import { loadRegion } from './region';
 import { createScatter } from './scatter';
 import { distanceToLanding, harbourLayouts, harbourObstruction } from './harbourLayout';
 import { createHarbours } from './harbours';
+import { createLandLight } from './landLight';
 import { createTerrain } from './terrain';
 
 export interface WorldOptions {
@@ -23,6 +24,13 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     createHarbours(scene, layouts, base),
   ]);
   const terrain = createTerrain(scene, field, base, props.shade);
+  const light = createLandLight(scene, field, options.environment);
+  for (const material of [terrain.material, ...props.materials, ...harbours.materials]) light.attach(material);
+  function setSurfaceQuality(q: QualityPreset) {
+    terrain.surface.detail = q === 'high' ? 2 : q === 'medium' ? 1 : 0;
+    light.setQuality(q);
+  }
+  setSurfaceQuality(options.quality);
   const horizon = createHorizon(scene, field.region);
   const batches = [...terrain.lods, ...props.batches.flat()];
   const { chunkSize: size } = field.region;
@@ -126,6 +134,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     setQuality(next) {
       if (next !== quality) {
         quality = next;
+        setSurfaceQuality(next);
         cellX = NaN;
       }
     },
@@ -133,6 +142,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       harbours.dispose();
       props.dispose();
       terrain.dispose();
+      light.dispose();
       horizon.dispose();
     },
   };
