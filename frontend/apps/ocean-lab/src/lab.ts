@@ -515,7 +515,7 @@ export async function startLab(
     });
     traffic.update(ctx, wind, environment.isDark, sim.interpolation);
     environment.update(ctx);
-    ocean.update(ctx);
+    ocean.update(ctx, playerWake);
     world.update(ctx);
     wildlife.update(ctx);
     scene.render();

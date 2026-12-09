@@ -81,7 +81,7 @@ export interface OceanSystem extends LabSystem {
   /** Returns an unregister function. */
   addWakeSource(source: WakeSource): () => void;
   /**
-   * Optional chart-hatch wind-lines assist drawn on the water around the focus ship.
+   * Optional wind-lines assist drawn in the air around the focus ship.
    * 'static' is the reduced-motion form (no drift). Default 'off'.
    */
   setWindAssist?(mode: WindAssistMode): void;

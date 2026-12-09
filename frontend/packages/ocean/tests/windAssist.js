@@ -29,11 +29,11 @@ try {
     };
     const draw = proto.drawElementsInstanced;
     proto.drawElementsInstanced = function (mode, count, type, offset, instances) {
-      draw.call(this, mode, count, type, offset, instances);
       const program = this.getParameter(this.CURRENT_PROGRAM);
-      if (!this.getUniformLocation(program, 'trailPixel')) return;
-      window.windPainted = true;
-      if (!window.windDraws) return;
+      if ((!window.windDraws && !window.windFixture) || !this.getUniformLocation(program, 'trailStatic')) {
+        draw.call(this, mode, count, type, offset, instances);
+        return;
+      }
       const uniform = (name) => this.getUniform(program, this.getUniformLocation(program, name));
       const packed = new Float32Array(instances * 16);
       const previousBuffer = this.getParameter(this.ARRAY_BUFFER_BINDING);
@@ -43,7 +43,65 @@ try {
       );
       this.bindBuffer(this.ARRAY_BUFFER, matrix);
       this.getBufferSubData(this.ARRAY_BUFFER, 0, packed);
+      const fixture = window.windFixture;
+      if (fixture) {
+        const view = uniform('view');
+        const x = fixture.x * fixture.depth;
+        const y = fixture.y * fixture.depth;
+        const lateral = Math.hypot(view[0], view[8]);
+        const origin = [0, 4, 8].map(
+          (i) => view[i] * (x - view[12]) + view[i + 1] * (y - view[13]) + view[i + 2] * (fixture.depth - view[14]),
+        );
+        // Draw one straight ribbon with the live shader, at a controlled position relative to the camera.
+        const ribbon = new Float32Array([
+          fixture.length,
+          0.5,
+          1,
+          0.5,
+          0,
+          0,
+          fixture.halfWidthM,
+          0,
+          view[0] / lateral,
+          0.5,
+          view[8] / lateral,
+          0,
+          ...origin,
+          1,
+        ]);
+        const width = this.drawingBufferWidth;
+        const height = this.drawingBufferHeight;
+        const before = new Uint8Array(width * height * 4);
+        const after = new Uint8Array(before.length);
+        this.readPixels(0, 0, width, height, this.RGBA, this.UNSIGNED_BYTE, before);
+        this.bufferSubData(this.ARRAY_BUFFER, 0, ribbon);
+        if (fixture.ignoreDepth) this.disable(this.DEPTH_TEST);
+        draw.call(this, mode, count, type, offset, 1);
+        if (fixture.ignoreDepth) this.enable(this.DEPTH_TEST);
+        this.readPixels(0, 0, width, height, this.RGBA, this.UNSIGNED_BYTE, after);
+        this.bufferSubData(this.ARRAY_BUFFER, 0, packed.subarray(0, 16));
+        this.bindBuffer(this.ARRAY_BUFFER, previousBuffer);
+        const columns = new Uint16Array(width);
+        for (let i = 0; i < before.length; i += 4) {
+          if (
+            Math.max(
+              Math.abs(before[i] - after[i]),
+              Math.abs(before[i + 1] - after[i + 1]),
+              Math.abs(before[i + 2] - after[i + 2]),
+            ) >= 12
+          ) {
+            columns[(i / 4) % width]++;
+          }
+        }
+        window.windFixtureResult = {
+          widthPx: Math.max(...columns),
+          pixels: columns.reduce((total, column) => total + column, 0),
+        };
+        window.windFixture = null;
+        return;
+      }
       this.bindBuffer(this.ARRAY_BUFFER, previousBuffer);
+      draw.call(this, mode, count, type, offset, instances);
       const slots = Array.from({ length: instances }, (_, i) => {
         const k = i * 16;
         return {
@@ -51,7 +109,9 @@ try {
           opacity: packed[k + 2],
           id: packed[k + 3],
           amplitude: packed[k + 4],
+          halfWidthM: packed[k + 6],
           downwind: [packed[k + 8], packed[k + 10]],
+          seed: packed[k + 9],
           position: Array.from(packed.slice(k + 12, k + 15)),
         };
       });
@@ -107,6 +167,17 @@ try {
     assert.equal(draws.length, 1, 'wind trails submit one draw per rendered frame');
     return draws[0];
   }
+  async function drawFixture(params) {
+    return page.evaluate(
+      async (fixture) => {
+        window.windFixtureResult = null;
+        window.windFixture = fixture;
+        await window.__aosLab.control.nextFrames(1);
+        return window.windFixtureResult;
+      },
+      { x: 0, length: 10, halfWidthM: 0.16, ...params },
+    );
+  }
   async function toggle() {
     await page.evaluate(() => window.__aosLab.control.showHud(true));
     await page.getByRole('button', { name: /Help/ }).click();
@@ -114,16 +185,11 @@ try {
     await page.evaluate(() => window.__aosLab.control.showHud(false));
   }
   async function screenshot(name) {
-    await page.evaluate(async () => {
+    const data = await page.evaluate(async () => {
       const c = window.__aosLab.control;
       c.showHud(false);
-      window.windWaterPainted = false;
-      await c.nextFrames(2);
-    });
-    await page.waitForFunction(() => window.windWaterPainted, undefined, { timeout: 120_000 });
-    const data = await page.evaluate(async () => {
       // Read just after rendering, before the compositor discards the drawing buffer.
-      await window.__aosLab.control.nextFrames(1);
+      await c.nextFrames(1);
       return document.querySelector('#renderCanvas').toDataURL('image/png').split(',')[1];
     });
     const png = Buffer.from(data, 'base64');
@@ -170,22 +236,34 @@ try {
     first.afterWater && first.blending && first.depthTest && !first.depthWrite,
     'trails blend after the water with the opaque depth buffer intact',
   );
-  const moved = await oneDraw({ step: 0.3 });
-  const advancing = moved.slots.filter(({ phase, id }) =>
-    first.slots.some((trail) => trail.id === id && phase > trail.phase),
-  );
-  assert.ok(advancing.length >= 2, 'the shader advances the brush over existing world paths');
-  for (const trail of advancing) {
-    assert.deepEqual(trail.position, first.slots.find(({ id }) => id === trail.id).position);
+  const step = 0.3;
+  const moved = await oneDraw({ step });
+  const gust = await oneDraw({ step, gust: 1.15 });
+  for (const [before, after, multiplier] of [
+    [first, moved, 1],
+    [moved, gust, 1.15],
+  ]) {
+    let retained = 0;
+    for (const trail of after.slots) {
+      const previous = before.slots.find(({ id, seed }) => id === trail.id && seed === trail.seed);
+      if (!previous) continue;
+      retained++;
+      assert.ok(trail.phase > previous.phase);
+      assert.equal(trail.halfWidthM, previous.halfWidthM);
+      const expectedM = ((13 * 1852) / 3600) * step * multiplier;
+      assert.ok(Math.abs(trail.position[0] - previous.position[0] + expectedM) < 0.001);
+      assert.equal(trail.position[1], previous.position[1]);
+      assert.equal(trail.position[2], previous.position[2]);
+    }
+    assert.ok(retained >= 2, 'the live ribbon centres advect along the effective wind');
   }
-  const gust = await oneDraw({ step: 0.3, gust: 1.15 });
   assert.ok(gust.instances <= 6, 'a gust stays within the visible trail budget');
-  assert.ok((await oneDraw({ gust: 1 })).instances <= 5, 'the steady scene stays within the Medium budget');
+  assert.ok((await oneDraw({ step: 4, gust: 1 })).instances <= 5, 'the steady scene returns to the Medium budget');
 
   const presets = {};
   const instanceBudgets = { low: [4, 5], medium: [5, 6], high: [6, 6] };
   for (const [quality, budget] of Object.entries(instanceBudgets)) {
-    const steady = await oneDraw({ quality, gust: 1 });
+    const steady = await oneDraw({ step: 4, quality, gust: 1 });
     const peak = await oneDraw({ quality, gust: 1.2 });
     presets[quality] = { steady, peak };
     assert.ok(steady.instances <= budget[0] && peak.instances <= budget[1], `${quality} steady and gust draw budgets`);
@@ -198,11 +276,31 @@ try {
   assert.equal(dayStorm.dark, 0, 'daytime storm dimming comes from overcast');
   assert.ok(dayStorm.overcast > 0.9);
   const hs = await page.evaluate(() => window.__aosLab.control.inspect().weather.significantHeightM);
-  assert.ok(dayStorm.slots.every(({ position, amplitude }) => position[1] - amplitude * 0.95 >= 4 + 0.8 * hs));
+  assert.ok(
+    dayStorm.slots.every(({ position, amplitude, opacity }) => !opacity || position[1] - amplitude >= 4 + 0.8 * hs),
+  );
   const daylight = await oneDraw({ hour: 15, sea: 'breeze', windFromDeg: 90 });
   assert.equal(daylight.dark, 0);
   assert.ok(daylight.overcast < 0.1);
   assert.ok(dayStorm.fogDensity > 4 * daylight.fogDensity, 'trails use the same aerial fog as the scene');
+
+  // An identical crosswind ribbon projects thinner at twice the distance. Both measurements
+  // are over sky so hull and water depth do not influence the width comparison.
+  const near = await drawFixture({ depth: 46, y: 0.36, halfWidthM: 0.38 });
+  const far = await drawFixture({ depth: 92, y: 0.36, halfWidthM: 0.38 });
+  assert.ok(far.widthPx >= 1 && near.widthPx > far.widthPx, JSON.stringify({ near, far }));
+  const cameraRange = await page.evaluate(() => window.__aosLab.control.camera().radiusM);
+  const inRig = await drawFixture({ depth: cameraRange, y: 0, ignoreDepth: true, halfWidthM: 0.38 });
+  assert.equal(inRig.pixels, 0, 'mist inside the vessel envelope stays clear even without depth testing');
+  const behind = { depth: cameraRange + 42, y: -0.035, length: 27, halfWidthM: 0.38 };
+  const front = { depth: cameraRange - 30, y: behind.y, length: 12, halfWidthM: 0.38 };
+  const behindTested = await drawFixture(behind);
+  const behindUnmasked = await drawFixture({ ...behind, ignoreDepth: true });
+  const frontTested = await drawFixture(front);
+  const frontUnmasked = await drawFixture({ ...front, ignoreDepth: true });
+  assert.ok(behindTested.pixels < behindUnmasked.pixels, 'sails occlude wind behind the ship');
+  assert.ok(frontTested.pixels > 0);
+  assert.deepEqual(frontTested, frontUnmasked, 'wind in front of the sails remains visible');
 
   // Start a fresh field in the restored breeze before comparing stationary on/off frames.
   await toggle();
@@ -213,14 +311,13 @@ try {
   assert.deepEqual(await readDraws(), [], 'dismissal stops the draw');
   const off = await screenshot('off');
   const animatedPixels = await changedTrailPixels(animated, off);
-  assert.equal(animatedPixels.centre, 0, 'animated trails leave the camera sightline clear');
-  assert.ok(animatedPixels.periphery > 250 && animatedPixels.periphery < 15_000, 'animated trails show at the sides');
+  const animatedTotal = animatedPixels.centre + animatedPixels.periphery;
+  assert.ok(animatedTotal > 60 && animatedTotal < 4_000, 'animated trails leave sparse marks');
 
   url.searchParams.set('reducedMotion', '1');
   await visit();
   assert.deepEqual(await readDraws(), [], 'dismissal survives reload');
   await toggle();
-  await page.waitForFunction(() => window.windPainted, undefined, { timeout: 120_000 });
   const fixed = await oneDraw();
   assert.equal(fixed.still, 1);
   assert.ok(fixed.instances <= 4, 'still strokes leave room around the ship');
@@ -236,8 +333,8 @@ try {
   await toggle();
   const staticOff = await screenshot('static-off');
   const staticPixels = await changedTrailPixels(still, staticOff);
-  assert.equal(staticPixels.centre, 0, 'static trails leave the camera sightline clear');
-  assert.ok(staticPixels.periphery > 250 && staticPixels.periphery < 15_000, 'static trails show at the sides');
+  const staticTotal = staticPixels.centre + staticPixels.periphery;
+  assert.ok(staticTotal > 60 && staticTotal < 4_000, 'still trails leave sparse marks');
   assert.deepEqual(errors, []);
   const gpu = await page.evaluate(() => window.__aosLab.control.profile().gpu);
   const report = {
@@ -248,6 +345,8 @@ try {
     afterStepping: moved,
     gust,
     static: fixed,
+    perspective: { near, far },
+    occlusion: { inRig, behindTested, behindUnmasked, frontTested, frontUnmasked },
     changedTrailPixels: { animated: animatedPixels, static: staticPixels },
   };
   await writeFile(output + '/draws.json', JSON.stringify(report, null, 2));
