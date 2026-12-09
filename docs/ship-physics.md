@@ -283,7 +283,7 @@ The shoal warning samples ahead from the bow at intervals of at most one beam. T
 
 The ambient traffic uses the same polars and yaw response. In one-hour navigation replays, each of the four seeded routes stayed afloat in a 13 kn wind from 260° and in 18 kn winds from 260°, 315° and 000°. The trial checked for grounding on each 30 Hz tick, with routes run independently at the fleet’s default 60% cargo. The separate browser collision journey covers ship-to-ship contact.
 
-The first-playtest table can be replayed at `fae2164` with the verification skill’s `lab-eval.sh` and its `evals/handling.js` body. Run `node tools/sailing/check-parity.mjs` from the repository root with frontend dependencies installed and PHP on the path. It compares speed, yaw, heading and position across all three hulls at empty, half and full cargo for 108 deep-water checkpoints.
+The first-playtest table can be replayed at `fae2164` with the verification skill’s `lab-eval.sh` and its `evals/handling.js` body. Run `node tools/sailing/check-parity.mjs` from the repository root with frontend dependencies installed and PHP on the path. The original replay compared speed, yaw, heading and position across all three hulls at empty, half and full cargo for 108 deep-water checkpoints.
 
 ### Voyage time scale
 
@@ -309,3 +309,13 @@ Furling reduces the hull’s coast time constant to 40%. A ship crossing the win
 Wake sampling, foam lifetime and bubble lifetime shorten in proportion to the straight-line scale. At 11.6 kn this gives about 143 m of surface foam (5.6 s) and 346 m of bubbles (13.5 s). The bow foam reads sailing speed. The camera tracks the interpolated horizontal position directly while smoothing heave and orbit separately. The fixed field of view is 0.8 rad.
 
 To repeat the sea measurements, run the verification skill’s `lab-eval.sh` with its `evals/handling.js` body and a query of `paused=1&quality=low&windKn=13` or `windKn=18`. Use the 120° row. For the crossing, run the browser journey matching `opening full-sail passage`.
+
+### Anchoring
+
+Press **X** or the **Anchor** helm button to drop or weigh. The shared model samples the seabed at the bow when it receives the order. The cable reaches 40 m, inclusive. A refusal reports the measured depth and preserves the sail plan and waypoint. The opening anchorage trial refuses the 80 m spawn and accepts the coastal water near Cala Velastra. [Shared anchor data](../shared/data/sailing/anchor.json)
+
+A successful drop stores the seabed point and the setting phase in the ship’s horizontal state. The sails furl and the pilot relinquishes the helm. While the anchor sets, the brig keeps some way. A half-loaded brig entering at 6 m/s in Force 6 stopped in 4.10 s over 52.6 chart metres. As it settles, the wind turns the bow toward the wind source at up to 0.06 rad/s. The centre settles one hull length downwind. The cable bounds the swing to two lengths, or 60 m for the brig. The usual seabed footprint and hull contact checks still run, and the renderer continues to sample wave heave. [Anchor movement](../frontend/packages/sailing-model/src/anchor.ts)
+
+While weighing, the ship remains tethered for four seconds of fixed-step time. Repeating the order preserves the timer. Sail orders are ignored throughout setting, holding and weighing. On release the sails remain furled until the captain raises them. An absent anchor field means the ship is free. The combined replay compares 297 PHP and TypeScript checkpoints, including drop refusal, setting, a shift of wind while holding, weighing and release. The ten-minute Force 6 trial shifts the wind from north to west after five minutes and checks the swinging circle every tick. [Model trials](../frontend/packages/sailing-model/src/anchor.test.ts) · [Parity replay](../tools/sailing/check-parity.mjs)
+
+In the Cala browser journey the brig entered the anchorage at 8 kn in a 25 kn northerly. Across 120 stepped seconds its centre stayed within 30.0 m of the drop point and the hull settled head to wind at zero knots. After weighing, it reached 7.61 kn in ten seconds on reefed sails in a westerly beam wind.

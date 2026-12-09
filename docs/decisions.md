@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Coastal anchoring
+
+Give the captain one helm action to drop or weigh anchor. A 40 m cable makes anchoring available near the coast. Dropping furls the sails and cancels waypoint steering. The hull takes several seconds to lose way, then rides head to wind within two ship lengths of the drop point. Weighing takes four seconds. The captain can set sail again once the anchor is aboard. [Anchor rules and trials](ship-physics.md#anchoring)
+
 ## 2026-12-09 — Voyage time scale after the second public playtest
 
 The maintainer found map exploration too slow. At full sail the opening trip to Cala Velastra took about six minutes. Aim for 60–90 seconds to the near shore, about 20–25 m/s over the chart on a Force 4–5 broad reach and 6–8 seconds for a quarter turn at cruise. Show the hull’s sailing speed in nautical knots. Apply the same 4.3× straight-line voyage scale to player and traffic, easing it back in a hard turn so the ship can still round a headland. Keep the 30 Hz movement clock and allow at least ten seconds of shoal warning on the opening approach. For the shorter passages, bring the clear-water tack dwell to about 14 seconds and the full-helm recovery from irons to 21–31 seconds. [Voyage measurements](ship-physics.md#voyage-time-scale)

@@ -99,6 +99,7 @@ export interface LabHandle {
   setWaypoint(p: Vec2 | null): void;
   pickWaypoint(p: Vec2): void;
   setSails(sails: SailPlan): void;
+  setAnchor(down: boolean): void;
   setHelmRudder(rudder: -1 | 0 | 1): void;
   setLoad(fraction: number): void;
   setReducedMotion(on: boolean): void;
@@ -293,10 +294,12 @@ export async function startLab(
         if (!state.ui.hudVisible || hasHudModal(state.ui)) return;
         state.ui.diagnosticsOpen = !state.ui.diagnosticsOpen;
       }
+      if (action === 'anchor') handle.setAnchor(!sim.authoritative().anchor);
       if (action === 'reset') handle.resetShip();
       if (action === 'escape') handle.setWaypoint(null);
     },
     () => !hasHudModal(state.ui),
+    (sails) => handle.setSails(sails),
     () => handle.setWaypoint(null),
   );
   if (params.sails) helm.sails = params.sails;
@@ -454,6 +457,7 @@ export async function startLab(
     state.ship.pos = motion.pos;
     state.ship.headingRad = motion.headingRad;
     state.ship.speedMs = motion.speedMs;
+    state.ship.anchor = motion.anchor?.phase ?? null;
     state.ship.sails = helm.sails; // commanded plan: shows immediately, even while paused
     state.ship.heaveM = ship.root.position.y;
     state.ship.grounded = motion.grounded;
@@ -588,6 +592,10 @@ export async function startLab(
       applyQuality(q);
     },
     setWaypoint(p) {
+      if (p && sim.authoritative().anchor) {
+        showWaypointNotice('Weigh anchor before setting a waypoint.');
+        return;
+      }
       planner = new TackPlanner(closeHauledAngleRad);
       autopilotInfo = state.ship.autopilot = null;
       waypoint = p;
@@ -687,7 +695,22 @@ export async function startLab(
       rig.snap();
       refreshHud();
     },
+    setAnchor(down) {
+      const current = sim.authoritative();
+      const order = sim.setAnchor(down, hull, world.query);
+      if (order.refusedDepthM !== undefined) {
+        showWaypointNotice(`Too deep to anchor (${Math.round(order.refusedDepthM)} m)`);
+        return;
+      }
+      if (order.state === current) return;
+      handle.setWaypoint(null);
+      showWaypointNotice('');
+      helm.sails = 'furled';
+      rudderOverride = null;
+      refreshHud();
+    },
     setSails(sails) {
+      if (sim.authoritative().anchor) return;
       if (waypoint) handle.setWaypoint(null);
       helm.sails = sails;
       state.ship.sails = sails;
@@ -764,6 +787,7 @@ export async function startLab(
         },
         ship: {
           ...inspectShipVisual(ship.root),
+          anchor: sim.authoritative().anchor?.phase ?? null,
           heaveM: lastPose?.heaveM ?? 0,
           pitchDeg: ((lastPose?.pitchRad ?? 0) * 180) / Math.PI,
           rollDeg: ((lastPose?.rollRad ?? 0) * 180) / Math.PI,

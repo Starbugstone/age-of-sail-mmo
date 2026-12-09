@@ -8,8 +8,9 @@ const SAIL_KEYS = new Map([
   ['KeyS', -1],
   ['ArrowDown', -1],
 ]);
-type Action = 'chart' | 'diagnostics' | 'help' | 'reset' | 'escape';
+type Action = 'anchor' | 'chart' | 'diagnostics' | 'help' | 'reset' | 'escape';
 const ACTION_KEYS = new Map<string, Action>([
+  ['KeyX', 'anchor'],
   ['KeyM', 'chart'],
   ['F3', 'diagnostics'],
   ['Backquote', 'diagnostics'],
@@ -41,6 +42,7 @@ export class HelmKeyboard {
     target: Window,
     onAction: (action: Action) => void,
     private readonly acceptsHelm: () => boolean,
+    setSails: (sails: SailPlan) => void,
     onManual?: () => void,
   ) {
     const { signal } = this.listeners;
@@ -51,7 +53,7 @@ export class HelmKeyboard {
         if (isFormControl(event.target)) return;
         const action = helmAction(event);
         if (action) {
-          if ((action === 'reset' || action === 'escape') && !acceptsHelm()) return;
+          if ((action === 'reset' || action === 'escape' || action === 'anchor') && !acceptsHelm()) return;
           event.preventDefault();
           if (!event.repeat) onAction(action);
           return;
@@ -61,7 +63,7 @@ export class HelmKeyboard {
         if (step !== undefined) {
           event.preventDefault();
           onManual?.();
-          if (!event.repeat) this.sails = adjacentSailPlan(this.sails, step);
+          if (!event.repeat) setSails(adjacentSailPlan(this.sails, step));
         } else if (STEERING_KEYS.has(event.code)) {
           event.preventDefault();
           onManual?.();

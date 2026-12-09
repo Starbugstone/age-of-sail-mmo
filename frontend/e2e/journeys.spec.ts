@@ -143,6 +143,62 @@ test('helm: raise sail with the keyboard, gather way and turn to starboard', asy
     .toBeLessThan(fast * 0.9);
 });
 
+test('helm: drop anchor at Cala, ride for two minutes, weigh and sail off', async ({ page }) => {
+  await openLab(page, { paused: 1, quality: 'low', windFrom: 0, windKn: 25, sails: 'full' });
+  const button = page.getByRole('button', { name: 'Anchor', exact: true });
+  await button.click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Exploration and waypoint' })
+      .getByText('Too deep to anchor (80 m)', { exact: true }),
+  ).toBeVisible();
+  expect((await lab(page, 'inspect')).ship.anchor).toBeNull();
+  expect((await lab(page, 'pose')).sails).toBe('full');
+
+  const start = await lab(page, 'setPose', { x: 0, z: -180, headingDeg: 90, speedKn: 8 });
+  await lab(page, 'setWaypoint', { x: 400, z: -340 });
+  await page.locator('#renderCanvas').press('KeyX');
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('hud-anchor')).toHaveText('Dropping anchor');
+  expect((await labState(page)).ship).toMatchObject({ waypoint: null, autopilot: null, sails: 'furled' });
+
+  const ride = await page.evaluate(() => {
+    const { control } = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    const point = { x: 15, z: -180 };
+    let maxRadius = 0;
+    let grounded = false;
+    for (let second = 0; second < 120; second++) {
+      const pose = control.step(1);
+      maxRadius = Math.max(maxRadius, Math.hypot(pose.x - point.x, pose.z - point.z));
+      grounded ||= pose.grounded;
+    }
+    return { maxRadius, grounded, pose: control.pose(), phase: control.inspect().ship.anchor };
+  });
+  expect(ride.phase).toBe('holding');
+  expect(ride.pose.simTimeSec - start.simTimeSec).toBeCloseTo(120, 6);
+  expect(ride.maxRadius).toBeLessThanOrEqual(60);
+  expect(ride.pose.speedKn).toBe(0);
+  expect(Math.abs(angleDiff(ride.pose.headingDeg, 0))).toBeLessThan(0.1);
+  expect(ride.grounded).toBe(false);
+  await expect(page.getByTestId('hud-anchor')).toHaveText('Anchored');
+  await button.click();
+  await expect(page.getByTestId('hud-anchor')).toHaveText('Weighing anchor');
+  await lab(page, 'setAnchor', false);
+  await lab(page, 'setHelm', { sails: 'full' });
+  await expect(page.getByRole('button', { name: 'Raise sails' })).toBeDisabled();
+  await lab(page, 'step', 3);
+  expect((await lab(page, 'inspect')).ship.anchor).toBe('weighing');
+  expect((await lab(page, 'step', 1)).sails).toBe('furled');
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+  await lab(page, 'setEnvironment', { windFromDeg: 270 });
+  await page.locator('#renderCanvas').press('KeyW');
+  const leaving = await lab(page, 'step', 10);
+  expect(leaving.speedKn).toBeGreaterThan(2);
+  expect(Math.hypot(leaving.x - ride.pose.x, leaving.z - ride.pose.z)).toBeGreaterThan(40);
+  expect(leaving.grounded).toBe(false);
+  console.info('Cala anchorage', { maxRadius: ride.maxRadius, leavingKn: leaving.speedKn });
+});
+
 test('approach land: an opening full-sail passage reaches Cala Velastra in 60–90 seconds', async ({ page }) => {
   await openLab(page, { paused: 1, quality: 'low' });
   await lab(page, 'setHelm', { sails: 'full', rudder: 0 });

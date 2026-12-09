@@ -4,12 +4,19 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadSchedule } from '../wildlife/load-schedule.mjs';
 
-const { HULLS, FIXED_STEP_SEC, stepShip } = await loadSchedule('/packages/sailing-model/src/index.ts');
+const { HULLS, FIXED_STEP_SEC, orderAnchor, stepShip } = await loadSchedule('/packages/sailing-model/src/index.ts');
 const orders = [
   { ticks: 300, sails: 'full', rudder: 0 },
   { ticks: 390, sails: 'full', rudder: -1 },
   { ticks: 240, sails: 'reefed', rudder: 0.4 },
   { ticks: 600, sails: 'furled', rudder: 0 },
+  { ticks: 600, sails: 'full', rudder: 0 },
+  { ticks: 1, anchor: true, depthM: 80, sails: 'full', rudder: 0 },
+  { ticks: 15, anchor: true, depthM: 40, sails: 'full', rudder: 1 },
+  { ticks: 3600, windFromDeg: 310, sails: 'full', rudder: 1 },
+  { ticks: 45, windFromDeg: 15, anchor: false, depthM: 40, sails: 'full', rudder: 1 },
+  { ticks: 75, windFromDeg: 15, anchor: false, depthM: 40, sails: 'furled', rudder: 0 },
+  { ticks: 300, sails: 'reefed', rudder: -1 },
 ];
 const trials = Object.keys(HULLS).flatMap((hull) =>
   [0, 0.5, 1].flatMap((loadFraction) =>
@@ -42,7 +49,19 @@ for (const [i, trial] of trials.entries()) {
     sails: 'full',
   };
   for (const [j, order] of orders.entries()) {
+    conditions.wind.fromRad = ((order.windFromDeg ?? 0) * Math.PI) / 180;
+    if (order.anchor !== undefined) {
+      const sea = { elevationAt: () => -order.depthM };
+      ship = orderAnchor(ship, conditions.hull, sea, order.anchor).state;
+    }
     for (let tick = 0; tick < order.ticks; tick++) ship = stepShip(ship, order, conditions, FIXED_STEP_SEC);
+    const checkpoint = reference[i][j];
+    assert.equal(ship.sails, checkpoint.sails);
+    assert.equal(ship.anchor?.phase ?? null, checkpoint.anchor?.phase ?? null);
+    if (ship.anchor) {
+      for (const axis of ['x', 'z']) assert.ok(Math.abs(ship.anchor.point[axis] - checkpoint.anchor.point[axis]) < 1e-8);
+      assert.ok(Math.abs(ship.anchor.weighRemainingSec - checkpoint.anchor.weighRemainingSec) < 1e-8);
+    }
     const actual = {
       ...ship.pos,
       heading: ship.headingRad,
@@ -55,4 +74,4 @@ for (const [i, trial] of trials.entries()) {
     }
   }
 }
-console.log(`Matched PHP on ${trials.length * orders.length} deep-water handling checkpoints.`);
+console.log(`Matched PHP on ${trials.length * orders.length} sailing and anchor checkpoints.`);

@@ -189,6 +189,15 @@ const resetStats = (): void => {
             </div>
             <button type="button" aria-label="Clear waypoint" @click="lab()?.setWaypoint(null)">×</button>
           </div>
+          <p v-else-if="s.ship.anchor" role="status" data-testid="hud-anchor">
+            {{
+              s.ship.anchor === 'weighing'
+                ? 'Weighing anchor'
+                : s.ship.anchor === 'setting'
+                  ? 'Dropping anchor'
+                  : 'Anchored'
+            }}
+          </p>
           <p v-else>Mark a waypoint on the water or chart.</p>
           <p class="sailing-status" data-testid="hud-tack" role="status">{{ sailingStatus }}</p>
           <p class="tack" role="status">
@@ -235,8 +244,10 @@ const resetStats = (): void => {
 
         <HelmControls
           class="panel helm"
+          :anchor="s.ship.anchor"
           :sails="s.ship.sails"
           :ready="s.ready"
+          @anchor="lab()?.setAnchor($event)"
           @sails="lab()?.setSails($event)"
           @steer="lab()?.setHelmRudder($event)"
         />
@@ -303,6 +314,8 @@ const resetStats = (): void => {
           <dd>Hold to steer port or starboard</dd>
           <dt><kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd></dt>
           <dd>Raise or lower sails one step</dd>
+          <dt><kbd>X</kbd></dt>
+          <dd>Drop or weigh anchor in water up to 40 m deep. Raise sail after weighing.</dd>
           <dt><kbd>M</kbd> · <kbd>Esc</kbd></dt>
           <dd>Open chart · close panel or clear waypoint</dd>
           <dt><kbd>?</kbd> · <kbd>F3</kbd> · <kbd>R</kbd></dt>

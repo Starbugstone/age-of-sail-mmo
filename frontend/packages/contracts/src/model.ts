@@ -147,8 +147,16 @@ export interface HelmInput {
   readonly sails: SailPlan;
 }
 
+export interface ShipAnchor {
+  readonly phase: 'setting' | 'holding' | 'weighing';
+  /** Seabed position at the bow when the drop was accepted. */
+  readonly point: Vec2;
+  readonly weighRemainingSec: number;
+}
+
 /** Authoritative-style horizontal state. Never includes cosmetic wave motion. */
 export interface ShipMotionState {
+  readonly anchor?: ShipAnchor;
   readonly pos: Vec2;
   readonly headingRad: number;
   /** Speed through the water along the heading, m/s. */

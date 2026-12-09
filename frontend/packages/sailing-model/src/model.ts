@@ -17,6 +17,7 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 
+import { stepAtAnchor } from './anchor';
 import { bottomDrag, shallowest, squatAt, terrainContact } from './contact';
 import weather from '@shared/data/ocean/weather.json';
 import voyage from '@shared/data/sailing/voyage.json';
@@ -91,6 +92,11 @@ export function stepShip(
 ): ShipMotionState {
   const { hull, wind } = cond;
   const load = clamp(cond.loadFraction, 0, 1);
+  if (state.anchor) {
+    if (dtSec <= 0) return state;
+    const anchored = stepAtAnchor(state, state.anchor, hull, wind, load, dtSec);
+    return cond.world ? terrainContact(cond.world, hull, state, anchored, currentDraft(hull, load), dtSec) : anchored;
+  }
   const twa = trueWindAngle(state.headingRad, wind);
   const polar = polarFactor(hull, twa);
   const fillTarget = SAIL_POWER[input.sails] * clamp(polar / 0.22, 0, 1);

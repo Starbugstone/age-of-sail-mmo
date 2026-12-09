@@ -6,6 +6,7 @@ import {
   knotsToMs,
   wrapAngle,
   type ChartData,
+  type ShipAnchor,
   type EnvironmentState,
   type QualityPreset,
   type SailPlan,
@@ -43,6 +44,7 @@ export interface LabState {
     heaveM: number;
     speedMs: number;
     sails: SailPlan;
+    anchor: ShipAnchor['phase'] | null;
     grounded: boolean;
     clearanceM: number | null;
     scraping: boolean;
@@ -132,6 +134,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       heaveM: 0,
       speedMs: 0,
       sails: 'reefed',
+      anchor: null,
       grounded: false,
       clearanceM: null,
       scraping: false,

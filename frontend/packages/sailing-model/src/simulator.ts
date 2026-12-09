@@ -1,5 +1,6 @@
-import type { HelmInput, ShipMotionSource, ShipMotionState } from '@aos/contracts';
+import type { HelmInput, HullDefinition, ShipMotionSource, ShipMotionState, WorldQuery } from '@aos/contracts';
 import { angleDelta, wrapAngle } from '@aos/contracts';
+import { orderAnchor } from './anchor';
 import { stepShip, type SailingConditions } from './model';
 
 export const FIXED_STEP_SEC = 1 / 30;
@@ -36,6 +37,12 @@ export class LocalShipSimulator implements ShipMotionSource {
       this.accumulator -= FIXED_STEP_SEC;
     }
     this.alpha = this.accumulator / FIXED_STEP_SEC;
+  }
+
+  setAnchor(down: boolean, hull: HullDefinition, world: WorldQuery) {
+    const order = orderAnchor(this.curr, hull, world, down);
+    this.curr = order.state;
+    return order;
   }
 
   applyContact(state: ShipMotionState): void {

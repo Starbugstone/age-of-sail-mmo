@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue';
-import type { SailPlan } from '@aos/contracts';
+import type { SailPlan, ShipAnchor } from '@aos/contracts';
 import { adjacentSailPlan } from './input';
 
-const props = defineProps<{ sails: SailPlan; ready: boolean }>();
-const emit = defineEmits<{ sails: [plan: SailPlan]; steer: [rudder: -1 | 0 | 1] }>();
+const props = defineProps<{ sails: SailPlan; anchor: ShipAnchor['phase'] | null; ready: boolean }>();
+const emit = defineEmits<{ anchor: [down: boolean]; sails: [plan: SailPlan]; steer: [rudder: -1 | 0 | 1] }>();
 
 const directions = [
   { rudder: -1, label: 'Port', key: 'A' },
@@ -80,7 +80,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       aria-label="Lower sails"
-      :disabled="!ready || sails === 'furled'"
+      :disabled="!ready || !!anchor || sails === 'furled'"
       @click="emit('sails', adjacentSailPlan(props.sails, -1))"
     >
       Lower <kbd>S</kbd>
@@ -88,7 +88,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       aria-label="Reef sails"
-      :disabled="!ready"
+      :disabled="!ready || !!anchor"
       :aria-pressed="sails === 'reefed'"
       @click="emit('sails', 'reefed')"
     >
@@ -97,10 +97,20 @@ onBeforeUnmount(() => {
     <button
       type="button"
       aria-label="Raise sails"
-      :disabled="!ready || sails === 'full'"
+      :disabled="!ready || !!anchor || sails === 'full'"
       @click="emit('sails', adjacentSailPlan(props.sails, 1))"
     >
       Raise <kbd>W</kbd>
+    </button>
+    <button
+      type="button"
+      aria-label="Anchor"
+      aria-keyshortcuts="X"
+      :aria-pressed="!!anchor"
+      :disabled="!ready || anchor === 'weighing'"
+      @click="emit('anchor', !anchor)"
+    >
+      Anchor <kbd>X</kbd>
     </button>
   </section>
 </template>
@@ -108,7 +118,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .helm-controls {
   display: grid;
-  grid-template-columns: repeat(5, auto);
+  grid-template-columns: repeat(6, auto);
   gap: 0.3em;
   padding: 0.32em;
 }
@@ -122,10 +132,15 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 720px) {
   .helm-controls {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .helm-controls kbd {
     display: none;
+  }
+}
+@container helm-space (max-width: 26em) {
+  .helm-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @container helm-space (max-width: 30em) {
