@@ -184,7 +184,7 @@ test('cargo: a laden ship floats lower, gathers less way and turns slower', asyn
 test('weather transition: sea state blends on lab time and an interrupted change starts from the blend', async ({
   page,
 }) => {
-  await openLab(page, { paused: 1, quality: 'medium', sea: 'calm', hour: 12, zoom: 0.4, hud: 0 });
+  await openLab(page, { paused: 1, quality: 'medium', sea: 'calm', windFrom: 315, hour: 12, zoom: 0.4, hud: 0 });
   const w = async () => (await inspect(page)).weather;
   expect((await w()).significantHeightM).toBeCloseTo(PRESETS.calm.significantHeightM, 3);
   const calmShot = await page.locator('canvas#renderCanvas').screenshot();

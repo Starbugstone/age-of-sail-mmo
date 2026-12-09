@@ -92,6 +92,26 @@ describe('merchant handling', () => {
       state = stepShip(state, { rudder, sails }, { hull, wind: { fromRad: 0, speedMs: windMs }, loadFraction }, 1 / 30);
     return state;
   }
+  it.each([13, 18])('gets under way on a broad reach in a %i kn breeze', (knots) => {
+    const broad = { ...start, headingRad: (2 * Math.PI) / 3 };
+    const wind = knotsToMs(knots);
+    const cruise = sail(broad, 90, 0, 'full', 0.5, wind);
+    expect(cruise.speedMs).toBeGreaterThanOrEqual(knotsToMs(9));
+    expect(cruise.speedMs).toBeLessThanOrEqual(knotsToMs(12));
+    expect(sail(broad, 6, 0, 'full', 0.5, wind).speedMs).toBeLessThan(0.8 * cruise.speedMs);
+    expect(sail(broad, 10, 0, 'full', 0.5, wind).speedMs).toBeGreaterThan(0.8 * cruise.speedMs);
+    const running = sail({ ...start, headingRad: Math.PI }, 90, 0, 'full', 0.5, wind);
+    const close = sail({ ...start, headingRad: (50 * Math.PI) / 180 }, 90, 0, 'full', 0.5, wind);
+    expect(running.speedMs).toBeLessThan(cruise.speedMs);
+    expect(close.speedMs).toBeLessThan(0.7 * running.speedMs);
+    const quarter = broad.headingRad + Math.PI / 2;
+    expect(sail(cruise, 8, 1, 'full', 0.5, wind).headingRad).toBeLessThan(quarter);
+    expect(sail(cruise, 12, 1, 'full', 0.5, wind).headingRad).toBeGreaterThan(quarter);
+    const slowTurn = sail(broad, 2, 1, 'furled', 0.5, wind);
+    expect(slowTurn.headingRad - broad.headingRad).toBeLessThan(
+      0.1 * (sail(cruise, 2, 1, 'full', 0.5, wind).headingRad - cruise.headingRad),
+    );
+  });
   it('gathers steerage on both close-hauled courses used by the lab pilot', () => {
     // The pilot flags destinations inside 42° and steers 44.1° on either tack.
     for (const side of [-1, 1]) {
@@ -103,15 +123,27 @@ describe('merchant handling', () => {
     const close = { ...reach, headingRad: Math.PI / 3, speedMs: 3 };
     const turning = sail(close, 1, -1, 'full', 0.4);
     expect(turning.headingRad).toBeGreaterThan(close.headingRad - hull.maxYawRateRadS);
-    const irons = sail(close, 27, -1, 'full', 0.4);
-    expect(irons.sailFill).toBeLessThan(0.05);
-    expect(irons.speedMs).toBeGreaterThan(0.5);
-    const opposite = sail(close, 80, -1, 'full', 0.4);
-    expect(Math.sin(opposite.headingRad)).toBeLessThan(0);
-    expect(opposite.sailFill).toBeGreaterThan(0.9);
+    let ship = turning;
+    let crossed = false;
+    for (let tick = 0; tick < 30 * 40; tick++) {
+      const previous = ship;
+      ship = sail(previous, 1 / 30, -1, 'full', 0.4);
+      if (ship.headingRad > previous.headingRad) {
+        crossed = true;
+        expect(ship.speedMs).toBeGreaterThan(0.5);
+        expect(ship.speedMs).toBeLessThan(close.speedMs);
+        expect(ship.sailFill).toBeLessThan(0.2);
+      }
+      if (crossed && ship.headingRad < 2 * Math.PI - Math.PI / 3 && ship.sailFill > 0.9) break;
+    }
+    expect(crossed).toBe(true);
+    expect(Math.sin(ship.headingRad)).toBeLessThan(0);
+    expect(ship.sailFill).toBeGreaterThan(0.9);
   });
   it('retains way with bare poles and reduces acceleration and steering response under load', () => {
-    expect(sail({ ...reach, speedMs: 3 }, 10, 0, 'furled', 1).speedMs).toBeGreaterThan(2);
+    const drifting = sail({ ...reach, speedMs: 3 }, 10, 0, 'furled', 1).speedMs;
+    expect(drifting).toBeGreaterThan(1);
+    expect(drifting).toBeLessThan(2);
     expect(sail(reach, 12, 0, 'full', 1).speedMs).toBeLessThan(sail(reach, 12, 0, 'full', 0).speedMs);
     expect(sail({ ...reach, speedMs: 3 }, 2, 1, 'full', 1).yawRateRadS).toBeLessThan(
       sail({ ...reach, speedMs: 3 }, 2, 1, 'full', 0).yawRateRadS,

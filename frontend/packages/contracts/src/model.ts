@@ -204,6 +204,7 @@ export interface HullDefinition {
   readonly maxSpeedMs: number;
   /** Time constant for reaching target speed, seconds (empty hull). */
   readonly accelTimeSec: number;
+  readonly coastTimeSec: number;
   readonly maxYawRateRadS: number;
   readonly yawAccelRadS2: number;
 }

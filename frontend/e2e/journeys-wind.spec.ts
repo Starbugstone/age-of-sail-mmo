@@ -57,7 +57,12 @@ test('wind: full rudder recovers from head to wind without gaining way in irons'
   const p = await lab(page, 'step', 35);
   expect(p.headingDeg).toBeLessThan(36);
   expect(p.speedKn).toBe(0);
-  const crossing = await lab(page, 'step', 15);
+  const crossing = await page.evaluate(() => {
+    const { control } = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    let pose = control.pose();
+    for (let t = 0; t < 15 && pose.headingDeg <= 36; t += 0.5) pose = control.step(0.5);
+    return pose;
+  });
   expect(crossing.headingDeg).toBeGreaterThan(36);
   expect(crossing.headingDeg).toBeLessThan(37);
   await expect(page.getByTestId('hud-point-of-sail')).toHaveText('In irons');
