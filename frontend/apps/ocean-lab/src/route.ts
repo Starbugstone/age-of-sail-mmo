@@ -1,4 +1,4 @@
-import { vectorToHeading, type Vec2 } from '@aos/contracts';
+import { sweepsOrdered, vectorToHeading, type SailPlan, type ShipMotionState, type Vec2 } from '@aos/contracts';
 import { requireNumber, requireObject } from './testParams';
 
 export const MAX_ROUTE_STOPS = 12;
@@ -39,6 +39,22 @@ export function startRoute(origin: Vec2, stops: readonly Vec2[]): VoyageRoute {
 export function advanceRoute(route: VoyageRoute): VoyageRoute | null {
   const currentIndex = route.currentIndex + 1;
   return currentIndex < route.stops.length ? { ...route, currentIndex } : null;
+}
+
+export function activateDestination(
+  sails: SailPlan,
+  ship: Pick<ShipMotionState, 'anchor' | 'mooredAt' | 'rowing'>,
+): SailPlan {
+  if (sails === 'furled' && !ship.anchor && !ship.mooredAt && !sweepsOrdered(ship.rowing)) return 'reefed';
+  return sails;
+}
+
+export function arriveAtDestination(
+  route: VoyageRoute | null,
+  sails: SailPlan,
+): { route: VoyageRoute | null; sails: SailPlan; notice: string } {
+  const next = route ? advanceRoute(route) : null;
+  return { route: next, sails: next ? sails : 'furled', notice: next ? '' : 'Arrived. Sails furled.' };
 }
 
 export function removeRouteStop(route: VoyageRoute, index: number): VoyageRoute | null {
