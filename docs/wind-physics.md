@@ -135,7 +135,7 @@ All quantities here are the current code in model.ts unless labelled proposed. D
 
 ```text
 massRatio = 1 + f * C / Me
-gale = clamp((V - 12) / 10, 0, 1)     // V in m/s, not knots
+gale = smoothstep(clamp((V - 12) / 10, 0, 1))     // V in m/s, not knots
 eff = (sails == full) ? (1 - 0.48*gale) : (1 - 0.12*gale)
 sea = passageSpeedFactor[seaState or breeze]
 clearance = shallowestFootprintDepth - draft - squat
@@ -143,7 +143,7 @@ shoal = 0.32 + 0.68 * clamp(clearance / (2*draft), 0, 1)
 target = shoal * sea * eff * min(hull.maxSpeedMs, P(TWA) * V * q) / massRatio^0.22
 ```
 
-The storm penalty begins above 12 m/s (~23.33 kn) and saturates at 22 m/s (~42.76 kn). Full sail efficiency drops to 0.52; reefed efficiency bottoms at 0.88, with its separate q=0.6. Strong winds can therefore make reefing more effective at an appropriate heading. Wind and rough water are independent inputs.
+The smooth onset keeps short rough-water passages from losing disproportionate speed when gusts cross the gale threshold. The storm penalty begins above 12 m/s (~23.33 kn) and saturates at 22 m/s (~42.76 kn). Full sail efficiency drops to 0.52; reefed efficiency bottoms at 0.88, with its separate q=0.6. Strong winds can therefore make reefing more effective at an appropriate heading. Wind and rough water are independent inputs.
 
 | Sea state | Current passage speed factor |
 | --- | ---: |
@@ -163,7 +163,8 @@ The model is deliberately phenomenological: P and the mass exponent are tuned va
 For each fixed simulation step dt:
 
 ```text
-response = target < oldSpeed ? hull.coastTimeSec : hull.accelTimeSec
+coast = hull.coastTimeSec * (sails == furled ? 0.4 : 1)
+response = target < oldSpeed ? coast : hull.accelTimeSec
 tau = response * (1 + 0.65*(massRatio-1))
 speed = oldSpeed + (target - oldSpeed) * (1 - exp(-dt/tau))
 if not previously grounded: speed = max(0, speed - clamp(-4*clearance, 0, 2)*dt)
@@ -171,19 +172,21 @@ r = smoothstep((noGoEdge - TWA) / oneDegree) * smoothstep(1 - speed/0.8)
 if wasGrounded or wasScraping: r = 0
 floor = (wasGrounded or wasScraping) ? 0.32 : 0.04 + 0.18*r
 authority = clamp(floor + speed/(0.49*hull.maxSpeedMs), 0, 1)
-yawScale = lerp(hull.maxYawRateRadS, noGoEdge/(0.22*36 seconds), r)
+yawScale = lerp(hull.maxYawRateRadS, noGoEdge/(0.22*22 seconds), r)
 yawTarget = clamp(rudder,-1,1)*yawScale*authority/(1 + 0.27*f)
 maxDeltaYaw = hull.yawAccelRadS2*dt/(1 + 0.32*f)
 yawRate = oldYawRate + clamp(yawTarget-oldYawRate,-maxDeltaYaw,+maxDeltaYaw)
 heading = wrap(oldHeading + yawRate*dt)
-nextPos = oldPos + u(heading)*speed*dt
+turn = smoothstep(clamp(abs(yawRate)*(1 + 0.27*f)/hull.maxYawRateRadS, 0, 1))
+scale = (wasGrounded or wasScraping) ? 1 : lerp(4.3, 1.35, turn)
+nextPos = oldPos + u(heading)*speed*dt*scale
 draft = hull.draftEmptyM + f*(hull.draftLoadedM-hull.draftEmptyM)
 resolve terrain contact at the proposed footprint, then resolve ship pairs in vessel-ID order
 ```
 
 The polar uses the old heading for this step; movement uses the updated heading. The bow, stern, shoulders and sides share one mean-sea-level clearance test. An oblique contact can slide. Turning into deeper water allows refloating. The lab resolves player and traffic capsules together after each 30 Hz tick. Steerage increases with speed; the small low-speed authority floor permits slow corrective turns in the lab. Mass increases acceleration/deceleration time; cargo fraction separately reduces yaw response. Do not claim a true moment-of-inertia solver is implemented. No current or leeway is included. See the [implemented hull model and measured turning circles](ship-physics.md#loaded-waterline-and-handling).
 
-The recovery term peaks at rest inside the sector. It fades over the final degree before the polar begins to drive, and fades with speed up to 0.8 m/s. Both smoothsteps clamp their arguments to [0,1]. Calibrating the stalled yaw scale against each rig's no-go angle lets the wide-sector trader bear away within 50 s. The speed calculation still uses the zero polar. From rest, empty hulls cleared the edge in 36.0–36.6 s and laden hulls in 45.7–46.5 s with full rudder in either direction. [Stalled-turn trials](../frontend/packages/sailing-model/src/gusts.test.ts)
+The recovery term peaks at rest inside the sector. It fades over the final degree before the polar begins to drive, and fades with speed up to 0.8 m/s. Both smoothsteps clamp their arguments to [0,1]. Calibrating the stalled yaw scale against each rig's no-go angle lets the wide-sector trader bear away within 31 s. The speed calculation still uses the zero polar. From rest, empty hulls cleared the edge in 22.1–22.5 s and laden hulls in 28.0–28.5 s with full rudder in either direction. [Stalled-turn trials](../frontend/packages/sailing-model/src/gusts.test.ts)
 
 [LocalShipSimulator](../frontend/packages/sailing-model/src/simulator.ts) uses 1/30 s steps, interpolates the last two states for rendering, and caps accumulated work at ten steps per advance (drops excess local time on long frames). Same inputs and number of fixed steps give the same result, not necessarily equal elapsed wall-clock progress across arbitrarily long stalls. For the future server, do not discard authoritative voyage time because a client stalls. Bound the accepted segment and catch-up work and reconcile to server time.
 
@@ -213,7 +216,7 @@ A ship cannot sustain a straight upwind route inside its hull-specific no-go sec
 
 The player can mark a waypoint and NPC traders follow their own routes. Each waypoint has a planner with its own tack, leg start time and clearance-check time. The pilot samples the hull polar every 0.1° at setup and uses the angle maximising upwind VMG, `P(θ) × cos(θ)`. That gives 56.3° for the brig. Outside that sailing cone it can steer directly. Within the cone it starts close-hauled on the current tack.
 
-On the opposite layline, the bearing to the waypoint reaches the other close-hauled angle. The pilot changes tack when it has held the leg for 60 s and recovered 80% of its close-hauled deep-water speed for the current sail plan, load, sea and wind. At 900 s it can change an upwind leg even below that speed. Speed changes leave the tack and its timer intact. The pilot uses the same bounded rudder and yaw dynamics as manual steering. Arrival is within 60 m. A manual sail or rudder command immediately cancels navigation.
+On the opposite layline, the bearing to the waypoint reaches the other close-hauled angle. The pilot changes tack when it has held the leg for 60 / 4.3 seconds (about 14 s) and recovered 80% of its close-hauled deep-water speed for the current sail plan, load, sea and wind. At 900 / 4.3 seconds (about 209 s) it can change an upwind leg even below that speed. Speed changes leave the tack and its timer intact. The pilot uses the same bounded rudder and yaw dynamics as manual steering. The arrival radius is the bow length from the centre plus two seconds of straight-line ground speed, bounded to 35–75 m. A manual sail or rudder command immediately cancels navigation.
 
 Once per simulated second the planner forecasts the turn and run-out using the hull model. It samples footprint depth and squat at intervals of at most half a beam, reserves 0.25 m below the keel, and allows room for a loaded turn inside chart bounds. An unsafe course can force an early tack. When neither tested course is safe, the lab furls the player's sails and reports “Waypoint unreachable”. Loss of distance progress over two maximum dwells also ends the attempt. This local forecast can decline passages requiring a wider detour. Global coastal routing and port-approach validation remain proposed. [Planner](../frontend/apps/ocean-lab/src/autopilot.ts)
 
@@ -228,13 +231,13 @@ stateDiagram-v2
   [*] --> Manual
   Manual --> Direct: set waypoint
   Direct --> OnTack: bearing within 56.3° of the wind
-  OnTack --> OnTack: layline, dwell ≥ 60 s and 80 % speed, or dwell ≥ 900 s
+  OnTack --> OnTack: layline, dwell ≥ 14 s and 80 % speed, or dwell ≥ 209 s
   Direct --> HazardHold: forecast unsafe, escape tack clear
   OnTack --> HazardHold: forecast unsafe, escape tack clear
-  HazardHold --> OnTack: 60 s elapsed
-  Direct --> Arrived: within 60 m
-  OnTack --> Arrived: within 60 m
-  HazardHold --> Arrived: within 60 m
+  HazardHold --> OnTack: 14 s elapsed
+  Direct --> Arrived: inside arrival circle
+  OnTack --> Arrived: inside arrival circle
+  HazardHold --> Arrived: inside arrival circle
   Direct --> Unreachable: unsafe endpoint, no progress, no escape
   OnTack --> Unreachable: unsafe endpoint, no progress, no escape
   HazardHold --> Unreachable: unsafe endpoint, no progress, no escape
@@ -282,7 +285,7 @@ The existing [RegionalWeatherSnapshot contract](../frontend/packages/contracts/s
 }
 ```
 
-This is a contract example, not a deployed API endpoint. Display equivalent is wind from 240°, 18 kn (rounded). Validate finite nonnegative speeds, normalized direction, known sea/hull IDs and permitted weather version. Treat the sea state, wind and actual load as server inputs, not values submitted by the player. Server computes or validates bounded timestamped horizontal trajectories using the same model version, effective weather, ship and mass state. Split or reconcile at weather/scene/lease boundaries. Client can predict and interpolate accepted plans, but changing local wind, frame rate or graphic settings must never gain extra distance, permit impossible routes or change cargo/loot. Send only accepted state/revisions, not per-frame physics. Keep O2switch-first short HTTP polling and deterministic bounded work. PHP parity is a future task, not claimed implemented.
+This is a contract example, not a deployed API endpoint. Display equivalent is wind from 240°, 18 kn (rounded). Validate finite nonnegative speeds, normalized direction, known sea/hull IDs and permitted weather version. Treat the sea state, wind and actual load as server inputs, not values submitted by the player. Server computes or validates bounded timestamped horizontal trajectories using the same model version, effective weather, ship and mass state. Split or reconcile at weather/scene/lease boundaries. Client can predict and interpolate accepted plans, but changing local wind, frame rate or graphic settings must never gain extra distance, permit impossible routes or change cargo/loot. Send only accepted state/revisions, not per-frame physics. Keep O2switch-first short HTTP polling and deterministic bounded work. The offline PHP replay covers deep-water helm orders. Weather revision handling and terrain validation belong to future server work.
 
 ## 13. Numerical and gameplay acceptance matrix
 
@@ -306,10 +309,10 @@ Existing source tests: [model.test.ts](../frontend/packages/sailing-model/src/mo
 | Same load/wind/sails, calm vs storm | Exact 1.00 vs .71 target multiplier |
 | Brig full/reefed in a 23 m/s gale on beam reach, same load/sea | Reefed target greater than full with current tuning |
 | Light/full cargo, same conditions | Full cargo slower acceleration and reduced yaw response; verify draft-dependent access |
-| Waypoint directly upwind, current assist | mustTack=true, brig course ±56.3° relative to wind. In the fixed-step open-water fixture the ship reaches the 60 m arrival radius within 4,000 s |
+| Waypoint directly upwind, current assist | mustTack=true, brig course ±56.3° relative to wind. In the fixed-step open-water fixture the ship reaches the speed-dependent arrival circle within 4,000 s |
 | Alternating tack planner (implemented) | Clear-water dwell, layline speed recovery, maximum dwell, early shoal tack and a blocked approach |
 | Regional gusts (implemented) | Replay across seeds/revisions/regions, signed UTC, bounded plateaus/ramps and 600 s mean |
-| Recovery (implemented) | 3 hulls × 2 loads × 2 rudder directions, 35–50 s with zero displacement before crossing |
+| Recovery (implemented) | 3 hulls × 2 loads × 2 rudder directions, 21–31 s with zero displacement before crossing |
 | Passage fairness (implemented) | Fixed 3 km rough-water reach, three seeds within ±3% of steady. Greedy gust-aware VMG oracle within 3% on 0° and 120° passages |
 | Wind presentation (implemented) | Gale and sail cue hysteresis, cosmetic/gameplay control and first-visit assist |
 | Wind from 359° transitioning to 1° | Proposed blended wind takes shortest arc or consistent vector transition |

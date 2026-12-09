@@ -26,14 +26,14 @@ function polarAt(array $polar, float $angle): float
     return end($factors);
 }
 
-function replay(array $trial, array $orders, array $hull, float $sea): array
+function replay(array $trial, array $orders, array $hull, float $sea, array $voyage): array
 {
     $dt = 1 / 30;
     $tau = 2 * M_PI;
     $load = $trial['loadFraction'];
     $mass = 1 + $load * $hull['cargoCapacityKg'] / $hull['massEmptyKg'];
     $wind = $trial['windMs'];
-    $gale = min(1, max(0, ($wind - 12) / 10));
+    $gale = smoothWeight(($wind - 12) / 10);
     $polar = $hull['polar'];
     $firstDrive = array_key_first(array_filter($polar['speedFactor']));
     $edge = deg2rad($polar['twaDeg'][$firstDrive - 1]);
@@ -48,18 +48,21 @@ function replay(array $trial, array $orders, array $hull, float $sea): array
             $angle = min($heading, $tau - $heading); // fixed northerly wind
             $drive = polarAt($polar, rad2deg($angle)) * $wind * $power;
             $target = $sea * $efficiency * min($drive, $hull['maxSpeedMs']) / $mass ** 0.22;
-            $response = $target < $speed ? $hull['coastTimeSec'] : $hull['accelTimeSec'];
+            $coast = $hull['coastTimeSec'] * ($order['sails'] === 'furled' ? $voyage['furledCoastFactor'] : 1);
+            $response = $target < $speed ? $coast : $hull['accelTimeSec'];
             $speed += ($target - $speed) * -expm1(-$dt / ($response * (1 + 0.65 * ($mass - 1))));
 
             $recovery = smoothWeight(rad2deg($edge - $angle)) * smoothWeight(1 - $speed / 0.8);
             $authority = min(1, 0.04 + 0.18 * $recovery + $speed / (0.49 * $hull['maxSpeedMs']));
-            $rate = $hull['maxYawRateRadS'] * (1 - $recovery) + $edge / (0.22 * 36) * $recovery;
+            $rate = $hull['maxYawRateRadS'] * (1 - $recovery) + $edge / (0.22 * $voyage['ironsRecoverySec']) * $recovery;
             $desiredYaw = $order['rudder'] * $authority * $rate / (1 + 0.27 * $load);
             $maxChange = $dt * $hull['yawAccelRadS2'] / (1 + 0.32 * $load);
             $yaw += min($maxChange, max(-$maxChange, $desiredYaw - $yaw));
             $heading = fmod($heading + $yaw * $dt + $tau, $tau);
-            $x += sin($heading) * $speed * $dt;
-            $z += cos($heading) * $speed * $dt;
+            $turn = smoothWeight(abs($yaw) * (1 + 0.27 * $load) / $hull['maxYawRateRadS']);
+            $scale = $voyage['groundScale'] + $turn * ($voyage['hardTurnScale'] - $voyage['groundScale']);
+            $x += sin($heading) * $speed * $dt * $scale;
+            $z += cos($heading) * $speed * $dt * $scale;
         }
         $checkpoints[] = compact('x', 'z', 'heading', 'speed', 'yaw');
     }
@@ -67,6 +70,7 @@ function replay(array $trial, array $orders, array $hull, float $sea): array
 }
 
 $request = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ERROR);
+$voyage = data('sailing/voyage.json');
 $weather = data('ocean/weather.json')['passageSpeedFactor'];
 $hulls = [];
 foreach (glob(__DIR__ . '/../../shared/data/ships/*.json') as $path) {
@@ -75,6 +79,6 @@ foreach (glob(__DIR__ . '/../../shared/data/ships/*.json') as $path) {
 }
 $result = [];
 foreach ($request['trials'] as $trial) {
-    $result[] = replay($trial, $request['orders'], $hulls[$trial['hull']], $weather[$trial['seaState']]);
+    $result[] = replay($trial, $request['orders'], $hulls[$trial['hull']], $weather[$trial['seaState']], $voyage);
 }
 echo json_encode($result, JSON_THROW_ON_ERROR), PHP_EOL;

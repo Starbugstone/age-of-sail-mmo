@@ -143,6 +143,40 @@ test('helm: raise sail with the keyboard, gather way and turn to starboard', asy
     .toBeLessThan(fast * 0.9);
 });
 
+test('approach land: an opening full-sail passage reaches Cala Velastra in 60–90 seconds', async ({ page }) => {
+  await openLab(page, { paused: 1, quality: 'low' });
+  await lab(page, 'setHelm', { sails: 'full', rudder: 0 });
+  const result = await page.evaluate(() => {
+    const { control, ship } = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    const cala = control.region().places.find((p) => p.id === 'wild-shore')!;
+    let pose = control.pose();
+    const start = pose;
+    let peak = 0;
+    let warningAt = Infinity;
+    for (let second = 0; second < 100 && !pose.grounded; second++) {
+      const previous = pose;
+      pose = control.step(1);
+      peak = Math.max(peak, Math.hypot(pose.x - previous.x, pose.z - previous.z));
+      if (ship.elevationAhead > -4) warningAt = Math.min(warningAt, pose.simTimeSec);
+    }
+    return {
+      grounded: pose.grounded,
+      elapsed: pose.simTimeSec - start.simTimeSec,
+      peak,
+      fromCala: Math.hypot(pose.x - cala.pos.x, pose.z - cala.pos.z),
+      warningLead: pose.simTimeSec - warningAt,
+    };
+  });
+  console.info('Default passage to Cala Velastra', result);
+  expect(result.grounded).toBe(true);
+  expect(result.fromCala).toBeLessThan(150);
+  expect(result.elapsed).toBeGreaterThanOrEqual(60);
+  expect(result.elapsed).toBeLessThanOrEqual(90);
+  expect(result.peak).toBeGreaterThan(19);
+  expect(result.peak).toBeLessThan(22);
+  expect(result.warningLead).toBeGreaterThanOrEqual(10);
+});
+
 test('approach land: shoal warning, never on land, aground, then sail clear', async ({ page }) => {
   await openLab(page, { paused: 1, zoom: 0.35, hour: 15, quality: 'low' });
   const approach = await approachPose(page, 'wild-shore', 700);
@@ -288,9 +322,9 @@ test.describe('HiDPI chart', () => {
     await page.keyboard.press('KeyM');
     await expect(page.getByRole('dialog', { name: 'Nautical chart' })).toBeHidden();
 
-    // The autopilot steers towards the chart waypoint.
+    // Sample during the approach, while the pilot still holds the waypoint.
     const d0 = Math.hypot(start.x - target.x, start.z - target.z);
-    await lab(page, 'step', 180);
+    await lab(page, 'step', 45);
     s = await labState(page);
     expect(s.ship.autopilot, 'autopilot active').not.toBeNull();
     expect(s.ship.autopilot!.distanceM).toBeLessThan(d0 - 150);
@@ -415,6 +449,7 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
   expect(picked!.z).toBeGreaterThan(start.z + 60);
   expect(await lab(page, 'elevationAt', picked!.x, picked!.z)).toBeLessThan(-(await lab(page, 'region')).draftM);
   const badge = page.getByTestId('world-waypoint');
+  await lab(page, 'nextFrames', 2);
   await expect(badge).toBeVisible();
   await expect(badge).toHaveText(/Waypoint.*nm/);
   const anchor = (await badge.boundingBox())!;
@@ -441,7 +476,8 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
   const rotation = (await needle.getAttribute('transform'))!;
   await lab(page, 'setOrbit', -12);
   await lab(page, 'step', 0);
-  await expect.poll(async () => Math.abs((await badge.boundingBox())!.x - anchor.x)).toBeGreaterThan(40);
+  await lab(page, 'nextFrames', 2);
+  expect(Math.abs((await badge.boundingBox())!.x - anchor.x)).toBeGreaterThan(40);
   await expect(needle).toHaveAttribute('transform', rotation);
   await page.keyboard.press('Escape');
   await expect(badge).toBeHidden();

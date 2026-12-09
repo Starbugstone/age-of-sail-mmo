@@ -68,6 +68,6 @@
   "maxSpeedMs": 6,
   "accelTimeSec": 3.8,
   "coastTimeSec": 8,
-  "maxYawRateRadS": 0.25,
-  "yawAccelRadS2": 0.24
+  "maxYawRateRadS": 0.36,
+  "yawAccelRadS2": 0.42
 }

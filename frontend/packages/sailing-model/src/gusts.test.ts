@@ -111,8 +111,8 @@ describe.each(Object.values(HULLS))('$id wind recovery', (hull) => {
       }
       const seconds = ticks * FIXED_STEP_SEC;
       console.info('recovery', hull.id, loadFraction, rudder, seconds.toFixed(3));
-      expect(seconds).toBeGreaterThanOrEqual(35);
-      expect(seconds).toBeLessThanOrEqual(50);
+      expect(seconds).toBeGreaterThanOrEqual(21);
+      expect(seconds).toBeLessThanOrEqual(31);
     }
   });
 });

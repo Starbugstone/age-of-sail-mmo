@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { headingToVector, type ShipMotionState } from '@aos/contracts';
 import { FIXED_STEP_SEC, HULLS, polarFactor, stepShip } from '@aos/sailing-model';
-import { bestUpwindAngle, closeHauledCourse, polarNoGoHalfAngle, steerToWaypoint, TackPlanner } from './autopilot';
+import {
+  arrivalRadiusM,
+  bestUpwindAngle,
+  closeHauledCourse,
+  polarNoGoHalfAngle,
+  steerToWaypoint,
+  TackPlanner,
+} from './autopilot';
 
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 const origin = { x: 0, z: 0 };
@@ -11,7 +18,7 @@ const wind = { fromRad: 0, speedMs: 8 };
 
 describe('waypoint autopilot', () => {
   it('steers to port from south to east for a reachable waypoint', () => {
-    const cmd = steerToWaypoint(origin, Math.PI, 0, { x: 1000, z: 0 }, wind, angle);
+    const cmd = steerToWaypoint(origin, Math.PI, 0, { x: 1000, z: 0 }, wind, angle, arrivalRadiusM(hull, 0));
     expect(cmd.mustTack).toBe(false);
     expect(cmd.rudder).toBeLessThan(0);
   });
@@ -21,7 +28,7 @@ describe('waypoint autopilot', () => {
     const bearing = rad(45);
     expect(noGo).toBeCloseTo(rad(36));
     expect(polarFactor(hull, bearing)).toBeGreaterThan(0);
-    const cmd = steerToWaypoint(origin, rad(70), 0, headingToVector(bearing), wind, angle);
+    const cmd = steerToWaypoint(origin, rad(70), 0, headingToVector(bearing), wind, angle, arrivalRadiusM(hull, 0));
     expect(cmd.mustTack).toBe(true);
     expect(cmd.courseRad).toBeGreaterThan(bearing);
     expect(polarFactor(hull, cmd.courseRad) * Math.cos(cmd.courseRad)).toBeGreaterThan(
@@ -35,7 +42,7 @@ describe('waypoint autopilot', () => {
   });
 
   it('reports arrival', () => {
-    expect(steerToWaypoint(origin, 0, 0, { x: 10, z: 10 }, wind, angle).arrived).toBe(true);
+    expect(steerToWaypoint(origin, 0, 0, { x: 10, z: 10 }, wind, angle, arrivalRadiusM(hull, 0)).arrived).toBe(true);
   });
 
   describe.each([0, 355])('full sail in wind from %i°', (from) => {

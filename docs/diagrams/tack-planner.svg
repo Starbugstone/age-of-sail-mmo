@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1160" height="940" viewBox="0 0 1160 940" role="img" aria-labelledby="t d">
 <title id="t">Tack planner states</title>
-<desc id="d">States of the TackPlanner in apps/ocean-lab/src/autopilot.ts and how lab.ts uses it. Manual helm until a waypoint is set; Direct steering while the bearing is outside the 56.3 degree close-hauled cone of the brig; On tack inside it, changing tack on the opposite layline after at least 60 s and 80 percent speed recovery or after 900 s; a 60 s hazard hold when the forecast course is unsafe; Arrived within 60 m; Unreachable when the endpoint is unsafe, progress stalls for 1800 s or no escape tack is clear. Irons recovery lives in stepShip and applies in every state.</desc>
+<desc id="d">States of the TackPlanner in apps/ocean-lab/src/autopilot.ts and how lab.ts uses it. Manual helm until a waypoint is set; Direct steering while the bearing is outside the 56.3 degree close-hauled cone of the brig; On tack inside it, changing tack on the opposite layline after at least 14 s and 80 percent speed recovery or after 209 s; a 14 s hazard hold when the forecast course is unsafe; Arrived inside the arrival circle; Unreachable when the endpoint is unsafe, progress stalls for 419 s or no escape tack is clear. Irons recovery lives in stepShip and applies in every state.</desc>
 <defs>
 <style>
 .t{font:bold 22px Georgia,'Times New Roman',serif;fill:#2b2620}
@@ -35,13 +35,13 @@
 <rect x="480" y="100" width="280" height="96" rx="14" class="st"/>
 <text x="496" y="124" class="h">Direct <tspan class="m">tack = 0</tspan></text>
 <text x="496" y="143" class="s">Steer straight at the waypoint bearing.</text>
-<text x="496" y="158" class="s">Rudder = clamp(2.2·Δheading − 9·yaw rate).</text>
+<text x="496" y="158" class="s">Rudder = clamp(2.2·Δheading − 4·yaw rate).</text>
 <text x="496" y="173" class="s">Same bounded yaw as manual steering.</text>
 
 <path d="M290 140H478" class="a"/>
 <text x="384" y="120" class="s halo" text-anchor="middle">set waypoint (click or chart)</text>
 <text x="384" y="160" class="i" text-anchor="middle">inside the region, depth ≥ draft</text>
-<text x="384" y="174" class="i" text-anchor="middle">there, at least 60 m away</text>
+<text x="384" y="174" class="i" text-anchor="middle">there, outside the arrival circle</text>
 
 <!-- S2 On tack -->
 <rect x="360" y="290" width="400" height="160" rx="14" class="st" stroke-width="2.4"/>
@@ -64,10 +64,10 @@
 <path d="M360 340H318V410H358" class="a" stroke-width="2"/>
 <text x="40" y="306" class="h2">Change tack: side = −side, dwell = 0</text>
 <text x="40" y="325" class="s">On the opposite layline (bearing offset</text>
-<text x="40" y="340" class="s">≤ −56.3° on this side) and dwell ≥ 60 s</text>
+<text x="40" y="340" class="s">≤ −56.3° on this side) and dwell ≥ 14 s</text>
 <text x="40" y="355" class="s">and speed ≥ 0.8 × close-hauled target</text>
 <text x="40" y="370" class="s">for this sail plan, load, sea and wind;</text>
-<text x="40" y="389" class="s">or dwell ≥ 900 s while the waypoint is</text>
+<text x="40" y="389" class="s">or dwell ≥ 209 s while the waypoint is</text>
 <text x="40" y="404" class="s">still upwind or on the layline.</text>
 <text x="40" y="423" class="i">Gust ramps never reset the timer.</text>
 
@@ -77,17 +77,17 @@
 <text x="896" y="314" class="h">Hazard hold</text>
 <text x="896" y="334" class="s">Side = first clear escape tack,</text>
 <text x="896" y="349" class="s">the opposite tack tried first.</text>
-<text x="896" y="364" class="s">Dwell = 0; hold 60 s:</text>
+<text x="896" y="364" class="s">Dwell = 0; hold 14 s:</text>
 <text x="896" y="379" class="s">no direct-bearing shortcut.</text>
 <text x="896" y="398" class="s">Tack-change rules still apply.</text>
 <text x="896" y="420" class="i">Still On tack in the code:</text>
-<text x="896" y="434" class="i">avoidUntil = now + 60 s.</text>
+<text x="896" y="434" class="i">avoidUntil = now + 14 s.</text>
 
 <path d="M760 345H878" class="a"/>
 <text x="820" y="337" class="s halo" text-anchor="middle">forecast of the</text>
 <text x="820" y="363" class="s halo" text-anchor="middle">course unsafe</text>
 <path d="M878 410H762" class="a"/>
-<text x="820" y="429" class="s halo" text-anchor="middle">60 s elapsed</text>
+<text x="820" y="429" class="s halo" text-anchor="middle">14 s elapsed</text>
 <path d="M760 150C900 150 1000 190 1000 288" class="a"/>
 <text x="778" y="124" class="s">forecast unsafe</text>
 <text x="778" y="138" class="i">(from Direct: heading side first)</text>
@@ -99,7 +99,7 @@
 <text x="56" y="618" class="s">set; the ship coasts on.</text>
 <text x="56" y="636" class="i">→ Manual helm</text>
 <path d="M440 450C440 520 330 590 292 595" class="a"/>
-<text x="454" y="480" class="s">distance &lt; 60 m</text>
+<text x="454" y="480" class="s">inside arrival circle</text>
 <text x="454" y="494" class="i">from any steering state</text>
 <path d="M40 603H27V150H38" class="a"/>
 
@@ -116,7 +116,7 @@
 <text x="474" y="578" class="s">• the waypoint footprint has less than 0.25 m</text>
 <text x="483" y="593" class="s">under the keel with squat, or lies within half</text>
 <text x="483" y="608" class="s">a hull length of the chart edge;</text>
-<text x="474" y="623" class="s">• no 5 m gain in distance for 1800 s (2 × 900 s);</text>
+<text x="474" y="623" class="s">• no 5 m gain in distance for 419 s (2 × 209 s);</text>
 <text x="474" y="638" class="s">• neither escape tack has a clear forecast.</text>
 
 <!-- manual override -->
@@ -128,11 +128,11 @@
 <rect x="30" y="680" width="560" height="232" class="pane"/>
 <text x="44" y="702" class="h2">Constants and checks (autopilot.ts, lab.ts)</text>
 <text x="44" y="722" class="s">Close-hauled angle per hull: brig 56.3°, coaster 55.0°, trader 61.3°.</text>
-<text x="44" y="738" class="s">MIN_TACK_SEC 60 · MAX_TACK_SEC 900 · ARRIVAL_RADIUS_M 60.</text>
+<text x="44" y="738" class="s">Dwell ≈ 14–209 s. Arrival radius 35–75 m, by hull and speed.</text>
 <text x="44" y="754" class="s">Speed recovery: 0.8 × passageTarget at the close-hauled angle.</text>
 <text x="44" y="770" class="s">Progress: a 5 m gain in distance resets the stall timer.</text>
 <text x="44" y="789" class="s">Forecast (each 1 s check): open-water stepShip run for</text>
-<text x="44" y="805" class="s">12 + 2(1 + 0.27f) ÷ maxYawRate s (brig 39.8 s empty, 47.3 s full),</text>
+<text x="44" y="805" class="s">12 + 2(1 + 0.27f) ÷ maxYawRate s (brig 19.1 s empty, 21.1 s full),</text>
 <text x="44" y="821" class="s">step ≤ half a beam of travel; every pose needs 0.25 m under the</text>
 <text x="44" y="837" class="s">keel after squat and half a hull length inside the chart edge.</text>
 <text x="44" y="856" class="s">Manual input: rudder or sail key, helm button, rudder override,</text>
@@ -145,10 +145,10 @@
 <text x="624" y="722" class="s">Inside the no-go edge (brig 36°) and below 0.8 m/s, the weight</text>
 <text x="624" y="738" class="s">r = smoothstep((edge − TWA) ÷ 1°) × smoothstep(1 − speed ÷ 0.8).</text>
 <text x="624" y="757" class="s">Rudder authority floor = 0.04 + 0.18·r, peaking at 0.22.</text>
-<text x="624" y="773" class="s">Stalled yaw scale blends to edge ÷ (0.22 × 36) rad/s.</text>
+<text x="624" y="773" class="s">Stalled yaw scale blends to edge ÷ (0.22 × 22) rad/s.</text>
 <text x="624" y="789" class="s">Grounded or scraping: r = 0 and the floor is 0.32.</text>
 <text x="624" y="808" class="s">Turning only: the polar is still zero, so no forward drive.</text>
-<text x="624" y="827" class="s">Bears away from rest in 37.2–38.0 s empty, 47.2–48.6 s laden,</text>
+<text x="624" y="827" class="s">Bears away from rest in 22.1–22.5 s empty, 28.0–28.5 s laden,</text>
 <text x="624" y="843" class="s">across all three hulls and both rudder directions.</text>
 <text x="624" y="862" class="s">HUD “In irons” holds for 1° past the edge while bearing away.</text>
 <text x="624" y="894" class="i">Sources: sailing-model/model.ts, wind-trials.json, windCues.ts.</text>

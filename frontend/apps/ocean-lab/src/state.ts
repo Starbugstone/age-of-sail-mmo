@@ -122,7 +122,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       seaState: params.sea ?? 'breeze',
       // Concept art reference: "Wind NW (4 Bft)", late-afternoon light.
       // A westerly puts the coast-facing spawn on a broad reach.
-      wind: { fromRad: wrapAngle(degToRad(params.windFromDeg ?? 260)), speedMs: knotsToMs(params.windKn ?? 13) },
+      wind: { fromRad: wrapAngle(degToRad(params.windFromDeg ?? 244)), speedMs: knotsToMs(params.windKn ?? 13) },
       timeOfDayHours: params.hour ?? 17.5,
     },
     chart: null,

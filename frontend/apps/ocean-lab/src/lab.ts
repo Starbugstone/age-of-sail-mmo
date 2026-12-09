@@ -28,6 +28,7 @@ import { createSeaAudio, type AudioBus, type SoundConditions } from '@aos/audio'
 import { createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
+  VOYAGE_SCALE,
   HULLS,
   LocalShipSimulator,
   apparentWind,
@@ -39,7 +40,7 @@ import {
 } from '@aos/sailing-model';
 import { loadShip } from '@aos/ships';
 import { createWorld } from '@aos/world';
-import { ARRIVAL_RADIUS_M, bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from './autopilot';
+import { arrivalRadiusM, bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from './autopilot';
 import weatherDefaults from '@shared/data/ocean/weather.json';
 import { windCues } from './windCues';
 import { CameraRig } from './cameraRig';
@@ -463,7 +464,7 @@ export async function startLab(
     state.ship.tack = meanWind.speedMs > 0 ? currentTack(state.ship.tack, windAngle, state.windCues.irons) : null;
     state.ship.autopilot = autopilotInfo;
     const bow = hull.lengthM / 2;
-    const ahead = Math.max(80, bow + 15 * motion.speedMs);
+    const ahead = Math.max(80, bow + 15 * motion.speedMs * VOYAGE_SCALE);
     const samples = Math.ceil((ahead - bow) / hull.beamM);
     const dx = Math.sin(motion.headingRad);
     const dz = Math.cos(motion.headingRad);
@@ -597,7 +598,7 @@ export async function startLab(
       const pos = sim.current().pos;
       if (!navigable(p, Math.atan2(p.x - pos.x, p.z - pos.z))) {
         showWaypointNotice('Choose water deep enough for this ship inside the charted waters.');
-      } else if (Math.hypot(p.x - pos.x, p.z - pos.z) < ARRIVAL_RADIUS_M) {
+      } else if (Math.hypot(p.x - pos.x, p.z - pos.z) < arrivalRadiusM(hull, sim.current().speedMs)) {
         showWaypointNotice('Choose a waypoint farther from the ship.');
       } else {
         handle.setWaypoint(p);

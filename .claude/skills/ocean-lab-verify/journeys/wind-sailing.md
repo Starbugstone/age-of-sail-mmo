@@ -2,8 +2,8 @@
 
 **Run:** `$S/run.sh journeys journeys-wind -g 'tacks|recovers|gusts'` (about 3–6 min; stepped),
 then `$S/unit.sh tackPlanner windCues gusts model.test` for the rules the browser run cannot isolate.
-**Source:** `apps/ocean-lab/src/autopilot.ts` (`TackPlanner`, `MIN_TACK_SEC` 60, `MAX_TACK_SEC`
-900), `windCues.ts` (gale, irons, luffing thresholds), `navigationPresentation.ts` (`currentTack`),
+**Source:** `apps/ocean-lab/src/autopilot.ts` (`TackPlanner`, `MIN_TACK_SEC` ≈ 14, `MAX_TACK_SEC`
+≈ 209), `windCues.ts` (gale, irons, luffing thresholds), `navigationPresentation.ts` (`currentTack`),
 `LabHud.vue` (`hud-tack`), `lab.ts` (`visualWind`, gust override),
 `packages/sailing-model/src/gusts.ts` (UTC gust schedule), `model.ts` (irons recovery floor);
 spec: docs/wind-physics.md. Journeys: `frontend/e2e/journeys-wind.spec.ts`; they write
@@ -19,11 +19,11 @@ helm assist steers).
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | `/?paused=1&windFrom=0&windKn=16&heading=56.3&x=0&z=-2850&sails=full&quality=low&gusts=gameplay`; waypoint (0, −2000), 850 m dead upwind, `step(1)`: `hud-tack` "Port tack · Auto-tacking"; then `step(1)` until the waypoint clears (≤ 1800 s) | at least one change of `ship.autopilot.tack`; no `grounded` pose and no `grounding`/`refloat` contact; ends within 60 m (arrival clears the waypoint). `tacks.json` lists the tack times (2026-12-08 @ 782bd5c: one tack at 322 s, arrival at 643 s, 59.9 m off); with a single tack this run cannot show the 60 s dwell, which the unit test below proves |
+| 1 | `/?paused=1&windFrom=0&windKn=16&heading=56.3&x=0&z=-2850&sails=full&quality=low&gusts=gameplay`; waypoint (0, −2000), 850 m dead upwind, `step(1)`: `hud-tack` "Port tack · Auto-tacking"; then `step(1)` until the waypoint clears (≤ 1800 s) | at least one change of `ship.autopilot.tack`; no `grounded` pose and no `grounding`/`refloat` contact; ends within 60 m (arrival clears the waypoint). `tacks.json` lists the tack times (2026-12-08 @ 782bd5c: one tack at 322 s, arrival at 643 s, 59.9 m off); with a single tack this run cannot show the 14 s dwell, which the unit test below proves |
 | 2 | Waypoint (−400, −2000), press `A` on the canvas | the helm key cancels the autopilot: `ship.waypoint` null; `hud-tack` no longer contains "Auto" |
 | 3 | Waypoint (4500, −2000) (inland), `step(1)` | region "Exploration and waypoint" shows "Waypoint unreachable. Sails furled." |
 | 4 | `/?paused=1&windFrom=0&heading=0&sails=full&quality=low&load=1` | `hud-point-of-sail` "In irons" |
-| 5 | Rudder 1; `step(35)`, then half-second steps up to 50 s until the heading passes 36°, then `step(10)` | heading < 36° and speed exactly 0 (no way gained in irons); then 36–37° and still "In irons" (the HUD holds the label 1° past the 36° edge); then > 37° and "Close-hauled" |
+| 5 | Rudder 1; `step(21)`, then half-second steps up to 36 s until the heading passes 36°, then `step(10)` | heading < 36° and speed exactly 0 (no way gained in irons); then 36–37° and still "In irons" (the HUD holds the label 1° past the 36° edge); then > 37° and "Close-hauled" |
 | 6 | For `cosmetic` then `gameplay` × `setGustOverride(0.85)` and `(1.15)`, each from a fresh `/?paused=1&windFrom=0&windKn=16&heading=90&sails=full&quality=low`: `step(25)` | default mode is `cosmetic`; `windReadings.gust` = the factor and `hud-gust` "Lull"/"Gust" in both modes. Cosmetic: player and all four NPC speeds identical for both factors. Gameplay: lull slower and gust faster than cosmetic, at least one NPC slower in the lull |
 | 7 | `setGustMode('cosmetic')`, `setEnvironment({windKn: 24, sea: 'rough'})`, `step(0)` (gust override still 1.15) | `windReadings.trueMs` > 12.5 but "Gale · consider reefing" hidden: in cosmetic mode the cue reads the mean (12.35 m/s) |
 | 8 | `setGustMode('gameplay')`, `step(0)`; then `setGustOverride(0.96)`, then `(0.9)`, each `step(0)` | gale visible; still visible at ×0.96 (11.85 m/s, inside the 11.5–12.5 band); hidden at ×0.9 (11.1 m/s) |
@@ -34,11 +34,11 @@ helm assist steers).
 
 | Vitest case | Proves |
 | --- | --- |
-| `alternates on a long upwind passage without short clear-water tacks` | dwell: no tack before 60 s in clear water |
+| `alternates on a long upwind passage without short clear-water tacks` | dwell: no tack before the minimum dwell in clear water |
 | `tacks before the dwell when its turning footprint approaches a shoal` | hazard override: the footprint forecast tacks early near a shoal |
 | `uses a same-side close-hauled escape when both the direct reach and opposite tack meet shoals` | escape course when both obvious courses are blocked |
 | `reports a deep waypoint unreachable when neither turn has room` | unreachable: neither tack clears |
-| `waits for recovered speed on a layline but bounds an unrecovered tack` | tack waits for 80 % of target speed, forced after 900 s |
+| `waits for recovered speed on a layline but bounds an unrecovered tack` | tack waits for 80 % of target speed, forced at the maximum dwell |
 | `windCues.test.ts` `gale cue` (two cases) | cosmetic mode reads the mean even when the gust or lull crosses both thresholds; gameplay reads the gusted speed with on above 12.5 m/s, off below 11.5 m/s; switching mode re-tests the entry threshold |
 | `windCues.test.ts` `holds the luffing cue through small reversals in sail fill` | luffing on below 0.16 fill, off at 0.28 |
 | `windCues.test.ts` `current tack` (two cases) | the tack holds through the irons sector (1° hysteresis) and within 3° of dead downwind; no tack before the first reading |
