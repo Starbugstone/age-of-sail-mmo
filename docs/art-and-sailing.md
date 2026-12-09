@@ -57,7 +57,7 @@ Use these as high-level design references, not instructions to reproduce distinc
 
 The wind-lines assist takes the idea of animated airborne streaks from *The Legend of Zelda: The Wind Waker*. The mist and parchment palette, broken pigment, tapered brush shapes and curling curves are original procedural artwork for the lab. The renderer uses no imported textures, shapes or animation.
 
-Ribbons follow gently winding paths about 4–25 m above mean sea level. The head traces the path downwind and the tail follows over roughly two to three seconds. About a third of the ribbons end in a rising curl. The ribbon turns towards the eye around its path, so its soft edges stay visible at low camera angles. World-space height gives the trails parallax as the camera orbits, and scene fog fades distant ribbons into the air. The still form keeps the same taper and curves. Gusts increase the speed and density, and the ribbons lengthen and spread at tactical zoom. They fade close to the ship and dim after dark.
+Ribbons follow lightly winding paths at several heights above the waves, from near the water to above the rigging. Each ribbon drifts downwind for roughly three seconds and has feathered tips. A few end in a rising curl. The ribbon edges have a fixed width in metres and a slight crosswind lean. Their depth lets them pass in front of the brig or disappear behind its hull and sails. They narrow under perspective, fade very near the camera and at long range, and take on the scene fog and dusk colours. Reduced motion keeps the ribbons where they are. Gusts speed up the drift and can bring another ribbon into view.
 
 
 ## 2. Ocean visual architecture
