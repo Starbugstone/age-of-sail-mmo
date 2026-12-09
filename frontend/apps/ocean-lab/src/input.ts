@@ -90,7 +90,10 @@ export class HelmKeyboard {
 }
 
 /** A primary click places a waypoint. A drag remains a camera orbit even if it ends near its start. */
-export function bindWaterClick(canvas: HTMLCanvasElement, pick: (x: number, y: number) => void): () => void {
+export function bindWaterClick(
+  canvas: HTMLCanvasElement,
+  pick: (x: number, y: number, append: boolean) => void,
+): () => void {
   const controller = new AbortController();
   const options = { signal: controller.signal };
   let press: { x: number; y: number; id: number } | null = null;
@@ -116,7 +119,7 @@ export function bindWaterClick(canvas: HTMLCanvasElement, pick: (x: number, y: n
       if (press?.id !== event.pointerId) return;
       const bounds = canvas.getBoundingClientRect();
       press = null;
-      pick(event.clientX - bounds.left, event.clientY - bounds.top);
+      pick(event.clientX - bounds.left, event.clientY - bounds.top, event.shiftKey);
     },
     options,
   );

@@ -15,6 +15,13 @@ export interface ChartMarker {
   readonly kind: 'player' | 'ship' | 'waypoint';
 }
 
+export interface ChartRoute {
+  readonly origin: Vec2;
+  readonly stops: readonly Vec2[];
+  readonly currentIndex: number;
+  readonly warningLegs: readonly number[];
+}
+
 export const CHART_COLOURS = {
   sea: '#98B4B0',
   seaDeep: '#6E9296',
@@ -76,7 +83,15 @@ export function drawChart(
   chart: ChartData,
   view: ChartView,
   markers: ReadonlyArray<ChartMarker>,
-  opts: { width: number; height: number; labels: boolean; grid: boolean; route?: ReadonlyArray<Vec2> },
+  opts: {
+    width: number;
+    height: number;
+    labels: boolean;
+    grid: boolean;
+    waypointLine?: readonly Vec2[];
+    route?: ChartRoute;
+    selectedStop?: number;
+  },
 ): void {
   const { width: w, height: h } = opts;
   ctx.save();
@@ -122,19 +137,22 @@ export function drawChart(
   ctx.stroke(shore);
   ctx.restore();
 
-  if (opts.route && opts.route.length > 1) {
-    ctx.setLineDash([6, 5]);
-    ctx.strokeStyle = CHART_COLOURS.route;
-    ctx.lineWidth = 2;
+  const route = opts.route;
+  const points = route ? [route.origin, ...route.stops] : (opts.waypointLine ?? []);
+  ctx.strokeStyle = CHART_COLOURS.route;
+  ctx.lineWidth = 2;
+  for (let i = 1; i < points.length; i++) {
+    const from = worldToCanvas(points[i - 1]!, view, w, h);
+    const to = worldToCanvas(points[i]!, view, w, h);
+    ctx.globalAlpha = route && i - 1 < route.currentIndex ? 0.53 : 1;
+    ctx.setLineDash(!route || route.warningLegs.includes(i - 1) ? [6, 5] : []);
     ctx.beginPath();
-    opts.route.forEach((p, i) => {
-      const c = worldToCanvas(p, view, w, h);
-      if (i === 0) ctx.moveTo(c.x, c.y);
-      else ctx.lineTo(c.x, c.y);
-    });
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
     ctx.stroke();
-    ctx.setLineDash([]);
   }
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
 
   let placeNames: readonly ChartLabel[] = [];
   ctx.textAlign = 'center';
@@ -158,6 +176,31 @@ export function drawChart(
   }
 
   for (const m of markers) drawMarker(ctx, m, view, w, h, placeNames);
+  if (route) {
+    route.stops.forEach((pos, i) => {
+      const c = worldToCanvas(pos, view, w, h);
+      const current = i === route.currentIndex;
+      const selected = i === opts.selectedStop;
+      const radius = w < 220 ? 8 : 10;
+      ctx.fillStyle = current ? '#173E59' : i < route.currentIndex ? '#d9cdae' : '#fbe5af';
+      ctx.strokeStyle = current ? '#fff1cb' : CHART_COLOURS.route;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (selected) {
+        ctx.strokeStyle = '#173E59';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, radius + 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = current ? '#fff1cb' : CHART_COLOURS.ink;
+      ctx.font = `700 ${w < 220 ? 10 : 12}px system-ui, sans-serif`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), c.x, c.y);
+    });
+  }
   ctx.restore();
 }
 

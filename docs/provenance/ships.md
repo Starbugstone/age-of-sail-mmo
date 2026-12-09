@@ -55,3 +55,13 @@ The starboard bower on each hull is original project artwork. `assets/blender/sh
 Each exported rig level carries the iron on one joint. Traffic carries it stowed. For the player, the accepted order records the simulation time and the ring's world position at release. The eye falls from there even if the ship is still moving. The cable runs from the moving hawse to the ring, then towards the fixed seabed point. Weighing samples the shared four-second countdown. An early counter-order starts the lift from the current position. This presentation has no effect on navigation or the authoritative anchor state.
 
 Medium and High draw the tarred hemp cable as one swept tube with nine spans and a shallow catenary. Low omits this draw. The water impact uses up to 32 seeded spray quads, or ten on Low. Ten droplets follow the rising iron. Reduced motion suppresses both water effects. The effects bus carries the recorded chain run, splash and ratchet, credited in [audio provenance](audio.md).
+
+### Scene draw calls at Cala Velastra
+
+Chromium WebGL 2 with SwiftShader, 960 × 540 viewport, brig at (0, −180), heading 0°, orbit 108°, zoom 0.15, calm water and furled sails. The table compares the same stepped clock and camera on main `c8470ef` and the bower build. Entry is 0.7 seconds after release, riding follows a further 120 seconds and rising is 3.2 seconds into the heave. Counts include the visible traffic and the rest of the scene.
+
+| Preset | Stowed, before → after | Entry | Riding | Rising |
+| --- | ---: | ---: | ---: | ---: |
+| Low | 16 → 16 | 16 → 17 | 16 → 16 | 16 → 17 |
+| Medium | 22 → 22 | 22 → 24 | 21 → 22 | 21 → 23 |
+| High | 23 → 23 | 23 → 25 | 22 → 23 | 22 → 24 |

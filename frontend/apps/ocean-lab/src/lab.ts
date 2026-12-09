@@ -48,6 +48,22 @@ import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats
 import { bindWaterClick, HelmKeyboard } from './input';
 import { inspectShipVisual, type LabInspection } from './inspect';
 import { currentTack } from './navigationPresentation';
+import {
+  MAX_ROUTE_STOPS,
+  ROUTE_DEPTH_NOTICE,
+  ROUTE_LIMIT_NOTICE,
+  advanceRoute,
+  pauseRoute,
+  removeRouteStop,
+  resumeRoute,
+  routeCourse,
+  routeDistance,
+  routeWarningLegs,
+  startRoute,
+  type RoutePauseReason,
+  type RouteSnapshot,
+  type VoyageRoute,
+} from './route';
 import { hasHudModal, type LabState } from './state';
 import { createLabWildlife } from './wildlife';
 import { TrafficFleet } from './traffic';
@@ -97,7 +113,12 @@ export interface LabHandle {
   setQuality(q: QualityPreset): void;
   setBuoyancyLayout(layout: BuoyancyLayout): void;
   setWaypoint(p: Vec2 | null): void;
-  pickWaypoint(p: Vec2): void;
+  pickWaypoint(p: Vec2, append?: boolean): void;
+  setRoute(stops: readonly Vec2[] | null): void;
+  route(): RouteSnapshot | null;
+  moveRouteStop(index: number, pos: Vec2): void;
+  removeRouteStop(index: number): void;
+  resumeRoute(): void;
   setSails(sails: SailPlan): void;
   setAnchor(down: boolean): void;
   setHelmRudder(rudder: -1 | 0 | 1): void;
@@ -246,6 +267,13 @@ export async function startLab(
   };
   let planner = new TackPlanner(closeHauledAngleRad);
   let waypoint: Vec2 | null = null;
+  let route: VoyageRoute | null = null;
+  const destination = () => route?.stops[route.currentIndex] ?? waypoint;
+  const routeSnapshot = (): RouteSnapshot | null => {
+    if (!route) return null;
+    const { origin: _origin, ...snapshot } = route;
+    return { ...snapshot, stops: snapshot.stops.map((stop) => ({ ...stop })) };
+  };
   let rudderOverride: number | null = null;
   let autopilotInfo: LabState['ship']['autopilot'] = null;
   let noticeTimeout: number | undefined;
@@ -255,6 +283,38 @@ export async function startLab(
     if (message) {
       noticeTimeout = window.setTimeout(() => (state.ui.waypointNotice = ''), 6000);
     }
+  };
+
+  const resetPlanner = (): void => {
+    planner = new TackPlanner(closeHauledAngleRad);
+    autopilotInfo = state.ship.autopilot = null;
+  };
+  const publishNavigation = (): void => {
+    state.ship.route = route;
+    state.ship.waypoint = destination();
+  };
+  const updateRouteWarnings = (): void => {
+    state.ship.routeWarningLegs = route ? routeWarningLegs(route, hull.beamM / 2, navigable) : [];
+  };
+  const changeRoute = (next: VoyageRoute | null): void => {
+    const target = destination();
+    route = next;
+    waypoint = null;
+    if (target !== destination()) resetPlanner();
+    updateRouteWarnings();
+    publishNavigation();
+    showWaypointNotice('');
+  };
+  const suspendNavigation = (reason: RoutePauseReason): void => {
+    if (route) {
+      if (route.paused && reason === 'Manual helm') return;
+      route = pauseRoute(route, reason);
+    } else {
+      waypoint = null;
+    }
+    resetPlanner();
+    publishNavigation();
+    showWaypointNotice('');
   };
 
   let contactSequence = 0;
@@ -309,7 +369,7 @@ export async function startLab(
     },
     () => !hasHudModal(state.ui),
     (sails) => handle.setSails(sails),
-    () => handle.setWaypoint(null),
+    () => suspendNavigation('Manual helm'),
   );
   if (params.sails) helm.sails = params.sails;
 
@@ -363,14 +423,21 @@ export async function startLab(
         const cond = { hull, wind, seaState: env.seaState, loadFraction: state.loadFraction, world: world.query };
         let rudder = helm.rudder() || rudderOverride || 0;
         autopilotInfo = null;
-        if (waypoint && !rudder && rudderOverride === null) {
-          const cmd = planner.steer({ ...before, sails: helm.sails }, waypoint, cond, tickTime);
-          if (cmd.arrived || cmd.unreachable) {
-            waypoint = null;
-            if (cmd.unreachable) {
-              helm.sails = 'furled';
-              showWaypointNotice('Waypoint unreachable. Sails furled.');
+        const target = destination();
+        if (target && !route?.paused && !rudder && rudderOverride === null) {
+          const cmd = planner.steer({ ...before, sails: helm.sails }, target, cond, tickTime);
+          if (cmd.arrived) {
+            if (route) {
+              route = advanceRoute(route);
+              if (!route) updateRouteWarnings();
             }
+            waypoint = null;
+            resetPlanner();
+            publishNavigation();
+          } else if (cmd.unreachable) {
+            suspendNavigation('Waypoint unreachable');
+            helm.sails = 'furled';
+            if (!route) showWaypointNotice('Waypoint unreachable. Sails furled.');
           } else {
             rudder = cmd.rudder;
             autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack, tack: cmd.tack };
@@ -487,7 +554,6 @@ export async function startLab(
     state.ship.scraping = !!motion.scraping;
     state.ship.clearanceM = motion.clearanceM ?? null;
     state.lastContact = lastContact;
-    state.ship.waypoint = waypoint;
     state.ship.tack = meanWind.speedMs > 0 ? currentTack(state.ship.tack, windAngle, state.windCues.irons) : null;
     state.ship.autopilot = autopilotInfo;
     const bow = hull.lengthM / 2;
@@ -506,7 +572,7 @@ export async function startLab(
     state.session = f.session;
     state.sim.timeSec = timeSec;
     state.traffic = traffic.info();
-    worldWaypoint.update(motion.pos, state.ui.hudVisible ? waypoint : null, timeSec, world.chart.places);
+    worldWaypoint.update(motion.pos, state.ui.hudVisible ? destination() : null, timeSec, world.chart.places);
     updateAudio(motion);
   };
 
@@ -569,7 +635,7 @@ export async function startLab(
   };
   window.addEventListener('resize', onResize);
 
-  const unbindWaterClick = bindWaterClick(canvas, (x, y) => {
+  const unbindWaterClick = bindWaterClick(canvas, (x, y, append) => {
     if (!state.ui.hudVisible || hasHudModal(state.ui)) return;
     const target = pickMeanSeaLevel(
       scene,
@@ -580,7 +646,7 @@ export async function startLab(
       (mesh) => mesh.isDescendantOf(ship.root) || traffic.ownsMesh(mesh),
     );
     if (target === 'obstructed') showWaypointNotice('Choose open water clear of land and ships.');
-    else if (target) handle.pickWaypoint(target);
+    else if (target) handle.pickWaypoint(target, append);
     else showWaypointNotice('Choose open water below the horizon.');
   });
 
@@ -620,24 +686,70 @@ export async function startLab(
         showWaypointNotice('Weigh anchor before setting a waypoint.');
         return;
       }
-      planner = new TackPlanner(closeHauledAngleRad);
-      autopilotInfo = state.ship.autopilot = null;
+      route = null;
       waypoint = p;
-      state.ship.waypoint = p;
+      resetPlanner();
+      updateRouteWarnings();
+      publishNavigation();
       showWaypointNotice('');
     },
-    pickWaypoint(p) {
-      const pos = sim.current().pos;
-      if (!navigable(p, Math.atan2(p.x - pos.x, p.z - pos.z))) {
-        showWaypointNotice('Choose water deep enough for this ship inside the charted waters.');
-      } else if (Math.hypot(p.x - pos.x, p.z - pos.z) < arrivalRadiusM(hull, sim.current().speedMs)) {
+    pickWaypoint(p, append = false) {
+      const current = sim.current();
+      const last = append ? (route?.stops.at(-1) ?? waypoint) : null;
+      const from = last ?? current.pos;
+      if (append && route?.stops.length === MAX_ROUTE_STOPS) {
+        showWaypointNotice(ROUTE_LIMIT_NOTICE);
+      } else if (!navigable(p, routeCourse(from, p))) {
+        showWaypointNotice(ROUTE_DEPTH_NOTICE);
+      } else if (!last && routeDistance(from, p) < arrivalRadiusM(hull, current.speedMs)) {
         showWaypointNotice('Choose a waypoint farther from the ship.');
-      } else {
+      } else if (!append) {
         handle.setWaypoint(p);
+      } else {
+        const next = route
+          ? { ...route, stops: [...route.stops, p] }
+          : startRoute(current.pos, waypoint ? [waypoint, p] : [p]);
+        changeRoute(current.anchor ? pauseRoute(next, 'Anchor dropped') : next);
       }
+    },
+    setRoute(stops) {
+      if (!stops) {
+        handle.setWaypoint(null);
+        return;
+      }
+      const current = sim.current();
+      const next = startRoute(current.pos, stops);
+      if (stops.some((stop, i) => !navigable(stop, routeCourse(stops[i - 1] ?? next.origin, stop)))) {
+        throw new RangeError(ROUTE_DEPTH_NOTICE);
+      }
+      changeRoute(current.anchor ? pauseRoute(next, 'Anchor dropped') : next);
+    },
+    route: routeSnapshot,
+    moveRouteStop(index, pos) {
+      if (!route || !route.stops[index]) return;
+      const from = route.stops[index - 1] ?? route.origin;
+      const next = route.stops[index + 1];
+      if (!navigable(pos, routeCourse(from, pos)) || (next && !navigable(next, routeCourse(pos, next)))) {
+        showWaypointNotice(ROUTE_DEPTH_NOTICE);
+        return;
+      }
+      changeRoute({ ...route, stops: route.stops.map((stop, i) => (index === i ? pos : stop)) });
+    },
+    removeRouteStop(index) {
+      if (!route) {
+        if (index === 0) handle.setWaypoint(null);
+        return;
+      }
+      if (route.stops[index]) changeRoute(removeRouteStop(route, index));
+    },
+    resumeRoute() {
+      if (!route?.paused || sim.authoritative().anchor || helm.rudder() || rudderOverride !== null) return;
+      resetPlanner();
+      changeRoute(resumeRoute(route));
     },
     setLoad(f) {
       state.loadFraction = clamp(f, 0, 1);
+      updateRouteWarnings();
     },
     setWindAssist(on) {
       state.windAssist = on ? (state.reducedMotion ? 'static' : 'animated') : 'off';
@@ -662,9 +774,7 @@ export async function startLab(
       helm.sails = 'reefed';
       state.ship.tack = null;
       resetShipVisuals();
-      waypoint = null;
-      autopilotInfo = null;
-      showWaypointNotice('');
+      handle.setWaypoint(null);
       rig.snap();
       refreshHud();
     },
@@ -728,24 +838,24 @@ export async function startLab(
       const anchor = order.state.anchor;
       bower.order(current.anchor, anchor, timeSec, world.query.elevationAt(anchor.point.x, anchor.point.z));
       updateBower();
-      handle.setWaypoint(null);
-      showWaypointNotice('');
+      if (down) suspendNavigation('Anchor dropped');
+      else showWaypointNotice('');
       helm.sails = 'furled';
       rudderOverride = null;
       refreshHud();
     },
     setSails(sails) {
       if (sim.authoritative().anchor) return;
-      if (waypoint) handle.setWaypoint(null);
+      if (destination()) suspendNavigation('Manual helm');
       helm.sails = sails;
       state.ship.sails = sails;
     },
     setHelmRudder(rudder) {
-      if (rudder && waypoint) handle.setWaypoint(null);
+      if (rudder && destination()) suspendNavigation('Manual helm');
       helm.buttonRudder = rudder;
     },
     setRudderOverride(rudder) {
-      if (rudder !== null && waypoint) handle.setWaypoint(null);
+      if (rudder !== null && destination()) suspendNavigation('Manual helm');
       rudderOverride = rudder === null ? null : clamp(rudder, -1, 1);
     },
     setPaused(on) {
@@ -815,6 +925,7 @@ export async function startLab(
           ...inspectShipVisual(ship.root),
           anchorVisual: bowerState,
           anchor: sim.authoritative().anchor?.phase ?? null,
+          route: routeSnapshot(),
           heaveM: lastPose?.heaveM ?? 0,
           pitchDeg: ((lastPose?.pitchRad ?? 0) * 180) / Math.PI,
           rollDeg: ((lastPose?.rollRad ?? 0) * 180) / Math.PI,

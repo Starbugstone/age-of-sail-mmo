@@ -564,8 +564,11 @@ test('waypoints: the camera ray rejects a ship and Sorella Grigia in front of wa
     const perspectiveY = (dx * cos + dy * sin) / ((dx * sin - dy * cos) * Math.tan(0.4));
     return (box.height * (1 - perspectiveY)) / 2;
   };
-  const pick = (east: number, height: number) =>
-    canvas.click({ position: { x: box.width / 2, y: screenY(east, height) } });
+  const pick = (east: number, height: number, append = false) =>
+    canvas.click({
+      position: { x: box.width / 2, y: screenY(east, height) },
+      modifiers: append ? ['Shift'] : [],
+    });
   const notice = page
     .getByRole('region', { name: 'Exploration and waypoint' })
     .getByRole('status')
@@ -593,6 +596,15 @@ test('waypoints: the camera ray rejects a ship and Sorella Grigia in front of wa
   await expect(notice).toBeVisible();
   expect((await labState(page)).ship.waypoint).toEqual(water);
   await expect(notice).toBeHidden({ timeout: 8000 });
+
+  await pick(1880, 0, true);
+  const route = (await lab(page, 'route'))!;
+  expect(route.stops).toHaveLength(2);
+  expect(route.stops[0]).toEqual(water);
+  expect(route.stops[1]!.x).toBeGreaterThan(1865);
+  expect(route.stops[1]!.x).toBeLessThan(1895);
+  await pick(1950, 0);
+  expect(await lab(page, 'route')).toBeNull();
 });
 
 test('chart: pan by dragging, zoom by button and set waypoints by keyboard', async ({ page }) => {

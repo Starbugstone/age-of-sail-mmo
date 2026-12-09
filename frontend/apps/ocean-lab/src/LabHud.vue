@@ -2,13 +2,14 @@
 import { computed, ref, watch, watchPostEffect } from 'vue';
 import { soundCredits, type AudioBus } from '@aos/audio';
 import { msToKnots, vectorToHeading, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
-import { bearingLabel, ChartCanvas, CompassRose, type ChartMarker } from '@aos/ui';
+import { bearingLabel, ChartCanvas, CompassRose, type ChartMarker, type ChartRoute } from '@aos/ui';
 import { closeHauledCourse, shouldTack } from './autopilot';
 import ChartPanel from './ChartPanel.vue';
 import HelmControls from './HelmControls.vue';
 import { isFormControl } from './input';
 import type { LabHandle } from './lab';
 import { nauticalDistance, waypointTitle } from './navigationPresentation';
+import { remainingRouteDistance } from './route';
 import { buildProfile } from './profile';
 import type { LabState } from './state';
 
@@ -50,7 +51,7 @@ const trafficMarkers = computed<ChartMarker[]>(() =>
 const markers = computed<ChartMarker[]>(() => [
   ...trafficMarkers.value,
   { pos: s.ship.pos, headingRad: s.ship.headingRad, kind: 'player' },
-  ...(waypoint.value
+  ...(waypoint.value && !s.ship.route
     ? [
         {
           pos: waypoint.value.pos,
@@ -61,7 +62,12 @@ const markers = computed<ChartMarker[]>(() => [
       ]
     : []),
 ]);
-const route = computed(() => (waypoint.value ? [s.ship.pos, waypoint.value.pos] : undefined));
+const route = computed<ChartRoute | undefined>(() => {
+  const plan = s.ship.route;
+  return plan ? { ...plan, warningLegs: s.ship.routeWarningLegs } : undefined;
+});
+const waypointLine = computed(() => (waypoint.value && !route.value ? [s.ship.pos, waypoint.value.pos] : undefined));
+const remaining = computed(() => s.ship.route && nauticalDistance(remainingRouteDistance(s.ship.route, s.ship.pos)));
 const minimapSpanM = ref(3200);
 const minimapView = computed(() => ({ center: s.ship.pos, spanM: minimapSpanM.value, rotationRad: 0 }));
 const warning = computed(() => {
@@ -96,7 +102,7 @@ function onHelpCancel(event: Event): void {
   else s.ui.helpOpen = false;
 }
 
-const pick = (p: Vec2): void => props.lab()?.pickWaypoint(p);
+const pick = (p: Vec2, append: boolean): void => props.lab()?.pickWaypoint(p, append);
 const setSea = (e: Event): void =>
   props.lab()?.setEnvironment({ seaState: (e.target as HTMLSelectElement).value as SeaStateId });
 const setQuality = (e: Event): void => props.lab()?.setQuality((e.target as HTMLSelectElement).value as QualityPreset);
@@ -182,14 +188,32 @@ const resetStats = (): void => {
       <div class="top-hud">
         <section class="panel tracker" aria-label="Exploration and waypoint">
           <h1>Explore the coastline</h1>
-          <div v-if="waypoint" class="waypoint-line">
+          <template v-if="s.ship.route && waypoint">
+            <p data-testid="hud-route-stop">
+              <strong>Stop {{ s.ship.route.currentIndex + 1 }} of {{ s.ship.route.stops.length }}</strong>
+              · {{ waypoint.distance }}
+            </p>
+            <p data-testid="hud-route-remaining">{{ remaining }} remaining · {{ bearingLabel(waypoint.bearingRad) }}</p>
+            <template v-if="s.ship.route.paused">
+              <p class="tack" role="status">Route paused · {{ s.ship.route.pauseReason }}</p>
+              <button
+                type="button"
+                class="resume-route"
+                :disabled="s.ship.anchor !== null"
+                @click="lab()?.resumeRoute()"
+              >
+                Resume route
+              </button>
+            </template>
+          </template>
+          <div v-else-if="waypoint" class="waypoint-line">
             <div>
               <strong>{{ waypoint.name }}</strong>
               <div data-testid="hud-waypoint">{{ waypoint.distance }} · {{ bearingLabel(waypoint.bearingRad) }}</div>
             </div>
             <button type="button" aria-label="Clear waypoint" @click="lab()?.setWaypoint(null)">×</button>
           </div>
-          <p v-else-if="s.ship.anchor" role="status" data-testid="hud-anchor">
+          <p v-if="s.ship.anchor" role="status" data-testid="hud-anchor">
             {{
               s.ship.anchor === 'weighing'
                 ? 'Weighing anchor'
@@ -198,10 +222,14 @@ const resetStats = (): void => {
                   : 'Anchored'
             }}
           </p>
-          <p v-else>Mark a waypoint on the water or chart.</p>
+          <p v-else-if="!waypoint">Mark a waypoint on the water or chart.</p>
           <p class="sailing-status" data-testid="hud-tack" role="status">{{ sailingStatus }}</p>
           <p class="tack" role="status">
-            {{ tackCourses ? `Waypoint upwind. Tack between ${tackCourses.port} and ${tackCourses.starboard}.` : '' }}
+            {{
+              tackCourses && !s.ship.route?.paused
+                ? `Waypoint upwind. Tack between ${tackCourses.port} and ${tackCourses.starboard}.`
+                : ''
+            }}
           </p>
           <p class="tack" role="status">{{ s.ui.waypointNotice }}</p>
           <p class="warning" role="status">{{ warning }}</p>
@@ -261,8 +289,9 @@ const resetStats = (): void => {
               :view="minimapView"
               :markers="markers"
               :route="route"
+              :waypoint-line="waypointLine"
               :labels="false"
-              label="North-up minimap. Arrow keys move the target. Enter marks a waypoint."
+              label="North-up minimap. Arrow keys move the target. Enter marks a waypoint. Shift Enter adds a stop."
               @pick="pick"
             />
             <span class="minimap-north" aria-hidden="true">N</span>
@@ -294,9 +323,13 @@ const resetStats = (): void => {
         :chart="s.chart"
         :markers="markers"
         :route="route"
+        :waypoint-line="waypointLine"
         :ship-position="s.ship.pos"
         :notice="s.ui.waypointNotice"
         @pick="pick"
+        @clear="lab()?.setWaypoint(null)"
+        @remove-stop="lab()?.removeRouteStop($event)"
+        @move-stop="(index, pos) => lab()?.moveRouteStop(index, pos)"
       />
 
       <dialog
@@ -324,7 +357,11 @@ const resetStats = (): void => {
           <dt>Wheel · drag sea</dt>
           <dd>Zoom camera · orbit ship</dd>
           <dt>Click sea or maps</dt>
-          <dd>Mark a waypoint. Focus a map and use arrow keys and Enter to mark one by keyboard.</dd>
+          <dd>
+            Mark a waypoint. Hold Shift while clicking or pressing Enter to add a stop. The chart also has Add stop.
+          </dd>
+          <dt>Resume route</dt>
+          <dd>Steer, trim sail or anchor to pause a planned route. Resume from the navigation tracker.</dd>
         </dl>
         <p>
           North stays at the top as the camera orbits. The pale needle is your heading, the blue arrow shows wind flow
@@ -618,6 +655,10 @@ const resetStats = (): void => {
 .waypoint-line button {
   min-width: max(36px, 2em);
   min-height: max(36px, 2em);
+}
+.resume-route {
+  margin-top: 0.35em;
+  min-height: 36px;
 }
 .sailing-status {
   font-weight: 650;
