@@ -8,7 +8,7 @@ Sound follows the game-audio rules of the `media-tooling` skill: only CC0 or CC-
 - [`tools/audio/prepare-sailing-audio.mjs`](../../tools/audio/prepare-sailing-audio.mjs) rebuilds the files into `frontend/apps/ocean-lab/public/assets/audio/`:
   `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each Freesound HQ preview, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
 - `frontend/apps/ocean-lab/src/audioAssets.test.ts` fails if a file is missing, unlisted, not credited here, or the set exceeds 4 MB. The `sound` journey (`e2e/journeys.spec.ts`) decodes every file in Chromium and opens the credits dialog.
-- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 2.79 MiB for 31 files; loops are 96 kbps stereo (sea, bow wash, surf) or 64 kbps mono (wind and windlass), one-shots 64 kbps mono.
+- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 2.80 MiB for 32 files; loops are 96 kbps stereo (sea, bow wash, surf) or 64 kbps mono (wind and windlass), one-shots 64 kbps mono.
 
 ## Sources
 
@@ -16,6 +16,7 @@ The sailing ambience sources below are Freesound recordings released under [Crea
 
 | Source | Author | Page | Licence | Used for |
 | --- | --- | --- | --- | --- |
+| rowing boat from inside.wav | Fenodyrie | https://freesound.org/people/Fenodyrie/sounds/588307/ | CC0 1.0, confirmed 2026-12-09 | `oar-stroke.mp3` |
 | Sailboat, mic at the side of the boat | borralbi | https://freesound.org/people/borralbi/sounds/371169/ | CC0 1.0 | `sea-calm.mp3` |
 | StormAtSea.mp3 | KevinT1001 | https://freesound.org/people/KevinT1001/sounds/170829/ | CC0 1.0 | `sea-rough.mp3` |
 | R03-03-Cold Wind on Ship.wav | craigsmith | https://freesound.org/people/craigsmith/sounds/481139/ | CC0 1.0 | `wind-light.mp3` |
@@ -55,6 +56,7 @@ All in `frontend/apps/ocean-lab/public/assets/audio/`. Integrated loudness and d
 | `wind-strong.mp3` | wind-strong | Storm wind whistling through harbour boat masts.wav (dangale) | 6–48 s of the source; whistling rigging with one gust; rumble trimmed; normalised to -26 LUFS; 4 s seam cross-fade for looping; mono 64 kbps MP3 | 38.00 s | -29.3 LUFS |
 | `bow-wash.mp3` | bow-wash | Sailing boat, bow wave (close perspective) (Pfannkuchn) | 5–37 s of the source; steady bow wave; rumble trimmed; normalised to -27 LUFS; 2 s seam cross-fade for looping; stereo 96 kbps MP3 | 30.00 s | -26.9 LUFS |
 | `surf.mp3` | surf | Ocean waves crushing on the chilean shore. (felix.blume) | 22–60.6 s of the source; waves breaking on rocks, cut between two quiet troughs; normalised to -25 LUFS; 3 s seam cross-fade for looping; stereo 96 kbps MP3 | 35.60 s | -25.1 LUFS |
+| `oar-stroke.mp3` | oars | rowing boat from inside.wav (Fenodyrie) | 9.34–10.50 s, 85–6900 Hz, mono 64 kbps, 35 ms entry and 150 ms release | 1.16 s | -29.7 LUFS |
 | `creak-1.mp3` | creak | Wood Creaking.wav (laft2k) | 3.1–4.8 s of the source; single creak, band-limited; normalised to -24 LUFS; fades 0.02/0.3 s; mono 64 kbps MP3 | 1.70 s | -24.4 LUFS |
 | `creak-2.mp3` | creak | Wood Creaking.wav (laft2k) | 16.3–18.3 s of the source; single creak, band-limited; normalised to -24 LUFS; fades 0.02/0.3 s; mono 64 kbps MP3 | 2.00 s | -24.5 LUFS |
 | `creak-3.mp3` | creak | Wood Creaking.wav (laft2k) | 31.3–33.3 s of the source; single creak, band-limited; normalised to -24 LUFS; fades 0.02/0.3 s; mono 64 kbps MP3 | 2.00 s | -24.5 LUFS |

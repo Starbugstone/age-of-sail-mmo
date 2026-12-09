@@ -77,8 +77,8 @@ function layOut(port: Settlement, field: WorldQuery) {
     ] as const)
       add('nets', side, inland, Math.max(0.5, ground(side, inland)), 12, 1, 1, 0);
   }
-  // Leave a full turning circle at the chart mark. The cross-berth lies 13 m inland of it.
-  const head = -Math.hypot(port.harbour.x - port.quay.x, port.harbour.z - port.quay.z) + 21;
+  // The moored centre is 5.3 m off the jetty face (2.7 m from its centreline).
+  const head = -Math.hypot(port.berth.x - port.quay.x, port.berth.z - port.quay.z) + 8;
   const deck = 1.65;
   const stoneEnd = -21;
   const stoneStart = fishing ? 25 : 16;
@@ -150,4 +150,25 @@ export function harbourObstruction(layouts: readonly HarbourLayout[], x: number,
       if (Math.abs(side - o.side) <= o.width / 2 && Math.abs(inland - o.inland) <= o.length / 2) return 1.65;
   }
   return -Infinity;
+}
+
+/** Exact horizontal distance to the nearest solid landing rectangle, zero inside it. */
+export function distanceToLanding(layouts: readonly HarbourLayout[], x: number, z: number): number {
+  let nearest = Infinity;
+  for (const { port, dx, dz, obstacles } of layouts) {
+    const east = x - port.quay.x,
+      north = z - port.quay.z;
+    const side = east * dz - north * dx,
+      inland = east * dx + north * dz;
+    for (const box of obstacles) {
+      nearest = Math.min(
+        nearest,
+        Math.hypot(
+          Math.max(0, Math.abs(side - box.side) - box.width / 2),
+          Math.max(0, Math.abs(inland - box.inland) - box.length / 2),
+        ),
+      );
+    }
+  }
+  return nearest;
 }

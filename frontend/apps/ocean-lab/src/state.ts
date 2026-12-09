@@ -50,6 +50,7 @@ export interface LabState {
     heaveM: number;
     speedMs: number;
     sails: SailPlan;
+    rowing: boolean;
     anchor: ShipAnchor['phase'] | null;
     grounded: boolean;
     clearanceM: number | null;
@@ -145,6 +146,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       heaveM: 0,
       speedMs: 0,
       sails: 'reefed',
+      rowing: false,
       anchor: null,
       grounded: false,
       clearanceM: null,

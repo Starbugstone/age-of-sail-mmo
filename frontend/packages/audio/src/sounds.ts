@@ -11,7 +11,8 @@
 export type LoopKind = 'sea-calm' | 'sea-rough' | 'wind-light' | 'wind-strong' | 'bow-wash' | 'surf';
 export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder';
 export type AnchorSound = 'anchor-run' | 'anchor-splash' | 'windlass';
-export type SoundKind = LoopKind | OneShotKind | AnchorSound;
+export type DeckSound = AnchorSound | 'oar-stroke';
+export type SoundKind = LoopKind | OneShotKind | DeckSound;
 
 export const LOOP_KINDS: readonly LoopKind[] = [
   'sea-calm',
@@ -62,6 +63,14 @@ const CC0 = { licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publi
 const BY = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/' } as const;
 
 export const SOUND_SOURCES = {
+  'fs-588307': {
+    title: 'rowing boat from inside.wav',
+    author: 'Fenodyrie',
+    page: 'https://freesound.org/people/Fenodyrie/sounds/588307/',
+    download: 'https://cdn.freesound.org/previews/588/588307_6371307-hq.mp3',
+    sha256: 'c1577a4ba82daed7e1756ef382b4e90ba4cbfc4f0958a5cd860b25c2b003400b',
+    ...CC0,
+  },
   'fs-61688': {
     title: 'Anchor Chain 2.wav',
     author: 'Benboncan',
@@ -228,7 +237,7 @@ const loop = (
 
 const shot = (
   file: string,
-  kind: OneShotKind | 'anchor-run' | 'anchor-splash',
+  kind: OneShotKind | Exclude<DeckSound, 'windlass'>,
   source: SoundSourceId,
   trim: { start: number; duration: number } | undefined,
   filter: string,
@@ -254,6 +263,16 @@ const GULL = 'highpass=f=400,lowpass=f=9000';
 const THUNDER = 'highpass=f=30,lowpass=f=5000';
 
 export const SAILING_SOUNDS: readonly SoundFile[] = [
+  shot(
+    'oar-stroke.mp3',
+    'oar-stroke',
+    'fs-588307',
+    { start: 9.34, duration: 1.16 },
+    'highpass=f=85,lowpass=f=6900',
+    -25,
+    { in: 0.035, out: 0.15 },
+    'one blade entry and pull at the rowlock',
+  ),
   shot(
     'anchor-run.mp3',
     'anchor-run',

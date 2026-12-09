@@ -49,6 +49,7 @@ export function writeCrewPose(
   phase: number,
   rudder: number,
   calm: boolean,
+  grip?: { reach: number; lift: number },
 ): void {
   const rhythm = time * (activity === 'hauling' ? 3.4 : activity === 'capstan' ? 2.8 : 1.15) + phase;
   const stroke = calm ? 0 : Math.sin(rhythm);
@@ -58,6 +59,12 @@ export function writeCrewPose(
     lean = 0.019 * stroke,
     turn = 0.24 * stroke;
   switch (activity) {
+    case 'rowing':
+      reach = grip?.reach ?? 0;
+      height = grip?.lift ?? 0;
+      lean = reach * 0.12;
+      turn = 0;
+      break;
     case 'helm':
       turn = -0.74 * rudder;
       lean *= 0.3;

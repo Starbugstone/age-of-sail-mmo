@@ -38,7 +38,7 @@ import {
   shallowest,
   windHeel,
 } from '@aos/sailing-model';
-import { createBower, haulingOrder, loadShip, turnHelm, type BowerState } from '@aos/ships';
+import { createBower, haulingOrder, loadShip, strokePeriodSec, turnHelm, type BowerState } from '@aos/ships';
 import { createWorld } from '@aos/world';
 import { arrivalRadiusM, bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from './autopilot';
 import weatherDefaults from '@shared/data/ocean/weather.json';
@@ -132,6 +132,7 @@ export interface LabHandle {
   removeRouteStop(index: number): void;
   resumeRoute(): void;
   setSails(sails: SailPlan): void;
+  setRowing(on: boolean): void;
   setAnchor(down: boolean): void;
   setHelmRudder(rudder: -1 | 0 | 1): void;
   /** A manual load fraction for tests and diagnostics; null follows the cargo in the lab hold again. */
@@ -210,7 +211,7 @@ export async function startLab(
   if (world.shore) ocean.setShore(world.shore);
   else ocean.setFallbackShore(world.query);
   const hullId = params.hull ?? 'hero-merchant';
-  const ship = await loadShip(scene, { id: hullId, quality: state.quality, assetBaseUrl });
+  const ship = await loadShip(scene, { id: hullId, quality: state.quality, assetBaseUrl, sweepWater: ocean.sampler });
   const bower = createBower(ship, ocean.sampler);
   const anchorSpray = createAnchorSpray(scene);
   let bowerState: BowerState = 'stowed';
@@ -391,6 +392,7 @@ export async function startLab(
         if (!state.ui.hudVisible || hasHudModal(state.ui)) return;
         state.ui.diagnosticsOpen = !state.ui.diagnosticsOpen;
       }
+      if (action === 'row') handle.setRowing(!sim.authoritative().rowing);
       if (action === 'anchor') handle.setAnchor(!sim.authoritative().anchor);
       if (action === 'reset') handle.resetShip();
       if (action === 'escape') handle.setWaypoint(null);
@@ -446,6 +448,16 @@ export async function startLab(
     }
     state.trade = trade.snapshot();
   };
+  function takeBerth(id: string) {
+    const port = trade.data.settlement(id)!;
+    sim.moor(id, port.berth);
+    helm.sails = 'furled';
+    rudderOverride = null;
+    handle.setWaypoint(null);
+    resetShipVisuals();
+    rig.snap();
+    refreshHud();
+  }
   const tradeAction = <R>(result: R): R => {
     publishTrade();
     return result;
@@ -605,6 +617,7 @@ export async function startLab(
     state.ship.pos = motion.pos;
     state.ship.headingRad = motion.headingRad;
     state.ship.speedMs = motion.speedMs;
+    state.ship.rowing = !!motion.rowing;
     state.ship.anchor = motion.anchor?.phase ?? null;
     state.ship.sails = helm.sails; // commanded plan: shows immediately, even while paused
     state.ship.heaveM = ship.root.position.y;
@@ -658,6 +671,7 @@ export async function startLab(
     };
     const anchor = sim.authoritative().anchor;
     ship.updateRig(ctx, {
+      rowing: motion.rowing,
       rudder: visualRudder,
       haulUntilSec,
       weighRemainingSec: anchor?.phase === 'weighing' ? anchor.weighRemainingSec : undefined,
@@ -669,6 +683,7 @@ export async function startLab(
       speedMs: motion.speedMs,
       lightsOn: environment.isDark,
     });
+    audio.setOarSound(motion.rowing && !state.sim.paused ? timeSec % strokePeriodSec(state.reducedMotion) : null);
     updateBower();
     traffic.update(ctx, wind, environment.isDark, sim.interpolation);
     environment.update(ctx);
@@ -819,8 +834,16 @@ export async function startLab(
       state.loadFraction = clamp(f, 0, 1);
       updateRouteWarnings();
     },
-    dock: (settlementId) => tradeAction(trade.dock(settlementId)),
-    undock: () => tradeAction(trade.undock()),
+    dock(settlementId) {
+      const result = trade.dock(settlementId);
+      if (result.ok) takeBerth(result.receipt.settlementId);
+      return tradeAction(result);
+    },
+    undock() {
+      const result = trade.undock();
+      if (result.ok) sim.castOff();
+      return tradeAction(result);
+    },
     quote: (req) => trade.quote(req),
     trade: (req) => tradeAction(trade.trade(req)),
     castNets: () => tradeAction(trade.cast()),
@@ -829,6 +852,7 @@ export async function startLab(
     tradeData: trade.data,
     resetTradeSave() {
       trade.resetSave();
+      sim.castOff();
       publishTrade();
     },
     setWindAssist(on) {
@@ -850,6 +874,7 @@ export async function startLab(
       rig.zoom = clamp(z, 0, 1);
     },
     resetShip() {
+      if (sim.authoritative().mooredAt) trade.undock();
       sim.reset(spawnState());
       helm.sails = 'reefed';
       state.ship.tack = null;
@@ -894,6 +919,7 @@ export async function startLab(
       if (!navigable(p.pos, p.headingRad)) {
         throw new RangeError(`(${p.pos.x}, ${p.pos.z}) is outside the region or not navigable water`);
       }
+      if (sim.authoritative().mooredAt) trade.undock();
       sim.reset({
         pos: p.pos,
         headingRad: p.headingRad,
@@ -907,9 +933,23 @@ export async function startLab(
       rig.snap();
       refreshHud();
     },
+    setRowing(on) {
+      if (on && (state.trade?.docked || sim.authoritative().anchor)) return;
+      if (on && destination()) suspendNavigation('Manual helm');
+      sim.setRowing(on);
+      refreshHud();
+    },
     setAnchor(down) {
       const current = sim.authoritative();
       const order = sim.setAnchor(down, hull, world.query);
+      if (current.mooredAt) {
+        showWaypointNotice('Moored alongside. Undock before dropping anchor.');
+        return;
+      }
+      if (order.refusedSwing) {
+        showWaypointNotice('Too close to the pier to swing at anchor. Use the charted anchorage.');
+        return;
+      }
       if (order.refusedDepthM !== undefined) {
         showWaypointNotice(`Too deep to anchor (${Math.round(order.refusedDepthM)} m)`);
         return;
@@ -925,7 +965,7 @@ export async function startLab(
       refreshHud();
     },
     setSails(sails) {
-      if (sim.authoritative().anchor) return;
+      if (sim.authoritative().anchor || sim.authoritative().mooredAt) return;
       if (destination()) suspendNavigation('Manual helm');
       helm.sails = sails;
       state.ship.sails = sails;
@@ -1003,6 +1043,7 @@ export async function startLab(
         },
         ship: {
           ...inspectShipVisual(ship),
+          rowing: !!sim.authoritative().rowing,
           anchorVisual: bowerState,
           anchor: sim.authoritative().anchor?.phase ?? null,
           route: routeSnapshot(),
@@ -1037,6 +1078,8 @@ export async function startLab(
   ocean.setWindAssist?.(state.windAssist);
   state.chart = { ...world.chart, places: [...world.chart.places, ...fishingChartPlaces(trade.data)] };
   refreshHud();
+  const savedBerth = trade.state().dockedAt;
+  if (savedBerth) takeBerth(savedBerth);
   state.ready = true;
   return handle;
 }

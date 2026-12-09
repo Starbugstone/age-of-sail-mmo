@@ -990,7 +990,7 @@ test('sound: every recording decodes, loads after the first gesture and is credi
   await expect(creditsButton).toBeFocused();
 
   // Exercise the gesture-started effects bus, including the stop at the end of the heave.
-  const tackle = await page.evaluate(() => {
+  const tackle = await page.evaluate(async () => {
     const { control } = (window as unknown as { __aosLab: LabHook }).__aosLab;
     const proto = AudioBufferSourceNode.prototype;
     const originalStart = proto.start,
@@ -1011,13 +1011,19 @@ test('sound: every recording decodes, loads after the first gesture and is credi
       control.step(0.7);
       control.setAnchor(false);
       control.step(4);
+      control.row(true);
+      for (let i = 0; i < 8; i++) {
+        control.step(0.35);
+        await control.nextFrames(1);
+      }
+      control.row(false);
       return { played, stoppedLoop };
     } finally {
       proto.start = originalStart;
       proto.stop = originalStop;
     }
   });
-  for (const file of ['anchor-run.mp3', 'anchor-splash.mp3', 'windlass.mp3']) {
+  for (const file of ['anchor-run.mp3', 'anchor-splash.mp3', 'windlass.mp3', 'oar-stroke.mp3']) {
     const reference = decoded.find((d) => d.file === file)!;
     expect(
       tackle.played.some(

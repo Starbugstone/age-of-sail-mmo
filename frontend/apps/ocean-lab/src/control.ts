@@ -87,6 +87,7 @@ export interface LabControl {
   route(): RouteSnapshot | null;
   setPose(p: { x: number; z: number; headingDeg: number; speedKn?: number }): LabPoseSnapshot;
   resetShip(): LabPoseSnapshot;
+  row(on: boolean): void;
   setAnchor(down: boolean): void;
   setHelm(h: { sails?: string; rudder?: number | null }): void;
   openChart(open?: boolean): void;
@@ -235,6 +236,9 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     resetShip() {
       need().resetShip();
       return pose();
+    },
+    row(on) {
+      need().setRowing(requireBoolean('rowing', on));
     },
     setAnchor(down) {
       need().setAnchor(requireBoolean('anchor', down));

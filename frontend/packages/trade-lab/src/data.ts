@@ -24,6 +24,7 @@ export interface Settlement {
   readonly quay: Vec2 & { readonly seawardDeg: number };
   /** Anchorage in navigable water. A ship docks within `dockRadiusM` of it. */
   readonly harbour: Vec2;
+  readonly berth: Vec2 & { readonly headingDeg: number };
   readonly dockRadiusM: number;
   readonly exports: readonly string[];
   readonly imports: readonly string[];
@@ -138,7 +139,16 @@ export function prepareTradeLab(src: TradeLabSources): TradeLabData {
       throw new RangeError(`Invalid commodity ${c.id}`);
   }
   for (const s of settlements) {
-    if (!point(s.pos) || !point(s.harbour) || !point(s.quay) || !(finite(s.dockRadiusM) && s.dockRadiusM > 0))
+    if (
+      !point(s.berth) ||
+      !finite(s.berth.headingDeg) ||
+      s.berth.headingDeg < 0 ||
+      s.berth.headingDeg >= 360 ||
+      !point(s.pos) ||
+      !point(s.harbour) ||
+      !point(s.quay) ||
+      !(finite(s.dockRadiusM) && s.dockRadiusM > 0)
+    )
       throw new RangeError(`Invalid settlement geometry ${s.id}`);
     for (const id of [...s.exports, ...s.imports])
       if (!commodityById.has(id)) throw new RangeError(`Settlement ${s.id} trades unknown commodity ${id}`);

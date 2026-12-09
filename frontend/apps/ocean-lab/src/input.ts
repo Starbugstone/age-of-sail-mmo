@@ -8,8 +8,9 @@ const SAIL_KEYS = new Map([
   ['KeyS', -1],
   ['ArrowDown', -1],
 ]);
-type Action = 'anchor' | 'chart' | 'diagnostics' | 'help' | 'reset' | 'escape';
+type Action = 'row' | 'anchor' | 'chart' | 'diagnostics' | 'help' | 'reset' | 'escape';
 const ACTION_KEYS = new Map<string, Action>([
+  ['KeyO', 'row'],
   ['KeyX', 'anchor'],
   ['KeyM', 'chart'],
   ['F3', 'diagnostics'],
@@ -60,7 +61,8 @@ export class HelmKeyboard {
         if (!acceptsShortcut(event)) return;
         const action = helmAction(event);
         if (action) {
-          if ((action === 'reset' || action === 'escape' || action === 'anchor') && !acceptsHelm()) return;
+          if ((action === 'reset' || action === 'escape' || action === 'anchor' || action === 'row') && !acceptsHelm())
+            return;
           event.preventDefault();
           if (!event.repeat) onAction(action);
           return;

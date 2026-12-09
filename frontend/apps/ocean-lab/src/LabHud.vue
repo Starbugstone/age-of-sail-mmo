@@ -20,6 +20,7 @@ const s = props.state;
 const knots = computed(() => msToKnots(s.ship.speedMs).toFixed(1));
 const sailLabel = computed(() => ({ furled: 'Sails furled', reefed: 'Sails reefed', full: 'Full sail' })[s.ship.sails]);
 const sailingStatus = computed(() => {
+  if (s.ship.anchor || s.ship.rowing || s.trade?.docked) return '';
   const tack = s.ship.tack && { port: 'Port tack', starboard: 'Starboard tack' }[s.ship.tack];
   const pilot = s.ship.autopilot && (s.ship.autopilot.mustTack ? 'Auto-tacking' : 'Autopilot');
   return [tack, pilot].filter(Boolean).join(' · ');
@@ -263,6 +264,8 @@ const resetStats = (): void => {
             :heading-rad="s.ship.headingRad"
             :wind-from-rad="s.environment.wind.fromRad"
             :wind-speed-ms="s.windReadings.trueMs"
+            :moored="!!s.trade?.docked"
+            :rowing="s.ship.rowing"
             :in-irons="s.windCues.irons"
             :at-anchor="s.ship.anchor !== null"
             :no-go-half-angle-rad="s.noGoHalfAngleRad"
@@ -282,9 +285,12 @@ const resetStats = (): void => {
 
         <HelmControls
           class="panel helm"
+          :rowing="s.ship.rowing"
+          :docked="!!s.trade?.docked"
           :anchor="s.ship.anchor"
           :sails="s.ship.sails"
           :ready="s.ready"
+          @row="lab()?.setRowing($event)"
           @anchor="lab()?.setAnchor($event)"
           @sails="lab()?.setSails($event)"
           @steer="lab()?.setHelmRudder($event)"
@@ -357,6 +363,8 @@ const resetStats = (): void => {
           <dd>Hold to steer port or starboard</dd>
           <dt><kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd></dt>
           <dd>Raise or lower sails one step</dd>
+          <dt><kbd>O</kbd></dt>
+          <dd>Put out or ship the sweeps. Row to gather way into the wind.</dd>
           <dt><kbd>X</kbd></dt>
           <dd>Drop or weigh anchor in water up to 40 m deep. Raise sail after weighing.</dd>
           <dt><kbd>M</kbd> · <kbd>Esc</kbd></dt>
@@ -959,7 +967,7 @@ const resetStats = (): void => {
 .error {
   color: #ffd7c2;
 }
-@media (max-width: 1020px) {
+@media (max-width: 1180px) {
   .bottom-hud {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'navigation minimap' 'helm helm';

@@ -13,6 +13,7 @@ import voyage from '@shared/data/sailing/voyage.json';
 interface AnchorOrderResult {
   state: ShipMotionState;
   refusedDepthM?: number;
+  refusedSwing?: boolean;
 }
 
 /** A level order is idempotent. Only authoritative terrain and the current bow position set the drop point. */
@@ -32,15 +33,20 @@ export function orderAnchor(
       },
     };
   }
-  if (state.anchor) return { state };
+  if (state.anchor || state.mooredAt) return { state };
   const bow = hull.lengthM / 2;
   const point = {
     x: state.pos.x + bow * Math.sin(state.headingRad),
     z: state.pos.z + bow * Math.cos(state.headingRad),
   };
+  if ((world.distanceToLanding?.(point.x, point.z) ?? Infinity) <= anchorRadiusM(hull) + bow) {
+    return { state, refusedSwing: true };
+  }
   const depth = -world.elevationAt(point.x, point.z);
   if (!Number.isFinite(depth) || depth > gear.maxDepthM) return { state, refusedDepthM: depth };
-  return { state: { ...state, sails: 'furled', anchor: { point, phase: 'setting', weighRemainingSec: 0 } } };
+  return {
+    state: { ...state, rowing: false, sails: 'furled', anchor: { point, phase: 'setting', weighRemainingSec: 0 } },
+  };
 }
 
 export function anchorRadiusM(hull: HullDefinition): number {
@@ -80,6 +86,7 @@ export function stepAtAnchor(
   const weighing = anchor.phase === 'weighing';
   return {
     ...state,
+    rowing: false,
     pos: taut
       ? { x: anchor.point.x + (dx * radius) / distance, z: anchor.point.z + (dz * radius) / distance }
       : { x, z },

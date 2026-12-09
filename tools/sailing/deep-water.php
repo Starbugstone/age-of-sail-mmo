@@ -34,9 +34,9 @@ function angleDelta(float $from, float $to): float
 }
 
 /** Constant-depth water in these fixtures. The anchor point and depth come from the simulated bow. */
-function orderAnchor(?array $anchor, bool $down, float $depth, array $gear, float $length, float $x, float $z, float $heading): ?array
+function orderAnchor(?array $anchor, bool $down, float $depth, float $pierDistance, array $gear, float $length, float $x, float $z, float $heading): ?array
 {
-    if ($down && $anchor === null && $depth <= $gear['maxDepthM']) {
+    if ($down && $anchor === null && $depth <= $gear['maxDepthM'] && $pierDistance > ($gear['swingLengths'] + 0.5) * $length) {
         return [
             'point' => ['x' => $x + sin($heading) * $length / 2, 'z' => $z + cos($heading) * $length / 2],
             'phase' => 'setting',
@@ -89,7 +89,7 @@ function stepAtAnchor(array &$pose, array $gear, array $voyage, float $length, f
     $pose['anchor'] = $anchor;
 }
 
-function replay(array $trial, array $orders, array $hull, float $sea, array $voyage, array $gear): array
+function replay(array $trial, array $orders, array $hull, float $sea, array $voyage, array $gear, array $ports): array
 {
     $dt = 1 / 30;
     $tau = 2 * M_PI;
@@ -103,19 +103,34 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
     $heading = deg2rad($trial['headingDeg']);
     $x = $z = $yaw = $speed = 0.0;
     $anchor = null;
+    $rowing = false;
+    $mooredAt = null;
     // The sailing and anchor steps share the same position, yaw and speed.
     $pose = ['x' => &$x, 'z' => &$z, 'heading' => &$heading, 'speed' => &$speed, 'yaw' => &$yaw, 'anchor' => &$anchor];
     $checkpoints = [];
 
     foreach ($orders as $order) {
         $from = deg2rad($order['windFromDeg'] ?? 0);
-        if (array_key_exists('anchor', $order)) {
-            $anchor = orderAnchor($anchor, $order['anchor'], $order['depthM'], $gear, $hull['lengthM'], $x, $z, $heading);
+        if (isset($order['dock'])) {
+            $mooredAt = $order['dock'];
+            $berth = $ports[$mooredAt]['berth'];
+            $x = $berth['x'];
+            $z = $berth['z'];
+            $heading = deg2rad($berth['headingDeg']);
+            $speed = $yaw = 0.0;
+            $anchor = null;
+            $rowing = false;
+        }
+        if ($order['castOff'] ?? false) $mooredAt = null;
+        if ($mooredAt === null && array_key_exists('anchor', $order)) {
+            $anchor = orderAnchor($anchor, $order['anchor'], $order['depthM'], $order['pierDistanceM'] ?? INF, $gear, $hull['lengthM'], $x, $z, $heading);
         }
         $power = ['full' => 1, 'reefed' => 0.6, 'furled' => 0][$order['sails']];
         $efficiency = 1 - ($order['sails'] === 'full' ? 0.48 : 0.12) * $gale;
         for ($tick = 0; $tick < $order['ticks']; ++$tick) {
-            $sails = $anchor === null ? $order['sails'] : 'furled';
+            $rowing = $mooredAt === null && $anchor === null && ($order['rowing'] ?? $rowing);
+            $sails = $anchor === null && $mooredAt === null ? $order['sails'] : 'furled';
+            if ($mooredAt !== null) continue;
             if ($anchor !== null) {
                 stepAtAnchor($pose, $gear, $voyage, $hull['lengthM'], $load, $wind, $from, $dt);
                 continue;
@@ -123,12 +138,14 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
             $angle = abs(angleDelta($heading, $from));
             $drive = polarAt($polar, rad2deg($angle)) * $wind * $power;
             $target = $sea * $efficiency * min($drive, $hull['maxSpeedMs']) / $mass ** 0.22;
+            if ($rowing) $target = max($target, $hull['rowingSpeedMs'] / $mass ** 0.22);
             $coast = $hull['coastTimeSec'] * ($order['sails'] === 'furled' ? $voyage['furledCoastFactor'] : 1);
             $response = $target < $speed ? $coast : $hull['accelTimeSec'];
             $speed += ($target - $speed) * -expm1(-$dt / ($response * (1 + 0.65 * ($mass - 1))));
 
-            $recovery = smoothWeight(rad2deg($edge - $angle)) * smoothWeight(1 - $speed / 0.8);
-            $authority = min(1, 0.04 + 0.18 * $recovery + $speed / (0.49 * $hull['maxSpeedMs']));
+            $recovery = $rowing ? 0 : smoothWeight(rad2deg($edge - $angle)) * smoothWeight(1 - $speed / 0.8);
+            $floor = $rowing ? $voyage['rowingHelmFloor'] : 0.04 + 0.18 * $recovery;
+            $authority = min(1, $floor + $speed / (0.49 * $hull['maxSpeedMs']));
             $rate = $hull['maxYawRateRadS'] * (1 - $recovery) + $edge / (0.22 * $voyage['ironsRecoverySec']) * $recovery;
             $desiredYaw = $order['rudder'] * $authority * $rate / (1 + 0.27 * $load);
             $maxChange = $dt * $hull['yawAccelRadS2'] / (1 + 0.32 * $load);
@@ -139,7 +156,7 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
             $x += sin($heading) * $speed * $dt * $scale;
             $z += cos($heading) * $speed * $dt * $scale;
         }
-        $checkpoints[] = compact('x', 'z', 'heading', 'speed', 'yaw', 'sails', 'anchor');
+        $checkpoints[] = compact('x', 'z', 'heading', 'speed', 'yaw', 'sails', 'anchor', 'rowing', 'mooredAt');
     }
     return $checkpoints;
 }
@@ -148,6 +165,7 @@ $request = json_decode(stream_get_contents(STDIN), true, flags: JSON_THROW_ON_ER
 $voyage = data('sailing/voyage.json');
 $gear = data('sailing/anchor.json');
 $weather = data('ocean/weather.json')['passageSpeedFactor'];
+$ports = array_column(data('economy/settlements.json')['settlements'], null, 'id');
 $hulls = [];
 foreach (glob(__DIR__ . '/../../shared/data/ships/*.json') as $path) {
     $hull = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
@@ -155,6 +173,6 @@ foreach (glob(__DIR__ . '/../../shared/data/ships/*.json') as $path) {
 }
 $result = [];
 foreach ($request['trials'] as $trial) {
-    $result[] = replay($trial, $request['orders'], $hulls[$trial['hull']], $weather[$trial['seaState']], $voyage, $gear);
+    $result[] = replay($trial, $request['orders'], $hulls[$trial['hull']], $weather[$trial['seaState']], $voyage, $gear, $ports);
 }
 echo json_encode($result, JSON_THROW_ON_ERROR), PHP_EOL;

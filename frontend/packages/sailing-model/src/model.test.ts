@@ -250,9 +250,15 @@ describe('hull contact', () => {
     }
     expect(s.pos.x - first).toBeGreaterThan(0.5);
   });
-  it('detects an authored pier at the bow using the same clearance rule', () => {
+  it('stops at a pier without reporting a deep-water keel as aground', () => {
     const pier = { ...sea, obstructionAt: (_x: number, z: number) => (z > 15 ? 0.2 : -Infinity) };
-    expect(stepShip({ ...start, speedMs: 3 }, helm, { ...cond, world: pier }, dt).grounded).toBe(true);
+    expect(stepShip({ ...start, speedMs: 3 }, helm, { ...cond, world: pier }, dt)).toMatchObject({
+      speedMs: 0,
+      pos: start.pos,
+      scraping: true,
+      grounded: false,
+      clearanceM: 50 - hull.draftEmptyM,
+    });
   });
   it('separates head-on hulls symmetrically at maximum speed without passing through', () => {
     const run = () => {
@@ -324,4 +330,34 @@ describe('empty and laden handling on a 12 m/s beam reach', () => {
       console.info('handling trial', vessel.id, JSON.stringify({ empty, full }));
     });
   }
+});
+
+describe.each(Object.values(HULLS))('$name under oars', (vessel) => {
+  const conditions = { hull: vessel, wind: { fromRad: 0, speedMs: 8 }, loadFraction: 0 };
+  const full = { sails: 'full', rudder: 0 } as const;
+  it('gathers way head to wind, holds the hull speed and coasts when the sweeps are shipped', () => {
+    let motion = stepShip(start, { ...full, rowing: true }, conditions, 1 / 30);
+    expect(motion.speedMs).toBeGreaterThan(0);
+    for (let i = 0; i < 3600; i++) motion = stepShip(motion, full, conditions, 1 / 30);
+    expect(motion.pos.z).toBeGreaterThan(300);
+    expect(motion.speedMs).toBeCloseTo(vessel.rowingSpeedMs, 6);
+    expect(motion.speedMs).toBeGreaterThan(knotsToMs(1.5));
+    expect(motion.speedMs).toBeLessThan(knotsToMs(3));
+    const coasting = stepShip(motion, { ...full, rowing: false }, conditions, 1 / 30);
+    expect(coasting.speedMs).toBeGreaterThan(0);
+    expect(coasting.speedMs).toBeLessThan(motion.speedMs);
+    motion = coasting;
+    for (let i = 0; i < 3600; i++) motion = stepShip(motion, full, conditions, 1 / 30);
+    expect(motion.rowing).toBe(false);
+    expect(motion.speedMs).toBeLessThan(0.01);
+  });
+  it('answers helm from the first stroke, even in a dead calm with the sails furled', () => {
+    const helm = { sails: 'furled', rudder: 1, rowing: true } as const;
+    const calm = { ...conditions, wind: { fromRad: 0, speedMs: 0 }, loadFraction: 1 };
+    let motion = stepShip(start, helm, calm, 1 / 30);
+    expect(motion.headingRad).toBeGreaterThan(0);
+    for (let i = 0; i < 300; i++) motion = stepShip(motion, helm, calm, 1 / 30);
+    expect(motion.headingRad).toBeGreaterThan(Math.PI / 6);
+    expect(motion.speedMs).toBeLessThan(vessel.rowingSpeedMs);
+  });
 });

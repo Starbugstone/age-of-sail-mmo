@@ -108,6 +108,8 @@ export interface WaveSampler {
  * later, mirrored by PHP for server-side path validation.
  */
 export interface WorldQuery {
+  /** Horizontal clearance to solid harbour structures for a prospective anchor swing. */
+  distanceToLanding?(x: number, z: number): number;
   /** Optional solid fixtures, in chart-datum metres. Return -Infinity outside their footprint. */
   obstructionAt?(x: number, z: number): number;
   readonly bounds: Bounds2;
@@ -144,6 +146,8 @@ export interface ChartData {
 export type SailPlan = 'furled' | 'reefed' | 'full';
 
 export interface HelmInput {
+  /** Optional level order. Omission retains the current sweep order. */
+  readonly rowing?: boolean;
   /** -1 = full rudder to port (turn left), +1 = full rudder to starboard (turn right). */
   readonly rudder: number;
   readonly sails: SailPlan;
@@ -158,6 +162,8 @@ export interface ShipAnchor {
 
 /** Authoritative-style horizontal state. Never includes cosmetic wave motion. */
 export interface ShipMotionState {
+  readonly mooredAt?: string;
+  readonly rowing?: boolean;
   readonly anchor?: ShipAnchor;
   readonly pos: Vec2;
   readonly headingRad: number;
@@ -211,6 +217,7 @@ export interface HullDefinition {
     readonly twaDeg: ReadonlyArray<number>;
     readonly speedFactor: ReadonlyArray<number>;
   };
+  readonly rowingSpeedMs: number;
   readonly maxSpeedMs: number;
   /** Time constant for reaching target speed, seconds (empty hull). */
   readonly accelTimeSec: number;
@@ -243,7 +250,7 @@ export interface ShipPose {
 }
 
 export type CrewLod = 'full' | 'simple' | 'hidden';
-export type CrewActivity = 'idle' | 'helm' | 'lookout' | 'coiling' | 'hauling' | 'capstan';
+export type CrewActivity = 'idle' | 'helm' | 'lookout' | 'coiling' | 'hauling' | 'capstan' | 'rowing';
 export interface CrewInspection {
   readonly lod: CrewLod;
   readonly count: number;
@@ -251,6 +258,7 @@ export interface CrewInspection {
 }
 
 export interface RigState {
+  readonly rowing?: boolean;
   readonly rudder?: number;
   readonly haulUntilSec?: number;
   readonly weighRemainingSec?: number;

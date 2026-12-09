@@ -65,6 +65,7 @@
       0.5
     ]
   },
+  "rowingSpeedMs": 1.5,
   "maxSpeedMs": 6,
   "accelTimeSec": 3.8,
   "coastTimeSec": 8,

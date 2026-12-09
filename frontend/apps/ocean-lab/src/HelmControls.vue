@@ -3,8 +3,19 @@ import { onBeforeUnmount, onMounted } from 'vue';
 import type { SailPlan, ShipAnchor } from '@aos/contracts';
 import { adjacentSailPlan } from './input';
 
-const props = defineProps<{ sails: SailPlan; anchor: ShipAnchor['phase'] | null; ready: boolean }>();
-const emit = defineEmits<{ anchor: [down: boolean]; sails: [plan: SailPlan]; steer: [rudder: -1 | 0 | 1] }>();
+const props = defineProps<{
+  rowing: boolean;
+  docked: boolean;
+  sails: SailPlan;
+  anchor: ShipAnchor['phase'] | null;
+  ready: boolean;
+}>();
+const emit = defineEmits<{
+  row: [on: boolean];
+  anchor: [down: boolean];
+  sails: [plan: SailPlan];
+  steer: [rudder: -1 | 0 | 1];
+}>();
 
 const directions = [
   { rudder: -1, label: 'Port', key: 'A' },
@@ -80,7 +91,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       aria-label="Lower sails"
-      :disabled="!ready || !!anchor || sails === 'furled'"
+      :disabled="!ready || docked || !!anchor || sails === 'furled'"
       @click="emit('sails', adjacentSailPlan(props.sails, -1))"
     >
       Lower <kbd>S</kbd>
@@ -88,7 +99,7 @@ onBeforeUnmount(() => {
     <button
       type="button"
       aria-label="Reef sails"
-      :disabled="!ready || !!anchor"
+      :disabled="!ready || docked || !!anchor"
       :aria-pressed="sails === 'reefed'"
       @click="emit('sails', 'reefed')"
     >
@@ -97,17 +108,27 @@ onBeforeUnmount(() => {
     <button
       type="button"
       aria-label="Raise sails"
-      :disabled="!ready || !!anchor || sails === 'full'"
+      :disabled="!ready || docked || !!anchor || sails === 'full'"
       @click="emit('sails', adjacentSailPlan(props.sails, 1))"
     >
       Raise <kbd>W</kbd>
     </button>
     <button
       type="button"
+      aria-label="Row"
+      aria-keyshortcuts="O"
+      :aria-pressed="rowing"
+      :disabled="!ready || !!anchor || docked"
+      @click="emit('row', !rowing)"
+    >
+      Row <kbd>O</kbd>
+    </button>
+    <button
+      type="button"
       aria-label="Anchor"
       aria-keyshortcuts="X"
       :aria-pressed="!!anchor"
-      :disabled="!ready || anchor === 'weighing'"
+      :disabled="!ready || docked || anchor === 'weighing'"
       @click="emit('anchor', !anchor)"
     >
       Anchor <kbd>X</kbd>
@@ -118,7 +139,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .helm-controls {
   display: grid;
-  grid-template-columns: repeat(6, auto);
+  grid-template-columns: repeat(7, auto);
   gap: 0.3em;
   padding: 0.32em;
 }
@@ -132,7 +153,7 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 720px) {
   .helm-controls {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
   .helm-controls kbd {
     display: none;
@@ -140,7 +161,7 @@ onBeforeUnmount(() => {
 }
 @container helm-space (max-width: 26em) {
   .helm-controls {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @container helm-space (max-width: 30em) {
