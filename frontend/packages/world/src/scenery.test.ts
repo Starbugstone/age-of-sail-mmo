@@ -28,10 +28,33 @@ describe('olive groves on the littoral benches', () => {
     }
     expect(count).toBeGreaterThan(0);
   });
+  it('offers detailed crowns in front of both port approaches and the back of the beach', () => {
+    const trees = Array.from({ length: field.tileMax.length }, (_, tile) => oliveGrove(field, tile, ports)).flat();
+    for (const [x, z, heading] of [
+      [55, -74, 30],
+      [2008, -1482, 55],
+      [-347, 672, 8],
+    ] as const) {
+      const bearing = (heading * Math.PI) / 180;
+      const view = {
+        x,
+        z,
+        east: Math.sin(bearing),
+        north: Math.cos(bearing),
+        sinHalf: Math.sin(0.68),
+        cosHalf: Math.cos(0.68),
+        margin: 0,
+      };
+      const count = trees.filter(
+        (tree) => tree.rank >= 0.19 && oliveLod(oliveViewDistance(tree.x, tree.z, view), 0.79, tree.rank) === 0,
+      ).length;
+      expect(count).toBeGreaterThan(0);
+    }
+  });
   it('skips Low and thins the outer groves before culling them', () => {
     expect(oliveLod(0, 0.56, 0)).toBe(-1);
     expect(oliveLod(0, 0.79, 0.8)).toBe(-1);
-    expect(oliveLod(250 ** 2, 0.79, 0.4)).toBe(1);
+    expect(oliveLod(310 ** 2, 0.79, 0.4)).toBe(1);
     expect(oliveLod(150 ** 2, 1, 0.4)).toBe(0);
     expect(oliveLod(800 ** 2, 1, 0.5)).toBe(-1);
     expect(oliveLod(1100 ** 2, 1, 0.3)).toBe(1);
@@ -115,4 +138,12 @@ it.each([
     expected = [0, 0, 0, 0];
   expected[channel] = Math.round(255 / Math.sqrt(2));
   expect([...pixels.subarray(offset, offset + 4)]).toEqual(expected);
+});
+
+it('keeps the ridge hook aligned with Babylon StandardMaterial directional diffuse and specular arguments', async () => {
+  const { lightFragment } = await import('@babylonjs/core/Shaders/ShadersInclude/lightFragment');
+  const source = lightFragment.shader.replace(/\s/g, '');
+  expect(source).toContain(
+    'info=computeLighting(viewDirectionW,normalW,light{X}.vLightData,diffuse{X}.rgb,light{X}.vLightSpecular.rgb,diffuse{X}.a,glossiness);',
+  );
 });

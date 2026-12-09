@@ -3,10 +3,16 @@ import { distanceToLanding, type HarbourLayout } from './harbourLayout';
 
 // Cultivated flanks above Cala Velastra, the salt village and the sheltered benches at Capo dei Franti.
 const coastalBenches = [
+  [190, 95],
+  [35, 115],
   [224, 139],
   [165, 201],
+  [2217, -1437],
+  [2214, -1340],
   [2220, -1390],
   [2264, -1353],
+  [-427, 928],
+  [-211, 932],
   [1189, -49],
   [1251, -28],
 ] as const;
@@ -45,7 +51,10 @@ export function oliveGrove(field: ElevationField, tile: number, layouts: readonl
       const post =
         Math.round((z - field.bounds.minZ) / field.spacing) * field.width +
         Math.round((x - field.bounds.minX) / field.spacing);
-      if ((field.surface[post]! & 15) < 2 || (y < 18 && field.surface[post]! >> 4 > 9)) continue;
+      const sand = field.surface[post]! >> 4,
+        scrub = field.surface[post]! & 15;
+      const rootedBench = y >= 11 && sand <= 12 && scrub >= 6;
+      if (scrub < 2 || (y < 18 && sand > 9 && !rootedBench)) continue;
       if (layouts.some(({ parts }) => parts.some((p) => Math.abs(p.x - x) < 12 && Math.abs(p.z - z) < 12))) continue;
       trees.push({ x, z, scale: 0.82 + 0.66 * random(), angle: random() * Math.PI * 2, rank: random() });
     }
@@ -61,7 +70,7 @@ export function oliveLod(distanceSquared: number, detail: number, rank: number) 
     (distanceSquared > (570 * detail) ** 2 && rank > 0.32)
   )
     return -1;
-  return distanceSquared < (detail >= 1 ? 270 : 245) ** 2 ? 0 : 1;
+  return distanceSquared < (detail >= 1 ? 340 : 305) ** 2 ? 0 : 1;
 }
 
 export const oliveCaps = [30, 115] as const;

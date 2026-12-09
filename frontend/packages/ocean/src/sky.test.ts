@@ -11,6 +11,9 @@ it('preserves the horizon and lifts the dusk zenith on the CPU reflection refere
   const air = [0.9, 0.7, 0.5];
   expect(skyAir(air, 0, 1, 1)).toEqual(air);
   expect(skyAir(air, -0.5, 1, 0)).toEqual(air);
+  // Halfway through golden hour the clear zenith still has the daytime blue.
+  const blue = skyAir(air, 1, 1, 0.55);
+  expect(blue[2]! - blue[0]!).toBeGreaterThan(0.43);
   const checks = [
     [0.4, 1, 0],
     [0.4, 1, 1],
@@ -18,7 +21,7 @@ it('preserves the horizon and lifts the dusk zenith on the CPU reflection refere
   ];
   const expected = [
     [0.25245, 0.402476, 0.596257],
-    [0.593893, 0.498416, 0.529864],
+    [0.577967, 0.487929, 0.531418],
     [0.027838, 0.058558, 0.118118],
   ];
   for (const [i, [height, day, dusk]] of checks.entries()) {

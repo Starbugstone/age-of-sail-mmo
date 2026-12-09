@@ -6,6 +6,14 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-09 — Scrub, exposed beds and the golden-hour sky
+
+Recover olive-green scrub on the south-facing approaches and keep limestone exposed on steep faces. Retain broad pigment contrast offshore while fine rock relief fades with viewing distance. Keep the golden-hour zenith blue until the sun approaches the horizon. The solar glow and its opposite horizon can warm earlier. Both decisions preserve the established scene lights and the authoritative region.
+
+From the ship, spend the 30 detailed olive slots on the nearest qualifying crowns within 305 m on Medium and 340 m on High. The two ports and the back of the beach have authored grove centres within those sightlines.
+
+[Material calibration and measurements](provenance/world.md#third-review--scrub-bedding-and-the-golden-hour-sky)
+
 ## 2026-12-09 — Preserve ship lighting on the island approach
 
 Restore the established solar and hemispheric light curves for the whole scene. Tune the limestone, scrub and wet sand in the terrain material. Land, ship and water use the existing scene fog. Direct ridge occlusion follows daylight and the blended clear-sky fraction. Put the available olive triangles into the nearest crowns and derive their ground contact from the visible instances. Medium and High animate foliage when motion is enabled.

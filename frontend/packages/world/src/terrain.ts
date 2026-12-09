@@ -78,7 +78,7 @@ class TerrainPigment extends MaterialPluginBase {
         float grazing=1.-clamp(dot(viewDirectionW,normalW),0.,1.);
         float film=wet*(.32+.68*sand);
         #ifdef FOG
-        color.rgb+=film*(.025+.15*grazing*grazing)*vFogColor;
+        color.rgb+=film*(.04+.24*grazing*grazing*grazing)*vFogColor;
         #endif
         #ifdef SPECULARTERM
         color.rgb+=film*specularBase*.23;
@@ -101,7 +101,7 @@ class TerrainPigment extends MaterialPluginBase {
         // A broad wash runs across tile boundaries. The shorter marks turn onto the cliff face.
         vec3 broad=texture2D(coastPigment,p.xz/317.+vec2(.31,.77)).rgb;
         vec4 ground=texture2D(coastPigment,p.xz/49.+.14*broad.gb);
-        float nearFace=1.-smoothstep(160.,690.,distance(vEyePosition.xyz,p));
+        float nearFace=1.-smoothstep(320.,1050.,distance(vEyePosition.xyz,p));
         float bed=ground.r;
         float relief=0.;
         if(coastDetail>.5){
@@ -110,30 +110,35 @@ class TerrainPigment extends MaterialPluginBase {
           vec4 bx=texture2D(coastPigment,vec2(p.z*.88,bedding.y+bedding.x)/33.+drift);
           vec4 bz=texture2D(coastPigment,vec2(p.x*.91,bedding.y+bedding.x)/33.+drift);
           vec2 pigment=mix(bx.ra,bz.ra,abs(n.z)/max(.001,abs(n.x)+abs(n.z)));
-          bed=mix(.56+.20*(broad.g-.5),pigment.x,nearFace);
+          bed=mix(.56+.20*(broad.g-.5),pigment.x,.30+.70*nearFace);
           relief=(2.*pigment.y-1.)*nearFace;
         }
         float steep=1.-smoothstep(.59,.93,n.y);
         float strata=mix(ground.r,bed,.45+.55*steep);
-        float pockets=sheet.a+.38*(broad.g-.5)+.28*(ground.g-.5)-.20*steep;
-        float soil=smoothstep(.66,.92,n.y+.16*(ground.g-.5)+.12*(broad.b-.5));
-        float cover=soil*smoothstep(1.7,11.,p.y)*smoothstep(.24,.73,pockets);
-        vec3 limestone=mix(vec3(.47,.413,.345),vec3(.86,.79,.66),smoothstep(.16,.84,strata));
-        limestone*=mix(vec3(.93,.88,.81),vec3(1.),smoothstep(.20,.58,bed));
-        // South-facing ground dries out first in this northern Mediterranean climate.
-        float dry=clamp(.24-.42*n.z+.4*(broad.r-.5),0.,1.);
-        float leaf=sheet.a+.33*(broad.g-.5)+.26*(ground.g-.5)+.13*(ground.b-.5)-dry;
-        vec3 herb=mix(vec3(.64,.54,.34),vec3(.31,.35,.21),smoothstep(.29,.83,leaf));
-        herb*=.97+.19*(ground.b-.5)+.12*(broad.g-.5);
+        float pockets=sheet.a+.34*(broad.g-.5)+.26*(ground.g-.5)-.16*steep;
+        float soil=smoothstep(.58,.88,n.y+.18*(ground.g-.5)+.12*(broad.b-.5));
+        float cover=soil*smoothstep(1.7,10.,p.y)*smoothstep(.14,.58,pockets);
+        vec3 limestone=mix(vec3(.33,.30,.25),vec3(.81,.75,.63),smoothstep(.16,.84,strata));
+        limestone*=mix(vec3(.82,.73,.61),vec3(1.),smoothstep(.20,.58,bed));
+        // Ochre mineral staining follows the broad deposits even after the fine beds recede.
+        limestone*=mix(vec3(1.,.88,.79),vec3(1.),smoothstep(.25,.78,broad.g));
+        limestone*=.89+.58*(broad.g-.5)+.28*(ground.g-.5);
+        float dry=clamp(.06-.18*n.z+.28*(broad.r-.5),0.,1.);
+        float leaf=sheet.a+.30*(broad.g-.5)+.24*(ground.g-.5)+.10*(ground.b-.5)-dry;
+        float lush=smoothstep(.12,.62,leaf);
+        vec3 herb=mix(vec3(.64,.515,.30),vec3(.42,.455,.28),smoothstep(0.,.55,lush));
+        herb=mix(herb,vec3(.265,.302,.154),smoothstep(.45,1.,lush));
+        herb*=.96+.20*(ground.b-.5)+.14*(broad.g-.5);
         vec3 albedo=mix(limestone,herb,cover);
         float sand=sheet.b*smoothstep(.77,.98,n.y)*(1.-smoothstep(4.,24.,p.y));
         float shell=ground.b;
-        if(coastDetail>1.5 || (coastDetail>.5 && p.y<5. && nearFace>.0)){
-          shell=texture2D(coastPigment,vec2(p.x*.73+p.z*.68,p.z*.73-p.x*.68)/4.3).b;
+        if(coastDetail>.5){
+          float grain=texture2D(coastPigment,vec2(p.x*.73+p.z*.68,p.z*.73-p.x*.68)/4.3).b;
+          shell=mix(shell,grain,max(step(1.5,coastDetail),nearFace*(1.-smoothstep(3.,5.,p.y))));
         }
         float wet=1.-smoothstep(.48,2.55,p.y+.77*(ground.g-.5)+.35*(broad.r-.5));
         vec3 sandColor=mix(vec3(.69,.58,.42),vec3(.91,.83,.66),clamp(.48+.65*(ground.g-.5)+.82*(shell-.5),0.,1.));
-        albedo=mix(albedo,sandColor,sand);
+        albedo=mix(albedo,.983*sandColor,sand);
         albedo*=mix(vec3(1.),mix(vec3(.39,.46,.47),vec3(.60,.61,.57),sand),wet);
         vec2 posts=vec2(textureSize(coastBiome,0));
         vec2 shadeUV=(coastMapUV*posts-.5)/(posts-1.);

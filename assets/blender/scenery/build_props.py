@@ -270,7 +270,7 @@ def olive(form, far):
         dx, dy = math.cos(a), math.sin(a)
         r = (1.55 if far else 1.86) + 0.43 * (i % 3)
         tip = (r * dx, r * dy, 3.50 + 0.49 * (i % 3))
-        crown = tint((0.52, 0.57, 0.46), rng.uniform(0.98, 1.11))
+        crown = tint((0.59, 0.62, 0.50), rng.uniform(0.98, 1.11))
         if far:
             form.branch([(0.12, 0.03, 1.4), tip], [0.27, 0.12], 3, bark)
             form.foliage(*tip, 2.68, 2.34, 1.14, 5, crown,

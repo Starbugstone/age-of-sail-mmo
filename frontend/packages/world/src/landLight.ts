@@ -97,7 +97,7 @@ export function createLandLight(scene: Scene, field: ElevationField, environment
         // Its light data has w=1 for directional lights, 0 for points. Sky fill has its own function.
         CUSTOM_FRAGMENT_DEFINITIONS: `
           varying vec2 ridgeShade;
-          #define computeLighting(v,n,d,c,s,r,g) computeLighting(v,n,d,(c)*(1.-.62*(d).w*ridgeShade.x),s,r,g)
+          #define computeLighting(v,n,d,c,s,r,g) computeLighting(v,n,d,(c)*(1.-.62*(d).w*ridgeShade.x),(s)*(1.-.62*(d).w*ridgeShade.x),r,g)
         `,
         CUSTOM_FRAGMENT_BEFORE_LIGHTS: 'baseColor.rgb*=1.-.12*ridgeShade.y;',
       };

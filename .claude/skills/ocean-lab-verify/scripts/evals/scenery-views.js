@@ -23,6 +23,7 @@ const shots = [
 
 ];
 const images = {};
+const oliveCounts = {};
 for (const [id, x, z, headingDeg, zoom, hour, sea, eye, target] of shots) {
   c.setQuality(id==='low-torre'?'low':id==='high-velastra'?'high':'medium');
   c.setEnvironment({ hour, sea });
@@ -40,6 +41,10 @@ for (const [id, x, z, headingDeg, zoom, hour, sea, eye, target] of shots) {
   images[id] = await new Promise(resolve => scene.onAfterRenderObservable.addOnce(() => {
     const data = scene.getEngine().getRenderingCanvas().toDataURL('image/png');
     resolve(data.split(',')[1]);
+  }));
+  oliveCounts[id] = Object.fromEntries([0, 1].map(lod => {
+    const mesh = scene.getMeshByName('olive-' + lod);
+    return ['olive-' + lod, mesh?.isEnabled() ? mesh.thinInstanceCount : 0];
   }));
   if (observer) scene.onBeforeRenderObservable.remove(observer);
 }
@@ -79,4 +84,5 @@ try {
   scene.resetCachedMaterial();
   scene.onBeforeRenderObservable.remove(fixCamera);
 }
-return images;
+// Prefix the eval body with "const includeOliveCounts = true;" to return draw counts with the images.
+return typeof includeOliveCounts !== 'undefined' && includeOliveCounts ? { images, oliveCounts } : images;
