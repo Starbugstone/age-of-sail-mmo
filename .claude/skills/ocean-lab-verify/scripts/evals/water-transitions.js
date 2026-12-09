@@ -1,11 +1,14 @@
 // Start paused at calm noon on Medium. Inspect the actual indexed water draw,
 // including the first frame after each edit, without waiting for shader readiness.
 const gl = document.querySelector('#renderCanvas').getContext('webgl2');
-const draw = gl.drawElements, link = gl.linkProgram;
+const draw = gl.drawElements, link = gl.linkProgram, use = gl.useProgram;
 const programs = new Set(), isWater = new WeakMap();
-let draws = 0, links = 0;
+let draws = 0, links = 0, program = gl.getParameter(gl.CURRENT_PROGRAM);
+gl.useProgram = function (next) {
+  program = next;
+  return use.call(this, next);
+};
 gl.drawElements = function (...args) {
-  const program = this.getParameter(this.CURRENT_PROGRAM);
   if (!isWater.has(program)) isWater.set(program, this.getUniformLocation(program, 'windStrength') !== null);
   if (isWater.get(program)) { programs.add(program); draws++; }
   return draw.apply(this, args);
@@ -21,14 +24,19 @@ async function frame(label) {
   frames.push({ label, draws: draws - before });
 }
 try {
-  while (!draws) await c.nextFrames(1);
+  for (let warm = 0; warm < 120 && !draws; warm++) await c.nextFrames(1);
+  if (!draws) throw Error('Medium water did not draw before the transition');
   links = 0;
   c.resume(); c.setEnvironment({ sea: 'storm' }); c.pause();
-  for (let second = 0; second <= 15; second++) {
-    if (second) c.step(1);
-    await frame('storm ' + second);
+  for (let tick = 0; tick <= 420; tick++) {
+    if (tick) c.step(1 / 30);
+    await frame('storm tick ' + tick);
   }
-  for (const hour of [15, 16, 17, 17.5, 18, 18.5, 19, 20, 23, 18, 12]) {
+  for (let tenth = 170; tenth <= 200; tenth++) {
+    c.setEnvironment({ hour: tenth / 10 });
+    await frame('hour ' + tenth / 10);
+  }
+  for (const hour of [23, 18, 12]) {
     c.setEnvironment({ hour });
     await frame('hour ' + hour);
   }
@@ -39,4 +47,5 @@ try {
 } finally {
   gl.drawElements = draw;
   gl.linkProgram = link;
+  gl.useProgram = use;
 }

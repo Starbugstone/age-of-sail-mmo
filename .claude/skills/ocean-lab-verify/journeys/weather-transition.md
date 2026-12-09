@@ -27,7 +27,7 @@ drive live.
 For the Medium water material, run the indexed-draw probe across the weather blend, dusk and the return to daylight:
 
 ```sh
-$S/lab-eval.sh 'paused=1&quality=medium&sea=calm&hour=12&hud=0&wildlife=off' "$(cat "$S/evals/water-transitions.js")"
+VIEWPORT=640x360 $S/lab-eval.sh 'paused=1&quality=medium&sea=calm&hour=12&hud=0&wildlife=off' "$(cat "$S/evals/water-transitions.js")"
 ```
 
-All 27 frames must draw the water once, using one water program and zero new water program links.
+All 455 frames must draw the water once, using one water program and zero new water program links.
