@@ -5,9 +5,9 @@
  * and `plunge`; the renderer runs wing beats and tail strokes on its own clocks.
  *
  * `a` is metres ahead along the heading the ship had at the first frame, `b` metres to starboard.
- * Company (the pod, the wheeling gulls, the shearing flock) is placed from where the ship is now,
- * so it keeps station as she sails. Everything on the water and the far groups are placed from the
- * stage: where the ship was at the first frame, taken again when she is `REANCHOR_M` from it.
+ * The pod is placed from where the ship is now, so it keeps station as she sails, heading as she
+ * does. Everything else (birds on the wing included, so that each flies where it faces), is placed
+ * from the stage: where the ship was at the first frame, taken again when she is `REANCHOR_M` from it.
  * The stage is laid out for a ship that has sailed about 30 m past it (the capture tool's ten
  * seconds under way): the rafts are then close along her port side.
  *
@@ -31,6 +31,7 @@ import {
   type WildlifeMotion,
   type WildlifeMotionOptions,
 } from '../pose';
+import { PLUNGE_ENTRY } from '../boil';
 import { SampleBudget } from './budget';
 
 const REANCHOR_M = 400;
@@ -247,7 +248,9 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
     if (t < 1.6) put(batch, a - 14 + t * 8, b, top + 7, 0, 0, 0, 0, GLIDE);
     else if (t < 2.5) {
       const p = (t - 1.6) / 0.9;
-      put(batch, a - 1.2 + 1.2 * p, b, top + 7 * (1 - p * p) + 0.1, 0, -0.35 - 0.95 * p, 0, p, PLUNGE);
+      // The water is reached at PLUNGE_ENTRY; the rest of the plunge is the bird going in.
+      const fall = Math.min(1, p / PLUNGE_ENTRY);
+      put(batch, a - 1.2 + 1.2 * p, b, top + 7 * (1 - fall * fall) + 0.1, 0, -0.35 - 0.95 * p, 0, p, PLUNGE);
     } else if (t < period - 2.2) put(batch, a, b, top, 0.4, 0, 0, 0, REST);
     else {
       const p = (t - (period - 2.2)) / 2.2;
@@ -515,9 +518,10 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
       }
 
       // --- Shearwaters: six shearing along a long oval whose near side runs down the port side,
-      // over the pod, the way they work the water dolphins disturb.
-      ox = ship.pos.x;
-      oz = ship.pos.z;
+      // over the pod, the way they work the water dolphins disturb. The oval is fixed to the stage:
+      // set out from a ship under way, a bird would be carried along sideways to its own heading.
+      ox = stageX;
+      oz = stageZ;
       for (let i = 0; i < 6; i++) {
         const angle = TAU * (time / 40 + 0.5) - i * 0.055;
         const a = 20 + 110 * Math.cos(angle) + (i % 2) * 3,
@@ -555,8 +559,9 @@ export function createFixtureMotion(options: FixtureOptions): WildlifeMotion {
       plunger(shearwaters, 40, -34, shearwaterDrop, 9, 0);
 
       // --- Gulls: five wheeling over the stern, three crossing on the wing, three on the water.
-      ox = ship.pos.x;
-      oz = ship.pos.z;
+      // All fixed to the stage, like the shearwaters, so each flies where it faces.
+      ox = stageX;
+      oz = stageZ;
       for (let i = 0; i < 5; i++) {
         const angle = TAU * (time / 17 + i / 5);
         const radius = 20 + (i % 3) * 5;

@@ -23,6 +23,39 @@ After a playtest of the public demo the maintainer asked for "2 test settlements
 
 [Rules, tests and journeys](economy.md#lab-test-fixed-prices-and-fishing)
 
+## 2026-12-09 — The tuna boil is drawn, and only where it is true
+
+The Banco dei Tonni's feeding bout now shows on the water: churned foam, tuna leaping and slashing, shearwaters and gulls wheeling and plunging. It is cosmetic and client-side.
+
+- **One schedule.** The app draws a fishing-cue species only inside a ground that lists it, while the catch's own `feedingBout` query says yes. Scheduled tuna elsewhere are not drawn. The lab has no abundance band.
+- **Foam through the wake mask.** `OceanSystem.setChurn` stamps the patch into the texture the water shader already samples for wakes. No new mesh, draw call or shader input; the patch is limited to the mask's 720 m window.
+- **Stateless motion.** Fish and birds are pure functions of the event key and the clock. Splashes are derived from the pose, so they spend no wave samples.
+- **Procedural tuna first.** A 2 m bluefin built in TypeScript, as the other species were before their Blender models. Splash audio waits for a licensed recording.
+
+[Design](wildlife.md#98-the-tuna-boil)
+
+## 2026-12-09 — Fishing grounds show their fish at all times
+
+The maintainer asked that fishing spots have visible fish in the water. Both lab grounds now do: tuna shadows cruising under the Banco dei Tonni, reef-fish schools milling over the Secca dei Franti.
+
+- **Scenery, not state.** The fish are pure functions of the ground's id and UTC. They do not read the catch, the nets or the schedule, and nothing reads them. The tuna boil stays the only honest cue of a feeding bout; during one the pods close in under it.
+- **Only on the ground.** Nothing is drawn outside the charted circle, so seeing fish means the ship is on the ground.
+- **One draw, no texture, no sample of its own.** A pooled mesh of flat quads with the shapes drawn in the shader, inside what the scheduled wildlife leaves of `WILDLIFE_BUDGETS`. A fish drawn into the water shader itself was rejected: the wake mask is 3.75 m a pixel, too coarse for a fish, and a per-fragment loop over fish would cost the whole sea.
+- **Flat quads with a depth allowance.** Reusing the ocean's wave function in a second shader would bind the layer to every uniform of the water shader. The quads take the sea's height at their pod and a depth bias instead.
+
+[Design](wildlife.md#99-fish-on-the-fishing-grounds)
+
+## 2026-12-09 — The ship's birds fly; they are not carried
+
+Play-test report: gulls crossing astern seemed to follow the boat sideways. The local flock was placed on a circle round the ship facing the tangent, so under way it moved at the ship's world speed (log speed × the voyage scale of 4.3) with its body across that motion. The flying fish had the same fault.
+
+- **A bird is a small flight model.** Place, heading and airspeed, stepped each frame; position only ever moves along the heading. Heading, bank and pitch cannot disagree with the path. This costs the company its statelessness, which it did not need: it is local, unscheduled and not shared between clients.
+- **Airspeed is capped in data** (`shared/data/wildlife/flight.json`): 15 m/s for the gull, 16 m/s for the shearwater. A ship faster than that through the world leaves them astern; they are dropped past 350 m and return from 300 m astern when she slows. With the voyage scale that is any log speed above about 6.8 kn, so at cruise the company is usually absent. That is honest to the scale, and it is the maintainer's to tune: raising the cap or scaling bird airspeed with the voyage scale would keep them aboard at cruise at the price of 25 m/s gulls.
+- **Slow ships get a world-anchored wheel**, not an orbit of the hull.
+- **Flying fish bursts are anchored where they start** and each fish glides its own straight line.
+
+[Design](wildlife.md#910-the-ships-company-of-birds-and-flying-fish)
+
 ## 2026-12-09 — Coastal anchoring
 
 Give the captain one helm action to drop or weigh anchor. A 40 m cable makes anchoring available near the coast. Dropping furls the sails and cancels waypoint steering. The hull takes several seconds to lose way, then rides head to wind within two ship lengths of the drop point. Weighing takes four seconds. The captain can set sail again once the anchor is aboard. [Anchor rules and trials](ship-physics.md#anchoring)

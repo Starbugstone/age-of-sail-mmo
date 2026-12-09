@@ -152,3 +152,117 @@ each by breaking it once:
 
 Points of interest beyond the wildlife sites (chart places, landmarks) have no code yet: chart
 labels follow the [hud](hud.md) overlap rule; waypoints on them use [waypoints](waypoints.md).
+
+## Tuna boil
+
+The Banco dei Tonni's feeding bout drawn on the water (docs/wildlife.md §9.8): churned foam through
+the ocean's wake mask, tuna leaping and slashing, shearwaters and gulls wheeling and plunging. The
+boil, the HUD line and the catch bonus all come from the same scheduled `bluefin-tuna` event; the
+app draws a fishing-cue species only on a ground that lists it (`apps/ocean-lab/src/fishingCues.ts`).
+
+**Known times** (summer, `hour=10`, breeze; `trade.test.ts` and `fishingCues.test.ts` pin the first):
+bouts on the Banco at 3524–3732 s (40 fish), 10983–11200 s (64) and 13760–14044 s (80). Tuna also
+feed at the open-sea anchor (1500, −3500) at 6796–7120 s, where there is no ground: never drawn.
+
+**Run:** `$S/run.sh journeys journeys-boil` (2 tests, 1.4 min on SwiftShader, 2026-12-09) and
+`$S/unit.sh boil fishingCues motion system ocean.test wildlife.test`.
+
+| # | Action | Expected |
+| --- | --- | --- |
+| 1 | Open `season=summer&hour=10&sea=breeze&paused=1&sails=furled&quality=medium&t=3400&x=1500&z=-2560` | `hud-fishing` names the Banco without the cue; `inspect().wildlife.boils` is `[]`; no tuna in `events`; `economy.fishing.bout` false |
+| 2 | `step(200)`, then twelve `step(0.5)` + `nextFrames(1)` | cue line "birds working, tuna breaking"; one boil `{groundId: 'banco-dei-tonni', strength: 1}` within 40 m of (1500, −2500); `birds` ≥ 6; over the steps `fish`, `plunging` and `bursts` each above 0; `drawCalls` 2–12, `animals` ≤ 120, `samplesUsed` ≤ 48 |
+| 3 | `setReducedMotion(true)`, six more steps | the boil stays with `plunging: 0` and `bursts: 0` (no leaps, plunges or splashes), at least 3 birds |
+| 4 | `setReducedMotion(false)`, `step(140)` (past 3732 s) | no boil, no cue line, no tuna event, `bout` false; the Banco is still named |
+| 5 | Open `…&t=6900&x=1500&z=-3440` | no boil, no tuna in `events`, no cue line: nobody can fish there |
+
+**By eye** (not proved by any check): the look of the foam patch, the tuna and the splashes, and
+whether the flock reads at range. Stills and a clip:
+
+```sh
+Q='season=summer&sea=breeze&paused=1&sails=furled&hud=0&zoom=0&x=1500&z=-2600&heading=0&t=13800'
+# Place the ship relative to the boil and shoot: (-16,-26) close, (-120,-490) 500 m, (-330,-1410) 1.5 km.
+SHOT=boil VIEWPORT=1920x1080 $S/lab-eval.sh "$Q&hour=12&quality=high" 'await c.nextFrames(2);
+  const b = c.inspect().wildlife.boils[0]; c.setPose({ x: b.x - 16, z: b.z - 26, headingDeg: 0, speedKn: 0 });
+  await c.nextFrames(3); return c.inspect().wildlife.boils;'
+VIEWPORT=1280x720 $S/media.sh boil-clip 150 "$Q&hour=12&quality=high" 'await c.nextFrames(2);
+  const b = c.inspect().wildlife.boils[0]; c.setPose({ x: b.x - 16, z: b.z - 26, headingDeg: 0, speedKn: 0 });'
+```
+
+**Pitfalls.**
+- The schedule lists the tuna event only within 1.5 km of the ship (its sighting radius, less in
+  poor visibility), measured to the event's own position, not to the wandering patch: at 1.5 km
+  exactly the boil can drop out. Use 1.45 km.
+- The foam patch lives in the ocean's wake mask, 720 m around the ship. Beyond that the boil is
+  birds and the white-water flicker only (which starts at 250 m and stops under reduced motion).
+- On Low nothing of wildlife is drawn past 800 m, so the boil reads from 800 m there.
+- High's sea has its own foam streaks in a breeze. A white patch with no birds over it is not a boil.
+- `fish` is the number breaking this frame and is often 0–2 for a small shoal: sum it over steps.
+
+## Ground fish
+
+Fish in the water on the two fishing grounds at all times (docs/wildlife.md §9.9): tuna shadows
+under the Banco dei Tonni (1500, −2500, r 300 m), reef-fish schools over the Secca dei Franti
+(1060, −220, r 130 m). Scenery: independent of the bout, the catch and the nets.
+
+**Automated:** `$S/run.sh journeys journeys-boil` (third test), `$S/unit.sh groundFish system wildlife.test`.
+
+| # | Do | Expect |
+| --- | --- | --- |
+| 1 | Open `season=summer&hour=10&sea=breeze&paused=1&sails=furled&quality=medium&t=100&x=1500&z=-2500`, twelve `step(1)` + `nextFrames(1)` | `inspect().wildlife.groundFish` is one entry `{groundId: 'banco-dei-tonni', speciesId: 'bluefin-tuna', form: 'pelagic'}` with `fish` > 0, `visibility` > 0.5, `nearestM` < 360; `boils` is `[]`; no cue line; `drawCalls` ≤ 12 |
+| 2 | `setEnvironment({hour: 1})` | the same `fish`; `visibility` above 0 and under half the day's |
+| 3 | `setEnvironment({hour: 10})`, `setPose({x: 1500, z: -1500, headingDeg: 0})` | `groundFish` is `[]` |
+| 4 | `setPose({x: 1060, z: -220, headingDeg: 0})`, twenty `step(1)` + `nextFrames(1)` | one entry `{groundId: 'secca-dei-franti', speciesId: 'reef-fish', form: 'school', fish: 0}` with `schools` > 0; over the steps `glints` and `ripples` each above 0 |
+| 5 | `setReducedMotion(true)`, `step(1)` | `schools` > 0, `ripples` 0 |
+
+**By eye** (not proved by any check): that the shapes read as fish and the schools as schools, from
+the chase camera and from the deck. The fish wander, so place the ship from their own positions:
+
+```sh
+Q='season=summer&t=100&paused=1&sails=furled&hud=0&zoom=0&orbit=0&x=1500&z=-2600&heading=0'
+# Ship 22 m west and 8 m north of pod 0 of the Banco (for the Secca: 'secca-dei-franti', 1060, -220, 130, 0.3).
+SHOT=ground-fish VIEWPORT=1280x720 $S/lab-eval.sh "$Q&hour=12&sea=calm&quality=high" '
+  const m = await import("/@fs/app/frontend/packages/wildlife-view/src/groundFish.ts");
+  await c.nextFrames(2);
+  const w = m.wander(m.groundSeed("banco-dei-tonni"), 0, c.pose().simTimeSec, 300, 1.6, m.createWander());
+  c.setPose({ x: 1500 + w.dx - 22, z: -2500 + w.dz + 8, headingDeg: 0, speedKn: 0 });
+  await c.nextFrames(4); return c.inspect().wildlife.groundFish;'
+```
+
+**Pitfalls.**
+- Fish are drawn only within 420 m of the camera and fade from 260 m. From the middle of either
+  ground every pod and school is in range.
+- A shadow fades as the line of sight flattens: from a deck 5 m up, shapes read to about 40 m and
+  glints and flashes beyond. That is intended, not a missing draw.
+- `glints` on the Banco counts only flank flashes farther than 40 m from the camera, and `ripples`
+  only schools touching the surface this frame: sum them over steps.
+- A pod within 9 m of the ship is not drawn (the fish shy off the hull), so `fish` can drop by a pod's worth.
+
+## Ship's company
+
+The ship's own gulls (within 1 km of land) or shearwaters, and the flying fish at her bow
+(docs/wildlife.md §9.10). Each bird flies along its own heading; none is carried by the ship.
+
+**Automated:** `$S/unit.sh company motion`. No browser journey: `inspect()` does not list single birds.
+
+**By eye** (not proved by any check): that the gulls look like gulls working a wake. Two stepped clips:
+
+```sh
+Q='season=summer&hour=12&sea=breeze&paused=1&x=1060&z=-420&heading=180&hud=0&quality=medium&t=100'
+# Running south at about 5.5 kn (12 m/s through the world), chase camera: the gulls on station
+# astern and on the quarters, heading with her. The 8 s step sets them out on station.
+VIEWPORT=960x540 $S/media.sh gulls-cruise 100 "$Q&sails=full&windFrom=20&windKn=8.5&zoom=0.22&orbit=0" \
+  'c.setPose({x:1060,z:-420,headingDeg:180,speedKn:6}); c.step(0.5); await c.nextFrames(1); c.step(8);
+   await c.nextFrames(1); for (let i=0;i<16;i++){ c.step(0.5); await c.nextFrames(1); }'
+# Hove to: the gulls wheel over a spot in the world.
+VIEWPORT=960x540 $S/media.sh gulls-hove-to 100 "$Q&sails=furled&zoom=0.15&orbit=20" \
+  'for (let i=0;i<20;i++){ c.step(0.5); await c.nextFrames(1); }'
+```
+
+**Pitfalls.**
+- A step of more than 5 s, or `setPose`, sets the birds out afresh. Step in half seconds to watch a flight continue.
+- At 8 kn the ship does 17.7 m/s through the world and a gull 15 m/s: the birds fall astern at about
+  2.7 m/s and are gone at 350 m, some two minutes after she gets under way. Under about 6.8 kn they stay.
+- Gulls are the company only within 1 km of land; farther out it is five shearwaters, flying lower.
+- The close chase camera looks forward from 38 m astern: birds on station are behind it. Pull back with `zoom=0.22`.
+- With `windKn=13` she runs at 8 kn and the wake is empty within seconds: that is the airspeed cap, not a missing flock.
+

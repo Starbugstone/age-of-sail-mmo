@@ -248,3 +248,56 @@ describe('waterline fit', () => {
     expect(roll(12)).toBeCloseTo(roll(144), 9);
   });
 });
+
+describe('churned water (a feeding shoal)', () => {
+  it('paints a ragged patch of foam into the wake mask, repaints a paused sea when it changes, and clears', async () => {
+    const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');
+    const { Scene } = await import('@babylonjs/core/scene');
+    const { WakeField, CHURN_SLOTS } = await import('./wake');
+    const engine = new NullEngine();
+    const field = new WakeField(new Scene(engine));
+    const pixels = (field as unknown as { pixels: Uint8Array }).pixels;
+    const SIZE = 384,
+      SPAN = 1440;
+    const foamAt = (x: number, z: number): number => {
+      const i = Math.round(((x - field.bounds.x) * SIZE) / SPAN - 0.5),
+        j = Math.round(((z - field.bounds.y) * SIZE) / SPAN - 0.5);
+      return pixels[2 * (j * SIZE + i)]!;
+    };
+    const lit = () => pixels.reduce((n, v, k) => n + (k % 2 === 0 && v > 0 ? 1 : 0), 0);
+    field.paint(100, 1500, -2500);
+    expect(lit()).toBe(0);
+    // The clock does not move (a paused lab): only the new patch makes the mask repaint.
+    field.setChurn(0, 1520, -2480, 19, 1);
+    expect(field.churnCount()).toBe(1);
+    field.paint(100, 1500, -2500);
+    expect(foamAt(1520, -2480)).toBe(255);
+    expect(foamAt(1520 + 60, -2480)).toBe(0);
+    expect(foamAt(1520, -2480 - 60)).toBe(0);
+    // About the patch's own area: 19 m radius at 3.75 m a texel is some 80 texels, ragged at the rim.
+    expect(lit()).toBeGreaterThan(40);
+    expect(lit()).toBeLessThan(160);
+    // The G channel (hull contact lookup) is untouched.
+    expect(pixels.some((v, k) => k % 2 === 1 && v > 0)).toBe(false);
+    // A small move is not worth a repaint; a real one is.
+    const before = pixels.slice();
+    field.setChurn(0, 1521, -2480, 19, 1);
+    field.paint(100, 1500, -2500);
+    expect(pixels).toEqual(before);
+    field.setChurn(0, 1560, -2480, 19, 1);
+    field.paint(100, 1500, -2500);
+    expect(foamAt(1560, -2480)).toBe(255);
+    expect(foamAt(1520 - 15, -2480)).toBe(0);
+    // Bad slots and bad numbers are ignored or cleared, never painted.
+    field.setChurn(CHURN_SLOTS, 1500, -2500, 19, 1);
+    field.setChurn(-1, 1500, -2500, 19, 1);
+    field.setChurn(1, Number.NaN, -2500, 19, 1);
+    expect(field.churnCount()).toBe(1);
+    field.setChurn(0, 0, 0, 0, 0);
+    expect(field.churnCount()).toBe(0);
+    field.paint(100, 1500, -2500);
+    expect(lit()).toBe(0);
+    field.dispose();
+    engine.dispose();
+  });
+});

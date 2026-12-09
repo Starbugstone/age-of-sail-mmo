@@ -13,15 +13,37 @@ import {
 } from '@aos/contracts';
 import roster from '@shared/data/wildlife/species.json';
 import {
+  BIRD_PLUNGE,
+  BIRD_RISE,
+  BIRD_SIT,
+  BOIL_SLOTS,
+  FISH_HIDDEN,
+  FISH_LEAP,
+  FISH_SLASH,
+  PLUNGE_ENTRY,
+  boilBird,
+  boilBirds,
+  boilDrift,
+  boilFish,
+  boilHash,
+  boilRadiusM,
+  boilStrength,
+  createBoilBird,
+  createFishBreak,
+  fishBreak,
+} from '../boil';
+import {
   POSE_STATES,
   POSE_STRIDE,
   REST_SURFACE,
+  type BoilState,
   type RestSurface,
   createPoseBatch,
   type PoseBatch,
   type WildlifeMotion,
   type WildlifeMotionOptions,
 } from '../pose';
+import { ShipCompany, createFishGlide, flightSpec, flyingFishGlide } from './company';
 
 // A five-second porpoising cycle with a short excursion through the waterline.
 const DOLPHIN_PERIOD_SEC = 5;
@@ -34,11 +56,17 @@ const swim = POSE_STATES.indexOf('swim'),
   fly = POSE_STATES.indexOf('fly'),
   glide = POSE_STATES.indexOf('glide'),
   graze = POSE_STATES.indexOf('graze'),
-  dive = POSE_STATES.indexOf('dive');
+  dive = POSE_STATES.indexOf('dive'),
+  surface = POSE_STATES.indexOf('surface'),
+  plunge = POSE_STATES.indexOf('plunge');
+/** Flight speeds of the birds over a boil, metres per second: tuning defaults. */
+const SHEARWATER_MS = 11,
+  GULL_MS = 9;
 const definitions = roster.species as WildlifeSpeciesDefinition[];
-type AnimalKind = 'bird' | 'land' | 'seal' | 'swimmer' | 'dolphin' | 'flying-fish';
+type AnimalKind = 'bird' | 'land' | 'seal' | 'swimmer' | 'dolphin' | 'flying-fish' | 'boil';
 function kind(s: WildlifeSpeciesDefinition): AnimalKind {
   if (s.id === 'flying-fish') return 'flying-fish';
+  if (s.behaviours.includes('boil')) return 'boil';
   if (s.behaviours.includes('bow-ride')) return 'dolphin';
   if (s.behaviours.includes('haul-out')) return 'seal';
   if (s.land) return 'land';
@@ -51,6 +79,8 @@ interface Group {
   batch: PoseBatch;
   kind: AnimalKind;
   phase: number;
+  /** The event key's hash: what a boil draws its fish and birds from. */
+  seed: number;
   distance: number;
   priority: number;
   rideStart: number;
@@ -85,6 +115,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       event,
       priority: info.species.tier === 'rare' ? 0 : info.species.tier === 'occasional' ? 1 : 2,
       phase: (scheduleHash(event.key) % 10000) / 10000,
+      seed: scheduleHash(event.key) | 0,
       distance: 0,
       rideStart: Infinity,
     };
@@ -102,8 +133,118 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
   }
   const gull = ambient('yellow-legged-gull', 6),
     shearwater = ambient('scopolis-shearwater', 5),
-    fish = ambient('flying-fish', 5);
+    flyingFish = ambient('flying-fish', 5);
+  /** The ship's own birds fly (./company.ts): they are stepped, not placed round her. */
+  const gullCompany = new ShipCompany(gull.event.count, flightSpec(gull.species.id)!, gull.seed),
+    shearwaterCompany = new ShipCompany(shearwater.event.count, flightSpec(shearwater.species.id)!, shearwater.seed);
+  const fishGlide = createFishGlide();
+  /** The burst of flying fish in the air: which 45 s window, and where the ship lay when it began. */
+  let burst = -1,
+    burstX = 0,
+    burstZ = 0,
+    burstHeading = 0;
   let nearbyCoast = false;
+  const boils: BoilState[] = Array.from({ length: BOIL_SLOTS }, () => ({
+    x: 0,
+    y: 0,
+    z: 0,
+    radiusM: 0,
+    strength: 0,
+    fish: 0,
+    birds: 0,
+    plunging: 0,
+  }));
+  let boilCount = 0;
+  const fish = createFishBreak(),
+    wheeler = createBoilBird();
+  const boilFlocks = [speciesById.get('scopolis-shearwater'), speciesById.get('yellow-legged-gull')];
+  /**
+   * A feeding shoal (../boil.ts): the fish that are breaking the surface now, and the shearwaters
+   * and gulls working it. Fish under the surface are not posed. One wave sample for the patch, one
+   * for each fish in the air and each bird at the water while the allowance lasts; after that the
+   * patch's own height stands in.
+   */
+  function drawBoil(g: Group, ctx: FrameContext, utc: number) {
+    const t = ctx.timeSec,
+      reduced = !!ctx.reducedMotion;
+    wildlifePosition(g.event, utc, pos);
+    boilDrift(g.seed, utc, pos);
+    const cx = pos.x,
+      cz = pos.z;
+    if (world.elevationAt(cx, cz) > -2 || samplesUsed >= cap) return;
+    const centre = sample(cx, cz, t);
+    const strength = boilStrength(g.event, utc);
+    const radius = boilRadiusM(g.event.count) * (0.5 + 0.5 * strength);
+    const state = boils[boilCount];
+    let shown = 0,
+      flying = 0,
+      plunging = 0;
+    const slots = Math.round(boilFish(g.event.count, budget) * strength);
+    for (let i = 0; i < slots && animals < budget.animals && g.batch.count < g.batch.capacity; i++) {
+      if (fishBreak(g.seed, i, utc, radius, reduced, fish).kind === FISH_HIDDEN) continue;
+      const x = cx + fish.dx,
+        z = cz + fish.dz;
+      const top = samplesUsed < cap ? sample(x, z, t) : centre;
+      const slot = g.batch.count++;
+      g.batch.restSurface[slot] = REST_SURFACE.none;
+      const o = slot * POSE_STRIDE,
+        data = g.batch.data;
+      data[o] = x;
+      data[o + 1] = top + fish.lift;
+      data[o + 2] = z;
+      data[o + 3] = fish.headingRad;
+      data[o + 4] = fish.pitch;
+      data[o + 5] = fish.roll;
+      data[o + 6] = fish.phase;
+      data[o + 7] = fish.kind === FISH_LEAP ? leap : fish.kind === FISH_SLASH ? surface : swim;
+      animals++;
+      shown++;
+    }
+    const wanted = boilBirds(g.event.count, budget);
+    const birds = reduced ? Math.ceil(wanted / 2) : wanted;
+    const age = utc - g.event.startUtcSec,
+      left = g.event.endUtcSec - utc;
+    for (let i = 0; i < birds && animals < budget.animals; i++) {
+      // Three shearwaters to two gulls.
+      const gullTurn = i % 5 >= 3;
+      const flock = boilFlocks[gullTurn ? 1 : 0];
+      if (!flock || flock.batch.count >= flock.batch.capacity) continue;
+      boilBird(g.seed, i, utc, radius, gullTurn ? GULL_MS : SHEARWATER_MS, age, left, reduced, wheeler);
+      const x = cx + wheeler.dx,
+        z = cz + wheeler.dz;
+      if (reduced && Math.hypot(x - ctx.camera.globalPosition.x, z - ctx.camera.globalPosition.z) < 15) continue;
+      const act = wheeler.act;
+      const top = wheeler.heightM < 1 && samplesUsed < cap ? sample(x, z, t) : centre;
+      const slot = flock.batch.count++;
+      flock.batch.restSurface[slot] = act === BIRD_SIT ? REST_SURFACE.floating : REST_SURFACE.none;
+      const o = slot * POSE_STRIDE,
+        data = flock.batch.data;
+      data[o] = x;
+      data[o + 1] = top + wheeler.heightM;
+      data[o + 2] = z;
+      data[o + 3] = wheeler.headingRad;
+      data[o + 4] = wheeler.pitch;
+      data[o + 5] = wheeler.roll;
+      data[o + 6] = wheeler.phase;
+      // On the wing a bird beats for a moment and glides for a longer one, each on its own clock.
+      const beating = (utc / 3.1 + boilHash(g.seed, i + 101, 6)) % 1 < 0.45;
+      data[o + 7] = act === BIRD_PLUNGE ? plunge : act === BIRD_SIT ? rest : act === BIRD_RISE || beating ? fly : glide;
+      animals++;
+      flying++;
+      if (act === BIRD_SIT || (act === BIRD_PLUNGE && wheeler.phase >= PLUNGE_ENTRY)) plunging++;
+    }
+    if (state) {
+      state.x = cx;
+      state.y = centre;
+      state.z = cz;
+      state.radiusM = radius;
+      state.strength = strength;
+      state.fish = shown;
+      state.birds = flying;
+      state.plunging = plunging;
+      boilCount++;
+    }
+  }
   function setEvents(events: readonly WildlifeEvent[], next: WildlifeConditions, utc: number) {
     const ship = options.ship();
     syncUtc = utc;
@@ -158,15 +299,78 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       when.seaStates.includes(conditions.seaState)
     );
   }
-  function draw(
-    g: Group,
-    ctx: FrameContext,
-    ship: ReturnType<WildlifeMotionOptions['ship']>,
-    local: boolean,
-    utc: number,
-  ) {
+  /**
+   * The ship's company on the wing. Every bird's heading, pitch and bank are those of the flight it
+   * is making through the world; one wave sample each keeps it clear of the sea under it.
+   */
+  function drawCompany(g: Group, company: ShipCompany, ctx: FrameContext) {
+    const t = ctx.timeSec;
+    if (g.species.behaviours.includes('skim') && conditions?.dayPhase === 'night') return;
+    const n = ctx.reducedMotion ? Math.ceil(company.count / 2) : company.count;
+    for (let i = 0; i < n; i++) {
+      if (animals >= budget.animals || g.batch.count >= g.batch.capacity || samplesUsed >= cap) return;
+      if (company.away(i)) continue;
+      const x = company.x(i),
+        z = company.z(i);
+      if (x < world.bounds.minX || x >= world.bounds.maxX || z < world.bounds.minZ || z >= world.bounds.maxZ) continue;
+      if (ctx.reducedMotion && Math.hypot(x - ctx.camera.globalPosition.x, z - ctx.camera.globalPosition.z) < 15)
+        continue;
+      const f = (t / 9 + g.phase + i * 0.381966) % 1;
+      const slot = g.batch.count++;
+      g.batch.restSurface[slot] = REST_SURFACE.none;
+      const o = slot * POSE_STRIDE,
+        data = g.batch.data;
+      data[o] = x;
+      data[o + 1] = Math.max(world.elevationAt(x, z), sample(x, z, t)) + company.heightM(i);
+      data[o + 2] = z;
+      data[o + 3] = company.headingRad(i);
+      data[o + 4] = company.pitch(i);
+      data[o + 5] = ctx.reducedMotion ? 0 : company.roll(i);
+      data[o + 6] = f;
+      data[o + 7] = f < 0.35 ? fly : glide;
+      animals++;
+    }
+  }
+  /**
+   * Flying fish flushed by the bow, for the first 4 s of each 45 s. The burst is fixed in the world
+   * where the ship lay when it began: each fish glides its own straight line from there.
+   */
+  function drawFlyingFish(ctx: FrameContext, ship: ReturnType<WildlifeMotionOptions['ship']>) {
+    const t = ctx.timeSec,
+      g = flyingFish;
+    const window = Math.floor(t / 45);
+    if (window !== burst) {
+      burst = window;
+      burstX = ship.pos.x;
+      burstZ = ship.pos.z;
+      burstHeading = ship.headingRad;
+    }
+    for (let i = 0; i < g.event.count; i++) {
+      if (animals >= budget.animals || g.batch.count >= g.batch.capacity || samplesUsed >= cap) return;
+      if (!flyingFishGlide(burst, i, t - 45 * window, burstHeading, fishGlide).out) continue;
+      const x = burstX + fishGlide.dx,
+        z = burstZ + fishGlide.dz;
+      if (x < world.bounds.minX || x >= world.bounds.maxX || z < world.bounds.minZ || z >= world.bounds.maxZ) continue;
+      if (world.elevationAt(x, z) >= -0.4) continue;
+      const slot = g.batch.count++;
+      g.batch.restSurface[slot] = REST_SURFACE.none;
+      const o = slot * POSE_STRIDE,
+        data = g.batch.data;
+      data[o] = x;
+      data[o + 1] = sample(x, z, t) - 0.12 + fishGlide.lift;
+      data[o + 2] = z;
+      data[o + 3] = fishGlide.headingRad;
+      data[o + 4] = fishGlide.pitch;
+      data[o + 5] = 0;
+      data[o + 6] = (t / 9 + i * 0.381966) % 1;
+      data[o + 7] = fishGlide.lift > 0.15 ? leap : swim;
+      animals++;
+    }
+  }
+  function draw(g: Group, ctx: FrameContext, ship: ReturnType<WildlifeMotionOptions['ship']>, utc: number) {
     if (animals >= budget.animals || g.batch.count >= g.batch.capacity) return;
-    if (!local && (utc < g.event.startUtcSec || utc >= g.event.endUtcSec)) return;
+    if (utc < g.event.startUtcSec || utc >= g.event.endUtcSec) return;
+    if (g.kind === 'boil') return drawBoil(g, ctx, utc);
     const t = ctx.timeSec;
     wildlifePosition(g.event, utc, pos);
     const skimmer = g.species.behaviours.includes('skim');
@@ -174,17 +378,6 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     if (g.raft) {
       pos.x = g.raft.x;
       pos.z = g.raft.z;
-    }
-    if (local && g === fish) {
-      const advance = 8 + (t % 45) * 6;
-      pos.x = ship.pos.x + Math.sin(ship.headingRad) * advance;
-      pos.z = ship.pos.z + Math.cos(ship.headingRad) * advance;
-      pos.headingRad = ship.headingRad;
-    } else if (local) {
-      const a = t / 36 + g.phase * TAU;
-      pos.x = ship.pos.x + Math.sin(a) * 64;
-      pos.z = ship.pos.z + Math.cos(a) * 64;
-      pos.headingRad = a + Math.PI / 2;
     }
     const distance = Math.hypot(pos.x - ship.pos.x, pos.z - ship.pos.z);
     if (
@@ -303,11 +496,6 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
             pitch = Math.atan2(verticalMs, Math.max(2, forwardMs));
             state = leap;
           }
-        } else if (g.kind === 'flying-fish') {
-          const arc = Math.sin(phase * TAU);
-          y += arc * (arc > 0 ? (ctx.reducedMotion ? 0.25 : 1.6) : 0.9);
-          pitch = Math.cos(phase * TAU) * (ctx.reducedMotion ? 0.12 : 0.38);
-          state = arc > 0.15 ? leap : swim;
         }
         if (g.event.leavesAtUtcSec !== undefined) {
           y -= smooth((utc - g.event.leavesAtUtcSec) / 20) * 4;
@@ -332,6 +520,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
   }
   return {
     batches,
+    boils,
     setEvents,
     setQuality(q: QualityPreset) {
       budget = WILDLIFE_BUDGETS[q];
@@ -346,12 +535,21 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       samplesUsed = 0;
       animals = 0;
       for (let i = 0; i < batches.length; i++) batches[i]!.count = 0;
+      for (let i = 0; i < boilCount; i++) boils[i]!.strength = 0;
+      boilCount = 0;
       const ship = options.ship();
-      for (let i = 0; i < groups.length && animals < budget.animals; i++) draw(groups[i]!, ctx, ship, false, utc);
-      const flock = nearbyCoast ? gull : shearwater;
-      if (eligible(flock)) draw(flock, ctx, ship, true, utc);
-      if (!ctx.reducedMotion && eligible(fish) && ship.speedMs >= knotsToMs(3) && ctx.timeSec % 45 < 4)
-        draw(fish, ctx, ship, true, utc);
+      for (let i = 0; i < groups.length && animals < budget.animals; i++) draw(groups[i]!, ctx, ship, utc);
+      // Both companies fly every frame, so the one whose waters these are not flies off and the other
+      // comes in from range: neither appears beside the ship.
+      const gulls = nearbyCoast && !!eligible(gull),
+        shearwaters = !nearbyCoast && !!eligible(shearwater);
+      gullCompany.step(ctx.timeSec, ship.pos.x, ship.pos.z, ship.headingRad, gulls);
+      shearwaterCompany.step(ctx.timeSec, ship.pos.x, ship.pos.z, ship.headingRad, shearwaters);
+      // Out of its hours, season or weather a company is not drawn at all, as before.
+      if (eligible(gull)) drawCompany(gull, gullCompany, ctx);
+      if (eligible(shearwater)) drawCompany(shearwater, shearwaterCompany, ctx);
+      if (!ctx.reducedMotion && eligible(flyingFish) && ship.speedMs >= knotsToMs(3) && ctx.timeSec % 45 < 4)
+        drawFlyingFish(ctx, ship);
     },
     get samplesUsed() {
       return samplesUsed;

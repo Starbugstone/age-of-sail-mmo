@@ -93,6 +93,8 @@ export class SprayPool {
             p.y+=f.y*(.35+.65*hash(seed+13.))*4.*q*(1.-q)+.04;
             size=f.x*mix(.10,.24,hash(seed+3.))*(.6+.6*q);
             alpha=(1.-q*q)*.72;
+            // White water a mile off is smaller than a pixel: keep it one wide, as the spout is.
+            size=max(size,.8*pixelAngle*distance(p,eye));
           }else if(f.z<1.5){
             // Breath: a low bushy puff that lifts, spreads and thins.
             p.xz+=vec2(sin(turn),cos(turn))*f.x*.35*q*hash(seed+7.);

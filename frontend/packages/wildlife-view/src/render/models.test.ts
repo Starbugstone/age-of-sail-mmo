@@ -34,11 +34,20 @@ describe('wildlife models', () => {
     expect(visual('goat').footing!.liftM + 0.15).toBeCloseTo(0.7, 1);
     expect(extent(visual('monk-seal').lods[0], 2)).toBeCloseTo(2.42, 1);
     expect(extent(visual('fin-whale').lods[0], 2)).toBeCloseTo(20.1, 1);
+    // Atlantic bluefin tuna: a two-metre fish, about a quarter as deep as it is long.
+    expect(extent(visual('bluefin-tuna').lods[0], 2)).toBeCloseTo(2, 2);
+    expect(extent(visual('bluefin-tuna').lods[0], 0)).toBeCloseTo(0.66, 1);
   });
 
   it('stay inside the triangle caps, with a simplified mesh at a third or less', () => {
-    // docs/wildlife.md §9.2: bird 300, dolphin 800, goat 600, whale 2,500. A seal is held to the dolphin's.
-    const caps: Record<string, number> = { goat: 600, 'fin-whale': 2500, 'monk-seal': 800, 'bottlenose-dolphin': 800 };
+    // docs/wildlife.md §9.2: bird 300, dolphin 800, goat 600, whale 2,500. A seal and a tuna are held to the dolphin's.
+    const caps: Record<string, number> = {
+      goat: 600,
+      'fin-whale': 2500,
+      'monk-seal': 800,
+      'bottlenose-dolphin': 800,
+      'bluefin-tuna': 800,
+    };
     for (const s of catalogue.species) {
       const cap = caps[s.id] ?? 300;
       expect(s.lods[0].triangles, s.id).toBeLessThanOrEqual(cap);
@@ -52,6 +61,10 @@ describe('wildlife models', () => {
       catalogue.species.map((s) => [s.id, s.lods.map((m) => [m.triangles, m.positions.length / 3])]),
     );
     expect(counts).toEqual({
+      'bluefin-tuna': [
+        [282, 192],
+        [114, 108],
+      ],
       'bottlenose-dolphin': [
         [318, 196],
         [102, 88],

@@ -7,7 +7,14 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FrameContext, QualityPreset, WaveSampler, WildlifeEvent } from '@aos/contracts';
-import { createWildlife, createWildlifeMotion, type WildlifeMotion, type WildlifeView } from '../index';
+import {
+  GROUND_FISH,
+  GROUND_FISH_RANGE_M,
+  createWildlife,
+  createWildlifeMotion,
+  type WildlifeMotion,
+  type WildlifeView,
+} from '../index';
 import { POSE_STATES, POSE_STRIDE, REST_SURFACE, createPoseBatch, type PoseState } from '../pose';
 import { POSE_KIND, packGround } from './animation';
 import { WILDLIFE_BUDGETS } from '@aos/contracts';
@@ -896,5 +903,363 @@ describe.runIf(import.meta.env.VITE_WILDLIFE_TIMING)('wildlife CPU cost', () => 
           engine?.dispose();
           engine = undefined;
         }
+  });
+});
+
+describe('tuna boil, drawn', () => {
+  const conditions = { seaState: 'breeze', visibilityM: 12000, dayPhase: 'day', season: 'summer' } as const;
+  /** A feeding bout 30 m off the stage's ship, about 70 m from its camera. */
+  const bout: WildlifeEvent = {
+    key: 'lab-region/3/52817/cell/13/5',
+    speciesId: 'bluefin-tuna',
+    layer: 'cell',
+    startUtcSec: 0,
+    endUtcSec: 600,
+    count: 60,
+    track: { kind: 'loiter', centre: { x: 520, z: -175 }, radiusM: 0, periodSec: 0 },
+  };
+  const tunaMeshes = (scene: Scene) => scene.meshes.filter((m) => m.name.startsWith('wildlife bluefin-tuna'));
+
+  it.each(PRESETS)(
+    'draws the %s boil inside the caps, hands its churned water to the ocean, and takes it all away after the bout',
+    (quality) => {
+      const { scene, frame } = stage();
+      const churn = vi.fn<(slot: number, x: number, z: number, radiusM: number, strength: number) => void>();
+      const view = createWildlife(scene, { world, sampler: sea, quality, ship, environment, fixture: false, churn });
+      const budget = WILDLIFE_BUDGETS[quality];
+      view.setEvents([bout], conditions, 100);
+      let fish = 0,
+        bursts = 0,
+        plunging = 0,
+        mostDraws = 0,
+        meshed = false;
+      for (let t = 100; t < 130; t += 0.1) {
+        view.update(frame(t));
+        const seen = view.inspect();
+        expect(seen.unknown).toBe(0);
+        expect(seen.drawCalls).toBeLessThanOrEqual(budget.drawCalls);
+        expect(seen.samplesUsed).toBeLessThanOrEqual(budget.waveSamples);
+        expect(seen.animals).toBeLessThanOrEqual(budget.animals);
+        expect(seen.boils).toHaveLength(1);
+        expect(seen.boils[0]).toMatchObject({ strength: 1, radiusM: 19 });
+        expect(seen.boils[0]!.birds).toBeGreaterThanOrEqual(10);
+        fish += seen.boils[0]!.fish;
+        plunging += seen.boils[0]!.plunging;
+        bursts += seen.bursts;
+        mostDraws = Math.max(mostDraws, seen.drawCalls);
+        meshed ||= tunaMeshes(scene).some((m) => m.isEnabled());
+      }
+      expect(fish).toBeGreaterThan(0);
+      expect(plunging).toBeGreaterThan(0);
+      // Fish breaking and birds going in throw water.
+      expect(bursts).toBeGreaterThan(0);
+      // The fish, the bird cards and the spray, and at most the ship's own flock and close models besides.
+      expect(mostDraws).toBeGreaterThanOrEqual(3);
+      expect(mostDraws).toBeLessThanOrEqual(6);
+      expect(meshed).toBe(true);
+      // The ocean was told where the churned water is: slot 0, and the other slots empty.
+      const boil = view.inspect().boils[0]!;
+      const last = churn.mock.calls.slice(-4);
+      expect(last[0]).toEqual([0, boil.x, boil.z, 19, 1]);
+      expect(last.slice(1).map((call) => [call[0], call[4]])).toEqual([
+        [1, 0],
+        [2, 0],
+        [3, 0],
+      ]);
+
+      // The bout is over: no fish, no patch, and the ocean is told once.
+      churn.mockClear();
+      view.setEvents([bout], conditions, 600);
+      view.update(frame(600));
+      expect(view.inspect().boils).toEqual([]);
+      expect(tunaMeshes(scene).some((m) => m.isEnabled())).toBe(false);
+      expect(churn.mock.calls.map((call) => [call[0], call[4]])).toEqual([
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [3, 0],
+      ]);
+      view.update(frame(600.1));
+      expect(churn).toHaveBeenCalledTimes(4);
+      view.dispose();
+    },
+  );
+
+  it('throws no water and drops no bird under reduced motion, and still shows the patch and the birds', () => {
+    const { scene, frame } = stage();
+    const churn = vi.fn();
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      churn,
+    });
+    view.setEvents([bout], conditions, 100);
+    for (let t = 100; t < 125; t += 0.1) {
+      view.update(frame(t, true));
+      const seen = view.inspect();
+      expect(seen.bursts).toBe(0);
+      expect(seen.boils[0]).toMatchObject({ strength: 1, plunging: 0 });
+      expect(seen.boils[0]!.birds).toBe(9);
+    }
+    expect(churn).toHaveBeenCalledWith(0, expect.any(Number), expect.any(Number), 19, 1);
+    view.dispose();
+  });
+
+  it('raises a breaking fish’s and a plunging bird’s splash from the pose alone: no wave sample is spent', () => {
+    const { scene, frame } = stage();
+    const tuna = createPoseBatch('bluefin-tuna', 4);
+    const gulls = createPoseBatch('yellow-legged-gull', 4);
+    const LEAP = POSE_STATES.indexOf('leap'),
+      SURFACE = POSE_STATES.indexOf('surface'),
+      SWIM = POSE_STATES.indexOf('swim'),
+      PLUNGE = POSE_STATES.indexOf('plunge');
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      motion: () => ({ ...emptyMotion(), batches: [tuna, gulls] }),
+    });
+    const show = (batch: typeof tuna, state: number, phase: number): number => {
+      tuna.count = gulls.count = 0;
+      batch.count = 1;
+      batch.data.set([520, 0.4, -170, 0.3, 0.2, 0, phase, state], 0);
+      view.update(frame(5));
+      expect(view.inspect().samplesUsed).toBe(0);
+      expect(view.inspect().unknown).toBe(0);
+      return view.inspect().bursts;
+    };
+    // A leap: out of the water early, back into it late, nothing over the top.
+    expect(show(tuna, LEAP, 0.2)).toBe(1);
+    expect(show(tuna, LEAP, 0.6)).toBe(0);
+    expect(show(tuna, LEAP, 0.9)).toBe(1);
+    // A slash tears water all along its run; a slow roll throws none.
+    expect(show(tuna, SURFACE, 0.5)).toBe(2);
+    expect(show(tuna, SWIM, 0.5)).toBe(0);
+    // A bird: nothing while it falls, a splash once it is in.
+    expect(show(gulls, PLUNGE, 0.5)).toBe(0);
+    expect(show(gulls, PLUNGE, 0.85)).toBe(1);
+    view.dispose();
+  });
+});
+
+describe('tuna boil, seen from far off', () => {
+  const conditions = { seaState: 'breeze', visibilityM: 12000, dayPhase: 'day', season: 'summer' } as const;
+  /** 620 m north of the stage's ship: past the range at which fish throw spray. */
+  const far: WildlifeEvent = {
+    key: 'lab-region/3/52817/cell/13/9',
+    speciesId: 'bluefin-tuna',
+    layer: 'cell',
+    startUtcSec: 0,
+    endUtcSec: 600,
+    count: 60,
+    track: { kind: 'loiter', centre: { x: 500, z: 420 }, radiusM: 0, periodSec: 0 },
+  };
+
+  it.each(PRESETS)('shows %s white water over the patch and the birds as cards, inside the caps', (quality) => {
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, { world, sampler: sea, quality, ship, environment, fixture: false });
+    view.setEvents([far], conditions, 100);
+    for (let t = 100; t < 110; t += 0.25) {
+      view.update(frame(t));
+      const seen = view.inspect();
+      expect(seen.boils).toHaveLength(1);
+      expect(seen.drawCalls).toBeLessThanOrEqual(WILDLIFE_BUDGETS[quality].drawCalls);
+      // Three splashes over the patch, in the one spray draw; the fish themselves throw none at this range.
+      expect(seen.bursts).toBeGreaterThanOrEqual(2);
+      expect(seen.bursts).toBeLessThanOrEqual(3);
+      expect(seen.impostors).toBeGreaterThanOrEqual(seen.boils[0]!.birds);
+    }
+    view.dispose();
+  });
+
+  it('shows no white water flicker under reduced motion, and none beyond the preset’s range', () => {
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, { world, sampler: sea, quality: 'high', ship, environment, fixture: false });
+    view.setEvents([far], conditions, 100);
+    view.update(frame(100.5, true));
+    expect(view.inspect()).toMatchObject({ bursts: 0 });
+    expect(view.inspect().boils).toHaveLength(1);
+    // Low draws nothing of wildlife past 800 m.
+    view.setQuality('low');
+    view.setEvents([{ ...far, track: { ...far.track, centre: { x: 500, z: 700 } } } as WildlifeEvent], conditions, 101);
+    view.update(frame(101));
+    // Only the ship's own handful of shearwaters is drawn: none of the boil's birds, no white water.
+    expect(view.inspect().bursts).toBe(0);
+    expect(view.inspect().animals).toBeLessThan(view.inspect().boils[0]!.birds);
+    view.dispose();
+  });
+});
+
+describe('fish on the fishing grounds', () => {
+  /** A shoal ground round the stage's ship and a reef ground 2 km off, like the lab's pair. */
+  const shoal = {
+    id: 'banco',
+    speciesId: 'bluefin-tuna',
+    form: 'pelagic',
+    centre: { x: 520, z: -180 },
+    radiusM: 300,
+  } as const;
+  const reef = {
+    id: 'secca',
+    speciesId: 'reef-fish',
+    form: 'school',
+    centre: { x: 500, z: -2200 },
+    radiusM: 130,
+  } as const;
+  const layerMesh = (scene: Scene) => scene.meshes.find((m) => m.name === 'wildlife ground fish')!;
+  const at = (x: number, z: number) => () => ({ pos: { x, z }, headingRad: 0, speedMs: 0 });
+
+  it.each(PRESETS)('draws the %s shoal ground’s fish inside the caps and the reef’s only at the reef', (quality) => {
+    const { scene, frame } = stage();
+    const options = { world, sampler: sea, quality, environment, fixture: false, grounds: [shoal, reef] };
+    const view = createWildlife(scene, { ...options, ship });
+    const budget = WILDLIFE_BUDGETS[quality];
+    let glints = 0;
+    for (let t = 0; t < 120; t += 0.5) {
+      view.update(frame(t));
+      const seen = view.inspect();
+      // The stage's camera is on the shoal ground and 2 km from the reef.
+      expect(seen.groundFish.map((g) => g.groundId)).toEqual(['banco']);
+      const [ground] = seen.groundFish;
+      expect(ground).toMatchObject({ speciesId: 'bluefin-tuna', form: 'pelagic', ripples: 0 });
+      expect(ground!.fish).toBeGreaterThan(0);
+      expect(ground!.fish).toBeLessThanOrEqual(GROUND_FISH[quality].pods * GROUND_FISH[quality].perPod);
+      expect(ground!.visibility).toBeGreaterThan(0);
+      expect(ground!.nearestM).toBeLessThanOrEqual(GROUND_FISH_RANGE_M + 30);
+      // The fish and their one draw are counted with the rest, inside the caps.
+      expect(seen.animals).toBeGreaterThanOrEqual(ground!.fish);
+      expect(seen.animals).toBeLessThanOrEqual(budget.animals);
+      expect(seen.drawCalls).toBeLessThanOrEqual(budget.drawCalls);
+      expect(seen.samplesUsed).toBeLessThanOrEqual(budget.waveSamples);
+      expect(drawing(scene)).toBe(seen.drawCalls);
+      expect(layerMesh(scene).isEnabled()).toBe(true);
+      glints += ground!.glints;
+    }
+    expect(glints).toBeGreaterThan(0);
+    view.dispose();
+    expect(wildlifeMeshes(scene)).toHaveLength(0);
+  });
+
+  it('draws every quad inside its ground’s circle', () => {
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      grounds: [shoal],
+    });
+    const material = layerMesh(scene).material as unknown as {
+      setArray4(name: string, value: Float32Array): unknown;
+    };
+    const places: Float32Array[] = [];
+    const set = vi.spyOn(material, 'setArray4').mockImplementation(function (this: unknown, name, value) {
+      if (name === 'place') places.push(value.slice());
+      return this;
+    });
+    for (let t = 0; t < 400; t += 3.7) {
+      places.length = 0;
+      view.update(frame(t));
+      const quads = layerMesh(scene).subMeshes[0]!.indexCount / 6;
+      expect(quads).toBeGreaterThan(0);
+      for (let i = 0; i < quads; i++)
+        expect(Math.hypot(places[0]![4 * i]! - shoal.centre.x, places[0]![4 * i + 2]! - shoal.centre.z)).toBeLessThan(
+          shoal.radiusM,
+        );
+    }
+    set.mockRestore();
+    view.dispose();
+  });
+
+  it('draws nothing away from every ground, and the reef’s schools with their glints and ripples on it', () => {
+    const { scene, frame } = stage();
+    const options = { world, sampler: sea, quality: 'medium' as const, environment, fixture: false, grounds: [reef] };
+    // The stage's camera is 2 km north of the reef: no fish, no draw.
+    const away = createWildlife(scene, { ...options, ship });
+    for (let t = 0; t < 30; t += 1.3) {
+      away.update(frame(t));
+      expect(away.inspect().groundFish).toEqual([]);
+      expect(layerMesh(scene).isEnabled()).toBe(false);
+    }
+    const before = away.inspect().drawCalls;
+    away.dispose();
+
+    // The same stage with the reef moved under its camera.
+    const here = { ...reef, centre: { x: 500, z: -200 } };
+    const view = createWildlife(scene, { ...options, grounds: [here], ship: at(500, -200) });
+    let glints = 0,
+      ripples = 0;
+    for (let t = 0; t < 60; t += 0.25) {
+      view.update(frame(t));
+      const seen = view.inspect();
+      expect(seen.groundFish).toHaveLength(1);
+      expect(seen.groundFish[0]).toMatchObject({ groundId: 'secca', speciesId: 'reef-fish', form: 'school', fish: 0 });
+      expect(seen.groundFish[0]!.schools).toBe(GROUND_FISH.medium.schools);
+      expect(seen.drawCalls).toBe(before + 1);
+      glints += seen.groundFish[0]!.glints;
+      ripples += seen.groundFish[0]!.ripples;
+    }
+    expect(glints).toBeGreaterThan(0);
+    expect(ripples).toBeGreaterThan(0);
+
+    // Reduced motion: the schools and steady glints stay; nothing touches the surface.
+    for (let t = 60; t < 90; t += 0.25) {
+      view.update(frame(t, true));
+      expect(view.inspect().groundFish[0]).toMatchObject({ schools: GROUND_FISH.medium.schools, ripples: 0 });
+      expect(view.inspect().groundFish[0]!.glints).toBe(GROUND_FISH.medium.schools * 3);
+    }
+    view.dispose();
+  });
+
+  it('keeps fish out of water too shallow for them and shows them fainter by night', () => {
+    const { scene, frame } = stage();
+    const shallows = { bounds: world.bounds, elevationAt: () => -1 };
+    const dry = createWildlife(scene, {
+      world: shallows,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      grounds: [shoal],
+    });
+    dry.update(frame(5));
+    expect(dry.inspect().groundFish).toEqual([]);
+    dry.dispose();
+    const night = () => ({ ...environment(), timeOfDayHours: 1 });
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment: night,
+      fixture: false,
+      grounds: [shoal],
+    });
+    view.update(frame(5));
+    const day = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      grounds: [shoal],
+    });
+    day.update(frame(5));
+    expect(view.inspect().groundFish[0]!.fish).toBe(day.inspect().groundFish[0]!.fish);
+    expect(view.inspect().groundFish[0]!.visibility).toBeGreaterThan(0);
+    expect(view.inspect().groundFish[0]!.visibility).toBeLessThan(0.5 * day.inspect().groundFish[0]!.visibility);
+    view.dispose();
+    day.dispose();
   });
 });
