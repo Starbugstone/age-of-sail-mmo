@@ -12,6 +12,7 @@ import type { CameraInfo, LabHandle, SceneResources } from './lab';
 import type { LabInspection } from './inspect';
 import { buildProfile, type LabProfile } from './profile';
 import type { LabState } from './state';
+import { readRouteStops, type RouteSnapshot } from './route';
 import type { FrameSummary, SessionSummary } from './frameStats';
 import {
   GUST_MODES,
@@ -71,6 +72,8 @@ export interface LabControl {
   setLoad(fraction: number): void;
   setReducedMotion(on: boolean): void;
   setWaypoint(p: { x: number; z: number } | null): void;
+  setRoute(stops: ReadonlyArray<{ x: number; z: number }> | null): void;
+  route(): RouteSnapshot | null;
   setPose(p: { x: number; z: number; headingDeg: number; speedKn?: number }): LabPoseSnapshot;
   resetShip(): LabPoseSnapshot;
   setAnchor(down: boolean): void;
@@ -169,6 +172,12 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
       if (p === null) return h.setWaypoint(null);
       const o = requireObject('waypoint', p);
       h.setWaypoint({ x: coord('waypoint.x', o.x), z: coord('waypoint.z', o.z) });
+    },
+    setRoute(stops) {
+      need().setRoute(readRouteStops(stops));
+    },
+    route() {
+      return need().route();
     },
     setPose(p) {
       const o = requireObject('pose', p);

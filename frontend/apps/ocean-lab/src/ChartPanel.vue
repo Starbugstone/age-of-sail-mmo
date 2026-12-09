@@ -1,17 +1,58 @@
 <script setup lang="ts">
 import { computed, ref, watch, watchPostEffect } from 'vue';
 import { clamp, type ChartData, type Vec2 } from '@aos/contracts';
-import { boundedChartCentre, ChartCanvas, chartScale, panChart, zoomChartAt, type ChartMarker } from '@aos/ui';
+import {
+  boundedChartCentre,
+  ChartCanvas,
+  chartScale,
+  panChart,
+  zoomChartAt,
+  type ChartMarker,
+  type ChartRoute,
+} from '@aos/ui';
+import { MAX_ROUTE_STOPS } from './route';
 
 const props = defineProps<{
   chart: ChartData;
   markers: ReadonlyArray<ChartMarker>;
-  route?: ReadonlyArray<Vec2>;
+  route?: ChartRoute;
+  waypointLine?: readonly Vec2[];
   shipPosition: Vec2;
   notice: string;
 }>();
 const open = defineModel<boolean>({ required: true });
-const emit = defineEmits<{ pick: [pos: Vec2] }>();
+const emit = defineEmits<{
+  pick: [pos: Vec2, append: boolean];
+  moveStop: [index: number, pos: Vec2];
+  removeStop: [index: number];
+  clear: [];
+}>();
+const addStop = ref(false);
+const selectedStop = ref<number>();
+const movingStop = ref(false);
+const count = computed(() => props.route?.stops.length ?? Number(!!props.waypointLine));
+
+watch([open, count], ([isOpen, length], [, previous]) => {
+  if (!isOpen || length !== previous) {
+    selectedStop.value = undefined;
+    movingStop.value = false;
+  }
+  if (!isOpen || length === MAX_ROUTE_STOPS) addStop.value = false;
+});
+
+function selectStop(index: number | undefined): void {
+  selectedStop.value = index;
+  movingStop.value = false;
+}
+
+function pick(pos: Vec2, append: boolean): void {
+  if (movingStop.value && selectedStop.value !== undefined) {
+    emit('moveStop', selectedStop.value, pos);
+    movingStop.value = false;
+  } else {
+    emit('pick', pos, append || addStop.value);
+  }
+}
 const dialog = ref<HTMLDialogElement | null>(null);
 const bounds = computed(() => props.chart.bounds);
 const regionCentre = computed(() => {
@@ -66,11 +107,54 @@ function fitRegion(): void {
       <h2>Chart of the laboratory waters</h2>
       <button autofocus type="button" @click="open = false">Close <kbd>M</kbd></button>
     </header>
-    <div class="chart-controls" role="group" aria-label="Chart view controls">
-      <button type="button" aria-label="Zoom chart in" :disabled="span <= minSpan" @click="zoom(0.8)">+</button>
-      <button type="button" aria-label="Zoom chart out" :disabled="span >= maxSpan" @click="zoom(1.25)">−</button>
-      <button type="button" @click="centre = shipPosition">Find ship</button>
-      <button type="button" @click="fitRegion">Fit region</button>
+    <div class="chart-toolbar">
+      <div class="chart-controls" role="group" aria-label="Chart view controls">
+        <button type="button" aria-label="Zoom chart in" :disabled="span <= minSpan" @click="zoom(0.8)">+</button>
+        <button type="button" aria-label="Zoom chart out" :disabled="span >= maxSpan" @click="zoom(1.25)">−</button>
+        <button type="button" @click="centre = shipPosition">Find ship</button>
+        <button type="button" @click="fitRegion">Fit region</button>
+      </div>
+      <div class="chart-controls" role="group" aria-label="Route controls">
+        <button
+          type="button"
+          :aria-pressed="addStop"
+          :disabled="count >= MAX_ROUTE_STOPS"
+          @click="
+            addStop = !addStop;
+            movingStop = false;
+          "
+        >
+          Add stop
+        </button>
+        <button type="button" :disabled="count === 0" @click="emit('removeStop', count - 1)">Undo last stop</button>
+        <button type="button" :disabled="count === 0" @click="emit('clear')">Clear route</button>
+      </div>
+      <div v-if="route" class="chart-controls" role="group" aria-label="Stop editing">
+        <select v-model="selectedStop" aria-label="Select route stop" @change="movingStop = false">
+          <option :value="undefined">Select stop</option>
+          <option v-for="(_, i) in route.stops" :key="i" :value="i">
+            Stop {{ i + 1 }}{{ i === route.currentIndex ? ' (next)' : '' }}
+          </option>
+        </select>
+        <button
+          type="button"
+          :aria-pressed="movingStop"
+          :disabled="selectedStop === undefined"
+          @click="
+            movingStop = !movingStop;
+            addStop = false;
+          "
+        >
+          Move stop
+        </button>
+        <button
+          type="button"
+          :disabled="selectedStop === undefined"
+          @click="selectedStop !== undefined && emit('removeStop', selectedStop)"
+        >
+          Remove stop
+        </button>
+      </div>
     </div>
     <div v-if="open" class="chart-body">
       <ChartCanvas
@@ -78,11 +162,16 @@ function fitRegion(): void {
         :view="view"
         :markers="markers"
         :route="route"
+        :waypoint-line="waypointLine"
+        :selected-stop="selectedStop"
+        :editable-stops="!movingStop"
         labels
         grid
         pannable
-        label="North-up chart. Arrow keys pan. Enter marks the centre."
-        @pick="emit('pick', $event)"
+        label="North-up chart. Arrow keys pan. Enter marks a waypoint. Shift Enter adds a stop."
+        @pick="pick"
+        @select-stop="selectStop"
+        @move-stop="(index, pos) => emit('moveStop', index, pos)"
         @pan="pan"
         @zoom="zoom"
       />
@@ -92,8 +181,13 @@ function fitRegion(): void {
       </div>
     </div>
     <p class="chart-notice" role="status">{{ notice }}</p>
+    <ul v-if="route?.warningLegs.length" class="chart-warnings" aria-label="Route warnings" aria-live="polite">
+      <li v-for="leg in route.warningLegs" :key="leg">Leg {{ leg + 1 }} crosses shoal water</li>
+    </ul>
     <footer class="chart-foot">
-      Click or press Enter to mark a waypoint. Drag or use arrow keys to pan.
+      <span v-if="movingStop">Choose the new position. Arrow keys pan and Enter places the stop.</span>
+      <span v-else-if="addStop">Choose water to add a stop. {{ count }} of {{ MAX_ROUTE_STOPS }} stops.</span>
+      <span v-else>Click or Enter to mark a waypoint. Hold Shift to add a stop.</span>
       <span class="chart-key"
         ><span class="key-ship" aria-hidden="true">▲</span> Your ship · △ Traffic · ◇ Waypoint</span
       >
@@ -103,7 +197,7 @@ function fitRegion(): void {
 
 <style scoped>
 .chart-panel {
-  --frame-side: min(91vw, 100dvh - 11.4em, 52em);
+  --frame-side: min(91vw, 100dvh - 14em, 52em);
   width: var(--frame-side);
   max-width: none;
   max-height: calc(100dvh - 1em);
@@ -121,6 +215,7 @@ function fitRegion(): void {
   background: #050e16b8;
 }
 .chart-head,
+.chart-toolbar,
 .chart-controls,
 .chart-foot {
   display: flex;
@@ -139,11 +234,28 @@ h2 {
     serif;
   color: #ffda98;
 }
-.chart-controls {
+.chart-toolbar {
   margin-bottom: 0.55em;
 }
-.chart-controls button {
+.chart-controls button,
+.chart-controls select {
   min-height: 2.45em;
+}
+.chart-controls select {
+  font: inherit;
+  color: #ffda98;
+  background: #1c2831;
+  border: 1px solid #b99661;
+  border-radius: 0.3em;
+}
+.chart-controls button[aria-pressed='true'] {
+  color: #1c2831;
+  background: #ffda98;
+}
+.chart-warnings {
+  margin: 0.5em 0 0;
+  padding-inline-start: 1.3em;
+  color: #ffda98;
 }
 .chart-body {
   position: relative;

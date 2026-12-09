@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ChartData, Vec2 } from '@aos/contracts';
-import { drawChart, type ChartMarker } from './chart';
-import { canvasToWorld, type ChartView } from './chartView';
+import { drawChart, type ChartMarker, type ChartRoute } from './chart';
+import { canvasToWorld, worldToCanvas, type ChartView } from './chartView';
 
 const props = defineProps<{
   chart: ChartData;
   view: ChartView;
   markers: ReadonlyArray<ChartMarker>;
-  route?: ReadonlyArray<Vec2>;
+  waypointLine?: readonly Vec2[];
+  route?: ChartRoute;
+  selectedStop?: number;
+  editableStops?: boolean;
   labels?: boolean;
   grid?: boolean;
   pannable?: boolean;
@@ -16,7 +19,9 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  pick: [pos: Vec2];
+  pick: [pos: Vec2, append: boolean];
+  selectStop: [index: number];
+  moveStop: [index: number, pos: Vec2];
   pan: [dx: number, dy: number, width: number, height: number];
   zoom: [factor: number, x: number, y: number, width: number, height: number];
 }>();
@@ -24,7 +29,8 @@ const canvas = ref<HTMLCanvasElement | null>(null);
 const target = ref({ x: 0, y: 0 });
 let observer: ResizeObserver | null = null;
 let repaint = 0;
-let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
+let drag: { id: number; x: number; y: number; moved: boolean; stop: number | null } | null = null;
+const preview = ref<{ index: number; pos: Vec2 } | null>(null);
 let suppressClick = false;
 
 function paint(): void {
@@ -40,12 +46,18 @@ function paint(): void {
     el.width = w;
     el.height = h;
   }
+  const route = props.route;
+  const move = preview.value;
   drawChart(ctx, props.chart, props.view, props.markers, {
     width,
     height,
     labels: props.labels ?? true,
     grid: props.grid ?? false,
-    ...(props.route ? { route: props.route } : {}),
+    ...(props.waypointLine ? { waypointLine: props.waypointLine } : {}),
+    ...(route
+      ? { route: move ? { ...route, stops: route.stops.map((p, i) => (i === move.index ? move.pos : p)) } : route }
+      : {}),
+    ...(props.selectedStop === undefined ? {} : { selectedStop: props.selectedStop }),
   });
 }
 
@@ -57,17 +69,32 @@ function schedulePaint(): void {
   });
 }
 
-function pick(x: number, y: number, box: DOMRect): void {
-  // Input may arrive after the view changes and before its scheduled paint.
-  emit('pick', canvasToWorld(x, y, props.view, box.width, box.height));
+function atPointer(event: MouseEvent, box: DOMRect): Vec2 {
+  return canvasToWorld(event.clientX - box.left, event.clientY - box.top, props.view, box.width, box.height);
+}
+
+function stopAt(event: MouseEvent, box: DOMRect): number | null {
+  let nearest: number | null = null;
+  let distance = 18;
+  props.route?.stops.forEach((stop, i) => {
+    const point = worldToCanvas(stop, props.view, box.width, box.height);
+    const d = Math.hypot(event.clientX - box.left - point.x, event.clientY - box.top - point.y);
+    if (d < distance) {
+      nearest = i;
+      distance = d;
+    }
+  });
+  return nearest;
 }
 
 function pointerDown(event: PointerEvent): void {
   if (!event.isPrimary || event.button !== 0) return;
   suppressClick = false;
-  if (!props.pannable || !canvas.value) return;
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-  canvas.value.setPointerCapture(event.pointerId);
+  const el = canvas.value;
+  if (!props.pannable || !el) return;
+  const stop = props.editableStops && !event.shiftKey ? stopAt(event, el.getBoundingClientRect()) : null;
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, stop };
+  el.setPointerCapture(event.pointerId);
 }
 
 function pointerMove(event: PointerEvent): void {
@@ -79,20 +106,31 @@ function pointerMove(event: PointerEvent): void {
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-  const { width, height } = canvas.value.getBoundingClientRect();
-  emit('pan', dx, dy, width, height);
+  const box = canvas.value.getBoundingClientRect();
+  if (drag.stop === null) emit('pan', dx, dy, box.width, box.height);
+  else {
+    if (!drag.moved) emit('selectStop', drag.stop);
+    preview.value = { index: drag.stop, pos: atPointer(event, box) };
+  }
   Object.assign(drag, { x: event.clientX, y: event.clientY, moved: true });
 }
 
 function endDrag(event: PointerEvent): void {
   if (drag?.id !== event.pointerId) return;
+  const stop = drag.stop;
   suppressClick = drag.moved;
+  if (event.type === 'pointerup' && stop !== null) {
+    if (drag.moved && canvas.value) emit('moveStop', stop, atPointer(event, canvas.value.getBoundingClientRect()));
+    else emit('selectStop', stop);
+    suppressClick = true;
+  }
   drag = null;
+  preview.value = null;
 }
 
 function click(event: MouseEvent): void {
   const box = canvas.value?.getBoundingClientRect();
-  if (event.detail > 0 && box && !suppressClick) pick(event.clientX - box.left, event.clientY - box.top, box);
+  if (event.detail > 0 && box && !suppressClick) emit('pick', atPointer(event, box), event.shiftKey);
 }
 
 function wheel(event: WheelEvent): void {
@@ -115,7 +153,16 @@ function keydown(event: KeyboardEvent): void {
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) pick(box.width * (0.5 + target.value.x), box.height * (0.5 + target.value.y), box);
+    if (!event.repeat) {
+      const pos = canvasToWorld(
+        box.width * (0.5 + target.value.x),
+        box.height * (0.5 + target.value.y),
+        props.view,
+        box.width,
+        box.height,
+      );
+      emit('pick', pos, event.shiftKey);
+    }
     return;
   }
   const direction = arrows[event.key];
@@ -141,7 +188,20 @@ onBeforeUnmount(() => {
   observer?.disconnect();
   cancelAnimationFrame(repaint);
 });
-watch(() => [props.view, props.chart, props.markers, props.route, props.labels, props.grid], schedulePaint);
+watch(
+  () => [
+    props.view,
+    props.chart,
+    props.markers,
+    props.waypointLine,
+    props.route,
+    props.selectedStop,
+    props.labels,
+    props.grid,
+    preview.value,
+  ],
+  schedulePaint,
+);
 </script>
 
 <template>

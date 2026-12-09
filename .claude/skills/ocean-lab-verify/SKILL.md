@@ -82,6 +82,7 @@ Paths below are relative to `frontend/` unless they start with `shared/` or `doc
 | Helm: sails, gather way, turn (sailing-model, app input) | [helm](journeys/helm.md) | real W/D/S keys: "Full sail", speed > 1 kn, heading turns clockwise > 3°, slows when furled | `packages/sailing-model`, `apps/ocean-lab/src/input.ts` |
 | Compass, current tack, on-screen helm, Help, interface scale, keyboard modals, chart place names (ui, app) | [hud](journeys/hud.md) | `journeys -g 'compass\|helm controls\|layout\|keyboard\|wind: autopilot\|wind: cosmetic'`; `capture -g 'navigation HUD'` at 1280×720, 1920×1080, 390×844: `hud-tack` text, every chart place name painted ≥ 6 px apart in Fit region and zoomed in, Fit region restores positions | `apps/ocean-lab/src/LabHud.vue`, `HelmControls.vue`, `packages/ui/src/CompassRose.vue` |
 | Waypoints from the 3D view, minimap and chart; chart pan/zoom (ui, app) | [waypoints](journeys/waypoints.md) | real clicks on sea, minimap and chart map to the right world point; ships and islands reject the ray; pan/zoom keeps the mapping; autopilot closes distance | `apps/ocean-lab/src/input.ts` (`bindWaterClick`), `ChartPanel.vue`, `packages/ui/src/chart.ts` |
+| Planned routes, numbered chart and minimap stops, route HUD and pause/resume (ui, app) | [waypoints](journeys/waypoints.md#plan-and-sail-a-route), [hud](journeys/hud.md) | `journeys journeys-routes`: real Shift-click and touch, edit and cap, land rejection, submerged shoal warning, stepped arrivals, helm/anchor/unreachable pause, HUD at 1280×720 and 390×844; `unit.sh route.test` | `apps/ocean-lab/src/route.ts`, `lab.ts`, `ChartPanel.vue`, `LabHud.vue`, `packages/ui/src/chart.ts` |
 | Approach land, shoal warning, footprint grounding, refloat hysteresis (world, sailing-model) | [approach-land](journeys/approach-land.md) | "Shoal water ahead" before grounding; centre and bow never over elevation > -draft; first scrape to grounding < 10 s; aground at 0 kn with "Aground" text; refloats after turning 160° with exactly one warning change (no aground/afloat flicker) | `packages/world` (`elevationAt`, tiles `shared/data/world/lab-region/`), `packages/sailing-model/src/contact.ts` |
 | Hull support (tripod/waterplane), footprint clearance, shallow-water slowdown and squat, ship–ship contact, NPC laden handling (ocean, sailing-model) | [hull-contact](journeys/hull-contact.md) | `journeys -g 'shallow water\|traffic contact\|traffic uses'`; squat by `lab-eval` (0.17 m at 6 kn over 4.5 m, 0.009 m deep); `capture -g 'ship physics comparison\|loaded waterlines'` sheets and `load-trials.json` | `packages/sailing-model/src/contact.ts` (`shallowest`, `squatAt`, `terrainContact`), `packages/ocean/src/buoyancy.ts`, `dispersion.ts`, docs/ship-physics.md §9 |
 | Cargo load and laden waterlines: draft, heave, speed, turning (sailing-model, ocean) | [cargo-load](journeys/cargo-load.md), [hull-contact](journeys/hull-contact.md) | laden vs empty from the same start: draft +0.5 m, mean heave > 0.5 m lower, < 97 % speed, < 95 % turn; `diag-load` slider; every hull empty vs laden on the `loaded waterlines` sheet | `packages/sailing-model/src/model.ts`, `packages/ocean/src/buoyancy.ts` |
@@ -164,7 +165,7 @@ panel and as console warnings):
 `stats`, `session`, `sim`, `ui`, `paramWarnings`; typed in `apps/ocean-lab/src/state.ts`) plus `control` (strict: wrong type → TypeError, out of range →
 RangeError; units are degrees, knots, seconds):
 `setGustMode("cosmetic" or "gameplay")`, `setGustOverride(0.85–1.2 or null)`, `setZoom`, `setOrbit`, `setEnvironment({sea, hour, windFromDeg, windKn})`, `setQuality`, `setBuoyancyLayout("tripod" or "waterplane")`, `setLoad`,
-`setReducedMotion`, `setWaypoint({x,z}|null)`, `setPose({x,z,headingDeg,speedKn?})` (throws on
+`setReducedMotion`, `setWaypoint({x,z}|null)`, `setRoute([{x,z},…]|null)`, `route()`, `setPose({x,z,headingDeg,speedKn?})` (throws on
 land; clears wakes), `resetShip`, `setHelm({sails?, rudder?: -1..1|null})`, `openChart`,
 `openDiagnostics`, `showHud`, `pause`, `resume`, `isPaused`, `step(seconds ≤ 600)` (whole fixed
 steps, independent of rendering), `pose()`, `elevationAt(x,z)`, `region()` (bounds, draft, chart
@@ -177,7 +178,7 @@ places), `camera()` (zoom, orbit, radius, beta, `targetY`), `frameStats()`, `res
 a snapshot of what the renderer uses now, taking no arguments and changing nothing.
 `weather` is the blended `WeatherState` plus wind (it lags `__aosLab.environment`, the target,
 during a 14 s transition); `ship` has the rendered heave/pitch/roll, active `lod`, camera distance
-and `cloth` morph weights; `effects` has whether the `rain` mesh and how many `spray` meshes are
+and `cloth` morph weights plus the copied `route` snapshot; `effects` has whether the `rain` mesh and how many `spray` meshes are
 enabled; `wake` counts the player's live wake samples; `traffic` lists each NPC's position, speed,
 grounding, depth, visibility, LOD and cloth; `wildlife` has the mode, the scheduled `events`
 near the ship and the renderer's counts (`animals`, `samplesUsed`, `sampleBudget`, `drawCalls`; 0

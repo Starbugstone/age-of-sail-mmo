@@ -1,3 +1,4 @@
+import type { VoyageRoute } from './route';
 import { reactive } from 'vue';
 import type { TrafficShipInfo } from './traffic';
 import type { Tack } from './navigationPresentation';
@@ -49,6 +50,8 @@ export interface LabState {
     clearanceM: number | null;
     scraping: boolean;
     waypoint: Vec2 | null;
+    route: VoyageRoute | null;
+    routeWarningLegs: readonly number[];
     tack: Tack | null;
     autopilot: { distanceM: number; mustTack: boolean; tack: number } | null;
     /** Highest terrain along the projected bow track; > -4 means shoal water ahead. */
@@ -139,6 +142,8 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       clearanceM: null,
       scraping: false,
       waypoint: null,
+      route: null,
+      routeWarningLegs: [],
       tack: null,
       autopilot: null,
       elevationAhead: -50,

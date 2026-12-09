@@ -7,6 +7,8 @@
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
 
+import type { RouteSnapshot } from './route';
+
 export interface ShipVisualInspection {
   /** Active detail level from the `LOD<n>_` mesh names: 0 closest … 2 farthest; null if none is enabled. */
   readonly lod: number | null;
@@ -32,6 +34,7 @@ export interface LabInspection {
   /** Rendered (cosmetic) attitude of the player ship from the buoyancy solver. */
   readonly ship: ShipVisualInspection & {
     readonly anchor: ShipAnchor['phase'] | null;
+    readonly route: RouteSnapshot | null;
     readonly heaveM: number;
     readonly pitchDeg: number;
     readonly rollDeg: number;
