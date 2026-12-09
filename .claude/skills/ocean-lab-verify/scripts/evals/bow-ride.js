@@ -1,6 +1,6 @@
 // lab-eval body (journeys/wildlife.md, bow ride): drives the real @aos/wildlife-view motion layer,
-// loaded from the lab's Vite server, with a flat sea and deep water, until the renderer composes
-// it into the lab. Three ships beside one four-dolphin lane: still, moving at 4 kn, and moving at
+// loaded from the lab's Vite server, with a flat sea and deep water, so the ride is measured apart
+// from the live scene. Three ships beside one four-dolphin lane: still, moving at 4 kn, and moving at
 // 4 kn under reduced motion. Returns the lead dolphin (t, x, z) per ship and the highest leap.
 const { createWildlifeMotion } = await import('/@fs/app/frontend/packages/wildlife-view/src/motion/index.ts');
 const knots = 1852 / 3600;

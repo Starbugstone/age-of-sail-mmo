@@ -10,8 +10,8 @@ is never restored. Since 2026-12-08 `webgl.js` rejects after `PROBE_RESTORE_TIME
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | `/?quality=low&paused=1&sea=storm&hud=0`, 4 frames, canvas shot | |
-| 2 | `WEBGL_lose_context.loseContext()`; restore 300 ms after `webglcontextlost`; wait for `webglcontextrestored`; 12 frames | canvas byte-identical to step 1: shaders, terrain, ships, shore, phase and wake textures all rebuilt; no console error |
+| 1 | `/?quality=low&paused=1&sea=storm&hud=0`; wait for at least 16 water draws, then three identical frames; canvas shot | |
+| 2 | `WEBGL_lose_context.loseContext()`; restore 300 ms after `webglcontextlost`; wait for `webglcontextrestored`; 12 frames, then 4 more at a time until the image matches or `PROBE_RESTORE_TIMEOUT_MS` runs out | canvas byte-identical to step 1: shaders, terrain, ships, shore, phase and wake textures all rebuilt; no console error |
 
 In a real browser the same path runs after a GPU driver reset or when the browser reclaims the
 GPU; by hand, run the two `WEBGL_lose_context` calls in the devtools console.
