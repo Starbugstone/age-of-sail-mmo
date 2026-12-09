@@ -203,9 +203,9 @@ export function drawChart(
       );
       geographic.forEach((place, i) => positionName(place.id, geographicLabels[i]!));
       for (const ground of grounds) {
-        const anchor = nameAnchor(ground);
-        const y = anchor.y + ground.radiusM * scale + anchor.ascent + labelGap;
-        positionName(ground.id, { ...anchor, y });
+        const label = placeGroundLabel(nameAnchor(ground), ground.radiusM * scale, occupied);
+        occupied.push(label);
+        positions.set(ground.id, label);
       }
     }
     placeNames = named.map((place) => {
@@ -332,6 +332,32 @@ export function placeLabels(anchors: readonly ChartLabel[], symbols: readonly Ch
     placed.push(label);
   }
   return labels;
+}
+
+function labelsClear(a: ChartLabel, b: ChartLabel): boolean {
+  return (
+    horizontalGap(a, b) >= labelGap ||
+    a.y - a.ascent >= b.y + b.descent + labelGap ||
+    b.y - b.ascent >= a.y + a.descent + labelGap
+  );
+}
+
+/**
+ * Name a fishing ground next to its circle: below, then right, above or left, whichever is free first.
+ * Only when all four sides are taken does it fall back to the nearest free line below the circle,
+ * so the name never drifts across a neighbouring harbour while space beside its own symbol is open.
+ */
+export function placeGroundLabel(anchor: ChartLabel, radiusPx: number, occupied: readonly ChartLabel[]): ChartLabel {
+  const middle = anchor.y + (anchor.ascent - anchor.descent) / 2;
+  const candidates: ChartLabel[] = [
+    { ...anchor, y: anchor.y + radiusPx + anchor.ascent + labelGap },
+    { ...anchor, x: anchor.x + radiusPx + labelGap + anchor.left, y: middle },
+    { ...anchor, y: anchor.y - radiusPx - anchor.descent - labelGap },
+    { ...anchor, x: anchor.x - radiusPx - labelGap - anchor.right, y: middle },
+  ];
+  return (
+    candidates.find((c) => occupied.every((o) => labelsClear(c, o))) ?? placeSecondaryLabel(candidates[0]!, occupied)
+  );
 }
 
 /** Find the nearest free line around the labels and symbols already placed. */

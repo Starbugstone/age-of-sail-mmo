@@ -2,7 +2,7 @@ import type { ChartData } from '@aos/contracts';
 import catalogue from '@shared/data/economy/settlements.json';
 import region from '@shared/data/world/lab-region/manifest.json';
 import { describe, expect, it, vi } from 'vitest';
-import { drawChart, placeLabels } from './chart';
+import { drawChart, placeGroundLabel, placeLabels } from './chart';
 import {
   boundedChartCentre,
   canvasToWorld,
@@ -183,5 +183,35 @@ describe('chart place names', () => {
         expect(panned[i]!.y - label.y).toBeCloseTo(54);
       }
     }
+  });
+});
+
+describe('fishing ground names', () => {
+  const ink = { left: 40, right: 40, ascent: 9, descent: 4 };
+  const centre = { x: 300, y: 200, ...ink };
+
+  it('sits under the circle when that line is free', () => {
+    expect(placeGroundLabel(centre, 10, []).y).toBe(200 + 10 + 9 + 6);
+    expect(placeGroundLabel(centre, 10, []).x).toBe(300);
+  });
+
+  it('moves beside its own circle instead of stacking down past a neighbour', () => {
+    // A cape name already takes the line under the circle, as Capo dei Franti does at Secca dei Franti.
+    const cape = { x: 300, y: 222, ...ink };
+    const label = placeGroundLabel(centre, 10, [cape]);
+    expect(label.x).toBe(300 + 10 + 6 + 40);
+    expect(Math.abs(label.y - 200)).toBeLessThan(ink.ascent);
+  });
+
+  it('falls back to the nearest free line only when all four sides are taken', () => {
+    const around = [
+      { x: 300, y: 222, ...ink },
+      { x: 356, y: 202, ...ink },
+      { x: 300, y: 184, ...ink },
+      { x: 244, y: 202, ...ink },
+    ];
+    const label = placeGroundLabel(centre, 10, around);
+    expect(label.x).toBe(300);
+    expect(label.y).toBeGreaterThan(222);
   });
 });
