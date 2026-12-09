@@ -23,7 +23,7 @@ export class CameraRig {
 
   constructor(scene: Scene, canvas: HTMLCanvasElement) {
     this.camera = new ArcRotateCamera('lab-camera', 0, 1.2, 120, Vector3.Zero(), scene);
-    this.camera.minZ = 0.5;
+    this.camera.minZ = 2; // Retain centimetre-scale depth separation at the middle harbour LOD.
     this.camera.maxZ = 30000;
     this.camera.fov = 0.8;
     // Inputs are handled here so the rig stays in control of follow behaviour.
