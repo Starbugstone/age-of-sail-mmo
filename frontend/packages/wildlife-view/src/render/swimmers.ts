@@ -282,3 +282,128 @@ export const FIN_WHALE: SwimmerSpec = {
     { sides: 6, sections: [0, 2, 3, 5, 7, 9, 11, 13] },
   ],
 };
+
+/* ---------------------------------------------------------------- bluefin tuna */
+
+const TUNA_BACK: Rgb = [0.07, 0.1, 0.19];
+const TUNA_FLANK: Rgb = [0.5, 0.56, 0.62];
+const TUNA_BELLY: Rgb = [0.86, 0.87, 0.85];
+const TUNA_FIN: Rgb = [0.1, 0.12, 0.17];
+/** The second dorsal and the anal fin are dusky, not the back's blue-black. */
+const TUNA_SICKLE: Rgb = [0.34, 0.27, 0.17];
+
+export const TUNA_LENGTH_M = 2;
+/** The tail stock ends here, metres ahead of the origin; the tail fin swings about it. */
+export const TUNA_TAIL_Z = -0.88;
+
+const TUNA_SECTIONS: readonly Section[] = [
+  { z: 1, rx: 0, top: 0, bottom: 0, cy: -0.01 },
+  { z: 0.95, rx: 0.035, top: 0.04, bottom: 0.04, cy: -0.01 },
+  { z: 0.82, rx: 0.09, top: 0.11, bottom: 0.11, cy: 0 },
+  { z: 0.62, rx: 0.145, top: 0.19, bottom: 0.2, cy: 0 },
+  { z: 0.35, rx: 0.175, top: 0.245, bottom: 0.26, cy: 0 },
+  { z: 0.1, rx: 0.18, top: 0.26, bottom: 0.27, cy: 0 },
+  { z: -0.15, rx: 0.16, top: 0.235, bottom: 0.24, cy: 0 },
+  { z: -0.4, rx: 0.115, top: 0.175, bottom: 0.175, cy: 0 },
+  { z: -0.62, rx: 0.065, top: 0.1, bottom: 0.1, cy: 0 },
+  { z: -0.78, rx: 0.03, top: 0.045, bottom: 0.045, cy: 0 },
+  { z: -0.88, rx: 0.018, top: 0.028, bottom: 0.028, cy: 0 },
+  { z: -0.93, rx: 0, top: 0, bottom: 0, cy: 0 },
+];
+const tunaBack = (z: number): number => {
+  const s = sectionAt(TUNA_SECTIONS, z);
+  return s.cy + s.top;
+};
+const tunaBelly = (z: number): number => {
+  const s = sectionAt(TUNA_SECTIONS, z);
+  return s.cy - s.bottom;
+};
+
+/**
+ * Atlantic bluefin tuna: a deep, stiff, spindle-shaped body, blue-black above and silver below,
+ * a low first dorsal, sickle-shaped second dorsal and anal fins, short pectorals and a tall
+ * crescent of a tail on a narrow stock. It swims with the tail alone, from side to side.
+ */
+export const BLUEFIN: SwimmerSpec = {
+  half: 1,
+  sections: TUNA_SECTIONS,
+  skin(_s, up) {
+    return mixRgb(mixRgb(TUNA_FLANK, TUNA_BACK, smooth(0.1, 0.55, up)), TUNA_BELLY, smooth(-0.1, -0.6, up));
+  },
+  fins: [
+    {
+      // First dorsal: tall at the front, falling away aft.
+      outline: [
+        [0, tunaBack(0.42) - 0.02, 0.42],
+        [0, tunaBack(0.36) + 0.15, 0.33],
+        [0, tunaBack(0.2) + 0.1, 0.16],
+        [0, tunaBack(0.08) + 0.03, 0.04],
+        [0, tunaBack(0.02) - 0.02, 0],
+      ],
+      normal: [1, 0, 0],
+      thickness: [0.008, 0.005, 0, 0.003, 0.006],
+      colour: TUNA_FIN,
+      flukes: 0,
+    },
+    {
+      // Second dorsal: a sickle, raked back.
+      outline: [
+        [0, tunaBack(-0.06) - 0.02, -0.06],
+        [0, tunaBack(-0.14) + 0.13, -0.17],
+        [0, tunaBack(-0.2) + 0.24, -0.33],
+        [0, tunaBack(-0.22) + 0.08, -0.24],
+        [0, tunaBack(-0.28) - 0.02, -0.28],
+      ],
+      normal: [1, 0, 0],
+      thickness: [0.008, 0.005, 0, 0.003, 0.006],
+      colour: TUNA_SICKLE,
+      flukes: 0,
+    },
+    {
+      // Anal fin: the same sickle below.
+      outline: [
+        [0, tunaBelly(-0.16) + 0.02, -0.16],
+        [0, tunaBelly(-0.24) - 0.12, -0.27],
+        [0, tunaBelly(-0.3) - 0.22, -0.43],
+        [0, tunaBelly(-0.32) - 0.07, -0.34],
+        [0, tunaBelly(-0.38) + 0.02, -0.38],
+      ],
+      normal: [1, 0, 0],
+      thickness: [0.008, 0.005, 0, 0.003, 0.006],
+      colour: TUNA_SICKLE,
+      flukes: 0,
+    },
+    ...pair((side) => ({
+      // Pectoral: short, held out and back from behind the gill.
+      outline: [
+        [side * 0.14, -0.06, 0.58],
+        [side * 0.25, -0.09, 0.5],
+        [side * 0.33, -0.13, 0.3],
+        [side * 0.24, -0.1, 0.36],
+        [side * 0.15, -0.07, 0.48],
+      ],
+      normal: [side * 0.3, 0.95, 0] as Point,
+      thickness: [0.008, 0.005, 0, 0.003, 0.006],
+      colour: TUNA_FIN,
+      flukes: 0,
+    })),
+    ...pair((lobe) => ({
+      // One lobe of the tail: a tall, narrow crescent in the fish's upright plane.
+      outline: [
+        [0, lobe * 0.01, -0.84],
+        [0, lobe * 0.17, -0.9],
+        [0, lobe * 0.31, -1],
+        [0, lobe * 0.13, -0.93],
+        [0, 0, -0.9],
+      ],
+      normal: [1, 0, 0] as Point,
+      thickness: [0.008, 0.005, 0, 0.003, 0.005],
+      colour: TUNA_FIN,
+      flukes: 0,
+    })),
+  ],
+  lods: [
+    { sides: 12, sections: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+    { sides: 6, sections: [0, 2, 3, 4, 6, 8, 10, 11] },
+  ],
+};

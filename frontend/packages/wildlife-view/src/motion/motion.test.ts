@@ -79,15 +79,23 @@ describe('wildlife motion', () => {
           if (b.data[o + 7] === POSE_STATES.indexOf('glide') || b.data[o + 7] === POSE_STATES.indexOf('fly'))
             expect(b.data[o + 1]! - h).toBeGreaterThanOrEqual(0.3);
         }
-      const shoals = Array.from({ length: 6 }, (_, i) => event('bluefin-tuna', 800 + i, 100, 80));
+      // Twelve boils at once: more fish and birds than any preset draws.
+      const shoals = Array.from({ length: 12 }, (_, i) => event('bluefin-tuna', 800 + 90 * i, 100, 80));
       l.motion.setEvents(shoals, summer, 21);
       l.motion.update(frame(21));
-      expect(l.motion.animals).toBe(animalCap);
+      // Each boil shows only the fish that are breaking, so the count comes up to the cap or close under it.
+      expect(l.motion.animals).toBeLessThanOrEqual(animalCap);
+      expect(l.motion.animals).toBeGreaterThan(0.8 * animalCap);
+      expect(l.motion.samplesUsed).toBeLessThanOrEqual(limit);
       expect(l.motion.batches.every((b, i) => b.data === buffers[i])).toBe(true);
-      const sample = l.draw('bluefin-tuna').data.slice();
+      const posed = () => {
+        const b = l.draw('bluefin-tuna');
+        return [...b.data.subarray(0, b.count * POSE_STRIDE)];
+      };
+      const sample = posed();
       l.motion.setEvents([...shoals].reverse(), summer, 21);
       l.motion.update(frame(21));
-      expect(l.draw('bluefin-tuna').data).toEqual(sample);
+      expect(posed()).toEqual(sample);
     },
   );
   it('keeps canonical tracks identical across tabs and returns a local bow ride to the pod', () => {
@@ -151,9 +159,9 @@ describe('wildlife motion', () => {
     l.motion.setEvents([flock], summer, 20);
     l.motion.update(frame(20));
     const birds = l.draw('scopolis-shearwater');
-    // Six from the colony and five local birds, one additional leading sample for each flight.
+    // Six from the colony in a flight line (one leading sample more) and the ship's own five, a sample each.
     expect(birds.count).toBe(11);
-    expect(l.motion.samplesUsed).toBe(13);
+    expect(l.motion.samplesUsed).toBe(12);
     for (let i = 0; i < birds.count; i++) {
       const o = i * POSE_STRIDE,
         x = birds.data[o]!,
@@ -281,5 +289,196 @@ describe('wildlife motion', () => {
     l.motion.setEvents([], { ...summer, seaState: 'storm' }, 10);
     l.motion.update(frame(10));
     expect(l.motion.animals).toBe(0);
+  });
+});
+
+describe('tuna boil motion', () => {
+  const LEAP = POSE_STATES.indexOf('leap'),
+    SURFACE = POSE_STATES.indexOf('surface'),
+    SWIM = POSE_STATES.indexOf('swim'),
+    PLUNGE = POSE_STATES.indexOf('plunge'),
+    REST = POSE_STATES.indexOf('rest');
+  const bout: WildlifeEvent = { ...event('bluefin-tuna', 300, 200, 60), startUtcSec: 100, endUtcSec: 400 };
+  const birdIds = ['scopolis-shearwater', 'yellow-legged-gull'] as const;
+  /** Poses of `id` within `reachM` of the boil: the ship's own flock is 300 m away. */
+  function near(l: ReturnType<typeof lab>, id: string, reachM = 80): number[] {
+    const b = l.draw(id);
+    const offsets: number[] = [];
+    for (let j = 0; j < b.count; j++) {
+      const o = j * POSE_STRIDE;
+      if (Math.hypot(b.data[o]! - 300, b.data[o + 2]! - 200) < reachM + 40) offsets.push(o);
+    }
+    return offsets;
+  }
+  const active = (l: ReturnType<typeof lab>) => l.motion.boils!.filter((b) => b.strength > 0);
+
+  it('shows the boil only during the bout: no fish, no birds and no churned water outside it', () => {
+    const l = lab('high');
+    for (const t of [0, 50, 99.9, 400, 400.5, 900]) {
+      l.motion.setEvents([bout], summer, t);
+      l.motion.update(frame(t));
+      expect(l.draw('bluefin-tuna').count, `fish at ${t}`).toBe(0);
+      for (const id of birdIds) expect(near(l, id), `${id} at ${t}`).toEqual([]);
+      expect(active(l), `churn at ${t}`).toEqual([]);
+    }
+    let fish = 0;
+    for (let t = 100; t < 400; t += 0.5) {
+      l.motion.setEvents([bout], summer, t);
+      l.motion.update(frame(t));
+      expect(active(l), `churn at ${t}`).toHaveLength(t === 100 ? 0 : 1);
+      if (t > 100) expect(near(l, birdIds[0]).length + near(l, birdIds[1]).length).toBeGreaterThan(0);
+      fish = Math.max(fish, l.draw('bluefin-tuna').count);
+    }
+    expect(fish).toBeGreaterThan(3);
+    // With no event at all, nothing of a boil is ever posed.
+    l.motion.setEvents([], summer, 250);
+    l.motion.update(frame(250));
+    expect(l.draw('bluefin-tuna').count).toBe(0);
+    expect(active(l)).toEqual([]);
+  });
+
+  it.each(['low', 'medium', 'high'] as const)(
+    'keeps %s fish at the surface, birds clear of it or on it, and all of them inside the budgets',
+    (q) => {
+      const l = lab(q);
+      const budget = { low: [13, 40], medium: [40, 120], high: [80, 240] }[q];
+      const states = new Set<number>();
+      let most = 0;
+      for (let t = 150; t < 210; t += 0.1) {
+        l.motion.setEvents([bout], summer, t);
+        l.motion.update(frame(t));
+        expect(l.motion.samplesUsed).toBeLessThanOrEqual(budget[0]!);
+        expect(l.motion.animals).toBeLessThanOrEqual(budget[1]!);
+        const [boil] = active(l);
+        expect(boil).toMatchObject({ strength: 1, radiusM: 19 });
+        // The patch has wandered from the event's place, and stays near it.
+        expect(Math.hypot(boil!.x - 300, boil!.z - 200)).toBeLessThanOrEqual(35);
+        const tuna = l.draw('bluefin-tuna');
+        expect(boil!.fish).toBe(tuna.count);
+        most = Math.max(most, tuna.count);
+        for (let j = 0; j < tuna.count; j++) {
+          const o = j * POSE_STRIDE;
+          const x = tuna.data[o]!,
+            z = tuna.data[o + 2]!;
+          expect([LEAP, SURFACE]).toContain(tuna.data[o + 7]);
+          expect(Math.hypot(x - boil!.x, z - boil!.z)).toBeLessThanOrEqual(19 * 0.85 + 2.01);
+          // Each fish in the air is measured from the sea under it, or from the patch's own height
+          // once the allowance is spent (the test sea stands at most 1 m either side of that).
+          const above = tuna.data[o + 1]! - l.height(x, z, t);
+          expect(above).toBeLessThanOrEqual(0.95 + (q === 'high' ? 1e-5 : 2));
+          expect(above).toBeGreaterThan(-0.8 - (q === 'high' ? 1e-5 : 2));
+          expect(Math.abs(tuna.data[o + 4]!)).toBeLessThan(1.3);
+        }
+        let birds = 0,
+          wet = 0;
+        for (const id of birdIds) {
+          const b = l.draw(id);
+          for (const o of near(l, id)) {
+            birds++;
+            const state = b.data[o + 7]!;
+            states.add(state);
+            const x = b.data[o]!,
+              z = b.data[o + 2]!;
+            expect(Math.hypot(x - boil!.x, z - boil!.z)).toBeLessThanOrEqual(1.1 * 19 + 3.01);
+            const overPatch = b.data[o + 1]! - l.height(boil!.x, boil!.z, t);
+            expect(overPatch).toBeLessThanOrEqual(32.5 + 1);
+            if (state === REST || (state === PLUNGE && b.data[o + 6]! >= 0.75)) wet++;
+            if (state === REST) expect(b.restSurface[o / POSE_STRIDE]).toBe(REST_SURFACE.floating);
+            else expect(b.restSurface[o / POSE_STRIDE]).toBe(REST_SURFACE.none);
+            // A bird wheeling is well clear of the test sea's 1 m waves.
+            if (state !== REST && state !== PLUNGE && overPatch > 3)
+              expect(b.data[o + 1]! - l.height(x, z, t)).toBeGreaterThan(0.3);
+          }
+        }
+        expect(boil!.birds).toBe(birds);
+        expect(boil!.plunging).toBe(wet);
+        expect(birds).toBe(q === 'low' ? 10 : 17);
+      }
+      expect(most).toBeLessThanOrEqual(q === 'low' ? 8 : 15);
+      expect(states.has(PLUNGE)).toBe(true);
+      expect(states.has(REST)).toBe(true);
+    },
+  );
+
+  it('rests a bird on the water it sits on and drops a fish back under at the end of its break', () => {
+    const l = lab('high');
+    let sat = 0;
+    for (let t = 150; t < 200; t += 0.1) {
+      l.motion.setEvents([bout], summer, t);
+      l.motion.update(frame(t));
+      for (const id of birdIds) {
+        const b = l.draw(id);
+        for (const o of near(l, id))
+          if (b.data[o + 7] === REST) {
+            sat++;
+            expect(b.data[o + 1]).toBeCloseTo(l.height(b.data[o]!, b.data[o + 2]!, t), 5);
+          }
+      }
+    }
+    expect(sat).toBeGreaterThan(10);
+  });
+
+  it('is the same boil in every tab and at every preset, and does not depend on the frames before', () => {
+    const a = lab('high'),
+      b = lab('high'),
+      low = lab('low');
+    for (let t = 150; t < 170; t += 0.25) {
+      a.motion.setEvents([bout], summer, t);
+      a.motion.update(frame(t));
+    }
+    for (const l of [a, b, low]) {
+      l.motion.setEvents([bout], summer, 180);
+      l.motion.update(frame(180));
+    }
+    const posed = (l: typeof a) => {
+      const batch = l.draw('bluefin-tuna');
+      return [...batch.data.subarray(0, batch.count * POSE_STRIDE)];
+    };
+    expect(posed(a)).toEqual(posed(b));
+    expect(active(a)).toEqual(active(b));
+    // Low draws fewer of them, in the same place.
+    expect(active(low)[0]).toMatchObject({ x: active(a)[0]!.x, z: active(a)[0]!.z, radiusM: 19 });
+    expect(low.draw('bluefin-tuna').count).toBeLessThanOrEqual(a.draw('bluefin-tuna').count);
+  });
+
+  it('under reduced motion: no leap, no slash, no plunge, and half the birds', () => {
+    const l = lab('high');
+    let rolled = 0;
+    for (let t = 150; t < 210; t += 0.2) {
+      l.motion.setEvents([bout], summer, t);
+      l.motion.update(frame(t, true));
+      const tuna = l.draw('bluefin-tuna');
+      for (let j = 0; j < tuna.count; j++) {
+        const o = j * POSE_STRIDE;
+        rolled++;
+        expect(tuna.data[o + 7]).toBe(SWIM);
+        expect(tuna.data[o + 4]).toBe(0);
+        expect(tuna.data[o + 1]! - l.height(tuna.data[o]!, tuna.data[o + 2]!, t)).toBeLessThan(0);
+      }
+      let birds = 0;
+      for (const id of birdIds) {
+        const b = l.draw(id);
+        for (const o of near(l, id)) {
+          birds++;
+          expect([PLUNGE, REST]).not.toContain(b.data[o + 7]);
+          expect(b.data[o + 5]).toBe(0);
+        }
+      }
+      expect(birds).toBe(9);
+      expect(active(l)).toHaveLength(1);
+    }
+    expect(rolled).toBeGreaterThan(0);
+  });
+
+  it('leaves with the weather: the boil is gone when the event ends early', () => {
+    const l = lab('medium');
+    const leaving = { ...bout, leavesAtUtcSec: 200, endUtcSec: 220 };
+    l.motion.setEvents([leaving], summer, 219);
+    l.motion.update(frame(219));
+    expect(active(l)[0]!.strength).toBeLessThan(0.1);
+    l.motion.setEvents([leaving], summer, 220);
+    l.motion.update(frame(220));
+    expect(active(l)).toEqual([]);
+    expect(l.draw('bluefin-tuna').count).toBe(0);
   });
 });

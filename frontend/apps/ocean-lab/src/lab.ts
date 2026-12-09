@@ -441,6 +441,7 @@ export async function startLab(
     quality: state.quality,
     ship: () => wakeMotion,
     environment: () => state.environment,
+    churn: (slot, x, z, radiusM, strength) => ocean.setChurn?.(slot, x, z, radiusM, strength),
   });
   const trade = createLabTrade({
     motion: () => sim.authoritative(),

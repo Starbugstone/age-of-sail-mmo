@@ -12,10 +12,13 @@ import type { AtlasCell } from './impostors';
 import type { ModelData } from './model';
 import { HERON, HERON_STANDS_M, HERON_STRIDE_M, SHAG } from './shorebirds';
 import {
+  BLUEFIN,
   FIN_WHALE,
   SEAL,
   SEAL_LENGTH_M,
   SEAL_LIES_M,
+  TUNA_LENGTH_M,
+  TUNA_TAIL_Z,
   WHALE_BACK_M,
   WHALE_BLOWHOLE_Z,
   WHALE_FLUKE_Z,
@@ -91,6 +94,11 @@ export interface SpeciesVisual {
   readonly perch?: Perch;
   readonly footing?: Footing;
   readonly blow?: Blow;
+  /**
+   * A fish of a feeding shoal (../boil.ts): it shows only as it breaks the surface, and its
+   * splashes are placed from the break's own shape instead of a wave sample.
+   */
+  readonly breaks?: boolean;
   /** What a Blender-built file of this species must be (docs/wildlife.md §9.7). */
   readonly asset: AssetRules;
 }
@@ -172,7 +180,7 @@ export function buildCatalogue(): Catalogue {
     params: MotionParams,
     cycleHz: number,
     sheen: number,
-    extra: Pick<SpeciesVisual, 'splashes' | 'footing' | 'blow'>,
+    extra: Pick<SpeciesVisual, 'splashes' | 'footing' | 'blow' | 'breaks'>,
     file: Pick<AssetRules, 'boundM' | 'atlas' | 'triangles'>,
   ): SpeciesVisual => {
     const cardSizeM = lengthM + 0.2;
@@ -270,6 +278,17 @@ export function buildCatalogue(): Catalogue {
         },
       },
       { boundM: 1.35, atlas: [384, 160, 384, 192], triangles: [3000, 800, 270] },
+    ),
+    // The tuna is stiff: only the tail stock and the tail sweep, fast, from side to side.
+    swimmer(
+      'bluefin-tuna',
+      [buildSwimmer(BLUEFIN, 0), buildSwimmer(BLUEFIN, 1)],
+      TUNA_LENGTH_M,
+      { shape: [TUNA_LENGTH_M, 2.6, TUNA_TAIL_Z, 1], motion: [0.07, 0, 0.05, 0] },
+      3.5,
+      0.5,
+      { splashes: true, breaks: true },
+      { boundM: 1.15, atlas: [0, 544, 384, 192], triangles: [3000, 800, 270] },
     ),
     // Gull: deep, loose beats with a flexing hand. Shearwater: shallow, stiff beats between glides.
     bird('yellow-legged-gull', GULL, 1, birdParams(GULL, 0.58, 0.42, 0.5, 0.1), 3.1, {

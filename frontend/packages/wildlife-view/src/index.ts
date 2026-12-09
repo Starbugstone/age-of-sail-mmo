@@ -5,8 +5,11 @@
  */
 import type { Scene } from '@babylonjs/core/scene';
 import { WILDLIFE_BUDGETS, type EnvironmentState, type WildlifeSystem } from '@aos/contracts';
+import { BOIL_SLOTS } from './boil';
+import type { FishGround } from './groundFish';
+import { GroundFishView, type GroundFishState } from './groundFishView';
 import { createWildlifeMotion } from './motion';
-import type { WildlifeMotion, WildlifeMotionOptions } from './pose';
+import type { BoilState, WildlifeMotion, WildlifeMotionOptions } from './pose';
 import { loadWildlifeAssets, type AssetLoading, type AssetSource } from './render/assetLoader';
 import { SampleBudget, hasNearBand } from './render/budget';
 import { createFixtureMotion } from './render/fixtures';
@@ -20,7 +23,11 @@ export {
   createPoseBatch,
   type PoseBatch,
   type PoseState,
+  type BoilState,
 } from './pose';
+export { BOIL_SLOTS } from './boil';
+export { GROUND_FISH, GROUND_FISH_RANGE_M, type FishGround, type GroundFishForm } from './groundFish';
+export type { GroundFishState } from './groundFishView';
 
 export { createWildlifeMotion } from './motion';
 export type { WildlifeMotion, WildlifeMotionOptions } from './pose';
@@ -41,6 +48,16 @@ export interface WildlifeOptions extends WildlifeMotionOptions {
    * fetched for a preset that draws no close models until the preset changes to one that does.
    */
   readonly assets?: AssetSource;
+  /**
+   * Where a feeding shoal's churned water goes: the ocean's foam (`OceanSystem.setChurn`). Called
+   * for every slot each frame a boil is in sight and once more to clear it; a strength of 0 clears.
+   */
+  readonly churn?: (slot: number, x: number, z: number, radiusM: number, strength: number) => void;
+  /**
+   * Fishing grounds whose fish show in the water at all times (docs/wildlife.md §9.9): inside each
+   * ground's circle and nowhere else, whatever the schedule or anyone's nets are doing.
+   */
+  readonly grounds?: readonly FishGround[];
 }
 
 export interface WildlifeInspection {
@@ -51,6 +68,17 @@ export interface WildlifeInspection {
   readonly sampleBudget: number;
   /** Wildlife draw calls in the last frame. */
   readonly drawCalls: number;
+  /**
+   * Tuna boils in sight now: the centre and radius of the churned water, its strength (0–1), the
+   * fish breaking the surface, the birds over it and those of them in or on the water.
+   */
+  readonly boils: readonly Readonly<BoilState>[];
+  /**
+   * Fishing grounds whose fish are drawn now: pods or schools, single fish, glints and ripples in
+   * the last frame, and how well they show for the light and sea state (0–1). Empty away from every
+   * ground. Their fish and their one draw are counted in `animals` and `drawCalls`.
+   */
+  readonly groundFish: readonly Readonly<GroundFishState>[];
   /** Animals posed by motion before the renderer's cap. */
   readonly posed: number;
   readonly impostors: number;
@@ -108,16 +136,62 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
     sampler.heightAt?.(x, z, timeSec) ?? sampler.sample(x, z, timeSec).height;
   const { world } = options;
   const groundAt = (x: number, z: number): number => world.elevationAt(x, z);
+  const groundFish = options.grounds?.length ? new GroundFishView(scene, options.grounds) : undefined;
+  // The schedule's clock, as motion keeps it: UTC is the frame time plus the offset of the last sync.
+  let syncUtc: number | undefined,
+    utcOffset = 0;
+  /** Sky light for the fish, like the spray's day and dark levels. */
+  const skyLight = (): number => {
+    for (const light of scene.lights)
+      if (light.getClassName() === 'HemisphericLight') return Math.min(1, Math.max(0.3, 0.2 + light.intensity));
+    return 1;
+  };
+  let churned = false;
+  /** Hands the boils' churned water to the ocean, and clears it once when the last boil has gone. */
+  const churn = (): void => {
+    const { boils } = motion;
+    if (!options.churn || !boils) return;
+    let any = false;
+    for (let i = 0; i < BOIL_SLOTS; i++) if ((boils[i]?.strength ?? 0) > 0) any = true;
+    if (!any && !churned) return;
+    for (let i = 0; i < BOIL_SLOTS; i++) {
+      const boil = boils[i];
+      options.churn(i, boil?.x ?? 0, boil?.z ?? 0, boil?.radiusM ?? 0, boil?.strength ?? 0);
+    }
+    churned = any;
+  };
   return {
     update(ctx) {
       timeSec = ctx.timeSec;
       motion.update(ctx);
+      churn();
       // One allowance for the frame: the renderer spends only what motion left.
       samples.begin(WILDLIFE_BUDGETS[quality].waveSamples, motion.samplesUsed);
-      renderer.draw(ctx, motion.batches, samples, surfaceAt, groundAt);
+      renderer.draw(ctx, motion.batches, samples, surfaceAt, groundAt, motion.boils);
+      if (syncUtc !== undefined) {
+        utcOffset = syncUtc - ctx.timeSec;
+        syncUtc = undefined;
+      }
+      // The fish of the grounds take what the scheduled wildlife left of the caps.
+      groundFish?.update(
+        ctx,
+        {
+          quality,
+          utcSec: ctx.timeSec + utcOffset,
+          environment: options.environment(),
+          ship: options.ship().pos,
+          ...GroundFishView.room(quality, renderer.stats.animals, renderer.stats.drawCalls),
+          light: skyLight(),
+          boils: motion.boils,
+        },
+        samples,
+        surfaceAt,
+        groundAt,
+      );
     },
     setEvents(events, conditions, utcSec) {
       motion.setEvents(events, conditions, utcSec);
+      syncUtc = utcSec;
     },
     setQuality(next) {
       quality = next;
@@ -128,10 +202,12 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
     inspect() {
       const { stats } = renderer;
       return {
-        animals: stats.animals,
+        animals: stats.animals + (groundFish?.animals ?? 0),
         samplesUsed: samples.used,
         sampleBudget: WILDLIFE_BUDGETS[quality].waveSamples,
-        drawCalls: stats.drawCalls,
+        drawCalls: stats.drawCalls + (groundFish?.drew ? 1 : 0),
+        groundFish: (groundFish?.states ?? []).filter((ground) => ground.schools > 0).map((ground) => ({ ...ground })),
+        boils: (motion.boils ?? []).filter((boil) => boil.strength > 0).map((boil) => ({ ...boil })),
         posed: motion.animals,
         impostors: stats.impostors,
         bursts: stats.bursts,
@@ -145,6 +221,8 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
       };
     },
     dispose() {
+      if (churned && options.churn) for (let i = 0; i < BOIL_SLOTS; i++) options.churn(i, 0, 0, 0, 0);
+      groundFish?.dispose();
       loading?.cancel();
       renderer.dispose();
     },

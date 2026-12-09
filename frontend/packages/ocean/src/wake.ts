@@ -12,6 +12,10 @@ const INTERVAL = 0.32 / voyage.groundScale,
 const SIZE = 384,
   SPAN = 1440;
 export const CONTACT_HULLS = 8;
+/** Patches of churned water that are no wake (a feeding shoal): x, z, radius, strength each. */
+export const CHURN_SLOTS = 4;
+/** Blobs of foam a churned patch is made of. */
+const CHURN_BLOBS = 7;
 export class Track {
   readonly x = new Float64Array(COUNT);
   readonly z = new Float64Array(COUNT);
@@ -51,6 +55,9 @@ export class WakeField {
   readonly bounds = { x: 0, y: 0, z: 1 / SPAN, w: 1 / SPAN };
   private readonly pixels = new Uint8Array(2 * SIZE * SIZE);
 
+  private readonly churn = new Float32Array(CHURN_SLOTS * 4);
+  /** Each patch as it was last painted: a paused sea repaints only when one has changed. */
+  private readonly churnPainted = new Float32Array(CHURN_SLOTS * 4);
   private painted = -Infinity;
   private dirty = true;
   constructor(scene: Scene) {
@@ -81,6 +88,30 @@ export class WakeField {
     }
     this.dirty = true;
   }
+  /** A strength of 0 clears the slot. A patch that appears, goes or has moved is painted on the next frame. */
+  setChurn(slot: number, x: number, z: number, radiusM: number, strength: number) {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= CHURN_SLOTS) return;
+    const k = slot * 4,
+      { churn, churnPainted: was } = this;
+    churn[k] = x;
+    churn[k + 1] = z;
+    churn[k + 2] = Math.max(0, radiusM);
+    churn[k + 3] = Number.isFinite(x + z + radiusM) ? Math.max(0, Math.min(1, strength)) : 0;
+    if (
+      churn[k + 3]! > 0 !== was[k + 3]! > 0 ||
+      (churn[k + 3]! > 0 &&
+        (Math.hypot(x - was[k]!, z - was[k + 1]!) > 2 ||
+          Math.abs(churn[k + 2]! - was[k + 2]!) > 1 ||
+          Math.abs(churn[k + 3]! - was[k + 3]!) > 0.1))
+    )
+      this.dirty = true;
+  }
+  /** Live churned patches, for the lab's verification hook. */
+  churnCount(): number {
+    let n = 0;
+    for (let k = 3; k < this.churn.length; k += 4) if (this.churn[k]! > 0) n++;
+    return n;
+  }
   advance(t: number) {
     for (let i = this.tracks.length - 1; i >= 0; i--) {
       const track = this.tracks[i]!;
@@ -98,7 +129,7 @@ export class WakeField {
       for (let i = Math.max(0, Math.floor(u - rad)); i <= Math.min(SIZE - 1, u + rad); i++) {
         const f = 1 - ((u - i) ** 2 + dz) * inv;
         const k = 2 * (j * SIZE + i) + channel;
-        this.pixels[k] = Math.max(this.pixels[k]!, 255 * strength * Math.max(0, f));
+        this.pixels[k] = Math.max(this.pixels[k]!, Math.min(255, 255 * strength * Math.max(0, f)));
       }
     }
   }
@@ -173,6 +204,27 @@ export class WakeField {
       for (let j = Math.max(0, v - n); j <= Math.min(SIZE - 1, v + n); j++)
         for (let i = Math.max(0, u - n); i <= Math.min(SIZE - 1, u + n); i++)
           this.pixels[2 * (j * SIZE + i) + 1] = index + 1;
+    }
+    // Churned water: a ragged cluster of foam that works about its centre, never a clean disc.
+    const { churn } = this;
+    this.churnPainted.set(churn);
+    for (let k = 0; k < churn.length; k += 4) {
+      const strength = churn[k + 3]!,
+        radius = churn[k + 2]!;
+      if (strength <= 0 || radius <= 0) continue;
+      // A strength above 1 is clipped by the stamp: white through the middle of each blob, ragged at its edge.
+      this.stamp(churn[k]!, churn[k + 1]!, radius * 0.6, strength * 1.8);
+      for (let b = 0; b < CHURN_BLOBS; b++) {
+        const turn = b * 2.39996 + 0.07 * t,
+          reach = radius * (0.35 + 0.5 * ((b * 0.618) % 1));
+        const pulse = 0.85 + 0.15 * Math.sin(1.3 * t + b * 1.9);
+        this.stamp(
+          churn[k]! + Math.sin(turn) * reach,
+          churn[k + 1]! + Math.cos(turn) * reach,
+          radius * (0.3 + 0.25 * ((b * 0.382) % 1)),
+          strength * pulse * 1.8,
+        );
+      }
     }
     this.texture.update(this.pixels);
   }

@@ -57,6 +57,41 @@ export interface LabInspection {
     readonly samplesUsed: number;
     readonly sampleBudget: number;
     readonly drawCalls: number;
+    /** Splashes, blows and contact shadows in the last frame's spray draw; absent with wildlife off. */
+    readonly bursts?: number;
+    /**
+     * Tuna boils drawn now: the churned water's centre, radius and strength (0–1), the fish
+     * breaking the surface, the birds over it, those of them in or on the water, and the fishing
+     * ground the boil is the cue of. Empty outside a feeding bout at a ground.
+     */
+    readonly boils: readonly {
+      readonly x: number;
+      /** The sea's height at the centre, metres. */
+      readonly y: number;
+      readonly z: number;
+      readonly radiusM: number;
+      readonly strength: number;
+      readonly fish: number;
+      readonly birds: number;
+      readonly plunging: number;
+      readonly groundId: string | null;
+    }[];
+    /**
+     * Fishing grounds whose fish are drawn in the water now (docs/wildlife.md §9.9): which fish,
+     * pods or schools, single fish, glints, ripples, how well they show for the light and the sea
+     * state (0–1) and the range of the nearest. Empty away from every ground and with wildlife off.
+     */
+    readonly groundFish: readonly {
+      readonly groundId: string;
+      readonly speciesId: string;
+      readonly form: 'pelagic' | 'school';
+      readonly schools: number;
+      readonly fish: number;
+      readonly glints: number;
+      readonly ripples: number;
+      readonly visibility: number;
+      readonly nearestM: number;
+    }[];
   };
   readonly traffic: readonly TrafficInspection[];
   /** Lab trading and fishing: purse, hold, dock, market and nets as the lab authority holds them. */

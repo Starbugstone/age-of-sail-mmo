@@ -221,6 +221,9 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       fallback = sampleShore(scene, query);
       this.setShore(fallback);
     },
+    setChurn(slot, x, z, radiusM, strength) {
+      wakes.setChurn(slot, x, z, radiusM, strength);
+    },
     addWakeSource(source) {
       const unregister = wakes.add(source);
       const drops = createParticles(scene, 'spray', source);

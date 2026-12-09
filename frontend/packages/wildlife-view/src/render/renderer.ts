@@ -24,7 +24,17 @@ import {
   type FrameContext,
   type QualityPreset,
 } from '@aos/contracts';
-import { POSE_STATES, POSE_STRIDE, REST_SURFACE, type PoseBatch, type PoseState } from '../pose';
+import {
+  BREAK_AIR,
+  BREAK_RISE,
+  FISH_LEAP,
+  FISH_SLASH,
+  LEAP_TRAVEL_M,
+  PLUNGE_ENTRY,
+  boilHash,
+  breakHeightM,
+} from '../boil';
+import { POSE_STATES, POSE_STRIDE, REST_SURFACE, type BoilState, type PoseBatch, type PoseState } from '../pose';
 import {
   ANIM_KIND,
   PERCH_KIND,
@@ -69,6 +79,13 @@ const CANDIDATES = 1024;
 /** Swimmers farther than this from the camera raise no spray. */
 const SPRAY_RANGE_M = 450;
 const HALF_PI = Math.PI / 2;
+/**
+ * A boil farther off than this shows its white water as a few large splashes over the patch: the
+ * fish's own splashes stop at `SPRAY_RANGE_M` and the foam on the water is edge-on from a deck.
+ */
+const BOIL_FLICKER_FROM_M = 250;
+const BOIL_FLICKERS = 3;
+const BOIL_FLICKER_SEC = 1.4;
 /** Whales too far to draw whose blow still shows: x, y, z, heading, slot offset each. */
 const FAR_BLOWS = 8;
 /** Beyond this an animal's contact shadow is too small to see, and none is drawn. */
@@ -566,6 +583,7 @@ export class WildlifeRenderer {
     samples: SampleBudget,
     surfaceAt: (x: number, z: number) => number,
     groundAt?: (x: number, z: number) => number,
+    boils?: readonly Readonly<BoilState>[],
   ): void {
     const { plan, budget, species, stats } = this;
     // Loading: at most one step a frame, and nothing at all once the files are in.
@@ -606,6 +624,14 @@ export class WildlifeRenderer {
         }
         plan.add(v, s, i, distance, visual.priority, level);
         if (blow ? distance < blow.rangeM : visual.splashes && distance < SPRAY_RANGE_M) sprayWanted = true;
+        // A bird that has dropped onto fish throws water as it goes in.
+        else if (
+          visual.motion === 'bird' &&
+          data[k + 7] === PLUNGE &&
+          data[k + 6]! >= PLUNGE_ENTRY &&
+          distance < SPRAY_RANGE_M
+        )
+          sprayWanted = true;
         // The spray draw also carries the contact shadows of animals on the ground.
         else if (level !== LEVEL_IMPOSTOR && distance < SHADOW_RANGE_M) {
           const pose = data[k + 7]!;
@@ -617,7 +643,16 @@ export class WildlifeRenderer {
         }
       }
     }
-    plan.resolve(budget, sprayWanted, far > 0);
+    // A boil too far for its fish to throw spray still shows white water, unless motion is reduced.
+    let flicker = false;
+    if (boils && !reduced)
+      for (let i = 0; i < boils.length; i++) {
+        const boil = boils[i]!;
+        if (boil.strength <= 0) continue;
+        const distance = Math.hypot(boil.x - eye.x, boil.z - eye.z);
+        if (distance > BOIL_FLICKER_FROM_M && distance < budget.impostor) flicker = true;
+      }
+    plan.resolve(budget, sprayWanted, far > 0 || flicker);
 
     for (let b = 0; b < this.batches.length; b++) {
       const batch = this.batches[b];
@@ -708,6 +743,10 @@ export class WildlifeRenderer {
           blend = breath > 0.35 ? Math.sin((Math.PI * (breath - 0.35)) / 0.65) : 0;
           tilt += 0.05 * Math.cos(Math.PI * breath);
         }
+      } else if (visual.breaks) {
+        // A fish of a boil thrashes whenever it shows, and bends a little over the top of a leap.
+        amount = pose === SWIM ? 0.5 : 1;
+        blend = pose === LEAP ? 0.35 * Math.sin(Math.PI * phase) : 0;
       } else if (footing && pose === REST) {
         // Hauled out: the second pose, lying along the rock with the head up, and now and then
         // lifting head and hind flippers farther off it.
@@ -810,7 +849,81 @@ export class WildlifeRenderer {
           );
         continue;
       }
-      if (!visual.splashes || plan.distance[c]! > SPRAY_RANGE_M) continue;
+      if (plan.distance[c]! > SPRAY_RANGE_M) continue;
+      if (motion === 'bird') {
+        // A plunge ends in the water: motion holds the bird at the surface from PLUNGE_ENTRY on.
+        if (pose === PLUNGE && phase >= PLUNGE_ENTRY)
+          this.spray.add(
+            x,
+            y,
+            z,
+            (phase - PLUNGE_ENTRY) / (1 - PLUNGE_ENTRY),
+            0.7 * burstScale,
+            0.9 * burstScale,
+            BURST_SPLASH,
+            seed,
+          );
+        continue;
+      }
+      if (!visual.splashes) continue;
+      if (visual.breaks) {
+        // The water level comes back out of the break's own shape: no sample is spent on it.
+        if (pose === LEAP) {
+          const top = y - breakHeightM(FISH_LEAP, phase);
+          const travel = LEAP_TRAVEL_M;
+          // Thrown up where the fish came out, and again where the head goes back in.
+          if (phase < 0.5) {
+            const back = travel * (phase - BREAK_RISE);
+            this.spray.add(
+              x - fx * back,
+              top,
+              z - fz * back,
+              phase / 0.5,
+              1.3 * burstScale,
+              1.5 * burstScale,
+              BURST_SPLASH,
+              seed,
+            );
+          } else if (phase > BREAK_AIR - 0.05) {
+            const on = travel * (BREAK_AIR - phase);
+            this.spray.add(
+              x + fx * on,
+              top,
+              z + fz * on,
+              (phase - BREAK_AIR + 0.05) / (1.05 - BREAK_AIR),
+              1.8 * burstScale,
+              1.9 * burstScale,
+              BURST_SPLASH,
+              seed + 5,
+            );
+          }
+        } else if (pose === SURFACE) {
+          // A slash tears a low sheet of water along its run.
+          const top = y - breakHeightM(FISH_SLASH, phase);
+          this.spray.add(
+            x - fx * 0.6,
+            top,
+            z - fz * 0.6,
+            phase,
+            1.4 * burstScale,
+            0.5 * burstScale,
+            BURST_SPLASH,
+            seed,
+          );
+          if (phase > 0.3)
+            this.spray.add(
+              x - fx * 1.8,
+              top,
+              z - fz * 1.8,
+              (phase - 0.3) / 0.7,
+              1.1 * burstScale,
+              0.4 * burstScale,
+              BURST_SPLASH,
+              seed + 9,
+            );
+        }
+        continue;
+      }
       if (pose === SURFACE) {
         // The breath as the blowhole clears, just behind the melon.
         if (phase > 0.28 && phase < 0.78) {
@@ -879,6 +992,31 @@ export class WildlifeRenderer {
         );
       }
     }
+
+    if (sprayOn && flicker && boils)
+      for (let i = 0; i < boils.length; i++) {
+        const boil = boils[i]!;
+        if (boil.strength <= 0) continue;
+        const distance = Math.hypot(boil.x - eye.x, boil.z - eye.z);
+        if (distance <= BOIL_FLICKER_FROM_M || distance >= budget.impostor) continue;
+        for (let k = 0; k < BOIL_FLICKERS; k++) {
+          // Each goes up somewhere new in the patch, one after another.
+          const clock = ctx.timeSec / BOIL_FLICKER_SEC + k / BOIL_FLICKERS + 0.37 * i;
+          const turn = Math.floor(clock);
+          const reach = 0.6 * boil.radiusM * Math.sqrt(boilHash(i + 1, k, 2 * turn)),
+            bearing = 2 * Math.PI * boilHash(i + 1, k, 2 * turn + 1);
+          this.spray.add(
+            boil.x + reach * Math.sin(bearing),
+            boil.y,
+            boil.z + reach * Math.cos(bearing),
+            clock - turn,
+            0.45 * boil.radiusM * boil.strength,
+            2.2,
+            BURST_SPLASH,
+            (k + 3 * i) & 255,
+          );
+        }
+      }
 
     this.shadeKey();
     let draws = 0;

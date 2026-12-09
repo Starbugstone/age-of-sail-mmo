@@ -75,10 +75,30 @@ export interface WildlifeMotionOptions {
   };
 }
 
+/**
+ * A feeding shoal as motion posed it this frame (boil.ts): where the churned water is, how strong
+ * (0 when the slot is unused, up to 1 through the middle of the bout), and what is showing.
+ */
+export interface BoilState {
+  x: number;
+  /** The sea's height at the centre, metres. */
+  y: number;
+  z: number;
+  radiusM: number;
+  strength: number;
+  /** Fish breaking the surface now. */
+  fish: number;
+  /** Birds over or on the patch, and those of them in or on the water. */
+  birds: number;
+  plunging: number;
+}
+
 export interface WildlifeMotion extends Pick<WildlifeSystem, 'update' | 'setEvents' | 'setQuality'> {
   readonly batches: readonly PoseBatch[];
   readonly samplesUsed: number;
   /** Maximum samples motion can use after reserving the renderer’s share. */
   readonly sampleBudget: number;
   readonly animals: number;
+  /** Feeding shoals in sight this frame: a fixed set of slots, unused ones at strength 0. */
+  readonly boils?: readonly Readonly<BoilState>[];
 }

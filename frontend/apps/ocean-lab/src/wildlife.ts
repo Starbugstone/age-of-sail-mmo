@@ -1,9 +1,10 @@
 import type { WildlifeWeather } from '@aos/wildlife';
 import weatherDefaults from '@shared/data/ocean/weather.json';
 import type { Scene } from '@babylonjs/core/scene';
-import type { WildlifeView } from '@aos/wildlife-view';
+import type { FishGround, WildlifeView } from '@aos/wildlife-view';
 import type {
   EnvironmentState,
+  FishingGroundKind,
   FrameContext,
   QualityPreset,
   Vec2,
@@ -11,6 +12,7 @@ import type {
   WildlifeEvent,
   WorldQuery,
 } from '@aos/contracts';
+import { cueGroundAt, honestCues, type CueGround } from './fishingCues';
 import type { LabInspection } from './inspect';
 import type { LabStartParams } from './testParams';
 
@@ -20,11 +22,34 @@ interface Options {
   quality: QualityPreset;
   ship: () => { pos: Vec2; headingRad: number; speedMs: number };
   environment: () => EnvironmentState;
+  /** Where a boil's churned water goes: the ocean's foam. */
+  churn?: (slot: number, x: number, z: number, radiusM: number, strength: number) => void;
+  /** Fishing grounds: a fishing-cue species is drawn only on one of these, during its bout. Default: the lab's. */
+  grounds?: readonly LabGround[];
+}
+
+/** A fishing ground as the wildlife needs it: the cue's circle, and the kind that says which fish live there. */
+export type LabGround = CueGround & { readonly kind: FishingGroundKind };
+
+/**
+ * The fish seen in the water on a ground at all times (docs/wildlife.md §9.9): tuna on a shoal
+ * ground, the catalogue's reef fish on a reef. Independent of the catch and of anyone's nets. The
+ * other kinds of ground (lamp, trolling lane) have no standing fish to show.
+ */
+export function groundFishFor(grounds: readonly LabGround[]): FishGround[] {
+  const fish: FishGround[] = [];
+  for (const { id, centre, radiusM, kind, cueSpeciesIds } of grounds) {
+    if (kind === 'shoal')
+      fish.push({ id, centre, radiusM, form: 'pelagic', speciesId: cueSpeciesIds[0] ?? 'bluefin-tuna' });
+    else if (kind === 'reef') fish.push({ id, centre, radiusM, form: 'school', speciesId: 'reef-fish' });
+  }
+  return fish;
 }
 
 export async function createLabWildlife(scene: Scene, params: LabStartParams, options: Options) {
   // On by default (maintainer, 2026-12-09): the sea is never empty. `?wildlife=off` compares without it.
   const mode = params.wildlife ?? 'on';
+  const grounds = options.grounds ?? (await import('@aos/trade-lab')).loadLabTradeData().grounds;
   let events: readonly WildlifeEvent[] = [];
   let system: WildlifeView | undefined;
   if (mode !== 'off') {
@@ -35,6 +60,7 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
     const models = new URLSearchParams(query).get('wildlifeModels') !== 'off';
     system = createWildlife(scene, {
       ...options,
+      grounds: groundFishFor(grounds),
       fixture: mode === 'fixture',
       ...(models ? { assets: { baseUrl: `${import.meta.env.BASE_URL}assets/wildlife/` } } : {}),
     });
@@ -54,6 +80,11 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
     lastX = Infinity,
     lastZ = Infinity;
   const calendar = () => ({ season: params.season ?? ('summer' as const), dayPhase: scheduleModule.dayPhaseAt(hour) });
+  const feedingBout = (centre: Vec2, radiusM: number, speciesIds: readonly string[], utc: number): boolean => {
+    if (!schedule || !data || speciesIds.length === 0) return false;
+    const found = schedule.wildlifeEvents(data, history, calendar, Math.floor(utc), centre, Math.min(radiusM, 3000));
+    return found.some((e) => speciesIds.includes(e.speciesId));
+  };
   return {
     /** Season and day phase now (the lab calendar), in every wildlife mode. */
     calendar,
@@ -61,11 +92,7 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
      * Whether the shared schedule has one of `speciesIds` inside the circle at `utc`: a fishing
      * ground's feeding bout. Always false with wildlife off or in fixture mode, which bypass the schedule.
      */
-    feedingBout(centre: Vec2, radiusM: number, speciesIds: readonly string[], utc: number): boolean {
-      if (!schedule || !data || speciesIds.length === 0) return false;
-      const found = schedule.wildlifeEvents(data, history, calendar, Math.floor(utc), centre, Math.min(radiusM, 3000));
-      return found.some((e) => speciesIds.includes(e.speciesId));
-    },
+    feedingBout,
     environmentChanged(env: EnvironmentState, utc: number) {
       hour = env.timeOfDayHours;
       if (!schedule) return;
@@ -78,7 +105,13 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
         const tick = Math.floor(ctx.timeSec * 2);
         const pos = options.ship().pos;
         if (tick !== lastTick || Math.hypot(pos.x - lastX, pos.z - lastZ) > 25) {
-          events = schedule.wildlifeEvents(data, history, calendar, ctx.timeSec, pos);
+          // A tuna boil is a fishing cue: it is shown only on a ground, while the catch's own question says yes.
+          events = honestCues(
+            schedule.wildlifeEvents(data, history, calendar, ctx.timeSec, pos),
+            grounds,
+            ctx.timeSec,
+            (ground, speciesId) => feedingBout(ground.centre, ground.radiusM, [speciesId], ctx.timeSec),
+          );
           system?.setEvents(events, schedule.conditionsAt(history, calendar, ctx.timeSec), ctx.timeSec);
           lastTick = tick;
           lastX = pos.x;
@@ -91,7 +124,23 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
       system?.setQuality(q);
     },
     inspect(): LabInspection['wildlife'] {
-      return { mode, events, animals: 0, samplesUsed: 0, sampleBudget: 0, drawCalls: 0, ...system?.inspect() };
+      const drawn = system?.inspect();
+      // Each boil with the ground it is the cue of.
+      const boils = (drawn?.boils ?? []).map((boil) => ({
+        ...boil,
+        groundId: cueGroundAt(grounds, 'bluefin-tuna', boil)?.id ?? null,
+      }));
+      return {
+        mode,
+        events,
+        animals: 0,
+        samplesUsed: 0,
+        sampleBudget: 0,
+        drawCalls: 0,
+        groundFish: [],
+        ...drawn,
+        boils,
+      };
     },
     dispose() {
       system?.dispose();
