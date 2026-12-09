@@ -1,4 +1,5 @@
 import type { ChartData } from '@aos/contracts';
+import catalogue from '@shared/data/economy/settlements.json';
 import region from '@shared/data/world/lab-region/manifest.json';
 import { describe, expect, it, vi } from 'vitest';
 import { drawChart, placeLabels } from './chart';
@@ -142,12 +143,26 @@ describe('chart place names', () => {
     const center = { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
     const fit = Math.max(maxX - minX, maxZ - minZ) * 1.05;
     const font = Math.max(11, size / 55);
+    const places = [
+      ...region.places,
+      ...catalogue.settlements.map((p) => ({ name: p.name, pos: p.harbour, kind: 'port' })),
+    ];
     const layout = (view: ChartView) =>
       placeLabels(
-        region.places.map(({ name, pos }) => {
+        places.map(({ name, pos, kind }) => {
           const half = name.length * font * 0.29;
-          return { ...worldToCanvas(pos, view, size, size), ...ink, left: half + 1, right: half + 3 };
+          const c = worldToCanvas(pos, view, size, size);
+          return { ...c, y: c.y + (kind === 'port' ? 22 : 0), ...ink, left: half + 1, right: half + 3 };
         }),
+        catalogue.settlements
+          .map(({ harbour }) => ({
+            ...worldToCanvas(harbour, view, size, size),
+            left: 7,
+            right: 7,
+            ascent: 7,
+            descent: 7,
+          }))
+          .sort((a, b) => a.y - b.y),
       );
     for (const zoom of [1 / 12, 0.16, 0.33, 0.64, 0.8, 1, 1.25, 1.5]) {
       const view = { center, spanM: fit * zoom, rotationRad: 0 };
@@ -157,7 +172,7 @@ describe('chart place names', () => {
         labels.slice(i + 1).forEach((b, j) => {
           const gapX = Math.max(b.x - b.left - a.x - a.right, a.x - a.left - b.x - b.right);
           const gapY = Math.max(b.y - b.ascent - a.y - a.descent, a.y - a.ascent - b.y - b.descent);
-          const pair = `${region.places[i]!.name} and ${region.places[i + j + 1]!.name}, zoom ${zoom}`;
+          const pair = `${places[i]!.name} and ${places[i + j + 1]!.name}, zoom ${zoom}`;
           expect(Math.max(gapX, gapY), pair).toBeGreaterThanOrEqual(6 - 1e-8);
         });
       });

@@ -157,18 +157,26 @@ export function drawChart(
   let placeNames: readonly ChartLabel[] = [];
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  if (opts.labels) {
+  const ports = chart.places.filter((place) => place.kind === 'port');
+  const symbols = ports.map((port) => {
+    const { x, y } = worldToCanvas(port.pos, view, w, h);
+    drawHarbour(ctx, x, y);
+    return { x, y, left: 7, right: 7, ascent: 7, descent: 7 };
+  });
+  symbols.sort((a, b) => a.y - b.y);
+  const named = opts.labels ? chart.places : ports;
+  if (named.length) {
     ctx.fillStyle = CHART_COLOURS.ink;
     ctx.font = `italic ${Math.max(11, w / 55)}px Georgia, 'Times New Roman', serif`;
     ctx.lineWidth = labelHalo;
     ctx.strokeStyle = 'rgba(242,226,189,.9)';
     ctx.lineJoin = 'round';
-    const anchors = chart.places.map((place) => {
+    const anchors = named.map((place) => {
       const c = worldToCanvas(place.pos, view, w, h);
-      return measureLabel(ctx, place.name, c.x, c.y, labelHalo / 2);
+      return measureLabel(ctx, place.name, c.x, c.y + (place.kind === 'port' ? 22 : 0), labelHalo / 2);
     });
-    placeNames = placeLabels(anchors);
-    chart.places.forEach((place, i) => {
+    placeNames = placeLabels(anchors, symbols);
+    named.forEach((place, i) => {
       const { x, y } = placeNames[i]!;
       ctx.strokeText(place.name, x, y);
       ctx.fillText(place.name, x, y);
@@ -204,7 +212,30 @@ export function drawChart(
   ctx.restore();
 }
 
-export function placeLabels(anchors: readonly ChartLabel[]): ChartLabel[] {
+function drawHarbour(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = CHART_COLOURS.player;
+  ctx.fillStyle = '#f6e5bb';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -3.7, 1.15, 0, Math.PI * 2);
+  ctx.moveTo(0, -2.5);
+  ctx.lineTo(0, 4.2);
+  ctx.moveTo(-2.2, -1);
+  ctx.lineTo(2.2, -1);
+  ctx.moveTo(-4, 0.8);
+  ctx.quadraticCurveTo(-3.6, 3.8, 0, 4.5);
+  ctx.quadraticCurveTo(3.6, 3.8, 4, 0.8);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function placeLabels(anchors: readonly ChartLabel[], symbols: readonly ChartLabel[] = []): ChartLabel[] {
   // Lay out the whole sheet top to bottom, even off-screen, so panning only translates the ink.
   const order = anchors.map((_, i) => i).sort((a, b) => anchors[a]!.y - anchors[b]!.y);
   const labels = [...anchors];
@@ -212,13 +243,32 @@ export function placeLabels(anchors: readonly ChartLabel[]): ChartLabel[] {
   for (const i of order) {
     const anchor = anchors[i]!;
     let y = anchor.y;
+    // Give a geographic name above a quay its own line above the engraved symbol.
+    // The port name uses the first line below it.
+    for (const symbol of symbols) {
+      if (
+        anchor.y <= symbol.y &&
+        anchor.y + anchor.descent + labelGap > symbol.y - symbol.ascent &&
+        horizontalGap(symbol, anchor) < labelGap
+      )
+        y = Math.min(y, symbol.y - symbol.ascent - anchor.descent - labelGap);
+    }
+    const baseline = y;
     for (const above of placed) {
       // Keep full vertical clearance until the ink is safely apart horizontally, then ease
       // back to the anchor over another gap. Zooming never flips a label across its neighbour.
       const gap = horizontalGap(above, anchor);
       const separation = clamp(2 - gap / labelGap, 0, 1);
       const below = above.y + above.descent + anchor.ascent + labelGap;
-      y = Math.max(y, anchor.y + Math.max(0, below - anchor.y) * separation);
+      y = Math.max(y, baseline + Math.max(0, below - baseline) * separation);
+    }
+    for (const symbol of symbols) {
+      if (
+        horizontalGap(symbol, anchor) < labelGap &&
+        y + anchor.descent + labelGap > symbol.y - symbol.ascent &&
+        y - anchor.ascent - labelGap < symbol.y + symbol.descent
+      )
+        y = symbol.y + symbol.descent + anchor.ascent + labelGap;
     }
     const label = { ...anchor, y };
     labels[i] = label;

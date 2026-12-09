@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ChartData, Vec2 } from '@aos/contracts';
 import { drawChart, type ChartMarker, type ChartRoute } from './chart';
 import { canvasToWorld, worldToCanvas, type ChartView } from './chartView';
@@ -17,6 +17,11 @@ const props = defineProps<{
   pannable?: boolean;
   label: string;
 }>();
+
+const harbourDescription = computed(() => {
+  const names = props.chart.places.filter((p) => p.kind === 'port').map((p) => p.name);
+  return names.length ? 'Harbour anchor symbols mark ' + names.join(' and ') + '.' : undefined;
+});
 
 const emit = defineEmits<{
   pick: [pos: Vec2, append: boolean];
@@ -213,6 +218,7 @@ watch(
       role="application"
       tabindex="0"
       :aria-label="label"
+      :aria-description="harbourDescription"
       @click="click"
       @pointerdown="pointerDown"
       @pointermove="pointerMove"

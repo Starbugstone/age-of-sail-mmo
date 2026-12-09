@@ -189,7 +189,7 @@ function fitRegion(): void {
       <span v-else-if="addStop">Choose water to add a stop. {{ count }} of {{ MAX_ROUTE_STOPS }} stops.</span>
       <span v-else>Click or Enter to mark a waypoint. Hold Shift to add a stop.</span>
       <span class="chart-key"
-        ><span class="key-ship" aria-hidden="true">▲</span> Your ship · △ Traffic · ◇ Waypoint</span
+        ><span class="key-ship" aria-hidden="true">▲</span> Your ship · △ Traffic · ⚓︎ Harbour · ◇ Waypoint</span
       >
     </footer>
   </dialog>

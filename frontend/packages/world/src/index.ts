@@ -3,6 +3,8 @@ import type { EnvironmentSystem, QualityPreset, WorldSystem } from '@aos/contrac
 import { createHorizon } from './horizon';
 import { loadRegion } from './region';
 import { createScatter } from './scatter';
+import { harbourLayouts, harbourObstruction } from './harbourLayout';
+import { createHarbours } from './harbours';
 import { createTerrain } from './terrain';
 
 export interface WorldOptions {
@@ -15,7 +17,11 @@ export interface WorldOptions {
 export async function createWorld(scene: Scene, options: WorldOptions): Promise<WorldSystem> {
   const { field, chart } = await loadRegion(options.regionId);
   const base = options.assetBaseUrl + 'world/';
-  const props = await createScatter(scene, field, base);
+  const layouts = harbourLayouts(options.regionId, field);
+  const [props, harbours] = await Promise.all([
+    createScatter(scene, field, base, layouts),
+    createHarbours(scene, layouts, base),
+  ]);
   const terrain = createTerrain(scene, field, base, props.shade);
   const horizon = createHorizon(scene, field.region);
   const batches = [...terrain.lods, ...props.batches.flat()];
@@ -32,7 +38,11 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     sector = NaN,
     aspect = NaN;
   return {
-    query: field,
+    query: {
+      bounds: field.bounds,
+      elevationAt: (x, z) => field.elevationAt(x, z),
+      obstructionAt: (x, z) => harbourObstruction(layouts, x, z),
+    },
     chart,
     shore: {
       elevationTexture: terrain.heights,
@@ -44,6 +54,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     spawn: field.region.spawn,
     update(ctx) {
       horizon.update();
+      harbours.update(ctx, quality, options.environment?.isDark ?? false);
       props.canopy.setSway(
         ctx.wind ?? options.environment?.environment.wind,
         ctx.timeSec,
@@ -118,6 +129,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       }
     },
     dispose() {
+      harbours.dispose();
       props.dispose();
       terrain.dispose();
       horizon.dispose();
