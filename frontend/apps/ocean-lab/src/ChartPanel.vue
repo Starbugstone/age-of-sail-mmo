@@ -4,6 +4,7 @@ import { clamp, type ChartData, type Vec2 } from '@aos/contracts';
 import {
   boundedChartCentre,
   ChartCanvas,
+  CHART_COLOURS,
   chartScale,
   panChart,
   zoomChartAt,
@@ -55,6 +56,7 @@ function pick(pos: Vec2, append: boolean): void {
 }
 const dialog = ref<HTMLDialogElement | null>(null);
 const bounds = computed(() => props.chart.bounds);
+const hasFishingGrounds = computed(() => props.chart.places.some(({ kind }) => kind === 'fishing-ground'));
 const regionCentre = computed(() => {
   const { minX, maxX, minZ, maxZ } = bounds.value;
   return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
@@ -188,9 +190,13 @@ function fitRegion(): void {
       <span v-if="movingStop">Choose the new position. Arrow keys pan and Enter places the stop.</span>
       <span v-else-if="addStop">Choose water to add a stop. {{ count }} of {{ MAX_ROUTE_STOPS }} stops.</span>
       <span v-else>Click or Enter to mark a waypoint. Hold Shift to add a stop.</span>
-      <span class="chart-key"
-        ><span class="key-ship" aria-hidden="true">▲</span> Your ship · △ Traffic · ⚓︎ Harbour · ◇ Waypoint</span
-      >
+      <div class="chart-key" role="group" aria-label="Chart legend">
+        <span><span class="key-ship" aria-hidden="true">▲</span> Your ship</span>
+        <span><span aria-hidden="true">△</span> Traffic</span>
+        <span><span aria-hidden="true">⚓︎</span> Harbour</span>
+        <span><span aria-hidden="true">◇</span> Waypoint</span>
+        <span v-if="hasFishingGrounds"><span class="key-fishing" aria-hidden="true"></span> Fishing ground</span>
+      </div>
     </footer>
   </dialog>
 </template>
@@ -300,7 +306,19 @@ h2 {
   margin: 0;
 }
 .chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2em 0.7em;
   color: #ffda98;
+}
+.key-fishing {
+  display: inline-block;
+  vertical-align: -0.07em;
+  width: 0.85em;
+  height: 0.85em;
+  border: 1px solid v-bind('CHART_COLOURS.fishing');
+  border-radius: 50%;
+  background: repeating-linear-gradient(135deg, #d7d1ad 0 2px, v-bind('CHART_COLOURS.fishing') 2px 3px);
 }
 .key-ship {
   color: #b7ddeb;

@@ -27,6 +27,14 @@ export function isFormControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, select, textarea, [contenteditable]') !== null;
 }
 
+function acceptsShortcut(event: KeyboardEvent): boolean {
+  return !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey && !isFormControl(event.target);
+}
+
+export function isMarketShortcut(event: KeyboardEvent): boolean {
+  return event.code === 'KeyB' && !event.repeat && acceptsShortcut(event);
+}
+
 export function adjacentSailPlan(sails: SailPlan, step: number): SailPlan {
   return SAIL_ORDER[Math.max(0, Math.min(SAIL_ORDER.length - 1, SAIL_ORDER.indexOf(sails) + step))] ?? sails;
 }
@@ -49,8 +57,7 @@ export class HelmKeyboard {
     target.addEventListener(
       'keydown',
       (event) => {
-        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (isFormControl(event.target)) return;
+        if (!acceptsShortcut(event)) return;
         const action = helmAction(event);
         if (action) {
           if ((action === 'reset' || action === 'escape' || action === 'anchor') && !acceptsHelm()) return;

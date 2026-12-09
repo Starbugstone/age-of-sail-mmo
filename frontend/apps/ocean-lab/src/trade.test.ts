@@ -40,8 +40,20 @@ describe('lab trading composition', () => {
 
   it('labels the charted fishing grounds on the chart (ports come from @aos/world)', () => {
     expect(fishingChartPlaces(data)).toEqual([
-      { id: 'banco-dei-tonni', name: 'Banco dei Tonni · fishing', kind: 'fishing-ground', pos: { x: 1500, z: -2500 } },
-      { id: 'secca-dei-franti', name: 'Secca dei Franti · fishing', kind: 'fishing-ground', pos: { x: 1060, z: -220 } },
+      {
+        id: 'banco-dei-tonni',
+        name: 'Banco dei Tonni',
+        kind: 'fishing-ground',
+        pos: { x: 1500, z: -2500 },
+        radiusM: 300,
+      },
+      {
+        id: 'secca-dei-franti',
+        name: 'Secca dei Franti',
+        kind: 'fishing-ground',
+        pos: { x: 1060, z: -220 },
+        radiusM: 130,
+      },
     ]);
   });
 

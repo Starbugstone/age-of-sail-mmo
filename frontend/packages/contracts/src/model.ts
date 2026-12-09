@@ -117,12 +117,14 @@ export interface WorldQuery {
 
 export type ChartPlaceKind = 'cape' | 'bay' | 'island' | 'landmark' | 'anchorage' | 'reef' | 'port' | 'fishing-ground';
 
-export interface ChartPlace {
+export type ChartPlace = {
   readonly id: string;
   readonly name: string;
-  readonly kind: ChartPlaceKind;
   readonly pos: Vec2;
-}
+} & (
+  | { readonly kind: Exclude<ChartPlaceKind, 'fishing-ground'> }
+  | { readonly kind: 'fishing-ground'; readonly radiusM: number }
+);
 
 /** Vector chart of a region. Drawn by the minimap and chart view. */
 export interface ChartData {
