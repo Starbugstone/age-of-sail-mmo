@@ -24,7 +24,7 @@ Player and traffic use the same hull definitions and 30 Hz movement step. The fi
 
 Publish the ocean laboratory as a playable demo at <https://starbugstone.github.io/age-of-sail-mmo/>. The workflow `.github/workflows/pages.yml` builds it on every push to `main` and deploys it. The lab is static and client-side, with no backend, API, secrets or server-side state, so nothing in it is authoritative. Its URL and console test hooks are fine to expose. Pages is free for this public repository, so this adds no paid service.
 
-Everything the demo ships is original or CC0: ships, world, wildlife models, atlas and the sounds listed in [audio provenance](provenance/audio.md). Licensing of the code is still undecided; the demo grants no reuse rights. The game's own hosting stays the o2switch pull deployment below.
+Everything the demo ships is original, CC0, or CC BY with attribution. That covers the ships, world, wildlife models, atlas and the sounds listed in [audio provenance](provenance/audio.md). The two CC BY anchor sounds are credited in the lab's Sound credits dialog. Licensing of the code is still undecided; the demo grants no reuse rights. The game's own hosting stays the o2switch pull deployment below.
 
 ## 2026-12-08 — Close wildlife seen from the deck
 
