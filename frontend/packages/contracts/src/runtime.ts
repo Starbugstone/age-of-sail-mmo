@@ -5,6 +5,7 @@
 import type { BaseTexture, Camera, Scene, TransformNode, Vector3 } from '@babylonjs/core';
 import type {
   Bounds2,
+  CrewInspection,
   BuoyancyLayout,
   ChartData,
   EnvironmentState,
@@ -113,6 +114,7 @@ export interface BuoyancyInput {
 export interface ShipVisual {
   readonly root: TransformNode;
   readonly spec: ShipVisualSpec;
+  inspectCrew(): CrewInspection;
   applyPose(pose: ShipPose): void;
   updateRig(ctx: FrameContext, rig: RigState): void;
   setQuality(quality: QualityPreset): void;

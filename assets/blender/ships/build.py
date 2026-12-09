@@ -13,6 +13,7 @@ from paint import paint
 from shipyard import Batch, blender_point
 from hull import hull, waterline
 from ground_tackle import bower
+from crew import capstan_deck, figures, handspike, stations
 from sailmaker import rigging
 
 PUBLIC = HERE.parents[2] / "frontend/apps/ocean-lab/public/assets/ships"
@@ -140,6 +141,7 @@ def build(kind, length, beam, vertical, minlod):
         anchors = hull(h, g, lod, kind)
         anchors.update(rigging(h, r, bones, kind, lod))
         anchors.update(bower(h, r, bones, lod))
+        anchors.update(handspike(r, bones, kind, scale, lod))
         rig_mesh = r.object(f"LOD{lod}_Rig", mat, scale)
         rig_meshes.append(rig_mesh)
         lod_objects[lod] = [
@@ -165,11 +167,15 @@ def build(kind, length, beam, vertical, minlod):
     for name, side in (("bowSprayPort", -1), ("bowSprayStarboard", 1)):
         x, y, z = waterline(0.85)
         anchors[name] = (side * x, 0, z)
+    crew = stations(kind, scale)
+    models = figures(kind, PUBLIC, crew)
     spec = dict(
         id=kind,
         lengthM=length,
         beamM=beam,
         buoyancyPoints=buoy,
+        crewStations=crew,
+        capstanDeck=capstan_deck(kind, scale),
         anchors={k: point(v) for k, v in anchors.items()},
     )
     spec_dir = HERE.parents[2] / "frontend/packages/ships/src/specs"
@@ -189,6 +195,9 @@ def build(kind, length, beam, vertical, minlod):
         export_skins=True,
     )
     external_images(path)
+    for obj, simple in models:
+        obj.hide_set(simple)
+        obj.hide_render = simple
     for lod, objs in lod_objects.items():
         for obj in objs:
             obj.hide_set(lod != minlod)

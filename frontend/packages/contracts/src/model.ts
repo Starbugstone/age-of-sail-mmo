@@ -240,7 +240,18 @@ export interface ShipPose {
   readonly rollRad: number;
 }
 
+export type CrewLod = 'full' | 'simple' | 'hidden';
+export type CrewActivity = 'idle' | 'helm' | 'lookout' | 'coiling' | 'hauling' | 'capstan';
+export interface CrewInspection {
+  readonly lod: CrewLod;
+  readonly count: number;
+  readonly activities: readonly CrewActivity[];
+}
+
 export interface RigState {
+  readonly rudder?: number;
+  readonly haulUntilSec?: number;
+  readonly weighRemainingSec?: number;
   /** Suppress cyclic sail and pennant flutter when reduced motion is requested. */
   readonly reducedMotion?: boolean;
   /** Apparent wind angle relative to the bow, radians, positive from starboard. */

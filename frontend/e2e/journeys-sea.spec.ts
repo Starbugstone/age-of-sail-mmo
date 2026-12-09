@@ -381,3 +381,37 @@ test('audio: the first gesture starts sound; mute and both buses reach the outpu
   await expect.poll(rms, { timeout: 5_000, message: 'ambient bus carries the loops' }).toBeGreaterThan(0.002);
   test.info().annotations.push({ type: 'rms', description: `audible ${audible.toFixed(4)}` });
 });
+
+test('crew: work the sheets, take the capstan and rest under reduced motion', async ({ page }) => {
+  await openLab(page, { paused: 1, quality: 'medium', zoom: 0, sea: 'calm', sails: 'furled', x: 0, z: -180 });
+  expect((await inspect(page)).ship.crew).toMatchObject({ count: 8, lod: 'full' });
+  await lab(page, 'setHelm', { sails: 'full', rudder: 0.6 });
+  await lab(page, 'step', 1);
+  await lab(page, 'nextFrames', 1);
+  expect((await inspect(page)).ship.crew.activities).toContain('hauling');
+  await lab(page, 'setAnchor', true);
+  await lab(page, 'step', 18);
+  await lab(page, 'setAnchor', false);
+  await lab(page, 'step', 1);
+  await lab(page, 'nextFrames', 1);
+  expect((await inspect(page)).ship.crew.activities.filter((a) => a === 'capstan')).toHaveLength(2);
+  await lab(page, 'setReducedMotion', true);
+  await lab(page, 'nextFrames', 1);
+  expect(new Set((await inspect(page)).ship.crew.activities)).toEqual(new Set(['idle']));
+  await lab(page, 'setZoom', 1);
+  await lab(page, 'nextFrames', 3);
+  expect((await inspect(page)).ship.crew).toEqual({ lod: 'hidden', count: 0, activities: [] });
+});
+
+test('crew: a passing coaster carries a watch only inside the near camera band', async ({ page }) => {
+  await openLab(page, { paused: 1, quality: 'medium', zoom: 0 });
+  const coaster = (await inspect(page)).traffic.find((v) => v.id.startsWith('lateen-coaster'))!;
+  await lab(page, 'setPose', { x: coaster.x, z: coaster.z, headingDeg: 0 });
+  await lab(page, 'nextFrames', 3);
+  const crew = async () => (await inspect(page)).traffic.find((v) => v.id === coaster.id)!.crew;
+  expect(await crew()).toMatchObject({ lod: 'full', count: 4 });
+  await lab(page, 'setZoom', 0.35);
+  await lab(page, 'nextFrames', 3);
+  expect(await crew()).toEqual({ lod: 'hidden', count: 0, activities: [] });
+  expect((await inspect(page)).ship.crew).toMatchObject({ lod: 'simple', count: 8 });
+});

@@ -29,7 +29,7 @@ import {
   apparentWind,
   windHeel,
 } from '@aos/sailing-model';
-import { loadShip } from '@aos/ships';
+import { haulingOrder, loadShip, turnHelm } from '@aos/ships';
 import { bestUpwindAngle, TackPlanner } from './autopilot';
 import { inspectShipVisual, type TrafficInspection } from './inspect';
 
@@ -52,6 +52,9 @@ interface Vessel {
   readonly buoyancy: BuoyancySolver;
   readonly route: readonly Vec2[];
   leg: number;
+  tack: number;
+  rudder: number;
+  haulUntilSec: number;
   unregisterWake: () => void;
 }
 
@@ -147,7 +150,8 @@ export class TrafficFleet {
       const visual = await loadShip(scene, {
         id,
         instanceId,
-        quality: opts.quality === 'high' ? 'medium' : 'low',
+        quality: opts.quality,
+        traffic: true,
         assetBaseUrl: opts.assetBaseUrl,
       });
       const leg = Math.floor(rng() * route.length);
@@ -171,6 +175,9 @@ export class TrafficFleet {
         visual,
         buoyancy: createBuoyancy(visual.spec, opts.sampler, hull, opts.world),
         route,
+        tack: 0,
+        rudder: 0,
+        haulUntilSec: -Infinity,
         leg: (leg + 1) % route.length,
         unregisterWake: () => {},
       };
@@ -203,6 +210,9 @@ export class TrafficFleet {
         v.leg = (v.leg + 1) % v.route.length;
         v.planner = new TackPlanner(v.closeHauledAngleRad);
       }
+      if (haulingOrder(s.sails, 'full', v.tack, cmd.tack)) v.haulUntilSec = tickTime + 4;
+      v.tack = cmd.tack;
+      v.rudder = turnHelm(v.rudder, cmd.rudder, FIXED_STEP_SEC);
       v.sim.advance(FIXED_STEP_SEC, { rudder: cmd.rudder, sails: 'full' }, cond);
     }
     const bodies = [
@@ -242,6 +252,8 @@ export class TrafficFleet {
         }),
       );
       v.visual.updateRig(ctx, {
+        rudder: v.rudder,
+        haulUntilSec: v.haulUntilSec,
         reducedMotion: ctx.reducedMotion,
         apparentWindRelRad: apparent.relRad,
         apparentWindSpeedMs: apparent.speedMs,
@@ -278,7 +290,7 @@ export class TrafficFleet {
         speedKn: msToKnots(m.speedMs),
         grounded: m.grounded,
         elevationM: this.world.elevationAt(m.pos.x, m.pos.z),
-        ...inspectShipVisual(v.visual.root),
+        ...inspectShipVisual(v.visual),
       };
     });
   }
@@ -290,7 +302,7 @@ export class TrafficFleet {
   setQuality(q: QualityPreset): void {
     for (const v of this.vessels) {
       v.buoyancy.setQuality?.(q);
-      v.visual.setQuality(q === 'high' ? 'medium' : 'low');
+      v.visual.setQuality(q);
     }
   }
 
