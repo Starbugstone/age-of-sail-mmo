@@ -209,6 +209,10 @@ Fish are ordinary commodities in port markets with integer prices. A catch is a 
 
 See questions 3–8 in §12.
 
+### 8.6 Lab test (2026-12-09)
+
+The ocean lab now has a lab-only fishing test. It has no server, stock, band or spoilage, so §8.2–8.4 still describe the real design. There are two charted grounds in [`fishing-grounds.json`](../shared/data/economy/fishing-grounds.json): the Banco dei Tonni shoal on the bluefin-tuna open-water anchor, and the Secca dei Franti reef off the cape. A captain hoves to (under 1 kn) or anchors inside a ground, casts the nets, and hauls after 60–120 s of game time. The catch is rate × time × 1.5 when the shared schedule has a `bluefin-tuna` event at the ground, × a hash variation of 0.8–1.2 keyed by (ground, character, cast). The hold caps it, and a 300 s cooldown follows. For now the cue is the HUD line "birds working, tuna breaking" during a scheduled bout; no tuna-boil or bird renderer exists yet. [Decision 2026-12-09](decisions.md#2026-12-09--lab-test-of-buying-selling-and-fishing).
+
 ## 9. Rendering, sound and accessibility
 
 ### 9.1 Packages
@@ -471,10 +475,10 @@ W1–W3 have no art and can start at any time. The maintainer approved building 
 
 1. **Game calendar.** Real-time seasons and days, or a compressed year (for example 28 real days per game year) and a shorter day? This decides whether players ever see winter gannets or the spring tuna run. Wildlife only needs a pure `calendarAt(serverUtcSec)`.
 2. **Journal reward.** Pure collection, or a small explorer reputation? Never gold.
-3. **Fishing play.** A timed cast and haul where skill is positioning and reading cues (recommended), or an active minigame?
-4. **Stock model.** A shared commons per ground with a per-character cooldown (recommended), or per-player stock?
+3. **Fishing play.** A timed cast and haul where skill is positioning and reading cues (recommended), or an active minigame? *Provisional, lab only (2026-12-09): Lab test picked the timed cast and haul. Still open for the server design.*
+4. **Stock model.** A shared commons per ground with a per-character cooldown (recommended), or per-player stock? *Provisional, lab only (2026-12-09): Lab test has a per-character cooldown per ground and no stock yet. Still open for the server design.*
 5. **NPC fishing boats.** Should they deplete grounds and supply ports visibly?
-6. **Spoilage and salt.** How long fresh fish last in the hold; whether salting is port crafting.
-7. **Gear and hulls.** Does fishing need bought gear or a dedicated hull?
-8. **Discovery.** Are grounds charted from the start, found by first catch, or bought as charts from fishermen in taverns?
+6. **Spoilage and salt.** How long fresh fish last in the hold; whether salting is port crafting. *Provisional, lab only (2026-12-09): Lab test has no spoilage; salted fish is only a traded commodity. Still open for the server design.*
+7. **Gear and hulls.** Does fishing need bought gear or a dedicated hull? *Provisional, lab only (2026-12-09): Lab test gives basic gear to every ship. Still open for the server design.*
+8. **Discovery.** Are grounds charted from the start, found by first catch, or bought as charts from fishermen in taverns? *Provisional, lab only (2026-12-09): Lab test charts both grounds from the start. Still open for the server design.*
 9. **Harbour fauna.** Do cats, dogs and mules in ports belong to this system or to the port and character pipeline (assumed here)?

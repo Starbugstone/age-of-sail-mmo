@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "note": "Lab-only fixed prices and rules (docs/decisions.md 2026-12-09). Prices are integer minor units per unit: 'buy' is what the captain pays, 'sell' what the captain receives, and sell < buy at every port. The persistent economy (docs/economy.md) replaces this with the backend.",
+  "currency": {
+    "id": "silver",
+    "name": "silver",
+    "minorName": "soldi",
+    "minorPerMajor": 100
+  },
+  "startingPurseMinor": 30000,
+  "characterId": "lab-captain",
+  "docking": { "maxSpeedKn": 1 },
+  "fishing": {
+    "maxSpeedKn": 1,
+    "minCastSec": 60,
+    "maxCastSec": 120,
+    "cooldownSec": 300,
+    "boutMultiplierBp": 15000,
+    "variationMinBp": 8000,
+    "variationMaxBp": 12000
+  },
+  "prices": {
+    "velastra": {
+      "grain": { "buy": 260, "sell": 230 },
+      "olive-oil": { "buy": 180, "sell": 160 },
+      "wine": { "buy": 220, "sell": 195 },
+      "salt": { "buy": 240, "sell": 210 },
+      "timber": { "buy": 380, "sell": 330 },
+      "fresh-fish": { "buy": 140, "sell": 110 },
+      "salted-fish": { "buy": 150, "sell": 130 }
+    },
+    "torre-grigia": {
+      "grain": { "buy": 140, "sell": 120 },
+      "olive-oil": { "buy": 300, "sell": 265 },
+      "wine": { "buy": 360, "sell": 320 },
+      "salt": { "buy": 120, "sell": 105 },
+      "timber": { "buy": 400, "sell": 300 },
+      "fresh-fish": { "buy": 260, "sell": 220 },
+      "salted-fish": { "buy": 250, "sell": 220 }
+    }
+  }
+}

@@ -34,3 +34,12 @@ Storms, harvest failures, disruptions and increased shipbuilding demand change r
 ## Fish and fishing (later)
 
 Not part of the M1 prototype. Fishing grounds and their cues are designed in [wildlife §8](wildlife.md#8-fishing-grounds-later). Each ground's stock is a server row advanced by elapsed time, like a market row. A catch is a short atomic, idempotent transaction that moves integer units from the ground into the hold and records a ledger source `fishing:<ground>`; regeneration bounds what all players together can take. Fish enter port markets as ordinary commodities with integer prices: fresh fish spoil in the hold (a sink), and salted fish need salt and port crafting. The visible cue (birds working, fish breaking) shows only while the shared schedule has a feeding bout and the server's abundance band for that ground is high enough, so a cue never advertises a depleted ground.
+
+## Lab test: fixed prices and fishing
+
+The design above is unchanged. Until the backend exists, the ocean lab carries a lab-only test of buying, selling and fishing ([decision 2026-12-09](decisions.md#2026-12-09--lab-test-of-buying-selling-and-fishing)). It has two settlements with fixed integer buy and sell prices, a purse and a hold measured by mass, docking, and timed casts on two charted grounds. It has no stock, price curve, ledger, idempotency or server, and its localStorage save is untrusted. The backend economy replaces it.
+
+- Data: [`shared/data/economy/`](../shared/data/economy/) (`settlements.json`, `commodities.json`, `lab-trade.json`, `fishing-grounds.json`).
+- Rules: `@aos/trade-lab` ([`frontend/packages/trade-lab`](../frontend/packages/trade-lab/src/rules.ts)), pure TypeScript with no Babylon or DOM, unit-tested for integer arithmetic, conservation, no profit from a same-port round trip, hold capacity, docking, cast and haul timing, cooldown, caps, and save, load and reset.
+- Placement checks: [`tools/economy/placement.test.mjs`](../tools/economy/placement.test.mjs) (`npm run test:trade-tools`).
+- Browser journeys: [`frontend/e2e/journeys-trade.spec.ts`](../frontend/e2e/journeys-trade.spec.ts).

@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { knotsToMs, type ShipMotionState } from '@aos/contracts';
+import { loadLabTradeData } from '@aos/trade-lab';
+import { dayPhaseAt, loadLabWildlife, wildlifeEvents, type WildlifeWeather } from '@aos/wildlife';
+import { createLabTrade, fishingChartPlaces } from './trade';
+
+const data = loadLabTradeData();
+const shoal = data.ground('banco-dei-tonni')!;
+const breeze: WildlifeWeather[] = [
+  { seaState: 'breeze', effectiveUtcSec: Number.MIN_SAFE_INTEGER, visibilityM: 12500 },
+];
+const summerDay = () => ({ season: 'summer' as const, dayPhase: dayPhaseAt(10) });
+const schedule = loadLabWildlife();
+const tunaAt = (utc: number) =>
+  wildlifeEvents(schedule, breeze, summerDay, utc, shoal.centre, shoal.radiusM).some(
+    (e) => e.speciesId === 'bluefin-tuna',
+  );
+
+function motion(patch: Partial<ShipMotionState> = {}): ShipMotionState {
+  return {
+    pos: { ...shoal.centre },
+    headingRad: 0,
+    speedMs: 0,
+    yawRateRadS: 0,
+    sails: 'furled',
+    sailFill: 0,
+    grounded: false,
+    ...patch,
+  };
+}
+
+describe('lab trading composition', () => {
+  it('times the shoal feeding bout by the shared wildlife schedule (the journey uses t=3540)', () => {
+    // Summer daylight, breeze: the first tuna boil on the Banco runs 3524–3732 s.
+    expect(tunaAt(3523)).toBe(false);
+    expect(tunaAt(3540)).toBe(true);
+    expect(tunaAt(3731)).toBe(true);
+    expect(tunaAt(3732)).toBe(false);
+  });
+
+  it('labels the charted fishing grounds on the chart (ports come from @aos/world)', () => {
+    expect(fishingChartPlaces(data)).toEqual([
+      { id: 'banco-dei-tonni', name: 'Banco dei Tonni · fishing', kind: 'fishing-ground', pos: { x: 1500, z: -2500 } },
+      { id: 'secca-dei-franti', name: 'Secca dei Franti · fishing', kind: 'fishing-ground', pos: { x: 1060, z: -220 } },
+    ]);
+  });
+
+  it('reads position, speed, anchor and time from the simulation, and docks at Astra’s berths', () => {
+    let m = motion();
+    let time = 3540;
+    const bouts: number[] = [];
+    const authority = createLabTrade(
+      {
+        motion: () => m,
+        timeSec: () => time,
+        capacityKg: 120000,
+        calendar: summerDay,
+        feedingBout: (centre, radiusM, species, utc) => {
+          bouts.push(utc);
+          return species.includes('bluefin-tuna') && tunaAt(utc);
+        },
+      },
+      data,
+    );
+    // Not holding yet: a setting anchor at 3 kn is not "anchored".
+    m = motion({ speedMs: knotsToMs(3), anchor: { phase: 'setting', point: shoal.centre, weighRemainingSec: 0 } });
+    expect(authority.cast().ok).toBe(false);
+    m = motion({ speedMs: knotsToMs(3), anchor: { phase: 'holding', point: shoal.centre, weighRemainingSec: 0 } });
+    expect(authority.cast()).toMatchObject({ ok: true, receipt: { bout: true, startSec: 3540 } });
+    expect(bouts.at(-1)).toBe(3540);
+    time += 120;
+    expect(authority.haul().ok).toBe(true);
+    // Settlement berths from the buildings (Astra, 0275fb3): ship centre 5.3 m off the jetty face.
+    for (const [id, pos] of [
+      ['velastra', { x: 125, z: 43 }],
+      ['torre-grigia', { x: 2123, z: -1395 }],
+    ] as const) {
+      m = motion({ pos });
+      expect(authority.dock(id)).toMatchObject({ ok: true, receipt: { settlementId: id } });
+    }
+  });
+});

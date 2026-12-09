@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "note": "Lab test commodities (docs/decisions.md 2026-12-09). unitMassKg is the mass of one traded unit in the hold; it drives the hull's cargo load fraction.",
+  "commodities": [
+    {
+      "id": "grain",
+      "name": "Grain",
+      "unit": "sack",
+      "unitPlural": "sacks",
+      "unitMassKg": 50
+    },
+    {
+      "id": "olive-oil",
+      "name": "Olive oil",
+      "unit": "jar",
+      "unitPlural": "jars",
+      "unitMassKg": 60
+    },
+    {
+      "id": "wine",
+      "name": "Wine",
+      "unit": "cask",
+      "unitPlural": "casks",
+      "unitMassKg": 80
+    },
+    {
+      "id": "salt",
+      "name": "Salt",
+      "unit": "sack",
+      "unitPlural": "sacks",
+      "unitMassKg": 50
+    },
+    {
+      "id": "timber",
+      "name": "Timber",
+      "unit": "bundle",
+      "unitPlural": "bundles",
+      "unitMassKg": 120
+    },
+    {
+      "id": "fresh-fish",
+      "name": "Fresh fish",
+      "unit": "basket",
+      "unitPlural": "baskets",
+      "unitMassKg": 25
+    },
+    {
+      "id": "salted-fish",
+      "name": "Salted fish",
+      "unit": "barrel",
+      "unitPlural": "barrels",
+      "unitMassKg": 60
+    }
+  ]
+}

@@ -7,6 +7,7 @@
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { BowerState } from '@aos/ships';
 import type { ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
+import type { TradeLabSnapshot } from '@aos/trade-lab';
 
 import type { RouteSnapshot } from './route';
 
@@ -56,6 +57,8 @@ export interface LabInspection {
     readonly drawCalls: number;
   };
   readonly traffic: readonly TrafficInspection[];
+  /** Lab trading and fishing: purse, hold, dock, market and nets as the lab authority holds them. */
+  readonly economy: TradeLabSnapshot;
 }
 
 const LOD_NAME = /^LOD(\d)_/;

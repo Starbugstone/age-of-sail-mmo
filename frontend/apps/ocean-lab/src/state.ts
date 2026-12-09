@@ -14,6 +14,7 @@ import {
   type Vec2,
   type WindAssistMode,
 } from '@aos/contracts';
+import type { TradeLabSnapshot } from '@aos/trade-lab';
 import type { SessionSummary } from './frameStats';
 import { degToRad, type GustMode, type LabStartParams } from './testParams';
 
@@ -35,6 +36,10 @@ export interface LabState {
   windReadings: { trueMs: number; gust: number; apparentMs: number; apparentRelRad: number };
   windCues: WindCues;
   loadFraction: number;
+  /** 'cargo': the lab hold's mass drives `loadFraction`; 'manual': `?load=`, setLoad or the diagnostics slider. */
+  loadSource: 'cargo' | 'manual';
+  /** Lab trading and fishing (lab authority, untrusted), refreshed at HUD rate and after each action. */
+  trade: TradeLabSnapshot | null;
   noGoHalfAngleRad: number;
   closeHauledAngleRad: number;
   environment: EnvironmentState;
@@ -74,6 +79,7 @@ export interface LabState {
     diagnosticsOpen: boolean;
     helpOpen: boolean;
     creditsOpen: boolean;
+    marketOpen: boolean;
     hudVisible: boolean;
     waypointNotice: string;
   };
@@ -97,7 +103,7 @@ export interface LabState {
 }
 
 export function hasHudModal(ui: LabState['ui']): boolean {
-  return ui.hudVisible && (ui.chartOpen || ui.helpOpen || ui.creditsOpen);
+  return ui.hudVisible && (ui.chartOpen || ui.helpOpen || ui.creditsOpen || ui.marketOpen);
 }
 
 /** Initial state. `params` come from the URL (testParams.ts) and are already validated and bounded. */
@@ -120,7 +126,9 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     error: null,
     quality: params.quality ?? 'medium',
     reducedMotion,
-    loadFraction: params.load ?? 0.5,
+    loadFraction: params.load ?? 0,
+    loadSource: params.load === undefined ? 'cargo' : 'manual',
+    trade: null,
     noGoHalfAngleRad: 0,
     closeHauledAngleRad: 0,
     environment: {
@@ -155,6 +163,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       diagnosticsOpen: params.diagnostics ?? false,
       helpOpen: false,
       creditsOpen: false,
+      marketOpen: false,
       hudVisible: params.hud ?? true,
       waypointNotice: '',
     },
