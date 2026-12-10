@@ -1,9 +1,10 @@
+import { deepStrictEqual } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import manifest from '@shared/data/world/lab-region/manifest.json';
 import { ElevationField, type Region } from './field';
-import { closestOlives, oliveCaps, oliveGrove, oliveLod, oliveViewDistance } from './groves';
+import { closestOlives, oliveCaps, oliveGrove, oliveLod, oliveViewDistance, type OliveCandidate } from './groves';
 import { distanceToLanding, harbourLayouts } from './harbourLayout';
 import { oliveShade } from './groundShade';
 import { ridgeHorizons } from './landLight';
@@ -11,25 +12,22 @@ import { ridgeHorizons } from './landLight';
 const bytes = readFileSync(new URL('../../../../shared/data/world/lab-region/tiles.bin', import.meta.url));
 const field = new ElevationField(manifest as Region, Uint8Array.from(gunzipSync(bytes)).buffer);
 const ports = harbourLayouts(field.region.regionId, field);
+const stands = Array.from({ length: field.tileMax.length }, (_, tile) => oliveGrove(field, tile, ports));
+const groveTrees = stands.flat();
 
 describe('olive groves on the littoral benches', () => {
   it('replays the same stands and clears water, quays, buildings and lanes', () => {
-    let count = 0;
-    for (let tile = 0; tile < field.tileMax.length; tile++) {
-      const trees = oliveGrove(field, tile, ports);
-      expect(oliveGrove(field, tile, ports)).toEqual(trees);
-      for (const { x, z, scale } of trees) {
-        expect(field.elevationAt(x, z)).toBeGreaterThanOrEqual(4);
-        expect(distanceToLanding(ports, x, z)).toBeGreaterThan(4 * scale);
-        for (const { parts } of ports)
-          expect(parts.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < 12)).toBe(false);
-      }
-      count += trees.length;
-    }
-    expect(count).toBeGreaterThan(0);
+    for (const [tile, trees] of stands.entries()) deepStrictEqual(oliveGrove(field, tile, ports), trees);
+    expect(groveTrees.length).toBeGreaterThan(0);
+    const invalid = groveTrees.find(
+      ({ x, z, scale }) =>
+        !(field.elevationAt(x, z) >= 4) ||
+        !(distanceToLanding(ports, x, z) > 4 * scale) ||
+        ports.some(({ parts }) => parts.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < 12)),
+    );
+    expect(invalid).toBeUndefined();
   });
   it('offers detailed crowns in front of both port approaches and the back of the beach', () => {
-    const trees = Array.from({ length: field.tileMax.length }, (_, tile) => oliveGrove(field, tile, ports)).flat();
     for (const [x, z, heading] of [
       [55, -74, 30],
       [2008, -1482, 55],
@@ -45,7 +43,7 @@ describe('olive groves on the littoral benches', () => {
         cosHalf: Math.cos(0.68),
         margin: 0,
       };
-      const count = trees.filter(
+      const count = groveTrees.filter(
         (tree) => tree.rank >= 0.19 && oliveLod(oliveViewDistance(tree.x, tree.z, view), 0.79, tree.rank) === 0,
       ).length;
       expect(count).toBeGreaterThan(0);
@@ -76,23 +74,33 @@ it('records open sky on flat land and the correct bearing of a southern ridge', 
 });
 
 it('preserves the nearest crowns when both olive batches overflow within a camera wedge', () => {
-  const trees = Array.from({ length: field.tileMax.length }, (_, tile) => oliveGrove(field, tile, ports))
-    .flat()
-    .filter((p) => p.rank >= 0.19);
+  const tileSize = field.region.chunkSize;
+  const occupied = stands
+    .map((stand, index) => ({
+      west: field.bounds.minX + (index % field.columns) * tileSize,
+      south: field.bounds.minZ + Math.floor(index / field.columns) * tileSize,
+      trees: stand.filter((tree) => tree.rank >= 0.19),
+    }))
+    .filter((tile) => tile.trees.length > 0);
   let largestClose = 0,
     largestFar = 0;
   // Sample approaches from navigable water and rotate a 90° wedge across every shore.
   for (let z = field.bounds.minZ; z < field.bounds.maxZ; z += 125)
     for (let x = field.bounds.minX; x < field.bounds.maxX; x += 125) {
       if (field.elevationAt(x, z) > -2) continue;
-      const visible = trees
-        .map((tree) => {
-          const dx = tree.x - x,
-            dz = tree.z - z,
-            d2 = dx * dx + dz * dz;
-          return { tree, d2, lod: oliveLod(d2, 1, tree.rank), terrainLod: 0, dx, dz };
-        })
-        .filter((p) => p.lod >= 0);
+      const visible: OliveCandidate<(typeof groveTrees)[number]>[] = [];
+      for (const tile of occupied) {
+        const dx = Math.max(0, tile.west - x, x - tile.west - tileSize);
+        const dz = Math.max(0, tile.south - z, z - tile.south - tileSize);
+        if (oliveLod(dx * dx + dz * dz, 1, 0) < 0) continue;
+        for (const tree of tile.trees) {
+          const east = tree.x - x,
+            north = tree.z - z;
+          const d2 = east * east + north * north,
+            lod = oliveLod(d2, 1, tree.rank);
+          if (lod >= 0) visible.push({ tree, d2, lod, terrainLod: 0 });
+        }
+      }
       for (const [east, north] of [
         [1, 0],
         [0, 1],
@@ -108,13 +116,13 @@ it('preserves the nearest crowns when both olive batches overflow within a camer
         largestFar = Math.max(largestFar, nFar);
         const [close, far] = closestOlives(wedge.reverse());
         const ordered = [...wedge].sort((a, b) => a.d2 - b.d2);
-        expect(close).toEqual(ordered.filter((p) => p.lod === 0).slice(0, oliveCaps[0]));
-        expect(far).toEqual(ordered.filter((p) => !close.includes(p)).slice(0, oliveCaps[1]));
+        deepStrictEqual(close, ordered.filter((p) => p.lod === 0).slice(0, oliveCaps[0]));
+        deepStrictEqual(far, ordered.filter((p) => !close.includes(p)).slice(0, oliveCaps[1]));
       }
     }
   expect(largestClose).toBeGreaterThan(oliveCaps[0]);
   expect(largestFar).toBeGreaterThan(oliveCaps[1]);
-}, 30000);
+});
 
 it('removes all olive contact on Low and restores the underlying ground when the selected trees change', () => {
   const base = new Uint8Array((field.width - 1) * (field.height - 1)).fill(18);

@@ -296,3 +296,13 @@ The round-two increase at Medium Velastra from 282,090 to 284,170 triangles was 
 | Open sea | High | 16 / 89,946 | 0 / 0 |
 
 Terrain texture reads per fragment are 4 / 7 / 7 on Low / Medium / High. Ridge reads are 0 / 1 / 1 per lit scenery vertex. Sky atlas reads for clear and overcast are 1–2 / 2–3 / 3–4. Tree sway on Medium and High costs two sine evaluations per moving foliage vertex. Reduced motion disables it. Logical island, harbour and sky textures total 17.27 MiB on each preset. These are WebGL submissions and shader operation counts from SwiftShader. Physical GPU timings remain unmeasured.
+
+### Limestone, detached talus and olive crowns after the sea pass
+
+The reference for this comparison is the merged sea and land at `aa704c8`. Detached blocks and the continuous hillside now sample the same mineral pigment at 317 m and 49 m. Ochre collects on the weathered crust and in pockets of stony soil. Exposed bed faces and the upward fractures on loose blocks show the paler limestone interior. The scalar broad wash has a floor of 0.74, and the fissure tint is a low-saturation grey-brown.
+
+Projected fine bedding falls to 15% at distance. A mip chain on the visual slope and scrub sheet averages the terraces on the far ridge above Cala Velastra. Its level increases continuously from zero to 2.65 between 800 and 2,600 m, weighted by hillside elevation between 8 and 65 m. Near the deck and at the waterline the shader reads the original posts.
+
+The olive rim mask uses the linear green-minus-red interval −0.006 to +0.010. Both exported olive meshes have a measurable gap between their darkest silver leaves and their lightest bark in this channel. All 381 sampled crown vertices clear the 0.65 foliage threshold, up from 46% on the detailed crown and 62% on the distant crown. All 138 bark vertices have zero activation.
+
+On all three presets the biome mip levels add 1.33 MiB of logical texture memory. Terrain still reads 4 / 7 / 7 textures per fragment on Low / Medium / High. Detached rock now uses three reads per fragment to resolve the broad wash, local pigment and fracture grain. Foliage still uses two. Draw counts, geometry, instance caps and authoritative terrain queries are unaffected by these material changes. Physical GPU timings remain unmeasured.
