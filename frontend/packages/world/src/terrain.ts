@@ -99,7 +99,7 @@ class TerrainPigment extends MaterialPluginBase {
         // Average distant scrub and slope over the hillside while preserving the original beach posts.
         float distanceToEye=distance(vEyePosition.xyz,p);
         float upland=smoothstep(800.,2600.,distanceToEye)*smoothstep(8.,65.,p.y);
-        vec4 sheet=textureLod(coastBiome,coastMapUV,2.65*upland);
+        vec4 sheet=textureLod(coastBiome,coastMapUV,3.5*upland);
         vec2 faceSlope=sheet.rg*2.0-1.0;
         vec3 n=normalize(vec3(faceSlope.x,sqrt(max(.002,1.0-dot(faceSlope,faceSlope))),faceSlope.y));
         // A broad wash runs across tile boundaries. The shorter marks turn onto the cliff face.
@@ -123,23 +123,19 @@ class TerrainPigment extends MaterialPluginBase {
         float soil=smoothstep(.58,.88,n.y-.075*upland+.18*(ground.g-.5)+.12*(broad.b-.5));
         float cover=soil*smoothstep(1.7,10.,p.y)*smoothstep(.14,.58,pockets);
         // Exposed fractures show the pale interior of the bed above weathered ledges.
-        vec3 fresh=mix(vec3(.78,.74,.67),vec3(.91,.90,.87),steep);
-        vec3 limestone=mix(vec3(.35,.32,.28),fresh,smoothstep(.16,.84,strata));
-        limestone*=mix(vec3(.78,.75,.70),vec3(1.),smoothstep(.20,.58,bed));
-        limestone*=limestoneWash(broad.g,ground.g);
-        // Fractured, exposed beds have less iron staining than the stony soil between plants.
+        vec3 fresh=mix(vec3(.709,.652,.631),vec3(.864,.807,.751),steep);
+        vec3 limestone=mix(vec3(.319,.275,.248),fresh,smoothstep(.16,.865,strata));
         float fracture=smoothstep(.22,.70,strata)*(.45+.55*steep)*(1.-smoothstep(.12,.60,cover));
-        vec3 chalk=vec3(.77,.78,.76)*(.94+.26*(broad.g-.5)+.18*(strata-.5));
-        fracture=mix(fracture,1.,.38*upland*(1.-cover));
-        limestone=mix(.975*limestone,chalk,fracture);
+        limestone=mix(limestone,vec3(.728,.681,.646),.38*fracture);
+        limestone*=mix(vec3(.78,.753,.731),vec3(1.),smoothstep(.20,.58,bed));
+        limestone*=limestoneWash(broad.g,ground.g);
         float dry=clamp(.06-.18*n.z+.28*(broad.r-.5),0.,1.);
         float leaf=sheet.a+.30*(broad.g-.5)+.24*(ground.g-.5)+.10*(ground.b-.5)-dry;
         float lush=smoothstep(.12,.62,leaf);
-        vec3 herb=mix(vec3(.64,.515,.30),vec3(.42,.491,.28),smoothstep(0.,.55,lush));
-        herb=mix(herb,vec3(.265,.348,.154),smoothstep(.45,1.,lush));
+        vec3 herb=mix(vec3(.64,.515,.30),vec3(.42,.465,.28),smoothstep(0.,.55,lush));
+        herb=mix(herb,vec3(.265,.315,.154),smoothstep(.45,1.,lush));
         herb*=.96+.20*(ground.b-.5)+.14*(broad.g-.5);
         vec3 albedo=mix(limestone,herb,cover);
-        albedo*=mix(vec3(1.),vec3(.74,.695,.57),4.*cover*(1.-cover));
         float sand=sheet.b*smoothstep(.77,.98,n.y)*(1.-smoothstep(4.,24.,p.y));
         float shell=ground.b;
         if(coastDetail>.5){
