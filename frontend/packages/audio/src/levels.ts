@@ -25,6 +25,14 @@ export interface SoundConditions {
    */
   readonly boilDistanceM?: number;
   readonly boilStrength?: number;
+  /**
+   * The ship's own gulls that are drawn now within hearing of the camera: how many, metres to the
+   * nearest, and where it is across the view (-1 hard left, 1 hard right). Left out, or a count of
+   * 0, when none is drawn (open sea beyond their range, night, a storm): none calls.
+   */
+  readonly gullCount?: number;
+  readonly gullDistanceM?: number;
+  readonly gullBearing?: number;
   /** Under reduced motion no fish leaps: the boil is only the water the shoal stirs, and quieter. */
   readonly reducedMotion?: boolean;
 }
@@ -55,6 +63,9 @@ export interface LayerLevels {
   readonly canvasFlapGain: number;
   readonly gullRate: number;
   readonly gullGain: number;
+  /** Where a call is placed, -1 left to 1 right, and how far either side of that at random. */
+  readonly gullPan: number;
+  readonly gullPanSpread: number;
   readonly thunderRate: number;
   readonly thunderGain: number;
 
@@ -74,6 +85,23 @@ const smoothstep = (lo: number, hi: number, v: number): number => {
   const t = clamp((v - lo) / (hi - lo), 0, 1);
   return t * t * (3 - 2 * t);
 };
+
+/** The ship's gulls are at their full level this close to the camera and unheard this far off, metres. */
+export const GULL_FULL_AT_M = 60;
+export const GULL_HEARD_FROM_M = 400;
+/** Calls per second from a full company close by, before the engine's gap between calls. */
+const GULL_COMPANY_RATE = 0.3;
+const GULL_COMPANY_FULL = 6;
+/** The widest a gull call is panned. */
+const GULL_PAN = 0.85;
+
+/** 0 at `GULL_HEARD_FROM_M` and beyond, 1 at `GULL_FULL_AT_M` and nearer. */
+export function gullNearness(distanceM: number): number {
+  if (!(distanceM < GULL_HEARD_FROM_M)) return 0;
+  return Math.min(1, (GULL_HEARD_FROM_M - distanceM) / (GULL_HEARD_FROM_M - GULL_FULL_AT_M));
+}
+/** 0–1: how much calling `count` gulls make; a pair is over half a full company. */
+const gullCompany = (count: number): number => Math.sqrt(clamp(count / GULL_COMPANY_FULL, 0, 1));
 
 export function emptyLayerLevels(): LayerLevels {
   return {
@@ -95,6 +123,8 @@ export function emptyLayerLevels(): LayerLevels {
     canvasFlapGain: 0,
     gullRate: 0,
     gullGain: 0,
+    gullPan: 0,
+    gullPanSpread: 0,
     thunderRate: 0,
     thunderGain: 0,
     boil: 0,
@@ -140,8 +170,19 @@ export function writeLayerLevels(c: SoundConditions, out: LayerLevels): LayerLev
   o.fishSplashGain = c.reducedMotion ? 0 : boilStrength * boilNear ** 1.5;
   const boilBirds = boilStrength * boilNear ** 1.5;
 
-  o.gullRate = ((shore < 0.05 ? 0 : 0.3 * shore ** 1.5) + 0.45 * boilBirds) * (1 - 0.8 * storm);
-  o.gullGain = 0.25 + 0.5 * Math.max(shore, boilBirds);
+  // The ship's own gulls call when they are drawn: a full company close by about every six seconds
+  // once the engine's gap between calls is added, fewer birds less often, and fainter with range.
+  const company = gullCompany(c.gullCount ?? 0);
+  const companyNear = company > 0 ? gullNearness(c.gullDistanceM ?? Infinity) : 0;
+  const companyRate = companyNear > 0 ? GULL_COMPANY_RATE * company * (0.5 + 0.5 * companyNear) : 0;
+  const otherRate = (shore < 0.05 ? 0 : 0.3 * shore ** 1.5) + 0.45 * boilBirds;
+
+  o.gullRate = (otherRate + companyRate) * (1 - 0.8 * storm);
+  o.gullGain = 0.25 + 0.5 * Math.max(shore, boilBirds, companyNear);
+  // Calls of the company come from where its nearest bird is; the shore's and the boil's from anywhere.
+  const fromCompany = companyRate > 0 ? companyRate / (otherRate + companyRate) : 0;
+  o.gullPan = fromCompany > 0 ? fromCompany * GULL_PAN * clamp(c.gullBearing ?? 0, -1, 1) : 0;
+  o.gullPanSpread = GULL_PAN - (GULL_PAN - 0.2) * fromCompany;
   o.thunderRate = storm / 35;
   o.thunderGain = 0.45 + 0.5 * storm;
   return o;

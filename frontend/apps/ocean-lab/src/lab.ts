@@ -600,6 +600,9 @@ export async function startLab(
     closeness: 0,
     boilDistanceM: Infinity,
     boilStrength: 0,
+    gullCount: 0,
+    gullDistanceM: Infinity,
+    gullBearing: 0,
     reducedMotion: false,
   };
   const splashGate = createSplashGate();
@@ -620,6 +623,17 @@ export async function startLab(
     const boil = wildlife.hearBoil(motion.pos);
     soundConditions.boilDistanceM = boil.distanceM;
     soundConditions.boilStrength = boil.strength;
+    // So are the ship's own gulls: they call only while drawn, from where the nearest is in the view.
+    const gulls = wildlife.hearGulls();
+    soundConditions.gullCount = gulls.count;
+    soundConditions.gullDistanceM = gulls.nearestM;
+    if (gulls.count > 0) {
+      const eye = rig.camera.globalPosition,
+        right = rig.camera.getWorldMatrix().m;
+      soundConditions.gullBearing =
+        ((gulls.x - eye.x) * right[0]! + (gulls.y - eye.y) * right[1]! + (gulls.z - eye.z) * right[2]!) /
+        Math.max(1, gulls.nearestM);
+    } else soundConditions.gullBearing = 0;
     soundConditions.reducedMotion = state.reducedMotion;
     audio.update(soundConditions);
   };

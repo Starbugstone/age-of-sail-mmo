@@ -96,7 +96,7 @@ export interface LabInspection {
   };
   /**
    * What the sound engine is playing now, from conditions refreshed for this call: the tuna boil's
-   * voice (heard only while a boil is drawn), its splashes and the gull rate.
+   * voice (heard only while a boil is drawn), its splashes, the gull rate and the gull calls played.
    */
   readonly audio: SeaAudioInspection;
   readonly traffic: readonly TrafficInspection[];
