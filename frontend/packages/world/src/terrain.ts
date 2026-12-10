@@ -14,6 +14,7 @@ import { InstanceBatch } from './batches';
 import type { ElevationField } from './field';
 
 import { patchGeometry } from './patch';
+import { limestoneWashGLSL } from './limestone';
 
 class TerrainPigment extends MaterialPluginBase {
   detail = 1;
@@ -71,8 +72,8 @@ class TerrainPigment extends MaterialPluginBase {
       `,
       };
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS:
-        'uniform sampler2D coastPigment; uniform sampler2D coastBiome; uniform sampler2D coastShade; varying vec2 coastMapUV;',
+      CUSTOM_FRAGMENT_DEFINITIONS: `uniform sampler2D coastPigment; uniform sampler2D coastBiome; uniform sampler2D coastShade; varying vec2 coastMapUV;
+        ${limestoneWashGLSL}`,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
         // A grazing film takes the colour of the sky and a tight highlight from the scene lights.
         float grazing=1.-clamp(dot(viewDirectionW,normalW),0.,1.);
@@ -99,9 +100,11 @@ class TerrainPigment extends MaterialPluginBase {
         vec2 faceSlope=sheet.rg*2.0-1.0;
         vec3 n=normalize(vec3(faceSlope.x,sqrt(max(.002,1.0-dot(faceSlope,faceSlope))),faceSlope.y));
         // A broad wash runs across tile boundaries. The shorter marks turn onto the cliff face.
-        vec3 broad=texture2D(coastPigment,p.xz/317.+vec2(.31,.77)).rgb;
-        vec4 ground=texture2D(coastPigment,p.xz/49.+.14*broad.gb);
-        float nearFace=1.-smoothstep(320.,1050.,distance(vEyePosition.xyz,p));
+        vec3 broad;vec4 ground;
+        sampleLimestone(coastPigment,p.xz,broad,ground);
+        float distanceToEye=distance(vEyePosition.xyz,p);
+        float upland=smoothstep(800.,2600.,distanceToEye)*smoothstep(8.,65.,p.y);
+        float nearFace=1.-smoothstep(320.,1050.,distanceToEye);
         float bed=ground.r;
         float relief=0.;
         if(coastDetail>.5){
@@ -110,7 +113,7 @@ class TerrainPigment extends MaterialPluginBase {
           vec4 bx=texture2D(coastPigment,vec2(p.z*.88,bedding.y+bedding.x)/33.+drift);
           vec4 bz=texture2D(coastPigment,vec2(p.x*.91,bedding.y+bedding.x)/33.+drift);
           vec2 pigment=mix(bx.ra,bz.ra,abs(n.z)/max(.001,abs(n.x)+abs(n.z)));
-          bed=mix(.56+.20*(broad.g-.5),pigment.x,.30+.70*nearFace);
+          bed=mix(.56+.20*(broad.g-.5),pigment.x,mix(.30,.15,upland)+.70*nearFace);
           relief=(2.*pigment.y-1.)*nearFace;
         }
         float steep=1.-smoothstep(.59,.93,n.y);
@@ -118,16 +121,21 @@ class TerrainPigment extends MaterialPluginBase {
         float pockets=sheet.a+.34*(broad.g-.5)+.26*(ground.g-.5)-.16*steep;
         float soil=smoothstep(.58,.88,n.y+.18*(ground.g-.5)+.12*(broad.b-.5));
         float cover=soil*smoothstep(1.7,10.,p.y)*smoothstep(.14,.58,pockets);
-        vec3 limestone=mix(vec3(.33,.30,.25),vec3(.81,.75,.63),smoothstep(.16,.84,strata));
-        limestone*=mix(vec3(.82,.73,.61),vec3(1.),smoothstep(.20,.58,bed));
-        // Ochre mineral staining follows the broad deposits even after the fine beds recede.
-        limestone*=mix(vec3(1.,.88,.79),vec3(1.),smoothstep(.25,.78,broad.g));
-        limestone*=.89+.58*(broad.g-.5)+.28*(ground.g-.5);
+        // Exposed fractures show the pale interior of the bed above weathered ledges.
+        vec3 fresh=mix(vec3(.665,.623,.555),vec3(.75,.702,.63),steep);
+        vec3 limestone=mix(vec3(.283,.253,.196),fresh,smoothstep(.16,.82,strata));
+        float fracture=smoothstep(.22,.70,strata)*(.45+.55*steep)*(1.-smoothstep(.12,.60,cover));
+        limestone=mix(limestone,vec3(.681,.647,.590),.36*fracture);
+        float exposed=smoothstep(.15,.50,steep)*smoothstep(.43,.64,strata);
+        vec3 cream=mix(vec3(.682,.660,.640),vec3(.725,.668,.565),smoothstep(.62,.72,broad.g));
+        limestone=mix(limestone,cream,exposed);
+        limestone*=mix(vec3(.80,.76,.69),vec3(1.),smoothstep(.20,.58,bed));
+        limestone*=limestoneWash(broad.g,ground.g);
         float dry=clamp(.06-.18*n.z+.28*(broad.r-.5),0.,1.);
         float leaf=sheet.a+.30*(broad.g-.5)+.24*(ground.g-.5)+.10*(ground.b-.5)-dry;
         float lush=smoothstep(.12,.62,leaf);
-        vec3 herb=mix(vec3(.64,.515,.30),vec3(.42,.455,.28),smoothstep(0.,.55,lush));
-        herb=mix(herb,vec3(.265,.302,.154),smoothstep(.45,1.,lush));
+        vec3 herb=mix(vec3(.64,.515,.30),vec3(.42,.465,.28),smoothstep(0.,.55,lush));
+        herb=mix(herb,vec3(.265,.315,.154),smoothstep(.45,1.,lush));
         herb*=.96+.20*(ground.b-.5)+.14*(broad.g-.5);
         vec3 albedo=mix(limestone,herb,cover);
         float sand=sheet.b*smoothstep(.77,.98,n.y)*(1.-smoothstep(4.,24.,p.y));
@@ -233,6 +241,7 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
     surface,
     material: mat,
     lods,
+    biome,
     dispose() {
       for (const b of lods) b.mesh.dispose();
       mat.dispose();

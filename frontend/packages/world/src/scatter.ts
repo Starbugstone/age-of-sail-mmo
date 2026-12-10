@@ -1,6 +1,7 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -142,8 +143,7 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
   const rock = new StandardMaterial('Weathered talus', scene);
   rock.specularColor = Color3.Black();
   const pigment = new Texture(base + 'earth.png', scene);
-  const canopy = new LittoralPigment(mat, pigment, false);
-  new LittoralPigment(rock, pigment, true);
+  const canopy = new LittoralPigment(mat, pigment);
   const batches: InstanceBatch[][] = [];
   for (let type = 0; type < renderSpecies.length; type++) {
     const name = renderSpecies[type]!;
@@ -200,6 +200,7 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
     batches,
     canopy,
     materials: [mat, rock],
+    paintTalus: (biome: RawTexture) => new LittoralPigment(rock, pigment, { biome, field: f }),
     shade: groundShade(f, stands, layouts),
     select(tile: number, x: number, z: number, detail: number, terrainLod: number, view: OliveView) {
       const stand = stands[tile]!;

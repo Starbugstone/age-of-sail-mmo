@@ -296,3 +296,17 @@ The round-two increase at Medium Velastra from 282,090 to 284,170 triangles was 
 | Open sea | High | 16 / 89,946 | 0 / 0 |
 
 Terrain texture reads per fragment are 4 / 7 / 7 on Low / Medium / High. Ridge reads are 0 / 1 / 1 per lit scenery vertex. Sky atlas reads for clear and overcast are 1–2 / 2–3 / 3–4. Tree sway on Medium and High costs two sine evaluations per moving foliage vertex. Reduced motion disables it. Logical island, harbour and sky textures total 17.27 MiB on each preset. These are WebGL submissions and shader operation counts from SwiftShader. Physical GPU timings remain unmeasured.
+
+### Limestone, detached talus and olive crowns after the sea pass
+
+The reference for this comparison is the coast on `aa704c8`. Detached blocks and the continuous bed sample the same pigment at 317 m and 49 m. Both take their ochre stain from the same regional wash. The wild-shore reference supplies the warm buff matrix, cream fractures and darker fissures. The paler interior shows on exposed rock faces. The scene’s sun, moon and hemispheric light illuminate these pigments throughout the day.
+
+The original bilinear biome lookup supplies the slope normal and scrub coverage at every distance. The 800–2,600 m ramp, gated by elevations from 8 to 65 m, only reduces the fine projected bedding. This keeps crags and gullies in the same places as a ship approaches Cala.
+
+The scatter loader converts the GLB's linear pigments to display space before the foliage shader evaluates green minus red. Olive bark measures at or below −0.016 and leaves at or above +0.008 in display space. With a smoothstep interval of −0.006 to +0.010, all 336 detailed and 45 distant olive crown vertices exceed the 0.65 foliage threshold. Previously 56% and 73% qualified. All 138 bark vertices have zero activation. The same threshold makes more green foliage eligible for rim cutout on `macchia-0` (172 to 328 vertices), `pine-1` (71 to 140), and `macchia-1` (14 to 15). Detailed pine stays at 1,170 qualifying vertices. A grazing angle and a low pigment-atlas value are also required to make a hole.
+
+Island, harbour and sky textures total **17.27 MiB** on each preset. Terrain makes 4 / 7 / 7 texture lookups per fragment on Low / Medium / High. Detached rock makes three fragment lookups for the broad wash, local pigment and fracture grain. Each rock vertex samples the existing biome map at the foot of the block. The local scrub density tints its weathered faces with lichen. Foliage makes two. Draw counts, geometry, instance caps and authoritative terrain queries are unaffected by these material changes. Physical GPU timings remain unmeasured.
+
+The colour comparison samples the same 14 cameras against the merged main. It measures cream limestone hue and saturation among visible terrain pixels with saturation below 0.35 and value above 0.55. The narrower pale-ground count uses saturation below 0.25. Night and overcast highlights use the 98th percentile of Rec.709 terrain luminance. Separate renders with loose rocks hidden identify each boulder footprint and its adjacent terrain. The rock-to-ground ratio uses an 8–16 pixel surrounding ring at 1088 × 612.
+
+At Cala and middle distance, renders that changed only the canopy cutout retained 99.6% and 99.5% of the distant-pine silhouette pixels, respectively.
