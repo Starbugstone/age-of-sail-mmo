@@ -123,28 +123,28 @@ The full transition probe advances calm to storm at 30 Hz, changes the storm hou
 
 A separate paused Intel capture straddled the former dusk switch at 18.895167 hours by ±0.0001 hours. In a 600 × 200 foreground sea crop, round two changed at least one 8-bit channel by eight levels in 29,706 of 120,000 pixels. The single-program surface changed zero pixels by eight levels. Its maximum change was one level. Repeating the same hour reproduced every pixel on both builds.
 
-In the matched 1440 × 810 daytime storm, a 536 × 244 water-only foreground crop measured the Medium crest edges. For pixels where the pixel or its right or lower neighbour reached luminance 85/255, the 90th percentile of the larger one-pixel difference was 35 levels on main, 19 in round two and 50 here. Pixels at or above 150/255 covered 3.3%, 0.3% and 3.1% respectively. The same crop on High reduced the area below 25/255 from 21.9% in round two to 19.4%.
+In the matched 1440 × 810 daytime storm, a 536 × 244 water-only foreground crop measured the Medium crest edges. For pixels where the pixel or its right or lower neighbour reached luminance 85/255, the 90th percentile of the larger one-pixel difference was 35 levels on main, 19 in round two and 50 here. Pixels at or above 150/255 covered 3.3%, 0.3% and 3.1% respectively. The same crop on High reduced the area below 25/255 from 21.9% in round two to 19.2% with the merged land and sky.
 
 #### Paused and sailing costs
 
-Windows Edge 158 used Intel UHD Graphics 0x9BC4 through ANGLE D3D11. Three paired rounds alternated main a19b3d6 and this revision. Both production builds used a 1920 × 1080 viewport at DPR 1. Low rendered 1280 × 720, Medium and High 1920 × 1080. Each pose received 76 warm-up frames, then 160 measured frames while paused or 400 under sail. Values are the median of the three run-level percentiles. The indexed water draw yielded 3,155 valid GPU queries with zero disjoints. The clock hours for the three 40 kn storm rows were 15.0, 19.15 and 23.0. [All 72 timing windows](provenance/water-round-three-timings.csv)
+Windows Edge 158 used Intel UHD Graphics 0x9BC4 through ANGLE D3D11. Three paired rounds alternated main 13a9b22 and this revision, both with the approved land and sky. Both production builds used a 1920 × 1080 viewport at DPR 1. Low rendered 1280 × 720, Medium and High 1920 × 1080. Each pose received 76 warm-up frames, then 160 measured frames while paused or 400 under sail. Values are the median of the three run-level percentiles. The indexed water draw yielded 3,156 valid GPU queries with zero disjoints. The clock hours for the three 40 kn storm rows were 15.0, 19.15 and 23.0. [All 72 timing windows](provenance/water-round-three-timings.csv)
 
 | Pose | Preset | Main frame p50 / p95, ms | Revised frame p50 / p95, ms | Main water GPU p50 / p95, ms | Revised water GPU p50 / p95, ms |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Midday | Low | 7.1 / 8.2 | 7.5 / 8.6 | 4.16 / 4.22 | 4.54 / 4.62 |
-| Midday | Medium | 15.3 / 16.9 | 14.7 / 16.3 | 8.94 / 9.06 | 8.36 / 8.79 |
-| Midday | High | 14.9 / 17.0 | 16.5 / 19.1 | 8.99 / 9.38 | 10.49 / 10.95 |
-| Cala coast | Low | 8.4 / 9.5 | 8.7 / 10.2 | 3.88 / 3.92 | 4.17 / 4.24 |
-| Cala coast | Medium | 17.7 / 19.7 | 17.2 / 19.4 | 7.79 / 7.92 | 7.14 / 7.61 |
-| Cala coast | High | 18.7 / 21.2 | 21.7 / 24.9 | 8.46 / 8.93 | 11.66 / 12.98 |
-| Storm, daylight | Low | 7.5 / 8.6 | 7.4 / 9.0 | 3.09 / 3.13 | 3.06 / 3.19 |
-| Storm, daylight | Medium | 15.5 / 17.9 | 15.5 / 18.0 | 6.24 / 6.57 | 6.40 / 6.78 |
-| Storm, daylight | High | 16.1 / 17.7 | 18.7 / 20.4 | 6.97 / 7.37 | 9.61 / 10.08 |
-| Storm, dusk | Medium | 20.6 / 23.6 | 21.0 / 23.7 | 11.15 / 13.64 | 11.60 / 12.85 |
-| Storm, night | Medium | 20.7 / 22.9 | 21.0 / 22.7 | 11.07 / 11.77 | 11.59 / 12.11 |
-| Coastal passage under sail | Medium | 15.5 / 17.8 | 14.6 / 16.5 | 8.11 / 8.75 | 7.42 / 8.06 |
+| Midday | Low | 7.0 / 7.2 | 7.0 / 7.1 | 4.19 / 4.29 | 4.25 / 4.32 |
+| Midday | Medium | 14.1 / 16.7 | 13.8 / 15.6 | 8.27 / 8.61 | 7.70 / 8.03 |
+| Midday | High | 14.6 / 16.3 | 16.1 / 17.7 | 9.05 / 9.29 | 10.56 / 11.00 |
+| Cala coast | Low | 8.0 / 9.1 | 8.3 / 9.2 | 3.89 / 3.95 | 3.88 / 3.98 |
+| Cala coast | Medium | 18.4 / 20.0 | 17.2 / 19.0 | 7.80 / 8.21 | 7.02 / 7.33 |
+| Cala coast | High | 19.4 / 22.8 | 22.8 / 26.1 | 8.54 / 9.17 | 11.79 / 12.48 |
+| Storm, daylight | Low | 7.4 / 8.3 | 7.0 / 8.6 | 3.09 / 3.15 | 2.95 / 3.02 |
+| Storm, daylight | Medium | 15.1 / 16.6 | 15.4 / 18.0 | 6.22 / 6.46 | 6.43 / 6.87 |
+| Storm, daylight | High | 16.1 / 19.3 | 18.8 / 21.5 | 6.99 / 7.23 | 9.64 / 10.62 |
+| Storm, dusk | Medium | 20.8 / 24.1 | 21.1 / 24.4 | 11.41 / 13.85 | 11.68 / 14.26 |
+| Storm, night | Medium | 20.7 / 23.6 | 21.1 / 24.4 | 11.15 / 13.69 | 11.77 / 13.04 |
+| Coastal passage under sail | Medium | 15.6 / 17.4 | 14.4 / 16.6 | 8.09 / 8.29 | 7.43 / 7.75 |
 
-For the moving coastal passage the brig sailed east off Cala at full sail, under a 12 kn northwesterly. Each revised window covered 104–111 m, ending at 8.2 kn, and submitted 56–57 wake textures. The complete frame measured 14.6 ms at p50 and 16.5 ms at p95. The median and p95 meet the 16.7 ms budget on this route. The median of its three p99s was 17.9 ms. The paused Medium daytime storm also meets the median budget at 15.5 ms, with an 18.0 ms p95. The dusk and night storm medians both exceed the budget.
+For the moving coastal passage the brig sailed east off Cala at full sail, under a 12 kn northwesterly. Each revised window covered 104–111 m, ending at about 8.2 kn, and submitted 54–58 wake textures. The complete frame measured 14.4 ms at p50 and 16.6 ms at p95. The median and p95 meet the 16.7 ms budget on this route. The median of its three p99s was 18.0 ms. The paused Medium daytime storm meets the median budget at 15.4 ms. Its p95 was 18.0 ms. The dusk and night storm medians both exceed the budget.
 
 ### Water review, second pass
 
