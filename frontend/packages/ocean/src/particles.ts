@@ -5,6 +5,8 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { FrameContext, Vec3, WakeSource } from '@aos/contracts';
 
+import { spumeGLSL } from './waterShader';
+import { waterline } from './wakeGeometry';
 import { surfaceEffectGLSL, surfaceUniforms } from './surfaceEffects';
 import { windBudget, type SurfaceWind } from './windVisuals';
 
@@ -51,7 +53,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     {
       vertexSource: `precision highp float; attribute vec3 position;
     uniform mat4 viewProjection; uniform vec3 eye,emitter; uniform vec2 direction,wind;
-    uniform float seconds,amount,width,windSpeed;
+    uniform float seconds,amount,density,width,windSpeed;
     uniform vec2 airOffset;
     ${kind === 'crest' ? surfaceEffectGLSL : ''}
     varying vec2 uv; varying float alpha;
@@ -85,17 +87,29 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     float t=fract(seconds*(1.1+.44*hash(id))+hash(id+21.));
     float side=hash(id+52.)>.5?1.:-1.;
     vec2 across=vec2(direction.y,-direction.x)*side;
-    p=emitter+vec3(across.x,0.,across.y)*(width*(.16+.28*t)+t*hash(id+5.)*1.6);
-    p.xz-=direction*(t*(2.+3.*hash(id))+hash(id+16.)*1.4);
-    p.xz+=wind*(windSpeed*.34*t*t);
-    p.y+=t*(1.-t)*(2.+5.*hash(id+3.))*amount+.14;
+    float seed=hash(id+5.);
+    float lift=(.24+.76*amount)*(.9+2.6*hash(id+3.));
+    float throwM=(.55+1.6*amount)*(.6+seed);
+    p=emitter;
+    p.xz+=across*(width*(.12+.10*seed)+throwM*t);
+    p.xz-=direction*(.2+hash(id+16.)*1.7+t*(1.3+2.5*seed));
+    p.xz+=wind*(windSpeed*.18*t*t);
+    p.y+=.08+4.*lift*t*(1.-t);
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    p+=right*uv.x*.18+vec3(0.,uv.y*.24,0.);
-    alpha=(1.-t*t)*.78;`
+    float radius=mix(.12+.045*seed,.205+.075*seed,step(.70,hash(id+81.)))*(1.+.32*t);
+    p+=right*uv.x*radius+vec3(0.,uv.y*radius*(1.8-.65*t),0.);
+    alpha=(1.-t*t)*(.36+.20*seed);`
     }
-    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,amount);
+    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);
     gl_Position=viewProjection*vec4(p,1.);}`,
-      fragmentSource: dropletFragment,
+      fragmentSource:
+        kind !== 'rain'
+          ? `precision highp float;
+        varying vec2 uv; varying float alpha; uniform vec3 airLight;
+        ${spumeGLSL}
+        void main(){float fade=1.-smoothstep(.05,1.,dot(uv,uv));
+          gl_FragColor=vec4(spumeLight(airLight.x,airLight.y,airLight.z),alpha*fade);}`
+          : dropletFragment,
     },
     {
       attributes: ['position'],
@@ -107,7 +121,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         'direction',
         'width',
         'amount',
-        'light',
+        'density',
+        ...(kind === 'rain' ? ['light'] : ['airLight']),
         'wind',
         'windSpeed',
         'airOffset',
@@ -143,7 +158,11 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
           h = source.headingRad();
         dir.x = Math.sin(h);
         dir.y = Math.cos(h);
-        emitter.set(p.x + dir.x * source.lengthM * 0.47, waterHeight, p.z + dir.y * source.lengthM * 0.47);
+        emitter.set(
+          p.x + dir.x * source.lengthM * waterline.bow,
+          waterHeight,
+          p.z + dir.y * source.lengthM * waterline.bow,
+        );
       }
       mat
         .setVector3('eye', ctx.camera.position)
@@ -153,7 +172,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         .setFloat('windSpeed', windSpeed)
         .setVector2('airOffset', wind.patchOffset)
         .setFloat('seconds', kind === 'rain' ? ctx.timeSec % 2 : ctx.timeSec)
-        .setFloat('amount', (amount * budget) / count)
+        .setFloat('amount', amount)
+        .setFloat('density', (amount * budget) / count)
         .setFloat('width', source?.beamM ?? 1)
         .setFloat('light', light);
     },

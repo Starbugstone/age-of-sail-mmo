@@ -2,7 +2,8 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
-import type { WakeSource } from '@aos/contracts';
+import type { QualityPreset, WakeSource } from '@aos/contracts';
+import { bowToTrail, kelvinSpread, wakeTexelM, waterline } from './wakeGeometry';
 import voyage from '@shared/data/sailing/voyage.json';
 
 const INTERVAL = 0.32 / voyage.groundScale,
@@ -10,7 +11,7 @@ const INTERVAL = 0.32 / voyage.groundScale,
   BUBBLE_LIFETIME = 58 / voyage.groundScale,
   COUNT = Math.ceil(BUBBLE_LIFETIME / INTERVAL) + 1;
 const SIZE = 384,
-  SPAN = 1440;
+  SPAN = SIZE * wakeTexelM;
 export const CONTACT_HULLS = 8;
 /** Patches of churned water that are no wake (a feeding shoal): x, z, radius, strength each. */
 export const CHURN_SLOTS = 4;
@@ -20,6 +21,7 @@ export class Track {
   readonly x = new Float64Array(COUNT);
   readonly z = new Float64Array(COUNT);
   readonly heading = new Float32Array(COUNT);
+  readonly curvature = new Float32Array(COUNT);
   readonly speed = new Float32Array(COUNT);
   readonly birth = new Float64Array(COUNT).fill(-Infinity);
   next = 0;
@@ -34,8 +36,15 @@ export class Track {
       v = this.source.speedMs();
     if (v < 0.12) return;
     const i = this.next;
-    this.x[i] = pos.x - Math.sin(h) * this.source.lengthM * 0.48;
-    this.z[i] = pos.z - Math.cos(h) * this.source.lengthM * 0.48;
+    this.x[i] = pos.x + Math.sin(h) * this.source.lengthM * waterline.trailStation;
+    this.z[i] = pos.z + Math.cos(h) * this.source.lengthM * waterline.trailStation;
+    const previous = (i + COUNT - 1) % COUNT;
+    const turn = h - this.heading[previous]!;
+    const dt = t - this.birth[previous]!;
+    this.curvature[i] =
+      dt > 0 && dt < 3 * INTERVAL
+        ? Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(0.01, dt * voyage.groundScale * v)
+        : 0;
     this.heading[i] = h;
     this.speed[i] = v;
     this.birth[i] = t;
@@ -51,10 +60,13 @@ export class WakeField {
   readonly tracks: Track[] = [];
   // The G channel locates candidate hulls. Their exact pose is uploaded at render cadence.
   readonly poses = new Float32Array(CONTACT_HULLS * 4);
-  readonly sizes = new Float32Array(CONTACT_HULLS * 3);
+  readonly sizes = new Float32Array(CONTACT_HULLS * 4);
   readonly bounds = { x: 0, y: 0, z: 1 / SPAN, w: 1 / SPAN };
-  private readonly pixels = new Uint8Array(2 * SIZE * SIZE);
+  // World-space rectangle of occupied texels, expanded for bilinear reads and eddy drift.
+  readonly activeBounds = { x: 0, y: 0, z: -1, w: -1 };
+  private readonly pixels = new Uint8Array(4 * SIZE * SIZE);
 
+  private quality: QualityPreset = 'medium';
   private readonly churn = new Float32Array(CHURN_SLOTS * 4);
   /** Each patch as it was last painted: a paused sea repaints only when one has changed. */
   private readonly churnPainted = new Float32Array(CHURN_SLOTS * 4);
@@ -65,7 +77,7 @@ export class WakeField {
       this.pixels,
       SIZE,
       SIZE,
-      Constants.TEXTUREFORMAT_RG,
+      Constants.TEXTUREFORMAT_RGBA,
       scene,
       false,
       false,
@@ -80,6 +92,10 @@ export class WakeField {
     return () => {
       track.active = false;
     };
+  }
+  setQuality(quality: QualityPreset) {
+    this.quality = quality;
+    this.dirty = true;
   }
   reset() {
     for (const track of this.tracks) {
@@ -119,17 +135,41 @@ export class WakeField {
       else track.record(t);
     }
   }
-  private stamp(x: number, z: number, r: number, strength: number, channel = 0) {
-    const u = ((x - this.bounds.x) * SIZE) / SPAN - 0.5,
-      v = ((z - this.bounds.y) * SIZE) / SPAN - 0.5,
-      rad = (r * SIZE) / SPAN;
+  private extendBounds(x: number, z: number, radius: number) {
+    const { bounds, activeBounds: a } = this;
+    const minX = Math.max(bounds.x, x - radius),
+      minZ = Math.max(bounds.y, z - radius);
+    const maxX = Math.min(bounds.x + SPAN, x + radius),
+      maxZ = Math.min(bounds.y + SPAN, z + radius);
+    if (maxX < minX || maxZ < minZ) return;
+    a.x = Math.min(a.x, minX - wakeTexelM);
+    a.y = Math.min(a.y, minZ - wakeTexelM);
+    a.z = Math.max(a.z, maxX + wakeTexelM);
+    a.w = Math.max(a.w, maxZ + wakeTexelM);
+  }
+  private stamp(x: number, z: number, r: number, foam: number, bubbles = 0, crest = 0) {
+    this.extendBounds(x, z, r);
+    const u = (x - this.bounds.x) / wakeTexelM - 0.5;
+    const v = (z - this.bounds.y) / wakeTexelM - 0.5;
+    const rad = r / wakeTexelM;
     const inv = 1 / (rad * rad);
-    for (let j = Math.max(0, Math.floor(v - rad)); j <= Math.min(SIZE - 1, v + rad); j++) {
-      const dz = (v - j) ** 2;
-      for (let i = Math.max(0, Math.floor(u - rad)); i <= Math.min(SIZE - 1, u + rad); i++) {
-        const f = 1 - ((u - i) ** 2 + dz) * inv;
-        const k = 2 * (j * SIZE + i) + channel;
-        this.pixels[k] = Math.max(this.pixels[k]!, Math.min(255, 255 * strength * Math.max(0, f)));
+    const x0 = Math.max(0, Math.ceil(u - rad)),
+      x1 = Math.min(SIZE - 1, Math.floor(u + rad));
+    const z0 = Math.max(0, Math.ceil(v - rad)),
+      z1 = Math.min(SIZE - 1, Math.floor(v + rad));
+    const channel = crest ? 3 : 2;
+    const amplitude = 255 * (crest || bubbles);
+    const foamByte = 255 * foam;
+    for (let j = z0; j <= z1; j++) {
+      const centre = 1 - (v - j) ** 2 * inv;
+      let k = 4 * (j * SIZE + x0);
+      for (let i = x0; i <= x1; i++, k += 4) {
+        const f = centre - (u - i) ** 2 * inv;
+        if (f <= 0) continue;
+        const surface = f * foamByte;
+        if (surface > this.pixels[k]!) this.pixels[k] = Math.min(255, surface);
+        const value = crest ? f * f * amplitude : f * amplitude;
+        if (value > this.pixels[k + channel]!) this.pixels[k + channel] = value;
       }
     }
   }
@@ -144,9 +184,11 @@ export class WakeField {
       this.poses[i * 4 + 1] = p.z;
       this.poses[i * 4 + 2] = Math.sin(h);
       this.poses[i * 4 + 3] = Math.cos(h);
-      this.sizes[i * 3] = tr.source.lengthM;
-      this.sizes[i * 3 + 1] = tr.source.beamM;
-      this.sizes[i * 3 + 2] = tr.source.speedMs();
+      const speed = Math.min(1, Math.max(0, (tr.source.speedMs() - 0.15) / 5.85));
+      this.sizes[i * 4] = tr.source.lengthM;
+      this.sizes[i * 4 + 1] = tr.source.beamM;
+      this.sizes[i * 4 + 2] = speed * speed * (3 - 2 * speed);
+      this.sizes[i * 4 + 3] = 1 / Math.max(0.1, tr.source.lengthM);
     }
   }
   paint(t: number, x: number, z: number) {
@@ -163,6 +205,10 @@ export class WakeField {
     this.painted = t;
     this.bounds.x = left;
     this.bounds.y = bottom;
+    this.activeBounds.x = left + SPAN;
+    this.activeBounds.y = bottom + SPAN;
+    this.activeBounds.z = left;
+    this.activeBounds.w = bottom;
     this.pixels.fill(0);
     for (const [index, tr] of this.tracks.entries()) {
       const beam = tr.source.beamM;
@@ -174,36 +220,89 @@ export class WakeField {
           x = tr.x[i]!,
           z = tr.z[i]!;
         const foam = Math.max(0, 1 - age / LIFETIME);
+        const previous = (i + COUNT - 1) % COUNT;
+        const densePair =
+          i % 2 !== 0 &&
+          (i + 1) % COUNT !== tr.next &&
+          tr.birth[i]! - tr.birth[previous]! <= 3 * INTERVAL &&
+          Math.abs(tr.curvature[i]!) * beam < 0.2 &&
+          Math.hypot(x - tr.x[previous]!, z - tr.z[previous]!) < 0.48 * Math.max(2.7 * wakeTexelM, 0.75 * beam);
+        // Once the surface froth has gone, adjacent records lie inside the same diffuse bubble plume.
+        if (!foam && densePair) continue;
         const bubbles = (1 - age / BUBBLE_LIFETIME) ** 1.3;
         const power = Math.min(1, Math.sqrt(v / 6));
-        // Churn brightens the fresh wake. Submerged bubbles spread and linger after the surface foam fades.
-        const spreadAge = age * voyage.groundScale;
-        const width = Math.max(2.6, beam * (0.27 + 0.023 * spreadAge));
-        const curl = beam * (0.09 + 0.004 * spreadAge) * Math.sin(0.57 * tr.birth[i]! + 0.15 * age);
-        const centreX = x + Math.cos(h) * curl,
-          centreZ = z - Math.sin(h) * curl;
-        this.stamp(centreX, centreZ, width * 1.35, power * (0.45 * bubbles + 0.38 * foam));
-        const spread = beam * 0.3 + spreadAge * v * 0.22;
-        for (const side of [-1, 1]) {
-          const feather = 0.82 + 0.18 * Math.sin(0.82 * tr.birth[i]! + side);
+        const elapsed = age * voyage.groundScale;
+        const distance = v * elapsed;
+        const rightX = Math.cos(h),
+          rightZ = -Math.sin(h);
+        // Stern water entrains separate port and starboard vortices. Age expands
+        // their bubble plumes; the stronger white water dies much sooner.
+        const width = Math.max(3, beam * (0.34 + 0.021 * elapsed));
+        const eddy = Math.sin(tr.birth[i]! * 1.77 + elapsed * 0.12);
+        const offset = beam * 0.15 * eddy;
+        this.stamp(
+          x + rightX * offset,
+          z + rightZ * offset,
+          width * 1.45,
+          power * foam * foam * (0.32 + 0.12 * eddy),
+          power * bubbles * 0.9,
+        );
+        // The wider pressure stamps overlap. Keep alternating records, the head and
+        // isolated samples (a gap, teleport or tight turn can separate their centres).
+        const pressure = foam > 0 && this.quality !== 'low' && !densePair;
+        for (let side = -1; side <= 1; side += 2) {
+          const swirl = side * eddy;
+          const rail = offset + side * beam * (0.27 + 0.013 * elapsed + 0.12 * swirl);
           this.stamp(
-            centreX + side * Math.cos(h) * spread,
-            centreZ - side * Math.sin(h) * spread,
-            width * 0.72,
-            power * (0.74 * foam + 0.22 * bubbles) * feather,
+            x + rightX * rail,
+            z + rightZ * rail,
+            width * 0.84,
+            power * foam * (0.78 + 0.2 * swirl),
+            power * bubbles * 0.44,
+          );
+          if (!pressure) continue;
+          // The bow train already spans the hull's length when it passes the stern.
+          const spread = waterline.bowOffsetBeam * beam + kelvinSpread * (bowToTrail * tr.source.lengthM + distance);
+          // A parallel curve forms a cusp where its offset reaches the turn radius.
+          const curvature = side * tr.curvature[i]!;
+          const wing = side * (curvature > 0 ? Math.min(spread, 0.75 / curvature) : spread);
+          const energy = power * foam * foam;
+          this.stamp(
+            x + rightX * wing,
+            z + rightZ * wing,
+            Math.max(2.7 * wakeTexelM, beam * 0.75),
+            energy * (0.12 + 0.06 * swirl),
+            0,
+            energy,
           );
         }
       }
       if (!tr.active || index >= CONTACT_HULLS) continue;
-      // The broad lookup covers travel between repaints and is constant through the contact region.
-      const pos = tr.source.position();
-      const radius = tr.source.lengthM * 0.7 + 8;
-      const u = Math.round(((pos.x - this.bounds.x) * SIZE) / SPAN - 0.5),
-        v = Math.round(((pos.z - this.bounds.y) * SIZE) / SPAN - 0.5);
-      const n = Math.ceil((radius * SIZE) / SPAN);
-      for (let j = Math.max(0, v - n); j <= Math.min(SIZE - 1, v + n); j++)
-        for (let i = Math.max(0, u - n); i <= Math.min(SIZE - 1, u + n); i++)
-          this.pixels[2 * (j * SIZE + i) + 1] = index + 1;
+      // Cover the loft and its divergent bow train, with room for texel filtering
+      // and the motion between two paints. The open water beside the stern stays empty.
+      const pos = tr.source.position(),
+        lengthM = tr.source.lengthM;
+      const heading = tr.source.headingRad(),
+        sine = Math.sin(heading),
+        cosine = Math.cos(heading);
+      const pad = 1.6 * wakeTexelM + 0.12 * voyage.groundScale * tr.source.speedMs();
+      const sternArm = waterline.bowOffsetBeam * beam + kelvinSpread * bowToTrail * lengthM;
+      const radius = Math.hypot(-waterline.trailStation * lengthM, Math.max(0.5 * beam + 2.4, sternArm + 3.8)) + pad;
+      this.extendBounds(pos.x, pos.z, radius + wakeTexelM);
+      const u = (pos.x - this.bounds.x) / wakeTexelM - 0.5;
+      const v = (pos.z - this.bounds.y) / wakeTexelM - 0.5;
+      const n = Math.ceil(radius / wakeTexelM);
+      for (let j = Math.max(0, Math.ceil(v - n)); j <= Math.min(SIZE - 1, Math.floor(v + n)); j++) {
+        const dz = (j - v) * wakeTexelM;
+        for (let i = Math.max(0, Math.ceil(u - n)); i <= Math.min(SIZE - 1, Math.floor(u + n)); i++) {
+          const dx = (i - u) * wakeTexelM,
+            along = dx * sine + dz * cosine;
+          if (along < waterline.stern * lengthM - pad || along > waterline.bow * lengthM + pad) continue;
+          const arm = waterline.bowOffsetBeam * beam + kelvinSpread * (waterline.bow * lengthM - along);
+          if (Math.abs(dx * cosine - dz * sine) <= Math.max(0.5 * beam + 2.4, arm + 3.8) + pad)
+            this.pixels[4 * (j * SIZE + i) + 1] = index + 1;
+        }
+      }
     }
     // Churned water: a ragged cluster of foam that works about its centre, never a clean disc.
     const { churn } = this;
@@ -226,6 +325,10 @@ export class WakeField {
         );
       }
     }
+    this.activeBounds.x = Math.max(left, this.activeBounds.x);
+    this.activeBounds.y = Math.max(bottom, this.activeBounds.y);
+    this.activeBounds.z = Math.min(left + SPAN, this.activeBounds.z);
+    this.activeBounds.w = Math.min(bottom + SPAN, this.activeBounds.w);
     this.texture.update(this.pixels);
   }
   /** Read-only diagnostics for the lab's verification hook: live history samples of one source

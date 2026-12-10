@@ -6,9 +6,9 @@ The cloud and water artwork was created for this project by the ocean implementa
 | --- | --- | --- |
 | `frontend/packages/ocean/art/cloud-light.webp` | `bake.py` in the same directory traces a seeded 3D density field and two light paths with NumPy, SciPy and Numba. Pillow writes the lossless WebP. | The three channels store opacity and premultiplied low-sun and overhead illumination across a hemisphere. Sky and water sample the same cloud deck. |
 | `frontend/packages/ocean/art/water-detail.png` | The same script filters independent periodic noise fields in frequency space using a fixed seed. | Two slope channels break up capillary highlights. The third channel varies crest and wake foam. |
-| `frontend/packages/ocean/art/reflected-clouds.webp` | `bake_sea.py` resamples the project cloud deck onto an octahedral hemisphere. | One filtered lookup in the reflected view direction per sunlit water fragment. |
+| `frontend/packages/ocean/art/reflected-clouds.webp` | `bake_sea.py` resamples the project cloud deck onto an octahedral hemisphere. | Filtered reflection of the same cloud deck at water vertices on Medium and at water fragments on High. |
 | `frontend/packages/ocean/art/wind-packets.webp` | The same script superposes 39 periodic modes with curved crests and a varying group envelope. | Wind-aligned slopes and whitecap coverage over a 154 m patch. |
-| `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum. RG stores slopes, B a 6–10 m envelope and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
+| `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum with broad crossing angular lobes. RG stores slopes, B a 6–10 m envelope and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
 | `frontend/packages/ocean/art/foam.webp` | `bake_foam.py` distorts two scales of periodic noise contours into torn, open arcs and fine bubbles. | Mipmapped breakup of spilling whitecaps and their residue. |
 | Ocean, sun, moon, stars, rain, spray and wake | Original geometry and shaders in `frontend/packages/ocean/src`. | Animated locally from lab time and region settings. |
 
@@ -22,15 +22,17 @@ For a future region subscriber, accept ordered `RegionalWeatherSnapshot` revisio
 
 ## Rendering and verification
 
-The bridge between the camera and hull omits redundant vertices whenever the remaining intervals fit inside the fine patch spacing. Counts vary with camera offset.
+The bridge between the camera and hull omits redundant vertices whenever the remaining intervals fit inside the fine patch spacing. Counts vary with camera offset. These bounds enumerate the span buckets and bridge strides on both axes for offsets from 0 to 1,024 m.
 
 | Quality | Water vertices, min–max | Water triangles, min–max |
 | --- | ---: | ---: |
-| Low | 17,161–25,281 | 33,800–49,928 |
-| Medium | 20,736–32,041 | 40,898–63,368 |
-| High | 23,104–37,249 | 45,602–73,728 |
+| Low | 15,289–24,273 | 30,548–48,516 |
+| Medium | 15,152–25,597 | 30,274–51,164 |
+| High | 18,472–33,485 | 36,914–66,940 |
 
-One opaque water draw and one sky draw share the main framebuffer. On Medium and High, wet weather adds one rain draw, each moving ship can add a bow spray draw, and breaking crests in a strong breeze can add one shared spray draw. Reduced motion suppresses airborne particles. A 384-square RG wake texture spans 1,440 m. Red records churn and lingering aerated water. Green selects a hull whose live position, heading and dimensions place the waterline foam each render. During steady pursuit the mask repaints at 10 Hz. Each source retains up to 183 stern samples over 58 s, with bright foam fading after 24 s. There are no auxiliary render targets, planar reflection passes or runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V.
+Medium’s coarser 1.4 m hull spacing and 8.5 m outer spacing contribute to its frame-time saving. Its minimum and maximum vertex counts are 11.8% and 13.5% below the earlier Medium grid. Its minimum is 137 vertices below Low’s.
+
+One opaque water draw and one sky draw share the main framebuffer. On Medium and High, wet weather adds one rain draw, each moving ship can add a bow spray draw, and breaking crests in a strong breeze can add one shared spray draw. Reduced motion suppresses airborne particles. A 384-square RGBA8 wake texture spans 1,440 m. Red records surface foam and green selects a hull whose live pose places the waterline wash. Blue records entrained bubbles and alpha the diverging pressure ridge. During steady pursuit the mask repaints at about 10 Hz. Each source retains up to 183 stern samples. There are no auxiliary render targets, planar reflection passes or runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V. [Voyage-scaled lifetimes and current preset costs](../ocean-lab.md#water-review-9-december-2026)
 
 The WebGL probe compares actual displaced positions and analytic normals against inverse CPU queries. It covers four sea states, both coordinate signs, atlas edges, a synthetic float shore, clock rebases and context restoration. The analytic tolerance is 4 mm of height and 0.003 of Euclidean normal error. The half-blend fixture adds a spatially sloping bed, a large world origin and actual triangle interpolation across all three presets. A separate live check reads the camera and hull patch uniforms at both zoom extremes. [Distance-specific errors](#matched-views-and-shore-agreement)
 
@@ -54,7 +56,7 @@ In the earlier wind pass, the water fragment shader reused the project’s origi
 | Preset | Surface | Maximum airborne quads | Shore foliage |
 | --- | --- | --- | --- |
 | Low | Cat’s-paws and spume | 0 | Still |
-| Medium | Cat’s-paws and spume | 470 rain, 40 per bow (200 across all bows), 90 shared crest spray | Still |
+| Medium | Cat’s-paws and spume | 330 rain, 40 per bow (200 across all bows), 60 shared crest spray | Still |
 | High | Cat’s-paws, spume and longer foam windrows | 750 rain, 70 per bow (350 across all bows), 160 shared crest spray | Up to 0.5 m of downwind crown deflection, with fixed roots |
 
 World-space rain wraps at the boundary of its viewing volume. Bow spray mixes hull-driven ejection with downwind drag. Crest droplets share launch sites on the displaced ocean, with opacity gated by local crest compression and water depth. Shore foliage uses bounded vertex deformation in the vegetation material. Reduced motion keeps the shore still. Chimney smoke awaits a port with chimney emitters.

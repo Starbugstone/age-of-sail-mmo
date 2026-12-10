@@ -24,7 +24,9 @@ try {
   });
   const error = await page.evaluate(
     async ({ moduleBase, referenceGPU }) => {
-      const { buildGrid, gridEdge, gridSpan, bridgeStride, axisPoint } = await import(moduleBase + 'grid.ts');
+      const { buildGrid, gridEdge, gridMaxEdge, gridSpan, bridgeStride, axisPoint } = await import(
+        moduleBase + 'grid.ts'
+      );
       const { MarineClimate } = await import(moduleBase + 'weather.ts');
       const { shoreDepthGLSL } = await import(moduleBase + 'shore.ts');
       const { PhaseAtlas } = await import(moduleBase + 'dispersion.ts');
@@ -177,6 +179,7 @@ try {
         gl.uniform2f(loc('bridgeExtra'), fp.bridge.x, fp.bridge.y);
         gl.uniform4f(loc('gridLod'), fp.lod.x, fp.lod.y, fp.lod.z, fp.lod.w);
         gl.uniform1f(loc('gridEdge'), gridEdge(q));
+        gl.uniform1f(loc('gridMaxEdge'), gridMaxEdge(q));
         gl.uniform1f(loc('amplitudeSum'), w.amplitudeSum);
         gl.uniform3fv(loc('waveA'), w.shaderA);
         gl.uniform1f(loc('slopeHeadroom'), w.slopeHeadroom);
@@ -287,7 +290,7 @@ try {
 
   await page.goto(new URL('/?quality=low&paused=1&sea=storm&hud=0', url).href);
   await page.waitForFunction(() => window.__aosLab?.ready);
-  await page.waitForLoadState('networkidle');
+  await page.waitForLoadState('networkidle', { timeout: RESTORE_TIMEOUT_MS });
   // On hardware, several identical frames can pass while the driver compiles the first water program.
   await page.evaluate(async (timeoutMs) => {
     const gl = document.querySelector('#renderCanvas').getContext('webgl2');
@@ -307,6 +310,18 @@ try {
       gl.drawElements = draw;
     }
   }, RESTORE_TIMEOUT_MS);
+  // A paused frame can repeat while the driver compiles the ship or terrain.
+  // Wait on the active scene's materials before taking either side of the comparison.
+  const waitForMaterials = () =>
+    page.evaluate(async () => {
+      const loaded = performance
+        .getEntriesByType('resource')
+        .find((entry) => entry.name.includes('/@babylonjs_core_Engines_engine.js?'));
+      if (!loaded) throw Error('Cannot locate the active Babylon engine module');
+      const { Engine } = await import(loaded.name);
+      await Engine.LastCreatedScene.whenReadyAsync();
+    });
+  await waitForMaterials();
   const pixels = () =>
     page.evaluate(async () => {
       await window.__aosLab.control.nextFrames(1);
@@ -348,6 +363,7 @@ try {
     await restored;
     await window.__aosLab.control.nextFrames(12);
   }, RESTORE_TIMEOUT_MS);
+  await waitForMaterials();
   let after = await pixels();
   const deadline = Date.now() + RESTORE_TIMEOUT_MS;
   while (after !== before && Date.now() < deadline) {
@@ -359,7 +375,7 @@ try {
     const control = window.__aosLab.control;
     const gl = document.querySelector('#renderCanvas').getContext('webgl2');
     const draw = gl.drawElements;
-    let centre;
+    let centre, rainAmount, surfPhase;
     const samples = [];
     // Inspect only these paused test frames, including a zoom where camera and ship are 650 m apart.
     gl.drawElements = function (...args) {
@@ -368,10 +384,14 @@ try {
       const program = gl.getParameter(gl.CURRENT_PROGRAM);
       const loc = gl.getUniformLocation(program, 'gridCentre');
       if (!gl.getUniformLocation(program, 'windStrength')) return;
+      surfPhase = gl.getUniform(program, gl.getUniformLocation(program, 'surfPhase'));
+      const rain = gl.getUniformLocation(program, 'rainAmount');
+      rainAmount = rain ? gl.getUniform(program, rain) : null;
       if (loc)
         centre = [gl.getUniform(program, loc), gl.getUniform(program, gl.getUniformLocation(program, 'eyeOffset'))];
     };
     try {
+      control.setReducedMotion(false);
       for (const quality of ['low', 'medium', 'high']) {
         control.setQuality(quality);
         for (const zoom of [0, 1]) {
@@ -380,14 +400,30 @@ try {
           const deadline = performance.now() + 30_000;
           do {
             await control.nextFrames(2);
-          } while (!centre && performance.now() < deadline);
+          } while ((!centre || (rainAmount !== null) !== (quality === 'high')) && performance.now() < deadline);
           if (!centre) throw Error('Ocean draw missing at ' + [quality, zoom]);
+          if (quality === 'high' ? rainAmount !== 0 : rainAmount !== null)
+            throw Error('Unexpected storm ripple uniform at ' + [quality, zoom, rainAmount]);
           const pose = control.pose();
           samples.push(Math.hypot(pose.x - centre[0][0], pose.z - centre[0][1]));
           if (zoom === 1 && Math.hypot(...centre[1]) < 80)
             throw Error('Missing tactical camera patch ' + JSON.stringify([quality, pose, Array.from(centre[1])]));
         }
       }
+      control.setEnvironment({ sea: 'rough' });
+      await control.nextFrames(3);
+      if (!(rainAmount > 0)) throw Error('Light rain should perturb the High surface');
+      control.setReducedMotion(true);
+      await control.nextFrames(3);
+      if (rainAmount !== 0) throw Error('Rain ripples should stop with reduced motion');
+      const frozen = surfPhase;
+      control.step(1);
+      await control.nextFrames(2);
+      if (surfPhase !== frozen) throw Error('Swash moved with reduced motion');
+      control.setReducedMotion(false);
+      control.step(1);
+      await control.nextFrames(2);
+      if (surfPhase === frozen) throw Error('Swash failed to resume');
     } finally {
       gl.drawElements = draw;
     }

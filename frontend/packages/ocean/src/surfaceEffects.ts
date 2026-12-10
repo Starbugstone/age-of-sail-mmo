@@ -7,6 +7,7 @@ export const surfaceUniforms = [
   'bridgeExtra',
   'gridLod',
   'gridEdge',
+  'gridMaxEdge',
   'waveK',
   'waveA',
   'slopeHeadroom',

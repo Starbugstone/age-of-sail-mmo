@@ -59,7 +59,10 @@ r = np.maximum(1., radius)
 def slope_band(centre, width):
     return np.exp(-.5*(np.log2(r/centre)/width)**2)
 bands = slope_band(2.6,.55) + .82*slope_band(6.3,.55) + .55*slope_band(13.,.58)
-direction = .16 + .84*(kx/r)**2
+# Long windlets have a broad angular spread. Shorter facets cross them obliquely.
+# The separate bands interrupt continuous parallel ridges in grazing light.
+oblique = (.71*kx + .70*kz) / r
+direction = .35 + .38*(kx/r)**2 + .27*oblique**2
 chop = periodic_field((radius > 1) * bands * direction / r**2)
 sx = np.roll(chop,1,1) - np.roll(chop,-1,1)
 sz = np.roll(chop,1,0) - np.roll(chop,-1,0)

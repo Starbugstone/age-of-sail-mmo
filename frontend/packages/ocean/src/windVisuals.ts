@@ -3,7 +3,7 @@ import { clamp, type QualityPreset, type WindAssistMode, type WindState } from '
 export const HATCH_GRID = 12;
 export const windBudget = {
   low: { rain: 0, bow: 0, crest: 0, windrows: false },
-  medium: { rain: 470, bow: 40, crest: 90, windrows: false },
+  medium: { rain: 330, bow: 40, crest: 60, windrows: false },
   high: { rain: 750, bow: 70, crest: 160, windrows: true },
 } as const satisfies Record<QualityPreset, { rain: number; bow: number; crest: number; windrows: boolean }>;
 

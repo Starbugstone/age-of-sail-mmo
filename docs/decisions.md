@@ -6,6 +6,22 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *Every decision below on one page, with the panel's votes.*
 
+## 2026-12-10 — One Medium water program through weather and dusk
+
+The water uses a continuous cloud and daylight fade on Medium. Weather and time can change while a voyage is running. Compiling a second program on that path caused stalls and changed the foreground crests abruptly at dusk. Precompiling both versions would still require matching their appearances at the handover. The single program preserves per-pixel spilling crests and near capillary detail. The paired Intel UHD measurements put the paused midday and daytime storm at 13.8 and 15.4 ms p50, respectively. Medium reaches 21.1 ms at storm dusk and 21.1 ms at night. The moving coastal passage reaches 14.4 ms p50 and 16.6 ms p95, including its wake uploads. [Third-pass measurements and moving route](ocean-lab.md#water-review-third-pass)
+
+## 2026-12-09 — Wake pressure and the default water budget
+
+Medium keeps the fitted waterline, the shoreward-moving breaker and depth-dependent absorption. It evaluates sky colour, broad wind packets and haze on the displaced mesh. Under a daylit, heavily overcast sky, a diffuse highlight follows the pressure arm. Low sun, moonlight and lanterns still use a resolved optical slope. The camera can read the smaller spume pores, caustics and rain rings on High. Rain rings fade as the sea begins to break. Medium caps the shared crest spray at 60 quads and the rain at 330. The water still takes one draw and the local wake field uses 576 KiB of GPU texture memory on every preset.
+
+The paused Intel UHD comparison at native 1080p puts Medium at 14.4 ms p50 at midday and 14.2 ms in a 40 kn storm, down from 17.0 and 18.0 ms in the first review. Both p95s round to 16.7 ms. The coastal camera reaches 16.8 ms at p50 on Medium and 22.0 ms on High. The default keeps per-pixel direct highlights and foam detail at the cost of interpolating the broad diffuse lighting.
+
+The straight track and curved track share the shipyard waterline measurements. The near bow slope ends at the stern and the history widens from the same five-percent-of-beam offset. Curvature limits the inner wake to three quarters of its turn radius. Defer hull reflections, geometric bow displacement and airborne storm spindrift until separate captures and hardware profiles justify each of them. [Water audit and measured costs](ocean-lab.md#water-review-second-pass)
+
+## 2026-12-09 — Water depth, breaking surf and ship wakes
+
+The ocean lab keeps one opaque WebGL 2 water draw. A bounded, timestamped stern history feeds separate surface foam, hull contact, entrained bubbles and pressure-ridge channels. The latter turns reflected light along the widening wake on Medium and High. The same bathymetry used for shoaling sets the optical depth and surf line. High spends additional material work near a visible bed, breaking foam or rain. The hull, wildlife and navigation continue to sample the shared wave surface. No new network messages, persistent state or auxiliary render targets are involved. [Audit, preset costs and verification](ocean-lab.md#water-review-9-december-2026)
+
 ## 2026-12-09 — Scrub, exposed beds and the golden-hour sky
 
 Recover olive-green scrub on the south-facing approaches and keep limestone exposed on steep faces. Retain broad pigment contrast offshore while fine rock relief fades with viewing distance. Keep the golden-hour zenith blue until the sun approaches the horizon. The solar glow and its opposite horizon can warm earlier. Both decisions preserve the established scene lights and the authoritative region. The existing water shader samples `horizon()` for far-sea haze. Accept the measured dusk warmth at sea to keep the horizon continuous. The coordinated sea and sky review will decide full dusk reflection parity through `AOS_SKY_AIR`.
