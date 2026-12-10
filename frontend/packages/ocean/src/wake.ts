@@ -66,6 +66,7 @@ export class WakeField {
   // Each vec4 contains the same coordinate of four lamps for one fragment distance test.
   readonly lampX = new Float32Array(LAMP_GROUPS * 4);
   readonly lampZ = new Float32Array(LAMP_GROUPS * 4);
+  private readonly lampDistanceSq = new Float64Array(CONTACT_HULLS);
   readonly lampBounds = { x: 0, y: 0, z: 0, w: 0 };
   lampCount = 0;
   readonly bounds = { x: 0, y: 0, z: 1 / SPAN, w: 1 / SPAN };
@@ -180,6 +181,21 @@ export class WakeField {
       }
     }
   }
+  private packLamp(x: number, z: number, distanceSq: number) {
+    let slot = this.lampCount;
+    if (slot < CONTACT_HULLS) {
+      this.lampCount++;
+    } else {
+      slot = 0;
+      for (let i = 1; i < CONTACT_HULLS; i++) {
+        if (this.lampDistanceSq[i]! > this.lampDistanceSq[slot]!) slot = i;
+      }
+      if (distanceSq >= this.lampDistanceSq[slot]!) return;
+    }
+    this.lampX[slot] = x;
+    this.lampZ[slot] = z;
+    this.lampDistanceSq[slot] = distanceSq;
+  }
   updateContacts(eyeX: number, eyeZ: number, visibilityM: number) {
     const bounds = this.lampBounds;
     this.lampCount = 0;
@@ -200,15 +216,8 @@ export class WakeField {
       const stern = tr.source.lengthM * waterline.stern;
       const x = p.x + stern * sin,
         z = p.z + stern * cos;
-      if (this.lampCount < CONTACT_HULLS && (x - eyeX) ** 2 + (z - eyeZ) ** 2 <= reach * reach) {
-        const slot = this.lampCount++;
-        this.lampX[slot] = x;
-        this.lampZ[slot] = z;
-        bounds.x = Math.min(bounds.x, x - lanternRadius);
-        bounds.y = Math.min(bounds.y, z - lanternRadius);
-        bounds.z = Math.max(bounds.z, x + lanternRadius);
-        bounds.w = Math.max(bounds.w, z + lanternRadius);
-      }
+      const distanceSq = (x - eyeX) ** 2 + (z - eyeZ) ** 2;
+      if (distanceSq <= reach * reach) this.packLamp(x, z, distanceSq);
       // The wake texture stores the track index. Its contact slots stay stable across repaint intervals.
       if (i >= CONTACT_HULLS) continue;
       this.poses[i * 4] = p.x;
@@ -221,6 +230,17 @@ export class WakeField {
       this.sizes[i * 4 + 2] = speed * speed * (3 - 2 * speed);
       this.sizes[i * 4 + 3] = 1 / Math.max(0.1, tr.source.lengthM);
     }
+    for (let i = 0; i < this.lampCount; i++) {
+      const x = this.lampX[i]!,
+        z = this.lampZ[i]!;
+      bounds.x = Math.min(bounds.x, x - lanternRadius);
+      bounds.y = Math.min(bounds.y, z - lanternRadius);
+      bounds.z = Math.max(bounds.z, x + lanternRadius);
+      bounds.w = Math.max(bounds.w, z + lanternRadius);
+    }
+    // A partial vec4 tests every lane. Park unused lanes outside all visible water.
+    this.lampX.fill(eyeX + 2 * reach, this.lampCount);
+    this.lampZ.fill(eyeZ + 2 * reach, this.lampCount);
   }
   paint(t: number, x: number, z: number) {
     const left = (Math.round((x * SIZE) / SPAN) * SPAN) / SIZE - SPAN * 0.5,

@@ -449,15 +449,14 @@ void main(){
   color+=.035*wake.a*(1.-wakeGloss)*skyPacket;
   #endif
   float surf=0.;
-  if(dist<560. && depth<3. && depth>-.36){
+  if(dist<450. && depth<3. && depth>-.36){
     float aaDepth=min(.30,depthFootprint*.5);
     float collar=smoothstep(-.18-aaDepth,-.05,depth)*(1.-smoothstep(.18,.45+aaDepth,depth));
     float phase=${glslFloat(surfRadiansPerMetre)}*depth+surfPhase+3.1*(longRipple.r-.5)+.74*(chop.b-.5);
     float peak=max(0.,cos(phase));
     float resolved=1.-smoothstep(.55,2.4,${glslFloat(surfRadiansPerMetre)}*depthFootprint);
     float breaker=mix(.16,peak*peak*peak,resolved)*smoothstep(.08,.38,depth)*(1.-smoothstep(1.12,2.50,depth));
-    surf=collar*(.57+.40*broken)*(1.-smoothstep(420.,560.,dist))
-        +breaker*(.38+.45*broken)*(1.-smoothstep(350.,450.,dist));
+    surf=(collar*(.57+.40*broken)+breaker*(.38+.45*broken))*(1.-smoothstep(350.,450.,dist));
   }
   float foam=lip*(.29+.70*broken)+whitecaps;
   float churn=.42+.55*broken;

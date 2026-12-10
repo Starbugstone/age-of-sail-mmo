@@ -287,6 +287,8 @@ it('packs visible lanterns beyond the wake window and keeps contact slots stable
     field.updateContacts(0, 0, 1000);
     expect(field.lampCount).toBe(1);
     expect(field.lampX[0]).toBe(900);
+    expect(field.lampX.slice(1).every((x) => x > 1032)).toBe(true);
+    expect(field.lampZ.slice(1).every((z) => z > 1032)).toBe(true);
     expect(field.sizes[0]).toBe(0);
     expect(field.poses[4]).toBe(900);
     field.updateContacts(0, 0, 500);
@@ -295,6 +297,11 @@ it('packs visible lanterns beyond the wake window and keeps contact slots stable
     field.updateContacts(0, 0, 500);
     expect(field.lampCount).toBe(5);
     expect(Array.from(field.lampX.slice(0, field.lampCount))).toEqual([100, 200, 300, 400, 500]);
+    for (const x of [25, 50, 75, 125, 450]) add(x);
+    field.updateContacts(0, 0, 500);
+    expect(field.lampCount).toBe(8);
+    expect(Array.from(field.lampX).sort((a, b) => a - b)).toEqual([25, 50, 75, 100, 125, 200, 300, 400]);
+    expect(field.lampBounds.z).toBeCloseTo(400 + Math.sqrt(1000));
   } finally {
     field.dispose();
     engine.dispose();
