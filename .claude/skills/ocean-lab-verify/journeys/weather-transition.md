@@ -24,7 +24,7 @@ panel with the clock running and watch the 14 s blend. The `RegionalWeatherSnaps
 (`packages/contracts/src/model.ts`, docs/provenance/ocean.md) has no server feed yet: nothing to
 drive live.
 
-For the Medium water material, run the indexed-draw probe across the weather blend, dusk and the return to daylight:
+The full journeys suite runs the indexed-draw probe on Medium across the weather blend, dusk, night and the return to daylight. To run it independently, use the same probe:
 
 ```sh
 VIEWPORT=640x360 $S/lab-eval.sh 'paused=1&quality=medium&sea=calm&hour=12&hud=0&wildlife=off' "$(cat "$S/evals/water-transitions.js")"

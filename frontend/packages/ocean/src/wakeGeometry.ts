@@ -13,6 +13,8 @@ export const waterline = {
 // tan(asin(1/3)) for the steady deep-water envelope.
 export const kelvinSpread = 1 / Math.sqrt(8);
 export const bowToTrail = waterline.bow - waterline.trailStation;
+// The squared outer radius of the lantern reflection on the water, in square metres.
+export const lanternRangeSquared = 1000;
 export const wakeTexelM = 1440 / 384;
 
 // At a fixed phase, increasing time moves the crest towards decreasing depth.

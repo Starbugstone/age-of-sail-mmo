@@ -174,8 +174,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         .setFloat('seconds', kind === 'rain' ? ctx.timeSec % 2 : ctx.timeSec)
         .setFloat('amount', amount)
         .setFloat('density', (amount * budget) / count)
-        .setFloat('width', source?.beamM ?? 1)
-        .setFloat('light', light);
+        .setFloat('width', source?.beamM ?? 1);
+      if (kind === 'rain') mat.setFloat('light', light);
     },
     dispose() {
       mesh.dispose();
