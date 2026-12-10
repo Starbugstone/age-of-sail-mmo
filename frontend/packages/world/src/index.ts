@@ -23,7 +23,8 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     createScatter(scene, field, base, layouts),
     createHarbours(scene, layouts, base),
   ]);
-  const terrain = createTerrain(scene, field, base, props.shade, options.environment);
+  const terrain = createTerrain(scene, field, base, props.shade);
+  props.paintTalus(terrain.biome);
   const light = createLandLight(scene, field, options.environment);
   for (const material of [terrain.material, ...props.materials, ...harbours.materials]) light.attach(material);
   function setSurfaceQuality(q: QualityPreset) {
