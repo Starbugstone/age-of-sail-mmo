@@ -258,6 +258,49 @@ describe('waterline fit', () => {
   });
 });
 
+it('packs visible lanterns beyond the wake window and keeps contact slots stable after despawn', async () => {
+  const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');
+  const { Scene } = await import('@babylonjs/core/scene');
+  const { WakeField } = await import('./wake');
+  const engine = new NullEngine();
+  const field = new WakeField(new Scene(engine));
+  const add = (x: number) =>
+    field.add({
+      position: () => ({ x, z: 0 }),
+      headingRad: () => 0,
+      speedMs: () => 0,
+      lengthM: 30,
+      beamM: 8,
+    });
+  try {
+    const remove = add(600);
+    add(900);
+    add(1530); // Some water within reach of the lamp is still inside 1500 m visibility.
+    add(1540);
+    field.updateContacts(0, 0, 1500);
+    expect(field.lampCount).toBe(3);
+    expect(Array.from(field.lampX.slice(0, field.lampCount))).toEqual([600, 900, 1530]);
+    field.paint(0, 0, 0);
+    expect(field.activeBounds.z).toBeLessThan(720);
+    expect(field.lampBounds.z).toBeGreaterThan(1530);
+    remove();
+    field.updateContacts(0, 0, 1000);
+    expect(field.lampCount).toBe(1);
+    expect(field.lampX[0]).toBe(900);
+    expect(field.sizes[0]).toBe(0);
+    expect(field.poses[4]).toBe(900);
+    field.updateContacts(0, 0, 500);
+    expect(field.lampCount).toBe(0);
+    for (const x of [100, 200, 300, 400, 500]) add(x);
+    field.updateContacts(0, 0, 500);
+    expect(field.lampCount).toBe(5);
+    expect(Array.from(field.lampX.slice(0, field.lampCount))).toEqual([100, 200, 300, 400, 500]);
+  } finally {
+    field.dispose();
+    engine.dispose();
+  }
+});
+
 describe('churned water (a feeding shoal)', () => {
   it('paints a ragged patch of foam into the wake mask, repaints a paused sea when it changes, and clears', async () => {
     const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');

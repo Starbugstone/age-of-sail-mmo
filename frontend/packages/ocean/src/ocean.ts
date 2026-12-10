@@ -73,6 +73,10 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'spumeStrength',
         'wakeBounds',
         'wakeActive',
+        'lampCount',
+        'lampBounds',
+        'lampX',
+        'lampZ',
         'hullPoses',
         'hullSizes',
         'visibility',
@@ -110,7 +114,12 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   const spray: { source: WakeSource; drops: ReturnType<typeof createParticles> }[] = [];
   material.setTexture('detailMap', detail).setTexture('wakeMap', wakes.texture);
   material.onBindObservable.add(() => {
-    material.getEffect().setFloatArray4('hullPoses', wakes.poses).setFloatArray4('hullSizes', wakes.sizes);
+    material
+      .getEffect()
+      .setFloatArray4('hullPoses', wakes.poses)
+      .setFloatArray4('hullSizes', wakes.sizes)
+      .setFloatArray4('lampX', wakes.lampX)
+      .setFloatArray4('lampZ', wakes.lampZ);
   });
   const region = { x: 1e8, y: 1e8, z: 1, w: 1 },
     centre = { x: 0, y: 0 };
@@ -310,7 +319,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         surfPhase = (surfPhase + (ctx.timeSec - (lastSurfTime ?? 0)) * surfRadiansPerSecond) % (2 * Math.PI);
       }
       lastSurfTime = ctx.timeSec;
-      wakes.updateContacts();
+      wakes.updateContacts(eye.x, eye.z, w.visibilityM);
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
       material
         .setVector2('windTo', wind.down)
@@ -324,6 +333,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setFloat('spumeStrength', spumeStrength(air.speedMs))
         .setVector4('wakeBounds', wakes.bounds)
         .setVector4('wakeActive', wakes.activeBounds)
+        .setInt('lampCount', wakes.lampCount)
+        .setVector4('lampBounds', wakes.lampBounds)
         .setFloat('windStrength', clamp(air.speedMs / 11, 0.12, 1.35))
         .setFloat('rainAmount', ctx.reducedMotion ? 0 : w.precipitation * clamp((0.72 - w.breaking) / 0.12, 0, 1))
         .setFloat('surfPhase', surfPhase)

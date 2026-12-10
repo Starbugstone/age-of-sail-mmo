@@ -1,7 +1,7 @@
-import { CONTACT_HULLS } from './wake';
+import { CONTACT_HULLS, LAMP_GROUPS } from './wake';
 import { shoreDepthGLSL } from './shore';
 import { horizonGLSL } from './sky';
-import { kelvinSpread, surfRadiansPerMetre, wakeTexelM, waterline } from './wakeGeometry';
+import { kelvinSpread, lanternRangeSquared, surfRadiansPerMetre, wakeTexelM, waterline } from './wakeGeometry';
 import { waveGLSL } from './waves';
 
 // GLSL ES requires a floating-point literal even when a tuning value is an integer.
@@ -202,6 +202,9 @@ uniform sampler2D packetMap,chopMap,shoreMap;
 uniform vec4 shoreBounds;
 ${shoreDepthGLSL}
 uniform vec2 packetDrift;
+uniform int lampCount;
+uniform vec4 lampBounds;
+uniform vec4 lampX[${LAMP_GROUPS}],lampZ[${LAMP_GROUPS}];
 uniform vec4 hullPoses[${CONTACT_HULLS}];
 uniform vec4 hullSizes[${CONTACT_HULLS}];
 #ifdef WATER_HIGH
@@ -445,31 +448,16 @@ void main(){
   #ifdef WATER_MEDIUM
   color+=.035*wake.a*(1.-wakeGloss)*skyPacket;
   #endif
-  // Lamp reach is measured from the stern, independently of the contact-mask cells.
-  float lantern=0.;
-  if(day<1. && all(greaterThanEqual(p,wakeActive.xy-32.)) && all(lessThanEqual(p,wakeActive.zw+32.))){
-    for(int i=0;i<${CONTACT_HULLS};i++){
-      vec4 pose=hullPoses[i];float lengthM=hullSizes[i].x;
-      vec2 toLamp=pose.xy+(${glslFloat(waterline.stern)})*lengthM*pose.zw-p;
-      float range=dot(toLamp,toLamp);
-      if(lengthM>0. && range<1000.){
-        vec3 lamp=normalize(vec3(toLamp.x,3.8-surfacePos.y,toLamp.y));
-        float nh=max(0.,dot(N,normalize(view+lamp)));
-        float lobe=.07/(1.03-nh*nh);
-        lantern=max(lantern,(1.-day)/(1.+range*.040));
-        color+=vec3(1.,.46,.11)*(1.-day)*lobe*lobe*(1.-smoothstep(484.,1000.,range))/(1.+range*.05);
-      }
-    }
-  }
   float surf=0.;
-  if(dist<450. && depth<3. && depth>-.36){
+  if(dist<560. && depth<3. && depth>-.36){
     float aaDepth=min(.30,depthFootprint*.5);
     float collar=smoothstep(-.18-aaDepth,-.05,depth)*(1.-smoothstep(.18,.45+aaDepth,depth));
     float phase=${glslFloat(surfRadiansPerMetre)}*depth+surfPhase+3.1*(longRipple.r-.5)+.74*(chop.b-.5);
     float peak=max(0.,cos(phase));
     float resolved=1.-smoothstep(.55,2.4,${glslFloat(surfRadiansPerMetre)}*depthFootprint);
     float breaker=mix(.16,peak*peak*peak,resolved)*smoothstep(.08,.38,depth)*(1.-smoothstep(1.12,2.50,depth));
-    surf=(collar*(.57+.40*broken)+breaker*(.38+.45*broken))*(1.-smoothstep(350.,450.,dist));
+    surf=collar*(.57+.40*broken)*(1.-smoothstep(420.,560.,dist))
+        +breaker*(.38+.45*broken)*(1.-smoothstep(350.,450.,dist));
   }
   float foam=lip*(.29+.70*broken)+whitecaps;
   float churn=.42+.55*broken;
@@ -527,6 +515,25 @@ void main(){
   vec3 spume=spumeLight(day,dusk,overcast);
   float diffuse=.76+.18*max(0.,dot(N,sun))+.10*shoulder;
   spume*=diffuse;
+  // Lamp reach is measured from the stern, independently of the contact-mask cells.
+  float lantern=0.;
+  if(day<1. && lampCount>0 && all(greaterThanEqual(p,lampBounds.xy)) && all(lessThanEqual(p,lampBounds.zw))){
+    for(int group=0;group*4<lampCount;group++){
+      vec4 dx=lampX[group]-p.x,dz=lampZ[group]-p.y;
+      vec4 rangeSq=dx*dx+dz*dz;
+      if(all(greaterThanEqual(rangeSq,vec4(${glslFloat(lanternRangeSquared)})))) continue;
+      for(int lane=0;lane<min(4,lampCount-group*4);lane++){
+        float range=rangeSq[lane];
+        if(range>=${glslFloat(lanternRangeSquared)}) continue;
+        vec2 toLamp=vec2(dx[lane],dz[lane]);
+        vec3 lamp=normalize(vec3(toLamp.x,3.8-surfacePos.y,toLamp.y));
+        float nh=max(0.,dot(N,normalize(view+lamp)));
+        float lobe=.07/(1.03-nh*nh);
+        lantern=max(lantern,(1.-day)/(1.+range*.040));
+        color+=vec3(1.,.46,.11)*(1.-day)*lobe*lobe*(1.-smoothstep(484.,${glslFloat(lanternRangeSquared)},range))/(1.+range*.05);
+      }
+    }
+  }
   spume+=vec3(.49,.20,.045)*lantern;
   #ifdef WATER_HIGH
   // Dense breakers keep a base of aerated water visible beneath their porous surface.

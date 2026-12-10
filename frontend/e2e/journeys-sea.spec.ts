@@ -181,6 +181,16 @@ test('cargo: a laden ship floats lower, gathers less way and turns slower', asyn
   expect((await labState(page)).loadFraction).toBe(0.25);
 });
 
+test('Medium water draws with one program through calm, storm, dusk and night', async ({ page }) => {
+  // Observe every simulated frame even on the software WebGL runner.
+  test.setTimeout(8 * 60_000);
+  await page.setViewportSize({ width: 384, height: 216 });
+  await openLab(page, { paused: 1, quality: 'medium', sea: 'calm', hour: 12, hud: 0, wildlife: 'off' });
+  const probe = readFileSync('../.claude/skills/ocean-lab-verify/scripts/evals/water-transitions.js', 'utf8');
+  const result = await page.evaluate<unknown>('(async () => { const c=window.__aosLab.control;\n' + probe + '\n})()');
+  expect(result).toEqual({ frames: 455, waterPrograms: 1, newWaterLinks: 0, missed: [] });
+});
+
 test('weather transition: sea state blends on lab time and an interrupted change starts from the blend', async ({
   page,
 }) => {

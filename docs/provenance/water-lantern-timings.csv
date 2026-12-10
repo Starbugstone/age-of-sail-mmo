@@ -1,0 +1,13 @@
+run,preset,pose,build,frames,frame_p50_ms,frame_p95_ms,water_gpu_p50_ms,water_gpu_p95_ms,valid_gpu_queries,scene_draws
+1,medium,storm-dusk,before,160,21.6,24.2,11.597,12.644,39,19
+1,medium,storm-dusk,after,160,17.4,19.5,7.514,7.606,39,19
+1,medium,storm-night,before,160,21.1,22.6,11.595,12.279,39,19
+1,medium,storm-night,after,160,16.9,19.1,7.6,8.21,39,19
+2,medium,storm-dusk,after,160,17,19.1,7.611,7.935,39,19
+2,medium,storm-dusk,before,160,21.1,23.8,11.704,14.966,39,19
+2,medium,storm-night,after,160,17.3,20,7.514,7.627,39,19
+2,medium,storm-night,before,160,21.6,24.8,11.732,12.712,39,19
+3,medium,storm-dusk,before,160,21.1,22.6,11.685,12.329,39,19
+3,medium,storm-dusk,after,160,17.1,19.1,7.556,8.034,39,19
+3,medium,storm-night,before,160,21.2,23.2,11.927,12.751,39,19
+3,medium,storm-night,after,160,17.5,19.7,7.548,8.038,39,19

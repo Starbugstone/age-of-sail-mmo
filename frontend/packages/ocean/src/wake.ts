@@ -3,7 +3,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
 import type { QualityPreset, WakeSource } from '@aos/contracts';
-import { bowToTrail, kelvinSpread, wakeTexelM, waterline } from './wakeGeometry';
+import { bowToTrail, kelvinSpread, lanternRangeSquared, wakeTexelM, waterline } from './wakeGeometry';
 import voyage from '@shared/data/sailing/voyage.json';
 
 const INTERVAL = 0.32 / voyage.groundScale,
@@ -13,6 +13,8 @@ const INTERVAL = 0.32 / voyage.groundScale,
 const SIZE = 384,
   SPAN = SIZE * wakeTexelM;
 export const CONTACT_HULLS = 8;
+export const LAMP_GROUPS = Math.ceil(CONTACT_HULLS / 4);
+const lanternRadius = Math.sqrt(lanternRangeSquared);
 /** Patches of churned water that are no wake (a feeding shoal): x, z, radius, strength each. */
 export const CHURN_SLOTS = 4;
 /** Blobs of foam a churned patch is made of. */
@@ -61,6 +63,11 @@ export class WakeField {
   // The G channel locates candidate hulls. Their exact pose is uploaded at render cadence.
   readonly poses = new Float32Array(CONTACT_HULLS * 4);
   readonly sizes = new Float32Array(CONTACT_HULLS * 4);
+  // Each vec4 contains the same coordinate of four lamps for one fragment distance test.
+  readonly lampX = new Float32Array(LAMP_GROUPS * 4);
+  readonly lampZ = new Float32Array(LAMP_GROUPS * 4);
+  readonly lampBounds = { x: 0, y: 0, z: 0, w: 0 };
+  lampCount = 0;
   readonly bounds = { x: 0, y: 0, z: 1 / SPAN, w: 1 / SPAN };
   // World-space rectangle of occupied texels, expanded for bilinear reads and eddy drift.
   readonly activeBounds = { x: 0, y: 0, z: -1, w: -1 };
@@ -173,17 +180,41 @@ export class WakeField {
       }
     }
   }
-  updateContacts() {
+  updateContacts(eyeX: number, eyeZ: number, visibilityM: number) {
+    const bounds = this.lampBounds;
+    this.lampCount = 0;
+    // Beyond this circle the water shader has already returned the fog colour.
+    const reach = visibilityM + lanternRadius;
+    bounds.x = eyeX + reach;
+    bounds.y = eyeZ + reach;
+    bounds.z = eyeX - reach;
+    bounds.w = eyeZ - reach;
     this.sizes.fill(0);
-    for (let i = 0; i < Math.min(this.tracks.length, CONTACT_HULLS); i++) {
+    for (let i = 0; i < this.tracks.length; i++) {
       const tr = this.tracks[i]!;
       if (!tr.active) continue;
       const h = tr.source.headingRad(),
         p = tr.source.position();
+      const sin = Math.sin(h),
+        cos = Math.cos(h);
+      const stern = tr.source.lengthM * waterline.stern;
+      const x = p.x + stern * sin,
+        z = p.z + stern * cos;
+      if (this.lampCount < CONTACT_HULLS && (x - eyeX) ** 2 + (z - eyeZ) ** 2 <= reach * reach) {
+        const slot = this.lampCount++;
+        this.lampX[slot] = x;
+        this.lampZ[slot] = z;
+        bounds.x = Math.min(bounds.x, x - lanternRadius);
+        bounds.y = Math.min(bounds.y, z - lanternRadius);
+        bounds.z = Math.max(bounds.z, x + lanternRadius);
+        bounds.w = Math.max(bounds.w, z + lanternRadius);
+      }
+      // The wake texture stores the track index. Its contact slots stay stable across repaint intervals.
+      if (i >= CONTACT_HULLS) continue;
       this.poses[i * 4] = p.x;
       this.poses[i * 4 + 1] = p.z;
-      this.poses[i * 4 + 2] = Math.sin(h);
-      this.poses[i * 4 + 3] = Math.cos(h);
+      this.poses[i * 4 + 2] = sin;
+      this.poses[i * 4 + 3] = cos;
       const speed = Math.min(1, Math.max(0, (tr.source.speedMs() - 0.15) / 5.85));
       this.sizes[i * 4] = tr.source.lengthM;
       this.sizes[i * 4 + 1] = tr.source.beamM;
