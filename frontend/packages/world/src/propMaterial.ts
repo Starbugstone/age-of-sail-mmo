@@ -62,7 +62,7 @@ export class LittoralPigment extends MaterialPluginBase {
         float dry=smoothstep(.35,2.9,p.y+.5*(grain.g-.5));
         float fracture=smoothstep(.15,.80,grain.r)*max(normalW.y,0.);
         vec3 pigment=mix(chalk,vec3(.70,.66,.59),.22*fracture)*limestoneWash(broad.g,ground.g);
-        float vertexShade=min(1.,.66+.48*baseColor.r);
+        float vertexShade=min(.94,.62+.46*baseColor.r);
         baseColor.rgb=pigment*vertexShade*mix(vec3(.38,.40,.405),vec3(1.),dry);
       `
         : `
