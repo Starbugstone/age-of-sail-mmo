@@ -47,10 +47,11 @@ Run `$S/run.sh journeys journeys-routes` and `$S/unit.sh route.test`.
 
 | Action | Expected |
 | --- | --- |
+| Start furled, set a single waypoint, then step through arrival | Reefed sail appears immediately. Arrival clears the waypoint, furls the sails, shows the notice and lets speed decay. With full sail set, a new waypoint, manual rudder and Escape each keep full sail. An existing row order continues through arrival. |
 | Shift-click three separate water points in Fit region | Three numbered stops are joined in order. The HUD shows Stop 1 of 3, the distance and bearing, and the total remaining distance. |
-| Step time to the first stop, press a helm key, and select Resume route | The pilot switches to Stop 2 inside the arrival radius. The helm pauses at Stop 2 until resuming. Stepping continues through Stop 3 and clears the route on arrival. |
-| On a 390×844 touch viewport, toggle Add stop and tap three times | Touch appends. Tap a stop to select it, drag to move it, remove it, or undo the last stop. Shift+Enter appends. A plain tap replaces the plan with a single waypoint. Clear route removes it. |
-| Anchor at Cala Velastra, then weigh and raise sail | The HUD shows the reason for the pause. The same stop remains active after the captain presses Resume. |
+| Step time to the first stop, press a helm key, and select Resume route | The pilot switches to Stop 2 inside the arrival radius. The helm pauses at Stop 2 until resuming. Both intermediate arrivals keep full sail. Final arrival clears the route and furls the sails. |
+| On a 390×844 touch viewport, start furled, toggle Add stop and tap three times | The first stop sets reefed sail and the rest append with the same sail plan. Tap a stop to select it, drag to move it, remove it, or undo the last stop. Shift+Enter appends. A plain tap replaces the plan with a single waypoint. Clear route removes it and keeps reefed sail. |
+| Anchor at Cala Velastra, then weigh and select Resume route | The HUD shows the reason for the pause. A new single waypoint requires weighing anchor first. Resuming the paused route keeps the same stop and sets reefed sail. |
 | Try an endpoint on Sorella Grigia | Both chart and strict control reject the stop. The existing plan stays intact. |
 | Set a leg across the submerged shallows south of Sorella Grigia | The route is accepted and the chart says “Leg 2 crosses shoal water”. |
 | Append to a 12-stop route or sail to a stop inside the pilot's edge clearance | The chart reports the cap. The pilot pauses an unreachable route and furls sail. |

@@ -46,12 +46,20 @@ function overlaps(a: Triangle, b: Triangle) {
     return false;
   if (b.points.some((p) => Math.abs(Vector3.Dot(p, a.normal) - a.offset) > tolerance)) return false;
   // Separating axes in the shared plane. Touching at a corner or along a seam is valid.
-  for (const axis of [...a.axes, ...b.axes]) {
-    const u = a.points.map((p) => Vector3.Dot(p, axis));
-    const v = b.points.map((p) => Vector3.Dot(p, axis));
-    if (Math.min(Math.max(...u), Math.max(...v)) - Math.max(Math.min(...u), Math.min(...v)) <= tolerance) return false;
-  }
-  return true;
+  return a.axes.every((axis) => overlapOnAxis(a, b, axis)) && b.axes.every((axis) => overlapOnAxis(a, b, axis));
+}
+
+function overlapOnAxis(a: Triangle, b: Triangle, axis: Vector3) {
+  const u0 = Vector3.Dot(a.points[0], axis),
+    u1 = Vector3.Dot(a.points[1], axis),
+    u2 = Vector3.Dot(a.points[2], axis);
+  const v0 = Vector3.Dot(b.points[0], axis),
+    v1 = Vector3.Dot(b.points[1], axis),
+    v2 = Vector3.Dot(b.points[2], axis);
+  return (
+    Math.min(Math.max(u0, u1, u2), Math.max(v0, v1, v2)) - Math.max(Math.min(u0, u1, u2), Math.min(v0, v1, v2)) >
+    tolerance
+  );
 }
 
 const kit = new Map<string, Triangle[]>();
@@ -81,22 +89,57 @@ interface Piece {
 }
 
 function conflicts(pieces: Piece[]) {
-  const faces = pieces.flatMap(({ name, faces }) => faces.map((face) => ({ name, face })));
-  faces.sort((a, b) => a.face.min.x - b.face.min.x);
+  // Most harbour faces are treads, foundations or floors. Index their horizontal plane
+  // slabs first, then tile each slab in X/Z. An inclined wall enters every slab it spans.
+  const cells = new Map<string, { name: string; face: Triangle; lastChecked: number }[]>();
   const hits = new Map<string, number>();
-  for (let i = 0; i < faces.length; i++) {
-    const a = faces[i]!;
-    for (let j = i + 1; j < faces.length; j++) {
-      const b = faces[j]!;
-      if (b.face.min.x > a.face.max.x + tolerance) break;
-      if (overlaps(a.face, b.face)) {
-        const pair = [a.name, b.name].sort().join(' / ');
-        hits.set(pair, (hits.get(pair) ?? 0) + 1);
-      }
+  let query = 0;
+  for (const piece of pieces)
+    for (const face of piece.faces) {
+      query++;
+      const current = { name: piece.name, face, lastChecked: 0 };
+      for (
+        let slab = Math.floor((face.min.y - tolerance) / 0.75);
+        slab <= Math.floor((face.max.y + tolerance) / 0.75);
+        slab++
+      )
+        for (let x = Math.floor((face.min.x - tolerance) / 3); x <= Math.floor((face.max.x + tolerance) / 3); x++)
+          for (let z = Math.floor((face.min.z - tolerance) / 3); z <= Math.floor((face.max.z + tolerance) / 3); z++) {
+            const key = `${slab}/${x}/${z}`;
+            let neighbours = cells.get(key);
+            if (!neighbours) {
+              neighbours = [];
+              cells.set(key, neighbours);
+            }
+            for (const other of neighbours) {
+              if (other.lastChecked === query) continue;
+              other.lastChecked = query;
+              if (face.max.x < other.face.min.x - tolerance || other.face.max.x < face.min.x - tolerance) continue;
+              const hit = face.min.x < other.face.min.x ? overlaps(face, other.face) : overlaps(other.face, face);
+              if (hit) {
+                const pair = [piece.name, other.name].sort().join(' / ');
+                hits.set(pair, (hits.get(pair) ?? 0) + 1);
+              }
+            }
+            neighbours.push(current);
+          }
     }
-  }
   return Object.fromEntries(hits);
 }
+
+it('finds reversed overlapping paving across a plane bin edge and counts the pair once', () => {
+  function paving(y: number, reverse = false) {
+    const a = new Vector3(2, y, 2),
+      b = new Vector3(8, y, 2),
+      c = new Vector3(3, y, 8);
+    return reverse ? triangle(c, b, a) : triangle(a, b, c);
+  }
+  const base = { name: 'base', faces: [paving(0.75 - tolerance * 0.3)] };
+  expect(conflicts([base, { name: 'overlap', faces: [paving(0.75 + tolerance * 0.3, true)] }])).toEqual({
+    'base / overlap': 1,
+  });
+  expect(conflicts([base, { name: 'raised', faces: [paving(0.75 + tolerance * 2)] }])).toEqual({});
+});
 
 it.each([...kit.keys()])('%s has no overlapping coplanar faces', (name) => {
   expect(conflicts([{ name, faces: kit.get(name)! }])).toEqual({});
@@ -142,3 +185,24 @@ for (const { port, parts } of harbourLayouts(manifest.regionId, field)) {
     expect(conflicts(placed)).toEqual({});
   });
 }
+
+it('exports shaded masonry at grade and full pigment above the contact band at each house LOD', () => {
+  for (const mesh of gltf.meshes!.filter((m) => m.name?.startsWith('white-house-') || m.name === 'terrace-0')) {
+    const attr = mesh.primitives[0]!.attributes;
+    const colour = gltf.accessors![attr.COLOR_0!]!;
+    expect(colour.normalized).toBe(true);
+    expect(colour.componentType).toBe(5123);
+    const pos = accessor(attr.POSITION!, 12),
+      tint = accessor(attr.COLOR_0!, 8);
+    let darkFoot = false,
+      paleTop = false;
+    for (let i = 0; i < colour.count; i++) {
+      const y = file.readFloatLE(pos(i) + 4);
+      const red = file.readUInt16LE(tint(i)) / 65535;
+      darkFoot ||= y < 0 && red < 0.78;
+      paleTop ||= (mesh.name === 'terrace-0' ? y >= -0.01 : y >= 2.1) && red > 0.98;
+    }
+    expect(darkFoot, mesh.name).toBe(true);
+    expect(paleTop, mesh.name).toBe(true);
+  }
+});

@@ -48,6 +48,8 @@ export interface EnvironmentSystem extends LabSystem {
   readonly environment: EnvironmentState;
   /** Direction towards the sun (or moon at night), normalised. */
   readonly lightDirection: Vector3;
+  /** Fraction of unobscured daytime sunlight, including blended weather. */
+  readonly directDaylight?: number;
   /** Lanterns should be lit. */
   readonly isDark: boolean;
 }

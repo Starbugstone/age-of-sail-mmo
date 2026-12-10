@@ -337,6 +337,42 @@ describe('tuna boil motion', () => {
     expect(active(l)).toEqual([]);
   });
 
+  it('reports the drawn fish that last fell back in, and none under reduced motion or with no fish drawn', () => {
+    const l = lab('medium');
+    const falls = new Set<number>();
+    let slashes = 0,
+      leaps = 0;
+    for (let t = 150; t < 210; t += 0.05) {
+      l.motion.setEvents([bout], summer, t);
+      l.motion.update(frame(t));
+      const [boil] = active(l);
+      const tuna = l.draw('bluefin-tuna');
+      // A fish in the last part of its break is going under; with none there is no fall to hear.
+      let goingUnder = 0;
+      for (let j = 0; j < tuna.count; j++) if (tuna.data[j * POSE_STRIDE + 6]! >= 0.75) goingUnder++;
+      if (goingUnder === 0) expect(boil!.entryAgeSec).toBe(Infinity);
+      else {
+        expect(boil!.entryAgeSec).toBeGreaterThanOrEqual(0);
+        expect(boil!.entryAgeSec).toBeLessThan(0.33);
+        if (!falls.has(boil!.entryId)) {
+          if (boil!.entrySlash) slashes++;
+          else leaps++;
+          falls.add(boil!.entryId);
+        }
+      }
+    }
+    // Fifteen fish breaking every 2.4 to 4.8 s for a minute, leaps and slashes both.
+    expect(falls.size).toBeGreaterThan(60);
+    expect(leaps).toBeGreaterThan(10);
+    expect(slashes).toBeGreaterThan(10);
+    const still = lab('medium');
+    for (let t = 150; t < 170; t += 0.1) {
+      still.motion.setEvents([bout], summer, t);
+      still.motion.update(frame(t, true));
+      expect(active(still)[0]!.entryAgeSec).toBe(Infinity);
+    }
+  });
+
   it.each(['low', 'medium', 'high'] as const)(
     'keeps %s fish at the surface, birds clear of it or on it, and all of them inside the budgets',
     (q) => {

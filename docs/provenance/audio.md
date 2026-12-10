@@ -8,7 +8,7 @@ Sound follows the game-audio rules of the `media-tooling` skill: only CC0 or CC-
 - [`tools/audio/prepare-sailing-audio.mjs`](../../tools/audio/prepare-sailing-audio.mjs) rebuilds the files into `frontend/apps/ocean-lab/public/assets/audio/`:
   `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each Freesound HQ preview, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
 - `frontend/apps/ocean-lab/src/audioAssets.test.ts` fails if a file is missing, unlisted, not credited here, or the set exceeds 4 MB. The `sound` journey (`e2e/journeys.spec.ts`) decodes every file in Chromium and opens the credits dialog.
-- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 2.80 MiB for 32 files; loops are 96 kbps stereo (sea, bow wash, surf) or 64 kbps mono (wind and windlass), one-shots 64 kbps mono.
+- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 2.94 MiB for 36 files; loops are 96 kbps stereo (sea, bow wash, surf, tuna boil) or 64 kbps mono (wind and windlass), one-shots 64 kbps mono.
 
 ## Sources
 
@@ -31,6 +31,19 @@ The sailing ambience sources below are Freesound recordings released under [Crea
 | Seagulls / gaviotas clean wildtrack.WAV | Soojay | https://freesound.org/people/Soojay/sounds/462462/ | CC0 1.0 | `gull-1.mp3` … `gull-5.mp3` |
 | Distant Thunder | richwise | https://freesound.org/people/richwise/sounds/361401/ | CC0 1.0 | `thunder-1.mp3` … `thunder-3.mp3` |
 | Distant Thunder Clap_Gentle.wav | mikala_oidua | https://freesound.org/people/mikala_oidua/sounds/347562/ | CC0 1.0 | `thunder-4.mp3` |
+
+## Tuna boil
+
+The churning water of a feeding shoal and the splash of a fish falling back in. Found with Freesound's CC0 filter; the [Creative Commons 0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) dedication was confirmed on each sound's own page on 2026-12-09. No recording of a tuna boil at sea was found under a licence we can ship: the churn is water thrashed by hand, and the splashes are freshwater fish.
+
+| File and recording | Recordist | Source and licence | Edits | Source SHA-256 |
+| --- | --- | --- | --- | --- |
+| `boil.mp3` · frantic splashing | adviseme333 | https://freesound.org/people/adviseme333/sounds/679403/ · CC0 1.0 | 15.2–25.8 s (the heaviest stretch), 150–10000 Hz, -26 LUFS, 1.6 s seam cross-fade | `ed40a55fec2e13873afb682888d6d914a015196628169c97c2641b37a6c9ddc7` |
+| `fish-splash-1.mp3` · Fish Jumping Splash 1.wav | paulprit | https://freesound.org/people/paulprit/sounds/507092/ · CC0 1.0 | 0.15–2.35 s, 120–9000 Hz, -24 LUFS, fades 0.01/0.4 s | `19bc2418b81839f41d5d35e98f1b9d514cd91774a2164be77fcf79e7803c5d0a` |
+| `fish-splash-2.mp3` · Fish Jumping Splash 2.wav | paulprit | https://freesound.org/people/paulprit/sounds/507091/ · CC0 1.0 | 0.95–2.35 s (the first landing), 120–9000 Hz, -24 LUFS, fades 0.01/0.35 s | `f0ef515427c62c2fb6d80ba466f9ed5f4ff4cdcfe4e89b01312f67951cb12a1f` |
+| `fish-splash-3.mp3` · Fish Splashing Release 1.wav | paulprit | https://freesound.org/people/paulprit/sounds/507094/ · CC0 1.0 | 0.15–1.85 s, 120–9000 Hz, -24 LUFS, fades 0.01/0.3 s | `019b9fd64d205d0d3a88c1eb6dae84d8e22efb9a343d2d85036ec1337b1a83bf` |
+
+The boil is heard only while it is drawn ([wildlife §9.8](../wildlife.md#98-the-tuna-boil)). The gulls over it are the `gull-*.mp3` calls above.
 
 `StormAtSea.mp3` is described by its uploader as "a combination of wind and water sounds to simulate a storm at sea"; we rely on the uploader's CC0 dedication for its components.
 
@@ -79,9 +92,13 @@ All in `frontend/apps/ocean-lab/public/assets/audio/`. Integrated loudness and d
 | `thunder-2.mp3` | thunder | Distant Thunder (richwise) | 230.4–246.7 s of the source; one distant rumble; normalised to -21 LUFS; fades 0.3/4 s; mono 64 kbps MP3 | 16.30 s | -21.2 LUFS |
 | `thunder-3.mp3` | thunder | Distant Thunder (richwise) | 317.4–337.6 s of the source; one distant rumble; normalised to -21 LUFS; fades 0.3/5 s; mono 64 kbps MP3 | 20.20 s | -21.3 LUFS |
 | `thunder-4.mp3` | thunder | Distant Thunder Clap_Gentle.wav (mikala_oidua) | 0.46–15.16 s of the source; distant clap and rumble; normalised to -21 LUFS; fades 0.2/4 s; mono 64 kbps MP3 | 14.70 s | -21.9 LUFS |
+| `boil.mp3` | boil | frantic splashing (adviseme333) | 15.2–25.8 s of the source; the heaviest stretch of hand-thrashed water, for the churn of a feeding shoal; rumble trimmed; normalised to -26 LUFS; 1.6 s seam cross-fade for looping; stereo 96 kbps MP3 | 9.00 s | -26.4 LUFS |
+| `fish-splash-1.mp3` | fish-splash | Fish Jumping Splash 1.wav (paulprit) | 0.15–2.35 s of the source; one fish leaping and falling back, band-limited; normalised to -24 LUFS; fades 0.01/0.4 s; mono 64 kbps MP3 | 2.20 s | -24.7 LUFS |
+| `fish-splash-2.mp3` | fish-splash | Fish Jumping Splash 2.wav (paulprit) | 0.95–2.35 s of the source; the first landing of a jumping fish, band-limited; normalised to -24 LUFS; fades 0.01/0.35 s; mono 64 kbps MP3 | 1.40 s | -25.1 LUFS |
+| `fish-splash-3.mp3` | fish-splash | Fish Splashing Release 1.wav (paulprit) | 0.15–1.85 s of the source; a fish thrashing at the surface, band-limited; normalised to -24 LUFS; fades 0.01/0.3 s; mono 64 kbps MP3 | 1.70 s | -24.4 LUFS |
 
 ## Procedural fallback
 
 | Asset | Path | Author / tool | Source | Licence | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Procedural sailing ambience (wind, sea wash, bow wash, surf, canvas, hull creaks) | `frontend/packages/audio/src/seaAudio.ts` | Generated at runtime by this project (Web Audio noise and oscillators) | Original code | Project code (licence not yet chosen) | Plays before the recordings decode and for any layer whose file fails to load. |
+| Procedural sailing ambience (wind, sea wash, bow wash, surf, canvas, hull creaks, tuna boil churn) | `frontend/packages/audio/src/seaAudio.ts` | Generated at runtime by this project (Web Audio noise and oscillators) | Original code | Project code (licence not yet chosen) | Plays before the recordings decode and for any layer whose file fails to load. |

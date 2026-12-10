@@ -3,6 +3,7 @@
  * mix can be unit-tested and tuned without a browser. All numbers are tuning defaults.
  */
 import { clamp, type SeaStateId } from '@aos/contracts';
+import { boilLoudness, boilNearness } from './boil';
 
 export interface SoundConditions {
   /** Apparent wind felt on deck, m/s. */
@@ -18,6 +19,14 @@ export interface SoundConditions {
   readonly closeness: number;
   /** 0..1 thunderstorm strength; defaults to 1 in the storm sea state and 0 otherwise. */
   readonly stormIntensity?: number;
+  /**
+   * The nearest tuna boil that is drawn now (`hearBoils`): metres to the edge of its churned water
+   * and its strength, 0–1. Left out, or a strength of 0, when no boil is drawn: nothing is heard.
+   */
+  readonly boilDistanceM?: number;
+  readonly boilStrength?: number;
+  /** Under reduced motion no fish leaps: the boil is only the water the shoal stirs, and quieter. */
+  readonly reducedMotion?: boolean;
 }
 
 export interface LayerLevels {
@@ -48,6 +57,11 @@ export interface LayerLevels {
   readonly gullGain: number;
   readonly thunderRate: number;
   readonly thunderGain: number;
+
+  /** The churning water of the nearest drawn tuna boil; 0 with none drawn or out of hearing. */
+  readonly boil: number;
+  /** Gain of one fish falling back in. The engine plays these when told to, not at a rate. */
+  readonly fishSplashGain: number;
 }
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -83,6 +97,8 @@ export function emptyLayerLevels(): LayerLevels {
     gullGain: 0,
     thunderRate: 0,
     thunderGain: 0,
+    boil: 0,
+    fishSplashGain: 0,
   };
 }
 
@@ -116,8 +132,16 @@ export function writeLayerLevels(c: SoundConditions, out: LayerLevels): LayerLev
   o.heavyCreakRate = 0.25 * smoothstep(0.5, 1, sea) * (0.5 + 0.5 * close);
   o.canvasFlapRate = o.canvas > 0.01 ? 0.05 + 0.6 * o.canvas : 0;
   o.canvasFlapGain = clamp(0.2 + 1.2 * o.canvas, 0, 1);
-  o.gullRate = shore < 0.05 ? 0 : 0.3 * shore ** 1.5 * (1 - 0.8 * storm);
-  o.gullGain = 0.25 + 0.5 * shore;
+  // A tuna boil: churned water from `BOIL_HEARD_FROM_M`, full close by; single splashes carry a
+  // little better than the churn; and the birds working it call as the ship comes up on them.
+  const boilStrength = clamp(c.boilStrength ?? 0, 0, 1);
+  const boilNear = boilStrength > 0 ? boilNearness(c.boilDistanceM ?? Infinity) : 0;
+  o.boil = 0.55 * boilLoudness(c.boilDistanceM ?? Infinity, boilStrength) * (c.reducedMotion ? 0.6 : 1);
+  o.fishSplashGain = c.reducedMotion ? 0 : boilStrength * boilNear ** 1.5;
+  const boilBirds = boilStrength * boilNear ** 1.5;
+
+  o.gullRate = ((shore < 0.05 ? 0 : 0.3 * shore ** 1.5) + 0.45 * boilBirds) * (1 - 0.8 * storm);
+  o.gullGain = 0.25 + 0.5 * Math.max(shore, boilBirds);
   o.thunderRate = storm / 35;
   o.thunderGain = 0.45 + 0.5 * storm;
   return o;

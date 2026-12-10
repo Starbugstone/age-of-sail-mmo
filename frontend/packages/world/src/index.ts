@@ -5,6 +5,7 @@ import { loadRegion } from './region';
 import { createScatter } from './scatter';
 import { distanceToLanding, harbourLayouts, harbourObstruction } from './harbourLayout';
 import { createHarbours } from './harbours';
+import { createLandLight } from './landLight';
 import { createTerrain } from './terrain';
 
 export interface WorldOptions {
@@ -23,6 +24,13 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     createHarbours(scene, layouts, base),
   ]);
   const terrain = createTerrain(scene, field, base, props.shade);
+  const light = createLandLight(scene, field, options.environment);
+  for (const material of [terrain.material, ...props.materials, ...harbours.materials]) light.attach(material);
+  function setSurfaceQuality(q: QualityPreset) {
+    terrain.surface.detail = q === 'high' ? 2 : q === 'medium' ? 1 : 0;
+    light.setQuality(q);
+  }
+  setSurfaceQuality(options.quality);
   const horizon = createHorizon(scene, field.region);
   const batches = [...terrain.lods, ...props.batches.flat()];
   const { chunkSize: size } = field.region;
@@ -59,7 +67,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       props.canopy.setSway(
         ctx.wind ?? options.environment?.environment.wind,
         ctx.timeSec,
-        quality === 'high' && !ctx.reducedMotion,
+        quality !== 'low' && !ctx.reducedMotion,
       );
       const selectionStep = size / 8;
       const col = Math.floor((ctx.focus.x - field.bounds.minX) / selectionStep);
@@ -93,6 +101,15 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       const margin = size * 0.71 + selectionStep * 1.5;
       const eyeWorldX = field.bounds.minX + (eyeX + 0.5) * selectionStep;
       const eyeWorldZ = field.bounds.minZ + (eyeZ + 0.5) * selectionStep;
+      const oliveView = {
+        x: camera.position.x,
+        z: camera.position.z,
+        east,
+        north,
+        sinHalf,
+        cosHalf,
+        margin: selectionStep + 8,
+      };
       cellX = col;
       cellZ = row;
       const focusX = (col + 0.5) * selectionStep + field.bounds.minX,
@@ -119,13 +136,15 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
         if (d2 > (8 * size) ** 2) continue;
         const lod = d2 < (size * 1.65 * detail) ** 2 ? 0 : d2 < (size * 4 * detail) ** 2 ? 1 : 2;
         terrain.lods[lod]!.add(west, 0, south);
-        if (d2 < (detail * 2050) ** 2) props.select(tile, focusX, focusZ, detail, lod);
+        if (d2 < (detail * 2050) ** 2) props.select(tile, focusX, focusZ, detail, lod, oliveView);
       }
+      terrain.shadeOlives(props.finishOlives());
       for (let i = 0; i < batches.length; i++) batches[i]!.apply();
     },
     setQuality(next) {
       if (next !== quality) {
         quality = next;
+        setSurfaceQuality(next);
         cellX = NaN;
       }
     },
@@ -133,6 +152,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       harbours.dispose();
       props.dispose();
       terrain.dispose();
+      light.dispose();
       horizon.dispose();
     },
   };

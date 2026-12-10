@@ -26,7 +26,7 @@ import {
   type Vec2,
   type WakeSource,
 } from '@aos/contracts';
-import { createSeaAudio, type AudioBus, type SoundConditions } from '@aos/audio';
+import { createSeaAudio, createSplashGate, type AudioBus, type SoundConditions } from '@aos/audio';
 import { createAnchorSpray, createBuoyancy, createEnvironment, createOcean } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
@@ -64,7 +64,8 @@ import {
   MAX_ROUTE_STOPS,
   ROUTE_DEPTH_NOTICE,
   ROUTE_LIMIT_NOTICE,
-  advanceRoute,
+  activateDestination,
+  arriveAtDestination,
   pauseRoute,
   removeRouteStop,
   resumeRoute,
@@ -336,11 +337,12 @@ export async function startLab(
   const updateRouteWarnings = (): void => {
     state.ship.routeWarningLegs = route ? routeWarningLegs(route, hull.beamM / 2, navigable) : [];
   };
-  const changeRoute = (next: VoyageRoute | null): void => {
+  const changeRoute = (next: VoyageRoute | null, activate = false): void => {
     const target = destination();
     route = next;
     waypoint = null;
     if (target !== destination()) resetPlanner();
+    if (activate && next && !next.paused) applySailPlan(activateDestination(helm.sails, sim.authoritative()));
     updateRouteWarnings();
     publishNavigation();
     showWaypointNotice('');
@@ -415,6 +417,11 @@ export async function startLab(
     () => suspendNavigation('Manual helm'),
   );
   if (params.sails) helm.sails = params.sails;
+
+  function applySailPlan(sails: SailPlan): void {
+    helm.sails = sails;
+    state.ship.sails = sails;
+  }
 
   const stats = new FrameStats();
   let lastFrame = performance.now();
@@ -502,19 +509,20 @@ export async function startLab(
         const previousTack = autopilotInfo?.tack ?? 0;
         autopilotInfo = null;
         const target = destination();
-        if (target && !route?.paused && !rudder && rudderOverride === null) {
+        if (target && !route?.paused && !before.anchor && !before.mooredAt && !rudder && rudderOverride === null) {
           const cmd = planner.steer({ ...before, sails: helm.sails }, target, cond, tickTime);
           if (cmd.arrived) {
-            if (route) {
-              route = advanceRoute(route);
-              if (!route) updateRouteWarnings();
-            }
+            const arrival = arriveAtDestination(route, helm.sails);
+            route = arrival.route;
             waypoint = null;
+            if (!route) updateRouteWarnings();
+            applySailPlan(arrival.sails);
             resetPlanner();
             publishNavigation();
+            showWaypointNotice(arrival.notice);
           } else if (cmd.unreachable) {
             suspendNavigation('Waypoint unreachable');
-            helm.sails = 'furled';
+            applySailPlan('furled');
             if (!route) showWaypointNotice('Waypoint unreachable. Sails furled.');
           } else {
             rudder = cmd.rudder;
@@ -590,7 +598,11 @@ export async function startLab(
     sailFill: 0,
     shoreProximity: 0,
     closeness: 0,
+    boilDistanceM: Infinity,
+    boilStrength: 0,
+    reducedMotion: false,
   };
+  const splashGate = createSplashGate();
   const updateAudio = (motion: ShipMotionState): void => {
     const status = audio.status();
     state.audio.recordings = status.recordings;
@@ -604,6 +616,11 @@ export async function startLab(
     soundConditions.sailFill = motion.sailFill;
     soundConditions.shoreProximity = shoreProximity(motion.pos);
     soundConditions.closeness = 1 - rig.zoom;
+    // The boil is heard only while it is drawn: the level follows the slots the wildlife posed.
+    const boil = wildlife.hearBoil(motion.pos);
+    soundConditions.boilDistanceM = boil.distanceM;
+    soundConditions.boilStrength = boil.strength;
+    soundConditions.reducedMotion = state.reducedMotion;
     audio.update(soundConditions);
   };
 
@@ -714,6 +731,12 @@ export async function startLab(
     ocean.update(ctx, playerWake);
     world.update(ctx);
     wildlife.update(ctx);
+    // A splash for a drawn fish falling back in: the gate plays each fall once and spaces them out.
+    if (!state.sim.paused && audio.started) {
+      const boil = wildlife.hearBoil(motion.pos);
+      if (boil.strength > 0 && splashGate.offer(boil.entryId, boil.entryAgeSec, now / 1000))
+        audio.fishSplash(boil.entrySlash);
+    }
     scene.render();
     worldWaypoint.project(state.ui.hudVisible && !hasHudModal(state.ui));
 
@@ -789,6 +812,7 @@ export async function startLab(
       }
       route = null;
       waypoint = p;
+      if (p) applySailPlan(activateDestination(helm.sails, sim.authoritative()));
       resetPlanner();
       updateRouteWarnings();
       publishNavigation();
@@ -810,7 +834,7 @@ export async function startLab(
         const next = route
           ? { ...route, stops: [...route.stops, p] }
           : startRoute(current.pos, waypoint ? [waypoint, p] : [p]);
-        changeRoute(current.anchor ? pauseRoute(next, 'Anchor dropped') : next);
+        changeRoute(current.anchor ? pauseRoute(next, 'Anchor dropped') : next, last === null);
       }
     },
     setRoute(stops) {
@@ -823,7 +847,7 @@ export async function startLab(
       if (stops.some((stop, i) => !navigable(stop, routeCourse(stops[i - 1] ?? next.origin, stop)))) {
         throw new RangeError(ROUTE_DEPTH_NOTICE);
       }
-      changeRoute(current.anchor ? pauseRoute(next, 'Anchor dropped') : next);
+      changeRoute(current.anchor ? pauseRoute(next, 'Anchor dropped') : next, true);
     },
     route: routeSnapshot,
     moveRouteStop(index, pos) {
@@ -846,7 +870,7 @@ export async function startLab(
     resumeRoute() {
       if (!route?.paused || sim.authoritative().anchor || helm.rudder() || rudderOverride !== null) return;
       resetPlanner();
-      changeRoute(resumeRoute(route));
+      changeRoute(resumeRoute(route), true);
     },
     setLoad(f) {
       if (f === null) {
@@ -992,8 +1016,7 @@ export async function startLab(
     setSails(sails) {
       if (sim.authoritative().anchor || sim.authoritative().mooredAt) return;
       if (destination()) suspendNavigation('Manual helm');
-      helm.sails = sails;
-      state.ship.sails = sails;
+      applySailPlan(sails);
     },
     setHelmRudder(rudder) {
       if (rudder && destination()) suspendNavigation('Manual helm');
@@ -1084,6 +1107,7 @@ export async function startLab(
         },
         wake: ocean.wakeStats(timeSec, playerWake),
         wildlife: wildlife.inspect(),
+        audio: (updateAudio(sim.current()), audio.inspect()),
         traffic: traffic.inspect(),
         economy: trade.snapshot(),
       };

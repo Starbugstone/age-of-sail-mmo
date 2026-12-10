@@ -32,6 +32,7 @@ import {
   breakLift,
   createBoilBird,
   createFishBreak,
+  entryAgeSec,
   fishBreak,
 } from './boil';
 
@@ -140,6 +141,30 @@ describe('tuna boil: fish', () => {
     // Of twelve fish a handful are out at once: a boil, not a wall of fish.
     expect(showing / frames).toBeGreaterThan(2);
     expect(showing / frames).toBeLessThan(7);
+  });
+
+  it('times each fall back into the water once, for the splash that is heard', () => {
+    const fish = createFishBreak();
+    const falls = new Set<number>();
+    let last = -1;
+    for (let t = 0; t < 120; t += 0.02) {
+      fishBreak(SEED, 3, t, radius, false, fish);
+      const age = entryAgeSec(fish);
+      if (fish.kind === FISH_HIDDEN || fish.phase < BREAK_AIR) expect(age).toBe(-1);
+      else {
+        // Going under: the age counts up from the moment the fish stops being out.
+        expect(age).toBeCloseTo((fish.phase - BREAK_AIR) * 1.3, 9);
+        expect(age).toBeLessThan(0.33);
+        if (falls.has(fish.cycle)) expect(age).toBeGreaterThan(last);
+        falls.add(fish.cycle);
+        last = age;
+      }
+    }
+    // One fall for each break in two minutes of a fish that breaks every 2.4 to 4.8 s.
+    expect(falls.size).toBeGreaterThanOrEqual(24);
+    expect(falls.size).toBeLessThanOrEqual(51);
+    // Under reduced motion nothing leaps, so nothing falls.
+    for (let t = 0; t < 60; t += 0.05) expect(entryAgeSec(fishBreak(SEED, 3, t, radius, true, fish))).toBe(-1);
   });
 
   it('moves a breaking fish forward along its heading at a fish’s pace', () => {

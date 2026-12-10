@@ -18,12 +18,29 @@ paint(OUT / "harbour-paint.png")
 
 
 class Form:
-    def __init__(self, lod):
+    def __init__(self, lod, kind):
         self.lod = lod
+        self.foundation = kind in ("white-house", "ochre-house", "long-house", "warehouse", "watchtower", "chapel", "terrace")
+        self.grade = -2.1 if kind == "terrace" else -0.20
+        self.colours = []
         self.points, self.faces, self.uv = [], [], []
 
     def face(self, points, pigment, uv=None):
         n = len(points)
+        masonry = self.foundation and pigment in ("rubble", "ashlar", "lime", "ochre")
+        if masonry and uv is None and n == 4 and points[0][2] == points[1][2] and points[2][2] == points[3][2]:
+            lo, hi = points[0][2], points[3][2]
+            # Split at the ends of the contact wash so a tall plaster wall stays pale above the cellar.
+            cuts = [0] + [(z - lo) / (hi - lo) for z in (self.grade, self.grade + 2.1) if lo < z < hi] + [1]
+            if len(cuts) > 2:
+                for a, b in zip(cuts, cuts[1:]):
+                    v = [Vector(p) for p in points]
+                    band = [v[0].lerp(v[3], a), v[1].lerp(v[2], a), v[1].lerp(v[2], b), v[0].lerp(v[3], b)]
+                    self.face(band, pigment, [(0, a), (1, a), (1, b), (0, b)])
+                return
+        for p in points:
+            contact = max(0, min(1, (self.grade + 2.1 - p[2]) / 2.1)) if masonry else 0
+            self.colours.append((1 - .30 * contact, 1 - .32 * contact, 1 - .34 * contact, 1))
         i = len(self.points)
         self.points.extend(points)
         self.faces.append(tuple(range(i, i + n)))
@@ -110,6 +127,9 @@ class Form:
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata(self.points, [], self.faces)
         mesh.update()
+        colours = mesh.color_attributes.new(name="Contact", type="BYTE_COLOR", domain="POINT")
+        for i, tint in enumerate(self.colours):
+            colours.data[i].color = tint
         uv = mesh.uv_layers.new(name="Paint")
         for p in mesh.polygons:
             for j in p.loop_indices:
@@ -549,7 +569,7 @@ parts = {
 quay_plans = Path(__file__).resolve().parents[3] / "shared/data/world/harbour-quays.json"
 quays = json.loads(quay_plans.read_text())
 for spec in quays:
-    f = Form(0)
+    f = Form(0, "quay")
     quay(f, spec)
     f.save(f"{spec['id']}-quay-0")
 
@@ -568,13 +588,15 @@ for name, build in parts.items():
         )
         else 1
     ):
-        f = Form(lod)
+        f = Form(lod, name)
         build(f)
         f.save(f"{name}-{lod}")
 bpy.ops.export_scene.gltf(
     filepath=str(OUT / "harbour-kit.glb"),
     export_format="GLB",
     export_materials="NONE",
+    export_vertex_color="ACTIVE",
+    export_all_vertex_colors=True,
     export_animations=False,
     export_yup=True,
 )

@@ -29,6 +29,7 @@ import {
   boilRadiusM,
   boilStrength,
   createBoilBird,
+  entryAgeSec,
   createFishBreak,
   fishBreak,
 } from '../boil';
@@ -153,6 +154,9 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     fish: 0,
     birds: 0,
     plunging: 0,
+    entryAgeSec: Infinity,
+    entryId: 0,
+    entrySlash: false,
   }));
   let boilCount = 0;
   const fish = createFishBreak(),
@@ -179,6 +183,9 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     let shown = 0,
       flying = 0,
       plunging = 0;
+    let entryAge = Infinity,
+      entryId = 0,
+      entrySlash = false;
     const slots = Math.round(boilFish(g.event.count, budget) * strength);
     for (let i = 0; i < slots && animals < budget.animals && g.batch.count < g.batch.capacity; i++) {
       if (fishBreak(g.seed, i, utc, radius, reduced, fish).kind === FISH_HIDDEN) continue;
@@ -199,6 +206,13 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       data[o + 7] = fish.kind === FISH_LEAP ? leap : fish.kind === FISH_SLASH ? surface : swim;
       animals++;
       shown++;
+      // The drawn fish that fell back in most lately: its splash is what the boil is heard by.
+      const wet = entryAgeSec(fish);
+      if (wet >= 0 && wet < entryAge) {
+        entryAge = wet;
+        entryId = i * 1e7 + (fish.cycle % 1e7);
+        entrySlash = fish.kind === FISH_SLASH;
+      }
     }
     const wanted = boilBirds(g.event.count, budget);
     const birds = reduced ? Math.ceil(wanted / 2) : wanted;
@@ -242,6 +256,9 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       state.fish = shown;
       state.birds = flying;
       state.plunging = plunging;
+      state.entryAgeSec = entryAge;
+      state.entryId = entryId;
+      state.entrySlash = entrySlash;
       boilCount++;
     }
   }

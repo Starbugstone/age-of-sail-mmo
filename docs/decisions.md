@@ -22,6 +22,28 @@ The straight track and curved track share the shipyard waterline measurements. T
 
 The ocean lab keeps one opaque WebGL 2 water draw. A bounded, timestamped stern history feeds separate surface foam, hull contact, entrained bubbles and pressure-ridge channels. The latter turns reflected light along the widening wake on Medium and High. The same bathymetry used for shoaling sets the optical depth and surf line. High spends additional material work near a visible bed, breaking foam or rain. The hull, wildlife and navigation continue to sample the shared wave surface. No new network messages, persistent state or auxiliary render targets are involved. [Audit, preset costs and verification](ocean-lab.md#water-review-9-december-2026)
 
+## 2026-12-09 — Scrub, exposed beds and the golden-hour sky
+
+Recover olive-green scrub on the south-facing approaches and keep limestone exposed on steep faces. Retain broad pigment contrast offshore while fine rock relief fades with viewing distance. Keep the golden-hour zenith blue until the sun approaches the horizon. The solar glow and its opposite horizon can warm earlier. Both decisions preserve the established scene lights and the authoritative region. The existing water shader samples `horizon()` for far-sea haze. Accept the measured dusk warmth at sea to keep the horizon continuous. The coordinated sea and sky review will decide full dusk reflection parity through `AOS_SKY_AIR`.
+
+From the ship, spend the 30 detailed olive slots on the nearest qualifying crowns within 305 m on Medium and 340 m on High. The two ports and the back of the beach have authored grove centres within those sightlines.
+
+[Material calibration and measurements](provenance/world.md#third-review--scrub-bedding-and-the-golden-hour-sky)
+
+## 2026-12-09 — Preserve ship lighting on the island approach
+
+Restore the established solar and hemispheric light curves for the whole scene. Tune the limestone, scrub and wet sand in the terrain material. Land, ship and water use the existing scene fog. Direct ridge occlusion follows daylight and the blended clear-sky fraction. Put the available olive triangles into the nearest crowns and derive their ground contact from the visible instances. Medium and High animate foliage when motion is enabled.
+
+A coordinated sea and sky review will decide filmic tone mapping and grading. The scenery revision also defers cliff overhangs and rock kits, real directional shadows, emissive night windows, a new cumulus atlas and ground clutter.
+
+[Revised terrain, assets, lighting and costs](provenance/world.md#review-revision--limestone-grove-selection-and-atmospheric-light)
+
+## 2026-12-09 — Light and vegetation on the island approach
+
+Keep the coast on the shared heightfield. Cliff bedding, wet sand, canopy shade and haze can change the appearance of a face down to the waterline without moving its vertices or the harbour obstructions. Use the existing environment direction and fog colour for ridge shadows and aerial perspective. Keep the sky and sea on their shared celestial directions and cloud density. Medium adds material relief and clustered olives, High adds finer pigment and cloud-edge lighting, and Low skips the additional tree batches and ridge lookups. Defer cascaded shadow maps and displaced cliffs pending a hardware profile and a geometry envelope at the coast.
+
+[Ranked audit, source assets and rendering costs](provenance/world.md#island-material-and-lighting-review-december-2026)
+
 ## 2026-12-09 — Sweeps, anchoring room and mooring alongside
 
 The port playtest triggered the earlier decision to revisit sweeps. **Row (O)** puts out the sweeps and the same order ships them. The crew can row with any sail plan. They can pull a hull through the eye of the wind with canvas still set, then let the sails take over on a reach. The faster of the sail and sweep targets drives the hull. Empty-hull sweep defaults are 2.92 kn for the coaster, 2.33 kn for the brig and 1.85 kn for the trader. Load, shallow water, acceleration and voyage scale apply as usual. The crew can help turn from the first stroke. Dropping anchor or taking a berth ships the sweeps.
@@ -65,6 +87,17 @@ The Banco dei Tonni's feeding bout now shows on the water: churned foam, tuna le
 - **Procedural tuna first.** A 2 m bluefin built in TypeScript, as the other species were before their Blender models. Splash audio waits for a licensed recording.
 
 [Design](wildlife.md#98-the-tuna-boil)
+
+## 2026-12-09 — The tuna boil is heard, by the same gate as it is seen
+
+The maintainer asked for the splash sound the boil was waiting on. It has a churning loop, splashes for single fish and more frequent gulls.
+
+- **Heard only while drawn.** The sound reads the boil slots motion posed in the last frame, not the schedule. No boil drawn, no sound: the honest-cue rule holds for the ear as for the eye.
+- **Splashes follow the fish.** Each is the fall of a drawn fish, reported by motion and played through a gate that limits the rate. A random scheduler was rejected: it would splash with no fish in the air.
+- **Stand-in recordings.** No CC0 or CC BY recording of tuna feeding at sea was found. The churn is hand-thrashed water and the splashes are freshwater fish, all CC0, and the provenance says so.
+- **Levels are not yet judged by ear.** Range (750 m), curve and trims are tuning defaults chosen from loudness figures.
+
+[Design](wildlife.md#98-the-tuna-boil) · [Provenance](provenance/audio.md#tuna-boil)
 
 ## 2026-12-09 — Fishing grounds show their fish at all times
 

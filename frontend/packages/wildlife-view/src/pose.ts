@@ -91,6 +91,14 @@ export interface BoilState {
   /** Birds over or on the patch, and those of them in or on the water. */
   birds: number;
   plunging: number;
+  /**
+   * The drawn fish that last fell back into the water, for whoever plays its splash: seconds since
+   * it went in (`Infinity` when no drawn fish is going under now), a number that is different for
+   * every such fall, and whether it was a slash along the surface rather than a leap.
+   */
+  entryAgeSec: number;
+  entryId: number;
+  entrySlash: boolean;
 }
 
 export interface WildlifeMotion extends Pick<WildlifeSystem, 'update' | 'setEvents' | 'setQuality'> {

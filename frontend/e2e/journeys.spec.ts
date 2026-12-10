@@ -548,6 +548,8 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
   expect(Math.abs((await badge.boundingBox())!.x - anchor.x)).toBeGreaterThan(40);
   await expect(needle).toHaveAttribute('transform', rotation);
   await page.keyboard.press('Escape');
+  expect((await labState(page)).ship.waypoint).toBeNull();
+  await lab(page, 'nextFrames', 2);
   await expect(badge).toBeHidden();
   await expect(page.getByTestId('compass-waypoint')).toHaveCount(0);
 });
@@ -975,6 +977,15 @@ test('sound: every recording decodes, loads after the first gesture and is credi
   const dialog = page.getByTestId('sound-credits');
   await expect(dialog).toBeVisible();
   for (const s of SAILING_SOUNDS) await expect(dialog).toContainText(s.file);
+  // The tuna boil's churn and splashes are in the set, decoded above and credited to their recordists.
+  const boilFiles = ['boil.mp3', 'fish-splash-1.mp3', 'fish-splash-2.mp3', 'fish-splash-3.mp3'];
+  for (const file of boilFiles) {
+    expect(decoded.find((d) => d.file === file)?.duration, file).toBeGreaterThan(1);
+    await expect(dialog.locator('code', { hasText: file })).toHaveCount(1);
+  }
+  for (const recordist of ['adviseme333', 'paulprit']) await expect(dialog).toContainText(recordist);
+  for (const id of ['679403', '507092', '507091', '507094'])
+    await expect(dialog.locator(`a[href$="/sounds/${id}/"]`)).toHaveCount(1);
   const links = await dialog.locator('a[href^="https://freesound.org/"]').count();
   expect(links).toBe(new Set(SAILING_SOUNDS.map((s) => s.source)).size);
   const start = await lab(page, 'pose');

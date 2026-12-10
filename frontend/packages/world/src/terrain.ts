@@ -1,3 +1,5 @@
+import { ThinEngine } from '@babylonjs/core/Engines/thinEngine';
+import { oliveShade } from './groundShade';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -14,6 +16,7 @@ import type { ElevationField } from './field';
 import { patchGeometry } from './patch';
 
 class TerrainPigment extends MaterialPluginBase {
+  detail = 1;
   constructor(
     mat: StandardMaterial,
     private readonly field: ElevationField,
@@ -29,7 +32,14 @@ class TerrainPigment extends MaterialPluginBase {
     names.push('coastHeight', 'coastBiome', 'coastPigment', 'coastShade');
   }
   override getUniforms() {
-    return { ubo: [{ name: 'coastTransform', size: 4, type: 'vec4' }], vertex: 'uniform vec4 coastTransform;' };
+    return {
+      ubo: [
+        { name: 'coastTransform', size: 4, type: 'vec4' },
+        { name: 'coastDetail', size: 1, type: 'float' },
+      ],
+      vertex: 'uniform vec4 coastTransform;',
+      fragment: 'uniform float coastDetail;',
+    };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     const f = this.field;
@@ -40,6 +50,7 @@ class TerrainPigment extends MaterialPluginBase {
       1 / (f.width * f.spacing),
       1 / (f.height * f.spacing),
     );
+    buffer.updateFloat('coastDetail', this.detail);
     buffer.setTexture('coastHeight', this.heights);
     buffer.setTexture('coastBiome', this.biome);
     buffer.setTexture('coastShade', this.shade);
@@ -62,6 +73,17 @@ class TerrainPigment extends MaterialPluginBase {
     return {
       CUSTOM_FRAGMENT_DEFINITIONS:
         'uniform sampler2D coastPigment; uniform sampler2D coastBiome; uniform sampler2D coastShade; varying vec2 coastMapUV;',
+      CUSTOM_FRAGMENT_BEFORE_FOG: `
+        // A grazing film takes the colour of the sky and a tight highlight from the scene lights.
+        float grazing=1.-clamp(dot(viewDirectionW,normalW),0.,1.);
+        float film=wet*(.32+.68*sand);
+        #ifdef FOG
+        color.rgb+=film*(.04+.24*grazing*grazing*grazing)*vFogColor;
+        #endif
+        #ifdef SPECULARTERM
+        color.rgb+=film*specularBase*.23;
+        #endif
+      `,
       // Fully extinguished slopes would still cover the storm deck with opaque fog colour.
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
         #ifdef FOG
@@ -76,30 +98,59 @@ class TerrainPigment extends MaterialPluginBase {
         vec4 sheet=texture2D(coastBiome,coastMapUV);
         vec2 faceSlope=sheet.rg*2.0-1.0;
         vec3 n=normalize(vec3(faceSlope.x,sqrt(max(.002,1.0-dot(faceSlope,faceSlope))),faceSlope.y));
-        normalW=n;
-        vec3 ground=texture2D(coastPigment,p.xz/53.7).rgb;
-        vec3 broad=texture2D(coastPigment,p.xz/229.0+vec2(.31,.77)).rgb;
-        float bedX=texture2D(coastPigment,vec2(p.z*.73+p.x*.12,p.y+p.z*.09)/24.0).r;
-        float bedZ=texture2D(coastPigment,vec2(p.x*.81+p.z*.14,p.y+p.x*.09)/24.0).r;
-        float face=(abs(n.x)*bedX+abs(n.z)*bedZ)/max(.001,abs(n.x)+abs(n.z));
-        float stratum=mix(face,ground.r,smoothstep(.64,.98,n.y));
-        float earth=clamp(sheet.a*.57+broad.g*.29+ground.g*.26,0.0,1.0);
-        float turf=smoothstep(.72,.975,n.y+.35*(ground.g-.55)+.20*(broad.b-.5))*smoothstep(2.0,12.0,p.y);
-        float strike=p.y+p.x*.095-p.z*.14+2.7*(ground.g-.5)+4.2*(broad.g-.5);
-        float beds=smoothstep(.70,1.0,cos(strike*1.35+.60*sin(strike*.47)));
-        vec3 rock=mix(vec3(.425,.382,.326),vec3(.81,.727,.601),smoothstep(.13,.88,stratum));
-        rock*=1.0-(1.0-smoothstep(.74,.97,n.y))*(.04+.08*ground.b)*beds;
-        rock*=.80+.35*broad.g;
-        vec3 grass=mix(vec3(.64,.495,.28),vec3(.265,.292,.147),smoothstep(.36,.72,earth));
-        grass*=.72+.43*ground.b+.17*broad.r;
-        vec3 albedo=mix(rock,grass,turf*(.68+.32*smoothstep(.22,.62,earth)));
-        float beach=sheet.b*smoothstep(.82,.99,n.y)*(1.0-smoothstep(4.0,24.0,p.y));
-        albedo=mix(albedo,vec3(.855,.754,.564)*(.83+.25*ground.b),beach);
-        float dry=smoothstep(.45,3.8,p.y+.8*(ground.g-.5));
+        // A broad wash runs across tile boundaries. The shorter marks turn onto the cliff face.
+        vec3 broad=texture2D(coastPigment,p.xz/317.+vec2(.31,.77)).rgb;
+        vec4 ground=texture2D(coastPigment,p.xz/49.+.14*broad.gb);
+        float nearFace=1.-smoothstep(320.,1050.,distance(vEyePosition.xyz,p));
+        float bed=ground.r;
+        float relief=0.;
+        if(coastDetail>.5){
+          vec2 bedding=vec2(dot(p.xz,vec2(.11,-.16)),p.y);
+          vec2 drift=.14*broad.rg+.035*ground.gb;
+          vec4 bx=texture2D(coastPigment,vec2(p.z*.88,bedding.y+bedding.x)/33.+drift);
+          vec4 bz=texture2D(coastPigment,vec2(p.x*.91,bedding.y+bedding.x)/33.+drift);
+          vec2 pigment=mix(bx.ra,bz.ra,abs(n.z)/max(.001,abs(n.x)+abs(n.z)));
+          bed=mix(.56+.20*(broad.g-.5),pigment.x,.30+.70*nearFace);
+          relief=(2.*pigment.y-1.)*nearFace;
+        }
+        float steep=1.-smoothstep(.59,.93,n.y);
+        float strata=mix(ground.r,bed,.45+.55*steep);
+        float pockets=sheet.a+.34*(broad.g-.5)+.26*(ground.g-.5)-.16*steep;
+        float soil=smoothstep(.58,.88,n.y+.18*(ground.g-.5)+.12*(broad.b-.5));
+        float cover=soil*smoothstep(1.7,10.,p.y)*smoothstep(.14,.58,pockets);
+        vec3 limestone=mix(vec3(.33,.30,.25),vec3(.81,.75,.63),smoothstep(.16,.84,strata));
+        limestone*=mix(vec3(.82,.73,.61),vec3(1.),smoothstep(.20,.58,bed));
+        // Ochre mineral staining follows the broad deposits even after the fine beds recede.
+        limestone*=mix(vec3(1.,.88,.79),vec3(1.),smoothstep(.25,.78,broad.g));
+        limestone*=.89+.58*(broad.g-.5)+.28*(ground.g-.5);
+        float dry=clamp(.06-.18*n.z+.28*(broad.r-.5),0.,1.);
+        float leaf=sheet.a+.30*(broad.g-.5)+.24*(ground.g-.5)+.10*(ground.b-.5)-dry;
+        float lush=smoothstep(.12,.62,leaf);
+        vec3 herb=mix(vec3(.64,.515,.30),vec3(.42,.455,.28),smoothstep(0.,.55,lush));
+        herb=mix(herb,vec3(.265,.302,.154),smoothstep(.45,1.,lush));
+        herb*=.96+.20*(ground.b-.5)+.14*(broad.g-.5);
+        vec3 albedo=mix(limestone,herb,cover);
+        float sand=sheet.b*smoothstep(.77,.98,n.y)*(1.-smoothstep(4.,24.,p.y));
+        float shell=ground.b;
+        if(coastDetail>.5){
+          float grain=texture2D(coastPigment,vec2(p.x*.73+p.z*.68,p.z*.73-p.x*.68)/4.3).b;
+          shell=mix(shell,grain,max(step(1.5,coastDetail),nearFace*(1.-smoothstep(3.,5.,p.y))));
+        }
+        float wet=1.-smoothstep(.48,2.55,p.y+.77*(ground.g-.5)+.35*(broad.r-.5));
+        vec3 sandColor=mix(vec3(.69,.58,.42),vec3(.91,.83,.66),clamp(.48+.65*(ground.g-.5)+.82*(shell-.5),0.,1.));
+        albedo=mix(albedo,.983*sandColor,sand);
+        albedo*=mix(vec3(1.),mix(vec3(.39,.46,.47),vec3(.60,.61,.57),sand),wet);
         vec2 posts=vec2(textureSize(coastBiome,0));
         vec2 shadeUV=(coastMapUV*posts-.5)/(posts-1.);
-        albedo*=1.-.33*texture2D(coastShade,shadeUV).r;
-        baseColor.rgb=albedo*mix(vec3(.39,.425,.43),vec3(1.),mix(dry,1.,.51*beach));
+        albedo*=1.-.41*texture2D(coastShade,shadeUV).r;
+        baseColor.rgb=albedo;
+
+        // A prefiltered signed slope perturbs the local face along the projected bedding axis.
+        vec3 uphill=mix(vec3(0.,0.,1.),vec3(.11,1.,-.16),steep);
+        vec3 tangent=uphill-n*dot(uphill,n);
+        tangent*=inversesqrt(max(.00001,dot(tangent,tangent)));
+        float pitch=mix(2.*ground.a-1.,relief,steep)*(.21+.50*steep)*(1.-.18*cover)*(1.-.86*sand);
+        normalW=normalize(n-tangent*pitch*step(.5,coastDetail));
       `,
     };
   }
@@ -139,8 +190,9 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
     false,
     Texture.BILINEAR_SAMPLINGMODE,
   );
+  const contacts = oliveShade(f, canopy);
   const shade = RawTexture.CreateRTexture(
-    canopy,
+    contacts.pixels,
     f.width - 1,
     f.height - 1,
     scene,
@@ -153,7 +205,7 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
   const pigment = new Texture(base + 'earth.png', scene);
   const mat = new StandardMaterial('Limestone, maquis and sand', scene);
   mat.specularColor = Color3.Black();
-  new TerrainPigment(mat, f, heights, biome, shade, pigment);
+  const surface = new TerrainPigment(mat, f, heights, biome, shade, pigment);
   const lods = [1, 4, 8].map((stride) => {
     const mesh = new Mesh(`Rock shelf 1:${stride}`, scene);
     const { positions, indices } = patchGeometry(f.region.cellsPerChunk, stride, f.spacing);
@@ -169,6 +221,17 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
   });
   return {
     heights,
+    shadeOlives(trees: readonly { x: number; z: number; sx: number }[]) {
+      const patch = contacts.update(trees);
+      if (!patch) return;
+      const engine = scene.getEngine(),
+        texture = shade.getInternalTexture();
+      if (engine instanceof ThinEngine && texture) {
+        engine.updateTextureData(texture, patch.data, patch.x, patch.z, patch.w, patch.h);
+      } else shade.update(contacts.pixels);
+    },
+    surface,
+    material: mat,
     lods,
     dispose() {
       for (const b of lods) b.mesh.dispose();

@@ -2,14 +2,16 @@
 
 **Run:** `$S/run.sh journeys -g 'sound|audio'` (about 1–2 min).
 **Unit side:** `npm test` runs `apps/ocean-lab/src/audioAssets.test.ts` (files on disk = manifest, all
-credited in `docs/provenance/audio.md`, total < 4 MB) and `packages/audio/src/levels.test.ts` (mix).
+credited in `docs/provenance/audio.md`, total < 4 MB), `packages/audio/src/levels.test.ts` (mix) and
+`packages/audio/src/boil.test.ts` (which boil is heard, the splash gate). The tuna boil's own sound journey is in
+[wildlife](wildlife.md#tuna-boil-sound).
 
 | # | Action | Expected |
 | --- | --- | --- |
 | 1 | Open `/?diag=1&quality=low` | ready, no console error; diagnostics says sound "starts with your first click or key" |
 | 2 | In the page, fetch every file of `SAILING_SOUNDS` and decode it with an `OfflineAudioContext` | HTTP 200, decodes, peak 0.02–1, loops last `trim.duration − seamSec` ± 0.1 s, one-shots last more than 0.3 s |
 | 3 | Focus `diag-ambient`, press ArrowLeft (a real key gesture) | `__aosLab.audio.recordings` = `ready`, `loaded` = manifest length, ambient bus 0.95 |
-| 4 | Open Help and click Sound credits; press S and click the canvas behind it | dialog `sound-credits` lists every file name and one Freesound link per source (CC BY licence links go to creativecommons.org and are not counted); S and the click change neither sails nor waypoint; Close and Escape return focus to Sound credits in Help |
+| 4 | Open Help and click Sound credits; press S and click the canvas behind it | dialog `sound-credits` lists every file name and one Freesound link per source (CC BY licence links go to creativecommons.org and are not counted); `boil.mp3` and `fish-splash-1…3.mp3` each decoded (> 1 s) and listed once, with adviseme333, paulprit and a link to each of their four sound pages; S and the click change neither sails nor waypoint; Close and Escape return focus to Sound credits in Help |
 | 5 | `setAnchor(true)`, `setAnchor(false)`, `row(true)`, then `row(false)` | `anchor-run.mp3`, `anchor-splash.mp3`, `windlass.mp3` (looped, then stopped) and `oar-stroke.mp3` each play; the first oar stroke waits out the 5 s sweep run-out |
 
 **Output** (`-g audio`, `journeys-sea.spec.ts`): an init script wraps `AudioContext` and taps every

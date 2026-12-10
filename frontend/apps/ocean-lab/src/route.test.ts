@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { STOWED_SWEEPS } from '@aos/contracts';
 import {
   MAX_ROUTE_STOPS,
+  activateDestination,
+  arriveAtDestination,
   advanceRoute,
   pauseRoute,
   readRouteStops,
@@ -17,6 +20,39 @@ const stops = [
   { x: 300, z: 400 },
   { x: 600, z: 400 },
 ];
+
+describe('destination sail orders', () => {
+  it('sets only furled sails when free to sail', () => {
+    expect(activateDestination('furled', {})).toBe('reefed');
+    expect(activateDestination('furled', { rowing: STOWED_SWEEPS })).toBe('reefed');
+    expect(activateDestination('reefed', {})).toBe('reefed');
+    expect(activateDestination('full', {})).toBe('full');
+  });
+
+  it('leaves sails furled while anchored or moored', () => {
+    expect(activateDestination('furled', { anchor: { phase: 'weighing', point: origin, weighRemainingSec: 1 } })).toBe(
+      'furled',
+    );
+    expect(activateDestination('furled', { mooredAt: 'velastra' })).toBe('furled');
+  });
+
+  it('leaves sails furled during an active sweep order and permits sail once shipping is ordered', () => {
+    expect(activateDestination('furled', { rowing: { phase: 'running-out', deployment: 0 } })).toBe('furled');
+    expect(activateDestination('furled', { rowing: { phase: 'rowing', deployment: 1 } })).toBe('furled');
+    expect(activateDestination('furled', { rowing: { phase: 'shipping', deployment: 0.9 } })).toBe('reefed');
+  });
+
+  it('furls at a single or final stop and preserves the sail plan between stops', () => {
+    const first = startRoute(origin, stops);
+    const second = arriveAtDestination(first, 'full');
+    expect(second).toEqual({ route: advanceRoute(first), sails: 'full', notice: '' });
+    const third = arriveAtDestination(second.route, 'reefed');
+    expect(third).toEqual({ route: advanceRoute(second.route!), sails: 'reefed', notice: '' });
+    const finished = { route: null, sails: 'furled', notice: 'Arrived. Sails furled.' };
+    expect(arriveAtDestination(third.route, 'reefed')).toEqual(finished);
+    expect(arriveAtDestination(null, 'full')).toEqual(finished);
+  });
+});
 
 describe('voyage routes', () => {
   it('advances one stop at a time and finishes at the last stop', () => {
