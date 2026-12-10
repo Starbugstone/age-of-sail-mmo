@@ -101,6 +101,22 @@ export interface BoilState {
   entrySlash: boolean;
 }
 
+/**
+ * The ship's own gulls as motion drew them this frame, for whoever plays their calls: how many are
+ * within `COMPANY_GULLS_HEARD_M` of the camera, and the nearest of those. Birds that are not drawn
+ * (flown off, out of their hours or weather, cut by the animal cap) are not counted.
+ */
+export interface CompanyGulls {
+  count: number;
+  /** Metres from the camera to the nearest counted gull, and where it is; `Infinity` with none. */
+  nearestM: number;
+  x: number;
+  y: number;
+  z: number;
+}
+/** A drawn gull farther than this from the camera is not counted as heard, metres. Tuning default. */
+export const COMPANY_GULLS_HEARD_M = 400;
+
 export interface WildlifeMotion extends Pick<WildlifeSystem, 'update' | 'setEvents' | 'setQuality'> {
   readonly batches: readonly PoseBatch[];
   readonly samplesUsed: number;
@@ -109,4 +125,6 @@ export interface WildlifeMotion extends Pick<WildlifeSystem, 'update' | 'setEven
   readonly animals: number;
   /** Feeding shoals in sight this frame: a fixed set of slots, unused ones at strength 0. */
   readonly boils?: readonly Readonly<BoilState>[];
+  /** The ship's gulls drawn this frame near the camera: the same object every frame. */
+  readonly companyGulls?: Readonly<CompanyGulls>;
 }

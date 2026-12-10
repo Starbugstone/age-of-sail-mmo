@@ -9,7 +9,7 @@ import { BOIL_SLOTS } from './boil';
 import type { FishGround } from './groundFish';
 import { GroundFishView, type GroundFishState } from './groundFishView';
 import { createWildlifeMotion } from './motion';
-import type { BoilState, WildlifeMotion, WildlifeMotionOptions } from './pose';
+import type { BoilState, CompanyGulls, WildlifeMotion, WildlifeMotionOptions } from './pose';
 import { loadWildlifeAssets, type AssetLoading, type AssetSource } from './render/assetLoader';
 import { SampleBudget, hasNearBand } from './render/budget';
 import { createFixtureMotion } from './render/fixtures';
@@ -24,6 +24,8 @@ export {
   type PoseBatch,
   type PoseState,
   type BoilState,
+  COMPANY_GULLS_HEARD_M,
+  type CompanyGulls,
 } from './pose';
 export { BOIL_SLOTS } from './boil';
 export { GROUND_FISH, GROUND_FISH_RANGE_M, type FishGround, type GroundFishForm } from './groundFish';
@@ -119,6 +121,11 @@ export type WildlifeView = WildlifeSystem & {
    * objects every frame, for a per-frame reader (the boil's sound) that must not allocate.
    */
   readonly boils: readonly Readonly<BoilState>[];
+  /**
+   * The ship's own gulls drawn in the last frame within hearing of the camera, and the nearest of
+   * them: the same object every frame, for their calls. A count of 0 when none is drawn.
+   */
+  readonly companyGulls: Readonly<CompanyGulls>;
 };
 
 export function createWildlife(scene: Scene, options: WildlifeOptions): WildlifeView {
@@ -168,7 +175,11 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
     churned = any;
   };
   const noBoils: readonly Readonly<BoilState>[] = [];
+  const noGulls: Readonly<CompanyGulls> = { count: 0, nearestM: Infinity, x: 0, y: 0, z: 0 };
   return {
+    get companyGulls() {
+      return motion.companyGulls ?? noGulls;
+    },
     get boils() {
       return motion.boils ?? noBoils;
     },

@@ -58,6 +58,9 @@ describe('sound layer levels', () => {
         stormIntensity: 9,
         boilDistanceM: -50,
         boilStrength: 4,
+        gullCount: 900,
+        gullDistanceM: -3,
+        gullBearing: 40,
       },
       { ...base, apparentWindMs: -5, speedMs: -3, seaState: 'calm', sailFill: -1, shoreProximity: -1, closeness: -1 },
     ];
@@ -149,6 +152,82 @@ describe('one-shot rates', () => {
     expect(layerLevels({ ...base, apparentWindMs: 15 }).canvasFlapRate).toBeGreaterThan(
       layerLevels({ ...base, apparentWindMs: 5 }).canvasFlapRate,
     );
+  });
+});
+
+describe("the ship's own gulls", () => {
+  const followed = { ...base, gullCount: 6, gullDistanceM: 45, gullBearing: -0.6 };
+  /** Mean seconds between calls: the Poisson wait plus the engine's gap (2 s and half a 1.5 s call). */
+  const everySec = (rate: number): number => 1 / rate + 2.75;
+
+  it('call in open water while a company is drawn near the camera, every few seconds', () => {
+    const l = layerLevels(followed);
+    expect(l.gullRate).toBeGreaterThan(0);
+    expect(everySec(l.gullRate)).toBeGreaterThan(4);
+    expect(everySec(l.gullRate)).toBeLessThan(10);
+    // Half the company (reduced motion) still calls within the same band; a single bird more rarely.
+    expect(everySec(layerLevels({ ...followed, gullCount: 3 }).gullRate)).toBeLessThan(10);
+    expect(layerLevels({ ...followed, gullCount: 1 }).gullRate).toBeLessThan(l.gullRate / 2);
+    expect(layerLevels({ ...followed, gullCount: 40 }).gullRate).toBe(l.gullRate);
+  });
+
+  it('are silent when none is drawn, whatever range or bearing is left over', () => {
+    for (const c of [
+      base,
+      { ...base, gullCount: 0, gullDistanceM: 20, gullBearing: 1 },
+      { ...base, gullDistanceM: 20 },
+      { ...followed, gullDistanceM: Infinity },
+      { ...followed, gullDistanceM: 400 },
+      { ...followed, gullDistanceM: NaN },
+    ]) {
+      const l = layerLevels(c);
+      expect(l.gullRate).toBe(0);
+      expect(l.gullPan).toBe(0);
+    }
+  });
+
+  it('call less often and fainter from farther off', () => {
+    const close = layerLevels(followed);
+    const off = layerLevels({ ...followed, gullDistanceM: 250 });
+    expect(off.gullRate).toBeGreaterThan(0);
+    expect(off.gullRate).toBeLessThan(close.gullRate);
+    expect(off.gullGain).toBeLessThan(close.gullGain);
+    expect(layerLevels({ ...followed, gullDistanceM: 5 }).gullGain).toBe(close.gullGain);
+  });
+
+  it('are kept down by a storm', () => {
+    const storm = layerLevels({ ...followed, seaState: 'storm' });
+    expect(storm.gullRate).toBeLessThan(0.25 * layerLevels(followed).gullRate);
+    expect(layerLevels({ ...followed, stormIntensity: 0.5 }).gullRate).toBeLessThan(layerLevels(followed).gullRate);
+  });
+
+  it('are placed towards the nearest bird; shore and boil calls stay anywhere', () => {
+    const left = layerLevels(followed);
+    expect(left.gullPan).toBeLessThan(-0.4);
+    expect(left.gullPanSpread).toBeLessThan(0.3);
+    expect(layerLevels({ ...followed, gullBearing: 0.6 }).gullPan).toBe(-left.gullPan);
+    expect(Math.abs(layerLevels({ ...followed, gullBearing: -9 }).gullPan)).toBeLessThanOrEqual(0.85);
+    const shore = layerLevels({ ...base, shoreProximity: 0.6 });
+    expect(shore.gullPan).toBe(0);
+    expect(shore.gullPanSpread).toBe(0.85);
+    // Both at once: between the two.
+    const both = layerLevels({ ...followed, shoreProximity: 0.6 });
+    expect(both.gullPan).toBeLessThan(0);
+    expect(both.gullPan).toBeGreaterThan(left.gullPan);
+    expect(both.gullRate).toBeCloseTo(shore.gullRate + left.gullRate, 12);
+  });
+
+  it('leave the shore and boil calls as they were with no company', () => {
+    // The mix before the company was heard: 0.3 * shore^1.5 from the coast, 0.45 per boil bird.
+    for (const shore of [0, 0.04, 0.2, 0.4, 1]) {
+      const l = layerLevels({ ...base, shoreProximity: shore });
+      expect(l.gullRate).toBe(shore < 0.05 ? 0 : 0.3 * shore ** 1.5);
+      expect(l.gullGain).toBe(0.25 + 0.5 * shore);
+    }
+    const boil = layerLevels({ ...base, boilDistanceM: 30, boilStrength: 1 });
+    expect(boil.gullRate).toBe(0.45);
+    expect(boil.gullGain).toBe(0.75);
+    expect(layerLevels({ ...base, shoreProximity: 1, seaState: 'storm' }).gullRate).toBeCloseTo(0.06, 12);
   });
 });
 

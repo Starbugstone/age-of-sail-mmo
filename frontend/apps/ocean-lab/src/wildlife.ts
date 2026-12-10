@@ -1,7 +1,7 @@
 import type { WildlifeWeather } from '@aos/wildlife';
 import weatherDefaults from '@shared/data/ocean/weather.json';
 import type { Scene } from '@babylonjs/core/scene';
-import type { FishGround, WildlifeView } from '@aos/wildlife-view';
+import type { CompanyGulls, FishGround, WildlifeView } from '@aos/wildlife-view';
 import type {
   EnvironmentState,
   FishingGroundKind,
@@ -82,6 +82,7 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
     lastZ = Infinity;
   const heard = createBoilHeard();
   const noBoils: never[] = [];
+  const noGulls: Readonly<CompanyGulls> = { count: 0, nearestM: Infinity, x: 0, y: 0, z: 0 };
   const calendar = () => ({ season: params.season ?? ('summer' as const), dayPhase: scheduleModule.dayPhaseAt(hour) });
   const feedingBout = (centre: Vec2, radiusM: number, speciesIds: readonly string[], utc: number): boolean => {
     if (!schedule || !data || speciesIds.length === 0) return false;
@@ -129,6 +130,14 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
      */
     hearBoil(pos: Vec2): Readonly<BoilHeard> {
       return hearBoils(system?.boils ?? noBoils, pos.x, pos.z, heard);
+    },
+    /**
+     * The ship's own gulls drawn in the last frame within hearing of the camera, and the nearest of
+     * them; a count of 0 when none is drawn (wildlife off, night, a storm, beyond their waters).
+     * The same object every call.
+     */
+    hearGulls(): Readonly<CompanyGulls> {
+      return system?.companyGulls ?? noGulls;
     },
     setQuality(q: QualityPreset) {
       system?.setQuality(q);

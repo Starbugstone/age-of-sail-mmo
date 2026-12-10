@@ -276,7 +276,8 @@ SHOT=ground-fish VIEWPORT=1280x720 $S/lab-eval.sh "$Q&hour=12&sea=calm&quality=h
 The ship's own gulls (within 1 km of land) or shearwaters, and the flying fish at her bow
 (docs/wildlife.md §9.10). Each bird flies along its own heading; none is carried by the ship.
 
-**Automated:** `$S/unit.sh company motion`. No browser journey: `inspect()` does not list single birds.
+**Automated:** `$S/unit.sh company motion`. No browser journey for the flight: `inspect()` does not
+list single birds. Their calls have one: [sound](sound.md#the-ships-gulls).
 
 **By eye** (not proved by any check): that the gulls look like gulls working a wake. Two stepped clips:
 

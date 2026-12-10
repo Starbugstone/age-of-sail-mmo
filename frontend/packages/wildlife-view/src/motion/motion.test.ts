@@ -292,6 +292,59 @@ describe('wildlife motion', () => {
   });
 });
 
+describe("the ship's own gulls, as their calls hear them", () => {
+  const view = (t: number, x: number, z: number, reducedMotion = false) =>
+    ({ timeSec: t, dtSec: 1 / 60, reducedMotion, camera: { globalPosition: { x, y: 12, z } } }) as FrameContext;
+  /** Land 500 m to the east: inside the gulls' kilometre, outside the ring the surf is heard in. */
+  const coast = (x: number) => (x > 480 ? 3 : -40);
+
+  it('counts the drawn gulls within hearing of the camera and gives the nearest', () => {
+    const l = lab('high', 0, coast);
+    l.motion.setEvents([], summer, 0);
+    l.motion.update(view(0, 0, -40));
+    const gulls = l.motion.companyGulls!;
+    const drawn = l.draw('yellow-legged-gull');
+    expect(drawn.count).toBe(6);
+    expect(gulls.count).toBe(6);
+    let nearest = Infinity;
+    for (let i = 0; i < drawn.count; i++) {
+      const o = i * POSE_STRIDE;
+      nearest = Math.min(nearest, Math.hypot(drawn.data[o]!, drawn.data[o + 1]! - 12, drawn.data[o + 2]! + 40));
+    }
+    expect(gulls.nearestM).toBeCloseTo(nearest, 3);
+    expect(Math.hypot(gulls.x, gulls.y - 12, gulls.z + 40)).toBeCloseTo(nearest, 3);
+    // The same object every frame; a camera out of hearing counts none, though the birds are drawn.
+    l.motion.update(view(0.1, 0, -900));
+    expect(l.motion.companyGulls).toBe(gulls);
+    expect(l.draw('yellow-legged-gull').count).toBe(6);
+    expect(gulls.count).toBe(0);
+    expect(gulls.nearestM).toBe(Infinity);
+    // Reduced motion draws half the company, and half is counted.
+    l.motion.update(view(0.2, 0, -40, true));
+    expect(gulls.count).toBe(l.draw('yellow-legged-gull').count);
+    expect(gulls.count).toBeGreaterThan(0);
+    expect(gulls.count).toBeLessThanOrEqual(3);
+  });
+
+  it('counts none where no gull is drawn: far from land, at night, in a storm', () => {
+    const open = lab('high');
+    open.motion.setEvents([], summer, 0);
+    open.motion.update(view(0, 0, -40));
+    expect(open.draw('scopolis-shearwater').count).toBeGreaterThan(0);
+    expect(open.motion.companyGulls).toMatchObject({ count: 0, nearestM: Infinity });
+    for (const conditions of [
+      { ...summer, dayPhase: 'night' as const },
+      { ...summer, seaState: 'storm' as const },
+    ]) {
+      const l = lab('high', 0, coast);
+      l.motion.setEvents([], conditions, 0);
+      l.motion.update(view(0, 0, -40));
+      expect(l.draw('yellow-legged-gull').count).toBe(0);
+      expect(l.motion.companyGulls).toMatchObject({ count: 0, nearestM: Infinity });
+    }
+  });
+});
+
 describe('tuna boil motion', () => {
   const LEAP = POSE_STATES.indexOf('leap'),
     SURFACE = POSE_STATES.indexOf('surface'),

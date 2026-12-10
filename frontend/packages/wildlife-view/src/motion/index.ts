@@ -38,6 +38,8 @@ import {
   POSE_STRIDE,
   REST_SURFACE,
   type BoilState,
+  COMPANY_GULLS_HEARD_M,
+  type CompanyGulls,
   type RestSurface,
   createPoseBatch,
   type PoseBatch,
@@ -145,6 +147,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     burstZ = 0,
     burstHeading = 0;
   let nearbyCoast = false;
+  const companyGulls: CompanyGulls = { count: 0, nearestM: Infinity, x: 0, y: 0, z: 0 };
   const boils: BoilState[] = Array.from({ length: BOIL_SLOTS }, () => ({
     x: 0,
     y: 0,
@@ -337,9 +340,24 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       g.batch.restSurface[slot] = REST_SURFACE.none;
       const o = slot * POSE_STRIDE,
         data = g.batch.data;
+      const y = Math.max(world.elevationAt(x, z), sample(x, z, t)) + company.heightM(i);
       data[o] = x;
-      data[o + 1] = Math.max(world.elevationAt(x, z), sample(x, z, t)) + company.heightM(i);
+      data[o + 1] = y;
       data[o + 2] = z;
+      if (g === gull) {
+        // What the sound hears of the company: only birds that are drawn, by their range from the camera.
+        const eye = ctx.camera.globalPosition;
+        const range = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+        if (range < COMPANY_GULLS_HEARD_M) {
+          companyGulls.count++;
+          if (range < companyGulls.nearestM) {
+            companyGulls.nearestM = range;
+            companyGulls.x = x;
+            companyGulls.y = y;
+            companyGulls.z = z;
+          }
+        }
+      }
       data[o + 3] = company.headingRad(i);
       data[o + 4] = company.pitch(i);
       data[o + 5] = ctx.reducedMotion ? 0 : company.roll(i);
@@ -538,6 +556,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
   return {
     batches,
     boils,
+    companyGulls,
     setEvents,
     setQuality(q: QualityPreset) {
       budget = WILDLIFE_BUDGETS[q];
@@ -554,6 +573,8 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       for (let i = 0; i < batches.length; i++) batches[i]!.count = 0;
       for (let i = 0; i < boilCount; i++) boils[i]!.strength = 0;
       boilCount = 0;
+      companyGulls.count = 0;
+      companyGulls.nearestM = Infinity;
       const ship = options.ship();
       for (let i = 0; i < groups.length && animals < budget.animals; i++) draw(groups[i]!, ctx, ship, utc);
       // Both companies fly every frame, so the one whose waters these are not flies off and the other

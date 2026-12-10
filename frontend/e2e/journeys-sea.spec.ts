@@ -392,6 +392,81 @@ test('audio: the first gesture starts sound; mute and both buses reach the outpu
   test.info().annotations.push({ type: 'rms', description: `audible ${audible.toFixed(4)}` });
 });
 
+// Recipe: journeys/sound.md#the-ships-gulls. The gulls in company call while they are drawn, with
+// no shore and no boil in hearing: `inspect().audio` gives the rate and counts the calls played.
+test("sound: the ship's own gulls call in open water while they are drawn, and not at night", async ({ page }) => {
+  const sound = async () => (await inspect(page)).audio;
+  const settle = async () => {
+    await lab(page, 'step', 0.5);
+    await lab(page, 'nextFrames', 2);
+  };
+  // 600 m off the coast: inside the gulls' kilometre, far outside the 250 m ring the shore is heard in.
+  await openLab(page, {
+    paused: 1,
+    diag: 1,
+    quality: 'medium',
+    season: 'summer',
+    hour: 12,
+    sea: 'breeze',
+    t: 100,
+    x: 1060,
+    z: -420,
+    heading: 180,
+    sails: 'full',
+    windFrom: 20,
+    windKn: 8.5,
+    zoom: 0.22,
+  });
+  expect((await sound()).gullRate, 'no sound before a gesture').toBe(0);
+  await page.getByTestId('diag-ambient').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(async () => (await labState(page)).audio.recordings, { timeout: 30_000 }).toBe('ready');
+  await expect.poll(async () => (await sound()).running, { timeout: 15_000 }).toBe(true);
+
+  // Six gulls in company, no boil: a call about every six seconds (0.3 a second before the 2.7 s gap).
+  await settle();
+  const noon = await sound();
+  expect(noon.gullRecordings).toBe(5);
+  expect(noon.boil.level).toBe(0);
+  expect(noon.gullRate).toBeGreaterThan(0.12);
+  expect(noon.gullRate).toBeLessThan(0.4);
+
+  // Night: the gulls are not drawn, so none calls. That also shows the shore adds nothing here.
+  await lab(page, 'setEnvironment', { hour: 1 });
+  await settle();
+  expect((await sound()).gullRate).toBe(0);
+  await lab(page, 'setEnvironment', { hour: 12 });
+  await settle();
+  expect((await sound()).gullRate).toBeCloseTo(noon.gullRate, 5);
+
+  // Under way with the clock running: calls are played, some and not a loop. She gathers way in
+  // stepped time first (half-second steps keep the birds' flight going), so the run starts at speed.
+  for (let i = 0; i < 20; i++) await lab(page, 'step', 0.5);
+  await lab(page, 'nextFrames', 2);
+  const before = await lab(page, 'pose');
+  expect(before.speedKn).toBeGreaterThan(3);
+  expect((await sound()).gullRate, 'the gulls work her wake').toBeGreaterThan(0.12);
+  const played = (await sound()).gullCalls;
+  const started = Date.now();
+  await lab(page, 'resume');
+  await expect.poll(async () => (await sound()).gullCalls, { timeout: 60_000 }).toBeGreaterThanOrEqual(played + 2);
+  await lab(page, 'pause');
+  const tookSec = (Date.now() - started) / 1000;
+  const calls = (await sound()).gullCalls - played;
+  const after = await lab(page, 'pose');
+  expect(before.z - after.z, 'she sailed south meanwhile').toBeGreaterThan(1);
+  expect(after.speedKn).toBeGreaterThan(3);
+  expect((await sound()).gullRate, 'the gulls are still with her').toBeGreaterThan(0.12);
+  // Never closer together than the 2 s gap plus half the shortest call (1.3 s).
+  expect(calls).toBeLessThanOrEqual(Math.ceil(tookSec / 2.6) + 1);
+  test.info().annotations.push({ type: 'gull calls', description: `${calls} in ${tookSec.toFixed(1)} s` });
+
+  // A storm clears the sky of gulls, and their calls with them.
+  await lab(page, 'setEnvironment', { sea: 'storm' });
+  await settle();
+  expect((await sound()).gullRate).toBe(0);
+});
+
 test('crew: work the sheets, take the capstan and rest under reduced motion', async ({ page }) => {
   await openLab(page, { paused: 1, quality: 'medium', zoom: 0, sea: 'calm', sails: 'furled', x: 0, z: -180 });
   expect((await inspect(page)).ship.crew).toMatchObject({ count: 8, lod: 'full' });

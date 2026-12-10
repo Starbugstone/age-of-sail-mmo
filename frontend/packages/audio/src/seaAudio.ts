@@ -60,6 +60,9 @@ export interface SeaAudioInspection {
   };
   /** Average gull calls per second now. */
   readonly gullRate: number;
+  /** Gull calls played since start(), and how many recordings of them have decoded. */
+  readonly gullCalls: number;
+  readonly gullRecordings: number;
 }
 
 type TackleSound = DeckSound | 'net-splash' | 'net-haul';
@@ -247,6 +250,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     'fish-splash': 0,
   };
   let splashes = 0;
+  let gullCalls = 0;
   const tackleBuffers = new Map<TackleSound, AudioBuffer>();
   const tackleVoices = new Map<TackleSound, { source: AudioBufferSourceNode; started: number }>();
   let synthCreakNext = 0;
@@ -306,7 +310,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
   };
 
   /** Plays one recording of `kind`, never the same one twice running, on a free pooled voice. */
-  const playShot = (kind: OneShotKind, gain: number): void => {
+  const playShot = (kind: OneShotKind, gain: number, panAt = 0, panSpread = ONE_SHOT[kind].pan): void => {
     const c = ctx;
     const list = shots[kind];
     if (!c || list.length === 0) return;
@@ -323,7 +327,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     src.buffer = buffer;
     src.playbackRate.value = rate;
     voice.gain.gain.setValueAtTime(gain * tune.trim * (1 - tune.jitter * Math.random()), now);
-    voice.pan.pan.setValueAtTime((Math.random() * 2 - 1) * tune.pan, now);
+    voice.pan.pan.setValueAtTime(clamp(panAt + (Math.random() * 2 - 1) * panSpread, -1, 1), now);
     src.connect(voice.gain);
     src.onended = () => src.disconnect();
     src.start(now);
@@ -372,11 +376,16 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       const rate = shotRate(kind);
       if (rate <= 0 || now < nextAllowed[kind]) continue;
       if (Math.random() >= 1 - Math.exp(-rate * TICK_SEC)) continue;
-      if (shots[kind].length > 0) playShot(kind, shotGain(kind));
-      else if (kind === 'creak' && now >= synthCreakNext) {
-        synthCreak();
-        synthCreakNext = now + 0.4;
-      }
+      if (shots[kind].length === 0) {
+        if (kind === 'creak' && now >= synthCreakNext) {
+          synthCreak();
+          synthCreakNext = now + 0.4;
+        }
+      } else if (kind === 'gull') {
+        const before = nextAllowed.gull;
+        playShot(kind, levels.gullGain, levels.gullPan, levels.gullPanSpread);
+        if (nextAllowed.gull !== before) gullCalls++;
+      } else playShot(kind, shotGain(kind));
     }
   };
 
@@ -614,6 +623,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
           splashRecordings: shots['fish-splash'].length,
         },
         gullRate: haveLevels ? levels.gullRate : 0,
+        gullCalls,
+        gullRecordings: shots.gull.length,
       };
     },
     setVolume(v) {

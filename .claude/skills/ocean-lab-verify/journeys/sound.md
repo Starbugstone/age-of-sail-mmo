@@ -1,8 +1,9 @@
 # Journey: sound recordings, gesture start, buses, mute, fallback and credits
 
-**Run:** `$S/run.sh journeys -g 'sound|audio'` (about 1–2 min).
+**Run:** `$S/run.sh journeys -g 'sound|audio'` (about 2–3 min; 5 tests, one of them the tuna boil's).
 **Unit side:** `npm test` runs `apps/ocean-lab/src/audioAssets.test.ts` (files on disk = manifest, all
-credited in `docs/provenance/audio.md`, total < 4 MB), `packages/audio/src/levels.test.ts` (mix) and
+credited in `docs/provenance/audio.md`, total < 4 MB), `packages/audio/src/levels.test.ts` (mix, and the gulls' calls: none with no gull drawn, shore and boil as before),
+`packages/wildlife-view/src/motion/motion.test.ts` (which of the ship's gulls are counted as heard) and
 `packages/audio/src/boil.test.ts` (which boil is heard, the splash gate). The tuna boil's own sound journey is in
 [wildlife](wildlife.md#tuna-boil-sound).
 
@@ -25,10 +26,30 @@ node the app connects to the speakers with an `AnalyserNode` (test-side; no app 
 | 4 | Click "Sound off", Escape closes Help | audible again |
 | 5 | `diag-ambient` and `diag-effects` to 0 (real input) | state 0/0; RMS < 0.0005; ambient back to 1 → audible |
 
+## The ship's gulls
+
+`-g "ship's own gulls"` (`journeys-sea.spec.ts`). The gulls in company call while they are drawn
+(docs/wildlife.md §9.10). `inspect().audio` gives `gullRate` (calls a second before the engine's gap
+between calls), `gullCalls` (played since the start) and `gullRecordings` (decoded).
+
+| # | Action | Expected |
+| --- | --- | --- |
+| 1 | Open `/?paused=1&diag=1&quality=medium&season=summer&hour=12&sea=breeze&t=100&x=1060&z=-420&heading=180&sails=full&windFrom=20&windKn=8.5&zoom=0.22` | `gullRate` 0: no sound before a gesture |
+| 2 | Focus `diag-ambient`, press ArrowLeft; `step(0.5)`, two frames | recordings `ready`, `running`; `gullRecordings` 5, `boil.level` 0, `gullRate` 0.12–0.4 (0.3 measured: six gulls within 60 m, 600 m off the coast, where the shore adds nothing) |
+| 3 | `setEnvironment({hour: 1})`, step, frames; then `{hour: 12}` | `gullRate` exactly 0 at night (no gull is drawn), back to step 2's value at noon |
+| 4 | Twenty `step(0.5)` to gather way (> 3 kn); `resume()`; wait for two more `gullCalls` (60 s at most); `pause()` | two calls played; she has sailed south at over 3 kn; `gullRate` still > 0.12; no more calls than one per 2.6 s |
+| 5 | `setEnvironment({sea: 'storm'})`, step, frames | `gullRate` 0 |
+
+Pitfalls: the gulls leave a kilometre from land (on this course after about 60 s of sailing, at
+`z` ≈ −1190) and the rate is then 0 by design: shearwaters take over and do not call. `gullRate` is
+refreshed by `inspect()` from the last drawn frame, so render a frame after a change. `setEnvironment`
+takes `hour` and `sea`, not the field names of `EnvironmentState`: an unknown key is ignored.
+
 Calibration: (2026-12-07) with `setMuted` no longer touching the master gain, step 3 failed (muted RMS 0.046). Passes on the real code.
 
 Chromium's headless audio runs without a device (the context reaches `running` and renders), so
-this proves loading, decoding, gesture start and the gain graph, not how the mix sounds.
+this proves loading, decoding, gesture start, the gain graph and that gull calls are scheduled and
+started, not how the mix sounds or where a call sits between the speakers.
 Listening checks (by a person): loop seams, relative levels across calm/breeze/rough/storm, gull and
 thunder frequency, creak and canvas variety, the anchor chain, windlass and oars. The nets reuse
 `anchor-splash` (cast) and `creak-2` (haul).
