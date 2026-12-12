@@ -1,0 +1,174 @@
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
+import { PointLight } from '@babylonjs/core/Lights/pointLight';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Scene } from '@babylonjs/core/scene';
+import type { EnvironmentState, QualityPreset, ShipVisual } from '@aos/contracts';
+import { createEnvironment } from '@aos/ocean';
+import { loadShip } from '@aos/ships';
+import { houses } from './artHouses';
+import { limewash, Masonry, portRandom } from './artMesh';
+import { quay } from './artQuay';
+import { harbourWater } from './artWater';
+
+function cameraObstacles(scene: Scene) {
+  const m = new Masonry();
+  for (const s of [-1, 1]) {
+    m.box(0, s * 8.6, 1.9, 8, 13.86, 3.8, 2.38);
+    m.box(0, s * 9.7, 3.3, 9.95, 11.67, 6.6, 5.98);
+    m.box(0, s * 2.7, 0.44, 11.38, 2, 0.88, 4.65);
+    m.box(0, s * 8.82, 3, 17.4, 10.6, 6, 6.4);
+    m.box(0, s * 19.5, 3, 5, 10, 6, 20);
+  }
+  m.box(0, -11, 2.85, 6.21, 5.9, 0.86, 1.42);
+  m.box(0, 4, 2.85, 6.21, 3.65, 0.86, 1.42);
+  m.box(0, 0, 3, 21.5, 7, 6, 6);
+  m.turn(0, 4.5, 0.75, [
+    [0, 1.4],
+    [0.65, 1.4],
+    [0.66, 0.47],
+    [2.25, 0.25],
+    [2.25, 0],
+  ]);
+  m.turn(0, -7.5, 0.5, [
+    [0, 1.12],
+    [0.59, 1.12],
+    [0.6, 0.24],
+    [3.3, 0.24],
+    [3.3, 0],
+  ]);
+  const mesh = m.mesh(scene, 'Velastra • old town');
+  mesh.isVisible = false;
+  mesh.isPickable = true;
+  return mesh;
+}
+
+/** All decorations are local to this scene. The berth, cargo and hull remain owned by the lab. */
+export function buildVelastra(
+  scene: Scene,
+  initial: EnvironmentState,
+  hullId: string,
+  damageFraction: () => number,
+  reducedMotion = false,
+  quality: QualityPreset = 'medium',
+) {
+  // Keep the hour and weather of arrival while the sailing clock is suspended.
+  const sky = createEnvironment(scene, { initial });
+  sky.setQuality(quality);
+  const light = sky.key;
+  const skylight = scene.getLightByName('skylight');
+  light.shadowFrustumSize = 47;
+  light.shadowMinZ = 1;
+  light.shadowMaxZ = 128;
+  light.direction.scaleToRef(-60, light.position);
+  light.position.z += 6;
+  const shadows = new ShadowGenerator(quality === 'high' ? 2048 : quality === 'medium' ? 1024 : 512, light);
+  shadows.usePercentageCloserFiltering = true;
+  shadows.filteringQuality =
+    quality === 'high'
+      ? ShadowGenerator.QUALITY_HIGH
+      : quality === 'medium'
+        ? ShadowGenerator.QUALITY_MEDIUM
+        : ShadowGenerator.QUALITY_LOW;
+  shadows.bias = quality === 'low' ? 0.0007 : 0.0003;
+  shadows.normalBias = 0.026;
+  shadows.setDarkness(0.12);
+  const texture = limewash(scene);
+  texture.anisotropicFilteringLevel = quality === 'low' ? 1 : 4;
+  const mat = new StandardMaterial('Velastra • painted stone and timber', scene);
+  mat.diffuseTexture = texture;
+  mat.specularColor = Color3.Black();
+  mat.ambientColor.set(0.64, 0.55, 0.42);
+  scene.ambientColor.set(0.14, 0.14, 0.16);
+  mat.backFaceCulling = false;
+  mat.twoSidedLighting = true;
+  const random = portRandom();
+  const town = new Masonry();
+  const glass = new Masonry();
+  houses(town, random, glass);
+  const lamps = glass.mesh(scene, 'Velastra • lanterns');
+  const flame = new StandardMaterial('Lamplight', scene);
+  flame.emissiveColor.set(sky.lampLevel, 0.65 * sky.lampLevel, 0.26 * sky.lampLevel);
+  lamps.material = flame;
+  if (sky.lampLevel > 0) {
+    for (const x of [-5.83, 5.52]) {
+      const pool = new PointLight('Quay lamp', new Vector3(x, 2.1, 5.99), scene);
+      pool.range = 8;
+      pool.intensity = sky.lampLevel * 1.15;
+      pool.diffuse.set(1, 0.58, 0.23);
+      pool.specular.set(0.45, 0.25, 0.12);
+    }
+  }
+  quay(town, random, quality === 'low' ? 0.28 : quality === 'medium' ? 0.66 : 1);
+  const buildings = town.mesh(scene, 'Velastra • waterfront');
+  buildings.material = mat;
+  buildings.receiveShadows = true;
+  shadows.addShadowCaster(buildings, false);
+
+  const collision = cameraObstacles(scene);
+  const water = harbourWater(scene, sky.directDaylight ?? (sky.isDark ? 0 : 1));
+
+  let ship: ShipVisual | undefined;
+  let disposed = false;
+  void loadShip(scene, { id: hullId, quality })
+    .then((loaded) => {
+      if (disposed || scene.isDisposed) loaded.dispose();
+      else ship = loaded;
+    })
+    .catch((error: unknown) => {
+      if (!disposed && !scene.isDisposed) console.warn('Could not display the vessel at the quay', error);
+    });
+
+  let timeSec = 0;
+  const focus = Vector3.Zero();
+  const tick = scene.onBeforeRenderObservable.add(() => {
+    const camera = scene.activeCamera;
+    if (!camera) return;
+    camera.maxZ = Math.max(camera.maxZ, 30000);
+    const dtSec = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
+    if (!reducedMotion) timeSec += dtSec;
+    const ctx = { dtSec, timeSec, camera, reducedMotion, focus };
+    sky.update(ctx);
+    light.intensity = Math.min(1.13, light.intensity);
+    if (skylight) skylight.intensity = Math.min(0.68, Math.max(0.43, skylight.intensity));
+    if (sky.isDark) scene.fogDensity = 0.018;
+    else scene.fogDensity = 0.012;
+    water.update(timeSec, camera.globalPosition);
+    if (!ship) return;
+    ship.applyPose({
+      pos: { x: 0, z: -10 - ship.spec.beamM / 2 },
+      headingRad: Math.PI / 2,
+      heaveM: -1.6 + 0.038 * Math.sin(timeSec * 1.35),
+      rollRad: 0.008 * Math.sin(timeSec),
+      pitchRad: 0,
+    });
+    ship.updateRig(ctx, {
+      damageFraction: damageFraction(),
+      apparentWindRelRad: 2.7,
+      apparentWindSpeedMs: 4,
+      sails: 'furled',
+      sailFill: 0,
+      speedMs: 0,
+      lightsOn: sky.isDark,
+    });
+  });
+  return {
+    shadows,
+    lampLevel: sky.lampLevel,
+    dispose() {
+      disposed = true;
+      tick.remove();
+      ship?.dispose();
+      water.dispose();
+      shadows.dispose();
+      collision.dispose();
+      buildings.dispose();
+      lamps.dispose();
+      flame.dispose();
+      mat.dispose();
+      texture.dispose();
+      sky.dispose();
+    },
+  };
+}

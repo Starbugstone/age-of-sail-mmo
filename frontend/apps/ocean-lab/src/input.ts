@@ -32,8 +32,8 @@ function acceptsShortcut(event: KeyboardEvent): boolean {
   return !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey && !isFormControl(event.target);
 }
 
-export function isMarketShortcut(event: KeyboardEvent): boolean {
-  return event.code === 'KeyB' && !event.repeat && acceptsShortcut(event);
+export function isTradeShortcut(event: KeyboardEvent, key: 'KeyB' | 'KeyI'): boolean {
+  return event.code === key && !event.repeat && acceptsShortcut(event);
 }
 
 export function adjacentSailPlan(sails: SailPlan, step: number): SailPlan {
@@ -52,7 +52,7 @@ export class HelmKeyboard {
     onAction: (action: Action) => void,
     private readonly acceptsHelm: () => boolean,
     setSails: (sails: SailPlan) => void,
-    onManual?: () => void,
+    onSteer?: () => void,
   ) {
     const { signal } = this.listeners;
     target.addEventListener(
@@ -71,11 +71,10 @@ export class HelmKeyboard {
         const step = SAIL_KEYS.get(event.code);
         if (step !== undefined) {
           event.preventDefault();
-          onManual?.();
           if (!event.repeat) setSails(adjacentSailPlan(this.sails, step));
         } else if (STEERING_KEYS.has(event.code)) {
           event.preventDefault();
-          onManual?.();
+          onSteer?.();
           this.held.add(event.code);
         }
       },

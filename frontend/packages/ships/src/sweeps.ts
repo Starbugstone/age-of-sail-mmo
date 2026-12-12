@@ -8,8 +8,9 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { SolidParticleSystem } from '@babylonjs/core/Particles/solidParticleSystem';
 import voyage from '@shared/data/sailing/voyage.json';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { clamp, type ShipRowing, type WaveSampler } from '@aos/contracts';
+import { clamp, type QualityPreset, type ShipRowing, type WaveSampler } from '@aos/contracts';
 import type { DeckStation } from './crew';
+import { BladeTrail, createSweepWash } from './sweepWash';
 
 /** Mirror the port rail stations across the crowned deck. The existing watch changes stations. */
 export function sweepWatch(stations: readonly DeckStation[]) {
@@ -31,17 +32,29 @@ function sweepWood(mesh: Mesh, inboard: number, outboard: number) {
     indices: number[] = [],
     colors: number[] = [],
     normals: number[] = [];
-  // Distance from the lock, half-width, thickness and wood shade. Leather protects the shaft at the lock.
+  const ash = [0.83, 0.57, 0.3],
+    leather = [0.31, 0.16, 0.09],
+    brass = [0.92, 0.66, 0.3];
+  const blue = [0.12, 0.28, 0.4],
+    ivory = [0.98, 0.87, 0.63];
   const rings = [
-    [-inboard - 0.29, 0.054, 0.054, 1.15],
-    [-inboard + 0.21, 0.06, 0.06, 1.12],
-    [-0.16, 0.093, 0.093, 0.57],
-    [0.19, 0.093, 0.093, 0.57],
-    [0.2, 0.082, 0.082, 1],
-    [0.65 * outboard, 0.073, 0.073, 1],
-    [0.74 * outboard, 0.19, 0.055, 1.13],
-    [0.95 * outboard, 0.25, 0.045, 1.15],
-    [outboard, 0.21, 0.038, 0.93],
+    [-inboard - 0.29, 0.054, 0.054, ash],
+    [-inboard + 0.21, 0.06, 0.06, ash],
+    [-0.16, 0.11, 0.11, leather],
+    [0.19, 0.11, 0.11, leather],
+    [0.2, 0.12, 0.12, brass],
+    [0.31, 0.12, 0.12, brass],
+    [0.32, 0.095, 0.095, ash],
+    [0.62 * outboard, 0.082, 0.082, ash],
+    [0.73 * outboard, 0.2, 0.076, ash],
+    [0.85 * outboard, 0.28, 0.065, ash],
+    [0.86 * outboard, 0.283, 0.065, blue],
+    [0.9 * outboard, 0.29, 0.061, blue],
+    [0.905 * outboard, 0.29, 0.061, ivory],
+    [0.93 * outboard, 0.29, 0.06, ivory],
+    [0.935 * outboard, 0.29, 0.06, blue],
+    [0.98 * outboard, 0.28, 0.045, blue],
+    [outboard, 0.225, 0.038, leather],
   ] as const;
   for (const [i, ring] of rings.entries()) {
     const [x, w, h, shade] = ring;
@@ -50,8 +63,8 @@ function sweepWood(mesh: Mesh, inboard: number, outboard: number) {
         k = i * 8 + j,
         next = i * 8 + ((j + 1) % 8);
       positions.push(x, w * Math.cos(a), h * Math.sin(a));
-      const grain = shade * (j % 3 === 0 ? 0.9 : 1);
-      colors.push(0.65 * grain, 0.4 * grain, 0.19 * grain, 1);
+      const grain = j % 4 === 0 ? 0.69 : j % 2 === 0 ? 1 : 0.86;
+      colors.push(shade[0]! * grain, shade[1]! * grain, shade[2]! * grain, 1);
       if (i) indices.push(k - 8, k, next, k - 8, next, next - 8);
     }
   }
@@ -144,20 +157,38 @@ export function createSweeps(
       sweep,
       drops,
       grip,
+      trail: new BladeTrail(),
       wet: false,
       delay: (i * 0.037) % 0.13,
     };
   });
   const feather = new Quaternion();
+  const wash = createSweepWash(
+    scene,
+    waves,
+    stations.map((s) => s.trail),
+  );
+  const worldLock = new Vector3();
   let parked = false;
   let previousDeployment = 0;
   let firstCatchTime = -Infinity;
   return {
     grips,
-    update(rowing: ShipRowing, time: number, calm: boolean, visible = true) {
+    update(
+      rowing: ShipRowing,
+      time: number,
+      calm: boolean,
+      visible = true,
+      quality: QualityPreset = 'medium',
+      darkness = 0,
+    ) {
       mesh.setEnabled(visible);
+      material.emissiveColor.set(0.13 * darkness, 0.145 * darkness, 0.17 * darkness);
+      if (!visible) wash.clear();
       if (!visible || (parked && rowing.deployment === 0)) return;
       parked = rowing.deployment === 0;
+      const stirring = !calm && rowing.deployment > 0.45;
+      if (!stirring) wash.clear();
       if (previousDeployment <= voyage.firstSweepCatch && rowing.deployment > voyage.firstSweepCatch) {
         // A single jump to fully out can be a loaded or frame-stepped, already settled watch.
         firstCatchTime = rowing.deployment === 1 ? -Infinity : time;
@@ -176,7 +207,8 @@ export function createSweeps(
         const lower = ease(calm ? 0.5 : 0.54, voyage.firstSweepCatch, p);
         const stroke = ease(voyage.firstSweepCatch, 1, p);
         const phase = beat + ragged * (calm ? 9 : 23) * delay;
-        const swing = (calm ? 0.21 : 0.34) * Math.cos(phase) * stroke;
+        const drive = Math.sin(phase);
+        const swing = (calm ? 0.21 : 0.34) * Math.cos(phase + 0.16 * (1 - Math.cos(phase))) * stroke;
         const angle = (Math.PI / 2) * (1 - turn) + swing * turn;
         const dx = side * Math.cos(angle),
           dz = Math.sin(angle);
@@ -188,21 +220,39 @@ export function createSweeps(
         );
         let tilt = rackTilt * (1 - lift) + 0.04 * lift;
         if (lower > 0) {
-          const dip = (calm ? 0.3 : 0.47) * Math.sin(phase) * stroke;
+          const dip = (calm ? 0.3 : 0.47) * drive * (1.5 - 0.5 * drive * drive) * stroke;
+          let water = 0;
           let wetTilt = -0.45;
           for (let n = 0; n < 3; n++) {
             const span = outboard * Math.cos(wetTilt);
             tip.set(lock.x + dx * span, lock.y + outboard * Math.sin(wetTilt), lock.z + dz * span);
             Vector3.TransformCoordinatesToRef(tip, world, worldTip);
-            const water =
-              waves.heightAt?.(worldTip.x, worldTip.z, time) ?? waves.sample(worldTip.x, worldTip.z, time).height;
+            water = waves.heightAt?.(worldTip.x, worldTip.z, time) ?? waves.sample(worldTip.x, worldTip.z, time).height;
             wetTilt = Math.asin(clamp(Math.sin(wetTilt) + (water - dip - worldTip.y) / outboard, -0.92, 0.25));
           }
           tilt += (wetTilt - tilt) * lower;
+          if (stirring) {
+            Vector3.TransformCoordinatesToRef(lock, world, worldLock);
+            const depth = water - worldTip.y;
+            const immersion = clamp(depth / Math.max(0.5, worldLock.y - worldTip.y), 0, 0.23);
+            const force = stroke * ease(-0.09, 0.12, depth) * (0.66 + 0.34 * Math.abs(Math.cos(phase)));
+            station.trail.trace(
+              time,
+              worldTip.x + (worldLock.x - worldTip.x) * immersion,
+              water,
+              worldTip.z + (worldLock.z - worldTip.z) * immersion,
+              force,
+            );
+          }
         }
         const rotation = sweep.rotationQuaternion!;
         Quaternion.RotationYawPitchRollToRef(-Math.atan2(dz, dx), 0, tilt, rotation);
-        Quaternion.RotationAxisToRef(Vector3.RightReadOnly, (Math.PI / 2) * (1 - lower), feather);
+        const recovery = ease(0.04, 0.72, -drive) * stroke;
+        Quaternion.RotationAxisToRef(
+          Vector3.RightReadOnly,
+          (Math.PI / 2) * (1 - lower) + recovery * (calm ? 0.65 : 1.39),
+          feather,
+        );
         rotation.multiplyInPlace(feather);
         grip.attendance = ease(0, 0.31, p);
         grip.x = lock.x - dx * inboard * Math.cos(tilt);
@@ -224,9 +274,11 @@ export function createSweeps(
           );
         }
       }
+      if (stirring) wash.update(time, quality, darkness);
       batch.setParticles();
     },
     dispose() {
+      wash.dispose();
       batch.dispose();
       material.dispose();
     },

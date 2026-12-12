@@ -1,6 +1,8 @@
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import type { ShipVisualSpec } from '@aos/contracts';
+import { hullDamage, loftScale } from './hullDamage';
 
 // The glTF export flips V. See paint.py and the two-texel margins in shipyard.py.
 export const linenEndV = 0.5;
@@ -72,16 +74,23 @@ const canvas = `
     float sheen=smoothstep(.63,1.43,wash)*wet*(1.-abs(normalW.y));
     surfaceAlbedo+=vec3(.019,.066,.071)*sheen;
   }
+#if NUM_BONE_INFLUENCERS == 0
+  if (battleWear > 0. && vLoft.y < 6.5)
+    surfaceAlbedo = batteredTimber(surfaceAlbedo, battleWear);
+#endif
 #endif`;
 
 export class CanvasMaterial extends MaterialPluginBase {
   constructor(
     material: PBRMaterial,
+    spec: ShipVisualSpec,
     private readonly redOchre = false,
   ) {
     super(material, 'Sailcloth', 181, {}, true, true);
+    this.scale = loftScale(spec);
   }
 
+  private readonly scale;
   damage = 0;
   luffSin = 0;
   luffCos = 0;
@@ -89,20 +98,28 @@ export class CanvasMaterial extends MaterialPluginBase {
   override getUniforms() {
     return {
       ubo: [
+        { name: 'loftScale', size: 3, type: 'vec3' },
         { name: 'battleWear', size: 1, type: 'float' },
         { name: 'clothMotion', size: 3, type: 'vec3' },
       ],
+      vertex: 'uniform vec3 loftScale;',
       fragment: 'uniform float battleWear; uniform vec3 clothMotion;',
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
+    buffer.updateFloat3('loftScale', this.scale.x, this.scale.y, this.scale.z);
     buffer.updateFloat('battleWear', this.damage);
     buffer.updateFloat3('clothMotion', this.luffSin, this.luffCos, this.time);
   }
 
   override getCustomCode(stage: string): Record<string, string> {
-    if (stage !== 'fragment') return {};
+    if (stage === 'vertex')
+      return {
+        CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 vLoft;',
+        CUSTOM_VERTEX_MAIN_BEGIN: 'vLoft = position * loftScale;',
+      };
     return {
+      CUSTOM_FRAGMENT_DEFINITIONS: hullDamage,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: this.redOchre
         ? canvas +
           `

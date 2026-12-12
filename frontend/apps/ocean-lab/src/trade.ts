@@ -11,6 +11,7 @@ import {
   loadLabTradeData,
   type FishingCalendar,
   type KeyValueStorage,
+  type MerchantReading,
   type TradeLabData,
 } from '@aos/trade-lab';
 
@@ -40,6 +41,7 @@ export interface LabTradeOptions {
   timeSec: () => number;
   capacityKg: number | (() => number);
   checkpoint?: () => unknown;
+  merchants?: () => readonly MerchantReading[];
   calendar: () => FishingCalendar;
   feedingBout: (centre: Vec2, radiusM: number, speciesIds: readonly string[], utc: number) => boolean;
 }
@@ -64,6 +66,7 @@ export function createLabTrade(options: LabTradeOptions, data: TradeLabData = lo
       simTimeSec: options.timeSec,
       capacityKg: () => (typeof options.capacityKg === 'number' ? options.capacityKg : options.capacityKg()),
       checkpoint: options.checkpoint,
+      merchants: options.merchants,
       calendar: options.calendar,
       feedingBout: (g) => options.feedingBout(g.centre, g.radiusM, g.cueSpeciesIds, options.timeSec()),
     },

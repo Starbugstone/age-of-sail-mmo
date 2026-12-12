@@ -242,6 +242,35 @@ test('the first playable frame has water and a breeze sheds spray from both the 
   await expect(canvas).not.toHaveAttribute('data-crest');
 });
 
+test('far zoom keeps moving wave detail beyond the dense water grid', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openLab(page, {
+    paused: 1,
+    t: 100,
+    quality: 'medium',
+    zoom: 1,
+    heading: 250,
+    orbit: 78,
+    windFrom: 244,
+    windKn: 13,
+    sea: 'breeze',
+    hour: 15,
+    hud: 0,
+    wildlife: 'off',
+  });
+  // Two open-water strips on the same bearing, clear of the ship, land and traffic.
+  const strip = (y: number) => page.screenshot({ clip: { x: 240, y, width: 240, height: 36 } });
+  const far = await strip(205);
+  const near = await strip(320);
+  await lab(page, 'step', 1);
+  await lab(page, 'nextFrames', 2);
+  const outer = await imageDifference(page, far, await strip(205));
+  const inner = await imageDifference(page, near, await strip(320));
+  test.info().annotations.push({ type: 'wave motion', description: JSON.stringify({ outer, inner }) });
+  expect(inner).toBeGreaterThan(1);
+  expect(outer).toBeGreaterThan(inner * 0.3);
+});
+
 test('Medium water draws with one program through calm, storm, dusk and night', async ({ page }) => {
   // Observe every simulated frame even on the software WebGL runner.
   test.setTimeout(8 * 60_000);

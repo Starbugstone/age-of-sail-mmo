@@ -218,7 +218,9 @@ The pilot steers an active destination. The lab decides when to set sail. After 
 
 The player can mark a waypoint and NPC traders follow their own routes. Each active waypoint, including each leg of a planned route, starts a planner with its own tack, leg start time and clearance-check time. The pilot samples the hull polar every 0.1° at setup and uses the angle maximising upwind VMG, `P(θ) × cos(θ)`. That gives 56.3° for the brig. Outside that sailing cone it can steer directly. Within the cone it starts close-hauled on the current tack.
 
-On the opposite layline, the bearing to the waypoint reaches the other close-hauled angle. The pilot changes tack when it has held the leg for 60 / 4.3 seconds (about 14 s) and recovered 80% of its close-hauled deep-water speed for the current sail plan, load, sea and wind. At 900 / 4.3 seconds (about 209 s) it can change an upwind leg even below that speed. Speed changes leave the tack and its timer intact. The pilot uses the same bounded rudder and yaw dynamics as manual steering. The arrival radius is the bow length from the centre plus two seconds of straight-line ground speed, bounded to 35–75 m. The pilot yields the helm immediately to a manual sail or rudder command. A single waypoint clears. A planned route keeps its current stop until the captain resumes.
+On the opposite layline, the bearing to the waypoint reaches the other close-hauled angle. The pilot changes tack when it has held the leg for 60 / 4.3 seconds (about 14 s) and recovered 80% of its close-hauled deep-water speed for the current sail plan, load, sea and wind. At 900 / 4.3 seconds (about 209 s) it can change an upwind leg even below that speed. Speed changes leave the tack and its timer intact. The pilot uses the same bounded rudder and yaw dynamics as manual steering. The pilot rounds intermediate marks within the bow length plus two seconds of straight-line ground speed, bounded to 35–75 m. Steering manually clears every stop. Sail and rowing changes leave the route active. Under oars alone the pilot can steer directly into the wind.
+
+For a fixed final mark the pilot estimates coasting distance each tick from the [sailing model](../frontend/packages/sailing-model/src/model.ts). Integrating exponential decay gives `groundScale × τ × max(speed − 0.05, 0)` metres, where τ includes cargo inertia and the furled coast factor. The estimate adds half the remaining sweep catch time at the hull’s rowing speed for residual pull. When the remaining distance falls within that forecast, the pilot furls, ships the sweeps and steers toward the mark. If a turn or drag leaves the ship short, the pilot lines up the bow and uses the sweeps to finish. With sweeps stowed, within 5 m and at or below 0.05 m/s, the lab sets residual speed and yaw to zero without changing position. The pilot disengages and keeps the mark. The tolerances are lab defaults. [Arrival trials](../frontend/apps/ocean-lab/src/arrival.test.ts)
 
 Once per simulated second the planner forecasts the turn and run-out using the hull model. It samples footprint depth and squat at intervals of at most half a beam, reserves 0.25 m below the keel, and allows room for a loaded turn inside chart bounds. An unsafe course can force an early tack. When neither tested course is safe, the lab furls the player's sails and reports “Waypoint unreachable”. Loss of distance progress over two maximum dwells also ends the attempt. A planned route pauses with the unreachable reason and keeps the stop for editing or resuming. This local forecast can decline passages requiring a wider detour. Global coastal routing and port-approach validation remain proposed. [Planner](../frontend/apps/ocean-lab/src/autopilot.ts)
 
@@ -237,17 +239,17 @@ stateDiagram-v2
   Direct --> HazardHold: forecast unsafe, escape tack clear
   OnTack --> HazardHold: forecast unsafe, escape tack clear
   HazardHold --> OnTack: 14 s elapsed
-  Direct --> Arrived: inside arrival circle
-  OnTack --> Arrived: inside arrival circle
-  HazardHold --> Arrived: inside arrival circle
+  Direct --> Arrived: stopped at last mark
+  OnTack --> Arrived: stopped at last mark
+  HazardHold --> Arrived: stopped at last mark
   Direct --> Unreachable: unsafe endpoint, no progress, no escape
   OnTack --> Unreachable: unsafe endpoint, no progress, no escape
   HazardHold --> Unreachable: unsafe endpoint, no progress, no escape
   Arrived --> Manual
   Unreachable --> Manual: sails furled
-  Direct --> Manual: manual input
-  OnTack --> Manual: manual input
-  HazardHold --> Manual: manual input
+  Direct --> Manual: manual steering
+  OnTack --> Manual: manual steering
+  HazardHold --> Manual: manual steering
 ```
 
 </details>

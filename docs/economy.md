@@ -1,6 +1,6 @@
 # Persistent economy
 
-The shared market below is planned for M1. The [current lab](#lab-test-fixed-prices-and-fishing) uses fixed prices. M0B tests which decisions are interesting locally before committing to server rules.
+The shared market below is planned for M1. The [current lab](#lab-test-fixed-prices-and-fishing) uses fixed prices. Economy balancing starts with the backend. M0B uses those prices to reproduce gameplay scenarios.
 
 ## Market state
 
@@ -61,7 +61,15 @@ Both harbours share the [price and tuning data](../shared/data/economy/lab-shipy
 
 The starting brig carries 120 t. Outfits apply across owned ships. Switching back is free. The yard checks cargo mass before debiting and keeps the original hull if the local write fails. The future server must validate purchases, retain ownership and publish only visible cosmetics to nearby clients. Discard local progress when moving to online play.
 
-## Demo balance experiment
+## Personal entrepôt
+
+The [personal store](game-design.md#personal-entrepôt) belongs to the player across all ports and ships. The demo uses a disposable local inventory. Both grids pack partial stacks first. [Stack sizes](../shared/data/economy/commodities.json) are 32 for timber and wine and 64 for other goods. The hold grows to display all cargo within the hull’s mass limit. The entrepôt has [18 slots](../shared/data/economy/lab-trade.json). Only cargo aboard affects sailing. Depositing guide oil preserves its origin for a later withdrawal.
+
+In M1, derive the owner, active ship and current berth from the authenticated server state. Port identity determines access, while the same owner inventory supplies the contents at every berth.
+
+Apply the authoritative trade transaction rules to each transfer. Lock the owner, active ship and affected inventory rows in a consistent order, validate eligibility, quantity and available space, then commit both inventory changes, ledger entries and the idempotent receipt together. A transfer conserves item counts across the hold and store and leaves the wallet and market unchanged. Test concurrent withdrawals of the last item, an unauthorised request, an overfull hold and reconnect after a lost response. Retrying the same command must return its original result.
+
+## Backend balance trials
 
 At `32420ff`, the [price table](../shared/data/economy/lab-trade.json) and [unit masses](../shared/data/economy/commodities.json) permit the following circuit starting with 300 silver. This is arithmetic on the current definitions, separate from the [sailed oil and grain example](gameplay-demo.md#a-repeatable-trading-voyage).
 
@@ -72,11 +80,11 @@ At `32420ff`, the [price table](../shared/data/economy/lab-trade.json) and [unit
 | Buy 392 sacks of salt in Torre Grigia | 1.20 | 0.80 | 19.60 t |
 | Sell in Velastra | 2.10 | 824.00 | 0 |
 
-That earns 524 silver without casting nets. The largest load uses only 16.3% of the brig’s 120 t hold. The same opportunity repeats indefinitely. Test whether cargo weight, fishing and other goods actually affect the first few decisions before adjusting the physics.
+That earns 524 silver without casting nets. The largest load uses only 16.3% of the brig’s 120 t hold. The same opportunity repeats indefinitely. Keep the lab fixture stable. Use this example as a comparison when testing M1.
 
-1. Preserve a deterministic fixed-price scenario for regressions. Add a third settlement with distinct imports and exports. Compare wind, distance, travel time, cargo mass, profit per minute and hold utilisation on competing routes.
-2. Experiment with finite supply, bounded production and consumption, price impact and an occasional shortage. Use integer money, the local simulation clock and explicit data definitions. Test empty and full markets, repeated sales, time advancement and same-port reversals.
+1. Use three server-owned markets with distinct imports and exports. Compare wind, distance, travel time, cargo mass, profit per minute and hold utilisation on competing routes.
+2. Experiment with finite supply, bounded production and consumption, price impact and an occasional shortage. Use integer money, the UTC server clock and explicit data definitions. Test empty and full markets, repeated sales, time advancement and same-port reversals.
 3. Replace the [two-port comparison](../frontend/apps/ocean-lab/src/tradePresentation.ts) with named destinations and the age of each observed price. Show gross proceeds and net gain separately. A remote estimate can change before arrival.
 4. Track time to the first useful purchase, how often a player changes destination and whether fishing or a delivery helps after a loss. Check the effect of rewards and spending on the purse over repeated circuits.
 
-Carry useful scenarios and expected outcomes into PHP fixtures. M1 must independently calculate prices, check the authoritative berth, apply stock and ledger changes atomically and return the same receipt on retry. Server fishing stock, regeneration and spoilage retain their separate design review.
+Record useful scenarios and expected outcomes in PHP fixtures. M1 must independently calculate prices, check the authoritative berth, apply stock and ledger changes atomically and return the same receipt on retry. Server fishing stock, regeneration and spoilage retain their separate design review.

@@ -26,7 +26,7 @@ See the [concept art gallery](concept-art/README.md) for the project's original 
 
 A review of the capture sheets against the concept art fixed these points. They are tuning defaults, like every number here; the [review notes](provenance/ocean.md#concept-art-polish-pass-2026-12-08) record the changes.
 
-- **Distant land is aerial perspective.** Far ranges are blue-violet, pale towards the waterline, and fade out with visibility. A range the weather hides is not drawn; it never shows as a fog-coloured cut-out.
+- **The horizon follows the chart.** Only mapped terrain breaks the sea horizon. Distant coasts pale towards the waterline and fade into haze as visibility falls.
 - **Sunset is amber and gold, with mauve only in the cloud shadows.** The sky light warms with the sun so shaded canvas and timber stay warm.
 - **A storm is dark all round:** charcoal cloud with slate breaks, a dark horizon, hull and sails in the gloom with lit lanterns. Foam, not sky, carries the highlights.
 - **Deep water leans teal** (deep marine #173E59 towards ocean blue #327B91). Foam is near white by day and greys under overcast. Whitecaps gather in families; an even sprinkle to the horizon reads as a pattern.

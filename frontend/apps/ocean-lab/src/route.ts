@@ -5,7 +5,8 @@ export const MAX_ROUTE_STOPS = 12;
 export const ROUTE_LIMIT_NOTICE = `A route can have up to ${MAX_ROUTE_STOPS} stops.`;
 export const ROUTE_DEPTH_NOTICE = 'Choose water deep enough for this ship inside the charted waters.';
 
-export type RoutePauseReason = 'Manual helm' | 'Anchor dropped' | 'Waypoint unreachable';
+export const PAUSE_REASONS = ['Manual helm', 'Anchor dropped', 'Waypoint unreachable', 'Arrived', 'Docked'] as const;
+export type RoutePauseReason = (typeof PAUSE_REASONS)[number];
 
 export type RouteSnapshot = {
   readonly stops: readonly Vec2[];
@@ -47,14 +48,6 @@ export function activateDestination(
 ): SailPlan {
   if (sails === 'furled' && !ship.anchor && !ship.mooredAt && !sweepsOrdered(ship.rowing)) return 'reefed';
   return sails;
-}
-
-export function arriveAtDestination(
-  route: VoyageRoute | null,
-  sails: SailPlan,
-): { route: VoyageRoute | null; sails: SailPlan; notice: string } {
-  const next = route ? advanceRoute(route) : null;
-  return { route: next, sails: next ? sails : 'furled', notice: next ? '' : 'Arrived. Sails furled.' };
 }
 
 export function removeRouteStop(route: VoyageRoute, index: number): VoyageRoute | null {

@@ -14,9 +14,19 @@ Check known port prices and stock → plan route and provisions → buy cargo �
 
 ## Single-player demo before alpha
 
-The [M0B playtest](gameplay-demo.md) asks what the player wants to do after a profitable delivery. The local lab offers a skippable oil run and a shipyard with two sailing upgrades, cosmetic trim and two additional hulls. Observe whether players choose a second trip and why. Free sailing remains available. Optional contracts, reputation and a captain’s log are later experiments.
+The [M0B playtest](gameplay-demo.md) covers the experience of sailing, reading the weather and coastline, encountering a pirate and exploring Velastra on foot. Keep the skippable oil run and shipyard to test controls and the effects of cargo and equipment. Use the existing two ports and fixed prices. Economy balance, multiplayer and the wider world follow with the backend.
 
-Test route decisions with a third market and changing local supply before committing to a large map. Use Velastra for the first walkable quay, market, outfitter and tavern. The demo settlements are test locations. The port names, fleet size and professions below describe possible later game content.
+## Factions and port access
+
+The demo starts with two factions, **Merchants** and **Pirates**. A captain can raid an NPC merchant and lose reputation with merchants, or defeat the Red Kestrel to regain it. [Piracy and reputation](piracy.md) describes the demo rules. Velastra and Torre Grigia currently admit both factions.
+
+The full game will add more factions. Some ports will deny entry to members of specified factions. Show access on the chart before a captain commits to a voyage, and check eligibility on the server when docking. The faction roster and each port’s admission rules are still open.
+
+## Personal entrepôt
+
+Every player has a private store accessible from every port where they can dock. Put a rare find ashore in Velastra, change ships, sail to Torre Grigia and collect it there. Only items aboard count toward the active ship’s load. Other players cannot see or use the store.
+
+The [demo prototype](gameplay-demo.md#personal-entrepôt) accepts all seven goods so players can try transfers immediately. Online eligibility and capacity remain open. Allowing unrestricted trade cargo would let a captain move freight between markets in an empty ship.
 
 ## Initial geography and scenes
 

@@ -1,14 +1,31 @@
+import { validPortPosition } from './port/paths';
+import { readLook, type CaptainLook } from './port/appearance';
 import type { HullDefinition, ShipMotionState, Vec2, WorldQuery } from '@aos/contracts';
 import { anchorRadiusM } from '@aos/sailing-model';
 import gear from '@shared/data/sailing/anchor.json';
-import { readRouteStops, routeCourse, type VoyageRoute } from './route';
+import { PAUSE_REASONS, readRouteStops, routeCourse, type VoyageRoute } from './route';
 
-export interface Voyage {
+export interface PortCheckpoint {
   version: 1;
   region: string;
+  ashore?: Vec2 | null;
+  look?: CaptainLook;
+}
+
+export function portCheckpoint(raw: unknown, region: string, dock: string | null) {
+  const valid = object(raw) && raw.region === region && raw.version === 1 ? raw : null;
+  const point = valid?.ashore;
+  return {
+    look: readLook(valid?.look),
+    ashore: dock === 'velastra' && validPortPosition(point) ? { x: point.x, z: point.z } : null,
+  };
+}
+
+export interface Voyage extends PortCheckpoint {
   hull: string;
   motion: ShipMotionState;
   waypoint: Vec2 | null;
+  braking?: boolean;
   route: VoyageRoute | null;
 }
 
@@ -112,12 +129,16 @@ export function readVoyage(
       return clearCourse();
     const base = { origin, stops, currentIndex };
     if (paused === false && pauseReason === null && !tether) route = { ...base, paused: false, pauseReason: null };
-    else if (
-      paused === true &&
-      (pauseReason === 'Manual helm' || pauseReason === 'Anchor dropped' || pauseReason === 'Waypoint unreachable')
-    )
-      route = { ...base, paused: true, pauseReason };
-    else return clearCourse();
+    else {
+      const reason = PAUSE_REASONS.find((value) => value === pauseReason);
+      if (paused !== true || !reason) return clearCourse();
+      route = { ...base, paused: true, pauseReason: reason };
+    }
   }
-  return { ...recovered, route, waypoint };
+  const braking =
+    raw.braking === true &&
+    !tether &&
+    sails === 'furled' &&
+    (!!waypoint || (!!route && !route.paused && route.currentIndex === route.stops.length - 1));
+  return { ...recovered, route, waypoint, braking };
 }

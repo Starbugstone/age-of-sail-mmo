@@ -2,6 +2,7 @@ import { CONTACT_HULLS, LAMP_GROUPS } from './wake';
 import { shoreDepthGLSL } from './shore';
 import { horizonGLSL } from './sky';
 import { kelvinSpread, lanternRangeSquared, surfRadiansPerMetre, wakeTexelM, waterline } from './wakeGeometry';
+import { packetTileM, swellTileM } from './windVisuals';
 import { waveGLSL } from './waves';
 
 // GLSL ES requires a floating-point literal even when a tuning value is an integer.
@@ -79,21 +80,16 @@ attribute vec3 position;
 uniform vec4 bowPose;
 uniform vec3 bowDimensions;
 uniform mat4 viewProjection;
-uniform vec2 windPivot,windTo,patchOffset;
-uniform float breaking;
-uniform sampler2D detailMap;
 #ifdef WATER_MEDIUM
-uniform sampler2D packetMap;
-uniform vec2 packetDrift;
 uniform float visibility;
 #endif
 
 varying vec3 surfacePos, normal;
 varying float ridge, oldFold, missingVariance, seabedDepth;
-varying vec3 hazeColor,field,bodyColor;
+varying vec3 hazeColor,bodyColor;
 varying vec2 eyeLocal;
 #ifdef WATER_MEDIUM
-varying vec3 packet,skyPacket;
+varying vec3 skyPacket;
 varying vec2 crestLight;
 varying float mediumHaze;
 #endif
@@ -114,7 +110,7 @@ void main(){
   vec2 local=vertex.xy, p=gridCentre+local;
   eyeLocal=local-eyeOffset;
   #ifdef WATER_MEDIUM
-  packet=vec3(.5);skyPacket=rainHaze;crestLight=vec2(0.); mediumHaze=1.;
+  skyPacket=rainHaze;crestLight=vec2(0.); mediumHaze=1.;
   #endif
   vec3 base=vec3(p.x,0.,p.y);
   vec4 clip=viewProjection*vec4(base,1.);
@@ -125,7 +121,7 @@ void main(){
             *(2.+max(length(viewProjection[0].xy),length(viewProjection[1].xy)));
   if(max(abs(clip.x),abs(clip.y))>clip.w+guard) {
     surfacePos=base;normal=vec3(0.,1.,0.); ridge=0.;oldFold=0.;missingVariance=0.;
-    seabedDepth=80.;field=vec3(.5);bodyColor=rainHaze;hazeColor=horizon(base-cameraPosition);gl_Position=clip;return;
+    seabedDepth=80.;bodyColor=rainHaze;hazeColor=horizon(base-cameraPosition);gl_Position=clip;return;
   }
   vec3 displacement;
   vec2 bedGradient;
@@ -162,12 +158,6 @@ void main(){
   oldFold=crests.y;
   missingVariance=crests.z;
   vec3 ray=normalize(surfacePos-cameraPosition);
-  vec2 airUV=windPivot+vec2(dot(surfacePos.xz,windTo),dot(surfacePos.xz,vec2(windTo.y,-windTo.x)));
-  field=textureLod(detailMap,airUV*vec2(.00062,.00195)+patchOffset,max(1.,log2(max(1.,spacing)))).rgb;
-  #ifdef WATER_MEDIUM
-  packet=textureLod(packetMap,airUV/154.+packetDrift+(field.rg-.5)*.24,
-                    max(0.,log2(max(1.,spacing*2.50)))).rgb;
-  #endif
   hazeColor=horizon(ray);
   #ifdef WATER_MEDIUM
   float distanceToEye=length(surfacePos-cameraPosition);
@@ -200,16 +190,16 @@ precision highp int;
 ${spumeGLSL}
 ${crestFoamGLSL}
 uniform float amplitudeSum,surfPhase,breaking,visibility,windStrength,patchContrast,spumeStrength,rainAmount;
-uniform vec2 windPivot,windTo,shortDrift,chopDrift,laceDrift;
+uniform vec2 windPivot,windTo,patchOffset,shortDrift,chopDrift,laceDrift;
 uniform vec3 cameraPosition;
 uniform vec4 wakeBounds,wakeActive;
 uniform sampler2D wakeMap,detailMap,foamMap;
 varying vec3 surfacePos,normal;
 varying float ridge,oldFold,missingVariance,seabedDepth;
-varying vec3 hazeColor,field,bodyColor;
+varying vec3 hazeColor,bodyColor;
 varying vec2 eyeLocal;
 #ifdef WATER_MEDIUM
-varying vec3 packet,skyPacket;
+varying vec3 skyPacket;
 varying vec2 crestLight;
 varying float mediumHaze;
 #endif
@@ -263,19 +253,20 @@ void main(){
   vec2 across=vec2(windTo.y,-windTo.x);
   vec2 oceanUV=windPivot+vec2(dot(p,windTo),dot(p,across));
 
+  // The mesh sheds whole wave bands along rectangular rings. Resolve the light
+  // and wind breaks in world metres before those edges can show in the colour.
+  float distant=smoothstep(100.,330.,dist);
+  vec3 field=textureLod(detailMap,oceanUV*vec2(.00062,.00195)+patchOffset,3.8).rgb;
   float gustMask=smoothstep(.33,.74,field.b)*patchContrast*(1.-.86*breaking);
-
-  vec2 warped=oceanUV+(field.rg-.5)*3.;
   mat2 turn=mat2(.8,.6,-.6,.8);
-  #ifdef WATER_MEDIUM
-  vec3 longRipple=packet;
-  #else
-  vec3 longRipple=texture2D(packetMap,oceanUV/154.+packetDrift+(field.rg-.5)*.24).rgb;
-  #endif
+  vec2 bend=field.rg-.5;
+  vec3 swell=texture2D(packetMap,turn*oceanUV/${glslFloat(swellTileM)}+vec2(packetDrift.y,0.)+.16*bend).rgb;
+  vec3 longRipple=texture2D(packetMap,oceanUV/${glslFloat(packetTileM)}+vec2(packetDrift.x,0.)+.25*bend).rgb;
+  vec2 warped=oceanUV+bend*12.+(swell.rg-.5)*4.;
   mat2 crossTurn=mat2(.92,.392,-.392,.92);
   vec2 chopUV=crossTurn*warped/19.7+chopDrift+(longRipple.rg-.5)*.075+(field.gr-.5)*.21;
   vec4 chop=texture2D(chopMap,chopUV);
-  vec2 capUV=turn*warped/3.3+shortDrift;
+  vec2 capUV=turn*(oceanUV+bend*3.)/3.3+shortDrift;
   // Position derivatives keep their precision as the ship travels away from the origin.
   vec2 dx=dFdx(eyeLocal),dy=dFdy(eyeLocal);
   vec2 capX=turn*vec2(dot(dx,windTo),dot(dx,across))/3.3;
@@ -302,6 +293,7 @@ void main(){
   chopWeight*=1.-.52*smoothstep(.72,.95,overcast)*smoothstep(.015,.24,footprintWidth);
   vec2 slope=(longRipple.rg-.5)*(.34+.10*breaking)
              +((chop.rg-.5)*crossTurn)*chopWeight+((smallRipple.rg-.5)*turn)*.38;
+  slope+=distant*(.20*(longRipple.rg-.5)+.39*((swell.rg-.5)*turn));
   vec2 faceSlope=windTo*slope.x+across*slope.y;
   #ifdef WATER_HIGH
   // Small expanding pressure rings from raindrops. The jitter and maximum radius
@@ -473,6 +465,12 @@ void main(){
   deep+=mix(vec3(.045,.29,.206),vec3(.21,.17,.061),dusk)
        *(through+.36*day*thickness);
   #endif
+  float openWater=distant*smoothstep(4.,20.,depth);
+  float facet=.80*(swell.r-.5)+.53*(longRipple.g-.5);
+  float waveLight=clamp(.47+facet*(.32+.68*breeze)+.67*(field.b-.5),0.,1.);
+  vec3 sea=mix(vec3(.022,.102,.171),vec3(.068,.295,.355),waveLight);
+  sea*=mix(vec3(.45,.43,.57),vec3(.96,.98,1.),day)*(1.-.33*overcast);
+  deep=mix(deep,sea,openWater*.96);
   #ifdef WATER_MEDIUM
   // Retain the broad cloud reflection from the vertices but turn the sky
   // gradient on each gravity-capillary facet, especially at grazing angles.
@@ -486,6 +484,7 @@ void main(){
   vec3 mirror=reflect(-view,normalize(mix(waveN,N,mix(.77,.85,unresolvedFace))));
   vec3 reflected=waterSky(mirror,hazeColor,sunVisible,dist);
   #endif
+  fresnel+=distant*(1.-fresnel)*(.035+.12*(1.-day));
   float shade=0.;
   #ifdef SHIP_LIGHT
   vec2 fromShip=p-gridCentre;
@@ -571,6 +570,13 @@ void main(){
   float whitecaps=unresolved*smoothstep(.10,.74,breaking)*crestPatch*(.13+.47*holes+.21*strands);
   // Short, wind-aligned flecks spread beside active breakers as the wind tears them off.
   whitecaps+=unresolved*spumeStrength*strands*(.26+.30*crestPatch)*smoothstep(.25,.68,.67*longRipple.r+.33*chop.b);
+  // Crossed packets carry the crests where the geometric folds have faded.
+  float breaks=smoothstep(.08,.63,breaking);
+  float tips=smoothstep(.18,.70,longRipple.b+.37*(chop.b-.5)+.25*(swell.b-.14));
+  float rolls=smoothstep(.23,.82,swell.b+.35*(longRipple.r-.5)+.46*(chop.b-.5));
+  float distantFoam=(tips+.77*rolls)*(.085+.71*holes+.26*strands)*(.17+1.25*family)*breaks;
+  distantFoam*=smoothstep(.1,3.,depth);
+  whitecaps=mix(whitecaps,distantFoam,distant);
   color*=1.-(.34+.23*sunVisible)*hullShade;
   #ifdef WATER_MEDIUM
   color+=.035*wake.a*(1.-wakeGloss)*skyPacket;

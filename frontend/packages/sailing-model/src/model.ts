@@ -85,6 +85,21 @@ function smoothWeight(value: number): number {
   return u * u * (3 - 2 * u);
 }
 
+function responseTimeSec(hull: HullDefinition, massRatio: number, sails: HelmInput['sails'], slowing: boolean): number {
+  const coast = hull.coastTimeSec * (sails === 'furled' ? voyage.furledCoastFactor : 1);
+  return (slowing ? coast : hull.accelTimeSec) * (1 + 0.65 * (massRatio - 1));
+}
+
+/** Straight run-out under furled canvas. Integral of the same exponential decay as stepShip. */
+export function stoppingDistanceM(ship: ShipMotionState, cond: SailingConditions, stopSpeedMs: number): number {
+  const { hull } = cond;
+  const massRatio = 1 + (clamp(cond.loadFraction, 0, 1) * hull.cargoCapacityKg) / hull.massEmptyKg;
+  const tau = responseTimeSec(hull, massRatio, 'furled', true);
+  // Pull eases to zero over the first part of shipping the sweeps, averaging half a stroke.
+  const catchSec = Math.max(0, (ship.rowing?.deployment ?? 0) - voyage.firstSweepCatch) * voyage.shipSweepsSec;
+  return VOYAGE_SCALE * (Math.max(0, ship.speedMs - stopSpeedMs) * tau + 0.5 * catchSec * hull.rowingSpeedMs);
+}
+
 /** Advance one fixed step. Deterministic for identical inputs. */
 export function stepShip(
   state: ShipMotionState,
@@ -113,9 +128,7 @@ export function stepShip(
   const pull = smoothWeight((rowing.deployment - voyage.firstSweepCatch) / (1 - voyage.firstSweepCatch));
   const sweepTarget = (pull * hull.rowingSpeedMs) / Math.pow(massRatio, 0.22);
   const target = shoalFactor * Math.max(sweepTarget, passageTarget(cond, input.sails, polar));
-  const coast = hull.coastTimeSec * (input.sails === 'furled' ? voyage.furledCoastFactor : 1);
-  const response = target < state.speedMs ? coast : hull.accelTimeSec;
-  const tau = response * (1 + 0.65 * (massRatio - 1));
+  const tau = responseTimeSec(hull, massRatio, input.sails, target < state.speedMs);
   let speed = state.speedMs + (target - state.speedMs) * (1 - Math.exp(-dtSec / tau));
 
   // Squat can put a moving keel on the bed before static draft blocks the footprint.

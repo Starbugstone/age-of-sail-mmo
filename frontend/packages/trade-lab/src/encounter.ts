@@ -2,6 +2,7 @@ import { boardingOdds } from './boarding';
 import { hullContact } from './hullContact';
 import { angleDelta, scheduleHash, type Vec2 } from '@aos/contracts';
 import { MAX_MINOR, type TradeLabData } from './data';
+import { piracy } from './piracy';
 import { patrol as p } from './patrol';
 import { condition, fleet } from './shipyard';
 import { holdSpaceUnits, type Refusal, type ShipReading, type TradeLabSave } from './rules';
@@ -36,6 +37,8 @@ export interface Encounter {
   readonly event: Event | null;
   readonly eventAt: number;
   readonly amount: number;
+  readonly lastLoss?: { at: number; cause: 'ram' | 'hit' | 'block' | 'repelled'; amount: number };
+  readonly plunder?: Readonly<Record<string, number>>;
 }
 export type BattleCommand = { action: 'engage'; id: number } | { action: Order; id: number; revision: number };
 type Success = { ok: true; save: TradeLabSave; message: string };
@@ -75,17 +78,18 @@ function decision(
   if (ship.speedMs < 1.6 || (e.attackAt - e.elapsed < 3 && e.enemy > p.withdrawHull)) return 'press';
   return 'circle';
 }
+function tacticSpeed(tactic: ReturnType<typeof decision>, speed: number, staggered: boolean) {
+  return staggered ? 0.6 : speed * (tactic === 'pursuit' ? 1.42 : tactic === 'withdraw' ? 1.16 : 1);
+}
 function options(save: TradeLabSave, e: Encounter, ship: ShipReading, prizeFits: boolean) {
   const { range, fireDamage, battery } = geometry(e, ship);
   const { hull } = condition(save.captain);
   const patch = Math.min(p.patch, Math.floor((e.originHull - hull) / 2));
-  const contact = hullContact(
-    save.captain.hull,
-    ship,
-    e.pos,
-    e.heading,
-    e.elapsed - e.ramAt < 2 ? 0.6 : p.tactics[save.patrolPlan]!.speed,
-  );
+  const tactic = decision(e, ship, range);
+  const speed = tacticSpeed(tactic, p.tactics[save.patrolPlan]!.speed, tactic === 'staggered');
+  const contact = hullContact(save.captain.hull, ship, e.pos, e.heading, speed);
+  // A short projection along the current headings, independent of boarding eligibility.
+  const collisionRisk = !e.touching && contact.power > 0 && contact.gap < contact.closing * p.braceSec;
   const odds = boardingOdds(save);
   const wait = (at: number) => Math.max(0, at - e.elapsed);
   const seconds = (n: number) => n.toFixed(1) + ' s';
@@ -105,7 +109,7 @@ function options(save: TradeLabSave, e: Encounter, ship: ShipReading, prizeFits:
             : '',
   };
   if (e.boardAt) for (const key of orders) reason[key] = 'Boarding';
-  return { reason, battery, fireDamage, patch, odds, gap: Math.max(0, contact.gap), tactic: decision(e, ship, range) };
+  return { reason, battery, fireDamage, patch, odds, gap: Math.max(0, contact.gap), tactic, collisionRisk };
 }
 export function battleSnapshot(save: TradeLabSave, ship: ShipReading, now: number, prizeFits: boolean) {
   const distanceM = patrolDistance(ship.pos);
@@ -139,7 +143,11 @@ function resolve(save: TradeLabSave, e: Encounter, now: number, hull: number): T
     const { commodity, units } = p.prize;
     return {
       ...next,
-      captain: { ...next.captain, victories: Math.min(Number.MAX_SAFE_INTEGER, captain.victories + 1) },
+      captain: {
+        ...next.captain,
+        reputation: Math.min(piracy.limit, captain.reputation + piracy.recovery),
+        victories: Math.min(Number.MAX_SAFE_INTEGER, captain.victories + 1),
+      },
       purseMinor: save.purseMinor + (e.enemy ? p.captureMinor : p.bountyMinor),
       hold: e.enemy ? { ...save.hold, [commodity]: (save.hold[commodity] ?? 0) + units } : save.hold,
       patrolUntil: now + p.respawnSec,
@@ -147,12 +155,15 @@ function resolve(save: TradeLabSave, e: Encounter, now: number, hull: number): T
   }
   if (outcome === 'defeat') {
     const hold: Record<string, number> = {};
+    const plunder: Record<string, number> = {};
     for (const [id, n] of Object.entries(save.hold)) {
-      const left = n - Math.ceil(n / p.plunderDivisor);
+      plunder[id] = Math.ceil(n / p.plunderDivisor);
+      const left = n - plunder[id];
       if (left) hold[id] = left;
     }
     return {
       ...next,
+      encounter: { ...encounter, plunder },
       hold,
       captain: { ...next.captain, oilUnits: Math.min(captain.oilUnits, hold['olive-oil'] ?? 0) },
     };
@@ -161,7 +172,12 @@ function resolve(save: TradeLabSave, e: Encounter, now: number, hull: number): T
 }
 
 function event(e: Encounter, kind: Event, amount = 0): Encounter {
-  return { ...e, event: kind, eventAt: e.elapsed, amount, revision: e.revision + 1 };
+  const next = { ...e, event: kind, eventAt: e.elapsed, amount, revision: e.revision + 1 };
+  if (kind === 'ram' || kind === 'hit' || kind === 'block' || kind === 'repelled') {
+    const taken = kind === 'ram' ? e.impact?.taken : amount;
+    if (taken) return { ...next, lastLoss: { at: e.elapsed, cause: kind, amount: taken } };
+  }
+  return next;
 }
 
 /** One fixed sailing tick. The raider pursues, then turns across the player's course. */
@@ -241,8 +257,7 @@ export function advanceBattle(save: TradeLabSave, ship: ShipReading, now: number
   const error = target - current.heading;
   const turn = Math.min(0.21 * dt, Math.max(-0.21 * dt, Math.atan2(Math.sin(error), Math.cos(error))));
   const heading = current.heading + turn;
-  const speed =
-    elapsed - current.ramAt < 2 ? 0.6 : ai.speed * (tactic === 'pursuit' ? 1.42 : tactic === 'withdraw' ? 1.16 : 1);
+  const speed = tacticSpeed(tactic, ai.speed, elapsed - current.ramAt < 2);
   const dir = forward(heading);
   const pos = { x: current.pos.x + dir.x * speed * dt, z: current.pos.z + dir.z * speed * dt };
   const contact = hullContact(save.captain.hull, ship, pos, heading, speed);

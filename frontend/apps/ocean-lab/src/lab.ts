@@ -66,7 +66,7 @@ import {
   ROUTE_DEPTH_NOTICE,
   ROUTE_LIMIT_NOTICE,
   activateDestination,
-  arriveAtDestination,
+  advanceRoute,
   pauseRoute,
   removeRouteStop,
   resumeRoute,
@@ -90,7 +90,9 @@ import {
   type LabTradeAuthority,
 } from '@aos/trade-lab';
 import { contactMotion, contactSide } from './contactMotion';
-import { readVoyage, type Voyage } from './voyageSave';
+import { validPortPosition } from './port/paths';
+import { readLook, starterLook, type CaptainLook } from './port/appearance';
+import { portCheckpoint, readVoyage, type PortCheckpoint, type Voyage } from './voyageSave';
 import { createLabTrade, fishingChartPlaces, readNets } from './trade';
 import type {
   BattleCommand,
@@ -103,6 +105,7 @@ import type {
   TradeLabSnapshot,
   TradeReceipt,
   TradeRequest,
+  TransferRequest,
 } from '@aos/trade-lab';
 import { createPirateView } from './pirateView';
 import { TrafficFleet } from './traffic';
@@ -201,6 +204,9 @@ export interface LabHandle {
   dock(settlementId?: string): LabResult<{ settlementId: string }>;
   undock(): LabResult<{ settlementId: string | null }>;
   quote(req: TradeRequest): Quote | Refusal;
+  walk(point: Vec2 | null): void;
+  dress(look: CaptainLook): void;
+  transfer(req: TransferRequest): LabResult<null>;
   trade(req: TradeRequest): LabResult<TradeReceipt>;
   castNets(): LabResult<FishingCast>;
   haulNets(): LabResult<CatchReceipt>;
@@ -208,6 +214,8 @@ export interface LabHandle {
   outfit(item: YardItem): LabResult<YardItem>;
   showGuide(guide: boolean): void;
   battle(command: BattleCommand): LabResult<null>;
+  followMerchant(id: string | null): void;
+  raid(targetId: string, actionId: number): LabResult<null>;
   tradeSnapshot(): TradeLabSnapshot;
   resetTradeSave(): void;
   readonly tradeData: TradeLabData;
@@ -244,21 +252,25 @@ export async function startLab(
   let timeSec = state.sim.timeSec;
   const trade: LabTradeAuthority = createLabTrade({
     motion: () => sim.authoritative(),
+    merchants: () => traffic.merchants(),
     timeSec: () => timeSec,
     capacityKg: () => hull.cargoCapacityKg,
     // Boarding and resetting can change ownership before the new model loads.
     // Never pair the previous hull's motion with the new captain record.
-    checkpoint: (): Voyage | undefined =>
-      trade.state().captain.hull === hull.id
-        ? {
-            version: 1,
-            region: REGION_ID,
-            hull: hull.id,
-            motion: { ...sim.authoritative(), sails: helm.sails },
-            route,
-            waypoint,
-          }
-        : undefined,
+    checkpoint: (): Voyage | PortCheckpoint | undefined => {
+      const port: PortCheckpoint = { version: 1, region: REGION_ID, look: state.look, ashore: state.ui.ashore };
+      const { captain, dockedAt } = trade.state();
+      // A shipyard switch keeps the visit. A reset at sea starts without a voyage.
+      if (captain.hull !== hull.id) return dockedAt ? port : undefined;
+      return {
+        ...port,
+        hull: hull.id,
+        motion: { ...sim.authoritative(), sails: helm.sails },
+        route,
+        waypoint,
+        braking: planner.onFinalApproach,
+      };
+    },
     calendar: () => wildlife.calendar(),
     feedingBout: (centre, radiusM, species, utc) => wildlife.feedingBout(centre, radiusM, species, utc),
   });
@@ -364,7 +376,9 @@ export async function startLab(
   let planner = new TackPlanner(closeHauledAngleRad);
   let waypoint: Vec2 | null = null;
   let route: VoyageRoute | null = null;
-  const destination = () => route?.stops[route.currentIndex] ?? waypoint;
+  let followingMerchant: string | null = null;
+  const destination = () =>
+    followingMerchant ? traffic.position(followingMerchant) : (route?.stops[route.currentIndex] ?? waypoint);
   const routeSnapshot = (): RouteSnapshot | null => {
     if (!route) return null;
     const { origin: _origin, ...snapshot } = route;
@@ -390,6 +404,7 @@ export async function startLab(
   const publishNavigation = (): void => {
     state.ship.route = route;
     state.ship.waypoint = destination();
+    state.ship.followingMerchant = followingMerchant;
   };
   const updateRouteWarnings = (): void => {
     state.ship.routeWarningLegs = route ? routeWarningLegs(route, hull.beamM / 2, navigable) : [];
@@ -397,20 +412,25 @@ export async function startLab(
   const changeRoute = (next: VoyageRoute | null, activate = false): void => {
     const target = destination();
     route = next;
+    followingMerchant = null;
     waypoint = null;
-    if (target !== destination()) resetPlanner();
+    // Editing or extending a stop during run-out releases the pilot's furl order.
+    if (planner.onFinalApproach && next) activate = true;
+    if (target !== destination() || planner.onFinalApproach) resetPlanner();
     if (activate && next && !next.paused) applySailPlan(activateDestination(helm.sails, sim.authoritative()));
     updateRouteWarnings();
     publishNavigation();
     showWaypointNotice('');
   };
   const suspendNavigation = (reason: RoutePauseReason): void => {
-    if (route) {
-      if (route.paused && reason === 'Manual helm') return;
-      route = pauseRoute(route, reason);
-    } else {
+    followingMerchant = null;
+    // A paused single mark uses the same resume and save path as a planned route.
+    if (waypoint) {
+      route = startRoute(sim.authoritative().pos, [waypoint]);
       waypoint = null;
+      updateRouteWarnings();
     }
+    if (route && !route.paused) route = pauseRoute(route, reason);
     resetPlanner();
     publishNavigation();
     showWaypointNotice('');
@@ -458,7 +478,12 @@ export async function startLab(
   const helm = new HelmKeyboard(
     window,
     (action) => {
-      if (state.ui.hudVisible && (state.ui.creditsOpen || state.ui.marketOpen || state.ui.shipyardOpen)) return;
+      if (state.ui.ashore) return;
+      if (
+        state.ui.hudVisible &&
+        (state.ui.creditsOpen || state.ui.inventoryOpen || state.ui.marketOpen || state.ui.shipyardOpen)
+      )
+        return;
       if (action === 'chart') {
         if (!state.ui.hudVisible || !state.chart) return;
         state.ui.helpOpen = false;
@@ -478,9 +503,9 @@ export async function startLab(
       if (action === 'reset' && !trade.state().encounter) handle.resetShip();
       if (action === 'escape') handle.setWaypoint(null);
     },
-    () => !hasHudModal(state.ui),
+    () => !state.ui.ashore && !hasHudModal(state.ui),
     (sails) => handle.setSails(sails),
-    () => suspendNavigation('Manual helm'),
+    () => handle.setWaypoint(null),
   );
   if (params.sails) helm.sails = params.sails;
 
@@ -532,7 +557,7 @@ export async function startLab(
     sim.moor(id, port.berth);
     helm.sails = 'furled';
     rudderOverride = null;
-    handle.setWaypoint(null);
+    suspendNavigation('Docked');
     resetShipVisuals();
     rig.snap();
     refreshHud();
@@ -564,31 +589,45 @@ export async function startLab(
         approachSpeed = before.speedMs;
         wind = state.gusts === 'gameplay' ? scheduledWind(tickTime) : env.wind;
         const cond = { hull, wind, seaState: env.seaState, loadFraction: state.loadFraction, world: world.query };
+        let rowing: boolean | undefined;
+        let stopped = false;
         let rudder = helm.rudder() || rudderOverride || 0;
         const previousTack = autopilotInfo?.tack ?? 0;
         autopilotInfo = null;
         const target = destination();
         if (target && !route?.paused && !before.anchor && !before.mooredAt && !rudder && rudderOverride === null) {
-          const cmd = planner.steer({ ...before, sails: helm.sails }, target, cond, tickTime);
-          if (cmd.arrived) {
-            const arrival = arriveAtDestination(route, helm.sails);
-            route = arrival.route;
-            waypoint = null;
-            if (!route) updateRouteWarnings();
-            applySailPlan(arrival.sails);
-            resetPlanner();
-            publishNavigation();
-            showWaypointNotice(arrival.notice);
-          } else if (cmd.unreachable) {
+          const finalStop = !followingMerchant && (!route || route.currentIndex === route.stops.length - 1);
+          const ship = { ...before, sails: helm.sails };
+          const cmd = finalStop
+            ? planner.steerToStop(ship, target, cond, tickTime)
+            : planner.steer(ship, target, cond, tickTime);
+          if (cmd.rowing !== undefined) {
+            applySailPlan('furled');
+            rowing = cmd.rowing;
+          }
+          if (cmd.unreachable) {
             suspendNavigation('Waypoint unreachable');
             applySailPlan('furled');
-            if (!route) showWaypointNotice('Waypoint unreachable. Sails furled.');
+            rowing = false;
+          } else if (cmd.arrived) {
+            if (finalStop) {
+              stopped = true;
+              suspendNavigation('Arrived');
+            } else if (route) {
+              route = advanceRoute(route);
+              resetPlanner();
+              publishNavigation();
+            } else {
+              handle.setWaypoint(null);
+              applySailPlan('furled');
+            }
           } else {
             rudder = cmd.rudder;
             autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack, tack: cmd.tack };
           }
         }
-        let next = stepShip(before, { rudder, sails: helm.sails }, cond, FIXED_STEP_SEC);
+        let next = stepShip(before, { rudder, sails: helm.sails, rowing }, cond, FIXED_STEP_SEC);
+        if (stopped) next = { ...next, speedMs: 0, yawRateRadS: 0 };
         const fight = trade.state().encounter;
         if (fight?.boardAt && !fight.outcome) {
           next = { ...next, speedMs: next.speedMs * Math.exp(-2 * FIXED_STEP_SEC) };
@@ -626,6 +665,7 @@ export async function startLab(
         previousShips = ships;
         // Fouls nets left out under way and undocks a ship that sails out of the harbour.
         if (trade.observe(FIXED_STEP_SEC)) {
+          if (followingMerchant && trade.state().encounter) handle.setWaypoint(null);
           applyOutfits();
           publishTrade();
         }
@@ -718,6 +758,7 @@ export async function startLab(
   };
 
   const refreshHud = (): void => {
+    if (followingMerchant) publishNavigation();
     publishTrade();
     const motion = sim.current();
     const wind = visualWind();
@@ -782,8 +823,22 @@ export async function startLab(
   // Shader compilation can outlast the ship load on a cold GPU cache.
   // Keep the scene behind the loading screen until water has drawn under the hull.
   canvas.style.visibility = 'hidden';
+  function notifyFrameWaiters() {
+    for (let i = frameWaiters.length - 1; i >= 0; i--) {
+      const w = frameWaiters[i]!;
+      if (--w.remaining <= 0) {
+        frameWaiters.splice(i, 1);
+        w.resolve();
+      }
+    }
+  }
   engine.runRenderLoop(() => {
     const now = performance.now();
+    if (state.ready && state.ui.ashore) {
+      lastFrame = now;
+      notifyFrameWaiters();
+      return;
+    }
     stats.push(now - lastFrame);
     lastFrame = now;
     const dtSec = !state.ready || state.sim.paused ? 0 : clamp(engine.getDeltaTime() / 1000, 0, 0.1);
@@ -868,7 +923,7 @@ export async function startLab(
         : null,
     );
     updateBower();
-    traffic.update(ctx, wind, environment.isDark, sim.interpolation);
+    traffic.update(ctx, wind, environment.isDark, sim.interpolation, trade.state().raidedUntil, trade.now());
     ocean.update(ctx, playerWake);
     world.update(ctx);
     wildlife.update(ctx);
@@ -885,13 +940,7 @@ export async function startLab(
       lastHud = now;
       refreshHud();
     }
-    for (let i = frameWaiters.length - 1; i >= 0; i--) {
-      const w = frameWaiters[i]!;
-      if (--w.remaining <= 0) {
-        frameWaiters.splice(i, 1);
-        w.resolve();
-      }
-    }
+    notifyFrameWaiters();
   });
 
   const onResize = (): void => {
@@ -929,6 +978,15 @@ export async function startLab(
     url.searchParams.delete('hull');
     history.replaceState(null, '', url);
     location.reload();
+  }
+  function setAshore(point: Vec2 | null) {
+    state.ui.ashore = point ? { x: point.x, z: point.z } : null;
+    canvas.inert = !!point;
+    audio.setMuted(!!point || state.audio.muted);
+    if (point) {
+      state.ui.chartOpen = false;
+      worldWaypoint.project(false);
+    } else canvas.focus();
   }
   const saveVoyage = () => {
     trade.persist();
@@ -974,6 +1032,7 @@ export async function startLab(
         return;
       }
       route = null;
+      followingMerchant = null;
       waypoint = p;
       if (p) applySailPlan(activateDestination(helm.sails, sim.authoritative()));
       resetPlanner();
@@ -997,7 +1056,9 @@ export async function startLab(
         const next = route
           ? { ...route, stops: [...route.stops, p] }
           : startRoute(current.pos, waypoint ? [waypoint, p] : [p]);
-        changeRoute(current.anchor ? pauseRoute(next, 'Anchor dropped') : next, last === null);
+        if (next.pauseReason === 'Arrived' && !current.anchor) {
+          changeRoute(resumeRoute(advanceRoute(next)!), true);
+        } else changeRoute(current.anchor ? pauseRoute(next, 'Anchor dropped') : next, last === null);
       }
     },
     setRoute(stops) {
@@ -1021,7 +1082,10 @@ export async function startLab(
         showWaypointNotice(ROUTE_DEPTH_NOTICE);
         return;
       }
-      changeRoute({ ...route, stops: route.stops.map((stop, i) => (index === i ? pos : stop)) });
+      const moved = { ...route, stops: route.stops.map((stop, i) => (index === i ? pos : stop)) };
+      if (index === route.currentIndex && route.pauseReason === 'Arrived' && !sim.authoritative().anchor)
+        changeRoute(resumeRoute(moved), true);
+      else changeRoute(moved);
     },
     removeRouteStop(index) {
       if (!route) {
@@ -1054,7 +1118,18 @@ export async function startLab(
       }
       return tradeAction(result);
     },
+    walk(point) {
+      if (trade.state().dockedAt !== 'velastra' || (point && !validPortPosition(point))) return;
+      if (!!point !== !!state.ui.ashore) setAshore(point);
+      else if (point) state.ui.ashore = { x: point.x, z: point.z };
+      saveVoyage();
+    },
+    dress(look) {
+      state.look = readLook(look);
+      saveVoyage();
+    },
     undock() {
+      if (state.ui.ashore) return { ok: false, reason: 'Board your ship before casting off.' };
       const result = trade.undock();
       if (result.ok) {
         sim.castOff();
@@ -1064,9 +1139,33 @@ export async function startLab(
       return tradeAction(result);
     },
     quote: (req) => trade.quote(req),
+    transfer: (req) => tradeAction(trade.transfer(req)),
     trade: (req) => tradeAction(trade.trade(req)),
     castNets: () => tradeAction(trade.cast()),
     haulNets: () => tradeAction(trade.haul()),
+    followMerchant(id) {
+      if (id === null) {
+        if (followingMerchant) handle.setWaypoint(null);
+        return;
+      }
+      const save = trade.state();
+      if (save.dockedAt || save.cast || save.encounter || sim.authoritative().anchor || !traffic.position(id)) {
+        showWaypointNotice('Follow a merchant at sea with anchor up and nets stowed.');
+        return;
+      }
+      handle.setWaypoint(null);
+      followingMerchant = id;
+      applySailPlan('full');
+      publishNavigation();
+    },
+    raid(targetId, actionId) {
+      const result = trade.raid(targetId, actionId);
+      if (result.ok) {
+        handle.followMerchant(null);
+        applyOutfits();
+      }
+      return tradeAction(result);
+    },
     battle(command) {
       const result = trade.battle(command);
       if (result.ok) applyOutfits();
@@ -1092,6 +1191,8 @@ export async function startLab(
     },
     tradeData: trade.data,
     resetTradeSave() {
+      if (state.ui.ashore) setAshore(null);
+      state.look = { ...starterLook };
       trade.resetSave();
       state.saveNotice = '';
       applyOutfits();
@@ -1185,7 +1286,6 @@ export async function startLab(
     },
     setRowing(on) {
       if (on && (state.trade?.docked || sim.authoritative().anchor)) return;
-      if (on && destination()) suspendNavigation('Manual helm');
       sim.setRowing(on);
       refreshHud();
     },
@@ -1216,16 +1316,15 @@ export async function startLab(
     },
     setSails(sails) {
       if (sim.authoritative().anchor || sim.authoritative().mooredAt) return;
-      if (destination()) suspendNavigation('Manual helm');
       applySailPlan(sails);
     },
     setHelmRudder(rudder) {
-      if (rudder && destination()) suspendNavigation('Manual helm');
+      if (rudder && destination()) handle.setWaypoint(null);
       helm.buttonRudder = rudder;
     },
     setRudderOverride(rudder) {
-      if (rudder !== null && destination()) suspendNavigation('Manual helm');
-      rudderOverride = rudder === null ? null : clamp(rudder, -1, 1);
+      if (rudder && destination()) handle.setWaypoint(null);
+      rudderOverride = rudder ? clamp(rudder, -1, 1) : null;
     },
     setPaused(on) {
       state.sim.paused = on;
@@ -1362,9 +1461,13 @@ export async function startLab(
   if (restored) {
     route = restored.route;
     waypoint = restored.waypoint;
+    planner = new TackPlanner(closeHauledAngleRad, restored.braking);
     updateRouteWarnings();
     publishNavigation();
   }
+  const port = portCheckpoint(saved.voyage, REGION_ID, saved.dockedAt);
+  state.look = port.look;
+  if (state.ui.hudVisible && port.ashore) setAshore(port.ashore);
   trade.observe();
   saveVoyage();
   refreshHud();

@@ -11,12 +11,18 @@ import trader from './specs/three-mast-trader.json';
 import voyage from '@shared/data/sailing/voyage.json';
 import { STOWED_SWEEPS } from '@aos/contracts';
 import { createSweeps, sweepWatch } from './sweeps';
+import { BladeTrail } from './sweepWash';
+
+const flatWater = {
+  heightAt: () => 0,
+  sample: () => ({ height: 0, normal: { x: 0, y: 1, z: 0 } }),
+};
 
 /** Centre of the eight vertices on the end of each placed sweep. */
 function bladeTip(mesh: AbstractMesh, index: number): Vector3 {
   const vertices = mesh.getVerticesData('position')!;
   const tip = Vector3.Zero();
-  for (let k = 64; k < 72; k++) tip.addInPlace(Vector3.FromArray(vertices, 3 * (72 * index + k)));
+  for (let k = 128; k < 136; k++) tip.addInPlace(Vector3.FromArray(vertices, 3 * (136 * index + k)));
   return tip.scale(1 / 8);
 }
 
@@ -39,8 +45,8 @@ it('dips and lifts opposite blades together on a heeled and pitched hull over sl
   const watch = sweepWatch(brig.crewStations);
   const sweeps = createSweeps(root, brig.beamM, watch, {
     heightAt,
-    sample() {
-      throw Error('Expected height query');
+    sample(x, z) {
+      return { height: heightAt(x, z), normal: { x: -0.04, y: 1, z: 0.02 } };
     },
   });
   try {
@@ -71,12 +77,7 @@ it('reverses on the same timber pose, staggers the first catches and settles the
   const engine = new NullEngine(),
     scene = new Scene(engine);
   const watch = sweepWatch(brig.crewStations);
-  const sweeps = createSweeps(new TransformNode('brig', scene), brig.beamM, watch, {
-    heightAt: () => 0,
-    sample: () => {
-      throw Error('Expected height query');
-    },
-  });
+  const sweeps = createSweeps(new TransformNode('brig', scene), brig.beamM, watch, flatWater);
   const mesh = scene.getMeshByName('Working sweeps')!;
   try {
     sweeps.update(STOWED_SWEEPS, 0, false);
@@ -130,12 +131,7 @@ it.each([brig, coaster, trader])(
       scene = new Scene(engine);
     const root = new TransformNode(spec.id, scene),
       watch = sweepWatch(spec.crewStations);
-    const sweeps = createSweeps(root, spec.beamM, watch, {
-      heightAt: () => 0,
-      sample: () => {
-        throw Error('sample');
-      },
-    });
+    const sweeps = createSweeps(root, spec.beamM, watch, flatWater);
     const mesh = scene.getMeshByName('Working sweeps')!;
     const heightScale = spec.id === 'lateen-coaster' ? 0.6 : spec.id === 'three-mast-trader' ? 0.9 : 1;
     try {
@@ -145,7 +141,7 @@ it.each([brig, coaster, trader])(
           const deployment = 1 - Math.abs(tick / 150 - 1);
           sweeps.update({ deployment, phase: tick < 150 ? 'running-out' : 'shipping' }, tick / 30, calm);
           const xyz = mesh.getVerticesData('position')!;
-          const wood = Array.from(xyz.slice(0, 3 * 72 * watch.size));
+          const wood = Array.from(xyz.slice(0, 3 * 136 * watch.size));
           for (let j = 0; j < wood.length; j += 3) {
             const x = Math.abs(wood[j]!),
               y = wood[j + 1]!,
@@ -158,8 +154,8 @@ it.each([brig, coaster, trader])(
             const railX = ((wa + ((wb - wa) * (fraction - a)) / (b - a)) * 0.958 * spec.beamM) / 8;
             const railY =
               heightScale * (3.18 + 1.96 * Math.max(0, -fraction) ** 1.4 + 0.89 * Math.max(0, fraction) ** 2);
-            // The carved blade begins on ring 6. The narrow shaft rests on the gunwale at work.
-            const blade = (j / 3) % 72 >= 48;
+            // The carved blade begins on ring 8. The narrow shaft rests on the gunwale at work.
+            const blade = (j / 3) % 136 >= 64;
             const deck = railY - heightScale * 0.47 + heightScale * 0.12 * (1 - (x / railX) ** 2);
             if (deployment === 0 && x > railX - 0.08) throw Error('Parked sweep overhangs bulwark');
             const obstruction = x < railX - 0.12 ? deck : railY + 0.04;
@@ -179,3 +175,68 @@ it.each([brig, coaster, trader])(
     }
   },
 );
+
+it('keeps the launch position and height at each tenth of a second across frame rates, pauses and teleports', () => {
+  function stroke(frames: number) {
+    const trail = new BladeTrail();
+    for (let i = 0; i <= frames; i++) {
+      const t = i / frames;
+      trail.trace(t, 12 + t, 2 * t, -5 * t, 1 - t);
+    }
+    return trail;
+  }
+  const quick = stroke(120),
+    slow = stroke(8);
+  const marks = slow.marks.filter((m) => Number.isFinite(m.time));
+  expect(marks).toHaveLength(11);
+  for (const [i, m] of marks.entries()) {
+    expect(m.x).toBeCloseTo(12 + i / 10);
+    expect(m.y).toBeCloseTo(quick.marks[i]!.y);
+    expect(m.z).toBeCloseTo(-i / 2);
+    expect(m.force).toBeCloseTo(quick.marks[i]!.force);
+  }
+  const snapshot = structuredClone(slow.marks);
+  slow.trace(1, 13, 2, -5, 0);
+  expect(slow.marks).toEqual(snapshot);
+  slow.trace(1.05, 450, 0, -8, 0);
+  expect(slow.marks.filter((m) => Number.isFinite(m.time))).toHaveLength(1);
+  slow.trace(0, 7, 0, 9, 1);
+  expect(slow.marks.filter((m) => Number.isFinite(m.time))).toEqual([{ time: 0, x: 7, y: 0, z: 9, force: 1 }]);
+});
+
+it('feathers the blades for recovery, scales the spray draw and clears it on a distant or reduced-motion view', () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const sweeps = createSweeps(new TransformNode('brig', scene), brig.beamM, sweepWatch(brig.crewStations), flatWater);
+  const mesh = scene.getMeshByName('Working sweeps')!;
+  const wash = scene.getMeshByName('Sweep eddies and spray')!;
+  const rowing = { phase: 'rowing', deployment: 1 } as const;
+  const tipHeight = () => {
+    const xyz = mesh.getVerticesData('position')!;
+    return Math.abs(xyz[3 * 128 + 1]! - xyz[3 * 132 + 1]!);
+  };
+  try {
+    const drive = Math.PI / 2 / 2.65;
+    sweeps.update(rowing, drive, false, true, 'high');
+    expect(wash.isEnabled()).toBe(true);
+    expect(tipHeight()).toBeGreaterThan(0.31);
+    const high = wash.subMeshes[0]!.indexCount;
+    sweeps.update(rowing, drive, false, true, 'low');
+    expect(wash.subMeshes[0]!.indexCount).toBeLessThan(high);
+    sweeps.update(rowing, 3 * drive, false);
+    expect(tipHeight()).toBeLessThan(0.1);
+    expect(wash.isEnabled()).toBe(false);
+    sweeps.update(rowing, drive, false);
+    sweeps.update(rowing, drive, false, false);
+    expect(wash.isEnabled()).toBe(false);
+    sweeps.update(rowing, drive, true);
+    expect(wash.isEnabled()).toBe(false);
+    sweeps.update(STOWED_SWEEPS, drive, false);
+    expect(wash.isEnabled()).toBe(false);
+  } finally {
+    sweeps.dispose();
+    expect(scene.getMeshByName('Sweep eddies and spray')).toBeNull();
+    scene.dispose();
+    engine.dispose();
+  }
+});

@@ -1,7 +1,7 @@
 /**
- * Ambient NPC traffic for the lab: a few vessels sailing looped routes through deep water.
+ * Merchant NPC traffic for the lab: a few vessels sailing looped routes through deep water.
  * Uses the same sailing model and autopilot as the player, so traffic obeys wind and land.
- * Client-only scenery; in the game, other ships come from server-approved paths instead.
+ * The lab authority reads the simulated positions for raids. Online, a server would own this fleet.
  */
 import type { Scene } from '@babylonjs/core/scene';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -19,6 +19,7 @@ import type {
   BuoyancySolver,
   OceanSystem,
 } from '@aos/contracts';
+import { merchantFleet, type MerchantReading, type TradeLabSave } from '@aos/trade-lab';
 import { createBuoyancy } from '@aos/ocean';
 import {
   HULLS,
@@ -121,9 +122,6 @@ export interface TrafficOptions {
   readonly seed?: number;
 }
 
-/** Vessel types to spawn; each id needs a model in @aos/ships and a hull in HULLS (else the hero tuning is used). */
-const FLEET: readonly string[] = ['three-mast-trader', 'lateen-coaster', 'lateen-coaster', 'three-mast-trader'];
-
 export class TrafficFleet {
   private readonly vessels: Vessel[] = [];
 
@@ -137,16 +135,13 @@ export class TrafficFleet {
     const rng = seededRandom(opts.seed ?? 1805);
     const fallback = HULLS['hero-merchant'];
     if (!fallback) return fleet;
-    const count = FLEET.length;
     const upwindAngles = new Map<HullDefinition, number>();
-    for (let i = 0; i < count; i++) {
-      const id = FLEET[i]!;
+    for (const { id: instanceId, hull: id } of merchantFleet) {
       const route = planRoute(opts.world, opts.centre, rng);
       if (!route) continue;
       const hull = HULLS[id] ?? fallback;
       const closeHauledAngleRad = upwindAngles.get(hull) ?? bestUpwindAngle(hull);
       upwindAngles.set(hull, closeHauledAngleRad);
-      const instanceId = `${id}-${i}`;
       const visual = await loadShip(scene, {
         id,
         instanceId,
@@ -233,7 +228,22 @@ export class TrafficFleet {
     return [...(result.contacts.get('player') ?? [])];
   }
 
-  update(ctx: FrameContext, wind: WindState, lightsOn: boolean, alpha: number): void {
+  merchants(): MerchantReading[] {
+    return this.vessels.map((v) => ({ id: v.id, pos: v.sim.authoritative().pos }));
+  }
+
+  position(id: string): Vec2 | null {
+    return this.vessels.find((v) => v.id === id)?.sim.authoritative().pos ?? null;
+  }
+
+  update(
+    ctx: FrameContext,
+    wind: WindState,
+    lightsOn: boolean,
+    alpha: number,
+    raidedUntil: TradeLabSave['raidedUntil'],
+    now: number,
+  ): void {
     for (const v of this.vessels) {
       const m = v.sim.current(alpha);
       const visible = Math.hypot(m.pos.x - ctx.focus.x, m.pos.z - ctx.focus.z) < VISIBLE_RANGE_M;
@@ -253,6 +263,7 @@ export class TrafficFleet {
         }),
       );
       v.visual.updateRig(ctx, {
+        damageFraction: (raidedUntil[v.id] ?? now) > now ? 0.45 : 0,
         rudder: v.rudder,
         haulUntilSec: v.haulUntilSec,
         reducedMotion: ctx.reducedMotion,

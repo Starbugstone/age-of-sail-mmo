@@ -39,7 +39,7 @@ const rows = computed(() => {
           ? 'Current ship'
           : 'Fitted'
         : ship && t.hold.usedKg > ship.cargoCapacityKg
-          ? 'Sell cargo first'
+          ? 'Store or sell cargo first'
           : ship && !t.persisted
             ? 'Local saves required'
             : t.wallet.minor < price

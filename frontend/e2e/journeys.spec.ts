@@ -160,7 +160,11 @@ test('helm: drop anchor at Cala, ride for two minutes, weigh and sail off', asyn
   await page.locator('#renderCanvas').press('KeyX');
   await expect(button).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('hud-anchor')).toHaveText('Dropping anchor');
-  expect((await labState(page)).ship).toMatchObject({ waypoint: null, autopilot: null, sails: 'furled' });
+  expect((await labState(page)).ship).toMatchObject({
+    waypoint: { x: 400, z: -340 },
+    autopilot: null,
+    sails: 'furled',
+  });
 
   expect((await lab(page, 'inspect')).ship.anchorVisual).toBe('falling');
   const ride = await page.evaluate(() => {
@@ -396,9 +400,7 @@ test.describe('HiDPI chart', () => {
     s = await labState(page);
     expect(s.ship.autopilot, 'autopilot active').not.toBeNull();
     expect(s.ship.autopilot!.distanceM).toBeLessThan(d0 - 150);
-    const position = await lab(page, 'pose');
-    await lab(page, 'setWaypoint', { x: position.x + 10, z: position.z });
-    await lab(page, 'step', 0.05);
+    await page.getByRole('button', { name: 'Clear waypoint' }).click();
     expect((await labState(page)).ship).toMatchObject({ waypoint: null, autopilot: null });
   });
 });

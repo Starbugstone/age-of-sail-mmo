@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount } from 'vue';
 import { orders, shortcuts, patrol, type Order } from '@aos/trade-lab';
 import type { LabHandle } from './lab';
 import { hasHudModal, type LabState } from './state';
+import { defeatRecap } from './defeatRecap';
 import { isFormControl } from './input';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
@@ -35,6 +36,37 @@ const phase = computed(() => {
       ? 'Cross the rails'
       : 'Fight for the deck';
 });
+const recentDamage = computed(() => {
+  const b = battle.value;
+  if (!b?.lastLoss || b.outcome || b.elapsed - b.lastLoss.at > 4) return '';
+  const label = { ram: 'Collision', hit: 'Shot', block: 'Braced', repelled: 'Repelled' };
+  return label[b.lastLoss.cause] + ' −' + b.lastLoss.amount;
+});
+const danger = computed(() => {
+  const b = battle.value;
+  return b && (b.collisionRisk || (b.range <= patrol.rangeM && b.incoming < patrol.braceSec));
+});
+const guidance = computed(() => {
+  const hint = (text: string, ...highlight: Order[]) => ({ text, highlight });
+  const b = battle.value;
+  if (!b || b.outcome || b.boardAt) return hint('');
+  if (b.range > patrol.rangeM) return hint('Close to ' + patrol.rangeM + ' m to fire');
+  if (b.collisionRisk) {
+    if (!b.reason.brace) return hint('Turn away or Brace now', 'brace');
+    return hint(b.braced ? 'Braced · Turn away' : 'Turn away');
+  }
+  if (b.braced && b.braceAt + patrol.braceSec > b.attackAt) return hint('Braced for shot');
+  if (danger.value) {
+    if (!b.reason.brace) return hint('Brace now', 'brace');
+    if (b.braceAt + patrol.braceRecoverySec < b.attackAt) return hint('Brace when ready');
+    return !b.reason.patch ? hint('Patch now', 'patch') : hint('Sail beyond ' + patrol.rangeM + ' m');
+  }
+  if (!b.reason.fire && !b.reason.deck) return hint('Fire + Deck now', 'fire', 'deck');
+  if (!b.reason.fire) return hint('Fire now', 'fire');
+  if (!b.reason.deck) return hint('Use Deck now', 'deck');
+  if (!b.battery) return hint('Turn side-on to fire');
+  return hint('Reloading');
+});
 const message = computed(() => {
   const b = battle.value;
   if (!b) return '';
@@ -48,16 +80,16 @@ const message = computed(() => {
           patrol.prize.units +
           ' casks of wine'
       : 'Raider sunk · +' + info.value?.bounty;
-  if (b.outcome === 'defeat') return 'Plundered · Lost a fifth of each good. Sail home for repairs.';
+  if (b.outcome === 'defeat') return defeatRecap(b);
   if (b.outcome === 'escaped') return 'Pursuit ended · No bounty';
   if (b.boardAt) return 'Boarding · ' + phase.value + ' · ' + (b.boardAt - b.elapsed).toFixed(1) + ' s';
   if (b.event && b.elapsed - b.eventAt < 2.8)
     return {
       deck: 'Deck cannon · −' + b.amount + ' pirate hull',
       fire: (b.firedFrom ?? 'Hit') + ' · −' + b.amount + ' pirate hull',
-      hit: 'Hit · −' + b.amount + ' hull',
-      block: 'Braced · −' + b.amount + ' hull',
-      brace: 'Crew braced',
+      hit: 'Pirate shot · −' + b.amount + ' hull',
+      block: 'Pirate shot reduced · −' + b.amount + ' hull',
+      brace: b.braced ? 'Braced · Reduced damage' : 'Brace ended',
       patch: 'Patched · +' + b.amount + ' hull',
       ram: 'Collision · −' + (b.impact?.taken ?? 0) + ' hull · −' + b.amount + ' pirate hull',
       scrape: 'Hull scrape · No damage',
@@ -67,21 +99,23 @@ const message = computed(() => {
       miss: 'Pirates missed',
       captured: 'Prize taken',
     }[b.event];
-  if (b.reason.board === 'Slow approach') return 'Closing fast · Brace for impact or turn away';
-  if (b.range > patrol.rangeM) return 'Sail clear or close to 75 m · ' + info.value?.bounty;
-  if (!b.reason.board) return 'Board for wine · Repelled costs 12 hull and crew';
-  if (!b.battery) return 'Target astern · Use the deck cannon';
-  return b.broadside ? 'Broadside lined up · Bonus damage' : 'Turn side-on for a stronger broadside';
+  if (b.range > patrol.rangeM) return 'Neither ship can fire · Keep clear to escape';
+  if (!b.reason.board) return 'Failed boarding costs up to ' + patrol.repelCost + ' hull and crew';
+  if (!b.reason.patch && info.value!.hull <= patrol.hull / 3) return 'Low hull · Patch once or turn away';
+  if (!b.reason.brace && !danger.value) return 'Brace below ' + patrol.braceSec + ' s to reduce the hit';
+  if (!b.battery) return 'Target astern · Deck fires in any direction';
+  return 'Fire and Deck reload separately';
 });
 function preview(order: Order) {
   const b = battle.value;
   if (!b) return '';
+  if (order === 'brace' && b.braced) return 'Active ' + (b.braceAt + patrol.braceSec - b.elapsed).toFixed(1) + ' s';
   return (
     b.reason[order] ||
     {
       fire: (b.battery === 'Starboard' ? 'Stbd' : b.battery) + ' −' + b.fireDamage,
       deck: '−' + patrol.deckDamage,
-      brace: '2.5 s',
+      brace: patrol.braceSec + ' s',
       patch: '+' + b.patch,
       board: b.odds.chance + '% chance',
     }[order]
@@ -105,37 +139,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut));
   <section v-if="battle && info" class="combat panel" aria-label="Pirate pursuit">
     <div class="line">
       <strong>{{ patrol.name }}</strong><span
-        >{{ bearing }} · {{ Math.round(battle.range) }} m<span v-if="battle.range < 40 && !battle.outcome">
+        >{{ bearing }} · {{ Math.ceil(battle.range) }} m<span v-if="battle.range < 40 && !battle.outcome">
           · Gap {{ battle.gap.toFixed(1) }} m</span
         ></span
       >
     </div>
     <div class="hulls">
       <label
-        >Your hull · {{ info.hull }}<progress aria-label="Your hull" :value="info.hull" :max="patrol.hull"
+        >Your hull · {{ battle.outcome === 'defeat' ? 0 : info.hull }}
+        <b v-if="recentDamage" class="danger">{{ recentDamage }}</b><progress
+          aria-label="Your hull"
+          :value="battle.outcome === 'defeat' ? 0 : info.hull"
+          :max="patrol.hull"
       /></label>
       <label
         >Pirate · {{ battle.enemy }}<progress aria-label="Pirate hull" :value="battle.enemy" :max="patrol.enemyHull"
       /></label>
     </div>
-    <div v-if="!battle.outcome" class="crew">
-      <span>You · {{ battle.odds.yours.hands }} · Lv {{ battle.odds.yours.level }} · {{ battle.odds.yours.arms }}</span>
-      <b title="Boarding chance">Board {{ battle.boardAt ? battle.grapple?.chance : battle.odds.chance }}%</b>
-      <span
-        >Foe · {{ battle.odds.theirs.hands }} · Lv {{ battle.odds.theirs.level }} · {{ battle.odds.theirs.arms }}</span
-      >
+    <div v-if="!battle.outcome && !battle.boardAt" class="line threat" :class="{ danger }">
+      <b v-if="battle.range <= patrol.rangeM">Pirate shot in {{ battle.incoming.toFixed(1) }} s</b>
+      <span v-else>{{ tactics[battle.tactic] }} · Out of range</span>
+      <b role="status">{{ guidance.text }}</b>
     </div>
-    <div
-      v-if="!battle.outcome && !battle.boardAt"
-      class="line"
-      :class="{ danger: battle.incoming <= 2.5 && !battle.braced }"
-    >
-      {{ tactics[battle.tactic] }}
-      <b v-if="battle.braced">Braced</b>
-      <b v-else-if="battle.range <= patrol.rangeM">Incoming · {{ battle.incoming.toFixed(1) }} s</b>
-      <span v-else>Out of range</span>
-    </div>
-    <div class="message" role="status">{{ message }}</div>
     <progress
       v-if="battle.boardAt && !battle.outcome"
       aria-label="Boarding progress"
@@ -146,6 +171,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut));
       <button
         v-for="order in orders"
         :key="order"
+        :class="{ suggested: guidance.highlight.includes(order) }"
         :disabled="!!battle.reason[order]"
         :title="order === 'deck' ? 'Deck cannon · all directions · separate reload' : undefined"
         :aria-keyshortcuts="shortcuts[order]"
@@ -155,7 +181,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut));
         <small>{{ preview(order) }}</small>
       </button>
     </div>
-    <span v-else>Hull {{ info.hull }}/{{ patrol.hull }} · {{ info.repairs }} at the shipyard</span>
+    <b v-if="battle.collisionRisk && !battle.outcome && !battle.boardAt" class="danger" role="alert"
+      >Collision risk · Slow down</b
+    >
+    <div class="message" role="status">{{ message }}</div>
+    <div v-if="!battle.outcome && (battle.gap <= 12 || battle.boardAt)" class="crew">
+      <span>You · {{ battle.odds.yours.hands }} · Lv {{ battle.odds.yours.level }} · {{ battle.odds.yours.arms }}</span>
+      <b title="Boarding chance">Board {{ battle.boardAt ? battle.grapple?.chance : battle.odds.chance }}%</b>
+      <span
+        >Foe · {{ battle.odds.theirs.hands }} · Lv {{ battle.odds.theirs.level }} · {{ battle.odds.theirs.arms }}</span
+      >
+    </div>
+    <div v-if="!battle.outcome && !battle.boardAt" class="goal">
+      Sink or board · Escape beyond {{ patrol.breakOffM }} m or survive
+      {{ Math.max(0, Math.ceil(patrol.pursuitSec - battle.elapsed)) }} s
+    </div>
+    <span v-if="battle.outcome === 'victory'">Merchant reputation {{ s.trade?.piracy.reputation }} · </span>
+    <span v-if="battle.outcome">Hull {{ info.hull }}/{{ patrol.hull }} · {{ info.repairs }} at the shipyard</span>
   </section>
 </template>
 <style scoped>
@@ -188,6 +230,9 @@ strong {
   flex: 1;
   min-width: 0;
 }
+.hulls label:first-child {
+  flex: 1.5;
+}
 .hulls label + label {
   text-align: right;
 }
@@ -203,6 +248,15 @@ progress {
 .message {
   margin: 0.25em 0;
   color: var(--hud-gold);
+}
+.threat {
+  border-block: 1px solid var(--hud-border);
+  padding: 0.22em 0;
+}
+.goal {
+  text-align: center;
+  font-size: 0.94em;
+  margin-top: 0.35em;
 }
 .danger {
   color: #ffb597;
@@ -233,7 +287,7 @@ progress {
   min-height: 4.25em;
   font-size: 0.94em;
 }
-button:first-child:enabled {
+button.suggested:enabled {
   background: #ffda98;
   color: #17242c;
 }

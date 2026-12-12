@@ -2,7 +2,6 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentSystem, QualityPreset, WorldSystem } from '@aos/contracts';
 import { terrainBands } from './distance';
 import { sceneryRange } from './sceneryRange';
-import { createHorizon } from './horizon';
 import { loadRegion } from './region';
 import { createScatter } from './scatter';
 import { distanceToLanding, harbourLayouts, harbourObstruction } from './harbourLayout';
@@ -31,12 +30,10 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
   range.attach(terrain.material, true);
   for (const mat of props.materials) range.attach(mat);
   const light = createLandLight(scene, field, options.environment);
-  const horizon = createHorizon(scene, field.region, terrain.pigment, options.environment);
   for (const material of [terrain.material, ...props.materials, ...harbours.materials]) light.attach(material);
   function setSurfaceQuality(q: QualityPreset) {
     terrain.surface.detail = q === 'high' ? 2 : q === 'medium' ? 1 : 0;
     light.setQuality(q);
-    horizon.setQuality(q);
   }
   setSurfaceQuality(options.quality);
   const batches = [...terrain.lods, ...props.batches.flat()];
@@ -71,7 +68,6 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     spawn: field.region.spawn,
     update(ctx) {
       range.update(ctx);
-      horizon.update();
       harbours.update(ctx, quality, options.environment?.isDark ?? false);
       props.canopy.setSway(
         ctx.wind ?? options.environment?.environment.wind,
@@ -166,7 +162,6 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       props.dispose();
       terrain.dispose();
       light.dispose();
-      horizon.dispose();
     },
   };
 }

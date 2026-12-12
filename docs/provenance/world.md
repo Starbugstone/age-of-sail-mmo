@@ -12,7 +12,6 @@ Cala Velastra is a fictional Mediterranean archipelago. The 8 × 8 km square lea
 | Harbour architecture, jetties, fishing and salt-yard kit | `assets/blender/scenery/build_harbour.py`, `shared/data/world/harbour-quays.json` | Original meshes by GPT-6.2 Astra, authored with Blender 5.2.0 LTS in metres. | `frontend/apps/ocean-lab/public/assets/world/harbour-kit.glb` |
 | Harbour paint | `assets/blender/scenery/harbour_paint.py` | Original seeded pigment washes, stone courses, pantiles, shutters, glazing, timber strakes, cloth and foliage. Blender’s bundled Python and NumPy generate the 512 × 512 atlas. | `frontend/apps/ocean-lab/public/assets/world/harbour-paint.png` |
 | Quay awnings, streamers, chimney smoke and window light | `frontend/packages/world/src/quayCloth.ts`, `hearths.ts`, `harbourPaint.ts` | Original procedural geometry, cloth deformation, smoke and lighting using the project harbour kit and atlas. Babylon.js and GLSL. | Built when the region opens |
-| Distant sierras | `horizon` in the region design and `frontend/packages/world/src/horizon.ts` | Original layered ridge geometry by GPT-6.2 Astra. Babylon.js. | Built once when the region opens |
 | Chart engraving | `frontend/packages/ui/src/chart.ts` | Original canvas rendering by GPT-6.2 Astra, using the project’s existing chart, marker and picking conventions. | Cached vector coast, shoals, relief, rhumb lines and named places |
 
 All scenery inputs originate in this repository. The project concept images guided the silhouettes and palette. The maintainer has not selected a reuse licence.
@@ -48,11 +47,10 @@ Only the selected region loads. Vite resolves manifest, contour and tile URLs by
 | Macchia and grass | 938 / 52 | Up to 2, capped at 90 and 640 |
 | Talus cluster | 228 / 44 | Up to 2, capped at 100 and 480 |
 | Olive | 818 / 116 | Up to 2, capped at 30 and 115 on Medium and High |
-| Four horizon ranges | 34,704 total on High and Medium, 23,136 on Low | 1 |
 
-Each of the four arcs in the region manifest supplies its bearing, distance, height and seed. The skyline mesh combines a distant crest, a middle ridge and a lower line of headlands. Low omits the headlands by shortening the index range. Four segments per degree across 482 degrees of overlapping arcs, with three strips of triangles per layer, give 11,568 triangles per layer. The vertex colours encode layer, slope position and exposed rock. The shader reuses the terrain's original `earth.png` for limestone patches and applies the environment light direction and exponential haze. The ridges sit beyond the navigable map and stay out of depth, collision and chart queries.
+The skyline follows the selected elevation tiles. The four decorative mountain arcs beyond the chart have been retired so the view over open water stays clear. New land comes from region data and appears on the nautical chart.
 
-Every terrain LOD retains all 65 posts per edge. A stitched triangle fan joins coarse interiors to that common rim. Props sit on the actual triangle plane of the selected LOD. A 1024 × 1024 R8 canopy and talus contact mask darkens the ground beneath the actual placements. Foliage and stone reuse the pigment sheet for needle clusters, strata and wet rock. Colour, biome and surface normals use world coordinates. The terrain and the horizon use the ocean agent’s scene lights and fog.
+Every terrain LOD retains all 65 posts per edge. A stitched triangle fan joins coarse interiors to that common rim. Props sit on the actual triangle plane of the selected LOD. A 1024 × 1024 R8 canopy and talus contact mask darkens the ground beneath the actual placements. Foliage and stone reuse the pigment sheet for needle clusters, strata and wet rock. Colour, biome and surface normals use world coordinates. The terrain shares the ocean’s scene lights and fog.
 
 ### Distance transitions
 

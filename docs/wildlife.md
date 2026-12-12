@@ -2,7 +2,7 @@
 
 The [original design](decisions.md) dates from 8 December 2026. Wildlife now defaults to on. The lab includes a [local fishing test](#86-lab-test-2026-12-09) with scheduled feeding bouts. The rate harness measures simulated encounters. Hardware budgets remain tuning defaults.
 
-Wildlife gives a voyage frequent signs of life and occasional sightings worth a detour. The [M0B plan](gameplay-demo.md) proposes a local log and calls for [reliable mid-cast reload](gameplay-demo.md#reloading-at-sea-or-during-a-cast). Rendering choices must never change navigation or catch eligibility. Server-verified sightings and shared fish stocks remain separate W9 and W10 work.
+Wildlife gives a voyage frequent signs of life and occasional sightings worth a detour. The [M0B plan](gameplay-demo.md) calls for [reliable mid-cast reload](gameplay-demo.md#reloading-at-sea-or-during-a-cast). Rendering choices must never change navigation or catch eligibility. Server-verified sightings and shared fish stocks remain separate W9 and W10 work.
 
 ## Review gates (Sol, 2026-12-08)
 

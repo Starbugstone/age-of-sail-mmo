@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { HULLS } from '@aos/sailing-model';
-import { readVoyage, type Voyage } from './voyageSave';
+import { portCheckpoint, readVoyage, type Voyage } from './voyageSave';
 import { startRoute } from './route';
 const hull = HULLS['hero-merchant']!;
 const world = { bounds: { minX: -500, maxX: 500, minZ: -500, maxZ: 500 }, elevationAt: () => -20 };
@@ -37,4 +37,33 @@ it('clears only the course when a destination is unsafe or malformed', () => {
       motion: { pos, sails: 'furled' },
     });
   }
+});
+
+it('restores a valid appearance independently of the berth and rejects unsafe street positions', () => {
+  const saved = {
+    ...voyage,
+    ashore: { x: -4, z: 5.5 },
+    look: { coat: 'Bordeaux', hat: false, hair: 'invalid', beard: 123 },
+  };
+  expect(portCheckpoint(saved, 'lab', 'velastra')).toMatchObject({
+    ashore: saved.ashore,
+    look: { coat: 'Bordeaux', hat: false, hair: 'Chestnut', beard: true },
+  });
+  for (const other of ['torre-grigia', null]) expect(portCheckpoint(saved, 'lab', other).ashore).toBeNull();
+  for (const ashore of [{ x: 0, z: -172 }, { x: NaN, z: 0 }, { x: 4.5, z: 0.75 }, 'quay'])
+    expect(portCheckpoint({ ...saved, ashore }, 'lab', 'velastra').ashore).toBeNull();
+});
+
+it('restores final braking only on an active last leg and retains the arrived mark', () => {
+  const stops = [
+    { x: 30, z: 40 },
+    { x: 200, z: 200 },
+  ];
+  const route = startRoute(pos, stops);
+  expect(read({ ...voyage, braking: true, waypoint: stops[0] })?.braking).toBe(true);
+  expect(read({ ...voyage, braking: true, route })?.braking).toBe(false);
+  const last = { ...route, currentIndex: 1 };
+  expect(read({ ...voyage, braking: true, route: last })?.braking).toBe(true);
+  const arrived = { ...last, paused: true, pauseReason: 'Arrived' };
+  expect(read({ ...voyage, braking: true, route: arrived })).toMatchObject({ braking: false, route: arrived });
 });

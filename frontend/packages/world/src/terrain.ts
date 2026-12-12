@@ -262,7 +262,6 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
   });
   return {
     heights,
-    pigment,
     shadeOlives(trees: readonly { x: number; z: number; sx: number }[]) {
       const patch = contacts.update(trees);
       if (!patch) return;

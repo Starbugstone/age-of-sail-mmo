@@ -100,25 +100,38 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   }
   detail+=torn*(.48+.52*coastal);
   float density=baked.r+detail*(1.-.55*overcast);
-  float cloud=smoothstep(.46-cover*.55,1.12-cover*.31,density)*mix(.84,1.,cover)*mix(.70+.30*bank,1.,overcast);
+  float opacity=smoothstep(.46-cover*.55,1.12-cover*.31,density);
+  float cloud=opacity*mix(.84,1.,cover)*mix(.70+.30*bank,1.,overcast);
   // Thinner upper cloud still transmits the blue zenith during a clear sunset.
   cloud*=1.-.32*dusk*(1.-overcast)*smoothstep(.10,.36,elevation);
   float veil=overcast*.87;
-  float sunCos=max(0.,dot(d,sunDir)), moonCos=max(0.,dot(d,moonDir));
+  float moonCos=max(0.,dot(d,moonDir));
   vec3 air=skyAir(airHorizon,elevation);
   air=mix(air,vec3(.86,.875,.87),.15*gauze*day*(1.-overcast));
   float peach=coastal*dusk*(1.-veil);
   air+=peach*mix(vec3(.067,-.022,.025),vec3(.13,.016,-.075),backlight);
   air+=vec3(.13,.091,.042)*shaft*day*(1.-veil);
   air-=vec3(.044,.023,.005)*day*smoothstep(.065,.41,elevation)*(1.-dusk)*(1.-overcast);
-  air+=day*pow(sunCos,24.)*mix(vec3(.12,.12,.08),vec3(.55,.21,.005),dusk)*(1.-veil);
+  float glow=pow(solar,24.);
+  air+=day*glow*mix(vec3(.12,.12,.08),vec3(.55,.21,.005),dusk)*(1.-veil);
+  // The direct beam is extinguished before the softer sky fill. Composite
+  // both cloud decks over the disc so an opaque bank cannot show a white rim.
+  float size=max(fwidth(solar),.000006);
+  float disc=smoothstep(.99984-size,.99984+size,solar);
+  float arc=max(0.,1.-solar);
+  float halo=.38/(1.+arc*119.)+.46/(1.+arc*1230.);
+  vec3 corona=mix(vec3(1.,.93,.74),vec3(1.,.59,.195),dusk);
+  air+=day*corona*halo*(1.-.72*opacity);
+  float beam=(1.-smoothstep(.03,.61,opacity))*(1.-smoothstep(.46,.93,overcast));
+  vec3 sunlight=mix(vec3(1.13,1.10,1.04),vec3(1.17,1.09,.92),dusk);
+  air=mix(air,max(air,sunlight),disc*beam*smoothstep(-.018,.012,sunDir.y));
   vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.365,.455,.596),vec3(.33,.255,.37),dusk),day);
   vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.09,1.055,1.),vec3(1.17,.69,.36),dusk),day);
   float light=clamp(mix(baked.b,baked.g,dusk)/max(.025,baked.r),0.,1.)*smoothstep(.05,.25,baked.r);
   vec3 cloudColor=mix(under,lit,pow(clamp(light+detail*.69+relief*.56,0.,1.),.78));
   // Forward scattering lights the thinner rim. Use the same baked density as the reflections.
   float fringe=baked.r*(1.-baked.r)*4.;
-  cloudColor+=day*(1.-veil)*fringe*(.22+.78*light)*(.025+.26*pow(sunCos,24.))*mix(vec3(1.,.92,.76),vec3(1.,.66,.35),dusk);
+  cloudColor+=day*(1.-veil)*fringe*(.22+.78*light)*(.025+.26*glow)*mix(vec3(1.,.92,.76),vec3(1.,.66,.35),dusk);
   cloudColor+=day*(1.-veil)*max(0.,relief)*(.16+.48*backlight)*mix(vec3(1.),vec3(1.,.57,.21),dusk);
   float lunarRim=pow(moonCos,6.)*(1.-day)*(1.-veil);
   cloudColor+=lunarRim*(.10+.26*fringe)*vec3(.50,.66,.88);
@@ -137,8 +150,6 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   sky=mix(sky,deck,min(1.,veil*(1.02+.13*shelf)));
   sky=mix(airHorizon,sky,smoothstep(0.,.052+.05*overcast,elevation));
   {
-    float size=max(fwidth(sunCos),.000006);
-    float disc=smoothstep(.99984-size,.99984+size,sunCos);
     float lunarEdge=max(fwidth(moonCos),.000002);
     float moon=smoothstep(.99976-lunarEdge,.99976+lunarEdge,moonCos);
     float faceLight=1.;
@@ -150,13 +161,6 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
       faceLight=.98-.31*exp(-dot(basin,basin))-.21*exp(-dot(basin2,basin2))-.1*dot(face,face);
     }
     float trans=(1.-.91*cloud)*(1.-veil);
-    float openSun=(1.-smoothstep(.48,.98,cloud))*(1.-smoothstep(.46,.93,overcast));
-    float arc=max(0.,1.-sunCos);
-    float halo=.38/(1.+arc*119.)+.46/(1.+arc*1230.);
-    vec3 corona=mix(vec3(1.,.93,.74),vec3(1.,.59,.195),dusk);
-    float above=smoothstep(-.018,.012,sunDir.y);
-    sky+=day*trans*corona*halo;
-    sky+=above*openSun*disc*mix(vec3(1.45,1.39,1.19),vec3(1.56,1.23,.71),dusk);
     sky+=vec3(.17,.28,.46)*trans*(1.-day)*pow(moonCos,27.);
     sky+=trans*vec3(.99,.96,.85)*(moon*faceLight+pow(moonCos,160.)*.13)*(1.-day);
     if(day<1.){

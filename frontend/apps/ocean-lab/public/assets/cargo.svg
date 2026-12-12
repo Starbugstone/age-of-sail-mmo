@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="oak">
+      <stop stop-color="#714126"/><stop offset=".28" stop-color="#eeae5e"/>
+      <stop offset=".7" stop-color="#ac602b"/><stop offset="1" stop-color="#52281e"/>
+    </linearGradient>
+    <linearGradient id="linen">
+      <stop stop-color="#a37b52"/><stop offset=".26" stop-color="#ffebba"/>
+      <stop offset=".7" stop-color="#dcac67"/><stop offset="1" stop-color="#735039"/>
+    </linearGradient>
+    <linearGradient id="clay">
+      <stop stop-color="#a44021"/><stop offset=".3" stop-color="#ffac59"/>
+      <stop offset=".65" stop-color="#d86830"/><stop offset="1" stop-color="#73291d"/>
+    </linearGradient>
+    <linearGradient id="steel">
+      <stop stop-color="#586275"/><stop offset=".3" stop-color="#dde1dc"/>
+      <stop offset=".75" stop-color="#8995a1"/><stop offset="1" stop-color="#3b414f"/>
+    </linearGradient>
+    <linearGradient id="scales" x2="0" y2="1">
+      <stop stop-color="#115573"/><stop offset=".4" stop-color="#69cbd1"/>
+      <stop offset=".65" stop-color="#ecf8e6"/><stop offset="1" stop-color="#7b90ac"/>
+    </linearGradient>
+    <g id="cask" stroke="#43281c" stroke-width="1.5">
+      <path fill="url(#oak)" d="M14 13Q7 32 14 51Q31 61 48 51Q55 32 48 13Z"/>
+      <path fill="none" stroke="#713821" d="M20 14Q16 32 20 53M30 14V55M41 14Q45 32 41 54"/>
+      <path fill="url(#steel)" d="M12 18Q30 26 50 18L51 23Q31 31 11 23ZM11 41Q31 49 51 41L50 46Q31 55 12 46Z"/>
+      <ellipse cx="31" cy="13" rx="17.5" ry="6.5" fill="#e1a261"/>
+      <ellipse cx="31" cy="13" rx="14" ry="4.3" fill="#91522b"/>
+    </g>
+    <g id="fish">
+      <path fill="url(#scales)" stroke="#213f4a" stroke-width="1.6" d="M3 32Q14 15 31 22L39 26L50 30L61 21L59 32L61 41L49 35Q20 51 3 32Z"/>
+      <path d="M16 24Q22 32 15 38M27 29L36 26M30 32L40 29M23 33L33 36" fill="none" stroke="#266582" stroke-width="1.5"/>
+      <circle cx="11" cy="30" r="3.1" fill="#fff2b0"/><circle cx="11" cy="30" r="1.8" fill="#111d31"/>
+    </g>
+    <g id="log" stroke="#542f21" stroke-width="1.6">
+      <path d="M10 19L44 0Q55 0 55 14L21 34Z" fill="#a45728"/>
+      <path d="M11 20L45 1L51 4L17 25" stroke="none" fill="#edac59"/>
+      <path d="M20 26L36 17M33 22L52 11" stroke="#77341c"/>
+      <ellipse cx="16" cy="27" rx="7.5" ry="9" transform="rotate(-32 16 27)" fill="#ffcc80"/>
+      <ellipse cx="16" cy="27" rx="3.6" ry="5" transform="rotate(-32 16 27)" fill="none" stroke="#c57c3e"/>
+    </g>
+    <g id="sack">
+      <path d="M15 20Q7 30 9 44L6 52Q24 62 52 54L50 47Q55 31 45 20Z" fill="url(#linen)" stroke="#684221" stroke-width="2"/>
+      <path d="M13 46L15 34L19 28M42 25L47 36M22 56L19 50M38 55L43 48" stroke="#96663e" stroke-width="2" fill="none"/>
+      <ellipse cx="30" cy="20" rx="17" ry="7" stroke="#af7941" stroke-width="3" fill="#684120"/>
+    </g>
+  </defs>
+  <symbol id="grain" viewBox="0 0 64 64">
+    <use href="#sack"/>
+    <path d="M15 19Q30 0 45 19Q32 26 15 19" fill="#e79a22"/>
+    <path d="M21 17l3 -2m2 4l3 -2m0 -5l3 2m4 2l3 2" stroke="#ffed88" stroke-width="3" stroke-linecap="round"/>
+    <path d="M28 52L34 31M32 43Q19 40 22 33Q31 34 32 43M30 48Q40 48 41 39Q32 39 30 48M32 38Q29 28 37 27Q40 34 32 38" fill="#855122" stroke="#855122" stroke-width="1.5"/>
+  </symbol>
+  <symbol id="salt" viewBox="0 0 64 64">
+    <use href="#sack"/>
+    <path d="M14 20L24 9L29 10L35 4L46 19Q30 26 14 20" fill="#fffef3"/>
+    <path d="M26 21L35 4L36 14L40 11L46 19Z" fill="#b9dbe5"/>
+    <path d="M12 29Q27 38 50 30L51 35Q30 43 11 34Z" fill="#407780"/>
+    <path d="M21 49L28 38L37 48L30 53Z" fill="#f3ffff" stroke="#739597" stroke-width="1.4"/>
+  </symbol>
+  <symbol id="olive-oil" viewBox="0 0 64 64">
+    <path d="M23 16C3 8 6 36 21 32M39 16C59 8 56 36 41 32" stroke="#ef9a52" stroke-width="5" fill="none"/>
+    <path d="M23 8H39L38 18Q55 23 43 45L37 54L39 58H23L25 54L17 42Q8 23 24 18Z" fill="url(#clay)" stroke="#762f21" stroke-width="2"/>
+    <path d="M21 7Q31 4 41 7V11H21Z" fill="#fac079" stroke="#863c23" stroke-width="2"/>
+    <path d="M16 28Q31 34 46 28L44 39Q31 45 18 39Z" fill="#ffe5a9"/>
+    <path d="M23 38L40 29M31 34Q22 35 23 30Q30 29 31 34M32 34Q41 33 39 38Q34 39 32 34" fill="#546328" stroke="#546328" stroke-width="1.5"/>
+  </symbol>
+  <symbol id="wine" viewBox="0 0 64 64">
+    <use href="#cask"/>
+    <path d="M31 31Q25 23 18 28Q23 34 31 31L36 25" fill="#88a940" stroke="#344725" stroke-width="2"/>
+    <g fill="#a34164" stroke="#4c203b" stroke-width="1.5">
+      <circle cx="26" cy="34" r="4.5"/><circle cx="35" cy="34" r="4.5"/><circle cx="30" cy="40" r="4.5"/>
+    </g>
+  </symbol>
+  <symbol id="timber" viewBox="0 0 64 64">
+    <use href="#log" x="-4" y="16"/><use href="#log" x="6" y="22"/><use href="#log" y="5"/>
+    <path d="M21 17Q35 18 46 45M25 15Q39 16 50 42" stroke="#fed793" stroke-width="3" fill="none"/>
+  </symbol>
+  <symbol id="fresh-fish" viewBox="0 0 64 64">
+    <use href="#fish" transform="translate(-2 -6) rotate(-32 32 32) scale(.96)"/>
+    <use href="#fish" transform="translate(6 13) rotate(-26 32 32) scale(.85)"/>
+  </symbol>
+  <symbol id="salted-fish" viewBox="0 0 64 64">
+    <use href="#cask" transform="translate(0 11) scale(1 .82)"/>
+    <path d="M16 21L24 15L37 14L46 21Z" fill="#eee7d2"/>
+    <use href="#fish" transform="translate(9 -11) rotate(-27 32 32) scale(.75)"/>
+    <path d="M20 34Q32 39 42 34" stroke="#eae9d5" stroke-width="4" fill="none"/>
+  </symbol>
+</svg>

@@ -126,6 +126,7 @@ export interface BuoyancyInput {
 export interface ShipVisual {
   readonly root: TransformNode;
   readonly spec: ShipVisualSpec;
+  readonly damageFraction: number;
   inspectCrew(): CrewInspection;
   applyPose(pose: ShipPose): void;
   updateRig(ctx: FrameContext, rig: RigState): void;

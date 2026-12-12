@@ -143,7 +143,9 @@ describe('real-time pirate patrol', () => {
     expect(b.state().encounter?.event).toBe('block');
     expect(b.snapshot().patrol.hull).toBeLessThan(80);
     expect(order(b, 'brace').ok).toBe(false);
+    const shot = b.state().encounter!;
     expect(order(b, 'patch').ok).toBe(true);
+    expect(load().state().encounter?.lastLoss).toEqual({ cause: 'block', amount: shot.amount, at: shot.eventAt });
     expect(order(b, 'patch').ok).toBe(false);
     expect(order(b, 'fire').ok).toBe(true);
     expect(load().snapshot().patrol.hull).toBeLessThan(80);
@@ -186,6 +188,11 @@ describe('real-time pirate patrol', () => {
     expect(hullContact('hero-merchant', { ...beam, headingRad: Math.PI / 2 }, p, Math.PI / 2, 0).gap).toBeGreaterThan(
       0,
     );
+    ship.ship = { ...beam, pos: { x: p.x, z: p.z - 23 } };
+    ship.capacity = 0;
+    expect(a.snapshot().patrol.battle).toMatchObject({ collisionRisk: true, reason: { board: 'Hold too full' } });
+    ship.ship = { ...ship.ship, headingRad: Math.PI };
+    expect(a.snapshot().patrol.battle?.collisionRisk).toBe(false);
     ship.ship = beam;
     expect(a.battle({ action: 'ram' as Order, revision: e.revision, id: e.id }).ok).toBe(false);
     const first = advanceBattle(a.state(), ship.ship, 0, 0.05);
@@ -302,8 +309,14 @@ describe('real-time pirate patrol', () => {
     expect(b.state()).toMatchObject({
       hold: { 'olive-oil': 8 },
       captain: { oilUnits: 8 },
-      encounter: { outcome: 'defeat' },
+      encounter: { outcome: 'defeat', plunder: { 'olive-oil': 3 } },
     });
+    const read = (plunder: unknown) =>
+      parseSave(data, JSON.stringify({ ...b.state(), encounter: { ...b.state().encounter, plunder } })).save;
+    expect(read(undefined)).not.toBeNull();
+    for (const invalid of [null, [], {}, { water: 1 }, { 'olive-oil': 4 }, { 'olive-oil': 2.5 }]) {
+      expect(read(invalid)).toBeNull();
+    }
     expect(b.snapshot().patrol).toMatchObject({ hull: 10, speedPercent: 75 });
     expect(fittedHull(fleet['hero-merchant'], b.state().captain).maxSpeedMs).toBeCloseTo(4.8);
     advance(9, b);
@@ -334,6 +347,9 @@ describe('real-time pirate patrol', () => {
     const { a } = fixture();
     a.observe();
     for (const patch of [
+      { plunder: {} },
+      { lastLoss: { cause: 'deck', amount: 20, at: 0 } },
+      { lastLoss: { cause: 'hit', amount: 1, at: 20 } },
       { enemy: -1 },
       { pos: { x: 1e9, z: 0 } },
       { id: 7 },

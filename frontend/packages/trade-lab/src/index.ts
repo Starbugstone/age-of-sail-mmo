@@ -7,3 +7,5 @@ export * from './shipyard';
 export * from './encounter';
 export * from './patrol';
 export * from './boarding';
+export * from './inventory';
+export * from './piracy';

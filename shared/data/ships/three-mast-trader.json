@@ -57,18 +57,18 @@
     "speedFactor": [
       0,
       0,
-      0.22,
-      0.38,
-      0.64,
+      0.26,
+      0.46,
+      0.73,
       0.8,
       0.74,
       0.6
     ]
   },
-  "rowingSpeedMs": 0.95,
+  "rowingSpeedMs": 1.32,
   "maxSpeedMs": 7,
-  "accelTimeSec": 5.4,
-  "coastTimeSec": 15,
-  "maxYawRateRadS": 0.22,
-  "yawAccelRadS2": 0.19
+  "accelTimeSec": 3.65,
+  "coastTimeSec": 10.6,
+  "maxYawRateRadS": 0.35,
+  "yawAccelRadS2": 0.44
 }

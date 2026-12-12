@@ -16,6 +16,14 @@ You keep the normal camera, helm, sails and chart. **Track pirate** optionally t
 | 5 | Board | Bring the hulls within 6 m at a slow approach or grapple on contact. Reserve 1,280 kg in the hold. Check your chance against the risk of losing hull and hands. |
 | 6 | Deck | Deal 14 within 75 m in any direction. This cannon turns to follow the pirate and has a separate 11 second reload. |
 
+### Reading the pursuit panel
+
+The chart and Help close when a pursuit starts so you can see the orders and steer. You can reopen either panel, but the fight continues while you read. Autopilot steers without issuing combat orders. When the pirate is more than 75 m away neither ship can fire. Turn away for an escape or close to 75 m for a fight. Once in range, use Fire and Deck together when available. Watch **Pirate shot in**. Wait for **Brace now** in the last 2.5 seconds so protection covers the hit. Brace takes longer to recover than the pirate takes to reload. Keep moving and use Patch for fresh damage.
+
+**Collision risk** estimates contact in the next 2.5 seconds using the current gap, headings and closing speed. Turn away or slow down. The warning can appear even with a full hold. The latest source and amount of hull loss stay beside your hull for four seconds, even if you immediately give another order. Crew details appear near boarding distance.
+
+On defeat the panel shows zero hull at the final blow. The recap identifies the attacking ship, cause, damage taken, rescued hull and exact goods lost, including an empty hold. Older saves without a loss record say so. The eight-second result and its cargo losses resume on reload without repeating the settlement. Afterwards, the **Battle report** stays at the helm for the rest of the session until you dismiss it or dock. Select **Plot repairs at Velastra** to head back.
+
 ### Physical contact
 
 Ramming happens when the moving hulls meet. The authority uses the same oriented waterline capsules as ship traffic, sized by each ship’s length and beam. Moving sails, masts, spars and wave-driven roll never trigger damage. The direction of contact, both speeds, hull masses and angle determine each loss. Closing slowly produces a scrape. A hard hit also slows the player and staggers the pirate. The pirate is pushed clear of overlap. Continuous contact counts once. The hulls must separate by 1.5 m and at least 1.5 seconds must pass before another damaging collision.
@@ -34,8 +42,8 @@ Both crews and the percentage are visible before commitment. The separation limi
 
 - **Sink** the raider for 45 silver. **Capture** her for 22.50 silver and 16 casks of wine. The wine sells for 31.20 silver at Velastra or 51.20 at Torre Grigia. Victory clears the patrol for 180 seconds.
 - **Defeat** leaves 10 hull and costs one fifth of each cargo stack, rounded up. A mutual loss pays nothing. Escape carries existing damage home. The pursuit ends without a menu and the ship keeps sailing.
-- **Damage** belongs to the individual ship and survives reloads and ship changes. Below 40 of 80 hull the sailing speed ceiling drops to 90%, below 20 to 75%. Docking patches the active ship to at least 32 for free. Choose **Shipyard → Repair hull** to pay 0.50 silver per remaining point. Trading and fishing remain available with a damaged ship.
-- The [tuning defaults](../frontend/packages/trade-lab/src/patrol.ts) are provisional. All three demo hulls carry bow, side and deck cannons for free. Gilded cannon trim changes their appearance only. The full game will price the batteries as upgrades after balance testing. Ordinary traffic, the player community and wildlife are outside combat.
+- **Damage** shows on the hull, deck, rails and sails. [Quarterdeck smoke](provenance/ships.md#battle-damage) appears below half hull unless you use reduced motion or view a distant ship. Damage belongs to the individual ship and survives reloads and ship changes. Below 40 of 80 hull the sailing speed ceiling drops to 90%, below 20 to 75%. Docking patches the active ship to at least 32 for free. Choose **Shipyard → Repair hull** to pay 0.50 silver per remaining point. Trading and fishing remain available with a damaged ship.
+- The [tuning defaults](../frontend/packages/trade-lab/src/patrol.ts) are provisional. All three demo hulls carry bow, side and deck cannons for free. Gilded cannon trim changes their appearance only. The full game will price the batteries as upgrades after balance testing. NPC merchant ships are separate [piracy targets](piracy.md). Players and wildlife cannot be attacked.
 
 ### Local save and recovery
 

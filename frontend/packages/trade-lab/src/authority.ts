@@ -4,6 +4,8 @@
  * own sailing simulation (the probe), never from UI input, and saves to a versioned storage key.
  * The demo has no backend, so nothing here is trusted: the backend replaces this class, not the UI.
  */
+import { transferCargo, type TransferRequest } from './inventory';
+import { piracySnapshot, raidMerchant, type MerchantReading } from './piracy';
 import { patrol } from './patrol';
 import { advanceBattle, patrolDistance, battleSnapshot, commandBattle, type BattleCommand } from './encounter';
 import type { FishingGround, TradeLabData } from './data';
@@ -54,6 +56,7 @@ export interface LabShipProbe {
   boardingRoll?: () => number;
   checkpoint?(): unknown;
   reading(): ShipReading;
+  merchants?(): readonly MerchantReading[];
   /** The lab simulation clock, seconds. */
   simTimeSec(): number;
   /** The hull's cargo capacity, kilograms. */
@@ -69,7 +72,9 @@ export interface TradeLabSnapshot {
   /** Always 'lab': this state is held by the browser and trusted by nothing. */
   readonly authority: 'lab';
   readonly captain: Captain;
+  readonly piracy: ReturnType<typeof piracySnapshot>;
   readonly patrol: ReturnType<typeof battleSnapshot> & {
+    readonly lastDefeat: TradeLabSave['encounter'];
     readonly bounty: string;
     readonly capturePay: string;
     readonly repairs: string;
@@ -85,6 +90,8 @@ export interface TradeLabSnapshot {
     readonly loadFraction: number;
     readonly items: readonly { commodityId: string; name: string; units: number; unitLabel: string; massKg: number }[];
   };
+  readonly entrepot: TradeLabSave['entrepot'];
+  readonly storedOilUnits: number;
   readonly docked: { readonly settlementId: string; readonly name: string } | null;
   /** Where the ship could dock now, or why not (null when nothing is in reach). */
   readonly dock: { readonly settlementId: string; readonly name: string } | null;
@@ -120,6 +127,7 @@ export interface CastOutcome {
 }
 
 export class LabTradeAuthority {
+  private lastDefeat: TradeLabSave['encounter'] = null;
   private outcome: CastOutcome | null = null;
 
   private save: TradeLabSave;
@@ -200,6 +208,22 @@ export class LabTradeAuthority {
     if (this.save.cast) this.outcome = { kind, units, cast: this.save.cast, atSec: this.now() };
   }
 
+  raid(targetId: string, actionId: number): LabResult<null> {
+    const result = raidMerchant(
+      this.save,
+      this.probe.reading(),
+      this.probe.merchants?.() ?? [],
+      this.now(),
+      this.data,
+      this.probe.capacityKg(),
+      targetId,
+      actionId,
+    );
+    if (!result.ok) return this.refuse(result.reason);
+    this.commit(result.save);
+    return this.done(result.message, null);
+  }
+
   battle(command: BattleCommand): LabResult<null> {
     const result = commandBattle(
       this.save,
@@ -223,6 +247,7 @@ export class LabTradeAuthority {
     const { settlementId } = check;
     const name = this.data.settlement(settlementId)!.name;
     if (this.save.dockedAt === settlementId) return this.done(`Already docked at ${name}.`, { settlementId });
+    this.lastDefeat = null;
     this.commit({ ...this.save, captain: harbourPatch(this.save.captain), dockedAt: settlementId });
     return this.done(`Docked at ${name}.`, { settlementId });
   }
@@ -244,6 +269,13 @@ export class LabTradeAuthority {
     if (!result.ok) return this.refuse(result.reason);
     this.commit(result.save);
     return this.done(result.receipt.text, result.receipt);
+  }
+
+  transfer(req: TransferRequest): LabResult<null> {
+    const result = transferCargo(this.data, this.save, req, this.probe.reading(), this.probe.capacityKg());
+    if (!result.ok) return this.refuse(result.reason);
+    this.commit(result.save);
+    return this.done(result.message, null);
   }
 
   cast(): LabResult<FishingCast> {
@@ -300,6 +332,7 @@ export class LabTradeAuthority {
       const next = advanceBattle(this.save, ship, this.now(), dt);
       // Persist actions and consequences, never each tick of ship motion.
       if (next.encounter?.revision !== previous.revision || next.encounter?.outcome !== previous.outcome) {
+        if (!next.encounter && previous.outcome === 'defeat') this.lastDefeat = previous;
         this.commit(next);
         message = next.encounter
           ? 'Pirates in pursuit.'
@@ -308,7 +341,7 @@ export class LabTradeAuthority {
               ? 'Prize taken. Sell the wine at Torre Grigia.'
               : 'Raider sunk. Bounty paid.'
             : previous.outcome === 'defeat'
-              ? 'Plundered. Visit a shipyard for repairs.'
+              ? 'Dock for a free patch to ' + patrol.harbourPatch + ' hull. Use the shipyard for full repairs.'
               : 'Pursuit ended.';
       } else this.save = next;
     } else if (
@@ -340,6 +373,7 @@ export class LabTradeAuthority {
     const pending =
       this.probe.checkpoint !== undefined ||
       this.save.cast ||
+      Object.values(this.save.raidedUntil).some((until) => until > now) ||
       Object.values(this.save.cooldowns).some((until) => until > now);
     if (pending && now - this.lastPersistSec >= PERSIST_EVERY_SEC) this.persist();
     return message;
@@ -353,6 +387,7 @@ export class LabTradeAuthority {
       /* Nothing stored. */
     }
     this.outcome = null;
+    this.lastDefeat = null;
     this.save = freshSave(this.data, this.now());
     this.persist();
     this.lastMessage = 'Lab save reset.';
@@ -373,6 +408,7 @@ export class LabTradeAuthority {
     return {
       authority: 'lab',
       captain: save.captain,
+      piracy: piracySnapshot(save, ship, this.probe.merchants?.() ?? [], now, data, capacityKg),
       patrol: {
         ...battleSnapshot(
           save,
@@ -380,6 +416,7 @@ export class LabTradeAuthority {
           now,
           holdSpaceUnits(data, save.hold, capacityKg, patrol.prize.commodity) >= patrol.prize.units,
         ),
+        lastDefeat: this.lastDefeat,
         bounty: formatMoney(patrol.bountyMinor, data.currency),
         capturePay: formatMoney(patrol.captureMinor, data.currency),
 
@@ -407,6 +444,8 @@ export class LabTradeAuthority {
             };
           }),
       },
+      entrepot: save.entrepot,
+      storedOilUnits: save.storedOilUnits,
       docked: save.dockedAt ? { settlementId: save.dockedAt, name: data.settlement(save.dockedAt)!.name } : null,
       dock: nearest ? { settlementId: nearest.id, name: nearest.name } : null,
       dockRefusal: check.ok ? null : nearest ? check.reason : null,

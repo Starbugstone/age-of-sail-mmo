@@ -11,6 +11,7 @@ export interface Commodity {
   readonly unitPlural: string;
   /** Mass of one unit in the hold, whole kilograms. */
   readonly unitMassKg: number;
+  readonly stackLimit: number;
 }
 
 export interface Settlement {
@@ -80,6 +81,7 @@ export interface TradeLabSources {
   readonly commodities: { readonly commodities: readonly Commodity[] };
   readonly trade: {
     readonly currency: Currency;
+    readonly entrepotSlots: number;
     readonly startingPurseMinor: number;
     readonly characterId: string;
     readonly docking: { readonly maxSpeedKn: number };
@@ -92,6 +94,7 @@ export interface TradeLabSources {
 export interface TradeLabData {
   readonly regionId: string;
   readonly currency: Currency;
+  readonly entrepotSlots: number;
   readonly startingPurseMinor: number;
   readonly characterId: string;
   readonly dockMaxSpeedKn: number;
@@ -125,6 +128,7 @@ function uniqueIds(kind: string, entries: readonly { id: string }[]): void {
 /** Validates the JSON once; throws RangeError on anything a trade or catch could mis-handle. */
 export function prepareTradeLab(src: TradeLabSources): TradeLabData {
   const { trade } = src;
+  if (!positiveInt(trade.entrepotSlots, 256)) throw new RangeError('Invalid entrepôt capacity');
   const commodities = src.commodities.commodities;
   const settlements = src.settlements.settlements;
   const grounds = src.grounds.grounds;
@@ -135,7 +139,7 @@ export function prepareTradeLab(src: TradeLabSources): TradeLabData {
     throw new RangeError('Settlements and grounds differ in region');
   const commodityById = new Map(commodities.map((c) => [c.id, c]));
   for (const c of commodities) {
-    if (!positiveInt(c.unitMassKg, 100000) || !c.name || !c.unit || !c.unitPlural)
+    if (!positiveInt(c.unitMassKg, 100000) || !positiveInt(c.stackLimit, 999) || !c.name || !c.unit || !c.unitPlural)
       throw new RangeError(`Invalid commodity ${c.id}`);
   }
   for (const s of settlements) {
@@ -203,6 +207,7 @@ export function prepareTradeLab(src: TradeLabSources): TradeLabData {
   return {
     regionId: src.settlements.regionId,
     currency: c,
+    entrepotSlots: trade.entrepotSlots,
     startingPurseMinor: trade.startingPurseMinor,
     characterId: trade.characterId,
     dockMaxSpeedKn: trade.docking.maxSpeedKn,

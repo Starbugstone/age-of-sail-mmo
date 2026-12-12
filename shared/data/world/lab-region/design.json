@@ -638,35 +638,5 @@
       "maxHeight": 62,
       "maxSlope": 2.8
     }
-  },
-  "horizon": [
-    {
-      "bearing": 238,
-      "arc": 113,
-      "distance": 6000,
-      "height": 375,
-      "seed": 1003
-    },
-    {
-      "bearing": 266,
-      "arc": 155,
-      "distance": 8150,
-      "height": 770,
-      "seed": 2313
-    },
-    {
-      "bearing": 34,
-      "arc": 144,
-      "distance": 7800,
-      "height": 920,
-      "seed": 5643
-    },
-    {
-      "bearing": 144,
-      "arc": 70,
-      "distance": 7300,
-      "height": 310,
-      "seed": 8041
-    }
-  ]
+  }
 }

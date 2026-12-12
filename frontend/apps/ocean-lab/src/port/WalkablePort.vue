@@ -1,0 +1,498 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { Engine } from '@babylonjs/core/Engines/engine';
+import { Scene } from '@babylonjs/core/scene';
+import { angleDelta, type EnvironmentState, type QualityPreset, type Vec2 } from '@aos/contracts';
+import type { CaptainLook } from './appearance';
+import { createCaptain } from './captain';
+import { buildVelastra } from './velastra';
+import { projectSigns } from './signs';
+import { createPeople } from './people';
+import { berth, stops, nearbyStop, type PortService, type Stop } from './paths';
+import { Walk, walkKeys } from './walk';
+import { PortCamera } from './portCamera';
+
+const props = defineProps<{
+  position: Vec2 | null;
+  blocked: boolean;
+  reducedMotion: boolean;
+  editing: boolean;
+  look: CaptainLook;
+  hullId: string;
+  damageFraction: number;
+  quality: QualityPreset;
+  environment: EnvironmentState;
+}>();
+const emit = defineEmits<{ move: [position: Vec2]; service: [service: PortService]; customise: [] }>();
+const canvas = ref<HTMLCanvasElement | null>(null);
+const signs = ref<HTMLDivElement | null>(null);
+const failed = ref(false);
+const message = ref('');
+const walk = new Walk(props.position);
+const near = shallowRef(nearbyStop(walk.p));
+const target = shallowRef<Stop>();
+const keys = new AbortController();
+let camera: PortCamera | undefined;
+let captain: Awaited<ReturnType<typeof createCaptain>> | undefined;
+let dispose: (() => void) | undefined;
+let lastSaved = walk.p;
+let lastSaveAt = 0;
+let tracking = false;
+let previewHeading = Math.PI;
+let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
+
+function save() {
+  if (lastSaved === walk.p) return;
+  lastSaved = walk.p;
+  emit('move', { x: walk.p.x, z: walk.p.z });
+  lastSaveAt = performance.now();
+}
+
+function cancel() {
+  walk.cancel();
+  target.value = undefined;
+  drag = undefined;
+  tracking = false;
+  save();
+}
+
+function interact(stop: Stop) {
+  cancel();
+  if (stop.id !== 'chapel') emit('service', stop.id);
+}
+
+function visit(stop: Stop) {
+  if (props.blocked || props.editing) return;
+  message.value = '';
+  if (near.value?.id === stop.id && stop.id !== 'chapel') return interact(stop);
+  walk.walkTo(stop, stop);
+  target.value = walk.destination;
+  tracking = true;
+  canvas.value?.focus();
+}
+
+function keydown(event: KeyboardEvent) {
+  if (props.blocked || props.editing || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented)
+    return;
+  if (walkKeys.has(event.code)) {
+    event.preventDefault();
+    walk.keys.add(event.code);
+    message.value = '';
+  } else if (event.code === 'Escape') {
+    event.preventDefault();
+    cancel();
+  } else if (event.code === 'KeyE' && near.value && !event.repeat) {
+    event.preventDefault();
+    interact(near.value);
+  }
+}
+
+function begin(event: PointerEvent) {
+  if (!event.isPrimary || (props.blocked && !props.editing)) return;
+  canvas.value?.setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+}
+function orbit(event: PointerEvent) {
+  if (!drag || event.pointerId !== drag.id) return;
+  const dx = event.clientX - drag.x,
+    dy = event.clientY - drag.y;
+  if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+  drag = { id: drag.id, x: event.clientX, y: event.clientY, moved: true };
+  tracking = false;
+  if (props.editing) previewHeading += dx * 0.012;
+  else camera?.orbit(dx, dy);
+}
+function pick(event: PointerEvent) {
+  if (!drag || event.pointerId !== drag.id) return;
+  const click = !drag.moved && event.button === 0;
+  drag = undefined;
+  if (!click || props.blocked || props.editing) return;
+  const point = camera?.pick(event.offsetX, event.offsetY);
+  const stop = point && nearbyStop(point);
+  if (stop) return visit(stop);
+  if (point) walk.walkTo(point);
+  else cancel();
+  target.value = undefined;
+  tracking = true;
+  message.value = walk.route.length ? '' : 'Choose a spot on the quay or a destination below.';
+}
+function openEditor() {
+  cancel();
+  previewHeading = Math.PI;
+  emit('customise');
+}
+
+function frame(dt: number) {
+  if (!camera) return;
+  let arrived: Stop | undefined;
+  if (!props.blocked && !props.editing) {
+    const turn = Number(walk.keys.has('KeyR')) - Number(walk.keys.has('KeyQ'));
+    if (turn) {
+      tracking = false;
+      camera.yaw += turn * dt * 1.95;
+    }
+    const moving = walk.speed > 0;
+    arrived = walk.step(dt, camera.yaw);
+    near.value = nearbyStop(walk.p);
+    target.value = walk.destination;
+    if (tracking && walk.route.length && !props.reducedMotion) {
+      camera.yaw += angleDelta(camera.yaw, walk.heading) * (1 - Math.exp(-dt * 3.6));
+    } else tracking = false;
+    if ((moving && !walk.speed) || arrived || performance.now() - lastSaveAt >= 1000) save();
+  }
+  const position = props.editing ? berth : walk.p;
+  const distance = camera.follow(position, props.editing, dt, props.reducedMotion);
+  if (captain) {
+    captain.root.position.set(position.x, 0, position.z);
+    captain.root.rotation.y = props.editing ? previewHeading : walk.heading;
+    captain.root.setEnabled(distance === undefined || distance > 0.6);
+    captain.update(dt, walk.speed, props.reducedMotion);
+  }
+  if (arrived) interact(arrived);
+}
+
+watch(
+  () => [props.blocked, props.editing],
+  () => {
+    cancel();
+    if (!props.blocked && !props.editing) canvas.value?.focus();
+  },
+);
+watch(
+  () => props.look,
+  (look) => captain?.dress(look),
+  { deep: true },
+);
+
+onMounted(() => {
+  const surface = canvas.value!;
+  const { signal } = keys;
+  surface.focus();
+  window.addEventListener('keydown', keydown, { signal });
+  window.addEventListener('keyup', (event) => walk.keys.delete(event.code), { signal });
+  window.addEventListener('blur', cancel, { signal });
+  window.addEventListener('pagehide', save, { signal });
+  try {
+    const engine = new Engine(surface, true, { stencil: true, powerPreference: 'high-performance' }, false);
+    dispose = () => engine.dispose();
+    if (engine.webGLVersion < 2) throw new Error('Velastra requires WebGL 2.');
+    if (props.quality === 'low') engine.setHardwareScalingLevel(1.5);
+    const scene = new Scene(engine);
+    camera = new PortCamera(scene, surface);
+    const town = buildVelastra(
+      scene,
+      props.environment,
+      props.hullId,
+      () => props.damageFraction,
+      props.reducedMotion,
+      props.quality,
+    );
+    watch(
+      () => props.editing,
+      (editing) => captain?.illuminate(editing, town.lampLevel),
+    );
+    const crowd = createPeople(scene, town.shadows);
+    const project = projectSigns(scene, surface, signs.value!);
+    const resize = new ResizeObserver(() => engine.resize());
+    resize.observe(surface);
+    dispose = () => {
+      resize.disconnect();
+      engine.stopRenderLoop();
+      town.dispose();
+      scene.dispose();
+      engine.dispose();
+    };
+    void createCaptain(scene)
+      .then((model) => {
+        if (signal.aborted) return;
+        captain = model;
+        for (const mesh of model.root.getChildMeshes()) {
+          mesh.receiveShadows = true;
+          town.shadows.addShadowCaster(mesh, false);
+        }
+        model.dress(props.look);
+        model.illuminate(props.editing, town.lampLevel);
+      })
+      .catch((error: unknown) => {
+        if (signal.aborted) return;
+        console.warn('Captain unavailable', error);
+        failed.value = true;
+      });
+    engine.runRenderLoop(() => {
+      if (signal.aborted) return;
+      const dt = Math.max(0, Math.min(0.1, engine.getDeltaTime() / 1000));
+      frame(dt);
+      crowd(props.editing ? berth : walk.p, walk.route.at(-1), dt, props.reducedMotion);
+      scene.render();
+      if (!props.editing && !props.blocked) project();
+    });
+  } catch (error: unknown) {
+    console.warn('Velastra unavailable', error);
+    failed.value = true;
+  }
+});
+onBeforeUnmount(() => {
+  keys.abort();
+  dispose?.();
+});
+</script>
+
+<template>
+  <section class="quay" data-testid="walkable-port" aria-label="Velastra on foot">
+    <canvas
+      ref="canvas"
+      tabindex="0"
+      aria-label="Velastra harbour. Click or tap to walk. Drag to look around."
+      @pointerdown="begin"
+      @pointermove="orbit"
+      @pointerup="pick"
+      @pointercancel="drag = undefined"
+      @wheel.prevent="camera?.adjust(Math.sign($event.deltaY) * 0.45)"
+      @contextmenu.prevent
+    />
+    <div v-show="!editing && !blocked" ref="signs" class="signs" aria-hidden="true">
+      <button
+        v-for="stop in stops"
+        :key="stop.id"
+        type="button"
+        tabindex="-1"
+        hidden
+        :data-label="stop.label"
+        @click="visit(stop)"
+      ></button>
+    </div>
+    <template v-if="!editing && !blocked">
+      <header>
+        <div class="location">
+          <h1>Velastra</h1>
+          <span>{{ near?.id === 'chapel' ? 'Chapel court' : 'Old harbour' }}</span>
+        </div>
+        <div class="options">
+          <button type="button" aria-label="Zoom out" @click="camera?.adjust(0.55)">−</button>
+          <button type="button" aria-label="Zoom in" @click="camera?.adjust(-0.55)">+</button>
+          <button type="button" @click="openEditor">Customise</button>
+        </div>
+      </header>
+      <footer>
+        <p v-if="failed" role="alert">
+          Couldn’t load the harbour. <button type="button" @click="emit('service', 'board')">Return aboard</button>
+        </p>
+        <p v-else role="status">
+          <template v-if="message">{{ message }}</template>
+          <template v-else-if="target"
+            >Walking to {{ target.id === 'board' ? 'your ship' : target.label }} ·
+            <button type="button" @click="cancel">Stop</button></template
+          >
+          <template v-else-if="near && near.id !== 'chapel'"><kbd>E</kbd> {{ near.label }} <span> · </span></template>
+          <template v-if="!message && !target">
+            <span class="desktop">WASD to walk · Shift to run · </span>Drag to look · Tap to walk
+          </template>
+        </p>
+        <nav aria-label="Walk to a destination">
+          <button
+            v-for="stop in stops"
+            :key="stop.id"
+            type="button"
+            :data-testid="'port-' + stop.id"
+            :class="{ aboard: stop.id === 'board' }"
+            :aria-current="near?.id === stop.id ? 'location' : undefined"
+            @click="visit(stop)"
+          >
+            {{ stop.label }}
+          </button>
+        </nav>
+      </footer>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.quay {
+  position: fixed;
+  inset: 0;
+
+  color: #fff5da;
+  font:
+    calc(14px * var(--lab-ui-scale, 1))/1.3 system-ui,
+    sans-serif;
+  background: #132f3f;
+  pointer-events: auto;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+  cursor: grab;
+}
+canvas:active {
+  cursor: grabbing;
+}
+header,
+footer {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  padding: 1rem;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+header {
+  top: 0;
+  justify-content: space-between;
+  align-items: flex-start;
+  background: linear-gradient(#071b2985, transparent);
+}
+footer {
+  bottom: 0;
+  flex-direction: column;
+  background: linear-gradient(transparent, #071b298a);
+}
+.location {
+  text-shadow: 0 2px 6px #051423;
+  padding: 0.45rem 1rem;
+  border-left: 3px solid #deb371;
+  background: linear-gradient(90deg, #112636e6 50%, transparent);
+  padding-inline-end: 3em;
+}
+.location span {
+  font-size: 0.8em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0;
+  color: #ffe3a2;
+  font:
+    600 1.65em/1.05 Georgia,
+    serif;
+}
+.options,
+nav,
+p {
+  background: #142935ee;
+  border: 1px solid #bf9f69;
+  box-shadow: 0 3px 12px #04132066;
+  border-radius: 0.4em;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.26em;
+  pointer-events: auto;
+}
+p {
+  margin: 0;
+  padding: 0.4em 0.8em;
+  line-height: 1.55;
+  text-align: center;
+  border-color: #c3a57680;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.quay button {
+  min-height: 40px;
+  min-width: 40px;
+  font: inherit;
+  font-weight: 550;
+  padding: 0.42em 0.76em;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #f9edd7;
+  border-radius: 0.24em;
+}
+.quay p button {
+  background: #395466;
+  min-height: 32px;
+}
+.quay button[aria-current],
+.quay button.aboard,
+kbd {
+  color: #ffdc95;
+  border: 1px solid #ae8a55;
+}
+kbd {
+  padding: 0 0.32em;
+  border-radius: 0.2em;
+}
+.quay button:hover,
+.quay button:focus-visible {
+  outline: 2px solid #feda9c;
+  outline-offset: -2px;
+  background: #395466;
+}
+.quay .signs button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 4px;
+  padding: 0.2em 0.6em;
+  min-height: 28px;
+  color: #ffe4ad;
+  background: #132431ec;
+  border: 1px solid #d5ac6d;
+  font:
+    600 1em Georgia,
+    serif;
+  box-shadow: 0 2px 6px #101e2a66;
+}
+.signs button::before {
+  content: attr(data-label);
+}
+.signs button::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 4px);
+  bottom: -5px;
+  width: 7px;
+  height: 7px;
+  border: solid #d5ac6d;
+  border-width: 0 1px 1px 0;
+  background: #132431;
+  transform: rotate(45deg);
+}
+@media (max-width: 680px) {
+  header,
+  footer {
+    padding: 0.45rem;
+  }
+  .location {
+    padding: 0.35em 0.6em;
+  }
+  h1 {
+    font-size: 1.25em;
+  }
+  .location span {
+    font-size: 0.67em;
+  }
+  .desktop {
+    display: none;
+  }
+  .quay button {
+    min-height: 44px;
+    padding: 0.3em 0.42em;
+  }
+  nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(96%, 25rem);
+  }
+}
+@media (max-height: 500px) {
+  header,
+  footer {
+    padding: 0.3rem;
+  }
+  .desktop {
+    display: none;
+  }
+  .quay button {
+    min-height: 32px;
+  }
+  footer {
+    gap: 0.15em;
+  }
+}
+</style>

@@ -13,6 +13,8 @@ import type { RouteSnapshot } from './route';
 
 export interface ShipVisualInspection {
   readonly crew: CrewInspection;
+  readonly damageFraction: number;
+  readonly smouldering: boolean;
   /** Active detail level from the `LOD<n>_` mesh names: 0 closest … 2 farthest; null if none is enabled. */
   readonly lod: number | null;
   /** Whether the ship root is enabled (traffic is hidden beyond its visible range). */
@@ -112,7 +114,9 @@ export function inspectShipVisual(ship: ShipVisual): ShipVisualInspection {
   const { root } = ship;
   let lod: number | null = null;
   const cloth: Record<string, number> = {};
+  let smouldering = false;
   for (const mesh of root.getChildMeshes(false)) {
+    if (mesh.name === 'smouldering quarterdeck') smouldering = mesh.isEnabled();
     const match = LOD_NAME.exec(mesh.name);
     if (!match || !mesh.isEnabled(false)) continue;
     lod = Number(match[1]);
@@ -123,5 +127,12 @@ export function inspectShipVisual(ship: ShipVisual): ShipVisualInspection {
       cloth[target.name] = target.influence;
     }
   }
-  return { crew: ship.inspectCrew(), lod, visible: root.isEnabled(false), cloth };
+  return {
+    crew: ship.inspectCrew(),
+    damageFraction: ship.damageFraction,
+    smouldering,
+    lod,
+    visible: root.isEnabled(false),
+    cloth,
+  };
 }

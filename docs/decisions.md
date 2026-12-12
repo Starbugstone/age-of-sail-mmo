@@ -6,13 +6,27 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
 
+## 2026-12-12 — Waypoint steering and arrival
+
+Sail and rowing orders keep the pilot on course. Manual steering, Clear and Escape cancel the whole route. Carry sail through intermediate marks. Plan the final approach to stop at the mark, including when sailing to a single waypoint. This supersedes the earlier rule that any manual input overrides the pilot. [Approach model](wind-physics.md#9-tacking-navigation-and-waypoints)
+
+## 2026-12-12 — Factions and port access
+
+Start with Pirates and Merchants. The full game will add more factions and restrict access to certain ports by faction. Keep admission rules with port data so adding a faction does not require rewriting docking logic. The [faction design](game-design.md#factions-and-port-access) leaves the specific restrictions open. Both demo ports currently accept all captains.
+
 ## 2026-12-12 — Gameplay demo before the MMO backend
 
-Keep the current release single-player. The [roadmap](roadmap.md) now places M0B before the server foundations. Keep the standalone ocean lab for sailing, rendering and regression tests when the online game arrives. The [demo plan](gameplay-demo.md) records recommendations from the review of `32420ff`, including two reproduced defects. Its feature list, balance examples and session length remain proposals for playtesting.
+Use the [single-player demo](gameplay-demo.md) to judge the visuals and hands-on gameplay. Review sailing, graphics, weather, land generation and the optional pirate encounter. Build one walkable port at Velastra and test the journey from deck to street and back. Keep the two existing fixed-price markets for gameplay and regression tests. Economy balance, market simulation, the wider world and multiplayer belong to the backend milestones. This supersedes the earlier proposal to test a third market before M0.
 
-The first priority is a reliable voyage from one berth to another. Then test whether spending the profit motivates a second trip. Server-owned movement, money and progression still begin with the backend. Local saves carry no rights into the MMO. No hosting capacity or final approval of the lab’s performance is implied.
+Each player has **one private entrepôt across all ports**. A rare item stored in Velastra frees space aboard and can be retrieved in Torre Grigia. Changing ships leaves the store intact. The hold and entrepôt use item icons, counts and stack limits. Explore the harbour in third person with a customisable captain and skeletal animation.
+
+Keep the standalone ocean lab for regression tests. The backend owns movement, inventory, money and progression once online. Local saves carry no rights into the MMO.
 
 ### Local implementation notes
+
+Going ashore in Velastra suspends the helm, sailing simulation, ocean rendering and sea audio. A lazy-loaded WebGL 2 scene uses the arrival sky and the docked hull. It has local walking bounds, a third-person camera and a [skinned captain](provenance/velastra.md). Boarding disposes the harbour scene. The voyage record carries the last valid walking position and saved appearance. Restoring a position requires a valid Velastra berth.
+
+The [inventory prototype](gameplay-demo.md#personal-entrepôt) stores counts per commodity and derives stacks for display. One local transfer updates both stores and delivery progress together. The seven eligible goods, stack sizes and storage capacity are provisional. The online eligibility rules remain open.
 
 The lab keeps the voyage and economy in a single browser record so a cast and its location recover together. A docked ship can change hulls by reloading at its berth after a successful purchase. A local shipyard and optional delivery guide test progression. [Prices and effects](economy.md#local-shipyard) are provisional. Cosmetic hull trim and damped contact motion remain separate from sailing, damage and trading rules. Any future online ownership or combat state would require server authority.
 

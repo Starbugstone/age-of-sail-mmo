@@ -1,6 +1,7 @@
 import {
   angleDelta,
   clamp,
+  sweepsOrdered,
   vectorToHeading,
   wrapAngle,
   type HullDefinition,
@@ -16,6 +17,7 @@ import {
   VOYAGE_SCALE,
   squatAt,
   stepShip,
+  stoppingDistanceM,
   type SailingConditions,
 } from '@aos/sailing-model';
 
@@ -108,7 +110,13 @@ function clearAt(ship: ShipMotionState, cond: SailingConditions, draft: number):
 }
 
 /** Forecast the turning hull and its run-out in open-water motion; sample clearance at each pose. */
-function clearCourse(ship: ShipMotionState, cond: SailingConditions, course: number, waypoint: Vec2): boolean {
+function clearCourse(
+  ship: ShipMotionState,
+  cond: SailingConditions,
+  course: number,
+  waypoint: Vec2,
+  rowing?: boolean,
+): boolean {
   if (!cond.world) return true;
   const draft = currentDraft(cond.hull, cond.loadFraction);
   const deep = { ...cond, world: undefined };
@@ -119,20 +127,26 @@ function clearCourse(ship: ShipMotionState, cond: SailingConditions, course: num
   for (let t = 0; t < horizon; t += dt) {
     forecast = stepShip(
       forecast,
-      { rudder: helmRudder(forecast.headingRad, forecast.yawRateRadS, course), sails: ship.sails },
+      { rudder: helmRudder(forecast.headingRad, forecast.yawRateRadS, course), sails: ship.sails, rowing },
       deep,
       dt,
     );
     if (!clearAt(forecast, cond, draft)) return false;
     if (
-      Math.hypot(forecast.pos.x - waypoint.x, forecast.pos.z - waypoint.z) < arrivalRadiusM(cond.hull, forecast.speedMs)
+      Math.hypot(forecast.pos.x - waypoint.x, forecast.pos.z - waypoint.z) <
+      (rowing === undefined ? arrivalRadiusM(cond.hull, forecast.speedMs) : STOP_RADIUS_M)
     )
       break;
   }
   return true;
 }
 
+const STOP_SPEED_MS = 0.05;
+const STOP_RADIUS_M = 5;
+
 export interface TackCommand extends AutopilotCommand {
+  /** Defined only on the final approach, with sails furled. */
+  readonly rowing?: boolean;
   readonly unreachable: boolean;
   readonly tack: -1 | 0 | 1;
 }
@@ -146,26 +160,78 @@ export class TackPlanner {
   private lastProgress = 0;
   private avoidUntil = -Infinity;
 
-  constructor(private readonly angle: number) {}
+  constructor(
+    private readonly angle: number,
+    private braking = false,
+  ) {}
 
-  steer(ship: ShipMotionState, waypoint: Vec2, cond: SailingConditions, now: number): TackCommand {
+  get onFinalApproach(): boolean {
+    return this.braking;
+  }
+
+  private stalled(distanceM: number, now: number): boolean {
+    if (distanceM < this.bestDistance - 5) {
+      this.bestDistance = distanceM;
+      this.lastProgress = now;
+    }
+    return now - this.lastProgress > 2 * MAX_TACK_SEC;
+  }
+
+  /** Only fixed final destinations brake. Fly-by stops and moving targets use steer(). */
+  steerToStop(ship: ShipMotionState, waypoint: Vec2, cond: SailingConditions, now: number): TackCommand {
+    const distanceM = Math.hypot(waypoint.x - ship.pos.x, waypoint.z - ship.pos.z);
+    const runOut = stoppingDistanceM(ship, cond, STOP_SPEED_MS);
+    if (!this.braking && distanceM > Math.max(STOP_RADIUS_M, runOut)) {
+      return this.steer(ship, waypoint, cond, now, 0);
+    }
+
+    // Keep steering while coasting, even if the mark is now inside the no-go sector.
+    if (!this.braking) {
+      this.braking = true;
+      this.checkAt = -Infinity;
+    }
+    const direct = steerToWaypoint(ship.pos, ship.headingRad, ship.yawRateRadS, waypoint, cond.wind, 0, STOP_RADIUS_M);
+    const arrived = direct.arrived && ship.speedMs <= STOP_SPEED_MS && !ship.rowing?.deployment;
+    // A turn or shoal drag can shorten the run-out. Close the gap under oars, then ship them again.
+    const short = distanceM - runOut;
+    // Pulling across the bearing can send a laden ship in circles around a close mark.
+    const linedUp = Math.abs(angleDelta(ship.headingRad, direct.bearingRad)) < Math.PI / 12;
+    const rowing = !direct.arrived && linedUp && short > (sweepsOrdered(ship.rowing) ? 0 : STOP_RADIUS_M);
+    const approach = { ...ship, sails: 'furled' as const };
+    let unreachable = false;
+    if (now >= this.checkAt && !arrived) {
+      this.checkAt = now + 1;
+      unreachable =
+        this.stalled(distanceM, now) ||
+        !clearAt({ ...approach, pos: waypoint }, cond, currentDraft(cond.hull, cond.loadFraction)) ||
+        !clearCourse(approach, cond, direct.courseRad, waypoint, rowing);
+    }
+    return { ...direct, arrived, rudder: direct.arrived ? 0 : direct.rudder, tack: 0, unreachable, rowing };
+  }
+
+  steer(
+    ship: ShipMotionState,
+    waypoint: Vec2,
+    cond: SailingConditions,
+    now: number,
+    radius = arrivalRadiusM(cond.hull, ship.speedMs),
+  ): TackCommand {
     const { wind } = cond;
+    const underOars = ship.sails === 'furled' && sweepsOrdered(ship.rowing);
+    if (underOars && now >= this.avoidUntil) this.side = 0;
     const direct = steerToWaypoint(
       ship.pos,
       ship.headingRad,
       ship.yawRateRadS,
       waypoint,
       wind,
-      this.angle,
-      arrivalRadiusM(cond.hull, ship.speedMs),
+      underOars ? 0 : this.angle,
+      radius,
     );
     const bearingOffset = angleDelta(wind.fromRad, direct.bearingRad);
     const headingSide = angleDelta(wind.fromRad, ship.headingRad) < 0 ? -1 : 1;
     let unreachable = false;
-    if (direct.distanceM < this.bestDistance - 5) {
-      this.bestDistance = direct.distanceM;
-      this.lastProgress = now;
-    }
+    const stalled = this.stalled(direct.distanceM, now);
     const tackCourse = (side: number) => wrapAngle(wind.fromRad + side * this.angle);
     const course = () =>
       this.side === 0 || (now >= this.avoidUntil && !direct.mustTack && bearingOffset * this.side > 0)
@@ -190,9 +256,7 @@ export class TackPlanner {
         }
       }
       const endpoint = { ...ship, pos: waypoint, headingRad: direct.bearingRad };
-      unreachable =
-        !clearAt(endpoint, cond, currentDraft(cond.hull, cond.loadFraction)) ||
-        now - this.lastProgress > 2 * MAX_TACK_SEC;
+      unreachable = !clearAt(endpoint, cond, currentDraft(cond.hull, cond.loadFraction)) || stalled;
       const preferred = course();
       if (!unreachable && !clearCourse(ship, cond, preferred, waypoint)) {
         // On a direct reach the safer escape may be a small turn on the current tack.

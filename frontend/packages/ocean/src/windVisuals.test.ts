@@ -1,7 +1,7 @@
 import { beaufort, type WindState } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
 import weather from '@shared/data/ocean/weather.json';
-import { bowQuads, HATCH_GRID, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
+import { bowQuads, HATCH_GRID, packetTileM, spumeStrength, SurfaceWind, swellTileM, windBudget } from './windVisuals';
 
 describe('world-space wind visuals', () => {
   it.each([0, 0.1, 45, 90, 180, 270, 359.9, 360])('advects surface and chart ink downwind of %s°', (degrees) => {
@@ -34,19 +34,28 @@ describe('world-space wind visuals', () => {
     const field = new SurfaceWind();
     field.update({ fromRad: Math.PI, speedMs: 20 }, 1e6, false, 'off');
     expect(Math.abs(field.patchOffset.y)).toBeLessThan(42);
-    const previous = field.packetUV.x;
+    const previous = { ...field.packetUV };
     field.update({ fromRad: Math.PI, speedMs: 20 }, 1e6 + 1, false, 'off');
-    const delta = field.packetUV.x - previous + Math.sqrt((9.81 * 37) / (2 * Math.PI)) / 154;
-    expect(delta - Math.round(delta)).toBeCloseTo(0, 8);
+    for (const [axis, tile] of [
+      ['x', packetTileM],
+      ['y', swellTileM],
+    ] as const) {
+      const wavelength = (37 * tile) / packetTileM;
+      const delta = field.packetUV[axis] - previous[axis] + Math.sqrt((9.81 * wavelength) / (2 * Math.PI)) / tile;
+      expect(delta - Math.round(delta)).toBeCloseTo(0, 8);
+      expect(Math.abs(field.packetUV[axis])).toBeLessThan(1);
+    }
   });
   it('freezes patch and assist translation and fades the surface signal for reduced motion', () => {
     const f = new SurfaceWind(),
       wind = { fromRad: 1, speedMs: 8 };
     f.update(wind, 5, false, 'animated');
     const start = { ...f.patchOffset },
+      packets = { ...f.packetUV },
       contrast = f.contrast;
     f.update(wind, 100, true, 'animated');
     expect(f.patchOffset).toEqual(start);
+    expect(f.packetUV).toEqual(packets);
     expect(f.hatchOffset).toEqual(start);
     expect(f.contrast).toBeLessThan(contrast);
     f.update(wind, 101, false, 'static');

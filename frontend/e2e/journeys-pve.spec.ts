@@ -13,12 +13,19 @@ async function reload(page: Page) {
 async function approach(page: Page) {
   await openLab(page, { paused: 1, quality: 'low' });
   await click(page, 'Mark pirate patrol');
+  await expect(page.getByRole('region', { name: 'Exploration and waypoint' })).toContainText(
+    'Entering the circle starts combat.',
+  );
   const before = await lab(page, 'step', 37);
   await expect(pursuit(page)).toHaveCount(0);
   const camera = await lab(page, 'camera');
+  await lab(page, 'openChart', true);
   const inside = await lab(page, 'step', 4);
   expect(inside.z).toBeGreaterThan(before.z);
   await expect(pursuit(page)).toContainText('Intercepting');
+  expect((await labState(page)).ui.chartOpen).toBe(false);
+  await expect(pursuit(page)).toContainText('Close to 75 m to fire');
+  await expect(pursuit(page)).toContainText('Escape beyond 215 m');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Steer port' })).toBeVisible();
   expect((await lab(page, 'camera')).radiusM).toBe(camera.radiusM);
@@ -52,6 +59,7 @@ test('intercept under sail, brace, ram, sink and reload without paying twice', a
   await approach(page);
   await click(page, 'Track pirate');
   await lab(page, 'step', 1.8);
+  await expect(pursuit(page)).toContainText('Pirate shot in');
   await click(page, 'Deck');
   await lab(page, 'step', 1.1);
   await page.keyboard.press('2');
@@ -146,6 +154,8 @@ test('board on a phone, recover mid-grapple, sail back and repair at the shipyar
   expect((await lab(page, 'wallet')).minor).toBe(32250 - (80 - hull) * 50);
   expect((await labState(page)).trade?.patrol.hull).toBe(80);
   await expect(page.getByRole('button', { name: 'Repair hull' })).toHaveCount(0);
+  await lab(page, 'nextFrames', 2);
+  expect((await lab(page, 'inspect')).ship.damageFraction).toBe(0);
 });
 
 test('inaction costs hull and cargo while the helm stays live', async ({ page }) => {
@@ -167,7 +177,26 @@ test('inaction costs hull and cargo while the helm stays live', async ({ page })
   await page.keyboard.up('a');
   expect(turned.headingDeg).not.toBe(start.headingDeg);
   await lab(page, 'setHelm', { sails: 'furled' });
-  await lab(page, 'step', 80);
+  await page.evaluate(() => {
+    const l = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    for (let i = 0; i < 80 && !l.trade?.patrol.battle?.outcome; i++) l.control.step(1);
+  });
+  await expect(pursuit(page)).toContainText(/Plundered by Red Kestrel · (cannon hit|collision) −\d+/);
+  await expect(pursuit(page)).toContainText('Your hull fell to 0. Rescued with 10 hull.');
+  await expect(pursuit(page).getByRole('progressbar', { name: 'Your hull' })).toHaveJSProperty('value', 0);
+  await expect(pursuit(page)).toContainText('Lost 2 casks of wine');
+  await lab(page, 'step', 9);
+  await expect(pursuit(page)).toHaveCount(0);
+  await expect(page.getByText(/Lost 2 casks of wine/)).toBeVisible();
   expect((await lab(page, 'hold')).usedKg).toBe(640);
   expect((await labState(page)).trade?.patrol.hull).toBe(10);
+  await lab(page, 'nextFrames', 2);
+  expect((await lab(page, 'inspect')).ship).toMatchObject({ damageFraction: 0.875, smouldering: true });
+  await lab(page, 'setReducedMotion', true);
+  await lab(page, 'nextFrames', 2);
+  expect((await lab(page, 'inspect')).ship).toMatchObject({ damageFraction: 0.875, smouldering: false });
+  await click(page, 'Plot repairs at Velastra');
+  expect((await labState(page)).ship.waypoint).not.toBeNull();
+  await click(page, 'Dismiss battle report');
+  await expect(page.getByText('Battle report')).toHaveCount(0);
 });

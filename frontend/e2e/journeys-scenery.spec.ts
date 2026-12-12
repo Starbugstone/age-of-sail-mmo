@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, openLab, test } from './support/lab';
+import { expect, imageDifference, lab, openLab, test } from './support/lab';
 
 const qualityProbe = readFileSync('../.claude/skills/ocean-lab-verify/scripts/evals/scenery-quality.js', 'utf8');
 
@@ -17,4 +17,20 @@ test('island and cloud presets change their bound uniforms and retain the compil
       samePrograms: true,
     })),
   );
+});
+
+test('only mapped land breaks the open sea horizon', async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 540 });
+  await openLab(page, { heading: 270, zoom: 0.42, hour: 14, paused: 1, hud: 0, wildlife: 'off', quality: 'medium' });
+  // At this pitch the sea horizon is at y=110. Hold the sky fixed and look west from three chart positions.
+  const skyline = async (x: number, z: number) => {
+    await lab(page, 'setPose', { x, z, headingDeg: 270 });
+    await lab(page, 'nextFrames', 4);
+    return page.screenshot({ clip: { x: 290, y: 80, width: 380, height: 25 } });
+  };
+  const sea = await skyline(-3000, -1450);
+  const passage = await skyline(800, -1450);
+  const coast = await skyline(3800, 1800);
+  expect(await imageDifference(page, sea, passage), 'the sky stays clear over uncharted water').toBeLessThan(2);
+  expect(await imageDifference(page, sea, coast), 'the main island rises above the same sightline').toBeGreaterThan(5);
 });

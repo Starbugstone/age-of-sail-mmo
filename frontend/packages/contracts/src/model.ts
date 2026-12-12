@@ -280,7 +280,7 @@ export interface BoardingParty {
 }
 export interface RigState {
   readonly boarding?: BoardingParty | undefined;
-  /** Visual wear on the sailcloth, from sound (0) to wrecked (1). */
+  /** Visual wear on hull, deck and sailcloth, from sound (0) to wrecked (1). */
   readonly damageFraction?: number;
   readonly rowing?: ShipRowing;
   readonly rudder?: number;

@@ -1,3 +1,4 @@
+import { starterLook, type CaptainLook } from './port/appearance';
 import type { VoyageRoute } from './route';
 import { reactive } from 'vue';
 import type { TrafficShipInfo } from './traffic';
@@ -31,6 +32,7 @@ export interface ContactEvent {
 export interface LabState {
   lastContact: ContactEvent | null;
   ready: boolean;
+  look: CaptainLook;
   saveNotice: string;
   error: string | null;
   quality: QualityPreset;
@@ -62,6 +64,7 @@ export interface LabState {
     clearanceM: number | null;
     scraping: boolean;
     waypoint: Vec2 | null;
+    followingMerchant: string | null;
     route: VoyageRoute | null;
     routeWarningLegs: readonly number[];
     tack: Tack | null;
@@ -82,10 +85,12 @@ export interface LabState {
   /** Whole-session frame statistics (profile export). */
   session: SessionSummary;
   ui: {
+    ashore: Vec2 | null;
     chartOpen: boolean;
     diagnosticsOpen: boolean;
     helpOpen: boolean;
     creditsOpen: boolean;
+    inventoryOpen: boolean;
     marketOpen: boolean;
     shipyardOpen: boolean;
     trackPirate: boolean;
@@ -113,7 +118,10 @@ export interface LabState {
 }
 
 export function hasHudModal(ui: LabState['ui']): boolean {
-  return ui.hudVisible && (ui.chartOpen || ui.helpOpen || ui.creditsOpen || ui.marketOpen || ui.shipyardOpen);
+  return (
+    ui.hudVisible &&
+    (ui.chartOpen || ui.helpOpen || ui.creditsOpen || ui.inventoryOpen || ui.marketOpen || ui.shipyardOpen)
+  );
 }
 
 /** Initial state. `params` come from the URL (testParams.ts) and are already validated and bounded. */
@@ -132,6 +140,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     windReadings: { trueMs: 0, gust: 1, apparentMs: 0, apparentRelRad: 0 },
     windCues: { gale: false, galeMode: gusts, irons: false, luffing: false },
     ready: false,
+    look: { ...starterLook },
     saveNotice: '',
     lastContact: null,
     error: null,
@@ -164,6 +173,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       clearanceM: null,
       scraping: false,
       waypoint: null,
+      followingMerchant: null,
       route: null,
       routeWarningLegs: [],
       tack: null,
@@ -173,10 +183,12 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     stats: { fps: 0, p50: 0, p95: 0, p99: 0, longFrames: 0, samples: 0, drawCalls: 0, meshes: 0 },
     session: { fps: 0, p50: 0, p95: 0, p99: 0, longFrames: 0, samples: 0, maxMs: 0, durationSec: 0 },
     ui: {
+      ashore: null,
       chartOpen: params.chart ?? false,
       diagnosticsOpen: params.diagnostics ?? false,
       helpOpen: false,
       creditsOpen: false,
+      inventoryOpen: false,
       marketOpen: false,
       shipyardOpen: false,
       trackPirate: false,

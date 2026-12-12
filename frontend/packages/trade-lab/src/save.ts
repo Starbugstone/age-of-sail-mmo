@@ -3,8 +3,10 @@
  * validation is discarded for a fresh save rather than repaired.
  */
 import type { Encounter } from './encounter';
+import { merchantFleet, piracy } from './piracy';
 import { patrol } from './patrol';
 import { fleet, isHull, isItem, newCaptain, STARTER, shipPrices } from './shipyard';
+import { occupiedSlots } from './inventory';
 import { holdMassKg } from './rules';
 import { MAX_MINOR, type TradeLabData } from './data';
 import type { FishingCast, TradeLabSave } from './rules';
@@ -58,6 +60,16 @@ function validEncounter(e: unknown): e is Encounter {
       !g.roll ||
       (g.side !== 1 && g.side !== -1) ||
       (g.direction !== 1 && g.direction !== -1))
+  )
+    return false;
+  const loss = e.lastLoss;
+  if (
+    loss !== undefined &&
+    (!isObject(loss) ||
+      !within(loss.at, 0, t) ||
+      !['ram', 'hit', 'block', 'repelled'].includes(loss.cause as string) ||
+      !count(loss.amount, patrol.hull) ||
+      !loss.amount)
   )
     return false;
   const impact = e.impact;
@@ -143,12 +155,23 @@ export function parseSave(
   if (!isObject(v) || v.version !== 1) return bad('unknown version');
   if (!clock(v.clockSec)) return bad('clock');
   if (!count(v.purseMinor, MAX_MINOR)) return bad('purse');
-  if (!isObject(v.hold)) return bad('hold');
   const hold: Record<string, number> = {};
-  for (const [id, n] of Object.entries(v.hold)) {
-    if (!data.commodity(id) || !count(n, MAX_HELD_UNITS) || n === 0) return bad(`hold entry ${id}`);
-    hold[id] = n;
+  const entrepot: Record<string, number> = {};
+  for (const [name, inventory] of [
+    ['hold', hold],
+    ['entrepot', entrepot],
+  ] as const) {
+    const source = v[name];
+    if (name === 'entrepot' && source === undefined) continue;
+    if (!isObject(source)) return bad(name);
+    for (const [id, n] of Object.entries(source)) {
+      if (!data.commodity(id) || !count(n, MAX_HELD_UNITS) || n === 0) return bad(`${name} entry ${id}`);
+      inventory[id] = n;
+    }
   }
+  if (occupiedSlots(data, entrepot) > data.entrepotSlots) return bad('entrepôt capacity');
+  const storedOilUnits = v.storedOilUnits === undefined ? 0 : v.storedOilUnits;
+  if (!count(storedOilUnits, entrepot['olive-oil'] ?? 0)) return bad('stored oil');
   const c: unknown = v.captain === undefined ? newCaptain() : v.captain;
   if (
     !isObject(c) ||
@@ -173,7 +196,20 @@ export function parseSave(
       damage[id] = loss;
     }
   }
+  const reputation = c.reputation === undefined ? 0 : c.reputation;
+  if (typeof reputation !== 'number' || !Number.isInteger(reputation) || Math.abs(reputation) > piracy.limit)
+    return bad('reputation');
+  const raidedUntil: Record<string, number> = {};
+  if (v.raidedUntil !== undefined) {
+    if (!isObject(v.raidedUntil)) return bad('raid cooldown');
+    for (const [id, until] of Object.entries(v.raidedUntil)) {
+      if (!merchantFleet.some((m) => m.id === id) || !clock(until) || until > v.clockSec + piracy.cooldownSec)
+        return bad('raid cooldown');
+      raidedUntil[id] = until;
+    }
+  }
   const captain = {
+    reputation,
     damage,
     hull: c.hull,
     owned: c.owned,
@@ -194,6 +230,17 @@ export function parseSave(
   if (v.encounter !== undefined && v.encounter !== null) {
     const e = v.encounter;
     if (!validEncounter(e) || e.id !== v.nextActionId - 1 || v.dockedAt || v.cast) return bad('encounter');
+    if (e.plunder !== undefined) {
+      if (e.outcome !== 'defeat' || !isObject(e.plunder)) return bad('plunder');
+      for (const [id, n] of Object.entries(e.plunder)) {
+        if (!data.commodity(id) || !count(n, MAX_HELD_UNITS) || !n) return bad('plunder');
+      }
+      for (const { id } of data.commodities) {
+        const lost = e.plunder[id] ?? 0;
+        const before = (hold[id] ?? 0) + lost;
+        if (before > MAX_HELD_UNITS || lost !== Math.ceil(before / patrol.plunderDivisor)) return bad('plunder');
+      }
+    }
     if ((e.wounded ?? 0) > patrol.crew[c.hull] - 2) return bad('crew');
     const captured = e.outcome === 'victory' && e.enemy > 0;
     if (
@@ -236,9 +283,12 @@ export function parseSave(
       clockSec: v.clockSec,
       purseMinor: v.purseMinor,
       hold,
+      entrepot,
+      storedOilUnits,
       dockedAt: v.dockedAt,
       cast,
       encounter,
+      raidedUntil,
       patrolUntil,
       patrolPlan,
       nextActionId: v.nextActionId,

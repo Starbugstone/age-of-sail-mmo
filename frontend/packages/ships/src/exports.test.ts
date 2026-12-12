@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { IGLTF, IMeshPrimitive } from '@babylonjs/loaders/glTF/2.0/glTFLoaderInterfaces';
 import { describe, expect, it } from 'vitest';
+import { loftScale } from './hullDamage';
 import { linenEndV } from './canvasMaterial';
 import { atHandspike } from './crew';
 import brig from './specs/hero-merchant.json';
@@ -89,16 +90,30 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
     return Array.from({ length: indices.count }, (_, i) => points[file.readUIntLE(offset + i * bytes, bytes)]!);
   }
 
+  it('maps every rigid hull to the same battle damage coordinates, separate from the rig', () => {
+    const scale = loftScale(spec);
+    for (const mesh of document.meshes!.filter((m) => /^LOD[012]_Hull$/.test(m.name!))) {
+      const primitive = mesh.primitives[0]!;
+      expect(primitive.attributes).not.toHaveProperty('JOINTS_0');
+      const points = trianglePoints(primitive);
+      for (const side of [-1, 1]) {
+        const quarter = points.some(
+          (p) => Math.hypot(p.x * scale.x - side * 3.76, p.y * scale.y - 2.63, p.z * scale.z + 7.9 + side * 0.76) < 2.3,
+        );
+        expect(quarter, mesh.name).toBe(true);
+      }
+    }
+  });
+
   it('seats the bobstay, both headrails and the jib tacks at every detail level', () => {
-    // Undo the shipyard scale. All three builds share the same 30 m loft.
-    const vertical = spec.id === 'hero-merchant' ? 1 : spec.id === 'lateen-coaster' ? 0.6 : 0.9;
+    const scale = loftScale(spec);
     const onSprit = (z: number) => 3.35 + (3 * (z - 11.75)) / (20.6 - 11.75);
     const onStem = (y: number) => 12.25 + (2.85 * (y + 2.45)) / (4.16 + 2.45);
     for (const mesh of document.meshes!.filter((m) => /^LOD[012]_Hull$/.test(m.name!))) {
       const points = trianglePoints(mesh.primitives[0]!).map(({ x, y, z }) => ({
-        x: (x * 8) / spec.beamM,
-        y: y / vertical,
-        z: (z * 30) / spec.lengthM,
+        x: x * scale.x,
+        y: y * scale.y,
+        z: z * scale.z,
       }));
       // Find the actual triangles spanning the long diagonal. Both rings of
       // the stay must fit within the timbers, including on the distant mesh.
@@ -129,7 +144,7 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
     expect(jibs).toHaveLength(spec.id === 'lateen-coaster' ? 1 : 2);
     for (const node of jibs) {
       const tack = node.translation!;
-      expect(tack[1]! / vertical).toBeCloseTo(onSprit((tack[2]! * 30) / spec.lengthM), 4);
+      expect(tack[1]! * scale.y).toBeCloseTo(onSprit(tack[2]! * scale.z), 4);
     }
   });
 

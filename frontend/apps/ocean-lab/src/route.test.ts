@@ -3,7 +3,6 @@ import { STOWED_SWEEPS } from '@aos/contracts';
 import {
   MAX_ROUTE_STOPS,
   activateDestination,
-  arriveAtDestination,
   advanceRoute,
   pauseRoute,
   readRouteStops,
@@ -40,17 +39,6 @@ describe('destination sail orders', () => {
     expect(activateDestination('furled', { rowing: { phase: 'running-out', deployment: 0 } })).toBe('furled');
     expect(activateDestination('furled', { rowing: { phase: 'rowing', deployment: 1 } })).toBe('furled');
     expect(activateDestination('furled', { rowing: { phase: 'shipping', deployment: 0.9 } })).toBe('reefed');
-  });
-
-  it('furls at a single or final stop and preserves the sail plan between stops', () => {
-    const first = startRoute(origin, stops);
-    const second = arriveAtDestination(first, 'full');
-    expect(second).toEqual({ route: advanceRoute(first), sails: 'full', notice: '' });
-    const third = arriveAtDestination(second.route, 'reefed');
-    expect(third).toEqual({ route: advanceRoute(second.route!), sails: 'reefed', notice: '' });
-    const finished = { route: null, sails: 'furled', notice: 'Arrived. Sails furled.' };
-    expect(arriveAtDestination(third.route, 'reefed')).toEqual(finished);
-    expect(arriveAtDestination(null, 'full')).toEqual(finished);
   });
 });
 

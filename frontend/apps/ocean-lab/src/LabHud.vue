@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchPostEffect } from 'vue';
+import { computed, defineAsyncComponent, h, ref, watch, watchPostEffect } from 'vue';
 import { soundCredits, type AudioBus } from '@aos/audio';
 import { clamp, msToKnots, vectorToHeading, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
 import {
@@ -15,29 +15,78 @@ import {
 import { closeHauledCourse, shouldTack } from './autopilot';
 import ChartPanel from './ChartPanel.vue';
 import HelmControls from './HelmControls.vue';
+import MerchantRaids from './MerchantRaids.vue';
 import PirateHunt from './PirateHunt.vue';
 import TradePanel from './TradePanel.vue';
-import { patrol } from '@aos/trade-lab';
+import { patrol, piracy } from '@aos/trade-lab';
 import { isFormControl } from './input';
 import type { LabHandle } from './lab';
 import { nauticalDistance, waypointTitle } from './navigationPresentation';
-import { remainingRouteDistance } from './route';
+import { defeatRecap } from './defeatRecap';
+import { remainingRouteDistance, routeDistance } from './route';
 import { buildProfile } from './profile';
 import type { LabState } from './state';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
 const s = props.state;
+const PortVisit = defineAsyncComponent({
+  loader: () => import('./port/PortVisit.vue'),
+  loadingComponent: () => h('div', { class: 'loading', role: 'status' }, 'Going ashore…'),
+  errorComponent: () =>
+    h('div', { class: 'error', role: 'alert' }, [
+      'Couldn’t load the harbour. ',
+      h(
+        'button',
+        { type: 'button', style: { pointerEvents: 'auto' }, onClick: () => props.lab()?.walk(null) },
+        'Return aboard',
+      ),
+    ]),
+});
 
+const raidsOpen = ref(false);
+watch(
+  () => s.trade?.patrol.battle?.id,
+  (id) => {
+    if (!id) return;
+    raidsOpen.value = false;
+    s.ui.chartOpen = s.ui.helpOpen = s.ui.creditsOpen = false;
+  },
+);
 function hunt() {
+  raidsOpen.value = false;
   const lab = props.lab();
   if (!lab) return;
   if (s.trade?.docked?.settlementId === 'velastra') lab.setRoute([patrol.velastraExit, patrol.centre]);
   else lab.pickWaypoint(patrol.centre);
 }
+const patrolAhead = computed(() => {
+  const t = s.trade;
+  if (!t || t.patrol.battle || t.patrol.cooldownSec || t.patrol.hull < patrol.minimumHull || t.fishing.cast)
+    return false;
+  const target = s.ship.route?.stops.at(-1) ?? s.ship.waypoint;
+  return (
+    t.patrol.distanceM < patrol.radiusM + 150 || (!!target && routeDistance(target, patrol.centre) <= patrol.radiusM)
+  );
+});
+const pursuitNotice = computed(() => {
+  const b = s.trade?.patrol.battle;
+  return b && !b.outcome ? 'Pirates are attacking. Close this panel to return to the helm.' : '';
+});
+const dismissed = ref<number | null>(null);
+const defeat = computed(() => s.trade?.patrol.lastDefeat);
+watch(defeat, (result) => {
+  if (!result) dismissed.value = null;
+});
+function markRepairs() {
+  const lab = props.lab();
+  const port = lab?.tradeData.settlement('velastra');
+  if (port) lab?.pickWaypoint(port.harbour);
+}
 const knots = computed(() => msToKnots(s.ship.speedMs).toFixed(1));
 const sailLabel = computed(() => ({ furled: 'Sails furled', reefed: 'Sails reefed', full: 'Full sail' })[s.ship.sails]);
 const sailingStatus = computed(() => {
-  if (s.ship.anchor || s.ship.rowingPhase !== 'stowed' || s.trade?.docked) return '';
+  if (s.ship.anchor || s.trade?.docked) return '';
+  if (s.ship.rowingPhase !== 'stowed') return s.ship.autopilot ? 'Autopilot' : '';
   const tack = s.ship.tack && { port: 'Port tack', starboard: 'Starboard tack' }[s.ship.tack];
   const pilot = s.ship.autopilot && (s.ship.autopilot.mustTack ? 'Auto-tacking' : 'Autopilot');
   return [tack, pilot].filter(Boolean).join(' · ');
@@ -58,7 +107,7 @@ const tackCourses = computed(() => {
   const w = waypoint.value;
   const from = s.environment.wind.fromRad;
   const angle = s.closeHauledAngleRad;
-  if (!w || !shouldTack(w.bearingRad, from, angle)) return null;
+  if (!w || (s.ship.sails === 'furled' && s.ship.autopilot) || !shouldTack(w.bearingRad, from, angle)) return null;
   return {
     port: bearingLabel(closeHauledCourse(from, angle, 1)),
     starboard: bearingLabel(closeHauledCourse(from, angle, -1)),
@@ -249,36 +298,64 @@ const resetStats = (): void => {
     <div v-if="s.error" class="error" role="alert">Ocean laboratory failed to start: {{ s.error }}</div>
     <div class="loading" role="status">{{ !s.ready && !s.error ? 'Raising sail…' : '' }}</div>
 
-    <template v-if="s.ui.hudVisible">
+    <PortVisit v-if="s.ui.ashore && s.ready" :state="s" :lab="lab" />
+    <template v-else-if="s.ui.hudVisible">
       <div class="top-hud" :class="{ fighting: s.trade?.patrol.battle }">
         <PirateHunt v-if="s.trade?.patrol.battle" :state="s" :lab="lab" />
-        <section v-show="!s.trade?.patrol.battle" class="panel tracker" aria-label="Exploration and waypoint">
-          <h1>Explore the coastline</h1>
-          <template v-if="s.ship.route && waypoint">
-            <p data-testid="hud-route-stop">
-              <strong>Stop {{ s.ship.route.currentIndex + 1 }} of {{ s.ship.route.stops.length }}</strong>
-              · {{ waypoint.distance }}
-            </p>
-            <p data-testid="hud-route-remaining">{{ remaining }} remaining · {{ bearingLabel(waypoint.bearingRad) }}</p>
-            <template v-if="s.ship.route.paused">
-              <p class="tack" role="status">Route paused · {{ s.ship.route.pauseReason }}</p>
-              <button
-                type="button"
-                class="resume-route"
-                :disabled="s.ship.anchor !== null"
-                @click="lab()?.resumeRoute()"
-              >
-                Resume route
-              </button>
-            </template>
-          </template>
-          <div v-else-if="waypoint" class="waypoint-line">
-            <div>
+        <MerchantRaids
+          v-if="raidsOpen && s.trade && !s.trade.patrol.battle"
+          class="panel tracker"
+          :state="s"
+          :lab="lab"
+          @close="raidsOpen = false"
+        >
+          <p v-if="patrolAhead" class="warning">Pirate waters · Entering the circle starts combat.</p>
+          <p class="warning" role="status">{{ warning || s.ui.waypointNotice }}</p>
+        </MerchantRaids>
+        <section
+          v-show="!s.trade?.patrol.battle && !raidsOpen"
+          class="panel tracker"
+          aria-label="Exploration and waypoint"
+        >
+          <div v-if="defeat && dismissed !== defeat.id" class="report">
+            <div class="waypoint-line">
+              <h1>Battle report</h1>
+              <button type="button" aria-label="Dismiss battle report" @click="dismissed = defeat.id">×</button>
+            </div>
+            <p role="status">{{ defeatRecap(defeat) }}</p>
+            <button type="button" class="resume-route" @click="markRepairs">Plot repairs at Velastra</button>
+          </div>
+          <h1 v-else-if="patrolAhead">Pirate waters</h1>
+          <h1 v-else>Explore the coastline</h1>
+          <div v-if="waypoint" class="waypoint-line">
+            <div v-if="s.ship.route && s.ship.route.stops.length > 1">
+              <p data-testid="hud-route-stop">
+                <strong>Stop {{ s.ship.route.currentIndex + 1 }} of {{ s.ship.route.stops.length }}</strong>
+                · {{ waypoint.distance }}
+              </p>
+              <p data-testid="hud-route-remaining">
+                {{ remaining }} remaining · {{ bearingLabel(waypoint.bearingRad) }}
+              </p>
+            </div>
+            <div v-else>
               <strong>{{ waypoint.name }}</strong>
               <div data-testid="hud-waypoint">{{ waypoint.distance }} · {{ bearingLabel(waypoint.bearingRad) }}</div>
             </div>
-            <button type="button" aria-label="Clear waypoint" @click="lab()?.setWaypoint(null)">×</button>
+            <button
+              type="button"
+              :aria-label="s.ship.route && s.ship.route.stops.length > 1 ? 'Clear route' : 'Clear waypoint'"
+              @click="lab()?.setWaypoint(null)"
+            >
+              ×
+            </button>
           </div>
+          <p v-if="s.ship.route?.pauseReason === 'Arrived'" class="tack" role="status">Arrived</p>
+          <template v-else-if="s.ship.route?.paused">
+            <p class="tack" role="status">Route paused · {{ s.ship.route.pauseReason }}</p>
+            <button type="button" class="resume-route" :disabled="s.ship.anchor !== null" @click="lab()?.resumeRoute()">
+              Resume route
+            </button>
+          </template>
           <p v-if="s.ship.anchor" role="status" data-testid="hud-anchor">
             {{
               s.ship.anchor === 'weighing'
@@ -289,6 +366,9 @@ const resetStats = (): void => {
             }}
           </p>
           <p v-else-if="!waypoint">Mark a waypoint on the water or chart.</p>
+          <p v-if="s.ship.followingMerchant">
+            Following {{ s.trade?.piracy.targets.find((m) => m.id === s.ship.followingMerchant)?.name }}
+          </p>
           <p class="sailing-status" data-testid="hud-tack" role="status">{{ sailingStatus }}</p>
           <p class="tack" role="status">
             {{
@@ -301,12 +381,12 @@ const resetStats = (): void => {
           <p class="warning" role="status">{{ warning }}</p>
           <p class="warning" role="status">{{ s.windCues.gale ? 'Gale · consider reefing' : '' }}</p>
           <p v-if="s.windCues.luffing" class="warning">Luffing</p>
-          <p
-            v-if="s.trade && !s.trade.patrol.cooldownSec && s.trade.patrol.distanceM < patrol.radiusM + 150"
-            class="warning"
-          >
-            Pirate waters · Risk of damage and plunder
-          </p>
+          <div v-if="patrolAhead" class="report" role="status">
+            <p class="warning">
+              Entering the circle starts combat. At zero hull, pirates take a fifth of each good, rounded up.
+            </p>
+            <p>Fire within {{ patrol.rangeM }} m. Brace just before a hit. Turn away to avoid a collision.</p>
+          </div>
           <TradePanel :state="s" :lab="lab" />
           <div v-if="$slots.money || $slots.cargo || $slots.crew" class="vessel-status">
             <slot name="money" />
@@ -347,6 +427,15 @@ const resetStats = (): void => {
                   ? 'Repairs needed'
                   : 'Mark pirate patrol'
             }}
+          </button>
+          <button
+            v-if="s.trade && !s.trade.patrol.battle"
+            type="button"
+            class="hunt"
+            :aria-expanded="raidsOpen"
+            @click="raidsOpen = !raidsOpen"
+          >
+            Piracy · {{ s.trade.piracy.standing }}
           </button>
         </div>
       </div>
@@ -434,7 +523,7 @@ const resetStats = (): void => {
         :route="route"
         :waypoint-line="waypointLine"
         :ship-position="s.ship.pos"
-        :notice="s.ui.waypointNotice"
+        :notice="pursuitNotice || s.ui.waypointNotice"
         @pick="pick"
         @clear="lab()?.setWaypoint(null)"
         @remove-stop="lab()?.removeRouteStop($event)"
@@ -450,6 +539,7 @@ const resetStats = (): void => {
       >
         <header class="help-head">
           <h2>Sailing help</h2>
+          <strong v-if="pursuitNotice" class="warning">{{ pursuitNotice }}</strong>
           <button type="button" autofocus @click="s.ui.helpOpen = false">Close <kbd>Esc</kbd></button>
         </header>
         <dl class="bindings">
@@ -477,19 +567,41 @@ const resetStats = (): void => {
           <dd>
             Stop within reach of Velastra or Torre Grigia, slower than 1 kn or anchored, to dock and trade. Anchor or
             heave to on a charted fishing ground to cast nets; haul after a minute. Visit the shipyard while docked. The
-            voyage, cargo and fleet save in this browser only. Reset lab save clears all three.
+            voyage, inventories and fleet save in this browser only. Reset lab save clears them.
+          </dd>
+          <dt>Inventory <kbd>I</kbd></dt>
+          <dd>
+            Inspect the hold at sea. Dock at either port to deposit or withdraw cargo from your personal entrepôt.
+            Select a stack to see its limit and move some or all of it.
+          </dd>
+          <dt>Walk ashore</dt>
+          <dd>
+            Dock at Velastra and choose Go ashore. Walk with WASD, click a destination or select a service. Choose Board
+            ship to return to the helm.
+          </dd>
+          <dt>Piracy and reputation</dt>
+          <dd>
+            Choose Piracy to follow an NPC merchant at full sail. Within {{ piracy.rangeM }} m, choose Raid and confirm
+            to take wine at the cost of hull and merchant reputation. Below zero you become a pirate. Defeat the Red
+            Kestrel to regain up to {{ piracy.recovery }} reputation. Both ports still welcome you.
           </dd>
           <dt>Pirate hunt</dt>
           <dd>
-            The pirate attacks as you enter the charted circle. Keep sailing to escape. Use 1 to fire, 2 to brace, 3 to
-            patch and 6 for the deck cannon. Broadsides hit harder up close. A fast hull collision damages both ships.
-            Approach slowly to within 6 m of her hull, then press 5 to board. Compare crew size, level and arms. Damage
-            reduces strength, and each victory trains your crew. Roll at or below the displayed chance to win half the
-            45 silver bounty and 16 casks of wine. Repelled costs 12 hull and a quarter of your crew for this fight.
-            Defeat costs a fifth of each good, rounded up. Damage persists until repaired at a shipyard.
+            Entering the circle starts a real-time pursuit. Autopilot steers, but you give the combat orders. Open a gap
+            of more than {{ patrol.breakOffM }} m to escape. Use 1 to fire within {{ patrol.rangeM }} m, 2 to brace for
+            {{ patrol.braceSec }} seconds, 3 to patch once and 6 for the deck cannon. Broadsides hit harder up close. A
+            fast hull collision damages both ships. Approach slowly to within 6 m of her hull, then press 5 to board.
+            Compare crew size, level and arms. Damage reduces strength, and each victory trains your crew. Roll at or
+            below the displayed chance to win half the 45 silver bounty and 16 casks of wine. Repelled costs 12 hull and
+            a quarter of your crew for this fight. At zero hull you lose a fifth of each good aboard, rounded up. Rescue
+            leaves {{ patrol.rescueHull }} hull. Dock for a free patch to at least {{ patrol.harbourPatch }} hull, then
+            visit the shipyard for full repairs.
           </dd>
-          <dt>Resume route</dt>
-          <dd>Steer, trim sail or anchor to pause a planned route. Resume from the navigation tracker.</dd>
+          <dt>Waypoint steering</dt>
+          <dd>
+            Change sails or row to adjust speed. Steering clears the route. Anchoring pauses it. The pilot stops at the
+            last mark. Use × or Escape to clear it.
+          </dd>
         </dl>
         <p>
           North stays at the top as the camera orbits. The pale needle is your heading, the blue arrow shows wind flow
@@ -785,6 +897,14 @@ const resetStats = (): void => {
   overflow-y: auto;
   padding: 0.55em 0.75em;
   border-left: 3px solid var(--hud-border);
+}
+.report {
+  padding-bottom: 0.55em;
+  margin-bottom: 0.55em;
+  border-bottom: 1px solid var(--hud-border);
+}
+.report .waypoint-line {
+  margin-top: 0;
 }
 .tracker h1,
 .help h2 {

@@ -19,12 +19,22 @@ export interface Captain {
   readonly owned: readonly YardItem[];
   readonly damage: Readonly<Partial<Record<HullId, number>>>;
   readonly victories: number;
+  readonly reputation: number;
   readonly guide: boolean;
   readonly oilUnits: number;
   readonly profitMinor: number;
 }
 export function newCaptain(): Captain {
-  return { hull: STARTER, owned: [STARTER], damage: {}, victories: 0, guide: true, oilUnits: 0, profitMinor: 0 };
+  return {
+    hull: STARTER,
+    owned: [STARTER],
+    damage: {},
+    victories: 0,
+    reputation: 0,
+    guide: true,
+    oilUnits: 0,
+    profitMinor: 0,
+  };
 }
 
 export function condition(captain: Captain) {
@@ -70,7 +80,7 @@ export function yardOrder(
   const owned = captain.owned.includes(item);
   if (owned && (!isHull(item) || captain.hull === item)) return { ok: false, reason: 'Already equipped.' };
   if (isHull(item) && usedKg > fleet[item].cargoCapacityKg)
-    return { ok: false, reason: 'Sell cargo before changing to this smaller hold.' };
+    return { ok: false, reason: 'Store or sell cargo before changing to this smaller hold.' };
   const price = owned ? 0 : shipPrices[item];
   if (save.purseMinor < price) return { ok: false, reason: 'Not enough silver.' };
   return {

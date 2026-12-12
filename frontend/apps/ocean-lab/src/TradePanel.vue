@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { isMarketShortcut } from './input';
+import { berth } from './port/paths';
+import { isTradeShortcut } from './input';
 import type { LabHandle } from './lab';
 import { patrol, formatMoney, shipPrices } from '@aos/trade-lab';
 import ShipyardDialog from './ShipyardDialog.vue';
+import InventoryDialog from './InventoryDialog.vue';
 import MarketDialog from './MarketDialog.vue';
 import { hasHudModal, type LabState } from './state';
 import { dockPresentation, fishingPresentation, holdMassLabel } from './tradePresentation';
@@ -27,7 +29,9 @@ const delivery = computed(() => {
         : 'Check grain prices for the return voyage.';
     return { text: 'Delivered · ' + formatMoney(profitMinor, data.currency) + ' profit. ' + suggestion };
   }
-  const port = data.settlement(oilUnits ? 'torre-grigia' : 'velastra')!;
+  if (!oilUnits && snap.storedOilUnits && snap.docked)
+    return { text: 'Open Inventory to withdraw your olive oil from the entrepôt.' };
+  const port = data.settlement(oilUnits || snap.storedOilUnits ? 'torre-grigia' : 'velastra')!;
   if (snap.docked?.settlementId === port.id)
     return {
       text: oilUnits
@@ -37,23 +41,29 @@ const delivery = computed(() => {
   if (snap.dock?.settlementId === port.id)
     return { text: (snap.dockRefusal ? 'Slow below 1 kn and dock at ' : 'Dock at ') + port.name + '.' };
   if (s.ship.anchor) return { text: 'Weigh anchor to sail to ' + port.name + '.' };
-  const target = s.ship.waypoint;
+  const target = s.ship.route?.paused ? null : s.ship.waypoint;
   const marked = target && Math.hypot(target.x - port.harbour.x, target.z - port.harbour.z) <= port.dockRadiusM;
   return {
     text:
       (snap.docked && marked ? 'Undock. ' : '') +
-      (oilUnits ? 'Deliver olive oil to Torre Grigia.' : 'Collect olive oil at Velastra.'),
+      (oilUnits
+        ? 'Deliver olive oil to Torre Grigia.'
+        : snap.storedOilUnits
+          ? 'Collect your oil from the entrepôt at Torre Grigia.'
+          : 'Collect olive oil at Velastra.'),
     port: marked || target ? null : port,
   };
 });
-function openMarketWithKeyboard(event: KeyboardEvent): void {
-  if (!t.value?.docked || hasHudModal(s.ui) || !isMarketShortcut(event)) return;
+function tradeShortcut(event: KeyboardEvent): void {
+  if (!s.ready || !s.ui.hudVisible || !t.value || t.value.patrol.battle || hasHudModal(s.ui)) return;
+  if (isTradeShortcut(event, 'KeyI')) s.ui.inventoryOpen = true;
+  else if (t.value.docked && isTradeShortcut(event, 'KeyB')) s.ui.marketOpen = true;
+  else return;
   event.preventDefault();
-  s.ui.marketOpen = true;
 }
 
-onMounted(() => window.addEventListener('keydown', openMarketWithKeyboard));
-onBeforeUnmount(() => window.removeEventListener('keydown', openMarketWithKeyboard));
+onMounted(() => window.addEventListener('keydown', tradeShortcut));
+onBeforeUnmount(() => window.removeEventListener('keydown', tradeShortcut));
 
 function undock(): void {
   s.ui.marketOpen = false;
@@ -75,10 +85,18 @@ function restoreMarketFocus(): void {
   <div v-if="t" class="trade" role="group" aria-label="Trade and fishing" data-testid="hud-trade">
     <div class="ledger">
       <span data-testid="hud-wallet">Purse {{ t.wallet.text }}</span>
-      <span class="hold">
+      <button
+        :disabled="!s.ready"
+        class="hold"
+        type="button"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="I"
+        @click="s.ui.inventoryOpen = true"
+      >
+        Inventory <kbd>I</kbd>
         <meter min="0" max="1" :value="t.hold.loadFraction" aria-hidden="true"></meter>
         <span data-testid="hud-hold">Hold {{ holdMassLabel(t.hold.usedKg, t.hold.capacityKg) }}</span>
-      </span>
+      </button>
     </div>
 
     <p v-if="t.patrol.costMinor" class="hint">
@@ -99,6 +117,7 @@ function restoreMarketFocus(): void {
           Market <kbd>B</kbd>
         </button>
         <button type="button" aria-haspopup="dialog" @click="s.ui.shipyardOpen = true">Shipyard</button>
+        <button v-if="t.docked.settlementId === 'velastra'" type="button" @click="lab()?.walk(berth)">Go ashore</button>
         <button type="button" @click="undock">Undock</button>
       </template>
       <button v-else type="button" @click="lab()?.dock()">{{ dock?.action }}</button>
@@ -140,6 +159,7 @@ function restoreMarketFocus(): void {
     <p class="hint" role="status" data-testid="hud-trade-message">{{ t.lastMessage }}</p>
   </div>
 
+  <InventoryDialog v-if="t && s.ui.inventoryOpen" v-model="s.ui.inventoryOpen" :snapshot="t" :lab="lab" />
   <ShipyardDialog v-model="s.ui.shipyardOpen" :snapshot="t" :lab="lab" />
   <MarketDialog v-model="s.ui.marketOpen" :snapshot="t" :lab="lab" @closed="restoreMarketFocus" />
 </template>
@@ -174,7 +194,7 @@ function restoreMarketFocus(): void {
   font-variant-numeric: tabular-nums;
 }
 .hold {
-  flex-wrap: nowrap;
+  min-height: 36px;
 }
 .hold meter {
   appearance: none;

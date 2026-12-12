@@ -11,6 +11,7 @@ import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import { STOWED_SWEEPS } from '@aos/contracts';
 import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
+import { createSmoulder } from './smoulder';
 import { CanvasMaterial } from './canvasMaterial';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
 import { createSweeps, sweepWatch } from './sweeps';
@@ -104,7 +105,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const finish = assets.materials.find((mat) => mat.name === 'Shipwright');
     let cloth: CanvasMaterial | undefined;
     if (finish instanceof PBRMaterial) {
-      cloth = new CanvasMaterial(finish, options.redOchreSails);
+      cloth = new CanvasMaterial(finish, spec, options.redOchreSails);
       // The unused alpha of the metallic/roughness atlas carries the linen transmission mask.
       finish.subSurface.useGltfStyleTextures = true;
       finish.subSurface.isTranslucencyEnabled = true;
@@ -163,6 +164,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const phase = vesselPhase(options.instanceId ?? spec.id);
     let roll = 0,
       pitch = 0;
+    let smoulder: ReturnType<typeof createSmoulder> | undefined;
     let trim: ReturnType<typeof trimCloth> | undefined;
     let brightness = 0;
     const turn = Quaternion.Identity();
@@ -170,6 +172,9 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     return {
       root,
       spec,
+      get damageFraction() {
+        return cloth?.damage ?? 0;
+      },
       inspectCrew: () => crew.inspect(),
       applyPose(pose) {
         roll = pose.rollRad;
@@ -187,7 +192,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         Quaternion.RotationAxisToRef(up, angle, turn);
         turn.multiplyToRef(barRest, bar.rotationQuaternion!);
         const rowing = rig.rowing ?? STOWED_SWEEPS;
-        sweeps?.update(rowing, ctx.timeSec, calm, distance < 180);
+        sweeps?.update(rowing, ctx.timeSec, calm, distance < 180, quality, ctx.lampLevel ?? Number(rig.lightsOn));
         crew.update(
           rig.boarding && distance < 155
             ? quality === 'low'
@@ -215,6 +220,9 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
 
         trim = trimCloth(trim, rig, ctx.timeSec, phase);
         const wind = trim.windRad;
+        const smoke = calm || distance > far ? 0 : Math.max(0, (rig.damageFraction ?? 0) - 0.5);
+        if (smoke) smoulder ??= createSmoulder(root, spec);
+        smoulder?.update(smoke, ctx.timeSec + phase, wind, trim.airSpeed);
         const brace = Math.atan2(-0.76 * Math.sin(wind), 0.87 - 0.5 * Math.cos(wind));
         const sheet = 0.73 * Math.sin(wind);
         for (const joint of joints) {
@@ -240,6 +248,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         }
       },
       dispose() {
+        smoulder?.dispose();
         sweeps?.dispose();
         assets.dispose();
         root.dispose();

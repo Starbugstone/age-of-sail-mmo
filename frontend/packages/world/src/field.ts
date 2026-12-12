@@ -24,7 +24,6 @@ export interface Region {
     Species,
     { attempts: number; minHeight: number; maxHeight: number; maxSlope: number }
   >;
-  horizon: { bearing: number; arc: number; distance: number; height: number; seed: number }[];
 }
 
 /** One active region. Signed decimetres and packed sand/scrub nibbles per tile, rows south to north. */

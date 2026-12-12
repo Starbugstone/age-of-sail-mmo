@@ -1,6 +1,8 @@
 import { clamp, type QualityPreset, type WindAssistMode, type WindState } from '@aos/contracts';
 
 export const HATCH_GRID = 12;
+export const packetTileM = 154;
+export const swellTileM = 391;
 export const windBudget = {
   low: { rain: 0, bow: 0, crest: 0, windrows: false },
   medium: { rain: 330, bow: 160, crest: 320, windrows: false },
@@ -67,8 +69,8 @@ export class SurfaceWind {
     this.packetTravel += reduced
       ? 0
       : dt * Math.sqrt((9.81 * (17 + Math.min(1, wind.speedMs / 19) * 20)) / (2 * Math.PI));
-    this.packetTravel %= 154;
-    this.packetUV.x = -(this.packetTravel / 154) % 1;
+    this.packetUV.x = -(this.packetTravel / packetTileM) % 1;
+    this.packetUV.y = -((this.packetTravel * Math.sqrt(swellTileM / packetTileM)) / swellTileM) % 1;
     this.gustUV.x = (a * 0.00062) % 1;
 
     this.chopUV.x = ((0.79 * a) / 19.7) % 1;

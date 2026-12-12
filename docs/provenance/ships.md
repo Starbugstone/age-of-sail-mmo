@@ -28,6 +28,12 @@ The three vessels share a Babylon PBR material plugin in `frontend/packages/ship
 
 The directional light warms the backlit canvas and keeps the moonlit cloth cooler. The existing transmission mask still controls how much light passes through repairs and seams. High uses percentage-closer filtering on the player ship's shadow map. The water reads the same depth attachment. This pass uses the existing models, textures and rig controls.
 
+## Battle damage
+
+The [timber shader](../../frontend/packages/ships/src/hullDamage.ts) places original procedural scars in the common 30 m hull coordinates. Each GLB scales those axes independently. The renderer reverses that scale using length, beam and stern light height. Splinters, charred planking, deck scars and gaps in the raised rails progress with the same damage fraction as the torn canvas. The lower hull stays opaque. No textures, extra hull meshes or hit history are required. Repairing a ship restores the affected surfaces.
+
+Below half hull, the [quarterdeck smoke](../../frontend/packages/ships/src/smoulder.ts) drifts with apparent wind. Each affected ship creates one batch of 16 soft quads on demand. Reduced motion and the distant hull level suppress that draw. All these effects are cosmetic.
+
 ## Rebuild
 
 From the repository root in WSL, with the installed Windows Blender, run
@@ -95,7 +101,9 @@ Medium and High show full figures inside 76 m and simplified figures from 76 to 
 
 The player’s sweeps are original procedural timber meshes with tapered grips, leather at the locks and widened blades. Two pairs serve the brig and trader, one pair serves the coaster. They rest blade-forward on chocks inside the bulwarks. The watch follows the handles as the sweeps lift, turn across the gunwales and slide outboard. Once lowered, each blade samples the water under its tip. The returning blades shed droplets before the hands lay them flat. Reduced motion spreads the lift and turn over more of the transition, narrows the arc and lengthens the stroke from 2.37 to 5.03 seconds.
 
-Sweeps, chocks and drips share one vertex-coloured mesh inside 180 m. The existing crew distance limits still apply. The table gives whole-scene WebGL draws on the brig at Velastra, 960 × 540, paused calm sea, bare poles, starting at (125, 30) on heading 219°, orbit 120°, zoom 0.04, 15:00, wildlife off. Each cell gives the count with the sweep mesh visible / hidden on consecutive frames at the same clock and pose. The last column moves the camera to zoom 1.
+Each sweep has an ash shaft, a brass collar and a blue blade with an ivory stripe. The crew leans into the pull, then feathers the blade for the return. The stroke keeps the existing sound cadence. Contact with the sampled wave leaves a short trail at fixed world positions, sampled ten times per simulated second per blade. The foam follows the moving water while the spray falls from its original launch height. Both use original procedural shaders and share one transparent draw during the stroke and its fading wash. Reduced motion suppresses this draw. The quality presets use 3, 9 or 15 quads per mark, including the foam patch.
+
+Sweeps, chocks and drips share one vertex-coloured mesh inside 180 m. The existing crew distance limits still apply. The following measurements predate the added spray and foam. The table gives whole-scene WebGL draws on the brig at Velastra, 960 × 540, paused calm sea, bare poles, starting at (125, 30) on heading 219°, orbit 120°, zoom 0.04, 15:00, wildlife off. Each cell gives the count with the sweep mesh visible / hidden on consecutive frames at the same clock and pose. The last column moves the camera to zoom 1.
 
 | Preset | Stowed | Running out (2.5 s) | Under oars | Shipping (1.3 s) | Back in chocks | Distant |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -124,21 +132,24 @@ Two clean Blender 5.2.0 LTS exports produced identical bytes for the three GLBs,
 ## Fishing net
 
 The corks, leaded web, hauling warps and silver fish are original procedural geometry in
-`packages/ships/src/netGear.ts` and `netView.ts`. The float bodies use hand-cut sections with
-two darker lashings. Fish have a dark back, pale belly and forked tail. The staggered knots
-hang below the cork rope, with the upper course projected into the opaque sea surface for
-visibility. The corks sample the same world-space wave heights as the hull. A working
+`packages/ships/src/netGear.ts`, `netWeb.ts` and `netView.ts`. The float bodies use hand-cut
+sections with two darker lashings. The rope follows an uneven loop. Floats pitch along
+it at heights sampled from the same world-space waves as the hull. The two upper courses
+of diamond mesh skim the opaque sea. Fish have a dark back, pale belly and forked tail.
+Each turns along a short arc and leaves a splash on re-entry. A four-leg bridle lifts
+the rounded pocket clear of the rail before the crew swings the catch inboard. A working
 deckhand handles the warps from a rail station on the lee side when available. The lateen
 coaster has a single working rail, to port.
 
-Medium and High reuse one batch each for the corks, the web with drops, and any visible fish.
-Below 78 m High draws 32 corks and seven rows of web. Medium and the next High detail level
-draw 22 corks and four rows. Low and views beyond 125 m use 12 corks alone. Beyond 240 m
+Medium and High reuse one batch each for the corks, the web and any visible fish.
+The web uses camera-facing strands with filtered widths and shares its draw with the
+hauling lines, surface spray and draining water. Below 78 m High draws 32 corks and seven
+rows of web. Medium and the next High detail level draw 22 corks and five rows. Low and views beyond 125 m use 12 corks alone. Beyond 240 m
 all gear is culled. Reduced motion keeps the wave contact, payout and lift, suppresses the
-drops and fish flashes and holds the deckhands and catch steady. Recorded effects reuse
+spray, drops and fish flashes and holds the deckhands and catch steady. Recorded effects reuse
 deadrobotmusic's CC0 water impact and laft2k's CC0 wood creak. [Recording credits](audio.md)
 
-Measured in WebGL 2 Chromium/SwiftShader at Banco dei Tonni, 850 × 510, camera zoom 0.06,
+Before the web revision, measured in WebGL 2 Chromium/SwiftShader at Banco dei Tonni, 850 × 510, camera zoom 0.06,
 six simulation seconds into a 24-basket haul during a scheduled bout. Each pair uses the
 same paused frame, first with the gear visible, then with its meshes hidden. The difference
 matches the net's own draw count. All presets drew zero net batches while idle or at zoom 1.

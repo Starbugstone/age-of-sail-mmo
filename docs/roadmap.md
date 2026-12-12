@@ -5,7 +5,7 @@
 | Order | State | Evidence needed to move on |
 | --- | --- | --- |
 | M0A · Ocean lab | Playable, acceptance still open | Sailing feel, visual approval and sustained device profiles |
-| M0B · Gameplay demo | In progress | [Unassisted trade, improvement and repeat voyage](gameplay-demo.md#6-decide-whether-to-proceed) |
+| M0B · Gameplay demo | In progress | [Visual and gameplay review at sea and in a walkable port](gameplay-demo.md#6-decide-whether-to-proceed) |
 | M0 · Foundations | Frontend, Compose and CI in place | Guest sessions, durable server state and tested recovery |
 | M1 · Economy | Local experiments only | Concurrent, atomic trades at three server-owned markets |
 | M2 · Living world | Design only | Two captains sailing, docking, trading and chatting under real latency |
@@ -39,16 +39,15 @@ The [lab](ocean-lab.md) now supports three hulls, assisted navigation, two worki
 
 ## M0B — single-player gameplay demo
 
-Follow the [implementation and playtest plan](gameplay-demo.md). Keep a free-sail option, fixed fixtures and a disposable local save. Each step should leave the demo playable.
+Keep free sailing, the fixed-price trading circuit, fishing, the shipyard and local saves as repeatable ways to exercise the [demo](gameplay-demo.md). The two existing ports are enough for this milestone.
 
-1. **Implemented locally.** Plan before or after casting off, resume interrupted voyages and casts, and protect the complete trading circuit in CI.
-2. **Ready to playtest.** Follow the skippable oil delivery through its profit receipt. Check whether a new player understands the harbour approaches and can return without coaching.
-3. **Shipyard available.** Test the value of long sweeps, light canvas and the two purchasable hulls. Decorative fittings have no gameplay effect. Next, try one optional return contract if players need a reason to take the second voyage. Reputation and discoveries remain proposals.
-4. Test three-way route choices with one additional settlement and a small [market simulation](economy.md#demo-balance-experiment).
-5. Prototype a single walkable Velastra and measure repeated sea-to-land transitions before building more towns.
-6. Observe fresh players over a proposed 20–30 minutes. Record where they need help, what they buy, whether they can resume and why they choose another trip. Review results and the remaining M0A checks before starting M0.
+1. **Playtest the walkable Velastra prototype.** Dock, disembark, explore the quay and town, use port services, return to the same ship and sail away. Verify reload ashore and repeated scene changes.
+2. **Review the two inventory grids.** Deposit part of a stack in Velastra and retrieve it at Torre Grigia through the existing dock interface. Check hold space, switching ships and reloads.
+3. **Review the sea and coast in motion.** Assess sailing feel, ship and water graphics, weather changes, day and night, generated terrain and harbour approaches. Rework issues found on the existing routes.
+4. **Evaluate solo PvE.** Play the [pirate patrol](pve.md) separately. Decide whether to keep, revise or defer it. Players can complete the rest of the demo without combat.
+5. **Review with the maintainer.** Observe new players, complete the [device and accessibility checks](quality.md#gameplay-demo-coverage) and agree on the experience at sea and ashore before starting M0.
 
-Defer additional ocean effects and large asset batches unless a measured problem warrants them. The optional [pirate hunt](pve.md) tests solo combat independently of the trade guide. Defer shared combat, complex survival systems, companies and expanded geography.
+Leave economy balancing and a third market to M1. Build the wider world and multiplayer with the backend.
 
 ## M0 — foundations
 
@@ -58,6 +57,8 @@ Defer additional ocean effects and large asset batches unless a measured problem
 
 ## M1 — economy prototype
 
+- Run the [market balance trials](economy.md#backend-balance-trials) with three server-owned markets. Test route choices, cargo use and progression.
+- Make the personal entrepôt server-owned. Verify private access, capacity, conservation and safe retries across ports.
 - Three ports, stock projection and price impact; buy/sell with authoritative docking and capacity. Include market quotes, trade receipt, basic charts.
 - Tests: concurrent purchases cannot oversell; identical retry commits once; quote slippage rejection; funds/cargo conservation; stock bounds; no instant same-port profit; time advancement across rate changes. Simulate low/high demand and NPC trade. Recover after process/database restart.
 
@@ -81,7 +82,7 @@ Release in small steps. First restore the accepted demo loop after logout with r
 
 ## M4 — expand after evidence
 
-- More ports and routes, Atlantic, professions, production chains, warehouses and trading companies. Expand regional sea states, ship rigs and port architecture; consider more complex sail management, advanced storms and FFT/WebGPU only if the existing art/physics pipeline and performance measurements justify them.
+- More ports and routes, Atlantic, professions, production chains, industrial warehouses and trading companies. Expand regional sea states, ship rigs and port architecture; consider more complex sail management, advanced storms and FFT/WebGPU only if the existing art/physics pipeline and performance measurements justify them.
 - Captain's journal of server-verified wildlife sightings (W9) and fishing grounds with server-owned stock (W10, after a separate design review); see [wildlife](wildlife.md).
 - Prototype asynchronous group objectives and optional small instanced cooperative PvE with timed commands, not continuous physics. Gate each on correctness, hosting capacity and playability; see [PvE proposal](pve.md). Real-time cooperative naval combat is not a commitment.
 - Consider direct player transfers only after anti-duplication, audit and abuse design. Introduce delta snapshots, further zoning or an optional free Oracle push gateway only when profiling justifies it. A full MMORPG is an ongoing project, not an alpha feature.

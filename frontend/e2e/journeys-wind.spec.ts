@@ -25,18 +25,25 @@ test('wind: autopilot tacks to an upwind waypoint without grounding and yields t
     let side = 0;
     let grounded = false;
     let pose = s.control.pose();
-    for (let i = 0; i < 1800 && s.ship.waypoint; i++) {
+    for (let i = 0; i < 1800 && s.ship.autopilot; i++) {
       pose = s.control.step(1);
       const next = s.ship.autopilot?.tack ?? 0;
       if (next && side && next !== side) tacks.push(pose.simTimeSec);
       if (next) side = next;
       grounded ||= pose.grounded || s.lastContact?.kind === 'grounding' || s.lastContact?.kind === 'refloat';
     }
-    return { tacks, grounded, timeSec: pose.simTimeSec, distanceM: Math.hypot(goal.x - pose.x, goal.z - pose.z) };
+    return {
+      tacks,
+      grounded,
+      speedKn: pose.speedKn,
+      timeSec: pose.simTimeSec,
+      distanceM: Math.hypot(goal.x - pose.x, goal.z - pose.z),
+    };
   });
   expect(result.grounded).toBe(false);
   expect(result.tacks.length).toBeGreaterThan(0);
-  expect(result.distanceM).toBeLessThan(60);
+  expect(result.distanceM).toBeLessThan(5);
+  expect(result.speedKn).toBe(0);
   await mkdir(captures, { recursive: true });
   await writeFile(captures + '/tacks.json', JSON.stringify(result));
   await lab(page, 'setWaypoint', { x: -400, z: -2000 });
@@ -46,7 +53,7 @@ test('wind: autopilot tacks to an upwind waypoint without grounding and yields t
   await lab(page, 'setWaypoint', { x: 4500, z: -2000 });
   await lab(page, 'step', 1);
   await expect(
-    page.getByRole('region', { name: 'Exploration and waypoint' }).getByText('Waypoint unreachable. Sails furled.'),
+    page.getByRole('region', { name: 'Exploration and waypoint' }).getByText('Route paused · Waypoint unreachable'),
   ).toBeVisible();
 });
 

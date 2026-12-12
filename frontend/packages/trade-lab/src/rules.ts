@@ -38,9 +38,13 @@ export interface TradeLabSave {
   readonly purseMinor: number;
   /** Whole units per commodity id; zero entries are dropped. */
   readonly hold: Readonly<Record<string, number>>;
+  readonly entrepot: Readonly<Record<string, number>>;
+  /** First-delivery jars tracked separately from the guide's jars aboard. */
+  readonly storedOilUnits: number;
   readonly dockedAt: string | null;
   readonly cast: FishingCast | null;
   readonly encounter: Encounter | null;
+  readonly raidedUntil: Readonly<Record<string, number>>;
   readonly patrolPlan: number;
   readonly patrolUntil: number | null;
   readonly nextActionId: number;
@@ -67,9 +71,12 @@ export function freshSave(data: TradeLabData, clockSec = 0): TradeLabSave {
     clockSec,
     purseMinor: data.startingPurseMinor,
     hold: {},
+    entrepot: {},
+    storedOilUnits: 0,
     dockedAt: null,
     cast: null,
     encounter: null,
+    raidedUntil: {},
     patrolPlan: 0,
     patrolUntil: null,
     nextActionId: 1,
@@ -107,7 +114,7 @@ export function cargoLoadFraction(data: TradeLabData, hold: TradeLabSave['hold']
   return capacityKg > 0 ? Math.min(1, Math.max(0, holdMassKg(data, hold) / capacityKg)) : 0;
 }
 
-function withUnits(hold: TradeLabSave['hold'], id: string, delta: number): TradeLabSave['hold'] {
+export function withUnits(hold: TradeLabSave['hold'], id: string, delta: number): TradeLabSave['hold'] {
   const next = { ...hold };
   const n = (next[id] ?? 0) + delta;
   if (n > 0) next[id] = n;
@@ -243,7 +250,11 @@ export function executeTrade(
       };
     }
   }
-  return { ok: true, save: { ...save, captain, purseMinor: purse, hold }, receipt };
+  return {
+    ok: true,
+    save: { ...save, captain, purseMinor: purse, hold, storedOilUnits: captain.profitMinor ? 0 : save.storedOilUnits },
+    receipt,
+  };
 }
 
 /* --------------------------------------------------------------- fishing */

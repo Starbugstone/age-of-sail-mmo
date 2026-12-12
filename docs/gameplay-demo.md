@@ -1,16 +1,14 @@
 # M0B — Single-player gameplay demo
 
-**Ready for a first uncoached playtest in the local build.** Can a new captain deliver olive oil, understand the profit, choose a shipyard purchase and decide where to go next?
-
-The purpose of this milestone is to find out why a player chooses a second voyage after the first profitable sale. Keep the [ocean lab](ocean-lab.md) playable without a backend and preserve free sailing for handling and graphics tests. The first three sections distinguish implemented work from open playtest questions. The [roadmap](roadmap.md) covers the later multiplayer game.
+**Can a captain enjoy the passage, recognise the harbour from sea, walk into town and find their way back aboard?** Use the demo to judge the look, controls and feel of that journey. Review the optional pirate encounter separately. The [roadmap](roadmap.md) puts economy balance, multiplayer and the wider world with the backend.
 
 ## What works today
 
-On 12 December 2026 the public demo and the reviewed production build both identified revision `32420ff`. The lab has a default merchant brig, two other hulls originally available through test settings, NPC traffic, crew, weather, wildlife, audio, shoals, rowing, anchoring and assisted routes. Velastra and Torre Grigia have working berths and markets. Seven goods have fixed prices. Banco dei Tonni and Secca dei Franti support timed fishing. The working tree adds local progression and an optional [solo pirate hunt](pve.md). Walkable towns, shared markets and other human players remain future work.
+The lab has three hulls, NPC traffic, crew, weather, wildlife, audio, shoals, rowing, anchoring and assisted routes. Velastra and Torre Grigia have working berths and markets. Seven goods have fixed prices. Banco dei Tonni and Secca dei Franti support timed fishing. There is a skippable delivery guide, a shipyard, local saving and a [solo pirate hunt](pve.md). Velastra has a walkable waterfront and a captain editor. Both berths open the same personal entrepôt. The visual and gameplay review is still open.
 
 ### A repeatable trading voyage
 
-Start a fresh **disposable** browser profile with the empty brig, a 13 kn wind from 244°, Breeze and 300 silver. Select each harbour mark **after** undocking in this baseline. Let the pilot furl at the destination and coast below 1 kn, then dock. Buy 100 jars of olive oil at Velastra, sell at Torre Grigia, buy 100 sacks of grain there and sell back at Velastra.
+Start a fresh **disposable** browser profile with the empty brig, a 13 kn wind from 244°, Breeze and 300 silver. Select each harbour mark **after** undocking in this baseline. Let the pilot furl on approach and dock once below 1 kn. Buy 100 jars of olive oil at Velastra, sell at Torre Grigia, buy 100 sacks of grain there and sell back at Velastra.
 
 | Leg | Reefed | Full sail | Purse after the listed trades | Hold |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +17,7 @@ Start a fresh **disposable** browser profile with the empty brig, a 13 kn wind f
 | Velastra, sell grain | 6 min 50 s | 4 min 15 s | 475 silver | Empty |
 | Total sailing time | 12 min 12 s | 7 min 44 s | Net gain 175 silver | |
 
-These are single observations per sail plan in a production build of the lab using Chromium with SwiftShader, Medium, 1280 × 720 and a stepped clock. The run issued waypoint and market commands through the lab controls and sampled arrival each simulated second. The ship sailed every leg from its previous position. The full-sail run raised sail before each leg. Times exclude player decisions and menus. Human playtests will also need to account for learning, planning and time spent in port. Skip the optional pirate bounty during this baseline. Keep this fixed-price scenario available when experimenting with [market balance](economy.md#demo-balance-experiment).
+These are single observations per sail plan in a production build of the lab using Chromium with SwiftShader, Medium, 1280 × 720 and a stepped clock. The run issued waypoint and market commands through the lab controls and sampled arrival each simulated second. The ship sailed every leg from its previous position. The full-sail run raised sail before each leg. Times exclude player decisions and menus. Human playtests will also need to account for learning, planning and time spent in port. Skip the optional pirate bounty during this baseline. Keep these prices fixed so a change in cargo handling or voyage time can be reproduced.
 
 ## 1. Fix departures and interrupted voyages
 
@@ -52,28 +50,46 @@ The first-delivery tracker suggests buying 100 jars of olive oil at Velastra, ma
 
 Keep the objective visible without covering the compass or market. Use text alongside symbols, keyboard and touch controls, reduced motion and readable layouts at desktop and phone widths. Test whether a new player can complete the delivery without opening diagnostics or receiving instructions from a developer.
 
-## 3. Give profit a purpose
+## 3. Review the passage
 
-Both ports offer the [shipyard](economy.md#local-shipyard). Try the long sweeps in a headwind or the light canvas after leaving a berth. Compare the coaster’s shallow draft with the starting brig’s hold. Ask players to explain the trade-off before buying. Observe whether spending their profits leaves them enough for the next cargo.
+Sail the same approach to Velastra by day and at dusk. Repeat in rough weather with cargo aboard. Check the view from near the deck and from the elevated camera while turning, tacking, slowing and docking.
 
-Try a few optional delivery contracts, local reputation and a captain’s log of voyages, new anchorages and sightings. Explain completion, cancellation and rewards. Record each discovery once. Prefer recognition or information for sightings. Keep server-verified wildlife rewards and shared fishing stock in their [later milestones](wildlife.md#10-implementation-slices).
+| Area under review | What to look for |
+| --- | --- |
+| Sailing and graphics | Can the player judge speed, heel and distance to shore? Look for hull gaps, clipping, distracting camera motion, abrupt changes in detail and a wake that disagrees with the turn. |
+| Weather | Move from calm through breeze to storm and back. Do clouds, light, sails, water, sound and helm response tell the same story? Can the player still read the wind and steer with reduced motion or muted audio? |
+| Land generation | Follow both coasts from the horizon to the berth. Check for repeated silhouettes, visible tile seams, sudden vegetation changes, floating rocks and mismatches between the visible shoreline, chart, shoals and navigable water. |
+| Ship handling | Try the shipyard’s long sweeps in a headwind and light canvas on departure. Can the player feel the change? Compare a loaded brig with a shallow-draft coaster. |
 
-## 4. Make routes worth comparing
+Record the route, camera, weather, hour, hull and quality preset for each issue so the same view can be checked after a change.
 
-Add one trading settlement using the existing harbour kit. Create a triangle where cargo weight, wind, distance and current demand can change the best destination. Run the [local market experiment](economy.md#demo-balance-experiment) with a fixed seed and compare actual journeys. Let a player recover from a poor trade through fishing or an affordable job. A third market does not require a third walkable town.
+## 4. Review the optional pirate patrol
 
-## 5. Walk through one port
+Try the [Red Kestrel encounter](pve.md) separately from the delivery. Let a player decide whether to approach or leave. Can they recognise the danger, keep track of both ships while steering, understand damage and disengage? On another attempt, check whether boarding, the outcome and the return for repairs make sense. Ask which moments were exciting, confusing or repetitive. Decide whether to keep, revise or defer this encounter before adding more enemies.
 
-Prototype Velastra first. Dock, leave the ship, walk from the quay to a market, outfitter and tavern, then return to the same ship and cast off. Reuse the market, upgrades and contract interactions. Check camera scale, paths, keyboard focus, loading transitions and recovery after a reload ashore. Keep essential trading accessible during the experiment. Measure asset load, frame times and memory across repeated transitions before multiplying scenes.
+## 5. Walk through Velastra
+
+Dock at Velastra and select **Go ashore**. The third-person camera follows your captain. Try **Customise** to preview skin tone, hair, coat and sash colours. Toggle the tricorne, ponytail and beard. Drag to turn the model. Save the look, reload and check it again. Try a second change and cancel it.
+
+Walk with WASD or the arrow keys, hold Shift to run and press E near a service. Drag or use Q and R to turn the camera. Zoom with the wheel or the on-screen buttons. Click or tap the ground to walk there, or select a destination to follow a route and interact on arrival. Visit the market, shipyard, entrepôt, tavern and chapel court. Services open at the door. Select **Board ship**, then **Undock**. The market, shipyard and inventory also remain available from the berth.
+
+Check street and character scale, paths, camera obstruction, keyboard focus, touch controls and the transition between helm and foot controls. Reload ashore and verify that the ship stays at its berth. Measure load time, frame times and memory over repeated trips ashore and back.
+
+### Personal entrepôt
+
+Each player has one private inventory accessible at every port. Let the player walk to the entrepôt in Velastra and access the same inventory through the dock interface at Torre Grigia. That gives the demo a cross-port test with one walkable town.
+
+Use **Inventory** or **I** aboard. At sea you can inspect the hold. At either berth, select a stack in **Ship’s hold** or **Entrepôt**, enter a quantity or choose **Max**, then **Deposit** or **Withdraw**. Check the icon, quantity, free space and mass after each move.
+
+The demo accepts all seven existing goods. Try 100 jars of oil (6 t) split into 64 and 36, then transfer 17 jars. Timber and wine stack to 32. The store has 18 slots. Rare collectibles and online storage restrictions remain open.
+
+1. Deposit 17 jars in Velastra. Reload ashore and confirm 17 jars in storage and 83 aboard (4.98 t).
+2. Change ships and sail to Torre Grigia. Open the same store and confirm the 17 jars are still there.
+3. Fill the hold and try to withdraw the jars. Explain the refusal and leave both inventories unchanged. Free enough space and withdraw them. Verify the added mass aboard and the empty store after a reload and again in Velastra.
+4. Save the hold and store together. Reset clears both. No local items transfer to an online account.
 
 ## 6. Decide whether to proceed
 
-Invite new players to try a fresh save without coaching. Aim for a satisfying **20–30 minute** session. This is a proposed playtest window, not a completion deadline. Record the build, controls, device, elapsed time to each step, help needed, abandoned actions and player comments. Separate voluntary play from prompted tasks.
+Observe new players on a fresh save without coaching. Record the build, controls, device, points of confusion and player comments. Separate voluntary choices from prompted tests. Check whether they can sail, recognise an approach, dock, explore Velastra, store an item, return aboard and resume after closing the game.
 
-- Can they steer, read the chart, dock, identify a margin and complete a delivery?
-- Can they explain the profit, buy an improvement and notice what changed?
-- Which route or activity do they choose next, and why? Would they return?
-- Can they close and resume the voyage without losing cargo, progress or a catch?
-- Do the [hardware and accessibility checks](quality.md#gameplay-demo-coverage) support the experience?
-
-Review the results with the maintainer. Address failed steps before expanding the world. Once sailing feel and the repeatable loop are accepted, begin guest sessions and durable state in M0. Keep the lab available as a regression environment.
+Review the passage, port, PvE decision and [hardware and accessibility results](quality.md#gameplay-demo-coverage) with the maintainer. Address problems with the look and feel or the ability to complete the journey. Once accepted, begin guest sessions and durable state in M0. Keep the standalone lab and fixed-price voyage for regression testing.

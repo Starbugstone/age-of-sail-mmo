@@ -86,8 +86,11 @@ export function writeCrewPose(
     case 'rowing':
       reach = grip?.reach ?? 0;
       height = grip?.lift ?? 0;
-      lean = reach * 0.12;
-      turn = 0;
+      lean = reach * (calm ? 0.12 : 0.52);
+      // The sailor's hands already move forward as the shoulders pivot at the waist.
+      reach -= 0.23 * Math.sin(lean) + 0.3 * (Math.cos(lean) - 1);
+      height += 0.3 * Math.sin(lean) + 0.23 * (1 - Math.cos(lean));
+      turn = -0.28 * lean;
       break;
     case 'helm':
       turn = -0.74 * rudder;
