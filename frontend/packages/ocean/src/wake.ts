@@ -29,9 +29,13 @@ export class Track {
   next = 0;
   last = -Infinity;
   active = true;
+  paintedHull = false;
+  get afloat() {
+    return this.active && this.source.afloat?.() !== false;
+  }
   constructor(readonly source: WakeSource) {}
   record(t: number) {
-    if (!this.active || t - this.last < INTERVAL) return;
+    if (!this.afloat || t - this.last < INTERVAL) return;
     this.last = t;
     const pos = this.source.position(),
       h = this.source.headingRad(),
@@ -208,7 +212,7 @@ export class WakeField {
     this.sizes.fill(0);
     for (let i = 0; i < this.tracks.length; i++) {
       const tr = this.tracks[i]!;
-      if (!tr.active) continue;
+      if (!tr.afloat) continue;
       const h = tr.source.headingRad(),
         p = tr.source.position();
       const sin = Math.sin(h),
@@ -248,7 +252,9 @@ export class WakeField {
       !this.dirty &&
       t - this.painted < 0.1 &&
       Math.abs(left - this.bounds.x) < 4 &&
-      Math.abs(bottom - this.bounds.y) < 4
+      Math.abs(bottom - this.bounds.y) < 4 &&
+      // The old mask would otherwise keep pointing at an empty slot, even while paused.
+      !this.tracks.some((track) => track.paintedHull !== track.afloat)
     )
       return;
     this.dirty = false;
@@ -321,7 +327,8 @@ export class WakeField {
           this.stamp(x + rightX * wing, z + rightZ * wing, Math.max(2.7 * wakeTexelM, beam * 0.75), 0, 0, energy);
         }
       }
-      if (!tr.active || index >= CONTACT_HULLS) continue;
+      tr.paintedHull = tr.afloat;
+      if (!tr.paintedHull || index >= CONTACT_HULLS) continue;
       // Cover the loft and its divergent bow train, with room for texel filtering
       // and the motion between two paints. The open water beside the stern stays empty.
       const pos = tr.source.position(),

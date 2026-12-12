@@ -282,6 +282,50 @@ describe('waterline fit', () => {
   });
 });
 
+it('clears a submerged hull and its lamp immediately, lets its wake fade and reuses the slot on return', async () => {
+  const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');
+  const { Scene } = await import('@babylonjs/core/scene');
+  const { WakeField } = await import('./wake');
+  const engine = new NullEngine();
+  const field = new WakeField(new Scene(engine));
+  let afloat = true;
+  let speed = 4;
+  field.add({
+    afloat: () => afloat,
+    position: () => ({ x: 4, z: 2 }),
+    headingRad: () => 0,
+    speedMs: () => speed,
+    lengthM: 30,
+    beamM: 8,
+  });
+  const pixels = (field as unknown as { pixels: Uint8Array }).pixels;
+  const checkHull = (time: number, present: boolean) => {
+    field.updateContacts(0, 0, 500);
+    field.paint(time, 0, 0);
+    expect(field.lampCount).toBe(present ? 1 : 0);
+    expect(field.sizes[0]).toBe(present ? 30 : 0);
+    expect(pixels.some((value, i) => i % 4 === 1 && value > 0)).toBe(present);
+  };
+  try {
+    field.advance(10);
+    checkHull(10, true);
+    afloat = false;
+    checkHull(10, false);
+    expect(pixels.some((value, i) => i % 4 === 0 && value > 0)).toBe(true);
+    field.advance(11);
+    expect(field.stats(11).samples).toBe(1);
+    field.advance(30);
+    checkHull(30, false);
+    expect(pixels.some((value) => value > 0)).toBe(false);
+    speed = 0;
+    afloat = true;
+    checkHull(30, true);
+  } finally {
+    field.dispose();
+    engine.dispose();
+  }
+});
+
 it('packs visible lanterns beyond the wake window and keeps contact slots stable after despawn', async () => {
   const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');
   const { Scene } = await import('@babylonjs/core/scene');

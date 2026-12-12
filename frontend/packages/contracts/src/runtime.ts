@@ -73,6 +73,8 @@ export interface ShoreInfo {
 
 /** Something that leaves a wake on the water (player ship, AI traffic). */
 export interface WakeSource {
+  /** False hides the waterline and lantern without erasing the trail. A stopped ship still floats. */
+  afloat?(): boolean;
   position(): Vec2;
   headingRad(): number;
   speedMs(): number;

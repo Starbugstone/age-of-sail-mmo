@@ -44,7 +44,9 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
   let pos: Vec2 = patrol.centre,
     heading = 0,
     speed = 0;
+  let afloat = false;
   const wake: WakeSource = {
+    afloat: () => afloat,
     position: () => pos,
     headingRad: () => heading,
     speedMs: () => speed,
@@ -118,6 +120,8 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
 
       const sunk = e?.enemy === 0;
       const wreck = foundering(sunk ? (still ? 5 : e.elapsed - e.eventAt - 0.5) : 0);
+      // The mast remains visible after the stern lights and waterline have gone under.
+      afloat = visible && wreck.depth < pirate.spec.anchors.lanternPort!.y;
       pirate.root.setEnabled(visible && wreck.depth < 34);
       speed = visible && e?.outcome !== 'victory' ? (e?.boardAt ? 0.6 : patrol.tactics[save.patrolPlan]!.speed) : 0;
       const boarding = visible && !!e?.boardAt && !e.outcome;
