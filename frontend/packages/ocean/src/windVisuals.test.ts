@@ -72,3 +72,21 @@ describe('world-space wind visuals', () => {
     expect(HATCH_GRID ** 2).toBeLessThanOrEqual(150);
   });
 });
+
+it('holds the water pattern under a distant hull when the wind veers', () => {
+  const wind = new SurfaceWind();
+  const x = 2810,
+    z = -3400;
+  const atHull = () => [
+    wind.pivot.x + x * wind.down.x + z * wind.down.y,
+    wind.pivot.y + x * wind.down.y - z * wind.down.x,
+  ];
+  wind.update({ speedMs: 15, fromRad: 6.25 }, 980000, false, 'off', x, z);
+  const start = atHull(),
+    drift = { ...wind.chopUV };
+  for (const fromRad of [0.06, 0.21, 0.9, 2.1, 4.2, 6.25]) {
+    wind.update({ speedMs: 15, fromRad }, 980000, false, 'off', x, z);
+    atHull().forEach((value, i) => expect(value).toBeCloseTo(start[i]!, 8));
+    expect(wind.chopUV).toEqual(drift);
+  }
+});

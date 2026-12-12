@@ -4,7 +4,8 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import manifest from '@shared/data/world/lab-region/manifest.json';
 import { ElevationField, type Region } from './field';
-import { closestOlives, oliveCaps, oliveGrove, oliveLod, oliveViewDistance, type OliveCandidate } from './groves';
+import { oliveCaps, oliveGrove } from './groves';
+import { visitVisible, propRange, viewDistance } from './distance';
 import { distanceToLanding, harbourLayouts } from './harbourLayout';
 import { oliveShade } from './groundShade';
 import { ridgeHorizons } from './landLight';
@@ -14,6 +15,12 @@ const field = new ElevationField(manifest as Region, Uint8Array.from(gunzipSync(
 const ports = harbourLayouts(field.region.regionId, field);
 const stands = Array.from({ length: field.tileMax.length }, (_, tile) => oliveGrove(field, tile, ports));
 const groveTrees = stands.flat();
+
+function oliveLod(d2: number, detail: number, rank: number) {
+  const range = propRange(4, 1, rank, detail);
+  if (!range || d2 >= range.end ** 2) return -1;
+  return d2 < range.split ** 2 ? 0 : 1;
+}
 
 describe('olive groves on the littoral benches', () => {
   it('replays the same stands and clears water, quays, buildings and lanes', () => {
@@ -44,7 +51,7 @@ describe('olive groves on the littoral benches', () => {
         margin: 0,
       };
       const count = groveTrees.filter(
-        (tree) => tree.rank >= 0.19 && oliveLod(oliveViewDistance(tree.x, tree.z, view), 0.79, tree.rank) === 0,
+        (tree) => tree.rank >= 0.19 && oliveLod(viewDistance(tree.x, tree.z, view), 0.79, tree.rank) === 0,
       ).length;
       expect(count).toBeGreaterThan(0);
     }
@@ -55,8 +62,8 @@ describe('olive groves on the littoral benches', () => {
     expect(oliveLod(310 ** 2, 0.79, 0.4)).toBe(1);
     expect(oliveLod(150 ** 2, 1, 0.4)).toBe(0);
     expect(oliveLod(800 ** 2, 1, 0.5)).toBe(-1);
-    expect(oliveLod(1100 ** 2, 1, 0.3)).toBe(1);
-    expect(oliveLod(1101 ** 2, 1, 0.4)).toBe(-1);
+    expect(oliveLod(1050 ** 2, 1, 0.3)).toBe(1);
+    expect(oliveLod(1101 ** 2, 1, 0.3)).toBe(-1);
   });
 });
 
@@ -88,7 +95,8 @@ it('preserves the nearest crowns when both olive batches overflow within a camer
   for (let z = field.bounds.minZ; z < field.bounds.maxZ; z += 125)
     for (let x = field.bounds.minX; x < field.bounds.maxX; x += 125) {
       if (field.elevationAt(x, z) > -2) continue;
-      const visible: OliveCandidate<(typeof groveTrees)[number]>[] = [];
+      type Visible = { tree: (typeof groveTrees)[number]; d: number; split: number };
+      const visible: Visible[] = [];
       for (const tile of occupied) {
         const dx = Math.max(0, tile.west - x, x - tile.west - tileSize);
         const dz = Math.max(0, tile.south - z, z - tile.south - tileSize);
@@ -96,9 +104,9 @@ it('preserves the nearest crowns when both olive batches overflow within a camer
         for (const tree of tile.trees) {
           const east = tree.x - x,
             north = tree.z - z;
-          const d2 = east * east + north * north,
-            lod = oliveLod(d2, 1, tree.rank);
-          if (lod >= 0) visible.push({ tree, d2, lod, terrainLod: 0 });
+          const d = Math.hypot(east, north);
+          const range = propRange(4, tree.scale, tree.rank, 1)!;
+          if (d < range.end) visible.push({ tree, d, split: range.split });
         }
       }
       for (const [east, north] of [
@@ -108,16 +116,21 @@ it('preserves the nearest crowns when both olive batches overflow within a camer
         [0, -1],
       ] as const) {
         const view = { x, z, east, north, sinHalf: Math.SQRT1_2, cosHalf: Math.SQRT1_2, margin: 70.5 };
-        const wedge = visible.filter((p) => Number.isFinite(oliveViewDistance(p.tree.x, p.tree.z, view)));
-        const nClose = wedge.filter((p) => p.lod === 0).length;
+        const wedge = visible.filter((p) => Number.isFinite(viewDistance(p.tree.x, p.tree.z, view)));
+        const nClose = wedge.filter((p) => p.d < p.split).length;
         const nFar = wedge.length - Math.min(oliveCaps[0], nClose);
         if (nClose <= largestClose && nFar <= largestFar) continue;
         largestClose = Math.max(largestClose, nClose);
         largestFar = Math.max(largestFar, nFar);
-        const [close, far] = closestOlives(wedge.reverse());
-        const ordered = [...wedge].sort((a, b) => a.d2 - b.d2);
-        deepStrictEqual(close, ordered.filter((p) => p.lod === 0).slice(0, oliveCaps[0]));
-        deepStrictEqual(far, ordered.filter((p) => !close.includes(p)).slice(0, oliveCaps[1]));
+        const close: Visible[] = [],
+          far: Visible[] = [];
+        visitVisible(wedge.reverse(), oliveCaps, 0, (p, fine, coarse) => {
+          if (fine) close.push(p);
+          if (coarse) far.push(p);
+        });
+        const ordered = [...wedge].sort((a, b) => a.d - b.d);
+        deepStrictEqual(close, ordered.filter((p) => p.d < p.split).slice(0, oliveCaps[0]));
+        deepStrictEqual(far, ordered.filter((p) => !close.includes(p) || p.d > 0.7 * p.split).slice(0, oliveCaps[1]));
       }
     }
   expect(largestClose).toBeGreaterThan(oliveCaps[0]);

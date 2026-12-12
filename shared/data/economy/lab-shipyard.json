@@ -1,0 +1,15 @@
+{
+  "hulls": {
+    "hero-merchant": 0,
+    "lateen-coaster": 35000,
+    "three-mast-trader": 60000
+  },
+  "outfits": {
+    "sweeps": 5500,
+    "canvas": 8500,
+    "cannons": 4000,
+    "arms": 6500
+  },
+  "rowingMultiplier": 1.2,
+  "accelerationTimeMultiplier": 0.85
+}

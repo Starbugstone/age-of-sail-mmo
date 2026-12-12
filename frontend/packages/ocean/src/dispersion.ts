@@ -21,6 +21,44 @@ export const phaseCacheSlot = (ix: number, iz: number) => (Math.imul(ix, 7385609
 
 const swellBands = definition.bands.filter((b) => !b.windSea).length;
 
+/** Fraction of nearby bearings blocked by dry ground, with less weight on distant headlands.
+ * Store four adjacent posts together in the first unused wind-sea strip for a single vertex fetch. */
+function coastalShelter(depth: Float32Array, n: number, dx: number, dz: number, data: Float32Array) {
+  const spokes = Array.from({ length: 16 }, (_, i) => {
+    const angle = (i * Math.PI) / 8;
+    return [45, 105, 210, 340].map(
+      (r) => [Math.round((r * Math.sin(angle)) / dx), Math.round((r * Math.cos(angle)) / dz)] as const,
+    );
+  });
+  const blocked = new Float32Array(n * n);
+  for (let z = 0; z < n; z++)
+    for (let x = 0; x < n; x++) {
+      let sum = 0;
+      for (const ray of spokes) {
+        for (let j = 0; j < ray.length; j++) {
+          const [u, v] = ray[j]!;
+          if (x + u < 0 || z + v < 0 || x + u >= n || z + v >= n) break;
+          if (depth[(z + v) * n + x + u]! <= 0) {
+            sum += 1 - 0.22 * j;
+            break;
+          }
+        }
+      }
+      blocked[z * n + x] = Math.min(0.7, (1.35 * sum) / spokes.length);
+    }
+  for (let z = 0; z < n; z++)
+    for (let x = 0; x < n; x++) {
+      const at = z * n + x,
+        next = Math.min(z + 1, n - 1) * n + x,
+        east = Number(x + 1 < n);
+      const k = 4 * (n * n + at);
+      data[k] = blocked[at]!;
+      data[k + 1] = blocked[at + east]!;
+      data[k + 2] = blocked[next]!;
+      data[k + 3] = blocked[next + east]!;
+    }
+}
+
 /** A stationary ray phase atlas. Four bands share each RGBA texel, atlas strips stacked vertically. */
 export class PhaseAtlas {
   readonly data: Float32Array;
@@ -36,6 +74,7 @@ export class PhaseAtlas {
     this.data = new Float32Array(n * n * 4 * Math.ceil(definition.bands.length / 4));
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) depth[j * n + i] = depthAt(bounds.minX + i * dx, bounds.minZ + j * dz);
+    coastalShelter(depth, n, dx, dz, this.data);
     definition.bands.forEach((band, bandIndex) => {
       // Only fixed-heading swell propagates in from the boundary. Wind sea is locally generated.
       if (band.windSea) return;
@@ -130,6 +169,13 @@ export class PhaseAtlas {
       sz = (n - 1) / (b.maxZ - b.minZ);
     const u = clamp((x - b.minX) * sx, -0.5, n - 0.5),
       v = clamp((z - b.minZ) * sz, -0.5, n - 0.5);
+    const cellX = clamp(Math.floor(u), 0, n - 1),
+      cellZ = clamp(Math.floor(v), 0, n - 1);
+    const k0 = 4 * (n * n + cellZ * n + cellX),
+      tx = Math.max(0, u - cellX),
+      tz = Math.max(0, v - cellZ);
+    const south = this.data[k0]! * (1 - tx) + this.data[k0 + 1]! * tx;
+    const north = this.data[k0 + 2]! * (1 - tx) + this.data[k0 + 3]! * tx;
     const ix = Math.floor(u + 0.5),
       iz = Math.floor(v + 0.5);
     const fx = u - ix,
@@ -158,6 +204,7 @@ export class PhaseAtlas {
             2 * fz * a[k + 2]! +
             fx * (a[k + 4]! + 2 * fz * a[k + 5]! + fx * (a[k + 7]! + 2 * fz * a[k + 8]!)));
     }
+    return 1 - (south * (1 - tz) + north * tz);
   }
 }
 
@@ -165,9 +212,9 @@ export const phaseGLSL = `
 uniform highp sampler2D phaseMap;
 uniform vec4 phaseBounds;
 vec3 spline(float f){return vec3(.5*(.5-f)*(.5-f),.75-f*f,.5*(.5+f)*(.5+f));}
-void phaseGroup(vec2 p,int group,out vec4 phase,out vec4 gx,out vec4 gz){
+float phaseGroup(vec2 p,out vec4 phase,out vec4 gx,out vec4 gz){
   int n=textureSize(phaseMap,0).x;
-  if(n==1){phase=vec4(0.);gx=vec4(0.);gz=vec4(0.);return;}
+  if(n==1){phase=vec4(0.);gx=vec4(0.);gz=vec4(0.);return 1.;}
   vec2 scale=float(n-1)*phaseBounds.zw;
   vec2 grid=clamp((p-phaseBounds.xy)*scale,-.5,float(n)-.5);
   vec2 centre=floor(grid+.5),f=grid-centre;
@@ -177,7 +224,11 @@ void phaseGroup(vec2 p,int group,out vec4 phase,out vec4 gx,out vec4 gz){
   phase=vec4(0.);gx=vec4(0.);gz=vec4(0.);
   for(int j=0;j<3;j++)for(int i=0;i<3;i++){
     ivec2 ij=clamp(ivec2(centre)+ivec2(i-1,j-1),ivec2(0),ivec2(n-1));
-    vec4 value=texelFetch(phaseMap,ij+ivec2(0,group*n),0);
+    vec4 value=texelFetch(phaseMap,ij,0);
     phase+=value*(wx[i]*wz[j]);gx+=value*(dx[i]*wz[j]);gz+=value*(wx[i]*dz[j]);
   }
+  vec2 cell=max(grid,vec2(0.));
+  vec4 coast=texelFetch(phaseMap,ivec2(cell)+ivec2(0,n),0);
+  vec2 edge=mix(coast.xz,coast.yw,fract(cell.x));
+  return 1.-mix(edge.x,edge.y,fract(cell.y));
 }`;

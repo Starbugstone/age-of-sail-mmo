@@ -2,6 +2,7 @@ import {
   bedAt,
   clamp,
   hullFootprint,
+  hullSeparation,
   type HullDefinition,
   type Vec2,
   type WorldQuery,
@@ -179,14 +180,6 @@ export interface ContactHull {
   readonly state: ShipMotionState;
   readonly draft: number;
 }
-function capsule(v: ContactHull) {
-  const r = v.hull.physics?.capsuleRadiusM ?? v.hull.beamM / 2;
-  const half = (v.hull.physics?.capsuleLengthM ?? v.hull.lengthM) / 2 - r;
-  const dx = half * Math.sin(v.state.headingRad),
-    dz = half * Math.cos(v.state.headingRad);
-  return { r, dx, dz };
-}
-
 /** Separating axes for the swept discs: two segment normals and the endpoint-to-endpoint directions. */
 export function resolvePair(
   a: ContactHull,
@@ -204,32 +197,7 @@ export function resolvePair(
     ((a.hull.physics?.capsuleLengthM ?? a.hull.lengthM) + (b.hull.physics?.capsuleLengthM ?? b.hull.lengthM)) / 2
   )
     return null;
-  const A = capsule(a),
-    B = capsule(b);
-  let penetration = Infinity,
-    nx = 0,
-    nz = 0;
-  const axis = (dx: number, dz: number) => {
-    const len = Math.hypot(dx, dz);
-    if (len < 1e-9) return;
-    const ux = dx / len,
-      uz = dz / len,
-      centre = x * ux + z * uz;
-    const overlap = A.r + B.r + Math.abs(A.dx * ux + A.dz * uz) + Math.abs(B.dx * ux + B.dz * uz) - Math.abs(centre);
-    if (overlap < penetration) {
-      // Canonical orientation for coincident centres, including the identical-heading case.
-      const sign =
-        Math.abs(centre) > 1e-10
-          ? Math.sign(centre)
-          : (a.id < b.id ? 1 : -1) * (ux < 0 || (ux === 0 && uz < 0) ? -1 : 1);
-      penetration = overlap;
-      nx = ux * sign;
-      nz = uz * sign;
-    }
-  };
-  axis(-A.dz, A.dx);
-  axis(-B.dz, B.dx);
-  for (const sa of [-1, 1]) for (const sb of [-1, 1]) axis(x + sb * B.dx - sa * A.dx, z + sb * B.dz - sa * A.dz);
+  const { penetration, nx, nz } = hullSeparation(a, b);
   if (penetration <= 1e-8 || !Number.isFinite(penetration)) return null;
   const distance = penetration + 0.00001;
   function movable(v: ContactHull, sign: number, amount: number) {

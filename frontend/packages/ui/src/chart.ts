@@ -138,10 +138,11 @@ export function drawChart(
   ctx.stroke(shore);
   ctx.restore();
 
-  const grounds = chart.places.filter((place) => place.kind === 'fishing-ground');
+  const grounds = chart.places.filter((place) => 'radiusM' in place);
   for (const ground of grounds) {
     const { x, y } = worldToCanvas(ground.pos, view, w, h);
-    drawFishingGround(ctx, x, y, ground.radiusM * scale);
+    if (ground.kind === 'patrol') drawPatrol(ctx, x, y, ground.radiusM * scale);
+    else drawFishingGround(ctx, x, y, ground.radiusM * scale);
   }
 
   const route = opts.route;
@@ -196,7 +197,7 @@ export function drawChart(
       positions.set(id, label);
     };
     if (opts.labels) {
-      const geographic = named.filter((place) => place.kind !== 'port' && place.kind !== 'fishing-ground');
+      const geographic = named.filter((place) => place.kind !== 'port' && !('radiusM' in place));
       const geographicLabels = placeLabels(
         geographic.map((place) => nameAnchor(place)),
         symbols,
@@ -247,6 +248,29 @@ export function drawChart(
 function drawLabel(ctx: CanvasRenderingContext2D, name: string, { x, y }: ChartLabel): void {
   ctx.strokeText(name, x, y);
   ctx.fillText(name, x, y);
+}
+
+function drawPatrol(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number) {
+  const size = 10;
+  ctx.save();
+  ctx.translate(x, y);
+
+  ctx.strokeStyle = '#7b3627';
+  ctx.fillStyle = '#8d3624';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(-3, size * 0.6);
+  ctx.lineTo(-3, -size);
+  ctx.lineTo(size, -size * 0.65);
+  ctx.lineTo(-3, -size * 0.25);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawFishingGround(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number): void {

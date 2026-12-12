@@ -4,6 +4,8 @@
  * own sailing simulation (the probe), never from UI input, and saves to a versioned storage key.
  * The demo has no backend, so nothing here is trusted: the backend replaces this class, not the UI.
  */
+import { patrol } from './patrol';
+import { advanceBattle, patrolDistance, battleSnapshot, commandBattle, type BattleCommand } from './encounter';
 import type { FishingGround, TradeLabData } from './data';
 import {
   castNets,
@@ -29,6 +31,16 @@ import {
   type TradeReceipt,
   type TradeRequest,
 } from './rules';
+import {
+  harbourPatch,
+  repairHull,
+  condition,
+  type HullId,
+  yardOrder,
+  isHull,
+  type Captain,
+  type YardItem,
+} from './shipyard';
 import { parseSave, SAVE_KEY, serializeSave } from './save';
 
 /** The subset of `Storage` the authority needs; injected so tests and Node need no DOM. */
@@ -39,6 +51,8 @@ export interface KeyValueStorage {
 }
 
 export interface LabShipProbe {
+  boardingRoll?: () => number;
+  checkpoint?(): unknown;
   reading(): ShipReading;
   /** The lab simulation clock, seconds. */
   simTimeSec(): number;
@@ -54,6 +68,12 @@ export type LabResult<R> = { readonly ok: true; readonly message: string; readon
 export interface TradeLabSnapshot {
   /** Always 'lab': this state is held by the browser and trusted by nothing. */
   readonly authority: 'lab';
+  readonly captain: Captain;
+  readonly patrol: ReturnType<typeof battleSnapshot> & {
+    readonly bounty: string;
+    readonly capturePay: string;
+    readonly repairs: string;
+  };
   readonly saveKey: string;
   readonly clockSec: number;
   readonly persisted: boolean;
@@ -125,10 +145,41 @@ export class LabTradeAuthority {
     this.loadProblem = loaded.problem;
     this.save = loaded.save ?? freshSave(data, probe.simTimeSec());
     this.offset = this.save.clockSec - probe.simTimeSec();
+    this.lastPersistSec = this.save.clockSec;
+    this.persisted = !!loaded.save;
   }
 
   now(): number {
     return this.probe.simTimeSec() + this.offset;
+  }
+
+  resumeClock(): number {
+    this.offset = 0;
+    return this.save.clockSec;
+  }
+
+  showGuide(guide: boolean): void {
+    this.commit({ ...this.save, captain: { ...this.save.captain, guide } });
+  }
+
+  repair(id: HullId): LabResult<null> {
+    const order = repairHull(this.save, id);
+    if (!order.ok) return this.refuse(order.reason);
+    this.commit(order.save);
+    return this.done('Hull restored to full strength.', null);
+  }
+
+  outfit(item: YardItem): LabResult<YardItem> {
+    const order = yardOrder(this.save, item, holdMassKg(this.data, this.save.hold));
+    if (!order.ok) return this.refuse(order.reason);
+    const previous = this.save;
+    this.commit(order.save);
+    if (isHull(item) && !this.persisted) {
+      this.save = previous;
+      return this.refuse('Enable local saves to change ships.');
+    }
+    if (item === 'cannons') return this.done('Gilded cannon trim fitted.', item);
+    return this.done(isHull(item) ? 'Ship ready.' : 'Outfit fitted.', item);
   }
 
   loadFraction(): number {
@@ -149,14 +200,30 @@ export class LabTradeAuthority {
     if (this.save.cast) this.outcome = { kind, units, cast: this.save.cast, atSec: this.now() };
   }
 
+  battle(command: BattleCommand): LabResult<null> {
+    const result = commandBattle(
+      this.save,
+      this.probe.reading(),
+      this.now(),
+      command,
+      this.data,
+      this.probe.capacityKg(),
+      this.probe.boardingRoll,
+    );
+    if (!result.ok) return this.refuse(result.reason);
+    this.commit(result.save);
+    return this.done(result.message, null);
+  }
+
   dock(requested?: string): LabResult<{ settlementId: string }> {
+    if (this.save.encounter) return this.refuse('Leave the encounter before docking.');
     if (this.save.cast) return this.refuse('Haul the nets before docking.');
     const check = checkDock(this.data, this.probe.reading(), requested);
     if (!check.ok) return this.refuse(check.reason);
     const { settlementId } = check;
     const name = this.data.settlement(settlementId)!.name;
     if (this.save.dockedAt === settlementId) return this.done(`Already docked at ${name}.`, { settlementId });
-    this.commit({ ...this.save, dockedAt: settlementId });
+    this.commit({ ...this.save, captain: harbourPatch(this.save.captain), dockedAt: settlementId });
     return this.done(`Docked at ${name}.`, { settlementId });
   }
 
@@ -180,6 +247,7 @@ export class LabTradeAuthority {
   }
 
   cast(): LabResult<FishingCast> {
+    if (this.save.encounter) return this.refuse('Leave the encounter before fishing.');
     const ship = this.probe.reading();
     const ground = groundAt(this.data, ship.pos);
     const result = castNets(this.data, this.save, {
@@ -224,9 +292,35 @@ export class LabTradeAuthority {
    * way, undocks a ship that sails out of the harbour, and saves the clock every few game seconds
    * while a cast or cooldown is pending. Returns a message when something changed.
    */
-  observe(): string | null {
+  observe(dt = 0): string | null {
     const ship = this.probe.reading();
     let message: string | null = null;
+    const previous = this.save.encounter;
+    if (previous) {
+      const next = advanceBattle(this.save, ship, this.now(), dt);
+      // Persist actions and consequences, never each tick of ship motion.
+      if (next.encounter?.revision !== previous.revision || next.encounter?.outcome !== previous.outcome) {
+        this.commit(next);
+        message = next.encounter
+          ? 'Pirates in pursuit.'
+          : previous.outcome === 'victory'
+            ? previous.enemy
+              ? 'Prize taken. Sell the wine at Torre Grigia.'
+              : 'Raider sunk. Bounty paid.'
+            : previous.outcome === 'defeat'
+              ? 'Plundered. Visit a shipyard for repairs.'
+              : 'Pursuit ended.';
+      } else this.save = next;
+    } else if (
+      !this.save.dockedAt &&
+      !this.save.cast &&
+      !ship.anchored &&
+      (this.save.patrolUntil ?? 0) <= this.now() &&
+      patrolDistance(ship.pos) <= patrol.radiusM &&
+      condition(this.save.captain).hull >= patrol.minimumHull
+    ) {
+      if (this.battle({ action: 'engage', id: this.save.nextActionId }).ok) message = 'Pirates sighted!';
+    }
     const watched = watchCast(this.data, this.save, ship);
     if (watched.fouled) {
       this.finishCast('fouled', 0);
@@ -243,7 +337,10 @@ export class LabTradeAuthority {
     }
     if (message) this.lastMessage = message;
     const now = this.now();
-    const pending = this.save.cast || Object.values(this.save.cooldowns).some((until) => until > now);
+    const pending =
+      this.probe.checkpoint !== undefined ||
+      this.save.cast ||
+      Object.values(this.save.cooldowns).some((until) => until > now);
     if (pending && now - this.lastPersistSec >= PERSIST_EVERY_SEC) this.persist();
     return message;
   }
@@ -275,6 +372,19 @@ export class LabTradeAuthority {
     const castGround = cast ? data.ground(cast.groundId) : undefined;
     return {
       authority: 'lab',
+      captain: save.captain,
+      patrol: {
+        ...battleSnapshot(
+          save,
+          ship,
+          now,
+          holdSpaceUnits(data, save.hold, capacityKg, patrol.prize.commodity) >= patrol.prize.units,
+        ),
+        bounty: formatMoney(patrol.bountyMinor, data.currency),
+        capturePay: formatMoney(patrol.captureMinor, data.currency),
+
+        repairs: formatMoney(condition(save.captain).costMinor, data.currency),
+      },
       saveKey: SAVE_KEY,
       clockSec: now,
       persisted: this.persisted,
@@ -331,9 +441,9 @@ export class LabTradeAuthority {
     this.persist();
   }
 
-  private persist(): void {
+  persist(): void {
     const now = this.now();
-    this.save = { ...this.save, clockSec: now };
+    this.save = { ...this.save, clockSec: now, voyage: this.probe.checkpoint?.() };
     this.lastPersistSec = now;
     try {
       this.storage?.setItem(SAVE_KEY, serializeSave(this.save));

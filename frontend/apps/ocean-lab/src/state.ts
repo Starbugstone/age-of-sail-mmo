@@ -24,11 +24,14 @@ export interface ContactEvent {
   timeSec: number;
   kind: 'grounding' | 'scrape' | 'refloat' | 'collision';
   otherId?: string;
+  side?: number;
+  strength?: number;
 }
 
 export interface LabState {
   lastContact: ContactEvent | null;
   ready: boolean;
+  saveNotice: string;
   error: string | null;
   quality: QualityPreset;
   reducedMotion: boolean;
@@ -43,6 +46,7 @@ export interface LabState {
   trade: TradeLabSnapshot | null;
   noGoHalfAngleRad: number;
   closeHauledAngleRad: number;
+  dayCycle: boolean;
   environment: EnvironmentState;
   chart: ChartData | null;
   ship: {
@@ -83,6 +87,9 @@ export interface LabState {
     helpOpen: boolean;
     creditsOpen: boolean;
     marketOpen: boolean;
+    shipyardOpen: boolean;
+    trackPirate: boolean;
+
     hudVisible: boolean;
     waypointNotice: string;
   };
@@ -106,7 +113,7 @@ export interface LabState {
 }
 
 export function hasHudModal(ui: LabState['ui']): boolean {
-  return ui.hudVisible && (ui.chartOpen || ui.helpOpen || ui.creditsOpen || ui.marketOpen);
+  return ui.hudVisible && (ui.chartOpen || ui.helpOpen || ui.creditsOpen || ui.marketOpen || ui.shipyardOpen);
 }
 
 /** Initial state. `params` come from the URL (testParams.ts) and are already validated and bounded. */
@@ -125,6 +132,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     windReadings: { trueMs: 0, gust: 1, apparentMs: 0, apparentRelRad: 0 },
     windCues: { gale: false, galeMode: gusts, irons: false, luffing: false },
     ready: false,
+    saveNotice: '',
     lastContact: null,
     error: null,
     quality: params.quality ?? 'medium',
@@ -134,6 +142,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     trade: null,
     noGoHalfAngleRad: 0,
     closeHauledAngleRad: 0,
+    dayCycle: params.hour === undefined,
     environment: {
       seaState: params.sea ?? 'breeze',
       // Concept art reference: "Wind NW (4 Bft)", late-afternoon light.
@@ -169,6 +178,9 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       helpOpen: false,
       creditsOpen: false,
       marketOpen: false,
+      shipyardOpen: false,
+      trackPirate: false,
+
       hudVisible: params.hud ?? true,
       waypointNotice: '',
     },

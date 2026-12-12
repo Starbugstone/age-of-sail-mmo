@@ -4,10 +4,13 @@
  * random source; the lab authority supplies its own ship state and time (docs/decisions.md 2026-12-09).
  */
 import { knotsToMs, scheduleHash, type DayPhase, type Season, type Vec2 } from '@aos/contracts';
+import type { Encounter } from './encounter';
+import { newCaptain, type Captain } from './shipyard';
 import { MAX_MINOR, type Currency, type FishingGround, type TradeLabData } from './data';
 
 /** Horizontal ship state as the authority's own sailing simulation reports it. */
 export interface ShipReading {
+  readonly headingRad?: number;
   readonly pos: Vec2;
   /** Speed through the water, m/s (the hull speed shown in knots). */
   readonly speedMs: number;
@@ -28,6 +31,8 @@ export interface FishingCast {
 
 export interface TradeLabSave {
   readonly version: 1;
+  readonly captain: Captain;
+  readonly voyage?: unknown;
   /** The authority's game clock at the last save, seconds. Continues across reloads. */
   readonly clockSec: number;
   readonly purseMinor: number;
@@ -35,6 +40,9 @@ export interface TradeLabSave {
   readonly hold: Readonly<Record<string, number>>;
   readonly dockedAt: string | null;
   readonly cast: FishingCast | null;
+  readonly encounter: Encounter | null;
+  readonly patrolPlan: number;
+  readonly patrolUntil: number | null;
   readonly nextActionId: number;
   /** Ground id → game second from which the next cast is allowed. */
   readonly cooldowns: Readonly<Record<string, number>>;
@@ -55,11 +63,15 @@ const units = (n: number, unit: { unit: string; unitPlural: string }): string =>
 export function freshSave(data: TradeLabData, clockSec = 0): TradeLabSave {
   return {
     version: 1,
+    captain: newCaptain(),
     clockSec,
     purseMinor: data.startingPurseMinor,
     hold: {},
     dockedAt: null,
     cast: null,
+    encounter: null,
+    patrolPlan: 0,
+    patrolUntil: null,
     nextActionId: 1,
     cooldowns: {},
   };
@@ -216,7 +228,22 @@ export function executeTrade(
       req.side === 'buy' ? 'for' : 'and received'
     } ${money} at ${settlement.name}.`,
   };
-  return { ok: true, save: { ...save, purseMinor: purse, hold }, receipt };
+  let captain = save.captain;
+  if (req.commodityId === 'olive-oil' && !captain.profitMinor) {
+    if (req.side === 'buy' && save.dockedAt === 'velastra') {
+      captain = { ...captain, oilUnits: captain.oilUnits + req.quantity };
+    } else if (req.side === 'sell') {
+      const delivered = Math.min(req.quantity, captain.oilUnits);
+      const margin =
+        save.dockedAt === 'torre-grigia' ? quote.unitPriceMinor - data.price('velastra', 'olive-oil')!.buy : 0;
+      captain = {
+        ...captain,
+        oilUnits: margin * delivered > 0 ? 0 : captain.oilUnits - delivered,
+        profitMinor: Math.max(0, margin * delivered),
+      };
+    }
+  }
+  return { ok: true, save: { ...save, captain, purseMinor: purse, hold }, receipt };
 }
 
 /* --------------------------------------------------------------- fishing */

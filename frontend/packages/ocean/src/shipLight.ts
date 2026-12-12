@@ -1,3 +1,4 @@
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import type { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture';
@@ -9,10 +10,10 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 export function createShipLight(root: TransformNode, key: DirectionalLight, water: ShaderMaterial) {
   const scene = root.getScene();
   const meshes = root.getChildMeshes().filter((mesh) => mesh.getTotalVertices() > 0);
-  const mirror = new MirrorTexture('ship reflection', { width: 512, height: 288 }, scene, false);
+  const mirror = new MirrorTexture('ship and shore reflection', { width: 512, height: 288 }, scene, false);
   mirror.mirrorPlane = new Plane(0, -1, 0, 0);
   mirror.clearColor = new Color4(0, 0, 0, 0);
-  mirror.renderList = meshes;
+  mirror.renderList = meshes.slice();
   mirror.renderParticles = false;
   scene.customRenderTargets.push(mirror);
 
@@ -36,6 +37,9 @@ export function createShipLight(root: TransformNode, key: DirectionalLight, wate
   water.setTexture('shipMirror', mirror);
   water.setDefine('SHIP_LIGHT', true);
   return {
+    setCoast(coast: readonly AbstractMesh[]) {
+      mirror.renderList = [...meshes, ...coast];
+    },
     update() {
       key.direction.scaleToRef(-72, key.position);
       key.position.addInPlace(root.position);

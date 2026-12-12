@@ -1,3 +1,4 @@
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -72,4 +73,34 @@ it('resolves two centimetres at the harbour middle LOD limit with a 24-bit depth
   const depthStepM = (depth ** 2 * (1 / camera.minZ - 1 / camera.maxZ)) / (2 ** 24 - 1);
   expect(depthStepM).toBeLessThan(0.02);
   expect(camera.maxZ).toBeGreaterThanOrEqual(24000); // outer ocean grid
+});
+
+it('frames a tracked raider on a phone and releases to the previous orbit and zoom', () => {
+  const engine = new NullEngine({
+    renderWidth: 390,
+    renderHeight: 844,
+    textureSize: 512,
+    deterministicLockstep: false,
+    lockstepMaxSteps: 4,
+  });
+  engines.push(engine);
+  const rig = new CameraRig(new Scene(engine), canvas);
+  const { camera } = rig;
+  rig.orbitOffset = 0.35;
+  rig.update(0, 0, 0, 0, 0);
+  const initial = [camera.alpha, camera.radius, camera.target.y];
+  for (const range of [24, 56, 110]) {
+    rig.snap();
+    rig.update(0, 0, 0, 0, 0, rig.trackingBearing(0, range));
+    const transform = camera.getViewMatrix(true).multiply(camera.getProjectionMatrix(true));
+    const foe = Vector3.TransformCoordinates(new Vector3(0, 14, range), transform);
+    expect(foe.x).toBeGreaterThan(0);
+    expect(foe.x).toBeLessThan(0.9);
+    expect(Math.abs(foe.y)).toBeLessThan(0.8);
+  }
+  rig.snap();
+  rig.update(0, 0, 0, 0, 0);
+  expect(camera.alpha).toBeCloseTo(initial[0]!);
+  expect(camera.radius).toBe(initial[1]);
+  expect(camera.target.y).toBe(initial[2]);
 });

@@ -25,6 +25,9 @@ const symbolDescription = computed(() => {
   const description = [];
   if (ports.length) description.push(`Harbour anchor symbols mark ${ports.join(' and ')}.`);
   if (grounds.length) description.push(`Hatched circles mark ${grounds.join(' and ')} fishing grounds.`);
+  for (const place of props.chart.places) {
+    if (place.kind === 'patrol') description.push(`A pennant marks the ${place.name} area, radius ${place.radiusM} m.`);
+  }
   return description.join(' ') || undefined;
 });
 

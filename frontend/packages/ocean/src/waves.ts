@@ -8,6 +8,13 @@ import { type PhaseAtlas, phaseGLSL, shoaling } from './dispersion';
 const peak = 0.29,
   lean = 0.24;
 const normalise = 1 / Math.sqrt(1 + (peak * peak + lean * lean) / 4);
+// Second-order bound harmonic. Normalise the variance and suppress the
+// harmonic offshore before its doubled wavenumber reaches the grid limit.
+const swellLimit = 0.16;
+export function swellElevation(s: number, steepness: number, harmonic = 1) {
+  const shape = Math.min(swellLimit, steepness) * harmonic;
+  return (s + shape * (s * s - 0.5)) / Math.sqrt(1 + 0.25 * shape * shape);
+}
 const fundamentalFade = [0.65, 1.55] as const;
 const harmonicFade = [0.55, 1.35] as const;
 function resolvedBand(radians: number, [start, end]: readonly [number, number]) {
@@ -77,7 +84,7 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
   vec2 groupSin=sin(groupPhase),groupCos=cos(groupPhase);
   float shoreBreak=0., missingVariance=0.; vec2 history=vec2(0.);
   vec4 phases,gx,gz;
-  phaseGroup(p,0,phases,gx,gz);
+  float exposure=phaseGroup(p,phases,gx,gz);
   float gain=clamp(pow(8./max(.5,depth),.25),1.,1.7);
   float breaker=min(gain,.33*max(0.,depth)/max(.00001,amplitudeSum));
   float lost=1.-breaker/gain;
@@ -94,6 +101,7 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
       localK=length(gradient);
       scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
     }
+    scale*=i<4?exposure:mix(.38,1.,exposure);
     // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
     float edgePhase=localK*spacing;
     float resolved=1.-smoothstep(${fundamentalFade.join(',')},edgePhase);
@@ -103,8 +111,13 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     a*=scale*resolved;
     float theta=(i<4?phases[i%4]+spread:0.)+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
     float y=s, tangent=c;
-    if(i>=4){
-      float harmonic=1.-smoothstep(${harmonicFade.join(',')},2.*edgePhase);
+    float harmonic=1.-smoothstep(${harmonicFade.join(',')},2.*edgePhase);
+    if(i<4){
+      float shape=min(${swellLimit},waveA[i].x*k0)*harmonic;
+      float norm=inversesqrt(1.+.25*shape*shape);
+      y=(s+shape*(s*s-.5))*norm;
+      tangent=c*(1.+2.*shape*s)*norm;
+    }else{
       y=${normalise}*(s+harmonic*(${peak}*(s*s-.5)-${lean}*s*c));
       tangent=${normalise}*(c+harmonic*(${2 * peak}*s*c-${lean}*(c*c-s*s)));
     }
@@ -274,7 +287,7 @@ export class Spectrum implements WaveSampler {
       const depth = this.depthAt?.(px, pz) ?? 1000;
       const gain = depth >= 8 ? 1 : shoaling(depth);
       const breaker = Math.min(gain, (0.33 * Math.max(0, depth)) / Math.max(0.00001, this.sum));
-      this.field?.sample(px, pz, this.phases, this.gx, this.gz);
+      const exposure = this.field?.sample(px, pz, this.phases, this.gx, this.gz) ?? 1;
       const spacing = this.footprint.spacing(px, pz);
       const bend = this.spread.set(px, pz, time);
       let rx = px - x,
@@ -304,10 +317,11 @@ export class Spectrum implements WaveSampler {
         const limit = this.slopeLimit[i]!;
         const k2 = gx * gx + gz * gz;
         let scale = breaker * breaker * k2 > limit * limit ? limit / Math.sqrt(k2) : breaker;
+        scale *= i < 4 ? exposure : 0.38 + 0.62 * exposure;
         const edgePhase = spacing > 0 ? Math.sqrt(k2) * spacing : 0;
         if (edgePhase > fundamentalFade[0]) scale *= resolvedBand(edgePhase, fundamentalFade);
         if (scale === 0) continue;
-        const harmonic = i >= 4 && 2 * edgePhase > harmonicFade[0] ? resolvedBand(2 * edgePhase, harmonicFade) : 1;
+        const harmonic = 2 * edgePhase > harmonicFade[0] ? resolvedBand(2 * edgePhase, harmonicFade) : 1;
         const theta = this.phases[i]! + spread + kx * px + kz * pz - this.k[j + 2]! * time + this.k[j + 3]!;
         const cos = Math.cos(theta),
           sin = Math.sin(theta);
@@ -315,13 +329,19 @@ export class Spectrum implements WaveSampler {
           s = scale * sin;
         rx += ax * c;
         rz += az * c;
-        height += amp * scale * (i < 4 ? sin : windElevation(sin, cos, harmonic));
+        const shape = i < 4 ? Math.min(swellLimit, (amp * this.k[j + 2]! ** 2) / definition.gravityMs2) * harmonic : 0;
+        height += amp * scale * (i < 4 ? swellElevation(sin, shape) : windElevation(sin, cos, harmonic));
         xx -= ax * s * gx;
         xz -= ax * s * gz;
         zx -= az * s * gx;
         zz -= az * s * gz;
         if (withNormal) {
-          const tangent = amp * scale * (i < 4 ? cos : windTangent(sin, cos, harmonic));
+          const tangent =
+            amp *
+            scale *
+            (i < 4
+              ? (cos * (1 + 2 * shape * sin)) / Math.sqrt(1 + 0.25 * shape * shape)
+              : windTangent(sin, cos, harmonic));
           xy += tangent * gx;
           zy += tangent * gz;
         }

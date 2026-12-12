@@ -1,0 +1,86 @@
+/** Recorded layers, in seconds. All sources already ship in the sailing mix.
+ * Offset is in the source, duration and delay in playback time. */
+type Layer = readonly [file: string, offset: number, duration: number, rate: number, gain: number, delay: number];
+export const impacts = {
+  fire: [
+    ['canvas-5.mp3', 0.235, 0.38, 0.78, 1.25, 0],
+    ['thunder-4.mp3', 0.29, 1.65, 1.18, 1.1, 0],
+    ['canvas-5.mp3', 0.235, 0.45, 0.6, 0.9, 0.105],
+    ['thunder-1.mp3', 1.67, 1.4, 1.32, 0.62, 0.18],
+    ['creak-2.mp3', 0.23, 0.95, 0.83, 0.55, 0.35],
+  ],
+  grapple: [
+    ['anchor-run.mp3', 0.04, 1.12, 1.23, 0.93, 0],
+    ['creak-3.mp3', 0.1, 1.5, 0.87, 1, 0.32],
+    ['windlass.mp3', 0.24, 1.82, 1.2, 0.77, 0.71],
+  ],
+  crossing: [
+    ['boarding.mp3', 0.4, 2.85, 0.89, 1.23, 0],
+    ['canvas-5.mp3', 0.21, 0.38, 0.76, 0.58, 0.08],
+    ['oar-stroke.mp3', 0.1, 0.55, 1.28, 0.75, 0.41],
+    ['anchor-run.mp3', 0.58, 0.41, 1.64, 0.8, 0.89],
+    ['creak-2.mp3', 0.09, 0.94, 1.3, 0.8, 1.41],
+  ],
+  clash: [
+    ['boarding.mp3', 3.3, 2.6, 0.96, 1.25, 0],
+    ['anchor-run.mp3', 0.11, 0.34, 1.75, 1, 0],
+    ['canvas-5.mp3', 0.16, 0.52, 0.86, 0.64, 0.31],
+    ['anchor-run.mp3', 0.53, 0.39, 1.52, 1, 0.85],
+    ['anchor-run.mp3', 0.35, 0.49, 1.81, 0.95, 1.48],
+  ],
+  captured: [
+    ['boarding.mp3', 6.9, 2.6, 1.08, 1.35, 0],
+    ['canvas-5.mp3', 0.1, 0.66, 1, 0.9, 0.09],
+    ['windlass.mp3', 0.2, 1.35, 1.28, 0.56, 0.63],
+  ],
+  repelled: [
+    ['groan-1.mp3', 0.1, 2.3, 0.71, 1.12, 0],
+    ['anchor-splash.mp3', 0.09, 1.61, 0.91, 0.94, 0.13],
+    ['boarding.mp3', 4.8, 1.74, 0.72, 0.69, 0.14],
+  ],
+  scrape: [['creak-2.mp3', 0.1, 0.9, 0.81, 0.56, 0]],
+  ram: [
+    ['thunder-1.mp3', 1.69, 1, 0.9, 0.95, 0],
+    ['creak-3.mp3', 0.19, 1.32, 0.68, 1.5, 0],
+    ['canvas-5.mp3', 0.24, 0.38, 0.46, 1.3, 0.04],
+    ['anchor-splash.mp3', 0.13, 1.56, 0.8, 0.86, 0.08],
+    ['groan-1.mp3', 0.11, 2.5, 0.82, 1.45, 0.07],
+  ],
+  hit: [
+    ['thunder-4.mp3', 0.28, 1.4, 1.34, 0.68, 0],
+    ['canvas-5.mp3', 0.24, 0.44, 0.6, 0.91, 0.32],
+    ['creak-1.mp3', 0.23, 1.5, 0.85, 0.95, 0.33],
+  ],
+  block: [
+    ['thunder-4.mp3', 0.28, 1.4, 1.34, 0.65, 0],
+    ['anchor-splash.mp3', 0.13, 1.2, 1, 0.95, 0.35],
+  ],
+} as const satisfies Record<string, readonly Layer[]>;
+
+export type Impact = keyof typeof impacts;
+
+/** A single short envelope per loaded layer, routed through the existing effects bus and limiter. */
+export function playImpact(
+  ctx: BaseAudioContext,
+  bus: AudioNode,
+  clips: ReadonlyMap<string, AudioBuffer>,
+  kind: Impact,
+) {
+  const now = ctx.currentTime;
+  for (const [file, offset, duration, rate, level, delay] of impacts[kind]) {
+    const buffer = clips.get(file);
+    if (!buffer) continue;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    const start = now + delay;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(level, start + 0.005);
+    gain.gain.setValueAtTime(level, start + duration * 0.24);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    source.connect(gain).connect(bus);
+    source.start(start, offset);
+    source.stop(start + duration);
+  }
+}

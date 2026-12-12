@@ -12,9 +12,15 @@
 
 Check known port prices and stock → plan route and provisions → buy cargo → sail → encounter traffic, weather, wildlife, NPC pirates or discoveries → dock and sell → gather or craft → improve ship → explore farther. Losing a cargo must be a recoverable setback, not a mandatory real-money purchase. The core loop must work without combat; solo NPC encounters can be added after the economy and presence work.
 
+## Single-player demo before alpha
+
+The [M0B playtest](gameplay-demo.md) asks what the player wants to do after a profitable delivery. The local lab offers a skippable oil run and a shipyard with two sailing upgrades, cosmetic trim and two additional hulls. Observe whether players choose a second trip and why. Free sailing remains available. Optional contracts, reputation and a captain’s log are later experiments.
+
+Test route decisions with a third market and changing local supply before committing to a large map. Use Velastra for the first walkable quay, market, outfitter and tavern. The demo settlements are test locations. The port names, fleet size and professions below describe possible later game content.
+
 ## Initial geography and scenes
 
-Begin in a compact fictionalised Mediterranean inspired by historical geography. Three walkable ports (provisionally Athens, Alexandria, Genoa), one ocean scene, a resource-gathering area outside one port and eventually one NPC encounter zone. Later add Marseille, Barcelona, Venice, Constantinople, Gibraltar, Atlantic islands, West Africa and Caribbean routes. Exact historical dates, trade goods and port names remain design choices; the alpha economy need not claim historical accuracy. Treat colonial history and cultures thoughtfully when expanding.
+For the closed alpha, use a compact fictionalised Mediterranean inspired by historical geography. Three walkable ports (provisionally Athens, Alexandria, Genoa), one ocean scene, a resource-gathering area outside one port and eventually one NPC encounter zone. Later add Marseille, Barcelona, Venice, Constantinople, Gibraltar, Atlantic islands, West Africa and Caribbean routes. Exact historical dates, trade goods and port names remain design choices; the alpha economy need not claim historical accuracy. Treat colonial history and cultures thoughtfully when expanding.
 
 World coordinates are separate from rendered scene scale. Ships on the ocean use logical two-dimensional coordinates; port scenes use local coordinates and approved walkable paths. Docks are authoritative transitions between sea and land. The approved art direction is painterly maritime realism: immersive sea views, authentic-looking ship silhouettes and rigging, richly lit stylised water, and compact miniature-like walkable port scenes with readable landmarks. Use simplified, carefully shaped geometry and authored materials rather than photorealistic assets or a generic flat-shaded look. A smoothly zoomable, stabilised chase/orbit camera connects immersive sailing to tactical views, with a separate illustrated nautical chart for navigation and trade. The browser handles rendering and cosmetic buoyancy; the host never renders 3D. See [art direction and sailing](art-and-sailing.md) for the visual language, ocean laboratory and detailed technical design.
 

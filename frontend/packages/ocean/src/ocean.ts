@@ -13,6 +13,7 @@ import {
   type EnvironmentSystem,
   type FrameContext,
   type OceanSystem,
+  type ShoreInfo,
   type QualityPreset,
   type WakeSource,
   type WindAssistMode,
@@ -29,7 +30,7 @@ import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
 import { createWindAssist } from './windAssist';
 import { bowQuads, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
-import { surfRadiansPerSecond, wakeStrength, waterline } from './wakeGeometry';
+import { bowRise, surfRadiansPerSecond, sprayStrength, wakeStrength, waterline } from './wakeGeometry';
 import { surfaceUniforms } from './surfaceEffects';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
@@ -67,6 +68,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         ...surfaceUniforms,
         ...skyUniforms,
         'windTo',
+        'windPivot',
         'patchOffset',
         'cloudTurn',
         'packetDrift',
@@ -81,6 +83,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'lampBounds',
         'lampX',
         'lampZ',
+        'bowPose',
+        'bowDimensions',
         'hullPoses',
         'hullSizes',
         'visibility',
@@ -167,13 +171,17 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   let fallback: ReturnType<typeof sampleShore> | undefined;
   let lastSurfTime: number | undefined;
   let surfPhase = 0;
+  const bowPose = { x: 0, y: 0, z: 0, w: 1 },
+    bowDimensions = { x: 1, y: 1, z: 0 };
   const sprayLight = { x: 0, y: 0, z: 0 };
   let quality: QualityPreset = 'medium';
+  let coast: ShoreInfo['reflectionMeshes'];
   let shipLight: ReturnType<typeof createShipLight> | undefined;
   let focusShip: { root: TransformNode; key: DirectionalLight } | undefined;
   function updateShipLight() {
     shipLight?.dispose();
     shipLight = quality === 'high' && focusShip ? createShipLight(focusShip.root, focusShip.key, material) : undefined;
+    if (coast) shipLight?.setCoast(coast);
   }
   let strideX = 1,
     strideZ = 1,
@@ -225,6 +233,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       climate.set(next);
     },
     setShore(shore) {
+      coast = shore?.reflectionMeshes;
+      shipLight?.setCoast(coast ?? []);
       if (fallback && fallback !== shore) {
         fallback.elevationTexture.dispose();
         fallback = undefined;
@@ -302,7 +312,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       centre.x = ctx.focus.x;
       centre.y = ctx.focus.z;
       const air = ctx.wind ?? snapshot.wind;
-      wind.update(air, ctx.timeSec, !!ctx.reducedMotion, assistMode);
+      wind.update(air, ctx.timeSec, !!ctx.reducedMotion, assistMode, ctx.focus.x, ctx.focus.z);
       phaseBounds.x = region.x - centre.x;
       phaseBounds.y = region.y - centre.y;
       phaseBounds.z = region.z;
@@ -351,9 +361,22 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       }
       lastSurfTime = ctx.timeSec;
       wakes.updateContacts(eye.x, eye.z, w.visibilityM);
+      if (player) {
+        const p = player.position(),
+          h = player.headingRad();
+        bowPose.x = p.x;
+        bowPose.y = p.z;
+        bowPose.z = Math.sin(h);
+        bowPose.w = Math.cos(h);
+        bowDimensions.x = player.lengthM;
+        bowDimensions.y = player.beamM;
+        bowDimensions.z = bowRise(player.speedMs(), player.beamM);
+      } else bowDimensions.z = 0;
+      material.setVector4('bowPose', bowPose).setVector3('bowDimensions', bowDimensions);
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
       material
         .setVector2('windTo', wind.down)
+        .setVector2('windPivot', wind.pivot)
         .setVector2('patchOffset', wind.gustUV)
         .setVector2('cloudTurn', turn)
         .setVector2('packetDrift', wind.packetUV)
@@ -371,7 +394,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setFloat('surfPhase', surfPhase)
         .setFloat('visibility', w.visibilityM)
         .setFloat('breaking', w.breaking);
-      const light = env.isDark ? 0.78 : 1;
+      const light = 1 - 0.22 * (ctx.lampLevel ?? Number(env.isDark));
       rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, light);
       crests.update(
         ctx,
@@ -392,12 +415,15 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         const speed = source.speedMs(),
           p = source.position(),
           h = source.headingRad();
-        const strength = wakeStrength(speed) * (0.62 + w.breaking * 0.38);
+        let strength = wakeStrength(speed);
         let y = 0;
         if (strength > 0.02 && !ctx.reducedMotion && budget > 0) {
           const dx = Math.sin(h) * source.lengthM,
             dz = Math.cos(h) * source.lengthM;
-          y = waves.heightAt(p.x + dx * waterline.bow, p.z + dz * waterline.bow, ctx.timeSec);
+          const bow = waves.sample(p.x + dx * waterline.bow, p.z + dz * waterline.bow, ctx.timeSec);
+          y = bow.height;
+          const upSlope = -(dx * bow.normal.x + dz * bow.normal.z) / (source.lengthM * Math.max(0.2, bow.normal.y));
+          strength = sprayStrength(speed, w.breaking, upSlope);
           stern.x = p.x + dx * waterline.stern;
           stern.z = p.z + dz * waterline.stern;
           stern.y = waves.heightAt(stern.x, stern.z, ctx.timeSec);

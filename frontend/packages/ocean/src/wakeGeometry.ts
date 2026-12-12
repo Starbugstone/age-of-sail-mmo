@@ -22,6 +22,18 @@ export function wakeStrength(speedMs: number) {
   return u * u * (3 - 2 * u);
 }
 
+/** Positive when the bow drives up a wave face. Keep some wash on the back of a swell. */
+export function sprayStrength(speedMs: number, breaking: number, upSlope: number) {
+  const impact = Math.min(1, Math.max(0, 0.27 + 3.4 * upSlope));
+  return Math.min(1, wakeStrength(speedMs) * (0.41 + 0.31 * breaking + 0.65 * impact));
+}
+
 // At a fixed phase, increasing time moves the crest towards decreasing depth.
 export const surfRadiansPerMetre = 3.2;
 export const surfRadiansPerSecond = 1.45;
+
+/** A fraction of the available velocity head. Limit the visible rise to the
+ * smaller of 6% of beam or 48 cm on the largest vessel. */
+export function bowRise(speedMs: number, beamM: number) {
+  return Math.min(0.48, 0.06 * beamM, (Math.max(0, speedMs) ** 2 * 0.32) / (2 * 9.81));
+}

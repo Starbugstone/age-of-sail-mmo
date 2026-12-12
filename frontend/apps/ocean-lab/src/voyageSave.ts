@@ -1,0 +1,123 @@
+import type { HullDefinition, ShipMotionState, Vec2, WorldQuery } from '@aos/contracts';
+import { anchorRadiusM } from '@aos/sailing-model';
+import gear from '@shared/data/sailing/anchor.json';
+import { readRouteStops, routeCourse, type VoyageRoute } from './route';
+
+export interface Voyage {
+  version: 1;
+  region: string;
+  hull: string;
+  motion: ShipMotionState;
+  waypoint: Vec2 | null;
+  route: VoyageRoute | null;
+}
+
+type Json = Record<string, unknown>;
+const object = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
+const between = (n: unknown, min: number, max: number): n is number =>
+  typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
+
+export function readVoyage(
+  raw: unknown,
+  region: string,
+  hull: HullDefinition,
+  world: WorldQuery,
+  navigable: (pos: Vec2, heading: number) => boolean,
+): (Voyage & { courseCleared?: boolean }) | null {
+  const { minX, minZ, maxX, maxZ } = world.bounds;
+  const point = (p: unknown): p is Vec2 => object(p) && between(p.x, minX, maxX) && between(p.z, minZ, maxZ);
+  if (!object(raw) || raw.version !== 1 || raw.region !== region || raw.hull !== hull.id || !object(raw.motion))
+    return null;
+  const { pos, headingRad, speedMs, yawRateRadS, sailFill, sails, rowing, anchor, grounded } = raw.motion;
+  if (
+    !point(pos) ||
+    !between(headingRad, -2 * Math.PI, 2 * Math.PI) ||
+    !between(speedMs, 0, 12) ||
+    !between(yawRateRadS, -1, 1) ||
+    !between(sailFill, 0, 1) ||
+    typeof grounded !== 'boolean' ||
+    (sails !== 'reefed' && sails !== 'full' && sails !== 'furled') ||
+    !navigable(pos, headingRad)
+  )
+    return null;
+  const motion: ShipMotionState = {
+    pos: { x: pos.x, z: pos.z },
+    headingRad,
+    speedMs,
+    yawRateRadS,
+    sailFill,
+    sails,
+    grounded,
+  };
+  let sweeps: ShipMotionState['rowing'];
+  if (rowing !== undefined) {
+    if (!object(rowing) || !between(rowing.deployment, 0, 1)) return null;
+    const { phase, deployment } = rowing;
+    if (phase !== 'stowed' && phase !== 'shipping' && phase !== 'running-out' && phase !== 'rowing') return null;
+    if ((phase === 'stowed' && deployment !== 0) || (phase === 'rowing' && deployment !== 1)) return null;
+    sweeps = { phase, deployment };
+  }
+  let tether: ShipMotionState['anchor'];
+  if (anchor !== undefined) {
+    if (!object(anchor) || !point(anchor.point) || sails !== 'furled') return null;
+    const { phase, point: p, weighRemainingSec } = anchor;
+    if (
+      (phase !== 'holding' && phase !== 'setting' && phase !== 'weighing') ||
+      !between(weighRemainingSec, 0, gear.weighSec)
+    )
+      return null;
+    const radius = anchorRadiusM(hull);
+    const depth = -world.elevationAt(p.x, p.z);
+    if (
+      !between(depth, 0, gear.maxDepthM) ||
+      Math.hypot(pos.x - p.x, pos.z - p.z) > radius + 0.01 ||
+      (world.distanceToLanding?.(p.x, p.z) ?? Infinity) <= radius + hull.lengthM / 2
+    )
+      return null;
+    tether = { phase, point: { x: p.x, z: p.z }, weighRemainingSec };
+  }
+  // A changed draft can make an old leg unsafe. Keep the ship and any live cast in place.
+  const recovered = {
+    version: 1 as const,
+    region,
+    hull: hull.id,
+    motion: { ...motion, rowing: sweeps, anchor: tether },
+  };
+  const clearCourse = () => ({
+    ...recovered,
+    motion: { ...recovered.motion, sails: 'furled' as const },
+    route: null,
+    waypoint: null,
+    courseCleared: true,
+  });
+  let route: VoyageRoute | null = null;
+  const { waypoint, route: r } = raw;
+  if (waypoint !== null && (!point(waypoint) || tether || !navigable(waypoint, routeCourse(pos, waypoint))))
+    return clearCourse();
+  if (r !== null) {
+    if (!object(r) || !point(r.origin) || waypoint !== null) return clearCourse();
+    let stops;
+    try {
+      stops = readRouteStops(r.stops);
+    } catch {
+      return clearCourse();
+    }
+    const { origin, currentIndex, paused, pauseReason } = r;
+    if (
+      !stops ||
+      !between(currentIndex, 0, stops.length - 1) ||
+      !Number.isInteger(currentIndex) ||
+      stops.some((p, i) => !point(p) || !navigable(p, routeCourse(stops[i - 1] ?? origin, p)))
+    )
+      return clearCourse();
+    const base = { origin, stops, currentIndex };
+    if (paused === false && pauseReason === null && !tether) route = { ...base, paused: false, pauseReason: null };
+    else if (
+      paused === true &&
+      (pauseReason === 'Manual helm' || pauseReason === 'Anchor dropped' || pauseReason === 'Waypoint unreachable')
+    )
+      route = { ...base, paused: true, pauseReason };
+    else return clearCourse();
+  }
+  return { ...recovered, route, waypoint };
+}

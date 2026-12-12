@@ -12,7 +12,7 @@ export type LoopKind = 'sea-calm' | 'sea-rough' | 'wind-light' | 'wind-strong' |
 export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder' | 'fish-splash';
 export type AnchorSound = 'anchor-run' | 'anchor-splash' | 'windlass';
 export type DeckSound = AnchorSound | 'oar-stroke';
-export type SoundKind = LoopKind | OneShotKind | DeckSound;
+export type SoundKind = LoopKind | OneShotKind | DeckSound | 'combat-music' | 'boarding-voices';
 
 export const LOOP_KINDS: readonly LoopKind[] = [
   'sea-calm',
@@ -39,7 +39,7 @@ export interface SoundSource {
   readonly page: string;
   readonly licence: 'CC0 1.0' | 'CC BY 4.0';
   readonly licenceUrl: string;
-  /** What the prepare script downloads (Freesound HQ preview). */
+  /** What the prepare script downloads. */
   readonly download: string;
   /** SHA-256 of the download when the files were prepared; the script warns if it changes. */
   readonly sha256: string;
@@ -71,6 +71,22 @@ const CC0 = { licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publi
 const BY = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/' } as const;
 
 export const SOUND_SOURCES = {
+  'star-ninjas': {
+    title: 'Crowd Shouting/Speaking Ambience',
+    author: 'StarNinjas',
+    page: 'https://opengameart.org/content/crowd-shoutingspeaking-ambience',
+    download: 'https://opengameart.org/sites/default/files/crowd_shouting.ogg',
+    sha256: 'a2c23a64c127c77717cbe4abb21f138bac9d9aa6cb3cc89d62bab5d0d96dd7ca',
+    ...CC0,
+  },
+  'pirate-indenture': {
+    title: 'Pirate Indenture (loop)',
+    author: 'Eldritch Grim',
+    page: 'https://opengameart.org/content/pirate-indenture',
+    download: 'https://opengameart.org/sites/default/files/pirate_indenture_loop.wav',
+    sha256: 'ae0d1c43a11575237e17923c56aa7f4eaeb91d7d57de738a478083c534007b96',
+    ...CC0,
+  },
   'fs-588307': {
     title: 'rowing boat from inside.wav',
     author: 'Fenodyrie',
@@ -304,6 +320,29 @@ const THUNDER = 'highpass=f=30,lowpass=f=5000';
 const FISH_SPLASH = 'highpass=f=120,lowpass=f=9000';
 
 export const SAILING_SOUNDS: readonly SoundFile[] = [
+  {
+    file: 'boarding.mp3',
+    kind: 'boarding-voices',
+    source: 'star-ninjas',
+    filter: 'highpass=f=110,lowpass=f=6800',
+    trim: { start: 3, duration: 10 },
+    lufs: -19,
+    fade: { in: 0.03, out: 0.15 },
+    channels: 1,
+    kbps: 96,
+    note: 'Crowd voices for the rush across the rail, with rumble and high end rolled off.',
+  },
+  {
+    file: 'combat.mp3',
+    kind: 'combat-music',
+    source: 'pirate-indenture',
+    filter: 'anull',
+    lufs: -19,
+    fade: { in: 0.002, out: 0.002 },
+    channels: 2,
+    kbps: 160,
+    note: 'Composer’s battle loop with loudness adjustment and 2 ms edge fades.',
+  },
   shot(
     'oar-stroke.mp3',
     'oar-stroke',

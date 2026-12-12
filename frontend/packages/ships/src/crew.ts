@@ -1,4 +1,5 @@
 import gear from '@shared/data/sailing/anchor.json';
+import { clamp, type BoardingParty } from '@aos/contracts';
 import type { CrewActivity, CrewLod, QualityPreset, SailPlan, Vec3 } from '@aos/contracts';
 
 export interface DeckStation extends Vec3 {
@@ -47,6 +48,14 @@ export function crewActivity(
   }
 }
 
+/** Upper body correction in ship axes. The hands stay on the controls and the feet stay planted. */
+export function deckBalance(roll: number, pitch: number, still: boolean) {
+  const x = -roll,
+    z = pitch;
+  const gain = still ? 0 : Math.min(0.6, 0.17 / Math.max(0.001, Math.hypot(x, z)));
+  return { x: x * gain, z: z * gain };
+}
+
 /** Reach, lift, body lean and head/helm turn for the artist's weighted vertex groups. */
 export function writeCrewPose(
   out: Float32Array,
@@ -64,8 +73,16 @@ export function writeCrewPose(
   let reach = 0,
     height = 0,
     lean = 0.019 * stroke,
-    turn = 0.24 * stroke;
+    turn = calm ? 0 : 0.29 * Math.tanh(1.9 * Math.sin(time * 0.58 + phase)) + 0.06 * Math.sin(time * 1.56 - phase);
   switch (activity) {
+    case 'boarding': {
+      const lunge = calm ? 0 : Math.sin(time * 5.2 + phase);
+      reach = 0.16 + 0.18 * lunge;
+      height = 0.22 - 0.19 * lunge;
+      lean = 0.09 + 0.11 * lunge;
+      turn = 0.16 * stroke;
+      break;
+    }
     case 'rowing':
       reach = grip?.reach ?? 0;
       height = grip?.lift ?? 0;
@@ -77,12 +94,14 @@ export function writeCrewPose(
       lean *= 0.3;
       break;
     case 'lookout':
+      turn *= 1.65;
       height = 0.45 + 0.028 * lift;
       reach = -0.07;
       break;
     case 'coiling':
       height = 0.048 * lift;
-      reach = 0.063 * stroke;
+      reach = 0.088 * stroke;
+      lean += 0.034 * lift;
       break;
     case 'haul net':
       reach = 0.13 + 0.17 * stroke;
@@ -91,7 +110,7 @@ export function writeCrewPose(
       break;
     case 'hauling':
       reach = 0.08 + 0.19 * stroke;
-      height = 0.105 + 0.084 * stroke;
+      height = 0.105 + 0.084 * lift;
       lean = 0.092 * stroke;
       break;
     case 'capstan':
@@ -128,5 +147,27 @@ export function atHandspike(station: DeckStation, spindleZ: number, deck: Capsta
     y: deck.y + deck.slope * dz + deck.crown * x * x + deck.sheer * dz * dz,
     slopeX: 2 * deck.crown * x,
     slopeZ: deck.slope + 2 * deck.sheer * dz,
+  };
+}
+
+/** Each lane leads to a landing in this ship's local space, including the other hull's roll. */
+export function boardingStation(p: DeckStation, party: BoardingParty, i: number, still: boolean): DeckStation {
+  const { age, beam, side, defenders } = party;
+  const muster = still ? 1 : clamp((age - i * 0.12) / 2.15, 0, 1);
+  const target = party.landing?.[i];
+  const crossing = target ? (still ? Number(age >= 3) : clamp((age - 3 - i * 0.55) / 1.45, 0, 1)) : 0;
+  const lane = (i % 2 === 0 ? -1 : 1) * 1.8;
+  const x = side * (beam / 2 - (defenders ? 1.65 : i < 2 ? 0.62 : 1.55));
+  const z = lane + (i >= 2 ? Math.sign(lane) * 1.85 : 0);
+  const y = beam * 0.36;
+  const move = (from: number, rail: number, end = rail) => from + (rail - from) * muster + (end - rail) * crossing;
+  return {
+    ...p,
+    x: move(p.x, x, target?.x),
+    y: move(p.y, y, target?.y) + 0.57 * Math.sin(Math.PI * crossing),
+    z: move(p.z, z, target?.z),
+    slopeX: p.slopeX * (1 - muster),
+    slopeZ: p.slopeZ * (1 - muster),
+    yaw: side * 90,
   };
 }

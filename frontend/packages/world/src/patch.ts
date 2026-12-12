@@ -41,7 +41,7 @@ export function patchGeometry(cells: number, stride: number, spacing: number) {
 
 /** Fixed lookup of the triangles covering each fine cell. Use the same triangle plane as the
  * drawn patch to seat tree roots and talus on each LOD, including the stitched edge fans. */
-export function patchSampler(cells: number, stride: number) {
+export function patchWeights(cells: number, stride: number) {
   const { positions, indices } = patchGeometry(cells, stride, 1);
   const buckets = Array.from({ length: cells * cells }, () => [] as number[]);
   for (let i = 0; i < indices.length; i += 3) {
@@ -54,12 +54,8 @@ export function patchSampler(cells: number, stride: number) {
     const maxZ = Math.max(positions[a + 2]!, positions[b + 2]!, positions[c + 2]!);
     for (let z = minZ; z < maxZ; z++) for (let x = minX; x < maxX; x++) buckets[z * cells + x]!.push(i);
   }
-  return (f: ElevationField, tile: number, x: number, z: number) => {
-    const col = (tile % f.columns) * cells,
-      row = Math.floor(tile / f.columns) * cells;
-    const u = (x - f.bounds.minX) / f.spacing - col,
-      v = (z - f.bounds.minZ) / f.spacing - row;
-    const bucket = buckets[Math.floor(v) * cells + Math.floor(u)]!;
+  return (u: number, v: number) => {
+    const bucket = buckets[Math.min(cells - 1, Math.floor(v)) * cells + Math.min(cells - 1, Math.floor(u))]!;
     for (const i of bucket) {
       const a = indices[i]! * 3,
         b = indices[i + 1]! * 3,
@@ -75,13 +71,39 @@ export function patchSampler(cells: number, stride: number) {
       const gamma = (bx * (v - az) - bz * (u - ax)) / det;
       const alpha = 1 - beta - gamma;
       if (Math.min(alpha, beta, gamma) < -1e-8) continue;
-      const post = (row + az) * f.width + col + ax;
-      return (
-        alpha * f.metres[post]! +
-        beta * f.metres[post + bz * f.width + bx]! +
-        gamma * f.metres[post + cz * f.width + cx]!
-      );
+      return { ax, az, bx, bz, cx, cz, alpha, beta, gamma };
     }
     throw new Error('Uncovered terrain patch cell');
   };
+}
+
+export function patchSampler(cells: number, stride: number) {
+  const weights = patchWeights(cells, stride);
+  return (f: ElevationField, tile: number, x: number, z: number) => {
+    const col = (tile % f.columns) * cells,
+      row = Math.floor(tile / f.columns) * cells;
+    const u = (x - f.bounds.minX) / f.spacing - col,
+      v = (z - f.bounds.minZ) / f.spacing - row;
+    const { ax, az, bx, bz, cx, cz, alpha, beta, gamma } = weights(u, v);
+    const post = (row + az) * f.width + col + ax;
+    return (
+      alpha * f.metres[post]! + beta * f.metres[post + bz * f.width + bx]! + gamma * f.metres[post + cz * f.width + cx]!
+    );
+  };
+}
+
+/** For each vertex, three offsets in metres to its parent triangle's posts and two
+ * barycentric weights. Every instance of this patch shares the same stencil. */
+export function parentStencil(positions: number[], cells: number, spacing: number, parentStride: number) {
+  const weights = patchWeights(cells, parentStride);
+  const x = new Float32Array((positions.length / 3) * 4),
+    z = new Float32Array(x.length);
+  for (let i = 0, k = 0; i < positions.length; i += 3, k += 4) {
+    const u = positions[i]! / spacing,
+      v = positions[i + 2]! / spacing;
+    const { ax, az, bx, bz, cx, cz, alpha, beta } = weights(u, v);
+    x.set([(ax - u) * spacing, (ax + bx - u) * spacing, (ax + cx - u) * spacing, alpha], k);
+    z.set([(az - v) * spacing, (az + bz - v) * spacing, (az + cz - v) * spacing, beta], k);
+  }
+  return { x, z };
 }

@@ -1,9 +1,12 @@
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 
+const identity = { sx: 1, sy: 1, sz: 1, cos: 1, sin: 0 };
+
 /** Each LOD owns one fixed buffer. The selector writes only on crossing a selection cell. */
 export class InstanceBatch {
   readonly matrices: Float32Array;
+  readonly ranges: Float32Array;
   count = 0;
 
   constructor(
@@ -11,6 +14,8 @@ export class InstanceBatch {
     capacity: number,
   ) {
     this.matrices = new Float32Array(capacity * 16);
+    this.ranges = new Float32Array(capacity * 4);
+    mesh.thinInstanceSetBuffer('sceneryRange', this.ranges, 4, false);
     mesh.doNotSyncBoundingInfo = true;
     mesh.alwaysSelectAsActiveMesh = true;
     mesh.isPickable = false;
@@ -18,9 +23,23 @@ export class InstanceBatch {
     mesh.setEnabled(false);
   }
 
-  add(x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, cos = 1, sin = 0) {
+  add(
+    x: number,
+    y: number,
+    z: number,
+    morphEnd: number,
+    lift = 0,
+    split = 0,
+    end = 0,
+    { sx, sy, sz, cos, sin } = identity,
+  ) {
     const k = this.count * 16;
     if (k >= this.matrices.length) return;
+    const j = this.count * 4;
+    this.ranges[j] = morphEnd;
+    this.ranges[j + 1] = lift;
+    this.ranges[j + 2] = split;
+    this.ranges[j + 3] = end;
     this.count++;
     const m = this.matrices;
     m[k] = sx * cos;
@@ -37,6 +56,9 @@ export class InstanceBatch {
   apply() {
     this.mesh.setEnabled(this.count > 0);
     this.mesh.thinInstanceCount = this.count;
-    if (this.count) this.mesh.thinInstanceBufferUpdated('matrix');
+    if (this.count) {
+      this.mesh.thinInstanceBufferUpdated('matrix');
+      this.mesh.thinInstanceBufferUpdated('sceneryRange');
+    }
   }
 }

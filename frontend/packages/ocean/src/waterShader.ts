@@ -76,8 +76,10 @@ const shallowsGLSL = `vec3 shallowBody(vec3 deep,float depth,float viewY,float r
 
 export const waterVertex = `precision highp float;
 attribute vec3 position;
+uniform vec4 bowPose;
+uniform vec3 bowDimensions;
 uniform mat4 viewProjection;
-uniform vec2 windTo,patchOffset;
+uniform vec2 windPivot,windTo,patchOffset;
 uniform float breaking;
 uniform sampler2D detailMap;
 #ifdef WATER_MEDIUM
@@ -134,12 +136,33 @@ void main(){
   vec3 crests;
   surfaceBands(local,waveDepth,spacing,displacement,normal,crests);
   surfacePos=vec3(p.x,0.,p.y)+displacement;
+  #ifndef WATER_LOW
+  // Secondary water displaced by the moving hull, after the incident waves
+  // used by buoyancy. The vessel must not lift itself on its own bow wave.
+  vec2 rel=surfacePos.xz-bowPose.xy;
+  float L=bowDimensions.x;
+  if(bowDimensions.z>0. && dot(rel,rel)<L*L){
+    vec2 forward=bowPose.zw,right=vec2(forward.y,-forward.x);
+    float aft=${glslFloat(waterline.bow)}*L-dot(rel,forward);
+    float side=dot(rel,right);
+    float width=1.05+.048*bowDimensions.y+.037*max(aft,0.);
+    float q=(abs(side)-${glslFloat(waterline.bowOffsetBeam)}*bowDimensions.y-${glslFloat(kelvinSpread)}*aft)/width;
+    float profile=exp(-.5*q*q);
+    float rise=bowDimensions.z*smoothstep(-1.6,1.9,aft)*(1.-smoothstep(.20*L,.85*L,aft));
+    rise*=smoothstep(.8,2.4,seabedDepth)*(1.-smoothstep(1.7,4.2,spacing));
+    float face=clamp(-dot(normal.xz,forward),-.26,.32);
+    rise*=.86+face;
+    surfacePos.y+=rise*profile;
+    vec2 slope=rise*profile*q/width*(right*sign(side)+${glslFloat(kelvinSpread)}*forward);
+    normal=normalize(normal+vec3(slope.x,0.,slope.y));
+  }
+  #endif
   eyeLocal+=displacement.xz;
   ridge=crests.x;
   oldFold=crests.y;
   missingVariance=crests.z;
   vec3 ray=normalize(surfacePos-cameraPosition);
-  vec2 airUV=vec2(dot(surfacePos.xz,windTo),dot(surfacePos.xz,vec2(windTo.y,-windTo.x)));
+  vec2 airUV=windPivot+vec2(dot(surfacePos.xz,windTo),dot(surfacePos.xz,vec2(windTo.y,-windTo.x)));
   field=textureLod(detailMap,airUV*vec2(.00062,.00195)+patchOffset,max(1.,log2(max(1.,spacing)))).rgb;
   #ifdef WATER_MEDIUM
   packet=textureLod(packetMap,airUV/154.+packetDrift+(field.rg-.5)*.24,
@@ -158,7 +181,7 @@ void main(){
   vec3 light=mix(moonDir,sunDir,day);
   vec2 solar=light.xz/max(length(light.xz),.001);
   float litFace=clamp(.48+dot(normal.xz,solar)*(2.6-.60*overcast),0.,1.);
-  bodyColor=mix(vec3(.008,.055,.116),vec3(.042,.326,.398),.51*litFace+.49*shoulder);
+  bodyColor=mix(vec3(.012,.076,.134),vec3(.054,.36,.404),.51*litFace+.49*shoulder);
   #ifdef WATER_LOW
   float shallow=1.-smoothstep(.2,14.,seabedDepth+surfacePos.y);
   bodyColor=mix(bodyColor,vec3(.10,.43,.42)+vec3(.06,.08,.04)*litFace,shallow);
@@ -177,7 +200,7 @@ precision highp int;
 ${spumeGLSL}
 ${crestFoamGLSL}
 uniform float amplitudeSum,surfPhase,breaking,visibility,windStrength,patchContrast,spumeStrength,rainAmount;
-uniform vec2 windTo,shortDrift,chopDrift,laceDrift;
+uniform vec2 windPivot,windTo,shortDrift,chopDrift,laceDrift;
 uniform vec3 cameraPosition;
 uniform vec4 wakeBounds,wakeActive;
 uniform sampler2D wakeMap,detailMap,foamMap;
@@ -238,7 +261,7 @@ void main(){
   // Look up the passing air mass in wind coordinates. Broad gust fronts break into
   // narrower downwind tails; the water remains anchored when the camera orbits.
   vec2 across=vec2(windTo.y,-windTo.x);
-  vec2 oceanUV=vec2(dot(p,windTo),dot(p,across));
+  vec2 oceanUV=windPivot+vec2(dot(p,windTo),dot(p,across));
 
   float gustMask=smoothstep(.33,.74,field.b)*patchContrast*(1.-.86*breaking);
 
@@ -298,7 +321,7 @@ void main(){
   }
   #endif
   float breeze=smoothstep(.12,1.06,windStrength);
-  float rippleStrength=.16+.83*breeze+.27*gustMask;
+  float rippleStrength=.19+.85*sqrt(breeze)+.27*gustMask;
   float shelter=smoothstep(-.19,.14,dot(normal.xz,windTo));
   rippleStrength*=1.+.45*breaking*(.5-shelter);
   // Grazing pixels cover several facets. Average the long-wave face as that
@@ -436,12 +459,24 @@ void main(){
   float through=day*(.34+.66*sunVisible)*crest*(.24+.76*smoothstep(-.32,.90,-dot(view,sunDir)));
   #endif
   float thickness=smoothstep(-.05,.17,ridge)*shoulder;
-  deep*=.78+.22*shoulder;
+  // Thicker troughs attenuate the green channel. Thin curving shoulders
+  // gather light just below the white rim, including on the shaded side.
+  float faceTurn=clamp(.5+2.35*dot(waveN.xz,view.xz),0.,1.);
+  deep*=mix(vec3(.58,.65,.79),vec3(1.04,1.05,1.),shoulder);
+  float window=shoulder*smoothstep(.015,.20,ridge+.08*(chop.b-.5));
+  deep+=vec3(.008,.139,.125)*window*(.33+.67*faceTurn)*(.18+.82*day)*(1.-.4*overcast);
   deep+=mix(vec3(.045,.29,.206),vec3(.21,.17,.061),dusk)
        *(through+.36*day*thickness);
   #endif
   #ifdef WATER_MEDIUM
+  // Retain the broad cloud reflection from the vertices but turn the sky
+  // gradient on each gravity-capillary facet, especially at grazing angles.
   vec3 reflected=skyPacket;
+  vec3 mirror=reflect(-view,normalize(mix(waveN,N,.81)));
+  float cloudFill=smoothstep(.72,.93,overcast);
+  vec3 fineSky=skyAir(hazeColor,max(0.,mirror.y))*(1.-.35*overcast);
+  reflected=mix(reflected,fineSky,(.43+.23*unresolvedFace)*(1.-cloudFill));
+  reflected*=1.+.21*cloudFill*clamp(dot(N.xz,view.xz)*3.,-1.,1.);
   #else
   vec3 mirror=reflect(-view,normalize(mix(waveN,N,mix(.77,.85,unresolvedFace))));
   vec3 reflected=waterSky(mirror,hazeColor,sunVisible,dist);
@@ -453,40 +488,61 @@ void main(){
   if(rangeM<85.){
     float reach=1.-smoothstep(48.,85.,rangeM);
     shade=shipShadow()*reach*sunVisible*day;
-    // Project the mean-water hit into the reflected camera, then bend it by the local facet.
-    vec4 projected=viewProjection*vec4(p.x,0.,p.y,1.);
-    vec2 shift=(viewProjection*vec4(N.x,0.,N.z,0.)).xy;
-    vec2 uv=.5+.5*projected.xy/max(.01,projected.w)
-            +shift*min(.23,.52*rangeM/max(1.,dist));
-    if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
-      vec4 ship=textureLod(shipMirror,uv,0.);
-      float coverage=reach*ship.a*(1.-.55*breaking);
-      reflected=mix(reflected,ship.rgb*.80,coverage);
-      fresnel=mix(fresnel,max(.23,fresnel),coverage);
-      sunVisible*=1.-coverage;
-    }
     deep*=1.-.51*shade;
     sunVisible*=1.-shade;
   }
+  if(dist<430.){
+    // Project the mean-water hit into the reflected camera, then bend it by the local facet.
+    vec4 projected=viewProjection*vec4(p.x,0.,p.y,1.);
+    vec2 shift=(viewProjection*vec4(N.x,0.,N.z,0.)).xy;
+    float proximity=smoothstep(12.,65.,rangeM);
+    vec2 uv=.5+.5*projected.xy/max(.01,projected.w)
+            +shift*mix(min(.16,.42*rangeM/max(1.,dist)),.085,proximity);
+    if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
+      vec4 image=textureLod(shipMirror,uv,0.);
+      float coverage=(1.-smoothstep(230.,430.,dist))*image.a*(1.-.55*breaking);
+      reflected=mix(reflected,image.rgb*.88,coverage);
+      fresnel=mix(fresnel,max(.27,fresnel),coverage);
+      sunVisible*=1.-coverage;
+    }
+  }
   #endif
-  vec3 bubbles=mix(vec3(.10,.43,.42),vec3(.25,.35,.23),dusk)*(.085+.915*day)*(1.-.32*overcast);
+  vec3 bubbles=mix(vec3(.12,.52,.49),vec3(.25,.35,.23),dusk)*(.085+.915*day)*(1.-.32*overcast);
   deep=mix(deep,bubbles,wake.b*(.60+.28*broken));
   deep*=vec3(1.+.14*dusk,1.-.05*dusk,1.-.12*dusk);
+  #ifndef WATER_LOW
+  float ridgeSky=smoothstep(.0,.17,ridge)*shoulder;
+  reflected*=mix(.91,1.07,faceTurn)+.082*ridgeSky;
+  #endif
   vec3 color=mix(deep,reflected,fresnel)*(1.-.26*gustMask);
   // Unresolved slopes retain variance even when every texture sample has reached its mean mip.
   if(overcast<.93){
     vec2 grad=fwidth(N.xz);
     float aa=min(.004,.075*dot(grad,grad));
-    vec3 disc=vec3(sun.x,max(sun.y,.11),sun.z);
-    vec3 halfVector=normalize(view+disc);
-    float nh=max(dot(N,halfVector),0.);
+    // Extinguish each path at its own horizon. Blending the two directions
+    // sweeps a false moving highlight across the sea at sunrise.
     float grazingFootprint=smoothstep(.04,.8,footprintWidth);
     float a2=.0025+.0025*(1.-unresolvedFace)+.004*windStrength+.005*gustMask+.014*smoothstep(60.,1400.,dist)
              +.006*(1.-breeze)*grazingFootprint+aa;
-    float denom=1.-nh*nh+a2*nh*nh;
-    float glitter=.043*a2/(denom*denom+.000003);
-    vec3 gleam=mix(vec3(.61,.76,1.),mix(vec3(1.,.98,.83),vec3(1.,.53,.145),dusk),day);
-    color+=gleam*(glitter/(1.+.4*glitter))*(.51+.58*fresnel)*sunVisible;
+    float solar=day*smoothstep(-.012,.052,sunDir.y);
+    float lunar=(1.-day)*smoothstep(-.012,.09,moonDir.y);
+    for(int source=0;source<2;source++){
+      float power=source==0?solar:lunar;
+      if(power<=0.)continue;
+      vec3 disc=source==0?sunDir:moonDir;
+      vec3 halfVector=normalize(view+disc);
+      float nh=max(dot(N,halfVector),0.);
+      float denom=1.-nh*nh+a2*nh*nh;
+      float glitter=.048*a2/(denom*denom+.000003);
+      vec3 gleam=source==0?mix(vec3(1.,.98,.83),vec3(1.,.53,.145),dusk):vec3(.51,.68,.94);
+      float sparks=0.;
+      #ifdef WATER_HIGH
+      float pin=.001+.24*a2;
+      float rolloff=1.-nh*nh+pin;
+      sparks=.012*pin/(rolloff*rolloff)*(1.-grazingFootprint);
+      #endif
+      color+=gleam*(glitter/(1.+.44*glitter)+sparks/(1.+.66*sparks))*(.51+.58*fresnel)*sunVisible*power;
+    }
   }
   float family=field.b;
   float threshold=lipThreshold(breaking,family);
@@ -570,10 +626,18 @@ void main(){
               +spumeStrength*(.36*residue+.19*lip+.13*unresolved));
   #endif
   #endif
-  float froth=wake.r*(.24+1.10*churn)*(.64+.82*broken)+wakeSpill*(.06+.9*churn);
+  // Narrow, lit bubble filaments over a cooler diffuse trail of submerged air.
+  float froth=wake.r*(.16+1.03*churn)*(.53+.84*broken)+wakeSpill*(.06+.9*churn);
+  color=mix(color,bubbles,.25*wake.r*(1.-.65*broken));
   foam+=contact*(.42+.80*churn)+surf*(.61+.28*broken)+froth;
   vec3 spume=spumeLight(day,dusk,overcast);
-  float diffuse=.79+.16*max(0.,dot(N,sun))+.13*shoulder;
+  float diffuse=.66+.25*max(0.,dot(N,sun))+.20*shoulder;
+  #ifndef WATER_LOW
+  // Shadow under a torn lip, then sunlit lace at the leading edge.
+  float underLip=lip*(1.-smoothstep(.17,.61,broken))*(1.-shoulder*.5);
+  color*=1.-.18*underLip;
+  diffuse+=.13*strands*lip+.08*churn*min(1.,froth+contact);
+  #endif
   spume*=diffuse*(1.-vec3(.31,.22,.15)*shade);
   // Lamp reach is measured from the stern, independently of the contact-mask cells.
   float lantern=0.;

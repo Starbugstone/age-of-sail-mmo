@@ -117,15 +117,17 @@ export interface WorldQuery {
   elevationAt(x: number, z: number): number;
 }
 
-export type ChartPlaceKind = 'cape' | 'bay' | 'island' | 'landmark' | 'anchorage' | 'reef' | 'port' | 'fishing-ground';
+export type ChartPlaceKind =
+  'cape' | 'bay' | 'island' | 'landmark' | 'anchorage' | 'reef' | 'port' | 'fishing-ground' | 'patrol';
 
 export type ChartPlace = {
   readonly id: string;
   readonly name: string;
   readonly pos: Vec2;
 } & (
-  | { readonly kind: Exclude<ChartPlaceKind, 'fishing-ground'> }
+  | { readonly kind: Exclude<ChartPlaceKind, 'fishing-ground' | 'patrol'> }
   | { readonly kind: 'fishing-ground'; readonly radiusM: number }
+  | { readonly kind: 'patrol'; readonly radiusM: number }
 );
 
 /** Vector chart of a region. Drawn by the minimap and chart view. */
@@ -261,14 +263,25 @@ export interface ShipPose {
 }
 
 export type CrewLod = 'full' | 'simple' | 'hidden';
-export type CrewActivity = 'idle' | 'helm' | 'lookout' | 'coiling' | 'hauling' | 'haul net' | 'capstan' | 'rowing';
+export type CrewActivity =
+  'idle' | 'helm' | 'lookout' | 'coiling' | 'hauling' | 'haul net' | 'capstan' | 'rowing' | 'boarding';
 export interface CrewInspection {
   readonly lod: CrewLod;
   readonly count: number;
   readonly activities: readonly CrewActivity[];
 }
 
+export interface BoardingParty {
+  readonly age: number;
+  readonly side: number;
+  readonly beam: number;
+  readonly defenders: boolean;
+  readonly landing?: readonly Vec3[];
+}
 export interface RigState {
+  readonly boarding?: BoardingParty | undefined;
+  /** Visual wear on the sailcloth, from sound (0) to wrecked (1). */
+  readonly damageFraction?: number;
   readonly rowing?: ShipRowing;
   readonly rudder?: number;
   readonly haulUntilSec?: number;

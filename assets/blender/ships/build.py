@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
 from paint import paint
 from shipyard import Batch, blender_point
-from hull import hull, waterline
+from hull import hull, skin, waterline
 from ground_tackle import bower
 from crew import capstan_deck, figures, handspike, stations
 from sailmaker import rigging
@@ -167,6 +167,9 @@ def build(kind, length, beam, vertical, minlod):
     for name, side in (("bowSprayPort", -1), ("bowSprayStarboard", 1)):
         x, y, z = waterline(0.85)
         anchors[name] = (side * x, 0, z)
+    # Both sides share the same ornamental band on the painted strake.
+    for i, s in enumerate((-0.24, -0.08, 0.08, 0.24)):
+        anchors[f"ornament{i}"] = skin(s, 0.82, 1)
     crew = stations(kind, scale)
     models = figures(kind, PUBLIC, crew)
     spec = dict(

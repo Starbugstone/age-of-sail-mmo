@@ -13,6 +13,7 @@ interface ClothTrim {
   windRad: number;
   airSpeed: number;
   gather: number;
+  fill: number;
   sailPhase: number;
   flagPhase: number;
 }
@@ -36,12 +37,13 @@ export function trimCloth(previous: ClothTrim | undefined, rig: RigState, timeSe
     windRad,
     airSpeed,
     gather,
+    fill: prior ? prior.fill + (rig.sailFill - prior.fill) * -Math.expm1(-dt / 0.42) : rig.sailFill,
     sailPhase: wrapAngle((prior?.sailPhase ?? phase) + elapsed * (2.1 + 6.7 * breeze)),
     flagPhase: wrapAngle((prior?.flagPhase ?? phase) + elapsed * (1.3 + 11 * breeze)),
   };
 }
 
-export function clothWeights(trim: ClothTrim, sailFill: number, reducedMotion: boolean, phase: number) {
+export function clothWeights(trim: ClothTrim, reducedMotion: boolean, phase: number) {
   const { gather, windRad, airSpeed, sailPhase, flagPhase, timeSec } = trim;
   const stream = clamp(airSpeed / 7, 0, 1);
   const gale = clamp((airSpeed - 5) / 13, 0, 1);
@@ -49,7 +51,7 @@ export function clothWeights(trim: ClothTrim, sailFill: number, reducedMotion: b
   // 12 kn of true wind on a reach (about 6 m/s apparent) carries roughly three quarters of it.
   const pressure = clamp(1.02 * -Math.expm1(-((airSpeed / 5) ** 2)), 0, 1);
   // The simulator's reefed fill tops out at 0.6. A sheet that is drawing under reef still has a taut foot.
-  const drawing = clamp(sailFill / (1 - 0.8 * gather), 0, 1) * clamp((1 - Math.cos(windRad)) / 0.16, 0, 1);
+  const drawing = clamp(trim.fill / (1 - 0.8 * gather), 0, 1) * clamp((1 - Math.cos(windRad)) / 0.16, 0, 1);
   const exposed = 1 - gather;
   const gust = Math.sin(timeSec * 1.73 + phase) * Math.sin(timeSec * 0.83 - phase);
   const belly = exposed * pressure * drawing * (reducedMotion ? 1 : 0.96 + 0.04 * gust);

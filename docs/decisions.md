@@ -4,7 +4,21 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 ![Maintainer decision map](diagrams/decision-map.svg)
 
-*Every decision below on one page, with the panel's votes.*
+*The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
+
+## 2026-12-12 — Gameplay demo before the MMO backend
+
+Keep the current release single-player. The [roadmap](roadmap.md) now places M0B before the server foundations. Keep the standalone ocean lab for sailing, rendering and regression tests when the online game arrives. The [demo plan](gameplay-demo.md) records recommendations from the review of `32420ff`, including two reproduced defects. Its feature list, balance examples and session length remain proposals for playtesting.
+
+The first priority is a reliable voyage from one berth to another. Then test whether spending the profit motivates a second trip. Server-owned movement, money and progression still begin with the backend. Local saves carry no rights into the MMO. No hosting capacity or final approval of the lab’s performance is implied.
+
+### Local implementation notes
+
+The lab keeps the voyage and economy in a single browser record so a cast and its location recover together. A docked ship can change hulls by reloading at its berth after a successful purchase. A local shipyard and optional delivery guide test progression. [Prices and effects](economy.md#local-shipyard) are provisional. Cosmetic hull trim and damped contact motion remain separate from sailing, damage and trading rules. Any future online ownership or combat state would require server authority.
+
+The [demo pirate patrol](pve.md) runs continuously in the existing fixed sailing step. Crossing the marked radius starts a pursuit. The lab authority reads the captain’s course, speed, position, ship and hold, advances the raider and settles consequences. No separate arena, interaction pause or per-frame storage writes are needed. A lightweight helm model lets the pirate lead a moving target, circle, close or withdraw in the open-water patrol. The player ship retains its sailing model, with a brief speed loss after ramming and a reduced speed ceiling on a badly damaged hull. The view renders impacts and tracking independently. Online play would move all simulation and settlement decisions to the server.
+
+Ramming is a consequence of physical contact. The lab authority reuses the sailing model’s waterline capsule test and records a single impact on contact entry. Boarding commits both crews’ odds and a single roll with the encounter revision. The rendered crew, ropes and sound follow simulation time. The [boarding rules](pve.md#boarding) describe the provisional odds and penalties. Local saves are editable and have no authority online.
 
 ## 2026-12-10 — One Medium water program through weather and dusk
 
@@ -75,7 +89,7 @@ After a playtest of the public demo the maintainer asked for "2 test settlements
   - **Limits.** Each ground has a 300 s cooldown per captain after a haul. There is no shared stock, regeneration, abundance band or spoilage.
 - **Lab authority.** The rules are pure TypeScript in `@aos/trade-lab`. An in-browser lab authority holds the purse, hold, dock and nets. It reads position, speed, anchor and time from the lab simulation, never from the HUD. It saves to the localStorage key `aos.tradeLab.v1`, rejects a tampered save, and offers **Reset lab save** in Help. The demo has no backend, so nothing here is trusted. The backend replaces the authority.
 
-The net renderer reads cast progress and the settled catch. The authority retains its last cast outcome in memory so the crew can finish hauling or clear fouled nets after the save has settled. A reload restores a live cast from the existing save. Replaying a visual never settles a second catch. Gear uses the ship's rail stations, shared wave sampler and simulation clock. [Visual construction](provenance/ships.md#fishing-net)
+The net renderer reads cast progress and the settled catch. The authority retains its last cast outcome in memory so the crew can finish hauling or clear fouled nets after the save has settled. The save contains a live cast. The [December 12 review](gameplay-demo.md#reloading-at-sea-or-during-a-cast) found that restoring at spawn immediately fouls it. Replaying a visual never settles a second catch. Gear uses the ship's rail stations, shared wave sampler and simulation clock. [Visual construction](provenance/ships.md#fishing-net)
 
 [Rules, tests and journeys](economy.md#lab-test-fixed-prices-and-fishing)
 

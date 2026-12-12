@@ -1,3 +1,6 @@
+import { HarbourRange } from './harbourRange';
+import { fadeIn } from './distance';
+import { harbourHearths } from './hearths';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
@@ -6,19 +9,31 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { Scene } from '@babylonjs/core/scene';
 import type { FrameContext, QualityPreset } from '@aos/contracts';
+import { HarbourPaint } from './harbourPaint';
+import { quayCloth, QuayWind } from './quayCloth';
 import type { HarbourLayout } from './harbourLayout';
 
 export async function createHarbours(scene: Scene, layouts: readonly HarbourLayout[], base: string) {
-  if (!layouts.length) return { materials: [], update() {}, dispose() {} };
+  if (!layouts.length) return { reflections: [], materials: [], update() {}, dispose() {} };
   const container = await LoadAssetContainerAsync(base + 'harbour-kit.glb', scene);
   const kit = new Map(container.meshes.filter((m): m is Mesh => m instanceof Mesh).map((m) => [m.name, m]));
   const paint = new StandardMaterial('Harbour limewash, pantiles and timber', scene);
   paint.diffuseTexture = new Texture(base + 'harbour-paint.png', scene, false, false);
   paint.specularColor = Color3.Black();
+  const finish = new HarbourPaint(paint);
+  const canvas = new StandardMaterial('Striped cargo shades', scene);
+  canvas.specularColor = Color3.Black();
+  canvas.backFaceCulling = false;
+  canvas.twoSidedLighting = true;
+  const wind = new QuayWind(canvas);
   const lamp = new StandardMaterial('Harbour lantern glass', scene);
   lamp.disableLighting = true;
   lamp.emissiveColor = new Color3(1, 0.7, 0.27);
-  const ports = layouts.map(({ port, parts, light }) => {
+  const buildings = new HarbourRange(paint),
+    fabric = new HarbourRange(canvas),
+    lantern = new HarbourRange(lamp);
+  const ports = layouts.map((layout) => {
+    const { port, parts, light } = layout;
     const levels = [0, 1, 2].map((lod) => {
       const pieces: Mesh[] = [];
       for (const p of parts) {
@@ -48,29 +63,48 @@ export async function createHarbours(scene: Scene, layouts: readonly HarbourLayo
     glass.isPickable = false;
     glass.freezeWorldMatrix();
     glass.setEnabled(false);
-    return { levels, glass, port };
+    return {
+      levels,
+      glass,
+      port,
+      hearths: harbourHearths(scene, layout, kit),
+      cloth: quayCloth(scene, layout, canvas),
+    };
   });
   container.dispose();
   const detail = { low: 0.57, medium: 0.8, high: 1 };
   return {
-    materials: [paint],
+    reflections: ports.flatMap(({ levels, glass, cloth }) => [...levels, glass, cloth]),
+    materials: [paint, canvas],
     update(ctx: FrameContext, quality: QualityPreset, dark: boolean) {
-      for (const { levels, glass, port } of ports) {
+      finish.light = ctx.lampLevel ?? Number(dark);
+      lamp.emissiveColor.set(finish.light, 0.7 * finish.light, 0.27 * finish.light);
+      wind.update(ctx);
+      for (const { levels, glass, port, cloth, hearths } of ports) {
         const eye = ctx.camera.position;
         const dist = Math.hypot(eye.x - port.quay.x, eye.y, eye.z - port.quay.z);
         const scale = detail[quality];
-        const level = dist < 300 * scale ? 0 : dist < 760 * scale ? 1 : dist < 2450 * scale ? 2 : -1;
-        levels.forEach((mesh, i) => mesh.setEnabled(i === level));
-        glass.setEnabled(dark && level >= 0 && level < 2);
+        const near = fadeIn(dist, 300 * scale),
+          mid = fadeIn(dist, 760 * scale),
+          far = fadeIn(dist, 2450 * scale);
+        buildings.show(levels[0]!, near, 1);
+        buildings.show(levels[1]!, mid, near);
+        buildings.show(levels[2]!, far, mid);
+        hearths.update(ctx, quality !== 'low', dark, dist);
+        fabric.show(cloth, quality === 'low' ? near : mid, 1);
+        lantern.show(glass, mid, finish.light > 0 ? 1 : 0);
       }
     },
     dispose() {
-      for (const { levels, glass } of ports) {
+      for (const { levels, glass, cloth, hearths } of ports) {
         for (const m of levels) m.dispose();
         glass.dispose();
+        cloth.dispose();
+        hearths.dispose();
       }
       paint.dispose(false, true);
       lamp.dispose();
+      canvas.dispose();
     },
   };
 }

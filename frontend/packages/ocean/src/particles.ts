@@ -85,14 +85,16 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     p+=right*uv.x*.38+vec3(0.,uv.y*.32,0.);
     alpha=(1.-t*t)*smoothstep(.045,.15,ridge)*smoothstep(.4,2.,depth)*(1.-smoothstep(54.,73.,length(local)))*.68;`
           : `
-    float t=fract(seconds*(1.1+.44*hash(id))+hash(id+21.));
+    float lifetime=.69+.54*hash(id+3.);
+    float t=fract(seconds/lifetime+hash(id+21.));
     float side=hash(id+52.)>.5?1.:-1.;
     vec2 across=vec2(direction.y,-direction.x)*side;
     float seed=hash(id+5.);
     sprayUV=vec2(seed,hash(id+28.))+.11*uv;
     // Split the existing pool. The aft quarter sheds a low fan below the bow spray.
     bool aft=mod(floor(id),3.)==1.;
-    float lift=(.24+.76*amount)*(.6+2.0*hash(id+3.));
+    // A constant per-particle clock avoids teleporting drops when the bow enters a crest.
+    float lift=1.22625*lifetime*lifetime;
     float throwM=(.55+1.6*amount)*(.6+seed);
     if(aft){
       p=stern;
@@ -101,13 +103,13 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
       lift*=.37;
     }else{
       p=emitter;
-      p.xz+=across*(width*(.12+.10*seed)+throwM*t);
+      p.xz+=across*(width*(.14+.11*seed)+throwM*t);
       p.xz-=direction*(.2+hash(id+16.)*1.7+t*(1.3+2.5*seed));
     }
     p.xz+=wind*(windSpeed*.18*t*t);
-    p.y+=.08+4.*lift*t*(1.-t);
+    p.y+=.08+4.*lift*t*(1.-t)*(.35+.84*amount);
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    float radius=mix(.064+.035*seed,.185+.11*seed,step(.70,hash(id+81.)))*(1.+.32*t);
+    float radius=mix(.075+.04*seed,.22+.125*seed,step(.58,hash(id+81.)))*(1.+.32*t);
     p+=right*uv.x*radius+vec3(0.,uv.y*radius*(1.8-.65*t),0.);
     alpha=(1.-t*t)*(.52+.28*seed)*smoothstep(.0,.18,amount);`
     }

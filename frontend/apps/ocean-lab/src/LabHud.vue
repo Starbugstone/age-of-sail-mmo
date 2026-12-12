@@ -15,7 +15,9 @@ import {
 import { closeHauledCourse, shouldTack } from './autopilot';
 import ChartPanel from './ChartPanel.vue';
 import HelmControls from './HelmControls.vue';
+import PirateHunt from './PirateHunt.vue';
 import TradePanel from './TradePanel.vue';
+import { patrol } from '@aos/trade-lab';
 import { isFormControl } from './input';
 import type { LabHandle } from './lab';
 import { nauticalDistance, waypointTitle } from './navigationPresentation';
@@ -26,6 +28,12 @@ import type { LabState } from './state';
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
 const s = props.state;
 
+function hunt() {
+  const lab = props.lab();
+  if (!lab) return;
+  if (s.trade?.docked?.settlementId === 'velastra') lab.setRoute([patrol.velastraExit, patrol.centre]);
+  else lab.pickWaypoint(patrol.centre);
+}
 const knots = computed(() => msToKnots(s.ship.speedMs).toFixed(1));
 const sailLabel = computed(() => ({ furled: 'Sails furled', reefed: 'Sails reefed', full: 'Full sail' })[s.ship.sails]);
 const sailingStatus = computed(() => {
@@ -61,6 +69,16 @@ const trafficMarkers = computed<ChartMarker[]>(() =>
 );
 const markers = computed<ChartMarker[]>(() => [
   ...trafficMarkers.value,
+  ...(s.trade?.patrol.raider
+    ? [
+        {
+          kind: 'ship' as const,
+          pos: s.trade.patrol.raider.pos,
+          headingRad: s.trade.patrol.raider.heading,
+          label: patrol.name,
+        },
+      ]
+    : []),
   { pos: s.ship.pos, headingRad: s.ship.headingRad, kind: 'player' },
   ...(waypoint.value && !s.ship.route
     ? [
@@ -106,6 +124,12 @@ function zoomMinimapAt(anchor: AnchoredZoom, width: number, height: number): voi
 
 const warning = computed(() => {
   if (s.ship.grounded) return 'Aground — turn away from the shore';
+  const event = s.lastContact;
+  if (event && s.sim.timeSec - event.timeSec < 4) {
+    if (event.kind === 'collision') return 'Contact with another ship';
+    if (event.kind === 'scrape') return 'Keel scraping in shallow water';
+    if (event.kind === 'refloat') return 'Afloat again';
+  }
   if (s.ship.elevationAhead > -4) return 'Shoal water ahead';
   return '';
 });
@@ -226,8 +250,9 @@ const resetStats = (): void => {
     <div class="loading" role="status">{{ !s.ready && !s.error ? 'Raising sail…' : '' }}</div>
 
     <template v-if="s.ui.hudVisible">
-      <div class="top-hud">
-        <section class="panel tracker" aria-label="Exploration and waypoint">
+      <div class="top-hud" :class="{ fighting: s.trade?.patrol.battle }">
+        <PirateHunt v-if="s.trade?.patrol.battle" :state="s" :lab="lab" />
+        <section v-show="!s.trade?.patrol.battle" class="panel tracker" aria-label="Exploration and waypoint">
           <h1>Explore the coastline</h1>
           <template v-if="s.ship.route && waypoint">
             <p data-testid="hud-route-stop">
@@ -276,6 +301,12 @@ const resetStats = (): void => {
           <p class="warning" role="status">{{ warning }}</p>
           <p class="warning" role="status">{{ s.windCues.gale ? 'Gale · consider reefing' : '' }}</p>
           <p v-if="s.windCues.luffing" class="warning">Luffing</p>
+          <p
+            v-if="s.trade && !s.trade.patrol.cooldownSec && s.trade.patrol.distanceM < patrol.radiusM + 150"
+            class="warning"
+          >
+            Pirate waters · Risk of damage and plunder
+          </p>
           <TradePanel :state="s" :lab="lab" />
           <div v-if="$slots.money || $slots.cargo || $slots.crew" class="vessel-status">
             <slot name="money" />
@@ -287,6 +318,36 @@ const resetStats = (): void => {
         <div class="hud-actions">
           <button type="button" :disabled="!s.chart" @click="s.ui.chartOpen = true">Chart <kbd>M</kbd></button>
           <button type="button" @click="s.ui.helpOpen = true">Help <kbd>?</kbd></button>
+          <button
+            v-if="s.trade?.patrol.battle"
+            class="hunt"
+            type="button"
+            :aria-pressed="s.ui.trackPirate"
+            @click="s.ui.trackPirate = !s.ui.trackPirate"
+          >
+            {{ s.ui.trackPirate ? 'Release view' : 'Track pirate' }}
+          </button>
+          <button
+            v-if="!s.trade?.patrol.battle"
+            class="hunt"
+            type="button"
+            :disabled="
+              !s.ready ||
+              !!s.ship.anchor ||
+              !!s.trade?.fishing.cast ||
+              (s.trade?.patrol.hull ?? 0) < patrol.minimumHull ||
+              !!s.trade?.patrol.cooldownSec
+            "
+            @click="hunt"
+          >
+            {{
+              s.trade?.patrol.cooldownSec
+                ? 'Patrol in ' + s.trade.patrol.cooldownSec + ' s'
+                : (s.trade?.patrol.hull ?? patrol.hull) < patrol.minimumHull
+                  ? 'Repairs needed'
+                  : 'Mark pirate patrol'
+            }}
+          </button>
         </div>
       </div>
 
@@ -415,8 +476,17 @@ const resetStats = (): void => {
           <dt>Dock · Market <kbd>B</kbd> · Cast nets</dt>
           <dd>
             Stop within reach of Velastra or Torre Grigia, slower than 1 kn or anchored, to dock and trade. Anchor or
-            heave to on a charted fishing ground to cast nets; haul after a minute. The purse and hold are saved in this
-            browser only.
+            heave to on a charted fishing ground to cast nets; haul after a minute. Visit the shipyard while docked. The
+            voyage, cargo and fleet save in this browser only. Reset lab save clears all three.
+          </dd>
+          <dt>Pirate hunt</dt>
+          <dd>
+            The pirate attacks as you enter the charted circle. Keep sailing to escape. Use 1 to fire, 2 to brace, 3 to
+            patch and 6 for the deck cannon. Broadsides hit harder up close. A fast hull collision damages both ships.
+            Approach slowly to within 6 m of her hull, then press 5 to board. Compare crew size, level and arms. Damage
+            reduces strength, and each victory trains your crew. Roll at or below the displayed chance to win half the
+            45 silver bounty and 16 casks of wine. Repelled costs 12 hull and a quarter of your crew for this fight.
+            Defeat costs a fifth of each good, rounded up. Damage persists until repaired at a shipyard.
           </dd>
           <dt>Resume route</dt>
           <dd>Steer, trim sail or anchor to pause a planned route. Resume from the navigation tracker.</dd>
@@ -450,6 +520,13 @@ const resetStats = (): void => {
             {{ s.audio.muted ? 'Sound off' : 'Sound on' }}
           </button>
           <button type="button" data-testid="sound-credits-open" @click="s.ui.creditsOpen = true">Sound credits</button>
+          <button
+            type="button"
+            :aria-pressed="s.trade?.captain.guide"
+            @click="lab()?.showGuide(!s.trade?.captain.guide)"
+          >
+            First delivery guide
+          </button>
           <button type="button" data-testid="reset-lab-save" @click="resetLabSave">Reset lab save</button>
           <button
             type="button"
@@ -474,8 +551,7 @@ const resetStats = (): void => {
             <button type="button" autofocus @click="s.ui.creditsOpen = false">Close</button>
           </div>
           <p>
-            Field recordings from Freesound, edited for this laboratory. Each credit lists the source, licence and
-            edits.
+            Field recordings from Freesound and music from OpenGameArt. Each credit lists the source, licence and edits.
           </p>
           <ul>
             <li v-for="c in credits" :key="c.source.page">
@@ -492,7 +568,7 @@ const resetStats = (): void => {
         </dialog>
       </dialog>
 
-      <aside v-if="s.ui.diagnosticsOpen" class="diag panel" aria-label="Diagnostics">
+      <aside v-if="s.ui.diagnosticsOpen && !s.trade?.patrol.battle" class="diag panel" aria-label="Diagnostics">
         <h2>Diagnostics</h2>
         <dl>
           <dt>Frame</dt>
@@ -543,6 +619,7 @@ const resetStats = (): void => {
             <option>storm</option>
           </select></label
         >
+        <label><input v-model="s.dayCycle" type="checkbox" data-testid="diag-cycle" /> Day and night cycle</label>
         <label
           >Time of day {{ s.environment.timeOfDayHours.toFixed(1) }} h
           <input
@@ -647,6 +724,11 @@ const resetStats = (): void => {
   --hud-paper: #1c2831f5;
   position: fixed;
   inset: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6em;
+  padding: 0.9em;
   pointer-events: none;
   font:
     calc(14px * var(--lab-ui-scale, 1)) / 1.35 system-ui,
@@ -661,21 +743,30 @@ const resetStats = (): void => {
 }
 .top-hud,
 .bottom-hud {
-  position: absolute;
-  left: 0.9em;
-  right: 0.9em;
   display: grid;
   align-items: start;
   gap: 0.6em;
 }
 .top-hud {
-  top: 0.9em;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 20em) auto;
   justify-content: space-between;
 }
+.top-hud.fighting {
+  grid-template-columns: minmax(0, 31em) auto;
+}
+@media (max-width: 650px) {
+  .top-hud.fighting {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, auto) auto;
+    align-content: start;
+  }
+  .fighting .hud-actions {
+    justify-self: end;
+  }
+}
 .bottom-hud {
   container: helm-space / inline-size;
-  bottom: 0.9em;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: end;
 }
@@ -689,6 +780,9 @@ const resetStats = (): void => {
   pointer-events: auto;
 }
 .tracker {
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow-y: auto;
   padding: 0.55em 0.75em;
   border-left: 3px solid var(--hud-border);
 }
@@ -738,8 +832,13 @@ const resetStats = (): void => {
 .warning {
   font-weight: 650;
 }
+.hud-actions .hunt {
+  grid-column: span 2;
+  color: var(--hud-gold);
+}
 .hud-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto;
   gap: 0.35em;
 }
 .hud-actions button {
@@ -1021,21 +1120,13 @@ const resetStats = (): void => {
 @media (max-width: 720px) {
   .hud {
     font-size: calc(12px * var(--lab-ui-scale, 1));
-  }
-  .top-hud,
-  .bottom-hud {
-    left: 0.55em;
-    right: 0.55em;
+    padding: 0.55em;
   }
   .top-hud {
-    top: 0.55em;
     grid-template-columns: minmax(0, 18em) auto;
   }
   .hud-actions kbd {
     display: none;
-  }
-  .bottom-hud {
-    bottom: 0.55em;
   }
   .navigation {
     --compass-size: min(6.6em, 22vw);
@@ -1052,6 +1143,12 @@ const resetStats = (): void => {
   }
 }
 @media (max-width: 360px) {
+  .hud-actions {
+    grid-template-columns: 5em;
+  }
+  .hud-actions .hunt {
+    grid-column: auto;
+  }
   .navigation {
     --compass-size: min(6.6em, 17vw);
     padding-inline: 0.28em;

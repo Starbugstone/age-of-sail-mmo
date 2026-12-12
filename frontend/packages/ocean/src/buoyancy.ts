@@ -149,7 +149,7 @@ export function createBuoyancy(
     roll = new Mode();
   let fresh = true,
     previousLoad = -1,
-    periods = { heave: 3, pitch: 4, roll: 6, trim: 0, list: 0, draft: refDraft };
+    periods = { gm: 1, heave: 3, pitch: 4, roll: 6, trim: 0, list: 0, draft: refDraft };
   return {
     setLayout: select,
     setQuality(q) {
@@ -186,8 +186,14 @@ export function createBuoyancy(
         fresh,
         0.27,
       );
+      // Lateral water force acts below the centre of mass. Heel out of a turn, with
+      // the same restoring arm and roll inertia as the current cargo distribution.
+      const acceleration = input.speedMs * (input.yawRateRadS ?? 0);
+      const turnHeel = input.grounded
+        ? 0
+        : clamp(Math.atan((acceleration * periods.draft * 0.5) / (GRAVITY * periods.gm)), -0.105, 0.105);
       roll.update(
-        clamp(-Math.atan(dx) + periods.list + input.windHeelRad, -0.46, 0.46),
+        clamp(-Math.atan(dx) + periods.list + input.windHeelRad - turnHeel, -0.46, 0.46),
         periods.roll,
         0.44,
         step,

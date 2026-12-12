@@ -1,8 +1,53 @@
-# PvE and cooperative play — feasibility proposal
+# PvE and cooperative play
 
-Status: design proposal, not an implemented or benchmarked system.
+## Real-time pirate patrol in the sailing demo
 
-## Decision for the initial scope
+Choose **Mark pirate patrol** to plot a course to the pennant southeast of Velastra. Undock if needed. The button changes the plotted course. You can also sail there by hand. The chart marks a 145 m danger radius. The usual first delivery starts outside it. Crossing the boundary starts a pursuit automatically if the raider is present, your hull has at least 40 points, the anchor is up and your nets are stowed. Maximum purses must have room for the bounty.
+
+The **Red Kestrel** sails a circuit, turns toward a predicted intercept, presses a slow target and circles a moving one. When badly damaged she tries to pull away while reloading. Each new patrol alternates the direction and pace of approach. She holds fire beyond 75 m and gives at least three seconds of warning on coming into range. She hits harder at close range and deals less damage when crossing her bow. These decisions use a bounded open-water steering model. The pirate does not run the full merchant routing, shoal or traffic simulation.
+
+You keep the normal camera, helm, sails and chart. **Track pirate** optionally turns the view toward her. Release it to resume your previous view. Nothing waits for your next action. Use the buttons or their numbered shortcuts. Key 4 is unused. Look for red sails and a black skull-and-crossbones flag. After the first audio gesture, the battle score fades in on pursuit and out at the end of combat. The ambient slider controls its volume. To break contact, put more than 215 m between the ships or sail more than 295 m from the patrol centre. The pirate also gives up after 95 seconds.
+
+| Key | Action | Decision |
+| --- | --- | --- |
+| 1 | Fire | The bow and both sides share a 4.5 second reload. The button shows which faces the raider. Deal 18 beyond 48 m and up to 75 m, or within 48 m deal 26 from the bow and 32 from either side. Use Deck for a target astern. |
+| 2 | Brace | Time 2.5 seconds of protection against incoming fire. Take a fifth of incoming gun damage and 60% of your collision loss, rounded up. Reuse after 10 seconds. |
+| 3 | Patch | Once per pursuit, recover half the fresh damage rounded down, up to 16. Old damage needs a shipyard. |
+| 5 | Board | Bring the hulls within 6 m at a slow approach or grapple on contact. Reserve 1,280 kg in the hold. Check your chance against the risk of losing hull and hands. |
+| 6 | Deck | Deal 14 within 75 m in any direction. This cannon turns to follow the pirate and has a separate 11 second reload. |
+
+### Physical contact
+
+Ramming happens when the moving hulls meet. The authority uses the same oriented waterline capsules as ship traffic, sized by each ship’s length and beam. Moving sails, masts, spars and wave-driven roll never trigger damage. The direction of contact, both speeds, hull masses and angle determine each loss. Closing slowly produces a scrape. A hard hit also slows the player and staggers the pirate. The pirate is pushed clear of overlap. Continuous contact counts once. The hulls must separate by 1.5 m and at least 1.5 seconds must pass before another damaging collision.
+
+### Boarding
+
+Both crews and the percentage are visible before commitment. The separation limit measures the gap between hulls. The bearing readout measures centre distance. Beyond immediate contact the gap must change at no more than 2 m/s. There is no minimum damage requirement.
+
+- The brig sails with 8 hands, the coaster with 4 and the trader with 10. The player starts at level 1 with cutlasses. The shipyard sells a crew pistols outfit for 65 silver. Crew training travels with the captain. A capture or sinking counts as one victory. Levels 2–5 unlock at 1, 3, 6 and 10 victories.
+- The Red Kestrel has 10 hands. The two patrols alternate between a level 2 crew with pistols and a level 3 crew with muskets.
+- Both sides use the same strength calculation. Multiply hands available by the training factor (1 plus 0.12 per level above 1), arms factor (1, 1.15 or 1.30) and hull factor (0.35 plus 0.65 times the fraction remaining). Damaged ships divert hands to keeping afloat. Raise each strength to the power 1.5, then divide the player’s result by the sum of both results. Round to a whole percent and clamp to 5–95%.
+- Board locks the odds and one integer draw from 1 through 100. Over eight sailing seconds the crews grapple, haul alongside, cross two planks and contest the deck. Both ships suspend firing during the struggle. The player can still steer. A broken connection ends the attempt without a prize.
+- A roll at or below the percentage captures the prize. Repulsion costs up to 12 hull and sidelines one quarter of the starting crew, rounded up, for this fight. At least two hands remain. Repulsion and broken lines impose a 15 second retry delay. A loss of the last hull point triggers normal defeat.
+
+### Risk and reward
+
+- **Sink** the raider for 45 silver. **Capture** her for 22.50 silver and 16 casks of wine. The wine sells for 31.20 silver at Velastra or 51.20 at Torre Grigia. Victory clears the patrol for 180 seconds.
+- **Defeat** leaves 10 hull and costs one fifth of each cargo stack, rounded up. A mutual loss pays nothing. Escape carries existing damage home. The pursuit ends without a menu and the ship keeps sailing.
+- **Damage** belongs to the individual ship and survives reloads and ship changes. Below 40 of 80 hull the sailing speed ceiling drops to 90%, below 20 to 75%. Docking patches the active ship to at least 32 for free. Choose **Shipyard → Repair hull** to pay 0.50 silver per remaining point. Trading and fishing remain available with a damaged ship.
+- The [tuning defaults](../frontend/packages/trade-lab/src/patrol.ts) are provisional. All three demo hulls carry bow, side and deck cannons for free. Gilded cannon trim changes their appearance only. The full game will price the batteries as upgrades after balance testing. Ordinary traffic, the player community and wildlife are outside combat.
+
+### Local save and recovery
+
+The [lab authority](../frontend/packages/trade-lab/src/authority.ts) advances [the encounter](../frontend/packages/trade-lab/src/encounter.ts) in memory with the fixed sailing step. Each action requires the current encounter ID and revision. The authority computes range, bearing, time, damage and available space. It persists commands, impacts, transitions and the usual periodic voyage checkpoints. Animation frames never write the save. The recorded position, heading, timers, damage, supplies and current result resume with the voyage. Offline time does not advance the hunt. A crash can lose motion since the last checkpoint.
+
+The terminal update replaces the voyage record with the result, hull damage, plunder or prize, wallet and cooldown together. A completed encounter cannot settle twice. A repair debits only the current damage on a docked ship and clears it in the same write. Repeating the request on a sound hull costs nothing. Earlier v1 saves without crew progression start with zero victories. A legacy grapple without a saved roll releases its lines without awarding a prize. The browser draw is private to the lab authority input path and persisted with the grapple. A server must supply and retain the draw for any future online encounter. An older client can drop the new fields on its next save, retaining any changed purse and hold. Reset clears the entire local voyage.
+
+This disposable demo assumes one browser tab. It has no database migration or locks. Concurrent tabs can overwrite each other, and blocked storage leaves changes in memory only. Never import these local outcomes into an account. [Unit tests](../frontend/packages/trade-lab/src/encounter.test.ts) exercise simulation, settlement and recovery. [Browser journeys](../frontend/e2e/journeys-pve.spec.ts) cover sailing into the patrol, helm control, a sinking, a mid-boarding reload, defeat and repairs.
+
+## Online scope proposal
+
+The multiplayer design below remains unimplemented and unbenchmarked. The [single-player demo](gameplay-demo.md) can test tactics and rewards independently of shared trade and presence.
 
 Keep the first playable alpha centred on trading, exploration, visible players, persistent progression and proximity chat. No PvP. Do not block launch on synchronous cooperative combat. Solo NPC encounters are an optional next slice; preserve space for cooperative features without prematurely building a simulation service. O2switch/PHP/MariaDB remains the sole required production host.
 
@@ -19,7 +64,7 @@ Keep the first playable alpha centred on trading, exploration, visible players, 
 
 Group contracts let players help one another even if they log in at different times. A convoy might eventually have a shared objective and escort rewards; it does not need synchronized collision or combat. Keep individual cargo, rewards and wallet authoritative.
 
-## Example future encounter: Kraken
+## Deferred encounter example — Kraken (outside alpha)
 
 A server-scheduled attack windup, visible to all participants, gives captains a meaningful time window to choose an action: change position, brace, repair, fire, or retreat. The browser animates tentacles, cannon flashes, waves and damage effects immediately for cosmetic feedback. The server determines actual damage, action eligibility and outcomes. Consider reload intervals around 8–15 seconds and telegraphs around 6–10 seconds as initial tuning experiments, not fixed design. With 2–3 second polling, choose windows generous enough to cover polling delays, network jitter and accessibility needs. Timing must be based on received authoritative state; no action should require sub-second reaction to an unseen event.
 

@@ -23,6 +23,7 @@ import {
   type SoundFile,
 } from './sounds';
 
+import { playImpact, type Impact } from './combat';
 export type AudioBus = 'ambient' | 'effects';
 
 export interface SeaAudioOptions {
@@ -46,6 +47,7 @@ export interface SeaAudioStatus {
 export interface SeaAudioInspection {
   /** The context is running: a gesture has started it and the browser has not suspended it. */
   readonly running: boolean;
+  readonly combatMusic: boolean;
   readonly muted: boolean;
   readonly boil: {
     /** Layer level before the bus and master volumes; 0 with no boil drawn or out of hearing. */
@@ -72,6 +74,7 @@ export interface SeaAudio {
   /** Call at a modest rate (e.g. 10 Hz); parameters glide smoothly. Allocation-free. */
   update(conditions: SoundConditions): void;
   /** Elapsed simulation seconds in a commanded cue, or null when stopped or paused. */
+  setCombat(active: boolean): void;
   setAnchorSound(kind: AnchorSound, elapsed: number | null): void;
   setOarSound(elapsed: number | null): void;
   setNetSound(kind: 'net-splash' | 'net-haul', elapsed: number | null): void;
@@ -80,6 +83,7 @@ export interface SeaAudio {
    * is lighter than a leap. Silent when no boil is heard, when muted, and inside the one-shot's own
    * minimum gap, so it may be called for every fall.
    */
+  impact(kind: Impact): void;
   fishSplash(slash: boolean): void;
   /** What is sounding, for the verification recipes: not for the frame loop. */
   inspect(): SeaAudioInspection;
@@ -217,6 +221,9 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     boil: false,
   };
   let recordedWindFilter: BiquadFilterNode | null = null;
+  let score: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
+  let music: AudioBuffer | undefined;
+  const clips = new Map<string, AudioBuffer>();
   const shots: Record<OneShotKind, AudioBuffer[]> = {
     creak: [],
     'creak-heavy': [],
@@ -449,10 +456,17 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
         .then((bytes) => c.decodeAudioData(bytes))
         .then((buffer) => {
           if (ctx !== c) return; // disposed meanwhile
-          if (s.kind === 'oar-stroke' || s.kind === 'anchor-run' || s.kind === 'anchor-splash' || s.kind === 'windlass')
+          clips.set(s.file, buffer);
+          if (s.kind === 'combat-music') music = buffer;
+          else if (
+            s.kind === 'oar-stroke' ||
+            s.kind === 'anchor-run' ||
+            s.kind === 'anchor-splash' ||
+            s.kind === 'windlass'
+          )
             tackleBuffers.set(s.kind, buffer);
           else if ((LOOP_KINDS as readonly string[]).includes(s.kind)) startLoop(s.kind as LoopKind, buffer);
-          else shots[s.kind as OneShotKind].push(buffer);
+          else if (s.kind !== 'boarding-voices') shots[s.kind as OneShotKind].push(buffer);
           if (s.kind === 'anchor-splash') tackleBuffers.set('net-splash', buffer);
           if (s.file === 'creak-2.mp3') tackleBuffers.set('net-haul', buffer);
           loaded++;
@@ -600,6 +614,32 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     setAnchorSound: setTackleSound,
     setOarSound: (elapsed) => setTackleSound('oar-stroke', elapsed),
     setNetSound: setTackleSound,
+    setCombat(active) {
+      if (!ctx || !music || !buses.ambient || active === !!score) return;
+      const now = ctx.currentTime;
+      if (score) {
+        score.gain.gain.setTargetAtTime(0, now, 0.32);
+        score.source.stop(now + 1.8);
+        score = undefined;
+        return;
+      }
+      const source = ctx.createBufferSource();
+      source.buffer = music;
+      source.loop = true;
+      const bounds = loopBounds(music.getChannelData(0), music.sampleRate);
+      source.loopStart = bounds.startSec;
+      source.loopEnd = bounds.endSec;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.gain.setTargetAtTime(0.82, now, 0.2);
+      source.connect(gain).connect(buses.ambient);
+      source.onended = () => gain.disconnect();
+      source.start(now, source.loopStart);
+      score = { source, gain };
+    },
+    impact(kind) {
+      if (ctx?.state === 'running' && !muted && buses.effects) playImpact(ctx, buses.effects, clips, kind);
+    },
     fishSplash(slash) {
       if (!ctx || ctx.state !== 'running' || muted || !haveLevels) return;
       const gain = levels.fishSplashGain * (slash ? 0.7 : 1);
@@ -614,6 +654,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       const level = haveLevels ? levels.boil : 0;
       return {
         running,
+        combatMusic: !!score,
         muted,
         boil: {
           level,
@@ -660,6 +701,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       sources.length = 0;
       for (const { source } of tackleVoices.values()) source.stop();
       tackleVoices.clear();
+      score?.source.stop();
+      score = music = undefined;
       void ctx?.close();
       ctx = null;
     },

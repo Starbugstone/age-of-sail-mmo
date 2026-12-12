@@ -13,15 +13,8 @@ import { species, type ElevationField } from './field';
 
 import { LittoralPigment } from './propMaterial';
 import { patchSampler } from './patch';
-import {
-  closestOlives,
-  oliveCaps,
-  oliveGrove,
-  oliveLod,
-  oliveViewDistance,
-  type OliveView,
-  type OliveCandidate,
-} from './groves';
+import { oliveCaps, oliveGrove } from './groves';
+import { propRange, visitVisible, viewDistance, type SceneryView } from './distance';
 
 const renderSpecies = [...species, 'olive'] as const;
 
@@ -111,6 +104,52 @@ function populate(f: ElevationField, tile: number, samplers: ReturnType<typeof p
       });
     }
   }
+  // Scatter smaller neighbours along contours instead of placing isolated, equally tall crowns.
+  const count = result.length;
+  for (let i = 0; i < count; i++) {
+    const parent = result[i]!;
+    if (parent.type === 1 || parent.rank > 0.73) continue;
+    const rock = parent.type === 3;
+    const gradientX = f.elevationAt(parent.x + 4, parent.z) - f.elevationAt(parent.x - 4, parent.z);
+    const gradientZ = f.elevationAt(parent.x, parent.z + 4) - f.elevationAt(parent.x, parent.z - 4);
+    const bearing = Math.atan2(gradientX, -gradientZ);
+    for (let j = 0; j < 3; j++) {
+      const turn = bearing + (j === 1 ? Math.PI : 0) + (random() - 0.5) * 1.12;
+      const r = (rock ? 4 : 5) + j * 2 + random() * 3;
+      const x = parent.x + r * Math.cos(turn),
+        z = parent.z + r * Math.sin(turn);
+      if (x < west || z < south || x >= west + region.chunkSize || z >= south + region.chunkSize) continue;
+      const h = f.elevationAt(x, z);
+      const scale = (0.39 + 0.42 * random()) * Math.min(1.6, parent.sx);
+      if (rock) {
+        const radius = 5 * scale;
+        if (
+          h > 20 ||
+          Math.min(
+            h,
+            f.elevationAt(x - radius, z),
+            f.elevationAt(x + radius, z),
+            f.elevationAt(x, z - radius),
+            f.elevationAt(x, z + radius),
+          ) < -1.6
+        )
+          continue;
+      } else if (h < 3 || Math.abs(h - f.elevationAt(parent.x, parent.z)) > 4) continue;
+      const angle = random() * 2 * Math.PI;
+      result.push({
+        type: rock ? 3 : parent.type === 0 && j === 2 ? 0 : 2,
+        x,
+        z,
+        heights: samplers.map((sample) => sample(f, tile, x, z) - (rock ? scale * 1.03 : 0.23)),
+        sx: scale,
+        sy: scale * (0.81 + 0.42 * random()),
+        sz: scale * (1 + 0.33 * random()),
+        cos: Math.cos(angle),
+        sin: Math.sin(angle),
+        rank: random(),
+      });
+    }
+  }
   return result;
 }
 
@@ -195,44 +234,37 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
       });
     }
   }
-  const olives: OliveCandidate<Placement>[] = [];
+  type Candidate = { p: Placement; d: number; lod: number; morphEnd: number; split: number; end: number };
+  const visible = renderSpecies.map(() => [] as Candidate[]);
   return {
     batches,
     canopy,
     materials: [mat, rock],
     paintTalus: (biome: RawTexture) => new LittoralPigment(rock, pigment, { biome, field: f }),
     shade: groundShade(f, stands, layouts),
-    select(tile: number, x: number, z: number, detail: number, terrainLod: number, view: OliveView) {
-      const stand = stands[tile]!;
-      const near = detail * 230,
-        far = detail * 2050;
-      for (let i = 0; i < stand.length; i++) {
-        const p = stand[i]!;
-        if (p.type === 4) {
-          const d2 = oliveViewDistance(p.x, p.z, view);
-          const lod = oliveLod(d2, detail, p.rank);
-          if (lod >= 0) olives.push({ tree: p, d2, lod, terrainLod });
-          continue;
-        }
-        const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
-        if (d2 > far * far || p.rank > detail) continue;
-        // Low shrubs disappear first. Thin the remaining distant grove before switching geometry.
-        if (d2 > (800 * detail) ** 2 && p.rank > (p.type === 2 ? 0.1 : 0.49)) continue;
-        if (d2 > (1300 * detail) ** 2 && p.rank > (p.type === 2 ? 0.025 : 0.23)) continue;
-        const batch = batches[p.type]![d2 < near * near ? 0 : 1]!;
-        batch.add(p.x, p.heights[terrainLod]!, p.z, p.sx, p.sy, p.sz, p.cos, p.sin);
+    select(tile: number, detail: number, lod: number, morphEnd: number, view: SceneryView, guard: number) {
+      for (const p of stands[tile]!) {
+        const d2 = viewDistance(p.x, p.z, view);
+        if (!Number.isFinite(d2)) continue;
+        const range = propRange(p.type, p.sx, p.rank, detail);
+        if (!range || d2 > (range.end + guard) ** 2) continue;
+        visible[p.type]!.push({ p, d: Math.sqrt(d2), lod, morphEnd, ...range });
       }
     },
-    finishOlives() {
-      const drawn = closestOlives(olives);
+    finish(guard: number) {
       const shadeTrees: Placement[] = [];
-      for (const [lod, trees] of drawn.entries()) {
-        for (const { tree: p, terrainLod } of trees) {
-          batches[4]![lod]!.add(p.x, p.heights[terrainLod]!, p.z, p.sx, p.sy, p.sz, p.cos, p.sin);
-          shadeTrees.push(p);
-        }
+      for (const [type, stand] of visible.entries()) {
+        const near = batches[type]![0]!,
+          far = batches[type]![1]!;
+        visitVisible(stand, limits[type]!, guard, ({ p, lod, morphEnd, split, end }, fine, coarse) => {
+          const y = p.heights[lod]!;
+          const lift = (p.heights[lod + 1] ?? y) - y;
+          if (fine) near.add(p.x, y, p.z, morphEnd, lift, split, end, p);
+          if (coarse) far.add(p.x, y, p.z, morphEnd, lift, fine ? -split : 0, end, p);
+          if (type === 4) shadeTrees.push(p);
+        });
+        stand.length = 0;
       }
-      olives.length = 0;
       return shadeTrees;
     },
     dispose() {

@@ -1,8 +1,8 @@
 # Wildlife and points of interest
 
-Status: design decided on 2026-12-08 (delegated to Opus, see [decisions](decisions.md)). The lab composition is opt-in. The maintainer approved W1–W5 implementation on 2026-12-08. The rate harness measures simulated encounters. Hardware budgets remain tuning defaults.
+The [original design](decisions.md) dates from 8 December 2026. Wildlife now defaults to on. The lab includes a [local fishing test](#86-lab-test-2026-12-09) with scheduled feeding bouts. The rate harness measures simulated encounters. Hardware budgets remain tuning defaults.
 
-Wildlife gives a voyage small, frequent signs of life, an occasional sighting worth turning the camera for and, rarely, a moment players talk about. It must never turn the sea into a zoo, change how a ship sails, or cost network or database work per frame. Fishing comes later; this design keeps room for it (§8).
+Wildlife gives a voyage frequent signs of life and occasional sightings worth a detour. The [M0B plan](gameplay-demo.md) proposes a local log and calls for [reliable mid-cast reload](gameplay-demo.md#reloading-at-sea-or-during-a-cast). Rendering choices must never change navigation or catch eligibility. Server-verified sightings and shared fish stocks remain separate W9 and W10 work.
 
 ## Review gates (Sol, 2026-12-08)
 
@@ -168,8 +168,8 @@ Later candidates, not in the first roster: common and Risso's dolphins, pilot wh
 - **Log text** is optional and on by default. It is a short line in the HUD log with the bearing in words and degrees ("Dolphins off the starboard bow, 040°"), announced politely to screen readers. At most one line every 90 s, and the same species at most once in 10 minutes unless rare. The cooldowns limit notices only; they never hide a scheduled group, so clients stay in agreement.
 - **The camera never moves for wildlife.** No cut-scene, auto-turn or zoom.
 - **Chart.** Live groups never appear on the chart or minimap: the chart is a navigation document, not a radar, and a live map would invite farming. Named sites may become chart places (kind `landmark` or `reef`). Once the journal exists, a captain's own sightings are drawn on their chart afterwards as small ink glyphs with text labels.
-- **What counts.** Wildlife is cosmetic in the lab and the alpha. Later, a **captain's journal** records first sightings per species with date, place and weather: a collection for explorers, with no gold, XP or items. The server verifies each entry:
-  1. The client sends a claim with the event key, wildlife revision and observed UTC time, folded into the existing `/presence/sync` (at most three claims per sync).
+- **What counts.** Rendered animals are cosmetic. The lab uses the underlying schedule for the fishing bonus. Later, a **captain's journal** records first sightings per species with date, place and weather: a collection for explorers, with no gold, XP or items. The server verifies each entry:
+  1. The client sends a claim with the event key, wildlife revision and observed UTC time, folded into the proposed `/presence/sync` (at most three claims per sync).
   2. The server rejects a different revision, a time in the future or more than 15 minutes old, or a time outside the event.
   3. The server recomputes the event with its own port of the schedule and evaluates the ship's accepted trajectory at the observed time. The ship must be within the sighting radius, scaled by the visibility of that time's snapshot, plus 50 m tolerance.
   4. A unique key on (character, event key) makes retries idempotent. A failed claim changes nothing. There is no whole-world query and no write on reads.

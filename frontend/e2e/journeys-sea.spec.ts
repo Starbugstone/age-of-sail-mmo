@@ -508,3 +508,21 @@ test('crew: a passing coaster carries a watch only inside the near camera band',
   expect(await crew()).toEqual({ lod: 'hidden', count: 0, activities: [] });
   expect((await inspect(page)).ship.crew).toMatchObject({ lod: 'simple', count: 8 });
 });
+
+test('day cycle follows simulation time, crosses midnight and can hold a selected hour', async ({ page }) => {
+  await openLab(page, { paused: 1, diag: 1, quality: 'low', wildlife: 'off' });
+  const cycle = page.getByTestId('diag-cycle');
+  await expect(cycle).toBeChecked();
+  const hour = async () => (await labState(page)).environment.timeOfDayHours;
+  await lab(page, 'setEnvironment', { hour: 23.99 });
+  await lab(page, 'nextFrames', 4);
+  expect(await hour()).toBeCloseTo(23.99, 6);
+  await lab(page, 'step', 1.8);
+  expect(await hour()).toBeCloseTo(0.01, 6);
+  await cycle.uncheck();
+  await lab(page, 'step', 2);
+  expect(await hour()).toBeCloseTo(0.01, 6);
+  await cycle.check();
+  await lab(page, 'step', 9);
+  expect(await hour()).toBeCloseTo(0.11, 6);
+});

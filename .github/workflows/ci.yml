@@ -43,7 +43,7 @@ jobs:
       - run: npm run build
 
   e2e:
-    name: Ocean lab smoke test (Playwright)
+    name: Ocean lab smoke and voyage tests (Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Same image as the local `make e2e` runner. Its tag must equal @playwright/test in
@@ -63,8 +63,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       # Playwright starts `vite preview` on the built lab (E2E_SERVE_BUILD, see playwright.config.ts).
-      - run: npx playwright test
+      - run: npx playwright test ocean-lab.spec journeys-voyage journeys-pve --output=lab-captures/ci
         env:
+          AOS_E2E_SUITES: 'smoke,journeys'
           E2E_SERVE_BUILD: '1'
       - name: Upload Playwright report and traces
         if: failure()
@@ -73,7 +74,7 @@ jobs:
           name: playwright-report
           path: |
             frontend/playwright-report/
-            frontend/test-results/
+            frontend/lab-captures/ci/
           retention-days: 7
 
   # Backend gates, added together with backend/ (Symfony): PHPUnit, PHPStan, PHP-CS-Fixer and

@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { horizonGLSL, skyAir, skyGLSL } from './sky';
+import { daylight, lampBrightness, sailingHour } from './daylight';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { horizonGLSL, skyAir, skyGLSL, solarDirection } from './sky';
 
 it('exports and uses the same base gradient in the dome and reflection shaders', () => {
   expect(horizonGLSL).toMatch(/^#define AOS_SKY_AIR$/m);
@@ -28,4 +30,23 @@ it('preserves the horizon and lifts the dusk zenith on the CPU reflection refere
     const rgb = skyAir(air, height!, day!, dusk!);
     for (const [ch, value] of rgb.entries()) expect(value).toBeCloseTo(expected[i]![ch]!, 3);
   }
+});
+
+it('wraps the sailing clock continuously and keeps paused or stepped lighting deterministic', () => {
+  expect(sailingHour(17.5, 0)).toBe(17.5);
+  expect(sailingHour(23.5, 90)).toBe(0.5);
+  expect(sailingHour(17.5, 2160)).toBe(17.5);
+  const sun = new Vector3();
+  let day = 0,
+    glow = 1;
+  for (let second = 0; second <= 2160; second++) {
+    solarDirection(sailingHour(0, second), sun);
+    const next = daylight(sun.y),
+      lamp = lampBrightness(sun.y, 0.08);
+    expect(Math.abs(next - day)).toBeLessThan(0.02);
+    expect(Math.abs(lamp - glow)).toBeLessThan(0.03);
+    day = next;
+    glow = lamp;
+  }
+  expect(lampBrightness(0.6, 0.95)).toBeGreaterThan(lampBrightness(0.6, 0.08));
 });

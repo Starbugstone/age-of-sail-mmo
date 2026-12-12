@@ -6,9 +6,17 @@ Sound follows the game-audio rules of the `media-tooling` skill: only CC0 or CC-
 
 - One data file, [`frontend/packages/audio/src/sounds.ts`](../../frontend/packages/audio/src/sounds.ts), lists every source (title, author, page, licence, download URL, SHA-256) and every shipped file (trim, filters, loudness target, seam or fades, encoding). The prepare script, the Web Audio engine and the in-lab **Sound credits** dialog all read it.
 - [`tools/audio/prepare-sailing-audio.mjs`](../../tools/audio/prepare-sailing-audio.mjs) rebuilds the files into `frontend/apps/ocean-lab/public/assets/audio/`:
-  `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each Freesound HQ preview, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
+  `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each credited source, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
 - `frontend/apps/ocean-lab/src/audioAssets.test.ts` fails if a file is missing, unlisted, not credited here, or the set exceeds 4 MB. The `sound` journey (`e2e/journeys.spec.ts`) decodes every file in Chromium and opens the credits dialog.
-- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 2.94 MiB for 36 files; loops are 96 kbps stereo (sea, bow wash, surf, tuna boil) or 64 kbps mono (wind and windlass), one-shots 64 kbps mono.
+- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 3.34 MiB for 38 files; loops are 96 kbps stereo (sea, bow wash, surf, tuna boil) or 64 kbps mono (wind and windlass), one-shots 64 kbps mono.
+
+## Boarding
+
+[**Crowd Shouting/Speaking Ambience**](https://opengameart.org/content/crowd-shoutingspeaking-ambience) by [StarNinjas](https://opengameart.org/users/starninjas), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `boarding.mp3` uses seconds 3–13, high and low cuts, −19 LUFS and mono 96 kbps. The effects mix layers different passages with the credited chain, windlass, cloth, oar, wood and water recordings for grappling, crossing, the struggle and each result.
+
+## Pursuit music
+
+[**Pirate Indenture**](https://opengameart.org/content/pirate-indenture) by Eldritch Grim, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The composer’s 14.49 s stereo WAV loop is normalised to −19 LUFS with 2 ms edge fades and encoded as `combat.mp3` at 160 kbps. Web Audio fades it in during pursuit and releases it on escape, defeat, victory or pause. Ambient volume and master mute apply.
 
 ## Sources
 
@@ -102,3 +110,8 @@ All in `frontend/apps/ocean-lab/public/assets/audio/`. Integrated loudness and d
 | Asset | Path | Author / tool | Source | Licence | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Procedural sailing ambience (wind, sea wash, bow wash, surf, canvas, hull creaks, tuna boil churn) | `frontend/packages/audio/src/seaAudio.ts` | Generated at runtime by this project (Web Audio noise and oscillators) | Original code | Project code (licence not yet chosen) | Plays before the recordings decode and for any layer whose file fails to load. |
+
+
+### Pirate encounters
+
+The [combat mix](../../frontend/packages/audio/src/combat.ts) layers short sections of the existing CC0 recordings. Thunder by richwise and mikala_oidua supplies the low report, with zembacraftworks’ canvas snap at the front. The ram layers laft2k’s creaking wood, craigsmith’s ship groan and deadrobotmusic’s splash. Playback offsets, pitch, levels and envelopes are set in the mix. All layers pass through the effects bus and master mute. This adds no new downloads.

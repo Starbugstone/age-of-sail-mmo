@@ -31,6 +31,7 @@ export interface LoadShipOptions {
   readonly instanceId?: string;
   readonly sweepWater?: WaveSampler;
   readonly traffic?: boolean;
+  readonly redOchreSails?: boolean;
   /** Vite base path followed by assets/. */
   readonly assetBaseUrl?: string;
 }
@@ -101,8 +102,9 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     // use the literal glTF axes, including which stern lantern is on the starboard side.
     if (!scene.useRightHandedSystem) imported.scaling.x *= -1;
     const finish = assets.materials.find((mat) => mat.name === 'Shipwright');
+    let cloth: CanvasMaterial | undefined;
     if (finish instanceof PBRMaterial) {
-      new CanvasMaterial(finish);
+      cloth = new CanvasMaterial(finish, options.redOchreSails);
       // The unused alpha of the metallic/roughness atlas carries the linen transmission mask.
       finish.subSurface.useGltfStyleTextures = true;
       finish.subSurface.isTranslucencyEnabled = true;
@@ -118,6 +120,10 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         return [];
       node.rotationQuaternion ??= Quaternion.Identity();
       const flag = bone.name === 'Flag' || bone.name === 'Ensign';
+      if (flag && options.redOchreSails) {
+        node.scaling.setAll(0.001); // The raider flies her own full-size colours.
+        return [];
+      }
       const foreAndAft = bone.name.startsWith('Jib') || bone.name === 'Driver' || bone.name === 'LateenYard';
       return [{ flag, foreAndAft, rotation: node.rotationQuaternion, rest: node.rotationQuaternion.clone() }];
     });
@@ -155,19 +161,26 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     let active = levels.get(quality !== 'low' && levels.has(0) ? 0 : 1);
     active?.meshes.forEach((mesh) => mesh.setEnabled(true));
     const phase = vesselPhase(options.instanceId ?? spec.id);
+    let roll = 0,
+      pitch = 0;
     let trim: ReturnType<typeof trimCloth> | undefined;
-    let lit = false;
+    let brightness = 0;
     const turn = Quaternion.Identity();
     const up = Vector3.Up();
     return {
       root,
       spec,
       inspectCrew: () => crew.inspect(),
-      applyPose: (pose) => poseToTransform(root, pose),
+      applyPose(pose) {
+        roll = pose.rollRad;
+        pitch = pose.pitchRad;
+        poseToTransform(root, pose);
+      },
       setQuality(preset) {
         quality = preset;
       },
       updateRig(ctx, rig) {
+        if (cloth) cloth.damage = rig.damageFraction ?? 0;
         const distance = Vector3.Distance(ctx.camera.globalPosition, root.position);
         const calm = !!(ctx.reducedMotion || rig.reducedMotion);
         const angle = capstanAngle(rig.weighRemainingSec, calm);
@@ -176,11 +189,17 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         const rowing = rig.rowing ?? STOWED_SWEEPS;
         sweeps?.update(rowing, ctx.timeSec, calm, distance < 180);
         crew.update(
-          crewLod(quality, distance, !!options.traffic),
+          rig.boarding && distance < 155
+            ? quality === 'low'
+              ? 'simple'
+              : 'full'
+            : crewLod(quality, distance, !!options.traffic),
           ctx.timeSec,
           rig,
           calm,
           angle,
+          roll,
+          pitch,
           rowing.deployment > 0 ? sweeps?.grips : undefined,
         );
         const hullQuality = options.traffic ? (quality === 'high' ? 'medium' : 'low') : quality;
@@ -203,12 +222,21 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           Quaternion.RotationAxisToRef(up, angle, turn);
           joint.rest.multiplyToRef(turn, joint.rotation);
         }
-        const weights = clothWeights(trim, rig.sailFill, !!(ctx.reducedMotion || rig.reducedMotion), phase);
+        const weights = clothWeights(trim, calm, phase);
+        if (cloth) {
+          cloth.luffSin = weights.LuffSin;
+          cloth.luffCos = weights.LuffCos;
+          cloth.time = calm ? 0 : ctx.timeSec;
+        }
         for (const name of clothNames) detail.cloth[name]!.influence = weights[name];
-        if (lit !== rig.lightsOn) {
-          lit = rig.lightsOn;
-          glass.emissiveColor.copyFrom(lit ? litColor : Color3.BlackReadOnly);
-          lanterns.forEach((light) => light.setEnabled(lit));
+        const glow = ctx.lampLevel ?? Number(rig.lightsOn);
+        if (brightness !== glow) {
+          litColor.scaleToRef(glow, glass.emissiveColor);
+          for (const light of lanterns) {
+            light.intensity = 9 * glow;
+            if (brightness > 0 !== glow > 0) light.setEnabled(glow > 0);
+          }
+          brightness = glow;
         }
       },
       dispose() {
@@ -234,3 +262,4 @@ export function createFishingNet(ship: ShipVisual, waves: WaveSampler) {
 }
 export { netPose, type NetReading } from './nets';
 export type NetInspection = ReturnType<ReturnType<typeof createFishingNet>['inspect']>;
+export { createHullOrnaments } from './hullOrnaments';

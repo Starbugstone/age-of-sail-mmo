@@ -1,3 +1,5 @@
+import { chimneyCap } from './hearths';
+import { quayGeometry } from './quayCloth';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
@@ -32,6 +34,10 @@ function footprintDepth(hull: HullDefinition, pos: Vec2, angle: number) {
   );
 }
 
+it('locates the chimney at the centre of the highest face, independent of vertex order', () => {
+  expect(chimneyCap([3, 5, 8, 2, 7, 0, 1, 1, 4, 0, 7, 0, 2, 7, 2, 0, 7, 2])).toEqual({ x: 1, y: 7, z: 1 });
+});
+
 describe.each(harbours)('$port.name landing', ({ port, dx, dz, parts }) => {
   const position = (side: number, inland: number) => ({
     x: port.berth.x + dz * side + dx * inland,
@@ -65,6 +71,27 @@ describe.each(harbours)('$port.name landing', ({ port, dx, dz, parts }) => {
       }
     },
   );
+  it('seats every canopy post on the existing landing and anchors both pennants', () => {
+    const layout = harbours.find((h) => h.port.id === port.id)!;
+    const { positions, indices, weights, colors } = quayGeometry(layout);
+    expect(weights.length * 2).toBe(colors.length);
+    expect(Math.max(...indices)).toBe(positions.length / 3 - 1);
+    const bases = new Set<string>(),
+      hoists = new Set<string>();
+    for (let i = 0; i < positions.length; i += 3) {
+      const x = positions[i]!,
+        y = positions[i + 1]!,
+        z = positions[i + 2]!;
+      const w = (i / 3) * 2;
+      if (y === 1.65) {
+        expect(harbourObstruction(harbours, x, z)).toBe(y);
+        bases.add([x, z].join());
+      }
+      if (weights[w] === 0 && weights[w + 1] === -1) hoists.add([x, z].join());
+    }
+    expect(bases.size).toBeGreaterThan(30);
+    expect(hoists.size).toBe(2);
+  });
   it('keeps the paving above the bank across each tread', () => {
     const treads = parts.filter((p) => p.kind === 'terrace' && p.width === 2.17);
     expect(treads.length).toBeGreaterThan(0);

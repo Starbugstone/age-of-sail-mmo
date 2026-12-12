@@ -16,7 +16,7 @@ export function bowQuads(quality: QualityPreset, sourceCount: number, index: num
 }
 
 // Lower bound of Beaufort 6 in m/s (contracts/math). Introduce the texture gently inside force 6.
-export const spumeStrength = (speedMs: number) => (speedMs < 10.8 ? 0 : clamp(0.16 + (speedMs - 10.8) * 0.1, 0, 1));
+export const spumeStrength = (speedMs: number) => clamp((speedMs - 10.79) * 0.118, 0, 1);
 
 /** Integrate translation in world metres. A gust changes velocity without moving an existing
  * patch across the sea. Use simulation time so pause and fixed-step captures agree. */
@@ -30,6 +30,8 @@ export class SurfaceWind {
   readonly gustUV = { x: 0, y: 0 };
   readonly packetUV = { x: 0, y: 0 };
   private packetTravel = 0;
+  private fetchM = 0;
+  readonly pivot = { x: 0, y: 0 };
   readonly chopUV = { x: 0, y: 0 };
   readonly shortUV = { x: 0, y: 0 };
   readonly laceUV = { x: 0, y: 0 };
@@ -37,9 +39,17 @@ export class SurfaceWind {
   contrast = 0;
   private lastTime = 0;
 
-  update(wind: WindState, seconds: number, reduced: boolean, assist: WindAssistMode) {
+  update(wind: WindState, seconds: number, reduced: boolean, assist: WindAssistMode, focusX = 0, focusZ = 0) {
+    // When the wind veers, rotate detail about the ship. Rotating about
+    // chart zero would drag the sea across a distant ship at hundreds of m/s.
+    const east = this.down.x,
+      north = this.down.y;
     this.down.x = -Math.sin(wind.fromRad);
     this.down.y = -Math.cos(wind.fromRad);
+    if (east !== 0 || north !== 0) {
+      this.pivot.x += focusX * (east - this.down.x) + focusZ * (north - this.down.y);
+      this.pivot.y += focusX * (north - this.down.y) - focusZ * (east - this.down.x);
+    }
     const dt = Math.max(0, seconds - this.lastTime);
     this.lastTime = seconds;
     const travel = reduced ? 0 : dt * wind.speedMs * 0.42;
@@ -47,21 +57,21 @@ export class SurfaceWind {
     this.z += this.down.y * travel;
     this.patchOffset.x = this.x % 42;
     this.patchOffset.y = this.z % 42;
-    const a = -(this.x * this.down.x + this.z * this.down.y),
-      b = -(this.x * this.down.y - this.z * this.down.x);
+    this.fetchM += travel;
+    const a = -this.fetchM;
     this.packetTravel += reduced
       ? 0
       : dt * Math.sqrt((9.81 * (17 + Math.min(1, wind.speedMs / 19) * 20)) / (2 * Math.PI));
     this.packetTravel %= 154;
     this.packetUV.x = -(this.packetTravel / 154) % 1;
     this.gustUV.x = (a * 0.00062) % 1;
-    this.gustUV.y = (b * 0.00195) % 1;
-    this.chopUV.x = ((0.79 * a - 0.49 * b) / 19.7) % 1;
-    this.chopUV.y = ((0.49 * a + 0.79 * b) / 19.7) % 1;
-    this.shortUV.x = ((0.74 * a - 0.66 * b) * 0.029) % 1;
-    this.shortUV.y = ((0.38 * a + 0.91 * b) * 0.029) % 1;
+
+    this.chopUV.x = ((0.79 * a) / 19.7) % 1;
+    this.chopUV.y = ((0.49 * a) / 19.7) % 1;
+    this.shortUV.x = (0.74 * a * 0.029) % 1;
+    this.shortUV.y = (0.38 * a * 0.029) % 1;
     this.laceUV.x = (a * 0.055 * 0.58) % 1;
-    this.laceUV.y = (b * 0.055 * 0.58) % 1;
+
     if (assist === 'animated') {
       this.hatchOffset.x += this.down.x * travel;
       this.hatchOffset.y += this.down.y * travel;

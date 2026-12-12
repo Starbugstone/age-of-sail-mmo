@@ -196,6 +196,7 @@ function fitRegion(): void {
       <div class="chart-key" role="group" aria-label="Chart legend">
         <span><span class="key-ship" aria-hidden="true">▲</span> Your ship</span>
         <span><span aria-hidden="true">△</span> Traffic</span>
+        <span><span aria-hidden="true">⚑</span> Pirate patrol</span>
         <span><span aria-hidden="true">⚓︎</span> Harbour</span>
         <span><span aria-hidden="true">◇</span> Waypoint</span>
         <span v-if="hasFishingGrounds"><span class="key-fishing" aria-hidden="true"></span> Fishing ground</span>

@@ -214,6 +214,8 @@ A ship cannot sustain a straight upwind route inside its hull-specific no-go sec
 
 ### Implemented trader pilot
 
+The pilot steers an active destination. The lab decides when to set sail. After cast-off, a waiting active destination uses the same activation rule as a destination picked at sea. Paused routes stay paused. Keep the [departure regression](gameplay-demo.md#planning-before-undocking) separate from polar or hazard tuning.
+
 The player can mark a waypoint and NPC traders follow their own routes. Each active waypoint, including each leg of a planned route, starts a planner with its own tack, leg start time and clearance-check time. The pilot samples the hull polar every 0.1° at setup and uses the angle maximising upwind VMG, `P(θ) × cos(θ)`. That gives 56.3° for the brig. Outside that sailing cone it can steer directly. Within the cone it starts close-hauled on the current tack.
 
 On the opposite layline, the bearing to the waypoint reaches the other close-hauled angle. The pilot changes tack when it has held the leg for 60 / 4.3 seconds (about 14 s) and recovered 80% of its close-hauled deep-water speed for the current sail plan, load, sea and wind. At 900 / 4.3 seconds (about 209 s) it can change an upwind leg even below that speed. Speed changes leave the tack and its timer intact. The pilot uses the same bounded rudder and yaw dynamics as manual steering. The arrival radius is the bow length from the centre plus two seconds of straight-line ground speed, bounded to 35–75 m. The pilot yields the helm immediately to a manual sail or rudder command. A single waypoint clears. A planned route keeps its current stop until the captain resumes.
@@ -323,7 +325,7 @@ Add table validation, no-go boundaries, both tack directions, reefed/furled stat
 
 ## 14. Decisions still open
 
-Distinct historically plausible but playable rig polars; global route planning and port approaches; sail trim control depth; regional direction shifts and authoritative weather transitions; real cargo mass integration and CG; currents/leeway; optional later apparent-wind force model. Preserve current working sailing physics until any replacement is tested and approved. These are extensions to M0A/M2, not a commitment to implement all of them before alpha.
+Potential refinements include tuning the three rig polars, global route planning, port approaches, sail trim, regional wind shifts, currents, leeway and an apparent-wind force model. The lab already uses cargo mass. Cargo placement and centre of gravity remain experiments. Test and review any replacement before changing sailing behaviour. M2 needs server-controlled weather transitions even if the other refinements wait.
 
 ## Canonical implementation references
 

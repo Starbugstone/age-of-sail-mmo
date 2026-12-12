@@ -2,6 +2,10 @@
  * Versioned lab save. The browser holds it, so a loaded save is untrusted input: anything that fails
  * validation is discarded for a fresh save rather than repaired.
  */
+import type { Encounter } from './encounter';
+import { patrol } from './patrol';
+import { fleet, isHull, isItem, newCaptain, STARTER, shipPrices } from './shipyard';
+import { holdMassKg } from './rules';
 import { MAX_MINOR, type TradeLabData } from './data';
 import type { FishingCast, TradeLabSave } from './rules';
 
@@ -18,6 +22,84 @@ const count = (v: unknown, max: number): v is number =>
 
 export function serializeSave(save: TradeLabSave): string {
   return JSON.stringify(save);
+}
+
+function validEncounter(e: unknown): e is Encounter {
+  const within = (v: unknown, min: number, max: number) => clock(v) && v >= min && v <= max;
+  if (
+    !isObject(e) ||
+    !count(e.id, Number.MAX_SAFE_INTEGER) ||
+    !e.id ||
+    !count(e.revision, 512) ||
+    !count(e.originHull, patrol.hull) ||
+    e.originHull < patrol.minimumHull ||
+    !count(e.enemy, patrol.enemyHull) ||
+    !count(e.amount, patrol.enemyHull) ||
+    typeof e.patched !== 'boolean' ||
+    !isObject(e.pos) ||
+    !within(e.pos.x, patrol.centre.x - 900, patrol.centre.x + 900) ||
+    !within(e.pos.z, patrol.centre.z - 900, patrol.centre.z + 900) ||
+    !within(e.heading, -50, 50) ||
+    !within(e.elapsed, 0, patrol.pursuitSec + patrol.boardSec + 9) ||
+    !clock(e.elapsed)
+  )
+    return false;
+  const t = e.elapsed;
+  if (e.touching !== undefined && typeof e.touching !== 'boolean') return false;
+  if (e.retryAt !== undefined && !within(e.retryAt, 0, t + patrol.retrySec)) return false;
+  if (e.wounded !== undefined && !count(e.wounded, 8)) return false;
+  const g = e.grapple;
+  if (
+    g !== undefined &&
+    (!isObject(g) ||
+      !count(g.chance, 95) ||
+      g.chance < 5 ||
+      !count(g.roll, 100) ||
+      !g.roll ||
+      (g.side !== 1 && g.side !== -1) ||
+      (g.direction !== 1 && g.direction !== -1))
+  )
+    return false;
+  const impact = e.impact;
+  if (
+    impact !== undefined &&
+    (!isObject(impact) ||
+      !count(impact.power, patrol.impact.cap) ||
+      !count(impact.taken, patrol.impact.cap) ||
+      !isObject(impact.at) ||
+      !within(impact.at.x, patrol.centre.x - 900, patrol.centre.x + 900) ||
+      !within(impact.at.z, patrol.centre.z - 900, patrol.centre.z + 900))
+  )
+    return false;
+  return (
+    within(e.attackAt, 0, t + 8) &&
+    within(e.reloadAt, 0, t + patrol.reloadSec) &&
+    (e.deckAt === undefined || within(e.deckAt, 0, t + patrol.deckReloadSec)) &&
+    (e.firedFrom === undefined || e.firedFrom === 'Bow' || e.firedFrom === 'Port' || e.firedFrom === 'Starboard') &&
+    within(e.braceAt, -20, t) &&
+    within(e.ramAt, -20, t) &&
+    within(e.boardAt, 0, t + patrol.boardSec) &&
+    within(e.eventAt, 0, t) &&
+    [
+      null,
+      'fire',
+      'deck',
+      'ram',
+      'scrape',
+      'repelled',
+      'board',
+      'brace',
+      'patch',
+      'hit',
+      'miss',
+      'block',
+      'captured',
+      'lost',
+    ].includes(e.event as string | null) &&
+    [null, 'victory', 'defeat', 'escaped'].includes(e.outcome as string | null) &&
+    (e.enemy > 0 || e.outcome === 'victory' || e.outcome === 'defeat') &&
+    (e.outcome !== 'victory' || e.enemy === 0 || e.event === 'captured')
+  );
 }
 
 function readCast(data: TradeLabData, v: unknown, nextActionId: number): FishingCast | null | undefined {
@@ -67,8 +149,74 @@ export function parseSave(
     if (!data.commodity(id) || !count(n, MAX_HELD_UNITS) || n === 0) return bad(`hold entry ${id}`);
     hold[id] = n;
   }
+  const c: unknown = v.captain === undefined ? newCaptain() : v.captain;
+  if (
+    !isObject(c) ||
+    !isHull(c.hull) ||
+    !Array.isArray(c.owned) ||
+    c.owned.length > Object.keys(shipPrices).length ||
+    !c.owned.every(isItem) ||
+    !c.owned.includes(STARTER) ||
+    !c.owned.includes(c.hull) ||
+    new Set(c.owned).size !== c.owned.length ||
+    (c.victories !== undefined && !count(c.victories, Number.MAX_SAFE_INTEGER)) ||
+    typeof c.guide !== 'boolean' ||
+    !count(c.oilUnits, hold['olive-oil'] ?? 0) ||
+    !count(c.profitMinor, MAX_MINOR)
+  )
+    return bad('captain');
+  const damage: Partial<Record<typeof c.hull, number>> = {};
+  if (c.damage !== undefined) {
+    if (!isObject(c.damage)) return bad('hull damage');
+    for (const [id, loss] of Object.entries(c.damage)) {
+      if (!isHull(id) || !c.owned.includes(id) || !count(loss, patrol.hull - 1)) return bad('hull damage');
+      damage[id] = loss;
+    }
+  }
+  const captain = {
+    damage,
+    hull: c.hull,
+    owned: c.owned,
+    victories: c.victories ?? 0,
+    guide: c.guide,
+    oilUnits: c.oilUnits,
+    profitMinor: c.profitMinor,
+  };
+  if (holdMassKg(data, hold) > fleet[c.hull].cargoCapacityKg) return bad('overloaded hull');
   if (v.dockedAt !== null && (typeof v.dockedAt !== 'string' || !data.settlement(v.dockedAt))) return bad('dock');
   if (!count(v.nextActionId, Number.MAX_SAFE_INTEGER) || v.nextActionId < 1) return bad('action id');
+  const patrolPlan = v.patrolPlan === undefined ? 0 : v.patrolPlan;
+  if (!count(patrolPlan, patrol.tactics.length - 1)) return bad('patrol plan');
+  const patrolUntil = v.patrolUntil ?? null;
+  if (patrolUntil !== null && (!clock(patrolUntil) || patrolUntil > v.clockSec + patrol.respawnSec))
+    return bad('patrol cooldown');
+  let encounter: Encounter | null = null;
+  if (v.encounter !== undefined && v.encounter !== null) {
+    const e = v.encounter;
+    if (!validEncounter(e) || e.id !== v.nextActionId - 1 || v.dockedAt || v.cast) return bad('encounter');
+    if ((e.wounded ?? 0) > patrol.crew[c.hull] - 2) return bad('crew');
+    const captured = e.outcome === 'victory' && e.enemy > 0;
+    if (
+      (captured && (hold[patrol.prize.commodity] ?? 0) < patrol.prize.units) ||
+      (e.outcome === 'victory'
+        ? patrolUntil === null || v.purseMinor < (captured ? patrol.captureMinor : patrol.bountyMinor)
+        : (patrolUntil !== null && patrolUntil > v.clockSec) || v.purseMinor > MAX_MINOR - patrol.bountyMinor)
+    )
+      return bad('battle settlement');
+    // Release grapples from the old guaranteed-capture rules without awarding a prize.
+    encounter = e.boardAt && !e.grapple ? { ...e, boardAt: 0, event: 'lost', eventAt: e.elapsed } : e;
+    if (
+      e.boardAt &&
+      e.grapple &&
+      (e.event !== 'board' ||
+        e.outcome !== null ||
+        e.boardAt < e.elapsed ||
+        Math.abs(e.boardAt - e.eventAt - patrol.boardSec) > 0.001 ||
+        holdMassKg(data, hold) + data.commodity(patrol.prize.commodity)!.unitMassKg * patrol.prize.units >
+          fleet[c.hull].cargoCapacityKg)
+    )
+      return bad('grapple');
+  }
   const cast = readCast(data, v.cast, v.nextActionId);
   if (cast === undefined) return bad('cast');
   if (cast && cast.startSec > v.clockSec) return bad('cast starts in the future');
@@ -83,11 +231,16 @@ export function parseSave(
     problem: null,
     save: {
       version: 1,
+      captain,
+      voyage: v.voyage,
       clockSec: v.clockSec,
       purseMinor: v.purseMinor,
       hold,
       dockedAt: v.dockedAt,
       cast,
+      encounter,
+      patrolUntil,
+      patrolPlan,
       nextActionId: v.nextActionId,
       cooldowns,
     },

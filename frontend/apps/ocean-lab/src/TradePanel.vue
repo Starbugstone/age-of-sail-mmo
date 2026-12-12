@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { isMarketShortcut } from './input';
 import type { LabHandle } from './lab';
+import { patrol, formatMoney, shipPrices } from '@aos/trade-lab';
+import ShipyardDialog from './ShipyardDialog.vue';
 import MarketDialog from './MarketDialog.vue';
 import { hasHudModal, type LabState } from './state';
 import { dockPresentation, fishingPresentation, holdMassLabel } from './tradePresentation';
@@ -13,6 +15,37 @@ const dock = computed(() => t.value && dockPresentation(t.value));
 const fishing = computed(() => t.value && fishingPresentation(t.value.fishing));
 const marketButton = ref<HTMLButtonElement | null>(null);
 
+const delivery = computed(() => {
+  const snap = t.value;
+  const data = props.lab()?.tradeData;
+  if (!snap?.captain.guide || !data) return null;
+  const { profitMinor, oilUnits } = snap.captain;
+  if (profitMinor) {
+    const suggestion =
+      !snap.captain.owned.includes('sweeps') && snap.wallet.minor >= shipPrices.sweeps
+        ? 'Try long sweeps at the shipyard for ' + formatMoney(shipPrices.sweeps, data.currency) + '.'
+        : 'Check grain prices for the return voyage.';
+    return { text: 'Delivered · ' + formatMoney(profitMinor, data.currency) + ' profit. ' + suggestion };
+  }
+  const port = data.settlement(oilUnits ? 'torre-grigia' : 'velastra')!;
+  if (snap.docked?.settlementId === port.id)
+    return {
+      text: oilUnits
+        ? 'Sell your olive oil in the market.'
+        : 'Buy olive oil in the market. Try 100 units for your first run.',
+    };
+  if (snap.dock?.settlementId === port.id)
+    return { text: (snap.dockRefusal ? 'Slow below 1 kn and dock at ' : 'Dock at ') + port.name + '.' };
+  if (s.ship.anchor) return { text: 'Weigh anchor to sail to ' + port.name + '.' };
+  const target = s.ship.waypoint;
+  const marked = target && Math.hypot(target.x - port.harbour.x, target.z - port.harbour.z) <= port.dockRadiusM;
+  return {
+    text:
+      (snap.docked && marked ? 'Undock. ' : '') +
+      (oilUnits ? 'Deliver olive oil to Torre Grigia.' : 'Collect olive oil at Velastra.'),
+    port: marked || target ? null : port,
+  };
+});
 function openMarketWithKeyboard(event: KeyboardEvent): void {
   if (!t.value?.docked || hasHudModal(s.ui) || !isMarketShortcut(event)) return;
   event.preventDefault();
@@ -48,6 +81,11 @@ function restoreMarketFocus(): void {
       </span>
     </div>
 
+    <p v-if="t.patrol.costMinor" class="hint">
+      Hull {{ t.patrol.hull }}/{{ patrol.hull
+      }}<template v-if="t.patrol.speedPercent < 100"> · Top speed {{ t.patrol.speedPercent }}%</template> · Shipyard
+      repairs {{ t.patrol.repairs }}
+    </p>
     <div v-if="t.docked || dock?.action" class="trade-actions">
       <template v-if="t.docked">
         <strong class="docked" data-testid="hud-docked">Docked at {{ t.docked.name }}</strong>
@@ -60,6 +98,7 @@ function restoreMarketFocus(): void {
         >
           Market <kbd>B</kbd>
         </button>
+        <button type="button" aria-haspopup="dialog" @click="s.ui.shipyardOpen = true">Shipyard</button>
         <button type="button" @click="undock">Undock</button>
       </template>
       <button v-else type="button" @click="lab()?.dock()">{{ dock?.action }}</button>
@@ -84,13 +123,35 @@ function restoreMarketFocus(): void {
         <span v-if="fishing.status" class="hint" role="status">{{ fishing.status }}</span>
       </div>
     </div>
+    <div v-if="delivery && !fishing" data-testid="delivery" class="delivery">
+      <p><strong>First delivery</strong> · {{ delivery.text }}</p>
+      <div class="trade-actions">
+        <button v-if="delivery.port" type="button" @click="lab()?.pickWaypoint(delivery.port.harbour)">
+          Mark {{ delivery.port.name }}
+        </button>
+        <button type="button" @click="lab()?.showGuide(false)">
+          {{ t.captain.profitMinor ? 'Done' : 'Free sail' }}
+        </button>
+      </div>
+    </div>
+    <p v-if="!t.persisted || s.saveNotice" class="hint" role="status">
+      {{ !t.persisted ? 'Local saves unavailable. Progress may be lost.' : s.saveNotice }}
+    </p>
     <p class="hint" role="status" data-testid="hud-trade-message">{{ t.lastMessage }}</p>
   </div>
 
+  <ShipyardDialog v-model="s.ui.shipyardOpen" :snapshot="t" :lab="lab" />
   <MarketDialog v-model="s.ui.marketOpen" :snapshot="t" :lab="lab" @closed="restoreMarketFocus" />
 </template>
 
 <style scoped>
+.delivery {
+  font-size: 0.92em;
+  line-height: 1.35;
+}
+.delivery strong {
+  color: var(--hud-gold);
+}
 .trade {
   margin-top: 0.45em;
   padding-top: 0.45em;

@@ -1,45 +1,69 @@
 # Roadmap and acceptance gates
 
-Build three early vertical slices: ocean/ship feel, economy, and living-world multiplayer. The approved art direction is painterly maritime realism at sea plus miniature-like detailed ports. Prove the expensive technical and artistic risks before building a huge content catalogue. All figures are initial targets, not verified capacities or deadlines.
+**Current priority, 12 December 2026.** Finish the single-player gameplay demo before starting the MMO backend. Keep the ocean lab as a standalone test environment. The existing milestones retain their original numbers. Estimates, playtest durations and capacity targets are tuning assumptions.
 
-## M0 — foundations
+| Order | State | Evidence needed to move on |
+| --- | --- | --- |
+| M0A · Ocean lab | Playable, acceptance still open | Sailing feel, visual approval and sustained device profiles |
+| M0B · Gameplay demo | In progress | [Unassisted trade, improvement and repeat voyage](gameplay-demo.md#6-decide-whether-to-proceed) |
+| M0 · Foundations | Frontend, Compose and CI in place | Guest sessions, durable server state and tested recovery |
+| M1 · Economy | Local experiments only | Concurrent, atomic trades at three server-owned markets |
+| M2 · Living world | Design only | Two captains sailing, docking, trading and chatting under real latency |
+| M3 · Closed alpha | Proposed | A persistent, operable game tested with players |
+| M4 · Expansion | Deferred | Player demand, content production cost and measured hosting headroom |
 
-- Set up a PHP/Symfony + MariaDB API and Vue/TypeScript/Babylon shell, local Docker Compose, CI, tests and original placeholders.
-- Account/session, durable ship/character state, server clock, seed three ports and commodities. Use production configuration without secrets in git.
-- Confirm target hosting quotas and permitted traffic; stage deployment and backup/restore test. No paid VPS dependency.
+## M0A — ocean laboratory
 
-## M0A — ocean laboratory (first client-side prototype; parallel with foundations/economy)
-
-Standalone Babylon.js + TypeScript/Vite sandbox: no login, database, network simulation or completed economy needed. Use a single original/licensed wooden sailing ship and a simple coast/island backdrop. The objective is an enjoyable ten-minute sailing session even without missions or progression. Read [art direction and sailing](art-and-sailing.md) before implementation.
+The [lab](ocean-lab.md) now supports three hulls, assisted navigation, two working harbours, local trade and fishing. The original objective remains an enjoyable ten-minute sail without missions. Use the following criteria to close the remaining acceptance work and guard against regressions. Maintain the M0B voyage tests alongside these checks. Obtain maintainer approval before multiplying ship and port assets.
 
 - Establish a reference look: painterly but grounded ship geometry, layered water to the horizon, foam/wake, sky, sun glitter, atmospheric lighting, a small coastal landmark and a coherent colour/material palette.
 - Implement a camera-centred ocean mesh/LOD, Gerstner swells and fine ripples with shared CPU/GPU wave definitions; stable damped multi-point buoyancy (heave, pitch, roll and heel), plausible hull waterline and cargo-dependent handling. No expensive fluid simulator.
 - Implement responsive arcade-simulation steering, acceleration, drag, turning inertia, ship-specific wind polar, simple automatic sail trim and a waypoint/heading assist. Test no-go angles, tacking, braking/reefing and wind changes. Record the portable gameplay model separately from visual effects for eventual PHP parity.
 - Animated sails and rigging, speed-dependent bow foam and wake, spray and whitecaps; configurable calm, breeze, rough and storm conditions; daytime, sunset and night. Synchronise lighting, sea state, visual and audio cues. Add looping positional wind, water, timber and sail sounds with volume/mute controls.
-- Smoothly zoom/rotate between stabilised chase and elevated tactical cameras; independent chart mock-up; reduced-motion mode, readable silhouettes and non-colour wind cues. Avoid locked camera roll and excessive bloom/fog.
+- Smoothly zoom/rotate between stabilised chase and elevated tactical cameras; independent nautical chart; reduced-motion mode, readable silhouettes and non-colour wind cues. Avoid locked camera roll and excessive bloom/fog.
 - Low/medium/high presets with WebGL 2 baseline. Profile a declared representative hardware/browser matrix, at a recorded resolution and scene complexity; target 30+ FPS low and 60 FPS medium/high on appropriate hardware, not guaranteed rates. Track frame-time percentiles, CPU/GPU bottlenecks, memory, draw calls, asset download/load and sustained performance. Optional WebGPU/FFT only after comparing visual benefit and cost.
 - Acceptance: visually inspect calm/rough water for hull gaps, clipping, discontinuity, mesh seams and camera nausea; CPU/GPU wave agreement within documented tolerance; finite stable buoyancy and handling at different frame rates, long frames and cargo loads; no instantaneous turns/teleports; wake matches direction/speed; same gameplay handling across presets; context-loss/fallback handling and no leaks over a ten-minute session. Capture representative screenshots/video and frame-time logs; obtain maintainer approval of the feel and visual direction before expanding the fleet or port assets. If the goals fail, tune/simplify and re-test rather than add content.
 
 ### M0A follow-up — wind physics and navigation
 
 - Use [wind physics](wind-physics.md) as the current-model reference: true/apparent wind direction, hull-specific polar curves, no-go angles, full/reefed/furled sails, storm response, cargo inertia, and cosmetic heel. Validate numerical and visual fixtures, including port/starboard sign, angle wrapping and unchanged gameplay across presets.
-- Compare and tune distinct rig polars instead of retaining the identical placeholder coaster/trader profiles. Validate tacking through the no-go sector with carried momentum; the waypoint assist now alternates tacks on the laylines with hazard and unreachable handling ([wind physics](wind-physics.md) §9). Playtest that planner, readable chart/HUD wind cues and shared deterministic weather boundaries before multiplayer integration. Proposed extensions remain subject to playtesting and do not require a separate VPS or real-time simulation server.
+- The three rigs now have distinct polars. Retest automatic tacking, carried momentum, chart and HUD cues, departures under oars and weather boundaries. The [offline replay](../tools/sailing/check-parity.mjs) covers selected PHP and TypeScript movement cases. Live reconciliation and complete coastal path validation remain open.
 
 ### M0A follow-up — buoyancy and cargo mass experiment
 
-- Playtest the [three- and eight-point lab comparison](ship-physics.md#measured-layout-decision) on reference hardware. The portable replay records waterline error, angular jitter and CPU cost. Evaluate frame times and sailing feel at the same weather, phase, trajectory and load.
-- Introduce a deterministic mass/draft contract driven by cargo kilograms rather than a UI slider alone. Evaluate cargo stowage moments and centre of gravity as a separate refinement; prove that empty/full, equal-mass/different-volume and unbalanced load cases behave as intended. Keep ship mass and gameplay-relevant draft independent of visual quality. See [ship physics](ship-physics.md) for the design and acceptance matrix. This is a follow-up proposal, not a claim that cargo distribution is implemented or a new alpha dependency.
+- Cargo kilograms now drive draft and handling. Check the [three- and eight-point comparison](ship-physics.md#measured-layout-decision) on reference hardware at equal weather, phase, trajectory and load. Include actual trade loads as well as empty and full holds. Independent cargo volume, stowage moments and centre of gravity remain optional experiments.
 
 ### M0A follow-up — wildlife
 
-- Follow the slices in [wildlife](wildlife.md#10-implementation-slices). The pure schedule, habitat bake and rate harness (W1–W3) need no art and can start any time. Animals in the lab (W4–W8) wait for maintainer approval of the ocean and ship look and arrive one species at a time, first gulls and shearwaters, then dolphins. All of it is cosmetic in the lab: no backend, no effect on sailing, and quality presets change only what is drawn.
+- The [wildlife schedule, habitats and rendering](wildlife.md#10-implementation-slices) run locally. Fishing uses scheduled feeding bouts. Keep navigation and catch rules independent of the number of animals drawn. Shared fishing stock and verified journal entries remain later work.
+
+## M0B — single-player gameplay demo
+
+Follow the [implementation and playtest plan](gameplay-demo.md). Keep a free-sail option, fixed fixtures and a disposable local save. Each step should leave the demo playable.
+
+1. **Implemented locally.** Plan before or after casting off, resume interrupted voyages and casts, and protect the complete trading circuit in CI.
+2. **Ready to playtest.** Follow the skippable oil delivery through its profit receipt. Check whether a new player understands the harbour approaches and can return without coaching.
+3. **Shipyard available.** Test the value of long sweeps, light canvas and the two purchasable hulls. Decorative fittings have no gameplay effect. Next, try one optional return contract if players need a reason to take the second voyage. Reputation and discoveries remain proposals.
+4. Test three-way route choices with one additional settlement and a small [market simulation](economy.md#demo-balance-experiment).
+5. Prototype a single walkable Velastra and measure repeated sea-to-land transitions before building more towns.
+6. Observe fresh players over a proposed 20–30 minutes. Record where they need help, what they buy, whether they can resume and why they choose another trip. Review results and the remaining M0A checks before starting M0.
+
+Defer additional ocean effects and large asset batches unless a measured problem warrants them. The optional [pirate hunt](pve.md) tests solo combat independently of the trade guide. Defer shared combat, complex survival systems, companies and expanded geography.
+
+## M0 — foundations
+
+- Reuse the frontend packages, local Docker services and CI. Scaffold the game shell and Symfony/PHP + MariaDB API after the gameplay review. Add PHPUnit, integration tests and backend quality checks.
+- Start with guest sessions, one controlling session per character, durable ship and character state, a UTC server clock and three seeded ports with commodities. Keep production secrets outside git. Lab saves never seed a real wallet or inventory.
+- Confirm hosting quotas and permitted traffic. Stage deployment, migrations, rollback and a backup/restore exercise before relying on persistence. Keep the shared-hosting baseline.
 
 ## M1 — economy prototype
 
 - Three ports, stock projection and price impact; buy/sell with authoritative docking and capacity. Include market quotes, trade receipt, basic charts.
 - Tests: concurrent purchases cannot oversell; identical retry commits once; quote slippage rejection; funds/cargo conservation; stock bounds; no instant same-port profit; time advancement across rate changes. Simulate low/high demand and NPC trade. Recover after process/database restart.
 
-## M2 — living world spike (parallel early work)
+## M2 — living world spike
+
+Start with the [two-browser sailing trial](presence.md#first-two-browser-trial) before expanding port content. Compare it with the local voyage, including a rejected course and a reconnect. Add shared trading, port movement and chat once movement is credible. Use the [capacity gates](architecture.md#capacity-and-monitoring) to set the player limit.
 
 - One ocean and one port, two independent browsers/controllers, visible real ships/avatars, click-to-move, interpolation, dock/undock, proximity text chat. Integrate the ocean laboratory when ready, keeping local visual ship physics separate from server-approved movement trajectories. Add a shared weather snapshot, ship/cargo-specific speed and bounded turn/acceleration rules, with PHP/TypeScript parity fixtures. Prove that quality settings do not affect authoritative position, docking or gameplay, and that prediction/reconciliation preserves the feel under 2–3 s polls.
 - Tests: players see movement smoothly despite 2–3 s polls; new plan/scene wins over delayed poll; cell crossing works; stale actors disappear after TTL; rejoin resumes last authoritative state; a second tab cannot hijack movement without session transfer; disconnect cannot teleport or exceed lease. Invalid movement, speed, path, docking and spoofed coordinates rejected.
@@ -47,6 +71,8 @@ Standalone Babylon.js + TypeScript/Vite sandbox: no login, database, network sim
 - Load test 2 → 5 → 10 → 25 → 50 simulated concurrent users, hotspot and dispersed, according to host limits and permission; monitor other sites, CPU, entry processes, I/O, DB locks and API latency. If 50 fails, reduce target and fix bottlenecks rather than promise scale.
 
 ## M3 — playable closed alpha
+
+Release in small steps. First restore the accepted demo loop after logout with real players in one shared port. Then extend the reusable port kit and market network to the content targets below. Add gathering, crafting and a world event separately, verifying each new source and sink against the ledger. Complete the operational checks before admitting players.
 
 - Three port scenes, five ships, ~20 commodities, gathering and crafting, cargo/crew/provisions, world event, route discovery and onboarding. Price intelligence with freshness, accessibility and performance on typical PCs. Build a reusable port kit and ship/material pipeline using the approved art direction; distinct readable ship classes, coastlines and local culture. Profile full scenes with nearby ships/avatars and chat; maintain the visual quality ladder. Introduce wind/weather-dependent route costs and supply effects with deterministic server-timed rules; keep trade accessible with navigation and sail assistance.
 - Prove travel → trade → upgrade loop and restore consistency after logout/restart; verify all money/cargo rewards on server. Real humans trade, walk, sail, chat in the same world. No PvP. No synchronous multiplayer combat requirement.

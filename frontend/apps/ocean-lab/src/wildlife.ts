@@ -76,14 +76,17 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
     visibilityM: weatherDefaults.presets[env.seaState].visibilityM,
   });
   let history = [weatherRecord(options.environment(), Number.MIN_SAFE_INTEGER)];
-  let hour = options.environment().timeOfDayHours;
+
   let lastTick = -Infinity,
     lastX = Infinity,
     lastZ = Infinity;
   const heard = createBoilHeard();
   const noBoils: never[] = [];
   const noGulls: Readonly<CompanyGulls> = { count: 0, nearestM: Infinity, x: 0, y: 0, z: 0 };
-  const calendar = () => ({ season: params.season ?? ('summer' as const), dayPhase: scheduleModule.dayPhaseAt(hour) });
+  const calendar = () => ({
+    season: params.season ?? ('summer' as const),
+    dayPhase: scheduleModule.dayPhaseAt(options.environment().timeOfDayHours),
+  });
   const feedingBout = (centre: Vec2, radiusM: number, speciesIds: readonly string[], utc: number): boolean => {
     if (!schedule || !data || speciesIds.length === 0) return false;
     const found = schedule.wildlifeEvents(data, history, calendar, Math.floor(utc), centre, Math.min(radiusM, 3000));
@@ -98,7 +101,6 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
      */
     feedingBout,
     environmentChanged(env: EnvironmentState, utc: number) {
-      hour = env.timeOfDayHours;
       if (!schedule) return;
       if (env.seaState !== history.at(-1)!.seaState)
         history = schedule.appendWeather(history, weatherRecord(env, Math.floor(utc)));

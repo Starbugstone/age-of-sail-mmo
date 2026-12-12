@@ -245,6 +245,7 @@ export class TrafficFleet {
           pos: m.pos,
           headingRad: m.headingRad,
           speedMs: m.speedMs,
+          yawRateRadS: m.yawRateRadS,
           windHeelRad: windHeel(apparent, m.sailFill),
           loadFraction: this.loadFraction,
           grounded: m.grounded,

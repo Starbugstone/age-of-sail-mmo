@@ -11,6 +11,7 @@ Cala Velastra is a fictional Mediterranean archipelago. The 8 × 8 km square lea
 | Umbrella pine, cypress, olive, macchia with dry grass, and broken talus | `assets/blender/scenery/build_props.py` | Original project meshes and vertex pigments by GPT-6.2 Astra, authored with Blender 5.2.0 LTS. Ten meshes cover the two detail levels. | `frontend/apps/ocean-lab/public/assets/world/littoral.glb` |
 | Harbour architecture, jetties, fishing and salt-yard kit | `assets/blender/scenery/build_harbour.py`, `shared/data/world/harbour-quays.json` | Original meshes by GPT-6.2 Astra, authored with Blender 5.2.0 LTS in metres. | `frontend/apps/ocean-lab/public/assets/world/harbour-kit.glb` |
 | Harbour paint | `assets/blender/scenery/harbour_paint.py` | Original seeded pigment washes, stone courses, pantiles, shutters, glazing, timber strakes, cloth and foliage. Blender’s bundled Python and NumPy generate the 512 × 512 atlas. | `frontend/apps/ocean-lab/public/assets/world/harbour-paint.png` |
+| Quay awnings, streamers, chimney smoke and window light | `frontend/packages/world/src/quayCloth.ts`, `hearths.ts`, `harbourPaint.ts` | Original procedural geometry, cloth deformation, smoke and lighting using the project harbour kit and atlas. Babylon.js and GLSL. | Built when the region opens |
 | Distant sierras | `horizon` in the region design and `frontend/packages/world/src/horizon.ts` | Original layered ridge geometry by GPT-6.2 Astra. Babylon.js. | Built once when the region opens |
 | Chart engraving | `frontend/packages/ui/src/chart.ts` | Original canvas rendering by GPT-6.2 Astra, using the project’s existing chart, marker and picking conventions. | Cached vector coast, shoals, relief, rhumb lines and named places |
 
@@ -53,7 +54,13 @@ Each of the four arcs in the region manifest supplies its bearing, distance, hei
 
 Every terrain LOD retains all 65 posts per edge. A stitched triangle fan joins coarse interiors to that common rim. Props sit on the actual triangle plane of the selected LOD. A 1024 × 1024 R8 canopy and talus contact mask darkens the ground beneath the actual placements. Foliage and stone reuse the pigment sheet for needle clusters, strata and wet rock. Colour, biome and surface normals use world coordinates. The terrain and the horizon use the ocean agent’s scene lights and fog.
 
-On steady frames the selector checks the 62.5 m focus and camera cells, view sector and aspect ratio. When that selection or quality changes, it visits at most 361 tile addresses, rejects deep water and chunks outside a conservative horizontal camera wedge or 4 km viewing radius, and updates the existing instance buffers. The high preset uses full terrain inside 825 m of a chunk and medium terrain inside 2 km. For the original pine, cypress, macchia and talus batches, detailed geometry ends at 230 m, with simplified instances thinned again at 800 and 1300 m, then culled at 2050 m. Medium and low multiply these detail distances and prop density by 0.79 and 0.56. Each tile allows at most 88 pine, 31 cypress, 350 macchia and 440 rock candidates before habitat rejection. Steady frames allocate no world objects, regenerate no geometry and issue no network requests. Olives use their own 305 m (Medium) and 340 m (High) near limits. Terrain, vegetation, rock and horizon together use at most 14 batches in a single camera pass. The ports add the draws measured below.
+### Distance transitions
+
+The 62.5 m focus and eye cells, camera sector, aspect and quality still determine when to refill fixed instance buffers. The selector checks at most 361 tile addresses. Between uploads the shaders use the continuous focus and eye. Visual detail never changes the chart, ground contacts or docking query.
+
+On High the terrain batch boundaries are 825 m and 2 km from a tile. Medium and Low use 79% and 56% of those distances. Before each switch, vertices move over 215 m towards the next coarser triangle plane. The renderer computes barycentric offsets once for each shared patch, including the edge fans. The last 45.2 m allow for the diagonal error from snapping to a cell centre. The shared rim stays fixed. The same transition moves the bases of trees and boulders. Atmospheric haze and a gradual fall towards sea level hide the outer 4 km cutoff.
+
+The selector ranks each species by distance to the eye, with extra range for travel between cell centres. Mesh pairs use complementary, screen-space coverage masks over the last 30% of their near range and retire over the last 20% of their final range. Seeded variation staggers the changes. Detailed pines, cypress, macchia and talus extend up to 230 m on High. Simplified groups thin at up to 520, 800, 1300 and 2050 m. Olive crowns use 305 m on Medium and 340 m on High. A near batch at capacity falls back to simplified geometry within the far budget. Scarce slots can still change hands in dense stands. The original mesh caps above remain in force.
 
 ## The two test harbours
 
@@ -113,7 +120,7 @@ VIEWPORT=800x500 "$S/media.sh" velastra-depth 60 "$query&quality=medium" "$(cat 
 
 ### Harbour rendering costs
 
-The loader merges each settlement into one atlas-backed mesh per detail level. Only one level draws per visible settlement. High uses near geometry inside 300 m, middle geometry to 760 m and the silhouette to 2450 m from the quay. Medium and Low scale those distances by 0.80 and 0.57. The emissive glass adds one unlit draw and 144 triangles per visible lantern at night on the two closer levels.
+The loader merges each settlement into one atlas-backed mesh per detail level. Two adjacent levels draw in the final 20% of each transition range, partitioning opaque pixels so that each pixel belongs to one level. High uses near geometry inside 300 m, middle geometry to 760 m and the silhouette to 2450 m from the quay. Medium and Low scale those distances by 0.80 and 0.57. The emissive glass adds one unlit draw and 144 triangles per visible lantern at night on the two closer levels.
 
 | Settlement mesh | Near triangles | Middle triangles | Far triangles |
 | --- | ---: | ---: | ---: |
@@ -297,7 +304,7 @@ The round-two increase at Medium Velastra from 282,090 to 284,170 triangles was 
 | Open sea | Medium | 16 / 84,018 | 0 / 0 |
 | Open sea | High | 16 / 89,946 | 0 / 0 |
 
-Terrain texture reads per fragment are 4 / 7 / 7 on Low / Medium / High. Ridge reads are 0 / 1 / 1 per lit scenery vertex. Sky atlas reads for clear and overcast are 1–2 / 2–3 / 3–4. Tree sway on Medium and High costs two sine evaluations per moving foliage vertex. Reduced motion disables it. Logical island, harbour and sky textures total 17.27 MiB on each preset. These are WebGL submissions and shader operation counts from SwiftShader. Physical GPU timings remain unmeasured.
+At the third pass terrain texture reads per fragment were 4 / 7 / 7 on Low / Medium / High. Ridge reads are 0 / 1 / 1 per lit scenery vertex. Sky atlas reads for clear and overcast are 1–2 / 2–3 / 3–4. Tree sway on Medium and High costs two sine evaluations per moving foliage vertex. Reduced motion disables it. Logical island, harbour and sky textures total 17.27 MiB on each preset. These are WebGL submissions and shader operation counts from SwiftShader. Physical GPU timings remain unmeasured.
 
 ### Limestone, detached talus and olive crowns after the sea pass
 

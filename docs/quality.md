@@ -23,14 +23,26 @@ From `frontend/` with Node 24:
 | `npm run format` / `npm run format:check` | Prettier write / check |
 | `npm run typecheck` | `vue-tsc` on the whole workspace |
 | `npm test` | Vitest |
-| `npm run check` | lint + format:check + typecheck + test |
+| `npm run check` | Tracked capture check, lint, formatting, types, Vitest, wildlife and trade tooling tests |
 | `npm run build` | production build of the ocean lab |
 
-**Before every push, run `make check`** (or `npm run check`). There is no git hook: a hook would need host Node or a Docker start on every commit. CI runs the same checks plus the build and the browser smoke test, and must be green on `main`.
+**Before every push, run `make check`** (or `npm run check`). There is no git hook: a hook would need host Node or a Docker start on every commit. CI runs the same checks plus the offline PHP sailing replay, the build and the browser smoke test, and must be green on `main`.
 
-Playwright suites are selected with `AOS_E2E_SUITES` (`smoke` by default; also `health`, `journeys`, `capture`, `soak`, `all`; see `frontend/playwright.config.ts`), so CI and `make e2e` stay on the fast smoke test. Run the other suites, and the recipes in the [verification skill](../.claude/skills/ocean-lab-verify/SKILL.md), for any change they cover.
+Playwright suites are selected with `AOS_E2E_SUITES` (`smoke` by default; also `health`, `journeys`, `capture`, `soak`, `all`; see `frontend/playwright.config.ts`), so `make e2e` defaults to the fast smoke test. CI also selects the voyage journeys. Run the other suites, and the recipes in the [verification skill](../.claude/skills/ocean-lab-verify/SKILL.md), for any change they cover.
 
-CI's `e2e` job builds the lab and lets Playwright serve it with `vite preview` (`E2E_SERVE_BUILD=1`, see `frontend/playwright.config.ts`) inside `mcr.microsoft.com/playwright:v1.65.2-noble`. On failure it uploads the HTML report and traces as the `playwright-report` artifact. Headless Chromium uses software WebGL, so its frame times are never performance evidence.
+CI's `e2e` job builds the lab and lets Playwright serve it with `vite preview` (`E2E_SERVE_BUILD=1`, see `frontend/playwright.config.ts`) inside `mcr.microsoft.com/playwright:v1.65.2-noble`. On failure it uploads the HTML report and traces as the `playwright-report` artifact. This Playwright configuration requests SwiftShader. Use its results for correctness only. Check the actual renderer for every hardware run.
+
+## Gameplay demo coverage
+
+At `32420ff`, the production build and workspace checks passed with 608 Vitest passes, one optional wildlife timing test skipped and six tooling tests passed. Twenty selected Playwright tests passed across two runs, including the docked reload, harbours, routes, trading, fishing, audio loading, tacking and consistent movement across presets. The sailing replay matched 675 PHP/TypeScript checkpoints and the wildlife parity script passed. In a separate Chromium SwiftShader check, the scene rendered again after forced WebGL context loss and restoration. There is no backend PHPUnit suite yet. That revision had [two reproduced failures](gameplay-demo.md#1-fix-departures-and-interrupted-voyages), now covered by the voyage suite.
+
+**CI runs the [voyage journeys](../frontend/e2e/journeys-voyage.spec.ts) and [pirate hunt](../frontend/e2e/journeys-pve.spec.ts) with the smoke test.** From `frontend/`, run `npm run build` then `E2E_SERVE_BUILD=1 AOS_E2E_SUITES=smoke,journeys npx playwright test ocean-lab.spec journeys-voyage journeys-pve --output=lab-captures/ci`. The [complete trading voyage](gameplay-demo.md#a-repeatable-trading-voyage) follows the guide and chart, docks and trades through the HUD, and steps simulation time without moving the ship directly. It checks 6 t of oil, 385 silver after the first sale, 5 t of grain, 475 silver on return and an empty hold. Other tests cover both departure orderings, routes, anchor recovery, a single haul across reloads, guide dismissal, shipyard purchases and boarding.
+
+**Local verification on 12 December 2026.** The working tree passed the production build and workspace checks with 618 Vitest passes, one optional test skipped and six tooling tests passed. Eleven selected Playwright tests passed on Chromium with SwiftShader, including the smoke test, five voyage journeys, the phone market layout, docking and trading, fouled nets, berth reset and the traffic contact notice. The sailing parity script matched 675 checkpoints. Wildlife parity also passed. Close views of each hull under oars showed the optional trim on the painted strake. This was a spot check at one phase of the stroke. Real hardware and human playtest results remain open.
+
+**Before closing M0B**, record a ten-minute real-time sail on both reference Windows PCs with wildlife, traffic and HUD enabled. Repeat across supported browsers and presets. Include a loaded passage, tacking, storm, night, zoom, docking and repeated port transitions once available. Record device, resolution, renderer, p50/p95/p99, spikes, memory, draw calls, asset download and load time. Test WebGL context recovery, keyboard focus, touch, reduced motion and legibility. Use a physical phone for mobile performance claims. The [short GPU runs](ocean-lab.md#gpu-acceleration) and software leak checks leave these device and endurance questions open.
+
+Keep rendered evidence under the ignored `frontend/lab-captures/` directory. Record measurements, build and scenario as text in the repository. Keep links to local captures out of documentation.
 
 ## Tools and versions
 
@@ -53,10 +65,10 @@ These encode the package table in [ocean-lab.md](ocean-lab.md). Breaking one fai
 
 | Code | Rule |
 | --- | --- |
-| `packages/sailing-model` | No `@babylonjs/*`, no Vue, no browser-only globals (`window`, `document`, `requestAnimationFrame`, DOM classes...). Only `@aos/contracts` among workspace packages. |
-| `packages/contracts/src/model.ts`, `math.ts` | No `@babylonjs/*` (not even types), no Vue, no browser-only globals, no import of `./runtime`. Kept portable for future PHP parity. |
+| `packages/sailing-model`, `packages/wildlife`, `packages/trade-lab` | No `@babylonjs/*`, no Vue, no browser-only globals (`window`, `document`, `requestAnimationFrame`, DOM classes...). Only `@aos/contracts` among workspace packages. |
+| `packages/contracts/src/model.ts`, `math.ts`, `wildlife.ts` | No `@babylonjs/*` (not even types), no Vue, no browser-only globals, no import of `./runtime`. Kept portable for future PHP parity. |
 | `packages/contracts` (rest, e.g. `runtime.ts`) | Babylon imports must be `import type`. No Vue. Imports no other `@aos/*` package. |
-| `packages/ocean`, `ships`, `world` | Only `@aos/contracts` among workspace packages, so the three can change independently. No Vue. No import from the root of `@babylonjs/core` or `@babylonjs/loaders`, not even types. |
+| `packages/ocean`, `ships`, `world`, `wildlife-view` | Only `@aos/contracts` among workspace packages, so the packages can change independently. No Vue. No import from the root of `@babylonjs/core` or `@babylonjs/loaders`, not even types. |
 | `packages/ui` | No `@babylonjs/*`. Only `@aos/contracts` among workspace packages. |
 | `packages/audio` | No `@babylonjs/*`, no `vue`. Only `@aos/contracts` among workspace packages. |
 | `apps/*` | No import from the root of `@babylonjs/core` or `@babylonjs/loaders`. |

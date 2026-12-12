@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
-@container helm-space (max-width: 30em) {
+@container helm-space (max-width: 40em) {
   .wide-label {
     display: none;
   }

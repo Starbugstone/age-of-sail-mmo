@@ -1,0 +1,97 @@
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import type { ShipVisual } from '@aos/contracts';
+
+/** Painted, oversized silhouettes for the lab camera. Only the decorative trim is a purchase. */
+export function createHullOrnaments({ root, spec }: ShipVisual, gilded = false) {
+  const scene = root.getScene();
+  const parts: Mesh[] = [];
+  const scale = spec.beamM / 8;
+  const trim = gilded ? '#ffe095' : '#be8744';
+  const finish = new StandardMaterial('weathered iron', scene);
+  finish.specularColor.set(0.27, 0.21, 0.14);
+  finish.emissiveColor.set(0.065, 0.049, 0.032);
+  function paint(mesh: Mesh, hex: string) {
+    const c = Color3.FromHexString(hex);
+    const colors = [];
+    for (let i = 0; i < mesh.getTotalVertices(); i++) colors.push(c.r, c.g, c.b, 1);
+    mesh.setVerticesData(VertexBuffer.ColorKind, colors);
+    parts.push(mesh);
+  }
+  function model(x: number, y: number, z: number, side: number) {
+    const base = CreateBox(
+      'oxblood timber',
+      { width: side ? 0.72 : 1.45, height: side ? 1.35 : 0.82, depth: side ? 1.45 : 1.6 },
+      scene,
+    );
+    base.position.set(x, y - (side ? 0.22 : 0.54), z);
+    paint(base, gilded ? '#be7337' : '#793720');
+    if (!side) {
+      const collar = CreateBox('painted edge', { width: 1.55, height: 0.12, depth: 1.69 }, scene);
+      collar.position.set(x, y - 0.39, z);
+      paint(collar, trim);
+      const iron = CreateCylinder('cast iron', { height: 1.36, diameter: 1.1, tessellation: 12 }, scene);
+      iron.rotation.x = Math.PI / 2;
+      iron.position.set(x, y, z - 0.18);
+      paint(iron, '#273236');
+      const boss = CreateCylinder('medallion', { height: 0.18, diameter: 0.62, tessellation: 12 }, scene);
+      boss.rotation.x = Math.PI / 2;
+      boss.position.set(x, y, z - 0.89);
+      paint(boss, trim);
+    }
+    for (const [offset, width, diameter, colour] of [
+      [0.33, 0.36, 1.34, '#1a2125'],
+      [0.53, 0.14, 1.23, trim],
+      [1.01, 1.02, 0.92, '#394345'],
+      [0.82, 0.11, 1.04, '#111921'],
+      [1.45, 0.26, 1.08, '#19242a'],
+      [1.61, 0.14, 1.12, trim],
+      [1.69, 0.035, 0.83, '#080e15'],
+    ] as const) {
+      const relief = CreateCylinder('iron', { height: width, diameter, tessellation: 12 }, scene);
+      if (side) relief.rotation.z = Math.PI / 2;
+      else relief.rotation.x = Math.PI / 2;
+      relief.position.set(x + side * offset, y, z + (side ? 0 : offset));
+      paint(relief, colour);
+    }
+  }
+  function merge(name: string) {
+    const mesh = Mesh.MergeMeshes(parts, true)!;
+    parts.length = 0;
+    mesh.name = name;
+    mesh.parent = root;
+    mesh.scaling.setAll(scale);
+    mesh.isPickable = false;
+    mesh.material = finish;
+    mesh.addLODLevel(180, null);
+    return mesh;
+  }
+  const bow = spec.anchors.cathead!;
+  for (const side of [-1, 1]) {
+    for (const [name, point] of Object.entries(spec.anchors)) {
+      if (name.startsWith('ornament')) model((side * point.x) / scale, point.y / scale + 0.12, point.z / scale, side);
+    }
+    model(side * 1.52, bow.y / scale + 0.44, bow.z / scale, 0);
+  }
+  const fixed = merge('bow and broadsides');
+  model(0, 0, 0, 0);
+  const pivot = CreateCylinder('turntable', { diameter: 2.24, height: 0.48, tessellation: 12 }, scene);
+  pivot.position.y = -0.83;
+  paint(pivot, trim);
+  const deck = merge('quarterdeck');
+  deck.position.set(0, bow.y + scale * 0.54, -spec.lengthM * 0.237);
+  deck.scaling.setAll(scale * 1.14);
+  return {
+    gilded,
+    deck,
+    dispose() {
+      fixed.dispose();
+      deck.dispose();
+      finish.dispose();
+    },
+  };
+}

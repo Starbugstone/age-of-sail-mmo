@@ -6,6 +6,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { clamp, type EnvironmentState, type EnvironmentSystem } from '@aos/contracts';
+import { daylight, lampBrightness } from './daylight';
 import { MarineClimate } from './weather';
 import cloudsUrl from '../art/cloud-light.webp?url';
 
@@ -16,7 +17,7 @@ uniform vec3 sunDir, moonDir, rainHaze;
 uniform float day,dusk,overcast,cover,cloudOffset;
 uniform sampler2D clouds;
 vec3 horizon(vec3 d){
-  vec3 daySky=vec3(.57,.72,.86);
+  vec3 daySky=vec3(.60,.755,.882);
   if(dusk>0.){
     float toSun=max(0.,dot(d.xz,sunDir.xz)/max(.000001,length(d.xz)*length(sunDir.xz)));
     float west=pow(toSun,10.),glow=toSun*toSun*toSun;
@@ -49,6 +50,10 @@ uniform float cloudDetail;
 vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   float elevation=clamp(d.y,0.,1.);
   vec2 starUV=uv;
+  // Approach the horizon through a shallow layer of marine air.
+  float solar=max(0.,dot(d,sunDir));
+  float backlight=pow(solar,9.);
+  float coastal=smoothstep(.012,.14,elevation)*(1.-smoothstep(.13,.41,elevation));
   uv.x+=cloudOffset;
   vec3 baked=texture2D(clouds,uv).rgb;
   float bank=.72;
@@ -62,21 +67,59 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
     detail=(.16*(billow.r-.5)+.12*(billow.b-.3))*(1.-smoothstep(.19,.31,uv.y))
           +.08*(tuft.r-.5)*(1.-smoothstep(.075,.115,uv.y));
   }
-  float density=baked.r+detail*(1.-overcast);
+  // Break the uniform cottony edges with wind-sheared wisps in the upper deck.
+  float gauze=0.;
+  if(cloudDetail>.5){
+    vec2 streak=vec2(uv.x*6.+.15*bank+uv.y*.37,uv.y*13.+.06*baked.r);
+    float fibres=texture2D(clouds,streak).r;
+    detail+=(fibres-.48)*.14*bank;
+    gauze=smoothstep(.32,.79,fibres)*smoothstep(.15,.55,bank)*smoothstep(.05,.35,elevation);
+  }
+  // Sample the sunward face and the cloud column behind it. The two
+  // distances separate small rim lights from broad shadow inside a bank.
+  float relief=0.,shaft=0.;
+  float torn=0.;
+  if(cloudDetail>.5){
+    vec2 tangent=vec2(-d.z,d.x)/max(.02,length(d.xz));
+    vec2 sunward=vec2(dot(tangent,sunDir.xz)*.27,sunDir.y-d.y*solar);
+    vec2 lightUV=sunward/max(.14,length(sunward));
+    vec2 fineUV=uv*vec2(17.,5.2)+vec2(.048*bank,.049*baked.g);
+    vec3 tracer=texture2D(clouds,vec2(fineUV.x,.43+.34*sin(fineUV.y*2.35))).rgb;
+    torn=(tracer.r-.5)*.153+(tracer.g-.21)*.094;
+    vec2 sculpt=uv+vec2(torn*.005,torn*.024);
+    float edge=texture2D(clouds,sculpt+.006*lightUV).r;
+    float column=texture2D(clouds,sculpt+.029*lightUV).r;
+    relief=.82*(baked.r-edge)+.38*(baked.r-column);
+    if(cloudDetail>1.5){
+      // A low, oblique deck of fine vapour travels over the larger billows.
+      vec2 curl=vec2(uv.x*37.+tracer.r*.056,uv.y*11.+bank*.064);
+      torn+=.087*(texture2D(clouds,vec2(curl.x,.4+.32*sin(curl.y*3.14))).r-.52);
+      float gap=1.-smoothstep(.23,.85,.67*column+.33*edge);
+      shaft=gap*backlight*coastal;
+    }
+  }
+  detail+=torn*(.48+.52*coastal);
+  float density=baked.r+detail*(1.-.55*overcast);
   float cloud=smoothstep(.46-cover*.55,1.12-cover*.31,density)*mix(.84,1.,cover)*mix(.70+.30*bank,1.,overcast);
   // Thinner upper cloud still transmits the blue zenith during a clear sunset.
   cloud*=1.-.32*dusk*(1.-overcast)*smoothstep(.10,.36,elevation);
   float veil=overcast*.87;
   float sunCos=max(0.,dot(d,sunDir)), moonCos=max(0.,dot(d,moonDir));
   vec3 air=skyAir(airHorizon,elevation);
+  air=mix(air,vec3(.86,.875,.87),.15*gauze*day*(1.-overcast));
+  float peach=coastal*dusk*(1.-veil);
+  air+=peach*mix(vec3(.067,-.022,.025),vec3(.13,.016,-.075),backlight);
+  air+=vec3(.13,.091,.042)*shaft*day*(1.-veil);
+  air-=vec3(.044,.023,.005)*day*smoothstep(.065,.41,elevation)*(1.-dusk)*(1.-overcast);
   air+=day*pow(sunCos,24.)*mix(vec3(.12,.12,.08),vec3(.55,.21,.005),dusk)*(1.-veil);
-  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.44,.52,.63),vec3(.40,.32,.40),dusk),day);
-  vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.,.94,.85),vec3(1.,.66,.38),dusk),day);
+  vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.365,.455,.596),vec3(.33,.255,.37),dusk),day);
+  vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.09,1.055,1.),vec3(1.17,.69,.36),dusk),day);
   float light=clamp(mix(baked.b,baked.g,dusk)/max(.025,baked.r),0.,1.)*smoothstep(.05,.25,baked.r);
-  vec3 cloudColor=mix(under,lit,pow(clamp(light+detail*.69,0.,1.),.78));
+  vec3 cloudColor=mix(under,lit,pow(clamp(light+detail*.69+relief*.56,0.,1.),.78));
   // Forward scattering lights the thinner rim. Use the same baked density as the reflections.
   float fringe=baked.r*(1.-baked.r)*4.;
   cloudColor+=day*(1.-veil)*fringe*(.22+.78*light)*(.025+.26*pow(sunCos,24.))*mix(vec3(1.,.92,.76),vec3(1.,.66,.35),dusk);
+  cloudColor+=day*(1.-veil)*max(0.,relief)*(.16+.48*backlight)*mix(vec3(1.),vec3(1.,.57,.21),dusk);
   float lunarRim=pow(moonCos,6.)*(1.-day)*(1.-veil);
   cloudColor+=lunarRim*(.10+.26*fringe)*vec3(.50,.66,.88);
   cloudColor=mix(airHorizon,cloudColor,smoothstep(.005,.24,elevation)*.76+.24);
@@ -88,12 +131,14 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   float front=smoothstep(.05,.15,overcast);
   if(front>0.) shelf=mix(shelf,texture2D(clouds,vec2(uv.x+.39,uv.y*.73+.04)).r,front);
   float breakLight=clamp(.29+.34*(1.-shelf)+.19*light-.12*baked.r,0.,1.);
-  vec3 deck=mix(vec3(.065,.083,.11),vec3(.39,.43,.48),breakLight*(.30+.70*day));
+  breakLight=clamp(breakLight+relief*.27+detail*.31,0.,1.);
+  vec3 deck=mix(vec3(.036,.054,.095),vec3(.47,.52,.575),breakLight*(.30+.70*day));
+  deck+=vec3(.12,.115,.098)*day*backlight*(1.-shelf);
   sky=mix(sky,deck,min(1.,veil*(1.02+.13*shelf)));
   sky=mix(airHorizon,sky,smoothstep(0.,.052+.05*overcast,elevation));
   {
     float size=max(fwidth(sunCos),.000006);
-    float disc=smoothstep(.99989-size,.99989+size,sunCos);
+    float disc=smoothstep(.99984-size,.99984+size,sunCos);
     float lunarEdge=max(fwidth(moonCos),.000002);
     float moon=smoothstep(.99976-lunarEdge,.99976+lunarEdge,moonCos);
     float faceLight=1.;
@@ -105,14 +150,21 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
       faceLight=.98-.31*exp(-dot(basin,basin))-.21*exp(-dot(basin2,basin2))-.1*dot(face,face);
     }
     float trans=(1.-.91*cloud)*(1.-veil);
-    float openSun=1.-smoothstep(.20,.80,cloud);
-    sky+=day*(1.-veil)*(vec3(1.25,1.05,.68)*disc*openSun
-                        +vec3(1.,.81,.49)*pow(sunCos,160.)*.55*(1.-.65*cloud));
+    float openSun=(1.-smoothstep(.48,.98,cloud))*(1.-smoothstep(.46,.93,overcast));
+    float arc=max(0.,1.-sunCos);
+    float halo=.38/(1.+arc*119.)+.46/(1.+arc*1230.);
+    vec3 corona=mix(vec3(1.,.93,.74),vec3(1.,.59,.195),dusk);
+    float above=smoothstep(-.018,.012,sunDir.y);
+    sky+=day*trans*corona*halo;
+    sky+=above*openSun*disc*mix(vec3(1.45,1.39,1.19),vec3(1.56,1.23,.71),dusk);
+    sky+=vec3(.17,.28,.46)*trans*(1.-day)*pow(moonCos,27.);
     sky+=trans*vec3(.99,.96,.85)*(moon*faceLight+pow(moonCos,160.)*.13)*(1.-day);
     if(day<1.){
     vec2 cell=starUV*vec2(900.,245.);
     float seed=fract(sin(dot(floor(cell),vec2(12.9898,78.233)))*43758.54);
-    float star=(1.-smoothstep(.04,.26,length(fract(cell)-.5)))*step(.967,seed);
+    float point=length(fract(cell)-.5);
+    float star=(1.-smoothstep(.015,.205,point))*step(.956,seed);
+    star+=.19*step(.993,seed)*(1.-smoothstep(.08,.47,point));
     float magnitude=fract(seed*147.32);
     vec3 tint=mix(vec3(.76,.85,1.),vec3(1.,.88,.72),fract(seed*382.49));
     sky+=tint*(.20+.80*magnitude*magnitude)*star*(1.-moon)*(1.-day)*(1.-cloud)*(1.-veil)*smoothstep(.0,.18,elevation)*.70;
@@ -127,6 +179,8 @@ export interface EnvironmentOptions {
 export interface MarineEnvironment extends EnvironmentSystem {
   readonly optics: MarineOptics;
   readonly key: DirectionalLight;
+  readonly lampLevel: number;
+  setHour(hour: number): void;
   setEnvironment(env: EnvironmentState, immediate?: boolean): void;
 }
 export function solarDirection(hour: number, out: Vector3): void {
@@ -153,9 +207,10 @@ export class MarineOptics {
     solarDirection(hour, this.sun);
     const lunar = ((hour - 23) * Math.PI) / 12;
     this.moon.set(-0.86 * Math.cos(lunar), 0.105 + 0.55 * Math.sin(lunar), -0.64).normalize();
-    this.day = clamp((this.sun.y + 0.13) / 0.16, 0, 1);
+    this.day = daylight(this.sun.y);
     this.rainHaze.set(0.06 + 0.071 * this.day, 0.082 + 0.082 * this.day, 0.111 + 0.09 * this.day);
-    this.dusk = (1 - clamp((this.sun.y - 0.01) / 0.46, 0, 1)) * this.day;
+    const u = clamp((this.sun.y - 0.015) / 0.48, 0, 1);
+    this.dusk = (1 - u * u * (3 - 2 * u)) * this.day;
   }
   bind(m: ShaderMaterial, time: number) {
     m.setVector3('sunDir', this.sun)
@@ -203,16 +258,20 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
   material.setTexture('clouds', cloudMap);
   material.setFloat('cloudDetail', 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
-  let env = options.initial;
+  let env = { ...options.initial };
   function illuminate() {
     optics.atHour(env.timeOfDayHours);
     const { day, dusk, sun, moon } = optics;
     const storm = climate.weather.overcast;
     Vector3.LerpToRef(moon, sun, day, light);
+    // Keep twilight fill above the waterline while the two discs cross the horizon.
+    light.y = Math.max(0.035, light.y);
     light.normalize();
     light.scaleToRef(-1, key.direction);
     key.diffuse.set(0.58 + 0.42 * day, 0.72 + 0.26 * day - 0.34 * dusk, 1 - 0.1 * day - 0.51 * dusk);
-    key.intensity = (0.37 + 1.68 * day) * (1 - 0.81 * storm);
+    const direct = clamp((sun.y + 0.04) / 0.16, 0, 1);
+    const moonlight = clamp((moon.y + 0.04) / 0.24, 0, 1);
+    key.intensity = (0.12 + 0.29 * (1 - day) * moonlight + 1.93 * day * (0.32 + 0.68 * direct)) * (1 - 0.84 * storm);
     // At dusk the sky light itself is warm: without it the shaded canvas reads cold white.
     hemi.diffuse.set(0.65 + 0.25 * day + 0.1 * dusk, 0.74 + 0.16 * day - 0.17 * dusk, 0.91 - 0.36 * dusk);
     hemi.groundColor.set(0.13 + 0.07 * dusk, 0.21 - 0.03 * dusk, 0.23 - 0.04 * dusk);
@@ -236,6 +295,12 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
   return {
     optics,
     key,
+    setHour(hour: number) {
+      env.timeOfDayHours = hour;
+    },
+    get lampLevel() {
+      return lampBrightness(optics.sun.y, climate.weather.overcast);
+    },
     get environment() {
       return env;
     },
@@ -249,7 +314,7 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
       return optics.day < 0.8 || climate.weather.overcast > 0.85;
     },
     setEnvironment(next, immediate = false) {
-      env = next;
+      env = { ...next };
       climate.set(next, immediate);
       illuminate();
     },

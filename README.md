@@ -2,7 +2,17 @@
 
 An original browser-based multiplayer maritime trading and exploration game. Think the economic freedom of a space trading simulator translated to the Age of Sail: start with a small ship, discover profitable routes, build a reputation and eventually cross the Atlantic.
 
-**Play the ocean laboratory in your browser:** <https://starbugstone.github.io/age-of-sail-mmo/>. It is the current sailing prototype: one brig, the sea, weather, wildlife and a chart, with no backend. W, A, S and D or the on-screen buttons sail it; M opens the chart, and Help (?) lists the rest. It needs WebGL 2. On a phone or a slow GPU, add `?quality=low` (or `medium`) to the address; F3 opens the diagnostics panel with the preset and the weather and time controls.
+**[Play the single-player demo](https://starbugstone.github.io/age-of-sail-mmo/)** in a WebGL 2 browser. Sail the brig, plan routes, trade seven goods between Velastra and Torre Grigia, or fish on two charted grounds. The other ships are NPCs. The local build saves your voyage, catch in progress, purse and fleet in this browser. The hosted build can lag behind this checkout.
+
+Use W, A, S and D or the on-screen helm. Press **M** for the chart and **?** for Help. For a first trade, select Velastra’s anchor symbol, slow below 1 kn, dock and open the market with **B**. Buy olive oil, mark Torre Grigia and undock. Sell there and open **Shipyard** to spend the profit. Choose **Free sail** to skip the guide. Help lets you turn it back on or reset the local save.
+
+Select **Mark pirate patrol** to sail toward the pennant southeast of Velastra. The [Red Kestrel](docs/pve.md) attacks when you enter the circle. Stay at the helm to fight or escape. Sink the raider for silver or board for a share of the bounty and a cargo of wine. Damage follows your ship back to port.
+
+The demo uses Babylon.js and WebGL 2 for GPU rendering. Try [Low quality](https://starbugstone.github.io/age-of-sail-mmo/?quality=low) on slower devices. **F3** opens diagnostics, weather and [renderer information via profile export](docs/ocean-lab.md#gpu-acceleration). A full day takes 36 minutes of sailing time. Turn off **Day and night cycle** there to hold the light, or open the demo with `?hour=18.5` for a fixed sunset.
+
+## Status
+
+The [ocean lab](docs/ocean-lab.md) is playable and remains available for independent sailing and graphics tests. The [gameplay demo milestone](docs/gameplay-demo.md) now tests whether a first profitable voyage leads to an upgrade and another trip. [The roadmap](docs/roadmap.md) puts multiplayer and persistent server state after this playtest. The Symfony application, shared economy and player capacity tests are still ahead.
 
 ## Vision
 
@@ -18,7 +28,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 
 | Layer | Technology |
 | --- | --- |
-| Browser | TypeScript, Vue 3, Vite, UnoCSS, Babylon.js |
+| Browser | TypeScript, Vue 3, Vite, Babylon.js and WebGL 2 in the demo |
 | Server | Symfony/PHP, Doctrine DBAL/ORM, REST over HTTPS |
 | Persistence | MariaDB/InnoDB |
 | Assets | Blender/glTF, original or licensed art |
@@ -29,6 +39,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 ## Documentation
 
 - [Game design](docs/game-design.md)
+- [Gameplay demo, baseline voyage and playtest plan](docs/gameplay-demo.md)
 - [Art direction, ocean rendering and sailing physics](docs/art-and-sailing.md)
 - [Ship buoyancy, mass and cargo physics](docs/ship-physics.md) (three- and eight-point measurements, shoals, hull contact and cargo trials)
 - [Wind physics, sailing polars and tacking](docs/wind-physics.md) (equations, diagrams, current implementation and validation)
@@ -43,7 +54,3 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [Maintainer decisions](docs/decisions.md)
 - [Local Docker environment](.docker/README.md)
 - [Coding agent guidance](AGENTS.md)
-
-## Status
-
-Design-stage only. There is no implemented game, tested deployment or measured concurrency capacity yet. The first client-side ocean laboratory must prove the look, performance and feel of sailing independently of backend development. Parallel early prototypes must prove the economy, presence and chat on the actual shared-hosting account before expanding the world. Cooperative PvE remains a proposal contingent on gameplay and performance tests.

@@ -95,7 +95,7 @@ function layOut(port: Settlement, field: WorldQuery) {
   obstacles.push({ side: 0, inland: head, width: 36, length: 5.4 });
   add('lantern', -16, head, deck);
   const light = { ...position(-16, head), y: deck + 4.62 };
-  add('goods', 1.3, -13, deck, 13, 1, 1, 1);
+  add('goods', 0.88, -13, deck, 13, 1, 1, 1);
   add('goods', 11, head, deck, -93, 1, 1, 1);
   if (quay.yard) {
     add('crane', 0, -18, deck, 90, 1, 1, 1);

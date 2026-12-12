@@ -20,6 +20,6 @@ test('ocean lab boots, renders and reacts to the helm', async ({ page }) => {
   await page.keyboard.down('KeyW');
   await page.waitForTimeout(300);
   await page.keyboard.up('KeyW');
-  await page.screenshot({ path: 'test-results/ocean-lab.png' });
+  await page.screenshot({ path: 'lab-captures/smoke/ocean-lab.png' });
   expect(errors).toEqual([]);
 });

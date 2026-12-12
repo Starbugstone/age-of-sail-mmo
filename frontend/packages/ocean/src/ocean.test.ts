@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { BuoyancyInput, EnvironmentState, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { MarineClimate } from './weather';
-import { Spectrum, SwellSpread, WAVE_COUNT, windElevation } from './waves';
+import { Spectrum, SwellSpread, WAVE_COUNT, windElevation, swellElevation } from './waves';
 import { createBuoyancy } from './buoyancy';
 import { buildGrid, SurfaceFootprint } from './grid';
 import { solarDirection } from './sky';
 import { Track } from './wake';
 import { waterFragment } from './waterShader';
 import {
+  bowRise,
   bowToTrail,
   kelvinSpread,
   surfRadiansPerMetre,
@@ -30,7 +31,11 @@ function forward(w: Spectrum, px: number, pz: number, t: number) {
     const theta = w.k[j]! * bentX + w.k[j + 1]! * bentZ - w.k[j + 2]! * t + w.k[j + 3]!;
     x += w.a[3 * i + 1]! * Math.cos(theta);
     z += w.a[3 * i + 2]! * Math.cos(theta);
-    y += w.a[3 * i]! * (i < 4 ? Math.sin(theta) : windElevation(Math.sin(theta), Math.cos(theta)));
+    y +=
+      w.a[3 * i]! *
+      (i < 4
+        ? swellElevation(Math.sin(theta), w.a[3 * i]! * Math.hypot(w.k[j]!, w.k[j + 1]!))
+        : windElevation(Math.sin(theta), Math.cos(theta)));
   }
   return { x, z, y };
 }
@@ -585,4 +590,24 @@ describe('waterline, wake and swash geometry', () => {
     expect(Math.cos(phase(end, period / 4))).toBeCloseTo(Math.cos(phase(start, 0)), 12);
     expect(Math.cos(phase(start, period / 4))).toBeCloseTo(0, 12);
   });
+});
+
+it('rounds out the swell trough without adding mean height or energy', () => {
+  let mean = 0,
+    variance = 0;
+  for (let i = 0; i < 256; i++) {
+    const y = swellElevation(Math.sin((i * Math.PI) / 128), 0.14);
+    mean += y / 256;
+    variance += (y * y) / 256;
+  }
+  expect(mean).toBeCloseTo(0, 9);
+  expect(variance).toBeCloseTo(0.5, 9);
+  expect(swellElevation(1, 0.14)).toBeGreaterThan(-swellElevation(-1, 0.14));
+  expect(swellElevation(0.47, 0.14, 0)).toBe(0.47);
+});
+it('limits the local bow wave by speed and beam and removes it when stopped', () => {
+  expect(bowRise(0, 9)).toBe(0);
+  expect(bowRise(4, 9)).toBeCloseTo(4 * bowRise(2, 9));
+  expect(bowRise(14, 5)).toBeCloseTo(0.3);
+  expect(bowRise(14, 11)).toBe(0.48);
 });

@@ -13,7 +13,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { InstanceBatch } from './batches';
 import type { ElevationField } from './field';
 
-import { patchGeometry } from './patch';
+import { patchGeometry, parentStencil } from './patch';
 import { limestoneWashGLSL } from './limestone';
 
 class TerrainPigment extends MaterialPluginBase {
@@ -68,6 +68,21 @@ class TerrainPigment extends MaterialPluginBase {
         #endif
         vec2 coastUV=(coastXZ-coastTransform.xy)*coastTransform.zw;
         positionUpdated.y=texture2D(coastHeight,coastUV).r;
+        #ifdef INSTANCES
+        float change=patchMorph(world3.xz,sceneryRange.x);
+        if(change>0.){
+          vec3 parentHeight=vec3(
+            texture2D(coastHeight,coastUV+vec2(parentX.x,parentZ.x)*coastTransform.zw).r,
+            texture2D(coastHeight,coastUV+vec2(parentX.y,parentZ.y)*coastTransform.zw).r,
+            texture2D(coastHeight,coastUV+vec2(parentX.z,parentZ.z)*coastTransform.zw).r);
+          vec3 weights=vec3(parentX.w,parentZ.w,1.-parentX.w-parentZ.w);
+          positionUpdated.y=mix(positionUpdated.y,dot(parentHeight,weights),change);
+        }
+        #endif
+        // Roll distant relief into the horizon before the outer batch leaves view.
+        // Shared posts receive the same curve on either side of a tile boundary.
+        float recession=smoothstep(.76*landFocus.w,landFocus.w,distance(coastXZ,landFocus.xy));
+        positionUpdated.y=mix(positionUpdated.y,min(-12.,positionUpdated.y),recession);
         coastMapUV=coastUV;
       `,
       };
@@ -107,6 +122,8 @@ class TerrainPigment extends MaterialPluginBase {
         float nearFace=1.-smoothstep(320.,1050.,distanceToEye);
         float bed=ground.r;
         float relief=0.;
+        float fissure=0.;
+        float mottling=ground.g;
         if(coastDetail>.5){
           vec2 bedding=vec2(dot(p.xz,vec2(.11,-.16)),p.y);
           vec2 drift=.14*broad.rg+.035*ground.gb;
@@ -115,8 +132,15 @@ class TerrainPigment extends MaterialPluginBase {
           vec2 pigment=mix(bx.ra,bz.ra,abs(n.z)/max(.001,abs(n.x)+abs(n.z)));
           bed=mix(.56+.20*(broad.g-.5),pigment.x,mix(.30,.15,upland)+.70*nearFace);
           relief=(2.*pigment.y-1.)*nearFace;
+          // Cross joints cut the shallow beds. Irregular hanging ledges break long horizontal seams.
+          vec2 wall=vec2(dot(p.xz,vec2(.73,.68)),p.y+.09*p.x-.13*p.z);
+          vec4 chips=texture2D(coastPigment,wall/10.7+ground.gb*.19);
+          float seam=smoothstep(.43,.69,1.-chips.r+.14*(ground.b-.5));
+          fissure=seam*smoothstep(.27,.56,1.-bed)*nearFace;
+          relief+=nearFace*(chips.a-.5)*.81;
+          mottling=mix(ground.g,chips.g,nearFace*.68);
         }
-        float steep=1.-smoothstep(.59,.93,n.y);
+        float steep=1.-smoothstep(.59,.94,n.y+.16*(mottling-.5));
         float strata=mix(ground.r,bed,.45+.55*steep);
         float pockets=sheet.a+.34*(broad.g-.5)+.26*(ground.g-.5)-.16*steep;
         float soil=smoothstep(.58,.88,n.y+.18*(ground.g-.5)+.12*(broad.b-.5));
@@ -131,13 +155,19 @@ class TerrainPigment extends MaterialPluginBase {
         limestone=mix(limestone,cream,exposed);
         limestone*=mix(vec3(.80,.76,.69),vec3(1.),smoothstep(.20,.58,bed));
         limestone*=limestoneWash(broad.g,ground.g);
+        limestone*=mix(vec3(1.),vec3(.46,.51,.51),fissure*(.35+.65*steep));
+        limestone+=vec3(.075,.071,.061)*nearFace*smoothstep(.47,.67,bed)*steep;
         float dry=clamp(.06-.18*n.z+.28*(broad.r-.5),0.,1.);
         float leaf=sheet.a+.30*(broad.g-.5)+.24*(ground.g-.5)+.10*(ground.b-.5)-dry;
         float lush=smoothstep(.12,.62,leaf);
         vec3 herb=mix(vec3(.64,.515,.30),vec3(.42,.465,.28),smoothstep(0.,.55,lush));
         herb=mix(herb,vec3(.265,.315,.154),smoothstep(.45,1.,lush));
         herb*=.96+.20*(ground.b-.5)+.14*(broad.g-.5);
+        float thicket=smoothstep(.30,.63,.61*ground.b+.39*mottling+.18*(leaf-.5));
+        herb*=mix(vec3(.71,.76,.70),vec3(1.19,1.14,1.01),thicket);
         vec3 albedo=mix(limestone,herb,cover);
+        float ledge=smoothstep(.30,.63,pockets)*smoothstep(.49,.75,n.y)*nearFace;
+        albedo=mix(albedo,vec3(.293,.327,.16),ledge*(1.-cover)*smoothstep(.42,.69,mottling));
         float sand=sheet.b*smoothstep(.77,.98,n.y)*(1.-smoothstep(4.,24.,p.y));
         float shell=ground.b;
         if(coastDetail>.5){
@@ -150,7 +180,7 @@ class TerrainPigment extends MaterialPluginBase {
         albedo*=mix(vec3(1.),mix(vec3(.39,.46,.47),vec3(.60,.61,.57),sand),wet);
         vec2 posts=vec2(textureSize(coastBiome,0));
         vec2 shadeUV=(coastMapUV*posts-.5)/(posts-1.);
-        albedo*=1.-.41*texture2D(coastShade,shadeUV).r;
+        albedo*=1.-.57*texture2D(coastShade,shadeUV).r;
         baseColor.rgb=albedo;
 
         // A prefiltered signed slope perturbs the local face along the projected bedding axis.
@@ -224,6 +254,9 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
     geom.normals = normals;
     geom.indices = indices;
     geom.applyToMesh(mesh);
+    const parent = parentStencil(positions, f.region.cellsPerChunk, f.spacing, stride === 1 ? 4 : 8);
+    mesh.setVerticesData('parentX', parent.x, false, 4);
+    mesh.setVerticesData('parentZ', parent.z, false, 4);
     mesh.material = mat;
     return new InstanceBatch(mesh, 361);
   });

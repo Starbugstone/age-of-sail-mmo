@@ -38,7 +38,8 @@ export function readNets(trade: LabTradeAuthority, position: Vec2): NetReading {
 export interface LabTradeOptions {
   motion: () => ShipMotionState;
   timeSec: () => number;
-  capacityKg: number;
+  capacityKg: number | (() => number);
+  checkpoint?: () => unknown;
   calendar: () => FishingCalendar;
   feedingBout: (centre: Vec2, radiusM: number, speciesIds: readonly string[], utc: number) => boolean;
 }
@@ -55,12 +56,14 @@ export function createLabTrade(options: LabTradeOptions, data: TradeLabData = lo
   return new LabTradeAuthority(
     data,
     {
+      boardingRoll: () => 1 + Math.floor((crypto.getRandomValues(new Uint32Array(1))[0]! * 100) / 4294967296),
       reading() {
         const m = options.motion();
-        return { pos: m.pos, speedMs: m.speedMs, anchored: m.anchor?.phase === 'holding' };
+        return { pos: m.pos, headingRad: m.headingRad, speedMs: m.speedMs, anchored: m.anchor?.phase === 'holding' };
       },
       simTimeSec: options.timeSec,
-      capacityKg: () => options.capacityKg,
+      capacityKg: () => (typeof options.capacityKg === 'number' ? options.capacityKg : options.capacityKg()),
+      checkpoint: options.checkpoint,
       calendar: options.calendar,
       feedingBout: (g) => options.feedingBout(g.centre, g.radiusM, g.cueSpeciesIds, options.timeSec()),
     },

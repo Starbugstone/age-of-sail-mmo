@@ -1,5 +1,20 @@
 # Architecture and deployment
 
+## From the demo to the online game
+
+The [single-player demo](gameplay-demo.md) runs as static files on GitHub Pages. The lab owns its simulation, test hooks and local saves. Keep the visual packages, chart, shared definitions and deterministic test cases when introducing the game client. Replace the local trading authority and local motion source at the application boundary. Never promote a lab save to an account.
+
+A small persistent trading world is plausible on the proposed stack because markets can advance on demand and sailing can follow bounded plans. The main uncertainties are responsiveness under correction, concurrent writes to a popular market, crowded scenes, moderation and actual shared-hosting limits. Measure the effort to produce one reusable port and one ship before committing to a larger catalogue. Neither a large MMO nor a particular concurrent population has been demonstrated.
+
+| Milestone | What to prove before expanding |
+| --- | --- |
+| M0 | Guest session ownership, UTC clock, durable state, safe migration and a working restore |
+| M1 | Racing purchases, retries and restarts preserve inventory, funds and ledger invariants |
+| M2 | [Two browsers](presence.md#first-two-browser-trial) agree on movement, location, trades and chat through delay and reconnect |
+| M3 | Repeated port transitions, populated scenes, production operations and recovery work under the measured load |
+
+Keep the browser demo independent during this work. The architecture below describes the planned online service.
+
 ## Shared hosting first
 
 ```
@@ -13,11 +28,11 @@ MariaDB: canonical world, economy, character, movement, chat
 
 Serve the compiled frontend, original/licensed glTF models, compressed textures and audio as cacheable fingerprinted static files. Render at client frame rate. Use a same-origin API where possible. Symfony production mode, OPcache, warmed caches, minimal DBAL projection queries for high-frequency endpoints; avoid hydrating big ORM graphs. Keep PHP requests short. Authentication is established once using secure, HttpOnly, SameSite cookies or scoped access tokens; apply CSRF protection when using cookies, rate limits and authorization. Avoid PHP session locks serialising presence polls and user actions (read and close the session early or use stateless auth). Never expose secrets, live database credentials, logs or account details in the public repo.
 
-Local development: Docker Compose with PHP, MariaDB and frontend build tooling. Production: build frontend in CI, upload compiled artifacts, install PHP dependencies and run migrations with backups and rollback planning; point domain at Symfony public directory. Use isolated database/user and production secrets outside the web root/repository. Cron jobs bounded in time, non-overlapping and logged. Verify hosting plan, terms, actual quotas, database access and backup recovery before public alpha. Don't put Node or Docker on the critical production path.
+Local development: Docker Compose with PHP, MariaDB and frontend build tooling. For the online game, follow the [hosting account pull deployment decision](decisions.md#2026-12-07--start-up-choices). Validate the commit in CI, prepare the release and its compiled assets, install PHP dependencies, back up before migrations and retain rollback releases. Point the domain at Symfony’s public directory. Use isolated database/user and production secrets outside the web root/repository. Cron jobs bounded in time, non-overlapping and logged. Verify hosting plan, terms, actual quotas, database access and backup recovery before public alpha. Don't put Node or Docker on the critical production path.
 
 ## Client rendering and sailing simulation
 
-Build the initial ocean laboratory as a standalone Babylon.js/TypeScript scene without API dependencies. WebGL 2 is the baseline; optional WebGPU and FFT experiments must preserve a tested fallback. Separate the portable, deterministic horizontal sailing model from visual ocean shaders, heave/pitch/roll, rig deformation, wakes, particles, camera and audio. Profile render/GPU frame time, asset load, memory and crowded-port performance; scale reflection resolution, wave detail, shadows and effects before lowering gameplay clarity. Use glTF instancing/LOD, compressed textures and lazy zone loading. See [art direction and sailing](art-and-sailing.md) for presets and acceptance gates.
+The standalone Babylon.js/TypeScript lab already uses [WebGL 2 acceleration](ocean-lab.md#gpu-acceleration) without an API. Optional WebGPU and FFT experiments must preserve a tested WebGL 2 path. Separate the portable, deterministic horizontal sailing model from visual ocean shaders, heave/pitch/roll, rig deformation, wakes, particles, camera and audio. Profile render/GPU frame time, asset load, memory and crowded-port performance; scale reflection resolution, wave detail, shadows and effects before lowering gameplay clarity. Use glTF instancing/LOD, compressed textures and lazy zone loading. See [art direction and sailing](art-and-sailing.md) for presets and acceptance gates.
 
 Use a versioned server-timed weather snapshot (region, effective time, wind vector, sea state and visual wave seed/parameters). The server decides allowed speed, acceleration/turn limits, path, position, cargo effects, docking, damage and encounter outcomes; the client predicts and renders without trusting client-reported velocity or buoyancy. Encode accepted horizontal trajectories as bounded timed segments (with acceleration/curvature where justified) and evaluate the same versioned movement model on both sides. Server integration/trajectory construction happens on commands and state queries, never at render frame rate. Shared deterministic fixtures and tolerances verify PHP/TypeScript parity; stale weather versions and invalid routes must be rejected or reconciled. No per-frame ocean data or physics telemetry is required on the network. A visual quality change must never change gameplay speed, damage, proximity or docking.
 

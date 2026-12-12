@@ -1,6 +1,6 @@
 # Art direction, ocean rendering and sailing physics
 
-Status: approved direction (hybrid A + B). Technical choices and numerical budgets below are proposals to validate in the ocean laboratory, not implemented features or benchmarks.
+The hybrid art direction is approved. The [ocean lab](ocean-lab.md) records implemented features and measurements. Treat quality budgets and unbuilt port features below as proposals.
 
 ## 1. Visual identity: painterly maritime realism
 
@@ -24,7 +24,7 @@ See the [concept art gallery](concept-art/README.md) for the project's original 
 
 ### Look settled in the lab (2026-12-08)
 
-A review of the capture sheets against the concept art fixed these points. They are tuning defaults, like every number here; the [before and after images](provenance/ocean.md#concept-art-polish-pass-2026-12-08) show each one.
+A review of the capture sheets against the concept art fixed these points. They are tuning defaults, like every number here; the [review notes](provenance/ocean.md#concept-art-polish-pass-2026-12-08) record the changes.
 
 - **Distant land is aerial perspective.** Far ranges are blue-violet, pale towards the waterline, and fade out with visibility. A range the weather hides is not drawn; it never shows as a fog-coloured cut-out.
 - **Sunset is amber and gold, with mauve only in the cloud shadows.** The sky light warms with the sun so shaded canvas and timber stay warm.
@@ -164,6 +164,8 @@ This is not a final API contract or a trusted client input. The accepted horizon
 
 Illustrative allocation of graphics development effort: ocean and effects 30%, ships/physics/animation 25%, sky/weather/lighting 15%, ports/terrain 15%, characters/NPCs 10%, other VFX 5%. Sound design is integral to ocean/ship/atmosphere work. These are prioritisation guidelines, not time estimates or rendering budgets.
 
-Build the standalone M0A ocean laboratory before investing in lots of content; economy and foundations may proceed in parallel. One original/licensed ship, an infinite-looking ocean, buoyancy, handling, animated sails, wake, weather controls, day/night, camera and audio. Include a diagnostic panel for wave, wind, load, speed, heading, frame time, render quality and reset. Capture comparable screenshots/videos and frame-time reports with recorded settings. Evaluate calm and rough sea, heavy/light cargo, tacking, reefing, turning, docking approach, zoom and long sessions. Verify wave phase/height agreement, stable motion regardless of FPS, no clipping/seams, intuitive heading response, visible cargo/ship weight and speed-dependent effects. Get maintainer approval of the visual style and sailing enjoyment before multiplying assets. Full integration and testing gates live in the [roadmap](roadmap.md).
+Keep the standalone M0A lab for comparisons of water, rigging, cargo handling, camera, audio and navigation. The [roadmap](roadmap.md) retains the visual, CPU/GPU agreement and endurance checks. Focus additional ocean work on visible defects or measured costs. [WebGL 2 acceleration](ocean-lab.md#gpu-acceleration) is already in use.
+
+For [M0B](gameplay-demo.md), prioritise recognisable harbour silhouettes, activity at the quays, legible market and inventory controls, loading transitions and small-screen navigation. Prototype one coherent walkable Velastra with a reusable kit. Check scale from deck to street, landmark readability, character movement, reduced motion and keyboard focus when returning to the ship. Profile the approach and repeated scene changes before adding more towns or vessels.
 
 Open decisions: exact period, ship roster/rigs, logical sea scale and travel duration, camera tuning, asset toolchain details, detailed palette/typography, weather balance and final graphics budgets. The approved direction is fixed for now; these details are deliberately adjustable after prototypes and playtests.

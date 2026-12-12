@@ -1,10 +1,49 @@
 # Ocean laboratory (M0A): code layout and ownership
 
-The ocean laboratory is a standalone browser scene: a merchant brig, ambient traffic, the Cala Velastra coast and a nautical chart. It must reach the look of the [concept art](concept-art/README.md) and the sailing feel in [art direction and sailing](art-and-sailing.md) before any other game system is built on it.
+The ocean laboratory is the standalone Babylon.js scene behind the public demo. It combines three sailing hulls, ambient traffic, the Cala Velastra coast, chart navigation, local trading and fishing. Preserve the lab for regression tests when the online client arrives. The [gameplay demo plan](gameplay-demo.md) records the departure and reload regressions and how to repeat the trading test.
 
 Run it with `make lab` (Docker) or `cd frontend && npm install && npm run dev:lab`, then open http://localhost:5174. `?quality=low|medium|high` selects a preset; the other start parameters (zoom, hour, sea state, wind, ship pose, paused clock...) are listed in the verification skill.
 
+A normal session advances one hour every 90 simulation seconds. A full day takes 36 minutes. Pause freezes the sky, and stepping the lab advances the same clock. Set `?hour=18.5` for fixed lighting or switch **Day and night cycle** in diagnostics. The time slider places the sun immediately. These are local lab controls. The online game will need a shared time source.
+
 Use `?gusts=cosmetic` (default) for steady passage speed with gusted cloth, heel, audio and frame wind. Use `?gusts=gameplay` to apply the same wind to the player and traffic. The lab clock stands in for server UTC, so `?t=25&paused=1` freezes a reproducible gust. `control.setGustMode('cosmetic' | 'gameplay')` switches at runtime. `control.setGustOverride(factor)` holds a factor in [0.85, 1.2] for captures. Pass `null` to resume the schedule at the current clock time.
+
+## GPU acceleration
+
+The lab already renders through WebGL 2. Babylon’s [Engine setup](../frontend/apps/ocean-lab/src/lab.ts) checks the WebGL version. The [ocean material](../frontend/packages/ocean/src/ocean.ts) binds [vertex and fragment shaders](../frontend/packages/ocean/src/waterShader.ts) for wave displacement, water lighting, foam and wakes. A hardware WebGL implementation runs those shaders and draws the scene on the player's GPU. The CPU still advances the 30 Hz sailing model, checks terrain and hull contact, samples waves for buoyancy and prepares scene data. WebGPU and FFT remain optional experiments.
+
+Press **F3**, select **Download profile JSON** and inspect [`gpu.renderer`, `gpu.webglVersion` and `display`](../frontend/apps/ocean-lab/src/profile.ts). An Intel, AMD or NVIDIA device name indicates the adapter used. SwiftShader or llvmpipe indicates software rendering. A masked renderer leaves hardware use unconfirmed. WebGL 2 alone does not establish hardware acceleration. Low reduces render resolution and detail. Changing quality must preserve the same horizontal voyage.
+
+### Velastra approach on 12 December 2026
+
+Revision `32420ff`, production build, Windows build 26300, headless Edge 159.0.4402.55, i7-10750H, Intel UHD Graphics 0x9BC4 via ANGLE Direct3D 11. Software rasterisation was disabled. Medium, 1920 × 1080 at DPR 1, zoom 0.22, empty brig, reefed, Breeze, 13 kn from 244°, 17:30, default wildlife, traffic and HUD. The final profiles reported 27 draw calls in each run.
+
+Start each trial from the default spawn with `?paused=1`, set a waypoint at Velastra (125, −52), advance 87 simulated seconds and wait 90 rendered frames. Resume and collect 500 consecutive foreground `requestAnimationFrame` intervals. FPS is the interval count divided by elapsed time. Percentiles use nearest ranks on those intervals. The lab's separate render-loop statistics use another clock and bins.
+
+| Run | FPS | p50 ms | p95 ms | p99 ms | Maximum ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 57.32 | 20.6 | 27.7 | 27.8 | 34.8 |
+| 2 | 54.22 | 20.7 | 27.8 | 34.6 | 34.8 |
+| 3 | 57.14 | 20.7 | 27.6 | 27.9 | 34.8 |
+| 4 | 57.24 | 20.7 | 21.3 | 27.9 | 34.8 |
+| 5 | 56.21 | 20.7 | 27.6 | 27.8 | 28.0 |
+
+The median run p95 was 27.6 ms. None of the 2,500 intervals exceeded 50 ms and no browser errors were recorded. All five windows fell short of the 60 FPS target. Machine load varied. These short frame intervals cannot isolate GPU cost or establish sustained performance. Repeat the [reference device checks](quality.md#gameplay-demo-coverage) with current assets before budgeting for populated ports.
+
+### Coastal lighting and distance checks on 12 December 2026
+
+On the revised production build, headless Edge 159 on Intel UHD 0x9BC4 via ANGLE Direct3D 11 rendered a 1280 × 720 viewport at DPR 1. The brig coasted off Velastra with sails furled, starting at (89, 3) on heading 025° with 2 kn of way. The camera used 0.19 zoom and 15° orbit, the HUD was hidden, and the Breeze preset had 17 kn of wind from 315° at 16:30. Each window recorded 300 consecutive animation-frame intervals after warm-up.
+
+| Preset | FPS | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Medium | 80.7 | 13.9 | 14.0 | 20.8 |
+| High | 50.2 | 20.8 | 27.6 | 27.8 |
+
+High exceeded the 16.7 ms frame budget here. These are short, single-machine observations. The viewport, camera and route differ from the earlier 1080p trials.
+
+A separate paused probe moved north at x = 125 m across 32 selection boundaries from z = −2000 to −62.5 m. The camera faced north at zoom 0.1 on High, with the clock at 100 s and 15:30. Each pair straddled one boundary by ±1 mm. In the top 417 rows at 1280 × 720, the median count of pixels with summed absolute RGB difference above 75 fell from 346 before the distance changes to 38 in the final build. Maximum counts were 4562 and 237. These counts include the moving viewpoint, reflections and rasterisation effects. This route does not cover every dense stand or orbit angle.
+
+The same hardware tested 600 GPU wave samples against the inverse CPU sampler. Maximum analytic height error was 0.104 mm. This comparison excludes mesh interpolation, the local bow wave and the inertia of the hull. The paused storm also recovered after WebGL context loss.
 
 ## Verification
 
@@ -16,6 +55,7 @@ The lab exposes a client-only test surface for this: URL start parameters and `w
 
 - A small piece of the Mediterranean: open water, a stretch of wild limestone coast with a beach and pines (preferred reference: `concept-art/wild-shore-refined.webp`), a few islets and rocks, distant mountains on the horizon.
 - Sail freely, approach the shore without sailing onto land, and see your ship on a minimap and a full chart.
+- Trade at Velastra and Torre Grigia, fish on two charted grounds or take the [pirate bounty](pve.md). The [local rules](economy.md#lab-test-fixed-prices-and-fishing) read the simulated ship and clock.
 - Small compared with the final world, but built so the world can grow: data-driven regions, chunked terrain and streamed assets. Adding regions must not change per-frame cost near the player.
 
 ## Packages
@@ -25,20 +65,22 @@ All frontend code lives in `frontend/`, an npm workspace. The app composes packa
 | Package | Path | Owns | Must not |
 | --- | --- | --- | --- |
 | `@aos/contracts` | `frontend/packages/contracts` | Shared types, unit and angle conventions, small pure helpers | Contain runtime Babylon code |
-| `@aos/sailing-model` | `frontend/packages/sailing-model` | Portable horizontal sailing model, fixed-step simulator, apparent wind. Future PHP parity. | Import Babylon, the DOM or wave visuals |
+| `@aos/sailing-model` | `frontend/packages/sailing-model` | Portable horizontal sailing model, fixed-step simulator, apparent wind and [offline PHP checks](../tools/sailing/check-parity.mjs) | Import Babylon, the DOM or wave visuals |
 | `@aos/ocean` | `frontend/packages/ocean` | Sky, sun/moon, fog, lighting, post-processing look, ocean surface shader, CPU wave sampler, foam, wakes, cosmetic buoyancy | Change horizontal speed, position or grounding |
 | `@aos/ships` | `frontend/packages/ships` | Ship loading (GLB), materials, LOD, sail/rig animation, lanterns, flag | Simulate movement |
 | `@aos/world` | `frontend/packages/world` | Region data loading, chunked terrain, coastline, rocks, vegetation, landmarks, `WorldQuery`, chart data, shore elevation texture | Read the camera every frame for anything heavier than chunk selection |
 | `@aos/ui` | `frontend/packages/ui` | Vue HUD components shared with the future game: compass, chart canvas | Know about Babylon |
 | `@aos/audio` | `frontend/packages/audio` | Sailing ambience: recorded CC0 loops (sea, wind, bow wash, surf) and one-shots (creaks, canvas, gulls, thunder) driven by conditions, synthesised fallback, master/ambient/effects volumes and mute; the sound manifest (`sounds.ts`) | Import Babylon or Vue; hardcode asset URLs (the app passes them); ship audio files without provenance |
-| `@aos/trade-lab` | `frontend/packages/trade-lab` | Lab-only trading and fishing rules: fixed integer prices, purse, hold by mass, docking, cast and haul, the untrusted localStorage save and the in-browser lab authority ([decision 2026-12-09](decisions.md#2026-12-09--lab-test-of-buying-selling-and-fishing)) | Import Babylon or the DOM; stand in for the backend economy (stock, price curve, ledger, idempotency) |
+| `@aos/wildlife` | `frontend/packages/wildlife` | Deterministic encounter schedule and habitat rules | Import Babylon or the DOM |
+| `@aos/wildlife-view` | `frontend/packages/wildlife-view` | Render local animals and feeding cues | Award catches or change navigation |
+| `@aos/trade-lab` | `frontend/packages/trade-lab` | Lab-only trading and fishing rules: fixed integer prices, purse, hold by mass, docking, cast and haul, shipyard purchases, guide progress, pirate encounters and rewards, the untrusted localStorage save and the in-browser lab authority ([decision 2026-12-09](decisions.md#2026-12-09--lab-test-of-buying-selling-and-fishing)) | Import Babylon or the DOM; stand in for the backend economy (stock, price curve, ledger, idempotency) |
 | `@aos/ocean-lab` | `frontend/apps/ocean-lab` | Composition root, camera rig, input, autopilot, ambient NPC traffic, diagnostics, HUD layout | Contain package internals |
 
 Data lives outside code: `shared/data/ships/*.json` (hull tuning), `shared/data/world/<region>/` (region definition). Blender sources live in `assets/blender/`; exported runtime assets go to `frontend/apps/ocean-lab/public/assets/`.
 
 ![Package and ownership map](diagrams/package-map.svg)
 
-*Package map: allowed import directions enforced by ESLint, the data and Blender sources, and the future PHP boundary.*
+*The original package diagram covers the sailing core. The table includes the subsequent wildlife and trading packages.*
 
 <details><summary>Mermaid source</summary>
 
@@ -121,11 +163,19 @@ The chop texture receives a smaller displacement from the longer wave packets to
 
 The wake uses a smooth speed response shared by the live waterline, the stern history and airborne spray. The first 0.12 m/s produces no trail. The response saturates at 5.12 m/s. A narrow hull leaves less aerated water. Two bands of stern foam spread with distance travelled, outlasting the initial froth behind the rudder. Entrained bubbles linger underwater after the white foam dissipates. The stored heading and curvature keep the old wake in place during a turn.
 
-On Medium and High, the diverging arms tilt the surface normal. Only the broken tops of those ridges contribute foam. The arms do not displace the buoyancy surface or steer nearby vessels. Bow and stern spray share one draw per moving boat and the existing per-preset particle budget. Each end samples the local wave height. Reduced motion disables airborne spray.
+On Medium and High, water rises at the player's bow and along the first stretch of each diverging arm. The vertex pass applies this displacement after sampling the incident sea. The height is a fraction of the velocity head, capped at 6% of beam and 0.48 m. Local depth, direction of the incoming slope and grid spacing limit the effect. This keeps the hull from lifting itself on its own wake. Pressure and foam continue along the saved track. Bow spray strengthens on an approaching wave face. Bow and stern share a draw per moving boat. Reduced motion disables airborne spray.
 
-High adds two offscreen passes for the player ship. A 1024 × 1024 directional shadow map follows the ship. A 512 × 288 planar reflection uses the mean waterline and local wave normals distort the lookup. These passes exclude the coast and traffic. The water fades their contribution between 48 and 85 metres from the ship. Leaving High disposes both targets. Other ships and the lighter presets retain the analytic hull shade. The earlier hardware timings below predate these passes.
+High uses two offscreen passes. A 1024 × 1024 directional shadow map follows the player and fades from 48 to 85 m from the ship. A 512 × 288 planar reflection includes the player, terrain, town, lamps and quay cloth, with all terrain and building levels eligible to keep the shore reflected during a change of detail. Local facets distort that image and it fades from 230 to 430 m from the eye. Traffic and vegetation use the cheaper lighting path. Leaving High disposes both targets. The earlier hardware timings below predate these changes.
 
-The sky uses the existing cloud atlas at smaller scales to break up silhouettes on High. The distant ranges use seeded spurs along the existing skyline arcs. These meshes have no effect on navigable depth or collisions.
+### Light, weather and the coastline
+
+At sunrise and sunset, each disc and its path of reflected light follow its own altitude. Twilight and overcast drive the intensity of windows, deck lights and harbour beacons. The dome samples the existing cloud atlas towards the sun for shaded banks and bright edges. High adds finer billows and shafts of light. Medium turns the reflected sky gradient with individual water facets while retaining the broad cloud reflection from the vertices.
+
+While sailing, the rig, wake spray and small waves follow the interpolated visual wind. Wind textures turn about the ship to keep the water under the hull continuous even several kilometres from chart zero. The existing 14-second forecast blend can be interrupted. Paused weather edits still apply immediately for controlled comparisons. Navigation continues to use the selected weather revision and its existing gust policy.
+
+The sail shape follows changes in fill over a 0.42 s time constant. Fold shading follows the cloth motion. The watch scans the horizon and braces against pitch and roll, with less movement at the hands on the rig. The ports use wind-driven striped awnings, pennants, evening lights and, on Medium and High, smoke from the chimney caps. See [scenery construction and distance transitions](provenance/world.md#distance-transitions).
+
+### Earlier moving-frame measurements
 
 On 12 December 2026 a production build ran in headless Windows Edge 159 on Intel UHD 0x9BC4 via ANGLE D3D11 at 1280 × 720, DPR 1. Each preset started on the same breeze course at full sail, with 17 kn wind, hour 17.6, zoom 0.15 and wind lines off. After warm-up, the lab recorded 1,200 moving frame intervals per preset.
 
@@ -206,7 +256,7 @@ The contact skirt uses the fore and aft anchors and taper ratios shared by the C
 
 Medium and High use a 3.23 m lace tile. High uses its pore walls to cut gaps in crest lips, residue, churn and surf. Light direction and crest height shade the foam. Broader crossing chop bands and a warp from the long-wave packets interrupt the directional tile. The High rain-ring centres use a PCG hash and stay within the middle 12% of each cell. The rings fade out as breaking reaches 0.72. Reduced motion holds the swash clock and suppresses airborne spray and rain rings. The spray plume mixes two droplet sizes, starting at 0.12–0.28 m radius, with soft edges in the same daylight, dusk and overcast colours as spume.
 
-Near shore the water reads the same triangulated bed as the terrain. Its optical slope distinguishes wet limestone and kelp from pale sand. High takes bottom variation from an isotropic density channel and concentrates caustics over sunny sand under five metres of water. The shallow collar spans approximately −0.18 to +0.45 m. The outer spilling crest peaks inside 2.5 m, and in this pass the collar faded between 350 and 450 m. Full scene hull reflections, a bow wave that lifts the surface and a new storm spindrift simulation remain deferred.
+Near shore the water reads the same triangulated bed as the terrain. Its optical slope distinguishes wet limestone and kelp from pale sand. High takes bottom variation from an isotropic density channel and concentrates caustics over sunny sand under five metres of water. The shallow collar spans approximately −0.18 to +0.45 m. The outer spilling crest peaks inside 2.5 m, and in this pass the collar faded between 350 and 450 m. At this stage full scene hull reflections, a raised bow wave and new storm spindrift remained deferred.
 
 #### Second-pass cost
 
@@ -254,7 +304,7 @@ The first review compared the brig under way at midday, golden hour, night and i
 | 2 | The coast changed from blue to a uniform turquoise band. A broad pale collar pulsed beside the rock. | Medium and High attenuate the red, green and blue components of the bottom light separately along a refracted path through the water. High resolves mottled sand and rock colour and shifting highlights. The bathymetry comes from the region. The material represents the bed colour procedurally. Breakers advance towards decreasing depth, spill into a broken wash and fade across the submerged bar. |
 | 3 | Individual bubbles dissolved too early at chase distance, while the whitecaps still covered broad, soft patches. | An eight-metre lace tile breaks up crest, contact and surf coverage on Medium and High. High resolves a second scale of bubble walls close to the camera. The hull's shadowed side and the clear water between breakers stay visible. |
 | 4 | Sunlit shoulders on the open sea read weakly between the highlights. A storm flattened the reflection of the overhead cloud shelf. | Daylight scatters through oblique, elevated wave faces. Medium and High read the filtered cloud hemisphere under heavy overcast. The water material can use the dome's shared base sky gradient. High adds footprint-filtered raindrop rings near the observer. Reduced motion suppresses the rings and airborne spray. |
-| 5 | Wave shape, distant chop, sun glitter and the lunar path already read across the audit distances. | Retain the shared displacement spectrum and inverse sampler, the three filtered optical scales, distance haze and the broadening specular lobe. Full scene refraction and reflected harbour geometry remain open. No additional evidence here justified an FFT, WebGPU renderer or full-resolution scene capture. |
+| 5 | Wave shape, distant chop, sun glitter and the lunar path already read across the audit distances. | Retain the shared displacement spectrum and inverse sampler, the three filtered optical scales, distance haze and the broadening specular lobe. At this stage full scene refraction and reflected harbour geometry remained open. No additional evidence here justified an FFT, WebGPU renderer or full-resolution scene capture. |
 
 The ring buffer holds up to 183 stern positions per source. Its 384 × 384 RGBA8 window covers 1,440 m, anchored to world texels. R contains the short-lived surface foam, G the candidate hull index, B the longer-lived bubbles and A the pressure ridge. The hull's heading at emission determines each arm as the stern turns. The deep-water envelope opens at about 19.5° per side. The ridge changes optical normals only. Foam and bubbles last up to 24 and 58 voyage-scaled seconds respectively, about 5.6 and 13.5 seconds of lab time at the current voyage scale. A fishing boil writes only R. Changing quality repaints at the paused simulation time without clearing track history.
 
@@ -292,13 +342,23 @@ All 55 production journeys passed on Intel. The full Docker SwiftShader journey 
 
 ## Wind and sailing
 
-The [wind physics specification](wind-physics.md) records the current true-wind speed model, apparent-wind and heel equations, hull polars, sail plans, weather multipliers and waypoint steering limits. It also distinguishes the lab's current heading assist from proposed complete automatic tacking. Use its numerical fixtures and the existing verification journeys when changing sailing behaviour.
+The [wind physics specification](wind-physics.md) records the current true-wind speed model, apparent-wind and heel equations, hull polars, sail plans, weather multipliers and waypoint steering limits. The current pilot alternates tacks and checks for hazards. Global pathfinding remains a proposal. Use its numerical fixtures and the existing verification journeys when changing sailing behaviour.
 
 ## Ship physics and loading
 
 The brig uses eight weighted waterline samples. The other hulls use a three-point tripod on low quality. Cargo mass sets equilibrium draft and the natural periods of heave, pitch and roll. The portable 30 Hz sailing step uses the same draft for shallow-water resistance, footprint grounding and hull contact. [Physics model, tuning and trials](ship-physics.md#9-implemented-lab-model)
 
 ## Navigation display
+
+A waypoint or active route planned at the berth takes effect on **Undock**. Without an order the ship stays furled. See the [departure test](gameplay-demo.md#planning-before-undocking).
+
+### Voyage recovery and local feedback
+
+The lab writes a single `aos.tradeLab.v1` record after economic actions, on page hide, on visibility loss and about every ten simulation seconds. A crash can lose the last interval of motion. The lab clock stays still while closed. Ordinary reloads restore the saved hull, cargo, propulsion, anchor, route and current leg. Explicit pose, sail, hull or time parameters override voyage recovery for test setups. A valid dock always places the ship at its berth. Weather controls, traffic and camera settings are session tools.
+
+Earlier saves without captain data use the brig. If only the course is invalid, the lab clears it and furls sails at the saved position. If the position or motion is unsafe, the lab returns to spawn with the valid economy intact. Invalid economy data starts a fresh save. The HUD explains recovery and storage failures. Changing hulls requires a successful local write and reloads the scene. **Help → Reset lab save** clears progress, guide state, net activity and navigation.
+
+Local traffic and shoal contacts supply short HUD notices. The [visual response](../frontend/apps/ocean-lab/src/contactMotion.ts) adds damped motion to the render pose only. Reduced motion leaves the notice visible. The client never infers damage, rewards or server outcomes from this effect.
 
 The compass, minimap and chart all stay north-up. Camera orbit changes the view of the sea while the compass retains the same geographic reference as both maps. The pale needle is the ship's heading. The cyan arrow starts on the wind's **FROM** side and points inward along the flow. Text names the source and Beaufort force of the true wind. A gold diamond marks the waypoint bearing.
 

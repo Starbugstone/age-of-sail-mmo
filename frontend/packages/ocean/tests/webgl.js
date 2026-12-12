@@ -84,7 +84,7 @@ try {
       ];
       const atlas = new PhaseAtlas(
         { minX: -4000, minZ: -4000, maxX: 4000, maxZ: 4000 },
-        (x, z) => 7 + 3 * Math.sin((x + z) / 500),
+        (x, z) => (z > 50 && z < 320 && Math.abs(x) < 450 ? -12 : 7 + 3 * Math.sin((x + z) / 500)),
         65,
       );
       gl.activeTexture(gl.TEXTURE1);

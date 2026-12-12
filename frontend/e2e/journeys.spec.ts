@@ -986,7 +986,8 @@ test('sound: every recording decodes, loads after the first gesture and is credi
   for (const recordist of ['adviseme333', 'paulprit']) await expect(dialog).toContainText(recordist);
   for (const id of ['679403', '507092', '507091', '507094'])
     await expect(dialog.locator(`a[href$="/sounds/${id}/"]`)).toHaveCount(1);
-  const links = await dialog.locator('a[href^="https://freesound.org/"]').count();
+  await expect(dialog).toContainText('Eldritch Grim');
+  const links = await dialog.locator('a[href^="https://freesound.org/"],a[href^="https://opengameart.org/"]').count();
   expect(links).toBe(new Set(SAILING_SOUNDS.map((s) => s.source)).size);
   const start = await lab(page, 'pose');
   const waypoint = { x: start.x - 360, z: start.z };
@@ -1087,6 +1088,7 @@ test('traffic contact: meet the trader bow to bow', async ({ page }) => {
   const pose = await lab(page, 'step', 3);
   const event = (await labState(page)).lastContact;
   expect(event).toMatchObject({ kind: 'collision', otherId: npc.id });
+  await expect(page.getByText('Contact with another ship')).toBeVisible();
   expect(pose.speedKn).toBeLessThan(3);
   expect(pose.grounded).toBe(false);
 });

@@ -14,10 +14,21 @@ function sample(patch: Partial<RigState> = {}, t = 20, id = 'brig') {
   const rig = { ...reach, ...patch };
   const phase = vesselPhase(id);
   const trim = trimCloth(undefined, rig, t, phase);
-  return clothWeights(trim, rig.sailFill, !!rig.reducedMotion, phase);
+  return clothWeights(trim, !!rig.reducedMotion, phase);
 }
 
 describe('wind in the rig', () => {
+  it('spills pressure over simulation time when a sheet goes slack', () => {
+    const loaded = trimCloth(undefined, reach, 1, 2);
+    const slack = { ...reach, sailFill: 0 };
+    const start = trimCloth(loaded, slack, 1, 2);
+    expect(start.fill).toBe(1);
+    const half = trimCloth(start, slack, 1.2, 2);
+    expect(half.fill).toBeGreaterThan(0);
+    expect(half.fill).toBeLessThan(1);
+    expect(trimCloth(half, slack, 1.4, 2).fill).toBeCloseTo(trimCloth(start, slack, 1.4, 2).fill, 12);
+    expect(trimCloth(half, slack, 0, 2).fill).toBe(0);
+  });
   it('lets the fly hang in calm, lifts it in light air and streams it in strong wind', () => {
     const calm = sample({ apparentWindSpeedMs: 0 });
     expect(calm.FlagDroop).toBe(1);
@@ -31,7 +42,7 @@ describe('wind in the rig', () => {
       const rig = { ...reach, apparentWindSpeedMs: speed };
       const a = trimCloth(undefined, rig, 0, 0);
       const b = trimCloth(a, rig, 0.1, 0);
-      const w = clothWeights(b, 1, false, 0);
+      const w = clothWeights(b, false, 0);
       return { advance: angleDelta(a.flagPhase, b.flagPhase), excursion: Math.hypot(w.FlagWave, w.FlagReturn) };
     };
     expect(ripple(18).advance).toBeGreaterThan(ripple(3).advance);

@@ -4,7 +4,15 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { Matrix } from '@babylonjs/core/Maths/math.vector';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { CrewActivity, CrewInspection, CrewLod, RigState } from '@aos/contracts';
-import { atHandspike, crewActivity, writeCrewPose, type CapstanDeck, type DeckStation } from './crew';
+import {
+  deckBalance,
+  boardingStation,
+  atHandspike,
+  crewActivity,
+  writeCrewPose,
+  type CapstanDeck,
+  type DeckStation,
+} from './crew';
 import type { SweepGrip } from './sweeps';
 import { CrewMaterial } from './crewMaterial';
 import { vesselPhase } from './cloth';
@@ -45,7 +53,7 @@ export function createCrew(
   const material = meshes.find((m) => m.name === 'SkipperNear')?.material;
   if (!(material instanceof PBRMaterial)) throw new Error('Missing deck figure material');
   material.metallic = 0;
-  new CrewMaterial(material);
+  const figures = new CrewMaterial(material);
   const batches = (['full', 'simple'] as const).flatMap((lod) =>
     [false, true].map((captain) => {
       const name = (captain ? 'Skipper' : 'Deckhand') + (lod === 'full' ? 'Near' : 'Distant');
@@ -69,7 +77,19 @@ export function createCrew(
       mesh.thinInstanceSetBuffer('crewLivery', livery, 3, false);
       mesh.thinInstanceRefreshBoundingInfo();
       const activities: CrewActivity[] = hands.map(() => 'idle');
-      return { mesh, lod, poses, phases, hands, activities, matrices, livery, lastAngle: 0, rowing: false };
+      return {
+        mesh,
+        lod,
+        poses,
+        phases,
+        hands,
+        activities,
+        matrices,
+        livery,
+        lastAngle: 0,
+        boarding: false,
+        rowing: false,
+      };
     }),
   );
   let active: CrewLod = 'hidden';
@@ -80,13 +100,33 @@ export function createCrew(
       rig: RigState,
       calm: boolean,
       angle: number,
+      roll: number,
+      pitch: number,
       grips?: ReadonlyMap<DeckStation, SweepGrip>,
     ) {
+      if (lod !== 'hidden') figures.balance = deckBalance(roll, pitch, calm);
       for (const batch of batches) {
         if (lod !== active) batch.mesh.setEnabled(lod === batch.lod);
         if (lod !== batch.lod) continue;
-        const changeStations = !!grips || batch.rowing || angle !== batch.lastAngle;
+        const changeStations = !!rig.boarding || batch.boarding || !!grips || batch.rowing || angle !== batch.lastAngle;
         for (const [i, p] of batch.hands.entries()) {
+          if (p.job !== 'captain' && rig.boarding && i < 4) {
+            const party = rig.boarding;
+            const station = boardingStation(p, party, i, calm);
+            stationMatrix(station).copyToArray(batch.matrices, i * 16);
+            batch.livery[i * 3] = party.defenders ? 1 : 2;
+            batch.livery[i * 3 + 1] = calm ? 0 : Math.sin(time * 9 + batch.phases[i]!);
+            batch.livery[i * 3 + 2] = -1;
+            batch.activities[i] = 'boarding';
+            writeCrewPose(batch.poses, i * 4, 'boarding', time, batch.phases[i]!, 0, calm);
+            continue;
+          }
+          if (batch.boarding && p.job !== 'captain') {
+            stationMatrix(p).copyToArray(batch.matrices, i * 16);
+            batch.livery[i * 3] = i % 3;
+            batch.livery[i * 3 + 1] = 0;
+            batch.livery[i * 3 + 2] = p.job === 'rail' ? 1 : 0;
+          }
           const grip = grips?.get(p);
           const atSweep = grip && grip.attendance > 0;
           const activity = atSweep
@@ -132,7 +172,8 @@ export function createCrew(
           }
           writeCrewPose(batch.poses, i * 4, activity, time, batch.phases[i]!, rig.rudder ?? 0, calm, grip);
         }
-        if (changeStations && batch.hands.some((p) => watch.has(p) || p.job === 'capstan')) {
+        if (changeStations && batch.hands[0]?.job !== 'captain') {
+          batch.boarding = !!rig.boarding;
           batch.mesh.thinInstanceBufferUpdated('matrix');
           batch.mesh.thinInstanceBufferUpdated('crewLivery');
           batch.lastAngle = angle;

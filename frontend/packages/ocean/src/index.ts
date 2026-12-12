@@ -1,3 +1,4 @@
+export { sailingHour } from './daylight';
 export { createBuoyancy } from './buoyancy';
 export { createEnvironment, type EnvironmentOptions } from './sky';
 export { createOcean, type OceanOptions } from './ocean';

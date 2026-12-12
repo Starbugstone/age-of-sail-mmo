@@ -62,49 +62,4 @@ export function oliveGrove(field: ElevationField, tile: number, layouts: readonl
   return trees;
 }
 
-export function oliveLod(distanceSquared: number, detail: number, rank: number) {
-  if (
-    detail < 0.7 ||
-    distanceSquared > (1100 * detail) ** 2 ||
-    rank > detail ||
-    (distanceSquared > (570 * detail) ** 2 && rank > 0.32)
-  )
-    return -1;
-  return distanceSquared < (detail >= 1 ? 340 : 305) ** 2 ? 0 : 1;
-}
-
 export const oliveCaps = [30, 115] as const;
-export type OliveCandidate<T> = { tree: T; d2: number; lod: number; terrainLod: number };
-
-/** Keep the nearest detailed crowns, then fill the distant batch including overflow from the near radius. */
-export function closestOlives<T>(candidates: OliveCandidate<T>[]) {
-  candidates.sort((a, b) => a.d2 - b.d2);
-  const close: OliveCandidate<T>[] = [],
-    far: OliveCandidate<T>[] = [];
-  for (const candidate of candidates) {
-    if (candidate.lod === 0 && close.length < oliveCaps[0]) close.push(candidate);
-    else if (far.length < oliveCaps[1]) far.push(candidate);
-    if (close.length === oliveCaps[0] && far.length === oliveCaps[1]) break;
-  }
-  return [close, far] as const;
-}
-
-export interface OliveView {
-  x: number;
-  z: number;
-  east: number;
-  north: number;
-  sinHalf: number;
-  cosHalf: number;
-  margin: number;
-}
-
-export function oliveViewDistance(x: number, z: number, view: OliveView) {
-  const dx = x - view.x,
-    dz = z - view.z;
-  const forward = dx * view.east + dz * view.north;
-  const side = Math.abs(dx * view.north - dz * view.east);
-  return forward < -view.margin || side * view.cosHalf - forward * view.sinHalf > view.margin
-    ? Infinity
-    : dx * dx + dz * dz;
-}

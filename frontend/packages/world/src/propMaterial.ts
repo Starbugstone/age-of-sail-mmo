@@ -68,7 +68,10 @@ export class LittoralPigment extends MaterialPluginBase {
         float crown=smoothstep(.15,8.,positionUpdated.y);
         float phase=dot(finalWorld[3].xz,vec2(.071,.095));
         float bend=.29+.14*sin(phase+canopyWind.z*1.7)+.07*sin(2.4*phase-canopyWind.z*2.9);
-        worldPos.xz+=canopyWind.xy*crown*bend;
+        float spray=smoothstep(.4,2.4,positionUpdated.y);
+        float flutter=sin(phase*3.+dot(positionUpdated.xz,vec2(.71,.56))-canopyWind.z*3.4);
+        worldPos.xz+=canopyWind.xy*(crown*bend+.069*spray*flutter);
+        worldPos.y+=.036*spray*flutter*length(canopyWind.xy);
       }`,
       };
     if (stage !== 'fragment') return {};
@@ -101,7 +104,9 @@ export class LittoralPigment extends MaterialPluginBase {
         float tuft=smoothstep(.25,.70,.67*spray.g+.33*needles);
         float rim=abs(dot(normalW,viewDirectionW));
         if(leaf>.65 && rim<.28 && tuft<.44*(1.0-rim/.28)) discard;
-        baseColor.rgb*=mix(.85+.28*spray.r,.76+.42*tuft,leaf);
+        baseColor.rgb*=mix(.85+.28*spray.r,.68+.58*tuft,leaf);
+        baseColor.rgb*=mix(vec3(1.),vec3(.84,.95,.79),leaf);
+        baseColor.rgb+=leaf*vec3(.071,.077,.034)*smoothstep(.24,.70,spray.b);
         baseColor.rgb+=leaf*tuft*max(0.,normalW.y)*vec3(.063,.060,.021);
       `,
     };

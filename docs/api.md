@@ -1,5 +1,9 @@
 # API and data model (proposal)
 
+There are no live game endpoints in the [single-player demo](gameplay-demo.md). Start M0 with a guest session and a server-created character. Restore from the server on reconnect. Client checkpoint files, lab hooks and override parameters have no role in this protocol.
+
+For a voyage planned in port, the client can retain a pending destination. Submit the movement intent only after the server confirms the undock transition. Bind it to the new scene epoch, controlling session and current revision. On a lost response, retry the same transition idempotently or resynchronise before sending the intent. A rejected transition leaves the character docked. Exercise both orderings in the [two-browser trial](presence.md#first-two-browser-trial).
+
 Version /api/v1; HTTPS; authenticated, server-derived character identity. Use DTO validation, bounded lists, structured errors, request IDs, idempotency for mutating business commands, and optimistic revisions where useful. Avoid client timestamps for authoritative state. Example endpoint names are provisional.
 
 | Method | Path | Purpose |

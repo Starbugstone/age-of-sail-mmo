@@ -1,5 +1,7 @@
 # Persistent economy
 
+The shared market below is planned for M1. The [current lab](#lab-test-fixed-prices-and-fishing) uses fixed prices. M0B tests which decisions are interesting locally before committing to server rules.
+
 ## Market state
 
 Each port/commodity has an InnoDB row keyed by (port_id, commodity_id): stock, target stock, capacity, base value, production and consumption parameters, fractional carry, last materialised server timestamp, version. Example producers/importers: Alexandria grain and cotton; Athens oil and wine; Genoa ship components and weapons, importing timber/iron. These are illustrative, not historical guarantees. A stock-based NPC port market is the alpha; player order books and direct transfers are a later system.
@@ -43,3 +45,38 @@ The design above is unchanged. Until the backend exists, the ocean lab carries a
 - Rules: `@aos/trade-lab` ([`frontend/packages/trade-lab`](../frontend/packages/trade-lab/src/rules.ts)), pure TypeScript with no Babylon or DOM, unit-tested for integer arithmetic, conservation, no profit from a same-port round trip, hold capacity, docking, cast and haul timing, cooldown, caps, and save, load and reset.
 - Placement checks: [`tools/economy/placement.test.mjs`](../tools/economy/placement.test.mjs) (`npm run test:trade-tools`).
 - Browser journeys: [`frontend/e2e/journeys-trade.spec.ts`](../frontend/e2e/journeys-trade.spec.ts).
+
+## Local shipyard
+
+Both harbours share the [price and tuning data](../shared/data/economy/lab-shipyard.json). These are playtest defaults in hundredths of a silver piece. The UI displays silver. A purchase debits the purse once and persists ownership. A successful first oil sale at Torre Grigia displays the margin on the units bought at Velastra. There is no separate payout.
+
+| Purchase | Silver | Effect |
+| --- | ---: | --- |
+| Long sweeps | 55 | 20% higher rowing speed |
+| Light canvas | 85 | 15% shorter acceleration time |
+| Crew pistols | 65 | Raises crew strength by 15% for boarding across all owned ships. |
+| Gilded cannon trim | 40 | Cosmetic only. All demo hulls include bow, side and deck cannons. |
+| Lateen coaster | 350 | 17 t hold, 1.3 m empty draft |
+| Three-masted trader | 600 | 65 t hold, 2.1 m empty draft |
+
+The starting brig carries 120 t. Outfits apply across owned ships. Switching back is free. The yard checks cargo mass before debiting and keeps the original hull if the local write fails. The future server must validate purchases, retain ownership and publish only visible cosmetics to nearby clients. Discard local progress when moving to online play.
+
+## Demo balance experiment
+
+At `32420ff`, the [price table](../shared/data/economy/lab-trade.json) and [unit masses](../shared/data/economy/commodities.json) permit the following circuit starting with 300 silver. This is arithmetic on the current definitions, separate from the [sailed oil and grain example](gameplay-demo.md#a-repeatable-trading-voyage).
+
+| Action | Unit price in silver | Purse after action | Cargo aboard |
+| --- | ---: | ---: | ---: |
+| Buy 214 baskets of fresh fish in Velastra | 1.40 | 0.40 | 5.35 t |
+| Sell in Torre Grigia | 2.20 | 471.20 | 0 |
+| Buy 392 sacks of salt in Torre Grigia | 1.20 | 0.80 | 19.60 t |
+| Sell in Velastra | 2.10 | 824.00 | 0 |
+
+That earns 524 silver without casting nets. The largest load uses only 16.3% of the brig’s 120 t hold. The same opportunity repeats indefinitely. Test whether cargo weight, fishing and other goods actually affect the first few decisions before adjusting the physics.
+
+1. Preserve a deterministic fixed-price scenario for regressions. Add a third settlement with distinct imports and exports. Compare wind, distance, travel time, cargo mass, profit per minute and hold utilisation on competing routes.
+2. Experiment with finite supply, bounded production and consumption, price impact and an occasional shortage. Use integer money, the local simulation clock and explicit data definitions. Test empty and full markets, repeated sales, time advancement and same-port reversals.
+3. Replace the [two-port comparison](../frontend/apps/ocean-lab/src/tradePresentation.ts) with named destinations and the age of each observed price. Show gross proceeds and net gain separately. A remote estimate can change before arrival.
+4. Track time to the first useful purchase, how often a player changes destination and whether fishing or a delivery helps after a loss. Check the effect of rewards and spending on the purse over repeated circuits.
+
+Carry useful scenarios and expected outcomes into PHP fixtures. M1 must independently calculate prices, check the authoritative berth, apply stock and ledger changes atomically and return the same receipt on retry. Server fishing stock, regeneration and spoilage retain their separate design review.

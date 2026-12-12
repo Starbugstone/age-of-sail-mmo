@@ -1,5 +1,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentSystem, QualityPreset, WorldSystem } from '@aos/contracts';
+import { terrainBands } from './distance';
+import { sceneryRange } from './sceneryRange';
 import { createHorizon } from './horizon';
 import { loadRegion } from './region';
 import { createScatter } from './scatter';
@@ -25,6 +27,9 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
   ]);
   const terrain = createTerrain(scene, field, base, props.shade);
   props.paintTalus(terrain.biome);
+  const range = sceneryRange(field.region);
+  range.attach(terrain.material, true);
+  for (const mat of props.materials) range.attach(mat);
   const light = createLandLight(scene, field, options.environment);
   const horizon = createHorizon(scene, field.region, terrain.pigment, options.environment);
   for (const material of [terrain.material, ...props.materials, ...harbours.materials]) light.attach(material);
@@ -36,7 +41,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
   setSurfaceQuality(options.quality);
   const batches = [...terrain.lods, ...props.batches.flat()];
   const { chunkSize: size } = field.region;
-  // A fixed neighbourhood sorted once, nearest first when a species reaches its instance cap.
+  // A fixed neighbourhood bounds selection work even on larger charts.
   const offsets: { x: number; z: number }[] = [];
   for (let z = -9; z <= 9; z++) for (let x = -9; x <= 9; x++) offsets.push({ x, z });
   offsets.sort((a, b) => a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z);
@@ -56,6 +61,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     },
     chart,
     shore: {
+      reflectionMeshes: [...terrain.lods.map((batch) => batch.mesh), ...harbours.reflections],
       elevationTexture: terrain.heights,
       bounds: field.bounds,
       nodeAligned: true,
@@ -64,6 +70,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
     terrainOccludes: (from, to) => field.occludes(from, to),
     spawn: field.region.spawn,
     update(ctx) {
+      range.update(ctx);
       horizon.update();
       harbours.update(ctx, quality, options.environment?.isDark ?? false);
       props.canopy.setSway(
@@ -103,9 +110,9 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       const margin = size * 0.71 + selectionStep * 1.5;
       const eyeWorldX = field.bounds.minX + (eyeX + 0.5) * selectionStep;
       const eyeWorldZ = field.bounds.minZ + (eyeZ + 0.5) * selectionStep;
-      const oliveView = {
-        x: camera.position.x,
-        z: camera.position.z,
+      const view = {
+        x: eyeWorldX,
+        z: eyeWorldZ,
         east,
         north,
         sinHalf,
@@ -117,6 +124,8 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       const focusX = (col + 0.5) * selectionStep + field.bounds.minX,
         focusZ = (row + 0.5) * selectionStep + field.bounds.minZ;
       const detail = quality === 'high' ? 1 : quality === 'medium' ? 0.79 : 0.56;
+      const bands = terrainBands(size, detail);
+      const guard = selectionStep * Math.SQRT1_2 + 1;
       for (let i = 0; i < batches.length; i++) batches[i]!.count = 0;
       for (let i = 0; i < offsets.length; i++) {
         const offset = offsets[i]!;
@@ -135,12 +144,14 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
         const dx = Math.max(0, west - focusX, focusX - (west + size));
         const dz = Math.max(0, south - focusZ, focusZ - (south + size));
         const d2 = dx * dx + dz * dz;
-        if (d2 > (8 * size) ** 2) continue;
-        const lod = d2 < (size * 1.65 * detail) ** 2 ? 0 : d2 < (size * 4 * detail) ** 2 ? 1 : 2;
-        terrain.lods[lod]!.add(west, 0, south);
-        if (d2 < (detail * 2050) ** 2) props.select(tile, focusX, focusZ, detail, lod, oliveView);
+        if (d2 > bands[2]!.limit2) continue;
+        const lod = d2 < bands[0]!.limit2 ? 0 : d2 < bands[1]!.limit2 ? 1 : 2;
+        const end = bands[lod]!.morphEnd;
+        terrain.lods[lod]!.add(west, 0, south, end);
+        const nearEye = Math.hypot(Math.max(0, Math.abs(rx) - size * 0.5), Math.max(0, Math.abs(rz) - size * 0.5));
+        if (nearEye < detail * 2050 + guard) props.select(tile, detail, lod, end, view, guard);
       }
-      terrain.shadeOlives(props.finishOlives());
+      terrain.shadeOlives(props.finish(guard));
       for (let i = 0; i < batches.length; i++) batches[i]!.apply();
     },
     setQuality(next) {

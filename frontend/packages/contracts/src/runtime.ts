@@ -2,7 +2,7 @@
  * Renderer-side contracts. Type-only Babylon imports; no runtime code.
  * Each package exports a factory that returns one of these systems; the app composes them.
  */
-import type { BaseTexture, Camera, Scene, TransformNode, Vector3 } from '@babylonjs/core';
+import type { AbstractMesh, BaseTexture, Camera, Scene, TransformNode, Vector3 } from '@babylonjs/core';
 import type {
   Bounds2,
   CrewInspection,
@@ -25,6 +25,8 @@ export interface FrameContext {
   readonly reducedMotion?: boolean;
   /** Render-frame delta, seconds, already clamped by the app (max 0.1 s). */
   readonly dtSec: number;
+  /** Continuous brightness of artificial lights in twilight and storm weather. */
+  readonly lampLevel?: number;
   readonly timeSec: number;
   readonly camera: Camera;
   /** World position the camera is following (the player ship). */
@@ -59,6 +61,8 @@ export interface EnvironmentSystem extends LabSystem {
  * Texture covers `bounds` in world x/z; red channel = elevation in metres (float texture).
  */
 export interface ShoreInfo {
+  /** Near coast batches eligible for the High water reflection pass. */
+  readonly reflectionMeshes?: readonly AbstractMesh[];
   /** Region terrain posts use SW–NE triangles. A cell-centred fallback raster uses bilinear filtering. */
   readonly nodeAligned?: boolean;
   /** CPU twin of the elevation texture at world coordinates. */
@@ -106,6 +110,7 @@ export interface BuoyancySolver {
 }
 
 export interface BuoyancyInput {
+  readonly yawRateRadS?: number;
   readonly squatM?: number;
   readonly grounded?: boolean;
   readonly pos: Vec2;

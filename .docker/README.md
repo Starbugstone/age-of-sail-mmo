@@ -1,14 +1,12 @@
 # Local Docker environment
 
-Docker Compose is for local development and tests only. Production is O2switch shared hosting: a compiled frontend plus the Symfony API on PHP and MariaDB. Node and Docker are never on the production path (see [architecture](../docs/architecture.md)).
+Use the standalone ocean lab for the [current gameplay demo](../docs/gameplay-demo.md). Docker Compose is for local development and tests. The online game will use a compiled frontend and Symfony API on O2switch shared hosting. See the [deployment plan](../docs/architecture.md).
 
 ## Quick start
 
 ```sh
 make init     # creates .docker/.env with your UID/GID and random local passwords
-make build    # builds the PHP image
-make install  # composer install + npm ci, once backend/ and frontend/ exist
-make up       # db + API + game shell
+make install  # installs frontend dependencies and skips Composer while backend/ is absent
 make lab      # ocean laboratory only, no backend (foreground; make lab-up for background)
 make e2e      # Playwright smoke test (starts the lab if needed); make journeys|captures|soak for the rest
 make check    # lint, format check, typecheck and unit tests (see docs/quality.md)
@@ -16,6 +14,8 @@ make help     # every target
 ```
 
 Without make: `docker compose -f .docker/compose.yaml --env-file .docker/.env <command>`.
+
+The [roadmap](../docs/roadmap.md) schedules the Symfony application and game shell for M0 after the single-player demo. Reserve `make build` (PHP image) and `make up` (database, API and game shell) for that stack. Their service definitions already exist.
 
 ## Services
 

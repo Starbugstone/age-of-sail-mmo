@@ -1,5 +1,15 @@
 # Live presence: towns, ocean and proximity chat
 
+## First two-browser trial
+
+This is M2 work after the single-player demo and backend foundations. The [local trading circuit](gameplay-demo.md#a-repeatable-trading-voyage) supplies a comparison for handling and timing. Current NPCs are local traffic. They provide no evidence about network latency.
+
+1. Open two independent guest sessions in one sea region. Start with one visible peer, shared weather and one port. Send heading or waypoint intents and compare the predicted, confirmed and remote tracks at the proposed 2–3 s cadence.
+2. Repeat a turn, an upwind tack, a loaded shoal approach and a weather change. Measure correction distance, heading jumps, input delay and missed contacts. Keep player ships non-blocking. Decide how to validate NPC contact against shared time before letting it change a player’s authoritative course.
+3. Plan before and after undocking. Delay a stale poll, reject an unsafe course, switch scenes, expire a lease and reconnect. Verify both views recover the same legal position without continuing offline.
+4. Trade against one shared stock row and verify an exact retry. Walk to the market and test chat on both sides of a proximity boundary. Confirm late arrivals cannot read earlier messages.
+5. Review handling against the local demo. Increase density only after correctness and the [approved hosting tests](architecture.md#capacity-and-monitoring) support it.
+
 ## Decision: time-based movement, not frame synchronisation
 
 Ship movement is slow and predictable. Use server-approved movement segments: start_position, start_at, destination/path, speed, end_at, revision, scene, and a presence lease. Clients render the segment every frame with a server-clock offset estimated from request timings. The server independently evaluates the same authoritative position at time t. A ship that crosses the sea in 30 seconds need not send thirty separate coordinates. Avoid trusting arbitrary client position/velocity/time. No player-vs-player collisions or damage in alpha.

@@ -38,6 +38,7 @@ export interface LabInspection {
   readonly ship: ShipVisualInspection & {
     readonly rowing: ShipRowing;
     readonly net: NetInspection;
+    readonly decorativeCannons: boolean;
     readonly anchorVisual: BowerState;
     readonly anchor: ShipAnchor['phase'] | null;
     readonly route: RouteSnapshot | null;

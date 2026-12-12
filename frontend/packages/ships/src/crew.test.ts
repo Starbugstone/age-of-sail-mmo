@@ -1,7 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { crewActivity, crewLod, haulingOrder, turnHelm, writeCrewPose } from './crew';
+import { deckBalance, boardingStation, crewActivity, crewLod, haulingOrder, turnHelm, writeCrewPose } from './crew';
 
 describe('the deck watch', () => {
+  it('balances towards the high rail and bow without overcorrecting in a storm', () => {
+    const b = deckBalance(0.14, 0.08, false);
+    expect(b.x).toBeLessThan(0);
+    expect(b.z).toBeGreaterThan(0);
+    const extreme = deckBalance(-0.46, 0.27, false);
+    expect(Math.hypot(extreme.x, extreme.z)).toBeCloseTo(0.17);
+    expect(Math.hypot(...Object.values(deckBalance(0.46, 0.27, true)))).toBe(0);
+  });
+  it('takes two lanes to the other deck and holds static poses under reduced motion', () => {
+    const station = { job: 'watch', x: 1, y: 3, z: -5, slopeX: 0, slopeZ: 0, yaw: 0 };
+    const landing = [
+      { x: 8, y: 2.55, z: -1.8 },
+      { x: 8, y: 2.55, z: 1.8 },
+    ];
+    const pose = (age: number, lane = 0, still = false) =>
+      boardingStation(station, { age, side: 1, beam: 8, defenders: false, landing }, lane, still);
+    expect(pose(0).x).toBe(station.x);
+    expect(pose(3.7).x).toBeGreaterThan(pose(3.7, 1).x);
+    expect(pose(3.7).y).toBeGreaterThan(3);
+    for (const axis of ['x', 'y', 'z'] as const) expect(pose(6)[axis]).toBeCloseTo(landing[0]![axis], 6);
+    expect(pose(3.2, 1, true)).toEqual(pose(7, 1, true));
+  });
+
   it('orders a haul for every change of sail and the start or reversal of an automatic tack', () => {
     expect(haulingOrder('furled', 'full', 0, 0)).toBe(true);
     expect(haulingOrder('full', 'reefed', 0, 0)).toBe(true);

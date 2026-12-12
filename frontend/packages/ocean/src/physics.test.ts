@@ -1,4 +1,5 @@
-import { SwellSpread, windElevation } from './waves';
+import { sprayStrength } from './wakeGeometry';
+import { SwellSpread, windElevation, swellElevation } from './waves';
 import { draftAtCargoMass } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
 import type { BuoyancyInput, ShipVisualSpec, Vec3, WaveSampler, WorldQuery } from '@aos/contracts';
@@ -28,6 +29,27 @@ const sample = (heightAt: (x: number, z: number, t: number) => number): WaveSamp
 });
 
 describe('waterplane support and displacement', () => {
+  it('heels out of a turn, with bounded load response and no roll from rudder alone', () => {
+    const solve = (speedMs: number, yawRateRadS: number, loadFraction = 0, grounded = false) => {
+      const solver = createBuoyancy(
+        spec,
+        sample(() => 0),
+        brig,
+      );
+      return solver.step(0, 0, { ...input, speedMs, yawRateRadS, loadFraction, grounded }).rollRad;
+    };
+    expect(solve(0, 1)).toBe(0);
+    expect(solve(4, 0.05, 1, true)).toBe(0);
+    expect(solve(4, 0.05)).toBeLessThan(0);
+    expect(solve(4, 0.05, 1)).toBeLessThan(solve(4, 0.05));
+    expect(solve(4, -0.05)).toBeCloseTo(-solve(4, 0.05), 12);
+    expect(solve(80, 1)).toBeCloseTo(-0.105);
+  });
+  it('throws more spray into an oncoming face and keeps the pool bounded', () => {
+    expect(sprayStrength(0, 1, 1)).toBe(0);
+    expect(sprayStrength(4, 0.6, 0.18)).toBeGreaterThan(sprayStrength(4, 0.6, -0.18));
+    expect(sprayStrength(10, 1, 1)).toBe(1);
+  });
   it('recovers all three plane coefficients with positive area shares summing to one', () => {
     for (const points of [tripod, stations]) {
       const { weights, rows } = waterplane(points, 30);
@@ -148,6 +170,31 @@ describe('waterplane support and displacement', () => {
 });
 
 describe('stationary finite-depth waves', () => {
+  it('shelters an enclosed bay continuously without damping open water or rotating phase', () => {
+    const bounds = { minX: -800, minZ: -800, maxX: 800, maxZ: 800 };
+    const depth = (x: number, z: number) => (Math.hypot(x, z) > 75 && Math.hypot(x, z) < 195 && z > -90 ? -10 : 80);
+    const atlas = new PhaseAtlas(bounds, depth, 129);
+    const phases = new Float64Array(12);
+    expect(atlas.sample(-600, 0, phases)).toBe(1);
+    const shelter = atlas.sample(0, 0, phases);
+    expect(shelter).toBeGreaterThan(0.29);
+    expect(shelter).toBeLessThan(0.58);
+    expect(atlas.sample(-0.00001, -75, phases)).toBeCloseTo(atlas.sample(0.00001, -75, phases), 5);
+    const waves = new MarineClimate({ seaState: 'rough', wind: { fromRad: 1, speedMs: 11 }, timeOfDayHours: 12 }).waves;
+    waves.depthAt = depth;
+    const rms = (x: number) => {
+      let sum = 0;
+      for (let i = 0; i < 240; i++) sum += waves.heightAt(x, 0, i / 4) ** 2;
+      return Math.sqrt(sum / 240);
+    };
+    waves.atlas = new PhaseAtlas(bounds, () => 80, 129);
+    const offshore = rms(-600),
+      exposed = rms(0);
+    waves.atlas = atlas;
+    expect(rms(-600)).toBeCloseTo(offshore, 6);
+    expect(rms(0)).toBeLessThan(0.72 * exposed);
+    expect(rms(0)).toBeGreaterThan(0.18 * exposed);
+  });
   it('solves dispersion and progressively shortens the wavelength while shoaling', () => {
     for (const deep of [0.06, 0.4, 1.35]) {
       let previous = 0;
@@ -299,7 +346,12 @@ describe('stationary finite-depth waves', () => {
             waves.k[j + 3]!;
           x += gain * waves.a[3 * i + 1]! * Math.cos(phase);
           z += gain * waves.a[3 * i + 2]! * Math.cos(phase);
-          y += gain * a * (i < 4 ? Math.sin(phase) : windElevation(Math.sin(phase), Math.cos(phase)));
+          y +=
+            gain *
+            a *
+            (i < 4
+              ? swellElevation(Math.sin(phase), a * Math.hypot(kx, kz))
+              : windElevation(Math.sin(phase), Math.cos(phase)));
         }
         expect(Math.abs(y)).toBeLessThanOrEqual(0.39 * depth);
         expect(waves.heightAt(x, z, t)).toBeCloseTo(y, 3);
