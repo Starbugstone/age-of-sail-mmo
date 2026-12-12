@@ -5,6 +5,7 @@ from zlib import crc32
 from mathutils import Vector
 from shipyard import uv
 from hull import skin, deck
+from beakhead import beakhead, spar_at
 
 
 def cloth(batch, bone, lod, length, head, foot, normal, camber, triangular=False):
@@ -64,6 +65,16 @@ def cloth(batch, bone, lod, length, head, foot, normal, camber, triangular=False
                 True,
             )
     batch.bone = None
+    return rows
+
+
+def mast_axis(z, peak, y):
+    """Point on the correct section of the raked mast, including the topmast lap."""
+    h = deck(z / 15)
+    top = 0.68 * peak
+    if y < top + 0.35:
+        return z - 0.26 * (y - h) / (top + 0.65 - h)
+    return z - 0.39 - 0.26 * (y - top + 0.9) / (peak + 1.55 - top)
 
 
 def mast(rigid, z, peak, lod):
@@ -80,36 +91,45 @@ def mast(rigid, z, peak, lod):
         (top + 0.35, 0.28),
         (peak - 0.24, 0.13),
     ):
-        zz = z - 0.26 * (y - h) / (top - h)
+        if lod == 2:
+            continue
+        zz = mast_axis(z, peak, y)
         rigid.rod((0, y, zz), (0, y + 0.15, zz), r, "pitch", sides=sides)
     rigid.box((0, top, z - 0.30), (1.72, 0.23, 1.04), "pitch")
     for s in (-1, 1):
-        # Four lower shrouds on each channel, converging above the masthead.
+        # Lower shrouds converge at the trestletree.
         feet = []
         for j in range((5, 4, 2)[lod]):
             f = j / ((5, 4, 2)[lod] - 1)
             zz = z + 0.45 - 3.1 * f
-            x = skin(zz / 15, 0.84, s)[0] + s * 0.15
-            y = skin(zz / 15, 0.84, s)[1]
-            rigid.rod((x, y, zz), (x + s * 0.22, y + 0.53, zz), 0.083, "pitch", sides=5)
-            foot = Vector((x + s * 0.22, y + 0.60, zz))
+            x, y, zz = skin(zz / 15, 0.84, s)
+            foot = Vector((x + s * 0.37, y + 0.60, zz))
+            rigid.rod((x, y, zz), foot, 0.085, "pitch", sides=4, caps=False)
             head = Vector((s * 0.44, top + 0.02, z - 0.30))
             feet.append(foot)
-            if lod == 0:
-                rigid.rod(foot, foot + Vector((0, 0.27, 0)), 0.128, "pitch", tip=0.095)
-            rigid.rod(foot, head, (0.048, 0.053, 0.065)[lod], "pitch", sides=4)
-        head = Vector((s * 0.44, top + 0.02, z - 0.30))
+            if lod < 2:
+                # Readable blocks at the feet of the tarred shrouds.
+                deadeye = Vector((s * 0.094, 0, 0))
+                rigid.rod(foot - deadeye, foot + deadeye, 0.162, "oak", sides=7 if lod == 0 else 4)
+                if lod == 0:
+                    rigid.rod(foot + deadeye, foot + deadeye * 1.22, 0.088, "pitch", sides=6)
+                    upper = foot.lerp(head, 0.042)
+                    rigid.rod(upper - deadeye, upper + deadeye, 0.14, "oak", sides=6)
+                    for sign in (-1, 1):
+                        d = Vector((0, 0, sign * 0.095))
+                        rigid.rod(foot + d, upper + d, 0.022, "cord", sides=3, caps=False)
+            rigid.rod(foot, head, (0.048, 0.053, 0.065)[lod], "pitch", sides=4, caps=False)
         if lod < 2:
             for j in range(1, (24, 12)[lod]):
                 t = j / (24 if lod == 0 else 13)
-                rigid.rod(feet[0].lerp(head, t), feet[-1].lerp(head, t), (0.019, 0.026)[lod], "cord", sides=3)
+                rigid.rod(feet[0].lerp(head, t), feet[-1].lerp(head, t), (0.019, 0.026)[lod], "cord", sides=3, caps=False)
         rigid.rod(
-            (s * 0.72, top + 0.18, z - 0.34), (s * 0.10, peak - 0.39, z - 0.62), 0.040, "pitch", sides=4
+            (s * 0.72, top + 0.05, z - 0.34), (0, peak - 0.39, z - 0.62), 0.040, "pitch", sides=4, caps=False
         )
         back = z - 5.0
         rigid.rod(
-            (skin(back / 15, 0.88, s)[0], skin(back / 15, 0.88, s)[1], back),
-            (s * 0.13, peak - 0.70, z - 0.64),
+            skin(back / 15, 0.88, s),
+            (0, peak - 0.70, z - 0.64),
             0.043,
             "pitch",
             sides=4,
@@ -118,18 +138,33 @@ def mast(rigid, z, peak, lod):
 
 def running_line(rig, moving_end, fixed_end, joint, radius):
     start = len(rig.vertices)
-    rig.rod(moving_end, fixed_end, radius, "cord", sides=4)
+    rig.rod(moving_end, fixed_end, radius, "cord", sides=4, caps=False)
     moving_ring = range(start, start + 4)
     rig.weights.setdefault(joint, []).extend(moving_ring)
     rig.weights.setdefault("Belay", []).extend(range(start + 4, start + 8))
     return moving_ring
 
 
-def square(rig, bones, name, z, y, span, drop, lod):
+def sheet(rig, corner, belay, joint):
+    # Move the sheet's end ring with the actual cloth corner on *every*
+    # blend shape. This also keeps angled jibs sheeted when backwinded.
+    x, neg_z, height = rig.vertices[corner]
+    ring = running_line(rig, (x, height, -neg_z), belay, joint, 0.036)
+    for name, targets in rig.targets.items():
+        if corner not in targets:
+            continue
+        offset = Vector(targets[corner]) - Vector(rig.vertices[corner])
+        for i in ring:
+            targets[i] = tuple(Vector(rig.vertices[i]) + offset)
+
+
+def square(rig, bones, name, mast_z, peak, y, span, drop, lod):
     # Each sail and its own yard share a joint at the mast parrel.
-    pivot = (0, y, z - 0.32)
+    pivot = (0, y, mast_axis(mast_z, peak, y))
+    z = pivot[2] + 0.27
     bones[name] = (pivot, (0, 1, 0))
     rig.bone = name
+    rig.rod(pivot, (0, y, z), 0.16, "cord", sides=5, caps=False)
     for side in (-1, 1):
         rig.rod(
             (0, y, z),
@@ -139,14 +174,15 @@ def square(rig, bones, name, z, y, span, drop, lod):
             tip=0.065,
             sides=8 - lod,
         )
-        rig.rod((side * span * 0.48, y + 0.08, z), (side * span * 0.50, y + 0.08, z), 0.095, "cord", sides=6)
-        rig.rod(
-            (0, y + min(drop * 0.49, 2.1), z - 0.31),
-            (side * span * 0.49, y + 0.09, z),
-            0.037,
-            "cord",
-            sides=4,
-        )
+        if lod != 2:
+            rig.rod((side * span * 0.48, y + 0.08, z), (side * span * 0.50, y + 0.08, z),
+                    0.095, "cord", sides=6, caps=False)
+        # The lift turns with the yard at one end only. Its peak stays
+        # on the mast, even where the upper yard crosses the topmast lap.
+        lift = min(y + min(drop * 0.49, 2.1), peak + 0.42)
+        rig.bone = None
+        running_line(rig, (side * span * 0.49, y + 0.08, z), (0, lift, mast_axis(mast_z, peak, lift)), name, 0.037)
+        rig.bone = name
         if lod == 0:
             for i in range(1, 6):
                 x = side * span * i / 12
@@ -162,20 +198,12 @@ def square(rig, bones, name, z, y, span, drop, lod):
             z + 0.15 + 0.50 * sin(pi * u),
         )
 
-    cloth(rig, name, lod, drop, head, foot, Vector((0, 0, 1)), span * 0.13)
+    rows = cloth(rig, name, lod, drop, head, foot, Vector((0, 0, 1)), span * 0.13)
     if lod < 2:
         bones["Belay"] = ((0, 0, 0), (0, 1, 0))
-        for u, side in ((0, -1), (1, 1)):
-            for sail_end, anchor, gathers in (
-                (foot(u), (side * 3.1, 3.8, z - 3.1), True),
-                (head(u), (side * 2.9, 4.0, max(-13, z - 8.5)), False),
-            ):
-                ring = running_line(rig, sail_end, anchor, name, 0.033)
-                if gathers:
-                    offset = Vector(head(u)) - Vector(foot(u))
-                    for i in ring:
-                        x, neg_z, height = rig.vertices[i]
-                        rig.target(i, "Gather", Vector((x, height, -neg_z)) + 0.96 * offset)
+        for i, side in ((0, -1), (-1, 1)):
+            sheet(rig, rows[-1][i], skin((mast_z - 3.1) / 15, 1, side), name)
+            sheet(rig, rows[0][i], skin(max(-13, mast_z - 8.5) / 15, 1, side), name)
 
 
 def fore_aft(rig, bones, name, pivot, throat, peak, clew, lod, gaff=False):
@@ -198,7 +226,11 @@ def fore_aft(rig, bones, name, pivot, throat, peak, clew, lod, gaff=False):
             return Vector((0, c.y + 0.35 * sin(pi * u), a.z + (c.z - a.z) * u))
         return c + 0.012 * (u - 0.5) * (b - a)
 
-    cloth(rig, name, lod, (b - a).length, head, foot, Vector((1, 0, 0)), 1.0, not gaff)
+    rows = cloth(rig, name, lod, (b - a).length, head, foot, Vector((1, 0, 0)), 1.0, not gaff)
+    if not gaff and lod < 2:
+        bones["Belay"] = ((0, 0, 0), (0, 1, 0))
+        for side in (-1, 1):
+            sheet(rig, rows[-1][len(rows[-1]) // 2], skin((c.z - 2.45) / 15, 1, side), name)
 
 
 def flag(rig, bones, p, lod, joint="Flag", size=1):
@@ -270,37 +302,38 @@ def rigging(h, r, bones, kind, lod):
     for name, z, peak in masts:
         mast(h, z, peak, lod)
         if name == "Lateen":
-            fore_aft(r, bones, "LateenYard", (0, 15, z), (0, 7.7, 11.8), (0, 23.1, -7), (0, 5.25, -11.2), lod)
+            pivot = (0, 16.3, mast_axis(z, peak, 16.3))
+            fore_aft(r, bones, "LateenYard", pivot, (0, 7.7, 11.8), (0, 23.1, -7), (0, 5.25, -11.2), lod)
             r.bone = "LateenYard"
             r.rod((0, 7.55, 12.0), (0, 23.4, -7.3), 0.15, "deck", tip=0.09)
         elif name != "Mizzen":
             span = 12.8 if name == "Main" else 11.6
-            square(r, bones, name + "Course", z + 0.09, peak * 0.655, span, peak * 0.36, lod)
-            square(r, bones, name + "Topsail", z - 0.17, peak * 0.895, span * 0.71, peak * 0.215, lod)
-            square(r, bones, name + "Topgallant", z - 0.37, peak * 0.986, span * 0.48, peak * 0.092, lod)
+            square(r, bones, name + "Course", z, peak, peak * 0.655, span, peak * 0.36, lod)
+            square(r, bones, name + "Topsail", z, peak, peak * 0.895, span * 0.71, peak * 0.215, lod)
+            square(r, bones, name + "Topgallant", z, peak, peak * 0.986, span * 0.48, peak * 0.092, lod)
     fore = masts[0]
-    h.rod((0, 3.35, 11.75), (0, 6.35, 20.6), 0.245, "deck", tip=0.092, sides=9 - lod)
-    h.rod((0, 0.35, 14.18), (0, 6.25, 20.28), 0.073, "pitch", sides=5)
-    for s in (-1, 1):
-        h.rod((s * 2.35, 3.27, 11.65), (0, 5.73, 18.85), 0.054, "pitch", sides=4)
+    beakhead(h, lod, kind)
     z, peak = fore[1], fore[2]
-    for j, (end, f, offset) in enumerate(
-        ((17.8, 0.72, 0.0), (20.12, 0.93, 1.65)) if len(masts) > 1 else ((18.3, 0.77, 0),)
-    ):
+    # Cut a slot between overlapping staysails so they do not intersect at rest.
+    jibs = ((17.8, 0.62, 6.0, z + 0.06), (20.12, 0.94, 10.36, z + 4.76))
+    if len(masts) == 1:
+        jibs = ((18.30, 0.95, 8.25, 12.35),)
+    for j, (end, f, y, clew) in enumerate(jibs):
         # Jibs gather to the sloping stay. The tack remains attached at the bowsprit.
-        p = (0, 5.58 + 0.28 * j, end)
+        p = spar_at(end)
         fore_aft(
             r,
             bones,
             "Jib" + str(j),
             p,
             p,
-            (0, peak * f, z + 0.30),
-            (0, 6.0 + 1.25 * j, z + 0.06 + offset),
+            (0, peak * f, mast_axis(z, peak, peak * f)),
+            (0, y, clew),
             lod,
         )
     for a, b in zip(masts, masts[1:]):
-        h.rod((0, a[2] * 0.63, a[1]), (0, b[2] - 0.85, b[1] - 0.65), 0.061, "pitch", sides=5)
+        y = a[2] * 0.63
+        h.rod((0, y, mast_axis(a[1], a[2], y)), (0, b[2] - 0.85, b[1] - 0.65), 0.061, "pitch", sides=5)
     aft = masts[-1]
     if len(masts) > 1:
         z, peak = aft[1], aft[2]
@@ -309,14 +342,14 @@ def rigging(h, r, bones, kind, lod):
             r,
             bones,
             "Driver",
-            (0, 6.5, z),
-            (0, 0.445 * peak, z - 0.35),
+            (0, 6.5, mast_axis(z, peak, 6.5)),
+            (0, 0.445 * peak, mast_axis(z, peak, 0.445 * peak)),
             (0, 0.62 * peak, end + 0.9),
             (0, 6.25, end),
             lod,
             True,
         )
-        running_line(r, (0, peak * 0.62, end + 0.9), (0, peak * 0.77, z - 0.4), "Driver", 0.052)
+        running_line(r, (0, peak * 0.62, end + 0.9), (0, peak * 0.77, mast_axis(z, peak, peak * 0.77)), "Driver", 0.052)
     flag_at = (0, aft[2] + 0.55, aft[1] - 0.65)
     flag(r, bones, flag_at, lod)
     anchors = {"flagTop": flag_at}

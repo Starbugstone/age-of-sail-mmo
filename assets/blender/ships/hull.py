@@ -73,10 +73,10 @@ def trim(batch, s_values, t, height, proud, region):
                 return (x + side * offset, y + h, z)
 
             batch.quad(
-                [edge(a, 0, proud), edge(b, 0, proud), edge(b, height, proud), edge(a, height, proud)], region
+                [edge(a, 0, proud), edge(b, 0, proud), edge(b, height, proud), edge(a, height, proud)][::-side], region
             )
             batch.quad(
-                [edge(a, height, 0), edge(a, height, proud), edge(b, height, proud), edge(b, height, 0)],
+                [edge(a, height, 0), edge(a, height, proud), edge(b, height, proud), edge(b, height, 0)][::-side],
                 region,
             )
 
@@ -96,22 +96,21 @@ def distance_hull(h, glass):
     for a, b in zip(stations, stations[1:]):
         for (lo, _), (hi, region) in zip(bands, bands[1:]):
             for side in (-1, 1):
-                h.quad([skin(a, lo, side), skin(b, lo, side), skin(b, hi, side), skin(a, hi, side)], region)
+                h.quad([skin(a, lo, side), skin(b, lo, side), skin(b, hi, side), skin(a, hi, side)][::-side], region)
         h.quad([skin(a, 1, -1), skin(b, 1, -1), skin(b, 1, 1), skin(a, 1, 1)], "deck")
     for s in (-1, 1):
         for (lo, _), (hi, region) in zip(bands, bands[1:]):
-            h.quad([skin(s, lo, -1), skin(s, lo, 1), skin(s, hi, 1), skin(s, hi, -1)], region)
+            h.quad([skin(s, lo, -1), skin(s, lo, 1), skin(s, hi, 1), skin(s, hi, -1)][::s], region)
     for x in (-1.84, 0, 1.84):
         corners = [
             transom(x + dx, y) + Vector((0, 0, -0.17))
             for dx, y in ((-0.69, 3.14), (0.69, 3.14), (0.69, 4.30), (-0.69, 4.30))
         ]
-        glass.quad(corners, "gilt")
+        glass.quad(corners[::-1], "gilt")
     for y in (3.0, 4.5):
         h.rod(transom(-2.87, y), transom(2.87, y), 0.11, "gilt", sides=4)
     for x in (-1.0, 1.0):
         h.box((x, 4.48, -11.4), (1.6, 1.03, 1.8), "bale")
-    h.rod((0, -2.5, 12.25), (0, 4.16, 15.10), 0.21, "oak", tip=0.15, sides=4)
 
 
 def hull(h, glass, lod, kind):
@@ -124,6 +123,7 @@ def hull(h, glass, lod, kind):
     if lod == 2:
         distance_hull(h, glass)
         for x, y, z in lamps.values():
+            h.rod((x, sheer(-1) - 0.1, z), (x, y - 0.22, z), 0.11, "pitch", sides=4)
             glass.rod((x, y - 0.25, z), (x, y + 0.24, z), 0.23, "gilt", sides=4)
         return lamps
     rng = Random(620)
@@ -157,7 +157,7 @@ def hull(h, glass, lod, kind):
         for k in range(rows):
             t0, t1 = k / rows, (k + 1) / rows
             h.quad(
-                [skin(s, t0, -1), skin(s, t0, 1), skin(s, t1, 1), skin(s, t1, -1)],
+                [skin(s, t0, -1), skin(s, t0, 1), skin(s, t1, 1), skin(s, t1, -1)][::s],
                 "oak" if t0 > 0.3 else "pitch",
             )
     for s0, s1 in zip(ss, ss[1:]):
@@ -204,24 +204,11 @@ def hull(h, glass, lod, kind):
     if lod == 0:
         deck_fittings(h)
     stern(h, glass, lod, coaster)
-    # Rudder, sternpost and stem run down through the design waterline.
+    # Rudder and sternpost run down through the design waterline.
     h.rod((0, -2.45, -12.1), (0, 4.0, -14.77), 0.26, "pitch", tip=0.20)
     h.quad(
         [(-0.18, -2.33, -12.25), (-0.18, -2.28, -14.2), (-0.18, 2.73, -15.24), (-0.18, 2.75, -14.38)], "oak"
     )
-    h.rod((0, -2.45, 12.25), (0, 4.16, 15.10), 0.22, "oak", tip=0.16)
-    for side in (-1, 1):
-        for g in (0, 0.5):
-            h.chain(
-                [
-                    (skin(s, 0.77, side)[0], skin(s, 0.77, side)[1] + g, skin(s, 0.77, side)[2])
-                    for s in (0.77, 0.83, 0.89)
-                ]
-                + [(side * 0.60, 3.45 + g, 15.60), (side * 0.24, 4.1 + g, 16.9)],
-                0.083,
-                "gilt",
-            )
-
     # The companionway and square grated hatches cast a compact shadow on deck.
     for z in (-3.15, 3.1):
         y = deck(z / 15) + 0.15
@@ -251,7 +238,7 @@ def stern(h, glass, lod, coaster):
     # Teal carved stern board, three glazed bays, panelled lower apron.
     def panel(x0, x1, y0, y1, mat, offset=0, batch=None):
         pts = [transom(x, y) + Vector((0, 0, -offset)) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
-        (batch or h).quad(pts, mat)
+        (batch or h).quad(pts[::-1], mat)
 
     panel(-3.04, 3.04, 2.83, 5.00, "umber" if coaster else "blue", 0.06)
     for y, r, mat in (
@@ -336,7 +323,7 @@ def stern(h, glass, lod, coaster):
     for x in (-2.70, 2.70):
         z = -14.9
         y = sheer(-1) + 1.08
-        h.rod((x, y - 0.97, z), (x, y - 0.33, z), 0.092, "pitch", tip=0.07)
+        h.rod((x, y - 1.18, z), (x, y - 0.33, z), 0.092, "pitch", tip=0.07)
         h.rod((x, y - 0.38, z), (x, y - 0.25, z), 0.18, "gilt", tip=0.29, sides=6)
         glass.rod((x, y - 0.25, z), (x, y + 0.24, z), 0.22, "gilt", tip=0.26, sides=6)
         for j in range(6):

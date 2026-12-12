@@ -89,15 +89,17 @@ def paint(directory):
                 value += np.exp(-2 * ring**2) * (14 * np.sin(23 * ring) - 13)
             for n in range(4):
                 joint = abs(u - (0.095 + 0.25 * n + 0.012 * rng.random()))
-                value -= 32 * np.exp(-((joint / 0.0018) ** 2))
+                value -= 39 * np.exp(-((joint / 0.0026) ** 2))
                 for vy in (0.23, 0.78):
                     peg = ((joint - 0.006) / 0.0025) ** 2 + ((v - vy) / 0.035) ** 2
-                    value -= 32 * np.exp(-peg)
-            value += 16 * np.exp(-(((v - 0.055) / 0.037) ** 2))
+                    value -= 45 * np.exp(-peg)
+            # Caulk and a rubbed lip still read across filtered plank seams.
+            value -= 32 * np.exp(-((v - 0.96) / 0.061) ** 2)
+            value += 22 * np.exp(-(((v - 0.065) / 0.047) ** 2))
             occlusion -= 0.26 * np.exp(-np.minimum(v, 1 - v) * 42)
             if name == "blue":
                 wear = np.clip((stroke + 0.55 * cloud - 0.46) * 2.8, 0, 1)
-                base += wear[:, :, None] * np.array([69, 24, -15])
+                base += wear[:, :, None] * np.array([37, 15, -9])
             rough = 0.46 if name == "gilt" else 0.70
             metal = 0.43 if name == "gilt" else 0
         elif name == "iron":

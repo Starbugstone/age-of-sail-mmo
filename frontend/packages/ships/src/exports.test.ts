@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { IGLTF } from '@babylonjs/loaders/glTF/2.0/glTFLoaderInterfaces';
+import type { IGLTF, IMeshPrimitive } from '@babylonjs/loaders/glTF/2.0/glTFLoaderInterfaces';
 import { describe, expect, it } from 'vitest';
 import { linenEndV } from './canvasMaterial';
 import { atHandspike } from './crew';
@@ -74,25 +74,70 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
     }
   });
 
-  it('plants both shoes on exported deck triangles and keeps the watch clear of furniture and mast partners', () => {
+  function trianglePoints(primitive: IMeshPrimitive) {
     const binary = 28 + file.readUInt32LE(12);
+    const positions = document.accessors![primitive.attributes.POSITION!]!;
+    const indices = document.accessors![primitive.indices!]!;
+    const view = document.bufferViews![positions.bufferView!]!;
+    const start = binary + (view.byteOffset ?? 0) + (positions.byteOffset ?? 0);
+    const points = Array.from({ length: positions.count }, (_, i) => {
+      const pos = start + i * (view.byteStride ?? 12);
+      return { x: file.readFloatLE(pos), y: file.readFloatLE(pos + 4), z: file.readFloatLE(pos + 8) };
+    });
+    const offset = binary + (document.bufferViews![indices.bufferView!]!.byteOffset ?? 0) + (indices.byteOffset ?? 0);
+    const bytes = Number(indices.componentType) === 5125 ? 4 : 2;
+    return Array.from({ length: indices.count }, (_, i) => points[file.readUIntLE(offset + i * bytes, bytes)]!);
+  }
+
+  it('seats the bobstay, both headrails and the jib tacks at every detail level', () => {
+    // Undo the shipyard scale. All three builds share the same 30 m loft.
+    const vertical = spec.id === 'hero-merchant' ? 1 : spec.id === 'lateen-coaster' ? 0.6 : 0.9;
+    const onSprit = (z: number) => 3.35 + (3 * (z - 11.75)) / (20.6 - 11.75);
+    const onStem = (y: number) => 12.25 + (2.85 * (y + 2.45)) / (4.16 + 2.45);
+    for (const mesh of document.meshes!.filter((m) => /^LOD[012]_Hull$/.test(m.name!))) {
+      const points = trianglePoints(mesh.primitives[0]!).map(({ x, y, z }) => ({
+        x: (x * 8) / spec.beamM,
+        y: y / vertical,
+        z: (z * 30) / spec.lengthM,
+      }));
+      // Find the actual triangles spanning the long diagonal. Both rings of
+      // the stay must fit within the timbers, including on the distant mesh.
+      let spans = 0;
+      for (let i = 0; i < points.length; i += 3) {
+        const a = points[i]!,
+          b = points[i + 1]!,
+          c = points[i + 2]!;
+        if (Math.max(a.z, b.z, c.z) < 19.8 || Math.min(a.y, b.y, c.y) > 1) continue;
+        spans++;
+        for (const p of [a, b, c]) {
+          if (p.y < 1) expect(Math.hypot(p.x, p.z - onStem(p.y)), mesh.name).toBeLessThan(0.18);
+          else expect(Math.hypot(p.x, p.y - onSprit(p.z)), mesh.name).toBeLessThan(0.098);
+        }
+      }
+      expect(spans, mesh.name).toBeGreaterThanOrEqual(8);
+      // The solid cheek extends past both rails and reaches the underside of
+      // the sprit. Do not lose the support or either rail at a LOD switch.
+      for (const side of [-1, 1]) {
+        const near = (x: number, y: number, z: number, radius: number) =>
+          points.some((p) => Math.hypot(p.x - side * x, p.y - y, p.z - z) < radius);
+        expect(near(0.204, 3.74, 16.95, 0.01), mesh.name).toBe(true);
+        expect(near(0.204, onSprit(16.95), 16.95, 0.01), mesh.name).toBe(true);
+        for (const y of [3.93, 4.54]) expect(near(0.19, y, 16.84, 0.11), mesh.name).toBe(true);
+      }
+    }
+    const jibs = document.nodes!.filter((n) => n.name?.startsWith('Jib'));
+    expect(jibs).toHaveLength(spec.id === 'lateen-coaster' ? 1 : 2);
+    for (const node of jibs) {
+      const tack = node.translation!;
+      expect(tack[1]! / vertical).toBeCloseTo(onSprit((tack[2]! * 30) / spec.lengthM), 4);
+    }
+  });
+
+  it('plants both shoes on exported deck triangles and keeps the watch clear of furniture and mast partners', () => {
     const mastZ = spec.id === 'hero-merchant' ? [7, -4.9] : spec.id === 'lateen-coaster' ? [1.8] : [8.4, -0.85, -9.2];
     for (const mesh of document.meshes!.filter((m) => /^LOD[01]_Hull$/.test(m.name!))) {
       const primitive = mesh.primitives[0]!;
-      const positions = document.accessors![primitive.attributes.POSITION!]!;
-      const indices = document.accessors![primitive.indices!]!;
-      const view = document.bufferViews![positions.bufferView!]!;
-      const start = binary + (view.byteOffset ?? 0) + (positions.byteOffset ?? 0);
-      const points = Array.from({ length: positions.count }, (_, i) => {
-        const pos = start + i * (view.byteStride ?? 12);
-        return { x: file.readFloatLE(pos), y: file.readFloatLE(pos + 4), z: file.readFloatLE(pos + 8) };
-      });
-      const offset = binary + (document.bufferViews![indices.bufferView!]!.byteOffset ?? 0) + (indices.byteOffset ?? 0);
-      const bytes = Number(indices.componentType) === 5125 ? 4 : 2;
-      const faces = Array.from(
-        { length: indices.count },
-        (_, i) => points[file.readUIntLE(offset + i * bytes, bytes)]!,
-      );
+      const faces = trianglePoints(primitive);
       for (const at of spec.crewStations) {
         const path =
           at.job === 'capstan'

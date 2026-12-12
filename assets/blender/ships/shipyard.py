@@ -46,7 +46,7 @@ class Batch:
             [self.vertex(p) for p in pts], [uv(region, u, v) for u, v in ((a, b), (c, b), (c, d), (a, d))]
         )
 
-    def rod(self, a, b, r, region, tip=None, sides=6):
+    def rod(self, a, b, r, region, tip=None, sides=6, caps=True):
         a, b = Vector(a), Vector(b)
         axis = (b - a).normalized()
         if axis.length < 0.1:
@@ -71,6 +71,8 @@ class Batch:
                 ],
                 sides >= 6,
             )
+        if not caps:
+            return
         for ring in (rings[0][::-1], rings[1]):
             self.face(
                 ring,
@@ -88,8 +90,31 @@ class Batch:
             self.quad([pts[i] for i in idx], region)
 
     def chain(self, points, radius, region, sides=5):
-        for a, b in zip(points, points[1:]):
-            self.rod(a, b, radius, region, sides=sides)
+        # Sweep a single section through bends. No hidden discs or cracks
+        # between adjacent lengths of the same moulding.
+        points = list(map(Vector, points))
+        directions = [(b - a).normalized() for a, b in zip(points, points[1:])]
+        axis = directions[0]
+        side = axis.orthogonal().normalized()
+        rings = []
+        for i, p in enumerate(points):
+            tangent = (directions[max(0, i - 1)] + directions[min(i, len(directions) - 1)]).normalized()
+            side = axis.rotation_difference(tangent) @ side
+            axis = tangent
+            across = axis.cross(side)
+            rings.append([
+                self.vertex(p + radius * (side * cos(tau * j / sides) + across * sin(tau * j / sides)))
+                for j in range(sides)
+            ])
+        for a, b in zip(rings, rings[1:]):
+            for j in range(sides):
+                k = (j + 1) % sides
+                self.face([a[j], a[k], b[k], b[j]], [
+                    uv(region, u, v / sides) for u, v in ((0, j), (0, j + 1), (1, j + 1), (1, j))
+                ], True)
+        for ring in (rings[0][::-1], rings[-1]):
+            self.face(ring, [uv(region, 0.5 + 0.48 * cos(tau * j / sides), 0.5 + 0.48 * sin(tau * j / sides))
+                             for j in range(sides)])
 
     def object(self, name, mat, scale=(1, 1, 1)):
         mesh = bpy.data.meshes.new(name)
