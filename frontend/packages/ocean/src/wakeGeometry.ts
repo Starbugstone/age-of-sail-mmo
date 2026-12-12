@@ -17,6 +17,11 @@ export const bowToTrail = waterline.bow - waterline.trailStation;
 export const lanternRangeSquared = 1000;
 export const wakeTexelM = 1440 / 384;
 
+export function wakeStrength(speedMs: number) {
+  const u = Math.min(1, Math.max(0, (speedMs - 0.12) / 5));
+  return u * u * (3 - 2 * u);
+}
+
 // At a fixed phase, increasing time moves the crest towards decreasing depth.
 export const surfRadiansPerMetre = 3.2;
 export const surfRadiansPerSecond = 1.45;

@@ -2,8 +2,8 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
-import type { QualityPreset, WakeSource } from '@aos/contracts';
-import { bowToTrail, kelvinSpread, lanternRangeSquared, wakeTexelM, waterline } from './wakeGeometry';
+import { GRAVITY, type QualityPreset, type WakeSource } from '@aos/contracts';
+import { bowToTrail, kelvinSpread, lanternRangeSquared, wakeStrength, wakeTexelM, waterline } from './wakeGeometry';
 import voyage from '@shared/data/sailing/voyage.json';
 
 const INTERVAL = 0.32 / voyage.groundScale,
@@ -224,10 +224,9 @@ export class WakeField {
       this.poses[i * 4 + 1] = p.z;
       this.poses[i * 4 + 2] = sin;
       this.poses[i * 4 + 3] = cos;
-      const speed = Math.min(1, Math.max(0, (tr.source.speedMs() - 0.15) / 5.85));
       this.sizes[i * 4] = tr.source.lengthM;
       this.sizes[i * 4 + 1] = tr.source.beamM;
-      this.sizes[i * 4 + 2] = speed * speed * (3 - 2 * speed);
+      this.sizes[i * 4 + 2] = wakeStrength(tr.source.speedMs());
       this.sizes[i * 4 + 3] = 1 / Math.max(0.1, tr.source.lengthM);
     }
     for (let i = 0; i < this.lampCount; i++) {
@@ -263,6 +262,7 @@ export class WakeField {
     this.pixels.fill(0);
     for (const [index, tr] of this.tracks.entries()) {
       const beam = tr.source.beamM;
+      const beamScale = Math.min(1, Math.sqrt(beam / 8));
       for (let i = 0; i < COUNT; i++) {
         const age = t - tr.birth[i]!;
         if (age < 0 || age > BUBBLE_LIFETIME) continue;
@@ -281,51 +281,44 @@ export class WakeField {
         // Once the surface froth has gone, adjacent records lie inside the same diffuse bubble plume.
         if (!foam && densePair) continue;
         const bubbles = (1 - age / BUBBLE_LIFETIME) ** 1.3;
-        const power = Math.min(1, Math.sqrt(v / 6));
+        const power = wakeStrength(v) * beamScale;
         const elapsed = age * voyage.groundScale;
         const distance = v * elapsed;
         const rightX = Math.cos(h),
           rightZ = -Math.sin(h);
         // Stern water entrains separate port and starboard vortices. Age expands
         // their bubble plumes; the stronger white water dies much sooner.
-        const width = Math.max(3, beam * (0.34 + 0.021 * elapsed));
+        const width = Math.max(wakeTexelM, beam * 0.4 + 0.035 * distance * beamScale);
         const eddy = Math.sin(tr.birth[i]! * 1.77 + elapsed * 0.12);
-        const offset = beam * 0.15 * eddy;
+        const offset = beam * 0.09 * eddy;
         this.stamp(
           x + rightX * offset,
           z + rightZ * offset,
           width * 1.45,
-          power * foam * foam * (0.32 + 0.12 * eddy),
+          power * foam ** 3 * (0.86 + 0.14 * eddy),
           power * bubbles * 0.9,
         );
         // The wider pressure stamps overlap. Keep alternating records, the head and
         // isolated samples (a gap, teleport or tight turn can separate their centres).
-        const pressure = foam > 0 && this.quality !== 'low' && !densePair;
+        const pressure = foam > 0 && !densePair && this.quality !== 'low';
+        const spread = waterline.bowOffsetBeam * beam + kelvinSpread * (bowToTrail * tr.source.lengthM + distance);
+        const phase = distance / Math.max(2.5, (v * v) / GRAVITY);
         for (let side = -1; side <= 1; side += 2) {
           const swirl = side * eddy;
-          const rail = offset + side * beam * (0.27 + 0.013 * elapsed + 0.12 * swirl);
+          const rail = offset + side * (beam * (0.31 + 0.06 * swirl) + distance * 0.041 * beamScale);
           this.stamp(
             x + rightX * rail,
             z + rightZ * rail,
-            width * 0.84,
-            power * foam * (0.78 + 0.2 * swirl),
+            width * 0.94,
+            power * foam * foam * (0.96 + 0.17 * swirl),
             power * bubbles * 0.44,
           );
           if (!pressure) continue;
-          // The bow train already spans the hull's length when it passes the stern.
-          const spread = waterline.bowOffsetBeam * beam + kelvinSpread * (bowToTrail * tr.source.lengthM + distance);
           // A parallel curve forms a cusp where its offset reaches the turn radius.
           const curvature = side * tr.curvature[i]!;
           const wing = side * (curvature > 0 ? Math.min(spread, 0.75 / curvature) : spread);
-          const energy = power * foam * foam;
-          this.stamp(
-            x + rightX * wing,
-            z + rightZ * wing,
-            Math.max(2.7 * wakeTexelM, beam * 0.75),
-            energy * (0.12 + 0.06 * swirl),
-            0,
-            energy,
-          );
+          const energy = power * foam * (0.93 + 0.07 * Math.cos(phase + 0.6 * swirl));
+          this.stamp(x + rightX * wing, z + rightZ * wing, Math.max(2.7 * wakeTexelM, beam * 0.75), 0, 0, energy);
         }
       }
       if (!tr.active || index >= CONTACT_HULLS) continue;

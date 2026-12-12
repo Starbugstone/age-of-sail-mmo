@@ -53,7 +53,17 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   vec3 baked=texture2D(clouds,uv).rgb;
   float bank=.72;
   if(cloudDetail>.5) bank=texture2D(clouds,vec2(uv.x+.31,.085+uv.y*.65)).r;
-  float cloud=smoothstep(.72-cover*.84,.98-cover*.41,baked.r)*mix(.77,1.,cover)*mix(.80+.20*bank,1.,overcast);
+  // Keep the large banks registered to the reflection atlas. Break up their
+  // silhouettes with two smaller, azimuth-periodic samples of the same deck.
+  float detail=0.;
+  if(cloudDetail>1.5){
+    vec3 billow=texture2D(clouds,vec2(uv.x*4.+.31,.04+uv.y*3.)).rgb;
+    vec3 tuft=texture2D(clouds,vec2(uv.x*11.+.19,.07+uv.y*8.)).rgb;
+    detail=(.16*(billow.r-.5)+.12*(billow.b-.3))*(1.-smoothstep(.19,.31,uv.y))
+          +.08*(tuft.r-.5)*(1.-smoothstep(.075,.115,uv.y));
+  }
+  float density=baked.r+detail*(1.-overcast);
+  float cloud=smoothstep(.46-cover*.55,1.12-cover*.31,density)*mix(.84,1.,cover)*mix(.70+.30*bank,1.,overcast);
   // Thinner upper cloud still transmits the blue zenith during a clear sunset.
   cloud*=1.-.32*dusk*(1.-overcast)*smoothstep(.10,.36,elevation);
   float veil=overcast*.87;
@@ -63,17 +73,13 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   vec3 under=mix(vec3(.065,.092,.15),mix(vec3(.44,.52,.63),vec3(.40,.32,.40),dusk),day);
   vec3 lit=mix(vec3(.29,.36,.48),mix(vec3(1.,.94,.85),vec3(1.,.66,.38),dusk),day);
   float light=clamp(mix(baked.b,baked.g,dusk)/max(.025,baked.r),0.,1.)*smoothstep(.05,.25,baked.r);
-  vec3 cloudColor=mix(under,lit,pow(light,.67));
+  vec3 cloudColor=mix(under,lit,pow(clamp(light+detail*.69,0.,1.),.78));
   // Forward scattering lights the thinner rim. Use the same baked density as the reflections.
   float fringe=baked.r*(1.-baked.r)*4.;
-  if(cloudDetail>1.5){
-    float above=texture2D(clouds,uv+vec2(.0008,.0038)).r;
-    fringe=clamp(fringe+1.4*max(0.,baked.r-above),0.,1.);
-  }
-  cloudColor+=day*(1.-veil)*fringe*(.22+.78*light)*(.08+.24*pow(sunCos,24.))*mix(vec3(1.,.92,.76),vec3(1.,.66,.35),dusk);
+  cloudColor+=day*(1.-veil)*fringe*(.22+.78*light)*(.025+.26*pow(sunCos,24.))*mix(vec3(1.,.92,.76),vec3(1.,.66,.35),dusk);
   float lunarRim=pow(moonCos,6.)*(1.-day)*(1.-veil);
   cloudColor+=lunarRim*(.10+.26*fringe)*vec3(.50,.66,.88);
-  cloudColor=mix(airHorizon,cloudColor,smoothstep(.005,.09,elevation)*.81+.19);
+  cloudColor=mix(airHorizon,cloudColor,smoothstep(.005,.24,elevation)*.76+.24);
   float moonWindow=pow(moonCos,32.)*(1.-day)*(1.-cover);
   cloud*=1.-.85*moonWindow;
   vec3 sky=mix(air,cloudColor,cloud);
@@ -120,6 +126,7 @@ export interface EnvironmentOptions {
 }
 export interface MarineEnvironment extends EnvironmentSystem {
   readonly optics: MarineOptics;
+  readonly key: DirectionalLight;
   setEnvironment(env: EnvironmentState, immediate?: boolean): void;
 }
 export function solarDirection(hour: number, out: Vector3): void {
@@ -205,7 +212,7 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     light.normalize();
     light.scaleToRef(-1, key.direction);
     key.diffuse.set(0.58 + 0.42 * day, 0.72 + 0.26 * day - 0.34 * dusk, 1 - 0.1 * day - 0.51 * dusk);
-    key.intensity = (0.37 + 1.15 * day) * (1 - 0.75 * storm);
+    key.intensity = (0.37 + 1.68 * day) * (1 - 0.81 * storm);
     // At dusk the sky light itself is warm: without it the shaded canvas reads cold white.
     hemi.diffuse.set(0.65 + 0.25 * day + 0.1 * dusk, 0.74 + 0.16 * day - 0.17 * dusk, 0.91 - 0.36 * dusk);
     hemi.groundColor.set(0.13 + 0.07 * dusk, 0.21 - 0.03 * dusk, 0.23 - 0.04 * dusk);
@@ -228,6 +235,7 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
   illuminate();
   return {
     optics,
+    key,
     get environment() {
       return env;
     },

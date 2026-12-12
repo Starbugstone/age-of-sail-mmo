@@ -52,10 +52,11 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     scene,
     {
       vertexSource: `precision highp float; attribute vec3 position;
-    uniform mat4 viewProjection; uniform vec3 eye,emitter; uniform vec2 direction,wind;
+    uniform mat4 viewProjection; uniform vec3 eye,emitter,stern; uniform vec2 direction,wind;
     uniform float seconds,amount,density,width,windSpeed;
     uniform vec2 airOffset;
     ${kind === 'crest' ? surfaceEffectGLSL : ''}
+    ${kind === 'spray' ? 'varying vec2 sprayUV;' : ''}
     varying vec2 uv; varying float alpha;
     float hash(float n){return fract(sin(n*37.217)*4387.132);}
     void main(){float id=position.z; uv=position.xy; vec3 p;
@@ -88,17 +89,27 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     float side=hash(id+52.)>.5?1.:-1.;
     vec2 across=vec2(direction.y,-direction.x)*side;
     float seed=hash(id+5.);
-    float lift=(.24+.76*amount)*(.9+2.6*hash(id+3.));
+    sprayUV=vec2(seed,hash(id+28.))+.11*uv;
+    // Split the existing pool. The aft quarter sheds a low fan below the bow spray.
+    bool aft=mod(floor(id),3.)==1.;
+    float lift=(.24+.76*amount)*(.6+2.0*hash(id+3.));
     float throwM=(.55+1.6*amount)*(.6+seed);
-    p=emitter;
-    p.xz+=across*(width*(.12+.10*seed)+throwM*t);
-    p.xz-=direction*(.2+hash(id+16.)*1.7+t*(1.3+2.5*seed));
+    if(aft){
+      p=stern;
+      p.xz+=across*(width*(.25+.15*seed)+.55*throwM*t);
+      p.xz+=direction*(width*(.5-.55*hash(id+16.))-t*(2.+3.*seed));
+      lift*=.37;
+    }else{
+      p=emitter;
+      p.xz+=across*(width*(.12+.10*seed)+throwM*t);
+      p.xz-=direction*(.2+hash(id+16.)*1.7+t*(1.3+2.5*seed));
+    }
     p.xz+=wind*(windSpeed*.18*t*t);
     p.y+=.08+4.*lift*t*(1.-t);
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    float radius=mix(.12+.045*seed,.205+.075*seed,step(.70,hash(id+81.)))*(1.+.32*t);
+    float radius=mix(.064+.035*seed,.185+.11*seed,step(.70,hash(id+81.)))*(1.+.32*t);
     p+=right*uv.x*radius+vec3(0.,uv.y*radius*(1.8-.65*t),0.);
-    alpha=(1.-t*t)*(.36+.20*seed);`
+    alpha=(1.-t*t)*(.52+.28*seed)*smoothstep(.0,.18,amount);`
     }
     alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);
     gl_Position=viewProjection*vec4(p,1.);}`,
@@ -106,8 +117,16 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         kind !== 'rain'
           ? `precision highp float;
         varying vec2 uv; varying float alpha; uniform vec3 airLight;
+        ${kind === 'spray' ? 'varying vec2 sprayUV; uniform sampler2D foamMap;' : ''}
         ${spumeGLSL}
         void main(){float fade=1.-smoothstep(.05,1.,dot(uv,uv));
+          ${
+            kind === 'spray'
+              ? `
+          vec3 spray=texture2D(foamMap,sprayUV,-1.).rgb;
+          fade*=.12+1.14*smoothstep(.22,.91,spray.g+.53*spray.r+.24*spray.b);`
+              : ''
+          }
           gl_FragColor=vec4(spumeLight(airLight.x,airLight.y,airLight.z),alpha*fade);}`
           : dropletFragment,
     },
@@ -118,6 +137,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         'seconds',
         'eye',
         'emitter',
+        ...(kind === 'spray' ? ['stern'] : []),
         'direction',
         'width',
         'amount',
@@ -128,7 +148,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         'airOffset',
         ...(kind === 'crest' ? surfaceUniforms : []),
       ],
-      samplers: kind === 'crest' ? ['phaseMap', 'shoreMap'] : [],
+      samplers: kind === 'crest' ? ['phaseMap', 'shoreMap'] : kind === 'spray' ? ['foamMap'] : [],
       needAlphaBlending: true,
     },
   );

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { IGLTF } from '@babylonjs/loaders/glTF/2.0/glTFLoaderInterfaces';
 import { describe, expect, it } from 'vitest';
+import { linenEndV } from './canvasMaterial';
 import { atHandspike } from './crew';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
@@ -44,6 +45,32 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       expect(count).toBeLessThan(lastCount);
       expect(count).toBeLessThan([30000, 12000, 3000][level]!);
       lastCount = count;
+    }
+  });
+
+  it('isolates the linen half of the shared atlas on every rig, clear of the hull and spars', () => {
+    const binary = 28 + file.readUInt32LE(12);
+    for (const mesh of document.meshes!.filter((m) => /^LOD\d+_(Rig|Hull)$/.test(m.name!))) {
+      const primitive = mesh.primitives[0]!;
+      const uv = document.accessors![primitive.attributes.TEXCOORD_0!]!;
+      const view = document.bufferViews![uv.bufferView!]!;
+      const start = binary + (view.byteOffset ?? 0) + (uv.byteOffset ?? 0);
+      expect(uv.componentType).toBe(5126);
+      const linen = Array.from(
+        { length: uv.count },
+        (_, i) => file.readFloatLE(start + i * (view.byteStride ?? 8) + 4) < linenEndV,
+      );
+      expect(linen.some(Boolean), mesh.name).toBe(mesh.name!.endsWith('_Rig'));
+      expect(linen.every(Boolean)).toBe(false);
+      const indices = document.accessors![primitive.indices!]!;
+      const faces = document.bufferViews![indices.bufferView!]!;
+      const offset = binary + (faces.byteOffset ?? 0) + (indices.byteOffset ?? 0);
+      expect(indices.componentType).toBe(5123);
+      const isLinen = (i: number) => linen[file.readUInt16LE(offset + 2 * i)];
+      for (let i = 0; i < indices.count; i += 3) {
+        if (isLinen(i) !== isLinen(i + 1) || isLinen(i) !== isLinen(i + 2))
+          throw Error(`${mesh.name} straddles the linen boundary at index ${i}`);
+      }
     }
   });
 

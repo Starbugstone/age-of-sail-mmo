@@ -225,6 +225,7 @@ export async function startLab(
   else ocean.setFallbackShore(world.query);
   const hullId = params.hull ?? 'hero-merchant';
   const ship = await loadShip(scene, { id: hullId, quality: state.quality, assetBaseUrl, sweepWater: ocean.sampler });
+  ocean.setFocusShip(ship.root, environment.key);
   const net = createFishingNet(ship, ocean.sampler);
   const bower = createBower(ship, ocean.sampler);
   const anchorSpray = createAnchorSpray(scene);

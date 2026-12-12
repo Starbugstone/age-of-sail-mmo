@@ -26,13 +26,14 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
   const terrain = createTerrain(scene, field, base, props.shade);
   props.paintTalus(terrain.biome);
   const light = createLandLight(scene, field, options.environment);
+  const horizon = createHorizon(scene, field.region, terrain.pigment, options.environment);
   for (const material of [terrain.material, ...props.materials, ...harbours.materials]) light.attach(material);
   function setSurfaceQuality(q: QualityPreset) {
     terrain.surface.detail = q === 'high' ? 2 : q === 'medium' ? 1 : 0;
     light.setQuality(q);
+    horizon.setQuality(q);
   }
   setSurfaceQuality(options.quality);
-  const horizon = createHorizon(scene, field.region);
   const batches = [...terrain.lods, ...props.batches.flat()];
   const { chunkSize: size } = field.region;
   // A fixed neighbourhood sorted once, nearest first when a species reaches its instance cap.

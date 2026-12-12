@@ -419,6 +419,54 @@ describe('churned water (a feeding shoal)', () => {
 });
 
 describe('waterline, wake and swash geometry', () => {
+  it('lets a drifting boat settle and gives a wider hull a stronger wake at the same speed', async () => {
+    const { NullEngine } = await import('@babylonjs/core/Engines/nullEngine');
+    const { Scene } = await import('@babylonjs/core/scene');
+    const { WakeField } = await import('./wake');
+    const engine = new NullEngine();
+    const field = new WakeField(new Scene(engine));
+    const pixels = (field as unknown as { pixels: Uint8Array }).pixels;
+    let speed = 0;
+    const source = {
+      position: () => ({ x: 0, z: 0 }),
+      headingRad: () => 0,
+      speedMs: () => speed,
+      lengthM: 30,
+      beamM: 8,
+    };
+    field.add(source);
+    function sample(speedMs: number, beamM = 8) {
+      speed = speedMs;
+      source.beamM = beamM;
+      field.reset();
+      field.advance(0);
+      field.updateContacts(0, 0, 1500);
+      field.paint(0, 0, 0);
+      let foam = 0,
+        pressure = 0;
+      for (let k = 0; k < pixels.length; k += 4) {
+        foam += pixels[k]!;
+        pressure += pixels[k + 3]!;
+      }
+      return { contact: field.sizes[2]!, foam, pressure };
+    }
+    try {
+      expect(sample(0.1)).toEqual({ contact: 0, foam: 0, pressure: 0 });
+      const drift = sample(0.35),
+        small = sample(4, 4),
+        large = sample(4);
+      for (const key of ['contact', 'foam', 'pressure'] as const) {
+        expect(large[key]).toBeGreaterThan(0);
+        expect(drift[key]).toBeLessThan(0.02 * large[key]);
+      }
+      expect(small.foam).toBeLessThan(large.foam);
+      expect(small.pressure).toBeLessThan(large.pressure);
+      expect(sample(12).contact).toBe(1);
+    } finally {
+      field.dispose();
+      engine.dispose();
+    }
+  });
   const specs = import.meta.glob<ShipVisualSpec>('../../ships/src/specs/*.json', { eager: true, import: 'default' });
   it('uses the shipyard waterline and the bow-to-history distance on every hull', () => {
     expect(Object.keys(specs).length).toBeGreaterThan(0);

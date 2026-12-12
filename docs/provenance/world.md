@@ -47,7 +47,9 @@ Only the selected region loads. Vite resolves manifest, contour and tile URLs by
 | Macchia and grass | 938 / 52 | Up to 2, capped at 90 and 640 |
 | Talus cluster | 228 / 44 | Up to 2, capped at 100 and 480 |
 | Olive | 818 / 116 | Up to 2, capped at 30 and 115 on Medium and High |
-| Four horizon ranges | 2880 total | 1 |
+| Four horizon ranges | 34,704 total on High and Medium, 23,136 on Low | 1 |
+
+Each of the four arcs in the region manifest supplies its bearing, distance, height and seed. The skyline mesh combines a distant crest, a middle ridge and a lower line of headlands. Low omits the headlands by shortening the index range. Four segments per degree across 482 degrees of overlapping arcs, with three strips of triangles per layer, give 11,568 triangles per layer. The vertex colours encode layer, slope position and exposed rock. The shader reuses the terrain's original `earth.png` for limestone patches and applies the environment light direction and exponential haze. The ridges sit beyond the navigable map and stay out of depth, collision and chart queries.
 
 Every terrain LOD retains all 65 posts per edge. A stitched triangle fan joins coarse interiors to that common rim. Props sit on the actual triangle plane of the selected LOD. A 1024 × 1024 R8 canopy and talus contact mask darkens the ground beneath the actual placements. Foliage and stone reuse the pigment sheet for needle clusters, strata and wet rock. Colour, biome and surface normals use world coordinates. The terrain and the horizon use the ocean agent’s scene lights and fog.
 

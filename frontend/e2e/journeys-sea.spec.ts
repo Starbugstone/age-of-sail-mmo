@@ -141,6 +141,14 @@ test('ship LOD: detail level follows camera distance and the quality preset', as
   await lab(page, 'setQuality', 'high');
   expect((await lodAt(0)).lod).toBe(0);
   expect((await lodAt(1)).lod).toBe(2);
+  const high = await lab(page, 'sceneResources');
+  await lab(page, 'setQuality', 'medium');
+  await lab(page, 'nextFrames', 3);
+  const medium = await lab(page, 'sceneResources');
+  expect(high.textures - medium.textures, 'ship reflection and shadow targets released').toBeGreaterThanOrEqual(2);
+  await lab(page, 'setQuality', 'high');
+  await lab(page, 'nextFrames', 3);
+  expect(await lab(page, 'sceneResources'), 'returning to High preserves resource counts').toEqual(high);
 });
 
 test('cargo: a laden ship floats lower, gathers less way and turns slower', async ({ page }) => {

@@ -4,6 +4,8 @@ import { PhaseAtlas } from './dispersion';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import {
@@ -27,15 +29,17 @@ import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
 import { createWindAssist } from './windAssist';
 import { bowQuads, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
-import { surfRadiansPerSecond, waterline } from './wakeGeometry';
+import { surfRadiansPerSecond, wakeStrength, waterline } from './wakeGeometry';
 import { surfaceUniforms } from './surfaceEffects';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
+import { createShipLight } from './shipLight';
 
 export interface OceanOptions {
   readonly environment: EnvironmentSystem;
 }
 export interface LabOcean extends OceanSystem {
+  setFocusShip(root: TransformNode, key: DirectionalLight): void;
   update(ctx: FrameContext, player?: WakeSource): void;
   advance(timeSec: number): void;
   resetWakes(): void;
@@ -85,7 +89,17 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'breaking',
         'windStrength',
       ],
-      samplers: ['phaseMap', 'shoreMap', 'detailMap', 'foamMap', 'wakeMap', 'cloudHemisphere', 'packetMap', 'chopMap'],
+      samplers: [
+        'phaseMap',
+        'shoreMap',
+        'detailMap',
+        'foamMap',
+        'wakeMap',
+        'cloudHemisphere',
+        'packetMap',
+        'chopMap',
+        'shipDepth',
+      ],
     },
   );
   water.material = material;
@@ -111,7 +125,11 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   let assistMode: WindAssistMode = 'off';
   const wind = new SurfaceWind();
   const surfaces = [material, crests.mat];
-  const spray: { source: WakeSource; drops: ReturnType<typeof createParticles> }[] = [];
+  const spray: {
+    source: WakeSource;
+    drops: ReturnType<typeof createParticles>;
+    stern: { x: number; y: number; z: number };
+  }[] = [];
   material.setTexture('detailMap', detail).setTexture('wakeMap', wakes.texture);
   material.onBindObservable.add(() => {
     material
@@ -151,6 +169,12 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   let surfPhase = 0;
   const sprayLight = { x: 0, y: 0, z: 0 };
   let quality: QualityPreset = 'medium';
+  let shipLight: ReturnType<typeof createShipLight> | undefined;
+  let focusShip: { root: TransformNode; key: DirectionalLight } | undefined;
+  function updateShipLight() {
+    shipLight?.dispose();
+    shipLight = quality === 'high' && focusShip ? createShipLight(focusShip.root, focusShip.key, material) : undefined;
+  }
   let strideX = 1,
     strideZ = 1,
     spanX = 64,
@@ -167,6 +191,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   function meshQuality(q: QualityPreset) {
     updateGrid(q, 1, 1);
     quality = q;
+    updateShipLight();
     wakes.setQuality(q);
     material
       .setDefine('WATER_LOW', q === 'low')
@@ -181,6 +206,10 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   }
   meshQuality(quality);
   return {
+    setFocusShip(root, key) {
+      focusShip = { root, key };
+      updateShipLight();
+    },
     sampler: waves,
     advance(timeSec) {
       climate.advance(timeSec);
@@ -243,7 +272,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     addWakeSource(source) {
       const unregister = wakes.add(source);
       const drops = createParticles(scene, 'spray', source);
-      const emitter = { source, drops };
+      const emitter = { source, drops, stern: { x: 0, y: 0, z: 0 } };
+      drops.mat.setVector3('stern', emitter.stern).setTexture('foamMap', foam);
       spray.push(emitter);
       return () => {
         const index = spray.indexOf(emitter);
@@ -260,6 +290,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       if (q !== quality) meshQuality(q);
     },
     update(ctx, player) {
+      shipLight?.update();
       const w = climate.weather;
       const snapshot = env.environment;
       if (!shared) {
@@ -356,25 +387,27 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       sprayLight.z = w.overcast;
       crests.mat.setVector3('airLight', sprayLight);
       for (let i = 0; i < spray.length; i++) {
-        const { source, drops } = spray[i]!;
+        const { source, drops, stern } = spray[i]!;
         const budget = bowQuads(quality, spray.length, i);
         const speed = source.speedMs(),
           p = source.position(),
           h = source.headingRad();
-        const strength = clamp(speed / 4, 0, 1) * (0.35 + w.breaking * 0.65);
-        const y =
-          strength > 0.02 && !ctx.reducedMotion && budget > 0
-            ? waves.heightAt(
-                p.x + Math.sin(h) * source.lengthM * waterline.bow,
-                p.z + Math.cos(h) * source.lengthM * waterline.bow,
-                ctx.timeSec,
-              )
-            : 0;
+        const strength = wakeStrength(speed) * (0.62 + w.breaking * 0.38);
+        let y = 0;
+        if (strength > 0.02 && !ctx.reducedMotion && budget > 0) {
+          const dx = Math.sin(h) * source.lengthM,
+            dz = Math.cos(h) * source.lengthM;
+          y = waves.heightAt(p.x + dx * waterline.bow, p.z + dz * waterline.bow, ctx.timeSec);
+          stern.x = p.x + dx * waterline.stern;
+          stern.z = p.z + dz * waterline.stern;
+          stern.y = waves.heightAt(stern.x, stern.z, ctx.timeSec);
+        }
         drops.mat.setVector3('airLight', sprayLight);
         drops.update(ctx, budget, strength, wind, air.speedMs, y, light);
       }
     },
     dispose() {
+      shipLight?.dispose();
       for (const { drops } of spray) drops.dispose();
       spray.length = 0;
       rain.dispose();

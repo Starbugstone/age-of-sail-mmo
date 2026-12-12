@@ -117,6 +117,27 @@ The chase camera starts about 7.3 m above mean water and smoothly rejoins the na
 
 The chop texture receives a smaller displacement from the longer wave packets to avoid curling the reflected sky into loops. The shader varies the ripple strength across each wave face, scatters more light through compressed shoulders and breaks up the foam with the local chop. A soft shade extends from the hull away from the light inside the existing contact mask. It approximates the hull alone. It does not project the rigging or sails. All of these effects run locally in the existing water pass.
 
+### Wake, light and spray
+
+The wake uses a smooth speed response shared by the live waterline, the stern history and airborne spray. The first 0.12 m/s produces no trail. The response saturates at 5.12 m/s. A narrow hull leaves less aerated water. Two bands of stern foam spread with distance travelled, outlasting the initial froth behind the rudder. Entrained bubbles linger underwater after the white foam dissipates. The stored heading and curvature keep the old wake in place during a turn.
+
+On Medium and High, the diverging arms tilt the surface normal. Only the broken tops of those ridges contribute foam. The arms do not displace the buoyancy surface or steer nearby vessels. Bow and stern spray share one draw per moving boat and the existing per-preset particle budget. Each end samples the local wave height. Reduced motion disables airborne spray.
+
+High adds two offscreen passes for the player ship. A 1024 × 1024 directional shadow map follows the ship. A 512 × 288 planar reflection uses the mean waterline and local wave normals distort the lookup. These passes exclude the coast and traffic. The water fades their contribution between 48 and 85 metres from the ship. Leaving High disposes both targets. Other ships and the lighter presets retain the analytic hull shade. The earlier hardware timings below predate these passes.
+
+The sky uses the existing cloud atlas at smaller scales to break up silhouettes on High. The distant ranges use seeded spurs along the existing skyline arcs. These meshes have no effect on navigable depth or collisions.
+
+On 12 December 2026 a production build ran in headless Windows Edge 159 on Intel UHD 0x9BC4 via ANGLE D3D11 at 1280 × 720, DPR 1. Each preset started on the same breeze course at full sail, with 17 kn wind, hour 17.6, zoom 0.15 and wind lines off. After warm-up, the lab recorded 1,200 moving frame intervals per preset.
+
+| Preset | Duration | Median | p95 | p99 | Maximum |
+|---|---:|---:|---:|---:|---:|
+| Medium | 11.11 s | 9.5 ms | 11.5 ms | 12 ms | 12.5 ms |
+| High | 15.35 s | 12.5 ms | 17 ms | 18.5 ms | 40.5 ms |
+
+These short windows measure the whole render loop. They cannot isolate the cost of the new passes or predict sustained performance. An earlier 360-frame sample on High included a 167.9 ms frame while other checks were running.
+
+The subsequent [sailcloth](provenance/ships.md#canvas-under-sail) and [offshore terrain](provenance/world.md) pass used the same route and settings. On High, a 1,200-frame window during checks had a 14 ms median and 19.5 ms p95 with two frames above 50 ms. A second window after the checks finished had a 14 ms median, 18.5 ms p95 and 29.5 ms maximum. The production build used the same 1280 × 720 Intel UHD setup.
+
 ### Water review, third pass
 
 Medium uses one water program at every weather state and hour. The reflected cloud gradient takes over between 0.72 and 0.93 overcast. The pressure slope fades under diffuse daylight and returns as the sky darkens. Direct glints still use the per-pixel normal. The foreground keeps its capillary sample in a storm. The texture footprint sets its weight and the cloud cover narrows its visible range. The spilling front uses per-pixel crest compression and swirl at every hour. In rough and breaking seas, the foam texture brightens individual bubble walls on the near lip, fading them out as their projected footprint grows. Changing a quality preset still selects its own material configuration.

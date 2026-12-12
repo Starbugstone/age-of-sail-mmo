@@ -207,6 +207,22 @@ uniform vec4 lampBounds;
 uniform vec4 lampX[${LAMP_GROUPS}],lampZ[${LAMP_GROUPS}];
 uniform vec4 hullPoses[${CONTACT_HULLS}];
 uniform vec4 hullSizes[${CONTACT_HULLS}];
+#ifdef SHIP_LIGHT
+uniform mat4 shipLightMatrix,viewProjection;
+uniform sampler2D shipMirror;
+uniform highp sampler2DShadow shipDepth;
+uniform vec2 gridCentre;
+float occluded(vec3 uvz,vec2 offset){
+  return 1.-textureLod(shipDepth,vec3(uvz.xy+offset,uvz.z-.0005),0.);
+}
+float shipShadow(){
+  vec3 uvz=(shipLightMatrix*vec4(surfacePos,1.)).xyz*.5+.5;
+  if(any(lessThan(uvz,vec3(0.)))||any(greaterThan(uvz,vec3(1.)))) return 0.;
+  vec2 stepUV=vec2(.0016,.0007);
+  return .25*(occluded(uvz,stepUV)+occluded(uvz,-stepUV)
+        +occluded(uvz,vec2(stepUV.y,-stepUV.x))+occluded(uvz,vec2(-stepUV.y,stepUV.x)));
+}
+#endif
 #ifdef WATER_HIGH
 uint rainHash(uint v){
   uint state=v*747796405u+2891336453u;
@@ -293,7 +309,7 @@ void main(){
   float broken=smoothstep(.35,.68,swirl);
   vec2 wakeUV=(surfacePos.xz-wakeBounds.xy)*wakeBounds.zw;
   vec4 wake=vec4(0.);
-  float contact=0., hullShade=0.;
+  float contact=0., hullShade=0., wakeSpill=0.;
   vec2 pressureSlope=vec2(0.);
   #ifdef WATER_MEDIUM
   // In diffuse daylight the sky has no glint to turn. Fade the pressure slope
@@ -303,7 +319,7 @@ void main(){
   const float wakeGloss=1.;
   #endif
   if(all(greaterThanEqual(p,wakeActive.xy))&&all(lessThanEqual(p,wakeActive.zw))){
-    vec2 eddy=(longRipple.rg-.5)*(1.4+2.6*field.b);
+    vec2 eddy=(longRipple.rg-.5)*(1.4+2.6*field.b)+(chop.rg-.5)*.8;
     vec2 sampleUV=wakeUV+eddy*wakeBounds.zw;
     wake=texture2D(wakeMap,sampleUV);
     #ifndef WATER_LOW
@@ -311,7 +327,12 @@ void main(){
       vec2 texel=1./vec2(textureSize(wakeMap,0));
       vec2 rise=vec2(textureLod(wakeMap,sampleUV+vec2(texel.x,0.),0.).a-textureLod(wakeMap,sampleUV-vec2(texel.x,0.),0.).a,
                      textureLod(wakeMap,sampleUV+vec2(0.,texel.y),0.).a-textureLod(wakeMap,sampleUV-vec2(0.,texel.y),0.).a);
-      vec2 slope=rise*(2.4/(2.*${glslFloat(wakeTexelM)}));
+      float gradient=length(rise);
+      // Only the narrow pressure maximum spills. Modulate with several scales
+      // of chop so a single packet can't turn the ridge into a row of dots.
+      float tip=1.-smoothstep(.13,.89,gradient/max(.04,wake.a));
+      wakeSpill=wake.a*tip*(.16+.84*broken);
+      vec2 slope=rise*(2.55/(2.*${glslFloat(wakeTexelM)}));
       pressureSlope=-slope*min(1.,.4/max(.001,length(slope)))*smoothstep(.004,.08,wake.a);
     }
     #endif
@@ -326,6 +347,12 @@ void main(){
       vec2 relative=p-hullPose.xy;
       float along=dot(relative,hullPose.zw)*hullSize.w;
       float across=abs(dot(relative,vec2(hullPose.w,-hullPose.z)));
+      float sternDistance=(${glslFloat(waterline.stern)}-along)*lengthM;
+      if(sternDistance>-.8 && sternDistance<4.){
+        float aftFlow=across/hullSize.y+.14*(swirl-.5);
+        float jet=smoothstep(-.8,.55,sternDistance)*(1.-smoothstep(.8,4.,sternDistance));
+        contact=hullSize.z*jet*(1.-smoothstep(.15,.55,aftFlow))*(.63+.49*broken);
+      }
       if(along>${glslFloat(waterline.stern)}-.035 && along<${glslFloat(waterline.bow)}+.021){
         float station=min(1.,abs(along)/(along>0.?${glslFloat(waterline.bow)}:${glslFloat(-waterline.stern)}));
         float square=station*station;
@@ -335,9 +362,10 @@ void main(){
         float speed=hullSize.z;
         float bow=smoothstep(.14,.43,along);
         float ends=smoothstep(${glslFloat(waterline.stern)}-.035,${glslFloat(waterline.stern)}+.015,along)*(1.-smoothstep(${glslFloat(waterline.bow)}-.019,${glslFloat(waterline.bow)}+.021,along));
-        float width=.36+.64*bow+(.95+.98*bow)*speed+.52*breaking;
-        float skirt=smoothstep(-1.65,-.48,side)*(1.-smoothstep(.0,width,side+.58*(swirl-.5)));
-        contact=ends*skirt*(.15+.79*speed+.31*breaking)*(.78+.46*broken);
+        float peel=smoothstep(.04,.44,-along);
+        float width=.32+.58*bow+(.6+1.6*bow+1.4*peel)*speed+.52*breaking;
+        float skirt=smoothstep(-1.65,-.48,side)*(1.-smoothstep(.0,width,side+1.34*(swirl-.5)+.46*(chop.b-.5)));
+        contact=max(contact,ends*skirt*(.08+(.33+.52*bow+.35*peel)*speed+.29*breaking)*(.55+.84*broken));
         vec2 toSun=mix(moonDir,sunDir,day).xz;
         float lee=dot(relative,vec2(hullPose.w,-hullPose.z))*dot(toSun,vec2(hullPose.w,-hullPose.z));
         float shadeWidth=1.5+3.1*smoothstep(-.1,2.,-lee);
@@ -347,15 +375,15 @@ void main(){
         // ridge joins the history field astern, even while the ship is turning.
         float aft=(${glslFloat(waterline.bow)}-along)*lengthM;
         float arm=across-${glslFloat(waterline.bowOffsetBeam)}*hullSize.y-${glslFloat(kelvinSpread)}*aft;
-        float widthM=.86+.038*max(aft,0.);
-        float offset=arm/widthM+.40*(swirl-.5);
+        float widthM=.1*hullSize.y+.032*max(aft,0.);
+        float offset=arm/widthM+.75*(swirl-.5)+.32*(chop.b-.5);
         if(abs(offset)<3.5 && speed>.001){
           float shoulder=exp(-.5*offset*offset)*(1.-smoothstep(3.,3.5,abs(offset)));
           float train=speed*smoothstep(-.3,1.8,aft)*smoothstep(${glslFloat(waterline.stern)},${glslFloat(waterline.stern)}+.105,along);
           vec2 right=vec2(hullPose.w,-hullPose.z);
           pressureSlope+=train*offset*shoulder*(.26+.18*broken)
                         *(right*sign(dot(relative,right))+${glslFloat(kelvinSpread)}*hullPose.zw);
-          contact+=train*shoulder*(.21+.59*broken)*(1.-smoothstep(.34,.95,aft*hullSize.w));
+          contact+=train*shoulder*(.38+.72*broken)*(1.-.7*smoothstep(.34,.95,aft*hullSize.w));
         }
         #endif
       }
@@ -365,6 +393,7 @@ void main(){
     #endif
   }
   vec3 sun=mix(moonDir,sunDir,day);
+  rippleStrength*=1.-.45*wake.b-.24*wake.a;
   vec3 N=normalize(waveN+vec3(faceSlope.x,0.,faceSlope.y)*rippleStrength);
   float nv=dot(N,view);
   float variance=.004+.018*breeze+.034*breeze*unresolvedFace;
@@ -417,8 +446,31 @@ void main(){
   vec3 mirror=reflect(-view,normalize(mix(waveN,N,mix(.77,.85,unresolvedFace))));
   vec3 reflected=waterSky(mirror,hazeColor,sunVisible,dist);
   #endif
+  float shade=0.;
+  #ifdef SHIP_LIGHT
+  vec2 fromShip=p-gridCentre;
+  float rangeM=length(fromShip);
+  if(rangeM<85.){
+    float reach=1.-smoothstep(48.,85.,rangeM);
+    shade=shipShadow()*reach*sunVisible*day;
+    // Project the mean-water hit into the reflected camera, then bend it by the local facet.
+    vec4 projected=viewProjection*vec4(p.x,0.,p.y,1.);
+    vec2 shift=(viewProjection*vec4(N.x,0.,N.z,0.)).xy;
+    vec2 uv=.5+.5*projected.xy/max(.01,projected.w)
+            +shift*min(.23,.52*rangeM/max(1.,dist));
+    if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
+      vec4 ship=textureLod(shipMirror,uv,0.);
+      float coverage=reach*ship.a*(1.-.55*breaking);
+      reflected=mix(reflected,ship.rgb*.80,coverage);
+      fresnel=mix(fresnel,max(.23,fresnel),coverage);
+      sunVisible*=1.-coverage;
+    }
+    deep*=1.-.51*shade;
+    sunVisible*=1.-shade;
+  }
+  #endif
   vec3 bubbles=mix(vec3(.10,.43,.42),vec3(.25,.35,.23),dusk)*(.085+.915*day)*(1.-.32*overcast);
-  deep=mix(deep,bubbles,wake.b*(.40+.25*broken));
+  deep=mix(deep,bubbles,wake.b*(.60+.28*broken));
   deep*=vec3(1.+.14*dusk,1.-.05*dusk,1.-.12*dusk);
   vec3 color=mix(deep,reflected,fresnel)*(1.-.26*gustMask);
   // Unresolved slopes retain variance even when every texture sample has reached its mean mip.
@@ -487,7 +539,7 @@ void main(){
   #else
   float foamSignal=lip;
   #endif
-  if(max(foamSignal,max(surf,max(contact,wake.r)))>.01 && footprint<.08){
+  if(max(foamSignal,max(surf,max(contact,max(wake.r,wakeSpill))))>.01 && footprint<.08){
     vec3 lace=mix(textureGrad(foamMap,laceUV,laceX,laceY).rgb,vec3(.15,.16,.34),smoothstep(.018,.08,footprint));
     float pockets=smoothstep(.24,.70,lace.b+.23*(chop.b-.5));
     churn=(.23+.82*pockets+.64*lace.r+.21*lace.g)*coarseLace;
@@ -518,10 +570,11 @@ void main(){
               +spumeStrength*(.36*residue+.19*lip+.13*unresolved));
   #endif
   #endif
-  foam+=contact*(.50+.78*churn)+surf*(.61+.28*broken)+wake.r*churn*(1.15+.39*broken);
+  float froth=wake.r*(.24+1.10*churn)*(.64+.82*broken)+wakeSpill*(.06+.9*churn);
+  foam+=contact*(.42+.80*churn)+surf*(.61+.28*broken)+froth;
   vec3 spume=spumeLight(day,dusk,overcast);
   float diffuse=.79+.16*max(0.,dot(N,sun))+.13*shoulder;
-  spume*=diffuse;
+  spume*=diffuse*(1.-vec3(.31,.22,.15)*shade);
   // Lamp reach is measured from the stern, independently of the contact-mask cells.
   float lantern=0.;
   if(day<1. && lampCount>0 && all(greaterThanEqual(p,lampBounds.xy)) && all(lessThanEqual(p,lampBounds.zw))){

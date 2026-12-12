@@ -11,6 +11,7 @@ import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import { STOWED_SWEEPS } from '@aos/contracts';
 import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
+import { CanvasMaterial } from './canvasMaterial';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
 import { createSweeps, sweepWatch } from './sweeps';
 import { createNetView } from './netView';
@@ -101,6 +102,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     if (!scene.useRightHandedSystem) imported.scaling.x *= -1;
     const finish = assets.materials.find((mat) => mat.name === 'Shipwright');
     if (finish instanceof PBRMaterial) {
+      new CanvasMaterial(finish);
       // The unused alpha of the metallic/roughness atlas carries the linen transmission mask.
       finish.subSurface.useGltfStyleTextures = true;
       finish.subSurface.isTranslucencyEnabled = true;
