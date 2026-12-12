@@ -3,7 +3,7 @@ import type { QualityPreset } from '@aos/contracts';
 const densities = {
   low: { edge: 1.7, maxEdge: 8.4, growth: 0.18, halfBridge: 15 },
   medium: { edge: 1.4, maxEdge: 8.5, growth: 0.17, halfBridge: 17 },
-  high: { edge: 1.05, maxEdge: 7.75, growth: 0.14, halfBridge: 22 },
+  high: { edge: 1.05, maxEdge: 7.75, growth: 0.085, halfBridge: 22 },
 };
 
 // Hold an intermediate resolution across the sailing area before expanding to the horizon.

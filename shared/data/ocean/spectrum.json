@@ -2,6 +2,7 @@
   "gravityMs2": 9.81,
   "steepness": 0.68,
   "maxHorizontalSlope": 0.43,
+  "windSea": { "developmentSpeedMs": 17, "minimumRolloffM": 5, "rolloffPerHeight": 1.65 },
   "bands": [
     { "lengthM": 104, "headingDeg": 47, "weight": 0.63, "windSea": false },
     { "lengthM": 73, "headingDeg": 84, "weight": 0.76, "windSea": false },

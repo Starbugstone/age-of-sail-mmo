@@ -48,10 +48,10 @@ export class CameraRig {
   update(dtSec: number, shipX: number, shipZ: number, headingRad: number, heaveM: number): void {
     const z = this.zoom;
     const radius = CLOSE_RADIUS_M * RADIUS_RATIO ** z;
-    // Concept art keeps the horizon in the upper fifth at every zoom: elevation ≈ 12° close to ≈ 17° far.
-    const beta = 1.36 - 0.08 * z;
-    // Close in, aim nearer the deck so the stern and waterline sit above the helm bar (concept close zoom).
-    const lift = 6.5 + 32.5 * z;
+    const chase = 1 - clamp(z / 0.32, 0, 1);
+    const lowAngle = chase * chase * (3 - 2 * chase);
+    const beta = 1.36 - 0.08 * z + 0.16 * lowAngle;
+    const lift = 6.5 + 32.5 * z - (1.1 + 16 * z) * lowAngle;
 
     this.heave += (heaveM - this.heave) * (1 - Math.exp(-dtSec / (this.reducedMotion ? 3 : 1.2)));
     this.target.set(shipX, lift + this.heave * (this.reducedMotion ? 0.1 : 0.35), shipZ);

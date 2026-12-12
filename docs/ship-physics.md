@@ -186,8 +186,8 @@ Use seawater density ρ = 1025 kg/m³ and gravity g = 9.81 m/s². Infer the effe
 | Motion | Undamped natural period | Damping ratio |
 | --- | --- | --- |
 | Heave | 2π √(addedMassFactor M / ρgA) | 0.48 |
-| Pitch | 2π √(addedMassFactor Ip / ρgIwp) | 0.45 |
-| Roll | 2π kroll / √(g GM), with kroll = 0.36 beam | 0.32 |
+| Pitch | 2π √(addedMassFactor Ip / ρgIwp) | 0.59 |
+| Roll | 2π kroll / √(g GM), with kroll = 0.36 beam | 0.44 |
 
 Hull JSON sets the effective added mass factor and metacentric height GM. The roll approximation reduces GM as the laden hull's effective inertia grows. Cargo increases heave and pitch inertia too. Empty mass shares are 25/50/25% and synthetic cargo shares are 22.5/55/22.5%, aft to forward. This centres the slider cargo in both horizontal axes. Each station contributes mᵢ[(0.10L)² + (zᵢ − zCG)² + (yᵢ − yCG)²] to Ip. The lab computes draft from cargo kg and inferred waterplane area. The pure cargoHydrostatics function also accepts discrete mass positions. It computes the combined CG and uses −Mg·zCG/(ρgIwp) for bow-up trim and xCG/GM for starboard-down list. Clamp static trim to ±0.10 rad and static list to ±0.18 rad. Raising the combined CG reduces GM. Reject negative or nonfinite mass, overweight totals and nonpositive GM. The slider uses secured cargo centred at the equilibrium CG height. Hold zones, volume enforcement, inventory persistence and a stowage UI remain proposals.
 
@@ -198,6 +198,8 @@ Hull JSON sets the effective added mass factor and metacentric height GM. The ro
 | Merchant brig | 2.93 → 3.88 | 3.03 → 3.93 | 5.64 → 7.46 |
 
 These are small-angle, uncoupled modes. Wind pressure adds the existing apparent-wind heel. Squat lowers the waterline in shallow water under way and adds a small stern-down trim. Targets and motion are bounded to 5 m wave heave, 0.27 rad pitch and 0.46 rad roll. Integrate q″ + 2ζωq′ + ω²(q−target) = 0 using the exact damped solution over each held-target frame (ω=2π/T). Discard time above 0.1 s on a frame gap. Retain velocity across weather changes. With still water and steady wind the hull settles.
+
+The 12 December revision blends 52% of the natural heave response with 48% of a faster lift response to the same sampled waterplane. Lift has 0.22 times the heave period and a damping ratio of 0.92. Both periods scale with load. This is a visual approximation of support from rising water. Both modes reset together on contact with the bed. The stronger pitch and roll damping above limits abrupt changes of attitude.
 
 A flat reference keel at half-load draft defines the cosmetic bottom limit. Test the pitched and rolled keel under the footprint, lift the rendered hull just enough to clear the highest contact and cancel downward velocity there. A bed within 0.12 m of the static keel can support the ship through a passing crest. A wall alongside deep water cannot pull the ship down to the sea floor. This contact influences only the rendered pose.
 
@@ -243,6 +245,18 @@ Use the same code revision for both layouts. The comparison replays 900 steps at
 The brig’s tripod increased RMS waterline error by 6.7%, above the 5% player tolerance. Keep the eight-point player fit. For the coaster and three-master the tripod met both low-detail tolerances and the timing ranges were disjoint. Use it for low-quality traffic, retaining eight points for medium and high. The metre-scale storm errors include the lag of a massive hull and the inability of a single rigid plane to follow every crest. They are separate from the submillimetre CPU/shader sampling error.
 
 The timing run used Node 24.19.0 on an i7-10750H, without Babylon rendering. One separate CPU profile put most solver samples in ray-atlas interpolation and inverse wave queries. The captures use zoom 0.22 and include the two player layouts at identical storm time and helm. Reference-device browser frame costs and subjective approval still need a human sail. Keep the current hull coefficients provisional. The JSON includes every timing, mass, CG, support coordinates, sampled heights, plane target and rendered pose at t = 55 s. Reproduce from frontend with node packages/ocean/tests/compareBuoyancy.js. [Raw comparison](provenance/buoyancy-comparison.json)
+
+### Storm replay, 12 December 2026
+
+The same 900-step replay with eight waterline samples measured the combined effect of the revised spectrum, lift response and angular damping against commit `66fc810`. The table uses the last 780 steps. These errors describe how well a rigid hull follows a changing sea on one route.
+
+| Hull | Previous waterline RMS (m) | Revised waterline RMS (m) | Previous angular acceleration RMS (°/s²) | Revised angular acceleration RMS (°/s²) |
+| --- | ---: | ---: | ---: | ---: |
+| Lateen coaster | 0.885 | 0.684 | 47.09 | 32.38 |
+| Merchant brig | 1.129 | 0.963 | 13.99 | 11.08 |
+| Three-mast trader | 1.104 | 0.919 | 16.92 | 13.24 |
+
+The separate WebGL 2 probe on Chromium SwiftShader compared 600 GPU samples against the inverse CPU surface. The largest analytic height difference was 0.333 mm. Interpolation over the rendered triangles adds a separate error. The results describe surface agreement and hull motion only.
 
 ### Loaded waterline and handling
 

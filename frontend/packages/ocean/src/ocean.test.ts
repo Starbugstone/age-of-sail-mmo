@@ -85,6 +85,25 @@ describe('regional sea', () => {
       }
     }
   });
+  it('moves energy from swell to wind waves without changing the prescribed sea height or restarting phase', () => {
+    const climate = new MarineClimate({ ...sea, wind: { ...sea.wind, speedMs: 0 } });
+    const w = climate.waves;
+    const phase = w.k.slice();
+    const variance = (first: number) =>
+      w.a.reduce((sum, a, i) => (i >= first * 3 && i % 3 === 0 ? sum + (a * a) / 2 : sum), 0);
+    const total = variance(0);
+    expect(variance(4)).toBe(0);
+    let previous = 0;
+    for (const speedMs of [3, 8, 18]) {
+      climate.set({ ...sea, wind: { ...sea.wind, speedMs } });
+      climate.advance(speedMs * 20);
+      expect(w.k).toEqual(phase);
+      expect(variance(0)).toBeCloseTo(total, 8);
+      expect(variance(4)).toBeGreaterThan(previous);
+      previous = variance(4);
+    }
+    expect(previous / total).toBeCloseTo(climate.weather.windSeaFraction, 8);
+  });
   it('removes aliased wind-wave harmonics while their longer fundamental still moves the far mesh', () => {
     const w = new MarineClimate(sea).waves;
     const i = 10; // 43 m wind wave.

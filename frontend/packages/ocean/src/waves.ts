@@ -164,6 +164,10 @@ export class Spectrum implements WaveSampler {
 
   configure(weather: WeatherState, wind: WindState, seed: number): void {
     const energy = [0, 0];
+    const tuning = definition.windSea;
+    const speed = Math.min(1, Math.max(0, wind.speedMs / tuning.developmentSpeedMs));
+    const windFraction = weather.windSeaFraction * speed * (2 - speed);
+    const rolloffM = tuning.minimumRolloffM + tuning.rolloffPerHeight * weather.significantHeightM;
     let random = seed >>> 0;
     for (const [i, b] of definition.bands.entries()) {
       const direction = b.windSea ? wind.fromRad + Math.PI : weather.swellToRad;
@@ -180,7 +184,9 @@ export class Spectrum implements WaveSampler {
       const width = b.windSea ? 2.2 : 2.6;
       const spectralWeight = Math.exp(-0.5 * ((period - peak) / width) ** 2);
       const spread = b.windSea ? 1 : 0.12 + 0.88 * alignment ** 2;
-      const w = b.weight * spectralWeight * spread;
+      // Short waves saturate first. Repartition their variance before normalising each train.
+      const tail = b.windSea ? 1 / Math.sqrt(1 + (rolloffM / b.lengthM) ** 4) : 1;
+      const w = b.weight * spectralWeight * spread * tail;
       this.a[i * 3] = w;
       energy[Number(b.windSea)]! += w * w;
       random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
@@ -190,7 +196,7 @@ export class Spectrum implements WaveSampler {
       xz = 0,
       zz = 0;
     for (const [i, b] of definition.bands.entries()) {
-      const fraction = b.windSea ? weather.windSeaFraction : 1 - weather.windSeaFraction;
+      const fraction = b.windSea ? windFraction : 1 - windFraction;
       const amp =
         this.a[3 * i]! *
         weather.significantHeightM *

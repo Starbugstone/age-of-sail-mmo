@@ -144,6 +144,7 @@ export function createBuoyancy(
   const keel = hullFootprint(hull ?? spec);
   const refDraft = hull ? (hull.draftEmptyM + hull.draftLoadedM) / 2 : 0;
   const heave = new Mode(),
+    lift = new Mode(),
     pitch = new Mode(),
     roll = new Mode();
   let fresh = true,
@@ -180,7 +181,7 @@ export function createBuoyancy(
       pitch.update(
         clamp(Math.atan(dz) + periods.trim + squat / spec.lengthM, -0.27, 0.27),
         periods.pitch,
-        0.45,
+        0.59,
         step,
         fresh,
         0.27,
@@ -188,12 +189,18 @@ export function createBuoyancy(
       roll.update(
         clamp(-Math.atan(dx) + periods.list + input.windHeelRad, -0.46, 0.46),
         periods.roll,
-        0.32,
+        0.44,
         step,
         fresh,
         0.46,
       );
-      heave.update(clamp(h, -5, 5) + offset, periods.heave, 0.48, step, fresh, 5 + Math.abs(offset));
+      const waterline = clamp(h, -5, 5) + offset;
+      const limit = 5 + Math.abs(offset);
+      heave.update(waterline, periods.heave, 0.48, step, fresh, limit);
+      // A fast, heavily damped component carries part of the hull with the moving water.
+      // Filtering the plane instead of differentiating it suppresses station noise in chop.
+      lift.update(waterline, periods.heave * 0.22, 0.92, step, fresh, limit);
+      let heaveM = heave.value + 0.48 * (lift.value - heave.value);
       if (world && hull) {
         const sp = Math.sin(pitch.value),
           cp = Math.cos(pitch.value),
@@ -213,16 +220,16 @@ export function createBuoyancy(
         }
         // A vertical wall can block the bow above deep water. Only a bed near
         // the static keel can support the hull downwards through a passing crest.
-        if (heave.value < floor || (input.grounded && floor >= offset - 0.12)) {
-          heave.value = floor;
-          heave.velocity = 0;
+        if (heaveM < floor || (input.grounded && floor >= offset - 0.12)) {
+          heaveM = heave.value = lift.value = floor;
+          heave.velocity = lift.velocity = 0;
         }
       }
       fresh = false;
       return {
         pos: input.pos,
         headingRad: input.headingRad,
-        heaveM: heave.value,
+        heaveM,
         pitchRad: pitch.value,
         rollRad: roll.value,
       };

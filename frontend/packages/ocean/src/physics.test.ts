@@ -70,8 +70,8 @@ describe('waterplane support and displacement', () => {
     const natural = hydrostatics(brig, 0.5, waterplane(stations, 30).varianceZ);
     for (const [axis, period, damping] of [
       ['heaveM', natural.heave, 0.48],
-      ['pitchRad', natural.pitch, 0.45],
-      ['rollRad', natural.roll, 0.32],
+      ['pitchRad', natural.pitch, 0.59],
+      ['rollRad', natural.roll, 0.44],
     ] as const) {
       const solver = createBuoyancy(
         spec,
@@ -96,6 +96,25 @@ describe('waterplane support and displacement', () => {
         );
       }
     expect(hydrostatics(trader, 1, 51).heave).toBeGreaterThan(hydrostatics(coaster, 0, 18).heave);
+  });
+  it('follows a passing swell without copying rapid chop into the hull', () => {
+    for (const hz of [30, 120]) {
+      const swell = (t: number) => Math.sin((2 * Math.PI * t) / 8);
+      const solver = createBuoyancy(
+        spec,
+        sample((_x, _z, t) => swell(t) + 0.3 * Math.sin(8 * Math.PI * t)),
+        brig,
+      );
+      let error = 0;
+      for (let i = 0; i < 32 * hz; i++) {
+        const t = i / hz;
+        const pose = solver.step(1 / hz, t, input);
+        if (t >= 8) error += (pose.heaveM - swell(t)) ** 2;
+      }
+      expect(Math.sqrt(error / (24 * hz))).toBeLessThan(0.28);
+      solver.reset();
+      expect(solver.step(0, 0, input).heaveM).toBeCloseTo(0, 8);
+    }
   });
   it('bounds calm-to-storm impulse, frame gaps and horizontal state at every time step', () => {
     for (const dt of [1 / 240, 1 / 60, 1 / 30, 0.1]) {
