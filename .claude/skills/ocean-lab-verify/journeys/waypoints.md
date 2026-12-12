@@ -47,9 +47,10 @@ Run `$S/run.sh journeys journeys-routes` and `$S/unit.sh route.test`.
 
 | Action | Expected |
 | --- | --- |
-| Start furled, set a single waypoint, then step through arrival | Reefed sail appears immediately. Arrival clears the waypoint, furls the sails, shows the notice and lets speed decay. With full sail set, a new waypoint, manual rudder and Escape each keep full sail. An existing row order continues through arrival. |
+| Start furled, set a single waypoint, then step through arrival | Reefed sail appears immediately. Change sail and row while the pilot steers. The pilot furls in advance, ships the oars and stops within 5 m at 0 kn. The mark stays visible until cleared. |
 | Shift-click three separate water points in Fit region | Three numbered stops are joined in order. The HUD shows Stop 1 of 3, the distance and bearing, and the total remaining distance. |
-| Step time to the first stop, press a helm key, and select Resume route | The pilot switches to Stop 2 inside the arrival radius. The helm pauses at Stop 2 until resuming. Both intermediate arrivals keep full sail. Final arrival clears the route and furls the sails. |
+| Step through the first stop, reef, row, ship the oars and raise sail | The pilot keeps Stop 2 active through propulsion changes. Both intermediate arrivals keep full sail. At the final stop the ship rests within 5 m and the tracker keeps the mark. |
+| Start another route and steer with A/D or a helm button, then repeat with Escape | The entire route clears and propulsion stays as ordered. |
 | On a 390×844 touch viewport, start furled, toggle Add stop and tap three times | The first stop sets reefed sail and the rest append with the same sail plan. Tap a stop to select it, drag to move it, remove it, or undo the last stop. Shift+Enter appends. A plain tap replaces the plan with a single waypoint. Clear route removes it and keeps reefed sail. |
 | Anchor at Cala Velastra, then weigh and select Resume route | The HUD shows the reason for the pause. A new single waypoint requires weighing anchor first. Resuming the paused route keeps the same stop and sets reefed sail. |
 | Try an endpoint on Sorella Grigia | Both chart and strict control reject the stop. The existing plan stays intact. |

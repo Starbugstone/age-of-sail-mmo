@@ -210,7 +210,7 @@ test.describe('phone routes', () => {
     await expectInViewport(page, page.getByTestId('hud-route-remaining'));
     await page.getByRole('button', { name: 'Steer port' }).tap();
     expect((await labState(page)).ship).toMatchObject({ route: null, waypoint: null });
-    await lab(page, 'setRoute', stops);
+    await lab(page, 'setRoute', wideStops);
 
     await page.keyboard.press('KeyM');
     await chart(page).getByRole('button', { name: 'Fit region' }).tap();
