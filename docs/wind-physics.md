@@ -99,8 +99,8 @@ The actual current tables are:
 | Hull | Angle samples (degrees) | Speed factors (same order) |
 | --- | --- | --- |
 | [Merchant brig](../shared/data/ships/hero-merchant.json) | 0, 36, 49, 65, 90, 120, 150, 180 | 0, 0, .27, .41, .65, .75, .65, .55 |
-| [Lateen coaster](../shared/data/ships/lateen-coaster.json) | 0, 32, 44, 60, 90, 120, 150, 180 | 0, 0, .29, .45, .68, .67, .59, .50 |
-| [Three-mast trader](../shared/data/ships/three-mast-trader.json) | 0, 40, 52, 68, 90, 120, 150, 180 | 0, 0, .22, .38, .64, .80, .74, .60 |
+| [Lateen coaster](../shared/data/ships/lateen-coaster.json) | 0, 32, 44, 60, 90, 120, 150, 180 | 0, 0, .36, .56, .90, .88, .80, .68 |
+| [Three-mast trader](../shared/data/ships/three-mast-trader.json) | 0, 40, 52, 68, 90, 120, 150, 180 | 0, 0, .26, .46, .73, .80, .74, .60 |
 
 The coaster can sail closer to the wind and the trader makes its best speed on a broad reach. Their zero-speed sectors are ±32° and ±40° respectively. The brig’s is ±36°. The brig's maximum P is 0.75 at 120°, not dead downwind. Between 36° and 49° the factor rises continuously, e.g. P(42.5°)=0.135.
 
@@ -186,7 +186,7 @@ resolve terrain contact at the proposed footprint, then resolve ship pairs in ve
 
 The polar uses the old heading for this step; movement uses the updated heading. The bow, stern, shoulders and sides share one mean-sea-level clearance test. An oblique contact can slide. Turning into deeper water allows refloating. The lab resolves player and traffic capsules together after each 30 Hz tick. Steerage increases with speed; the small low-speed authority floor permits slow corrective turns in the lab. Mass increases acceleration/deceleration time; cargo fraction separately reduces yaw response. Do not claim a true moment-of-inertia solver is implemented. No current or leeway is included. See the [implemented hull model and measured turning circles](ship-physics.md#loaded-waterline-and-handling).
 
-The recovery term peaks at rest inside the sector. It fades over the final degree before the polar begins to drive, and fades with speed up to 0.8 m/s. Both smoothsteps clamp their arguments to [0,1]. Calibrating the stalled yaw scale against each rig's no-go angle lets the wide-sector trader bear away within 31 s. The speed calculation still uses the zero polar. From rest, empty hulls cleared the edge in 22.1–22.5 s and laden hulls in 28.0–28.5 s with full rudder in either direction. [Stalled-turn trials](../frontend/packages/sailing-model/src/gusts.test.ts)
+The recovery term peaks at rest inside the sector. It fades over the final degree before the polar begins to drive, and fades with speed up to 0.8 m/s. Both smoothsteps clamp their arguments to [0,1]. Calibrating the stalled yaw scale against each rig's no-go angle lets the wide-sector trader bear away within 31 s. The speed calculation still uses the zero polar. From rest, empty hulls cleared the edge in 21.9–22.3 s and laden hulls in 27.8–28.3 s with full rudder in either direction. [Stalled-turn trials](../frontend/packages/sailing-model/src/gusts.test.ts)
 
 [LocalShipSimulator](../frontend/packages/sailing-model/src/simulator.ts) uses 1/30 s steps, interpolates the last two states for rendering, and caps accumulated work at ten steps per advance (drops excess local time on long frames). Same inputs and number of fixed steps give the same result, not necessarily equal elapsed wall-clock progress across arbitrarily long stalls. For the future server, do not discard authoritative voyage time because a client stalls. Bound the accepted segment and catch-up work and reconcile to server time.
 

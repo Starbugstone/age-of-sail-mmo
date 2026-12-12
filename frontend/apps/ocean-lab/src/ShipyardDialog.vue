@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watchPostEffect } from 'vue';
+import { msToKnots } from '@aos/contracts';
 import {
   fleet,
   patrol,
@@ -49,6 +50,9 @@ const rows = computed(() => {
       id,
       name,
       detail,
+      handling: ship
+        ? `Empty hull · ${msToKnots(ship.maxSpeedMs).toFixed(1)} kn top speed · ${Math.round((ship.maxYawRateRadS * 180) / Math.PI)}°/s max turn`
+        : '',
       reason,
       price: owned ? 'Owned' : formatMoney(price, book.currency),
       action: owned ? 'Switch ships' : ship ? 'Buy and board' : 'Fit',
@@ -100,6 +104,7 @@ watchPostEffect(() => {
         <template v-if="snapshot && isHull(row.id) && snapshot.captain.damage[row.id]">
           · {{ snapshot.captain.damage[row.id] }} damage
         </template>
+        <div v-if="row.handling">{{ row.handling }}</div>
       </div>
       <button
         type="button"

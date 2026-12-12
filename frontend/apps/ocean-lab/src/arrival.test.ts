@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { type ShipMotionState, type Vec2 } from '@aos/contracts';
+import type { ShipMotionState, Vec2 } from '@aos/contracts';
 import { FIXED_STEP_SEC, HULLS, stepShip, type SailingConditions } from '@aos/sailing-model';
 import { bestUpwindAngle, TackPlanner } from './autopilot';
 

@@ -260,15 +260,16 @@ describe('hull contact', () => {
       clearanceM: 50 - hull.draftEmptyM,
     });
   });
-  it('separates head-on hulls symmetrically at maximum speed without passing through', () => {
+  it.each(Object.values(HULLS))('separates two $id hulls meeting head-on at maximum speed', (hull) => {
+    const conditions = { hull, wind: { fromRad: Math.PI / 2, speedMs: 12 }, loadFraction: 0, world: sea };
     const run = () => {
       let a = { ...start, pos: { x: 0, z: -25 }, speedMs: hull.maxSpeedMs };
       let b = { ...a, pos: { x: 0, z: 25 }, headingRad: Math.PI };
       const body = (id: string, state: ShipMotionState) => ({ id, hull, draft: hull.draftEmptyM, state });
       let hit = false;
       for (let i = 0; i < 180; i++) {
-        a = stepShip(a, helm, { ...cond, world: sea }, dt);
-        b = stepShip(b, helm, { ...cond, world: sea }, dt);
+        a = stepShip(a, helm, conditions, dt);
+        b = stepShip(b, helm, conditions, dt);
         const pair = resolvePair(body('a', a), body('b', b), sea);
         if (pair) {
           const reverse = resolvePair(body('b', b), body('a', a), sea)!;
@@ -277,13 +278,26 @@ describe('hull contact', () => {
           [a, b] = pair;
           hit = true;
         }
-        expect(b.pos.z - a.pos.z).toBeGreaterThanOrEqual(30 - 1e-8);
+        expect(b.pos.z - a.pos.z).toBeGreaterThanOrEqual(hull.lengthM - 1e-8);
       }
       expect(hit).toBe(true);
       return [a, b];
     };
     expect(run()).toEqual(run());
   });
+});
+
+it('keeps the smaller ships quicker on the opening broad reach below their speed caps', () => {
+  const wind = { fromRad: (260 * Math.PI) / 180, speedMs: knotsToMs(13) };
+  function cruise(id: string) {
+    const conditions = { hull: HULLS[id]!, wind, loadFraction: 0.5 };
+    let ship = { ...start, headingRad: (20 * Math.PI) / 180 };
+    for (let i = 0; i < 90 * 30; i++) ship = stepShip(ship, { rudder: 0, sails: 'full' }, conditions, 1 / 30);
+    return ship.speedMs;
+  }
+  const trader = cruise('three-mast-trader');
+  expect(cruise('lateen-coaster')).toBeGreaterThan(trader * 1.05);
+  expect(trader).toBeGreaterThan(cruise('hero-merchant') * 1.05);
 });
 
 describe('empty and laden handling on a 12 m/s beam reach', () => {
@@ -314,6 +328,21 @@ describe('empty and laden handling on a 12 m/s beam reach', () => {
     }
     return { steady, atTen, quarter, diameter };
   }
+  it.each([0, 1])('smaller hulls accelerate faster, turn sooner and need less sea room at load %i', (load) => {
+    const coaster = trial(HULLS['lateen-coaster']!, load);
+    const trader = trial(HULLS['three-mast-trader']!, load);
+    const brig = trial(hull, load);
+    for (const [small, large] of [
+      [coaster, trader],
+      [trader, brig],
+    ] as const) {
+      expect(small.atTen).toBeGreaterThan(large.atTen * 1.1);
+      expect(small.steady).toBeGreaterThan(large.steady * 1.05);
+      expect(small.quarter).toBeLessThan(large.quarter * 0.85);
+      expect(small.diameter).toBeLessThan(large.diameter * 0.9);
+    }
+  });
+
   for (const vessel of Object.values(HULLS)) {
     it(vessel.name + ' has a moderate speed penalty and a wider tactical diameter', () => {
       const empty = trial(vessel, 0),
