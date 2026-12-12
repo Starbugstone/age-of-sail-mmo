@@ -77,10 +77,10 @@ ${phaseGLSL}
 ${gridGLSL}
 
 const vec4 foamLag[${WAVE_COUNT}]=vec4[${WAVE_COUNT}](${foamLag.join(',')});
-void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec3 crests) {
+void surfaceBandsAt(float seconds, vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec3 crests) {
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
-  vec2 groupPhase=groupX*p.x+groupZ*p.y+swellOrigin-vec2(${groupFrequency.join(',')})*waveSeconds;
+  vec2 groupPhase=groupX*p.x+groupZ*p.y+swellOrigin-vec2(${groupFrequency.join(',')})*seconds;
   vec2 groupSin=sin(groupPhase),groupCos=cos(groupPhase);
   float shoreBreak=0., missingVariance=0.; vec2 history=vec2(0.);
   vec4 phases,gx,gz;
@@ -109,7 +109,7 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     missingVariance+=.5*slope*slope*(1.-resolved*resolved);
     if(resolved<=0.)continue;
     a*=scale*resolved;
-    float theta=(i<4?phases[i%4]+spread:0.)+dot(k.xy,p)-k.z*waveSeconds+k.w, s=sin(theta), c=cos(theta);
+    float theta=(i<4?phases[i%4]+spread:0.)+dot(k.xy,p)-k.z*seconds+k.w, s=sin(theta), c=cos(theta);
     float y=s, tangent=c;
     float harmonic=1.-smoothstep(${harmonicFade.join(',')},2.*edgePhase);
     if(i<4){
@@ -126,13 +126,18 @@ void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 
     dx += derivative*gradient.x;
     dz += derivative*gradient.y;
     shoreBreak+=lost*max(0.,s)*waveA[i].x*resolved/max(.00001,amplitudeSum);
-    #ifdef WATER_HIGH
+    #ifdef WATER_MEDIUM
+    history.x+=dot(a.yz,gradient)*dot(vec2(s,c),foamLag[i].xy);
+    #elif defined(WATER_HIGH)
     history+=dot(a.yz,gradient)*vec2(dot(vec2(s,c),foamLag[i].xy),dot(vec2(s,c),foamLag[i].zw));
     #endif
   }
   vec3 area=cross(dz,dx);
   normal=area.y>0.?area*inversesqrt(max(1.e-12,dot(area,area))):vec3(0.,1.,0.);
   crests=vec3(1.-area.y+shoreBreak,max(history.x,.78*history.y),missingVariance);
+}
+void surfaceBands(vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec3 crests) {
+  surfaceBandsAt(waveSeconds,p,depth,spacing,offset,normal,crests);
 }
 void surface(vec2 p,float depth,out vec3 offset,out vec3 normal,out float compression){
   vec3 crests;

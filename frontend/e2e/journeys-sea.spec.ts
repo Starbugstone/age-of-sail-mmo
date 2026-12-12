@@ -189,6 +189,59 @@ test('cargo: a laden ship floats lower, gathers less way and turns slower', asyn
   expect((await labState(page)).loadFraction).toBe(0.25);
 });
 
+test('the first playable frame has water and a breeze sheds spray from both the sea and the bow', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const draw = gl.drawElements;
+    const kinds = new WeakMap<WebGLProgram, string>();
+    const canvas = () => document.querySelector('#renderCanvas') as HTMLCanvasElement;
+    gl.drawElements = function (mode, count, type, offset) {
+      const program = this.getParameter(this.CURRENT_PROGRAM) as WebGLProgram;
+      if (program && this.canvas === canvas()) {
+        if (!kinds.has(program)) {
+          const has = (name: string) => this.getUniformLocation(program, name) !== null;
+          const kind =
+            has('windStrength') && has('wakeMap')
+              ? 'sea'
+              : has('launchPhase')
+                ? 'bow'
+                : has('airLight') && has('phaseMap')
+                  ? 'crest'
+                  : '';
+          kinds.set(program, kind);
+        }
+        const kind = kinds.get(program);
+        if (kind) {
+          const data = canvas().dataset;
+          if (kind === 'sea' && !data.sea) {
+            data.early = String((window as unknown as { __aosLab: LabHook }).__aosLab.ready);
+          }
+          data[kind] = String(count);
+        }
+      }
+      return draw.call(this, mode, count, type, offset);
+    };
+  });
+  await openLab(page, { paused: 1, quality: 'high', sea: 'breeze', windKn: 17, reducedMotion: 0 });
+  const canvas = page.locator('#renderCanvas');
+  await expect(canvas).toHaveAttribute('data-early', 'false');
+  const spawn = await lab(page, 'resetShip');
+  await lab(page, 'setPose', { x: spawn.x, z: spawn.z, headingDeg: 250, speedKn: 8 });
+  await lab(page, 'step', 0.1);
+  await expect(canvas).toHaveAttribute('data-bow', /^[1-9]\d*$/);
+  await expect(canvas).toHaveAttribute('data-crest', /^[1-9]\d*$/);
+  await lab(page, 'setReducedMotion', true);
+  await lab(page, 'nextFrames', 2);
+  await canvas.evaluate((el) => {
+    el.removeAttribute('data-bow');
+    el.removeAttribute('data-crest');
+  });
+  await lab(page, 'nextFrames', 3);
+  await expect(canvas).not.toHaveAttribute('data-bow');
+  await expect(canvas).not.toHaveAttribute('data-crest');
+});
+
 test('Medium water draws with one program through calm, storm, dusk and night', async ({ page }) => {
   // Observe every simulated frame even on the software WebGL runner.
   test.setTimeout(8 * 60_000);

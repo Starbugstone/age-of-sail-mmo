@@ -56,11 +56,11 @@ vec3 waterSky(vec3 mirror,vec3 hazeColor,float sunVisible,float dist){
 }`;
 
 const crestFoamGLSL = `float lipThreshold(float breaking,float family){
-  return mix(.094,.108,breaking)+(.5-family)*.12;
+  return mix(.085,.089,breaking)+(.5-family)*.105;
 }
 float crestLip(float fold,float front,float threshold,float breaking){
-  return smoothstep(threshold+.012,threshold+.055,fold+.13*front)
-         *smoothstep(-.19,.10,front+.10)*min(1.,2.05*breaking);
+  return smoothstep(threshold+.005,threshold+.052,fold+.15*front)
+         *smoothstep(-.19,.10,front+.10)*smoothstep(.055,.38,breaking);
 }`;
 
 const shallowsGLSL = `vec3 shallowBody(vec3 deep,float depth,float viewY,float rock,float bed,float shafts){
@@ -332,7 +332,7 @@ void main(){
   float broken=smoothstep(.35,.68,swirl);
   vec2 wakeUV=(surfacePos.xz-wakeBounds.xy)*wakeBounds.zw;
   vec4 wake=vec4(0.);
-  float contact=0., hullShade=0., wakeSpill=0.;
+  float contact=0., hullShade=0., wakeSpill=0., wash=0.;
   vec2 pressureSlope=vec2(0.);
   #ifdef WATER_MEDIUM
   // In diffuse daylight the sky has no glint to turn. Fade the pressure slope
@@ -389,6 +389,11 @@ void main(){
         float width=.32+.58*bow+(.6+1.6*bow+1.4*peel)*speed+.52*breaking;
         float skirt=smoothstep(-1.65,-.48,side)*(1.-smoothstep(.0,width,side+1.34*(swirl-.5)+.46*(chop.b-.5)));
         contact=max(contact,ends*skirt*(.08+(.33+.52*bow+.35*peel)*speed+.29*breaking)*(.55+.84*broken));
+        // Slabs of entrained air rise beside each shoulder. As they spread down
+        // the hull the foam splits up and leaves dark channels through the wash.
+        float fringe=(side+.56*(chop.b-.5)+.78*(longRipple.r-.5))/width;
+        wash=ends*smoothstep(-.58,.04,fringe)*(1.-smoothstep(.22,1.52,fringe))
+             *(.10*breaking+speed*(.39+.61*bow+.35*peel))*(.5+.66*broken);
         vec2 toSun=mix(moonDir,sunDir,day).xz;
         float lee=dot(relative,vec2(hullPose.w,-hullPose.z))*dot(toSun,vec2(hullPose.w,-hullPose.z));
         float shadeWidth=1.5+3.1*smoothstep(-.1,2.,-lee);
@@ -548,6 +553,12 @@ void main(){
   float threshold=lipThreshold(breaking,family);
   float front=dot(normal.xz,windTo);
   float lip=crestLip(ridge+(swirl-.5)*.19+(chop.b-.5)*.044,front,threshold,breaking);
+  // The curling rim and the aerated slope behind it have different widths.
+  // Chop splits the rim into runs, with small gaps even on a long unbroken swell.
+  float collapse=ridge+.19*front+.082*(longRipple.b-.5)+.042*(chop.b-.5)-threshold;
+  float spilling=smoothstep(.062,.48,breaking)*(1.-smoothstep(.11,.72,footprintWidth));
+  float rim=spilling*smoothstep(-.036,.016,collapse)*(1.-smoothstep(.02,.086,collapse));
+  float boil=spilling*smoothstep(-.074,.039,collapse)*smoothstep(-.14,.12,front+.06);
   // Unresolved slope energy supplies distant wind breaks, clustered by the broad air field.
   #ifdef WATER_MEDIUM
   float unresolved=missingVariance;
@@ -572,9 +583,13 @@ void main(){
     float peak=max(0.,cos(phase));
     float resolved=1.-smoothstep(.55,2.4,${glslFloat(surfRadiansPerMetre)}*depthFootprint);
     float breaker=mix(.16,peak*peak*peak,resolved)*smoothstep(.08,.38,depth)*(1.-smoothstep(1.12,2.50,depth));
-    surf=(collar*(.57+.40*broken)+breaker*(.38+.45*broken))*(1.-smoothstep(350.,450.,dist));
+    float spent=mix(.14,pow(max(0.,cos(phase-1.12)),2.),resolved)
+               *smoothstep(.05,.35,depth)*(1.-smoothstep(.55,1.95,depth));
+    surf=(collar*(.68+.54*broken)+breaker*(.55+.58*broken)+.36*spent)*(1.-smoothstep(350.,450.,dist));
   }
-  float foam=lip*(.29+.70*broken)+whitecaps;
+  vec3 airTint=mix(bubbles,spumeLight(day,dusk,overcast),.29);
+  color=mix(color,airTint,min(.58,(.31*boil+.37*wash+.26*surf)*(.65+.6*broken)));
+  float foam=lip*(.29+.70*broken)+whitecaps+rim*(.20+.39*holes);
   float churn=.55+.65*broken;
   float erosion=1.;
   #ifndef WATER_LOW
@@ -585,18 +600,19 @@ void main(){
   vec2 laceX=.31*vec2(dot(dx,windTo),dot(dx,across))+dFdx(laceWarp);
   vec2 laceY=.31*vec2(dot(dy,windTo),dot(dy,across))+dFdy(laceWarp);
   float footprint=max(dot(laceX,laceX),dot(laceY,laceY));
-  #ifdef WATER_HIGH
-  float residue=smoothstep(threshold-.035,threshold+.075,oldFold)*breaking;
-  #else
-  float residue=0.;
-  #endif
-  #ifdef WATER_HIGH
-  float foamSignal=max(max(lip,whitecaps),residue);
-  #else
-  float foamSignal=lip;
-  #endif
-  if(max(foamSignal,max(surf,max(contact,max(wake.r,wakeSpill))))>.01 && footprint<.08){
+  float residue=smoothstep(threshold-.057,threshold+.065,oldFold)*smoothstep(.055,.68,breaking);
+  float foamSignal=max(max(lip,whitecaps),max(rim,residue));
+  if(max(foamSignal,max(surf,max(contact+wash,max(wake.r,wakeSpill))))>.01 && footprint<.08){
     vec3 lace=mix(textureGrad(foamMap,laceUV,laceX,laceY).rgb,vec3(.15,.16,.34),smoothstep(.018,.08,footprint));
+    #ifdef WATER_HIGH
+    // A second, larger web shears across the first. Its gaps are large
+    // enough to resolve at the chase camera and break up the wake outline.
+    vec2 tornUV=vec2(-laceUV.y,laceUV.x)*.5+.07*longRipple.gr;
+    vec3 net=textureGrad(foamMap,tornUV,vec2(-laceX.y,laceX.x)*.5,vec2(-laceY.y,laceY.x)*.5).rgb;
+    float web=smoothstep(.23,.75,net.b+.42*net.r+.24*net.g);
+    #else
+    float web=smoothstep(.28,.69,chop.b+.42*(longRipple.r-.5));
+    #endif
     float pockets=smoothstep(.24,.70,lace.b+.23*(chop.b-.5));
     churn=(.23+.82*pockets+.64*lace.r+.21*lace.g)*coarseLace;
     #ifdef WATER_HIGH
@@ -614,11 +630,14 @@ void main(){
     float walls=smoothstep(.20,.64,lace.r+.60*lace.g+.38*lace.b);
     foam+=spill*lip*(.65*walls-.10);
     #endif
-    foam+=residue*(1.-.6*lip)*(.09+.45*lace.r+.29*lace.g+.19*strands)*smoothstep(.26,.66,swirl+.42*(lace.b-.5));
+    float filaments=smoothstep(.15,.83,lace.r+.54*lace.g+.35*lace.b);
+    float torn=.22+.48*web+.62*filaments;
+    foam+=rim*torn*(.18+.49*holes)+boil*filaments*(.16+.23*web);
+    foam+=residue*(1.-.6*lip)*(.06+.52*filaments+.19*strands)*(.22+.78*web);
+    foam+=wash*torn*(.34+.42*pockets);
+    churn*=.78+.49*web;
   }
-  #ifdef WATER_HIGH
-  else foam+=residue*(1.-.6*lip)*.23*smoothstep(.26,.66,swirl);
-  #endif
+  else foam+=residue*(1.-.6*lip)*.23*smoothstep(.26,.66,swirl)+.29*wash;
   #ifdef WATER_HIGH
   // Torn windrows wander with the swell. Missing crests feed spindrift in the distance.
   float threads=smoothstep(.13,.64,longRipple.b)*smoothstep(.42,.68,swirl+.22*(family-.5));
@@ -631,7 +650,7 @@ void main(){
   color=mix(color,bubbles,.25*wake.r*(1.-.65*broken));
   foam+=contact*(.42+.80*churn)+surf*(.61+.28*broken)+froth;
   vec3 spume=spumeLight(day,dusk,overcast);
-  float diffuse=.66+.25*max(0.,dot(N,sun))+.20*shoulder;
+  float diffuse=.70+.26*max(0.,dot(N,sun))+.18*shoulder;
   #ifndef WATER_LOW
   // Shadow under a torn lip, then sunlit lace at the leading edge.
   float underLip=lip*(1.-smoothstep(.17,.61,broken))*(1.-shoulder*.5);
@@ -665,7 +684,11 @@ void main(){
   color=mix(color,bubbles,min(.52,foam*.63)*pocket);
   erosion+=pocket*.60*smoothstep(.32,.85,foam);
   #endif
-  color=mix(color,spume,min(.96,foam*erosion));
+  // A soft shoulder preserves the web of bubbles in overlapping whitecaps.
+  float coverageFoam=max(0.,foam*erosion);
+  float excess=max(0.,coverageFoam-.62);
+  coverageFoam=min(.62,coverageFoam)+excess/(1.+2.75*excess);
+  color=mix(color,spume,coverageFoam);
   #ifdef WATER_MEDIUM
   float haze=mediumHaze;
   #else

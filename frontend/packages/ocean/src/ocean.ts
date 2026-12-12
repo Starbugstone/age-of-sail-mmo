@@ -29,7 +29,7 @@ import { createParticles } from './particles';
 import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
 import { createWindAssist } from './windAssist';
-import { bowQuads, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
+import { crestSpray, bowQuads, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
 import { bowRise, surfRadiansPerSecond, sprayStrength, wakeStrength, waterline } from './wakeGeometry';
 import { surfaceUniforms } from './surfaceEffects';
 import { WakeField } from './wake';
@@ -40,6 +40,8 @@ export interface OceanOptions {
   readonly environment: EnvironmentSystem;
 }
 export interface LabOcean extends OceanSystem {
+  /** Resolves on the first frame with the sea shader and its textures bound. */
+  readonly firstDraw: Promise<void>;
   setFocusShip(root: TransformNode, key: DirectionalLight): void;
   update(ctx: FrameContext, player?: WakeSource): void;
   advance(timeSec: number): void;
@@ -107,6 +109,13 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     },
   );
   water.material = material;
+  const firstDraw = new Promise<void>((resolve, reject) => {
+    material.onError = (_effect, errors) => reject(new Error(errors));
+    material.onBindObservable.addOnce(() => {
+      material.onError = null;
+      resolve();
+    });
+  });
   material.backFaceCulling = false;
   const detail = new Texture(detailUrl, scene);
   const chop = new Texture(chopUrl, scene);
@@ -125,6 +134,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   const wakes = new WakeField(scene);
   const rain = createParticles(scene, 'rain');
   const crests = createParticles(scene, 'crest');
+  crests.mat.setTexture('foamMap', foam);
   const assist = createWindAssist(scene);
   let assistMode: WindAssistMode = 'off';
   const wind = new SurfaceWind();
@@ -214,6 +224,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   }
   meshQuality(quality);
   return {
+    firstDraw,
     setFocusShip(root, key) {
       focusShip = { root, key };
       updateShipLight();
@@ -396,15 +407,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setFloat('breaking', w.breaking);
       const light = 1 - 0.22 * (ctx.lampLevel ?? Number(env.isDark));
       rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, light);
-      crests.update(
-        ctx,
-        windBudget[quality].crest,
-        w.breaking * spumeStrength(air.speedMs),
-        wind,
-        air.speedMs,
-        0,
-        light,
-      );
+      crests.update(ctx, windBudget[quality].crest, crestSpray(w.breaking, air.speedMs), wind, air.speedMs, 0, light);
       sprayLight.x = optics.day;
       sprayLight.y = optics.dusk;
       sprayLight.z = w.overcast;
@@ -417,19 +420,25 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
           h = source.headingRad();
         let strength = wakeStrength(speed);
         let y = 0;
-        if (strength > 0.02 && !ctx.reducedMotion && budget > 0) {
+        if ((source === player || strength > 0.02) && !ctx.reducedMotion && budget > 0) {
           const dx = Math.sin(h) * source.lengthM,
             dz = Math.cos(h) * source.lengthM;
-          const bow = waves.sample(p.x + dx * waterline.bow, p.z + dz * waterline.bow, ctx.timeSec);
+          const x = p.x + dx * waterline.bow,
+            z = p.z + dz * waterline.bow;
+          const bow = waves.sample(x, z, ctx.timeSec);
           y = bow.height;
           const upSlope = -(dx * bow.normal.x + dz * bow.normal.z) / (source.lengthM * Math.max(0.2, bow.normal.y));
-          strength = sprayStrength(speed, w.breaking, upSlope);
+          // Sample the rise at one location so the compressed voyage distance
+          // never multiplies the vertical impulse at the bow.
+          const rise =
+            source === player && w.breaking > 0.1 ? (y - waves.heightAt(x, z, ctx.timeSec - 0.12)) / 0.12 : 0;
+          strength = sprayStrength(speed, w.breaking, upSlope, rise);
           stern.x = p.x + dx * waterline.stern;
           stern.z = p.z + dz * waterline.stern;
           stern.y = waves.heightAt(stern.x, stern.z, ctx.timeSec);
         }
         drops.mat.setVector3('airLight', sprayLight);
-        drops.update(ctx, budget, strength, wind, air.speedMs, y, light);
+        drops.update(ctx, budget, strength, wind, air.speedMs, y, light, stern.y);
       }
     },
     dispose() {

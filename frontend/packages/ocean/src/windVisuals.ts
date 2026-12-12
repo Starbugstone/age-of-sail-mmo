@@ -3,8 +3,8 @@ import { clamp, type QualityPreset, type WindAssistMode, type WindState } from '
 export const HATCH_GRID = 12;
 export const windBudget = {
   low: { rain: 0, bow: 0, crest: 0, windrows: false },
-  medium: { rain: 330, bow: 40, crest: 60, windrows: false },
-  high: { rain: 750, bow: 70, crest: 160, windrows: true },
+  medium: { rain: 330, bow: 160, crest: 320, windrows: false },
+  high: { rain: 750, bow: 384, crest: 960, windrows: true },
 } as const satisfies Record<QualityPreset, { rain: number; bow: number; crest: number; windrows: boolean }>;
 
 /** Five full-density bow plumes fit in the lab budget. Larger groups share the same index budget. */
@@ -17,6 +17,11 @@ export function bowQuads(quality: QualityPreset, sourceCount: number, index: num
 
 // Lower bound of Beaufort 6 in m/s (contracts/math). Introduce the texture gently inside force 6.
 export const spumeStrength = (speedMs: number) => clamp((speedMs - 10.79) * 0.118, 0, 1);
+
+/** Local breakers shed small splashes before the wind can carry spindrift. */
+export function crestSpray(breaking: number, speedMs: number) {
+  return clamp((breaking - 0.1) * (1.45 + 0.42 * spumeStrength(speedMs)), 0, 1);
+}
 
 /** Integrate translation in world metres. A gust changes velocity without moving an existing
  * patch across the sea. Use simulation time so pause and fixed-step captures agree. */
@@ -70,7 +75,8 @@ export class SurfaceWind {
     this.chopUV.y = ((0.49 * a) / 19.7) % 1;
     this.shortUV.x = (0.74 * a * 0.029) % 1;
     this.shortUV.y = (0.38 * a * 0.029) % 1;
-    this.laceUV.x = (a * 0.055 * 0.58) % 1;
+    // The coarser web repeats once for every two tiles of the fine foam.
+    this.laceUV.x = (a * 0.055 * 0.58) % 2;
 
     if (assist === 'animated') {
       this.hatchOffset.x += this.down.x * travel;

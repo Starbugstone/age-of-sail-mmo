@@ -5,6 +5,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { FrameContext, Vec3, WakeSource } from '@aos/contracts';
 
+import { SprayHistory, sprayGLSL } from './spray';
 import { spumeGLSL } from './waterShader';
 import { waterline } from './wakeGeometry';
 import { surfaceEffectGLSL, surfaceUniforms } from './surfaceEffects';
@@ -56,7 +57,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     uniform float seconds,amount,density,width,windSpeed;
     uniform vec2 airOffset;
     ${kind === 'crest' ? surfaceEffectGLSL : ''}
-    ${kind === 'spray' ? 'varying vec2 sprayUV;' : ''}
+    ${kind === 'spray' ? sprayGLSL : ''}
+    ${kind !== 'rain' ? 'varying vec2 sprayUV; varying float mist;' : ''}
     varying vec2 uv; varying float alpha;
     float hash(float n){return fract(sin(n*37.217)*4387.132);}
     void main(){float id=position.z; uv=position.xy; vec3 p;
@@ -72,63 +74,102 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     alpha=.34*smoothstep(2.5,6.,dist)*(1.-smoothstep(16.,21.,dist));`
         : kind === 'crest'
           ? `
-    // Four droplets share a world-space source; only breaking crests emit.
+    // Backtrack each splash to the compression and elevation at release.
+    // The advancing crest can overtake airborne droplets and hide them again.
+    if(id>${count}.0*(density+.04)){
+      alpha=0.;gl_Position=vec4(2.,2.,2.,1.);return;
+    }
     float site=floor(id*.25);
-    vec2 local=mod(vec2(hash(site+12.),hash(site+23.))*148.-emitter.xz+74.,148.)-74.;
+    vec2 local=mod(vec2(hash(site+12.),hash(site+23.))*92.-emitter.xz+46.,92.)-46.;
     vec2 origin=emitter.xz+local;
-    float depth,ridge;
-    p=waterPoint(origin,depth,ridge);
-    float t=fract(seconds*1.35+hash(id+21.));
-    p.xz+=wind*(.26*windSpeed*t+hash(id)) + vec2(wind.y,-wind.x)*(hash(id+3.)-.5)*1.6;
-    p.y+=.12+(1.-t)*t*(2.+hash(id+9.)*3.);
+    float depth=depthAt((origin-shoreBounds.xy)*shoreBounds.zw);
+    float seed=hash(id+8.);
+    float t=fract(seconds*1.23+hash(site+41.)+.12*seed);
+    float age=t/1.23;
+    vec2 grid=origin-gridCentre;
+    vec3 displacement,n,crests;
+    surfaceBandsAt(waveSeconds-age,grid,textureSize(phaseMap,0).x>1?depth:1000.,gridSpacing(grid),displacement,n,crests);
+    float fold=crests.x+.105*dot(wind,n.xz);
+    float spill=smoothstep(.058,.155,fold)*smoothstep(.06,.68,depth);
+    p=vec3(origin.x,0.,origin.y)+displacement;
+    float launch=(2.4+2.65*seed)*(.68+.45*amount);
+    p.xz+=wind*(.9*age+.19*windSpeed*age*age)+vec2(wind.y,-wind.x)*(hash(id+3.)-.5)*1.95;
+    p.y+=.045+age*(launch-4.905*age);
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    p+=right*uv.x*.38+vec3(0.,uv.y*.32,0.);
-    alpha=(1.-t*t)*smoothstep(.045,.15,ridge)*smoothstep(.4,2.,depth)*(1.-smoothstep(54.,73.,length(local)))*.68;`
+    mist=step(.38,hash(id+73.));
+    float size=mix(.11,.55+.62*age,mist)*(.62+.68*seed);
+    p+=size*(right*uv.x+vec3(0.,uv.y*.76,0.));
+    sprayUV=vec2(seed,hash(id+28.))+.16*uv;
+    alpha=spill*smoothstep(.0,.11,t)*(1.-smoothstep(.28,1.,t))
+           *(1.-smoothstep(32.,45.,length(local)))*(.58+.35*amount);`
           : `
-    float lifetime=.69+.54*hash(id+3.);
-    float t=fract(seconds/lifetime+hash(id+21.));
-    float side=hash(id+52.)>.5?1.:-1.;
+    // Groups of drops share a launch phase, then spread into fans. Low sheets
+    // peel away from the stem, fine drops leave the sheet and fly further.
+    float seed=hash(id+5.), group=floor(id*.125);
+    float side=mod(group,2.)<1.?1.:-1.;
     vec2 across=vec2(direction.y,-direction.x)*side;
-    float seed=hash(id+5.);
-    sprayUV=vec2(seed,hash(id+28.))+.11*uv;
-    // Split the existing pool. The aft quarter sheds a low fan below the bow spray.
-    bool aft=mod(floor(id),3.)==1.;
-    // A constant per-particle clock avoids teleporting drops when the bow enters a crest.
-    float lift=1.22625*lifetime*lifetime;
-    float throwM=(.55+1.6*amount)*(.6+seed);
+    bool aft=mod(floor(id),4.)==1.;
+    bool sheet=mod(floor(id),4.)==0.;
+    float lifetime=sheet?.62:(aft?.68:1.);
+    float t=fract(seconds/lifetime+hash(group+21.)+(sheet?.53:.23)*seed);
+    float age=t*lifetime;
+    vec4 birth=launchAt(age);
+    float impact=birth.z;
+    float speed=min(7.,birth.w);
+    float jet=hash(group+36.);
+    mist=sheet?1.:step(.57,hash(id+81.));
+    float launch=(1.52+3.58*impact)*(.72+.56*seed+.24*jet);
+    float outward=(.8+3.15*impact)*(.76+.58*jet+.32*seed);
     if(aft){
       p=stern;
-      p.xz+=across*(width*(.25+.15*seed)+.55*throwM*t);
-      p.xz+=direction*(width*(.5-.55*hash(id+16.))-t*(2.+3.*seed));
-      lift*=.37;
+      p.y=birth.y;
+      p.xz+=across*(width*(.23+.18*seed)+.55*outward*age);
+      p.xz+=direction*(width*(.34-.45*hash(id+16.))-age*(.8*speed+1.6*seed));
+      launch*=.5;
     }else{
       p=emitter;
-      p.xz+=across*(width*(.14+.11*seed)+throwM*t);
-      p.xz-=direction*(.2+hash(id+16.)*1.7+t*(1.3+2.5*seed));
+      p.y=birth.x;
+      p.xz+=across*(width*(.12+.105*seed)+outward*age);
+      p.xz-=direction*(.12+hash(id+16.)*1.35+age*(.92*speed+1.65*seed));
     }
-    p.xz+=wind*(windSpeed*.18*t*t);
-    p.y+=.08+4.*lift*t*(1.-t)*(.35+.84*amount);
+    p.xz+=wind*(windSpeed*(.035+.09*mist)*age*age);
+    p.y+=.1+age*(launch-4.905*age);
     vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    float radius=mix(.075+.04*seed,.22+.125*seed,step(.58,hash(id+81.)))*(1.+.32*t);
-    p+=right*uv.x*radius+vec3(0.,uv.y*radius*(1.8-.65*t),0.);
-    alpha=(1.-t*t)*(.52+.28*seed)*smoothstep(.0,.18,amount);`
+    float size=mix(.025+.05*seed,.22+.22*seed+.28*t,mist)*(.69+.53*impact);
+    // Fine droplets stretch along their instantaneous projected velocity.
+    float lateral=dot(across*outward-direction*speed,right.xz);
+    vec2 velocity=vec2(lateral,launch-9.81*age);
+    vec2 axis=velocity/max(.01,length(velocity));
+    vec2 streak=uv+.19*(1.-mist)*dot(axis,uv)*velocity;
+    if(sheet){
+      // A torn sheet joins the incoming face to the outward jet. Let the
+      // tallest drops detach before this connection can span a deep trough.
+      float rise=clamp(p.y-emitter.y+.21,0.,.54+1.55*impact);
+      vec3 foot=emitter;
+      foot.xz+=across*(width*(.13+.095*seed))-direction*(.08+seed);
+      foot.y-=.22;
+      p.y=foot.y+rise;
+      p=mix(foot,p,uv.y*.5+.5)+right*uv.x*(.39+.22*seed);
+    }else{
+      p+=size*(right*streak.x+vec3(0.,streak.y,0.));
     }
-    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);
+    sprayUV=vec2(seed,hash(id+28.))+(sheet?vec2(.13,.25):vec2(.145))*uv;
+    float opacity=sheet?.88:mix(.78,.52,mist);
+    alpha=smoothstep(.0,.06,t)*(1.-smoothstep(.28,1.,t))*opacity
+          *smoothstep(.04,.44,impact)*smoothstep(id/${count}.0-.04,id/${count}.0,density*(.28+.72*impact));`
+    }
+    ${kind === 'spray' ? '' : `    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);`}
     gl_Position=viewProjection*vec4(p,1.);}`,
       fragmentSource:
         kind !== 'rain'
           ? `precision highp float;
         varying vec2 uv; varying float alpha; uniform vec3 airLight;
-        ${kind === 'spray' ? 'varying vec2 sprayUV; uniform sampler2D foamMap;' : ''}
+        varying vec2 sprayUV; varying float mist; uniform sampler2D foamMap;
         ${spumeGLSL}
         void main(){float fade=1.-smoothstep(.05,1.,dot(uv,uv));
-          ${
-            kind === 'spray'
-              ? `
-          vec3 spray=texture2D(foamMap,sprayUV,-1.).rgb;
-          fade*=.12+1.14*smoothstep(.22,.91,spray.g+.53*spray.r+.24*spray.b);`
-              : ''
-          }
+          vec3 spray=texture2D(foamMap,sprayUV,-.45).rgb;
+          float veil=.085+.78*smoothstep(.25,.89,spray.g+.54*spray.r+.30*spray.b);
+          fade*=mix(1.,veil,mist);
           gl_FragColor=vec4(spumeLight(airLight.x,airLight.y,airLight.z),alpha*fade);}`
           : dropletFragment,
     },
@@ -139,7 +180,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         'seconds',
         'eye',
         'emitter',
-        ...(kind === 'spray' ? ['stern'] : []),
+        ...(kind === 'spray' ? ['stern', 'launchPhase', 'launches'] : []),
         'direction',
         'width',
         'amount',
@@ -150,13 +191,15 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         'airOffset',
         ...(kind === 'crest' ? surfaceUniforms : []),
       ],
-      samplers: kind === 'crest' ? ['phaseMap', 'shoreMap'] : kind === 'spray' ? ['foamMap'] : [],
+      samplers: kind === 'crest' ? ['phaseMap', 'shoreMap', 'foamMap'] : kind === 'spray' ? ['foamMap'] : [],
       needAlphaBlending: true,
     },
   );
   mat.backFaceCulling = false;
   mat.disableDepthWrite = true;
   mesh.material = mat;
+  const history = kind === 'spray' ? new SprayHistory() : undefined;
+  if (history) mat.onBindObservable.add(() => mat.getEffect().setFloatArray4('launches', history.samples));
   const emitter = new Vector3(),
     dir = { x: 0, y: 0 };
   return {
@@ -169,15 +212,25 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
       windSpeed: number,
       waterHeight: number,
       light: number,
+      sternHeight = 0,
     ) {
-      const on = !ctx.reducedMotion && amount > 0.02 && budget > 0;
+      const enabled = !ctx.reducedMotion && budget > 0;
+      if (enabled && source && history) {
+        const p = source.position();
+        history.update(ctx.timeSec, p.x, p.z, waterHeight, sternHeight, amount, source.speedMs());
+      }
+      const on = enabled && (history ? history.airborne : amount > 0.02);
       mesh.setEnabled(on);
-      if (!on) return;
+      if (!on) {
+        if (!enabled) history?.reset();
+        return;
+      }
       batch.indexCount = budget * 6;
       emitter.copyFrom(ctx.focus);
       if (source) {
         const p = source.position(),
           h = source.headingRad();
+        if (history) mat.setFloat('launchPhase', history.phase);
         dir.x = Math.sin(h);
         dir.y = Math.cos(h);
         emitter.set(
@@ -195,7 +248,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         .setVector2('airOffset', wind.patchOffset)
         .setFloat('seconds', kind === 'rain' ? ctx.timeSec % 2 : ctx.timeSec)
         .setFloat('amount', amount)
-        .setFloat('density', (amount * budget) / count)
+        .setFloat('density', ((history ? 1 : amount) * budget) / count)
         .setFloat('width', source?.beamM ?? 1);
       if (kind === 'rain') mat.setFloat('light', light);
     },

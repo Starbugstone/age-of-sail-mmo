@@ -779,11 +779,14 @@ export async function startLab(
     updateAudio(motion);
   };
 
+  // Shader compilation can outlast the ship load on a cold GPU cache.
+  // Keep the scene behind the loading screen until water has drawn under the hull.
+  canvas.style.visibility = 'hidden';
   engine.runRenderLoop(() => {
     const now = performance.now();
     stats.push(now - lastFrame);
     lastFrame = now;
-    const dtSec = state.sim.paused ? 0 : clamp(engine.getDeltaTime() / 1000, 0, 0.1);
+    const dtSec = !state.ready || state.sim.paused ? 0 : clamp(engine.getDeltaTime() / 1000, 0, 0.1);
 
     const pose = simulate(dtSec);
     lastPose = pose;
@@ -1367,6 +1370,8 @@ export async function startLab(
   refreshHud();
   window.addEventListener('pagehide', saveVoyage);
   document.addEventListener('visibilitychange', onVisibility);
+  await ocean.firstDraw;
+  canvas.style.visibility = '';
   state.ready = true;
   return handle;
 }

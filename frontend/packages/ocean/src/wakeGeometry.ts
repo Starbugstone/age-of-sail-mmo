@@ -23,9 +23,12 @@ export function wakeStrength(speedMs: number) {
 }
 
 /** Positive when the bow drives up a wave face. Keep some wash on the back of a swell. */
-export function sprayStrength(speedMs: number, breaking: number, upSlope: number) {
+export function sprayStrength(speedMs: number, breaking: number, upSlope: number, riseMs = 0) {
   const impact = Math.min(1, Math.max(0, 0.27 + 3.4 * upSlope));
-  return Math.min(1, wakeStrength(speedMs) * (0.41 + 0.31 * breaking + 0.65 * impact));
+  const underway = wakeStrength(speedMs) * (0.41 + 0.31 * breaking + 0.65 * impact);
+  // A steep rising front can slap the stem even while the ship has no way on.
+  const slap = Math.min(1, Math.max(0, (riseMs - 0.62) / 1.65)) * breaking;
+  return Math.min(1, underway + (1 - 0.78 * underway) * slap);
 }
 
 // At a fixed phase, increasing time moves the crest towards decreasing depth.

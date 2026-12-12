@@ -41,6 +41,17 @@ On the revised production build, headless Edge 159 on Intel UHD 0x9BC4 via ANGLE
 
 High exceeded the 16.7 ms frame budget here. These are short, single-machine observations. The viewport, camera and route differ from the earlier 1080p trials.
 
+After the spray and beakhead changes, the same route and browser settings gave the following single-window results. Windows Edge used Intel UHD by default. Launching the isolated browser with `--force-high-performance-gpu` selected the GeForce RTX 2060 (0x1F15, driver 591.44). Every window checked the active WebGL renderer and render width. The coaster's last jib clearance adjustment came after these measurements.
+
+| Adapter | Viewport | Setting | FPS | p95 ms |
+| --- | --- | --- | ---: | ---: |
+| Intel UHD | 1280 × 720 | Medium | 77.4 | 14.0 |
+| Intel UHD | 1280 × 720 | High | 48.4 | 27.7 |
+| RTX 2060 | 1280 × 720 | High | 144.0 | 7.1 |
+| RTX 2060 | 1920 × 1080 | High | 144.0 | 7.1 |
+
+A separate High run on the RTX at 1920 × 1080 followed the reefed brig from open water on heading 250° under a 39 kn storm, wind from 315°, at 17:39. The camera used zoom 0.12 and orbit 62°. Over 1,800 animation-frame intervals the browser delivered 143.9 FPS, p95 7.0 ms, with no interval over 50 ms. The apparent 144 Hz limit prevents estimating the GPU's remaining capacity. These brief render-loop observations do not measure uncapped GPU time or sustained play.
+
 A separate paused probe moved north at x = 125 m across 32 selection boundaries from z = −2000 to −62.5 m. The camera faced north at zoom 0.1 on High, with the clock at 100 s and 15:30. Each pair straddled one boundary by ±1 mm. In the top 417 rows at 1280 × 720, the median count of pixels with summed absolute RGB difference above 75 fell from 346 before the distance changes to 38 in the final build. Maximum counts were 4562 and 237. These counts include the moving viewpoint, reflections and rasterisation effects. This route does not cover every dense stand or orbit angle.
 
 The same hardware tested 600 GPU wave samples against the inverse CPU sampler. Maximum analytic height error was 0.104 mm. This comparison excludes mesh interpolation, the local bow wave and the inertia of the hull. The paused storm also recovered after WebGL context loss.
@@ -151,7 +162,9 @@ The twelve incident bands use the directions and wavelengths in `shared/data/oce
 
 The grid follows the camera and focus hull continuously. Two eased half-intervals join fine patches at both ends of each axis. Intermediate cells preserve long swell through 440 m. The CPU inverse and the vertex shader fade each fundamental between 0.65 and 1.55 radians per local edge or projected pixel, whichever footprint is larger. The wind waves’ second harmonic fades independently between 0.55 and 1.35 radians at twice the fundamental frequency. Each frame folds the grid origin and the clock epoch into the spectrum before the GPU upload. Triangle interpolation and texture-only capillaries are cosmetic. The CPU caches the quadratic spline coefficients for 32 recently visited phase-atlas cells (9 KiB for four swells). It uses the horizontal Jacobian to solve for each probe's undisplaced position, then reads height and normal in that same pass. Every inverse iteration uses the filtered spectrum. Shoaling and refraction share a horizontal compression limit of 0.85 even if every local gradient aligns. The optional normal comes in a borrowed result, valid until the sampler's next full `sample()` call. A 3.3 m capillary tile and a cross-drifting 19.7 m chop tile supply the smaller optical facets. Mipmaps filter them by projected footprint.
 
-The horizontal Jacobian marks a crest that is squeezing water into a small area. On High, two earlier crest passages leave residue behind the lip for up to 3.9 seconds. This analytic approximation also works when the lab jumps forward or pauses. A seeded foam texture breaks the coverage into bubble walls, pores and thicker patches. Unresolved slope variance feeds whitecaps. The chop tile breaks up their coverage and scatters downwind spindrift in strong wind. The cloud deck colours the water facets. Medium uses a cheaper sky gradient under heavy overcast. Solar and lunar highlights broaden with distance. Medium and High scatter light through the crests. Medium and High apply lace to both crest and wake foam and emit storm crest spray. Reduced motion holds the wind-driven texture drift and disables airborne spray. Sea state and visibility continue to blend on lab time. [Measured water-draw costs by preset](provenance/ocean.md#production-timings-for-this-round)
+The horizontal Jacobian marks a crest that is squeezing water into a small area. The front sheds a narrow broken rim above a broader band of aerated water. Spent foam follows a past crest passage at 1.65 seconds on Medium and two passages at 1.65 and 3.9 seconds on High. The two High foam samples use a 3.23 m tile and a rotated 6.46 m tile. The drift wraps every two fine tiles to keep both scales continuous. Overlapping wash and breakers approach white gradually so bubble walls stay visible. A second band trails each spilling shore breaker. Unresolved slope variance feeds distant whitecaps.
+
+Medium and High launch droplets at fixed sites in world space. Each samples the same wave spectrum at its release time, including local depth, slope and crest compression. Small splashes begin in a breeze. Stronger wind carries spray farther downwind. Airborne drops follow a gravity arc and the next wave can hide them. Reduced motion holds wind-driven texture drift and disables airborne spray. Sea state and visibility continue to blend on lab time. The lab waits for the water material to bind before showing the canvas and starting the simulation clock. [Measured water-draw costs by preset](provenance/ocean.md#production-timings-for-this-round)
 
 ### Close sailing view and wave response, 12 December 2026
 
@@ -163,7 +176,15 @@ The chop texture receives a smaller displacement from the longer wave packets to
 
 The wake uses a smooth speed response shared by the live waterline, the stern history and airborne spray. The first 0.12 m/s produces no trail. The response saturates at 5.12 m/s. A narrow hull leaves less aerated water. Two bands of stern foam spread with distance travelled, outlasting the initial froth behind the rudder. Entrained bubbles linger underwater after the white foam dissipates. The stored heading and curvature keep the old wake in place during a turn.
 
-On Medium and High, water rises at the player's bow and along the first stretch of each diverging arm. The vertex pass applies this displacement after sampling the incident sea. The height is a fraction of the velocity head, capped at 6% of beam and 0.48 m. Local depth, direction of the incoming slope and grid spacing limit the effect. This keeps the hull from lifting itself on its own wake. Pressure and foam continue along the saved track. Bow spray strengthens on an approaching wave face. Bow and stern share a draw per moving boat. Reduced motion disables airborne spray.
+On Medium and High, water rises at the player's bow and along the first stretch of each diverging arm. The vertex pass applies this displacement after sampling the incident sea. The height is a fraction of the velocity head, capped at 6% of beam and 0.48 m. Local depth, direction of the incoming slope and grid spacing limit the effect. This keeps the hull from lifting itself on its own wake. Pressure and foam continue along the saved track. The player bow samples vertical water rise over 0.12 s at a fixed point, separately from forward speed and slope. This keeps the map travel multiplier out of the impact and lets a steep front strike a stopped hull. Each vessel retains one second of bow and stern elevations, impact and speed at 16 Hz in the boat frame. Short sheets connect the jet to the stem as mist and fine drops separate. Launch history resets after a relocation, rewind, long frame gap or reduced motion. Bow and stern share one draw per active boat.
+
+| Current spray budget in quads | Low | Medium | High |
+| --- | ---: | ---: | ---: |
+| Shared breaking crests | 0 | 320 | 960 |
+| Bow and stern per boat | 0 | 160 | 384 |
+| Bow and stern across the fleet | 0 | 800 | 1,920 |
+
+The GPU reuses fixed buffers. The spray draws share the existing foam texture. No additional render target is allocated.
 
 High uses two offscreen passes. A 1024 × 1024 directional shadow map follows the player and fades from 48 to 85 m from the ship. A 512 × 288 planar reflection includes the player, terrain, town, lamps and quay cloth, with all terrain and building levels eligible to keep the shore reflected during a change of detail. Local facets distort that image and it fades from 230 to 430 m from the eye. Traffic and vegetation use the cheaper lighting path. Leaving High disposes both targets. The earlier hardware timings below predate these changes.
 
