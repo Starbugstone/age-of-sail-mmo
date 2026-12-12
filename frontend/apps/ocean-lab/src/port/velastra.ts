@@ -7,7 +7,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentState, QualityPreset, ShipVisual } from '@aos/contracts';
 import { createEnvironment } from '@aos/ocean';
 import { loadShip } from '@aos/ships';
-import { houses } from './artHouses';
+import { olives } from './paths';
+import { houses, lampSites } from './artHouses';
 import { limewash, Masonry, portRandom } from './artMesh';
 import { quay } from './artQuay';
 import { harbourWater } from './artWater';
@@ -18,12 +19,14 @@ function cameraObstacles(scene: Scene) {
     m.box(0, s * 8.6, 1.9, 8, 13.86, 3.8, 2.38);
     m.box(0, s * 9.7, 3.3, 9.95, 11.67, 6.6, 5.98);
     m.box(0, s * 2.7, 0.44, 11.38, 2, 0.88, 4.65);
-    m.box(0, s * 8.82, 3, 17.4, 10.6, 6, 6.4);
-    m.box(0, s * 19.5, 3, 5, 10, 6, 20);
+    m.box(0, s * 26.8, 3, 10.22, 10.6, 6, 6.45);
+    m.box(0, s * 34, 3, 11, 4, 6, 35);
+    m.box(0, s * 20, 3, 30, 25, 6, 6);
+    for (const x of [11, 18, 32]) m.box(0, s * x, 2.85, 26.21, 5.8, 0.86, 1.42);
   }
   m.box(0, -11, 2.85, 6.21, 5.9, 0.86, 1.42);
   m.box(0, 4, 2.85, 6.21, 3.65, 0.86, 1.42);
-  m.box(0, 0, 3, 21.5, 7, 6, 6);
+  m.box(0, 0, 3, 30, 15, 6, 6);
   m.turn(0, 4.5, 0.75, [
     [0, 1.4],
     [0.65, 1.4],
@@ -31,13 +34,14 @@ function cameraObstacles(scene: Scene) {
     [2.25, 0.25],
     [2.25, 0],
   ]);
-  m.turn(0, -7.5, 0.5, [
-    [0, 1.12],
-    [0.59, 1.12],
-    [0.6, 0.24],
-    [3.3, 0.24],
-    [3.3, 0],
-  ]);
+  for (const tree of olives)
+    m.turn(0, tree.x, tree.z, [
+      [0, 1.12],
+      [0.59, 1.12],
+      [0.6, 0.24],
+      [3.3, 0.24],
+      [3.3, 0],
+    ]);
   const mesh = m.mesh(scene, 'Velastra • old town');
   mesh.isVisible = false;
   mesh.isPickable = true;
@@ -52,17 +56,18 @@ export function buildVelastra(
   damageFraction: () => number,
   reducedMotion = false,
   quality: QualityPreset = 'medium',
+  torre = false,
 ) {
   // Keep the hour and weather of arrival while the sailing clock is suspended.
   const sky = createEnvironment(scene, { initial });
   sky.setQuality(quality);
   const light = sky.key;
   const skylight = scene.getLightByName('skylight');
-  light.shadowFrustumSize = 47;
+  light.shadowFrustumSize = 78;
   light.shadowMinZ = 1;
   light.shadowMaxZ = 128;
   light.direction.scaleToRef(-60, light.position);
-  light.position.z += 6;
+  light.position.z += 12;
   const shadows = new ShadowGenerator(quality === 'high' ? 2048 : quality === 'medium' ? 1024 : 512, light);
   shadows.usePercentageCloserFiltering = true;
   shadows.filteringQuality =
@@ -86,21 +91,23 @@ export function buildVelastra(
   const random = portRandom();
   const town = new Masonry();
   const glass = new Masonry();
-  houses(town, random, glass);
+  houses(town, random, glass, torre);
   const lamps = glass.mesh(scene, 'Velastra • lanterns');
   const flame = new StandardMaterial('Lamplight', scene);
   flame.emissiveColor.set(sky.lampLevel, 0.65 * sky.lampLevel, 0.26 * sky.lampLevel);
   lamps.material = flame;
+  const pools: PointLight[] = [];
   if (sky.lampLevel > 0) {
     for (const x of [-5.83, 5.52]) {
       const pool = new PointLight('Quay lamp', new Vector3(x, 2.1, 5.99), scene);
+      pools.push(pool);
       pool.range = 8;
       pool.intensity = sky.lampLevel * 1.15;
       pool.diffuse.set(1, 0.58, 0.23);
       pool.specular.set(0.45, 0.25, 0.12);
     }
   }
-  quay(town, random, quality === 'low' ? 0.28 : quality === 'medium' ? 0.66 : 1);
+  quay(town, random, quality === 'low' ? 0.28 : quality === 'medium' ? 0.66 : 1, torre);
   const buildings = town.mesh(scene, 'Velastra • waterfront');
   buildings.material = mat;
   buildings.receiveShadows = true;
@@ -120,11 +127,23 @@ export function buildVelastra(
       if (!disposed && !scene.isDisposed) console.warn('Could not display the vessel at the quay', error);
     });
 
+  const lampEye = new Vector3(Infinity, 0, Infinity);
+  const sites = [...lampSites];
+  const distance = ([x, z]: readonly [number, number]) => (lampEye.x - x) ** 2 + (lampEye.z - z) ** 2;
   let timeSec = 0;
   const focus = Vector3.Zero();
   const tick = scene.onBeforeRenderObservable.add(() => {
     const camera = scene.activeCamera;
     if (!camera) return;
+    // Use only two point lights, including when the player crosses the square.
+    if (pools.length && Vector3.DistanceSquared(lampEye, camera.position) > 0.25) {
+      lampEye.copyFrom(camera.position);
+      sites.sort((a, b) => distance(a) - distance(b));
+      pools.forEach((pool, i) => {
+        const [x, z] = sites[i]!;
+        pool.position.set(x, 2.1, z - 0.3);
+      });
+    }
     camera.maxZ = Math.max(camera.maxZ, 30000);
     const dtSec = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     if (!reducedMotion) timeSec += dtSec;

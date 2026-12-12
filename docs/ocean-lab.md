@@ -411,7 +411,7 @@ The ship and traffic readings refresh at 10 Hz. Chart canvases repaint on the ne
 
 **Help** offers an interface scale and the wind-lines toggle. Wind lines default on until dismissed and use the static mode under reduced motion. Chart, Help, Sound credits and Market are modal. Escape closes the active dialog from its controls or the chart canvas. Outside dialogs, Escape clears the waypoint when focus is outside form controls. Waypoint notices update a mounted status region and clear after six seconds or when the chart closes.
 
-The lab market opens with **B** while docked. It uses the public fixed-price table for the price comparison and per-unit resale margin. Mixed price comparisons read Neutral. Max quantities use the lab snapshot’s purse, hold space and units aboard. The market previews the order total and resulting hold mass, and the receipt stays visible while the commodity cards scroll. The lab authority rechecks every trade.
+Docking takes the captain ashore. Select **Market** to walk to the stalls or press **E** beside the merchant. It uses the public fixed-price table for the price comparison and per-unit resale margin. Mixed price comparisons read Neutral. Max quantities use the lab snapshot’s purse, hold space and units aboard. The market previews the order total and resulting hold mass, and the receipt stays visible while the commodity cards scroll. The lab authority rechecks every trade.
 
 Fishing uses the lab’s simulation clock. The HUD shows a countdown on the disabled Haul button until 60 seconds have passed and marks the nets full at 120 seconds. The chart hatches the actual boundaries of both grounds. Their names use the nearest line that clears the geographic labels and harbour symbols by six CSS pixels.
 

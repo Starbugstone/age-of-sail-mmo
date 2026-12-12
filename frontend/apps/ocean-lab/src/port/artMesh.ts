@@ -53,6 +53,24 @@ export class Masonry {
   private normals: number[] = [];
   private uv: number[] = [];
 
+  /** Place a group of details on a different facade without adding scene nodes. */
+  place(x: number, z: number, yaw: number, draw: () => void) {
+    const start = this.positions.length;
+    draw();
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw);
+    for (let i = start; i < this.positions.length; i += 3) {
+      const px = this.positions[i]!,
+        pz = this.positions[i + 2]!,
+        nx = this.normals[i]!,
+        nz = this.normals[i + 2]!;
+      this.positions[i] = x + c * px + s * pz;
+      this.positions[i + 2] = z - s * px + c * pz;
+      this.normals[i] = c * nx + s * nz;
+      this.normals[i + 2] = -s * nx + c * nz;
+    }
+  }
+
   face(color: number, a: Point, b: Point, c: Point, d: Point, shade = 1) {
     const i = this.positions.length / 3;
     const dx = b[0] - a[0],

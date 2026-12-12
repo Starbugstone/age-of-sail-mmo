@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@aos/contracts';
-import { berth, manualStep, nearbyStop, stops, validPortPosition, walkRoute } from './paths';
+import { berth, manualStep, nearbyStop, townSound, stops, validPortPosition, walkRoute } from './paths';
 
 describe('walking in Velastra', () => {
   it('can walk to every service, the chapel and back from every other stop without cutting through scenery', () => {
@@ -20,6 +20,16 @@ describe('walking in Velastra', () => {
         }
       }
   });
+  it('joins the three lanes without cutting through a block', () => {
+    for (const x of [-18, 0, 18]) expect(walkRoute({ x, z: 4 }, { x, z: 19 })).toHaveLength(1);
+    expect(walkRoute({ x: -18, z: 9 }, { x: 18, z: 9 }).length).toBeGreaterThan(2);
+  });
+  it('moves voices from the stalls to the inn at night and leaves the waves at the quay', () => {
+    const [market, , , inn] = stops;
+    expect(townSound(market!, 12).voices).toBeGreaterThan(townSound(market!, 23).voices);
+    expect(townSound(inn!, 12).voices).toBeLessThan(townSound(inn!, 23).voices);
+    expect(townSound(berth, 12).waterfront).toBeGreaterThan(townSound(inn!, 12).waterfront);
+  });
   it('rejects invalid saves, blocked endpoints and water', () => {
     for (const p of [
       null,
@@ -28,11 +38,11 @@ describe('walking in Velastra', () => {
       { x: NaN, z: 1 },
       { x: 0, z: Infinity },
       { x: -7.5, z: 0.5 },
-      { x: 4.74, z: 5.84 },
+      { x: -3.26, z: 5.84 },
       { x: 4.5, z: 0.75 },
       { x: 0, z: -5 },
       { x: 2, z: 10 },
-      { x: 4, z: 15 },
+      { x: 4, z: 14 },
     ]) {
       expect(validPortPosition(p)).toBe(false);
     }

@@ -1,3 +1,4 @@
+import { walkToService, boardShip } from './support/port';
 import { expect, lab, labState, openLab, test, type LabHook } from './support/lab';
 import type { Page } from '@playwright/test';
 
@@ -137,6 +138,8 @@ test('board on a phone, recover mid-grapple, sail back and repair at the shipyar
   await expect(pursuit(page)).toContainText('Prize taken');
   expect((await lab(page, 'hold')).usedKg).toBe(1280);
   await lab(page, 'step', 9);
+  // A boarding victory can leave the patrol waypoint active. Clear it before plotting a new leg.
+  if ((await labState(page)).ship.waypoint) await click(page, 'Clear waypoint');
   await click(page, 'Mark Velastra');
   const dock = await page.evaluate(() => {
     const l = (window as unknown as { __aosLab: LabHook }).__aosLab;
@@ -148,12 +151,14 @@ test('board on a phone, recover mid-grapple, sail back and repair at the shipyar
   });
   expect(dock).toBe('Velastra');
   await click(page, 'Dock at Velastra');
-  await click(page, 'Shipyard');
+  await walkToService(page, 'shipyard');
   await expect(page.getByRole('dialog')).toContainText(((80 - hull) * 0.5).toFixed(2) + ' silver');
   await click(page, 'Repair hull');
   expect((await lab(page, 'wallet')).minor).toBe(32250 - (80 - hull) * 50);
   expect((await labState(page)).trade?.patrol.hull).toBe(80);
   await expect(page.getByRole('button', { name: 'Repair hull' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await boardShip(page);
   await lab(page, 'nextFrames', 2);
   expect((await lab(page, 'inspect')).ship.damageFraction).toBe(0);
 });

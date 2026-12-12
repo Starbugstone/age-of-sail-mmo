@@ -41,8 +41,8 @@ The [lab](ocean-lab.md) now supports three hulls, assisted navigation, two worki
 
 Keep free sailing, the fixed-price trading circuit, fishing, the shipyard and local saves as repeatable ways to exercise the [demo](gameplay-demo.md). The two existing ports are enough for this milestone.
 
-1. **Playtest the walkable Velastra prototype.** Dock, disembark, explore the quay and town, use port services, return to the same ship and sail away. Verify reload ashore and repeated scene changes.
-2. **Review the two inventory grids.** Deposit part of a stack in Velastra and retrieve it at Torre Grigia through the existing dock interface. Check hold space, switching ships and reloads.
+1. **Playtest Velastra and Torre Grigia on foot.** Dock, disembark, explore the quay and town, use port services, return to the same ship and sail away. Verify reload ashore and repeated scene changes.
+2. **Review the two inventory grids.** Deposit part of a stack in Velastra and retrieve it at the entrepôt in Torre Grigia. Check hold space, switching ships and reloads.
 3. **Review the sea and coast in motion.** Assess sailing feel, ship and water graphics, weather changes, day and night, generated terrain and harbour approaches. Rework issues found on the existing routes.
 4. **Evaluate solo PvE.** Play the [pirate patrol](pve.md) separately. Decide whether to keep, revise or defer it. Players can complete the rest of the demo without combat.
 5. **Review with the maintainer.** Observe new players, complete the [device and accessibility checks](quality.md#gameplay-demo-coverage) and agree on the experience at sea and ashore before starting M0.

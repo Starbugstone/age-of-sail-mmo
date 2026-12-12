@@ -8,13 +8,15 @@
  */
 
 /** Looping ambience layers and randomly chosen one-shots. */
-export type LoopKind = 'sea-calm' | 'sea-rough' | 'wind-light' | 'wind-strong' | 'bow-wash' | 'surf' | 'boil';
+export type LoopKind =
+  'market' | 'sea-calm' | 'sea-rough' | 'wind-light' | 'wind-strong' | 'bow-wash' | 'surf' | 'boil';
 export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder' | 'fish-splash';
 export type AnchorSound = 'anchor-run' | 'anchor-splash' | 'windlass';
 export type DeckSound = AnchorSound | 'oar-stroke';
 export type SoundKind = LoopKind | OneShotKind | DeckSound | 'combat-music' | 'boarding-voices';
 
 export const LOOP_KINDS: readonly LoopKind[] = [
+  'market',
   'sea-calm',
   'sea-rough',
   'wind-light',
@@ -117,6 +119,14 @@ export const SOUND_SOURCES = {
     page: 'https://freesound.org/people/deadrobotmusic/sounds/609950/',
     download: 'https://cdn.freesound.org/previews/609/609950_11532701-hq.mp3',
     sha256: '8ec867e609e639b50dad4fb948aa2c3897061f730b2d4aad6e48902438e2bbfb',
+    ...CC0,
+  },
+  'fs-675026': {
+    title: 'S13-06 Crowd walla at outdoor farmers’ market',
+    author: 'craigsmith',
+    page: 'https://freesound.org/people/craigsmith/sounds/675026/',
+    download: 'https://cdn.freesound.org/previews/675/675026_2524442-hq.mp3',
+    sha256: '348cd38f4d6e2ef71d3e20c94d584edc17f9ba53bb7353adbdcf763cb9522605',
     ...CC0,
   },
   'fs-371169': {
@@ -384,6 +394,18 @@ export const SAILING_SOUNDS: readonly SoundFile[] = [
     0.22,
     1,
     'hand-driven ratchet working against a suspended weight',
+  ),
+  loop(
+    'market.mp3',
+    'market',
+    'fs-675026',
+    10,
+    44,
+    'highpass=f=170,lowpass=f=4200',
+    -26,
+    4,
+    1,
+    'outdoor market voices with low rumble and high frequencies rolled off for distance',
   ),
   loop(
     'sea-calm.mp3',

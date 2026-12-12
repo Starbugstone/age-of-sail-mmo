@@ -8,6 +8,7 @@ import { PAUSE_REASONS, readRouteStops, routeCourse, type VoyageRoute } from './
 export interface PortCheckpoint {
   version: 1;
   region: string;
+  portId?: string | null;
   ashore?: Vec2 | null;
   look?: CaptainLook;
 }
@@ -17,7 +18,12 @@ export function portCheckpoint(raw: unknown, region: string, dock: string | null
   const point = valid?.ashore;
   return {
     look: readLook(valid?.look),
-    ashore: dock === 'velastra' && validPortPosition(point) ? { x: point.x, z: point.z } : null,
+    ashore:
+      (dock === 'velastra' || dock === 'torre-grigia') &&
+      (valid?.portId ?? 'velastra') === dock &&
+      validPortPosition(point)
+        ? { x: point.x, z: point.z }
+        : null,
   };
 }
 

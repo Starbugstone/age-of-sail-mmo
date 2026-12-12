@@ -47,6 +47,7 @@ export interface SeaAudioStatus {
 export interface SeaAudioInspection {
   /** The context is running: a gesture has started it and the browser has not suspended it. */
   readonly running: boolean;
+  readonly marketLevel: number;
   readonly combatMusic: boolean;
   readonly muted: boolean;
   readonly boil: {
@@ -105,6 +106,7 @@ const TICK_SEC = 0.25;
  * to a mix level comparable with the synthesised voices. Tuning defaults: set by ear.
  */
 const LOOP_TRIM: Record<LoopKind, number> = {
+  market: 2,
   'sea-calm': 2.6,
   'sea-rough': 2.4,
   'wind-light': 2.6,
@@ -203,6 +205,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
 
   // Recorded voices.
   const loopGain: Record<LoopKind, GainNode | null> = {
+    market: null,
     'sea-calm': null,
     'sea-rough': null,
     'wind-light': null,
@@ -212,6 +215,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     boil: null,
   };
   const loopReady: Record<LoopKind, boolean> = {
+    market: false,
     'sea-calm': false,
     'sea-rough': false,
     'wind-light': false,
@@ -399,6 +403,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
   /** Moves every layer to the current levels; recorded layers take over from synth ones. */
   const applyLevels = (): void => {
     const l: LayerLevels = levels;
+    glide(loopGain.market?.gain, loopReady.market ? l.market * LOOP_TRIM.market : 0);
     // Sea: calm + rough recordings, or whichever loaded, or the synth sea.
     const calm = loopReady['sea-calm'];
     const rough = loopReady['sea-rough'];
@@ -654,6 +659,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       const level = haveLevels ? levels.boil : 0;
       return {
         running,
+        marketLevel: loopReady.market ? levels.market : 0,
         combatMusic: !!score,
         muted,
         boil: {

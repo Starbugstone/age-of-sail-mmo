@@ -8,7 +8,7 @@ Sound follows the game-audio rules of the `media-tooling` skill: only CC0 or CC-
 - [`tools/audio/prepare-sailing-audio.mjs`](../../tools/audio/prepare-sailing-audio.mjs) rebuilds the files into `frontend/apps/ocean-lab/public/assets/audio/`:
   `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each credited source, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
 - `frontend/apps/ocean-lab/src/audioAssets.test.ts` fails if a file is missing, unlisted, not credited here, or the set exceeds 4 MB. The `sound` journey (`e2e/journeys.spec.ts`) decodes every file in Chromium and opens the credits dialog.
-- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 3.34 MiB for 38 files; loops are 96 kbps stereo (sea, bow wash, surf, tuna boil) or 64 kbps mono (wind and windlass), one-shots 64 kbps mono.
+- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 3.64 MiB for 39 files; loops are 96 kbps stereo (sea, bow wash, surf, tuna boil) or 64 kbps mono (wind, market and windlass), one-shots 64 kbps mono.
 
 ## Boarding
 
@@ -115,3 +115,7 @@ All in `frontend/apps/ocean-lab/public/assets/audio/`. Integrated loudness and d
 ### Pirate encounters
 
 The [combat mix](../../frontend/packages/audio/src/combat.ts) layers short sections of the existing CC0 recordings. Thunder by richwise and mikala_oidua supplies the low report, with zembacraftworks’ canvas snap at the front. The ram layers laft2k’s creaking wood, craigsmith’s ship groan and deadrobotmusic’s splash. Playback offsets, pitch, levels and envelopes are set in the mix. All layers pass through the effects bus and master mute. This adds no new downloads.
+
+## Towns
+
+[**S13-06 Crowd walla at outdoor farmers’ market**](https://freesound.org/people/craigsmith/sounds/675026/) by craigsmith, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). `market.mp3` uses seconds 10–54 of the HQ preview, band-limited to 170–4200 Hz, normalised to −26 LUFS with a four-second equal-power overlap and encoded in mono at 64 kbps. Voices carry from the stalls by day and the inn after dark. The waterfront uses the credited light wind, calm sea, gulls and timber creaks.

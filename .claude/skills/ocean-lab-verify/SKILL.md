@@ -255,7 +255,7 @@ the console `__aosLab.control.step(30)` and `__aosLab.control.inspect()`.
   `hud-waypoint`, `hud-route-stop`, `hud-route-remaining`, `world-waypoint`, `minimap`, `chart`,
   `diag-*` (including `diag-load`, `diag-ambient`, `diag-effects`, `diag-audio`), `profile-*`,
   `sound-credits(-open)`; player marker colour `#173E59` on chart canvases.
-- Trade HUD: buttons "Dock at <settlement>", "Market B" (the B key), "Undock", "Cast nets", and the
+- Trade HUD: buttons "Dock at <settlement>", "Go ashore" (after boarding) and the on-foot "Market" destination, "Undock", "Cast nets", and the
   haul button (`hud-haul`) reading "Haul in M:SS" then "Haul"; test ids `hud-trade`, `hud-wallet`,
   `hud-hold`, `hud-docked`, `hud-dock-reason`, `hud-fishing`, `hud-haul`, `hud-trade-message`,
   `market`, `market-<commodityId>`, `market-receipt`, `reset-lab-save`, `diag-load-cargo`. The

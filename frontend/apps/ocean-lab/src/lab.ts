@@ -90,7 +90,7 @@ import {
   type LabTradeAuthority,
 } from '@aos/trade-lab';
 import { contactMotion, contactSide } from './contactMotion';
-import { validPortPosition } from './port/paths';
+import { nearbyStop, townSound, validPortPosition } from './port/paths';
 import { readLook, starterLook, type CaptainLook } from './port/appearance';
 import { portCheckpoint, readVoyage, type PortCheckpoint, type Voyage } from './voyageSave';
 import { createLabTrade, fishingChartPlaces, readNets } from './trade';
@@ -207,6 +207,7 @@ export interface LabHandle {
   walk(point: Vec2 | null): void;
   dress(look: CaptainLook): void;
   transfer(req: TransferRequest): LabResult<null>;
+  testTrade(req: TradeRequest): LabResult<TradeReceipt>;
   trade(req: TradeRequest): LabResult<TradeReceipt>;
   castNets(): LabResult<FishingCast>;
   haulNets(): LabResult<CatchReceipt>;
@@ -258,8 +259,14 @@ export async function startLab(
     // Boarding and resetting can change ownership before the new model loads.
     // Never pair the previous hull's motion with the new captain record.
     checkpoint: (): Voyage | PortCheckpoint | undefined => {
-      const port: PortCheckpoint = { version: 1, region: REGION_ID, look: state.look, ashore: state.ui.ashore };
       const { captain, dockedAt } = trade.state();
+      const port: PortCheckpoint = {
+        version: 1,
+        region: REGION_ID,
+        look: state.look,
+        portId: dockedAt,
+        ashore: state.ui.ashore,
+      };
       // A shipyard switch keeps the visit. A reset at sea starts without a voyage.
       if (captain.hull !== hull.id) return dockedAt ? port : undefined;
       return {
@@ -732,6 +739,12 @@ export async function startLab(
     state.audio.total = status.total;
     if (!audio.started) return;
     const env = environment.environment;
+    if (state.ui.ashore) {
+      soundConditions.town = townSound(state.ui.ashore, env.timeOfDayHours);
+      audio.update(soundConditions);
+      return;
+    }
+    soundConditions.town = null;
     soundConditions.apparentWindMs = apparentWind(visualWind(), motion.headingRad, motion.speedMs).speedMs;
     soundConditions.speedMs = motion.speedMs;
     soundConditions.seaState = env.seaState;
@@ -832,10 +845,15 @@ export async function startLab(
       }
     }
   }
+  let nextTownSound = 0;
   engine.runRenderLoop(() => {
     const now = performance.now();
     if (state.ready && state.ui.ashore) {
       lastFrame = now;
+      if (now >= nextTownSound) {
+        updateAudio(sim.current());
+        nextTownSound = now + 250;
+      }
       notifyFrameWaiters();
       return;
     }
@@ -979,11 +997,16 @@ export async function startLab(
     history.replaceState(null, '', url);
     location.reload();
   }
+  function atService(id: 'market' | 'shipyard' | 'inventory') {
+    return state.ui.ashore && nearbyStop(state.ui.ashore)?.id === id && trade.state().dockedAt;
+  }
+
   function setAshore(point: Vec2 | null) {
     state.ui.ashore = point ? { x: point.x, z: point.z } : null;
     canvas.inert = !!point;
-    audio.setMuted(!!point || state.audio.muted);
+    updateAudio(sim.current());
     if (point) {
+      audio.setAnchorSound('windlass', null);
       state.ui.chartOpen = false;
       worldWaypoint.project(false);
     } else canvas.focus();
@@ -993,6 +1016,7 @@ export async function startLab(
     publishTrade();
   };
   const onVisibility = () => {
+    audio.setMuted(document.hidden || state.audio.muted);
     if (document.hidden) saveVoyage();
   };
   const handle: LabHandle = {
@@ -1119,7 +1143,7 @@ export async function startLab(
       return tradeAction(result);
     },
     walk(point) {
-      if (trade.state().dockedAt !== 'velastra' || (point && !validPortPosition(point))) return;
+      if (!trade.state().dockedAt || (point && !validPortPosition(point))) return;
       if (!!point !== !!state.ui.ashore) setAshore(point);
       else if (point) state.ui.ashore = { x: point.x, z: point.z };
       saveVoyage();
@@ -1139,8 +1163,12 @@ export async function startLab(
       return tradeAction(result);
     },
     quote: (req) => trade.quote(req),
-    transfer: (req) => tradeAction(trade.transfer(req)),
-    trade: (req) => tradeAction(trade.trade(req)),
+    transfer: (req) =>
+      atService('inventory') ? tradeAction(trade.transfer(req)) : { ok: false, reason: 'Visit the entrepôt ashore.' },
+    trade: (req) =>
+      atService('market') ? tradeAction(trade.trade(req)) : { ok: false, reason: 'Visit the market ashore.' },
+    // The deterministic lab driver can still prepare a cargo fixture without rendering a town.
+    testTrade: (req) => tradeAction(trade.trade(req)),
     castNets: () => tradeAction(trade.cast()),
     haulNets: () => tradeAction(trade.haul()),
     followMerchant(id) {
@@ -1177,11 +1205,13 @@ export async function startLab(
       publishTrade();
     },
     repair(id) {
+      if (!atService('shipyard')) return { ok: false, reason: 'Visit the shipyard ashore.' };
       const result = trade.repair(id);
       if (result.ok) applyOutfits();
       return tradeAction(result);
     },
     outfit(item) {
+      if (!atService('shipyard')) return { ok: false, reason: 'Visit the shipyard ashore.' };
       const result = trade.outfit(item);
       if (result.ok) {
         if (isHull(item)) reloadHull();
@@ -1235,7 +1265,7 @@ export async function startLab(
     },
     setMuted(m) {
       state.audio.muted = m;
-      audio.setMuted(m);
+      audio.setMuted(document.hidden || m);
     },
     setBusVolume(bus, v) {
       state.audio[bus] = clamp(v, 0, 1);

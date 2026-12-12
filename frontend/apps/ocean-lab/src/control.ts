@@ -335,7 +335,7 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     },
     trade(req) {
       const h = need();
-      return h.trade(tradeRequest(h, req));
+      return h.testTrade(tradeRequest(h, req));
     },
     cast() {
       return need().castNets();

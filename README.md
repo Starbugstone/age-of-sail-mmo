@@ -4,7 +4,7 @@ An original browser-based multiplayer maritime trading and exploration game. Thi
 
 **[Play the single-player demo](https://starbugstone.github.io/age-of-sail-mmo/)** in a WebGL 2 browser. Sail the brig, plan routes, trade seven goods between Velastra and Torre Grigia, or fish on two charted grounds. The other ships are NPCs. The local build saves your voyage, catch in progress, purse and fleet in this browser. The hosted build can lag behind this checkout.
 
-Use W, A, S and D or the on-screen helm. Press **M** for the chart and **?** for Help. For a first trade, select Velastra’s anchor symbol, slow below 1 kn, dock and open the market with **B**. Buy olive oil, mark Torre Grigia and undock. Sell there and open **Shipyard** to spend the profit. Choose **Free sail** to skip the guide. Help lets you turn it back on or reset the local save.
+Use W, A, S and D or the on-screen helm. Press **M** for the chart and **?** for Help. For a first trade, select Velastra’s anchor symbol, slow below 1 kn and dock. Select **Market** to walk to the stalls and buy olive oil. Choose **Board ship**, mark Torre Grigia and undock. Sell at the market there and visit the **Shipyard** to spend the profit. Choose **Free sail** to skip the guide. Help lets you turn it back on or reset the local save.
 
 Select **Mark pirate patrol** to sail toward the pennant southeast of Velastra. The [Red Kestrel](docs/pve.md) attacks when you enter the circle. Stay at the helm to fight or escape. Sink the raider for silver or board for a share of the bounty and a cargo of wine. Damage follows your ship back to port. If you lose, the battle report shows what took your last hull points and which goods were stolen.
 
@@ -14,7 +14,7 @@ The demo uses Babylon.js and WebGL 2 for GPU rendering. Try [Low quality](https:
 
 ## Status
 
-The [ocean lab](docs/ocean-lab.md) is playable. The [single-player demo](docs/gameplay-demo.md) tests how the game looks and feels at sea and ashore. Graphics, weather, coastal terrain and solo PvE are still under review. Dock at Velastra and choose **Go ashore** to walk the waterfront and **Customise** your captain. Press **I** aboard to inspect the hold and use your personal entrepôt at either berth. [Backend milestones](docs/roadmap.md) cover the shared economy, balancing, multiplayer and the wider world.
+The [ocean lab](docs/ocean-lab.md) is playable. The [single-player demo](docs/gameplay-demo.md) tests how the game looks and feels at sea and ashore. Graphics, weather, coastal terrain and solo PvE are still under review. Dock at either port to walk the waterfront and **Customise** your captain. Press **I** aboard to inspect the hold. Walk to the **Entrepôt** in either town to transfer cargo to and from the same private store. [Backend milestones](docs/roadmap.md) cover the shared economy, balancing, multiplayer and the wider world.
 
 ## Vision
 

@@ -6,7 +6,6 @@ import { comparePortPrices, holdMassLabel, maxTradeQuantities } from './tradePre
 
 const props = defineProps<{ snapshot: TradeLabSnapshot | null; lab: () => LabHandle | null }>();
 const open = defineModel<boolean>({ required: true });
-const emit = defineEmits<{ closed: [] }>();
 const dialog = ref<HTMLDialogElement | null>(null);
 const receipt = ref('');
 const quantities = reactive<Partial<Record<string, number | string>>>({});
@@ -69,7 +68,6 @@ watchPostEffect(() => {
 
 function close(): void {
   open.value = false;
-  emit('closed');
 }
 
 function readQuantity(id: string, event: Event): void {

@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted } from 'vue';
 import { berth } from './port/paths';
 import { isTradeShortcut } from './input';
 import type { LabHandle } from './lab';
 import { patrol, formatMoney, shipPrices } from '@aos/trade-lab';
-import ShipyardDialog from './ShipyardDialog.vue';
 import InventoryDialog from './InventoryDialog.vue';
-import MarketDialog from './MarketDialog.vue';
 import { hasHudModal, type LabState } from './state';
 import { dockPresentation, fishingPresentation, holdMassLabel } from './tradePresentation';
 
@@ -15,7 +13,6 @@ const s = props.state;
 const t = computed(() => s.trade);
 const dock = computed(() => t.value && dockPresentation(t.value));
 const fishing = computed(() => t.value && fishingPresentation(t.value.fishing));
-const marketButton = ref<HTMLButtonElement | null>(null);
 
 const delivery = computed(() => {
   const snap = t.value;
@@ -30,7 +27,7 @@ const delivery = computed(() => {
     return { text: 'Delivered · ' + formatMoney(profitMinor, data.currency) + ' profit. ' + suggestion };
   }
   if (!oilUnits && snap.storedOilUnits && snap.docked)
-    return { text: 'Open Inventory to withdraw your olive oil from the entrepôt.' };
+    return { text: 'Visit the entrepôt ashore to withdraw your olive oil.' };
   const port = data.settlement(oilUnits || snap.storedOilUnits ? 'torre-grigia' : 'velastra')!;
   if (snap.docked?.settlementId === port.id)
     return {
@@ -56,8 +53,7 @@ const delivery = computed(() => {
 });
 function tradeShortcut(event: KeyboardEvent): void {
   if (!s.ready || !s.ui.hudVisible || !t.value || t.value.patrol.battle || hasHudModal(s.ui)) return;
-  if (isTradeShortcut(event, 'KeyI')) s.ui.inventoryOpen = true;
-  else if (t.value.docked && isTradeShortcut(event, 'KeyB')) s.ui.marketOpen = true;
+  if (isTradeShortcut(event)) s.ui.inventoryOpen = true;
   else return;
   event.preventDefault();
 }
@@ -65,19 +61,15 @@ function tradeShortcut(event: KeyboardEvent): void {
 onMounted(() => window.addEventListener('keydown', tradeShortcut));
 onBeforeUnmount(() => window.removeEventListener('keydown', tradeShortcut));
 
-function undock(): void {
-  s.ui.marketOpen = false;
-  props.lab()?.undock();
+function land() {
+  const lab = props.lab();
+  if (lab?.dock().ok) lab.walk(berth);
 }
 
 function fish(): void {
   if (!fishing.value?.enabled) return;
   if (fishing.value.action === 'haul') props.lab()?.haulNets();
   else props.lab()?.castNets();
-}
-
-function restoreMarketFocus(): void {
-  if (document.activeElement === document.body) marketButton.value?.focus();
 }
 </script>
 
@@ -107,20 +99,10 @@ function restoreMarketFocus(): void {
     <div v-if="t.docked || dock?.action" class="trade-actions">
       <template v-if="t.docked">
         <strong class="docked" data-testid="hud-docked">Docked at {{ t.docked.name }}</strong>
-        <button
-          ref="marketButton"
-          type="button"
-          aria-haspopup="dialog"
-          aria-keyshortcuts="B"
-          @click="s.ui.marketOpen = true"
-        >
-          Market <kbd>B</kbd>
-        </button>
-        <button type="button" aria-haspopup="dialog" @click="s.ui.shipyardOpen = true">Shipyard</button>
-        <button v-if="t.docked.settlementId === 'velastra'" type="button" @click="lab()?.walk(berth)">Go ashore</button>
-        <button type="button" @click="undock">Undock</button>
+        <button type="button" @click="lab()?.walk(berth)">Go ashore</button>
+        <button type="button" @click="lab()?.undock()">Undock</button>
       </template>
-      <button v-else type="button" @click="lab()?.dock()">{{ dock?.action }}</button>
+      <button v-else type="button" @click="land">{{ dock?.action }}</button>
     </div>
     <p v-else-if="dock?.reason" class="hint" data-testid="hud-dock-reason">{{ dock.reason }}</p>
 
@@ -160,8 +142,6 @@ function restoreMarketFocus(): void {
   </div>
 
   <InventoryDialog v-if="t && s.ui.inventoryOpen" v-model="s.ui.inventoryOpen" :snapshot="t" :lab="lab" />
-  <ShipyardDialog v-model="s.ui.shipyardOpen" :snapshot="t" :lab="lab" />
-  <MarketDialog v-model="s.ui.marketOpen" :snapshot="t" :lab="lab" @closed="restoreMarketFocus" />
 </template>
 
 <style scoped>

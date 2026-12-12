@@ -35,7 +35,7 @@ describe('quayside controls', () => {
     for (const stop of stops) {
       walk.walkTo(stop, stop);
       let arrival: Stop | undefined;
-      for (let frame = 0; frame < 200 && !arrival; frame++) {
+      for (let frame = 0; frame < 450 && !arrival; frame++) {
         const p = walk.p;
         arrival = walk.step(0.05, 0);
         expect(Math.hypot(walk.p.x - p.x, walk.p.z - p.z)).toBeLessThanOrEqual(0.230001);

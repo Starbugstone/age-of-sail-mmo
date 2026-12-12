@@ -6,6 +6,8 @@ import { clamp, type SeaStateId } from '@aos/contracts';
 import { boilLoudness, boilNearness } from './boil';
 
 export interface SoundConditions {
+  /** Normalised proximity to the waterfront and activity in the streets. */
+  readonly town?: { waterfront: number; voices: number; yard: number } | null;
   /** Apparent wind felt on deck, m/s. */
   readonly apparentWindMs: number;
   /** Ship speed through the water, m/s. */
@@ -39,6 +41,7 @@ export interface SoundConditions {
 
 export interface LayerLevels {
   /** Gain 0..1 for each layer before the bus and master volumes. */
+  readonly market: number;
   readonly wind: number;
   readonly windPitchHz: number;
   readonly sea: number;
@@ -105,6 +108,7 @@ const gullCompany = (count: number): number => Math.sqrt(clamp(count / GULL_COMP
 
 export function emptyLayerLevels(): LayerLevels {
   return {
+    market: 0,
     wind: 0,
     windPitchHz: 0,
     sea: 0,
@@ -132,9 +136,29 @@ export function emptyLayerLevels(): LayerLevels {
   };
 }
 
+const silent = emptyLayerLevels();
+
 /** Writes the levels for `c` into `out` and returns it: no allocation, for the audio update loop. */
 export function writeLayerLevels(c: SoundConditions, out: LayerLevels): LayerLevels {
   const o = out as Mutable<LayerLevels>;
+  if (c.town) {
+    // Reset every sailing cue, even when arriving directly from a shoal or storm.
+    Object.assign(o, silent);
+    const water = clamp(c.town.waterfront, 0, 1);
+    const yard = clamp(c.town.yard, 0, 1);
+    o.market = 0.46 * clamp(c.town.voices, 0, 1);
+    o.sea = o.seaCalm = 0.025 + water * 0.43;
+    o.wind = o.windLight = 0.08 + 0.07 * water;
+    o.windPitchHz = 450;
+    o.windBrightHz = 1850;
+    o.gullRate = 0.15 * water;
+    o.gullGain = 0.38 * water;
+    o.gullPanSpread = 0.8;
+    o.creakRate = 0.045 * water + 0.23 * yard;
+    o.creakGain = 0.16 * water + 0.36 * yard;
+    return o;
+  }
+  o.market = 0;
   const wind = clamp(c.apparentWindMs / 20, 0, 1);
   const sea = SEA_ENERGY[c.seaState];
   const speed = clamp(c.speedMs / 6, 0, 1);

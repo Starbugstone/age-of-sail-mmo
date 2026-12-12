@@ -49,6 +49,7 @@ it('restores a valid appearance independently of the berth and rejects unsafe st
     ashore: saved.ashore,
     look: { coat: 'Bordeaux', hat: false, hair: 'Chestnut', beard: true },
   });
+  expect(portCheckpoint({ ...saved, portId: 'torre-grigia' }, 'lab', 'torre-grigia').ashore).toEqual(saved.ashore);
   for (const other of ['torre-grigia', null]) expect(portCheckpoint(saved, 'lab', other).ashore).toBeNull();
   for (const ashore of [{ x: 0, z: -172 }, { x: NaN, z: 0 }, { x: 4.5, z: 0.75 }, 'quay'])
     expect(portCheckpoint({ ...saved, ashore }, 'lab', 'velastra').ashore).toBeNull();

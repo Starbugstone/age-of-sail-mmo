@@ -1,24 +1,36 @@
+import { olives } from './paths';
 import { type Masonry, tau } from './artMesh';
 
 const stone = 0xe5ccab,
   clay = 0xb15b3b,
   wood = 0x875032,
   iron = 0x423e38;
-export function quay(m: Masonry, random: () => number, leafDensity: number) {
+export function quay(m: Masonry, random: () => number, leafDensity: number, torre: boolean) {
   const vary = (amount = 0.1) => 1 + (random() - 0.5) * amount * 2;
   m.box(0x9c876b, 0, -1.62, 19, 80, 3.2, 47.97);
   // Running bond, darker kerb and the contrasting centre strip up the church walk.
-  for (let i = 0; i < 48; i++) {
+  for (let i = 0; i < 65; i++) {
     const z = -4.75 + i * 0.5;
-    for (let x = -16.6 + (i % 2) * 0.5; x < 17; x++) {
-      if (z > 7 && Math.abs(x) > 5) continue;
-      const paint = z < -4.4 ? 0xa38c72 : Math.abs(x) < 1.49 && z > 4 ? 0xeed6aa : 0xd9bd98;
+    for (let x = -32.6 + (i % 2) * 0.5; x < 33; x++) {
+      const lane = Math.abs(Math.abs(x) - 18.5) < 2.9;
+      if (z > 7 && z < 12 && Math.abs(x) > 4 && !lane) continue;
+      const course = (z > 14 && (i % 10 === 0 || Math.abs(x % 7) < 0.55)) || (lane && z > 6 && z < 14.5);
+      const paint =
+        z < -4.4 || course
+          ? torre
+            ? 0x858f92
+            : 0xa38c72
+          : Math.abs(x) < 1.49 && z > 4
+            ? 0xeed6aa
+            : torre
+              ? 0xc2bbb0
+              : 0xd9bd98;
       const a = x - 0.49,
         b = x + 0.49;
       m.face(paint, [a, 0, z - 0.243], [b, 0, z - 0.243], [b, 0, z + 0.243], [a, 0, z + 0.243], vary(0.072));
     }
   }
-  for (let x = -16; x <= 16; x += 2) {
+  for (let x = -32; x <= 32; x += 2) {
     m.box(stone, x, -0.32, -4.88, 1.98, 0.59, 0.56, vary());
     if (x % 4) {
       m.turn(
@@ -229,11 +241,10 @@ export function quay(m: Masonry, random: () => number, leafDensity: number) {
     }
     leaves(x, 3.98, z, 1.11, 0.66, 0x93984d, 350);
   }
-  olive(-7.5, 0.5);
+  for (const tree of olives) olive(tree.x, tree.z);
   for (const side of [-1, 1]) {
-    olive(16.2 * side, -1.24);
-    for (const x of [3.1, 7.63, 13.7, 20.3]) {
-      const z = x === 3.1 ? 16.8 : 12.4;
+    for (const x of [4.2, 7.63, 13.7, 22.6, 29.8]) {
+      const z = x === 4.2 || x > 20 ? 26.91 : 13.12;
       m.turn(
         wood,
         x * side,
@@ -316,10 +327,10 @@ export function quay(m: Masonry, random: () => number, leafDensity: number) {
   for (const s of [-1, 1]) {
     for (let i = 0; i < 6; i++) {
       const z = -3.45 + i * 1.52;
-      barrel(s * 14.75, 0, z);
+      barrel(s * 31.75, 0, z);
       barrel(s * 15.22, 0, z + 0.51);
-      m.box(wood, s * 14.72, 0.38, z + 0.73, 0.71, 0.76, 0.71, vary(0.18));
-      m.box(0xbf8857, s * 14.72, 0.73, z + 0.73, 0.79, 0.09, 0.79);
+      m.box(wood, s * 31.72, 0.38, z + 0.73, 0.71, 0.76, 0.71, vary(0.18));
+      m.box(0xbf8857, s * 31.72, 0.73, z + 0.73, 0.79, 0.09, 0.79);
     }
   }
   // Distant irregular headlands are layered washes, not navigable geometry.

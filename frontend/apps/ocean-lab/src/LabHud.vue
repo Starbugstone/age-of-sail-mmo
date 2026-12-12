@@ -563,21 +563,21 @@ const resetStats = (): void => {
           <dd>
             Mark a waypoint. Hold Shift while clicking or pressing Enter to add a stop. The chart also has Add stop.
           </dd>
-          <dt>Dock · Market <kbd>B</kbd> · Cast nets</dt>
+          <dt>Dock · Cast nets</dt>
           <dd>
-            Stop within reach of Velastra or Torre Grigia, slower than 1 kn or anchored, to dock and trade. Anchor or
-            heave to on a charted fishing ground to cast nets; haul after a minute. Visit the shipyard while docked. The
+            Stop within reach of Velastra or Torre Grigia, slower than 1 kn or anchored, to go ashore. Anchor or heave
+            to on a charted fishing ground to cast nets; haul after a minute. Visit the market and shipyard on foot. The
             voyage, inventories and fleet save in this browser only. Reset lab save clears them.
           </dd>
           <dt>Inventory <kbd>I</kbd></dt>
           <dd>
-            Inspect the hold at sea. Dock at either port to deposit or withdraw cargo from your personal entrepôt.
-            Select a stack to see its limit and move some or all of it.
+            Inspect the hold aboard. Visit the entrepôt in either town to deposit or withdraw cargo from your personal
+            entrepôt. Select a stack to see its limit and move some or all of it.
           </dd>
           <dt>Walk ashore</dt>
           <dd>
-            Dock at Velastra and choose Go ashore. Walk with WASD, click a destination or select a service. Choose Board
-            ship to return to the helm.
+            Dock to go ashore. Walk with WASD, tap a destination or select a service to walk there. Press E to interact.
+            Choose Board ship to return to the helm.
           </dd>
           <dt>Piracy and reputation</dt>
           <dd>

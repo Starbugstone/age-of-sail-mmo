@@ -34,6 +34,9 @@ function shopkeeper(scene: Scene, wool: StandardMaterial, vendor: (typeof vendor
   const arms = [-1, 1].map(
     (s) => new Bone(s < 0 ? 'Left arm' : 'Right arm', rig, chest, Matrix.Translation(s * 0.215, 0.324, 0)),
   );
+  const legs = [-1, 1].map(
+    (s) => new Bone(s < 0 ? 'Left leg' : 'Right leg', rig, pelvis, Matrix.Translation(s * 0.104, 0.89, 0)),
+  );
   const parts: VertexData[] = [];
   let joint = pelvis;
   function add(shape: VertexData, color: string, x: number, y: number, z: number) {
@@ -61,6 +64,7 @@ function shopkeeper(scene: Scene, wool: StandardMaterial, vendor: (typeof vendor
     add(CreateSphereVertexData({ segments: 6, diameterX: w, diameterY: h, diameterZ: d }), color, x, y, z);
   }
   for (const s of [-1, 1]) {
+    joint = legs[s < 0 ? 0 : 1]!;
     const x = s * 0.104;
     tube('#674432', x, 0.684, 0, 0.48, 0.144, 0.202);
     tube(boots, x, 0.302, 0, 0.41, 0.133, 0.171);
@@ -68,6 +72,7 @@ function shopkeeper(scene: Scene, wool: StandardMaterial, vendor: (typeof vendor
     oval(boots, x, 0.096, 0.045, 0.16, 0.15, 0.288);
     oval('#322322', x, 0.054, 0.052, 0.172, 0.05, 0.303);
   }
+  joint = pelvis;
   tube(coat, 0, 0.89, 0, 0.32, 0.51, 0.372, 0.8);
   tube(sash, 0, 0.752, 0, 0.018, 0.508, 0.504, 0.8);
   joint = chest;
@@ -123,6 +128,15 @@ function shopkeeper(scene: Scene, wool: StandardMaterial, vendor: (typeof vendor
   const rotation = new Vector3();
   return {
     mesh,
+    stroll(distance: number) {
+      const stride = Math.sin(distance * 5.2);
+      for (let j = 0; j < 2; j++) {
+        const swing = (j === 0 ? 1 : -1) * stride;
+        legs[j]!.setRotation(rotation.set(swing * 0.34, 0, 0));
+        arms[j]!.setRotation(rotation.set(-0.15 - swing * 0.32, 0, j === 0 ? -0.12 : 0.12));
+      }
+      chest.setRotation(rotation.set(0.03, stride * 0.08, 0));
+    },
     pose(time: number) {
       chest.setRotation(rotation.set(0.018 * Math.cos(time * 1.6), 0.065 * Math.sin(time), 0));
       head.setRotation(rotation.set(0.04 * Math.sin(time * 1.8), 0.29 * Math.sin(time * 0.72), 0.04));
@@ -161,10 +175,44 @@ export function createPeople(scene: Scene, shadows: ShadowGenerator) {
     shadows.addShadowCaster(vendor.mesh, false);
     return vendor;
   });
+  // Straight promenades clear of the service counters and the planted beds.
+  const locals = (
+    [
+      [-27, 3, -3, 3],
+      [-9, 3.8, 12, 3.8],
+      [8, -1.7, 18, -1.7],
+      [-18, 4, -18, 23],
+      [18, 23, 18, 4],
+      [-28, 16, -3, 16],
+      [3, 23, 15, 23],
+      [-14, 22, 1, 22],
+      [10, 17, 28, 17],
+    ] as const
+  ).map(([x, z, u, v], i) => {
+    const dx = u - x,
+      dz = v - z,
+      length = Math.hypot(dx, dz);
+    const person = shopkeeper(scene, wool, {
+      ...vendors[i % 4]!,
+      coat: ['#765947', '#4b5e70', '#677048', '#b78a5b'][i % 4]!,
+    });
+    shadows.addShadowCaster(person.mesh, false);
+    const feet = contact.clone('Pedestrian • contact');
+    return (time: number, reduced: boolean) => {
+      const t = ((time * (1 + (i % 3) * 0.14) + i * 4.97 + 3) / length) % 2;
+      const along = t < 1 ? t : 2 - t;
+      person.mesh.position.set(x + dx * along, 0, z + dz * along);
+      feet.position.copyFrom(person.mesh.position);
+      feet.position.y = 0.038;
+      person.mesh.rotation.y = Math.atan2(dx, dz) + (t < 1 ? 0 : Math.PI);
+      if (!reduced) person.stroll(t * length);
+    };
+  });
   let time = 0;
   return (position: Vec2, destination: Vec2 | undefined, dt: number, reducedMotion: boolean) => {
     contact.position.set(position.x, 0.038, position.z);
     if (!reducedMotion) time += dt;
+    for (const stroll of locals) stroll(time, reducedMotion);
     crowd.forEach((vendor, i) => vendor.pose(time + i * 2.7));
     marker.setEnabled(!!destination);
     if (destination) marker.position.set(destination.x, 0.064, destination.z);

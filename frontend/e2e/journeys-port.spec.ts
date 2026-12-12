@@ -1,3 +1,4 @@
+import { walkToService, boardShip } from './support/port';
 import { expect, lab, labState, openLab, test } from './support/lab';
 
 const velastra = { x: 125, z: 43, headingDeg: 90 };
@@ -14,6 +15,10 @@ test('inventory: split, store, reload, withdraw at the other port and merge stac
   const hold = dialog.getByRole('region', { name: 'Ship’s hold' });
   const store = dialog.getByRole('region', { name: 'Entrepôt' });
   await expect(hold.getByRole('button')).toHaveText(['64', '36']);
+  await expect(store).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Go ashore' }).click();
+  await walkToService(page, 'inventory');
   await hold.getByRole('button').first().click();
   await dialog.getByLabel('Transfer quantity').fill('65');
   await expect(dialog.getByRole('button', { name: 'Deposit' })).toBeDisabled();
@@ -23,15 +28,17 @@ test('inventory: split, store, reload, withdraw at the other port and merge stac
   await expect(store.getByRole('button')).toHaveText('17');
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.keyboard.press('Escape');
+  await boardShip(page);
   await lab(page, 'undock');
   await page.getByRole('button', { name: /Inventory I/ }).click();
-  await expect(dialog).toContainText('Dock to access');
+  await expect(dialog).toContainText('Visit the entrepôt');
   await expect(store).toHaveCount(0);
   await page.keyboard.press('Escape');
   await lab(page, 'setPose', torre);
   await lab(page, 'dock');
   await openLab(page, { quality: 'low', paused: 1 });
-  await page.keyboard.press('i');
+  await page.getByRole('button', { name: 'Go ashore' }).click();
+  await walkToService(page, 'inventory');
   await expect(dialog).toContainText('Torre Grigia');
   await store.getByRole('button').click();
   await dialog.getByRole('button', { name: 'Withdraw' }).click();
@@ -86,4 +93,27 @@ test('Velastra: customise, visit the entrepôt, resume on foot and return to the
   await expect(port).toHaveCount(0);
   await page.getByRole('button', { name: 'Undock' }).click();
   expect((await labState(page)).trade?.docked).toBeNull();
+});
+
+test('Torre Grigia: the tavern is busier after dark and sound follows the captain back aboard', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLab(page, { quality: 'low', paused: 1, hour: 22 });
+  await lab(page, 'setPose', torre);
+  await page.getByRole('button', { name: 'Dock at Torre Grigia' }).click();
+  const sound = page.getByRole('button', { name: 'Town sound' });
+  const mix = async () => (await lab(page, 'inspect')).audio;
+  await expect.poll(async () => (await mix()).marketLevel, { timeout: 30000 }).toBeGreaterThan(0);
+  const quay = await mix();
+  await sound.click();
+  expect((await mix()).muted).toBe(true);
+  await sound.click();
+  expect((await mix()).muted).toBe(false);
+  await page.getByTestId('port-tavern').click();
+  const tavern = page.getByRole('dialog', { name: 'The Salt Bell' });
+  await expect(tavern).toBeVisible({ timeout: 90000 });
+  expect((await mix()).marketLevel).toBeGreaterThan(quay.marketLevel);
+  expect((await mix()).gullRate).toBeLessThan(quay.gullRate);
+  await page.keyboard.press('Escape');
+  await boardShip(page);
+  expect((await mix()).marketLevel).toBe(0);
 });

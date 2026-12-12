@@ -1,3 +1,4 @@
+import { walkToService, boardShip } from './support/port';
 import type { Page } from '@playwright/test';
 import { expect, lab, labState, openLab, test, type LabHook } from './support/lab';
 
@@ -66,7 +67,7 @@ test('departure: plotting while docked activates the same voyage as plotting aft
 test('trading circuit: sail from spawn and bring the profit back to Velastra', async ({ page }) => {
   await openLab(page, { paused: 1, quality: 'low' });
   async function order(side: 'Buy' | 'Sell', good: string) {
-    await page.getByRole('button', { name: 'Market B' }).click();
+    await walkToService(page, 'market');
     const row = page.getByTestId('market-' + good);
     await row.getByRole('spinbutton').fill('100');
     await row.getByRole('button', { name: new RegExp('^' + side + ' 100 ') }).click();
@@ -77,13 +78,16 @@ test('trading circuit: sail from spawn and bring the profit back to Velastra', a
   await dock(page, 'Velastra');
   await order('Buy', 'olive-oil');
   expect((await lab(page, 'hold')).usedKg).toBe(6000);
+  await boardShip(page);
   await page.getByRole('button', { name: 'Mark Torre Grigia' }).click();
   await castOff(page);
   await dock(page, 'Torre Grigia');
   await order('Sell', 'olive-oil');
-  await expect(page.getByTestId('delivery')).toContainText('85.00 silver profit');
+
   expect((await lab(page, 'wallet')).minor).toBe(38500);
   await order('Buy', 'grain');
+  await boardShip(page);
+  await expect(page.getByTestId('delivery')).toContainText('85.00 silver profit');
   expect((await lab(page, 'hold')).usedKg).toBe(5000);
   await plot(page, velastra);
   await castOff(page);
@@ -145,7 +149,8 @@ test('the guide can be skipped and decorative fittings survive boarding and relo
   await lab(page, 'setPose', { x: 2123, z: -1395, headingDeg: 180 });
   await lab(page, 'dock');
   await lab(page, 'trade', { side: 'sell', commodityId: 'olive-oil', quantity: 150 });
-  await page.getByRole('button', { name: 'Shipyard' }).click();
+  await page.getByRole('button', { name: 'Go ashore' }).click();
+  await walkToService(page, 'shipyard');
   const buy = async (id: string) =>
     page
       .getByTestId('yard-' + id)
@@ -156,13 +161,14 @@ test('the guide can be skipped and decorative fittings survive boarding and relo
   await page.keyboard.press('Escape');
   await lab(page, 'nextFrames', 2);
   expect((await lab(page, 'inspect')).ship.decorativeCannons).toBe(true);
-  await page.getByRole('button', { name: 'Shipyard' }).click();
+  await walkToService(page, 'shipyard');
   await Promise.all([page.waitForEvent('domcontentloaded'), buy('lateen-coaster')]);
   await page.waitForFunction(() => (window as unknown as { __aosLab?: LabHook }).__aosLab?.ready);
   expect((await lab(page, 'hold')).capacityKg).toBe(17000);
   expect((await lab(page, 'wallet')).minor).toBe(3750);
   await expect(page.getByTestId('delivery')).toHaveCount(0);
   expect((await lab(page, 'inspect')).ship.decorativeCannons).toBe(true);
+  await boardShip(page);
   await expect(page.getByTestId('hud-docked')).toContainText('Torre Grigia');
   await page.getByRole('button', { name: /^Help/ }).click();
   await Promise.all([page.waitForEvent('domcontentloaded'), page.getByTestId('reset-lab-save').click()]);

@@ -67,19 +67,23 @@ Record the route, camera, weather, hour, hull and quality preset for each issue 
 
 Try the [Red Kestrel encounter](pve.md) separately from the delivery. Let a player decide whether to approach or leave. Can they recognise the danger, keep track of both ships while steering, understand damage and disengage? On another attempt, check whether boarding, the outcome and the return for repairs make sense. Ask which moments were exciting, confusing or repetitive. Decide whether to keep, revise or defer this encounter before adding more enemies.
 
-## 5. Walk through Velastra
+## 5. Walk through Velastra and Torre Grigia
 
-Dock at Velastra and select **Go ashore**. The third-person camera follows your captain. Try **Customise** to preview skin tone, hair, coat and sash colours. Toggle the tricorne, ponytail and beard. Drag to turn the model. Save the look, reload and check it again. Try a second change and cancel it.
+Dock at either port to step onto the quay. The third-person camera follows your captain. Try **Customise** to preview skin tone, hair, coat and sash colours. Toggle the tricorne, ponytail and beard. Drag to turn the model. Save the look, reload and check it again. Try a second change and cancel it.
 
-Walk with WASD or the arrow keys, hold Shift to run and press E near a service. Drag or use Q and R to turn the camera. Zoom with the wheel or the on-screen buttons. Click or tap the ground to walk there, or select a destination to follow a route and interact on arrival. Visit the market, shipyard, entrepôt, tavern and chapel court. Services open at the door. Select **Board ship**, then **Undock**. The market, shipyard and inventory also remain available from the berth.
+Walk with WASD or the arrow keys, hold Shift to run and press E near a service. Drag or use Q and R to turn the camera. Zoom with the wheel or the on-screen buttons. Click or tap the ground to walk there, or select a destination to follow a route and interact on arrival. Visit the market, shipyard, entrepôt and tavern. Services open when the captain reaches the attendant. Select **Board ship** to return to the helm. Plot a route and select **Undock**, or use **Go ashore** to return to town.
+
+Both ports share a quay, three connecting streets and a market square. Velastra has a domed chapel and bell tower. Torre Grigia has a stone signal tower and blue banners. Try the central lane and both side streets. Listen for water and gulls fading on the way inland, creaking timbers near the shipyard and voices around the stalls. After dark the inn is busier. Check **Sound** ashore and aboard.
+
+The [walkable area](../frontend/apps/ocean-lab/src/port/paths.ts) uses a shared clearance map for manual steps, saved positions and click routes. A service checks the captain’s current stop before accepting a player action. The existing lab control API can still prepare fixtures directly. Server-side validation of visits and transfers belongs to the backend milestone.
 
 Check street and character scale, paths, camera obstruction, keyboard focus, touch controls and the transition between helm and foot controls. Reload ashore and verify that the ship stays at its berth. Measure load time, frame times and memory over repeated trips ashore and back.
 
 ### Personal entrepôt
 
-Each player has one private inventory accessible at every port. Let the player walk to the entrepôt in Velastra and access the same inventory through the dock interface at Torre Grigia. That gives the demo a cross-port test with one walkable town.
+Each player has one private inventory accessible at every port. Store cargo at Velastra’s entrepôt and collect it from the attendant in Torre Grigia.
 
-Use **Inventory** or **I** aboard. At sea you can inspect the hold. At either berth, select a stack in **Ship’s hold** or **Entrepôt**, enter a quantity or choose **Max**, then **Deposit** or **Withdraw**. Check the icon, quantity, free space and mass after each move.
+Use **Inventory** or **I** aboard to inspect the hold. At either entrepôt, select a stack in **Ship’s hold** or **Entrepôt**, enter a quantity or choose **Max**, then **Deposit** or **Withdraw**. Check the icon, quantity, free space and mass after each move.
 
 The demo accepts all seven existing goods. Try 100 jars of oil (6 t) split into 64 and 36, then transfer 17 jars. Timber and wine stack to 32. The store has 18 slots. Rare collectibles and online storage restrictions remain open.
 

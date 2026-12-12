@@ -308,3 +308,17 @@ describe('writeLayerLevels', () => {
     expect(out).toEqual(layerLevels(c));
   });
 });
+
+it('crossfades from a sailing mix to the quay, the stalls and back without stale cues', () => {
+  const out = emptyLayerLevels();
+  const town = { waterfront: 1, voices: 0.1, yard: 1 };
+  writeLayerLevels({ ...base, boilStrength: 1, boilDistanceM: 0 }, out);
+  const quay = { ...writeLayerLevels({ ...base, town }, out) };
+  expect(quay.boil + quay.bowWash + quay.canvasFlapRate).toBe(0);
+  writeLayerLevels({ ...base, town: { waterfront: 0, voices: 1, yard: 0 } }, out);
+  expect(out.market).toBeGreaterThan(quay.market);
+  expect(out.sea).toBeLessThan(quay.sea);
+  expect(out.gullRate + out.creakRate).toBe(0);
+  expect(writeLayerLevels(base, out)).toEqual(layerLevels(base));
+  expect(out.market).toBe(0);
+});

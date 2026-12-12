@@ -4,7 +4,7 @@ import { patrol } from '@aos/trade-lab';
 import type { LabState } from '../state';
 import type { LabHandle } from '../lab';
 import { hasHudModal } from '../state';
-import type { PortService } from './paths';
+import { nearbyStop, type PortService } from './paths';
 import type { CaptainLook } from './appearance';
 import CaptainEditor from './CaptainEditor.vue';
 import WalkablePort from './WalkablePort.vue';
@@ -19,7 +19,7 @@ const gossip = ref(false);
 const draft = ref<CaptainLook | null>(null);
 const blocked = computed(() => hasHudModal(s.ui) || gossip.value || !!draft.value);
 function service(which: PortService) {
-  if (blocked.value) return;
+  if (blocked.value || !s.ui.ashore || nearbyStop(s.ui.ashore)?.id !== which) return;
   if (which === 'board') props.lab()?.walk(null);
   else if (which === 'tavern') gossip.value = true;
   else if (which === 'market') s.ui.marketOpen = true;
@@ -35,9 +35,12 @@ function saveLook() {
 }
 </script>
 <template>
-  <template v-if="s.trade">
+  <template v-if="s.trade?.docked">
     <WalkablePort
       :position="s.ui.ashore"
+      :name="s.trade.docked.name"
+      :torre="s.trade.docked.settlementId === 'torre-grigia'"
+      :muted="s.audio.muted"
       :blocked="blocked"
       :reduced-motion="s.reducedMotion"
       :hull-id="s.trade.captain.hull"
@@ -46,22 +49,29 @@ function saveLook() {
       :environment="s.environment"
       :look="draft ?? s.look"
       :editing="!!draft"
+      @mute="lab()?.setMuted(!s.audio.muted)"
+      @return-aboard="lab()?.walk(null)"
       @move="s.ui.ashore && lab()?.walk($event)"
       @service="service"
       @customise="draft = { ...s.look }"
     />
     <CaptainEditor v-if="draft" v-model="draft" @save="saveLook" @cancel="draft = null" />
-    <InventoryDialog v-if="s.ui.inventoryOpen" v-model="s.ui.inventoryOpen" :snapshot="s.trade" :lab="lab" />
+    <InventoryDialog v-if="s.ui.inventoryOpen" v-model="s.ui.inventoryOpen" at-store :snapshot="s.trade" :lab="lab" />
     <ShipyardDialog v-model="s.ui.shipyardOpen" :snapshot="s.trade" :lab="lab" />
     <MarketDialog v-model="s.ui.marketOpen" :snapshot="s.trade" :lab="lab" />
     <dialog ref="tavern" class="tavern" aria-labelledby="tavern-title" @close="gossip = false">
-      <h2 id="tavern-title">The Copper Gull</h2>
-      <p>
+      <h2 id="tavern-title">
+        {{ s.trade.docked.settlementId === 'torre-grigia' ? 'The Salt Bell' : 'The Copper Gull' }}
+      </h2>
+      <p v-if="s.trade.docked.settlementId === 'torre-grigia'">
+        “Heading back to Velastra? Check the grain stalls before you sail. The bakers there buy by the sack.”
+      </p>
+      <p v-else>
         “Heading to Torre Grigia? The quay merchants there buy our oil. Mind the pennant southeast of here. The Red
         Kestrel patrols those waters.”
       </p>
-      <p>“Leaving something behind? Ask at the entrepôt across the lane. You can collect it in either port.”</p>
-      <button type="button" autofocus @click="tavern?.close()">Back to the quay</button>
+      <p>“Leaving something behind? Ask at the entrepôt on the waterfront. You can collect it in either port.”</p>
+      <button type="button" autofocus @click="tavern?.close()">Back to the square</button>
     </dialog>
   </template>
 </template>

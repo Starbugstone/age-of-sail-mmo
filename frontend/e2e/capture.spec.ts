@@ -1,3 +1,4 @@
+import { walkToService } from './support/port';
 // Concept-art captures (`make captures`): renders the lab at the framing of each concept image,
 // then builds side-by-side comparison sheets. Output (git-ignored), relative to frontend/:
 //   lab-captures/<id>.png            lab capture, 1600×900
@@ -130,7 +131,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await openLab(page, { x: 125, z: 43, heading: 90, paused: 1, hour: 11 });
     await page.getByRole('button', { name: 'Dock at Velastra' }).click();
-    await page.getByRole('button', { name: 'Market B' }).click();
+    await walkToService(page, 'market');
     const market = page.getByRole('dialog', { name: 'Market at Velastra' });
     const oil = market.getByTestId('market-olive-oil');
     await oil.getByRole('spinbutton').fill('120');

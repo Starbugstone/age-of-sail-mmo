@@ -1,4 +1,4 @@
-# Velastra waterfront and cargo art
+# Velastra and Torre Grigia waterfronts and cargo art
 
 Original assets created for the single-player demo on 12 December 2026. No external model, animation, icon pack, photograph or texture was imported for this scene.
 
@@ -14,4 +14,4 @@ The exported model has 23,968 triangles, 12 materials and 15 joints. The beard, 
 
 ## Streets and shops
 
-The [port scene](../../frontend/apps/ocean-lab/src/port/velastra.ts) combines original seeded geometry, painted vertex colours and a generated surface texture. The art sources are [masonry](../../frontend/apps/ocean-lab/src/port/artMesh.ts), [buildings](../../frontend/apps/ocean-lab/src/port/artHouses.ts), [quayside details](../../frontend/apps/ocean-lab/src/port/artQuay.ts), [water shader](../../frontend/apps/ocean-lab/src/port/artWater.ts) and [rigged merchants](../../frontend/apps/ocean-lab/src/port/people.ts). The scene reuses the lab’s [sky](ocean.md) and [ship models](ships.md). The [cargo sprite](../../frontend/apps/ocean-lab/public/assets/cargo.svg) contains original SVG drawings keyed by commodity ID.
+The [port scene](../../frontend/apps/ocean-lab/src/port/velastra.ts) combines original seeded geometry, painted vertex colours and a generated surface texture. The art sources are [masonry](../../frontend/apps/ocean-lab/src/port/artMesh.ts), [buildings](../../frontend/apps/ocean-lab/src/port/artHouses.ts), [quayside details](../../frontend/apps/ocean-lab/src/port/artQuay.ts), [water shader](../../frontend/apps/ocean-lab/src/port/artWater.ts) and [rigged merchants](../../frontend/apps/ocean-lab/src/port/people.ts). The same generators build the two waterfronts with different masonry, roof colours, hanging cloths and landmarks. Nine pedestrians use the merchants’ articulated rig with alternating hip and shoulder rotations. The scene reuses the lab’s [sky](ocean.md) and [ship models](ships.md). The [cargo sprite](../../frontend/apps/ocean-lab/public/assets/cargo.svg) contains original SVG drawings keyed by commodity ID.

@@ -32,8 +32,8 @@ function acceptsShortcut(event: KeyboardEvent): boolean {
   return !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey && !isFormControl(event.target);
 }
 
-export function isTradeShortcut(event: KeyboardEvent, key: 'KeyB' | 'KeyI'): boolean {
-  return event.code === key && !event.repeat && acceptsShortcut(event);
+export function isTradeShortcut(event: KeyboardEvent): boolean {
+  return event.code === 'KeyI' && !event.repeat && acceptsShortcut(event);
 }
 
 export function adjacentSailPlan(sails: SailPlan, step: number): SailPlan {

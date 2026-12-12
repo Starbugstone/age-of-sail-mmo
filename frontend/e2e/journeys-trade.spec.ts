@@ -1,3 +1,4 @@
+import { walkToService, boardShip } from './support/port';
 // Lab trading and fishing journeys (`run.sh journeys journeys-trade`), recipe:
 // .claude/skills/ocean-lab-verify/journeys/trade-fishing.md. The lab authority is in-browser and
 // untrusted (docs/decisions.md 2026-12-09): these prove the loop and its rules, not server security.
@@ -31,11 +32,10 @@ test('trade: dock at Velastra, buy olive oil in the market, undock', async ({ pa
 
   await lab(page, 'setPose', VELASTRA_BERTH);
   await hud.getByRole('button', { name: 'Dock at Velastra' }).click();
-  await expect(page.getByTestId('hud-docked')).toHaveText('Docked at Velastra');
-  const marketButton = hud.getByRole('button', { name: 'Market B' });
-  await expect(marketButton).toHaveAttribute('aria-keyshortcuts', 'B');
-  await page.locator('#renderCanvas').focus();
+  await expect(page.getByTestId('walkable-port')).toBeVisible();
   await page.keyboard.press('b');
+  await expect(page.getByTestId('market')).toBeHidden();
+  await walkToService(page, 'market');
   const market = page.getByRole('dialog', { name: 'Market at Velastra' });
   await expect(market).toBeVisible();
   await expect(market.getByRole('button', { name: 'Close Esc' })).toBeFocused();
@@ -54,12 +54,15 @@ test('trade: dock at Velastra, buy olive oil in the market, undock', async ({ pa
   await oil.getByLabel('Quantity of olive oil in jars').focus();
   await page.keyboard.press('Escape');
   await expect(market).toBeHidden();
-  await expect(page.locator('#renderCanvas')).toBeFocused();
-  await marketButton.click();
+  await expect(page.getByTestId('walkable-port').locator('canvas')).toBeFocused();
+  await page.keyboard.press('e');
   await expect(market).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(market).toBeHidden();
-  await expect(marketButton).toBeFocused();
+  await boardShip(page);
+  await expect(hud.getByRole('button', { name: /Market|Shipyard/ })).toHaveCount(0);
+  await page.keyboard.press('b');
+  await expect(market).toBeHidden();
 
   expect(await lab(page, 'wallet')).toMatchObject({ minor: 30000 - 18000, text: '120.00 silver' });
   const hold = await lab(page, 'hold');
@@ -89,7 +92,7 @@ test('trade: phone market stacks cards, caps both sides and keeps the receipt vi
   await openLab(page, { paused: 1, hour: 11 });
   await lab(page, 'setPose', VELASTRA_BERTH);
   await page.getByRole('button', { name: 'Dock at Velastra' }).click();
-  await page.getByRole('button', { name: 'Market B' }).click();
+  await walkToService(page, 'market');
   const market = page.getByTestId('market');
   const oil = market.getByTestId('market-olive-oil');
   const quantity = oil.getByRole('spinbutton');
@@ -148,7 +151,8 @@ test('trade: sail into Torre Grigia, anchor, dock and sell for the expected inte
   const pose = await lab(page, 'pose');
   expect(pose.grounded).toBe(false);
   await page.getByTestId('hud-trade').getByRole('button', { name: 'Dock at Torre Grigia' }).click();
-  await expect(page.getByTestId('hud-docked')).toHaveText('Docked at Torre Grigia');
+  await walkToService(page, 'market');
+  await expect(page.getByTestId('market')).toContainText('Torre Grigia');
 
   const oil = await lab(page, 'trade', { side: 'sell', commodityId: 'olive-oil', quantity: 100 });
   const wine = await lab(page, 'trade', { side: 'sell', commodityId: 'wine', quantity: 50 });

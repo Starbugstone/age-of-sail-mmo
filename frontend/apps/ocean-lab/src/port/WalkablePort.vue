@@ -8,11 +8,14 @@ import { createCaptain } from './captain';
 import { buildVelastra } from './velastra';
 import { projectSigns } from './signs';
 import { createPeople } from './people';
-import { berth, stops, nearbyStop, type PortService, type Stop } from './paths';
+import { berth, stops as destinations, nearbyStop, type PortService, type Stop } from './paths';
 import { Walk, walkKeys } from './walk';
 import { PortCamera } from './portCamera';
 
 const props = defineProps<{
+  name: string;
+  torre: boolean;
+  muted: boolean;
   position: Vec2 | null;
   blocked: boolean;
   reducedMotion: boolean;
@@ -23,11 +26,21 @@ const props = defineProps<{
   quality: QualityPreset;
   environment: EnvironmentState;
 }>();
-const emit = defineEmits<{ move: [position: Vec2]; service: [service: PortService]; customise: [] }>();
+const emit = defineEmits<{
+  mute: [];
+  returnAboard: [];
+  move: [position: Vec2];
+  service: [service: PortService];
+  customise: [];
+}>();
 const canvas = ref<HTMLCanvasElement | null>(null);
 const signs = ref<HTMLDivElement | null>(null);
 const failed = ref(false);
 const message = ref('');
+const stops = destinations.map((stop) =>
+  props.torre && stop.id === 'chapel' ? { ...stop, label: 'Watchtower' } : stop,
+);
+const district = ref('');
 const walk = new Walk(props.position);
 const near = shallowRef(nearbyStop(walk.p));
 const target = shallowRef<Stop>();
@@ -122,8 +135,9 @@ function openEditor() {
   emit('customise');
 }
 
-function frame(dt: number) {
+function frame(elapsed: number) {
   if (!camera) return;
+  const dt = Math.min(0.1, elapsed);
   let arrived: Stop | undefined;
   if (!props.blocked && !props.editing) {
     const turn = Number(walk.keys.has('KeyR')) - Number(walk.keys.has('KeyQ'));
@@ -132,8 +146,17 @@ function frame(dt: number) {
       camera.yaw += turn * dt * 1.95;
     }
     const moving = walk.speed > 0;
-    arrived = walk.step(dt, camera.yaw);
+    // Slow frames may cross a lane corner. Advance the route in short, bounded steps.
+    let remaining = walk.route.length ? elapsed : dt;
+    do {
+      const step = Math.min(remaining, 0.1);
+      arrived = walk.step(step, camera.yaw);
+      remaining -= step;
+    } while (remaining > 1e-6 && walk.route.length);
+    if (arrived && arrived.id !== 'board') walk.heading = arrived.id === 'chapel' ? 0 : 1.04;
     near.value = nearbyStop(walk.p);
+    district.value =
+      walk.p.z > 14 ? 'Market square' : walk.p.z > 6 ? 'Old town' : walk.p.x > 16 ? 'Shipyard' : 'Old harbour';
     target.value = walk.destination;
     if (tracking && walk.route.length && !props.reducedMotion) {
       camera.yaw += angleDelta(camera.yaw, walk.heading) * (1 - Math.exp(-dt * 3.6));
@@ -186,6 +209,7 @@ onMounted(() => {
       () => props.damageFraction,
       props.reducedMotion,
       props.quality,
+      props.torre,
     );
     watch(
       () => props.editing,
@@ -220,9 +244,9 @@ onMounted(() => {
       });
     engine.runRenderLoop(() => {
       if (signal.aborted) return;
-      const dt = Math.max(0, Math.min(0.1, engine.getDeltaTime() / 1000));
+      const dt = Math.max(0, Math.min(0.35, engine.getDeltaTime() / 1000));
       frame(dt);
-      crowd(props.editing ? berth : walk.p, walk.route.at(-1), dt, props.reducedMotion);
+      crowd(props.editing ? berth : walk.p, walk.route.at(-1), Math.min(dt, 0.1), props.reducedMotion);
       scene.render();
       if (!props.editing && !props.blocked) project();
     });
@@ -238,11 +262,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="quay" data-testid="walkable-port" aria-label="Velastra on foot">
+  <section class="quay" data-testid="walkable-port" :aria-label="name + ' on foot'">
     <canvas
       ref="canvas"
       tabindex="0"
-      aria-label="Velastra harbour. Click or tap to walk. Drag to look around."
+      :aria-label="name + ' harbour. Click or tap to walk. Drag to look around.'"
       @pointerdown="begin"
       @pointermove="orbit"
       @pointerup="pick"
@@ -264,18 +288,36 @@ onBeforeUnmount(() => {
     <template v-if="!editing && !blocked">
       <header>
         <div class="location">
-          <h1>Velastra</h1>
-          <span>{{ near?.id === 'chapel' ? 'Chapel court' : 'Old harbour' }}</span>
+          <h1>{{ name }}</h1>
+          <span>{{ district }}</span>
         </div>
         <div class="options">
           <button type="button" aria-label="Zoom out" @click="camera?.adjust(0.55)">−</button>
           <button type="button" aria-label="Zoom in" @click="camera?.adjust(-0.55)">+</button>
+          <button type="button" :aria-pressed="!muted" aria-label="Town sound" @click="emit('mute')">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 9h4l5-4v14l-5-4H3Z" />
+              <path v-if="muted" d="m16 9 6 6m0-6-6 6" />
+              <path v-else d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+            </svg>
+            <span class="desktop">{{ muted ? 'Sound off' : 'Sound on' }}</span>
+          </button>
           <button type="button" @click="openEditor">Customise</button>
         </div>
       </header>
       <footer>
         <p v-if="failed" role="alert">
-          Couldn’t load the harbour. <button type="button" @click="emit('service', 'board')">Return aboard</button>
+          Couldn’t load the harbour. <button type="button" @click="emit('returnAboard')">Return aboard</button>
         </p>
         <p v-else role="status">
           <template v-if="message">{{ message }}</template>
@@ -369,6 +411,14 @@ h1 {
     600 1.65em/1.05 Georgia,
     serif;
 }
+.options svg {
+  vertical-align: middle;
+}
+.options button[aria-pressed] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
 .options,
 nav,
 p {
@@ -458,14 +508,23 @@ kbd {
   footer {
     padding: 0.45rem;
   }
+  .options {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    max-width: 69%;
+    gap: 0.08em;
+    font-size: 0.9em;
+  }
   .location {
     padding: 0.35em 0.6em;
   }
   h1 {
-    font-size: 1.25em;
+    font-size: 1.15em;
   }
   .location span {
-    font-size: 0.67em;
+    font-size: 0.65em;
+    letter-spacing: 0.05em;
   }
   .desktop {
     display: none;

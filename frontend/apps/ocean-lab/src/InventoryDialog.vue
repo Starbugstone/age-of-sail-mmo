@@ -4,7 +4,7 @@ import { inventoryStacks, storeSpace, type TradeLabSnapshot } from '@aos/trade-l
 import type { LabHandle } from './lab';
 import { holdMassLabel } from './tradePresentation';
 
-const props = defineProps<{ snapshot: TradeLabSnapshot; lab: () => LabHandle | null }>();
+const props = defineProps<{ atStore?: boolean; snapshot: TradeLabSnapshot; lab: () => LabHandle | null }>();
 const open = defineModel<boolean>({ required: true });
 const dialog = ref<HTMLDialogElement | null>(null);
 const data = props.lab()!.tradeData;
@@ -24,7 +24,7 @@ const sides = computed(() => {
       stacks: ship,
       slots: Math.max(18, Math.ceil(ship.length / 6) * 6),
     },
-    ...(docked
+    ...(props.atStore && docked
       ? [
           {
             id: 'entrepot',
@@ -47,7 +47,7 @@ const sides = computed(() => {
 const stack = computed(() => sides.value.flatMap((side) => side.stacks).find((s) => s.key === selected.value));
 const limit = computed(() => {
   const s = stack.value;
-  if (!s || !props.snapshot.docked) return 0;
+  if (!s || !props.atStore || !props.snapshot.docked) return 0;
   const { usedKg, capacityKg } = props.snapshot.hold;
   const room = s.deposit
     ? storeSpace(data, props.snapshot.entrepot, s.item)
@@ -94,9 +94,9 @@ watch(
       <div>
         <h2 id="inventory-title">Inventory</h2>
         <span>{{
-          snapshot.docked
+          atStore && snapshot.docked
             ? snapshot.docked.name + ' · Personal storage at every port'
-            : 'At sea · Dock to access your entrepôt'
+            : 'Ship’s hold · Visit the entrepôt ashore to transfer cargo'
         }}</span>
       </div>
       <button type="button" autofocus @click="dialog?.close()">Close <kbd>Esc</kbd></button>
@@ -134,7 +134,7 @@ watch(
             stack
           </div>
         </div>
-        <form v-if="snapshot.docked && limit" @submit.prevent="transfer">
+        <form v-if="atStore && snapshot.docked && limit" @submit.prevent="transfer">
           <input
             v-model.number="quantity"
             type="number"
@@ -147,7 +147,7 @@ watch(
           <button type="button" @click="quantity = limit">Max {{ limit }}</button>
           <button type="submit" class="move" :disabled="!valid">{{ stack.deposit ? 'Deposit' : 'Withdraw' }}</button>
         </form>
-        <span v-else-if="snapshot.docked">No room in the {{ stack.deposit ? 'entrepôt' : 'hold' }}.</span>
+        <span v-else-if="atStore && snapshot.docked">No room in the {{ stack.deposit ? 'entrepôt' : 'hold' }}.</span>
       </template>
       <span v-else-if="!message">{{
         sides.some((side) => side.stacks.length)
