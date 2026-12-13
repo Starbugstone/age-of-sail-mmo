@@ -151,7 +151,7 @@ final class LedgerAudit
             $t = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
             $t = \is_array($t) ? $t : [];
             $sign = match ($t['side'] ?? null) {
-                'buy' => 1, 'sell' => -1, default => 0
+                'buy' => 1, 'sell' => -1, default => 0,
             };
             $quantity = \is_int($t['quantity'] ?? null) ? $t['quantity'] : 0;
             $unit = \is_int($t['unitPriceMinor'] ?? null) ? $t['unitPriceMinor'] : 0;
