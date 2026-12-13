@@ -44,7 +44,7 @@ rgb=np.stack([map_coordinates(c,[v,u],order=1,mode='grid-wrap') for c in source.
 Image.fromarray(np.uint8(rgb)).save(out/'reflected-clouds.webp',lossless=True)
 
 # A 19.7 m tile between the capillaries and long wave packets. The blue channel
-# carries a separate 6–10 m envelope for scraps of foam and disturbed water.
+# carries a separate multiscale envelope for scraps of foam and disturbed water.
 size = 192
 freq = np.fft.fftfreq(size) * size
 kx, kz = np.meshgrid(freq, freq)
@@ -77,5 +77,15 @@ fibres = periodic_field(np.exp(-.5*((np.abs(across)-8)/3.2)**2-.5*(along/1.1)**2
 iy, ix = np.indices(chop.shape)
 fibres = map_coordinates(fibres,[iy+2.7*envelope,ix-1.6*envelope],order=1,mode='grid-wrap')
 streaks = np.clip(.30 + .16*fibres + .10*envelope,0,1)
-channels = np.stack((.5+slope_scale*sx,.5-slope_scale*sz,.5+.21*envelope,.25+.75*streaks),axis=-1)
+
+# Break the foam into groups of different lengths. The 1/r weight accounts for
+# the number of modes per octave. A broad lobe stretches the scraps downwind
+# (the upload flips rows). Keep some of the long groups and trailing fibres.
+wind_axis = (.92*kx - .392*kz)/r
+scraps = periodic_field((radius > 1)*slope_band(5.2,1.)*(1.-.52*wind_axis**2)/r)
+groups = scraps + .18*envelope + 1.6*streaks
+# Redistribute the original values by rank to preserve coverage at every threshold.
+foam = np.empty_like(envelope)
+foam.flat[np.argsort(groups,axis=None)] = np.sort(envelope,axis=None)
+channels = np.stack((.5+slope_scale*sx,.5-slope_scale*sz,.5+.21*foam,.25+.75*streaks),axis=-1)
 Image.fromarray(np.uint8(255*np.clip(channels,0,1))).save(out/'wind-chop.webp',lossless=True)

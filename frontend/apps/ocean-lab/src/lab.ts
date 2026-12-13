@@ -7,6 +7,8 @@
  */
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import { Engine } from '@babylonjs/core/Engines/engine';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { Scene } from '@babylonjs/core/scene';
 import {
   angleDelta,
@@ -45,17 +47,19 @@ import {
   createHullOrnaments,
   createFishingNet,
   haulingOrder,
-  loadShip,
   strokePeriodSec,
   turnHelm,
+  waitForShipDraw,
   type BowerState,
 } from '@aos/ships';
 import { createWorld } from '@aos/world';
+import { loadLabShip } from './modelAssets';
 import { arrivalRadiusM, bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from './autopilot';
 import voyage from '@shared/data/sailing/voyage.json';
 import weatherDefaults from '@shared/data/ocean/weather.json';
+import { weatherAt, weatherLegAt, type WeatherLeg } from './weatherCycle';
 import { windCues } from './windCues';
-import { CameraRig } from './cameraRig';
+import { CameraRig, startingSailingZoom } from './cameraRig';
 import { FrameStats, type FrameSummary, type SessionSummary } from './frameStats';
 import { HelmKeyboard } from './input';
 import { bindWaterInput } from './waterInput';
@@ -81,6 +85,9 @@ import {
 import { hasHudModal, type LabState, type ContactEvent } from './state';
 import { createLabWildlife } from './wildlife';
 import {
+  cargoLoadFraction,
+  contracts,
+  rescueSite,
   fittedHull,
   isHull,
   patrol,
@@ -91,14 +98,16 @@ import {
 } from '@aos/trade-lab';
 import { contactMotion, contactSide } from './contactMotion';
 import { nearbyStop, townSound, validPortPosition } from './port/paths';
-import { readLook, starterLook, type CaptainLook } from './port/appearance';
-import { portCheckpoint, readVoyage, type PortCheckpoint, type Voyage } from './voyageSave';
-import { createLabTrade, fishingChartPlaces, readNets } from './trade';
+import { readLook, resolveLook, starterLook, type CaptainLook } from './port/appearance';
+import { portCheckpoint, readVoyage, type AppearanceCheckpoint, type PortCheckpoint, type Voyage } from './voyageSave';
+import { createLabTrade, fishingChartPlaces, labRegionalDay, readNets, UTC_DAY_MS } from './trade';
 import type {
   BattleCommand,
+  ContractCommand,
   CatchReceipt,
   FishingCast,
   LabResult,
+  MerchantAction,
   Quote,
   Refusal,
   TradeLabData,
@@ -108,9 +117,13 @@ import type {
   TransferRequest,
 } from '@aos/trade-lab';
 import { createPirateView } from './pirateView';
+import { createDistressView } from './distressView';
+import { contractCourse } from './contractCourse';
+import type { Destination } from './contractView';
 import { TrafficFleet } from './traffic';
+import { multiplayerEnabled, startMultiplayer, type MultiplayerSession } from './multiplayer';
 import { degToRad, type LabStartParams } from './testParams';
-import { pickMeanSeaLevel, WorldWaypoint } from './worldWaypoint';
+import { pickMeanSeaLevel, pickVessel, WorldWaypoint } from './worldWaypoint';
 
 const REGION_ID = 'lab-region';
 /** Wall-clock HUD refresh interval. Wall time, so the HUD still updates while the simulation is paused. */
@@ -133,6 +146,8 @@ export interface RenderInfo {
 
 export interface CameraInfo {
   readonly zoom: number;
+  /** Optical zoom applied after reaching the closest chase distance. */
+  readonly deckMagnification: number;
   readonly orbitRad: number;
   readonly reducedMotion: boolean;
   readonly radiusM: number;
@@ -151,16 +166,19 @@ export interface SceneResources {
 export interface LabHandle {
   setWindAssist(on: boolean): void;
   setGustOverride(factor: number | null): void;
+  setWeatherCycle(enabled: boolean): void;
   setEnvironment(patch: Partial<EnvironmentState>): void;
   setQuality(q: QualityPreset): void;
   setBuoyancyLayout(layout: BuoyancyLayout): void;
   setWaypoint(p: Vec2 | null): void;
   pickWaypoint(p: Vec2, append?: boolean): void;
+  plotContract(destination: Destination): void;
   setRoute(stops: readonly Vec2[] | null): void;
   route(): RouteSnapshot | null;
   moveRouteStop(index: number, pos: Vec2): void;
   removeRouteStop(index: number): void;
   resumeRoute(): void;
+  resumeAutoSails(): void;
   setSails(sails: SailPlan): void;
   setRowing(on: boolean): void;
   setAnchor(down: boolean): void;
@@ -215,8 +233,9 @@ export interface LabHandle {
   outfit(item: YardItem): LabResult<YardItem>;
   showGuide(guide: boolean): void;
   battle(command: BattleCommand): LabResult<null>;
+  contract(command: ContractCommand): LabResult<null>;
   followMerchant(id: string | null): void;
-  raid(targetId: string, actionId: number): LabResult<null>;
+  merchantAction(targetId: string, action: MerchantAction, actionId: number): LabResult<null>;
   tradeSnapshot(): TradeLabSnapshot;
   resetTradeSave(): void;
   readonly tradeData: TradeLabData;
@@ -255,10 +274,7 @@ export async function startLab(
     motion: () => sim.authoritative(),
     merchants: () => traffic.merchants(),
     timeSec: () => timeSec,
-    capacityKg: () => hull.cargoCapacityKg,
-    // Boarding and resetting can change ownership before the new model loads.
-    // Never pair the previous hull's motion with the new captain record.
-    checkpoint: (): Voyage | PortCheckpoint | undefined => {
+    checkpoint: (): Voyage | PortCheckpoint | AppearanceCheckpoint => {
       const { captain, dockedAt } = trade.state();
       const port: PortCheckpoint = {
         version: 1,
@@ -267,30 +283,77 @@ export async function startLab(
         portId: dockedAt,
         ashore: state.ui.ashore,
       };
-      // A shipyard switch keeps the visit. A reset at sea starts without a voyage.
-      if (captain.hull !== hull.id) return dockedAt ? port : undefined;
+      // Keep the visit during a shipyard switch, but never save a preview hull's motion for the equipped ship.
+      if (captain.hull !== hull.id)
+        return dockedAt ? port : { version: 1, region: REGION_ID, appearanceOnly: true, look: state.look };
       return {
         ...port,
         hull: hull.id,
-        motion: { ...sim.authoritative(), sails: helm.sails },
+        motion: { ...sim.authoritative(), sails: helm.sails, pierContact: undefined },
         route,
         waypoint,
         braking: planner.onFinalApproach,
+        propulsion: planner.propulsion,
+        rescueSide: rescueUnderway() ? distress.receivingSide : undefined,
       };
     },
     calendar: () => wildlife.calendar(),
     feedingBout: (centre, radiusM, species, utc) => wildlife.feedingBout(centre, radiusM, species, utc),
   });
+  const useDailyGrounds = !state.fixedFishing;
+  if (params.events !== 'fixture') {
+    trade.applyRegionalDay(world.query, params.events ?? labRegionalDay(REGION_ID, Date.now()), useDailyGrounds);
+  }
   const saved = trade.state();
-  const resume = [params.hull, params.shipX, params.shipZ, params.headingDeg, params.sails, params.timeSec].every(
-    (v) => v === undefined,
-  );
+  const port = portCheckpoint(saved.voyage, REGION_ID, saved.dockedAt);
+  state.look = port.look;
+  let skipper = resolveLook(port.look);
+  function setAppearance(look: CaptainLook) {
+    state.look = look;
+    skipper = resolveLook(look);
+  }
+  const resume =
+    !port.appearanceOnly &&
+    [params.hull, params.shipX, params.shipZ, params.headingDeg, params.sails, params.timeSec].every(
+      (v) => v === undefined,
+    );
   if (resume && saved.voyage) {
     timeSec = trade.resumeClock();
     if (state.dayCycle) environment.setHour(sailingHour(state.environment.timeOfDayHours, timeSec));
   }
+  const climate = environment.optics.climate;
+  let weatherLeg: WeatherLeg | null = null;
+  function beginWeatherLeg(leg: WeatherLeg) {
+    weatherLeg = leg;
+    climate.blendTo({ ...environment.environment, ...leg.to }, leg.startSec, leg.endSec - leg.startSec);
+  }
+  if (state.weatherCycle) {
+    const leg = weatherLegAt(timeSec);
+    climate.advance(timeSec);
+    climate.set({ ...environment.environment, ...leg.from }, true);
+    beginWeatherLeg(leg);
+    environment.setMeanWeather(weatherAt(leg, timeSec));
+  }
   const hullId = params.hull ?? saved.captain.hull;
-  const ship = await loadShip(scene, { id: hullId, quality: state.quality, assetBaseUrl, sweepWater: ocean.sampler });
+  const ship = await loadLabShip(scene, {
+    id: hullId,
+    quality: state.quality,
+    assetBaseUrl,
+    sweepWater: ocean.sampler,
+  });
+  state.ship.visualHullId = hullId;
+  // Fill depth with the vessel, then the coast and traffic. Their silhouettes
+  // mask the two most extensive draws. The far ocean reaches past the sky
+  // dome, so draw the dome first with its existing depth writes disabled.
+  function opaqueOrder(mesh: AbstractMesh) {
+    if (mesh === ocean.surface) return 3;
+    if (mesh === environment.dome) return 2;
+    return mesh.isDescendantOf(ship.root) ? 0 : 1;
+  }
+  scene.setRenderingOrder(
+    0,
+    (a, b) => opaqueOrder(a.getMesh()) - opaqueOrder(b.getMesh()) || RenderingGroup.PainterSortCompare(a, b),
+  );
   ocean.setFocusShip(ship.root, environment.key);
   const net = createFishingNet(ship, ocean.sampler);
   let ornaments = createHullOrnaments(ship, saved.captain.owned.includes('cannons'));
@@ -305,6 +368,7 @@ export async function startLab(
   state.closeHauledAngleRad = closeHauledAngleRad;
   const worldWaypoint = new WorldWaypoint(scene, canvas, world.query, ocean.sampler);
   const traffic = await TrafficFleet.create(scene, {
+    seed: trade.schedule?.merchantSeed,
     world: world.query,
     ocean,
     sampler: ocean.sampler,
@@ -315,6 +379,8 @@ export async function startLab(
   });
 
   const pirate = await createPirateView(scene, assetBaseUrl, ocean.sampler);
+  // Opt-in shared sea (?mp=1): created before the render loop starts, see multiplayer/index.ts.
+  let multiplayer: MultiplayerSession | null = null;
 
   // Sound starts on the first user gesture (browser autoplay policy); recordings load lazily then.
   const audio = createSeaAudio({ assetBaseUrl: `${assetBaseUrl}audio/` });
@@ -367,17 +433,14 @@ export async function startLab(
     revision: 1,
     waveSeed: weatherDefaults.seed,
     effectiveAtMs: 0,
-    seaState: state.environment.seaState,
-    wind: state.environment.wind,
+    seaState: environment.environment.seaState,
+    wind: environment.environment.wind,
   };
-  // Lab seconds stand in for server UTC and stop when the lab is paused.
-  const scheduledWind = (seconds = timeSec) => {
-    if (gustOverride === null) return effectiveWind(snapshot, seconds);
-    return { fromRad: snapshot.wind.fromRad, speedMs: snapshot.wind.speedMs * gustOverride, gust: gustOverride };
-  };
+  // Keep the gust schedule continuous as the mean wind changes within a forecast.
+  const gustAt = (seconds: number) => gustOverride ?? effectiveWind(snapshot, seconds).gust ?? 1;
   const visualWind = () => {
     const { windFromRad, windSpeedMs } = environment.optics.climate;
-    const gust = scheduledWind().gust ?? 1;
+    const gust = gustAt(timeSec);
     return { fromRad: windFromRad, speedMs: windSpeedMs * gust, gust };
   };
   let planner = new TackPlanner(closeHauledAngleRad);
@@ -395,6 +458,7 @@ export async function startLab(
   let visualRudder = 0;
   let haulUntilSec = -Infinity;
   let autopilotInfo: LabState['ship']['autopilot'] = null;
+  let autopilotCourseRad: number | null = null;
   let noticeTimeout: number | undefined;
   const showWaypointNotice = (message: string): void => {
     window.clearTimeout(noticeTimeout);
@@ -404,11 +468,17 @@ export async function startLab(
     }
   };
 
-  const resetPlanner = (): void => {
-    planner = new TackPlanner(closeHauledAngleRad);
+  const resetPlanner = (advancing = false): void => {
+    // Carry the pilot's calm-weather sweeps through a fly-by or replot. A manual order
+    // expires with the leg. Cancelling leaves the current controls with the player.
+    const active = (waypoint || route) && !route?.paused;
+    const calm = active && planner.propulsion === 'calm';
+    const keepOars = active && !advancing && !planner.onFinalApproach && sweepsOrdered(sim.authoritative().rowing);
+    planner = new TackPlanner(closeHauledAngleRad, false, calm ? 'calm' : keepOars ? 'manual' : 'auto');
     autopilotInfo = state.ship.autopilot = null;
   };
   const publishNavigation = (): void => {
+    state.ship.manualSails = planner.manualSails;
     state.ship.route = route;
     state.ship.waypoint = destination();
     state.ship.followingMerchant = followingMerchant;
@@ -418,12 +488,13 @@ export async function startLab(
   };
   const changeRoute = (next: VoyageRoute | null, activate = false): void => {
     const target = destination();
+    const resuming = route?.paused && next && !next.paused;
     route = next;
     followingMerchant = null;
     waypoint = null;
     // Editing or extending a stop during run-out releases the pilot's furl order.
     if (planner.onFinalApproach && next) activate = true;
-    if (target !== destination() || planner.onFinalApproach) resetPlanner();
+    if (target !== destination() || planner.onFinalApproach || resuming) resetPlanner();
     if (activate && next && !next.paused) applySailPlan(activateDestination(helm.sails, sim.authoritative()));
     updateRouteWarnings();
     publishNavigation();
@@ -458,6 +529,8 @@ export async function startLab(
   const resetShipVisuals = () => {
     visualRudder = 0;
     haulUntilSec = -Infinity;
+    ship.resetMotion();
+    rig.resetHeave();
     const reset = sim.current();
     lastPose = { pos: reset.pos, headingRad: reset.headingRad, heaveM: 0, pitchRad: 0, rollRad: 0 };
     ship.applyPose(lastPose);
@@ -473,6 +546,9 @@ export async function startLab(
 
   let wakeMotion = initial;
   const playerWake: WakeSource = {
+    get pose() {
+      return ship.pose;
+    },
     position: () => wakeMotion.pos,
     headingRad: () => wakeMotion.headingRad,
     speedMs: () => wakeMotion.speedMs,
@@ -486,6 +562,24 @@ export async function startLab(
     window,
     (action) => {
       if (state.ui.ashore) return;
+      if (action === 'contracts') {
+        if (
+          state.ready &&
+          state.ui.hudVisible &&
+          !trade.state().encounter &&
+          (state.ui.contractsOpen || !hasHudModal(state.ui))
+        ) {
+          state.ui.contact = null;
+          state.ui.contractsOpen = !state.ui.contractsOpen;
+        }
+        return;
+      }
+      if (state.ui.contractsOpen) return;
+      if (state.ui.contact && action === 'escape') {
+        state.ui.contact = null;
+        canvas.focus();
+        return;
+      }
       if (
         state.ui.hudVisible &&
         (state.ui.creditsOpen || state.ui.inventoryOpen || state.ui.marketOpen || state.ui.shipyardOpen)
@@ -541,6 +635,7 @@ export async function startLab(
     audio.setAnchorSound('windlass', state.sim.paused ? null : pose.weighAge);
   };
   const wildlife = await createLabWildlife(scene, params, {
+    grounds: trade.data.grounds,
     sampler: ocean.sampler,
     world: world.query,
     quality: state.quality,
@@ -548,16 +643,29 @@ export async function startLab(
     environment: () => environment.environment,
     churn: (slot, x, z, radiusM, strength) => ocean.setChurn?.(slot, x, z, radiusM, strength),
   });
+  function rescueUnderway() {
+    const job = trade.state().contracts?.active;
+    return job?.kind === 'rescue' && job.landedAt === undefined && (job.lineAt !== null || job.aboardAt !== null);
+  }
+  function waitingBoat() {
+    const log = trade.state().contracts;
+    const job = log?.active;
+    return job?.kind === 'rescue' && job.aboardAt === null ? rescueSite(log) : null;
+  }
+  let plottedBoat: ReturnType<typeof waitingBoat> = null;
   /** Mirrors the lab hold into the HUD state and, unless overridden, into the sailing load. */
   const publishTrade = (): void => {
     if (state.loadSource === 'cargo') {
-      const load = trade.loadFraction();
+      // The same cargo can sit lower in a smaller preview hull.
+      const load = cargoLoadFraction(trade.data, trade.state().hold, hull.cargoCapacityKg);
       if (load !== state.loadFraction) {
         state.loadFraction = load;
         updateRouteWarnings();
       }
     }
     state.trade = trade.snapshot();
+    if (waitingBoat() !== plottedBoat) publishChart();
+    if (state.trade.patrol.battle || state.trade.contracts.active?.kind !== 'rescue') state.ui.trackBoat = false;
   };
   function takeBerth(id: string) {
     const port = trade.data.settlement(id)!;
@@ -577,41 +685,56 @@ export async function startLab(
   const frameWaiters: Array<{ remaining: number; resolve: () => void }> = [];
 
   const applyQuality = (q: QualityPreset): void => {
+    rig.setDeckView(ship.spec, q);
     wildlife.setQuality(q);
     buoyancy.setQuality?.(q);
     const dpr = window.devicePixelRatio || 1;
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(dpr, 2));
     for (const s of [environment, ocean, world, ship, traffic, pirate]) s.setQuality(q);
+    multiplayer?.setQuality(q);
   };
   applyQuality(state.quality);
+  // The phone controls have been laid out during loading. Never override an explicit zoom
+  // or reapply this starting view when the player rotates the screen.
+  if (params.zoom === undefined && state.ui.helmInset > 0) rig.zoom = startingSailingZoom(state.ui.helmInset);
 
   /** Horizontal motion and cosmetic buoyancy for one slice of simulated time. */
   const simulate = (dtSec: number): ShipPose => {
     const env = environment.environment;
     let tickTime = timeSec - sim.interpolation * FIXED_STEP_SEC;
     let wind = env.wind;
+    let seaState = env.seaState;
     sim.advanceTicks(
       dtSec,
       (before) => {
         approachSpeed = before.speedMs;
-        wind = state.gusts === 'gameplay' ? scheduledWind(tickTime) : env.wind;
-        const cond = { hull, wind, seaState: env.seaState, loadFraction: state.loadFraction, world: world.query };
+        // Round away accumulator noise at exact sea-state boundaries.
+        const tickSec = Math.round(tickTime * 1e6) / 1e6;
+        if (weatherLeg && tickSec >= weatherLeg.endSec) {
+          climate.advance(weatherLeg.endSec);
+          beginWeatherLeg(weatherLegAt(tickSec));
+        }
+        ({ wind, seaState } = weatherLeg ? weatherAt(weatherLeg, tickSec) : env);
+        if (state.gusts === 'gameplay') {
+          const gust = gustAt(tickTime);
+          wind = { fromRad: wind.fromRad, speedMs: wind.speedMs * gust, gust };
+        }
+        const cond = { hull, wind, seaState, loadFraction: state.loadFraction, world: world.query };
         let rowing: boolean | undefined;
         let stopped = false;
         let rudder = helm.rudder() || rudderOverride || 0;
         const previousTack = autopilotInfo?.tack ?? 0;
         autopilotInfo = null;
+        autopilotCourseRad = null;
         const target = destination();
         if (target && !route?.paused && !before.anchor && !before.mooredAt && !rudder && rudderOverride === null) {
           const finalStop = !followingMerchant && (!route || route.currentIndex === route.stops.length - 1);
           const ship = { ...before, sails: helm.sails };
-          const cmd = finalStop
-            ? planner.steerToStop(ship, target, cond, tickTime)
-            : planner.steer(ship, target, cond, tickTime);
-          if (cmd.rowing !== undefined) {
-            applySailPlan('furled');
-            rowing = cmd.rowing;
-          }
+          const cmd = followingMerchant
+            ? planner.steer(ship, target, cond, tickTime)
+            : planner.sailLeg(ship, target, cond, tickTime, finalStop);
+          if (cmd.sails !== helm.sails) applySailPlan(cmd.sails);
+          rowing = cmd.rowing;
           if (cmd.unreachable) {
             suspendNavigation('Waypoint unreachable');
             applySailPlan('furled');
@@ -622,7 +745,7 @@ export async function startLab(
               suspendNavigation('Arrived');
             } else if (route) {
               route = advanceRoute(route);
-              resetPlanner();
+              resetPlanner(true);
               publishNavigation();
             } else {
               handle.setWaypoint(null);
@@ -631,6 +754,7 @@ export async function startLab(
           } else {
             rudder = cmd.rudder;
             autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack, tack: cmd.tack };
+            autopilotCourseRad = cmd.courseRad;
           }
         }
         let next = stepShip(before, { rudder, sails: helm.sails, rowing }, cond, FIXED_STEP_SEC);
@@ -647,7 +771,7 @@ export async function startLab(
         return next;
       },
       () => {
-        const ships = traffic.step(sim, hull, state.loadFraction, wind, env.seaState, tickTime);
+        const ships = traffic.step(sim, hull, state.loadFraction, wind, seaState, tickTime);
         tickTime += FIXED_STEP_SEC;
         const m = sim.authoritative();
         const kind =
@@ -659,7 +783,7 @@ export async function startLab(
                 ? 'scrape'
                 : null;
         while (impacts.length && tickTime - impacts[0]!.timeSec >= 4) impacts.shift();
-        if (kind) contact({ sequence: ++contactSequence, timeSec: tickTime, kind });
+        if (kind) contact({ sequence: ++contactSequence, timeSec: tickTime, kind, pierContact: m.pierContact });
         for (const otherId of ships)
           if (!previousShips.includes(otherId))
             contact({
@@ -667,12 +791,26 @@ export async function startLab(
               timeSec: tickTime,
               kind: 'collision',
               otherId,
-              side: contactSide(m.pos, m.headingRad, traffic.info().find((s) => s.id === otherId)?.pos),
+              side: contactSide(m.pos, m.headingRad, traffic.position(otherId) ?? undefined),
             });
         previousShips = ships;
         // Fouls nets left out under way and undocks a ship that sails out of the harbour.
         if (trade.observe(FIXED_STEP_SEC)) {
           if (followingMerchant && trade.state().encounter) handle.setWaypoint(null);
+          // A completed pickup retires its own final mark. Keep unrelated routes and later stops.
+          const currentMark = destination();
+          const job = trade.state().contracts?.active;
+          if (
+            plottedBoat &&
+            job?.kind === 'rescue' &&
+            job.aboardAt !== null &&
+            currentMark &&
+            !followingMerchant &&
+            (!route || route.currentIndex === route.stops.length - 1) &&
+            routeDistance(currentMark, plottedBoat.pos) < 1
+          ) {
+            handle.setWaypoint(null);
+          }
           applyOutfits();
           publishTrade();
         }
@@ -682,9 +820,16 @@ export async function startLab(
     );
     timeSec += dtSec;
     if (state.dayCycle && dtSec > 0) environment.setHour(sailingHour(env.timeOfDayHours, dtSec));
+    if (weatherLeg && dtSec > 0) {
+      const current = weatherAt(weatherLeg, timeSec);
+      const changed = current.seaState !== env.seaState;
+      environment.setMeanWeather(current);
+      if (changed) wildlife.environmentChanged(env, timeSec);
+    }
     const motion = sim.current();
     wakeMotion = motion;
-    ocean.advance(timeSec);
+    traffic.sampleMotion(sim.interpolation);
+    ocean.advance(timeSec, motion.pos);
     const apparent = apparentWind(visualWind(), motion.headingRad, motion.speedMs);
     const pose = buoyancy.step(dtSec, timeSec, {
       grounded: motion.grounded,
@@ -747,6 +892,7 @@ export async function startLab(
     soundConditions.town = null;
     soundConditions.apparentWindMs = apparentWind(visualWind(), motion.headingRad, motion.speedMs).speedMs;
     soundConditions.speedMs = motion.speedMs;
+    soundConditions.bowImpact = state.sim.paused || document.hidden ? 0 : ocean.bowImpact;
     soundConditions.seaState = env.seaState;
     soundConditions.sailFill = motion.sailFill;
     soundConditions.shoreProximity = shoreProximity(motion.pos);
@@ -799,6 +945,7 @@ export async function startLab(
     state.ship.rowingPhase = motion.rowing?.phase ?? 'stowed';
     state.ship.anchor = motion.anchor?.phase ?? null;
     state.ship.sails = helm.sails; // commanded plan: shows immediately, even while paused
+    state.ship.manualSails = planner.manualSails;
     state.ship.heaveM = ship.root.position.y;
     state.ship.grounded = motion.grounded;
     state.ship.scraping = !!motion.scraping;
@@ -821,12 +968,18 @@ export async function startLab(
     state.stats = f.window;
     state.session = f.session;
     state.sim.timeSec = timeSec;
-    if (state.environment.timeOfDayHours !== environment.environment.timeOfDayHours)
+    if (weatherLeg || state.environment.timeOfDayHours !== environment.environment.timeOfDayHours)
       state.environment = { ...environment.environment };
     state.traffic = traffic.info();
+    const mark = state.ui.hudVisible && !trade.state().encounter ? destination() : null;
+    // Keep the deck clear at arrival. Show the mark again if the ship drifts away.
+    const atStop =
+      route?.pauseReason === 'Arrived' && mark !== null && routeDistance(motion.pos, mark) < arrivalRadiusM(hull, 0);
+    const closeToBoat =
+      plottedBoat && mark && routeDistance(plottedBoat.pos, mark) < 10 && routeDistance(motion.pos, mark) < 100;
     worldWaypoint.update(
       motion.pos,
-      state.ui.hudVisible && !trade.state().encounter ? destination() : null,
+      atStop || closeToBoat ? null : mark,
       timeSec,
       state.chart?.places ?? world.chart.places,
     );
@@ -834,7 +987,7 @@ export async function startLab(
   };
 
   // Shader compilation can outlast the ship load on a cold GPU cache.
-  // Keep the scene behind the loading screen until water has drawn under the hull.
+  // Keep the scene behind the loading screen until the water, hull and rig have drawn.
   canvas.style.visibility = 'hidden';
   function notifyFrameWaiters() {
     for (let i = frameWaiters.length - 1; i >= 0; i--) {
@@ -846,6 +999,31 @@ export async function startLab(
     }
   }
   let nextTownSound = 0;
+  if (multiplayerEnabled(location.search)) {
+    multiplayer = startMultiplayer({
+      scene,
+      canvas,
+      ocean,
+      sampler: ocean.sampler,
+      world: world.query,
+      quality: state.quality,
+      assetBaseUrl,
+      sceneId: `sea:${REGION_ID}`,
+      hullId,
+      motion: () => sim.authoritative(),
+      applyOwner: (next, snapped) => (snapped ? sim.reset(next) : sim.applyContact(next)),
+      helm: () => {
+        const m = sim.authoritative();
+        return {
+          headingRad: m.headingRad,
+          autopilotCourseRad,
+          sails: helm.sails,
+          rowing: sweepsOrdered(m.rowing),
+          held: !!m.anchor || !!m.mooredAt,
+        };
+      },
+    });
+  }
   engine.runRenderLoop(() => {
     const now = performance.now();
     if (state.ready && state.ui.ashore) {
@@ -859,7 +1037,9 @@ export async function startLab(
     }
     stats.push(now - lastFrame);
     lastFrame = now;
-    const dtSec = !state.ready || state.sim.paused ? 0 : clamp(engine.getDeltaTime() / 1000, 0, 0.1);
+    const frameSec = clamp(engine.getDeltaTime() / 1000, 0, 0.1);
+    const dtSec = !state.ready || state.sim.paused ? 0 : frameSec;
+    rig.advanceZoom(frameSec);
 
     const pose = simulate(dtSec);
     lastPose = pose;
@@ -869,16 +1049,43 @@ export async function startLab(
     const hunt = state.trade?.patrol;
     const wear = 1 - (hunt?.hull ?? patrol.hull) / patrol.hull;
     const foe = trade.state().encounter;
+    const active = trade.state().contracts?.active;
+    const lineAt = active?.kind === 'rescue' ? active.lineAt : null;
+    const recovery = lineAt === null ? 0 : clamp((trade.now() - lineAt) / contracts.rescue.transferSec, 0, 1);
     if (!foe) state.ui.trackPirate = false;
     let watchBearing: number | undefined;
-    if (foe && state.ui.trackPirate) {
-      const dx = foe.pos.x - motion.pos.x,
-        dz = foe.pos.z - motion.pos.z;
+    const aboardAge =
+      active?.kind === 'rescue' && active.aboardAt !== null && active.landedAt === undefined
+        ? trade.now() - active.aboardAt
+        : undefined;
+    if (
+      state.ui.trackBoat &&
+      (plottedBoat ? routeDistance(motion.pos, plottedBoat.pos) > 550 : !distress.target || (aboardAge ?? 5) >= 5)
+    )
+      state.ui.trackBoat = false;
+    const watching =
+      foe && state.ui.trackPirate ? foe.pos : state.ui.trackBoat ? (distress.target ?? plottedBoat?.pos) : null;
+    if (watching) {
+      const dx = watching.x - motion.pos.x,
+        dz = watching.z - motion.pos.z;
       // Keep her off the mast, even as the range closes. Leave the user's own orbit and zoom intact.
       watchBearing = rig.trackingBearing(dx, dz);
     }
     const alongside = foe?.boardAt && !foe.outcome ? foe.grapple?.side : undefined;
-    rig.update(dtSec, motion.pos.x, motion.pos.z, motion.headingRad, pose.heaveM, watchBearing, alongside);
+    rig.setHelmInset(state.ui.hudVisible && !state.ui.ashore ? state.ui.helmInset : 0);
+    rig.update(
+      dtSec,
+      motion.pos.x,
+      motion.pos.z,
+      motion.headingRad,
+      pose.heaveM,
+      watchBearing,
+      alongside,
+      state.ui.trackBoat ? watching : null,
+      state.ui.trackPirate && foe?.rush && !foe.outcome && !foe.boardAt
+        ? { pos: foe.pos, heading: foe.heading, lengthM: ship.spec.lengthM, beamM: ship.spec.beamM }
+        : null,
+    );
 
     const ctx: FrameContext = {
       dtSec,
@@ -914,12 +1121,14 @@ export async function startLab(
           }
         : pose,
     );
+    distress.update(ctx, plottedBoat?.pos, motion, ship.spec, recovery, ship.root, aboardAge);
     const anchor = sim.authoritative().anchor;
     const nets = readNets(trade, motion.pos);
     net.update(ctx, state.quality, motion.headingRad, nets);
     audio.setNetSound('net-splash', !state.sim.paused && nets.kind === 'out' ? nets.elapsedSec - 0.4 : null);
     audio.setNetSound('net-haul', !state.sim.paused && nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {
+      skipper,
       boarding: pirate.boardingParty(ship, fight, state.reducedMotion),
       damageFraction: wear,
       rowing: motion.rowing,
@@ -941,7 +1150,8 @@ export async function startLab(
         : null,
     );
     updateBower();
-    traffic.update(ctx, wind, environment.isDark, sim.interpolation, trade.state().raidedUntil, trade.now());
+    traffic.update(ctx, wind, environment.isDark, trade.state().raidedUntil, trade.now());
+    multiplayer?.update(ctx, wind, environment.isDark, state.ui.hudVisible && !hasHudModal(state.ui));
     ocean.update(ctx, playerWake);
     world.update(ctx);
     wildlife.update(ctx);
@@ -964,23 +1174,38 @@ export async function startLab(
   const onResize = (): void => {
     engine.resize();
     worldWaypoint.resize(canvas);
+    multiplayer?.resize();
   };
   window.addEventListener('resize', onResize);
 
-  const unbindWaterInput = bindWaterInput(canvas, rig, (x, y, append) => {
-    if (!state.ui.hudVisible || hasHudModal(state.ui)) return;
-    const target = pickMeanSeaLevel(
-      scene,
-      rig.camera,
-      x,
-      y,
-      world,
-      (mesh) => mesh.isDescendantOf(ship.root) || traffic.ownsMesh(mesh),
-    );
-    if (target === 'obstructed') showWaypointNotice('Choose open water clear of land and ships.');
-    else if (target) handle.pickWaypoint(target, append);
-    else showWaypointNotice('Choose open water below the horizon.');
-  });
+  const vesselOwner = (mesh: AbstractMesh) =>
+    mesh.isDescendantOf(ship.root)
+      ? 'player'
+      : mesh.isDescendantOf(pirate.root)
+        ? 'red-kestrel'
+        : traffic.vesselAtMesh(mesh);
+  const unbindWaterInput = bindWaterInput(
+    canvas,
+    rig,
+    (x, y, append) => {
+      if (!state.ui.hudVisible || hasHudModal(state.ui)) return;
+      if (state.ui.contact) {
+        state.ui.contact = null;
+        return;
+      }
+      const target = pickMeanSeaLevel(scene, rig.camera, x, y, world, (mesh) => !!vesselOwner(mesh));
+      if (target === 'obstructed') showWaypointNotice('Choose open water clear of land and ships.');
+      else if (target) handle.pickWaypoint(target, append);
+      else showWaypointNotice('Choose open water below the horizon.');
+    },
+    (x, y, touch) => {
+      if (!state.ready || !state.ui.hudVisible || hasHudModal(state.ui) || state.ui.ashore) return false;
+      const id = pickVessel(scene, rig.camera, x, y, world, vesselOwner, touch);
+      if (id) state.ui.contact = { id, x, y };
+      else if (!touch) state.ui.contact = null;
+      return !!id;
+    },
+  );
 
   function applyOutfits() {
     const captain = trade.state().captain;
@@ -1015,15 +1240,80 @@ export async function startLab(
     trade.persist();
     publishTrade();
   };
+  function publishChart() {
+    plottedBoat = waitingBoat();
+    state.chart = {
+      ...world.chart,
+      places: [
+        ...world.chart.places.map((p) => (p.kind === 'port' ? { ...p, owner: trade.control.owner(p.id) } : p)),
+        ...fishingChartPlaces(trade.data),
+        ...(plottedBoat
+          ? [
+              {
+                kind: 'distress' as const,
+                id: 'distress',
+                name: plottedBoat.name,
+                pos: plottedBoat.pos,
+                radiusM: contracts.rescue.rangeM,
+              },
+            ]
+          : []),
+        { kind: 'patrol', id: 'red-kestrel', name: 'Pirate patrol', pos: patrol.centre, radiusM: patrol.radiusM },
+      ],
+    };
+  }
+  let eventTimer: number | undefined;
+  function syncRegionalDay() {
+    if (params.events !== undefined) return;
+    const now = Date.now();
+    const day = labRegionalDay(REGION_ID, now);
+    if (trade.applyRegionalDay(world.query, day, useDailyGrounds)) {
+      traffic.setRouteSeed(trade.schedule!.merchantSeed);
+      if (useDailyGrounds) wildlife.setGrounds(trade.data.grounds);
+      publishChart();
+      publishTrade();
+      showWaypointNotice(
+        useDailyGrounds
+          ? 'New contracts and fishing grounds. Active jobs keep their terms.'
+          : 'New contracts posted. Active jobs keep their terms.',
+      );
+    }
+    // Hidden tabs can miss midnight. Recheck on return, acceptance and casting.
+    window.clearTimeout(eventTimer);
+    eventTimer = window.setTimeout(syncRegionalDay, (day.utcDay + 1) * UTC_DAY_MS - now);
+  }
   const onVisibility = () => {
     audio.setMuted(document.hidden || state.audio.muted);
     if (document.hidden) saveVoyage();
+    else syncRegionalDay();
   };
   const handle: LabHandle = {
     setGustOverride(factor) {
       gustOverride = factor;
     },
+    setWeatherCycle(enabled) {
+      if (enabled === state.weatherCycle) return;
+      state.weatherCycle = enabled;
+      const env = environment.environment;
+      if (enabled) {
+        const wind = { fromRad: climate.windFromRad, speedMs: climate.windSpeedMs };
+        environment.setMeanWeather({ wind, seaState: env.seaState });
+        beginWeatherLeg(weatherLegAt(timeSec, { wind, seaState: env.seaState }));
+      } else {
+        weatherLeg = null;
+        climate.hold(env);
+        snapshot = { ...snapshot, wind: env.wind, seaState: env.seaState };
+      }
+      state.environment = { ...env };
+    },
     setEnvironment(patch) {
+      if (!patch.wind && !patch.seaState) {
+        if (patch.timeOfDayHours !== undefined) environment.setHour(patch.timeOfDayHours);
+        state.environment = { ...environment.environment };
+        wildlife.environmentChanged(state.environment, timeSec);
+        return;
+      }
+      handle.setWeatherCycle(false);
       const next = { ...environment.environment, ...patch };
       if (
         next.wind.speedMs !== snapshot.wind.speedMs ||
@@ -1085,6 +1375,27 @@ export async function startLab(
         } else changeRoute(current.anchor ? pauseRoute(next, 'Anchor dropped') : next, last === null);
       }
     },
+    plotContract(destination) {
+      const current = sim.authoritative();
+      if (current.anchor) {
+        showWaypointNotice('Weigh anchor before plotting a course.');
+        return;
+      }
+      const stops = contractCourse(
+        world.query,
+        hull,
+        current.pos,
+        destination,
+        trade.state().dockedAt ?? undefined,
+        weatherLeg ? environment.environment.wind.fromRad : undefined,
+      );
+      if (!stops) {
+        showWaypointNotice('No clear course found. Plot a route on the chart.');
+        return;
+      }
+      if (stops.length === 1) handle.pickWaypoint(destination.pos);
+      else handle.setRoute(stops);
+    },
     setRoute(stops) {
       if (!stops) {
         handle.setWaypoint(null);
@@ -1120,7 +1431,6 @@ export async function startLab(
     },
     resumeRoute() {
       if (!route?.paused || sim.authoritative().anchor || helm.rudder() || rudderOverride !== null) return;
-      resetPlanner();
       changeRoute(resumeRoute(route), true);
     },
     setLoad(f) {
@@ -1149,7 +1459,7 @@ export async function startLab(
       saveVoyage();
     },
     dress(look) {
-      state.look = readLook(look);
+      setAppearance(readLook(look));
       saveVoyage();
     },
     undock() {
@@ -1169,7 +1479,10 @@ export async function startLab(
       atService('market') ? tradeAction(trade.trade(req)) : { ok: false, reason: 'Visit the market ashore.' },
     // The deterministic lab driver can still prepare a cargo fixture without rendering a town.
     testTrade: (req) => tradeAction(trade.trade(req)),
-    castNets: () => tradeAction(trade.cast()),
+    castNets() {
+      syncRegionalDay();
+      return tradeAction(trade.cast());
+    },
     haulNets: () => tradeAction(trade.haul()),
     followMerchant(id) {
       if (id === null) {
@@ -1186,17 +1499,26 @@ export async function startLab(
       applySailPlan('full');
       publishNavigation();
     },
-    raid(targetId, actionId) {
-      const result = trade.raid(targetId, actionId);
-      if (result.ok) {
-        handle.followMerchant(null);
-        applyOutfits();
-      }
+    merchantAction(targetId, action, actionId) {
+      const result = trade.merchantAction(targetId, action, actionId);
+      if (result.ok && targetId === followingMerchant) handle.followMerchant(null);
+      if (result.ok && action === 'attack') applyOutfits();
       return tradeAction(result);
     },
     battle(command) {
       const result = trade.battle(command);
       if (result.ok) applyOutfits();
+      return tradeAction(result);
+    },
+    contract(command) {
+      if (command.action === 'accept') {
+        const before = trade.schedule;
+        syncRegionalDay();
+        if (before !== trade.schedule)
+          return { ok: false, reason: 'The notices just changed. Check the new terms and try again.' };
+      }
+      const result = trade.contract(command);
+      if (result.ok && command.action === 'line' && !state.sim.paused) audio.impact('rescue');
       return tradeAction(result);
     },
     tradeSnapshot: () => trade.snapshot(),
@@ -1219,10 +1541,12 @@ export async function startLab(
       }
       return tradeAction(result);
     },
-    tradeData: trade.data,
+    get tradeData() {
+      return trade.data;
+    },
     resetTradeSave() {
       if (state.ui.ashore) setAshore(null);
-      state.look = { ...starterLook };
+      setAppearance({ ...starterLook });
       trade.resetSave();
       state.saveNotice = '';
       applyOutfits();
@@ -1234,12 +1558,11 @@ export async function startLab(
     setWindAssist(on) {
       state.windAssist = on ? (state.reducedMotion ? 'static' : 'animated') : 'off';
       ocean.setWindAssist?.(state.windAssist);
-      if (!on)
-        try {
-          localStorage.setItem('aos.windLinesDismissed', '1');
-        } catch {
-          /* Session toggle still works. */
-        }
+      try {
+        localStorage.setItem('aos.windLinesDismissed', on ? '0' : '1');
+      } catch {
+        /* Session toggle still works. */
+      }
     },
     setReducedMotion(on) {
       state.reducedMotion = on;
@@ -1274,6 +1597,7 @@ export async function startLab(
     dispose() {
       window.removeEventListener('pagehide', saveVoyage);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.clearTimeout(eventTimer);
       window.clearTimeout(noticeTimeout);
       unregisterWake();
       unregisterPatrol();
@@ -1289,7 +1613,8 @@ export async function startLab(
       bower.dispose();
       audio.dispose();
       ornaments.dispose();
-      for (const s of [pirate, traffic, ship, world, ocean, environment]) s.dispose();
+      multiplayer?.dispose();
+      for (const s of [distress, pirate, traffic, ship, world, ocean, environment]) s.dispose();
       engine.dispose();
     },
 
@@ -1314,8 +1639,13 @@ export async function startLab(
       rig.snap();
       refreshHud();
     },
+    resumeAutoSails() {
+      planner.resumeAutoSails();
+      publishNavigation();
+    },
     setRowing(on) {
       if (on && (state.trade?.docked || sim.authoritative().anchor)) return;
+      if ((waypoint || route) && !route?.paused) planner.propulsion = 'manual';
       sim.setRowing(on);
       refreshHud();
     },
@@ -1346,6 +1676,11 @@ export async function startLab(
     },
     setSails(sails) {
       if (sim.authoritative().anchor || sim.authoritative().mooredAt) return;
+      if ((waypoint || route) && !route?.paused) {
+        if (planner.propulsion === 'calm') sim.setRowing(false);
+        planner.propulsion = 'manual';
+        publishNavigation();
+      }
       applySailPlan(sails);
     },
     setHelmRudder(rudder) {
@@ -1404,16 +1739,17 @@ export async function startLab(
         orbitRad: rig.orbitOffset,
         reducedMotion: rig.reducedMotion,
         radiusM: rig.camera.radius,
+        deckMagnification: rig.deckMagnification,
         betaRad: rig.camera.beta,
         targetY: rig.camera.target.y,
       };
     },
     inspect() {
-      const climate = environment.optics.climate;
       const cam = rig.camera.globalPosition,
         root = ship.root.position;
       const rain = scene.getMeshByName('rain');
       return {
+        waterQuality: ocean.activeQuality,
         weather: {
           ...climate.weather,
           windFromDeg: (climate.windFromRad * 180) / Math.PI,
@@ -1457,16 +1793,11 @@ export async function startLab(
   };
   rig.reducedMotion = state.reducedMotion;
   ocean.setWindAssist?.(state.windAssist);
-  state.chart = {
-    ...world.chart,
-    places: [
-      ...world.chart.places,
-      ...fishingChartPlaces(trade.data),
-      { kind: 'patrol', id: 'red-kestrel', name: 'Pirate patrol', pos: patrol.centre, radiusM: patrol.radiusM },
-    ],
-  };
+  publishChart();
+  syncRegionalDay();
   applyOutfits();
   const restored = resume ? readVoyage(saved.voyage, REGION_ID, hull, world.query, navigable) : null;
+  const distress = createDistressView(scene, ocean.sampler, rescueUnderway() ? restored?.rescueSide : undefined);
   state.saveNotice = trade.loadProblem ?? '';
   if (restored?.courseCleared)
     state.saveNotice = 'Restored your position. The saved course was unsafe and has been cleared.';
@@ -1491,19 +1822,17 @@ export async function startLab(
   if (restored) {
     route = restored.route;
     waypoint = restored.waypoint;
-    planner = new TackPlanner(closeHauledAngleRad, restored.braking);
+    planner = new TackPlanner(closeHauledAngleRad, restored.braking, restored.propulsion);
     updateRouteWarnings();
     publishNavigation();
   }
-  const port = portCheckpoint(saved.voyage, REGION_ID, saved.dockedAt);
-  state.look = port.look;
   if (state.ui.hudVisible && port.ashore) setAshore(port.ashore);
   trade.observe();
   saveVoyage();
   refreshHud();
   window.addEventListener('pagehide', saveVoyage);
   document.addEventListener('visibilitychange', onVisibility);
-  await ocean.firstDraw;
+  await Promise.all([ocean.firstDraw, waitForShipDraw(ship)]);
   canvas.style.visibility = '';
   state.ready = true;
   return handle;

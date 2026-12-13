@@ -3,6 +3,8 @@
  * validation is discarded for a fresh save rather than repaired.
  */
 import type { Encounter } from './encounter';
+import { contracts, contractKinds, type Assignment, type ContractKind, type ContractLog } from './contracts';
+import { possibleCastCentre } from './dailyFishing';
 import { merchantFleet, piracy } from './piracy';
 import { patrol } from './patrol';
 import { fleet, isHull, isItem, newCaptain, STARTER, shipPrices } from './shipyard';
@@ -22,8 +24,87 @@ const clock = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const count = (v: unknown, max: number): v is number =>
   Number.isSafeInteger(v) && (v as number) >= 0 && (v as number) <= max;
 
+const isKind = (k: unknown): k is ContractKind => contractKinds.some((id) => id === k);
+
+function readAssignment(v: unknown, now: number): Assignment | null | undefined {
+  if (v === null) return null;
+  if (!isObject(v) || (v.premium !== undefined && v.premium !== true)) return;
+  const terms = v.premium ? { premium: true as const } : {};
+  switch (v.kind) {
+    case 'rescue': {
+      const { lineAt, aboardAt, siteIndex, landedAt } = v;
+      // The persisted frame can be just past the deadline. The startup observation
+      // checks speed and distance again before finishing an overdue transfer.
+      if (lineAt !== null && (!clock(lineAt) || lineAt > now || aboardAt !== null)) return;
+      if (aboardAt !== null && (!clock(aboardAt) || aboardAt > now)) return;
+      if (siteIndex !== undefined && !count(siteIndex, contracts.rescue.sites.length - 1)) return;
+      if (landedAt !== undefined && (!clock(landedAt) || aboardAt === null || landedAt < aboardAt || landedAt > now))
+        return;
+      return {
+        ...terms,
+        kind: v.kind,
+        lineAt,
+        aboardAt,
+        ...(siteIndex !== undefined && { siteIndex }),
+        ...(landedAt !== undefined && { landedAt }),
+      };
+    }
+    case 'catch':
+      if (
+        !count(v.caught, contracts.catch.units) ||
+        typeof v.bigHaul !== 'boolean' ||
+        (v.bigHaul && v.caught < contracts.catch.units)
+      )
+        return;
+      return { ...terms, kind: v.kind, caught: v.caught, bigHaul: v.bigHaul };
+    case 'warrant':
+      if (v.proof === null || v.proof === 'sunk' || v.proof === 'captured' || v.proof === 'driven-off')
+        return { ...terms, kind: v.kind, proof: v.proof };
+  }
+}
+
+function readContracts(data: TradeLabData, v: unknown, now: number, next: number): ContractLog | undefined {
+  if (!isObject(v) || !isObject(v.completed)) return;
+  const active = readAssignment(v.active, now);
+  if (active === undefined || (active && next < 2)) return;
+  const { rescue, catch: fish, warrant } = v.completed;
+  if (!count(rescue, next) || !count(fish, next) || !count(warrant, next)) return;
+  const completed = { rescue, catch: fish, warrant };
+  const n = rescue + fish + warrant;
+  if (n > (next - 1) / 2) return;
+  const receipt = v.last;
+  if (!n && receipt === null) return { active, completed, last: null };
+  if (!isObject(receipt)) return;
+  const { id, kind, port, bonus, reputation, premium } = receipt;
+  if (
+    !isKind(kind) ||
+    !completed[kind] ||
+    !count(id, next - 1) ||
+    id < 2 * n ||
+    typeof port !== 'string' ||
+    !data.settlement(port) ||
+    (kind !== 'rescue' && port !== contracts[kind].port) ||
+    typeof bonus !== 'boolean' ||
+    (premium !== undefined && premium !== true) ||
+    !count(reputation, contracts[kind].reputation)
+  )
+    return;
+  return { active, completed, last: { id, kind, port, bonus, reputation, ...(premium && { premium: true as const }) } };
+}
+
 export function serializeSave(save: TradeLabSave): string {
   return JSON.stringify(save);
+}
+
+function merchantTimers(source: unknown, now: number): Record<string, number> | null {
+  const timers: Record<string, number> = {};
+  if (source === undefined) return timers;
+  if (!isObject(source)) return null;
+  for (const [id, until] of Object.entries(source)) {
+    if (!merchantFleet.some((m) => m.id === id) || !clock(until) || until > now + piracy.cooldownSec) return null;
+    timers[id] = until;
+  }
+  return timers;
 }
 
 function validEncounter(e: unknown): e is Encounter {
@@ -50,6 +131,53 @@ function validEncounter(e: unknown): e is Encounter {
   if (e.touching !== undefined && typeof e.touching !== 'boolean') return false;
   if (e.retryAt !== undefined && !within(e.retryAt, 0, t + patrol.retrySec)) return false;
   if (e.wounded !== undefined && !count(e.wounded, 8)) return false;
+  const { approachSec, warningSec, latchSec, recoverySec, hullCost } = patrol.rush;
+  const afterSec = e.rushAfterSec === undefined ? patrol.rush.afterSec : e.rushAfterSec;
+  if (
+    typeof afterSec !== 'number' ||
+    !Number.isInteger(afterSec) ||
+    !within(afterSec, patrol.rush.afterSec, patrol.rush.afterSec + patrol.rush.maxDelaySec)
+  )
+    return false;
+  if (e.rushEndedAt !== undefined && !within(e.rushEndedAt, afterSec, Math.min(t, patrol.pursuitSec))) return false;
+  if (e.rush !== undefined) {
+    const r = e.rush;
+    if (
+      !isObject(r) ||
+      (r.stage !== 'approach' && r.stage !== 'latched') ||
+      !clock(r.until) ||
+      r.until <= t ||
+      r.until >= patrol.pursuitSec ||
+      e.rushEndedAt !== undefined ||
+      e.boardAt !== 0 ||
+      e.outcome !== null ||
+      !e.revision ||
+      (clock(e.retryAt) && e.retryAt > t) ||
+      e.attackAt !== t + recoverySec
+    )
+      return false;
+    const approaching = r.stage === 'approach';
+    const duration = approaching ? approachSec : latchSec;
+    if (
+      r.until < afterSec + (approaching ? 0 : warningSec) + duration ||
+      r.until > t + duration ||
+      (approaching && r.until + latchSec >= patrol.pursuitSec)
+    )
+      return false;
+  }
+  const loss = e.lastLoss;
+  if (e.event === 'cut' || e.event === 'evaded' || e.event === 'overrun') {
+    if (
+      !clock(e.rushEndedAt) ||
+      e.rushEndedAt !== e.eventAt ||
+      e.rushEndedAt < afterSec + warningSec ||
+      (e.event !== 'evaded' && e.retryAt !== e.rushEndedAt + patrol.retrySec) ||
+      (e.event === 'overrun'
+        ? !isObject(loss) || loss.cause !== 'overrun' || loss.amount !== e.amount || !e.wounded
+        : e.amount !== 0)
+    )
+      return false;
+  }
   const g = e.grapple;
   if (
     g !== undefined &&
@@ -62,12 +190,12 @@ function validEncounter(e: unknown): e is Encounter {
       (g.direction !== 1 && g.direction !== -1))
   )
     return false;
-  const loss = e.lastLoss;
   if (
     loss !== undefined &&
     (!isObject(loss) ||
       !within(loss.at, 0, t) ||
-      !['ram', 'hit', 'block', 'repelled'].includes(loss.cause as string) ||
+      !['ram', 'hit', 'block', 'repelled', 'overrun'].includes(loss.cause as string) ||
+      (loss.cause === 'overrun' && (loss.at !== e.rushEndedAt || !count(loss.amount, hullCost))) ||
       !count(loss.amount, patrol.hull) ||
       !loss.amount)
   )
@@ -96,6 +224,9 @@ function validEncounter(e: unknown): e is Encounter {
       null,
       'fire',
       'deck',
+      'cut',
+      'evaded',
+      'overrun',
       'ram',
       'scrape',
       'repelled',
@@ -120,6 +251,7 @@ function readCast(data: TradeLabData, v: unknown, nextActionId: number): Fishing
   const ground = typeof v.groundId === 'string' ? data.ground(v.groundId) : undefined;
   if (
     !ground ||
+    (v.centre !== undefined && !possibleCastCentre(ground, v.centre)) ||
     !count(v.id, Number.MAX_SAFE_INTEGER) ||
     v.id < 1 ||
     v.id >= nextActionId ||
@@ -132,6 +264,8 @@ function readCast(data: TradeLabData, v: unknown, nextActionId: number): Fishing
   return {
     id: v.id,
     groundId: ground.id,
+    // Earlier saves predate rotating grounds. Load against the original chart before applying today's draw.
+    centre: v.centre === undefined ? { ...ground.centre } : { x: v.centre.x, z: v.centre.z },
     commodityId: v.commodityId,
     unitsPerHour: v.unitsPerHour as number,
     startSec: v.startSec,
@@ -199,15 +333,10 @@ export function parseSave(
   const reputation = c.reputation === undefined ? 0 : c.reputation;
   if (typeof reputation !== 'number' || !Number.isInteger(reputation) || Math.abs(reputation) > piracy.limit)
     return bad('reputation');
-  const raidedUntil: Record<string, number> = {};
-  if (v.raidedUntil !== undefined) {
-    if (!isObject(v.raidedUntil)) return bad('raid cooldown');
-    for (const [id, until] of Object.entries(v.raidedUntil)) {
-      if (!merchantFleet.some((m) => m.id === id) || !clock(until) || until > v.clockSec + piracy.cooldownSec)
-        return bad('raid cooldown');
-      raidedUntil[id] = until;
-    }
-  }
+  const raidedUntil = merchantTimers(v.raidedUntil, v.clockSec);
+  const menacedUntil = merchantTimers(v.menacedUntil, v.clockSec);
+  const bribedUntil = merchantTimers(v.bribedUntil, v.clockSec);
+  if (!raidedUntil || !menacedUntil || !bribedUntil) return bad('merchant cooldown');
   const captain = {
     reputation,
     damage,
@@ -267,6 +396,10 @@ export function parseSave(
   const cast = readCast(data, v.cast, v.nextActionId);
   if (cast === undefined) return bad('cast');
   if (cast && cast.startSec > v.clockSec) return bad('cast starts in the future');
+  const log = readContracts(data, v.contracts, v.clockSec, v.nextActionId);
+  if (v.contracts !== undefined && !log) return bad('contracts');
+  if (log?.active?.kind === 'rescue' && log.active.lineAt !== null && (cast || encounter || v.dockedAt))
+    return bad('rescue transfer');
   if (!isObject(v.cooldowns)) return bad('cooldowns');
   const cooldowns: Record<string, number> = {};
   for (const [id, until] of Object.entries(v.cooldowns)) {
@@ -278,6 +411,7 @@ export function parseSave(
     problem: null,
     save: {
       version: 1,
+      ...(log ? { contracts: log } : {}),
       captain,
       voyage: v.voyage,
       clockSec: v.clockSec,
@@ -289,6 +423,8 @@ export function parseSave(
       cast,
       encounter,
       raidedUntil,
+      menacedUntil,
+      bribedUntil,
       patrolUntil,
       patrolPlan,
       nextActionId: v.nextActionId,

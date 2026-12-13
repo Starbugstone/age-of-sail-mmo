@@ -1,0 +1,435 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Entity\User;
+use App\Movement\CoastGuard;
+use App\Movement\Intent;
+use App\Movement\Leg;
+use App\Movement\MovementStore;
+use App\Movement\Plan;
+use App\Movement\Pose;
+use App\Movement\Trajectory;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+final class MovementTest extends WebCase
+{
+    use ClockSensitiveTrait;
+
+    /** A cycle start of the lab forecast: wind from 244° at 13 kn until +60 s. */
+    private const T0 = 1797163200000;
+
+    private ClockInterface $clock;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->clock = static::mockTime('2026-12-13 12:00:00 UTC');
+    }
+
+    public function testRequiresSignIn(): void
+    {
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:lab-region', 'hullId' => 'hero-merchant']);
+        self::assertResponseStatusCodeSame(401);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    public function testJoinSpawnsAtTheChartSpawnAtRest(): void
+    {
+        $user = $this->user('Grace O Malley');
+        $join = $this->join($user);
+        self::assertResponseIsSuccessful();
+        self::assertSame(self::T0, $join['serverTimeMs']);
+        self::assertSame(1, $join['epoch']);
+        self::assertSame(self::T0 + 50000, $join['leaseUntilMs']);
+        self::assertSame(3000, $join['nextPollMs']);
+        $plan = self::arr($join['plan']);
+        self::assertSame(1, $plan['v']);
+        self::assertSame($user->getId(), $plan['actorId']);
+        self::assertSame('sea:lab-region', $plan['sceneId']);
+        self::assertSame(1, $plan['epoch']);
+        self::assertSame(self::T0, $plan['t0']);
+        self::assertEquals(['x' => 0, 'z' => -1470, 'h' => 0.07516, 'v' => 0], $plan['start']);
+        self::assertSame(self::T0 + 30000, $plan['endMs']);
+        self::assertSame('open', $plan['end']);
+        self::assertEquals(['rev' => intdiv(self::T0, 1080000) * 15, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $plan['wind']);
+        self::assertEquals(['seq' => 0, 'headingDeg' => 4.3064, 'sails' => 'furled', 'rowing' => false], $plan['intent']);
+    }
+
+    public function testAnotherCaptainEvaluatesTheSamePlan(): void
+    {
+        $a = $this->user('Anne Bonny');
+        $b = $this->user('Mary Read');
+        $epochA = self::int($this->join($a)['epoch']);
+        $epochB = self::int($this->join($b)['epoch']);
+
+        $this->clock->sleep(1.25);
+        $this->intent($a, $epochA, 1, 90, 'full');
+        self::assertResponseIsSuccessful();
+        $accepted = $this->json();
+        self::assertSame('accepted', $accepted['outcome']);
+        $planA = self::arr($accepted['plan']);
+        self::assertSame(self::T0 + 1250, $planA['t0']);
+        self::assertSame(2, $planA['rev']);
+
+        $this->clock->sleep(4.5);
+        $sync = $this->sync($b, $epochB);
+        self::assertResponseIsSuccessful();
+        $now = self::int($sync['serverTimeMs']);
+        $roster = self::arr($sync['roster']);
+        self::assertCount(1, $roster);
+        $entry = self::arr($roster[0]);
+        self::assertSame(['actorId', 'name', 'hullId', 'plan'], array_keys($entry));
+        self::assertSame($a->getId(), $entry['actorId']);
+        self::assertSame('Anne Bonny', $entry['name']);
+        self::assertSame('hero-merchant', $entry['hullId']);
+        $remote = self::arr($entry['plan']);
+        self::assertArrayNotHasKey('intent', $remote, 'Other captains never see the intent.');
+        unset($planA['intent']);
+        self::assertSame($planA, $remote);
+        self::assertStringNotContainsString('@example.test', (string) $this->client->getResponse()->getContent());
+
+        $own = self::arr($this->sync($a, $epochA)['plan']);
+        self::assertEquals(self::evaluate($own, $now), self::evaluate($remote, $now));
+        self::assertTrue(self::evaluate($remote, $now)->moving);
+    }
+
+    public function testRepeatedSequenceIsStaleAndWritesNothing(): void
+    {
+        $user = $this->user('Jean Lafitte');
+        $epoch = self::int($this->join($user)['epoch']);
+        $this->clock->sleep(1);
+        $this->intent($user, $epoch, 1, 120, 'reefed');
+        $plan = self::arr($this->json()['plan']);
+
+        $this->clock->sleep(1);
+        foreach ([1, 0] as $seq) {
+            $this->intent($user, $epoch, $seq, 300, 'full');
+            self::assertResponseIsSuccessful();
+            self::assertSame('stale', $this->json()['outcome']);
+            self::assertSame($plan, $this->json()['plan']);
+        }
+        $this->intent($user, $epoch, 2, 300, 'full', true);
+        self::assertSame('accepted', $this->json()['outcome']);
+        self::assertSame(self::int($plan['rev']) + 1, self::arr($this->json()['plan'])['rev']);
+        self::assertEquals(['seq' => 2, 'headingDeg' => 300, 'sails' => 'full', 'rowing' => true], self::arr($this->json()['plan'])['intent']);
+    }
+
+    public function testRejectsBadBodiesUnknownScenesAndHulls(): void
+    {
+        $user = $this->user('Edward Low');
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('not_joined', $this->errorCode());
+
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:atlantic', 'hullId' => 'hero-merchant']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('scene_unknown', $this->errorCode());
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'port:velastra', 'hullId' => 'hero-merchant']);
+        self::assertSame('scene_unknown', $this->errorCode());
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:lab-region', 'hullId' => 'galleon']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('hull_unknown', $this->errorCode());
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:lab-region', 'hullId' => '../ships/hero-merchant']);
+        self::assertSame('validation_failed', $this->errorCode());
+
+        $epoch = self::int($this->join($user, 'lateen-coaster')['epoch']);
+        foreach ([
+            ['headingDeg' => 361],
+            ['headingDeg' => -1],
+            ['sails' => 'spinnaker'],
+            ['seq' => -1],
+            ['headingDeg' => 'east'],
+            ['epoch' => 0],
+        ] as $bad) {
+            $this->postJson('/api/v1/movement/intent', [...['epoch' => $epoch, 'seq' => 1, 'headingDeg' => 90, 'sails' => 'full', 'rowing' => false], ...$bad]);
+            self::assertResponseStatusCodeSame(422);
+            self::assertSame('validation_failed', $this->errorCode(), (string) json_encode($bad));
+        }
+    }
+
+    public function testSecondJoinSupersedesTheFirstTab(): void
+    {
+        $user = $this->user('Bartholomew Roberts');
+        $first = self::int($this->join($user)['epoch']);
+        $this->clock->sleep(1);
+        $this->intent($user, $first, 1, 90, 'full');
+        $old = self::arr($this->json()['plan']);
+
+        $this->clock->sleep(6);
+        $second = $this->join($user);
+        self::assertSame(2, $second['epoch']);
+        $plan = self::arr($second['plan']);
+        self::assertEquals(self::evaluate($old, self::T0 + 7000)->rounded()->toArray(), $plan['start'], 'The new tab takes over where the ship is.');
+        self::assertEquals(['seq' => 0, 'headingDeg' => 90, 'sails' => 'full', 'rowing' => false], $plan['intent'], 'A live lease carries the intent over.');
+
+        $this->sync($user, $first);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('superseded', $this->errorCode());
+        $this->intent($user, $first, 2, 180, 'full');
+        self::assertSame('superseded', $this->errorCode());
+        $this->sync($user, 2);
+        self::assertResponseIsSuccessful();
+        $this->intent($user, 2, 1, 180, 'full');
+        self::assertSame('accepted', $this->json()['outcome'], 'The sequence restarts on each join.');
+    }
+
+    public function testExpiredLeaseRejoinsFromTheFrozenPose(): void
+    {
+        $user = $this->user('Calico Jack');
+        $epoch = self::int($this->join($user)['epoch']);
+        $this->intent($user, $epoch, 1, 150, 'full');
+        $old = self::arr($this->json()['plan']);
+        self::assertSame(self::T0 + 30000, $old['endMs']);
+
+        $this->clock->sleep(55);
+        $this->sync($user, $epoch);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('lease_expired', $this->errorCode());
+
+        $this->clock->sleep(100);
+        $join = $this->join($user);
+        self::assertSame(2, $join['epoch']);
+        $plan = self::arr($join['plan']);
+        $frozen = self::evaluate($old, min(self::int($old['endMs']), self::T0 + 50000));
+        self::assertEquals((new Pose($frozen->x, $frozen->z, $frozen->h, 0.0))->rounded()->toArray(), $plan['start']);
+        self::assertEquals(self::evaluate($old, self::T0 + 30000)->rounded()->toArray(), $plan['start'], 'Not past the end of the old plan.');
+        self::assertSame('furled', self::arr($plan['intent'])['sails'], 'After the lease the ship holds its heading under furled sails.');
+    }
+
+    public function testSyncRenewsTheLeaseAndReissuesOnlyNearThePlanEnd(): void
+    {
+        $user = $this->user('Stede Bonnet');
+        $join = $this->join($user);
+        $epoch = self::int($join['epoch']);
+        $rev = self::int(self::arr($join['plan'])['rev']);
+
+        $this->clock->sleep(3);
+        $sync = $this->sync($user, $epoch);
+        self::assertSame($rev, self::arr($sync['plan'])['rev'], 'Early sync only reads.');
+        self::assertSame(self::T0 + 50000, $sync['leaseUntilMs']);
+        self::assertEquals(['rev' => intdiv(self::T0, 1080000) * 15, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $sync['wind']);
+
+        $this->clock->sleep(8);
+        $sync = $this->sync($user, $epoch);
+        self::assertSame($rev, self::arr($sync['plan'])['rev']);
+        self::assertSame(self::T0 + 50000, $sync['leaseUntilMs'], 'No heartbeat before leaseHeartbeatMs.');
+
+        $this->clock->sleep(8);
+        $sync = $this->sync($user, $epoch);
+        $plan = self::arr($sync['plan']);
+        self::assertSame($rev + 1, $plan['rev'], 'Reissued within renewWithinMs of the plan end.');
+        self::assertSame(self::T0 + 19000, $plan['t0']);
+        self::assertSame(self::T0 + 19000 + 50000, $sync['leaseUntilMs'], 'The reissue renews the lease.');
+        self::assertSame(self::T0 + 49000, $plan['endMs']);
+    }
+
+    public function testAShipStoppedAtTheCoastOnlyRenewsItsLease(): void
+    {
+        $user = $this->user('Anne Bonny');
+        $id = (int) $user->getId();
+        $intent = new Intent(3, 0, 'full', false);
+        $plan = new Plan($id, 'sea:lab-region', 1, 5, self::T0, new Pose(0, -1470, 0, 0), [], self::T0, CoastGuard::COAST, ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent);
+        /** @var MovementStore $store */
+        $store = static::getContainer()->get(MovementStore::class);
+        $store->save([
+            'user_id' => $id, 'scene_id' => 'sea:lab-region', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 5,
+            'intent_seq' => 3, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => self::T0, 'lease_until_ms' => self::T0 + 50000,
+            'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
+        ]);
+
+        $this->clock->sleep(10);
+        $sync = $this->sync($user, 1);
+        self::assertSame(5, self::arr($sync['plan'])['rev'], 'Not reissued.');
+        self::assertSame(self::T0 + 50000, $sync['leaseUntilMs']);
+
+        $this->clock->sleep(11);
+        $sync = $this->sync($user, 1);
+        self::assertSame(5, self::arr($sync['plan'])['rev'], 'Still not reissued.');
+        self::assertSame(self::T0 + 21000 + 50000, $sync['leaseUntilMs'], 'Heartbeat after leaseHeartbeatMs.');
+    }
+
+    public function testARetriedJoinWithTheSameJoinIdReplaysTheEpoch(): void
+    {
+        $user = $this->user('Jeanne de Clisson');
+        $first = $this->join($user, joinId: 'tab-aaaaaaaa');
+        $this->intent($user, self::int($first['epoch']), 1, 90, 'full');
+        $accepted = self::arr($this->json()['plan']);
+
+        $this->clock->sleep(1);
+        $again = $this->join($user, joinId: 'tab-aaaaaaaa');
+        self::assertResponseIsSuccessful();
+        self::assertSame($first['epoch'], $again['epoch'], 'No new epoch for a duplicate join.');
+        self::assertEquals($accepted, $again['plan'], 'The current plan, with the accepted intent.');
+
+        $this->intent($user, self::int($first['epoch']), 2, 120, 'full');
+        self::assertSame('accepted', $this->json()['outcome'], 'The tab keeps its epoch.');
+    }
+
+    public function testAnAutomaticRejoinCannotTakeTheShipFromANewerTab(): void
+    {
+        $user = $this->user('Sayyida al Hurra');
+        $a = $this->join($user, joinId: 'tab-aaaaaaaa');
+        $b = $this->join($user, joinId: 'tab-bbbbbbbb');
+        self::assertSame(self::int($a['epoch']) + 1, $b['epoch'], 'A fresh tab takes over.');
+
+        $this->join($user, joinId: 'tab-aaaaaaaa', resumeEpoch: self::int($a['epoch']));
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('superseded', $this->errorCode());
+
+        $this->sync($user, self::int($b['epoch']));
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testALateDuplicateJoinAfterTheLeaseDoesNotSupersedeItsOwnTab(): void
+    {
+        $user = $this->user('Grace Darling');
+        $a = $this->join($user, joinId: 'tab-aaaaaaaa');
+        $this->clock->sleep(55);
+        $late = $this->join($user, joinId: 'tab-aaaaaaaa');
+        self::assertResponseIsSuccessful();
+        self::assertSame($a['epoch'], $late['epoch'], 'Replayed, not a new epoch.');
+        self::assertLessThanOrEqual(self::int($late['serverTimeMs']), self::int($late['leaseUntilMs']), 'The replay shows the dead lease.');
+
+        $this->sync($user, self::int($a['epoch']));
+        self::assertSame('lease_expired', $this->errorCode(), 'Not superseded: the tab re-joins with resumeEpoch.');
+    }
+
+    public function testAnAutomaticRejoinAfterTheLeaseStartsANewEpoch(): void
+    {
+        $user = $this->user('Mary Read');
+        $a = $this->join($user, joinId: 'tab-aaaaaaaa');
+        $this->clock->sleep(55);
+        $again = $this->join($user, joinId: 'tab-aaaaaaaa', resumeEpoch: self::int($a['epoch']));
+        self::assertResponseIsSuccessful();
+        self::assertSame(self::int($a['epoch']) + 1, $again['epoch']);
+    }
+
+    public function testRosterKeepsNearbyLiveCaptainsOnly(): void
+    {
+        $me = $this->user('Zheng Yi Sao');
+        $near = $this->user('Rachel Wall');
+        $far = $this->user('Hayreddin Barbarossa');
+        $gone = $this->user('Thomas Tew');
+        $epoch = self::int($this->join($me)['epoch']);
+        $this->join($near);
+        $this->seed($far, 3000, -3000, self::T0 + 35000);
+        $this->seed($gone, 10, -1460, self::T0 - 1);
+
+        $sync = $this->sync($me, $epoch);
+        self::assertSame([$near->getId()], array_map(static fn (mixed $e): mixed => self::arr($e)['actorId'], self::arr($sync['roster'])));
+
+        $this->leave($near);
+        $this->clock->sleep(1);
+        self::assertSame([], $this->sync($me, $epoch)['roster']);
+    }
+
+    public function testLeaveStopsTheShipAndTakesItOffline(): void
+    {
+        $a = $this->user('Samuel Bellamy');
+        $b = $this->user('Edward England');
+        $epochA = self::int($this->join($a)['epoch']);
+        $epochB = self::int($this->join($b)['epoch']);
+        $this->intent($a, $epochA, 1, 90, 'full');
+        $plan = self::arr($this->json()['plan']);
+        self::assertCount(1, self::arr($this->sync($b, $epochB)['roster']));
+
+        $this->clock->sleep(5);
+        $this->client->loginUser($a);
+        $this->postJson('/api/v1/movement/leave', ['epoch' => $epochA]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['serverTimeMs' => self::T0 + 5000], $this->json());
+
+        self::assertSame([], $this->sync($b, $epochB)['roster']);
+        $this->sync($a, $epochA);
+        self::assertSame('lease_expired', $this->errorCode());
+
+        $this->clock->sleep(20);
+        $join = $this->join($a);
+        $at = self::evaluate($plan, self::T0 + 5000);
+        self::assertEquals((new Pose($at->x, $at->z, $at->h, 0.0))->rounded()->toArray(), self::arr($join['plan'])['start'], 'The ship stayed where it left.');
+    }
+
+    /** @return array<string, mixed> */
+    private function join(User $user, string $hull = 'hero-merchant', ?string $joinId = null, ?int $resumeEpoch = null): array
+    {
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', array_filter(['sceneId' => 'sea:lab-region', 'hullId' => $hull, 'joinId' => $joinId, 'resumeEpoch' => $resumeEpoch], static fn (mixed $v): bool => null !== $v));
+
+        return $this->json();
+    }
+
+    private function intent(User $user, int $epoch, int $seq, float $headingDeg, string $sails, bool $rowing = false): void
+    {
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/intent', ['epoch' => $epoch, 'seq' => $seq, 'headingDeg' => $headingDeg, 'sails' => $sails, 'rowing' => $rowing]);
+    }
+
+    /** @return array<string, mixed> */
+    private function sync(User $user, int $epoch): array
+    {
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => $epoch]);
+
+        return $this->json();
+    }
+
+    private function leave(User $user): void
+    {
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/leave', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+    }
+
+    /** Stores a captain at rest at (x, z), as if it had sailed there. */
+    private function seed(User $user, float $x, float $z, int $leaseUntilMs): void
+    {
+        $id = (int) $user->getId();
+        $intent = Intent::hold(0);
+        $plan = new Plan($id, 'sea:lab-region', 1, 1, self::T0, new Pose($x, $z, 0, 0), [], self::T0, 'open', ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent);
+        /** @var MovementStore $store */
+        $store = static::getContainer()->get(MovementStore::class);
+        $store->save([
+            'user_id' => $id, 'scene_id' => 'sea:lab-region', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,
+            'intent_seq' => 0, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs,
+            'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
+        ]);
+    }
+
+    /**
+     * Evaluates a plan as a browser would, from its JSON.
+     *
+     * @param array<array-key, mixed> $plan
+     */
+    private static function evaluate(array $plan, int $tMs): Pose
+    {
+        $s = self::arr($plan['start']);
+        $legs = array_map(static function (mixed $l): Leg {
+            $l = self::arr($l);
+
+            return new Leg(self::int($l['ms']), (float) $l['w'], (float) $l['vt'], (float) $l['tau'], (float) $l['s']);
+        }, array_values(self::arr($plan['legs'])));
+
+        return Trajectory::evaluate(self::int($plan['t0']), new Pose((float) $s['x'], (float) $s['z'], (float) $s['h'], (float) $s['v']), $legs, $tMs);
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function arr(mixed $value): array
+    {
+        self::assertIsArray($value);
+
+        return $value;
+    }
+
+    private static function int(mixed $value): int
+    {
+        self::assertIsInt($value);
+
+        return $value;
+    }
+}

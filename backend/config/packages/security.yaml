@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=../schema.json
 security:
     password_hashers:
         Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface: 'auto'
@@ -20,7 +19,6 @@ security:
             lazy: true
             provider: app_users
             user_checker: App\Security\UserChecker
-            user_checker_on_refresh: true
             entry_point: App\Security\EntryPoint
             access_denied_handler: App\Security\AccessDeniedHandler
             # Browser pages: /login form with CSRF.
@@ -49,7 +47,7 @@ security:
     access_control:
         - { path: ^/admin, roles: ROLE_ADMIN }
         - { path: ^/account$, roles: ROLE_USER }
-        - { path: ^/api/v1/(me|presence), roles: ROLE_USER }
+        - { path: ^/api/v1/(me|presence|movement), roles: ROLE_USER }
 
 when@test:
     security:

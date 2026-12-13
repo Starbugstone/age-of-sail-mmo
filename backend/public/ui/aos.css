@@ -173,6 +173,24 @@ dl.facts dd { margin: 0; }
 .player.selected .ring { stroke: var(--focus); stroke-width: 3; }
 .player .map-label { font-family: var(--font-body); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .player { transition: none; } }
+.ship .hull { fill: var(--series); stroke: var(--surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ship .bow { stroke: var(--series); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ship.stopped .hull { fill: var(--surface); stroke: var(--ink-muted); }
+.ship.stopped .bow { display: none; }
+.ship .ring { fill: none; stroke: none; }
+.ship.selected .ring { stroke: var(--focus); stroke-width: 3; }
+.ship .map-label { font-family: var(--font-body); font-weight: 600; }
+.ship-trail { fill: none; stroke: var(--series); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0.55; }
+.ship-course { fill: none; stroke: var(--series); stroke-width: 1.2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; opacity: 0.7; }
+.roster table + h2 { margin-top: 1.25rem; }
+.map-legend { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; font-size: 0.875rem; }
+.map-legend li { display: flex; gap: 0.5rem; align-items: center; }
+.map-legend svg { flex: none; width: 1.25rem; height: 1.25rem; }
+.legend-ship { fill: var(--series); stroke: var(--surface); stroke-width: 1.5; }
+.legend-ship.stopped { fill: var(--surface); stroke: var(--ink-muted); }
+.legend-player { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
+.legend-player.in-port { fill: var(--surface); stroke: var(--accent); }
+.legend-player.flagged { fill: var(--bad); }
 .roster { max-height: min(75vh, 52rem); overflow: auto; }
 .roster table td, .roster table th { padding: 0.35rem 0.5rem; font-size: 0.9rem; }
 .roster tr[aria-selected=true] { background: var(--paper); box-shadow: inset 3px 0 0 var(--focus); }

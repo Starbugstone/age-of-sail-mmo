@@ -73,6 +73,8 @@ export interface ShoreInfo {
 
 /** Something that leaves a wake on the water (player ship, AI traffic). */
 export interface WakeSource {
+  /** Rendered attitude and draft, for visual contact with the incident sea. */
+  readonly pose?: ShipPose | undefined;
   /** False hides the waterline and lantern without erasing the trail. A stopped ship still floats. */
   afloat?(): boolean;
   position(): Vec2;
@@ -128,9 +130,13 @@ export interface BuoyancyInput {
 export interface ShipVisual {
   readonly root: TransformNode;
   readonly spec: ShipVisualSpec;
+  /** Last pose applied to the hull. Undefined before the first frame. */
+  readonly pose?: ShipPose | undefined;
   readonly damageFraction: number;
   inspectCrew(): CrewInspection;
   applyPose(pose: ShipPose): void;
+  /** After relocation, start the next rig update with fresh sail trim and waterline marks. */
+  resetMotion(): void;
   updateRig(ctx: FrameContext, rig: RigState): void;
   setQuality(quality: QualityPreset): void;
   dispose(): void;

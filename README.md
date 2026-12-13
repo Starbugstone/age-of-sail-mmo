@@ -1,4 +1,4 @@
-# Age of Sail MMO (working title)
+# Maestrale
 
 An original browser-based multiplayer maritime trading and exploration game. Think the economic freedom of a space trading simulator translated to the Age of Sail: start with a small ship, discover profitable routes, build a reputation and eventually cross the Atlantic.
 
@@ -6,11 +6,19 @@ An original browser-based multiplayer maritime trading and exploration game. Thi
 
 Use W, A, S and D or the on-screen helm. Press **M** for the chart and **?** for Help. For a first trade, select Velastra’s anchor symbol, slow below 1 kn and dock. Select **Market** to walk to the stalls and buy olive oil. Choose **Board ship**, mark Torre Grigia and undock. Sell at the market there and visit the **Shipyard** to spend the profit. Choose **Free sail** to skip the guide. Help lets you turn it back on or reset the local save.
 
-Select **Mark pirate patrol** to sail toward the pennant southeast of Velastra. The [Red Kestrel](docs/pve.md) attacks when you enter the circle. Stay at the helm to fight or escape. Sink the raider for silver or board for a share of the bounty and a cargo of wine. Damage follows your ship back to port. If you lose, the battle report shows what took your last hull points and which goods were stolen.
+On a phone, tap **Chart** to plot a course or **Menu** for inventory, contracts, piracy and help. Tap the compass to see the sea state, point of sail and minimap zoom controls. Tap it again to clear the view.
 
-Choose **Piracy** to follow an NPC merchant and review the cost of a [raid](docs/piracy.md). Confirming a raid lowers your reputation. Below zero you join the Pirates. Defeating the Red Kestrel restores reputation with the Merchants.
+At either port, choose **Customise** and then **Portrait** to turn the captain and try on clothes. Save the outfit to wear it at the helm. On Medium or High, keep scrolling in or spreading two fingers past the usual sailing view to [watch the crew up close](docs/gameplay-demo.md#5-walk-through-velastra-and-torre-grigia).
 
-The demo uses Babylon.js and WebGL 2 for GPU rendering. Try [Low quality](https://starbugstone.github.io/age-of-sail-mmo/?quality=low) on slower devices. **F3** opens diagnostics, weather and [renderer information via profile export](docs/ocean-lab.md#gpu-acceleration). A full day takes 36 minutes of sailing time. Turn off **Day and night cycle** there to hold the light, or open the demo with `?hour=18.5` for a fixed sunset.
+Press **J** or visit a tavern to see the [ship’s contracts](docs/gameplay-demo.md#ships-contracts). Rescue three survivors, bring a fresh catch to the Salt Bell or take a warrant for the Red Kestrel. A gold star marks the daily premium. Choose **Accept & plot course** to put the pilot on the job.
+
+Select **Mark pirate patrol** to sail toward the pennant southeast of Velastra. The [Red Kestrel](docs/pve.md) attacks when you enter the circle. Stay at the helm to fight or escape. When the lines catch, you have five seconds to cut free with **4** or counter-board with **5**. Damage follows your ship back to port. If you lose, the battle report shows what took your last hull points and which goods were stolen.
+
+Right-click an NPC ship or tap it on a touchscreen. Choose **Attack**, **Trade**, **Menace** or **Bribe**. The **Piracy** panel also lists the merchants by name and lets you follow one. See [orders and reputation](docs/piracy.md) for the costs. During a pursuit, **Parley** lets you negotiate safe passage with the Red Kestrel.
+
+The demo uses Babylon.js and WebGL 2 for GPU rendering. Try [Low quality](https://starbugstone.github.io/age-of-sail-mmo/?quality=low) on slower devices. **F3** opens diagnostics, weather and [renderer information via profile export](docs/ocean-lab.md#gpu-acceleration). The wind swings and strengthens as an 18-minute forecast plays through twice per 36-minute day. Switch **Weather cycle** off to hold conditions. Turn off **Day and night cycle** there to hold the light, or open the demo with `?hour=18.5` for a fixed sunset.
+
+The pilot raises sail on long clear passages, reefs for strong winds and harbour approaches and furls to stop. Changing sails or rowing gives you control of speed on that leg. Choose **Auto sails** to hand it back. The chart distinguishes the town, landing and safe offshore anchor. The demo rotates [regional events](docs/gameplay-demo.md#replaying-a-regional-draw) at midnight UTC using a local seed. The [server design](docs/api.md#regional-events) covers the shared draw, settlement control and [live regional weather](docs/architecture.md#mediterranean-weather-and-daylight).
 
 ## Status
 
@@ -31,7 +39,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 | Layer | Technology |
 | --- | --- |
 | Browser | TypeScript, Vue 3, Vite, Babylon.js and WebGL 2 in the demo |
-| Server | Symfony 8 on PHP 8.5, Doctrine DBAL/ORM, REST over HTTPS |
+| Server | Symfony 7.4 LTS on PHP 8.3, Doctrine DBAL/ORM, REST over HTTPS |
 | Persistence | MariaDB/InnoDB |
 | Assets | Blender/glTF, original or licensed art |
 | Development | Docker Compose locally; GitHub Actions, PHPUnit, Vitest, Playwright |
@@ -50,6 +58,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [Deployment runbook (O2switch)](docs/deployment.md)
 - [Backend: accounts, admin panel and presence](backend/README.md)
 - [Live players and proximity chat](docs/presence.md)
+- [Movement sync: server-approved sailing plans](docs/movement-sync.md)
 - [API and data model](docs/api.md)
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)

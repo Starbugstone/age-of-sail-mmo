@@ -1,6 +1,7 @@
 import { validPortPosition } from './port/paths';
 import { readLook, type CaptainLook } from './port/appearance';
-import type { HullDefinition, ShipMotionState, Vec2, WorldQuery } from '@aos/contracts';
+import { sweepsOrdered, type HullDefinition, type ShipMotionState, type Vec2, type WorldQuery } from '@aos/contracts';
+import type { PilotPropulsion } from './autopilot';
 import { anchorRadiusM } from '@aos/sailing-model';
 import gear from '@shared/data/sailing/anchor.json';
 import { PAUSE_REASONS, readRouteStops, routeCourse, type VoyageRoute } from './route';
@@ -13,11 +14,23 @@ export interface PortCheckpoint {
   look?: CaptainLook;
 }
 
+export interface AppearanceCheckpoint {
+  version: 1;
+  region: string;
+  appearanceOnly: true;
+  look: CaptainLook;
+}
+
 export function portCheckpoint(raw: unknown, region: string, dock: string | null) {
   const valid = object(raw) && raw.region === region && raw.version === 1 ? raw : null;
   const point = valid?.ashore;
   return {
     look: readLook(valid?.look),
+    // Missing or damaged sailing data must still trigger the normal recovery warning.
+    appearanceOnly:
+      valid?.appearanceOnly === true &&
+      object(valid.look) &&
+      Object.keys(valid).every((key) => ['version', 'region', 'appearanceOnly', 'look'].includes(key)),
     ashore:
       (dock === 'velastra' || dock === 'torre-grigia') &&
       (valid?.portId ?? 'velastra') === dock &&
@@ -32,6 +45,8 @@ export interface Voyage extends PortCheckpoint {
   motion: ShipMotionState;
   waypoint: Vec2 | null;
   braking?: boolean;
+  propulsion?: PilotPropulsion;
+  rescueSide?: -1 | 1;
   route: VoyageRoute | null;
 }
 
@@ -99,11 +114,13 @@ export function readVoyage(
       return null;
     tether = { phase, point: { x: p.x, z: p.z }, weighRemainingSec };
   }
+  const rescueSide: Voyage['rescueSide'] = raw.rescueSide === -1 || raw.rescueSide === 1 ? raw.rescueSide : undefined;
   // A changed draft can make an old leg unsafe. Keep the ship and any live cast in place.
   const recovered = {
     version: 1 as const,
     region,
     hull: hull.id,
+    rescueSide,
     motion: { ...motion, rowing: sweeps, anchor: tether },
   };
   const clearCourse = () => ({
@@ -146,5 +163,10 @@ export function readVoyage(
     !tether &&
     sails === 'furled' &&
     (!!waypoint || (!!route && !route.paused && route.currentIndex === route.stops.length - 1));
-  return { ...recovered, route, waypoint, braking };
+  let propulsion: PilotPropulsion = 'auto';
+  if (!braking && (waypoint || (route && !route.paused))) {
+    if (raw.propulsion === 'manual') propulsion = 'manual';
+    if (raw.propulsion === 'calm' && sails === 'furled' && sweepsOrdered(sweeps)) propulsion = 'calm';
+  }
+  return { ...recovered, route, waypoint, braking, propulsion };
 }

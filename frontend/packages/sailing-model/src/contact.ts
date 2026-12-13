@@ -62,6 +62,8 @@ export function terrainContact(
   draft: number,
   dt: number,
 ): ShipMotionState {
+  // Anchored drift can carry the previous tick's contact into the tentative pose.
+  if (next.pierContact) next = { ...next, pierContact: undefined };
   const bed = shallowest(world, hull, next.pos, next.headingRad);
   const squat = squatAt(next.speedMs, bed.depth, draft);
   const clearance = bed.depth - draft - squat;
@@ -122,6 +124,7 @@ export function terrainContact(
       speedMs,
       yawRateRadS: headingRad === old ? 0 : next.yawRateRadS,
       scraping: true,
+      pierContact: true,
       grounded: clearanceM <= 0,
       clearanceM,
       squatM,

@@ -7,12 +7,33 @@ import { expect, lab, labState, openLab, test } from './support/lab';
 
 const SHOAL = { x: 1500, z: -2500 };
 /** Summer daylight in a breeze: the shared schedule has tuna feeding on the Banco from 3524 to 3732 s. */
-const BANCO = { hour: 10, season: 'summer', sea: 'breeze', paused: 1, sails: 'furled', quality: 'medium' };
+const BANCO = {
+  fishing: 'fixture',
+  hour: 10,
+  season: 'summer',
+  sea: 'breeze',
+  paused: 1,
+  sails: 'furled',
+  quality: 'medium',
+};
 const CUE = 'Birds working · tuna breaking';
 const BUDGET = { drawCalls: 12, animals: 120, waveSamples: 48 };
 
 const wildlife = async (page: Page) => (await lab(page, 'inspect')).wildlife;
 const hasTuna = async (page: Page) => (await wildlife(page)).events.some((e) => e.speciesId === 'bluefin-tuna');
+
+function expectNearbySchools(seen: Awaited<ReturnType<typeof wildlife>>) {
+  expect(seen.groundFish).toHaveLength(1);
+  const ground = seen.groundFish[0]!;
+  expect(ground.schools).toBeGreaterThanOrEqual(3);
+  expect(ground.fish).toBeGreaterThanOrEqual(60);
+  expect(ground.nearestM).toBeLessThan(90);
+  expect(seen.animals).toBeGreaterThanOrEqual(ground.fish);
+  expect(seen.animals).toBeLessThanOrEqual(BUDGET.animals);
+  expect(seen.drawCalls).toBeLessThanOrEqual(BUDGET.drawCalls);
+  expect(seen.samplesUsed).toBeLessThanOrEqual(BUDGET.waveSamples);
+  return ground;
+}
 
 test('tuna boil: drawn with its HUD cue during the bout on the Banco, and neither outside it', async ({ page }) => {
   // Hove to 60 m south of the ground's centre, 124 s before the bout.
@@ -106,19 +127,12 @@ test('ground fish: tuna under the Banco and reef schools over the Secca, by day 
     await lab(page, 'nextFrames', 1);
     const seen = await wildlife(page);
     expect(seen.boils).toEqual([]);
-    expect(seen.groundFish).toHaveLength(1);
-    const [ground] = seen.groundFish;
+    const ground = expectNearbySchools(seen);
     expect(ground).toMatchObject({ groundId: 'banco-dei-tonni', speciesId: 'bluefin-tuna', form: 'pelagic' });
-    expect(ground!.fish).toBeGreaterThan(0);
-    expect(ground!.visibility).toBeGreaterThan(0.5);
-    // Inside the ground: the nearest pod is nearer than its charted radius.
-    expect(ground!.nearestM).toBeLessThan(300 + 60);
-    expect(seen.animals).toBeGreaterThanOrEqual(ground!.fish);
-    expect(seen.animals).toBeLessThanOrEqual(BUDGET.animals);
-    expect(seen.drawCalls).toBeLessThanOrEqual(BUDGET.drawCalls);
-    expect(seen.samplesUsed).toBeLessThanOrEqual(BUDGET.waveSamples);
-    glints += ground!.glints;
+    expect(ground.visibility).toBeGreaterThan(0.5);
+    glints += ground.glints;
   }
+  expect(glints).toBeGreaterThan(0);
   await expect(page.getByTestId('hud-fishing')).not.toContainText(CUE);
   // No nets are down: the fish do not wait for anyone to fish.
   expect((await lab(page, 'inspect')).economy.fishing.bout).toBe(false);
@@ -146,16 +160,10 @@ test('ground fish: tuna under the Banco and reef schools over the Secca, by day 
   for (let i = 0; i < 20; i++) {
     await lab(page, 'step', 1);
     await lab(page, 'nextFrames', 1);
-    const seen = await wildlife(page);
-    expect(seen.groundFish).toHaveLength(1);
-    const [ground] = seen.groundFish;
-    expect(ground).toMatchObject({ groundId: 'secca-dei-franti', speciesId: 'reef-fish', form: 'school', fish: 0 });
-    expect(ground!.schools).toBeGreaterThan(0);
-    expect(ground!.nearestM).toBeLessThan(130 + 60);
-    expect(seen.drawCalls).toBeLessThanOrEqual(BUDGET.drawCalls);
-    expect(seen.animals).toBeLessThanOrEqual(BUDGET.animals);
-    glints += ground!.glints;
-    ripples += ground!.ripples;
+    const ground = expectNearbySchools(await wildlife(page));
+    expect(ground).toMatchObject({ groundId: 'secca-dei-franti', speciesId: 'reef-fish', form: 'school' });
+    glints += ground.glints;
+    ripples += ground.ripples;
   }
   expect(glints).toBeGreaterThan(0);
   expect(ripples).toBeGreaterThan(0);
@@ -164,9 +172,17 @@ test('ground fish: tuna under the Banco and reef schools over the Secca, by day 
   await lab(page, 'setReducedMotion', true);
   await lab(page, 'step', 1);
   await lab(page, 'nextFrames', 1);
-  const calm = (await wildlife(page)).groundFish[0]!;
-  expect(calm.schools).toBeGreaterThan(0);
-  expect(calm.ripples).toBe(0);
+  expect(expectNearbySchools(await wildlife(page))).toMatchObject({ glints: 0, ripples: 0 });
+
+  await lab(page, 'setZoom', 0);
+  for (const [ground, radius] of [
+    [SHOAL, 300],
+    [REEF, 130],
+  ] as const) {
+    await lab(page, 'setPose', { x: ground.x, z: ground.z - radius + 5, headingDeg: 0, speedKn: 0 });
+    await lab(page, 'nextFrames', 2);
+    expect(expectNearbySchools(await wildlife(page))).toMatchObject({ glints: 0, ripples: 0 });
+  }
 });
 
 // The boil's sound (recipe: journeys/wildlife.md#tuna-boil-sound): heard through `inspect().audio`

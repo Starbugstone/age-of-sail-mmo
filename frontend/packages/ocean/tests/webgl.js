@@ -24,28 +24,35 @@ try {
   });
   const error = await page.evaluate(
     async ({ moduleBase, referenceGPU }) => {
-      const { buildGrid, gridEdge, gridMaxEdge, gridSpan, bridgeStride, axisPoint } = await import(
-        moduleBase + 'grid.ts'
-      );
+      const { buildGrid, gridEdge, gridMaxEdge } = await import(moduleBase + 'grid.ts');
       const { MarineClimate } = await import(moduleBase + 'weather.ts');
       const { shoreDepthGLSL } = await import(moduleBase + 'shore.ts');
       const { PhaseAtlas } = await import(moduleBase + 'dispersion.ts');
       const { waveGLSL } = await import(moduleBase + 'waves.ts');
+      const { hullSelectorGLSL } = await import(moduleBase + 'hullSelector.ts');
       const gl = document.createElement('canvas').getContext('webgl2');
       if (referenceGPU) {
         const renderer = gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
         if (!renderer.includes('Intel')) throw Error('Expected Intel hardware, got ' + renderer);
       }
-      const program = gl.createProgram();
-      function attach(type, source) {
-        const shader = gl.createShader(type);
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
-        gl.attachShader(program, shader);
+      function feedbackProgram(vertex, varyings) {
+        const program = gl.createProgram();
+        function attach(type, source) {
+          const shader = gl.createShader(type);
+          gl.shaderSource(shader, source);
+          gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+          gl.attachShader(program, shader);
+        }
+        attach(gl.VERTEX_SHADER, vertex);
+        attach(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(1.);}');
+        gl.transformFeedbackVaryings(program, varyings, gl.INTERLEAVED_ATTRIBS);
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+        gl.useProgram(program);
+        return program;
       }
-      attach(
-        gl.VERTEX_SHADER,
+      const program = feedbackProgram(
         `#version 300 es
       precision highp float; uniform vec2 p, uv; uniform bool meshVertex; uniform sampler2D shoreMap; out vec3 position, normal; out float depth;
       ${shoreDepthGLSL}
@@ -53,12 +60,8 @@ try {
       void main(){vec3 offset,crests;vec3 vertex=meshVertex?gridVertex(p):vec3(p,gridSpacing(p));vec2 local=vertex.xy;
       depth=depthAt(meshVertex?.5+local/640.:uv);surfaceBands(local,depth,vertex.z,offset,normal,crests);
       position=vec3(local.x,0.,local.y)+offset;gl_Position=vec4(0.,0.,0.,1.);}`,
+        ['position', 'normal', 'depth'],
       );
-      attach(gl.FRAGMENT_SHADER, '#version 300 es\nprecision highp float;out vec4 c;void main(){c=vec4(1.);}');
-      gl.transformFeedbackVaryings(program, ['position', 'normal', 'depth'], gl.INTERLEAVED_ATTRIBS);
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
-      gl.useProgram(program);
       const feedback = gl.createBuffer();
       gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, feedback);
       gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, 28, gl.STREAM_READ);
@@ -137,7 +140,7 @@ try {
           }
       }
       // Exercise the same footprint and inverse at the shoulder of the hull patch,
-      // in the camera patch and beyond both. Return local XZ from feedback so a
+      // along the transition to the outer rings and beyond. Return local XZ from feedback so a
       // large world origin cannot quantise the input to the inverse test.
       const byDistance = {};
       const originX = 855678.25,
@@ -176,26 +179,16 @@ try {
         const fp = w.footprint;
         fp.set(q, originX, originZ, originX - 85, 37, originZ + 60, 0.0015);
         gl.uniform2f(loc('eyeOffset'), fp.eye.x, fp.eye.y);
-        gl.uniform2f(loc('bridgeExtra'), fp.bridge.x, fp.bridge.y);
         gl.uniform4f(loc('gridLod'), fp.lod.x, fp.lod.y, fp.lod.z, fp.lod.w);
         gl.uniform1f(loc('gridEdge'), gridEdge(q));
         gl.uniform1f(loc('gridMaxEdge'), gridMaxEdge(q));
         gl.uniform1f(loc('amplitudeSum'), w.amplitudeSum);
         gl.uniform3fv(loc('waveA'), w.shaderA);
         gl.uniform1f(loc('slopeHeadroom'), w.slopeHeadroom);
-        const { positions, indices } = buildGrid(
-          q,
-          bridgeStride(q, fp.eye.x),
-          bridgeStride(q, fp.eye.y),
-          gridSpan(fp.eye.x),
-          gridSpan(fp.eye.y),
-        );
+        const { positions, indices } = buildGrid(q);
         const points = [];
         for (let i = 0; i < positions.length; i += 3) {
-          points.push([
-            axisPoint(positions[i], fp.eye.x, fp.bridge.x),
-            axisPoint(positions[i + 2], fp.eye.y, fp.bridge.y),
-          ]);
+          points.push([positions[i], positions[i + 2]]);
         }
         function triangleHeight(x, z, t) {
           let vertices;
@@ -277,7 +270,31 @@ try {
         if (row.meshRmsM > 0.08 || row.meshMaxM > 0.28)
           throw Error('Excess triangle interpolation error ' + JSON.stringify(row));
       }
+      // Both rails share the [3.75, 7.5) m cell from wakeMask.test.ts. Probe 8 cm off each,
+      // then repeat the coaster probe after its primary slot has gone stale.
+      feedbackProgram(
+        `#version 300 es
+        precision highp float;
+        out float selected;
+        void main(){
+          int slots=0x12;
+          vec2 p=vec2(gl_VertexID==0 ? 3.84 : 6.061, 0.);
+          vec4 hullPoses[2]=vec4[2](vec4(0.,0.,0.,1.),vec4(8.35,0.,0.,1.));
+          vec4 hullSizes[2]=vec4[2](vec4(30.,8.,0.,0.),gl_VertexID==2 ? vec4(0.) : vec4(16.,4.7,0.,0.));
+          ${hullSelectorGLSL}
+          selected=float(index);
+          gl_Position=vec4(0.,0.,0.,1.);
+        }`,
+        ['selected'],
+      );
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArrays(gl.POINTS, 0, 3);
+      gl.endTransformFeedback();
+      const selected = new Float32Array(3);
+      gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, selected);
       if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL feedback read failed');
+      if (selected[0] !== 0 || selected[1] !== 1 || selected[2] !== 0)
+        throw Error('Expected brig, coaster, then surviving brig (0,1,0), got ' + selected);
       return { heightM, normal, byDistance, differing: differing.slice(-9) };
     },
     {
@@ -375,7 +392,8 @@ try {
     const control = window.__aosLab.control;
     const gl = document.querySelector('#renderCanvas').getContext('webgl2');
     const draw = gl.drawElements;
-    let centre, rainAmount, surfPhase;
+    let centre, rainAmount, surfPhase, edge;
+    let draws = 0;
     const samples = [];
     // Inspect only these paused test frames, including a zoom where camera and ship are 650 m apart.
     gl.drawElements = function (...args) {
@@ -384,6 +402,8 @@ try {
       const program = gl.getParameter(gl.CURRENT_PROGRAM);
       const loc = gl.getUniformLocation(program, 'gridCentre');
       if (!gl.getUniformLocation(program, 'windStrength')) return;
+      draws++;
+      edge = gl.getUniform(program, gl.getUniformLocation(program, 'gridEdge'));
       surfPhase = gl.getUniform(program, gl.getUniformLocation(program, 'surfPhase'));
       const rain = gl.getUniformLocation(program, 'rainAmount');
       rainAmount = rain ? gl.getUniform(program, rain) : null;
@@ -392,22 +412,25 @@ try {
     };
     try {
       control.setReducedMotion(false);
-      for (const quality of ['low', 'medium', 'high']) {
+      for (const quality of ['low', 'high', 'medium', 'high', 'low', 'high']) {
         control.setQuality(quality);
+        const target = { low: 1.7, medium: 1.4, high: 1.05 }[quality];
         for (const zoom of [0, 1]) {
-          centre = null;
           control.setZoom(zoom);
           const deadline = performance.now() + 30_000;
           do {
-            await control.nextFrames(2);
-          } while ((!centre || (rainAmount !== null) !== (quality === 'high')) && performance.now() < deadline);
-          if (!centre) throw Error('Ocean draw missing at ' + [quality, zoom]);
+            centre = null;
+            draws = 0;
+            await control.nextFrames(1);
+            if (!centre || draws !== 1) throw Error('Expected one ocean draw at ' + [quality, zoom, draws]);
+            if (performance.now() > deadline) throw Error('Water preset never applied at ' + [quality, zoom, edge]);
+          } while (Math.abs(edge - target) > 0.001);
           if (quality === 'high' ? rainAmount !== 0 : rainAmount !== null)
             throw Error('Unexpected storm ripple uniform at ' + [quality, zoom, rainAmount]);
           const pose = control.pose();
           samples.push(Math.hypot(pose.x - centre[0][0], pose.z - centre[0][1]));
           if (zoom === 1 && Math.hypot(...centre[1]) < 80)
-            throw Error('Missing tactical camera patch ' + JSON.stringify([quality, pose, Array.from(centre[1])]));
+            throw Error('Missing tactical camera offset ' + JSON.stringify([quality, pose, Array.from(centre[1])]));
         }
       }
       control.setEnvironment({ sea: 'rough' });

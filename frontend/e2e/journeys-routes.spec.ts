@@ -44,6 +44,7 @@ test('waypoints: sail and row orders keep steering, then the ship stops and keep
   await lab(page, 'step', 6);
   expect((await labState(page)).ship).toMatchObject({ waypoint: point, sails: 'reefed', rowingPhase: 'rowing' });
   expect((await labState(page)).ship.autopilot).not.toBeNull();
+  await expect(page.getByTestId('world-waypoint')).toBeVisible();
 
   const arrival = await page.evaluate(() => {
     const { control, ship } = (window as unknown as { __aosLab: LabHook }).__aosLab;
@@ -57,6 +58,7 @@ test('waypoints: sail and row orders keep steering, then the ship stops and keep
   expect(arrival).toMatchObject({ braking: true, speedKn: 0, sails: 'furled', grounded: false });
   expect(Math.hypot(arrival.x - 340, arrival.z + 2200)).toBeLessThan(5);
   await expect(tracker(page).getByText('Arrived', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('world-waypoint')).toBeHidden();
   expect((await labState(page)).ship).toMatchObject({ waypoint: point, autopilot: null, rowingPhase: 'stowed' });
   expect(await lab(page, 'step', 45)).toMatchObject({ x: arrival.x, z: arrival.z, speedKn: 0 });
   await page.getByRole('button', { name: 'Clear waypoint' }).click();
@@ -69,6 +71,62 @@ test('waypoints: sail and row orders keep steering, then the ship stops and keep
   expect(rowed.speedKn).toBe(0);
   expect(Math.abs(rowed.x - 460)).toBeLessThan(5);
   expect((await labState(page)).ship.rowingPhase).toBe('stowed');
+});
+
+test('a long passage trims sail for gales, rows in a calm and makes a fresh departure after stopping', async ({
+  page,
+}) => {
+  await openLab(page, { ...routeParams, x: 0, z: -2200, sails: 'furled', windFrom: 0, windKn: 16 });
+  const mark = { x: 2200, z: -2200 };
+  await lab(page, 'setWaypoint', mark);
+  const autoSails = tracker(page).getByRole('button', { name: 'Auto sails' });
+  await expect(autoSails).toBeHidden();
+  const reef = page.getByRole('button', { name: 'Reef sails' });
+  await expect(reef).toHaveAttribute('aria-pressed', 'true');
+  expect((await lab(page, 'step', 8)).sails).toBe('full');
+  await expect(page.getByText('Full sail', { exact: true })).toBeVisible();
+  await lab(page, 'setEnvironment', { windKn: 30 });
+  expect((await lab(page, 'step', 2)).sails).toBe('reefed');
+  await lab(page, 'setEnvironment', { windKn: 16 });
+  expect((await lab(page, 'step', 8)).sails).toBe('full');
+  await lab(page, 'setEnvironment', { windKn: 0 });
+  expect((await lab(page, 'step', 2)).sails).toBe('reefed');
+  const calm = await lab(page, 'step', 11);
+  expect(calm.sails).toBe('furled');
+  expect((await labState(page)).ship.rowingPhase).toBe('rowing');
+  expect((await lab(page, 'step', 6)).x).toBeGreaterThan(calm.x);
+  await lab(page, 'setEnvironment', { windKn: 16 });
+  expect((await lab(page, 'step', 7)).sails).toBe('reefed');
+  expect((await lab(page, 'step', 7)).sails).toBe('full');
+  expect((await labState(page)).ship.rowingPhase).toBe('stowed');
+
+  const stop = await page.evaluate(() => {
+    const { control: c, ship } = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    const plans = [c.pose().sails];
+    for (let t = 0; t < 300 && ship.autopilot; t++) {
+      const p = c.step(1);
+      if (p.sails !== plans.at(-1)) plans.push(p.sails);
+    }
+    return { plans, pose: c.pose() };
+  });
+  expect(stop.plans).toEqual(['full', 'reefed', 'furled']);
+  expect(stop.pose).toMatchObject({ grounded: false, speedKn: 0 });
+  expect(Math.hypot(stop.pose.x - mark.x, stop.pose.z - mark.z)).toBeLessThan(5);
+  await lab(page, 'setWaypoint', { x: 3300, z: mark.z });
+  await expect(reef).toHaveAttribute('aria-pressed', 'true');
+  expect((await lab(page, 'step', 8)).sails).toBe('full');
+  await reef.click();
+  expect((await lab(page, 'step', 20)).sails).toBe('reefed');
+  await expect(autoSails).toBeVisible();
+  await page.keyboard.press('KeyS');
+  await page.keyboard.press('KeyO');
+  expect((await lab(page, 'step', 6)).sails).toBe('furled');
+  expect((await labState(page)).ship.rowingPhase).toBe('rowing');
+  await autoSails.press('Enter');
+  await expect(autoSails).toBeHidden();
+  expect((await lab(page, 'step', 1)).sails).toBe('reefed');
+  expect((await lab(page, 'step', 7)).sails).toBe('full');
+  expect((await labState(page)).ship).toMatchObject({ waypoint: { x: 3300, z: mark.z }, rowingPhase: 'stowed' });
 });
 
 test('routes: manual steering and Escape clear every stop and keep propulsion', async ({ page }) => {

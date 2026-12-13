@@ -108,6 +108,15 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
         return array_values(array_unique([...$this->roles, 'ROLE_USER']));
     }
 
+    /**
+     * Required by Symfony 7.4's UserInterface and removed in Symfony 8. The entity keeps no
+     * plain-text password, so there is nothing to erase.
+     */
+    #[\Deprecated]
+    public function eraseCredentials(): void
+    {
+    }
+
     public function isAdmin(): bool
     {
         return \in_array(self::ROLE_ADMIN, $this->roles, true);
@@ -191,8 +200,10 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
     }
 
     /**
-     * Called when a session is refreshed: a changed password hash or session version logs the
-     * stored token out on its next request.
+     * Called when a session is refreshed: a changed password hash or session version, a
+     * suspension or an unconfirmed address logs the stored token out on its next request. The
+     * last two repeat UserChecker on every request, which Symfony 8's user_checker_on_refresh
+     * firewall option did and Symfony 7.4 lacks.
      */
     public function isEqualTo(UserInterface $user): bool
     {
@@ -200,7 +211,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
             && $user->id === $this->id
             && $user->email === $this->email
             && self::samePassword($user->password, $this->password)
-            && $user->sessionVersion === $this->sessionVersion;
+            && $user->sessionVersion === $this->sessionVersion
+            && !$this->isSuspended() && !$user->isSuspended()
+            && $this->isEmailVerified() && $user->isEmailVerified();
     }
 
     /** One side may be the crc32c digest that __serialize() keeps in the session. */
@@ -221,6 +234,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
             'roles' => $this->roles,
             'sessionVersion' => $this->sessionVersion,
             'createdAt' => $this->createdAt,
+            'emailVerifiedAt' => $this->emailVerifiedAt,
+            'suspendedAt' => $this->suspendedAt,
         ];
     }
 
@@ -236,5 +251,9 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
         $this->sessionVersion = (int) ($data['sessionVersion'] ?? 0);
         $createdAt = $data['createdAt'] ?? null;
         $this->createdAt = $createdAt instanceof \DateTimeImmutable ? $createdAt : new \DateTimeImmutable('@0');
+        $verifiedAt = $data['emailVerifiedAt'] ?? null;
+        $this->emailVerifiedAt = $verifiedAt instanceof \DateTimeImmutable ? $verifiedAt : null;
+        $suspendedAt = $data['suspendedAt'] ?? null;
+        $this->suspendedAt = $suspendedAt instanceof \DateTimeImmutable ? $suspendedAt : null;
     }
 }

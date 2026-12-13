@@ -9,18 +9,22 @@ use App\Presence\PresenceService;
 use App\Presence\PresenceStore;
 use App\Repository\AuditEventRepository;
 use App\Repository\EmailTokenRepository;
+use App\Weather\WeatherRefresher;
+use App\Weather\WeatherStore;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Lock\LockFactory;
 
 /**
  * Bounded housekeeping for a host cron entry (every 5 minutes suggested). Each step is an
  * indexed DELETE or a single INSERT; a lock skips the run if the previous one is still going.
  * Expired presence never needs this to be correct: every read filters on the lease.
+ * The weather refresh runs at most once an hour and is bounded by its own time budget.
  */
-#[AsCommand(name: 'app:cron:run', description: 'Record an online sample and delete expired rows')]
+#[AsCommand(name: 'app:cron:run', description: 'Record an online sample, delete expired rows and refresh the weather hourly')]
 final class CronCommand
 {
     public function __construct(
@@ -31,6 +35,10 @@ final class CronCommand
         private readonly EmailTokenRepository $tokens,
         private readonly ClockInterface $clock,
         private readonly int $auditRetentionDays,
+        private readonly WeatherRefresher $weather,
+        private readonly WeatherStore $weatherStore,
+        #[Autowire('%app.weather.retention_days%')]
+        private readonly int $weatherRetentionDays,
     ) {
     }
 
@@ -51,8 +59,10 @@ final class CronCommand
                 'audit' => $this->audit->deleteOlderThan($retention),
                 'samples' => $this->stats->deleteSamplesBefore($retention),
                 'tokens' => $this->tokens->deleteExpired($now),
+                'weather' => $this->weatherStore->deleteBefore(PresenceService::ms($now) - $this->weatherRetentionDays * 86_400_000),
             ];
             $io->writeln(\sprintf('%s UTC: deleted %s.', $now->format('Y-m-d H:i:s'), json_encode($counts, \JSON_THROW_ON_ERROR)));
+            $io->writeln('Weather: '.$this->weather->refresh()->summary().'.');
         } finally {
             $lock->release();
         }

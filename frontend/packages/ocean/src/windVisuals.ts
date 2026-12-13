@@ -3,6 +3,15 @@ import { clamp, type QualityPreset, type WindAssistMode, type WindState } from '
 export const HATCH_GRID = 12;
 export const packetTileM = 154;
 export const swellTileM = 391;
+// Both copies of wind-chop travel at the deep-water phase speed of the
+// middle band baked at 6.3 cycles per tile in bake_sea.py.
+const middleBandSpeedMs = (tileM: number) => Math.sqrt((9.81 * tileM) / (6.3 * 2 * Math.PI));
+export const chopTileM = 19.7;
+export const rippleTileM = 4.65;
+const rippleSpeedMs = middleBandSpeedMs(rippleTileM);
+const crossX = 0.79,
+  crossY = 0.49;
+const chopRate = middleBandSpeedMs(chopTileM) / (chopTileM * Math.hypot(crossX, crossY));
 export const windBudget = {
   low: { rain: 0, bow: 0, crest: 0, windrows: false },
   medium: { rain: 330, bow: 160, crest: 320, windrows: false },
@@ -40,6 +49,7 @@ export class SurfaceWind {
   private fetchM = 0;
   readonly pivot = { x: 0, y: 0 };
   readonly chopUV = { x: 0, y: 0 };
+  rippleDrift = 0;
   readonly shortUV = { x: 0, y: 0 };
   readonly laceUV = { x: 0, y: 0 };
   readonly hatchOffset = { x: 0, y: 0 };
@@ -73,8 +83,11 @@ export class SurfaceWind {
     this.packetUV.y = -((this.packetTravel * Math.sqrt(swellTileM / packetTileM)) / swellTileM) % 1;
     this.gustUV.x = (a * 0.00062) % 1;
 
-    this.chopUV.x = ((0.79 * a) / 19.7) % 1;
-    this.chopUV.y = ((0.49 * a) / 19.7) % 1;
+    if (!reduced) {
+      this.chopUV.x = (this.chopUV.x - dt * chopRate * crossX) % 1;
+      this.chopUV.y = (this.chopUV.y - dt * chopRate * crossY) % 1;
+      this.rippleDrift = (this.rippleDrift - (dt * rippleSpeedMs) / rippleTileM) % 1;
+    }
     this.shortUV.x = (0.74 * a * 0.029) % 1;
     this.shortUV.y = (0.38 * a * 0.029) % 1;
     // The coarser web repeats once for every two tiles of the fine foam.

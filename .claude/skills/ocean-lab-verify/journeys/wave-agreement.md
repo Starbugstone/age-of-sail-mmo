@@ -17,7 +17,7 @@ failed (max height error 0.229 m, normal 0.075). Clean run: 0.0004 m and 0.0002,
 | 2 | Opens `/?quality=low&paused=1&sea=storm&hud=0`, loses and restores the context | the captured canvas pixels are byte-identical; no console error; prints "Synthetic float shore and live context restoration passed." |
 | 3 | Reads the submitted ocean draw's grid centre at close and far zoom on Low, Medium and High | the full-band grid centre stays within 0.001 m of the hull at all six settings, and at zoom 1 the camera patch is at least 80 m out |
 
-The unit test `joins both dense patches in a single grid and preserves the hull spectrum at every zoom` (`ocean.test.ts`) checks one grid with no open edges joining the hull and camera patches: spacing under 3.2 m near the hull, under 2 m at the eye patch, over 100 m far away. The transform-feedback comparison measures the analytic surface; distant triangle interpolation and shading detail are assessed in the matched stills.
+The unit test `covers the horizon with joined rings of consistently wound triangles` (`ocean.test.ts`, replaced the dense-patch test in 32f0827) checks a border of at least 24 km with no open edges. The transform-feedback comparison measures the analytic surface; distant triangle interpolation and shading detail are assessed in the matched stills.
 
 Measured 2026-12-08 at 9b51920 (main 4823315 merged), SwiftShader: max height error 0.24 mm, normal
 0.00007, all six grid-centre settings passed, about 75 s at load average 30. The ocean pass

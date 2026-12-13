@@ -1,7 +1,7 @@
 # Local development image for the Symfony API.
 # Apache + mod_php so the production .htaccess rewrites (symfony/apache-pack) run locally.
-# Keep the PHP minor version in line with the version selected on the O2switch domain.
-FROM php:8.5-apache
+# Keep the PHP minor version in line with the hosting account, which runs one PHP version for every site.
+FROM php:8.3-apache
 
 ARG UID=1000
 ARG GID=1000

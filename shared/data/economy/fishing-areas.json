@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "regionId": "lab-region",
+  "hullClearanceM": 16,
+  "note": "The UTC day alternates banks. Offset each axis by up to offsetM whole metres. The Banco follows bluefin cells, the Secca the two sides of Capo dei Franti. All offsets are checked against the region tiles in tools/economy/placement.test.mjs.",
+  "areas": [
+    {
+      "groundId": "banco-dei-tonni",
+      "minDepthM": 60,
+      "offsetM": 100,
+      "banks": [
+        [
+          { "x": -3500, "z": -3500 },
+          { "x": 1500, "z": -3500 },
+          { "x": 3500, "z": -3500 },
+          { "x": -2500, "z": -2500 },
+          { "x": 1500, "z": -2500 },
+          { "x": -3500, "z": -1500 },
+          { "x": -1500, "z": -1500 },
+          { "x": -3500, "z": -500 },
+          { "x": 3500, "z": -500 }
+        ],
+        [
+          { "x": 500, "z": -3500 },
+          { "x": 2500, "z": -3500 },
+          { "x": -3500, "z": -2500 },
+          { "x": 500, "z": -2500 },
+          { "x": 3500, "z": -2500 },
+          { "x": -2500, "z": -1500 },
+          { "x": -500, "z": -1500 },
+          { "x": -2500, "z": -500 },
+          { "x": -3500, "z": 3500 }
+        ]
+      ]
+    },
+    {
+      "groundId": "secca-dei-franti",
+      "minDepthM": 10,
+      "offsetM": 10,
+      "banks": [
+        [
+          { "x": 720, "z": -65 },
+          { "x": 760, "z": -70 },
+          { "x": 780, "z": -150 },
+          { "x": 800, "z": -155 },
+          { "x": 820, "z": -165 },
+          { "x": 840, "z": -185 },
+          { "x": 1040, "z": -340 },
+          { "x": 1060, "z": -325 }
+        ],
+        [
+          { "x": 1420, "z": -290 },
+          { "x": 1440, "z": -295 },
+          { "x": 1520, "z": -240 },
+          { "x": 1540, "z": -215 },
+          { "x": 1560, "z": -195 },
+          { "x": 1580, "z": -185 },
+          { "x": 1700, "z": 10 },
+          { "x": 1720, "z": 45 }
+        ]
+      ]
+    }
+  ]
+}

@@ -6,29 +6,42 @@
 <div class="map-status" id="world-root"
      data-map-url="{{ path('admin_world_map') }}"
      data-players-url="{{ path('admin_world_players') }}"
+     data-ships-url="{{ path('admin_world_ships') }}"
      data-user-url="{{ path('admin_user', {id: 0}) }}"
      data-poll-ms="{{ poll_ms }}"
      data-focus="{{ app.request.query.getInt('focus') }}">
     <span id="world-state" data-state="loading" role="status" aria-live="polite">Loading the chart…</span>
-    <span><strong id="world-count" class="num">0</strong> online · <span id="world-sea" class="num">0</span> at sea · <span id="world-port" class="num">0</span> in port</span>
-    <span class="muted">Positions are reported by each client every {{ (poll_ms / 1000)|round }} s and shown for observation only.</span>
+    <span><strong id="world-count" class="num">0</strong> online · <span id="world-sea" class="num">0</span> at sea · <span id="world-port" class="num">0</span> in port · <strong id="world-ships" class="num">0</strong> ships on server plans</span>
+    <span class="muted">Ships follow server-approved plans, replayed here at server time. Player reports are sent by each client every {{ (poll_ms / 1000)|round }} s and shown for observation only.</span>
 </div>
 <div class="world">
     <div class="map-wrap">
-        <svg id="world-map" role="img" aria-label="Chart of the region with player ships. The table lists the same players."></svg>
+        <svg id="world-map" role="img" aria-label="Chart of the region with ships on server plans and player reports. The tables list the same ships and players."></svg>
         <div class="map-tools">
             <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
             <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
             <button type="button" id="zoom-reset">Fit</button>
         </div>
     </div>
-    <section class="roster" aria-labelledby="roster-h">
+    <section class="roster" aria-labelledby="ships-h roster-h">
+        <h2 id="ships-h">Ships on server plans</h2>
+        <table>
+            <thead><tr><th scope="col">Captain</th><th scope="col">Course</th><th scope="col">Plan</th></tr></thead>
+            <tbody id="world-ships-roster"><tr><td colspan="3" class="muted">No ships at sea.</td></tr></tbody>
+        </table>
         <h2 id="roster-h">Players online</h2>
         <table>
             <thead><tr><th scope="col">Captain</th><th scope="col">Where</th><th scope="col" class="num">Report</th></tr></thead>
             <tbody id="world-roster"><tr><td colspan="3" class="muted">Nobody online.</td></tr></tbody>
         </table>
-        <p class="muted">Ship: at sea · hollow: in port (shown at the harbour) · red: rejected position jump.</p>
+        <h2 id="legend-h">Legend</h2>
+        <ul class="map-legend" aria-labelledby="legend-h">
+            <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-ship" d="M0,-12 L5,-4 L5,9 L-5,9 L-5,-4 Z"/></svg> Ship on a server plan, with its wake (solid) and planned course (dashed)</li>
+            <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-ship stopped" d="M0,-12 L5,-4 L5,9 L-5,9 L-5,-4 Z"/></svg> Hollow ship: stopped because its plan ended, labelled with the reason</li>
+            <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-player" d="M0,-11 L6,7 L0,4 L-6,7 Z"/></svg> Player report (client position): at sea</li>
+            <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-player in-port" d="M0,-11 L6,7 L0,4 L-6,7 Z"/></svg> Hollow report: in port, shown at the harbour</li>
+            <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-player flagged" d="M0,-11 L6,7 L0,4 L-6,7 Z"/></svg> Red report: rejected position jump (badge in the table)</li>
+        </ul>
     </section>
 </div>
 {% endblock %}

@@ -6,6 +6,7 @@ import type { LabHandle } from '../lab';
 import { hasHudModal } from '../state';
 import { nearbyStop, type PortService } from './paths';
 import type { CaptainLook } from './appearance';
+import type { CaptainPreview } from './portCamera';
 import CaptainEditor from './CaptainEditor.vue';
 import WalkablePort from './WalkablePort.vue';
 import InventoryDialog from '../InventoryDialog.vue';
@@ -17,6 +18,7 @@ const s = props.state;
 const tavern = ref<HTMLDialogElement | null>(null);
 const gossip = ref(false);
 const draft = ref<CaptainLook | null>(null);
+const preview = ref<CaptainPreview | null>(null);
 const blocked = computed(() => hasHudModal(s.ui) || gossip.value || !!draft.value);
 function service(which: PortService) {
   if (blocked.value || !s.ui.ashore || nearbyStop(s.ui.ashore)?.id !== which) return;
@@ -35,27 +37,29 @@ function saveLook() {
 }
 </script>
 <template>
-  <template v-if="s.trade?.docked">
+  <div v-if="s.trade?.docked && s.ship.visualHullId" class="port-visit">
     <WalkablePort
       :position="s.ui.ashore"
       :name="s.trade.docked.name"
+      :owner="s.trade.docked.owner"
       :torre="s.trade.docked.settlementId === 'torre-grigia'"
       :muted="s.audio.muted"
       :blocked="blocked"
       :reduced-motion="s.reducedMotion"
-      :hull-id="s.trade.captain.hull"
+      :hull-id="s.ship.visualHullId"
       :damage-fraction="1 - s.trade.patrol.hull / patrol.hull"
       :quality="s.quality"
       :environment="s.environment"
       :look="draft ?? s.look"
-      :editing="!!draft"
+      :preview="draft && preview"
       @mute="lab()?.setMuted(!s.audio.muted)"
       @return-aboard="lab()?.walk(null)"
       @move="s.ui.ashore && lab()?.walk($event)"
       @service="service"
       @customise="draft = { ...s.look }"
+      @cancel-edit="draft = null"
     />
-    <CaptainEditor v-if="draft" v-model="draft" @save="saveLook" @cancel="draft = null" />
+    <CaptainEditor v-if="draft" v-model="draft" @preview="preview = $event" @save="saveLook" @cancel="draft = null" />
     <InventoryDialog v-if="s.ui.inventoryOpen" v-model="s.ui.inventoryOpen" at-store :snapshot="s.trade" :lab="lab" />
     <ShipyardDialog v-model="s.ui.shipyardOpen" :snapshot="s.trade" :lab="lab" />
     <MarketDialog v-model="s.ui.marketOpen" :snapshot="s.trade" :lab="lab" />
@@ -71,14 +75,40 @@ function saveLook() {
         Kestrel patrols those waters.”
       </p>
       <p>“Leaving something behind? Ask at the entrepôt on the waterfront. You can collect it in either port.”</p>
+      <button
+        type="button"
+        class="jobs"
+        @click="
+          tavern?.close();
+          s.ui.contractsOpen = true;
+        "
+      >
+        View contracts
+      </button>
       <button type="button" autofocus @click="tavern?.close()">Back to the square</button>
     </dialog>
-  </template>
+  </div>
 </template>
 <style scoped>
+.port-visit {
+  position: fixed;
+  inset: var(--safe-top, 0px) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
+}
+/* Cover the sea scene behind the system bars as well as the quay. */
+.port-visit::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  background: #132f3f;
+}
 .tavern {
   pointer-events: auto;
-  max-width: min(26em, 80vw);
+  box-sizing: border-box;
+  max-width: min(28.7em + 2px, var(--safe-width, 100dvw) - 1rem);
+  max-height: calc(var(--safe-height, 100dvh) - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
   padding: 1.35em;
   background: var(--hud-paper);
   color: var(--hud-ink);
@@ -91,6 +121,14 @@ function saveLook() {
 .tavern h2 {
   color: var(--hud-gold);
   margin: 0;
+}
+.tavern button {
+  min-height: 42px;
+  margin: 0.25em 0.5em 0.25em 0;
+}
+.tavern button.jobs {
+  background: var(--hud-gold);
+  color: #163442;
 }
 .tavern::backdrop {
   background: #03111a88;

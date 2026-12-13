@@ -1,5 +1,7 @@
 import { clamp, TAU, type Vec2, type WaveSampler } from '@aos/contracts';
 
+export const NET_FLOATS = 41;
+
 export type NetReading =
   | { kind: 'idle' | 'cooldown' }
   | { kind: 'out'; id: number; elapsedSec: number; readyInSec: number; fullInSec: number; bout: boolean }
@@ -51,7 +53,17 @@ export function catchFishCount(units: number): number {
 }
 
 export function netDepth(pose: NetPose) {
-  return (1.05 + 0.11 * catchFishCount(pose.catchUnits)) * (1 - 0.65 * smooth((pose.cleared - 0.5) * 2));
+  const gathered = 2.45 + 0.094 * catchFishCount(pose.catchUnits);
+  return (gathered + (4.6 - gathered) * pose.spread) * (1 - 0.68 * smooth((pose.cleared - 0.5) * 2));
+}
+
+/** The mouth draws shut above the catch. The bulge is widest low down and rounds under at the foot. */
+export function bagRadius(pose: NetPose, v: number) {
+  const count = catchFishCount(pose.catchUnits);
+  const neck = 0.53 + 0.012 * count;
+  const belly = 0.84 + 0.054 * count;
+  const rise = smooth(v / 0.71);
+  return (neck + (belly - neck) * rise) * Math.sqrt(Math.max(0, 1 - Math.max(0, (v - 0.71) / 0.29) ** 2));
 }
 
 /** The fish is already below the surface at the beginning and end of its arc. */
@@ -86,23 +98,27 @@ export function placeCork(
   waves: WaveSampler,
   time: number,
 ): void {
-  const a = u * TAU + 0.125 * pose.spread * Math.sin(2 * TAU * u + 0.86) - 0.125 * pose.spread * Math.sin(0.86),
-    loop = 1 - Math.cos(a),
-    swing = Math.sin(a);
-  const pocket = 0.72 + 0.049 * catchFishCount(pose.catchUnits) * pose.lift;
-  const slack = 1 + pose.spread * (0.046 * Math.sin(4 * a) + 0.022 * Math.sin(7 * a));
-  const x =
-    rail.x +
-    side *
-      (0.55 + 0.52 * pose.lift + (pocket + 0.95 * beam * pose.spread) * loop * slack - 4.05 * pose.lift * pose.cleared);
-  const z = rail.z - (1.3 + beam * pose.spread) * swing * slack - beam * 0.77 * pose.spread * loop;
-  const localX = x + (rail.x + side * (0.55 + 0.42 * Math.sin(3 * a)) - x) * pose.trail;
-  const localZ = z + (rail.z - beam * (0.8 + 2.3 * loop + 0.23 * swing) - z) * pose.trail;
+  const { spread, lift, cleared, trail } = pose;
+  // A seine paid out from two ends. Keep the wings separate against the ship,
+  // letting the lee bight belly aft. Both ends come together under the bridle.
+  const a = u * TAU;
+  const sweep = a - 0.048 * Math.sin(2 * a) + 0.083 * (1 - Math.cos(2 * a));
+  const bight = 1 - Math.cos(sweep);
+  const slack = 1 + 0.052 * Math.sin(5 * sweep) + 0.021 * Math.sin(9 * sweep + 0.4);
+  const openX = 0.82 + beam * (1.12 * bight * slack + 0.087 * Math.sin(2 * sweep));
+  const openZ = beam * ((u - 0.5) * 0.94 - 1.47 * Math.sin(sweep) * slack - 0.51 * bight);
+  const radius = bagRadius(pose, 0) * (1 + 0.086 * Math.cos(5 * a));
+  const neckX = 1.32 + 0.96 * lift - radius * Math.cos(a) - (2.28 + 0.19 * beam) * cleared;
+  const neckZ = -radius * Math.sin(a);
+  const x = neckX + (openX - neckX) * spread;
+  const z = neckZ + (openZ - neckZ) * spread;
+  const localX = rail.x + side * (x + (0.67 + 0.4 * Math.sin(3 * a) - x) * trail);
+  const localZ = rail.z + z + (beam * (-0.8 - 2.3 * bight - 0.23 * Math.sin(sweep)) - z) * trail;
   const s = Math.sin(heading),
     c = Math.cos(heading);
   out.x = ship.x + c * localX + s * localZ;
   out.z = ship.z - s * localX + c * localZ;
   out.waterY = waves.heightAt?.(out.x, out.z, time) ?? waves.sample(out.x, out.z, time).height;
-  const overRail = netDepth(pose) * smooth((pose.lift - 0.76) / 0.24) - 0.7 * pose.cleared;
-  out.y = out.waterY + 0.075 + (rail.y + overRail - out.waterY - 0.075) * pose.lift - 0.95 * pose.trail * pose.cleared;
+  const overRail = netDepth(pose) * smooth((lift - 0.61) / 0.39) - 0.7 * cleared;
+  out.y = out.waterY + 0.075 + (rail.y + overRail - out.waterY - 0.075) * lift - 0.95 * trail * cleared;
 }

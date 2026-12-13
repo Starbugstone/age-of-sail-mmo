@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, ref, watch, watchPostEffect } from 'vue';
+import { computed, onBeforeUnmount, ref, watch, watchPostEffect } from 'vue';
 import { soundCredits, type AudioBus } from '@aos/audio';
 import { clamp, msToKnots, vectorToHeading, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
 import {
@@ -14,12 +14,19 @@ import {
 } from '@aos/ui';
 import { closeHauledCourse, shouldTack } from './autopilot';
 import ChartPanel from './ChartPanel.vue';
+import ContractBook from './ContractBook.vue';
+import ContractWatch from './ContractWatch.vue';
+import { pirateDestination } from './contractView';
 import HelmControls from './HelmControls.vue';
 import MerchantRaids from './MerchantRaids.vue';
+import ShipOrders from './ShipOrders.vue';
 import PirateHunt from './PirateHunt.vue';
+// Pages can replace hashed chunks during a voyage. Only mount the harbour scene when ashore.
+import PortVisit from './port/PortVisit.vue';
 import TradePanel from './TradePanel.vue';
-import { patrol, piracy } from '@aos/trade-lab';
+import { contracts, contractPay, formatMoney, patrol, piracy } from '@aos/trade-lab';
 import { isFormControl } from './input';
+import { useSailingMenu } from './useSailingMenu';
 import type { LabHandle } from './lab';
 import { nauticalDistance, waypointTitle } from './navigationPresentation';
 import { defeatRecap } from './defeatRecap';
@@ -29,35 +36,63 @@ import type { LabState } from './state';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
 const s = props.state;
-const PortVisit = defineAsyncComponent({
-  loader: () => import('./port/PortVisit.vue'),
-  loadingComponent: () => h('div', { class: 'loading', role: 'status' }, 'Going ashore…'),
-  errorComponent: () =>
-    h('div', { class: 'error', role: 'alert' }, [
-      'Couldn’t load the harbour. ',
-      h(
-        'button',
-        { type: 'button', style: { pointerEvents: 'auto' }, onClick: () => props.lab()?.walk(null) },
-        'Return aboard',
-      ),
-    ]),
-});
+const logoUrl = `${import.meta.env.BASE_URL}assets/brand/maestrale.webp`;
 
-const raidsOpen = ref(false);
+const { compact, menuOpen, brief, toggle, dismiss, bottomHud, instrumentsOpen, raidsOpen, showPiracy } =
+  useSailingMenu(s);
+
+const eventReplay = computed(() => {
+  const day = s.trade?.regionalDay;
+  if (!day) return '?events=fixture';
+  return `?events=${day.utcDay}-${day.seed}${s.fixedFishing ? '&fishing=fixture' : ''}`;
+});
+const payment = ref('');
+let paymentTimer: number | undefined;
+onBeforeUnmount(() => window.clearTimeout(paymentTimer));
+watch(
+  () => s.trade?.contracts.last?.id,
+  (id, previous) => {
+    const receipt = s.trade?.contracts.last;
+    const lab = props.lab();
+    if (!receipt || !lab || !s.ready || id === previous) {
+      payment.value = '';
+      return;
+    }
+    const silver = formatMoney(contractPay(receipt.kind, receipt.bonus, receipt.premium), lab.tradeData.currency);
+    payment.value =
+      contracts[receipt.kind].title +
+      ' · +' +
+      silver +
+      (receipt.bonus ? ' with bonus' : '') +
+      (receipt.reputation ? ' · +' + receipt.reputation + ' reputation' : '');
+    window.clearTimeout(paymentTimer);
+    paymentTimer = window.setTimeout(() => (payment.value = ''), 12500);
+  },
+);
+watch(
+  () => s.ui.contractsOpen,
+  (open) => {
+    if (open) raidsOpen.value = false;
+  },
+);
 watch(
   () => s.trade?.patrol.battle?.id,
   (id) => {
+    if (s.ui.contact?.id === 'red-kestrel' || id) s.ui.contact = null;
     if (!id) return;
     raidsOpen.value = false;
-    s.ui.chartOpen = s.ui.helpOpen = s.ui.creditsOpen = false;
+    s.ui.chartOpen = s.ui.helpOpen = s.ui.creditsOpen = s.ui.contractsOpen = false;
   },
 );
 function hunt() {
   raidsOpen.value = false;
-  const lab = props.lab();
-  if (!lab) return;
-  if (s.trade?.docked?.settlementId === 'velastra') lab.setRoute([patrol.velastraExit, patrol.centre]);
-  else lab.pickWaypoint(patrol.centre);
+  menuOpen.value = false;
+  props.lab()?.plotContract(pirateDestination);
+}
+function parley(event: MouseEvent) {
+  if (!(event.currentTarget instanceof HTMLButtonElement)) return;
+  const { left, bottom } = event.currentTarget.getBoundingClientRect();
+  s.ui.contact = { id: 'red-kestrel', x: left, y: bottom };
 }
 const patrolAhead = computed(() => {
   const t = s.trade;
@@ -102,6 +137,14 @@ const waypoint = computed(() => {
     bearingRad: vectorToHeading(dx, dz),
     distance: nauticalDistance(Math.hypot(dx, dz)),
   };
+});
+const arrived = computed(() => s.ship.route?.pauseReason === 'Arrived');
+// The local action identifies the stop. Keep the mark and its clear button in Menu.
+const hasArrivalAction = computed(() => {
+  const t = s.trade;
+  if (!t) return false;
+  const atBoat = t.contracts.active?.kind === 'rescue' && t.contracts.distanceM <= contracts.rescue.rangeM;
+  return !!(t.dock || t.docked || t.fishing.ground || t.fishing.cast || atBoat);
 });
 const tackCourses = computed(() => {
   const w = waypoint.value;
@@ -176,7 +219,7 @@ const warning = computed(() => {
   const event = s.lastContact;
   if (event && s.sim.timeSec - event.timeSec < 4) {
     if (event.kind === 'collision') return 'Contact with another ship';
-    if (event.kind === 'scrape') return 'Keel scraping in shallow water';
+    if (event.kind === 'scrape') return event.pierContact ? 'Hull against the jetty' : 'Keel scraping in shallow water';
     if (event.kind === 'refloat') return 'Afloat again';
   }
   if (s.ship.elevationAhead > -4) return 'Shoal water ahead';
@@ -297,27 +340,39 @@ const resetStats = (): void => {
   <div class="hud" :class="{ reduced: s.reducedMotion }">
     <div v-if="s.error" class="error" role="alert">Ocean laboratory failed to start: {{ s.error }}</div>
     <div v-if="!s.ready && !s.error" class="launch" role="status">
-      <img src="/assets/brand/maestrale.webp" width="960" height="640" alt="Maestrale" />
+      <img :src="logoUrl" width="960" height="640" alt="Maestrale" />
       Raising sail…
     </div>
 
+    <ContractBook
+      v-if="s.ui.contractsOpen && s.trade && s.ready"
+      :state="s"
+      :trade="s.trade"
+      :lab="lab"
+      @close="s.ui.contractsOpen = false"
+    />
     <PortVisit v-if="s.ui.ashore && s.ready" :state="s" :lab="lab" />
     <template v-else-if="s.ui.hudVisible">
-      <div class="top-hud" :class="{ fighting: s.trade?.patrol.battle }">
+      <div v-if="menuOpen" class="menu-shade" aria-hidden="true" @click="dismiss"></div>
+      <div
+        id="sailing-tools"
+        class="top-hud"
+        :class="{ fighting: s.trade?.patrol.battle, expanded: menuOpen, brief, panel: menuOpen }"
+      >
         <PirateHunt v-if="s.trade?.patrol.battle" :state="s" :lab="lab" />
         <MerchantRaids
           v-if="raidsOpen && s.trade && !s.trade.patrol.battle"
           class="panel tracker"
           :state="s"
           :lab="lab"
-          @close="raidsOpen = false"
+          @close="dismiss"
         >
           <p v-if="patrolAhead" class="warning">Pirate waters · Entering the circle starts combat.</p>
           <p class="warning" role="status">{{ warning || s.ui.waypointNotice }}</p>
         </MerchantRaids>
         <section
           v-show="!s.trade?.patrol.battle && !raidsOpen"
-          class="panel tracker"
+          class="panel tracker voyage"
           aria-label="Exploration and waypoint"
         >
           <div v-if="defeat && dismissed !== defeat.id" class="report">
@@ -328,9 +383,19 @@ const resetStats = (): void => {
             <p role="status">{{ defeatRecap(defeat) }}</p>
             <button type="button" class="resume-route" @click="markRepairs">Plot repairs at Velastra</button>
           </div>
-          <h1 v-else-if="patrolAhead">Pirate waters</h1>
-          <h1 v-else>Explore the coastline</h1>
-          <div v-if="waypoint" class="waypoint-line">
+          <h1 v-else-if="!brief && s.trade?.contracts.active">{{ contracts[s.trade.contracts.active.kind].title }}</h1>
+          <h1 v-else-if="!brief && patrolAhead">Pirate waters</h1>
+          <h1 v-else-if="!brief">Explore the coastline</h1>
+          <ContractWatch
+            v-if="s.trade?.contracts.active"
+            :job="s.trade.contracts.active"
+            :brief="brief"
+            :trade="s.trade"
+            :state="s"
+            :lab="lab"
+            @plotted="menuOpen = false"
+          />
+          <div v-if="waypoint && !(brief && arrived)" class="waypoint-line">
             <div v-if="s.ship.route && s.ship.route.stops.length > 1">
               <p data-testid="hud-route-stop">
                 <strong>Stop {{ s.ship.route.currentIndex + 1 }} of {{ s.ship.route.stops.length }}</strong>
@@ -352,13 +417,18 @@ const resetStats = (): void => {
               ×
             </button>
           </div>
-          <p v-if="s.ship.route?.pauseReason === 'Arrived'" class="tack" role="status">Arrived</p>
+          <p v-if="arrived" class="tack" :class="{ 'arrival-announcement': brief && hasArrivalAction }" role="status">
+            Arrived<template v-if="brief && waypoint"> · {{ waypoint.name }}</template>
+          </p>
           <template v-else-if="s.ship.route?.paused">
             <p class="tack" role="status">Route paused · {{ s.ship.route.pauseReason }}</p>
             <button type="button" class="resume-route" :disabled="s.ship.anchor !== null" @click="lab()?.resumeRoute()">
               Resume route
             </button>
           </template>
+          <button v-else-if="s.ship.manualSails" type="button" class="resume-route" @click="lab()?.resumeAutoSails()">
+            Auto sails
+          </button>
           <p v-if="s.ship.anchor" role="status" data-testid="hud-anchor">
             {{
               s.ship.anchor === 'weighing'
@@ -368,12 +438,12 @@ const resetStats = (): void => {
                   : 'Anchored'
             }}
           </p>
-          <p v-else-if="!waypoint">Mark a waypoint on the water or chart.</p>
+          <p v-else-if="!brief && !waypoint && !s.trade?.contracts.active">Mark a waypoint on the water or chart.</p>
           <p v-if="s.ship.followingMerchant">
             Following {{ s.trade?.piracy.targets.find((m) => m.id === s.ship.followingMerchant)?.name }}
           </p>
-          <p class="sailing-status" data-testid="hud-tack" role="status">{{ sailingStatus }}</p>
-          <p class="tack" role="status">
+          <p v-show="!brief" class="sailing-status" data-testid="hud-tack" role="status">{{ sailingStatus }}</p>
+          <p v-if="!brief" class="tack" role="status">
             {{
               tackCourses && !s.ship.route?.paused
                 ? `Waypoint upwind. Tack between ${tackCourses.port} and ${tackCourses.starboard}.`
@@ -384,13 +454,16 @@ const resetStats = (): void => {
           <p class="warning" role="status">{{ warning }}</p>
           <p class="warning" role="status">{{ s.windCues.gale ? 'Gale · consider reefing' : '' }}</p>
           <p v-if="s.windCues.luffing" class="warning">Luffing</p>
-          <div v-if="patrolAhead" class="report" role="status">
+          <p v-if="brief && patrolAhead" class="warning" role="status">
+            Pirate waters · Entering the circle starts combat.
+          </p>
+          <div v-else-if="patrolAhead" class="report" role="status">
             <p class="warning">
               Entering the circle starts combat. At zero hull, pirates take a fifth of each good, rounded up.
             </p>
             <p>Fire within {{ patrol.rangeM }} m. Brace just before a hit. Turn away to avoid a collision.</p>
           </div>
-          <TradePanel :state="s" :lab="lab" />
+          <TradePanel :state="s" :lab="lab" :brief="brief" @selected="menuOpen = false" />
           <div v-if="$slots.money || $slots.cargo || $slots.crew" class="vessel-status">
             <slot name="money" />
             <slot name="cargo" />
@@ -399,8 +472,58 @@ const resetStats = (): void => {
         </section>
 
         <div class="hud-actions">
-          <button type="button" :disabled="!s.chart" @click="s.ui.chartOpen = true">Chart <kbd>M</kbd></button>
-          <button type="button" @click="s.ui.helpOpen = true">Help <kbd>?</kbd></button>
+          <button type="button" class="chart-toggle" :disabled="!s.chart" @click="s.ui.chartOpen = true">
+            <svg v-if="brief && !s.trade?.patrol.battle" viewBox="0 0 24 24" class="quick-icon" aria-hidden="true">
+              <path d="M2 5 9 2.5 15 5l7-2.5V19l-7 2.5-6-2.5-7 2.5ZM9 2.5V19M15 5v16.5" />
+              <path d="M4.6 15.5Q6 10 11 12T19 8" stroke-dasharray="1 3" />
+            </svg>
+            Chart <kbd>M</kbd>
+          </button>
+          <button
+            v-if="!brief || s.trade?.patrol.battle"
+            type="button"
+            class="help-toggle"
+            @click="s.ui.helpOpen = true"
+          >
+            Help <kbd>?</kbd>
+          </button>
+          <button
+            v-if="compact && !s.trade?.patrol.battle"
+            ref="toggle"
+            type="button"
+            class="menu-toggle"
+            aria-controls="sailing-tools"
+            :aria-expanded="menuOpen"
+            @click="menuOpen = !menuOpen"
+          >
+            <svg v-if="!menuOpen" viewBox="0 0 24 24" class="quick-icon" aria-hidden="true">
+              <path d="M3 5h18M3 12h18M3 19h18" />
+            </svg>
+            {{ menuOpen ? 'Close' : 'Menu' }}
+          </button>
+          <button
+            v-if="!brief && s.trade && !s.trade.patrol.battle"
+            type="button"
+            class="hunt book-toggle"
+            :class="{ assigned: s.trade.contracts.active }"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="J"
+            @click="s.ui.contractsOpen = true"
+          >
+            <svg
+              viewBox="0 0 24 22"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 5Q8 2 2 3V18Q7 17 12 20Q16 17 22 18V3Q16 2 12 5V20M4 7 9 8M4 10 9 11M4 13 9 14M15 8 20 7M15 11 20 10M15 14 19 13"
+              />
+            </svg>
+            Contracts <kbd>J</kbd>
+          </button>
           <button
             v-if="s.trade?.patrol.battle"
             class="hunt"
@@ -411,7 +534,16 @@ const resetStats = (): void => {
             {{ s.ui.trackPirate ? 'Release view' : 'Track pirate' }}
           </button>
           <button
-            v-if="!s.trade?.patrol.battle"
+            v-if="s.trade?.patrol.battle && !s.trade.patrol.battle.outcome"
+            class="hunt"
+            type="button"
+            aria-haspopup="dialog"
+            @click="parley"
+          >
+            Parley
+          </button>
+          <button
+            v-if="!brief && !s.trade?.patrol.battle"
             class="hunt"
             type="button"
             :disabled="
@@ -432,20 +564,39 @@ const resetStats = (): void => {
             }}
           </button>
           <button
-            v-if="s.trade && !s.trade.patrol.battle"
+            v-if="!brief && s.trade && !s.trade.patrol.battle"
             type="button"
             class="hunt"
             :aria-expanded="raidsOpen"
-            @click="raidsOpen = !raidsOpen"
+            @click="showPiracy"
           >
             Piracy · {{ s.trade.piracy.standing }}
           </button>
         </div>
       </div>
 
-      <div class="bottom-hud">
+      <div
+        ref="bottomHud"
+        class="bottom-hud"
+        :class="{
+          folded: compact && !instrumentsOpen,
+          manoeuvring: s.ship.rowingPhase !== 'stowed' || s.windCues.irons,
+        }"
+        @pointerdown="menuOpen = false"
+      >
         <section class="navigation panel" aria-label="Navigation">
+          <button
+            v-if="compact"
+            class="instrument-toggle"
+            type="button"
+            aria-label="Sailing details"
+            :aria-expanded="instrumentsOpen"
+            @click="instrumentsOpen = !instrumentsOpen"
+          >
+            <svg aria-hidden="true" viewBox="0 0 12 7"><path d="M1 6 6 1 11 6" /></svg>
+          </button>
           <CompassRose
+            :brief="compact && !instrumentsOpen"
             :heading-rad="s.ship.headingRad"
             :wind-from-rad="s.environment.wind.fromRad"
             :wind-speed-ms="s.windReadings.trueMs"
@@ -462,24 +613,32 @@ const resetStats = (): void => {
               >
             </div>
             <div class="sail-plan">{{ sailLabel }}</div>
-            <div data-testid="hud-gust">
-              {{ s.windReadings.gust > 1.025 ? 'Gust' : s.windReadings.gust < 0.975 ? 'Lull' : 'Steady wind' }}
+            <div class="weather">
+              <span data-testid="hud-weather">{{
+                { calm: 'Calm', breeze: 'Breeze', rough: 'Rough sea', storm: 'Storm' }[s.environment.seaState]
+              }}</span>
+              ·
+              <span data-testid="hud-gust">{{
+                s.windReadings.gust > 1.025 ? 'Gust' : s.windReadings.gust < 0.975 ? 'Lull' : 'Steady'
+              }}</span>
             </div>
           </CompassRose>
         </section>
 
-        <HelmControls
-          class="panel helm"
-          :rowing="s.ship.rowingPhase"
-          :docked="!!s.trade?.docked"
-          :anchor="s.ship.anchor"
-          :sails="s.ship.sails"
-          :ready="s.ready"
-          @row="lab()?.setRowing($event)"
-          @anchor="lab()?.setAnchor($event)"
-          @sails="lab()?.setSails($event)"
-          @steer="lab()?.setHelmRudder($event)"
-        />
+        <div class="helm-frame">
+          <HelmControls
+            class="panel helm"
+            :rowing="s.ship.rowingPhase"
+            :docked="!!s.trade?.docked"
+            :anchor="s.ship.anchor"
+            :sails="s.ship.sails"
+            :ready="s.ready"
+            @row="lab()?.setRowing($event)"
+            @anchor="lab()?.setAnchor($event)"
+            @sails="lab()?.setSails($event)"
+            @steer="lab()?.setHelmRudder($event)"
+          />
+        </div>
 
         <section class="minimap" data-testid="minimap" aria-label="Minimap">
           <div class="minimap-disc">
@@ -533,6 +692,15 @@ const resetStats = (): void => {
         @move-stop="(index, pos) => lab()?.moveRouteStop(index, pos)"
       />
 
+      <ShipOrders
+        v-if="s.ui.contact && s.trade"
+        class="panel"
+        :contact="s.ui.contact"
+        :state="s"
+        :lab="lab"
+        @hunt="hunt"
+      />
+
       <dialog
         ref="helpDialog"
         class="panel help"
@@ -546,6 +714,12 @@ const resetStats = (): void => {
           <button type="button" autofocus @click="s.ui.helpOpen = false">Close <kbd>Esc</kbd></button>
         </header>
         <dl class="bindings">
+          <template v-if="compact">
+            <dt>Menu</dt>
+            <dd>
+              Check your voyage, inventory and contracts. Tap the compass for sailing details and map zoom controls.
+            </dd>
+          </template>
           <dt><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd></dt>
           <dd>Hold to steer port or starboard</dd>
           <dt><kbd>W</kbd> / <kbd>S</kbd> or <kbd>↑</kbd> / <kbd>↓</kbd></dt>
@@ -556,10 +730,16 @@ const resetStats = (): void => {
           <dd>Drop or weigh anchor in water up to 40 m deep. Raise sail after weighing.</dd>
           <dt><kbd>M</kbd> · <kbd>Esc</kbd></dt>
           <dd>Open chart · close panel or clear waypoint</dd>
+          <dt><kbd>J</kbd> · Contracts</dt>
+          <dd>
+            Pick up a rescue, fishing order or warrant aboard or at a tavern. Accept &amp; plot course starts a route.
+            The harbour pays on arrival. For a rescue, match the quartered flag on the chart to the boat and hold steady
+            after throwing the line.
+          </dd>
           <dt><kbd>?</kbd> · <kbd>F3</kbd> · <kbd>R</kbd></dt>
           <dd>Help · diagnostics · reset ship</dd>
           <dt>Wheel · drag sea</dt>
-          <dd>Zoom camera · orbit ship</dd>
+          <dd>Zoom camera · orbit ship. On Medium and High, zoom in further to watch the crew on deck.</dd>
           <dt>Pinch · two-finger drag</dt>
           <dd>Zoom the sea view and maps · pan the maps</dd>
           <dt>Click sea or maps</dt>
@@ -569,8 +749,9 @@ const resetStats = (): void => {
           <dt>Dock · Cast nets</dt>
           <dd>
             Stop within reach of Velastra or Torre Grigia, slower than 1 kn or anchored, to go ashore. Anchor or heave
-            to on a charted fishing ground to cast nets; haul after a minute. Visit the market and shipyard on foot. The
-            voyage, inventories and fleet save in this browser only. Reset lab save clears them.
+            to on a charted fishing ground to cast nets. Haul after a minute. Fishing grounds move at midnight UTC. Nets
+            already out can still be hauled where you cast them. Visit the market and shipyard on foot. The voyage,
+            inventories and fleet save in this browser only. Reset lab save clears them.
           </dd>
           <dt>Inventory <kbd>I</kbd></dt>
           <dd>
@@ -584,14 +765,18 @@ const resetStats = (): void => {
           </dd>
           <dt>Piracy and reputation</dt>
           <dd>
-            Choose Piracy to follow an NPC merchant at full sail. Within {{ piracy.rangeM }} m, choose Raid and confirm
-            to take wine at the cost of hull and merchant reputation. Below zero you become a pirate. Defeat the Red
-            Kestrel to regain up to {{ piracy.recovery }} reputation. Both ports still welcome you.
+            Right-click a merchant ship or tap it on a touchscreen. You can also choose Piracy and follow a ship by
+            name. Within {{ piracy.rangeM }} m, trade wine, menace the crew for tribute, pay a bribe or confirm an
+            attack. Attacks damage your hull. Both threats and attacks cost reputation. Below zero you become a pirate.
+            Defeat the Red Kestrel to regain up to {{ piracy.recovery }} reputation. Both ports still welcome you.
           </dd>
           <dt>Pirate hunt</dt>
           <dd>
-            Entering the circle starts a real-time pursuit. Autopilot steers, but you give the combat orders. Open a gap
-            of more than {{ patrol.breakOffM }} m to escape. Use 1 to fire within {{ patrol.rangeM }} m, 2 to brace for
+            If the pirate crew makes a boarding rush, sail clear. When their lines catch you, press 4 to cut free or 5
+            to counter-board with better odds. Entering the circle starts a real-time pursuit. Right-click or tap the
+            Red Kestrel, or choose Parley, to offer wine or silver for passage or threaten a weakened ship. A deal ends
+            the pursuit without a bounty. Autopilot steers, but you give the combat orders. Open a gap of more than
+            {{ patrol.breakOffM }} m to escape. Use 1 to fire within {{ patrol.rangeM }} m, 2 to brace for
             {{ patrol.braceSec }} seconds, 3 to patch once and 6 for the deck cannon. Broadsides hit harder up close. A
             fast hull collision damages both ships. Approach slowly to within 6 m of her hull, then press 5 to board.
             Compare crew size, level and arms. Damage reduces strength, and each victory trains your crew. Roll at or
@@ -602,8 +787,8 @@ const resetStats = (): void => {
           </dd>
           <dt>Waypoint steering</dt>
           <dd>
-            Change sails or row to adjust speed. Steering clears the route. Anchoring pauses it. The pilot stops at the
-            last mark. Use × or Escape to clear it.
+            The pilot adjusts sail and stops at the last mark. Change sails or row to take over until the next mark.
+            Choose Auto sails to hand control back sooner. Steering, × or Escape clears the route. Anchoring pauses it.
           </dd>
         </dl>
         <p>
@@ -715,6 +900,10 @@ const resetStats = (): void => {
           <dd>{{ s.ship.pos.x.toFixed(0) }}, {{ s.ship.pos.z.toFixed(0) }} m</dd>
           <dt>Sim time</dt>
           <dd>{{ s.sim.timeSec.toFixed(1) }} s{{ s.sim.paused ? ' (paused)' : '' }}</dd>
+          <dt>Event replay</dt>
+          <dd data-testid="diag-events">
+            <code>{{ eventReplay }}</code>
+          </dd>
         </dl>
         <p v-for="w in s.paramWarnings" :key="w" class="param-warning" role="status">URL: {{ w }}</p>
         <label
@@ -725,6 +914,15 @@ const resetStats = (): void => {
             <option>high</option>
           </select></label
         >
+        <label>
+          <input
+            type="checkbox"
+            data-testid="diag-weather-cycle"
+            :checked="s.weatherCycle"
+            @change="lab()?.setWeatherCycle(($event.target as HTMLInputElement).checked)"
+          />
+          Weather cycle
+        </label>
         <label
           >Sea state
           <select data-testid="diag-sea" :value="s.environment.seaState" @change="setSea">
@@ -828,6 +1026,13 @@ const resetStats = (): void => {
         <p class="profile-status" role="status">{{ profileStatus }}</p>
       </aside>
     </template>
+    <aside v-if="payment && s.ui.hudVisible" class="receipt" role="status">
+      <div>
+        <b>Contract paid</b>
+        <div>{{ payment }}</div>
+      </div>
+      <button type="button" aria-label="Dismiss payment" @click="payment = ''">×</button>
+    </aside>
   </div>
 </template>
 
@@ -838,7 +1043,7 @@ const resetStats = (): void => {
   --hud-border: #b99661;
   --hud-paper: #1c2831f5;
   position: fixed;
-  inset: 0;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
@@ -851,10 +1056,63 @@ const resetStats = (): void => {
   color: var(--hud-ink);
 }
 .panel {
-  background: var(--hud-paper);
-  border: 1px solid var(--hud-border);
-  border-radius: 0.45em;
-  box-shadow: 0 2px 8px #0814218c;
+  background: linear-gradient(124deg, #193341f5, #112632f2 65%, #10202af5);
+  border: 1px solid #dcb277bd;
+  border-radius: 0.42em;
+  box-shadow:
+    inset 0 0 0 2px #0819207d,
+    0 3px 12px #08142175;
+}
+.receipt {
+  position: absolute;
+  pointer-events: auto;
+  z-index: 4;
+  top: 12%;
+  inset-inline: 0;
+  margin: auto;
+  width: fit-content;
+  max-width: min(90vw, var(--safe-width) - 1em, 32em);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.95em;
+  padding: 0.85em;
+  border-inline: 3px double var(--hud-gold);
+  border-block: 1px solid var(--hud-border);
+  background: linear-gradient(90deg, #163d41, #122d38);
+  color: #fff3d4;
+  box-shadow: 0 6px 24px #08142175;
+}
+.receipt b {
+  color: #ffd697;
+  font:
+    600 1.24em/1.4 Georgia,
+    serif;
+}
+.hud .receipt button {
+  min-width: 36px;
+  min-height: 36px;
+}
+.hud-actions .book-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.36em;
+  background: linear-gradient(180deg, #244957, #193642);
+  border-color: #deb77b;
+}
+.hud-actions .book-toggle svg {
+  width: 1.32em;
+  height: 1.32em;
+  flex: none;
+}
+.hud-actions .assigned {
+  box-shadow: inset 3px 0 #f6a14a;
+}
+.hud .hud-actions button {
+  box-shadow:
+    inset 0 1px #ffffff12,
+    0 2px 5px #0e1e2850;
 }
 .top-hud,
 .bottom-hud {
@@ -879,6 +1137,9 @@ const resetStats = (): void => {
   .fighting .hud-actions {
     justify-self: end;
   }
+}
+.helm-frame {
+  display: contents;
 }
 .bottom-hud {
   container: helm-space / inline-size;
@@ -1075,8 +1336,8 @@ const resetStats = (): void => {
 }
 .help {
   box-sizing: border-box;
-  width: min(94vw, 37em);
-  max-height: calc(100dvh - 1em);
+  width: min(94vw, var(--safe-width) - 1em, 37em);
+  max-height: calc(var(--safe-height) - 1em);
   overflow: auto;
   padding: 0.85em;
   color: var(--hud-ink);
@@ -1115,8 +1376,8 @@ const resetStats = (): void => {
   right: 0.9em;
   bottom: auto;
   z-index: 1;
-  width: min(92vw, 24em);
-  max-height: calc(100dvh - 5em);
+  width: min(92vw, var(--safe-width) - 1.8em, 24em);
+  max-height: calc(var(--safe-height) - 5em);
   overflow: auto;
   box-sizing: border-box;
   padding: 0.75em 0.85em;
@@ -1172,8 +1433,8 @@ const resetStats = (): void => {
 }
 .credits {
   box-sizing: border-box;
-  width: min(94vw, 37em);
-  max-height: min(80dvh, 37em);
+  width: min(94vw, var(--safe-width) - 1em, 37em);
+  max-height: min(80dvh, var(--safe-height) - 1em, 37em);
   overflow: auto;
   padding: 0.85em;
   color: var(--hud-ink);
@@ -1207,7 +1468,6 @@ const resetStats = (): void => {
 .diag .profile-status:empty {
   position: absolute;
 }
-.loading,
 .error {
   position: absolute;
   top: 45%;
@@ -1251,44 +1511,6 @@ const resetStats = (): void => {
     justify-self: center;
   }
 }
-@media (max-width: 720px) {
-  .hud {
-    font-size: calc(12px * var(--lab-ui-scale, 1));
-    padding: 0.55em;
-  }
-  .top-hud {
-    grid-template-columns: minmax(0, 18em) auto;
-  }
-  .hud-actions kbd {
-    display: none;
-  }
-  .navigation {
-    --compass-size: min(6.6em, 22vw);
-    --compass-gap: 0.42em;
-  }
-  .minimap {
-    --map-size: min(9em, 28vw);
-  }
-  .helm {
-    justify-self: stretch;
-  }
-  .hud :deep(.helm-controls button) {
-    padding-inline: 0.2em;
-  }
-}
-@media (max-width: 360px) {
-  .hud-actions {
-    grid-template-columns: 5em;
-  }
-  .hud-actions .hunt {
-    grid-column: auto;
-  }
-  .navigation {
-    --compass-size: min(6.6em, 17vw);
-    padding-inline: 0.28em;
-  }
-  .minimap {
-    --map-size: min(9em, 25vw);
-  }
-}
 </style>
+
+<style scoped src="./mobileHud.css"></style>

@@ -6,6 +6,41 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
 
+## 2026-12-13 — MET Norway for live weather
+
+Production reads live Mediterranean weather from **MET Norway Locationforecast 2.0** ([provider](weather-service.md#provider)). Its data is free under CC BY 4.0 and NLOD 2.0, which allow commercial use, so the choice survives the game going commercial later. Open-Meteo's free tier is non-commercial only; it stays implemented as an alternative.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Enabling | `when@prod` sets `WEATHER_PROVIDER=met-norway`. Dev stays `none` and test stays `fixture` | Production needs nothing else as long as `app:cron:run` runs every 5 minutes. Development machines make no network calls unless someone opts in. |
+| Identification | User-Agent `Maestrale/0.1 https://maestrale.starbugstone.com/`, the game's website, committed as the default of `WEATHER_MET_NO_USER_AGENT` | MET Norway can reach the maintainer through the site. An empty override makes the provider refuse to send anything. |
+| Request pattern | One request per point. Answers are cached in `weather_forecast_cache` (a database table, so deploys and `cache:clear` never cause early repeats) and asked again only after `Expires` and 3 to 6 hours, with `If-Modified-Since` | About 115 requests every 3 to 6 hours, at most 4 in flight and 8 per second. A 429 or 403 stops the refresh; a failed point keeps its last snapshot. |
+| Time of a reading | The latest hourly forecast step at or before now + 30 minutes. The observation lead went from 15 to 30 minutes so hourly steps resolve to the nearest hour | `observedAt` is the step time. The 3-hour age limit is unchanged. |
+| Attribution | The weather API serves an `attribution` object: "Data from MET Norway", the CC BY 4.0 link, and a note that gameplay wind and sea state are derived | Still to do: show it to players wherever weather is displayed. |
+
+## 2026-12-13 — Movement sync as closed-form server plans
+
+The first multiplayer slice ships server-approved sailing plans ([movement sync](movement-sync.md)). It does not ship client positions or frame state.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Plan format | A start pose plus legs with constant yaw rate and an exponential speed approach, evaluated in closed form | PHP and TypeScript evaluate the same rounded numbers. A shared fixture holds them to 1e-6 m. Remote ships need no hull data and no tick loop. |
+| Authority | The client sends heading, sails and oars only. The server starts every plan from its own evaluation of the previous one at server time | Spoofed positions, speeds and times have nothing to enter through. The owner's richer local simulator is reconciled to the plan. |
+| Bounds | A plan ends at 30 s, the lease, the coast or the chart edge, and never extrapolates past its end. It keeps its start wind through weather steps (amended the same day: stopping at each step made ships halt and plans churn) | A sleeping tab's ship stops. Rejoining resumes from the frozen pose. Coastal stops are abrupt until run-out braking lands. |
+| Control | Each join starts a new session epoch, and older tabs get `superseded` | A second tab takes control only by joining explicitly |
+| Interest | One indexed scan of live leases in the scene, filtered by distance at server time | Enough for the trial. The segment-cell index from [presence](presence.md#interest-management) waits for measured need. |
+| Ship and cargo | Read through `App\Movement\ShipLoadout`; the trial takes the hull from the join request and carries no cargo | The player-state work replaces the trial loadout with the captain's fleet. |
+
+## 2026-12-13 — Backend on Symfony 7.4 LTS and PHP 8.3
+
+The hosting account runs one PHP version for every site: 8.3, because several other production sites haven't been checked on 8.4 yet. PHP 8.4 and 8.5 are installed, and the maintainer plans to move the account later. Symfony 8 needs PHP 8.4, so the backend is pinned to **Symfony 7.4 LTS** (security fixes until November 2029) with `config.platform.php` set to 8.3.0, so Composer can't lock packages that need 8.4.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Versions | Symfony 7.4, doctrine-bundle 2.x, doctrine-migrations-bundle 3.x, monolog-bundle 3.x, PHPUnit 12; Doctrine ORM 3 and DBAL 4 are unchanged | The local Docker image runs PHP 8.3. CI runs the backend on 8.3 and 8.5, and the release build on 8.3. |
+| Behaviour | Configuration changed, not behaviour. A few Symfony 8 features are replaced by equivalent code: the refresh-time user check moved into `User::isEqualTo()`, the allowed `APP_ENV` values are enforced in `Kernel`, and tests select the mock session storage | [Backend README](../backend/README.md) |
+| Returning to Symfony 8 | When the maintainer moves the account to PHP 8.4 or later: raise `config.platform.php`, move to Symfony 8.x and drop the replacements above | PHP 8.3 security support ends on 31 December 2027, so the move must happen before then. |
+
 ## 2026-12-13 — Accounts, admin panel and deployment
 
 The maintainer asked for the backend to start now, with email sign-in, an admin panel and the O2switch auto-deploy used by the other projects.
@@ -21,6 +56,24 @@ The maintainer asked for the backend to start now, with email sign-in, an admin 
 | Backend gates | PHPUnit with DAMA transactions, PHPStan level 8, PHP-CS-Fixer (`@Symfony`), Symfony lints and migrations up/down/up on MariaDB 10.6 in CI. Deptrac is not added yet. | `make backend-check` runs the same gate locally. |
 
 The interim presence report, the audit retention (90 days with IP addresses) and the lab at `/` were implementation choices made with this request. The maintainer may revise any of them; IP retention needs a decision before launch.
+
+## 2026-12-13 — Game name: Maestrale
+
+The game is called **Maestrale**, after the north-westerly Mediterranean wind. The working title "Age of Sail MMO" is already in use elsewhere and is retired. Use Maestrale in every player-facing string, page title, doc heading and skill description. "The age of sail" stays acceptable as the name of the historical period.
+
+The internal code namespace is unchanged for now: the `@aos/*` package scope, `AOS_*` environment variables and shader defines, the `aos`/`aos_test` database schemas, `aos-*` Compose project names and the `aos.tradeLab.v1` save key. Renaming them touches every package and invalidates local saves and database volumes, so it waits for a coordinated pass when no other branches are open. The GitHub repository and Pages URL (`age-of-sail-mmo`) also keep their names until the maintainer renames the repository.
+
+## 2026-12-12 — Rotating demo events
+
+Keep the demo useful for replaying a specific voyage. Many events in the future game will follow a rotating server seed. The [local schedule](gameplay-demo.md#replaying-a-regional-draw) uses the existing real UTC day for now. Each event has an independent named draw. Keep the weather service, settlement ownership and private chance rolls separate. The [API proposal](api.md#regional-events) describes the transition to a server-issued schedule. The three jobs, fees, distances and encounter timings are tuning choices for playtesting.
+
+## 2026-12-12 — Regional fishing and settlement control
+
+The [server issues a daily seed](api.md#daily-fishing-grounds) for all captains in a region and decides who controls each port. A change of fishing grounds does not invalidate a cast already accepted. Personal reputation stays separate from [settlement control](api.md#settlement-control-and-faction-wars). Port ownership can change as a result of faction wars. The offline demo uses a date-based seed and an example control snapshot, with no simulation of a war.
+
+## 2026-12-12 — Live Mediterranean weather and daylight
+
+The [online server](architecture.md#mediterranean-weather-and-daylight) will fetch current weather across the Mediterranean every hour and calculate local time, sunrise and sunset from real-world locations. Each region’s live wind direction and strength will govern sailing there. If a storm hits the Greek coast after dark, captains there should sail through a storm at night while other regions keep their own conditions. The single-player demo keeps its local forecast and 36-minute day.
 
 ## 2026-12-12 — Waypoint steering and arrival
 
@@ -40,7 +93,9 @@ Keep the standalone ocean lab for regression tests. The backend owns movement, i
 
 ### Local implementation notes
 
-Going ashore in Velastra suspends the helm, sailing simulation, ocean rendering and sea audio. A lazy-loaded WebGL 2 scene uses the arrival sky and the docked hull. It has local walking bounds, a third-person camera and a [skinned captain](provenance/velastra.md). Boarding disposes the harbour scene. The voyage record carries the last valid walking position and saved appearance. Restoring a position requires a valid Velastra berth.
+Going ashore at either port suspends the helm, sailing simulation, ocean rendering and sea audio. The voyage loads the harbour interface and required WebGL code up front so an open tab can still enter port after a Pages deployment replaces the hashed scripts. The lab builds the scene and loads the [skinned captain](provenance/velastra.md) on arrival. It uses the arrival sky, docked hull, local walking bounds and a third-person camera. Boarding disposes the harbour scene. The voyage record carries the last valid walking position and saved appearance. Restoring a position requires a berth at the same port.
+
+The lab now starts with the optional wind trails off. On a low camera orbit their white strokes could cross the skyline or resemble foam moving with the camera. **Help → Wind lines** restores the assist and remembers the choice. This changes the initial setting described in the [earlier wind decision](#2026-12-08--wind-lines-assist-maintainer-decision). The [wind cues](wind-physics.md) on the sails and sea remain active.
 
 The [inventory prototype](gameplay-demo.md#personal-entrepôt) stores counts per commodity and derives stacks for display. One local transfer updates both stores and delivery progress together. The seven eligible goods, stack sizes and storage capacity are provisional. The online eligibility rules remain open.
 
@@ -254,5 +309,5 @@ The maintainer delegated these to a panel of three agents (Fable, Astra, Opus). 
 | Large assets | Plain git for now, no Git LFS. | Keep committed binaries small: compressed textures, optimised GLB, short audio loops. Revisit if the repository grows uncomfortably. |
 | Reference hardware | The Windows machines available here: this workstation (Windows host of the WSL2 environment) and the Windows PC on the LAN ("ordi-nat"), using the browsers installed on them. | Record CPU, GPU, browser version and resolution with every M0A profile. Exact specifications still to be filled in. |
 | Deployment | Reuse the o2switch auto-deploy pattern from [Starbugstone/test-auto-deploy](https://github.com/Starbugstone/test-auto-deploy): GitHub CI validates a commit, the hosting account polls by cron, fetches that commit, builds it and switches the live version, keeping two previous versions for rollback. | No SSH from GitHub runners. Added on 2026-12-13: [deployment runbook](deployment.md). |
-| Local environment | Docker Compose in [`.docker/`](../.docker/README.md): Apache/PHP 8.5, MariaDB 10.6, Node 24 Vite servers, optional Adminer, Mailpit and Playwright. | `make help` lists the commands. |
+| Local environment | Docker Compose in [`.docker/`](../.docker/README.md): Apache/PHP 8.5 (8.3 since 2026-12-13), MariaDB 10.6, Node 24 Vite servers, optional Adminer, Mailpit and Playwright. | `make help` lists the commands. |
 | Lint and quality gates (2026-12-07) | ESLint 10 flat config with typescript-eslint 8.75 type-aware rules (supports TypeScript 6.0) and eslint-plugin-vue; Prettier 3.10.2 pinned; package boundaries and Babylon deep imports enforced as lint rules; GitHub Actions CI runs lint, format check, typecheck, Vitest, build and the Playwright smoke test on pushes and pull requests to `main`. No git hook. | Run `make check` before every push. Rules and commands in [code quality gates](quality.md). PHPStan and PHP-CS-Fixer joined CI with the backend on 2026-12-13; Deptrac has not. |

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { WildlifeEvent } from '@aos/contracts';
-import { loadLabTradeData } from '@aos/trade-lab';
+import { dailyFishingGrounds, loadLabTradeData } from '@aos/trade-lab';
 import { dayPhaseAt, loadLabWildlife, wildlifeEvents, type WildlifeWeather } from '@aos/wildlife';
+import region from '@shared/data/world/lab-region/manifest.json';
 import { FISHING_CUE_SPECIES, cueGroundAt, honestCues, type CueGround } from './fishingCues';
 
 const grounds = loadLabTradeData().grounds;
@@ -60,6 +61,19 @@ describe('honest fishing cues', () => {
       expect(shown.length, `at ${utc}`).toBe(inBout ? 1 : 0);
       expect(bout(utc)(banco, 'bluefin-tuna'), `bout at ${utc}`).toBe(inBout);
     }
+  });
+
+  it('keeps the scheduled boil inside the daily Banco even when its centre shifts off the tuna anchor', () => {
+    const daily = dailyFishingGrounds(
+      { bounds: region.bounds, elevationAt: (x) => (x < 0 ? -80 : -30) },
+      { utcDay: 0, seed: 0 },
+    );
+    const shoal = daily.find((g) => g.kind === 'shoal')!;
+    const utc = 1782;
+    expect(bout(utc)(shoal, 'bluefin-tuna')).toBe(true);
+    const shown = tuna(honestCues(eventsAt(utc, shoal.centre), daily, utc, bout(utc)));
+    expect(shown).toHaveLength(1);
+    expect(shown[0]!.track).toMatchObject({ kind: 'loiter', centre: { x: -2500, z: -2500 } });
   });
 
   it('never shows a boil where nobody can fish, though the schedule has tuna there', () => {

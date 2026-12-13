@@ -32,7 +32,7 @@ Sign in at http://127.0.0.1:8600/login. Emails land in Mailpit at http://127.0.0
 | Service | Started by | Image | Host URL | Purpose |
 | --- | --- | --- | --- | --- |
 | `db` | `make up` | `mariadb:10.6` | `127.0.0.1:3307` | Dev schema `aos` and PHPUnit schema `aos_test` (created by `mariadb/initdb.d`). Data in the `db_data` volume. |
-| `php` | `make up` | built from `php/Dockerfile` (`php:8.5-apache`) | http://127.0.0.1:8600 | Symfony API, account pages and admin panel. Apache serves `backend/public` and honours `.htaccess`. Healthcheck: `GET /api/health`. |
+| `php` | `make up` | built from `php/Dockerfile` (`php:8.3-apache`) | http://127.0.0.1:8600 | Symfony API, account pages and admin panel. Apache serves `backend/public` and honours `.htaccess`. Healthcheck: `GET /api/health`. |
 | `game` | `make up` | `node:24-bookworm-slim` | http://127.0.0.1:5173 | Vite dev server for `frontend/apps/game`. Proxies `/api` to `php` (env `API_PROXY_TARGET`) so cookies stay same-origin. |
 | `ocean-lab` | `make lab` / `make lab-up` (profile `lab`) | `node:24-bookworm-slim` | http://127.0.0.1:5174 | Vite dev server for `frontend/apps/ocean-lab`. No `depends_on`: it must run with the backend stopped. Healthcheck: Vite answers HTTP; `make lab-wait` also waits for the 3D scene. `make lab-preview` serves the production build on the same port. |
 | `adminer` | `make tools` (profile `tools`) | `adminer:6` | http://127.0.0.1:8601 | Database browser. |
@@ -72,7 +72,7 @@ shared/                  data definitions and PHP/TS parity fixtures
 ## Decisions
 
 - **Apache with mod_php, not nginx and php-fpm.** O2switch routes through `.htaccess`, so local runs should exercise the same rewrite rules.
-- **Version parity with the host.** PHP 8.5 is available in the O2switch PHP selector, and O2switch documents MariaDB 10.6 for Symfony hosting. MariaDB 10.6 community support ended in July 2026. Check the real account with `php -v` over SSH and `SELECT VERSION()`, then update the image tags to match.
+- **Version parity with the host.** The hosting account runs PHP 8.3 for every site ([decision](../docs/decisions.md#2026-12-13--backend-on-symfony-74-lts-and-php-83)), and O2switch documents MariaDB 10.6 for Symfony hosting. After rebuilding the image (`make build`), refresh `backend/vendor` with `make install`. MariaDB 10.6 community support ended in July 2026. Check the real account with `php -v` over SSH and `SELECT VERSION()`, then update the image tags to match.
 - **Containers run in `Europe/Paris`, not UTC.** This mimics the assumed host default. The application must set UTC explicitly, so any code that relies on the server default shows up locally. Set `CONTAINER_TZ=UTC` in `.docker/.env` to compare.
 - **Test schema in the same MariaDB container** instead of a second container. Symfony's test environment appends `_test` to the database name.
 - **No cron container.** `make cron` runs the console command once, the way bounded production cron does. A looping scheduler would be a persistent daemon.

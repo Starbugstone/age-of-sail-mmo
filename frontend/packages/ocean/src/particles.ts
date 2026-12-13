@@ -3,11 +3,11 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import type { FrameContext, Vec3, WakeSource } from '@aos/contracts';
+import { clamp, type FrameContext, type Vec3, type WakeSource, type WaveSampler } from '@aos/contracts';
 
-import { SprayHistory, sprayGLSL } from './spray';
+import { sampleHullWash, SprayHistory, sprayGLSL, sprayStations } from './spray';
 import { spumeGLSL } from './waterShader';
-import { waterline } from './wakeGeometry';
+import { wakeStrength, waterline } from './wakeGeometry';
 import { surfaceEffectGLSL, surfaceUniforms } from './surfaceEffects';
 import { windBudget, type SurfaceWind } from './windVisuals';
 
@@ -67,11 +67,21 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         ? `
     vec3 travel=vec3(wind.x*windSpeed*.42,-21.,wind.y*windSpeed*.42);
     p=vec3(hash(id),hash(id+17.),hash(id+49.))*42.+vec3(airOffset.x,-21.*seconds,airOffset.y);
-    p=eye+mod(p-eye+21.,42.)-21.;
-    vec3 right=normalize(cross(normalize(eye-p),normalize(travel)));
-    p+=right*uv.x*.028+travel*uv.y*.023;
-    float dist=length(p-eye);
-    alpha=.34*smoothstep(2.5,6.,dist)*(1.-smoothstep(16.,21.,dist));`
+    vec3 ray=mod(p-eye+21.,42.)-21.;
+    float dist=length(ray);
+    // The projection's Y row gives the lens scale and W gives forward depth.
+    // Allow for extra magnification off axis (dist/depth), even at deck zoom.
+    float lens=length(vec3(viewProjection[0].y,viewProjection[1].y,viewProjection[2].y));
+    float depth=max(0.,dot(ray,vec3(viewProjection[0].w,viewProjection[1].w,viewProjection[2].w)));
+    float metresPerNdc=depth*depth/max(.001,lens*dist);
+    float rain=smoothstep(.08,.91,amount);
+    float size=.72+.28*hash(id+73.);
+    vec2 halfSize=size*min(mix(vec2(.012,.10),vec2(.020,.32),rain),
+                           mix(vec2(.0017,.015),vec2(.0028,.039),rain)*metresPerNdc);
+    vec3 right=cross(travel,ray);
+    right/=max(.001,length(right));
+    p=eye+ray+right*uv.x*halfSize.x+normalize(travel)*uv.y*halfSize.y;
+    alpha=mix(.13,.29,rain)*size*smoothstep(2.5,6.,dist)*(1.-smoothstep(16.,21.,dist));`
         : kind === 'crest'
           ? `
     // Backtrack each splash to the compression and elevation at release.
@@ -95,68 +105,126 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     float launch=(2.4+2.65*seed)*(.68+.45*amount);
     p.xz+=wind*(.9*age+.19*windSpeed*age*age)+vec2(wind.y,-wind.x)*(hash(id+3.)-.5)*1.95;
     p.y+=.045+age*(launch-4.905*age);
-    vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    mist=step(.38,hash(id+73.));
-    float size=mix(.11,.55+.62*age,mist)*(.62+.68*seed);
-    p+=size*(right*uv.x+vec3(0.,uv.y*.76,0.));
-    sprayUV=vec2(seed,hash(id+28.))+.16*uv;
-    alpha=spill*smoothstep(.0,.11,t)*(1.-smoothstep(.28,1.,t))
+    // Two wisps and two beads per site. Stretch along the projected
+    // flight path, losing the stretch when looking into the wind.
+    mist=step(1.,mod(id,2.));
+    float range=length(eye-p);
+    vec3 viewDir=(eye-p)/max(.001,range);
+    vec3 right=vec3(viewDir.z,0.,-viewDir.x);
+    right=length(right)>.001?normalize(right):vec3(1.,0.,0.);
+    vec3 up=cross(viewDir,right);
+    vec2 drift=wind*(.9+.38*windSpeed*age);
+    vec3 velocity=vec3(drift.x,launch-9.81*age,drift.y);
+    vec2 motion=vec2(dot(right,velocity),dot(up,velocity));
+    float rate=length(motion);
+    vec2 axis=motion/max(1.,rate);
+    float radius=mix(.018+.025*seed,.22+.16*seed+.21*t,mist);
+    vec2 streak=radius*uv+axis*dot(axis,uv)*min(rate,6.)*mix(.006,.078,mist);
+    p+=right*streak.x+up*streak.y;
+    sprayUV=vec2(seed,hash(id+28.))+.31*uv;
+    alpha=spill*smoothstep(2.,6.,range)*smoothstep(.0,.11,t)*(1.-smoothstep(.28,1.,t))
            *(1.-smoothstep(32.,45.,length(local)))*(.58+.35*amount);`
           : `
-    // Groups of drops share a launch phase, then spread into fans. Low sheets
-    // peel away from the stem, fine drops leave the sheet and fly further.
-    float seed=hash(id+5.), group=floor(id*.125);
+    // A ribbon, its thinner fork and airborne beads share a shoulder and
+    // release phase. Stagger lifetimes between jets so they never cycle as one.
+    float group=floor(id*.125), lane=mod(floor(id),8.);
+    float seed=hash(id+5.), jet=hash(group+36.);
     float side=mod(group,2.)<1.?1.:-1.;
     vec2 across=vec2(direction.y,-direction.x)*side;
-    bool aft=mod(floor(id),4.)==1.;
-    bool sheet=mod(floor(id),4.)==0.;
-    float lifetime=sheet?.62:(aft?.68:1.);
-    float t=fract(seconds/lifetime+hash(group+21.)+(sheet?.53:.23)*seed);
+    bool aft=lane==1.;
+    bool wash=washStrength>=0. && (lane==3. || lane==7.);
+    bool sheet=lane==0. || lane==4. || (wash && lane==3.);
+    float lifetime=(wash?.55:(aft?.63:.84))+.15*hash(group+92.);
+    float t=fract(seconds/lifetime+hash(group+21.)+.085*seed);
     float age=t*lifetime;
     vec4 birth=launchAt(age);
-    float impact=birth.z;
+    // A wave can hit a stopped bow. Limit stern churn to the wake strength
+    // at release so a stop doesn't erase drops already in flight.
+    float impact=aft?min(birth.z,smoothstep(.12,5.12,birth.w)):birth.z;
     float speed=min(7.,birth.w);
-    float jet=hash(group+36.);
-    mist=sheet?1.:step(.57,hash(id+81.));
-    float launch=(1.52+3.58*impact)*(.72+.56*seed+.24*jet);
-    float outward=(.8+3.15*impact)*(.76+.58*jet+.32*seed);
+    float entry=hash(group+19.);
+    float launch=(1.68+3.45*impact)*(.71+.34*jet+.28*seed);
+    float outward=(1.5+3.1*impact)*(.84+.34*jet+.28*seed);
+    float astern=speed*(.52+.25*entry)+.6*seed;
+    vec3 foot=emitter;
+    mist=sheet?1.:(lane==5. || (aft && jet>.4)?1.:0.);
     if(aft){
-      p=stern;
-      p.y=birth.y;
-      p.xz+=across*(width*(.23+.18*seed)+.55*outward*age);
-      p.xz+=direction*(width*(.34-.45*hash(id+16.))-age*(.8*speed+1.6*seed));
+      foot=stern;
+      foot.y=birth.y;
+      foot.xz+=across*width*(.23+.18*seed)+direction*width*(.34-.45*hash(id+16.));
       launch*=.5;
+      outward*=.48;
+      astern=.8*speed+1.6*seed;
     }else{
-      p=emitter;
-      p.y=birth.x;
-      p.xz+=across*(width*(.12+.105*seed)+outward*age);
-      p.xz-=direction*(.12+hash(id+16.)*1.35+age*(.92*speed+1.65*seed));
+      // The leading pair of probes follows the raked stem on each side.
+      // Blend to the nominal entry as the hull probes fade out at range.
+      foot.xz+=width*(across*(.105+.182*entry)-direction*(.055+.22*entry));
+      float contact=smoothstep(.04,.3,washStrength);
+      if(contact>0.){
+        // A golden-ratio step per side spreads even the smaller Medium pool.
+        float station=wash?fract(group*.309017+.11*jet)*${sprayStations - 1}.0:${sprayStations - 1}.0-entry;
+        int segment=min(int(station),${sprayStations - 2});
+        int i=segment+(side>0.?0:${sprayStations});
+        vec4 plank=mix(washPoints[i],washPoints[i+1],station-float(segment));
+        if(wash){
+          foot=plank.xyz;
+          impact=washStrength*(.34+.66*plank.w);
+          launch=(1.27+2.95*impact)*(.79+.28*jet+.16*seed);
+          outward=1.05+impact*(1.38+seed);
+          astern=speed*(.48+.18*seed);
+        }else{
+          if(!sheet) contact*=1.-smoothstep(.08,.38,age);
+          foot=mix(foot,plank.xyz,contact);
+          if(sheet) launch*=1.+contact*(plank.w-.38)*.25;
+        }
+      }else if(wash){
+        impact=0.;
+      }
     }
-    p.xz+=wind*(windSpeed*(.035+.09*mist)*age*age);
-    p.y+=.1+age*(launch-4.905*age);
-    vec3 right=normalize(cross(vec3(0.,1.,0.),eye-p));
-    float size=mix(.025+.05*seed,.22+.22*seed+.28*t,mist)*(.69+.53*impact);
-    // Fine droplets stretch along their instantaneous projected velocity.
-    float lateral=dot(across*outward-direction*speed,right.xz);
-    vec2 velocity=vec2(lateral,launch-9.81*age);
-    vec2 axis=velocity/max(.01,length(velocity));
-    vec2 streak=uv+.19*(1.-mist)*dot(axis,uv)*velocity;
+    vec2 drift=wind*windSpeed*(.044+.076*mist);
+    vec2 travel=across*outward-direction*astern;
+    p=foot;
+    if(!sheet && !wash && !aft){
+      // Detached drops keep the launch height, even over a falling trough.
+      p.y=mix(foot.y,birth.x,smoothstep(.0,.18,age));
+    }
+    p.xz+=age*(travel+drift*age);
+    p.y+=.11+age*(launch-4.905*age);
+    vec3 viewDir=normalize(eye-p);
+    vec3 right=normalize(cross(vec3(0.,1.,0.),viewDir));
+    float opacity;
     if(sheet){
-      // A torn sheet joins the incoming face to the outward jet. Let the
-      // tallest drops detach before this connection can span a deep trough.
-      float rise=clamp(p.y-emitter.y+.21,0.,.54+1.55*impact);
-      vec3 foot=emitter;
-      foot.xz+=across*(width*(.13+.095*seed))-direction*(.08+seed);
-      foot.y-=.22;
-      p.y=foot.y+rise;
-      p=mix(foot,p,uv.y*.5+.5)+right*uv.x*(.39+.22*seed);
+      // Short and rooted. A narrow, faster fork overtops the wider veil.
+      float fork=lane==4.?1.:0.;
+      float reach=clamp(p.y-foot.y,.0,.35+1.42*impact);
+      p.y=foot.y+reach*(.91+.19*fork);
+      foot.y-=.18;
+      float span=(wash?.71:(.56-.34*fork))*(.74+.54*seed);
+      p=mix(foot,p,uv.y*.5+.5)+right*uv.x*span*(1.-.25*uv.y);
+      // Vary the lean and stretch across jets. Shorter pores break up the
+      // fine parallel lines while the shoulder still sets the flow direction.
+      vec2 grain=vec2(.23-.11*fork,.12+.065*jet-.03*fork);
+      sprayUV=vec2(seed,hash(id+28.))+grain*uv;
+      sprayUV.x+=(seed-.5)*.084*uv.y;
+      mist=2.;
+      opacity=(wash?.84:.78)*smoothstep(.0,.21,reach)*(1.-smoothstep(.27,.58,age));
     }else{
-      p+=size*(right*streak.x+vec3(0.,streak.y,0.));
+      // Project the ballistic velocity (including drag) onto the camera
+      // plane. Cap exposure length so a fast beam pass leaves no long trails.
+      vec3 up=cross(viewDir,right);
+      vec2 horizontal=travel+2.*drift*age;
+      vec3 velocity=vec3(horizontal.x,launch-9.81*age,horizontal.y);
+      vec2 motion=vec2(dot(right,velocity),dot(up,velocity));
+      float rate=length(motion);
+      vec2 axis=motion/max(.001,rate);
+      float radius=mix(.018+.032*seed,.15+.17*seed+.24*t,mist)*(.78+.36*impact);
+      vec2 streak=radius*uv+axis*dot(axis,uv)*min(.105,.014*rate);
+      p+=right*streak.x+up*streak.y;
+      sprayUV=vec2(seed,hash(id+28.))+.16*uv;
+      opacity=mix(.91,.48,mist);
     }
-    sprayUV=vec2(seed,hash(id+28.))+(sheet?vec2(.13,.25):vec2(.145))*uv;
-    float opacity=sheet?.88:mix(.78,.52,mist);
-    alpha=smoothstep(.0,.06,t)*(1.-smoothstep(.28,1.,t))*opacity
-          *smoothstep(.04,.44,impact)*smoothstep(id/${count}.0-.04,id/${count}.0,density*(.28+.72*impact));`
+    alpha=smoothstep(.0,.065,t)*(1.-smoothstep(.36,1.,t))*opacity
+          *smoothstep(.04,.41,impact)*smoothstep(id/${count}.0-.04,id/${count}.0,density*(wash?1.:.34+.66*impact));`
     }
     ${kind === 'spray' ? '' : `    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);`}
     gl_Position=viewProjection*vec4(p,1.);}`,
@@ -166,10 +234,29 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         varying vec2 uv; varying float alpha; uniform vec3 airLight;
         varying vec2 sprayUV; varying float mist; uniform sampler2D foamMap;
         ${spumeGLSL}
-        void main(){float fade=1.-smoothstep(.05,1.,dot(uv,uv));
-          vec3 spray=texture2D(foamMap,sprayUV,-.45).rgb;
+        void main(){
+          ${
+            kind === 'crest'
+              ? `
+          // The blue channel carries soft eddies. Keep the fine pores
+          // subdued so airborne mist never takes on the surface lace.
+          vec3 spray=texture2D(foamMap,sprayUV,.65).rgb;
+          float veil=.035+.36*smoothstep(.16,.76,.72*spray.b+.28*spray.g);
+          float rim=max(0.,1.-dot(uv,uv));
+          float fade=rim*rim*mix(1.,veil,mist);`
+              : `
+          float fade=1.-smoothstep(.05,1.,dot(uv,uv));
+          vec3 spray=texture2D(foamMap,sprayUV,mist>1.5?.25:-.45).rgb;
           float veil=.085+.78*smoothstep(.25,.89,spray.g+.54*spray.r+.30*spray.b);
-          fade*=mix(1.,veil,mist);
+          if(mist>1.5){
+            // Stretch the foam pores into filaments and let the rim tear
+            // apart first. Keep a translucent connection to the water.
+            float rim=smoothstep(-.6,.93,uv.y);
+            float strands=smoothstep(.19+.37*rim,.91,.54*spray.g+.39*spray.r+.52*spray.b);
+            fade=(1.-smoothstep(.12,1.,abs(uv.x)))*(1.-smoothstep(.32,1.,uv.y));
+            fade*=smoothstep(-1.,-.71,uv.y)*(mix(.19,.012,rim)+.68*strands);
+          }else fade*=mix(1.,veil,mist);`
+          }
           gl_FragColor=vec4(spumeLight(airLight.x,airLight.y,airLight.z),alpha*fade);}`
           : dropletFragment,
     },
@@ -180,7 +267,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         'seconds',
         'eye',
         'emitter',
-        ...(kind === 'spray' ? ['stern', 'launchPhase', 'launches'] : []),
+        ...(kind === 'spray' ? ['stern', 'launchPhase', 'launches', 'washPoints', 'washStrength'] : []),
         'direction',
         'width',
         'amount',
@@ -199,11 +286,22 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
   mat.disableDepthWrite = true;
   mesh.material = mat;
   const history = kind === 'spray' ? new SprayHistory() : undefined;
-  if (history) mat.onBindObservable.add(() => mat.getEffect().setFloatArray4('launches', history.samples));
+  const wash = history && new Float32Array(2 * sprayStations * 4);
+  let washStrength = -1;
+  if (history && wash)
+    mat.onBindObservable.add(() => {
+      const effect = mat.getEffect();
+      effect.setFloatArray4('launches', history.samples);
+      if (washStrength > 0.04) effect.setFloatArray4('washPoints', wash);
+    });
   const emitter = new Vector3(),
     dir = { x: 0, y: 0 };
   return {
     mat,
+    reset() {
+      history?.reset();
+      mesh.setEnabled(false);
+    },
     update(
       ctx: FrameContext,
       budget: number,
@@ -213,6 +311,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
       waterHeight: number,
       light: number,
       sternHeight = 0,
+      waves?: WaveSampler,
     ) {
       const enabled = !ctx.reducedMotion && budget > 0;
       if (enabled && source && history) {
@@ -231,6 +330,14 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         const p = source.position(),
           h = source.headingRad();
         if (history) mat.setFloat('launchPhase', history.phase);
+        washStrength = -1;
+        if (waves && wash) {
+          const eye = ctx.camera.globalPosition;
+          const range = Math.hypot(eye.x - p.x, eye.y, eye.z - p.z);
+          washStrength = wakeStrength(source.speedMs()) * clamp((115 - range) / 45, 0, 1);
+          if (washStrength > 0.04) sampleHullWash(wash, source, waves, ctx.timeSec);
+        }
+        mat.setFloat('washStrength', washStrength);
         dir.x = Math.sin(h);
         dir.y = Math.cos(h);
         emitter.set(

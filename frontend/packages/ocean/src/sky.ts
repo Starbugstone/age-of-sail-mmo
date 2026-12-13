@@ -47,6 +47,11 @@ export function skyAir(airHorizon: readonly number[], elevation: number, day: nu
 
 export const skyGLSL = `${horizonGLSL}
 uniform float cloudDetail;
+// Only azimuth wraps on the atlas. Traverse a strip of the finely resolved
+// lower deck at constant speed so a single row never stretches into a streak.
+float cloudStrip(float phase){
+  return abs(fract(phase)*2.-1.);
+}
 vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   float elevation=clamp(d.y,0.,1.);
   vec2 starUV=uv;
@@ -55,59 +60,52 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   float backlight=pow(solar,9.);
   float coastal=smoothstep(.012,.14,elevation)*(1.-smoothstep(.13,.41,elevation));
   uv.x+=cloudOffset;
-  vec3 baked=texture2D(clouds,uv).rgb;
-  float bank=.72;
-  if(cloudDetail>.5) bank=texture2D(clouds,vec2(uv.x+.31,.085+uv.y*.65)).r;
-  // Keep the large banks registered to the reflection atlas. Break up their
-  // silhouettes with two smaller, azimuth-periodic samples of the same deck.
-  float detail=0.;
-  if(cloudDetail>1.5){
-    vec3 billow=texture2D(clouds,vec2(uv.x*4.+.31,.04+uv.y*3.)).rgb;
-    vec3 tuft=texture2D(clouds,vec2(uv.x*11.+.19,.07+uv.y*8.)).rgb;
-    detail=(.16*(billow.r-.5)+.12*(billow.b-.3))*(1.-smoothstep(.19,.31,uv.y))
-          +.08*(tuft.r-.5)*(1.-smoothstep(.075,.115,uv.y));
-  }
-  // Break the uniform cottony edges with wind-sheared wisps in the upper deck.
-  float gauze=0.;
+  vec2 sculpt=uv;
+  float detail=0.,gauze=0.,bank=.72;
   if(cloudDetail>.5){
-    vec2 streak=vec2(uv.x*6.+.15*bank+uv.y*.37,uv.y*13.+.06*baked.r);
-    float fibres=texture2D(clouds,streak).r;
-    detail+=(fibres-.48)*.14*bank;
-    gauze=smoothstep(.32,.79,fibres)*smoothstep(.15,.55,bank)*smoothstep(.05,.35,elevation);
+    float shear=.015*sin(uv.x*18.849556+uv.y*3.);
+    vec3 billow=texture2D(clouds,vec2(uv.x*3.+.31+uv.y*.18,.08+.22*cloudStrip((uv.y+shear)*5.+.19))).rgb;
+    vec3 wisp=texture2D(clouds,vec2(uv.x*6.+.19-uv.y*.37,.05+.16*cloudStrip((uv.y-shear)*17.+.33))).rgb;
+    vec3 tuft=texture2D(clouds,vec2(uv.x*15.+.12+uv.y*.54,.05+.12*cloudStrip((uv.y+shear)*42.+.61))).rgb;
+    bank=.53+.47*billow.r;
+    gauze=wisp.b*billow.r*smoothstep(.05,.28,elevation);
+    vec2 curl=(billow.gb-vec2(.19,.31))+.44*(wisp.gb-vec2(.22,.35))+.22*(tuft.gb-vec2(.24,.38));
+    detail=.12*(billow.b-.31)+.13*(wisp.b-.35)+.10*(tuft.b-.38);
+    if(cloudDetail>1.5){
+      vec3 lace=texture2D(clouds,vec2(uv.x*29.-uv.y*.61,.045+.11*cloudStrip((uv.y-shear)*86.))).rgb;
+      detail+=.067*(lace.b-.38);
+      curl+=.12*(lace.gb-vec2(.24,.38));
+    }
+    // Displace by a few atlas texels so the opacity and both sun angles
+    // describe the same scalloped edge. Keep the broad reflection in place.
+    sculpt+=curl*vec2(.0018,.0056)*smoothstep(.01,.19,elevation)*(1.-.6*overcast);
   }
+  vec3 baked=texture2D(clouds,sculpt).rgb;
   // Sample the sunward face and the cloud column behind it. The two
   // distances separate small rim lights from broad shadow inside a bank.
   float relief=0.,shaft=0.;
-  float torn=0.;
   if(cloudDetail>.5){
     vec2 tangent=vec2(-d.z,d.x)/max(.02,length(d.xz));
     vec2 sunward=vec2(dot(tangent,sunDir.xz)*.27,sunDir.y-d.y*solar);
     vec2 lightUV=sunward/max(.14,length(sunward));
-    vec2 fineUV=uv*vec2(17.,5.2)+vec2(.048*bank,.049*baked.g);
-    vec3 tracer=texture2D(clouds,vec2(fineUV.x,.43+.34*sin(fineUV.y*2.35))).rgb;
-    torn=(tracer.r-.5)*.153+(tracer.g-.21)*.094;
-    vec2 sculpt=uv+vec2(torn*.005,torn*.024);
     float edge=texture2D(clouds,sculpt+.006*lightUV).r;
     float column=texture2D(clouds,sculpt+.029*lightUV).r;
     relief=.82*(baked.r-edge)+.38*(baked.r-column);
     if(cloudDetail>1.5){
-      // A low, oblique deck of fine vapour travels over the larger billows.
-      vec2 curl=vec2(uv.x*37.+tracer.r*.056,uv.y*11.+bank*.064);
-      torn+=.087*(texture2D(clouds,vec2(curl.x,.4+.32*sin(curl.y*3.14))).r-.52);
       float gap=1.-smoothstep(.23,.85,.67*column+.33*edge);
       shaft=gap*backlight*coastal;
     }
   }
-  detail+=torn*(.48+.52*coastal);
   float density=baked.r+detail*(1.-.55*overcast);
-  float opacity=smoothstep(.46-cover*.55,1.12-cover*.31,density);
+  float edgeContrast=.13*(1.-overcast);
+  float opacity=smoothstep(.46-cover*.55+edgeContrast,1.12-cover*.31-edgeContrast,density);
   float cloud=opacity*mix(.84,1.,cover)*mix(.70+.30*bank,1.,overcast);
   // Thinner upper cloud still transmits the blue zenith during a clear sunset.
   cloud*=1.-.32*dusk*(1.-overcast)*smoothstep(.10,.36,elevation);
   float veil=overcast*.87;
   float moonCos=max(0.,dot(d,moonDir));
   vec3 air=skyAir(airHorizon,elevation);
-  air=mix(air,vec3(.86,.875,.87),.15*gauze*day*(1.-overcast));
+  air=mix(air,mix(vec3(.86,.875,.87),vec3(1.,.72,.51),dusk),.09*gauze*day*(1.-overcast));
   float peach=coastal*dusk*(1.-veil);
   air+=peach*mix(vec3(.067,-.022,.025),vec3(.13,.016,-.075),backlight);
   air+=vec3(.13,.091,.042)*shaft*day*(1.-veil);
@@ -182,9 +180,11 @@ export interface EnvironmentOptions {
 }
 export interface MarineEnvironment extends EnvironmentSystem {
   readonly optics: MarineOptics;
+  readonly dome: ReturnType<typeof CreateSphere>;
   readonly key: DirectionalLight;
   readonly lampLevel: number;
   setHour(hour: number): void;
+  setMeanWeather(weather: Pick<EnvironmentState, 'wind' | 'seaState'>): void;
   setEnvironment(env: EnvironmentState, immediate?: boolean): void;
 }
 export function solarDirection(hour: number, out: Vector3): void {
@@ -298,9 +298,15 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
   illuminate();
   return {
     optics,
+    dome,
     key,
     setHour(hour: number) {
       env.timeOfDayHours = hour;
+    },
+    // Publish a sample of an ongoing climate transition without restarting the waves.
+    setMeanWeather({ wind, seaState }) {
+      env.wind = wind;
+      env.seaState = seaState;
     },
     get lampLevel() {
       return lampBrightness(optics.sun.y, climate.weather.overcast);

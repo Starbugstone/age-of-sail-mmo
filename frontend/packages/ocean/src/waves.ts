@@ -146,6 +146,7 @@ void surface(vec2 p,float depth,out vec3 offset,out vec3 normal,out float compre
 }`;
 
 export class Spectrum implements WaveSampler {
+  resetSerial = 0;
   readonly footprint = new SurfaceFootprint();
   readonly k: number[] = [];
   readonly a: number[] = [];

@@ -13,7 +13,7 @@ async function plot(page: Page, point: typeof torre) {
     position: { x: box.width * (0.5 + point.x / 8400), y: box.height / 2 - (box.width * point.z) / 8400 },
   });
   await page.keyboard.press('m');
-  expect((await labState(page)).ship.waypoint).toBeTruthy();
+  expect((await labState(page)).ship).toMatchObject({ waypoint: point, route: null });
 }
 async function dock(page: Page, name: string) {
   const result = await page.evaluate((target) => {
@@ -39,21 +39,26 @@ test('departure: plotting while docked activates the same voyage as plotting aft
     [125, 43, 90, torre],
     [2123, -1395, 180, velastra],
   ] as const) {
-    for (const before of [true, false]) {
+    async function startAtBerth() {
+      // setPose preserves the course. A previous stop at the anchorage would select it for editing.
+      await lab(page, 'setRoute', null);
       await lab(page, 'setPose', { x, z, headingDeg });
-      await lab(page, 'dock');
+      expect((await lab(page, 'dock')).ok).toBe(true);
+    }
+    for (const before of [true, false]) {
+      await startAtBerth();
       if (before) await plot(page, target);
       await castOff(page);
       if (!before) {
         expect((await lab(page, 'step', 1)).speedKn).toBe(0);
         await plot(page, target);
       }
+      expect((await labState(page)).ship.sails).toBe('reefed');
       const p = await lab(page, 'step', 15);
-      expect(p.sails).toBe('reefed');
+      expect(p.sails).not.toBe('furled');
       expect(p.speedKn).toBeGreaterThan(1);
       expect((await labState(page)).ship.waypoint).toBeTruthy();
-      await lab(page, 'setPose', { x, z, headingDeg });
-      await lab(page, 'dock');
+      await startAtBerth();
       const stops = [target, target === torre ? velastra : torre];
       if (before) await lab(page, 'setRoute', stops);
       await lab(page, 'undock');
@@ -124,7 +129,8 @@ test('resume the current leg, then a paused route at anchor', async ({ page }) =
 test('reload mid-cast freezes elapsed time and permits exactly one haul', async ({ page }) => {
   await openLab(page, { paused: 1, quality: 'low', hour: 10, season: 'summer' });
   await lab(page, 'setHelm', { sails: 'furled' });
-  await lab(page, 'setPose', { x: 1500, z: -2500, headingDeg: 240 });
+  const shoal = (await lab(page, 'region')).places.find((p) => p.id === 'banco-dei-tonni')!;
+  await lab(page, 'setPose', { ...shoal.pos, headingDeg: 240 });
   expect((await lab(page, 'cast')).ok).toBe(true);
   const before = await lab(page, 'step', 32);
   await reload(page);
@@ -141,6 +147,7 @@ test('reload mid-cast freezes elapsed time and permits exactly one haul', async 
 
 test('the guide can be skipped and decorative fittings survive boarding and reload', async ({ page }) => {
   await openLab(page, { paused: 1, quality: 'low', zoom: 0.08, orbit: 90 });
+  const initialLook = (await labState(page)).look;
   await page.getByRole('button', { name: 'Free sail' }).click();
   await lab(page, 'setPose', { x: 125, z: 43, headingDeg: 90 });
   await lab(page, 'dock');
@@ -150,6 +157,11 @@ test('the guide can be skipped and decorative fittings survive boarding and relo
   await lab(page, 'dock');
   await lab(page, 'trade', { side: 'sell', commodityId: 'olive-oil', quantity: 150 });
   await page.getByRole('button', { name: 'Go ashore' }).click();
+  await page.getByRole('button', { name: 'Customise' }).click();
+  await page.getByRole('button', { name: 'Coat · Bordeaux' }).click();
+  await page.getByLabel('Tricorne', { exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Save appearance' }).click();
+  const dressed = { ...initialLook, coat: 'Bordeaux', hat: false };
   await walkToService(page, 'shipyard');
   const buy = async (id: string) =>
     page
@@ -166,15 +178,18 @@ test('the guide can be skipped and decorative fittings survive boarding and relo
   await page.waitForFunction(() => (window as unknown as { __aosLab?: LabHook }).__aosLab?.ready);
   expect((await lab(page, 'hold')).capacityKg).toBe(17000);
   expect((await lab(page, 'wallet')).minor).toBe(3750);
+  expect((await labState(page)).look).toEqual(dressed);
   await expect(page.getByTestId('delivery')).toHaveCount(0);
   expect((await lab(page, 'inspect')).ship.decorativeCannons).toBe(true);
   await boardShip(page);
   await expect(page.getByTestId('hud-docked')).toContainText('Torre Grigia');
+  expect((await labState(page)).look).toEqual(dressed);
   await page.getByRole('button', { name: /^Help/ }).click();
   await Promise.all([page.waitForEvent('domcontentloaded'), page.getByTestId('reset-lab-save').click()]);
   await page.waitForFunction(() => (window as unknown as { __aosLab?: LabHook }).__aosLab?.ready);
   expect((await lab(page, 'hold')).capacityKg).toBe(120000);
   expect((await lab(page, 'wallet')).minor).toBe(30000);
   expect((await lab(page, 'inspect')).ship.decorativeCannons).toBe(false);
+  expect((await labState(page)).look).toEqual(initialLook);
   expect((await labState(page)).saveNotice).toBe('');
 });

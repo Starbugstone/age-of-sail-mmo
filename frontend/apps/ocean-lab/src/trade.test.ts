@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { knotsToMs, type ShipMotionState } from '@aos/contracts';
-import { loadLabTradeData } from '@aos/trade-lab';
+import { freshSave, loadLabTradeData, serializeSave } from '@aos/trade-lab';
 import { dayPhaseAt, loadLabWildlife, wildlifeEvents, type WildlifeWeather } from '@aos/wildlife';
 import { netPose } from '@aos/ships';
 import { createLabTrade, fishingChartPlaces, readNets } from './trade';
@@ -31,6 +31,40 @@ function motion(patch: Partial<ShipMotionState> = {}): ShipMotionState {
 }
 
 describe('lab trading composition', () => {
+  it('uses the equipped hold immediately after a shipyard switch and across reloads', ({ onTestFinished }) => {
+    let saved = serializeSave({ ...freshSave(data), dockedAt: 'velastra', purseMinor: 130_000 });
+    vi.stubGlobal('window', {
+      localStorage: {
+        getItem: () => saved,
+        setItem(_key: string, value: string) {
+          saved = value;
+        },
+      },
+    });
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const open = () =>
+      createLabTrade({
+        motion: () => motion({ pos: { x: 125, z: 43 } }),
+        timeSec: () => 0,
+        calendar: summerDay,
+        feedingBout: () => false,
+      });
+    const trade = open();
+    const sack = { side: 'buy', commodityId: 'grain', quantity: 1 } as const;
+    expect(trade.outfit('lateen-coaster').ok).toBe(true);
+    expect(trade.trade({ ...sack, quantity: 340 }).ok).toBe(true);
+    expect(trade.trade(sack)).toMatchObject({ ok: false, reason: 'The hold has room for 0 sacks.' });
+
+    const restored = open();
+    expect(restored.loadProblem).toBeNull();
+    expect(restored.snapshot().hold).toMatchObject({ capacityKg: 17_000, usedKg: 17_000 });
+    expect(restored.outfit('hero-merchant').ok).toBe(true);
+    expect(restored.trade(sack).ok).toBe(true);
+    expect(restored.snapshot().hold).toMatchObject({ capacityKg: 120_000, usedKg: 17_050 });
+  });
+
   it('times the shoal feeding bout by the shared wildlife schedule (the journey uses t=3540)', () => {
     // Summer daylight, breeze: the first tuna boil on the Banco runs 3524–3732 s.
     expect(tunaAt(3523)).toBe(false);
@@ -66,7 +100,6 @@ describe('lab trading composition', () => {
       {
         motion: () => m,
         timeSec: () => time,
-        capacityKg: 120000,
         calendar: summerDay,
         feedingBout: (centre, radiusM, species, utc) => {
           bouts.push(utc);
@@ -98,7 +131,7 @@ it('draws the trade authority through an early refusal, full haul, cooldown, rec
   let ship = motion(),
     time = 0;
   const trade = createLabTrade(
-    { motion: () => ship, timeSec: () => time, calendar: summerDay, capacityKg: 120000, feedingBout: () => true },
+    { motion: () => ship, timeSec: () => time, calendar: summerDay, feedingBout: () => true },
     data,
   );
   const nets = () => netPose(readNets(trade, ship.pos));

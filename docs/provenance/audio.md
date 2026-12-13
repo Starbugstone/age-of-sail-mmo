@@ -112,6 +112,12 @@ All in `frontend/apps/ocean-lab/public/assets/audio/`. Integrated loudness and d
 | Procedural sailing ambience (wind, sea wash, bow wash, surf, canvas, hull creaks, tuna boil churn) | `frontend/packages/audio/src/seaAudio.ts` | Generated at runtime by this project (Web Audio noise and oscillators) | Original code | Project code (licence not yet chosen) | Plays before the recordings decode and for any layer whose file fails to load. |
 
 
+### Bow wash in a swell
+
+The [mix](../../frontend/packages/audio/src/levels.ts) uses the existing Pfannkuchn recording and the same gain envelope on its procedural substitute. On Medium and High, the [bow sample](../../frontend/packages/ocean/src/ocean.ts) already used for spray also measures the slope ahead and the recent rise at the stem. A rising face adds up to 18% to the speed and distance gain, with a 0.2 s time constant. The lift diminishes as the bow clears the water. A stationary hull has no bow wash.
+
+The extra gain drops out on Low, with reduced motion, while paused or after a reset. Hiding the page also mutes the master bus. No extra sample, sound file, playback voice or network request is needed.
+
 ### Pirate encounters
 
 The [combat mix](../../frontend/packages/audio/src/combat.ts) layers short sections of the existing CC0 recordings. Thunder by richwise and mikala_oidua supplies the low report, with zembacraftworks’ canvas snap at the front. The ram layers laft2k’s creaking wood, craigsmith’s ship groan and deadrobotmusic’s splash. Playback offsets, pitch, levels and envelopes are set in the mix. All layers pass through the effects bus and master mute. This adds no new downloads.

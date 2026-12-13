@@ -20,9 +20,10 @@
     "test": "vitest run",
     "test:wildlife-tools": "node --test ../tools/wildlife/*.test.mjs",
     "test:trade-tools": "node --test ../tools/economy/*.test.mjs",
+    "test:sync-tools": "node ../tools/sailing/trajectory-parity.mjs && node --test ../tools/sync/*.test.mjs ../tools/weather/*.test.mjs ../tools/sync-model/*.test.mjs",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "check": "npm run check:captures && npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:wildlife-tools && npm run test:trade-tools",
+    "check": "npm run check:captures && npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:wildlife-tools && npm run test:trade-tools && npm run test:sync-tools",
     "check:captures": "node ../tools/repo/check-no-captures.mjs"
   },
   "devDependencies": {

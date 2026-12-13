@@ -15,7 +15,7 @@ function countdown(seconds: number): string {
   return `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
 }
 
-export function fishingPresentation({ cast, ground, bout, cooldownSec }: TradeLabSnapshot['fishing']) {
+export function fishingPresentation({ cast, ground, bout, cooldownSec, openGrounds }: TradeLabSnapshot['fishing']) {
   const cue = bout ? 'Birds working · tuna breaking' : '';
   if (cast) {
     return {
@@ -28,13 +28,14 @@ export function fishingPresentation({ cast, ground, bout, cooldownSec }: TradeLa
     };
   }
   if (!ground) return null;
+  const open = openGrounds.includes(ground.id);
   return {
     name: cooldownSec > 0 ? `${ground.name} rests · ${countdown(cooldownSec)}` : ground.name,
     cue,
     action: 'cast' as const,
-    enabled: cooldownSec === 0,
+    enabled: open,
     button: 'Cast nets',
-    status: '',
+    status: !open && !cooldownSec ? 'No catch at this hour' : '',
   };
 }
 

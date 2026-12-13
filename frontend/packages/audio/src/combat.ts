@@ -2,6 +2,19 @@
  * Offset is in the source, duration and delay in playback time. */
 type Layer = readonly [file: string, offset: number, duration: number, rate: number, gain: number, delay: number];
 export const impacts = {
+  muster: [
+    ['boarding.mp3', 0.6, 1.5, 0.94, 0.76, 0],
+    ['creak-3.mp3', 0.15, 1.05, 0.92, 0.74, 0.38],
+  ],
+  release: [
+    ['canvas-5.mp3', 0.235, 0.34, 1.25, 0.95, 0],
+    ['anchor-splash.mp3', 0.15, 1.48, 1.23, 0.66, 0.22],
+  ],
+  rescue: [
+    ['oar-stroke.mp3', 0.18, 0.56, 1.05, 0.67, 0],
+    ['creak-3.mp3', 0.1, 1.2, 1.14, 0.68, 0.32],
+    ['windlass.mp3', 0.24, 1.64, 0.98, 0.57, 0.93],
+  ],
   fire: [
     ['canvas-5.mp3', 0.235, 0.38, 0.78, 1.25, 0],
     ['thunder-4.mp3', 0.29, 1.65, 1.18, 1.1, 0],

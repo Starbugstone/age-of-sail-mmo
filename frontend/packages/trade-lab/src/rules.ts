@@ -5,6 +5,7 @@
  */
 import { knotsToMs, scheduleHash, type DayPhase, type Season, type Vec2 } from '@aos/contracts';
 import type { Encounter } from './encounter';
+import type { ContractLog } from './contracts';
 import { newCaptain, type Captain } from './shipyard';
 import { MAX_MINOR, type Currency, type FishingGround, type TradeLabData } from './data';
 
@@ -22,6 +23,8 @@ export interface FishingCast {
   /** Action id: keys the catch variation, so a retry or second haul cannot settle it twice. */
   readonly id: number;
   readonly groundId: string;
+  /** Accepted circle when the nets went out. A change of fishing day cannot move a cast. */
+  readonly centre: Vec2;
   readonly commodityId: string;
   readonly unitsPerHour: number;
   readonly startSec: number;
@@ -31,6 +34,7 @@ export interface FishingCast {
 
 export interface TradeLabSave {
   readonly version: 1;
+  readonly contracts?: ContractLog;
   readonly captain: Captain;
   readonly voyage?: unknown;
   /** The authority's game clock at the last save, seconds. Continues across reloads. */
@@ -45,6 +49,8 @@ export interface TradeLabSave {
   readonly cast: FishingCast | null;
   readonly encounter: Encounter | null;
   readonly raidedUntil: Readonly<Record<string, number>>;
+  readonly menacedUntil: Readonly<Record<string, number>>;
+  readonly bribedUntil: Readonly<Record<string, number>>;
   readonly patrolPlan: number;
   readonly patrolUntil: number | null;
   readonly nextActionId: number;
@@ -77,6 +83,8 @@ export function freshSave(data: TradeLabData, clockSec = 0): TradeLabSave {
     cast: null,
     encounter: null,
     raidedUntil: {},
+    menacedUntil: {},
+    bribedUntil: {},
     patrolPlan: 0,
     patrolUntil: null,
     nextActionId: 1,
@@ -320,6 +328,12 @@ export function nettedUnits(data: TradeLabData, cast: FishingCast, elapsedSec: n
   return Number(scaled / 360_000_000_000n);
 }
 
+export function runningCatch(ground: FishingGround, calendar: FishingCalendar) {
+  return ground.catches.find(
+    (rule) => rule.seasons.includes(calendar.season) && rule.dayPhases.includes(calendar.dayPhase),
+  );
+}
+
 export function castNets(
   data: TradeLabData,
   save: TradeLabSave,
@@ -339,13 +353,12 @@ export function castNets(
   const until = save.cooldowns[ground.id] ?? -Infinity;
   if (ctx.nowSec < until)
     return refuse(`The fish at ${ground.name} have scattered. Cast again in ${Math.ceil(until - ctx.nowSec)} s.`);
-  const rule = ground.catches.find(
-    (c) => c.seasons.includes(ctx.calendar.season) && c.dayPhases.includes(ctx.calendar.dayPhase),
-  );
+  const rule = runningCatch(ground, ctx.calendar);
   if (!rule) return refuse(`Nothing is running at ${ground.name} at this hour.`);
   const cast: FishingCast = {
     id: save.nextActionId,
     groundId: ground.id,
+    centre: { ...ground.centre },
     commodityId: rule.commodityId,
     unitsPerHour: rule.unitsPerHour,
     startSec: ctx.nowSec,
@@ -364,7 +377,7 @@ export function watchCast(
   if (!cast) return { save, fouled: null };
   const ground = data.ground(cast.groundId);
   let fouled: string | null = null;
-  if (!ground || distance(ship.pos, ground.centre) > ground.radiusM)
+  if (!ground || distance(ship.pos, cast.centre) > ground.radiusM)
     fouled = `Nets fouled and lost their catch: the ship left ${ground?.name ?? 'the ground'}.`;
   else if (!fishingSpeedOk(data, ship))
     fouled = `Nets fouled and lost their catch: the ship made way above ${data.fishing.maxSpeedKn} kn.`;

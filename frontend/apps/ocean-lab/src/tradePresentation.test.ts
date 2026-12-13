@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { knotsToMs } from '@aos/contracts';
+import { knotsToMs, type DayPhase } from '@aos/contracts';
 import { LabTradeAuthority, loadLabTradeData, MAX_MINOR, MAX_TRADE_UNITS } from '@aos/trade-lab';
+import { contractDestinations } from './contractView';
 import {
   comparePortPrices,
   dockPresentation,
@@ -11,7 +12,7 @@ import {
 
 const data = loadLabTradeData();
 
-function fixture() {
+function fixture(dayPhase: DayPhase = 'day') {
   const ship = { pos: { x: 125, z: 43 }, speedMs: 0, anchored: false };
   let clock = 0;
   const authority = new LabTradeAuthority(
@@ -20,7 +21,7 @@ function fixture() {
       reading: () => ship,
       simTimeSec: () => clock,
       capacityKg: () => 120_000,
-      calendar: () => ({ dayPhase: 'day', season: 'summer' }),
+      calendar: () => ({ dayPhase, season: 'summer' }),
       feedingBout: () => true,
     },
     null,
@@ -29,6 +30,23 @@ function fixture() {
 }
 
 describe('trade HUD presentation', () => {
+  it('only recommends grounds which are open and skips resting banks', () => {
+    const { authority, ship, setClock } = fixture('night');
+    const banks = () => contractDestinations('catch', authority.snapshot(), data, ship.pos).map((p) => p.name);
+    ship.pos = data.ground('banco-dei-tonni')!.centre;
+    expect(banks()).toEqual(['Secca dei Franti']);
+    expect(fishingPresentation(authority.snapshot().fishing)).toMatchObject({
+      enabled: false,
+      status: 'No catch at this hour',
+    });
+    ship.pos = data.ground('secca-dei-franti')!.centre;
+    expect(authority.cast().ok).toBe(true);
+    setClock(120);
+    expect(authority.haul().ok).toBe(true);
+    expect(banks()).toEqual([]);
+    setClock(420);
+    expect(banks()).toEqual(['Secca dei Franti']);
+  });
   it('only offers docking when eligible and shows the authority’s refusal when under way', () => {
     const { authority, ship } = fixture();
     ship.speedMs = knotsToMs(1);

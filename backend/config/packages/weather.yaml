@@ -1,0 +1,62 @@
+# Regional weather and daylight (docs/weather-service.md). Production reads MET Norway
+# (when@prod below); dev serves the shared fallback preset (WEATHER_PROVIDER=none) so no
+# machine calls the network unless someone opts in, and tests read a fixture file.
+parameters:
+    env(WEATHER_PROVIDER): none
+    # Wind for movement plans: forecast (the lab's scripted steps) or regional (published weather).
+    env(MOVEMENT_WIND): forecast
+    env(WEATHER_FIXTURE_PATH): '%kernel.project_dir%/tests/Unit/Weather/fixtures/observations.json'
+    # MET Norway Locationforecast 2.0 compact (free, CC BY 4.0 and NLOD 2.0, commercial use allowed).
+    env(WEATHER_MET_NO_URL): 'https://api.met.no/weatherapi/locationforecast/2.0/compact'
+    # MET Norway refuses anonymous clients: app name/version and a contact URL or email. The
+    # project's public demo site identifies us. An empty value makes the provider refuse to run.
+    env(WEATHER_MET_NO_USER_AGENT): 'Maestrale/0.1 https://maestrale.starbugstone.com/'
+    # Open-Meteo's free endpoint is for non-commercial use only.
+    env(WEATHER_OPEN_METEO_URL): 'https://api.open-meteo.com/v1/forecast'
+    # Set only with a paid Open-Meteo plan, in .env.local or the secrets vault, with the customer URL.
+    env(WEATHER_OPEN_METEO_API_KEY): ''
+
+    # Tuning defaults.
+    app.weather.batch_size: 50
+    app.weather.http_timeout_sec: 5
+    app.weather.http_max_duration_sec: 12
+    # The refresh stops starting new batches (and MET Norway requests) after this; unfetched
+    # regions keep their last snapshot.
+    app.weather.refresh_budget_ms: 40000
+    app.weather.refresh_interval_ms: 3600000
+    # The cron runs every 5 minutes; a refresh younger than this is not repeated.
+    app.weather.refresh_skip_younger_than_ms: 3300000
+    # Observations older than this, or further than the lead into the future, are refused.
+    # A lead of half an hour lets MET Norway's hourly steps resolve to the nearest hour.
+    app.weather.max_observation_age_ms: 10800000
+    app.weather.max_observation_lead_ms: 1800000
+    # A region whose last good observation is older than this falls back to the preset.
+    app.weather.last_good_max_age_ms: 86400000
+    # A snapshot read this long after its refresh was due reports stale.
+    app.weather.stale_grace_ms: 3600000
+    app.weather.retention_days: 7
+
+    # MET Norway: requests in flight at once, and the least time between the starts of two
+    # waves (4 per 500 ms is at most 8 requests/s, well under MET's 20/s).
+    app.weather.met_norway.concurrency: 4
+    app.weather.met_norway.wave_interval_ms: 500
+    # A point is asked again only after its Expires header and at least min_refetch_ms plus a
+    # fixed per-point share of refetch_spread_ms (so 3 to 6 hours), which spreads the 115
+    # requests over the hourly refreshes instead of repeating them in one burst.
+    app.weather.met_norway.min_refetch_ms: 10800000
+    app.weather.met_norway.refetch_spread_ms: 10800000
+
+doctrine:
+    orm:
+        mappings:
+            Weather:
+                dir: '%kernel.project_dir%/src/Weather/Entity'
+                prefix: 'App\Weather\Entity'
+
+when@prod:
+    parameters:
+        env(WEATHER_PROVIDER): met-norway
+
+when@test:
+    parameters:
+        env(WEATHER_PROVIDER): fixture

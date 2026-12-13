@@ -15,6 +15,8 @@ final class RateLimits
         #[Target('registration.limiter')] private readonly RateLimiterFactoryInterface $registration,
         #[Target('account_email.limiter')] private readonly RateLimiterFactoryInterface $accountEmail,
         #[Target('presence_sync.limiter')] private readonly RateLimiterFactoryInterface $presenceSync,
+        #[Target('movement_intent.limiter')] private readonly RateLimiterFactoryInterface $movementIntent,
+        #[Target('movement_sync.limiter')] private readonly RateLimiterFactoryInterface $movementSync,
     ) {
     }
 
@@ -33,6 +35,17 @@ final class RateLimits
     public function presenceSync(int $userId): void
     {
         self::consume($this->presenceSync, 'user:'.$userId);
+    }
+
+    public function movementIntent(int $userId): void
+    {
+        self::consume($this->movementIntent, 'user:'.$userId);
+    }
+
+    /** Sync, join and leave. */
+    public function movementSync(int $userId): void
+    {
+        self::consume($this->movementSync, 'user:'.$userId);
     }
 
     private static function consume(RateLimiterFactoryInterface $factory, string $key): void

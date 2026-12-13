@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Admin\MovementWorldView;
 use App\Presence\PresenceService;
 use App\Presence\PresenceStore;
 use App\World\WorldMap;
@@ -16,14 +17,17 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Live world view. The page polls players.json every few seconds (one request in flight,
- * paused while the tab is hidden); there is no push channel on shared hosting.
+ * Live world view. The page polls players.json (client-reported presence) and ships.json
+ * (server-approved movement plans) every few seconds, one request in flight, paused while the
+ * tab is hidden; there is no push channel on shared hosting. The page evaluates each plan
+ * locally at its estimate of server time.
  */
 #[IsGranted('ROLE_ADMIN')]
 #[Route('/admin/world')]
 final class WorldController extends AbstractController
 {
     public const MAX_PLAYERS = 500;
+    public const MAX_SHIPS = 500;
 
     #[Route('', name: 'admin_world', methods: ['GET'])]
     public function page(): Response
@@ -52,6 +56,22 @@ final class WorldController extends AbstractController
             'serverTimeMs' => $now,
             'truncated' => \count($players) > self::MAX_PLAYERS,
             'players' => \array_slice($players, 0, self::MAX_PLAYERS),
+        ]);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /** Ships with a live movement lease and the plan every browser evaluates for them. */
+    #[Route('/ships.json', name: 'admin_world_ships', methods: ['GET'])]
+    public function ships(MovementWorldView $movement, WorldMap $world, ClockInterface $clock): JsonResponse
+    {
+        $now = PresenceService::ms($clock->now());
+        $ships = $movement->live(['sea:'.$world->region()['id']], $now, self::MAX_SHIPS + 1);
+        $response = new JsonResponse([
+            'serverTimeMs' => $now,
+            'truncated' => \count($ships) > self::MAX_SHIPS,
+            'ships' => \array_slice($ships, 0, self::MAX_SHIPS),
         ]);
         $response->headers->set('Cache-Control', 'no-store');
 

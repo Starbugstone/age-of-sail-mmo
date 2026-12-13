@@ -1,6 +1,16 @@
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Scene } from '@babylonjs/core/scene';
+import { createNetView } from './netView';
+import brig from './specs/hero-merchant.json';
+import coaster from './specs/lateen-coaster.json';
+import trader from './specs/three-mast-trader.json';
 import { describe, expect, it } from 'vitest';
 import type { WaveSampler } from '@aos/contracts';
-import { catchFishCount, fishBreach, netDepth, netPose, placeCork } from './nets';
+import { NET_FLOATS, bagRadius, catchFishCount, fishBreach, netDepth, netPose, placeCork } from './nets';
 
 describe('a floating cork line', () => {
   it('samples the rotated world footprint and stays on the sea throughout payout and soaking', () => {
@@ -19,8 +29,19 @@ describe('a floating cork line', () => {
             fullInSec: Math.max(0, 120 - time),
             bout: false,
           });
-          for (let i = 0; i < 32; i++) {
-            placeCork(p, i / 32, pose, 8, side, { x: side * 3.92, y: 3.71, z: 3 }, ship, heading, waves, time);
+          for (let i = 0; i < NET_FLOATS; i++) {
+            placeCork(
+              p,
+              i / (NET_FLOATS - 1),
+              pose,
+              8,
+              side,
+              { x: side * 3.92, y: 3.71, z: 3 },
+              ship,
+              heading,
+              waves,
+              time,
+            );
             expect(p.y - height(p.x, p.z, time)).toBeCloseTo(0.075, 9);
             expect(Math.hypot(p.x - ship.x, p.z - ship.z)).toBeLessThan(32);
             expect(side * ((p.x - ship.x) * Math.cos(heading) - (p.z - ship.z) * Math.sin(heading))).toBeGreaterThan(
@@ -57,10 +78,76 @@ it('lifts the weighted pocket above the rail before swinging the catch inboard',
   for (const units of [0, 8, 24, 90]) {
     const pose = netPose({ kind: 'haul', id: 1, elapsedSec: 7, soakSec: 120, units, bout: true, cooling: true });
     const p = { x: 0, y: 0, z: 0, waterY: 0 };
-    for (let i = 0; i < 32; i++) {
-      placeCork(p, i / 32, pose, 8, 1, rail, { x: 0, z: 0 }, 0, waves, 7);
+    for (let i = 0; i < NET_FLOATS; i++) {
+      placeCork(p, i / (NET_FLOATS - 1), pose, 8, 1, rail, { x: 0, z: 0 }, 0, waves, 7);
       expect(p.y - netDepth(pose)).toBeCloseTo(rail.y);
       expect(p.x).toBeGreaterThan(rail.x);
     }
   }
 });
+
+it.each([
+  { spec: brig, across: 18.62, along: 29.57, line: 69.39 },
+  { spec: trader, across: 16.53, along: 26.25, line: 61.59 },
+  { spec: coaster, across: 10.94, along: 17.37, line: 40.77 },
+])(
+  '$spec.id pays out the same seine at every quality and gathers it clear of the rail',
+  ({ spec, across, along, line }) => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    const root = new TransformNode(spec.id, scene);
+    const flat = { sample: () => ({ height: 0, normal: { x: 0, y: 1, z: 0 } }) };
+    const net = createNetView({ spec, root }, flat, spec.crewStations);
+    const camera = new FreeCamera('view', new Vector3(20, 7, 0), scene);
+    const ctx = { camera, dtSec: 1 / 60, timeSec: 30, focus: root.position, reducedMotion: true, lampLevel: 1 };
+    const soak = { kind: 'out', id: 1, elapsedSec: 30, readyInSec: 30, fullInSec: 90, bout: true } as const;
+    const haul = { kind: 'haul', id: 1, elapsedSec: 7, soakSec: 90, units: 24, bout: true, cooling: true } as const;
+    try {
+      expect(netDepth(netPose(soak))).toBeCloseTo(4.6);
+      for (const quality of ['low', 'medium', 'high'] as const) {
+        net.update(ctx, quality, 0, soak);
+        const { floats, fishCount, side } = net.inspect();
+        expect(fishCount).toBe(0);
+        expect(floats).toHaveLength(NET_FLOATS);
+        expect(floats.every((p) => p.x * side > spec.beamM / 2)).toBe(true);
+        const span = (axis: 'x' | 'z') => {
+          const values = floats.map((p) => p[axis]);
+          return Math.max(...values) - Math.min(...values);
+        };
+        expect(span('x')).toBeCloseTo(across, 2);
+        expect(span('z')).toBeCloseTo(along, 2);
+        const length = floats
+          .slice(1)
+          .reduce((sum, p, i) => sum + Math.hypot(p.x - floats[i]!.x, p.z - floats[i]!.z), 0);
+        expect(length).toBeCloseTo(line, 2);
+        expect(floats.at(-1)!.z - floats[0]!.z).toBeGreaterThan(spec.beamM * 0.9);
+        net.update(ctx, quality, 0, haul);
+        const lifted = net.inspect();
+        expect(lifted.fishCount).toBe(catchFishCount(24));
+        expect(lifted.floats[0]!.z).toBeCloseTo(lifted.floats.at(-1)!.z);
+        expect(scene.meshes.filter((mesh) => mesh.isEnabled())).toHaveLength(3);
+      }
+      // Read the uploaded panel corners, excluding the lines and spray sharing this batch.
+      const web = scene.getMeshByName('net knotted hemp');
+      if (!(web instanceof Mesh)) throw Error('Missing web');
+      const panels = web.thinInstanceGetWorldMatrices().filter((m) => m.m[15]! > 0);
+      const points = panels.flatMap((m) => [0, 4, 8, 12].map((offset) => Vector3.FromArray(m.m, offset)));
+      const ys = points.map((p) => p.y);
+      const depth = netDepth(netPose(haul));
+      expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(depth, 4);
+      const side = net.inspect().side;
+      expect(points.every((p) => side * p.x > spec.beamM / 2)).toBe(true);
+      const belly = bagRadius(netPose(haul), 0.71);
+      expect(belly).toBeGreaterThan(2 * bagRadius(netPose(haul), 0));
+      expect(Math.max(...points.map((p) => p.z)) - Math.min(...points.map((p) => p.z))).toBeGreaterThan(1.9 * belly);
+      net.update(ctx, 'low', 0, { ...haul, units: 0 });
+      expect(net.inspect().fishCount).toBe(0);
+      net.update(ctx, 'low', 0, { kind: 'cooldown' });
+      expect(scene.meshes.every((mesh) => !mesh.isEnabled())).toBe(true);
+    } finally {
+      net.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  },
+);

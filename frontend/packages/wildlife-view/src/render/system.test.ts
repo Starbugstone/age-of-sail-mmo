@@ -920,6 +920,47 @@ describe('tuna boil, drawn', () => {
   };
   const tunaMeshes = (scene: Scene) => scene.meshes.filter((m) => m.name.startsWith('wildlife bluefin-tuna'));
 
+  it('keeps High within budget and obscures resident tuna under the feeding froth', () => {
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, {
+      world,
+      sampler: sea,
+      quality: 'high',
+      ship,
+      environment,
+      fixture: false,
+      grounds: [{ id: 'banco', speciesId: 'bluefin-tuna', form: 'pelagic', centre: ship().pos, radiusM: 300 }],
+    });
+    const mesh = scene.meshes.find((m) => m.name === 'wildlife ground fish')!;
+    const budget = WILDLIFE_BUDGETS.high;
+    view.setEvents([bout], conditions, 100);
+    let underFoam = 0,
+      clearWater = 0;
+    for (let t = 100; t < 130; t += 1) {
+      view.update(frame(t));
+      const seen = view.inspect();
+      expect(seen.animals).toBeLessThanOrEqual(budget.animals);
+      expect(seen.drawCalls).toBeLessThanOrEqual(budget.drawCalls);
+      expect(seen.samplesUsed).toBeLessThanOrEqual(budget.waveSamples);
+      const boil = seen.boils[0]!;
+      const places = mesh.getVerticesData('place')!;
+      const vertices = mesh.getVerticesData('position')!;
+      const fish = seen.groundFish[0]!.fish;
+      expect(mesh.subMeshes[0]!.indexCount).toBe(6 * fish);
+      for (let i = 0; i < fish; i++) {
+        const distance = Math.hypot(places[16 * i]! - boil.x, places[16 * i + 2]! - boil.z);
+        const opacity = vertices[12 * i + 2]!;
+        if (distance < 0.45 * boil.radiusM) {
+          expect(opacity).toBeLessThan(0.15);
+          underFoam++;
+        } else if (distance > 1.25 * boil.radiusM && opacity > 0.95) clearWater++;
+      }
+    }
+    expect(underFoam).toBeGreaterThan(0);
+    expect(clearWater).toBeGreaterThan(0);
+    view.dispose();
+  });
+
   it.each(PRESETS)(
     'draws the %s boil inside the caps, hands its churned water to the ocean, and takes it all away after the bout',
     (quality) => {
@@ -1128,9 +1169,9 @@ describe('fish on the fishing grounds', () => {
       // The stage's camera is on the shoal ground and 2 km from the reef.
       expect(seen.groundFish.map((g) => g.groundId)).toEqual(['banco']);
       const [ground] = seen.groundFish;
-      expect(ground).toMatchObject({ speciesId: 'bluefin-tuna', form: 'pelagic', ripples: 0 });
-      expect(ground!.fish).toBeGreaterThan(0);
-      expect(ground!.fish).toBeLessThanOrEqual(GROUND_FISH[quality].pods * GROUND_FISH[quality].perPod);
+      expect(ground).toMatchObject({ speciesId: 'bluefin-tuna', form: 'pelagic' });
+      expect(ground!.fish).toBeGreaterThan(GROUND_FISH[quality].perSchool * 2);
+      expect(ground!.fish).toBeLessThanOrEqual(GROUND_FISH[quality].schools * GROUND_FISH[quality].perSchool);
       expect(ground!.visibility).toBeGreaterThan(0);
       expect(ground!.nearestM).toBeLessThanOrEqual(GROUND_FISH_RANGE_M + 30);
       // The fish and their one draw are counted with the rest, inside the caps.
@@ -1158,25 +1199,23 @@ describe('fish on the fishing grounds', () => {
       fixture: false,
       grounds: [shoal],
     });
-    const material = layerMesh(scene).material as unknown as {
-      setArray4(name: string, value: Float32Array): unknown;
-    };
-    const places: Float32Array[] = [];
-    const set = vi.spyOn(material, 'setArray4').mockImplementation(function (this: unknown, name, value) {
-      if (name === 'place') places.push(value.slice());
-      return this;
-    });
+    const mesh = layerMesh(scene);
     for (let t = 0; t < 400; t += 3.7) {
-      places.length = 0;
       view.update(frame(t));
-      const quads = layerMesh(scene).subMeshes[0]!.indexCount / 6;
-      expect(quads).toBeGreaterThan(0);
-      for (let i = 0; i < quads; i++)
-        expect(Math.hypot(places[0]![4 * i]! - shoal.centre.x, places[0]![4 * i + 2]! - shoal.centre.z)).toBeLessThan(
-          shoal.radiusM,
-        );
+      const places = mesh.getVerticesData('place')!;
+      const quads = mesh.subMeshes[0]!.indexCount / 6;
+      expect(quads).toBe(view.inspect().groundFish[0]!.fish);
+      for (let i = 0; i < quads; i++) {
+        const x = places[16 * i]!,
+          z = places[16 * i + 2]!;
+        expect(Math.hypot(x - shoal.centre.x, z - shoal.centre.z)).toBeLessThan(shoal.radiusM);
+        const dx = x - ship().pos.x,
+          dz = z - ship().pos.z;
+        const sin = Math.sin(ship().headingRad),
+          cos = Math.cos(ship().headingRad);
+        expect(Math.hypot((dx * cos - dz * sin) / 7, (dx * sin + dz * cos) / 17)).toBeGreaterThanOrEqual(1);
+      }
     }
-    set.mockRestore();
     view.dispose();
   });
 
@@ -1202,8 +1241,10 @@ describe('fish on the fishing grounds', () => {
       view.update(frame(t));
       const seen = view.inspect();
       expect(seen.groundFish).toHaveLength(1);
-      expect(seen.groundFish[0]).toMatchObject({ groundId: 'secca', speciesId: 'reef-fish', form: 'school', fish: 0 });
+      expect(seen.groundFish[0]).toMatchObject({ groundId: 'secca', speciesId: 'reef-fish', form: 'school' });
       expect(seen.groundFish[0]!.schools).toBe(GROUND_FISH.medium.schools);
+      expect(seen.groundFish[0]!.fish).toBeGreaterThan(80);
+      expect(seen.animals).toBeLessThanOrEqual(WILDLIFE_BUDGETS.medium.animals);
       expect(seen.drawCalls).toBe(before + 1);
       glints += seen.groundFish[0]!.glints;
       ripples += seen.groundFish[0]!.ripples;
@@ -1211,11 +1252,11 @@ describe('fish on the fishing grounds', () => {
     expect(glints).toBeGreaterThan(0);
     expect(ripples).toBeGreaterThan(0);
 
-    // Reduced motion: the schools and steady glints stay; nothing touches the surface.
+    // Reduced motion: the schools stay, with no flashes at the surface.
     for (let t = 60; t < 90; t += 0.25) {
       view.update(frame(t, true));
       expect(view.inspect().groundFish[0]).toMatchObject({ schools: GROUND_FISH.medium.schools, ripples: 0 });
-      expect(view.inspect().groundFish[0]!.glints).toBe(GROUND_FISH.medium.schools * 3);
+      expect(view.inspect().groundFish[0]!.glints).toBe(0);
     }
     view.dispose();
   });

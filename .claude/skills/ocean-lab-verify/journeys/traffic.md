@@ -2,7 +2,7 @@
 
 **Run:** `$S/run.sh journeys -g 'traffic'` (this journey, `reduced motion: NPC traffic sails…`, and `traffic contact` and
 `traffic uses` in `journeys.spec.ts`, see [hull contact](hull-contact.md)).
-**Relies on:** `TrafficFleet` (`apps/ocean-lab/src/traffic.ts`): seeded routes (seed 1805) of 4
+**Relies on:** `TrafficFleet` (`apps/ocean-lab/src/traffic.ts`): seeded routes (`trade.schedule.merchantSeed` from the UTC regional day, 1805 only as fallback: add `events=fixture` for repeatable routes) of 4
 legs around the spawn, every leg in water deeper than 12 m; 4 vessels (2 traders, 2 lateen
 coasters) at every preset; drawn only within 6 km of the camera focus; the same sailing model,
 autopilot and fixed step as the player (`traffic.step` runs inside the lab's simulation step, so
