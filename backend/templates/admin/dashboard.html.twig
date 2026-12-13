@@ -1,0 +1,92 @@
+{% extends 'admin/base.html.twig' %}
+{% block page_title %}Overview{% endblock %}
+{% macro bars(series, key, max, label) %}
+    {% set w = 640 %}{% set h = 180 %}{% set pad = 24 %}{% set n = series|length %}
+    {% set slot = (w / n) %}{% set bw = max(4, slot - 6) %}
+    <svg viewBox="0 0 {{ w }} {{ h + pad + 20 }}" role="img" aria-label="{{ label }}, last {{ n }} days. Values in the table below.">
+        <line class="axis" x1="0" x2="{{ w }}" y1="{{ h + pad }}" y2="{{ h + pad }}"></line>
+        {% for d in series %}
+            {% set v = attribute(d, key) %}
+            {% set bh = v > 0 ? max(2, v / max * h) : 0 %}
+            {% set x = loop.index0 * slot + 3 %}
+            <g>
+                <rect class="bar-hit" x="{{ x - 3 }}" y="{{ pad }}" width="{{ slot }}" height="{{ h }}" tabindex="0"><title>{{ d.date }}: {{ v }}</title></rect>
+                {% if bh > 0 %}<rect class="bar" x="{{ x }}" y="{{ h + pad - bh }}" width="{{ bw }}" height="{{ bh }}" rx="2"></rect>{% endif %}
+                {% if v > 0 and (loop.last or v == max) %}<text class="value" x="{{ x + bw / 2 }}" y="{{ h + pad - bh - 6 }}" text-anchor="middle">{{ v }}</text>{% endif %}
+                {% if loop.first or loop.last or loop.index0 == (n / 2)|round(0, 'floor') %}
+                    <text x="{{ x + bw / 2 }}" y="{{ h + pad + 18 }}" text-anchor="{{ loop.first ? 'start' : (loop.last ? 'end' : 'middle') }}">{{ d.date|date('j M', 'UTC') }}</text>
+                {% endif %}
+            </g>
+        {% endfor %}
+    </svg>
+{% endmacro %}
+{% block content %}
+<h1>Overview</h1>
+<p class="muted">Times are UTC. Counts of sign-ins come from the audit log, which keeps 90 days.</p>
+
+<h2>Now</h2>
+<div class="tiles">
+    <div class="tile hero"><div class="label">Players online</div><div class="value">{{ stats.online }}</div>
+        <div class="detail">{{ stats.atSea }} at sea · {{ stats.inPort }} in port</div></div>
+    <div class="tile"><div class="label">Peak online, 24 h</div><div class="value">{{ stats.peakOnline24h }}</div>
+        <div class="detail">from cron samples and now</div></div>
+    <div class="tile"><div class="label">Active players, 24 h</div><div class="value">{{ stats.activeUsers24h }}</div>
+        <div class="detail">{{ stats.activeUsers7d }} in 7 days</div></div>
+    <div class="tile"><div class="label">Sign-ins, 24 h</div><div class="value">{{ stats.logins24h }}</div>
+        <div class="detail">{{ stats.failedLogins24h }} failed or throttled</div></div>
+    <div class="tile"><div class="label">Rejected position jumps, 24 h</div><div class="value">{{ stats.rejectedReports24h }}</div>
+        <div class="detail"><a href="{{ path('admin_logs', {group: 'presence'}) }}">See the log</a></div></div>
+</div>
+
+<h2>Accounts</h2>
+<div class="tiles">
+    <div class="tile"><div class="label">Accounts</div><div class="value">{{ stats.accounts }}</div>
+        <div class="detail">{{ stats.verified }} confirmed</div></div>
+    <div class="tile"><div class="label">New, 24 h</div><div class="value">{{ stats.newAccounts24h }}</div>
+        <div class="detail">{{ stats.newAccounts7d }} in 7 days · {{ stats.newAccounts30d }} in 30</div></div>
+    <div class="tile"><div class="label">Suspended</div><div class="value">{{ stats.suspended }}</div>
+        <div class="detail"><a href="{{ path('admin_users', {filter: 'suspended'}) }}">List</a></div></div>
+    <div class="tile"><div class="label">Administrators</div><div class="value">{{ stats.admins }}</div>
+        <div class="detail"><a href="{{ path('admin_users', {filter: 'admin'}) }}">List</a></div></div>
+</div>
+
+<h2>Last {{ activity|length }} days</h2>
+<div class="charts">
+    <figure class="chart">
+        <figcaption><strong>Players who signed in</strong> <span class="muted">per day</span></figcaption>
+        {{ _self.bars(activity, 'players', activity_max, 'Players who signed in per day') }}
+    </figure>
+    <figure class="chart">
+        <figcaption><strong>New accounts</strong> <span class="muted">per day</span></figcaption>
+        {{ _self.bars(activity, 'signups', activity_max, 'New accounts per day') }}
+    </figure>
+</div>
+<details class="table-view">
+    <summary>Show the daily figures as a table</summary>
+    <div class="table-wrap"><table>
+        <thead><tr><th scope="col">Day (UTC)</th><th scope="col" class="num">Players signed in</th><th scope="col" class="num">New accounts</th><th scope="col" class="num">Failed sign-ins</th></tr></thead>
+        <tbody>
+        {% for d in activity|reverse %}
+            <tr><td>{{ d.date }}</td><td class="num">{{ d.players }}</td><td class="num">{{ d.signups }}</td><td class="num">{{ d.failed }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+</details>
+
+<h2>Players online, last 24 hours</h2>
+{% if samples|length < 2 %}
+    <p class="muted">No samples yet. The cron command (<code>bin/console app:cron:run</code>) records one each time it runs.</p>
+{% else %}
+    {% set w = 640 %}{% set h = 120 %}{% set maxo = max(1, max(samples|map(s => s.online))) %}
+    {% set step = w / (samples|length - 1) %}
+    <figure class="chart">
+        <svg viewBox="0 0 {{ w }} {{ h + 24 }}" role="img" aria-label="Players online over the last 24 hours, peak {{ maxo }}.">
+            <line class="axis" x1="0" x2="{{ w }}" y1="{{ h }}" y2="{{ h }}"></line>
+            <polyline class="line" points="{% for s in samples %}{{ (loop.index0 * step)|round(1) }},{{ (h - s.online / maxo * (h - 8))|round(1) }} {% endfor %}"></polyline>
+            <text x="0" y="{{ h + 20 }}">{{ samples|first.at|date('H:i', 'UTC') }}</text>
+            <text x="{{ w }}" y="{{ h + 20 }}" text-anchor="end">{{ samples|last.at|date('H:i', 'UTC') }}</text>
+        </svg>
+        <figcaption class="muted">Peak {{ maxo }} · {{ samples|length }} samples</figcaption>
+    </figure>
+{% endif %}
+{% endblock %}

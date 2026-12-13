@@ -1,0 +1,6 @@
+{% extends 'email/layout.html.twig' %}
+{% block content %}
+<p>Confirm your email address to finish creating your account. The link works for 48 hours.</p>
+<p><a href="{{ link }}" style="color: #1f4e79;">Confirm my email address</a></p>
+<p style="font-size: 13px; word-break: break-all;">{{ link }}</p>
+{% endblock %}

@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Audit;
+
+/** Event names in the audit log. The prefix before the dot groups them in the admin filter. */
+final class AuditType
+{
+    public const LOGIN_SUCCESS = 'auth.login';
+    public const LOGIN_FAILURE = 'auth.login_failed';
+    public const LOGIN_THROTTLED = 'auth.login_throttled';
+    public const LOGOUT = 'auth.logout';
+    public const REGISTERED = 'account.registered';
+    public const REGISTER_EXISTING_EMAIL = 'account.register_existing_email';
+    public const EMAIL_VERIFIED = 'account.email_verified';
+    public const VERIFICATION_SENT = 'account.verification_sent';
+    public const PASSWORD_RESET_REQUESTED = 'account.password_reset_requested';
+    public const PASSWORD_RESET = 'account.password_reset';
+    public const ADMIN_SUSPEND = 'admin.suspend';
+    public const ADMIN_UNSUSPEND = 'admin.unsuspend';
+    public const ADMIN_GRANT = 'admin.grant_admin';
+    public const ADMIN_REVOKE = 'admin.revoke_admin';
+    public const ADMIN_FORCE_LOGOUT = 'admin.force_logout';
+    public const ADMIN_VERIFY_EMAIL = 'admin.verify_email';
+    public const ADMIN_SEND_RESET = 'admin.send_password_reset';
+    public const ADMIN_DELETE = 'admin.delete_account';
+    public const CLI_CREATE_USER = 'cli.create_user';
+    public const CLI_SET_ADMIN = 'cli.set_admin';
+    public const PRESENCE_REJECTED = 'presence.rejected_jump';
+
+    /** Prefixes offered in the admin log filter. */
+    public const GROUPS = ['auth', 'account', 'admin', 'cli', 'presence'];
+
+    private function __construct()
+    {
+    }
+}

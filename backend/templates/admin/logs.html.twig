@@ -1,0 +1,22 @@
+{% extends 'admin/base.html.twig' %}
+{% block page_title %}Logs{% endblock %}
+{% block content %}
+<h1>Logs</h1>
+<p class="muted">Sign-ins, account changes, administrator actions and rejected position reports. Kept for 90 days.</p>
+<form method="get" action="{{ path('admin_logs') }}" class="filters">
+    <label>Category
+        <select name="group">
+            <option value="">All</option>
+            {% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ {auth: 'Sign-in and sign-out', account: 'Account', admin: 'Administrator actions', cli: 'Console commands', presence: 'Position reports'}[g] }}</option>{% endfor %}
+        </select>
+    </label>
+    {% if filter_user %}<input type="hidden" name="user" value="{{ filter_user.id }}">
+        <p>Player: <strong>{{ filter_user.displayName }}</strong> · <a href="{{ path('admin_logs', {group: group}) }}">all players</a></p>{% endif %}
+    <button type="submit">Filter</button>
+</form>
+{% include 'admin/_events.html.twig' %}
+<p class="pager">
+    {% if paged %}<a href="{{ path('admin_logs', {group: group, user: filter_user ? filter_user.id : null}) }}">Newest</a>{% endif %}
+    {% if next_before %}<a href="{{ path('admin_logs', {group: group, user: filter_user ? filter_user.id : null, before: next_before}) }}">Older events</a>{% endif %}
+</p>
+{% endblock %}

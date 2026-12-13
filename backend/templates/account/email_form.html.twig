@@ -1,0 +1,13 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<form method="post" action="{{ path(action) }}" class="stack">
+    <label>Email
+        <input type="email" name="email" autocomplete="email" required maxlength="180" autofocus>
+    </label>
+    <input type="hidden" name="_token" value="{{ csrf_token(csrf) }}">
+    <button type="submit">{{ button }}</button>
+</form>
+<p class="links"><a href="{{ path('app_login') }}">Back to sign in</a></p>
+{% endblock %}

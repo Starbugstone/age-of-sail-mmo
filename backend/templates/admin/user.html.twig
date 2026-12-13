@@ -1,0 +1,81 @@
+{% extends 'admin/base.html.twig' %}
+{% block page_title %}{{ user.displayName }}{% endblock %}
+{% block content %}
+{% set self = app.user.id == user.id %}
+{% set token = csrf_token('admin-user-' ~ user.id) %}
+<p><a href="{{ path('admin_users') }}">← Players</a></p>
+<h1>Captain {{ user.displayName }} {% include 'admin/_status.html.twig' %}</h1>
+<div class="detail-grid">
+    <section class="panel" aria-labelledby="facts-h">
+        <h2 id="facts-h">Account</h2>
+        <dl class="facts">
+            <dt>Email</dt><dd>{{ user.email }}</dd>
+            <dt>Account id</dt><dd class="num">{{ user.id }}</dd>
+            <dt>Joined</dt><dd>{{ user.createdAt|date('Y-m-d H:i', 'UTC') }} UTC</dd>
+            <dt>Email confirmed</dt><dd>{{ user.emailVerifiedAt ? user.emailVerifiedAt|date('Y-m-d H:i', 'UTC') ~ ' UTC' : 'No' }}</dd>
+            <dt>Last sign-in</dt><dd>{{ user.lastLoginAt ? user.lastLoginAt|date('Y-m-d H:i', 'UTC') ~ ' UTC' : 'Never' }}</dd>
+            {% if user.suspended %}<dt>Suspended</dt><dd>{{ user.suspendedAt|date('Y-m-d H:i', 'UTC') }} UTC: {{ user.suspensionReason }}</dd>{% endif %}
+        </dl>
+    </section>
+    <section class="panel" aria-labelledby="presence-h">
+        <h2 id="presence-h">Presence</h2>
+        {% if presence %}
+            <dl class="facts">
+                <dt>Status</dt><dd><span class="badge good">Online</span></dd>
+                <dt>Scene</dt><dd><code>{{ presence.scene_id }}</code></dd>
+                <dt>Position</dt><dd class="num">x {{ presence.x|number_format(0) }} m, z {{ presence.z|number_format(0) }} m</dd>
+                <dt>Heading</dt><dd class="num">{{ presence.heading_deg|number_format(0) }}°{% if presence.speed_kn is not null %} at {{ presence.speed_kn|number_format(1) }} kn{% endif %}</dd>
+                <dt>Last report</dt><dd class="num">{{ ((now_ms - presence.reported_at_ms) / 1000)|round }} s ago</dd>
+                {% if presence.rejected_reports > 0 %}<dt>Rejected jumps</dt><dd><span class="badge bad">{{ presence.rejected_reports }}</span></dd>{% endif %}
+            </dl>
+            <p><a href="{{ path('admin_world', {focus: user.id}) }}">Show on the world view</a></p>
+            <p class="muted">Positions are reported by the client and shown for observation only.</p>
+        {% else %}
+            <p><span class="badge warn">Offline</span></p>
+        {% endif %}
+    </section>
+    <section class="panel actions" aria-labelledby="actions-h">
+        <h2 id="actions-h">Actions</h2>
+        {% if self %}<p class="muted">You cannot suspend, demote or delete your own account.</p>{% endif %}
+        {% if not user.emailVerified %}
+        <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'verify-email'}) }}">
+            <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="secondary">Mark email as confirmed</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'send-reset'}) }}">
+            <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="secondary">Email a password reset link</button>
+        </form>
+        <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'force-logout'}) }}">
+            <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="secondary">End all sessions</button>
+        </form>
+        {% if not self %}
+            {% if user.admin %}
+            <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'revoke-admin'}) }}">
+                <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="secondary">Remove administrator role</button>
+            </form>
+            {% else %}
+            <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'grant-admin'}) }}">
+                <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="secondary">Make administrator</button>
+            </form>
+            {% endif %}
+            {% if user.suspended %}
+            <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'unsuspend'}) }}">
+                <input type="hidden" name="_token" value="{{ token }}"><button type="submit">Lift suspension</button>
+            </form>
+            {% else %}
+            <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'suspend'}) }}">
+                <label>Reason for suspension <input type="text" name="reason" required maxlength="255"></label>
+                <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="danger">Suspend</button>
+            </form>
+            {% endif %}
+            <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'delete'}) }}">
+                <label>Type <strong>{{ user.email }}</strong> to delete the account <input type="email" name="confirm_email" required autocomplete="off"></label>
+                <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="danger">Delete account</button>
+            </form>
+        {% endif %}
+    </section>
+</div>
+<h2>Recent events</h2>
+{% include 'admin/_events.html.twig' %}
+<p><a href="{{ path('admin_logs', {user: user.id}) }}">All events for this player</a></p>
+{% endblock %}

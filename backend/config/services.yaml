@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+parameters:
+    # Shared data definitions (world chart, settlements) read by the admin world view.
+    app.shared_data_dir: '%kernel.project_dir%/../shared/data'
+    # Presence tuning defaults (docs/presence.md): lease TTL and the minimum gap between stored reports.
+    app.presence.lease_ms: 35000
+    app.presence.min_write_interval_ms: 3000
+    app.audit.retention_days: 90
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+        bind:
+            string $sharedDataDir: '%app.shared_data_dir%'
+            int $presenceLeaseMs: '%app.presence.lease_ms%'
+            int $presenceMinWriteIntervalMs: '%app.presence.min_write_interval_ms%'
+            int $auditRetentionDays: '%app.audit.retention_days%'
+            string $mailerFrom: '%env(MAILER_FROM)%'
+
+    App\:
+        resource: '../src/'
+
+    app.session_pdo:
+        class: PDO
+        factory: ['@doctrine.dbal.default_connection', 'getNativeConnection']
+
+    # lock_mode 0 = LOCK_NONE: no row lock per request. The session only holds the security
+    # token, CSRF tokens and flash messages, so a lost concurrent write is harmless.
+    Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler:
+        arguments:
+            - '@app.session_pdo'
+            - { db_table: 'sessions', lock_mode: 0 }

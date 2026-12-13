@@ -1,0 +1,28 @@
+# Apache rules for O2switch (document root: current/public) and the local Docker image.
+# Static files are served directly; "/" serves the built game client when the release has one;
+# everything else goes to Symfony (/api, /admin, /login, account pages).
+Options -Indexes -MultiViews
+DirectoryIndex index.html index.php
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set Referrer-Policy "same-origin"
+    Header set X-Frame-Options "DENY"
+    # The entry page and release marker must not be cached across releases.
+    <FilesMatch "^(index\.html|release\.txt)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Let the host serve HTTP-01 tokens for certificate renewal.
+    RewriteRule ^\.well-known/acme-challenge/[A-Za-z0-9_-]+$ - [END]
+    # Never serve dotfiles (.env.local is a symlink beside public/, but be strict anyway).
+    RewriteRule (^|/)\. - [F,L]
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+    RewriteCond %{DOCUMENT_ROOT}/index.html -f
+    RewriteRule ^$ index.html [L]
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>

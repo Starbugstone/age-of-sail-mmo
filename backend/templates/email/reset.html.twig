@@ -1,0 +1,6 @@
+{% extends 'email/layout.html.twig' %}
+{% block content %}
+<p>Someone asked to reset the password of your account. The link works for one hour and only once.</p>
+<p><a href="{{ link }}" style="color: #1f4e79;">Choose a new password</a></p>
+<p style="font-size: 13px; word-break: break-all;">{{ link }}</p>
+{% endblock %}

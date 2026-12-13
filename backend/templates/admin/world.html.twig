@@ -1,0 +1,34 @@
+{% extends 'admin/base.html.twig' %}
+{% block page_title %}World view{% endblock %}
+{% block head %}<script type="module" src="{{ asset('ui/admin-world.js') }}"></script>{% endblock %}
+{% block content %}
+<h1>World view</h1>
+<div class="map-status" id="world-root"
+     data-map-url="{{ path('admin_world_map') }}"
+     data-players-url="{{ path('admin_world_players') }}"
+     data-user-url="{{ path('admin_user', {id: 0}) }}"
+     data-poll-ms="{{ poll_ms }}"
+     data-focus="{{ app.request.query.getInt('focus') }}">
+    <span id="world-state" data-state="loading" role="status" aria-live="polite">Loading the chart…</span>
+    <span><strong id="world-count" class="num">0</strong> online · <span id="world-sea" class="num">0</span> at sea · <span id="world-port" class="num">0</span> in port</span>
+    <span class="muted">Positions are reported by each client every {{ (poll_ms / 1000)|round }} s and shown for observation only.</span>
+</div>
+<div class="world">
+    <div class="map-wrap">
+        <svg id="world-map" role="img" aria-label="Chart of the region with player ships. The table lists the same players."></svg>
+        <div class="map-tools">
+            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+            <button type="button" id="zoom-reset">Fit</button>
+        </div>
+    </div>
+    <section class="roster" aria-labelledby="roster-h">
+        <h2 id="roster-h">Players online</h2>
+        <table>
+            <thead><tr><th scope="col">Captain</th><th scope="col">Where</th><th scope="col" class="num">Report</th></tr></thead>
+            <tbody id="world-roster"><tr><td colspan="3" class="muted">Nobody online.</td></tr></tbody>
+        </table>
+        <p class="muted">Ship: at sea · hollow: in port (shown at the harbour) · red: rejected position jump.</p>
+    </section>
+</div>
+{% endblock %}

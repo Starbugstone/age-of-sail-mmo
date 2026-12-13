@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../schema.json
+# see https://symfony.com/doc/current/reference/configuration/framework.html
+framework:
+    secret: '%env(APP_SECRET)%'
+
+    # Sessions live in MariaDB (table "sessions") without row locks, so a presence poll never
+    # waits for another request of the same player. See backend/README.md#sessions.
+    session:
+        handler_id: Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler
+        name: AOSSESSID
+        cookie_secure: auto
+        cookie_samesite: lax
+        gc_maxlifetime: 43200
+        isolate_attributes: true
+
+when@test:
+    framework:
+        test: true

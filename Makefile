@@ -17,8 +17,8 @@ ALL_PROFILES = --profile lab --profile tools --profile e2e
 NODE_RUN = $(DC) --profile lab run --rm --no-deps ocean-lab
 
 .DEFAULT_GOAL := help
-.PHONY: help init build install up lab lab-up lab-lan lab-wait lab-url lab-preview tools down ps logs sh db test lint format \
-	check e2e journeys captures soak cron reset-db
+.PHONY: help init build install up migrate admin simulate lab lab-up lab-lan lab-wait lab-url lab-preview tools down ps logs sh db \
+	test backend-check deploy-test lint format check e2e journeys captures soak cron reset-db
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -38,8 +38,21 @@ install: init ## Install Composer and npm dependencies (skips apps that do not e
 	@if [ -f backend/composer.json ]; then $(DC) run --rm --no-deps -u app php composer install; else echo "backend/composer.json not found, skipping"; fi
 	@if [ -f frontend/package.json ]; then $(DC) run --rm --no-deps game npm ci; else echo "frontend/package.json not found, skipping"; fi
 
-up: init ## Start db, API and game shell
-	$(DC) up -d --build db php game
+up: init ## Start the database, the Symfony API/admin and Mailpit (and the game shell once it exists)
+	$(DC) up -d --build --wait db php mailpit
+	@if [ -d frontend/apps/game ]; then $(DC) up -d game; fi
+	@echo "API and admin: http://127.0.0.1:$${API_PORT:-8600}/login  Mail: http://127.0.0.1:$${MAILPIT_PORT:-8602}/"
+
+migrate: ## Apply database migrations to the dev and test schemas
+	$(DC) exec -u app php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+	$(DC) exec -u app -e APP_ENV=test php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+
+admin: ## Create a confirmed administrator: make admin EMAIL=you@example.com NAME="Harbour Master" (asks for the password)
+	@test -n "$(EMAIL)" || (echo 'Usage: make admin EMAIL=you@example.com NAME="Captain name"' >&2; exit 1)
+	$(DC) exec -u app php bin/console app:user:create "$(EMAIL)" "$(or $(NAME),Harbour Master)" --admin
+
+simulate: ## Dev only: sail test captains for the admin world view (SECONDS=120, PLAYERS=6)
+	$(DC) exec -u app php bin/console app:dev:simulate-presence --duration=$(or $(SECONDS),120) --players=$(or $(PLAYERS),6)
 
 lab: init ## Run the standalone ocean laboratory only (no backend), in the foreground
 	$(DC) --profile lab up ocean-lab
@@ -66,8 +79,8 @@ lab-preview: init ## Build the lab and serve the production build on LAB_PORT (r
 	$(DC) --profile lab run --rm --no-deps --service-ports ocean-lab \
 		npm run preview -w apps/ocean-lab -- --host 0.0.0.0 --port 5174 --strictPort
 
-tools: init ## Start Adminer and Mailpit
-	$(DC) --profile tools up -d adminer mailpit
+tools: init ## Start Adminer (Mailpit starts with make up)
+	$(DC) --profile tools up -d adminer
 
 down: ## Stop everything, keep the database volume
 	$(DC) $(ALL_PROFILES) down
@@ -85,8 +98,25 @@ db: ## MariaDB client on the dev schema
 	$(DC) exec db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" "$$MARIADB_DATABASE"'
 
 test: ## Run PHPUnit and Vitest
+	$(DC) exec -u app -e APP_ENV=test php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration -q
 	$(DC) exec -u app -e APP_ENV=test php vendor/bin/phpunit
 	$(DC) run --rm --no-deps game npm test
+
+backend-check: ## Backend gate (same as CI): Composer validation, coding style, PHPStan, Symfony lints, PHPUnit
+	$(DC) exec -T -u app php composer validate --strict
+	$(DC) exec -T -u app php vendor/bin/php-cs-fixer fix --dry-run --diff
+	$(DC) exec -T -u app php sh -c 'bin/console cache:warmup -q && vendor/bin/phpstan analyse --no-progress --memory-limit=1G'
+	$(DC) exec -T -u app php sh -c 'bin/console lint:container && bin/console lint:yaml config && bin/console lint:twig templates'
+	$(DC) exec -T -u app -e APP_ENV=test php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration -q
+	$(DC) exec -T -u app -e APP_ENV=test php vendor/bin/phpunit
+
+deploy-test: build ## Build the committed HEAD with the o2switch controller and check the release (docs/deployment.md)
+	$(DC) up -d --wait db
+	$(DC) exec -T db sh -c 'mariadb -uroot -p"$$MARIADB_ROOT_PASSWORD" -e "DROP DATABASE IF EXISTS aos_deploy_test; CREATE DATABASE aos_deploy_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON aos_deploy_test.* TO '"'"'$$MARIADB_USER'"'"'@'"'"'%'"'"';"'
+	docker build -q --build-arg PHP_IMAGE=$${COMPOSE_PROJECT_NAME:-aos}-php -t $${COMPOSE_PROJECT_NAME:-aos}-hosting-test .docker/hosting-test
+	set -a; . ./.docker/.env; set +a; docker run --rm --network $${COMPOSE_PROJECT_NAME:-aos}_default -u "$$(id -u):$$(id -g)" -e HOME=/tmp \
+		-e HOSTING_TEST_DATABASE_URL="mysql://$$DB_USER:$$DB_PASSWORD@db:3306/aos_deploy_test?serverVersion=10.6.0-MariaDB&charset=utf8mb4" \
+		-v "$(CURDIR):/app:ro" -w /app $${COMPOSE_PROJECT_NAME:-aos}-hosting-test php tests/o2switch/site-build.php /app
 
 lint: init ## Run ESLint on the frontend (architecture rules included)
 	$(NODE_RUN) npm run lint

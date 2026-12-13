@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<h1>Sign in</h1>
+{% if error %}<p class="notice error" role="alert">{{ error|replace(error_data) }}</p>{% endif %}
+<form method="post" action="{{ path('app_login') }}" class="stack">
+    <label>Email
+        <input type="email" name="email" value="{{ last_email }}" autocomplete="email" required autofocus>
+    </label>
+    <label>Password
+        <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+    <button type="submit">Sign in</button>
+</form>
+<p class="links">
+    <a href="{{ path('app_register') }}">Create an account</a>
+    <a href="{{ path('app_forgot_password') }}">Forgot your password?</a>
+    <a href="{{ path('app_resend_verification') }}">Resend confirmation email</a>
+</p>
+{% endblock %}
