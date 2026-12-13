@@ -1,0 +1,30 @@
+{% extends 'base.html.twig' %}
+{% block title %}{% block page_title %}Admin{% endblock %} · Admin{% endblock %}
+{% block body %}
+{% set route = app.current_route %}
+<a class="skip" href="#main">Skip to content</a>
+<div class="admin">
+    <nav aria-label="Admin">
+        <p class="brand">Maestrale · Admin</p>
+        <ul>
+            <li><a href="{{ path('admin_dashboard') }}" {% if route == 'admin_dashboard' %}aria-current="page"{% endif %}>Overview</a></li>
+            <li><a href="{{ path('admin_world') }}" {% if route == 'admin_world' %}aria-current="page"{% endif %}>World view</a></li>
+            <li><a href="{{ path('admin_users') }}" {% if route starts with 'admin_user' %}aria-current="page"{% endif %}>Players</a></li>
+            <li><a href="{{ path('admin_logs') }}" {% if route == 'admin_logs' %}aria-current="page"{% endif %}>Logs</a></li>
+        </ul>
+        <div class="who">
+            <p>Signed in as <strong>{{ app.user.displayName }}</strong></p>
+            <form method="post" action="{{ path('app_logout') }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                <button type="submit" class="link">Sign out</button>
+            </form>
+        </div>
+    </nav>
+    <main id="main">
+        {% for type, messages in app.flashes %}
+            {% for message in messages %}<p class="notice {{ type }}" role="{{ type == 'error' ? 'alert' : 'status' }}">{{ message }}</p>{% endfor %}
+        {% endfor %}
+        {% block content %}{% endblock %}
+    </main>
+</div>
+{% endblock %}

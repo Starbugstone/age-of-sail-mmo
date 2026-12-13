@@ -8,7 +8,7 @@ A small persistent trading world is plausible on the proposed stack because mark
 
 | Milestone | What to prove before expanding |
 | --- | --- |
-| M0 | Guest session ownership, UTC clock, durable state, safe migration and a working restore |
+| M0 | Session ownership, UTC clock, durable state, safe migration and a working restore. Email accounts, the admin panel and the deployment pipeline exist ([backend](../backend/README.md)). |
 | M1 | Racing purchases, retries and restarts preserve inventory, funds and ledger invariants |
 | M2 | [Two browsers](presence.md#first-two-browser-trial) agree on movement, location, trades and chat through delay and reconnect |
 | M3 | Repeated port transitions, populated scenes, production operations and recovery work under the measured load |
@@ -26,9 +26,9 @@ MariaDB: canonical world, economy, character, movement, chat
   ^ bounded cron: event scheduling, retention, rollups, backups
 ```
 
-Serve the compiled frontend, original/licensed glTF models, compressed textures and audio as cacheable fingerprinted static files. Render at client frame rate. Use a same-origin API where possible. Symfony production mode, OPcache, warmed caches, minimal DBAL projection queries for high-frequency endpoints; avoid hydrating big ORM graphs. Keep PHP requests short. Authentication is established once using secure, HttpOnly, SameSite cookies or scoped access tokens; apply CSRF protection when using cookies, rate limits and authorization. Avoid PHP session locks serialising presence polls and user actions (read and close the session early or use stateless auth). Never expose secrets, live database credentials, logs or account details in the public repo.
+Serve the compiled frontend, original/licensed glTF models, compressed textures and audio as cacheable fingerprinted static files. Render at client frame rate. Use a same-origin API where possible. Symfony production mode, OPcache, warmed caches, minimal DBAL projection queries for high-frequency endpoints; avoid hydrating big ORM graphs. Keep PHP requests short. Authentication is established once using secure, HttpOnly, SameSite cookies or scoped access tokens; apply CSRF protection when using cookies, rate limits and authorization. Avoid PHP session locks serialising presence polls and user actions: the backend stores sessions in MariaDB without row locks ([backend README](../backend/README.md#sessions-and-csrf)). Never expose secrets, live database credentials, logs or account details in the public repo.
 
-Local development: Docker Compose with PHP, MariaDB and frontend build tooling. For the online game, follow the [hosting account pull deployment decision](decisions.md#2026-12-07--start-up-choices). Validate the commit in CI, prepare the release and its compiled assets, install PHP dependencies, back up before migrations and retain rollback releases. Point the domain at Symfony’s public directory. Use isolated database/user and production secrets outside the web root/repository. Cron jobs bounded in time, non-overlapping and logged. Verify hosting plan, terms, actual quotas, database access and backup recovery before public alpha. Don't put Node or Docker on the critical production path.
+Local development: Docker Compose with PHP, MariaDB, Mailpit and frontend build tooling. Production uses the hosting account's pull deployment, described in the [deployment runbook](deployment.md): CI validates the commit, the host builds the release with its compiled assets and PHP dependencies, migrates, checks `/api/health` and keeps rollback releases. Back up before migrations. Point the domain at Symfony’s public directory. Use isolated database/user and production secrets outside the web root/repository. Cron jobs bounded in time, non-overlapping and logged. Verify hosting plan, terms, actual quotas, database access and backup recovery before public alpha. Don't put Node or Docker on the critical production path.
 
 ## Client rendering and sailing simulation
 

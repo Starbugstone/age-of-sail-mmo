@@ -6,6 +6,22 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
 
+## 2026-12-13 — Accounts, admin panel and deployment
+
+The maintainer asked for the backend to start now, with email sign-in, an admin panel and the O2switch auto-deploy used by the other projects.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Accounts | Email and password, with email confirmation and password reset. Supersedes "guest access only" in the [start-up choices](#2026-12-07--start-up-choices). | Mailpit starts with `make up`. Production needs a mailbox (`MAILER_DSN`). Guest play stays possible later as a separate design. |
+| Admin panel | Server-rendered Symfony pages under `/admin`: overview with statistics, players (search, suspend, roles, end sessions, reset, delete), audit log and a live world view polled every 3 s. | No WebSockets or SSE. Every administrator action is audited. [Backend README](../backend/README.md) |
+| Live positions (interim) | Until server-approved movement exists, a signed-in client reports its position with `POST /api/v1/presence/sync`. The server bounds the scene, coordinates, rate and jump distance, and uses the report **only** for the admin world view. | No gameplay rule may read it. The [presence design](presence.md) replaces it with movement plans. The ocean lab does not call it yet. |
+| Deployment | The `symfony-vite` profile of the test-auto-deploy controller, copied unchanged at `9e94f20`. CI gates every deployment. | [Deployment runbook](deployment.md). The domains, databases and tokens are still to be set up by the maintainer. |
+| Preprod | `develop` deploys to a preprod target with its own domain and database; `main` deploys to production. Pull requests go into `develop`; a release is a pull request from `develop` into `main`. | CI runs on both branches. GitHub Pages still publishes from `main`. [Release flow](deployment.md#release-flow) |
+| What `/` serves | The ocean lab build, until a game shell exists. Symfony serves `/api`, `/admin` and the account pages. | The GitHub Pages demo keeps its own workflow. |
+| Backend gates | PHPUnit with DAMA transactions, PHPStan level 8, PHP-CS-Fixer (`@Symfony`), Symfony lints and migrations up/down/up on MariaDB 10.6 in CI. Deptrac is not added yet. | `make backend-check` runs the same gate locally. |
+
+The interim presence report, the audit retention (90 days with IP addresses) and the lab at `/` were implementation choices made with this request. The maintainer may revise any of them; IP retention needs a decision before launch.
+
 ## 2026-12-12 — Waypoint steering and arrival
 
 Sail and rowing orders keep the pilot on course. Manual steering, Clear and Escape cancel the whole route. Carry sail through intermediate marks. Plan the final approach to stop at the mark, including when sailing to a single waypoint. This supersedes the earlier rule that any manual input overrides the pilot. [Approach model](wind-physics.md#9-tacking-navigation-and-waypoints)
@@ -232,11 +248,11 @@ The maintainer delegated these to a panel of three agents (Fable, Astra, Opus). 
 
 | Topic | Decision | Consequence |
 | --- | --- | --- |
-| Priority | Build the M0A ocean laboratory first. Backend scaffolding waits until the look, sailing feel and physics are approved. | `backend/` is not scaffolded yet. The Docker `php` and `db` services exist but are not needed for the lab (`make lab`). |
-| Accounts at M0 | Guest access only. Real accounts come later. | No email, password reset or Mailpit dependency for M0. |
+| Priority | Build the M0A ocean laboratory first. Backend scaffolding waits until the look, sailing feel and physics are approved. | Superseded on 2026-12-13: `backend/` now holds accounts and the admin panel. The lab still runs without it (`make lab`). |
+| Accounts at M0 | Guest access only. Real accounts come later. | Superseded on 2026-12-13 by [email accounts](#2026-12-13--accounts-admin-panel-and-deployment). |
 | Licence | Not chosen yet. | Add no `LICENSE` file. Do not accept outside contributions or import assets whose terms depend on our licence. |
 | Large assets | Plain git for now, no Git LFS. | Keep committed binaries small: compressed textures, optimised GLB, short audio loops. Revisit if the repository grows uncomfortably. |
 | Reference hardware | The Windows machines available here: this workstation (Windows host of the WSL2 environment) and the Windows PC on the LAN ("ordi-nat"), using the browsers installed on them. | Record CPU, GPU, browser version and resolution with every M0A profile. Exact specifications still to be filled in. |
-| Deployment | Reuse the o2switch auto-deploy pattern from [Starbugstone/test-auto-deploy](https://github.com/Starbugstone/test-auto-deploy): GitHub CI validates a commit, the hosting account polls by cron, fetches that commit, builds it and switches the live version, keeping two previous versions for rollback. | No SSH from GitHub runners. Set up when the backend exists. |
+| Deployment | Reuse the o2switch auto-deploy pattern from [Starbugstone/test-auto-deploy](https://github.com/Starbugstone/test-auto-deploy): GitHub CI validates a commit, the hosting account polls by cron, fetches that commit, builds it and switches the live version, keeping two previous versions for rollback. | No SSH from GitHub runners. Added on 2026-12-13: [deployment runbook](deployment.md). |
 | Local environment | Docker Compose in [`.docker/`](../.docker/README.md): Apache/PHP 8.5, MariaDB 10.6, Node 24 Vite servers, optional Adminer, Mailpit and Playwright. | `make help` lists the commands. |
-| Lint and quality gates (2026-12-07) | ESLint 10 flat config with typescript-eslint 8.75 type-aware rules (supports TypeScript 6.0) and eslint-plugin-vue; Prettier 3.10.2 pinned; package boundaries and Babylon deep imports enforced as lint rules; GitHub Actions CI runs lint, format check, typecheck, Vitest, build and the Playwright smoke test on pushes and pull requests to `main`. No git hook. | Run `make check` before every push. Rules and commands in [code quality gates](quality.md). PHPStan, PHP-CS-Fixer and Deptrac join CI with the backend. |
+| Lint and quality gates (2026-12-07) | ESLint 10 flat config with typescript-eslint 8.75 type-aware rules (supports TypeScript 6.0) and eslint-plugin-vue; Prettier 3.10.2 pinned; package boundaries and Babylon deep imports enforced as lint rules; GitHub Actions CI runs lint, format check, typecheck, Vitest, build and the Playwright smoke test on pushes and pull requests to `main`. No git hook. | Run `make check` before every push. Rules and commands in [code quality gates](quality.md). PHPStan and PHP-CS-Fixer joined CI with the backend on 2026-12-13; Deptrac has not. |

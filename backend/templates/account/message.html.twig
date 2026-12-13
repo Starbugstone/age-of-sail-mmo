@@ -1,0 +1,11 @@
+{% extends 'base.html.twig' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p>{{ message }}</p>
+<p class="links">
+    {% if login|default(false) %}<a class="button" href="{{ path('app_login') }}">Sign in</a>{% endif %}
+    {% if resend|default(false) %}<a href="{{ path('app_resend_verification') }}">Send a new confirmation link</a>{% endif %}
+    {% if forgot|default(false) %}<a href="{{ path('app_forgot_password') }}">Ask for a new reset link</a>{% endif %}
+</p>
+{% endblock %}

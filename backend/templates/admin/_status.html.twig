@@ -1,0 +1,2 @@
+{% if user.suspended %}<span class="badge bad">Suspended</span>{% elseif not user.emailVerified %}<span class="badge warn">Unconfirmed</span>{% else %}<span class="badge good">Active</span>{% endif %}
+{% if user.admin %} <span class="badge info">Admin</span>{% endif %}

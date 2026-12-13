@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Entity\User;
+use App\Tests\Factory;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Mime\Email;
+
+abstract class WebCase extends WebTestCase
+{
+    protected KernelBrowser $client;
+
+    protected function setUp(): void
+    {
+        $this->client = static::createClient();
+    }
+
+    protected function user(string $name, bool $admin = false, bool $verified = true): User
+    {
+        return Factory::user(static::getContainer(), $name, $admin, $verified);
+    }
+
+    /**
+     * @param array<string, mixed>  $body
+     * @param array<string, string> $server
+     */
+    protected function postJson(string $uri, array $body, array $server = []): void
+    {
+        $this->client->request('POST', $uri, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', ...$server], content: json_encode($body, \JSON_THROW_ON_ERROR));
+    }
+
+    /** @return array<string, mixed> */
+    protected function json(): array
+    {
+        $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+
+        return $data;
+    }
+
+    protected function errorCode(): ?string
+    {
+        $error = $this->json()['error'] ?? null;
+
+        return \is_array($error) && \is_string($error['code'] ?? null) ? $error['code'] : null;
+    }
+
+    /** Link from the last email sent in the previous request. */
+    protected function linkFromLastEmail(): string
+    {
+        $email = self::getMailerMessage();
+        self::assertInstanceOf(Email::class, $email);
+        $html = (string) $email->getHtmlBody();
+        self::assertSame(1, preg_match('#href="(http[^"]+)"#', $html, $m), 'No link in the email');
+
+        return html_entity_decode($m[1] ?? '');
+    }
+
+    /** @return list<string> */
+    protected function auditTypes(): array
+    {
+        /** @var \Doctrine\DBAL\Connection $db */
+        $db = static::getContainer()->get('doctrine.dbal.default_connection');
+
+        return array_map('strval', $db->fetchFirstColumn('SELECT type FROM audit_event ORDER BY id'));
+    }
+}

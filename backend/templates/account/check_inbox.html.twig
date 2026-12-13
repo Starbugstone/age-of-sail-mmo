@@ -1,0 +1,7 @@
+{% extends 'base.html.twig' %}
+{% block title %}Check your inbox{% endblock %}
+{% block content %}
+<h1>Check your inbox</h1>
+<p>We sent a confirmation link to <strong>{{ email }}</strong>. Open it to confirm the address, then sign in. The link works for 48 hours.</p>
+<p class="links"><a href="{{ path('app_login') }}">Sign in</a><a href="{{ path('app_resend_verification') }}">Send the link again</a></p>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends 'base.html.twig' %}
+{% block title %}Choose a new password{% endblock %}
+{% block content %}
+<h1>Choose a new password</h1>
+<form method="post" action="{{ path('app_reset_password') }}" class="stack" novalidate>
+    <label>New password
+        <span class="hint">At least 10 characters. Every other session will be signed out.</span>
+        <input type="password" name="password" autocomplete="new-password" required minlength="10" autofocus
+               {% if errors.password is defined %}aria-invalid="true" aria-describedby="password-error"{% endif %}>
+        {% if errors.password is defined %}<span class="field-error" id="password-error">{{ errors.password }}</span>{% endif %}
+    </label>
+    <input type="hidden" name="token" value="{{ token }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('reset-password') }}">
+    <button type="submit">Save password</button>
+</form>
+{% endblock %}
