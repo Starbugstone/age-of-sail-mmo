@@ -1,0 +1,401 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Movement;
+
+use App\Weather\WeatherHistory;
+
+/**
+ * Deterministic voyage evaluation (docs/movement-sync.md#offline-voyages). A voyage is a sequence
+ * of voyageStepMs steps aligned to its start time. Each step is one Planner::plan() call per
+ * waypoint stretch from the step's start pose, steering at the current waypoint, so its legs are
+ * the same Legs that Trajectory evaluates and a plan carries. Online plans, offline gaps and
+ * observers all read the same legs, so a reconnect never moves the ship.
+ *
+ * Step k reads the wind at its start pose at t0 + k·step − step, a past instant (the lag rule),
+ * and RegionalWeather's answer for a past instant never changes. The same t therefore always
+ * gives the same pose, from any checkpoint. No clock, storage or HTTP here.
+ *
+ * @phpstan-import-type Waypoint from VoyageCourse
+ */
+final class VoyageEvaluator
+{
+    /** Step results kept per instance, so a plan and a state of the same request share work. */
+    private const MEMO_SIZE = 64;
+
+    /** @var array<string, VoyageStep> */
+    private array $memo = [];
+
+    private ?Planner $planner = null;
+
+    private ?WeatherHistory $reads = null;
+
+    public function __construct(
+        private readonly MovementData $data,
+        private readonly MovementWind $wind,
+    ) {
+    }
+
+    /**
+     * Shares weather reads between the steps of this request. Every sample is at or before
+     * $nowMs (the lag rule), so one list of publications up to $nowMs answers them all.
+     */
+    public function horizon(int $nowMs): void
+    {
+        $this->reads = $this->wind->history($nowMs);
+    }
+
+    /** Evaluates step $from->step. A voyage that has ended carries its final state forward. */
+    public function step(VoyageCourse $course, VoyageCheckpoint $from): VoyageStep
+    {
+        $key = $course->key().':'.$from->step.':'.hash('xxh64', json_encode($from->toArray(), \JSON_THROW_ON_ERROR));
+        if (isset($this->memo[$key])) {
+            return $this->memo[$key];
+        }
+        if (\count($this->memo) >= self::MEMO_SIZE) {
+            array_shift($this->memo);
+        }
+
+        return $this->memo[$key] = $this->compute($course, $from);
+    }
+
+    /** Checkpoint at the start of step $k, running at most $maxSteps steps from $from. */
+    public function advance(VoyageCourse $course, VoyageCheckpoint $from, int $k, int $maxSteps): VoyageCheckpoint
+    {
+        $stepMs = $this->data->tuning()->voyageStepMs;
+        $cp = $from;
+        for ($n = 0; $cp->step < $k; ++$n) {
+            if (!$cp->sailing()) {
+                return $cp->carriedTo($k, $course->t0 + $k * $stepMs);
+            }
+            if ($n >= $maxSteps) {
+                break;
+            }
+            $cp = $this->step($course, $cp)->next;
+        }
+
+        return $cp;
+    }
+
+    /**
+     * The voyage at time $t, resumed from $from (any checkpoint at or before $t). With $maxSteps
+     * reached first, the state is that of the furthest checkpoint and `complete` is false.
+     */
+    public function at(VoyageCourse $course, VoyageCheckpoint $from, int $t, ?int $maxSteps = null): VoyageState
+    {
+        $tuning = $this->data->tuning();
+        $t = max($t, $course->t0);
+        $k = intdiv($t - $course->t0, $tuning->voyageStepMs);
+        $cp = $this->advance($course, $from, $k, $maxSteps ?? $tuning->voyageMaxStepsPerEval);
+        $complete = $cp->step >= $k;
+        if (!$complete) {
+            $t = $cp->t;
+        }
+        if (!$cp->sailing()) {
+            return new VoyageState($cp, $t, $cp->pose, $cp->index, $cp->status, $cp->endedAtMs, $cp->sailedM, null, $complete);
+        }
+        $step = $this->step($course, $cp);
+        $index = $cp->index;
+        foreach ($step->passes as $pass) {
+            if ($pass['atMs'] <= $t) {
+                $index = $pass['index'];
+            }
+        }
+        $next = $step->next;
+        if (!$next->sailing() && null !== $next->endedAtMs && $next->endedAtMs <= $t) {
+            // Ended inside this step: the ended state, carried back to the step start, is the
+            // checkpoint to keep; its time does not matter once nothing moves.
+            return new VoyageState($next->carriedTo($cp->step, $cp->t), $t, $next->pose, $next->index, $next->status, $next->endedAtMs, $next->sailedM, null, $complete);
+        }
+        $pose = Trajectory::evaluate($cp->t, $cp->pose, $step->legs, $t);
+        $hull = $this->data->hull($course->hullId) ?? throw MovementException::of('hull_unknown');
+
+        return new VoyageState(
+            $cp,
+            $t,
+            $pose,
+            $index,
+            VoyageCheckpoint::SAILING,
+            null,
+            $cp->sailedM + self::distance($cp->pose, $step->legs, $t - $cp->t),
+            null === $step->wind ? null : $this->passageSeconds($hull, $course->loadPermille / 1000, $step->wind, $course->sails, $pose->x, $pose->z, $course->waypoints, $index),
+            $complete,
+        );
+    }
+
+    /**
+     * Seconds to sail from (x, z) through waypoints $index onwards, each leg at the hull's
+     * passage speed on its bearing in $wind (Sailing::passageTarget, the speed the planner
+     * settles at). Turns and acceleration are left out, so a start from rest arrives a little
+     * later than this. Null when a leg longer than the arrival radius points into the wind.
+     *
+     * @param list<Waypoint> $waypoints
+     */
+    public function passageSeconds(Hull $hull, float $loadFraction, Wind $wind, string $sails, float $x, float $z, array $waypoints, int $index): ?float
+    {
+        $voyage = $this->data->voyage();
+        $arriveM = $this->data->tuning()->waypointArriveM;
+        $seconds = 0.0;
+        for ($i = $index, $n = \count($waypoints); $i < $n; ++$i) {
+            $wp = $waypoints[$i];
+            $length = hypot($wp['x'] - $x, $wp['z'] - $z);
+            $polar = Sailing::polarFactor($hull, Sailing::trueWindAngle(atan2($wp['x'] - $x, $wp['z'] - $z), $wind->fromRad()));
+            $speed = Sailing::passageTarget($hull, $voyage, $loadFraction, $wind->speedMs(), $wind->sea, $sails, $polar) * $voyage->groundScale;
+            if ($length > $arriveM && $speed < 0.05) {
+                return null;
+            }
+            $seconds += $length / max($speed, 0.05);
+            $x = $wp['x'];
+            $z = $wp['z'];
+        }
+
+        return $seconds;
+    }
+
+    /**
+     * The plan of step $at->step: the legs of that step and the next, from the step's own start
+     * pose and time. Both steps read winds at or before $at->t, so the plan never uses a future
+     * sample. An ended voyage holds its final pose from the end time on.
+     */
+    public function plan(VoyageCourse $course, VoyageCheckpoint $at, int $epoch, int $rev, int $intentSeq): Plan
+    {
+        if (!$at->sailing()) {
+            $endedAt = $at->endedAtMs ?? $at->t;
+            $wind = $this->wind->at($course->sceneId, $at->pose->x, $at->pose->z, $endedAt - $this->data->tuning()->voyageStepMs, $this->reads);
+            $rest = new Pose($at->pose->x, $at->pose->z, $at->pose->h, 0.0);
+
+            return new Plan($course->userId, $course->sceneId, $epoch, $rev, $endedAt, $rest, [], $endedAt, self::endReason($at), $wind->toArray(), Intent::hold($rest->h)->withSeq($intentSeq));
+        }
+        $first = $this->step($course, $at);
+        $second = $this->step($course, $first->next);
+        $legs = [...$first->legs, ...$second->legs];
+        $ended = !$first->next->sailing() ? $first->next : $second->next;
+        $wind = $first->wind ?? $this->wind->at($course->sceneId, $at->pose->x, $at->pose->z, $at->t - $this->data->tuning()->voyageStepMs, $this->reads);
+        $heading = $first->headingDeg ?? round(rad2deg(Sailing::wrap($at->pose->h)), 4);
+
+        return new Plan(
+            $course->userId,
+            $course->sceneId,
+            $epoch,
+            $rev,
+            $at->t,
+            $at->pose,
+            $legs,
+            $at->t + Trajectory::durationMs($legs),
+            $ended->sailing() ? PlannedPath::OPEN : self::endReason($ended),
+            $wind->toArray(),
+            new Intent($intentSeq, $heading, $course->sails, false),
+        );
+    }
+
+    /** Plan `end` for an ended voyage. A voyage that ran out of time ends 'open', like a segment. */
+    private static function endReason(VoyageCheckpoint $cp): string
+    {
+        return match ($cp->end) {
+            'arrived' => Plan::ARRIVED,
+            CoastGuard::COAST => CoastGuard::COAST,
+            CoastGuard::EDGE => CoastGuard::EDGE,
+            default => PlannedPath::OPEN,
+        };
+    }
+
+    private function compute(VoyageCourse $course, VoyageCheckpoint $from): VoyageStep
+    {
+        $tuning = $this->data->tuning();
+        $stepMs = $tuning->voyageStepMs;
+        $nextT = $from->t + $stepMs;
+        if (!$from->sailing()) {
+            return new VoyageStep($from, [], $from->carriedTo($from->step + 1, $nextT), null, null, []);
+        }
+        $hull = $this->data->hull($course->hullId) ?? throw MovementException::of('hull_unknown');
+        $load = $course->loadPermille / 1000;
+        $arriveM = $tuning->waypointArriveM;
+        // The lag rule: every stretch of step k reads the wind of t0 + k·step − step.
+        $windAtMs = $from->t - $stepMs;
+        $limitMs = min($nextT, $course->t0 + $tuning->voyageMaxMs);
+        $count = \count($course->waypoints);
+        $planner = $this->planner ??= $this->data->planner();
+
+        $p = $from->pose;
+        $t = $from->t;
+        $index = $from->index;
+        $sailed = $from->sailedM;
+        $legs = [];
+        $passes = [];
+        $wind = null;
+        $heading = null;
+        $end = null;
+        // Each pass either reaches a waypoint or uses the rest of the step, so this is bounded.
+        for ($guard = $count + 2; null === $end && $guard > 0; --$guard) {
+            if ($t >= $limitMs) {
+                if ($limitMs < $nextT) {
+                    $end = [VoyageCheckpoint::STOPPED, 'expired'];
+                }
+                break;
+            }
+            $wp = $course->waypoints[$index];
+            if (hypot($wp['x'] - $p->x, $wp['z'] - $p->z) <= $arriveM) {
+                ++$index;
+                if ($index >= $count) {
+                    $end = [VoyageCheckpoint::ARRIVED, 'arrived'];
+                } else {
+                    $passes[] = ['atMs' => $t, 'index' => $index];
+                }
+                continue;
+            }
+            $w = $this->wind->at($course->sceneId, $p->x, $p->z, $windAtMs, $this->reads);
+            $deg = round(rad2deg(Sailing::wrap(atan2($wp['x'] - $p->x, $wp['z'] - $p->z))), 4);
+            $wind ??= $w;
+            $heading ??= $deg;
+            $path = $planner->plan($t, $p, new Intent(0, $deg, $course->sails, false), $hull, $load, $w, $limitMs);
+            $hitMs = $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
+            $run = null === $hitMs ? $path->legs : self::truncate($path->legs, $hitMs);
+            $runMs = Trajectory::durationMs($run);
+            $sailed += self::distance($p, $run, $runMs);
+            $p = self::fold($p, $run);
+            $t += $runMs;
+            $legs = [...$legs, ...$run];
+            if (null !== $hitMs) {
+                ++$index;
+                if ($index >= $count) {
+                    $end = [VoyageCheckpoint::ARRIVED, 'arrived'];
+                } else {
+                    $passes[] = ['atMs' => $t, 'index' => $index];
+                }
+            } elseif (\in_array($path->end, [CoastGuard::COAST, CoastGuard::EDGE], true) || 0 === $runMs) {
+                $end = [VoyageCheckpoint::STOPPED, CoastGuard::EDGE === $path->end ? CoastGuard::EDGE : CoastGuard::COAST];
+            }
+        }
+        if (null === $end) {
+            $next = new VoyageCheckpoint($from->step + 1, $nextT, $p, $index, VoyageCheckpoint::SAILING, $sailed);
+        } else {
+            // The ship stops dead where the voyage ends, as a plan does at the coast.
+            $rest = new Pose($p->x, $p->z, $p->h, 0.0);
+            $next = new VoyageCheckpoint($from->step + 1, $nextT, $rest, $index, $end[0], $sailed, $t, $end[1], $from->step);
+        }
+
+        return new VoyageStep($from, $legs, $next, $wind, $heading, $passes);
+    }
+
+    /**
+     * Milliseconds into $legs of the closest approach to $wp, when it comes within $arriveM;
+     * null when the legs never do. Samples at most half the arrival radius apart at the hull's
+     * top world speed, then narrows the bracket around the nearest sample to 1 ms.
+     *
+     * @param list<Leg>                 $legs
+     * @param array{x: float, z: float} $wp
+     */
+    private function closestApproach(Pose $p, array $legs, array $wp, float $arriveM, Hull $hull): ?int
+    {
+        $total = Trajectory::durationMs($legs);
+        // Every pose of the legs lies within their travelled distance of the start.
+        if (0 === $total || hypot($wp['x'] - $p->x, $wp['z'] - $p->z) - self::distance($p, $legs, $total) > $arriveM) {
+            return null;
+        }
+        $voyage = $this->data->voyage();
+        $top = max($hull->maxSpeedMs, $p->v) * max($voyage->groundScale, $voyage->hardTurnScale);
+        $dt = max(1, min(1000, (int) floor($arriveM / 2 / max(1e-9, $top) * 1000)));
+        $d = static function (int $ms) use ($p, $legs, $wp): float {
+            $q = Trajectory::evaluate(0, $p, $legs, $ms);
+
+            return hypot($q->x - $wp['x'], $q->z - $wp['z']);
+        };
+        $samples = [];
+        for ($ms = $dt;; $ms = min($ms + $dt, $total)) {
+            $samples[] = $ms;
+            if ($ms >= $total) {
+                break;
+            }
+        }
+        $inside = null;
+        foreach ($samples as $i => $ms) {
+            if ($d($ms) <= $arriveM) {
+                $inside = $i;
+                break;
+            }
+        }
+        if (null === $inside) {
+            return null;
+        }
+        $j = $inside;
+        while (isset($samples[$j + 1]) && $d($samples[$j + 1]) < $d($samples[$j])) {
+            ++$j;
+        }
+        $lo = $j > 0 ? $samples[$j - 1] : 0;
+        $hi = $samples[$j + 1] ?? $total;
+        while ($hi - $lo > 2) {
+            $m1 = $lo + intdiv($hi - $lo, 3);
+            $m2 = $hi - intdiv($hi - $lo, 3);
+            if ($d($m1) <= $d($m2)) {
+                $hi = $m2;
+            } else {
+                $lo = $m1;
+            }
+        }
+        $best = $lo;
+        for ($ms = $lo + 1; $ms <= $hi; ++$ms) {
+            if ($d($ms) < $d($best)) {
+                $best = $ms;
+            }
+        }
+
+        return max(1, $best);
+    }
+
+    /**
+     * Pose after every leg, keeping the water speed (Trajectory::evaluate stops the ship at a
+     * plan's end; a voyage step hands its speed to the next step).
+     *
+     * @param list<Leg> $legs
+     */
+    private static function fold(Pose $p, array $legs): Pose
+    {
+        foreach ($legs as $leg) {
+            $p = Trajectory::advance($p, $leg, $leg->ms / 1000);
+        }
+
+        return $p;
+    }
+
+    /**
+     * World metres travelled over the first $ms of $legs: s·∫v dt, closed form per leg.
+     *
+     * @param list<Leg> $legs
+     */
+    private static function distance(Pose $p, array $legs, int $ms): float
+    {
+        $total = 0.0;
+        foreach ($legs as $leg) {
+            if ($ms <= 0) {
+                break;
+            }
+            $part = min($ms, $leg->ms);
+            $t = $part / 1000;
+            $total += $leg->s * ($leg->vt * $t + ($p->v - $leg->vt) * $leg->tau * (1 - exp(-$t / $leg->tau)));
+            $p = Trajectory::advance($p, $leg, $t);
+            $ms -= $part;
+        }
+
+        return $total;
+    }
+
+    /**
+     * @param list<Leg> $legs
+     *
+     * @return list<Leg>
+     */
+    private static function truncate(array $legs, int $keepMs): array
+    {
+        $out = [];
+        foreach ($legs as $leg) {
+            if ($keepMs <= 0) {
+                break;
+            }
+            $out[] = $leg->ms <= $keepMs ? $leg : $leg->withMs($keepMs);
+            $keepMs -= $leg->ms;
+        }
+
+        return $out;
+    }
+}
