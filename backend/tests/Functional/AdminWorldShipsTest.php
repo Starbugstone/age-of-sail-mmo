@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Controller\Admin\WorldController;
-use Doctrine\DBAL\Connection;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class AdminWorldShipsTest extends WebCase
@@ -124,13 +123,5 @@ final class AdminWorldShipsTest extends WebCase
             'lease_renewed_ms' => self::NOW_MS - 1000,
             'updated_at_ms' => self::NOW_MS - 1000,
         ]);
-    }
-
-    private function db(): Connection
-    {
-        /** @var Connection $db */
-        $db = static::getContainer()->get('doctrine.dbal.default_connection');
-
-        return $db;
     }
 }
