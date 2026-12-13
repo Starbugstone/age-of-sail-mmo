@@ -72,6 +72,7 @@ export interface MultiplayerInspection {
 }
 
 export interface MultiplayerSession {
+  serverNowMs(): number | null;
   update(ctx: FrameContext, wind: WindState, lightsOn: boolean, showLabels: boolean): void;
   setQuality(q: QualityPreset): void;
   resize(): void;
@@ -192,6 +193,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   }
 
   const session: MultiplayerSession = {
+    serverNowMs: () => (client.clock.isSynced ? client.serverNow() : null),
     update(ctx, wind, lightsOn, showLabels) {
       steer();
       reconcile(ctx.dtSec);
@@ -212,7 +214,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         state: client.state,
         badge: connectionBadge(client.state, lastError).text,
         epoch: client.epoch,
-        serverNowMs: client.clock.isSynced ? client.serverNow() : null,
+        serverNowMs: session.serverNowMs(),
         ownPlan: plan ? { epoch: plan.epoch, rev: plan.rev, end: plan.end } : null,
         correctionM,
         lastOrder,

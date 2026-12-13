@@ -7,6 +7,7 @@ import { preview } from './townScene';
 const props = defineProps<{
   town: Town;
   suspended?: boolean;
+  utcNow?: () => number;
   weather?: { wind: { fromRad: number | null; speedMs: number }; seaState: string };
 }>();
 const canvas = ref<HTMLCanvasElement>();
@@ -17,7 +18,7 @@ const monument = landmarks[props.town.id];
 const env = computed<EnvironmentState>(() => ({
   wind: { fromRad: props.weather?.wind.fromRad ?? 5.5, speedMs: props.weather?.wind.speedMs ?? 6 },
   seaState: (props.weather?.seaState ?? 'breeze') as SeaStateId,
-  timeOfDayHours: 15.5,
+  timeOfDayHours: ((props.utcNow?.() ?? Date.now()) / 3600000) % 24,
 }));
 let world: ReturnType<typeof preview> | undefined;
 function toggle() {
@@ -51,6 +52,7 @@ onMounted(() => {
         ready.value = true;
         if (!ok) error.value = 'Landmark unavailable';
       },
+      props.utcNow,
     );
     if (props.suspended) world.suspend(true);
     else canvas.value?.focus();

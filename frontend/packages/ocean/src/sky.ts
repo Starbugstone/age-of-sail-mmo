@@ -175,7 +175,14 @@ vec3 skyColor(vec3 d, vec2 uv, vec3 airHorizon){
   return sky;
 }`;
 
+interface SolarPosition {
+  hour: number;
+  x: number;
+  y: number;
+  z: number;
+}
 export interface EnvironmentOptions {
+  readonly sun?: SolarPosition;
   readonly initial: EnvironmentState;
 }
 export interface MarineEnvironment extends EnvironmentSystem {
@@ -184,6 +191,7 @@ export interface MarineEnvironment extends EnvironmentSystem {
   readonly key: DirectionalLight;
   readonly lampLevel: number;
   setHour(hour: number): void;
+  setSun(position: SolarPosition): void;
   setMeanWeather(weather: Pick<EnvironmentState, 'wind' | 'seaState'>): void;
   setEnvironment(env: EnvironmentState, immediate?: boolean): void;
 }
@@ -207,8 +215,9 @@ export class MarineOptics {
     this.cloudMap.anisotropicFilteringLevel = 1;
     this.atHour(initial.timeOfDayHours);
   }
-  atHour(hour: number) {
-    solarDirection(hour, this.sun);
+  atHour(hour: number, position?: SolarPosition) {
+    if (position) this.sun.set(position.x, position.y, position.z);
+    else solarDirection(hour, this.sun);
     const lunar = ((hour - 23) * Math.PI) / 12;
     this.moon.set(-0.86 * Math.cos(lunar), 0.105 + 0.55 * Math.sin(lunar), -0.64).normalize();
     this.day = daylight(this.sun.y);
@@ -263,8 +272,9 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
   material.setFloat('cloudDetail', 1);
   scene.fogMode = Scene.FOGMODE_EXP2;
   let env = { ...options.initial };
+  let solar = options.sun;
   function illuminate() {
-    optics.atHour(env.timeOfDayHours);
+    optics.atHour(env.timeOfDayHours, solar);
     const { day, dusk, sun, moon } = optics;
     const storm = climate.weather.overcast;
     Vector3.LerpToRef(moon, sun, day, light);
@@ -300,7 +310,12 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     optics,
     dome,
     key,
+    setSun(position) {
+      solar = position;
+      env.timeOfDayHours = position.hour;
+    },
     setHour(hour: number) {
+      solar = undefined;
       env.timeOfDayHours = hour;
     },
     // Publish a sample of an ongoing climate transition without restarting the waves.
@@ -324,7 +339,7 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
       return optics.day < 0.8 || climate.weather.overcast > 0.85;
     },
     setEnvironment(next, immediate = false) {
-      env = { ...next };
+      env = { ...next, timeOfDayHours: solar?.hour ?? next.timeOfDayHours };
       climate.set(next, immediate);
       illuminate();
     },

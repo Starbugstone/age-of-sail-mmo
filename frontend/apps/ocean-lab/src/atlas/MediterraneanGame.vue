@@ -115,7 +115,8 @@ onBeforeUnmount(() => {
         <strong>{{ town?.name }} · {{ range(ship.range) }}</strong>
         <span v-if="caption && ship.range < 2300">{{ caption }}</span>
         <small v-if="geo"
-          >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }}</small
+          >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
+          {{ ship.phase }}</small
         >
         <button v-if="ship.range < 475 && ship.speed < 1" @click="toggleChart(town)">Visit {{ town?.name }}</button>
       </section>
@@ -172,6 +173,7 @@ onBeforeUnmount(() => {
       class="full"
       :ship="ship"
       :visit="visit"
+      :utc-now="game?.utcNow"
       @back="toggleChart()"
       @close="toggleChart()"
       @depart="depart"

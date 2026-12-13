@@ -1,3 +1,4 @@
+import { sunlight } from './sun';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
@@ -161,13 +162,18 @@ export function preview(
   town: Town,
   initial: EnvironmentState,
   loaded: (ok: boolean) => void,
+  utcNow: () => number = Date.now,
 ) {
   const engine = new Engine(canvas, true, { stencil: true }, false);
   const scene = new Scene(engine);
   const camera = new FreeCamera('Visitor', Vector3.Zero(), scene);
   camera.minZ = 0.08;
   camera.maxZ = 30000;
-  const sky = createEnvironment(scene, { initial });
+  const facing = Math.atan2(town.landing.x - town.approach.x, town.landing.z - town.approach.z);
+  const sunAtPort = () => sunlight(utcNow(), town.pos, facing);
+  const sun = sunAtPort();
+  const sky = createEnvironment(scene, { initial: { ...initial, timeOfDayHours: sun.hour }, sun });
+  let nextSun = 0;
   sky.setQuality('low');
   const light = sky.key;
   light.shadowFrustumSize = 106;
@@ -222,7 +228,14 @@ export function preview(
       camera.setTarget(new Vector3(0, 6, 20));
     }
     const ctx = { dtSec, timeSec, camera, reducedMotion: reduced, focus };
+    const now = performance.now();
+    if (now >= nextSun) {
+      sky.setSun(sunAtPort());
+      nextSun = now + 1000;
+    }
     sky.update(ctx);
+    light.direction.scaleToRef(-105, light.position);
+    light.position.z += 25;
     scene.fogDensity = 0.0036;
     light.intensity = Math.min(1.12, light.intensity);
     water.update(timeSec, camera.globalPosition);
@@ -240,7 +253,7 @@ export function preview(
       sails: 'furled',
       sailFill: 0,
       speedMs: 0,
-      lightsOn: false,
+      lightsOn: sky.isDark,
     });
     scene.render();
   });

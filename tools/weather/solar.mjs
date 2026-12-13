@@ -129,6 +129,11 @@ export function sunTimes(date, latDeg, lonDeg) {
 
 /** Apparent solar elevation in degrees (with NOAA's refraction correction) at a UTC instant. */
 export function solarElevationDeg(utcMs, latDeg, lonDeg) {
+  return solarPosition(utcMs, latDeg, lonDeg).elevationDeg;
+}
+
+/** Direction in chart axes (east, up, north) and apparent local solar hour. */
+export function solarPosition(utcMs, latDeg, lonDeg) {
   const t = julianCentury(julianDayFromMs(utcMs));
   const eqTime = equationOfTime(t);
   const decl = rad(sunDeclination(t));
@@ -144,7 +149,18 @@ export function solarElevationDeg(utcMs, latDeg, lonDeg) {
     Math.cos(lat) * Math.cos(decl) * Math.cos(rad(hourAngle));
   cosZenith = Math.min(1, Math.max(-1, cosZenith));
   const elevation = 90 - deg(Math.acos(cosZenith));
-  return elevation + refractionDeg(elevation);
+  const elevationDeg = elevation + refractionDeg(elevation);
+  const east = -Math.cos(decl) * Math.sin(rad(hourAngle));
+  const north = Math.cos(lat) * Math.sin(decl) -
+    Math.sin(lat) * Math.cos(decl) * Math.cos(rad(hourAngle));
+  const azimuth = Math.atan2(east, north);
+  const horizontal = Math.cos(rad(elevationDeg));
+  return {
+    elevationDeg, hour: trueSolarTime / 60,
+    x: horizontal * Math.sin(azimuth),
+    y: Math.sin(rad(elevationDeg)),
+    z: horizontal * Math.cos(azimuth),
+  };
 }
 
 function refractionDeg(elevation) {

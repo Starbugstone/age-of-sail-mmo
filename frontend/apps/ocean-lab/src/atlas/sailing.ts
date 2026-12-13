@@ -39,7 +39,10 @@ import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from 
 import { createCoastline } from './coastline';
 import { savedCargoKg, cargoCapacityKg } from './markets';
 
+import { sunlight, skyPhase } from './sun';
+
 export interface Reading {
+  phase: string;
   epoch?: number;
   pos: Vec2;
   headingRad: number;
@@ -137,8 +140,10 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
   rig.zoom = 0.19;
   rig.orbitOffset = 0.14;
   scene.activeCamera = rig.camera;
+  let sun = sunlight(Date.now(), start.pos);
   const environment = createEnvironment(scene, {
-    initial: { wind: { fromRad: start.headingRad + 1.7, speedMs: 6.5 }, seaState: 'breeze', timeOfDayHours: 16.5 },
+    sun,
+    initial: { wind: { fromRad: start.headingRad + 1.7, speedMs: 6.5 }, seaState: 'breeze', timeOfDayHours: sun.hour },
   });
   const ocean = createOcean(scene, { environment });
   const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text));
@@ -320,6 +325,8 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
         }),
       })
     : null;
+  const utcNow = () => session?.serverNowMs() ?? Date.now();
+  let nextSun = 0;
   function setQuality(q: QualityPreset) {
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio));
     rig.setDeckView(ship.spec, q);
@@ -415,6 +422,11 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
       focus: rig.focus,
       reducedMotion,
     };
+    if (rebase || now >= nextSun) {
+      sun = sunlight(utcNow(), m.pos);
+      environment.setSun(sun);
+      nextSun = now + 1000;
+    }
     environment.update(ctx);
     ship.applyPose(pose);
     ship.updateRig(ctx, {
@@ -440,6 +452,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
       lastHud = now;
       const nearby = nearestPort(m.pos);
       ui.report({
+        phase: skyPhase(sun.elevationDeg),
         epoch,
         pos: m.pos,
         headingRad: m.headingRad,
@@ -480,6 +493,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     ready = true;
   });
   return {
+    utcNow,
     plot,
     cancel,
     depart(id: string) {

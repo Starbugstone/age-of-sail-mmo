@@ -31,7 +31,7 @@ import PortMarket from './PortMarket.vue';
 const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
-const props = defineProps<{ ship?: ShipMark; visit?: Town }>();
+const props = defineProps<{ ship?: ShipMark; visit?: Town; utcNow?: () => number }>();
 const emit = defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
 function findShip() {
   if (!props.ship) return;
@@ -359,6 +359,7 @@ onBeforeUnmount(() => {
       v-show="!marketOpen"
       :suspended="marketOpen"
       :town="town"
+      :utc-now="utcNow"
       :weather="report"
     />
     <footer>
