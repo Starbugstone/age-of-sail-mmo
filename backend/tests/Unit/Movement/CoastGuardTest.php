@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Movement;
 
 use App\Movement\CoastGuard;
-use App\Movement\Json;
 use PHPUnit\Framework\TestCase;
 
 final class CoastGuardTest extends TestCase
@@ -13,8 +12,8 @@ final class CoastGuardTest extends TestCase
     public function testKnownPlacesAndTheEdgeMargin(): void
     {
         $coast = MovementFixtures::data()->coastGuard();
-        self::assertNull($coast->check(-234165, 826577), 'Venice approach is open water.');
-        self::assertSame(CoastGuard::COAST, $coast->check(-234165, 827277), 'Venice landing is on land.');
+        self::assertNull($coast->check(-1531602, -130436), 'Almería approach is open water.');
+        self::assertSame(CoastGuard::COAST, $coast->check(-1531602, -129736), 'Almería landing is on land.');
         self::assertSame(CoastGuard::EDGE, $coast->check(-1929721, -200000));
         self::assertNull($coast->check(-1929719, -200000));
         self::assertSame(CoastGuard::EDGE, $coast->check(0, -1001800));
@@ -23,36 +22,50 @@ final class CoastGuardTest extends TestCase
     /** The banded index must agree with a plain even-odd test over every edge. */
     public function testIndexAgreesWithABruteForceScan(): void
     {
-        $raw = file_get_contents(MovementFixtures::sharedDataDir().'/world/mediterranean/coast.json');
+        $packed = file_get_contents(MovementFixtures::sharedDataDir().'/world/mediterranean/shore.bin');
+        self::assertIsString($packed);
+        $raw = gzdecode($packed);
         self::assertIsString($raw);
-        $rings = array_map(
-            static fn (mixed $ring): array => array_map(static fn (mixed $p): array => [Json::float(Json::arr($p)['x']), Json::float(Json::arr($p)['z'])], array_values(Json::arr($ring))),
-            array_values(Json::arr(Json::decode($raw)['coastlines'] ?? null)),
-        );
-        self::assertCount(260, $rings);
         $coast = MovementFixtures::data()->coastGuard();
-
         mt_srand(7);
-        $land = 0;
-        for ($i = 0; $i < 300; ++$i) {
-            $x = mt_rand(-1929869, 1929869);
-            $z = mt_rand(-1001879, 1001879);
-            $expected = false;
-            foreach ($rings as $ring) {
-                $inside = false;
-                $n = \count($ring);
-                for ($a = 0, $b = $n - 1; $a < $n; $b = $a++) {
-                    [$xa, $za] = $ring[$a];
-                    [$xb, $zb] = $ring[$b];
-                    if (($za > $z) !== ($zb > $z) && $x < $xa + ($z - $za) * ($xb - $xa) / ($zb - $za)) {
-                        $inside = !$inside;
+        $samples = [];
+        for ($i = 0; $i < 48; ++$i) {
+            $samples[] = [mt_rand(-1929500, 1929500), mt_rand(-1001500, 1001500)];
+        }
+        $inside = array_fill(0, count($samples), false);
+        $count = 0;
+        // Walk the client's closed rings directly, independently of the server band file.
+        for ($offset = 0; $offset < strlen($raw);) {
+            $length = unpack('V', $raw, $offset);
+            self::assertIsArray($length);
+            $n = (int) $length[1];
+            $values = unpack('V'.($n * 2), $raw, $offset + 4);
+            self::assertIsArray($values);
+            $offset += 4 + 8 * $n;
+            $x = $z = 0;
+            $first = null;
+            for ($k = 1; $k <= 2 * $n; $k += 2) {
+                $dx = (int) $values[$k];
+                $dz = (int) $values[$k + 1];
+                $u = $x + ($dx > 0x7FFFFFFF ? $dx - 4294967296 : $dx);
+                $v = $z + ($dz > 0x7FFFFFFF ? $dz - 4294967296 : $dz);
+                if (null !== $first) {
+                    foreach ($samples as $i => [$px, $pz]) {
+                        if (($z > $pz) !== ($v > $pz) && $px < $x + ($pz - $z) * ($u - $x) / ($v - $z)) {
+                            $inside[$i] = !$inside[$i];
+                        }
                     }
                 }
-                $expected = $expected || $inside;
+                $first ??= [$u, $v];
+                $x = $u;
+                $z = $v;
             }
-            self::assertSame($expected, $coast->onLand($x, $z), "($x, $z)");
-            $land += $expected ? 1 : 0;
+            self::assertSame($first, [$x, $z]);
+            $count += $n;
         }
-        self::assertGreaterThan(100, $land);
+        self::assertGreaterThan(600000, $count);
+        foreach ($samples as $i => [$x,$z]) {
+            self::assertSame($inside[$i], $coast->onLand($x, $z), "($x, $z)");
+        }
     }
 }

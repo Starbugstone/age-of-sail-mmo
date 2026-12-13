@@ -35,7 +35,7 @@ import { bindWaterInput } from '../waterInput';
 import { bestUpwindAngle, TackPlanner } from '../autopilot';
 import { startMultiplayer } from '../multiplayer';
 import { headingDeg } from '../multiplayer/intent';
-import { Coast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
+import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
 import { createCoastline } from './coastline';
 
 export interface Reading {
@@ -93,7 +93,7 @@ function startPosition(online: boolean, world: WorldQuery) {
 }
 
 export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: QualityPreset, ui: Callbacks) {
-  const world = new Coast();
+  const world = await loadCoast();
   const start = startPosition(online, world);
   const sim = new LocalShipSimulator({
     ...start,

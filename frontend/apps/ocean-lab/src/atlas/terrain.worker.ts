@@ -1,24 +1,15 @@
 import type { Vec2 } from '@aos/contracts';
-import { Coast } from './geography';
-import { relief } from './relief';
+import { loadCoast } from './geography';
+import { relief, loadGrid } from './relief';
 
-async function loadGrid() {
-  const response = await fetch(new URL('./elevation.bin', import.meta.url));
-  if (!response.ok || !response.body) throw new Error('Missing elevation grid');
-  const bytes = new Uint8Array(
-    await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
-  );
-  if (bytes.length !== 2641 * 1081) throw new Error('Invalid elevation grid');
-  return bytes;
-}
-const grid = loadGrid().catch(() => null);
-const coast = new Coast(true);
+const geography = Promise.all([loadGrid(), loadCoast()]).catch(() => null);
 self.onmessage = async ({ data }: MessageEvent<Vec2>) => {
-  const heights = await grid;
-  if (!heights) {
+  const dataReady = await geography;
+  if (!dataReady) {
     self.postMessage(null);
     return;
   }
+  const [heights, coast] = dataReady;
   const tile = relief(data, coast, heights);
   self.postMessage(tile, {
     transfer: [

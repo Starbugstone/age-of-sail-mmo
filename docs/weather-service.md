@@ -162,7 +162,7 @@ Tuning parameters (`app.weather.*`) set the batch size, timeouts, refresh budget
 
 ## API
 
-`GET /api/v1/weather/region?scene=sea:mediterranean&x=-234165&z=826577`, signed-in players only (`#[IsGranted('ROLE_USER')]`; 401 otherwise). It reads the database only. Answer:
+`GET /api/v1/weather/region?scene=sea:mediterranean&x=-232997&z=827240`, signed-in players only (`#[IsGranted('ROLE_USER')]`; 401 otherwise). It reads the database only. Answer:
 
 ```json
 {

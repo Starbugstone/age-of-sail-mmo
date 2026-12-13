@@ -15,14 +15,7 @@ final class MediterraneanTest extends TestCase
         $read = static fn (string $file): mixed => json_decode((string) file_get_contents($path.$file), true, 32, \JSON_THROW_ON_ERROR);
         /** @var array{bounds: array{minX: int, maxX: int, minZ: int, maxZ: int}, spawn: array{pos: array{x:int,z:int}}, chart: string} $manifest */
         $manifest = $read('manifest.json');
-        /** @var array{coastlines:list<non-empty-list<array{x:int,z:int}>>} $chart */
-        $chart = $read($manifest['chart']);
-        $rings = [];
-        foreach ($chart['coastlines'] as $ring) {
-            self::assertSame($ring[0], $ring[array_key_last($ring)]);
-            $rings[] = array_map(static fn (array $p): array => [(float) $p['x'], (float) $p['z']], $ring);
-        }
-        $guard = new CoastGuard($rings, $manifest['bounds'], 0);
+        $guard = MovementFixtures::data()->coastGuard();
         $pos = $manifest['spawn']['pos'];
         self::assertNull($guard->check($pos['x'], $pos['z']));
         /** @var array<string,list<array{id:string,landing:array{x:int,z:int},approach:array{x:int,z:int}}>> $atlas */
@@ -32,6 +25,27 @@ final class MediterraneanTest extends TestCase
         foreach ($places as $place) {
             self::assertSame(CoastGuard::COAST, $guard->check($place['landing']['x'], $place['landing']['z']), $place['id']);
             self::assertNull($guard->check($place['approach']['x'], $place['approach']['z']), $place['id']);
+        }
+    }
+
+    public function testTheVeniceSpawnHasASailablePassagePastTheLido(): void
+    {
+        $data = MovementFixtures::data();
+        $guard = $data->coastGuard();
+        $start = $data->spawn();
+        $x = $start->x;
+        $z = $start->z;
+        // A test voyage through the inlets, sampled more finely than a ship length.
+        foreach ([[-232855, 827205], [-232055, 826415], [-230595, 826415], [-229515, 827495], [-229255, 827635], [-227635, 827635], [-227135, 827235], [-226135, 827235], [-225145, 826395], [-220395, 826395], [-216995, 822995]] as [$u,$v]) {
+            $steps = (int) ceil(hypot($u - $x, $v - $z) / 15);
+            for ($n = 0; $n < $steps; ++$n) {
+                $px = $x + ($u - $x) * $n / $steps;
+                $pz = $z + ($v - $z) * $n / $steps;
+                self::assertNull($guard->check($px, $pz));
+                self::assertGreaterThan(40.0, $guard->clearance($px, $pz, 50));
+            }
+            $x = $u;
+            $z = $v;
         }
     }
 }

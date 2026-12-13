@@ -1,6 +1,7 @@
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
-import { clipRing } from './geography';
+import { loadGrid } from './relief';
+import { clipRing, harbourRings } from './geography';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import coast from '@shared/data/world/mediterranean/coast.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
@@ -72,7 +73,8 @@ function shoreline(center: Vec2, radius: number) {
   )
     return cached.path;
   const path = new Path2D();
-  for (const ring of coast.coastlines) {
+  const detail = radius <= 280000 ? harbourRings(center, radius) : undefined;
+  for (const ring of detail ?? coast.coastlines) {
     const points = clipRing(ring, center, radius);
     if (!points.length) continue;
     path.moveTo(points[0]!.x, -points[0]!.z);
@@ -81,6 +83,49 @@ function shoreline(center: Vec2, radius: number) {
   }
   cached = { center: { ...center }, radius, path };
   return path;
+}
+
+// The same NOAA grid as the sailing mesh supplies hill shading and offshore
+// tints. Clip them to the vector coast so kilometre-scale samples never draw
+// a false coastline. Fade them out before individual samples become visible.
+let tint: { land: HTMLCanvasElement; water: HTMLCanvasElement } | undefined;
+export async function prepareChart() {
+  if (tint) return;
+  const grid = await loadGrid();
+  const width = 1320,
+    height = 540;
+  function layer(dry: boolean) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d')!;
+    const buffer = ctx.createImageData(width, height);
+    const channel = (k: number) => (grid[k]! > 160 ? 0 : grid[k]!);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const n = (1079 - 2 * y) * 2641 + 2 * x + 1;
+        const i = 4 * (y * width + x);
+        const value = grid[n]!;
+        if (dry) {
+          const h = channel(n);
+          const slope = channel(n + 1) - channel(n - 1) + channel(n - 2641) - channel(n + 2641);
+          const shadow = Math.max(-48, Math.min(34, slope * 1.35));
+          const arid = Math.max(0, Math.min(1, (y - 320) / 80));
+          buffer.data[i] = 222 + arid * 15 - h * 0.58 + shadow;
+          buffer.data[i + 1] = 209 - arid * 6 - h * 0.67 + shadow;
+          buffer.data[i + 2] = 164 - arid * 25 - h * 0.56 + shadow;
+        } else {
+          const depth = value > 160 ? value - 160 : 0;
+          buffer.data[i] = 153 - depth * 1.5;
+          buffer.data[i + 1] = 203 - depth * 0.98;
+          buffer.data[i + 2] = 194 - depth * 0.53;
+        }
+        buffer.data[i + 3] = 255;
+      }
+    ctx.putImageData(buffer, 0, 0);
+    return canvas;
+  }
+  tint = { land: layer(true), water: layer(false) };
 }
 
 export function draw(
@@ -104,10 +149,12 @@ export function draw(
   const origin = project({ x: 0, z: 0 });
   const left = origin.x + bounds.minX * s,
     top = origin.y - bounds.maxZ * s;
-  ctx.fillStyle = '#192e35';
+  ctx.fillStyle = '#e2cf9d';
   ctx.fillRect(0, 0, w, h);
   ctx.beginPath();
-  ctx.rect(left, top, (bounds.maxX - bounds.minX) * s, (bounds.maxZ - bounds.minZ) * s);
+  const chartWidth = 2 * bounds.maxX * s,
+    chartHeight = 2 * bounds.maxZ * s;
+  ctx.rect(left, top, chartWidth, chartHeight);
   ctx.clip();
   const blue = ctx.createLinearGradient(0, 0, w, h);
   blue.addColorStop(0, '#acd5cb');
@@ -115,15 +162,21 @@ export function draw(
   blue.addColorStop(1, '#62939f');
   ctx.fillStyle = blue;
   ctx.fillRect(0, 0, w, h);
+  const opacity = miniature ? 0 : Math.min(1, Math.max(0, (view.spanM - 65000) / 250000));
+  if (tint && opacity > 0) {
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(tint.water, left, top, chartWidth, chartHeight);
+    ctx.globalAlpha = 1;
+  }
   const land = shoreline(view.center, Math.max(w, h) / s);
   ctx.save();
   ctx.translate(origin.x, origin.y);
   ctx.scale(s, s);
   ctx.lineJoin = 'round';
   for (const [width, col] of [
-    [15, '#d7f0d636'],
-    [7, '#ebf3d577'],
-    [2, '#674525'],
+    [miniature ? 5 : 12, '#a8e1cd66'],
+    [miniature ? 3 : 6, '#e1f4d893'],
+    [1.9, '#665034'],
   ] as const) {
     ctx.strokeStyle = col;
     ctx.lineWidth = width / s;
@@ -131,10 +184,15 @@ export function draw(
   }
   ctx.fillStyle = '#e8d6a8';
   ctx.fill(land);
+  if (tint && opacity > 0) {
+    ctx.clip(land);
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(tint.land, bounds.minX, -bounds.maxZ, 2 * bounds.maxX, 2 * bounds.maxZ);
+  }
   ctx.restore();
-  ctx.strokeStyle = '#39544c40';
+  ctx.strokeStyle = '#39544c22';
   ctx.lineWidth = 0.8;
-  const step = s * east > 260 ? 0.25 : s * east > 60 ? 1 : 5;
+  const step = s * east > 1900 ? 0.05 : s * east > 260 ? 0.25 : s * east > 60 ? 1 : 5;
   ctx.beginPath();
   for (let i = -48; i <= 48; i += step) {
     const x = origin.x + s * i * east,
@@ -149,7 +207,27 @@ export function draw(
     }
   }
   ctx.stroke();
-  ctx.fillStyle = '#153e4cbe';
+  // Let the basin sheet fade into the surrounding paper. The rectangular
+  // truncation of the dataset must never look like a stretch of coastline.
+  if (!miniature && view.spanM > 900000) {
+    const right = left + chartWidth,
+      bottom = top + chartHeight;
+    const size = Math.max(7, Math.min(20, chartHeight * 0.05));
+    for (const [x, y, dx, dy] of [
+      [left, top, size, 0],
+      [right, top, -size, 0],
+      [left, top, 0, size],
+      [left, bottom, 0, -size],
+    ] as const) {
+      const wash = ctx.createLinearGradient(x, y, x + dx, y + dy);
+      wash.addColorStop(0, '#e2cf9d');
+      wash.addColorStop(0.15, '#e2cf9dfc');
+      wash.addColorStop(1, '#e2cf9d00');
+      ctx.fillStyle = wash;
+      ctx.fillRect(left, top, chartWidth, chartHeight);
+    }
+  }
+  ctx.fillStyle = '#143a46';
   ctx.textAlign = 'center';
   if (!miniature)
     for (const [name, lon, lat, angle] of seas) {
@@ -159,6 +237,9 @@ export function draw(
       ctx.translate(pt.x, pt.y);
       ctx.rotate(angle);
       ctx.font = 'italic 15px Georgia';
+      ctx.strokeStyle = '#adcfcbba';
+      ctx.lineWidth = 2;
+      ctx.strokeText(name, 0, 0);
       ctx.fillText(name, 0, 0);
       ctx.restore();
     }

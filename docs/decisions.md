@@ -8,7 +8,7 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 ## 2026-12-13 — Geographic Mediterranean and local weather
 
-Use actual coastlines and principal coastal towns across the [Mediterranean basin](mediterranean.md). Give towns distinct walking layouts, show period monuments from both viewpoints and reserve room to found new settlements. Keep MET Norway. Publish every point every 30 minutes, stagger provider calls and blend forecasts while sailing. Show points and readings on an administrator map. The [weather service](weather-service.md) distinguishes publication from upstream cache renewal.
+Use the same detailed coastline for the sailing chart, 3D terrain and server movement. Use actual coastlines and principal coastal towns across the [Mediterranean basin](mediterranean.md). Give towns distinct walking layouts, show period monuments from both viewpoints and reserve room to found new settlements. Keep MET Norway. Publish every point every 30 minutes, stagger provider calls and blend forecasts while sailing. Show points and readings on an administrator map. The [weather service](weather-service.md) distinguishes publication from upstream cache renewal.
 
 ## 2026-12-13 — MET Norway for live weather
 

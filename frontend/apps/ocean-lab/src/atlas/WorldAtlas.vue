@@ -19,6 +19,7 @@ import {
   bounds,
   findTowns,
   draw,
+  prepareChart,
   type Hit,
   type ShipMark,
   type Town,
@@ -40,6 +41,7 @@ function depart(town: Town) {
   url.searchParams.set('port', town.id);
   location.assign(url);
 }
+const coastUrl = new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url).href;
 const canvas = ref<HTMLCanvasElement>();
 const search = ref('');
 const selected = shallowRef<Town | Site | undefined>(props.visit);
@@ -212,6 +214,9 @@ watch(
 );
 watch([view, selected, showSites, visiting, () => props.ship], paint);
 onMounted(() => {
+  void prepareChart()
+    .then(paint)
+    .catch(() => undefined);
   observer.observe(canvas.value!);
   if (props.visit) select(props.visit);
   else if (props.ship) findShip();
@@ -319,7 +324,12 @@ onBeforeUnmount(() => {
         >{{ online ? 'Under way · Helm orders stay active' : 'Solo voyage paused' }} · North up</span
       >
       <span
-        >Natural Earth · <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> adapted under
+        ><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
+          >© OpenStreetMap contributors</a
+        >
+        · <a :href="coastUrl" download="shore.bin">Coast data (ODbL)</a> ·
+        <a href="https://esa-worldcover.org/en/data-access" target="_blank" rel="noopener">ESA WorldCover</a> ·
+        <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> adapted under
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span
       >
     </footer>

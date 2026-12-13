@@ -1,6 +1,5 @@
 import type { Vec2, WorldQuery } from '@aos/contracts';
 import movement from '@shared/data/sailing/movement.json';
-import coast from '@shared/data/world/mediterranean/coast.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 
@@ -22,62 +21,117 @@ export function nearestPort(p: Vec2) {
   return nearest;
 }
 
-const cell = 1024;
-type Edge = { x: number; z: number; dx: number; dz: number; inv: number; ring: number };
-/** Shortlists for depth samples, and a scanline of land intervals for each mesh row.
- * Only nearby cells are cached, regardless of voyage length. */
+const cell = 512;
+type Chunk = { start: number; end: number; minX: number; maxX: number; minZ: number; maxZ: number };
+type Edge = { x: number; z: number; dx: number; dz: number; inv: number };
+let active: Coast | undefined;
+export async function loadCoast() {
+  if (active) return active;
+  const response = await fetch(new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url));
+  if (!response.ok || !response.body) throw new Error('Missing Mediterranean coastline');
+  const bytes = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  active = new Coast(new Int32Array(bytes));
+  return active;
+}
+
+export function harbourRings(center: Vec2, radius: number) {
+  return active?.localRings(center, radius);
+}
+
+/** Delta-coded, disjoint land rings. Store edge offsets, not a JS object per point.
+ * Only nearby cells get expanded into distance probes. */
 export class Coast implements WorldQuery {
   readonly bounds = bounds;
-  private bands = new Map<number, Edge[]>();
+  private bands = new Map<number, number[]>();
+  private rings: Chunk[][] = [];
   private cells = new Map<number, Edge[]>();
   private row = NaN;
-  private intervals: number[] = [];
-  constructor(private readonly scanlines = false) {
-    coast.coastlines.forEach((points, ring) => {
-      for (let i = 1; i < points.length; i++) {
-        const { x, z } = points[i - 1]!,
-          b = points[i]!,
-          dx = b.x - x,
-          dz = b.z - z;
-        if (!dx && !dz) continue;
-        const edge = { x, z, dx, dz, inv: 1 / (dx * dx + dz * dz), ring };
-        for (let j = Math.floor(Math.min(z, b.z) / cell); j <= Math.floor(Math.max(z, b.z) / cell); j++) {
-          if (!this.bands.has(j)) this.bands.set(j, []);
-          this.bands.get(j)!.push(edge);
+  private crossings: number[] = [];
+  constructor(private readonly points: Int32Array) {
+    for (let i = 0; i < points.length;) {
+      const size = points[i++]!;
+      const end = i + 2 * size;
+      if (size < 4 || end > points.length) throw new Error('Invalid shoreline ring');
+      let x = 0,
+        z = 0;
+      const chunks: Chunk[] = [];
+      const first = i;
+      while (i < end) {
+        const chunk = {
+          start: i,
+          end: Math.min(end, i + 256),
+          minX: Infinity,
+          maxX: -Infinity,
+          minZ: Infinity,
+          maxZ: -Infinity,
+        };
+        for (; i < chunk.end; i += 2) {
+          const prevZ = z;
+          x += points[i]!;
+          z += points[i + 1]!;
+          points[i] = x;
+          points[i + 1] = z;
+          chunk.minX = Math.min(chunk.minX, x);
+          chunk.maxX = Math.max(chunk.maxX, x);
+          chunk.minZ = Math.min(chunk.minZ, z);
+          chunk.maxZ = Math.max(chunk.maxZ, z);
+          if (i === first) continue;
+          for (let j = Math.floor(Math.min(prevZ, z) / cell); j <= Math.floor(Math.max(prevZ, z) / cell); j++) {
+            let band = this.bands.get(j);
+            if (!band) {
+              band = [];
+              this.bands.set(j, band);
+            }
+            band.push(i - 2);
+          }
         }
+        chunks.push(chunk);
       }
-    });
-  }
-  onLand(x: number, z: number) {
-    // Hull probes rarely share a row. Edges in each band are grouped by ring, so
-    // the per-tick path can do the union without sorting or allocating scanlines.
-    if (!this.scanlines) {
-      let inside = false,
-        ring = -1;
-      for (const e of this.bands.get(Math.floor(z / cell)) ?? []) {
-        if (ring !== e.ring) {
-          if (inside) return true;
-          ring = e.ring;
-        }
-        if (e.z > z !== e.z + e.dz > z && x < e.x + ((z - e.z) * e.dx) / e.dz) inside = !inside;
-      }
-      return inside;
+      if (points[first] !== x || points[first + 1] !== z) throw new Error('Unclosed shoreline');
+      this.rings.push(chunks);
     }
+  }
+
+  *localRings(center: Vec2, radius: number) {
+    const at = (i: number) => ({ x: this.points[i]!, z: this.points[i + 1]! });
+    for (const chunks of this.rings) {
+      const ring: Vec2[] = [];
+      for (const c of chunks) {
+        // A chord through a chunk completely beyond one edge stays outside.
+        if (
+          c.maxX < center.x - radius ||
+          c.minX > center.x + radius ||
+          c.maxZ < center.z - radius ||
+          c.minZ > center.z + radius
+        ) {
+          if (chunks.length > 1) ring.push(at(c.start), at(c.end - 2));
+        } else for (let i = c.start; i < c.end; i += 2) ring.push(at(i));
+      }
+      if (ring.length) yield ring;
+    }
+  }
+
+  onLand(x: number, z: number) {
     if (this.row !== z) {
       this.row = z;
-      const crossings = new Map<number, number[]>();
-      for (const e of this.bands.get(Math.floor(z / cell)) ?? []) {
-        if (e.z > z === e.z + e.dz > z) continue;
-        if (!crossings.has(e.ring)) crossings.set(e.ring, []);
-        crossings.get(e.ring)!.push(e.x + ((z - e.z) * e.dx) / e.dz);
+      const p = this.points;
+      const xs = this.crossings;
+      xs.length = 0;
+      for (const i of this.bands.get(Math.floor(z / cell)) ?? []) {
+        const a = p[i + 1]!,
+          b = p[i + 3]!;
+        if (a > z !== b > z) xs.push(p[i]! + ((z - a) * (p[i + 2]! - p[i]!)) / (b - a));
       }
-      this.intervals = [];
-      for (const xs of crossings.values()) this.intervals.push(...xs.sort((a, b) => a - b));
+      xs.sort((a, b) => a - b);
     }
-    for (let i = 0; i < this.intervals.length; i += 2) {
-      if (x >= this.intervals[i]! && x < this.intervals[i + 1]!) return true;
+    let low = 0,
+      high = this.crossings.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (this.crossings[mid]! > x) high = mid;
+      else low = mid + 1;
     }
-    return false;
+    return low % 2 === 1;
   }
   signedDistance(x: number, z: number) {
     const i = Math.floor(x / cell),
@@ -85,12 +139,20 @@ export class Coast implements WorldQuery {
       key = j * 8192 + i;
     let edges = this.cells.get(key);
     if (!edges) {
-      const nearby = new Set<Edge>();
+      const nearby = new Set<number>();
+      const p = this.points;
       for (let k = j - 1; k <= j + 1; k++)
-        for (const e of this.bands.get(k) ?? []) {
-          if (Math.max(e.x, e.x + e.dx) >= (i - 1) * cell && Math.min(e.x, e.x + e.dx) <= (i + 2) * cell) nearby.add(e);
+        for (const n of this.bands.get(k) ?? []) {
+          if (Math.max(p[n]!, p[n + 2]!) >= (i - 1) * cell && Math.min(p[n]!, p[n + 2]!) <= (i + 2) * cell)
+            nearby.add(n);
         }
-      edges = [...nearby];
+      edges = Array.from(nearby, (n) => {
+        const x = p[n]!,
+          z = p[n + 1]!,
+          dx = p[n + 2]! - x,
+          dz = p[n + 3]! - z;
+        return { x, z, dx, dz, inv: 1 / (dx * dx + dz * dz) };
+      });
       if (this.cells.size >= 512) this.cells.clear();
       this.cells.set(key, edges);
     }

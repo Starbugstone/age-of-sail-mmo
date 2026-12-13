@@ -8,8 +8,11 @@ import { clipRing, Coast, ports, spawn, nearestPort } from './geography';
 import { elevation, relief, side, step } from './relief';
 
 describe('the sailing chart', () => {
-  const sea = new Coast();
-  const mesh = new Coast(true);
+  const bytes = gunzipSync(
+    readFileSync(new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url)),
+  );
+  const sea = new Coast(new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4));
+  const mesh = sea;
   const grid = gunzipSync(readFileSync(new URL('./elevation.bin', import.meta.url)));
   it('clips distant coastlines without losing a crossing whose ends are both off screen', () => {
     const ring = [
@@ -63,7 +66,28 @@ describe('the sailing chart', () => {
     const p = nearestPort(spawn.pos);
     expect(p.town.id).toBe('gn-3164603');
     expect(spawn.pos).toEqual(p.town.approach);
-    expect(spawn.headingRad).toBe(p.headingRad);
+    expect(Math.cos(spawn.headingRad - p.headingRad)).toBeCloseTo(1, 10);
+  });
+  it('draws the lagoon channels and islands on the same side of the waterline as the 3D shore', () => {
+    const center = spawn.pos;
+    const rings = [...sea.localRings(center, 3000)].map((r) => clipRing(r, center, 3000));
+    const patch = relief(center, mesh, grid);
+    const count = rings.reduce((n, r) => n + r.length, 0);
+    expect(count).toBeGreaterThan(200);
+    for (let i = 0; i < side; i += 8)
+      for (let j = 0; j < side; j += 8) {
+        const x = center.x + (i - (side - 1) / 2) * step;
+        const z = center.z + (j - (side - 1) / 2) * step;
+        let dry = false;
+        for (const ring of rings)
+          for (let k = 0; k < ring.length; k++) {
+            const a = ring[k]!,
+              b = ring[(k + 1) % ring.length]!;
+            if (a.z > z !== b.z > z && x < a.x + ((z - a.z) * (b.x - a.x)) / (b.z - a.z)) dry = !dry;
+          }
+        const h = patch.heights[j * side + i]!;
+        if (h !== 0) expect(h > 0).toBe(dry);
+      }
   });
   it('keeps the same depths and relief when the local mesh shifts', () => {
     const first = relief(spawn.pos, mesh, grid);

@@ -117,7 +117,7 @@ final class PlannerTest extends TestCase
 
     public function testStopsOffshoreWhenAimedAtLand(): void
     {
-        $path = $this->plan(new Pose(-234165, 826577, 0, 5), new Intent(1, 0, 'full', false));
+        $path = $this->plan(new Pose(-1531602, -130436, 0, 5), new Intent(1, 0, 'full', false));
         self::assertSame(CoastGuard::COAST, $path->end);
         self::assertLessThan(self::T0 + 30000, $path->endMs);
         $final = $path->evaluate($path->endMs);
@@ -131,7 +131,7 @@ final class PlannerTest extends TestCase
 
     public function testAnOldGroundedShipCanTurnAndRowAwayWithoutMovingCloser(): void
     {
-        $trapped = new Pose(-234165, 826925, 0, 0);
+        $trapped = new Pose(-1531602, -130088, 0, 0);
         $blocked = $this->plan($trapped, new Intent(1, 0, 'furled', true));
         self::assertSame(CoastGuard::COAST, $blocked->end);
         $away = new Intent(2, 180, 'furled', false);

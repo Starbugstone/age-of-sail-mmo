@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Movement\CoastGuard;
 use App\Movement\Intent;
 use App\Movement\Leg;
+use App\Movement\MovementData;
 use App\Movement\MovementStore;
 use App\Movement\Plan;
 use App\Movement\Pose;
@@ -53,11 +54,12 @@ final class MovementTest extends WebCase
         self::assertSame('sea:mediterranean', $plan['sceneId']);
         self::assertSame(1, $plan['epoch']);
         self::assertSame(self::T0, $plan['t0']);
-        self::assertEquals(['x' => -234165, 'z' => 826577, 'h' => 0, 'v' => 0], $plan['start']);
+        $spawn = self::getContainer()->get(MovementData::class)->spawn();
+        self::assertEquals($spawn->rounded()->toArray(), $plan['start']);
         self::assertSame(self::T0 + 30000, $plan['endMs']);
         self::assertSame('open', $plan['end']);
         self::assertEquals(['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze', 'source' => 'fallback', 'stale' => true], $plan['wind']);
-        self::assertEquals(['seq' => 0, 'headingDeg' => 0, 'sails' => 'furled', 'rowing' => false], $plan['intent']);
+        self::assertEquals(Intent::hold($spawn->h)->toArray(), $plan['intent']);
     }
 
     public function testAnotherCaptainEvaluatesTheSamePlan(): void

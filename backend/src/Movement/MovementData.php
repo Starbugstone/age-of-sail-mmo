@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
-use Symfony\Contracts\Cache\CacheInterface;
-
 /**
  * Reads the movement inputs from shared/data: hull catalogue, voyage constants, sea-state
  * factors, movement tuning, the lab forecast, the chart manifest and coastlines. Parsed files
- * are kept for the life of the object; the indexed coastlines are cached until the coastline file changes.
+ * are kept for the life of the object.
  */
 final class MovementData
 {
@@ -20,7 +18,6 @@ final class MovementData
 
     public function __construct(
         private readonly string $sharedDataDir,
-        private readonly CacheInterface $cache,
     ) {
     }
 
@@ -110,29 +107,14 @@ final class MovementData
         }
         $manifest = $this->manifest();
         $bounds = Json::arr($manifest['bounds'] ?? null);
-        $relative = 'world/mediterranean/'.Json::str($manifest['chart'] ?? null);
-        $file = $this->path($relative);
-        $margin = $this->tuning()->edgeMarginM;
-        // Cache the indexed guard, including the margin, across short PHP requests.
-        $key = 'movement_guard_v3_'.md5($file.'|'.(string) filemtime($file).'|'.serialize([$bounds, $margin]));
+        $file = $this->path('world/mediterranean/'.Json::str($manifest['collisionIndex'] ?? null));
 
-        return $this->coast = $this->cache->get($key, function () use ($relative, $bounds, $margin): CoastGuard {
-            $chart = $this->read($relative);
-            $rings = array_map(
-                static fn (mixed $ring): array => array_map(
-                    static fn (mixed $p): array => [Json::float(Json::arr($p)['x'] ?? null), Json::float(Json::arr($p)['z'] ?? null)],
-                    array_values(Json::arr($ring)),
-                ),
-                array_values(Json::arr($chart['coastlines'] ?? null)),
-            );
-
-            return new CoastGuard($rings, [
-                'minX' => Json::float($bounds['minX'] ?? null),
-                'maxX' => Json::float($bounds['maxX'] ?? null),
-                'minZ' => Json::float($bounds['minZ'] ?? null),
-                'maxZ' => Json::float($bounds['maxZ'] ?? null),
-            ], $margin);
-        });
+        return $this->coast = new CoastGuard($file, [
+            'minX' => Json::float($bounds['minX'] ?? null),
+            'maxX' => Json::float($bounds['maxX'] ?? null),
+            'minZ' => Json::float($bounds['minZ'] ?? null),
+            'maxZ' => Json::float($bounds['maxZ'] ?? null),
+        ], $this->tuning()->edgeMarginM);
     }
 
     public function planner(): Planner
