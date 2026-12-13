@@ -1,4 +1,4 @@
-# Age of Sail MMO (working title)
+# Maestrale
 
 An original browser-based multiplayer maritime trading and exploration game. Think the economic freedom of a space trading simulator translated to the Age of Sail: start with a small ship, discover profitable routes, build a reputation and eventually cross the Atlantic.
 

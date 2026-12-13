@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
 
+## 2026-12-13 — Game name: Maestrale
+
+The game is called **Maestrale**, after the north-westerly Mediterranean wind. The working title "Age of Sail MMO" is already in use elsewhere and is retired. Use Maestrale in every player-facing string, page title, doc heading and skill description. "The age of sail" stays acceptable as the name of the historical period.
+
+The internal code namespace is unchanged for now: the `@aos/*` package scope, `AOS_*` environment variables and shader defines, the `aos`/`aos_test` database schemas, `aos-*` Compose project names and the `aos.tradeLab.v1` save key. Renaming them touches every package and invalidates local saves and database volumes, so it waits for a coordinated pass when no other branches are open. The GitHub repository and Pages URL (`age-of-sail-mmo`) also keep their names until the maintainer renames the repository.
+
 ## 2026-12-12 — Waypoint steering and arrival
 
 Sail and rowing orders keep the pilot on course. Manual steering, Clear and Escape cancel the whole route. Carry sail through intermediate marks. Plan the final approach to stop at the mark, including when sailing to a single waypoint. This supersedes the earlier rule that any manual input overrides the pilot. [Approach model](wind-physics.md#9-tacking-navigation-and-waypoints)
