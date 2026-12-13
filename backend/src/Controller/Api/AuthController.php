@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Http\AccountView;
 use App\Http\ApiError;
 use App\Http\RateLimits;
+use App\Settings\GameSettings;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -44,18 +45,20 @@ final class AuthController extends AbstractController
     /**
      * Whether this browser is signed in, always 200, so the game can boot without a 401 in the
      * console. A suspended account or an ended session reads as signed out. Read-only.
+     * guestPlay tells the game whether a visitor without an account may play as a guest.
      */
     #[Route('/session', name: 'api_session', methods: ['GET'])]
-    public function session(Security $security, Request $request): JsonResponse
+    public function session(Security $security, Request $request, GameSettings $settings): JsonResponse
     {
         $user = $security->getUser();
         $user = $user instanceof User ? $user : null;
         $this->limits->sessionRead($user?->getId(), $request->getClientIp());
+        $guestPlay = $settings->guestPlayEnabled();
         if (null === $user) {
-            return new JsonResponse(['authenticated' => false]);
+            return new JsonResponse(['authenticated' => false, 'guestPlay' => $guestPlay]);
         }
 
-        return new JsonResponse(['authenticated' => true, 'user' => AccountView::of($user)]);
+        return new JsonResponse(['authenticated' => true, 'user' => AccountView::of($user), 'guestPlay' => $guestPlay]);
     }
 
     /** The json_login authenticator answers this route; the action only runs for a malformed request. */

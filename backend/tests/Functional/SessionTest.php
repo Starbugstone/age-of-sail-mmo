@@ -16,7 +16,7 @@ final class SessionTest extends WebCase
     {
         $this->client->request('GET', '/api/v1/auth/session');
         self::assertResponseIsSuccessful();
-        self::assertSame(['authenticated' => false], $this->json());
+        self::assertSame(['authenticated' => false, 'guestPlay' => true], $this->json());
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
     }
 
@@ -43,7 +43,7 @@ final class SessionTest extends WebCase
         $this->db()->executeStatement('UPDATE user_account SET suspended_at = UTC_TIMESTAMP() WHERE id = ?', [$user->getId()]);
         $this->client->request('GET', '/api/v1/auth/session');
         self::assertResponseIsSuccessful();
-        self::assertSame(['authenticated' => false], $this->json());
+        self::assertSame(['authenticated' => false, 'guestPlay' => true], $this->json());
 
         $other = $this->user('Calico Jack');
         $this->client->loginUser($other);
@@ -52,7 +52,7 @@ final class SessionTest extends WebCase
         self::assertTrue($signedIn['authenticated']);
         $this->db()->executeStatement('UPDATE user_account SET session_version = session_version + 1 WHERE id = ?', [$other->getId()]);
         $this->client->request('GET', '/api/v1/auth/session');
-        self::assertSame(['authenticated' => false], $this->json());
+        self::assertSame(['authenticated' => false, 'guestPlay' => true], $this->json());
     }
 
     public function testSignInRotatesTheSessionIdAndSignOutKillsTheOldCookie(): void
@@ -77,6 +77,6 @@ final class SessionTest extends WebCase
         $this->client->request('GET', '/api/v1/captain');
         self::assertResponseStatusCodeSame(401, 'The signed-out cookie is dead.');
         $this->client->request('GET', '/api/v1/auth/session');
-        self::assertSame(['authenticated' => false], $this->json());
+        self::assertSame(['authenticated' => false, 'guestPlay' => true], $this->json());
     }
 }

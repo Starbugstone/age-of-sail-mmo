@@ -149,6 +149,12 @@ dl.facts dd { margin: 0; }
 .actions form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
 .actions form label { flex: 1 1 12rem; }
 
+/* Settings */
+.setting-form { display: grid; gap: 0.75rem; justify-items: start; margin-top: 1rem; }
+.setting-form fieldset { display: grid; gap: 0.4rem; margin: 0; padding: 0.5rem 0.9rem 0.75rem; border: 1px solid var(--rule); border-radius: 4px; }
+.setting-form legend { font-weight: 600; padding: 0 0.3rem; }
+label.choice { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; }
+
 /* World view */
 .world { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1rem; align-items: start; }
 @media (max-width: 1100px) { .world { grid-template-columns: 1fr; } }

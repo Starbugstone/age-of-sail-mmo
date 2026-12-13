@@ -21,6 +21,8 @@ The maintainer asked for each account to carry the in-game state, with the backe
 
 The 42 m/s cap, the rate limits and the 5 s lock wait are tuning defaults to measure against real sailed passages.
 
+**Guest play.** Anonymous visitors may play the online game as guests. Guest play is client-only: it uses the demo rules, sends no captain, economy or presence request and saves nothing, so a guest can never create silver, goods or a captain. Administrators can turn it off on `/admin/settings` (for example if guests disrupt the sea once it is shared); the switch is on by default, is stored in `game_setting` and each change writes a `settings.guest_play` audit row with the old and new value. The game reads it as `guestPlay` from `GET /api/v1/auth/session` ([API](api.md#implemented-endpoints)). Turning it off affects the next boot; it does not stop a guest who is already playing.
+
 ## 2026-12-13 — Trade authority seam for the server-backed game
 
 The game will keep the captain's purse, cargo, berth, ships and look on the server. This first step changes no offline behaviour: it gives the client one interface that the offline lab and a later server-backed authority both implement.

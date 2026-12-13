@@ -32,6 +32,7 @@ Before pushing backend changes, run `make backend-check`: Composer validation, P
 | `src/Captain/` | Captain state (pure value), shared-data catalogue, look validation, the interim berth rule, the DBAL store, the service and the `CaptainLocation` seam. No HTTP types. |
 | `src/Economy/` | Command runner, `Command`/`Effects`/`Rejection` values, ledger writer and audit, input checks, rules version. No HTTP types. |
 | `src/Audit/` | Audit log writer and event names |
+| `src/Settings/` | Run-time game settings (the guest play switch), DBAL reads and writes, audited changes |
 | `src/Admin/Stats.php` | Read-only figures for the overview |
 | `src/World/WorldMap.php` | Reads the shared chart and settlements from `../shared/data` |
 | `src/Security/` | User checker, JSON login responses, entry point, sign-in audit |
@@ -180,6 +181,14 @@ The overview counts accounts, sign-ins and live players with indexed range queri
 
 Suspend (with a reason), lift a suspension, grant or remove the administrator role, end all sessions, mark an email confirmed, email a reset link and delete an account (type its address to confirm). Each change and its audit row commit in one flush. An administrator cannot suspend, demote or delete their own account, and `app:user:set-admin --revoke` refuses to remove the last administrator.
 
+### Game settings
+
+`/admin/settings` holds switches that change the game without a deployment. They live in `game_setting` (`name` primary key, `value`, `updated_at` in UTC, `updated_by_id` set to NULL when that account is deleted). A missing row reads as the default.
+
+- **Guest play** (`guest_play`, default on): whether visitors without an account may play the online game as guests, with demo rules and no saves. `GET /api/v1/auth/session` returns it as `guestPlay` in every answer ([API](../docs/api.md#implemented-endpoints)). The page shows the state, who changed it last and when, and an On/Off choice.
+- The form is a POST with a CSRF token (`admin-settings`); a missing or wrong token is a 403 and changes nothing. Only `ROLE_ADMIN` reaches the page (`access_control` on `^/admin` and `#[IsGranted]`).
+- `App\Settings\GameSettings::setGuestPlay()` reads the row with `SELECT … FOR UPDATE`, writes it with `INSERT … ON DUPLICATE KEY UPDATE` and records a `settings.guest_play` audit row with the old and new value, in one transaction. Setting the current value writes nothing. Two administrators acting at once are serialised by the row lock; before the first change there is no row, so one of two concurrent inserts can deadlock, and that attempt runs once more.
+
 ## Cron
 
 `bin/console app:cron:run` records an online sample and deletes expired presence rows (older than one day), audit rows and samples past retention, and used or expired email tokens. Deletes on the audit log run in batches of 5,000. A `flock` lock skips a run while the previous one is active. Correctness never depends on it: every read filters expired leases and tokens itself. Suggested schedule: every 5 minutes ([deployment](../docs/deployment.md#9-add-the-application-cron-job)).
@@ -190,7 +199,7 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 ## Migrations and rollback
 
-`src/Migrations/Version20261213091402.php` creates the account, audit, presence and session tables; `Version20261213120404.php` adds the six captain tables (its `down()` drops only those). The first migration's `down()` drops everything, including accounts and logs, so treat it as a development tool. On the host, a code rollback does not run `down()`: the previous release runs against the newer schema. Back up the database before a deployment that adds a migration, and keep new migrations additive (new tables or nullable columns) so the previous release still works. CI applies, rolls back and re-applies the migrations on MariaDB 10.6.
+`src/Migrations/Version20261213091402.php` creates the account, audit, presence and session tables; `Version20261213120404.php` adds the six captain tables (its `down()` drops only those). `Version20261213190000.php` adds `game_setting`; its `down()` drops the table, and guest play then reads as on again. The first migration's `down()` drops everything, including accounts and logs, so treat it as a development tool. On the host, a code rollback does not run `down()`: the previous release runs against the newer schema. Back up the database before a deployment that adds a migration, and keep new migrations additive (new tables or nullable columns) so the previous release still works. CI applies, rolls back and re-applies the migrations on MariaDB 10.6.
 
 ## Failure and reconnect cases
 

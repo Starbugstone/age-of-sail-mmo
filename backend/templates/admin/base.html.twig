@@ -12,6 +12,7 @@
             <li><a href="{{ path('admin_weather') }}" {% if route == 'admin_weather' %}aria-current="page"{% endif %}>Weather</a></li>
             <li><a href="{{ path('admin_users') }}" {% if route starts with 'admin_user' %}aria-current="page"{% endif %}>Players</a></li>
             <li><a href="{{ path('admin_logs') }}" {% if route == 'admin_logs' %}aria-current="page"{% endif %}>Logs</a></li>
+            <li><a href="{{ path('admin_settings') }}" {% if route starts with 'admin_settings' %}aria-current="page"{% endif %}>Settings</a></li>
         </ul>
         <div class="who">
             <p>Signed in as <strong>{{ app.user.displayName }}</strong></p>

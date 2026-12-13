@@ -48,6 +48,8 @@
         <div class="detail"><a href="{{ path('admin_users', {filter: 'suspended'}) }}">List</a></div></div>
     <div class="tile"><div class="label">Administrators</div><div class="value">{{ stats.admins }}</div>
         <div class="detail"><a href="{{ path('admin_users', {filter: 'admin'}) }}">List</a></div></div>
+    <div class="tile"><div class="label">Guest play</div><div class="value">{{ guest_play ? 'On' : 'Off' }}</div>
+        <div class="detail"><a href="{{ path('admin_settings') }}">Change in settings</a></div></div>
 </div>
 
 <h2>Last {{ activity|length }} days</h2>
