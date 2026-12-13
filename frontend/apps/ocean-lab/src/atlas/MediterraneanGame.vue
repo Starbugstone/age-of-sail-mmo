@@ -180,10 +180,8 @@ function key(e: KeyboardEvent) {
     hide.value = !hide.value;
   }
 }
-/** Hide the note at once; a slow software-rendered frame loop may not report for a while. */
 function dismissAway() {
   game?.dismissAway();
-  if (ship.value) ship.value = { ...ship.value, awayNote: null };
 }
 function steer(e: PointerEvent, dir: number) {
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);

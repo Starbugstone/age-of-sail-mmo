@@ -233,9 +233,18 @@ export async function sail(
     voyage: Reading['voyage'] = null,
     away: string | null = null,
     /** Stops beyond the voyage the server sails now: sent as the next voyage once it arrives. */
-    later: Vec2[] = [];
+    later: Vec2[] = [],
+    hud: Reading | null = null;
   const target = () => (route ? activeLeg(route).stop : null);
   const navigation = new Navigator();
+  /**
+   * Voyage news reaches the HUD at once: the frame loop publishes readings only
+   * when it renders, which can stall for seconds on slow software renderers.
+   */
+  function republish() {
+    if (hud)
+      ui.report((hud = { ...hud, voyage, awayNote: away, target: target(), legs: remainingStops(route), message }));
+  }
   /** Forget the local course only; a server voyage keeps sailing. */
   function clearCourse() {
     route = null;
@@ -417,9 +426,12 @@ export async function sail(
             report && report.status !== 'cancelled'
               ? { status: report.status, remainingSeconds: report.remainingSeconds, toDestination: !later.length }
               : null;
+          republish();
         },
         onError(error) {
-          if (error.request === 'voyage') message = multiplayer.voyageRefusal(error);
+          if (error.request !== 'voyage') return;
+          message = multiplayer.voyageRefusal(error);
+          republish();
         },
         onWind({ source: provider, stale: old, kn, fromDeg, sea }) {
           if (sea !== 'storm' && sea !== 'rough' && sea !== 'breeze' && sea !== 'calm') return;
@@ -606,32 +618,34 @@ export async function sail(
     if (now - lastHud > 200) {
       lastHud = now;
       const nearby = nearestPort(m.pos);
-      ui.report({
-        phase: skyPhase(sun.elevationDeg),
-        seaState,
-        loadFraction,
-        epoch,
-        pos: m.pos,
-        headingRad: m.headingRad,
-        speed: msToKnots(m.speedMs),
-        sails: helm.sails,
-        rowing: sweepsOrdered(m.rowing),
-        anchored: !!m.anchor,
-        rowingPhase: m.rowing?.phase ?? 'stowed',
-        windFromRad: wind.fromRad,
-        windSpeedMs: wind.speedMs,
-        noGoHalfAngleRad,
-        source,
-        stale,
-        target: target(),
-        legs: remainingStops(route),
-        message: m.grounded ? 'Aground' : message,
-        ready: ready && terrainReady,
-        nearby,
-        range: distance(m.pos, nearby),
-        voyage,
-        awayNote: away,
-      });
+      ui.report(
+        (hud = {
+          phase: skyPhase(sun.elevationDeg),
+          seaState,
+          loadFraction,
+          epoch,
+          pos: m.pos,
+          headingRad: m.headingRad,
+          speed: msToKnots(m.speedMs),
+          sails: helm.sails,
+          rowing: sweepsOrdered(m.rowing),
+          anchored: !!m.anchor,
+          rowingPhase: m.rowing?.phase ?? 'stowed',
+          windFromRad: wind.fromRad,
+          windSpeedMs: wind.speedMs,
+          noGoHalfAngleRad,
+          source,
+          stale,
+          target: target(),
+          legs: remainingStops(route),
+          message: m.grounded ? 'Aground' : message,
+          ready: ready && terrainReady,
+          nearby,
+          range: distance(m.pos, nearby),
+          voyage,
+          awayNote: away,
+        }),
+      );
       if (audio.started)
         audio.update({
           apparentWindMs: apparent.speedMs,
@@ -680,7 +694,7 @@ export async function sail(
     cancel,
     dismissAway() {
       away = null;
-      lastHud = -Infinity;
+      republish();
     },
     depart(id: string) {
       if (online) return;
