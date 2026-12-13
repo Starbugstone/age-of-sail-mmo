@@ -197,6 +197,10 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 `Kernel::boot()` sets PHP's default time zone to UTC. The Docker image keeps `Europe/Paris` on purpose, so code that relies on the host default fails locally. Presence times are integer UTC milliseconds; other times are `DATETIME` columns written in UTC.
 
+## Lock order
+
+Every transaction that locks more than one row takes them in this order, so two requests never wait on each other in a cycle: `captain` (the lock root of a captain's mutations; a captain who never traded has none), `movement_actor`, `movement_voyage`, `captain_berth_claim`, `captain_ship_item`, `captain_cargo`, then one `port_stock` row. A request takes only the rows it needs, always in this order. Market orders lock the captain, movement, berth, items, cargo and stock ([economy](../docs/economy.md)). Voyage commands lock the captain, movement and voyage; join, intent, sync and leave lock movement then voyage ([offline voyages](../docs/movement-sync.md#voyage-locks)). Reads for rosters and boards take no locks. Market orders and movement requests retry a deadlock at most three times; market orders also wait at most 2 s for a lock.
+
 ## Migrations and rollback
 
 `src/Migrations/Version20261213091402.php` creates the account, audit, presence and session tables; `Version20261213120404.php` adds the six captain tables (its `down()` drops only those). `Version20261213195000.php` adds `game_setting`; its `down()` drops the table, and guest play then reads as on again. The first migration's `down()` drops everything, including accounts and logs, so treat it as a development tool. On the host, a code rollback does not run `down()`: the previous release runs against the newer schema. Back up the database before a deployment that adds a migration, and keep new migrations additive (new tables or nullable columns) so the previous release still works. CI applies, rolls back and re-applies the migrations on MariaDB 10.6.
