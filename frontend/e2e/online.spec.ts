@@ -104,20 +104,24 @@ async function dockWhenAllowed(page: Page, name: string, limitMs: number): Promi
   const deadline = Date.now() + limitMs;
   for (;;) {
     if (Date.now() > deadline) throw new Error(`still not docked at ${name} after ${limitMs} ms`);
-    await hud.getByRole('button', { name: `Dock at ${name}` }).click();
-    const outcome = await page.waitForFunction(
-      (port) => {
-        if ((window as unknown as { __aosLab: LabHook }).__aosLab.trade?.docked?.name === port) return 'docked';
-        const message = document.querySelector('[data-testid="hud-trade-message"]')?.textContent ?? '';
-        return message.includes('The harbour master has not seen you arrive yet') ? 'refused' : false;
-      },
-      name,
-      { timeout: 60_000 },
+    // Judge each claim by its own answer: the previous refusal stays on screen while the next is pending.
+    const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/captain/berth', {
+      timeout: 60_000,
+    });
+    await hud.getByRole('button', { name: `Dock at ${name}` }).click({ timeout: 60_000 });
+    const response = await answer;
+    if (response.ok()) break;
+    expect(((await response.json()) as { error: { message: string } }).error.message).toContain(
+      'The harbour master has not seen you arrive yet',
     );
-    if ((await outcome.jsonValue()) === 'docked') break;
     refusals += 1;
     await page.waitForTimeout(5_000);
   }
+  await page.waitForFunction(
+    (port) => (window as unknown as { __aosLab: LabHook }).__aosLab.trade?.docked?.name === port,
+    name,
+    { timeout: 60_000 },
+  );
   await page.getByTestId('walkable-port').waitFor({ timeout: WALK_MS });
   return refusals;
 }
@@ -201,10 +205,26 @@ base('register, confirm, commission, trade a passage through the server, reload 
   const velastraMarket = page.getByRole('dialog', { name: 'Market at Velastra' });
   const oil = velastraMarket.getByTestId('market-olive-oil');
   await oil.getByLabel('Quantity of olive oil in jars').fill('100');
-  await velastraMarket.getByRole('button', { name: /^Buy 100 olive oil for 180\.00 silver$/ }).click();
+  // Hold the trade at the network: the dialog shows "Confirming…", disables its orders, and a double
+  // click sends one command (a retry after a timeout would reuse the same commandId).
+  const commandIds: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/economy/trades', async (route) => {
+    commandIds.push((route.request().postDataJSON() as { commandId: string }).commandId);
+    await held;
+    await route.continue();
+  });
+  const buy = velastraMarket.getByRole('button', { name: /^Buy 100 olive oil for 180\.00 silver$/ });
+  await buy.dblclick();
+  await expect(velastraMarket.getByTestId('market-receipt')).toHaveText('Confirming…');
+  await expect(buy).toBeDisabled();
+  release();
   await expect(velastraMarket.getByTestId('market-receipt')).toHaveText(
     'Bought 100 jars of olive oil for 180.00 silver at Velastra.',
   );
+  await page.unroute('**/api/v1/economy/trades');
+  expect(new Set(commandIds).size).toBe(1);
   expect(await serverCaptain(page)).toMatchObject({ purseMinor: 12000, hold: { 'olive-oil': 100 } });
   await page.keyboard.press('Escape');
   await expect(velastraMarket).toBeHidden();

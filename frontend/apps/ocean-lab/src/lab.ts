@@ -533,6 +533,17 @@ export async function startLab(
   let previousShips: string[] = [];
   let previousGrounded = false,
     previousScraping = false;
+  /**
+   * Moves the ship only after the berth is left. Offline the undock answers at once; online the move
+   * waits for the server, and nothing moves while another command is pending or if the undock is refused.
+   */
+  const castOffThen = (docked: boolean, move: () => void): void => {
+    if (trade.snapshot().pending) return;
+    if (!docked) return move();
+    void settle(trade.undock(), (r) => {
+      if (r.ok) move();
+    });
+  };
   const resetShipVisuals = () => {
     visualRudder = 0;
     haulUntilSec = -Infinity;
@@ -1557,14 +1568,15 @@ export async function startLab(
       rig.zoom = clamp(z, 0, 1);
     },
     resetShip() {
-      if (trade.state().dockedAt) void trade.undock();
-      sim.reset(spawnState());
-      helm.sails = 'reefed';
-      state.ship.tack = null;
-      resetShipVisuals();
-      handle.setWaypoint(null);
-      rig.snap();
-      refreshHud();
+      castOffThen(Boolean(trade.state().dockedAt), () => {
+        sim.reset(spawnState());
+        helm.sails = 'reefed';
+        state.ship.tack = null;
+        resetShipVisuals();
+        handle.setWaypoint(null);
+        rig.snap();
+        refreshHud();
+      });
     },
     setVolume(v) {
       state.audio.volume = clamp(v, 0, 1);
@@ -1608,19 +1620,20 @@ export async function startLab(
       if (!navigable(p.pos, p.headingRad)) {
         throw new RangeError(`(${p.pos.x}, ${p.pos.z}) is outside the region or not navigable water`);
       }
-      if (sim.authoritative().mooredAt) void trade.undock();
-      sim.reset({
-        pos: p.pos,
-        headingRad: p.headingRad,
-        speedMs: p.speedMs ?? 0,
-        yawRateRadS: 0,
-        sails: helm.sails,
-        sailFill: 0,
-        grounded: false,
+      castOffThen(Boolean(sim.authoritative().mooredAt && trade.state().dockedAt), () => {
+        sim.reset({
+          pos: p.pos,
+          headingRad: p.headingRad,
+          speedMs: p.speedMs ?? 0,
+          yawRateRadS: 0,
+          sails: helm.sails,
+          sailFill: 0,
+          grounded: false,
+        });
+        resetShipVisuals();
+        rig.snap();
+        refreshHud();
       });
-      resetShipVisuals();
-      rig.snap();
-      refreshHud();
     },
     resumeAutoSails() {
       planner.resumeAutoSails();
