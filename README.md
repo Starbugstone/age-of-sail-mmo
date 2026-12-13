@@ -16,6 +16,8 @@ Select **Mark pirate patrol** to sail toward the pennant southeast of Velastra. 
 
 Right-click an NPC ship or tap it on a touchscreen. Choose **Attack**, **Trade**, **Menace** or **Bribe**. The **Piracy** panel also lists the merchants by name and lets you follow one. See [orders and reputation](docs/piracy.md) for the costs. During a pursuit, **Parley** lets you negotiate safe passage with the Red Kestrel.
 
+Choose **M → Mediterranean** to open the [world atlas](docs/mediterranean.md). Search 370 towns, inspect landings and preview the waterfront from sea or on foot. The preview leaves the ship on its local voyage. Administrators can inspect all 743 weather stations under **Admin → Weather**.
+
 The demo uses Babylon.js and WebGL 2 for GPU rendering. Try [Low quality](https://starbugstone.github.io/age-of-sail-mmo/?quality=low) on slower devices. **F3** opens diagnostics, weather and [renderer information via profile export](docs/ocean-lab.md#gpu-acceleration). The wind swings and strengthens as an 18-minute forecast plays through twice per 36-minute day. Switch **Weather cycle** off to hold conditions. Turn off **Day and night cycle** there to hold the light, or open the demo with `?hour=18.5` for a fixed sunset.
 
 The pilot raises sail on long clear passages, reefs for strong winds and harbour approaches and furls to stop. Changing sails or rowing gives you control of speed on that leg. Choose **Auto sails** to hand it back. The chart distinguishes the town, landing and safe offshore anchor. The demo rotates [regional events](docs/gameplay-demo.md#replaying-a-regional-draw) at midnight UTC using a local seed. The [server design](docs/api.md#regional-events) covers the shared draw, settlement control and [live regional weather](docs/architecture.md#mediterranean-weather-and-daylight).
@@ -58,6 +60,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [Deployment runbook (O2switch)](docs/deployment.md)
 - [Backend: accounts, admin panel and presence](backend/README.md)
 - [Live players and proximity chat](docs/presence.md)
+- [Movement sync: server-approved sailing plans](docs/movement-sync.md)
 - [API and data model](docs/api.md)
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)

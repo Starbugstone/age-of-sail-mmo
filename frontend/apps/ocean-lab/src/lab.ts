@@ -130,6 +130,9 @@ import { createDistressView } from './distressView';
 import { contractCourse } from './contractCourse';
 import type { Destination } from './contractView';
 import { TrafficFleet } from './traffic';
+import { multiplayerEnabled } from './multiplayer/flag';
+import type { MultiplayerSession } from './multiplayer';
+import { loadMultiplayer } from './mode';
 import { degToRad, type LabStartParams } from './testParams';
 import { pickMeanSeaLevel, pickVessel, WorldWaypoint } from './worldWaypoint';
 
@@ -389,6 +392,8 @@ export async function startLab(
   });
 
   const pirate = await createPirateView(scene, assetBaseUrl, ocean.sampler);
+  // Opt-in shared sea (?mp=1): created before the render loop starts, see multiplayer/index.ts.
+  let multiplayer: MultiplayerSession | null = null;
 
   // Sound starts on the first user gesture (browser autoplay policy); recordings load lazily then.
   const audio = createSeaAudio({ assetBaseUrl: `${assetBaseUrl}audio/` });
@@ -466,6 +471,7 @@ export async function startLab(
   let visualRudder = 0;
   let haulUntilSec = -Infinity;
   let autopilotInfo: LabState['ship']['autopilot'] = null;
+  let autopilotCourseRad: number | null = null;
   let noticeTimeout: number | undefined;
   const showWaypointNotice = (message: string): void => {
     window.clearTimeout(noticeTimeout);
@@ -698,6 +704,7 @@ export async function startLab(
     const dpr = window.devicePixelRatio || 1;
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(dpr, 2));
     for (const s of [environment, ocean, world, ship, traffic, pirate]) s.setQuality(q);
+    multiplayer?.setQuality(q);
   };
   applyQuality(state.quality);
   // The phone controls have been laid out during loading. Never override an explicit zoom
@@ -731,6 +738,7 @@ export async function startLab(
         let rudder = helm.rudder() || rudderOverride || 0;
         const previousTack = autopilotInfo?.tack ?? 0;
         autopilotInfo = null;
+        autopilotCourseRad = null;
         const target = destination();
         if (target && !route?.paused && !before.anchor && !before.mooredAt && !rudder && rudderOverride === null) {
           const finalStop = !followingMerchant && (!route || route.currentIndex === route.stops.length - 1);
@@ -759,6 +767,7 @@ export async function startLab(
           } else {
             rudder = cmd.rudder;
             autopilotInfo = { distanceM: cmd.distanceM, mustTack: cmd.mustTack, tack: cmd.tack };
+            autopilotCourseRad = cmd.courseRad;
           }
         }
         let next = stepShip(before, { rudder, sails: helm.sails, rowing }, cond, FIXED_STEP_SEC);
@@ -1003,6 +1012,36 @@ export async function startLab(
     }
   }
   let nextTownSound = 0;
+  // The shared-sea client is never in the demo build (GitHub Pages has no backend), see mode.ts.
+  let labDisposed = false;
+  if (loadMultiplayer && multiplayerEnabled(location.search)) {
+    void loadMultiplayer().then(({ startMultiplayer }) => {
+      if (labDisposed) return;
+      multiplayer = startMultiplayer({
+        scene,
+        canvas,
+        ocean,
+        sampler: ocean.sampler,
+        world: world.query,
+        quality: state.quality,
+        assetBaseUrl,
+        sceneId: `sea:${REGION_ID}`,
+        hullId,
+        motion: () => sim.authoritative(),
+        applyOwner: (next, snapped) => (snapped ? sim.reset(next) : sim.applyContact(next)),
+        helm: () => {
+          const m = sim.authoritative();
+          return {
+            headingRad: m.headingRad,
+            autopilotCourseRad,
+            sails: helm.sails,
+            rowing: sweepsOrdered(m.rowing),
+            held: !!m.anchor || !!m.mooredAt,
+          };
+        },
+      });
+    });
+  }
   engine.runRenderLoop(() => {
     const now = performance.now();
     if (state.ready && state.ui.ashore) {
@@ -1130,6 +1169,7 @@ export async function startLab(
     );
     updateBower();
     traffic.update(ctx, wind, environment.isDark, trade.state().raidedUntil, trade.now());
+    multiplayer?.update(ctx, wind, environment.isDark, state.ui.hudVisible && !hasHudModal(state.ui));
     ocean.update(ctx, playerWake);
     world.update(ctx);
     wildlife.update(ctx);
@@ -1139,7 +1179,8 @@ export async function startLab(
       if (boil.strength > 0 && splashGate.offer(boil.entryId, boil.entryAgeSec, now / 1000))
         audio.fishSplash(boil.entrySlash);
     }
-    scene.render();
+    // The full atlas covers the sea. Keep simulating and syncing the voyage.
+    if (!state.ready || !state.ui.hudVisible || !state.ui.chartOpen || !state.ui.atlasOpen) scene.render();
     worldWaypoint.project(state.ui.hudVisible && !hasHudModal(state.ui));
 
     if (now - lastHud > HUD_INTERVAL_MS) {
@@ -1152,6 +1193,7 @@ export async function startLab(
   const onResize = (): void => {
     engine.resize();
     worldWaypoint.resize(canvas);
+    multiplayer?.resize();
   };
   window.addEventListener('resize', onResize);
 
@@ -1597,6 +1639,8 @@ export async function startLab(
       bower.dispose();
       audio.dispose();
       ornaments.dispose();
+      labDisposed = true;
+      multiplayer?.dispose();
       for (const s of [distress, pirate, traffic, ship, world, ocean, environment]) s.dispose();
       engine.dispose();
     },

@@ -2,8 +2,6 @@
 
 Original assets created for the single-player demo on 12 December 2026. No external model, animation, icon pack, photograph or texture was imported for this scene.
 
-The [browser tab icon](../../frontend/apps/ocean-lab/public/assets/favicon.svg) is an original four-point compass rose drawn in SVG. It uses the ink and brass colours of the helm.
-
 ## Captain
 
 The [Blender generator](../../assets/blender/captain/build.py) combines a [sculpted portrait](../../assets/blender/captain/portrait.py), [cut and fitted uniform](../../assets/blender/captain/uniform.py) and [section and sweep tools](../../assets/blender/captain/workshop.py) in a single bind pose. It assigns vertex colours, garment materials and skin weights and checks each vertex’s weights before export. The [editable model](../../assets/blender/captain/captain.blend) and [runtime GLB](../../frontend/apps/ocean-lab/public/assets/captain.glb) were built with Blender 5.2.0 LTS. Regenerate both from the repository root with the following command. This replaces any direct edits to the model.

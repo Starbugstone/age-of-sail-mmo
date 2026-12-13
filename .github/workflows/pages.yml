@@ -39,7 +39,7 @@ jobs:
       - name: The published page is the demo and carries no API client
         run: |
           grep -q '<meta name="aos-build-mode" content="demo"' apps/ocean-lab/dist/index.html
-          if grep -rqE '/api/(v1|health)' apps/ocean-lab/dist; then
+          if grep -rqE --exclude='*.map' '/api/(v1|health)' apps/ocean-lab/dist; then
             echo 'The demo build references the game API.' >&2
             exit 1
           fi

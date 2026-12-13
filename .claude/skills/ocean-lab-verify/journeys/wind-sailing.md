@@ -13,7 +13,7 @@ spec: docs/wind-physics.md. Journeys: `frontend/e2e/journeys-wind.spec.ts`; they
 (`trueMs`, `gust`, `apparentMs`, `apparentRelRad`), `__aosLab.windCues` (`gale`, `irons`,
 `luffing`, `galeMode`), `__aosLab.ship.tack` (`port` | `starboard` | null), `__aosLab.ship.autopilot` (`distanceM`, `mustTack`, `tack`: +1 holds the wind on the
 port side, −1 on starboard, 0 not tacking), `__aosLab.lastContact`. HUD test ids `hud-gust`
-("Gust" / "Lull" / "Steady wind", from `windReadings.gust` beyond ±2.5 %), `hud-point-of-sail`,
+("Gust" / "Lull" / "Steady" (was "Steady wind" before 32f0827), from `windReadings.gust` beyond ±2.5 %), `hud-point-of-sail`,
 `hud-tack` ("Port tack" / "Starboard tack", then " · Autopilot" or " · Auto-tacking" while the
 helm assist steers).
 

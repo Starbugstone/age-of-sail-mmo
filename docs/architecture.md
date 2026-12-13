@@ -23,7 +23,7 @@ Browser: Babylon.js + Vue 3 + TS + Vite
 Symfony/PHP request handlers (stateless between requests)
   | Doctrine DBAL/ORM, InnoDB transactions
 MariaDB: canonical world, economy, character, movement, chat
-  ^ bounded cron: hourly weather refresh, event scheduling, retention, rollups, backups
+  ^ bounded cron: half-hourly weather publication, event scheduling, retention, rollups, backups
 ```
 
 Serve the compiled frontend, original/licensed glTF models, compressed textures and audio as cacheable fingerprinted static files. Render at client frame rate. Use a same-origin API where possible. Symfony production mode, OPcache, warmed caches, minimal DBAL projection queries for high-frequency endpoints; avoid hydrating big ORM graphs. Keep PHP requests short. Authentication is established once using secure, HttpOnly, SameSite cookies or scoped access tokens; apply CSRF protection when using cookies, rate limits and authorization. Avoid PHP session locks serialising presence polls and user actions: the backend stores sessions in MariaDB without row locks ([backend README](../backend/README.md#sessions-and-csrf)). Never expose secrets, live database credentials, logs or account details in the public repo.
@@ -42,9 +42,9 @@ Use a versioned server-timed weather snapshot (region, effective time, wind vect
 
 ## Mediterranean weather and daylight
 
-Map each port and sea cell on the fictionalised chart to a representative latitude and longitude. The server clock follows real UTC at 1× speed, independent of voyage scaling. The server uses the date and coordinates to calculate local sunrise and sunset as UTC instants. Use the region’s time zone for local clock displays. Daylight advances continuously between weather updates, even during an outage.
+The [Mediterranean chart](mediterranean.md) has geographic port and sea stations. The server clock follows real UTC at 1× speed, independent of voyage scaling. The server uses the date and coordinates to calculate local sunrise and sunset as UTC instants. Use the region’s time zone for local clock displays. Daylight advances continuously between weather updates, even during an outage.
 
-Once an hour, a bounded, non-overlapping PHP cron job fetches current conditions from a weather API in batches. Check coverage, quotas, caching rights and attribution before choosing a provider. Keep credentials server-side. Validate timestamps, units and ranges, then publish each region’s wind, sea state and sky conditions atomically to MariaDB with a revision, observation time and effective UTC time. On timeout or invalid data, keep the last good snapshot, mark it stale and retry next hour. Use a shared fallback preset if the region has no history.
+Every five minutes a bounded, non-overlapping PHP cron job checks a shuffled sixth of the points for forecast renewal. Every half hour it samples all the forecasts. The provider is MET Norway Locationforecast, chosen on 2026-12-13 for its free commercial-use licence; its forecasts are cached per point and refetched only as its terms allow ([provider](weather-service.md#provider)). Keep credentials server-side. Validate timestamps, units and ranges, then publish each region’s wind, sea state and sky conditions atomically to MariaDB with a revision, observation time and effective UTC time. On timeout or invalid data, keep the last good snapshot, mark it stale and retry on the next scheduled pass. Use a shared fallback preset if the region has no history.
 
 Use the API’s regional wind direction and sustained speed for [true wind](wind-physics.md#3-true-wind-versus-apparent-wind) in route validation and prediction. Convert the bearing the wind blows **from** to radians clockwise from true north (`fromRad` in `[0, 2π)`). Convert speed to m/s (`speedMs`), reject negative or nonfinite values and cap gameplay wind at the model’s configured limit. Keep reported gusts separate from sustained speed and the model’s [gust multiplier](wind-physics.md#10-regional-weather-and-gusts).
 

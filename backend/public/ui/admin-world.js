@@ -1,11 +1,13 @@
-// Admin world view: draws the shared chart and polls the live player list.
-// One request in flight, paused while the tab is hidden, backing off after errors.
+// Admin world view: draws the shared chart, polls the live player reports and the ships on
+// server-approved movement plans, and replays each plan at the estimated server time.
+// One poll in flight, paused while the tab is hidden, backing off after errors.
 // World metres: +x east, +z north. SVG user space uses (x, -z) so north is up.
 
 const SVG = 'http://www.w3.org/2000/svg';
 const root = document.getElementById('world-root');
 const svg = document.getElementById('world-map');
 const roster = document.getElementById('world-roster');
+const shipRoster = document.getElementById('world-ships-roster');
 const stateEl = document.getElementById('world-state');
 const pollMs = Number(root.dataset.pollMs) || 3000;
 const userUrl = (id) => root.dataset.userUrl.replace(/0$/, String(id));
@@ -20,7 +22,79 @@ let timer = null;
 let inFlight = false;
 let stopped = false;
 const markers = new Map();
+const ships = new Map();
 const layers = {};
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const KNOTS_PER_MS = 1.943844;
+const TRAIL_MS = 30000;
+const TRAIL_STEP_MS = 500;
+const END_REASONS = { open: 'segment end', lease: 'lease end', weather: 'weather change', coast: 'coast', edge: 'chart edge' };
+
+// --- Plan evaluation: a faithful copy of tools/sailing/trajectory-parity.mjs
+// (docs/movement-sync.md#trajectory). Keep the two in step.
+const TAU = 2 * Math.PI;
+const wrap = (h) => ((h % TAU) + TAU) % TAU;
+
+/** ∫0^T e^{(−a + iω)s} ds as [re, im]. */
+function integral(a, w, T) {
+  const cr = -a;
+  const ci = w;
+  if (Math.hypot(cr, ci) * T < 1e-6) return [T + (cr * T * T) / 2, (ci * T * T) / 2];
+  const e = Math.exp(cr * T);
+  const nr = e * Math.cos(ci * T) - 1;
+  const ni = e * Math.sin(ci * T);
+  const d = cr * cr + ci * ci;
+  return [(nr * cr + ni * ci) / d, (ni * cr - nr * ci) / d];
+}
+
+function advance(p, leg, T) {
+  const [r0, i0] = integral(0, leg.w, T);
+  const [r1, i1] = integral(1 / leg.tau, leg.w, T);
+  const dv = p.v - leg.vt;
+  const sr = leg.vt * r0 + dv * r1;
+  const si = leg.vt * i0 + dv * i1;
+  const c = Math.cos(p.h);
+  const s = Math.sin(p.h);
+  return {
+    x: p.x + leg.s * (s * sr + c * si),
+    z: p.z + leg.s * (c * sr - s * si),
+    h: wrap(p.h + leg.w * T),
+    v: leg.vt + dv * Math.exp(-T / leg.tau),
+  };
+}
+
+function evaluatePlan(plan, tMs) {
+  const endMs = plan.t0 + plan.legs.reduce((sum, leg) => sum + leg.ms, 0);
+  let remaining = Math.min(Math.max(tMs - plan.t0, 0), endMs - plan.t0);
+  let p = { ...plan.start };
+  for (const leg of plan.legs) {
+    if (remaining <= 0) break;
+    const ms = Math.min(remaining, leg.ms);
+    p = advance(p, leg, ms / 1000);
+    remaining -= ms;
+  }
+  return tMs >= endMs ? { ...p, v: 0, moving: false } : { ...p, moving: true };
+}
+
+// --- Server clock: offset = server time − midpoint of send and receive, taken from the
+// sample with the lowest round trip among the last few. Monotonic local clock, and the
+// estimate never goes backwards.
+const clockSamples = [];
+let clockOffset = null;
+let lastServerNow = -Infinity;
+
+function observeClock(serverTimeMs, sent, received) {
+  if (!Number.isFinite(serverTimeMs)) return;
+  clockSamples.push({ rtt: received - sent, offset: serverTimeMs - (sent + received) / 2 });
+  if (clockSamples.length > 8) clockSamples.shift();
+  clockOffset = clockSamples.reduce((best, s) => (s.rtt < best.rtt ? s : best)).offset;
+}
+
+function serverNow() {
+  if (clockOffset === null) return null;
+  lastServerNow = Math.max(lastServerNow, performance.now() + clockOffset);
+  return lastServerNow;
+}
 
 function el(name, attrs = {}, parent = null) {
   const node = document.createElementNS(SVG, name);
@@ -42,6 +116,7 @@ function applyView() {
     label.setAttribute('font-size', String(Number(label.dataset.fixedSize) * unit));
   }
   for (const marker of markers.values()) placeMarker(marker);
+  for (const ship of ships.values()) placeShip(ship);
 }
 
 function zoom(factor, cx = view.x + view.w / 2, cy = view.y + view.h / 2) {
@@ -81,7 +156,9 @@ function drawChart(data) {
   layers.grid = el('g', {}, svg);
   layers.land = el('g', {}, svg);
   layers.places = el('g', {}, svg);
+  layers.tracks = el('g', {}, svg);
   layers.players = el('g', {}, svg);
+  layers.ships = el('g', {}, svg);
   const b = region.bounds;
   for (let gx = Math.ceil(b.minX / 1000) * 1000; gx <= b.maxX; gx += 1000) {
     el('line', { x1: gx, x2: gx, y1: -b.maxZ, y2: -b.minZ, class: 'grid-line' }, layers.grid);
@@ -155,10 +232,11 @@ function upsertMarker(p, pos) {
 function select(userId, center) {
   selected = userId;
   for (const [id, m] of markers) m.g.classList.toggle('selected', id === userId);
-  for (const row of roster.querySelectorAll('tr[data-user]')) {
+  for (const [id, s] of ships) s.g.classList.toggle('selected', id === userId);
+  for (const row of document.querySelectorAll('.roster tr[data-user]')) {
     row.setAttribute('aria-selected', String(Number(row.dataset.user) === userId));
   }
-  const m = markers.get(userId);
+  const m = ships.get(userId) ?? markers.get(userId);
   if (center && m) centerOn(m.x, m.y);
 }
 
@@ -204,6 +282,182 @@ function renderRoster(players, serverTimeMs) {
   }
 }
 
+// --- Ships on server plans ------------------------------------------------------------
+
+function validPlan(plan) {
+  return plan && Number.isFinite(plan.t0) && Array.isArray(plan.legs) && plan.start
+    && plan.legs.every((l) => Number.isFinite(l.ms) && l.ms >= 0 && l.tau > 0);
+}
+
+const planKey = (plan) => `${plan.epoch}:${plan.rev}:${plan.t0}`;
+const planEndMs = (plan) => plan.t0 + plan.legs.reduce((sum, leg) => sum + leg.ms, 0);
+const endReason = (plan) => END_REASONS[plan.end] ?? String(plan.end ?? 'unknown');
+const points = (list) => list.map((p) => `${p.x.toFixed(1)},${(-p.z).toFixed(1)}`).join(' ');
+
+// The whole planned path, sampled at most 120 times; drawn dashed under the ship.
+function coursePoints(plan) {
+  const end = planEndMs(plan);
+  const step = Math.max(250, (end - plan.t0) / 120);
+  const list = [];
+  for (let t = plan.t0; t < end; t += step) list.push(evaluatePlan(plan, t));
+  list.push(evaluatePlan(plan, end));
+  return points(list);
+}
+
+function placeShip(s) {
+  const unit = view.w / Math.max(1, svg.clientWidth);
+  s.g.setAttribute('transform', `translate(${s.x} ${s.y})`);
+  s.inner.setAttribute('transform', `scale(${unit})`);
+  s.hull.setAttribute('transform', `rotate(${s.heading})`);
+}
+
+function upsertShip(entry) {
+  let s = ships.get(entry.userId);
+  if (!s) {
+    const trail = el('polyline', { class: 'ship-trail' }, layers.tracks);
+    const course = el('polyline', { class: 'ship-course' }, layers.tracks);
+    const g = el('g', { class: 'ship' }, layers.ships);
+    const inner = el('g', {}, g);
+    el('circle', { r: 15, class: 'ring' }, inner);
+    const hull = el('g', {}, inner);
+    el('line', { x1: 0, y1: -12, x2: 0, y2: -24, class: 'bow' }, hull);
+    el('path', { d: 'M0,-12 L5,-4 L5,9 L-5,9 L-5,-4 Z', class: 'hull' }, hull);
+    const text = el('text', { x: 14, y: 4, class: 'map-label', 'font-size': 12 }, inner);
+    const title = el('title', {}, g);
+    g.addEventListener('click', () => select(entry.userId, false));
+    s = { g, inner, hull, text, title, trail, course, track: [], key: null, x: 0, y: 0, heading: 0, pose: null, row: null, label: null };
+    ships.set(entry.userId, s);
+  }
+  s.entry = entry;
+  if (s.key !== planKey(entry.plan)) {
+    s.key = planKey(entry.plan);
+    s.plan = entry.plan;
+    s.endMs = planEndMs(entry.plan);
+    s.course.setAttribute('points', coursePoints(entry.plan));
+  }
+  s.title.textContent = `${entry.name}: ${entry.hullId}, plan ${entry.plan.epoch}.${entry.plan.rev}, ends at ${endReason(entry.plan)}`;
+  s.g.classList.toggle('selected', entry.userId === selected);
+}
+
+function removeShip(id, s) {
+  s.g.remove();
+  s.trail.remove();
+  s.course.remove();
+  ships.delete(id);
+}
+
+function shipCourseText(s) {
+  if (!s.pose) return '';
+  if (!s.pose.moving) return 'Stopped';
+  return `${Math.round((s.pose.h * 180) / Math.PI)}°, ${(s.pose.v * KNOTS_PER_MS).toFixed(1)} kn`;
+}
+
+function shipPlanText(s, now) {
+  const reason = endReason(s.plan);
+  if (now >= s.endMs) return `Ended: ${reason}`;
+  return `Ends in ${Math.ceil((s.endMs - now) / 1000)} s: ${reason}`;
+}
+
+// Evaluate every plan at server time `now`, move the markers and extend the wakes.
+function drawShips(now) {
+  for (const s of ships.values()) {
+    const pose = evaluatePlan(s.plan, now);
+    const wasMoving = s.pose ? s.pose.moving : null;
+    s.pose = pose;
+    s.x = pose.x;
+    s.y = -pose.z;
+    s.heading = (pose.h * 180) / Math.PI;
+    placeShip(s);
+    const last = s.track[s.track.length - 1];
+    if (!last || now - last.t >= TRAIL_STEP_MS || now < last.t) {
+      s.track.push({ t: now, x: pose.x, z: pose.z });
+      while (s.track.length > 1 && now - s.track[0].t > TRAIL_MS) s.track.shift();
+    }
+    s.trail.setAttribute('points', points([...s.track, pose]));
+    if (wasMoving !== pose.moving) {
+      s.g.classList.toggle('stopped', !pose.moving);
+      s.text.textContent = pose.moving ? s.entry.name : `${s.entry.name} · stopped (${endReason(s.plan)})`;
+    }
+  }
+}
+
+let lastRosterRefresh = -Infinity;
+function refreshShipRows(now) {
+  lastRosterRefresh = now;
+  for (const s of ships.values()) {
+    if (!s.row) continue;
+    s.row.course.textContent = shipCourseText(s);
+    s.row.plan.textContent = shipPlanText(s, now);
+  }
+}
+
+function renderShipRoster(now) {
+  shipRoster.replaceChildren();
+  if (ships.size === 0) {
+    const cell = shipRoster.insertRow().insertCell();
+    cell.colSpan = 3;
+    cell.className = 'muted';
+    cell.textContent = 'No ships at sea.';
+    return;
+  }
+  for (const [userId, s] of ships) {
+    const row = shipRoster.insertRow();
+    row.dataset.user = String(userId);
+    row.setAttribute('aria-selected', String(userId === selected));
+    const name = row.insertCell();
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'link';
+    button.textContent = s.entry.name;
+    button.title = 'Show on the chart';
+    button.addEventListener('click', () => select(userId, true));
+    const link = document.createElement('a');
+    link.href = userUrl(userId);
+    link.textContent = 'profile';
+    name.append(button, ' · ', link);
+    const course = row.insertCell();
+    const plan = row.insertCell();
+    plan.title = `Lease until ${new Date(s.entry.leaseUntilMs).toISOString().slice(11, 19)} UTC`;
+    s.row = { course, plan };
+  }
+  refreshShipRows(now);
+}
+
+function renderShips(data) {
+  const seen = new Set();
+  for (const entry of data.ships) {
+    if (!validPlan(entry.plan)) continue;
+    upsertShip(entry);
+    seen.add(entry.userId);
+  }
+  for (const [id, s] of ships) if (!seen.has(id)) removeShip(id, s);
+  document.getElementById('world-ships').textContent = String(ships.size);
+  const now = serverNow() ?? data.serverTimeMs;
+  drawShips(now);
+  renderShipRoster(now);
+  requestFrame();
+}
+
+// One animation frame per display refresh while ships are listed, unless the reader asked
+// for reduced motion: then positions update once per poll.
+let frameRequested = false;
+function requestFrame() {
+  if (frameRequested || reducedMotion.matches || ships.size === 0) return;
+  frameRequested = true;
+  requestAnimationFrame(frame);
+}
+
+function frame() {
+  frameRequested = false;
+  const now = serverNow();
+  if (now === null) return;
+  drawShips(now);
+  if (now - lastRosterRefresh >= 1000 || now < lastRosterRefresh) refreshShipRows(now);
+  requestFrame();
+}
+
+// --- Player reports (client-reported presence) ------------------------------------------
+
 function render(data) {
   const seen = new Set();
   const portCounts = {};
@@ -225,7 +479,6 @@ function render(data) {
   document.getElementById('world-sea').textContent = String(atSea);
   document.getElementById('world-port').textContent = String(data.players.length - atSea);
   renderRoster(data.players, data.serverTimeMs);
-  if (data.truncated) setState('stale', `Showing the first ${data.players.length} players only.`);
 }
 
 function schedule(delay) {
@@ -233,29 +486,52 @@ function schedule(delay) {
   if (!stopped && !document.hidden) timer = setTimeout(poll, delay);
 }
 
+class SignedOut extends Error {}
+
+async function fetchJson(url) {
+  const sent = performance.now();
+  const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+  const received = performance.now();
+  if (response.status === 401 || response.status === 403 || response.redirected) throw new SignedOut();
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  observeClock(data.serverTimeMs, sent, received);
+  return data;
+}
+
 async function poll() {
   if (inFlight || stopped) return;
   inFlight = true;
   try {
-    const response = await fetch(root.dataset.playersUrl, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-    if (response.status === 401 || response.status === 403 || response.redirected) {
+    const [players, shipList] = await Promise.allSettled([fetchJson(root.dataset.playersUrl), fetchJson(root.dataset.shipsUrl)]);
+    if ([players, shipList].some((r) => r.status === 'rejected' && r.reason instanceof SignedOut)) {
       stopped = true;
       setState('stale', 'Signed out. Reload the page to sign in again.');
       return;
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
+    if (players.status === 'fulfilled') render(players.value);
+    if (shipList.status === 'fulfilled') renderShips(shipList.value);
+    if (players.status === 'rejected' || shipList.status === 'rejected') {
+      failures++;
+      if (players.status === 'fulfilled') setState('stale', 'Ship plans unavailable, retrying…');
+      else if (shipList.status === 'fulfilled') setState('stale', 'Player reports unavailable, retrying…');
+      else if (Date.now() - lastOk > pollMs * 2) setState('stale', 'Connection lost, retrying…');
+      return;
+    }
     failures = 0;
     lastOk = Date.now();
-    render(data);
-    if (!data.truncated) setState('live', `Live · updated ${new Date(data.serverTimeMs).toISOString().slice(11, 19)} UTC`);
-    if (selected && markers.has(selected) && root.dataset.focus) {
+    const truncated = [];
+    if (players.value.truncated) truncated.push(`the first ${players.value.players.length} players`);
+    if (shipList.value.truncated) truncated.push(`the first ${shipList.value.ships.length} ships`);
+    if (truncated.length > 0) setState('stale', `Showing ${truncated.join(' and ')} only.`);
+    else setState('live', `Live · updated ${new Date(players.value.serverTimeMs).toISOString().slice(11, 19)} UTC`);
+    if (selected && (markers.has(selected) || ships.has(selected)) && root.dataset.focus) {
       select(selected, true);
       delete root.dataset.focus;
     }
   } catch {
     failures++;
-    if (Date.now() - lastOk > pollMs * 2) setState('stale', 'Connection lost, retrying…');
+    setState('stale', 'The world view could not be updated, retrying…');
   } finally {
     inFlight = false;
     const backoff = failures === 0 ? pollMs : Math.min(30000, pollMs * 2 ** failures);
@@ -297,6 +573,7 @@ function setupInteraction() {
     if (document.hidden) clearTimeout(timer);
     else schedule(0);
   });
+  reducedMotion.addEventListener('change', requestFrame);
 }
 
 async function start() {

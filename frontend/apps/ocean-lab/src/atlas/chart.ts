@@ -1,0 +1,201 @@
+import type { Vec2 } from '@aos/contracts';
+import { worldToCanvas, type ChartView } from '@aos/ui';
+import atlas from '@shared/data/world/mediterranean/atlas.json';
+import coast from '@shared/data/world/mediterranean/coast.json';
+import manifest from '@shared/data/world/mediterranean/manifest.json';
+
+export type Town = (typeof atlas.towns)[number];
+export type Site = (typeof atlas.sites)[number];
+export const { bounds } = manifest;
+export const towns = atlas.towns.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+export const sites = atlas.sites;
+const north = 111320;
+const east = north * Math.cos((manifest.originLat * Math.PI) / 180);
+export const coordinates = (p: Vec2) => ({
+  lat: manifest.originLat + p.z / north,
+  lon: manifest.originLon + p.x / east,
+});
+export function normal(text: string) {
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+}
+const aliases: Record<string, string> = {
+  'gn-745044': 'Constantinople Byzantium',
+  'gn-311046': 'Smyrna',
+  'gn-3176219': 'Genova',
+  'gn-3164603': 'Venezia',
+  'gn-3172394': 'Napoli',
+  'gn-3178587': 'Rome Roma',
+  'gn-264371': 'Athina',
+  'gn-3201047': 'Ragusa',
+  'gn-2523083': 'Siracusa',
+  'gn-2514301': 'Maó',
+  'gn-252920': 'Santorini',
+  'gn-261745': 'Candia',
+  'gn-2463679': 'Kerkyra',
+};
+export function findTowns(query: string) {
+  const key = normal(query.trim());
+  return towns
+    .filter((t) => normal([t.name, t.country, aliases[t.id]].join(' ')).includes(key))
+    .sort((a, b) => Number(normal(b.name).startsWith(key)) - Number(normal(a.name).startsWith(key)));
+}
+
+const seas: [string, number, number, number][] = [
+  ['MEDITERRANEAN SEA', 17, 34.4, 0],
+  ['ALBORAN', -3.25, 36, -0.03],
+  ['BALEARIC', 2.2, 39.95, -0.2],
+  ['TYRRHENIAN', 12.15, 40.5, -0.35],
+  ['ADRIATIC', 15.8, 43, 0.62],
+  ['IONIAN', 18.35, 37.75, 0.13],
+  ['AEGEAN', 25, 38.5, -1.18],
+  ['LEVANTINE', 30.5, 33.5, 0],
+  ['LIGURIAN', 8.55, 43.45, 0],
+  ['MARMARA', 28.1, 40.72, 0],
+  ['BLACK SEA', 33, 43.1, 0],
+];
+export type Hit = { x: number; y: number; place: Town | Site };
+let land: Path2D | undefined;
+export function draw(
+  canvas: HTMLCanvasElement,
+  view: ChartView,
+  selected: Town | Site | undefined,
+  showSites: boolean,
+) {
+  const { width: w, height: h } = canvas.getBoundingClientRect();
+  const ctx = canvas.getContext('2d');
+  const hits: Hit[] = [];
+  if (!ctx || !w || !h) return hits;
+  const d = Math.min(2, devicePixelRatio);
+  canvas.width = Math.round(w * d);
+  canvas.height = Math.round(h * d);
+  ctx.scale(d, d);
+  const project = (p: Vec2) => worldToCanvas(p, view, w, h);
+  const s = w / view.spanM;
+  const origin = project({ x: 0, z: 0 });
+  const left = origin.x + bounds.minX * s,
+    top = origin.y - bounds.maxZ * s;
+  ctx.fillStyle = '#192e35';
+  ctx.fillRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.rect(left, top, (bounds.maxX - bounds.minX) * s, (bounds.maxZ - bounds.minZ) * s);
+  ctx.clip();
+  const blue = ctx.createLinearGradient(0, 0, w, h);
+  blue.addColorStop(0, '#acd5cb');
+  blue.addColorStop(0.55, '#80b6bc');
+  blue.addColorStop(1, '#62939f');
+  ctx.fillStyle = blue;
+  ctx.fillRect(0, 0, w, h);
+  if (!land) {
+    land = new Path2D();
+    for (const ring of coast.coastlines) {
+      land.moveTo(ring[0]!.x, -ring[0]!.z);
+      for (const p of ring) land.lineTo(p.x, -p.z);
+      land.closePath();
+    }
+  }
+  ctx.save();
+  ctx.translate(origin.x, origin.y);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  for (const [width, col] of [
+    [15, '#d7f0d636'],
+    [7, '#ebf3d577'],
+    [2, '#674525'],
+  ] as const) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = width / s;
+    ctx.stroke(land);
+  }
+  ctx.fillStyle = '#e8d6a8';
+  ctx.fill(land);
+  ctx.restore();
+  ctx.strokeStyle = '#39544c40';
+  ctx.lineWidth = 0.8;
+  const step = s * east > 260 ? 0.25 : s * east > 60 ? 1 : 5;
+  ctx.beginPath();
+  for (let i = -48; i <= 48; i += step) {
+    const x = origin.x + s * i * east,
+      y = origin.y - s * i * north;
+    if (x >= 0 && x < w) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+    }
+    if (y >= 0 && y < h) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+    }
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#153e4cbe';
+  ctx.textAlign = 'center';
+  for (const [name, lon, lat, angle] of seas) {
+    const pt = project({ x: (lon - manifest.originLon) * east, z: (lat - manifest.originLat) * north });
+    if (s * east < 32 && !['MEDITERRANEAN SEA', 'BLACK SEA'].includes(name)) continue;
+    ctx.save();
+    ctx.translate(pt.x, pt.y);
+    ctx.rotate(angle);
+    ctx.font = 'italic 15px Georgia';
+    ctx.fillText(name, 0, 0);
+    ctx.restore();
+  }
+  const used: { l: number; t: number; r: number; b: number }[] = [];
+  const places: (Town | Site)[] = [...towns, ...(showSites ? sites : [])];
+  if (selected) places.unshift(selected);
+  ctx.textAlign = 'left';
+  for (const place of places) {
+    const active = place === selected;
+    if (active && hits[0]?.place === place) continue;
+    const town = 'name' in place;
+    const { x, y } = project(town ? place.pos : place.landing);
+    if (!active && (x < 0 || y < 0 || x > w || y > h)) continue;
+    if (!active && (town ? place.rank > (s * east > 115 ? 3 : s * east > 40 ? 2 : 1) : s * east < 100)) continue;
+    const name = town ? place.name : active ? 'Shore site' : '';
+    ctx.font = (active ? 'bold 16px' : town && place.rank === 1 ? 'bold 14px' : '13px') + ' Georgia';
+    const length = name ? ctx.measureText(name).width : 0;
+    const tx = x + length + 10 > w ? x - 8 - length : x + 8;
+    const l = Math.min(x - 5, tx - 2),
+      r = Math.max(x + 5, tx + length + 3);
+    if (!active && used.some((box) => l < box.r && r > box.l && y - 9 < box.b && y + 9 > box.t)) continue;
+    used.push({ l, r, t: y - 9, b: y + 9 });
+    hits.push({ x, y, place });
+    ctx.lineWidth = active ? 3 : 1.6;
+    ctx.strokeStyle = '#fff4ce';
+    ctx.fillStyle = active ? '#b32c13' : town ? '#763724' : '#165e5d';
+    ctx.beginPath();
+    if (town) ctx.arc(x, y, active ? 6 : 4, 0, Math.PI * 2);
+    else {
+      ctx.moveTo(x, y - 5);
+      ctx.lineTo(x + 5, y);
+      ctx.lineTo(x, y + 5);
+      ctx.lineTo(x - 5, y);
+      ctx.closePath();
+    }
+    ctx.fill();
+    ctx.stroke();
+    if (name) {
+      ctx.lineWidth = 3.5;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(name, tx, y + 5);
+      ctx.fillStyle = active ? '#882511' : '#392816';
+      ctx.fillText(name, tx, y + 5);
+    }
+    if (active && s > 0.016) {
+      const a = project(place.approach),
+        b = project(place.landing);
+      ctx.strokeStyle = '#15374c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.fillStyle = '#fff7d4';
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, 4, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#832c1d';
+      ctx.fillRect(b.x - 3, b.y - 3, 6, 6);
+    }
+  }
+  return hits;
+}

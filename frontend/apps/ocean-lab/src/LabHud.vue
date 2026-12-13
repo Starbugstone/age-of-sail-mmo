@@ -41,6 +41,7 @@ const props = defineProps<{ state: LabState; lab: () => LabHandle | null; accoun
 const s = props.state;
 // Online build only: the demo bundle never loads account code.
 const CaptainMenu = loadCaptainMenu && defineAsyncComponent(loadCaptainMenu);
+const logoUrl = `${import.meta.env.BASE_URL}assets/brand/maestrale.webp`;
 
 const { compact, menuOpen, brief, toggle, dismiss, bottomHud, instrumentsOpen, raidsOpen, showPiracy } =
   useSailingMenu(s);
@@ -344,7 +345,10 @@ const resetStats = (): void => {
 <template>
   <div class="hud" :class="{ reduced: s.reducedMotion }">
     <div v-if="s.error" class="error" role="alert">Ocean laboratory failed to start: {{ s.error }}</div>
-    <div class="loading" role="status">{{ !s.ready && !s.error ? 'Raising sail…' : '' }}</div>
+    <div v-if="!s.ready && !s.error" class="launch" role="status">
+      <img :src="logoUrl" width="960" height="640" alt="Maestrale" />
+      Raising sail…
+    </div>
 
     <ContractBook
       v-if="s.ui.contractsOpen && s.trade && s.ready"
@@ -682,6 +686,7 @@ const resetStats = (): void => {
       <ChartPanel
         v-if="s.chart"
         v-model="s.ui.chartOpen"
+        v-model:atlas="s.ui.atlasOpen"
         :chart="s.chart"
         :markers="markers"
         :route="route"
@@ -1489,7 +1494,6 @@ const resetStats = (): void => {
 .diag .profile-status:empty {
   position: absolute;
 }
-.loading,
 .error {
   position: absolute;
   top: 45%;
@@ -1499,9 +1503,20 @@ const resetStats = (): void => {
   background: rgb(0 0 0 / 70%);
   border-radius: 6px;
 }
-.loading:empty {
-  padding: 0;
-  background: none;
+.launch {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  background: #0d1b26;
+  color: var(--hud-gold);
+}
+.launch img {
+  width: min(80vw, 80vh, 30rem);
+  height: auto;
 }
 .error {
   color: #ffd7c2;

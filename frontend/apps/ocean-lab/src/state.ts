@@ -94,6 +94,7 @@ export interface LabState {
   ui: {
     ashore: Vec2 | null;
     chartOpen: boolean;
+    atlasOpen: boolean;
     diagnosticsOpen: boolean;
     helpOpen: boolean;
     creditsOpen: boolean;
@@ -210,6 +211,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     ui: {
       ashore: null,
       chartOpen: params.chart ?? false,
+      atlasOpen: false,
       diagnosticsOpen: params.diagnostics ?? false,
       helpOpen: false,
       creditsOpen: false,

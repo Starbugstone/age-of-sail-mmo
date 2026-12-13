@@ -16,8 +16,8 @@ button "Wind lines · <mode>"). Spec: docs/wind-physics.md §11 and docs/art-and
 | Preset | Rain quads | Bow spray quads per bow | Crest spume quads | Windrows |
 | --- | --- | --- | --- | --- |
 | low | 0 | 0 | 0 | no |
-| medium | 470 | 40 | 90 | no |
-| high | 750 | 70 | 160 | yes |
+| medium | 330 | 160 | 320 | no |
+| high | 750 | 384 | 960 | yes |
 
 Every preset has cat's-paws (surface patches drifting downwind at 0.42 × wind speed in world
 metres on the simulation clock, contrast rising with the gust factor) and spume streaks from

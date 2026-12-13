@@ -105,6 +105,8 @@ const KNOWN = new Set([
   'wildlife',
   // Read by wildlife.ts, not here: `off` keeps the procedural meshes.
   'wildlifeModels',
+  // Read by multiplayer/flag.ts: `mp=1` joins the shared sea (docs/movement-sync.md).
+  'mp',
   'season',
   'gusts',
   'hull',

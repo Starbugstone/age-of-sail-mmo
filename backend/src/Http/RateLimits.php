@@ -21,6 +21,8 @@ final class RateLimits
         #[Target('captain_create.limiter')] private readonly RateLimiterFactoryInterface $captainCreate,
         #[Target('economy_command.limiter')] private readonly RateLimiterFactoryInterface $economyCommand,
         #[Target('session_read.limiter')] private readonly RateLimiterFactoryInterface $sessionRead,
+        #[Target('movement_intent.limiter')] private readonly RateLimiterFactoryInterface $movementIntent,
+        #[Target('movement_sync.limiter')] private readonly RateLimiterFactoryInterface $movementSync,
     ) {
     }
 
@@ -72,6 +74,17 @@ final class RateLimits
     public function sessionRead(?int $userId, ?string $ip): void
     {
         self::consume($this->sessionRead, null !== $userId ? 'user:'.$userId : 'ip:'.($ip ?? 'none'));
+    }
+
+    public function movementIntent(int $userId): void
+    {
+        self::consume($this->movementIntent, 'user:'.$userId);
+    }
+
+    /** Sync, join and leave. */
+    public function movementSync(int $userId): void
+    {
+        self::consume($this->movementSync, 'user:'.$userId);
     }
 
     private static function consume(RateLimiterFactoryInterface $factory, string $key): void

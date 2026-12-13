@@ -1,0 +1,69 @@
+.mp-badge {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 0.2em 0.7em;
+  border: 1px solid #d5ab70;
+  border-radius: 0.4em;
+  background: #14232fea;
+  box-shadow: 0 2px 6px #09111ba6;
+  color: #f7ebd8;
+  font:
+    calc(12px * var(--lab-ui-scale, 1)) / 1.3 system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+.mp-badge strong {
+  color: #ffda98;
+  font-weight: 600;
+}
+/* The text carries the state; the marker repeats it in colour and shape. */
+.mp-badge span::before {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+.mp-badge[data-tone='live'] span {
+  color: #9fe0a8;
+}
+.mp-badge[data-tone='pending'] span {
+  color: #f7ebd8;
+}
+.mp-badge[data-tone='warning'] span {
+  color: #ffc26b;
+}
+.mp-badge[data-tone='warning'] span::before,
+.mp-badge[data-tone='off'] span::before {
+  border-radius: 0;
+}
+.mp-badge[data-tone='off'] span {
+  color: #ff9d8a;
+}
+
+.mp-captain-label {
+  position: fixed;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  padding: 0.1em 0.5em;
+  border: 1px solid #d5ab70;
+  border-radius: 0.35em;
+  background: #14232fd9;
+  color: #ffda98;
+  font:
+    600 calc(12px * var(--lab-ui-scale, 1)) / 1.3 system-ui,
+    sans-serif;
+  white-space: nowrap;
+}
+.mp-captain-label[hidden] {
+  display: none;
+}

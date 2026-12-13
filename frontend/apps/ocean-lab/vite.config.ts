@@ -2,7 +2,7 @@ import { hash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
-import { defineConfig } from 'vite';
+import { defineConfig, type ProxyOptions } from 'vite';
 import { rulesVersion } from './src/build/rulesVersion';
 
 // Vite copies public/ unchanged. Fingerprint the models and their external atlases at startup.
@@ -14,6 +14,27 @@ const modelHashes = Object.fromEntries(
     return [name, hash('sha256', readFileSync(file)).slice(0, 16)];
   }),
 );
+
+// Demo dev server only: opt-in proxy for the shared-sea trial (?mp=1, docs/movement-sync.md): AOS_API_URL=http://host:port
+// sends /api to that backend. The API keeps cookie sessions and refuses cross-origin JSON POSTs, so the
+// proxy presents each request as coming from the backend's own origin. Unset, the lab has no API.
+const apiTarget = process.env.AOS_API_URL ? new URL(process.env.AOS_API_URL).origin : null;
+const apiProxy: Record<string, ProxyOptions> | undefined = apiTarget
+  ? {
+      '/api': {
+        target: apiTarget,
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (req) => {
+            if (req.getHeader('origin')) req.setHeader('origin', apiTarget);
+            // Same origin as far as the backend can tell: the browser's fetch is same-origin here.
+            if (req.getHeader('sec-fetch-site')) req.setHeader('sec-fetch-site', 'same-origin');
+            req.removeHeader('referer');
+          });
+        },
+      },
+    }
+  : undefined;
 
 // Build modes (docs/ocean-lab.md#online-mode). `npm run build` is the online game the host serves
 // beside its Symfony backend; `npm run build:demo` is the browser-only demo for GitHub Pages and CI.
@@ -39,7 +60,7 @@ export default defineConfig(({ command, isPreview, mode }) => {
   const proxy =
     command === 'serve' && !isPreview && mode === 'online'
       ? backendProxy(process.env.API_PROXY_TARGET || 'http://php:80')
-      : undefined;
+      : apiProxy;
   return {
     // Docker and the host share node_modules, but Vite optimizes dependencies against different absolute paths.
     cacheDir:

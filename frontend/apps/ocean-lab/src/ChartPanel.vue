@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchPostEffect } from 'vue';
+import { computed, defineAsyncComponent, ref, watch, watchPostEffect } from 'vue';
 import { clamp, type ChartData, type Vec2 } from '@aos/contracts';
 import {
   boundedChartCentre,
@@ -16,6 +16,8 @@ import {
 } from '@aos/ui';
 import { MAX_ROUTE_STOPS } from './route';
 
+const WorldAtlas = defineAsyncComponent(() => import('./atlas/WorldAtlas.vue'));
+const atlas = defineModel<boolean>('atlas', { default: false });
 const props = defineProps<{
   chart: ChartData;
   markers: ReadonlyArray<ChartMarker>;
@@ -37,6 +39,7 @@ const movingStop = ref(false);
 const count = computed(() => props.route?.stops.length ?? Number(!!props.waypointLine));
 
 watch([open, count], ([isOpen, length], [, previous]) => {
+  if (!isOpen) atlas.value = false;
   if (!isOpen || length !== previous) {
     selectedStop.value = undefined;
     movingStop.value = false;
@@ -106,132 +109,137 @@ function fitRegion(): void {
   <dialog
     ref="dialog"
     class="chart-panel"
+    :class="{ expanded: atlas }"
     data-testid="chart"
     aria-label="Nautical chart"
     @cancel="open = false"
     @close="open = false"
   >
-    <header class="chart-head">
-      <h2>Chart of the laboratory waters</h2>
-      <button autofocus type="button" @click="open = false">Close <kbd>M</kbd></button>
-    </header>
-    <div class="chart-details" role="region" aria-label="Chart controls and legend" tabindex="0">
-      <div class="chart-toolbar">
-        <div class="chart-controls" role="group" aria-label="Chart view controls">
-          <button type="button" aria-label="Zoom chart in" :disabled="span <= minSpan" @click="zoom(0.8)">+</button>
-          <button type="button" aria-label="Zoom chart out" :disabled="span >= maxSpan" @click="zoom(1.25)">−</button>
-          <button type="button" @click="centre = shipPosition">Find ship</button>
-          <button type="button" @click="fitRegion">Fit region</button>
+    <WorldAtlas v-if="atlas" @back="atlas = false" @close="open = false" />
+    <template v-else>
+      <header class="chart-head">
+        <h2>Local chart</h2>
+        <button type="button" @click="atlas = true">Mediterranean</button>
+        <button autofocus type="button" @click="open = false">Close <kbd>M</kbd></button>
+      </header>
+      <div class="chart-details" role="region" aria-label="Chart controls and legend" tabindex="0">
+        <div class="chart-toolbar">
+          <div class="chart-controls" role="group" aria-label="Chart view controls">
+            <button type="button" aria-label="Zoom chart in" :disabled="span <= minSpan" @click="zoom(0.8)">+</button>
+            <button type="button" aria-label="Zoom chart out" :disabled="span >= maxSpan" @click="zoom(1.25)">−</button>
+            <button type="button" @click="centre = shipPosition">Find ship</button>
+            <button type="button" @click="fitRegion">Fit region</button>
+          </div>
+          <div class="chart-controls" role="group" aria-label="Route controls">
+            <button
+              type="button"
+              :aria-pressed="addStop"
+              :disabled="count >= MAX_ROUTE_STOPS"
+              @click="
+                addStop = !addStop;
+                movingStop = false;
+              "
+            >
+              Add stop
+            </button>
+            <button type="button" :disabled="count === 0" @click="emit('removeStop', count - 1)">Undo last stop</button>
+            <button type="button" :disabled="count === 0" @click="emit('clear')">Clear route</button>
+          </div>
+          <div v-if="route" class="chart-controls" role="group" aria-label="Stop editing">
+            <select v-model="selectedStop" aria-label="Select route stop" @change="movingStop = false">
+              <option :value="undefined">Select stop</option>
+              <option v-for="(_, i) in route.stops" :key="i" :value="i">
+                Stop {{ i + 1 }}{{ i === route.currentIndex ? ' (next)' : '' }}
+              </option>
+            </select>
+            <button
+              type="button"
+              :aria-pressed="movingStop"
+              :disabled="selectedStop === undefined"
+              @click="
+                movingStop = !movingStop;
+                addStop = false;
+              "
+            >
+              Move stop
+            </button>
+            <button
+              type="button"
+              :disabled="selectedStop === undefined"
+              @click="selectedStop !== undefined && emit('removeStop', selectedStop)"
+            >
+              Remove stop
+            </button>
+          </div>
         </div>
-        <div class="chart-controls" role="group" aria-label="Route controls">
-          <button
-            type="button"
-            :aria-pressed="addStop"
-            :disabled="count >= MAX_ROUTE_STOPS"
-            @click="
-              addStop = !addStop;
-              movingStop = false;
-            "
-          >
-            Add stop
-          </button>
-          <button type="button" :disabled="count === 0" @click="emit('removeStop', count - 1)">Undo last stop</button>
-          <button type="button" :disabled="count === 0" @click="emit('clear')">Clear route</button>
-        </div>
-        <div v-if="route" class="chart-controls" role="group" aria-label="Stop editing">
-          <select v-model="selectedStop" aria-label="Select route stop" @change="movingStop = false">
-            <option :value="undefined">Select stop</option>
-            <option v-for="(_, i) in route.stops" :key="i" :value="i">
-              Stop {{ i + 1 }}{{ i === route.currentIndex ? ' (next)' : '' }}
-            </option>
-          </select>
-          <button
-            type="button"
-            :aria-pressed="movingStop"
-            :disabled="selectedStop === undefined"
-            @click="
-              movingStop = !movingStop;
-              addStop = false;
-            "
-          >
-            Move stop
-          </button>
-          <button
-            type="button"
-            :disabled="selectedStop === undefined"
-            @click="selectedStop !== undefined && emit('removeStop', selectedStop)"
-          >
-            Remove stop
-          </button>
+        <p class="chart-notice" role="status">{{ notice }}</p>
+        <ul v-if="route?.warningLegs.length" class="chart-warnings" aria-label="Route warnings" aria-live="polite">
+          <li v-for="leg in route.warningLegs" :key="leg">Leg {{ leg + 1 }} crosses shoal water</li>
+        </ul>
+        <footer class="chart-foot">
+          <span v-if="movingStop">Choose the new position. Arrow keys pan and Enter places the stop.</span>
+          <span v-else-if="addStop">Choose water to add a stop. {{ count }} of {{ MAX_ROUTE_STOPS }} stops.</span>
+          <span v-else>Click or Enter to mark a waypoint. Hold Shift to add a stop.</span>
+          <div class="chart-key" role="group" aria-label="Chart legend">
+            <span><span class="key-ship" aria-hidden="true">▲</span> Your ship</span>
+            <span><span aria-hidden="true">△</span> Traffic</span>
+            <span><span aria-hidden="true">⚑</span> Pirate patrol</span>
+            <span v-if="distress">
+              <svg class="key-distress" viewBox="-3 -3 24 22" aria-hidden="true">
+                <path d="M0 -2 V18" :stroke="DISTRESS_SIGNAL.ivory" stroke-width="2" />
+                <path
+                  :d="DISTRESS_SIGNAL.cloth"
+                  :fill="DISTRESS_SIGNAL.ivory"
+                  :stroke="DISTRESS_SIGNAL.ivory"
+                  stroke-width="2"
+                />
+                <path :d="DISTRESS_SIGNAL.quarters" :fill="DISTRESS_SIGNAL.red" />
+              </svg>
+              Rescue · {{ distress.radiusM }} m
+            </span>
+            <span><span class="key-town" aria-hidden="true"></span> Town</span>
+            <span><span aria-hidden="true">⚓︎</span> Anchorage</span>
+            <span><span aria-hidden="true">◇</span> Waypoint</span>
+            <span v-if="hasFishingGrounds">
+              <svg class="key-fishing" viewBox="-14 -8 28 16" aria-hidden="true">
+                <path
+                  :d="FISH_SYMBOL"
+                  fill-rule="evenodd"
+                  stroke-width="3"
+                  stroke-linejoin="round"
+                  paint-order="stroke"
+                />
+              </svg>
+              Fishing ground
+            </span>
+          </div>
+        </footer>
+      </div>
+      <div v-if="open" class="chart-body">
+        <ChartCanvas
+          :chart="chart"
+          :view="view"
+          :markers="markers"
+          :route="route"
+          :waypoint-line="waypointLine"
+          :selected-stop="selectedStop"
+          :editable-stops="!movingStop"
+          labels
+          grid
+          pannable
+          label="North-up chart. Arrow keys pan. Enter marks a waypoint. Shift Enter adds a stop."
+          @pick="pick"
+          @select-stop="selectStop"
+          @move-stop="(index, pos) => emit('moveStop', index, pos)"
+          @pan="pan"
+          @zoom="zoomAt"
+        />
+        <div class="chart-scale">
+          <span>{{ scale.nm }} nm</span>
+          <span class="chart-scale-bar" :style="{ width: `${scale.percent}%` }" aria-hidden="true"></span>
         </div>
       </div>
-      <p class="chart-notice" role="status">{{ notice }}</p>
-      <ul v-if="route?.warningLegs.length" class="chart-warnings" aria-label="Route warnings" aria-live="polite">
-        <li v-for="leg in route.warningLegs" :key="leg">Leg {{ leg + 1 }} crosses shoal water</li>
-      </ul>
-      <footer class="chart-foot">
-        <span v-if="movingStop">Choose the new position. Arrow keys pan and Enter places the stop.</span>
-        <span v-else-if="addStop">Choose water to add a stop. {{ count }} of {{ MAX_ROUTE_STOPS }} stops.</span>
-        <span v-else>Click or Enter to mark a waypoint. Hold Shift to add a stop.</span>
-        <div class="chart-key" role="group" aria-label="Chart legend">
-          <span><span class="key-ship" aria-hidden="true">▲</span> Your ship</span>
-          <span><span aria-hidden="true">△</span> Traffic</span>
-          <span><span aria-hidden="true">⚑</span> Pirate patrol</span>
-          <span v-if="distress">
-            <svg class="key-distress" viewBox="-3 -3 24 22" aria-hidden="true">
-              <path d="M0 -2 V18" :stroke="DISTRESS_SIGNAL.ivory" stroke-width="2" />
-              <path
-                :d="DISTRESS_SIGNAL.cloth"
-                :fill="DISTRESS_SIGNAL.ivory"
-                :stroke="DISTRESS_SIGNAL.ivory"
-                stroke-width="2"
-              />
-              <path :d="DISTRESS_SIGNAL.quarters" :fill="DISTRESS_SIGNAL.red" />
-            </svg>
-            Rescue · {{ distress.radiusM }} m
-          </span>
-          <span><span class="key-town" aria-hidden="true"></span> Town</span>
-          <span><span aria-hidden="true">⚓︎</span> Anchorage</span>
-          <span><span aria-hidden="true">◇</span> Waypoint</span>
-          <span v-if="hasFishingGrounds">
-            <svg class="key-fishing" viewBox="-14 -8 28 16" aria-hidden="true">
-              <path
-                :d="FISH_SYMBOL"
-                fill-rule="evenodd"
-                stroke-width="3"
-                stroke-linejoin="round"
-                paint-order="stroke"
-              />
-            </svg>
-            Fishing ground
-          </span>
-        </div>
-      </footer>
-    </div>
-    <div v-if="open" class="chart-body">
-      <ChartCanvas
-        :chart="chart"
-        :view="view"
-        :markers="markers"
-        :route="route"
-        :waypoint-line="waypointLine"
-        :selected-stop="selectedStop"
-        :editable-stops="!movingStop"
-        labels
-        grid
-        pannable
-        label="North-up chart. Arrow keys pan. Enter marks a waypoint. Shift Enter adds a stop."
-        @pick="pick"
-        @select-stop="selectStop"
-        @move-stop="(index, pos) => emit('moveStop', index, pos)"
-        @pan="pan"
-        @zoom="zoomAt"
-      />
-      <div class="chart-scale">
-        <span>{{ scale.nm }} nm</span>
-        <span class="chart-scale-bar" :style="{ width: `${scale.percent}%` }" aria-hidden="true"></span>
-      </div>
-    </div>
+    </template>
   </dialog>
 </template>
 
@@ -448,5 +456,10 @@ h2 {
     grid-column: 1;
     grid-row: 1 / -1;
   }
+}
+.chart-panel.expanded {
+  width: min(calc(var(--safe-width) - 2.4em), 100em);
+  height: calc(var(--safe-height) - 2.4em);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 </style>
