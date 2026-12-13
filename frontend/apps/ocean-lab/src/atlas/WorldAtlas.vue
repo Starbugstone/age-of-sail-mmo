@@ -370,6 +370,7 @@ onBeforeUnmount(() => {
           >© OpenStreetMap contributors</a
         >
         · <a :href="coastUrl" download="shore.bin">Coast data (ODbL)</a> ·
+        <a href="assets/world/relief/NOTICE.txt" target="_blank" rel="noopener">Copernicus DEM</a> ·
         <a href="https://esa-worldcover.org/en/data-access" target="_blank" rel="noopener">ESA WorldCover</a> ·
         <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> adapted under
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span

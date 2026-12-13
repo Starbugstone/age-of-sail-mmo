@@ -11,17 +11,66 @@ export function outskirts(scene: Scene, sites: Float32Array) {
       y = sites[i + 2]!,
       kind = sites[i + 3]!,
       r = sites[i + 4]!;
+    if (kind === 3 || kind === 4) {
+      // Low-cost silhouettes for distant stands and the reed fringe. A
+      // common material keeps them in the existing shore draw call.
+      const reeds = kind === 4;
+      const height = reeds ? 1.2 + 1.6 * r : 7 + 10 * r;
+      const width = reeds ? 4 + r * 4 : 8 + r * 5;
+      m.turn(
+        reeds ? 0x878837 : 0x34472d,
+        x,
+        z,
+        [
+          [y - 1.6, width * 0.75],
+          [y + height * 0.55, width],
+          [y + height, 0],
+        ],
+        5,
+        0.78 + 0.45 * r,
+      );
+      continue;
+    }
     if (!kind) {
       const size = 5 + r * 9;
       const wide = r < 0.6;
+      if (wide) {
+        m.turn(
+          0x655137,
+          x,
+          z,
+          [
+            [y - 1, 0.45],
+            [y + size * 0.66, 0.31],
+          ],
+          4,
+        );
+        for (const sign of [-1, 1]) {
+          const spread = 2.2 + 1.3 * r;
+          m.turn(
+            sign < 0 ? 0x394b25 : 0x556737,
+            x + sign * spread,
+            z + sign * 1.35,
+            [
+              [y + size * 0.32, 1],
+              [y + size * 0.54, spread + 1.4],
+              [y + size * (0.78 + sign * 0.1), spread * 0.85],
+              [y + size * (0.94 + sign * 0.1), 0],
+            ],
+            5,
+            0.84 + r * 0.48,
+          );
+        }
+        continue;
+      }
       m.turn(
-        wide ? 0x42532f : 0x29432c,
+        0x29432c,
         x,
         z,
         [
           [y - 1, 1.3],
-          [y + size * 0.45, wide ? 5 : 1.75],
-          [y + size * 0.84, wide ? 3.5 : 1],
+          [y + size * 0.45, 1.75],
+          [y + size * 0.84, 1],
           [y + size, 0],
         ],
         6,

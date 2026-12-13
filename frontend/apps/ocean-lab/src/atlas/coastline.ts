@@ -119,7 +119,7 @@ export function createCoastline(scene: Scene, ocean: OceanSystem, origin: Vec2, 
       if (rebase || !requested || distance(p, requested) > 490) {
         const snap = (n: number) => Math.round(n / 512) * 512;
         requested = { x: snap(p.x), z: snap(p.z) };
-        worker.postMessage(requested);
+        worker.postMessage({ center: requested, base: new URL('assets/world/relief/', document.baseURI).href });
       }
       if (tile && rebase) tile.mesh.position.set(tile.center.x - origin.x, 0, tile.center.z - origin.z);
       return !!tile && distance(p, tile.center) < radius;
