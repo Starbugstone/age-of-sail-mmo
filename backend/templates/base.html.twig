@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Age of Sail{% endblock %} · Age of Sail</title>
+    <title>{% block title %}Maestrale{% endblock %} · Maestrale</title>
     <link rel="stylesheet" href="{{ asset('ui/aos.css') }}">
     {% block head %}{% endblock %}
 </head>
 <body>
     {% block body %}
     <main class="card">
-        <p class="brand">Age of Sail</p>
+        <p class="brand">Maestrale</p>
         {% for type, messages in app.flashes %}
             {% for message in messages %}<p class="notice {{ type }}" role="status">{{ message }}</p>{% endfor %}
         {% endfor %}

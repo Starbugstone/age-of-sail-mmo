@@ -2,7 +2,7 @@
 {% block title %}Confirm your email{% endblock %}
 {% block content %}
 <h1>Confirm your email</h1>
-<p>Select the button to confirm this address for your Age of Sail account.</p>
+<p>Select the button to confirm this address for your Maestrale account.</p>
 <form method="post" action="{{ path('app_verify_email') }}" class="stack">
     <input type="hidden" name="token" value="{{ token }}">
     <input type="hidden" name="_token" value="{{ csrf_token('verify-email') }}">

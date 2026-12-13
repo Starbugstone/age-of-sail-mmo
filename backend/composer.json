@@ -1,6 +1,6 @@
 {
-    "name": "starbugstone/age-of-sail-backend",
-    "description": "Symfony API and admin panel for the Age of Sail browser game",
+    "name": "starbugstone/maestrale-backend",
+    "description": "Symfony API and admin panel for the Maestrale browser game",
     "type": "project",
     "license": "proprietary",
     "minimum-stability": "stable",

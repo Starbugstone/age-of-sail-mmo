@@ -42,9 +42,9 @@ Run the same build locally with `make deploy-test`. It needs Docker and builds t
 | Setting | Value |
 | --- | --- |
 | Site | `https://SITE_DOMAIN` (not chosen yet) |
-| Deployment root | `$HOME/apps/age-of-sail` |
-| Document root | `$HOME/apps/age-of-sail/current/public` |
-| Git checkout | `$HOME/repositories/age-of-sail`, cloned over HTTPS while the repository is public (use `private-ssh` and a deploy key if it becomes private) |
+| Deployment root | `$HOME/apps/maestrale` |
+| Document root | `$HOME/apps/maestrale/current/public` |
+| Git checkout | `$HOME/repositories/maestrale`, cloned over HTTPS while the repository is public (use `private-ssh` and a deploy key if it becomes private) |
 | Branch, workflow | `main`, `ci.yml` |
 | Build profile | `symfony-vite`; backend `backend`, frontend `frontend`, output `apps/ocean-lab/dist`, Symfony health check |
 | PHP | 8.4 or later (Symfony 8). CI tests 8.5. Expected path `/opt/alt/php85/usr/bin/php`: check it exists. |
@@ -63,8 +63,8 @@ Run the terminal commands in cPanel's Terminal or over SSH, as your cPanel user.
 
 ```bash
 project_php=/opt/alt/php85/usr/bin/php
-project_root="$HOME/apps/age-of-sail"
-project_checkout="$HOME/repositories/age-of-sail"
+project_root="$HOME/apps/maestrale"
+project_checkout="$HOME/repositories/maestrale"
 "$project_php" -v
 "$project_php" -m | grep -wE 'pdo_mysql|intl|dom|xml|openssl|mbstring'
 "$project_php" -r 'var_dump(ini_get("allow_url_fopen"));'
@@ -134,7 +134,7 @@ nano "$project_root/shared/.env.local"
 ```
 
 - Add `MAILER_DSN`, for example `MAILER_DSN="smtp://USER:PASSWORD@SMTP_HOST:465"` for a cPanel mailbox. URL-encode special characters in the user and password.
-- Add `MAILER_FROM="Age of Sail <no-reply@SITE_DOMAIN>"`, using an address of that mailbox's domain.
+- Add `MAILER_FROM="Maestrale <no-reply@SITE_DOMAIN>"`, using an address of that mailbox's domain.
 - Append `&serverVersion=10.6.0-MariaDB` to the `DATABASE_URL` query string, using the MariaDB version from step 1. Without it Doctrine asks the server on each connection.
 
 Check the permissions stayed owner-only: `ls -l "$project_root/shared/.env.local"` should show `-rw-------`.
@@ -143,7 +143,7 @@ Until `MAILER_DSN` is set, the `.env` default `null://null` discards every email
 
 ### 6. Create the domain and certificate
 
-In cPanel's **Domains** tool, create `SITE_DOMAIN` with the document root `apps/age-of-sail/current/public`. Turn off the option that shares the document root with the main domain. Opening the site should show **Awaiting first deployment**.
+In cPanel's **Domains** tool, create `SITE_DOMAIN` with the document root `apps/maestrale/current/public`. Turn off the option that shares the document root with the main domain. Opening the site should show **Awaiting first deployment**.
 
 In **Let's Encrypt SSL**, issue a certificate for this domain only, with **http-01** validation, then turn on **Force HTTPS Redirect** for it. Session cookies are marked `Secure` over HTTPS.
 
@@ -257,7 +257,7 @@ These are unchanged copies from [`Starbugstone/test-auto-deploy`](https://github
 
 The template's [setup guide](https://github.com/Starbugstone/test-auto-deploy/blob/main/docs/o2switch-setup.md) covers the controller in more depth, including troubleshooting. The template repository is private, so its links need your GitHub login.
 
-These files are specific to Age of Sail:
+These files are specific to Maestrale:
 
 - `.github/workflows/ci.yml`: the `backend` and `hosting` jobs
 - `backend/src/Controller/Api/HealthController.php`: the readiness contract. It answers 503 when the database or the `user_account` table is missing, which keeps the previous release live.
