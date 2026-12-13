@@ -7,7 +7,7 @@
     <label>Category
         <select name="group">
             <option value="">All</option>
-            {% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ {auth: 'Sign-in and sign-out', account: 'Account', admin: 'Administrator actions', cli: 'Console commands', presence: 'Position reports'}[g] }}</option>{% endfor %}
+            {% for g in groups %}<option value="{{ g }}" {% if g == group %}selected{% endif %}>{{ {auth: 'Sign-in and sign-out', account: 'Account', admin: 'Administrator actions', cli: 'Console commands', presence: 'Position reports', berth: 'Refused docks'}[g] }}</option>{% endfor %}
         </select>
     </label>
     {% if filter_user %}<input type="hidden" name="user" value="{{ filter_user.id }}">

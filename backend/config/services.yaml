@@ -6,6 +6,8 @@ parameters:
     app.presence.lease_ms: 35000
     app.presence.min_write_interval_ms: 3000
     app.audit.retention_days: 90
+    # innodb_lock_wait_timeout of captain command transactions (backend/README.md#command-runner).
+    app.economy.lock_wait_seconds: 5
 
 services:
     _defaults:
@@ -16,10 +18,14 @@ services:
             int $presenceLeaseMs: '%app.presence.lease_ms%'
             int $presenceMinWriteIntervalMs: '%app.presence.min_write_interval_ms%'
             int $auditRetentionDays: '%app.audit.retention_days%'
+            int $economyLockWaitSeconds: '%app.economy.lock_wait_seconds%'
             string $mailerFrom: '%env(MAILER_FROM)%'
 
     App\:
         resource: '../src/'
+
+    # The single switch between the interim berth claim and server movement (docs/decisions.md 2026-12-13).
+    App\Captain\CaptainLocation: '@App\Captain\ClaimedBerthLocation'
 
     app.session_pdo:
         class: PDO

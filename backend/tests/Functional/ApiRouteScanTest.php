@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use Symfony\Component\Routing\RouterInterface;
+
+/** Every API route outside /api/v1/auth/ and /api/health refuses an anonymous request with 401. */
+final class ApiRouteScanTest extends WebCase
+{
+    public function testEveryNonPublicApiRouteNeedsASession(): void
+    {
+        /** @var RouterInterface $router */
+        $router = static::getContainer()->get('router');
+        $checked = [];
+        foreach ($router->getRouteCollection() as $name => $route) {
+            $path = $route->getPath();
+            if (!str_starts_with($path, '/api/') || str_starts_with($path, '/api/v1/auth/') || '/api/health' === $path) {
+                continue;
+            }
+            $path = (string) preg_replace('/\{[^}]+\}/', '1', $path);
+            foreach ($route->getMethods() ?: ['GET'] as $method) {
+                $this->client->request($method, $path, server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+                self::assertResponseStatusCodeSame(401, $method.' '.$path.' ('.$name.')');
+                self::assertSame('unauthenticated', $this->errorCode());
+                $checked[] = $method.' '.$path;
+            }
+        }
+        foreach (['GET /api/v1/captain', 'POST /api/v1/captain', 'PUT /api/v1/captain/look', 'PUT /api/v1/captain/guide', 'POST /api/v1/captain/berth', 'GET /api/v1/me'] as $expected) {
+            self::assertContains($expected, $checked);
+        }
+    }
+}

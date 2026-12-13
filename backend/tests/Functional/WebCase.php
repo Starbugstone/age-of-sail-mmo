@@ -33,7 +33,26 @@ abstract class WebCase extends WebTestCase
         $this->client->request('POST', $uri, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', ...$server], content: json_encode($body, \JSON_THROW_ON_ERROR));
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * @param array<string, mixed>  $body
+     * @param array<string, string> $server
+     */
+    protected function sendJson(string $method, string $uri, array $body, array $server = []): void
+    {
+        $this->client->request($method, $uri, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', ...$server], content: json_encode($body, \JSON_THROW_ON_ERROR));
+    }
+
+    protected function db(): \Doctrine\DBAL\Connection
+    {
+        /** @var \Doctrine\DBAL\Connection */
+        return static::getContainer()->get('doctrine.dbal.default_connection');
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @phpstan-impure
+     */
     protected function json(): array
     {
         $data = json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);

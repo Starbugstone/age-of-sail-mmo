@@ -1,6 +1,6 @@
 # Backend: Symfony API and admin panel
 
-Symfony 7.4 LTS on PHP 8.3 and MariaDB 10.6, served by Apache in the local Docker stack and on O2switch shared hosting. PHP 8.3 is the hosting account's single PHP version, so the backend stays on Symfony 7.4 until the account moves to 8.4 or later ([decision](../docs/decisions.md#2026-12-13--backend-on-symfony-74-lts-and-php-83)). It currently provides player accounts, an admin panel and an interim presence report. The game client, economy and server-approved movement are later milestones ([roadmap](../docs/roadmap.md)).
+Symfony 7.4 LTS on PHP 8.3 and MariaDB 10.6, served by Apache in the local Docker stack and on O2switch shared hosting. PHP 8.3 is the hosting account's single PHP version, so the backend stays on Symfony 7.4 until the account moves to 8.4 or later ([decision](../docs/decisions.md#2026-12-13--backend-on-symfony-74-lts-and-php-83)). It currently provides player accounts, an admin panel, an interim presence report and the server-owned captain (purse, ship, look, interim berth) with its command runner and ledger. Trades, the game client's online mode and server-approved movement are later milestones ([roadmap](../docs/roadmap.md)).
 
 ## Run it locally
 
@@ -29,13 +29,15 @@ Before pushing backend changes, run `make backend-check`: Composer validation, P
 | --- | --- |
 | `src/Account/` | Sign-up, confirmation, password reset and administrator actions. No HTTP types. |
 | `src/Presence/` | Presence report rules (pure), the DBAL store and the service |
+| `src/Captain/` | Captain state (pure value), shared-data catalogue, look validation, the interim berth rule, the DBAL store, the service and the `CaptainLocation` seam. No HTTP types. |
+| `src/Economy/` | Command runner, `Command`/`Effects`/`Rejection` values, ledger writer and audit, input checks, rules version. No HTTP types. |
 | `src/Audit/` | Audit log writer and event names |
 | `src/Admin/Stats.php` | Read-only figures for the overview |
 | `src/World/WorldMap.php` | Reads the shared chart and settlements from `../shared/data` |
 | `src/Security/` | User checker, JSON login responses, entry point, sign-in audit |
 | `src/Http/` | API error body, CSRF guard for the JSON API, security headers, rate limits |
 | `src/Controller/{Api,Web,Admin}/` | Thin controllers over the services above |
-| `src/Command/` | `app:user:create`, `app:user:set-admin`, `app:cron:run`, `app:dev:simulate-presence` |
+| `src/Command/` | `app:user:create`, `app:user:set-admin`, `app:cron:run`, `app:dev:simulate-presence`, `app:economy:audit` |
 | `templates/`, `public/ui/` | Account and admin pages, one stylesheet, the world-view script |
 
 The deployment copies the ocean lab build into `public/`, so `/` serves the browser demo and Symfony answers `/api`, `/admin` and the account pages (`public/.htaccess`).
@@ -56,7 +58,7 @@ The deployment copies the ocean lab build into `public/`, so `/` serves the brow
 
 Sessions live in the `sessions` table through `PdoSessionHandler` with `lock_mode` 0 (no row lock), so a presence poll never waits behind another request of the same player. The session holds the security token, CSRF tokens and flash messages. A lost concurrent write of those is harmless, and unchanged sessions only update their timestamp. The cookie is `HttpOnly`, `SameSite=Lax` and `Secure` over HTTPS. Idle sessions expire after 12 hours.
 
-Browser forms use Symfony CSRF tokens. The JSON API (`/api/*`) is cookie-authenticated, so `ApiRequestGuard` rejects a state-changing request unless its body is `application/json` and, when the browser sends `Origin` or `Sec-Fetch-Site`, it comes from this origin. Pages send a `Content-Security-Policy` that allows scripts and styles from this origin only.
+Browser forms use Symfony CSRF tokens. The JSON API (`/api/*`) is cookie-authenticated, so `ApiRequestGuard` rejects a state-changing request unless its body is `application/json` (at most 8 KiB, else 413) and, when the browser sends `Origin` or `Sec-Fetch-Site`, it comes from this origin (`Origin: null` does not). `security.yaml` denies everything under `/api/v1/` to anonymous requests except `/api/v1/auth/`; the controllers also carry `#[IsGranted]`, and a test sends an anonymous request to every API route. Sign-in issues a new session id, and a signed-out session cookie is dead. Pages send a `Content-Security-Policy` that allows scripts and styles from this origin only.
 
 ## Presence and the world view
 
@@ -76,9 +78,87 @@ Each report locks the player's row (`SELECT … FOR UPDATE`) in a short transact
 
 The world view page polls `/admin/world/players.json` every 3 s with one request in flight. It pauses while the tab is hidden and backs off to 30 s after errors. The response lists at most 500 live players with name, scene, position, heading, speed and report time; it carries no email or IP. Players in a port scene are drawn around that harbour.
 
+## Captain
+
+Each account has at most one captain, created by `POST /api/v1/captain` ([API](../docs/api.md#captain)). The server owns everything about it; the game may cache the JSON but never sends state back. Authority split and the interim berth trust: [decision](../docs/decisions.md#2026-12-13--server-owned-captain-and-interim-berth).
+
+| Table | Holds |
+| --- | --- |
+| `captain` | One row per account (unique `user_id`, cascade on account deletion): purse in integer soldi (CHECK ≤ 10^12), active hull, look JSON, guide flag and counters, `revision` (+1 per committed change) |
+| `captain_cargo` | `(captain, store, commodity) → units`, store `hold` or `entrepot`; zero rows are deleted (CHECK units > 0) |
+| `captain_ship_item` | Owned hulls and outfits with the price paid; the starter hull at 0 |
+| `captain_berth_claim` | INTERIM: claimed mooring, origin (`spawn` or a settlement), departure time in UTC ms, refused docks on this leg |
+| `action_receipt` | One row per applied command with a key: `(captain, command_id)` unique, SHA-256 request hash, the response body |
+| `ledger_entry` | Append-only silver and cargo movements with `balance_after` and a counterparty (`grant:start`, `market:<id>`...) |
+
+- Ids of hulls, items, commodities and settlements are validated against `../shared/data` (`CaptainCatalog`), not SQL foreign keys. `app:economy:audit` reports unknown ids.
+- The starting purse (`lab-trade.json startingPurseMinor`) and the starter hull (the one hull `lab-shipyard.json` prices at 0) come from server data only. Creation writes the captain row, the starter hull, the berth claim at the spawn, receipt `server:create` and one `grant:start` ledger row in one transaction.
+- A look is validated against `shared/data/captain/wardrobe.json`, which the game also reads. Look, guide and berth changes write no receipt and no ledger row.
+- The rules version is the first 12 hex digits of SHA-256 over `"<path>\n<sha256 of the file>\n"` for each rules file in path order (`CaptainCatalog::RULES_FILES` plus `ships/*.json`). A write with a different `X-Rules-Version` header gets 409 `rules_changed`; no header passes.
+- **Interim berth.** `POST /api/v1/captain/berth` accepts the client's dock claim at settlement S only once `now − departedAtMs ≥ max(0, distance(origin, S.harbour) − r_origin − S.dockRadiusM) / passageSpeedCapMs` (42 m/s in `shared/data/economy/online-interim.json`, server clock). Re-docking at the port just left is immediate. The first refusal of a leg writes one `berth.rejected_passage` audit row. Presence reports are never read (an architecture test enforces it). The movement work replaces this behind `CaptainLocation`.
+- Account deletion cascades through every captain table, receipts and ledger included. Cheater evidence goes with it; this is accepted for alpha. Keep receipts and ledger rows otherwise; retention is decided with IP retention before launch.
+
+## Command runner
+
+`App\Economy\CaptainCommandRunner` runs every captain write in one short DBAL transaction (InnoDB REPEATABLE READ, every read that matters is a locking read):
+
+1. `SET SESSION innodb_lock_wait_timeout = 5` (`app.economy.lock_wait_seconds`), then BEGIN.
+2. Creation only: `INSERT … ON DUPLICATE KEY UPDATE id = id` of the captain row, so a duplicate waits on the unique key and then does nothing.
+3. `SELECT * FROM captain WHERE user_id = ? FOR UPDATE`: the lock root. No row: 404 `captain_missing`.
+4. Re-read `user_account.suspended_at` (plain read): suspended since sign-in gives 403 `account_suspended`.
+5. With a key: look up `action_receipt (captain_id, command_id)` under the root lock. Same hash: replay the stored response. Other hash: 409 `idempotency_conflict`.
+6. `CaptainLocation::dockedSettlement()` (locking read of the berth claim), then berth claim, ship items and cargo `FOR UPDATE` in that order.
+7. `Command::decide(CaptainState, ?berth, CaptainCatalog, nowMs)`, pure, returns a `Rejection` (nothing written) or `Effects`. `Effects` refuses to exist unless its ledger lines sum to its purse and cargo changes, per account and asset.
+8. Write the captain rows (revision + 1), insert the receipt, append ledger lines with running `balance_after`, COMMIT.
+
+A deadlock or lock wait timeout (`RetryableException`) rolls back the attempt. The runner makes at most 3 attempts with 20–80 ms of random jitter between them, then answers 503 `busy` with `Retry-After: 1`; the client retries with the same key. Rejected commands are not stored, so a retry is evaluated again ("applied at most once"; a rejection changed nothing). Rate limits and input validation run before step 1, so a 429 or 422 never takes a lock.
+
+### Lock order
+
+Every writer, present or future, takes locks in this order:
+
+1. `captain` rows, by `captain.id` ascending when there are several.
+2. The location row (`captain_berth_claim`, or movement's row later). Movement's dock and undock transitions lock the captain row first.
+3. `captain_ship_item`.
+4. `captain_cargo`, hold before entrepot, commodity ascending.
+5. Shared economy rows (market stock, later), by natural key.
+6. Inserts: `action_receipt`, then `ledger_entry`.
+
+`user_account` is read without a lock inside the transaction, because an account deletion locks `user_account` before it cascades to `captain`.
+
+### Ledger invariants
+
+`app:economy:audit` checks captains in keyset batches of 500 (`--batch`) and exits 1 on any problem; suggested schedule: daily. The functional tests run the same checks after each captain test.
+
+| # | Invariant | Checked now |
+| --- | --- | --- |
+| 1 | `captain.purse_minor` = Σ `delta` of `purse`/`silver` lines | yes |
+| 2 | each `captain_cargo.units` = Σ `delta` of that store and commodity (missing row = 0) | yes |
+| 3 | a transfer receipt nets 0 per commodity across hold and entrepot, purse untouched | with transfers |
+| 4 | a trade receipt moves `−side × unitPrice × quantity` silver and `side × quantity` units | with trades |
+| 5 | a yard receipt moves `−price_paid_minor` and adds exactly one ship item | with the shipyard |
+| 6 | silver is created only by `grant:start` and market sells; cargo only by markets | with trades |
+| 7 | no balance below 0 or above 10^12, no zero cargo row (UNSIGNED columns and CHECK constraints back it) | yes |
+| 8 | each `balance_after` = previous `balance_after` + `delta` per captain, account and asset | yes |
+
+The audit also lists hull, item and commodity ids that the shared data no longer defines.
+
+### Captain failure cases
+
+| Case | Behaviour |
+| --- | --- |
+| Response lost after commit | The client retries the same key and gets the stored receipt with the current captain |
+| Double click, two tabs, duplicate creation | The second request waits on the captain row (or its unique key), then replays or re-validates |
+| Lock held longer than the wait | 3 attempts, then 503 `busy`; nothing written |
+| Account suspended mid-session | Next request is anonymous (401); a command already past authentication stops at step 4 with 403 |
+| Shared data changed by a deploy | 409 `rules_changed` before any lock; the client reloads |
+| Claimed dock too soon | 409 `passage_too_short` with `retryAfterMs` and the current captain; berth unchanged |
+| Body over 8 KiB, unknown field, malformed JSON | 413 `payload_too_large` or 422 `invalid_input` before any lock |
+| Exception after some writes | The transaction rolls back: no captain change, receipt or ledger row survives |
+
 ## Audit log and statistics
 
-`audit_event` records sign-ins, failed and throttled sign-ins, sign-outs, sign-ups, confirmations, reset requests and resets, every administrator action, console account commands and rejected position jumps, with UTC time and client IP. A failed sign-in on an unknown address is logged without the address. Deleting an account sets its user columns to NULL and keeps the captain name in `subject_label`. Rows older than 90 days are deleted by the cron command. IP retention is a privacy decision still open before launch ([roadmap](../docs/roadmap.md#m3--playable-closed-alpha)).
+`audit_event` records sign-ins, failed and throttled sign-ins, sign-outs, sign-ups, confirmations, reset requests and resets, every administrator action, console account commands, rejected position jumps and refused berth claims (first per leg), with UTC time and client IP. A failed sign-in on an unknown address is logged without the address. Deleting an account sets its user columns to NULL and keeps the captain name in `subject_label`. Rows older than 90 days are deleted by the cron command. IP retention is a privacy decision still open before launch ([roadmap](../docs/roadmap.md#m3--playable-closed-alpha)).
 
 The overview counts accounts, sign-ins and live players with indexed range queries. Peak and history of online players come from `online_sample`, one row per cron run.
 
@@ -96,7 +176,7 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 ## Migrations and rollback
 
-`src/Migrations/Version20261213091402.php` creates every table. Its `down()` drops them all, including accounts and logs, so treat it as a development tool. On the host, a code rollback does not run `down()`: the previous release runs against the newer schema. Back up the database before a deployment that adds a migration, and keep new migrations additive (new tables or nullable columns) so the previous release still works. CI applies, rolls back and re-applies the migrations on MariaDB 10.6.
+`src/Migrations/Version20261213091402.php` creates the account, audit, presence and session tables; `Version20261213120404.php` adds the six captain tables (its `down()` drops only those). The first migration's `down()` drops everything, including accounts and logs, so treat it as a development tool. On the host, a code rollback does not run `down()`: the previous release runs against the newer schema. Back up the database before a deployment that adds a migration, and keep new migrations additive (new tables or nullable columns) so the previous release still works. CI applies, rolls back and re-applies the migrations on MariaDB 10.6.
 
 ## Failure and reconnect cases
 

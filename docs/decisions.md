@@ -6,6 +6,21 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
 
+## 2026-12-13 — Server-owned captain and interim berth
+
+The maintainer asked for each account to carry the in-game state, with the backend as the source of truth and the game as a cache. The first backend slice owns the captain.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Authority split | Purse, hold, entrepot, owned hulls and outfits, active hull, look and guide are **server-owned and verified**: integer soldi on the `captain` row, cargo and item rows, every silver and cargo change in an append-only ledger in the same transaction. The client sends intents only. | [API](api.md#captain), [backend README](../backend/README.md#captain). Lab saves never seed an online captain; the starting purse comes from `lab-trade.json`. |
+| Interim berth trust | Until server movement decides docking, the client's dock claim is **trusted within a bound**: a dock at S is accepted only once the straight line from the last departure to S could have been sailed at 42 m/s (`shared/data/economy/online-interim.json`, server clock). Re-docking at the port just left is immediate. The first refusal per leg is audited. | A modified client can dock without sailing, at most once per straight-line minimum passage, and can create neither silver nor goods. Presence reports are never read. Movement replaces the claim behind `App\Captain\CaptainLocation`; the movement transition must lock the captain row first. |
+| Not online yet | Fishing, contracts, PvE and piracy depend on simulation outcomes the server cannot check. They stay offline-demo features until server movement lands. | `features` in the bootstrap answer says what the online game may offer. |
+| Transactions | One lock root per captain (the `captain` row), a fixed lock order, receipts keyed by the client's command id, at most 3 attempts on deadlock then 503 `busy`. Rejected commands are not stored. | [Command runner](../backend/README.md#command-runner) |
+| Access control | `security.yaml` denies `/api/v1/` to anonymous requests except `/api/v1/auth/`; controllers also carry `#[IsGranted]`. `GET /api/v1/auth/session` always answers 200 so the game boots without a 401. | A test sends an anonymous request to every API route. |
+| Account deletion | Cascades through the captain, receipts and ledger. | Accepted for alpha; evidence of cheating is lost with the account. Retention is decided with IP retention before launch. |
+
+The 42 m/s cap, the rate limits and the 5 s lock wait are tuning defaults to measure against real sailed passages.
+
 ## 2026-12-13 — Backend on Symfony 7.4 LTS and PHP 8.3
 
 The hosting account runs one PHP version for every site: 8.3, because several other production sites haven't been checked on 8.4 yet. PHP 8.4 and 8.5 are installed, and the maintainer plans to move the account later. Symfony 8 needs PHP 8.4, so the backend is pinned to **Symfony 7.4 LTS** (security fixes until November 2029) with `config.platform.php` set to 8.3.0, so Composer can't lock packages that need 8.4.

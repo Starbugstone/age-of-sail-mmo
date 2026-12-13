@@ -15,6 +15,11 @@ final class RateLimits
         #[Target('registration.limiter')] private readonly RateLimiterFactoryInterface $registration,
         #[Target('account_email.limiter')] private readonly RateLimiterFactoryInterface $accountEmail,
         #[Target('presence_sync.limiter')] private readonly RateLimiterFactoryInterface $presenceSync,
+        #[Target('captain_read.limiter')] private readonly RateLimiterFactoryInterface $captainRead,
+        #[Target('captain_write.limiter')] private readonly RateLimiterFactoryInterface $captainWrite,
+        #[Target('captain_create.limiter')] private readonly RateLimiterFactoryInterface $captainCreate,
+        #[Target('economy_command.limiter')] private readonly RateLimiterFactoryInterface $economyCommand,
+        #[Target('session_read.limiter')] private readonly RateLimiterFactoryInterface $sessionRead,
     ) {
     }
 
@@ -33,6 +38,33 @@ final class RateLimits
     public function presenceSync(int $userId): void
     {
         self::consume($this->presenceSync, 'user:'.$userId);
+    }
+
+    public function captainRead(int $userId): void
+    {
+        self::consume($this->captainRead, 'user:'.$userId);
+    }
+
+    /** Look, guide and berth changes. */
+    public function captainWrite(int $userId): void
+    {
+        self::consume($this->captainWrite, 'user:'.$userId);
+    }
+
+    public function captainCreate(int $userId): void
+    {
+        self::consume($this->captainCreate, 'user:'.$userId);
+    }
+
+    /** Trades, transfers and shipyard orders. */
+    public function economyCommand(int $userId): void
+    {
+        self::consume($this->economyCommand, 'user:'.$userId);
+    }
+
+    public function sessionRead(?int $userId, ?string $ip): void
+    {
+        self::consume($this->sessionRead, null !== $userId ? 'user:'.$userId : 'ip:'.($ip ?? 'none'));
     }
 
     private static function consume(RateLimiterFactoryInterface $factory, string $key): void
