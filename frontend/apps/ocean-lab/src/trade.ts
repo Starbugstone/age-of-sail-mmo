@@ -13,7 +13,6 @@ import {
   type FishingCalendar,
   type RegionalDay,
   type KeyValueStorage,
-  type LabShipProbe,
   type MerchantReading,
   type TradeAuthority,
   type TradeLabData,
@@ -72,20 +71,8 @@ function browserStorage(): KeyValueStorage | null {
   }
 }
 
-/** Builds the lab authority; guest play passes its own storage and subclass (src/account/guestTrade.ts). */
-export type LabAuthorityConstructor = (
-  data: TradeLabData,
-  probe: LabShipProbe,
-  storage: KeyValueStorage | null,
-) => LabTradeAuthority;
-
-export function createLabTrade(
-  options: LabTradeOptions,
-  data: TradeLabData = loadLabTradeData(),
-  storage: KeyValueStorage | null = browserStorage(),
-  make: LabAuthorityConstructor = (d, probe, store) => new LabTradeAuthority(d, probe, store),
-) {
-  const trade: LabTradeAuthority = make(
+export function createLabTrade(options: LabTradeOptions, data: TradeLabData = loadLabTradeData()) {
+  const trade: LabTradeAuthority = new LabTradeAuthority(
     data,
     {
       boardingRoll: () => 1 + Math.floor((crypto.getRandomValues(new Uint32Array(1))[0]! * 100) / 4294967296),
@@ -101,7 +88,7 @@ export function createLabTrade(
       calendar: options.calendar,
       feedingBout: (g) => options.feedingBout(g.centre, g.radiusM, g.cueSpeciesIds, options.timeSec()),
     },
-    storage,
+    browserStorage(),
   );
   return trade;
 }

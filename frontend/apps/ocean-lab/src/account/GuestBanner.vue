@@ -10,11 +10,11 @@ const doorUrl = (view: DoorView): string => {
 </script>
 
 <template>
-  <p class="door-notice guest-banner" role="status" data-testid="guest-warning">
+  <p class="guest-warning" role="status" data-testid="guest-warning">
     <span
       ><strong>Guest voyage</strong> — nothing is saved when you leave. Register to keep your captain and cargo.</span
     >
-    <span class="guest-links">
+    <span class="links">
       <a :href="doorUrl('register')">Register<span class="ends"> (ends this voyage)</span></a>
       <a :href="doorUrl('sign-in')">Sign in<span class="ends"> (ends this voyage)</span></a>
     </span>
@@ -22,21 +22,26 @@ const doorUrl = (view: DoorView): string => {
 </template>
 
 <style scoped>
-.guest-banner {
+.guest-warning {
   display: grid;
-  gap: 0.2rem;
-  font-size: 0.875rem;
+  gap: 0.2em;
+  margin: 0;
+  padding-left: 0.6em;
+  border-left: 3px solid #ffda98;
   line-height: 1.3;
-  border-left-color: var(--door-gold);
 }
-.guest-links {
+.guest-warning strong {
+  color: #ffda98;
+}
+.links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.2rem 0.9rem;
+  gap: 0.1em 0.9em;
 }
-.guest-links a {
+.links a {
   display: inline-block;
-  padding: 0.3rem 0;
+  padding: 0.25em 0;
+  color: #ffda98;
 }
 .ends {
   color: #d9ccb4;

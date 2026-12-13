@@ -10,5 +10,6 @@ export const ONLINE: boolean = import.meta.env.MODE === 'online';
 // a condition on ONLINE imported into another module is not folded before chunks are planned.
 export const loadOnline = import.meta.env.MODE === 'online' ? () => import('./account/online') : null;
 export const loadCaptainMenu = import.meta.env.MODE === 'online' ? () => import('./account/CaptainMenu.vue') : null;
+export const loadGuestBanner = import.meta.env.MODE === 'online' ? () => import('./account/GuestBanner.vue') : null;
 // The shared-sea trial (?mp=1) talks to /api/v1/movement: dev server and online build only, never the demo.
 export const loadMultiplayer = import.meta.env.MODE !== 'demo' ? () => import('./multiplayer') : null;

@@ -28,10 +28,17 @@ import {
 import { landmarks } from './town';
 import { profile, commodities } from './markets';
 import PortMarket from './PortMarket.vue';
+import { browserStore, type SoloStore } from './soloStore';
 const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
-const props = defineProps<{ ship?: ShipMark; visit?: Town }>();
+/** `online`: the shared sea and markets; `store`: where a solo voyage keeps its purse and hold. */
+const props = withDefaults(defineProps<{ ship?: ShipMark; visit?: Town; online?: boolean; store?: SoloStore }>(), {
+  ship: undefined,
+  visit: undefined,
+  online: false,
+  store: () => browserStore(),
+});
 defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
 function findShip() {
   if (!props.ship) return;
@@ -175,14 +182,11 @@ interface Report {
   attribution: { text: string; licence: string; licenceUrl: string } | null;
 }
 const report = shallowRef<Report>();
-const online =
-  import.meta.env.MODE === 'online' ||
-  (import.meta.env.MODE !== 'demo' && new URLSearchParams(location.search).get('mp') === '1');
 const status = ref('');
 watch(
   point,
   (pos, _, clean) => {
-    if (!online) return;
+    if (!props.online) return;
     report.value = undefined;
     status.value = 'Reading local weather…';
     const controller = new AbortController();
@@ -333,7 +337,14 @@ onBeforeUnmount(() => {
         <span v-if="!filtered.length">No matching towns</span>
       </nav>
     </div>
-    <PortMarket v-if="marketOpen && town" :town="town" :online="online" :ship="ship" @cargo="$emit('cargo', $event)" />
+    <PortMarket
+      v-if="marketOpen && town"
+      :town="town"
+      :online="online"
+      :store="store"
+      :ship="ship"
+      @cargo="$emit('cargo', $event)"
+    />
     <TownVisit v-else-if="visiting && town" :town="town" :weather="report" />
     <footer>
       <span v-if="visiting && report?.attribution"

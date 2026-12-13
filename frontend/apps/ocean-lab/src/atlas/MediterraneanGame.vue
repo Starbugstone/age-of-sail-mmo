@@ -1,15 +1,31 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watchEffect } from 'vue';
+import { computed, defineAsyncComponent, ref, shallowRef, onMounted, onBeforeUnmount, watchEffect } from 'vue';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
+import type { OnlineAccount } from '../gameBoot';
+import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import { sail, type Reading } from './sailing';
+import { browserStore, memoryStore } from './soloStore';
 import { coordinates, draw, type Town } from './chart';
 import { distance } from './geography';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import WorldAtlas from './WorldAtlas.vue';
 
+/** The online build's player (null in the demo). A guest sails solo, in this page only. */
+const props = defineProps<{ account?: OnlineAccount | null }>();
 const params = new URLSearchParams(location.search);
-const online = import.meta.env.MODE === 'online' || (import.meta.env.MODE !== 'demo' && params.get('mp') === '1');
+const guest = props.account?.identity.kind === 'guest';
+const online =
+  !guest && (import.meta.env.MODE === 'online' || (import.meta.env.MODE !== 'demo' && params.get('mp') === '1'));
+const store = guest ? memoryStore() : browserStore();
+// Online build only: the demo bundle never loads account code (mode.ts).
+const CaptainMenu =
+  props.account?.identity.kind === 'captain' && loadCaptainMenu && defineAsyncComponent(loadCaptainMenu);
+const GuestBanner = guest && loadGuestBanner && defineAsyncComponent(loadGuestBanner);
+// The guest warning is a band above the HUD, so it never covers a control and is never covered.
+const strip = ref<HTMLElement>();
+const stripHeight = ref(0);
+let stripSize: ResizeObserver | undefined;
 const preset = params.get('quality');
 const quality = ref<QualityPreset>(preset === 'low' || preset === 'high' ? preset : 'medium');
 const ship = shallowRef<Reading>(),
@@ -50,13 +66,23 @@ function steer(e: PointerEvent, dir: number) {
 }
 onMounted(async () => {
   window.addEventListener('keydown', key);
+  if (strip.value) {
+    stripSize = new ResizeObserver(() => (stripHeight.value = strip.value?.offsetHeight ?? 0));
+    stripSize.observe(strip.value);
+  }
   try {
-    game = await sail(canvas, online, quality.value, {
-      report: (r) => (ship.value = r),
-      chart: () => toggleChart(),
-      covered: () => chart.value,
-      fail: (text) => (error.value = text),
-    });
+    game = await sail(
+      canvas,
+      online,
+      quality.value,
+      {
+        report: (r) => (ship.value = r),
+        chart: () => toggleChart(),
+        covered: () => chart.value,
+        fail: (text) => (error.value = text),
+      },
+      store,
+    );
     canvas.focus();
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
@@ -72,12 +98,19 @@ watchEffect(
 );
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', key);
+  stripSize?.disconnect();
   game?.dispose();
 });
 </script>
 
 <template>
-  <main class="sailing" :class="{ online }" aria-label="Mediterranean sailing">
+  <div v-if="GuestBanner" ref="strip" class="guest-strip"><GuestBanner /></div>
+  <main
+    class="sailing"
+    :class="{ online }"
+    :style="GuestBanner ? { top: `calc(var(--safe-top) + ${stripHeight}px)` } : undefined"
+    aria-label="Mediterranean sailing"
+  >
     <div v-if="error || !ship?.ready" class="loading plaque" role="status">
       {{ error || (online ? 'Joining the Mediterranean…' : 'Preparing the Mediterranean…') }}
     </div>
@@ -118,6 +151,7 @@ onBeforeUnmount(() => {
             {{ muted ? 'Unmute' : 'Mute' }}
           </button>
         </div>
+        <CaptainMenu v-if="CaptainMenu && account" :account="account" />
       </section>
       <section class="helm plaque" aria-label="Helm">
         <div v-if="ship.target || ship.message" class="course">
@@ -151,6 +185,8 @@ onBeforeUnmount(() => {
       class="full"
       :ship="ship"
       :visit="visit"
+      :online="online"
+      :store="store"
       @back="toggleChart()"
       @close="toggleChart()"
       @depart="depart"
@@ -161,6 +197,21 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.guest-strip {
+  position: fixed;
+  top: var(--safe-top);
+  right: var(--safe-right);
+  left: var(--safe-left);
+  z-index: 11;
+  box-sizing: border-box;
+  padding: 0.45em 0.9em;
+  border-bottom: 1px solid #d5b275b3;
+  background: #102633f0;
+  color: #fff4d6;
+  font:
+    13px/1.35 system-ui,
+    sans-serif;
+}
 .sailing {
   position: fixed;
   inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);

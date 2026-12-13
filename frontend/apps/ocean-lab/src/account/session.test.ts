@@ -150,6 +150,19 @@ describe('guest play', () => {
     expect(api.session).toHaveBeenCalledTimes(1);
   });
 
+  it('asks a captain, never a guest, to sign in again after a 401 from the quay market', async () => {
+    const guest = setup({ session: vi.fn(async () => as(null, true)) });
+    await guest.session.boot();
+    guest.session.sailAsGuest();
+    guest.session.markExpired();
+    expect(guest.session.state.expired).toBe(false);
+
+    const captain = setup({ session: vi.fn(async () => as(ada)) });
+    await captain.session.boot();
+    captain.session.markExpired();
+    expect(captain.session.state.expired).toBe(true);
+  });
+
   it('opens the requested front-door view after leaving a guest voyage', () => {
     const { api } = fakeApi();
     const session = createSession({

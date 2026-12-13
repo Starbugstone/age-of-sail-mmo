@@ -38,6 +38,7 @@ import { headingDeg } from '../multiplayer/intent';
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
 import { createCoastline } from './coastline';
 import { savedCargoKg, cargoCapacityKg } from './markets';
+import type { SoloStore } from './soloStore';
 
 export interface Reading {
   epoch?: number;
@@ -76,7 +77,7 @@ function navigable(world: WorldQuery, pos: Vec2, headingRad: number) {
     shallowest(world, hull, pos, headingRad).depth >= currentDraft(hull, 0)
   );
 }
-function startPosition(online: boolean, world: WorldQuery) {
+function startPosition(online: boolean, world: WorldQuery, store: SoloStore) {
   if (online) return spawn;
   const url = new URL(location.href);
   const port = ports.find((p) => p.town.id === url.searchParams.get('port'));
@@ -86,7 +87,7 @@ function startPosition(online: boolean, world: WorldQuery) {
     return { pos: port.town.approach, headingRad: port.headingRad };
   }
   try {
-    const saved = JSON.parse(localStorage.getItem(saveKey) ?? 'null') as typeof spawn | null;
+    const saved = JSON.parse(store.getItem(saveKey) ?? 'null') as typeof spawn | null;
     if (saved?.pos && navigable(world, saved.pos, saved.headingRad)) return saved;
   } catch {
     /* Storage is optional for solo voyages. */
@@ -94,15 +95,22 @@ function startPosition(online: boolean, world: WorldQuery) {
   return spawn;
 }
 
-export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: QualityPreset, ui: Callbacks) {
+/** `store` keeps a solo voyage (position, purse, hold): localStorage, or the page only for a guest. */
+export async function sail(
+  canvas: HTMLCanvasElement,
+  online: boolean,
+  quality: QualityPreset,
+  ui: Callbacks,
+  store: SoloStore,
+) {
   const world = await loadCoast();
-  const start = startPosition(online, world);
+  const start = startPosition(online, world, store);
   let epoch: number | undefined;
   let loadFraction = 0;
   function cargo(kg: number) {
     loadFraction = Number.isFinite(kg) ? Math.max(0, Math.min(1, kg / cargoCapacityKg)) : 0;
   }
-  if (!online) cargo(savedCargoKg());
+  if (!online) cargo(savedCargoKg(store));
   const sim = new LocalShipSimulator({
     ...start,
     speedMs: 0,
@@ -328,7 +336,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: 
     if (online) return;
     const { pos, headingRad } = sim.authoritative();
     try {
-      if (navigable(world, pos, headingRad)) localStorage.setItem(saveKey, JSON.stringify({ pos, headingRad }));
+      if (navigable(world, pos, headingRad)) store.setItem(saveKey, JSON.stringify({ pos, headingRad }));
     } catch {
       /* Private browsing. */
     }

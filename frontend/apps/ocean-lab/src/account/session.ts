@@ -178,6 +178,11 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
+  /** A request outside `@aos/game-api` (the quay market) got 401: ask to sign in again over the scene. */
+  function markExpired(): void {
+    if (state.phase === 'signed-in') state.expired = true;
+  }
+
   /** Leaves the front door for a guest voyage, when the server allows them. Nothing is sent or stored. */
   function sailAsGuest(): void {
     if (state.phase !== 'signed-out' || !state.guestPlay || state.busy) return;
@@ -210,6 +215,7 @@ export function createSession(deps: SessionDeps) {
     requestPasswordReset,
     signOut,
     sailAsGuest,
+    markExpired,
     checkSession,
   };
 }

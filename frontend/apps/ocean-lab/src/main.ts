@@ -8,10 +8,10 @@ import { loadOnline } from './mode';
 if (/\bAndroid\b/i.test(navigator.userAgent)) document.documentElement.dataset.android = '';
 
 let started = false;
-const startWorld: StartWorld = () => {
+const startWorld: StartWorld = (online) => {
   if (started) return;
   started = true;
-  createApp(Mediterranean).mount('#hud');
+  createApp(Mediterranean, { account: online?.account ?? null }).mount('#hud');
 };
 
 // The online build signs the captain in before the world loads (docs/ocean-lab.md#online-mode);

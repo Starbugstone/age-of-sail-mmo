@@ -2,6 +2,7 @@ import rules from '@shared/data/economy/coastal-markets.json';
 import { commodities } from '@shared/data/economy/commodities.json';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
 import type { Town } from './chart';
+import type { SoloStore } from './soloStore';
 export { commodities, cargoCapacityKg };
 export type Side = 'buy' | 'sell';
 export type Order = { commandId: string; commodity: string; side: Side; units: number; total: number; epoch: number };
@@ -52,16 +53,16 @@ export function mass(hold: Quantities) {
   return commodities.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
 }
 const key = 'maestrale.solo.trade.v1';
-export function savedCargoKg() {
+export function savedCargoKg(store: SoloStore) {
   try {
-    const save = JSON.parse(localStorage.getItem(key) ?? 'null') as Saved | null;
+    const save = JSON.parse(store.getItem(key) ?? 'null') as Saved | null;
     return mass(save?.hold ?? {});
   } catch {
     return 0;
   }
 }
-export function soloMarket(town: Town, order?: Order): Board {
-  const save = (JSON.parse(localStorage.getItem(key) ?? 'null') as Saved | null) ?? {
+export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
+  const save = (JSON.parse(store.getItem(key) ?? 'null') as Saved | null) ?? {
     purse: rules.startingPurseMinor,
     hold: {},
     markets: {},
@@ -85,7 +86,7 @@ export function soloMarket(town: Town, order?: Order): Board {
       throw Error('Check your silver and cargo.');
     stock[id] = current - delta;
     save.markets[town.id + '/' + id] = { units: stock[id], tick };
-    localStorage.setItem(key, JSON.stringify(save));
+    store.setItem(key, JSON.stringify(save));
   }
   return { hold: save.hold, purse: save.purse, stock };
 }

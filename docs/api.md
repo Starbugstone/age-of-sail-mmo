@@ -123,13 +123,12 @@ Transactions, lock order, ledger invariants and failure cases: [backend README](
 
 ### Game client notes
 
-The online build ([online mode](ocean-lab.md#online-mode)) uses these endpoints through `@aos/game-api`:
+The online build ([online mode](ocean-lab.md#online-mode)) plays the Mediterranean game:
 
-- Every request sends `X-Rules-Version` with the value the build computed from the same files (`frontend/apps/ocean-lab/src/build/rulesVersion.ts`, checked against `CaptainCatalog::RULES_FILES` in Vitest).
-- `commandId` is 32 random hex digits from `crypto.getRandomValues` (which, unlike `randomUUID`, also works over plain http on a LAN dev server). It is created once per player action; retries after a network error, 429 or 503 resend the identical body.
-- Buys send `limitTotalMinor` = the locally quoted total, sales the same as a minimum, yard orders `limitPriceMinor`. They come from the shared price files and only cause a refusal; the server's price is the one applied.
-- The client replaces its cached captain only with an equal or newer `revision`, from success and refusal bodies alike, and never sends cached values back.
-- `GET /api/v1/auth/session` is read for `guestPlay` as well: only `true` offers a guest voyage. Guests call no other endpoint from the economy client; their demo-rules voyage stays in the page and is never sent or imported.
+- `GET /api/v1/auth/session` decides the first screen. Its `guestPlay` is read as on only when it is `true`; a failed check is Harbour closed, never a guest voyage. Sign-in, registration, password reset and sign-out go through `@aos/game-api`.
+- A signed-in captain joins `/api/v1/movement` and trades through `/api/v1/markets/{port}`. The client keeps no copy of the purse or hold; a 401 from the market opens the sign-in dialog over the running scene.
+- A guest calls no game endpoint: the voyage runs the solo market rules in the page and is never sent to the server or imported into an account on registration.
+- Parked with the island lab's online client: `X-Rules-Version`, the `/api/v1/captain` bootstrap and `/api/v1/economy/*` (`ServerTradeAuthority`). They still compile and are unit-tested against the API, but the online build no longer calls them.
 
 ### Interim presence reports
 
