@@ -61,6 +61,7 @@ describe('settle', () => {
     const docked = settle(lab.dock(), (r) => r);
     expect(docked).toMatchObject({ ok: true, receipt: { settlementId: 'velastra' } });
     expect(settle(lab.showGuide(false), (r) => r.ok)).toBe(true);
+    expect(settle(lab.setLook(), (r) => r.ok)).toBe(true);
     expect(lab.snapshot().captain.guide).toBe(false);
     expect(lab.snapshot().lastMessage).toBe('Docked at Velastra.');
   });
