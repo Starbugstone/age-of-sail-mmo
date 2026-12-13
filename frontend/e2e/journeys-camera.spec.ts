@@ -12,6 +12,7 @@ interface Reading {
   heading: number;
   zoom: number;
   frames: number;
+  follows: boolean;
 }
 
 async function hookRig(page: Page) {
@@ -41,10 +42,20 @@ function read(page: Page): Promise<Reading> {
   return page.evaluate(() => {
     const c = (
       window as unknown as {
-        __camera: { rig: { camera: { alpha: number }; zoom: number }; heading: number; frames: number };
+        __camera: {
+          rig: { camera: { alpha: number }; zoom: number; followHeading: boolean };
+          heading: number;
+          frames: number;
+        };
       }
     ).__camera;
-    return { alpha: c.rig.camera.alpha, heading: c.heading, zoom: c.rig.zoom, frames: c.frames };
+    return {
+      follows: c.rig.followHeading,
+      alpha: c.rig.camera.alpha,
+      heading: c.heading,
+      zoom: c.rig.zoom,
+      frames: c.frames,
+    };
   });
 }
 
@@ -81,10 +92,12 @@ test('the camera turns with the ship only under the manual helm at sailing zoom'
     await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 60_000 });
     await headingSwing(page, before.heading, 20);
     const after = await read(page);
+    expect(after.follows).toBe(false);
     yaw.waypoint = { headingDeg: turn(before.heading, after.heading), cameraDeg: turn(before.alpha, after.alpha) };
     expect.soft(Math.abs(yaw.waypoint.cameraDeg)).toBeLessThan(2);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByText(/Pilot ·/)).toBeHidden({ timeout: 60_000 });
+    await expect.poll(async () => (await read(page)).follows, { timeout: 60_000 }).toBe(true);
   });
 
   await test.step('back under the manual helm, the camera eases in behind the ship again', async () => {

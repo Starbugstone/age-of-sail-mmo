@@ -444,9 +444,9 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     });
     rig.advanceZoom(dtSec);
     rig.followHeading = cameraFollowsHeading({
-      manualHelm: !target,
+      manualHelm: route === null,
       autopilotActive: course !== null,
-      waypointActive: !!target,
+      waypointActive: route !== null,
       distanceM: rig.distanceM,
     });
     rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
