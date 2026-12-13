@@ -140,6 +140,17 @@ export default defineConfig([
     rules: restrictImports(babylonAny, vue, otherPackagesExcept('contracts')),
   },
   {
+    // Typed same-origin fetch client: no renderer, no UI framework, no game rules.
+    files: ['packages/game-api/src/**/*.ts'],
+    rules: {
+      ...restrictImports(babylonAny, vue, {
+        group: ['@aos/*'],
+        message: '@aos/game-api is the transport to the backend: it imports no other @aos package.',
+      }),
+      ...noDom,
+    },
+  },
+  {
     files: ['packages/ui/src/**/*.{ts,vue}'],
     rules: restrictImports(babylonAny, otherPackagesExcept('contracts')),
   },

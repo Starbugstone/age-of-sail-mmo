@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch, watchPostEffect } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch, watchPostEffect } from 'vue';
 import { soundCredits, type AudioBus } from '@aos/audio';
 import { clamp, msToKnots, vectorToHeading, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
 import {
@@ -33,9 +33,13 @@ import { defeatRecap } from './defeatRecap';
 import { remainingRouteDistance, routeDistance } from './route';
 import { buildProfile } from './profile';
 import type { LabState } from './state';
+import type { Session } from './account/session';
+import { loadCaptainMenu } from './mode';
 
-const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
+const props = defineProps<{ state: LabState; lab: () => LabHandle | null; account?: Session | null }>();
 const s = props.state;
+// Online build only: the demo bundle never loads account code.
+const CaptainMenu = loadCaptainMenu && defineAsyncComponent(loadCaptainMenu);
 
 const { compact, menuOpen, brief, toggle, dismiss, bottomHud, instrumentsOpen, raidsOpen, showPiracy } =
   useSailingMenu(s);
@@ -709,6 +713,7 @@ const resetStats = (): void => {
           <strong v-if="pursuitNotice" class="warning">{{ pursuitNotice }}</strong>
           <button type="button" autofocus @click="s.ui.helpOpen = false">Close <kbd>Esc</kbd></button>
         </header>
+        <CaptainMenu v-if="CaptainMenu && account" :session="account" />
         <dl class="bindings">
           <template v-if="compact">
             <dt>Menu</dt>

@@ -5,12 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "dev:online": "vite --mode online",
+    "build": "vite build --mode online",
+    "build:demo": "vite build --mode demo",
     "preview": "vite preview"
   },
   "dependencies": {
     "@aos/audio": "*",
     "@aos/contracts": "*",
+    "@aos/game-api": "*",
     "@aos/ocean": "*",
     "@aos/sailing-model": "*",
     "@aos/ships": "*",

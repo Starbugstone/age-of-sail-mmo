@@ -38,7 +38,7 @@ The [browser demo on GitHub Pages](gameplay-demo.md) is unaffected: `pages.yml` 
 2. A cPanel cron job runs the controller every minute. The controller fetches its environment's branch and asks GitHub whether the push run of `ci.yml` on that branch succeeded on that exact commit. A failed run blocks the commit, and the controller tries each failed commit only once.
 3. It builds the commit in a private directory:
    - `composer install --no-dev --no-scripts` in `backend/`
-   - `npm ci` and `npm run build` in `frontend/`
+   - `npm ci` and `npm run build` in `frontend/`. `npm run build` is the **online** game build (front door, sign-in against this backend); the browser-only demo is `npm run build:demo`, used by GitHub Pages and the CI journeys only. `site-build.php` fails if the release is not the online build.
    - it copies `frontend/apps/ocean-lab/dist` into `backend/public/`, so `/` serves the ocean lab and Symfony serves `/api`, `/admin` and the account pages
 4. It links `shared/.env.local` into the release, runs the Doctrine migrations, then clears and warms the production cache.
 5. It switches the `current` symlink to the new release and checks `GET /api/health`. The response must be exactly `{"status":"ok"}` with an `X-Release-Id` header equal to `public/release.txt`. If the check fails, it switches back to the previous release.

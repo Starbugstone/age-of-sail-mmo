@@ -54,7 +54,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt}}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 
-The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API.
+The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. The online game build calls these endpoints through [`@aos/game-api`](ocean-lab.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false}` or `{"authenticated": true, "user": {...}}`), added by the backend in a parallel change.
 
 ### Accounts
 

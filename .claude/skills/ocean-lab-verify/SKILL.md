@@ -73,7 +73,7 @@ machine. The compose file binds `127.0.0.1` unless `LAB_BIND` says otherwise; `m
 force-recreates the lab, which also needs an inbound Windows Firewall rule and the workstation's
 LAN IP in the URL. That exposes a dev server on the LAN: the maintainer's decision, not an
 agent's; to recreate a stale lab use `lab-up.sh --recreate`, which stays on loopback. Prefer
-`make lab-preview` (production build, the same files as the GitHub Pages demo,
+`make lab-preview` (demo build via `npm run build:demo`, the same files as the GitHub Pages demo,
 `.github/workflows/pages.yml`) for anything you measure.
 
 ## Feature map
