@@ -23,6 +23,8 @@ final class MetNorwayProvider implements WeatherProvider
 {
     public const NAME = 'met-norway';
     public const NO_AGENT = 'MET Norway needs an identifying User-Agent: set WEATHER_MET_NO_USER_AGENT to \'Maestrale/<version> <contact URL or email>\'.';
+    /** IMF-fixdate (RFC 9110), always GMT; DATE_RFC7231 is deprecated in PHP 8.5. */
+    private const HTTP_DATE = 'D, d M Y H:i:s \G\M\T';
     /** MET Norway answers 403 to coordinates with more than four decimals. */
     private const DECIMALS = 4;
     /** MET Norway echoes the requested point; a larger offset means the answer is for another place. */
@@ -353,7 +355,7 @@ final class MetNorwayProvider implements WeatherProvider
         if (null === $value) {
             return null;
         }
-        $date = \DateTimeImmutable::createFromFormat('!'.\DATE_RFC7231, trim($value), new \DateTimeZone('UTC'));
+        $date = \DateTimeImmutable::createFromFormat('!'.self::HTTP_DATE, trim($value), new \DateTimeZone('UTC'));
 
         return false === $date ? null : (int) $date->format('Uv');
     }
