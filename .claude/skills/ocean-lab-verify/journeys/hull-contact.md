@@ -32,7 +32,7 @@ the hull stays grounded until every probe has ≥ 0.25 m of clearance after squa
 footprint half a beam ahead on the new heading clears static draft (4 m for the brig), so a pivot
 beside a rock face cannot flicker between aground and afloat. State:
 `__aosLab.ship.clearanceM`, `.scraping`, `.grounded`; events in `__aosLab.lastContact`
-(`{sequence, timeSec, kind: 'grounding' | 'scrape' | 'refloat' | 'collision', otherId?}`, one per
+(`{sequence, timeSec, kind: 'grounding' | 'scrape' | 'refloat' | 'collision', otherId?, pierContact?}`, one per
 transition, from the fixed step). The `approach land` journey asserts first scrape to grounding
 < 10 s of simulation, a `grounding` contact, and exactly one change of the "Aground" warning
 through the turn and departure (the HUD and the model agree every second); details in

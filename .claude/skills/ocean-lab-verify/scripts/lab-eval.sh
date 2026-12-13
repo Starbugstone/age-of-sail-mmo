@@ -8,6 +8,8 @@
 #
 # Usage: lab-eval.sh '<query>' '<js>'
 #   lab-eval.sh 'paused=1&quality=low' 'c.setPose({x:0,z:-1470,headingDeg:45,speedKn:6}); c.step(1); return s.ship;'
+# GAME=1 keeps the Mediterranean entry. s = window.__maestrale, no c or FRAMES.
+#   GAME=1 lab-eval.sh 'quality=low' 'return s.inspect()'
 # Env: VIEWPORT=1280x720 (default 1600x900), SHOT=<name> (frontend/lab-captures/eval/<name>.png),
 #      REDUCED_MOTION=1 (emulate the OS preference), DPR=2 (device pixel ratio),
 #      FRAMES=<n> (after <js>: n × (step(1/30) + one render + screenshot) into
@@ -23,5 +25,5 @@ if [ ! -f .docker/.env ] || [ -z "$("${DC[@]}" --profile lab ps -q --status runn
 fi
 # EVAL_NAME names the runner container so a caller can remove it (media.sh does on a signal).
 exec "${DC[@]}" --profile lab --profile e2e run --rm --no-deps -T ${EVAL_NAME:+--name "$EVAL_NAME"} \
-  -e VIEWPORT -e SHOT -e REDUCED_MOTION -e FRAMES -e DPR -e TABS -e RELOAD -e RESUME e2e \
+  -e GAME -e VIEWPORT -e SHOT -e REDUCED_MOTION -e FRAMES -e DPR -e TABS -e RELOAD -e RESUME e2e \
   node /app/.claude/skills/ocean-lab-verify/scripts/lab-eval.mjs "$@" 2> >(grep -vE '^ Container ' >&2)

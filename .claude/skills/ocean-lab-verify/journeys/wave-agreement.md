@@ -1,6 +1,6 @@
 # Journey: shader and CPU wave agreement (WebGL probe)
 
-**Run:** `$S/webgl-probe.sh` (about 30 s). Needs the Vite dev server (`lab-up.sh`); it imports the
+**Run:** `$S/webgl-probe.sh` (allow several minutes under load). Needs the Vite dev server (`lab-up.sh`); it imports the
 package modules by `/@fs/` URL, so it does not run against `make lab-preview`.
 **Owner and source:** `@aos/ocean`'s probe, `frontend/packages/ocean/tests/webgl.js` (described in
 docs/provenance/ocean.md). The skill only wraps it; change the probe, not a copy of it.
@@ -15,7 +15,11 @@ failed (max height error 0.229 m, normal 0.075). Clean run: 0.0004 m and 0.0002,
 | --- | --- | --- |
 | 1 | Compiles `shoreDepthGLSL` + `waveGLSL` in its own WebGL 2 context; transform feedback returns displaced position, normal and depth for four sea states × nine times up to 1 000 000 s × six points, over a synthetic float shore and phase atlas | shore depth matches; max height error < 4 mm, normal < 0.003; plus 384 samples around a hull at a large world origin (3 presets × radii 0/50/100/200 m × 32) whose triangle interpolation error must stay under 0.08 m RMS and 0.28 m max; prints "600 GPU samples vs inverse CPU surface" |
 | 2 | Opens `/?quality=low&paused=1&sea=storm&hud=0`, loses and restores the context | the captured canvas pixels are byte-identical; no console error; prints "Synthetic float shore and live context restoration passed." |
-| 3 | Reads the submitted ocean draw's grid centre at close and far zoom on Low, Medium and High | the full-band grid centre stays within 0.001 m of the hull at all six settings, and at zoom 1 the camera patch is at least 80 m out |
+| 3 | Reads the submitted ocean draw's grid centre at close and far zoom on Low, Medium and High | the full-band grid centre stays within 0.001 m of the hull at each of 12 draws (six preset selections × two zooms), and at zoom 1 the camera patch is at least 80 m out |
+
+On High the probe also switches to rough weather, checks that light rain perturbs the
+surface, then enables reduced motion. Ripples must drop to zero and swash must freeze.
+Swash resumes when reduced motion is disabled.
 
 The unit test `covers the horizon with joined rings of consistently wound triangles` (`ocean.test.ts`, replaced the dense-patch test in 32f0827) checks a border of at least 24 km with no open edges. The transform-feedback comparison measures the analytic surface; distant triangle interpolation and shading detail are assessed in the matched stills.
 
@@ -35,14 +39,27 @@ solves the hull inverse with Newton steps on the local Jacobian and caches 32 ph
 | # | Check | Command | Expected (measured 2026-12-08 @ 9b51920) |
 | --- | --- | --- | --- |
 | 1 | CPU and GPU agree on the new spectrum | `$S/webgl-probe.sh` | rows 1–3 above; height error < 4 mm (0.24 mm) |
-| 2 | CPU sampler cost on the 41-animal rough-water fixture | `$S/webgl-probe.sh benchmarkSampler` | prints `animals` 41, `samples` 48 and per-operation `{medianMs, p95Ms}` for the production sampler and a constant-height control. Measured at load 30: `heightAt` 12.3 µs median, 44.5 µs p95 per call; full `sample` 12.2 / 26.9 µs; whole wildlife update 1.07 / 3.02 ms (control 0.03 / 0.60 ms) |
+| 2 | CPU sampler cost on the rough-water fixture | `$S/webgl-probe.sh benchmarkSampler` | 34 animals, 40 motion samples, at least four cells, per-operation median and p95 for the production sampler and a flat control |
 | 3 | Paired against the sampler before the change (e94174a) | see below | `maxHeightDifferenceM` is reported, not asserted since 3ee5351 (old renderers may filter by distance differently; measured 0.0069 mm, as recorded in provenance). At load 30: `heightAt` 8.4 µs against 27.2 µs; `sample` 14.1 against 45.9 µs; update 0.41 against 1.31 ms |
 | 4 | Water follows the hull through the zoom range | `$S/webgl-probe.sh` row 3; unit `npm test` (`ocean.test.ts`, `physics.test.ts`) | the grid centre stays within 0.001 m of the hull; one grid joins the hull and camera patches |
 | 5 | Sea journeys still pass | `$S/run.sh journeys journeys-sea`, then `-g 'quality presets'` | as in [weather-transition](weather-transition.md), [wakes](wakes.md) and [quality-determinism](quality-determinism.md) |
-| 6 | Look: storm, rough, breeze, calm and the horizon | by eye | matched before/after sheets made locally with `$S/captures.sh -g 'storm\|sheets'` against `storm-at-sea` |
+| 6 | Look: storm, rough, breeze, calm and the horizon | by eye | matched before/after sheets made locally with the [full comparison set](concept-captures.md) against `storm-at-sea` |
 | 7 | Storm motion | `VIEWPORT=1280x720 $S/media.sh storm-sea 120 'sea=storm&windKn=40&quality=high&zoom=0.05&windFrom=315&t=100&paused=1&hud=0&heading=28&orbit=12&hour=15&sails=reefed&reducedMotion=0'` | the ocean pass's storm-film framing (four seconds, 120 fixed steps of 1/30 s, H.264); by eye: breaking lips, residue fading behind the crest, porous foam. Not completed here: on 2026-12-08 at load average 50–60 the first High screenshot exceeded the 180 s limit; run it on a quiet host |
 
-Paired benchmark (row 3). The baseline modules go under the git-ignored `lab-captures/` and are served by Vite:
+## Motion sample budget
+
+The standalone sampler builds the game entry by default and expects 48 samples from
+motion alone. The skill wrapper selects the fixture build and adapts that precondition in
+memory. Medium reserves eight of its 48 samples for rendering
+(`packages/contracts/src/wildlifeBudgets.ts`). The motion-only benchmark must use exactly
+40, match the reported motion budget, pose 34 shearwaters and visit at least four cells.
+The wrapper fails if the old precondition changes. Review and remove the adapter once
+the standalone probe supports the fixture and current reservation directly.
+
+Older 41-animal timings below predate this reservation. Do not compare them to the new
+workload. Use the paired run for a like-for-like comparison.
+
+Paired benchmark (row 3). The baseline modules go under the git-ignored `lab-captures/` and are bundled by Vite into the private fixture build:
 
 ```sh
 base=frontend/lab-captures/sampler-baseline; mkdir -p "$base"

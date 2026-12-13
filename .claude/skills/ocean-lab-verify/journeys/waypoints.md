@@ -2,7 +2,7 @@
 
 ## The Mediterranean game
 
-**Run:** `$S/run.sh journeys journeys-navigation` (two tests; the second takes several minutes under load)
+**Run:** `$S/run.sh journeys journeys-navigation journeys-camera`
 and `$S/unit.sh apps/ocean-lab/src/atlas/course.test.ts`. Read state with `window.__maestrale.inspect()`
 (`atlas/sailing.ts`): ship, active `target`, remaining `legs` and `arrow` (`visible`, `marks`,
 `bearingRad`, `ring`, `label`).
@@ -11,14 +11,28 @@ and `$S/unit.sh apps/ocean-lab/src/atlas/course.test.ts`. Read state with `windo
 | --- | --- |
 | Tap water on the minimap, then **Cancel** | "Pilot ·" appears, then clears. Under SwiftShader at load 16 a HUD change can take 4 s. |
 | **M**, **Find ship**, tap water 942 m east and 825 m south of the ship | The atlas closes. The target is within 3 chart pixels. `legs` equals `[target]`. |
-| Look at the sea | `arrow.visible`, more than five chevrons, bearing within 2° of ship-to-target, ring on the target. The `world-waypoint` label reads "Waypoint · 0.xx nm". |
+| Look at the sea | `arrow.visible`, more than five chevrons, bearing within 2° of ship-to-target, ring on the target. `arrow.label.text` reads "Waypoint · 0.xx nm". The on-screen label shows the title and distance separately. |
 | Look at the minimap, then reopen the chart | A numbered cream stop with a red ring at the target and red dashes at the leg midpoint on both. |
 | Wait | The heading error to the target falls by more than 20°. |
 | Click the 3D sea, then **H** twice | The target changes and the chevrons follow it. **H** hides the chevrons and the label, and **H** again shows them. |
 
+Plot from the inset. Check **Est.** at the helm and the remaining time on the chart.
+From a fresh Venice start, search for **Trieste**, press Enter and choose **Plot approach**.
+Reopen the chart and expand the itinerary. Expect multiple legs out of the lagoon and a
+cumulative estimate to each stop in real sailing time. The calculation holds current weather
+constant and accounts for tacking. It cannot predict later wind changes.
+
+Focus **Find waypoint 1** and press Enter. Drag that mark, then try removing it with the keyboard.
+The destination must survive. If a change would cut through shore, expect a status message and
+the previous safe course. The independent movement tests cover server clipping.
+
+During a pilot turn the camera keeps its yaw. Cancel, steer manually at close zoom and verify
+it follows the hull again. Zoom out five wheel steps and steer the other way. Camera yaw
+should stay within 2° of its previous direction.
+
 ## The island fixture lab
 
-**Run:** `$S/run.sh journeys -g 'waypoints:|chart: pan'` (four tests; minutes under load), and
+**Run:** `$S/run.sh journeys journeys.spec.ts -g 'waypoints:|chart: pan'` (four tests; minutes under load), and
 `$S/run.sh journeys journeys-routes` for planned routes.
 **Calibration (2026-12-07):** with x and z swapped in the HUD pick handler, the minimap check failed
 (waypoint 1791 m off). Passes on the fixed code.
@@ -88,8 +102,7 @@ setup, then capture 105 frames at 30 fps as the ship rounds Stop 2.
 
 ## Pinch and wheel zoom
 
-Merged 2026-12-09 (79393d5). Run `$S/run.sh journeys journeys-pinch` (4 tests; synthetic touch
-pointers on a phone viewport) and `$S/unit.sh pointerGesture chart.test cameraRig`.
+Merged 2026-12-09 (79393d5). Run `$S/run.sh journeys journeys-pinch` (seven checks including fish and anchorage picks, High pinch and Medium wheel to 5× deck zoom, and the Low chase limit) and `$S/unit.sh pointerGesture chart.test cameraRig`.
 
 | Test | Expected |
 | --- | --- |

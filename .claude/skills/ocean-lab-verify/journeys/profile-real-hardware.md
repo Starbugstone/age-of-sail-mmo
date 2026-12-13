@@ -1,13 +1,19 @@
 # Recipe: real-hardware profile (maintainer, Windows browsers)
 
 Frame-time evidence comes only from real browsers on the reference machines in
-docs/decisions.md (this workstation and "ordi-nat"). Agents cannot run this; they can prepare it
-and read the resulting JSON.
+docs/decisions.md (this workstation and "ordi-nat"). Use a browser with an identified hardware renderer. The export journey
+checks the file format only. Never infer GPU performance from the Docker renderer.
 
-1. Serve the production build: `make lab-preview` (or with a project/port:
-   `COMPOSE_PROJECT_NAME=aos-prof LAB_PORT=5185 make lab-preview`). Stop the dev lab on the same
-   port first. Ctrl+C stops it.
-2. On this machine, open `http://localhost:<port>/?quality=medium&hour=17.5&sea=rough&zoom=0.4`
+1. For the F3 diagnostics use the fixture build. `make lab-preview` opens the Mediterranean game.
+   From `frontend/` run the same commands as `playwright.config.ts` on a free loopback port.
+   Stop the preview with Ctrl+C after profiling.
+
+   ```sh
+   npm run build -w apps/ocean-lab -- --mode fixtures --outDir ../../lab-captures/fixture-build --emptyOutDir
+   npm run preview -w apps/ocean-lab -- --outDir ../../lab-captures/fixture-build --host 127.0.0.1 --port 4174 --strictPort --bypass-lock
+   ```
+
+2. On this machine, open `http://127.0.0.1:4174/?quality=medium&hour=17.5&sea=rough&zoom=0.4`
    in each installed browser, full screen. Close other heavy tabs; laptop on mains power.
    The other PC on the LAN cannot reach it while the lab binds 127.0.0.1 (see SKILL.md).
 3. F3 (diagnostics) → "Reset frame stats". Sail for ten minutes (W for full sail, set a waypoint on
@@ -55,6 +61,6 @@ Raw files (git-ignored, local to the waves worktree `t3-f88b06fd…`, never link
 `frontend/lab-captures/waves-2026-12-08/` `sailing-merged.cjs` (the driver), `start-sail-merged.ps1`
 (starts it detached), `serve-merged.py`, `ten-minute-merged.json` (profile and marks), and the
 evidence index `README.md`. To repeat it, copy the driver, change the URL's port to your
-`lab-preview` port, and run it with Windows Node. Record the result here and in
+fixture preview port, and run it with Windows Node. Record the result here and in
 docs/provenance/ocean.md, not as a link into `lab-captures/`.
 
