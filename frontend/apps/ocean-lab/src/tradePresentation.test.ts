@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { knotsToMs, type DayPhase } from '@aos/contracts';
 import { LabTradeAuthority, loadLabTradeData, MAX_MINOR, MAX_TRADE_UNITS } from '@aos/trade-lab';
-import { contractDestinations } from './contractView';
+import { contractDestinations, contractObjective } from './contractView';
 import {
   comparePortPrices,
   dockPresentation,
@@ -58,8 +58,15 @@ describe('trade HUD presentation', () => {
     expect(banks()).toEqual(['Torre Grigia']);
     ship.pos = data.settlement('torre-grigia')!.harbour;
     expect(authority.dock().ok).toBe(true);
-    expect(authority.snapshot().contracts.active).toBeNull();
+    const moored = authority.snapshot();
+    expect(moored.contracts).toMatchObject({ atDestination: true, canClaim: false, canAccept: false });
+    expect(contractObjective(moored.contracts.active!, moored)).toContain('visit the tavern');
     visit(true);
+    const tavern = authority.snapshot();
+    expect(tavern.contracts.canClaim).toBe(true);
+    expect(contractObjective(tavern.contracts.active!, tavern)).toContain('5 baskets');
+    expect(authority.contract({ action: 'deliver', id: tavern.contracts.nextId }).ok).toBe(true);
+    expect(authority.snapshot().contracts.active).toBeNull();
     expect(banks()).toEqual([]);
     setClock(420);
     expect(banks()).toEqual(['Secca dei Franti']);

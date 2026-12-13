@@ -1,9 +1,11 @@
+import type { ContractKind } from '@aos/trade-lab';
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, lab, labState, openLab, test, type LabHook, type LabParams } from './support/lab';
 import { boardShip } from './support/port';
 
 const options = { paused: 1, quality: 'low', hour: 12, season: 'summer', sea: 'breeze', windFrom: 244, windKn: 13 };
 const book = (page: Page) => page.getByRole('dialog', { name: 'Ship’s contracts' });
+const claim = (page: Page) => book(page).getByRole('button', { name: /^Claim reward/ });
 const button = (page: Page, name: RegExp) => page.getByRole('button', { name });
 const log = async (page: Page) => (await labState(page)).trade!.contracts;
 const signal = async (page: Page) => (await lab(page, 'region')).places.find((p) => p.kind === 'distress');
@@ -14,6 +16,56 @@ async function viewNotices(page: Page) {
   await button(page, /^View contracts$/).click({ timeout: 90000 });
   await expect(book(page)).toBeVisible();
   expect((await log(page)).canBrowse).toBe(true);
+}
+
+async function expectUnpaid(page: Page, kind: ContractKind, atTavern = false) {
+  // Sinking the Kestrel already paid the battle bounty and restored reputation.
+  const trade = (await labState(page)).trade!;
+  expect(trade.wallet.minor).toBe(kind === 'warrant' ? 34500 : 30000);
+  expect(trade.captain.reputation).toBe(kind === 'warrant' ? 15 : 0);
+  expect(trade.contracts).toMatchObject({
+    active: { kind },
+    ready: true,
+    canBrowse: atTavern,
+    canClaim: atTavern,
+    canAccept: false,
+    completed: { rescue: 0, catch: 0, warrant: 0 },
+    last: null,
+  });
+  await expect(page.getByText('Contract paid')).toHaveCount(0);
+  return trade;
+}
+
+async function claimReward(page: Page, kind: ContractKind, silver: number, reputation: number) {
+  const quay = await expectUnpaid(page, kind);
+  await viewNotices(page);
+  const tavern = await expectUnpaid(page, kind, true);
+  expect(tavern.contracts.active).toEqual(quay.contracts.active);
+  expect(tavern.hold.items).toEqual(quay.hold.items);
+  const amount = silver.toFixed(2) + ' silver';
+  await expect(claim(page)).toContainText(amount);
+  await claim(page).click();
+  await expect(book(page)).toHaveCount(0);
+  await expect(page.getByText('Contract paid')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Contract paid' })).toContainText(amount);
+  const paid = (await labState(page)).trade!;
+  expect(paid.captain.reputation).toBe(quay.captain.reputation + reputation);
+  expect(paid.wallet.minor).toBe(quay.wallet.minor + silver * 100);
+  expect(paid.contracts).toMatchObject({
+    active: null,
+    canClaim: false,
+    canAccept: true,
+    completed: { ...quay.contracts.completed, [kind]: 1 },
+    last: { kind, reputation, id: tavern.contracts.nextId },
+  });
+  await viewNotices(page);
+  await expect(claim(page)).toHaveCount(0);
+  const reopened = (await labState(page)).trade!;
+  expect(reopened.contracts.last).toEqual(paid.contracts.last);
+  expect(reopened.contracts.completed).toEqual(paid.contracts.completed);
+  expect(reopened.captain.reputation).toBe(paid.captain.reputation);
+  expect(reopened.wallet.minor).toBe(paid.wallet.minor);
+  expect(reopened.hold.items).toEqual(paid.hold.items);
 }
 
 // Reuse only the unsigned checkpoint from a real walk. Each voyage opens its own day's notices.
@@ -44,6 +96,7 @@ async function expectNoContracts(page: Page) {
     active: null,
     canBrowse: false,
     canAccept: false,
+    canClaim: false,
     featured: null,
     site: null,
   });
@@ -107,6 +160,8 @@ test('one active contract follows the captain to the other tavern until explicit
   await viewNotices(page);
   await expect(book(page)).toContainText('The Salt Bell');
   await expect(book(page).getByRole('button', { name: /^Fishing Active/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(claim(page)).toHaveCount(0);
+  expect(await log(page)).toMatchObject({ ready: false, canClaim: false });
   for (const other of [/^Rescue/, /^Privateer/]) {
     await book(page).getByRole('button', { name: other }).click();
     await expect(book(page)).toContainText('Finish or release “Supper at the Salt Bell”');
@@ -162,10 +217,9 @@ test('rescue at sea, reload during recovery, pay exactly once and take a new not
   await button(page, /^(Mark|Replot to) Velastra/).click();
   await sail(page, 'velastra');
   await button(page, /^Dock at Velastra/).click();
-  await expect(page.getByText('Contract paid')).toBeVisible();
+  await claimReward(page, 'rescue', 52, 6);
   expect((await lab(page, 'wallet')).minor).toBe(35200);
   expect((await log(page)).last).toMatchObject({ kind: 'rescue', bonus: true, port: 'velastra' });
-  await viewNotices(page);
   await expect(book(page)).toContainText('52.00 silver');
   await signAndBoard(page, /^Fishing/);
   await openLab(page, replay);
@@ -239,7 +293,8 @@ test('one UTC rotation changes the notices and leaves the accepted rescue, cours
 });
 
 test('fishing notice counts the actual haul and takes five baskets at Torre Grigia', async ({ page }) => {
-  await startAtTavern(page, { ...options, events: 'fixture' });
+  const replay = { ...options, events: 'fixture' };
+  await startAtTavern(page, replay);
   await signAndBoard(page, /^Fishing/);
   expect((await lab(page, 'undock')).ok).toBe(true);
   await lab(page, 'setHelm', { sails: 'furled' });
@@ -254,6 +309,13 @@ test('fishing notice counts the actual haul and takes five baskets at Torre Grig
   await button(page, /^Mark Torre Grigia/).click();
   await sail(page, 'torre-grigia');
   await button(page, /^Dock at Torre Grigia/).click();
+  const quay = await expectUnpaid(page, 'catch');
+  expect(await baskets()).toBe(before);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLab(page, replay);
+  expect((await log(page)).active).toEqual(quay.contracts.active);
+  expect(await baskets()).toBe(before);
+  await claimReward(page, 'catch', 44, 3);
   expect(await baskets()).toBe(before - 5);
   expect((await lab(page, 'wallet')).minor).toBe(34400);
   expect((await log(page)).last).toMatchObject({ kind: 'catch', bonus: true, port: 'torre-grigia' });
@@ -329,7 +391,7 @@ test('the replay query preserves fixed fishing grounds alongside a regional draw
   expect((await labState(page)).trade!.regionalDay).toEqual({ utcDay: 0, seed: 0 });
 });
 
-test('the Kestrel warrant adds a separate payment only when the captain reaches Velastra', async ({ page }) => {
+test('the Kestrel warrant pays separately when claimed at the Copper Gull in Velastra', async ({ page }) => {
   await startAtTavern(page, { ...options, events: 'fixture' });
   await signAndBoard(page, /^Privateer/);
   // The timed intercept starts from the same spawn, heading and sail fill as the pursuit journey.
@@ -352,6 +414,7 @@ test('the Kestrel warrant adds a separate payment only when the captain reaches 
   await button(page, /^(Mark|Replot to) Velastra/).click();
   await sail(page, 'velastra');
   await button(page, /^Dock at Velastra/).click();
+  await claimReward(page, 'warrant', 30, 5);
   expect((await lab(page, 'wallet')).minor).toBe(37500);
   expect((await log(page)).last).toMatchObject({ kind: 'warrant', bonus: false, port: 'velastra' });
 });

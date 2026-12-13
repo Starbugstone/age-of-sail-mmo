@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watchPostEffect } from 'vue';
-import { patrol } from '@aos/trade-lab';
+import { contracts, patrol } from '@aos/trade-lab';
 import type { LabState } from '../state';
 import type { LabHandle } from '../lab';
 import { hasHudModal } from '../state';
@@ -12,6 +12,8 @@ import WalkablePort from './WalkablePort.vue';
 import InventoryDialog from '../InventoryDialog.vue';
 import MarketDialog from '../MarketDialog.vue';
 import ShipyardDialog from '../ShipyardDialog.vue';
+import ContractClaim from '../ContractClaim.vue';
+import { contractObjective } from '../contractView';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
 const s = props.state;
@@ -43,6 +45,7 @@ function saveLook() {
       :name="s.trade.docked.name"
       :owner="s.trade.docked.owner"
       :torre="s.trade.docked.settlementId === 'torre-grigia'"
+      :reward-ready="s.trade.contracts.atDestination"
       :muted="s.audio.muted"
       :blocked="blocked"
       :reduced-motion="s.reducedMotion"
@@ -63,22 +66,35 @@ function saveLook() {
     <InventoryDialog v-if="s.ui.inventoryOpen" v-model="s.ui.inventoryOpen" at-store :snapshot="s.trade" :lab="lab" />
     <ShipyardDialog v-model="s.ui.shipyardOpen" :snapshot="s.trade" :lab="lab" />
     <MarketDialog v-model="s.ui.marketOpen" :snapshot="s.trade" :lab="lab" />
-    <dialog ref="tavern" class="tavern" aria-labelledby="tavern-title" @close="gossip = false">
+    <dialog
+      ref="tavern"
+      class="tavern"
+      :class="{ paying: s.trade.contracts.canClaim }"
+      aria-labelledby="tavern-title"
+      @close="gossip = false"
+    >
       <h2 id="tavern-title">
         {{ s.trade.docked.settlementId === 'torre-grigia' ? 'The Salt Bell' : 'The Copper Gull' }}
       </h2>
-      <p v-if="s.trade.docked.settlementId === 'torre-grigia'">
-        “Heading back to Velastra? Check the grain stalls before you sail. The bakers there buy by the sack.”
-      </p>
-      <p v-else>
-        “Heading to Torre Grigia? The quay merchants there buy our oil. Mind the pennant southeast of here. The Red
-        Kestrel patrols those waters.”
-      </p>
-      <p>“Leaving something behind? Ask at the entrepôt on the waterfront. You can collect it in either port.”</p>
+      <section v-if="gossip && s.trade.contracts.canClaim && s.trade.contracts.active" class="reward">
+        <strong>{{ contracts[s.trade.contracts.active.kind].title }}</strong>
+        <p>{{ contractObjective(s.trade.contracts.active, s.trade) }}</p>
+        <ContractClaim :trade="s.trade" :lab="lab" @paid="tavern?.close()" />
+      </section>
+      <template v-else>
+        <p v-if="s.trade.docked.settlementId === 'torre-grigia'">
+          “Heading back to Velastra? Check the grain stalls before you sail. The bakers there buy by the sack.”
+        </p>
+        <p v-else>
+          “Heading to Torre Grigia? The quay merchants there buy our oil. Mind the pennant southeast of here. The Red
+          Kestrel patrols those waters.”
+        </p>
+        <p>“Leaving something behind? Ask at the entrepôt on the waterfront. You can collect it in either port.”</p>
+      </template>
       <button
         v-if="s.trade.contracts.canBrowse"
         type="button"
-        class="jobs"
+        :class="{ jobs: !s.trade.contracts.canClaim }"
         @click="
           tavern?.close();
           s.ui.contractsOpen = true;
@@ -127,11 +143,35 @@ function saveLook() {
   min-height: 42px;
   margin: 0.25em 0.5em 0.25em 0;
 }
+.reward {
+  margin: 0.7em 0;
+  padding-block: 0.7em;
+  border-block: 1px solid var(--hud-border);
+}
+.reward p {
+  margin: 0.3em 0 0.7em;
+}
 .tavern button.jobs {
   background: var(--hud-gold);
   color: #163442;
 }
 .tavern::backdrop {
   background: #03111a88;
+}
+@media (max-height: 500px) {
+  .tavern.paying {
+    padding: 0.6em 0.9em;
+    line-height: 1.25;
+  }
+  .paying h2 {
+    font-size: 1.2em;
+  }
+  .reward {
+    margin: 0.3em 0;
+    padding-block: 0.35em;
+  }
+  .reward p {
+    margin: 0.2em 0 0.4em;
+  }
 }
 </style>

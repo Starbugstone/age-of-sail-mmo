@@ -12,19 +12,21 @@ Go ashore and choose **Tavern → View contracts** at the Copper Gull in Velastr
 
 **Accept contract** keeps the route on your chart. **Accept & plot course** is available with a clear helm and no unfinished course. Choose **Board ship**, then **Undock** to follow a course plotted in town.
 
-At the helm, press **J** or choose **Menu → Contracts** on a phone to review your active job. You can release an eligible job aboard, but you must return to a tavern for another one. The pilot checks the loaded hull against surveyed water and looks for turns around the patrol. Watch the weather, the traffic and the chart warnings while sailing. You can steer yourself or change the route.
+At the helm, press **J** or choose **Menu → Contracts** on a phone to review your active job. You can release an eligible job aboard without pay. You must return to a tavern for another one. The pilot checks the loaded hull against surveyed water and looks for turns around the patrol. Watch the weather, the traffic and the chart warnings while sailing. You can steer yourself or change the route.
+
+When you dock with the objective met, follow the highlighted **Tavern** button and choose **Claim reward**. You can also review the full terms under **View contracts** and claim from there. The price on the button includes earned bonuses and the daily premium. The job stays active until you claim it. You can leave town and come back later.
 
 On long passages southeast from Velastra, a tack can carry you into pirate waters even when the line on the chart looks clear. In a south-southeasterly forecast the pilot can offer an extra turn east of the patrol. It checks both legs before plotting. If the wind changes while you wait in port, clear the course and mark the destination again to get a fresh recommendation. The pilot leaves existing marks in place until you change them.
 
 | Notice | What earns the fee | Silver | Optional bonus | Reputation |
 | --- | --- | ---: | --- | ---: |
-| A flag in the swell | Bring three survivors to either port | 38 | 14 for docking within three sailing minutes of recovery | +6 |
-| Supper at the Salt Bell | Haul five baskets after accepting and deliver five fresh fish at Torre Grigia | 32 | 12 for landing at least twelve baskets in one haul | +3 |
-| The Kestrel warrant | Sink, capture or successfully menace the raider, then dock at Velastra | 30 | 20 for capturing her | +5 |
+| A flag in the swell | Land three survivors and claim at either tavern | 38 | 14 for docking within three sailing minutes of recovery | +6 |
+| Supper at the Salt Bell | Haul five baskets after signing and hand them over at the Salt Bell in Torre Grigia | 32 | 12 for landing at least twelve baskets in one haul | +3 |
+| The Kestrel warrant | Sink, capture or successfully menace the raider, then claim at the Copper Gull in Velastra | 30 | 20 for capturing her | +5 |
 
-The starred notice includes eight extra silver in its displayed fee. The ledger records completed voyages and the latest receipt. These are repeatable test jobs with provisional rewards. The warrant pays separately from a battle bounty. Buying passage or escaping earns no proof. A later capture before delivery improves the proof. Delivery of fish consumes exactly five baskets.
+The starred notice includes eight extra silver in its displayed fee. The ledger records completed voyages and the latest receipt. These are repeatable test jobs with provisional rewards. The warrant pays separately from a battle bounty. Buying passage or escaping earns no proof. A later capture before claiming improves the proof. Keep five baskets of fresh fish in the hold until you claim the fishing reward. The tavern takes exactly five at that point.
 
-On a rescue, steer toward the quartered red and ivory flag. **Watch boat** follows the tender and frames the climb on the receiving side. **Release view** restores the sailing camera. Within 35 m of the charted signal, slow to 1.5 kn or less and choose **Throw line**. Hold position for eight seconds. If the line slips you can try again. Once the transfer starts, bring the survivors ashore before changing jobs. The return bonus counts sailing seconds and pauses with the simulation. Docking after it expires still earns the fee.
+On a rescue, steer toward the quartered red and ivory flag. **Watch boat** follows the tender and frames the climb on the receiving side. **Release view** restores the sailing camera. Within 35 m of the charted signal, slow to 1.5 kn or less and choose **Throw line**. Hold position for eight seconds. If the line slips you can try again. Once the survivors are aboard, bring them ashore and claim their rescue at a tavern before taking another job. Your first landing stops the return timer. Walking to the tavern or collecting later costs no bonus. Late arrivals can still claim the base fee.
 
 ### Replaying a regional draw
 

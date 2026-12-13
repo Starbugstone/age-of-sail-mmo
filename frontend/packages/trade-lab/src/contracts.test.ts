@@ -35,6 +35,41 @@ function start(kind: ContractKind) {
   return voyage;
 }
 
+function expectClaimRefused(lab: LabTradeAuthority, id: number, reason: RegExp) {
+  const result = lab.contract({ action: 'deliver', id });
+  if (result.ok) throw Error('Unexpected contract payment');
+  expect(result.reason).toMatch(reason);
+}
+
+function claimOnce(lab: LabTradeAuthority, voyage: ReturnType<typeof sign>, kind: ContractKind, bonus: boolean) {
+  const { ship, storage, reload } = voyage;
+  const { dockedAt: port, nextActionId: id, purseMinor, captain } = lab.state();
+  const writes = storage.writes;
+  const claim = { action: 'deliver', id } as const;
+  expect(lab.snapshot().contracts).toMatchObject({ atDestination: true, canClaim: false, last: null });
+  expectClaimRefused(lab, id, /tavern/);
+  ship.atTavern = () => true;
+  expect(lab.snapshot().contracts).toMatchObject({ canBrowse: true, canAccept: false, canClaim: true });
+  expect(lab.contract({ action: 'accept', kind, id }).ok).toBe(false);
+  expect(storage.writes).toBe(writes);
+  expect(lab.contract(claim).ok).toBe(true);
+  expect(lab.contract(claim).ok).toBe(false);
+  const paid = reload();
+  expect(paid.contract(claim).ok).toBe(false);
+  expect(paid.contract({ action: 'deliver', id: id + 1 }).ok).toBe(false);
+  expect(storage.writes).toBe(writes + 1);
+  expect(paid.snapshot().contracts).toMatchObject({
+    active: null,
+    canAccept: true,
+    canClaim: false,
+    completed: { [kind]: 1 },
+    last: { id, kind, port, bonus, reputation: contracts[kind].reputation },
+  });
+  expect(paid.state().purseMinor).toBe(purseMinor + contractPay(kind, bonus));
+  expect(paid.state().captain.reputation).toBe(captain.reputation + contracts[kind].reputation);
+  return paid;
+}
+
 describe('ships’ contracts', () => {
   it.each(contractKinds)('requires a real berth and a live tavern visit to sign a %s', (kind) => {
     const ship = new FakeShip();
@@ -174,8 +209,9 @@ describe('ships’ contracts', () => {
   it.each([
     [180, true],
     [180.1, false],
-  ] as const)('resumes mid-line, delivers once after %s seconds and rotates the next site', (elapsed, bonus) => {
-    const { lab, ship, reload, storage } = start('rescue');
+  ] as const)('resumes mid-line, lands after %s seconds and rotates the site only on claim', (elapsed, bonus) => {
+    const voyage = start('rescue');
+    const { lab, ship, reload, storage } = voyage;
     const site = lab.snapshot().contracts.site!;
     ship.ship = moored(site.pos);
     lab.contract({ action: 'line', id: 2 });
@@ -194,21 +230,69 @@ describe('ships’ contracts', () => {
     expect(resumed.dock().ok).toBe(true);
     expect(storage.writes).toBe(writes + 1);
     const ashore = reload();
-    expect(ashore.snapshot().contracts.last).toMatchObject({ kind: 'rescue', port: torre.id, bonus });
+    expect(ashore.snapshot().contracts).toMatchObject({
+      active: { kind: 'rescue', landedAt: 8 + elapsed },
+      bonus,
+      site,
+      returnSec: 0,
+      canAbandon: false,
+      completed: { rescue: 0 },
+    });
+    expect(ashore.state().purseMinor).toBe(data.startingPurseMinor);
+    expect(ashore.state().captain.reputation).toBe(0);
+    ship.time += 120;
     expect(ashore.dock().ok).toBe(true);
-    expect(ashore.contract({ action: 'deliver', id: 3 }).ok).toBe(false);
+    const paid = claimOnce(ashore, voyage, 'rescue', bonus);
+    expect(paid.contract({ action: 'accept', kind: 'rescue', id: 4 }).ok).toBe(true);
+    expect(paid.snapshot().contracts.site!.name).not.toBe(site.name);
+  });
+
+  it('keeps the first landing bonus on another voyage and rechecks the berth and tavern at claim', () => {
+    const { lab, ship, storage, reload } = start('rescue');
+    ship.ship = moored(lab.snapshot().contracts.site!.pos);
+    expect(lab.contract({ action: 'line', id: 2 }).ok).toBe(true);
+    ship.time = 8;
+    lab.observe();
+    ship.ship = moored(torre.harbour);
+    ship.time = 100;
+    expect(lab.dock().ok).toBe(true);
+    expect(lab.undock().ok).toBe(true);
+    const game = reload();
+    ship.time += 360;
+    ship.ship = moored(velastra.harbour);
+    const order = { action: 'deliver', id: 3, atTavern: true, dockedAt: velastra.id } as const;
+    const denied = () => {
+      const before = serializeSave(game.state());
+      const writes = storage.writes;
+      expect(game.contract(order).ok).toBe(false);
+      expect(game.snapshot().contracts.canClaim).toBe(false);
+      expect(serializeSave(game.state())).toBe(before);
+      expect(storage.writes).toBe(writes);
+    };
     ship.atTavern = () => true;
-    expect(ashore.contract({ action: 'accept', kind: 'rescue', id: 4 }).ok).toBe(true);
-    expect(ashore.snapshot().contracts.site!.name).not.toBe(site.name);
-    expect(ashore.state().purseMinor).toBe(data.startingPurseMinor + contractPay('rescue', bonus));
-    expect(ashore.state().captain.reputation).toBe(contracts.rescue.reputation);
+    denied();
+    expect(game.dock().ok).toBe(true);
+    expect(game.snapshot().contracts).toMatchObject({ canClaim: true, active: { landedAt: 100 } });
+    ship.atTavern = () => false;
+    denied();
+    ship.atTavern = undefined;
+    denied();
+    ship.atTavern = () => true;
+    ship.ship = moored(torre.harbour);
+    denied();
+    ship.ship = moored(velastra.harbour, data.dockMaxSpeedKn);
+    denied();
+    ship.ship = moored(velastra.harbour);
+    expect(game.contract(order).ok).toBe(true);
+    expect(reload().snapshot().contracts.last).toMatchObject({ port: velastra.id, bonus: true });
   });
 
   it.each([
     [reef, 60, false],
     [shoal, 120, true],
   ] as const)('accepts a genuine haul at $0.id and debits exactly five baskets once', (ground, seconds, bonus) => {
-    const { lab, ship, reload } = start('catch');
+    const voyage = start('catch');
+    const { lab, ship, reload } = voyage;
     ship.ship = moored(ground.centre);
     expect(lab.cast().ok).toBe(true);
     expect(lab.contract({ action: 'abandon', id: 3 }).ok).toBe(false);
@@ -218,15 +302,56 @@ describe('ships’ contracts', () => {
     const number = receipt.receipt.units;
     expect(lab.snapshot().contracts.bonus).toBe(bonus);
     ship.ship = moored(velastra.harbour);
-    lab.dock();
-    expect(lab.snapshot().contracts.ready).toBe(true);
-    lab.undock();
+    expect(lab.dock().ok).toBe(true);
+    ship.atTavern = () => true;
+    expect(lab.snapshot().contracts).toMatchObject({
+      ready: true,
+      canBrowse: true,
+      atDestination: false,
+      canClaim: false,
+    });
+    const order = { action: 'deliver', id: lab.state().nextActionId } as const;
+    expect(lab.contract(order).ok).toBe(false);
+    ship.atTavern = () => false;
+    expect(lab.undock().ok).toBe(true);
     ship.ship = moored(torre.harbour);
     const returned = reload();
-    returned.dock();
-    expect(returned.state().hold['fresh-fish'] ?? 0).toBe(number - 5);
-    expect(reload().state().purseMinor).toBe(data.startingPurseMinor + contractPay('catch', bonus));
-    expect(reload().snapshot().contracts.completed.catch).toBe(1);
+    expect(returned.dock().ok).toBe(true);
+    expect(returned.state().hold['fresh-fish']).toBe(number);
+    expect(returned.state().purseMinor).toBe(data.startingPurseMinor);
+    const paid = claimOnce(returned, voyage, 'catch', bonus);
+    expect(paid.state().hold['fresh-fish'] ?? 0).toBe(number - 5);
+  });
+
+  it('rechecks fish in the hold and leaves the haul untouched if payment fails', () => {
+    const { lab, ship, reload, storage } = start('catch');
+    ship.ship = moored(shoal.centre);
+    expect(lab.cast().ok).toBe(true);
+    ship.time = 120;
+    expect(lab.haul().ok).toBe(true);
+    ship.ship = moored(torre.harbour);
+    expect(lab.dock().ok).toBe(true);
+    const fish = lab.state().hold['fresh-fish']!;
+    const order = { action: 'deliver', id: lab.state().nextActionId } as const;
+    ship.atTavern = () => true;
+    expect(lab.snapshot().contracts.canClaim).toBe(true);
+    const cargo = { commodityId: 'fresh-fish', quantity: fish - 4 };
+    expect(lab.transfer({ direction: 'deposit', ...cargo }).ok).toBe(true);
+    expect(lab.contract(order).ok).toBe(false);
+    expect(lab.snapshot().contracts).toMatchObject({ ready: false, canClaim: false, last: null });
+    expect(lab.state().hold['fresh-fish']).toBe(4);
+    expect(lab.transfer({ direction: 'withdraw', ...cargo }).ok).toBe(true);
+    storage.setItem(SAVE_KEY, serializeSave({ ...lab.state(), purseMinor: MAX_MINOR }));
+    const full = reload();
+    const before = serializeSave(full.state());
+    const writes = storage.writes;
+    expect(full.snapshot().contracts.canClaim).toBe(true);
+    expectClaimRefused(full, order.id, /purse/);
+    expect(serializeSave(full.state())).toBe(before);
+    expect(storage.writes).toBe(writes);
+    expect(full.trade({ side: 'buy', commodityId: 'olive-oil', quantity: 50 }).ok).toBe(true);
+    expect(full.contract(order).ok).toBe(true);
+    expect(reload().state().hold['fresh-fish']).toBe(fish - 5);
   });
 
   it('buying the goods never earns a fishing bonus or debits a haul', () => {
@@ -234,6 +359,7 @@ describe('ships’ contracts', () => {
     ship.ship = moored(torre.harbour);
     lab.dock();
     expect(lab.trade({ side: 'buy', commodityId: 'fresh-fish', quantity: 12 }).ok).toBe(true);
+    ship.atTavern = () => true;
     expect(lab.contract({ action: 'deliver', id: 2 }).ok).toBe(false);
     lab.undock();
     lab.dock();
@@ -244,7 +370,8 @@ describe('ships’ contracts', () => {
   it.each(['bribe', 'menace', 'fire', 'board'] as const)(
     'credits the warrant from the actual %s result, including timed results',
     (order) => {
-      const { lab, ship, reload, storage } = start('warrant');
+      const voyage = start('warrant');
+      const { lab, ship, reload, storage } = voyage;
       ship.ship = moored(patrol.centre);
       lab.observe();
       expect(lab.contract({ action: 'abandon', id: 3 }).ok).toBe(false);
@@ -265,12 +392,27 @@ describe('ships’ contracts', () => {
       }
       const cleared = reload();
       expect(cleared.snapshot().contracts.ready).toBe(order !== 'bribe');
-      ship.ship = moored(velastra.harbour);
       const before = cleared.state().purseMinor;
-      cleared.dock();
+      if (order === 'fire') expect(before).toBe(data.startingPurseMinor + patrol.bountyMinor);
+      if (order === 'board') expect(before).toBe(data.startingPurseMinor + patrol.captureMinor);
+      ship.ship = moored(torre.harbour);
+      expect(cleared.dock().ok).toBe(true);
+      ship.atTavern = () => true;
+      const claim = { action: 'deliver', id: cleared.state().nextActionId } as const;
+      expect(cleared.snapshot().contracts.canClaim).toBe(false);
+      expect(cleared.contract(claim).ok).toBe(false);
+      ship.atTavern = () => false;
+      expect(cleared.undock().ok).toBe(true);
+      ship.ship = moored(velastra.harbour);
+      expect(cleared.dock().ok).toBe(true);
       const saved = reload();
-      expect(saved.state().purseMinor - before).toBe(order === 'bribe' ? 0 : contractPay('warrant', order === 'board'));
-      expect(saved.snapshot().contracts.completed.warrant).toBe(order === 'bribe' ? 0 : 1);
+      expect(saved.state().purseMinor).toBe(before);
+      if (order === 'bribe') {
+        ship.atTavern = () => true;
+        expect(saved.snapshot().contracts.canClaim).toBe(false);
+        expect(saved.contract(claim).ok).toBe(false);
+        expect(saved.snapshot().contracts.completed.warrant).toBe(0);
+      } else claimOnce(saved, voyage, 'warrant', order === 'board');
     },
   );
 
@@ -321,10 +463,13 @@ describe('ships’ contracts', () => {
     const before = active.state().purseMinor;
     active.dock();
     active.dock();
+    expect(active.state().purseMinor).toBe(before);
+    ship.atTavern = () => true;
+    expect(active.contract({ action: 'deliver', id: active.state().nextActionId }).ok).toBe(true);
     expect(reload().state().purseMinor).toBe(before + contractPay('warrant', true));
   });
 
-  it('preserves a completed assignment when the purse is full, even through reload', () => {
+  it('preserves a timely landing when the purse is full, even through reload', () => {
     const { lab, ship, reload, storage } = start('rescue');
     ship.ship = moored(lab.snapshot().contracts.site!.pos);
     lab.contract({ action: 'line', id: 2 });
@@ -339,8 +484,12 @@ describe('ships’ contracts', () => {
     ship.time += 2;
     full.persist();
     full = reload();
-    expect(full.contract({ action: 'deliver', id: 3 }).ok).toBe(false);
+    ship.atTavern = () => true;
+    expectClaimRefused(full, 3, /purse/);
+    ship.atTavern = () => false;
     expect(full.trade({ side: 'buy', commodityId: 'olive-oil', quantity: 50 }).ok).toBe(true);
+    expect(full.contract({ action: 'deliver', id: 3 }).ok).toBe(false);
+    ship.atTavern = () => true;
     expect(full.contract({ action: 'deliver', id: 3 }).ok).toBe(true);
     expect(full.contract({ action: 'deliver', id: 3 }).ok).toBe(false);
     expect(reload().state().contracts?.active).toBeNull();

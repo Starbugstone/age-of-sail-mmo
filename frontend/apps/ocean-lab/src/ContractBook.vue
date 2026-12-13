@@ -12,6 +12,7 @@ import {
 import type { LabHandle } from './lab';
 import type { LabState } from './state';
 import { notices, contractDestinations, contractObjective } from './contractView';
+import ContractClaim from './ContractClaim.vue';
 import ContractPrint from './ContractPrint.vue';
 import { nauticalDistance } from './navigationPresentation';
 import { routeDistance } from './route';
@@ -76,7 +77,7 @@ function select(k: ContractKind) {
   ask.value = false;
   refusal.value = '';
 }
-function issue(action: 'accept' | 'abandon' | 'deliver', sail = false) {
+function issue(action: 'accept' | 'abandon', sail = false) {
   const lab = props.lab();
   if (!lab) return;
   const id = log.value.nextId;
@@ -184,9 +185,7 @@ onMounted(() => dialog.value?.showModal());
               <button v-if="log.canAbandon" type="button" :disabled="!!trade.fishing.cast" @click="ask = true">
                 Release contract
               </button>
-              <button v-if="log.atDestination" type="button" class="primary" @click="issue('deliver')">
-                Deliver now
-              </button>
+              <ContractClaim v-if="log.canClaim" :trade="trade" :lab="lab" @paid="dialog?.close()" />
               <button v-else type="button" class="primary" @click="dialog?.close()">
                 {{ state.ui.ashore ? 'Back to the square' : 'Return to helm' }}
               </button>

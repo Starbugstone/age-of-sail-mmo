@@ -22,7 +22,7 @@ export const notices = {
       contracts.rescue.maxSpeedKn +
       ' kn. Throw a line, hold steady for ' +
       contracts.rescue.transferSec +
-      ' seconds and bring the survivors to either port.',
+      ' seconds. Land the survivors at either port and claim your reward in the tavern.',
     bonus: 'Dock within ' + contracts.rescue.quickReturnSec / 60 + ' minutes of taking them aboard.',
   },
   catch: {
@@ -33,9 +33,7 @@ export const notices = {
     task:
       'Haul ' +
       contracts.catch.units +
-      ' baskets at either fishing ground after accepting. Dock at Torre Grigia with that many in the hold. The inn takes ' +
-      contracts.catch.units +
-      ' on arrival.',
+      ' baskets at either fishing ground after accepting. Keep that many in the hold and deliver them at the Salt Bell tavern in Torre Grigia.',
     bonus: 'Land ' + contracts.catch.bonusHaul + ' baskets or more in one haul.',
   },
   warrant: {
@@ -43,7 +41,7 @@ export const notices = {
     source: 'Harbourmaster of Velastra',
     story:
       '“The Red Kestrel has the south passage to herself. My skippers won’t put out until someone breaks her hold on it.”',
-    task: 'Defeat the raider or force her to withdraw with Menace, then dock at Velastra. Paying for passage won’t clear the warrant.',
+    task: 'Defeat the raider or force her to withdraw with Menace. Claim your reward at the Copper Gull tavern in Velastra. Paying for passage won’t clear the warrant.',
     bonus: 'Take the Kestrel as a prize by boarding.',
   },
 } as const;
@@ -92,9 +90,16 @@ export function contractDestinations(
 
 export function contractObjective(active: Assignment, s: TradeLabSnapshot): string {
   const c = s.contracts;
-  if (c.atDestination) return 'At the quay · Ready to deliver';
+  if (c.canClaim) {
+    if (active.kind === 'catch')
+      return 'You’ll hand over ' + contracts.catch.units + ' baskets of fresh fish from your hold.';
+    return active.kind === 'rescue'
+      ? 'Three survivors safe ashore. Your reward is ready.'
+      : 'Your warrant is ready for payment.';
+  }
+  if (c.atDestination) return 'Go ashore and visit the tavern to claim your reward.';
   if (active.kind === 'rescue') {
-    if (active.landedAt !== undefined) return 'Survivors ashore · Dock to collect your fee';
+    if (active.landedAt !== undefined) return 'Survivors ashore · Claim your reward at either tavern.';
     if (active.aboardAt !== null)
       return 'Three aboard · Dock at either port' + (c.returnSec ? ' · Bonus ' + remainingTime(c.returnSec) : '');
     if (active.lineAt !== null) return 'Line fast · Hold steady';
@@ -103,12 +108,12 @@ export function contractObjective(active: Assignment, s: TradeLabSnapshot): stri
     return c.site.name + ' · ' + Math.ceil(c.distanceM) + ' m · ' + (c.lineRefusal || 'Boat in reach');
   }
   if (active.kind === 'warrant') {
-    if (active.proof) return 'Warrant fulfilled · Dock at Velastra';
+    if (active.proof) return 'Claim your reward at the tavern in Velastra.';
     if (s.patrol.hull < patrol.minimumHull) return 'Repair at a shipyard before the hunt.';
     if (s.patrol.cooldownSec) return 'The Kestrel returns in ' + remainingTime(s.patrol.cooldownSec);
     return 'Defeat the Kestrel or use Menace.';
   }
-  if (c.ready) return 'Dock at Torre Grigia · ' + contracts.catch.units + ' baskets due';
+  if (c.ready) return 'Deliver ' + contracts.catch.units + ' baskets to the tavern in Torre Grigia.';
   if (active.caught === contracts.catch.units)
     return 'Put ' + contracts.catch.units + ' baskets of fresh fish in the hold.';
   if (!s.fishing.cast && !s.fishing.openGrounds.length)

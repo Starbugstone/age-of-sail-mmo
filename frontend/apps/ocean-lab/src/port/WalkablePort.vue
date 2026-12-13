@@ -16,6 +16,7 @@ const props = defineProps<{
   name: string;
   owner: string;
   torre: boolean;
+  rewardReady: boolean;
   muted: boolean;
   position: Vec2 | null;
   blocked: boolean;
@@ -339,12 +340,13 @@ onBeforeUnmount(() => {
             >Walking to {{ target.id === 'board' ? 'your ship' : target.label }} ·
             <button type="button" @click="cancel">Stop</button></template
           >
+          <template v-else-if="rewardReady">Visit the tavern to claim your reward.</template>
           <template v-else-if="near && near.id !== 'chapel'">
             <kbd class="desktop">E</kbd>
             <span class="desktop">{{ near.label }}</span>
             <span class="desktop"> · </span>
           </template>
-          <template v-if="!message && !target">
+          <template v-if="!message && !target && !rewardReady">
             <span class="desktop">WASD to walk · Shift to run · </span>Drag to look · Tap to walk
           </template>
         </p>
@@ -354,11 +356,12 @@ onBeforeUnmount(() => {
             :key="stop.id"
             type="button"
             :data-testid="'port-' + stop.id"
-            :class="{ aboard: stop.id === 'board' }"
+            :class="{ aboard: stop.id === 'board', reward: rewardReady && stop.id === 'tavern' }"
+            :aria-description="rewardReady && stop.id === 'tavern' ? 'Contract reward ready' : undefined"
             :aria-current="near?.id === stop.id ? 'location' : undefined"
             @click="visit(stop)"
           >
-            {{ stop.label }}
+            <span v-if="rewardReady && stop.id === 'tavern'" aria-hidden="true">✦ </span>{{ stop.label }}
           </button>
         </nav>
       </footer>
@@ -482,6 +485,11 @@ p {
 kbd {
   color: #ffdc95;
   border: 1px solid #ae8a55;
+}
+.quay nav button.reward {
+  background: #e7c285;
+  color: #152f3b;
+  border-color: #ffdf97;
 }
 kbd {
   padding: 0 0.32em;

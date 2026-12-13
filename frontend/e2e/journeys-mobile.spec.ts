@@ -310,4 +310,25 @@ test('Android shows the next fishing action above the helm even with the finishe
   const { ship } = await labState(page);
   const harbour = (await lab(page, 'region')).places.find((p) => p.id === 'torre-grigia')!.pos;
   expect(ship.route?.stops.at(-1) ?? ship.waypoint).toEqual(harbour);
+
+  // The promise stays open until the captain explicitly hands over the catch at the tavern.
+  await lab(page, 'setPose', { x: 2123, z: -1395, headingDeg: 180, speedKn: 0 });
+  const baskets = async () => (await lab(page, 'hold')).items.find((item) => item.commodityId === 'fresh-fish')!.units;
+  const before = await baskets();
+  await page.getByRole('button', { name: 'Dock at Torre Grigia' }).tap();
+  const tavern = page.getByTestId('port-tavern');
+  await expect(tavern).toHaveAccessibleDescription('Contract reward ready');
+  const claim = page.getByRole('button', { name: /^Claim reward/ });
+  await expect(claim).toHaveCount(0);
+  await tavern.tap();
+  await expect(claim).toBeVisible({ timeout: 90000 });
+  await expect(claim).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('dialog', { name: 'The Salt Bell' })).toContainText('5 baskets');
+  expect(await claim.evaluate((el) => el.getBoundingClientRect().bottom + 56 <= innerHeight)).toBe(true);
+  expect(await baskets()).toBe(before);
+  await claim.tap();
+  await expect(page.getByText('Contract paid')).toBeVisible();
+  await expect(tavern).not.toHaveAccessibleDescription('Contract reward ready');
+  expect(await baskets()).toBe(before - 5);
+  expect((await labState(page)).trade!.contracts).toMatchObject({ active: null, completed: { catch: 1 } });
 });

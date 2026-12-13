@@ -8,7 +8,7 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 ## 2026-12-13 — Contracts come from towns
 
-Captains must be in town to find or accept new work. The demo uses the taverns in Velastra and Torre Grigia. The [contract rules](gameplay-demo.md#ships-contracts) check the ship’s berth and the captain’s presence at the tavern. Each captain has at most one active contract across all towns. A new notice cannot replace an unfinished assignment. The log aboard keeps the signed job, its terms and its progress. Returning to port still settles a qualifying delivery on docking.
+Captains must visit a town tavern to find, accept and finish work. The demo uses the taverns in Velastra and Torre Grigia. The [contract rules](gameplay-demo.md#ships-contracts) check the ship’s berth and the captain’s presence at the tavern. Each captain has at most one active contract across all towns. The log aboard keeps the signed job, its terms and its progress. Docking lands survivors and fixes the rescue bonus. Only a deliberate claim at an eligible tavern consumes any cargo due, pays the reward, awards reputation and closes the contract. Releasing an eligible job forfeits payment.
 
 ## 2026-12-13 — Game name: Maestrale
 

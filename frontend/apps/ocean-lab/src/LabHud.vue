@@ -732,8 +732,8 @@ const resetStats = (): void => {
           <dt><kbd>J</kbd> · Contracts</dt>
           <dd>
             Go ashore in either town and choose Tavern → View contracts. You can take one job at a time. At the helm, J
-            opens your active contract. The harbour pays on arrival. For a rescue, match the quartered flag on the chart
-            to the boat and hold steady after throwing the line.
+            opens your active contract. Return to the destination tavern and choose Claim reward to finish the job. For
+            a rescue, match the quartered flag on the chart to the boat and hold steady after throwing the line.
           </dd>
           <dt><kbd>?</kbd> · <kbd>F3</kbd> · <kbd>R</kbd></dt>
           <dd>Help · diagnostics · reset ship</dd>

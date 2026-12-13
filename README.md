@@ -12,6 +12,8 @@ At either port, choose **Customise** and then **Portrait** to turn the captain a
 
 Only town taverns offer new [contracts](docs/gameplay-demo.md#ships-contracts). Go ashore in Velastra or Torre Grigia and choose **Tavern → View contracts**. You can take **one contract at a time**. Rescue three survivors, bring a fresh catch to the Salt Bell or take a warrant for the Red Kestrel. A gold star marks the daily premium. Choose **Accept & plot course** to put the pilot on the job. At the helm, press **J** to review your active job.
 
+To finish a job, go ashore and choose **Tavern → Claim reward**. Either tavern pays for rescues. Take fish to Torre Grigia and warrants to Velastra. The contract stays active until you claim it or release it without pay.
+
 Select **Mark pirate patrol** to sail toward the pennant southeast of Velastra. The [Red Kestrel](docs/pve.md) attacks when you enter the circle. Stay at the helm to fight or escape. When the lines catch, you have five seconds to cut free with **4** or counter-board with **5**. Damage follows your ship back to port. If you lose, the battle report shows what took your last hull points and which goods were stolen.
 
 Right-click an NPC ship or tap it on a touchscreen. Choose **Attack**, **Trade**, **Menace** or **Bribe**. The **Piracy** panel also lists the merchants by name and lets you follow one. See [orders and reputation](docs/piracy.md) for the costs. During a pursuit, **Parley** lets you negotiate safe passage with the Red Kestrel.

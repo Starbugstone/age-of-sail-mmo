@@ -8,7 +8,6 @@ import type { WorldQuery } from '@aos/contracts';
 import {
   commandContract,
   contractSnapshot,
-  deliverContract,
   recordHaul,
   recordLanding,
   recordWarrant,
@@ -302,7 +301,7 @@ export class LabTradeAuthority {
   }
 
   contract(command: ContractCommand): LabResult<null> {
-    const atTavern = command.action === 'accept' && this.probe.atTavern?.() === true;
+    const atTavern = (command.action === 'accept' || command.action === 'deliver') && this.probe.atTavern?.() === true;
     const result = commandContract(
       this.save,
       this.probe.reading(),
@@ -330,9 +329,8 @@ export class LabTradeAuthority {
       { ...this.save, captain: harbourPatch(this.save.captain), dockedAt: settlementId },
       this.now(),
     );
-    const contract = deliverContract(docked, this.probe.reading(), this.now(), this.data);
-    this.commit(contract.ok ? contract.save : docked);
-    return this.done(contract.ok ? contract.message : `Docked at ${name}.`, { settlementId });
+    this.commit(docked);
+    return this.done(`Docked at ${name}.`, { settlementId });
   }
 
   undock(): LabResult<{ settlementId: string | null }> {

@@ -248,7 +248,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut));
       {{ Math.max(0, Math.ceil(patrol.pursuitSec - battle.elapsed)) }} s
     </div>
     <p v-if="battle.outcome && s.trade?.contracts.active?.kind === 'warrant' && s.trade.contracts.ready" class="notice">
-      Warrant fulfilled · Dock at Velastra to collect
+      Warrant proof secured · Claim your reward at Velastra’s tavern
     </p>
     <span v-if="battle.outcome === 'victory'">Merchant reputation {{ s.trade?.piracy.reputation }} · </span>
     <span v-if="battle.outcome">Hull {{ info.hull }}/{{ patrol.hull }} · {{ info.repairs }} at the shipyard</span>

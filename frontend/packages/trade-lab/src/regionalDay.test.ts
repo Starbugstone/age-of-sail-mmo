@@ -81,7 +81,11 @@ describe('regional calendar', () => {
     ship.time = 9;
     game.observe();
     ship.ship = moored(velastra.harbour);
-    game.dock();
+    expect(game.dock().ok).toBe(true);
+    expect(game.snapshot().contracts).toMatchObject({ site: old.site, canClaim: false, atDestination: true });
+    ship.atTavern = () => true;
+    expect(game.contract({ action: 'deliver', id: 3 }).ok).toBe(true);
+    ship.atTavern = () => false;
     expect(game.snapshot().contracts).toMatchObject({ site: null, featured: null, distanceM: null });
     expect(reload().state().purseMinor).toBe(data.startingPurseMinor + contractPay('rescue', true, true));
     expect(reload().snapshot().contracts.last).toMatchObject({ bonus: true, premium: true });

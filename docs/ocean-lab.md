@@ -100,7 +100,7 @@ The lab exposes a client-only test surface for this: URL start parameters and `w
 - A small piece of the Mediterranean: open water, a stretch of wild limestone coast with a beach and pines (preferred reference: `concept-art/wild-shore-refined.webp`), a few islets and rocks. Only charted land appears on the horizon.
 - Sail freely, approach the shore without sailing onto land, and see your ship on a minimap and a full chart.
 - Trade at Velastra and Torre Grigia, fish on two charted grounds or take the [pirate bounty](pve.md). Right-click or tap an NPC for [ship orders](piracy.md). The [local rules](economy.md#lab-test-fixed-prices-and-fishing) read the simulated ship and clock.
-- Find and accept [contracts](gameplay-demo.md#ships-contracts) in either town’s tavern. At the helm, **J** opens the active job. The [event draw](gameplay-demo.md#replaying-a-regional-draw) rotates at midnight UTC. The diagnostics panel gives the replay parameter. Use `?events=fixture` for a fixed rehearsal or `?fishing=fixture` to hold just the fishing marks.
+- Find and accept [contracts](gameplay-demo.md#ships-contracts) in either town’s tavern. At the helm, **J** opens the active job. Return to the destination tavern and choose **Claim reward** before signing another job. The [event draw](gameplay-demo.md#replaying-a-regional-draw) rotates at midnight UTC. The diagnostics panel gives the replay parameter. Use `?events=fixture` for a fixed rehearsal or `?fishing=fixture` to hold just the fishing marks.
 - Small compared with the final world, but built so the world can grow: data-driven regions, chunked terrain and streamed assets. Adding regions must not change per-frame cost near the player.
 
 ## Packages

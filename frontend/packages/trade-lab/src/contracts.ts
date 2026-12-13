@@ -97,6 +97,7 @@ export function contractSnapshot(
   const site = rescue || canBrowse ? rescueSite(log, events) : null;
   const target = active && active.kind !== 'rescue' ? book[active.kind].port : null;
   const ready = !!active && qualifies(active, save);
+  const atDestination = ready && !!save.dockedAt && (!target || target === save.dockedAt);
   return {
     ...log,
     nextId: save.nextActionId,
@@ -106,7 +107,8 @@ export function contractSnapshot(
     site,
     target,
     ready,
-    atDestination: ready && !!save.dockedAt && (!target || target === save.dockedAt),
+    atDestination,
+    canClaim: atDestination && canBrowse,
     bonus: !!active && earnedBonus(active, now),
     canAbandon: !!active && !(rescue && (rescue.lineAt !== null || rescue.aboardAt !== null)),
     distanceM: site ? Math.hypot(site.pos.x - ship.pos.x, site.pos.z - ship.pos.z) : null,
@@ -119,7 +121,7 @@ export function contractSnapshot(
   };
 }
 
-/** Qualifying arrival time stays fixed even if the purse cannot take payment yet. */
+/** The first landing fixes the rescue bonus, even if the captain sails again before visiting a tavern. */
 export function recordLanding(save: TradeLabSave, now: number): TradeLabSave {
   const active = save.contracts?.active;
   if (active?.kind !== 'rescue' || active.aboardAt === null || active.landedAt !== undefined || !save.dockedAt)
@@ -131,20 +133,21 @@ function withAssignment(save: TradeLabSave, active: Assignment | null): TradeLab
   return { ...save, contracts: { ...(save.contracts ?? blank), active } };
 }
 
-/** A turn-in checks the actual berth, objective, goods and wallet together. No reward comes from the HUD. */
-export function deliverContract(save: TradeLabSave, ship: ShipReading, now: number, data: TradeLabData): Result {
-  const log = save.contracts;
+function deliverContract(
+  save: TradeLabSave,
+  ship: ShipReading,
+  now: number,
+  data: TradeLabData,
+  atTavern: boolean,
+): Result {
+  const log = contractSnapshot(save, ship, now, data, undefined, atTavern);
   const port = save.dockedAt;
-  if (!log?.active || !port || !checkDock(data, ship, port).ok || save.encounter || save.cast)
-    return refuse('Dock to deliver.');
-  const active = log.active;
+  if (!port || !log.canBrowse) return refuse('Visit a tavern in town to claim your reward.');
+  if (!log.active || !log.canClaim) return refuse('Check your contract and destination.');
+  const { active, bonus } = log;
   const { kind } = active;
-  if (!qualifies(active, save) || (kind !== 'rescue' && book[kind].port !== port))
-    return refuse('Check your contract and destination.');
-  const bonus = earnedBonus(active, now);
   const pay = contractPay(kind, bonus, active.premium);
   if (save.purseMinor > MAX_MINOR - pay) return refuse('Make room in your purse for the contract payment.');
-  if (save.nextActionId >= Number.MAX_SAFE_INTEGER) return refuse('No more contract orders available.');
   const reputation = Math.min(book[kind].reputation, piracy.limit - save.captain.reputation);
   const receipt = {
     id: save.nextActionId,
@@ -180,7 +183,7 @@ export function commandContract(
 ): Result {
   if (order.id !== save.nextActionId || order.id >= Number.MAX_SAFE_INTEGER) return refuse('That order has expired.');
   if (save.encounter || save.cast) return refuse('Finish the pursuit or haul the nets first.');
-  if (order.action === 'deliver') return deliverContract(save, ship, now, data);
+  if (order.action === 'deliver') return deliverContract(save, ship, now, data, atTavern);
   const active = save.contracts?.active;
   const accept = (next: Assignment | null, message: string): Result => ({
     ok: true,
@@ -233,7 +236,7 @@ export function watchRescue(
   if (now - active.lineAt < book.rescue.transferSec) return null;
   return {
     save: withAssignment(save, { ...active, lineAt: null, aboardAt: active.lineAt + book.rescue.transferSec }),
-    message: 'Survivors aboard. Dock at either port.',
+    message: 'Survivors aboard. Dock at either port, then visit the tavern to claim your reward.',
   };
 }
 

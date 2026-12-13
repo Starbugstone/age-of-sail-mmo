@@ -25,7 +25,7 @@ const options = computed(() => {
   const lab = props.lab(),
     t = props.trade;
   if (!lab || s.ship.anchor || transfer.value || t.fishing.cast || log.value.atDestination) return [];
-  // When this harbour can settle the job, leave alternate courses in Menu beside the full log.
+  // Near a destination tavern, leave alternate courses in Menu beside the full log.
   if (props.brief && log.value.ready && t.dock && (!log.value.target || log.value.target === t.dock.settlementId))
     return [];
   // The main hunt button already plots the pirate intercept.
@@ -83,16 +83,10 @@ const progress = computed(() => Math.min(1, log.value.transferSec / contracts.re
     <p v-if="s.ship.anchor && !transfer && (!rescue || boatDistance > contracts.rescue.rangeM)">
       Weigh anchor to plot a course.
     </p>
-    <p v-else-if="trade.docked && course && !s.ship.route?.paused">Undock to follow your course.</p>
+    <p v-else-if="trade.docked && !log.atDestination && course && !s.ship.route?.paused">
+      Undock to follow your course.
+    </p>
     <div class="choices">
-      <button
-        v-if="log.atDestination"
-        type="button"
-        class="take"
-        @click="lab()?.contract({ action: 'deliver', id: log.nextId })"
-      >
-        Deliver now
-      </button>
       <button
         v-if="rescue && !transfer && boatDistance <= 60"
         type="button"
