@@ -1,0 +1,658 @@
+/**
+ * Talks to the movement API for one tab (docs/movement-sync.md): join, intents, polls, leave and
+ * reconnect. It owns no ship state; it hands plans, rosters and wind to listeners. The game
+ * injects the transport, a monotonic local clock and timers, so nothing here touches the DOM,
+ * `fetch` or the wall clock.
+ */
+import { ServerClock } from './clock';
+import {
+  isJoinId,
+  isNewerPlan,
+  parseApiError,
+  parseIntentResponse,
+  parseJoinResponse,
+  parseLeaveResponse,
+  parseSyncResponse,
+  ProtocolError,
+  SAIL_SETTINGS,
+  type HelmOrder,
+  type IntentResponse,
+  type JoinRequest,
+  type JoinResponse,
+  type MovementPlan,
+  type PlanWind,
+  type RosterEntry,
+  type SyncResponse,
+} from './protocol';
+import { resolveTuning, type NetSyncTuning } from './tuning';
+
+export const MOVEMENT_PATHS = Object.freeze({
+  join: '/api/v1/movement/join',
+  intent: '/api/v1/movement/intent',
+  sync: '/api/v1/movement/sync',
+  leave: '/api/v1/movement/leave',
+});
+
+export interface TransportResponse {
+  status: number;
+  body: unknown;
+}
+
+export interface SyncTransport {
+  /** POST a JSON body. Resolve with any HTTP answer; reject only when no answer arrived. */
+  post(path: string, body: unknown): Promise<TransportResponse>;
+}
+
+export interface SyncClientDeps {
+  transport: SyncTransport;
+  /** Local monotonic milliseconds, e.g. `performance.now()`. Never the wall clock. */
+  now(): number;
+  setTimer(fn: () => void, ms: number): unknown;
+  clearTimer(handle: unknown): void;
+}
+
+export interface SyncClientOptions {
+  tuning?: Partial<NetSyncTuning>;
+  /** Share a clock with the rest of the game. A new one is made otherwise. */
+  clock?: ServerClock;
+  /**
+   * Names this tab on every join, retries included: 8 to 64 characters from A–Z, a–z, 0–9, `_`
+   * and `-`, e.g. `crypto.randomUUID()`. Make one per client and keep it for the client's life.
+   * With it the server replays a repeated join instead of issuing a new epoch. Without it joins
+   * carry neither `joinId` nor `resumeEpoch`.
+   */
+  joinId?: string;
+  /** Longest wait between retries, ms. */
+  maxBackoffMs?: number;
+}
+
+export type SyncState = 'idle' | 'joining' | 'live' | 'reconnecting' | 'superseded' | 'signed_out' | 'stopped';
+
+export type SyncRequestKind = 'join' | 'intent' | 'sync' | 'leave';
+
+/** A problem worth telling the player or a log about. The client has already reacted to it. */
+export interface SyncError {
+  request: SyncRequestKind;
+  /** HTTP status, or 0 when no answer arrived. */
+  status: number;
+  /** API error code, `network`, or `protocol` for an answer that failed validation. */
+  code: string;
+  message: string;
+}
+
+export type Unsubscribe = () => void;
+
+const DEFAULT_MAX_BACKOFF_MS = 30_000;
+/** Bounds on the server's `nextPollMs`, so a bad answer can neither spin nor stall the client. */
+const MIN_POLL_MS = 250;
+const MAX_POLL_MS = 60_000;
+/** While the lease is live, the last retry is due this long before it ends, in server time. */
+const LEASE_RETRY_MARGIN_MS = 2000;
+/** Shortest wait before a retry. */
+const MIN_RETRY_MS = 250;
+
+interface Request {
+  kind: SyncRequestKind;
+  generation: number;
+  sentAtMs: number;
+  /** The intent this request carries, when it is one. */
+  intent: SentIntent | null;
+}
+
+interface SentIntent {
+  seq: number;
+  order: HelmOrder;
+}
+
+type Listener<A extends unknown[]> = (...args: A) => void;
+
+class Listeners<A extends unknown[]> {
+  private readonly set = new Set<Listener<A>>();
+
+  add(fn: Listener<A>): Unsubscribe {
+    this.set.add(fn);
+    return () => {
+      this.set.delete(fn);
+    };
+  }
+
+  emit(...args: A): void {
+    for (const fn of [...this.set]) fn(...args);
+  }
+}
+
+function sameOrder(a: HelmOrder, b: HelmOrder): boolean {
+  return a.headingDeg === b.headingDeg && a.sails === b.sails && a.rowing === b.rowing;
+}
+
+export class SyncClient {
+  readonly clock: ServerClock;
+  private readonly deps: SyncClientDeps;
+  private readonly tuning: NetSyncTuning;
+  private readonly maxBackoffMs: number;
+  private readonly joinId: string | null;
+
+  private readonly stateListeners = new Listeners<[state: SyncState, previous: SyncState]>();
+  private readonly planListeners = new Listeners<[plan: MovementPlan]>();
+  private readonly rosterListeners = new Listeners<[entries: RosterEntry[], serverNow: number]>();
+  private readonly windListeners = new Listeners<[wind: PlanWind]>();
+  private readonly errorListeners = new Listeners<[error: SyncError]>();
+
+  private currentState: SyncState = 'idle';
+  /** Bumped by `join` and `leave`. Answers to requests of an older generation are discarded. */
+  private generation = 0;
+  private inFlight = false;
+  private wakeHandle: unknown = null;
+  private hasWake = false;
+
+  private scene: { sceneId: string; hullId: string } | null = null;
+  private needJoin = false;
+  /** Set while the join to send is an automatic re-join: the epoch this tab last held. */
+  private resumeEpoch: number | null = null;
+  private currentEpoch: number | null = null;
+  private plan: MovementPlan | null = null;
+  private windRev: number | null = null;
+  private leaseUntil: number | null = null;
+
+  private nextSeq = 1;
+  /** Latest order from the helm that has not been sent. */
+  private pendingOrder: HelmOrder | null = null;
+  /** An intent whose answer was lost: resent with the same seq. */
+  private retryIntent: SentIntent | null = null;
+  /** The last order sent in this epoch, to skip repeats and to restore it after a re-join. */
+  private lastOrder: HelmOrder | null = null;
+  private lastIntentSentAtMs = Number.NEGATIVE_INFINITY;
+
+  private hidden = false;
+  private nextPollMs: number;
+  private pollBaseMs = 0;
+  private failures = 0;
+  private retryAtMs = Number.NEGATIVE_INFINITY;
+
+  private leaving: { epoch: number | null; done: () => void } | null = null;
+  private leavePromise: Promise<void> | null = null;
+
+  constructor(deps: SyncClientDeps, options: SyncClientOptions = {}) {
+    this.deps = deps;
+    this.tuning = resolveTuning(options.tuning);
+    this.clock = options.clock ?? new ServerClock();
+    this.maxBackoffMs = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
+    if (options.joinId !== undefined && !isJoinId(options.joinId)) {
+      throw new RangeError('joinId must be 8 to 64 characters from A-Z, a-z, 0-9, _ and -');
+    }
+    this.joinId = options.joinId ?? null;
+    this.nextPollMs = this.tuning.pollMs;
+  }
+
+  get state(): SyncState {
+    return this.currentState;
+  }
+
+  /** Session epoch of this tab, or null before the first join answer. */
+  get epoch(): number | null {
+    return this.currentEpoch;
+  }
+
+  /** Newest own plan accepted so far. */
+  get ownPlan(): MovementPlan | null {
+    return this.plan;
+  }
+
+  /** Server time the lease runs to, as last reported. */
+  get leaseUntilMs(): number | null {
+    return this.leaseUntil;
+  }
+
+  /** Estimate of server time now. Evaluate plans at this time. */
+  serverNow(): number {
+    return this.clock.now(this.deps.now());
+  }
+
+  onState(fn: (state: SyncState, previous: SyncState) => void): Unsubscribe {
+    return this.stateListeners.add(fn);
+  }
+
+  onOwnPlan(fn: (plan: MovementPlan) => void): Unsubscribe {
+    return this.planListeners.add(fn);
+  }
+
+  onRoster(fn: (entries: RosterEntry[], serverNow: number) => void): Unsubscribe {
+    return this.rosterListeners.add(fn);
+  }
+
+  onWind(fn: (wind: PlanWind) => void): Unsubscribe {
+    return this.windListeners.add(fn);
+  }
+
+  onError(fn: (error: SyncError) => void): Unsubscribe {
+    return this.errorListeners.add(fn);
+  }
+
+  /** Claim control of the ship for this tab in `sceneId`. Also restarts a stopped client. */
+  join(sceneId: string, hullId: string): void {
+    this.generation += 1;
+    this.finishLeave();
+    this.scene = { sceneId, hullId };
+    this.needJoin = true;
+    this.resumeEpoch = null;
+    this.pendingOrder = null;
+    this.retryIntent = null;
+    this.lastOrder = null;
+    this.failures = 0;
+    this.retryAtMs = Number.NEGATIVE_INFINITY;
+    this.setState('joining');
+    this.pump();
+  }
+
+  /**
+   * Order a heading, sail setting and oars. Only the latest order is kept, and an order equal to
+   * the last one sent is dropped, so this may be called every frame. Ignored unless joined or
+   * joining. Throws a RangeError for an order the server would reject.
+   */
+  steer(order: HelmOrder): void {
+    if (!Number.isFinite(order.headingDeg)) throw new RangeError('headingDeg must be a finite number');
+    if (!SAIL_SETTINGS.includes(order.sails)) throw new RangeError('sails must be full, reefed or furled');
+    if (!this.isActive()) return;
+    const next: HelmOrder = {
+      headingDeg: ((order.headingDeg % 360) + 360) % 360,
+      sails: order.sails,
+      rowing: order.rowing === true,
+    };
+    const latest = this.pendingOrder ?? this.retryIntent?.order ?? this.lastOrder;
+    if (latest !== null && sameOrder(latest, next)) return;
+    this.pendingOrder = next;
+    this.pump();
+  }
+
+  /** Slow the polls down while the tab is hidden. Becoming visible polls as soon as one is due. */
+  setHidden(hidden: boolean): void {
+    if (this.hidden === hidden) return;
+    this.hidden = hidden;
+    this.pump();
+  }
+
+  /**
+   * Stop and tell the server, which halts the ship and takes it off the rosters. The state is
+   * `stopped` at once; the promise settles when the leave request has been answered or has
+   * failed. A failed leave is not retried: the lease ends the session anyway.
+   */
+  leave(): Promise<void> {
+    if (this.leaving !== null && this.leavePromise !== null) return this.leavePromise;
+    if (!this.isActive()) {
+      this.clearWake();
+      if (this.currentState === 'idle') this.setState('stopped');
+      return Promise.resolve();
+    }
+    this.generation += 1;
+    this.pendingOrder = null;
+    this.retryIntent = null;
+    this.needJoin = false;
+    this.leavePromise = new Promise<void>((resolve) => {
+      this.leaving = { epoch: this.currentEpoch, done: resolve };
+    });
+    const promise = this.leavePromise;
+    this.setState('stopped');
+    this.pump();
+    return promise;
+  }
+
+  private isActive(): boolean {
+    return this.currentState === 'joining' || this.currentState === 'live' || this.currentState === 'reconnecting';
+  }
+
+  private setState(next: SyncState): void {
+    const previous = this.currentState;
+    if (previous === next) return;
+    this.currentState = next;
+    this.stateListeners.emit(next, previous);
+  }
+
+  private clearWake(): void {
+    if (!this.hasWake) return;
+    this.deps.clearTimer(this.wakeHandle);
+    this.hasWake = false;
+    this.wakeHandle = null;
+  }
+
+  private wakeIn(ms: number): void {
+    this.hasWake = true;
+    this.wakeHandle = this.deps.setTimer(
+      () => {
+        this.hasWake = false;
+        this.wakeHandle = null;
+        this.pump();
+      },
+      Math.max(0, Math.ceil(ms)),
+    );
+  }
+
+  private pollIntervalMs(): number {
+    return this.hidden ? Math.max(this.nextPollMs, this.tuning.hiddenPollMs) : this.nextPollMs;
+  }
+
+  /** Send the most urgent request that is due, or set one timer for the next thing to do. */
+  private pump(): void {
+    this.clearWake();
+    if (this.inFlight) return;
+    if (this.leaving !== null) {
+      if (this.leaving.epoch === null) this.finishLeave();
+      else this.send('leave', { epoch: this.leaving.epoch }, null);
+      return;
+    }
+    if (!this.isActive() || this.scene === null) return;
+    const now = this.deps.now();
+    if (now < this.retryAtMs) {
+      this.wakeIn(this.retryAtMs - now);
+      return;
+    }
+    if (this.needJoin || this.currentEpoch === null) {
+      this.send('join', this.joinBody(this.scene), null);
+      return;
+    }
+    const epoch = this.currentEpoch;
+    const pollDueAtMs = this.pollBaseMs + this.pollIntervalMs();
+    // An overdue poll goes first. On a slow link intents alone could otherwise fill every slot,
+    // and the lease, the roster and the plan renewal all ride on the poll.
+    if (now >= pollDueAtMs) {
+      this.send('sync', { epoch }, null);
+      return;
+    }
+    let wakeAtMs = pollDueAtMs;
+    if (this.retryIntent !== null && this.pendingOrder !== null) this.retryIntent = null;
+    if (this.retryIntent !== null) {
+      this.sendIntent(epoch, this.retryIntent);
+      return;
+    }
+    if (this.pendingOrder !== null) {
+      const dueAtMs = this.lastIntentSentAtMs + this.tuning.intentMinIntervalMs;
+      if (now >= dueAtMs) {
+        const intent: SentIntent = { seq: this.nextSeq, order: this.pendingOrder };
+        this.nextSeq += 1;
+        this.pendingOrder = null;
+        this.sendIntent(epoch, intent);
+        return;
+      }
+      wakeAtMs = Math.min(wakeAtMs, dueAtMs);
+    }
+    this.wakeIn(wakeAtMs - now);
+  }
+
+  private joinBody(scene: { sceneId: string; hullId: string }): JoinRequest {
+    const body: JoinRequest = { sceneId: scene.sceneId, hullId: scene.hullId };
+    if (this.joinId !== null) {
+      body.joinId = this.joinId;
+      // Only an automatic re-join says which epoch it resumes. The server then refuses it with
+      // `superseded` if another tab joined meanwhile, instead of taking the ship back from it.
+      if (this.resumeEpoch !== null) body.resumeEpoch = this.resumeEpoch;
+    }
+    return body;
+  }
+
+  private sendIntent(epoch: number, intent: SentIntent): void {
+    this.lastIntentSentAtMs = this.deps.now();
+    this.lastOrder = intent.order;
+    this.send('intent', { epoch, seq: intent.seq, ...intent.order }, intent);
+  }
+
+  private send(kind: SyncRequestKind, body: unknown, intent: SentIntent | null): void {
+    this.inFlight = true;
+    const request: Request = { kind, generation: this.generation, sentAtMs: this.deps.now(), intent };
+    let answer: Promise<TransportResponse>;
+    try {
+      answer = this.deps.transport.post(MOVEMENT_PATHS[kind], body);
+    } catch (error) {
+      answer = Promise.reject(error instanceof Error ? error : new Error('transport failed'));
+    }
+    void answer.then(
+      (response) => this.complete(request, response),
+      () => this.complete(request, null),
+    );
+  }
+
+  private complete(request: Request, response: TransportResponse | null): void {
+    this.inFlight = false;
+    try {
+      if (request.kind === 'leave') {
+        this.onLeaveDone(request, response);
+      } else if (request.generation !== this.generation) {
+        this.onDiscarded(request, response);
+      } else {
+        this.handle(request, response);
+      }
+    } finally {
+      this.pump();
+    }
+  }
+
+  private isOk(response: TransportResponse | null): response is TransportResponse {
+    return response !== null && response.status >= 200 && response.status < 300;
+  }
+
+  private feedClock(request: Request, serverTimeMs: number): void {
+    this.clock.addSample(request.sentAtMs, this.deps.now(), serverTimeMs);
+  }
+
+  private onLeaveDone(request: Request, response: TransportResponse | null): void {
+    if (this.isOk(response)) {
+      try {
+        this.feedClock(request, parseLeaveResponse(response.body).serverTimeMs);
+      } catch (error) {
+        if (!(error instanceof ProtocolError)) throw error;
+      }
+    }
+    if (request.generation === this.generation) this.finishLeave();
+  }
+
+  /** An answer to a request made before `join` or `leave` was called again. */
+  private onDiscarded(request: Request, response: TransportResponse | null): void {
+    if (request.kind !== 'join' || !this.isOk(response)) return;
+    try {
+      const joined = parseJoinResponse(response.body);
+      this.feedClock(request, joined.serverTimeMs);
+      // The join reached the server, so that epoch is the one to leave.
+      if (this.leaving !== null) this.leaving.epoch = joined.epoch;
+    } catch (error) {
+      if (!(error instanceof ProtocolError)) throw error;
+    }
+  }
+
+  private finishLeave(): void {
+    const leaving = this.leaving;
+    if (leaving === null) return;
+    this.leaving = null;
+    this.leavePromise = null;
+    this.currentEpoch = null;
+    leaving.done();
+  }
+
+  private handle(request: Request, response: TransportResponse | null): void {
+    if (response === null) {
+      this.fail(request, { request: request.kind, status: 0, code: 'network', message: 'No answer from the server' });
+      return;
+    }
+    const { status } = response;
+    if (this.isOk(response)) {
+      try {
+        this.onSuccess(request, response.body);
+      } catch (error) {
+        if (!(error instanceof ProtocolError)) throw error;
+        this.fail(request, { request: request.kind, status, code: 'protocol', message: error.message });
+      }
+      return;
+    }
+    const error = this.describe(request.kind, response);
+    if (status === 401) {
+      this.stop('signed_out', error);
+    } else if (status === 409 && error.code === 'superseded') {
+      this.stop('superseded', error);
+    } else if (status === 409 && (error.code === 'lease_expired' || error.code === 'not_joined')) {
+      this.rejoin(request, error);
+    } else if (status === 429 || status >= 500 || status < 400 || status === 409 || status === 408) {
+      this.fail(request, error);
+    } else if (request.kind === 'join') {
+      // Unknown scene or hull, or a refused request: trying again cannot help.
+      this.stop('stopped', error);
+    } else if (request.kind === 'intent') {
+      // The server refused this order. Drop it and carry on; the next order gets a new seq.
+      this.markReachable();
+      this.errorListeners.emit(error);
+    } else {
+      this.fail(request, error);
+    }
+  }
+
+  private describe(kind: SyncRequestKind, response: TransportResponse): SyncError {
+    try {
+      const { error } = parseApiError(response.body);
+      return { request: kind, status: response.status, code: error.code, message: error.message };
+    } catch (thrown) {
+      if (!(thrown instanceof ProtocolError)) throw thrown;
+      return { request: kind, status: response.status, code: `http_${response.status}`, message: 'Request failed' };
+    }
+  }
+
+  private onSuccess(request: Request, body: unknown): void {
+    if (request.kind === 'join') {
+      const joined = parseJoinResponse(body);
+      this.feedClock(request, joined.serverTimeMs);
+      this.onJoined(request, joined);
+    } else if (request.kind === 'intent') {
+      const answer = parseIntentResponse(body);
+      this.feedClock(request, answer.serverTimeMs);
+      this.onIntentAnswer(request, answer);
+    } else {
+      const answer = parseSyncResponse(body);
+      this.feedClock(request, answer.serverTimeMs);
+      this.onSynced(answer);
+    }
+  }
+
+  private onJoined(request: Request, joined: JoinResponse): void {
+    const resumed = this.resumeEpoch !== null;
+    this.needJoin = false;
+    this.resumeEpoch = null;
+    // A join the server replays keeps the epoch, and with it the intent sequence.
+    if (joined.epoch !== this.currentEpoch) this.nextSeq = 1;
+    this.currentEpoch = joined.epoch;
+    this.leaseUntil = joined.leaseUntilMs;
+    if (joined.leaseUntilMs <= joined.serverTimeMs) {
+      // The server replayed an epoch whose lease has ended: this tab holds nothing yet. Resume
+      // that epoch right away instead of waiting for a poll to be refused. If the join sent
+      // already was such a resume, or cannot be one, wait first so this can never spin.
+      this.needJoin = true;
+      const canResume = this.joinId !== null && joined.epoch >= 1;
+      if (canResume) this.resumeEpoch = joined.epoch;
+      if (canResume && !resumed) return;
+      const message = 'The join answer carried a lease that had already ended';
+      this.fail(request, { request: 'join', status: 200, code: 'lease_expired', message });
+      return;
+    }
+    // An unanswered intent belonged to the old epoch. Its order is sent again as a new intent.
+    this.pendingOrder ??= this.retryIntent?.order ?? null;
+    this.retryIntent = null;
+    this.setPollInterval(joined.nextPollMs);
+    this.pollBaseMs = this.deps.now();
+    this.markReachable();
+    // A join starts a new session: its plan replaces the old one whatever the numbers say.
+    this.plan = joined.plan;
+    this.planListeners.emit(joined.plan);
+    if (joined.plan.wind !== undefined) this.acceptWind(joined.plan.wind);
+  }
+
+  private onIntentAnswer(request: Request, answer: IntentResponse): void {
+    this.retryIntent = null;
+    this.leaseUntil = answer.leaseUntilMs;
+    this.markReachable();
+    this.acceptOwnPlan(answer.plan);
+    if (answer.plan.wind !== undefined) this.acceptWind(answer.plan.wind);
+    const sent = request.intent;
+    const storedSeq = answer.plan.intent?.seq;
+    if (answer.outcome === 'stale' && sent !== null && storedSeq !== undefined && storedSeq > sent.seq) {
+      // The server counts further than this client does. Catch up and give the order again.
+      this.nextSeq = Math.max(this.nextSeq, storedSeq + 1);
+      this.pendingOrder ??= sent.order;
+    }
+  }
+
+  private onSynced(answer: SyncResponse): void {
+    this.leaseUntil = answer.leaseUntilMs;
+    this.setPollInterval(answer.nextPollMs);
+    this.pollBaseMs = this.deps.now();
+    this.markReachable();
+    this.acceptOwnPlan(answer.plan);
+    this.acceptWind(answer.wind);
+    this.rosterListeners.emit(answer.roster, this.serverNow());
+  }
+
+  private setPollInterval(ms: number): void {
+    this.nextPollMs = Math.min(Math.max(ms, MIN_POLL_MS), MAX_POLL_MS);
+  }
+
+  /** Plans are ordered by (epoch, rev), so a late sync answer cannot undo a newer intent answer. */
+  private acceptOwnPlan(plan: MovementPlan): void {
+    if (!isNewerPlan(plan, this.plan)) return;
+    this.plan = plan;
+    this.planListeners.emit(plan);
+  }
+
+  private acceptWind(wind: PlanWind): void {
+    if (this.windRev === wind.rev) return;
+    this.windRev = wind.rev;
+    this.windListeners.emit(wind);
+  }
+
+  private markReachable(): void {
+    this.failures = 0;
+    this.retryAtMs = Number.NEGATIVE_INFINITY;
+    this.setState('live');
+  }
+
+  /**
+   * No usable answer: wait `pollMs · 2^n`, capped, then try the most urgent request again. While
+   * the lease is still live the wait never runs past its end, so an outage shorter than the
+   * lease does not cost the session.
+   */
+  private fail(request: Request, error: SyncError): void {
+    if (request.intent !== null) this.retryIntent = request.intent;
+    let delay = Math.min(this.tuning.pollMs * 2 ** this.failures, this.maxBackoffMs);
+    const leaseLeftMs = this.leaseRetryWindowMs();
+    if (leaseLeftMs !== null) delay = Math.min(delay, Math.max(leaseLeftMs, MIN_RETRY_MS));
+    this.failures += 1;
+    this.retryAtMs = this.deps.now() + delay;
+    this.setState('reconnecting');
+    this.errorListeners.emit(error);
+  }
+
+  /**
+   * Time left in which a retry can still renew the lease, or null when the client does not
+   * believe it holds a live one. Measured on the server clock, never the local wall clock.
+   */
+  private leaseRetryWindowMs(): number | null {
+    if (this.needJoin || this.currentEpoch === null || this.leaseUntil === null || !this.clock.isSynced) return null;
+    const left = this.leaseUntil - LEASE_RETRY_MARGIN_MS - this.serverNow();
+    return left > 0 ? left : null;
+  }
+
+  /**
+   * The server no longer has this session. Join again with the same scene and hull, but only
+   * after the usual backoff: a join takes control from any other tab, so it must not be fired
+   * the instant a request is refused, nor in a loop.
+   */
+  private rejoin(request: Request, error: SyncError): void {
+    // The helm's last order must survive the new epoch, which starts with furled sails.
+    this.pendingOrder ??= request.intent?.order ?? this.lastOrder;
+    this.retryIntent = null;
+    this.lastOrder = null;
+    this.needJoin = true;
+    if (this.currentEpoch !== null && this.currentEpoch >= 1) this.resumeEpoch = this.currentEpoch;
+    this.fail({ ...request, intent: null }, error);
+  }
+
+  private stop(state: 'superseded' | 'signed_out' | 'stopped', error: SyncError): void {
+    this.pendingOrder = null;
+    this.retryIntent = null;
+    this.needJoin = false;
+    this.setState(state);
+    this.errorListeners.emit(error);
+  }
+}

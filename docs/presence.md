@@ -12,6 +12,9 @@ This is M2 work after the single-player demo and backend foundations. The [local
 
 ## Decision: time-based movement, not frame synchronisation
 
+The first implementation, with the plan format, planner and API, is [movement sync](movement-sync.md).
+
+
 Ship movement is slow and predictable. Use server-approved movement segments: start_position, start_at, destination/path, speed, end_at, revision, scene, and a presence lease. Clients render the segment every frame with a server-clock offset estimated from request timings. The server independently evaluates the same authoritative position at time t. A ship that crosses the sea in 30 seconds need not send thirty separate coordinates. Avoid trusting arbitrary client position/velocity/time. No player-vs-player collisions or damage in alpha.
 
 Movement commands authenticate, check scene and lease, calculate the current position from the previous accepted plan, validate path (walkable graph/sea navigation, terrain, permitted routes, speed, provisions, weather) and assign a new server-timed segment. The owning client can predict its requested movement instantly and blend to the confirmed plan, correcting rejects. Other clients animate the approved segment locally; smooth direction updates, interpolate or blend from the current rendered location, and snap only on real scene changes or large invalid discrepancies. A stale plan never extrapolates beyond its confirmed endpoint/lease. Ignore out-of-order revisions and responses from a prior scene or session.

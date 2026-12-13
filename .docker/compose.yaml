@@ -93,6 +93,8 @@ services:
       # Shown in window.__aosLab.control.profile() and checked by the verification doctor.
       LAB_CHECKOUT: ${LAB_CHECKOUT:-}
       LAB_GIT_SHA: ${LAB_GIT_SHA:-}
+      # Opt-in API for the shared-sea trial (?mp=1): Vite proxies /api there. Empty: no API, as before.
+      AOS_API_URL: ${AOS_API_URL:-}
     # LAB_BIND=0.0.0.0 opens the lab to the local network (phones and other PCs): make lab-lan.
     ports:
       - "${LAB_BIND:-127.0.0.1}:${LAB_PORT:-5174}:5174"

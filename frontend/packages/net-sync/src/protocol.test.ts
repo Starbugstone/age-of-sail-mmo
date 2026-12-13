@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isNewerPlan,
+  parseApiError,
+  parseIntentResponse,
+  parseJoinResponse,
+  parseLeaveResponse,
+  parsePlan,
+  parseSyncResponse,
+  ProtocolError,
+} from './protocol';
+import { makeEntry, makePlan, T0 } from './testing';
+
+/** The example plan of docs/movement-sync.md, as JSON text so nothing is typed before parsing. */
+const DOC_PLAN = `{
+  "v": 1, "actorId": 12, "sceneId": "sea:lab-region", "epoch": 3, "rev": 17,
+  "t0": 1797163200000,
+  "start": { "x": 400.0, "z": -200.0, "h": 0.07516, "v": 4.4 },
+  "legs": [
+    { "ms": 900, "w": -0.25, "vt": 4.1, "tau": 13, "s": 1.35 },
+    { "ms": 28200, "w": 0, "vt": 4.9, "tau": 4.4, "s": 4.3 }
+  ],
+  "endMs": 1797163229100,
+  "end": "open",
+  "wind": { "rev": 4471, "fromDeg": 244, "kn": 13, "sea": "breeze" },
+  "intent": { "seq": 4, "headingDeg": 90, "sails": "full", "rowing": false }
+}`;
+
+const docPlan = (): Record<string, unknown> => JSON.parse(DOC_PLAN) as Record<string, unknown>;
+const legsOf = (legs: Record<string, unknown>[]): Record<string, unknown> => {
+  const t0 = 1797163200000;
+  const total = legs.reduce((sum, leg) => sum + (typeof leg.ms === 'number' ? leg.ms : 0), t0);
+  return { ...docPlan(), legs, endMs: total };
+};
+const leg = (patch: Record<string, unknown>): Record<string, unknown> => ({
+  ms: 900,
+  w: -0.25,
+  vt: 4.1,
+  tau: 13,
+  s: 1.35,
+  ...patch,
+});
+
+describe('parsePlan', () => {
+  it('accepts the documented plan', () => {
+    const plan = parsePlan(JSON.parse(DOC_PLAN));
+    expect(plan.actorId).toBe(12);
+    expect(plan.legs).toHaveLength(2);
+    expect(plan.intent).toEqual({ seq: 4, headingDeg: 90, sails: 'full', rowing: false });
+    expect(plan.wind?.rev).toBe(4471);
+  });
+
+  it('accepts a plan without intent, as sent for other captains, and an empty plan at rest', () => {
+    const { intent: _intent, ...other } = docPlan();
+    expect(parsePlan(other).intent).toBeUndefined();
+    expect(parsePlan(legsOf([])).legs).toEqual([]);
+  });
+
+  it('drops fields it does not know', () => {
+    expect(parsePlan({ ...docPlan(), email: 'a@b.c' })).not.toHaveProperty('email');
+  });
+
+  it.each([
+    ['not an object', null],
+    ['an array', []],
+    ['unknown version', { ...docPlan(), v: 2 }],
+    ['missing start', { ...docPlan(), start: undefined }],
+    ['non-finite position', { ...docPlan(), start: { x: Number.NaN, z: 0, h: 0, v: 0 } }],
+    ['numeric string', { ...docPlan(), start: { x: '400', z: 0, h: 0, v: 0 } }],
+    ['fractional t0', { ...docPlan(), t0: 1797163200000.5 }],
+    ['endMs that is not t0 plus the legs', { ...docPlan(), endMs: 1797163229101 }],
+    ['unknown end reason', { ...docPlan(), end: 'sunk' }],
+    ['legs not an array', { ...docPlan(), legs: {} }],
+    ['zero-length leg', legsOf([leg({ ms: 0 })])],
+    ['negative leg', legsOf([leg({ ms: -5 })])],
+    ['fractional leg', legsOf([leg({ ms: 900.5 })])],
+    ['zero tau', legsOf([leg({ tau: 0 })])],
+    ['negative tau', legsOf([leg({ tau: -1 })])],
+    ['infinite yaw rate', legsOf([leg({ w: Number.POSITIVE_INFINITY })])],
+    ['unknown sail setting', { ...docPlan(), intent: { seq: 4, headingDeg: 90, sails: 'goosewing', rowing: false } }],
+    ['negative seq', { ...docPlan(), intent: { seq: -1, headingDeg: 90, sails: 'full', rowing: false } }],
+    ['rowing not a boolean', { ...docPlan(), intent: { seq: 1, headingDeg: 90, sails: 'full', rowing: 1 } }],
+    ['bad wind', { ...docPlan(), wind: { rev: 1.5, fromDeg: 244, kn: 13, sea: 'breeze' } }],
+    ['negative epoch', { ...docPlan(), epoch: -1 }],
+    ['sceneId not a string', { ...docPlan(), sceneId: 7 }],
+  ])('rejects %s', (_name, value) => {
+    expect(() => parsePlan(value)).toThrow(ProtocolError);
+  });
+
+  it('names the field that failed', () => {
+    try {
+      parsePlan(legsOf([leg({}), leg({ tau: 0 })]));
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(ProtocolError);
+      expect(error instanceof ProtocolError ? error.path : '').toBe('plan.legs[1].tau');
+    }
+  });
+
+  it('bounds the number of legs', () => {
+    const many = Array.from({ length: 600 }, () => leg({}));
+    expect(() => parsePlan(legsOf(many))).toThrow(ProtocolError);
+  });
+});
+
+describe('response parsers', () => {
+  const plan = makePlan();
+  const wind = { rev: 1, fromDeg: 10, kn: 12, sea: 'breeze' };
+
+  it('parses a join answer', () => {
+    const body = { serverTimeMs: T0, epoch: 3, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan };
+    expect(parseJoinResponse(body)).toEqual(body);
+    expect(() => parseJoinResponse({ ...body, nextPollMs: 0 })).toThrow(ProtocolError);
+    expect(() => parseJoinResponse({ ...body, serverTimeMs: 1.5 })).toThrow(ProtocolError);
+    expect(() => parseJoinResponse({ ...body, plan: null })).toThrow(ProtocolError);
+  });
+
+  it('parses an intent answer', () => {
+    const body = { outcome: 'stale', serverTimeMs: T0, leaseUntilMs: T0 + 35000, plan };
+    expect(parseIntentResponse(body)).toEqual(body);
+    expect(() => parseIntentResponse({ ...body, outcome: 'maybe' })).toThrow(ProtocolError);
+  });
+
+  it('parses a sync answer with its roster', () => {
+    const roster = [makeEntry(7), makeEntry(9)];
+    const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster };
+    expect(parseSyncResponse(body)).toEqual(body);
+    expect(() => parseSyncResponse({ ...body, roster: undefined })).toThrow(ProtocolError);
+    expect(() => parseSyncResponse({ ...body, wind: undefined })).toThrow(ProtocolError);
+    expect(() => parseSyncResponse({ ...body, roster: [{ ...makeEntry(7), name: 5 }] })).toThrow(ProtocolError);
+    expect(() => parseSyncResponse({ ...body, roster: [{ ...makeEntry(7), plan: { ...plan, end: 'x' } }] })).toThrow(
+      /sync\.roster\[0\]\.plan\.end/,
+    );
+  });
+
+  it('parses leave and error bodies', () => {
+    expect(parseLeaveResponse({ serverTimeMs: T0 })).toEqual({ serverTimeMs: T0 });
+    expect(() => parseLeaveResponse({})).toThrow(ProtocolError);
+    expect(parseApiError({ error: { code: 'superseded', message: 'Another tab took over.' } }).error.code).toBe(
+      'superseded',
+    );
+    expect(() => parseApiError({ error: 'superseded' })).toThrow(ProtocolError);
+    expect(() => parseApiError('<html>')).toThrow(ProtocolError);
+  });
+});
+
+describe('isNewerPlan', () => {
+  it('orders by epoch first, then revision', () => {
+    expect(isNewerPlan({ epoch: 1, rev: 1 }, null)).toBe(true);
+    expect(isNewerPlan({ epoch: 2, rev: 1 }, { epoch: 1, rev: 9 })).toBe(true);
+    expect(isNewerPlan({ epoch: 2, rev: 4 }, { epoch: 2, rev: 3 })).toBe(true);
+    expect(isNewerPlan({ epoch: 2, rev: 3 }, { epoch: 2, rev: 3 })).toBe(false);
+    expect(isNewerPlan({ epoch: 1, rev: 99 }, { epoch: 2, rev: 3 })).toBe(false);
+  });
+});

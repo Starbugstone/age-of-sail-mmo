@@ -6,6 +6,31 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
 
+## 2026-12-13 — MET Norway for live weather
+
+Production reads live Mediterranean weather from **MET Norway Locationforecast 2.0** ([provider](weather-service.md#provider)). Its data is free under CC BY 4.0 and NLOD 2.0, which allow commercial use, so the choice survives the game going commercial later. Open-Meteo's free tier is non-commercial only; it stays implemented as an alternative.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Enabling | `when@prod` sets `WEATHER_PROVIDER=met-norway`. Dev stays `none` and test stays `fixture` | Production needs nothing else as long as `app:cron:run` runs every 5 minutes. Development machines make no network calls unless someone opts in. |
+| Identification | User-Agent `Maestrale/0.1 https://maestrale.starbugstone.com/`, the game's website, committed as the default of `WEATHER_MET_NO_USER_AGENT` | MET Norway can reach the maintainer through the site. An empty override makes the provider refuse to send anything. |
+| Request pattern | One request per point. Answers are cached in `weather_forecast_cache` (a database table, so deploys and `cache:clear` never cause early repeats) and asked again only after `Expires` and 3 to 6 hours, with `If-Modified-Since` | About 115 requests every 3 to 6 hours, at most 4 in flight and 8 per second. A 429 or 403 stops the refresh; a failed point keeps its last snapshot. |
+| Time of a reading | The latest hourly forecast step at or before now + 30 minutes. The observation lead went from 15 to 30 minutes so hourly steps resolve to the nearest hour | `observedAt` is the step time. The 3-hour age limit is unchanged. |
+| Attribution | The weather API serves an `attribution` object: "Data from MET Norway", the CC BY 4.0 link, and a note that gameplay wind and sea state are derived | Still to do: show it to players wherever weather is displayed. |
+
+## 2026-12-13 — Movement sync as closed-form server plans
+
+The first multiplayer slice ships server-approved sailing plans ([movement sync](movement-sync.md)). It does not ship client positions or frame state.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Plan format | A start pose plus legs with constant yaw rate and an exponential speed approach, evaluated in closed form | PHP and TypeScript evaluate the same rounded numbers. A shared fixture holds them to 1e-6 m. Remote ships need no hull data and no tick loop. |
+| Authority | The client sends heading, sails and oars only. The server starts every plan from its own evaluation of the previous one at server time | Spoofed positions, speeds and times have nothing to enter through. The owner's richer local simulator is reconciled to the plan. |
+| Bounds | A plan ends at 30 s, the lease, the coast or the chart edge, and never extrapolates past its end. It keeps its start wind through weather steps (amended the same day: stopping at each step made ships halt and plans churn) | A sleeping tab's ship stops. Rejoining resumes from the frozen pose. Coastal stops are abrupt until run-out braking lands. |
+| Control | Each join starts a new session epoch, and older tabs get `superseded` | A second tab takes control only by joining explicitly |
+| Interest | One indexed scan of live leases in the scene, filtered by distance at server time | Enough for the trial. The segment-cell index from [presence](presence.md#interest-management) waits for measured need. |
+| Ship and cargo | Read through `App\Movement\ShipLoadout`; the trial takes the hull from the join request and carries no cargo | The player-state work replaces the trial loadout with the captain's fleet. |
+
 ## 2026-12-13 — Backend on Symfony 7.4 LTS and PHP 8.3
 
 The hosting account runs one PHP version for every site: 8.3, because several other production sites haven't been checked on 8.4 yet. PHP 8.4 and 8.5 are installed, and the maintainer plans to move the account later. Symfony 8 needs PHP 8.4, so the backend is pinned to **Symfony 7.4 LTS** (security fixes until November 2029) with `config.platform.php` set to 8.3.0, so Composer can't lock packages that need 8.4.

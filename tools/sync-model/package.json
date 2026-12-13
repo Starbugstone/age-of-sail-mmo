@@ -1,0 +1,6 @@
+{
+  "name": "sync-model",
+  "private": true,
+  "type": "module",
+  "main": "sync-model.test.mjs"
+}

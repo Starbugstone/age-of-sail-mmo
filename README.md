@@ -58,6 +58,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [Deployment runbook (O2switch)](docs/deployment.md)
 - [Backend: accounts, admin panel and presence](backend/README.md)
 - [Live players and proximity chat](docs/presence.md)
+- [Movement sync: server-approved sailing plans](docs/movement-sync.md)
 - [API and data model](docs/api.md)
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)

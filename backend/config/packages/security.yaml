@@ -47,7 +47,7 @@ security:
     access_control:
         - { path: ^/admin, roles: ROLE_ADMIN }
         - { path: ^/account$, roles: ROLE_USER }
-        - { path: ^/api/v1/(me|presence), roles: ROLE_USER }
+        - { path: ^/api/v1/(me|presence|movement), roles: ROLE_USER }
 
 when@test:
     security:
