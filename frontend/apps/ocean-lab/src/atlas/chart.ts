@@ -3,6 +3,7 @@ import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
 import { loadGrid } from './relief';
 import { drawCoast, type Shading } from './chartSheet';
+import { distance } from './geography';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
 
@@ -41,7 +42,10 @@ export interface ShipMark {
   pos: Vec2;
   headingRad: number;
   target: Vec2 | null;
+  /** Stops still ahead, active stop first. Defaults to the target alone. */
+  legs?: readonly Vec2[];
 }
+const range = (metres: number) => (metres < 1000 ? Math.round(metres) + ' m' : (metres / 1852).toFixed(1) + ' nm');
 export type Hit = { x: number; y: number; place: Town | Site };
 // The NOAA overview grid supplies hill shading and offshore
 // tints. Clip them to the vector coast so kilometre-scale samples never draw
@@ -278,19 +282,49 @@ export function draw(
   }
   if (ship) {
     const p = project(ship.pos);
-    if (ship.target) {
-      const t = project(ship.target);
+    const stops = ship.legs?.length ? ship.legs : ship.target ? [ship.target] : [];
+    if (stops.length) {
+      // The course line runs through every stop; each stop carries its number, and
+      // the active one a text label, so the route never depends on colour alone.
+      const marks = stops.map(project);
       ctx.strokeStyle = '#962d19';
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
-      ctx.lineTo(t.x, t.y);
+      for (const t of marks) ctx.lineTo(t.x, t.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, 6, 0, Math.PI * 2);
-      ctx.stroke();
+      const radius = miniature ? 6.5 : 8.5;
+      ctx.textAlign = 'center';
+      ctx.font = `bold ${miniature ? 9 : 11}px Georgia`;
+      marks.forEach((t, i) => {
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff4ce';
+        ctx.fill();
+        ctx.strokeStyle = '#962d19';
+        ctx.stroke();
+        ctx.fillStyle = '#7a2414';
+        ctx.fillText(String(i + 1), t.x, t.y + (miniature ? 3 : 4));
+      });
+      if (!miniature) {
+        const t = marks[0]!;
+        const text =
+          `Waypoint ${stops.length > 1 ? '1 of ' + stops.length : ''}`.trim() +
+          ' · ' +
+          range(distance(ship.pos, stops[0]!));
+        ctx.font = 'bold 13px Georgia';
+        const length = ctx.measureText(text).width;
+        const tx = t.x + radius + 6 + length > w ? t.x - radius - 6 - length : t.x + radius + 6;
+        ctx.textAlign = 'left';
+        ctx.lineWidth = 3.5;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#fff4ce';
+        ctx.strokeText(text, tx, t.y + 4);
+        ctx.fillStyle = '#7a2414';
+        ctx.fillText(text, tx, t.y + 4);
+      }
     }
     ctx.save();
     ctx.translate(p.x, p.y);

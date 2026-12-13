@@ -9,7 +9,7 @@ export function currentTack(previous: Tack | null, signedWindAngle: number, inIr
   return signedWindAngle > 0 ? 'starboard' : 'port';
 }
 
-export function waypointTitle(pos: Vec2, places: ReadonlyArray<ChartPlace>): string {
+export function waypointTitle(pos: Vec2, places: ReadonlyArray<Pick<ChartPlace, 'name' | 'pos'>>): string {
   let nearest = 100;
   let title = 'Waypoint';
   for (const place of places) {

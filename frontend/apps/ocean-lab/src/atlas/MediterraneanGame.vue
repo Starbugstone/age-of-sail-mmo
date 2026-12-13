@@ -89,6 +89,7 @@ onMounted(async () => {
       report: (r) => (ship.value = r),
       chart: () => toggleChart(),
       covered: () => chart.value || settings.value,
+      hidden: () => hide.value,
       fail: (text) => (error.value = text),
     });
     canvas.focus();
