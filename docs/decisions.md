@@ -37,7 +37,7 @@ The hosting account runs one PHP version for every site: 8.3, because several ot
 
 | Topic | Decision | Consequence |
 | --- | --- | --- |
-| Versions | Symfony 7.4, doctrine-bundle 2.x, doctrine-migrations-bundle 3.x, monolog-bundle 3.x, PHPUnit 12; Doctrine ORM 3 and DBAL 4 are unchanged | The local Docker image runs PHP 8.3. CI runs the backend on 8.3 and 8.5, and the release build on 8.3. |
+| Versions | Symfony 7.4, doctrine-bundle 2.x, doctrine-migrations-bundle 3.x, monolog-bundle 3.x, PHPUnit 12; Doctrine ORM 3 and DBAL 4 are unchanged | The local Docker image runs PHP 8.3. CI runs the backend and the release build on 8.3. (An 8.5 job was dropped on 2026-12-13: the backend tests on the host's version only.) |
 | Behaviour | Configuration changed, not behaviour. A few Symfony 8 features are replaced by equivalent code: the refresh-time user check moved into `User::isEqualTo()`, the allowed `APP_ENV` values are enforced in `Kernel`, and tests select the mock session storage | [Backend README](../backend/README.md) |
 | Returning to Symfony 8 | When the maintainer moves the account to PHP 8.4 or later: raise `config.platform.php`, move to Symfony 8.x and drop the replacements above | PHP 8.3 security support ends on 31 December 2027, so the move must happen before then. |
 

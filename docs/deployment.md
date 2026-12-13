@@ -56,7 +56,7 @@ Every job in `ci.yml` gates deployment.
 | --- | --- |
 | `frontend` | `npm ci`, lint, format check, typecheck, Vitest, lab build |
 | `e2e` | Playwright smoke test of the lab |
-| `backend` | On PHP 8.3 (the host's version) and 8.5 (the planned upgrade): Composer validation, PHP-CS-Fixer, PHPStan level 8, Symfony lints, migrations up, down and up again on MariaDB 10.6, schema validation, PHPUnit |
+| `backend` | On PHP 8.3, the host's version: Composer validation, PHP-CS-Fixer, PHPStan level 8, Symfony lints, migrations up, down and up again on MariaDB 10.6, schema validation, PHPUnit |
 | `hosting` | On PHP 8.3: checks the version, runs the controller's own tests, then `tests/o2switch/site-build.php` |
 
 `site-build.php` runs the real controller on the commit with the settings below and a fresh MariaDB database: Composer without dev packages, the frontend build, migrations and the production cache. It then serves the release with PHP's built-in server and checks the health contract, the lab page at `/`, the sign-in page, the redirect from `/admin` to `/login` and a 401 from `/api/v1/me`. It does not test Apache: `public/.htaccess` is only exercised by the local Docker stack.
