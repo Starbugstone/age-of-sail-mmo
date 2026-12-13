@@ -5,10 +5,14 @@ import { describeFailure, type Feedback } from './messages';
 
 /**
  * connecting: asking the server for the session. closed: the server cannot serve the game
- * (retrying with backoff). signed-out: the front door. signed-in: the game.
+ * (retrying with backoff). signed-out: the front door. signed-in: the game. guest: a guest voyage
+ * on demo rules in this page only, offered when the server's `guestPlay` is true.
  */
-export type SessionPhase = 'connecting' | 'closed' | 'signed-out' | 'signed-in';
+export type SessionPhase = 'connecting' | 'closed' | 'signed-out' | 'signed-in' | 'guest';
 export type DoorView = 'sign-in' | 'register' | 'forgot' | 'resend' | 'inbox';
+
+/** `?door=register` or `?door=sign-in` (the guest banner's links) opens that front-door view, once. */
+export const DOOR_PARAM = 'door';
 
 export interface SessionState {
   phase: SessionPhase;
@@ -24,6 +28,8 @@ export interface SessionState {
   notice: string;
   /** Seconds until the next automatic try while closed. */
   retryInSec: number;
+  /** The admin's switch from the last session answer; false unless the server said true. */
+  guestPlay: boolean;
 }
 
 export interface SessionDeps {
@@ -33,6 +39,8 @@ export interface SessionDeps {
   readonly now: () => number;
   /** Runs `task` after `ms`; returns the cancel function. */
   readonly schedule: (task: () => void, ms: number) => () => void;
+  /** The front-door view to open first, e.g. Register after leaving a guest voyage. */
+  readonly initialView?: DoorView;
 }
 
 /** Check the session again when the tab returns, at most this often. */
@@ -46,11 +54,12 @@ export function createSession(deps: SessionDeps) {
     user: null,
     expired: false,
     busy: false,
-    view: 'sign-in',
+    view: deps.initialView ?? 'sign-in',
     email: '',
     feedback: null,
     notice: '',
     retryInSec: 0,
+    guestPlay: false,
   });
   let lastCheckMs = -Infinity;
   let failures = 0;
@@ -90,6 +99,7 @@ export function createSession(deps: SessionDeps) {
       enter(next.user);
     } else if (next.screen === 'front-door') {
       failures = 0;
+      state.guestPlay = next.guestPlay;
       state.phase = 'signed-out';
     } else {
       failures += 1;
@@ -168,6 +178,13 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
+  /** Leaves the front door for a guest voyage, when the server allows them. Nothing is sent or stored. */
+  function sailAsGuest(): void {
+    if (state.phase !== 'signed-out' || !state.guestPlay || state.busy) return;
+    state.feedback = null;
+    state.phase = 'guest';
+  }
+
   /** A bounded check when the tab comes back or on a slow timer: catches an ended session early. */
   async function checkSession(): Promise<void> {
     if (state.phase !== 'signed-in' || state.expired || state.busy) return;
@@ -176,9 +193,10 @@ export function createSession(deps: SessionDeps) {
     lastCheckMs = at;
     const result = await deps.api.session();
     if (!result.ok || state.phase !== 'signed-in' || state.expired) return;
-    if (result.value === null) state.expired = true;
-    else if (state.user && result.value.id !== state.user.id) deps.restart();
-    else state.user = result.value;
+    const user = result.value.user;
+    if (user === null) state.expired = true;
+    else if (state.user && user.id !== state.user.id) deps.restart();
+    else state.user = user;
   }
 
   return {
@@ -191,6 +209,7 @@ export function createSession(deps: SessionDeps) {
     resendVerification,
     requestPasswordReset,
     signOut,
+    sailAsGuest,
     checkSession,
   };
 }

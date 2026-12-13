@@ -1,4 +1,12 @@
-export { isRecord, parseAccountEnvelope, parseSessionBody, type Account, type JsonObject } from './account';
+export {
+  isRecord,
+  parseAccountEnvelope,
+  parseSession,
+  parseSessionBody,
+  type Account,
+  type JsonObject,
+  type SessionAnswer,
+} from './account';
 export {
   parseBootstrap,
   parseCaptain,

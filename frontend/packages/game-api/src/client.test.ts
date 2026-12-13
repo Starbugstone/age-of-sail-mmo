@@ -42,8 +42,18 @@ describe('createGameApi', () => {
   });
 
   it.each([
-    ['anonymous', { authenticated: false }, { ok: true, value: null }],
-    ['signed in', { authenticated: true, user }, { ok: true, value: user }],
+    ['anonymous', { authenticated: false }, { ok: true, value: { user: null, guestPlay: false } }],
+    [
+      'anonymous, guests welcome',
+      { authenticated: false, guestPlay: true },
+      { ok: true, value: { user: null, guestPlay: true } },
+    ],
+    [
+      'guest play not strictly true',
+      { authenticated: false, guestPlay: 'yes' },
+      { ok: true, value: { user: null, guestPlay: false } },
+    ],
+    ['signed in', { authenticated: true, user, guestPlay: false }, { ok: true, value: { user, guestPlay: false } }],
     ['signed in without a valid user', { authenticated: true, user: { id: 7 } }, null],
     ['no authenticated flag', { user }, null],
     ['not an object', ['authenticated'], null],

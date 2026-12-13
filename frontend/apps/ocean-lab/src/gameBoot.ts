@@ -3,13 +3,21 @@ import type { SyncStatus } from './account/serverAuthority';
 import type { CaptainLook } from './port/appearance';
 import type { TradeAuthorityFactory } from './trade';
 
-/** The signed-in account as the HUD shows it (online build only). */
+/**
+ * Who is sailing in the online build: a signed-in captain, or a guest whose voyage lives in this page
+ * only. Code that joins shared services (the multiplayer sea) reads this rather than the session.
+ */
+export type PlayerIdentity =
+  { readonly kind: 'captain'; readonly userId: number; readonly displayName: string } | { readonly kind: 'guest' };
+
+/** The online player as the HUD shows them (online build only). */
 export interface OnlineAccount {
   readonly session: Session;
   readonly sync: { readonly status: SyncStatus };
+  readonly identity: PlayerIdentity;
 }
 
-/** What the online build hands the world once the server's captain is in hand. */
+/** What the online build hands the world: the server's captain, or a guest voyage on demo rules. */
 export interface OnlineWorld {
   readonly account: OnlineAccount;
   readonly createTrade: TradeAuthorityFactory<CaptainLook>;

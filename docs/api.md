@@ -127,6 +127,7 @@ The online build ([online mode](ocean-lab.md#online-mode)) uses these endpoints 
 - `commandId` is 32 random hex digits from `crypto.getRandomValues` (which, unlike `randomUUID`, also works over plain http on a LAN dev server). It is created once per player action; retries after a network error, 429 or 503 resend the identical body.
 - Buys send `limitTotalMinor` = the locally quoted total, sales the same as a minimum, yard orders `limitPriceMinor`. They come from the shared price files and only cause a refusal; the server's price is the one applied.
 - The client replaces its cached captain only with an equal or newer `revision`, from success and refusal bodies alike, and never sends cached values back.
+- `GET /api/v1/auth/session` is read for `guestPlay` as well: only `true` offers a guest voyage. Guests call no other endpoint from the economy client; their demo-rules voyage stays in the page and is never sent or imported.
 
 ### Interim presence reports
 

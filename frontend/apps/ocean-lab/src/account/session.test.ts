@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Account, ApiFailure, ApiResult, GameApi } from '@aos/game-api';
+import type { Account, ApiFailure, ApiResult, GameApi, SessionAnswer } from '@aos/game-api';
 import { createSession, SESSION_CHECK_MIN_MS } from './session';
 import { describeFailure } from './messages';
 
@@ -14,6 +14,8 @@ const ada: Account = {
 const bea: Account = { ...ada, id: 8, email: 'bea@example.test', displayName: 'Bea Conti' };
 
 const ok = <T>(value: T): ApiResult<T> => ({ ok: true, value });
+/** A session answer: the user (or none) and the admin's guest-play switch. */
+const as = (user: Account | null, guestPlay = false): ApiResult<SessionAnswer> => ok({ user, guestPlay });
 const httpError = (
   status: number,
   code: string,
@@ -36,7 +38,7 @@ const httpError = (
 function fakeApi(overrides: Partial<GameApi> = {}) {
   const expired = new Set<() => void>();
   const api = {
-    session: vi.fn<GameApi['session']>(async () => ok(null)),
+    session: vi.fn<GameApi['session']>(async () => as(null)),
     me: vi.fn<GameApi['me']>(async () => ok(ada)),
     login: vi.fn<GameApi['login']>(async () => ok(ada)),
     logout: vi.fn<GameApi['logout']>(async () => ok(null)),
@@ -82,7 +84,7 @@ const down: ApiResult<never> = { ok: false, error: { kind: 'network' } };
 
 describe('session boot', () => {
   it('goes straight into the game when already signed in', async () => {
-    const { session } = setup({ session: vi.fn(async () => ok(ada)) });
+    const { session } = setup({ session: vi.fn(async () => as(ada)) });
     await session.boot();
     expect(session.state.phase).toBe('signed-in');
     expect(session.state.user?.displayName).toBe('Ada Rossi');
@@ -96,7 +98,7 @@ describe('session boot', () => {
   });
 
   it('closes the harbour and retries with backoff when the server is down', async () => {
-    const answers: ApiResult<Account | null>[] = [down, httpError(503, 'http_error'), ok(null)];
+    const answers: ApiResult<SessionAnswer>[] = [down, httpError(503, 'http_error'), as(null)];
     const { session, scheduled } = setup({ session: vi.fn(async () => answers.shift() ?? down) });
     await session.boot();
     expect(session.state.phase).toBe('closed');
@@ -108,6 +110,56 @@ describe('session boot', () => {
     await session.retry();
     expect(scheduled[1]?.cancelled).toBe(true);
     expect(session.state.phase).toBe('signed-out');
+  });
+});
+
+describe('guest play', () => {
+  it('opens a guest voyage only when the server allows guests', async () => {
+    const { session, api } = setup({ session: vi.fn(async () => as(null, true)) });
+    await session.boot();
+    expect(session.state.guestPlay).toBe(true);
+    session.sailAsGuest();
+    expect(session.state.phase).toBe('guest');
+    expect(session.state.user).toBeNull();
+    expect(api.login).not.toHaveBeenCalled();
+  });
+
+  it('keeps the front door when guest voyages are closed', async () => {
+    const { session } = setup();
+    await session.boot();
+    expect(session.state.guestPlay).toBe(false);
+    session.sailAsGuest();
+    expect(session.state.phase).toBe('signed-out');
+  });
+
+  it('never falls back to a guest voyage when the session check fails', async () => {
+    const { session } = setup({ session: vi.fn(async () => down) });
+    await session.boot();
+    session.sailAsGuest();
+    expect(session.state.phase).toBe('closed');
+  });
+
+  it('ignores 401 events and skips session checks during a guest voyage', async () => {
+    const { session, api, expire, advance } = setup({ session: vi.fn(async () => as(null, true)) });
+    await session.boot();
+    session.sailAsGuest();
+    expire();
+    advance(SESSION_CHECK_MIN_MS);
+    await session.checkSession();
+    expect(session.state.expired).toBe(false);
+    expect(api.session).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the requested front-door view after leaving a guest voyage', () => {
+    const { api } = fakeApi();
+    const session = createSession({
+      api,
+      restart: vi.fn(),
+      now: () => 0,
+      schedule: () => () => {},
+      initialView: 'register',
+    });
+    expect(session.state.view).toBe('register');
   });
 });
 
@@ -162,7 +214,7 @@ describe('front door', () => {
 
 describe('in game', () => {
   async function signedIn(overrides: Partial<GameApi> = {}) {
-    const ctx = setup({ session: vi.fn(async () => ok(ada)), ...overrides });
+    const ctx = setup({ session: vi.fn(async () => as(ada)), ...overrides });
     await ctx.session.boot();
     return ctx;
   }
@@ -221,8 +273,8 @@ describe('in game', () => {
   });
 
   it('asks to sign in again when the check finds the session gone', async () => {
-    const answers: ApiResult<Account | null>[] = [ok(ada), ok(null)];
-    const { session, advance } = await signedIn({ session: vi.fn(async () => answers.shift() ?? ok(null)) });
+    const answers: ApiResult<SessionAnswer>[] = [as(ada), as(null)];
+    const { session, advance } = await signedIn({ session: vi.fn(async () => answers.shift() ?? as(null)) });
     advance(SESSION_CHECK_MIN_MS);
     await session.checkSession();
     expect(session.state.expired).toBe(true);
@@ -230,7 +282,7 @@ describe('in game', () => {
   });
 
   it('keeps playing when a session check cannot reach the server', async () => {
-    const answers: ApiResult<Account | null>[] = [ok(ada), down];
+    const answers: ApiResult<SessionAnswer>[] = [as(ada), down];
     const { session, advance } = await signedIn({ session: vi.fn(async () => answers.shift() ?? down) });
     advance(SESSION_CHECK_MIN_MS);
     await session.checkSession();

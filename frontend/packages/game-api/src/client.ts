@@ -1,4 +1,4 @@
-import { isRecord, parseAccountEnvelope, parseSessionBody, type Account } from './account';
+import { isRecord, parseAccountEnvelope, parseSession, type Account, type SessionAnswer } from './account';
 import {
   parseBootstrap,
   parseCaptain,
@@ -68,8 +68,8 @@ export interface YardOrderCommand {
 }
 
 export interface GameApi {
-  /** Public and always 200: the captain, or null without a session. Boot and session checks use it. */
-  session(): Promise<ApiResult<Account | null>>;
+  /** Public and always 200: the captain (null without a session) and `guestPlay`. Boot and session checks use it. */
+  session(): Promise<ApiResult<SessionAnswer>>;
   me(): Promise<ApiResult<Account>>;
   login(credentials: Credentials): Promise<ApiResult<Account>>;
   logout(): Promise<ApiResult<null>>;
@@ -143,8 +143,8 @@ function failureFrom(status: number, body: unknown, retryAfterSec: number | null
 const accepted = (answer: Answer): null | undefined => (answer.status >= 200 && answer.status < 300 ? null : undefined);
 const account = (answer: Answer): Account | undefined =>
   answer.status === 200 ? (parseAccountEnvelope(answer.body) ?? undefined) : undefined;
-const sessionAccount = (answer: Answer): Account | null | undefined =>
-  answer.status === 200 ? parseSessionBody(answer.body) : undefined;
+const sessionAnswer = (answer: Answer): SessionAnswer | undefined =>
+  answer.status === 200 ? parseSession(answer.body) : undefined;
 const bootstrap = (answer: Answer): Bootstrap | undefined =>
   answer.status === 200 ? parseBootstrap(answer.body) : undefined;
 const captainEnvelope = (answer: Answer): ServerCaptain | undefined => parseCaptainEnvelope(answer.body);
@@ -215,7 +215,7 @@ export function createGameApi({
   }
 
   return {
-    session: () => call('/api/v1/auth/session', { method: 'GET' }, sessionAccount, false),
+    session: () => call('/api/v1/auth/session', { method: 'GET' }, sessionAnswer, false),
     me: () => call('/api/v1/me', { method: 'GET' }, account),
     login: ({ email, password }) =>
       call('/api/v1/auth/login', { method: 'POST', body: { email, password } }, account, false),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Account, ApiResult } from '@aos/game-api';
+import type { Account, ApiResult, SessionAnswer } from '@aos/game-api';
 import { bootScreen, retryDelayMs } from './bootDecision';
 
 const ada: Account = {
@@ -12,9 +12,9 @@ const ada: Account = {
 };
 
 describe('bootScreen', () => {
-  it.each<[string, ApiResult<Account | null>, string]>([
-    ['200 authenticated', { ok: true, value: ada }, 'game'],
-    ['200 anonymous', { ok: true, value: null }, 'front-door'],
+  it.each<[string, ApiResult<SessionAnswer>, string]>([
+    ['200 authenticated', { ok: true, value: { user: ada, guestPlay: true } }, 'game'],
+    ['200 anonymous', { ok: true, value: { user: null, guestPlay: false } }, 'front-door'],
     [
       '503',
       {
@@ -57,7 +57,14 @@ describe('bootScreen', () => {
   });
 
   it('carries the captain into the game', () => {
-    expect(bootScreen({ ok: true, value: ada })).toEqual({ screen: 'game', user: ada });
+    expect(bootScreen({ ok: true, value: { user: ada, guestPlay: false } })).toEqual({ screen: 'game', user: ada });
+  });
+
+  it("carries the admin's guest-play switch to the front door", () => {
+    expect(bootScreen({ ok: true, value: { user: null, guestPlay: true } })).toEqual({
+      screen: 'front-door',
+      guestPlay: true,
+    });
   });
 });
 

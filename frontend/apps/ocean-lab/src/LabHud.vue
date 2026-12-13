@@ -41,6 +41,7 @@ const props = defineProps<{ state: LabState; lab: () => LabHandle | null; accoun
 const s = props.state;
 // Online build only: the demo bundle never loads account code.
 const CaptainMenu = loadCaptainMenu && defineAsyncComponent(loadCaptainMenu);
+const guest = computed(() => props.account?.identity.kind === 'guest');
 
 const { compact, menuOpen, brief, toggle, dismiss, bottomHud, instrumentsOpen, raidsOpen, showPiracy } =
   useSailingMenu(s);
@@ -757,6 +758,9 @@ const resetStats = (): void => {
             <template v-if="s.trade?.authority === 'server'">
               Your purse, cargo, entrepôt and fleet are kept on the game server.
             </template>
+            <template v-else-if="guest">
+              This guest voyage lives in this page only: nothing is saved when you leave.
+            </template>
             <template v-else
               >The voyage, inventories and fleet save in this browser only. Reset lab save clears them.</template
             >
@@ -842,7 +846,7 @@ const resetStats = (): void => {
             {{ guiding ? CONFIRMING : 'First delivery guide' }}
           </button>
           <button
-            v-if="s.trade?.authority !== 'server'"
+            v-if="s.trade?.authority !== 'server' && !guest"
             type="button"
             data-testid="reset-lab-save"
             @click="resetLabSave"

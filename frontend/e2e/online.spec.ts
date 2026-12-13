@@ -52,7 +52,7 @@ async function verifyPath(email: string): Promise<string> {
 test('online build opens the front door before the world loads', async ({ page }) => {
   const session = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/auth/session');
   await page.goto(LIGHT);
-  expect(await (await session).json()).toEqual({ authenticated: false });
+  expect(await (await session).json()).toMatchObject({ authenticated: false });
   await expect(page.locator('meta[name="aos-build-mode"]')).toHaveAttribute('content', 'online');
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByLabel('Email')).toBeVisible();
@@ -273,7 +273,7 @@ base('register, confirm, commission, trade a passage through the server, reload 
   await reloaded;
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 30_000 });
   expect(await isReady(page)).toBe(false);
-  expect(await (await page.request.get('/api/v1/auth/session')).json()).toEqual({ authenticated: false });
+  expect(await (await page.request.get('/api/v1/auth/session')).json()).toMatchObject({ authenticated: false });
   expect((await localKeys(page)).filter((k) => /^aos\.online\.(captain|voyage)\./.test(k))).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -288,10 +288,81 @@ base('harbour closed while the server is down, then recovers without the demo', 
   await page.goto(LIGHT);
   await expect(page.getByRole('heading', { name: 'Harbour closed' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeHidden();
+  // The server decides whether guests may sail: no answer, no guest voyage.
+  await expect(page.getByRole('button', { name: 'Sail as a guest' })).toHaveCount(0);
   expect(await isReady(page)).toBe(false);
 
   await page.unroute('**/api/v1/auth/session');
   await page.getByRole('button', { name: 'Try again now' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 30_000 });
   expect(errors).toEqual([]);
+});
+
+/** The admin's guest-play switch, set on the real session answer (until every backend sends it). */
+async function guestPlay(page: Page, open: boolean): Promise<void> {
+  await page.route('**/api/v1/auth/session', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...body, guestPlay: open } });
+  });
+}
+
+const WARNING = 'Guest voyage — nothing is saved when you leave. Register to keep your captain and cargo.';
+
+test('a guest voyage plays the demo rules in this page only and ends on reload', async ({ page }) => {
+  await guestPlay(page, true);
+  const captainCalls: string[] = [];
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path.startsWith('/api/v1/') && path !== '/api/v1/auth/session') captainCalls.push(path);
+  });
+  await page.goto(LIGHT);
+  await expect(page.getByText('Nothing is saved when you leave.')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Sail as a guest' }).click();
+  await waitForWorld(page);
+
+  const warning = page.getByTestId('guest-warning');
+  await expect(warning).toHaveRole('status');
+  await expect(warning).toContainText(WARNING);
+  await expect(warning.getByRole('link', { name: 'Register (ends this voyage)' })).toBeVisible();
+  await expect(warning.getByRole('link', { name: 'Sign in (ends this voyage)' })).toBeVisible();
+
+  // Demo rules, locally: dock and buy at Velastra.
+  const purse = (await lab(page, 'wallet')).minor;
+  await lab(page, 'setPose', VELASTRA_BERTH);
+  expect(await lab(page, 'dock')).toMatchObject({ ok: true });
+  expect(await lab(page, 'trade', { side: 'buy', commodityId: 'olive-oil', quantity: 10 })).toMatchObject({ ok: true });
+  expect((await lab(page, 'wallet')).minor).toBeLessThan(purse);
+  expect((await lab(page, 'hold')).usedKg).toBeGreaterThan(0);
+  await expect(warning).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  expect(await localKeys(page)).toEqual([]);
+
+  // A reload ends the voyage: back at the front door, and a new voyage starts afresh.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sail as a guest' })).toBeVisible({ timeout: 30_000 });
+  expect(await isReady(page)).toBe(false);
+  expect(await localKeys(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Sail as a guest' }).click();
+  await waitForWorld(page);
+  expect((await lab(page, 'wallet')).minor).toBe(purse);
+  expect((await lab(page, 'hold')).usedKg).toBe(0);
+  expect(captainCalls).toEqual([]);
+
+  // Register leaves the voyage for the front door's registration form.
+  await warning.getByRole('link', { name: 'Register (ends this voyage)' }).click();
+  await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible({ timeout: 30_000 });
+  expect(new URL(page.url()).searchParams.has('door')).toBe(false);
+  expect(await isReady(page)).toBe(false);
+  expect(await localKeys(page)).toEqual([]);
+});
+
+test('closed guest voyages show no guest button', async ({ page }) => {
+  await guestPlay(page, false);
+  await page.goto(LIGHT);
+  await expect(page.getByTestId('guest-closed')).toHaveText(
+    'Guest voyages are closed for now. Register or sign in to sail.',
+    { timeout: 30_000 },
+  );
+  await expect(page.getByRole('button', { name: 'Sail as a guest' })).toHaveCount(0);
 });

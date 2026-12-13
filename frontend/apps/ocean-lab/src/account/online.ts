@@ -4,10 +4,11 @@ import type { StartWorld } from '../gameBoot';
 import type { CaptainLook } from '../port/appearance';
 import AccountGate from './AccountGate.vue';
 import { createCaptainBoot } from './captainBoot';
+import { guestTradeFactory } from './guestTrade';
 import { forgetCaptains, type CacheStorage, type CaptainCache } from './captainCache';
 import { onlineTradeFactory } from './onlineTrade';
 import type { ServerTradeAuthority, SyncStatus } from './serverAuthority';
-import { createSession, type Session } from './session';
+import { DOOR_PARAM, createSession, type DoorView, type Session } from './session';
 
 /** Injected by vite.config.ts: the rules version the server compares with X-Rules-Version. */
 declare const __AOS_RULES_VERSION__: string | undefined;
@@ -40,9 +41,19 @@ function watchSession(session: Session, page: Window, revalidate: () => void): v
   page.setInterval(check, SESSION_POLL_MS);
 }
 
+function takeDoorView(page: Window): DoorView | undefined {
+  const url = new URL(page.location.href);
+  const view = url.searchParams.get(DOOR_PARAM);
+  if (view === null) return undefined;
+  url.searchParams.delete(DOOR_PARAM);
+  page.history.replaceState(page.history.state, '', url);
+  return view === 'register' || view === 'sign-in' ? view : undefined;
+}
+
 /** Online build entry (loaded with import() so the demo bundle has none of it). */
 export function startOnline(start: StartWorld, page: Window = window): Session {
   const storage = browserStorage(page);
+  const initialView = takeDoorView(page);
   const rulesVersion = typeof __AOS_RULES_VERSION__ === 'string' ? __AOS_RULES_VERSION__ : null;
   const api = createGameApi({ pageUrl: page.location.href, rulesVersion: rulesVersion ?? undefined });
   const schedule = (task: () => void, ms: number) => {
@@ -63,6 +74,7 @@ export function startOnline(start: StartWorld, page: Window = window): Session {
     },
     now: () => page.performance.now(),
     schedule,
+    initialView,
   });
   const boot = createCaptainBoot({
     api,
@@ -80,18 +92,28 @@ export function startOnline(start: StartWorld, page: Window = window): Session {
         onDiverged: () => page.location.reload(),
       });
       authority = trade.authority;
-      start({ account: { session, sync }, createTrade: trade.factory });
+      const user = session.state.user;
+      if (!user) return;
+      const identity = { kind: 'captain', userId: user.id, displayName: user.displayName } as const;
+      start({ account: { session, sync, identity }, createTrade: trade.factory });
     },
   });
 
   const host = page.document.createElement('div');
   host.id = 'account';
-  page.document.body.append(host);
+  // Before the HUD: the guest warning (no z-index) stays under opened HUD panels; the door and
+  // dialogs set their own z-index and cover everything.
+  const hud = page.document.getElementById('hud');
+  if (hud) hud.before(host);
+  else page.document.body.append(host);
   createApp(AccountGate, { session, boot, sync }).mount(host);
   watch(
     () => session.state.phase,
     (phase) => {
       if (phase === 'signed-in' && session.state.user) boot.enter(session.state.user);
+      // A guest voyage: demo rules in memory, no captain fetched, nothing stored or sent.
+      if (phase === 'guest')
+        start({ account: { session, sync, identity: { kind: 'guest' } }, createTrade: guestTradeFactory });
     },
     { immediate: true },
   );

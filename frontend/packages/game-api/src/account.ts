@@ -19,6 +19,19 @@ export function parseAccountEnvelope(body: unknown): Account | null {
   return isRecord(body) ? parseAccount(body.user) : null;
 }
 
+/** `GET /api/v1/auth/session`: the captain (null without a session) and the admin's guest-play switch. */
+export interface SessionAnswer {
+  readonly user: Account | null;
+  /** Only an explicit `true` opens guest voyages; a missing or malformed field keeps them closed. */
+  readonly guestPlay: boolean;
+}
+
+export function parseSession(body: unknown): SessionAnswer | undefined {
+  const user = parseSessionBody(body);
+  if (user === undefined || !isRecord(body)) return undefined;
+  return { user, guestPlay: body.guestPlay === true };
+}
+
 /**
  * Reads `GET /api/v1/auth/session`: `{"authenticated": false}` is null (no session),
  * `{"authenticated": true, "user": {...}}` the captain, anything else undefined (malformed).

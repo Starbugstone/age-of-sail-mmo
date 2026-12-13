@@ -1,4 +1,4 @@
-import type { Account, ApiResult } from '@aos/game-api';
+import type { Account, ApiResult, SessionAnswer } from '@aos/game-api';
 
 /**
  * What the online build shows after `GET /api/v1/auth/session` (docs/ocean-lab.md#online-mode).
@@ -7,12 +7,14 @@ import type { Account, ApiResult } from '@aos/game-api';
  */
 export type BootScreen =
   | { readonly screen: 'game'; readonly user: Account }
-  | { readonly screen: 'front-door' }
+  | { readonly screen: 'front-door'; readonly guestPlay: boolean }
   | { readonly screen: 'harbour-closed' };
 
-export function bootScreen(result: ApiResult<Account | null>): BootScreen {
+/** A failed check is closed, never a guest voyage: the server decides whether guests may sail. */
+export function bootScreen(result: ApiResult<SessionAnswer>): BootScreen {
   if (!result.ok) return { screen: 'harbour-closed' };
-  return result.value ? { screen: 'game', user: result.value } : { screen: 'front-door' };
+  const { user, guestPlay } = result.value;
+  return user ? { screen: 'game', user } : { screen: 'front-door', guestPlay };
 }
 
 const FIRST_RETRY_MS = 2000;

@@ -119,6 +119,16 @@ const resend = () => props.session.resendVerification(email.value);
         <p class="hint">Already have an account with this address? The email tells you so instead.</p>
       </template>
 
+      <section v-if="s.view === 'sign-in' || s.view === 'register'" class="door-guest" aria-label="Guest voyage">
+        <template v-if="s.guestPlay">
+          <button type="button" :disabled="s.busy" @click="session.sailAsGuest()">Sail as a guest</button>
+          <p class="hint">Nothing is saved when you leave.</p>
+        </template>
+        <p v-else class="hint" data-testid="guest-closed">
+          Guest voyages are closed for now. Register or sign in to sail.
+        </p>
+      </section>
+
       <nav class="door-actions" aria-label="Account options">
         <button v-if="s.view !== 'sign-in'" type="button" class="text-button" @click="go('sign-in')">
           Back to sign in
@@ -141,3 +151,18 @@ const resend = () => props.session.resendVerification(email.value);
     </section>
   </main>
 </template>
+
+<style scoped>
+.door-guest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.8rem;
+  margin-top: 0.9rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid #dcb27740;
+}
+.door-guest p {
+  margin: 0;
+}
+</style>
