@@ -37,8 +37,10 @@ import { startMultiplayer } from '../multiplayer';
 import { headingDeg } from '../multiplayer/intent';
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
 import { createCoastline } from './coastline';
+import { savedCargoKg, cargoCapacityKg } from './markets';
 
 export interface Reading {
+  epoch?: number;
   pos: Vec2;
   headingRad: number;
   speed: number;
@@ -95,6 +97,12 @@ function startPosition(online: boolean, world: WorldQuery) {
 export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: QualityPreset, ui: Callbacks) {
   const world = await loadCoast();
   const start = startPosition(online, world);
+  let epoch: number | undefined;
+  let loadFraction = 0;
+  function cargo(kg: number) {
+    loadFraction = Number.isFinite(kg) ? Math.max(0, Math.min(1, kg / cargoCapacityKg)) : 0;
+  }
+  if (!online) cargo(savedCargoKg());
   const sim = new LocalShipSimulator({
     ...start,
     speedMs: 0,
@@ -257,6 +265,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: 
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },
         onJoin(plan) {
+          epoch = plan.epoch;
           const { x, z, h, v } = plan.start;
           helm.sails = plan.intent?.sails ?? 'furled';
           sim.reset({
@@ -342,7 +351,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: 
     last = now;
     if (!joined || (!online && ui.covered()) || document.hidden) return;
     const { wind, seaState } = environment.environment;
-    const cond = { wind, seaState, hull, world, loadFraction: 0 };
+    const cond = { wind, seaState, hull, world, loadFraction };
     if (live)
       sim.advanceTicks(dtSec, (before) => {
         let input = helm.rudder(),
@@ -388,7 +397,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: 
       speedMs: m.speedMs,
       yawRateRadS: m.yawRateRadS,
       windHeelRad: windHeel(apparent, m.sailFill),
-      loadFraction: 0,
+      loadFraction,
     });
     rig.advanceZoom(dtSec);
     rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
@@ -426,6 +435,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: 
       lastHud = now;
       const nearby = nearestPort(m.pos);
       ui.report({
+        epoch,
         pos: m.pos,
         headingRad: m.headingRad,
         speed: msToKnots(m.speedMs),
@@ -465,7 +475,29 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: 
   return {
     plot,
     cancel,
+    depart(id: string) {
+      if (online) return;
+      const port = ports.find((p) => p.town.id === id);
+      if (!port) return;
+      cancel();
+      helm.sails = 'furled';
+      helm.buttonRudder = 0;
+      rudder = 0;
+      sim.reset({
+        pos: { ...port.town.approach },
+        headingRad: port.headingRad,
+        speedMs: 0,
+        yawRateRadS: 0,
+        sails: 'furled',
+        sailFill: 0,
+        grounded: false,
+      });
+      forceSnap = true;
+      lastHud = -Infinity;
+      save();
+    },
     row,
+    cargo,
     anchor,
     setQuality,
     mute: (value: boolean) => audio.setMuted(value),

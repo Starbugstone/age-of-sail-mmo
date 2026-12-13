@@ -15,8 +15,13 @@ export const ports = atlas.towns.map((town) => {
 });
 export function nearestPort(p: Vec2) {
   let nearest = ports[0]!;
+  let best = Infinity;
   for (const port of ports) {
-    if (distance(p, port) < distance(p, nearest)) nearest = port;
+    const d2 = (p.x - port.x) ** 2 + (p.z - port.z) ** 2;
+    if (d2 < best) {
+      best = d2;
+      nearest = port;
+    }
   }
   return nearest;
 }
@@ -151,7 +156,7 @@ export class Coast implements WorldQuery {
           z = p[n + 1]!,
           dx = p[n + 2]! - x,
           dz = p[n + 3]! - z;
-        return { x, z, dx, dz, inv: 1 / (dx * dx + dz * dz) };
+        return { x, z, dx, dz, inv: 1 / (dx * dx + dz * dz || 1) };
       });
       if (this.cells.size >= 512) this.cells.clear();
       this.cells.set(key, edges);

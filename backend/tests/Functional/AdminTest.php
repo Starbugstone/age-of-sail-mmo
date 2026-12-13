@@ -67,7 +67,7 @@ final class AdminTest extends WebCase
         $map = $this->json();
         self::assertSame('mediterranean', $map['region']['id']);
         self::assertNotEmpty($map['coastlines']);
-        self::assertCount(370, $map['region']['settlements']);
+        self::assertCount(1005, $map['region']['settlements']);
         self::assertContains('gn-3164603', array_column($map['region']['settlements'], 'id'));
 
         $this->client->request('GET', '/admin/world/players.json');

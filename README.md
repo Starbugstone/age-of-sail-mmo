@@ -4,13 +4,13 @@ An original browser-based multiplayer maritime trading and exploration game. Thi
 
 **[Play the single-player demo](https://starbugstone.github.io/age-of-sail-mmo/)** in a WebGL 2 browser. The hosted build can lag behind this checkout. The [Mediterranean](docs/mediterranean.md) is the only playable sea. New captains start off Venice. The chart, 3D terrain and server use the same geography. Solo voyages save the last safe position and heading in this browser.
 
-Use **W/S** to raise or reduce sail, **A/D** to steer and **O** for oars. Drag to orbit and zoom with the wheel or pinch. Tap the water to set a waypoint. Press **M** or select the minimap to see the ship on the chart. Choose **Fit** for the whole basin. Find one of 370 towns, then choose **Plot approach** or, in solo play, **Start solo here**. Steer manually to cancel the pilot. Use intermediate waypoints to sail around headlands. Near a town, slow below 1 kn, choose **Visit**, then **Go ashore**. Press **H** to hide or restore the sailing HUD.
+Use **W/S** to raise or reduce sail, **A/D** to steer and **O** for oars. Drag to orbit and zoom with the wheel or pinch. Tap the water to set a waypoint. Press **M** or select the minimap to see the ship on the chart. Choose **Fit** for the whole basin. Find one of 1,005 settlements, then choose **Plot approach** or, in solo play, **Start solo here**. Steer manually to cancel the pilot. Use intermediate waypoints to sail around headlands. Near a town, slow below 1 kn, choose **Visit**, then **Go ashore**. Press **H** to hide or restore the sailing HUD.
 
 ## Status
 
 For [multiplayer sailing](docs/movement-sync.md), sign in on the same origin and open the game with `?mp=1`. The online build joins automatically. The server owns position, wind and nearby ships. Administrators can inspect all 743 weather stations under **Admin → Weather**. The static demo uses simulated wind.
 
-The [old island demo](docs/gameplay-demo.md) remains a regression fixture for trading, fishing, contracts and PvE. Its local saves and those activities have no connection to Mediterranean voyages. Town visits are exploratory. Persistent docking, the shared economy and founding settlements remain future work.
+The [old island demo](docs/gameplay-demo.md) remains a regression fixture for trading, fishing, contracts and PvE. Its local saves and those activities have no connection to Mediterranean voyages. Choose **Market** on the chart or during a visit to see local prices. Furl sails and stow oars within 475 m of the quay to trade below 1 kn. Villages have smaller reserves and react more to each shipment. Online captains share [market stock](docs/economy.md) and keep their own purse and hold. Solo progress stays in this browser. Persistent docking and founding settlements remain future work.
 
 ## Vision
 

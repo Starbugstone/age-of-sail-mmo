@@ -1,6 +1,31 @@
 # Persistent economy
 
-The shared market below is planned for M1. The [current lab](#lab-test-fixed-prices-and-fishing) uses fixed prices. Economy balancing starts with the backend. M0B uses those prices to reproduce gameplay scenarios.
+Open **Market** on the chart or when visiting a town. Read prices from anywhere. To trade, stop within 475 m of the quay with sails furled and oars stowed. Each settlement has independent stocks for seven goods. Select 1, 5 or 10 units to see the total in silver. Imports tend to sell high and exports tend to buy low. Supply changes can reverse that advantage.
+
+## Mediterranean markets
+
+The [shared defaults](../shared/data/economy/coastal-markets.json) and stable settlement id determine each commodity's local target and base value. Five ports have explicit specialties. The others have reproducible gameplay assignments. Neither the categories nor the goods are historical population or production estimates.
+
+| Market | Count | Typical reserve | Maximum price swing before spread | Units recovered each half-hour |
+| --- | ---: | ---: | ---: | ---: |
+| Major port | 32 | 600 | 18% | 30 |
+| Regional port | 205 | 230 | 30% | 12 |
+| Small town | 131 | 80 | 45% | 4 |
+| Village | 637 | 20 | 65% | 1 |
+
+The unit value changes linearly with the fraction missing from the target. Capacity is twice the target. The buyer pays 5% above the current value rounded up to integer soldi. A seller receives 5% below the value after each delivered unit, rounded down. From equilibrium, buying five sacks of grain raises the next ask in Venice from 1.86 to 1.87 silver. At Burano it rises from 1.54 to 1.74. The stock moves toward its target at UTC half-hour boundaries. No tick worker is needed. A read projects the elapsed ticks without writing.
+
+### Server and recovery
+
+Apply migrations `20261213120404` (captain, receipts and ledger) and `20261213193000` (local stock) before enabling the build. Both are additive. Roll back the code with the data intact. The down migrations destroy their respective data. Restore a consistent backup of both sets of tables and movement state if reverting the schema.
+
+Authenticated `GET /api/v1/markets/{port}` returns the projected stock, purse and hold. `POST` takes exactly `commandId`, `epoch`, `commodity`, `units`, `side` and `total` in soldi. The server checks its own active movement plan, lease, hull and position and independently prices every unit. A stale price, expired lease or invalid balance rolls back the transaction. The first successful order creates the captain and records the one-time 300 silver grant and starter brig if needed. The order and grant have separate receipts.
+
+The write locks the captain first, checks the receipt, then locks movement, berth, items, cargo and one port/commodity row. Concurrent captains trading the same goods serialize on that row. The lock timeout is two seconds with at most three attempts. A successful order commits stock, purse, hold, load, receipt and ledger together. Each ledger delta must match its purse or cargo change. A repeated command id with matching parameters returns the original receipt and a current board, even if the ship has moved. Reusing an id with different parameters fails. After a lost response choose **Retry order**. On a reload check the current purse and hold before ordering again.
+
+Solo mode keeps its own purse, hold and stocks in one browser storage entry. It uses the same price curve. Solo travel shortcuts and data never affect the server. The legacy fixed-price markets below are test fixtures.
+
+## Further design
 
 ## Market state
 

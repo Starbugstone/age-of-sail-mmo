@@ -344,7 +344,18 @@ def main():
             spawn=dict(pos=start, headingRad=round(heading, 6)),
         ),
     )
-    write("atlas.json", dict(towns=towns, sites=sites))
+    from settlements import populate
+
+    write(
+        "atlas.json",
+        populate(
+            directory / "cities1000.zip",
+            dict(towns=towns, sites=sites),
+            land,
+            sea,
+            shore,
+        ),
+    )
     pack(land)
     print(
         len(land.geoms),

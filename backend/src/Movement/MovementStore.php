@@ -40,9 +40,7 @@ final class MovementStore
         for ($attempt = 1;; ++$attempt) {
             try {
                 return $this->db->transactional(function () use ($userId, $fn) {
-                    $row = $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE user_id = ? FOR UPDATE', [$userId]);
-
-                    return $fn(false === $row ? null : self::row($row));
+                    return $fn($this->lock($userId));
                 });
             } catch (DeadlockException $e) {
                 if ($attempt >= 3) {
@@ -50,6 +48,16 @@ final class MovementStore
                 }
             }
         }
+    }
+
+    /** Locked read inside the caller’s transaction.
+     * @return MovementRow|null
+     */
+    public function lock(int $userId): ?array
+    {
+        $row = $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE user_id = ? FOR UPDATE', [$userId]);
+
+        return false === $row ? null : self::row($row);
     }
 
     /** @param MovementRow $row */

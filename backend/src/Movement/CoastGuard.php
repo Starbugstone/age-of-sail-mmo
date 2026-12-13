@@ -47,6 +47,9 @@ final class CoastGuard
                 }
                 $dx = $bx - $ax;
                 $dz = $bz - $az;
+                if (0 === $dx && 0 === $dz) {
+                    continue;
+                }
                 $t = min(1.0, max(0.0, (($x - $ax) * $dx + ($z - $az) * $dz) / ($dx ** 2 + $dz ** 2)));
                 $best = min($best, ($x - $ax - $t * $dx) ** 2 + ($z - $az - $t * $dz) ** 2);
             }

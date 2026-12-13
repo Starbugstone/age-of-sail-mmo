@@ -26,32 +26,38 @@ import {
   type Site,
 } from './chart';
 import { landmarks } from './town';
+import { profile, commodities } from './markets';
+import PortMarket from './PortMarket.vue';
+const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
 const props = defineProps<{ ship?: ShipMark; visit?: Town }>();
-defineEmits<{ back: []; close: []; plot: [Vec2] }>();
+defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
 function findShip() {
   if (!props.ship) return;
   selected.value = undefined;
   move(props.ship.pos, 12000);
-}
-function depart(town: Town) {
-  if (online) return;
-  const url = new URL(location.href);
-  url.searchParams.set('port', town.id);
-  location.assign(url);
 }
 const coastUrl = new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url).href;
 const canvas = ref<HTMLCanvasElement>();
 const search = ref('');
 const selected = shallowRef<Town | Site | undefined>(props.visit);
 const town = computed(() => (selected.value && 'name' in selected.value ? selected.value : undefined));
+const goods = (id?: string) => commodities.find((c) => c.id === id)?.name;
+const market = computed(() => (town.value ? profile(town.value) : undefined));
 const view = shallowRef<ChartView>({ center: { x: 0, z: 0 }, spanM: 4000000, rotationRad: 0 });
 const scale = computed(() => chartScale(view.value.spanM));
 const showSites = ref(false),
   monuments = ref(false),
   visiting = ref(!!props.visit);
-const filtered = computed(() => findTowns(search.value).filter((t) => !monuments.value || landmarks[t.id]));
+const villages = ref(false),
+  pageSize = ref(60);
+const filtered = computed(() =>
+  findTowns(search.value).filter((t) => (!monuments.value || landmarks[t.id]) && (!villages.value || t.rank === 4)),
+);
+watch(filtered, () => {
+  pageSize.value = 60;
+});
 const gesture = new PointerGesture();
 const point = computed(() => town.value?.pos ?? selected.value?.landing ?? view.value.center);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
@@ -69,7 +75,8 @@ function paint() {
   if (frame) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
-    if (canvas.value) hits = draw(canvas.value, view.value, selected.value, showSites.value, props.ship);
+    if (canvas.value)
+      hits = draw(canvas.value, view.value, selected.value, showSites.value, props.ship, false, villages.value);
   });
 }
 function span() {
@@ -212,7 +219,7 @@ watch(
   },
   { immediate: true },
 );
-watch([view, selected, showSites, visiting, () => props.ship], paint);
+watch([view, selected, showSites, villages, visiting, marketOpen, () => props.ship], paint);
 onMounted(() => {
   void prepareChart()
     .then(paint)
@@ -230,13 +237,14 @@ onBeforeUnmount(() => {
 <template>
   <section class="atlas" aria-label="Mediterranean atlas">
     <header>
-      <button type="button" @click="visiting ? (visiting = false) : $emit('back')">
-        ‹ {{ visiting ? 'Map' : ship ? 'Helm' : 'Local chart' }}
+      <button type="button" @click="marketOpen ? (marketOpen = false) : visiting ? (visiting = false) : $emit('back')">
+        ‹ {{ marketOpen ? (visiting ? 'Town' : 'Map') : visiting ? 'Map' : ship ? 'Helm' : 'Local chart' }}
       </button>
-      <h2>{{ visiting ? town?.name : 'Mediterranean Sea' }}</h2>
+      <h2>{{ visiting || marketOpen ? town?.name : 'Mediterranean Sea' }}</h2>
+      <button v-if="visiting && !marketOpen" @click="marketOpen = true">Market</button>
       <button type="button" @click="$emit('close')">Close</button>
     </header>
-    <div v-show="!visiting" class="chart">
+    <div v-show="!visiting && !marketOpen" class="chart">
       <canvas
         ref="canvas"
         tabindex="0"
@@ -256,7 +264,7 @@ onBeforeUnmount(() => {
       </aside>
       <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
     </div>
-    <div v-show="!visiting" class="directory">
+    <div v-show="!visiting && !marketOpen" class="directory">
       <div class="details" aria-live="polite">
         <strong>{{ town ? town.name + ' · ' + town.country : selected ? 'Unsurveyed shore' : 'Chart centre' }}</strong>
         <span
@@ -266,6 +274,9 @@ onBeforeUnmount(() => {
         <small v-if="berth"
           >■ Quay · {{ berth.lat.toFixed(3) }}° N · {{ Math.abs(berth.lon).toFixed(3) }}°
           {{ berth.lon < 0 ? 'W' : 'E' }}</small
+        >
+        <small v-if="market"
+          >{{ market.tier.name }} · Exports {{ goods(market.supply) }} · Imports {{ goods(market.demand) }}</small
         >
         <span v-if="town && landmarks[town.id]">{{ landmarks[town.id]?.name }}</span>
         <span v-if="report"
@@ -285,7 +296,8 @@ onBeforeUnmount(() => {
         <button v-if="ship" @click="$emit('plot', selected?.approach ?? view.center)">
           {{ selected ? 'Plot approach' : 'Sail to centre' }}
         </button>
-        <button v-if="ship && town && !online" @click="depart(town)">Start solo here</button>
+        <button v-if="ship && town && !online" @click="$emit('depart', town.id)">Start solo here</button>
+        <button v-if="town" @click="marketOpen = true">Market</button>
         <button v-if="town" @click="visiting = true">Explore in 3D</button>
         <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">Inspect landing</button>
         <small v-if="selected && !town">Potential settlement site · no claim or berth</small>
@@ -301,18 +313,28 @@ onBeforeUnmount(() => {
         />
       </label>
       <div class="choices">
+        <label><input v-model="villages" type="checkbox" /> Villages</label>
         <label><input v-model="monuments" type="checkbox" /> Landmarks</label>
         <label><input v-model="showSites" type="checkbox" /> Shore sites</label>
       </div>
       <small v-if="showSites">{{ sites.length }} possible sites · zoom in for diamonds</small>
       <nav aria-label="Town directory">
-        <button v-for="t in filtered" :key="t.id" type="button" :aria-pressed="t === town" @click="select(t)">
-          {{ t.name }} · {{ t.country }} <small v-if="landmarks[t.id]">{{ landmarks[t.id]?.name }}</small>
+        <button
+          v-for="t in filtered.slice(0, pageSize)"
+          :key="t.id"
+          type="button"
+          :aria-pressed="t === town"
+          @click="select(t)"
+        >
+          {{ t.name }} · {{ t.country }}{{ t.rank === 4 ? ' · Village' : '' }}
+          <small v-if="landmarks[t.id]">{{ landmarks[t.id]?.name }}</small>
         </button>
+        <button v-if="filtered.length > pageSize" @click="pageSize += 60">Show more</button>
         <span v-if="!filtered.length">No matching towns</span>
       </nav>
     </div>
-    <TownVisit v-if="visiting && town" :town="town" :weather="report" />
+    <PortMarket v-if="marketOpen && town" :town="town" :online="online" :ship="ship" @cargo="$emit('cargo', $event)" />
+    <TownVisit v-else-if="visiting && town" :town="town" :weather="report" />
     <footer>
       <span v-if="visiting && report?.attribution"
         >{{ report.attribution.text }} · interpolated ·
@@ -409,6 +431,10 @@ nav {
   flex-direction: column;
   gap: 0.5em;
   min-height: 0;
+}
+.choices {
+  flex-wrap: wrap;
+  font-size: 0.87em;
 }
 .directory {
   overflow: auto;

@@ -25,6 +25,7 @@ final class MediterraneanTest extends TestCase
         foreach ($places as $place) {
             self::assertSame(CoastGuard::COAST, $guard->check($place['landing']['x'], $place['landing']['z']), $place['id']);
             self::assertNull($guard->check($place['approach']['x'], $place['approach']['z']), $place['id']);
+            self::assertGreaterThan(18, $guard->clearance($place['approach']['x'], $place['approach']['z'], 40), $place['id']);
         }
     }
 

@@ -44,6 +44,8 @@ describe('the sailing chart', () => {
     for (const { town, x, z } of ports) {
       expect(Math.abs(town.pos.x - (town.lon - manifest.originLon) * east), town.id).toBeLessThanOrEqual(0.5);
       expect(Math.abs(town.pos.z - (town.lat - manifest.originLat) * 111320), town.id).toBeLessThanOrEqual(0.5);
+      expect(sea.onLand(town.pos.x, town.pos.z), town.name).toBe(true);
+      expect(Math.hypot(x - town.pos.x, z - town.pos.z), town.name).toBeLessThan(town.rank === 4 ? 902 : 4700);
       expect(Math.abs(sea.signedDistance(x, z)), town.id).toBeLessThan(1);
     }
   });

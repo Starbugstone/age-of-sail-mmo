@@ -31,6 +31,11 @@ function toggleChart(place?: Town) {
   chart.value = !chart.value;
   if (!chart.value) canvas.focus();
 }
+function depart(id: string) {
+  if (online || !game) return;
+  game.depart(id);
+  toggleChart();
+}
 function plot(p: Vec2) {
   game?.plot(p);
   toggleChart();
@@ -148,7 +153,9 @@ onBeforeUnmount(() => {
       :visit="visit"
       @back="toggleChart()"
       @close="toggleChart()"
+      @depart="depart"
       @plot="plot"
+      @cargo="game?.cargo($event)"
     />
   </main>
 </template>

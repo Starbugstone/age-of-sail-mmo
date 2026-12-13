@@ -1,3 +1,4 @@
+import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
 import { loadGrid } from './relief';
@@ -12,7 +13,7 @@ export function waterfront(place: Town | Site) {
   return { x: (place.landing.x + place.approach.x) / 2, z: (place.landing.z + place.approach.z) / 2 };
 }
 export const { bounds } = manifest;
-export const towns = atlas.towns.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+export { towns, findTowns } from './directory';
 export const sites = atlas.sites;
 const north = 111320;
 const east = north * Math.cos((manifest.originLat * Math.PI) / 180);
@@ -20,31 +21,6 @@ export const coordinates = (p: Vec2) => ({
   lat: manifest.originLat + p.z / north,
   lon: manifest.originLon + p.x / east,
 });
-export function normal(text: string) {
-  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-}
-const aliases: Record<string, string> = {
-  'gn-745044': 'Constantinople Byzantium',
-  'gn-311046': 'Smyrna',
-  'gn-3176219': 'Genova',
-  'gn-3164603': 'Venezia',
-  'gn-3172394': 'Napoli',
-  'gn-3178587': 'Rome Roma',
-  'gn-264371': 'Athina',
-  'gn-3201047': 'Ragusa',
-  'gn-2523083': 'Siracusa',
-  'gn-2514301': 'Maó',
-  'gn-252920': 'Santorini',
-  'gn-261745': 'Candia',
-  'gn-2463679': 'Kerkyra',
-};
-export function findTowns(query: string) {
-  const key = normal(query.trim());
-  return towns
-    .filter((t) => normal([t.name, t.country, aliases[t.id]].join(' ')).includes(key))
-    .sort((a, b) => Number(normal(b.name).startsWith(key)) - Number(normal(a.name).startsWith(key)));
-}
-
 const seas: [string, number, number, number][] = [
   ['MEDITERRANEAN SEA', 17, 34.4, 0],
   ['ALBORAN', -3.25, 36, -0.03],
@@ -59,6 +35,10 @@ const seas: [string, number, number, number][] = [
   ['BLACK SEA', 33, 43.1, 0],
 ];
 export interface ShipMark {
+  speed?: number;
+  epoch?: number;
+  sails?: string;
+  rowing?: boolean;
   pos: Vec2;
   headingRad: number;
   target: Vec2 | null;
@@ -135,6 +115,7 @@ export function draw(
   showSites: boolean,
   ship?: ShipMark,
   miniature = false,
+  markVillages = false,
 ) {
   const { width: w, height: h } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext('2d');
@@ -154,7 +135,11 @@ export function draw(
   ctx.beginPath();
   const chartWidth = 2 * bounds.maxX * s,
     chartHeight = 2 * bounds.maxZ * s;
-  ctx.rect(left, top, chartWidth, chartHeight);
+  // Snap the outer data clip to device pixels. Partially covered pixels
+  // otherwise retain a dark hairline after repeated translucent draws.
+  const x0 = Math.floor(left * d) / d,
+    y0 = Math.floor(top * d) / d;
+  ctx.rect(x0, y0, Math.ceil((left + chartWidth) * d) / d - x0, Math.ceil((top + chartHeight) * d) / d - y0);
   ctx.clip();
   const blue = ctx.createLinearGradient(0, 0, w, h);
   blue.addColorStop(0, '#acd5cb');
@@ -224,7 +209,7 @@ export function draw(
       wash.addColorStop(0.15, '#e2cf9dfc');
       wash.addColorStop(1, '#e2cf9d00');
       ctx.fillStyle = wash;
-      ctx.fillRect(left, top, chartWidth, chartHeight);
+      ctx.fillRect(left - 1, top - 1, chartWidth + 2, chartHeight + 2);
     }
   }
   ctx.fillStyle = '#143a46';
@@ -251,8 +236,19 @@ export function draw(
     const active = place === selected;
     if (active && hits[0]?.place === place) continue;
     const town = 'name' in place;
+    if (!active && markVillages && town && place.rank !== 4) continue;
     const quay = project(waterfront(place));
     const { x, y } = town && !miniature ? project(place.pos) : quay;
+    if (!active && town && place.rank === 4 && s * east <= 175 && (markVillages || s * east > 65)) {
+      if (x >= 0 && y >= 0 && x < w && y < h) {
+        ctx.fillStyle = '#135653';
+        ctx.beginPath();
+        ctx.arc(x, y, markVillages ? 2.75 : 1.75, 0, Math.PI * 2);
+        ctx.fill();
+        hits.push({ x, y, place });
+      }
+      continue;
+    }
     if (town && !miniature && view.spanM <= 60000 && (active || Math.hypot(quay.x - x, quay.y - y) > 10)) {
       if (active) {
         ctx.strokeStyle = '#49331c';
@@ -272,7 +268,11 @@ export function draw(
       hits.push({ ...quay, place });
     }
     if (!active && (x < 0 || y < 0 || x > w || y > h)) continue;
-    if (!active && (town ? place.rank > (s * east > 115 ? 3 : s * east > 40 ? 2 : 1) : s * east < 100)) continue;
+    if (
+      !active &&
+      (town ? place.rank > (s * east > 175 ? 4 : s * east > 115 ? 3 : s * east > 40 ? 2 : 1) : s * east < 100)
+    )
+      continue;
     const name = miniature ? '' : town ? place.name : active ? 'Shore site' : '';
     ctx.font = (active ? 'bold 16px' : town && place.rank === 1 ? 'bold 14px' : '13px') + ' Georgia';
     const length = name ? ctx.measureText(name).width : 0;
@@ -284,9 +284,9 @@ export function draw(
     hits.push({ x, y, place });
     ctx.lineWidth = active ? 3 : 1.6;
     ctx.strokeStyle = '#fff4ce';
-    ctx.fillStyle = active ? '#b32c13' : town ? '#763724' : '#165e5d';
+    ctx.fillStyle = active ? '#b32c13' : town && place.rank === 4 ? '#195351' : town ? '#763724' : '#165e5d';
     ctx.beginPath();
-    if (town) ctx.arc(x, y, active ? 6 : 4, 0, Math.PI * 2);
+    if (town) ctx.arc(x, y, active ? 6 : place.rank === 4 ? 3 : 4, 0, Math.PI * 2);
     else {
       ctx.moveTo(x, y - 5);
       ctx.lineTo(x + 5, y);

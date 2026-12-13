@@ -32,11 +32,11 @@ final class MovementService
         if ($sceneId !== $this->data->seaSceneId()) {
             throw MovementException::of('scene_unknown');
         }
-        $loadout = $this->loadout->forJoin($userId, $hullId) ?? throw MovementException::of('hull_unknown');
         $now = $this->now();
         $tuning = $this->data->tuning();
 
-        $row = $this->store->withLockedRow($userId, function (?array $row) use ($userId, $sceneId, $loadout, $now, $tuning, $joinId, $resumeEpoch): array {
+        $row = $this->store->withLockedRow($userId, function (?array $row) use ($userId, $sceneId, $hullId, $now, $tuning, $joinId, $resumeEpoch): array {
+            $loadout = $this->loadout->forJoin($userId, $hullId) ?? throw MovementException::of('hull_unknown');
             if (null !== $row && null !== $joinId) {
                 $sameTab = $row['join_id'] === $joinId;
                 $live = $row['lease_until_ms'] > $now;

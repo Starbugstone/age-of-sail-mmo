@@ -105,7 +105,7 @@ Without this, a timed-out join that landed late, or an automatic re-join racing 
 
 **Sync** writes only when the plan ends within `renewWithinMs` (reissue it from the evaluated pose with the stored intent, renewing the lease) or, when it did not reissue, when `leaseHeartbeatMs` has passed since the last lease renewal. Otherwise it only reads. A plan stopped at the coast or the edge is not reissued until a new intent, and a reissue whose `endMs` would not pass the stored one is dropped, so a grounded ship writes only its heartbeat. The roster lists other captains in the same scene with a live lease, at most 200 candidates from the `(scene_id, lease_until_ms)` index. It keeps those whose plan, evaluated at *now*, lies within `interestRadiusM` of the caller, nearest first, capped at `rosterLimit`. It never sends email, IP or intent fields of other players.
 
-**Ship and cargo.** Until durable fleet state exists, the hull comes from the join request and is checked against the catalogue. Cargo is empty. The movement code reads both through the `App\Movement\ShipLoadout` interface, so the player-state work can supply them from the captain's fleet without changing the planner.
+**Ship and cargo.** An uncommissioned player can trial a catalogue hull. The first successful Mediterranean trade commissions the starter brig. On join, the server checks the commissioned hull and loads the weight of the captain’s cargo under the movement lock. A [quayside trade](economy.md) updates the load for subsequent plans in the same transaction. The current short plan keeps its original load.
 
 ## Storage, locks and failure cases
 

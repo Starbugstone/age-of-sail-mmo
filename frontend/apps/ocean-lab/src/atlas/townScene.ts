@@ -21,12 +21,14 @@ function district(town: Town, sailing: boolean) {
   const random = randomFor(town.id);
   const m = new Masonry();
   const { house, canopy, windowAt } = houseKit(m, random, false, plan.terrace);
-  m.box(0xc9ad87, 0, -2, 64, 200, 3.98, 128);
+  const small = town.rank === 4;
+  const wall = small ? 21 : 49;
+  m.box(0xc9ad87, 0, -2, small ? 34 : 64, (2 * wall + 2) * 2, 3.98, small ? 68 : 128);
   for (let i = 0; i < plan.plaza + 3; i++) {
     for (let j = -18; j < 18; j++)
       m.box(0xdbc29a, j * 2 + (i % 2), -0.044, i + 0.5, 1.98, 0.088, 0.98, 0.89 + random() * 0.15);
   }
-  for (let i = -49; i <= 49; i++) {
+  for (let i = -wall; i <= wall; i++) {
     m.box(0xc8ae8a, i * 2, -0.92, -0.27, 1.98, 1.84, 0.62, 0.86 + random() * 0.2);
     m.box(0xede0c1, i * 2, 0.03, -0.31, 1.98, 0.13, 0.81);
     if (i % 3 === 0)
@@ -58,8 +60,8 @@ function district(town: Town, sailing: boolean) {
     }
   }
   for (const sign of [-1, 1]) {
-    for (let i = 0; i < 22; i++) {
-      const x = sign * (36 + random() * 36),
+    for (let i = 0; i < (small ? 3 : 22); i++) {
+      const x = sign * (small ? 33 + random() * 5 : 36 + random() * 36),
         z = 5 + i * 3.6;
       house(x, 0, z, 6, 6, 6 + random() * 9, 0xecc696, false);
     }
@@ -102,7 +104,8 @@ function district(town: Town, sailing: boolean) {
       );
     }
   if (!plan.landmark) {
-    for (let i = -4; i <= 4; i++) house(i * 7, 0, plan.plaza + 3, 6.9, 6, 6 + random() * 6, 0xe3b98a, true);
+    const n = small ? 1 : 4;
+    for (let i = -n; i <= n; i++) house(i * 7, 0, plan.plaza + 3, 6.9, 6, 6 + random() * 6, 0xe3b98a, true);
   }
   return { plan, data: m.data('render') };
 }
