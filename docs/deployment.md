@@ -56,8 +56,8 @@ Every job in `ci.yml` gates deployment.
 | --- | --- |
 | `frontend` | `npm ci`, lint, format check, typecheck, Vitest, lab build |
 | `e2e` | Playwright smoke test of the lab |
-| `backend` | Composer validation, PHP-CS-Fixer, PHPStan level 8, Symfony lints, migrations up, down and up again on MariaDB 10.6, schema validation, PHPUnit |
-| `hosting` | The controller's own tests, then `tests/o2switch/site-build.php` |
+| `backend` | On PHP 8.3 (the host's version) and 8.5 (the planned upgrade): Composer validation, PHP-CS-Fixer, PHPStan level 8, Symfony lints, migrations up, down and up again on MariaDB 10.6, schema validation, PHPUnit |
+| `hosting` | On PHP 8.3: checks the version, runs the controller's own tests, then `tests/o2switch/site-build.php` |
 
 `site-build.php` runs the real controller on the commit with the settings below and a fresh MariaDB database: Composer without dev packages, the frontend build, migrations and the production cache. It then serves the release with PHP's built-in server and checks the health contract, the lab page at `/`, the sign-in page, the redirect from `/admin` to `/login` and a 401 from `/api/v1/me`. It does not test Apache: `public/.htaccess` is only exercised by the local Docker stack.
 
@@ -74,7 +74,7 @@ The same for both environments, apart from the rows marked per environment ([val
 | Git access | HTTPS clone while the repository is public (use `private-ssh` and a deploy key if it becomes private) |
 | Workflow | `ci.yml` |
 | Build profile | `symfony-vite`; backend `backend`, frontend `frontend`, output `apps/ocean-lab/dist`, Symfony health check |
-| PHP | 8.4 or later (Symfony 8). CI tests 8.5. Expected path `/opt/alt/php85/usr/bin/php`: check it exists. |
+| PHP | 8.3, the account's single PHP version for every site (Symfony 7.4 LTS needs 8.2 or later). The command line must use the same version as the web server. Expected path `/opt/alt/php83/usr/bin/php`: check it in step 1. |
 | Node | 24, `/opt/alt/alt-nodejs24/root/usr/bin` |
 | Composer | absolute path to the Composer PHAR, usually `/usr/local/bin/composer` |
 | Database | MariaDB, one database and user per environment, with privileges on that database only |
@@ -90,8 +90,17 @@ Set up **preprod first**, then repeat every step for production with its own val
 
 ### 1. Check the tools and create the database
 
+First find the account's PHP. cPanel → **Select PHP Version** shows the version the web server uses for every site; leave it as it is, because other sites depend on it. Then check that the command line uses the same one:
+
 ```bash
-project_php=/opt/alt/php85/usr/bin/php
+php -v | head -1                  # expect PHP 8.3.x, the same as cPanel
+readlink -f "$(command -v php)"   # the binary behind it, e.g. /opt/alt/php83/usr/bin/php
+```
+
+Use that absolute path as `project_php`:
+
+```bash
+project_php=/opt/alt/php83/usr/bin/php
 # Preprod:
 project_root="$HOME/apps/maestrale-preprod"
 project_checkout="$HOME/repositories/maestrale-preprod"
@@ -105,11 +114,11 @@ project_checkout="$HOME/repositories/maestrale-preprod"
 /opt/alt/alt-nodejs24/root/usr/bin/node -v
 ```
 
-Expected: PHP 8.4 or later with all six extensions, `allow_url_fopen` on (the controller checks both), Composer 2 and Node 24. If PHP 8.5 is not installed, use the 8.4 path everywhere below.
+Expected: PHP 8.3 with all six extensions, `allow_url_fopen` on (the controller checks both), Composer 2 and Node 24. Migrations and the production cache run with `project_php`, so it must be the same minor version as the web server.
 
 In cPanel → **MySQL Databases**, create a database and a user, give the user **All privileges** on that database only, and note the full prefixed names and the version of MariaDB shown in cPanel. Keep the password in your password manager.
 
-In cPanel → **Select PHP Version** (or **MultiPHP**), set the domain's PHP to the same version as `project_php`, with `intl` and `pdo_mysql` enabled.
+In cPanel → **Select PHP Version**, check that `intl` and `pdo_mysql` are enabled for the web server. Don't change the version: it applies to every site on the account. When the account moves to PHP 8.4 or later, update `php_bin` in each environment's `control/config.json` and the cron commands to the new path.
 
 ### 2. Create the GitHub token
 

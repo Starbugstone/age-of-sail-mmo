@@ -1,6 +1,6 @@
 # Backend: Symfony API and admin panel
 
-Symfony 8.2 on PHP 8.5 and MariaDB 10.6, served by Apache in the local Docker stack and on O2switch shared hosting. It currently provides player accounts, an admin panel and an interim presence report. The game client, economy and server-approved movement are later milestones ([roadmap](../docs/roadmap.md)).
+Symfony 7.4 LTS on PHP 8.3 and MariaDB 10.6, served by Apache in the local Docker stack and on O2switch shared hosting. PHP 8.3 is the hosting account's single PHP version, so the backend stays on Symfony 7.4 until the account moves to 8.4 or later ([decision](../docs/decisions.md#2026-12-13--backend-on-symfony-74-lts-and-php-83)). It currently provides player accounts, an admin panel and an interim presence report. The game client, economy and server-approved movement are later milestones ([roadmap](../docs/roadmap.md)).
 
 ## Run it locally
 
@@ -49,6 +49,7 @@ The deployment copies the ocean lab build into `public/`, so `/` serves the brow
 - Sign-up and reset requests give the same answer whether or not the address has an account. If someone signs up with a registered address, its owner receives an email with a sign-in and reset link.
 - Sign-in is throttled to 5 attempts per minute per address and client IP. Sign-up is limited to 5 per hour per IP; verification and reset emails to 3 per hour per IP and per address. State lives in the filesystem cache.
 - `User::$sessionVersion` ends every session of an account when it changes: suspension, password reset, role change and **End all sessions** increment it, and the next request of an old session is anonymous.
+- Every request also reloads the account and ends the session if it is suspended or unconfirmed, even when the database was changed by hand. `User::isEqualTo()` does this; Symfony 8's `user_checker_on_refresh` option would, but Symfony 7.4 lacks it.
 - Emails are sent during the request (no queue worker on shared hosting). A failed send is an error the user can retry.
 
 ## Sessions and CSRF

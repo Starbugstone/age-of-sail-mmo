@@ -31,7 +31,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 | Layer | Technology |
 | --- | --- |
 | Browser | TypeScript, Vue 3, Vite, Babylon.js and WebGL 2 in the demo |
-| Server | Symfony 8 on PHP 8.5, Doctrine DBAL/ORM, REST over HTTPS |
+| Server | Symfony 7.4 LTS on PHP 8.3, Doctrine DBAL/ORM, REST over HTTPS |
 | Persistence | MariaDB/InnoDB |
 | Assets | Blender/glTF, original or licensed art |
 | Development | Docker Compose locally; GitHub Actions, PHPUnit, Vitest, Playwright |

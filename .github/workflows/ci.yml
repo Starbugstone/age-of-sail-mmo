@@ -80,9 +80,14 @@ jobs:
           retention-days: 7
 
   backend:
-    name: Backend style, static analysis, migrations and PHPUnit
+    name: Backend style, static analysis, migrations and PHPUnit (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.3 is the hosting account's PHP; 8.5 proves the planned upgrade.
+        php: ['8.3', '8.5']
     defaults:
       run:
         working-directory: backend
@@ -104,7 +109,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.5'
+          php-version: ${{ matrix.php }}
           extensions: pdo_mysql, intl
           tools: composer:v2
           coverage: none
@@ -147,10 +152,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.5'
+          # The hosting account runs one PHP version for every site: 8.3.
+          php-version: '8.3'
           extensions: pdo_mysql, intl
           tools: composer:v2
           coverage: none
+      - name: PHP is the host's 8.3
+        run: |
+          php -v | head -1
+          php -r 'exit(PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 3 ? 0 : 1);'
       - uses: actions/setup-node@v7
         with:
           node-version: 24
