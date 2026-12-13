@@ -2,6 +2,10 @@
 
 The sailing game opens on the Mediterranean. Use **M** to see your ship, **Fit** for the whole sea and **Find ship** to return. Pan and pinch or use arrows and zoom keys. Search for a town, then **Inspect landing** to see a crossing. **Plot approach** sends the pilot to the water end. It steers a single leg and can tack. Plan intermediate stops around islands and headlands. Tap open water in the 3D view to steer there. A manual helm order cancels the pilot. **H** hides the HUD.
 
+Tap water on the chart, the minimap or the 3D sea to set a waypoint. Gold chevrons on the water point from the bow to the active waypoint, a ring marks it and a label names it with its distance in nautical miles. A waypoint beyond 1.5 km keeps the chevrons near the ship and puts the label at their end. The chart and minimap draw a dashed course line to a numbered stop; the chart adds “Waypoint · distance” beside it. **H** hides the chevrons with the HUD.
+
+`atlas/course.ts` turns a target into ordered stops. Today `directCourse` returns the target as one leg. A land-avoiding planner can replace it with the same pure contract (navigable stops, the last one the target). The pilot then advances through intermediate stops and stops at the last one. The chart, minimap and chevrons already follow the active stop. `window.__maestrale.inspect()` returns the ship, the active stop, the remaining stops and the chevron state for Playwright. It is read-only.
+
 Within 475 m of a quay and below 1 kn, **Visit** opens that town. **Explore in 3D** also lets you inspect other towns from the directory. **Go ashore** switches the waterfront to eye level. Use WASD, arrows or the on-screen controls and drag to turn. **Market** displays local prices and cargo. Only ships close to the quay can [trade](economy.md). Visits grant no permanent berth or territorial claim. **Villages** highlights the 637 smallest markets. **Landmarks** filters the directory. **Shore sites** adds diamonds at close scales.
 
 ## Sailing instruments and settings
@@ -92,4 +96,4 @@ For another landmark, add its named mesh to the Blender build and map the town i
 
 ## Verification
 
-Run the backend PHPUnit tests for `MediterraneanTest`, `AdminWeatherMapTest` and weather. They check the server coast guard at every crossing and the spawn, admin permissions, publication, scheduling and interpolation. In `frontend`, run `npm run check` for the town layouts and station links, then `npm run build` and `E2E_SERVE_BUILD=1 AOS_E2E_SUITES=journeys npx playwright test journeys-atlas` for the chart, alias search and 3D visit.
+Run the backend PHPUnit tests for `MediterraneanTest`, `AdminWeatherMapTest` and weather. They check the server coast guard at every crossing and the spawn, admin permissions, publication, scheduling and interpolation. In `frontend`, run `npm run check` for the town layouts and station links, then `npm run build` and `E2E_SERVE_BUILD=1 AOS_E2E_SUITES=journeys npx playwright test journeys-atlas` for the chart, alias search and 3D visit. `journeys-navigation` sets waypoints from the minimap, chart and 3D sea and checks the chevrons, inset and chart marks and the pilot's turn.

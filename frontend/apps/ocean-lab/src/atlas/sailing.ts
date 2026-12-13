@@ -35,6 +35,9 @@ import { adjacentSailPlan, HelmKeyboard } from '../input';
 import { bindWaterInput } from '../waterInput';
 import { bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from '../autopilot';
 import { startMultiplayer } from '../multiplayer';
+import { WorldWaypoint, type WorldWaypointInfo } from '../worldWaypoint';
+import type { VoyageRoute } from '../route';
+import { activeLeg, nextLeg, plotCourse, remainingStops } from './course';
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
 import { createCoastline } from './coastline';
 import { savedCargoKg, cargoCapacityKg } from './markets';
@@ -51,7 +54,10 @@ export interface Reading extends Passage {
   noGoHalfAngleRad: number;
   source: string;
   stale: boolean;
+  /** The stop the pilot is steering for. */
   target: Vec2 | null;
+  /** Every stop still ahead, active stop first. */
+  legs: readonly Vec2[];
   message: string;
   ready: boolean;
   nearby: ReturnType<typeof nearestPort>;
@@ -63,11 +69,25 @@ interface Callbacks {
   report(value: Reading): void;
   chart(): void;
   covered(): boolean;
+  /** The player hid the HUD: keep the sea clear of navigation aids too. */
+  hidden(): boolean;
   fail(message: string): void;
 }
 
 const saveKey = 'maestrale.mediterranean.solo.v1';
 const hullId = 'hero-merchant';
+/** In-world course arrows reach this far ahead; the label then points the way to a farther mark. */
+const ARROW_REACH_M = 1500;
+/** Read-only state for verification recipes (`window.__maestrale.inspect()`). */
+export interface SailingInspection {
+  pos: Vec2;
+  headingRad: number;
+  speedKn: number;
+  target: Vec2 | null;
+  legs: Vec2[];
+  arrow: WorldWaypointInfo;
+}
+const harbours = ports.map((p) => ({ name: p.town.name, pos: p.town.approach }));
 const hull = HULLS[hullId]!;
 const noGoHalfAngleRad = polarNoGoHalfAngle(hull.polar);
 function navigable(world: WorldQuery, pos: Vec2, headingRad: number) {
@@ -174,7 +194,8 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     beamM: ship.spec.beamM,
   };
   ocean.addWakeSource(wake);
-  let target: Vec2 | null = null,
+  const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean.sampler, ARROW_REACH_M);
+  let route: VoyageRoute | null = null,
     course: number | null = null,
     planner = new TackPlanner(bestUpwindAngle(hull));
   let ready = false,
@@ -184,8 +205,9 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     stale = false,
     forceSnap = false,
     message = '';
+  const target = () => (route ? activeLeg(route).stop : null);
   function cancel() {
-    target = null;
+    route = null;
     course = null;
     message = '';
   }
@@ -238,7 +260,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
       return;
     }
     planner = new TackPlanner(bestUpwindAngle(hull));
-    target = p;
+    route = plotCourse(sim.authoritative().pos, p);
     message = '';
   }
   const release = bindWaterInput(
@@ -344,6 +366,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     'resize',
     () => {
       engine.resize();
+      waypoint.resize(canvas);
       session?.resize();
     },
     { signal: listeners.signal },
@@ -357,16 +380,28 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     const now = performance.now(),
       dtSec = Math.min(0.2, (now - last) / 1000);
     last = now;
-    if (!joined || (!online && ui.covered()) || document.hidden) return;
+    if (!joined || (!online && ui.covered()) || document.hidden) {
+      waypoint.project(false);
+      return;
+    }
     const { wind, seaState } = environment.environment;
     const cond = { wind, seaState, hull, world, loadFraction };
     if (live)
       sim.advanceTicks(dtSec, (before) => {
         let input = helm.rudder(),
           rowing: boolean | undefined;
-        if (target) {
-          const cmd = planner.sailLeg({ ...before, sails: helm.sails }, target, cond, timeSec, true);
-          if (cmd.unreachable || cmd.arrived) {
+        if (route) {
+          const leg = activeLeg(route);
+          const cmd = planner.sailLeg({ ...before, sails: helm.sails }, leg.stop, cond, timeSec, leg.final);
+          if (cmd.arrived && !leg.final) {
+            // As in the island lab: a fresh tack plan for each leg, keeping the sail plan.
+            route = nextLeg(route);
+            planner = new TackPlanner(bestUpwindAngle(hull));
+            input = cmd.rudder;
+            rowing = cmd.rowing;
+            course = cmd.courseRad;
+            helm.sails = cmd.sails;
+          } else if (cmd.unreachable || cmd.arrived) {
             cancel();
             message = cmd.arrived ? 'At destination' : 'Course blocked. Plot a closer waypoint.';
             helm.sails = 'furled';
@@ -445,7 +480,12 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     });
     session?.update(ctx, wind, environment.isDark, !ui.covered());
     ocean.update(ctx, wake);
+    if (rebase || now - lastHud > 200) {
+      const mark = ui.hidden() ? null : target();
+      waypoint.update(local, mark && { x: mark.x - origin.x, z: mark.z - origin.z }, timeSec, harbours);
+    }
     if (!ui.covered()) scene.render();
+    waypoint.project(!ui.covered() && !ui.hidden());
     if (now - lastSave > 10000) {
       save();
       lastSave = now;
@@ -470,7 +510,8 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
         noGoHalfAngleRad,
         source,
         stale,
-        target,
+        target: target(),
+        legs: remainingStops(route),
         message: m.grounded ? 'Aground' : message,
         ready: ready && terrainReady,
         nearby,
@@ -496,6 +537,21 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
   void Promise.all([ocean.firstDraw, waitForShipDraw(ship)]).then(() => {
     ready = true;
   });
+  function inspect(): SailingInspection {
+    const m = sim.current();
+    const arrow = waypoint.inspect();
+    const stop = target();
+    const shift = (p: Vec2 | null) => p && { x: p.x + origin.x, z: p.z + origin.z };
+    return {
+      pos: { ...m.pos },
+      headingRad: m.headingRad,
+      speedKn: msToKnots(m.speedMs),
+      target: stop && { ...stop },
+      legs: remainingStops(route).map((p) => ({ ...p })),
+      arrow: { ...arrow, ring: shift(arrow.ring) },
+    };
+  }
+  (window as unknown as { __maestrale?: { inspect(): SailingInspection } }).__maestrale = { inspect };
   return {
     utcNow,
     plot,
@@ -536,6 +592,8 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
       listeners.abort();
       release();
       helm.dispose();
+      delete (window as unknown as { __maestrale?: unknown }).__maestrale;
+      waypoint.dispose();
       engine.stopRenderLoop();
       coast.dispose();
       session?.dispose();
