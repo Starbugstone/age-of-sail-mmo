@@ -6,7 +6,7 @@ The server keeps one weather snapshot per Mediterranean region and calculates su
 | --- | --- |
 | Regions, scene lookup, shared rules | `shared/data/world/weather-regions.json` |
 | Wind normalisation, Beaufort, sea state | `WindObservation`, `Beaufort`, `WeatherRules` |
-| Sunrise, sunset, solar elevation (NOAA) | `Solar`, reference `tools/weather/solar.mjs`, fixture `shared/data/ocean/solar-parity.json` |
+| Sunrise, sunset, solar elevation (NOAA) | `Solar`, reference `shared/weather/solar.mjs`, fixture `shared/data/ocean/solar-parity.json` |
 | Providers | `WeatherProvider`, `MetNorwayProvider` (production), `FixtureProvider`, `OpenMeteoProvider`, chosen by `WeatherProviders` |
 | Provider forecast cache | `ForecastCache`, `DbalForecastCache`, table `weather_forecast_cache` |
 | Player-facing credit | `WeatherAttribution`, served as `attribution` |
@@ -141,7 +141,7 @@ Daylight never depends on the provider: it is calculated on every read, so it ke
 
 `Solar` implements the NOAA solar calculator: sunrise and sunset when the sun's upper limb crosses the horizon (zenith 90.833°, one refinement), solar noon, and apparent solar elevation with NOAA's refraction correction. `snapshotAt()` takes the region's local calendar day at `$nowMs` (from its `timeZone`) and returns that day's sunrise and sunset as UTC milliseconds. On a polar day or night, which cannot happen in the Mediterranean, both are null.
 
-`tools/weather/solar.mjs` is the JavaScript reference that the browser can reuse. `node tools/weather/solar-parity.mjs` regenerates `shared/data/ocean/solar-parity.json` (8 points × 6 dates, including solstices, equinoxes, a leap day and two polar cases), and `--check` fails if the file is out of date. PHPUnit replays the fixture within 1 s and 0.0001°. The Node tests also compare Athens on the June solstice with published almanac times (within 3 minutes).
+`shared/weather/solar.mjs` drives the Mediterranean sky and the Node reference fixtures. `node tools/weather/solar-parity.mjs` regenerates `shared/data/ocean/solar-parity.json` (8 points × 6 dates, including solstices, equinoxes, a leap day and two polar cases), and `--check` fails if the file is out of date. PHPUnit replays the fixture within 1 s and 0.0001°. The Node tests also compare Athens on the June solstice with published almanac times (within 3 minutes).
 
 ## Configuration
 
@@ -237,7 +237,7 @@ The [movement planner](movement-sync.md#planner-server) takes its wind from `App
 5. Include `$snap->toArray()` with server UTC in join and sync responses on entry, region change and reconnect, as [architecture.md](architecture.md#mediterranean-weather-and-daylight) asks. A region change is a change of `regionForScene()` between two plans.
 6. Keep `WindClock` for the single-player lab, or behind a flag while `WEATHER_PROVIDER=none`: with no provider, every region reads the steady fallback preset, so the lab's scripted storms only come from `WindClock`.
 
-The TypeScript side still needs its share of the roadmap fixtures (240° at 18 kn → 9.26 m/s and Beaufort 5 in the browser) and should reuse `tools/weather/solar.mjs` or port it under the same fixture.
+The TypeScript side still needs its share of the roadmap fixtures (240° at 18 kn → 9.26 m/s and Beaufort 5 in the browser). The browser tests replay the solar elevation fixture.
 
 ## Open maintainer decisions
 

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import parity from '@shared/data/ocean/solar-parity.json';
-import { solarPosition } from '../../../../../tools/weather/solar.mjs';
+import { solarPosition } from '@shared/weather/solar.mjs';
 import { spawn } from './geography';
 import { skyPhase, sunlight } from './sun';
 

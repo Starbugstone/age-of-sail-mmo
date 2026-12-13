@@ -1,4 +1,4 @@
-import { solarPosition } from '../../../../../tools/weather/solar.mjs';
+import { solarPosition } from '@shared/weather/solar.mjs';
 import type { Vec2 } from '@aos/contracts';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
 
