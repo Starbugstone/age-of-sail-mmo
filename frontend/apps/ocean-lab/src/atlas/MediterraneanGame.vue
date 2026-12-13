@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watchEffect } from 'vue';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
+import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
 import { coordinates, draw, type Town } from './chart';
 import { distance } from './geography';
@@ -36,12 +37,22 @@ function depart(id: string) {
   game.depart(id);
   toggleChart();
 }
+const insetView = computed(() => ship.value && { center: ship.value.pos, spanM: 3400, rotationRad: 0 });
+function plotInset(e: MouseEvent) {
+  const el = inset.value;
+  if (!el || !insetView.value) return;
+  game?.plot(canvasToWorld(e.offsetX, e.offsetY, insetView.value, el.clientWidth, el.clientHeight));
+}
 function plot(p: Vec2) {
   game?.plot(p);
   toggleChart();
 }
 function key(e: KeyboardEvent) {
-  if (e.code === 'Escape' && chart.value) toggleChart();
+  if (chart.value && (e.code === 'Escape' || (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement)))) {
+    e.stopImmediatePropagation();
+    if (!e.repeat) toggleChart();
+    return;
+  }
   if (e.code === 'KeyH' && !chart.value && !e.repeat) hide.value = !hide.value;
 }
 function steer(e: PointerEvent, dir: number) {
@@ -65,8 +76,8 @@ onMounted(async () => {
 });
 watchEffect(
   () => {
-    if (!chart.value && inset.value && ship.value)
-      draw(inset.value, { center: ship.value.pos, spanM: 3400, rotationRad: 0 }, undefined, false, ship.value, true);
+    if (!chart.value && inset.value && insetView.value && ship.value)
+      draw(inset.value, insetView.value, undefined, false, ship.value, true);
   },
   { flush: 'post' },
 );
@@ -90,9 +101,15 @@ onBeforeUnmount(() => {
         >
         <button v-if="ship.range < 475 && ship.speed < 1" @click="toggleChart(town)">Visit {{ town?.name }}</button>
       </section>
-      <button class="map plaque" data-testid="minimap" aria-label="Open chart" @click="toggleChart()">
-        <canvas ref="inset"></canvas><span>Chart · M</span>
-      </button>
+      <div class="map plaque" data-testid="minimap">
+        <canvas
+          ref="inset"
+          title="Tap water to set a waypoint"
+          aria-label="Set waypoint on water or open chart for keyboard navigation"
+          @click="plotInset"
+        ></canvas>
+        <button aria-label="Open chart" @click="toggleChart()">Chart · M</button>
+      </div>
       <section class="conditions plaque">
         <span>Wind {{ ship.wind.toFixed(1) }} kn from {{ Math.round(ship.from) % 360 }}°</span>
         <small v-if="online && (ship.source === 'met-norway' || ship.source === 'open-meteo')"
@@ -225,6 +242,7 @@ a {
   padding: 0.45em;
 }
 .map canvas {
+  cursor: crosshair;
   width: 10em;
   height: 7em;
   border-radius: 2px;

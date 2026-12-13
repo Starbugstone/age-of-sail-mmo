@@ -32,7 +32,7 @@ const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
 const props = defineProps<{ ship?: ShipMark; visit?: Town }>();
-defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
+const emit = defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
 function findShip() {
   if (!props.ship) return;
   selected.value = undefined;
@@ -151,10 +151,9 @@ function release(e: PointerEvent) {
   }
   selected.value = undefined;
   const el = canvas.value!;
-  move(
-    canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight),
-    Math.max(8000, view.value.spanM / 2),
-  );
+  const place = canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight);
+  if (props.ship) emit('plot', place);
+  else move(place, Math.max(8000, view.value.spanM / 2));
 }
 function key(e: KeyboardEvent) {
   const dx = Number(e.key === 'ArrowLeft') - Number(e.key === 'ArrowRight');
@@ -166,6 +165,7 @@ function key(e: KeyboardEvent) {
   if (e.key === '+' || e.key === '=') zoom(0.5);
   if (e.key === '-') zoom(2);
   if (e.key === 'Home') fit();
+  if (props.ship && e.key === 'Enter') emit('plot', view.value.center);
 }
 interface Report {
   wind: { speedMs: number; fromRad: number | null };
@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
       <canvas
         ref="canvas"
         tabindex="0"
-        aria-label="North up. Arrow keys pan, plus and minus zoom. Choose towns from the directory."
+        aria-label="North up. Arrow keys pan, plus and minus zoom. Tap water to set a waypoint or press Enter to use the centre."
         @keydown="key"
         @wheel.prevent="wheel"
         @pointerdown="press"
