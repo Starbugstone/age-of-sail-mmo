@@ -1,0 +1,191 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "name": "deposit the last cask the entrepot takes",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":5},"entrepot":{"wine":575},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"wine","quantity":1},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{"wine":4,"grain":5},"entrepot":{"wine":576},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "deposit 2 casks with room for 1",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":5},"entrepot":{"wine":575},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"wine","quantity":2},
+      "expect": {"ok":false,"code":"entrepot_full","message":"Not enough space in the entrepôt."}
+    },
+    {
+      "name": "deposit grain with no free slot",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":5},"entrepot":{"wine":575},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":1},
+      "expect": {"ok":false,"code":"entrepot_full","message":"Not enough space in the entrepôt."}
+    },
+    {
+      "name": "deposit into a full entrepot",
+      "state": {"purseMinor":30000,"hold":{"wine":1},"entrepot":{"wine":576},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"wine","quantity":1},
+      "expect": {"ok":false,"code":"entrepot_full","message":"Not enough space in the entrepôt."}
+    },
+    {
+      "name": "deposit fills a free slot exactly",
+      "state": {"purseMinor":30000,"hold":{"grain":70},"entrepot":{"wine":544},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":64},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{"grain":6},"entrepot":{"wine":544,"grain":64},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "deposit one more than a free slot",
+      "state": {"purseMinor":30000,"hold":{"grain":70},"entrepot":{"wine":544},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":65},
+      "expect": {"ok":false,"code":"entrepot_full","message":"Not enough space in the entrepôt."}
+    },
+    {
+      "name": "guide: deposit 64 of 100 counted jars",
+      "state": {"purseMinor":12000,"hold":{"olive-oil":100},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":100,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"olive-oil","quantity":64},
+      "expect": {"ok":true,"state":{"purseMinor":12000,"hold":{"olive-oil":36},"entrepot":{"olive-oil":64},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":36,"profitMinor":0,"storedOilUnits":64},"berth":"velastra"}}
+    },
+    {
+      "name": "guide: withdraw 10 stored jars",
+      "state": {"purseMinor":12000,"hold":{"olive-oil":36},"entrepot":{"olive-oil":64},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":36,"profitMinor":0,"storedOilUnits":64},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"olive-oil","quantity":10},
+      "expect": {"ok":true,"state":{"purseMinor":12000,"hold":{"olive-oil":46},"entrepot":{"olive-oil":54},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":46,"profitMinor":0,"storedOilUnits":54},"berth":"velastra"}}
+    },
+    {
+      "name": "guide: withdraw all 64 stored jars",
+      "state": {"purseMinor":12000,"hold":{"olive-oil":36},"entrepot":{"olive-oil":64},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":36,"profitMinor":0,"storedOilUnits":64},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"olive-oil","quantity":64},
+      "expect": {"ok":true,"state":{"purseMinor":12000,"hold":{"olive-oil":100},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":100,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "guide: deposit counts only jars bought at velastra",
+      "state": {"purseMinor":30000,"hold":{"olive-oil":10},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":3,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"olive-oil","quantity":10},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{},"entrepot":{"olive-oil":10},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":3},"berth":"velastra"}}
+    },
+    {
+      "name": "guide: withdraw counts only stored guide jars",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{"olive-oil":10},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":4},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"olive-oil","quantity":10},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{"olive-oil":10},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":4,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "guide: transfers after the first delivery count nothing",
+      "state": {"purseMinor":30000,"hold":{"olive-oil":10},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":850,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"olive-oil","quantity":10},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{},"entrepot":{"olive-oil":10},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":850,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "guide: other goods leave the counters alone",
+      "state": {"purseMinor":30000,"hold":{"grain":10,"olive-oil":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":5,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":10},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{"olive-oil":5},"entrepot":{"grain":10},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":5,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "withdraw 64 jars fills the coaster to exactly 17000 kg",
+      "state": {"purseMinor":30000,"hold":{"grain":260,"wine":2},"entrepot":{"olive-oil":64},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"olive-oil","quantity":64},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{"grain":260,"wine":2,"olive-oil":64},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "withdraw 64 jars with room for 63",
+      "state": {"purseMinor":30000,"hold":{"grain":260,"wine":2,"fresh-fish":1},"entrepot":{"olive-oil":64},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"olive-oil","quantity":64},
+      "expect": {"ok":false,"code":"hold_full","message":"Not enough room in the hold."}
+    },
+    {
+      "name": "withdraw 63 jars with room for 63",
+      "state": {"purseMinor":30000,"hold":{"grain":260,"wine":2,"fresh-fish":1},"entrepot":{"olive-oil":64},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"olive-oil","quantity":63},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{"grain":260,"wine":2,"fresh-fish":1,"olive-oil":63},"entrepot":{"olive-oil":1},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "deposit quantity 0",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":5},"entrepot":{"wine":575},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":0},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "withdraw quantity 0",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":5},"entrepot":{"wine":575},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"wine","quantity":0},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "deposit quantity -1",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":5},"entrepot":{"wine":575},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":-1},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "withdraw quantity -1",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":5},"entrepot":{"wine":575},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"wine","quantity":-1},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "deposit quantity 1.5",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":5},"entrepot":{"wine":575},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":1.5},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "withdraw quantity 1.5",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":5},"entrepot":{"wine":575},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"wine","quantity":1.5},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "deposit 6 of 5 held",
+      "state": {"purseMinor":30000,"hold":{"grain":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":6},
+      "expect": {"ok":false,"code":"not_enough_cargo","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "deposit all 5 held",
+      "state": {"purseMinor":30000,"hold":{"grain":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":5},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{},"entrepot":{"grain":5},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "deposit a commodity not held",
+      "state": {"purseMinor":30000,"hold":{"grain":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"wine","quantity":1},
+      "expect": {"ok":false,"code":"not_enough_cargo","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "withdraw from an empty entrepot",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"wine","quantity":1},
+      "expect": {"ok":false,"code":"not_enough_cargo","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "withdraw 11 of 10 stored",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{"wine":10},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"wine","quantity":11},
+      "expect": {"ok":false,"code":"not_enough_cargo","message":"Choose a whole number of available units."}
+    },
+    {
+      "name": "withdraw all 10 stored",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{"wine":10},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"withdraw","commodityId":"wine","quantity":10},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{"wine":10},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "transfer while not docked",
+      "state": {"purseMinor":30000,"hold":{"grain":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":null},
+      "command": {"direction":"deposit","commodityId":"grain","quantity":1},
+      "expect": {"ok":false,"code":"not_docked","message":"Dock to use your entrepôt."}
+    },
+    {
+      "name": "unknown commodity",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"direction":"deposit","commodityId":"pearls","quantity":1},
+      "expect": {"ok":false,"code":"unknown_commodity","message":"Unknown transfer."}
+    },
+    {
+      "name": "transfer at torre-grigia uses the same entrepot",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{"wine":10},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"direction":"withdraw","commodityId":"wine","quantity":4},
+      "expect": {"ok":true,"state":{"purseMinor":30000,"hold":{"wine":4},"entrepot":{"wine":6},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"}}
+    }
+  ]
+}

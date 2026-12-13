@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "name": "coaster refused with 17025 kg aboard",
+      "state": {"purseMinor":100000,"hold":{"fresh-fish":681},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"lateen-coaster"},
+      "expect": {"ok":false,"code":"cargo_too_heavy","message":"Store or sell cargo before changing to this smaller hold."}
+    },
+    {
+      "name": "coaster bought with exactly 17000 kg aboard",
+      "state": {"purseMinor":100000,"hold":{"fresh-fish":680},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"lateen-coaster"},
+      "expect": {"ok":true,"state":{"purseMinor":65000,"hold":{"fresh-fish":680},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "switch back to the owned brig is free",
+      "state": {"purseMinor":65000,"hold":{"fresh-fish":680},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"hero-merchant"},
+      "expect": {"ok":true,"state":{"purseMinor":65000,"hold":{"fresh-fish":680},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "switch to the owned coaster is free",
+      "state": {"purseMinor":65000,"hold":{"fresh-fish":680},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"lateen-coaster"},
+      "expect": {"ok":true,"state":{"purseMinor":65000,"hold":{"fresh-fish":680},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "switch to the owned coaster refused when cargo is too heavy",
+      "state": {"purseMinor":65000,"hold":{"fresh-fish":681},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"lateen-coaster"},
+      "expect": {"ok":false,"code":"cargo_too_heavy","message":"Store or sell cargo before changing to this smaller hold."}
+    },
+    {
+      "name": "free switch needs no silver",
+      "state": {"purseMinor":0,"hold":{"fresh-fish":680},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"lateen-coaster"},
+      "expect": {"ok":true,"state":{"purseMinor":0,"hold":{"fresh-fish":680},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "the current hull is already equipped",
+      "state": {"purseMinor":100000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"hero-merchant"},
+      "expect": {"ok":false,"code":"already_equipped","message":"Already equipped."}
+    },
+    {
+      "name": "sweeps from the starting purse",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"sweeps"},
+      "expect": {"ok":true,"state":{"purseMinor":24500,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","sweeps"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "sweeps twice",
+      "state": {"purseMinor":24500,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","sweeps"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"sweeps"},
+      "expect": {"ok":false,"code":"already_equipped","message":"Already equipped."}
+    },
+    {
+      "name": "canvas after sweeps",
+      "state": {"purseMinor":24500,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","sweeps"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"canvas"},
+      "expect": {"ok":true,"state":{"purseMinor":16000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","sweeps","canvas"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "sweeps with the exact purse",
+      "state": {"purseMinor":5500,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"sweeps"},
+      "expect": {"ok":true,"state":{"purseMinor":0,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","sweeps"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "sweeps one soldo short",
+      "state": {"purseMinor":5499,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"sweeps"},
+      "expect": {"ok":false,"code":"insufficient_funds","message":"Not enough silver."}
+    },
+    {
+      "name": "three-mast trader from the starting purse",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"three-mast-trader"},
+      "expect": {"ok":false,"code":"insufficient_funds","message":"Not enough silver."}
+    },
+    {
+      "name": "three-mast trader with 65000 kg aboard",
+      "state": {"purseMinor":100000,"hold":{"grain":1300},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"three-mast-trader"},
+      "expect": {"ok":true,"state":{"purseMinor":40000,"hold":{"grain":1300},"entrepot":{},"activeHull":"three-mast-trader","ownedItems":["hero-merchant","three-mast-trader"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"}}
+    },
+    {
+      "name": "three-mast trader with 65025 kg aboard",
+      "state": {"purseMinor":100000,"hold":{"grain":1300,"fresh-fish":1},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"three-mast-trader"},
+      "expect": {"ok":false,"code":"cargo_too_heavy","message":"Store or sell cargo before changing to this smaller hold."}
+    },
+    {
+      "name": "cargo weight checked before funds",
+      "state": {"purseMinor":0,"hold":{"fresh-fish":681},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"lateen-coaster"},
+      "expect": {"ok":false,"code":"cargo_too_heavy","message":"Store or sell cargo before changing to this smaller hold."}
+    },
+    {
+      "name": "order while not docked",
+      "state": {"purseMinor":100000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":null},
+      "command": {"itemId":"canvas"},
+      "expect": {"ok":false,"code":"not_docked","message":"Dock to visit the shipyard."}
+    },
+    {
+      "name": "unknown item",
+      "state": {"purseMinor":100000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"galleon"},
+      "expect": {"ok":false,"code":"unknown_item","message":"Unknown shipyard order."}
+    },
+    {
+      "name": "a commodity is not a shipyard item",
+      "state": {"purseMinor":100000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"itemId":"grain"},
+      "expect": {"ok":false,"code":"unknown_item","message":"Unknown shipyard order."}
+    },
+    {
+      "name": "order at torre-grigia",
+      "state": {"purseMinor":100000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"itemId":"cannons"},
+      "expect": {"ok":true,"state":{"purseMinor":96000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant","cannons"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"}}
+    }
+  ]
+}

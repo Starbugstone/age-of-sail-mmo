@@ -1,0 +1,293 @@
+{
+  "version": 1,
+  "vectors": [
+    {
+      "name": "buy 7 olive oil at velastra",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"olive-oil","quantity":7},
+      "expect": {"ok":true,"state":{"purseMinor":28740,"hold":{"olive-oil":7},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":7,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},"receipt":{"side":"buy","settlementId":"velastra","commodityId":"olive-oil","quantity":7,"unitPriceMinor":180,"totalMinor":1260,"purseAfterMinor":28740,"heldAfter":7,"holdMassAfterKg":420}}
+    },
+    {
+      "name": "sell those 7 jars at torre-grigia",
+      "state": {"purseMinor":28740,"hold":{"olive-oil":7},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":7,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":7},
+      "expect": {"ok":true,"state":{"purseMinor":30595,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":595,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"sell","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":7,"unitPriceMinor":265,"totalMinor":1855,"purseAfterMinor":30595,"heldAfter":0,"holdMassAfterKg":0}}
+    },
+    {
+      "name": "buy 79 timber costs 20 more than the purse",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"timber","quantity":79},
+      "expect": {"ok":false,"code":"insufficient_funds","message":"Not enough silver: 300.20 silver needed."}
+    },
+    {
+      "name": "buy 78 timber fits the purse",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"timber","quantity":78},
+      "expect": {"ok":true,"state":{"purseMinor":360,"hold":{"timber":78},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},"receipt":{"side":"buy","settlementId":"velastra","commodityId":"timber","quantity":78,"unitPriceMinor":380,"totalMinor":29640,"purseAfterMinor":360,"heldAfter":78,"holdMassAfterKg":9360}}
+    },
+    {
+      "name": "buy with the exact purse",
+      "state": {"purseMinor":1260,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"olive-oil","quantity":7},
+      "expect": {"ok":true,"state":{"purseMinor":0,"hold":{"olive-oil":7},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":7,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},"receipt":{"side":"buy","settlementId":"velastra","commodityId":"olive-oil","quantity":7,"unitPriceMinor":180,"totalMinor":1260,"purseAfterMinor":0,"heldAfter":7,"holdMassAfterKg":420}}
+    },
+    {
+      "name": "buy one soldo short",
+      "state": {"purseMinor":1259,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"olive-oil","quantity":7},
+      "expect": {"ok":false,"code":"insufficient_funds","message":"Not enough silver: 12.60 silver needed."}
+    },
+    {
+      "name": "buy quantity 0",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"grain","quantity":0},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Trade between 1 and 10000 units."}
+    },
+    {
+      "name": "sell quantity 0",
+      "state": {"purseMinor":30000,"hold":{"grain":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"grain","quantity":0},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Trade between 1 and 10000 units."}
+    },
+    {
+      "name": "buy quantity -1",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"grain","quantity":-1},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Trade between 1 and 10000 units."}
+    },
+    {
+      "name": "sell quantity -1",
+      "state": {"purseMinor":30000,"hold":{"grain":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"grain","quantity":-1},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Trade between 1 and 10000 units."}
+    },
+    {
+      "name": "buy quantity 1.5",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"grain","quantity":1.5},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Trade between 1 and 10000 units."}
+    },
+    {
+      "name": "sell quantity 1.5",
+      "state": {"purseMinor":30000,"hold":{"grain":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"grain","quantity":1.5},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Trade between 1 and 10000 units."}
+    },
+    {
+      "name": "buy quantity 10001",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"grain","quantity":10001},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Trade between 1 and 10000 units."}
+    },
+    {
+      "name": "sell quantity 10001",
+      "state": {"purseMinor":30000,"hold":{"grain":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"grain","quantity":10001},
+      "expect": {"ok":false,"code":"invalid_quantity","message":"Trade between 1 and 10000 units."}
+    },
+    {
+      "name": "buy quantity 1",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"grain","quantity":1},
+      "expect": {"ok":true,"state":{"purseMinor":29740,"hold":{"grain":1},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},"receipt":{"side":"buy","settlementId":"velastra","commodityId":"grain","quantity":1,"unitPriceMinor":260,"totalMinor":260,"purseAfterMinor":29740,"heldAfter":1,"holdMassAfterKg":50}}
+    },
+    {
+      "name": "buy quantity 10000 passes the quantity check and meets the hold",
+      "state": {"purseMinor":10000000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"grain","quantity":10000},
+      "expect": {"ok":false,"code":"hold_full","message":"The hold has room for 2400 sacks."}
+    },
+    {
+      "name": "buy quantity 10000 passes the quantity check and meets the purse",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"grain","quantity":10000},
+      "expect": {"ok":false,"code":"insufficient_funds","message":"Not enough silver: 26000.00 silver needed."}
+    },
+    {
+      "name": "sell quantity 10000 of 5 held",
+      "state": {"purseMinor":30000,"hold":{"grain":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"grain","quantity":10000},
+      "expect": {"ok":false,"code":"not_enough_cargo","message":"The hold carries 5 sacks of grain."}
+    },
+    {
+      "name": "lateen coaster has room for 212 casks, not 213",
+      "state": {"purseMinor":100000,"hold":{},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"wine","quantity":213},
+      "expect": {"ok":false,"code":"hold_full","message":"The hold has room for 212 casks."}
+    },
+    {
+      "name": "lateen coaster takes 212 casks",
+      "state": {"purseMinor":100000,"hold":{},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"wine","quantity":212},
+      "expect": {"ok":true,"state":{"purseMinor":23680,"hold":{"wine":212},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"buy","settlementId":"torre-grigia","commodityId":"wine","quantity":212,"unitPriceMinor":360,"totalMinor":76320,"purseAfterMinor":23680,"heldAfter":212,"holdMassAfterKg":16960}}
+    },
+    {
+      "name": "lateen coaster filled to exactly 17000 kg",
+      "state": {"purseMinor":100000,"hold":{},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"salt","quantity":340},
+      "expect": {"ok":true,"state":{"purseMinor":59200,"hold":{"salt":340},"entrepot":{},"activeHull":"lateen-coaster","ownedItems":["hero-merchant","lateen-coaster"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"buy","settlementId":"torre-grigia","commodityId":"salt","quantity":340,"unitPriceMinor":120,"totalMinor":40800,"purseAfterMinor":59200,"heldAfter":340,"holdMassAfterKg":17000}}
+    },
+    {
+      "name": "brig filled to exactly 120000 kg",
+      "state": {"purseMinor":10000000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"salt","quantity":2400},
+      "expect": {"ok":true,"state":{"purseMinor":9712000,"hold":{"salt":2400},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"buy","settlementId":"torre-grigia","commodityId":"salt","quantity":2400,"unitPriceMinor":120,"totalMinor":288000,"purseAfterMinor":9712000,"heldAfter":2400,"holdMassAfterKg":120000}}
+    },
+    {
+      "name": "full brig refuses one more basket",
+      "state": {"purseMinor":9712000,"hold":{"salt":2400},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"fresh-fish","quantity":1},
+      "expect": {"ok":false,"code":"hold_full","message":"The hold has room for 0 baskets."}
+    },
+    {
+      "name": "brig one basket under capacity takes it",
+      "state": {"purseMinor":1000,"hold":{"salt":2399,"fresh-fish":1},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"fresh-fish","quantity":1},
+      "expect": {"ok":true,"state":{"purseMinor":740,"hold":{"salt":2399,"fresh-fish":2},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"buy","settlementId":"torre-grigia","commodityId":"fresh-fish","quantity":1,"unitPriceMinor":260,"totalMinor":260,"purseAfterMinor":740,"heldAfter":2,"holdMassAfterKg":120000}}
+    },
+    {
+      "name": "sell from an empty hold",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"wine","quantity":1},
+      "expect": {"ok":false,"code":"not_enough_cargo","message":"The hold carries 0 casks of wine."}
+    },
+    {
+      "name": "sell 6 of 5 held",
+      "state": {"purseMinor":30000,"hold":{"wine":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"wine","quantity":6},
+      "expect": {"ok":false,"code":"not_enough_cargo","message":"The hold carries 5 casks of wine."}
+    },
+    {
+      "name": "sell all 5 held drops the entry",
+      "state": {"purseMinor":30000,"hold":{"wine":5,"grain":2},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"wine","quantity":5},
+      "expect": {"ok":true,"state":{"purseMinor":30975,"hold":{"grain":2},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},"receipt":{"side":"sell","settlementId":"velastra","commodityId":"wine","quantity":5,"unitPriceMinor":195,"totalMinor":975,"purseAfterMinor":30975,"heldAfter":0,"holdMassAfterKg":100}}
+    },
+    {
+      "name": "buy while not docked",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":null},
+      "command": {"side":"buy","commodityId":"grain","quantity":1},
+      "expect": {"ok":false,"code":"not_docked","message":"Dock at a settlement to trade."}
+    },
+    {
+      "name": "sell while not docked",
+      "state": {"purseMinor":30000,"hold":{"grain":1},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":null},
+      "command": {"side":"sell","commodityId":"grain","quantity":1},
+      "expect": {"ok":false,"code":"not_docked","message":"Dock at a settlement to trade."}
+    },
+    {
+      "name": "unknown commodity",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"pearls","quantity":1},
+      "expect": {"ok":false,"code":"unknown_commodity","message":"Unknown commodity pearls."}
+    },
+    {
+      "name": "unknown commodity checked before quantity",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"pearls","quantity":0},
+      "expect": {"ok":false,"code":"unknown_commodity","message":"Unknown commodity pearls."}
+    },
+    {
+      "name": "not docked checked before commodity",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":null},
+      "command": {"side":"buy","commodityId":"pearls","quantity":0},
+      "expect": {"ok":false,"code":"not_docked","message":"Dock at a settlement to trade."}
+    },
+    {
+      "name": "funds checked before hold room",
+      "state": {"purseMinor":100,"hold":{"salt":2400},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"salt","quantity":1},
+      "expect": {"ok":false,"code":"insufficient_funds","message":"Not enough silver: 1.20 silver needed."}
+    },
+    {
+      "name": "guide: buy 100 jars at velastra",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"olive-oil","quantity":100},
+      "expect": {"ok":true,"state":{"purseMinor":12000,"hold":{"olive-oil":100},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":100,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},"receipt":{"side":"buy","settlementId":"velastra","commodityId":"olive-oil","quantity":100,"unitPriceMinor":180,"totalMinor":18000,"purseAfterMinor":12000,"heldAfter":100,"holdMassAfterKg":6000}}
+    },
+    {
+      "name": "guide: sell 100 jars at torre-grigia",
+      "state": {"purseMinor":12000,"hold":{"olive-oil":100},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":100,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":100},
+      "expect": {"ok":true,"state":{"purseMinor":38500,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":8500,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"sell","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":100,"unitPriceMinor":265,"totalMinor":26500,"purseAfterMinor":38500,"heldAfter":0,"holdMassAfterKg":0}}
+    },
+    {
+      "name": "guide: split sale, first 10 jars",
+      "state": {"purseMinor":12000,"hold":{"olive-oil":100},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":100,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":10},
+      "expect": {"ok":true,"state":{"purseMinor":14650,"hold":{"olive-oil":90},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":850,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"sell","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":10,"unitPriceMinor":265,"totalMinor":2650,"purseAfterMinor":14650,"heldAfter":90,"holdMassAfterKg":5400}}
+    },
+    {
+      "name": "guide: split sale, last 90 jars",
+      "state": {"purseMinor":14650,"hold":{"olive-oil":90},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":850,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":90},
+      "expect": {"ok":true,"state":{"purseMinor":38500,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":850,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"sell","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":90,"unitPriceMinor":265,"totalMinor":23850,"purseAfterMinor":38500,"heldAfter":0,"holdMassAfterKg":0}}
+    },
+    {
+      "name": "guide: buying after the first delivery counts nothing",
+      "state": {"purseMinor":38500,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":850,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"olive-oil","quantity":5},
+      "expect": {"ok":true,"state":{"purseMinor":37600,"hold":{"olive-oil":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":850,"storedOilUnits":0},"berth":"velastra"},"receipt":{"side":"buy","settlementId":"velastra","commodityId":"olive-oil","quantity":5,"unitPriceMinor":180,"totalMinor":900,"purseAfterMinor":37600,"heldAfter":5,"holdMassAfterKg":300}}
+    },
+    {
+      "name": "guide: oil bought at torre-grigia is not counted",
+      "state": {"purseMinor":30000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"olive-oil","quantity":5},
+      "expect": {"ok":true,"state":{"purseMinor":28500,"hold":{"olive-oil":5},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"buy","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":5,"unitPriceMinor":300,"totalMinor":1500,"purseAfterMinor":28500,"heldAfter":5,"holdMassAfterKg":300}}
+    },
+    {
+      "name": "guide: selling back at velastra spends counted jars without profit",
+      "state": {"purseMinor":12000,"hold":{"olive-oil":100},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":100,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":30},
+      "expect": {"ok":true,"state":{"purseMinor":16800,"hold":{"olive-oil":70},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":70,"profitMinor":0,"storedOilUnits":0},"berth":"velastra"},"receipt":{"side":"sell","settlementId":"velastra","commodityId":"olive-oil","quantity":30,"unitPriceMinor":160,"totalMinor":4800,"purseAfterMinor":16800,"heldAfter":70,"holdMassAfterKg":4200}}
+    },
+    {
+      "name": "guide: only counted jars earn the margin",
+      "state": {"purseMinor":30000,"hold":{"olive-oil":50},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":20,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":50},
+      "expect": {"ok":true,"state":{"purseMinor":43250,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":1700,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"sell","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":50,"unitPriceMinor":265,"totalMinor":13250,"purseAfterMinor":43250,"heldAfter":0,"holdMassAfterKg":0}}
+    },
+    {
+      "name": "guide: uncounted jars at torre-grigia leave the guide open",
+      "state": {"purseMinor":30000,"hold":{"olive-oil":50},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":50},
+      "expect": {"ok":true,"state":{"purseMinor":43250,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"sell","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":50,"unitPriceMinor":265,"totalMinor":13250,"purseAfterMinor":43250,"heldAfter":0,"holdMassAfterKg":0}}
+    },
+    {
+      "name": "guide: first delivery clears the stored jar count",
+      "state": {"purseMinor":30000,"hold":{"olive-oil":36},"entrepot":{"olive-oil":64},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":36,"profitMinor":0,"storedOilUnits":64},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":36},
+      "expect": {"ok":true,"state":{"purseMinor":39540,"hold":{},"entrepot":{"olive-oil":64},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":3060,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"sell","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":36,"unitPriceMinor":265,"totalMinor":9540,"purseAfterMinor":39540,"heldAfter":0,"holdMassAfterKg":0}}
+    },
+    {
+      "name": "guide: other goods leave the counters alone",
+      "state": {"purseMinor":30000,"hold":{"olive-oil":12},"entrepot":{"olive-oil":3},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":12,"profitMinor":0,"storedOilUnits":3},"berth":"velastra"},
+      "command": {"side":"buy","commodityId":"grain","quantity":2},
+      "expect": {"ok":true,"state":{"purseMinor":29480,"hold":{"olive-oil":12,"grain":2},"entrepot":{"olive-oil":3},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":12,"profitMinor":0,"storedOilUnits":3},"berth":"velastra"},"receipt":{"side":"buy","settlementId":"velastra","commodityId":"grain","quantity":2,"unitPriceMinor":260,"totalMinor":520,"purseAfterMinor":29480,"heldAfter":2,"holdMassAfterKg":820}}
+    },
+    {
+      "name": "sale lifts the purse to exactly the ceiling",
+      "state": {"purseMinor":999999998145,"hold":{"olive-oil":7},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":7},
+      "expect": {"ok":true,"state":{"purseMinor":1000000000000,"hold":{},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"sell","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":7,"unitPriceMinor":265,"totalMinor":1855,"purseAfterMinor":1000000000000,"heldAfter":0,"holdMassAfterKg":0}}
+    },
+    {
+      "name": "sale one soldo past the ceiling",
+      "state": {"purseMinor":999999998146,"hold":{"olive-oil":7},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":7},
+      "expect": {"ok":false,"code":"purse_full","message":"Make room in your purse for the sale."}
+    },
+    {
+      "name": "sale at the ceiling",
+      "state": {"purseMinor":1000000000000,"hold":{"olive-oil":7},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"sell","commodityId":"olive-oil","quantity":1},
+      "expect": {"ok":false,"code":"purse_full","message":"Make room in your purse for the sale."}
+    },
+    {
+      "name": "buy at the ceiling",
+      "state": {"purseMinor":1000000000000,"hold":{"olive-oil":7},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
+      "command": {"side":"buy","commodityId":"olive-oil","quantity":1},
+      "expect": {"ok":true,"state":{"purseMinor":999999999700,"hold":{"olive-oil":8},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"buy","settlementId":"torre-grigia","commodityId":"olive-oil","quantity":1,"unitPriceMinor":300,"totalMinor":300,"purseAfterMinor":999999999700,"heldAfter":8,"holdMassAfterKg":480}}
+    }
+  ]
+}
