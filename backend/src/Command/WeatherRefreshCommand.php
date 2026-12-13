@@ -13,7 +13,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Fetches current Mediterranean weather and publishes a new revision (docs/weather-service.md).
- * app:cron:run calls the same refresh once an hour; this command is for a manual run.
+ * app:cron:run calls the same refresh every five minutes; this command is for a manual run.
  */
 #[AsCommand(name: 'app:weather:refresh', description: 'Fetch regional weather and publish a new revision')]
 final class WeatherRefreshCommand

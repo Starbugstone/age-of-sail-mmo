@@ -9,6 +9,7 @@
         <ul>
             <li><a href="{{ path('admin_dashboard') }}" {% if route == 'admin_dashboard' %}aria-current="page"{% endif %}>Overview</a></li>
             <li><a href="{{ path('admin_world') }}" {% if route == 'admin_world' %}aria-current="page"{% endif %}>World view</a></li>
+            <li><a href="{{ path('admin_weather') }}" {% if route == 'admin_weather' %}aria-current="page"{% endif %}>Weather</a></li>
             <li><a href="{{ path('admin_users') }}" {% if route starts with 'admin_user' %}aria-current="page"{% endif %}>Players</a></li>
             <li><a href="{{ path('admin_logs') }}" {% if route == 'admin_logs' %}aria-current="page"{% endif %}>Logs</a></li>
         </ul>

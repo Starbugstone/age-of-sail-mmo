@@ -9,11 +9,12 @@ final class WeatherRegion
 {
     public function __construct(
         public readonly string $id,
-        /** "cell" or "port" */
+        /** "cell", "port" or "point" */
         public readonly string $kind,
         public readonly float $lat,
         public readonly float $lon,
         public readonly string $timeZone,
+        public readonly ?string $name = null,
     ) {
     }
 }

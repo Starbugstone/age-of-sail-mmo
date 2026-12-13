@@ -138,7 +138,7 @@ final class WeatherRefreshTest extends KernelTestCase
 
         self::assertSame(0, $this->weather()->snapshotAt('med-38n-18e', self::T0_MS - 1)->revision);
         $first = $this->weather()->snapshotAt('med-38n-18e', self::T0_MS + 3_599_999);
-        self::assertSame([1, self::T0_MS, self::T0_MS + 3_600_000], [$first->revision, $first->effectiveAtMs, $first->nextRefreshDueMs]);
+        self::assertSame([1, self::T0_MS, self::T0_MS + 1_800_000], [$first->revision, $first->effectiveAtMs, $first->nextRefreshDueMs]);
         self::assertEqualsWithDelta(deg2rad(240.0), $first->fromRad, 1e-12);
         $second = $this->weather()->snapshotAt('med-38n-18e', self::T0_MS + 3_600_000);
         self::assertSame(2, $second->revision);
@@ -146,6 +146,29 @@ final class WeatherRefreshTest extends KernelTestCase
 
         // A missed refresh: three hours later nothing new was published.
         self::assertTrue($this->weather()->snapshotAt('med-38n-18e', self::T0_MS + 4 * 3_600_000 + 1)->stale);
+    }
+
+    public function testBlendAcrossNorthAndAcrossPublications(): void
+    {
+        $point = static fn (int $deg): array => ['observedAgoSec' => 60, 'windFromDeg' => $deg, 'windSpeed' => 10, 'unit' => 'm/s'];
+        $this->refresher()->refreshWith($this->fixture(['default' => $point(359), 'regions' => ['port-piraeus' => $point(1)]]), true);
+        $x = (23.64 - 15) * 111320 * cos(deg2rad(38));
+        $z = -0.06 * 111320;
+        $read = fn (float $offset, int $ms): float => $this->weather()->atPosition('sea:mediterranean', $x + $offset, $z, self::T0_MS + $ms)->fromDeg() ?? 180;
+        self::assertEqualsWithDelta(1, $read(0, 0), 0.0001);
+        $previous = $read(-50000, 0);
+        for ($i = -49000; $i <= 0; $i += 1000) {
+            $angle = $read($i, 0);
+            self::assertLessThan(1.01, min($angle, 360 - $angle));
+            self::assertLessThan(0.65, abs(fmod($angle - $previous + 540, 360) - 180));
+            $previous = $angle;
+        }
+        static::mockTime('+30 minutes');
+        $this->refresher()->refreshWith($this->fixture(['default' => $point(359)]), true);
+        self::assertEqualsWithDelta(1, $read(0, 1_800_000), 0.0001);
+        $mid = $read(0, 1_950_000);
+        self::assertLessThan(0.001, min($mid, 360 - $mid));
+        self::assertEqualsWithDelta(359, $read(0, 2_100_000), 0.0001);
     }
 
     public function testSnapshotsCarryLocalSunriseAndSunset(): void
@@ -159,7 +182,7 @@ final class WeatherRefreshTest extends KernelTestCase
         self::assertGreaterThan($ionian->sunsetMs, $gibraltar->sunsetMs, 'The western harbour keeps daylight after the Ionian sunset.');
     }
 
-    public function testCronRefreshesHourlyAndSkipsWhileFresh(): void
+    public function testCronRefreshesEveryHalfHourAndSkipsWhileFresh(): void
     {
         $cron = new CommandTester((new Application(self::$kernel ?? self::bootKernel()))->find('app:cron:run'));
 
@@ -168,7 +191,10 @@ final class WeatherRefreshTest extends KernelTestCase
         static::mockTime('+10 minutes');
         $cron->execute([]);
         self::assertStringContainsString('Weather: skipped, the last refresh is recent.', $cron->getDisplay());
-        static::mockTime('+46 minutes');
+        static::mockTime('+19 minutes');
+        $cron->execute([]);
+        self::assertStringContainsString('skipped', $cron->getDisplay());
+        static::mockTime('+1 minute');
         $cron->execute([]);
         self::assertStringContainsString('Weather: published revision 2', $cron->getDisplay());
         self::assertSame(2, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM weather_refresh'));

@@ -20,7 +20,7 @@ use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-/** The hourly refresh through MET Norway with a MockHttpClient and the real forecast cache table. */
+/** The scheduled refresh through MET Norway with a MockHttpClient and the real forecast cache table. */
 final class MetNorwayRefreshTest extends KernelTestCase
 {
     use ClockSensitiveTrait;
@@ -35,15 +35,21 @@ final class MetNorwayRefreshTest extends KernelTestCase
         self::bootKernel();
     }
 
-    public function testARefreshFetchesEveryRegionOnceThenReadsTheCacheHourly(): void
+    public function testSixStaggeredGroupsCoverEveryRegionAndPublishEveryHalfHour(): void
     {
         $client = new MockHttpClient(static fn (string $method, string $url): MockResponse => MetNorwayFixture::response($url, self::EXPIRES));
         $provider = $this->provider($client);
         $regionCount = \count($this->service(WeatherRegions::class)->catalogue()->regions());
 
+        static::mockTime('2026-12-13 11:55:00 UTC');
+        for ($i = 0; $i < 6; ++$i) {
+            $before = $client->getRequestsCount();
+            $this->refresher()->refreshWith($provider);
+            self::assertLessThanOrEqual(ceil($regionCount / 6), $client->getRequestsCount() - $before);
+            static::mockTime('+5 minutes');
+        }
         $first = $this->refresher()->refreshWith($provider, true);
-
-        self::assertSame([RefreshResult::PUBLISHED, $regionCount, 0, 0, []], [$first->outcome, $first->fresh, $first->stale, $first->fallback, $first->errors]);
+        self::assertSame([RefreshResult::PUBLISHED, 3, $regionCount, 0, 0, []], [$first->outcome, $first->revision, $first->fresh, $first->stale, $first->fallback, $first->errors]);
         self::assertSame($regionCount, $client->getRequestsCount(), 'One request per region, none repeated.');
         self::assertSame($regionCount, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM weather_forecast_cache WHERE provider = 'met-norway'"));
         self::assertSame(MetNorwayFixture::LAST_MODIFIED, $this->db()->fetchOne("SELECT last_modified FROM weather_forecast_cache WHERE coord_key = '38.6,19.3'"));
@@ -55,19 +61,21 @@ final class MetNorwayRefreshTest extends KernelTestCase
         self::assertSame(1.2, $ionian->precipitationMm);
         self::assertSame('Data from MET Norway', $ionian->toArray()['attribution']['text'] ?? null);
 
-        // An hour later Expires has passed, but the three-hour minimum has not: no request.
-        static::mockTime('+1 hour');
+        // Half an hour later Expires has passed, but the three-hour minimum has not: no request.
+        static::mockTime('+30 minutes');
         $second = $this->refresher()->refreshWith($provider, true);
 
         self::assertSame([$regionCount, []], [$second->fresh, $second->errors]);
         self::assertSame($regionCount, $client->getRequestsCount());
         $later = $this->weather()->snapshotAt('med-38n-18e', self::STEP_12_MS + 7_200_000);
-        self::assertSame([2, self::STEP_12_MS + 3_600_000, 9.8], [$later->revision, $later->observedAtMs, $later->speedMs], 'The 13:00 step, read from the cache.');
+        self::assertSame([4, self::STEP_12_MS + 3_600_000, 9.8], [$later->revision, $later->observedAtMs, $later->speedMs], 'The 13:00 step, read from the cache.');
     }
 
     public function testAThrottledRefreshStopsAndRegionsKeepTheirLastSnapshot(): void
     {
-        $this->refresher()->refreshWith($this->provider(new MockHttpClient(static fn (string $m, string $url): MockResponse => MetNorwayFixture::response($url, self::EXPIRES))), true);
+        $provider = $this->provider(new MockHttpClient(static fn (string $m, string $url): MockResponse => MetNorwayFixture::response($url, self::EXPIRES)));
+        $provider->fetch([$this->service(WeatherRegions::class)->catalogue()->region('med-38n-18e')]);
+        $this->refresher()->refreshWith($provider, true);
         static::mockTime('+7 hours');
         $throttled = new MockHttpClient(static fn (): MockResponse => new MockResponse('', ['http_code' => 429]));
 

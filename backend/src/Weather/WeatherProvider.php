@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Weather;
 
 /**
- * Fetches current conditions for a batch of points. Called only by the hourly refresh, never
+ * Fetches current conditions for a batch of points. Called only by the scheduled refresh, never
  * during a player request. A point missing from the answer keeps its last good snapshot.
  */
 interface WeatherProvider

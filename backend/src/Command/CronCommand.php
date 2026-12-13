@@ -22,9 +22,9 @@ use Symfony\Component\Lock\LockFactory;
  * Bounded housekeeping for a host cron entry (every 5 minutes suggested). Each step is an
  * indexed DELETE or a single INSERT; a lock skips the run if the previous one is still going.
  * Expired presence never needs this to be correct: every read filters on the lease.
- * The weather refresh runs at most once an hour and is bounded by its own time budget.
+ * The weather refresh runs at most every five minutes and is bounded by its own time budget.
  */
-#[AsCommand(name: 'app:cron:run', description: 'Record an online sample, delete expired rows and refresh the weather hourly')]
+#[AsCommand(name: 'app:cron:run', description: 'Record an online sample, delete expired rows and refresh weather caches and publish half-hourly')]
 final class CronCommand
 {
     public function __construct(

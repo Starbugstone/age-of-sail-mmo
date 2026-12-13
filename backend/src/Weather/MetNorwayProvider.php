@@ -54,6 +54,8 @@ final class MetNorwayProvider implements WeatherProvider
         private readonly int $minRefetchMs,
         #[Autowire('%app.weather.met_norway.refetch_spread_ms%')]
         private readonly int $refetchSpreadMs,
+        #[Autowire('%app.weather.met_norway.jitter_ms%')]
+        private readonly int $jitterMs = 0,
     ) {
     }
 
@@ -79,6 +81,52 @@ final class MetNorwayProvider implements WeatherProvider
     public static function keyFor(WeatherRegion $region): string
     {
         return self::coordinate($region->lat).','.self::coordinate($region->lon);
+    }
+
+    /**
+     * A stable shuffle avoids fetching one coastline at a time. Every six cron
+     * ticks visit each point once. Vary order within a slot to avoid starvation
+     * when a slow provider exhausts the request budget.
+     *
+     * @param list<WeatherRegion> $regions
+     *
+     * @return list<WeatherRegion>
+     */
+    public static function scheduled(array $regions, int $nowMs): array
+    {
+        $keys = array_map(static fn (WeatherRegion $r): string => hash('sha256', $r->id), $regions);
+        array_multisort($keys, SORT_STRING, $regions);
+        $slot = intdiv($nowMs, 300_000) % 6;
+        $group = array_values(array_filter($regions, static fn (int $i): bool => $i % 6 === $slot, \ARRAY_FILTER_USE_KEY));
+        shuffle($group);
+
+        return $group;
+    }
+
+    /**
+     * @param list<WeatherRegion> $regions
+     *
+     * @return array<string, ProviderObservation>
+     */
+    public function cached(array $regions, int $nowMs): array
+    {
+        $entries = $this->cache->load(self::NAME, array_map(self::keyFor(...), $regions));
+        $out = [];
+        foreach ($regions as $region) {
+            $entry = $entries[self::keyFor($region)] ?? null;
+            // Allow one scheduling round after expiry. If renewal failed,
+            // let the normal stale-observation rules take over.
+            if (null === $entry || $nowMs >= $this->nextRequestAtMs($entry) + 1_800_000) {
+                continue;
+            }
+            $doc = self::decode($entry->body);
+            $observation = null === $doc ? null : self::observation($doc, $nowMs + $this->leadMs);
+            if (null !== $observation) {
+                $out[$region->id] = $observation;
+            }
+        }
+
+        return $out;
     }
 
     public function fetch(array $regions, ?int $deadlineMs = null): array
@@ -112,7 +160,6 @@ final class MetNorwayProvider implements WeatherProvider
         $lastWaveMs = null;
         while ([] !== $pending && !$stop) {
             if (null !== $lastWaveMs) {
-                // Spread requests: at most $concurrency every wave interval, never a burst of 115.
                 $waitMs = $lastWaveMs + $this->waveIntervalMs - $this->nowMs();
                 if ($waitMs > 0) {
                     $this->clock->sleep($waitMs / 1000);
@@ -128,6 +175,14 @@ final class MetNorwayProvider implements WeatherProvider
             // Responses are lazy: every request of the wave is in flight before the first is read.
             $responses = [];
             foreach ($wave as $key) {
+                if ($this->jitterMs > 0) {
+                    $this->clock->sleep(random_int(25, 25 + $this->jitterMs) / 1000);
+                    if (null !== $deadlineMs && $this->nowMs() >= $deadlineMs) {
+                        $problems[] = 'MET Norway refresh budget spent during request spacing';
+                        $stop = true;
+                        break;
+                    }
+                }
                 $responses[$key] = $this->request($key, $cached[$key] ?? null, $agent);
             }
             foreach ($responses as $key => $response) {
@@ -223,7 +278,7 @@ final class MetNorwayProvider implements WeatherProvider
                 return $cached->body;
             }
             if (429 === $status) {
-                return ['MET Norway answered 429 Too Many Requests: this refresh stops and retries next hour', true];
+                return ['MET Norway answered 429 Too Many Requests: this refresh stops and retries on a later refresh', true];
             }
             if (403 === $status) {
                 $this->logger->error('MET Norway refused the request (403). Check WEATHER_MET_NO_USER_AGENT and the coordinate precision.', ['provider' => self::NAME]);

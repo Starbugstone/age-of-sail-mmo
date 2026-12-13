@@ -31,15 +31,15 @@ final class MovementWind
 
     public function at(string $sceneId, float $x, float $z, int $nowMs): Wind
     {
-        if (self::FORECAST === $this->source) {
+        if (self::FORECAST === $this->source && !$this->weather->usesRegionalWeather($sceneId)) {
             return $this->data->windClock()->at($nowMs);
         }
-        $snapshot = $this->weather->snapshotAt($this->weather->regionForScene($sceneId, $x, $z), $nowMs);
+        $snapshot = $this->weather->atPosition($sceneId, $x, $z, $nowMs);
 
         // Rounded so the stored plan and its JSON carry short, identical values.
         return new Wind(
             $snapshot->revision,
-            round($snapshot->fromDeg() ?? 0.0, 1),
+            fmod(round($snapshot->fromDeg() ?? 0.0, 1), 360.0),
             round($snapshot->speedMs / Sailing::MS_PER_KNOT, 2),
             $snapshot->seaState->value,
             $snapshot->nextRefreshDueMs,

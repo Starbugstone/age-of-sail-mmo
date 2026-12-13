@@ -17,14 +17,32 @@ final class RegionCatalogueTest extends TestCase
         $cells = array_filter($regions, static fn ($r) => 'cell' === $r->kind);
 
         self::assertGreaterThan(90, \count($cells));
-        self::assertLessThanOrEqual(150, \count($regions), 'Keep the hourly provider calls within the free quota.');
+        self::assertLessThanOrEqual(900, \count($regions), 'At most 150 points per five-minute group.');
         foreach ($regions as $region) {
-            self::assertGreaterThan(30.0, $region->lat, $region->id);
-            self::assertLessThan(46.0, $region->lat, $region->id);
-            self::assertGreaterThan(-6.0, $region->lon, $region->id);
-            self::assertLessThan(36.0, $region->lon, $region->id);
+            self::assertGreaterThanOrEqual(29.0, $region->lat, $region->id);
+            self::assertLessThanOrEqual(47.0, $region->lat, $region->id);
+            self::assertGreaterThanOrEqual(-7.0, $region->lon, $region->id);
+            self::assertLessThanOrEqual(37.0, $region->lon, $region->id);
         }
         self::assertSame('Europe/Athens', $catalogue->region('med-38n-18e')->timeZone);
+    }
+
+    public function testEveryTownHasItsOwnNearestForecastAndTheChartRejectsOutsidePoints(): void
+    {
+        $path = \dirname(__DIR__, 4).'/shared/data';
+        $regions = new WeatherRegions($path);
+        $catalogue = $regions->catalogue();
+        self::assertTrue($regions->usesRegionalWeather('sea:mediterranean'));
+        self::assertFalse($regions->usesRegionalWeather('sea:lab-region'));
+        /** @var array{towns: list<array{weatherId: string, pos: array{x:int,z:int}}>} $atlas */
+        $atlas = json_decode((string) file_get_contents($path.'/world/mediterranean/atlas.json'), true, 32, \JSON_THROW_ON_ERROR);
+        foreach ($atlas['towns'] as $town) {
+            $position = $catalogue->position('sea:mediterranean', $town['pos']['x'], $town['pos']['z']);
+            self::assertIsArray($position);
+            self::assertSame($town['weatherId'], array_key_first($catalogue->weights(...$position)));
+        }
+        $this->expectException(\OutOfRangeException::class);
+        $catalogue->position('sea:mediterranean', 1_929_871, 0);
     }
 
     public function testTheLabChartAndItsPortsUseTheIonianCell(): void

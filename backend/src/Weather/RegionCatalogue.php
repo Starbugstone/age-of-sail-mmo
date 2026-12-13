@@ -14,8 +14,8 @@ final class RegionCatalogue
     private const EARTH_METRES_PER_DEGREE = 111_320.0;
 
     /**
-     * @param array<string, WeatherRegion>                                                                                 $regions keyed by id
-     * @param array<string, array{kind: 'fixed', regionId: string}|array{kind: 'geo', originLat: float, originLon: float}> $scenes  keyed by scene id
+     * @param array<string, WeatherRegion>                                                                                                           $regions keyed by id
+     * @param array<string, array{kind: 'fixed', regionId: string}|array{kind: 'geo', originLat: float, originLon: float, maxX: float, maxZ: float}> $scenes  keyed by scene id
      */
     private function __construct(
         public readonly WeatherRules $rules,
@@ -51,7 +51,7 @@ final class RegionCatalogue
             if (1 !== preg_match('/^[a-z0-9-]{1,64}$/', $id) || isset($regions[$id])) {
                 throw new \InvalidArgumentException(\sprintf('Region id "%s" is malformed or repeated.', $id));
             }
-            if (!\in_array($kind, ['cell', 'port'], true) || abs($lat) > 90 || abs($lon) > 180) {
+            if (!\in_array($kind, ['cell', 'port', 'point'], true) || abs($lat) > 90 || abs($lon) > 180) {
                 throw new \InvalidArgumentException(\sprintf('Region "%s" has a bad kind or position.', $id));
             }
             if (!\in_array($tz, \DateTimeZone::listIdentifiers(), true)) {
@@ -60,7 +60,7 @@ final class RegionCatalogue
             if ('cell' === $kind && self::cellId($lat, $lon, $weatherRules->cellSizeDeg) !== $id) {
                 throw new \InvalidArgumentException(\sprintf('Cell "%s" has its point outside the cell.', $id));
             }
-            $regions[$id] = new WeatherRegion($id, $kind, $lat, $lon, $tz);
+            $regions[$id] = new WeatherRegion($id, $kind, $lat, $lon, $tz, isset($raw['name']) ? self::str($raw['name'], 'name') : null);
         }
         if ([] === $regions) {
             throw new \InvalidArgumentException('The weather catalogue has no regions.');
@@ -77,7 +77,10 @@ final class RegionCatalogue
                 }
                 $scenes[(string) $sceneId] = ['kind' => 'fixed', 'regionId' => $regionId];
             } elseif ('geo' === $kind) {
+                $bounds = self::arr($raw['bounds'] ?? [], 'bounds');
                 $scenes[(string) $sceneId] = [
+                    'maxX' => self::num($bounds['maxX'] ?? PHP_FLOAT_MAX, 'maxX'),
+                    'maxZ' => self::num($bounds['maxZ'] ?? PHP_FLOAT_MAX, 'maxZ'),
                     'kind' => 'geo',
                     'originLat' => self::num($raw['originLat'] ?? null, $sceneId.'.originLat'),
                     'originLon' => self::num($raw['originLon'] ?? null, $sceneId.'.originLon'),
@@ -108,17 +111,50 @@ final class RegionCatalogue
      */
     public function regionForScene(string $sceneId, float $x, float $z): string
     {
-        $scene = $this->scenes[$sceneId] ?? throw new \InvalidArgumentException(\sprintf('No weather region for scene "%s".', $sceneId));
+        $point = $this->position($sceneId, $x, $z);
+
+        return \is_string($point) ? $point : $this->cellAt($point[0], $point[1]);
+    }
+
+    /** @return string|array{float,float} Fixed region id or geographic latitude and longitude. */
+    public function position(string $sceneId, float $x, float $z): string|array
+    {
+        $scene = $this->scenes[$sceneId] ?? throw new \InvalidArgumentException('Unknown scene.');
         if ('fixed' === $scene['kind']) {
             return $scene['regionId'];
         }
-        if (!is_finite($x) || !is_finite($z)) {
-            throw new \InvalidArgumentException('The position is not finite.');
+        if (!is_finite($x) || !is_finite($z) || abs($x) > $scene['maxX'] || abs($z) > $scene['maxZ']) {
+            throw new \OutOfRangeException('Position outside chart.');
         }
-        $lat = $scene['originLat'] + $z / self::EARTH_METRES_PER_DEGREE;
-        $lon = $scene['originLon'] + $x / (self::EARTH_METRES_PER_DEGREE * cos(deg2rad($scene['originLat'])));
 
-        return $this->cellAt($lat, $lon);
+        return [$scene['originLat'] + $z / self::EARTH_METRES_PER_DEGREE,
+            $scene['originLon'] + $x / (self::EARTH_METRES_PER_DEGREE * cos(deg2rad($scene['originLat'])))];
+    }
+
+    /**
+     * Modified Shepard weights. A station fades to zero before it can leave
+     * the neighbourhood. At a station its own forecast has weight one.
+     *
+     * @return array<string,float> nearest first
+     */
+    public function weights(float $lat, float $lon): array
+    {
+        $distance = [];
+        $scale = cos(deg2rad($lat));
+        foreach ($this->regions as $region) {
+            $distance[$region->id] = hypot($lat - $region->lat, ($lon - $region->lon) * $scale);
+        }
+        asort($distance, \SORT_NUMERIC);
+        $nearest = array_slice($distance, 0, 7, true);
+        $first = array_key_first($nearest) ?? throw new \LogicException('Empty catalogue.');
+        if ($nearest[$first] < 1e-8) {
+            return [$first => 1.0];
+        }
+        $radius = 7 === \count($nearest) ? array_pop($nearest) : \INF;
+        $weights = array_map(static fn (float $d): float => (1 / $d - 1 / $radius) ** 2, $nearest);
+        $sum = array_sum($weights);
+
+        return $sum > 0 ? array_map(static fn (float $w): float => $w / $sum, $weights) : [$first => 1.0];
     }
 
     /** The sea cell containing a point, or the cell whose point is nearest when that cell is land. */

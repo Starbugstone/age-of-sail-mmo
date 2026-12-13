@@ -195,3 +195,9 @@ dl.facts dd { margin: 0; }
 .roster tr[aria-selected=true] { background: var(--paper); box-shadow: inset 3px 0 0 var(--focus); }
 .roster tr { cursor: pointer; }
 .roster h2 { margin-top: 0; }
+
+#weather-map { display: block; width: 100%; height: clamp(20rem, 55vh, 44rem); touch-action: none; cursor: grab; }
+#weather-root .roster { display: grid; gap: .6rem; max-height: none; }
+#weather-root :is(input, select) { display: block; width: 100%; font: inherit; padding: .3rem; }
+#weather-info { border-top: 1px solid var(--rule); padding-top: .75rem; }
+#weather-info p { margin: .25rem 0; font-variant-numeric: tabular-nums; }

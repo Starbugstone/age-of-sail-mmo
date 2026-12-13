@@ -14,7 +14,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * Read-only regional weather and daylight for signed-in players. Reads the database only; the
- * weather provider is called by the hourly refresh, never here.
+ * weather provider is called by the scheduled refresh, never here.
  */
 final class WeatherController
 {
@@ -34,16 +34,18 @@ final class WeatherController
         if (!\is_string($scene) || '' === $scene || \strlen($scene) > 80 || false === $x || false === $z || !is_finite($x) || !is_finite($z)) {
             return ApiError::response('invalid_query', 'Give scene and finite x and z.', Response::HTTP_BAD_REQUEST);
         }
+        $nowMs = (int) $this->clock->now()->format('Uv');
         try {
-            $regionId = $this->weather->regionForScene($scene, $x, $z);
+            $snapshot = $this->weather->atPosition($scene, $x, $z, $nowMs);
+        } catch (\OutOfRangeException) {
+            return ApiError::response('invalid_query', 'Position outside chart.', Response::HTTP_BAD_REQUEST);
         } catch (\InvalidArgumentException) {
             return ApiError::response('unknown_scene', 'There is no weather region for this scene.', Response::HTTP_NOT_FOUND);
         }
-        $nowMs = (int) $this->clock->now()->format('Uv');
 
         return new JsonResponse([
             'serverTimeMs' => $nowMs,
-            'weather' => $this->weather->snapshotAt($regionId, $nowMs)->toArray(),
+            'weather' => $snapshot->toArray(),
         ]);
     }
 }

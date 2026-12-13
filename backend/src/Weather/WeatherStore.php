@@ -48,6 +48,34 @@ final class WeatherStore
         return $out;
     }
 
+    /**
+     * At most six stations and two revisions. Each branch seeks the
+     * (region_id, effective_at_ms) index, including on a historical read.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, list<PublishedRow>>
+     */
+    public function neighbourhood(array $ids, int $atMs): array
+    {
+        if ([] === $ids || \count($ids) > 6) {
+            throw new \InvalidArgumentException('Expected one to six stations.');
+        }
+        $query = '(SELECT s.*, r.next_refresh_due_ms FROM weather_snapshot s JOIN weather_refresh r ON r.revision = s.revision
+            WHERE s.region_id = ? AND s.effective_at_ms <= ? ORDER BY s.effective_at_ms DESC LIMIT 2)';
+        $params = [];
+        foreach ($ids as $id) {
+            array_push($params, $id, $atMs);
+        }
+        $out = [];
+        $sql = implode(' UNION ALL ', array_fill(0, \count($ids), $query)).' ORDER BY effective_at_ms DESC';
+        foreach ($this->db->fetchAllAssociative($sql, $params) as $row) {
+            $out[(string) $row['region_id']][] = self::row($row);
+        }
+
+        return $out;
+    }
+
     /** @return PublishedRow|null the region's newest row in effect at $atMs */
     public function snapshotAt(string $regionId, int $atMs): ?array
     {

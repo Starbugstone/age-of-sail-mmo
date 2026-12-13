@@ -10,7 +10,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Lock\LockFactory;
 
 /**
- * The hourly refresh (docs/weather-service.md#refresh). Fetches every region in bounded
+ * The half-hour refresh (docs/weather-service.md#refresh). Fetches every region in bounded
  * batches, validates each observation, then publishes one revision holding a row for every
  * region in a single transaction. A region without a valid new observation repeats its last
  * good one marked stale, or the fallback preset when it has none.
@@ -33,8 +33,6 @@ final class WeatherRefresher
         private readonly int $budgetMs,
         #[Autowire('%app.weather.refresh_interval_ms%')]
         private readonly int $intervalMs,
-        #[Autowire('%app.weather.refresh_skip_younger_than_ms%')]
-        private readonly int $skipYoungerThanMs,
         #[Autowire('%app.weather.max_observation_age_ms%')]
         private readonly int $maxObservationAgeMs,
         #[Autowire('%app.weather.max_observation_lead_ms%')]
@@ -61,15 +59,30 @@ final class WeatherRefresher
         try {
             $startMs = $this->nowMs();
             $last = $this->store->lastRefresh();
-            if (!$force && null !== $last && $startMs - $last['started_at_ms'] < $this->skipYoungerThanMs) {
-                return new RefreshResult(RefreshResult::FRESH);
-            }
-
             $catalogue = $this->regions->catalogue();
             $regions = $catalogue->regions();
             $errors = [];
+            if ($provider instanceof MetNorwayProvider) {
+                try {
+                    $provider->fetch(MetNorwayProvider::scheduled($regions, $startMs), $startMs + $this->budgetMs);
+                } catch (WeatherProviderException $e) {
+                    $errors[] = $e->getMessage();
+                    $this->logger->warning('Weather cache refresh incomplete: {message}', ['message' => $e->getMessage()]);
+                }
+            }
+
+            // Compare UTC slots so cron start jitter cannot skip a publication.
+            if (!$force && null !== $last && intdiv($startMs, $this->intervalMs) === intdiv($last['started_at_ms'], $this->intervalMs)) {
+                return new RefreshResult(RefreshResult::FRESH, errors: $errors);
+            }
+
             $observations = [];
+            $sampleMs = $this->nowMs();
             foreach (array_chunk($regions, max(1, $this->batchSize)) as $batch) {
+                if ($provider instanceof MetNorwayProvider) {
+                    $observations += $provider->cached($batch, $sampleMs);
+                    continue;
+                }
                 if ($this->nowMs() - $startMs > $this->budgetMs) {
                     $errors[] = 'refresh budget spent before every batch was fetched';
                     break;
