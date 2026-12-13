@@ -19,7 +19,16 @@ final class ApiRouteScanTest extends WebCase
             if (!str_starts_with($path, '/api/') || str_starts_with($path, '/api/v1/auth/') || '/api/health' === $path) {
                 continue;
             }
-            $path = (string) preg_replace('/\{[^}]+\}/', '1', $path);
+            // A sample value each placeholder's requirement accepts, so the route matches (e.g. port gn-1).
+            $path = (string) preg_replace_callback('/\{([^}]+)\}/', static function (array $m) use ($route): string {
+                $requirement = $route->getRequirement($m[1]);
+                foreach (['1', 'gn-1', 'a'] as $sample) {
+                    if (null === $requirement || 1 === preg_match('#^(?:'.$requirement.')$#', $sample)) {
+                        return $sample;
+                    }
+                }
+                self::fail('No sample value for {'.$m[1].'} in '.$route->getPath());
+            }, $path);
             foreach ($route->getMethods() ?: ['GET'] as $method) {
                 $this->client->request($method, $path, server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
                 self::assertResponseStatusCodeSame(401, $method.' '.$path.' ('.$name.')');
