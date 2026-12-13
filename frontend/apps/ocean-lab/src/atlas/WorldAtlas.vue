@@ -47,6 +47,8 @@ const props = withDefaults(
     online?: boolean;
     sharedSea?: boolean;
     store?: SoloStore;
+    /** Server time left to the destination while a voyage sails there; replaces the local estimate of it. */
+    voyageSeconds?: number | null;
   }>(),
   {
     ship: undefined,
@@ -56,6 +58,7 @@ const props = withDefaults(
     online: false,
     sharedSea: false,
     store: () => browserStore(),
+    voyageSeconds: null,
   },
 );
 const underWay = computed(() => props.online || props.sharedSea);
@@ -94,7 +97,12 @@ watch(filtered, () => {
 });
 const gesture = new PointerGesture();
 const legs = computed(() => props.ship?.legs ?? []);
-const times = computed(() => (props.passage ? arrivalTimes(props.passage, legs.value).map(duration) : []));
+const times = computed(() => {
+  const local = props.passage ? arrivalTimes(props.passage, legs.value).map(duration) : [];
+  const server = props.voyageSeconds ?? null;
+  if (server !== null && local.length) local[local.length - 1] = duration(server);
+  return local;
+});
 const moving = shallowRef<{ index: number; original: Vec2; x: number; y: number }>();
 function focusStop(p: Vec2) {
   selected.value = undefined;
@@ -367,8 +375,9 @@ onBeforeUnmount(() => {
       <details v-if="legs.length > 1" class="itinerary">
         <summary>{{ legs.length }} waypoints · Est. {{ times.at(-1) }}</summary>
         <small
-          >Estimated time from now at current wind. Drag a numbered stop, or pan with the arrow keys and move it to the
-          centre.</small
+          >Estimated time from now at current wind{{
+            voyageSeconds == null ? '' : '; the destination time is the server’s, for the voyage under way'
+          }}. Drag a numbered stop, or pan with the arrow keys and move it to the centre.</small
         >
         <div v-for="(stop, i) in legs" :key="i" class="leg">
           <button :aria-label="'Find waypoint ' + (i + 1)" @click="focusStop(stop)">
@@ -390,7 +399,9 @@ onBeforeUnmount(() => {
           {{ geo.lon < 0 ? 'W' : 'E' }}</span
         >
         <small v-if="ship?.target && passage" data-testid="active-eta"
-          >Current waypoint · {{ legEstimate(ship.target) }} remaining</small
+          >Current waypoint ·
+          {{ voyageSeconds != null && legs.length <= 1 ? duration(voyageSeconds) : legEstimate(ship.target) }}
+          remaining</small
         >
         <small v-if="passage" data-testid="preview-eta"
           >Est. to {{ selected ? 'approach' : 'centre' }} · {{ legEstimate(selected?.approach ?? view.center) }} sailing

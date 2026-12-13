@@ -100,9 +100,20 @@ function closeMenu() {
 }
 const geo = computed(() => (ship.value ? coordinates(ship.value.pos) : null));
 const town = computed(() => ship.value?.nearby.town);
+/**
+ * While a voyage sails to the destination, the server's time to it: the server decides when the
+ * ship arrives. It replaces the local estimate wherever that estimate times the destination.
+ */
+const voyageEta = computed(() => {
+  const v = ship.value?.voyage;
+  return v?.status === 'sailing' && v.toDestination ? v.remainingSeconds : null;
+});
+/** The helm times the active stop: the server's figure only once that stop is the destination. */
+const helmEta = computed(() => (ship.value && ship.value.legs.length <= 1 ? voyageEta.value : null));
 const remaining = computed(() => {
   const r = ship.value;
-  return r?.target ? duration(arrivalTimes(r, [r.target])[0]!) : '';
+  if (!r?.target) return '';
+  return duration(helmEta.value ?? arrivalTimes(r, [r.target])[0]!);
 });
 const caption = computed(() => town.value && landmarks[town.value.id]?.name);
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
@@ -198,6 +209,8 @@ onMounted(async () => {
         nameplates: () => (hide.value ? 'off' : nameplates.value),
       },
       store,
+      // Offline voyages are for registered captains; a guest's courses stay local.
+      online && !guest,
     );
     canvas.focus();
   } catch (e) {
@@ -305,12 +318,24 @@ onBeforeUnmount(() => {
       </div>
       <section v-show="!menu" class="helm plaque" aria-label="Helm">
         <Teleport to="#mobile-course" :disabled="!compact">
+          <div v-if="ship.awayNote" class="away" role="status" data-testid="away-note">
+            <span>{{ ship.awayNote }}</span>
+            <button @click="game?.dismissAway()">Dismiss</button>
+          </div>
           <div v-if="ship.target || ship.message" class="course">
             <template v-if="ship.target"
               ><span>Pilot · {{ range(distance(ship.pos, ship.target)) }}</span>
-              <span data-testid="waypoint-eta" title="Estimated real sailing time remaining with the current wind"
+              <span
+                data-testid="waypoint-eta"
+                :data-source="helmEta === null ? 'estimate' : 'server'"
+                :title="
+                  helmEta === null
+                    ? 'Estimated real sailing time remaining with the current wind'
+                    : 'Voyage time left from the server: the ship sails on while you are away'
+                "
                 >Est. {{ remaining }}</span
-              ></template
+              >
+              <small v-if="ship.message">{{ ship.message }}</small></template
             >
             <template v-else>{{ ship.message }}</template>
             <button @click="game?.cancel()">Cancel</button>
@@ -354,6 +379,7 @@ onBeforeUnmount(() => {
       class="full"
       :ship="ship"
       :passage="ship"
+      :voyage-seconds="voyageEta"
       :visit="visit"
       :online="services"
       :shared-sea="online"
@@ -474,6 +500,14 @@ small {
   align-items: center;
   justify-content: space-between;
   gap: 0.32em;
+}
+.away {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.32em;
+  padding: 0.25em 0.6em;
+  font-size: 0.85em;
 }
 .readings {
   padding: 0.25em 0.6em;

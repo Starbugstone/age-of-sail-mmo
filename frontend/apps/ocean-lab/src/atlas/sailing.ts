@@ -67,6 +67,13 @@ export interface Reading extends Passage {
   nearby: ReturnType<typeof nearestPort>;
   range: number;
   anchored: boolean;
+  /**
+   * Online only: the voyage the server sails for this ship, which carries on while offline.
+   * remainingSeconds times its last stop, the course's destination when toDestination.
+   */
+  voyage: { status: string; remainingSeconds: number | null; toDestination: boolean } | null;
+  /** "While you were away" note, until dismissed. */
+  awayNote: string | null;
 }
 interface Callbacks {
   graphics(renderer: string): QualityPreset;
@@ -125,7 +132,17 @@ function startPosition(online: boolean, world: WorldQuery, store: SoloStore) {
 }
 
 /** `store` keeps a solo voyage (position, purse, hold): localStorage, or the page only for a guest. */
-export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callbacks, store: SoloStore) {
+/**
+ * `voyages`: plotted courses become server voyages that sail on while the tab is closed
+ * (registered captains on the shared sea; never a guest, docs/movement-sync.md#offline-voyages).
+ */
+export async function sail(
+  canvas: HTMLCanvasElement,
+  online: boolean,
+  ui: Callbacks,
+  store: SoloStore,
+  voyages = online,
+) {
   const world = await loadCoast();
   const start = startPosition(online, world, store);
   let epoch: number | undefined;
@@ -212,14 +229,32 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     source = 'fallback',
     stale = false,
     forceSnap = false,
-    message = '';
+    message = '',
+    voyage: Reading['voyage'] = null,
+    away: string | null = null,
+    /** Stops beyond the voyage the server sails now: sent as the next voyage once it arrives. */
+    later: Vec2[] = [];
   const target = () => (route ? activeLeg(route).stop : null);
   const navigation = new Navigator();
-  function cancel() {
-    navigation.cancel();
+  /** Forget the local course only; a server voyage keeps sailing. */
+  function clearCourse() {
     route = null;
+    later = [];
     course = null;
     message = '';
+  }
+  /** The captain takes the helm back: the server voyage ends too. */
+  function cancel() {
+    navigation.cancel();
+    clearCourse();
+    if (session?.voyageActive) session.cancelVoyage();
+  }
+  /** Online, the course becomes a voyage the server sails even after this tab closes. */
+  function sendVoyage(stops: readonly Vec2[]) {
+    if (!session || !multiplayer || !voyages) return;
+    const split = multiplayer.voyageStops(stops);
+    later = split.later;
+    session.setVoyage(split.now, helm.sails === 'reefed' ? 'reefed' : 'full');
   }
   function sails(value: SailPlan) {
     if (sim.authoritative().anchor) {
@@ -267,6 +302,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     planner = new TackPlanner(bestUpwindAngle(hull));
     route = plotCourse(sim.authoritative().pos, stops);
     notify('');
+    sendVoyage(stops);
   }
   async function plot(p: Vec2) {
     if (!live) {
@@ -355,6 +391,35 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
           sim.setRowing(plan.intent?.rowing ?? false);
           joined = true;
           forceSnap = true;
+        },
+        onVoyage(report, from) {
+          if (from === 'join') away = multiplayer.awayNote(report);
+          const ahead = report ? report.waypoints.slice(report.currentIndex) : [];
+          const last = ahead.at(-1);
+          if (report?.status === 'sailing' && last) {
+            // Steer the local prediction along the voyage the server sails, unless this
+            // course already leads there (it may run on past the voyage's last stop).
+            if (!remainingStops(route).some((p) => distance(p, last) <= 1)) {
+              planner = new TackPlanner(bestUpwindAngle(hull));
+              route = plotCourse(sim.authoritative().pos, ahead);
+              later = [];
+              notify(message);
+            }
+          } else if (report?.status === 'arrived' && later.length) {
+            // The course is longer than one voyage carries: send its next stops.
+            sendVoyage(later);
+          } else if (report?.status === 'arrived' || report?.status === 'stopped') {
+            clearCourse();
+            helm.sails = 'furled';
+            notify(report.status === 'arrived' ? 'At destination' : 'Voyage stopped short. Plot a new waypoint.');
+          }
+          voyage =
+            report && report.status !== 'cancelled'
+              ? { status: report.status, remainingSeconds: report.remainingSeconds, toDestination: !later.length }
+              : null;
+        },
+        onError(error) {
+          if (error.request === 'voyage') message = multiplayer.voyageRefusal(error);
         },
         onWind({ source: provider, stale: old, kn, fromDeg, sea }) {
           if (sea !== 'storm' && sea !== 'rough' && sea !== 'breeze' && sea !== 'calm') return;
@@ -449,7 +514,8 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
             course = cmd.courseRad;
             helm.sails = cmd.sails;
           } else if (cmd.unreachable || cmd.arrived) {
-            cancel();
+            // The server decides when a voyage arrives; locally only the course ends.
+            clearCourse();
             message = cmd.arrived ? 'At destination' : 'Course blocked. Plot a closer waypoint.';
             helm.sails = 'furled';
             rowing = false;
@@ -563,6 +629,8 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
         ready: ready && terrainReady,
         nearby,
         range: distance(m.pos, nearby),
+        voyage,
+        awayNote: away,
       });
       if (audio.started)
         audio.update({
@@ -610,6 +678,10 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
       }
     },
     cancel,
+    dismissAway() {
+      away = null;
+      lastHud = -Infinity;
+    },
     depart(id: string) {
       if (online) return;
       const port = ports.find((p) => p.town.id === id);

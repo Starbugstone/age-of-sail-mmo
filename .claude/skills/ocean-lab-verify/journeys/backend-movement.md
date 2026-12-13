@@ -163,4 +163,24 @@ Two browsers, one captain and one guest, each reading the other's nameplate:
 Closing guest play at `/admin/settings` ends a guest's voyage within one sync (badge "Guest voyage
 ended", `guestVoyageEnded` set); `/admin/world` tags guests and offers "Remove ship".
 
-**Pending:** a bound on `correctionM`.
+Since 2026-12-13 `inspect()` also has `voyage` and `voyageActive`, and `ownPlan` carries `t0` and
+`start`.
+
+### Offline voyage journey (`?mp=1`)
+
+`frontend/e2e/journeys-offline.spec.ts` creates its own captain (`app:user:create`), places the
+ship in open Ionian water with one SQL row, signs in through the proxy, plots a 1.3 km course on
+the minimap, closes the tab, reopens it under way (ETA, pose on the course, "While you were away"
+note) and after arrival (pose within 40 m of the waypoint, note, Dismiss). It skips unless
+`AOS_E2E_ONLINE=1`:
+
+```sh
+AOS_API_URL=http://host.docker.internal:$API_PORT COMPOSE_PROJECT_NAME=$P LAB_PORT=$LAB_PORT $S/lab-up.sh --recreate
+cd frontend && COMPOSE_PROJECT_NAME=$P AOS_E2E_ONLINE=1 AOS_E2E_SUITES=journeys \
+  LAB_URL=http://127.0.0.1:$LAB_PORT npx playwright test e2e/journeys-offline.spec.ts
+```
+
+Measured 2026-12-13 (aos-voyage stack, lab 5197): passes in 2.3 to 2.6 min. The spawn near Venice
+cannot host it: every straight 0.9 to 1.5 km leg from there passes within 60 m of the shore.
+
+**Pending:** a two-context `lab-eval` for two browsers, and a bound on `correctionM`.

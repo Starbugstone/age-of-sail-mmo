@@ -107,6 +107,14 @@ describe('layoutNameplates', () => {
     expect(ids(layoutNameplates([b, a], 'all'))).toEqual([3]);
   });
 
+  it('lets a live ship win an overlap with an away ship, however near the away ship is', () => {
+    const away = ship(3, { rangeM: 0, screen: { x: 300, y: 300 }, away: true });
+    const guest = ship(14, { kind: 'guest', rangeM: 0, screen: { x: 300, y: 300 } });
+    expect(ids(layoutNameplates([away, guest], 'all'))).toEqual([14]);
+    const clear = ship(5, { rangeM: 100, screen: { x: 900, y: 300 }, away: true });
+    expect(ids(layoutNameplates([away, guest, clear], 'all'))).toEqual([14, 5]);
+  });
+
   it('fades between 2 and 3 km and multiplies the ship fade', () => {
     const [label] = layoutNameplates([ship(1, { rangeM: 2500, shipOpacity: 0.5 })], 'all');
     expect(label?.opacity).toBeCloseTo(0.25);

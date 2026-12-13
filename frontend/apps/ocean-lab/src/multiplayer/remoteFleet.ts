@@ -408,6 +408,7 @@ export class RemoteFleet {
           heightPx: ship.labelSize.height,
           shipOpacity: ship.opacity,
           shipVisible: ship.visible,
+          away: ship.away,
         });
       }
     }
