@@ -68,15 +68,25 @@ const observer = new ResizeObserver(() => {
 });
 let full = true,
   frame = 0,
+  zoomEnd = 0,
   hits: Hit[] = [];
 function paint() {
   // Coalesce updates. A delayed frame must still paint even when a new ship
   // position arrives before every animation callback.
-  if (frame) return;
+  if (frame || visiting.value || marketOpen.value) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
     if (canvas.value)
-      hits = draw(canvas.value, view.value, selected.value, showSites.value, props.ship, false, villages.value);
+      hits = draw(
+        canvas.value,
+        view.value,
+        selected.value,
+        showSites.value,
+        props.ship,
+        false,
+        villages.value,
+        !!zoomEnd,
+      );
   });
 }
 function span() {
@@ -104,6 +114,15 @@ function select(place: Town | Site) {
 function zoom(factor: number, anchor?: AnchoredZoom) {
   const el = canvas.value!;
   const p = { x: el.clientWidth / 2, y: el.clientHeight / 2 };
+  // Reproject the current land layer during a wheel burst or pinch.
+  // Repaint at native scale once input settles, including in paused solo play.
+  if (anchor) {
+    clearTimeout(zoomEnd);
+    zoomEnd = window.setTimeout(() => {
+      zoomEnd = 0;
+      paint();
+    }, 120);
+  }
   const next = transformChart(
     view.value,
     anchor ?? { factor, from: p, to: p },
@@ -231,6 +250,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   observer.disconnect();
+  clearTimeout(zoomEnd);
   cancelAnimationFrame(frame);
 });
 </script>
