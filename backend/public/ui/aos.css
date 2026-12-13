@@ -56,6 +56,7 @@ a { color: var(--accent); }
 
 /* Public account pages */
 .card { max-width: 28rem; margin: 3rem auto; padding: 2rem; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; }
+.account-logo { display: block; width: min(100%, 14rem); height: auto; margin: 0 auto 1rem; }
 .brand { font-family: var(--font-display); font-size: 1.1rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); margin: 0 0 1.5rem; }
 form.stack { display: grid; gap: 1rem; }
 label { display: grid; gap: 0.3rem; font-weight: 600; }

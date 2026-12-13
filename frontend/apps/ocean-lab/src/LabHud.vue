@@ -296,7 +296,10 @@ const resetStats = (): void => {
 <template>
   <div class="hud" :class="{ reduced: s.reducedMotion }">
     <div v-if="s.error" class="error" role="alert">Ocean laboratory failed to start: {{ s.error }}</div>
-    <div class="loading" role="status">{{ !s.ready && !s.error ? 'Raising sail…' : '' }}</div>
+    <div v-if="!s.ready && !s.error" class="launch" role="status">
+      <img src="/assets/brand/maestrale.webp" width="960" height="640" alt="Maestrale" />
+      Raising sail…
+    </div>
 
     <PortVisit v-if="s.ui.ashore && s.ready" :state="s" :lab="lab" />
     <template v-else-if="s.ui.hudVisible">
@@ -1214,9 +1217,20 @@ const resetStats = (): void => {
   background: rgb(0 0 0 / 70%);
   border-radius: 6px;
 }
-.loading:empty {
-  padding: 0;
-  background: none;
+.launch {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  background: #0d1b26;
+  color: var(--hud-gold);
+}
+.launch img {
+  width: min(80vw, 80vh, 30rem);
+  height: auto;
 }
 .error {
   color: #ffd7c2;

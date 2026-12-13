@@ -4,13 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Maestrale{% endblock %} · Maestrale</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('assets/brand/favicon.svg') }}">
     <link rel="stylesheet" href="{{ asset('ui/aos.css') }}">
     {% block head %}{% endblock %}
 </head>
 <body>
     {% block body %}
     <main class="card">
-        <p class="brand">Maestrale</p>
+        <img class="account-logo" src="{{ asset('assets/brand/maestrale.webp') }}" width="960" height="640" alt="Maestrale">
         {% for type, messages in app.flashes %}
             {% for message in messages %}<p class="notice {{ type }}" role="status">{{ message }}</p>{% endfor %}
         {% endfor %}

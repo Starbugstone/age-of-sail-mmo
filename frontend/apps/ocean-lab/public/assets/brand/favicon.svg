@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Maestrale</title>
+  <rect width="32" height="32" rx="7" fill="#0c2537"/>
+  <path fill="#ffe4a0" d="M3 22Q9 11 22 3Q17 12 16 21Q10 18 3 22Z"/>
+  <path fill="#eab353" d="M18 21Q20 14 29 9Q26 15 26 20Q22 19 18 21Z"/>
+  <path fill="#55dfdc" d="M2 26Q8 21 15 23T30 21Q25 29 16 27T2 26Z"/>
+</svg>
