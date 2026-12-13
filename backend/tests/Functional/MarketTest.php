@@ -84,8 +84,8 @@ final class MarketTest extends WebCase
         $clock->sleep(1800);
         $this->client->request('GET', self::VENICE);
         self::assertSame(624, $this->json()['board']['stock']['grain']);
-        self::assertSame(619,(int) $db->fetchOne('SELECT units FROM port_stock'));
-        $this->postJson(self::VENICE,[...$sell, 'commandId' => 'order-venice-grain-004']);
-        self::assertSame('helm_required',$this->errorCode());
+        self::assertSame(619, (int) $db->fetchOne('SELECT units FROM port_stock'));
+        $this->postJson(self::VENICE, [...$sell, 'commandId' => 'order-venice-grain-004']);
+        self::assertSame('helm_required', $this->errorCode());
     }
 }
