@@ -18,7 +18,7 @@
 #      RELOAD=1 (then reload every tab and run <js> again: {tab1Reloaded...}),
 #      RESUME=1 (with FRAMES: keep frame files that already exist; media.sh sets it).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
-[ $# -ge 1 ] || { sed -n '2,17p' "$SCRIPTS/lab-eval.sh" >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '1d; /^#/!q; p' "$SCRIPTS/lab-eval.sh" >&2; exit 2; }
 load_note
 if [ ! -f .docker/.env ] || [ -z "$("${DC[@]}" --profile lab ps -q --status running ocean-lab 2>/dev/null)" ]; then
   "$SCRIPTS/lab-up.sh" >&2
