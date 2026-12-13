@@ -224,6 +224,7 @@ export function executeTrade(
   } else {
     if (req.quantity > held)
       return refuse(`The hold carries ${units(held, commodity)} of ${commodity.name.toLowerCase()}.`);
+    if (purse > MAX_MINOR - quote.totalMinor) return refuse('Make room in your purse for the sale.');
     purse += quote.totalMinor;
     hold = withUnits(hold, commodity.id, -req.quantity);
   }

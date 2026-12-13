@@ -3,7 +3,7 @@ import commoditiesJson from '@shared/data/economy/commodities.json';
 import groundsJson from '@shared/data/economy/fishing-grounds.json';
 import tradeJson from '@shared/data/economy/lab-trade.json';
 import settlementsJson from '@shared/data/economy/settlements.json';
-import { prepareTradeLab, type TradeLabSources } from './data';
+import { MAX_MINOR, prepareTradeLab, type TradeLabSources } from './data';
 import {
   cargoLoadFraction,
   checkDock,
@@ -180,6 +180,18 @@ describe('trading at fixed prices', () => {
     expect(refused(buy('grain', 1), save, moored(velastra.harbour, 5))).toBe(
       'Slow below 1 kn or anchor to dock at Velastra.',
     );
+  });
+
+  it('refuses a sale that would lift the purse past the ceiling', () => {
+    const laden = (purseMinor: number) => ({ ...docked('torre-grigia'), purseMinor, hold: { 'olive-oil': 7 } });
+    const atCeiling = executeTrade(data, laden(MAX_MINOR - 1855), sell('olive-oil', 7), at(torre), BRIG_KG);
+    expect(atCeiling).toMatchObject({ ok: true, save: { purseMinor: MAX_MINOR, hold: {} } });
+    const over = laden(MAX_MINOR - 1854);
+    expect(executeTrade(data, over, sell('olive-oil', 7), at(torre), BRIG_KG)).toEqual({
+      ok: false,
+      reason: 'Make room in your purse for the sale.',
+    });
+    expect(executeTrade(data, over, sell('olive-oil', 6), at(torre), BRIG_KG).ok).toBe(true);
   });
 
   it('fills the hold exactly to capacity and no further', () => {
