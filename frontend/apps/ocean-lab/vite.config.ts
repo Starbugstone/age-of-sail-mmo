@@ -23,7 +23,7 @@ const BUILD_MODES = ['online', 'demo'];
 // changeOrigin stays false so Symfony sees the dev origin as Host and ApiRequestGuard's same-origin
 // check passes; never loosen the guard instead.
 const BACKEND_PATHS =
-  '^/(api|login|logout|register|verify-email|resend-verification|forgot-password|reset-password|account|admin)(/|$)';
+  '^/(api|login|logout|register|verify-email|resend-verification|forgot-password|reset-password|account|admin)([/?]|$)';
 const backendProxy = (target: string) => ({
   [BACKEND_PATHS]: { target, changeOrigin: false },
   '^/ui/': { target, changeOrigin: false },
