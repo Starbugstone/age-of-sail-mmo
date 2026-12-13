@@ -4,6 +4,7 @@ export { reconcileOwner, type OwnerCorrection, type OwnerPose } from './owner';
 export {
   ACTOR_KINDS,
   INTENT_OUTCOMES,
+  isCommandId,
   isJoinId,
   isNewerPlan,
   MAX_ACTOR_NAME_LENGTH,
@@ -17,11 +18,16 @@ export {
   parsePlan,
   parseRosterEntry,
   parseSyncResponse,
+  parseVoyage,
+  parseVoyageResponse,
   parseWind,
   PLAN_END_REASONS,
   ProtocolError,
   SAIL_SETTINGS,
   type ActorKind,
+  MAX_VOYAGE_WAYPOINTS,
+  VOYAGE_SAILS,
+  VOYAGE_STATUSES,
   type ApiErrorBody,
   type HelmOrder,
   type Intent,
@@ -38,6 +44,12 @@ export {
   type RosterEntry,
   type SailSetting,
   type SyncResponse,
+  type VoyageReport,
+  type VoyageRequest,
+  type VoyageResponse,
+  type VoyageSails,
+  type VoyageStatus,
+  type VoyageWaypoint,
 } from './protocol';
 export { RemoteTrack, type PlanApplied } from './remoteTrack';
 export { Roster, type RosterChange } from './roster';
@@ -53,6 +65,7 @@ export {
   type SyncTransport,
   type TransportResponse,
   type Unsubscribe,
+  type VoyageSource,
 } from './syncClient';
 export { evaluatePlan, planEndMs, type PlanPath, type TrajectoryPose } from './trajectory';
 export { DEFAULT_TUNING, resolveTuning, type NetSyncTuning } from './tuning';
