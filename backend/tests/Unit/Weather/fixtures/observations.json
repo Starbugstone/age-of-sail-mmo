@@ -1,0 +1,9 @@
+{
+  "about": "Development and test observations for FixtureProvider (WEATHER_PROVIDER=fixture). Times are relative to the server clock.",
+  "default": { "observedAgoSec": 600, "windFromDeg": 240, "windSpeed": 18, "unit": "kn", "gust": 27, "cloudCover": 0.4, "precipitationMm": 0 },
+  "regions": {
+    "med-38n-20e": { "observedAgoSec": 600, "windSpeed": 0, "unit": "kn" },
+    "med-36n-22e": { "observedAgoSec": 900, "windFromDeg": 214, "windSpeed": 29, "unit": "kn", "gust": 41, "cloudCover": 0.97, "precipitationMm": 3.2 },
+    "port-piraeus": { "observedAgoSec": 300, "windFromDeg": 1, "windSpeed": 33.3, "unit": "km/h" }
+  }
+}
