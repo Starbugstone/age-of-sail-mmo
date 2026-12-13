@@ -56,7 +56,7 @@ The deployment copies the ocean lab build into `public/`, so `/` serves the brow
 
 ### Account dashboard
 
-`/account` is the signed-in player's page. It shows the captain name, email, status, sign-up date and last sign-in (UTC), a **Play** button to `/`, and the admin panel link for administrators. It reads only `user_account` and `audit_event`. The template renders a **Your captain** section (`templates/account/_captain.html.twig`) only when the controller passes a `captain` variable; the captain slice will fill it.
+`/account` is the signed-in player's page. It shows the captain name, email, status, sign-up date and last sign-in (UTC), a **Play** button to `/`, and the admin panel link for administrators. It reads `user_account`, `audit_event` and the player's own captain through the read-only `App\Captain\CaptainQuery`. **Your captain** (`templates/account/_captain.html.twig`) shows the purse, the active hull and its hold capacity, owned hulls and outfits with their acquisition time, the hold (units, mass, used and total kg), the entrepôt (slots used of 18), the berth labelled "reported by your game client (interim)" and the last 20 receipts with their silver change. Without a captain it says "Start the game to commission your captain."
 
 - **Change password** (`/account/password`) asks for the current password and a new one of at least 10 characters. The password, the session version and the `account.password_changed` audit row commit in one flush. Every other session ends. The browser that made the change stays signed in, because its session is saved with the new password and session version, and it gets a new session id. A wrong current password changes nothing and writes `account.password_change_failed`. No email is sent yet.
 - Password changes are limited to 5 attempts per 15 minutes per account, counted whether or not they succeed, so a stolen session cannot guess the current password quickly. Over the limit the page answers 429.
@@ -109,6 +109,7 @@ Each account has at most one captain, created by `POST /api/v1/captain` ([API](.
 - A look is validated against `shared/data/captain/wardrobe.json`, which the game also reads. Look, guide and berth changes write no receipt and no ledger row.
 - The rules version is the first 12 hex digits of SHA-256 over `"<path>\n<sha256 of the file>\n"` for each rules file in path order (`CaptainCatalog::RULES_FILES` plus `ships/*.json`). A write with a different `X-Rules-Version` header gets 409 `rules_changed`; no header passes.
 - **Interim berth.** `POST /api/v1/captain/berth` accepts the client's dock claim at settlement S only once `now − departedAtMs ≥ max(0, distance(origin, S.harbour) − r_origin − S.dockRadiusM) / passageSpeedCapMs` (42 m/s in `shared/data/economy/online-interim.json`, server clock). Re-docking at the port just left is immediate. The first refusal of a leg writes one `berth.rejected_passage` audit row. Presence reports are never read (an architecture test enforces it). The movement work replaces this behind `CaptainLocation`.
+- **Economy commands** (`EconomyController`, `EconomyService`, [API](../docs/api.md#economy)): `TradeCommand`, `TransferCommand` and `YardOrderCommand` adapt the pure rules in `App\Economy\Rules` to the runner. `RuleAdapter` maps `CaptainState` and the berth from `CaptainLocation` to a `RuleState`, an `Outcome` to `Effects` (purse and cargo deltas, ledger lines, receipt, added items, active hull, guide counters) and a `Refusal` to a `Rejection` with the same code. The `economy_command` limiter, the rules version check and input validation run before any lock. `CaptainCatalog` delegates commodities, prices, the shipyard and the starting purse to `EconomyCatalogue`, so one parser reads them.
 - Account deletion cascades through every captain table, receipts and ledger included. Cheater evidence goes with it; this is accepted for alpha. Keep receipts and ledger rows otherwise; retention is decided with IP retention before launch.
 
 ## Command runner
@@ -143,16 +144,16 @@ Every writer, present or future, takes locks in this order:
 
 `app:economy:audit` checks captains in keyset batches of 500 (`--batch`) and exits 1 on any problem; suggested schedule: daily. The functional tests run the same checks after each captain test.
 
-| # | Invariant | Checked now |
-| --- | --- | --- |
-| 1 | `captain.purse_minor` = Σ `delta` of `purse`/`silver` lines | yes |
-| 2 | each `captain_cargo.units` = Σ `delta` of that store and commodity (missing row = 0) | yes |
-| 3 | a transfer receipt nets 0 per commodity across hold and entrepot, purse untouched | with transfers |
-| 4 | a trade receipt moves `−side × unitPrice × quantity` silver and `side × quantity` units | with trades |
-| 5 | a yard receipt moves `−price_paid_minor` and adds exactly one ship item | with the shipyard |
-| 6 | silver is created only by `grant:start` and market sells; cargo only by markets | with trades |
-| 7 | no balance below 0 or above 10^12, no zero cargo row (UNSIGNED columns and CHECK constraints back it) | yes |
-| 8 | each `balance_after` = previous `balance_after` + `delta` per captain, account and asset | yes |
+| # | Invariant |
+| --- | --- |
+| 1 | `captain.purse_minor` = Σ `delta` of `purse`/`silver` lines |
+| 2 | each `captain_cargo.units` = Σ `delta` of that store and commodity (missing row = 0) |
+| 3 | a transfer receipt nets 0 per commodity across hold and entrepot, purse untouched |
+| 4 | a trade receipt moves `−side × unitPrice × quantity` silver and `side × quantity` units of its commodity, nothing else; `unitPrice` equals the price book when the receipt's `rulesVersion` is the current one |
+| 5 | a yard receipt moves `−pricePaidMinor` and nothing else, and the item is owned (at that price when bought); each captain owns one item per purchase plus the starter hull |
+| 6 | silver is created only by `grant:start` (creation receipts) and `market:*` sales, and destroyed only by `market:*` purchases and `yard:*`; cargo enters and leaves the hold only through `market:*` and moves between stores only through `store:transfer` |
+| 7 | no balance below 0 or above 10^12, no zero cargo row (UNSIGNED columns and CHECK constraints back it) |
+| 8 | each `balance_after` = previous `balance_after` + `delta` per captain, account and asset |
 
 The audit also lists hull, item and commodity ids that the shared data no longer defines.
 

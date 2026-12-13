@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Captain;
 
 use App\Economy\CommandInput;
+use App\Economy\Rules\EconomyCatalogue;
 
 /**
  * The shared data definitions the server rules read (../shared/data, the same files the game
  * reads). Loaded once per instance; a malformed file is a deployment error and throws.
+ * Commodities, prices, the shipyard and the starting purse come from EconomyCatalogue (the
+ * parser the economy rules use); this class adds hull details, harbours, the spawn, the
+ * interim passage cap and the wardrobe.
  *
  * @phpstan-type Point array{x: float, z: float}
  * @phpstan-type Hull array{id: string, name: string, cargoCapacityKg: int, maxSpeedMs: float}
@@ -17,12 +21,6 @@ use App\Economy\CommandInput;
  * @phpstan-type Price array{buy: int, sell: int}
  * @phpstan-type Data array{
  *     hulls: array<string, Hull>,
- *     itemPrices: array<string, int>,
- *     starterHull: string,
- *     commodities: array<string, Commodity>,
- *     prices: array<string, array<string, Price>>,
- *     startingPurseMinor: int,
- *     entrepotSlots: int,
  *     settlements: array<string, Settlement>,
  *     spawn: Point,
  *     passageSpeedCapMs: float,
@@ -47,6 +45,7 @@ final class CaptainCatalog
 
     /** @var Data|null */
     private ?array $data = null;
+    private ?EconomyCatalogue $economy = null;
     private ?string $rulesVersion = null;
 
     public function __construct(private readonly string $sharedDataDir)
@@ -80,15 +79,26 @@ final class CaptainCatalog
         return $files;
     }
 
-    public function startingPurseMinor(): int
+    /** The economy rules' view of the same shared data (one parser for prices, cargo and the yard). */
+    public function economy(): EconomyCatalogue
     {
-        return $this->data()['startingPurseMinor'];
+        return $this->economy ??= EconomyCatalogue::fromSharedData($this->sharedDataDir);
     }
 
-    /** The only hull the shipyard prices at 0 (lab-shipyard.json): every new captain sails it. */
+    public function startingPurseMinor(): int
+    {
+        return $this->economy()->startingPurseMinor;
+    }
+
+    /** The hull every new captain sails, priced 0 at the shipyard. */
     public function starterHull(): string
     {
-        return $this->data()['starterHull'];
+        $hull = EconomyCatalogue::STARTER_HULL;
+        if (null === $this->hull($hull)) {
+            throw new \RuntimeException(\sprintf('Shared data: the starter hull "%s" has no ships file.', $hull));
+        }
+
+        return $hull;
     }
 
     /** @return Hull|null */
@@ -100,36 +110,42 @@ final class CaptainCatalog
     /** Price of a hull or outfit in soldi, or null for an unknown item. */
     public function itemPrice(string $id): ?int
     {
-        return $this->data()['itemPrices'][$id] ?? null;
+        return $this->economy()->itemPrice($id);
     }
 
     /** @return list<string> */
     public function itemIds(): array
     {
-        return array_keys($this->data()['itemPrices']);
+        $economy = $this->economy();
+
+        return array_keys($economy->hullPrices + $economy->outfitPrices);
     }
 
     /** @return Commodity|null */
     public function commodity(string $id): ?array
     {
-        return $this->data()['commodities'][$id] ?? null;
+        $c = $this->economy()->commodity($id);
+
+        return null === $c ? null : ['id' => $c->id, 'name' => $c->name, 'unitMassKg' => $c->unitMassKg, 'stackLimit' => $c->stackLimit];
     }
 
     /** @return list<string> */
     public function commodityIds(): array
     {
-        return array_keys($this->data()['commodities']);
+        return array_keys($this->economy()->commodities);
     }
 
     /** @return Price|null fixed lab price per unit at a settlement */
     public function price(string $settlementId, string $commodityId): ?array
     {
-        return $this->data()['prices'][$settlementId][$commodityId] ?? null;
+        $p = $this->economy()->price($settlementId, $commodityId);
+
+        return null === $p ? null : ['buy' => $p->buy, 'sell' => $p->sell];
     }
 
     public function entrepotSlots(): int
     {
-        return $this->data()['entrepotSlots'];
+        return $this->economy()->entrepotSlots;
     }
 
     /** @return Settlement|null */
@@ -206,38 +222,6 @@ final class CaptainCatalog
             ];
         }
 
-        $yard = $this->json('economy/lab-shipyard.json');
-        $itemPrices = [];
-        $starters = [];
-        foreach (self::obj($yard['hulls'] ?? null, 'lab-shipyard hulls') as $id => $price) {
-            $id = self::id($id, 'lab-shipyard hulls');
-            if (!isset($hulls[$id])) {
-                throw new \RuntimeException(\sprintf('lab-shipyard.json prices hull "%s" without ships/%s.json.', $id, $id));
-            }
-            $itemPrices[$id] = self::int($price, 'lab-shipyard hulls');
-            if (0 === $itemPrices[$id]) {
-                $starters[] = $id;
-            }
-        }
-        foreach (self::obj($yard['outfits'] ?? null, 'lab-shipyard outfits') as $id => $price) {
-            $itemPrices[self::id($id, 'lab-shipyard outfits')] = self::int($price, 'lab-shipyard outfits');
-        }
-        if (1 !== \count($starters)) {
-            throw new \RuntimeException('lab-shipyard.json must price exactly one hull at 0 (the starter hull).');
-        }
-
-        $commodities = [];
-        foreach (self::obj($this->json('economy/commodities.json')['commodities'] ?? null, 'commodities') as $c) {
-            $c = self::obj($c, 'commodities');
-            $id = self::id($c['id'] ?? null, 'commodities');
-            $commodities[$id] = [
-                'id' => $id,
-                'name' => self::str($c['name'] ?? null, 'commodities'),
-                'unitMassKg' => self::int($c['unitMassKg'] ?? null, 'commodities'),
-                'stackLimit' => self::int($c['stackLimit'] ?? null, 'commodities'),
-            ];
-        }
-
         $settlements = [];
         foreach (self::obj($this->json('economy/settlements.json')['settlements'] ?? null, 'settlements') as $s) {
             $s = self::obj($s, 'settlements');
@@ -248,26 +232,6 @@ final class CaptainCatalog
                 'harbour' => self::point($s['harbour'] ?? null, 'settlements'),
                 'dockRadiusM' => self::num($s['dockRadiusM'] ?? null, 'settlements'),
             ];
-        }
-
-        $trade = $this->json('economy/lab-trade.json');
-        $prices = [];
-        foreach (self::obj($trade['prices'] ?? null, 'lab-trade prices') as $settlementId => $list) {
-            $settlementId = self::id($settlementId, 'lab-trade prices');
-            if (!isset($settlements[$settlementId])) {
-                throw new \RuntimeException(\sprintf('lab-trade.json prices unknown settlement "%s".', $settlementId));
-            }
-            foreach (self::obj($list, 'lab-trade prices') as $commodityId => $price) {
-                $commodityId = self::id($commodityId, 'lab-trade prices');
-                if (!isset($commodities[$commodityId])) {
-                    throw new \RuntimeException(\sprintf('lab-trade.json prices unknown commodity "%s".', $commodityId));
-                }
-                $price = self::obj($price, 'lab-trade prices');
-                $prices[$settlementId][$commodityId] = [
-                    'buy' => self::int($price['buy'] ?? null, 'lab-trade prices'),
-                    'sell' => self::int($price['sell'] ?? null, 'lab-trade prices'),
-                ];
-            }
         }
 
         $manifest = $this->json('world/lab-region/manifest.json');
@@ -286,12 +250,6 @@ final class CaptainCatalog
 
         return [
             'hulls' => $hulls,
-            'itemPrices' => $itemPrices,
-            'starterHull' => $starters[0],
-            'commodities' => $commodities,
-            'prices' => $prices,
-            'startingPurseMinor' => self::int($trade['startingPurseMinor'] ?? null, 'lab-trade startingPurseMinor'),
-            'entrepotSlots' => self::int($trade['entrepotSlots'] ?? null, 'lab-trade entrepotSlots'),
             'settlements' => $settlements,
             'spawn' => self::point(self::obj($manifest['spawn'] ?? null, 'manifest spawn')['pos'] ?? null, 'manifest spawn'),
             'passageSpeedCapMs' => self::num($this->json('economy/online-interim.json')['passageSpeedCapMs'] ?? null, 'online-interim'),

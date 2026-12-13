@@ -57,7 +57,7 @@ final class CommandRunnerTest extends KernelTestCase
         self::assertNull($first->rejection);
         self::assertFalse($first->replayed);
         self::assertSame(30250, $first->state->purseMinor);
-        self::assertSame(['amount' => 250, 'commandId' => '3f2b8c1e-9d4a-4c6b-8e2f-1a2b3c4d5e6f', 'kind' => 'pay', 'revisionAfter' => 2], array_diff_key($first->receipt ?? [], ['appliedAtMs' => 0]));
+        self::assertSame(['amount' => 250, 'commandId' => '3f2b8c1e-9d4a-4c6b-8e2f-1a2b3c4d5e6f', 'kind' => 'create', 'revisionAfter' => 2], array_diff_key($first->receipt ?? [], ['appliedAtMs' => 0]));
 
         $again = $this->runner->run((int) $user->getId(), self::pay(250), $key);
         self::assertTrue($again->replayed);
@@ -145,14 +145,15 @@ final class CommandRunnerTest extends KernelTestCase
             {
             }
 
+            /** An extra starting grant: the one silver source invariant 6 allows outside the market. */
             public function name(): string
             {
-                return 'pay';
+                return 'create';
             }
 
             public function decide(CaptainState $state, ?string $berth, CaptainCatalog $catalog, int $nowMs): Effects
             {
-                return new Effects(purseDeltaMinor: $this->amount, receipt: ['amount' => $this->amount], ledger: [LedgerLine::silver($this->amount, 'test:pay')]);
+                return new Effects(purseDeltaMinor: $this->amount, receipt: ['amount' => $this->amount], ledger: [LedgerLine::silver($this->amount, 'grant:start')]);
             }
         };
     }

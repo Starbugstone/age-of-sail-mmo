@@ -7,15 +7,10 @@
     <a class="button" href="/">Play</a>
     {% if is_granted('ROLE_ADMIN') %}<a class="button secondary" href="{{ path('admin_dashboard') }}">Open the admin panel</a>{% endif %}
 </p>
-<p class="muted">The game still keeps its progress in this browser. This account will hold your captain, ship and cargo when the online game opens.</p>
-
-{# The captain slice passes `captain`; until then this section is not rendered. #}
-{% if captain|default(null) is not null %}
 <section aria-labelledby="captain-h">
     <h2 id="captain-h">Your captain</h2>
     {% include 'account/_captain.html.twig' %}
 </section>
-{% endif %}
 
 <section aria-labelledby="account-h">
     <h2 id="account-h">Account</h2>

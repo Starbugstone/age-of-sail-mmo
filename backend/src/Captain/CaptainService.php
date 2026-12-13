@@ -24,11 +24,11 @@ use Psr\Clock\ClockInterface;
  */
 final class CaptainService
 {
-    /** What the online game may offer. Trade, entrepot and shipyard turn on with their endpoints. */
+    /** What the online game may offer. The rest stays offline-only until it runs on server time. */
     public const FEATURES = [
-        'trade' => false,
-        'entrepot' => false,
-        'shipyard' => false,
+        'trade' => true,
+        'entrepot' => true,
+        'shipyard' => true,
         'fishing' => false,
         'contracts' => false,
         'pve' => false,
