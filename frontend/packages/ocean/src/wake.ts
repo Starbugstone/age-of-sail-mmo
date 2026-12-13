@@ -3,7 +3,15 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
 import { GRAVITY, type QualityPreset, type WakeSource } from '@aos/contracts';
-import { bowToTrail, kelvinSpread, lanternRangeSquared, wakeStrength, wakeTexelM, waterline } from './wakeGeometry';
+import {
+  bowToTrail,
+  kelvinSpread,
+  lanternRangeSquared,
+  loft,
+  wakeStrength,
+  wakeTexelM,
+  waterline,
+} from './wakeGeometry';
 import voyage from '@shared/data/sailing/voyage.json';
 
 const INTERVAL = 0.32 / voyage.groundScale,
@@ -24,10 +32,16 @@ export class Track {
   readonly z = new Float64Array(COUNT);
   readonly heading = new Float32Array(COUNT);
   readonly curvature = new Float32Array(COUNT);
+  readonly groundSpeed = new Float32Array(COUNT);
   readonly speed = new Float32Array(COUNT);
   readonly birth = new Float64Array(COUNT).fill(-Infinity);
   next = 0;
   last = -Infinity;
+  // Signed lateral bow speed as a fraction of headway. A positive turn
+  // drives the starboard shoulder and sweeps the counter to port.
+  swing = 0;
+  private lastX = 0;
+  private lastZ = 0;
   active = true;
   paintedHull = false;
   get afloat() {
@@ -40,17 +54,35 @@ export class Track {
     const pos = this.source.position(),
       h = this.source.headingRad(),
       v = this.source.speedMs();
-    if (v < 0.12) return;
+    if (v < 0.12) {
+      this.swing = 0;
+      return;
+    }
     const i = this.next;
     this.x[i] = pos.x + Math.sin(h) * this.source.lengthM * waterline.trailStation;
     this.z[i] = pos.z + Math.cos(h) * this.source.lengthM * waterline.trailStation;
     const previous = (i + COUNT - 1) % COUNT;
     const turn = h - this.heading[previous]!;
     const dt = t - this.birth[previous]!;
-    this.curvature[i] =
-      dt > 0 && dt < 3 * INTERVAL
-        ? Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(0.01, dt * voyage.groundScale * v)
-        : 0;
+    // Hard turns shorten the demo's distance scale. Follow the actual centre
+    // path, excluding the stern's lateral swing. A fixed-centre source has
+    // only its nominal tow speed to go on.
+    const distance = Math.hypot(pos.x - this.lastX, pos.z - this.lastZ);
+    const nominal = voyage.groundScale * v;
+    if (dt > 0 && dt < 3 * INTERVAL && distance <= 1 + 2 * dt * voyage.groundScale * v) {
+      const angle = Math.atan2(Math.sin(turn), Math.cos(turn));
+      const speed = distance > 0.01 ? distance / dt : nominal;
+      this.groundSpeed[i] = Math.min(nominal, speed);
+      this.curvature[i] = angle / Math.max(0.01, dt * speed);
+      const cross = (angle * waterline.bow * this.source.lengthM) / (dt * Math.max(1, v));
+      this.swing += (Math.max(-1, Math.min(1, cross)) - this.swing) * (1 - Math.exp(-dt / 0.18));
+    } else {
+      this.groundSpeed[i] = nominal;
+      this.curvature[i] = 0;
+      this.swing = 0;
+    }
+    this.lastX = pos.x;
+    this.lastZ = pos.z;
     this.heading[i] = h;
     this.speed[i] = v;
     this.birth[i] = t;
@@ -67,6 +99,7 @@ export class WakeField {
   // The G channel locates candidate hulls. Their exact pose is uploaded at render cadence.
   readonly poses = new Float32Array(CONTACT_HULLS * 4);
   readonly sizes = new Float32Array(CONTACT_HULLS * 4);
+  readonly attitudes = new Float32Array(CONTACT_HULLS * 4);
   // Each vec4 contains the same coordinate of four lamps for one fragment distance test.
   readonly lampX = new Float32Array(LAMP_GROUPS * 4);
   readonly lampZ = new Float32Array(LAMP_GROUPS * 4);
@@ -113,6 +146,8 @@ export class WakeField {
     for (const track of this.tracks) {
       track.birth.fill(-Infinity);
       track.last = -Infinity;
+      track.next = 0;
+      track.swing = 0;
     }
     this.dirty = true;
   }
@@ -143,8 +178,11 @@ export class WakeField {
   advance(t: number) {
     for (let i = this.tracks.length - 1; i >= 0; i--) {
       const track = this.tracks[i]!;
-      if (!track.active && t - track.last > BUBBLE_LIFETIME) this.tracks.splice(i, 1);
-      else track.record(t);
+      if (!track.active && t - track.last > BUBBLE_LIFETIME) {
+        this.tracks.splice(i, 1);
+        // Compaction can shift either contact slot before the next scheduled paint.
+        if (i < CONTACT_HULLS) this.dirty = true;
+      } else track.record(t);
     }
   }
   private extendBounds(x: number, z: number, radius: number) {
@@ -200,9 +238,10 @@ export class WakeField {
     this.lampZ[slot] = z;
     this.lampDistanceSq[slot] = distanceSq;
   }
-  updateContacts(eyeX: number, eyeZ: number, visibilityM: number) {
+  updateContacts(eyeX: number, eyeZ: number, visibilityM: number, player?: WakeSource) {
     const bounds = this.lampBounds;
     this.lampCount = 0;
+    let playerSwing = 0;
     // Beyond this circle the water shader has already returned the fog colour.
     const reach = visibilityM + lanternRadius;
     bounds.x = eyeX + reach;
@@ -210,9 +249,11 @@ export class WakeField {
     bounds.z = eyeX - reach;
     bounds.w = eyeZ - reach;
     this.sizes.fill(0);
+    this.attitudes.fill(0);
     for (let i = 0; i < this.tracks.length; i++) {
       const tr = this.tracks[i]!;
       if (!tr.afloat) continue;
+      if (tr.source === player) playerSwing = tr.swing;
       const h = tr.source.headingRad(),
         p = tr.source.position();
       const sin = Math.sin(h),
@@ -232,6 +273,13 @@ export class WakeField {
       this.sizes[i * 4 + 1] = tr.source.beamM;
       this.sizes[i * 4 + 2] = wakeStrength(tr.source.speedMs());
       this.sizes[i * 4 + 3] = 1 / Math.max(0.1, tr.source.lengthM);
+      const pose = tr.source.pose;
+      if (pose) {
+        this.attitudes[i * 4] = Math.sin(pose.pitchRad);
+        this.attitudes[i * 4 + 1] = Math.sin(pose.rollRad);
+        this.attitudes[i * 4 + 2] = pose.heaveM;
+      }
+      this.attitudes[i * 4 + 3] = tr.swing;
     }
     for (let i = 0; i < this.lampCount; i++) {
       const x = this.lampX[i]!,
@@ -244,13 +292,44 @@ export class WakeField {
     // A partial vec4 tests every lane. Park unused lanes outside all visible water.
     this.lampX.fill(eyeX + 2 * reach, this.lampCount);
     this.lampZ.fill(eyeZ + 2 * reach, this.lampCount);
+    return playerSwing;
+  }
+  // Contact uniforms can be a frame behind the paint. Keep just the pose of each painted slot.
+  private readonly maskPoses = Array.from({ length: CONTACT_HULLS }, () => ({ u: 0, v: 0, sine: 0, cosine: 0 }));
+  private maskDistance(index: number, i: number, j: number) {
+    const { u, v, sine, cosine } = this.maskPoses[index]!;
+    const { lengthM, beamM } = this.tracks[index]!.source;
+    const dx = (i - u) * wakeTexelM,
+      dz = (j - v) * wakeTexelM;
+    const along = dx * sine + dz * cosine;
+    // Signed distance to a capsule whose end caps reach the stem and stern.
+    const r = waterline.halfBeam * beamM;
+    const past = Math.max(0, waterline.stern * lengthM + r - along, along - (waterline.bow * lengthM - r));
+    return Math.hypot(dx * cosine - dz * sine, past) - r;
+  }
+  // Two one-based slots in G, nearest in the low nibble. A lone hull keeps its original byte.
+  private insertHull(slots: number, index: number, i: number, j: number) {
+    if (!slots) return index + 1;
+    const distance = this.maskDistance(index, i, j);
+    const { u, v } = this.maskPoses[index]!;
+    for (let shift = 0; shift <= 4; shift += 4) {
+      const previous = ((slots >> shift) & 15) - 1;
+      if (previous < 0) return slots | ((index + 1) << shift);
+      const delta = distance - this.maskDistance(previous, i, j);
+      const other = this.maskPoses[previous]!;
+      if (delta < 0 || (delta === 0 && (u < other.u || (u === other.u && v < other.v)))) {
+        const first = slots & 15;
+        return shift === 0 ? (first << 4) | (index + 1) : first | ((index + 1) << 4);
+      }
+    }
+    return slots;
   }
   paint(t: number, x: number, z: number) {
     const left = (Math.round((x * SIZE) / SPAN) * SPAN) / SIZE - SPAN * 0.5,
       bottom = (Math.round((z * SIZE) / SPAN) * SPAN) / SIZE - SPAN * 0.5;
     if (
       !this.dirty &&
-      t - this.painted < 0.1 &&
+      t - this.painted < 0.1 - 1e-9 &&
       Math.abs(left - this.bounds.x) < 4 &&
       Math.abs(bottom - this.bounds.y) < 4 &&
       // The old mask would otherwise keep pointing at an empty slot, even while paused.
@@ -289,19 +368,20 @@ export class WakeField {
         const bubbles = (1 - age / BUBBLE_LIFETIME) ** 1.3;
         const power = wakeStrength(v) * beamScale;
         const elapsed = age * voyage.groundScale;
-        const distance = v * elapsed;
+        const distance = tr.groundSpeed[i]! * age;
         const rightX = Math.cos(h),
           rightZ = -Math.sin(h);
         // Stern water entrains separate port and starboard vortices. Age expands
         // their bubble plumes; the stronger white water dies much sooner.
         const width = Math.max(wakeTexelM, beam * 0.4 + 0.035 * distance * beamScale);
-        const eddy = Math.sin(tr.birth[i]! * 1.77 + elapsed * 0.12);
-        const offset = beam * 0.09 * eddy;
+        const eddy = Math.sin(tr.birth[i]! * 2.13 + elapsed * 0.092);
+        const offset = beam * 0.073 * eddy;
+        const turn = Math.max(-1, Math.min(1, tr.curvature[i]! * tr.source.lengthM));
         this.stamp(
           x + rightX * offset,
           z + rightZ * offset,
           width * 1.45,
-          power * foam ** 3 * (0.86 + 0.14 * eddy),
+          power * foam ** 3 * (0.33 + 0.12 * eddy),
           power * bubbles * 0.9,
         );
         // The wider pressure stamps overlap. Keep alternating records, the head and
@@ -311,19 +391,22 @@ export class WakeField {
         const phase = distance / Math.max(2.5, (v * v) / GRAVITY);
         for (let side = -1; side <= 1; side += 2) {
           const swirl = side * eddy;
-          const rail = offset + side * (beam * (0.31 + 0.06 * swirl) + distance * 0.041 * beamScale);
+          const rail = offset + side * (beam * (0.34 + 0.055 * swirl) + distance * 0.054 * beamScale);
+          // Past the counter the white edges curl apart and lose bubbles
+          // to the deeper, smoother centre. The outside edge takes the swing.
+          const sweep = 1 - 0.31 * side * turn;
           this.stamp(
             x + rightX * rail,
             z + rightZ * rail,
-            width * 0.94,
-            power * foam * foam * (0.96 + 0.17 * swirl),
-            power * bubbles * 0.44,
+            width * 0.86,
+            power * foam * foam * (1 + 0.24 * swirl) * sweep,
+            power * bubbles * 0.52 * sweep,
           );
           if (!pressure) continue;
           // A parallel curve forms a cusp where its offset reaches the turn radius.
           const curvature = side * tr.curvature[i]!;
           const wing = side * (curvature > 0 ? Math.min(spread, 0.75 / curvature) : spread);
-          const energy = power * foam * (0.93 + 0.07 * Math.cos(phase + 0.6 * swirl));
+          const energy = Math.min(1, power * foam * (0.86 + 0.14 * Math.cos(phase + 0.6 * swirl)) * sweep);
           this.stamp(x + rightX * wing, z + rightZ * wing, Math.max(2.7 * wakeTexelM, beam * 0.75), 0, 0, energy);
         }
       }
@@ -338,20 +421,30 @@ export class WakeField {
         cosine = Math.cos(heading);
       const pad = 1.6 * wakeTexelM + 0.12 * voyage.groundScale * tr.source.speedMs();
       const sternArm = waterline.bowOffsetBeam * beam + kelvinSpread * bowToTrail * lengthM;
-      const radius = Math.hypot(-waterline.trailStation * lengthM, Math.max(0.5 * beam + 2.4, sternArm + 3.8)) + pad;
+      const rear = waterline.stern * lengthM - loft.counterRun * beam;
+      const radius = Math.hypot(-rear, Math.max(0.5 * beam + 2.4, sternArm + 3.8)) + pad;
       this.extendBounds(pos.x, pos.z, radius + wakeTexelM);
       const u = (pos.x - this.bounds.x) / wakeTexelM - 0.5;
       const v = (pos.z - this.bounds.y) / wakeTexelM - 0.5;
+      const pose = this.maskPoses[index]!;
+      pose.u = u;
+      pose.v = v;
+      pose.sine = sine;
+      pose.cosine = cosine;
       const n = Math.ceil(radius / wakeTexelM);
       for (let j = Math.max(0, Math.ceil(v - n)); j <= Math.min(SIZE - 1, Math.floor(v + n)); j++) {
         const dz = (j - v) * wakeTexelM;
         for (let i = Math.max(0, Math.ceil(u - n)); i <= Math.min(SIZE - 1, Math.floor(u + n)); i++) {
           const dx = (i - u) * wakeTexelM,
             along = dx * sine + dz * cosine;
-          if (along < waterline.stern * lengthM - pad || along > waterline.bow * lengthM + pad) continue;
-          const arm = waterline.bowOffsetBeam * beam + kelvinSpread * (waterline.bow * lengthM - along);
-          if (Math.abs(dx * cosine - dz * sine) <= Math.max(0.5 * beam + 2.4, arm + 3.8) + pad)
-            this.pixels[4 * (j * SIZE + i) + 1] = index + 1;
+          if (along < rear - pad || along > waterline.bow * lengthM + pad) continue;
+          const arm =
+            along < waterline.stern * lengthM - pad
+              ? 0
+              : waterline.bowOffsetBeam * beam + kelvinSpread * (waterline.bow * lengthM - along);
+          if (Math.abs(dx * cosine - dz * sine) > Math.max(0.5 * beam + 2.4, arm + 3.8) + pad) continue;
+          const k = 4 * (j * SIZE + i) + 1;
+          this.pixels[k] = this.insertHull(this.pixels[k]!, index, i, j);
         }
       }
     }

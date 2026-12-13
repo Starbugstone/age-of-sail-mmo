@@ -1,13 +1,6 @@
 /**
- * Fish on a fishing ground (docs/wildlife.md §9.9): what a crew sees in the water when the ship is
- * on the ground, at any hour and whether or not anyone is fishing. A shoal ground holds pods of big
- * fish cruising a few metres down, each showing a flank near the surface now and then; a reef
- * ground holds small schools milling in place, glinting, and now and then touching the surface.
- *
- * Everything here is a pure function of the ground's id, an index and UTC, so two clients see the
- * same fish, a paused lab shows the same as a running one, and nothing is stored. Nothing leaves
- * the ground's charted circle: `GROUND_REACH` and `groundSpreadM` add up to less than its radius.
- * Cosmetic: the catch does not read any of it. Every number is a tuning default.
+ * Resident fish (docs/wildlife.md §9.9). Each school turns over a fixed patch of the ground.
+ * A ship selects which patches to draw, never where a fish swims. Cosmetic only.
  */
 import type { QualityPreset, SeaStateId } from '@aos/contracts';
 import { boilHash } from './boil';
@@ -26,37 +19,15 @@ export interface FishGround {
   readonly radiusM: number;
 }
 
-/** Pods and fish to a pod on a shoal ground, schools on a reef, per preset. */
-export const GROUND_FISH: Readonly<
-  Record<QualityPreset, { readonly pods: number; readonly perPod: number; readonly schools: number }>
-> = {
-  low: { pods: 2, perPod: 4, schools: 3 },
-  medium: { pods: 3, perPod: 6, schools: 4 },
-  high: { pods: 4, perPod: 8, schools: 6 },
-};
-/** Fish are drawn while the camera is within this of them, metres. */
-export const GROUND_FISH_RANGE_M = 420;
-/** A school's centre stays within this share of the radius on each axis: 0.877 of it at a corner. */
-export const GROUND_REACH = 0.62;
-/** Glints over one reef school. */
-export const SCHOOL_GLINTS = 3;
+/** Individual fish count against the same budget on both grounds. */
+export const GROUND_FISH = {
+  low: { schools: 4, perSchool: 9 },
+  medium: { schools: 6, perSchool: 19 },
+  high: { schools: 9, perSchool: 26 },
+} as const satisfies Record<QualityPreset, { schools: number; perSchool: number }>;
 
-/** Cruising speeds, metres per second. */
-const POD_MS = 1.6,
-  SCHOOL_MS = 0.3;
-/** Under reduced motion the clock runs at this rate: a slow drift. */
+export const GROUND_FISH_RANGE_M = 420;
 export const REDUCED_RATE = 0.25;
-/** A fish shows its flank for this long, once in each period. */
-export const FLASH_SEC = 0.9;
-const FLASH_MIN_SEC = 7,
-  FLASH_SPAN_SEC = 9;
-/** A reef school touches the surface for this long, once in each period. */
-export const TOUCH_SEC = 3;
-const TOUCH_MIN_SEC = 9,
-  TOUCH_SPAN_SEC = 8;
-/** How deep a cruising fish swims, metres. */
-export const CRUISE_MIN_M = 1.2,
-  CRUISE_MAX_M = 4;
 
 /** The ground's own number: every hash below starts from it. */
 export function groundSeed(id: string): number {
@@ -65,156 +36,132 @@ export function groundSeed(id: string): number {
   return h | 0;
 }
 
-/** How far a fish may be from its school's centre, metres: with `GROUND_REACH` it stays on the ground. */
-export function groundSpreadM(radiusM: number): number {
-  return Math.min(12, 0.09 * radiusM);
+export interface Patch {
+  readonly x: number;
+  readonly z: number;
+  readonly seed: number;
+  readonly reach: number;
 }
-
-/** The clock the fish move on: UTC, slowed under reduced motion. */
-export function groundClock(utcSec: number, reducedMotion: boolean): number {
-  return reducedMotion ? utcSec * REDUCED_RATE : utcSec;
-}
-
-export interface Wander {
-  /** Metres east and north of the ground's centre. */
-  dx: number;
-  dz: number;
-  headingRad: number;
-}
-export const createWander = (): Wander => ({ dx: 0, dz: 0, headingRad: 0 });
 
 /**
- * Where school `s` of a ground is at `clockSec`: two slow sines on each axis, so it quarters the
- * ground without repeating soon and turns smoothly. Never beyond `GROUND_REACH` of the radius on
- * either axis.
+ * Space the patches around the charted centre, leaving room for a school to turn even at the
+ * rim. Stagger the inner nine so the next patch is beyond the fade margin for each preset
+ * at the waypoint. Otherwise several equally distant neighbours all but vanish together.
+ * Constructed once, bounded even on a larger map.
  */
-export function wander(
-  seed: number,
-  s: number,
-  clockSec: number,
-  radiusM: number,
-  speedMs: number,
-  out: Wander,
-): Wander {
-  const reach = GROUND_REACH * radiusM;
-  const w = speedMs / Math.max(1, reach);
-  const a = w * clockSec;
-  const p1 = TAU * boilHash(seed, s, 11),
-    p2 = TAU * boilHash(seed, s, 12),
-    p3 = TAU * boilHash(seed, s, 13),
-    p4 = TAU * boilHash(seed, s, 14);
-  out.dx = reach * (0.6 * Math.sin(a + p1) + 0.4 * Math.sin(1.7 * a + p2));
-  out.dz = reach * (0.6 * Math.cos(0.83 * a + p3) + 0.4 * Math.sin(1.31 * a + p4));
-  const vx = 0.6 * Math.cos(a + p1) + 0.68 * Math.cos(1.7 * a + p2),
-    vz = -0.498 * Math.sin(0.83 * a + p3) + 0.524 * Math.cos(1.31 * a + p4);
-  out.headingRad = Math.atan2(vx, vz);
-  return out;
-}
-
-export interface GroundFishPose extends Wander {
-  /** Metres under the surface. */
-  depthM: number;
-  /** 0–1: how much of its flank the fish is showing now. */
-  flash: number;
-}
-export const createGroundFishPose = (): GroundFishPose => ({ dx: 0, dz: 0, headingRad: 0, depthM: 0, flash: 0 });
-
-/**
- * Fish `i` of pod `p` on a shoal ground. It follows the pod's own path a little behind the lead
- * fish and to one side, so a pod bends through its turns. Now and then it comes up and rolls: its
- * flank flashes. Under reduced motion it keeps its depth and does not flash.
- */
-export function podFish(
-  seed: number,
-  p: number,
-  i: number,
-  utcSec: number,
-  radiusM: number,
-  reducedMotion: boolean,
-  out: GroundFishPose,
-): GroundFishPose {
-  const spread = groundSpreadM(radiusM);
-  const key = p * 64 + i;
-  const behind = spread * 0.9 * boilHash(seed, key, 21),
-    abeam = spread * 0.42 * (2 * boilHash(seed, key, 22) - 1);
-  wander(seed, p, groundClock(utcSec, reducedMotion) - behind / POD_MS, radiusM, POD_MS, out);
-  out.dx += Math.cos(out.headingRad) * abeam;
-  out.dz -= Math.sin(out.headingRad) * abeam;
-  const base = CRUISE_MIN_M + (CRUISE_MAX_M - CRUISE_MIN_M) * boilHash(seed, key, 23);
-  out.depthM = base + 0.5 * Math.sin(utcSec / (5 + 4 * boilHash(seed, key, 24)) + key);
-  out.flash = 0;
-  if (!reducedMotion) {
-    const period = FLASH_MIN_SEC + FLASH_SPAN_SEC * boilHash(seed, key, 25);
-    const turn = utcSec / period + boilHash(seed, key, 26);
-    const into = (turn - Math.floor(turn)) * period;
-    if (into < FLASH_SEC) {
-      out.flash = Math.sin((Math.PI * into) / FLASH_SEC);
-      out.depthM += (0.35 - out.depthM) * out.flash;
+export function groundPatches(ground: FishGround): Patch[] {
+  const seed = groundSeed(ground.id);
+  const patches: Patch[] = [];
+  const reef = ground.form === 'school';
+  const reach = Math.min(reef ? 9 : 14, ground.radiusM * 0.33);
+  const outer = ground.radiusM - reach - 3;
+  const spacing = reef ? 28 : 36;
+  const firstRing = Math.min(outer, 61);
+  const rings = Math.min(8, Math.round((outer - firstRing) / spacing));
+  function addRing(ring: number, radius: number, count: number) {
+    const phase = boilHash(seed, ring, 3);
+    for (let i = 0; i < count; i++) {
+      const key = ring * 64 + i;
+      const bearing = TAU * (phase + (i + 0.32 * boilHash(seed, key, 4)) / count);
+      const stagger = ring === 0 && i % 3 === 1 ? 12 : 0;
+      const r = Math.min(outer, radius + stagger) - Math.min(3, 0.15 * radius) * boilHash(seed, key, 5);
+      patches.push({
+        x: ground.centre.x + r * Math.sin(bearing),
+        z: ground.centre.z + r * Math.cos(bearing),
+        seed: seed ^ Math.imul(key, 0x9e3779b1),
+        reach,
+      });
     }
   }
-  return out;
-}
-
-export interface ReefSchool extends Wander {
-  /** Metres across the school, from its centre. */
-  radiusM: number;
-  /** 0 while the school keeps down; 0–1 through a touch at the surface. */
-  touch: number;
-}
-export const createReefSchool = (): ReefSchool => ({ dx: 0, dz: 0, headingRad: 0, radiusM: 0, touch: 0 });
-
-/** School `s` on a reef ground: it mills about a slowly moving centre and touches the surface now and then. */
-export function reefSchool(
-  seed: number,
-  s: number,
-  utcSec: number,
-  radiusM: number,
-  reducedMotion: boolean,
-  out: ReefSchool,
-): ReefSchool {
-  wander(seed, s, groundClock(utcSec, reducedMotion), radiusM, SCHOOL_MS, out);
-  out.radiusM = Math.min(groundSpreadM(radiusM), 3 + 2.2 * boilHash(seed, s, 31));
-  out.touch = 0;
-  if (!reducedMotion) {
-    const period = TOUCH_MIN_SEC + TOUCH_SPAN_SEC * boilHash(seed, s, 32);
-    const turn = utcSec / period + boilHash(seed, s, 33);
-    const into = (turn - Math.floor(turn)) * period;
-    if (into < TOUCH_SEC) out.touch = Math.max(0.001, into / TOUCH_SEC);
+  addRing(0, 22, 6);
+  addRing(1, 46, 3);
+  for (let i = 0; i <= rings; i++) {
+    const radius = firstRing + ((outer - firstRing) * i) / Math.max(1, rings);
+    addRing(i + 2, radius, Math.min(52, Math.round((TAU * radius) / spacing)));
   }
-  return out;
+  return patches;
 }
 
-export interface Glint {
-  dx: number;
-  dz: number;
-  /** 0–1. */
-  brightness: number;
+/** Keep one extra neighbour so the last school fades to zero before it changes places. */
+export class NearbySchools {
+  private readonly order = new Uint16Array(GROUND_FISH.high.schools + 1);
+  private readonly distance = new Float64Array(this.order.length);
+  count = 0;
+
+  constructor(private readonly patches: readonly Patch[]) {}
+
+  select(x: number, z: number, limit: number): void {
+    this.distance.fill(Infinity);
+    this.count = Math.min(this.patches.length, limit);
+    for (let i = 0; i < this.patches.length; i++) {
+      const p = this.patches[i]!;
+      const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+      if (d >= this.distance[limit]!) continue;
+      let j = limit;
+      while (j > 0 && d < this.distance[j - 1]!) {
+        this.order[j] = this.order[j - 1]!;
+        this.distance[j] = this.distance[j - 1]!;
+        j--;
+      }
+      this.distance[j] = d;
+      this.order[j] = i;
+    }
+  }
+
+  patch(i: number): Patch {
+    return this.patches[this.order[i]!]!;
+  }
+
+  fade(i: number): number {
+    return Math.min(1, (Math.sqrt(this.distance[this.count]!) - Math.sqrt(this.distance[i]!)) / 9);
+  }
 }
-export const createGlint = (): Glint => ({ dx: 0, dz: 0, brightness: 0 });
+
+export const createGroundFishPose = () => ({
+  dx: 0,
+  dz: 0,
+  headingRad: 0,
+  lengthM: 0,
+  depthM: 0,
+  flash: 0,
+  tail: 0,
+});
+export type GroundFishPose = ReturnType<typeof createGroundFishPose>;
 
 /**
- * Glint `k` over a reef school of `schoolRadiusM`: a fish turning its side to the light somewhere
- * new in the school every 0.8 s, brighter while the school is at the surface. Under reduced motion
- * it stays where it is at a steady half brightness.
+ * A ribbon of fish banks around a patch in loose formation. Slightly different lanes, a travelling
+ * bend and a staggered roll let the school turn silver in waves. Heading follows the tangent.
  */
-export function schoolGlint(
-  seed: number,
-  s: number,
-  k: number,
+export function schoolFish(
+  patch: Patch,
+  reef: boolean,
+  i: number,
   utcSec: number,
-  schoolRadiusM: number,
-  touch: number,
-  reducedMotion: boolean,
-  out: Glint,
-): Glint {
-  const key = s * 8 + k;
-  const clock = reducedMotion ? 0 : utcSec / 0.8 + boilHash(seed, key, 41);
-  const turn = Math.floor(clock);
-  const reach = 0.85 * schoolRadiusM * Math.sqrt(boilHash(seed, key, 2 * turn + 50)),
-    bearing = TAU * boilHash(seed, key, 2 * turn + 51);
-  out.dx = reach * Math.sin(bearing);
-  out.dz = reach * Math.cos(bearing);
-  out.brightness = reducedMotion ? 0.5 : Math.sin(Math.PI * (clock - turn)) * (0.55 + 0.45 * Math.min(1, touch * 4));
+  reduced: boolean,
+  out: GroundFishPose,
+): GroundFishPose {
+  const { seed, reach } = patch;
+  const t = reduced ? utcSec * REDUCED_RATE : utcSec;
+  const way = boilHash(seed, 0, 10) < 0.5 ? -1 : 1;
+  const speed = (reef ? 0.15 : 0.21) + 0.05 * boilHash(seed, 0, 11);
+  const along = (((i * 0.618034) % 1) - 0.5) * 1.95 + 0.12 * boilHash(seed, i, 12);
+  const lane = 0.34 + 0.58 * boilHash(seed, i, 13);
+  const bend = 0.66 * t + 2.3 * along;
+  const radius = reach * (lane + 0.06 * Math.sin(bend));
+  const angle = TAU * boilHash(seed, 0, 14) + way * (speed * t + along + 0.1 * Math.sin(bend));
+  out.dx = radius * Math.sin(angle);
+  out.dz = radius * Math.cos(angle);
+  out.headingRad = angle + way * Math.atan2(radius * (speed + 0.066 * Math.cos(bend)), reach * 0.0396 * Math.cos(bend));
+  out.lengthM = reef ? 1.1 + 0.65 * boilHash(seed, i, 15) : 2.35 + 0.9 * boilHash(seed, i, 15);
+  out.tail = reduced ? 0 : Math.sin(t * (6 + 2 * boilHash(seed, i, 16)) + i);
+  // One travelling wave spans the whole ribbon. Even the shorter Low school always has a
+  // few fish coming up while the leaders are diving again.
+  const roll =
+    t / (7 + 4 * boilHash(seed, 0, 17)) + boilHash(seed, 0, 18) + along * 0.5 + 0.075 * boilHash(seed, i, 19);
+  const into = (roll - Math.floor(roll)) / 0.39;
+  out.flash = reduced || into >= 1 ? 0 : Math.sin(Math.PI * into) ** 2;
+  const cruise = 0.95 + 2.1 * boilHash(seed, i, 20) + 0.26 * Math.sin(bend);
+  out.depthM = cruise + (0.25 - cruise) * out.flash;
   return out;
 }
 

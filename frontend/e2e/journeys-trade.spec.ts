@@ -10,7 +10,7 @@ const VELASTRA_BERTH = { x: 125, z: 43, headingDeg: 90 };
 const TORRE_BERTH = { x: 2123, z: -1395, headingDeg: 180 };
 const SHOAL = { x: 1500, z: -2500 };
 /** Summer daylight in a breeze: the shared schedule has tuna feeding on the Banco from 3524 to 3732 s. */
-const TUNA_BOUT = { t: 3540, hour: 10, season: 'summer', sea: 'breeze', paused: 1 };
+const TUNA_BOUT = { fishing: 'fixture', t: 3540, hour: 10, season: 'summer', sea: 'breeze', paused: 1 };
 
 const net = async (page: Page) => (await lab(page, 'inspect')).ship.net;
 const economy = async (page: Page) => (await lab(page, 'inspect')).economy;
@@ -31,8 +31,10 @@ test('trade: dock at Velastra, buy olive oil in the market, undock', async ({ pa
   await expect(hud).toContainText('Slow below 1 kn or anchor to dock at Velastra.');
 
   await lab(page, 'setPose', VELASTRA_BERTH);
+  await expect(hud).toContainText('Held by Merchants');
   await hud.getByRole('button', { name: 'Dock at Velastra' }).click();
   await expect(page.getByTestId('walkable-port')).toBeVisible();
+  await expect(page.getByTestId('walkable-port')).toContainText('Held by Merchants');
   await page.keyboard.press('b');
   await expect(page.getByTestId('market')).toBeHidden();
   await walkToService(page, 'market');
@@ -264,7 +266,9 @@ test('fishing: chart labels and hatches both grounds at their charted radii', as
   const chart = page.getByRole('dialog', { name: 'Nautical chart' });
   await expect(chart.getByRole('group', { name: 'Chart legend' })).toContainText('Fishing ground');
   const canvas = chart.getByRole('application');
-  await expect(canvas).toHaveAccessibleDescription(/Hatched circles mark Banco dei Tonni and Secca dei Franti/);
+  await expect(canvas).toHaveAccessibleDescription(
+    /Fish symbols mark Banco dei Tonni and Secca dei Franti\. Hatched circles show where to cast\./,
+  );
   const grounds = places.filter((place) => place.kind === 'fishing-ground');
   expect(grounds.map(({ name }) => name)).toEqual(['Banco dei Tonni', 'Secca dei Franti']);
   const fitSpan = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) * 1.05;
@@ -282,6 +286,50 @@ test('fishing: chart labels and hatches both grounds at their charted radii', as
       expect(circles[i]!.y).toBeCloseTo(height / 2 - ((pos.z - (bounds.minZ + bounds.maxZ) / 2) * width) / span);
     }
     if (span === fitSpan) await chart.getByRole('button', { name: 'Zoom chart in' }).click();
+  }
+});
+
+test('fishing: at UTC midnight both schools move and a saved cast still hauls exactly once', async ({ page }) => {
+  const options = { paused: 1, sea: 'breeze', hour: 11, quality: 'medium' };
+  await page.clock.setFixedTime(new Date('2026-12-12T23:59:55Z'));
+  await openLab(page, options);
+  const marks = async () => (await lab(page, 'region')).places.filter((p) => p.kind === 'fishing-ground');
+  const yesterday = await marks();
+  const banco = yesterday.find((p) => p.id === 'banco-dei-tonni')!;
+  await lab(page, 'setHelm', { sails: 'furled' });
+  await lab(page, 'setPose', { ...banco.pos, headingDeg: 240 });
+  await lab(page, 'step', 5);
+  await lab(page, 'nextFrames', 2);
+  const schools = async () => (await lab(page, 'inspect')).wildlife.groundFish.map((g) => g.groundId);
+  expect(await schools()).toContain(banco.id);
+  await page.getByRole('button', { name: 'Cast nets' }).click();
+  await lab(page, 'step', 30);
+  expect((await economy(page)).fishing.cast?.centre).toEqual(banco.pos);
+
+  // A sleeping tab may not receive its timer until the player comes back.
+  await page.clock.setFixedTime(new Date('2026-12-13T00:00:05Z'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await lab(page, 'nextFrames', 2);
+  const today = await marks();
+  expect(today).toHaveLength(2);
+  for (const mark of today) expect(mark.pos).not.toEqual(yesterday.find((p) => p.id === mark.id)!.pos);
+  expect(await schools()).not.toContain(banco.id);
+  await expect(page.getByTestId('hud-haul')).toBeDisabled();
+  await openLab(page, options);
+  expect(await marks()).toEqual(today);
+  expect((await economy(page)).fishing.cast).toMatchObject({ groundId: banco.id, centre: banco.pos });
+  await lab(page, 'step', 60);
+  await page.getByTestId('hud-haul').click();
+  const catchHeld = await lab(page, 'hold');
+  expect(catchHeld.items.find((i) => i.commodityId === 'fresh-fish')?.units).toBeGreaterThan(0);
+  expect(await lab(page, 'haul')).toEqual({ ok: false, reason: 'No nets are out.' });
+  expect(await lab(page, 'hold')).toEqual(catchHeld);
+  for (const mark of today) {
+    await lab(page, 'setPose', { ...mark.pos, headingDeg: 0 });
+    await lab(page, 'step', 1);
+    await lab(page, 'nextFrames', 2);
+    expect(await schools()).toContain(mark.id);
+    await expect(page.getByTestId('hud-fishing')).toContainText(mark.name);
   }
 });
 
@@ -316,7 +364,7 @@ test('save: a reload keeps purse, hold and dock; Reset lab save starts afresh', 
   expect(await lab(page, 'pose')).toMatchObject({ ...VELASTRA_BERTH, speedKn: 0, grounded: false });
   expect(restored.wallet).toEqual(saved.wallet);
   expect(restored.hold).toEqual(saved.hold);
-  expect(restored.docked).toEqual({ settlementId: 'velastra', name: 'Velastra' });
+  expect(restored.docked).toEqual({ settlementId: 'velastra', name: 'Velastra', owner: 'Merchants' });
   expect(restored.loadProblem).toBeNull();
   expect((await labState(page)).loadFraction).toBeCloseTo(2400 / 120000, 9);
 

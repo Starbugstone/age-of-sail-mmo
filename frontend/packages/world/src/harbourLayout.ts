@@ -5,10 +5,15 @@ import quays from '@shared/data/world/harbour-quays.json';
 
 type Settlement = (typeof catalogue.settlements)[number];
 
-export function portPlaces(regionId: string): ChartPlace[] {
-  return regionId === catalogue.regionId
-    ? catalogue.settlements.map(({ id, name, harbour }) => ({ id, name, pos: harbour, kind: 'port' }))
-    : [];
+export function portPlaces(layouts: readonly HarbourLayout[]): ChartPlace[] {
+  return layouts.map(({ port, landing }) => ({
+    id: port.id,
+    name: port.name,
+    kind: 'port',
+    pos: port.harbour,
+    settlement: port.pos,
+    landing,
+  }));
 }
 
 export interface HarbourPart {
@@ -139,7 +144,14 @@ function layOut(port: Settlement, field: WorldQuery) {
   const roofs = parts.filter((p) => p.kind === 'white-house').slice(0, 2);
   for (const roof of roofs) parts.push({ ...roof, kind: 'perched-gull', y: roof.y + 7.86, maxLod: 0 });
   for (const side of [-12.6, 11.4]) add('perched-gull', side, head + 2.42, deck + 0.73, 32, 1, 1, 0);
-  return { port, parts, light, dx, dz, obstacles };
+  // Survey the same rectangles checked by harbourObstruction, in the kit's local frame.
+  const landing = obstacles.map(({ side, inland, width, length }) => [
+    position(side - width / 2, inland - length / 2),
+    position(side + width / 2, inland - length / 2),
+    position(side + width / 2, inland + length / 2),
+    position(side - width / 2, inland + length / 2),
+  ]);
+  return { port, parts, light, dx, dz, obstacles, landing };
 }
 
 export function harbourLayouts(regionId: string, field: WorldQuery) {

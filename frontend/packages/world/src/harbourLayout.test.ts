@@ -38,7 +38,7 @@ it('locates the chimney at the centre of the highest face, independent of vertex
   expect(chimneyCap([3, 5, 8, 2, 7, 0, 1, 1, 4, 0, 7, 0, 2, 7, 2, 0, 7, 2])).toEqual({ x: 1, y: 7, z: 1 });
 });
 
-describe.each(harbours)('$port.name landing', ({ port, dx, dz, parts }) => {
+describe.each(harbours)('$port.name landing', ({ port, dx, dz, parts, obstacles }) => {
   const position = (side: number, inland: number) => ({
     x: port.berth.x + dz * side + dx * inland,
     z: port.berth.z - dx * side + dz * inland,
@@ -109,8 +109,26 @@ describe.each(harbours)('$port.name landing', ({ port, dx, dz, parts }) => {
     }
     expect(leastClearance).toBeGreaterThan(0.08);
   });
-  it('places the chart mark in the turning basin and keeps the fender line beside the deep-water jetty', () => {
-    expect(portPlaces(manifest.regionId).find((p) => p.id === port.id)?.pos).toEqual(port.harbour);
+  it('charts the town on land, the anchorage in the turning basin and the actual solid landing between them', () => {
+    const mark = portPlaces(harbours).find((p) => p.id === port.id);
+    if (mark?.kind !== 'port') throw new Error('Missing port');
+    expect(mark.pos).toEqual(port.harbour);
+    expect(mark.settlement).toEqual(port.pos);
+    expect(field.elevationAt(mark.settlement.x, mark.settlement.z)).toBeGreaterThan(0);
+    expect(parts.find(({ kind }) => kind === 'chapel' || kind === 'watchtower')).toMatchObject(mark.settlement);
+    expect(mark.landing).toHaveLength(obstacles.length);
+    mark.landing.forEach((ring, i) => {
+      const box = obstacles[i]!;
+      expect(ring).toHaveLength(4);
+      for (const point of ring) {
+        const east = point.x - port.quay.x;
+        const north = point.z - port.quay.z;
+        expect(Math.abs(east * dz - north * dx - box.side)).toBeCloseTo(box.width / 2);
+        expect(Math.abs(east * dx + north * dz - box.inland)).toBeCloseTo(box.length / 2);
+      }
+    });
+  });
+  it('keeps the fender line beside the deep-water jetty', () => {
     for (let side = -75; side <= 0; side++) {
       const along = position(side, 0);
       expect(bedAt(world, along.x, along.z)).toBeLessThan(-hull.draftLoadedM - 1);

@@ -77,6 +77,43 @@ Request: `{"sceneId": "sea:lab-region", "x": 1520.5, "z": -830.2, "headingDeg": 
 
 **This is not the protocol described above.** The client reports its own position and the server only bounds it. It feeds the admin world view and nothing else: no gameplay rule, trade or docking check may read it. The `/presence/sync` row of the proposal, with movement plans, nearby players and chat, replaces it. Details: [backend README](../backend/README.md#presence-and-the-world-view).
 
+## Daily fishing grounds
+
+The proposed server sends `"fishingDay":{"seed":59644,"utcDay":20800}` for the active region in the existing throttled `/presence/sync` response. Both fields are unsigned 32-bit integers. Use `floor(serverTimeMs / 86400000)` for the day, independent of the sailing calendar. On entry, reconnect and the first sync after UTC midnight, rebuild the chart from the [regional areas](../shared/data/economy/fishing-areas.json). Ignore stale scenes. If the draw is missing, malformed or inconsistent with server time, suspend new casts until the next valid sync.
+
+The [offline PHP reference](../tools/economy/daily-fishing.php) takes the first four bytes of HMAC-SHA256 over `aos/fishing/v1/{regionId}/{utcDay}` as a big-endian unsigned seed. Inject one persistent random 32-byte key per world on the server only. All workers and captains share the same draw. No midnight job or per-player seed storage is needed. The day selects one of two disjoint banks so consecutive grounds move even if seeds collide. Run `php tools/economy/check-parity.php` on 64-bit PHP to compare against the [shared vectors](../shared/data/economy/fishing-parity.json).
+
+Rate-limit cast and haul commands per captain. Accept an idempotency key and, for haul, the server-issued cast ID. At cast, regenerate the current grounds and verify the ship's accepted position, speed, gear and cooldown. Never trust a client clock, seed, ground, trajectory or catch. Save the accepted circle, stable ground ID, day, rules revision and server times with the cast. Midnight moves new casts only. Restore an open cast on reconnect until haul or expiry.
+
+At haul, check the accepted trajectory against the original circle for the entire bounded interval. Follow the [stock and catch transaction](wildlife.md#83-stock-and-catches). Lock the captain and cast before stock. Keep stock and cooldowns keyed by stable ground ID across midnight. Consume the cast atomically with the stock debit, hold credit, ledger and receipt. Roll back together on failure. A retry returns the saved receipt and a different key cannot settle the cast again.
+
+## Regional events
+
+The demo reuses the [daily public draw](#daily-fishing-grounds) for its event schedule. The proposed server can carry that same pair of unsigned integers in the existing region sync. Keep the v1 fishing stream stable. For other events take the unsigned `scheduleHash` of `{regionId}/events/1/{utcDay}/{seed}/{stream}`. Each stream uses its own key, so adding a notice cannot change a merchant route. See the [TypeScript schedule](../frontend/packages/trade-lab/src/regionalDay.ts), the [offline PHP reference](../tools/economy/regional-events.php) and the [shared vectors](../shared/data/economy/event-parity.json).
+
+| Stream | Lab interpretation | When a change takes effect |
+| --- | --- | --- |
+| `rescue` | Index into surveyed rescue sites | On the next acceptance |
+| `commission` | Index into rescue, catch, warrant for a published fee premium | On the next acceptance |
+| `merchants` | Route planner seed | At a waypoint with a clear joining leg |
+| `kestrel` | 14 plus the remainder modulo 5, in seconds | On the next pursuit |
+
+Install one complete validated day atomically on entry and after rollover. Ignore repeated and older draws. Keep the accepted location, fee and counters through a reconnect. A public draw describes opportunities. The server must decide eligibility, inventory changes, encounter outcomes, faction ownership and any claims on limited events. Use independent private randomness for outcome rolls. Weather and daylight follow the [regional clock and weather service](architecture.md#mediterranean-weather-and-daylight).
+
+The lab has no contract endpoint. For an online version, accept only an offer ID, revision and idempotency key. Verify the current server day and offer when accepting, then pin the terms on the assignment. On delivery lock the captain, active assignment, hold and wallet in the same order as other economy commands. Check berth and proof on the server. Consume the agreed goods, record the wallet credit and reputation delta, close the assignment and store its receipt in one transaction. A unique settlement per assignment and a saved reply per command key return the same receipt on retry. A rejected or interrupted transaction leaves the goods and balances unchanged. On reconnect read the active assignment or its receipt before prompting another action. No new server tables, workers or migrations ship with this demo.
+
+## Settlement control and faction wars
+
+The server decides which faction controls each settlement. Use a stable settlement ID to join the owner to the chart, harbour and market. A transfer leaves the port ID, geometry, stock, cargo, balances and ledger intact. Never accept an owner, war result or effective time from a player.
+
+The [lab fixture](../shared/data/economy/lab-settlement-control.json) illustrates a complete, bounded regional snapshot. Return it in `/presence/sync` on entry, reconnect and revision change. Read the rows and revision from one consistent database snapshot. The [reader](../frontend/packages/trade-lab/src/settlementControl.ts) requires version 1, the active region, a positive safe integer revision and one known faction ID per settlement. Ignore equal or older revisions for that region. On a malformed update retain the last good view and request a fresh snapshot at the next sync. With no valid view, show ownership as unknown.
+
+For a future faction war, resolve outcomes from server records. In one InnoDB transaction lock the region revision, then affected control rows in settlement ID order. Check the unique outcome ID for a retry before verifying the expected revision, current owners, winning faction and eligibility. Reject a conflicting reuse or stale outcome. Write the new owners, one revision increment and the outcome receipt with UTC time together. Publish after commit. A failure rolls back all three, and replay returns the original receipt.
+
+Keep admission rules separate from ownership. Show eligibility on the chart and recheck the captain's faction and current policy when docking. Lock the target control row before the captain and ship so a concurrent transfer either precedes or follows the dock. A rejection leaves the ship at sea. Captains already docked can still depart.
+
+No schema change ships with the demo. When introduced, seed one control row per settlement with foreign keys to the port and faction, verify coverage before enabling transfers and back up first. For rollback, stop new outcomes and retain control and receipt history while restoring the previous release.
+
 ## Suggested relational tables
 
 - account, character, ship, cargo_item, commodity, port, scene, route, discovery, resource_node.

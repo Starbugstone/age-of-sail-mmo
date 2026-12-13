@@ -4,7 +4,9 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import manifest from '@shared/data/world/lab-region/manifest.json';
 import { ElevationField, type Region } from './field';
-import { oliveCaps, oliveGrove } from './groves';
+import { oliveCaps, oliveGrove, pineStand } from './groves';
+import { patchSampler, terrainStrides } from './patch';
+import { populate } from './scatter';
 import { visitVisible, propRange, viewDistance } from './distance';
 import { distanceToLanding, harbourLayouts } from './harbourLayout';
 import { oliveShade } from './groundShade';
@@ -15,6 +17,86 @@ const field = new ElevationField(manifest as Region, Uint8Array.from(gunzipSync(
 const ports = harbourLayouts(field.region.regionId, field);
 const stands = Array.from({ length: field.tileMax.length }, (_, tile) => oliveGrove(field, tile, ports));
 const groveTrees = stands.flat();
+
+describe('vegetation on the coastal slopes', () => {
+  const samplers = terrainStrides.map((stride) => patchSampler(field.region.cellsPerChunk, stride));
+
+  // A single tile rising to the east. Its contours run north to south.
+  function hillside(cover: number) {
+    const region = structuredClone(field.region);
+    region.bounds = { minX: 0, minZ: 0, maxX: 500, maxZ: 500 };
+    const hill = new ElevationField(region, new ArrayBuffer(3 * (region.cellsPerChunk + 1) ** 2));
+    hill.surface.fill(cover);
+    hill.tileMax.fill(120);
+    for (let k = 0; k < hill.metres.length; k++) hill.metres[k] = 20 + (k % hill.width) * hill.spacing * 0.2;
+    return hill;
+  }
+
+  it('groups pines along sheltered contours without wrapping at the edge of the survey', () => {
+    const hill = hillside(15);
+    const stand = (x: number) => pineStand(hill, x, 250, 0.3, () => 0.5);
+    const trees = stand(200);
+    expect(trees.length).toBeGreaterThan(5);
+    expect(trees.length).toBeLessThanOrEqual(12);
+    const spanX = Math.max(...trees.map((p) => Math.abs(p.x - 200)));
+    const spanZ = Math.max(...trees.map((p) => Math.abs(p.z - 250)));
+    expect(spanZ).toBeGreaterThan(spanX);
+    expect(stand(1).some((p) => p.x < 0)).toBe(false);
+    expect(stand(499).some((p) => p.x >= 500)).toBe(false);
+    hill.surface.fill(2);
+    expect(stand(200)).toEqual([]);
+    hill.surface.fill(15);
+    hill.metres.fill(250);
+    expect(stand(200)).toEqual([]);
+    hill.surface.fill(255);
+    hill.metres.fill(14);
+    expect(stand(200)).toEqual([]);
+  });
+
+  it('widens maquis along the contour and retains more of the sheltered patches offshore', () => {
+    const hill = hillside(4);
+    for (const kind of ['pine', 'cypress', 'talus'] as const) hill.region.placement[kind].attempts = 0;
+    const sparse = populate(hill, 0, samplers, []);
+    hill.surface.fill(15);
+    const dense = populate(hill, 0, samplers, []);
+    expect(dense.length).toBeGreaterThan(0);
+    expect(dense).toHaveLength(sparse.length);
+    expect(dense.every((p, i) => p.sx > sparse[i]!.sx)).toBe(true);
+    expect(dense.every((p) => p.heights.every((y) => y + 0.2 * p.sy < hill.elevationAt(p.x, p.z)))).toBe(true);
+    expect(dense.some((p) => Math.abs(p.sin) > 0.9)).toBe(true);
+    expect(dense.some((p) => Math.abs(p.cos) > 0.8)).toBe(true);
+    const reaches = (stand: typeof dense, distance: number) =>
+      stand.filter((p) => (propRange(p.type, p.sx, p.rank, 0.79)?.end ?? 0) > distance).length;
+    expect(reaches(dense, 900)).toBeGreaterThan(reaches(sparse, 900));
+    expect(reaches(dense, 900)).toBeLessThan(dense.length);
+    expect(reaches(dense, 1700)).toBe(0);
+  });
+
+  it('replays each port tile and keeps all groups on their mesh and clear of the landing and lanes', () => {
+    const size = field.region.chunkSize;
+    for (const { port, parts } of ports) {
+      const col = Math.floor((port.quay.x - field.bounds.minX) / size);
+      const row = Math.floor((port.quay.z - field.bounds.minZ) / size);
+      const west = field.bounds.minX + col * size,
+        south = field.bounds.minZ + row * size;
+      const tile = row * field.columns + col;
+      const stand = populate(field, tile, samplers, ports);
+      deepStrictEqual(populate(field, tile, samplers, ports), stand);
+      for (const type of [0, 2, 3]) expect(stand.some((p) => p.type === type)).toBe(true);
+      const invalid = stand.find(
+        ({ x, z, heights, sx, sz }) =>
+          x < west ||
+          x >= west + size ||
+          z < south ||
+          z >= south + size ||
+          !heights.every(Number.isFinite) ||
+          distanceToLanding(ports, x, z) < 5 * Math.max(sx, sz) ||
+          parts.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < 9),
+      );
+      expect(invalid).toBeUndefined();
+    }
+  });
+});
 
 function oliveLod(d2: number, detail: number, rank: number) {
   const range = propRange(4, 1, rank, detail);

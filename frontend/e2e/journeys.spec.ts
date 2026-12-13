@@ -713,6 +713,7 @@ test('helm controls and help work on a phone at enlarged interface scale', async
   await page.keyboard.up('Space');
   expect(angleDiff(before, turned.headingDeg)).toBeGreaterThan(3);
 
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Help', exact: true }).click();
   const help = page.getByRole('dialog', { name: 'Sailing help and settings' });
   await expect(help).toBeVisible();
@@ -818,14 +819,16 @@ test('quality presets never change horizontal motion', async ({ page }) => {
   await openLab(page, { paused: 1 });
   const start = await lab(page, 'resetShip');
   const sail = async (first: string, second: string) => {
-    // Rewind the NPCs as well: after a ship contact their trajectories can diverge.
-    await openLab(page, { paused: 1 });
+    // Rewind the forecast and NPCs too. A saved voyage resumes on its own simulation clock.
+    await openLab(page, { paused: 1, t: 0 });
     await lab(page, 'setPose', { x: start.x, z: start.z, headingDeg: start.headingDeg, speedKn: 0 });
     await lab(page, 'setHelm', { sails: 'full', rudder: 0.3 });
     await lab(page, 'setQuality', first);
+    await expect.poll(async () => (await lab(page, 'inspect')).waterQuality, { timeout: 30000 }).toBe(first);
     await lab(page, 'nextFrames', 2);
     await lab(page, 'step', 40);
     await lab(page, 'setQuality', second);
+    await expect.poll(async () => (await lab(page, 'inspect')).waterQuality, { timeout: 30000 }).toBe(second);
     await lab(page, 'nextFrames', 2);
     const p = await lab(page, 'step', 40);
     return { x: p.x, z: p.z, headingDeg: p.headingDeg, speedKn: p.speedKn };

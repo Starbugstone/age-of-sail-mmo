@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { LabTradeAuthority } from './authority';
+import { MAX_MINOR } from './data';
 import { patrol } from './patrol';
-import { merchantFleet, piracy, type MerchantReading } from './piracy';
+import { merchantFleet, piracy, type MerchantAction, type MerchantReading } from './piracy';
 import { freshSave } from './rules';
 import { SAVE_KEY, parseSave } from './save';
-import { data, FakeShip, MemoryStorage, moored } from './testSupport';
+import { data, FakeShip, MemoryStorage, moored, shoal, velastra } from './testSupport';
 
 const first = merchantFleet[0].id;
 const second = merchantFleet[1].id;
@@ -111,10 +112,140 @@ describe('merchant raids and captain reputation', () => {
 
   it('defaults legacy saves to neutral and rejects invalid reputation and raid timers', () => {
     const parse = (patch: object) => parseSave(data, JSON.stringify({ ...start, ...patch }));
-    expect(parse({ captain: { ...start.captain, reputation: undefined }, raidedUntil: undefined }).save).toEqual(start);
+    const legacy = { menacedUntil: undefined, bribedUntil: undefined };
+    expect(
+      parse({ ...legacy, captain: { ...start.captain, reputation: undefined }, raidedUntil: undefined }).save,
+    ).toEqual(start);
+    expect(parse({ ...legacy, raidedUntil: { [first]: 90 } }).save).toEqual({ ...start, raidedUntil: { [first]: 90 } });
     for (const reputation of [-101, 101, 0.5, '25', null])
       expect(parse({ captain: { ...start.captain, reputation } }).save).toBeNull();
-    for (const raidedUntil of [{ unknown: 1 }, { [first]: 181 }, { [first]: '60' }, null, []])
-      expect(parse({ raidedUntil }).save).toBeNull();
+    for (const key of ['raidedUntil', 'menacedUntil', 'bribedUntil']) {
+      for (const timers of [{ unknown: 1 }, { [first]: 181 }, { [first]: '60' }, null, []])
+        expect(parse({ [key]: timers }).save).toBeNull();
+    }
+  });
+});
+
+describe('merchant actions at sea', () => {
+  it('quotes each merchant and settles one cask per order, once, at a loss on immediate resale', () => {
+    const { a, load, storage, ship } = fixture();
+    ship.capacity = 80;
+    const { targets } = a.snapshot().piracy;
+    expect(targets.map((t) => t.id)).toEqual(merchantFleet.map((m) => m.id));
+    for (const { options } of targets) {
+      expect(Object.isFrozen(options)).toBe(true);
+      expect(options.every(Object.isFrozen)).toBe(true);
+      expect(options.map((o) => o.label)).toEqual(['Attack', 'Buy wine', 'Sell wine', 'Menace', 'Bribe']);
+      expect(options.find((o) => o.action === 'buy')).toMatchObject({ terms: '1 cask for 2.80 silver', reason: '' });
+      expect(options.find((o) => o.action === 'sell')).toMatchObject({
+        terms: '1 cask for 2.20 silver',
+        reason: 'No wine aboard.',
+      });
+    }
+    expect(a.merchantAction(first, 'sell', 1).ok).toBe(false);
+    expect(a.merchantAction(first, 'buy', 1).ok).toBe(true);
+    const b = load();
+    expect(b.state()).toEqual({ ...start, hold: { wine: 1 }, purseMinor: 29720, nextActionId: 2 });
+    expect(b.merchantAction(first, 'buy', 2).ok).toBe(false);
+    expect(b.merchantAction(second, 'sell', 1).ok).toBe(false);
+    expect(b.merchantAction(second, 'sell', 2).ok).toBe(true);
+    expect(load().state()).toEqual({ ...start, purseMinor: 29940, nextActionId: 3 });
+    expect(storage.writes).toBe(2);
+  });
+
+  it('rejects unaffordable, overflowing and undersized orders atomically', () => {
+    const { ship, load, storage } = fixture();
+    storage.setItem(SAVE_KEY, JSON.stringify({ ...start, purseMinor: 279 }));
+    const a = load();
+    expect(a.merchantAction(first, 'buy', 1).ok).toBe(false);
+    expect(a.merchantAction(first, 'bribe', 1).ok).toBe(false);
+    ship.capacity = 159;
+    expect(a.merchantAction(first, 'menace', 1).ok).toBe(false);
+    expect(a.state()).toEqual({ ...start, purseMinor: 279 });
+    storage.setItem(SAVE_KEY, JSON.stringify({ ...start, hold: { wine: 1 }, purseMinor: MAX_MINOR - 219 }));
+    expect(load().merchantAction(first, 'sell', 1).ok).toBe(false);
+    expect(storage.writes).toBe(2);
+  });
+
+  it('shares each merchant’s tribute and raid window, preserving the difference in damage across reload', () => {
+    const { a, load, storage, ship } = fixture();
+    expect(a.merchantAction(first, 'menace', 1).ok).toBe(true);
+    expect(a.state()).toMatchObject({ hold: { wine: 2 }, captain: { reputation: -10, damage: {} }, raidedUntil: {} });
+    expect(a.merchantAction(second, 'attack', 2).ok).toBe(true);
+    const b = load();
+    const snapshot = b.snapshot();
+    expect(snapshot.piracy.targets[0]).toMatchObject({ cooldownSec: 180, damaged: false });
+    expect(snapshot.piracy.targets[1]).toMatchObject({ cooldownSec: 180, damaged: true });
+    expect(snapshot.patrol.hull).toBe(72);
+    expect(snapshot.hold.usedKg).toBe(480);
+    expect(snapshot.piracy.reputation).toBe(-35);
+    expect(b.merchantAction(second, 'bribe', 3).ok).toBe(true);
+    ship.time += 179.99;
+    expect(b.raid(first, 4).ok).toBe(false);
+    expect(b.merchantAction(first, 'menace', 4).ok).toBe(false);
+    expect(b.merchantAction(second, 'menace', 4).ok).toBe(false);
+    expect(b.merchantAction(second, 'attack', 4).ok).toBe(false);
+    expect(storage.writes).toBe(3);
+    ship.time = 180;
+    expect(b.raid(first, 4).ok).toBe(true);
+    expect(b.merchantAction(second, 'menace', 5).ok).toBe(true);
+  });
+
+  it('charges once per bribe, respects per-merchant sailing time and stops at Trusted', () => {
+    const { a, load, ship, storage } = fixture();
+    expect(a.merchantAction(first, 'bribe', 1).ok).toBe(true);
+    const b = load();
+    expect(b.merchantAction(second, 'bribe', 1).ok).toBe(false);
+    expect(b.merchantAction(first, 'bribe', 2).ok).toBe(false);
+    expect(b.merchantAction(second, 'bribe', 2).ok).toBe(true);
+    expect(b.state().captain.reputation).toBe(20);
+    const quote = b.snapshot().piracy.targets[2]!.options.find((o) => o.action === 'bribe');
+    expect(quote).toMatchObject({ terms: '−15.00 silver · +5 reputation', reason: '' });
+    for (let i = 0; i < 100; ++i) {
+      ship.time += 0.05;
+      b.observe(0.05);
+    }
+    expect(storage.writes).toBe(2);
+    ship.time = 180;
+    expect(b.merchantAction(first, 'bribe', 3).ok).toBe(true);
+    expect(b.merchantAction(second, 'bribe', 4).ok).toBe(false);
+    expect(load().snapshot()).toMatchObject({
+      piracy: { reputation: 25, standing: 'Trusted' },
+      wallet: { minor: 25500 },
+    });
+    expect(storage.writes).toBe(3);
+  });
+
+  it('rechecks every action against live range, roster, anchor, nets, berth and pursuit', () => {
+    const { a, pos, ship, storage } = fixture();
+    const actions = a.snapshot().piracy.targets[0]!.options.map((o) => o.action);
+    const assertBlocked = () => {
+      const before = a.state();
+      const writes = storage.writes;
+      for (const action of actions) expect(a.merchantAction(first, action, before.nextActionId).ok).toBe(false);
+      expect(a.state()).toBe(before);
+      expect(storage.writes).toBe(writes);
+    };
+    expect(a.merchantAction(first, 'unknown' as MerchantAction, 1).ok).toBe(false);
+    for (const action of actions) expect(a.merchantAction('player', action, 1).ok).toBe(false);
+    pos.x -= 0.01;
+    assertBlocked();
+    ship.ship = moored(pos, 0, true);
+    assertBlocked();
+    Object.assign(pos, velastra.harbour);
+    ship.ship = moored(pos);
+    expect(a.dock().ok).toBe(true);
+    assertBlocked();
+    a.undock();
+    Object.assign(pos, shoal.centre);
+    ship.ship = moored(pos);
+    expect(a.cast().ok).toBe(true);
+    assertBlocked();
+    Object.assign(pos, patrol.centre);
+    ship.ship = moored(pos);
+    a.observe();
+    a.observe();
+    expect(a.state().encounter).not.toBeNull();
+    assertBlocked();
   });
 });

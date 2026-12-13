@@ -1,6 +1,6 @@
 ---
 name: ocean-lab-verify
-description: Prove changes to the Age of Sail ocean laboratory in the running lab, without asking anyone. Use when changing or reviewing ocean, sky, weather, sailing physics, ships, terrain/coast/world, camera, HUD, chart or minimap (frontend/apps/ocean-lab, frontend/packages/*), when comparing the lab with the concept art, or when running several lab worktrees side by side.
+description: Prove changes to the Maestrale ocean laboratory in the running lab, without asking anyone. Use when changing or reviewing ocean, sky, weather, sailing physics, ships, terrain/coast/world, camera, HUD, chart or minimap (frontend/apps/ocean-lab, frontend/packages/*), when comparing the lab with the concept art, or when running several lab worktrees side by side.
 ---
 
 # Verify the ocean laboratory
@@ -185,7 +185,9 @@ panel and as console warnings):
 | `zoom` | 0–1 | 0 close chase … 1 far tactical |
 | `orbit` | -180–180 ° | camera around the ship; + = starboard quarter |
 | `hour` | 0–24 | time of day |
-| `sea` | `calm\|breeze\|rough\|storm` | sea state |
+| `sea` | `calm\|breeze\|rough\|storm` | Explicit sea or wind settings hold the 18-minute forecast. Hour alone only fixes the lighting. |
+| `events` | `fixture` or `utcDay-seed` | Pin the unseeded training scenario or repeat a public regional draw from F3. Two unsigned 32-bit decimal integers, e.g. `20799-789514418`. Omit for live UTC rollover. |
+| `fishing` | `daily\|fixture` | Real UTC day by default. Choose fixture for fixed marks and known-time tuna bouts. |
 | `gusts` | `cosmetic\|gameplay` | default cosmetic, gameplay also drives the player and NPCs |
 | `wildlife` | `off\|on\|fixture` | default on (2026-12-09); `off` for comparisons; `fixture` bypasses the schedule |
 | `season` | `spring\|summer\|autumn\|winter` | wildlife calendar, default summer |

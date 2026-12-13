@@ -57,4 +57,4 @@ Merchant (trade), explorer (charts/discoveries, and later a server-verified wild
 - World scale, travel time and session length; how much sailing should be active vs waypoint-based?
 - Ship damage/loss, insurance and rescue; offline behaviour; discovery rewards and visibility of remote prices.
 - Character/ship customisation and art pipeline; economy balancing and accessibility (colour-independent labels, readable contrast, reduced motion).
-- Monetisation, business model, title and source/asset licences are undecided. No paid advantage is required for initial design.
+- Monetisation, business model and source/asset licences are undecided. No paid advantage is required for initial design.

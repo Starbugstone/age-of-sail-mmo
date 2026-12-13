@@ -6,15 +6,22 @@ Choose **Mark pirate patrol** to plot a course to the pennant southeast of Velas
 
 The **Red Kestrel** sails a circuit, turns toward a predicted intercept, presses a slow target and circles a moving one. When badly damaged she tries to pull away while reloading. Each new patrol alternates the direction and pace of approach. She holds fire beyond 75 m and gives at least three seconds of warning on coming into range. She hits harder at close range and deals less damage when crossing her bow. These decisions use a bounded open-water steering model. The pirate does not run the full merchant routing, shoal or traffic simulation.
 
-You keep the normal camera, helm, sails and chart. **Track pirate** optionally turns the view toward her. Release it to resume your previous view. Nothing waits for your next action. Use the buttons or their numbered shortcuts. Key 4 is unused. Look for red sails and a black skull-and-crossbones flag. After the first audio gesture, the battle score fades in on pursuit and out at the end of combat. The ambient slider controls its volume. To break contact, put more than 215 m between the ships or sail more than 295 m from the patrol centre. The pirate also gives up after 95 seconds.
+You keep the normal camera, helm, sails and chart. **Track pirate** optionally turns the view toward her. Release it to resume your previous view. Nothing waits for your next action. Use the buttons or their numbered shortcuts. Look for red sails and a black skull-and-crossbones flag. After the first audio gesture, the battle score fades in on pursuit and out at the end of combat. The ambient slider controls its volume. To break contact, put more than 215 m between the ships or sail more than 295 m from the patrol centre. The pirate also gives up after 95 seconds.
 
 | Key | Action | Decision |
 | --- | --- | --- |
 | 1 | Fire | The bow and both sides share a 4.5 second reload. The button shows which faces the raider. Deal 18 beyond 48 m and up to 75 m, or within 48 m deal 26 from the bow and 32 from either side. Use Deck for a target astern. |
 | 2 | Brace | Time 2.5 seconds of protection against incoming fire. Take a fifth of incoming gun damage and 60% of your collision loss, rounded up. Reuse after 10 seconds. |
 | 3 | Patch | Once per pursuit, recover half the fresh damage rounded down, up to 16. Old damage needs a shipyard. |
+| 4 | Cut lines | Once the pirate hooks are fast, send the crew to cut free. Works with a full hold. |
 | 5 | Board | Bring the hulls within 6 m at a slow approach or grapple on contact. Reserve 1,280 kg in the hold. Check your chance against the risk of losing hull and hands. |
 | 6 | Deck | Deal 14 within 75 m in any direction. This cannon turns to follow the pirate and has a separate 11 second reload. |
+
+### Ship orders and safe passage
+
+Right-click or tap the Red Kestrel outside the circle to intercept the patrol. During a pursuit the same gesture or the **Parley** button opens ship orders. **Attack** issues the normal in-game attack, subject to the same current availability. Choosing **Trade** offers 2 casks of wine for safe passage. **Bribe** offers 10 silver. **Menace** demands withdrawal without payment and requires the raider to have 35 hull points or fewer and your hull to be stronger.
+
+The pursuit continues while the menu is open. The lab checks the current encounter ID, revision, boarding state, outcome and terms again when a deal is confirmed. A successful deal deducts the offered goods or money once and ends the encounter as an escape. It grants no bounty, prize, reputation recovery or crew victory.
 
 ### Reading the pursuit panel
 
@@ -38,6 +45,21 @@ Both crews and the percentage are visible before commitment. The separation limi
 - Board locks the odds and one integer draw from 1 through 100. Over eight sailing seconds the crews grapple, haul alongside, cross two planks and contest the deck. Both ships suspend firing during the struggle. The player can still steer. A broken connection ends the attempt without a prize.
 - A roll at or below the percentage captures the prize. Repulsion costs up to 12 hull and sidelines one quarter of the starting crew, rounded up, for this fight. At least two hands remain. Repulsion and broken lines impose a 15 second retry delay. A loss of the last hull point triggers normal defeat.
 
+### When the Red Kestrel tries to board
+
+Choose **Track pirate** to follow the approach. At close zoom the view rises over the two rails so the lines and deck crews stay in sight. **Release view** returns to the previous orbit. A wide tactical zoom keeps the wider view, and reduced motion skips the move toward the rails.
+
+The [regional draw](gameplay-demo.md#replaying-a-regional-draw) sets the first possible rush between 14 and 18 seconds into the pursuit. Watch for the Kestrel to turn in and stop firing. She can try this once, within 44 m of your centre, while she has more than 35 hull. She waits out any boarding retry delay and needs time for a full attempt before the pursuit ends. Your helm, camera, guns and parley remain available.
+
+She has up to nine seconds to close the gap. Her hooks can catch only within 6 m of your hull and after at least 2.5 seconds of warning. Once the lines catch, she stops making way and you have **five seconds** to respond.
+
+- **Sail clear.** Stay out of reach during the approach or open a gap greater than 10 m once hooked. Getting clear on the final tick still counts. A damaging collision also breaks the rush, with the usual risk to both hulls.
+- **Cut lines (4).** Free the ship immediately without losing hull or hands. Your crew needs 15 seconds before another boarding order.
+- **Counter-board (5).** Her deck is exposed. Use her lines even at speed, with 40 percentage points added to the usual chance, up to 95%. The button shows the adjusted odds. You still need room for the prize. The same eight-second struggle, single draw and risks apply. Boarding before her hooks catch uses ordinary odds.
+- **Wait too long.** The raiders cost you up to 16 hull and sideline one hand for the fight, leaving at least two available. Boarding is unavailable for 15 seconds. Losing your last hull point triggers normal defeat and plunder.
+
+If the rush misses, the lines break, you cut free or the raiders get through, the Kestrel turns away and holds fire for five seconds. The pursuit continues. A deal, escape, victory or defeat ends the threat immediately.
+
 ### Risk and reward
 
 - **Sink** the raider for 45 silver. **Capture** her for 22.50 silver and 16 casks of wine. The wine sells for 31.20 silver at Velastra or 51.20 at Torre Grigia. Victory clears the patrol for 180 seconds.
@@ -48,6 +70,8 @@ Both crews and the percentage are visible before commitment. The separation limi
 ### Local save and recovery
 
 The [lab authority](../frontend/packages/trade-lab/src/authority.ts) advances [the encounter](../frontend/packages/trade-lab/src/encounter.ts) in memory with the fixed sailing step. Each action requires the current encounter ID and revision. The authority computes range, bearing, time, damage and available space. It persists commands, impacts, transitions and the usual periodic voyage checkpoints. Animation frames never write the save. The recorded position, heading, timers, damage, supplies and current result resume with the voyage. Offline time does not advance the hunt. A crash can lose motion since the last checkpoint.
+
+Each rush stage changes the encounter revision. The save records the active stage and its deadline on the encounter clock, then the end time to prevent a second attempt. An older pursuit without these fields is eligible for a full warning. Reloading a counter-boarding attempt restores the locked roll and odds. Outdated orders cannot cut lines or commit a crew after the stage changes.
 
 The terminal update replaces the voyage record with the result, hull damage, plunder or prize, wallet and cooldown together. A completed encounter cannot settle twice. A repair debits only the current damage on a docked ship and clears it in the same write. Repeating the request on a sound hull costs nothing. Earlier v1 saves without crew progression start with zero victories. A legacy grapple without a saved roll releases its lines without awarding a prize. The browser draw is private to the lab authority input path and persisted with the grapple. A server must supply and retain the draw for any future online encounter. An older client can drop the new fields on its next save, retaining any changed purse and hold. Reset clears the entire local voyage.
 

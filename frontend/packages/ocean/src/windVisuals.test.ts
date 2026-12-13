@@ -1,7 +1,19 @@
-import { beaufort, type WindState } from '@aos/contracts';
+import { beaufort, knotsToMs, type WindState } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
 import weather from '@shared/data/ocean/weather.json';
-import { bowQuads, HATCH_GRID, packetTileM, spumeStrength, SurfaceWind, swellTileM, windBudget } from './windVisuals';
+import {
+  bowQuads,
+  chopTileM,
+  HATCH_GRID,
+  packetTileM,
+  rippleTileM,
+  spumeStrength,
+  SurfaceWind,
+  swellTileM,
+  windBudget,
+} from './windVisuals';
+
+const chopSpeedMs = Math.sqrt((9.81 * (19.7 / 6.3)) / (2 * Math.PI));
 
 describe('world-space wind visuals', () => {
   it.each([0, 0.1, 45, 90, 180, 270, 359.9, 360])('advects surface and chart ink downwind of %s°', (degrees) => {
@@ -46,19 +58,73 @@ describe('world-space wind visuals', () => {
       expect(Math.abs(field.packetUV[axis])).toBeLessThan(1);
     }
   });
+  it.each([5, 15, 23, 36])('keeps chop between short ripples and long packets at %s kn', (knots) => {
+    const field = new SurfaceWind();
+    field.update({ fromRad: 1.3, speedMs: knotsToMs(knots) }, 1, false, 'off');
+    const chop = chopTileM * Math.hypot(field.chopUV.x, field.chopUV.y);
+    const packet = -field.packetUV.x * packetTileM;
+    const swell = -field.packetUV.y * swellTileM;
+    expect(chop).toBeCloseTo(chopSpeedMs, 10);
+    expect(chop).toBeGreaterThan(-field.rippleDrift * rippleTileM);
+    expect(chop).toBeLessThan(packet);
+    expect(packet).toBeLessThan(swell);
+  });
+  it('keeps both crossing chop phases continuous through tile and shader clock wraps', () => {
+    const field = new SurfaceWind();
+    const start = 1024 * 1000 - 0.5;
+    const wind = { fromRad: 6.2, speedMs: 3 };
+    field.update(wind, start, false, 'off');
+    for (let second = 1; second <= 20; second++) {
+      const before = { ...field.chopUV };
+      field.update({ fromRad: 0.1, speedMs: 19 }, start + second, false, 'off');
+      for (const [axis, component] of [
+        ['x', 0.79],
+        ['y', 0.49],
+      ] as const) {
+        const travel = before[axis] - field.chopUV[axis];
+        const expected = (chopSpeedMs * component) / Math.hypot(0.79, 0.49);
+        expect(Math.abs(field.chopUV[axis])).toBeLessThan(1);
+        expect((travel - Math.round(travel)) * chopTileM).toBeCloseTo(expected, 8);
+      }
+    }
+  });
+  it('moves short gravity waves by their phase speed through a tile wrap and changing wind', () => {
+    const field = new SurfaceWind();
+    const speed = Math.sqrt((9.81 * (rippleTileM / 6.3)) / (2 * Math.PI));
+    const period = rippleTileM / speed;
+    const start = 250000 * period;
+    field.update({ fromRad: 0.1, speedMs: 8 }, start - 0.1, false, 'off');
+    const before = field.rippleDrift;
+    field.update({ fromRad: 0.25, speedMs: 11 }, start + 0.1, false, 'off');
+    expect(before).toBeLessThan(-0.9);
+    expect(field.rippleDrift).toBeGreaterThan(-0.1);
+    expect((1 + before - field.rippleDrift) * rippleTileM).toBeCloseTo(0.2 * speed, 8);
+    // Paused weather edits may turn the texture but cannot advance its phase.
+    const phase = field.rippleDrift;
+    field.update({ fromRad: 1.15, speedMs: 18 }, start + 0.1, false, 'off');
+    expect(field.rippleDrift).toBe(phase);
+  });
   it('freezes patch and assist translation and fades the surface signal for reduced motion', () => {
     const f = new SurfaceWind(),
       wind = { fromRad: 1, speedMs: 8 };
     f.update(wind, 5, false, 'animated');
     const start = { ...f.patchOffset },
       packets = { ...f.packetUV },
+      chop = { ...f.chopUV },
+      ripple = f.rippleDrift,
       contrast = f.contrast;
     f.update(wind, 100, true, 'animated');
     expect(f.patchOffset).toEqual(start);
     expect(f.packetUV).toEqual(packets);
+    expect(f.chopUV).toEqual(chop);
+    expect(f.rippleDrift).toBe(ripple);
     expect(f.hatchOffset).toEqual(start);
     expect(f.contrast).toBeLessThan(contrast);
     f.update(wind, 101, false, 'static');
+    const uninterrupted = new SurfaceWind();
+    uninterrupted.update(wind, 6, false, 'off');
+    expect(f.chopUV.x).toBeCloseTo(uninterrupted.chopUV.x, 10);
+    expect(f.chopUV.y).toBeCloseTo(uninterrupted.chopUV.y, 10);
     expect(f.hatchOffset).toEqual(start);
     expect(f.patchOffset).not.toEqual(start);
   });

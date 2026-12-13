@@ -3,19 +3,30 @@
  * lab's own sailing state. Position, speed, anchor and time come from the simulation, never from the
  * HUD; the save lives in this browser's localStorage. The game app replaces all of this with the server.
  */
-import type { ChartPlace, ShipMotionState, Vec2 } from '@aos/contracts';
+import { scheduleHash, type ChartPlace, type ShipMotionState, type Vec2 } from '@aos/contracts';
 import {
   LabTradeAuthority,
   castProgress,
+  fleet,
   groundAt,
   loadLabTradeData,
   type FishingCalendar,
+  type RegionalDay,
   type KeyValueStorage,
   type MerchantReading,
   type TradeLabData,
 } from '@aos/trade-lab';
 
 import type { NetReading } from '@aos/ships';
+
+export const UTC_DAY_MS = 86_400_000;
+
+/** Local stand-in for the server draw. Keep the v1 fishing key for old replay dates.
+ * The day follows real UTC, independently of the 36-minute lighting cycle. */
+export function labRegionalDay(regionId: string, nowMs: number): RegionalDay {
+  const utcDay = Math.floor(nowMs / UTC_DAY_MS);
+  return { utcDay, seed: scheduleHash(`lab/${regionId}/fishing/${utcDay}`) };
+}
 
 export function readNets(trade: LabTradeAuthority, position: Vec2): NetReading {
   const save = trade.state();
@@ -39,7 +50,6 @@ export function readNets(trade: LabTradeAuthority, position: Vec2): NetReading {
 export interface LabTradeOptions {
   motion: () => ShipMotionState;
   timeSec: () => number;
-  capacityKg: number | (() => number);
   checkpoint?: () => unknown;
   merchants?: () => readonly MerchantReading[];
   calendar: () => FishingCalendar;
@@ -55,7 +65,7 @@ function browserStorage(): KeyValueStorage | null {
 }
 
 export function createLabTrade(options: LabTradeOptions, data: TradeLabData = loadLabTradeData()) {
-  return new LabTradeAuthority(
+  const trade: LabTradeAuthority = new LabTradeAuthority(
     data,
     {
       boardingRoll: () => 1 + Math.floor((crypto.getRandomValues(new Uint32Array(1))[0]! * 100) / 4294967296),
@@ -64,7 +74,8 @@ export function createLabTrade(options: LabTradeOptions, data: TradeLabData = lo
         return { pos: m.pos, headingRad: m.headingRad, speedMs: m.speedMs, anchored: m.anchor?.phase === 'holding' };
       },
       simTimeSec: options.timeSec,
-      capacityKg: () => (typeof options.capacityKg === 'number' ? options.capacityKg : options.capacityKg()),
+      // Match save validation even during a hull preview or while a shipyard switch reloads.
+      capacityKg: () => fleet[trade.state().captain.hull].cargoCapacityKg,
       checkpoint: options.checkpoint,
       merchants: options.merchants,
       calendar: options.calendar,
@@ -72,6 +83,7 @@ export function createLabTrade(options: LabTradeOptions, data: TradeLabData = lo
     },
     browserStorage(),
   );
+  return trade;
 }
 
 /**

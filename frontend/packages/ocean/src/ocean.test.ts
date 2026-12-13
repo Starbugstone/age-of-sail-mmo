@@ -4,7 +4,7 @@ import type { BuoyancyInput, EnvironmentState, ShipVisualSpec, WaveSampler } fro
 import { MarineClimate } from './weather';
 import { Spectrum, SwellSpread, WAVE_COUNT, windElevation, swellElevation } from './waves';
 import { createBuoyancy } from './buoyancy';
-import { buildGrid, SurfaceFootprint } from './grid';
+import { buildGrid } from './grid';
 import { solarDirection } from './sky';
 import { Track } from './wake';
 import { waterFragment } from './waterShader';
@@ -180,6 +180,27 @@ describe('regional sea', () => {
     c.advance(1000);
     expect(c.weather.precipitation).toBeCloseTo(0.08);
   });
+  it('can seek and hold a long weather blend without changing the wave phases', () => {
+    const target: EnvironmentState = { ...sea, seaState: 'storm', wind: { fromRad: 4.7, speedMs: 16 } };
+    const running = new MarineClimate(sea);
+    running.blendTo(target, 100, 60);
+    for (let t = 100; t <= 130; t++) running.advance(t);
+    const restored = new MarineClimate(sea);
+    restored.advance(130);
+    restored.blendTo(target, 100, 60);
+    expect(restored.weather).toEqual(running.weather);
+    expect(restored.windSpeedMs).toBeCloseTo(11.5);
+    expect(restored.windFromRad).toBeCloseTo(3.3);
+    const held = { ...sea, wind: { fromRad: restored.windFromRad, speedMs: restored.windSpeedMs } };
+    restored.hold(held);
+    restored.advance(600);
+    expect(restored.weather).toEqual(running.weather);
+    expect(restored.waves.sample(-3000, 1000, 600)).toEqual(running.waves.sample(-3000, 1000, 600));
+    restored.blendTo(target, 600, 30);
+    restored.advance(630);
+    expect(restored.windSpeedMs).toBe(16);
+    expect(restored.weather.precipitation).toBeCloseTo(0.91);
+  });
   it('has a western sunset at 19 h and an eastern sunrise at 6 h', () => {
     const d = new Vector3();
     solarDirection(19, d);
@@ -191,14 +212,24 @@ describe('regional sea', () => {
     expect(d.x).toBeGreaterThan(0.9);
     expect(d.y).toBeCloseTo(0);
   });
-  it('joins both dense patches in a single grid and preserves the hull spectrum at every zoom', () => {
+  it('covers the horizon with joined rings of consistently wound triangles', () => {
     for (const preset of ['low', 'medium', 'high'] as const) {
       const { positions, indices } = buildGrid(preset);
       const edges = new Map<string, number>();
+      let area = 0,
+        smallest = Infinity;
       for (let i = 0; i < indices.length; i += 3) {
         const a = indices[i]!,
           b = indices[i + 1]!,
           c = indices[i + 2]!;
+        const x = positions[3 * a]!,
+          z = positions[3 * a + 2]!;
+        const triangle =
+          ((positions[3 * c]! - x) * (positions[3 * b + 2]! - z) -
+            (positions[3 * b]! - x) * (positions[3 * c + 2]! - z)) /
+          2;
+        smallest = Math.min(smallest, triangle);
+        area += triangle;
         for (const [x, y] of [
           [a, b],
           [b, c],
@@ -209,22 +240,48 @@ describe('regional sea', () => {
         }
       }
       const border = Math.max(...positions.filter((_, i) => i % 3 === 0));
+      expect(smallest).toBeGreaterThan(0);
+      expect(border).toBeGreaterThanOrEqual(24000);
+      expect(area / (4 * border ** 2)).toBeCloseTo(1, 10);
       for (const [key, count] of edges) {
         if (count === 2) continue;
         const [a, b] = key.split('/').map(Number) as [number, number];
         const onEdge = [0, 2].some((axis) => {
           const v = positions[3 * a + axis]!;
-          return v === positions[3 * b + axis] && (v === border || v === 1 - border);
+          return v === positions[3 * b + axis] && Math.abs(v) === border;
         });
         expect(onEdge && count === 1, 'open edge ' + key).toBe(true);
       }
-      const fp = new SurfaceFootprint();
+    }
+  });
+  it('holds resolved crests still through a full orbit while filtering bands smaller than a pixel', () => {
+    for (const preset of ['low', 'medium', 'high'] as const) {
+      const { waves } = new MarineClimate({ ...sea, seaState: 'rough' });
+      const fp = waves.footprint;
+      const points = [
+        [-18, 8],
+        [39, -26],
+        [57, 48],
+        [-105, 80],
+        [185, -213],
+      ] as const;
+      const samples = () => points.map(([x, z]) => structuredClone(waves.sample(x, z, 120)));
+      fp.set(preset, 0, 0, 38, 7, 0, 0.001);
+      const held = samples();
+      for (const radius of [38, 69, 153, 620]) {
+        for (let i = 0; i < 32; i++) {
+          const angle = (i * Math.PI) / 16;
+          fp.set(preset, 0, 0, radius * Math.cos(angle), radius * 0.36, radius * Math.sin(angle), 0.001);
+          expect(samples()).toEqual(held);
+        }
+      }
       fp.set(preset, 0, 0, -550, 310, 230, 0.001);
-      expect(fp.spacing(17, -12)).toBeLessThan(3.2);
+      expect(fp.spacing(17, -12)).toBeLessThan(2);
       expect(fp.spacing(400, 0)).toBeLessThan(13);
-      expect(fp.spacing(-550, 230)).toBeLessThan(2);
       expect(fp.spacing(1200, -1300)).toBeGreaterThan(100);
-      expect(Math.abs(fp.spacing(38.001, 0) - fp.spacing(38, 0))).toBeLessThan(0.01);
+      expect(Math.abs(fp.spacing(52.001, 0) - fp.spacing(52, 0))).toBeLessThan(0.01);
+      fp.set(preset, 0, 0, 600, 250, 0, 0.003);
+      expect(fp.spacing(0, 0)).toBeCloseTo(1.95);
     }
   });
   it('keeps emitted stern positions anchored after the helm turns', () => {

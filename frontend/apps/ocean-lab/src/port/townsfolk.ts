@@ -1,0 +1,692 @@
+import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { portrait } from '../portrait';
+import { FigureMesh, type Binding } from './figureMesh';
+import { chin, forward, type FigureRig } from './figureRig';
+
+type Garb = 'coat' | 'waistcoat' | 'apron' | 'smith';
+type Hat = 'straw' | 'felt' | 'cap' | 'kerchief' | 'bare';
+interface Dress {
+  garb: Garb;
+  hat: Hat;
+  coat: string;
+  sash: string;
+  skin: string;
+  hair: string;
+  build: number;
+  height: number;
+  beard: boolean;
+  variant: number;
+}
+
+// The four fixed traders in service order, then nine independent street outfits.
+export const townsfolk: Dress[] = (
+  [
+    ['waistcoat', 'straw', '#9e412f', '#e1aa51', '#bf7c55', '#492624', 0.96, 0.97, false],
+    ['coat', 'felt', '#285454', '#b85030', '#a86945', '#ad9982', 1.06, 1.04, true],
+    ['apron', 'kerchief', '#75354c', '#ce8743', '#d18e69', '#683723', 0.94, 0.96, false],
+    ['smith', 'bare', '#926039', '#305556', '#995736', '#402528', 1.13, 1.01, true],
+    ['smith', 'cap', '#78503c', '#954330', '#b77650', '#49312a', 1.07, 1.02, true],
+    ['coat', 'bare', '#375571', '#c79145', '#c08664', '#5d3d2c', 0.97, 1, false],
+    ['waistcoat', 'kerchief', '#53694e', '#ac4935', '#915637', '#302423', 0.93, 0.98, true],
+    ['waistcoat', 'straw', '#825735', '#3a5b66', '#c7875b', '#734734', 1.03, 1, false],
+    ['apron', 'bare', '#35595c', '#9e453b', '#9c5e45', '#352221', 0.99, 0.96, false],
+    ['coat', 'felt', '#6c3832', '#d8a35a', '#cb896b', '#c1ab96', 1.08, 1.02, true],
+    ['waistcoat', 'cap', '#45586a', '#b85838', '#a06749', '#47302b', 1.1, 0.99, true],
+    ['apron', 'kerchief', '#7a4937', '#506b70', '#c3815c', '#6c3823', 0.95, 0.95, false],
+    ['coat', 'straw', '#596749', '#d49142', '#77442e', '#2f2220', 1, 1.05, false],
+  ] as const
+).map(([garb, hat, coat, sash, skin, hair, build, height, beard], variant) => ({
+  garb,
+  hat,
+  coat,
+  sash,
+  skin,
+  hair,
+  build,
+  height,
+  beard,
+  variant,
+}));
+
+const leather = '#56352b',
+  brass = '#e3b260',
+  linen = '#f1dfbf',
+  oak = '#392529';
+const blend = (value: number) => Math.min(1, Math.max(0, value));
+type Limb = FigureRig['limbs'][number];
+
+function breeches(m: FigureMesh, dress: Dress, limb: Limb, hips: number) {
+  const { s } = limb,
+    { build, garb } = dress;
+  const thigh = limb.thigh.getIndex(),
+    shin = limb.shin.getIndex(),
+    foot = limb.foot.getIndex();
+  const x = s * 0.094 * build;
+  const binding = (_x: number, y: number): Binding =>
+    y > 0.85 ? [thigh, hips, blend((y - 0.85) / 0.155)] : [shin, thigh, blend((y - 0.446) / 0.128)];
+  const calf = garb === 'coat' || garb === 'smith';
+  const cloth = garb === 'coat' ? '#805337' : '#50403b';
+  m.cut(
+    cloth,
+    binding,
+    [
+      [0.425, 0.062, 0.063, 0, x, 0.68],
+      [0.455, 0.067, 0.067, 0, x, 1.05],
+      [0.465, 0.064, 0.066, 0, x, 0.85],
+      [0.486, 0.073, 0.075, 0.005, x],
+      [0.523, 0.076, 0.077, 0.009, x, 1.05],
+      [0.54, 0.069, 0.074, 0.01, x, 0.85],
+      [0.559, 0.079, 0.084, 0.007, x],
+      [0.603, 0.078, 0.082, 0.005, x],
+      [0.728, 0.086, 0.092, 0.004, x],
+      [0.812, 0.091, 0.096, 0, x * 0.955, 0.94],
+      [0.892, 0.093, 0.101, -0.004, x * 0.91, 0.83],
+      [0.984, 0.091, 0.105, 0, x * 0.88, 0.72],
+    ],
+    14,
+    0.026,
+  );
+  m.cut(
+    calf ? leather : '#dec9a8',
+    shin,
+    [
+      [0.092, 0.045, 0.047, -0.004, x, 0.71],
+      [0.16, 0.044, 0.047, -0.01, x],
+      [0.19, 0.041, 0.044, -0.006, x],
+      [0.233, 0.047, 0.052, -0.011, x * 1.036],
+      [0.285, 0.061, 0.067, -0.018, x * 1.059],
+      [0.334, 0.071, 0.077, -0.021, x * 1.071],
+      [0.368, 0.068, 0.073, -0.016, x * 1.03],
+      [0.405, 0.061, 0.065, -0.007, x],
+      [0.46, 0.059, 0.06, 0, x, 0.62],
+    ],
+    12,
+  );
+  if (calf) {
+    m.cut('#70432c', shin, [
+      [0.374, 0.069, 0.074, -0.012, x, 0.62],
+      [0.378, 0.075, 0.08, -0.012, x, 1.14],
+      [0.434, 0.078, 0.08, 0, x],
+      [0.443, 0.079, 0.081, 0, x, 1.13],
+      [0.446, 0.062, 0.065, 0, x, 0.69],
+    ]);
+  } else {
+    m.cut(cloth, shin, [
+      [0.425, 0.064, 0.066, 0, x, 0.8],
+      [0.432, 0.067, 0.068, 0, x, 1.14],
+      [0.446, 0.068, 0.07, 0, x],
+    ]);
+    m.button(brass, shin, x + s * 0.061, 0.436, 0.022, 0.006, 0.008, 0.008);
+  }
+  // A layered sole, toe box, vamp and narrow throat.
+  m.cut(
+    oak,
+    foot,
+    [
+      [0, 0.003, 0.006, 0.045, x, 0.7],
+      [0, 0.055, 0.134, 0.05, x, 0.74],
+      [0.009, 0.058, 0.137, 0.05, x],
+      [0.021, 0.06, 0.139, 0.05, x, 1.21],
+      [0.025, 0.057, 0.137, 0.05, x, 0.77],
+    ],
+    18,
+  );
+  m.cut(
+    leather,
+    foot,
+    [
+      [0.021, 0.056, 0.134, 0.051, x, 0.64],
+      [0.037, 0.057, 0.134, 0.053, x],
+      [0.057, 0.056, 0.128, 0.05, x, 1.12],
+      [0.068, 0.053, 0.108, 0.034, x],
+      [0.09, 0.049, 0.081, 0.013, x],
+      [0.119, 0.048, 0.061, 0.002, x],
+      [0.128, 0.05, 0.058, 0, x, 1.16],
+      [0.13, 0.04, 0.05, 0, x, 0.73],
+    ],
+    18,
+  );
+  if (!calf) {
+    m.button(oak, foot, x, 0.083, 0.111, 0.044, 0.009, 0.019);
+    m.button(brass, foot, x, 0.091, 0.111, 0.021, 0.005, 0.012);
+  }
+}
+
+function sleeve(m: FigureMesh, dress: Dress, limb: Limb, spine: number) {
+  const { s } = limb,
+    { garb, build, coat, skin, sash } = dress;
+  const arm = limb.arm.getIndex(),
+    elbow = limb.elbow.getIndex(),
+    hand = limb.wrist.getIndex();
+  const rolled = garb === 'smith' || garb === 'apron';
+  const fabric = garb === 'coat' ? coat : linen;
+  const x = s * 0.238 * build;
+  const joint = (px: number, y: number): Binding =>
+    y > 1.3 ? [spine, arm, blend((Math.abs(px) / build - 0.139) / 0.096)] : [elbow, arm, blend((y - 1.026) / 0.136)];
+  m.cut(
+    fabric,
+    joint,
+    [
+      [1.052, 0.055, 0.061, 0, x, 0.73],
+      [1.08, 0.061, 0.069, -0.009, x],
+      [1.105, 0.063, 0.071, -0.009, x, 0.97],
+      [1.127, 0.059, 0.064, -0.003, x, 0.82],
+      [1.146, 0.064, 0.064, 0, x],
+      [1.219, 0.068, 0.073, 0.004, x * 0.98],
+      [1.288, 0.069, 0.078, 0, x * 0.945, 0.93],
+      [1.338, 0.068, 0.08, -0.002, x * 0.889, 0.94],
+      [1.38, 0.069, 0.084, 0, x * 0.833],
+      [1.416, 0.058, 0.073, 0.003, x * 0.776, 1.04],
+      [1.437, 0.045, 0.05, 0.001, x * 0.713, 1.05],
+      [1.449, 0.015, 0.022, 0, x * 0.608],
+    ],
+    14,
+    garb === 'coat' ? 0.012 : 0.028,
+  );
+  m.cut(
+    rolled ? skin : fabric,
+    joint,
+    [
+      [0.838, 0.028, 0.034, 0, x, 0.97],
+      [0.883, rolled ? 0.035 : 0.051, 0.049, 0, x],
+      [0.925, rolled ? 0.04 : 0.058, rolled ? 0.048 : 0.06, 0.004, x],
+      [0.995, rolled ? 0.05 : 0.067, rolled ? 0.055 : 0.067, 0.006, x],
+      [1.036, 0.054, 0.06, 0.004, x, 0.9],
+      [1.055, 0.054, 0.06, 0, x, 1.06],
+      [1.09, 0.048, 0.05, 0, x, 0.77],
+    ],
+    14,
+    rolled ? 0 : 0.026,
+  );
+  if (rolled) {
+    m.cut(
+      linen,
+      joint,
+      [
+        [1.008, 0.053, 0.06, 0.005, x, 0.61],
+        [1.017, 0.064, 0.074, 0.005, x],
+        [1.03, 0.065, 0.075, 0, x, 1.08],
+        [1.042, 0.061, 0.069, 0, x, 0.8],
+        [1.058, 0.068, 0.075, 0, x],
+        [1.076, 0.064, 0.07, -0.005, x, 0.84],
+      ],
+      14,
+      0.034,
+    );
+  } else {
+    m.cut(
+      linen,
+      elbow,
+      [
+        [0.823, 0.026, 0.034, 0, x, 0.77],
+        [0.826, 0.043, 0.049, 0, x],
+        [0.863, 0.046, 0.054, 0, x],
+      ],
+      14,
+      0.02,
+    );
+    m.cut(garb === 'coat' ? coat : linen, elbow, [
+      [0.846, 0.04, 0.045, 0, x, 0.72],
+      [0.851, 0.052, 0.06, 0, x, 1.1],
+      [0.911, 0.063, 0.069, 0, x],
+      [0.919, 0.065, 0.07, 0, x, 1.1],
+      [0.923, 0.053, 0.059, 0, x, 0.73],
+    ]);
+    if (garb === 'coat')
+      m.cut(sash, elbow, [
+        [0.899, 0.062, 0.069, 0, x],
+        [0.907, 0.064, 0.071, 0, x],
+      ]);
+    m.button(brass, elbow, x + s * 0.048, 0.879, 0.032, 0.007, 0.008, 0.008);
+  }
+
+  // The thumb opposes the palm. Knuckles arc round the grip, the little finger curls furthest.
+  const palm = s * 0.24 * build;
+  m.cut(
+    skin,
+    hand,
+    [
+      [0.746, 0.014, 0.032, 0, palm, 0.81],
+      [0.759, 0.021, 0.042, 0.001, palm],
+      [0.792, 0.024, 0.044, 0, palm, 1.03],
+      [0.82, 0.026, 0.037, 0, palm],
+      [0.844, 0.029, 0.035, 0, palm, 0.98],
+      [0.86, 0.028, 0.032, 0, palm, 0.94],
+    ],
+    12,
+  );
+  for (let f = 0; f < 4; f++) {
+    const z = 0.031 - f * 0.0205,
+      length = [0.073, 0.081, 0.076, 0.059][f]!;
+    const bend = 0.018 + 0.005 * f;
+    const r = f === 3 ? 0.0085 : 0.01;
+    m.cut(
+      skin,
+      hand,
+      [
+        [0.753 - length, 0.0007, 0.0007, z + 0.008, palm - s * bend, 0.77],
+        [0.759 - length, r * 0.85, r * 0.9, z + 0.007, palm - s * (bend - 0.003), 0.94],
+        [0.773 - length, r, r, z + 0.005, palm - s * bend * 0.57],
+        [0.758 - length * 0.39, r * 1.04, r, z + 0.002, palm - s * 0.004, 1.04],
+        [0.758, 0.012, 0.011, z, palm],
+        [0.772, 0.011, 0.01, z, palm, 0.94],
+      ],
+      7,
+    );
+  }
+  m.cut(
+    skin,
+    hand,
+    [
+      [0.737, 0.0007, 0.0007, 0.045, palm - s * 0.038, 0.78],
+      [0.746, 0.011, 0.012, 0.047, palm - s * 0.036],
+      [0.765, 0.013, 0.014, 0.046, palm - s * 0.029],
+      [0.789, 0.017, 0.016, 0.03, palm - s * 0.017],
+      [0.808, 0.014, 0.015, 0.019, palm - s * 0.009],
+    ],
+    9,
+  );
+}
+
+function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
+  const { garb, build: b, coat, sash, skin } = dress;
+  const long = garb === 'coat',
+    apron = garb === 'apron' || garb === 'smith';
+  const hips = rig.hips.getIndex(),
+    spine = rig.spine.getIndex(),
+    head = rig.head.getIndex();
+  const body = (x: number, y: number): Binding =>
+    y < 0.928
+      ? [hips, rig.limbs[x < 0 ? 0 : 1]!.thigh.getIndex(), blend((0.928 - y) * 7.6) * blend(Math.abs(x) * 13)]
+      : [hips, spine, blend((y - 0.965) * 7)];
+  // The shirt slopes from the nape into both sleeve heads.
+  m.cut(
+    linen,
+    body,
+    [
+      [0.907, 0.146 * b, 0.105, 0, 0, 0.65],
+      [1.046, 0.151 * b, 0.105],
+      [1.168, 0.148 * b, 0.108],
+      [1.261, 0.167 * b, 0.119],
+      [1.331, 0.184 * b, 0.119, 0.001],
+      [1.388, 0.176 * b, 0.101, -0.006],
+      [1.42, 0.15 * b, 0.08, -0.006],
+      [1.446, 0.108 * b, 0.067, -0.002],
+      [1.474, 0.067, 0.058, 0],
+    ],
+    22,
+    0.013,
+  );
+  m.cut(
+    skin,
+    (_x, y) => [spine, head, blend((y - 1.473) / 0.083)],
+    [
+      [1.44, 0.083, 0.073, 0.001, 0, 0.65],
+      [1.488, 0.064, 0.061, 0.006, 0, 0.91],
+      [1.527, 0.056, 0.055, 0.009, 0, 0.8],
+      [1.583, 0.059, 0.061, 0.018, 0, 0.74],
+    ],
+    16,
+  );
+
+  // The open fronts and turned edges share a pattern. Each section gives the angle
+  // cut away at centre front and the width of the turned-back facing in radians.
+  type Pattern = [y: number, w: number, d: number, z: number, open: number, facing: number];
+  const pattern: Pattern[] = [
+    [0.892, 0.206, 0.151, -0.002, 0.24, 0.046],
+    [0.905, 0.203, 0.15, -0.002, 0.2, 0.043],
+    [0.969, 0.192, 0.141, -0.001, 0.062, 0.047],
+    [1.034, 0.176, 0.129, 0, 0.04, 0.05],
+    [1.119, 0.165, 0.124, 0.001, 0.04, 0.06],
+    [1.163, 0.165, 0.123, 0, 0.048, 0.083],
+    [1.223, 0.174, 0.129, 0.001, 0.087, 0.197],
+    [1.304, 0.193, 0.139, 0.002, 0.147, 0.289],
+    [1.36, 0.194, 0.135, -0.001, 0.217, 0.364],
+    [1.381, 0.196, 0.131, -0.003, 0.25, 0.249],
+    [1.394, 0.193, 0.129, -0.006, 0.275, 0.382],
+    [1.426, 0.185, 0.113, -0.008, 0.342, 0.245],
+    [1.448, 0.159, 0.098, -0.006, 0.456, 0.167],
+    [1.472, 0.107, 0.085, 0, 0.538, 0.097],
+    [1.486, 0.078, 0.073, 0.003, 0.55, 0.084],
+  ];
+  if (long)
+    pattern.unshift(
+      [0.652, 0.24, 0.179, -0.021, 1.16, 0.045],
+      [0.665, 0.238, 0.177, -0.02, 1.13, 0.044],
+      [0.811, 0.224, 0.172, -0.006, 0.625, 0.041],
+    );
+  const facing = long ? '#ae683e' : coat;
+  const fabric = garb === 'smith' ? linen : coat;
+  for (const s of [-1, 1]) {
+    // Line the exposed coat tails so the far half is visible from the side.
+    for (const lining of long ? [false, true] : [false]) {
+      m.surface(fabric, body, lining ? 6 : pattern.length, 17, (r, u) => {
+        const [y, w, d, z, open, facingWidth] = pattern[r]!;
+        const lapel = apron ? 0.064 : facingWidth;
+        const reverse = lining ? s > 0 : s < 0;
+        const column = Math.round(17 * (reverse ? 1 - u : u));
+        const start = garb === 'smith' ? 0.01 : open + (long ? 0.13 : 0);
+        const turn = start + lapel;
+        const a = column <= 4 ? start + (lapel * column) / 4 : turn + ((Math.PI - turn) * (column - 4)) / 13;
+        const fold = 0.009 * Math.sin(7 * a - y * 15) + 0.018 * Math.cos(9 * a + y * 4);
+        const facingEdge = !apron && column < 5 && y > 1.121;
+        const lift = garb !== 'smith' && column < 4 ? [0.005, 0.01, 0.011, 0.009][column]! : 0;
+        let shade = 1 + 3.1 * fold;
+        if (garb === 'smith') shade = 0.92 + 4 * fold;
+        else if (column === 0) shade = 0.73;
+        else if (column === 1) shade = 1.19;
+        else if (column === 4) shade = 0.78;
+        else if (r < 2) shade = r === 0 ? 0.68 : 1.1;
+        return [
+          s * w * b * Math.sin(a) * (1 + fold),
+          y + fold * 0.077,
+          z + d * Math.cos(a) * (1 + fold) + lift,
+          lining ? 0.54 : shade,
+          facingEdge ? facing : fabric,
+        ];
+      });
+    }
+  }
+  if (garb === 'smith') {
+    // The shipwright's leather bib hangs from narrow straps under the neckcloth.
+    const bib = [
+      [1.045, 0.154, 0.145, 0.83],
+      [1.104, 0.137, 0.134, 0.96],
+      [1.193, 0.116, 0.135, 1],
+      [1.265, 0.096, 0.148, 1.04],
+      [1.32, 0.089, 0.15, 1],
+      [1.332, 0.089, 0.15, 0.68],
+      [1.34, 0.09, 0.151, 1.2],
+    ] as const;
+    m.surface(leather, body, bib.length, 14, (r, u) => {
+      const [y, w, z, value] = bib[r]!;
+      const t = 2 * u - 1;
+      return [
+        b * w * t,
+        y + 0.014 * t * t,
+        z - 0.066 * ((w * t) / 0.16) ** 2,
+        value + 0.036 * Math.sin(t * 13 + y * 7),
+      ];
+    });
+    for (const s of [-1, 1]) {
+      const x = s * b * 0.074;
+      m.cut(
+        leather,
+        spine,
+        [
+          [1.326, 0.014, 0.006, 0.123, x],
+          [1.365, 0.014, 0.006, 0.131, x],
+          [1.417, 0.014, 0.007, 0.106, x],
+          [1.467, 0.013, 0.008, 0.063, x * 0.82],
+        ],
+        8,
+      );
+      m.button(brass, spine, x, 1.332, 0.14, 0.006, 0.006, 0.006);
+    }
+  } else if (garb === 'apron') {
+    // Crossed lacing over the linen front of the innkeeper's bodice.
+    const loops = [
+      [1.122, 0.017, 0.138],
+      [1.161, 0.018, 0.137],
+      [1.2, 0.021, 0.141],
+      [1.239, 0.026, 0.148],
+      [1.278, 0.035, 0.15],
+    ] as const;
+    loops.forEach(([y, x, z], i) => {
+      for (const s of [-1, 1]) {
+        m.button(brass, spine, s * b * x, y, z, 0.005, 0.005, 0.004);
+        if (!i) continue;
+        const [py, px, pz] = loops[i - 1]!;
+        m.cut(
+          '#a87c44',
+          spine,
+          [
+            [py, 0.003, 0.003, pz, -s * b * px],
+            [(py + y) / 2, 0.003, 0.003, (pz + z) / 2 + 0.004 + s * 0.002, (s * b * (x - px)) / 2],
+            [y, 0.003, 0.003, z, s * b * x],
+          ],
+          6,
+        );
+      }
+    });
+  } else {
+    for (const [y, z] of [
+      [1.14, 0.129],
+      [1.195, 0.132],
+      [1.25, 0.139],
+      [1.305, 0.146],
+      [1.36, 0.139],
+    ] as const) {
+      const x = (0.017 + (y - 1.14) * 0.21 + (long ? 0.029 : 0)) * b;
+      for (const s of [-1, 1]) m.button(brass, spine, s * x, y, z, 0.009, 0.009, 0.007);
+    }
+  }
+
+  // A wrapped neck stock, folded knot and tapering ends.
+  const stock = long || garb === 'apron' ? linen : sash;
+  m.cut(
+    stock,
+    spine,
+    [
+      [1.431, 0.085, 0.087, 0.017, 0, 0.78],
+      [1.451, 0.102, 0.099, 0.013],
+      [1.466, 0.096, 0.096, 0.01, 0, 0.83],
+      [1.481, 0.091, 0.093, 0.009, 0, 1.09],
+      [1.496, 0.078, 0.074, 0.01, 0, 0.87],
+      [1.503, 0.058, 0.06, 0.008, 0, 0.73],
+    ],
+    20,
+    0.022,
+  );
+  if (garb !== 'smith') {
+    for (const s of [-1, 1]) {
+      const end = s < 0 ? 1.316 : 1.352;
+      m.cut(
+        stock,
+        spine,
+        [
+          [end, 0.004, 0.004, 0.16, s * 0.024, 0.77],
+          [end + 0.018, 0.021, 0.009, 0.162, s * 0.022],
+          [1.398, 0.018, 0.014, 0.152, s * 0.013, 1.08],
+          [1.44, 0.012, 0.014, 0.124, s * 0.008, 0.8],
+        ],
+        9,
+        0.038,
+      );
+    }
+    m.button(stock, spine, 0, 1.445, 0.121, 0.032, 0.029, 0.026);
+  }
+
+  if (apron) {
+    const cloth = garb === 'smith' ? leather : '#dfc69e';
+    const skirt = rig.apron.getIndex();
+    const hem = [
+      [0.624, 0.225, 0.184, 0.68],
+      [0.636, 0.224, 0.183, 1.06],
+      [0.658, 0.222, 0.182, 0.96],
+      [0.816, 0.212, 0.173, 1],
+      [0.913, 0.207, 0.166, 1.03],
+      [0.96, 0.195, 0.154, 0.97],
+      [1.013, 0.169, 0.118, 0.73],
+    ] as const;
+    m.surface(
+      cloth,
+      (_x, y) => [hips, skirt, blend((0.97 - y) / 0.164)],
+      hem.length,
+      18,
+      (r, u) => {
+        const a = (u - 0.5) * 2.21;
+        const [y, w, d, shade] = hem[r]!;
+        const pleat = Math.sin(18 * a + 2 * y) * 0.005 + Math.cos(9 * a - 3 * y) * 0.004;
+        return [
+          b * w * Math.sin(a),
+          y + (r > 4 ? 0 : 0.018) * a * a + pleat,
+          (d + pleat) * Math.cos(a) + 0.015,
+          shade + pleat * 12,
+        ];
+      },
+    );
+  }
+  m.cut(
+    sash,
+    body,
+    [
+      [0.99, 0.2 * b, 0.17, 0, 0, 0.78],
+      [1.011, 0.2 * b, 0.171],
+      [1.046, 0.192 * b, 0.166, 0, 0, 1.04],
+      [1.065, 0.188 * b, 0.163, 0, 0, 0.78],
+      [1.079, 0.184 * b, 0.16, 0, 0, 1.12],
+      [1.092, 0.174 * b, 0.134, 0, 0, 0.87],
+    ],
+    24,
+    0.017,
+  );
+  m.cut(
+    leather,
+    body,
+    [
+      [0.995, 0.202 * b, 0.175, 0, 0, 0.73],
+      [0.999, 0.205 * b, 0.177],
+      [1.031, 0.201 * b, 0.175, 0, 0, 1.07],
+      [1.036, 0.198 * b, 0.172, 0, 0, 0.74],
+    ],
+    24,
+  );
+  const buckle = body(0, 1.016);
+  m.button(brass, buckle, 0, 1.016, 0.179, 0.037, 0.026, 0.008);
+  m.button(leather, buckle, 0, 1.016, 0.184, 0.026, 0.016, 0.006);
+  m.button(brass, buckle, 0.016, 1.016, 0.19, 0.018, 0.003, 0.003);
+}
+
+function millinery(m: FigureMesh, dress: Dress, head: number) {
+  const { hat, sash, coat } = dress;
+  if (hat === 'bare') return;
+  const y = chin,
+    z = forward;
+  if (hat === 'cap' || hat === 'kerchief') {
+    const cap = hat === 'cap';
+    const cloth = cap ? sash : coat;
+    m.cut(
+      cloth,
+      head,
+      [
+        [y + 0.142, 0.093, 0.122, z - 0.006, 0, 0.68],
+        [y + 0.168, 0.103, 0.129, z - 0.007],
+        [y + 0.185, 0.1, 0.122, z - 0.009, 0, 0.89],
+        [y + 0.198, 0.107, 0.128, z - 0.012, 0.005],
+        [y + 0.216, 0.108, 0.13, z - 0.016, 0.009],
+        [y + 0.249, 0.09, 0.11, z - 0.027, 0.022, 1.05],
+        [y + 0.267, 0.058, 0.068, z - 0.039, 0.032],
+        [y + 0.274, 0.018, 0.021, z - 0.046, 0.036, 0.87],
+        [y + 0.275, 0.001, 0.001, z - 0.046, 0.036],
+      ],
+      22,
+      0.029,
+    );
+    m.cut(
+      cap ? cloth : sash,
+      head,
+      [
+        [y + 0.145, 0.096, 0.124, z - 0.005, 0, 0.69],
+        [y + 0.152, 0.105, 0.133, z - 0.006, 0, 1.12],
+        [y + 0.166, 0.106, 0.133, z - 0.006],
+        [y + 0.174, 0.105, 0.134, z - 0.007, 0, 0.86],
+        [y + 0.182, 0.109, 0.137, z - 0.01, 0, 1.08],
+        [y + 0.19, 0.11, 0.138, z - 0.01, 0, 0.93],
+        [y + 0.191, 0.094, 0.115, z - 0.009, 0, 0.71],
+      ],
+      22,
+      0.012,
+    );
+    if (!cap) {
+      m.button(sash, head, -0.04, y + 0.148, z - 0.127, 0.034, 0.027, 0.029);
+      m.cut(
+        sash,
+        head,
+        [
+          [y - 0.054, 0.005, 0.006, z - 0.16, -0.092],
+          [y - 0.032, 0.024, 0.01, z - 0.165, -0.077],
+          [y + 0.079, 0.021, 0.015, z - 0.144, -0.061],
+          [y + 0.146, 0.014, 0.017, z - 0.128, -0.04],
+        ],
+        10,
+        0.054,
+      );
+    }
+    return;
+  }
+  const felt = hat === 'felt';
+  const cloth = felt ? '#3b3134' : '#d7a55c';
+  // A continuous brim, from the underside up over the bound edge. Three pulled-up
+  // sides on the felt hat leave one point over the nose and two over the shoulders.
+  m.surface(
+    cloth,
+    head,
+    7,
+    36,
+    (r, u) => {
+      const a = 2 * Math.PI * u;
+      const cocked = (1 - Math.cos(3 * a)) * 0.5;
+      const curl = felt ? 0.102 * cocked : 0.015 * Math.cos(a * 2 + 0.7);
+      const reach = felt ? 0.128 - 0.089 * cocked : 0.108 + 0.008 * Math.cos(a * 3);
+      const t = [0, 0.58, 0.96, 1, 0.96, 0.58, 0][r]!;
+      const lift = [-0.009, -0.008, -0.007, 0, 0.004, 0.004, 0.004][r]!;
+      const h = y + 0.161 + lift + t * t * curl + 0.009 * t * Math.sin(a) - 0.009 * t * Math.cos(a);
+      return [
+        (0.095 + t * reach) * Math.sin(a),
+        h,
+        z + (0.122 + t * reach) * Math.cos(a),
+        [0.64, 0.77, 0.84, 1.09, 1, 0.9, 0.72][r],
+        r === 3 && felt ? brass : cloth,
+      ];
+    },
+    true,
+  );
+  m.cut(
+    cloth,
+    head,
+    [
+      [y + 0.152, 0.105, 0.128, z, 0, 0.73],
+      [y + 0.202, 0.104, 0.129, z],
+      [y + 0.25, 0.098, 0.12, z - 0.004],
+      [y + 0.271, 0.087, 0.109, z - 0.006, 0, 1.07],
+      [y + 0.279, 0.062, 0.08, z - 0.003],
+      [y + 0.27, 0.018, 0.024, z, 0, 0.83],
+      [y + 0.27, 0.002, 0.003, z, 0, 0.83],
+    ],
+    24,
+    0.009,
+  );
+  m.cut(
+    felt ? leather : coat,
+    head,
+    [
+      [y + 0.163, 0.107, 0.131, z, 0, 0.64],
+      [y + 0.17, 0.108, 0.133, z],
+      [y + 0.192, 0.107, 0.132, z, 0, 1.06],
+      [y + 0.198, 0.106, 0.13, z, 0, 0.77],
+    ],
+    24,
+  );
+}
+
+// The two quays use the same thirteen outfits and joint order. Only packed
+// bind-pose data survives a visit, never a scene, skeleton, or GPU resource.
+const outfits = new WeakMap<Dress, VertexData>();
+
+export function townsperson(dress: Dress, rig: FigureRig) {
+  const cached = outfits.get(dress);
+  if (cached) return cached;
+  const mesh = new FigureMesh();
+  for (const limb of rig.limbs) {
+    breeches(mesh, dress, limb, rig.hips.getIndex());
+    sleeve(mesh, dress, limb, rig.spine.getIndex());
+  }
+  garments(mesh, dress, rig);
+  const head = rig.head.getIndex();
+  millinery(mesh, dress, head);
+  const { skin, hair, variant, beard, hat } = dress;
+  const data = mesh.dress(portrait({ skin, hair, variant, beard, covered: hat !== 'bare' }), head, chin, forward);
+  outfits.set(dress, data);
+  return data;
+}

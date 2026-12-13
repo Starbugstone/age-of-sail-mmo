@@ -1,12 +1,14 @@
 # Journey: lab trading and fishing
 
-**Run:** `$S/run.sh journeys journeys-trade` (7 tests; stepped). Rules: `$S/unit.sh trade`;
+**Run:** `$S/run.sh journeys journeys-trade` (8 tests, stepped). Rules: `$S/unit.sh trade`;
 placement on the terrain: `$S/unit.sh --npm test:trade-tools`.
 **Relies on:** `@aos/trade-lab` (fixed prices, purse, hold, docking, cast and haul, save), the lab
 authority in `apps/ocean-lab/src/trade.ts` (reads pose, speed, anchor and time from the sim), Astra's
 harbours and berths (Velastra (125, 43) heading 90°, Torre Grigia (2123, −1395) heading 180°), the
 shared wildlife schedule for the tuna bout, and the data in `shared/data/economy/`. Decision
 2026-12-09 in docs/decisions.md.
+The real-clock midnight journey verifies ground movement and one haul from a saved cast. Use `fishing=fixture` only for the fixed-coordinate steps below.
+
 **Calibration:** (2026-12-09) the cast starts at a fractional sim time, so after `step(30)` the
 countdown on the `hud-haul` button reads 30 or 31 s (the journey matches `Haul in 0:3[01]`). The Banco is 80 m deep, past the
 40 m anchor cable, so the fishing step heaves to (sails furled, under 1 kn) instead of anchoring.
@@ -43,11 +45,21 @@ deckhand and stowed gear during cooldown. The fouling journey checks the trailin
 removal. Read `inspect().ship.net` after `nextFrames(1)`. The phase follows the clock even when
 the camera is too far away to draw the gear. An empty hold receipt has zero fish in the bunt.
 
+- At 30 s, check for two ends near the working rail, a curved line of 41 corks and a
+  diamond weave fading into the waves. At heading 0, the brig spans about 18.6 m on X
+  and 29.6 m on Z. Compare all hulls against the [measured spans](../../../../docs/provenance/ships.md#fishing-net).
+- At 6.5 s after a successful haul, check the folds around the fish, the bridle and
+  the water draining from the bag. `floatCount` still reports 41 sampled positions as
+  the corks gather. Reduced motion keeps the lift and catch and omits spray and drops.
+- Within 78 m, expect two net draws during a quiet soak and three with fish, including
+  a successful haul on Low. Low omits breaches. Beyond 240 m and during cooldown,
+  expect zero net draws.
+
 From the repository root, render a whole cycle with the real commands and a compressed soak:
 
 ```sh
 S=.claude/skills/ocean-lab-verify/scripts
-common='paused=1&quality=medium&sails=furled&season=summer&hud=0&heading=0&windFrom=85&zoom=0.2'
+common='fishing=fixture&paused=1&quality=medium&sails=furled&season=summer&hud=0&heading=0&windFrom=85&zoom=0.2'
 VIEWPORT=800x480 "$S/media.sh" net-secca-cycle 73 "$common&x=1060&z=-220&hour=12&sea=calm" "$(cat "$S/evals/fishing-cycle.js")"
 VIEWPORT=800x480 "$S/media.sh" net-banco-cycle 73 "$common&x=1500&z=-2500&t=3540&hour=18.5&sea=breeze" "$(cat "$S/evals/fishing-cycle.js")"
 ```

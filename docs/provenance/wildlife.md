@@ -463,7 +463,17 @@ The counts include the ship's own five shearwaters. On Low at 1 449 m only those
 
 ## Fish on the fishing grounds
 
-Measured in the lab on 2026-12-09 (headless Chromium, SwiftShader, 960 × 540): summer, noon, breeze, ship hove to at the ground's centre, close chase camera. Each figure is the largest over ten one-second steps. Draws, animals and samples are for all wildlife in the frame, the ship's own flock included. These are counts, not timings; nothing here is performance evidence.
+### Individual fish on both grounds (2026-12-12)
+
+The [resident schools](../wildlife.md#99-fish-on-the-fishing-grounds) use original procedural motion and shader artwork. [Ground patches and swimming paths](../../frontend/packages/wildlife-view/src/groundFish.ts) determine how a school turns. The [shader](../../frontend/packages/wildlife-view/src/render/groundFishLayer.ts) draws the forked tail, swept fins, blue-green flanks and short ripples on one quad per fish. These shapes require no additional models, textures or downloads. The scheduled boil still supplies its own breaking fish.
+
+Both species now count individually against the wildlife budget. Low allows up to 36 resident fish, Medium 114 and High 234 before other wildlife and visibility limits. The schools share one draw. These figures are configuration limits. The [renderer tests](../../frontend/packages/wildlife-view/src/render/system.test.ts) exercise the caps, including High during a feeding bout.
+
+### Earlier tuna shadows and reef schools (2026-12-09)
+
+The following counts describe the earlier renderer. Each reef school occupied a single quad and counted as one animal, so the Secca rows report zero single fish. That version counted distant tuna flashes and whole-school reef ripples differently.
+
+The lab ran in headless Chromium on SwiftShader at 960 × 540, with summer noon light and a breeze. The ship lay hove to at the ground's centre with the close chase camera. Each figure is the largest over ten one-second steps. Draws, animals and samples cover all wildlife in the frame, including the ship's own flock.
 
 | Place | Preset | Wildlife draws (cap) | Animals drawn (cap) | Wave samples (cap) | Pods or schools | Single fish | Glints | Ripples |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -480,5 +490,5 @@ Measured in the lab on 2026-12-09 (headless Chromium, SwiftShader, 960 × 540): 
 | Open water | Medium | 2 (12) | 12 (120) | 6 (48) | 0 | 0 | 0 | 0 |
 | Open water | High | 2 (20) | 12 (240) | 6 (96) | 0 | 0 | 0 | 0 |
 
-The fish add one draw wherever they show and none elsewhere. During the bout on Low the boil and the fish together use all six draws. The ship lay at the ground's centre with the boil beside it, so the pods that had closed in were partly within the 9 m the fish keep from the hull: fewer fish were drawn than outside the bout. On the Secca the other animals are the reef's own scheduled wildlife.
+The fish added one draw wherever they appeared. During the bout on Low the boil and fish together used all six draws. Some tuna gathered inside the old 9 m hull clearance and dropped out of view. The Secca totals also included scheduled wildlife around the reef.
 

@@ -4,13 +4,15 @@ const goods = loadLabTradeData();
 
 export function defeatRecap(e: Pick<Encounter, 'event' | 'amount' | 'impact' | 'plunder'>): string {
   const cause =
-    e.event === 'ram'
-      ? 'collision'
-      : e.event === 'repelled'
-        ? 'boarding repelled'
-        : e.event === 'block'
-          ? 'cannon hit through brace'
-          : 'cannon hit';
+    e.event === 'overrun'
+      ? 'boarding party overran the deck'
+      : e.event === 'ram'
+        ? 'collision'
+        : e.event === 'repelled'
+          ? 'boarding repelled'
+          : e.event === 'block'
+            ? 'cannon hit through brace'
+            : 'cannon hit';
   const damage = e.event === 'ram' ? e.impact?.taken : e.amount;
   const lost =
     e.plunder &&

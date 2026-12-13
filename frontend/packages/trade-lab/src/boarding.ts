@@ -25,6 +25,8 @@ export function boardingOdds(save: TradeLabSave) {
   const theirs: Crew = { hands: p.crew['three-mast-trader'], level: opponent.level, arms: opponent.arms };
   const a = crewStrength(yours, condition(captain).hull / p.hull);
   const b = crewStrength(theirs, (encounter?.enemy ?? p.enemyHull) / p.enemyHull);
-  const chance = clamp(Math.round(100 / (1 + (b / a) ** 1.5)), 5, 95);
+  // The Kestrel's boarding party has left its own deck exposed.
+  const bonus = encounter?.rush?.stage === 'latched' ? p.rush.counterBonus : 0;
+  const chance = clamp(Math.round(100 / (1 + (b / a) ** 1.5)) + bonus, 5, 95);
   return { yours, theirs, chance };
 }

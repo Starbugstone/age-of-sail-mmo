@@ -3,6 +3,8 @@
   "swingLengths": 2,
   "brakeMs2": 1.65,
   "windTurnRadS": 0.06,
-  "settleSec": 18,
+  "handoffSec": 0.23,
+  "driftMs": 0.75,
+  "settleSec": 15,
   "weighSec": 4
 }

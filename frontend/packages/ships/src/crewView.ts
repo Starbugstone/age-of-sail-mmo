@@ -15,14 +15,17 @@ import {
 } from './crew';
 import type { SweepGrip } from './sweeps';
 import { CrewMaterial } from './crewMaterial';
+import { createSailingWatch } from './crewPatrol';
+import { rushStation, writeRushPose } from './rushCrew';
 import { vesselPhase } from './cloth';
 
-function stationMatrix(p: DeckStation): Matrix {
+const stationTransform = new Matrix();
+function writeStation(matrices: Float32Array, i: number, p: DeckStation) {
   const a = (p.yaw * Math.PI) / 180,
     c = Math.cos(a),
     s = Math.sin(a);
   // Shear the soles onto the planking while preserving the standing height in ship space.
-  return Matrix.FromValues(
+  Matrix.FromValuesToRef(
     c,
     c * p.slopeX - s * p.slopeZ,
     -s,
@@ -39,7 +42,27 @@ function stationMatrix(p: DeckStation): Matrix {
     p.y,
     p.z,
     1,
+    stationTransform,
   );
+  stationTransform.copyToArray(matrices, i * 16);
+}
+
+/** The skipper and helm share a draw. Restrict only the port copy's index buffer at load time. */
+function keepHelm(mesh: Mesh) {
+  const indices = mesh.getIndices();
+  const colors = mesh.getVerticesData('color');
+  const uv = mesh.getVerticesData('uv');
+  if (!indices || !colors || !uv) throw new Error(`Missing helm attributes on ${mesh.name}`);
+  const helm: number[] = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    // crew.py assigns whole triangles to the wheel (4) or tiller (8).
+    // The oak post shares joint 0 with the boots, but uses the wood atlas column (7).
+    const vertex = indices[i]!;
+    const joint = Math.round(colors[vertex * 4]! * 10);
+    if (joint === 4 || joint === 8 || (joint === 0 && Math.floor(uv[vertex * 2]! * 8) === 7))
+      helm.push(vertex, indices[i + 1]!, indices[i + 2]!);
+  }
+  mesh.setIndices(helm);
 }
 
 export function createCrew(
@@ -47,38 +70,46 @@ export function createCrew(
   stations: readonly DeckStation[],
   spindleZ: number,
   deck: CapstanDeck,
+  hull: string,
   vesselId: string,
   watch: ReadonlyMap<DeckStation, DeckStation>,
+  captainAshore = false,
 ) {
   const material = meshes.find((m) => m.name === 'SkipperNear')?.material;
   if (!(material instanceof PBRMaterial)) throw new Error('Missing deck figure material');
   material.metallic = 0;
   const figures = new CrewMaterial(material);
+  const deckhands = stations.filter((p) => p.job !== 'captain');
+  const handPhases = deckhands.map((p, i) => vesselPhase(vesselId + p.job) + i * 2.39996);
+  const sailingWatch = createSailingWatch(hull, deckhands, handPhases);
   const batches = (['full', 'simple'] as const).flatMap((lod) =>
     [false, true].map((captain) => {
       const name = (captain ? 'Skipper' : 'Deckhand') + (lod === 'full' ? 'Near' : 'Distant');
       const mesh = meshes.find((m) => m.name === name);
       if (!(mesh instanceof Mesh)) throw new Error(`Missing ${name}`);
-      const hands = stations.filter((p) => (p.job === 'captain') === captain);
+      const equipmentOnly = captain && captainAshore;
+      if (equipmentOnly) keepHelm(mesh);
+      const hands = captain ? stations.filter((p) => p.job === 'captain') : deckhands;
       const matrices = new Float32Array(16 * hands.length);
       const poses = new Float32Array(4 * hands.length);
-      const livery = new Float32Array(3 * hands.length);
+      const livery = new Float32Array(4 * hands.length);
       hands.forEach((p, i) => {
-        livery[3 * i] = captain ? 3 : i % 3;
-        livery[3 * i + 2] = p.job === 'rail' ? 1 : 0;
+        livery[4 * i] = captain ? 3 : i % 3;
+        livery[4 * i + 2] = p.job === 'rail' ? 1 : 0;
       });
-      const phases = hands.map((p, i) => vesselPhase(vesselId + p.job) + i * 2.39996);
-      hands.forEach((p, i) => stationMatrix(p).copyToArray(matrices, i * 16));
+      const phases = captain ? [vesselPhase(vesselId + 'captain')] : handPhases;
+      hands.forEach((p, i) => writeStation(matrices, i, p));
       mesh.setEnabled(false);
       mesh.isPickable = false;
       mesh.position.setAll(0);
       mesh.thinInstanceSetBuffer('matrix', matrices, 16, captain);
       mesh.thinInstanceSetBuffer('crewPose', poses, 4, false);
-      mesh.thinInstanceSetBuffer('crewLivery', livery, 3, false);
+      mesh.thinInstanceSetBuffer('crewLivery', livery, 4, false);
       mesh.thinInstanceRefreshBoundingInfo();
-      const activities: CrewActivity[] = hands.map(() => 'idle');
+      const activities: CrewActivity[] = equipmentOnly ? [] : hands.map(() => 'idle');
       return {
         mesh,
+        equipmentOnly,
         lod,
         poses,
         phases,
@@ -104,31 +135,65 @@ export function createCrew(
       pitch: number,
       grips?: ReadonlyMap<DeckStation, SweepGrip>,
     ) {
-      if (lod !== 'hidden') figures.balance = deckBalance(roll, pitch, calm);
+      const recalled = calm || !!rig.boarding || !!grips || rig.weighRemainingSec !== undefined;
+      const patrols = sailingWatch(time, rig.sails, recalled, lod !== 'hidden');
+      if (lod !== 'hidden') {
+        figures.balance = deckBalance(roll, pitch, calm);
+        figures.setSkipper(rig.skipper);
+      }
       for (const batch of batches) {
         if (lod !== active) batch.mesh.setEnabled(lod === batch.lod);
-        if (lod !== batch.lod) continue;
+        if (lod !== batch.lod || batch.equipmentOnly) continue;
         const changeStations = !!rig.boarding || batch.boarding || !!grips || batch.rowing || angle !== batch.lastAngle;
+        let moved = changeStations;
         for (const [i, p] of batch.hands.entries()) {
-          if (p.job !== 'captain' && rig.boarding && i < 4) {
-            const party = rig.boarding;
-            const station = boardingStation(p, party, i, calm);
-            stationMatrix(station).copyToArray(batch.matrices, i * 16);
-            batch.livery[i * 3] = party.defenders ? 1 : 2;
-            batch.livery[i * 3 + 1] = calm ? 0 : Math.sin(time * 9 + batch.phases[i]!);
-            batch.livery[i * 3 + 2] = -1;
-            batch.activities[i] = 'boarding';
-            writeCrewPose(batch.poses, i * 4, 'boarding', time, batch.phases[i]!, 0, calm);
+          const phase = batch.phases[i]!;
+          const patrol = p.job !== 'captain' && patrols[i];
+          if (patrol) {
+            moved = true;
+            writeStation(batch.matrices, i, patrol);
+            batch.livery[i * 4] = i % 3;
+            batch.livery[i * 4 + 1] = patrol.stride;
+            batch.livery[i * 4 + 2] = -2;
+            batch.livery[i * 4 + 3] = patrol.lift;
+            batch.activities[i] = 'patrol';
+            writeCrewPose(batch.poses, i * 4, 'patrol', time, phase, 0, calm, undefined, patrol.walking);
             continue;
           }
-          if (batch.boarding && p.job !== 'captain') {
-            stationMatrix(p).copyToArray(batch.matrices, i * 16);
-            batch.livery[i * 3] = i % 3;
-            batch.livery[i * 3 + 1] = 0;
-            batch.livery[i * 3 + 2] = p.job === 'rail' ? 1 : 0;
+          if (batch.activities[i] === 'patrol' || batch.activities[i] === 'boarding') {
+            moved = true;
+            writeStation(batch.matrices, i, p);
+            batch.livery[i * 4] = i % 3;
+            batch.livery[i * 4 + 1] = 0;
+            batch.livery[i * 4 + 2] = p.job === 'rail' ? 1 : 0;
+            batch.livery[i * 4 + 3] = 0;
           }
+          const party = rig.boarding;
           const grip = grips?.get(p);
           const atSweep = grip && grip.attendance > 0;
+          if (party?.rush && p.job !== 'captain' && !atSweep) {
+            const station = rushStation(p, party, calm);
+            if (station) {
+              writeStation(batch.matrices, i, station);
+              batch.livery[i * 4] = party.defenders ? 1 : 2;
+              batch.livery[i * 4 + 1] = station.stride;
+              batch.livery[i * 4 + 2] = station.stride || station.lift ? -2 : p.job === 'lookout' ? 0 : 1;
+              batch.livery[i * 4 + 3] = station.lift;
+              batch.activities[i] = 'boarding';
+              writeRushPose(batch.poses, i * 4, p.job, party.rush, time, phase, calm);
+              continue;
+            }
+          }
+          if (p.job !== 'captain' && party && !party.rush && i < 4) {
+            const station = boardingStation(p, party, i, calm);
+            writeStation(batch.matrices, i, station);
+            batch.livery[i * 4] = party.defenders ? 1 : 2;
+            batch.livery[i * 4 + 1] = calm ? 0 : Math.sin(time * 9 + phase);
+            batch.livery[i * 4 + 2] = -1;
+            batch.activities[i] = 'boarding';
+            writeCrewPose(batch.poses, i * 4, 'boarding', time, phase, 0, calm);
+            continue;
+          }
           const activity = atSweep
             ? 'rowing'
             : crewActivity(
@@ -160,19 +225,21 @@ export function createCrew(
                 yaw: station.yaw + turn * a,
               };
             }
-            stationMatrix(station).copyToArray(batch.matrices, i * 16);
-            batch.livery[i * 3 + 2] = atSweep ? -1 : p.job === 'rail' ? 1 : 0;
-            batch.livery[i * 3 + 1] = atSweep
+            writeStation(batch.matrices, i, station);
+            batch.livery[i * 4 + 2] = atSweep ? -1 : p.job === 'rail' ? 1 : 0;
+            batch.livery[i * 4 + 1] = atSweep
               ? calm
                 ? 0
                 : Math.sin(grip.attendance * 15) * Math.sin(Math.PI * grip.attendance)
               : angle && p.job === 'capstan'
-                ? Math.sin(4 * angle + batch.phases[i]!)
+                ? Math.sin(4 * angle + phase)
                 : 0;
           }
-          writeCrewPose(batch.poses, i * 4, activity, time, batch.phases[i]!, rig.rudder ?? 0, calm, grip);
+          writeCrewPose(batch.poses, i * 4, activity, time, phase, rig.rudder ?? 0, calm, grip);
+          if (party?.rush && p.job === 'captain')
+            writeRushPose(batch.poses, i * 4, p.job, party.rush, time, phase, calm);
         }
-        if (changeStations && batch.hands[0]?.job !== 'captain') {
+        if (moved && batch.hands[0]?.job !== 'captain') {
           batch.boarding = !!rig.boarding;
           batch.mesh.thinInstanceBufferUpdated('matrix');
           batch.mesh.thinInstanceBufferUpdated('crewLivery');

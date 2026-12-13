@@ -8,11 +8,12 @@ const SAIL_KEYS = new Map([
   ['KeyS', -1],
   ['ArrowDown', -1],
 ]);
-type Action = 'row' | 'anchor' | 'chart' | 'diagnostics' | 'help' | 'reset' | 'escape';
+type Action = 'row' | 'anchor' | 'chart' | 'contracts' | 'diagnostics' | 'help' | 'reset' | 'escape';
 const ACTION_KEYS = new Map<string, Action>([
   ['KeyO', 'row'],
   ['KeyX', 'anchor'],
   ['KeyM', 'chart'],
+  ['KeyJ', 'contracts'],
   ['F3', 'diagnostics'],
   ['Backquote', 'diagnostics'],
   ['KeyR', 'reset'],

@@ -1,49 +1,14 @@
-import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
+import { netMaterial } from './netMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { TAU, type FrameContext, type Vec3, type WaveSampler } from '@aos/contracts';
-import type { NetPoint, NetPose } from './nets';
+import { clamp, TAU, type FrameContext, type Vec3, type WaveSampler, type QualityPreset } from '@aos/contracts';
+import { bagRadius, NET_FLOATS, type NetPoint, type NetPose } from './nets';
 
-// Each instance is one span of rope, wet mesh or spray. Give a subpixel strand a
-// filtered footprint so that the weave can recede without breaking into dots.
-const vertexSource = `precision highp float;
-attribute vec3 position;
-#include<instancesDeclaration>
-uniform mat4 viewProjection;
-uniform vec3 cameraPosition;
-uniform float pixelAngle, darkness;
-varying vec4 tint;
-varying vec2 stroke;
-void main(){
-  #ifdef INSTANCES
-  vec3 a=world0.xyz,b=world1.xyz;
-  vec3 p=mix(a,b,position.x);
-  vec3 side=cross(b-a,cameraPosition-p);
-  side*=inversesqrt(max(.0000001,dot(side,side)));
-  float pixel=length(cameraPosition-p)*pixelAngle;
-  float width=max(pixel*.96,world0.w);
-  p+=side*position.y*width;
-  tint=vec4(world2.rgb*mix(vec3(1.),vec3(.32,.44,.55),darkness),world1.w*min(1.,world0.w/width));
-  stroke=vec2(position.x*2.-1.,position.y);
-  gl_Position=viewProjection*vec4(p,1.);
-  #else
-  gl_Position=vec4(0.);
-  #endif
-}`;
-const fragmentSource = `precision highp float;
-varying vec4 tint;
-varying vec2 stroke;
-void main(){
-  float edge=smoothstep(.15,1.,abs(stroke.y));
-  float shine=1.18-.52*edge-.25*stroke.y;
-  gl_FragColor=vec4(tint.rgb*shine,tint.a*(1.-edge)*(1.-.24*stroke.x*stroke.x));
-}`;
-
-const rope = [0.72, 0.53, 0.3] as const,
-  wet = [0.36, 0.52, 0.48] as const,
-  twine = [0.49, 0.4, 0.26] as const,
+const rope = [0.61, 0.435, 0.26] as const,
+  binding = [0.39, 0.275, 0.17] as const,
   froth = [0.81, 0.94, 0.95] as const,
   wash = [0.34, 0.72, 0.77] as const;
 type Tint = readonly [number, number, number];
@@ -54,24 +19,19 @@ export function makeWeb(scene: Scene) {
   data.positions = [0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0];
   data.indices = [0, 1, 2, 2, 1, 3];
   data.applyToMesh(mesh);
-  const material = new ShaderMaterial(
-    mesh.name,
-    scene,
-    { vertexSource, fragmentSource },
-    {
-      attributes: ['position'],
-      uniforms: ['viewProjection', 'cameraPosition', 'pixelAngle', 'darkness'],
-      needAlphaBlending: true,
-    },
-  );
+  const material = netMaterial(scene);
   mesh.material = material;
-  material.backFaceCulling = false;
-  material.disableDepthWrite = true;
+  const sun = scene.lights.find((light) => light instanceof DirectionalLight);
+  const sunlight = new Vector3(0, 1, 0);
   mesh.isPickable = false;
   mesh.alwaysSelectAsActiveMesh = true;
   mesh.doNotSyncBoundingInfo = true;
-  // 64 knots × 7 courses × 2 strands, plus 32 corks, two warps and spray.
-  const strokes = new Float32Array(1536 * 16);
+  // Up to 14 cork splashes and 9 fish splashes (32 strokes each),
+  // plus two lines per span and the bridles, bindings and drips.
+  const spans = 2 * (NET_FLOATS - 1);
+  const maxPanels = spans * 16;
+  const maxLines = 23 * 32 + spans * 2 + 5 * 16 + 8 * 10 + NET_FLOATS;
+  const strokes = new Float32Array((maxPanels + maxLines) * 16);
   mesh.thinInstanceSetBuffer('matrix', strokes, 16, false);
   let used = 0;
   function link(a: Vec3, b: Vec3, width: number, tint: Tint, alpha: number) {
@@ -87,8 +47,9 @@ export function makeWeb(scene: Scene) {
     strokes[j + 8] = tint[0];
     strokes[j + 9] = tint[1];
     strokes[j + 10] = tint[2];
+    strokes[j + 15] = 0;
   }
-  const rings = Array.from({ length: 2 }, () => Array.from({ length: 64 }, () => new Vector3()));
+  const rings = Array.from({ length: 2 }, () => Array.from({ length: spans + 1 }, () => new Vector3()));
   const start = new Vector3(),
     end = new Vector3();
 
@@ -111,13 +72,33 @@ export function makeWeb(scene: Scene) {
     }
   }
 
+  const apex = new Vector3();
+  const surface = new Float64Array(spans + 1);
+  const cord = Array.from({ length: spans + 1 }, () => new Vector3());
+  const column = (j: number, p: Vec3, value: number) => {
+    strokes[j] = p.x;
+    strokes[j + 1] = p.y;
+    strokes[j + 2] = p.z;
+    strokes[j + 3] = value;
+  };
+
+  function cable(a: Vec3, b: Vec3, sag: number, radius: number, alpha: number) {
+    start.copyFromFloats(a.x, a.y, a.z);
+    for (let j = 1; j <= 10; j++) {
+      const t = j / 10;
+      end.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t), a.z + (b.z - a.z) * t);
+      link(start, end, radius, rope, alpha);
+      start.copyFrom(end);
+    }
+  }
+
   return {
     mesh,
     splash,
     draw(
       ctx: FrameContext,
       rim: NetPoint[],
-      n: number,
+      quality: QualityPreset,
       rail: Vector3,
       mast: Vector3,
       centre: Vector3,
@@ -126,88 +107,117 @@ export function makeWeb(scene: Scene) {
       waves: WaveSampler,
     ) {
       used = 0;
+      const { spread, lift, trail, cleared } = phase;
+      const floats = rim.length - 1;
+      const stride = quality === 'low' ? 1 : 2;
+      const n = floats * stride;
+      const rows = quality === 'high' ? 16 : quality === 'medium' ? 12 : 8;
+      // The wings close before the heavy pocket breaks the surface.
+      const floating = clamp(3.4 * spread, 0, 1);
+      if (sun) sun.direction.scaleToRef(-1, sunlight).normalize();
       material
-        .setFloat('pixelAngle', 0.85 / scene.getEngine().getRenderHeight())
-        .setFloat('darkness', ctx.lampLevel ?? 0);
-      const { spread, lift, trail } = phase;
-      const speed = 4 * spread * (1 - spread);
-      for (const to of [rim[0]!, rim[n - 3]!]) {
-        start.copyFrom(rail);
-        for (let j = 1; j <= 8; j++) {
-          const t = j / 8;
-          end.set(
-            rail.x + (to.x - rail.x) * t,
-            rail.y + (to.y - rail.y) * t - (0.22 + 0.92 * spread) * t * (1 - t),
-            rail.z + (to.z - rail.z) * t,
+        .setFloat('pixelAngle', (2 * Math.tan(ctx.camera.fov / 2)) / scene.getEngine().getRenderHeight())
+        .setFloat('darkness', ctx.lampLevel ?? 0)
+        .setVector3('sunlight', sunlight)
+        .setFloat('opacity', (1 - cleared * cleared) * (1 - 0.67 * trail))
+        .setFloat('spread', spread)
+        .setFloat('floating', floating);
+      const neck = bagRadius(phase, 0);
+      // The sea is opaque. Project the first third of the skirt onto its
+      // sampled surface, tinting and losing contrast as the twine goes deeper.
+      for (let i = 0; i <= floats; i++) {
+        const p = rim[i]!;
+        const k = i * stride;
+        cord[k]!.set(p.x, p.y, p.z);
+        const x = p.x + (centre.x - p.x) * 0.31,
+          z = p.z + (centre.z - p.z) * 0.31;
+        surface[k] =
+          spread > 0 ? (waves.heightAt?.(x, z, ctx.timeSec) ?? waves.sample(x, z, ctx.timeSec).height) : p.waterY;
+        if (!i || stride === 1) continue;
+        // A Catmull-Rom midpoint lets the rope sweep past each cork and
+        // dip back into the water. Use the same point for the fabric edge.
+        const prev = rim[i - 1]!,
+          a = rim[Math.max(0, i - 2)]!,
+          b = rim[Math.min(floats, i + 1)]!;
+        const sag = 0.041 + 0.013 * Math.sin(i * 17);
+        cord[k - 1]!.set(
+          (9 * (prev.x + p.x) - a.x - b.x) / 16,
+          (prev.y + p.y) * 0.5 - sag * spread,
+          (9 * (prev.z + p.z) - a.z - b.z) / 16,
+        );
+        surface[k - 1] = (surface[k - 2]! + surface[k]) * 0.5;
+      }
+      for (let row = 0; row <= rows; row++) {
+        const v = row / rows;
+        const ring = rings[row % 2]!,
+          previous = rings[1 - (row % 2)]!;
+        const belly = bagRadius(phase, v) / neck;
+        for (let i = 0; i <= n; i++) {
+          const p = cord[i]!,
+            a = (i * TAU) / n;
+          const fold = Math.sin(10 * a + 1.3 * v + 0.7 * Math.sin(3 * a + v));
+          const drape = Math.sin(Math.PI * v);
+          const bulge = belly * (1 + 0.087 * drape * fold);
+          const skirt = (1 - v) * (1 - v * (0.16 * Math.sin(5 * a) + 0.14 * fold));
+          const r = bulge + (skirt - bulge) * floating;
+          const h = p.y - depth * v;
+          const film = p.y + (surface[i]! + 0.055 - p.y) * Math.min(1, v * 3) - depth * Math.max(0, (v - 0.34) / 0.66);
+          const sag = 0.1 * (1 - Math.cos(5 * a)) * (1 - v) * Math.min(1, 8 * v) + 0.066 * drape * fold;
+          const point = ring[i]!.set(
+            centre.x + (p.x - centre.x) * r,
+            h + (film - h) * floating - sag * (1 - floating),
+            centre.z + (p.z - centre.z) * r,
           );
-          link(start, end, 0.062, rope, 1);
-          start.copyFrom(end);
+          if (!row || !i) continue;
+          const j = 16 * used++;
+          column(j, previous[i - 1]!, (i - 1) / n);
+          column(j + 4, previous[i]!, (row - 1) / rows);
+          column(j + 8, ring[i - 1]!, 1 / n);
+          column(j + 12, point, 1 / rows);
+          if (i % (n / 5) === 0 && lift > 0) link(previous[i]!, point, 0.026, binding, lift);
         }
       }
+      cable(rail, rim[0]!, 0.06 + 0.55 * spread, 0.046, 1);
+      cable(rail, cord[n]!, 0.08 + 0.42 * spread, 0.043, spread);
       if (lift > 0) {
-        const tension = Math.min(1, lift * 6);
-        start.copyFrom(centre);
-        start.y += 1.75;
-        link(mast, start, 0.053, rope, tension);
-        for (let i = 0; i < 4; i++) link(start, rim[Math.floor((i * n) / 4)]!, 0.042, rope, tension);
+        const tension = Math.min(1, lift * 5);
+        apex.copyFrom(centre);
+        apex.y += 0.97;
+        cable(mast, apex, 0.16 * (1 - lift), 0.052, tension);
+        for (let i = 0; i < n; i += n / 5) cable(apex, cord[i]!, 0.08 * (1 - lift), 0.033, tension);
       }
+      const speed = 4 * spread * (1 - spread);
       for (let i = 0; i < n; i++) {
-        const p = rim[i]!,
-          q = rim[(i + 1) % n]!;
-        link(p, q, 0.064, rope, 1);
-        if (!ctx.reducedMotion && speed > 0.03 && i % 3 === 0) {
+        const p = cord[i]!,
+          q = cord[i + 1]!;
+        link(p, q, 0.048, rope, 1);
+        if (spread > 0) {
+          start.set(p.x, p.y - 0.045, p.z);
+          end.set(q.x, q.y - 0.045, q.z);
+          link(start, end, 0.12, wash, 0.28 * spread);
+        }
+      }
+      if (!ctx.reducedMotion && speed > 0.03) {
+        for (let i = 0; i < floats; i += 3) {
+          const p = rim[i]!;
           const t = (ctx.timeSec * 1.7 + i * 0.618) % 1;
           splash(p.x, p.waterY, p.z, (0.32 + 0.54 * speed) * speed, t, i);
         }
       }
-      const rows = n === 32 ? 7 : 5;
-      const knots = spread > 0.18 ? 2 * n : n;
-      const dyed = spread > 0.5 ? wet : twine;
-      for (let row = 0; row <= rows; row++) {
-        const ring = rings[row % 2]!,
-          previous = rings[1 - (row % 2)]!;
-        const v = row / rows;
-        // A weighted pocket has a rounded bottom. Only the upper diamonds
-        // float on the surface film, fading into the opaque sea below.
-        const taper = 0.96 * v ** 3 + 0.42 * spread * Math.min(1, row / 3) * (1 - v);
-        for (let i = 0; i < knots; i++) {
-          const u = ((i + 0.5 * (row % 2)) * n) / knots;
-          const k = Math.floor(u),
-            p = rim[k]!,
-            q = rim[(k + 1) % n]!,
-            f = u - k;
-          const x = p.x + (q.x - p.x) * f,
-            z = p.z + (q.z - p.z) * f;
-          const px = x + (centre.x - x) * taper,
-            pz = z + (centre.z - z) * taper;
-          let y = p.y + (q.y - p.y) * f - depth * v;
-          if (row === 2 && spread > 0) {
-            const water = waves.heightAt?.(px, pz, ctx.timeSec) ?? waves.sample(px, pz, ctx.timeSec).height;
-            y += (water + 0.018 - y) * spread;
-          }
-          if (row === 1) y += depth * v * spread;
-          const point = ring[i]!.set(px, y, pz);
-          if (row) {
-            const opacity = (0.93 - 0.54 * spread * v) * (1 - 0.75 * trail);
-            const width = 0.028 + 0.015 * spread;
-            link(point, previous[i]!, width, dyed, opacity);
-            link(point, previous[(i + knots + (row % 2 ? 1 : -1)) % knots]!, width, dyed, opacity);
-          }
-        }
-      }
       if (!ctx.reducedMotion && lift > 0.1) {
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < floats; i++) {
           const a = i * 2.39996,
             t = (ctx.timeSec * 1.46 + i * 0.618) % 1;
-          const radius = 0.28 + (0.64 * (i % 7)) / 7;
+          const v = 0.82 + 0.17 * Math.sin(a * 7) ** 2;
+          const radius = bagRadius(phase, v);
           start.set(
             centre.x + radius * Math.cos(a),
-            centre.y - depth * (0.96 - 0.45 * radius) - 2.28 * t * t,
+            centre.y - depth * v - 3.1 * t * t,
             centre.z + radius * Math.sin(a),
           );
           end.copyFrom(start);
-          end.y -= 0.046 + 0.23 * t;
-          link(start, end, 0.027, froth, (1 - phase.cleared) * (0.92 - 0.54 * t));
+          end.y -= 0.036 + 0.29 * t;
+          link(start, end, 0.023, froth, lift * (0.91 - 0.63 * t));
         }
       }
     },

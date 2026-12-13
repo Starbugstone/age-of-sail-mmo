@@ -1,10 +1,23 @@
 """Deck stations and original miniature figures. Figure dimensions stay in metres on every hull."""
 
 from math import cos, sin, tau
-import bpy
-import numpy as np
+
+from crew_loft import (
+    BREECHES,
+    CLOTH,
+    FLESH,
+    LEATHER,
+    SCARF,
+    SOLE,
+    TRIM,
+    WOOD,
+    Figure,
+    Region,
+    material,
+)
+from crew_portrait import portrait
 from hull import CAPSTAN_Z, deck_surface
-from paint import brush, save_png
+from mathutils import Vector
 from shipyard import blender_point
 
 
@@ -51,16 +64,6 @@ def stations(kind, scale):
     return result
 
 
-# Eight fabric/skin swatches per outfit, four outfits. Wide marks survive mip filtering.
-CLOTH, BREECHES, SKIN, HAT, SCARF, SHOES, GOLD, WOOD = range(8)
-PALETTES = [
-    ["ded0a9", "465a68", "bb805e", "9a4940", "405970", "533e36", "c6a069", "9b7049"],
-    ["d7c6a3", "766248", "996146", "324958", "b96341", "473b34", "ccb582", "9b7049"],
-    ["96856b", "42515c", "85563f", "b99970", "854236", "704e3b", "ceb68a", "9b7049"],
-    ["2c485b", "52463e", "c4926e", "392f30", "e2c89d", "493a31", "c8a05d", "996944"],
-]
-
-
 def capstan_deck(kind, scale):
     """Fit the crowned planks under the sweep of the handspike, in ship metres."""
     sx, sy, sz = scale
@@ -89,335 +92,555 @@ def handspike(rig, bones, kind, scale, lod):
     return {"capstan": pivot}
 
 
-def material(directory):
-    rng = np.random.default_rng(1763)
-    atlas = np.zeros((256, 256, 3), dtype=np.uint8)
-    v, u = np.mgrid[:64, :32]
-    u, v = (u + 0.5) / 32, (v + 0.5) / 64
-    for row, colors in enumerate(PALETTES):
-        for col, value in enumerate(colors):
-            base = np.array(list(bytes.fromhex(value)), dtype=float)
-            pigment = 6 * brush(rng, u, v, 4, 8) + 3 * brush(rng, u, v, 12, 24)
-            pigment += 8 * v - 5 + 2.5 * np.sin(23 * u + 7 * v)
-            if col in (CLOTH, BREECHES):
-                folds = np.sin(28 * u + 3 * np.sin(5 * v))
-                pigment += 13 * (0.5 + 0.5 * folds) ** 6 - 16 * (0.5 - 0.5 * folds) ** 9
-            field = base + pigment[:, :, None]
-            if col == SKIN:
-                # The upper half is a wrap for the head, with a warm cheek and shaded eye sockets.
-                face_v = (v - 0.5) * 2
+def legs(f, s, captain):
+    x, z = s * 0.153, s * 0.078
 
-                def mark(cx, cy, width, height):
-                    return np.exp(-(((u - cx) / width) ** 2) - ((face_v - cy) / height) ** 2)[:, :, None]
+    # Toe box, welt, heel and instep. Feet turn out from the ankle.
+    def last(i, a, u, y, v):
+        w = u * (1 + 0.099 * cos(a) - 0.11 * cos(2 * a))
+        return x + w + s * 0.17 * v, y, z + v - s * 0.17 * w
 
-                # The cap sits at 1.61 m. Place the eyebrows below its brim.
-                for eye in (0.214, 0.366):
-                    field -= 84 * mark(eye, 0.514, 0.036, 0.038) + 60 * mark(eye, 0.57, 0.047, 0.032)
-                    field += mark(eye, 0.35, 0.053, 0.08) * [9, -3, -5]
-                field -= 57 * mark(0.29, 0.27, 0.055, 0.026)
-            if col == CLOTH and row == 3:
-                lapel = abs(u - 0.29) < (0.022 + 0.089 * v)
-                field[lapel] = [159, 130, 87] + pigment[lapel, None]
-                for h in (0.22, 0.42, 0.62):
-                    button = ((u - 0.345) / 0.013) ** 2 + ((v - h) / 0.022) ** 2 < 1
-                    field[button] = [211, 176, 99]
-            if col == CLOTH and row == 1:
-                field[(v * 7 % 1) < 0.27] *= [0.47, 0.58, 0.68]
-            atlas[row * 64 : row * 64 + 64, col * 32 : col * 32 + 32] = np.clip(field, 0, 255)
-    path = directory / "crew-cloth.png"
-    save_png(path, atlas)
-    mat = bpy.data.materials.new("Deck cloth")
-    mat.use_nodes = True
-    shader = mat.node_tree.nodes.get("Principled BSDF")
-    shader.inputs["Roughness"].default_value = 0.96
-    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(str(path))
-    tex.image.name = "crew-cloth"
-    mat.node_tree.links.new(tex.outputs["Color"], shader.inputs["Base Color"])
-    return mat
+    shoe = [
+        (0, 0, 0.065, 0.060, 0.139),
+        (0, 0.021, 0.065, 0.061, 0.142),
+        (0, 0.025, 0.065, 0.056, 0.138),
+        (0, 0.057, 0.063, 0.056, 0.134),
+        (0, 0.071, 0.047, 0.054, 0.113),
+        (0, 0.095, 0.020, 0.051, 0.081),
+        (0, 0.132, 0, 0.046, 0.057),
+        (0, 0.153, 0, 0.048, 0.057),
+    ]
+    if f.simple:
+        f.form([shoe[i] for i in [0, 3, 7]], LEATHER, 0, 6, last)
+    else:
+        f.form(shoe, [SOLE, SOLE] + [LEATHER] * 5, 0, 12, last)
+        f.form(
+            [
+                (x + 0.014 * s, 0.073, z + 0.129, 0.028, 0.011),
+                (x + 0.014 * s, 0.088, z + 0.112, 0.027, 0.009),
+                (x + 0.014 * s, 0.10, z + 0.095, 0.022, 0.008),
+            ],
+            TRIM,
+            0,
+            6,
+        )
+    # A calf with a rear bulge, a high folded boot top for the skipper,
+    # bare shin and below-knee drawstring for the deckhands.
+    calf = [
+        (x, 0.099, z, 0.039, 0.043),
+        (x, 0.16, z, 0.043, 0.046),
+        (x, 0.188, z - 0.004, 0.038, 0.041),
+        (x - 0.002 * s, 0.257, z - 0.014, 0.045, 0.054),
+        (x - 0.007 * s, 0.338, z - 0.010, 0.060, 0.066),
+        (x - 0.010 * s, 0.4, z + 0.006, 0.057, 0.056),
+        (x - 0.01 * s, 0.484, z + 0.024, 0.049, 0.053),
+    ]
+    if captain:
+        calf = [(a, b, c, w + 0.008, d + 0.009) for a, b, c, w, d in calf]
+    f.form(
+        [calf[i] for i in [0, 2, 4, 6]] if f.simple else calf,
+        LEATHER if captain else FLESH,
+        0,
+        5 if f.simple else 10,
+    )
+    if captain and not f.simple:
+        f.form(
+            [
+                (x - 0.009 * s, 0.337, z - 0.010, 0.070, 0.077),
+                (x - 0.009 * s, 0.346, z - 0.006, 0.076, 0.079),
+                (x - 0.009 * s, 0.415, z + 0.014, 0.072, 0.077),
+                (x - 0.009 * s, 0.426, z + 0.017, 0.069, 0.073),
+            ],
+            [SOLE, LEATHER, SOLE],
+            0,
+            10,
+        )
+    k = 0.141 * s
+    breeches = [
+        (k, 0.413, z + 0.016, 0.061, 0.064),
+        (k, 0.425, z + 0.016, 0.072, 0.075),
+        (k, 0.452, z + 0.02, 0.072, 0.076),
+        (k, 0.459, z + 0.023, 0.066, 0.072),
+        (k, 0.477, z + 0.027, 0.082, 0.084),
+        (k, 0.496, z + 0.035, 0.083, 0.086),
+        (k, 0.509, z + 0.037, 0.076, 0.08),
+        (k, 0.545, z + 0.036, 0.082, 0.09),
+        (0.123 * s, 0.658, z * 0.76 + 0.024, 0.088, 0.096),
+        (0.108 * s, 0.749, z * 0.48, 0.097, 0.113),
+        (0.09 * s, 0.815, z * 0.20 - 0.012, 0.107, 0.120),
+        (0.083 * s, 0.90, -0.008, 0.093, 0.111),
+        (0.08 * s, 0.96, -0.01, 0.094, 0.116),
+    ]
+    if captain:
+        breeches = [
+            (u, y, v * 0.72, w * 0.94, d * 0.91) if y > 0.61 else (u, y, v, w, d)
+            for u, y, v, w, d in breeches
+        ]
+
+    def fold(i, a, u, y, v):
+        ridge = sin(5 * a + 11 * y) * 0.005
+        return u + ridge * sin(a), y + 0.009 * cos(a * 2 + i * 0.55), v + ridge * cos(a)
+
+    if f.simple:
+        f.form([breeches[i] for i in [0, 5, 8, 10, 12]], BREECHES, 1, 6)
+    else:
+        f.form(breeches, BREECHES, 1, 12, fold)
 
 
-class Figure:
-    """Tailored sectional lofts. Vertex ink channels carry the joint and its soft influence."""
-
-    def __init__(self, simple):
-        self.simple = simple
-        self.vertices, self.faces, self.uvs, self.joints = [], [], [], []
-        self.smooth = []
-
-    def loft(self, rings, swatch, joint=0, sides=None, hat=False):
-        sides = sides or (4 if self.simple else 6)
-        if self.simple and len(rings) > 3:
-            rings = [rings[0], rings[len(rings) // 2], rings[-1]]
-        first = len(self.vertices)
-        for cx, y, cz, rx, rz, weight in rings:
-            for j in range(sides):
-                a = tau * j / sides
-                # A cocked brim: high on three sides with three projecting points.
-                lobe = cos(3 * a) if hat else 0
-                self.vertices.append(
-                    blender_point(
-                        (
-                            cx + rx * cos(a) * (1 + 0.17 * lobe),
-                            y + (0.047 * (1 - lobe) if hat else 0),
-                            cz + rz * sin(a) * (1 + 0.17 * lobe),
-                        )
+def waist(f, captain):
+    # The sash draws the blouse into the waist. The coat opens over the knees
+    # and has a rear riding vent between its swept-back tails.
+    if captain:
+        rows = []
+        n = 6 if f.simple else 16
+        for s in (-1, 1):
+            rows.clear()
+            for h, w, d, gap in [
+                (0.546, 0.26, 0.211, 0.65),
+                (0.56, 0.257, 0.206, 0.63),
+                (0.746, 0.228, 0.181, 0.35),
+                (0.857, 0.209, 0.162, 0.19),
+                (0.95, 0.179, 0.119, 0.065),
+            ]:
+                row = []
+                for j in range(n + 1):
+                    t = j / n
+                    a = gap + (tau / 2 - gap - max(0, 0.82 - h) * 0.27) * t
+                    pleat = 0.016 * cos(a * 9 + s * 0.3) * (0.96 - h) * 2.6
+                    y = h + (0.92 - h) * (0.39 * (1 - t) ** 5 + 0.034 * sin(18 * t))
+                    # The leading thigh needs extra allowance under the skirt.
+                    fullness = max(0, min(1, (0.866 - y) / 0.15)) * max(0, cos(a))
+                    row.append(
+                        (s * (w + pleat) * sin(a), y, -0.017 + (d + pleat) * cos(a) + 0.045 * fullness)
                     )
+                rows.append(row[::s])
+            f.surface(rows, CLOTH, 1, caps=False, closed=False)
+        if not f.simple:
+            for s in (-1, 1):
+                f.sweep(
+                    [(0.064 * s, 0.909, -0.138), (0.064 * s, 0.909, -0.166), (0.064 * s, 0.909, -0.17)],
+                    [0.012, 0.014, 0.009],
+                    TRIM,
+                    1,
+                    8,
                 )
-                self.joints.append((joint / 10, weight, 0, 1))
-
-        def face(ids, coords, smooth=True):
-            self.smooth.append(smooth and not self.simple)
-            if swatch == SKIN:
-                v0 = 0.5 if joint == 2 and len(rings) == 5 else 0
-                coords = [(u, v0 + v * 0.5) for u, v in coords]
-            if swatch == CLOTH and joint in (5, 6):
-                # Coat sleeves take their blue from outside the waistcoat panel.
-                coords = [(0.56 + 0.38 * u, v) for u, v in coords]
-            self.faces.append(ids[::-1])
-            self.uvs.extend(
-                [((swatch + 0.08 + 0.84 * u) / 8, (0.06 + 0.88 * v) / 4) for u, v in coords[::-1]]
-            )
-
-        for i in range(len(rings) - 1):
-            for j in range(sides):
-                k = (j + 1) % sides
-                lo = first + i * sides
-                face(
-                    (lo + j, lo + k, lo + k + sides, lo + j + sides),
-                    (
-                        (j / sides, i / (len(rings) - 1)),
-                        ((j + 1) / sides, i / (len(rings) - 1)),
-                        ((j + 1) / sides, (i + 1) / (len(rings) - 1)),
-                        (j / sides, (i + 1) / (len(rings) - 1)),
-                    ),
-                )
-        for i, order in ((0, reversed(range(sides))), (len(rings) - 1, range(sides))):
-            ids = list(order)
-            face(
-                [first + i * sides + j for j in ids],
-                [(0.5 + 0.4 * cos(tau * j / sides), 0.5 + 0.4 * sin(tau * j / sides)) for j in ids],
-                False,
-            )
-
-    def rod(self, start, end, radius, swatch, joint, weights=(1, 1)):
-        from mathutils import Vector
-
-        a, b = Vector(start), Vector(end)
-        axis = (b - a).normalized()
-        u = axis.cross(Vector((0, 0, 1)) if abs(axis.z) < 0.9 else Vector((0, 1, 0))).normalized()
-        v = axis.cross(u)
-        first = len(self.vertices)
-        for p, weight in zip((a, b), weights):
-            for j in range(4):
-                self.vertices.append(
-                    blender_point(p + radius * (u * cos(j * tau / 4) + v * sin(j * tau / 4)))
-                )
-                self.joints.append((joint / 10, weight, 0, 1))
-        for j in range(4):
-            k = (j + 1) % 4
-            self.smooth.append(joint in (3, 5, 6))
-            self.faces.append([first + j, first + k, first + k + 4, first + j + 4])
-            self.uvs.extend(
-                [((swatch + u) / 8, v / 4) for u, v in ((0.1, 0.1), (0.8, 0.1), (0.8, 0.9), (0.1, 0.9))]
-            )
-
-    def object(self, name, mat):
-        mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(self.vertices, [], self.faces)
-        mesh.update()
-        mesh.polygons.foreach_set("use_smooth", self.smooth)
-        mesh.materials.append(mat)
-        mesh.uv_layers.new(name="Livery").uv.foreach_set("vector", [v for p in self.uvs for v in p])
-        ink = mesh.color_attributes.new(name="Pose weights", type="FLOAT_COLOR", domain="POINT")
-        ink.data.foreach_set("color", [v for p in self.joints for v in p])
-        obj = bpy.data.objects.new(name, mesh)
-        bpy.context.collection.objects.link(obj)
-        return obj
-
-
-def figure(f, captain, tiller):
-    def torso(sections, color, joint=1, **opts):
-        f.loft([(0, y, z, w, d, 1) for y, z, w, d in sections], color, joint, **opts)
-
-    for side in (-1, 1):
-        x, z = side * 0.153, side * 0.078
-        f.loft(
+    else:
+        f.form(
             [
-                (x, 0, z + 0.065, 0.096, 0.173, 0),
-                (x, 0.085, z + 0.048, 0.101, 0.158, 0),
-                (x, 0.15, z, 0.075, 0.09, 0),
-            ],
-            SHOES,
-        )
-        f.loft(
-            [
-                (x, 0.10, z, 0.073, 0.08, 0),
-                (x, 0.32, z - 0.025, 0.083, 0.086, 0.2),
-                (x, 0.55, z + 0.035, 0.08, 0.092, 0.4),
-            ],
-            SCARF if captain else SKIN,
-        )
-        f.loft(
-            [
-                (x, 0.45, z + 0.023, 0.098, 0.098, 0.35),
-                (x, 0.56, z + 0.026, 0.126, 0.118, 0.42),
-                (side * 0.12, 0.81, 0, 0.142, 0.144, 0.70),
-                (side * 0.106, 0.91, 0, 0.132, 0.137, 0.8),
+                (0, 0.791, -0.012, 0.084, 0.085),
+                (0, 0.845, -0.012, 0.145, 0.116),
+                (0, 0.923, -0.01, 0.17, 0.126),
             ],
             BREECHES,
             1,
+            8 if f.simple else 14,
         )
+    belt = LEATHER if captain else SCARF
+    sash = [
+        (-0.003, 0.895, -0.01, 0.205, 0.157),
+        (0, 0.91, -0.01, 0.205, 0.157),
+        (0.003, 0.928, -0.01, 0.196, 0.151),
+        (0, 0.936, -0.01, 0.199, 0.149),
+        (0, 0.974, -0.01, 0.192, 0.141),
+        (0, 0.98, -0.01, 0.187, 0.134),
+    ]
+
+    def wrap(i, a, x, y, z):
+        return x, y + 0.009 * sin(a) + 0.003 * cos(a * 2 + i), z
+
+    f.form([sash[0], sash[-1]] if f.simple else sash, belt, 1, 8 if f.simple else 18, wrap)
     if captain:
-        torso([(0.59, -0.046, 0.28, 0.18), (0.77, -0.026, 0.255, 0.17), (0.97, 0, 0.21, 0.151)], CLOTH)
-    torso(
-        [
-            (0.81, 0, 0.224, 0.153),
-            (0.96, -0.012, 0.202, 0.144),
-            (1.19, 0, 0.259, 0.175),
-            (1.34, 0.005, 0.264, 0.14),
-            (1.40, 0.01, 0.139, 0.099),
-        ],
-        CLOTH,
-    )
-    torso([(0.868, 0, 0.229, 0.165), (0.932, -0.003, 0.219, 0.162)], GOLD if captain else SCARF)
-    torso([(1.34, 0.013, 0.147, 0.106), (1.402, 0.022, 0.119, 0.10), (1.431, 0.02, 0.094, 0.084)], SCARF)
-    if not f.simple:
-        # The kerchief is knotted under the collar, its two loose ends caught at the chest.
-        for side in (-1, 1):
-            f.loft(
+        # A narrow double wrap just above the leather belt. The raised seam
+        # falls towards one hip and turns back into the coat at the top.
+        silk = [
+            (0, 0.968, -0.010, 0.191, 0.137),
+            (0, 0.980, -0.008, 0.207, 0.159),
+            (0, 0.994, -0.009, 0.212, 0.167),
+            (0, 1.000, -0.009, 0.210, 0.164),
+            (0, 1.009, -0.009, 0.215, 0.167),
+            (0, 1.022, -0.009, 0.213, 0.163),
+            (0, 1.027, -0.009, 0.196, 0.138),
+        ]
+        f.form(
+            [silk[i] for i in (0, 1, 5, 6)] if f.simple else silk,
+            SCARF,
+            1,
+            8 if f.simple else 20,
+            wrap,
+            caps=False,
+            region=Region.SASH,
+        )
+    if f.simple:
+        return
+    if captain:
+        for w, d, cloth in [(0.044, 0.014, TRIM), (0.032, 0.016, LEATHER)]:
+            f.form([(0, 0.948 - w * 0.62, 0.14, w, d), (0, 0.948 + w * 0.62, 0.14, w, d)], cloth, 1, 8)
+    else:
+        for s in [-1, 1]:
+            f.form(
                 [
-                    (side * 0.084, 1.22, 0.154, 0.019, 0.016, 1),
-                    (side * 0.052, 1.29, 0.155, 0.037, 0.023, 1),
-                    (side * 0.025, 1.386, 0.125, 0.030, 0.026, 1),
+                    (-0.157 + s * 0.036, 0.745 + s * 0.045, 0.116, 0.009, 0.009),
+                    (-0.146 + s * 0.016, 0.814, 0.11, 0.029, 0.016),
+                    (-0.137, 0.921, 0.105, 0.026, 0.018),
+                    (-0.132, 0.945, 0.092, 0.033, 0.019),
+                    (-0.132, 0.956, 0.080, 0.019, 0.016),
                 ],
                 SCARF,
                 1,
-                4,
+                7,
             )
-        if captain:
-            f.loft(
-                [
-                    (0, 1.34, -0.12, 0.025, 0.025, 1),
-                    (0, 1.40, -0.13, 0.052, 0.045, 1),
-                    (0, 1.50, -0.10, 0.075, 0.069, 1),
-                ],
-                SHOES,
-                2,
-                5,
-            )
-    # Jaw, cheeks, brow, queue and a projecting nose read in profile under the brim.
-    torso(
-        [
-            (1.39, 0.018, 0.08, 0.088),
-            (1.445, 0.063, 0.095, 0.105),
-            (1.53, 0.042, 0.137, 0.133),
-            (1.63, 0.012, 0.130, 0.120),
-            (1.662, 0.008, 0.095, 0.091),
-        ],
-        SKIN,
-        2,
+
+
+def jacket(f, captain):
+    profile = [
+        (0, 0.916, -0.01, 0.161, 0.112),
+        (0, 0.927, -0.01, 0.178, 0.13),
+        (0, 0.972, -0.009, 0.177, 0.125),
+        (0, 0.995, -0.011, 0.2, 0.143),
+        (0, 1.017, -0.008, 0.206, 0.147),
+        (0, 1.045, -0.012, 0.192, 0.133),
+        (0, 1.104, -0.01, 0.19, 0.127),
+        (0, 1.21, 0.002, 0.212, 0.142),
+        (0, 1.274, 0.003, 0.218, 0.14),
+        (0, 1.336, 0.002, 0.222, 0.12),
+        (0, 1.370, 0.004, 0.179, 0.102),
+        (0, 1.398, 0.01, 0.099, 0.075),
+        (0, 1.402, 0.014, 0.072, 0.069),
+    ]
+
+    def gather(i, a, x, y, z):
+        depth = 0.013 if i in (3, 4, 5) else 0.005
+        dr = depth * (0.72 * cos(a * 7 + i * 0.36) + 0.55 * sin(a * 9 - i * 0.65))
+        return x + dr * sin(a), y + depth * sin(3 * a + i * 0.85), z + dr * cos(a)
+
+    if f.simple:
+        f.form([profile[i] for i in [0, 2, 4, 8, 10, 12]], CLOTH, 1, 8)
+    else:
+        f.form(profile, CLOTH, 1, 24, None if captain else gather)
+    waist(f, captain)
+    f.form(
+        [(0, 1.364, 0.02, 0.078, 0.075), (0, 1.439, 0.024, 0.062, 0.064), (0, 1.518, 0.028, 0.06, 0.062)],
+        FLESH,
+        1,
+        6 if f.simple else 12,
     )
-    if not f.simple:
-        f.loft(
-            [
-                (0, 1.51, 0.153, 0.045, 0.04, 1),
-                (0, 1.548, 0.168, 0.044, 0.055, 1),
-                (0, 1.59, 0.147, 0.033, 0.031, 1),
-            ],
-            SKIN,
-            2,
-            5,
+    if captain and not f.simple:
+        # Rolled lapels, the buff waistcoat between them and paired rows of brass buttons.
+        levels = [
+            (0.963, 0.042, 0.127),
+            (1.007, 0.043, 0.134),
+            (1.05, 0.044, 0.13),
+            (1.12, 0.046, 0.127),
+            (1.21, 0.058, 0.143),
+            (1.277, 0.081, 0.136),
+            (1.32, 0.1, 0.117),
+            (1.337, 0.076, 0.115),
+            (1.351, 0.088, 0.103),
+            (1.4, 0.069, 0.073),
+        ]
+        for s in (-1, 1):
+            lapel = []
+            for y, w, z in levels:
+                lapel.append(
+                    [
+                        (s * (w + dx), y, z + dz)
+                        for dx, dz in [
+                            (0, 0.011),
+                            (0.008, 0.015),
+                            (0.017, 0.011),
+                            (0.047, -0.013),
+                            (0.052, -0.023),
+                        ]
+                    ][::s]
+                )
+            f.surface(lapel, CLOTH, 1, closed=False, caps=False)
+            f.sweep([row[0 if s == 1 else -1] for row in lapel], [0.004] * len(lapel), TRIM, 1, 5)
+            for i in (2, 3, 4, 5, 6):
+                y, w, z = levels[i]
+                f.sweep(
+                    [
+                        (s * (w + 0.029), y, z - 0.009),
+                        (s * (w + 0.029), y, z + 0.007),
+                        (s * (w + 0.029), y, z + 0.01),
+                    ],
+                    [0.01, 0.011, 0.007],
+                    TRIM,
+                    1,
+                    7,
+                )
+        f.surface(
+            [[(-w, y, z + 0.004), (0, y, z + 0.012), (w, y, z + 0.004)] for y, w, z in levels],
+            BREECHES,
+            1,
+            caps=False,
+            closed=False,
         )
-        f.loft(
+    collar = [
+        (0, 1.357, 0.019, 0.123, 0.099),
+        (0, 1.382, 0.023, 0.106, 0.096),
+        (0, 1.406, 0.025, 0.093, 0.084),
+        (0, 1.419, 0.024, 0.087, 0.085),
+        (0, 1.429, 0.023, 0.079, 0.08),
+    ]
+
+    def line(i, a, x, y, z):
+        return x, y - 0.057 * max(0, cos(a)) ** 4 * (1 - 0.18 * i), z + 0.025 * max(0, cos(a)) ** 3
+
+    f.form([collar[0], collar[-1]] if f.simple else collar, SCARF, 1, 8 if f.simple else 16, line)
+    if f.simple:
+        return
+    for s in [-1, 1]:
+        f.form(
             [
-                (0, 1.44, -0.079, 0.088, 0.079, 1),
-                (0, 1.54, -0.068, 0.127, 0.097, 1),
-                (0, 1.65, -0.039, 0.137, 0.107, 1),
+                (s * 0.047, 1.167 + 0.029 * s, 0.156, 0.009, 0.007),
+                (s * 0.039, 1.216, 0.164, 0.022, 0.012),
+                (s * 0.018, 1.282, 0.162, 0.026, 0.016),
+                (s * 0.008, 1.339, 0.143, 0.014, 0.016),
             ],
-            SHOES,
-            2,
+            SCARF,
+            1,
+            8,
         )
+    f.form(
+        [
+            (0, 1.311, 0.141, 0.02, 0.018),
+            (0, 1.338, 0.146, 0.034, 0.027),
+            (0, 1.356, 0.142, 0.03, 0.021),
+            (0, 1.36, 0.137, 0.018, 0.016),
+        ],
+        SCARF,
+        1,
+        9,
+    )
+
+
+def grip(f, s, center, joint, across, up, forward, r):
+    """Fingers curl from the palm over the rim. The thumb opposes the index."""
+
+    def at(x, y, z):
+        return center + x * across + y * up + z * forward
+
+    wrist = at(0.005 * s, -0.022, -r - 0.061)
+    points = [wrist, at(0.004 * s, -0.008, -r - 0.029), at(0, 0.01, -r - 0.015), at(0, 0.032, -r * 0.55)]
+    if f.simple:
+        f.sweep(
+            [wrist, at(0, 0.007, -0.021), at(0, 0.026, 0.034)],
+            [(0.033, 0.03), (0.05, 0.052), (0.039, 0.032)],
+            FLESH,
+            joint,
+            6,
+            across,
+        )
+        return wrist
+    f.sweep(points, [(0.033, 0.028), (0.042, 0.027), (0.046, 0.025), (0.041, 0.018)], FLESH, joint, 9, across)
+    for i in range(4):
+        x = s * (i - 1.5) * 0.021
+        length = 1 - 0.12 * max(0, i - 1)
+        f.sweep(
+            [
+                at(x, 0.024, -r * 0.87),
+                at(x, r + 0.009, -r * 0.19),
+                at(x, r + 0.006, r * 0.56),
+                at(x * 0.96, 0.016, r + 0.008),
+                at(x * 0.92, 0.012 - 0.024 * length, r + 0.005),
+            ],
+            [0.0125, 0.012, 0.011, 0.010, 0.0075],
+            FLESH,
+            joint,
+            6,
+            across,
+        )
+    f.sweep(
+        [
+            at(-s * 0.024, 0, -r - 0.022),
+            at(-s * 0.044, -0.007, -r - 0.01),
+            at(-s * 0.052, -r * 0.81, -r * 0.61),
+            at(-s * 0.043, -r - 0.006, 0.003),
+            at(-s * 0.028, -r - 0.005, 0.022),
+        ],
+        [0.018, 0.017, 0.014, 0.013, 0.008],
+        FLESH,
+        joint,
+        7,
+        up,
+    )
+    return wrist
+
+
+def arm(f, s, captain, tiller):
+    joint = 3
+    x_axis = Vector((1, 0, 0))
+    y_axis = Vector((0, 1, 0))
+    z_axis = Vector((0, 0, 1))
+    elbow = Vector((s * 0.286, 1.083, 0.049))
+    if captain and tiller:
+        joint = 6
+        center = Vector((-0.066 + s * 0.108, 1.05, 0.347))
+        wrist = grip(f, s, center, joint, x_axis, y_axis, z_axis, 0.031)
+        elbow = Vector((s * 0.278 - 0.018, 1.089, 0.046 + s * 0.02))
+    elif captain:
+        joint = 5
+        radial = Vector((s, 1, 0)).normalized()
+        center = Vector((0, 1.04, 0.414)) + 0.46 * radial
+        wrist = grip(f, s, center, joint, Vector((1, -s, 0)).normalized(), radial, z_axis, 0.033)
+        elbow = Vector((s * 0.326, 1.136, 0.119))
+    else:
+        center = Vector((s * 0.192, 1.05, 0.30))
+        wrist = grip(f, s, center, joint, x_axis, y_axis, z_axis, 0.029)
+    # The shoulder cap sits inside the sloping shirt yoke. The elbow, cuff and
+    # wrist carry a continuous weight gradient in the same section sweep.
+    shoulder = Vector((s * 0.209, 1.304, 0.003))
+    wheel = captain and not tiller
+    points = [
+        (s * 0.187, 1.365, 0.006),
+        (s * 0.193, 1.347, 0.003),
+        shoulder,
+        shoulder.lerp(elbow, 0.28),
+        shoulder.lerp(elbow, 0.37 if wheel else 0.52),
+    ]
+    # The raised wheel grip needs a wider bend to clear the inside of the sleeve.
+    start = shoulder.lerp(elbow, 0.47 if wheel else 0.62)
+    end = elbow.lerp(wrist, 0.40 if wheel else 0.37)
+    for t in (0, 0.14, 0.29, 0.49, 0.69, 0.86, 1):
+        points.append(start.lerp(elbow, t).lerp(elbow.lerp(end, t), t))
+    widths = [0.024, 0.058, 0.079, 0.084, 0.079, 0.084]
+    weights = [0, 0, 0.026, 0.098, 0.19, 0.25, 0.29, 0.34, 0.38, 0.43, 0.49, 0.56 if captain else 0.58]
     if captain:
-        torso([(1.61, 0.024, 0.216, 0.213), (1.663, 0.024, 0.244, 0.228)], HAT, 2, sides=12, hat=True)
-        torso([(1.657, 0.024, 0.246, 0.229), (1.672, 0.024, 0.244, 0.228)], GOLD, 2, sides=12, hat=True)
-        torso(
-            [(1.65, 0.018, 0.147, 0.145), (1.77, 0.018, 0.131, 0.126), (1.795, 0.018, 0.086, 0.087)], HAT, 2
+        widths.extend([0.078, 0.081, 0.073, 0.075, 0.066, 0.068])
+        lower = [
+            (0.47, 0.067, 0.65),
+            (0.49, 0.083, 0.66),
+            (0.53, 0.084, 0.69),
+            (0.58, 0.076, 0.72),
+            (0.81, 0.069, 0.86),
+            (0.84, 0.07, 0.87),
+            (0.86, 0.053, 0.89),
+            (0.94, 0.048, 0.96),
+            (1.08, 0.04, 1),
+        ]
+        cloth = [CLOTH] * 12 + [TRIM, CLOTH, CLOTH, CLOTH, TRIM, CLOTH, SCARF, SCARF]
+    else:
+        widths.extend([0.075, 0.078, 0.081, 0.069, 0.063, 0.057])
+        lower = [
+            (0.56, 0.05, 0.74),
+            (0.78, 0.038, 0.87),
+            (0.91, 0.034, 0.95),
+            (1.09, 0.029, 1),
+        ]
+        cloth = [CLOTH] * 10 + [FLESH] * 5
+    points.extend(elbow.lerp(wrist, t) for t, _, _ in lower)
+    widths.extend([r for _, r, _ in lower])
+    weights.extend([w for _, _, w in lower])
+    if f.simple:
+        indices = [0, 2, 5, 9, 11, len(points) - 1]
+        f.sweep(
+            [points[i] for i in indices],
+            [widths[i] for i in indices],
+            CLOTH if captain else [CLOTH] * 3 + [FLESH] * 2,
+            joint,
+            6,
+            weights=[weights[i] for i in indices],
         )
     else:
-        torso([(1.607, 0.021, 0.143, 0.143), (1.646, 0.023, 0.154, 0.151)], HAT, 2)
-        f.loft(
+        f.sweep(
+            points,
+            [(r, r * (1.09 if i < 9 else 0.95)) for i, r in enumerate(widths)],
+            cloth,
+            joint,
+            12,
+            weights=weights,
+        )
+
+
+OAK = (WOOD, 0.06, 0.06, 0.94, 0.55)
+
+
+def tackle(f, captain, tiller):
+    if not captain:
+        if f.simple:
+            return
+        f.sweep(
             [
-                (0, 1.637, 0.022, 0.15, 0.145, 1),
-                (-0.020, 1.699, -0.010, 0.15, 0.133, 1),
-                (-0.048, 1.753, -0.037, 0.10, 0.087, 1),
-                (-0.064, 1.762, -0.042, 0.05, 0.043, 1),
+                (-0.16, 0.013, 0.36),
+                (-0.20, 0.95, 0.32),
+                (-0.192, 1.05, 0.30),
+                (-0.095, 0.967, 0.314),
+                (0.016, 0.939, 0.328),
+                (0.108, 0.975, 0.313),
+                (0.192, 1.05, 0.30),
+                (0.18, 0.98, 0.40),
+                (0.18, 0.60, 0.69),
             ],
-            HAT,
-            2,
+            [0.015] * 9,
+            OAK,
+            9,
+            6,
+            weights=[0, 0.89, 1, 1, 1, 1, 1, 0.86, 0],
         )
-    for side in (-1, 1):
-        j = (6 if tiller else 5) if captain else 3
-        ex, ey, ez = side * 0.303, 1.095, 0.077
-        hx, hy, hz = (side * 0.34, 1.35, 0.405) if captain else (side * 0.192, 1.05, 0.30)
-        if tiller:
-            hx, hy, hz = -0.15 + side * 0.044, 1.04, 0.29
-        # A sleeve narrows to a rolled cuff, with forearm and hand on the same blend.
-        f.loft(
-            [
-                (ex, ey, ez, 0.083, 0.086, 0.48),
-                (side * 0.291, 1.20, 0.029, 0.10, 0.102, 0.28),
-                (side * 0.218, 1.335, 0, 0.102, 0.105, 0),
-            ],
-            CLOTH,
-            j,
-        )
-        f.loft(
-            [(ex, ey - 0.029, ez, 0.088, 0.09, 0.5), (ex, ey + 0.044, ez, 0.093, 0.092, 0.45)],
-            SCARF if captain else CLOTH,
-            j,
-        )
-        # Stack cross sections along the forearm, including horizontal reaches.
-        f.rod((ex, ey, ez), (hx, hy, hz), 0.061, CLOTH if captain else SKIN, j, weights=(0.48, 1))
-        f.loft(
-            [
-                (hx, hy - 0.055, hz, 0.061, 0.061, 1),
-                (hx, hy + 0.014, hz + 0.007, 0.071, 0.074, 1),
-                (hx, hy + 0.072, hz, 0.052, 0.054, 1),
-            ],
-            SKIN,
-            j,
-        )
-    if not captain and not f.simple:
-        # A working end, its bight in the left hand and its standing part belayed outward.
-        # Only the rail watch draws this rope; pins and both soles stay fixed in ship space.
+        f.sweep([(0.18, 0, 0.69), (0.18, 0.65, 0.69)], [0.034, 0.029], OAK, 9, 6, weights=[0, 0])
+    elif tiller:
+        # The cranked tiller sweeps to port of the helmsman. Its cross-grip
+        # and both hands rotate about the same pintle below the stern.
         points = [
-            ((-0.16, 0.045, 0.36), 0),
-            ((-0.20, 0.38, 0.32), 0.30),
-            ((-0.19, 1.05, 0.30), 1),
-            ((0.02, 0.92, 0.35), 1),
-            ((0.19, 1.05, 0.30), 1),
-            ((0.18, 0.71, 0.64), 0.25),
-            ((0.18, 0.60, 0.69), 0),
+            (-0.18, 0.98, -0.84),
+            (-0.55, 1.004, -0.51),
+            (-0.635, 1.02, -0.36),
+            (-0.655, 1.043, 0.193),
+            (-0.62, 1.05, 0.3),
+            (-0.535, 1.05, 0.347),
+            (-0.38, 1.05, 0.347),
+            (-0.352, 1.05, 0.347),
+            (0.115, 1.05, 0.347),
+            (0.14, 1.05, 0.347),
         ]
-        for (a, wa), (b, wb) in zip(points, points[1:]):
-            f.rod(a, b, 0.018, WOOD, 9, weights=(wa, wb))
-        f.rod((0.18, 0.02, 0.69), (0.18, 0.65, 0.69), 0.033, WOOD, 9, weights=(0, 0))
-    if captain:
-        if tiller:
-            f.rod((-0.18, 0.98, -0.84), (-0.15, 1.035, 0.33), 0.047, WOOD, 8)
-            f.rod((-0.18, 0.05, -0.84), (-0.18, 1.01, -0.84), 0.077, WOOD, 0)
-        else:
-            f.rod((0, 0.03, 0.49), (0, 1.04, 0.49), 0.083, WOOD, 0)
-            n = 8 if f.simple else 16
-            pts = [(0.46 * cos(tau * i / n), 1.04 + 0.46 * sin(tau * i / n), 0.414) for i in range(n)]
-            for a, b in zip(pts, pts[1:] + pts[:1]):
-                f.rod(a, b, 0.034, WOOD, 4)
-            for i in range(8):
-                angle = i * tau / 8
-                f.rod(
-                    (0, 1.04, 0.414), (0.535 * cos(angle), 1.04 + 0.535 * sin(angle), 0.414), 0.021, GOLD, 4
+        f.sweep(
+            points,
+            [0.06, 0.051, 0.048, 0.045, 0.043, 0.041, 0.039, 0.032, 0.032, 0.037],
+            [OAK] * 6 + [TRIM, OAK, TRIM],
+            8,
+            5 if f.simple else 9,
+            (0, 1, 0),
+        )
+        f.sweep([(-0.18, 0, -0.84), (-0.18, 1.039, -0.84)], [0.077, 0.072], OAK, 0, 6 if f.simple else 10)
+    else:
+        f.sweep([(0, 0, 0.49), (0, 1.04, 0.49)], [0.085, 0.067], OAK, 0, 6 if f.simple else 10)
+        n = 12 if f.simple else 32
+        center = Vector((0, 1.04, 0.414))
+        rim = [center + 0.46 * Vector((cos(tau * i / n), sin(tau * i / n), 0)) for i in range(n)]
+        f.sweep(rim + rim[:1], [0.033] * (n + 1), OAK, 4, 5 if f.simple else 8, (0, 0, 1), caps=False)
+        for i in range(8):
+            a = tau * i / 8
+            axis = Vector((cos(a), sin(a), 0))
+            if f.simple:
+                f.sweep([center, center + 0.541 * axis], [0.021, 0.018], OAK, 4, 4, (0, 0, 1))
+            else:
+                f.sweep(
+                    [
+                        center + axis * r
+                        for r in [0.033, 0.092, 0.13, 0.166, 0.377, 0.409, 0.487, 0.542, 0.555]
+                    ],
+                    [0.039, 0.03, 0.032, 0.018, 0.02, 0.028, 0.02, 0.025, 0.014],
+                    [OAK, TRIM, OAK, OAK, TRIM, OAK, OAK, TRIM],
+                    4,
+                    7,
+                    (0, 0, 1),
                 )
+        f.sweep(
+            [(0, 1.04, 0.356), (0, 1.04, 0.374), (0, 1.04, 0.463), (0, 1.04, 0.477)],
+            [0.064, 0.09, 0.09, 0.064],
+            [TRIM, OAK, TRIM],
+            4,
+            6 if f.simple else 14,
+        )
+
+
+def figure(f, captain, tiller):
+    for side in (-1, 1):
+        legs(f, side, captain)
+        arm(f, side, captain, tiller)
+    jacket(f, captain)
+    portrait(f, captain)
+    tackle(f, captain, tiller)
 
 
 def figures(kind, directory, places):
@@ -425,7 +648,7 @@ def figures(kind, directory, places):
     objs = []
     for captain in (False, True):
         for simple in (False, True):
-            f = Figure(simple)
+            f = Figure(simple, captain)
             figure(f, captain, kind == "lateen-coaster")
             name = ("Skipper" if captain else "Deckhand") + ("Distant" if simple else "Near")
             obj = f.object(name, mat)

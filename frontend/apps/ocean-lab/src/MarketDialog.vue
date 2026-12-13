@@ -209,10 +209,10 @@ function trade(side: TradeSide, id: string): void {
 .market {
   pointer-events: auto;
   box-sizing: border-box;
-  width: min(calc(100vw - 1em), 66em);
+  width: min(var(--safe-width) - 1em, 66em);
   max-width: none;
-  max-height: calc(100dvh - 1em);
-  overflow: hidden;
+  max-height: calc(var(--safe-height) - 1em);
+  overflow: auto;
   padding: 0;
   color: #f7ebd8;
   background: #1c2831;
@@ -276,13 +276,14 @@ h3 {
 .goods {
   display: grid;
   gap: 1px;
-  min-height: 0;
+  /* Allow the dialog to scroll if the heading and receipt would squeeze out the controls. */
+  min-height: 6em;
   overflow-y: auto;
   background: #b9966166;
 }
 .good {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr) minmax(0, 1.05fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr) minmax(calc(68px + 4em), 1.05fr) minmax(0, 2fr);
   align-items: start;
   gap: 0.65em;
   padding: 0.55em 0.9em;
@@ -391,7 +392,7 @@ h3 {
   }
   .order-size {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 88px + 4em), 1fr));
     gap: 0.55em;
   }
   .max-actions {
@@ -405,6 +406,95 @@ h3 {
   }
   .stepper button {
     min-width: 44px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .market {
+    container: market / size;
+    width: min(var(--safe-width) - 8px, 66em);
+    height: calc(var(--safe-height) - 8px);
+    max-height: none;
+    line-height: 1.2;
+  }
+  .market-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 0.5em;
+    padding: 4px 0.5em;
+  }
+  h2 {
+    font-size: 1.1em;
+  }
+  .market-head button {
+    grid-area: 1 / 2 / 3;
+  }
+  .summary {
+    gap: 0.1em 0.5em;
+    font-size: 0.9em;
+  }
+  .summary .subtle {
+    flex-basis: auto;
+  }
+  .goods {
+    min-height: 0;
+  }
+  .good {
+    gap: 0.3em 0.5em;
+    padding: 0.3em 0.5em;
+  }
+  .market button {
+    min-height: 44px;
+  }
+  .stepper button {
+    min-width: 44px;
+  }
+  .receipt {
+    /* Reserve two lines so a sale doesn't push the next order out of reach. */
+    min-height: 2lh;
+    align-items: center;
+    padding: 0.2em 0.5em;
+    font-size: 0.9em;
+  }
+}
+@container market (min-width: 540px) {
+  .good {
+    grid-template-columns: minmax(0, 1fr) minmax(calc(176px + 8.3em), 1.48fr);
+  }
+  .commodity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.1em 0.4em;
+  }
+  .in-hold {
+    flex-basis: 100%;
+  }
+  .prices {
+    grid-row: 2;
+    font-size: 0.9em;
+  }
+  .order-size,
+  .orders {
+    grid-column: 2;
+  }
+  .order-size {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.3em;
+  }
+  .max-actions {
+    margin-top: 0;
+  }
+  .order button {
+    padding-inline: 0.25em;
+    font-size: 0.95em;
+  }
+}
+/* When even the compact header and receipt can't fit, scroll the whole dialog once. */
+@container market (height < 210px) or (width < 420px) {
+  .goods {
+    flex: none;
+    overflow: visible;
   }
 }
 </style>

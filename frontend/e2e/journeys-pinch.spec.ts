@@ -50,6 +50,12 @@ async function expectNoPick(page: Page): Promise<void> {
   expect(state.ui.waypointNotice).toBe('');
 }
 
+async function expectCourseHeld(page: Page, headingDeg: number): Promise<void> {
+  await expectNoPick(page);
+  // The sea is paused. Give any stray helm input time to turn the ship.
+  expect((await lab(page, 'step', 1)).headingDeg).toBeCloseTo(headingDeg, 4);
+}
+
 function expectMapTransform(
   before: readonly [WorldPoint, WorldPoint],
   after: readonly [WorldPoint, WorldPoint],
@@ -64,6 +70,25 @@ function expectMapTransform(
 
 test.describe('phone pinch', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('chart: tapping the fish symbols or anchorage plots the surveyed position', async ({ page }) => {
+    await openLab(page, { ...params, chart: 1 });
+    const canvas = chart(page);
+    const { bounds, places } = await lab(page, 'region');
+    const { width, height } = (await canvas.boundingBox())!;
+    const scale = width / (1.05 * Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ));
+    const centreX = (bounds.minX + bounds.maxX) / 2;
+    const centreZ = (bounds.minZ + bounds.maxZ) / 2;
+    const targets = places.filter((p) => p.kind === 'fishing-ground' || p.id === 'velastra');
+    expect(targets).toHaveLength(3);
+    for (const p of targets) {
+      // Small fishing rings have an engraved fish to the right. Aim inside its body.
+      const offset = p.kind === 'fishing-ground' ? (p.radiusM * scale < 13 ? p.radiusM * scale + 13 : 0) : 5;
+      const x = width / 2 + (p.pos.x - centreX) * scale + offset;
+      const y = height / 2 - (p.pos.z - centreZ) * scale;
+      expect(await waypointAt(page, canvas, { x, y }, true)).toEqual(p.pos);
+    }
+  });
 
   test('sea: pinch out and in zooms without orbiting, page zoom or navigation picks', async ({ page }) => {
     await openLab(page, { ...params, zoom: 0.45 });
@@ -100,6 +125,30 @@ test.describe('phone pinch', () => {
     expect((await labState(page)).ship.waypoint).toEqual(waypoint);
   });
 
+  test('sea: High pinch reaches 5× deck zoom and reverses, Low stops at chase', async ({ page }) => {
+    await openLab(page, { ...params, quality: 'high', zoom: 0 });
+    const client = await page.context().newCDPSession(page);
+    const midpoint = { x: 195, y: 440 };
+    const chase = await lab(page, 'camera');
+    const { headingDeg } = await lab(page, 'pose');
+    const pageScale = await page.evaluate(() => visualViewport?.scale);
+    const checkPinch = async (from: number, to: number, magnification: number) => {
+      await pinch(client, midpoint, midpoint, from, to);
+      await lab(page, 'nextFrames', 1);
+      const camera = await lab(page, 'camera');
+      expect(camera.deckMagnification).toBeCloseTo(magnification);
+      expect(camera.radiusM).toBeCloseTo(chase.radiusM);
+      expect(camera.orbitDeg).toBe(chase.orbitDeg);
+      expect(await page.evaluate(() => visualViewport?.scale)).toBe(pageScale);
+      await expectCourseHeld(page, headingDeg);
+    };
+
+    await checkPinch(40, 200, 5);
+    await checkPinch(200, 40, 1);
+    await lab(page, 'setQuality', 'low');
+    await checkPinch(40, 200, 1);
+  });
+
   for (const map of ['chart', 'minimap'] as const) {
     test(`${map}: pinch scales and pans around the moving midpoint without a navigation pick`, async ({ page }) => {
       const fullChart = map === 'chart';
@@ -132,6 +181,27 @@ test.describe('phone pinch', () => {
       expectMapTransform(before, await sample(to), 1 / 1.6, offset);
     });
   }
+});
+
+test('sea: Medium wheel reaches 5× deck zoom at chase radius and reverses to normal sailing', async ({ page }) => {
+  await openLab(page, { ...params, quality: 'medium', zoom: 0 });
+  const chase = await lab(page, 'camera');
+  const { headingDeg } = await lab(page, 'pose');
+  expect(chase.deckMagnification).toBeCloseTo(1);
+  await page.locator('#renderCanvas').hover();
+  await page.mouse.wheel(0, -1500);
+  await expect.poll(async () => (await lab(page, 'camera')).deckMagnification, { timeout: 30_000 }).toBeCloseTo(5);
+  const deck = await lab(page, 'camera');
+  expect(deck.radiusM).toBeCloseTo(chase.radiusM);
+  expect(deck.orbitDeg).toBe(chase.orbitDeg);
+  await expectCourseHeld(page, headingDeg);
+
+  await page.mouse.wheel(0, 900);
+  await expect
+    .poll(async () => (await lab(page, 'camera')).radiusM, { timeout: 30_000 })
+    .toBeGreaterThan(chase.radiusM);
+  expect((await lab(page, 'camera')).deckMagnification).toBeCloseTo(1);
+  await expectCourseHeld(page, headingDeg);
 });
 
 test('chart: desktop ctrl+wheel zooms about the cursor', async ({ page }) => {

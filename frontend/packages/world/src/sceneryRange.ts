@@ -66,13 +66,16 @@ export function sceneryRange(region: Region) {
         CUSTOM_VERTEX_UPDATE_WORLDPOS: `
           vec2 root=finalWorld[3].xz;
           vec2 origin=landEye.zw+floor((root-landEye.zw)/landFocus.z)*landFocus.z;
-          worldPos.y+=patchMorph(origin,sceneryRange.x)*sceneryRange.y;
           float d=distance(root,landEye.xy);
           float split=abs(sceneryRange.z);
           float endM=sceneryRange.w;
           float blend=split>0.?smoothstep(.7*split,split,d):1.;
-          float retire=smoothstep(.8*endM,endM,d);
-          rangeMask=sceneryRange.z>0.?vec2(blend,1.):vec2(retire,blend);`,
+          // On the skyline a half-retired crown used to become a patch of
+          // black stipple. Let a distant stand recede into its own roots.
+          float retire=smoothstep(.73*endM,endM,d);
+          worldPos.xyz=mix(worldPos.xyz,finalWorld[3].xyz,retire);
+          worldPos.y+=patchMorph(origin,sceneryRange.x)*sceneryRange.y;
+          rangeMask=sceneryRange.z>0.?vec2(blend,1.):vec2(0.,blend);`,
       };
     }
   }

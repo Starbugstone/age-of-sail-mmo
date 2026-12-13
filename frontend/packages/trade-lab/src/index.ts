@@ -1,5 +1,6 @@
 export * from './data';
 export * from './labData';
+export * from './settlementControl';
 export * from './rules';
 export * from './save';
 export * from './authority';
@@ -9,3 +10,6 @@ export * from './patrol';
 export * from './boarding';
 export * from './inventory';
 export * from './piracy';
+export * from './dailyFishing';
+export * from './regionalDay';
+export * from './contracts';

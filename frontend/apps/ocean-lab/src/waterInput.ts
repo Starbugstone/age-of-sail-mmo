@@ -1,15 +1,25 @@
 import { PointerGesture } from '@aos/ui';
 import type { CameraRig } from './cameraRig';
 
-/** A tap picks the water, a drag orbits, and two contacts zoom. */
+/** A tap picks the water, a drag orbits, and two contacts zoom. A touch on a vessel
+ * has the same meaning as a secondary click. Resolve it only after excluding drags. */
 export function bindWaterInput(
   canvas: HTMLCanvasElement,
   rig: Pick<CameraRig, 'orbitOffset' | 'pinchZoom'>,
   pick: (x: number, y: number, append: boolean) => void,
+  hail: (x: number, y: number, touch: boolean) => boolean,
 ): () => void {
   const controller = new AbortController();
   const options = { signal: controller.signal };
   const gesture = new PointerGesture();
+  canvas.addEventListener(
+    'contextmenu',
+    (event) => {
+      const bounds = canvas.getBoundingClientRect();
+      if (hail(event.clientX - bounds.left, event.clientY - bounds.top, false)) event.preventDefault();
+    },
+    options,
+  );
   canvas.addEventListener(
     'pointerdown',
     (event) => {
@@ -42,7 +52,10 @@ export function bindWaterInput(
     (event) => {
       if (gesture.end(event, false) !== 'tap') return;
       const bounds = canvas.getBoundingClientRect();
-      pick(event.clientX - bounds.left, event.clientY - bounds.top, event.shiftKey);
+      const x = event.clientX - bounds.left;
+      const y = event.clientY - bounds.top;
+      if (event.pointerType === 'touch' && hail(x, y, true)) return;
+      pick(x, y, event.shiftKey);
     },
     options,
   );
