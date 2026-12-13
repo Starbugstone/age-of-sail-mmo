@@ -7,13 +7,14 @@ import type { GraphicsChoice } from './graphics';
 
 const props = defineProps<{
   ship: Reading;
+  collapsed: boolean;
   online: boolean;
   renderer: string;
   recommendation: QualityPreset;
 }>();
 const quality = defineModel<GraphicsChoice>('quality', { required: true });
 const muted = defineModel<boolean>('muted', { required: true });
-const emit = defineEmits<{ settings: [open: boolean] }>();
+const emit = defineEmits<{ expand: []; settings: [open: boolean] }>();
 const settings = ref<HTMLDialogElement>();
 const waypoint = computed(() => {
   const { pos, target } = props.ship;
@@ -26,7 +27,14 @@ function openSettings() {
 </script>
 
 <template>
-  <section aria-label="Navigation instruments">
+  <section aria-label="Navigation instruments" :class="{ collapsed }">
+    <button
+      v-if="collapsed"
+      class="expand"
+      aria-label="Compass and wind"
+      aria-controls="sailing-tools"
+      @click="emit('expand')"
+    ></button>
     <CompassRose
       detailed-wind
       :heading-rad="ship.headingRad"
@@ -37,7 +45,7 @@ function openSettings() {
       :rowing="ship.rowingPhase"
       :waypoint-bearing-rad="waypoint"
     />
-    <footer>
+    <footer v-show="!collapsed">
       <small v-if="online && (ship.source === 'met-norway' || ship.source === 'open-meteo')">
         {{ ship.source === 'met-norway' ? 'MET Norway' : 'Open-Meteo.com' }} ·
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br />
@@ -166,5 +174,28 @@ input {
     --compass-gap: 0.45em;
     width: 18em;
   }
+}
+.collapsed {
+  --compass-size: 64px;
+  width: var(--compass-size);
+  border: none;
+  border-radius: 50%;
+  padding: 0;
+  background: none;
+  box-shadow: 0 2px 8px #06141c80;
+}
+.collapsed :deep(.readings) {
+  display: none;
+}
+.expand {
+  position: absolute;
+  inset: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  touch-action: manipulation;
+}
+.expand:active {
+  background: #ffe4ae33;
 }
 </style>

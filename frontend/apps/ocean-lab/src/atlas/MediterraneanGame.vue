@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watchEffect } from 'vue';
+import { computed, nextTick, ref, shallowRef, onMounted, onBeforeUnmount, watchEffect } from 'vue';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
 import { arrivalTimes, duration } from './arrival';
 import { canvasToWorld } from '@aos/ui';
@@ -25,6 +25,30 @@ const error = ref(''),
   muted = ref(false),
   hide = ref(false);
 const inset = ref<HTMLCanvasElement>();
+const phone = matchMedia(
+  '(max-width: 720px), (max-width: 1000px) and (max-height: 520px), (pointer: coarse) and (max-width: 1100px)',
+);
+const compact = ref(phone.matches);
+const menu = ref(false);
+const menuButton = ref<HTMLButtonElement>();
+const tools = ref<HTMLDivElement>();
+async function openMenu(wind = false) {
+  game?.steer(0);
+  menu.value = true;
+  await nextTick();
+  menuButton.value?.focus({ preventScroll: true });
+  if (tools.value) tools.value.scrollTop = wind ? tools.value.scrollHeight : 0;
+}
+const expanded = computed(() => !compact.value || menu.value);
+function resizeHud() {
+  compact.value = phone.matches;
+  menu.value = false;
+  game?.steer(0);
+}
+function closeMenu() {
+  menu.value = false;
+  menuButton.value?.focus({ preventScroll: true });
+}
 const geo = computed(() => (ship.value ? coordinates(ship.value.pos) : null));
 const town = computed(() => ship.value?.nearby.town);
 const remaining = computed(() => {
@@ -50,6 +74,7 @@ function changeMuted(value: boolean) {
 }
 function toggleChart(place?: Town) {
   if (!ship.value?.ready) return;
+  menu.value = false;
   visit.value = place;
   chart.value = !chart.value;
   if (!chart.value) canvas.focus();
@@ -64,24 +89,34 @@ function plotInset(e: MouseEvent) {
   const el = inset.value;
   if (!el || !insetView.value) return;
   game?.plot(canvasToWorld(e.offsetX, e.offsetY, insetView.value, el.clientWidth, el.clientHeight));
+  if (menu.value) closeMenu();
 }
 function plot(p: Vec2) {
   game?.plot(p);
   toggleChart();
 }
 function key(e: KeyboardEvent) {
+  if (menu.value && e.code === 'Escape') {
+    e.preventDefault();
+    closeMenu();
+    return;
+  }
   if (chart.value && (e.code === 'Escape' || (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement)))) {
     e.stopImmediatePropagation();
     if (!e.repeat) toggleChart();
     return;
   }
-  if (e.code === 'KeyH' && !chart.value && !e.repeat) hide.value = !hide.value;
+  if (e.code === 'KeyH' && !chart.value && !e.repeat) {
+    menu.value = false;
+    hide.value = !hide.value;
+  }
 }
 function steer(e: PointerEvent, dir: number) {
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   game?.steer(dir);
 }
 onMounted(async () => {
+  phone.addEventListener('change', resizeHud);
   window.addEventListener('keydown', key);
   try {
     game = await sail(canvas, online, {
@@ -99,64 +134,95 @@ onMounted(async () => {
 });
 watchEffect(
   () => {
-    if (!chart.value && inset.value && insetView.value && ship.value)
+    if (expanded.value && !chart.value && inset.value && insetView.value && ship.value)
       draw(inset.value, insetView.value, undefined, false, ship.value, true);
   },
   { flush: 'post' },
 );
 onBeforeUnmount(() => {
+  phone.removeEventListener('change', resizeHud);
   window.removeEventListener('keydown', key);
   game?.dispose();
 });
 </script>
 
 <template>
-  <main class="sailing" :class="{ online }" aria-label="Mediterranean sailing">
+  <main class="sailing" :class="{ online, compact, expanded: menu }" aria-label="Mediterranean sailing">
     <div v-if="error || !ship?.ready" class="loading plaque" role="status">
       {{ error || (online ? 'Joining the Mediterranean…' : 'Preparing the Mediterranean…') }}
     </div>
     <template v-else-if="!chart && !hide">
-      <section class="location plaque" :data-port="town?.id">
-        <strong>{{ town?.name }} · {{ range(ship.range) }}</strong>
-        <span v-if="caption && ship.range < 2300">{{ caption }}</span>
-        <small v-if="geo"
-          >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
-          {{ ship.phase }}</small
-        >
-        <button v-if="ship.range < 475 && ship.speed < 1" @click="toggleChart(town)">Visit {{ town?.name }}</button>
-      </section>
-      <div class="map plaque" data-testid="minimap">
-        <canvas
-          ref="inset"
-          title="Tap water to set a waypoint"
-          aria-label="Set waypoint on water or open chart for keyboard navigation"
-          @click="plotInset"
-        ></canvas>
-        <button aria-label="Open chart" @click="toggleChart()">Chart · M</button>
-      </div>
-      <SailingInstruments
-        class="conditions plaque"
-        :ship="ship"
-        :online="online"
-        :quality="quality"
-        :muted="muted"
-        :renderer="renderer"
-        :recommendation="recommendation"
-        @settings="settings = $event"
-        @update:quality="changeQuality"
-        @update:muted="changeMuted"
-      />
-      <section class="helm plaque" aria-label="Helm">
-        <div v-if="ship.target || ship.message" class="course">
-          <template v-if="ship.target"
-            ><span>Pilot · {{ range(distance(ship.pos, ship.target)) }}</span>
-            <span data-testid="waypoint-eta" title="Estimated real sailing time remaining with the current wind"
-              >Est. {{ remaining }}</span
-            ></template
+      <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
+      <button
+        v-if="compact"
+        ref="menuButton"
+        class="menu-button"
+        aria-label="Sailing menu"
+        aria-controls="sailing-tools"
+        :aria-description="ship.message || (ship.target ? 'Pilot active' : undefined)"
+        :aria-expanded="menu"
+        @click="menu ? closeMenu() : openMenu()"
+      >
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          <path
+            :d="menu ? 'M5 5l14 14M19 5L5 19' : 'M3 5h18M3 12h18M3 19h18'"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span v-if="ship.message" class="flag" :title="ship.message">!</span>
+        <span v-else-if="ship.target" class="flag" title="Pilot active">◆</span>
+      </button>
+      <div id="sailing-tools" ref="tools" class="tools" :class="{ plaque: menu }">
+        <section v-show="expanded" class="location plaque" :data-port="town?.id">
+          <strong>{{ town?.name }} · {{ range(ship.range) }}</strong>
+          <span v-if="caption && ship.range < 2300">{{ caption }}</span>
+          <small v-if="geo"
+            >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
+            {{ ship.phase }}</small
           >
-          <template v-else>{{ ship.message }}</template>
-          <button @click="game?.cancel()">Cancel</button>
+          <button v-if="ship.range < 475 && ship.speed < 1" @click="toggleChart(town)">Visit {{ town?.name }}</button>
+        </section>
+        <div v-show="expanded" id="mobile-course"></div>
+        <div v-show="expanded" class="map plaque" data-testid="minimap">
+          <canvas
+            ref="inset"
+            title="Tap water to set a waypoint"
+            aria-label="Set waypoint on water or open chart for keyboard navigation"
+            @click="plotInset"
+          ></canvas>
+          <button aria-label="Open chart" @click="toggleChart()">{{ compact ? 'Open chart' : 'Chart · M' }}</button>
         </div>
+        <SailingInstruments
+          class="conditions"
+          :class="{ plaque: expanded }"
+          :collapsed="!expanded"
+          :ship="ship"
+          :online="online"
+          :quality="quality"
+          :muted="muted"
+          :renderer="renderer"
+          :recommendation="recommendation"
+          @expand="openMenu(true)"
+          @settings="settings = $event"
+          @update:quality="changeQuality"
+          @update:muted="changeMuted"
+        />
+      </div>
+      <section v-show="!menu" class="helm plaque" aria-label="Helm">
+        <Teleport to="#mobile-course" :disabled="!compact">
+          <div v-if="ship.target || ship.message" class="course">
+            <template v-if="ship.target"
+              ><span>Pilot · {{ range(distance(ship.pos, ship.target)) }}</span>
+              <span data-testid="waypoint-eta" title="Estimated real sailing time remaining with the current wind"
+                >Est. {{ remaining }}</span
+              ></template
+            >
+            <template v-else>{{ ship.message }}</template>
+            <button @click="game?.cancel()">Cancel</button>
+          </div>
+        </Teleport>
         <div class="readings">
           <span data-testid="hud-speed">{{ ship.speed.toFixed(1) }} kn</span>
           <strong>{{ String(Math.round(headingDeg(ship.headingRad)) % 360).padStart(3, '0') }}°</strong>
@@ -164,16 +230,28 @@ onBeforeUnmount(() => {
         </div>
         <div class="orders">
           <button aria-label="Steer port" @pointerdown="steer($event, -1)" @lostpointercapture="game?.steer(0)">
-            ‹ A
+            {{ compact ? '‹' : '‹ A' }}
           </button>
-          <button @click="game?.trim(-1)">− S</button>
-          <button @click="game?.trim(1)">+ W</button>
+          <button :aria-label="compact ? 'Reduce sail' : undefined" @click="game?.trim(-1)">
+            <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
+              <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
+              <path d="M1 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <template v-else>− S</template>
+          </button>
+          <button :aria-label="compact ? 'Raise sail' : undefined" @click="game?.trim(1)">
+            <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
+              <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
+              <path d="M1 12h10M6 7v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <template v-else>+ W</template>
+          </button>
           <button :aria-pressed="ship.rowing" @click="game?.row()">Oars</button>
           <button :aria-pressed="ship.anchored" @click="game?.anchor()">
             {{ online ? 'Furl' : ship.anchored ? 'Weigh' : 'Anchor' }}
           </button>
           <button aria-label="Steer starboard" @pointerdown="steer($event, 1)" @lostpointercapture="game?.steer(0)">
-            D ›
+            {{ compact ? '›' : 'D ›' }}
           </button>
         </div>
       </section>
@@ -204,6 +282,10 @@ onBeforeUnmount(() => {
   pointer-events: none;
   color: #fff4d6;
   font-variant-numeric: tabular-nums;
+}
+.tools,
+#mobile-course {
+  display: contents;
 }
 .plaque,
 .full {
@@ -372,3 +454,4 @@ button[aria-pressed='true'] {
   }
 }
 </style>
+<style scoped src="./mobileSailing.css"></style>

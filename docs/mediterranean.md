@@ -6,6 +6,8 @@ Within 475 m of a quay and below 1 kn, **Visit** opens that town. **Explore in 3
 
 ## Sailing instruments and settings
 
+On phones, tap **☰** for the nearest town, **Visit**, the minimap, **Open chart**, waypoint details and **Settings**. Tap the compass to go straight to the wind readings. A diamond on the menu button marks an active course. An exclamation mark means an order needs attention. Tap outside the menu, tap **×** or press Escape to return to the helm without changing the course. The bottom controls split into two groups in landscape to leave the ship in view.
+
 The compass stays north-up as the camera turns. The pale needle shows heading and the gold diamond marks the active waypoint. The blue arrow points downwind. Read **Wind from** for the source bearing, speed in knots and Beaufort force. The striped sector marks headings too close to the wind for the sails to drive the ship.
 
 Open **Settings** beside the compass to choose graphics quality or mute sound. **Automatic** uses the renderer reported by the active WebGL context before loading the ship. It recommends High on recognised capable hardware, Medium on unrecognised or masked adapters and Low on software renderers and known low-end hardware. This is a startup estimate. The [measured reference runs](ocean-lab.md#coastal-lighting-and-distance-checks-on-12-december-2026) cover Intel UHD and RTX 2060. Graphics choices stay in browser storage when available. `?quality=low|medium|high|auto` overrides that choice for the current launch. Graphics settings have no effect on navigation or the server.

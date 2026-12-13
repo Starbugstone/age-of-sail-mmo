@@ -1,0 +1,216 @@
+/* On phones the helm stays under the thumbs. Only the open menu covers the sea. */
+.compact {
+  font-size: 14px;
+}
+.compact .helm {
+  bottom: 8px;
+  box-sizing: border-box;
+  width: min(374px, 100% - 12px);
+  max-width: none;
+  padding: 6px;
+  gap: 3px;
+  border-radius: 14px;
+}
+.compact .readings {
+  padding: 0 9px 2px;
+}
+.compact .orders {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(44px, 1fr)) minmax(54px, 1.35fr) minmax(44px, 1fr);
+  gap: 4px;
+}
+.compact .orders button {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.compact .orders svg {
+  display: block;
+  margin: auto;
+}
+.compact .orders button:first-child,
+.compact .orders button:last-child {
+  font-size: 32px;
+  line-height: 1;
+}
+.compact .conditions {
+  position: absolute;
+  pointer-events: auto;
+  top: 10px;
+  left: 10px;
+  padding: 0;
+  bottom: auto;
+  transform: none;
+}
+.menu-button {
+  position: absolute;
+  pointer-events: auto;
+  right: 12px;
+  top: 12px;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow:
+    0 2px 8px #06141c80,
+    inset 0 0 0 3px #102633;
+  background: #102633ef;
+  z-index: 3;
+}
+.menu-button:hover {
+  background: #1a3745;
+  color: #ffe4ae;
+}
+.menu-button[aria-expanded='true'] {
+  background: #ffdc95;
+  color: #102633;
+}
+.flag {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  border-radius: 50%;
+  width: 18px;
+  line-height: 18px;
+  color: #102633;
+  background: #ffdc95;
+  font-weight: bold;
+  font-size: 12px;
+}
+.dismiss {
+  position: absolute;
+  pointer-events: auto;
+  inset: calc(-1 * var(--safe-top)) calc(-1 * var(--safe-right)) calc(-1 * var(--safe-bottom))
+    calc(-1 * var(--safe-left));
+  touch-action: none;
+  z-index: 1;
+  background: #06141d45;
+}
+.expanded .tools {
+  display: grid;
+  gap: 10px;
+  box-sizing: border-box;
+  top: 68px;
+  right: 10px;
+  z-index: 2;
+  width: min(312px, 100% - 20px);
+  max-height: calc(100% - 78px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 15px;
+  background: #102633fa;
+  padding: 14px;
+}
+.expanded .tools > .plaque {
+  position: static;
+  background: none;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+  width: auto;
+  max-width: none;
+  gap: 6px;
+  transform: none;
+}
+.expanded .tools .map {
+  justify-items: stretch;
+  overflow: visible;
+}
+.expanded .map canvas {
+  width: 100%;
+  aspect-ratio: 1.8;
+  height: auto;
+  border-radius: 6px;
+}
+.expanded .tools button,
+.expanded .conditions :deep(button) {
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.expanded .course {
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 13px;
+}
+.compact button:focus-visible {
+  outline: 2px solid #96edff;
+  outline-offset: 2px;
+}
+@media (orientation: landscape) and (min-width: 540px) {
+  /* Keep the stern clear between the two groups of thumb controls. */
+  .compact .helm {
+    width: calc(100% - 16px);
+    grid-template-columns: 50px 52px 52px 1fr 52px 64px 50px;
+    grid-template-rows: auto auto;
+    gap: 4px;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    isolation: isolate;
+    pointer-events: none;
+  }
+  .compact .helm::before,
+  .compact .helm::after {
+    content: '';
+    z-index: -1;
+    grid-row: 1 / 3;
+    grid-column: 1 / 4;
+    margin: -6px;
+    border-radius: 14px;
+    background: #102633eb;
+    border: 1px solid #d5b275b3;
+  }
+  .compact .helm::after {
+    grid-column: 5 / 8;
+  }
+  .compact .readings {
+    display: contents;
+  }
+  .compact .readings > * {
+    grid-row: 1;
+    text-align: center;
+    align-self: center;
+  }
+  .compact .readings > span:first-child {
+    grid-column: 1 / 3;
+  }
+  .compact .readings > strong {
+    grid-column: 3;
+  }
+  .compact .readings > span:last-child {
+    grid-column: 5 / 8;
+  }
+  .compact .orders {
+    grid-area: 2 / 1 / 3 / -1;
+    grid-template-columns: subgrid;
+  }
+  .compact .orders button,
+  .compact .readings > * {
+    pointer-events: auto;
+  }
+  .compact .orders button:nth-child(4) {
+    grid-column: 5;
+  }
+  .expanded .tools {
+    top: 8px;
+    right: 72px;
+    max-height: calc(100% - 16px);
+    width: min(560px, 100% - 82px);
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+  .expanded .map {
+    grid-area: 1 / 2 / span 3;
+  }
+  .expanded .conditions {
+    grid-column: 1;
+  }
+}
+/* Leave lost-connection warnings visible even when the sailing menu is closed. */
+:global(body:has(.sailing.compact:not(.expanded)) .mp-badge[data-tone='live']) {
+  display: none;
+}
