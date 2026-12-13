@@ -11,10 +11,7 @@ export const lampSites = [
   ...[-27, -20, -13.7, -8.3, 8.3, 13.7, 20, 27].map((x) => [x, 26.29] as const),
 ];
 
-export function houses(m: Masonry, random: () => number, glass: Masonry, torre: boolean) {
-  const stucco = torre ? ([0xcac8ba, 0xa0afb2, 0xdfc996, 0xe2dbca, 0x899ca1] as const) : warm;
-  const banner = torre ? 0x345687 : 0xa93631;
-  const accent = torre ? 0xd4a23a : 0x286d66;
+export function houseKit(m: Masonry, random: () => number, torre: boolean, terrace = false) {
   function windowAt(x: number, y: number, z: number, shade: number) {
     m.box(stone, x, y, z - 0.05, 1.05, 1.65, 0.16);
     m.box(0x243b41, x, y, z - 0.15, 0.86, 1.45, 0.09);
@@ -131,6 +128,12 @@ export function houses(m: Masonry, random: () => number, glass: Masonry, torre: 
       if (detail) door(x, z);
       else m.box(timber, x, y + 1, z - 0.11, 1.35, 2, 0.26);
     }
+    if (terrace) {
+      m.box(stone, x, y + h, z + d / 2, w + 0.3, 0.23, d + 0.3);
+      m.box(paint, x, y + h + 0.32, z, w, 0.56, 0.25);
+      m.box(paint, x - w * 0.23, y + h + 0.78, z + d * 0.68, w * 0.4, 1.56, d * 0.4);
+      return;
+    }
     roof(x, y + h, z, w, d, detail);
     m.box(paint, x - w * 0.26, y + h + 0.6, z + 0.57 * d, 0.65, 2.4, 0.74);
     m.box(0x965039, x - w * 0.26, y + h + 1.83, z + 0.57 * d, 0.87, 0.17, 0.94);
@@ -147,6 +150,14 @@ export function houses(m: Masonry, random: () => number, glass: Masonry, torre: 
     for (const side of [-1, 1]) m.box(timber, x + side * width * 0.47, 1.49, 6.35, 0.105, 2.98, 0.105);
   }
 
+  return { house, canopy, door, windowAt };
+}
+
+export function houses(m: Masonry, random: () => number, glass: Masonry, torre: boolean) {
+  const stucco = torre ? ([0xcac8ba, 0xa0afb2, 0xdfc996, 0xe2dbca, 0x899ca1] as const) : warm;
+  const banner = torre ? 0x345687 : 0xa93631;
+  const accent = torre ? 0xd4a23a : 0x286d66;
+  const { house, canopy, door, windowAt } = houseKit(m, random, torre);
   // The deep shop wings leave the sight line into the chapel lane open.
   house(-11.25, 0, 7, 7.6, 5.8, 6.7, stucco[2], true);
   house(11.25, 0, 7, 7.6, 6.5, 5.53, stucco[4], true);

@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
 
+## 2026-12-13 — Geographic Mediterranean and local weather
+
+Use actual coastlines and principal coastal towns across the [Mediterranean basin](mediterranean.md). Give towns distinct walking layouts, show period monuments from both viewpoints and reserve room to found new settlements. Keep MET Norway. Publish every point every 30 minutes, stagger provider calls and blend forecasts while sailing. Show points and readings on an administrator map. The [weather service](weather-service.md) distinguishes publication from upstream cache renewal.
+
 ## 2026-12-13 — MET Norway for live weather
 
 Production reads live Mediterranean weather from **MET Norway Locationforecast 2.0** ([provider](weather-service.md#provider)). Its data is free under CC BY 4.0 and NLOD 2.0, which allow commercial use, so the choice survives the game going commercial later. Open-Meteo's free tier is non-commercial only; it stays implemented as an alternative.
@@ -14,9 +18,9 @@ Production reads live Mediterranean weather from **MET Norway Locationforecast 2
 | --- | --- | --- |
 | Enabling | `when@prod` sets `WEATHER_PROVIDER=met-norway`. Dev stays `none` and test stays `fixture` | Production needs nothing else as long as `app:cron:run` runs every 5 minutes. Development machines make no network calls unless someone opts in. |
 | Identification | User-Agent `Maestrale/0.1 https://maestrale.starbugstone.com/`, the game's website, committed as the default of `WEATHER_MET_NO_USER_AGENT` | MET Norway can reach the maintainer through the site. An empty override makes the provider refuse to send anything. |
-| Request pattern | One request per point. Answers are cached in `weather_forecast_cache` (a database table, so deploys and `cache:clear` never cause early repeats) and asked again only after `Expires` and 3 to 6 hours, with `If-Modified-Since` | About 115 requests every 3 to 6 hours, at most 4 in flight and 8 per second. A 429 or 403 stops the refresh; a failed point keeps its last snapshot. |
+| Request pattern | One request per point. Answers are cached in `weather_forecast_cache` (a database table, so deploys and `cache:clear` never cause early repeats) and asked again only after `Expires` and 3 to 6 hours, with `If-Modified-Since` | At most 4 requests in flight per worker. A 429 or 403 stops the refresh; a failed point keeps its last snapshot. |
 | Time of a reading | The latest hourly forecast step at or before now + 30 minutes. The observation lead went from 15 to 30 minutes so hourly steps resolve to the nearest hour | `observedAt` is the step time. The 3-hour age limit is unchanged. |
-| Attribution | The weather API serves an `attribution` object: "Data from MET Norway", the CC BY 4.0 link, and a note that gameplay wind and sea state are derived | Still to do: show it to players wherever weather is displayed. |
+| Attribution | The weather API serves an `attribution` object: "Data from MET Norway", the CC BY 4.0 link, and a note that gameplay wind and sea state are derived | The atlas and admin map display the credit. |
 
 ## 2026-12-13 — Movement sync as closed-form server plans
 

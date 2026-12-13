@@ -1161,7 +1161,8 @@ export async function startLab(
       if (boil.strength > 0 && splashGate.offer(boil.entryId, boil.entryAgeSec, now / 1000))
         audio.fishSplash(boil.entrySlash);
     }
-    scene.render();
+    // The full atlas covers the sea. Keep simulating and syncing the voyage.
+    if (!state.ready || !state.ui.hudVisible || !state.ui.chartOpen || !state.ui.atlasOpen) scene.render();
     worldWaypoint.project(state.ui.hudVisible && !hasHudModal(state.ui));
 
     if (now - lastHud > HUD_INTERVAL_MS) {

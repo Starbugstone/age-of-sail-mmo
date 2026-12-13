@@ -1,0 +1,447 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch, defineAsyncComponent } from 'vue';
+import { type Vec2, msToKnots, clamp } from '@aos/contracts';
+import {
+  panChart,
+  transformChart,
+  PointerGesture,
+  type AnchoredZoom,
+  type ChartView,
+  chartScale,
+  boundedChartCentre,
+  canvasToWorld,
+} from '@aos/ui';
+import { towns, sites, coordinates, bounds, findTowns, draw, type Hit, type Town, type Site } from './chart';
+import { landmarks } from './town';
+
+const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
+defineEmits<{ back: []; close: [] }>();
+const canvas = ref<HTMLCanvasElement>();
+const search = ref('');
+const selected = shallowRef<Town | Site>();
+const town = computed(() => (selected.value && 'name' in selected.value ? selected.value : undefined));
+const view = shallowRef<ChartView>({ center: { x: 0, z: 0 }, spanM: 4000000, rotationRad: 0 });
+const scale = computed(() => chartScale(view.value.spanM));
+const showSites = ref(false),
+  monuments = ref(false),
+  visiting = ref(false);
+const filtered = computed(() => findTowns(search.value).filter((t) => !monuments.value || landmarks[t.id]));
+const gesture = new PointerGesture();
+const point = computed(() => town.value?.pos ?? selected.value?.landing ?? view.value.center);
+const geo = computed(() => coordinates(point.value));
+const observer = new ResizeObserver(() => {
+  if (full) fit();
+  else paint();
+});
+let full = true,
+  frame = 0,
+  hits: Hit[] = [];
+function paint() {
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => {
+    if (canvas.value) hits = draw(canvas.value, view.value, selected.value, showSites.value);
+  });
+}
+function span() {
+  const el = canvas.value!;
+  return Math.max(bounds.maxX * 2, (bounds.maxZ * 2 * el.clientWidth) / Math.max(1, el.clientHeight)) * 1.015;
+}
+function fit() {
+  full = true;
+  view.value = { center: { x: 0, z: 0 }, spanM: span(), rotationRad: 0 };
+}
+function move(center: Vec2, spanM = view.value.spanM) {
+  full = false;
+  view.value = { center: boundedChartCentre(center, bounds), spanM, rotationRad: 0 };
+}
+function select(place: Town | Site) {
+  selected.value = place;
+  move('pos' in place ? place.pos : place.landing, Math.min(190000, view.value.spanM));
+}
+function zoom(factor: number, anchor?: AnchoredZoom) {
+  const el = canvas.value!;
+  const p = { x: el.clientWidth / 2, y: el.clientHeight / 2 };
+  const next = transformChart(
+    view.value,
+    anchor ?? { factor, from: p, to: p },
+    el.clientWidth,
+    el.clientHeight,
+    8000,
+    span(),
+  );
+  if (next.spanM >= span()) fit();
+  else move(next.center, next.spanM);
+}
+function wheel(e: WheelEvent) {
+  const p = { x: e.offsetX, y: e.offsetY };
+  const factor = e.deltaY > 0 ? 1.32 : 0.76;
+  zoom(factor, { factor, from: p, to: p });
+}
+function pan(dx: number, dy: number) {
+  const el = canvas.value!;
+  selected.value = undefined;
+  move(panChart(view.value, dx, dy, el.clientWidth, el.clientHeight));
+}
+function press(e: PointerEvent) {
+  if (gesture.start(e)) canvas.value!.setPointerCapture(e.pointerId);
+}
+function drag(e: PointerEvent) {
+  const motion = gesture.move(e);
+  if (motion?.kind === 'drag') pan(motion.dx, motion.dy);
+  if (motion?.kind === 'pinch') {
+    const { from, to, factor } = motion.zoom,
+      rect = canvas.value!.getBoundingClientRect();
+    zoom(factor, {
+      factor,
+      from: { x: from.x - rect.x, y: from.y - rect.y },
+      to: { x: to.x - rect.x, y: to.y - rect.y },
+    });
+  }
+}
+function release(e: PointerEvent) {
+  if (gesture.end(e, e.type !== 'pointerup') !== 'tap') return;
+  const dist = (hit: Hit) => Math.hypot(e.offsetX - hit.x, e.offsetY - hit.y);
+  const nearest = hits.slice().sort((a, b) => dist(a) - dist(b))[0];
+  if (nearest && dist(nearest) < 20) {
+    select(nearest.place);
+    return;
+  }
+  selected.value = undefined;
+  const el = canvas.value!;
+  move(
+    canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight),
+    Math.max(8000, view.value.spanM / 2),
+  );
+}
+function key(e: KeyboardEvent) {
+  const dx = Number(e.key === 'ArrowLeft') - Number(e.key === 'ArrowRight');
+  const dy = Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown');
+  if (dx || dy) {
+    e.preventDefault();
+    pan(dx * 70, dy * 70);
+  }
+  if (e.key === '+' || e.key === '=') zoom(0.5);
+  if (e.key === '-') zoom(2);
+  if (e.key === 'Home') fit();
+}
+interface Report {
+  wind: { speedMs: number; fromRad: number | null };
+  seaState: string;
+  source: string;
+  stale: boolean;
+  attribution: { text: string; licence: string; licenceUrl: string } | null;
+}
+const report = shallowRef<Report>();
+const online =
+  import.meta.env.MODE === 'online' ||
+  (import.meta.env.MODE !== 'demo' && new URLSearchParams(location.search).get('mp') === '1');
+const status = ref('');
+watch(
+  point,
+  (pos, _, clean) => {
+    if (!online) return;
+    report.value = undefined;
+    status.value = 'Reading local weather…';
+    const controller = new AbortController();
+    let timer = 0;
+    async function load() {
+      try {
+        const query = new URLSearchParams({
+          scene: 'sea:mediterranean',
+          x: String(Math.round(pos.x)),
+          z: String(Math.round(pos.z)),
+        });
+        const res = await fetch('/api/v1/weather/region?' + query.toString(), {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        if (!res.ok) throw new Error();
+        const body = (await res.json()) as { weather: Report };
+        if (controller.signal.aborted) return;
+        report.value = body.weather;
+        status.value = '';
+      } catch {
+        if (controller.signal.aborted) return;
+        status.value = 'Weather unavailable';
+        report.value = undefined;
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(() => void load(), 300000);
+    }
+    timer = window.setTimeout(() => void load(), 400);
+    clean(() => {
+      controller.abort();
+      clearTimeout(timer);
+    });
+  },
+  { immediate: true },
+);
+watch([view, selected, showSites, visiting], paint);
+onMounted(() => {
+  observer.observe(canvas.value!);
+  fit();
+});
+onBeforeUnmount(() => {
+  observer.disconnect();
+  cancelAnimationFrame(frame);
+});
+</script>
+<template>
+  <section class="atlas" aria-label="Mediterranean atlas">
+    <header>
+      <button type="button" @click="visiting ? (visiting = false) : $emit('back')">
+        ‹ {{ visiting ? 'Map' : 'Local chart' }}
+      </button>
+      <h2>{{ visiting ? town?.name : 'Mediterranean Sea' }}</h2>
+      <button type="button" @click="$emit('close')">Close</button>
+    </header>
+    <div v-show="!visiting" class="chart">
+      <canvas
+        ref="canvas"
+        tabindex="0"
+        aria-label="North up. Arrow keys pan, plus and minus zoom. Choose towns from the directory."
+        @keydown="key"
+        @wheel.prevent="wheel"
+        @pointerdown="press"
+        @pointermove="drag"
+        @pointerup="release"
+        @pointercancel="release"
+        @lostpointercapture="release"
+      ></canvas>
+      <aside>
+        <button aria-label="Zoom world in" @click="zoom(0.5)">+</button
+        ><button aria-label="Zoom world out" @click="zoom(2)">−</button><button @click="fit">Fit</button>
+      </aside>
+      <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
+    </div>
+    <div v-show="!visiting" class="directory">
+      <div class="details" aria-live="polite">
+        <strong>{{ town ? town.name + ' · ' + town.country : selected ? 'Unsurveyed shore' : 'Chart centre' }}</strong>
+        <span>{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }}</span>
+        <span v-if="town && landmarks[town.id]">{{ landmarks[town.id]?.name }}</span>
+        <span v-if="report"
+          >{{ report.source === 'fallback' ? 'Fallback' : report.stale ? 'Stale forecast' : 'Forecast' }} ·
+          {{ report.seaState }} · {{ msToKnots(report.wind.speedMs).toFixed(1) }} kn
+          <template v-if="report.wind.fromRad !== null"
+            >from {{ Math.round((report.wind.fromRad * 180) / Math.PI) % 360 }}°</template
+          ></span
+        >
+        <span v-else-if="status">{{ status }}</span>
+        <small v-if="report?.attribution"
+          >{{ report.attribution.text }} · interpolated ·
+          <a :href="report.attribution.licenceUrl" target="_blank" rel="noopener">{{
+            report.attribution.licence
+          }}</a></small
+        >
+        <button v-if="town" @click="visiting = true">Explore in 3D</button>
+        <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">Inspect landing</button>
+        <small v-if="selected && !town">Potential settlement site · no claim or berth</small>
+      </div>
+      <label
+        >Find a town · {{ filtered.length }} of {{ towns.length }}
+        <input
+          v-model="search"
+          type="search"
+          aria-label="Find a town"
+          placeholder="Town or historic name"
+          @keydown.enter="filtered[0] && select(filtered[0])"
+        />
+      </label>
+      <div class="choices">
+        <label><input v-model="monuments" type="checkbox" /> Landmarks</label>
+        <label><input v-model="showSites" type="checkbox" /> Shore sites</label>
+      </div>
+      <small v-if="showSites">{{ sites.length }} possible sites · zoom in for diamonds</small>
+      <nav aria-label="Town directory">
+        <button v-for="t in filtered" :key="t.id" type="button" :aria-pressed="t === town" @click="select(t)">
+          {{ t.name }} · {{ t.country }} <small v-if="landmarks[t.id]">{{ landmarks[t.id]?.name }}</small>
+        </button>
+        <span v-if="!filtered.length">No matching towns</span>
+      </nav>
+    </div>
+    <TownVisit v-if="visiting && town" :town="town" :weather="report" />
+    <footer>
+      <span v-if="visiting && report?.attribution"
+        >{{ report.attribution.text }} · interpolated ·
+        <a :href="report.attribution.licenceUrl" target="_blank" rel="noopener">{{
+          report.attribution.licence
+        }}</a></span
+      >
+      <span v-else>World preview · Your ship stays on its local voyage.</span>
+      <span
+        >Natural Earth · <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> adapted under
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span
+      >
+    </footer>
+  </section>
+</template>
+<style scoped>
+.atlas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19em;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.65em;
+  min-height: 0;
+}
+header,
+footer,
+.choices,
+aside {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35em;
+}
+header,
+footer {
+  grid-column: 1/-1;
+}
+h2 {
+  font:
+    600 clamp(1em, 2.4vw, 1.55em) Georgia,
+    serif;
+  color: #ffda98;
+  margin: 0;
+  text-align: center;
+}
+.chart {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #bc9e67;
+}
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+canvas:active {
+  cursor: grabbing;
+}
+canvas:focus-visible {
+  outline: 3px solid #f4c783;
+  outline-offset: -4px;
+}
+aside,
+.scale {
+  position: absolute;
+  bottom: 0.6em;
+}
+aside {
+  right: 0.6em;
+}
+.scale {
+  left: 0.65em;
+  background: #f5e6bf;
+  color: #2b2924;
+  text-align: center;
+  border: solid #2b2924;
+  border-width: 0 2px 2px;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 0.86em;
+}
+.directory,
+.details,
+nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  min-height: 0;
+}
+.directory {
+  overflow: auto;
+}
+.details {
+  background: #10212b;
+  border: 1px solid #867249;
+  padding: 0.6em;
+  min-height: fit-content;
+}
+strong {
+  font:
+    600 1.16em Georgia,
+    serif;
+  color: #ffda98;
+}
+nav {
+  overflow: auto;
+  min-height: 6em;
+}
+nav button {
+  text-align: left;
+  display: grid;
+  gap: 0.25em;
+}
+button {
+  min-height: 2.55em;
+  flex-shrink: 0;
+  background: #233843;
+  color: #ffe4ae;
+  border: 1px solid #ac925e;
+  border-radius: 0.28em;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover,
+button[aria-pressed='true'] {
+  background: #ffda98;
+  color: #112630;
+}
+input[type='search'] {
+  box-sizing: border-box;
+  font: inherit;
+  display: block;
+  width: 100%;
+  padding: 0.55em;
+  margin-top: 0.3em;
+}
+a {
+  color: #ffda98;
+}
+footer,
+small {
+  font-size: 0.82em;
+}
+@media (max-width: 740px) and (orientation: portrait) {
+  .atlas {
+    grid-template-columns: 100%;
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 0.92fr) auto;
+    gap: 0.4em;
+  }
+  .directory {
+    display: block;
+  }
+  .details {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    font-size: 0.88em;
+    margin-bottom: 0.45em;
+  }
+  nav {
+    max-height: 12em;
+  }
+  footer {
+    display: block;
+    font-size: 0.72em;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .atlas {
+    grid-template-columns: minmax(0, 1fr) 15em;
+    gap: 0.3em;
+  }
+  .directory {
+    display: block;
+  }
+  .details {
+    font-size: 0.88em;
+  }
+  footer {
+    font-size: 0.72em;
+  }
+}
+</style>

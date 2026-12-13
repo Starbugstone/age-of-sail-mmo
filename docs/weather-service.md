@@ -10,7 +10,7 @@ The server keeps one weather snapshot per Mediterranean region and calculates su
 | Providers | `WeatherProvider`, `MetNorwayProvider` (production), `FixtureProvider`, `OpenMeteoProvider`, chosen by `WeatherProviders` |
 | Provider forecast cache | `ForecastCache`, `DbalForecastCache`, table `weather_forecast_cache` |
 | Player-facing credit | `WeatherAttribution`, served as `attribution` |
-| Hourly refresh | `WeatherRefresher`, run by `app:cron:run` and `app:weather:refresh` |
+| Half-hour publication | `WeatherRefresher`, run by `app:cron:run` and `app:weather:refresh` |
 | Storage | `WeatherStore` (DBAL), tables `weather_refresh` and `weather_snapshot` |
 | Read side | `RegionalWeather::snapshotAt()`, `RegionalWeather::regionForScene()`, `GET /api/v1/weather/region` |
 
@@ -43,10 +43,10 @@ The fallback preset is a north-westerly (the *maestrale*) from 315° at 12 kn (6
 
 ## Region lookup
 
-`weather-regions.json` lists 99 sea cells and 16 harbour points (115 provider locations).
+The [Mediterranean chart](mediterranean.md) uses 743 points. `weather-regions.json` supplies 99 sea cells and 16 original harbour points. The manifest registers the geographic scene. Its sibling `weather.json` adds 354 town stations and 274 points on a one-degree sea grid and a coarser inland grid, skipping points close to existing stations.
 
 - **Cells** are 2° × 2°. The id names the south-west corner: `med-38n-18e` covers 38–40° N, 18–20° E. Only cells with sea are listed. Each cell's `lat`/`lon` is a point at sea inside the cell; the loader refuses a point outside its cell.
-- **Ports** (`port-piraeus`, `port-gibraltar`...) are real harbours that a future chart can map its ports onto.
+- **Ports** have one forecast point per town. The 16 existing ids are preserved. Tunis now has its own point inland of the separate La Goulette harbour.
 - Every region has an IANA `timeZone` for local clock display. Open-sea cells use the nearest coast's zone.
 
 `RegionalWeather::regionForScene($sceneId, $x, $z)` reads `scenes`:
@@ -54,9 +54,13 @@ The fallback preset is a north-westerly (the *maestrale*) from 315° at 12 kn (6
 | Scene kind | Lookup |
 | --- | --- |
 | `fixed` | One region for the whole scene. The lab chart `sea:lab-region` and its ports `port:velastra` and `port:torre-grigia` map to `med-38n-18e`, the open Ionian Sea between Calabria and the Ionian Islands (38.6° N, 19.3° E). |
-| `geo` (for a future Mediterranean chart) | `{"kind": "geo", "originLat", "originLon"}`. World metres (+x east, +z north) become `lat = originLat + z / 111320` and `lon = originLon + x / (111320 · cos originLat)`. The cell id is `floor(lat / 2) · 2`, `floor(lon / 2) · 2`. If that cell is not listed (land), the nearest listed cell by equirectangular distance to its point is used. |
+| `geo` (`sea:mediterranean`) | The manifest supplies the origin and symmetric bounds. Convert world metres to latitude and longitude using the [chart projection](mediterranean.md#shared-chart-contract). The older cell lookup remains available to callers needing a coarse region id. |
 
-An unknown scene is refused (`InvalidArgumentException`; the API answers 404).
+The API and movement planner use `RegionalWeather::atPosition()`. Fixed scenes use one snapshot. Geographic positions use up to six stations with inverse-distance weights tapering to zero at the seventh station's distance. An exact station match has full weight. One indexed query reads at most two revisions for each neighbour. Interpolate wind as east and north components to handle north crossings and opposed winds. Ease between successive publications over five minutes, derive sea state from the result and interpolate available gust, cloud and precipitation values. The nearest point supplies the station id and time zone. Solar times use the actual location. An unknown scene returns 404 and a position outside the chart returns 400.
+
+### Admin map
+
+`/admin/weather`, its coastline and its station feed require `ROLE_ADMIN`. Search by name or id, filter by town or freshness, select a point, or zoom for wind arrows. The page shows published station values before spatial blending. The view refreshes every five minutes while visible. Reloading reads the database and never triggers a provider request.
 
 ## Data model
 
@@ -90,14 +94,14 @@ Migration `Version20261213170000`, additive. Entities in `src/Weather/Entity/` e
 | Column | Meaning |
 | --- | --- |
 | `coord_key` | The point as sent, latitude and longitude truncated to 4 decimals: `38.6,19.3` |
-| `body` | The decoded response (MEDIUMTEXT; a compact forecast is about 30 to 60 kB, so 115 rows hold a few MB) |
+| `body` | The decoded response (MEDIUMTEXT; a compact forecast is about 30 to 60 kB, so 743 rows would hold roughly 22–45 MB) |
 | `expires_at_ms` | The `Expires` header, or null |
 | `last_modified` | The `Last-Modified` header exactly as received, sent back as `If-Modified-Since` |
 | `fetched_at_ms` | The last 200 or 304 for this point |
 
 Only the refresh writes it, under the refresh lock, with one upsert per answer. Rolling back drops the table; the next refresh then asks again for every region it reaches. Published history is untouched.
 
-**Retention.** The cron deletes refreshes that started more than 7 days ago (`app.weather.retention_days`), in batches of 5,000 snapshot rows, and always keeps the newest revision. At 115 regions per hour this holds about 19,000 snapshot rows. Rows are never updated, so history is immutable.
+**Retention.** The cron deletes refreshes that started more than 7 days ago (`app.weather.retention_days`), in batches of 5,000 snapshot rows, and always keeps the newest revision. At 743 stations per half hour this holds about 250,000 snapshot rows. Rows are never updated, so history is immutable.
 
 **Rollback.** `down()` drops both tables; regions then read the fallback preset until the next refresh publishes revision 1 again. Movement plans store their own wind, so dropping history does not change accepted travel. An older release ignores the tables.
 
@@ -107,21 +111,21 @@ Only the refresh writes it, under the refresh lock, with one upsert per answer. 
 
 1. `WEATHER_PROVIDER=none` returns at once: nothing is written.
 2. A non-blocking lock (`app-weather-refresh`, flock, 120 s TTL) skips the run if another refresh is active. The cron's own lock already prevents overlapping cron runs.
-3. If the last refresh started less than 55 minutes ago (`app.weather.refresh_skip_younger_than_ms`), it stops. Failed refreshes count, so a broken provider is retried once an hour, not every 5 minutes. `--force` skips this check.
-4. Regions are handed to the provider in batches of 50 (`app.weather.batch_size`). Each request has a 5 s idle timeout and a 12 s total limit. After 40 s (`app.weather.refresh_budget_ms`) no new batch and no new request starts; regions not reached keep their last snapshot. A failed batch is logged and the next batch still runs, unless the provider asks the refresh to stop (MET Norway throttling or refusing us, see [provider](#provider)). Open-Meteo sends one request per batch (3 an hour). MET Norway reads most regions from its [forecast cache](#forecast-cache) and asks only for the points whose cache has run out.
+3. MET Norway checks one of six groups each tick. A hash of each id distributes neighbouring points across groups. Shuffle the group each time and delay each due request randomly by 25–175 ms. Waves have up to four requests, starting at least 500 ms apart. Respect both cache deadlines. A missed cron slot waits for its next turn.
+4. The first tick in each UTC half hour publishes all 743 stations from the cache in batches of 50. Other ticks finish after checking the assigned group. `--force` bypasses the publication gate only. Each HTTP request has a 5 s idle timeout and 12 s duration limit. No new request starts after the 40 s refresh budget. A cold start needs six healthy ticks to populate every cache entry, then a publication for the readings to appear. During warm-up, missing readings use the normal fallback.
 5. Each observation is checked: observed no earlier than 3 h before the start and no later than 30 min after the fetch, not older than the region's last published observation, and valid under [the wind rules](#units-and-conversions). One bad region does not affect the others.
-6. One transaction writes the refresh row and all 115 snapshot rows. The newest `weather_refresh` row is locked (`SELECT ... FOR UPDATE`) to number the revision, and the primary key refuses a second publisher. Readers see every region of a revision or none.
+6. One transaction writes the refresh row and all 743 snapshot rows. The newest `weather_refresh` row is locked (`SELECT ... FOR UPDATE`) to number the revision, and the primary key refuses a second publisher. Readers see every region of a revision or none.
 
 **Effective time.** A revision takes effect at its publish time (the end of the fetch), and always at least 1 ms after the previous revision. The observation time is stored separately (`observed_at_ms`). This differs from "effective time = observation time" on purpose: observation times sit up to an hour either side of the fetch, and backdating would change what `snapshotAt()` answers for an instant that already passed. With this rule, the answer for any past instant never changes, so completed travel is never rewritten.
 
-Worst case per hour: about 52 s of wall time and 116 inserted rows. Open-Meteo: 3 HTTP requests. MET Norway: at most 115 requests (only when every cached point has run out, as on the first run), at most 4 in flight and at most 8 started per second; in steady state about 20 to 30 per hour (115 points refetched every 3 to 6 hours) plus 115 cache upserts at most. No request depends on a player action.
+At the current station count, up to 124 points are checked per tick and 744 rows are inserted per publication. A check of a valid cache entry makes no upstream request. Hosting capacity and live-provider latency still need measurement.
 
 ## Failure, stale data and fallback
 
 | Case | Result |
 | --- | --- |
 | Provider times out, answers an HTTP error, or returns a malformed body | The batch's regions repeat their last good row with `stale = 1`, same values and observation time. `error` records the reason. Retried next hour. MET Norway handles this per point: only the failed point repeats its last row, and its cache is not overwritten. |
-| MET Norway answers 429 (throttled) | No new request starts in this refresh; answers already in flight are still used. Regions not fetched repeat their last row, stale. The skip window makes the next try an hour later. |
+| MET Norway answers 429 (throttled) | No new request starts in this refresh; answers already in flight are still used. Regions not fetched repeat their last row, stale. The publication interval makes the next try an hour later. |
 | MET Norway answers 403 | Same as 429, and an error is logged: the User-Agent is missing or rejected, or a coordinate has too many decimals. A configuration problem, not an outage. |
 | `WEATHER_MET_NO_USER_AGENT` is set to an empty string | The provider refuses before sending anything ("set WEATHER_MET_NO_USER_AGENT to 'Maestrale/<version> <contact URL or email>'"). Every region repeats its last row or the fallback. |
 | One location is invalid (missing speed, nonzero wind without bearing, negative or nonfinite value, bad bearing, too old, in the future) | That region repeats its last good row, stale. The others publish normally. |
@@ -152,7 +156,7 @@ Environment variables (defaults in `config/packages/weather.yaml`):
 | `WEATHER_OPEN_METEO_URL` | `https://api.open-meteo.com/v1/forecast` | Alternative provider. The free endpoint is for **non-commercial use only**. A paid plan uses `https://customer-api.open-meteo.com/v1/forecast`. |
 | `WEATHER_OPEN_METEO_API_KEY` | empty | Paid plans only. Put it in `.env.local` or the secrets vault, never in git. |
 
-Tuning parameters (`app.weather.*`) set the batch size, timeouts, refresh budget, skip window, observation window, last-good age, stale grace and retention, and for MET Norway the concurrency, wave interval, minimum refetch interval and spread. All numbers are tuning defaults.
+Tuning parameters (`app.weather.*`) set the batch size, timeouts, refresh budget, publication interval, observation window, last-good age, stale grace and retention, and for MET Norway the concurrency, wave interval, minimum refetch interval and spread. All numbers are tuning defaults.
 
 **Production needs nothing else.** `APP_ENV=prod` selects `met-norway` with the committed User-Agent. The only requirement is that `app:cron:run` keeps running every 5 minutes. To turn live weather off in production, set `WEATHER_PROVIDER=none`.
 
@@ -187,32 +191,32 @@ These are the points checked on api.met.no that day. Check them again before cha
 
 | Rule | How the provider meets it |
 | --- | --- |
-| HTTPS GET `/weatherapi/locationforecast/2.0/compact?lat=..&lon=..&altitude=0`. Coordinates with 5 or more decimals get 403. | `MetNorwayProvider::coordinate()` truncates toward zero to 4 decimals and drops trailing zeros (`38.6`, `-5.3567`). `altitude=0`: every point is at sea. |
+| HTTPS GET `/weatherapi/locationforecast/2.0/compact?lat=..&lon=..&altitude=0`. Coordinates with 5 or more decimals get 403. | `MetNorwayProvider::coordinate()` truncates toward zero to 4 decimals and drops trailing zeros (`38.6`, `-5.3567`). `altitude=0`: sea-level reference throughout the chart. |
 | An identifying `User-Agent` (app name/version plus a contact URL or email) is required; missing or generic agents get 403. | `WEATHER_MET_NO_USER_AGENT`, default `Maestrale/0.1 https://maestrale.starbugstone.com/`. Empty means no request at all. |
 | Never repeat a request for the same coordinates before its `Expires`. | A cached point is asked again only after `Expires`. |
 | Revalidate with `If-Modified-Since` set to the exact previous `Last-Modified`; 304 means reuse the cached body. | The stored header string is sent back unchanged; a 304 reuses the body and renews `Expires` and the fetch time. Without a stored `Last-Modified` no `If-Modified-Since` is sent. |
 | Support gzip and redirects. | Symfony HttpClient negotiates and decodes gzip; up to 3 redirects are followed. |
 | Total traffic well under 20 requests/s; spread requests rather than bursting. | Waves of at most 4 requests in flight, started at least 500 ms apart: at most 8 requests/s, and only while the refresh runs. |
-| Outside the Nordics data updates about 4 times a day, so identical requests should not repeat more often than every 3 hours. | A point is also not asked again before 3 h (`min_refetch_ms`) plus a fixed per-point share of another 3 h (`refetch_spread_ms`, from a CRC of the key). Each point is refetched every 3 to 6 hours, so the 115 requests spread over the hourly refreshes instead of returning in one burst. |
+| Outside the Nordics data updates about 4 times a day, so identical requests should not repeat more often than every 3 hours. | A point is also not asked again before 3 h (`min_refetch_ms`) plus a fixed per-point share of another 3 h (`refetch_spread_ms`, from a CRC of the key). Each point is refetched every 3 to 6 hours, subject to expiry and the next assigned slot. |
 | Credit "Data from MET Norway" (The Norwegian Meteorological Institute) with a link to the licence, and indicate changes. Do not present the service as made by Yr, NRK or MET. | `WeatherAttribution` and the API's `attribution` field; [provenance entry](provenance/weather.md). |
 
 Fields read, from `properties.timeseries[]` (sorted by UTC `time`): `data.instant.details.wind_speed` (m/s at 10 m, 10-minute mean), `wind_from_direction` (degrees the wind blows **from**, 0 = north, 90 = east), `cloud_area_fraction` (%), `wind_speed_of_gust` (m/s, often absent globally, then null), and `precipitation_amount` (mm) from `next_1_hours`, else `next_6_hours`. The speed unit comes from `properties.meta.units.wind_speed`. A 200 whose body has no timeseries, or whose `geometry` is more than 0.01° from the requested point, is refused and not cached. A 203 (deprecated or beta product) is used and logged.
 
 ### Forecast cache
 
-One request returns a forecast for about ten days, so the provider stores each answer in `weather_forecast_cache` and every hourly refresh reads the step for "now" from it. Per point and refresh:
+One request returns a forecast for about ten days, so the provider stores each answer in `weather_forecast_cache` and every half-hour publication reads the step for "now" from it. Per point and refresh:
 
 1. A point whose cache has not run out (before `Expires` and before its 3 to 6 h interval) costs no request.
-2. Otherwise the point is requested, conditionally when a `Last-Modified` is stored. A 200 replaces the row; a 304 keeps the body and renews `Expires` and `fetched_at_ms`. Any other answer leaves the row as it was, and the region repeats its last published row, stale.
+2. Otherwise the point is requested, conditionally when a `Last-Modified` is stored. A 200 replaces the row; a 304 keeps the body and renews `Expires` and `fetched_at_ms`. Any other answer leaves the cache unchanged. After one scheduling round past renewal, publication uses stale or fallback data.
 3. The observation is the **latest timeseries step whose time is at or before now + 30 min** (`app.weather.max_observation_lead_ms`). `observedAt` is that step's time.
 
-The store is a database table, not the Symfony filesystem cache. The table survives deploys and `cache:clear`, so a deploy never makes the game repeat a request before its `Expires`. It is visible to SQL and to the existing DBAL code, and the functional tests can check it across kernel boots (the test environment's `cache.app` is an in-memory array). Shared hosting already provides MariaDB; the extra cost is one additive migration and about 4 MB.
+The store is a database table, not the Symfony filesystem cache. The table survives deploys and `cache:clear`, so a deploy never makes the game repeat a request before its `Expires`. It is visible to SQL and to the existing DBAL code, and the functional tests can check it across kernel boots (the test environment's `cache.app` is an in-memory array). Shared hosting already provides MariaDB; the extra cost is one additive migration and the cache size estimated above.
 
 **Lead and age limits.** MET Norway's global forecast has 1-hour steps over the short range and 6-hour steps further out. With hourly steps, "latest step at or before now + 30 min" is the step nearest to now, so the lead went from 15 to 30 minutes; at 15 minutes a refresh at 12:40 would have picked the 12:00 step over 13:00. Open-Meteo's 15-minute `current` values are never more than a few minutes ahead, so the wider lead changes nothing for it. The 3-hour age limit stays: the cached forecast is never older than about 6 hours, and its hourly steps always include one within the last hour. A step older than 3 hours means the body lacks hourly steps for now, and the region repeats its last row rather than publishing it.
 
 ### Attribution
 
-Any view that shows provider weather must show the `attribution` text with a link to the licence and note that wind and sea state are derived. The admin and player interfaces do not show it yet ([open decisions](#open-maintainer-decisions)). Credits and licence: [provenance/weather.md](provenance/weather.md).
+Any view that shows provider weather must show the `attribution` text with a link to the licence and note that wind and sea state are derived. The atlas and admin map show the credit. Credits and licence: [provenance/weather.md](provenance/weather.md).
 
 ### Other providers considered
 
@@ -224,10 +228,10 @@ Any view that shows provider weather must show the `attribution` text with a lin
 
 ## Consuming it
 
-The [movement planner](movement-sync.md#planner-server) takes its wind from `App\Movement\MovementWind`. With `MOVEMENT_WIND=forecast` (the default) it plays `shared/data/ocean/lab-weather.json` through `WindClock`. With `MOVEMENT_WIND=regional` it follows steps 1 to 4 below: the region of the ship's pose at `t0`, the snapshot in effect then, wind rounded to 0.1° and 0.01 kn, `rev` = the snapshot revision. Steps 5 and 6 are still open: plans do not carry `regionId` yet, and join and sync do not include the full snapshot. The original plan:
+The [movement planner](movement-sync.md#planner-server) takes its wind from `App\Movement\MovementWind`. Geographic charts marked `weather: regional` always sample the local field. For the lab, `MOVEMENT_WIND=forecast` (the default) plays `shared/data/ocean/lab-weather.json` through `WindClock`. With `MOVEMENT_WIND=regional` it follows steps 1 to 4 below: the region of the ship's pose at `t0`, the snapshot in effect then, wind rounded to 0.1° and 0.01 kn, `rev` = the snapshot revision. Steps 5 and 6 are still open: plans do not carry `regionId` yet, and join and sync do not include the full snapshot. The original plan:
 
 1. Inject `App\Weather\RegionalWeather` where `WindClock` is used.
-2. For a plan starting at `t0` in scene `$sceneId` at pose `(x, z)`: `$regionId = $weather->regionForScene($sceneId, $x, $z)` and `$snap = $weather->snapshotAt($regionId, $t0)`.
+2. For a plan starting at `t0` in scene `$sceneId` at pose `(x, z)`: `$snap = $weather->atPosition($sceneId, $x, $z, $t0)`.
 3. Map `$snap` to the planner's wind: `fromRad = $snap->fromRad ?? 0.0`, `speedMs = $snap->speedMs`, `sea = $snap->seaState->value`, `rev = $snap->revision`. Store `regionId` and `rev` in the plan's `wind` field so every browser renders from the same revision.
 4. Do not clip plans at `nextRefreshDueMs`. Revisions appear at publish time, which is not known in advance. A plan issued before a publish keeps its revision until it ends (at most `segmentMaxMs`, 30 s), and the next plan or renewal reads the new revision. Completed travel is never re-evaluated.
 5. Include `$snap->toArray()` with server UTC in join and sync responses on entry, region change and reconnect, as [architecture.md](architecture.md#mediterranean-weather-and-daylight) asks. A region change is a change of `regionForScene()` between two plans.
@@ -239,7 +243,6 @@ The TypeScript side still needs its share of the roadmap fixtures (240° at 18 k
 
 | Decision | Current safe default |
 | --- | --- |
-| Where and how players see the provider attribution | The API serves `attribution`; no screen shows it yet. MET Norway's licence asks for the credit wherever the weather is shown. |
 | Gameplay wind cap (25 m/s) and sea state thresholds | Tuning defaults in `weather-regions.json` |
 | Fallback preset (315°, 12 kn) | As stated |
 | Whether the lab chart stays the Ionian cell, and how the future Mediterranean chart maps to latitude and longitude (`geo` scene origin) | Lab is `fixed` to `med-38n-18e` |
@@ -252,5 +255,5 @@ The TypeScript side still needs its share of the roadmap fixtures (240° at 18 k
 | --- | --- |
 | Wind rules, Beaufort, sea state, solar parity, catalogue, Open-Meteo and MET Norway adapters (`MockHttpClient`, no network; MET fixture `tests/Unit/Weather/fixtures/met-norway-compact.json`) | `vendor/bin/phpunit tests/Unit/Weather` |
 | Refresh publish and atomicity, stale and fallback, `snapshotAt()` by time, daylight, cron skip and retention, API | `vendor/bin/phpunit --filter Weather` |
-| MET Norway through the refresh: one request per region, hourly reads from the cache table, throttling, the default User-Agent | `vendor/bin/phpunit tests/Functional/MetNorwayRefreshTest.php` |
+| MET Norway through the refresh: one request per region, half-hourly reads from the cache table, throttling, the default User-Agent | `vendor/bin/phpunit tests/Functional/MetNorwayRefreshTest.php` |
 | JavaScript solar reference and fixture freshness | `node --test tools/weather/` |

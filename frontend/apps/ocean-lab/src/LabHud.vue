@@ -676,6 +676,7 @@ const resetStats = (): void => {
       <ChartPanel
         v-if="s.chart"
         v-model="s.ui.chartOpen"
+        v-model:atlas="s.ui.atlasOpen"
         :chart="s.chart"
         :markers="markers"
         :route="route"

@@ -228,7 +228,7 @@ In cPanel → **Cron Jobs**, add one job every 5 minutes (`*/5` in the minute fi
 printf 'cd %s/current && %s bin/console app:cron:run --no-interaction >> %s/logs/app-cron.log 2>&1\n' "$project_root" "$project_php" "$project_root"
 ```
 
-Paste the printed line, with full paths. The command records the online-players chart and deletes expired presence rows, old audit events and used email tokens ([backend README](../backend/README.md#cron)). It skips a run while the previous one holds its lock. The site keeps working without it, but the online chart stays empty and the tables grow. The log file is not rotated: truncate it now and then, for example with `: > "$project_root/logs/app-cron.log"`.
+Paste the printed line, with full paths. Keep the five-minute cadence for the [weather service](weather-service.md). Each tick checks one of six station groups. Half-hourly publication covers all stations. Check **Admin → Weather** after a full cycle for missing, stale or fallback points. The command records the online-players chart and deletes expired presence rows, old audit events and used email tokens ([backend README](../backend/README.md#cron)). It skips a run while the previous one holds its lock. The site keeps working without it, but the online chart stays empty and the tables grow. The log file is not rotated: truncate it now and then, for example with `: > "$project_root/logs/app-cron.log"`.
 
 ### 10. Turn on automation
 
