@@ -20,7 +20,7 @@ failed. Passes on the fixed code.
 | 6 | Camera heave follow | Vitest `apps/ocean-lab/src/cameraRig.test.ts` (in `npm run check`): the real `CameraRig` on a Babylon `NullEngine`, 3 m swell, 9 s period: normal target range 0.3–1.5 m, reduced < 50 % of normal. Calibration: with the reduced gain equal to the normal one it failed (0.45 vs limit 0.40). Not in Playwright: at SwiftShader's 2–4 fps a real-time window samples too little swell, and the range measured the sea's phase, not the rig |
 | 7 | NPC traffic under reduced motion: a visible vessel's cyclic cloth morphs across the same steps | swing < 0.02. Regression for a bug found 2026-12-07 (traffic passed no `reducedMotion` to `updateRig`); main fixed it when `@aos/ships` began reading `ctx.reducedMotion` |
 
-Run `$S/run.sh journeys -g 'first voyage wind lines'` to check that Help re-enables the wind trails
+Run `$S/run.sh journeys -g 'wind lines'` to check that Help re-enables the wind trails
 as "Wind lines · static" when reduced motion is on and as "animated" when it is off, and that the
 dismissal survives a reload. `$S/webgl-probe.sh windAssist` (`packages/ocean/tests/windAssist.js`)
 reads the submitted trail draw: under reduced motion `trailStatic` is 1 with at most 4 instances,

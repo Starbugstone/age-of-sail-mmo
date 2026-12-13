@@ -104,7 +104,7 @@ await go(474); out.push(row("tuna start +7")); return out;'
 | storm +0 | `leavesAtUtcSec` 39614, `endUtcSec` 39634: a 20 s departure |
 | +10 (39624) | still listed |
 | +21 (39635), breeze +1 | gone, and not back after the breeze returns |
-| 40110 | nothing. Without the storm (`$Q&t=40110`), the same spot lists bluefin tuna `cell/20/66` starting at 40103: the storm cancelled that pending start |
+| 40110 | nothing. Since the honest fishing cues (effd1a3, `fishingCues.ts`) drop tuna outside a ground circle, `$Q&t=40110` lists nothing without the storm either (re-measured 2026-12-13, also with `fishing=fixture`), so a cancelled pending start cannot be seen live here; the unit `replays exclusion, fade, pending starts and recovery…` covers it |
 
 Late join and reload after the change cannot be shown live. The lab keeps weather history only in
 the open tab, so a reload starts from the URL's `sea`. Unit `replays exclusion, fade, pending

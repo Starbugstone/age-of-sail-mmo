@@ -31,3 +31,13 @@ VIEWPORT=640x360 $S/lab-eval.sh 'paused=1&quality=medium&sea=calm&hour=12&hud=0&
 ```
 
 All 455 frames must draw the water once, using one water program and zero new water program links.
+
+## Weather cycle
+
+**Run:** `$S/run.sh journeys journeys-weather` (2 tests) and `$S/unit.sh weatherCycle`.
+Without `sea`, `windFrom` or `windKn` in the URL, `apps/ocean-lab/src/weatherCycle.ts` plays
+`shared/data/ocean/lab-weather.json` (period 1080 s) on simulation time; legs blend over their own
+lengths, not the 14 s `transitionSec`. The `diag-weather-cycle` checkbox is on by default, survives a
+`diag-hour` change, and a wind control or `setEnvironment({sea})` unchecks it. There is no control
+hook to re-enable it. The server's movement wind (docs/movement-sync.md) plays the same file keyed
+to UTC.
