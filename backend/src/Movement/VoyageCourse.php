@@ -15,7 +15,8 @@ final class VoyageCourse
 {
     /** @param non-empty-list<Waypoint> $waypoints */
     public function __construct(
-        public readonly int $userId,
+        /** The movement actor id: plans built from the course carry it. */
+        public readonly int $actorId,
         public readonly string $sceneId,
         public readonly int $rev,
         public readonly int $t0,
@@ -33,7 +34,7 @@ final class VoyageCourse
      */
     public function key(): string
     {
-        return hash('xxh128', json_encode([$this->userId, $this->sceneId, $this->rev, $this->t0, $this->start->toArray(), $this->waypoints, $this->sails, $this->hullId, $this->loadPermille], \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
+        return hash('xxh128', json_encode([$this->actorId, $this->sceneId, $this->rev, $this->t0, $this->start->toArray(), $this->waypoints, $this->sails, $this->hullId, $this->loadPermille], \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
     }
 
     /** Route length from the start pose through every waypoint, world metres. */

@@ -87,7 +87,7 @@ final class MovementTest extends WebCase
         $roster = self::arr($sync['roster']);
         self::assertCount(1, $roster);
         $entry = self::arr($roster[0]);
-        self::assertSame(['actorId', 'kind', 'name', 'hullId', 'plan'], array_keys($entry));
+        self::assertSame(['actorId', 'kind', 'name', 'hullId', 'plan'], array_keys($entry), 'A captain with a live lease is not away: no away key.');
         self::assertSame($this->actorId($a), $entry['actorId']);
         self::assertSame('captain', $entry['kind']);
         self::assertSame('Anne Bonny', $entry['name']);
@@ -312,7 +312,7 @@ final class MovementTest extends WebCase
         self::assertSame(self::int($a['epoch']) + 1, $again['epoch']);
     }
 
-    public function testRosterKeepsNearbyLiveCaptainsOnly(): void
+    public function testRosterKeepsNearbyCaptainsAndShipsLeftAtSea(): void
     {
         $me = $this->user('Zheng Yi Sao');
         $near = $this->user('Rachel Wall');
@@ -326,9 +326,14 @@ final class MovementTest extends WebCase
         $sync = $this->sync($me, $epoch);
         self::assertSame([$this->actorId($near)], array_map(static fn (mixed $e): mixed => self::arr($e)['actorId'], self::arr($sync['roster'])));
 
+        // A registered captain's ship stays on the sea after leaving, marked away.
         $this->leave($near);
         $this->clock->sleep(1);
-        self::assertSame([], $this->sync($me, $epoch)['roster']);
+        $roster = self::arr($this->sync($me, $epoch)['roster']);
+        self::assertCount(1, $roster);
+        self::assertSame($this->actorId($near), self::arr($roster[0])['actorId'], 'Away ships keep their movement actor id.');
+        self::assertSame('captain', self::arr($roster[0])['kind']);
+        self::assertTrue(self::arr($roster[0])['away']);
     }
 
     public function testLeaveStopsTheShipAndTakesItOffline(): void
@@ -347,7 +352,11 @@ final class MovementTest extends WebCase
         self::assertResponseIsSuccessful();
         self::assertSame(['serverTimeMs' => self::T0 + 5000], $this->json());
 
-        self::assertSame([], $this->sync($b, $epochB)['roster']);
+        $roster = self::arr($this->sync($b, $epochB)['roster']);
+        self::assertCount(1, $roster, 'The ship stays where it stopped, visible to others.');
+        $entry = self::arr($roster[0]);
+        self::assertTrue($entry['away']);
+        self::assertSame([], self::arr($entry['plan'])['legs'], 'Held at rest.');
         $this->sync($a, $epochA);
         self::assertSame('lease_expired', $this->errorCode());
 

@@ -165,7 +165,7 @@ final class VoyageEvaluator
             $wind = $this->wind->at($course->sceneId, $at->pose->x, $at->pose->z, $endedAt - $this->data->tuning()->voyageStepMs, $this->reads);
             $rest = new Pose($at->pose->x, $at->pose->z, $at->pose->h, 0.0);
 
-            return new Plan($course->userId, $course->sceneId, $epoch, $rev, $endedAt, $rest, [], $endedAt, self::endReason($at), $wind->toArray(), Intent::hold($rest->h)->withSeq($intentSeq));
+            return new Plan($course->actorId, $course->sceneId, $epoch, $rev, $endedAt, $rest, [], $endedAt, self::endReason($at), $wind->toArray(), Intent::hold($rest->h)->withSeq($intentSeq));
         }
         $first = $this->step($course, $at);
         $second = $this->step($course, $first->next);
@@ -175,7 +175,7 @@ final class VoyageEvaluator
         $heading = $first->headingDeg ?? round(rad2deg(Sailing::wrap($at->pose->h)), 4);
 
         return new Plan(
-            $course->userId,
+            $course->actorId,
             $course->sceneId,
             $epoch,
             $rev,

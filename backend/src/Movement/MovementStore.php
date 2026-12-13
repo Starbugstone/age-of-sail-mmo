@@ -45,26 +45,41 @@ final class MovementStore
     public function withLockedRow(Actor $actor, callable $fn, bool $create = false): mixed
     {
         // A first join takes a gap lock on the unique index; two first joins can deadlock on
-        // their inserts, or the second can hit the first one's row. InnoDB rolls the attempt
-        // back, so retrying the whole transaction is safe.
+        // their inserts, or the second can hit the first one's row.
+        return $this->transactional(function () use ($actor, $fn, $create) {
+            $row = $this->lockActor($actor);
+            if (null !== $row) {
+                return $fn($row, $row['id']);
+            }
+            if (!$create) {
+                return $fn(null, 0);
+            }
+            $this->db->executeStatement(
+                "INSERT INTO movement_actor (user_id, guest_key, guest_label, scene_id, hull_id, join_id, load_permille, epoch, revision, intent_seq, intent, plan, plan_end_ms, lease_until_ms, lease_renewed_ms, updated_at_ms)
+                 VALUES (?, ?, ?, '', '', '', 0, 0, 0, 0, '{}', '{}', 0, 0, 0, 0)",
+                [$actor->userId, $actor->guestKey, $actor->guestLabel],
+            );
+
+            return $fn(null, (int) $this->db->lastInsertId());
+        });
+    }
+
+    /**
+     * Runs $fn in a transaction, retried up to three times when InnoDB rolls it back on a
+     * deadlock or a racing first insert of the same unique key: retrying the whole transaction
+     * is then safe. Voyage commands use it to take the captain lock root before the actor row.
+     *
+     * @template T
+     *
+     * @param callable(): T $fn
+     *
+     * @return T
+     */
+    public function transactional(callable $fn): mixed
+    {
         for ($attempt = 1;; ++$attempt) {
             try {
-                return $this->db->transactional(function () use ($actor, $fn, $create) {
-                    $row = $this->lockActor($actor);
-                    if (null !== $row) {
-                        return $fn($row, $row['id']);
-                    }
-                    if (!$create) {
-                        return $fn(null, 0);
-                    }
-                    $this->db->executeStatement(
-                        "INSERT INTO movement_actor (user_id, guest_key, guest_label, scene_id, hull_id, join_id, load_permille, epoch, revision, intent_seq, intent, plan, plan_end_ms, lease_until_ms, lease_renewed_ms, updated_at_ms)
-                         VALUES (?, ?, ?, '', '', '', 0, 0, 0, 0, '{}', '{}', 0, 0, 0, 0)",
-                        [$actor->userId, $actor->guestKey, $actor->guestLabel],
-                    );
-
-                    return $fn(null, (int) $this->db->lastInsertId());
-                });
+                return $this->db->transactional(static fn (): mixed => $fn());
             } catch (DeadlockException|UniqueConstraintViolationException $e) {
                 if ($attempt >= 3) {
                     throw $e;

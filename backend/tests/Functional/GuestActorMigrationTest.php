@@ -7,13 +7,16 @@ namespace App\Tests\Functional;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * Runs the guest-actor migration down, up, down and up in console processes. The DDL and the
+ * Runs the guest-actor migration down, up, down and up in console processes. movement_voyage
+ * (Version20261213213000) keys on the surrogate id this migration adds, so it goes down first
+ * and up last, as a real rollback would. The DDL and the
  * checks run on those processes' own connections, so the test transaction of this process
  * (DAMA) never opens movement_actor and holds no metadata lock on it.
  */
 final class GuestActorMigrationTest extends KernelTestCase
 {
     private const VERSION = 'App\\Migrations\\Version20261213200000';
+    private const VOYAGES = 'App\\Migrations\\Version20261213213000';
 
     public function testMigrationGoesUpDownAndUpAgain(): void
     {
@@ -21,11 +24,13 @@ final class GuestActorMigrationTest extends KernelTestCase
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"), 'The test schema is migrated.');
 
         try {
+            $this->console('doctrine:migrations:execute', self::VOYAGES, '--down');
             $this->console('doctrine:migrations:execute', self::VERSION, '--down');
             self::assertStringNotContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"), 'down() drops the guest columns.');
             self::assertStringContainsString('user_id', $this->sql("SHOW KEYS FROM movement_actor WHERE Key_name = 'PRIMARY'"), 'down() restores user_id as the primary key.');
         } finally {
             $this->console('doctrine:migrations:execute', self::VERSION, '--up');
+            $this->console('doctrine:migrations:execute', self::VOYAGES, '--up');
         }
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"));
         $primary = $this->sql("SHOW KEYS FROM movement_actor WHERE Key_name = 'PRIMARY'");

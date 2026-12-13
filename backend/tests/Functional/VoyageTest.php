@@ -1,0 +1,685 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Entity\User;
+use App\Movement\Actor;
+use App\Movement\Intent;
+use App\Movement\Leg;
+use App\Movement\MovementData;
+use App\Movement\MovementStore;
+use App\Movement\MovementWind;
+use App\Movement\Plan;
+use App\Movement\Pose;
+use App\Movement\Trajectory;
+use App\Movement\VoyageCheckpoint;
+use App\Movement\VoyageCourse;
+use App\Movement\VoyageEvaluator;
+use App\Movement\VoyageStore;
+use App\Weather\RegionalWeather;
+use App\Weather\WeatherRefresher;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+/**
+ * Voyages that continue while the captain is offline (docs/movement-sync.md#offline-voyages).
+ * Routes start in open Ionian water, where the fallback wind (315°, 12 kn) applies: the test
+ * database has no weather publication unless a test refreshes it.
+ *
+ * @phpstan-import-type VoyageRow from VoyageStore
+ */
+final class VoyageTest extends WebCase
+{
+    use ClockSensitiveTrait;
+
+    private const T0 = 1797163200000;
+    private const MINUTE = 60_000;
+    private const HOUR = 3_600_000;
+
+    /** Open water, 30 km or more from any coast. */
+    private const IONIAN = [219300.0, -55660.0];
+
+    /** About 163.5 km south-east of IONIAN: a 2 h 59 min passage under full sail. */
+    private const THREE_HOURS = ['x' => 320509.0, 'z' => -184023.0];
+
+    private const IONIAN_WAYPOINT = ['x' => 219300.0, 'z' => -55660.0];
+
+    /** Tyrrhenian water west of Calabria; downwind of the fallback wind, routes east are fast. */
+    private const TYRRHENIAN = [30000.0, 60000.0];
+
+    private ClockInterface $clock;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->clock = static::mockTime('2026-12-13 12:00:00 UTC');
+    }
+
+    public function testAThreeHourVoyageIsWhereTheTimeAwayPutsIt(): void
+    {
+        $user = $this->user('Zheng Yi Sao');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $set = $this->setVoyage($user, $epoch, [self::THREE_HOURS]);
+        self::assertResponseIsSuccessful();
+        $voyage = self::arr($set['voyage']);
+        self::assertSame('sailing', $voyage['status']);
+        self::assertSame(1, $voyage['rev']);
+        self::assertSame(0, $voyage['currentIndex']);
+        $eta = self::int($voyage['remainingSeconds']);
+        self::assertGreaterThan(2 * 3600 + 55 * 60, $eta);
+        self::assertLessThan(3 * 3600, $eta);
+        $t0 = self::int($set['serverTimeMs']);
+        self::assertSame($t0, self::arr($set['plan'])['t0']);
+        $this->leave($user, $epoch);
+
+        // 2.5 h later: about half an hour to go, exactly where the voyage's own legs put it.
+        $this->clock->sleep(2.5 * 3600);
+        $join = $this->join($user);
+        $epoch = self::int($join['epoch']);
+        $voyage = self::arr($join['voyage']);
+        self::assertSame('sailing', $voyage['status']);
+        self::assertEqualsWithDelta(30 * 60, self::int($voyage['remainingSeconds']), 60, 'About 30 minutes still to sail.');
+        self::assertGreaterThan(0.8, $voyage['progress']);
+        self::assertEqualsWithDelta(163_500 * 2.5 / 3, (float) $voyage['distanceSailedM'], 3_000, 'Sailed while away.');
+        $plan = self::arr($join['plan']);
+        self::assertSame($t0 + (int) (2.5 * self::HOUR), $plan['t0'], 'The plan of the current 30 s step.');
+        $expected = $this->evaluator()->at($this->course($user), VoyageCheckpoint::start($this->course($user)), $t0 + (int) (2.5 * self::HOUR));
+        self::assertSame($expected->pose->toArray(), self::arr($plan['start']), 'The same pose, to the bit, as an evaluation from the start.');
+        self::assertGreaterThan(3, self::evaluate($plan, $t0 + (int) (2.5 * self::HOUR))->v);
+        $this->leave($user, $epoch);
+
+        // 3 h after setting it: arrived at the waypoint, at rest, sails furled.
+        $this->clock->sleep(0.5 * 3600);
+        $join = $this->join($user);
+        $epoch = self::int($join['epoch']);
+        $voyage = self::arr($join['voyage']);
+        self::assertSame('arrived', $voyage['status']);
+        self::assertSame(0, $voyage['remainingSeconds']);
+        self::assertEquals(1, $voyage['progress']);
+        $arrivedAt = self::int($voyage['arrivedAtMs']);
+        self::assertEqualsWithDelta($t0 + $eta * 1000, $arrivedAt, 60_000, 'The first estimate was right to the minute.');
+        self::assertLessThanOrEqual($t0 + 3 * self::HOUR, $arrivedAt);
+        $plan = self::arr($join['plan']);
+        $at = self::arr($plan['start']);
+        self::assertLessThanOrEqual(40.0, hypot((float) $at['x'] - self::THREE_HOURS['x'], (float) $at['z'] - self::THREE_HOURS['z']));
+        self::assertEquals(0, $at['v']);
+        self::assertSame([], $plan['legs']);
+        self::assertSame('arrived', $plan['end']);
+        self::assertSame('furled', self::arr($plan['intent'])['sails']);
+        $this->leave($user, $epoch);
+
+        // 5 h after: still at the waypoint, still at rest.
+        $this->clock->sleep(2 * 3600);
+        $join = $this->join($user);
+        $voyage = self::arr($join['voyage']);
+        self::assertSame('arrived', $voyage['status']);
+        self::assertSame($arrivedAt, $voyage['arrivedAtMs']);
+        $later = self::arr(self::arr($join['plan'])['start']);
+        self::assertEqualsWithDelta((float) $at['x'], (float) $later['x'], 0.001);
+        self::assertEqualsWithDelta((float) $at['z'], (float) $later['z'], 0.001);
+        self::assertEquals(0, $later['v']);
+        $still = self::evaluate(self::arr($join['plan']), self::int($join['serverTimeMs']) + 20_000);
+        self::assertEqualsWithDelta((float) $at['x'], $still->x, 0.001, 'A plan at rest under furled sails.');
+        self::assertEqualsWithDelta((float) $at['z'], $still->z, 0.001);
+    }
+
+    public function testOnlinePlansAndTheOfflineEvaluationAreTheSameLegs(): void
+    {
+        $user = $this->user('Cheung Po Tsai');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $set = $this->setVoyage($user, $epoch, [self::THREE_HOURS]);
+        $t0 = self::int($set['serverTimeMs']);
+        $plan = self::arr($set['plan']);
+        self::assertSame($t0 + 60_000, $plan['endMs'], 'An online voyage plan covers two steps.');
+
+        // Online: a poll every 10 s for 3 minutes. Each new plan starts where the last one is.
+        for ($i = 0; $i < 18; ++$i) {
+            $this->clock->sleep(10);
+            $sync = $this->sync($user, $epoch);
+            self::assertResponseIsSuccessful();
+            $next = self::arr($sync['plan']);
+            if ($next['rev'] !== $plan['rev']) {
+                self::assertSame(0, (self::int($next['t0']) - $t0) % 30_000, 'Plans start on the voyage steps.');
+                $there = self::evaluate($plan, self::int($next['t0']));
+                $start = self::arr($next['start']);
+                self::assertEqualsWithDelta($there->x, $start['x'], 1e-6);
+                self::assertEqualsWithDelta($there->z, $start['z'], 1e-6);
+                self::assertEqualsWithDelta($there->v, $start['v'], 1e-6);
+                self::assertSame(self::int($plan['rev']) + 1, $next['rev']);
+                $plan = $next;
+            }
+        }
+        self::assertSame($t0 + 3 * self::MINUTE, $plan['t0']);
+        $left = self::int($this->sync($user, $epoch)['serverTimeMs']);
+        $this->leave($user, $epoch);
+        $atLeave = self::evaluate($plan, $left);
+
+        // The offline evaluation passes through the pose the captain last saw.
+        $course = $this->course($user);
+        $offline = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $left);
+        self::assertEqualsWithDelta($atLeave->x, $offline->pose->x, 1e-6);
+        self::assertEqualsWithDelta($atLeave->z, $offline->pose->z, 1e-6);
+
+        // And the plan on return is the offline evaluation's.
+        $this->clock->sleep(20 * 60);
+        $join = $this->join($user);
+        $back = self::arr($join['plan']);
+        $now = self::int($join['serverTimeMs']);
+        $expected = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $now);
+        $seen = self::evaluate($back, $now);
+        self::assertEqualsWithDelta($expected->pose->x, $seen->x, 1e-6);
+        self::assertEqualsWithDelta($expected->pose->z, $seen->z, 1e-6);
+    }
+
+    public function testAMultiLegRouteTurnsAtEachWaypointAndStopsAtTheLast(): void
+    {
+        $user = $this->user('Rachel Wall');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $route = [['x' => 226300.0, 'z' => -64660.0], ['x' => 236300.0, 'z' => -64660.0], ['x' => 236300.0, 'z' => -76660.0]];
+        $set = $this->setVoyage($user, $epoch, $route);
+        self::assertResponseIsSuccessful();
+        self::assertEquals($route, self::arr($set['voyage'])['waypoints']);
+        $this->leave($user, $epoch);
+
+        $this->clock->sleep(16 * 60);
+        $join = $this->join($user);
+        $voyage = self::arr($join['voyage']);
+        self::assertSame('sailing', $voyage['status']);
+        self::assertSame(1, $voyage['currentIndex'], 'Past the first waypoint (11.4 km) after 16 min.');
+        $this->leave($user, self::int($join['epoch']));
+
+        $this->clock->sleep(60 * 60);
+        $join = $this->join($user);
+        $voyage = self::arr($join['voyage']);
+        self::assertSame('arrived', $voyage['status']);
+        self::assertSame(3, $voyage['currentIndex'], 'Every waypoint reached.');
+        $at = self::arr(self::arr($join['plan'])['start']);
+        self::assertLessThanOrEqual(40.0, hypot((float) $at['x'] - 236300.0, (float) $at['z'] + 76660.0));
+        self::assertEquals(0, $at['v']);
+    }
+
+    public function testALegAcrossLandIsRefusedWithItsIndex(): void
+    {
+        // West of Calabria; the second leg would cross the toe of Italy into the Ionian.
+        $user = $this->user('Hayreddin Barbarossa');
+        $epoch = $this->atSea($user, ...self::TYRRHENIAN);
+        $this->setVoyage($user, $epoch, [['x' => 39474.0, 'z' => 66792.0], ['x' => 175000.0, 'z' => 66792.0]]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('route_blocked', $this->errorCode());
+        self::assertSame(1, self::arr($this->json()['error'])['leg']);
+
+        $this->setVoyage($user, $epoch, [['x' => 131581.0, 'z' => 111320.0]], 'a-waypoint-on-land-0001');
+        self::assertSame('route_blocked', $this->errorCode(), 'A waypoint on land.');
+        self::assertSame(0, self::arr($this->json()['error'])['leg']);
+
+        $sync = $this->sync($user, $epoch);
+        self::assertArrayNotHasKey('voyage', $sync, 'A refused route stores nothing.');
+    }
+
+    public function testANewRouteMidVoyageStartsFromTheCurrentPose(): void
+    {
+        $user = $this->user('Grace Darling');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $this->setVoyage($user, $epoch, [self::THREE_HOURS]);
+        $first = $this->course($user);
+        $this->leave($user, $epoch);
+
+        $this->clock->sleep(10 * 60);
+        $epoch = self::int($this->join($user)['epoch']);
+        $this->clock->sleep(5);
+        $set = $this->setVoyage($user, $epoch, [['x' => 260000.0, 'z' => -40000.0]], 'second-route-00000001');
+        self::assertResponseIsSuccessful();
+        $now = self::int($set['serverTimeMs']);
+        $voyage = self::arr($set['voyage']);
+        self::assertSame(2, $voyage['rev']);
+        self::assertSame(0, $voyage['currentIndex']);
+        $was = $this->evaluator()->at($first, VoyageCheckpoint::start($first), $now)->pose;
+        $plan = self::arr($set['plan']);
+        self::assertSame($now, $plan['t0']);
+        self::assertEquals($was->rounded()->toArray(), $plan['start'], 'No jump: the new route starts where the ship is.');
+        self::assertGreaterThan(3, $was->v, 'Under way (water speed; world speed is 4.3 times it).');
+        self::assertSame($now, $this->course($user)->t0);
+    }
+
+    public function testRoutesAreCappedInWaypointsAndDuration(): void
+    {
+        $user = $this->user('Jacquotte Delahaye');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $tuning = $this->data()->tuning();
+        $too = array_fill(0, $tuning->voyageMaxWaypoints + 1, ['x' => 226300.0, 'z' => -64660.0]);
+        $this->setVoyage($user, $epoch, $too);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('validation_failed', $this->errorCode());
+
+        $bad = $this->setVoyage($user, $epoch, [['x' => 'east', 'z' => 0]], 'bad-waypoint-0000001');
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('validation_failed', self::arr($bad['error'])['code']);
+
+        // Twelve 100 km legs back and forth in open water: about 22 h at 15 m/s.
+        $long = [];
+        for ($i = 0; $i < $tuning->voyageMaxWaypoints; ++$i) {
+            $long[] = 0 === $i % 2 ? ['x' => 319300.0, 'z' => -55660.0] : self::IONIAN_WAYPOINT;
+        }
+        $this->setVoyage($user, $epoch, $long, 'long-route-000000001');
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('voyage_too_long', $this->errorCode());
+    }
+
+    public function testEveryStepSailsTheFallbackWindWithoutWeather(): void
+    {
+        $user = $this->user('Ching Shih');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $set = $this->setVoyage($user, $epoch, [self::THREE_HOURS]);
+        self::assertEquals(['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze', 'source' => 'fallback', 'stale' => true], self::arr($set['plan'])['wind']);
+        $course = $this->course($user);
+        $evaluator = $this->evaluator();
+        $cp = VoyageCheckpoint::start($course);
+        for ($k = 0; $k < 5; ++$k) {
+            $step = $evaluator->step($course, $cp);
+            self::assertNotNull($step->wind);
+            self::assertSame(0, $step->wind->rev);
+            $cp = $step->next;
+        }
+    }
+
+    public function testAStepNeverReadsWeatherPublishedAfterItsStart(): void
+    {
+        $wind = new MovementWind($this->data(), $this->regionalWeather(), MovementWind::REGIONAL);
+        $evaluator = new VoyageEvaluator($this->data(), $wind);
+        $published = (int) $this->clock->now()->format('Uv');
+        $t0 = $published - 5 * self::MINUTE;
+        $course = new VoyageCourse(1, 'sea:mediterranean', 1, $t0, new Pose(self::IONIAN[0], self::IONIAN[1], 0.0, 0.0), [self::THREE_HOURS], 'full', 'hero-merchant', 0);
+
+        $evaluator->horizon($published - 1);
+        $before = $evaluator->at($course, VoyageCheckpoint::start($course), $published);
+        /** @var WeatherRefresher $refresher */
+        $refresher = static::getContainer()->get(WeatherRefresher::class);
+        $refresher->refresh(true);
+
+        $this->clock->sleep(30 * 60);
+        $after = new VoyageEvaluator($this->data(), $wind);
+        $after->horizon((int) $this->clock->now()->format('Uv'));
+        $again = $after->at($course, VoyageCheckpoint::start($course), $published);
+        self::assertSame($before->pose->toArray(), $again->pose->toArray(), 'A publication never rewrites a voyage already sailed.');
+
+        // Step 10 starts at the publication and samples 30 s earlier; step 11 is the first to read it.
+        $cp = $after->advance($course, VoyageCheckpoint::start($course), 10, 100);
+        $step10 = $after->step($course, $cp);
+        $step11 = $after->step($course, $step10->next);
+        self::assertSame(0, $step10->wind?->rev);
+        self::assertGreaterThan(0, $step11->wind?->rev);
+    }
+
+    public function testEvaluationIsDeterministicFromAnyCheckpoint(): void
+    {
+        $course = new VoyageCourse(7, 'sea:mediterranean', 3, self::T0, new Pose(self::IONIAN[0], self::IONIAN[1], 0.4, 0.0), [['x' => 226300.0, 'z' => -64660.0], self::THREE_HOURS], 'reefed', 'hero-merchant', 250);
+        $start = VoyageCheckpoint::start($course);
+        self::assertSame(0, $start->step);
+        self::assertSame(self::T0, $start->t);
+        self::assertEquals($course->start, $start->pose);
+
+        $t = self::T0 + 47 * self::MINUTE + 12_345;
+        $a = $this->evaluator()->at($course, $start, $t);
+        $mid = $this->evaluator()->advance($course, $start, 50, 1000);
+        self::assertSame(50, $mid->step);
+        $restored = VoyageCheckpoint::fromArray(json_decode(json_encode($mid->toArray(), \JSON_THROW_ON_ERROR), true, 512, \JSON_THROW_ON_ERROR));
+        $b = $this->evaluator()->at($course, $restored, $t);
+        self::assertSame($a->pose->toArray(), $b->pose->toArray(), 'Bit-identical from the start and from a stored checkpoint.');
+        self::assertSame($a->sailedM, $b->sailedM);
+        self::assertSame($a->index, $b->index);
+        self::assertEquals($this->evaluator()->plan($course, $mid, 2, 9, 0), $this->evaluator()->plan($course, $restored, 2, 9, 0));
+    }
+
+    public function testAnAwayShipStaysVisibleUntilSevenDaysAfterItArrives(): void
+    {
+        $owner = $this->user('Anne Dieu-le-Veut');
+        $watcher = $this->user('Laurens de Graaf');
+        $epoch = $this->atSea($owner, ...self::IONIAN);
+        $set = $this->setVoyage($owner, $epoch, [['x' => 221300.0, 'z' => -57660.0]]);
+        self::assertResponseIsSuccessful();
+        $this->leave($owner, $epoch);
+        $this->seed($watcher, 222000.0, -57000.0, self::T0);
+
+        $this->clock->sleep(30 * 60);
+        $watch = self::int($this->join($watcher)['epoch']);
+        $entry = $this->rosterEntry($this->sync($watcher, $watch), $owner);
+        self::assertNotNull($entry, 'Arrived and away, still at sea.');
+        self::assertTrue($entry['away']);
+        self::assertSame('arrived', self::arr($entry['plan'])['end']);
+
+        $arrived = $this->arrivedAt($owner);
+        self::assertLessThan(self::int($set['serverTimeMs']) + 10 * self::MINUTE, $arrived);
+        $this->clock->sleep(($arrived + 7 * 24 * self::HOUR - self::MINUTE - (int) $this->clock->now()->format('Uv')) / 1000);
+        $watch = self::int($this->join($watcher)['epoch']);
+        self::assertNotNull($this->rosterEntry($this->sync($watcher, $watch), $owner), 'A minute before the seven days end.');
+
+        $this->clock->sleep(2 * 60);
+        $watch = self::int($this->join($watcher)['epoch']);
+        self::assertNull($this->rosterEntry($this->sync($watcher, $watch), $owner), 'Gone seven days after arrival.');
+
+        // The captain's return makes the ship live again, wherever the voyage left it.
+        $back = $this->join($owner);
+        self::assertSame('arrived', self::arr($back['voyage'])['status']);
+        $entry = $this->rosterEntry($this->sync($watcher, $watch), $owner);
+        self::assertNotNull($entry);
+        self::assertArrayNotHasKey('away', $entry, 'A live captain carries no away key.');
+    }
+
+    public function testObserversSeeASailingAwayShipWithoutLockingItsRows(): void
+    {
+        $owner = $this->user('Calico Jack');
+        $watcher = $this->user('Charles Vane');
+        $epoch = $this->atSea($owner, ...self::IONIAN);
+        $this->setVoyage($owner, $epoch, [self::THREE_HOURS]);
+        $this->leave($owner, $epoch);
+        $course = $this->course($owner);
+
+        // The watcher sails in company, 1.5 km off the route after 20 minutes.
+        $this->clock->sleep(20 * 60);
+        $now = (int) $this->clock->now()->format('Uv');
+        $there = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $now)->pose;
+        $this->seed($watcher, $there->x + 1500, $there->z, self::T0);
+        $watch = self::int($this->join($watcher)['epoch']);
+
+        $sync = $this->sync($watcher, $watch);
+        // The kernel of the request just made, with the queries it ran.
+        $holder = $this->debugData();
+        $now = self::int($sync['serverTimeMs']);
+        $entry = $this->rosterEntry($sync, $owner);
+        self::assertNotNull($entry);
+        self::assertTrue($entry['away']);
+        $plan = self::arr($entry['plan']);
+        self::assertArrayNotHasKey('intent', $plan);
+        $expected = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $now)->pose;
+        $seen = self::evaluate($plan, $now);
+        self::assertEqualsWithDelta($expected->x, $seen->x, 1e-6, 'Observers evaluate the voyage the owner would find.');
+        self::assertEqualsWithDelta($expected->z, $seen->z, 1e-6);
+        self::assertGreaterThan(3, $seen->v);
+
+        $locks = [];
+        foreach ($holder->getData() as $queries) {
+            foreach ($queries as $q) {
+                if (str_contains(strtoupper((string) $q['sql']), 'FOR UPDATE')) {
+                    $locks[] = [(string) $q['sql'], array_values((array) $q['params'])];
+                }
+            }
+        }
+        self::assertNotSame([], $locks, 'The watcher locks its own rows.');
+        // movement_actor is locked by the account, movement_voyage by the actor id.
+        $own = [[$watcher->getId()], [$this->actorId($watcher)]];
+        foreach ($locks as [$sql, $params]) {
+            self::assertContains($params, $own, 'Only the watcher\'s rows are locked: '.$sql);
+        }
+    }
+
+    public function testACommandIdReplaysTheSameVoyageAndRefusesAnother(): void
+    {
+        $user = $this->user('Bartholomew Roberts');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $first = $this->setVoyage($user, $epoch, [self::THREE_HOURS], 'same-command-0000001');
+        self::assertResponseIsSuccessful();
+
+        $this->clock->sleep(2);
+        $again = $this->setVoyage($user, $epoch, [self::THREE_HOURS], 'same-command-0000001');
+        self::assertResponseIsSuccessful();
+        self::assertSame($first, $again, 'A retry replays the stored answer.');
+        self::assertSame(1, $this->course($user)->rev);
+
+        $this->setVoyage($user, $epoch, [['x' => 226300.0, 'z' => -64660.0]], 'same-command-0000001');
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('idempotency_conflict', $this->errorCode());
+
+        $this->postVoyage($user, ['epoch' => $epoch, 'commandId' => 'cancel-command-00001', 'cancel' => true]);
+        self::assertResponseIsSuccessful();
+        $cancel = $this->json();
+        self::assertSame('cancelled', self::arr($cancel['voyage'])['status']);
+        self::assertSame('furled', self::arr(self::arr($cancel['plan'])['intent'])['sails'], 'The ship holds where it is.');
+        $this->postVoyage($user, ['epoch' => $epoch, 'commandId' => 'cancel-command-00001', 'cancel' => true]);
+        self::assertSame($cancel, $this->json());
+        self::assertArrayNotHasKey('voyage', $this->sync($user, $epoch), 'A cancelled voyage is not reported.');
+    }
+
+    public function testAHelmOrderCancelsTheVoyage(): void
+    {
+        $user = $this->user('Samuel Bellamy');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $this->setVoyage($user, $epoch, [self::THREE_HOURS]);
+        $this->clock->sleep(40);
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/intent', ['epoch' => $epoch, 'seq' => 1, 'headingDeg' => 270, 'sails' => 'reefed', 'rowing' => false]);
+        self::assertSame('accepted', $this->json()['outcome']);
+        self::assertEquals(270, self::arr(self::arr($this->json()['plan'])['intent'])['headingDeg']);
+        self::assertArrayNotHasKey('voyage', $this->sync($user, $epoch));
+        $this->leave($user, $epoch);
+        self::assertSame('cancelled', $this->voyageRow($user)['status']);
+    }
+
+    public function testGuestsGetNoVoyage(): void
+    {
+        $this->client->getCookieJar()->clear();
+        $this->postJson('/api/v1/auth/guest', []);
+        self::assertResponseStatusCodeSame(201);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        self::assertResponseIsSuccessful();
+        $join = $this->json();
+        $epoch = self::int($join['epoch']);
+        $actorId = self::int(self::arr($join['plan'])['actorId']);
+
+        $this->postJson('/api/v1/movement/voyage', ['epoch' => $epoch, 'commandId' => 'guest-command-000001', 'waypoints' => [self::THREE_HOURS], 'sails' => 'full']);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('registered_only', $this->errorCode());
+        $this->postJson('/api/v1/movement/voyage', ['epoch' => $epoch, 'commandId' => 'guest-command-000002', 'cancel' => true]);
+        self::assertSame('registered_only', $this->errorCode());
+
+        $this->postJson('/api/v1/movement/leave', ['epoch' => $epoch]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_voyage'), 'No voyage row: a guest\'s ship is never kept at sea.');
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE id = ?', [$actorId]), 'Leaving ends the guest ship.');
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /** A captain joined at rest at (x, z) in open water; returns the epoch. */
+    private function atSea(User $user, float $x, float $z): int
+    {
+        $this->seed($user, $x, $z, self::T0);
+
+        return self::int($this->join($user)['epoch']);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $waypoints
+     *
+     * @return array<string, mixed>
+     */
+    private function setVoyage(User $user, int $epoch, array $waypoints, string $commandId = 'voyage-command-00001'): array
+    {
+        $this->postVoyage($user, ['epoch' => $epoch, 'commandId' => $commandId, 'waypoints' => $waypoints, 'sails' => 'full']);
+
+        return $this->json();
+    }
+
+    /** @param array<string, mixed> $body */
+    private function postVoyage(User $user, array $body): void
+    {
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/voyage', $body);
+    }
+
+    /** @return array<string, mixed> */
+    private function join(User $user): array
+    {
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        self::assertResponseIsSuccessful();
+
+        return $this->json();
+    }
+
+    /** @return array<string, mixed> */
+    private function sync(User $user, int $epoch): array
+    {
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => $epoch]);
+        self::assertResponseIsSuccessful();
+
+        return $this->json();
+    }
+
+    private function leave(User $user, int $epoch): void
+    {
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/leave', ['epoch' => $epoch]);
+        self::assertResponseIsSuccessful();
+    }
+
+    /** Stores a captain at rest at (x, z) with a dead lease, as if it had sailed there and left. */
+    private function seed(User $user, float $x, float $z, int $leaseUntilMs): void
+    {
+        $userId = (int) $user->getId();
+        $intent = Intent::hold(0);
+        /** @var MovementStore $store */
+        $store = static::getContainer()->get(MovementStore::class);
+        $store->withLockedRow(Actor::captain($userId), static function (?array $row, int $id) use ($store, $userId, $x, $z, $leaseUntilMs, $intent): void {
+            $plan = new Plan($id, 'sea:mediterranean', 1, 1, self::T0, new Pose($x, $z, 0, 0), [], self::T0, 'open', ['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze'], $intent);
+            $store->save([
+                'id' => $id, 'user_id' => $userId, 'guest_key' => null, 'guest_label' => null, 'removed_at_ms' => null,
+                'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,
+                'intent_seq' => 0, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs,
+                'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
+            ]);
+        }, create: true);
+    }
+
+    private function actorId(User $user): int
+    {
+        return (int) $this->db()->fetchOne('SELECT id FROM movement_actor WHERE user_id = ?', [$user->getId()]);
+    }
+
+    /**
+     * @param array<string, mixed> $sync
+     *
+     * @return array<array-key, mixed>|null
+     */
+    private function rosterEntry(array $sync, User $of): ?array
+    {
+        foreach (self::arr($sync['roster']) as $entry) {
+            $entry = self::arr($entry);
+            if ($entry['actorId'] === $this->actorId($of)) {
+                return $entry;
+            }
+        }
+
+        return null;
+    }
+
+    private function course(User $user): VoyageCourse
+    {
+        $course = VoyageStore::course($this->voyageRow($user));
+        self::assertNotNull($course);
+
+        return $course;
+    }
+
+    private function arrivedAt(User $user): int
+    {
+        $row = $this->voyageRow($user);
+        $course = VoyageStore::course($row);
+        self::assertNotNull($course);
+        self::assertNotNull($row['checkpoint']);
+        $state = $this->evaluator()->at($course, $row['checkpoint'], (int) $this->clock->now()->format('Uv'));
+        self::assertSame('arrived', $state->status);
+        self::assertNotNull($state->endedAtMs);
+
+        return $state->endedAtMs;
+    }
+
+    /** @return VoyageRow */
+    private function voyageRow(User $user): array
+    {
+        $row = $this->voyageRowOrNull($user);
+        self::assertNotNull($row);
+
+        return $row;
+    }
+
+    /** @return VoyageRow|null */
+    private function voyageRowOrNull(User $user): ?array
+    {
+        /** @var VoyageStore $store */
+        $store = static::getContainer()->get(VoyageStore::class);
+
+        return $store->lock($this->actorId($user));
+    }
+
+    /** A fresh evaluator: no memo shared with the requests under test. */
+    private function evaluator(): VoyageEvaluator
+    {
+        /** @var MovementWind $wind */
+        $wind = static::getContainer()->get(MovementWind::class);
+        $evaluator = new VoyageEvaluator($this->data(), $wind);
+        $evaluator->horizon((int) $this->clock->now()->format('Uv'));
+
+        return $evaluator;
+    }
+
+    private function data(): MovementData
+    {
+        /** @var MovementData $data */
+        $data = static::getContainer()->get(MovementData::class);
+
+        return $data;
+    }
+
+    private function regionalWeather(): RegionalWeather
+    {
+        /** @var RegionalWeather $weather */
+        $weather = static::getContainer()->get(RegionalWeather::class);
+
+        return $weather;
+    }
+
+    private function debugData(): DebugDataHolder
+    {
+        // Registered by DoctrineBundle when the kernel is in debug mode, as the test kernel is.
+        /** @var DebugDataHolder $holder */
+        $holder = static::getContainer()->get('doctrine.debug_data_holder');
+
+        return $holder;
+    }
+
+    /**
+     * Evaluates a plan as a browser would, from its JSON.
+     *
+     * @param array<array-key, mixed> $plan
+     */
+    private static function evaluate(array $plan, int $tMs): Pose
+    {
+        $s = self::arr($plan['start']);
+        $legs = array_map(static function (mixed $l): Leg {
+            $l = self::arr($l);
+
+            return new Leg(self::int($l['ms']), (float) $l['w'], (float) $l['vt'], (float) $l['tau'], (float) $l['s']);
+        }, array_values(self::arr($plan['legs'])));
+
+        return Trajectory::evaluate(self::int($plan['t0']), new Pose((float) $s['x'], (float) $s['z'], (float) $s['h'], (float) $s['v']), $legs, $tMs);
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function arr(mixed $value): array
+    {
+        self::assertIsArray($value);
+
+        return $value;
+    }
+
+    private static function int(mixed $value): int
+    {
+        self::assertIsInt($value);
+
+        return $value;
+    }
+}

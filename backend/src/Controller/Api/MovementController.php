@@ -14,6 +14,7 @@ use App\Movement\IntentRequest;
 use App\Movement\JoinRequest;
 use App\Movement\MovementException;
 use App\Movement\MovementService;
+use App\Movement\VoyageRequest;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -60,6 +61,18 @@ final class MovementController
     }
 
     /**
+     * Sets, replaces or cancels the captain's voyage (docs/movement-sync.md#offline-voyages).
+     * Registered captains only; guests are refused with `registered_only`.
+     */
+    #[Route('/api/v1/movement/voyage', name: 'api_movement_voyage', methods: ['POST'])]
+    public function voyage(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] VoyageRequest $body): JsonResponse
+    {
+        return $this->act($user, $request, fn (Actor $actor): array => $body->cancel
+            ? $this->movement->cancelVoyage($actor, $body->epoch, $body->commandId)
+            : $this->movement->voyage($actor, $body->epoch, $body->commandId, $body->waypoints, $body->sails), intent: true);
+    }
+
+    /**
      * Resolves the actor, applies its rate limit (before any lock), then runs the action.
      *
      * @param callable(Actor): array<string, mixed> $action
@@ -74,7 +87,7 @@ final class MovementController
         try {
             return new JsonResponse($action($actor));
         } catch (MovementException $e) {
-            $response = ApiError::response($e->errorCode, $e->getMessage(), $e->status);
+            $response = ApiError::response($e->errorCode, $e->getMessage(), $e->status, $e->fields, $e->extra);
             if (Response::HTTP_SERVICE_UNAVAILABLE === $e->status) {
                 $response->headers->set('Retry-After', '30');
             }

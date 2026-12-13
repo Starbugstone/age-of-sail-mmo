@@ -4,21 +4,29 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\Captain\CaptainStore;
+use App\Economy\CommandKey;
 use App\Settings\GameSettings;
 use Psr\Clock\ClockInterface;
 
 /**
- * Join, intent, sync and leave for server-approved movement plans
- * (docs/movement-sync.md). Each call locks only the caller's own row in one short
- * transaction; the roster is read after the commit without locks. Times are integer UTC ms.
+ * Join, intent, sync, leave and voyages for server-approved movement plans
+ * (docs/movement-sync.md). Each call locks only the caller's own rows in one short transaction
+ * (voyage orders: captain, then movement_actor, then movement_voyage; the others:
+ * movement_actor, then movement_voyage); the roster is read after the commit without locks.
+ * Times are integer UTC ms. Voyages and away rows are keyed on the movement actor id.
  *
- * Guests (docs/movement-sync.md#guests) sail the same way with three differences: every call
+ * Guests (docs/movement-sync.md#guests) sail the same way with four differences: every call
  * first checks the guest play switch (closed: the row is deleted and the call answers
- * guest_play_closed), their hold is always empty, and leave deletes their row.
+ * guest_play_closed), their hold is always empty, leave deletes their row, and they never get a
+ * voyage or an away ship (registered_only).
  *
  * @phpstan-import-type MovementRow from MovementStore
+ * @phpstan-import-type VoyageRow from VoyageStore
+ * @phpstan-import-type Waypoint from VoyageCourse
+ * @phpstan-import-type VoyageAnswer from VoyageKeeper
  *
- * @phpstan-type RosterEntry array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>}
+ * @phpstan-type RosterEntry array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true}
  */
 final class MovementService
 {
@@ -30,10 +38,14 @@ final class MovementService
         private readonly MovementWind $wind,
         private readonly GameSettings $guestPlay,
         private readonly int $maxConcurrentGuests,
+        private readonly VoyageStore $voyages,
+        private readonly VoyageKeeper $keeper,
+        private readonly RouteLegs $routes,
+        private readonly CaptainStore $captains,
     ) {
     }
 
-    /** @return array{serverTimeMs: int, epoch: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>} */
+    /** @return array{serverTimeMs: int, epoch: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, voyage?: VoyageAnswer} */
     public function join(Actor $actor, string $sceneId, string $hullId, ?string $joinId = null, ?int $resumeEpoch = null): array
     {
         $this->guardGuestPlay($actor);
@@ -42,8 +54,9 @@ final class MovementService
         }
         $now = $this->now();
         $tuning = $this->data->tuning();
+        $this->keeper->evaluator()->horizon($now);
 
-        $row = $this->store->withLockedRow($actor, function (?array $row, int $actorId) use ($actor, $sceneId, $hullId, $now, $tuning, $joinId, $resumeEpoch): array {
+        [$row, $voyage] = $this->store->withLockedRow($actor, function (?array $row, int $actorId) use ($actor, $sceneId, $hullId, $now, $tuning, $joinId, $resumeEpoch): array {
             $loadout = $this->loadoutForJoin($actor, $hullId) ?? throw MovementException::of('hull_unknown');
             if (null !== $row) {
                 self::refuseRemoved($row);
@@ -51,6 +64,7 @@ final class MovementService
                 // A soft cap: two first joins at once may both pass (no global lock).
                 throw MovementException::of('guest_capacity');
             }
+            $voyage = null === $row || $actor->isGuest() ? null : $this->voyages->lock($actorId);
             if (null !== $row && null !== $joinId) {
                 $sameTab = $row['join_id'] === $joinId;
                 $live = $row['lease_until_ms'] > $now;
@@ -58,7 +72,7 @@ final class MovementService
                     // A retried or late duplicate join of the tab that holds the epoch: replay it,
                     // even with a dead lease, or a join that lands late would supersede the very
                     // tab that sent it. Only a re-join naming this epoch (resumeEpoch) renews it.
-                    return $row;
+                    return [$row, $voyage];
                 }
                 if (!$sameTab && null !== $resumeEpoch) {
                     // Another tab joined since: an automatic re-join must not take the ship back.
@@ -66,11 +80,19 @@ final class MovementService
                 }
             }
             $resume = null !== $row && $row['scene_id'] === $sceneId;
+            $epoch = ($row['epoch'] ?? 0) + 1;
+            $lease = $now + $tuning->leaseMs;
+            $course = null !== $voyage && $resume ? VoyageStore::course($voyage) : null;
+            if (null !== $row && null !== $voyage && null !== $course && VoyageStore::SAILING === $voyage['status'] && null !== $voyage['checkpoint']) {
+                [$next, $voyage] = $this->rejoinVoyage($row, $voyage, $course, $epoch, $joinId, $now, $lease);
+                $this->store->save($next);
+                $this->voyages->save($this->keeper->withExtent($voyage, $next, $now));
+
+                return [$next, $voyage];
+            }
             // After a disconnect this is the frozen final pose: plans never run past their end or the lease.
             $pose = $resume ? $row['plan']->evaluate(min($now, $row['plan_end_ms'], $row['lease_until_ms'])) : $this->data->spawn();
             $intent = $resume && $row['lease_until_ms'] > $now ? $row['intent']->withSeq(0) : Intent::hold($pose->h);
-            $epoch = ($row['epoch'] ?? 0) + 1;
-            $lease = $now + $tuning->leaseMs;
             $plan = $this->issue($actorId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease);
             $next = [
                 'id' => $actorId,
@@ -93,11 +115,24 @@ final class MovementService
                 'updated_at_ms' => $now,
             ];
             $this->store->save($next);
+            $before = $voyage;
+            if (null !== $voyage && !$resume && null !== VoyageStore::course($voyage)) {
+                // A new scene leaves the old voyage behind.
+                $voyage = [...$voyage, 'status' => VoyageStore::IDLE];
+            }
+            if (null !== $voyage && VoyageStore::SAILING !== $voyage['status'] && 0.0 !== $voyage['away_sailed_m']) {
+                // The absence that sailed it has been reported once.
+                $voyage = [...$voyage, 'away_sailed_m' => 0.0];
+            }
+            $voyage = $this->keepAway($voyage, $next, $now, $voyage !== $before);
 
-            return $next;
+            return [$next, $voyage];
         }, create: true);
 
-        return ['serverTimeMs' => $now, 'epoch' => $row['epoch'], 'leaseUntilMs' => $row['lease_until_ms'], 'nextPollMs' => $tuning->pollMs, 'plan' => $row['plan']->toArray()];
+        $answer = ['serverTimeMs' => $now, 'epoch' => $row['epoch'], 'leaseUntilMs' => $row['lease_until_ms'], 'nextPollMs' => $tuning->pollMs, 'plan' => $row['plan']->toArray()];
+        $report = $this->voyageAnswer($voyage, $now);
+
+        return null === $report ? $answer : $answer + ['voyage' => $report];
     }
 
     /** @return array{outcome: 'accepted'|'stale', serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>} */
@@ -106,17 +141,22 @@ final class MovementService
         $this->guardGuestPlay($actor);
         $now = $this->now();
         $tuning = $this->data->tuning();
+        $this->keeper->evaluator()->horizon($now);
 
-        [$outcome, $row] = $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $intent, $now, $tuning): array {
+        [$outcome, $row] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $intent, $now, $tuning): array {
             $row = $this->claim($row, $epoch, $now);
             if ($intent->seq <= $row['intent_seq']) {
                 return ['stale', $row];
             }
+            $before = $actor->isGuest() ? null : $this->voyages->lock($row['id']);
+            // Manual control wins: a helm order cancels a voyage in progress.
+            [$pose, $voyage] = $this->endVoyage($before, $row, $now);
             $intent = new Intent($intent->seq, fmod($intent->headingDeg, 360.0), $intent->sails, $intent->rowing);
             $lease = $now + $tuning->leaseMs;
-            $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $intent, $this->loadoutOf($row), $lease);
+            $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease);
             $next = [...$row, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
             $this->store->save($next);
+            $this->keepAway($voyage, $next, $now, $voyage !== $before);
 
             return ['accepted', $next];
         });
@@ -124,39 +164,67 @@ final class MovementService
         return ['outcome' => $outcome, 'serverTimeMs' => $now, 'leaseUntilMs' => $row['lease_until_ms'], 'plan' => $row['plan']->toArray()];
     }
 
-    /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>} */
+    /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, voyage?: VoyageAnswer} */
     public function sync(Actor $actor, int $epoch): array
     {
         $guestsOpen = $this->guardGuestPlay($actor);
         $now = $this->now();
         $tuning = $this->data->tuning();
+        $this->keeper->evaluator()->horizon($now);
 
-        $row = $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $now, $tuning): array {
+        [$row, $voyage, $state] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning): array {
             $row = $this->claim($row, $epoch, $now);
-            // A plan stopped at the coast or the edge stays stopped until a new intent, so a
-            // grounded ship does not write on every poll.
-            $stopped = \in_array($row['plan']->end, [CoastGuard::COAST, CoastGuard::EDGE], true);
+            $voyage = $actor->isGuest() ? null : $this->voyages->lock($row['id']);
+            $course = null === $voyage ? null : VoyageStore::course($voyage);
+            $state = null;
             $reissued = false;
-            if (!$stopped && $row['plan_end_ms'] - $now <= $tuning->renewWithinMs) {
-                $lease = $now + $tuning->leaseMs;
-                $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $row['intent'], $this->loadoutOf($row), $lease);
-                // A plan that would not reach past the stored one (a ship pinned against the
-                // coast) is not worth a write or a new revision for every observer.
-                if ($plan->endMs > $row['plan_end_ms']) {
-                    $row = [...$row, 'revision' => $plan->rev, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
-                    $this->store->save($row);
-                    $reissued = true;
+            if (null !== $voyage && null !== $course && VoyageStore::SAILING === $voyage['status'] && null !== $voyage['checkpoint']) {
+                $k = intdiv($now - $course->t0, $tuning->voyageStepMs);
+                $state = $this->keeper->evaluator()->at($course, $voyage['checkpoint'], $now);
+                if ($k > VoyageKeeper::storedPlanStep($voyage, $row) || !$state->checkpoint->sailing()) {
+                    $rev = VoyageKeeper::planRev($voyage, $state->checkpoint);
+                    if ($rev > $row['revision']) {
+                        // The voyage moved on a step: issue that step's plan, renew the lease and
+                        // keep the checkpoint, so the next evaluation starts from here.
+                        $plan = $this->keeper->evaluator()->plan($course, $state->checkpoint, $epoch, $rev, $row['intent_seq']);
+                        $lease = $now + $tuning->leaseMs;
+                        $row = [...$row, 'revision' => $plan->rev, 'intent' => $plan->intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
+                        $this->store->save($row);
+                        $reissued = true;
+                    }
+                    $voyage = $this->withCheckpoint($voyage, $state);
+                    $this->voyages->save($this->keeper->withExtent($voyage, $row, $now));
+                }
+            } else {
+                // A plan stopped at the coast, the edge or a voyage's end stays stopped until a new
+                // intent, so a grounded ship does not write on every poll.
+                $stopped = \in_array($row['plan']->end, [CoastGuard::COAST, CoastGuard::EDGE, Plan::ARRIVED], true)
+                    || \in_array($voyage['status'] ?? null, [VoyageStore::ARRIVED, VoyageStore::STOPPED], true);
+                if (!$stopped && $row['plan_end_ms'] - $now <= $tuning->renewWithinMs) {
+                    $lease = $now + $tuning->leaseMs;
+                    $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $row['intent'], $this->loadoutOf($row), $lease);
+                    // A plan that would not reach past the stored one (a ship pinned against the
+                    // coast) is not worth a write or a new revision for every observer.
+                    if ($plan->endMs > $row['plan_end_ms']) {
+                        $row = [...$row, 'revision' => $plan->rev, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
+                        $this->store->save($row);
+                        $reissued = true;
+                    }
                 }
             }
             if (!$reissued && $now - $row['lease_renewed_ms'] >= $tuning->leaseHeartbeatMs) {
                 $row = [...$row, 'lease_until_ms' => $now + $tuning->leaseMs, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
                 $this->store->save($row);
+                $reissued = true;
+            }
+            if ($reissued && (null === $voyage || VoyageStore::SAILING !== $voyage['status'])) {
+                $voyage = $this->keepAway($voyage, $row, $now);
             }
 
-            return $row;
+            return [$row, $voyage, $state];
         });
 
-        return [
+        $answer = [
             'serverTimeMs' => $now,
             'leaseUntilMs' => $row['lease_until_ms'],
             'nextPollMs' => $tuning->pollMs,
@@ -164,6 +232,9 @@ final class MovementService
             'wind' => $this->windAt($row, $now)->toArray(),
             'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
+        $report = $this->voyageAnswer($voyage, $now, $state);
+
+        return null === $report ? $answer : $answer + ['voyage' => $report];
     }
 
     /** @return array{serverTimeMs: int} */
@@ -171,6 +242,7 @@ final class MovementService
     {
         $this->guardGuestPlay($actor);
         $now = $this->now();
+        $this->keeper->evaluator()->horizon($now);
         $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $now): void {
             if (null === $row || $epoch > $row['epoch']) {
                 throw MovementException::of('not_joined');
@@ -186,14 +258,297 @@ final class MovementService
                 return;
             }
             $at = min($now, $row['lease_until_ms']);
+            $voyage = $this->voyages->lock($row['id']);
+            if (null !== $voyage && VoyageStore::SAILING === $voyage['status']) {
+                // The voyage sails on without its captain: end the lease, keep the plan. Observers
+                // switch to the plans derived from the voyage, which continue the same legs.
+                if ($row['lease_until_ms'] > $now) {
+                    $next = [...$row, 'lease_until_ms' => $at, 'updated_at_ms' => $now];
+                    $this->store->save($next);
+                    $this->voyages->save($this->keeper->withExtent($voyage, $next, $now));
+                }
+
+                return;
+            }
             $pose = $row['plan']->evaluate($at);
             $stopped = (new Pose($pose->x, $pose->z, $pose->h, 0.0))->rounded();
             $old = $row['plan'];
             $plan = new Plan($old->actorId, $old->sceneId, $epoch, $row['revision'] + 1, $at, $stopped, [], $at, PlannedPath::LEASE, $old->wind, $row['intent']);
-            $this->store->save([...$row, 'revision' => $plan->rev, 'plan' => $plan, 'plan_end_ms' => $at, 'lease_until_ms' => $at, 'updated_at_ms' => $now]);
+            $next = [...$row, 'revision' => $plan->rev, 'plan' => $plan, 'plan_end_ms' => $at, 'lease_until_ms' => $at, 'updated_at_ms' => $now];
+            $this->store->save($next);
+            $this->keepAway($voyage, $next, $now);
         });
 
         return ['serverTimeMs' => $now];
+    }
+
+    /**
+     * Sets (or replaces) the voyage of a registered captain from the ship's current pose
+     * (docs/movement-sync.md#offline-voyages). Idempotent through $commandId.
+     *
+     * @param list<mixed> $waypoints
+     *
+     * @return array{serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>, voyage: VoyageAnswer|array{status: string, rev: int}}
+     */
+    public function voyage(Actor $actor, int $epoch, string $commandId, array $waypoints, string $sails): array
+    {
+        $userId = self::captainOf($actor);
+        $route = $this->waypoints($waypoints);
+
+        return $this->command($userId, $epoch, $commandId, ['set', $epoch, $route, $sails], function (array $row, ?array $voyage, int $now) use ($epoch, $route, $sails): array {
+            $tuning = $this->data->tuning();
+            $loadout = $this->loadoutOf($row);
+            [$pose] = $this->currentPose($voyage, $row, $now);
+            $start = (new Pose($pose->x, $pose->z, $pose->h, $pose->v))->rounded();
+            $this->refuseLongRoutes($start, $route, $sails, $loadout, $row['scene_id'], $now);
+            $route = $this->routes->route($start, $route, $loadout->hull);
+            $course = new VoyageCourse($row['id'], $row['scene_id'], ($voyage['rev'] ?? 0) + 1, $now, $start, $route, $sails, $loadout->hull->id, $loadout->loadPermille);
+            $cp = VoyageCheckpoint::start($course);
+            $voyage = [
+                ...($voyage ?? $this->keeper->blank($row['id'], $row['scene_id'], $loadout->hull->id, $now)),
+                'rev' => $course->rev, 'status' => VoyageStore::SAILING, 'waypoints' => $course->waypoints, 'sails' => $sails,
+                'hull_id' => $course->hullId, 'load_permille' => $course->loadPermille, 't0_ms' => $now, 'start_pose' => $start,
+                'checkpoint' => $cp, 'arrived_at_ms' => null, 'plan_epoch' => $epoch, 'rev_base' => $row['revision'] + 1, 'rev_step' => 0,
+                'away_sailed_m' => 0.0,
+            ];
+            $plan = $this->keeper->evaluator()->plan($course, $cp, $epoch, $row['revision'] + 1, $row['intent_seq']);
+            $lease = $now + $tuning->leaseMs;
+            $next = [...$row, 'revision' => $plan->rev, 'intent' => $plan->intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
+            $state = $this->keeper->evaluator()->at($course, $cp, $now);
+
+            return [$next, $voyage, ['serverTimeMs' => $now, 'leaseUntilMs' => $lease, 'plan' => $plan->toArray(), 'voyage' => $this->keeper->answer($voyage, $state)]];
+        });
+    }
+
+    /**
+     * Cancels the voyage: the ship holds where it is under furled sails. Idempotent through
+     * $commandId; cancelling with no voyage still stops the ship.
+     *
+     * @return array{serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>, voyage: VoyageAnswer|array{status: string, rev: int}}
+     */
+    public function cancelVoyage(Actor $actor, int $epoch, string $commandId): array
+    {
+        $userId = self::captainOf($actor);
+
+        return $this->command($userId, $epoch, $commandId, ['cancel', $epoch], function (array $row, ?array $voyage, int $now) use ($epoch): array {
+            [$pose, $voyage] = $this->endVoyage($voyage, $row, $now);
+            $voyage ??= $this->keeper->blank($row['id'], $row['scene_id'], $row['hull_id'], $now);
+            $lease = $now + $this->data->tuning()->leaseMs;
+            $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, Intent::hold($pose->h)->withSeq($row['intent_seq']), $this->loadoutOf($row), $lease);
+            $next = [...$row, 'revision' => $plan->rev, 'intent' => $plan->intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
+
+            return [$next, $voyage, ['serverTimeMs' => $now, 'leaseUntilMs' => $lease, 'plan' => $plan->toArray(), 'voyage' => ['status' => VoyageStore::CANCELLED, 'rev' => $voyage['rev']]]];
+        });
+    }
+
+    /**
+     * Runs a voyage command under the captain, movement and voyage locks, in that order, and
+     * stores its answer for replays of the same commandId.
+     *
+     * @param list<mixed>                                                                                     $request
+     * @param callable(MovementRow, VoyageRow|null, int): array{MovementRow, VoyageRow, array<string, mixed>} $apply
+     *
+     * @return array{serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>, voyage: VoyageAnswer|array{status: string, rev: int}}
+     */
+    private function command(int $userId, int $epoch, string $commandId, array $request, callable $apply): array
+    {
+        $now = $this->now();
+        $this->keeper->evaluator()->horizon($now);
+        $hash = bin2hex(CommandKey::hash('voyage', ['request' => $request]));
+
+        /** @var array{serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>, voyage: VoyageAnswer|array{status: string, rev: int}} */
+        return $this->store->transactional(function () use ($userId, $epoch, $commandId, $hash, $apply, $now): array {
+            // Lock root first (backend/README.md#lock-order), by account: the only use of the user
+            // id here. A captain who has never traded has no captain row; the movement row then
+            // serialises the command on its own. The voyage row is keyed on the actor id.
+            $this->captains->lockForUser($userId);
+            $actor = $this->store->lock($userId) ?? throw MovementException::of('not_joined');
+            $voyage = $this->voyages->lock($actor['id']);
+            if (null !== $voyage && $voyage['command_id'] === $commandId && null !== $voyage['command_answer']) {
+                if (!hash_equals($voyage['command_hash'], $hash)) {
+                    throw MovementException::of('idempotency_conflict');
+                }
+
+                return $voyage['command_answer'];
+            }
+            $row = $this->claim($actor, $epoch, $now);
+            [$next, $voyage, $answer] = $apply($row, $voyage, $now);
+            $this->store->save($next);
+            $this->voyages->save([...$this->keeper->withExtent($voyage, $next, $now), 'command_id' => $commandId, 'command_hash' => $hash, 'command_answer' => $answer]);
+
+            return $answer;
+        });
+    }
+
+    /**
+     * Join after an absence while a voyage sails: evaluate it at the moment the captain left
+     * and now, and issue the plan of the current step under the new epoch.
+     *
+     * @param MovementRow $row
+     * @param VoyageRow   $voyage
+     *
+     * @return array{MovementRow, VoyageRow}
+     */
+    private function rejoinVoyage(array $row, array $voyage, VoyageCourse $course, int $epoch, ?string $joinId, int $now, int $lease): array
+    {
+        $evaluator = $this->keeper->evaluator();
+        \assert(null !== $voyage['checkpoint']);
+        $left = $evaluator->at($course, $voyage['checkpoint'], min($now, max($row['lease_until_ms'], $course->t0)));
+        $state = $evaluator->at($course, $this->keeper->bestCheckpoint($course, $left->checkpoint, $now), $now);
+        $voyage = $this->withCheckpoint([...$voyage, 'plan_epoch' => $epoch, 'rev_base' => $row['revision'] + 1, 'rev_step' => $state->checkpoint->step, 'away_sailed_m' => max(0.0, $state->sailedM - $left->sailedM)], $state);
+        $plan = $evaluator->plan($course, $state->checkpoint, $epoch, VoyageKeeper::planRev($voyage, $state->checkpoint), 0);
+        $next = [
+            ...$row,
+            'join_id' => $joinId ?? '',
+            'epoch' => $epoch,
+            'revision' => $plan->rev,
+            'intent_seq' => 0,
+            'intent' => $plan->intent,
+            'plan' => $plan,
+            'plan_end_ms' => $plan->endMs,
+            'lease_until_ms' => $lease,
+            'lease_renewed_ms' => $now,
+            'updated_at_ms' => $now,
+        ];
+
+        return [$next, $voyage];
+    }
+
+    /**
+     * The ship's pose now and its voyage, if any, evaluated at now.
+     *
+     * @param VoyageRow|null $voyage
+     * @param MovementRow    $row
+     *
+     * @return array{Pose, VoyageState|null}
+     */
+    private function currentPose(?array $voyage, array $row, int $now): array
+    {
+        $course = null === $voyage ? null : VoyageStore::course($voyage);
+        if (null !== $voyage && null !== $course && VoyageStore::SAILING === $voyage['status'] && null !== $voyage['checkpoint']) {
+            $state = $this->keeper->evaluator()->at($course, $voyage['checkpoint'], $now);
+
+            return [$state->pose, $state];
+        }
+
+        return [$row['plan']->evaluate($now), null];
+    }
+
+    /**
+     * Ends any voyage at now: a voyage still sailing is cancelled, one that has arrived or
+     * stopped is cleared. Returns the pose to plan from.
+     *
+     * @param VoyageRow|null $voyage
+     * @param MovementRow    $row
+     *
+     * @return array{Pose, VoyageRow|null}
+     */
+    private function endVoyage(?array $voyage, array $row, int $now): array
+    {
+        [$pose, $state] = $this->currentPose($voyage, $row, $now);
+        if (null === $voyage || null === VoyageStore::course($voyage)) {
+            return [$pose, $voyage];
+        }
+        $sailing = null !== $state && $state->sailing();
+
+        return [$pose, [...$voyage, 'status' => $sailing ? VoyageStore::CANCELLED : VoyageStore::IDLE, 'arrived_at_ms' => $sailing ? null : ($state->endedAtMs ?? $voyage['arrived_at_ms'])]];
+    }
+
+    /**
+     * @param VoyageRow $voyage
+     *
+     * @return VoyageRow
+     */
+    private function withCheckpoint(array $voyage, VoyageState $state): array
+    {
+        $cp = $state->checkpoint;
+        if ($cp->sailing()) {
+            return [...$voyage, 'checkpoint' => $cp];
+        }
+
+        return [...$voyage, 'checkpoint' => $cp, 'status' => VoyageCheckpoint::ARRIVED === $cp->status ? VoyageStore::ARRIVED : VoyageStore::STOPPED, 'arrived_at_ms' => $cp->endedAtMs];
+    }
+
+    /**
+     * Writes the away row when its visibility or box no longer covers the ship, and returns it.
+     * Guest rows never get one (VoyageKeeper::eligible()).
+     *
+     * @param VoyageRow|null $voyage
+     * @param MovementRow    $row
+     *
+     * @return VoyageRow|null
+     */
+    private function keepAway(?array $voyage, array $row, int $now, bool $changed = false): ?array
+    {
+        if (!VoyageKeeper::eligible($row)) {
+            return $voyage;
+        }
+        $touched = $changed && null !== $voyage ? $this->keeper->withExtent($voyage, $row, $now) : $this->keeper->touched($voyage, $row, $now);
+        if (null === $touched) {
+            return $voyage;
+        }
+        $this->voyages->save($touched);
+
+        return $touched;
+    }
+
+    /**
+     * @param VoyageRow|null $voyage
+     *
+     * @return VoyageAnswer|null
+     */
+    private function voyageAnswer(?array $voyage, int $now, ?VoyageState $state = null): ?array
+    {
+        if (null === $voyage || !\in_array($voyage['status'], [VoyageStore::SAILING, VoyageStore::ARRIVED, VoyageStore::STOPPED], true)) {
+            return null;
+        }
+        $course = VoyageStore::course($voyage);
+        if (null === $state && null !== $course && null !== $voyage['checkpoint']) {
+            $state = $this->keeper->evaluator()->at($course, $voyage['checkpoint'], $now);
+        }
+
+        return $this->keeper->answer($voyage, $state);
+    }
+
+    /**
+     * Checks the waypoint list shape: 1 to voyageMaxWaypoints objects with finite x and z.
+     *
+     * @param list<mixed> $waypoints
+     *
+     * @return non-empty-list<Waypoint>
+     */
+    private function waypoints(array $waypoints): array
+    {
+        $max = $this->data->tuning()->voyageMaxWaypoints;
+        if ([] === $waypoints || \count($waypoints) > $max) {
+            throw MovementException::invalid(['waypoints' => \sprintf('Give 1 to %d waypoints.', $max)]);
+        }
+        $out = [];
+        foreach ($waypoints as $i => $wp) {
+            $x = \is_array($wp) ? ($wp['x'] ?? null) : null;
+            $z = \is_array($wp) ? ($wp['z'] ?? null) : null;
+            if (!(\is_int($x) || \is_float($x)) || !(\is_int($z) || \is_float($z)) || !is_finite((float) $x) || !is_finite((float) $z) || 2 !== \count($wp)) {
+                throw MovementException::invalid([\sprintf('waypoints[%d]', $i) => 'Expected {x, z} in world metres.']);
+            }
+            $out[] = ['x' => round((float) $x, 3), 'z' => round((float) $z, 3)];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Refuses a route whose estimate at the current wind exceeds voyageMaxMs. Each leg is timed
+     * at the hull's target speed on its bearing; a leg into the no-go sector never ends.
+     *
+     * @param non-empty-list<Waypoint> $route
+     */
+    private function refuseLongRoutes(Pose $from, array $route, string $sails, Loadout $loadout, string $sceneId, int $now): void
+    {
+        $wind = $this->wind->at($sceneId, $from->x, $from->z, $now);
+        $seconds = $this->keeper->evaluator()->passageSeconds($loadout->hull, $loadout->loadFraction(), $wind, $sails, $from->x, $from->z, $route, 0);
+        if (null === $seconds || $seconds * 1000 > $this->data->tuning()->voyageMaxMs) {
+            throw MovementException::of('voyage_too_long');
+        }
     }
 
     /**
@@ -215,6 +570,18 @@ final class MovementService
         }
 
         return $row;
+    }
+
+    /**
+     * The account id of a captain who may order a voyage; guests are refused with registered_only.
+     */
+    private static function captainOf(Actor $actor): int
+    {
+        if ($actor->isGuest() || null === $actor->userId) {
+            throw MovementException::of('registered_only');
+        }
+
+        return $actor->userId;
     }
 
     /**
@@ -278,9 +645,11 @@ final class MovementService
     }
 
     /**
-     * Ships within the interest radius at $now, nearest first, each tagged captain or guest.
-     * Guests are left out while guest play is closed. Never carries email, IP, account id or
-     * the other ships' intents.
+     * Ships within the interest radius at $now, each tagged captain or guest: live ships first,
+     * then ships whose captains are away (docs/movement-sync.md#away-ships, `away: true`), each
+     * group nearest first. Guests are left out while guest play is closed, and are never away.
+     * Never carries email, IP, account id or the other ships' intents. Away ships are read and
+     * evaluated without taking their owners' locks.
      *
      * @param MovementRow $row
      *
@@ -290,22 +659,68 @@ final class MovementService
     {
         $self = $row['plan']->evaluate($now);
         $near = [];
-        foreach ($this->store->liveInScene($row['scene_id'], $now, $row['id'], $withGuests) as $candidate) {
+        $live = $this->store->liveInScene($row['scene_id'], $now, $row['id'], $withGuests);
+        foreach ($live as $candidate) {
             $p = $candidate['plan']->evaluate($now);
             $distance = hypot($p->x - $self->x, $p->z - $self->z);
             if ($distance <= $tuning->interestRadiusM) {
-                $near[] = [$distance, $candidate];
+                $near[] = [0, $distance, $candidate['actorId'], ['actorId' => $candidate['actorId'], 'kind' => $candidate['kind'], 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $candidate['plan']->toArray(false)]];
             }
         }
-        usort($near, static fn (array $a, array $b): int => [$a[0], $a[1]['actorId']] <=> [$b[0], $b[1]['actorId']]);
+        $budget = $tuning->voyageRosterStepsPerSync;
+        $away = $this->voyages->awayInScene($row['scene_id'], $now, $self->x, $self->z, $tuning->interestRadiusM, MovementStore::CANDIDATE_LIMIT - \count($live), $row['id']);
+        foreach ($away as $candidate) {
+            $plan = $this->awayPlan($candidate, $now, $budget);
+            if (null === $plan) {
+                continue;
+            }
+            $p = $plan->evaluate($now);
+            $distance = hypot($p->x - $self->x, $p->z - $self->z);
+            if ($distance <= $tuning->interestRadiusM) {
+                $actorId = $candidate['voyage']['actor_id'];
+                $near[] = [1, $distance, $actorId, ['actorId' => $actorId, 'kind' => Actor::CAPTAIN, 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $plan->toArray(false), 'away' => true]];
+            }
+        }
+        usort($near, static fn (array $a, array $b): int => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
 
-        return array_map(static fn (array $n): array => [
-            'actorId' => $n[1]['actorId'],
-            'kind' => $n[1]['kind'],
-            'name' => $n[1]['name'],
-            'hullId' => $n[1]['hullId'],
-            'plan' => $n[1]['plan']->toArray(false),
-        ], \array_slice($near, 0, $tuning->rosterLimit));
+        return array_map(static fn (array $n): array => $n[3], \array_slice($near, 0, $tuning->rosterLimit));
+    }
+
+    /**
+     * The plan an observer sees for an away ship, or null when it is no longer visible or its
+     * evaluation has not caught up within this request's step budget (it appears on a later
+     * poll; the progress is cached).
+     *
+     * @param array{voyage: VoyageRow, name: string, hullId: string, epoch: int, revision: int, plan: Plan, leaseUntilMs: int} $candidate
+     */
+    private function awayPlan(array $candidate, int $now, int &$budget): ?Plan
+    {
+        $voyage = $candidate['voyage'];
+        $course = VoyageStore::course($voyage);
+        $lease = $candidate['leaseUntilMs'];
+        if (null === $course || null === $voyage['checkpoint'] || VoyageStore::SAILING !== $voyage['status']) {
+            $ended = \in_array($voyage['status'], [VoyageStore::ARRIVED, VoyageStore::STOPPED], true) ? $voyage['arrived_at_ms'] : null;
+
+            return $this->keeper->visibleUntil($voyage, $lease, $ended ?? 0) > $now ? $candidate['plan'] : null;
+        }
+        $from = $this->keeper->bestCheckpoint($course, $voyage['checkpoint'], $now);
+        $state = $this->keeper->evaluator()->at($course, $from, $now, max(0, $budget));
+        $budget -= max(0, $state->checkpoint->step - $from->step);
+        $this->keeper->remember($course, $state->checkpoint);
+        if (!$state->complete) {
+            return null;
+        }
+        if (!$state->sailing() && $this->keeper->visibleUntil($voyage, $lease, $state->endedAtMs) <= $now) {
+            return null;
+        }
+        if ($voyage['plan_epoch'] !== $candidate['epoch']) {
+            return $candidate['plan'];
+        }
+        // Derived revisions never fall behind the stored plan of the same epoch; at an equal
+        // revision both are the same step's plan.
+        $rev = VoyageKeeper::planRev($voyage, $state->checkpoint);
+
+        return $rev > $candidate['revision'] ? $this->keeper->evaluator()->plan($course, $state->checkpoint, $candidate['epoch'], $rev, 0) : $candidate['plan'];
     }
 
     /** @param MovementRow $row */
