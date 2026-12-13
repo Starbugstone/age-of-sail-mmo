@@ -3,17 +3,26 @@ import type { SailingInspection as Inspection } from '../apps/ocean-lab/src/atla
 import { test, expect } from './support/lab';
 
 test.use({ viewport: { width: 980, height: 600 } });
-test('Mediterranean routing from the minimap and atlas reaches the helm', async ({ page }) => {
+test('the sailing sky follows UTC in Venice without reloading the scene', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-13T11:00:00Z'));
+  await page.goto('/?quality=low');
+  await page.getByRole('button', { name: 'Visit Venice' }).waitFor({ timeout: 80000 });
+  await expect(page.locator('.location')).toContainText('Daylight');
+  await page.screenshot({ path: 'lab-captures/atlas/venice-day.png' });
+  const night = Date.parse('2026-12-13T20:00:00Z');
+  await page.clock.setFixedTime(night);
+  expect(await page.evaluate(() => Date.now())).toBe(night);
+  // The sky and HUD update on rendered frames. Software WebGL can take tens
+  // of seconds to present a frame under load, especially after a screenshot.
+  await expect(page.locator('.location')).toContainText('Night', { timeout: 90000 });
+  await page.screenshot({ path: 'lab-captures/atlas/venice-night.png' });
+});
+
+test('Mediterranean routing from the minimap and atlas reaches the helm', async ({ page }) => {
   const relief = page.waitForResponse((r) => r.url().endsWith('/relief/N45E012.bin') && r.ok(), { timeout: 110000 });
   await page.goto('/?quality=low');
   await page.getByRole('button', { name: 'Visit Venice' }).waitFor({ timeout: 80000 });
   await relief;
-  await expect(page.locator('.location')).toContainText('Daylight');
-  await page.screenshot({ path: 'lab-captures/atlas/venice-day.png' });
-  await page.clock.setFixedTime(new Date('2026-12-13T20:00:00Z'));
-  await expect(page.locator('.location')).toContainText('Night', { timeout: 20000 });
-  await page.screenshot({ path: 'lab-captures/atlas/venice-night.png' });
   const mini = page.getByTestId('minimap').locator('canvas');
   const box = (await mini.boundingBox())!;
   // Open water between Venice and the Lido, on the north-up 3.4 km inset.
