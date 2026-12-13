@@ -30,7 +30,7 @@ import {
 } from '@aos/sailing-model';
 import { turnHelm, waitForShipDraw } from '@aos/ships';
 import { loadLabShip } from '../modelAssets';
-import { CameraRig } from '../cameraRig';
+import { CameraRig, cameraFollowsHeading } from '../cameraRig';
 import { adjacentSailPlan, HelmKeyboard } from '../input';
 import { bindWaterInput } from '../waterInput';
 import { bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from '../autopilot';
@@ -408,6 +408,12 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
       loadFraction,
     });
     rig.advanceZoom(dtSec);
+    rig.followHeading = cameraFollowsHeading({
+      manualHelm: !target,
+      autopilotActive: course !== null,
+      waypointActive: !!target,
+      distanceM: rig.distanceM,
+    });
     rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
     const ctx: FrameContext = {
       dtSec,

@@ -4,7 +4,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fleet } from '@aos/trade-lab';
-import { CameraRig, startingSailingZoom } from './cameraRig';
+import { CameraRig, OVERVIEW_DISTANCE_M, cameraFollowsHeading, startingSailingZoom } from './cameraRig';
 
 // The rig only registers listeners on the canvas; no DOM is needed.
 const canvas = { addEventListener: () => undefined } as unknown as HTMLCanvasElement;
@@ -617,5 +617,92 @@ describe('Track pirate during a boarding rush', () => {
     shot(true, true);
     shot(true, false, 1);
     shot(true, false, undefined, { x: 6, z: 2 });
+  });
+});
+
+describe('heading follow', () => {
+  const manual = { manualHelm: true, autopilotActive: false, waypointActive: false, distanceM: 60 };
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  const behind = (heading: number) => Math.atan2(-Math.cos(heading), -Math.sin(heading));
+  function rigAt(zoom: number) {
+    const engine = new NullEngine();
+    engines.push(engine);
+    const rig = new CameraRig(new Scene(engine), canvas);
+    rig.zoom = zoom;
+    rig.orbitOffset = 0.14;
+    rig.update(0, 0, 0, 0, 0);
+    return rig;
+  }
+
+  it('follows only the manual helm at sailing distance', () => {
+    expect(cameraFollowsHeading(manual)).toBe(true);
+    expect(cameraFollowsHeading({ ...manual, manualHelm: false })).toBe(false);
+    expect(cameraFollowsHeading({ ...manual, autopilotActive: true })).toBe(false);
+    expect(cameraFollowsHeading({ ...manual, waypointActive: true })).toBe(false);
+    expect(cameraFollowsHeading({ ...manual, distanceM: OVERVIEW_DISTANCE_M })).toBe(false);
+    expect(cameraFollowsHeading({ ...manual, distanceM: OVERVIEW_DISTANCE_M - 0.01 })).toBe(true);
+    expect(cameraFollowsHeading({ ...manual, distanceM: Number.NaN })).toBe(false);
+  });
+
+  it('places the overview threshold where the chase camera rejoins the navigation camera', () => {
+    // The game's opening view and the desktop sailing view stay below it; the medium concept view is above.
+    for (const zoom of [0, 0.19, startingSailingZoom(0), 0.31])
+      expect(rigAt(zoom).distanceM).toBeLessThan(OVERVIEW_DISTANCE_M);
+    for (const zoom of [0.32, 0.42, 0.72, 1])
+      expect(rigAt(zoom).distanceM).toBeGreaterThanOrEqual(OVERVIEW_DISTANCE_M - 1e-9);
+    expect(OVERVIEW_DISTANCE_M).toBeCloseTo(94.3, 1);
+  });
+
+  it('holds the yaw through a turn and still follows position and the captain’s orbit', () => {
+    const rig = rigAt(0.19);
+    rig.followHeading = false;
+    const alpha = rig.camera.alpha;
+    for (let i = 1; i <= 90; i++) rig.update(1 / 30, i, i * 2, (i / 90) * 1.5, 0);
+    expect(rig.camera.alpha).toBeCloseTo(alpha, 10);
+    expect(rig.camera.target.x).toBe(90);
+    expect(rig.camera.target.z).toBe(180);
+    rig.orbitOffset += 0.5;
+    for (let i = 0; i < 300; i++) rig.update(1 / 30, 90, 180, 1.5, 0);
+    expect(wrap(rig.camera.alpha - alpha - 0.5)).toBeCloseTo(0, 3);
+  });
+
+  it('freezes mid-turn without a snap and resumes with the existing smoothing', () => {
+    for (const reduced of [false, true]) {
+      const rig = rigAt(0.19);
+      rig.reducedMotion = reduced;
+      // Part way through easing after a manual turn.
+      for (let i = 0; i < 10; i++) rig.update(1 / 30, 0, 0, 1, 0);
+      const easing = rig.camera.alpha;
+      expect(Math.abs(wrap(easing - behind(1) - 0.14))).toBeGreaterThan(0.1);
+      rig.followHeading = false;
+      rig.update(1 / 30, 0, 0, 1.2, 0);
+      expect(rig.camera.alpha).toBeCloseTo(easing, 10);
+
+      // Back under the manual helm: one frame moves by the same share as before the change.
+      rig.followHeading = true;
+      const gap = wrap(behind(1.2) + 0.14 - easing);
+      rig.update(1 / 30, 0, 0, 1.2, 0);
+      const share = 1 - Math.exp(-1 / 30 / (reduced ? 2.5 : 0.75));
+      expect(wrap(rig.camera.alpha - easing)).toBeCloseTo(gap * share, 10);
+      for (let i = 0; i < 30 * 20; i++) rig.update(1 / 30, 0, 0, 1.2, 0);
+      expect(wrap(rig.camera.alpha - behind(1.2) - 0.14)).toBeCloseTo(0, 3);
+    }
+  });
+
+  it('keeps a held yaw across a snap and starts behind the ship', () => {
+    const rig = rigAt(0.5);
+    expect(wrap(rig.camera.alpha - behind(0) - 0.14)).toBeCloseTo(0, 10);
+    rig.followHeading = false;
+    rig.update(1 / 30, 0, 0, 0, 0);
+    const alpha = rig.camera.alpha;
+    rig.snap();
+    rig.update(0, 5000, 0, 2, 0);
+    expect(rig.camera.alpha).toBeCloseTo(alpha, 10);
+
+    const fresh = new CameraRig(new Scene(engines[engines.length - 1]!), canvas);
+    fresh.followHeading = false;
+    fresh.orbitOffset = 0.14;
+    fresh.update(0, 0, 0, 2, 0);
+    expect(wrap(fresh.camera.alpha - behind(2) - 0.14)).toBeCloseTo(0, 10);
   });
 });
