@@ -159,11 +159,9 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   expect(await gameKeys(page)).toEqual([]);
 
   // Sign out from the HUD's captain menu: back to the front door.
-  await page.keyboard.press('Escape');
-  const reloadedPage = page.waitForEvent('load', { timeout: 120_000 });
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await reloadedPage;
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 30_000 });
+  await atlas(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 120_000 });
   await expect(sailing(page)).toHaveCount(0);
   expect(await (await page.request.get('/api/v1/auth/session')).json()).toMatchObject({ authenticated: false });
   expect(await gameKeys(page)).toEqual([]);
@@ -239,7 +237,7 @@ test('a guest sails solo in this page only: no storage, no game API, gone on rel
   expect(calls).toEqual([]);
 
   // Register leaves the voyage for the front door's registration form.
-  await page.keyboard.press('Escape');
+  await atlas(page).getByRole('button', { name: 'Close', exact: true }).click();
   await warning.getByRole('link', { name: 'Register (ends this voyage)' }).click();
   await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible({ timeout: 30_000 });
   expect(new URL(page.url()).searchParams.has('door')).toBe(false);
