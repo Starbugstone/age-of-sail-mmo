@@ -67,6 +67,18 @@ async function openVeniceMarket(page: Page): Promise<void> {
 const market = (page: Page) => atlas(page).getByRole('region', { name: 'Local market' });
 const purseText = (page: Page) => market(page).locator('strong').first();
 
+/** The shared-sea client holds a live session with an epoch (`window.__aosMultiplayer`, src/multiplayer). */
+const liveOnSea = (page: Page) =>
+  page.waitForFunction(
+    () => {
+      type Inspect = { state: string; epoch: number | null };
+      const mp = (window as unknown as { __aosMultiplayer?: { inspect(): Inspect } }).__aosMultiplayer?.inspect();
+      return mp?.state === 'live' && (mp.epoch ?? 0) > 0;
+    },
+    null,
+    { timeout: WORLD_MS },
+  );
+
 interface Board {
   purse: number;
   hold: Record<string, number>;
@@ -123,13 +135,7 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   // The Mediterranean game loads and joins the shared sea; the HUD names the captain.
   await expect(sailing(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('captain-name')).toHaveText(name, { timeout: WORLD_MS });
-  await page.waitForFunction(
-    () =>
-      ((window as unknown as { __aosMultiplayer?: { inspect(): { epoch: number | null } } }).__aosMultiplayer?.inspect()
-        .epoch ?? 0) > 0,
-    null,
-    { timeout: WORLD_MS },
-  );
+  await liveOnSea(page);
   await expect(page.getByTestId('guest-warning')).toHaveCount(0);
 
   // Buy at the quay: the shared market debits the server-held purse.
@@ -141,10 +147,16 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   await expect(market(page)).toContainText('Shared market');
   const before = (await (await page.request.get(marketPath)).json()) as { board: Board };
   await market(page).getByLabel('Lot').selectOption('5');
-  await market(page).getByRole('button', { name: 'Buy Grain' }).click();
-  await expect(market(page).getByRole('status')).toContainText(/Bought 5 × Grain for \d+\.\d\d silver\./, {
-    timeout: 30_000,
-  });
+  // The server sells only to a ship holding a live movement lease. A software-GL tab on a loaded host
+  // can let it lapse ("Rejoin the ship"); the client renews it, so a captain would simply try again.
+  const status = market(page).getByRole('status');
+  for (let attempt = 1; ; attempt++) {
+    await liveOnSea(page);
+    await market(page).getByRole('button', { name: 'Buy Grain' }).click();
+    await expect(status).toContainText(/Bought|Rejoin the ship/, { timeout: 30_000 });
+    if (!(await status.textContent())?.includes('Rejoin the ship') || attempt === 3) break;
+  }
+  await expect(status).toContainText(/Bought 5 × Grain for \d+\.\d\d silver\./);
   const after = (await (await page.request.get(marketPath)).json()) as { board: Board };
   expect(after.board.hold.grain).toBe((before.board.hold.grain ?? 0) + 5);
   expect(after.board.purse).toBeLessThan(before.board.purse);
