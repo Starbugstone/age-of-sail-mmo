@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration;
+
+use App\Captain\CaptainStore;
+use App\Captain\ClaimedBerthLocation;
+use App\Captain\Command\CreateCaptain;
+use App\Captain\Command\SetGuide;
+use App\Economy\CaptainCommandRunner;
+use App\Economy\CaptainSeed;
+use App\Economy\CommandAborted;
+use App\Economy\CommandKey;
+use App\Economy\Ledger;
+use App\Economy\LedgerAudit;
+use App\Tests\Captains;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Clock\NativeClock;
+
+/**
+ * Two real connections outside the test transaction wrapper (DAMA), so locks and commits are
+ * real. Rows are committed and deleted again in tearDown. Each lock wait is 1 s here.
+ */
+final class CaptainLockTest extends KernelTestCase
+{
+    private Connection $a;
+    private Connection $b;
+    private ?int $userId = null;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        /** @var Connection $default */
+        $default = static::getContainer()->get('doctrine.dbal.default_connection');
+        $params = $default->getParams();
+        $this->a = DriverManager::getConnection($params);
+        $this->b = DriverManager::getConnection($params);
+        $email = 'lock-'.bin2hex(random_bytes(4)).'@example.test';
+        $this->a->executeStatement(
+            "INSERT INTO user_account (email, display_name, password, roles, created_at, email_verified_at, session_version) VALUES (?, ?, 'x', '[]', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 1)",
+            [$email, substr('Lock '.bin2hex(random_bytes(4)), 0, 24)],
+        );
+        $this->userId = (int) $this->a->lastInsertId();
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ([$this->a, $this->b] as $c) {
+            while ($c->isTransactionActive()) {
+                $c->rollBack();
+            }
+        }
+        try {
+            $range = $this->a->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$this->userId]);
+            if (false !== $range) {
+                self::assertSame([], (new LedgerAudit($this->a, Captains::catalog()))->check((int) $range, (int) $range));
+            }
+        } finally {
+            $this->a->executeStatement('DELETE FROM user_account WHERE id = ?', [$this->userId]);
+            $this->a->close();
+            $this->b->close();
+            parent::tearDown();
+        }
+    }
+
+    public function testAWaitingCommandTimesOutRetriesAndThenSucceeds(): void
+    {
+        $this->runner($this->a)->run((int) $this->userId, new CreateCaptain(), self::createKey(), self::seed());
+        $this->a->beginTransaction();
+        $this->a->fetchOne('SELECT id FROM captain WHERE user_id = ? FOR UPDATE', [$this->userId]);
+
+        $sleeps = 0;
+        $started = microtime(true);
+        $outcome = $this->runner($this->b)->withSleep(function (int $ms) use (&$sleeps): void {
+            ++$sleeps;
+            self::assertGreaterThanOrEqual(20, $ms);
+            self::assertLessThanOrEqual(80, $ms);
+            $this->a->commit();
+        })->run((int) $this->userId, new SetGuide(false));
+
+        self::assertSame(1, $sleeps, 'B timed out once, then A released the lock.');
+        self::assertGreaterThanOrEqual(0.9, microtime(true) - $started, 'B waited for the lock first.');
+        self::assertFalse($outcome->state->guideEnabled);
+        self::assertSame(2, $outcome->state->revision);
+    }
+
+    public function testALockHeldThroughEveryAttemptAnswersBusy(): void
+    {
+        $this->runner($this->a)->run((int) $this->userId, new CreateCaptain(), self::createKey(), self::seed());
+        $this->a->beginTransaction();
+        $this->a->fetchOne('SELECT id FROM captain WHERE user_id = ? FOR UPDATE', [$this->userId]);
+
+        $sleeps = 0;
+        $started = microtime(true);
+        try {
+            $this->runner($this->b)->withSleep(static function () use (&$sleeps): void {
+                ++$sleeps;
+            })->run((int) $this->userId, new SetGuide(false));
+            self::fail('B ran while A held the captain lock.');
+        } catch (CommandAborted $e) {
+            self::assertSame('busy', $e->errorCode);
+            self::assertSame(503, $e->status);
+            self::assertSame(1, $e->retryAfterSeconds);
+        }
+        self::assertSame(CaptainCommandRunner::MAX_ATTEMPTS - 1, $sleeps);
+        self::assertGreaterThanOrEqual(CaptainCommandRunner::MAX_ATTEMPTS * 0.9, microtime(true) - $started);
+        $this->a->rollBack();
+        self::assertSame(1, (int) $this->a->fetchOne('SELECT guide_enabled FROM captain WHERE user_id = ?', [$this->userId]), 'Nothing written.');
+    }
+
+    public function testADuplicateCreationWaitsThenReplaysWithOneStartingGrant(): void
+    {
+        $this->a->beginTransaction();
+        $first = $this->runner($this->a)->run((int) $this->userId, new CreateCaptain(), self::createKey(), self::seed());
+        self::assertTrue($first->created);
+
+        $second = $this->runner($this->b)->withSleep(function (): void {
+            if ($this->a->isTransactionActive()) {
+                $this->a->commit();
+            }
+        })->run((int) $this->userId, new CreateCaptain(), self::createKey(), self::seed());
+
+        self::assertTrue($second->replayed);
+        self::assertFalse($second->created);
+        self::assertSame(30000, $second->state->purseMinor);
+        self::assertSame(1, (int) $this->a->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$this->userId]));
+        self::assertSame(1, (int) $this->a->fetchOne('SELECT COUNT(*) FROM ledger_entry l JOIN captain c ON c.id = l.captain_id WHERE c.user_id = ?', [$this->userId]));
+        self::assertSame(1, (int) $this->a->fetchOne('SELECT COUNT(*) FROM action_receipt r JOIN captain c ON c.id = r.captain_id WHERE c.user_id = ?', [$this->userId]));
+    }
+
+    private function runner(Connection $c): CaptainCommandRunner
+    {
+        return new CaptainCommandRunner(new CaptainStore($c), new ClaimedBerthLocation($c), Captains::catalog(), new Ledger($c), new NativeClock('UTC'), 1);
+    }
+
+    private static function createKey(): CommandKey
+    {
+        return CommandKey::of(CreateCaptain::KEY, 'create', []);
+    }
+
+    private static function seed(): CaptainSeed
+    {
+        return new CaptainSeed(Captains::LOOK, 'hero-merchant');
+    }
+}

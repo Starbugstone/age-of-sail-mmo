@@ -1,6 +1,6 @@
 # API and data model
 
-The [accounts](#accounts) and the [interim presence report](#interim-presence-reports) are implemented in `backend/`. The rest of this page is a proposal. There are no live game endpoints in the [single-player demo](gameplay-demo.md). Accounts use email and password since the [2026-12-13 decision](decisions.md#2026-12-13--accounts-admin-panel-and-deployment); the first game endpoints will add a server-created character to the account. Restore from the server on reconnect. Client checkpoint files, lab hooks and override parameters have no role in this protocol.
+The [accounts](#accounts), the [captain](#captain) and the [interim presence report](#interim-presence-reports) are implemented in `backend/`. The rest of this page is a proposal. There are no live game endpoints in the [single-player demo](gameplay-demo.md). Accounts use email and password since the [2026-12-13 decision](decisions.md#2026-12-13--accounts-admin-panel-and-deployment); the first game endpoints will add a server-created character to the account. Restore from the server on reconnect. Client checkpoint files, lab hooks and override parameters have no role in this protocol.
 
 For a voyage planned in port, the client can retain a pending destination. Submit the movement intent only after the server confirms the undock transition. Bind it to the new scene epoch, controlling session and current revision. On a lost response, retry the same transition idempotently or resynchronise before sending the intent. A rejected transition leaves the character docked. Exercise both orderings in the [two-browser trial](presence.md#first-two-browser-trial).
 
@@ -40,7 +40,7 @@ nearby is a full authoritative bounded roster for this interest scope at serverT
 
 All bodies are JSON. Errors share one shape: `{"error": {"code": "...", "message": "...", "fields": {...}}}`, where `fields` maps an input to its problem on a 422. Responses under `/api` are `Cache-Control: no-store`.
 
-Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) shared with the account pages. A state-changing request must send `Content-Type: application/json` and, if the browser adds `Origin` or `Sec-Fetch-Site`, come from the same origin; otherwise it gets 415 `json_required` or 403 `cross_origin`. A request without a session gets 401 `unauthenticated`.
+Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) shared with the account pages. A state-changing request must send `Content-Type: application/json` with a body of at most 8 KiB and, if the browser adds `Origin` or `Sec-Fetch-Site`, come from the same origin (`Origin: null` is not); otherwise it gets 415 `json_required`, 413 `payload_too_large` or 403 `cross_origin`. Everything under `/api/v1/` except `/api/v1/auth/` needs a session; without one the answer is 401 `unauthenticated`.
 
 | Method | Path | Answer |
 | --- | --- | --- |
@@ -51,7 +51,13 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/auth/verification/resend` | `{email}` → 202 `accepted` |
 | POST | `/api/v1/auth/password-reset` | `{email}` → 202 `accepted` |
 | POST | `/api/v1/auth/password-reset/confirm` | `{token, password}` → 200 `password_changed` |
+| GET | `/api/v1/auth/session` | Always 200: `{"authenticated": false}`, or `{"authenticated": true, "user": {...}}` with the `/api/v1/me` user. A suspended account or an ended session reads as signed out. Read-only; token bucket 20, then 10 per 10 s per user or, signed out, per IP. The game boots with it, so a signed-out start logs no 401. |
 | GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt}}` |
+| GET | `/api/v1/captain` | [Bootstrap](#captain): server time, user, rules version, features, links and the captain (or `null`) |
+| POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
+| PUT | `/api/v1/captain/look` | `{look}` → 200 `{captain}` |
+| PUT | `/api/v1/captain/guide` | `{enabled}` → 200 `{captain}` |
+| POST | `/api/v1/captain/berth` | INTERIM `{action: "dock", settlementId}` or `{action: "undock"}` → 200 `{captain}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 
 The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again.
@@ -64,6 +70,32 @@ The links in emails open the account pages (`/verify-email`, `/reset-password`),
 - Other limits answer 429 `rate_limited` with `Retry-After`.
 
 Rules, token lifetimes and session handling: [backend README](../backend/README.md#accounts).
+
+### Captain
+
+One captain per account, owned by the server. The game caches the JSON below and sends only intents; identity always comes from the session, never from a body or query field. Unknown body fields are refused with 422 `invalid_input`.
+
+```json
+{"revision": 3, "name": "Ada", "createdAt": "2026-12-13T10:00:00Z",
+ "look": {"skin": "Honey", "hair": "Chestnut", "coat": "Admiralty", "sash": "Scarlet", "hat": true, "beard": true, "queue": true},
+ "guide": {"enabled": true, "oilUnits": 0, "storedOilUnits": 0, "profitMinor": 0},
+ "purseMinor": 30000,
+ "ship": {"activeHull": "hero-merchant", "owned": ["hero-merchant"], "capacityKg": 120000, "holdMassKg": 0},
+ "hold": {}, "entrepot": {},
+ "berth": {"dockedAt": "velastra", "originId": "spawn", "departedAtMs": 1796652000000, "source": "client-claim"}}
+```
+
+- **Bootstrap** `GET /api/v1/captain[?knownRevision=N]`: `{serverTimeMs, user: {id, displayName, admin}, rulesVersion, features, links: {account, admin|null}, captain|null}`. When `knownRevision` equals the current revision the answer is `{serverTimeMs, unchanged: true, revision}`. It never creates or changes anything. `features` lists `trade`, `entrepot`, `shipyard`, `fishing`, `contracts`, `pve` and `piracy`; all are `false` until their endpoints exist.
+- **Commission** `POST /api/v1/captain {look}`: the purse, starter hull and spawn come from server data. Repeating it, even concurrently, returns the same captain with 200 and grants the starting purse once.
+- **Look** is validated against `shared/data/captain/wardrobe.json`: each slot one of its palette keys, `hat`, `beard`, `queue` booleans. Look, guide and berth changes bump `revision`; repeating the same value changes nothing.
+- **Berth (interim)**: a dock at settlement S is accepted once the straight line from the last departure (or the spawn) to S's dock circle could have been sailed at 42 m/s on the server clock. Docking where already docked or undocking at sea is a no-op 200. Errors: 409 `passage_too_short` with `retryAfterMs`, 409 `already_docked_elsewhere`, 422 `unknown_settlement`. Server movement replaces this endpoint.
+- **Refusals** carry the current captain: `{"error": {"code", "message", ...}, "captain": {...}}`.
+- **Common errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `captain_missing`, 409 `rules_changed` (the `X-Rules-Version` header differs from `rulesVersion`; no header passes), 422 `invalid_input` with `fields`, 429 `rate_limited` with `Retry-After`, 503 `busy` with `Retry-After: 1` (retry the same request).
+- **Rate limits** per user, checked before any lock: reads token bucket 20 then 10 per 10 s; look, guide and berth 30 per minute; commission 5 per hour. Economy commands will use their own bucket (20, then 10 per 10 s).
+- **Rules version** (`rulesVersion`, 12 hex digits): SHA-256 over `"<path>\n<sha256 hex of the file bytes>\n"` for each file in path order: `captain/wardrobe.json`, `economy/{commodities,lab-shipyard,lab-trade,online-interim,settlements}.json` and every `ships/*.json` under `shared/data`. The game build computes the same value.
+- **Economy commands** (trades, transfers, shipyard; not implemented yet) will carry a `commandId` matching `^[A-Za-z0-9_-]{16,64}$` (a UUID v4 fits). The same id and body replays the stored receipt; the same id with another body is 409 `idempotency_conflict`. Refusals are not stored.
+
+Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
 
 ### Interim presence reports
 

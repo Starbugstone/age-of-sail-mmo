@@ -23,6 +23,24 @@ final class ApiGuardTest extends WebCase
         self::assertResponseStatusCodeSame(403);
     }
 
+    public function testNullOriginIsNotThisOrigin(): void
+    {
+        $this->postJson('/api/v1/auth/password-reset', ['email' => 'x@example.test'], ['HTTP_ORIGIN' => 'null']);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('cross_origin', $this->errorCode());
+        $this->postJson('/api/v1/auth/password-reset', ['email' => 'x@example.test'], ['HTTP_SEC_FETCH_SITE' => 'same-site']);
+        self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testBodiesAbove8KiBAreRefused(): void
+    {
+        $this->postJson('/api/v1/auth/password-reset', ['email' => 'x@example.test', 'pad' => str_repeat('a', 9 * 1024)]);
+        self::assertResponseStatusCodeSame(413);
+        self::assertSame('payload_too_large', $this->errorCode());
+        $this->client->request('POST', '/api/v1/auth/password-reset', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_CONTENT_LENGTH' => '100000'], content: '{}');
+        self::assertResponseStatusCodeSame(413);
+    }
+
     public function testSameOriginPostIsAccepted(): void
     {
         $this->postJson('/api/v1/auth/password-reset', ['email' => 'x@example.test'], ['HTTP_ORIGIN' => 'http://localhost', 'HTTP_SEC_FETCH_SITE' => 'same-origin']);

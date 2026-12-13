@@ -31,9 +31,11 @@ final class AuditType
     public const CLI_CREATE_USER = 'cli.create_user';
     public const CLI_SET_ADMIN = 'cli.set_admin';
     public const PRESENCE_REJECTED = 'presence.rejected_jump';
+    /** INTERIM: a claimed dock arrived faster than the passage bound allows (first refusal per leg). */
+    public const BERTH_REJECTED = 'berth.rejected_passage';
 
     /** Prefixes offered in the admin log filter. */
-    public const GROUPS = ['auth', 'account', 'admin', 'cli', 'presence'];
+    public const GROUPS = ['auth', 'account', 'admin', 'cli', 'presence', 'berth'];
 
     private function __construct()
     {

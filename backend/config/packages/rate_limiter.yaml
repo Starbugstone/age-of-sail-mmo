@@ -17,3 +17,26 @@ framework:
             policy: sliding_window
             limit: 5
             interval: '15 minutes'
+
+        # Captain and economy API (docs/api.md#captain), per user. Checked before any row lock.
+        captain_read:
+            policy: token_bucket
+            limit: 20
+            rate: { interval: '10 seconds', amount: 10 }
+        captain_write:
+            policy: sliding_window
+            limit: 30
+            interval: '1 minute'
+        captain_create:
+            policy: sliding_window
+            limit: 5
+            interval: '1 hour'
+        economy_command:
+            policy: token_bucket
+            limit: 20
+            rate: { interval: '10 seconds', amount: 10 }
+        # GET /api/v1/auth/session, per user or, signed out, per client IP.
+        session_read:
+            policy: token_bucket
+            limit: 20
+            rate: { interval: '10 seconds', amount: 10 }

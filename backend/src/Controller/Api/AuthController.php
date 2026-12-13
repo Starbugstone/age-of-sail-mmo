@@ -8,6 +8,8 @@ use App\Account\AccountService;
 use App\Account\EmailInput;
 use App\Account\PasswordInput;
 use App\Account\RegistrationInput;
+use App\Entity\User;
+use App\Http\AccountView;
 use App\Http\ApiError;
 use App\Http\RateLimits;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -37,6 +39,23 @@ final class AuthController extends AbstractController
         $this->accounts->register($input);
 
         return new JsonResponse(['status' => 'verification_sent', 'message' => 'Check your inbox to confirm your email address, then sign in.'], Response::HTTP_ACCEPTED);
+    }
+
+    /**
+     * Whether this browser is signed in, always 200, so the game can boot without a 401 in the
+     * console. A suspended account or an ended session reads as signed out. Read-only.
+     */
+    #[Route('/session', name: 'api_session', methods: ['GET'])]
+    public function session(Security $security, Request $request): JsonResponse
+    {
+        $user = $security->getUser();
+        $user = $user instanceof User ? $user : null;
+        $this->limits->sessionRead($user?->getId(), $request->getClientIp());
+        if (null === $user) {
+            return new JsonResponse(['authenticated' => false]);
+        }
+
+        return new JsonResponse(['authenticated' => true, 'user' => AccountView::of($user)]);
     }
 
     /** The json_login authenticator answers this route; the action only runs for a malformed request. */
