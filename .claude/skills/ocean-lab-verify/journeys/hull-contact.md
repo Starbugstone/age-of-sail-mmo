@@ -43,7 +43,7 @@ the terrain and a harbour obstruction (a landing rectangle near a quay, `harbour
 the shallowest probe is a pier, the hull tries to go straight on, then to pivot, else stops at 0 kn:
 it reports `scraping` but is grounded only if the terrain alone leaves no clearance, and it never
 slides along a pier. `setPose` on a pier throws `RangeError`; a moored hull is never moved by a
-collision. Unit: `$S/unit.sh model.test -t 'stops at a pier'`; the harbour journeys are in
+collision. Unit: `$S/unit.sh model.test -t 'pier'`; the harbour journeys are in
 [helm](helm.md#sweeps-and-port-departures).
 
 **Shallow-water squat** (no spec asserts it; run by hand): `squatAt(v, h, D) = min(0.18 D,

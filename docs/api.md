@@ -51,7 +51,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/auth/verification/resend` | `{email}` → 202 `accepted` |
 | POST | `/api/v1/auth/password-reset` | `{email}` → 202 `accepted` |
 | POST | `/api/v1/auth/password-reset/confirm` | `{token, password}` → 200 `password_changed` |
-| GET | `/api/v1/auth/session` | Always 200: `{"authenticated": false}`, or `{"authenticated": true, "user": {...}}` with the `/api/v1/me` user. A suspended account or an ended session reads as signed out. Read-only; token bucket 20, then 10 per 10 s per user or, signed out, per IP. The game boots with it, so a signed-out start logs no 401. |
+| GET | `/api/v1/auth/session` | Always 200: `{"authenticated": false, "guestPlay": true}`, or `{"authenticated": true, "user": {...}, "guestPlay": true}` with the `/api/v1/me` user. `guestPlay` (boolean, in every answer) says whether a visitor without an account may play as a guest; administrators switch it on `/admin/settings` and it is `true` until one turns it off. A suspended account or an ended session reads as signed out. Read-only; token bucket 20, then 10 per 10 s per user or, signed out, per IP. The game boots with it, so a signed-out start logs no 401. |
 | GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt}}` |
 | GET | `/api/v1/captain` | [Bootstrap](#captain): server time, user, rules version, features, links and the captain (or `null`) |
 | POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
@@ -64,7 +64,9 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | GET | `/api/v1/economy/receipts` | `?before=<id>&limit=1..50` (default 20) → 200 `{receipts: [{id, command, response, createdAt}], next}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 
-The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again. The online game build calls these endpoints through [`@aos/game-api`](ocean-lab.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false}` or `{"authenticated": true, "user": {...}}`).
+The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again. The online game build calls these endpoints through [`@aos/game-api`](ocean-lab.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false, "guestPlay": true}` or `{"authenticated": true, "user": {...}, "guestPlay": true}`).
+
+**Guest play.** A visitor without an account may play the online build as a guest when `guestPlay` is `true`. Guest play runs in the browser with the demo rules, calls no captain, economy or presence endpoint and saves nothing on the server. When `guestPlay` is `false` the game asks the visitor to sign in. The value is read at each session request (one primary-key read), so a change on `/admin/settings` applies to the next boot; a guest already playing is not stopped.
 
 ### Accounts
 

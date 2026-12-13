@@ -33,9 +33,11 @@ final class AuditType
     public const PRESENCE_REJECTED = 'presence.rejected_jump';
     /** INTERIM: a claimed dock arrived faster than the passage bound allows (first refusal per leg). */
     public const BERTH_REJECTED = 'berth.rejected_passage';
+    /** An administrator turned guest play on or off. Context: old and new value. */
+    public const SETTINGS_GUEST_PLAY = 'settings.guest_play';
 
     /** Prefixes offered in the admin log filter. */
-    public const GROUPS = ['auth', 'account', 'admin', 'cli', 'presence', 'berth'];
+    public const GROUPS = ['auth', 'account', 'admin', 'cli', 'presence', 'berth', 'settings'];
 
     private function __construct()
     {

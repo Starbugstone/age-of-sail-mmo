@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+
+#[ORM\Entity]
+class PortStock
+{
+    #[ORM\Id]
+    #[ORM\Column(length: 32)]
+    private string $settlementId = '';
+    #[ORM\Id]
+    #[ORM\Column(length: 32)]
+    private string $commodityId = '';
+    #[ORM\Column(options: ['unsigned' => true])]
+    private int $units = 0;
+    #[ORM\Column(options: ['unsigned' => true])]
+    private int $tick = 0;
+
+    private function __construct()
+    {
+    }
+}

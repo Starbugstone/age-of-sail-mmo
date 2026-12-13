@@ -11,7 +11,7 @@ use Symfony\Contracts\Cache\CacheInterface;
  * lab reads). World metres, +x east, +z north.
  *
  * @phpstan-type Point array{x: float, z: float}
- * @phpstan-type Settlement array{id: string, name: string, pos: Point, harbour: Point}
+ * @phpstan-type Settlement array{id: string, name: string, rank: int, pos: Point, harbour: Point, quay: Point}
  * @phpstan-type Place array{id: string, kind: string, name: string, pos: Point}
  * @phpstan-type Bounds array{minX: float, maxX: float, minZ: float, maxZ: float}
  * @phpstan-type Region array{id: string, bounds: Bounds, settlements: list<Settlement>, places: list<Place>}
@@ -27,8 +27,8 @@ final class WorldMap
     /** @return Region */
     public function region(): array
     {
-        $manifest = $this->readJson('world/lab-region/manifest.json');
-        $settlements = $this->readJson('economy/settlements.json');
+        $manifest = $this->readJson('world/mediterranean/manifest.json');
+        $settlements = $this->readJson('world/mediterranean/atlas.json');
         $bounds = self::arr($manifest['bounds'] ?? null);
 
         return [
@@ -43,8 +43,10 @@ final class WorldMap
                 'id' => self::str(self::arr($s)['id'] ?? null),
                 'name' => self::str(self::arr($s)['name'] ?? null),
                 'pos' => self::point(self::arr($s)['pos'] ?? null),
-                'harbour' => self::point(self::arr($s)['harbour'] ?? null),
-            ], array_values(self::arr($settlements['settlements'] ?? null))),
+                'rank' => (int) self::num(self::arr($s)['rank'] ?? null),
+                'quay' => self::quay(self::arr($s)),
+                'harbour' => self::point(self::arr($s)['approach'] ?? null),
+            ], array_values(self::arr($settlements['towns'] ?? null))),
             'places' => array_map(static fn (mixed $p): array => [
                 'id' => self::str(self::arr($p)['id'] ?? null),
                 'kind' => self::str(self::arr($p)['kind'] ?? null),
@@ -62,11 +64,11 @@ final class WorldMap
      */
     public function chart(): array
     {
-        $file = $this->path('world/lab-region/chart.json');
+        $file = $this->path('world/mediterranean/coast.json');
         $key = 'world_chart_'.md5($file.'|'.(string) @filemtime($file));
 
         return $this->cache->get($key, function () {
-            $chart = $this->readJson('world/lab-region/chart.json');
+            $chart = $this->readJson('world/mediterranean/coast.json');
             $rings = static fn (mixed $list): array => array_map(
                 static fn (mixed $ring): array => array_map(
                     static fn (mixed $p): array => [(int) round(self::num(self::arr($p)['x'] ?? null)), (int) round(self::num(self::arr($p)['z'] ?? null))],
@@ -82,13 +84,24 @@ final class WorldMap
     /** @return Settlement|null */
     public function settlement(string $id): ?array
     {
-        foreach ($this->region()['settlements'] as $settlement) {
-            if ($settlement['id'] === $id) {
-                return $settlement;
-            }
-        }
+        $file = $this->path('world/mediterranean/atlas.json');
+        $key = 'ports_'.md5($file.'|'.(string) filemtime($file));
+        $ports = $this->cache->get($key, fn () => array_column($this->region()['settlements'], null, 'id'));
 
-        return null;
+        return $ports[$id] ?? null;
+    }
+
+    /**
+     * @param array<array-key,mixed> $s
+     *
+     * @return Point
+     */
+    private static function quay(array $s): array
+    {
+        $a = self::point($s['landing'] ?? null);
+        $b = self::point($s['approach'] ?? null);
+
+        return ['x' => ($a['x'] + $b['x']) / 2, 'z' => ($a['z'] + $b['z']) / 2];
     }
 
     /** @return array<string, mixed> */

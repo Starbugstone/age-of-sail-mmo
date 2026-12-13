@@ -1,0 +1,239 @@
+/**
+ * Opt-in multiplayer for the ocean lab (`?mp=1`, docs/movement-sync.md). Joins the lab sea through
+ * SyncClient, turns the helm into intents, keeps the owner's simulator near its server plan and
+ * draws the other captains. Without the flag none of this is created and the lab is unchanged.
+ *
+ * Network cadence is SyncClient's: this module calls `steer` at most once per frame with an order
+ * that only changes on a real helm change, and never sends a position.
+ */
+import type { Scene } from '@babylonjs/core/scene';
+import type {
+  Vec2,
+  FrameContext,
+  OceanSystem,
+  QualityPreset,
+  ShipMotionState,
+  WaveSampler,
+  WindState,
+  WorldQuery,
+} from '@aos/contracts';
+import {
+  evaluatePlan,
+  reconcileOwner,
+  Roster,
+  SyncClient,
+  type MovementPlan,
+  type PlanWind,
+  type RosterEntry,
+  type SyncState,
+} from '@aos/net-sync';
+import { connectionBadge, reconcilesOwner } from './connection';
+import { helmOrder, shouldSendOrder, type HelmOrder, type HelmReading } from './intent';
+import { correctedState, correctionGapM, ownerPose } from './owner';
+import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
+import { ConnectionBadgeView } from './badge';
+import { fetchTransport } from './transport';
+
+export { multiplayerEnabled } from './flag';
+
+export interface MultiplayerHost {
+  readonly scene: Scene;
+  readonly canvas: HTMLCanvasElement;
+  readonly ocean: Pick<OceanSystem, 'addWakeSource'>;
+  readonly sampler: WaveSampler;
+  readonly world: WorldQuery;
+  readonly quality: QualityPreset;
+  readonly assetBaseUrl: string;
+  /** Absolute position of the local rendering origin. */
+  readonly origin?: Vec2;
+  onWind?(wind: PlanWind): void;
+  onJoin?(plan: MovementPlan): void;
+  onState?(state: SyncState): void;
+  readonly sceneId: string;
+  readonly hullId: string;
+  /** The local simulator's latest fixed-step state. */
+  motion(): ShipMotionState;
+  /** Move the local simulator onto a corrected state; `snapped` resets its interpolation too. */
+  applyOwner(state: ShipMotionState, snapped: boolean): void;
+  helm(): HelmReading;
+}
+
+export interface MultiplayerInspection {
+  readonly state: SyncState;
+  readonly badge: string;
+  readonly epoch: number | null;
+  readonly serverNowMs: number | null;
+  readonly ownPlan: { readonly epoch: number; readonly rev: number; readonly end: string } | null;
+  /** Distance from the local ship to its server pose at the last frame, metres. */
+  readonly correctionM: number | null;
+  readonly lastOrder: HelmOrder | null;
+  readonly lastError: string | null;
+  readonly remotes: RemoteShipInspection[];
+}
+
+export interface MultiplayerSession {
+  update(ctx: FrameContext, wind: WindState, lightsOn: boolean, showLabels: boolean): void;
+  setQuality(q: QualityPreset): void;
+  resize(): void;
+  inspect(): MultiplayerInspection;
+  dispose(): void;
+}
+
+/** randomUUID needs a secure context; a phone on the LAN opens the lab over plain http. */
+function newJoinId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
+  const client = new SyncClient(
+    {
+      transport: fetchTransport(),
+      now: () => performance.now(),
+      setTimer: (fn, ms) => window.setTimeout(fn, ms),
+      clearTimer: (handle) => window.clearTimeout(handle as number),
+    },
+    // One identity per tab, reused for every join so a retried join replays its epoch.
+    { joinId: newJoinId() },
+  );
+  const roster = new Roster();
+  const fleet = new RemoteFleet(host);
+  const badge = new ConnectionBadgeView(host.canvas);
+  let lastError: string | null = null;
+  let lastOrder: HelmOrder | null = null;
+  let orderEpoch: number | null = null;
+  let correctionM: number | null = null;
+
+  const showState = (): void => badge.show(connectionBadge(client.state, lastError));
+  const unsubscribe = [
+    client.onWind((wind) => host.onWind?.(wind)),
+    client.onState((next) => {
+      host.onState?.(next);
+      if (next === 'live') lastError = null;
+      if (next !== 'live' && next !== 'reconnecting') correctionM = null;
+      showState();
+    }),
+    client.onError((error) => {
+      lastError = error.message;
+      if (error.code !== 'network') console.warn(`[multiplayer] ${error.request}: ${error.code} ${error.message}`);
+      showState();
+    }),
+    client.onOwnPlan((plan: MovementPlan) => {
+      // A new epoch starts a new intent sequence: give the helm's order again.
+      if (plan.epoch !== orderEpoch) {
+        host.onJoin?.(plan);
+        orderEpoch = plan.epoch;
+        lastOrder = null;
+      }
+    }),
+    client.onRoster((entries: RosterEntry[], serverNow: number) => {
+      roster.apply(entries, serverNow);
+      reconcileFleet();
+    }),
+  ];
+
+  function reconcileFleet(): void {
+    fleet.reconcile(roster.actorIds().map((actorId) => ({ actorId, hullId: roster.entry(actorId)?.hullId ?? '' })));
+  }
+
+  const onVisibility = (): void => client.setHidden(document.hidden);
+  const onPageHide = (): void => void client.leave();
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', onPageHide);
+  client.setHidden(document.hidden);
+  showState();
+  client.join(host.sceneId, host.hullId);
+
+  function steer(): void {
+    if (client.state !== 'live') return;
+    const order = helmOrder(host.helm());
+    if (!shouldSendOrder(lastOrder, order)) return;
+    lastOrder = order;
+    client.steer(order);
+  }
+
+  function reconcile(dtSec: number): void {
+    const plan = client.ownPlan;
+    if (!plan || !reconcilesOwner(client.state) || !client.clock.isSynced) return;
+    const local = host.motion();
+    if (local.mooredAt) return; // Lab docking is not on the server yet; the ship rejoins its plan on casting off.
+    const server = evaluatePlan(plan, client.serverNow());
+    correctionM = correctionGapM(local, server);
+    const corrected = reconcileOwner(ownerPose(local), server, dtSec);
+    // When the server stops at the coast, continued local thrust would otherwise
+    // push the bow through its clearance margin on every frame.
+    if (!server.moving && (plan.end === 'coast' || plan.end === 'edge')) {
+      host.applyOwner({ ...local, pos: { x: server.x, z: server.z }, speedMs: 0, headingRad: corrected.h }, false);
+      return;
+    }
+    const next = correctedState(local, corrected);
+    if (next) host.applyOwner(next, corrected.snapped);
+  }
+
+  function samples(serverNow: number): RemoteSample[] {
+    const out: RemoteSample[] = [];
+    for (const actorId of roster.actorIds()) {
+      const entry = roster.entry(actorId);
+      const pose = roster.pose(actorId, serverNow);
+      if (!entry || !pose) continue;
+      out.push({
+        actorId,
+        name: entry.name,
+        hullId: entry.hullId,
+        x: pose.x - (host.origin?.x ?? 0),
+        z: pose.z - (host.origin?.z ?? 0),
+        h: pose.h,
+        v: pose.v,
+        moving: pose.moving,
+        opacity: roster.opacity(actorId, serverNow),
+      });
+    }
+    return out;
+  }
+
+  const session: MultiplayerSession = {
+    update(ctx, wind, lightsOn, showLabels) {
+      steer();
+      reconcile(ctx.dtSec);
+      if (!client.clock.isSynced) return;
+      const serverNow = client.serverNow();
+      if (roster.sweep(serverNow).length) reconcileFleet();
+      fleet.update(ctx, samples(serverNow), wind, lightsOn, showLabels);
+    },
+    setQuality(q) {
+      fleet.setQuality(q);
+    },
+    resize() {
+      fleet.resize();
+    },
+    inspect() {
+      const plan = client.ownPlan;
+      return {
+        state: client.state,
+        badge: connectionBadge(client.state, lastError).text,
+        epoch: client.epoch,
+        serverNowMs: client.clock.isSynced ? client.serverNow() : null,
+        ownPlan: plan ? { epoch: plan.epoch, rev: plan.rev, end: plan.end } : null,
+        correctionM,
+        lastOrder,
+        lastError,
+        remotes: fleet.inspect(),
+      };
+    },
+    dispose() {
+      for (const off of unsubscribe) off();
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      void client.leave();
+      roster.clear();
+      fleet.dispose();
+      badge.dispose();
+      delete (window as MultiplayerWindow).__aosMultiplayer;
+    },
+  };
+  // Lab test hook beside window.__aosLab: read-only inspection of the shared-sea session.
+  (window as MultiplayerWindow).__aosMultiplayer = { inspect: () => session.inspect() };
+  return session;
+}
+
+type MultiplayerWindow = Window & { __aosMultiplayer?: { inspect(): MultiplayerInspection } };

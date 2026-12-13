@@ -1,0 +1,1067 @@
+import { describe, expect, it } from 'vitest';
+import type { HelmOrder, MovementPlan, PlanWind, RosterEntry } from './protocol';
+import {
+  MOVEMENT_PATHS,
+  SyncClient,
+  type SyncClientDeps,
+  type SyncError,
+  type SyncState,
+  type TransportResponse,
+} from './syncClient';
+import { makeEntry, makePlan, T0 } from './testing';
+import { DEFAULT_TUNING } from './tuning';
+
+const { pollMs, hiddenPollMs, intentMinIntervalMs } = DEFAULT_TUNING;
+const SCENE = 'sea:lab-region';
+const HULL = 'lateen-coaster';
+
+/** Let every settled promise run its handlers. */
+async function flush(): Promise<void> {
+  for (let i = 0; i < 12; i += 1) await Promise.resolve();
+}
+
+interface Timer {
+  id: number;
+  atMs: number;
+  fn: () => void;
+}
+
+/** Hand-driven local clock and timers. Nothing here reads real time. */
+class FakeTimers {
+  nowMs = 0;
+  private nextId = 1;
+  private timers: Timer[] = [];
+
+  readonly now = (): number => this.nowMs;
+
+  readonly setTimer = (fn: () => void, ms: number): unknown => {
+    const id = this.nextId;
+    this.nextId += 1;
+    this.timers.push({ id, atMs: this.nowMs + ms, fn });
+    return id;
+  };
+
+  readonly clearTimer = (handle: unknown): void => {
+    this.timers = this.timers.filter((timer) => timer.id !== handle);
+  };
+
+  get pending(): number {
+    return this.timers.length;
+  }
+
+  /** Delay of the earliest timer from now, or null with none set. */
+  get nextDelayMs(): number | null {
+    if (this.timers.length === 0) return null;
+    return Math.min(...this.timers.map((timer) => timer.atMs)) - this.nowMs;
+  }
+
+  async advance(ms: number): Promise<void> {
+    const target = this.nowMs + ms;
+    for (;;) {
+      const due = this.timers.filter((timer) => timer.atMs <= target).sort((a, b) => a.atMs - b.atMs || a.id - b.id)[0];
+      if (due === undefined) break;
+      this.timers = this.timers.filter((timer) => timer !== due);
+      this.nowMs = Math.max(this.nowMs, due.atMs);
+      due.fn();
+      await flush();
+    }
+    this.nowMs = target;
+    await flush();
+  }
+}
+
+interface Call {
+  kind: string;
+  path: string;
+  body: Record<string, unknown>;
+  sentAtMs: number;
+  settle: ((response: TransportResponse) => void) | null;
+  fail: ((reason: Error) => void) | null;
+}
+
+/** Records every request and answers only when the test says so. */
+class FakeTransport {
+  readonly calls: Call[] = [];
+  maxInFlight = 0;
+
+  constructor(private readonly timers: FakeTimers) {}
+
+  readonly post = (path: string, body: unknown): Promise<TransportResponse> => {
+    return new Promise<TransportResponse>((resolve, reject) => {
+      this.calls.push({
+        kind: path.slice(path.lastIndexOf('/') + 1),
+        path,
+        body: structuredClone(body) as Record<string, unknown>,
+        sentAtMs: this.timers.nowMs,
+        settle: resolve,
+        fail: reject,
+      });
+      this.maxInFlight = Math.max(this.maxInFlight, this.open.length);
+    });
+  };
+
+  get open(): Call[] {
+    return this.calls.filter((call) => call.settle !== null);
+  }
+
+  get last(): Call {
+    const call = this.calls.at(-1);
+    if (call === undefined) throw new Error('no request was made');
+    return call;
+  }
+
+  get kinds(): string[] {
+    return this.calls.map((call) => call.kind);
+  }
+
+  private take(): Call {
+    const call = this.open[0];
+    if (call === undefined) throw new Error('no request is in flight');
+    return call;
+  }
+
+  async respond(status: number, body: unknown): Promise<void> {
+    const call = this.take();
+    const settle = call.settle;
+    call.settle = null;
+    call.fail = null;
+    settle?.({ status, body });
+    await flush();
+  }
+
+  async drop(): Promise<void> {
+    const call = this.take();
+    const fail = call.fail;
+    call.settle = null;
+    call.fail = null;
+    fail?.(new Error('offline'));
+    await flush();
+  }
+}
+
+const apiError = (code: string): { error: { code: string; message: string } } => ({ error: { code, message: code } });
+
+class Harness {
+  readonly timers = new FakeTimers();
+  readonly transport = new FakeTransport(this.timers);
+  readonly client: SyncClient;
+  readonly states: SyncState[] = [];
+  readonly plans: MovementPlan[] = [];
+  readonly rosters: { entries: RosterEntry[]; serverNow: number }[] = [];
+  readonly winds: PlanWind[] = [];
+  readonly errors: SyncError[] = [];
+  epoch = 0;
+  rev = 0;
+
+  constructor(joinId?: string) {
+    const deps: SyncClientDeps = {
+      transport: this.transport,
+      now: this.timers.now,
+      setTimer: this.timers.setTimer,
+      clearTimer: this.timers.clearTimer,
+    };
+    this.client = new SyncClient(deps, joinId === undefined ? {} : { joinId });
+    this.client.onState((state) => this.states.push(state));
+    this.client.onOwnPlan((plan) => this.plans.push(plan));
+    this.client.onRoster((entries, serverNow) => this.rosters.push({ entries, serverNow }));
+    this.client.onWind((wind) => this.winds.push(wind));
+    this.client.onError((error) => this.errors.push(error));
+  }
+
+  /** Server time: the server clock runs T0 ahead of the local one. */
+  get serverTimeMs(): number {
+    return T0 + this.timers.nowMs;
+  }
+
+  plan(rev = this.rev, epoch = this.epoch): MovementPlan {
+    return makePlan({ epoch, rev, t0: T0 });
+  }
+
+  /** The server answers a join it has already served: same epoch, current plan. */
+  async replayJoin(): Promise<void> {
+    expect(this.transport.open[0]?.kind).toBe('join');
+    const now = this.serverTimeMs;
+    await this.transport.respond(200, {
+      serverTimeMs: now,
+      epoch: this.epoch,
+      leaseUntilMs: now + 35000,
+      nextPollMs: pollMs,
+      plan: this.plan(),
+    });
+  }
+
+  async answerJoin(nextPollMs = pollMs): Promise<void> {
+    expect(this.transport.open[0]?.kind).toBe('join');
+    this.epoch += 1;
+    this.rev = 1;
+    const now = this.serverTimeMs;
+    await this.transport.respond(200, {
+      serverTimeMs: now,
+      epoch: this.epoch,
+      leaseUntilMs: now + 35000,
+      nextPollMs,
+      plan: this.plan(),
+    });
+  }
+
+  async answerSync(
+    options: { nextPollMs?: number; roster?: RosterEntry[]; rev?: number; windRev?: number; windKn?: number } = {},
+  ) {
+    expect(this.transport.open[0]?.kind).toBe('sync');
+    const now = this.serverTimeMs;
+    await this.transport.respond(200, {
+      serverTimeMs: now,
+      leaseUntilMs: now + 35000,
+      nextPollMs: options.nextPollMs ?? pollMs,
+      plan: this.plan(options.rev ?? this.rev),
+      wind: { rev: options.windRev ?? 4471, fromDeg: 244, kn: options.windKn ?? 13, sea: 'breeze' },
+      roster: options.roster ?? [],
+    });
+  }
+
+  async answerIntent(outcome: 'accepted' | 'stale' = 'accepted'): Promise<void> {
+    expect(this.transport.open[0]?.kind).toBe('intent');
+    if (outcome === 'accepted') this.rev += 1;
+    const now = this.serverTimeMs;
+    await this.transport.respond(200, { outcome, serverTimeMs: now, leaseUntilMs: now + 35000, plan: this.plan() });
+  }
+
+  async joined(nextPollMs = pollMs): Promise<void> {
+    this.client.join(SCENE, HULL);
+    await this.answerJoin(nextPollMs);
+  }
+}
+
+const east: HelmOrder = { headingDeg: 90, sails: 'full', rowing: false };
+const south: HelmOrder = { headingDeg: 180, sails: 'reefed', rowing: false };
+const west: HelmOrder = { headingDeg: 270, sails: 'furled', rowing: true };
+
+describe('SyncClient: join', () => {
+  it('joins, goes live and hands over the plan and wind', async () => {
+    const h = new Harness();
+    expect(h.client.state).toBe('idle');
+    h.client.join(SCENE, HULL);
+    expect(h.client.state).toBe('joining');
+    expect(h.transport.last.path).toBe(MOVEMENT_PATHS.join);
+    expect(h.transport.last.path).toBe('/api/v1/movement/join');
+    expect(h.transport.last.body).toEqual({ sceneId: SCENE, hullId: HULL });
+    await h.answerJoin();
+    expect(h.states).toEqual(['joining', 'live']);
+    expect(h.client.epoch).toBe(1);
+    expect(h.plans).toEqual([h.plan(1, 1)]);
+    expect(h.client.ownPlan).toEqual(h.plan(1, 1));
+    expect(h.winds.map((wind) => wind.rev)).toEqual([4471]);
+    expect(h.client.leaseUntilMs).toBe(T0 + 35000);
+  });
+
+  it('stops when the scene or hull is unknown', async () => {
+    const h = new Harness();
+    h.client.join(SCENE, 'raft');
+    await h.transport.respond(422, apiError('hull_unknown'));
+    expect(h.client.state).toBe('stopped');
+    expect(h.errors).toEqual([{ request: 'join', status: 422, code: 'hull_unknown', message: 'hull_unknown' }]);
+    await h.timers.advance(120_000);
+    expect(h.transport.calls).toHaveLength(1);
+  });
+
+  it('retries a failed join with backoff', async () => {
+    const h = new Harness();
+    h.client.join(SCENE, HULL);
+    await h.transport.drop();
+    expect(h.client.state).toBe('reconnecting');
+    await h.timers.advance(pollMs - 1);
+    expect(h.transport.calls).toHaveLength(1);
+    await h.timers.advance(1);
+    expect(h.transport.kinds).toEqual(['join', 'join']);
+    await h.answerJoin();
+    expect(h.client.state).toBe('live');
+  });
+
+  it('feeds the server clock from every answer', async () => {
+    const h = new Harness();
+    expect(h.client.clock.isSynced).toBe(false);
+    h.client.join(SCENE, HULL);
+    await h.timers.advance(80);
+    await h.answerJoin();
+    expect(h.client.clock.isSynced).toBe(true);
+    // Sent at 0, answered at 80 with the server time of the answer: the estimate is 40 ms early.
+    expect(h.client.clock.bestRttMs).toBe(80);
+    expect(h.client.serverNow()).toBe(T0 + 80 + 40);
+
+    // An instant sync answer is a better sample, and the clock slews onto it.
+    await h.timers.advance(pollMs);
+    await h.answerSync();
+    expect(h.client.clock.bestRttMs).toBe(0);
+    expect(h.client.clock.targetOffsetMs).toBe(T0);
+    h.client.steer(east);
+    await h.answerIntent();
+    await h.timers.advance(2000);
+    expect(h.client.serverNow()).toBe(h.serverTimeMs);
+  });
+});
+
+describe('SyncClient: one request at a time', () => {
+  it('never has two requests in flight', async () => {
+    const h = new Harness();
+    h.client.join(SCENE, HULL);
+    h.client.steer(east);
+    h.client.setHidden(true);
+    h.client.setHidden(false);
+    await h.timers.advance(20_000);
+    expect(h.transport.kinds).toEqual(['join']);
+    await h.answerJoin();
+    // The order given while joining goes out first, before any poll.
+    expect(h.transport.kinds).toEqual(['join', 'intent']);
+    h.client.steer(south);
+    await h.timers.advance(20_000);
+    expect(h.transport.kinds).toEqual(['join', 'intent']);
+    await h.answerIntent();
+    // The poll fell due meanwhile, so it goes before the queued order.
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync']);
+    await h.answerSync({ rev: 2 });
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync', 'intent']);
+    await h.answerIntent();
+    expect(h.transport.maxInFlight).toBe(1);
+  });
+
+  it('sends an overdue poll before a queued intent', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs - 100);
+    h.client.steer(east);
+    h.client.steer(south);
+    // The first intent is slow. When its answer comes, the poll and the second intent are both due.
+    await h.timers.advance(intentMinIntervalMs + 100);
+    expect(h.transport.kinds).toEqual(['join', 'intent']);
+    await h.answerIntent();
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync']);
+    await h.answerSync({ rev: 2 });
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync', 'intent']);
+    expect(h.transport.last.body).toMatchObject({ seq: 2, ...south });
+    expect(h.transport.maxInFlight).toBe(1);
+  });
+
+  it('keeps polling on a slow link while the helm never rests', async () => {
+    const h = new Harness();
+    await h.joined();
+    // Every answer takes 500 ms, longer than the intent interval, and the heading keeps changing.
+    for (let step = 0; step < 60; step += 1) {
+      h.client.steer({ headingDeg: step, sails: 'full', rowing: false });
+      await h.timers.advance(500);
+      const kind = h.transport.open[0]?.kind;
+      if (kind === 'intent') await h.answerIntent();
+      else if (kind === 'sync') await h.answerSync();
+    }
+    const kinds = h.transport.kinds;
+    const polls = kinds.filter((kind) => kind === 'sync').length;
+    // 30 s at one poll per pollMs, each delayed by at most one intent round trip.
+    expect(polls).toBeGreaterThanOrEqual(7);
+    expect(kinds.filter((kind) => kind === 'intent').length).toBeGreaterThan(polls * 3);
+    expect(h.transport.maxInFlight).toBe(1);
+  });
+});
+
+describe('SyncClient: intents', () => {
+  it('sends the epoch, a sequence number and the order', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer({ headingDeg: 450, sails: 'reefed', rowing: true });
+    expect(h.transport.last.path).toBe('/api/v1/movement/intent');
+    expect(h.transport.last.body).toEqual({ epoch: 1, seq: 1, headingDeg: 90, sails: 'reefed', rowing: true });
+    await h.answerIntent();
+    expect(h.plans.map((plan) => plan.rev)).toEqual([1, 2]);
+  });
+
+  it('coalesces orders: the latest wins, at least intentMinIntervalMs apart', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.timers.advance(50);
+    await h.answerIntent();
+    h.client.steer(south);
+    await h.timers.advance(100);
+    h.client.steer({ headingDeg: 200, sails: 'full', rowing: false });
+    await h.timers.advance(100);
+    h.client.steer(west);
+    expect(h.transport.kinds).toEqual(['join', 'intent']);
+    await h.timers.advance(intentMinIntervalMs - 250 - 1);
+    expect(h.transport.kinds).toEqual(['join', 'intent']);
+    await h.timers.advance(1);
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'intent']);
+    const [first, second] = h.transport.calls.slice(1);
+    expect(first?.body).toMatchObject({ seq: 1, ...east });
+    expect(second?.body).toMatchObject({ seq: 2, ...west });
+    expect((second?.sentAtMs ?? 0) - (first?.sentAtMs ?? 0)).toBe(intentMinIntervalMs);
+  });
+
+  it('does not resend an order equal to the last one', async () => {
+    const h = new Harness();
+    await h.joined();
+    for (let frame = 0; frame < 120; frame += 1) {
+      h.client.steer(east);
+      await h.timers.advance(16);
+      if (h.transport.open[0]?.kind === 'intent') await h.answerIntent();
+    }
+    expect(h.transport.kinds.filter((kind) => kind === 'intent')).toHaveLength(1);
+  });
+
+  it('rejects an order the server would refuse, and ignores orders when not joined', async () => {
+    const h = new Harness();
+    h.client.steer(east);
+    expect(h.transport.calls).toHaveLength(0);
+    await h.joined();
+    expect(() => h.client.steer({ ...east, headingDeg: Number.NaN })).toThrow(RangeError);
+    expect(h.transport.kinds).toEqual(['join']);
+  });
+
+  it('resends the same seq after a lost answer', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.transport.drop();
+    expect(h.client.state).toBe('reconnecting');
+    expect(h.errors.at(-1)).toMatchObject({ request: 'intent', status: 0, code: 'network' });
+    await h.timers.advance(pollMs - 1);
+    expect(h.transport.kinds).toEqual(['join', 'intent']);
+    await h.timers.advance(1);
+    // The poll fell due during the wait and goes first; the first copy of the intent did reach
+    // the server, so the poll already carries the plan it stored.
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync']);
+    h.rev += 1;
+    await h.answerSync();
+    expect(h.client.state).toBe('live');
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync', 'intent']);
+    expect(h.transport.last.body).toEqual(h.transport.calls[1]?.body);
+    expect(h.transport.last.body).toMatchObject({ seq: 1 });
+    await h.answerIntent('stale');
+    expect(h.plans.map((plan) => plan.rev)).toEqual([1, 2]);
+    // The next order moves on to a new seq.
+    await h.timers.advance(intentMinIntervalMs);
+    h.client.steer(south);
+    expect(h.transport.last.body).toMatchObject({ seq: 2, ...south });
+  });
+
+  it('sends a newer order with the next seq instead of retrying the lost one', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.transport.respond(503, null);
+    h.client.steer(south);
+    await h.timers.advance(pollMs);
+    await h.answerSync();
+    expect(h.transport.last.body).toMatchObject({ seq: 2, ...south });
+    await h.answerIntent();
+    await h.timers.advance(pollMs);
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync', 'intent', 'sync']);
+  });
+
+  it('starts the sequence again on each join', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    await h.timers.advance(intentMinIntervalMs);
+    h.client.steer(south);
+    await h.answerIntent();
+    expect(h.transport.last.body).toMatchObject({ epoch: 1, seq: 2 });
+    h.client.join(SCENE, HULL);
+    await h.answerJoin();
+    await h.timers.advance(intentMinIntervalMs);
+    h.client.steer(south);
+    expect(h.transport.last.body).toMatchObject({ epoch: 2, seq: 1, ...south });
+  });
+
+  it('catches up when the server counts further than it does', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    const now = h.serverTimeMs;
+    const stored = { ...h.plan(), intent: { seq: 6, headingDeg: 10, sails: 'full', rowing: false } };
+    await h.transport.respond(200, { outcome: 'stale', serverTimeMs: now, leaseUntilMs: now + 35000, plan: stored });
+    await h.timers.advance(intentMinIntervalMs);
+    expect(h.transport.last.body).toMatchObject({ seq: 7, ...east });
+  });
+
+  it('drops an order the server refuses and carries on', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.transport.respond(422, apiError('validation_failed'));
+    expect(h.client.state).toBe('live');
+    expect(h.errors.at(-1)).toMatchObject({ request: 'intent', code: 'validation_failed' });
+    await h.timers.advance(pollMs);
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync']);
+  });
+});
+
+describe('SyncClient: polls', () => {
+  it('polls at the interval the server gives', async () => {
+    const h = new Harness();
+    await h.joined(2000);
+    await h.timers.advance(1999);
+    expect(h.transport.kinds).toEqual(['join']);
+    await h.timers.advance(1);
+    expect(h.transport.last.path).toBe('/api/v1/movement/sync');
+    expect(h.transport.last.body).toEqual({ epoch: 1 });
+    // The next poll is counted from the answer, with the interval that answer carries.
+    await h.timers.advance(300);
+    await h.answerSync({ nextPollMs: 5000 });
+    await h.timers.advance(4999);
+    expect(h.transport.kinds).toEqual(['join', 'sync']);
+    await h.timers.advance(1);
+    expect(h.transport.kinds).toEqual(['join', 'sync', 'sync']);
+  });
+
+  it('polls every hiddenPollMs while hidden and catches up when shown', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.setHidden(true);
+    await h.timers.advance(hiddenPollMs - 1);
+    expect(h.transport.kinds).toEqual(['join']);
+    await h.timers.advance(1);
+    expect(h.transport.kinds).toEqual(['join', 'sync']);
+    await h.answerSync();
+    await h.timers.advance(hiddenPollMs);
+    expect(h.transport.kinds).toEqual(['join', 'sync', 'sync']);
+    await h.answerSync();
+
+    // Shown again 4 s after the last poll: one is overdue at the visible interval.
+    await h.timers.advance(4000);
+    expect(h.transport.kinds).toHaveLength(3);
+    h.client.setHidden(false);
+    expect(h.transport.kinds).toHaveLength(4);
+    await h.answerSync();
+    await h.timers.advance(pollMs);
+    expect(h.transport.kinds).toHaveLength(5);
+  });
+
+  it('bounds a poll interval that would spin', async () => {
+    const h = new Harness();
+    await h.joined(1);
+    await h.timers.advance(249);
+    expect(h.transport.kinds).toEqual(['join']);
+    await h.timers.advance(1);
+    expect(h.transport.kinds).toEqual(['join', 'sync']);
+  });
+
+  it('hands over the roster with the server time, and wind only when it changes', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    const roster = [makeEntry(7), makeEntry(9)];
+    await h.answerSync({ roster });
+    expect(h.rosters).toEqual([{ entries: roster, serverNow: T0 + pollMs }]);
+    expect(h.winds).toHaveLength(1);
+    await h.timers.advance(pollMs);
+    await h.answerSync({ windRev: 4472 });
+    expect(h.rosters).toHaveLength(2);
+    expect(h.winds.map((wind) => wind.rev)).toEqual([4471, 4472]);
+    // The same plan again is not announced twice.
+    expect(h.plans).toHaveLength(1);
+  });
+
+  it('delivers local variations within one forecast revision', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.answerSync({ windKn: 12.4 });
+    await h.timers.advance(pollMs);
+    await h.answerSync({ windKn: 12.4 });
+    expect(h.winds.map((w) => [w.rev, w.kn])).toEqual([
+      [4471, 13],
+      [4471, 12.4],
+    ]);
+  });
+
+  it('drops an own plan that is older than the one it has', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    h.client.steer(south);
+    await h.timers.advance(intentMinIntervalMs);
+    await h.answerIntent();
+    expect(h.plans.map((plan) => plan.rev)).toEqual([1, 2, 3]);
+    // A sync answer built before those intents carries revision 1.
+    await h.timers.advance(pollMs);
+    await h.answerSync({ rev: 1 });
+    expect(h.plans.map((plan) => plan.rev)).toEqual([1, 2, 3]);
+    expect(h.client.ownPlan?.rev).toBe(3);
+    await h.timers.advance(pollMs);
+    await h.answerSync({ rev: 4 });
+    expect(h.client.ownPlan?.rev).toBe(4);
+  });
+});
+
+describe('SyncClient: failures', () => {
+  it('keeps its lease through a 25 s outage with a visible tab', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.answerSync();
+    const leaseUntilMs = h.client.leaseUntilMs ?? Number.NaN;
+    expect(leaseUntilMs).toBe(T0 + pollMs + 35000);
+    await h.timers.advance(pollMs);
+    const outageStartMs = h.timers.nowMs;
+    const outageEndMs = outageStartMs + 25_000;
+    // Every request sent during the outage is lost.
+    for (;;) {
+      const call = h.transport.open[0];
+      if (call === undefined) {
+        await h.timers.advance(h.timers.nextDelayMs ?? Number.NaN);
+        continue;
+      }
+      if (call.sentAtMs >= outageEndMs) break;
+      await h.transport.drop();
+    }
+    const sent = h.transport.calls.filter((call) => call.sentAtMs >= outageStartMs).map((call) => call.sentAtMs);
+    // 3, 6 and 12 s waits, then one cut short to land 2 s before the lease ends, not 24 s later.
+    expect(sent.map((at) => at - outageStartMs)).toEqual([
+      0,
+      3000,
+      9000,
+      21000,
+      leaseUntilMs - T0 - 2000 - outageStartMs,
+    ]);
+    expect(T0 + h.transport.last.sentAtMs).toBeLessThan(leaseUntilMs);
+    expect(h.transport.last.kind).toBe('sync');
+    await h.answerSync();
+    expect(h.client.state).toBe('live');
+    expect(h.client.epoch).toBe(1);
+    expect(h.transport.kinds.filter((kind) => kind === 'join')).toHaveLength(1);
+  });
+
+  it('retries soon, not at once, when a failure comes just before the lease ends', async () => {
+    const h = new Harness();
+    await h.joined();
+    // Polls stop for 32.9 s (a sleeping tab); the lease from the join runs to 35 s.
+    h.client.setHidden(true);
+    h.client.setHidden(false);
+    h.timers.nowMs = 32_900;
+    h.client.setHidden(true);
+    h.client.setHidden(false);
+    expect(h.transport.last.kind).toBe('sync');
+    await h.transport.drop();
+    // 100 ms of margin are left: the wait is the 250 ms floor, not 100 ms and not 3 s.
+    expect(h.timers.nextDelayMs).toBe(250);
+    await h.timers.advance(250);
+    await h.transport.drop();
+    // Past the margin the lease no longer shortens the wait.
+    expect(h.timers.nextDelayMs).toBe(pollMs * 2);
+  });
+
+  it('backs off pollMs·2^n up to 30 s, then recovers', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    const waits: number[] = [];
+    const failures: (() => Promise<void>)[] = [
+      () => h.transport.drop(),
+      () => h.transport.respond(500, apiError('internal')),
+      () => h.transport.respond(429, null),
+      () => h.transport.respond(503, '<html>'),
+      () => h.transport.drop(),
+      () => h.transport.respond(200, { nonsense: true }),
+    ];
+    for (const failure of failures) {
+      const sentAtMs = h.timers.nowMs;
+      await failure();
+      expect(h.client.state).toBe('reconnecting');
+      expect(h.transport.open).toHaveLength(0);
+      const wait = h.timers.nextDelayMs ?? Number.NaN;
+      await h.timers.advance(wait - 1);
+      expect(h.transport.open).toHaveLength(0);
+      await h.timers.advance(1);
+      expect(h.transport.open).toHaveLength(1);
+      waits.push(h.timers.nowMs - sentAtMs);
+    }
+    // The lease from the join runs to 35 s. The fourth wait is cut to end 2 s before it; after
+    // that the lease is gone and the ladder runs on to its cap.
+    expect(waits).toEqual([3000, 6000, 12000, 9000, 30000, 30000]);
+    expect(h.errors.map((error) => error.code)).toEqual([
+      'network',
+      'internal',
+      'http_429',
+      'http_503',
+      'network',
+      'protocol',
+    ]);
+    expect(h.transport.kinds.slice(1).every((kind) => kind === 'sync')).toBe(true);
+
+    await h.answerSync();
+    expect(h.client.state).toBe('live');
+    expect(h.states).toEqual(['joining', 'live', 'reconnecting', 'live']);
+    // Back to the normal cadence, and the next failure starts from the short wait again.
+    await h.timers.advance(pollMs);
+    await h.transport.drop();
+    expect(h.timers.nextDelayMs).toBe(pollMs);
+  });
+
+  it('stops for good when another tab takes over', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.transport.respond(409, apiError('superseded'));
+    expect(h.client.state).toBe('superseded');
+    h.client.steer(south);
+    h.client.setHidden(false);
+    await h.timers.advance(600_000);
+    expect(h.transport.kinds).toEqual(['join', 'intent']);
+    expect(h.timers.pending).toBe(0);
+    expect(h.errors.at(-1)).toMatchObject({ status: 409, code: 'superseded' });
+  });
+
+  it('stops for good when signed out', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(401, apiError('unauthenticated'));
+    expect(h.client.state).toBe('signed_out');
+    h.client.steer(east);
+    await h.timers.advance(600_000);
+    expect(h.transport.kinds).toEqual(['join', 'sync']);
+    expect(h.timers.pending).toBe(0);
+  });
+
+  it('can be started again by a new join', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('superseded'));
+    h.client.join(SCENE, HULL);
+    await h.answerJoin();
+    expect(h.client.state).toBe('live');
+    expect(h.client.epoch).toBe(2);
+  });
+
+  it.each(['lease_expired', 'not_joined'])('joins again after %s, once the backoff has passed', async (code) => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    await h.timers.advance(60_000 - h.timers.nowMs);
+    // The tab slept through its lease. The overdue poll goes out at once.
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync']);
+    await h.transport.respond(409, apiError(code));
+    expect(h.client.state).toBe('reconnecting');
+    expect(h.errors.at(-1)).toMatchObject({ request: 'sync', status: 409, code });
+    // A join takes the ship from any other tab, so it is not sent on the spot.
+    expect(h.transport.open).toHaveLength(0);
+    await h.timers.advance(pollMs - 1);
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync']);
+    await h.timers.advance(1);
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync', 'join']);
+    expect(h.transport.last.body).toEqual({ sceneId: SCENE, hullId: HULL });
+    await h.answerJoin();
+    expect(h.client.state).toBe('live');
+    expect(h.client.epoch).toBe(2);
+    expect(h.plans.at(-1)).toMatchObject({ epoch: 2, rev: 1 });
+    // The helm's last order is given again in the new epoch, from seq 1.
+    expect(h.transport.last.kind).toBe('intent');
+    expect(h.transport.last.body).toEqual({ epoch: 2, seq: 1, ...east });
+    await h.answerIntent();
+    await h.timers.advance(pollMs);
+    expect(h.transport.last.body).toEqual({ epoch: 2 });
+  });
+
+  it('re-joins after an intent is refused for an expired lease, and keeps that order', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.transport.respond(409, apiError('lease_expired'));
+    expect(h.transport.open).toHaveLength(0);
+    await h.timers.advance(pollMs);
+    expect(h.transport.last.kind).toBe('join');
+    await h.answerJoin();
+    expect(h.transport.last.body).toEqual({ epoch: 2, seq: 1, ...east });
+  });
+
+  it('waits longer for each join that fails, and never joins in a tight loop', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    expect(h.transport.kinds).toEqual(['join', 'sync', 'join']);
+    await h.transport.respond(409, apiError('not_joined'));
+    expect(h.transport.open).toHaveLength(0);
+    expect(h.timers.nextDelayMs).toBe(pollMs * 2);
+    await h.timers.advance(pollMs * 2);
+    await h.transport.drop();
+    expect(h.timers.nextDelayMs).toBe(pollMs * 4);
+    await h.timers.advance(pollMs * 4);
+    expect(h.transport.kinds).toEqual(['join', 'sync', 'join', 'join', 'join']);
+    await h.answerJoin();
+    expect(h.client.state).toBe('live');
+    // Refused again straight after the re-join: still a wait before the next join.
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('lease_expired'));
+    expect(h.transport.open).toHaveLength(0);
+    expect(h.timers.nextDelayMs).toBe(pollMs);
+    expect(h.transport.maxInFlight).toBe(1);
+  });
+
+  it('accepts the plan of a new join even when the epoch went down', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    h.client.join(SCENE, HULL);
+    h.epoch = 0; // the server lost its row
+    await h.answerJoin();
+    expect(h.client.ownPlan).toMatchObject({ epoch: 1, rev: 1 });
+  });
+});
+
+describe('SyncClient: join identity', () => {
+  const JOIN_ID = 'tab-3f9c2a17-77e0';
+
+  it('sends the same joinId on every join and no resumeEpoch on a join the player asked for', async () => {
+    const h = new Harness(JOIN_ID);
+    h.client.join(SCENE, HULL);
+    expect(h.transport.last.body).toEqual({ sceneId: SCENE, hullId: HULL, joinId: JOIN_ID });
+    await h.transport.drop();
+    await h.timers.advance(pollMs);
+    expect(h.transport.last.body).toEqual({ sceneId: SCENE, hullId: HULL, joinId: JOIN_ID });
+    await h.answerJoin();
+    h.client.join(SCENE, HULL);
+    expect(h.transport.last.body).toEqual({ sceneId: SCENE, hullId: HULL, joinId: JOIN_ID });
+  });
+
+  it('rejects a joinId the server would refuse', () => {
+    const timers = new FakeTimers();
+    const deps: SyncClientDeps = {
+      transport: new FakeTransport(timers),
+      now: timers.now,
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    };
+    for (const joinId of ['short', 'has space in it', 'x'.repeat(65), 'ünïcödé-ïd']) {
+      expect(() => new SyncClient(deps, { joinId })).toThrow(RangeError);
+    }
+    expect(() => new SyncClient(deps, { joinId: 'x'.repeat(64) })).not.toThrow();
+  });
+
+  it('keeps the epoch and the intent sequence when the server replays the join', async () => {
+    const h = new Harness(JOIN_ID);
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    // The lease is still live when the tab re-joins, so the server replays epoch 1.
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('not_joined'));
+    await h.timers.advance(pollMs);
+    expect(h.transport.last.body).toEqual({ sceneId: SCENE, hullId: HULL, joinId: JOIN_ID, resumeEpoch: 1 });
+    await h.replayJoin();
+    expect(h.client.state).toBe('live');
+    expect(h.client.epoch).toBe(1);
+    expect(h.client.ownPlan).toMatchObject({ epoch: 1, rev: 2 });
+    // The order is given again with the next seq of the same epoch, not from 1.
+    expect(h.transport.last.body).toEqual({ epoch: 1, seq: 2, ...east });
+  });
+
+  it('keeps the sequence when the player joins again and the server replays', async () => {
+    const h = new Harness(JOIN_ID);
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    h.client.join(SCENE, HULL);
+    await h.replayJoin();
+    await h.timers.advance(intentMinIntervalMs);
+    h.client.steer(south);
+    expect(h.transport.last.body).toEqual({ epoch: 1, seq: 2, ...south });
+  });
+
+  it('resumes its epoch on an automatic re-join, on every retry of it', async () => {
+    const h = new Harness(JOIN_ID);
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    const resume = { sceneId: SCENE, hullId: HULL, joinId: JOIN_ID, resumeEpoch: 1 };
+    expect(h.transport.last.body).toEqual(resume);
+    await h.transport.drop();
+    await h.timers.advance(pollMs * 2);
+    expect(h.transport.last.body).toEqual(resume);
+    // Same tab, expired lease: the server issues a new epoch.
+    await h.answerJoin();
+    expect(h.client.epoch).toBe(2);
+    h.client.steer(east);
+    expect(h.transport.last.body).toMatchObject({ epoch: 2, seq: 1 });
+    // The next automatic re-join resumes the new epoch.
+    await h.answerIntent();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    expect(h.transport.last.body).toEqual({ ...resume, resumeEpoch: 2 });
+  });
+
+  it('stops as superseded when its automatic re-join finds another tab in control', async () => {
+    const h = new Harness(JOIN_ID);
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    expect(h.transport.last.body).toMatchObject({ resumeEpoch: 1 });
+    await h.transport.respond(409, apiError('superseded'));
+    expect(h.client.state).toBe('superseded');
+    expect(h.errors.at(-1)).toMatchObject({ request: 'join', status: 409, code: 'superseded' });
+    await h.timers.advance(600_000);
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'sync', 'join']);
+    expect(h.timers.pending).toBe(0);
+  });
+
+  it('takes over afresh when the player joins again after being superseded', async () => {
+    const h = new Harness(JOIN_ID);
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('superseded'));
+    // The player presses "take control here": a plain join, with nothing to resume.
+    h.client.join(SCENE, HULL);
+    expect(h.transport.last.body).toEqual({ sceneId: SCENE, hullId: HULL, joinId: JOIN_ID });
+    h.epoch = 4; // the other tab had moved the epoch on
+    await h.answerJoin();
+    expect(h.client.state).toBe('live');
+    expect(h.client.epoch).toBe(5);
+    h.client.steer(east);
+    expect(h.transport.last.body).toEqual({ epoch: 5, seq: 1, ...east });
+  });
+
+  it('resumes at once when the server replays an epoch whose lease has ended', async () => {
+    const h = new Harness(JOIN_ID);
+    h.epoch = 3;
+    h.client.join(SCENE, HULL);
+    const now = h.serverTimeMs;
+    const dead = { serverTimeMs: now, epoch: 3, leaseUntilMs: now - 5000, nextPollMs: pollMs, plan: h.plan(4, 3) };
+    await h.transport.respond(200, dead);
+    // No plan is announced and no poll is awaited: the re-join goes out immediately.
+    expect(h.plans).toHaveLength(0);
+    expect(h.client.state).toBe('joining');
+    expect(h.transport.kinds).toEqual(['join', 'join']);
+    expect(h.transport.last.sentAtMs).toBe(0);
+    expect(h.transport.last.body).toEqual({ sceneId: SCENE, hullId: HULL, joinId: JOIN_ID, resumeEpoch: 3 });
+    await h.answerJoin();
+    expect(h.client.state).toBe('live');
+    expect(h.client.epoch).toBe(4);
+    expect(h.plans).toHaveLength(1);
+    h.client.steer(east);
+    expect(h.transport.last.body).toEqual({ epoch: 4, seq: 1, ...east });
+  });
+
+  it('treats a lease that ends exactly now as ended, and waits if the resume gets a dead lease too', async () => {
+    const h = new Harness(JOIN_ID);
+    h.epoch = 3;
+    h.client.join(SCENE, HULL);
+    const dead = () => {
+      const now = h.serverTimeMs;
+      return { serverTimeMs: now, epoch: 3, leaseUntilMs: now, nextPollMs: pollMs, plan: h.plan(4, 3) };
+    };
+    await h.transport.respond(200, dead());
+    expect(h.transport.kinds).toEqual(['join', 'join']);
+    await h.transport.respond(200, dead());
+    expect(h.client.state).toBe('reconnecting');
+    expect(h.errors.at(-1)).toMatchObject({ request: 'join', code: 'lease_expired' });
+    expect(h.transport.open).toHaveLength(0);
+    expect(h.timers.nextDelayMs).toBe(pollMs);
+    await h.timers.advance(pollMs);
+    expect(h.transport.last.body).toMatchObject({ resumeEpoch: 3 });
+  });
+
+  it('waits before joining again on a dead lease when it has no joinId', async () => {
+    const h = new Harness();
+    h.client.join(SCENE, HULL);
+    const now = h.serverTimeMs;
+    await h.transport.respond(200, {
+      serverTimeMs: now,
+      epoch: 3,
+      leaseUntilMs: now - 1,
+      nextPollMs: pollMs,
+      plan: h.plan(4, 3),
+    });
+    expect(h.transport.open).toHaveLength(0);
+    expect(h.timers.nextDelayMs).toBe(pollMs);
+  });
+
+  it('sends neither field without a joinId', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    expect(h.transport.last.body).toEqual({ sceneId: SCENE, hullId: HULL });
+  });
+});
+
+describe('SyncClient: leave', () => {
+  it('tells the server and stops', async () => {
+    const h = new Harness();
+    await h.joined();
+    let settled = false;
+    const left = h.client.leave().then(() => {
+      settled = true;
+    });
+    expect(h.client.state).toBe('stopped');
+    expect(h.transport.last.path).toBe('/api/v1/movement/leave');
+    expect(h.transport.last.body).toEqual({ epoch: 1 });
+    await flush();
+    expect(settled).toBe(false);
+    await h.transport.respond(200, { serverTimeMs: h.serverTimeMs });
+    await left;
+    expect(settled).toBe(true);
+    await h.timers.advance(600_000);
+    expect(h.transport.kinds).toEqual(['join', 'leave']);
+    expect(h.timers.pending).toBe(0);
+    expect(h.client.epoch).toBeNull();
+  });
+
+  it('waits for the request in flight and ignores its answer', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    const left = h.client.leave();
+    expect(h.transport.kinds).toEqual(['join', 'sync']);
+    await h.answerSync({ roster: [makeEntry(7)], rev: 9 });
+    expect(h.rosters).toHaveLength(0);
+    expect(h.plans).toHaveLength(1);
+    expect(h.transport.kinds).toEqual(['join', 'sync', 'leave']);
+    await h.transport.drop();
+    await left;
+    expect(h.client.state).toBe('stopped');
+    expect(h.transport.maxInFlight).toBe(1);
+  });
+
+  it('leaves the epoch of a join that was still in flight', async () => {
+    const h = new Harness();
+    h.client.join(SCENE, HULL);
+    const left = h.client.leave();
+    await h.answerJoin();
+    expect(h.plans).toHaveLength(0);
+    expect(h.transport.last.body).toEqual({ epoch: 1 });
+    await h.transport.respond(200, { serverTimeMs: h.serverTimeMs });
+    await left;
+    expect(h.states).toEqual(['joining', 'stopped']);
+  });
+
+  it('settles at once when there is nothing to leave', async () => {
+    const h = new Harness();
+    await h.client.leave();
+    expect(h.client.state).toBe('stopped');
+    expect(h.transport.calls).toHaveLength(0);
+  });
+});
+
+describe('SyncClient: listeners', () => {
+  it('stops calling a listener that unsubscribed', async () => {
+    const h = new Harness();
+    const seen: SyncState[] = [];
+    const off = h.client.onState((state) => seen.push(state));
+    h.client.join(SCENE, HULL);
+    off();
+    await h.answerJoin();
+    expect(seen).toEqual(['joining']);
+  });
+});

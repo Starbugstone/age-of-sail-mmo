@@ -1,0 +1,371 @@
+geoname,name,country,lat,lon,timeZone,rank
+3185728,Durrës,AL,41.32355,19.45469,Europe/Tirane,2
+363243,Sarandë,AL,39.87534,20.00477,Europe/Tirane,2
+3183719,Vlorë,AL,40.4696,19.48379,Europe/Tirane,2
+3194514,Neum,BA,42.92333,17.61556,Europe/Sarajevo,2
+146617,Famagusta,CY,35.12489,33.94135,Asia/Famagusta,2
+146412,Kyrenia,CY,35.33634,33.31729,Asia/Famagusta,2
+146400,Larnaca,CY,34.9221,33.62794,Asia/Nicosia,2
+146384,Limassol,CY,34.68406,33.03794,Asia/Nicosia,1
+146214,Paphos,CY,34.77679,32.42451,Asia/Nicosia,2
+2507480,Algiers,DZ,36.73225,3.08746,Africa/Algiers,1
+2506999,Annaba,DZ,36.9,7.76667,Africa/Algiers,2
+2506385,Arzew,DZ,35.85048,-0.318,Africa/Algiers,3
+2504581,Beni Saf,DZ,35.30099,-1.38226,Africa/Algiers,3
+2502939,Bou Ismaïl,DZ,36.64262,2.69007,Africa/Algiers,3
+2505329,Béjaïa,DZ,36.75587,5.08433,Africa/Algiers,2
+2501440,Cherchell,DZ,36.605,2.19083,Africa/Algiers,3
+12640237,Collo,DZ,37.00563,6.56049,Africa/Algiers,3
+2500583,Dellys,DZ,36.91716,3.91311,Africa/Algiers,3
+2497988,El Kala,DZ,36.89556,8.44333,Africa/Algiers,3
+2496042,Ghazaouet,DZ,35.09579,-1.85772,Africa/Algiers,3
+2492913,Jijel,DZ,36.821,5.76352,Africa/Algiers,2
+2487134,Mostaganem,DZ,35.93115,0.08918,Africa/Algiers,2
+2485926,Oran,DZ,35.69906,-0.63588,Africa/Algiers,1
+2479536,Skikda,DZ,36.87617,6.90921,Africa/Algiers,2
+2477148,Ténès,DZ,36.51076,1.30809,Africa/Algiers,3
+2474423,Ziama Mansouria,DZ,36.67324,5.48119,Africa/Algiers,3
+361360,Al Burj,EG,31.58229,30.98095,Africa/Cairo,2
+361058,Alexandria,EG,31.20176,29.91582,Africa/Cairo,1
+361546,Arīsh,EG,31.13159,33.79844,Africa/Cairo,2
+359867,As Sallūm,EG,31.55371,25.15793,Africa/Cairo,3
+358048,Damietta,EG,31.41648,31.81332,Africa/Cairo,2
+361871,El Dabaa,EG,31.02819,28.44498,Africa/Cairo,3
+352733,Marsa Matruh,EG,31.3529,27.23725,Africa/Cairo,2
+358619,Port Said,EG,31.26531,32.3019,Africa/Cairo,2
+350203,Rosetta,EG,31.39951,30.41718,Africa/Cairo,2
+348548,Sīdī Barānī,EG,31.61166,25.92539,Africa/Cairo,3
+2522430,Adra,ES,36.74831,-3.02076,Europe/Madrid,3
+2522091,Alcúdia,ES,39.85316,3.12138,Europe/Madrid,3
+2522013,Algeciras,ES,36.13326,-5.45051,Europe/Madrid,2
+2521978,Alicante,ES,38.34517,-0.48149,Europe/Madrid,2
+2521886,Almería,ES,36.83814,-2.45974,Europe/Madrid,2
+2521335,Barbate,ES,36.19237,-5.92186,Europe/Madrid,3
+3128760,Barcelona,ES,41.38879,2.15899,Europe/Madrid,1
+2521088,Benidorm,ES,38.53816,-0.13098,Europe/Madrid,2
+3127978,Blanes,ES,41.67419,2.79036,Europe/Madrid,3
+2520600,Cádiz,ES,36.52672,-6.2891,Europe/Madrid,2
+2520058,Cartagena,ES,37.60197,-0.98397,Europe/Madrid,2
+3125897,Castelldefels,ES,41.27794,1.97033,Europe/Madrid,2
+2519752,Castelló de la Plana,ES,39.98567,-0.04935,Europe/Madrid,2
+6362987,Ceuta,ES,35.88919,-5.32042,Europe/Madrid,2
+3124967,Ciutadella,ES,40.00112,3.84144,Europe/Madrid,2
+2518878,Dénia,ES,38.84078,0.10574,Europe/Madrid,2
+2517816,Estepona,ES,36.42764,-5.14589,Europe/Madrid,2
+2517595,Fuengirola,ES,36.53998,-4.62473,Europe/Madrid,2
+2517367,Gandia,ES,38.96667,-0.18333,Europe/Madrid,2
+2567529,Grao de Murviedro,ES,39.64167,-0.23889,Europe/Madrid,2
+2516479,Ibiza,ES,38.90883,1.43296,Europe/Madrid,2
+2514169,Marbella,ES,36.51543,-4.88583,Europe/Madrid,2
+3117164,Mataró,ES,41.54211,2.4445,Europe/Madrid,2
+2514301,Mahón,ES,39.88853,4.26583,Europe/Madrid,2
+2513947,Melilla,ES,35.29369,-2.93833,Africa/Ceuta,2
+2513477,Motril,ES,36.75066,-3.5179,Europe/Madrid,2
+2514256,Málaga,ES,36.72016,-4.42034,Europe/Madrid,1
+3114567,Palafrugell,ES,41.91738,3.1631,Europe/Madrid,3
+2512989,Palma,ES,39.56939,2.65024,Europe/Madrid,1
+2511716,Roquetas de Mar,ES,36.76419,-2.61475,Europe/Madrid,2
+3111348,Roses,ES,42.26199,3.17689,Europe/Madrid,2
+2511366,San Javier,ES,37.80626,-0.83736,Europe/Madrid,3
+2511106,Santanyí,ES,39.35461,3.12907,Europe/Madrid,3
+2510599,Tarifa,ES,36.01393,-5.60695,Europe/Madrid,2
+3108288,Tarragona,ES,41.11905,1.24544,Europe/Madrid,2
+2510309,Torre del Mar,ES,36.742,-4.09291,Europe/Madrid,3
+2510253,Torrevieja,ES,37.97872,-0.68222,Europe/Madrid,2
+2509954,Valencia,ES,39.47391,-0.37966,Europe/Madrid,1
+3105184,Vilanova i la Geltrú,ES,41.22392,1.72511,Europe/Madrid,2
+3104584,Vinaròs,ES,40.47033,0.47559,Europe/Madrid,3
+2522333,Águilas,ES,37.4063,-1.58289,Europe/Madrid,3
+3038493,Aigues-Mortes,FR,43.56683,4.19068,Europe/Paris,2
+3038334,Ajaccio,FR,41.91886,8.73812,Europe/Paris,2
+3034640,Bastia,FR,42.70219,9.45123,Europe/Paris,2
+3031801,Bonifacio,FR,41.38723,9.15667,Europe/Paris,2
+3029090,Calvi,FR,42.56604,8.75713,Europe/Paris,2
+3028808,Cannes,FR,43.55135,7.01275,Europe/Paris,2
+3028431,Cassis,FR,43.21571,5.53855,Europe/Paris,2
+3024314,Collioure,FR,42.52462,3.08235,Europe/Paris,2
+3017253,Fréjus,FR,43.43325,6.73555,Europe/Paris,3
+3008432,La Londe-les-Maures,FR,43.13839,6.23362,Europe/Paris,3
+2995469,Marseille,FR,43.29695,5.38107,Europe/Paris,1
+2995387,Martigues,FR,43.40735,5.05526,Europe/Paris,3
+2994497,Menton,FR,43.77649,7.50435,Europe/Paris,2
+2990440,Nice,FR,43.70313,7.26608,Europe/Paris,2
+2985947,Porto-Vecchio,FR,41.59101,9.27947,Europe/Paris,3
+2976742,Saint-Tropez,FR,43.26764,6.64049,Europe/Paris,2
+2974733,Sète,FR,43.4028,3.69278,Europe/Paris,2
+2972328,Toulon,FR,43.12442,5.92836,Europe/Paris,2
+2411585,Gibraltar,GI,36.14474,-5.35257,Europe/Gibraltar,1
+263870,Agios Kirykos,GR,37.61472,26.29444,Europe/Athens,2
+736928,Alexandroupoli,GR,40.84995,25.87644,Europe/Athens,2
+264668,Argostoli,GR,38.18109,20.48903,Europe/Athens,2
+264371,Athens,GR,37.98376,23.72784,Europe/Athens,1
+265500,Aígio,GR,38.24861,22.08194,Europe/Athens,3
+260133,Chalkída,GR,38.46354,23.60284,Europe/Athens,3
+260114,Chania,GR,35.51124,24.02921,Europe/Athens,2
+259973,Chios,GR,38.36875,26.13718,Europe/Athens,2
+2463679,Corfu,GR,39.62441,19.92016,Europe/Athens,2
+262603,Ermoupoli,GR,37.44466,24.9429,Europe/Athens,2
+252920,Fira,GR,36.42107,25.43087,Europe/Athens,2
+261807,Igoumenítsa,GR,39.50342,20.26728,Europe/Athens,2
+261745,Heraklion,GR,35.32787,25.14341,Europe/Athens,1
+261604,Kalamata,GR,37.03913,22.11265,Europe/Athens,3
+260895,Karpathos,GR,35.50701,27.21322,Europe/Athens,2
+735861,Kavála,GR,40.93959,24.40687,Europe/Athens,2
+259245,Kos,GR,36.89295,27.28768,Europe/Athens,2
+261507,Kálymnos,GR,36.9503,26.98388,Europe/Athens,2
+259718,Kíssamos,GR,35.49459,23.65375,Europe/Athens,2
+259289,Corinth,GR,37.94007,22.9513,Europe/Athens,2
+258438,Lefkáda,GR,38.83036,20.70442,Europe/Athens,2
+257186,Mesolóngi,GR,38.37138,21.43151,Europe/Athens,2
+257056,Mykonos,GR,37.44529,25.32872,Europe/Athens,2
+256866,Mytilene,GR,39.10772,26.55529,Europe/Athens,2
+256637,Náfplio,GR,37.56863,22.80691,Europe/Athens,2
+256632,Náxos,GR,37.10556,25.37639,Europe/Athens,2
+735016,Néa Kallikráteia,GR,40.31312,23.06343,Europe/Athens,3
+256492,Néon Karlovásion,GR,37.79209,26.7049,Europe/Athens,3
+255274,Piraeus,GR,37.94203,23.64619,Europe/Athens,2
+254698,Préveza,GR,38.95617,20.7505,Europe/Athens,2
+255736,Párga,GR,39.28572,20.40044,Europe/Athens,3
+255721,Páros,GR,37.08333,25.15,Europe/Athens,2
+255683,Patras,GR,38.2462,21.73508,Europe/Athens,2
+255229,Pýrgos,GR,37.67513,21.44102,Europe/Athens,3
+254352,Rethymno,GR,35.36555,24.48232,Europe/Athens,3
+400666,Rhodes,GR,36.43556,28.22199,Europe/Athens,1
+254144,Salamína,GR,37.96427,23.49649,Europe/Athens,2
+254115,Samos,GR,37.75427,26.97699,Europe/Athens,2
+253759,Sitia,GR,35.20783,26.10467,Europe/Athens,3
+253643,Skiáthos,GR,39.16227,23.49089,Europe/Athens,2
+253581,Skópelos,GR,39.12144,23.72686,Europe/Athens,2
+253356,Spétses,GR,37.26191,23.15943,Europe/Athens,2
+734077,Thessaloniki,GR,40.64072,22.93493,Europe/Athens,1
+734094,Thásos,GR,40.77806,24.70944,Europe/Athens,2
+252854,Tínos,GR,37.53753,25.16343,Europe/Athens,2
+251833,Volos,GR,39.36923,22.94769,Europe/Athens,2
+251280,Zakynthos,GR,37.78022,20.89555,Europe/Athens,2
+263824,Ágios Nikólaos,GR,35.19106,25.71524,Europe/Athens,2
+261822,Hydra,GR,37.34976,23.4656,Europe/Athens,2
+3201047,Dubrovnik,HR,42.64125,18.10909,Europe/Zagreb,1
+3199180,Hvar,HR,43.1725,16.44278,Europe/Zagreb,2
+3197710,Korčula,HR,42.96038,17.13525,Europe/Zagreb,2
+3195890,Makarska,HR,43.29694,17.01778,Europe/Zagreb,3
+3192699,Poreč,HR,45.22567,13.59511,Europe/Zagreb,2
+3192224,Pula,HR,44.86833,13.84806,Europe/Zagreb,2
+3191648,Rijeka,HR,45.32673,14.44241,Europe/Zagreb,2
+3191518,Rovinj,HR,45.08268,13.63457,Europe/Zagreb,2
+3190261,Split,HR,43.50891,16.43915,Europe/Zagreb,1
+3188763,Trogir,HR,43.5125,16.25167,Europe/Zagreb,2
+3186952,Zadar,HR,44.11578,15.22514,Europe/Zagreb,2
+3190941,Šibenik,HR,43.73429,15.8942,Europe/Zagreb,3
+295721,Acre,IL,32.92814,35.07647,Asia/Jerusalem,2
+295629,Ashdod,IL,31.79213,34.64966,Asia/Jerusalem,2
+295620,Ashkelon,IL,31.66926,34.57149,Asia/Jerusalem,2
+294801,Haifa,IL,32.81303,34.99928,Asia/Jerusalem,1
+293253,Jaffa,IL,32.05043,34.75224,Asia/Jerusalem,2
+294071,Netanya,IL,32.33294,34.85917,Asia/Jerusalem,2
+293397,Tel Aviv,IL,32.08088,34.78057,Asia/Jerusalem,2
+2525790,Acireale,IT,37.60886,15.16577,Europe/Rome,3
+3183412,Agropoli,IT,40.34923,14.99067,Europe/Rome,3
+3183343,Albenga,IT,44.04997,8.21829,Europe/Rome,3
+3183284,Alghero,IT,40.55969,8.31953,Europe/Rome,3
+3183130,Amalfi,IT,40.6349,14.60238,Europe/Rome,2
+2525727,Amantea,IT,39.12658,16.07512,Europe/Rome,3
+3183089,Ancona,IT,43.60717,13.5103,Europe/Rome,2
+2525597,Barcellona Pozzo di Gotto,IT,38.14772,15.21469,Europe/Rome,3
+3182351,Bari,IT,41.12066,16.86982,Europe/Rome,2
+3182340,Barletta,IT,41.31429,16.28165,Europe/Rome,2
+3181528,Brindisi,IT,40.63215,17.93607,Europe/Rome,2
+2525473,Cagliari,IT,39.23054,9.11917,Europe/Rome,1
+2525384,Capo d'Orlando,IT,38.14262,14.73292,Europe/Rome,3
+3180630,Capri,IT,40.55073,14.24263,Europe/Rome,2
+2525095,Castellammare del Golfo,IT,38.02653,12.88183,Europe/Rome,3
+2525068,Catania,IT,37.49223,15.07041,Europe/Rome,2
+2525041,Cefalù,IT,38.03856,14.02285,Europe/Rome,3
+3178784,Chioggia,IT,45.21857,12.27774,Europe/Rome,3
+2524987,Cinisi,IT,38.16082,13.10099,Europe/Rome,3
+2524979,Cirò Marina,IT,39.36876,17.12477,Europe/Rome,3
+3170102,Civitanova Marche,IT,43.30491,13.72068,Europe/Rome,3
+3178587,Civitavecchia,IT,42.09325,11.79674,Europe/Rome,2
+2524881,Crotone,IT,39.08077,17.12764,Europe/Rome,2
+3176923,Fiumicino,IT,41.77093,12.23662,Europe/Rome,2
+3176849,Follonica,IT,42.92779,10.76451,Europe/Rome,3
+3176438,Gaeta,IT,41.21408,13.57082,Europe/Rome,2
+3176366,Gallipoli,IT,40.05594,17.99088,Europe/Rome,3
+2524653,Gela,IT,37.07381,14.24038,Europe/Rome,2
+3176219,Genoa,IT,44.40478,8.94439,Europe/Rome,1
+2524606,Gioia Tauro,IT,38.4251,15.8975,Europe/Rome,3
+3176053,Giulianova,IT,42.75381,13.9665,Europe/Rome,3
+3175532,Imperia,IT,43.88917,8.03933,Europe/Rome,3
+3175458,Ischia,IT,40.73793,13.94862,Europe/Rome,2
+3175217,La Maddalena,IT,41.21424,9.40833,Europe/Rome,3
+3175081,La Spezia,IT,44.103,9.82375,Europe/Rome,2
+3175298,Ladispoli,IT,41.95068,12.075,Europe/Rome,3
+2524459,Lampedusa,IT,35.50142,12.60964,Europe/Rome,2
+2524393,Licata,IT,37.10267,13.93972,Europe/Rome,3
+3174742,Lido di Jesolo,IT,45.50694,12.64694,Europe/Rome,3
+3174741,Lido di Ostia,IT,41.73212,12.27654,Europe/Rome,2
+2524379,Lipari,IT,38.46743,14.95398,Europe/Rome,2
+3174092,Manfredonia,IT,41.63065,15.91876,Europe/Rome,3
+3173927,Marina di Pisa,IT,43.67265,10.27316,Europe/Rome,2
+2524245,Marsala,IT,37.7992,12.4367,Europe/Rome,2
+3173775,Massa,IT,44.03541,10.13927,Europe/Rome,2
+2524205,Mazara del Vallo,IT,37.65535,12.58986,Europe/Rome,3
+2524170,Messina,IT,38.19394,15.55256,Europe/Rome,2
+3173287,Molfetta,IT,41.20036,16.59905,Europe/Rome,3
+3173160,Mondragone,IT,41.11399,13.89157,Europe/Rome,3
+3173153,Monfalcone,IT,45.80463,13.53292,Europe/Rome,3
+3173131,Monopoli,IT,40.94918,17.29717,Europe/Rome,3
+6534227,Monte Argentario,IT,42.43452,11.11954,Europe/Rome,3
+3172394,Naples,IT,40.85216,14.26811,Europe/Rome,1
+3172287,Nettuno,IT,41.45794,12.66393,Europe/Rome,3
+3172087,Olbia,IT,40.92337,9.49802,Europe/Rome,2
+3171785,Otranto,IT,40.14789,18.48682,Europe/Rome,2
+2523938,Pachino,IT,36.71522,15.09019,Europe/Rome,3
+2523920,Palermo,IT,38.1166,13.3636,Europe/Rome,1
+2523890,Pantelleria,IT,36.82836,11.94611,Europe/Rome,2
+2523888,Paola,IT,39.36313,16.03691,Europe/Rome,3
+3171173,Pesaro,IT,43.90921,12.9164,Europe/Rome,2
+3171168,Pescara,IT,42.4584,14.20283,Europe/Rome,2
+3170647,Pisa,IT,43.70853,10.4036,Europe/Rome,2
+3170384,Policoro,IT,40.2128,16.67795,Europe/Rome,3
+3170189,Ponza,IT,40.89541,12.95889,Europe/Rome,2
+2523705,Porto Empedocle,IT,37.28942,13.52494,Europe/Rome,3
+3170069,Porto Torres,IT,40.83375,8.40531,Europe/Rome,3
+3170094,Portoferraio,IT,42.81233,10.31297,Europe/Rome,2
+3169984,Pozzuoli,IT,40.84394,14.0952,Europe/Rome,2
+3169602,Rapallo,IT,44.3496,9.22796,Europe/Rome,3
+3169561,Ravenna,IT,44.41344,12.20121,Europe/Rome,2
+2523630,Reggio Calabria,IT,38.11047,15.66129,Europe/Rome,2
+3169361,Rimini,IT,44.05755,12.56528,Europe/Rome,2
+3168931,Rosignano Marittimo,IT,43.40686,10.47231,Europe/Rome,3
+3168673,Salerno,IT,40.67545,14.79328,Europe/Rome,2
+3168550,San Benedetto del Tronto,IT,42.9568,13.87676,Europe/Rome,3
+3167777,Sanremo,IT,43.81725,7.7772,Europe/Rome,3
+2523297,Sant'Antioco,IT,39.07017,8.45243,Europe/Rome,3
+3167022,Savona,IT,44.30905,8.47715,Europe/Rome,2
+2523207,Scalea,IT,39.80605,15.79635,Europe/Rome,3
+2523194,Sciacca,IT,37.50693,13.08399,Europe/Rome,3
+3166740,Senigallia,IT,43.71626,13.20882,Europe/Rome,3
+2523113,Siderno,IT,38.26993,16.29607,Europe/Rome,3
+2523083,Syracuse,IT,37.07542,15.28664,Europe/Rome,2
+3166350,Sorrento,IT,40.62678,14.37771,Europe/Rome,2
+2522975,Taormina,IT,37.85358,15.28851,Europe/Rome,2
+3165926,Taranto,IT,40.46438,17.24707,Europe/Rome,2
+2522960,Termini Imerese,IT,37.98225,13.69729,Europe/Rome,3
+3165773,Termoli,IT,41.99994,14.99389,Europe/Rome,3
+3165762,Terracina,IT,41.29174,13.24359,Europe/Rome,3
+3165475,Torre Annunziata,IT,40.75337,14.45251,Europe/Rome,3
+2522876,Trapani,IT,38.0176,12.53617,Europe/Rome,2
+2522867,Trebisacce,IT,39.87128,16.5342,Europe/Rome,3
+2522857,Tricase,IT,39.93018,18.35421,Europe/Rome,3
+3165185,Trieste,IT,45.64953,13.77678,Europe/Rome,2
+3164672,Vasto,IT,42.1115,14.70649,Europe/Rome,3
+3164603,Venice,IT,45.43713,12.33265,Europe/Rome,1
+3164433,Viareggio,IT,43.86693,10.2502,Europe/Rome,2
+3164387,Vieste,IT,41.88209,16.17139,Europe/Rome,3
+276781,Beirut,LB,33.89332,35.50157,Asia/Beirut,1
+273203,Byblos,LB,34.12111,35.64806,Asia/Beirut,2
+268064,Sidon,LB,33.55751,35.37148,Asia/Beirut,2
+266826,Tripoli,LB,34.43352,35.84415,Asia/Beirut,2
+267008,Tyre,LB,33.27333,35.19389,Asia/Beirut,2
+80509,Al Bardīyah,LY,31.75601,25.0853,Africa/Tripoli,3
+2215210,Al Burayqah,LY,30.40624,19.57386,Africa/Tripoli,3
+2219905,Al Khums,LY,32.64861,14.26191,Africa/Tripoli,2
+88380,Az Zuwaytīnah,LY,30.9522,20.12022,Africa/Tripoli,3
+2218970,Az Zāwīyah,LY,32.7571,12.72764,Africa/Tripoli,2
+88319,Benghazi,LY,32.11486,20.06859,Africa/Tripoli,1
+2218562,Bin Jawwād,LY,30.80418,18.0772,Africa/Tripoli,3
+87205,Derna,LY,32.76704,22.63669,Africa/Tripoli,2
+2216349,Janzūr,LY,32.81868,13.01727,Africa/Tripoli,2
+2214846,Misratah,LY,32.37535,15.09254,Africa/Tripoli,2
+2210554,Sirte,LY,31.20892,16.58866,Africa/Tripoli,2
+81302,Tobruk,LY,32.08963,23.95385,Africa/Tripoli,2
+2210247,Tripoli,LY,32.88743,13.18733,Africa/Tripoli,1
+88834,Tūkrah,LY,32.53414,20.57911,Africa/Tripoli,3
+2208485,Zliten,LY,32.46739,14.56874,Africa/Tripoli,2
+2208425,Zuwarah,LY,32.9312,12.08199,Africa/Tripoli,3
+2212771,Sabratha,LY,32.79335,12.48845,Africa/Tripoli,2
+2558545,Al Hoceïma,MA,35.25165,-3.93723,Africa/Casablanca,2
+2541479,Nador,MA,35.16813,-2.93352,Africa/Casablanca,2
+2530335,Tangier,MA,35.76727,-5.79975,Africa/Casablanca,1
+2528910,Tétouan,MA,35.57845,-5.36837,Africa/Casablanca,2
+2993458,Monaco,MC,43.73718,7.42145,Europe/Monaco,2
+3204509,Bar,ME,42.0937,19.09841,Europe/Podgorica,2
+3203106,Budva,ME,42.28721,18.83922,Europe/Podgorica,2
+3199394,Herceg Novi,ME,42.45306,18.5375,Europe/Podgorica,2
+3197538,Kotor,ME,42.42067,18.76825,Europe/Podgorica,2
+3189073,Tivat,ME,42.43623,18.69361,Europe/Podgorica,2
+3188516,Ulcinj,ME,41.92936,19.22436,Europe/Podgorica,2
+2562247,Marsaxlokk,MT,35.84214,14.54296,Europe/Malta,2
+2562501,Sliema,MT,35.91247,14.50175,Europe/Malta,2
+2562305,Valletta,MT,35.89968,14.5148,Europe/Malta,1
+2562966,Vittoriosa,MT,35.89157,14.51765,Europe/Malta,2
+281133,Gaza,PS,31.50161,34.46672,Asia/Gaza,2
+281124,Khān Yūnis,PS,31.34018,34.30627,Asia/Gaza,2
+3197753,Koper,SI,45.5482,13.72963,Europe/Ljubljana,2
+3193341,Piran,SI,45.52778,13.57056,Europe/Ljubljana,2
+169304,Jablah,SY,35.36211,35.92759,Asia/Damascus,2
+173576,Latakia,SY,35.53125,35.79088,Asia/Damascus,2
+163345,Tartus,SY,34.88902,35.88659,Asia/Damascus,2
+2472706,Bizerte,TN,37.27442,9.87391,Africa/Tunis,2
+2468245,Carthage,TN,36.86108,10.33161,Africa/Tunis,2
+2473229,Chebba,TN,35.23722,11.115,Africa/Tunis,3
+2473716,El Haouaria,TN,37.05002,11.01442,Africa/Tunis,3
+2468369,Gabès,TN,33.88146,10.0982,Africa/Tunis,2
+2473744,Hammamet,TN,36.4,10.61667,Africa/Tunis,2
+2470384,Houmt Souk,TN,33.87576,10.85745,Africa/Tunis,2
+2467920,Korba,TN,36.57861,10.85861,Africa/Tunis,2
+2467959,Kélibia,TN,36.84757,11.09386,Africa/Tunis,2
+2470656,La Goulette,TN,36.81919,10.30646,Africa/Tunis,2
+2473572,Mahdia,TN,35.50472,11.06222,Africa/Tunis,3
+2473570,Mahires,TN,34.5275,10.50083,Africa/Tunis,3
+2473493,Monastir,TN,35.77799,10.82617,Africa/Tunis,2
+2467732,Rass el Djebel,TN,37.21572,10.1253,Africa/Tunis,3
+2467454,Sfax,TN,34.74056,10.76028,Africa/Tunis,1
+2473161,Skhira,TN,34.2992,10.06999,Africa/Tunis,3
+2464915,Sousse,TN,35.82539,10.63699,Africa/Tunis,2
+2464871,Tabarka,TN,36.95442,8.75801,Africa/Tunis,2
+2464470,Tunis,TN,36.81897,10.16579,Africa/Tunis,1
+2470173,Zarzis,TN,33.50398,11.11215,Africa/Tunis,2
+324190,Alanya,TR,36.54375,31.99982,Europe/Istanbul,2
+324106,Aliağa,TR,38.79975,26.97203,Europe/Istanbul,3
+323828,Anamur,TR,36.07508,32.83691,Europe/Istanbul,3
+323777,Antalya,TR,36.90812,30.69556,Europe/Istanbul,1
+298435,Arsuz,TR,36.41305,35.89033,Europe/Istanbul,2
+322826,Aydıncık,TR,36.1437,33.32016,Europe/Istanbul,3
+322673,Ayvalık,TR,39.31927,26.69341,Europe/Istanbul,2
+751077,Bandırma,TR,40.35222,27.97667,Europe/Istanbul,2
+305680,Beykonak,TR,36.32573,30.30302,Europe/Istanbul,3
+320995,Bodrum,TR,37.03833,27.42917,Europe/Istanbul,2
+320369,Burhaniye,TR,39.50041,26.97269,Europe/Istanbul,3
+317543,Datça,TR,36.73778,27.68417,Europe/Istanbul,3
+295781,Demre,TR,36.24444,29.985,Europe/Istanbul,3
+297090,Didim,TR,37.38496,27.25643,Europe/Istanbul,3
+316726,Dikili,TR,39.071,26.89017,Europe/Istanbul,3
+315515,Erdemli,TR,36.60498,34.30836,Europe/Istanbul,3
+314967,Fethiye,TR,36.64038,29.12758,Europe/Istanbul,2
+314903,Foça,TR,38.6703,26.75656,Europe/Istanbul,3
+314812,Gazipaşa,TR,36.26942,32.31792,Europe/Istanbul,3
+747014,Gebze,TR,40.80276,29.43068,Europe/Istanbul,2
+746983,Gelibolu,TR,40.40836,26.67174,Europe/Istanbul,3
+746958,Gemlik,TR,40.43094,29.15969,Europe/Istanbul,2
+745044,Istanbul,TR,41.01384,28.94966,Europe/Istanbul,1
+309312,Karataş,TR,36.58204,35.37014,Europe/Istanbul,3
+308948,Kaş,TR,36.20176,29.63766,Europe/Istanbul,2
+308220,Kemer,TR,36.59778,30.56056,Europe/Istanbul,3
+305359,Kuşadası,TR,37.86014,27.25713,Europe/Istanbul,2
+304854,Manavgat,TR,36.78672,31.44086,Europe/Istanbul,2
+741725,Marmara Ereğlisi,TR,40.96907,27.95503,Europe/Istanbul,3
+304782,Marmaris,TR,36.855,28.27417,Europe/Istanbul,3
+304531,Mersin,TR,36.81196,34.63886,Europe/Istanbul,2
+741487,Mudanya,TR,40.37524,28.8838,Europe/Istanbul,3
+301975,Samandağ,TR,36.08012,35.97603,Europe/Istanbul,2
+739634,Silivri,TR,41.07393,28.24644,Europe/Istanbul,3
+299643,Taşucu,TR,36.3214,33.88165,Europe/Istanbul,3
+738927,Tekirdağ,TR,40.9781,27.51101,Europe/Istanbul,2
+738025,Yalova,TR,40.65501,29.27693,Europe/Istanbul,2
+296137,Yumurtalık,TR,36.76863,35.78938,Europe/Istanbul,3
+749780,Çanakkale,TR,40.15552,26.41271,Europe/Istanbul,2
+318755,Çeşme,TR,38.32614,26.30574,Europe/Istanbul,2
+311111,İskenderun,TR,36.58718,36.17347,Europe/Istanbul,2
+311046,İzmir,TR,38.41273,27.13838,Europe/Istanbul,1
+745028,İzmit,TR,40.76499,29.92928,Europe/Istanbul,2

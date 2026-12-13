@@ -56,7 +56,7 @@ Every job in `ci.yml` gates deployment.
 | --- | --- |
 | `frontend` | `npm ci`, lint, format check, typecheck, Vitest, lab build |
 | `e2e` | Playwright smoke test of the lab |
-| `backend` | On PHP 8.3 (the host's version) and 8.5 (the planned upgrade): Composer validation, PHP-CS-Fixer, PHPStan level 8, Symfony lints, migrations up, down and up again on MariaDB 10.6, schema validation, PHPUnit |
+| `backend` | On PHP 8.3, the host's version: Composer validation, PHP-CS-Fixer, PHPStan level 8, Symfony lints, migrations up, down and up again on MariaDB 10.6, schema validation, PHPUnit |
 | `hosting` | On PHP 8.3: checks the version, runs the controller's own tests, then `tests/o2switch/site-build.php` |
 
 `site-build.php` runs the real controller on the commit with the settings below and a fresh MariaDB database: Composer without dev packages, the frontend build, migrations and the production cache. It then serves the release with PHP's built-in server and checks the health contract, the lab page at `/`, the sign-in page, the redirect from `/admin` to `/login` and a 401 from `/api/v1/me`. It does not test Apache: `public/.htaccess` is only exercised by the local Docker stack.
@@ -228,7 +228,7 @@ In cPanel → **Cron Jobs**, add one job every 5 minutes (`*/5` in the minute fi
 printf 'cd %s/current && %s bin/console app:cron:run --no-interaction >> %s/logs/app-cron.log 2>&1\n' "$project_root" "$project_php" "$project_root"
 ```
 
-Paste the printed line, with full paths. The command records the online-players chart and deletes expired presence rows, old audit events and used email tokens ([backend README](../backend/README.md#cron)). It skips a run while the previous one holds its lock. The site keeps working without it, but the online chart stays empty and the tables grow. The log file is not rotated: truncate it now and then, for example with `: > "$project_root/logs/app-cron.log"`.
+Paste the printed line, with full paths. Keep the five-minute cadence for the [weather service](weather-service.md). Each tick checks one of six station groups. Half-hourly publication covers all stations. Check **Admin → Weather** after a full cycle for missing, stale or fallback points. The command records the online-players chart and deletes expired presence rows, old audit events and used email tokens ([backend README](../backend/README.md#cron)). It skips a run while the previous one holds its lock. The site keeps working without it, but the online chart stays empty and the tables grow. The log file is not rotated: truncate it now and then, for example with `: > "$project_root/logs/app-cron.log"`.
 
 ### 10. Turn on automation
 

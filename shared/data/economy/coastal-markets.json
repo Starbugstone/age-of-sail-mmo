@@ -1,0 +1,19 @@
+{
+  "baseMinor": { "grain": 185, "olive-oil": 245, "wine": 275, "salt": 155, "timber": 355, "fresh-fish": 145, "salted-fish": 205 },
+  "tiers": [
+    { "name": "Major port", "reserve": 600, "swing": 18, "flow": 30 },
+    { "name": "Regional port", "reserve": 230, "swing": 30, "flow": 12 },
+    { "name": "Small town", "reserve": 80, "swing": 45, "flow": 4 },
+    { "name": "Village", "reserve": 20, "swing": 65, "flow": 1 }
+  ],
+  "specialties": {
+    "gn-3164603": ["salt", "timber"],
+    "gn-361058": ["grain", "timber"],
+    "gn-255274": ["olive-oil", "grain"],
+    "gn-3176219": ["wine", "timber"],
+    "gn-2470656": ["olive-oil", "wine"]
+  },
+  "tickSeconds": 1800,
+  "spread": 5,
+  "startingPurseMinor": 30000
+}

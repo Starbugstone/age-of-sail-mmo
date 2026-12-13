@@ -1,0 +1,328 @@
+/**
+ * Wire types of the movement API (docs/movement-sync.md) and the guards that turn unknown JSON
+ * from the server into them. Nothing from the network is used before it has passed a parser here.
+ */
+
+export const SAIL_SETTINGS = ['full', 'reefed', 'furled'] as const;
+export type SailSetting = (typeof SAIL_SETTINGS)[number];
+
+export const PLAN_END_REASONS = ['open', 'lease', 'weather', 'coast', 'edge'] as const;
+export type PlanEndReason = (typeof PLAN_END_REASONS)[number];
+
+export const INTENT_OUTCOMES = ['accepted', 'stale'] as const;
+export type IntentOutcome = (typeof INTENT_OUTCOMES)[number];
+
+/** Upper bound on legs in one plan. A 30 s plan has a handful; this only bounds hostile input. */
+export const MAX_PLAN_LEGS = 512;
+export const MAX_ROSTER_ENTRIES = 512;
+
+export interface PlanStart {
+  /** World metres, +x east. */
+  x: number;
+  /** World metres, +z north. */
+  z: number;
+  /** Heading, radians clockwise from north. */
+  h: number;
+  /** Water speed, m/s. */
+  v: number;
+}
+
+export interface Leg {
+  /** Duration, positive integer milliseconds. */
+  ms: number;
+  /** Yaw rate, rad/s, positive = starboard. */
+  w: number;
+  /** Target water speed, m/s. */
+  vt: number;
+  /** Response time, seconds, > 0. */
+  tau: number;
+  /** World metres per metre of water travel. */
+  s: number;
+}
+
+export interface PlanWind {
+  source?: string;
+  stale?: boolean;
+  rev: number;
+  fromDeg: number;
+  kn: number;
+  sea: string;
+}
+
+export interface Intent {
+  seq: number;
+  headingDeg: number;
+  sails: SailSetting;
+  rowing: boolean;
+}
+
+/** What the helm asks for. The client adds `epoch` and `seq`. */
+export type HelmOrder = Omit<Intent, 'seq'>;
+
+export interface MovementPlan {
+  v: 1;
+  actorId: number;
+  sceneId: string;
+  epoch: number;
+  rev: number;
+  /** UTC server milliseconds. */
+  t0: number;
+  start: PlanStart;
+  legs: Leg[];
+  /** UTC server milliseconds, exactly `t0 + Σ legs[].ms`. */
+  endMs: number;
+  end: PlanEndReason;
+  /** Absent only if the server strips it from another captain's plan. */
+  wind?: PlanWind;
+  /** Present on the caller's own plan. The server never sends another captain's intent. */
+  intent?: Intent;
+}
+
+export interface RosterEntry {
+  actorId: number;
+  name: string;
+  hullId: string;
+  plan: MovementPlan;
+}
+
+/** Body of POST /api/v1/movement/join. */
+export interface JoinRequest {
+  sceneId: string;
+  hullId: string;
+  /** Names this tab for the life of its client, so a repeated join replays instead of taking over. */
+  joinId?: string;
+  /** Only on an automatic re-join: the epoch this tab last held. Another tab's join then wins. */
+  resumeEpoch?: number;
+}
+
+const JOIN_ID = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** True for a `joinId` the server accepts: 8 to 64 characters from A–Z, a–z, 0–9, `_` and `-`. */
+export function isJoinId(value: string): boolean {
+  return JOIN_ID.test(value);
+}
+
+export interface JoinResponse {
+  serverTimeMs: number;
+  epoch: number;
+  leaseUntilMs: number;
+  nextPollMs: number;
+  plan: MovementPlan;
+}
+
+export interface IntentResponse {
+  outcome: IntentOutcome;
+  serverTimeMs: number;
+  leaseUntilMs: number;
+  plan: MovementPlan;
+}
+
+export interface SyncResponse {
+  serverTimeMs: number;
+  leaseUntilMs: number;
+  nextPollMs: number;
+  plan: MovementPlan;
+  wind: PlanWind;
+  roster: RosterEntry[];
+}
+
+export interface LeaveResponse {
+  serverTimeMs: number;
+}
+
+export interface ApiErrorBody {
+  error: { code: string; message: string };
+}
+
+/** The server sent something that is not the documented shape. */
+export class ProtocolError extends Error {
+  readonly path: string;
+
+  constructor(path: string, detail: string) {
+    super(`${path}: ${detail}`);
+    this.name = 'ProtocolError';
+    this.path = path;
+  }
+}
+
+type JsonObject = Record<string, unknown>;
+
+function isObject(value: unknown): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function object(value: unknown, path: string): JsonObject {
+  if (!isObject(value)) throw new ProtocolError(path, 'expected an object');
+  return value;
+}
+
+function array(value: unknown, path: string, max: number): unknown[] {
+  if (!Array.isArray(value)) throw new ProtocolError(path, 'expected an array');
+  if (value.length > max) throw new ProtocolError(path, `more than ${max} items`);
+  return value;
+}
+
+function finite(obj: JsonObject, key: string, path: string): number {
+  const value = obj[key];
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new ProtocolError(`${path}.${key}`, 'expected a finite number');
+  }
+  return value;
+}
+
+function integer(obj: JsonObject, key: string, path: string, min = Number.MIN_SAFE_INTEGER): number {
+  const value = obj[key];
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+    throw new ProtocolError(`${path}.${key}`, 'expected an integer');
+  }
+  if (value < min) throw new ProtocolError(`${path}.${key}`, `expected an integer of at least ${min}`);
+  return value;
+}
+
+function string(obj: JsonObject, key: string, path: string): string {
+  const value = obj[key];
+  if (typeof value !== 'string') throw new ProtocolError(`${path}.${key}`, 'expected a string');
+  return value;
+}
+
+function boolean(obj: JsonObject, key: string, path: string): boolean {
+  const value = obj[key];
+  if (typeof value !== 'boolean') throw new ProtocolError(`${path}.${key}`, 'expected a boolean');
+  return value;
+}
+
+function oneOf<T extends string>(obj: JsonObject, key: string, path: string, allowed: readonly T[]): T {
+  const value = obj[key];
+  const match = allowed.find((candidate) => candidate === value);
+  if (match === undefined) throw new ProtocolError(`${path}.${key}`, `expected one of ${allowed.join(', ')}`);
+  return match;
+}
+
+export function parseWind(value: unknown, path = 'wind'): PlanWind {
+  const o = object(value, path);
+  return {
+    rev: integer(o, 'rev', path),
+    fromDeg: finite(o, 'fromDeg', path),
+    kn: finite(o, 'kn', path),
+    sea: string(o, 'sea', path),
+    ...(o.source !== undefined ? { source: string(o, 'source', path), stale: boolean(o, 'stale', path) } : {}),
+  };
+}
+
+export function parseIntent(value: unknown, path = 'intent'): Intent {
+  const o = object(value, path);
+  return {
+    seq: integer(o, 'seq', path, 0),
+    headingDeg: finite(o, 'headingDeg', path),
+    sails: oneOf(o, 'sails', path, SAIL_SETTINGS),
+    rowing: boolean(o, 'rowing', path),
+  };
+}
+
+function parseStart(value: unknown, path: string): PlanStart {
+  const o = object(value, path);
+  return { x: finite(o, 'x', path), z: finite(o, 'z', path), h: finite(o, 'h', path), v: finite(o, 'v', path) };
+}
+
+function parseLeg(value: unknown, path: string): Leg {
+  const o = object(value, path);
+  const tau = finite(o, 'tau', path);
+  if (!(tau > 0)) throw new ProtocolError(`${path}.tau`, 'expected a response time above 0');
+  return {
+    ms: integer(o, 'ms', path, 1),
+    w: finite(o, 'w', path),
+    vt: finite(o, 'vt', path),
+    tau,
+    s: finite(o, 's', path),
+  };
+}
+
+export function parsePlan(value: unknown, path = 'plan'): MovementPlan {
+  const o = object(value, path);
+  if (o.v !== 1) throw new ProtocolError(`${path}.v`, 'unsupported plan version');
+  const t0 = integer(o, 't0', path);
+  const legs = array(o.legs, `${path}.legs`, MAX_PLAN_LEGS).map((leg, i) => parseLeg(leg, `${path}.legs[${i}]`));
+  const endMs = integer(o, 'endMs', path);
+  const sum = legs.reduce((total, leg) => total + leg.ms, t0);
+  if (endMs !== sum) throw new ProtocolError(`${path}.endMs`, 'expected t0 plus the leg durations');
+  const plan: MovementPlan = {
+    v: 1,
+    actorId: integer(o, 'actorId', path),
+    sceneId: string(o, 'sceneId', path),
+    epoch: integer(o, 'epoch', path, 0),
+    rev: integer(o, 'rev', path, 0),
+    t0,
+    start: parseStart(o.start, `${path}.start`),
+    legs,
+    endMs,
+    end: oneOf(o, 'end', path, PLAN_END_REASONS),
+  };
+  if (o.wind !== undefined && o.wind !== null) plan.wind = parseWind(o.wind, `${path}.wind`);
+  if (o.intent !== undefined && o.intent !== null) plan.intent = parseIntent(o.intent, `${path}.intent`);
+  return plan;
+}
+
+export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry {
+  const o = object(value, path);
+  return {
+    actorId: integer(o, 'actorId', path),
+    name: string(o, 'name', path),
+    hullId: string(o, 'hullId', path),
+    plan: parsePlan(o.plan, `${path}.plan`),
+  };
+}
+
+export function parseJoinResponse(value: unknown): JoinResponse {
+  const o = object(value, 'join');
+  return {
+    serverTimeMs: integer(o, 'serverTimeMs', 'join'),
+    epoch: integer(o, 'epoch', 'join', 0),
+    leaseUntilMs: integer(o, 'leaseUntilMs', 'join'),
+    nextPollMs: integer(o, 'nextPollMs', 'join', 1),
+    plan: parsePlan(o.plan, 'join.plan'),
+  };
+}
+
+export function parseIntentResponse(value: unknown): IntentResponse {
+  const o = object(value, 'intent');
+  return {
+    outcome: oneOf(o, 'outcome', 'intent', INTENT_OUTCOMES),
+    serverTimeMs: integer(o, 'serverTimeMs', 'intent'),
+    leaseUntilMs: integer(o, 'leaseUntilMs', 'intent'),
+    plan: parsePlan(o.plan, 'intent.plan'),
+  };
+}
+
+export function parseSyncResponse(value: unknown): SyncResponse {
+  const o = object(value, 'sync');
+  return {
+    serverTimeMs: integer(o, 'serverTimeMs', 'sync'),
+    leaseUntilMs: integer(o, 'leaseUntilMs', 'sync'),
+    nextPollMs: integer(o, 'nextPollMs', 'sync', 1),
+    plan: parsePlan(o.plan, 'sync.plan'),
+    wind: parseWind(o.wind, 'sync.wind'),
+    roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
+      parseRosterEntry(entry, `sync.roster[${i}]`),
+    ),
+  };
+}
+
+export function parseLeaveResponse(value: unknown): LeaveResponse {
+  const o = object(value, 'leave');
+  return { serverTimeMs: integer(o, 'serverTimeMs', 'leave') };
+}
+
+export function parseApiError(value: unknown): ApiErrorBody {
+  const o = object(value, 'body');
+  const error = object(o.error, 'error');
+  return { error: { code: string(error, 'code', 'error'), message: string(error, 'message', 'error') } };
+}
+
+/** True when `candidate` is strictly newer than `current` in (epoch, rev) order. */
+export function isNewerPlan(
+  candidate: Pick<MovementPlan, 'epoch' | 'rev'>,
+  current: Pick<MovementPlan, 'epoch' | 'rev'> | null,
+): boolean {
+  if (current === null) return true;
+  return candidate.epoch > current.epoch || (candidate.epoch === current.epoch && candidate.rev > current.rev);
+}

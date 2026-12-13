@@ -65,7 +65,7 @@ Leave economy balancing and a third market to M1. Build the wider world and mult
 
 ## M2 — living world spike
 
-Start with the [two-browser sailing trial](presence.md#first-two-browser-trial) before expanding port content. Compare it with the local voyage, including a rejected course and a reconnect. Add shared trading, port movement and chat once movement is credible. Use the [capacity gates](architecture.md#capacity-and-monitoring) to set the player limit.
+Start with the [two-browser sailing trial](presence.md#first-two-browser-trial) before expanding port content. Its first slice, [movement sync](movement-sync.md), defines the plan format, the planner and the client sync library. Compare it with the local voyage, including a rejected course and a reconnect. Add shared trading, port movement and chat once movement is credible. Use the [capacity gates](architecture.md#capacity-and-monitoring) to set the player limit.
 
 - Test [regional weather and daylight](architecture.md#mediterranean-weather-and-daylight) with a fixed UTC clock and recorded observations. Two browsers in different time zones should agree on a storm after sunset in Greece while a western cell still has daylight. Check a cell crossing, a missed hourly refresh and recovery on reconnect.
 - Replay an API wind from 240° at 18 kn. Check that PHP and TypeScript use the same bearing and speed (about 9.26 m/s) and both browsers show Beaufort force 5. Test a 359° to 1° shift through north, calm without a bearing, missing speed and a gust above the sustained speed.

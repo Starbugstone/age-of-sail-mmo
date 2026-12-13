@@ -2,27 +2,17 @@
 
 An original browser-based multiplayer maritime trading and exploration game. Think the economic freedom of a space trading simulator translated to the Age of Sail: start with a small ship, discover profitable routes, build a reputation and eventually cross the Atlantic.
 
-**[Play the single-player demo](https://starbugstone.github.io/age-of-sail-mmo/)** in a WebGL 2 browser. Sail the brig, plan routes, trade seven goods between Velastra and Torre Grigia, or fish on two charted grounds. The other ships are NPCs. The local build saves your voyage, catch in progress, purse and fleet in this browser. The hosted build can lag behind this checkout.
+**[Play the single-player demo](https://starbugstone.github.io/age-of-sail-mmo/)** in a WebGL 2 browser. The hosted build can lag behind this checkout. The [Mediterranean](docs/mediterranean.md) is the only playable sea. New captains start off Venice. The chart, 3D terrain and server use the same geography. Solo voyages save the last safe position and heading in this browser.
 
-Use W, A, S and D or the on-screen helm. Press **M** for the chart and **?** for Help. For a first trade, select Velastra’s anchor symbol, slow below 1 kn and dock. Select **Market** to walk to the stalls and buy olive oil. Choose **Board ship**, mark Torre Grigia and undock. Sell at the market there and visit the **Shipyard** to spend the profit. Choose **Free sail** to skip the guide. Help lets you turn it back on or reset the local save.
-
-On a phone, tap **Chart** to plot a course or **Menu** for inventory, contracts, piracy and help. Tap the compass to see the sea state, point of sail and minimap zoom controls. Tap it again to clear the view.
-
-At either port, choose **Customise** and then **Portrait** to turn the captain and try on clothes. Save the outfit to wear it at the helm. On Medium or High, keep scrolling in or spreading two fingers past the usual sailing view to [watch the crew up close](docs/gameplay-demo.md#5-walk-through-velastra-and-torre-grigia).
-
-Press **J** or visit a tavern to see the [ship’s contracts](docs/gameplay-demo.md#ships-contracts). Rescue three survivors, bring a fresh catch to the Salt Bell or take a warrant for the Red Kestrel. A gold star marks the daily premium. Choose **Accept & plot course** to put the pilot on the job.
-
-Select **Mark pirate patrol** to sail toward the pennant southeast of Velastra. The [Red Kestrel](docs/pve.md) attacks when you enter the circle. Stay at the helm to fight or escape. When the lines catch, you have five seconds to cut free with **4** or counter-board with **5**. Damage follows your ship back to port. If you lose, the battle report shows what took your last hull points and which goods were stolen.
-
-Right-click an NPC ship or tap it on a touchscreen. Choose **Attack**, **Trade**, **Menace** or **Bribe**. The **Piracy** panel also lists the merchants by name and lets you follow one. See [orders and reputation](docs/piracy.md) for the costs. During a pursuit, **Parley** lets you negotiate safe passage with the Red Kestrel.
-
-The demo uses Babylon.js and WebGL 2 for GPU rendering. Try [Low quality](https://starbugstone.github.io/age-of-sail-mmo/?quality=low) on slower devices. **F3** opens diagnostics, weather and [renderer information via profile export](docs/ocean-lab.md#gpu-acceleration). The wind swings and strengthens as an 18-minute forecast plays through twice per 36-minute day. Switch **Weather cycle** off to hold conditions. Turn off **Day and night cycle** there to hold the light, or open the demo with `?hour=18.5` for a fixed sunset.
-
-The pilot raises sail on long clear passages, reefs for strong winds and harbour approaches and furls to stop. Changing sails or rowing gives you control of speed on that leg. Choose **Auto sails** to hand it back. The chart distinguishes the town, landing and safe offshore anchor. The demo rotates [regional events](docs/gameplay-demo.md#replaying-a-regional-draw) at midnight UTC using a local seed. The [server design](docs/api.md#regional-events) covers the shared draw, settlement control and [live regional weather](docs/architecture.md#mediterranean-weather-and-daylight).
+Use **W/S** to raise or reduce sail, **A/D** to steer and **O** for oars. Drag to orbit and zoom with the wheel or pinch. Tap the water to set a waypoint. Press **M** or select the minimap to see the ship on the chart. Choose **Fit** for the whole basin. Find one of 1,005 settlements, then choose **Plot approach** or, in solo play, **Start solo here**. Steer manually to cancel the pilot. Use intermediate waypoints to sail around headlands. Near a town, slow below 1 kn, choose **Visit**, then **Go ashore**. Press **H** to hide or restore the sailing HUD.
 
 ## Status
 
-The [ocean lab](docs/ocean-lab.md) is playable. The [single-player demo](docs/gameplay-demo.md) tests how the game looks and feels at sea and ashore. Graphics, weather, coastal terrain and solo PvE are still under review. Dock at either port to walk the waterfront and **Customise** your captain. Press **I** aboard to inspect the hold. Walk to the **Entrepôt** in either town to transfer cargo to and from the same private store. The [backend](backend/README.md) has email accounts and an admin panel with a live world view, and [deploys itself](docs/deployment.md) to the hosting account once CI passes. The hosted game opens on a sign-in front door, commissions each account's captain and keeps the purse, cargo, entrepôt, ships, look and berth on the server: trades, transfers, yard orders and docking are server commands, and the browser only caches them. Fishing, contracts and PvE stay offline-demo features until ships sail on server time. The GitHub Pages demo stays offline ([online mode](docs/ocean-lab.md#online-mode)). [Backend milestones](docs/roadmap.md) cover the shared economy, balancing, multiplayer and the wider world.
+For [multiplayer sailing](docs/movement-sync.md), sign in on the same origin and open the game with `?mp=1`. The online build joins automatically. The server owns position, wind and nearby ships. Administrators can inspect all 743 weather stations under **Admin → Weather**. The static demo uses simulated wind.
+
+The [old island demo](docs/gameplay-demo.md) remains a regression fixture for trading, fishing, contracts and PvE. Its local saves and those activities have no connection to Mediterranean voyages. Choose **Market** on the chart or during a visit to see local prices. Furl sails and stow oars within 475 m of the quay to trade below 1 kn. Villages have smaller reserves and react more to each shipment. Online captains share [market stock](docs/economy.md) and keep their own purse and hold. Solo progress stays in this browser. Persistent docking and founding settlements remain future work.
+
+The [backend](backend/README.md) has email accounts, a player dashboard at `/account` and an admin panel with a live world view, and [deploys itself](docs/deployment.md) to the hosting account once CI passes. The hosted game opens on a sign-in front door; the server owns each account's captain, purse and hold, and the browser only caches them ([API](docs/api.md#captain)). The GitHub Pages demo stays offline ([online mode](docs/ocean-lab.md#online-mode)).
 
 ## Vision
 
@@ -36,15 +26,15 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 
 ## Proposed stack
 
-| Layer | Technology |
-| --- | --- |
-| Browser | TypeScript, Vue 3, Vite, Babylon.js and WebGL 2 in the demo |
-| Server | Symfony 7.4 LTS on PHP 8.3, Doctrine DBAL/ORM, REST over HTTPS |
-| Persistence | MariaDB/InnoDB |
-| Assets | Blender/glTF, original or licensed art |
-| Development | Docker Compose locally; GitHub Actions, PHPUnit, Vitest, Playwright |
-| Hosting | Static frontend + Symfony API on O2switch, pull deployment after CI, bounded cron jobs |
-| Future | Optional push transport on Oracle VPS if justified by benchmarks |
+| Layer       | Technology                                                                             |
+| ----------- | -------------------------------------------------------------------------------------- |
+| Browser     | TypeScript, Vue 3, Vite, Babylon.js and WebGL 2 in the demo                            |
+| Server      | Symfony 7.4 LTS on PHP 8.3, Doctrine DBAL/ORM, REST over HTTPS                         |
+| Persistence | MariaDB/InnoDB                                                                         |
+| Assets      | Blender/glTF, original or licensed art                                                 |
+| Development | Docker Compose locally; GitHub Actions, PHPUnit, Vitest, Playwright                    |
+| Hosting     | Static frontend + Symfony API on O2switch, pull deployment after CI, bounded cron jobs |
+| Future      | Optional push transport on Oracle VPS if justified by benchmarks                       |
 
 ## Documentation
 
@@ -58,6 +48,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [Deployment runbook (O2switch)](docs/deployment.md)
 - [Backend: accounts, admin panel and presence](backend/README.md)
 - [Live players and proximity chat](docs/presence.md)
+- [Movement sync: server-approved sailing plans](docs/movement-sync.md)
 - [API and data model](docs/api.md)
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)

@@ -1,0 +1,39 @@
+{% extends 'admin/base.html.twig' %}
+{% block page_title %}Mediterranean weather{% endblock %}
+{% block head %}<script type="module" src="{{ asset('ui/admin-weather.js') }}"></script>{% endblock %}
+{% block content %}
+<h1>Mediterranean weather</h1>
+<section id="weather-root" data-coast="{{ path('admin_weather_coast') }}" data-points="{{ path('admin_weather_points') }}">
+    <div class="map-status">
+        <span role="status" id="weather-status">Loading stations…</span>
+        <button id="weather-reload" type="button">Refresh view</button>
+    </div>
+    <div class="world">
+        <div>
+            <div class="map-wrap">
+                <canvas id="weather-map" role="img" aria-label="Forecast points by status. Select any point from the station list."></canvas>
+                <div class="map-tools">
+                    <button id="weather-in" aria-label="Zoom in">+</button>
+                    <button id="weather-out" aria-label="Zoom out">−</button>
+                    <button id="weather-fit">Fit</button>
+                </div>
+            </div>
+            <p>● Fresh &nbsp; ▲ Stale &nbsp; ■ Fallback &nbsp; × Missing &nbsp; · &nbsp; Arrows show where the wind blows.</p>
+            <p class="muted">Published every 30 minutes. Wind and sea state derived from
+                <a href="https://api.met.no/">Data from MET Norway</a> and, when configured, <a href="https://open-meteo.com/">Open-Meteo</a>
+                (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+                Coast adapted from <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL) and <a href="https://esa-worldcover.org/en/data-access">ESA WorldCover 2021</a>. Towns adapted from <a href="https://www.geonames.org/">GeoNames</a> (CC BY 4.0).</p>
+        </div>
+        <div class="roster">
+            <label>Find a point <input id="weather-search" type="search" placeholder="Town or station ID"></label>
+            <label>Show <select id="weather-filter">
+                <option value="">All points</option><option value="port">Towns</option>
+                <option value="fresh">Fresh</option><option value="stale">Stale</option>
+                <option value="fallback">Fallback</option><option value="missing">Missing</option>
+            </select></label>
+            <label>Stations <select size="6" id="weather-list"></select></label>
+            <article id="weather-info" aria-live="polite"></article>
+        </div>
+    </div>
+</section>
+{% endblock %}
