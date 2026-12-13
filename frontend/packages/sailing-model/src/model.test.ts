@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { knotsToMs, type ShipMotionState, type WorldQuery } from '@aos/contracts';
-import { HULLS, LocalShipSimulator, stepShip, shallowest, resolvePair } from './index';
+import { FIXED_STEP_SEC, HULLS, LocalShipSimulator, stepShip, shallowest, resolvePair } from './index';
 
 const hull = HULLS['hero-merchant']!;
 const start: ShipMotionState = {
@@ -250,15 +250,33 @@ describe('hull contact', () => {
     }
     expect(s.pos.x - first).toBeGreaterThan(0.5);
   });
-  it('stops at a pier without reporting a deep-water keel as aground', () => {
+  it('marks a pier scrape without grounding and clears it when the hull stops pressing forward', () => {
     const pier = { ...sea, obstructionAt: (_x: number, z: number) => (z > 15 ? 0.2 : -Infinity) };
-    expect(stepShip({ ...start, speedMs: 3 }, helm, { ...cond, world: pier }, dt)).toMatchObject({
+    const hit = stepShip({ ...start, speedMs: 3 }, helm, { ...cond, world: pier }, dt);
+    expect(hit).toMatchObject({
       speedMs: 0,
       pos: start.pos,
       scraping: true,
+      pierContact: true,
       grounded: false,
       clearanceM: 50 - hull.draftEmptyM,
     });
+    const released = stepShip(hit, { rudder: 0, sails: 'furled' }, { ...cond, world: pier }, dt);
+    expect(released.scraping).toBe(false);
+    expect(released.pierContact).toBeUndefined();
+  });
+  it('clears a carried pier flag even when the keel still scrapes during anchored drift', () => {
+    const anchored: ShipMotionState = {
+      ...start,
+      scraping: true,
+      pierContact: true,
+      anchor: { phase: 'holding', point: { x: 0, z: 15 }, weighRemainingSec: 0 },
+    };
+    const shelf = { ...sea, elevationAt: () => -(hull.draftEmptyM + 0.05) };
+    const scrape = stepShip(anchored, helm, { ...cond, world: shelf }, dt);
+    expect(scrape.scraping).toBe(true);
+    expect(scrape.grounded).toBe(false);
+    expect(scrape.pierContact).toBeUndefined();
   });
   it.each(Object.values(HULLS))('separates two $id hulls meeting head-on at maximum speed', (hull) => {
     const conditions = { hull, wind: { fromRad: Math.PI / 2, speedMs: 12 }, loadFraction: 0, world: sea };
@@ -314,19 +332,23 @@ describe('empty and laden handling on a 12 m/s beam reach', () => {
     const startX = s.pos.x,
       steady = s.speedMs;
     let quarter = 0,
+      retained = 0,
       diameter = 0;
     for (let i = 1; i < 6000; i++) {
       const before = s;
       s = stepShip(s, { ...helm, rudder: 1 }, conditions, 1 / 30);
       const timeAt = (angle: number) => (i - 1 + (angle - before.headingRad) / (s.headingRad - before.headingRad)) / 30;
-      if (!quarter && s.headingRad >= Math.PI / 2) quarter = timeAt(Math.PI / 2);
+      if (!quarter && s.headingRad >= Math.PI / 2) {
+        quarter = timeAt(Math.PI / 2);
+        retained = s.speedMs / steady;
+      }
       if (s.headingRad >= Math.PI) {
         const f = (Math.PI - before.headingRad) / (s.headingRad - before.headingRad);
         diameter = before.pos.x + f * (s.pos.x - before.pos.x) - startX;
         break;
       }
     }
-    return { steady, atTen, quarter, diameter };
+    return { steady, atTen, quarter, retained, diameter };
   }
   it.each([0, 1])('smaller hulls accelerate faster, turn sooner and need less sea room at load %i', (load) => {
     const coaster = trial(HULLS['lateen-coaster']!, load);
@@ -354,16 +376,59 @@ describe('empty and laden handling on a 12 m/s beam reach', () => {
       expect(empty.quarter).toBeGreaterThan(0);
       expect(full.quarter).toBeGreaterThan(empty.quarter);
       expect(full.quarter / empty.quarter).toBeLessThan(1.4);
+      // The wind alone would sustain capped speed all the way through this turn.
+      expect(empty.retained).toBeGreaterThan(0.8);
+      expect(full.retained).toBeLessThan(0.95);
+      expect(full.retained).toBeGreaterThan(empty.retained);
       expect(empty.diameter).toBeGreaterThan(vessel.lengthM);
       expect(full.diameter).toBeGreaterThan(empty.diameter);
       console.info('handling trial', vessel.id, JSON.stringify({ empty, full }));
     });
+
+    it.each([0, 1])(
+      vessel.name + ' eases onto the helm, carries swing and recovers speed at load %i',
+      (loadFraction) => {
+        const conditions = { hull: vessel, wind, loadFraction };
+        function steer(ship: ShipMotionState, seconds: number, rudder: number) {
+          for (let i = 0; i < seconds / FIXED_STEP_SEC; i++) {
+            ship = stepShip(ship, { sails: 'full', rudder }, conditions, FIXED_STEP_SEC);
+          }
+          return ship;
+        }
+        const cruise = steer(start, 90, 0);
+        const fine = steer(cruise, 0.2, 0.2);
+        expect(fine.yawRateRadS).toBeGreaterThan(0);
+        expect(fine.yawRateRadS).toBeLessThan(0.75 * steer(cruise, 3, 0.2).yawRateRadS);
+        const turning = steer(cruise, 3, 1);
+        const released = steer(turning, 1, 0);
+        expect(released.yawRateRadS).toBeGreaterThan(0);
+        expect(released.yawRateRadS).toBeLessThan(0.25 * turning.yawRateRadS);
+        const settled = steer(released, 10, 0);
+        expect(settled.headingRad).toBeGreaterThan(released.headingRad);
+        expect(settled.yawRateRadS).toBeCloseTo(0, 6);
+        expect(settled.speedMs).toBeGreaterThan(turning.speedMs);
+        expect(settled.speedMs).toBeLessThanOrEqual(cruise.speedMs);
+      },
+    );
   }
 });
 
 describe.each(Object.values(HULLS))('$name under oars', (vessel) => {
   const conditions = { hull: vessel, wind: { fromRad: 0, speedMs: 8 }, loadFraction: 0 };
   const full = { sails: 'full', rudder: 0 } as const;
+  it('holds rowing speed through a hard turn under bare poles', () => {
+    let ship: ShipMotionState = {
+      ...start,
+      speedMs: vessel.rowingSpeedMs,
+      rowing: { phase: 'rowing', deployment: 1 },
+    };
+    for (let i = 0; i < 90; i++) {
+      ship = stepShip(ship, { sails: 'furled', rudder: 1, rowing: true }, conditions, FIXED_STEP_SEC);
+    }
+    expect(ship.headingRad).toBeGreaterThan(0);
+    expect(ship.speedMs).toBe(vessel.rowingSpeedMs);
+  });
+
   it('gathers way head to wind, holds the hull speed and coasts when the sweeps are shipped', () => {
     let motion = stepShip(start, { ...full, rowing: true }, conditions, 1 / 30);
     expect(motion.speedMs).toBe(0);

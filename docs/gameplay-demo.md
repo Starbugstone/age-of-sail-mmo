@@ -4,11 +4,35 @@
 
 ## What works today
 
-The lab has three hulls, NPC traffic, crew, weather, wildlife, audio, shoals, rowing, anchoring and assisted routes. Velastra and Torre Grigia have working berths and markets. Seven goods have fixed prices. Banco dei Tonni and Secca dei Franti support timed fishing. There is a skippable delivery guide, a shipyard, local saving and a [solo pirate hunt](pve.md). Velastra has a walkable waterfront and a captain editor. Both berths open the same personal entrepôt. The visual and gameplay review is still open.
+The lab has three hulls, NPC traffic, an active deck watch, changing winds and weather, wildlife, audio, shoals, rowing, anchoring and assisted routes. Velastra and Torre Grigia have working berths and markets. Seven goods have fixed prices. The chart marks the two [daily fishing grounds](economy.md#lab-test-fixed-prices-and-fishing). Right-click or tap an NPC to open [ship orders](piracy.md). There is a skippable delivery guide, a shipyard, local saving and a [solo pirate hunt](pve.md). Both ports have a walkable waterfront, a captain editor and access to the same personal entrepôt. The visual and gameplay review is still open.
+
+### Ship’s contracts
+
+Open **Contracts** with **J** at sea or choose **View contracts** in either tavern. Pick one notice. **Accept contract** keeps the route on your chart. **Accept & plot course** is available with a clear helm and no unfinished course. Cast off to follow a course plotted in port. The pilot checks the loaded hull against surveyed water and looks for turns around the patrol. Watch the weather, the traffic and the chart warnings while sailing. You can steer yourself or change the route.
+
+On long passages southeast from Velastra, a tack can carry you into pirate waters even when the line on the chart looks clear. In a south-southeasterly forecast the pilot can offer an extra turn east of the patrol. It checks both legs before plotting. If the wind changes while you wait in port, clear the course and mark the destination again to get a fresh recommendation. The pilot leaves existing marks in place until you change them.
+
+| Notice | What earns the fee | Silver | Optional bonus | Reputation |
+| --- | --- | ---: | --- | ---: |
+| A flag in the swell | Bring three survivors to either port | 38 | 14 for docking within three sailing minutes of recovery | +6 |
+| Supper at the Salt Bell | Haul five baskets after accepting and deliver five fresh fish at Torre Grigia | 32 | 12 for landing at least twelve baskets in one haul | +3 |
+| The Kestrel warrant | Sink, capture or successfully menace the raider, then dock at Velastra | 30 | 20 for capturing her | +5 |
+
+The starred notice includes eight extra silver in its displayed fee. The ledger records completed voyages and the latest receipt. These are repeatable test jobs with provisional rewards. The warrant pays separately from a battle bounty. Buying passage or escaping earns no proof. A later capture before delivery improves the proof. Delivery of fish consumes exactly five baskets.
+
+On a rescue, steer toward the quartered red and ivory flag. **Watch boat** follows the tender and frames the climb on the receiving side. **Release view** restores the sailing camera. Within 35 m of the charted signal, slow to 1.5 kn or less and choose **Throw line**. Hold position for eight seconds. If the line slips you can try again. Once the transfer starts, bring the survivors ashore before changing jobs. The return bonus counts sailing seconds and pauses with the simulation. Docking after it expires still earns the fee.
+
+### Replaying a regional draw
+
+Open **F3** and copy the **Event replay** query into the lab URL. For example, `?events=20799-789514418` reproduces the Cicala rescue, with a turn west of the patrol when sailing from spawn. `?events=20800-258205328` reproduces La Perla and `?events=0-0` reproduces Vento Verde. Use a separate browser profile for a new captain. A replay keeps any existing local progress. It pins the public schedule only. Helm input, weather, elapsed time, progression and boarding rolls can still change the result.
+
+The normal demo takes a fresh draw at real UTC midnight. It chooses the fishing banks, distress signal, featured notice, merchant routes and the earliest time for a boarding rush. The same choice can recur. Existing jobs keep their terms. Nets already soaking, a pursuit in progress and a vessel’s current leg keep their original state. A merchant joins the next route at a clear waypoint. The draw never resets your save or silently redirects your course.
+
+Use `?events=fixture` for the fixed training setup with the original fishing marks, merchant routes, rescue order, standard fees and 14-second rush threshold. `?fishing=fixture` holds just the two fishing marks. For example, `?events=0-0&fishing=fixture` places the Vento Verde signal alongside the training banks. F3 preserves both settings. Omit the overrides to return to the rotating demo.
 
 ### A repeatable trading voyage
 
-Start a fresh **disposable** browser profile with the empty brig, a 13 kn wind from 244°, Breeze and 300 silver. Select each harbour mark **after** undocking in this baseline. Let the pilot furl on approach and dock once below 1 kn. Buy 100 jars of olive oil at Velastra, sell at Torre Grigia, buy 100 sacks of grain there and sell back at Velastra.
+For the historical fixed-weather baseline, start in a fresh **disposable** browser profile with the empty brig, a 13 kn wind from 244°, Breeze and 300 silver. Use `?sea=breeze&windFrom=244&windKn=13` to hold this forecast and select the sail plan manually on each leg. In an ordinary voyage the pilot adjusts sail to the wind and approach. Select each harbour mark **after** undocking in this baseline. Let the pilot furl on approach and dock once below 1 kn. Buy 100 jars of olive oil at Velastra, sell at Torre Grigia, buy 100 sacks of grain there and sell back at Velastra.
 
 | Leg | Reefed | Full sail | Purse after the listed trades | Hold |
 | --- | ---: | ---: | ---: | ---: |
@@ -69,7 +93,9 @@ Try the [Red Kestrel encounter](pve.md) separately from the delivery. Let a play
 
 ## 5. Walk through Velastra and Torre Grigia
 
-Dock at either port to step onto the quay. The third-person camera follows your captain. Try **Customise** to preview skin tone, hair, coat and sash colours. Toggle the tricorne, ponytail and beard. Drag to turn the model. Save the look, reload and check it again. Try a second change and cancel it.
+Dock at either port to step onto the quay. The third-person camera follows your captain. Try **Customise** to preview skin tone, hair, coat and sash colours. Toggle the tricorne, ponytail and beard. Choose **Portrait** to see the face or **Full figure** to check the silhouette. Drag or use the arrow keys to turn. **Save appearance** carries those colours and accessories to your helm on every ship. Reload and check it again. Try a second change and cancel it.
+
+At sea on Medium or High, keep scrolling in or spreading two fingers past the usual chase view to magnify the deck up to 5×. Orbit to a stern quarter for a view of the captain. Masts, rigging and set sails can obscure the helm from the bow. Zoom back out to sail. Low keeps the ordinary chase view and shows sailors during boarding.
 
 Walk with WASD or the arrow keys, hold Shift to run and press E near a service. Drag or use Q and R to turn the camera. Zoom with the wheel or the on-screen buttons. Click or tap the ground to walk there, or select a destination to follow a route and interact on arrival. Visit the market, shipyard, entrepôt and tavern. Services open when the captain reaches the attendant. Select **Board ship** to return to the helm. Plot a route and select **Undock**, or use **Go ashore** to return to town.
 

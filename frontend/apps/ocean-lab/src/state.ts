@@ -19,11 +19,13 @@ import {
 import type { TradeLabSnapshot } from '@aos/trade-lab';
 import type { SessionSummary } from './frameStats';
 import { degToRad, type GustMode, type LabStartParams } from './testParams';
+import { openingWeather } from './weatherCycle';
 
 export interface ContactEvent {
   sequence: number;
   timeSec: number;
   kind: 'grounding' | 'scrape' | 'refloat' | 'collision';
+  pierContact?: boolean;
   otherId?: string;
   side?: number;
   strength?: number;
@@ -46,17 +48,22 @@ export interface LabState {
   loadSource: 'cargo' | 'manual';
   /** Lab trading and fishing (lab authority, untrusted), refreshed at HUD rate and after each action. */
   trade: TradeLabSnapshot | null;
+  readonly fixedFishing: boolean;
   noGoHalfAngleRad: number;
   closeHauledAngleRad: number;
   dayCycle: boolean;
+  weatherCycle: boolean;
   environment: EnvironmentState;
   chart: ChartData | null;
   ship: {
+    /** The model at sea and alongside. A hull preview does not change the captain's fleet. */
+    visualHullId: string | null;
     pos: Vec2;
     headingRad: number;
     heaveM: number;
     speedMs: number;
     sails: SailPlan;
+    manualSails: boolean;
     rowing: boolean;
     rowingPhase: ShipRowing['phase'];
     anchor: ShipAnchor['phase'] | null;
@@ -93,9 +100,14 @@ export interface LabState {
     inventoryOpen: boolean;
     marketOpen: boolean;
     shipyardOpen: boolean;
+    contractsOpen: boolean;
+    trackBoat: boolean;
     trackPirate: boolean;
+    contact: { id: string; x: number; y: number } | null;
 
     hudVisible: boolean;
+    /** Fraction of the view below the top of the compact instruments, including system controls. */
+    helmInset: number;
     waypointNotice: string;
   };
   /** NPC vessels, refreshed at HUD rate for the minimap and chart. */
@@ -120,7 +132,13 @@ export interface LabState {
 export function hasHudModal(ui: LabState['ui']): boolean {
   return (
     ui.hudVisible &&
-    (ui.chartOpen || ui.helpOpen || ui.creditsOpen || ui.inventoryOpen || ui.marketOpen || ui.shipyardOpen)
+    (ui.chartOpen ||
+      ui.helpOpen ||
+      ui.creditsOpen ||
+      ui.inventoryOpen ||
+      ui.marketOpen ||
+      ui.shipyardOpen ||
+      ui.contractsOpen)
   );
 }
 
@@ -128,9 +146,10 @@ export function hasHudModal(ui: LabState['ui']): boolean {
 export function createLabState(params: LabStartParams = {}, paramWarnings: readonly string[] = []): LabState {
   const reducedMotion = params.reducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const gusts = params.gusts ?? 'cosmetic';
-  let lines = true;
+  let lines = false;
   try {
-    lines = localStorage.getItem('aos.windLinesDismissed') !== '1';
+    // Keep existing dismissals. Only an explicit opt-in enables the trails.
+    lines = localStorage.getItem('aos.windLinesDismissed') === '0';
   } catch {
     /* Storage is optional on a first voyage. */
   }
@@ -149,23 +168,29 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
     loadFraction: params.load ?? 0,
     loadSource: params.load === undefined ? 'cargo' : 'manual',
     trade: null,
+    fixedFishing: params.fishing === 'fixture',
     noGoHalfAngleRad: 0,
     closeHauledAngleRad: 0,
     dayCycle: params.hour === undefined,
+    weatherCycle: params.sea === undefined && params.windFromDeg === undefined && params.windKn === undefined,
     environment: {
-      seaState: params.sea ?? 'breeze',
-      // Concept art reference: "Wind NW (4 Bft)", late-afternoon light.
-      // A westerly puts the coast-facing spawn on a broad reach.
-      wind: { fromRad: wrapAngle(degToRad(params.windFromDeg ?? 244)), speedMs: knotsToMs(params.windKn ?? 13) },
+      seaState: params.sea ?? openingWeather.seaState,
+      wind: {
+        fromRad:
+          params.windFromDeg === undefined ? openingWeather.wind.fromRad : wrapAngle(degToRad(params.windFromDeg)),
+        speedMs: params.windKn === undefined ? openingWeather.wind.speedMs : knotsToMs(params.windKn),
+      },
       timeOfDayHours: params.hour ?? 17.5,
     },
     chart: null,
     ship: {
+      visualHullId: null,
       pos: { x: 0, z: 0 },
       headingRad: 0,
       heaveM: 0,
       speedMs: 0,
       sails: 'reefed',
+      manualSails: false,
       rowing: false,
       rowingPhase: 'stowed',
       anchor: null,
@@ -191,9 +216,13 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
       inventoryOpen: false,
       marketOpen: false,
       shipyardOpen: false,
+      contractsOpen: false,
+      trackBoat: false,
       trackPirate: false,
+      contact: null,
 
       hudVisible: params.hud ?? true,
+      helmInset: 0,
       waypointNotice: '',
     },
     traffic: [],

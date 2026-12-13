@@ -7,6 +7,9 @@ import { loadSchedule } from '../wildlife/load-schedule.mjs';
 
 const { HULLS, FIXED_STEP_SEC, LocalShipSimulator, orderAnchor, stepShip } = await loadSchedule('/packages/sailing-model/src/index.ts');
 const { settlements } = JSON.parse(readFileSync(new URL('../../shared/data/economy/settlements.json', import.meta.url), 'utf8'));
+const hold = { sails: 'furled', rudder: 0 };
+const drop = { ...hold, anchor: true, depthM: 20 };
+const weigh = { ...hold, anchor: false, depthM: 20 };
 const orders = [
   { ticks: 1, rowing: true, sails: 'furled', rudder: 1 },
   { ticks: 125, sails: 'furled', rudder: 1 },
@@ -33,6 +36,37 @@ const orders = [
   { ticks: 90, castOff: true, rowing: true, sails: 'furled', rudder: 0 },
   { ticks: 30, dock: 'velastra', sails: 'full', rudder: 1 },
   { ticks: 90, castOff: true, sails: 'furled', rudder: 0 },
+  // Leave Velastra on a beam reach and check the swing during and after a helm change.
+  { ticks: 900, sails: 'full', rudder: 0 },
+  { ticks: 6, sails: 'full', rudder: 0.2 },
+  { ticks: 90, sails: 'full', rudder: 1 },
+  { ticks: 30, sails: 'full', rudder: 0 },
+  { ticks: 90, sails: 'full', rudder: -1 },
+  // Drop during the reversal, follow the remaining swing, then settle head to wind.
+  { ticks: 1, anchor: true, depthM: 20, sails: 'furled', rudder: 0 },
+  { ticks: 30, sails: 'furled', rudder: 0 },
+  { ticks: 1800, windFromDeg: 310, sails: 'furled', rudder: 0 },
+  // Velastra faces east. The empty coaster reaches its cap on the beam
+  // reach and runs short of cable. Sample both sides of the stop.
+  { ...hold, ticks: 1, dock: 'velastra' },
+  { ticks: 1500, castOff: true, sails: 'full', rudder: 0 },
+  { ...drop, ticks: 1 },
+  { ...hold, ticks: 70 },
+  { ...hold, ticks: 1 },
+  { ...hold, ticks: 1 },
+  { ...hold, ticks: 1 },
+  { ...hold, ticks: 90 },
+  { ...weigh, ticks: 119, windFromDeg: 170 },
+  { ...hold, ticks: 1, windFromDeg: 170 },
+  { ...hold, ticks: 1 },
+  // Countermand immediately while still making way, including a release
+  // before the loaded trader has finished braking.
+  { ...hold, ticks: 1, dock: 'velastra' },
+  { ticks: 1500, castOff: true, sails: 'full', rudder: 0 },
+  { ...drop, ticks: 1 },
+  { ...weigh, ticks: 119 },
+  { ...hold, ticks: 1 },
+  { ...hold, ticks: 1 },
 ];
 const trials = Object.keys(HULLS).flatMap((hull) =>
   [0, 0.5, 1].flatMap((loadFraction) =>

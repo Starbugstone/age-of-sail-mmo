@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { angleDelta, type EnvironmentState, type QualityPreset, type Vec2 } from '@aos/contracts';
@@ -10,16 +10,17 @@ import { projectSigns } from './signs';
 import { createPeople } from './people';
 import { berth, stops as destinations, nearbyStop, type PortService, type Stop } from './paths';
 import { Walk, walkKeys } from './walk';
-import { PortCamera } from './portCamera';
+import { PortCamera, type CaptainPreview } from './portCamera';
 
 const props = defineProps<{
   name: string;
+  owner: string;
   torre: boolean;
   muted: boolean;
   position: Vec2 | null;
   blocked: boolean;
   reducedMotion: boolean;
-  editing: boolean;
+  preview: CaptainPreview | null;
   look: CaptainLook;
   hullId: string;
   damageFraction: number;
@@ -32,7 +33,9 @@ const emit = defineEmits<{
   move: [position: Vec2];
   service: [service: PortService];
   customise: [];
+  cancelEdit: [];
 }>();
+const editing = computed(() => !!props.preview);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const signs = ref<HTMLDivElement | null>(null);
 const failed = ref(false);
@@ -75,7 +78,7 @@ function interact(stop: Stop) {
 }
 
 function visit(stop: Stop) {
-  if (props.blocked || props.editing) return;
+  if (props.blocked || editing.value) return;
   message.value = '';
   if (near.value?.id === stop.id && stop.id !== 'chapel') return interact(stop);
   walk.walkTo(stop, stop);
@@ -85,8 +88,18 @@ function visit(stop: Stop) {
 }
 
 function keydown(event: KeyboardEvent) {
-  if (props.blocked || props.editing || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented)
+  if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+  if (editing.value) {
+    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+      event.preventDefault();
+      previewHeading += (event.code === 'ArrowRight' ? 1 : -1) * (Math.PI / 18);
+    } else if (event.code === 'Escape') {
+      event.preventDefault();
+      emit('cancelEdit');
+    }
     return;
+  }
+  if (props.blocked) return;
   if (walkKeys.has(event.code)) {
     event.preventDefault();
     walk.keys.add(event.code);
@@ -101,7 +114,7 @@ function keydown(event: KeyboardEvent) {
 }
 
 function begin(event: PointerEvent) {
-  if (!event.isPrimary || (props.blocked && !props.editing)) return;
+  if (!event.isPrimary || (props.blocked && !editing.value)) return;
   canvas.value?.setPointerCapture(event.pointerId);
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
 }
@@ -112,14 +125,14 @@ function orbit(event: PointerEvent) {
   if (!drag.moved && Math.hypot(dx, dy) < 5) return;
   drag = { id: drag.id, x: event.clientX, y: event.clientY, moved: true };
   tracking = false;
-  if (props.editing) previewHeading += dx * 0.012;
+  if (editing.value) previewHeading += dx * 0.012;
   else camera?.orbit(dx, dy);
 }
 function pick(event: PointerEvent) {
   if (!drag || event.pointerId !== drag.id) return;
   const click = !drag.moved && event.button === 0;
   drag = undefined;
-  if (!click || props.blocked || props.editing) return;
+  if (!click || props.blocked || editing.value) return;
   const point = camera?.pick(event.offsetX, event.offsetY);
   const stop = point && nearbyStop(point);
   if (stop) return visit(stop);
@@ -139,7 +152,7 @@ function frame(elapsed: number) {
   if (!camera) return;
   const dt = Math.min(0.1, elapsed);
   let arrived: Stop | undefined;
-  if (!props.blocked && !props.editing) {
+  if (!props.blocked && !editing.value) {
     const turn = Number(walk.keys.has('KeyR')) - Number(walk.keys.has('KeyQ'));
     if (turn) {
       tracking = false;
@@ -159,28 +172,26 @@ function frame(elapsed: number) {
       walk.p.z > 14 ? 'Market square' : walk.p.z > 6 ? 'Old town' : walk.p.x > 16 ? 'Shipyard' : 'Old harbour';
     target.value = walk.destination;
     if (tracking && walk.route.length && !props.reducedMotion) {
-      camera.yaw += angleDelta(camera.yaw, walk.heading) * (1 - Math.exp(-dt * 3.6));
+      const heading = camera.trackingHeading(walk.p, walk.heading, walk.destination);
+      camera.yaw += angleDelta(camera.yaw, heading) * (1 - Math.exp(-dt * 3.6));
     } else tracking = false;
     if ((moving && !walk.speed) || arrived || performance.now() - lastSaveAt >= 1000) save();
   }
-  const position = props.editing ? berth : walk.p;
-  const distance = camera.follow(position, props.editing, dt, props.reducedMotion);
+  const position = editing.value ? berth : walk.p;
+  const distance = camera.follow(position, props.preview, dt, props.reducedMotion);
   if (captain) {
     captain.root.position.set(position.x, 0, position.z);
-    captain.root.rotation.y = props.editing ? previewHeading : walk.heading;
+    captain.root.rotation.y = editing.value ? previewHeading : walk.heading;
     captain.root.setEnabled(distance === undefined || distance > 0.6);
     captain.update(dt, walk.speed, props.reducedMotion);
   }
   if (arrived) interact(arrived);
 }
 
-watch(
-  () => [props.blocked, props.editing],
-  () => {
-    cancel();
-    if (!props.blocked && !props.editing) canvas.value?.focus();
-  },
-);
+watch([() => props.blocked, editing], () => {
+  cancel();
+  if (!props.blocked && !editing.value) canvas.value?.focus();
+});
 watch(
   () => props.look,
   (look) => captain?.dress(look),
@@ -211,10 +222,24 @@ onMounted(() => {
       props.quality,
       props.torre,
     );
-    watch(
-      () => props.editing,
-      (editing) => captain?.illuminate(editing, town.lampLevel),
-    );
+    watch(editing, (active) => captain?.illuminate(active, town.lampLevel));
+    // Fetch the captain while the first set of townspeople is being built.
+    void createCaptain(scene)
+      .then((model) => {
+        if (signal.aborted) return;
+        captain = model;
+        for (const mesh of model.root.getChildMeshes()) {
+          mesh.receiveShadows = true;
+          town.shadows.addShadowCaster(mesh, false);
+        }
+        model.dress(props.look);
+        model.illuminate(editing.value, town.lampLevel);
+      })
+      .catch((error: unknown) => {
+        if (signal.aborted) return;
+        console.warn('Captain unavailable', error);
+        failed.value = true;
+      });
     const crowd = createPeople(scene, town.shadows);
     const project = projectSigns(scene, surface, signs.value!);
     const resize = new ResizeObserver(() => engine.resize());
@@ -226,29 +251,13 @@ onMounted(() => {
       scene.dispose();
       engine.dispose();
     };
-    void createCaptain(scene)
-      .then((model) => {
-        if (signal.aborted) return;
-        captain = model;
-        for (const mesh of model.root.getChildMeshes()) {
-          mesh.receiveShadows = true;
-          town.shadows.addShadowCaster(mesh, false);
-        }
-        model.dress(props.look);
-        model.illuminate(props.editing, town.lampLevel);
-      })
-      .catch((error: unknown) => {
-        if (signal.aborted) return;
-        console.warn('Captain unavailable', error);
-        failed.value = true;
-      });
     engine.runRenderLoop(() => {
       if (signal.aborted) return;
       const dt = Math.max(0, Math.min(0.35, engine.getDeltaTime() / 1000));
       frame(dt);
-      crowd(props.editing ? berth : walk.p, walk.route.at(-1), Math.min(dt, 0.1), props.reducedMotion);
+      crowd(editing.value ? berth : walk.p, walk.route.at(-1), Math.min(dt, 0.1), props.reducedMotion);
       scene.render();
-      if (!props.editing && !props.blocked) project();
+      if (!editing.value && !props.blocked) project();
     });
   } catch (error: unknown) {
     console.warn('Velastra unavailable', error);
@@ -266,12 +275,16 @@ onBeforeUnmount(() => {
     <canvas
       ref="canvas"
       tabindex="0"
-      :aria-label="name + ' harbour. Click or tap to walk. Drag to look around.'"
+      :aria-label="
+        editing
+          ? 'Captain preview. Drag or use left and right arrows to turn.'
+          : name + ' harbour. Click or tap to walk. Drag to look around.'
+      "
       @pointerdown="begin"
       @pointermove="orbit"
       @pointerup="pick"
       @pointercancel="drag = undefined"
-      @wheel.prevent="camera?.adjust(Math.sign($event.deltaY) * 0.45)"
+      @wheel.prevent="!editing && camera?.adjust(Math.sign($event.deltaY) * 0.45)"
       @contextmenu.prevent
     />
     <div v-show="!editing && !blocked" ref="signs" class="signs" aria-hidden="true">
@@ -290,6 +303,7 @@ onBeforeUnmount(() => {
         <div class="location">
           <h1>{{ name }}</h1>
           <span>{{ district }}</span>
+          <small>Held by {{ owner }}</small>
         </div>
         <div class="options">
           <button type="button" aria-label="Zoom out" @click="camera?.adjust(0.55)">−</button>
@@ -319,13 +333,17 @@ onBeforeUnmount(() => {
         <p v-if="failed" role="alert">
           Couldn’t load the harbour. <button type="button" @click="emit('returnAboard')">Return aboard</button>
         </p>
-        <p v-else role="status">
+        <p v-else role="status" :class="{ idle: !message && !target }">
           <template v-if="message">{{ message }}</template>
           <template v-else-if="target"
             >Walking to {{ target.id === 'board' ? 'your ship' : target.label }} ·
             <button type="button" @click="cancel">Stop</button></template
           >
-          <template v-else-if="near && near.id !== 'chapel'"><kbd>E</kbd> {{ near.label }} <span> · </span></template>
+          <template v-else-if="near && near.id !== 'chapel'">
+            <kbd class="desktop">E</kbd>
+            <span class="desktop">{{ near.label }}</span>
+            <span class="desktop"> · </span>
+          </template>
           <template v-if="!message && !target">
             <span class="desktop">WASD to walk · Shift to run · </span>Drag to look · Tap to walk
           </template>
@@ -350,14 +368,12 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .quay {
-  position: fixed;
+  position: absolute;
   inset: 0;
-
   color: #fff5da;
   font:
     calc(14px * var(--lab-ui-scale, 1))/1.3 system-ui,
     sans-serif;
-  background: #132f3f;
   pointer-events: auto;
 }
 canvas {
@@ -403,6 +419,10 @@ footer {
   font-size: 0.8em;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+.location small {
+  display: block;
+  color: #ffdfa3;
 }
 h1 {
   margin: 0;
@@ -509,15 +529,16 @@ kbd {
     padding: 0.45rem;
   }
   .options {
+    box-sizing: border-box;
     flex-wrap: wrap;
     justify-content: flex-end;
     flex-shrink: 0;
-    max-width: 69%;
+    max-width: calc(100% - 7em);
     gap: 0.08em;
     font-size: 0.9em;
   }
   .location {
-    padding: 0.35em 0.6em;
+    padding: 0.35em 0.4em;
   }
   h1 {
     font-size: 1.15em;
@@ -534,9 +555,29 @@ kbd {
     padding: 0.3em 0.42em;
   }
   nav {
+    box-sizing: border-box;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: min(96%, 25rem);
+    grid-template-columns: 0.9fr 1fr 1.2fr;
+    width: min(100%, 25rem);
+    font-size: 0.9em;
+  }
+  .quay nav button {
+    padding-inline: 0.15em;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 360px) {
+  .options {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .options button:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 680px) and (max-height: 600px), (max-width: 1000px) and (max-height: 500px) {
+  .idle {
+    display: none;
   }
 }
 @media (max-height: 500px) {
@@ -548,7 +589,14 @@ kbd {
     display: none;
   }
   .quay button {
-    min-height: 32px;
+    min-height: 40px;
+    padding-inline: 0.42em;
+  }
+  nav {
+    box-sizing: border-box;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
   }
   footer {
     gap: 0.15em;

@@ -1,0 +1,19 @@
+/* HUD and dialog bounds before spacing. Keep the sea canvas full bleed. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-width: calc(100dvw - var(--safe-left) - var(--safe-right));
+  --safe-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+}
+
+/* Native modal dialogs center their auto margins in the top layer, outside the HUD grid. */
+dialog:modal {
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+/* A wide Android tablet or a rotated phone can have the same three-button overlay. */
+:root[data-android] {
+  --safe-bottom: max(56px, env(safe-area-inset-bottom, 0px));
+}

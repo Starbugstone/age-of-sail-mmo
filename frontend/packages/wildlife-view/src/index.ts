@@ -116,6 +116,7 @@ export interface WildlifeInspection {
 
 export type WildlifeView = WildlifeSystem & {
   inspect(): WildlifeInspection;
+  setGrounds(grounds: readonly FishGround[]): void;
   /**
    * The boil slots as motion posed them in the last frame, unused ones at strength 0: the same
    * objects every frame, for a per-frame reader (the boil's sound) that must not allocate.
@@ -150,7 +151,7 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
     sampler.heightAt?.(x, z, timeSec) ?? sampler.sample(x, z, timeSec).height;
   const { world } = options;
   const groundAt = (x: number, z: number): number => world.elevationAt(x, z);
-  const groundFish = options.grounds?.length ? new GroundFishView(scene, options.grounds) : undefined;
+  let groundFish = options.grounds?.length ? new GroundFishView(scene, options.grounds) : undefined;
   // The schedule's clock, as motion keeps it: UTC is the frame time plus the offset of the last sync.
   let syncUtc: number | undefined,
     utcOffset = 0;
@@ -201,7 +202,7 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
           quality,
           utcSec: ctx.timeSec + utcOffset,
           environment: options.environment(),
-          ship: options.ship().pos,
+          ship: options.ship(),
           ...GroundFishView.room(quality, renderer.stats.animals, renderer.stats.drawCalls),
           light: skyLight(),
           boils: motion.boils,
@@ -210,6 +211,10 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
         surfaceAt,
         groundAt,
       );
+    },
+    setGrounds(grounds) {
+      groundFish?.dispose();
+      groundFish = grounds.length ? new GroundFishView(scene, grounds) : undefined;
     },
     setEvents(events, conditions, utcSec) {
       motion.setEvents(events, conditions, utcSec);

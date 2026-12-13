@@ -11,9 +11,10 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { InstanceBatch } from './batches';
+import { lowestVisibleBedM } from './distance';
 import type { ElevationField } from './field';
 
-import { patchGeometry, parentStencil } from './patch';
+import { patchGeometry, parentStencil, terrainStrides } from './patch';
 import { limestoneWashGLSL } from './limestone';
 
 class TerrainPigment extends MaterialPluginBase {
@@ -89,12 +90,20 @@ class TerrainPigment extends MaterialPluginBase {
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `uniform sampler2D coastPigment; uniform sampler2D coastBiome; uniform sampler2D coastShade; varying vec2 coastMapUV;
         ${limestoneWashGLSL}`,
+      // The coast draws before the water. In a partially submerged tile,
+      // skip the limestone and vegetation shading below the selection floor.
+      CUSTOM_FRAGMENT_MAIN_BEGIN: `if(vPositionW.y < ${lowestVisibleBedM.toFixed(1)}) discard;`,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
         // A grazing film takes the colour of the sky and a tight highlight from the scene lights.
         float grazing=1.-clamp(dot(viewDirectionW,normalW),0.,1.);
         float film=wet*(.32+.68*sand);
         #ifdef FOG
         color.rgb+=film*(.04+.24*grazing*grazing*grazing)*vFogColor;
+        // Sky fill lifts the shadowed ridges behind the coast. Scene fog
+        // still sets extinction in rain and at the edge of the region.
+        float air=.29*smoothstep(325.,2075.,distanceToEye);
+        vec3 skylight=mix(vFogColor,vec3(vFogColor.g),.52)*vec3(.82,.93,1.05);
+        color.rgb=mix(color.rgb,skylight,air);
         #endif
         #ifdef SPECULARTERM
         color.rgb+=film*specularBase*.23;
@@ -118,56 +127,52 @@ class TerrainPigment extends MaterialPluginBase {
         vec3 broad;vec4 ground;
         sampleLimestone(coastPigment,p.xz,broad,ground);
         float distanceToEye=distance(vEyePosition.xyz,p);
-        float upland=smoothstep(800.,2600.,distanceToEye)*smoothstep(8.,65.,p.y);
         float nearFace=1.-smoothstep(320.,1050.,distanceToEye);
+        float steep=1.-smoothstep(.59,.91,n.y);
         float bed=ground.r;
         float relief=0.;
         float fissure=0.;
         float mottling=ground.g;
         if(coastDetail>.5){
-          vec2 bedding=vec2(dot(p.xz,vec2(.11,-.16)),p.y);
-          vec2 drift=.14*broad.rg+.035*ground.gb;
-          vec4 bx=texture2D(coastPigment,vec2(p.z*.88,bedding.y+bedding.x)/33.+drift);
-          vec4 bz=texture2D(coastPigment,vec2(p.x*.91,bedding.y+bedding.x)/33.+drift);
-          vec2 pigment=mix(bx.ra,bz.ra,abs(n.z)/max(.001,abs(n.x)+abs(n.z)));
-          bed=mix(.56+.20*(broad.g-.5),pigment.x,mix(.30,.15,upland)+.70*nearFace);
-          relief=(2.*pigment.y-1.)*nearFace;
-          // Cross joints cut the shallow beds. Irregular hanging ledges break long horizontal seams.
-          vec2 wall=vec2(dot(p.xz,vec2(.73,.68)),p.y+.09*p.x-.13*p.z);
-          vec4 chips=texture2D(coastPigment,wall/10.7+ground.gb*.19);
-          float seam=smoothstep(.43,.69,1.-chips.r+.14*(ground.b-.5));
-          fissure=seam*smoothstep(.27,.56,1.-bed)*nearFace;
-          relief+=nearFace*(chips.a-.5)*.81;
-          mottling=mix(ground.g,chips.g,nearFace*.68);
+          // Project both cliff faces in metres. The strata run across the whole
+          // escarpment, even after the fine chips have averaged out offshore.
+          float height=p.y+.11*p.x-.16*p.z;
+          vec2 drift=.12*broad.rg+.018*ground.gb;
+          vec4 bx=texture2D(coastPigment,vec2(p.z/79.,height/58.)+drift);
+          vec4 bz=texture2D(coastPigment,vec2(p.x/83.,height/51.)+drift);
+          vec2 w=n.xz*n.xz;
+          vec4 layers=mix(bx,bz,w.y/max(.001,w.x+w.y));
+          // Cross joints interrupt long seams. Broken faces take finer
+          // relief along the strike than the intact shelves above them.
+          vec2 wall=vec2(dot(p.xz,vec2(.73,.68)),height);
+          vec4 chips=texture2D(coastPigment,vec2(wall.x+.26*wall.y,wall.y-.19*wall.x)/28.7+.032*layers.gb);
+          float broken=.15+.50*smoothstep(.33,.69,layers.g+.31*(broad.g-.5));
+          bed=mix(ground.r,mix(layers.r,chips.r,broken),steep);
+          relief=2.*mix(layers.a,chips.a,broken)-1.;
+          fissure=(1.-smoothstep(.3,.51,bed))*smoothstep(.24,.55,1.-chips.r);
+          mottling=mix(ground.g,layers.g,steep);
         }
-        float steep=1.-smoothstep(.59,.94,n.y+.16*(mottling-.5));
-        float strata=mix(ground.r,bed,.45+.55*steep);
-        float pockets=sheet.a+.34*(broad.g-.5)+.26*(ground.g-.5)-.16*steep;
-        float soil=smoothstep(.58,.88,n.y+.18*(ground.g-.5)+.12*(broad.b-.5));
-        float cover=soil*smoothstep(1.7,10.,p.y)*smoothstep(.14,.58,pockets);
-        // Exposed fractures show the pale interior of the bed above weathered ledges.
-        vec3 fresh=mix(vec3(.665,.623,.555),vec3(.75,.702,.63),steep);
-        vec3 limestone=mix(vec3(.283,.253,.196),fresh,smoothstep(.16,.82,strata));
-        float fracture=smoothstep(.22,.70,strata)*(.45+.55*steep)*(1.-smoothstep(.12,.60,cover));
-        limestone=mix(limestone,vec3(.681,.647,.590),.36*fracture);
-        float exposed=smoothstep(.15,.50,steep)*smoothstep(.43,.64,strata);
-        vec3 cream=mix(vec3(.682,.660,.640),vec3(.725,.668,.565),smoothstep(.62,.72,broad.g));
-        limestone=mix(limestone,cream,exposed);
-        limestone*=mix(vec3(.80,.76,.69),vec3(1.),smoothstep(.20,.58,bed));
-        limestone*=limestoneWash(broad.g,ground.g);
-        limestone*=mix(vec3(1.),vec3(.46,.51,.51),fissure*(.35+.65*steep));
-        limestone+=vec3(.075,.071,.061)*nearFace*smoothstep(.47,.67,bed)*steep;
-        float dry=clamp(.06-.18*n.z+.28*(broad.r-.5),0.,1.);
-        float leaf=sheet.a+.30*(broad.g-.5)+.24*(ground.g-.5)+.10*(ground.b-.5)-dry;
-        float lush=smoothstep(.12,.62,leaf);
-        vec3 herb=mix(vec3(.64,.515,.30),vec3(.42,.465,.28),smoothstep(0.,.55,lush));
-        herb=mix(herb,vec3(.265,.315,.154),smoothstep(.45,1.,lush));
-        herb*=.96+.20*(ground.b-.5)+.14*(broad.g-.5);
-        float thicket=smoothstep(.30,.63,.61*ground.b+.39*mottling+.18*(leaf-.5));
-        herb*=mix(vec3(.71,.76,.70),vec3(1.19,1.14,1.01),thicket);
+        // Thin ledges hold scrub between the bare faces. Keep the underlying
+        // olive grass intact as the scrub thins on dry, sunny slopes.
+        float brush=.62*ground.b+.38*mottling-.5;
+        float pockets=sheet.a+.21*(broad.g-.5)+.25*(ground.g-.5)+.46*brush;
+        float soil=smoothstep(.62,.86,n.y+.32*brush+.13*(mottling-.5));
+        float cover=soil*smoothstep(1.7,10.,p.y)*smoothstep(.09,.36,pockets);
+        float ledge=smoothstep(.36,.58,pockets)*smoothstep(.46,.79,n.y);
+        cover+=.79*ledge*(1.-cover)*smoothstep(.46,.64,mottling+.21*brush)*smoothstep(3.,10.,p.y);
+        // A fresh fracture shows the pale interior, while older joints and
+        // seepage streaks on the same bed retain a cooler mineral stain.
+        vec3 weathered=vec3(.428,.415,.406);
+        vec3 chalk=vec3(.894,.814,.693);
+        vec3 limestone=mix(weathered,chalk,smoothstep(.32,.68,bed+.071*steep+.1*brush));
+        limestone*=limestoneWash(broad.g,mottling);
+        limestone*=1.-.38*fissure*steep;
+        float leaf=pockets+.13*n.z+.12*(ground.b-.5);
+        float lush=smoothstep(.19,.62,leaf);
+        vec3 herb=mix(vec3(.635,.51,.285),vec3(.23,.303,.174),lush);
+        float thicket=smoothstep(-.135,.145,brush+.14*(leaf-.5));
+        herb*=.84+.32*thicket+.12*(ground.b-.5);
         vec3 albedo=mix(limestone,herb,cover);
-        float ledge=smoothstep(.30,.63,pockets)*smoothstep(.49,.75,n.y)*nearFace;
-        albedo=mix(albedo,vec3(.293,.327,.16),ledge*(1.-cover)*smoothstep(.42,.69,mottling));
         float sand=sheet.b*smoothstep(.77,.98,n.y)*(1.-smoothstep(4.,24.,p.y));
         float shell=ground.b;
         if(coastDetail>.5){
@@ -187,7 +192,7 @@ class TerrainPigment extends MaterialPluginBase {
         vec3 uphill=mix(vec3(0.,0.,1.),vec3(.11,1.,-.16),steep);
         vec3 tangent=uphill-n*dot(uphill,n);
         tangent*=inversesqrt(max(.00001,dot(tangent,tangent)));
-        float pitch=mix(2.*ground.a-1.,relief,steep)*(.21+.50*steep)*(1.-.18*cover)*(1.-.86*sand);
+        float pitch=mix(2.*ground.a-1.,relief,steep)*(.23+.42*steep)*(1.-.33*cover)*(1.-.86*sand);
         normalW=normalize(n-tangent*pitch*step(.5,coastDetail));
       `,
     };
@@ -244,7 +249,7 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
   const mat = new StandardMaterial('Limestone, maquis and sand', scene);
   mat.specularColor = Color3.Black();
   const surface = new TerrainPigment(mat, f, heights, biome, shade, pigment);
-  const lods = [1, 4, 8].map((stride) => {
+  const lods = terrainStrides.map((stride, level) => {
     const mesh = new Mesh(`Rock shelf 1:${stride}`, scene);
     const { positions, indices } = patchGeometry(f.region.cellsPerChunk, stride, f.spacing);
     const geom = new VertexData();
@@ -254,7 +259,7 @@ export function createTerrain(scene: Scene, f: ElevationField, base: string, can
     geom.normals = normals;
     geom.indices = indices;
     geom.applyToMesh(mesh);
-    const parent = parentStencil(positions, f.region.cellsPerChunk, f.spacing, stride === 1 ? 4 : 8);
+    const parent = parentStencil(positions, f.region.cellsPerChunk, f.spacing, terrainStrides[level + 1] ?? stride);
     mesh.setVerticesData('parentX', parent.x, false, 4);
     mesh.setVerticesData('parentZ', parent.z, false, 4);
     mesh.material = mat;

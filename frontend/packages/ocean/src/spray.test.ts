@@ -1,10 +1,239 @@
 import { describe, expect, it } from 'vitest';
-import { sprayStrength } from './wakeGeometry';
-import { SprayHistory, sprayHz, spraySlots } from './spray';
-import { crestSpray, SurfaceWind } from './windVisuals';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Scene } from '@babylonjs/core/scene';
+import { createOcean } from './ocean';
+import { createParticles } from './particles';
+import { createEnvironment } from './sky';
+import { bowImpact, immersedWidth, sprayStrength, wakeStrength, waterline } from './wakeGeometry';
+import { sampleHullWash, SprayHistory, sprayHz, spraySlots, sprayStations } from './spray';
+import { crestSpray, SurfaceWind, windBudget } from './windVisuals';
 import weather from '@shared/data/ocean/weather.json';
 
 describe('breaking water and airborne spray', () => {
+  it.each([0, Math.PI / 2, 4.7])('keeps low spray on opposite sides of the hull at heading %s', (heading) => {
+    const hull = {
+      position: () => ({ x: 11, z: -13 }),
+      headingRad: () => heading,
+      speedMs: () => 4,
+      lengthM: 30,
+      beamM: 8,
+    };
+    const dx = Math.sin(heading),
+      dz = Math.cos(heading);
+    const points = new Float32Array(2 * sprayStations * 4);
+    const waves = {
+      sample(x: number, z: number, t: number) {
+        const slope = (x - 11) * dz - (z + 13) * dx > 0 ? 0.4 : -0.4;
+        return { height: t + 0.12 * x - 0.22 * z, normal: { x: slope * dx, y: Math.sqrt(0.84), z: slope * dz } };
+      },
+    };
+    sampleHullWash(points, hull, waves, 4);
+    for (let i = 0; i < sprayStations * 2; i++) {
+      const x = points[4 * i]!,
+        z = points[4 * i + 2]!;
+      const side = i < sprayStations ? 1 : -1;
+      const offset = ((x - 11) * dz - (z + 13) * dx) * side;
+      const along = ((x - 11) * dx + (z + 13) * dz) / hull.lengthM;
+      expect(offset).toBeGreaterThan(0);
+      expect(offset).toBeLessThan(hull.beamM / 2);
+      expect(along).toBeGreaterThan(waterline.stern);
+      expect(along).toBeLessThan(waterline.bow);
+      if (i % sprayStations > 0) {
+        const step = (x - points[4 * i - 4]!) * dx + (z - points[4 * i - 2]!) * dz;
+        expect(step).toBeGreaterThan(0);
+      }
+      expect(points[4 * i + 1]).toBeCloseTo(waves.sample(x, z, 4).height, 5);
+      expect(points[4 * i + 3]).toBe(side > 0 ? 0 : 1);
+    }
+  });
+
+  it.each([
+    [30, 8],
+    [27, 7.1],
+    [16, 4.7],
+  ])('places both fans against the pitched and heeled %s m hull with 14 probes', (lengthM, beamM) => {
+    const pos = { x: 11, z: -13 };
+    const pose = { pos, headingRad: 1.9, heaveM: -0.2, pitchRad: 0.048, rollRad: 0.19 };
+    const hull = { lengthM, beamM, pose, position: () => pos, headingRad: () => pose.headingRad, speedMs: () => 5 };
+    const water = (x: number, z: number) => 0.06 * (x - pos.x) - 0.04 * (z - pos.z);
+    let queries = 0;
+    const points = new Float32Array(2 * sprayStations * 4);
+    const waves = {
+      sample(x: number, z: number) {
+        queries++;
+        return { height: water(x, z), normal: { x: -0.06, y: 1, z: 0.04 } };
+      },
+    };
+    sampleHullWash(points, hull, waves, 10);
+    expect(queries).toBe(14);
+    const inverse = Quaternion.RotationYawPitchRoll(pose.headingRad, -pose.pitchRad, -pose.rollRad).conjugate();
+    for (let i = 0; i < points.length; i += 4) {
+      const x = points[i]!,
+        y = points[i + 1]!,
+        z = points[i + 2]!;
+      expect(y).toBeCloseTo(water(x, z), 5);
+      const local = new Vector3(x - pos.x, y - pose.heaveM, z - pos.z).rotateByQuaternionToRef(inverse, new Vector3());
+      const sign = i < 4 * sprayStations ? 1 : -1;
+      const clearance = sign * local.x - immersedWidth(lengthM, beamM, local.z, local.y);
+      expect(clearance).toBeGreaterThan(0);
+      expect(clearance).toBeLessThan(0.13);
+      if (sign > 0) expect(points[i + 3]).toBeGreaterThan(points[i + 4 * sprayStations + 3]!);
+    }
+    const held = points.slice();
+    sampleHullWash(points, hull, waves, 10);
+    expect(points).toEqual(held);
+  });
+
+  it('restricts hull probes to active close spray and clears the plume on reduced motion', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    try {
+      const focus = Vector3.Zero();
+      const camera = new ArcRotateCamera('orbit', 0, 1.3, 38, focus, scene);
+      const ctx = { focus, camera, dtSec: 0, timeSec: 12, reducedMotion: false };
+      const hull = { lengthM: 30, beamM: 8, position: () => focus, headingRad: () => 0, speedMs: () => 5 };
+      const drops = createParticles(scene, 'spray', hull);
+      const mesh = scene.getMeshByName('spray')!;
+      const wind = new SurfaceWind();
+      let queries = 0;
+      const waves = {
+        sample() {
+          queries++;
+          return { height: 0, normal: { x: 0, y: 1, z: 0 } };
+        },
+      };
+      const draw = (budget: number, strength = 1) => {
+        queries = 0;
+        drops.update(ctx, budget, strength, wind, 14, 0, 1, 0, waves);
+        return queries;
+      };
+      expect(draw(windBudget.low.bow)).toBe(0);
+      expect(mesh.isEnabled()).toBe(false);
+      expect(draw(windBudget.medium.bow)).toBe(14);
+      expect(mesh.subMeshes[0]!.indexCount).toBe(160 * 6);
+      camera.radius = 130;
+      camera.getViewMatrix(true);
+      expect(draw(windBudget.high.bow)).toBe(0);
+      expect(mesh.subMeshes[0]!.indexCount).toBe(384 * 6);
+      camera.radius = 38;
+      camera.getViewMatrix(true);
+      ctx.reducedMotion = true;
+      expect(draw(windBudget.high.bow)).toBe(0);
+      expect(mesh.isEnabled()).toBe(false);
+      ctx.reducedMotion = false;
+      expect(draw(windBudget.high.bow, 0)).toBe(0);
+      expect(mesh.isEnabled()).toBe(false);
+      drops.dispose();
+    } finally {
+      engine.dispose();
+    }
+  });
+
+  it('adds wash for an oncoming or rising face only while the bow is in the water', () => {
+    expect(bowImpact(0.9, 0, 0, 0)).toBe(0);
+    expect(bowImpact(0.9, -0.5, -2, 0)).toBe(0);
+    expect(bowImpact(0.9, 0, 2.4, 0)).toBeCloseTo(0.9);
+    expect(bowImpact(0.9, 0.5, 0, 0)).toBe(1);
+    expect(bowImpact(0.9, 0.5, 0, 1.645)).toBeCloseTo(0.5);
+    expect(bowImpact(0.9, 0.5, 3, 3)).toBe(0);
+  });
+
+  it('clears spray immediately when a paused ship resets and turns in place', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const environment = createEnvironment(scene, {
+      initial: { seaState: 'calm', timeOfDayHours: 16, wind: { fromRad: 1.9, speedMs: 4 } },
+    });
+    const ocean = createOcean(scene, { environment });
+    try {
+      const focus = Vector3.Zero();
+      const camera = new ArcRotateCamera('orbit', 0, 1.3, 40, focus, scene);
+      const ctx = { focus, camera, dtSec: 0, timeSec: 10 };
+      let speed = 5,
+        heading = 0;
+      const hull = { lengthM: 30, beamM: 8, position: () => focus, headingRad: () => heading, speedMs: () => speed };
+      ocean.addWakeSource(hull);
+      const mesh = scene.getMeshByName('spray')!;
+      ocean.update(ctx, hull);
+      expect(mesh.isEnabled()).toBe(true);
+      ocean.resetWakes();
+      expect(mesh.isEnabled()).toBe(false);
+      speed = 0;
+      heading = Math.PI;
+      for (const t of [10, 10, 10.1]) {
+        ctx.timeSec = t;
+        camera.alpha += Math.PI / 2;
+        ocean.update(ctx, hull);
+        expect(ocean.wakeStats(t).samples).toBe(0);
+        expect(mesh.isEnabled()).toBe(false);
+      }
+      speed = 5;
+      ctx.timeSec += 0.1;
+      ctx.dtSec = 0.1;
+      ocean.update(ctx, hull);
+      expect(mesh.isEnabled()).toBe(true);
+      // Replacing a sea while paused removes airborne spray from the old
+      // surface. Stopping alone leaves airborne drops to complete their arc.
+      speed = 0;
+      ctx.dtSec = 0;
+      ocean.update(ctx, hull);
+      expect(mesh.isEnabled()).toBe(true);
+      environment.setEnvironment({ ...environment.environment, wind: { fromRad: 1, speedMs: 2 } }, true);
+      ocean.update(ctx, hull);
+      expect(mesh.isEnabled()).toBe(false);
+      expect(ocean.bowImpact).toBe(0);
+    } finally {
+      ocean.dispose();
+      environment.dispose();
+      engine.dispose();
+    }
+  });
+
+  it('uses only the active player bow for the wash sound and clears it on a pause or jump', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const environment = createEnvironment(scene, {
+      initial: { seaState: 'storm', timeOfDayHours: 16, wind: { fromRad: 1.9, speedMs: 13 } },
+    });
+    const ocean = createOcean(scene, { environment });
+    try {
+      const focus = new Vector3(-1210, 0, -2760);
+      const camera = new ArcRotateCamera('orbit', 0, 1.3, 42, focus, scene);
+      const ctx = { focus, camera, dtSec: 1 / 30, timeSec: 73.1875, reducedMotion: false };
+      const pose = { pos: focus, headingRad: 0, pitchRad: 0, rollRad: 0, heaveM: 0 };
+      const hull = { pose, lengthM: 30, beamM: 8, position: () => focus, headingRad: () => 0, speedMs: () => 5 };
+      ocean.addWakeSource(hull);
+      ocean.advance(ctx.timeSec, focus);
+      // Seat the stem on a rising storm face, then lift it above the same water.
+      const height = ocean.sampler.sample(focus.x, focus.z + hull.lengthM * waterline.bow, ctx.timeSec).height;
+      pose.heaveM = height;
+      ocean.update(ctx, hull);
+      const hit = ocean.bowImpact;
+      expect(hit).toBeGreaterThan(0.9);
+      expect(hit).toBeLessThanOrEqual(1);
+      pose.heaveM = height + 3;
+      ocean.update(ctx, hull);
+      expect(ocean.bowImpact).toBe(0);
+      pose.heaveM = height;
+      ocean.update(ctx);
+      expect(ocean.bowImpact).toBe(0);
+      ocean.update({ ...ctx, reducedMotion: true }, hull);
+      expect(ocean.bowImpact).toBe(0);
+      ocean.update({ ...ctx, dtSec: 0 }, hull);
+      expect(ocean.bowImpact).toBe(0);
+      ocean.update(ctx, hull);
+      expect(ocean.bowImpact).toBe(hit);
+      ocean.resetWakes();
+      expect(ocean.bowImpact).toBe(0);
+    } finally {
+      ocean.dispose();
+      environment.dispose();
+      engine.dispose();
+    }
+  });
+
   it('retains the launch height and impulse across frame rates and paused renders', () => {
     const sample = (hz: number) => {
       const history = new SprayHistory();
@@ -40,7 +269,11 @@ describe('breaking water and airborne spray', () => {
       [3, 100, 3],
       [3.01, 100, 0],
     ] as const) {
-      if (!height) history.reset();
+      if (!height) {
+        history.reset();
+        expect(history.airborne).toBe(false);
+        expect(history.samples.every((value) => value === 0)).toBe(true);
+      }
       history.update(t, x, 0, height, 0, 0.2, 2);
       for (let i = 0; i < spraySlots; i++) expect(history.samples[4 * i]).toBe(height);
     }
@@ -55,6 +288,42 @@ describe('breaking water and airborne spray', () => {
     expect(crestSpray(storm.breaking, 23)).toBe(1);
   });
 
+  it('keeps the crest launch inputs fixed through a paused orbit and reuses one pool across presets', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    try {
+      const focus = new Vector3(-1210, 0, -2660);
+      const camera = new ArcRotateCamera('orbit', 0, 1.52, 38, focus, scene);
+      const ctx = { focus, camera, dtSec: 0, timeSec: 124, reducedMotion: false };
+      const wind = new SurfaceWind();
+      wind.update({ fromRad: 5, speedMs: 18 }, ctx.timeSec, false, 'off');
+      const crests = createParticles(scene, 'crest');
+      const mesh = scene.getMeshByName('crest')!;
+      const draw = (budget: number) => crests.update(ctx, budget, 1, wind, 18, 0, 1);
+      expect(mesh.getTotalVertices()).toBe(960 * 4);
+      expect(mesh.subMeshes).toHaveLength(1);
+      for (const budget of [windBudget.medium.crest, windBudget.high.crest]) {
+        camera.alpha += Math.PI / 2;
+        camera.getViewMatrix(true);
+        draw(budget);
+        expect(mesh.isEnabled()).toBe(true);
+        expect(mesh.subMeshes[0]!.indexCount).toBe(budget * 6);
+        expect(crests.mat.serialize()).toMatchObject({
+          floats: { seconds: 124, density: budget / 960 },
+          vectors3: { eye: camera.position.asArray(), emitter: focus.asArray() },
+        });
+      }
+      draw(windBudget.low.crest);
+      expect(mesh.isEnabled()).toBe(false);
+      ctx.reducedMotion = true;
+      draw(windBudget.high.crest);
+      expect(mesh.isEnabled()).toBe(false);
+      crests.dispose();
+    } finally {
+      engine.dispose();
+    }
+  });
+
   it('a rising sea can hit a stopped hull and released drops survive the fall', () => {
     const strength = sprayStrength(0, 0.9, 0, 2.4);
     expect(strength).toBeGreaterThan(0.5);
@@ -64,6 +333,33 @@ describe('breaking water and airborne spray', () => {
     for (let i = 1; i <= 20; i++) {
       history.update(i / sprayHz, 0, 0, 0, 0, 0, 0);
       expect(history.airborne).toBe(i <= sprayHz);
+    }
+  });
+
+  it('limits stern spray to headway at launch even when a wave slaps the stationary bow', () => {
+    const engine = new NullEngine();
+    try {
+      const drops = createParticles(new Scene(engine), 'spray');
+      const shader = drops.mat.shaderPath;
+      const vertex = typeof shader === 'string' ? '' : (shader.vertexSource ?? '');
+      // Check the shader's speed response against the CPU wake curve, including its dead band.
+      const gate = /aft\?min\(birth\.z,smoothstep\(([\d.]+),([\d.]+),birth\.w\)\):birth\.z/.exec(vertex);
+      expect(gate).not.toBeNull();
+      const low = Number(gate![1]),
+        high = Number(gate![2]);
+      const slap = sprayStrength(0, 0.94, 0, 1.72);
+      expect(slap).toBeGreaterThan(0.6);
+      const stern = (speed: number) => {
+        const u = Math.max(0, Math.min(1, (speed - low) / (high - low)));
+        return Math.min(slap, u * u * (3 - 2 * u));
+      };
+      expect(stern(0)).toBe(0);
+      expect(stern(0.12)).toBe(0);
+      expect(stern(2)).toBeCloseTo(wakeStrength(2));
+      expect(stern(5)).toBe(slap);
+      drops.dispose();
+    } finally {
+      engine.dispose();
     }
   });
 

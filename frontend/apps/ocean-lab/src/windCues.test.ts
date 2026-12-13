@@ -1,8 +1,30 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { currentTack } from './navigationPresentation';
+import { createLabState } from './state';
 import { windCues, type WindCues } from './windCues';
 
 const initial: WindCues = { gale: false, galeMode: 'cosmetic', irons: false, luffing: false };
+
+it('only restores wind lines after an explicit opt-in', () => {
+  const mode = (reducedMotion = false) => createLabState({ reducedMotion }).windAssist;
+  const getItem = vi.fn<Storage['getItem']>().mockReturnValue(null);
+  vi.stubGlobal('localStorage', { getItem });
+  try {
+    expect(mode()).toBe('off');
+    expect(getItem).toHaveBeenCalledWith('aos.windLinesDismissed');
+    getItem.mockReturnValue('1');
+    expect(mode(true)).toBe('off');
+    getItem.mockReturnValue('0');
+    expect(mode()).toBe('animated');
+    expect(mode(true)).toBe('static');
+    getItem.mockImplementation(() => {
+      throw new Error('Storage unavailable');
+    });
+    expect(mode()).toBe('off');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 function observe(previous: WindCues, mode: WindCues['galeMode'], meanMs: number, effectiveMs: number): WindCues {
   return windCues(previous, { mode, meanMs, effectiveMs }, Math.PI / 2, Math.PI / 5, 1, 'full');

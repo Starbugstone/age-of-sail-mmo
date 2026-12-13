@@ -13,6 +13,12 @@ function smoothWeight(float $x): float
     return $u * $u * (3 - 2 * $u);
 }
 
+function travelScale(float $yaw, float $cruisingYaw, array $voyage): float
+{
+    $turn = smoothWeight(abs($yaw) / $cruisingYaw);
+    return $voyage['groundScale'] + $turn * ($voyage['hardTurnScale'] - $voyage['groundScale']);
+}
+
 function polarAt(array $polar, float $angle): float
 {
     $angles = $polar['twaDeg'];
@@ -51,28 +57,59 @@ function orderAnchor(?array $anchor, bool $down, float $depth, float $pierDistan
 }
 
 /** Reference anchor tick before terrain or fleet contacts. */
-function stepAtAnchor(array &$pose, array $gear, array $voyage, float $length, float $load, float $wind, float $from, float $dt): void
+function stepAtAnchor(array &$pose, array $gear, array $voyage, float $length, float $load, float $cruisingYaw, float $yawAccel, float $wind, float $from, float $dt): void
 {
     $anchor = $pose['anchor'];
     $point = $anchor['point'];
-    $speed = max(0, $pose['speed'] - $gear['brakeMs2'] * $dt / (1 + 0.25 * $load));
+    $before = $pose['speed'] * travelScale($pose['yaw'], $cruisingYaw, $voyage);
+    $radius = $length * $gear['swingLengths'];
+    $ox = $pose['x'] - $point['x'];
+    $oz = $pose['z'] - $point['z'];
+    $sin = sin($pose['heading']);
+    $cos = cos($pose['heading']);
+    $along = $ox * $sin + $oz * $cos;
+    $across = $ox * $cos - $oz * $sin;
+    $room = sqrt(max(0, $radius ** 2 - $across ** 2)) - $along;
+    $brake = $gear['brakeMs2'] / (1 + 0.25 * $load);
+    $stopSec = min($pose['speed'] / $brake, $before > 0 ? 2 * max(0, $room) / $before : 0);
+    $speed = $stopSec > $dt ? $pose['speed'] * (1 - $dt / $stopSec) : 0;
+
     $pressure = min(1, max(0, $wind / 6));
-    $limit = $gear['windTurnRadS'] * $pressure * $dt;
-    $angle = angleDelta($pose['heading'], $from);
-    $turn = max(-$limit, min($limit, $angle));
-    $pose['heading'] = fmod($pose['heading'] + $turn + 2 * M_PI, 2 * M_PI);
-    $pose['yaw'] = $turn / $dt;
-    $travel = ($pose['speed'] + $speed) * 0.5 * $dt * $voyage['groundScale'];
-    $pose['x'] += sin($pose['heading']) * $travel;
-    $pose['z'] += cos($pose['heading']) * $travel;
-    if ($speed == 0) {
-        $blend = -expm1(-$pressure * $dt / $gear['settleSec']);
-        $pose['x'] += ($point['x'] - $length * sin($from) - $pose['x']) * $blend;
-        $pose['z'] += ($point['z'] - $length * cos($from) - $pose['z']) * $blend;
+    $limit = $gear['windTurnRadS'] * $pressure;
+    $easeSec = max($dt, $limit / $yawAccel);
+    $windYaw = max(-$limit, min($limit, angleDelta($pose['heading'], $from) / $easeSec));
+    $carry = $speed > 0 ? sqrt($speed / $pose['speed']) : 0;
+    $delta = ($windYaw - $pose['yaw']) * (1 - $carry);
+    $pose['yaw'] += max(-$yawAccel * $dt, min($yawAccel * $dt, $delta));
+    $pose['heading'] = fmod($pose['heading'] + $pose['yaw'] * $dt + 2 * M_PI, 2 * M_PI);
+    $after = $speed * travelScale($pose['yaw'], $cruisingYaw, $voyage);
+
+    $remaining = max(0, $anchor['weighRemainingSec'] - $dt);
+    $weighing = $anchor['phase'] === 'weighing';
+    $tether = $weighing ? $remaining / $gear['weighSec'] : 1;
+    $bowDistance = hypot($along + $length / 2, $across);
+    $paidOut = smoothWeight($bowDistance / ($gear['driftMs'] * $gear['handoffSec']));
+    $ease = static fn(float $v): float => 1 - $paidOut * $tether * (1 - smoothWeight($v / ($brake * $gear['handoffSec'])));
+    $travel = ($before * $ease($pose['speed']) + $after * $ease($speed)) * 0.5 * min($dt, $stopSec);
+    $fx = sin($pose['heading']);
+    $fz = cos($pose['heading']);
+    $pose['x'] += $fx * $travel;
+    $pose['z'] += $fz * $travel;
+
+    $weight = 1 - smoothWeight($travel / ($dt * 3 * $gear['driftMs']));
+    if ($weight > 0) {
+        $tx = $point['x'] - $length * sin($from) - $pose['x'];
+        $tz = $point['z'] - $length * cos($from) - $pose['z'];
+        $driftSec = $pressure * $dt * $tether * $weight;
+        $blend = min(-expm1(-$driftSec / $gear['settleSec']), $gear['driftMs'] * $driftSec / max(1, hypot($tx, $tz)));
+        $holding = $speed > 0 ? 0 : ($pose['speed'] > 0 || $anchor['phase'] === 'setting' ? 0.5 : 1);
+        $moving = (1 - $holding) * $paidOut;
+        $astern = min(0, $tx * $fx + $tz * $fz);
+        $pose['x'] += ($holding * $tx + $moving * ($tx - $astern * $fx)) * $blend;
+        $pose['z'] += ($holding * $tz + $moving * ($tz - $astern * $fz)) * $blend;
     }
     $dx = $pose['x'] - $point['x'];
     $dz = $pose['z'] - $point['z'];
-    $radius = $length * $gear['swingLengths'];
     $distance = hypot($dx, $dz);
     if ($distance > $radius) {
         $pose['x'] = $point['x'] + $dx * $radius / $distance;
@@ -80,9 +117,9 @@ function stepAtAnchor(array &$pose, array $gear, array $voyage, float $length, f
         $speed = 0.0;
     }
     $pose['speed'] = $speed;
-    if ($anchor['phase'] === 'weighing') {
-        $anchor['weighRemainingSec'] = max(0, $anchor['weighRemainingSec'] - $dt);
-        if ($anchor['weighRemainingSec'] < 1e-9) $anchor = null;
+    if ($weighing) {
+        $anchor['weighRemainingSec'] = $remaining;
+        if ($remaining < 1e-9) $anchor = null;
     } elseif ($speed == 0) {
         $anchor['phase'] = 'holding';
     }
@@ -95,6 +132,10 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
     $tau = 2 * M_PI;
     $load = $trial['loadFraction'];
     $mass = 1 + $load * $hull['cargoCapacityKg'] / $hull['massEmptyKg'];
+    $inertia = 1 + 0.65 * ($mass - 1);
+    $steerageSpeed = 0.49 * $hull['maxSpeedMs'];
+    $cruisingYaw = $hull['maxYawRateRadS'] / (1 + 0.27 * $load);
+    $yawAccel = $hull['yawAccelRadS2'] / (1 + 0.32 * $load);
     $wind = $trial['windMs'];
     $gale = smoothWeight(($wind - 12) / 10);
     $polar = $hull['polar'];
@@ -138,7 +179,7 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
             $sails = $anchor === null && $mooredAt === null ? $order['sails'] : 'furled';
             if ($mooredAt !== null) continue;
             if ($anchor !== null) {
-                stepAtAnchor($pose, $gear, $voyage, $hull['lengthM'], $load, $wind, $from, $dt);
+                stepAtAnchor($pose, $gear, $voyage, $hull['lengthM'], $load, $cruisingYaw, $yawAccel, $wind, $from, $dt);
                 continue;
             }
             $angle = abs(angleDelta($heading, $from));
@@ -147,19 +188,23 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
             $target = max($target, $pull * $hull['rowingSpeedMs'] / $mass ** 0.22);
             $coast = $hull['coastTimeSec'] * ($order['sails'] === 'furled' ? $voyage['furledCoastFactor'] : 1);
             $response = $target < $speed ? $coast : $hull['accelTimeSec'];
-            $speed += ($target - $speed) * -expm1(-$dt / ($response * (1 + 0.65 * ($mass - 1))));
+            $speed += ($target - $speed) * -expm1(-$dt / ($response * $inertia));
 
             $recovery = (1 - $pull) * smoothWeight(rad2deg($edge - $angle)) * smoothWeight(1 - $speed / 0.8);
             $floor = 0.04 + 0.18 * $recovery;
             $floor += $pull * ($voyage['rowingHelmFloor'] - $floor);
-            $authority = min(1, $floor + $speed / (0.49 * $hull['maxSpeedMs']));
+            $authority = min(1, $floor + $speed / $steerageSpeed);
             $rate = $hull['maxYawRateRadS'] * (1 - $recovery) + $edge / (0.22 * $voyage['ironsRecoverySec']) * $recovery;
             $desiredYaw = $order['rudder'] * $authority * $rate / (1 + 0.27 * $load);
-            $maxChange = $dt * $hull['yawAccelRadS2'] / (1 + 0.32 * $load);
-            $yaw += min($maxChange, max(-$maxChange, $desiredYaw - $yaw));
+            $way = smoothWeight(($speed - $hull['rowingSpeedMs']) / ($steerageSpeed - $hull['rowingSpeedMs']));
+            $yawTau = $voyage['helmEase'] * $way * $hull['maxYawRateRadS'] / $yawAccel;
+            $error = $desiredYaw - $yaw;
+            $delta = $yawTau > 0 && abs($error) > 1e-8 ? $error * -expm1(-$dt / $yawTau) : $error;
+            $yaw += min($yawAccel * $dt, max(-$yawAccel * $dt, $delta));
             $heading = fmod($heading + $yaw * $dt + $tau, $tau);
-            $turn = smoothWeight(abs($yaw) * (1 + 0.27 * $load) / $hull['maxYawRateRadS']);
-            $scale = $voyage['groundScale'] + $turn * ($voyage['hardTurnScale'] - $voyage['groundScale']);
+            $turnDrag = $voyage['turnDragPerRad'] * $way * $yaw * $yaw / ($cruisingYaw * $inertia);
+            $speed *= exp(-$turnDrag * $dt);
+            $scale = travelScale($yaw, $cruisingYaw, $voyage);
             $x += sin($heading) * $speed * $dt * $scale;
             $z += cos($heading) * $speed * $dt * $scale;
         }

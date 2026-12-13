@@ -15,6 +15,7 @@ import {
   type OceanSystem,
   type ShoreInfo,
   type QualityPreset,
+  type Vec2,
   type WakeSource,
   type WindAssistMode,
   type WorldQuery,
@@ -24,13 +25,13 @@ import chopUrl from '../art/wind-chop.webp?url';
 import packetUrl from '../art/wind-packets.webp?url';
 import foamUrl from '../art/foam.webp?url';
 import detailUrl from '../art/water-detail.png?url';
-import { bridgeStride, buildGrid, gridEdge, gridMaxEdge, gridSpan } from './grid';
+import { buildGrid, gridEdge, gridMaxEdge } from './grid';
 import { createParticles } from './particles';
 import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
 import { createWindAssist } from './windAssist';
 import { crestSpray, bowQuads, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
-import { bowRise, surfRadiansPerSecond, sprayStrength, wakeStrength, waterline } from './wakeGeometry';
+import { bowImpact, bowRise, surfRadiansPerSecond, sprayStrength, wakeStrength, waterline } from './wakeGeometry';
 import { surfaceUniforms } from './surfaceEffects';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
@@ -40,16 +41,29 @@ export interface OceanOptions {
   readonly environment: EnvironmentSystem;
 }
 export interface LabOcean extends OceanSystem {
+  readonly surface: Mesh;
+  /** Player's current wave entry for the bow wash sound, from zero to one. */
+  readonly bowImpact: number;
+  /** The surface currently drawing while another preset's shader may still be linking. */
+  readonly activeQuality: QualityPreset;
   /** Resolves on the first frame with the sea shader and its textures bound. */
   readonly firstDraw: Promise<void>;
   setFocusShip(root: TransformNode, key: DirectionalLight): void;
   update(ctx: FrameContext, player?: WakeSource): void;
-  advance(timeSec: number): void;
+  advance(timeSec: number, focus: Vec2): void;
   resetWakes(): void;
   /** Read-only wake history of one source (or all) at lab time t, for the lab's verification hook. */
   wakeStats(timeSec: number, source?: WakeSource): { samples: number; oldestAgeSec: number | null };
   setFallbackShore(query: WorldQuery): void;
 }
+
+function defineQuality(material: ShaderMaterial, quality: QualityPreset) {
+  material
+    .setDefine('WATER_LOW', quality === 'low')
+    .setDefine('WATER_HIGH', quality === 'high')
+    .setDefine('WATER_MEDIUM', quality === 'medium');
+}
+
 export function createOcean(scene: Scene, { environment: env }: OceanOptions): LabOcean {
   const shared = 'optics' in env && env.optics instanceof MarineOptics ? env.optics : undefined;
   const optics = shared ?? new MarineOptics(scene, env.environment);
@@ -67,6 +81,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       uniforms: [
         'viewProjection',
         'cameraPosition',
+        'shipLightMatrix',
         ...surfaceUniforms,
         ...skyUniforms,
         'windTo',
@@ -76,6 +91,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'packetDrift',
         'shortDrift',
         'chopDrift',
+        'rippleDrift',
         'laceDrift',
         'patchContrast',
         'spumeStrength',
@@ -87,8 +103,10 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'lampZ',
         'bowPose',
         'bowDimensions',
+        'bowAttitude',
         'hullPoses',
         'hullSizes',
+        'hullAttitudes',
         'visibility',
         'surfPhase',
         'rainAmount',
@@ -105,13 +123,16 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'packetMap',
         'chopMap',
         'shipDepth',
+        'shipMirror',
       ],
     },
   );
   water.material = material;
+  let hasDrawn = false;
   const firstDraw = new Promise<void>((resolve, reject) => {
     material.onError = (_effect, errors) => reject(new Error(errors));
     material.onBindObservable.addOnce(() => {
+      hasDrawn = true;
       material.onError = null;
       resolve();
     });
@@ -150,6 +171,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       .getEffect()
       .setFloatArray4('hullPoses', wakes.poses)
       .setFloatArray4('hullSizes', wakes.sizes)
+      .setFloatArray4('hullAttitudes', wakes.attitudes)
       .setFloatArray4('lampX', wakes.lampX)
       .setFloatArray4('lampZ', wakes.lampZ);
   });
@@ -182,8 +204,11 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   let lastSurfTime: number | undefined;
   let surfPhase = 0;
   const bowPose = { x: 0, y: 0, z: 0, w: 1 },
+    bowAttitude = { x: 0, y: 0, z: 0, w: 0 },
     bowDimensions = { x: 1, y: 1, z: 0 };
   const sprayLight = { x: 0, y: 0, z: 0 };
+  let impact = 0;
+  let spraySerial = waves.resetSerial;
   let quality: QualityPreset = 'medium';
   let coast: ShoreInfo['reflectionMeshes'];
   let shipLight: ReturnType<typeof createShipLight> | undefined;
@@ -193,49 +218,79 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     shipLight = quality === 'high' && focusShip ? createShipLight(focusShip.root, focusShip.key, material) : undefined;
     if (coast) shipLight?.setCoast(coast);
   }
-  let strideX = 1,
-    strideZ = 1,
-    spanX = 64,
-    spanZ = 64;
-  function updateGrid(q: QualityPreset, x: number, z: number) {
-    strideX = x;
-    strideZ = z;
-    const grid = buildGrid(q, x, z, spanX, spanZ),
+  function meshQuality(q: QualityPreset) {
+    const grid = buildGrid(q),
       data = new VertexData();
     data.positions = grid.positions;
     data.indices = grid.indices;
     data.applyToMesh(water);
-  }
-  function meshQuality(q: QualityPreset) {
-    updateGrid(q, 1, 1);
     quality = q;
     updateShipLight();
     wakes.setQuality(q);
-    material
-      .setDefine('WATER_LOW', q === 'low')
-      .setDefine('WATER_HIGH', q === 'high')
-      .setDefine('WATER_MEDIUM', q === 'medium');
+    defineQuality(material, q);
     for (const mat of surfaces) mat.setFloat('gridEdge', gridEdge(q)).setFloat('gridMaxEdge', gridMaxEdge(q));
 
-    chop.anisotropicFilteringLevel =
-      detail.anisotropicFilteringLevel =
-      foam.anisotropicFilteringLevel =
-        q === 'high' ? 4 : 1;
+    // At chase height a pixel covers several times as much sea along the
+    // sightline as across it. Keep transverse ripples and foam edges sharp.
+    chop.anisotropicFilteringLevel = foam.anisotropicFilteringLevel = q === 'high' ? 4 : q === 'medium' ? 2 : 1;
+    detail.anisotropicFilteringLevel = q === 'high' ? 4 : 1;
   }
   meshQuality(quality);
+
+  // Changing the active material's defines immediately suppresses its draw on
+  // parallel shader compilers. Request the same effect on an unbound material
+  // first. These handles retain only the programs for presets actually used.
+  const variants = new Map<QualityPreset, ShaderMaterial>();
+  let requested: QualityPreset | undefined = quality;
+  function setQuality(q: QualityPreset) {
+    if (q === requested) return;
+    requested = q;
+    if (q === quality) return;
+    if (!hasDrawn) return meshQuality(q);
+
+    let variant = variants.get(q);
+    if (!variant) {
+      variant = new ShaderMaterial(
+        'sea program ' + q,
+        scene,
+        material.shaderPath,
+        { ...material.options, defines: [] },
+        false,
+      );
+      variants.set(q, variant);
+    }
+    // Keep define order identical to meshQuality so Babylon reuses this
+    // program. Only the live High preset allocates a mirror and shadow map.
+    variant.setDefine('SHIP_LIGHT', q === 'high' && !!focusShip);
+    defineQuality(variant, q);
+    if (variant.isReady(water)) return meshQuality(q);
+    variant.getEffect().executeWhenCompiled(() => {
+      if (requested === q && quality !== q) meshQuality(q);
+    });
+  }
   return {
+    surface: water,
     firstDraw,
+    get bowImpact() {
+      return impact;
+    },
+    get activeQuality() {
+      return quality;
+    },
     setFocusShip(root, key) {
       focusShip = { root, key };
       updateShipLight();
     },
     sampler: waves,
-    advance(timeSec) {
+    advance(timeSec, focus) {
+      waves.footprint.recenter(quality, focus.x, focus.z);
       climate.advance(timeSec);
       wakes.advance(timeSec);
     },
     resetWakes() {
+      impact = 0;
       wakes.reset();
+      for (const { drops } of spray) drops.reset();
     },
     wakeStats(timeSec, source) {
       return wakes.stats(timeSec, source);
@@ -307,9 +362,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     setWindAssist(mode) {
       assistMode = mode;
     },
-    setQuality(q) {
-      if (q !== quality) meshQuality(q);
-    },
+    setQuality,
     update(ctx, player) {
       shipLight?.update();
       const w = climate.weather;
@@ -340,21 +393,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         eye.z,
         (2 * Math.tan(ctx.camera.fov / 2)) / scene.getEngine().getRenderHeight(),
       );
-      const xStride = bridgeStride(quality, fp.eye.x),
-        zStride = bridgeStride(quality, fp.eye.y);
-      const xSpan = gridSpan(fp.eye.x),
-        zSpan = gridSpan(fp.eye.y);
-      if (xStride !== strideX || zStride !== strideZ || xSpan !== spanX || zSpan !== spanZ) {
-        spanX = xSpan;
-        spanZ = zSpan;
-        updateGrid(quality, xStride, zStride);
-      }
       for (const mat of surfaces)
-        mat
-          .setVector2('gridCentre', centre)
-          .setVector2('eyeOffset', fp.eye)
-          .setVector2('bridgeExtra', fp.bridge)
-          .setVector4('gridLod', fp.lod);
+        mat.setVector2('gridCentre', centre).setVector2('eyeOffset', fp.eye).setVector4('gridLod', fp.lod);
       const waveSeconds = waves.shaderTime(ctx.timeSec);
       for (const mat of surfaces)
         mat
@@ -371,7 +411,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         surfPhase = (surfPhase + (ctx.timeSec - (lastSurfTime ?? 0)) * surfRadiansPerSecond) % (2 * Math.PI);
       }
       lastSurfTime = ctx.timeSec;
-      wakes.updateContacts(eye.x, eye.z, w.visibilityM);
+      bowAttitude.w = wakes.updateContacts(eye.x, eye.z, w.visibilityM, player);
       if (player) {
         const p = player.position(),
           h = player.headingRad();
@@ -382,8 +422,15 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         bowDimensions.x = player.lengthM;
         bowDimensions.y = player.beamM;
         bowDimensions.z = bowRise(player.speedMs(), player.beamM);
+        const pose = player.pose;
+        bowAttitude.x = Math.sin(pose?.pitchRad ?? 0);
+        bowAttitude.y = Math.sin(pose?.rollRad ?? 0);
+        bowAttitude.z = pose?.heaveM ?? 0;
       } else bowDimensions.z = 0;
-      material.setVector4('bowPose', bowPose).setVector3('bowDimensions', bowDimensions);
+      material
+        .setVector4('bowPose', bowPose)
+        .setVector3('bowDimensions', bowDimensions)
+        .setVector4('bowAttitude', bowAttitude);
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
       material
         .setVector2('windTo', wind.down)
@@ -392,6 +439,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setVector2('cloudTurn', turn)
         .setVector2('packetDrift', wind.packetUV)
         .setVector2('chopDrift', wind.chopUV)
+        .setFloat('rippleDrift', wind.rippleDrift)
         .setVector2('shortDrift', wind.shortUV)
         .setVector2('laceDrift', wind.laceUV)
         .setFloat('patchContrast', wind.contrast)
@@ -412,8 +460,12 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       sprayLight.y = optics.dusk;
       sprayLight.z = w.overcast;
       crests.mat.setVector3('airLight', sprayLight);
+      impact = 0;
+      const newSea = spraySerial !== waves.resetSerial;
+      spraySerial = waves.resetSerial;
       for (let i = 0; i < spray.length; i++) {
         const { source, drops, stern } = spray[i]!;
+        if (newSea) drops.reset();
         const budget = bowQuads(quality, spray.length, i);
         const speed = source.speedMs(),
           p = source.position(),
@@ -433,15 +485,33 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
           const rise =
             source === player && w.breaking > 0.1 ? (y - waves.heightAt(x, z, ctx.timeSec - 0.12)) / 0.12 : 0;
           strength = sprayStrength(speed, w.breaking, upSlope, rise);
+          const pose = source === player ? source.pose : undefined;
+          if (pose && ctx.dtSec > 0) {
+            const stem = pose.heaveM + Math.sin(pose.pitchRad) * source.lengthM * waterline.bow;
+            impact = bowImpact(w.breaking, upSlope, rise, (stem - y) / Math.max(0.6, source.lengthM / 30));
+          }
           stern.x = p.x + dx * waterline.stern;
           stern.z = p.z + dz * waterline.stern;
           stern.y = waves.heightAt(stern.x, stern.z, ctx.timeSec);
         }
         drops.mat.setVector3('airLight', sprayLight);
-        drops.update(ctx, budget, strength, wind, air.speedMs, y, light, stern.y);
+        drops.update(
+          ctx,
+          budget,
+          strength,
+          wind,
+          air.speedMs,
+          y,
+          light,
+          stern.y,
+          source === player ? waves : undefined,
+        );
       }
     },
     dispose() {
+      requested = undefined;
+      for (const variant of variants.values()) variant.dispose(false, false, true);
+      variants.clear();
       shipLight?.dispose();
       for (const { drops } of spray) drops.dispose();
       spray.length = 0;

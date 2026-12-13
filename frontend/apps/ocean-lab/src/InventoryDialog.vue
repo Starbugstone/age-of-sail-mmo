@@ -164,9 +164,9 @@ watch(
 .inventory {
   pointer-events: auto;
   box-sizing: border-box;
-  width: min(63em, calc(100vw - 1em));
+  width: min(63em, var(--safe-width) - 1em);
   max-width: none;
-  max-height: calc(100dvh - 1em);
+  max-height: calc(var(--safe-height) - 1em);
   padding: 0;
   overflow: auto;
   background: #162933;
@@ -180,7 +180,7 @@ watch(
   font-variant-numeric: tabular-nums;
 }
 .inventory:has(section:only-child) {
-  width: min(33em, calc(100vw - 1em));
+  width: min(33em, var(--safe-width) - 1em);
 }
 .inventory::backdrop {
   background: #05121caa;
@@ -237,7 +237,7 @@ small {
   gap: 1.35em;
   padding: 1.15em;
   overflow: auto;
-  max-height: 55dvh;
+  max-height: calc(var(--safe-height) * 0.55);
 }
 .slots {
   display: grid;
@@ -330,6 +330,7 @@ input:focus-visible {
   }
   form {
     width: 100%;
+    flex-wrap: wrap;
   }
   form button {
     flex: 1;

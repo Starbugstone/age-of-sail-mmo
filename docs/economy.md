@@ -46,6 +46,18 @@ The design above is unchanged. Until the backend exists, the ocean lab carries a
 - Placement checks: [`tools/economy/placement.test.mjs`](../tools/economy/placement.test.mjs) (`npm run test:trade-tools`).
 - Browser journeys: [`frontend/e2e/journeys-trade.spec.ts`](../frontend/e2e/journeys-trade.spec.ts).
 
+The [daily draw](../frontend/packages/trade-lab/src/dailyFishing.ts) keeps each ground’s species, identity and casting radius. It uses a shared seed and UTC day to choose and offset an eligible centre from [surveyed water](../shared/data/economy/fishing-areas.json). The two alternating banks prevent consecutive days from reusing the same area. Each candidate allows for the loaded hull and excludes land, shallow water, landings, docks and the pirate patrol. The reef also has to be shallow enough for the anchor at the centre.
+
+The lab simulates the [server packet](api.md#daily-fishing-grounds) using a deterministic local UTC date. The daily change runs on real UTC independently of the 36-minute sailing day, including after a hidden tab wakes. The chart, schools and new casts change together. Keep the centre accepted at cast time until that net is hauled or fouled. A reload retains it, and cooldowns follow the ground ID. Old saves without a centre use the original fixed mark. The `fishing=fixture` URL option selects those fixed coordinates for replay tests. Online settlement and timekeeping remain server work.
+
+The [seine dimensions](provenance/ships.md#fishing-net) vary by hull for visual scale. All three ships use the same catch rules. Each basket of fresh fish weighs 25 kg. The settled basket count determines the size of the lifted bag and how many fish appear in it.
+
+## Contract settlement in the lab
+
+The [notice board](gameplay-demo.md#ships-contracts) uses the [same lab authority](../frontend/packages/trade-lab/src/authority.ts) as trade and fishing. A command names a contract and the next action ID. The authority reads position, calendar, hold and clock from the simulation. The [contract rules](../frontend/packages/trade-lab/src/contracts.ts) credit only a witnessed haul, a completed transfer or the recorded result of a pursuit. The [tuning data](../shared/data/economy/lab-contracts.json) holds fees in integer minor units. A premium adds 800 minor units once per featured job. Reputation stops at the existing faction limit.
+
+Docking, consuming the five baskets when due, crediting the fee, advancing reputation and writing the receipt share one local save update. A full purse leaves delivery pending. Spend some silver and choose **Deliver now**. The first qualifying landing fixes the rescue bonus. A second docking cannot pay the same job. Replaying a stale order fails the action ID check. The v1 save accepts the optional log and retains old voyages. An overdue line is checked against the restored ship before recovery. The demo assumes one browser tab. A blocked or failed storage write can lose progress. Online locking, rollback and retry requirements are described in [regional events](api.md#regional-events).
+
 ## Local shipyard
 
 Both harbours share the [price and tuning data](../shared/data/economy/lab-shipyard.json). These are playtest defaults in hundredths of a silver piece. The UI displays silver. A purchase debits the purse once and persists ownership. A successful first oil sale at Torre Grigia displays the margin on the units bought at Velastra. There is no separate payout.

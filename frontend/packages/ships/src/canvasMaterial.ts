@@ -1,13 +1,17 @@
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
+import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { ShipVisualSpec } from '@aos/contracts';
 import { hullDamage, loftScale } from './hullDamage';
+import { oakStartV, WetTimber, wetTimber } from './wetTimber';
 
 // The glTF export flips V. See paint.py and the two-texel margins in shipyard.py.
 export const linenEndV = 0.5;
 const canvas = `
 #ifdef ALBEDO
+  // Only the rig occupies the linen half of the atlas.
+  #if NUM_BONE_INFLUENCERS > 0 || defined(MORPHTARGETS)
   vec2 sheet = (vAlbedoUV - .002) / vec2(.996, .496);
   vec2 du = dFdx(sheet), dv = dFdy(sheet);
   vec3 px = dFdx(vPositionW), py = dFdy(vPositionW);
@@ -44,7 +48,7 @@ const canvas = `
     float pinch = exp(-7.*sheet.y)*sin(panel*6.283185+2.7*sin(31.*sheet.x+8.*sheet.y));
     // Advance a travelling wrinkle from the luff with the same phase as the mesh.
     float ripple = 18.*sheet.y + 5.*sheet.x + 2.3*sin(6.*sheet.x+sheet.y);
-    float billow = dot(clothMotion.xy,vec2(cos(ripple),sin(ripple)))*smoothstep(.05,.81,sheet.y);
+    float billow = dot(finishMotion.xy,vec2(cos(ripple),sin(ripple)))*smoothstep(.05,.81,sheet.y);
     float fold = sin(6.283185*panel+.55*sin(sheet.y*10.+panel*.48)+1.4*billow);
     float flute = sin(3.14159*panel+.74*sin(7.*sheet.y)+2.*billow);
     float high = 1.-smoothstep(.012,.036,footprint);
@@ -60,21 +64,34 @@ const canvas = `
     float nettle = smoothstep(.642,.657,sheet.y)*(1.-smoothstep(.692,.71,sheet.y))*twine;
     float shade = .91+.39*belly-.42*weight-.22*fan+.22*tension+.10*flute+.23*billow+(.045*fold+.17*pinch-.41*nettle)*high;
     surfaceAlbedo *= mix(vec3(1.),vec3(1.13,1.10,1.07)*shade,detail);
-  } else if(vAlbedoUV.y>.875) {
-    // Oak strakes darken in the splash zone. Reflected skylight moves across the wet planks.
-    float y=vPositionW.y;
-    float phase=dot(vPositionW.xz,vec2(.93,.68));
-    float wash=sin(phase+clothMotion.z*1.7)+.55*sin(phase*2.7-clothMotion.z*2.2);
-    float wet=1.-smoothstep(.04,1.56,y-.17*wash);
+  }
+  #endif
+  if (vAlbedoUV.y > ${oakStartV}) {
+    // Keep the dry oak grade and caulk on the original atlas swatch.
     float board=fract(8.*vAlbedoUV.y);
     float seam=1.-smoothstep(.02,.13,min(board,1.-board));
     float grain=.5+.5*sin(25.*vAlbedoUV.x+2.6*sin(8.*vAlbedoUV.x+board));
-    surfaceAlbedo*=mix(vec3(1.19,1.09,.96),vec3(.39,.48,.54),wet)
-                   *(.86+.24*grain-.33*seam);
-    float sheen=smoothstep(.63,1.43,wash)*wet*(1.-abs(normalW.y));
-    surfaceAlbedo+=vec3(.019,.066,.071)*sheen;
+    surfaceAlbedo *= vec3(1.19,1.09,.96) * (.86+.24*grain-.33*seam);
   }
 #if NUM_BONE_INFLUENCERS == 0
+  #ifdef SHIP_DETAIL
+    // The distant hull fills the deck to the sheer and omits the hatches.
+    // Use the common hull.py loft to filter deck light and paint across the
+    // blend. Leave the rig, battle scars and single-model views untouched.
+    if (shipCoverage.z > 0. && vLoft.y < 8.) {
+      float s = vLoft.z / 15.;
+      float sheer = 3.18 + 1.96 * pow(max(0.,-s),1.4) + .89 * max(0.,s) * max(0.,s);
+      float height = vLoft.y - sheer;
+      float top = smoothstep(-.58,.08,height + .6*normalW.y);
+      float strake = smoothstep(-1.35,-1.,height) * (1.-smoothstep(-.56,-.30,height));
+      vec3 oak = mix(vec3(.135,.070,.035), vec3(.073,.075,.075), strake);
+      vec3 wood = mix(oak, vec3(.284,.172,.086), top);
+      float soften = shipCoverage.z * (1.-smoothstep(5.,8.,vLoft.y));
+      surfaceAlbedo = mix(surfaceAlbedo, wood, soften * (.8+.12*top));
+      float lift = top * soften * smoothstep(-1.,-.82,normalW.y);
+      normalW = normalize(normalW + vec3(0.,1.65,0.) * lift);
+    }
+  #endif
   if (battleWear > 0. && vLoft.y < 6.5)
     surfaceAlbedo = batteredTimber(surfaceAlbedo, battleWear);
 #endif
@@ -86,30 +103,40 @@ export class CanvasMaterial extends MaterialPluginBase {
     spec: ShipVisualSpec,
     private readonly redOchre = false,
   ) {
-    super(material, 'Sailcloth', 181, {}, true, true);
+    super(material, 'Sailcloth', 181, { RED_OCHRE_SAILS: false }, true, true);
     this.scale = loftScale(spec);
+    this.timber = new WetTimber(spec, this.scale.y);
+  }
+
+  override prepareDefines(defines: MaterialDefines) {
+    // Babylon caches programs by defines. Only the raider's rig needs a
+    // separate variant, even when the player sails the same trader model.
+    defines.RED_OCHRE_SAILS = this.redOchre && (defines.NUM_BONE_INFLUENCERS > 0 || !!defines.MORPHTARGETS);
   }
 
   private readonly scale;
   damage = 0;
   luffSin = 0;
   luffCos = 0;
-  time = 0;
+  readonly timber: WetTimber;
   override getUniforms() {
     return {
       ubo: [
         { name: 'loftScale', size: 3, type: 'vec3' },
         { name: 'battleWear', size: 1, type: 'float' },
-        { name: 'clothMotion', size: 3, type: 'vec3' },
+        { name: 'finishMotion', size: 3, type: 'vec3' },
+        { name: 'wetMarks', size: 4, type: 'vec4' },
       ],
       vertex: 'uniform vec3 loftScale;',
-      fragment: 'uniform float battleWear; uniform vec3 clothMotion;',
+      fragment: 'uniform float battleWear; uniform vec3 finishMotion; uniform vec4 wetMarks;',
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     buffer.updateFloat3('loftScale', this.scale.x, this.scale.y, this.scale.z);
     buffer.updateFloat('battleWear', this.damage);
-    buffer.updateFloat3('clothMotion', this.luffSin, this.luffCos, this.time);
+    buffer.updateFloat3('finishMotion', this.luffSin, this.luffCos, this.timber.detail);
+    const marks = this.timber.marks;
+    if (this.timber.detail) buffer.updateFloat4('wetMarks', marks[0]!, marks[1]!, marks[2]!, marks[3]!);
   }
 
   override getCustomCode(stage: string): Record<string, string> {
@@ -119,20 +146,41 @@ export class CanvasMaterial extends MaterialPluginBase {
         CUSTOM_VERTEX_MAIN_BEGIN: 'vLoft = position * loftScale;',
       };
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: hullDamage,
-      CUSTOM_FRAGMENT_BEFORE_LIGHTS: this.redOchre
-        ? canvas +
-          `
-#ifdef ALBEDO
-if (vAlbedoUV.y < ${linenEndV}) surfaceAlbedo *= vec3(.73,.135,.078);
+      // Both stern lamps share one brightness. Skip their PBR lighting work in
+      // daylight without relinking the whole ship at dusk. Babylon expands
+      // lightFragment before the material plugins run. Match the pair as a
+      // unit so any upstream change falls back to the original lighting.
+      [String.raw`!s!#ifdef LIGHT2\s+#if defined\(SHADOWONLY\).*?(?=aggShadow=aggShadow/numLights;)`]: `
+#if defined(POINTLIGHT2) && defined(POINTLIGHT3) && !defined(SHADOW2) && !defined(SHADOW3) && !defined(LIGHT4)
+  bool litStern = light2.vLightDiffuse.r > 0. || light3.vLightDiffuse.r > 0.;
+  if (litStern) {
 #endif
-`
-        : canvas,
+$0
+#if defined(POINTLIGHT2) && defined(POINTLIGHT3) && !defined(SHADOW2) && !defined(SHADOW3) && !defined(LIGHT4)
+  } else {
+    aggShadow += 2.;
+    numLights += 2.;
+  }
+#endif`,
+      CUSTOM_FRAGMENT_DEFINITIONS: hullDamage,
+      CUSTOM_FRAGMENT_BEFORE_LIGHTS: canvas,
+      CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: wetTimber,
+      // Babylon adds transmitted light after multiplying by albedo. Dye both
+      // diffuse contributions together, leaving highlights and fog untinted.
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+#if defined(ALBEDO) && defined(RED_OCHRE_SAILS)
+if (vAlbedoUV.y < ${linenEndV}) {
+  // Let the atlas weave, worn folds and darker repairs show through the dye
+  // even where most of the light comes from behind the cloth.
+  float faded = clamp(surfaceAlbedo.r, 0., 1.);
+  finalDiffuse *= mix(vec3(.47,.055,.038), vec3(.81,.148,.094), faded);
+}
+#endif`,
       ...Object.fromEntries(
         [0, 1, 2, 3].map((i) => [
           `CUSTOM_LIGHT${i}_COLOR`,
           `
-        #if defined(DIRLIGHT${i}) && defined(ALBEDO)
+        #if defined(DIRLIGHT${i}) && defined(ALBEDO) && (NUM_BONE_INFLUENCERS > 0 || defined(MORPHTARGETS))
         if (vAlbedoUV.y < ${linenEndV}) {
           vec3 toSun = -normalize(light${i}.vLightData.xyz);
           float back = max(0.,-dot(normalW,toSun));

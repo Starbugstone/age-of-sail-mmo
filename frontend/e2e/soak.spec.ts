@@ -17,9 +17,14 @@ const PRESETS = ['medium', 'low', 'high'] as const;
 
 test('soak: long sail without errors, stutter report and bounded heap growth', async ({ page }) => {
   await openLab(page, { sails: 'full', zoom: 0.4, quality: 'medium' });
+  const settleQuality = async (preset: (typeof PRESETS)[number]) => {
+    await lab(page, 'setQuality', preset);
+    // The sea keeps drawing the previous program while a new one compiles.
+    await expect.poll(async () => (await lab(page, 'inspect')).waterQuality, { timeout: 30_000 }).toBe(preset);
+  };
   const restoreStart = async (): Promise<void> => {
     await lab(page, 'setEnvironment', { sea: 'breeze', hour: 17.5 });
-    await lab(page, 'setQuality', 'medium');
+    await settleQuality('medium');
   };
   const cdp = await page.context().newCDPSession(page);
   const heapMb = async (): Promise<number> => {
@@ -35,7 +40,7 @@ test('soak: long sail without errors, stutter report and bounded heap growth', a
   for (const sea of SEAS) {
     for (const preset of PRESETS) {
       await lab(page, 'setEnvironment', { sea, hour: 12 });
-      await lab(page, 'setQuality', preset);
+      await settleQuality(preset);
       await lab(page, 'nextFrames', 3);
     }
   }
@@ -73,7 +78,7 @@ test('soak: long sail without errors, stutter report and bounded heap growth', a
   const stats = await lab(page, 'frameStats');
   const pose = await lab(page, 'pose');
   const report = {
-    caveat: 'Headless software WebGL (SwiftShader): frame times are not performance evidence.',
+    caveat: 'This accelerated voyage checks retained resources. See profile.gpu for the test renderer.',
     simulatedSec: Math.round(pose.simTimeSec - simStart),
     wallSec: Math.round((Date.now() - started) / 1000),
     heapStartMb: heapStart,

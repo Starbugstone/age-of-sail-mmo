@@ -4,11 +4,20 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { FrameContext, QualityPreset, ShipVisual, WaveSampler } from '@aos/contracts';
 import type { DeckStation } from './crew';
-import { catchFishCount, fishBreach, netDepth, netPose, placeCork, type NetPoint, type NetReading } from './nets';
+import {
+  bagRadius,
+  NET_FLOATS,
+  catchFishCount,
+  fishBreach,
+  netDepth,
+  netPose,
+  placeCork,
+  type NetPoint,
+  type NetReading,
+} from './nets';
 import { makeNetGear } from './netGear';
 
-const MAX_CORKS = 32,
-  MAX_FISH = 20;
+const MAX_FISH = 20;
 
 function instanceBatch(scene: Scene, kind: 'cork' | 'fish', capacity: number) {
   const mesh = makeNetGear(scene, kind);
@@ -35,12 +44,16 @@ function instanceBatch(scene: Scene, kind: 'cork' | 'fish', capacity: number) {
   };
 }
 
-export function createNetView(ship: ShipVisual, waves: WaveSampler, stations: readonly DeckStation[]) {
+export function createNetView(
+  ship: Pick<ShipVisual, 'root' | 'spec'>,
+  waves: WaveSampler,
+  stations: readonly DeckStation[],
+) {
   const { root, spec } = ship,
     scene = root.getScene();
-  const cork = instanceBatch(scene, 'cork', MAX_CORKS),
+  const cork = instanceBatch(scene, 'cork', NET_FLOATS),
     fish = instanceBatch(scene, 'fish', MAX_FISH);
-  const rim: NetPoint[] = Array.from({ length: MAX_CORKS }, () => ({ x: 0, y: 0, z: 0, waterY: 0 }));
+  const rim: NetPoint[] = Array.from({ length: NET_FLOATS }, () => ({ x: 0, y: 0, z: 0, waterY: 0 }));
   const centre = new Vector3(),
     rail = new Vector3(),
     mast = new Vector3(),
@@ -78,8 +91,8 @@ export function createNetView(ship: ShipVisual, waves: WaveSampler, stations: re
         web?.mesh.setEnabled(false);
         return;
       }
-      const detailed = quality !== 'low' && distance < 125;
-      count = !detailed ? 12 : quality === 'high' && distance < 78 ? MAX_CORKS : 22;
+      const detail = distance > 125 ? 'low' : distance > 78 && quality === 'high' ? 'medium' : quality;
+      count = NET_FLOATS;
 
       const station = rails.find((p) => Math.sign(p.x) === side)!;
       railLocal.set(side * spec.beamM * 0.49, station.y + 0.86, station.z);
@@ -88,65 +101,71 @@ export function createNetView(ship: ShipVisual, waves: WaveSampler, stations: re
       centre.setAll(0);
       for (let i = 0; i < count; i++) {
         const p = rim[i]!;
-        placeCork(p, i / count, phase, spec.beamM, side, railLocal, root.position, heading, waves, ctx.timeSec);
+        placeCork(p, i / (count - 1), phase, spec.beamM, side, railLocal, root.position, heading, waves, ctx.timeSec);
+        if (i === count - 1) continue;
         centre.x += p.x;
         centre.y += p.y;
         centre.z += p.z;
       }
-      centre.scaleInPlace(1 / count);
+      centre.scaleInPlace(1 / (count - 1));
       for (let i = 0; i < count; i++) {
         const p = rim[i]!,
-          next = rim[(i + 1) % count]!;
-        const scale = (i % 6 === 0 ? 1.35 : 0.94 + 0.12 * Math.sin(7 * i)) * (0.55 + 0.45 * phase.spread);
-        const pitch = Math.atan2(p.y - next.y, Math.hypot(next.x - p.x, next.z - p.z));
-        cork.place(i, p.x, p.y, p.z, Math.atan2(next.x - p.x, next.z - p.z), 0.14 * Math.sin(i), scale, pitch);
+          prev = rim[Math.max(i - 1, 0)]!,
+          next = rim[Math.min(i + 1, count - 1)]!;
+        const leader = i % 4 === 0 && i !== count - 1;
+        const size = leader ? 0.43 + 0.39 * phase.spread : 0.67 * Math.sqrt(phase.spread);
+        const scale = size * (1 + 0.11 * Math.sin(7 * i)) * (1 - phase.cleared ** 3);
+        const pitch = Math.atan2(prev.y - next.y, Math.hypot(next.x - prev.x, next.z - prev.z));
+        cork.place(i, p.x, p.y, p.z, Math.atan2(next.x - prev.x, next.z - prev.z), 0.14 * Math.sin(i), scale, pitch);
       }
       cork.show(count);
-      if (detailed) {
-        if (!web) {
-          web = makeWeb(scene);
-          web.mesh.onBeforeDrawObservable.add(drawn);
+      if (!web) {
+        web = makeWeb(scene);
+        web.mesh.onBeforeDrawObservable.add(drawn);
+      }
+      web.mesh.setEnabled(true);
+      const depth = netDepth(phase);
+      const head = spec.anchors.flagTop!;
+      mast.set(head.x, head.y * 0.76, head.z);
+      Vector3.TransformCoordinatesToRef(mast, root.getWorldMatrix(), mast);
+      web.draw(ctx, rim, detail, rail, mast, centre, phase, depth, waves);
+      const hauling = phase.phase === 'haul';
+      const fishLimit = hauling
+        ? catchFishCount(phase.catchUnits)
+        : Math.ceil(phase.fullness * ('bout' in reading && reading.bout ? 9 : 4));
+      for (let i = 0; i < fishLimit; i++) {
+        const a = i * 2.39996,
+          beat = ctx.reducedMotion ? 0 : Math.sin(ctx.timeSec * 6.2 + a);
+        if (hauling) {
+          // Pack the silver flanks in the rounded foot, tangential to the mesh.
+          const v = 0.85 - 0.23 * ((i * 0.382 + 0.2) % 1);
+          const size = (1.03 + 0.16 * Math.cos(2 * a)) * (1 - phase.cleared ** 2);
+          const r = Math.max(0, bagRadius(phase, v) - 0.39) * (0.93 - 0.32 * Math.sin(1.7 * a) ** 4);
+          const y = centre.y - depth * v + 0.042 * beat;
+          fish.place(
+            fishCount++,
+            centre.x + r * Math.cos(a),
+            y,
+            centre.z + r * Math.sin(a),
+            -a + (i % 2) * Math.PI + beat * 0.09,
+            0.92 * Math.sin(3 * a) + 0.36 * beat,
+            size,
+            0.16 * beat + 0.32 * Math.sin(a),
+          );
+        } else if (!ctx.reducedMotion && detail !== 'low' && phase.phase !== 'cast') {
+          const arc = fishBreach(ctx.timeSec, i);
+          if (arc.splash >= 1) continue;
+          const p = rim[(i * 7 + 3) % count]!;
+          const x = centre.x + (p.x - centre.x) * 0.63 + Math.sin(a) * arc.along,
+            z = centre.z + (p.z - centre.z) * 0.63 + Math.cos(a) * arc.along;
+          const y = waves.heightAt?.(x, z, ctx.timeSec) ?? waves.sample(x, z, ctx.timeSec).height;
+          if (arc.rise > -0.4)
+            fish.place(fishCount++, x, y + arc.rise, z, a, 0.56 * beat, 1.1 + 0.16 * Math.cos(a), arc.pitch);
+          if (arc.splash > 0) web.splash(x, y, z, 1.05, arc.splash, a);
         }
-        web.mesh.setEnabled(true);
-        const depth = netDepth(phase);
-        const head = spec.anchors.flagTop!;
-        mast.set(head.x, head.y * 0.76, head.z);
-        Vector3.TransformCoordinatesToRef(mast, root.getWorldMatrix(), mast);
-        web.draw(ctx, rim, count, rail, mast, centre, phase, depth, waves);
-        const hauling = phase.phase === 'haul';
-        const fishLimit = hauling
-          ? catchFishCount(phase.catchUnits)
-          : Math.ceil(phase.fullness * ('bout' in reading && reading.bout ? 9 : 4));
-        for (let i = 0; i < fishLimit; i++) {
-          const a = i * 2.39996,
-            beat = ctx.reducedMotion ? 0 : Math.sin(ctx.timeSec * 6.2 + a);
-          if (hauling) {
-            const r = 0.77 * Math.sqrt((i + 0.5) / fishLimit);
-            const y = centre.y - depth * (0.57 + 0.21 * Math.cos(3 * a)) + 0.07 * beat;
-            fish.place(
-              fishCount++,
-              centre.x + r * Math.cos(a),
-              y,
-              centre.z + r * Math.sin(a),
-              a + beat * 0.15,
-              0.8 + 0.4 * beat,
-              0.82 + 0.08 * Math.cos(2 * a),
-              0.3 * beat + 0.36 * Math.sin(a),
-            );
-          } else if (!ctx.reducedMotion && phase.phase !== 'cast') {
-            const arc = fishBreach(ctx.timeSec, i);
-            if (arc.splash >= 1) continue;
-            const p = rim[(i * 7 + 3) % count]!;
-            const x = centre.x + (p.x - centre.x) * 0.63 + Math.sin(a) * arc.along,
-              z = centre.z + (p.z - centre.z) * 0.63 + Math.cos(a) * arc.along;
-            const y = waves.heightAt?.(x, z, ctx.timeSec) ?? waves.sample(x, z, ctx.timeSec).height;
-            if (arc.rise > -0.4)
-              fish.place(fishCount++, x, y + arc.rise, z, a, 0.56 * beat, 1.1 + 0.16 * Math.cos(a), arc.pitch);
-            if (arc.splash > 0) web.splash(x, y, z, 1.05, arc.splash, a);
-          }
-        }
-        web.upload();
-      } else web?.mesh.setEnabled(false);
+      }
+      web.upload();
+
       fish.show(fishCount);
     },
     workingSide() {

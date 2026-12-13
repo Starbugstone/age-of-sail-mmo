@@ -10,9 +10,14 @@ const url = new URL(process.env.LAB_URL ?? 'http://127.0.0.1:5174');
 url.search = 'paused=1&quality=medium&t=100&zoom=.28&hour=15&sea=breeze&windFrom=90&windKn=13&reducedMotion=0';
 const output = process.env.WIND_PROBE_OUTPUT ?? 'lab-captures/wind/hud';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch(
+  process.env.PROBE_BROWSER === 'msedge'
+    ? { channel: 'msedge', args: ['--enable-gpu', '--use-angle=d3d11', '--disable-software-rasterizer'] }
+    : { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+);
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
@@ -25,12 +30,20 @@ try {
       drawSurface.call(this, mode, count, type, offset);
       if (window.windWaterPainted) return;
       const program = this.getParameter(this.CURRENT_PROGRAM);
-      if (program && this.getUniformLocation(program, 'patchOffset')) window.windWaterPainted = true;
+      if (program && this.getUniformLocation(program, 'patchOffset')) {
+        window.windWaterPainted = true;
+        window.windGridEdge = this.getUniform(program, this.getUniformLocation(program, 'gridEdge'));
+      }
     };
     const draw = proto.drawElementsInstanced;
     proto.drawElementsInstanced = function (mode, count, type, offset, instances) {
       const program = this.getParameter(this.CURRENT_PROGRAM);
-      if ((!window.windDraws && !window.windFixture) || !this.getUniformLocation(program, 'trailStatic')) {
+      if (!this.getUniformLocation(program, 'trailStatic')) {
+        draw.call(this, mode, count, type, offset, instances);
+        return;
+      }
+      window.windTrailPainted = true;
+      if (!window.windDraws && !window.windFixture) {
         draw.call(this, mode, count, type, offset, instances);
         return;
       }
@@ -146,7 +159,16 @@ try {
     return page.evaluate(
       async (params) => {
         const c = window.__aosLab.control;
-        if (params.quality) c.setQuality(params.quality);
+        if (params.quality) {
+          c.setQuality(params.quality);
+          const edge = { low: 1.7, medium: 1.4, high: 1.05 }[params.quality];
+          const deadline = performance.now() + 30_000;
+          while (Math.abs(window.windGridEdge - edge) > 0.001) {
+            if (performance.now() > deadline) throw Error('Wind preset never applied at ' + params.quality);
+            window.windWaterPainted = false;
+            await c.nextFrames(1);
+          }
+        }
         if (params.gust) c.setGustOverride(params.gust);
         if (params.windFromDeg !== undefined || params.sea || params.hour !== undefined) {
           c.setEnvironment({ windFromDeg: params.windFromDeg, sea: params.sea, hour: params.hour });
@@ -183,6 +205,9 @@ try {
     await page.getByRole('button', { name: /Help/ }).click();
     await page.getByRole('button', { name: /Wind lines/ }).click();
     await page.evaluate(() => window.__aosLab.control.showHud(false));
+    if (await page.evaluate(() => window.__aosLab.windAssist !== 'off')) {
+      await page.waitForFunction(() => window.windTrailPainted, undefined, { timeout: 120_000 });
+    }
   }
   async function screenshot(name) {
     const data = await page.evaluate(async () => {
@@ -231,6 +256,8 @@ try {
   }
 
   await visit();
+  assert.deepEqual(await readDraws(), [], 'wind lines are off on a first voyage');
+  await toggle();
   const first = await oneDraw();
   assert.ok(
     first.afterWater && first.blending && first.depthTest && !first.depthWrite,
@@ -350,7 +377,7 @@ try {
     changedTrailPixels: { animated: animatedPixels, static: staticPixels },
   };
   await writeFile(output + '/draws.json', JSON.stringify(report, null, 2));
-  console.log('Wind trails: first voyage, dismissal, speed, gust, quality, weather and static render checks passed.', {
+  console.log('Wind trails: opt-in, dismissal, speed, gust, quality, weather and static render checks passed.', {
     instances: Object.fromEntries(
       Object.entries(presets).map(([name, p]) => [name, [p.steady.instances, p.peak.instances]]),
     ),

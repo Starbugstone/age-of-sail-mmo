@@ -1,0 +1,230 @@
+import { readFileSync } from 'node:fs';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Scene } from '@babylonjs/core/scene';
+import { expect, it, vi } from 'vitest';
+import { starterLook, wardrobe } from './appearance';
+import { createCaptain } from './captain';
+import { swatch } from './finish';
+
+// Replace the HTTP transport only. Babylon still parses the binary, skeleton and colours.
+vi.mock(import('@babylonjs/core/Loading/sceneLoader'), async (original) => {
+  const loader = await original();
+  return {
+    ...loader,
+    LoadAssetContainerAsync(_path, scene) {
+      const bytes = readFileSync(new URL('../../public/assets/captain.glb', import.meta.url));
+      return loader.LoadAssetContainerAsync(new Uint8Array(bytes), scene, { pluginExtension: '.glb' });
+    },
+  };
+});
+
+it('blinks both eyes with only the lid skin and lash line, and opens immediately for reduced motion', async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const captain = await createCaptain(scene);
+    const lids = scene.meshes.filter((mesh) => mesh.morphTargetManager);
+    expect(lids.map((mesh) => mesh.material?.name).sort()).toEqual(['Captain Eye', 'Captain Skin']);
+    const targets = lids.map((mesh) => {
+      const manager = mesh.morphTargetManager!;
+      expect(manager.numTargets).toBe(1);
+      expect(manager.numInfluencers).toBe(1);
+      if (!manager.isUsingTextureForTargets) {
+        expect(mesh.isVerticesDataPresent('position0')).toBe(true);
+        expect(mesh.isVerticesDataPresent('normal0')).toBe(true);
+      }
+      const target = manager.getTargetByName('Blink')!;
+      const open = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+      const closed = target.getPositions()!;
+      expect(mesh.getTotalVertices()).toBeLessThan(1000);
+      for (const side of [-1, 1]) {
+        let descent = 0;
+        for (let i = 0; i < open.length; i += 3) {
+          if (open[i]! * side > 0) descent = Math.max(descent, open[i + 1]! - closed[i + 1]!);
+        }
+        expect(descent).toBeGreaterThan(0.006);
+        expect(descent).toBeLessThan(0.008);
+      }
+      return target;
+    });
+    const weights = () => targets.map((target) => target.influence);
+    expect(weights()).toEqual([0, 0]);
+    captain.update(2.5, 0, false);
+    expect(weights()).toEqual([1, 1]);
+    captain.update(0.01, 0, true);
+    expect(weights()).toEqual([0, 0]);
+    captain.update(3.69, 2.35, true);
+    expect(weights()).toEqual([0, 0]);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('keeps cloth on the bind pose and confines the fitting light to the captain', async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const sun = new DirectionalLight('sun or moon', Vector3.Down(), scene);
+    const pier = new Mesh('pier', scene);
+    sun.excludedMeshes.push(pier);
+    const cloth = swatch(scene, 'twill');
+    const captain = await createCaptain(scene);
+    const people = captain.root.getChildMeshes();
+    const material = (name: string) => scene.getMaterialByName('Captain ' + name) as StandardMaterial;
+    expect(material('Coat').diffuseTexture).toBe(cloth);
+    expect(material('Sash').diffuseTexture).toBe(cloth);
+    expect(material('Skin').diffuseTexture).toBe(swatch(scene, 'grain'));
+    expect(material('Gold').diffuseTexture).toBeNull();
+    for (const mesh of people) {
+      if (!(mesh.material as StandardMaterial | null)?.diffuseTexture) continue;
+      const uv = mesh.getVerticesData(VertexBuffer.UVKind)!;
+      expect(uv).toHaveLength(mesh.getTotalVertices() * 2);
+      expect(uv.every(Number.isFinite)).toBe(true);
+    }
+    captain.illuminate(true, 1);
+    captain.illuminate(true, 0);
+    expect(people.every((mesh) => !sun.canAffectMesh(mesh))).toBe(true);
+    captain.illuminate(false, 0);
+    expect(sun.excludedMeshes).toHaveLength(1);
+    expect(sun.excludedMeshes[0]).toBe(pier);
+    expect(people.every((mesh) => sun.canAffectMesh(mesh))).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it.each([
+  { speed: 2.35, step: 0.76, stance: 0.45, clearance: 0.05 },
+  { speed: 4.6, step: 1.19163, stance: 0.25, clearance: 0.17 },
+  { speed: 4.8, step: 1.23, stance: 0.25, clearance: 0.18 },
+])('plants both boots on the quay and clears it in swing at $speed m/s', async ({ speed, step, stance, clearance }) => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const captain = await createCaptain(scene);
+    // The heels and the curved outsoles are in separate primitives. Skin both
+    // from the shipped model so a floating toe cannot pass as a planted ankle.
+    const boots = scene.meshes.filter((mesh) => ['Captain Boot', 'Captain Hide'].includes(mesh.material?.name ?? ''));
+    const frames = 40;
+    const dt = step / speed;
+    captain.update(5.5 * dt, speed, true); // Settle into the gait half a step before left midstance.
+    for (let frame = 0; frame <= 2 * frames; frame++) {
+      const progress = frame / frames - 0.5;
+      captain.root.position.z = progress * step;
+      if (frame) captain.update(dt / frames, speed, true);
+      scene.skeletons[0]!.prepare(true);
+      const feet = [0, 1].map((mid) => ({ mid, low: Infinity, heel: Infinity, slip: 0 }));
+      for (const mesh of boots) {
+        const bind = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+        const posed = mesh.getPositionData(true)!;
+        const world = mesh.computeWorldMatrix(true);
+        for (let i = 0; i < bind.length; i += 3) {
+          if (bind[i + 1]! > 0.025) continue;
+          const foot = feet[bind[i]! < 0 ? 0 : 1]!;
+          const point = Vector3.TransformCoordinates(Vector3.FromArray(posed, i), world);
+          foot.low = Math.min(foot.low, point.y);
+          if (bind[i + 2]! < -0.07) foot.heel = Math.min(foot.heel, point.y);
+          if (point.y > 0.003) continue; // Only the contact patch stays fixed during roll.
+          const slip = Math.hypot(Math.abs(point.x) - Math.abs(bind[i]!), point.z - bind[i + 2]! - foot.mid * step);
+          foot.slip = Math.max(foot.slip, slip);
+        }
+      }
+      for (const foot of feet) {
+        const phase = progress - foot.mid;
+        expect(foot.low).toBeGreaterThan(-0.001);
+        if (Math.abs(phase) <= stance + 1e-6) {
+          expect(foot.low).toBeLessThan(0.003);
+          expect(foot.slip).toBeLessThan(0.005);
+          if (Math.abs(phase - stance) < 1e-6) expect(foot.heel - foot.low).toBeGreaterThan(0.009);
+        }
+        if (Math.abs(phase) === 1) expect(foot.low).toBeGreaterThan(clearance);
+      }
+    }
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('loads the shipped skinned captain with independent wardrobe parts and a bounded stride', async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const captain = await createCaptain(scene);
+    expect(scene.meshes.every((mesh) => !mesh.isPickable && !mesh.hasVertexAlpha)).toBe(true);
+    captain.illuminate(true, 0);
+    expect(scene.meshes.every((mesh) => !mesh.receiveShadows)).toBe(true);
+    captain.illuminate(false, 0);
+    expect(scene.meshes.every((mesh) => mesh.receiveShadows)).toBe(true);
+    const rig = scene.skeletons[0]!;
+    expect(rig.bones).toHaveLength(15);
+    const weighted = new Set<number>();
+    let error = 0;
+    for (const mesh of scene.meshes) {
+      if (!mesh.getTotalVertices()) continue;
+      const weights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind)!;
+      const indices = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind)!;
+      // An all-white colour layer leaves the captain without irises, even if Blender
+      // shows them correctly. Inspect every imported primitive, not just slot zero.
+      const paint = mesh.getVerticesData(VertexBuffer.ColorKind)!;
+      expect(paint.length).toBeGreaterThanOrEqual(3 * mesh.getTotalVertices());
+      expect(paint.every((channel) => channel >= 0 && channel <= 1)).toBe(true);
+      expect(
+        paint.some((channel) => channel < 0.95),
+        mesh.name,
+      ).toBe(true);
+      if (mesh.material?.name === 'Captain Linen') expect(paint.some((channel) => channel < 0.02)).toBe(true);
+      expect(weights).toHaveLength(4 * mesh.getTotalVertices());
+      for (let i = 0; i < weights.length; i += 4) {
+        let total = 0;
+        for (let j = i; j < i + 4; j++) {
+          if (weights[j]! > 0) weighted.add(indices[j]!);
+          total += weights[j]!;
+        }
+        error = Math.max(error, Math.abs(total - 1));
+      }
+    }
+    expect(error).toBeLessThan(1e-5);
+    expect(weighted).toEqual(new Set(rig.bones.map((_, i) => i)));
+    const parts = ['Tricorne', 'Beard', 'Queue'].map((name) =>
+      scene.meshes.filter((mesh) => mesh.name.split('_')[0] === name),
+    );
+    expect(parts.every((group) => group.length > 0)).toBe(true);
+    for (const hat of [true, false]) {
+      for (const beard of [true, false]) {
+        for (const queue of [true, false]) {
+          captain.dress({ ...starterLook, hat, beard, queue, skin: 'Umber' });
+          parts.forEach((group, i) => {
+            for (const mesh of group) expect(mesh.isEnabled()).toBe([hat, beard, queue][i]);
+          });
+        }
+      }
+    }
+    const skin = scene.getMaterialByName('Captain Skin') as StandardMaterial;
+    expect(skin.diffuseColor.toHexString().toLowerCase()).toBe(wardrobe.skin.Umber);
+    const head = scene.getNodeByName('Head')!;
+    const hips = rig.bones.find((bone) => bone.name === 'Hips')!.getTransformNode()!;
+    const knee = rig.bones.find((bone) => bone.name === 'ShinL')!.getTransformNode()!;
+    let flexion = 0;
+    for (const speed of [2.35, 4.8, 0]) {
+      for (let frame = 0; frame < 90; frame++) {
+        captain.update(1 / 60, speed, true);
+        expect(hips.position.y).toBeGreaterThan(0.8);
+        expect(hips.position.y).toBeLessThanOrEqual(0.91);
+        expect(knee.rotation.x).toBeGreaterThan(-0.09);
+        expect(knee.rotation.x).toBeLessThan(2.5);
+        flexion = Math.max(flexion, knee.rotation.x);
+      }
+    }
+    expect(flexion).toBeGreaterThan(0.8);
+    const rest = head.computeWorldMatrix(true).clone();
+    captain.update(1 / 60, 0, true);
+    expect(head.computeWorldMatrix(true).equalsWithEpsilon(rest, 1e-5)).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});

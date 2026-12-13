@@ -8,13 +8,74 @@ The cloud and water artwork was created for this project by the ocean implementa
 | `frontend/packages/ocean/art/water-detail.png` | The same script filters independent periodic noise fields in frequency space using a fixed seed. | Two slope channels break up capillary highlights. The third channel varies crest and wake foam. |
 | `frontend/packages/ocean/art/reflected-clouds.webp` | `bake_sea.py` resamples the project cloud deck onto an octahedral hemisphere. | Filtered reflection of the same cloud deck at water vertices on Medium and at water fragments on High. |
 | `frontend/packages/ocean/art/wind-packets.webp` | The same script superposes 39 periodic modes with curved crests and a varying group envelope. | Wind-aligned slopes and whitecap coverage over a 154 m patch, crossed by a rotated 391 m sample of the same tile. |
-| `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum with broad crossing angular lobes. RG stores slopes, B a 6–10 m envelope and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
+| `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum with broad crossing angular lobes. RG stores slopes, B a multiscale foam envelope with a weak downwind bias and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
 | `frontend/packages/ocean/art/foam.webp` | `bake_foam.py` distorts two scales of periodic noise contours into torn, open arcs and fine bubbles. | Mipmapped breakup of spilling whitecaps and their residue. |
 | Ocean, sun, moon, stars, rain, spray and wake | Original geometry and shaders in `frontend/packages/ocean/src`. | Animated locally from lab time and region settings. |
+
+## Crossing chop and the waterline, 13 December 2026
+
+The [sea bake](../../frontend/packages/ocean/art/bake_sea.py) rearranges the 192 × 192 chop tile’s foam values by rank. Several lengths of downwind filaments interrupt the old groups. The decoded blue histogram, both slope channels and the streak channel are identical to the previous bake. The lossless WebP grew from 44,664 to 49,860 bytes. The allocation on the GPU and number of samples are unchanged.
+
+We compared the foam signal at 32,768 positions against the same positions shifted by one tile along either rotated axis. The replay used 15 kn at 124 s with the shader’s coordinate warp, phase offsets and bilinear sampling. Lower correlations indicate less repetition. The last column measures how much contrast survives at distance.
+
+| Blue channel | First direction | Second direction | Standard deviation after 16 × 16 averaging |
+| --- | ---: | ---: | ---: |
+| Earlier groups | 0.583 | 0.529 | 0.189 |
+| Selected mix | 0.253 | 0.211 | 0.150 |
+| Finer scraps | 0.166 | 0.147 | 0.129 |
+
+We kept the middle treatment to retain more of the distant whitecaps. The [wind integrator](../../frontend/packages/ocean/src/windVisuals.ts) advances this optical layer at 2.21 m/s, using the representative wavelength of 19.7 m divided by 6.3 cycles. Previously its travel reached 7.23 m/s in Storm, nearly matching the longer packets. The change leaves the waves that support the ship alone.
+
+The [waterline sections](../../frontend/packages/ocean/src/wakeGeometry.ts) approximate the [shipyard hull](../../assets/blender/ships/hull.py). The surface follows the live pitch, roll, heave and turn. Wet timber uses recent immersion estimated from the ship pose. It can miss an individual crest. [Shallow water](../../frontend/packages/ocean/src/shoreWater.ts) uses the existing depth survey and light patterns. Spray sheets, spindrift and the broken edge of the surf all reuse the existing textures.
+
+### Reflections near the horizon
+
+On High, a single pixel over distant water can cover several small waves. The [surface shader](../../frontend/packages/ocean/src/waterShader.ts) gives broad wave faces more weight when these ripples can no longer be resolved. This softens the darkest flecks on the horizon. Direct sun and moon highlights still use separate slopes. The adjustment adds no texture lookups.
+
+The test used a fully loaded three-masted trader in Rough water, 22 kn wind from 268°, summer with the light fixed at 14:15, 1600 × 900. With the simulation paused at 126 s, the camera turned from −91.83° through 27 views in 0.088° increments. For four views we averaged a 4 × 4 grid of subpixel samples of the earlier shader. We then measured luminance in a 352 × 21 strip of open water astern, beginning at screen pixel (1210, 430).
+
+| Rough water measurement | Earlier reflection | Filtered reflection |
+| --- | ---: | ---: |
+| RMS error against the four reference views, on a 0–255 scale | 5.34 | 4.86 |
+| Mean spatial standard deviation across 27 views | 14.20 | 13.01 |
+| Pixels changing by over 20 after aligning five strips of water between adjacent views | 0.46% | 0.23% |
+
+The reference standard deviation was 12.42. The filter reduces contrast in this distant band. It leaves the nearby water and the other presets unchanged. These measurements cover a narrow patch of sea on one graphics device. Returning to the starting angle produced byte-identical water pixels in the sampled 414 × 82 region in both the Rough trader view and a second view at sunset.
+
+### GPU cost near the ship and the coast
+
+We compared the same views in production builds `index-DrBmF59R.js` (earlier) and `index-COkpmCv4.js` (revised). Windows Edge 159.0.4402.55 used WebGL 2 on Intel UHD Graphics 0x9BC4 via ANGLE Direct3D 11. The viewport was 1600 × 900 at DPR 1. Low rendered at 1066 × 600. Both other presets rendered at full size.
+
+Each view ran four times in the order earlier, revised, revised, earlier. A fresh page loaded the brig at 35% cargo, summer, fixed 14:15 light, a fixed event fixture and the HUD hidden. We set the pose at 118 s, advanced 6 s, paused and let the scene render 58 warm-up frames. The [individual runs](water-ride-timings.csv) include coordinates, speeds, wind and camera settings.
+
+We measured 120 water draws and then 120 full scene draws per run with `EXT_disjoint_timer_query_webgl2`. The two windows do not overlap. The water columns show median GPU milliseconds for the surface draw. The scene columns include all graphics work inside the render callback, including the water, and report median and 95th percentile GPU milliseconds. Each cell pools 240 samples. All 7,680 queries returned a result with no disjoint events.
+
+| View | Earlier water | Revised water | Earlier scene p50 / p95 | Revised scene p50 / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Breeze, Medium | 10.16 | 11.38 | 15.13 / 15.86 | 16.28 / 19.59 |
+| Breeze, High | 15.55 | 17.12 | 22.50 / 23.87 | 24.29 / 25.51 |
+| Storm, Medium | 7.00 | 7.26 | 17.21 / 17.78 | 17.69 / 21.30 |
+| Breeze, Low | 4.16 | 4.57 | 6.15 / 7.82 | 6.58 / 8.38 |
+| 5× deck zoom, High | 4.09 | 4.46 | 21.04 / 22.55 | 21.22 / 22.06 |
+| Quay, High | 16.70 | 14.75 | 29.96 / 32.59 | 28.14 / 30.38 |
+| Bay, Medium | 10.28 | 8.21 | 20.00 / 20.69 | 17.83 / 18.58 |
+| Wide harbour view, High | 15.84 | 14.62 | 22.79 / 25.52 | 22.16 / 23.86 |
+
+At this resolution, Medium open water came close to the entire 16.67 ms budget for 60 FPS. High exceeded it. The revised quay and bay scenes took 1.82 and 2.17 ms less at the median. On open water the median scene cost rose by 1.14 ms on Medium and 1.79 ms on High.
+
+The opaque land and ships now write depth before the sea. This saves the most work where the town and coast cover part of the view. The open-water pass pays for the new surface lighting and closer hull contact. These are paused GPU timings on one adapter. They exclude input, simulation costs and display scheduling. See the [real-time voyage](../quality.md#sailing-and-water-checks-on-13-december-2026) for the running game.
 
 ## Sun behind clouds
 
 The sky shader draws the solar disc and halo into clear air before blending the main cloud bank and the lower storm layer. The direct beam uses local cloud opacity before the sunset palette softens the cloud colour. This lets a dense bank hide the disc while its edges still scatter warm light. The sunset journey holds the cloud clock at 100 s and checks the centre of the sun behind a bank at 17:48 and in a gap at 18:06. The sea’s broad sun path and directional scene light still respond to regional overcast.
+
+## Close water, orbit and weather
+
+The ripples, foam, sky and spray revisions use the existing original texture set. The [surface shader](../../frontend/packages/ocean/src/waterShader.ts) changes the close view with directional ripples, broken reflections, softer edges to the white water and local shading where the hull meets the sea. Medium and High reuse the existing bow spray pool for the lower spray alongside the hull. Reduced motion omits this extra spray.
+
+The [projected surface mesh](../../frontend/packages/ocean/src/grid.ts) now uses hull-centred rings that keep the same vertices and connectivity for every camera bearing. Orbiting no longer retessellates the water between ship and eye. Sea detail still depends on distance, fog and the sampled footprint. A quality change keeps the working water surface until the requested shader is ready. Optional wind trails can be enabled in Help.
+
+Cloud edges use the existing noise sheet, with a small warp inside each strip to keep neighbouring tiles out of the sample. The demo drives the sky and sea from an [original local forecast](../../shared/data/ocean/lab-weather.json). The future [online scheme](../architecture.md#mediterranean-weather-and-daylight) handles geographic conditions separately.
 
 ## Wave and weather coordinates
 

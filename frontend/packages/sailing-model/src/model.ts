@@ -19,6 +19,7 @@ import {
 } from '@aos/contracts';
 
 import { advanceSweeps } from './rowing';
+import { cruisingYawRate, smoothWeight, travelScale, yawAcceleration } from './turning';
 import { stepAtAnchor } from './anchor';
 import { bottomDrag, shallowest, squatAt, terrainContact } from './contact';
 import weather from '@shared/data/ocean/weather.json';
@@ -80,21 +81,20 @@ export function passageTarget(cond: SailingConditions, sails: HelmInput['sails']
   );
 }
 
-function smoothWeight(value: number): number {
-  const u = clamp(value, 0, 1);
-  return u * u * (3 - 2 * u);
+function inertiaFactor(massRatio: number): number {
+  return 1 + 0.65 * (massRatio - 1);
 }
 
-function responseTimeSec(hull: HullDefinition, massRatio: number, sails: HelmInput['sails'], slowing: boolean): number {
+function responseTimeSec(hull: HullDefinition, inertia: number, sails: HelmInput['sails'], slowing: boolean): number {
   const coast = hull.coastTimeSec * (sails === 'furled' ? voyage.furledCoastFactor : 1);
-  return (slowing ? coast : hull.accelTimeSec) * (1 + 0.65 * (massRatio - 1));
+  return (slowing ? coast : hull.accelTimeSec) * inertia;
 }
 
 /** Straight run-out under furled canvas. Integral of the same exponential decay as stepShip. */
 export function stoppingDistanceM(ship: ShipMotionState, cond: SailingConditions, stopSpeedMs: number): number {
   const { hull } = cond;
   const massRatio = 1 + (clamp(cond.loadFraction, 0, 1) * hull.cargoCapacityKg) / hull.massEmptyKg;
-  const tau = responseTimeSec(hull, massRatio, 'furled', true);
+  const tau = responseTimeSec(hull, inertiaFactor(massRatio), 'furled', true);
   // Pull eases to zero over the first part of shipping the sweeps, averaging half a stroke.
   const catchSec = Math.max(0, (ship.rowing?.deployment ?? 0) - voyage.firstSweepCatch) * voyage.shipSweepsSec;
   return VOYAGE_SCALE * (Math.max(0, ship.speedMs - stopSpeedMs) * tau + 0.5 * catchSec * hull.rowingSpeedMs);
@@ -128,7 +128,8 @@ export function stepShip(
   const pull = smoothWeight((rowing.deployment - voyage.firstSweepCatch) / (1 - voyage.firstSweepCatch));
   const sweepTarget = (pull * hull.rowingSpeedMs) / Math.pow(massRatio, 0.22);
   const target = shoalFactor * Math.max(sweepTarget, passageTarget(cond, input.sails, polar));
-  const tau = responseTimeSec(hull, massRatio, input.sails, target < state.speedMs);
+  const inertia = inertiaFactor(massRatio);
+  const tau = responseTimeSec(hull, inertia, input.sails, target < state.speedMs);
   let speed = state.speedMs + (target - state.speedMs) * (1 - Math.exp(-dtSec / tau));
 
   // Squat can put a moving keel on the bed before static draft blocks the footprint.
@@ -137,28 +138,37 @@ export function stepShip(
 
   // Rudder authority grows with speed; a little steerage way remains when nearly stopped.
   const edge = polarNoGoHalfAngle(hull.polar);
-  const touching = state.grounded || state.scraping;
+  const touching = state.grounded || !!state.scraping;
   const recovery = touching
     ? 0
     : (1 - pull) * smoothWeight((edge - twa) / (Math.PI / 180)) * smoothWeight(1 - speed / 0.8);
   const sailFloor = touching ? 0.32 : 0.04 + 0.18 * recovery;
   const floor = sailFloor + pull * (voyage.rowingHelmFloor - sailFloor);
-  const authority = clamp(floor + speed / (0.49 * hull.maxSpeedMs), 0, 1);
+  const steerageSpeed = 0.49 * hull.maxSpeedMs;
+  const authority = clamp(floor + speed / steerageSpeed, 0, 1);
   // Hulls have different sectors and cruising yaw rates. Calibrate stalled turning by
   // sector width, so even the trader can bear away on a laden helm without adding drive.
   const recoveryYaw = edge / (0.22 * voyage.ironsRecoverySec);
   const yawScale = hull.maxYawRateRadS + recovery * (recoveryYaw - hull.maxYawRateRadS);
   const yawTarget = (clamp(input.rudder, -1, 1) * yawScale * authority) / (1 + 0.27 * load);
-  const maxDeltaYaw = (hull.yawAccelRadS2 / (1 + 0.32 * load)) * dtSec;
-  const yawRate = state.yawRateRadS + clamp(yawTarget - state.yawRateRadS, -maxDeltaYaw, maxDeltaYaw);
+  // Keep the pivot under oars and on the bottom. Under way the hull eases into a
+  // turn and carries some swing when the helm centres, within its acceleration limit.
+  const way = touching ? 0 : smoothWeight((speed - hull.rowingSpeedMs) / (steerageSpeed - hull.rowingSpeedMs));
+  const yawAccel = yawAcceleration(hull, load);
+  const yawTau = (voyage.helmEase * way * hull.maxYawRateRadS) / yawAccel;
+  const error = yawTarget - state.yawRateRadS;
+  const delta = yawTau > 0 && Math.abs(error) > 1e-8 ? error * -Math.expm1(-dtSec / yawTau) : error;
+  const yawRate = state.yawRateRadS + clamp(delta, -yawAccel * dtSec, yawAccel * dtSec);
   const heading = wrapAngle(state.headingRad + yawRate * dtSec);
 
+  // Water resistance rises with actual swing squared. A laden hull carries more
+  // way through the same change of course, including after the rudder centres.
+  const cruisingYaw = cruisingYawRate(hull, load);
+  const turnDrag = (voyage.turnDragPerRad * way * yawRate * yawRate) / (cruisingYaw * inertia);
+  speed *= Math.exp(-turnDrag * dtSec);
+
   const dir = headingToVector(heading);
-  // Ease back to manoeuvring distances as the hull swings or touches bottom.
-  const cruisingYaw = hull.maxYawRateRadS / (1 + 0.27 * load);
-  const turn = smoothWeight(Math.abs(yawRate) / cruisingYaw);
-  const scale = touching ? 1 : VOYAGE_SCALE + turn * (voyage.hardTurnScale - VOYAGE_SCALE);
-  const travel = speed * dtSec * scale;
+  const travel = speed * dtSec * travelScale(yawRate, cruisingYaw, touching);
   const next = { x: state.pos.x + dir.x * travel, z: state.pos.z + dir.z * travel };
 
   const motion = {

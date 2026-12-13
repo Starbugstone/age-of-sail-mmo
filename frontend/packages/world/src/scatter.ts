@@ -6,14 +6,14 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import type { HarbourLayout } from './harbourLayout';
+import { distanceToLanding, type HarbourLayout } from './harbourLayout';
 import { shadeFootprint } from './groundShade';
 import { InstanceBatch } from './batches';
 import { species, type ElevationField } from './field';
 
 import { LittoralPigment } from './propMaterial';
-import { patchSampler } from './patch';
-import { oliveCaps, oliveGrove } from './groves';
+import { patchSampler, terrainStrides } from './patch';
+import { oliveCaps, oliveGrove, pineStand, vegetationPost } from './groves';
 import { propRange, visitVisible, viewDistance, type SceneryView } from './distance';
 
 const renderSpecies = [...species, 'olive'] as const;
@@ -32,13 +32,56 @@ interface Placement {
   rank: number;
 }
 
+/** Spread low growth along the contour. Keep the exposed, loose blocks at
+ * the waterline and seat the inland outcrops lower in the slope. */
+function settle(f: ElevationField, p: Placement) {
+  const { x, z } = p;
+  const dx = f.elevationAt(x + 4, z) - f.elevationAt(x - 4, z);
+  const dz = f.elevationAt(x, z + 4) - f.elevationAt(x, z - 4);
+  const slope = Math.hypot(dx, dz) / 8;
+  const y = f.elevationAt(x, z);
+  let spread = 0.38;
+  if (p.type === 2) {
+    const soil = vegetationPost(f, x, z);
+    const cover = (soil & 15) / 15;
+    if (cover < 0.24 || (y < 16 && soil >> 4 > 9) || slope > f.region.placement.macchia.maxSlope) return false;
+    const growth = Math.min(1, Math.max(0, 1.75 * cover - 0.42 * slope - 0.12));
+    p.sx *= 1.15 + 0.98 * growth;
+    p.sz *= 1.08 + 0.62 * growth;
+    p.sy *= 1.16 + 1.03 * growth;
+    // On gentle shelves the lobes can spread across the slope as well.
+    spread = Math.max(0.35, 1.47 - 1.8 * slope);
+    // One lobe of the coarse mesh starts just above the root. Sink its
+    // scaled base as well as the downhill side, equally on every terrain LOD.
+    const sink = 0.23 * Math.max(0, p.sy - 1) + slope * p.sz * 0.48;
+    for (let i = 0; i < p.heights.length; i++) p.heights[i] = p.heights[i]! - sink;
+    // Let broad, well-rooted clumps survive offshore. Small tufts still retire first.
+    if (p.sx > 1.1) p.rank *= Math.max(0.14, 1 - growth);
+  } else {
+    if (y < 6) return true;
+    p.sy *= 0.64 + 0.25 * Math.min(1, slope);
+    p.sz *= 0.83;
+  }
+  const angle = Math.atan2(-dx, dz) + (p.cos < 0 ? Math.PI : 0) + p.sin * spread;
+  p.cos = Math.cos(angle);
+  p.sin = Math.sin(angle);
+  return true;
+}
+
 /** Make a repeatable stand for each tile once. Larger worlds select the same local stand. */
-function populate(f: ElevationField, tile: number, samplers: ReturnType<typeof patchSampler>[]) {
+export function populate(
+  f: ElevationField,
+  tile: number,
+  samplers: ReturnType<typeof patchSampler>[],
+  layouts: readonly HarbourLayout[],
+) {
   const result: Placement[] = [];
   if (f.tileMax[tile]! < -2) return result;
   const { region } = f;
   const west = f.bounds.minX + (tile % f.columns) * region.chunkSize;
   const south = f.bounds.minZ + Math.floor(tile / f.columns) * region.chunkSize;
+  const insideTile = (x: number, z: number) =>
+    x >= west && z >= south && x < west + region.chunkSize && z < south + region.chunkSize;
   let seed = (region.placement.seed ^ Math.imul(tile + 1, 0x9e3779b1)) >>> 0;
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -58,9 +101,9 @@ function populate(f: ElevationField, tile: number, samplers: ReturnType<typeof p
           f.elevationAt(x, z + 4) - f.elevationAt(x, z - 4),
         ) / 8;
       if (slope > rules.maxSlope) continue;
-      const k = Math.round((z - f.bounds.minZ) / f.spacing) * f.width + Math.round((x - f.bounds.minX) / f.spacing);
-      const sand = (f.surface[k]! >> 4) / 15,
-        scrub = (f.surface[k]! & 15) / 15;
+      const soil = vegetationPost(f, x, z);
+      const sand = (soil >> 4) / 15,
+        scrub = (soil & 15) / 15;
       let scale = 0.73 + random() * 0.83;
       if (name === 'talus') {
         if ((sand > 0.65 && random() < 0.95) || (y > 12 && random() > 0.09)) continue;
@@ -116,9 +159,9 @@ function populate(f: ElevationField, tile: number, samplers: ReturnType<typeof p
     for (let j = 0; j < 3; j++) {
       const turn = bearing + (j === 1 ? Math.PI : 0) + (random() - 0.5) * 1.12;
       const r = (rock ? 4 : 5) + j * 2 + random() * 3;
-      const x = parent.x + r * Math.cos(turn),
+      let x = parent.x + r * Math.cos(turn),
         z = parent.z + r * Math.sin(turn);
-      if (x < west || z < south || x >= west + region.chunkSize || z >= south + region.chunkSize) continue;
+      if (!insideTile(x, z)) continue;
       const h = f.elevationAt(x, z);
       const scale = (0.39 + 0.42 * random()) * Math.min(1.6, parent.sx);
       if (rock) {
@@ -136,6 +179,16 @@ function populate(f: ElevationField, tile: number, samplers: ReturnType<typeof p
           continue;
       } else if (h < 3 || Math.abs(h - f.elevationAt(parent.x, parent.z)) > 4) continue;
       const angle = random() * 2 * Math.PI;
+      if (parent.type === 2) {
+        // Let neighbouring bushes overlap, with some offshoots on either side of the contour.
+        const offset = turn + Math.sin(angle);
+        const px = parent.x + r * 0.68 * Math.cos(offset);
+        const pz = parent.z + r * 0.68 * Math.sin(offset);
+        if (insideTile(px, pz) && f.elevationAt(px, pz) >= region.placement.macchia.minHeight) {
+          x = px;
+          z = pz;
+        }
+      }
       result.push({
         type: rock ? 3 : parent.type === 0 && j === 2 ? 0 : 2,
         x,
@@ -150,7 +203,39 @@ function populate(f: ElevationField, tile: number, samplers: ReturnType<typeof p
       });
     }
   }
-  return result;
+  for (let i = 0; i < count; i++) {
+    const tree = result[i]!;
+    if (tree.type !== 0) continue;
+    for (const { x, z, scale, rank } of pineStand(f, tree.x, tree.z, tree.rank, random)) {
+      if (!insideTile(x, z)) continue;
+      const a = random() * Math.PI * 2;
+      result.push({
+        type: 0,
+        x,
+        z,
+        heights: samplers.map((sample) => sample(f, tile, x, z) - 0.4),
+        sx: scale,
+        sy: scale * (0.72 + random() * 0.35),
+        sz: scale * (0.82 + random() * 0.29),
+        cos: Math.cos(a),
+        sin: Math.sin(a),
+        rank,
+      });
+    }
+  }
+  // Shape the final patches after seeding neighbours, so tuning the undergrowth
+  // does not move nearby trees or change the positions of coastal rocks.
+  return result.filter((p) => {
+    if ((p.type === 2 || p.type === 3) && !settle(f, p)) return false;
+    const reach = Math.max(9, (p.type === 0 ? 7 : 5) * Math.max(p.sx, p.sz));
+    return !layouts.some(
+      ({ port, parts }) =>
+        Math.abs(p.x - port.quay.x) < 145 &&
+        Math.abs(p.z - port.quay.z) < 145 &&
+        (distanceToLanding(layouts, p.x, p.z) < reach ||
+          parts.some((part) => Math.abs(p.x - part.x) < reach && Math.abs(p.z - part.z) < reach)),
+    );
+  });
 }
 
 /** Local ambient occlusion under the crowns and stone feet, baked once from actual placements. */
@@ -203,18 +288,8 @@ export async function createScatter(scene: Scene, f: ElevationField, base: strin
     }
     batches.push(pair);
   }
-  const samplers = [1, 4, 8].map((stride) => patchSampler(f.region.cellsPerChunk, stride));
-  const stands = Array.from({ length: f.tileMax.length }, (_, tile) =>
-    populate(f, tile, samplers).filter(
-      (p) =>
-        !layouts.some(
-          ({ port, parts }) =>
-            Math.abs(p.x - port.quay.x) < 145 &&
-            Math.abs(p.z - port.quay.z) < 145 &&
-            parts.some((part) => Math.abs(p.x - part.x) < 9 && Math.abs(p.z - part.z) < 9),
-        ),
-    ),
-  );
+  const samplers = terrainStrides.map((stride) => patchSampler(f.region.cellsPerChunk, stride));
+  const stands = Array.from({ length: f.tileMax.length }, (_, tile) => populate(f, tile, samplers, layouts));
   for (const [tile, stand] of stands.entries()) {
     for (const tree of oliveGrove(f, tile, layouts)) {
       const { x, z, scale, angle, rank } = tree;

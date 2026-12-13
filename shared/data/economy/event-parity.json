@@ -1,0 +1,12 @@
+{
+  "regionId": "lab-region",
+  "vectors": [
+    { "utcDay": 0, "seed": 0, "merchantSeed": 2727719054, "rescueIndex": 1, "featured": "rescue", "rushAfterSec": 16 },
+    { "utcDay": 0, "seed": 4294967295, "merchantSeed": 609982427, "rescueIndex": 0, "featured": "warrant", "rushAfterSec": 14 },
+    { "utcDay": 20799, "seed": 59644, "merchantSeed": 446610985, "rescueIndex": 0, "featured": "catch", "rushAfterSec": 14 },
+    { "utcDay": 20800, "seed": 59644, "merchantSeed": 1537640998, "rescueIndex": 1, "featured": "catch", "rushAfterSec": 17 },
+    { "utcDay": 20801, "seed": 87649823, "merchantSeed": 3903207758, "rescueIndex": 1, "featured": "rescue", "rushAfterSec": 15 },
+    { "utcDay": 4294967295, "seed": 2147483648, "merchantSeed": 3780044912, "rescueIndex": 2, "featured": "catch", "rushAfterSec": 18 },
+    { "utcDay": 4294967295, "seed": 4294967295, "merchantSeed": 2801451399, "rescueIndex": 1, "featured": "catch", "rushAfterSec": 17 }
+  ]
+}

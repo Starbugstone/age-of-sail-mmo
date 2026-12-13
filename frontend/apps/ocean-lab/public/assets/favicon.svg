@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Compass rose</title>
+  <linearGradient id="brass" x2="0.45" y2="1">
+    <stop stop-color="#ffe4ac" />
+    <stop offset="0.38" stop-color="#ba8347" />
+    <stop offset="0.74" stop-color="#edc989" />
+    <stop offset="1" stop-color="#a97343" />
+  </linearGradient>
+  <circle cx="16" cy="16" r="14.5" fill="#0c2230" stroke="url(#brass)" stroke-width="3" />
+  <path fill="#fff9e6" d="M16 3 20 12 28 16 20 20 16 28 12 20 4 16 12 12Z" />
+  <path fill="#dab075" d="M16 16V3L20 12ZM16 16H28L20 20ZM16 16V28L12 20ZM16 16H4L12 12Z" />
+  <circle cx="16" cy="16" r="2.5" fill="#0c2230" />
+</svg>

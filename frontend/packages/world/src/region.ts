@@ -1,5 +1,5 @@
 import type { ChartData } from '@aos/contracts';
-import { portPlaces } from './harbourLayout';
+import { harbourLayouts, portPlaces } from './harbourLayout';
 import { ElevationField, type Region } from './field';
 
 const root = '../../../../shared/data/world/';
@@ -23,8 +23,13 @@ export async function loadRegion(id: string) {
   if (!tileResponse.body) throw new Error('Missing elevation tiles');
   const bytes = await new Response(tileResponse.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const contours = (await chartResponse.json()) as Pick<ChartData, 'coastlines' | 'shallows' | 'relief'>;
-  return {
-    field: new ElevationField(region, bytes),
-    chart: { ...contours, regionId: id, bounds: region.bounds, places: [...region.places, ...portPlaces(id)] },
+  const field = new ElevationField(region, bytes);
+  const layouts = harbourLayouts(id, field);
+  const chart = {
+    ...contours,
+    regionId: id,
+    bounds: region.bounds,
+    places: [...region.places, ...portPlaces(layouts)],
   };
+  return { field, layouts, chart };
 }

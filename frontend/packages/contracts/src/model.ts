@@ -95,6 +95,8 @@ export interface WaveSurfaceSample {
  * displacement (bounded inverse iteration) so the result is the surface at (x, z).
  */
 export interface WaveSampler {
+  /** Changes only when the surface is replaced instantly. Continuous weather keeps its history. */
+  readonly resetSerial?: number;
   /** Borrowed result, valid until the next sample() from this sampler. Copy values to retain them. */
   sample(x: number, z: number, timeSec: number): WaveSurfaceSample;
   /** Allocation-free height query for multi-point hull fitting. */
@@ -118,16 +120,26 @@ export interface WorldQuery {
 }
 
 export type ChartPlaceKind =
-  'cape' | 'bay' | 'island' | 'landmark' | 'anchorage' | 'reef' | 'port' | 'fishing-ground' | 'patrol';
+  'cape' | 'bay' | 'island' | 'landmark' | 'anchorage' | 'reef' | 'port' | 'fishing-ground' | 'patrol' | 'distress';
 
 export type ChartPlace = {
   readonly id: string;
   readonly name: string;
   readonly pos: Vec2;
 } & (
-  | { readonly kind: Exclude<ChartPlaceKind, 'fishing-ground' | 'patrol'> }
+  | { readonly kind: Exclude<ChartPlaceKind, 'port' | 'fishing-ground' | 'patrol' | 'distress'> }
+  | {
+      readonly kind: 'port';
+      /** Authority's current control of this settlement, independent of its geography. */
+      readonly owner?: string;
+      /** Onshore name and town symbol. The navigable anchorage remains at pos. */
+      readonly settlement: Vec2;
+      /** Solid landing footprints in world metres, separate from the natural coastline. */
+      readonly landing: ReadonlyArray<ReadonlyArray<Vec2>>;
+    }
   | { readonly kind: 'fishing-ground'; readonly radiusM: number }
   | { readonly kind: 'patrol'; readonly radiusM: number }
+  | { readonly kind: 'distress'; readonly radiusM: number }
 );
 
 /** Vector chart of a region. Drawn by the minimap and chart view. */
@@ -188,6 +200,8 @@ export interface ShipMotionState {
   readonly sailFill: number;
   readonly grounded: boolean;
   readonly scraping?: boolean;
+  /** A pier blocked this tick's motion, independent of keel clearance. */
+  readonly pierContact?: boolean;
   readonly clearanceM?: number;
   readonly squatM?: number;
 }
@@ -264,7 +278,7 @@ export interface ShipPose {
 
 export type CrewLod = 'full' | 'simple' | 'hidden';
 export type CrewActivity =
-  'idle' | 'helm' | 'lookout' | 'coiling' | 'hauling' | 'haul net' | 'capstan' | 'rowing' | 'boarding';
+  'idle' | 'helm' | 'lookout' | 'patrol' | 'coiling' | 'hauling' | 'haul net' | 'capstan' | 'rowing' | 'boarding';
 export interface CrewInspection {
   readonly lod: CrewLod;
   readonly count: number;
@@ -277,8 +291,22 @@ export interface BoardingParty {
   readonly beam: number;
   readonly defenders: boolean;
   readonly landing?: readonly Vec3[];
+  /** Visual cue for the Kestrel rush only. Bearing from this bow, positive to starboard. */
+  readonly rush?: { readonly bearingRad: number; readonly latchedSec?: number };
 }
+/** Visual helm override. Colours are sRGB #rrggbb from the validated captain palette. */
+export interface SkipperLook {
+  readonly skin: string;
+  readonly hair: string;
+  readonly coat: string;
+  readonly sash: string;
+  readonly hat: boolean;
+  readonly beard: boolean;
+  readonly queue: boolean;
+}
+
 export interface RigState {
+  readonly skipper?: SkipperLook;
   readonly boarding?: BoardingParty | undefined;
   /** Visual wear on hull, deck and sailcloth, from sound (0) to wrecked (1). */
   readonly damageFraction?: number;

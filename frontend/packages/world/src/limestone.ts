@@ -5,7 +5,7 @@ void sampleLimestone(sampler2D pigment, vec2 xz, out vec3 broad, out vec4 ground
   ground=texture2D(pigment,xz/49.+.14*broad.gb);
 }
 vec3 limestoneWash(float broad, float ground){
-  vec3 ochre=mix(vec3(1.,.90,.73),vec3(1.),smoothstep(.40,.64,broad));
-  return ochre*clamp(.842+.50*(broad-.5)+.22*(ground-.5),.71,1.07);
+  vec3 ochre=mix(vec3(1.,.96,.89),vec3(1.),smoothstep(.40,.64,broad));
+  return ochre*clamp(.93+.19*(broad-.5)+.20*(ground-.5),.82,1.05);
 }
 `;

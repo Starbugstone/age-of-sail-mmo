@@ -41,6 +41,172 @@ test('harbours: the loaded brig can turn at each mark and sail alongside the cro
   console.info('Fully laden brig on the fender line', trials);
 });
 
+test('harbours: a laden brig turns away from the Velastra jetty without riding up onto the deck', async ({ page }) => {
+  // The aft keel probe passes under the jetty as the hull heels, while the
+  // horizontal footprint still clears it. Reproduce the gust and wave phase.
+  await openLab(page, {
+    paused: 1,
+    quality: 'medium',
+    sea: 'breeze',
+    windFrom: 0,
+    windKn: (8 * 3600) / 1852,
+    t: 37 - 1 / 30,
+    load: 1,
+    sails: 'furled',
+    x: 125,
+    z: -52,
+    heading: 90,
+  });
+  const result = await page.evaluate(() => {
+    const c = (window as unknown as { __aosLab: LabHook }).__aosLab.control;
+    if (!c.dock('velastra').ok) throw Error('Could not take the berth');
+    c.step(3);
+    if (!c.undock().ok) throw Error('Could not cast off');
+    c.setHelm({ rudder: 1, sails: 'reefed' });
+    c.step(3);
+    let previous = c.inspect().ship.heaveM;
+    let largestRise = 0;
+    for (let i = 90; i < 130; i++) {
+      if (i === 100) c.setHelm({ rudder: 0 });
+      if (c.step(1 / 30).grounded) throw Error('Grounded on departure');
+      const height = c.inspect().ship.heaveM;
+      largestRise = Math.max(largestRise, height - previous);
+      previous = height;
+    }
+    return { largestRise, ...c.pose() };
+  });
+  expect(result.headingDeg).toBeGreaterThan(95);
+  expect(result.speedKn).toBeGreaterThan(2);
+  expect(result.largestRise).toBeLessThan(0.1);
+});
+
+test('harbours: the laden brig clears the end of the Torre Grigia jetty under autopilot', async ({ page }) => {
+  // Four forecast cycles plus 150 s puts the paused pilot on the same decision
+  // tick as a live 60 Hz departure that clipped the corner at 15.27 s.
+  await openLab(page, {
+    paused: 1,
+    t: 4470,
+    load: 1,
+    hull: 'hero-merchant',
+    quality: 'low',
+    x: 2028,
+    z: -1395,
+    events: 'fixture',
+  });
+  const result = await page.evaluate(() => {
+    const s = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    const c = s.control;
+    if (!c.dock('torre-grigia').ok) throw Error('Could not take the berth');
+    c.setRoute([
+      { x: 2111, z: -1515 },
+      { x: 900, z: -550 },
+      { x: -175, z: -835 },
+    ]);
+    if (!c.undock().ok) throw Error('Could not cast off');
+    const ship = c.step(25);
+    // The single tick of contact can be over by the end of the step.
+    return { ship, contact: s.lastContact };
+  });
+  expect(result.contact).toBeNull();
+  expect(result.ship.grounded).toBe(false);
+  expect(result.ship.z).toBeLessThan(-1415);
+});
+
+test('harbours: striking the Velastra jetty in deep water reports hull contact', async ({ page }) => {
+  await openLab(page, { paused: 1, quality: 'low', sails: 'furled', sea: 'calm', load: 1, events: 'fixture' });
+  const result = await page.evaluate(() => {
+    const s = (window as unknown as { __aosLab: LabHook }).__aosLab;
+    s.control.setPose({ x: 125, z: 33.2, headingDeg: 0, speedKn: 3 });
+    const pose = s.control.step(1 / 30);
+    return { grounded: pose.grounded, clearance: s.ship.clearanceM, kind: s.lastContact?.kind };
+  });
+  expect(result.kind).toBe('scrape');
+  expect(result.grounded).toBe(false);
+  expect(result.clearance).toBeGreaterThan(6);
+  const hud = page.getByRole('region', { name: 'Exploration and waypoint' });
+  await expect(hud.getByText('Hull against the jetty')).toBeVisible();
+  await expect(hud.getByText('Keel scraping in shallow water')).toHaveCount(0);
+  await lab(page, 'step', 4.1);
+  await expect(hud.getByText('Hull against the jetty')).toHaveCount(0);
+});
+
+test('harbours: dropping anchor in a turn carries the swing without speeding up', async ({ page }) => {
+  await openLab(page, {
+    paused: 1,
+    quality: 'medium',
+    sea: 'breeze',
+    windFrom: 0,
+    windKn: (10 * 3600) / 1852,
+    load: 1,
+    events: 'fixture',
+  });
+  const { before, after, phase, settled } = await page.evaluate(() => {
+    const c = (window as unknown as { __aosLab: LabHook }).__aosLab.control;
+    c.setPose({ x: -30, z: -180, headingDeg: 90, speedKn: 11.2 });
+    c.setHelm({ sails: 'full', rudder: 1 });
+    c.step(18 / 30);
+    c.setHelm({ sails: 'reefed' });
+    c.step(26 / 30);
+    // Chart travel includes the demo distance scale. Indicated speed alone
+    // missed a threefold acceleration on the first tick of anchor setting.
+    const tick = () => {
+      const a = c.pose();
+      const b = c.step(1 / 30);
+      return { speed: 30 * Math.hypot(b.x - a.x, b.z - a.z), yaw: 30 * (b.headingDeg - a.headingDeg) };
+    };
+    const before = tick();
+    c.setAnchor(true);
+    const after = tick();
+    const phase = c.inspect().ship.anchor;
+    c.step(6);
+    return { before, after, phase, settled: c.inspect().ship.anchor };
+  });
+  expect(phase).toBe('setting');
+  expect(before.yaw).toBeGreaterThan(10);
+  expect(Math.abs(after.yaw - before.yaw)).toBeLessThan(1);
+  expect(after.speed).toBeLessThanOrEqual(before.speed);
+  expect(after.speed).toBeGreaterThan(0.95 * before.speed);
+  expect(settled).toBe('holding');
+});
+
+test('harbours: a fast coaster brakes before the cable goes taut', async ({ page }) => {
+  await openLab(page, {
+    paused: 1,
+    hull: 'lateen-coaster',
+    quality: 'medium',
+    load: 0,
+    sea: 'breeze',
+    sails: 'full',
+    windFrom: 0,
+    windKn: (10 * 3600) / 1852,
+    events: 'fixture',
+  });
+  const result = await page.evaluate(() => {
+    const c = (window as unknown as { __aosLab: LabHook }).__aosLab.control;
+    // At 7.9 m/s the empty coaster used to lose 5.645 m/s in a single
+    // tick as it struck the limit of its 32 m swinging circle.
+    c.setPose({ x: -30, z: -180, headingDeg: 90, speedKn: (7.9 * 3600) / 1852 });
+    const launch = c.step(2 / 30);
+    const bowX = launch.x + 8; // Half the coaster's length, heading due east.
+    c.setAnchor(true);
+    let previous = launch;
+    let largestLoss = 0;
+    let farthest = 0;
+    for (let i = 0; i < 150; i++) {
+      const current = c.step(1 / 30);
+      largestLoss = Math.max(largestLoss, ((previous.speedKn - current.speedKn) * 1852) / 3600);
+      farthest = Math.max(farthest, Math.hypot(current.x - bowX, current.z - launch.z));
+      previous = current;
+    }
+    return { largestLoss, farthest, phase: c.inspect().ship.anchor, entry: launch.speedKn };
+  });
+  expect(result.entry).toBeGreaterThan(15);
+  expect(result.largestLoss).toBeLessThan(0.3);
+  expect(result.farthest).toBeGreaterThan(29);
+  expect(result.farthest).toBeLessThanOrEqual(32.001);
+  expect(result.phase).toBe('holding');
+});
+
 test('harbours: anchor clear of both quays through a wind shift, take the berth and cast off under oars', async ({
   page,
 }) => {

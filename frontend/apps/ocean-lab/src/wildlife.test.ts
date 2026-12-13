@@ -1,11 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Scene } from '@babylonjs/core/scene';
 import type { FrameContext } from '@aos/contracts';
+import { loadLabTradeData } from '@aos/trade-lab';
 import { createLabWildlife, groundFishFor } from './wildlife';
 import { parseLabParams } from './testParams';
 
 const view = vi.hoisted(() => ({
   setEvents: vi.fn(),
+  setGrounds: vi.fn(),
   setQuality: vi.fn(),
   update: vi.fn(),
   dispose: vi.fn(),
@@ -16,6 +18,7 @@ vi.mock('@aos/wildlife-view', () => ({ createWildlife: factory }));
 const scene = {} as Scene;
 const pos = { x: 780, z: -290 };
 const options = {
+  grounds: loadLabTradeData().grounds,
   sampler: { heightAt: () => 0, sample: () => ({ height: 0, normal: { x: 0, y: 1, z: 0 } }) },
   world: { bounds: { minX: -4000, maxX: 4000, minZ: -4000, maxZ: 4000 }, elevationAt: () => -20 },
   quality: 'low' as const,

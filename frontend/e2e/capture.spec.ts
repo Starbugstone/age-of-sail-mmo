@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
 import { type LabHook, approachPose, expect, lab, labState, openLab, test } from './support/lab';
 import { SCENARIOS, type CaptureScenario } from './support/scenarios';
+import { gridEdge } from '../packages/ocean/src/grid';
 
 const OUT = path.resolve(process.env.LAB_CAPTURE_DIR ?? 'lab-captures');
 const SHEETS = path.join(OUT, 'sheets');
@@ -88,33 +89,43 @@ for (const viewport of [
       );
     expect(outsideViewport).toBe(false);
     if (viewport.width >= 1280) {
-      const purse = await page.getByTestId('hud-wallet').boundingBox();
-      const hold = await page.getByTestId('hud-hold').boundingBox();
-      expect(purse!.y).toBeCloseTo(hold!.y);
+      const wallet = page.getByTestId('hud-wallet');
+      const inventory = page.getByRole('button', { name: /^Inventory I Hold/ });
+      await expect(wallet).toBeInViewport({ ratio: 1 });
+      await expect(inventory).toBeInViewport({ ratio: 1 });
+      const purse = await wallet.boundingBox();
+      const button = await inventory.boundingBox();
+      expect(purse!.y + purse!.height).toBeLessThanOrEqual(button!.y);
+      // The shortcut and hold reading share one line inside the button.
+      const key = await inventory.locator('kbd').boundingBox();
+      const hold = await inventory.getByTestId('hud-hold').boundingBox();
+      expect(key!.y + key!.height / 2).toBeCloseTo(hold!.y + hold!.height / 2, 0);
     }
     await page.screenshot({ path: path.join(OUT, `navigation-${size}.png`) });
     await page.getByRole('button', { name: /^Chart(?: M)?$/ }).click({ timeout: 15_000 });
     const dialog = page.getByRole('dialog', { name: 'Nautical chart' });
     await expect(dialog).toBeVisible();
     const region = await lab(page, 'region');
-    const names = region.places.map(({ name }) => name);
     const port = region.places.find(({ id }) => id === 'velastra')!;
     const span = Math.max(region.bounds.maxX - region.bounds.minX, region.bounds.maxZ - region.bounds.minZ) * 1.05;
     const canvas = await dialog.locator('canvas').boundingBox();
+    const nameOnChart = (p: (typeof region.places)[number]) =>
+      p.kind === 'port' && p.owner && canvas!.width >= 480 ? `${p.name} · ${p.owner}` : p.name;
+    const names = region.places.map(nameOnChart);
     const centreZ = (region.bounds.maxZ + region.bounds.minZ) / 2;
-    const expectVelastraAtAnchor = (painted: PaintedName[], spanM: number) => {
-      const label = painted.find(({ text }) => text === 'Velastra')!;
-      const symbolY = canvas!.height / 2 - ((port.pos.z - centreZ) * canvas!.width) / spanM;
-      const inkAscent = label.baseline - label.top;
-      expect(label.baseline).toBeCloseTo(symbolY + Math.max(22, 7 + 6 + inkAscent));
+    const expectVelastraOnshore = (painted: PaintedName[], spanM: number) => {
+      if (port.kind !== 'port') throw new Error('Missing Velastra settlement');
+      const label = painted.find(({ text }) => text === nameOnChart(port))!;
+      const townY = canvas!.height / 2 - ((port.settlement.z - centreZ) * canvas!.width) / spanM;
+      expect(label.bottom).toBeCloseTo(townY - 4 - 6);
     };
     const fit = await checkChartNames(page, names);
-    expectVelastraAtAnchor(fit, span);
+    expectVelastraOnshore(fit, span);
     await page.screenshot({ path: path.join(OUT, `chart-${size}.png`) });
     await dialog.getByRole('button', { name: 'Zoom chart in' }).click();
     const zoomed = await checkChartNames(page, names);
     expect(zoomed).not.toEqual(fit);
-    expectVelastraAtAnchor(zoomed, span * 0.8);
+    expectVelastraOnshore(zoomed, span * 0.8);
     await page.screenshot({ path: path.join(OUT, `chart-zoomed-${size}.png`) });
     await dialog.getByRole('button', { name: 'Fit region' }).click();
     expect(await checkChartNames(page, names)).toEqual(fit);
@@ -150,6 +161,7 @@ test('capture fishing HUD before and after the nets are ready', async ({ page })
   await mkdir(OUT, { recursive: true });
   await page.setViewportSize({ width: 1280, height: 720 });
   await openLab(page, {
+    fishing: 'fixture',
     x: 1500,
     z: -2500,
     heading: 240,
@@ -189,18 +201,25 @@ test('capture far-zoom wind lines and legible trails across presets and in a clo
       if (!(canvas instanceof HTMLCanvasElement) || canvas.dataset.waterPainted) return;
       const program: unknown = this.getParameter(this.CURRENT_PROGRAM);
       if (program instanceof WebGLProgram && this.getUniformLocation(program, 'patchOffset')) {
+        const location = this.getUniformLocation(program, 'gridEdge');
+        if (!location) return;
+        const edge = this.getUniform(program, location) as number;
+        if (canvas.dataset.targetEdge && Math.abs(edge - Number(canvas.dataset.targetEdge)) > 0.001) return;
         canvas.dataset.waterPainted = 'true';
       }
     };
     const instanced = proto.drawElementsInstanced;
     proto.drawElementsInstanced = function (...args) {
       const canvas = this.canvas as WindCanvas;
-      if (!canvas.measureWind) return instanced.apply(this, args);
+      if (!(canvas instanceof HTMLCanvasElement) || (!canvas.measureWind && canvas.dataset.windPainted))
+        return instanced.apply(this, args);
       const program: unknown = this.getParameter(this.CURRENT_PROGRAM);
       if (!(program instanceof WebGLProgram) || !this.getUniformLocation(program, 'trailStatic')) {
         instanced.apply(this, args);
         return;
       }
+      canvas.dataset.windPainted = 'true';
+      if (!canvas.measureWind) return instanced.apply(this, args);
       canvas.measureWind = false;
       const width = this.drawingBufferWidth;
       const height = this.drawingBufferHeight;
@@ -233,12 +252,16 @@ test('capture far-zoom wind lines and legible trails across presets and in a clo
     sails: 'full',
     quality: 'high',
     reducedMotion: 0,
-    hud: 0,
+    hud: 1,
   });
+  await page.getByRole('button', { name: /Help/ }).click();
+  await page.getByRole('button', { name: /Wind lines/ }).click();
+  await lab(page, 'showHud', false);
   expect((await labState(page)).windAssist).toBe('animated');
   await lab(page, 'setGustOverride', 1);
   // Shader compilation can outlast lab readiness. Compare trails over the rendered water.
   await expect(page.locator('#renderCanvas')).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
+  await expect(page.locator('#renderCanvas')).toHaveAttribute('data-wind-painted', 'true', { timeout: 120_000 });
   const views = [
     { name: 'far', zoom: 0.75, windFromDeg: 300, windKn: 30, sea: 'breeze', quality: 'high' },
     { name: 'medium', zoom: 0.43, windFromDeg: 115, windKn: 13, sea: 'breeze', quality: 'medium' },
@@ -267,7 +290,10 @@ test('capture far-zoom wind lines and legible trails across presets and in a clo
     // Leave the assist enabled between views so zoom and a static orbit must replenish the field.
     await lab(page, 'setZoom', view.zoom);
     const canvas = page.locator('#renderCanvas');
-    await canvas.evaluate((element) => element.removeAttribute('data-water-painted'));
+    await canvas.evaluate((element, edge) => {
+      element.setAttribute('data-target-edge', String(edge));
+      element.removeAttribute('data-water-painted');
+    }, gridEdge(view.quality));
     await expect(canvas).toHaveAttribute('data-water-painted', 'true', { timeout: 120_000 });
     let saved = false;
     const measured = [];
@@ -586,9 +612,14 @@ test('loaded waterlines at close zoom', async ({ page }) => {
         api.setEnvironment({ windFromDeg: 270, windKn: 12 / 0.5144444444444445 });
         api.setPose({ x: -3000, z: -3800, headingDeg: 0, speedKn: 0 });
         api.setHelm({ sails: 'full', rudder: 0 });
+        // At 4.3× chart travel even the coaster stays within 3.4 km in 100 s.
+        // Check convergence here before the northern shoals interrupt a longer run.
         const ten = api.step(10),
-          steady = api.step(590);
+          ninety = api.step(80),
+          steady = api.step(10);
         if (steady.grounded || hook.lastContact) throw new Error('Deep-water speed trial met an obstruction');
+        if (Math.abs(steady.speedKn - ninety.speedKn) >= 0.0001)
+          throw new Error(`Speed still changing at 90–100 s (${ninety.speedKn} → ${steady.speedKn} kn)`);
         api.setPose({ x: -3000, z: -3200, headingDeg: 0, speedKn: steady.speedKn });
         api.setHelm({ sails: 'full', rudder: 1 });
         let previous = api.pose(),

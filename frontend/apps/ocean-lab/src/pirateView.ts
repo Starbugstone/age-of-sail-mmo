@@ -1,26 +1,30 @@
 import { createBoardingView } from './boardingView';
 import type { Scene } from '@babylonjs/core/scene';
-import type {
-  ShipVisualSpec,
-  FrameContext,
-  QualityPreset,
-  ShipMotionState,
-  Vec2,
-  WaveSampler,
-  WakeSource,
+import {
+  angleDelta,
+  type BoardingParty,
+  type ShipVisual,
+  type ShipVisualSpec,
+  type FrameContext,
+  type QualityPreset,
+  type ShipMotionState,
+  type Vec2,
+  type WaveSampler,
+  type WakeSource,
 } from '@aos/contracts';
 import { createAnchorSpray, createBuoyancy } from '@aos/ocean';
 import { apparentWind, HULLS, windHeel } from '@aos/sailing-model';
-import { patrol, patrolPose, type TradeLabSave } from '@aos/trade-lab';
+import { patrol, patrolPose, type Encounter, type TradeLabSave } from '@aos/trade-lab';
 import { createPirateFlag } from './pirateFlag';
-import { createHullOrnaments, loadShip } from '@aos/ships';
+import { createHullOrnaments } from '@aos/ships';
+import { loadLabShip } from './modelAssets';
 import { foundering, recoil, shock } from './battleStaging';
 import { createGunSmoke } from './gunSmoke';
 
 /** Render the patrol in the sailing scene. The player retains the ordinary follow camera. */
 export async function createPirateView(scene: Scene, assetBaseUrl: string, sampler: WaveSampler) {
   const id = 'three-mast-trader';
-  const pirate = await loadShip(scene, { id, instanceId: 'red-kestrel', redOchreSails: true, assetBaseUrl });
+  const pirate = await loadLabShip(scene, { id, instanceId: 'red-kestrel', redOchreSails: true, assetBaseUrl });
   const colours = createPirateFlag(pirate);
   const guns = createHullOrnaments(pirate);
   let battery: 'Bow' | 'Port' | 'Starboard' | 'Deck' = 'Bow';
@@ -29,6 +33,9 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
   const smoke = ['guns', 'reply', 'splinters', 'damage'].map((name) => createGunSmoke(scene, 'battle ' + name));
   const party = createBoardingView(pirate);
   let boardingAge = -1;
+  let rushStage: 'approach' | 'latched' | undefined;
+  let rushSide = 1;
+  let guard: BoardingParty | undefined;
   let crash = 1;
   const splashes = [createAnchorSpray(scene), createAnchorSpray(scene)];
   let low = false,
@@ -46,6 +53,9 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
     speed = 0;
   let afloat = false;
   const wake: WakeSource = {
+    get pose() {
+      return pirate.pose;
+    },
     afloat: () => afloat,
     position: () => pos,
     headingRad: () => heading,
@@ -55,7 +65,13 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
   };
   return {
     wake,
-    boardingParty: party.update,
+    root: pirate.root,
+    boardingParty(ship: ShipVisual, e: Encounter | null, still: boolean) {
+      const boarding = party.update(ship, e, still);
+      // The caught lines give a more precise rail than the other ship's centre.
+      if (!guard || !e?.rush || e.boardAt || e.outcome) return boarding;
+      return boarding?.defenders && guard.side !== boarding.side ? { ...guard, side: boarding.side } : guard;
+    },
     get shake() {
       return shake;
     },
@@ -92,6 +108,10 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
       const light = lightsOn ? 0.45 : 1;
       const t = ctx.timeSec;
       const cue = e && e.id === lastId && e.revision !== lastRevision ? e.event : null;
+      const newRush = e && e.id === lastId && rushStage !== e.rush?.stage ? e.rush?.stage : undefined;
+      const lateral = -dx * Math.cos(heading) + dz * Math.sin(heading);
+      if (!rushStage || Math.abs(lateral) > 1) rushSide = Math.sign(lateral) || 1;
+      rushStage = e?.rush?.stage;
       if (e && cue && !still) {
         if (cue === 'fire' || cue === 'deck') {
           fire = t;
@@ -123,8 +143,14 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
       // The mast remains visible after the stern lights and waterline have gone under.
       afloat = visible && wreck.depth < pirate.spec.anchors.lanternPort!.y;
       pirate.root.setEnabled(visible && wreck.depth < 34);
-      speed = visible && e?.outcome !== 'victory' ? (e?.boardAt ? 0.6 : patrol.tactics[save.patrolPlan]!.speed) : 0;
+      speed =
+        visible && e?.outcome !== 'victory' && rushStage !== 'latched'
+          ? e?.boardAt
+            ? 0.6
+            : patrol.tactics[save.patrolPlan]!.speed
+          : 0;
       const boarding = visible && !!e?.boardAt && !e.outcome;
+      guard = undefined;
       const ageNow = boarding ? patrol.boardSec - e.boardAt + e.elapsed : -1;
       const previousAge = boardingAge;
       boardingAge = ageNow;
@@ -137,7 +163,7 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
       const wind = apparentWind(ctx.wind!, heading, speed);
       guns.deck.rotation.y = e ? Math.atan2(-dx, -dz) - heading : Math.PI;
       colours.update(wind.relRad, Math.atan2(eye.x - pos.x, eye.z - pos.z) - heading, t, !!still);
-      const furled = e?.outcome === 'victory' || !!e?.boardAt;
+      const furled = e?.outcome === 'victory' || !!e?.boardAt || rushStage === 'latched';
       const fill = furled ? 0 : distance > 55 ? 1 : 0.65;
       const floating = buoyancy.step(ctx.dtSec, t, {
         pos,
@@ -154,11 +180,32 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
         pitchRad: floating.pitchRad + wreck.pitch,
         heaveM: floating.heaveM - wear * 0.7 - wreck.depth,
       });
+      let raiders: BoardingParty | undefined;
+      if (e?.rush && !e.outcome && !boarding) {
+        const remaining = e.rush.until - e.elapsed;
+        const latchedSec = rushStage === 'latched' ? patrol.rush.latchSec - remaining : undefined;
+        const age =
+          latchedSec === undefined ? patrol.rush.approachSec - remaining : patrol.rush.warningSec + latchedSec;
+        raiders = {
+          age,
+          side: rushSide,
+          beam: pirate.spec.beamM,
+          defenders: false,
+          rush: { bearingRad: angleDelta(heading, Math.atan2(-dx, -dz)), latchedSec },
+        };
+        guard = {
+          age,
+          side,
+          beam: player.beamM,
+          defenders: true,
+          rush: { bearingRad: angleDelta(ship.headingRad, Math.atan2(dx, dz)), latchedSec },
+        };
+      }
       pirate.updateRig(ctx, {
         boarding:
           boarding && e.grapple
             ? { age: ageNow, beam: pirate.spec.beamM, side: -e.grapple.side * e.grapple.direction, defenders: true }
-            : undefined,
+            : raiders,
         rudder: 0,
         damageFraction: wear,
         reducedMotion: still,
@@ -243,7 +290,10 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
           low,
         );
       }
-      if (cue === 'board') return 'grapple';
+      if (newRush === 'approach') return 'muster';
+      if (cue === 'cut') return 'release';
+      if (cue === 'overrun') return 'clash';
+      if (cue === 'board' || newRush === 'latched') return 'grapple';
       if (cue === 'repelled' || cue === 'captured' || cue === 'scrape') return cue;
       if (cue === 'lost') return 'repelled';
       if (previousAge >= 0 && previousAge < patrol.haulSec && ageNow >= patrol.haulSec) return 'crossing';

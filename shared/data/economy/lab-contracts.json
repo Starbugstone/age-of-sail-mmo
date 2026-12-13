@@ -1,0 +1,35 @@
+{
+  "premiumMinor": 800,
+  "rescue": {
+    "title": "A flag in the swell",
+    "payMinor": 3800,
+    "bonusMinor": 1400,
+    "reputation": 6,
+    "rangeM": 35,
+    "maxSpeedKn": 1.5,
+    "transferSec": 8,
+    "quickReturnSec": 180,
+    "sites": [
+      { "name": "La Perla", "pos": { "x": -175, "z": -835 } },
+      { "name": "Vento Verde", "pos": { "x": 1460, "z": -1100 } },
+      { "name": "Cicala", "pos": { "x": 860, "z": -730 } }
+    ]
+  },
+  "catch": {
+    "title": "Supper at the Salt Bell",
+    "payMinor": 3200,
+    "bonusMinor": 1200,
+    "reputation": 3,
+    "port": "torre-grigia",
+    "commodity": "fresh-fish",
+    "units": 5,
+    "bonusHaul": 12
+  },
+  "warrant": {
+    "title": "The Kestrel warrant",
+    "payMinor": 3000,
+    "bonusMinor": 2000,
+    "reputation": 5,
+    "port": "velastra"
+  }
+}

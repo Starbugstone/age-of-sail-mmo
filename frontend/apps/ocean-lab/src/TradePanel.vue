@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { berth } from './port/paths';
 import { isTradeShortcut } from './input';
 import type { LabHandle } from './lab';
@@ -8,11 +8,33 @@ import InventoryDialog from './InventoryDialog.vue';
 import { hasHudModal, type LabState } from './state';
 import { dockPresentation, fishingPresentation, holdMassLabel } from './tradePresentation';
 
-const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
+const props = defineProps<{ state: LabState; lab: () => LabHandle | null; brief?: boolean }>();
+const emit = defineEmits<{ selected: [] }>();
 const s = props.state;
 const t = computed(() => s.trade);
+const messageUntil = ref(-1);
+watch(t, (now, before) => {
+  if (!now || now.lastMessage === before?.lastMessage) return;
+  const job = now.contracts.active,
+    previous = before?.contracts.active;
+  // The objective and progress bar already announce acceptance, fastening and recovery.
+  const pickup =
+    job?.kind === 'rescue' &&
+    previous?.kind === 'rescue' &&
+    (job.lineAt !== null || job.aboardAt !== previous.aboardAt);
+  const confirmedDock = now.docked && now.lastMessage === `Docked at ${now.docked.name}.`;
+  messageUntil.value = pickup || (job && !previous) || confirmedDock ? -1 : now.clockSec + 8;
+});
 const dock = computed(() => t.value && dockPresentation(t.value));
-const fishing = computed(() => t.value && fishingPresentation(t.value.fishing));
+const fishing = computed(() => {
+  const snap = t.value;
+  if (!snap) return null;
+  const { fishing, contracts } = snap;
+  // Give the haul receipt and return course the space of the resting ground. Menu keeps the countdown.
+  if (props.brief && !fishing.cast && fishing.cooldownSec && contracts.active?.kind === 'catch' && contracts.ready)
+    return null;
+  return fishingPresentation(fishing);
+});
 
 const delivery = computed(() => {
   const snap = t.value;
@@ -66,16 +88,26 @@ function land() {
   if (lab?.dock().ok) lab.walk(berth);
 }
 
+function markDelivery() {
+  const port = delivery.value?.port;
+  if (port) props.lab()?.pickWaypoint(port.harbour);
+  emit('selected');
+}
+
 function fish(): void {
-  if (!fishing.value?.enabled) return;
-  if (fishing.value.action === 'haul') props.lab()?.haulNets();
-  else props.lab()?.castNets();
+  const lab = props.lab();
+  if (!fishing.value?.enabled || !lab) return;
+  if (fishing.value.action === 'haul') lab.haulNets();
+  else lab.castNets();
+  // A second attempt can receive the same refusal long after its first message faded.
+  if (t.value) messageUntil.value = t.value.clockSec + 8;
+  emit('selected');
 }
 </script>
 
 <template>
-  <div v-if="t" class="trade" role="group" aria-label="Trade and fishing" data-testid="hud-trade">
-    <div class="ledger">
+  <div v-if="t" class="trade" :class="{ brief }" role="group" aria-label="Trade and fishing" data-testid="hud-trade">
+    <div v-if="!brief" class="ledger">
       <span data-testid="hud-wallet">Purse {{ t.wallet.text }}</span>
       <button
         :disabled="!s.ready"
@@ -91,27 +123,38 @@ function fish(): void {
       </button>
     </div>
 
-    <p v-if="t.patrol.costMinor" class="hint">
+    <p v-if="!brief && t.patrol.costMinor" class="hint">
       Hull {{ t.patrol.hull }}/{{ patrol.hull
       }}<template v-if="t.patrol.speedPercent < 100"> · Top speed {{ t.patrol.speedPercent }}%</template> · Shipyard
       repairs {{ t.patrol.repairs }}
     </p>
     <div v-if="t.docked || dock?.action" class="trade-actions">
       <template v-if="t.docked">
-        <strong class="docked" data-testid="hud-docked">Docked at {{ t.docked.name }}</strong>
+        <strong class="docked" data-testid="hud-docked">Docked at {{ t.docked.name }} · {{ t.docked.owner }}</strong>
         <button type="button" @click="lab()?.walk(berth)">Go ashore</button>
-        <button type="button" @click="lab()?.undock()">Undock</button>
+        <button
+          type="button"
+          @click="
+            lab()?.undock();
+            emit('selected');
+          "
+        >
+          Undock
+        </button>
       </template>
-      <button v-else type="button" @click="land">{{ dock?.action }}</button>
+      <template v-else>
+        <button type="button" @click="land">{{ dock?.action }}</button>
+        <span v-if="!brief && t.dock" class="hint">Held by {{ t.dock.owner }}</span>
+      </template>
     </div>
-    <p v-else-if="dock?.reason" class="hint" data-testid="hud-dock-reason">{{ dock.reason }}</p>
+    <p v-else-if="t.dock && dock?.reason" class="hint" data-testid="hud-dock-reason">{{ dock.reason }}</p>
 
     <div v-if="fishing" class="fishing">
       <div data-testid="hud-fishing" class="fishing-name">
         <strong>{{ fishing.name }}</strong>
-        <span v-if="fishing.cue" class="hint">{{ fishing.cue }}</span>
+        <span v-if="!brief && fishing.cue" class="hint">{{ fishing.cue }}</span>
       </div>
-      <div class="trade-actions">
+      <div v-if="!brief || fishing.action === 'haul' || !t.fishing.cooldownSec" class="trade-actions">
         <button
           type="button"
           class="fishing-action"
@@ -124,13 +167,49 @@ function fish(): void {
         <span v-if="fishing.status" class="hint" role="status">{{ fishing.status }}</span>
       </div>
     </div>
-    <div v-if="delivery && !fishing" data-testid="delivery" class="delivery">
+    <button
+      v-if="
+        brief &&
+        delivery?.port &&
+        !fishing &&
+        !t.contracts.active &&
+        !t.dock &&
+        !t.docked &&
+        !s.ship.waypoint &&
+        !s.ship.followingMerchant
+      "
+      type="button"
+      class="quick-delivery"
+      data-testid="delivery"
+      @click="markDelivery"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M5 22V2m0 2c5-4 9 2 16-1l-4 5 4 5c-7 3-11-3-16 1" />
+        <path d="M2 22h7" />
+      </svg>
+      <span
+        ><span aria-hidden="true">First delivery</span><strong>Mark {{ delivery.port.name }}</strong></span
+      >
+    </button>
+    <div v-if="!brief && delivery && !fishing && !t.contracts.active" data-testid="delivery" class="delivery">
       <p><strong>First delivery</strong> · {{ delivery.text }}</p>
       <div class="trade-actions">
-        <button v-if="delivery.port" type="button" @click="lab()?.pickWaypoint(delivery.port.harbour)">
-          Mark {{ delivery.port.name }}
-        </button>
-        <button type="button" @click="lab()?.showGuide(false)">
+        <button v-if="delivery.port" type="button" @click="markDelivery">Mark {{ delivery.port.name }}</button>
+        <button
+          type="button"
+          @click="
+            lab()?.showGuide(false);
+            emit('selected');
+          "
+        >
           {{ t.captain.profitMinor ? 'Done' : 'Free sail' }}
         </button>
       </div>
@@ -138,7 +217,9 @@ function fish(): void {
     <p v-if="!t.persisted || s.saveNotice" class="hint" role="status">
       {{ !t.persisted ? 'Local saves unavailable. Progress may be lost.' : s.saveNotice }}
     </p>
-    <p class="hint" role="status" data-testid="hud-trade-message">{{ t.lastMessage }}</p>
+    <p class="hint" role="status" data-testid="hud-trade-message">
+      {{ t.clockSec <= messageUntil ? t.lastMessage : '' }}
+    </p>
   </div>
 
   <InventoryDialog v-if="t && s.ui.inventoryOpen" v-model="s.ui.inventoryOpen" :snapshot="t" :lab="lab" />
@@ -227,5 +308,48 @@ function fish(): void {
 }
 .hint {
   color: #ffda98;
+}
+.trade.brief {
+  display: contents;
+}
+.brief .trade-actions {
+  margin: 0;
+  gap: 5px;
+}
+.brief .docked {
+  color: var(--hud-gold);
+}
+.trade .quick-delivery {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 0.6em;
+  min-height: 48px;
+  padding: 4px 10px;
+  background: linear-gradient(130deg, #224858f5, #112632f5);
+  box-shadow:
+    inset 0 1px #fff1cd26,
+    0 2px 6px #091c2766;
+}
+.quick-delivery svg {
+  flex: none;
+  width: 1.65em;
+  color: var(--hud-gold);
+}
+.quick-delivery strong {
+  display: block;
+  line-height: 1.2;
+  color: var(--hud-gold);
+  font-size: 1.1em;
+}
+.brief .fishing {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.brief .fishing-name {
+  font-weight: 600;
 }
 </style>

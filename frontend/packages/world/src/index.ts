@@ -1,10 +1,10 @@
 import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentSystem, QualityPreset, WorldSystem } from '@aos/contracts';
-import { terrainBands } from './distance';
+import { lowestVisibleBedM, terrainBands } from './distance';
 import { sceneryRange } from './sceneryRange';
 import { loadRegion } from './region';
 import { createScatter } from './scatter';
-import { distanceToLanding, harbourLayouts, harbourObstruction } from './harbourLayout';
+import { distanceToLanding, harbourObstruction } from './harbourLayout';
 import { createHarbours } from './harbours';
 import { createLandLight } from './landLight';
 import { createTerrain } from './terrain';
@@ -17,9 +17,8 @@ export interface WorldOptions {
 }
 
 export async function createWorld(scene: Scene, options: WorldOptions): Promise<WorldSystem> {
-  const { field, chart } = await loadRegion(options.regionId);
+  const { field, layouts, chart } = await loadRegion(options.regionId);
   const base = options.assetBaseUrl + 'world/';
-  const layouts = harbourLayouts(options.regionId, field);
   const [props, harbours] = await Promise.all([
     createScatter(scene, field, base, layouts),
     createHarbours(scene, layouts, base),
@@ -99,8 +98,10 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
       aspect = ratio;
       const east = Math.sin((turn * Math.PI) / 8),
         north = Math.cos((turn * Math.PI) / 8);
+      // Optical zoom can return to the 0.8 rad sailing view without invalidating this selection.
+      const selectionFov = Math.max(0.8, camera.fov);
       // Enclose the camera frustum plus the half-sector, tile radius and snapped eye cell.
-      const halfAngle = Math.min(1.55, Math.atan(Math.tan(camera.fov * 0.5) * ratio) * 1.12 + Math.PI / 16);
+      const halfAngle = Math.min(1.55, Math.atan(Math.tan(selectionFov * 0.5) * ratio) * 1.12 + Math.PI / 16);
       const sinHalf = Math.sin(halfAngle),
         cosHalf = Math.cos(halfAngle);
       const margin = size * 0.71 + selectionStep * 1.5;
@@ -129,7 +130,7 @@ export async function createWorld(scene: Scene, options: WorldOptions): Promise<
           z = Math.floor(row / 8) + offset.z;
         if (x < 0 || z < 0 || x >= field.columns || z >= field.rows) continue;
         const tile = z * field.columns + x;
-        if (field.tileMax[tile]! < -4) continue;
+        if (field.tileMax[tile]! < lowestVisibleBedM) continue;
         const west = field.bounds.minX + x * size,
           south = field.bounds.minZ + z * size;
         const rx = west + size * 0.5 - eyeWorldX,

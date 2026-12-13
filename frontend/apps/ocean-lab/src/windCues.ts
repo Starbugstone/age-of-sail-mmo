@@ -8,6 +8,10 @@ export interface WindCues {
   luffing: boolean;
 }
 
+export function galeWind(speedMs: number, previous: boolean): boolean {
+  return previous ? speedMs >= 11.5 : speedMs > 12.5;
+}
+
 /** Schmitt thresholds on each observation, independent of render rate and camera position. */
 export function windCues(
   previous: WindCues,
@@ -22,7 +26,7 @@ export function windCues(
   const holdGale = previous.gale && previous.galeMode === wind.mode;
   return {
     irons,
-    gale: holdGale ? speed >= 11.5 : speed > 12.5,
+    gale: galeWind(speed, holdGale),
     galeMode: wind.mode,
     luffing: !irons && sails !== 'furled' && angle < edge + 0.18 && fill < (previous.luffing ? 0.28 : 0.16),
   };

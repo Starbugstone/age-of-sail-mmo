@@ -1,0 +1,20 @@
+{
+  "periodSec": 1080,
+  "forecast": [
+    { "atSec": 0, "sea": "breeze", "windFromDeg": 244, "windKn": 13 },
+    { "atSec": 60, "sea": "rough", "windFromDeg": 275, "windKn": 15 },
+    { "atSec": 120, "sea": "rough", "windFromDeg": 230, "windKn": 19 },
+    { "atSec": 165, "sea": "storm", "windFromDeg": 214, "windKn": 29 },
+    { "atSec": 220, "sea": "rough", "windFromDeg": 233, "windKn": 18 },
+    { "atSec": 300, "sea": "breeze", "windFromDeg": 204, "windKn": 15 },
+    { "atSec": 360, "sea": "calm", "windFromDeg": 210, "windKn": 10 },
+    { "atSec": 420, "sea": "breeze", "windFromDeg": 184, "windKn": 16 },
+    { "atSec": 515, "sea": "breeze", "windFromDeg": 228, "windKn": 17 },
+    { "atSec": 590, "sea": "rough", "windFromDeg": 293, "windKn": 21 },
+    { "atSec": 685, "sea": "breeze", "windFromDeg": 319, "windKn": 15 },
+    { "atSec": 755, "sea": "calm", "windFromDeg": 250, "windKn": 9 },
+    { "atSec": 845, "sea": "breeze", "windFromDeg": 184, "windKn": 14 },
+    { "atSec": 930, "sea": "rough", "windFromDeg": 161, "windKn": 18 },
+    { "atSec": 1000, "sea": "breeze", "windFromDeg": 217, "windKn": 16 }
+  ]
+}
