@@ -8,6 +8,38 @@ const CLOSE_RADIUS_M = 38;
 const FAR_RADIUS_M = 650;
 const RADIUS_RATIO = FAR_RADIUS_M / CLOSE_RADIUS_M;
 const SAILING_ZOOM = 0.22;
+/** Zoom where the low chase camera has fully rejoined the elevated navigation camera. */
+const CHASE_END_ZOOM = 0.32;
+/**
+ * Camera distance from which the view counts as zoomed out: the end of the chase band, about
+ * 94 m. Tuning default. Beyond it the camera no longer turns with the ship.
+ */
+export const OVERVIEW_DISTANCE_M = CLOSE_RADIUS_M * RADIUS_RATIO ** CHASE_END_ZOOM;
+
+export interface HeadingFollow {
+  /** The captain holds the helm: keys, touch helm or rudder, with no pilot steering. */
+  manualHelm: boolean;
+  /** The autopilot is setting the course. */
+  autopilotActive: boolean;
+  /** A waypoint or route is being sailed. */
+  waypointActive: boolean;
+  /** Camera distance from the ship, metres (`CameraRig.distanceM`). */
+  distanceM: number;
+}
+
+/**
+ * Only the captain's own helm at sailing distance turns the camera with the ship. Under a pilot,
+ * or in an overview, the camera keeps its yaw; it still follows the ship's position and the
+ * captain can still orbit it.
+ */
+export function cameraFollowsHeading({
+  manualHelm,
+  autopilotActive,
+  waypointActive,
+  distanceM,
+}: HeadingFollow): boolean {
+  return manualHelm && !autopilotActive && !waypointActive && distanceM < OVERVIEW_DISTANCE_M;
+}
 /** Leave open water between the brig's masthead and the coast on shorter sailing views. */
 export function startingSailingZoom(helmInset: number): number {
   return SAILING_ZOOM + clamp(0.45 * (helmInset - 0.1), 0, 0.14);
@@ -46,6 +78,10 @@ export class CameraRig {
   set zoom(value: number) {
     this.gestureZoom = this.wheelTarget = clamp(value, 0, 1);
   }
+  /** Distance of the sailing camera from the ship before any tracked shot reframes it. */
+  get distanceM(): number {
+    return CLOSE_RADIUS_M * RADIUS_RATIO ** this.zoom;
+  }
   get deckMagnification(): number {
     return HALF_SPAN / Math.tan(this.camera.fov / 2);
   }
@@ -71,7 +107,10 @@ export class CameraRig {
 
   /** User orbit offset around the ship, radians. */
   orbitOffset = 0;
+  /** Turn with the ship's heading (`cameraFollowsHeading`). Off, the yaw holds where it is. */
+  followHeading = true;
   reducedMotion = false;
+  private heldYaw: number | null = null;
   private readonly target = new Vector3();
   private heave = 0;
   private snapNext = true;
@@ -188,7 +227,7 @@ export class CameraRig {
     }
     const z = this.zoom;
     const radius = CLOSE_RADIUS_M * RADIUS_RATIO ** z;
-    const chase = 1 - clamp(z / 0.32, 0, 1);
+    const chase = 1 - clamp(z / CHASE_END_ZOOM, 0, 1);
     const lowAngle = chase * chase * (3 - 2 * chase);
     const beta = 1.36 - 0.08 * z + 0.16 * lowAngle;
     let lift = 6.5 + 32.5 * z - (1.1 + 16 * z) * lowAngle;
@@ -206,7 +245,11 @@ export class CameraRig {
 
     // Behind the ship: camera offset = -forward. ArcRotate position = (cos α sin β, cos β, sin α sin β).
     const behind = Math.atan2(-Math.cos(headingRad), -Math.sin(headingRad));
-    let desiredAlpha = watchBearing === undefined ? behind + this.orbitOffset : -Math.PI / 2 - watchBearing;
+    // Hold the yaw the camera has now, so handing the helm to a pilot or zooming out never snaps the view.
+    if (this.followHeading) this.heldYaw = null;
+    else this.heldYaw ??= this.snapNext ? behind : this.camera.alpha - this.orbitOffset;
+    const yaw = this.heldYaw ?? behind;
+    let desiredAlpha = watchBearing === undefined ? yaw + this.orbitOffset : -Math.PI / 2 - watchBearing;
     const boarding = !!boardSide && !this.reducedMotion;
     if (boardSide) this.rail = boardSide;
     this.boardingFocus += (Number(boarding) - this.boardingFocus) * (this.snapNext ? 1 : 1 - Math.exp(-dtSec * 1.65));

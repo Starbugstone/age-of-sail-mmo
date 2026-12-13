@@ -1,10 +1,23 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, shallowRef, onMounted, onBeforeUnmount, watchEffect } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  ref,
+  shallowRef,
+  onMounted,
+  onBeforeUnmount,
+  watchEffect,
+} from 'vue';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
 import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
+import { arrivalTimes, duration } from './arrival';
+import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
 import { browserStore, memoryStore } from './soloStore';
+import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
+import SailingInstruments from './SailingInstruments.vue';
 import { coordinates, draw, type Town } from './chart';
 import { distance } from './geography';
 import { headingDeg } from '../multiplayer/intent';
@@ -41,8 +54,10 @@ const GuestBanner = guest && loadGuestBanner && defineAsyncComponent(loadGuestBa
 const strip = ref<HTMLElement>();
 const stripHeight = ref(0);
 let stripSize: ResizeObserver | undefined;
-const preset = params.get('quality');
-const quality = ref<QualityPreset>(preset === 'low' || preset === 'high' ? preset : 'medium');
+const quality = ref(initialGraphics(params.get('quality')));
+const renderer = ref('');
+const recommendation = computed(() => recommendGraphics(renderer.value));
+const settings = ref(false);
 const ship = shallowRef<Reading>(),
   visit = shallowRef<Town>();
 const error = ref(''),
@@ -59,17 +74,62 @@ function browserStorage(): Storage | null {
     return null;
   }
 }
+const phone = matchMedia(
+  '(max-width: 720px), (max-width: 1000px) and (max-height: 520px), (pointer: coarse) and (max-width: 1100px)',
+);
+const compact = ref(phone.matches);
+const menu = ref(false);
+const menuButton = ref<HTMLButtonElement>();
+const tools = ref<HTMLDivElement>();
+async function openMenu(wind = false) {
+  game?.steer(0);
+  menu.value = true;
+  await nextTick();
+  menuButton.value?.focus({ preventScroll: true });
+  if (tools.value) tools.value.scrollTop = wind ? tools.value.scrollHeight : 0;
+}
+const expanded = computed(() => !compact.value || menu.value);
+function resizeHud() {
+  compact.value = phone.matches;
+  menu.value = false;
+  game?.steer(0);
+}
+function closeMenu() {
+  menu.value = false;
+  menuButton.value?.focus({ preventScroll: true });
+}
 const geo = computed(() => (ship.value ? coordinates(ship.value.pos) : null));
 const town = computed(() => ship.value?.nearby.town);
+const remaining = computed(() => {
+  const r = ship.value;
+  return r?.target ? duration(arrivalTimes(r, [r.target])[0]!) : '';
+});
 const caption = computed(() => town.value && landmarks[town.value.id]?.name);
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 let game: Awaited<ReturnType<typeof sail>> | undefined;
 const range = (metres: number) => (metres < 1000 ? Math.round(metres) + ' m' : (metres / 1852).toFixed(1) + ' nm');
+function graphics(adapter: string): QualityPreset {
+  renderer.value = adapter;
+  return quality.value === 'auto' ? recommendation.value : quality.value;
+}
+function changeQuality(choice: GraphicsChoice) {
+  quality.value = choice;
+  game?.setQuality(choice === 'auto' ? recommendation.value : choice);
+  saveGraphics(choice);
+}
+function changeMuted(value: boolean) {
+  muted.value = value;
+  game?.mute(value);
+}
 function toggleChart(place?: Town) {
   if (!ship.value?.ready) return;
+  menu.value = false;
   visit.value = place;
   chart.value = !chart.value;
-  if (!chart.value) canvas.focus();
+  if (!chart.value) {
+    game?.abortPlot();
+    canvas.focus();
+  }
 }
 // A guest's local hold never weighs on a ship the server sails (its plans carry an empty hold).
 function cargo(kg: number) {
@@ -80,19 +140,41 @@ function depart(id: string) {
   game.depart(id);
   toggleChart();
 }
-function plot(p: Vec2) {
-  game?.plot(p);
-  toggleChart();
+const insetView = computed(() => ship.value && { center: ship.value.pos, spanM: 3400, rotationRad: 0 });
+async function plotInset(e: MouseEvent) {
+  const el = inset.value;
+  if (!el || !insetView.value) return;
+  if (
+    (await game?.plot(canvasToWorld(e.offsetX, e.offsetY, insetView.value, el.clientWidth, el.clientHeight))) &&
+    menu.value
+  )
+    closeMenu();
+}
+async function plot(p: Vec2) {
+  if ((await game?.plot(p)) && chart.value) toggleChart();
 }
 function key(e: KeyboardEvent) {
-  if (e.code === 'Escape' && chart.value) toggleChart();
-  if (e.code === 'KeyH' && !chart.value && !e.repeat) hide.value = !hide.value;
+  if (menu.value && e.code === 'Escape') {
+    e.preventDefault();
+    closeMenu();
+    return;
+  }
+  if (chart.value && (e.code === 'Escape' || (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement)))) {
+    e.stopImmediatePropagation();
+    if (!e.repeat) toggleChart();
+    return;
+  }
+  if (e.code === 'KeyH' && !chart.value && !e.repeat) {
+    menu.value = false;
+    hide.value = !hide.value;
+  }
 }
 function steer(e: PointerEvent, dir: number) {
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   game?.steer(dir);
 }
 onMounted(async () => {
+  phone.addEventListener('change', resizeHud);
   window.addEventListener('keydown', key);
   if (strip.value) {
     stripSize = new ResizeObserver(() => (stripHeight.value = strip.value?.offsetHeight ?? 0));
@@ -102,11 +184,16 @@ onMounted(async () => {
     game = await sail(
       canvas,
       online,
-      quality.value,
       {
+        graphics,
         report: (r) => (ship.value = r),
+        course: (legs, message) => {
+          // Solo physics and regular HUD reports pause under the atlas.
+          if (ship.value) ship.value = { ...ship.value, legs, target: legs[0] ?? null, message };
+        },
         chart: () => toggleChart(),
-        covered: () => chart.value,
+        covered: () => chart.value || settings.value,
+        hidden: () => hide.value,
         fail: (text) => (error.value = text),
         nameplates: () => (hide.value ? 'off' : nameplates.value),
       },
@@ -120,12 +207,13 @@ onMounted(async () => {
 });
 watchEffect(
   () => {
-    if (!chart.value && inset.value && ship.value)
-      draw(inset.value, { center: ship.value.pos, spanM: 3400, rotationRad: 0 }, undefined, false, ship.value, true);
+    if (expanded.value && !chart.value && inset.value && insetView.value && ship.value)
+      draw(inset.value, insetView.value, undefined, false, ship.value, true);
   },
   { flush: 'post' },
 );
 onBeforeUnmount(() => {
+  phone.removeEventListener('change', resizeHud);
   window.removeEventListener('keydown', key);
   stripSize?.disconnect();
   game?.dispose();
@@ -136,7 +224,7 @@ onBeforeUnmount(() => {
   <div v-if="GuestBanner" ref="strip" class="guest-strip"><GuestBanner /></div>
   <main
     class="sailing"
-    :class="{ online }"
+    :class="{ online, compact, expanded: menu }"
     :style="GuestBanner ? { top: `calc(var(--safe-top) + ${stripHeight}px)` } : undefined"
     aria-label="Mediterranean sailing"
   >
@@ -144,59 +232,90 @@ onBeforeUnmount(() => {
       {{ error || (online ? 'Joining the Mediterranean…' : 'Preparing the Mediterranean…') }}
     </div>
     <template v-else-if="!chart && !hide">
-      <section class="location plaque" :data-port="town?.id">
-        <strong>{{ town?.name }} · {{ range(ship.range) }}</strong>
-        <span v-if="caption && ship.range < 2300">{{ caption }}</span>
-        <small v-if="geo"
-          >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }}</small
-        >
-        <button v-if="ship.range < 475 && ship.speed < 1" @click="toggleChart(town)">Visit {{ town?.name }}</button>
-      </section>
-      <button class="map plaque" data-testid="minimap" aria-label="Open chart" @click="toggleChart()">
-        <canvas ref="inset"></canvas><span>Chart · M</span>
+      <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
+      <button
+        v-if="compact"
+        ref="menuButton"
+        class="menu-button"
+        aria-label="Sailing menu"
+        aria-controls="sailing-tools"
+        :aria-description="ship.message || (ship.target ? 'Pilot active' : undefined)"
+        :aria-expanded="menu"
+        @click="menu ? closeMenu() : openMenu()"
+      >
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          <path
+            :d="menu ? 'M5 5l14 14M19 5L5 19' : 'M3 5h18M3 12h18M3 19h18'"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span v-if="ship.message" class="flag" :title="ship.message">!</span>
+        <span v-else-if="ship.target" class="flag" title="Pilot active">◆</span>
       </button>
-      <section class="conditions plaque">
-        <span>Wind {{ ship.wind.toFixed(1) }} kn from {{ Math.round(ship.from) % 360 }}°</span>
-        <small v-if="online && (ship.source === 'met-norway' || ship.source === 'open-meteo')"
-          >{{ ship.source === 'met-norway' ? 'MET Norway' : 'Open-Meteo.com' }} ·
-          {{ ship.stale ? 'stale blend' : 'interpolated' }} ·
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></small
+      <div id="sailing-tools" ref="tools" class="tools" :class="{ plaque: menu }">
+        <section v-show="expanded" class="location plaque" :data-port="town?.id">
+          <strong>{{ town?.name }} · {{ range(ship.range) }}</strong>
+          <span v-if="caption && ship.range < 2300">{{ caption }}</span>
+          <small v-if="geo"
+            >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
+            {{ ship.phase }}</small
+          >
+          <button v-if="ship.range < 475 && ship.speed < 1" @click="toggleChart(town)">Visit {{ town?.name }}</button>
+        </section>
+        <div v-show="expanded" id="mobile-course"></div>
+        <div v-show="expanded" class="map plaque" data-testid="minimap">
+          <canvas
+            ref="inset"
+            title="Tap water to set a waypoint"
+            aria-label="Set waypoint on water or open chart for keyboard navigation"
+            @click="plotInset"
+          ></canvas>
+          <button aria-label="Open chart" @click="toggleChart()">{{ compact ? 'Open chart' : 'Chart · M' }}</button>
+        </div>
+        <SailingInstruments
+          class="conditions"
+          :class="{ plaque: expanded }"
+          :collapsed="!expanded"
+          :ship="ship"
+          :online="online"
+          :quality="quality"
+          :muted="muted"
+          :renderer="renderer"
+          :recommendation="recommendation"
+          @expand="openMenu(true)"
+          @settings="settings = $event"
+          @update:quality="changeQuality"
+          @update:muted="changeMuted"
         >
-        <small v-else>{{
-          online ? (ship.source === 'fallback' ? 'Fallback weather' : 'Regional weather') : 'Solo · simulated wind'
-        }}</small>
-        <div class="options">
-          <select v-model="quality" aria-label="Graphics quality" @change="game?.setQuality(quality)">
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-          <select
-            v-if="online"
-            v-model="nameplates"
-            aria-label="Names over ships"
-            data-testid="nameplate-filter"
-            @change="saveNameplateFilter(browserStorage(), nameplates)"
-          >
-            <option v-for="f in NAMEPLATE_FILTERS" :key="f" :value="f">{{ NAMEPLATE_FILTER_LABELS[f] }}</option>
-          </select>
-          <button
-            @click="
-              muted = !muted;
-              game?.mute(muted);
-            "
-          >
-            {{ muted ? 'Unmute' : 'Mute' }}
-          </button>
-        </div>
-        <CaptainMenu v-if="CaptainMenu && account" :account="account" />
-      </section>
-      <section class="helm plaque" aria-label="Helm">
-        <div v-if="ship.target || ship.message" class="course">
-          <template v-if="ship.target">Pilot · {{ range(distance(ship.pos, ship.target)) }}</template>
-          <template v-else>{{ ship.message }}</template>
-          <button @click="game?.cancel()">Cancel</button>
-        </div>
+          <CaptainMenu v-if="CaptainMenu && account" :account="account" />
+          <template v-if="online" #settings>
+            <label for="nameplates">Names over ships</label>
+            <select
+              id="nameplates"
+              v-model="nameplates"
+              data-testid="nameplate-filter"
+              @change="saveNameplateFilter(browserStorage(), nameplates)"
+            >
+              <option v-for="f in NAMEPLATE_FILTERS" :key="f" :value="f">{{ NAMEPLATE_FILTER_LABELS[f] }}</option>
+            </select>
+          </template>
+        </SailingInstruments>
+      </div>
+      <section v-show="!menu" class="helm plaque" aria-label="Helm">
+        <Teleport to="#mobile-course" :disabled="!compact">
+          <div v-if="ship.target || ship.message" class="course">
+            <template v-if="ship.target"
+              ><span>Pilot · {{ range(distance(ship.pos, ship.target)) }}</span>
+              <span data-testid="waypoint-eta" title="Estimated real sailing time remaining with the current wind"
+                >Est. {{ remaining }}</span
+              ></template
+            >
+            <template v-else>{{ ship.message }}</template>
+            <button @click="game?.cancel()">Cancel</button>
+          </div>
+        </Teleport>
         <div class="readings">
           <span data-testid="hud-speed">{{ ship.speed.toFixed(1) }} kn</span>
           <strong>{{ String(Math.round(headingDeg(ship.headingRad)) % 360).padStart(3, '0') }}°</strong>
@@ -204,16 +323,28 @@ onBeforeUnmount(() => {
         </div>
         <div class="orders">
           <button aria-label="Steer port" @pointerdown="steer($event, -1)" @lostpointercapture="game?.steer(0)">
-            ‹ A
+            {{ compact ? '‹' : '‹ A' }}
           </button>
-          <button @click="game?.trim(-1)">− S</button>
-          <button @click="game?.trim(1)">+ W</button>
+          <button :aria-label="compact ? 'Reduce sail' : undefined" @click="game?.trim(-1)">
+            <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
+              <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
+              <path d="M1 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <template v-else>− S</template>
+          </button>
+          <button :aria-label="compact ? 'Raise sail' : undefined" @click="game?.trim(1)">
+            <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
+              <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
+              <path d="M1 12h10M6 7v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <template v-else>+ W</template>
+          </button>
           <button :aria-pressed="ship.rowing" @click="game?.row()">Oars</button>
           <button :aria-pressed="ship.anchored" @click="game?.anchor()">
             {{ online ? 'Furl' : ship.anchored ? 'Weigh' : 'Anchor' }}
           </button>
           <button aria-label="Steer starboard" @pointerdown="steer($event, 1)" @lostpointercapture="game?.steer(0)">
-            D ›
+            {{ compact ? '›' : 'D ›' }}
           </button>
         </div>
       </section>
@@ -222,14 +353,17 @@ onBeforeUnmount(() => {
       v-if="chart && ship"
       class="full"
       :ship="ship"
+      :passage="ship"
       :visit="visit"
       :online="services"
       :shared-sea="online"
       :store="store"
+      :utc-now="game?.utcNow"
       @back="toggleChart()"
       @close="toggleChart()"
       @depart="depart"
       @plot="plot"
+      @edit="(i, original, p) => game?.edit(i, original, p)"
       @cargo="cargo"
     />
   </main>
@@ -260,6 +394,10 @@ onBeforeUnmount(() => {
   pointer-events: none;
   color: #fff4d6;
   font-variant-numeric: tabular-nums;
+}
+.tools,
+#mobile-course {
+  display: contents;
 }
 .plaque,
 .full {
@@ -292,8 +430,7 @@ strong {
     serif;
   color: #ffdf9e;
 }
-small,
-a {
+small {
   color: #efdbb7;
 }
 .location,
@@ -315,6 +452,7 @@ a {
   padding: 0.45em;
 }
 .map canvas {
+  cursor: crosshair;
   width: 10em;
   height: 7em;
   border-radius: 2px;
@@ -331,8 +469,7 @@ a {
 }
 .readings,
 .orders,
-.course,
-.options {
+.course {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -341,8 +478,7 @@ a {
 .readings {
   padding: 0.25em 0.6em;
 }
-button,
-select {
+button {
   font: inherit;
   color: #ffe4ae;
   border-radius: 4px;
@@ -368,14 +504,23 @@ button[aria-pressed='true'] {
   background: #193644;
   color: #fff1d2;
 }
-@media (max-width: 870px) {
-  .sailing {
-    font-size: 12px;
-  }
+@media (max-width: 1100px) {
   .conditions {
     bottom: auto;
     top: 11.5em;
     left: 1em;
+  }
+}
+@media (max-width: 870px) {
+  .sailing {
+    font-size: 12px;
+  }
+  .location {
+    max-width: min(16em, var(--safe-width) - 14em);
+    overflow-wrap: anywhere;
+  }
+  .location button {
+    white-space: normal;
   }
   .map canvas {
     width: 8em;
@@ -392,21 +537,22 @@ button[aria-pressed='true'] {
     padding: 0.4em 0.5em;
   }
 }
-@media (max-height: 520px) {
+@media (min-width: 480px) and (max-height: 520px) {
   .sailing {
     font-size: 11px;
   }
   .conditions,
   .online .conditions {
-    left: 50%;
+    left: calc(50% + 1.65em);
     top: 1em;
+    bottom: auto;
     transform: translateX(-50%);
   }
   .online .conditions {
     top: 3em;
   }
-  .options {
-    display: none;
+  .location {
+    max-width: calc(50% - 11.5em);
   }
   .helm {
     bottom: 0.45em;
@@ -414,5 +560,10 @@ button[aria-pressed='true'] {
   .orders button {
     min-height: 35px;
   }
+  .conditions {
+    padding: 0.4em;
+    gap: 0;
+  }
 }
 </style>
+<style scoped src="./mobileSailing.css"></style>

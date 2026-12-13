@@ -2,9 +2,9 @@ import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
 import { loadGrid } from './relief';
-import { clipRing, harbourRings } from './geography';
+import { drawCoast, type Shading } from './chartSheet';
+import { distance } from './geography';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
-import coast from '@shared/data/world/mediterranean/coast.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
 
 export type Town = (typeof atlas.towns)[number];
@@ -35,6 +35,7 @@ const seas: [string, number, number, number][] = [
   ['BLACK SEA', 33, 43.1, 0],
 ];
 export interface ShipMark {
+  message?: string;
   speed?: number;
   epoch?: number;
   sails?: string;
@@ -42,33 +43,15 @@ export interface ShipMark {
   pos: Vec2;
   headingRad: number;
   target: Vec2 | null;
+  /** Stops still ahead, active stop first. Defaults to the target alone. */
+  legs?: readonly Vec2[];
 }
+const range = (metres: number) => (metres < 1000 ? Math.round(metres) + ' m' : (metres / 1852).toFixed(1) + ' nm');
 export type Hit = { x: number; y: number; place: Town | Site };
-let cached: { center: Vec2; radius: number; path: Path2D } | undefined;
-function shoreline(center: Vec2, radius: number) {
-  if (
-    cached &&
-    cached.radius === radius &&
-    Math.max(Math.abs(center.x - cached.center.x), Math.abs(center.z - cached.center.z)) < radius / 4
-  )
-    return cached.path;
-  const path = new Path2D();
-  const detail = radius <= 280000 ? harbourRings(center, radius) : undefined;
-  for (const ring of detail ?? coast.coastlines) {
-    const points = clipRing(ring, center, radius);
-    if (!points.length) continue;
-    path.moveTo(points[0]!.x, -points[0]!.z);
-    for (const p of points) path.lineTo(p.x, -p.z);
-    path.closePath();
-  }
-  cached = { center: { ...center }, radius, path };
-  return path;
-}
-
-// The same NOAA grid as the sailing mesh supplies hill shading and offshore
+// The NOAA overview grid supplies hill shading and offshore
 // tints. Clip them to the vector coast so kilometre-scale samples never draw
 // a false coastline. Fade them out before individual samples become visible.
-let tint: { land: HTMLCanvasElement; water: HTMLCanvasElement } | undefined;
+let tint: Shading | undefined;
 export async function prepareChart() {
   if (tint) return;
   const grid = await loadGrid();
@@ -78,7 +61,7 @@ export async function prepareChart() {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext('2d')!;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     const buffer = ctx.createImageData(width, height);
     const channel = (k: number) => (grid[k]! > 160 ? 0 : grid[k]!);
     for (let y = 0; y < height; y++)
@@ -116,14 +99,16 @@ export function draw(
   ship?: ShipMark,
   miniature = false,
   markVillages = false,
+  interacting = false,
 ) {
   const { width: w, height: h } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext('2d');
   const hits: Hit[] = [];
   if (!ctx || !w || !h) return hits;
   const d = Math.min(2, devicePixelRatio);
-  canvas.width = Math.round(w * d);
-  canvas.height = Math.round(h * d);
+  if (canvas.width !== Math.round(w * d)) canvas.width = Math.round(w * d);
+  if (canvas.height !== Math.round(h * d)) canvas.height = Math.round(h * d);
+  ctx.save();
   ctx.scale(d, d);
   const project = (p: Vec2) => worldToCanvas(p, view, w, h);
   const s = w / view.spanM;
@@ -147,34 +132,7 @@ export function draw(
   blue.addColorStop(1, '#62939f');
   ctx.fillStyle = blue;
   ctx.fillRect(0, 0, w, h);
-  const opacity = miniature ? 0 : Math.min(1, Math.max(0, (view.spanM - 65000) / 250000));
-  if (tint && opacity > 0) {
-    ctx.globalAlpha = opacity;
-    ctx.drawImage(tint.water, left, top, chartWidth, chartHeight);
-    ctx.globalAlpha = 1;
-  }
-  const land = shoreline(view.center, Math.max(w, h) / s);
-  ctx.save();
-  ctx.translate(origin.x, origin.y);
-  ctx.scale(s, s);
-  ctx.lineJoin = 'round';
-  for (const [width, col] of [
-    [miniature ? 5 : 12, '#a8e1cd66'],
-    [miniature ? 3 : 6, '#e1f4d893'],
-    [1.9, '#665034'],
-  ] as const) {
-    ctx.strokeStyle = col;
-    ctx.lineWidth = width / s;
-    ctx.stroke(land);
-  }
-  ctx.fillStyle = '#e8d6a8';
-  ctx.fill(land);
-  if (tint && opacity > 0) {
-    ctx.clip(land);
-    ctx.globalAlpha = opacity;
-    ctx.drawImage(tint.land, bounds.minX, -bounds.maxZ, 2 * bounds.maxX, 2 * bounds.maxZ);
-  }
-  ctx.restore();
+  drawCoast(ctx, view, { w, h, d }, miniature, tint, interacting);
   ctx.strokeStyle = '#39544c22';
   ctx.lineWidth = 0.8;
   const step = s * east > 1900 ? 0.05 : s * east > 260 ? 0.25 : s * east > 60 ? 1 : 5;
@@ -229,10 +187,10 @@ export function draw(
       ctx.restore();
     }
   const used: { l: number; t: number; r: number; b: number }[] = [];
-  const places: (Town | Site)[] = [...towns, ...(showSites ? sites : [])];
-  if (selected) places.unshift(selected);
+  const places: (Town | Site)[] = showSites ? [...towns, ...sites] : towns;
+  const markers: (Town | Site)[] = selected ? [selected, ...places] : places;
   ctx.textAlign = 'left';
-  for (const place of places) {
+  for (const place of markers) {
     const active = place === selected;
     if (active && hits[0]?.place === place) continue;
     const town = 'name' in place;
@@ -260,12 +218,14 @@ export function draw(
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      ctx.fillStyle = '#15374c';
-      ctx.fillRect(quay.x - 4, quay.y - 4, 8, 8);
-      ctx.strokeStyle = '#ffedc5';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(quay.x - 4, quay.y - 4, 8, 8);
-      hits.push({ ...quay, place });
+      if (quay.x >= -4 && quay.y >= -4 && quay.x <= w + 4 && quay.y <= h + 4) {
+        ctx.fillStyle = '#15374c';
+        ctx.fillRect(quay.x - 4, quay.y - 4, 8, 8);
+        ctx.strokeStyle = '#ffedc5';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(quay.x - 4, quay.y - 4, 8, 8);
+        hits.push({ ...quay, place });
+      }
     }
     if (!active && (x < 0 || y < 0 || x > w || y > h)) continue;
     if (
@@ -323,19 +283,49 @@ export function draw(
   }
   if (ship) {
     const p = project(ship.pos);
-    if (ship.target) {
-      const t = project(ship.target);
+    const stops = ship.legs?.length ? ship.legs : ship.target ? [ship.target] : [];
+    if (stops.length) {
+      // The course line runs through every stop; each stop carries its number, and
+      // the active one a text label, so the route never depends on colour alone.
+      const marks = stops.map(project);
       ctx.strokeStyle = '#962d19';
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
-      ctx.lineTo(t.x, t.y);
+      for (const t of marks) ctx.lineTo(t.x, t.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, 6, 0, Math.PI * 2);
-      ctx.stroke();
+      const radius = miniature ? 6.5 : 8.5;
+      ctx.textAlign = 'center';
+      ctx.font = `bold ${miniature ? 9 : 11}px Georgia`;
+      marks.forEach((t, i) => {
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#fff4ce';
+        ctx.fill();
+        ctx.strokeStyle = '#962d19';
+        ctx.stroke();
+        ctx.fillStyle = '#7a2414';
+        ctx.fillText(String(i + 1), t.x, t.y + (miniature ? 3 : 4));
+      });
+      if (!miniature) {
+        const t = marks[0]!;
+        const text =
+          `Waypoint ${stops.length > 1 ? '1 of ' + stops.length : ''}`.trim() +
+          ' · ' +
+          range(distance(ship.pos, stops[0]!));
+        ctx.font = 'bold 13px Georgia';
+        const length = ctx.measureText(text).width;
+        const tx = t.x + radius + 6 + length > w ? t.x - radius - 6 - length : t.x + radius + 6;
+        ctx.textAlign = 'left';
+        ctx.lineWidth = 3.5;
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#fff4ce';
+        ctx.strokeText(text, tx, t.y + 4);
+        ctx.fillStyle = '#7a2414';
+        ctx.fillText(text, tx, t.y + 4);
+      }
     }
     ctx.save();
     ctx.translate(p.x, p.y);
@@ -353,5 +343,6 @@ export function draw(
     ctx.stroke();
     ctx.restore();
   }
+  ctx.restore();
   return hits;
 }

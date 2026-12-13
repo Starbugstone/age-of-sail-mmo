@@ -91,6 +91,18 @@ describe('the sailing chart', () => {
         if (h !== 0) expect(h > 0).toBe(dry);
       }
   });
+  it('keeps relief close to measured heights on the mountain above Kotor', () => {
+    const center = {
+      x: (18.784166666666668 - manifest.originLon) * 111320 * Math.cos((manifest.originLat * Math.PI) / 180),
+      z: (42.435 - manifest.originLat) * 111320,
+    };
+    // A constant surface isolates the height added by the renderer from the source slope.
+    const { heights } = relief(center, mesh, grid, () => 992.25);
+    let error = 0;
+    for (let j = 100; j <= 156; j++)
+      for (let i = 100; i <= 156; i++) error = Math.max(error, Math.abs(heights[j * side + i]! - 992.25));
+    expect(error).toBe(0);
+  });
   it('keeps the same depths and relief when the local mesh shifts', () => {
     const first = relief(spawn.pos, mesh, grid);
     const next = relief({ x: spawn.pos.x + 512, z: spawn.pos.z }, mesh, grid);

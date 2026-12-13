@@ -94,6 +94,7 @@ export interface MultiplayerInspection {
 }
 
 export interface MultiplayerSession {
+  serverNowMs(): number | null;
   /** `nameplates`: the "Names over ships" preference, or 'off' while the HUD is hidden. */
   update(ctx: FrameContext, wind: WindState, lightsOn: boolean, nameplates: NameplateFilter): void;
   setQuality(q: QualityPreset): void;
@@ -227,6 +228,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   }
 
   const session: MultiplayerSession = {
+    serverNowMs: () => (client.clock.isSynced ? client.serverNow() : null),
     update(ctx, wind, lightsOn, nameplates) {
       steer();
       reconcile(ctx.dtSec);
@@ -247,7 +249,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         state: client.state,
         badge: currentBadge().text,
         epoch: client.epoch,
-        serverNowMs: client.clock.isSynced ? client.serverNow() : null,
+        serverNowMs: session.serverNowMs(),
         ownPlan: plan ? { epoch: plan.epoch, rev: plan.rev, end: plan.end } : null,
         correctionM,
         lastOrder,

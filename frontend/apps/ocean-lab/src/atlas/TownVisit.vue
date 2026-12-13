@@ -6,6 +6,8 @@ import { landmarks } from './town';
 import { preview } from './townScene';
 const props = defineProps<{
   town: Town;
+  suspended?: boolean;
+  utcNow?: () => number;
   weather?: { wind: { fromRad: number | null; speedMs: number }; seaState: string };
 }>();
 const canvas = ref<HTMLCanvasElement>();
@@ -16,7 +18,7 @@ const monument = landmarks[props.town.id];
 const env = computed<EnvironmentState>(() => ({
   wind: { fromRad: props.weather?.wind.fromRad ?? 5.5, speedMs: props.weather?.wind.speedMs ?? 6 },
   seaState: (props.weather?.seaState ?? 'breeze') as SeaStateId,
-  timeOfDayHours: 15.5,
+  timeOfDayHours: ((props.utcNow?.() ?? Date.now()) / 3600000) % 24,
 }));
 let world: ReturnType<typeof preview> | undefined;
 function toggle() {
@@ -42,15 +44,26 @@ function hold(e: PointerEvent, code: string) {
 }
 onMounted(() => {
   try {
-    world = preview(canvas.value!, props.town, env.value, (ok) => {
-      ready.value = true;
-      if (!ok) error.value = 'Landmark unavailable';
-    });
-    canvas.value?.focus();
+    world = preview(
+      canvas.value!,
+      props.town,
+      env.value,
+      (ok) => {
+        ready.value = true;
+        if (!ok) error.value = 'Landmark unavailable';
+      },
+      props.utcNow,
+    );
+    if (props.suspended) world.suspend(true);
+    else canvas.value?.focus();
   } catch {
     error.value = '3D preview unavailable. This view needs WebGL 2.';
   }
 });
+watch(
+  () => props.suspended,
+  (value) => world?.suspend(!!value),
+);
 watch(env, (value) => world?.weather(value));
 onBeforeUnmount(() => world?.dispose());
 </script>

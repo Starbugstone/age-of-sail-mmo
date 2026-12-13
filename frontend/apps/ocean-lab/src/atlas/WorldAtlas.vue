@@ -10,6 +10,7 @@ import {
   chartScale,
   boundedChartCentre,
   canvasToWorld,
+  worldToCanvas,
 } from '@aos/ui';
 import {
   towns,
@@ -25,6 +26,7 @@ import {
   type Town,
   type Site,
 } from './chart';
+import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
 import { profile, commodities } from './markets';
 import PortMarket from './PortMarket.vue';
@@ -37,17 +39,34 @@ const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
  * guest with a local market); `store`: where a solo voyage keeps its purse and hold.
  */
 const props = withDefaults(
-  defineProps<{ ship?: ShipMark; visit?: Town; online?: boolean; sharedSea?: boolean; store?: SoloStore }>(),
+  defineProps<{
+    ship?: ShipMark;
+    passage?: Passage;
+    visit?: Town;
+    utcNow?: () => number;
+    online?: boolean;
+    sharedSea?: boolean;
+    store?: SoloStore;
+  }>(),
   {
     ship: undefined,
+    passage: undefined,
     visit: undefined,
+    utcNow: undefined,
     online: false,
     sharedSea: false,
     store: () => browserStore(),
   },
 );
 const underWay = computed(() => props.online || props.sharedSea);
-defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
+const emit = defineEmits<{
+  depart: [string];
+  cargo: [number];
+  back: [];
+  close: [];
+  plot: [Vec2];
+  edit: [number, Vec2, Vec2 | null];
+}>();
 function findShip() {
   if (!props.ship) return;
   selected.value = undefined;
@@ -74,7 +93,16 @@ watch(filtered, () => {
   pageSize.value = 60;
 });
 const gesture = new PointerGesture();
+const legs = computed(() => props.ship?.legs ?? []);
+const times = computed(() => (props.passage ? arrivalTimes(props.passage, legs.value).map(duration) : []));
+const moving = shallowRef<{ index: number; original: Vec2; x: number; y: number }>();
+function focusStop(p: Vec2) {
+  selected.value = undefined;
+  move(p, 12000);
+  canvas.value?.focus();
+}
 const point = computed(() => town.value?.pos ?? selected.value?.landing ?? view.value.center);
+const legEstimate = (p: Vec2) => (props.passage ? duration(arrivalTimes(props.passage, [p])[0]!) : undefined);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
 const geo = computed(() => coordinates(point.value));
 const observer = new ResizeObserver(() => {
@@ -83,15 +111,25 @@ const observer = new ResizeObserver(() => {
 });
 let full = true,
   frame = 0,
+  zoomEnd = 0,
   hits: Hit[] = [];
 function paint() {
   // Coalesce updates. A delayed frame must still paint even when a new ship
   // position arrives before every animation callback.
-  if (frame) return;
+  if (frame || visiting.value || marketOpen.value) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
     if (canvas.value)
-      hits = draw(canvas.value, view.value, selected.value, showSites.value, props.ship, false, villages.value);
+      hits = draw(
+        canvas.value,
+        view.value,
+        selected.value,
+        showSites.value,
+        props.ship,
+        false,
+        villages.value,
+        !!zoomEnd,
+      );
   });
 }
 function span() {
@@ -119,6 +157,15 @@ function select(place: Town | Site) {
 function zoom(factor: number, anchor?: AnchoredZoom) {
   const el = canvas.value!;
   const p = { x: el.clientWidth / 2, y: el.clientHeight / 2 };
+  // Reproject the current land layer during a wheel burst or pinch.
+  // Repaint at native scale once input settles, including in paused solo play.
+  if (anchor) {
+    clearTimeout(zoomEnd);
+    zoomEnd = window.setTimeout(() => {
+      zoomEnd = 0;
+      paint();
+    }, 120);
+  }
   const next = transformChart(
     view.value,
     anchor ?? { factor, from: p, to: p },
@@ -141,11 +188,28 @@ function pan(dx: number, dy: number) {
   move(panChart(view.value, dx, dy, el.clientWidth, el.clientHeight));
 }
 function press(e: PointerEvent) {
-  if (gesture.start(e)) canvas.value!.setPointerCapture(e.pointerId);
+  const kind = gesture.start(e);
+  if (!kind) return;
+  const el = canvas.value!;
+  el.setPointerCapture(e.pointerId);
+  moving.value = undefined;
+  if (kind === 'pinch') return;
+  let nearest = e.pointerType === 'touch' ? 22 : 13;
+  legs.value.slice(0, -1).forEach((original, index) => {
+    const { x, y } = worldToCanvas(original, view.value, el.clientWidth, el.clientHeight);
+    const d = Math.hypot(e.offsetX - x, e.offsetY - y);
+    if (d < nearest) {
+      moving.value = { index, original, x, y };
+      nearest = d;
+    }
+  });
 }
 function drag(e: PointerEvent) {
   const motion = gesture.move(e);
-  if (motion?.kind === 'drag') pan(motion.dx, motion.dy);
+  if (motion?.kind === 'drag') {
+    if (moving.value) moving.value = { ...moving.value, x: e.offsetX, y: e.offsetY };
+    else pan(motion.dx, motion.dy);
+  }
   if (motion?.kind === 'pinch') {
     const { from, to, factor } = motion.zoom,
       rect = canvas.value!.getBoundingClientRect();
@@ -157,7 +221,24 @@ function drag(e: PointerEvent) {
   }
 }
 function release(e: PointerEvent) {
-  if (gesture.end(e, e.type !== 'pointerup') !== 'tap') return;
+  const kind = gesture.end(e, e.type !== 'pointerup');
+  if (!kind) return;
+  if (moving.value) {
+    const { index, original } = moving.value;
+    moving.value = undefined;
+    const el = canvas.value!;
+    if (
+      kind === 'drag' &&
+      e.offsetX >= 0 &&
+      e.offsetX < el.clientWidth &&
+      e.offsetY >= 0 &&
+      e.offsetY < el.clientHeight
+    )
+      emit('edit', index, original, canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight));
+    if (kind === 'tap') focusStop(original);
+    return;
+  }
+  if (kind !== 'tap') return;
   const dist = (hit: Hit) => Math.hypot(e.offsetX - hit.x, e.offsetY - hit.y);
   const nearest = hits.slice().sort((a, b) => dist(a) - dist(b))[0];
   if (nearest && dist(nearest) < 20) {
@@ -166,10 +247,9 @@ function release(e: PointerEvent) {
   }
   selected.value = undefined;
   const el = canvas.value!;
-  move(
-    canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight),
-    Math.max(8000, view.value.spanM / 2),
-  );
+  const place = canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight);
+  if (props.ship) emit('plot', place);
+  else move(place, Math.max(8000, view.value.spanM / 2));
 }
 function key(e: KeyboardEvent) {
   const dx = Number(e.key === 'ArrowLeft') - Number(e.key === 'ArrowRight');
@@ -181,6 +261,7 @@ function key(e: KeyboardEvent) {
   if (e.key === '+' || e.key === '=') zoom(0.5);
   if (e.key === '-') zoom(2);
   if (e.key === 'Home') fit();
+  if (props.ship && e.key === 'Enter') emit('plot', view.value.center);
 }
 interface Report {
   wind: { speedMs: number; fromRad: number | null };
@@ -243,6 +324,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   observer.disconnect();
+  clearTimeout(zoomEnd);
   cancelAnimationFrame(frame);
 });
 </script>
@@ -260,7 +342,7 @@ onBeforeUnmount(() => {
       <canvas
         ref="canvas"
         tabindex="0"
-        aria-label="North up. Arrow keys pan, plus and minus zoom. Choose towns from the directory."
+        aria-label="North up. Arrow keys pan, plus and minus zoom. Tap water to set a waypoint or press Enter to use the centre."
         @keydown="key"
         @wheel.prevent="wheel"
         @pointerdown="press"
@@ -269,6 +351,10 @@ onBeforeUnmount(() => {
         @pointercancel="release"
         @lostpointercapture="release"
       ></canvas>
+      <span v-if="moving" class="drag-mark" :style="{ left: moving.x + 'px', top: moving.y + 'px' }">{{
+        moving.index + 1
+      }}</span>
+      <span v-if="ship?.message" class="notice" role="status">{{ ship.message }}</span>
       <aside>
         <button v-if="ship" @click="findShip">Find ship</button>
         <button aria-label="Zoom world in" @click="zoom(0.5)">+</button
@@ -277,11 +363,37 @@ onBeforeUnmount(() => {
       <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
     </div>
     <div v-show="!visiting && !marketOpen" class="directory">
+      <details v-if="legs.length > 1" class="itinerary">
+        <summary>{{ legs.length }} waypoints · Est. {{ times.at(-1) }}</summary>
+        <small
+          >Estimated time from now at current wind. Drag a numbered stop, or pan with the arrow keys and move it to the
+          centre.</small
+        >
+        <div v-for="(stop, i) in legs" :key="i" class="leg">
+          <button :aria-label="'Find waypoint ' + (i + 1)" @click="focusStop(stop)">
+            {{ i + 1 }} · {{ times[i] }}
+          </button>
+          <template v-if="i < legs.length - 1">
+            <button :aria-label="'Move waypoint ' + (i + 1) + ' to centre'" @click="emit('edit', i, stop, view.center)">
+              To centre
+            </button>
+            <button :aria-label="'Remove waypoint ' + (i + 1)" @click="emit('edit', i, stop, null)">Remove</button>
+          </template>
+          <span v-else>Destination</span>
+        </div>
+      </details>
       <div class="details" aria-live="polite">
         <strong>{{ town ? town.name + ' · ' + town.country : selected ? 'Unsurveyed shore' : 'Chart centre' }}</strong>
         <span
           >{{ town ? 'Town · ' : '' }}{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}°
           {{ geo.lon < 0 ? 'W' : 'E' }}</span
+        >
+        <small v-if="ship?.target && passage" data-testid="active-eta"
+          >Current waypoint · {{ legEstimate(ship.target) }} remaining</small
+        >
+        <small v-if="passage" data-testid="preview-eta"
+          >Est. to {{ selected ? 'approach' : 'centre' }} · {{ legEstimate(selected?.approach ?? view.center) }} sailing
+          time at current wind, direct</small
         >
         <small v-if="berth"
           >■ Quay · {{ berth.lat.toFixed(3) }}° N · {{ Math.abs(berth.lon).toFixed(3) }}°
@@ -353,7 +465,14 @@ onBeforeUnmount(() => {
       :ship="ship"
       @cargo="$emit('cargo', $event)"
     />
-    <TownVisit v-else-if="visiting && town" :town="town" :weather="report" />
+    <TownVisit
+      v-if="visiting && town"
+      v-show="!marketOpen"
+      :suspended="marketOpen"
+      :town="town"
+      :utc-now="utcNow"
+      :weather="report"
+    />
     <footer>
       <span v-if="visiting && report?.attribution"
         >{{ report.attribution.text }} · interpolated ·
@@ -369,6 +488,7 @@ onBeforeUnmount(() => {
           >© OpenStreetMap contributors</a
         >
         · <a :href="coastUrl" download="shore.bin">Coast data (ODbL)</a> ·
+        <a href="assets/world/relief/NOTICE.txt" target="_blank" rel="noopener">Copernicus DEM</a> ·
         <a href="https://esa-worldcover.org/en/data-access" target="_blank" rel="noopener">ESA WorldCover</a> ·
         <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> adapted under
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span
@@ -404,6 +524,46 @@ h2 {
   color: #ffda98;
   margin: 0;
   text-align: center;
+}
+.itinerary {
+  flex: none;
+  padding: 0.55em;
+  border: 1px solid #867249;
+  background: #10212b;
+}
+summary {
+  cursor: pointer;
+  color: #ffda98;
+  line-height: 2;
+}
+.leg {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  flex-wrap: wrap;
+  font-size: 0.85em;
+  margin-top: 0.4em;
+}
+.leg button:first-child {
+  flex: 1;
+}
+.notice,
+.drag-mark {
+  pointer-events: none;
+  position: absolute;
+  background: #10212b;
+  color: #ffda98;
+  border: 1px solid #ffda98;
+  padding: 0.6em;
+}
+.notice {
+  top: 0.6em;
+  left: 0.6em;
+  max-width: 80%;
+}
+.drag-mark {
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
 }
 .chart {
   position: relative;
