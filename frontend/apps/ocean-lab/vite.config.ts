@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig, type ProxyOptions } from 'vite';
-import { rulesVersion } from './src/build/rulesVersion';
 
 // Vite copies public/ unchanged. Fingerprint the models and their external atlases at startup.
 const assets = new URL('./public/assets/', import.meta.url);
@@ -84,10 +83,6 @@ export default defineConfig(({ command, isPreview, mode }) => {
     // .claude/skills/ocean-lab-verify/scripts through Docker Compose; empty otherwise).
     define: {
       __AOS_MODEL_HASHES__: JSON.stringify(modelHashes),
-      // Sent as X-Rules-Version by the online build (docs/api.md#captain).
-      __AOS_RULES_VERSION__: JSON.stringify(
-        rulesVersion(fileURLToPath(new URL('../../../shared/data', import.meta.url))),
-      ),
       __AOS_LAB_BUILD__: JSON.stringify({
         checkout: process.env.LAB_CHECKOUT ?? '',
         sha: process.env.LAB_GIT_SHA ?? '',

@@ -12,7 +12,6 @@ const captainJson = {
   ship: { activeHull: 'hero-merchant', owned: ['hero-merchant'], capacityKg: 120000, holdMassKg: 0 },
   hold: {},
   entrepot: {},
-  berth: { dockedAt: 'velastra', originId: 'spawn', departedAtMs: 1796652000000, source: 'client-claim' },
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -23,7 +22,7 @@ describe('parseCaptain', () => {
     const parsed = parseCaptain({ ...captainJson, hold: { 'olive-oil': 40, salt: 0 } });
     expect(parsed).toMatchObject({ revision: 3, purseMinor: 30000, hold: { 'olive-oil': 40 } });
     expect(parsed?.hold).not.toHaveProperty('salt');
-    expect(parsed?.berth).toEqual({ dockedAt: 'velastra', originId: 'spawn', departedAtMs: 1796652000000 });
+    expect(parsed).not.toHaveProperty('berth');
   });
 
   it.each([
@@ -32,7 +31,6 @@ describe('parseCaptain', () => {
     ['a string count', { hold: { salt: '4' } }],
     ['a look object value', { look: { skin: {} } }],
     ['no ship', { ship: null }],
-    ['a broken berth', { berth: { dockedAt: 4 } }],
   ])('refuses %s', (_name, patch) => {
     expect(parseCaptain({ ...captainJson, ...patch })).toBeNull();
   });
@@ -72,16 +70,17 @@ describe('parseBootstrap', () => {
   });
 });
 
-describe('captain and economy calls', () => {
-  it('sends the rules version, PUT bodies and the knownRevision query', async () => {
+describe('captain calls', () => {
+  it('sends PUT bodies without a rules version header, and the knownRevision query', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, { captain: captainJson }));
-    const api = createGameApi({ pageUrl: 'https://game.test/', fetch, rulesVersion: 'abcdef012345' });
+    const api = createGameApi({ pageUrl: 'https://game.test/', fetch });
     await expect(api.setGuide(false)).resolves.toMatchObject({ ok: true, value: { revision: 3 } });
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect((url as URL).href).toBe('https://game.test/api/v1/captain/guide');
     expect(init?.method).toBe('PUT');
     expect(init?.body).toBe('{"enabled":false}');
-    expect(init?.headers).toMatchObject({ 'X-Rules-Version': 'abcdef012345', 'Content-Type': 'application/json' });
+    expect(init?.headers).toMatchObject({ 'Content-Type': 'application/json' });
+    expect(init?.headers).not.toHaveProperty('X-Rules-Version');
 
     fetch.mockResolvedValueOnce(json(200, { serverTimeMs: 5, unchanged: true, revision: 3 }));
     await expect(api.captain(3)).resolves.toEqual({
@@ -104,15 +103,15 @@ describe('captain and economy calls', () => {
       pageUrl: 'https://game.test/',
       fetch: vi.fn<typeof globalThis.fetch>(async () =>
         json(409, {
-          error: { code: 'passage_too_short', message: 'Try again in 3 s.', retryAfterMs: 2500 },
+          error: { code: 'rules_changed', message: 'Reload to continue.', retryAfterMs: 2500 },
           captain: { ...captainJson, revision: 9 },
         }),
       ),
     });
-    const result = await api.berth({ action: 'dock', settlementId: 'velastra' });
+    const result = await api.setLook(captainJson.look);
     expect(result).toMatchObject({
       ok: false,
-      error: { kind: 'http', status: 409, code: 'passage_too_short', retryAfterMs: 2500, captain: { revision: 9 } },
+      error: { kind: 'http', status: 409, code: 'rules_changed', retryAfterMs: 2500, captain: { revision: 9 } },
     });
   });
 
@@ -123,25 +122,7 @@ describe('captain and economy calls', () => {
         json(503, { error: { code: 'busy', message: 'Busy.' } }, { 'Retry-After': '1' }),
       ),
     });
-    const result = await api.trade({
-      commandId: 'abcdefghijklmnop',
-      settlementId: 'velastra',
-      side: 'buy',
-      commodityId: 'salt',
-      quantity: 1,
-    });
+    const result = await api.setGuide(true);
     expect(result).toMatchObject({ ok: false, error: { code: 'busy', retryAfterSec: 1 } });
-  });
-
-  it('reads a command answer', async () => {
-    const api = createGameApi({
-      pageUrl: 'https://game.test/',
-      fetch: vi.fn<typeof globalThis.fetch>(async () =>
-        json(200, { receipt: { kind: 'trade', totalMinor: 180 }, replayed: true, captain: captainJson }),
-      ),
-    });
-    await expect(
-      api.transfer({ commandId: 'abcdefghijklmnop', direction: 'deposit', commodityId: 'salt', quantity: 1 }),
-    ).resolves.toMatchObject({ ok: true, value: { replayed: true, receipt: { totalMinor: 180 } } });
   });
 });

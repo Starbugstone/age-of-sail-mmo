@@ -1,13 +1,7 @@
-import { isRecord, type JsonObject } from './account';
+import { isRecord } from './account';
 
 /** Wardrobe keys and toggles as the server stores them (shared/data/captain/wardrobe.json). */
 export type CaptainLookJson = Readonly<Record<string, string | boolean>>;
-
-export interface CaptainBerth {
-  readonly dockedAt: string | null;
-  readonly originId: string;
-  readonly departedAtMs: number;
-}
 
 /** The one captain JSON shape of the API (docs/api.md#captain). */
 export interface ServerCaptain {
@@ -30,7 +24,6 @@ export interface ServerCaptain {
   };
   readonly hold: Readonly<Record<string, number>>;
   readonly entrepot: Readonly<Record<string, number>>;
-  readonly berth: CaptainBerth | null;
 }
 
 /** Feature switches by name. A name the server leaves out is off. */
@@ -46,13 +39,6 @@ export type Bootstrap =
       readonly captain: ServerCaptain | null;
     }
   | { readonly unchanged: true; readonly serverTimeMs: number; readonly revision: number };
-
-/** A trade, transfer or yard order the server applied, or replayed for a repeated `commandId`. */
-export interface CommandAnswer {
-  readonly receipt: JsonObject;
-  readonly replayed: boolean;
-  readonly captain: ServerCaptain;
-}
 
 const count = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
@@ -76,15 +62,6 @@ function look(value: unknown): CaptainLookJson | null {
   return out;
 }
 
-function berth(value: unknown): CaptainBerth | null | undefined {
-  if (value === null) return null;
-  if (!isRecord(value)) return undefined;
-  const { dockedAt, originId, departedAtMs } = value;
-  if ((dockedAt !== null && typeof dockedAt !== 'string') || typeof originId !== 'string' || !count(departedAtMs))
-    return undefined;
-  return { dockedAt, originId, departedAtMs };
-}
-
 /** Server JSON is untrusted input here too: null when any field is missing or of the wrong type. */
 export function parseCaptain(value: unknown): ServerCaptain | null {
   if (!isRecord(value)) return null;
@@ -92,7 +69,6 @@ export function parseCaptain(value: unknown): ServerCaptain | null {
   const parsedLook = look(value.look);
   const hold = counts(value.hold);
   const entrepot = counts(value.entrepot);
-  const parsedBerth = berth(value.berth);
   if (
     !count(revision) ||
     typeof name !== 'string' ||
@@ -101,7 +77,6 @@ export function parseCaptain(value: unknown): ServerCaptain | null {
     !parsedLook ||
     !hold ||
     !entrepot ||
-    parsedBerth === undefined ||
     !isRecord(guide) ||
     typeof guide.enabled !== 'boolean' ||
     !count(guide.oilUnits) ||
@@ -136,7 +111,6 @@ export function parseCaptain(value: unknown): ServerCaptain | null {
     },
     hold,
     entrepot,
-    berth: parsedBerth,
   };
 }
 
@@ -181,10 +155,4 @@ export function parseBootstrap(body: unknown): Bootstrap | undefined {
 /** `{"captain": {...}}` from the captain endpoints. */
 export function parseCaptainEnvelope(body: unknown): ServerCaptain | undefined {
   return (isRecord(body) && parseCaptain(body.captain)) || undefined;
-}
-
-export function parseCommandAnswer(body: unknown): CommandAnswer | undefined {
-  if (!isRecord(body) || !isRecord(body.receipt) || typeof body.replayed !== 'boolean') return undefined;
-  const captain = parseCaptain(body.captain);
-  return captain ? { receipt: body.receipt, replayed: body.replayed, captain } : undefined;
 }

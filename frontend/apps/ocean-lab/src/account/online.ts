@@ -2,7 +2,7 @@ import { createApp, watch } from 'vue';
 import { createGameApi } from '@aos/game-api';
 import type { OnlineWorld, StartWorld } from '../gameBoot';
 import AccountGate from './AccountGate.vue';
-import { forgetCaptains, type CacheStorage } from './captainCache';
+import { forgetCaptains, type CacheStorage } from './forgetCaptains';
 import { DOOR_PARAM, createSession, type DoorView, type Session } from './session';
 
 /** A slow background check while signed in; returning to the tab checks sooner (throttled). */
@@ -53,7 +53,7 @@ export function startOnline(start: StartWorld, page: Window = window): Session {
     api,
     // Sign-out or another account: nothing of the previous captain stays in this browser.
     restart: () => {
-      forgetCaptains(storage, null);
+      forgetCaptains(storage);
       page.location.reload();
     },
     now: () => page.performance.now(),
@@ -75,8 +75,8 @@ export function startOnline(start: StartWorld, page: Window = window): Session {
     (phase) => {
       const user = session.state.user;
       if (phase === 'signed-in' && user) {
-        // The Mediterranean game caches no captain: clear any the island lab's online client left behind.
-        forgetCaptains(storage, null);
+        // The Mediterranean game caches no captain: clear any the island lab's retired online client left behind.
+        forgetCaptains(storage);
         start(world({ kind: 'captain', userId: user.id, displayName: user.displayName }));
       }
       // A guest voyage: solo rules in this page only, nothing stored or sent.

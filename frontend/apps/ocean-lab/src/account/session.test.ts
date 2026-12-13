@@ -49,10 +49,6 @@ function fakeApi(overrides: Partial<GameApi> = {}) {
     createCaptain: vi.fn<GameApi['createCaptain']>(async () => down),
     setLook: vi.fn<GameApi['setLook']>(async () => down),
     setGuide: vi.fn<GameApi['setGuide']>(async () => down),
-    berth: vi.fn<GameApi['berth']>(async () => down),
-    trade: vi.fn<GameApi['trade']>(async () => down),
-    transfer: vi.fn<GameApi['transfer']>(async () => down),
-    yardOrder: vi.fn<GameApi['yardOrder']>(async () => down),
     onSessionExpired(listener: () => void) {
       expired.add(listener);
       return () => expired.delete(listener);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch, watchPostEffect } from 'vue';
+import { computed, onBeforeUnmount, ref, watch, watchPostEffect } from 'vue';
 import { soundCredits, type AudioBus } from '@aos/audio';
 import { clamp, msToKnots, vectorToHeading, type QualityPreset, type SeaStateId, type Vec2 } from '@aos/contracts';
 import {
@@ -33,14 +33,10 @@ import { defeatRecap } from './defeatRecap';
 import { remainingRouteDistance, routeDistance } from './route';
 import { buildProfile } from './profile';
 import type { LabState } from './state';
-import type { OnlineAccount } from './gameBoot';
-import { loadCaptainMenu } from './mode';
 import { CONFIRMING, useCommand } from './command';
 
-const props = defineProps<{ state: LabState; lab: () => LabHandle | null; account?: OnlineAccount | null }>();
+const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
 const s = props.state;
-// Online build only: the demo bundle never loads account code.
-const CaptainMenu = loadCaptainMenu && defineAsyncComponent(loadCaptainMenu);
 const logoUrl = `${import.meta.env.BASE_URL}assets/brand/maestrale.webp`;
 
 const { compact, menuOpen, brief, toggle, dismiss, bottomHud, instrumentsOpen, raidsOpen, showPiracy } =
@@ -720,7 +716,6 @@ const resetStats = (): void => {
           <strong v-if="pursuitNotice" class="warning">{{ pursuitNotice }}</strong>
           <button type="button" autofocus @click="s.ui.helpOpen = false">Close <kbd>Esc</kbd></button>
         </header>
-        <CaptainMenu v-if="CaptainMenu && account" :account="account" />
         <dl class="bindings">
           <template v-if="compact">
             <dt>Menu</dt>
