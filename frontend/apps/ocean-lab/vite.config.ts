@@ -38,8 +38,9 @@ const apiProxy: Record<string, ProxyOptions> | undefined = apiTarget
 
 // Build modes (docs/ocean-lab.md#online-mode). `npm run build` is the online game the host serves
 // beside its Symfony backend; `npm run build:demo` is the browser-only demo for GitHub Pages and CI.
-// A build must name one of them, so the host can never ship the demo by accident.
-const BUILD_MODES = ['online', 'demo'];
+// A build must name one of them, so the host can never ship the demo by accident. `fixtures` is the
+// test-only bundle of the old island lab for the Playwright regression suites.
+const BUILD_MODES = ['online', 'demo', 'fixtures'];
 
 // Dev server in online mode (`npm run dev:online`): same-origin backend pages and API through Vite.
 // changeOrigin stays false so Symfony sees the dev origin as Host and ApiRequestGuard's same-origin
@@ -68,7 +69,16 @@ export default defineConfig(({ command, isPreview, mode }) => {
         ? `node_modules/.vite/${hash('sha256', import.meta.dirname).slice(0, 12)}`
         : undefined,
     base: './',
-    plugins: [vue()],
+    plugins: [
+      vue(),
+      mode === 'fixtures' && {
+        name: 'laboratory-fixture',
+        transformIndexHtml: {
+          order: 'pre',
+          handler: (html: string) => html.replace('/src/main.ts', '/src/laboratory.ts'),
+        },
+      },
+    ],
     resolve: { alias: { '@shared': fileURLToPath(new URL('../../../shared', import.meta.url)) } },
     // Which checkout the server was started from, for the verification doctor (set by
     // .claude/skills/ocean-lab-verify/scripts through Docker Compose; empty otherwise).

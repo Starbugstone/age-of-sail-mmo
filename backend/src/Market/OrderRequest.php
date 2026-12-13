@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Market;
+
+use App\Economy\CommandInput;
+
+/** Preserve JSON types through deserialization. A fractional quantity must never round to an integer. */
+final class OrderRequest
+{
+    public function __construct(
+        public mixed $commandId = null,
+        public mixed $commodity = null,
+        public mixed $side = null,
+        public mixed $units = null,
+        public mixed $total = null,
+        public mixed $epoch = null,
+    ) {
+    }
+
+    /** @return array{commodity:string,side:string,units:int,total:int,epoch:int}|null */
+    public function order(): ?array
+    {
+        $commodity = CommandInput::catalogId($this->commodity);
+        $units = CommandInput::quantity($this->units);
+        $total = CommandInput::amountMinor($this->total);
+        $side = $this->side;
+        $epoch = $this->epoch;
+        if (null === $commodity || null === $units || $units > 10 || null === $total
+            || !in_array($side, ['buy', 'sell'], true) || !is_int($epoch) || $epoch <= 0) {
+            return null;
+        }
+
+        return compact('commodity', 'side', 'units', 'total', 'epoch');
+    }
+}

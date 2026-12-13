@@ -1,3 +1,4 @@
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
@@ -15,17 +16,19 @@ import { randomFor, townPlan, canWalk } from './town';
 import type { Town } from './chart';
 import { loadLabShip } from '../modelAssets';
 
-function district(town: Town) {
+function district(town: Town, sailing: boolean) {
   const plan = townPlan(town);
   const random = randomFor(town.id);
   const m = new Masonry();
   const { house, canopy, windowAt } = houseKit(m, random, false, plan.terrace);
-  m.box(0xc9ad87, 0, -2, 64, 200, 3.98, 128);
+  const small = town.rank === 4;
+  const wall = small ? 21 : 49;
+  m.box(0xc9ad87, 0, -2, small ? 34 : 64, (2 * wall + 2) * 2, 3.98, small ? 68 : 128);
   for (let i = 0; i < plan.plaza + 3; i++) {
     for (let j = -18; j < 18; j++)
       m.box(0xdbc29a, j * 2 + (i % 2), -0.044, i + 0.5, 1.98, 0.088, 0.98, 0.89 + random() * 0.15);
   }
-  for (let i = -49; i <= 49; i++) {
+  for (let i = -wall; i <= wall; i++) {
     m.box(0xc8ae8a, i * 2, -0.92, -0.27, 1.98, 1.84, 0.62, 0.86 + random() * 0.2);
     m.box(0xede0c1, i * 2, 0.03, -0.31, 1.98, 0.13, 0.81);
     if (i % 3 === 0)
@@ -57,8 +60,8 @@ function district(town: Town) {
     }
   }
   for (const sign of [-1, 1]) {
-    for (let i = 0; i < 22; i++) {
-      const x = sign * (36 + random() * 36),
+    for (let i = 0; i < (small ? 3 : 22); i++) {
+      const x = sign * (small ? 33 + random() * 5 : 36 + random() * 36),
         z = 5 + i * 3.6;
       house(x, 0, z, 6, 6, 6 + random() * 9, 0xecc696, false);
     }
@@ -82,27 +85,75 @@ function district(town: Town) {
       );
     }
   }
-  for (let i = 0; i < 32; i++) {
-    const x = (i - 16) * 12,
-      h = (plan.landmark?.mesh === 'campanile' ? 0.18 : 1) * (14 + random() * 26);
-    m.turn(
-      0x77815a,
-      x,
-      151 + random() * 40,
-      [
-        [-3, 80],
-        [h * 0.75, 36],
-        [h, 6],
-        [h, 0],
-      ],
-      14,
-      0.7 + random() * 0.42,
-    );
-  }
+  if (!sailing)
+    for (let i = 0; i < 32; i++) {
+      const x = (i - 16) * 12,
+        h = (plan.landmark?.mesh === 'campanile' ? 0.18 : 1) * (14 + random() * 26);
+      m.turn(
+        0x77815a,
+        x,
+        151 + random() * 40,
+        [
+          [-3, 80],
+          [h * 0.75, 36],
+          [h, 6],
+          [h, 0],
+        ],
+        14,
+        0.7 + random() * 0.42,
+      );
+    }
   if (!plan.landmark) {
-    for (let i = -4; i <= 4; i++) house(i * 7, 0, plan.plaza + 3, 6.9, 6, 6 + random() * 6, 0xe3b98a, true);
+    const n = small ? 1 : 4;
+    for (let i = -n; i <= n; i++) house(i * 7, 0, plan.plaza + 3, 6.9, 6, 6 + random() * 6, 0xe3b98a, true);
   }
   return { plan, data: m.data('render') };
+}
+
+export function createWaterfront(scene: Scene, town: Town, loaded: (ok: boolean) => void, shadows?: ShadowGenerator) {
+  const waterfront = new TransformNode(town.id, scene);
+  const { plan, data } = district(town, !shadows);
+  const paint = new StandardMaterial('Waterfront', scene);
+  paint.diffuseTexture = limewash(scene);
+  paint.specularColor = Color3.Black();
+  paint.backFaceCulling = false;
+  paint.twoSidedLighting = true;
+  const blocks = masonryMesh(scene, 'Waterfront', data);
+  blocks.unfreezeWorldMatrix();
+  blocks.parent = waterfront;
+  blocks.material = paint;
+  blocks.receiveShadows = true;
+  shadows?.addShadowCaster(blocks);
+  if (plan.landmark) {
+    const name = plan.landmark.mesh;
+    void LoadAssetContainerAsync(import.meta.env.BASE_URL + 'assets/world/landmarks/' + name + '.glb', scene)
+      .then((kit) => {
+        if (scene.isDisposed || waterfront.isDisposed()) {
+          kit.dispose();
+          return;
+        }
+        const monument = kit.meshes.find((m) => m.name === name);
+        if (!monument) throw new Error('Missing landmark ' + name);
+        const mat = new StandardMaterial(name, scene);
+        mat.specularColor = Color3.Black();
+        mat.diffuseTexture = paint.diffuseTexture;
+        mat.backFaceCulling = false;
+        mat.twoSidedLighting = true;
+        kit.addAllToScene();
+        monument.material = mat;
+        monument.hasVertexAlpha = false;
+        monument.receiveShadows = true;
+        const root = kit.meshes[0]!;
+        root.parent = waterfront;
+        root.position.z = plan.plaza + 16;
+        shadows?.addShadowCaster(monument, false);
+        loaded(true);
+      })
+      .catch(() => {
+        if (!scene.isDisposed && !waterfront.isDisposed()) loaded(false);
+      });
+  } else loaded(true);
+  return { plan, waterfront };
 }
 
 export function preview(
@@ -111,7 +162,6 @@ export function preview(
   initial: EnvironmentState,
   loaded: (ok: boolean) => void,
 ) {
-  const { plan, data } = district(town);
   const engine = new Engine(canvas, true, { stencil: true }, false);
   const scene = new Scene(engine);
   const camera = new FreeCamera('Visitor', Vector3.Zero(), scene);
@@ -130,44 +180,8 @@ export function preview(
   shadows.normalBias = 0.036;
   shadows.bias = 0.0006;
   shadows.setDarkness(0.2);
-  const paint = new StandardMaterial('Waterfront', scene);
-  paint.diffuseTexture = limewash(scene);
-  paint.specularColor = Color3.Black();
-  paint.backFaceCulling = false;
-  paint.twoSidedLighting = true;
-  const blocks = masonryMesh(scene, 'Waterfront', data);
-  blocks.material = paint;
-  blocks.receiveShadows = true;
-  shadows.addShadowCaster(blocks);
+  const { plan } = createWaterfront(scene, town, loaded, shadows);
   const water = harbourWater(scene, 1);
-  if (plan.landmark) {
-    const name = plan.landmark.mesh;
-    void LoadAssetContainerAsync(import.meta.env.BASE_URL + 'assets/world/landmarks/' + name + '.glb', scene)
-      .then((kit) => {
-        if (scene.isDisposed) {
-          kit.dispose();
-          return;
-        }
-        const monument = kit.meshes.find((m) => m.name === name);
-        if (!monument) throw new Error('Missing landmark ' + name);
-        const mat = new StandardMaterial(name, scene);
-        mat.specularColor = Color3.Black();
-        mat.diffuseTexture = paint.diffuseTexture;
-        mat.backFaceCulling = false;
-        mat.twoSidedLighting = true;
-        kit.addAllToScene();
-        monument.material = mat;
-        monument.hasVertexAlpha = false;
-        monument.receiveShadows = true;
-        const root = kit.meshes[0]!;
-        root.position.z = plan.plaza + 16;
-        shadows.addShadowCaster(monument, false);
-        loaded(true);
-      })
-      .catch(() => {
-        if (!scene.isDisposed) loaded(false);
-      });
-  } else loaded(true);
   let ship: Awaited<ReturnType<typeof loadLabShip>> | undefined;
   void loadLabShip(scene, { id: 'lateen-coaster', quality: 'low', captainAshore: true })
     .then((model) => {

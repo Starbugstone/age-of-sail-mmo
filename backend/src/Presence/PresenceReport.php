@@ -17,9 +17,9 @@ final class PresenceReport
         #[Assert\Length(max: 64)]
         #[Assert\Regex('/^(sea|port):[a-z0-9-]{1,58}$/')]
         public string $sceneId = '',
-        #[Assert\Range(min: -100000, max: 100000)]
+        #[Assert\Range(min: -2000000, max: 2000000)]
         public float $x = 0.0,
-        #[Assert\Range(min: -100000, max: 100000)]
+        #[Assert\Range(min: -2000000, max: 2000000)]
         public float $z = 0.0,
         #[Assert\Range(min: -360, max: 720)]
         public float $headingDeg = 0.0,

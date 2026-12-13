@@ -13,6 +13,8 @@ final class Wind
         public readonly float $kn,
         public readonly string $sea,
         public readonly int $nextChangeMs,
+        public readonly ?string $source = null,
+        public readonly bool $stale = false,
     ) {
     }
 
@@ -26,9 +28,11 @@ final class Wind
         return deg2rad($this->fromDeg);
     }
 
-    /** @return array{rev: int, fromDeg: float, kn: float, sea: string} */
+    /** @return array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool} */
     public function toArray(): array
     {
-        return ['rev' => $this->rev, 'fromDeg' => $this->fromDeg, 'kn' => $this->kn, 'sea' => $this->sea];
+        $fields = ['rev' => $this->rev, 'fromDeg' => $this->fromDeg, 'kn' => $this->kn, 'sea' => $this->sea];
+
+        return null === $this->source ? $fields : $fields + ['source' => $this->source, 'stale' => $this->stale];
     }
 }

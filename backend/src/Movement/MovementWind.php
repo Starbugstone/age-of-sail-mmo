@@ -43,6 +43,8 @@ final class MovementWind
             round($snapshot->speedMs / Sailing::MS_PER_KNOT, 2),
             $snapshot->seaState->value,
             $snapshot->nextRefreshDueMs,
+            $snapshot->source,
+            $snapshot->stale,
         );
     }
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Movement;
 
 use App\Movement\MovementData;
-use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /** The real shared/data files, read without the kernel. */
 final class MovementFixtures
@@ -20,6 +19,6 @@ final class MovementFixtures
 
     public static function data(): MovementData
     {
-        return new MovementData(self::sharedDataDir(), new ArrayAdapter());
+        return new MovementData(self::sharedDataDir());
     }
 }

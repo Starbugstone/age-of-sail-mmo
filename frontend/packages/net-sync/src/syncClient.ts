@@ -151,7 +151,7 @@ export class SyncClient {
   private resumeEpoch: number | null = null;
   private currentEpoch: number | null = null;
   private plan: MovementPlan | null = null;
-  private windRev: number | null = null;
+  private localWind: PlanWind | null = null;
   private leaseUntil: number | null = null;
 
   private nextSeq = 1;
@@ -596,8 +596,19 @@ export class SyncClient {
   }
 
   private acceptWind(wind: PlanWind): void {
-    if (this.windRev === wind.rev) return;
-    this.windRev = wind.rev;
+    // Wind varies with position and publication blending even within a forecast revision.
+    const last = this.localWind;
+    if (
+      last &&
+      last.rev === wind.rev &&
+      last.fromDeg === wind.fromDeg &&
+      last.kn === wind.kn &&
+      last.sea === wind.sea &&
+      last.source === wind.source &&
+      last.stale === wind.stale
+    )
+      return;
+    this.localWind = wind;
     this.windListeners.emit(wind);
   }
 

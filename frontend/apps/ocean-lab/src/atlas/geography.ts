@@ -1,0 +1,204 @@
+import type { Vec2, WorldQuery } from '@aos/contracts';
+import movement from '@shared/data/sailing/movement.json';
+import manifest from '@shared/data/world/mediterranean/manifest.json';
+import atlas from '@shared/data/world/mediterranean/atlas.json';
+
+export const { bounds, spawn } = manifest;
+export function inChart(x: number, z: number) {
+  const m = movement.edgeMarginM;
+  return x >= bounds.minX + m && x <= bounds.maxX - m && z >= bounds.minZ + m && z <= bounds.maxZ - m;
+}
+export const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
+export const ports = atlas.towns.map((town) => {
+  const { landing: a, approach: b } = town;
+  return { town, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, headingRad: Math.atan2(a.x - b.x, a.z - b.z) };
+});
+export function nearestPort(p: Vec2) {
+  let nearest = ports[0]!;
+  let best = Infinity;
+  for (const port of ports) {
+    const d2 = (p.x - port.x) ** 2 + (p.z - port.z) ** 2;
+    if (d2 < best) {
+      best = d2;
+      nearest = port;
+    }
+  }
+  return nearest;
+}
+
+const cell = 512;
+type Chunk = { start: number; end: number; minX: number; maxX: number; minZ: number; maxZ: number };
+type Edge = { x: number; z: number; dx: number; dz: number; inv: number };
+let active: Coast | undefined;
+export async function loadCoast() {
+  if (active) return active;
+  const response = await fetch(new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url));
+  if (!response.ok || !response.body) throw new Error('Missing Mediterranean coastline');
+  const bytes = await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  active = new Coast(new Int32Array(bytes));
+  return active;
+}
+
+export function harbourRings(center: Vec2, radius: number) {
+  return active?.localRings(center, radius);
+}
+
+/** Delta-coded, disjoint land rings. Store edge offsets, not a JS object per point.
+ * Only nearby cells get expanded into distance probes. */
+export class Coast implements WorldQuery {
+  readonly bounds = bounds;
+  private bands = new Map<number, number[]>();
+  private rings: Chunk[][] = [];
+  private cells = new Map<number, Edge[]>();
+  private row = NaN;
+  private crossings: number[] = [];
+  constructor(private readonly points: Int32Array) {
+    for (let i = 0; i < points.length;) {
+      const size = points[i++]!;
+      const end = i + 2 * size;
+      if (size < 4 || end > points.length) throw new Error('Invalid shoreline ring');
+      let x = 0,
+        z = 0;
+      const chunks: Chunk[] = [];
+      const first = i;
+      while (i < end) {
+        const chunk = {
+          start: i,
+          end: Math.min(end, i + 256),
+          minX: Infinity,
+          maxX: -Infinity,
+          minZ: Infinity,
+          maxZ: -Infinity,
+        };
+        for (; i < chunk.end; i += 2) {
+          const prevZ = z;
+          x += points[i]!;
+          z += points[i + 1]!;
+          points[i] = x;
+          points[i + 1] = z;
+          chunk.minX = Math.min(chunk.minX, x);
+          chunk.maxX = Math.max(chunk.maxX, x);
+          chunk.minZ = Math.min(chunk.minZ, z);
+          chunk.maxZ = Math.max(chunk.maxZ, z);
+          if (i === first) continue;
+          for (let j = Math.floor(Math.min(prevZ, z) / cell); j <= Math.floor(Math.max(prevZ, z) / cell); j++) {
+            let band = this.bands.get(j);
+            if (!band) {
+              band = [];
+              this.bands.set(j, band);
+            }
+            band.push(i - 2);
+          }
+        }
+        chunks.push(chunk);
+      }
+      if (points[first] !== x || points[first + 1] !== z) throw new Error('Unclosed shoreline');
+      this.rings.push(chunks);
+    }
+  }
+
+  *localRings(center: Vec2, radius: number) {
+    const at = (i: number) => ({ x: this.points[i]!, z: this.points[i + 1]! });
+    for (const chunks of this.rings) {
+      const ring: Vec2[] = [];
+      for (const c of chunks) {
+        // A chord through a chunk completely beyond one edge stays outside.
+        if (
+          c.maxX < center.x - radius ||
+          c.minX > center.x + radius ||
+          c.maxZ < center.z - radius ||
+          c.minZ > center.z + radius
+        ) {
+          if (chunks.length > 1) ring.push(at(c.start), at(c.end - 2));
+        } else for (let i = c.start; i < c.end; i += 2) ring.push(at(i));
+      }
+      if (ring.length) yield ring;
+    }
+  }
+
+  onLand(x: number, z: number) {
+    if (this.row !== z) {
+      this.row = z;
+      const p = this.points;
+      const xs = this.crossings;
+      xs.length = 0;
+      for (const i of this.bands.get(Math.floor(z / cell)) ?? []) {
+        const a = p[i + 1]!,
+          b = p[i + 3]!;
+        if (a > z !== b > z) xs.push(p[i]! + ((z - a) * (p[i + 2]! - p[i]!)) / (b - a));
+      }
+      xs.sort((a, b) => a - b);
+    }
+    let low = 0,
+      high = this.crossings.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (this.crossings[mid]! > x) high = mid;
+      else low = mid + 1;
+    }
+    return low % 2 === 1;
+  }
+  signedDistance(x: number, z: number) {
+    const i = Math.floor(x / cell),
+      j = Math.floor(z / cell),
+      key = j * 8192 + i;
+    let edges = this.cells.get(key);
+    if (!edges) {
+      const nearby = new Set<number>();
+      const p = this.points;
+      for (let k = j - 1; k <= j + 1; k++)
+        for (const n of this.bands.get(k) ?? []) {
+          if (Math.max(p[n]!, p[n + 2]!) >= (i - 1) * cell && Math.min(p[n]!, p[n + 2]!) <= (i + 2) * cell)
+            nearby.add(n);
+        }
+      edges = Array.from(nearby, (n) => {
+        const x = p[n]!,
+          z = p[n + 1]!,
+          dx = p[n + 2]! - x,
+          dz = p[n + 3]! - z;
+        return { x, z, dx, dz, inv: 1 / (dx * dx + dz * dz || 1) };
+      });
+      if (this.cells.size >= 512) this.cells.clear();
+      this.cells.set(key, edges);
+    }
+    let d2 = cell * cell;
+    for (const e of edges) {
+      const u = x - e.x,
+        v = z - e.z,
+        t = Math.min(1, Math.max(0, (u * e.dx + v * e.dz) * e.inv));
+      d2 = Math.min(d2, (u - t * e.dx) ** 2 + (v - t * e.dz) ** 2);
+    }
+    return (this.onLand(x, z) ? 1 : -1) * Math.sqrt(d2);
+  }
+  elevationAt(x: number, z: number) {
+    if (!inChart(x, z)) return 1;
+    const d = this.signedDistance(x, z);
+    return d < 0 ? Math.max(-80, d * 0.25) : d * 0.15;
+  }
+}
+
+// Clip in world space before stroking. At harbour zoom the full basin would
+// otherwise extend hundreds of thousands of pixels outside the canvas.
+export function clipRing(ring: Vec2[], center: Vec2, radius: number) {
+  for (const axis of ['x', 'z'] as const) {
+    for (const sign of [-1, 1]) {
+      if (!ring.length) return ring;
+      const out: Vec2[] = [];
+      const limit = center[axis] + sign * radius;
+      let a = ring[ring.length - 1]!;
+      let inside = sign * (a[axis] - limit) <= 0;
+      for (const b of ring) {
+        const next = sign * (b[axis] - limit) <= 0;
+        if (inside !== next) {
+          const t = (limit - a[axis]) / (b[axis] - a[axis]);
+          out.push({ x: a.x + t * (b.x - a.x), z: a.z + t * (b.z - a.z) });
+        }
+        if (next) out.push(b);
+        a = b;
+        inside = next;
+      }
+      ring = out;
+    }
+  }
+  return ring;
+}

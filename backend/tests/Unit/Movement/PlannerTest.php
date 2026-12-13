@@ -40,7 +40,7 @@ final class PlannerTest extends TestCase
     public function testTurnLandsOnTheTargetHeadingAtTheCruisingRate(): void
     {
         foreach ([[0.07516, 2.0, 90.0], [0.07516, 0.0, 60.0], [0.07516, 3.0, 200.0], [6.1, 4.0, 10.0], [3.0, 6.0, 2.0]] as [$h, $v, $target]) {
-            $path = $this->plan(new Pose(0, -1470, $h, $v), new Intent(1, $target, 'full', false));
+            $path = $this->plan(new Pose(377202, 66792, $h, $v), new Intent(1, $target, 'full', false));
             $turn = array_values(array_filter($path->legs, static fn (Leg $l): bool => 0.0 !== $l->w));
             self::assertNotEmpty($turn);
             $turnMs = array_sum(array_map(static fn (Leg $l): int => $l->ms, $turn));
@@ -64,7 +64,7 @@ final class PlannerTest extends TestCase
 
     public function testPlansAreContinuousAndEndAtT0PlusTheirLegs(): void
     {
-        $first = $this->plan(new Pose(0, -1470, 0.07516, 0), new Intent(1, 120, 'full', false));
+        $first = $this->plan(new Pose(377202, 66792, 0.07516, 0), new Intent(1, 120, 'full', false));
         $at = self::T0 + 7321;
         $second = $this->planner->plan($at, $first->evaluate($at), new Intent(2, 300, 'reefed', true), $this->brig, 0, $this->wind, $at + 35000);
         self::assertEquals($first->evaluate($at)->rounded()->toArray(), $second->start->toArray());
@@ -88,13 +88,13 @@ final class PlannerTest extends TestCase
 
     public function testNeverCrossesTheLeaseButRunsThroughWeatherSteps(): void
     {
-        $leased = $this->planner->plan(self::T0, new Pose(0, -1470, 0.07516, 3), new Intent(1, 90, 'full', false), $this->brig, 0, $this->wind, self::T0 + 1500);
+        $leased = $this->planner->plan(self::T0, new Pose(377202, 66792, 0.07516, 3), new Intent(1, 90, 'full', false), $this->brig, 0, $this->wind, self::T0 + 1500);
         self::assertSame(self::T0 + 1500, $leased->endMs);
         self::assertSame(PlannedPath::LEASE, $leased->end);
 
         // A plan keeps its start wind past the next step; the next plan reads the new wind.
         $t0 = $this->wind->nextChangeMs - 4000;
-        $through = $this->planner->plan($t0, new Pose(0, -1470, 0.07516, 3), new Intent(1, 0, 'full', false), $this->brig, 0, $this->data->windClock()->at($t0), $t0 + 50000);
+        $through = $this->planner->plan($t0, new Pose(377202, 66792, 0.07516, 3), new Intent(1, 0, 'full', false), $this->brig, 0, $this->data->windClock()->at($t0), $t0 + 50000);
         self::assertSame($t0 + $this->tuning->segmentMaxMs, $through->endMs);
         self::assertSame(PlannedPath::OPEN, $through->end);
         self::assertGreaterThan(0.0, $through->evaluate($through->endMs - 1)->v, 'Still under way at the plan end.');
@@ -102,46 +102,60 @@ final class PlannerTest extends TestCase
 
     public function testHeadingIntoTheWindLosesSpeed(): void
     {
-        $start = new Pose(0, -1470, deg2rad(244), 4.0);
+        $start = new Pose(377202, 66792, deg2rad(244), 4.0);
         $intoWind = $this->plan($start, new Intent(1, 244, 'full', false));
-        $beamReach = $this->plan(new Pose(0, -1470, deg2rad(154), 4.0), new Intent(1, 154, 'full', false));
+        $beamReach = $this->plan(new Pose(377202, 66792, deg2rad(154), 4.0), new Intent(1, 154, 'full', false));
         self::assertSame(0.0, $intoWind->legs[0]->vt);
         $end = self::T0 + 20000;
         self::assertLessThan(1.0, $intoWind->evaluate($end)->v);
         self::assertGreaterThan(4.0, $beamReach->evaluate($end)->v);
 
         // A tack from 200° to 290° turns through the no-go sector, so some chunks have no drive.
-        $tack = $this->plan(new Pose(0, -1470, deg2rad(200), 4.0), new Intent(1, 290, 'full', false));
+        $tack = $this->plan(new Pose(377202, 66792, deg2rad(200), 4.0), new Intent(1, 290, 'full', false));
         self::assertContains(0.0, array_map(static fn (Leg $l): float => $l->vt, $tack->legs));
     }
 
     public function testStopsOffshoreWhenAimedAtLand(): void
     {
-        $path = $this->plan(new Pose(-1500, 0, 0, 5), new Intent(1, 0, 'full', false));
+        $path = $this->plan(new Pose(-1531602, -130436, 0, 5), new Intent(1, 0, 'full', false));
         self::assertSame(CoastGuard::COAST, $path->end);
         self::assertLessThan(self::T0 + 30000, $path->endMs);
         $final = $path->evaluate($path->endMs);
         self::assertFalse($final->moving);
         self::assertSame(0.0, $final->v);
         self::assertFalse($this->data->coastGuard()->onLand($final->x, $final->z));
-        // The shore on x = -1500 lies between z = 470 and 480. A sample spans at most
-        // coastSampleMaxM (20 m) at top speed, so the ship stops within that of the shore.
-        self::assertGreaterThan(450, $final->z);
-        self::assertLessThan(480, $final->z);
+        $room = $this->data->coastGuard()->clearance($final->x, $final->z, 100);
+        self::assertGreaterThanOrEqual($this->brig->shoreClearanceM, $room);
+        self::assertLessThan($this->brig->shoreClearanceM + $this->tuning->coastSampleMaxM, $room);
+    }
+
+    public function testAnOldGroundedShipCanTurnAndRowAwayWithoutMovingCloser(): void
+    {
+        $trapped = new Pose(-1531602, -130088, 0, 0);
+        $blocked = $this->plan($trapped, new Intent(1, 0, 'furled', true));
+        self::assertSame(CoastGuard::COAST, $blocked->end);
+        $away = new Intent(2, 180, 'furled', false);
+        $turn = $this->plan($trapped, $away);
+        $finish = $this->plan($turn->evaluate($turn->endMs), $away);
+        $turned = $finish->evaluate($finish->endMs);
+        self::assertEqualsWithDelta(M_PI, $turned->h, 0.0001);
+        $depart = $this->plan($turned, new Intent(3, 180, 'furled', true));
+        self::assertSame(PlannedPath::OPEN, $depart->end);
+        self::assertLessThan($trapped->z - 30, $depart->evaluate($depart->endMs)->z);
     }
 
     public function testStopsInsideTheChartEdgeMargin(): void
     {
-        $path = $this->plan(new Pose(3600, -2000, deg2rad(90), 5), new Intent(1, 90, 'full', false));
+        $path = $this->plan(new Pose(-1929470, -200000, deg2rad(270), 5), new Intent(1, 270, 'full', false));
         self::assertSame(CoastGuard::EDGE, $path->end);
         $final = $path->evaluate($path->endMs);
-        self::assertLessThanOrEqual(4000 - $this->tuning->edgeMarginM, $final->x);
-        self::assertGreaterThan(4000 - $this->tuning->edgeMarginM - 25, $final->x);
+        self::assertLessThanOrEqual(1929870 - $this->tuning->edgeMarginM, -$final->x);
+        self::assertGreaterThan(1929870 - $this->tuning->edgeMarginM - 25, -$final->x);
     }
 
     public function testHoldWithFurledSailsDecelerates(): void
     {
-        $start = new Pose(0, -1470, 1.0, 5.0);
+        $start = new Pose(377202, 66792, 1.0, 5.0);
         $path = $this->plan($start, Intent::hold(1.0));
         self::assertCount(1, $path->legs);
         $leg = $path->legs[0];
@@ -158,7 +172,7 @@ final class PlannerTest extends TestCase
 
     public function testRowingGivesWayWithoutWind(): void
     {
-        $path = $this->plan(new Pose(0, -1470, deg2rad(244), 0), new Intent(1, 244, 'furled', true));
+        $path = $this->plan(new Pose(377202, 66792, deg2rad(244), 0), new Intent(1, 244, 'furled', true));
         self::assertEqualsWithDelta(1.2, $path->legs[0]->vt, 1e-6);
     }
 

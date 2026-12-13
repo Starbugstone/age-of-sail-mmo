@@ -14,7 +14,7 @@ final class PresenceTest extends WebCase
 
     public function testRequiresSignIn(): void
     {
-        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:lab-region', 'x' => 0, 'z' => 0, 'headingDeg' => 0]);
+        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:mediterranean', 'x' => 0, 'z' => 0, 'headingDeg' => 0]);
         self::assertResponseStatusCodeSame(401);
     }
 
@@ -57,7 +57,7 @@ final class PresenceTest extends WebCase
 
         // A scene change is not a jump.
         $clock->sleep(3);
-        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'port:velastra', 'x' => 5, 'z' => 12, 'headingDeg' => 90]);
+        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'port:gn-3164603', 'x' => 5, 'z' => 12, 'headingDeg' => 90]);
         self::assertSame('stored', $this->json()['outcome']);
     }
 
@@ -80,11 +80,11 @@ final class PresenceTest extends WebCase
         self::assertSame('scene_unknown', $this->errorCode());
         $this->postJson('/api/v1/presence/sync', ['sceneId' => 'port:atlantis', 'x' => 0, 'z' => 0, 'headingDeg' => 0]);
         self::assertSame('scene_unknown', $this->errorCode());
-        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:lab-region', 'x' => 4001, 'z' => 0, 'headingDeg' => 0]);
+        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:mediterranean', 'x' => 1929871, 'z' => 0, 'headingDeg' => 0]);
         self::assertSame('position_out_of_bounds', $this->errorCode());
         $this->postJson('/api/v1/presence/sync', ['sceneId' => 'SEA; DROP', 'x' => 0, 'z' => 0, 'headingDeg' => 0]);
         self::assertSame('invalid_input', $this->errorCode());
-        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:lab-region', 'x' => 'east', 'z' => 0, 'headingDeg' => 0]);
+        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:mediterranean', 'x' => 'east', 'z' => 0, 'headingDeg' => 0]);
         self::assertResponseStatusCodeSame(422);
     }
 
@@ -99,7 +99,7 @@ final class PresenceTest extends WebCase
 
     private function report(float $x, float $z, float $heading = 45): void
     {
-        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:lab-region', 'x' => $x, 'z' => $z, 'headingDeg' => $heading, 'speedKn' => 6.5]);
+        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:mediterranean', 'x' => $x, 'z' => $z, 'headingDeg' => $heading, 'speedKn' => 6.5]);
     }
 
     /** @return list<array<string, mixed>> */

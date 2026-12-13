@@ -1,0 +1,91 @@
+import rules from '@shared/data/economy/coastal-markets.json';
+import { commodities } from '@shared/data/economy/commodities.json';
+import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
+import type { Town } from './chart';
+export { commodities, cargoCapacityKg };
+export type Side = 'buy' | 'sell';
+export type Order = { commandId: string; commodity: string; side: Side; units: number; total: number; epoch: number };
+type Quantities = Record<string, number>;
+export type Board = { hold: Quantities; purse: number; stock: Quantities };
+type Saved = Pick<Board, 'hold' | 'purse'> & { markets: Record<string, { units: number; tick: number }> };
+const prices: Record<string, number> = rules.baseMinor;
+const ids = Object.keys(prices);
+const named: Record<string, string[]> = rules.specialties;
+export function profile(town: Pick<Town, 'id' | 'rank'>) {
+  const seed = Number(town.id.slice(3));
+  const i = seed % ids.length;
+  const j = (i + 1 + (Math.floor(seed / ids.length) % (ids.length - 1))) % ids.length;
+  const [supply, demand] = named[town.id] ?? [ids[i], ids[j]];
+  const tier = rules.tiers[town.rank - 1]!;
+  function line(id: string) {
+    const code = Math.floor(seed / 13) + ids.indexOf(id) * 37;
+    const bias = id === supply ? -22 : id === demand ? 25 : 0;
+    const target = Math.floor((tier.reserve * (100 - bias + (code % 15) - 7)) / 100);
+    const value = Math.floor((prices[id]! * (100 + bias + (code % 11) - 5)) / 100);
+    const flow = tier.flow;
+    return { target, value, flow, swing: tier.swing };
+  }
+  return { tier, supply, demand, line };
+}
+export type Line = ReturnType<ReturnType<typeof profile>['line']>;
+export function recover(line: Line, units: number, ticks: number) {
+  const diff = line.target - units;
+  return units + Math.sign(diff) * Math.min(Math.abs(diff), Math.max(0, ticks) * line.flow);
+}
+// Each unit crosses the same stock interval on the return trip, paying the spread both ways.
+export function quote(line: Line, stock: number, side: Side, units: number) {
+  const buying = side === 'buy';
+  if (!Number.isInteger(units) || units < 1 || units > 10 || (buying ? stock < units : stock + units > 2 * line.target))
+    return null;
+  let total = 0;
+  for (let i = 0; i < units; i++) {
+    const at = stock + (buying ? -i : i + 1);
+    const scaled =
+      line.value *
+      (100 * line.target + line.swing * (line.target - at)) *
+      (100 + (buying ? rules.spread : -rules.spread));
+    total += (buying ? Math.ceil : Math.floor)(scaled / (10000 * line.target));
+  }
+  return total;
+}
+export function mass(hold: Quantities) {
+  return commodities.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
+}
+const key = 'maestrale.solo.trade.v1';
+export function savedCargoKg() {
+  try {
+    const save = JSON.parse(localStorage.getItem(key) ?? 'null') as Saved | null;
+    return mass(save?.hold ?? {});
+  } catch {
+    return 0;
+  }
+}
+export function soloMarket(town: Town, order?: Order): Board {
+  const save = (JSON.parse(localStorage.getItem(key) ?? 'null') as Saved | null) ?? {
+    purse: rules.startingPurseMinor,
+    hold: {},
+    markets: {},
+  };
+  const market = profile(town);
+  const tick = Math.floor(Date.now() / 1000 / rules.tickSeconds);
+  const stock: Quantities = {};
+  for (const id of ids) {
+    const at = save.markets[town.id + '/' + id],
+      line = market.line(id);
+    stock[id] = at ? recover(line, at.units, tick - at.tick) : line.target;
+  }
+  if (order) {
+    const { commodity: id, side, total, units } = order;
+    const current = stock[id]!;
+    if (quote(market.line(id), current, side, units) !== total) throw Error('Prices changed. Refresh the market.');
+    const delta = side === 'buy' ? units : -units;
+    save.purse += side === 'buy' ? -total : total;
+    save.hold[id] = (save.hold[id] ?? 0) + delta;
+    if (save.purse < 0 || save.hold[id] < 0 || mass(save.hold) > cargoCapacityKg)
+      throw Error('Check your silver and cargo.');
+    stock[id] = current - delta;
+    save.markets[town.id + '/' + id] = { units: stock[id], tick };
+    localStorage.setItem(key, JSON.stringify(save));
+  }
+  return { hold: save.hold, purse: save.purse, stock };
+}

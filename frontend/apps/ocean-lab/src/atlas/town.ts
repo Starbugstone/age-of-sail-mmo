@@ -1,13 +1,11 @@
 import type { Vec2 } from '@aos/contracts';
 import type { Town } from './chart';
 export const landmarks: Record<string, { mesh: string; name: string }> = {
-  'gn-264371': { mesh: 'parthenon', name: 'Parthenon' },
   'gn-255274': { mesh: 'parthenon', name: 'Acropolis of Athens' },
   'gn-361058': { mesh: 'qaitbay', name: 'Citadel of Qaitbay' },
   'gn-3176219': { mesh: 'lanterna', name: 'Lanterna' },
   'gn-745044': { mesh: 'sophia', name: 'Hagia Sophia' },
   'gn-3164603': { mesh: 'campanile', name: 'St Mark’s Campanile' },
-  'gn-3170647': { mesh: 'pisa', name: 'Leaning Tower' },
   'gn-3192224': { mesh: 'arena', name: 'Pula Arena' },
   'gn-734077': { mesh: 'white-tower', name: 'White Tower' },
   'gn-3172394': { mesh: 'nuovo', name: 'Castel Nuovo' },
@@ -53,21 +51,22 @@ export function townPlan(town: Town) {
     : [0xd58c62, 0xeda856, 0xf6e3c3, 0xe5c994, 0xd4b68c];
   const square = 1 + Math.floor(random() * 2);
   const quay = 6 + random() * 5;
-  const rows = 3 + Math.floor(random() * 2);
+  const small = town.rank === 4;
+  const rows = (small ? 2 : 3) + Math.floor(random() * 2);
   let z = quay;
   for (let row = 0; row < rows; row++) {
     const depth = 4 + random() * 3;
     const lane = 2.6 + random() * 2;
     for (const side of [-1, 1]) {
       let start = lane + random() * 2 + (row === square ? 7 : 0);
-      while (start < 30) {
+      while (start < (small ? 20 : 30)) {
         const width = 5 + random() * 4;
         houses.push({
           x: side * (start + width / 2),
           z,
           width,
           depth,
-          height: 5 + random() * 3.5,
+          height: (small ? 3.5 : 5) + random() * 3.5,
           paint: palette[Math.floor(random() * palette.length)]!,
           awning: random() < 0.38,
         });

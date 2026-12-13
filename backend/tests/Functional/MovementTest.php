@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Movement\CoastGuard;
 use App\Movement\Intent;
 use App\Movement\Leg;
+use App\Movement\MovementData;
 use App\Movement\MovementStore;
 use App\Movement\Plan;
 use App\Movement\Pose;
@@ -32,7 +33,7 @@ final class MovementTest extends WebCase
 
     public function testRequiresSignIn(): void
     {
-        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:lab-region', 'hullId' => 'hero-merchant']);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         self::assertResponseStatusCodeSame(401);
         $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
         self::assertResponseStatusCodeSame(401);
@@ -50,14 +51,15 @@ final class MovementTest extends WebCase
         $plan = self::arr($join['plan']);
         self::assertSame(1, $plan['v']);
         self::assertSame($user->getId(), $plan['actorId']);
-        self::assertSame('sea:lab-region', $plan['sceneId']);
+        self::assertSame('sea:mediterranean', $plan['sceneId']);
         self::assertSame(1, $plan['epoch']);
         self::assertSame(self::T0, $plan['t0']);
-        self::assertEquals(['x' => 0, 'z' => -1470, 'h' => 0.07516, 'v' => 0], $plan['start']);
+        $spawn = self::getContainer()->get(MovementData::class)->spawn();
+        self::assertEquals($spawn->rounded()->toArray(), $plan['start']);
         self::assertSame(self::T0 + 30000, $plan['endMs']);
         self::assertSame('open', $plan['end']);
-        self::assertEquals(['rev' => intdiv(self::T0, 1080000) * 15, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $plan['wind']);
-        self::assertEquals(['seq' => 0, 'headingDeg' => 4.3064, 'sails' => 'furled', 'rowing' => false], $plan['intent']);
+        self::assertEquals(['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze', 'source' => 'fallback', 'stale' => true], $plan['wind']);
+        self::assertEquals(Intent::hold($spawn->h)->toArray(), $plan['intent']);
     }
 
     public function testAnotherCaptainEvaluatesTheSamePlan(): void
@@ -127,15 +129,15 @@ final class MovementTest extends WebCase
         self::assertResponseStatusCodeSame(409);
         self::assertSame('not_joined', $this->errorCode());
 
-        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:atlantic', 'hullId' => 'hero-merchant']);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:lab-region', 'hullId' => 'hero-merchant']);
         self::assertResponseStatusCodeSame(422);
         self::assertSame('scene_unknown', $this->errorCode());
-        $this->postJson('/api/v1/movement/join', ['sceneId' => 'port:velastra', 'hullId' => 'hero-merchant']);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'port:gn-3164603', 'hullId' => 'hero-merchant']);
         self::assertSame('scene_unknown', $this->errorCode());
-        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:lab-region', 'hullId' => 'galleon']);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'galleon']);
         self::assertResponseStatusCodeSame(422);
         self::assertSame('hull_unknown', $this->errorCode());
-        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:lab-region', 'hullId' => '../ships/hero-merchant']);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => '../ships/hero-merchant']);
         self::assertSame('validation_failed', $this->errorCode());
 
         $epoch = self::int($this->join($user, 'lateen-coaster')['epoch']);
@@ -213,7 +215,7 @@ final class MovementTest extends WebCase
         $sync = $this->sync($user, $epoch);
         self::assertSame($rev, self::arr($sync['plan'])['rev'], 'Early sync only reads.');
         self::assertSame(self::T0 + 50000, $sync['leaseUntilMs']);
-        self::assertEquals(['rev' => intdiv(self::T0, 1080000) * 15, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $sync['wind']);
+        self::assertEquals(['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze', 'source' => 'fallback', 'stale' => true], $sync['wind']);
 
         $this->clock->sleep(8);
         $sync = $this->sync($user, $epoch);
@@ -234,11 +236,11 @@ final class MovementTest extends WebCase
         $user = $this->user('Anne Bonny');
         $id = (int) $user->getId();
         $intent = new Intent(3, 0, 'full', false);
-        $plan = new Plan($id, 'sea:lab-region', 1, 5, self::T0, new Pose(0, -1470, 0, 0), [], self::T0, CoastGuard::COAST, ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent);
+        $plan = new Plan($id, 'sea:mediterranean', 1, 5, self::T0, new Pose(0, -1470, 0, 0), [], self::T0, CoastGuard::COAST, ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent);
         /** @var MovementStore $store */
         $store = static::getContainer()->get(MovementStore::class);
         $store->save([
-            'user_id' => $id, 'scene_id' => 'sea:lab-region', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 5,
+            'user_id' => $id, 'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 5,
             'intent_seq' => 3, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => self::T0, 'lease_until_ms' => self::T0 + 50000,
             'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
         ]);
@@ -319,7 +321,7 @@ final class MovementTest extends WebCase
         $epoch = self::int($this->join($me)['epoch']);
         $this->join($near);
         $this->seed($far, 3000, -3000, self::T0 + 35000);
-        $this->seed($gone, 10, -1460, self::T0 - 1);
+        $this->seed($gone, -234155, 826587, self::T0 - 1);
 
         $sync = $this->sync($me, $epoch);
         self::assertSame([$near->getId()], array_map(static fn (mixed $e): mixed => self::arr($e)['actorId'], self::arr($sync['roster'])));
@@ -359,7 +361,7 @@ final class MovementTest extends WebCase
     private function join(User $user, string $hull = 'hero-merchant', ?string $joinId = null, ?int $resumeEpoch = null): array
     {
         $this->client->loginUser($user);
-        $this->postJson('/api/v1/movement/join', array_filter(['sceneId' => 'sea:lab-region', 'hullId' => $hull, 'joinId' => $joinId, 'resumeEpoch' => $resumeEpoch], static fn (mixed $v): bool => null !== $v));
+        $this->postJson('/api/v1/movement/join', array_filter(['sceneId' => 'sea:mediterranean', 'hullId' => $hull, 'joinId' => $joinId, 'resumeEpoch' => $resumeEpoch], static fn (mixed $v): bool => null !== $v));
 
         return $this->json();
     }
@@ -391,11 +393,11 @@ final class MovementTest extends WebCase
     {
         $id = (int) $user->getId();
         $intent = Intent::hold(0);
-        $plan = new Plan($id, 'sea:lab-region', 1, 1, self::T0, new Pose($x, $z, 0, 0), [], self::T0, 'open', ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent);
+        $plan = new Plan($id, 'sea:mediterranean', 1, 1, self::T0, new Pose($x, $z, 0, 0), [], self::T0, 'open', ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent);
         /** @var MovementStore $store */
         $store = static::getContainer()->get(MovementStore::class);
         $store->save([
-            'user_id' => $id, 'scene_id' => 'sea:lab-region', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,
+            'user_id' => $id, 'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,
             'intent_seq' => 0, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs,
             'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
         ]);

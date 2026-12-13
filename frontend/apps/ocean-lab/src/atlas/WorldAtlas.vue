@@ -11,23 +11,56 @@ import {
   boundedChartCentre,
   canvasToWorld,
 } from '@aos/ui';
-import { towns, sites, coordinates, bounds, findTowns, draw, type Hit, type Town, type Site } from './chart';
+import {
+  towns,
+  sites,
+  coordinates,
+  waterfront,
+  bounds,
+  findTowns,
+  draw,
+  prepareChart,
+  type Hit,
+  type ShipMark,
+  type Town,
+  type Site,
+} from './chart';
 import { landmarks } from './town';
+import { profile, commodities } from './markets';
+import PortMarket from './PortMarket.vue';
+const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
-defineEmits<{ back: []; close: [] }>();
+const props = defineProps<{ ship?: ShipMark; visit?: Town }>();
+defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
+function findShip() {
+  if (!props.ship) return;
+  selected.value = undefined;
+  move(props.ship.pos, 12000);
+}
+const coastUrl = new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url).href;
 const canvas = ref<HTMLCanvasElement>();
 const search = ref('');
-const selected = shallowRef<Town | Site>();
+const selected = shallowRef<Town | Site | undefined>(props.visit);
 const town = computed(() => (selected.value && 'name' in selected.value ? selected.value : undefined));
+const goods = (id?: string) => commodities.find((c) => c.id === id)?.name;
+const market = computed(() => (town.value ? profile(town.value) : undefined));
 const view = shallowRef<ChartView>({ center: { x: 0, z: 0 }, spanM: 4000000, rotationRad: 0 });
 const scale = computed(() => chartScale(view.value.spanM));
 const showSites = ref(false),
   monuments = ref(false),
-  visiting = ref(false);
-const filtered = computed(() => findTowns(search.value).filter((t) => !monuments.value || landmarks[t.id]));
+  visiting = ref(!!props.visit);
+const villages = ref(false),
+  pageSize = ref(60);
+const filtered = computed(() =>
+  findTowns(search.value).filter((t) => (!monuments.value || landmarks[t.id]) && (!villages.value || t.rank === 4)),
+);
+watch(filtered, () => {
+  pageSize.value = 60;
+});
 const gesture = new PointerGesture();
 const point = computed(() => town.value?.pos ?? selected.value?.landing ?? view.value.center);
+const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
 const geo = computed(() => coordinates(point.value));
 const observer = new ResizeObserver(() => {
   if (full) fit();
@@ -37,9 +70,13 @@ let full = true,
   frame = 0,
   hits: Hit[] = [];
 function paint() {
-  cancelAnimationFrame(frame);
+  // Coalesce updates. A delayed frame must still paint even when a new ship
+  // position arrives before every animation callback.
+  if (frame) return;
   frame = requestAnimationFrame(() => {
-    if (canvas.value) hits = draw(canvas.value, view.value, selected.value, showSites.value);
+    frame = 0;
+    if (canvas.value)
+      hits = draw(canvas.value, view.value, selected.value, showSites.value, props.ship, false, villages.value);
   });
 }
 function span() {
@@ -56,7 +93,13 @@ function move(center: Vec2, spanM = view.value.spanM) {
 }
 function select(place: Town | Site) {
   selected.value = place;
-  move('pos' in place ? place.pos : place.landing, Math.min(190000, view.value.spanM));
+  if ('pos' in place) {
+    const p = waterfront(place),
+      c = place.pos;
+    const aspect = canvas.value!.clientWidth / Math.max(1, canvas.value!.clientHeight);
+    const extent = 2 * Math.max(Math.abs(p.x - c.x), Math.abs(p.z - c.z) * aspect);
+    move({ x: (p.x + c.x) / 2, z: (p.z + c.z) / 2 }, Math.min(190000, Math.max(extent, view.value.spanM)));
+  } else move(place.landing, Math.min(190000, view.value.spanM));
 }
 function zoom(factor: number, anchor?: AnchoredZoom) {
   const el = canvas.value!;
@@ -176,10 +219,15 @@ watch(
   },
   { immediate: true },
 );
-watch([view, selected, showSites, visiting], paint);
+watch([view, selected, showSites, villages, visiting, marketOpen, () => props.ship], paint);
 onMounted(() => {
+  void prepareChart()
+    .then(paint)
+    .catch(() => undefined);
   observer.observe(canvas.value!);
-  fit();
+  if (props.visit) select(props.visit);
+  else if (props.ship) findShip();
+  else fit();
 });
 onBeforeUnmount(() => {
   observer.disconnect();
@@ -189,13 +237,14 @@ onBeforeUnmount(() => {
 <template>
   <section class="atlas" aria-label="Mediterranean atlas">
     <header>
-      <button type="button" @click="visiting ? (visiting = false) : $emit('back')">
-        ‹ {{ visiting ? 'Map' : 'Local chart' }}
+      <button type="button" @click="marketOpen ? (marketOpen = false) : visiting ? (visiting = false) : $emit('back')">
+        ‹ {{ marketOpen ? (visiting ? 'Town' : 'Map') : visiting ? 'Map' : ship ? 'Helm' : 'Local chart' }}
       </button>
-      <h2>{{ visiting ? town?.name : 'Mediterranean Sea' }}</h2>
+      <h2>{{ visiting || marketOpen ? town?.name : 'Mediterranean Sea' }}</h2>
+      <button v-if="visiting && !marketOpen" @click="marketOpen = true">Market</button>
       <button type="button" @click="$emit('close')">Close</button>
     </header>
-    <div v-show="!visiting" class="chart">
+    <div v-show="!visiting && !marketOpen" class="chart">
       <canvas
         ref="canvas"
         tabindex="0"
@@ -209,15 +258,26 @@ onBeforeUnmount(() => {
         @lostpointercapture="release"
       ></canvas>
       <aside>
+        <button v-if="ship" @click="findShip">Find ship</button>
         <button aria-label="Zoom world in" @click="zoom(0.5)">+</button
         ><button aria-label="Zoom world out" @click="zoom(2)">−</button><button @click="fit">Fit</button>
       </aside>
       <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
     </div>
-    <div v-show="!visiting" class="directory">
+    <div v-show="!visiting && !marketOpen" class="directory">
       <div class="details" aria-live="polite">
         <strong>{{ town ? town.name + ' · ' + town.country : selected ? 'Unsurveyed shore' : 'Chart centre' }}</strong>
-        <span>{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }}</span>
+        <span
+          >{{ town ? 'Town · ' : '' }}{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}°
+          {{ geo.lon < 0 ? 'W' : 'E' }}</span
+        >
+        <small v-if="berth"
+          >■ Quay · {{ berth.lat.toFixed(3) }}° N · {{ Math.abs(berth.lon).toFixed(3) }}°
+          {{ berth.lon < 0 ? 'W' : 'E' }}</small
+        >
+        <small v-if="market"
+          >{{ market.tier.name }} · Exports {{ goods(market.supply) }} · Imports {{ goods(market.demand) }}</small
+        >
         <span v-if="town && landmarks[town.id]">{{ landmarks[town.id]?.name }}</span>
         <span v-if="report"
           >{{ report.source === 'fallback' ? 'Fallback' : report.stale ? 'Stale forecast' : 'Forecast' }} ·
@@ -233,6 +293,11 @@ onBeforeUnmount(() => {
             report.attribution.licence
           }}</a></small
         >
+        <button v-if="ship" @click="$emit('plot', selected?.approach ?? view.center)">
+          {{ selected ? 'Plot approach' : 'Sail to centre' }}
+        </button>
+        <button v-if="ship && town && !online" @click="$emit('depart', town.id)">Start solo here</button>
+        <button v-if="town" @click="marketOpen = true">Market</button>
         <button v-if="town" @click="visiting = true">Explore in 3D</button>
         <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">Inspect landing</button>
         <small v-if="selected && !town">Potential settlement site · no claim or berth</small>
@@ -248,18 +313,28 @@ onBeforeUnmount(() => {
         />
       </label>
       <div class="choices">
+        <label><input v-model="villages" type="checkbox" /> Villages</label>
         <label><input v-model="monuments" type="checkbox" /> Landmarks</label>
         <label><input v-model="showSites" type="checkbox" /> Shore sites</label>
       </div>
       <small v-if="showSites">{{ sites.length }} possible sites · zoom in for diamonds</small>
       <nav aria-label="Town directory">
-        <button v-for="t in filtered" :key="t.id" type="button" :aria-pressed="t === town" @click="select(t)">
-          {{ t.name }} · {{ t.country }} <small v-if="landmarks[t.id]">{{ landmarks[t.id]?.name }}</small>
+        <button
+          v-for="t in filtered.slice(0, pageSize)"
+          :key="t.id"
+          type="button"
+          :aria-pressed="t === town"
+          @click="select(t)"
+        >
+          {{ t.name }} · {{ t.country }}{{ t.rank === 4 ? ' · Village' : '' }}
+          <small v-if="landmarks[t.id]">{{ landmarks[t.id]?.name }}</small>
         </button>
+        <button v-if="filtered.length > pageSize" @click="pageSize += 60">Show more</button>
         <span v-if="!filtered.length">No matching towns</span>
       </nav>
     </div>
-    <TownVisit v-if="visiting && town" :town="town" :weather="report" />
+    <PortMarket v-if="marketOpen && town" :town="town" :online="online" :ship="ship" @cargo="$emit('cargo', $event)" />
+    <TownVisit v-else-if="visiting && town" :town="town" :weather="report" />
     <footer>
       <span v-if="visiting && report?.attribution"
         >{{ report.attribution.text }} · interpolated ·
@@ -267,9 +342,16 @@ onBeforeUnmount(() => {
           report.attribution.licence
         }}</a></span
       >
-      <span v-else>World preview · Your ship stays on its local voyage.</span>
+      <span v-else-if="ship"
+        >{{ online ? 'Under way · Helm orders stay active' : 'Solo voyage paused' }} · North up</span
+      >
       <span
-        >Natural Earth · <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> adapted under
+        ><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
+          >© OpenStreetMap contributors</a
+        >
+        · <a :href="coastUrl" download="shore.bin">Coast data (ODbL)</a> ·
+        <a href="https://esa-worldcover.org/en/data-access" target="_blank" rel="noopener">ESA WorldCover</a> ·
+        <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> adapted under
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span
       >
     </footer>
@@ -349,6 +431,10 @@ nav {
   flex-direction: column;
   gap: 0.5em;
   min-height: 0;
+}
+.choices {
+  flex-wrap: wrap;
+  font-size: 0.87em;
 }
 .directory {
   overflow: auto;

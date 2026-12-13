@@ -46,14 +46,14 @@ The fallback preset is a north-westerly (the *maestrale*) from 315° at 12 kn (6
 The [Mediterranean chart](mediterranean.md) uses 743 points. `weather-regions.json` supplies 99 sea cells and 16 original harbour points. The manifest registers the geographic scene. Its sibling `weather.json` adds 354 town stations and 274 points on a one-degree sea grid and a coarser inland grid, skipping points close to existing stations.
 
 - **Cells** are 2° × 2°. The id names the south-west corner: `med-38n-18e` covers 38–40° N, 18–20° E. Only cells with sea are listed. Each cell's `lat`/`lon` is a point at sea inside the cell; the loader refuses a point outside its cell.
-- **Ports** have one forecast point per town. The 16 existing ids are preserved. Tunis now has its own point inland of the separate La Goulette harbour.
+- **Ports** use the 370 original town reference stations, including separate points at Tunis and La Goulette. The 675 additional settlements use the same spatial interpolation as a ship at their coordinates. Adding a village costs no extra upstream calls.
 - Every region has an IANA `timeZone` for local clock display. Open-sea cells use the nearest coast's zone.
 
 `RegionalWeather::regionForScene($sceneId, $x, $z)` reads `scenes`:
 
 | Scene kind | Lookup |
 | --- | --- |
-| `fixed` | One region for the whole scene. The lab chart `sea:lab-region` and its ports `port:velastra` and `port:torre-grigia` map to `med-38n-18e`, the open Ionian Sea between Calabria and the Ionian Islands (38.6° N, 19.3° E). |
+| `fixed` | One region for the whole scene. The retired lab fixture `sea:lab-region` and its ports `port:velastra` and `port:torre-grigia` map to `med-38n-18e`, the open Ionian Sea between Calabria and the Ionian Islands (38.6° N, 19.3° E). |
 | `geo` (`sea:mediterranean`) | The manifest supplies the origin and symmetric bounds. Convert world metres to latitude and longitude using the [chart projection](mediterranean.md#shared-chart-contract). The older cell lookup remains available to callers needing a coarse region id. |
 
 The API and movement planner use `RegionalWeather::atPosition()`. Fixed scenes use one snapshot. Geographic positions use up to six stations with inverse-distance weights tapering to zero at the seventh station's distance. An exact station match has full weight. One indexed query reads at most two revisions for each neighbour. Interpolate wind as east and north components to handle north crossings and opposed winds. Ease between successive publications over five minutes, derive sea state from the result and interpolate available gust, cloud and precipitation values. The nearest point supplies the station id and time zone. Solar times use the actual location. An unknown scene returns 404 and a position outside the chart returns 400.
@@ -162,7 +162,7 @@ Tuning parameters (`app.weather.*`) set the batch size, timeouts, refresh budget
 
 ## API
 
-`GET /api/v1/weather/region?scene=sea:lab-region&x=0&z=-1470`, signed-in players only (`#[IsGranted('ROLE_USER')]`; 401 otherwise). It reads the database only. Answer:
+`GET /api/v1/weather/region?scene=sea:mediterranean&x=-232997&z=827240`, signed-in players only (`#[IsGranted('ROLE_USER')]`; 401 otherwise). It reads the database only. Answer:
 
 ```json
 {

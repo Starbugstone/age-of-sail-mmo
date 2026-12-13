@@ -41,6 +41,8 @@ export interface Leg {
 }
 
 export interface PlanWind {
+  source?: string;
+  stale?: boolean;
   rev: number;
   fromDeg: number;
   kn: number;
@@ -203,6 +205,7 @@ export function parseWind(value: unknown, path = 'wind'): PlanWind {
     fromDeg: finite(o, 'fromDeg', path),
     kn: finite(o, 'kn', path),
     sea: string(o, 'sea', path),
+    ...(o.source !== undefined ? { source: string(o, 'source', path), stale: boolean(o, 'stale', path) } : {}),
   };
 }
 
