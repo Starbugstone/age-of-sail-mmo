@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping as ORM;
+
+/**
+ * The player's captain, one per account. Written and read with DBAL (App\Captain\CaptainStore,
+ * App\Economy\CaptainCommandRunner); the entity exists so migrations and schema validation know
+ * the table. The row is the lock root of every captain-scoped mutation (backend/README.md#lock-order).
+ * The migration adds CHECK constraints that Doctrine does not map.
+ */
+#[ORM\Entity]
+#[ORM\Table(name: 'captain')]
+#[ORM\UniqueConstraint(name: 'uniq_captain_user', columns: ['user_id'])]
+class Captain
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true])]
+    private ?int $id = null;
+
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(name: 'user_id', nullable: false, onDelete: 'CASCADE')]
+    private User $user;
+
+    /** Integer soldi. Changes only through ledgered commands. */
+    #[ORM\Column(type: Types::BIGINT, options: ['unsigned' => true])]
+    private int $purseMinor = 0;
+
+    #[ORM\Column(length: 32)]
+    private string $activeHull = '';
+
+    /** @var array<string, string|bool> */
+    #[ORM\Column(type: Types::JSON)]
+    private array $look = [];
+
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $guideEnabled = true;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true, 'default' => 0])]
+    private int $guideOilUnits = 0;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true, 'default' => 0])]
+    private int $guideStoredOilUnits = 0;
+
+    #[ORM\Column(type: Types::BIGINT, options: ['unsigned' => true, 'default' => 0])]
+    private int $guideProfitMinor = 0;
+
+    /** +1 on every committed change to any captain_* row of this captain. */
+    #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true, 'default' => 1])]
+    private int $revision = 1;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
+    private \DateTimeImmutable $createdAt;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
+    private \DateTimeImmutable $updatedAt;
+
+    private function __construct(User $user, \DateTimeImmutable $at)
+    {
+        $this->user = $user;
+        $this->createdAt = $at;
+        $this->updatedAt = $at;
+    }
+}

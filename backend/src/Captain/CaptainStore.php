@@ -1,0 +1,312 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Captain;
+
+use App\Economy\CommandKey;
+use App\Economy\Effects;
+use Doctrine\DBAL\Connection;
+
+/**
+ * DBAL access to captain, captain_cargo, captain_ship_item and captain_berth_claim. Locking reads
+ * follow the global lock order (backend/README.md#lock-order): captain, berth claim, ship items,
+ * cargo, then inserts. Writers run inside CaptainCommandRunner's transaction.
+ *
+ * @phpstan-type CaptainRow array{id: int, user_id: int, purse_minor: int, active_hull: string, look: array<string, string|bool>, guide_enabled: bool, guide_oil_units: int, guide_stored_oil_units: int, guide_profit_minor: int, revision: int, created_at: \DateTimeImmutable}
+ * @phpstan-type ReceiptRow array{id: int, command: string, request_hash: string, response: array<string, mixed>, revision_after: int}
+ */
+final class CaptainStore
+{
+    private const DATETIME = 'Y-m-d H:i:s';
+
+    public function __construct(private readonly Connection $db)
+    {
+    }
+
+    public function connection(): Connection
+    {
+        return $this->db;
+    }
+
+    /**
+     * Inserts the captain row with an empty purse unless the account has one. Returns true when
+     * this call created it. The unique user_id makes a concurrent duplicate wait, then do nothing.
+     *
+     * @param array<string, string|bool> $look
+     */
+    public function seed(int $userId, array $look, string $hull, \DateTimeImmutable $now): bool
+    {
+        return 1 === (int) $this->db->executeStatement(
+            'INSERT INTO captain (user_id, purse_minor, active_hull, look, guide_enabled, guide_oil_units, guide_stored_oil_units, guide_profit_minor, revision, created_at, updated_at)
+             VALUES (?, 0, ?, ?, 1, 0, 0, 0, 0, ?, ?) ON DUPLICATE KEY UPDATE id = id',
+            [$userId, $hull, json_encode($look, \JSON_THROW_ON_ERROR), $now->format(self::DATETIME), $now->format(self::DATETIME)],
+        );
+    }
+
+    /**
+     * Lock root of every captain-scoped mutation. Must be the first lock a transaction takes.
+     *
+     * @return CaptainRow|null
+     */
+    public function lockForUser(int $userId): ?array
+    {
+        $row = $this->db->fetchAssociative('SELECT * FROM captain WHERE user_id = ? FOR UPDATE', [$userId]);
+
+        return false === $row ? null : self::captainRow($row);
+    }
+
+    /** @return array{name: string, suspended: bool}|null plain read: never locks user_account */
+    public function account(int $userId): ?array
+    {
+        $row = $this->db->fetchAssociative('SELECT display_name, suspended_at FROM user_account WHERE id = ?', [$userId]);
+
+        return false === $row ? null : ['name' => (string) $row['display_name'], 'suspended' => null !== $row['suspended_at']];
+    }
+
+    /** @return ReceiptRow|null */
+    public function findReceipt(int $captainId, string $commandId): ?array
+    {
+        $row = $this->db->fetchAssociative(
+            'SELECT id, command, request_hash, response, revision_after FROM action_receipt WHERE captain_id = ? AND command_id = ?',
+            [$captainId, $commandId],
+        );
+        if (false === $row) {
+            return null;
+        }
+        $response = json_decode((string) $row['response'], true, 32, \JSON_THROW_ON_ERROR);
+
+        return [
+            'id' => (int) $row['id'],
+            'command' => (string) $row['command'],
+            'request_hash' => (string) $row['request_hash'],
+            'response' => \is_array($response) ? $response : [],
+            'revision_after' => (int) $row['revision_after'],
+        ];
+    }
+
+    /**
+     * Reads the rest of the captain with locking reads, in lock order, after lockForUser().
+     *
+     * @param CaptainRow $captain
+     */
+    public function loadLocked(array $captain, string $name): CaptainState
+    {
+        $id = $captain['id'];
+        $berth = $this->db->fetchAssociative('SELECT * FROM captain_berth_claim WHERE captain_id = ? FOR UPDATE', [$id]);
+        $items = $this->db->fetchAllKeyValue('SELECT item_id, price_paid_minor FROM captain_ship_item WHERE captain_id = ? ORDER BY item_id FOR UPDATE', [$id]);
+        $cargo = $this->db->fetchAllAssociative('SELECT store, commodity_id, units FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id FOR UPDATE', [$id]);
+
+        return self::state($captain, $name, false === $berth ? null : $berth, $items, $cargo);
+    }
+
+    /** Consistent read of one captain without locks, for bootstrap and views. Never writes. */
+    public function snapshot(int $userId): ?CaptainState
+    {
+        return $this->db->transactional(function () use ($userId): ?CaptainState {
+            $row = $this->db->fetchAssociative('SELECT c.*, u.display_name FROM captain c JOIN user_account u ON u.id = c.user_id WHERE c.user_id = ?', [$userId]);
+            if (false === $row) {
+                return null;
+            }
+            $captain = self::captainRow($row);
+            if (0 === $captain['revision']) {
+                return null;
+            }
+            $id = $captain['id'];
+            $berth = $this->db->fetchAssociative('SELECT * FROM captain_berth_claim WHERE captain_id = ?', [$id]);
+            $items = $this->db->fetchAllKeyValue('SELECT item_id, price_paid_minor FROM captain_ship_item WHERE captain_id = ? ORDER BY item_id', [$id]);
+            $cargo = $this->db->fetchAllAssociative('SELECT store, commodity_id, units FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id', [$id]);
+
+            return self::state($captain, (string) $row['display_name'], false === $berth ? null : $berth, $items, $cargo);
+        });
+    }
+
+    /** Current revision without loading the captain; null without a commissioned captain. */
+    public function revision(int $userId): ?int
+    {
+        $revision = $this->db->fetchOne('SELECT revision FROM captain WHERE user_id = ?', [$userId]);
+
+        return false === $revision || 0 === (int) $revision ? null : (int) $revision;
+    }
+
+    /**
+     * The commissioned captain's receipts, newest first, with the silver each moved. Read-only.
+     * Returns null when the account has no captain.
+     *
+     * @return list<array{id: int, command: string, response: array<string, mixed>, createdAt: \DateTimeImmutable, silverDeltaMinor: int}>|null
+     */
+    public function receipts(int $userId, ?int $beforeId, int $limit): ?array
+    {
+        $captainId = $this->db->fetchOne('SELECT id FROM captain WHERE user_id = ? AND revision > 0', [$userId]);
+        if (false === $captainId) {
+            return null;
+        }
+        $rows = $this->db->fetchAllAssociative(
+            "SELECT r.id, r.command, r.response, r.created_at,
+                    (SELECT COALESCE(SUM(l.delta), 0) FROM ledger_entry l WHERE l.receipt_id = r.id AND l.account = 'purse') AS silver
+             FROM action_receipt r WHERE r.captain_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT ".max(1, min($limit, 50)),
+            [(int) $captainId, $beforeId ?? \PHP_INT_MAX],
+        );
+
+        return array_map(static function (array $r): array {
+            $response = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
+
+            return [
+                'id' => (int) $r['id'],
+                'command' => (string) $r['command'],
+                'response' => \is_array($response) ? $response : [],
+                'createdAt' => new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')),
+                'silverDeltaMinor' => (int) $r['silver'],
+            ];
+        }, $rows);
+    }
+
+    /**
+     * Owned hulls and outfits with their acquisition time, for the account page. Read-only.
+     *
+     * @return list<array{itemId: string, pricePaidMinor: int, acquiredAt: \DateTimeImmutable}>
+     */
+    public function items(int $captainId): array
+    {
+        return array_map(static fn (array $r): array => [
+            'itemId' => (string) $r['item_id'],
+            'pricePaidMinor' => (int) $r['price_paid_minor'],
+            'acquiredAt' => new \DateTimeImmutable((string) $r['acquired_at'], new \DateTimeZone('UTC')),
+        ], $this->db->fetchAllAssociative('SELECT item_id, price_paid_minor, acquired_at FROM captain_ship_item WHERE captain_id = ? ORDER BY acquired_at, item_id', [$captainId]));
+    }
+
+    /** Writes the difference between $prev and $next that $effects describes. */
+    public function write(CaptainState $prev, CaptainState $next, Effects $effects, \DateTimeImmutable $now): void
+    {
+        $this->db->executeStatement(
+            'UPDATE captain SET purse_minor = ?, active_hull = ?, look = ?, guide_enabled = ?, guide_oil_units = ?, guide_stored_oil_units = ?,
+               guide_profit_minor = ?, revision = ?, updated_at = ? WHERE id = ? AND revision = ?',
+            [
+                $next->purseMinor, $next->activeHull, json_encode($next->look, \JSON_THROW_ON_ERROR), (int) $next->guideEnabled,
+                $next->guideOilUnits, $next->guideStoredOilUnits, $next->guideProfitMinor, $next->revision, $now->format(self::DATETIME),
+                $next->id, $prev->revision,
+            ],
+        );
+        foreach ($effects->cargoDeltas as $store => $deltas) {
+            foreach (array_keys($deltas) as $commodity) {
+                $units = $next->cargo($store)[$commodity] ?? 0;
+                if (0 === $units) {
+                    $this->db->executeStatement('DELETE FROM captain_cargo WHERE captain_id = ? AND store = ? AND commodity_id = ?', [$next->id, $store, $commodity]);
+                } else {
+                    $this->db->executeStatement(
+                        'INSERT INTO captain_cargo (captain_id, store, commodity_id, units) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE units = VALUES(units)',
+                        [$next->id, $store, $commodity, $units],
+                    );
+                }
+            }
+        }
+        foreach ($effects->itemsAdded as $grant) {
+            $this->db->executeStatement(
+                'INSERT INTO captain_ship_item (captain_id, item_id, price_paid_minor, acquired_at) VALUES (?, ?, ?, ?)',
+                [$next->id, $grant->itemId, $grant->pricePaidMinor, $now->format(self::DATETIME)],
+            );
+        }
+        if (null !== $effects->berth) {
+            $b = $effects->berth;
+            $this->db->executeStatement(
+                'INSERT INTO captain_berth_claim (captain_id, docked_at, origin_id, departed_at_ms, rejected_docks) VALUES (?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE docked_at = VALUES(docked_at), origin_id = VALUES(origin_id), departed_at_ms = VALUES(departed_at_ms), rejected_docks = VALUES(rejected_docks)',
+                [$next->id, $b->dockedAt, $b->originId, $b->departedAtMs, $b->rejectedDocks],
+            );
+        }
+    }
+
+    /** @param array<string, mixed> $response */
+    public function insertReceipt(int $captainId, CommandKey $key, string $command, array $response, int $revisionAfter, \DateTimeImmutable $now): int
+    {
+        $this->db->executeStatement(
+            'INSERT INTO action_receipt (captain_id, command_id, command, request_hash, response, revision_after, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$captainId, $key->commandId, $command, $key->requestHash, json_encode($response, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES), $revisionAfter, $now->format(self::DATETIME)],
+        );
+
+        return (int) $this->db->lastInsertId();
+    }
+
+    /**
+     * Counts a refused dock on the current leg, in its own short transaction (captain row first).
+     * Returns the new count, or 0 without a captain.
+     */
+    public function recordRejectedDock(int $userId): int
+    {
+        return $this->db->transactional(function () use ($userId): int {
+            $captain = $this->lockForUser($userId);
+            if (null === $captain) {
+                return 0;
+            }
+            $this->db->executeStatement('UPDATE captain_berth_claim SET rejected_docks = rejected_docks + 1 WHERE captain_id = ?', [$captain['id']]);
+
+            return (int) $this->db->fetchOne('SELECT rejected_docks FROM captain_berth_claim WHERE captain_id = ?', [$captain['id']]);
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $r
+     *
+     * @return CaptainRow
+     */
+    private static function captainRow(array $r): array
+    {
+        $look = json_decode((string) $r['look'], true, 8, \JSON_THROW_ON_ERROR);
+
+        return [
+            'id' => (int) $r['id'],
+            'user_id' => (int) $r['user_id'],
+            'purse_minor' => (int) $r['purse_minor'],
+            'active_hull' => (string) $r['active_hull'],
+            'look' => \is_array($look) ? array_filter($look, static fn (mixed $v): bool => \is_string($v) || \is_bool($v)) : [],
+            'guide_enabled' => (bool) $r['guide_enabled'],
+            'guide_oil_units' => (int) $r['guide_oil_units'],
+            'guide_stored_oil_units' => (int) $r['guide_stored_oil_units'],
+            'guide_profit_minor' => (int) $r['guide_profit_minor'],
+            'revision' => (int) $r['revision'],
+            'created_at' => new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')),
+        ];
+    }
+
+    /**
+     * @param CaptainRow                 $c
+     * @param array<string, mixed>|null  $berth
+     * @param array<mixed, mixed>        $items
+     * @param list<array<string, mixed>> $cargo
+     */
+    private static function state(array $c, string $name, ?array $berth, array $items, array $cargo): CaptainState
+    {
+        $stores = ['hold' => [], 'entrepot' => []];
+        foreach ($cargo as $row) {
+            $stores[(string) $row['store']][(string) $row['commodity_id']] = (int) $row['units'];
+        }
+        $owned = [];
+        foreach ($items as $itemId => $price) {
+            $owned[(string) $itemId] = (int) $price;
+        }
+
+        return new CaptainState(
+            id: $c['id'],
+            userId: $c['user_id'],
+            name: $name,
+            createdAt: $c['created_at'],
+            revision: $c['revision'],
+            purseMinor: $c['purse_minor'],
+            activeHull: $c['active_hull'],
+            look: $c['look'],
+            guideEnabled: $c['guide_enabled'],
+            guideOilUnits: $c['guide_oil_units'],
+            guideStoredOilUnits: $c['guide_stored_oil_units'],
+            guideProfitMinor: $c['guide_profit_minor'],
+            items: $owned,
+            hold: $stores['hold'],
+            entrepot: $stores['entrepot'],
+            berth: null === $berth ? null : new BerthClaim(
+                null === $berth['docked_at'] ? null : (string) $berth['docked_at'],
+                (string) $berth['origin_id'],
+                (int) $berth['departed_at_ms'],
+                (int) $berth['rejected_docks'],
+            ),
+        );
+    }
+}
