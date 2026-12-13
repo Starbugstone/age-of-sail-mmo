@@ -10,6 +10,7 @@ import {
   chartScale,
   boundedChartCentre,
   canvasToWorld,
+  worldToCanvas,
 } from '@aos/ui';
 import {
   towns,
@@ -33,7 +34,14 @@ const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
 const props = defineProps<{ ship?: ShipMark; passage?: Passage; visit?: Town; utcNow?: () => number }>();
-const emit = defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
+const emit = defineEmits<{
+  depart: [string];
+  cargo: [number];
+  back: [];
+  close: [];
+  plot: [Vec2];
+  edit: [number, Vec2, Vec2 | null];
+}>();
 function findShip() {
   if (!props.ship) return;
   selected.value = undefined;
@@ -60,6 +68,14 @@ watch(filtered, () => {
   pageSize.value = 60;
 });
 const gesture = new PointerGesture();
+const legs = computed(() => props.ship?.legs ?? []);
+const times = computed(() => (props.passage ? arrivalTimes(props.passage, legs.value).map(duration) : []));
+const moving = shallowRef<{ index: number; original: Vec2; x: number; y: number }>();
+function focusStop(p: Vec2) {
+  selected.value = undefined;
+  move(p, 12000);
+  canvas.value?.focus();
+}
 const point = computed(() => town.value?.pos ?? selected.value?.landing ?? view.value.center);
 const legEstimate = (p: Vec2) => (props.passage ? duration(arrivalTimes(props.passage, [p])[0]!) : undefined);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
@@ -147,11 +163,28 @@ function pan(dx: number, dy: number) {
   move(panChart(view.value, dx, dy, el.clientWidth, el.clientHeight));
 }
 function press(e: PointerEvent) {
-  if (gesture.start(e)) canvas.value!.setPointerCapture(e.pointerId);
+  const kind = gesture.start(e);
+  if (!kind) return;
+  const el = canvas.value!;
+  el.setPointerCapture(e.pointerId);
+  moving.value = undefined;
+  if (kind === 'pinch') return;
+  let nearest = e.pointerType === 'touch' ? 22 : 13;
+  legs.value.slice(0, -1).forEach((original, index) => {
+    const { x, y } = worldToCanvas(original, view.value, el.clientWidth, el.clientHeight);
+    const d = Math.hypot(e.offsetX - x, e.offsetY - y);
+    if (d < nearest) {
+      moving.value = { index, original, x, y };
+      nearest = d;
+    }
+  });
 }
 function drag(e: PointerEvent) {
   const motion = gesture.move(e);
-  if (motion?.kind === 'drag') pan(motion.dx, motion.dy);
+  if (motion?.kind === 'drag') {
+    if (moving.value) moving.value = { ...moving.value, x: e.offsetX, y: e.offsetY };
+    else pan(motion.dx, motion.dy);
+  }
   if (motion?.kind === 'pinch') {
     const { from, to, factor } = motion.zoom,
       rect = canvas.value!.getBoundingClientRect();
@@ -163,7 +196,24 @@ function drag(e: PointerEvent) {
   }
 }
 function release(e: PointerEvent) {
-  if (gesture.end(e, e.type !== 'pointerup') !== 'tap') return;
+  const kind = gesture.end(e, e.type !== 'pointerup');
+  if (!kind) return;
+  if (moving.value) {
+    const { index, original } = moving.value;
+    moving.value = undefined;
+    const el = canvas.value!;
+    if (
+      kind === 'drag' &&
+      e.offsetX >= 0 &&
+      e.offsetX < el.clientWidth &&
+      e.offsetY >= 0 &&
+      e.offsetY < el.clientHeight
+    )
+      emit('edit', index, original, canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight));
+    if (kind === 'tap') focusStop(original);
+    return;
+  }
+  if (kind !== 'tap') return;
   const dist = (hit: Hit) => Math.hypot(e.offsetX - hit.x, e.offsetY - hit.y);
   const nearest = hits.slice().sort((a, b) => dist(a) - dist(b))[0];
   if (nearest && dist(nearest) < 20) {
@@ -279,6 +329,10 @@ onBeforeUnmount(() => {
         @pointercancel="release"
         @lostpointercapture="release"
       ></canvas>
+      <span v-if="moving" class="drag-mark" :style="{ left: moving.x + 'px', top: moving.y + 'px' }">{{
+        moving.index + 1
+      }}</span>
+      <span v-if="ship?.message" class="notice" role="status">{{ ship.message }}</span>
       <aside>
         <button v-if="ship" @click="findShip">Find ship</button>
         <button aria-label="Zoom world in" @click="zoom(0.5)">+</button
@@ -287,6 +341,25 @@ onBeforeUnmount(() => {
       <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
     </div>
     <div v-show="!visiting && !marketOpen" class="directory">
+      <details v-if="legs.length > 1" class="itinerary">
+        <summary>{{ legs.length }} waypoints · Est. {{ times.at(-1) }}</summary>
+        <small
+          >Estimated time from now at current wind. Drag a numbered stop, or pan with the arrow keys and move it to the
+          centre.</small
+        >
+        <div v-for="(stop, i) in legs" :key="i" class="leg">
+          <button :aria-label="'Find waypoint ' + (i + 1)" @click="focusStop(stop)">
+            {{ i + 1 }} · {{ times[i] }}
+          </button>
+          <template v-if="i < legs.length - 1">
+            <button :aria-label="'Move waypoint ' + (i + 1) + ' to centre'" @click="emit('edit', i, stop, view.center)">
+              To centre
+            </button>
+            <button :aria-label="'Remove waypoint ' + (i + 1)" @click="emit('edit', i, stop, null)">Remove</button>
+          </template>
+          <span v-else>Destination</span>
+        </div>
+      </details>
       <div class="details" aria-live="polite">
         <strong>{{ town ? town.name + ' · ' + town.country : selected ? 'Unsurveyed shore' : 'Chart centre' }}</strong>
         <span
@@ -422,6 +495,46 @@ h2 {
   color: #ffda98;
   margin: 0;
   text-align: center;
+}
+.itinerary {
+  flex: none;
+  padding: 0.55em;
+  border: 1px solid #867249;
+  background: #10212b;
+}
+summary {
+  cursor: pointer;
+  color: #ffda98;
+  line-height: 2;
+}
+.leg {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  flex-wrap: wrap;
+  font-size: 0.85em;
+  margin-top: 0.4em;
+}
+.leg button:first-child {
+  flex: 1;
+}
+.notice,
+.drag-mark {
+  pointer-events: none;
+  position: absolute;
+  background: #10212b;
+  color: #ffda98;
+  border: 1px solid #ffda98;
+  padding: 0.6em;
+}
+.notice {
+  top: 0.6em;
+  left: 0.6em;
+  max-width: 80%;
+}
+.drag-mark {
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
 }
 .chart {
   position: relative;

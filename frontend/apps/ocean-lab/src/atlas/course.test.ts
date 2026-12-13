@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { vectorToHeading } from '@aos/contracts';
 import { courseMarks } from '../worldWaypoint';
-import { activeLeg, directCourse, nextLeg, plotCourse, remainingStops } from './course';
+import { activeLeg, nextLeg, plotCourse, remainingStops } from './course';
 
 const ship = { x: 1200, z: -800 };
 
 describe('plotted course', () => {
   it('sails a direct course as one final leg to the target', () => {
-    const route = plotCourse(ship, { x: 2142, z: -1625 });
+    const route = plotCourse(ship, [{ x: 2142, z: -1625 }]);
     expect(route.stops).toEqual([{ x: 2142, z: -1625 }]);
     expect(activeLeg(route)).toEqual({ stop: { x: 2142, z: -1625 }, final: true });
     expect(remainingStops(route)).toEqual([{ x: 2142, z: -1625 }]);
@@ -16,8 +16,10 @@ describe('plotted course', () => {
   });
 
   it('accepts a planner that returns intermediate stops and advances through them', () => {
-    const planner = (_from: typeof ship, target: typeof ship) => [{ x: 1500, z: -500 }, target];
-    let route = plotCourse(ship, { x: 3000, z: 0 }, planner);
+    let route = plotCourse(ship, [
+      { x: 1500, z: -500 },
+      { x: 3000, z: 0 },
+    ]);
     expect(activeLeg(route)).toEqual({ stop: { x: 1500, z: -500 }, final: false });
     route = nextLeg(route)!;
     expect(activeLeg(route)).toEqual({ stop: { x: 3000, z: 0 }, final: true });
@@ -25,9 +27,9 @@ describe('plotted course', () => {
   });
 
   it('rejects a planner that returns no stops and copies the target', () => {
-    expect(() => plotCourse(ship, ship, () => [])).toThrow(RangeError);
+    expect(() => plotCourse(ship, [])).toThrow(RangeError);
     const target = { x: 1, z: 2 };
-    expect(directCourse(ship, target)[0]).not.toBe(target);
+    expect(plotCourse(ship, [target]).stops[0]).not.toBe(target);
   });
 });
 

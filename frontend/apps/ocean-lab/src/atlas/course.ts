@@ -1,19 +1,13 @@
 import type { Vec2 } from '@aos/contracts';
 import { advanceRoute, startRoute, type VoyageRoute } from '../route';
 
-/**
- * Turns a plotted target into the stops the pilot sails, in order, ending at the target.
- * The direct course is a single leg. A land-avoiding planner can replace it with the same
- * contract: pure, navigable stops only, last stop equal to the target.
- */
-export type CoursePlanner = (from: Vec2, target: Vec2) => readonly Vec2[];
-
-export const directCourse: CoursePlanner = (_from, target) => [{ x: target.x, z: target.z }];
-
-export function plotCourse(from: Vec2, target: Vec2, planner: CoursePlanner = directCourse): VoyageRoute {
-  const stops = planner(from, target);
+/** Install the ordered, coast-checked stops returned by the navigation worker. */
+export function plotCourse(from: Vec2, stops: readonly Vec2[]): VoyageRoute {
   if (!stops.length) throw new RangeError('A course needs at least one stop.');
-  return startRoute({ ...from }, stops);
+  return startRoute(
+    { ...from },
+    stops.map((p) => ({ ...p })),
+  );
 }
 
 /** The stop the pilot steers for and whether the ship should stop there. */

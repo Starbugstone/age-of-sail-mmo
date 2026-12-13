@@ -1,0 +1,8 @@
+{
+  "clearanceM": 31,
+  "cruisingMarginM": 150,
+  "maxExpansions": 300000,
+  "maxStops": 160,
+  "maxSearchMs": 1500,
+  "maxCandidates": 128
+}

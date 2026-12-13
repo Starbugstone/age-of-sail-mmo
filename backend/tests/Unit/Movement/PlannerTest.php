@@ -129,6 +129,23 @@ final class PlannerTest extends TestCase
         self::assertLessThan($this->brig->shoreClearanceM + $this->tuning->coastSampleMaxM, $room);
     }
 
+    public function testAHeadingAcrossANarrowLagoonIslandIsClippedEvenWithWaterOnBothSides(): void
+    {
+        // Northbound across a 14 m strip of land south of Venice. The client
+        // supplies only a heading. The server checks its own chart and hull.
+        $guard = $this->data->coastGuard();
+        self::assertFalse($guard->onLand(-233260, 825743));
+        self::assertTrue($guard->onLand(-233260, 825910));
+        self::assertFalse($guard->onLand(-233260, 826150));
+        $path = $this->plan(new Pose(-233260, 825743, 0, 5), new Intent(1, 0, 'full', false));
+        self::assertSame(CoastGuard::COAST, $path->end);
+        $end = $path->evaluate($path->endMs);
+        self::assertGreaterThan(825743, $end->z);
+        self::assertLessThan(825903, $end->z);
+        self::assertGreaterThanOrEqual($this->brig->shoreClearanceM, $guard->clearance($end->x, $end->z, 100));
+        self::assertFalse($end->moving);
+    }
+
     public function testAnOldGroundedShipCanTurnAndRowAwayWithoutMovingCloser(): void
     {
         $trapped = new Pose(-1531602, -130088, 0, 0);

@@ -41,8 +41,10 @@ export async function openLab(page: Page, params: LabParams = {}): Promise<void>
   const built = process.env.E2E_SERVE_BUILD === '1' && !process.env.LAB_URL;
   // Vite development requests can load the fixture directly inside the test browser.
   if (!built)
-    await page.route('**/src/main.ts', (route) =>
-      route.fulfill({ contentType: 'text/javascript', body: "import '/src/laboratory.ts'" }),
+    // Vite appends a timestamp after a hot update. Keep loading the fixture in that case too.
+    await page.route(
+      (url) => url.pathname === '/src/main.ts',
+      (route) => route.fulfill({ contentType: 'text/javascript', body: "import '/src/laboratory.ts'" }),
     );
   await page.goto((built ? 'http://127.0.0.1:4174/' : '/') + (query ? `?${query}` : ''));
 

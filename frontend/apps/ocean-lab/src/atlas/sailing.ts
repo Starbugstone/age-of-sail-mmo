@@ -39,6 +39,8 @@ import { WorldWaypoint, type WorldWaypointInfo } from '../worldWaypoint';
 import type { VoyageRoute } from '../route';
 import { activeLeg, nextLeg, plotCourse, remainingStops } from './course';
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
+import { Navigator } from './navigator';
+import { clearance, editCourse } from './navigation';
 import { createCoastline } from './coastline';
 import { savedCargoKg, cargoCapacityKg } from './markets';
 
@@ -67,6 +69,7 @@ export interface Reading extends Passage {
 interface Callbacks {
   graphics(renderer: string): QualityPreset;
   report(value: Reading): void;
+  course(legs: readonly Vec2[], message: string): void;
   chart(): void;
   covered(): boolean;
   /** The player hid the HUD: keep the sea clear of navigation aids too. */
@@ -206,7 +209,9 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     forceSnap = false,
     message = '';
   const target = () => (route ? activeLeg(route).stop : null);
+  const navigation = new Navigator();
   function cancel() {
+    navigation.cancel();
     route = null;
     course = null;
     message = '';
@@ -248,20 +253,51 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     cancel,
   );
   helm.sails = 'furled';
-  function plot(p: Vec2) {
-    if (!live) return;
+  const plotting = 'Plotting a safe course…';
+  function notify(text: string) {
+    message = text;
+    ui.course(remainingStops(route), message);
+  }
+  function follow(stops: Vec2[]) {
+    planner = new TackPlanner(bestUpwindAngle(hull));
+    route = plotCourse(sim.authoritative().pos, stops);
+    notify('');
+  }
+  async function plot(p: Vec2) {
+    if (!live) {
+      notify('Waiting for the shared sea.');
+      return false;
+    }
     cancel();
     if (sim.authoritative().anchor) {
-      message = 'Weigh anchor before plotting a course.';
+      notify('Weigh anchor before plotting a course.');
+      return false;
+    }
+    const from = { ...sim.authoritative().pos };
+    notify(plotting);
+    const result = await navigation.plot(world, from, p);
+    if (!result) return false;
+    if ('error' in result) {
+      notify(result.error);
+      return false;
+    }
+    const pos = sim.authoritative().pos;
+    if (!live || (distance(pos, from) > 0 && !world.clearLeg(pos, result.stops[0]!, clearance))) {
+      notify('Ship position changed. Plot again.');
+      return false;
+    }
+    follow(result.stops);
+    return true;
+  }
+  function edit(index: number, original: Vec2, p: Vec2 | null) {
+    const stops = remainingStops(route);
+    if (!live || stops[index] !== original) {
+      notify('The course changed. Select the waypoint again.');
       return;
     }
-    if (!navigable(world, p, 0)) {
-      message = 'Choose a point in navigable water.';
-      return;
-    }
-    planner = new TackPlanner(bestUpwindAngle(hull));
-    route = plotCourse(sim.authoritative().pos, p);
-    message = '';
+    const result = editCourse(world, sim.authoritative().pos, stops, index, p);
+    if ('error' in result) notify(result.error);
+    else follow(result.stops);
   }
   const release = bindWaterInput(
     canvas,
@@ -270,7 +306,10 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
       const ray = scene.createPickingRay(x, y, Matrix.Identity(), rig.camera);
       const t = -ray.origin.y / ray.direction.y;
       if (t > 0 && t < 12000)
-        plot({ x: origin.x + ray.origin.x + ray.direction.x * t, z: origin.z + ray.origin.z + ray.direction.z * t });
+        void plot({
+          x: origin.x + ray.origin.x + ray.direction.x * t,
+          z: origin.z + ray.origin.z + ray.direction.z * t,
+        });
     },
     () => false,
   );
@@ -555,6 +594,13 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
   return {
     utcNow,
     plot,
+    edit,
+    abortPlot() {
+      if (message === plotting) {
+        cancel();
+        notify('');
+      }
+    },
     cancel,
     depart(id: string) {
       if (online) return;
@@ -589,6 +635,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     },
     dispose() {
       save();
+      navigation.dispose();
       listeners.abort();
       release();
       helm.dispose();

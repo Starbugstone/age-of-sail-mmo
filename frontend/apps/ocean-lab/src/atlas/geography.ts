@@ -138,6 +138,33 @@ export class Coast implements WorldQuery {
     }
     return low % 2 === 1;
   }
+  /** Sweep a disc along a leg, checking even tiny reefs between deep endpoints.
+   * In each latitude band only inspect the longitude interval the disc visits. */
+  clearLeg(a: Vec2, b: Vec2, radius: number) {
+    if (!inChart(a.x, a.z) || !inChart(b.x, b.z) || this.onLand(a.x, a.z)) return false;
+    const dx = b.x - a.x,
+      dz = b.z - a.z,
+      p = this.points;
+    const low = Math.min(a.z, b.z) - radius,
+      high = Math.max(a.z, b.z) + radius;
+    const clamp = (t: number) => Math.max(0, Math.min(1, t));
+    for (let row = Math.floor(low / cell); row <= Math.floor(high / cell); row++) {
+      const left = dz ? a.x + dx * clamp((row * cell - radius - a.z) / dz) : a.x;
+      const right = dz ? a.x + dx * clamp(((row + 1) * cell + radius - a.z) / dz) : b.x;
+      const min = Math.min(left, right) - radius,
+        max = Math.max(left, right) + radius;
+      for (const i of this.bands.get(row) ?? []) {
+        const x = p[i]!,
+          u = p[i + 2]!;
+        if ((x < min && u < min) || (x > max && u > max)) continue;
+        const z = p[i + 1]!,
+          v = p[i + 3]!;
+        if ((z < low && v < low) || (z > high && v > high)) continue;
+        if (nearSegment(a, b, x, z, u, v, radius)) return false;
+      }
+    }
+    return true;
+  }
   signedDistance(x: number, z: number) {
     const i = Math.floor(x / cell),
       j = Math.floor(z / cell),
@@ -201,4 +228,29 @@ export function clipRing(ring: Vec2[], center: Vec2, radius: number) {
     }
   }
   return ring;
+}
+
+// For disjoint segments the closest pair contains at least one endpoint.
+// Test the interior crossing separately, including parallel and zero-length legs.
+function nearSegment(a: Vec2, b: Vec2, x: number, z: number, u: number, v: number, r: number) {
+  const dx = b.x - a.x,
+    dz = b.z - a.z,
+    ex = u - x,
+    ez = v - z;
+  const det = dx * ez - dz * ex;
+  if (det !== 0) {
+    const t = ((x - a.x) * ez - (z - a.z) * ex) / det,
+      s = ((x - a.x) * dz - (z - a.z) * dx) / det;
+    if (t >= 0 && t <= 1 && s >= 0 && s <= 1) return true;
+  }
+  return (
+    close(x - a.x, z - a.z, dx, dz, r) ||
+    close(u - a.x, v - a.z, dx, dz, r) ||
+    close(a.x - x, a.z - z, ex, ez, r) ||
+    close(b.x - x, b.z - z, ex, ez, r)
+  );
+}
+function close(x: number, z: number, dx: number, dz: number, r: number) {
+  const t = Math.max(0, Math.min(1, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
+  return (x - t * dx) ** 2 + (z - t * dz) ** 2 <= r * r;
 }
