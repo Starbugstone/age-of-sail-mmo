@@ -1,6 +1,7 @@
-"""Rebuild the ODbL sea lanes from shore.bin (NumPy, Shapely 2.2 / GEOS 3.14)."""
+"""Rebuild sea lanes and harbour access from shore.bin. See docs/mediterranean.md."""
 
 import gzip
+import itertools
 import json
 from pathlib import Path
 
@@ -74,8 +75,9 @@ def shore_edges(sea):
 
 
 def prune(nodes, sea):
-    from scipy.spatial import cKDTree
     from collections import deque
+
+    from scipy.spatial import cKDTree
 
     # Keep gates near each town and across the basin. Prune terminal
     # triangle branches, then bypass degree-two gates only after testing
@@ -131,10 +133,35 @@ def prune(nodes, sea):
     return result
 
 
+def verify(nodes, sea):
+    """Check all links against the source, independently of the browser."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    clearance = json.loads((DATA / "sailing/navigation.json").read_text())["clearanceM"]
+    a, col = np.nonzero(nodes[:, 2:] >= 0)
+    b = nodes[a, col + 2]
+    graph = csr_matrix((np.ones(len(a)), (a, b)), shape=(len(nodes), len(nodes)))
+    if (graph != graph.T).nnz or connected_components(
+        graph, directed=False, return_labels=False
+    ) != 1:
+        raise ValueError("Sea lanes must be reciprocal and connected")
+    if not geo.contains_xy(sea, *nodes[:, :2].T).all():
+        raise ValueError("Gate outside navigable water")
+    shore = shore_edges(sea)
+    a, b = a[a < b], b[a < b]
+    for k in range(0, len(a), 10000):
+        i, j = a[k : k + 10000], b[k : k + 10000]
+        lines = geo.linestrings(np.stack([nodes[i, :2], nodes[j, :2]], axis=1))
+        if shore.query(lines, predicate="dwithin", distance=clearance).size:
+            raise ValueError("Navigation edge inside shore margin")
+    print("Verified", len(nodes), "gates and", len(a), "links", flush=True)
+
+
 def berths(nodes, sea):
+    from build import find_crossing, write
     from scipy.spatial import cKDTree
     from shapely.ops import nearest_points
-    from build import find_crossing, write
 
     atlas = json.loads((WORLD / "atlas.json").read_text())
     config = json.loads((DATA / "sailing/navigation.json").read_text())
@@ -198,7 +225,7 @@ def build():
     for tri in triangles:
         tri = tri.tolist()
         ids = []
-        for a, b in zip(tri, tri[1:]):
+        for a, b in itertools.pairwise(tri):
             key = tuple(a + b if a < b else b + a)
             ids.append(gates.setdefault(key, len(gates)))
         links.append(ids)
@@ -217,6 +244,7 @@ def build():
     print("Gates", len(nodes), flush=True)
     del gates, links, triangles, seen
     nodes = prune(nodes, sea)
+    verify(nodes, sea)
     (WORLD / "lanes.bin").write_bytes(gzip.compress(nodes.tobytes(), mtime=0))
     berths(nodes, sea)
 
