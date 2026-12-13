@@ -15,6 +15,7 @@ final class RateLimits
         #[Target('registration.limiter')] private readonly RateLimiterFactoryInterface $registration,
         #[Target('account_email.limiter')] private readonly RateLimiterFactoryInterface $accountEmail,
         #[Target('presence_sync.limiter')] private readonly RateLimiterFactoryInterface $presenceSync,
+        #[Target('password_change.limiter')] private readonly RateLimiterFactoryInterface $passwordChange,
     ) {
     }
 
@@ -33,6 +34,12 @@ final class RateLimits
     public function presenceSync(int $userId): void
     {
         self::consume($this->presenceSync, 'user:'.$userId);
+    }
+
+    /** Bounds guesses of the current password from a stolen session. */
+    public function passwordChange(int $userId): void
+    {
+        self::consume($this->passwordChange, 'user:'.$userId);
     }
 
     private static function consume(RateLimiterFactoryInterface $factory, string $key): void

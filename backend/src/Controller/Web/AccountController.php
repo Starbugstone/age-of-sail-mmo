@@ -6,21 +6,25 @@ namespace App\Controller\Web;
 
 use App\Account\AccountException;
 use App\Account\AccountService;
+use App\Account\PasswordChangeInput;
 use App\Account\PasswordInput;
 use App\Account\RegistrationInput;
+use App\Audit\AccountActivity;
 use App\Entity\User;
 use App\Http\RateLimits;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 /**
  * Account pages for people using a browser: sign-up, the links in account emails and the
- * account summary. They call the same AccountService as the JSON API.
+ * account dashboard. They call the same AccountService as the JSON API.
  */
 final class AccountController extends AbstractController
 {
@@ -28,6 +32,7 @@ final class AccountController extends AbstractController
         private readonly AccountService $accounts,
         private readonly ValidatorInterface $validator,
         private readonly RateLimits $limits,
+        private readonly AccountActivity $activity,
     ) {
     }
 
@@ -64,7 +69,54 @@ final class AccountController extends AbstractController
     #[Route('/account', name: 'app_account', methods: ['GET'])]
     public function account(#[CurrentUser] User $user): Response
     {
-        return $this->render('account/account.html.twig', ['user' => $user]);
+        return $this->render('account/account.html.twig', ['user' => $user, 'activity' => $this->activity->recent($user)]);
+    }
+
+    #[Route('/account/password', name: 'app_account_password', methods: ['GET', 'POST'])]
+    #[IsGranted('ROLE_USER')]
+    public function changePassword(Request $request, #[CurrentUser] User $user): Response
+    {
+        $errors = [];
+        $status = Response::HTTP_UNPROCESSABLE_ENTITY;
+        if ($request->isMethod('POST')) {
+            $this->requireCsrf($request, 'change-password');
+            $input = new PasswordChangeInput(
+                $request->getPayload()->getString('currentPassword'),
+                $request->getPayload()->getString('password'),
+            );
+            try {
+                $this->limits->passwordChange((int) $user->getId());
+                $errors = $this->violations($input);
+                if ([] === $errors) {
+                    $this->accounts->changePassword($user, $input);
+                    // The token holds this account object, so the session is saved with the new
+                    // password and session version and stays signed in. A new id drops the old cookie.
+                    $request->getSession()->migrate(true);
+                    $this->addFlash('success', 'Password changed. Every other session was signed out.');
+
+                    return $this->redirectToRoute('app_account', status: Response::HTTP_SEE_OTHER);
+                }
+            } catch (AccountException $e) {
+                $errors['currentPassword'] = $e->getMessage();
+            } catch (TooManyRequestsHttpException) {
+                $errors['form'] = 'Too many attempts. Wait 15 minutes and try again.';
+                $status = Response::HTTP_TOO_MANY_REQUESTS;
+            }
+        }
+
+        return $this->render('account/password.html.twig', ['errors' => $errors], new Response(status: [] === $errors ? Response::HTTP_OK : $status));
+    }
+
+    #[Route('/account/sessions/end', name: 'app_account_end_sessions', methods: ['POST'])]
+    #[IsGranted('ROLE_USER')]
+    public function endSessions(Request $request, #[CurrentUser] User $user, Security $security): Response
+    {
+        $this->requireCsrf($request, 'end-sessions');
+        $this->accounts->endAllSessions($user);
+        $security->logout(false);
+        $this->addFlash('success', 'You are signed out on all devices.');
+
+        return $this->redirectToRoute('app_login', status: Response::HTTP_SEE_OTHER);
     }
 
     /** GET shows a button; only the POST uses the token, so mail scanners that open links do not. */

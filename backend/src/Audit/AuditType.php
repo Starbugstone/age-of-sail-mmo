@@ -17,6 +17,9 @@ final class AuditType
     public const VERIFICATION_SENT = 'account.verification_sent';
     public const PASSWORD_RESET_REQUESTED = 'account.password_reset_requested';
     public const PASSWORD_RESET = 'account.password_reset';
+    public const PASSWORD_CHANGED = 'account.password_changed';
+    public const PASSWORD_CHANGE_FAILED = 'account.password_change_failed';
+    public const SESSIONS_ENDED = 'account.sessions_ended';
     public const ADMIN_SUSPEND = 'admin.suspend';
     public const ADMIN_UNSUSPEND = 'admin.unsuspend';
     public const ADMIN_GRANT = 'admin.grant_admin';

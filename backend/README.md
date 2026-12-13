@@ -14,7 +14,7 @@ make admin EMAIL=you@example.com NAME="Harbour Master"   # asks for a password
 
 | URL | What |
 | --- | --- |
-| http://127.0.0.1:8600/login | Sign in, then **Open the admin panel** |
+| http://127.0.0.1:8600/login | Sign in. `/account` is the player's dashboard; administrators also see **Open the admin panel** |
 | http://127.0.0.1:8600/register | Create a player account |
 | http://127.0.0.1:8602/ | Mailpit: confirmation and reset emails |
 | http://127.0.0.1:8600/api/health | Readiness, `{"status":"ok"}` |
@@ -48,9 +48,22 @@ The deployment copies the ocean lab build into `public/`, so `/` serves the brow
 - The confirmation page asks for a button press, so mail scanners that open links do not use the token.
 - Sign-up and reset requests give the same answer whether or not the address has an account. If someone signs up with a registered address, its owner receives an email with a sign-in and reset link.
 - Sign-in is throttled to 5 attempts per minute per address and client IP. Sign-up is limited to 5 per hour per IP; verification and reset emails to 3 per hour per IP and per address. State lives in the filesystem cache.
-- `User::$sessionVersion` ends every session of an account when it changes: suspension, password reset, role change and **End all sessions** increment it, and the next request of an old session is anonymous.
+- `User::$sessionVersion` ends every session of an account when it changes: suspension, password reset, password change, role change, the administrator's **End all sessions** and the player's **Sign out on all devices** increment it, and the next request of an old session is anonymous.
 - Every request also reloads the account and ends the session if it is suspended or unconfirmed, even when the database was changed by hand. `User::isEqualTo()` does this; Symfony 8's `user_checker_on_refresh` option would, but Symfony 7.4 lacks it.
 - Emails are sent during the request (no queue worker on shared hosting). A failed send is an error the user can retry.
+
+### Account dashboard
+
+`/account` is the signed-in player's page. It shows the captain name, email, status, sign-up date and last sign-in (UTC), a **Play** button to `/`, and the admin panel link for administrators. It reads only `user_account` and `audit_event`. The template renders a **Your captain** section (`templates/account/_captain.html.twig`) only when the controller passes a `captain` variable; the captain slice will fill it.
+
+- **Change password** (`/account/password`) asks for the current password and a new one of at least 10 characters. The password, the session version and the `account.password_changed` audit row commit in one flush. Every other session ends. The browser that made the change stays signed in, because its session is saved with the new password and session version, and it gets a new session id. A wrong current password changes nothing and writes `account.password_change_failed`. No email is sent yet.
+- Password changes are limited to 5 attempts per 15 minutes per account, counted whether or not they succeed, so a stolen session cannot guess the current password quickly. Over the limit the page answers 429.
+- **Sign out on all devices** (`POST /account/sessions/end`) increments the session version, writes `account.sessions_ended` and signs out the current browser too.
+- Both forms carry a CSRF token; a missing or wrong token is a 403 and changes nothing.
+- Two concurrent changes on one account each check the old password and the last write wins. A lost increment of the session version still changes its value, so old sessions end either way.
+- **Recent account activity** lists the last 10 audit rows whose subject is the account (`idx_audit_subject`), as a UTC time and a fixed sentence per event type (`App\Audit\AccountActivity`). Event types without a sentence, such as `presence.rejected_jump`, are not listed.
+- The player view shows no IP address, not even a truncated one, no audit context (suspension reason, failure reason) and no name of the administrator who acted. Reasons: anyone who gets into an account, for example on a shared computer or with a stolen session, would otherwise read where the owner signs in from; a truncated address still gives the provider and region; and IP retention is still an open privacy decision. The times are enough for a player to spot a sign-in they did not make. Administrators see addresses in the admin log.
+- Rows where the account is only the actor are administrator actions on other accounts. They stay in the admin log, so the dashboard never shows another player's data.
 
 ## Sessions and CSRF
 
@@ -78,7 +91,7 @@ The world view page polls `/admin/world/players.json` every 3 s with one request
 
 ## Audit log and statistics
 
-`audit_event` records sign-ins, failed and throttled sign-ins, sign-outs, sign-ups, confirmations, reset requests and resets, every administrator action, console account commands and rejected position jumps, with UTC time and client IP. A failed sign-in on an unknown address is logged without the address. Deleting an account sets its user columns to NULL and keeps the captain name in `subject_label`. Rows older than 90 days are deleted by the cron command. IP retention is a privacy decision still open before launch ([roadmap](../docs/roadmap.md#m3--playable-closed-alpha)).
+`audit_event` records sign-ins, failed and throttled sign-ins, sign-outs, sign-ups, confirmations, reset requests and resets, password changes and refused changes, **Sign out on all devices**, every administrator action, console account commands and rejected position jumps, with UTC time and client IP. A failed sign-in on an unknown address is logged without the address. Deleting an account sets its user columns to NULL and keeps the captain name in `subject_label`. Rows older than 90 days are deleted by the cron command. IP retention is a privacy decision still open before launch ([roadmap](../docs/roadmap.md#m3--playable-closed-alpha)).
 
 The overview counts accounts, sign-ins and live players with indexed range queries. Peak and history of online players come from `online_sample`, one row per cron run.
 
@@ -106,5 +119,5 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 | Mail server down | Sign-up commits the account, then the send fails with a 500; **Resend confirmation email** retries |
 | Tab sleeps or closes | The lease expires after 35 s and the player leaves the world view |
 | Second tab | Both tabs share the session; reports are serialised by the row lock and throttled together |
-| Session ended by an administrator | The next request is anonymous: 401 from the API, redirect to `/login` for pages |
+| Session ended by an administrator, a password change elsewhere or **Sign out on all devices** | The next request is anonymous: 401 from the API, redirect to `/login` for pages |
 | Concurrent sign-ups with the same name or address | The unique index rejects the second; the API answers `display_name_taken` |

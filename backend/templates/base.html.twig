@@ -9,7 +9,7 @@
 </head>
 <body>
     {% block body %}
-    <main class="card">
+    <main class="card{% block card_class %}{% endblock %}">
         <p class="brand">Maestrale</p>
         {% for type, messages in app.flashes %}
             {% for message in messages %}<p class="notice {{ type }}" role="status">{{ message }}</p>{% endfor %}

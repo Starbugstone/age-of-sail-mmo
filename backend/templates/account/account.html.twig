@@ -1,18 +1,66 @@
 {% extends 'base.html.twig' %}
 {% block title %}Your account{% endblock %}
+{% block card_class %} wide{% endblock %}
 {% block content %}
 <h1>Captain {{ user.displayName }}</h1>
-<dl class="facts">
-    <dt>Email</dt><dd>{{ user.email }}</dd>
-    <dt>Status</dt><dd><span class="badge good">Confirmed</span></dd>
-    <dt>Member since</dt><dd><time datetime="{{ user.createdAt|date('c', 'UTC') }}">{{ user.createdAt|date('j F Y', 'UTC') }}</time></dd>
-</dl>
-<p class="muted">The online game is not open yet. This account will hold your captain, ship and cargo when it is. The browser demo keeps its own local save.</p>
 <p class="links">
-    {% if is_granted('ROLE_ADMIN') %}<a class="button" href="{{ path('admin_dashboard') }}">Open the admin panel</a>{% endif %}
+    <a class="button" href="/">Play</a>
+    {% if is_granted('ROLE_ADMIN') %}<a class="button secondary" href="{{ path('admin_dashboard') }}">Open the admin panel</a>{% endif %}
 </p>
-<form method="post" action="{{ path('app_logout') }}">
-    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
-    <button type="submit" class="secondary">Sign out</button>
-</form>
+<p class="muted">The game still keeps its progress in this browser. This account will hold your captain, ship and cargo when the online game opens.</p>
+
+{# The captain slice passes `captain`; until then this section is not rendered. #}
+{% if captain|default(null) is not null %}
+<section aria-labelledby="captain-h">
+    <h2 id="captain-h">Your captain</h2>
+    {% include 'account/_captain.html.twig' %}
+</section>
+{% endif %}
+
+<section aria-labelledby="account-h">
+    <h2 id="account-h">Account</h2>
+    <dl class="facts">
+        <dt>Captain name</dt><dd>{{ user.displayName }}</dd>
+        <dt>Email</dt><dd>{{ user.email }}</dd>
+        <dt>Status</dt><dd>{% include 'admin/_status.html.twig' %}</dd>
+        <dt>Member since</dt><dd><time datetime="{{ user.createdAt|date('c', 'UTC') }}">{{ user.createdAt|date('j F Y', 'UTC') }}</time></dd>
+        <dt>Last sign-in</dt><dd>{% if user.lastLoginAt %}<time datetime="{{ user.lastLoginAt|date('c', 'UTC') }}">{{ user.lastLoginAt|date('Y-m-d H:i', 'UTC') }} UTC</time>{% else %}Not recorded{% endif %}</dd>
+    </dl>
+</section>
+
+<section aria-labelledby="security-h">
+    <h2 id="security-h">Password and sessions</h2>
+    <p class="muted">Signing out on all devices also signs out this browser. Use it if you think someone else has used your account, then change your password.</p>
+    <div class="links">
+        <a class="button secondary" href="{{ path('app_account_password') }}">Change password</a>
+        <form method="post" action="{{ path('app_logout') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+            <button type="submit" class="secondary">Sign out</button>
+        </form>
+        <form method="post" action="{{ path('app_account_end_sessions') }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('end-sessions') }}">
+            <button type="submit" class="secondary">Sign out on all devices</button>
+        </form>
+    </div>
+</section>
+
+<section aria-labelledby="activity-h">
+    <h2 id="activity-h">Recent account activity</h2>
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Event</th></tr></thead>
+        <tbody>
+        {% for entry in activity %}
+            <tr>
+                <td class="num"><time datetime="{{ entry.at|date('c', 'UTC') }}">{{ entry.at|date('Y-m-d H:i', 'UTC') }}</time></td>
+                <td>{{ entry.label }}</td>
+            </tr>
+        {% else %}
+            <tr><td colspan="2" class="muted">No activity recorded yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <p class="muted">The last 10 events for this account. If you do not recognise one, change your password.</p>
+</section>
 {% endblock %}
