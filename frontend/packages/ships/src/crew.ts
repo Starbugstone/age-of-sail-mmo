@@ -66,6 +66,7 @@ export function writeCrewPose(
   rudder: number,
   calm: boolean,
   grip?: { reach: number; lift: number },
+  walking = 0,
 ): void {
   const rhythm = time * (activity === 'hauling' ? 3.4 : activity === 'capstan' ? 2.8 : 1.15) + phase;
   const stroke = calm ? 0 : Math.sin(rhythm);
@@ -93,19 +94,33 @@ export function writeCrewPose(
       turn = -0.28 * lean;
       break;
     case 'helm':
+      // Joint 2 reads the otherwise unused reach channel as a glance.
+      // Keep wheel and tiller travel tied solely to the rudder.
+      reach = 1.6 * turn;
       turn = -0.74 * rudder;
-      lean *= 0.3;
+      lean = 0.049 * stroke + 0.027 * lift;
       break;
-    case 'lookout':
-      turn *= 1.65;
-      height = 0.45 + 0.028 * lift;
-      reach = -0.07;
+    case 'patrol':
+    case 'lookout': {
+      // Raise one hand to shade the eyes, then lower it between scans.
+      const shade = calm ? 0 : 0.5 + 0.5 * Math.tanh(3.1 * Math.sin(time * 0.86 + phase));
+      const scan = shade * (1 - walking);
+      turn *= 1.82 - 1.35 * walking;
+      height = -0.15 + 0.68 * scan - 0.065 * walking;
+      reach = -0.08 - 0.13 * walking;
+      lean += 0.075 * scan + 0.09 * walking;
       break;
-    case 'coiling':
-      height = 0.048 * lift;
-      reach = 0.088 * stroke;
-      lean += 0.034 * lift;
+    }
+    case 'coiling': {
+      // Gather a few loops, settle the line, then reach for the next length.
+      const work = calm ? 0 : 0.58 + 0.42 * Math.tanh(2.6 * Math.sin(time * 0.73 + phase));
+      const pull = time * (2.65 + 0.23 * Math.cos(phase)) + phase + 0.44 * stroke;
+      height = work * (0.075 + 0.16 * Math.cos(pull));
+      reach = work * (0.035 + 0.145 * Math.sin(pull));
+      lean += work * (0.066 + 0.115 * Math.sin(pull - 0.35));
+      turn *= 1 - 0.65 * work;
       break;
+    }
     case 'haul net':
       reach = 0.13 + 0.17 * stroke;
       height = -0.07 + 0.15 * lift;

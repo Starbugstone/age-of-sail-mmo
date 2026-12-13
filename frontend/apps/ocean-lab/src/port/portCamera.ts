@@ -3,8 +3,17 @@ import { Ray } from '@babylonjs/core/Culling/ray';
 import { Plane } from '@babylonjs/core/Maths/math.plane';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
-import { clamp, type Vec2 } from '@aos/contracts';
-import { berth } from './paths';
+import { angleDelta, clamp, type Vec2 } from '@aos/contracts';
+import { berth, type Stop } from './paths';
+
+const walkFov = 0.9;
+
+/** Wardrobe insets in CSS pixels, measured when the panel changes size. */
+export interface CaptainPreview {
+  portrait: boolean;
+  right: number;
+  bottom: number;
+}
 
 export class PortCamera {
   readonly camera: FreeCamera;
@@ -16,10 +25,11 @@ export class PortCamera {
   private readonly ray = new Ray(new Vector3(), new Vector3());
   private readonly eye = new Vector3();
   private changed = true;
+  private portraitProgress = 0;
 
   constructor(
     private readonly scene: Scene,
-    private readonly canvas: HTMLCanvasElement,
+    private readonly canvas: Pick<HTMLCanvasElement, 'clientWidth' | 'clientHeight'>,
   ) {
     this.camera = new FreeCamera('Quay camera', new Vector3(0, 3, -7.3), scene);
     this.camera.minZ = 0.045;
@@ -36,6 +46,23 @@ export class PortCamera {
     this.zoom = clamp(this.zoom + delta, 2.4, 8);
   }
 
+  trackingHeading(p: Vec2, heading: number, stop?: Stop) {
+    if (!stop || stop.id === 'board' || stop.id === 'chapel') return heading;
+    const distance = Math.hypot(stop.x - p.x, stop.z - p.z);
+    if (distance >= 6) return heading;
+
+    // All attendants stand to the right of their stop. Look across the counter,
+    // turning in towards the attendant when a narrow or close view would crop them.
+    const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    const halfWidth = this.zoom * Math.tan(walkFov / 2) * aspect;
+    const side = clamp(1.3 - halfWidth, -0.35, 0.56);
+    const turn = clamp(angleDelta(heading, side), -1.3, 1.3);
+    const t = Math.min(1, (6 - distance) / 4);
+    const target = heading + turn * t * t * (3 - 2 * t);
+    // A bend in the last street can coincide with the turn towards the counter.
+    return this.yaw + clamp(angleDelta(this.yaw, target), -0.65, 0.65);
+  }
+
   pick(x: number, y: number): Vec2 | null {
     const ray = this.scene.createPickingRay(x, y, null, this.camera);
     const distance = ray.intersectsPlane(this.ground);
@@ -43,22 +70,45 @@ export class PortCamera {
     return { x: ray.origin.x + distance * ray.direction.x, z: ray.origin.z + distance * ray.direction.z };
   }
 
-  follow(p: Vec2, editing: boolean, dt: number, reducedMotion: boolean) {
+  private frameCaptain({ portrait, right, bottom }: CaptainPreview, dt: number, reducedMotion: boolean) {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    if (!width || !height) return;
+    const step = dt / 0.32;
+    const progress = reducedMotion ? Number(portrait) : clamp(this.portraitProgress + (portrait ? step : -step), 0, 1);
+    this.portraitProgress = progress;
+    const t = progress * progress * (3 - 2 * progress);
+    const stacked = bottom > 0;
+    const visibleHeight = Math.max(1, height - bottom);
+    const fullDistance = stacked ? 5.1 : 3.1;
+    // Reserve 2.25 m above a bottom sheet, including clearance for the turning boots.
+    const fullHeight = stacked ? (2.25 * height) / visibleHeight : 2 * fullDistance * Math.tan(0.78 / 2);
+    // Fit the turned brim and shoulders into the unobscured part of the canvas.
+    // Hold the portrait lens back from the face to limit perspective distortion.
+    const scale = Math.max(0.66 / visibleHeight, 0.68 / Math.max(1, width - right));
+    const span = fullHeight * (1 - t) + height * scale * t;
+    const distance = fullDistance * (1 - t) + 1.8 * t;
+    this.camera.fov = 2 * Math.atan(span / (2 * distance));
+    const fullOffset = stacked ? 0 : Math.max(0.15 * width, right / 2);
+    const x = (fullOffset * span * (1 - t)) / height;
+    const fullEye = stacked ? 1.855 : 1.16;
+    const y = fullEye * (1 - t) + 1.62 * t;
+    this.camera.position.set(x, y, berth.z - distance);
+    // Aim halfway up the figure, shifting the lens as the portrait takes over.
+    const shift = (0.5 * span) / height;
+    const tilt = ((fullEye - 0.94) * span * (1 - t)) / fullHeight;
+    this.camera.setTarget(this.eye.set(x + right * shift * t, y - tilt - bottom * shift, berth.z));
+  }
+
+  follow(p: Vec2, preview: CaptainPreview | null, dt: number, reducedMotion: boolean) {
     const { camera, ray } = this;
-    if (editing) {
-      const phone = this.canvas.clientWidth <= 680;
-      camera.fov = 0.78;
-      const distance = phone ? 5.1 : 3.1;
-      const x = phone
-        ? 0
-        : (distance * 0.3 * Math.tan(camera.fov / 2) * this.canvas.clientWidth) / this.canvas.clientHeight;
-      const y = phone ? 0.035 : 0.94;
-      camera.position.set(x, y + (phone ? 1.82 : 0.22), berth.z - distance);
-      camera.setTarget(this.eye.set(x, y, berth.z));
+    if (preview) {
+      this.frameCaptain(preview, dt, reducedMotion);
       this.changed = true;
       return;
     }
-    camera.fov = 0.9;
+    this.portraitProgress = 0;
+    const reset = this.changed;
+    camera.fov = walkFov;
     const c = Math.cos(this.pitch);
     const direction = this.eye.set(-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c);
     const targetY = 1.27;
@@ -80,7 +130,9 @@ export class PortCamera {
     }
     const previous = Vector3.Distance(ray.origin, camera.position);
     const distance =
-      reducedMotion || previous >= this.reach ? this.reach : this.reach - (this.reach - previous) * Math.exp(-dt * 8);
+      reset || reducedMotion || previous >= this.reach
+        ? this.reach
+        : this.reach - (this.reach - previous) * Math.exp(-dt * 8);
     direction.scaleAndAddToRef(distance, camera.position.copyFrom(ray.origin));
     camera.setTarget(ray.origin);
     return distance;

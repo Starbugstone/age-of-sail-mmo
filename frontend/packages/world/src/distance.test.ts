@@ -1,12 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { terrainBands, propRange, fadeIn } from './distance';
-import { patchGeometry, parentStencil, patchWeights } from './patch';
+import { patchGeometry, parentStencil, patchWeights, terrainStrides } from './patch';
 
 describe('continuous coast detail', () => {
-  it.each([
-    [1, 4],
-    [4, 8],
-  ])('lands every stride %i vertex on the stride %i triangle, including the stitched rim', (stride, parent) => {
+  const transitions = terrainStrides.slice(1).map((parent, i) => [terrainStrides[i]!, parent] as const);
+  it.each(transitions)('morphs stride %i onto stride %i, including the rim', (stride, parent) => {
     const cells = 64,
       spacing = 500 / cells;
     const { positions } = patchGeometry(cells, stride, spacing);

@@ -1,12 +1,37 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { wardrobe, type CaptainLook } from './appearance';
+import type { CaptainPreview } from './portCamera';
 const look = defineModel<CaptainLook>({ required: true });
-defineEmits<{ save: []; cancel: [] }>();
+const emit = defineEmits<{ save: []; cancel: []; preview: [view: CaptainPreview] }>();
 const labels = { skin: 'Skin tone', hair: 'Hair', coat: 'Coat', sash: 'Sash' };
 const form = ref<HTMLFormElement | null>(null);
-onMounted(() => form.value?.querySelector('button')?.focus());
 const features = { hat: 'Tricorne', beard: 'Beard', queue: 'Ponytail' };
+const portrait = ref(false);
+let resize: ResizeObserver;
+function framePreview() {
+  const panel = form.value;
+  const quay = panel?.offsetParent;
+  if (!panel || !quay) return;
+  // The panel and the camera share the same inset viewport.
+  const below = panel.offsetLeft === 0;
+  emit('preview', {
+    portrait: portrait.value,
+    right: below ? 0 : quay.clientWidth - panel.offsetLeft,
+    bottom: below ? panel.offsetHeight : 0,
+  });
+}
+function toggleView() {
+  portrait.value = !portrait.value;
+  framePreview();
+}
+onMounted(() => {
+  form.value?.querySelector('button')?.focus();
+  framePreview();
+  resize = new ResizeObserver(framePreview);
+  resize.observe(form.value!, { box: 'border-box' });
+});
+onBeforeUnmount(() => resize.disconnect());
 </script>
 
 <template>
@@ -18,29 +43,57 @@ const features = { hat: 'Tricorne', beard: 'Beard', queue: 'Ponytail' };
     @keydown.esc.prevent="$emit('cancel')"
   >
     <h2>Customise your captain</h2>
-    <small>Drag the captain to turn the preview.</small>
-    <fieldset v-for="(choices, key) in wardrobe" :key="key">
-      <legend>
-        {{ labels[key] }}<span> · </span><b>{{ look[key] }}</b>
-      </legend>
-      <button
-        v-for="(tint, name) in choices"
-        :key="name"
-        type="button"
-        :aria-label="labels[key] + ' · ' + name"
-        :title="name"
-        :aria-pressed="look[key] === name"
-        @click="look = { ...look, [key]: name }"
-      >
-        <span :style="{ background: tint }">{{ look[key] === name ? '✓' : '' }}</span>
+    <div class="preview">
+      <button type="button" @click="toggleView">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M2 7V3h4m12 0h4v4M2 17v4h4m12 0h4v-4" />
+          <g v-if="portrait">
+            <circle cx="12" cy="5.5" r="2" />
+            <path d="M7 14l2-5h6l2 5m-8 6 1-7h4l1 7" />
+          </g>
+          <g v-else>
+            <circle cx="12" cy="9" r="3.5" />
+            <path d="M5 18q1-4 7-4t7 4" />
+          </g>
+        </svg>
+        {{ portrait ? 'Full figure' : 'Portrait' }}
       </button>
-    </fieldset>
-    <div class="features">
-      <label v-for="(title, key) in features" :key="key"
-        ><input type="checkbox" :checked="look[key]" @change="look = { ...look, [key]: !look[key] }" />{{
-          title
-        }}</label
-      >
+      <small>Drag or use ← → to turn.</small>
+    </div>
+    <div class="choices">
+      <fieldset v-for="(choices, key) in wardrobe" :key="key">
+        <legend>
+          {{ labels[key] }}<span> · </span><b>{{ look[key] }}</b>
+        </legend>
+        <button
+          v-for="(tint, name) in choices"
+          :key="name"
+          type="button"
+          :aria-label="labels[key] + ' · ' + name"
+          :title="name"
+          :aria-pressed="look[key] === name"
+          @click="look = { ...look, [key]: name }"
+        >
+          <span :style="{ background: tint }">{{ look[key] === name ? '✓' : '' }}</span>
+        </button>
+      </fieldset>
+      <div class="features">
+        <label v-for="(title, key) in features" :key="key"
+          ><input type="checkbox" :checked="look[key]" @change="look = { ...look, [key]: !look[key] }" />{{
+            title
+          }}</label
+        >
+      </div>
     </div>
     <footer>
       <button type="button" @click="$emit('cancel')">Cancel</button><button type="submit">Save appearance</button>
@@ -51,19 +104,34 @@ const features = { hat: 'Tricorne', beard: 'Beard', queue: 'Ponytail' };
 <style scoped>
 .outfit {
   pointer-events: auto;
-  position: fixed;
+  position: absolute;
   right: 1em;
   top: 50%;
   transform: translateY(-50%);
   width: 280px;
   padding: 1em;
-  max-height: 88dvh;
-  overflow: auto;
+  max-height: min(88%, 100% - 2em - 1rem);
+  display: flex;
+  flex-direction: column;
   background: #112634f5;
   color: var(--hud-ink);
   border: 1px solid var(--hud-border);
   border-radius: 0.5em;
   box-shadow: 0 0.4em 2em #08142277;
+}
+/* Keep the view switch and both actions reachable while scrolling the wardrobe. */
+h2,
+.preview,
+footer {
+  flex: none;
+}
+.choices {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the keyboard focus outlines on the outer swatches. */
+  margin-inline: -4px;
+  padding-inline: 4px;
+  scroll-padding-block: 4px;
 }
 h2 {
   font:
@@ -71,6 +139,25 @@ h2 {
     serif;
   color: var(--hud-gold);
   margin: 0;
+}
+.preview,
+.preview button {
+  display: flex;
+  align-items: center;
+}
+.preview {
+  gap: 0.8em;
+  margin-top: 0.45em;
+}
+.preview button {
+  flex: none;
+  justify-content: center;
+  gap: 0.4em;
+  min-width: 8.5em;
+  min-height: 40px;
+}
+.preview svg {
+  color: var(--hud-gold);
 }
 fieldset {
   border: none;
@@ -109,9 +196,9 @@ footer {
   display: flex;
   justify-content: space-between;
   gap: 0.45em;
-  flex-wrap: wrap;
 }
 .features {
+  flex-wrap: wrap;
   font-size: 0.92em;
 }
 label {
@@ -131,21 +218,20 @@ footer button {
   color: #112634;
   font-weight: 600;
 }
-@media (max-width: 680px) {
+@media (max-width: 680px), (max-height: 500px) {
   .outfit {
-    top: auto;
-    bottom: 0;
-    max-height: 41dvh;
-    transform: none;
-    width: auto;
-    left: 0;
+    box-sizing: border-box;
     right: 0;
+    padding: 8px;
+  }
+  .preview {
+    gap: 0.4em;
   }
   fieldset {
     position: relative;
-    padding-left: 31%;
+    padding-left: max(27%, 5.5em);
     min-width: 0;
-    margin: 0.35em 0;
+    margin: 4px 0;
   }
   legend {
     position: absolute;
@@ -153,6 +239,7 @@ footer button {
     top: 50%;
     transform: translateY(-50%);
     font-size: 0.94em;
+    line-height: 1.25;
   }
   legend span {
     display: none;
@@ -166,7 +253,32 @@ footer button {
     padding: 2px;
   }
   footer {
-    padding-top: 0.3em;
+    padding-top: 4px;
+  }
+  footer button {
+    flex: auto;
+  }
+}
+@media (max-width: 680px) {
+  .outfit {
+    inset: auto 0 0;
+    max-height: 52%;
+    transform: none;
+    width: auto;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .outfit {
+    inset: 50% 0 auto auto;
+    transform: translateY(-50%);
+    max-height: 100%;
+    width: clamp(268px, 56%, 380px);
+  }
+  h2 {
+    display: none;
+  }
+  .preview {
+    margin-top: 0;
   }
 }
 </style>

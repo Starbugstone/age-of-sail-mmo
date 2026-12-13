@@ -5,8 +5,16 @@
  * history) and changes nothing. The game app must not use it.
  */
 import type { SeaAudioInspection } from '@aos/audio';
-import type { BowerState, NetInspection } from '@aos/ships';
-import type { CrewInspection, ShipRowing, ShipVisual, ShipAnchor, WeatherState, WildlifeEvent } from '@aos/contracts';
+import { shipLodCoverage, type BowerState, type NetInspection } from '@aos/ships';
+import type {
+  CrewInspection,
+  QualityPreset,
+  ShipRowing,
+  ShipVisual,
+  ShipAnchor,
+  WeatherState,
+  WildlifeEvent,
+} from '@aos/contracts';
 import type { TradeLabSnapshot } from '@aos/trade-lab';
 
 import type { RouteSnapshot } from './route';
@@ -15,8 +23,10 @@ export interface ShipVisualInspection {
   readonly crew: CrewInspection;
   readonly damageFraction: number;
   readonly smouldering: boolean;
-  /** Active detail level from the `LOD<n>_` mesh names: 0 closest … 2 farthest; null if none is enabled. */
+  /** Dominant detail level: 0 closest … 2 farthest; null if none is enabled. */
   readonly lod: number | null;
+  /** Fraction of pixels assigned to each detail level, from near to far. */
+  readonly lodCoverage: readonly number[];
   /** Whether the ship root is enabled (traffic is hidden beyond its visible range). */
   readonly visible: boolean;
   /** Current morph target weights of the active level, by target name (sail fill, luff, flag...). */
@@ -34,6 +44,7 @@ export interface TrafficInspection extends ShipVisualInspection {
 }
 
 export interface LabInspection {
+  readonly waterQuality: QualityPreset;
   /** Sea and sky the renderer is using now. Lags `environment` while a transition blends. */
   readonly weather: WeatherState & { readonly windFromDeg: number; readonly windKn: number };
   /** Rendered (cosmetic) attitude of the player ship from the buoyancy solver. */
@@ -113,13 +124,17 @@ const LOD_NAME = /^LOD(\d)_/;
 export function inspectShipVisual(ship: ShipVisual): ShipVisualInspection {
   const { root } = ship;
   let lod: number | null = null;
+  const lodCoverage = [0, 0, 0];
   const cloth: Record<string, number> = {};
   let smouldering = false;
   for (const mesh of root.getChildMeshes(false)) {
     if (mesh.name === 'smouldering quarterdeck') smouldering = mesh.isEnabled();
     const match = LOD_NAME.exec(mesh.name);
     if (!match || !mesh.isEnabled(false)) continue;
-    lod = Number(match[1]);
+    const level = Number(match[1]);
+    const weight = shipLodCoverage(mesh);
+    lodCoverage[level] = weight;
+    if (lod === null || weight > lodCoverage[lod]!) lod = level;
     const manager = mesh.morphTargetManager;
     if (!manager) continue;
     for (let i = 0; i < manager.numTargets; i++) {
@@ -132,6 +147,7 @@ export function inspectShipVisual(ship: ShipVisual): ShipVisualInspection {
     damageFraction: ship.damageFraction,
     smouldering,
     lod,
+    lodCoverage,
     visible: root.isEnabled(false),
     cloth,
   };

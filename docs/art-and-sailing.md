@@ -108,7 +108,11 @@ Animate sail billow/flapping based on wind angle and trim; yards/booms turn plau
 | Storm | Low visibility, rain, stronger spray and waves, thunder | Reef or divert; bounded risk/damage, slower or riskier shipping |
 | Day / sunset / night | Warm horizon, cool moonlight, lanterns and lighthouse beacons | Visibility/route planning; never make controls unreadable |
 
-Use shared regional weather fields or discrete bounded weather cells with effective UTC time, revision, wind vector, wind strength, sea state, wave seed/parameters and lighting/day-cycle epoch. Blend visuals continuously across regions and transitions; do not randomly reseed on reload. Server determines weather and its effects on speed, routes, damage and world events. Visual weather may differ in particle density or wave detail per preset, not in gameplay outcomes. Define deterministic weather schedules and economic rate transitions so ports react to disruptions consistently without requiring a background simulation. Example: storm-disrupted grain routes could create shortages and profitable alternative trade routes. Avoid mechanically punishing players for graphics settings, disconnects or inaccessible visibility. Start with weather/lighting presets in the sandbox; server weather and economy interactions follow after the shared-state tests. No real-time weather API required.
+The demo uses a local forecast and accelerated lighting. Online, follow [Mediterranean weather and daylight](architecture.md#mediterranean-weather-and-daylight). Show the regional wind’s **from** bearing, speed in knots and Beaufort force, or **Calm** at zero speed. Wind trails stream downwind. Sails and pennants respond to the apparent wind aboard each ship.
+
+Blend the sky, waves and audio across regional boundaries and hourly updates. Turn wind cues through the shortest arc across north. Keep the wave seed stable on reload and time lanterns and beacons to local sunset and sunrise.
+
+The server determines how each weather revision affects speed, routes, damage and world events. Apply economic rate changes at recorded UTC boundaries so ports react consistently without a background simulation. A storm disrupting grain routes could create shortages and profitable alternatives. Keep gameplay outcomes independent of particle density and wave detail. Avoid penalising players for disconnects or inaccessible visibility. Test shared state before introducing economic effects.
 
 ## 5. Camera, navigation and accessibility
 

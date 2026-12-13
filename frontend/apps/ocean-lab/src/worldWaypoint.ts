@@ -16,6 +16,28 @@ import './worldWaypoint.css';
 
 const WATER_PLANE = new Plane(0, 1, 0, 0);
 
+/** Pick the visible ship, including its sails. The player's hull and foreground
+ * coast block a hail. Probe a little either side of a finger on a small screen. */
+export function pickVessel(
+  scene: Scene,
+  camera: Camera,
+  x: number,
+  y: number,
+  world: WorldSystem,
+  owner: (mesh: AbstractMesh) => string | undefined,
+  touch: boolean,
+): string | undefined {
+  const offsets = touch ? [0, -9, 9] : [0, -3, 3];
+  for (const offset of offsets) {
+    const ray = scene.createPickingRay(x + offset, y, null, camera);
+    const hit = scene.pickWithRay(ray, (mesh) => mesh.isEnabled() && mesh.isVisible && !!owner(mesh));
+    if (!hit?.pickedMesh || !hit.pickedPoint) continue;
+    if (world.terrainOccludes(ray.origin, hit.pickedPoint)) return;
+    const id = owner(hit.pickedMesh);
+    return id === 'player' ? undefined : id;
+  }
+}
+
 export function pickMeanSeaLevel(
   scene: Scene,
   camera: Camera,

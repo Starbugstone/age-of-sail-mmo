@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChartData } from '@aos/contracts';
 import manifest from '@shared/data/world/lab-region/manifest.json';
 import { ElevationField, type Region } from './field';
-import { patchGeometry, patchSampler } from './patch';
+import { patchGeometry, patchSampler, terrainStrides } from './patch';
 
 const region = manifest as Region;
 const contours = JSON.parse(
@@ -110,7 +110,50 @@ describe('signed elevation tiles', () => {
   });
 });
 
-it.each([1, 4, 8])('stitches the LOD at stride %i to every adjacent elevation post', (stride) => {
+it('gives Serra d’Albèra a long crest, a steep north scarp and a gentler southern flank', () => {
+  const { x, z } = region.places.find((place) => place.id === 'ridge')!.pos;
+  const crest = field.elevationAt(x, z);
+  expect(crest).toBeGreaterThan(270);
+  expect(Math.max(...field.tileMax)).toBeLessThan(370);
+  expect(field.elevationAt(x + 300, z + 70)).toBeGreaterThan(220);
+  const northDrop = crest - field.elevationAt(x, z + 180);
+  const southDrop = crest - field.elevationAt(x, z - 180);
+  expect(northDrop).toBeGreaterThan(110);
+  expect(northDrop).toBeGreaterThan(1.7 * southDrop);
+});
+
+it('preserves the skyline of Serra d’Albèra from the northeast approach', () => {
+  const { chunkSize, cellsPerChunk, bounds } = region;
+  const samplers = terrainStrides.slice(1).map((stride) => patchSampler(cellsPerChunk, stride));
+  const worst = samplers.map(() => 0);
+  // Compare the rise/run of each silhouette to the full survey on the
+  // same rays, at a low chase camera height, before haze and vegetation.
+  for (let bearing = 202; bearing <= 252; bearing += 0.5) {
+    const angle = (bearing * Math.PI) / 180;
+    let reference = -Infinity;
+    const peaks = samplers.map(() => -Infinity);
+    for (let d = 600; d < 2300; d += 4) {
+      const x = 2129 + d * Math.sin(angle),
+        z = 3947 + d * Math.cos(angle);
+      const col = Math.floor((x - bounds.minX) / chunkSize);
+      const row = Math.floor((z - bounds.minZ) / chunkSize);
+      const tile = row * field.columns + col;
+      reference = Math.max(reference, (field.elevationAt(x, z) - 12) / d);
+      samplers.forEach((sample, i) => {
+        peaks[i] = Math.max(peaks[i]!, (sample(field, tile, x, z) - 12) / d);
+      });
+    }
+    peaks.forEach((peak, i) => {
+      worst[i] = Math.max(worst[i]!, Math.abs(peak - reference));
+    });
+  }
+  // Approximate vertical pixel error in a level view at 720p, vertical FOV 0.8 rad.
+  const focalLength = 360 / Math.tan(0.4);
+  expect(worst[0]! * focalLength).toBeLessThan(3);
+  expect(worst[1]! * focalLength).toBeLessThan(6);
+});
+
+it.each(terrainStrides)('stitches the LOD at stride %i to every adjacent elevation post', (stride) => {
   const cells = region.cellsPerChunk;
   const { positions, indices } = patchGeometry(cells, stride, 1);
   // Only perimeter edges appear once. Check topology as well as coordinates to catch T junctions.
@@ -130,7 +173,7 @@ it.each([1, 4, 8])('stitches the LOD at stride %i to every adjacent elevation po
   }
 });
 
-it.each([1, 4, 8])('seats props on the triangles actually drawn at stride %i', (stride) => {
+it.each(terrainStrides)('seats props on the triangles actually drawn at stride %i', (stride) => {
   const cells = region.cellsPerChunk;
   const tile = Math.floor(field.rows / 2) * field.columns + Math.floor(field.columns / 2);
   const x0 = field.bounds.minX + (tile % field.columns) * region.chunkSize;

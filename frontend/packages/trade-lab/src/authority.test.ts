@@ -15,12 +15,22 @@ describe('lab save', () => {
     hold: { wine: 3, 'fresh-fish': 12 },
     dockedAt: 'velastra',
     nextActionId: 4,
-    cast: { id: 3, groundId: shoal.id, commodityId: 'fresh-fish', unitsPerHour: 600, startSec: 480, bout: true },
+    cast: {
+      id: 3,
+      groundId: shoal.id,
+      centre: shoal.centre,
+      commodityId: 'fresh-fish',
+      unitsPerHour: 600,
+      startSec: 480,
+      bout: true,
+    },
     cooldowns: { [shoal.id]: 700 },
   };
 
   it('round-trips through JSON', () => {
     expect(parseSave(data, serializeSave(valid))).toEqual({ save: valid, problem: null });
+    const legacy = JSON.stringify({ ...valid, cast: { ...valid.cast, centre: undefined } });
+    expect(parseSave(data, legacy).save?.cast).toEqual(valid.cast);
     expect(parseSave(data, null)).toEqual({ save: null, problem: null });
   });
 
@@ -40,6 +50,7 @@ describe('lab save', () => {
     expect(tamper({ cast: { ...valid.cast, id: 4 } })).toMatch(/cast/);
     expect(tamper({ cast: { ...valid.cast, unitsPerHour: 6000 } })).toMatch(/cast/);
     expect(tamper({ cast: { ...valid.cast, groundId: 'atlantis' } })).toMatch(/cast/);
+    expect(tamper({ cast: { ...valid.cast, centre: { x: 0, z: 0 } } })).toMatch(/cast/);
     expect(tamper({ cooldowns: { [shoal.id]: 5000 } })).toMatch(/cooldown/);
   });
 });

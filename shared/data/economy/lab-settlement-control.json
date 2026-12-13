@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "regionId": "lab-region",
+  "revision": 1,
+  "owners": [
+    { "settlementId": "velastra", "factionId": "merchants" },
+    { "settlementId": "torre-grigia", "factionId": "pirates" }
+  ]
+}

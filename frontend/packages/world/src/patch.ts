@@ -1,5 +1,9 @@
 import type { ElevationField } from './field';
 
+/** Halve the post density at each handoff. Keep the coastal mesh, its morph
+ * targets and vegetation roots on exactly the same three triangulations. */
+export const terrainStrides = [1, 2, 4] as const;
+
 /** All three interiors end on the same full-resolution boundary, including the corner cells. */
 export function patchGeometry(cells: number, stride: number, spacing: number) {
   const positions: number[] = [];

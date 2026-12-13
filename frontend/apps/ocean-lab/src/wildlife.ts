@@ -25,8 +25,8 @@ interface Options {
   environment: () => EnvironmentState;
   /** Where a boil's churned water goes: the ocean's foam. */
   churn?: (slot: number, x: number, z: number, radiusM: number, strength: number) => void;
-  /** Fishing grounds: a fishing-cue species is drawn only on one of these, during its bout. Default: the lab's. */
-  grounds?: readonly LabGround[];
+  /** The current chart is also the authority for displaying feeding bouts. */
+  grounds: readonly LabGround[];
 }
 
 /** A fishing ground as the wildlife needs it: the cue's circle, and the kind that says which fish live there. */
@@ -50,7 +50,7 @@ export function groundFishFor(grounds: readonly LabGround[]): FishGround[] {
 export async function createLabWildlife(scene: Scene, params: LabStartParams, options: Options) {
   // On by default (maintainer, 2026-12-09): the sea is never empty. `?wildlife=off` compares without it.
   const mode = params.wildlife ?? 'on';
-  const grounds = options.grounds ?? (await import('@aos/trade-lab')).loadLabTradeData().grounds;
+  let grounds = options.grounds;
   let events: readonly WildlifeEvent[] = [];
   let system: WildlifeView | undefined;
   if (mode !== 'off') {
@@ -100,6 +100,11 @@ export async function createLabWildlife(scene: Scene, params: LabStartParams, op
      * ground's feeding bout. Always false with wildlife off or in fixture mode, which bypass the schedule.
      */
     feedingBout,
+    setGrounds(next: readonly LabGround[]) {
+      grounds = next;
+      lastTick = -Infinity;
+      system?.setGrounds(groundFishFor(next));
+    },
     environmentChanged(env: EnvironmentState, utc: number) {
       if (!schedule) return;
       if (env.seaState !== history.at(-1)!.seaState)

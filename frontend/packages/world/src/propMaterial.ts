@@ -84,7 +84,8 @@ export class LittoralPigment extends MaterialPluginBase {
         vec3 grain=texture2D(propPigment,vec2(p.x*.87-p.z*.62,p.y*.84+p.z*.21)/4.3).rgb;
         vec3 broad;vec4 ground;
         sampleLimestone(propPigment,p.xz,broad,ground);
-        vec3 chalk=mix(vec3(.48,.462,.386),vec3(.725,.71,.62),.64*grain.r+.36*ground.r);
+        vec3 chalk=mix(vec3(.445,.425,.407),vec3(.86,.798,.686),
+                       smoothstep(.29,.74,.64*grain.r+.36*ground.r));
         float dry=smoothstep(.35,3.55,p.y+.5*(grain.g-.5));
         float fracture=smoothstep(.15,.80,grain.r)*max(normalW.y,0.);
         vec3 pigment=mix(chalk,vec3(.69,.668,.57),.22*fracture)*limestoneWash(broad.g,ground.g);

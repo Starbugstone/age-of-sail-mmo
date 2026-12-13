@@ -40,10 +40,33 @@ describe('sound layer levels', () => {
   });
 
   it('silences the bow wash when stopped and the surf in open water', () => {
-    const l = layerLevels({ ...base, speedMs: 0 });
+    const l = layerLevels({ ...base, speedMs: 0, bowImpact: 1 });
     expect(l.bowWash).toBe(0);
     expect(l.surf).toBe(0);
     expect(layerLevels({ ...base, shoreProximity: 1 }).surf).toBeGreaterThan(0.5);
+  });
+
+  it('lifts only the bow wash on entry and keeps the same close and distant balance', () => {
+    for (const closeness of [0, 1]) {
+      const sailing = { ...base, closeness };
+      const flat = layerLevels(sailing);
+      const half = layerLevels({ ...sailing, bowImpact: 0.5 });
+      const full = layerLevels({ ...sailing, bowImpact: 1 });
+      expect(half.bowWash).toBeCloseTo(flat.bowWash * 1.09, 10);
+      expect(full.bowWash).toBeCloseTo(flat.bowWash * 1.18, 10);
+      expect(full).toEqual({ ...flat, bowWash: full.bowWash });
+      expect(layerLevels({ ...sailing, bowImpact: 5 })).toEqual(full);
+    }
+  });
+
+  it('returns to steady wash without carrying a crest into the next HUD update', () => {
+    const out = emptyLayerLevels();
+    const flat = layerLevels(base);
+    for (const bowImpact of [0, -1, NaN, Infinity]) {
+      writeLayerLevels({ ...base, bowImpact: 1 }, out);
+      expect(writeLayerLevels({ ...base, bowImpact }, out)).toEqual(flat);
+    }
+    expect(layerLevels({ ...base, reducedMotion: true, bowImpact: 1 })).toEqual(flat);
   });
 
   it('keeps every gain within 0..1 and every rate finite and non-negative', () => {
@@ -52,6 +75,7 @@ describe('sound layer levels', () => {
         ...base,
         apparentWindMs: 80,
         speedMs: 40,
+        bowImpact: 2,
         seaState: 'storm',
         shoreProximity: 5,
         closeness: 3,
@@ -313,7 +337,7 @@ it('crossfades from a sailing mix to the quay, the stalls and back without stale
   const out = emptyLayerLevels();
   const town = { waterfront: 1, voices: 0.1, yard: 1 };
   writeLayerLevels({ ...base, boilStrength: 1, boilDistanceM: 0 }, out);
-  const quay = { ...writeLayerLevels({ ...base, town }, out) };
+  const quay = { ...writeLayerLevels({ ...base, town, bowImpact: 1 }, out) };
   expect(quay.boil + quay.bowWash + quay.canvasFlapRate).toBe(0);
   writeLayerLevels({ ...base, town: { waterfront: 0, voices: 1, yard: 0 } }, out);
   expect(out.market).toBeGreaterThan(quay.market);

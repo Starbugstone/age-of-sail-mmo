@@ -8,8 +8,8 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 import { advanceSweeps } from './rowing';
+import { cruisingYawRate, smoothWeight, travelScale, yawAcceleration } from './turning';
 import gear from '@shared/data/sailing/anchor.json';
-import voyage from '@shared/data/sailing/voyage.json';
 
 interface AnchorOrderResult {
   state: ShipMotionState;
@@ -68,28 +68,76 @@ export function stepAtAnchor(
   load: number,
   dt: number,
 ): ShipMotionState {
-  const speed = Math.max(0, state.speedMs - (gear.brakeMs2 * dt) / (1 + 0.25 * load));
+  const cruisingYaw = cruisingYawRate(hull, load);
+  const touching = state.grounded || !!state.scraping;
+  const before = state.speedMs * travelScale(state.yawRateRadS, cruisingYaw, touching);
+  // Intersect the forward ray with the swing circle. A turn can leave much
+  // more room along the heading than the radial slack in the cable.
+  const radius = anchorRadiusM(hull);
+  const ox = state.pos.x - anchor.point.x;
+  const oz = state.pos.z - anchor.point.z;
+  const sin = Math.sin(state.headingRad);
+  const cos = Math.cos(state.headingRad);
+  const along = ox * sin + oz * cos;
+  const across = ox * cos - oz * sin;
+  const room = Math.sqrt(Math.max(0, radius ** 2 - across ** 2)) - along;
+  // At constant deceleration, chart travel to rest is half the current
+  // chart speed times the time to stop. Re-evaluate as the hull swings.
+  const brake = gear.brakeMs2 / (1 + 0.25 * load);
+  const stopSec = Math.min(state.speedMs / brake, before > 0 ? (2 * Math.max(0, room)) / before : 0);
+  const speed = stopSec > dt ? state.speedMs * (1 - dt / stopSec) : 0;
+
   const windPressure = clamp(wind.speedMs / 6, 0, 1);
-  const maxTurn = gear.windTurnRadS * windPressure * dt;
-  const turn = clamp(angleDelta(state.headingRad, wind.fromRad), -maxTurn, maxTurn);
-  const heading = wrapAngle(state.headingRad + turn);
-  const travel = (state.speedMs + speed) * 0.5 * dt * (state.grounded || state.scraping ? 1 : voyage.groundScale);
-  let x = state.pos.x + Math.sin(heading) * travel;
-  let z = state.pos.z + Math.cos(heading) * travel;
-  if (speed === 0) {
-    // At rest the centre settles one hull length to leeward. Changes of wind move it gradually.
-    const blend = -Math.expm1((-windPressure * dt) / gear.settleSec);
-    x += (anchor.point.x - hull.lengthM * Math.sin(wind.fromRad) - x) * blend;
-    z += (anchor.point.z - hull.lengthM * Math.cos(wind.fromRad) - z) * blend;
+  const yawAccel = yawAcceleration(hull, load);
+  const limit = gear.windTurnRadS * windPressure;
+  const easeSec = Math.max(dt, limit / yawAccel);
+  const windYaw = clamp(angleDelta(state.headingRad, wind.fromRad) / easeSec, -limit, limit);
+  // Let swing decay more slowly than way. Unwinding faster would restore the
+  // straight-line scale fast enough to accelerate the ship while braking.
+  const carry = speed > 0 ? Math.sqrt(speed / state.speedMs) : 0;
+  const delta = (windYaw - state.yawRateRadS) * (1 - carry);
+  const yawRate = state.yawRateRadS + clamp(delta, -yawAccel * dt, yawAccel * dt);
+  const heading = wrapAngle(state.headingRad + yawRate * dt);
+  const after = speed * travelScale(yawRate, cruisingYaw, touching);
+
+  // Fade the last bit of way as the cable takes the strain. Start with the
+  // ordinary scale even on a slow drop, and restore it before release.
+  const remaining = Math.max(0, anchor.weighRemainingSec - dt);
+  const weighing = anchor.phase === 'weighing';
+  const tether = weighing ? remaining / gear.weighSec : 1;
+  const bowDistance = Math.hypot(along + hull.lengthM / 2, across);
+  const paidOut = smoothWeight(bowDistance / (gear.driftMs * gear.handoffSec));
+  const ease = (v: number) => 1 - paidOut * tether * (1 - smoothWeight(v / (brake * gear.handoffSec)));
+  const travel = (before * ease(state.speedMs) + after * ease(speed)) * 0.5 * Math.min(dt, stopSec);
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  let x = state.pos.x + fx * travel;
+  let z = state.pos.z + fz * travel;
+
+  // Blend in the sideways and following pull before the hull loses way.
+  // Over three drift speeds smoothstep adds at most half the speed we lose.
+  const weight = 1 - smoothWeight(travel / (dt * 3 * gear.driftMs));
+  if (weight > 0) {
+    const tx = anchor.point.x - hull.lengthM * Math.sin(wind.fromRad) - x;
+    const tz = anchor.point.z - hull.lengthM * Math.cos(wind.fromRad) - z;
+    const driftSec = windPressure * dt * tether * weight;
+    const blend = Math.min(
+      -Math.expm1(-driftSec / gear.settleSec),
+      (gear.driftMs * driftSec) / Math.max(1, Math.hypot(tx, tz)),
+    );
+    // Defer only the opposing component until stopped. Average the moving
+    // and holding velocities on the tick that joins them.
+    const holding = speed > 0 ? 0 : state.speedMs > 0 || anchor.phase === 'setting' ? 0.5 : 1;
+    const moving = (1 - holding) * paidOut;
+    const astern = Math.min(0, tx * fx + tz * fz);
+    x += (holding * tx + moving * (tx - astern * fx)) * blend;
+    z += (holding * tz + moving * (tz - astern * fz)) * blend;
   }
   const dx = x - anchor.point.x;
   const dz = z - anchor.point.z;
   const distance = Math.hypot(dx, dz);
-  const radius = anchorRadiusM(hull);
   const taut = distance > radius;
   const nextSpeed = taut ? 0 : speed;
-  const remaining = Math.max(0, anchor.weighRemainingSec - dt);
-  const weighing = anchor.phase === 'weighing';
   return {
     ...state,
     rowing: advanceSweeps(state.rowing, false, dt),
@@ -98,7 +146,7 @@ export function stepAtAnchor(
       : { x, z },
     speedMs: nextSpeed,
     headingRad: heading,
-    yawRateRadS: turn / dt,
+    yawRateRadS: yawRate,
     sails: 'furled',
     sailFill: state.sailFill * Math.exp(-dt / 1.8),
     anchor:

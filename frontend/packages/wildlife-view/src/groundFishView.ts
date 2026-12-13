@@ -13,24 +13,14 @@ import {
   type SeaStateId,
   type Vec2,
 } from '@aos/contracts';
-import { boilHash } from './boil';
 import {
-  CRUISE_MAX_M,
   GROUND_FISH,
   GROUND_FISH_RANGE_M,
-  SCHOOL_GLINTS,
-  createGlint,
+  NearbySchools,
   createGroundFishPose,
-  createReefSchool,
-  createWander,
-  groundClock,
   groundFishVisibility,
-  groundSeed,
-  groundSpreadM,
-  podFish,
-  reefSchool,
-  schoolGlint,
-  wander,
+  groundPatches,
+  schoolFish,
   type FishGround,
   type GroundFishForm,
 } from './groundFish';
@@ -45,7 +35,7 @@ export interface GroundFishState {
   readonly form: GroundFishForm;
   /** Pods or schools drawn. */
   schools: number;
-  /** Single fish drawn (a shoal ground's; a reef school is one quad). */
+  /** Individual fish drawn on either ground. */
   fish: number;
   glints: number;
   ripples: number;
@@ -57,15 +47,15 @@ export interface GroundFishState {
 
 /** How far the sea heaves through the fish's plane, metres: the layer's depth allowance. */
 const LIFT_M: Readonly<Record<SeaStateId, number>> = { calm: 0.3, breeze: 0.8, rough: 1.2, storm: 1.8 };
-/** Fish keep this far from the ship's centre, metres. */
-const HULL_SHY_M = 9;
-const POD_MS = 1.6;
+/** Leave a soft margin along the waterline of the lab's 30 m brig. */
+const HULL_HALF_LENGTH = 17;
+const HULL_HALF_BEAM = 7;
 
 export interface GroundFishFrame {
   readonly quality: QualityPreset;
   readonly utcSec: number;
   readonly environment: EnvironmentState;
-  readonly ship: Vec2;
+  readonly ship: { readonly pos: Vec2; readonly headingRad: number };
   /** Animals and draws the scheduled wildlife left of the preset's caps. */
   readonly animalsLeft: number;
   readonly drawAllowed: boolean;
@@ -79,18 +69,15 @@ export class GroundFishView {
   /** Fish and schools drawn in the last frame, and whether the layer drew. */
   animals = 0;
   drew = false;
-  private readonly seeds: number[];
-  private readonly lead = createWander();
+  private readonly schools: NearbySchools[];
   private readonly fish = createGroundFishPose();
-  private readonly school = createReefSchool();
-  private readonly glint = createGlint();
 
   constructor(
     private readonly scene: Scene,
     private readonly grounds: readonly FishGround[],
   ) {
     this.layer = new GroundFishLayer(scene);
-    this.seeds = grounds.map((g) => groundSeed(g.id));
+    this.schools = grounds.map((g) => new NearbySchools(groundPatches(g)));
     this.states = grounds.map((g) => ({
       groundId: g.id,
       speciesId: g.speciesId,
@@ -117,94 +104,73 @@ export class GroundFishView {
     const plan = GROUND_FISH[frame.quality];
     const visibility = groundFishVisibility(frame.environment.seaState, frame.environment.timeOfDayHours);
     const utc = frame.utcSec;
+    const { pos, headingRad } = frame.ship;
+    const sin = Math.sin(headingRad),
+      cos = Math.cos(headingRad);
     let left = frame.drawAllowed ? Math.max(0, frame.animalsLeft) : 0;
     this.animals = 0;
     layer.begin();
     for (let n = 0; n < grounds.length; n++) {
       const ground = grounds[n]!,
         state = this.states[n]!,
-        seed = this.seeds[n]!;
+        schools = this.schools[n]!;
       state.schools = state.fish = state.glints = state.ripples = 0;
       state.visibility = visibility;
       state.nearestM = Infinity;
       const { x: gx, z: gz } = ground.centre;
       if (left <= 0 || Math.hypot(eye.x - gx, eye.z - gz) - ground.radiusM > GROUND_FISH_RANGE_M) continue;
-      const spread = groundSpreadM(ground.radiusM);
-      if (ground.form === 'pelagic') {
-        // A feeding bout on the ground draws the pods in under the birds and up towards the surface.
-        let gather = 0,
-          bx = 0,
-          bz = 0;
-        const boils = frame.boils;
-        if (boils)
-          for (let b = 0; b < boils.length; b++) {
-            const boil = boils[b]!;
-            if (boil.strength <= gather || Math.hypot(boil.x - gx, boil.z - gz) > ground.radiusM) continue;
-            gather = boil.strength;
-            bx = boil.x;
-            bz = boil.z;
-          }
-        gather *= 0.8;
-        for (let p = 0; p < plan.pods && left > 0; p++) {
-          wander(seed, p, groundClock(utc, reduced), ground.radiusM, POD_MS, this.lead);
-          // Towards the boil, stopping short of it: each pod keeps its own side of the patch.
-          const px = gx + this.lead.dx,
-            pz = gz + this.lead.dz;
-          const offX = gather * (bx - px) * (1 - 14 / Math.max(14, Math.hypot(bx - px, bz - pz))),
-            offZ = gather * (bz - pz) * (1 - 14 / Math.max(14, Math.hypot(bx - px, bz - pz)));
-          const cx = px + offX,
-            cz = pz + offZ;
-          const away = Math.hypot(eye.x - cx, eye.z - cz);
-          if (away > GROUND_FISH_RANGE_M + spread) continue;
-          const top = samples.take() ? surfaceAt(cx, cz) : 0;
-          let shown = 0;
-          for (let i = 0; i < plan.perPod && left > 0; i++) {
-            const fish = podFish(seed, p, i, utc, ground.radiusM, reduced, this.fish);
-            const x = gx + fish.dx + offX,
-              z = gz + fish.dz + offZ;
-            if (groundAt(x, z) > -(CRUISE_MAX_M + 1.5)) continue;
-            if (Math.hypot(x - frame.ship.x, z - frame.ship.z) < HULL_SHY_M) continue;
-            const far = Math.hypot(eye.x - x, eye.z - z);
-            if (far > GROUND_FISH_RANGE_M) continue;
-            const depth = fish.depthM * (1 - 0.5 * gather);
-            const lengthM = 2 + 0.9 * boilHash(seed, p * 64 + i, 27);
-            if (!layer.fish(x, top, z, fish.headingRad, lengthM, (depth - 0.35) / (CRUISE_MAX_M + 0.5), fish.flash))
-              break;
-            // From further off the flank is a point of light, not a shape.
-            if (fish.flash > 0.2 && far > 40 && layer.glint(x, top, z, 0.3, fish.flash)) state.glints++;
-            shown++;
-            left--;
-          }
-          if (shown === 0) continue;
-          state.schools++;
-          state.fish += shown;
-          state.nearestM = Math.min(state.nearestM, away);
+      const reef = ground.form === 'school';
+      // A real feeding bout draws nearby tuna shallower and towards the working birds.
+      let gather = 0,
+        boilRadius = 0,
+        bx = 0,
+        bz = 0;
+      if (!reef && frame.boils)
+        for (const boil of frame.boils) {
+          if (boil.strength <= gather || Math.hypot(boil.x - gx, boil.z - gz) > ground.radiusM) continue;
+          gather = boil.strength;
+          boilRadius = boil.radiusM;
+          bx = boil.x;
+          bz = boil.z;
         }
-      } else {
-        for (let s = 0; s < plan.schools && left > 0; s++) {
-          const school = reefSchool(seed, s, utc, ground.radiusM, reduced, this.school);
-          const x = gx + school.dx,
-            z = gz + school.dz;
-          if (groundAt(x, z) > -1.5) continue;
-          const far = Math.hypot(eye.x - x, eye.z - z);
-          if (far > GROUND_FISH_RANGE_M) continue;
-          const top = samples.take() ? surfaceAt(x, z) : 0;
-          if (!layer.school(x, top, z, school.radiusM, 1 + 97 * boilHash(seed, s, 34))) break;
+      schools.select(pos.x, pos.z, plan.schools);
+      for (let p = 0; p < schools.count && left > 0; p++) {
+        const patch = schools.patch(p);
+        const shift = 0.8 * gather * (1 - 17 / Math.max(17, Math.hypot(bx - patch.x, bz - patch.z)));
+        const cx = patch.x + shift * (bx - patch.x);
+        const cz = patch.z + shift * (bz - patch.z);
+        const away = Math.hypot(eye.x - cx, eye.z - cz);
+        if (away > GROUND_FISH_RANGE_M + patch.reach) continue;
+        const top = samples.take() ? surfaceAt(cx, cz) : 0;
+        const fade = schools.fade(p);
+        let shown = 0;
+        for (let i = 0; i < plan.perSchool && left > 0; i++) {
+          const fish = schoolFish(patch, reef, i, utc, reduced, this.fish);
+          const x = cx + fish.dx,
+            z = cz + fish.dz;
+          if (groundAt(x, z) > -4 || Math.hypot(eye.x - x, eye.z - z) > GROUND_FISH_RANGE_M) continue;
+          const dx = x - pos.x,
+            dz = z - pos.z;
+          const clearance =
+            Math.hypot((dx * cos - dz * sin) / HULL_HALF_BEAM, (dx * sin + dz * cos) / HULL_HALF_LENGTH) - 1;
+          if (clearance <= 0) continue;
+          fish.depthM *= 1 - 0.5 * gather;
+          // Use the same patch as the ocean's churn. Dense froth obscures the swimming fish
+          // under the centre, leaving the actual leaping fish and their spray in front.
+          const rim = boilRadius > 0 ? Math.hypot(x - bx, z - bz) / boilRadius : 2;
+          const froth = gather * Math.max(0, Math.min(1, (1.25 - rim) / 0.8));
+          layer.fish(x, top, z, fish, fade * Math.min(1, clearance / 0.32) * (1 - 0.87 * froth));
+          if (fish.flash > 0.2) state.glints++;
+          if (fish.flash > 0.5) state.ripples++;
+          shown++;
           left--;
-          state.schools++;
-          state.nearestM = Math.min(state.nearestM, far);
-          for (let k = 0; k < SCHOOL_GLINTS; k++) {
-            const glint = schoolGlint(seed, s, k, utc, school.radiusM, school.touch, reduced, this.glint);
-            if (layer.glint(x + glint.dx, top, z + glint.dz, 0.16, glint.brightness)) state.glints++;
-          }
-          if (
-            school.touch > 0 &&
-            layer.ripple(x, top, z, school.radiusM * (0.3 + 0.7 * school.touch), Math.sin(Math.PI * school.touch))
-          )
-            state.ripples++;
         }
+        if (shown === 0) continue;
+        state.schools++;
+        state.fish += shown;
+        state.nearestM = Math.min(state.nearestM, away);
       }
-      this.animals += state.fish + (ground.form === 'school' ? state.schools : 0);
+      this.animals += state.fish;
     }
     const camera = ctx.camera;
     const pixelAngle = (2 * Math.tan(camera.fov / 2)) / Math.max(1, this.scene.getEngine().getRenderHeight());
@@ -216,8 +182,6 @@ export class GroundFishView {
       LIFT_M[frame.environment.seaState],
       GROUND_FISH_RANGE_M,
       pixelAngle,
-      groundClock(utc, reduced),
-      frame.drawAllowed,
     );
     if (!this.drew) {
       this.animals = 0;

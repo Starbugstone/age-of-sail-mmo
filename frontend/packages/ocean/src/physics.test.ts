@@ -1,15 +1,28 @@
 import { sprayStrength } from './wakeGeometry';
 import { SwellSpread, windElevation, swellElevation } from './waves';
 import { draftAtCargoMass } from '@aos/contracts';
+import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import type { BuoyancyInput, ShipVisualSpec, Vec3, WaveSampler, WorldQuery } from '@aos/contracts';
+import voyage from '@shared/data/sailing/voyage.json';
 import brig from '@shared/data/ships/hero-merchant.json';
 import coaster from '@shared/data/ships/lateen-coaster.json';
 import trader from '@shared/data/ships/three-mast-trader.json';
 import { createBuoyancy, cargoHydrostatics, hydrostatics, waterplane } from './buoyancy';
 import { PhaseAtlas, finiteWaveNumber, phaseCacheSlot, shoaling } from './dispersion';
+import { gridEdge, gridMaxEdge } from './grid';
+import { createOcean } from './ocean';
+import { createEnvironment } from './sky';
 import { MarineClimate } from './weather';
 
+const exportedShips = import.meta.glob<ShipVisualSpec>('../../ships/src/specs/*.json', {
+  eager: true,
+  import: 'default',
+});
+const brigVisual = Object.values(exportedShips).find((s) => s.id === brig.id)!;
 const tripod = [
   { x: 0, z: 12, y: 0 },
   { x: -3, z: -8, y: 0 },
@@ -29,6 +42,76 @@ const sample = (heightAt: (x: number, z: number, t: number) => number): WaveSamp
 });
 
 describe('waterplane support and displacement', () => {
+  it('refits each paused hull only when the sea is replaced instantly', () => {
+    const calm = { seaState: 'calm', timeOfDayHours: 12, wind: { fromRad: 1.7, speedMs: 2 } } as const;
+    const storm = { ...calm, seaState: 'storm', wind: { fromRad: 2.4, speedMs: 15 } } as const;
+    for (const hull of Object.values(exportedShips)) {
+      const climate = new MarineClimate(calm);
+      climate.advance(40);
+      const pose = { ...input, pos: { x: 550, z: -1470 } };
+      const solver = createBuoyancy(hull, climate.waves);
+      const before = solver.step(0, 40, pose);
+      climate.set(storm, true);
+      const after = solver.step(0, 40, pose);
+      expect(after).toEqual(createBuoyancy(hull, climate.waves).step(0, 40, pose));
+      expect(Math.abs(after.heaveM - before.heaveM) + Math.abs(after.rollRad - before.rollRad)).toBeGreaterThan(0.01);
+      // Build some momentum. Reapplying the same preset, changing the hour,
+      // or starting a continuous transition must leave that momentum intact.
+      const moving = solver.step(0.1, 40.1, pose);
+      climate.set({ ...storm, timeOfDayHours: 17 }, true);
+      expect(solver.step(0, 40.1, pose)).toEqual(moving);
+      climate.set(calm);
+      expect(solver.step(0, 40.1, pose)).toEqual(moving);
+    }
+  });
+
+  it('fits a paused reset and subsequent unrendered steps to the sea at the new position', () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const wind = { fromRad: (244 * Math.PI) / 180, speedMs: 16 };
+    const environment = createEnvironment(scene, { initial: { seaState: 'storm', wind, timeOfDayHours: 16 } });
+    const ocean = createOcean(scene, { environment });
+    try {
+      const focus = new Vector3(0, 0, -180);
+      const camera = new ArcRotateCamera('orbit', -Math.PI / 2, 1.2, 65, focus, scene);
+      const ctx = { focus, camera, dtSec: 0, timeSec: 40 };
+      const solver = createBuoyancy(brigVisual, ocean.sampler, brig);
+      ocean.update(ctx);
+      solver.step(0, 40, { ...input, pos: focus });
+      solver.reset();
+
+      const spawn = { ...input, pos: { x: 0, z: -1470 }, headingRad: 0.07516, loadFraction: 0 };
+      ocean.advance(40, spawn.pos);
+      const first = solver.step(0, 40, spawn);
+      focus.z = spawn.pos.z;
+      ocean.update(ctx);
+      const fresh = createBuoyancy(brigVisual, ocean.sampler, brig).step(0, 40, spawn);
+      expect(first).toEqual(fresh);
+      expect(solver.step(0, 40, spawn)).toEqual(fresh);
+
+      // Advance several slices without updating the camera or drawing the sea.
+      const fp = environment.optics.climate.waves.footprint;
+      const eye = { ...fp.eye };
+      const lod = { ...fp.lod };
+      ocean.setQuality('low');
+      for (let i = 1; i <= 600; i++) {
+        const pos = { x: i, z: spawn.pos.z + i };
+        ocean.advance(40 + i / 30, pos);
+        expect(fp.x).toBe(pos.x);
+        expect(fp.z).toBe(pos.z);
+      }
+      expect(fp.spacing(fp.x, fp.z)).toBe(gridEdge('low'));
+      expect(fp.spacing(fp.x - 100, fp.z)).toBe(gridMaxEdge('low'));
+      expect(fp.eye).toEqual(eye);
+      expect(fp.lod.z).toBe(lod.z);
+      expect(fp.lod.w).toBe(lod.w);
+    } finally {
+      ocean.dispose();
+      environment.dispose();
+      engine.dispose();
+    }
+  });
+
   it('heels out of a turn, with bounded load response and no roll from rudder alone', () => {
     const solve = (speedMs: number, yawRateRadS: number, loadFraction = 0, grounded = false) => {
       const solver = createBuoyancy(
@@ -138,6 +221,132 @@ describe('waterplane support and displacement', () => {
       expect(solver.step(0, 0, input).heaveM).toBeCloseTo(0, 8);
     }
   });
+  it('gives a crest under the bow more leverage under way, with no heave or heel from speed alone', () => {
+    const solver = createBuoyancy(
+      spec,
+      sample((_x, z) => (z > 10 ? 1 : 0)),
+      brig,
+    );
+    const initialPose = (speedMs: number, grounded = false) => {
+      solver.reset();
+      return solver.step(0, 0, { ...input, speedMs, grounded });
+    };
+    const still = initialPose(0);
+    const sailing = initialPose(5);
+    expect(sailing.pitchRad).toBeGreaterThan(still.pitchRad);
+    expect(sailing.heaveM).toBeCloseTo(still.heaveM, 10);
+    expect(sailing.rollRad).toBeCloseTo(still.rollRad, 10);
+    expect(initialPose(5, true).pitchRad).toBeCloseTo(still.pitchRad, 10);
+  });
+
+  it('transfers only a changing wave slope into heave and forgets it on reset', () => {
+    const solver = createBuoyancy(
+      spec,
+      sample((_x, z, t) => (t > 0 ? z * 0.07 : 0)),
+      brig,
+    );
+    const underway = { ...input, speedMs: 5.5 };
+    const start = solver.step(0, 0, underway);
+    let response = start;
+    let rise = 0;
+    for (let i = 1; i <= 30 * 20; i++) {
+      response = solver.step(1 / 30, i / 30, underway);
+      rise = Math.max(rise, response.heaveM - start.heaveM);
+    }
+    expect(rise).toBeGreaterThan(0.08);
+    expect(response.heaveM).toBeCloseTo(start.heaveM, 4);
+    solver.reset();
+    expect(solver.step(0, 0, underway)).toEqual(start);
+  });
+
+  it('carries the bow over short oncoming crests without jolting the whole brig', () => {
+    const ship = brigVisual;
+    const wind = { fromRad: (244 * Math.PI) / 180, speedMs: 16 };
+    const { waves, weather } = new MarineClimate({ seaState: 'storm', wind, timeOfDayHours: 16 }, 1805);
+    const solver = createBuoyancy(ship, waves, brig);
+    const headingRad = weather.swellToRad + Math.PI;
+    const s = Math.sin(headingRad),
+      c = Math.cos(headingRad);
+    const speedMs = 4.5;
+    const bow = Math.max(...ship.buoyancyPoints.map((p) => p.z));
+    const liftEmpty = 0.5 * (brig.draftLoadedM - brig.draftEmptyM);
+    let pitch = 0,
+      rate = 0,
+      bowError = 0,
+      acceleration = 0,
+      count = 0;
+    for (let i = 0; i < 40 * 30; i++) {
+      const t = 40 + i / 30;
+      const distance = (i / 30) * speedMs * voyage.groundScale;
+      const pos = { x: s * distance, z: -1470 + c * distance };
+      waves.footprint.set('medium', pos.x, pos.z, pos.x - 60 * s, 25, pos.z - 60 * c, 0.001);
+      const pose = solver.step(1 / 30, t, { ...input, pos, headingRad, speedMs, loadFraction: 0 });
+      const nextRate = (pose.pitchRad - pitch) * 30;
+      if (i >= 6 * 30) {
+        const height = pose.heaveM - liftEmpty + bow * Math.sin(pose.pitchRad);
+        bowError += (height - waves.heightAt(pos.x + s * bow, pos.z + c * bow, t)) ** 2;
+        acceleration += ((nextRate - rate) * 30) ** 2;
+        count++;
+      }
+      rate = nextRate;
+      pitch = pose.pitchRad;
+    }
+    // Measure both together. Freezing the pitch or snapping to the surface
+    // should not pass by scoring well on one of the two.
+    expect(Math.sqrt(acceleration / count)).toBeLessThan(0.68);
+    expect(Math.sqrt(bowError / count)).toBeLessThan(1.82);
+  });
+
+  it('limits bow error and angular acceleration as a loaded brig overtakes storm swell at 30 and 120 Hz', () => {
+    const ship = brigVisual;
+    const bow = Math.max(...ship.buoyancyPoints.map((p) => p.z));
+    const wind = { fromRad: (244 * Math.PI) / 180, speedMs: 16 };
+    const { waves, weather } = new MarineClimate({ seaState: 'storm', wind, timeOfDayHours: 16 }, 1805);
+    const headingRad = weather.swellToRad;
+    // Prescribe the same chart track at both frame rates, including voyage compression.
+    const speedMs = 4.5;
+    const groundSpeed = speedMs * voyage.groundScale;
+    const along = (distance: number) => ({
+      x: distance * Math.sin(headingRad),
+      z: -1470 + distance * Math.cos(headingRad),
+    });
+    const replay = (hz: number) => {
+      const solver = createBuoyancy(ship, waves, brig);
+      const poses = [];
+      for (let i = 0; i < 20 * hz; i++) {
+        const pos = along((groundSpeed * i) / hz);
+        const pose = solver.step(1 / hz, 40 + i / hz, { ...input, pos, headingRad, speedMs, loadFraction: 1 });
+        if (i % (hz / 30) === 0) poses.push(pose);
+      }
+      return poses;
+    };
+    const poses = replay(30);
+    const reference = replay(120);
+    let bowError = 0,
+      acceleration = 0,
+      maxHeight = 0,
+      maxAngle = 0;
+    // Discard initial settling. Check an independent centreline point between
+    // the two forward probes, removing the full-load draft displacement.
+    const start = 6 * 30;
+    for (let i = start; i < poses.length; i++) {
+      const pose = poses[i]!,
+        ref = reference[i]!;
+      const { x, z } = along((groundSpeed * i) / 30 + bow);
+      const y = pose.heaveM + (brig.draftLoadedM - brig.draftEmptyM) / 2 + bow * Math.sin(pose.pitchRad);
+      bowError += (y - waves.heightAt(x, z, 40 + i / 30)) ** 2;
+      maxHeight = Math.max(maxHeight, Math.abs(pose.heaveM - ref.heaveM));
+      for (const axis of ['pitchRad', 'rollRad'] as const) {
+        maxAngle = Math.max(maxAngle, Math.abs(pose[axis] - ref[axis]));
+        acceleration += ((pose[axis] - 2 * poses[i - 1]![axis] + poses[i - 2]![axis]) * 30 ** 2) ** 2;
+      }
+    }
+    expect(Math.sqrt(bowError / (poses.length - start))).toBeLessThan(1.4);
+    expect(Math.sqrt(acceleration / (poses.length - start))).toBeLessThan(0.35);
+    expect(maxHeight).toBeLessThan(0.004);
+    expect(maxAngle).toBeLessThan(0.0004);
+  });
+
   it('bounds calm-to-storm impulse, frame gaps and horizontal state at every time step', () => {
     for (const dt of [1 / 240, 1 / 60, 1 / 30, 0.1]) {
       const solver = createBuoyancy(
@@ -156,6 +365,68 @@ describe('waterplane support and displacement', () => {
       }
     }
   });
+  it('supports a tilted keel on terrain but never on a jetty deck above deep water', () => {
+    // At this heel the port aft shoulder moves just beyond the 4 m half-beam.
+    const shoulder = (x: number, z: number) => x < -4.1 && z < -10;
+    const world: WorldQuery = {
+      bounds: { minX: -50, maxX: 50, minZ: -50, maxZ: 50 },
+      elevationAt: () => -10,
+      obstructionAt: (x, z) => (shoulder(x, z) ? 1.65 : -Infinity),
+    };
+    const loaded = { ...input, loadFraction: 1, windHeelRad: 0.055 };
+    const sea = sample(() => 0);
+    const solver = createBuoyancy(spec, sea, brig, world);
+    expect(solver.step(0, 0, { ...loaded, windHeelRad: 0 }).heaveM).toBeCloseTo(-0.5, 10);
+    for (let i = 1; i <= 180; i++) expect(solver.step(1 / 30, i / 30, loaded).heaveM).toBeCloseTo(-0.5, 10);
+
+    const bank = createBuoyancy(spec, sea, brig, {
+      ...world,
+      elevationAt: (x, z) => (shoulder(x, z) ? -3 : -10),
+    });
+    const roll = loaded.windHeelRad;
+    expect(bank.step(0, 0, loaded).heaveM).toBeCloseTo(3.1 * Math.cos(roll) - 4 * Math.sin(roll) - 3, 10);
+  });
+
+  it('settles continuously as a grounded pivot crosses the support threshold at 30, 60 and 120 Hz', () => {
+    const grounded = { ...input, loadFraction: 1, grounded: true };
+    const replay = (hz: number) => {
+      // Cala, frames 1222–1223. Reproduce the effective floor with a level keel.
+      let floor = -0.62506;
+      const world: WorldQuery = {
+        bounds: { minX: -50, maxX: 50, minZ: -50, maxZ: 50 },
+        elevationAt: () => floor - 3.1,
+      };
+      const solver = createBuoyancy(
+        spec,
+        sample(() => 0.244),
+        brig,
+        world,
+      );
+      const start = solver.step(0, 0, grounded);
+      expect(start.heaveM).toBeCloseTo(-0.256, 10);
+      floor = -0.6186;
+      const heights = [];
+      let previous = start;
+      for (let i = 1; i <= hz; i++) {
+        const pose = solver.step(1 / hz, i / hz, grounded);
+        expect(previous.heaveM - pose.heaveM).toBeLessThanOrEqual(0.6 / hz + 1e-10);
+        expect(pose.heaveM).toBeLessThanOrEqual(previous.heaveM);
+        expect(solver.step(0, i / hz, grounded)).toEqual(pose);
+        if (i % (hz / 30) === 0) heights.push(pose.heaveM);
+        previous = pose;
+      }
+      expect(previous.heaveM).toBeCloseTo(floor, 10);
+      floor = -0.1;
+      expect(solver.step(1 / hz, 1 + 1 / hz, grounded).heaveM).toBeCloseTo(floor, 10);
+      floor = -0.6;
+      solver.reset();
+      expect(solver.step(0, 0, grounded).heaveM).toBeCloseTo(floor, 10);
+      return heights;
+    };
+    const reference = replay(30);
+    for (const hz of [60, 120]) replay(hz).forEach((h, i) => expect(h).toBeCloseTo(reference[i]!, 8));
+  });
+
   it('rests on a flat shoal through successive crests and troughs', () => {
     const world: WorldQuery = { bounds: { minX: -50, maxX: 50, minZ: -50, maxZ: 50 }, elevationAt: () => -2.8 };
     const solver = createBuoyancy(
@@ -166,6 +437,22 @@ describe('waterplane support and displacement', () => {
     );
     for (let i = 0; i < 300; i++)
       expect(solver.step(1 / 30, i / 30, { ...input, grounded: true }).heaveM).toBeCloseTo(0.3, 8);
+  });
+
+  it('leaves no spring kick when the bed gives way to water at the same height', () => {
+    let bed = -3.2;
+    const world: WorldQuery = { bounds: { minX: -50, maxX: 50, minZ: -50, maxZ: 50 }, elevationAt: () => bed };
+    const solver = createBuoyancy(
+      spec,
+      sample(() => 0.4),
+      brig,
+      world,
+    );
+    const loaded = { ...input, loadFraction: 1 };
+    const grounded = solver.step(0, 0, { ...loaded, grounded: true });
+    expect(grounded.heaveM).toBeCloseTo(-0.1, 10);
+    bed = -50;
+    for (let i = 1; i <= 30; i++) expect(solver.step(1 / 30, i / 30, loaded).heaveM).toBeCloseTo(grounded.heaveM, 10);
   });
 });
 

@@ -156,6 +156,8 @@ labels follow the [hud](hud.md) overlap rule; waypoints on them use [waypoints](
 
 ## Tuna boil
 
+Use `fishing=fixture` for the fixed-coordinate boil, sound and ground fish recipes below. Ordinary voyages move the schools and casting rings at midnight UTC.
+
 The Banco dei Tonni's feeding bout drawn on the water (docs/wildlife.md §9.8): churned foam through
 the ocean's wake mask, tuna leaping and slashing, shearwaters and gulls wheeling and plunging. The
 boil, the HUD line and the catch bonus all come from the same scheduled `bluefin-tuna` event; the
@@ -170,7 +172,7 @@ feed at the open-sea anchor (1500, −3500) at 6796–7120 s, where there is no 
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | Open `season=summer&hour=10&sea=breeze&paused=1&sails=furled&quality=medium&t=3400&x=1500&z=-2560` | `hud-fishing` names the Banco without the cue; `inspect().wildlife.boils` is `[]`; no tuna in `events`; `economy.fishing.bout` false |
+| 1 | Open `fishing=fixture&season=summer&hour=10&sea=breeze&paused=1&sails=furled&quality=medium&t=3400&x=1500&z=-2560` | `hud-fishing` names the Banco without the cue; `inspect().wildlife.boils` is `[]`; no tuna in `events`; `economy.fishing.bout` false |
 | 2 | `step(200)`, then twelve `step(0.5)` + `nextFrames(1)` | cue line "Birds working · tuna breaking" (`tradePresentation.ts`); one boil `{groundId: 'banco-dei-tonni', strength: 1}` within 40 m of (1500, −2500); `birds` ≥ 6; over the steps `fish`, `plunging` and `bursts` each above 0; `drawCalls` 2–12, `animals` ≤ 120, `samplesUsed` ≤ 48 |
 | 3 | `setReducedMotion(true)`, six more steps | the boil stays with `plunging: 0` and `bursts: 0` (no leaps, plunges or splashes), at least 3 birds |
 | 4 | `setReducedMotion(false)`, `step(140)` (past 3732 s) | no boil, no cue line, no tuna event, `bout` false; the Banco is still named |
@@ -180,7 +182,7 @@ feed at the open-sea anchor (1500, −3500) at 6796–7120 s, where there is no 
 whether the flock reads at range. Stills and a clip:
 
 ```sh
-Q='season=summer&sea=breeze&paused=1&sails=furled&hud=0&zoom=0&x=1500&z=-2600&heading=0&t=13800'
+Q='fishing=fixture&season=summer&sea=breeze&paused=1&sails=furled&hud=0&zoom=0&x=1500&z=-2600&heading=0&t=13800'
 # Place the ship relative to the boil and shoot: (-16,-26) close, (-120,-490) 500 m, (-330,-1410) 1.5 km.
 SHOT=boil VIEWPORT=1920x1080 $S/lab-eval.sh "$Q&hour=12&quality=high" 'await c.nextFrames(2);
   const b = c.inspect().wildlife.boils[0]; c.setPose({ x: b.x - 16, z: b.z - 26, headingDeg: 0, speedKn: 0 });
@@ -234,42 +236,48 @@ ffmpeg from the same files, levels and fall times (`inspect().wildlife.boils[0].
 
 ## Ground fish
 
-Fish in the water on the two fishing grounds at all times (docs/wildlife.md §9.9): tuna shadows
-under the Banco dei Tonni (1500, −2500, r 300 m), reef-fish schools over the Secca dei Franti
-(1060, −220, r 130 m). Scenery: independent of the bout, the catch and the nets.
+Look for resident tuna on the Banco dei Tonni (1500, −2500, radius 300 m) and reef fish on the
+Secca dei Franti (1060, −220, radius 130 m) at any hour. They have no effect on the catch or nets.
+Only a [scheduled bout](#tuna-boil) produces the feeding cue and bonus. See docs/wildlife.md §9.9.
 
-**Automated:** `$S/run.sh journeys journeys-boil` (third test), `$S/unit.sh groundFish system wildlife.test`.
+Run `$S/run.sh journeys journeys-boil -g 'ground fish:'` and `$S/unit.sh groundFish system wildlife.test`.
+For the Medium views in steps 1, 4, 5 and 6, expect one entry in `inspect().wildlife.groundFish`
+with at least three schools, at least 60 individual fish and `nearestM` below 90. Total wildlife
+must stay within 120 animals, 12 draws and 48 wave samples. Wait two frames after a pose or
+environment change and one frame after each step.
 
 | # | Do | Expect |
 | --- | --- | --- |
-| 1 | Open `season=summer&hour=10&sea=breeze&paused=1&sails=furled&quality=medium&t=100&x=1500&z=-2500`, twelve `step(1)` + `nextFrames(1)` | `inspect().wildlife.groundFish` is one entry `{groundId: 'banco-dei-tonni', speciesId: 'bluefin-tuna', form: 'pelagic'}` with `fish` > 0, `visibility` > 0.5, `nearestM` < 360; `boils` is `[]`; no cue line; `drawCalls` ≤ 12 |
-| 2 | `setEnvironment({hour: 1})` | the same `fish`; `visibility` above 0 and under half the day's |
-| 3 | `setEnvironment({hour: 10})`, `setPose({x: 1500, z: -1500, headingDeg: 0})` | `groundFish` is `[]` |
-| 4 | `setPose({x: 1060, z: -220, headingDeg: 0})`, twenty `step(1)` + `nextFrames(1)` | one entry `{groundId: 'secca-dei-franti', speciesId: 'reef-fish', form: 'school', fish: 0}` with `schools` > 0; over the steps `glints` and `ripples` each above 0 |
-| 5 | `setReducedMotion(true)`, `step(1)` | `schools` > 0, `ripples` 0 |
+| 1 | Open `fishing=fixture&season=summer&hour=10&sea=breeze&paused=1&sails=furled&quality=medium&t=100&x=1500&z=-2500&heading=0` and take twelve `step(1)` advances | `banco-dei-tonni`, `bluefin-tuna`, `pelagic`. Visibility exceeds 0.5 and glints appear during the sequence. No boil, cue line or active bout. |
+| 2 | `setEnvironment({hour: 1})` without advancing time | Same fish count. Visibility stays above zero and below half the daylight value. |
+| 3 | `setEnvironment({hour: 10})`, then `setPose({x: 1500, z: -1500, headingDeg: 0, speedKn: 0})` | `groundFish` is empty. |
+| 4 | `setPose({x: 1060, z: -220, headingDeg: 0, speedKn: 0})` and take twenty `step(1)` advances | `secca-dei-franti`, `reef-fish`, `school`. Both glints and ripples appear during the sequence. |
+| 5 | `setReducedMotion(true)`, then `step(1)` | Schools drift at quarter speed without tail beats. Both `glints` and `ripples` are zero. |
+| 6 | Keep reduced motion on and call `setZoom(0)`. Move 5 m inside each southern rim at (1500, −2795) and (1060, −345), heading north at rest. | Nearby schools remain on both grounds. Both effect counts stay at zero. |
 
-**By eye** (not proved by any check): that the shapes read as fish and the schools as schools, from
-the chase camera and from the deck. The fish wander, so place the ship from their own positions:
+**Visual review**
+
+Check each ground at normal chase zoom and close to the deck. Use the fixed ground centres
+and the same clock for comparisons.
 
 ```sh
-Q='season=summer&t=100&paused=1&sails=furled&hud=0&zoom=0&orbit=0&x=1500&z=-2600&heading=0'
-# Ship 22 m west and 8 m north of pod 0 of the Banco (for the Secca: 'secca-dei-franti', 1060, -220, 130, 0.3).
-SHOT=ground-fish VIEWPORT=1280x720 $S/lab-eval.sh "$Q&hour=12&sea=calm&quality=high" '
-  const m = await import("/@fs/app/frontend/packages/wildlife-view/src/groundFish.ts");
-  await c.nextFrames(2);
-  const w = m.wander(m.groundSeed("banco-dei-tonni"), 0, c.pose().simTimeSec, 300, 1.6, m.createWander());
-  c.setPose({ x: 1500 + w.dx - 22, z: -2500 + w.dz + 8, headingDeg: 0, speedKn: 0 });
-  await c.nextFrames(4); return c.inspect().wildlife.groundFish;'
+Q='fishing=fixture&season=summer&hour=12&sea=breeze&t=100&paused=1&sails=furled&hud=0&heading=0&quality=medium'
+for zoom in 0.22 0; do
+  SHOT="banco-$zoom" VIEWPORT=1280x720 "$S/lab-eval.sh" "$Q&zoom=$zoom&x=1500&z=-2500" \
+    'await c.nextFrames(4); return c.inspect().wildlife.groundFish;'
+  SHOT="secca-$zoom" VIEWPORT=1280x720 "$S/lab-eval.sh" "$Q&zoom=$zoom&x=1060&z=-220" \
+    'await c.nextFrames(4); return c.inspect().wildlife.groundFish;'
+done
 ```
 
-**Pitfalls.**
-- Fish are drawn only within 420 m of the camera and fade from 260 m. From the middle of either
-  ground every pod and school is in range.
-- A shadow fades as the line of sight flattens: from a deck 5 m up, shapes read to about 40 m and
-  glints and flashes beyond. That is intended, not a missing draw.
-- `glints` on the Banco counts only flank flashes farther than 40 m from the camera, and `ripples`
-  only schools touching the surface this frame: sum them over steps.
-- A pod within 9 m of the ship is not drawn (the fish shy off the hull), so `fish` can drop by a pod's worth.
+- Look for distinct bodies, forked tails and silver flanks sweeping through the school as it turns.
+  The ship should pass between patches without towing them. Check that the nearest fish fade
+  clear of the bow and stern and soften in a low line of sight.
+- During the Banco bout at `t=3600`, tuna should gather under the birds. The churn should obscure
+  submerged fish. Breaking fish, spray and the wet net should stay in front.
+- Low, Medium and High allow up to 36, 114 and 234 resident fish respectively. The nearest patches
+  compete for the remaining wildlife budget. Fish fade from about 260 to 420 m from the camera.
+  Glints and ripples count individual rolls on both grounds and can be zero in a single frame.
 
 ## Ship's company
 

@@ -5,10 +5,12 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import type { BoardingParty, ShipVisual } from '@aos/contracts';
 import { patrol, type Encounter } from '@aos/trade-lab';
+import { createRushView } from './rushView';
 
 /** All endpoints follow the rolled decks. Only the authority decides when a grapple holds. */
 export function createBoardingView(pirate: ShipVisual) {
   const scene = pirate.root.getScene();
+  let rush: ReturnType<typeof createRushView> | undefined;
   const rope = new StandardMaterial('tarred boarding rope', scene);
   rope.diffuseColor.set(0.28, 0.2, 0.11);
   rope.specularColor.setAll(0.04);
@@ -54,10 +56,12 @@ export function createBoardingView(pirate: ShipVisual) {
     );
   return {
     update(this: void, ship: ShipVisual, e: Encounter | null, still: boolean): BoardingParty | undefined {
+      if (e?.rush?.stage === 'latched' && !e.outcome) rush ??= createRushView(pirate);
+      const defenders = rush?.update(ship, e, still);
       const g = e?.grapple;
       if (!e?.boardAt || !g || e.outcome) {
         for (const m of gear) m.setEnabled(false);
-        return;
+        return defenders;
       }
       ship.root.computeWorldMatrix(true);
       pirate.root.computeWorldMatrix(true);
@@ -85,6 +89,7 @@ export function createBoardingView(pirate: ShipVisual) {
       return { age, beam: ship.spec.beamM, side: g.side, defenders: false, landing };
     },
     dispose() {
+      rush?.dispose();
       for (const m of gear) m.dispose();
       timber.dispose();
       oak.dispose();

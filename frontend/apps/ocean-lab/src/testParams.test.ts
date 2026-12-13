@@ -4,6 +4,15 @@ import { parseLabParams, requireNumber, requireOneOf, SEA_STATES } from './testP
 const parse = (q: string) => parseLabParams(new URLSearchParams(q));
 
 describe('lab URL parameters', () => {
+  it('accepts a reproducible regional day or fixed fixtures and rejects malformed seeds', () => {
+    expect(parse('events=fixture').params.events).toBe('fixture');
+    expect(parse('events=0-4294967295').params.events).toEqual({ utcDay: 0, seed: 4294967295 });
+    for (const input of ['-2-3', '0-', '1-2-3', '2.3-3', '4294967296-3', '3-4294967296', '']) {
+      const { params, warnings } = parse('events=' + input);
+      expect(params.events).toBeUndefined();
+      expect(warnings).toHaveLength(1);
+    }
+  });
   it('parses a full deterministic start', () => {
     const { params, warnings } = parse(
       'quality=low&zoom=0.4&orbit=-20&hour=18.5&sea=rough&windFrom=315&windKn=13&x=-200&z=-1500&heading=240' +

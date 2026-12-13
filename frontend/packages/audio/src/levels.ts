@@ -12,6 +12,8 @@ export interface SoundConditions {
   readonly apparentWindMs: number;
   /** Ship speed through the water, m/s. */
   readonly speedMs: number;
+  /** 0 when lifting clear or in flat water, 1 for a full crest encounter at the bow. */
+  readonly bowImpact?: number;
   readonly seaState: SeaStateId;
   /** 0 = sails drawing nothing, 1 = fully drawing. */
   readonly sailFill: number;
@@ -162,6 +164,8 @@ export function writeLayerLevels(c: SoundConditions, out: LayerLevels): LayerLev
   const wind = clamp(c.apparentWindMs / 20, 0, 1);
   const sea = SEA_ENERGY[c.seaState];
   const speed = clamp(c.speedMs / 6, 0, 1);
+  const impact = c.bowImpact ?? 0;
+  const entry = c.reducedMotion || !Number.isFinite(impact) ? 0 : clamp(impact, 0, 1);
   const close = clamp(c.closeness, 0, 1);
   const shore = clamp(c.shoreProximity, 0, 1);
   const storm = clamp(c.stormIntensity ?? (c.seaState === 'storm' ? 1 : 0), 0, 1);
@@ -169,7 +173,8 @@ export function writeLayerLevels(c: SoundConditions, out: LayerLevels): LayerLev
   o.wind = 0.08 + 0.5 * wind ** 1.3;
   o.windPitchHz = 380 + 900 * wind;
   o.sea = 0.18 + 0.45 * sea;
-  o.bowWash = speed ** 1.5 * (0.25 + 0.45 * close);
+  // Both wash voices already glide to this target, smoothing entry and release between HUD ticks.
+  o.bowWash = speed ** 1.5 * (0.25 + 0.45 * close) * (1 + 0.18 * entry);
   o.surf = 0.6 * shore ** 2;
   o.canvas = clamp(c.sailFill, 0, 1) * wind * (0.15 + 0.3 * close);
   o.creakRate = (0.08 + 0.5 * sea) * (0.4 + 0.6 * close);

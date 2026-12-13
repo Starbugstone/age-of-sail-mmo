@@ -1,3 +1,5 @@
+import type { SkipperLook } from '@aos/contracts';
+
 export const wardrobe = {
   skin: { Porcelain: '#ffcfad', Honey: '#dea071', Bronze: '#bc7850', Umber: '#8f513b', Ebony: '#57322c' },
   hair: { Ink: '#291c22', Chestnut: '#603827', Auburn: '#a54e2b', Wheat: '#e5b874', Silver: '#d3cec1' },
@@ -30,4 +32,17 @@ export function readLook(value: unknown): CaptainLook {
     }
   }
   return look;
+}
+
+/** Both rigs wear the same dyes. Only palette keys are kept in the voyage. */
+export function resolveLook(look: CaptainLook): SkipperLook {
+  return {
+    skin: wardrobe.skin[look.skin],
+    hair: wardrobe.hair[look.hair],
+    coat: wardrobe.coat[look.coat],
+    sash: wardrobe.sash[look.sash],
+    hat: look.hat,
+    beard: look.beard,
+    queue: look.queue,
+  };
 }

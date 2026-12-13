@@ -12,6 +12,18 @@ The game is called **Maestrale**, after the north-westerly Mediterranean wind. T
 
 The internal code namespace is unchanged for now: the `@aos/*` package scope, `AOS_*` environment variables and shader defines, the `aos`/`aos_test` database schemas, `aos-*` Compose project names and the `aos.tradeLab.v1` save key. Renaming them touches every package and invalidates local saves and database volumes, so it waits for a coordinated pass when no other branches are open. The GitHub repository and Pages URL (`age-of-sail-mmo`) also keep their names until the maintainer renames the repository.
 
+## 2026-12-12 — Rotating demo events
+
+Keep the demo useful for replaying a specific voyage. Many events in the future game will follow a rotating server seed. The [local schedule](gameplay-demo.md#replaying-a-regional-draw) uses the existing real UTC day for now. Each event has an independent named draw. Keep the weather service, settlement ownership and private chance rolls separate. The [API proposal](api.md#regional-events) describes the transition to a server-issued schedule. The three jobs, fees, distances and encounter timings are tuning choices for playtesting.
+
+## 2026-12-12 — Regional fishing and settlement control
+
+The [server issues a daily seed](api.md#daily-fishing-grounds) for all captains in a region and decides who controls each port. A change of fishing grounds does not invalidate a cast already accepted. Personal reputation stays separate from [settlement control](api.md#settlement-control-and-faction-wars). Port ownership can change as a result of faction wars. The offline demo uses a date-based seed and an example control snapshot, with no simulation of a war.
+
+## 2026-12-12 — Live Mediterranean weather and daylight
+
+The [online server](architecture.md#mediterranean-weather-and-daylight) will fetch current weather across the Mediterranean every hour and calculate local time, sunrise and sunset from real-world locations. Each region’s live wind direction and strength will govern sailing there. If a storm hits the Greek coast after dark, captains there should sail through a storm at night while other regions keep their own conditions. The single-player demo keeps its local forecast and 36-minute day.
+
 ## 2026-12-12 — Waypoint steering and arrival
 
 Sail and rowing orders keep the pilot on course. Manual steering, Clear and Escape cancel the whole route. Carry sail through intermediate marks. Plan the final approach to stop at the mark, including when sailing to a single waypoint. This supersedes the earlier rule that any manual input overrides the pilot. [Approach model](wind-physics.md#9-tacking-navigation-and-waypoints)
@@ -30,7 +42,9 @@ Keep the standalone ocean lab for regression tests. The backend owns movement, i
 
 ### Local implementation notes
 
-Going ashore in Velastra suspends the helm, sailing simulation, ocean rendering and sea audio. A lazy-loaded WebGL 2 scene uses the arrival sky and the docked hull. It has local walking bounds, a third-person camera and a [skinned captain](provenance/velastra.md). Boarding disposes the harbour scene. The voyage record carries the last valid walking position and saved appearance. Restoring a position requires a valid Velastra berth.
+Going ashore at either port suspends the helm, sailing simulation, ocean rendering and sea audio. The voyage loads the harbour interface and required WebGL code up front so an open tab can still enter port after a Pages deployment replaces the hashed scripts. The lab builds the scene and loads the [skinned captain](provenance/velastra.md) on arrival. It uses the arrival sky, docked hull, local walking bounds and a third-person camera. Boarding disposes the harbour scene. The voyage record carries the last valid walking position and saved appearance. Restoring a position requires a berth at the same port.
+
+The lab now starts with the optional wind trails off. On a low camera orbit their white strokes could cross the skyline or resemble foam moving with the camera. **Help → Wind lines** restores the assist and remembers the choice. This changes the initial setting described in the [earlier wind decision](#2026-12-08--wind-lines-assist-maintainer-decision). The [wind cues](wind-physics.md) on the sails and sea remain active.
 
 The [inventory prototype](gameplay-demo.md#personal-entrepôt) stores counts per commodity and derives stacks for display. One local transfer updates both stores and delivery progress together. The seven eligible goods, stack sizes and storage capacity are provisional. The online eligibility rules remain open.
 

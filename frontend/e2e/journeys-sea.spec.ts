@@ -135,18 +135,33 @@ test('ship LOD: detail level follows camera distance and the quality preset', as
   });
   expect([close.lod, mid.lod, far.lod]).toEqual([0, 1, 2]);
   expect(close.cameraDistanceM).toBeLessThan(mid.cameraDistanceM);
+  const overlap = await lodAt(0.63);
+  expect(overlap.lodCoverage[0]).toBe(0);
+  expect(overlap.lodCoverage[1]).toBeGreaterThan(0);
+  expect(overlap.lodCoverage[2]).toBeGreaterThan(0);
+  expect(overlap.lodCoverage.reduce((a, b) => a + b)).toBeCloseTo(1);
+  await lodAt(0.75);
+  expect((await lodAt(0.63)).lodCoverage).toEqual(overlap.lodCoverage);
 
-  await lab(page, 'setQuality', 'low');
+  // The previous water surface stays visible until the requested program is ready.
+  const switchQuality = async (preset: 'low' | 'medium' | 'high') => {
+    await lab(page, 'setQuality', preset);
+    await expect.poll(async () => (await inspect(page)).waterQuality, { timeout: 30000 }).toBe(preset);
+  };
+  await switchQuality('low');
   expect((await lodAt(0)).lod, 'low preset never uses the closest level').toBe(1);
-  await lab(page, 'setQuality', 'high');
+  // The initial Medium surface needs no spare program handle until the first switch back.
+  // Exercise that path before checking that repeated round trips retain no more resources.
+  await switchQuality('medium');
+  await switchQuality('high');
   expect((await lodAt(0)).lod).toBe(0);
   expect((await lodAt(1)).lod).toBe(2);
   const high = await lab(page, 'sceneResources');
-  await lab(page, 'setQuality', 'medium');
+  await switchQuality('medium');
   await lab(page, 'nextFrames', 3);
   const medium = await lab(page, 'sceneResources');
   expect(high.textures - medium.textures, 'ship reflection and shadow targets released').toBeGreaterThanOrEqual(2);
-  await lab(page, 'setQuality', 'high');
+  await switchQuality('high');
   await lab(page, 'nextFrames', 3);
   expect(await lab(page, 'sceneResources'), 'returning to High preserves resource counts').toEqual(high);
 });
@@ -196,6 +211,15 @@ test('the first playable frame has water and a breeze sheds spray from both the 
     const draw = gl.drawElements;
     const kinds = new WeakMap<WebGLProgram, string>();
     const canvas = () => document.querySelector('#renderCanvas') as HTMLCanvasElement;
+    const link = gl.linkProgram;
+    gl.linkProgram = function (program) {
+      const source = this.getAttachedShaders(program)
+        ?.map((shader) => this.getShaderSource(shader))
+        .join(' ');
+      if (source?.includes('shipCoverage') && source.includes('vLoft'))
+        kinds.set(program, source.includes('#define MORPHTARGETS') ? 'rig' : 'hull');
+      link.call(this, program);
+    };
     gl.drawElements = function (mode, count, type, offset) {
       const program = this.getParameter(this.CURRENT_PROGRAM) as WebGLProgram;
       if (program && this.canvas === canvas()) {
@@ -212,20 +236,24 @@ test('the first playable frame has water and a breeze sheds spray from both the 
           kinds.set(program, kind);
         }
         const kind = kinds.get(program);
-        if (kind) {
+        if (kind && this.getParameter(this.DRAW_FRAMEBUFFER_BINDING) === null) {
           const data = canvas().dataset;
-          if (kind === 'sea' && !data.sea) {
-            data.early = String((window as unknown as { __aosLab: LabHook }).__aosLab.ready);
-          }
+          if (!data[kind]) data[kind + 'Ready'] = String((window as unknown as { __aosLab: LabHook }).__aosLab.ready);
           data[kind] = String(count);
         }
       }
       return draw.call(this, mode, count, type, offset);
     };
   });
-  await openLab(page, { paused: 1, quality: 'high', sea: 'breeze', windKn: 17, reducedMotion: 0 });
   const canvas = page.locator('#renderCanvas');
-  await expect(canvas).toHaveAttribute('data-early', 'false');
+  // Low can finish linking the rig before the hull. High can draw a
+  // reflection before the camera pass. Neither is ready to reveal yet.
+  for (const quality of ['low', 'medium', 'high']) {
+    await openLab(page, { paused: 1, quality, sea: 'breeze', windKn: 17, reducedMotion: 0 });
+    for (const kind of ['sea', 'hull', 'rig']) {
+      await expect(canvas, `${quality} first ${kind} draw`).toHaveAttribute(`data-${kind}-ready`, 'false');
+    }
+  }
   const spawn = await lab(page, 'resetShip');
   await lab(page, 'setPose', { x: spawn.x, z: spawn.z, headingDeg: 250, speedKn: 8 });
   await lab(page, 'step', 0.1);
@@ -332,6 +360,42 @@ test('weather transition: sea state blends on lab time and an interrupted change
   expect((await w()).significantHeightM).toBeCloseTo(PRESETS.calm.significantHeightM, 3);
   await lab(page, 'nextFrames', 2);
   expect((await inspect(page)).effects.rain, 'no rain in a calm').toBe(false);
+});
+
+test('a paused ship sits on the same waves after a long jump and an instant weather edit', async ({ page }) => {
+  await openLab(page, {
+    paused: 1,
+    quality: 'medium',
+    sea: 'storm',
+    t: 40,
+    windFrom: 244,
+    windKn: 31,
+    x: 0,
+    z: -180,
+    sails: 'furled',
+    load: 0.5,
+    hud: 0,
+  });
+  const place = { x: 550, z: -1470, headingDeg: 0, speedKn: 0 };
+  const pose = async () => {
+    await lab(page, 'nextFrames', 3);
+    const { heaveM, pitchDeg, rollDeg } = (await inspect(page)).ship;
+    return { heaveM, pitchDeg, rollDeg };
+  };
+  await lab(page, 'setPose', place);
+  const jumped = await pose();
+  // On the second reset the render grid is already at the destination.
+  await lab(page, 'setPose', place);
+  const local = await pose();
+  expect(jumped).toEqual(local);
+  await lab(page, 'setEnvironment', { sea: 'calm' });
+  const calm = await pose();
+  expect(Math.abs(calm.rollDeg - local.rollDeg) + Math.abs(calm.pitchDeg - local.pitchDeg)).toBeGreaterThan(0.1);
+  await lab(page, 'setEnvironment', { sea: 'storm' });
+  const restored = await pose();
+  expect(restored.heaveM).toBeCloseTo(local.heaveM, 5);
+  expect(restored.rollDeg).toBeCloseTo(local.rollDeg, 5);
+  expect(restored.pitchDeg).toBeCloseTo(local.pitchDeg, 5);
 });
 
 test('wakes: the hull leaves a wake that persists, is bounded and fades after its lifetime', async ({ page }) => {
@@ -564,6 +628,11 @@ test('crew: work the sheets, take the capstan and rest under reduced motion', as
   await lab(page, 'step', 1);
   await lab(page, 'nextFrames', 1);
   expect((await inspect(page)).ship.crew.activities).toContain('hauling');
+  await lab(page, 'step', 5);
+  await lab(page, 'nextFrames', 2);
+  const watch = (await inspect(page)).ship.crew.activities;
+  expect(watch).toContain('patrol');
+  expect(watch).not.toContain('hauling');
   await lab(page, 'setAnchor', true);
   await lab(page, 'step', 18);
   await lab(page, 'setAnchor', false);
@@ -589,6 +658,49 @@ test('crew: a passing coaster carries a watch only inside the near camera band',
   await lab(page, 'nextFrames', 3);
   expect(await crew()).toEqual({ lod: 'hidden', count: 0, activities: [] });
   expect((await inspect(page)).ship.crew).toMatchObject({ lod: 'simple', count: 8 });
+});
+
+test('ship lanterns use the same WebGL programs from noon through dusk and back', async ({ page }) => {
+  // Keep the camera and ship still. A change of hour alone used to compile and
+  // retain a second family of hull, rig and glass programs for the point lights.
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype;
+    const link = gl.linkProgram;
+    const programs = { linked: 0, withLamps: 0, guarded: 0 };
+    Object.defineProperty(window, 'shipPrograms', { value: programs });
+    gl.linkProgram = function (program) {
+      const source = this.getAttachedShaders(program)
+        ?.map((shader) => this.getShaderSource(shader))
+        .join(' ');
+      if (source?.includes('shipCoverage')) {
+        programs.linked++;
+        if (
+          source.includes('vLoft') &&
+          source.includes('#define POINTLIGHT2') &&
+          source.includes('#define POINTLIGHT3')
+        ) {
+          programs.withLamps++;
+          if (source.includes('litStern')) programs.guarded++;
+        }
+      }
+      link.call(this, program);
+    };
+  });
+  await openLab(page, { paused: 1, quality: 'medium', sea: 'breeze', hour: 12, zoom: 0, wildlife: 'off' });
+  const links = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { shipPrograms: { linked: number; withLamps: number; guarded: number } }).shipPrograms,
+    );
+  await lab(page, 'nextFrames', 6);
+  const noon = await links();
+  expect(noon.withLamps).toBeGreaterThanOrEqual(2);
+  expect(noon.guarded, 'the hull and rig skip both unlit stern lamps in daylight').toBe(noon.withLamps);
+  for (const hour of [18.5, 23, 12]) {
+    await lab(page, 'setEnvironment', { hour });
+    await lab(page, 'nextFrames', 4);
+    expect(await links(), `linked ship programs at ${hour}`).toEqual(noon);
+  }
 });
 
 test('day cycle follows simulation time, crosses midnight and can hold a selected hour', async ({ page }) => {

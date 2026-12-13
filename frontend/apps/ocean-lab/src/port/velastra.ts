@@ -1,4 +1,12 @@
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
+// Keep Babylon's WebGL shader sources with the voyage. On Low, the first shadow map
+// may be created ashore, after Pages has replaced the previous build's JS chunks.
+import '@babylonjs/core/Shaders/shadowMap.fragment';
+import '@babylonjs/core/Shaders/shadowMap.vertex';
+import '@babylonjs/core/Shaders/depthBoxBlur.fragment';
+import '@babylonjs/core/Shaders/ShadersInclude/shadowMapFragmentSoftTransparentShadow';
+import '@babylonjs/core/Shaders/default.vertex';
+import '@babylonjs/core/Shaders/default.fragment';
 import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
@@ -6,11 +14,11 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentState, QualityPreset, ShipVisual } from '@aos/contracts';
 import { createEnvironment } from '@aos/ocean';
-import { loadShip } from '@aos/ships';
+import { loadLabShip } from '../modelAssets';
 import { olives } from './paths';
-import { houses, lampSites } from './artHouses';
-import { limewash, Masonry, portRandom } from './artMesh';
-import { quay } from './artQuay';
+import { lampSites } from './artHouses';
+import { limewash, Masonry, masonryMesh } from './artMesh';
+import { waterfront } from './waterfront';
 import { harbourWater } from './artWater';
 
 function cameraObstacles(scene: Scene) {
@@ -42,7 +50,7 @@ function cameraObstacles(scene: Scene) {
       [3.3, 0.24],
       [3.3, 0],
     ]);
-  const mesh = m.mesh(scene, 'Velastra • old town');
+  const mesh = masonryMesh(scene, 'Velastra • old town', m.data('collision'));
   mesh.isVisible = false;
   mesh.isPickable = true;
   return mesh;
@@ -88,11 +96,8 @@ export function buildVelastra(
   scene.ambientColor.set(0.14, 0.14, 0.16);
   mat.backFaceCulling = false;
   mat.twoSidedLighting = true;
-  const random = portRandom();
-  const town = new Masonry();
-  const glass = new Masonry();
-  houses(town, random, glass, torre);
-  const lamps = glass.mesh(scene, 'Velastra • lanterns');
+  const town = waterfront(torre, quality);
+  const lamps = masonryMesh(scene, 'Velastra • lanterns', town.lamps);
   const flame = new StandardMaterial('Lamplight', scene);
   flame.emissiveColor.set(sky.lampLevel, 0.65 * sky.lampLevel, 0.26 * sky.lampLevel);
   lamps.material = flame;
@@ -107,8 +112,7 @@ export function buildVelastra(
       pool.specular.set(0.45, 0.25, 0.12);
     }
   }
-  quay(town, random, quality === 'low' ? 0.28 : quality === 'medium' ? 0.66 : 1, torre);
-  const buildings = town.mesh(scene, 'Velastra • waterfront');
+  const buildings = masonryMesh(scene, 'Velastra • waterfront', town.buildings);
   buildings.material = mat;
   buildings.receiveShadows = true;
   shadows.addShadowCaster(buildings, false);
@@ -118,7 +122,7 @@ export function buildVelastra(
 
   let ship: ShipVisual | undefined;
   let disposed = false;
-  void loadShip(scene, { id: hullId, quality })
+  void loadLabShip(scene, { id: hullId, quality, captainAshore: true })
     .then((loaded) => {
       if (disposed || scene.isDisposed) loaded.dispose();
       else ship = loaded;

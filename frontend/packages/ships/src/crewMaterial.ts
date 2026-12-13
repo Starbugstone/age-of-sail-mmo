@@ -1,6 +1,23 @@
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { SkipperLook } from '@aos/contracts';
+
+// Captain's row in crew_loft.py. Hair occupies the upper part of the leather swatch.
+const coat = Color3.FromHexString('#23425b').toLinearSpace(true);
+const scarf = Color3.FromHexString('#ecdab5').toLinearSpace(true);
+const skin = Color3.FromHexString('#bf805a').toLinearSpace(true);
+const hair = Color3.FromHexString('#4e3c30').toLinearSpace(true);
+
+function dye(ratio: Color3, base: Color3, hex?: string) {
+  if (!hex) {
+    ratio.setAll(1);
+    return;
+  }
+  ratio.fromHexString(hex).toLinearSpaceToRef(ratio, true);
+  ratio.set(ratio.r / base.r, ratio.g / base.g, ratio.b / base.b);
+}
 
 /** Use the ship's normal PBR light/fog path, including its mesh-scoped point lights. */
 export class CrewMaterial extends MaterialPluginBase {
@@ -9,11 +26,52 @@ export class CrewMaterial extends MaterialPluginBase {
   }
 
   balance = { x: 0, z: 0 };
+  private skipper: SkipperLook | null = null;
+  private readonly coat = Color3.White();
+  private readonly sash = Color3.White();
+  private readonly skin = Color3.White();
+  private readonly hair = Color3.White();
+
+  setSkipper(look: SkipperLook | null = null) {
+    if (this.skipper === look) return;
+    this.skipper = look;
+    dye(this.coat, coat, look?.coat);
+    dye(this.sash, scarf, look?.sash);
+    dye(this.skin, skin, look?.skin);
+    dye(this.hair, hair, look?.hair);
+  }
+
   override getUniforms() {
-    return { ubo: [{ name: 'deckBalance', size: 2, type: 'vec2' }], vertex: 'uniform vec2 deckBalance;' };
+    return {
+      ubo: [
+        { name: 'deckBalance', size: 2, type: 'vec2' },
+        { name: 'skipperParts', size: 4, type: 'vec4' },
+        { name: 'skipperCoat', size: 3, type: 'vec3' },
+        { name: 'skipperSash', size: 3, type: 'vec3' },
+        { name: 'skipperSkin', size: 3, type: 'vec3' },
+        { name: 'skipperHair', size: 3, type: 'vec3' },
+      ],
+      vertex: `
+        uniform vec2 deckBalance;
+        uniform vec4 skipperParts;
+        uniform vec3 skipperCoat, skipperSash, skipperSkin, skipperHair;
+      `,
+    };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     buffer.updateFloat2('deckBalance', this.balance.x, this.balance.z);
+    const look = this.skipper;
+    buffer.updateFloat4(
+      'skipperParts',
+      look ? 1 : 0,
+      Number(look?.hat ?? true),
+      Number(look?.beard ?? true),
+      Number(look?.queue ?? true),
+    );
+    buffer.updateColor3('skipperCoat', this.coat);
+    buffer.updateColor3('skipperSash', this.sash);
+    buffer.updateColor3('skipperSkin', this.skin);
+    buffer.updateColor3('skipperHair', this.hair);
   }
   override getAttributes(attributes: string[]): void {
     attributes.push('crewPose', 'crewLivery');
@@ -22,7 +80,7 @@ export class CrewMaterial extends MaterialPluginBase {
   override getCustomCode(stage: string): Record<string, string> {
     if (stage === 'fragment') {
       // Only a directional source sets below the sea. Lanterns and skylight retain their own values.
-      return Object.fromEntries(
+      const lights = Object.fromEntries(
         [0, 1, 2, 3].map((i) => [
           `CUSTOM_LIGHT${i}_COLOR`,
           `
@@ -32,11 +90,19 @@ export class CrewMaterial extends MaterialPluginBase {
       `,
         ]),
       );
+      return {
+        ...lights,
+        // Pale hair needs ratios well above one. Keep them out of the vertex colour
+        // and multiply the linear, painted atlas sample before lighting.
+        CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec3 vSkipperTint;',
+        CUSTOM_FRAGMENT_BEFORE_LIGHTS: 'surfaceAlbedo *= vSkipperTint;',
+      };
     }
     return {
       CUSTOM_VERTEX_DEFINITIONS: `
         attribute vec4 crewPose;
-        attribute vec3 crewLivery;
+        attribute vec4 crewLivery;
+        varying vec3 vSkipperTint;
         mat2 crewRotate(float a) { float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
       `,
       CUSTOM_VERTEX_UPDATE_POSITION: `
@@ -46,27 +112,51 @@ export class CrewMaterial extends MaterialPluginBase {
         colorUpdated = vec4(1.);
         float outfit = crewLivery.x;
         uvUpdated.y -= outfit * 0.25;
+        int region = outfit == 3. && skipperParts.x > .5 ? int(floor(color.b * 10. + .5)) : 0;
+        bool sash = region == 2 || region == 8;
+        vSkipperTint = vec3(1.);
+        if (region == 1) vSkipperTint = skipperCoat;
+        else if (sash) vSkipperTint = skipperSash;
+        else if (region == 3) vSkipperTint = skipperSkin;
+        else if (region == 4 || region == 6 || region == 7) vSkipperTint = skipperHair;
         // Deepen the boot and sash shadows. Separate the watch's linen and dyed caps at sailing distance.
         float cloth=floor(uvUpdated.x*8.);
         float shade=.74+.32*smoothstep(.05,1.23,position.y);
         if(cloth==0. && outfit<2.5) shade*=1.24;
-        if(cloth==3. || cloth==4.) colorUpdated.rgb*=vec3(1.35,1.07,.91);
+        if(cloth==3. || (cloth==4. && !sash)) colorUpdated.rgb*=vec3(1.35,1.07,.91);
         colorUpdated.rgb*=shade;
-        float stride = crewLivery.y * sign(position.x) * (1.-smoothstep(0.10,0.82,position.y));
-        positionUpdated.z += 0.15 * stride;
-        positionUpdated.y += 0.047 * max(0.,stride);
+        bool patrol = crewLivery.z < -1.5;
+        float side = sign(position.x);
+        float leg = 1.-smoothstep(0.15,0.82,position.y);
+        float stride = crewLivery.y * side;
+        if (patrol) {
+          float swing = max(0., crewLivery.w * side);
+          positionUpdated.z += leg * stride;
+          positionUpdated.y += leg * .09 * swing + (1.-leg) * .037 * abs(crewLivery.w);
+        } else {
+          positionUpdated.z += leg * 0.15 * stride;
+          positionUpdated.y += leg * 0.047 * max(0.,stride);
+        }
         if (joint == 1 || joint == 2 || joint == 3 || joint == 5 || joint == 6 || (joint == 9 && w > .99)) {
           float angle = crewPose.z * smoothstep(0.35, 1.1, position.y);
+          if (joint == 5 || joint == 6) angle *= 1.-w;
           positionUpdated.yz = vec2(0.82,0.) + crewRotate(angle) * (positionUpdated.yz - vec2(0.82,0.));
           normalUpdated.yz = crewRotate(angle) * normalUpdated.yz;
         }
         if (joint == 2) {
-          float angle = crewPose.w * (outfit > 2.5 ? 0.22 : 1.);
+          float angle = outfit > 2.5 ? crewPose.x + .22 * crewPose.w : crewPose.w;
           positionUpdated.xz = crewRotate(angle) * positionUpdated.xz;
           normalUpdated.xz = crewRotate(angle) * normalUpdated.xz;
         } else if (joint == 3 || joint == 9) {
-          float lifted = position.x < 0. && crewLivery.z >= 0. ? min(crewPose.y, 0.09) : crewPose.y;
+          float lifted = position.x < 0. && (patrol || crewLivery.z >= 0.) ? min(crewPose.y, 0.09) : crewPose.y;
           positionUpdated.yz += w * vec2(lifted, crewPose.x);
+          if (joint == 3 && (patrol || crewLivery.z == 0.)) {
+            // Clear the hips on the backswing. Bend the raised elbow out to shade the eyes.
+            positionUpdated.x += side * w * .12 * smoothstep(.05,.21,-lifted);
+            if (patrol) positionUpdated.z -= .76 * w * stride;
+            float elbow = 4. * w * (1.-w) * smoothstep(.18,.5,lifted);
+            positionUpdated += elbow * vec3(.095,-.13,.17);
+          }
           if (joint == 9 && crewLivery.z < 0.5) positionUpdated = vec3(0.);
         } else if (joint == 4 || joint == 5) {
           mat2 wheel = crewRotate(crewPose.w * w);
@@ -88,6 +178,10 @@ export class CrewMaterial extends MaterialPluginBase {
             normalUpdated=normalize(normalUpdated+free*vec3(brace.x*normalUpdated.y,-dot(brace,normalUpdated.xz),brace.y*normalUpdated.y));
           }
         #endif
+        // One region per triangle. Collapse after posing and bracing so no edge can reopen.
+        if ((region == 5 && skipperParts.y < .5) ||
+            (region == 6 && skipperParts.z < .5) ||
+            ((region == 7 || region == 8) && skipperParts.w < .5)) positionUpdated = vec3(0.);
       `,
     };
   }

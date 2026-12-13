@@ -8,6 +8,7 @@
  * broken test fails loudly instead of silently testing something else.
  */
 import { clamp, type QualityPreset, type SailPlan, type Season, type SeaStateId } from '@aos/contracts';
+import { isRegionalDay, type RegionalDay } from '@aos/trade-lab';
 
 export const QUALITY_PRESETS: readonly QualityPreset[] = ['low', 'medium', 'high'];
 export const SEA_STATES: readonly SeaStateId[] = ['calm', 'breeze', 'rough', 'storm'];
@@ -41,6 +42,8 @@ export const GUST_MODES = ['cosmetic', 'gameplay'] as const;
 export type GustMode = (typeof GUST_MODES)[number];
 
 export interface LabStartParams {
+  events?: 'fixture' | RegionalDay;
+  fishing?: 'daily' | 'fixture';
   wildlife?: 'off' | 'on' | 'fixture';
   season?: Season;
   gusts?: GustMode;
@@ -97,6 +100,8 @@ const BOOLEAN: ReadonlyArray<readonly [string, KeysOfType<boolean>]> = [
   ['hud', 'hud'],
 ];
 const KNOWN = new Set([
+  'events',
+  'fishing',
   'wildlife',
   // Read by wildlife.ts, not here: `off` keeps the procedural meshes.
   'wildlifeModels',
@@ -129,6 +134,16 @@ export function parseLabParams(search: URLSearchParams): ParsedLabParams {
     if (value === undefined) warnings.push(`${name}="${raw}" ignored: expected ${allowed.join('|')}`);
     return value;
   };
+  const events = search.get('events');
+  if (events === 'fixture') params.events = events;
+  else if (events !== null) {
+    const match = /^(\d{1,10})-(\d{1,10})$/.exec(events);
+    const day = match && { utcDay: Number(match[1]), seed: Number(match[2]) };
+    if (isRegionalDay(day)) params.events = day;
+    else warnings.push('events ignored: expected fixture or utcDay-seed');
+  }
+  const fishing = enumParam('fishing', ['daily', 'fixture'] as const);
+  if (fishing) params.fishing = fishing;
   const wildlife = enumParam('wildlife', ['off', 'on', 'fixture'] as const);
   if (wildlife) params.wildlife = wildlife;
   const season = enumParam('season', ['spring', 'summer', 'autumn', 'winter'] as const);

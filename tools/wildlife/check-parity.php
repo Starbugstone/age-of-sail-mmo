@@ -2,22 +2,7 @@
 // Independent arithmetic reference for 64-bit PHP. The server journal will also replay encounters.
 declare(strict_types=1);
 
-function multiplyWord(int $a, int $b): int
-{
-    $cross = ($a >> 16) * ($b & 65535) + ($a & 65535) * ($b >> 16);
-    return (($a & 65535) * ($b & 65535) + (($cross & 65535) << 16)) & 0xffffffff;
-}
-
-function scheduleWord(string $key): int
-{
-    $word = 2166136261;
-    foreach (str_split($key) as $ch) {
-        $word = multiplyWord($word ^ ord($ch), 16777619);
-    }
-    $word = multiplyWord($word ^ ($word >> 16), 0x85ebca6b);
-    $word = multiplyWord($word ^ ($word >> 13), 0xc2b2ae35);
-    return $word ^ ($word >> 16);
-}
+require_once __DIR__ . '/../schedule-word.php';
 
 function floorWindow(int $utc, int $width): int
 {

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createPatrol, createSailingWatch } from './crewPatrol';
+import brig from './specs/hero-merchant.json';
+import coaster from './specs/lateen-coaster.json';
+import trader from './specs/three-mast-trader.json';
 import { deckBalance, boardingStation, crewActivity, crewLod, haulingOrder, turnHelm, writeCrewPose } from './crew';
 
 describe('the deck watch', () => {
@@ -74,4 +78,103 @@ describe('the deck watch', () => {
     expect(crewLod('medium', 59, true)).toBe('full');
     expect(crewLod('high', 60, true)).toBe('hidden');
   });
+});
+
+describe.each([brig, coaster, trader])('$id sailing watch', (ship) => {
+  it('continues a round on a quick re-hoist and starts at home after a long stop', () => {
+    const hands = ship.crewStations.filter((p) => p.job !== 'captain');
+    const phases = hands.map(() => 0.7);
+    const watch = createSailingWatch(ship.id, hands, phases);
+    const uninterrupted = createSailingWatch(ship.id, hands, phases);
+    const start = structuredClone(uninterrupted(10, 'full', false, true));
+    watch(10, 'full', false, true);
+    watch(15, 'furled', false, false);
+    const resumed = watch(15.5, 'reefed', false, true);
+    expect(resumed).not.toEqual(start);
+    expect(resumed).toEqual(uninterrupted(15.5, 'full', false, true));
+    expect(watch(18, 'full', false, true)).toEqual(uninterrupted(18, 'full', false, true));
+    watch(19, 'furled', false, true);
+    expect(watch(80, 'full', false, true)).toEqual(start);
+    expect(watch(85.5, 'full', false, true)).toEqual(uninterrupted(15.5, 'full', false, true));
+    expect(watch(86, 'full', true, true).some(Boolean)).toBe(false);
+  });
+
+  it('walks with alternating support, turns, pauses to scan and returns to station after furling', () => {
+    const routes = ship.crewStations.flatMap((home) => {
+      const patrol = createPatrol(ship.id, home, 0.7);
+      return patrol ? [{ home, patrol }] : [];
+    });
+    expect(routes).toHaveLength(ship === coaster ? 1 : 2);
+    for (const { home, patrol } of routes) {
+      let furthest = 0,
+        left = 0,
+        right = 0,
+        restingAway = 0,
+        slip = 0;
+      let prior = { ...patrol(0)! };
+      for (let i = 1; i < 600; i++) {
+        const pose = patrol(i / 30)!;
+        const distance = Math.hypot(pose.x - home.x, pose.z - home.z);
+        furthest = Math.max(furthest, distance);
+        left = Math.min(left, pose.lift);
+        right = Math.max(right, pose.lift);
+        if (pose.walking === 0 && distance > 1) restingAway++;
+        if (pose.lift * prior.lift > 0) {
+          const planted = (frame: typeof prior) => {
+            const side = -Math.sign(frame.lift);
+            const a = (frame.yaw * Math.PI) / 180;
+            const advance = 0.078 + frame.stride;
+            return {
+              x: frame.x + side * (0.153 * Math.cos(a) + advance * Math.sin(a)),
+              z: frame.z + side * (-0.153 * Math.sin(a) + advance * Math.cos(a)),
+            };
+          };
+          const before = planted(prior),
+            after = planted(pose);
+          slip = Math.max(slip, Math.hypot(after.x - before.x, after.z - before.z));
+        }
+        prior = { ...pose };
+      }
+      expect(furthest).toBeGreaterThan(1.5);
+      expect(restingAway).toBeGreaterThan(40);
+      expect(left).toBeLessThan(-0.95);
+      expect(right).toBeGreaterThan(0.95);
+      expect(slip).toBeLessThan(0.0001);
+      const walking = { ...patrol(5)! };
+      expect(patrol(5, 5)).toEqual(walking);
+      expect(patrol(30, 5)).toBeUndefined();
+      expect(patrol(5)).toEqual(walking);
+    }
+  });
+});
+
+it('restarts the shorter stern round while the foredeck hand finishes the longer walk', () => {
+  const hands = [
+    brig.crewStations.find((p) => p.job === 'watch')!,
+    brig.crewStations.find((p) => p.job === 'capstan' && p.x > 0)!,
+  ];
+  const watch = createSailingWatch(brig.id, hands, [0, 0]);
+  const uninterrupted = createSailingWatch(brig.id, hands, [0, 0]);
+  const home = structuredClone(uninterrupted(0, 'full', false, true));
+  watch(0, 'full', false, true);
+  watch(9, 'furled', false, true);
+  const [stern, fore] = watch(19.3, 'reefed', false, true);
+  expect(stern).toEqual(home[0]);
+  expect(fore).not.toEqual(home[1]);
+  expect(fore).toEqual(uninterrupted(19.3, 'full', false, true)[1]);
+});
+
+it('shades the eyes, gathers the line and scans without moving the helm on a steady course', () => {
+  const values = new Float32Array(4);
+  function range(job: 'lookout' | 'coiling' | 'helm', component: number) {
+    const samples = Array.from({ length: 120 }, (_, i) => {
+      writeCrewPose(values, 0, job, 60 + i / 10, 0, 0.5, false);
+      return values[component]!;
+    });
+    return Math.max(...samples) - Math.min(...samples);
+  }
+  expect(range('lookout', 1)).toBeGreaterThan(0.6);
+  expect(range('coiling', 1)).toBeGreaterThan(0.25);
+  expect(range('helm', 0)).toBeGreaterThan(0.7);
+  expect(range('helm', 3)).toBe(0);
 });

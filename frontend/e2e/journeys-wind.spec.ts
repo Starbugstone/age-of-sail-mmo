@@ -131,20 +131,17 @@ test('wind: cosmetic and gameplay gusts share a reading but only gameplay alters
   expect((await labState(page)).windReadings.gust).not.toBe(0.85);
 });
 
-test('wind: first voyage wind lines use trails, with persistent dismissal and a reduced-motion Help toggle', async ({
-  page,
-}) => {
+test('wind: Help remembers the wind lines opt-in and dismissal across voyages', async ({ page }) => {
   await openLab(page, { paused: 1, quality: 'low', reducedMotion: 0 });
-  expect((await labState(page)).windAssist).toBe('animated');
-  await page.getByRole('button', { name: /Help/ }).click();
-  const lines = page.getByRole('button', { name: /Wind lines/ });
-  await expect(lines).toHaveAttribute('aria-pressed', 'true');
-  await lines.click();
-  await expect(lines).toHaveAttribute('aria-pressed', 'false');
-  await openLab(page, { paused: 1, quality: 'low', reducedMotion: 1 });
   expect((await labState(page)).windAssist).toBe('off');
   await page.getByRole('button', { name: /Help/ }).click();
+  const lines = page.getByRole('button', { name: /Wind lines/ });
+  await expect(lines).toHaveAttribute('aria-pressed', 'false');
   await lines.click();
+  await expect(lines).toHaveText('Wind lines · animated');
+  await openLab(page, { paused: 1, quality: 'low', reducedMotion: 1 });
+  expect((await labState(page)).windAssist).toBe('static');
+  await page.getByRole('button', { name: /Help/ }).click();
   await expect(lines).toHaveText('Wind lines · static');
   await expect(lines).toHaveAttribute('aria-pressed', 'true');
   await lab(page, 'setReducedMotion', false);
@@ -153,6 +150,8 @@ test('wind: first voyage wind lines use trails, with persistent dismissal and a 
   await expect(lines).toHaveText('Wind lines · static');
   await mkdir(captures, { recursive: true });
   await page.screenshot({ path: captures + '/help.png' });
+  await lines.click();
+  await expect(lines).toHaveAttribute('aria-pressed', 'false');
   await page.reload();
   await expect(page.getByRole('button', { name: /Help/ })).toBeVisible();
   expect((await labState(page)).windAssist).toBe('off');

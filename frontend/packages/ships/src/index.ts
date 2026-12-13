@@ -10,6 +10,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import { STOWED_SWEEPS } from '@aos/contracts';
 import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler } from '@aos/contracts';
+import { createShipDetail } from './shipDetail';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import { createSmoulder } from './smoulder';
 import { CanvasMaterial } from './canvasMaterial';
@@ -32,9 +33,13 @@ export interface LoadShipOptions {
   readonly instanceId?: string;
   readonly sweepWater?: WaveSampler;
   readonly traffic?: boolean;
+  /** The walkable port loads its own hull with an unattended helm. */
+  readonly captainAshore?: boolean;
   readonly redOchreSails?: boolean;
   /** Vite base path followed by assets/. */
   readonly assetBaseUrl?: string;
+  /** Resolve the hull and each external glTF resource after applying the asset base. */
+  readonly resolveAssetUrl?: (url: string) => string;
 }
 
 /** Logical heading is clockwise, pitch is bow-up and roll is starboard-down. */
@@ -56,20 +61,19 @@ const clothNames = [
 ] as const;
 
 interface DetailLevel {
-  meshes: AbstractMesh[];
+  band: ReturnType<typeof createShipDetail>['levels'][number];
   cloth: Record<string, MorphTarget>;
 }
 
-function groupDetails(meshes: AbstractMesh[]): Map<number, DetailLevel> {
+function groupDetails(meshes: AbstractMesh[], detail: ReturnType<typeof createShipDetail>): Map<number, DetailLevel> {
   const levels = new Map<number, DetailLevel>();
   for (const mesh of meshes) {
     const name = /^LOD([0-2])_(Hull|Rig|Glass)$/.exec(mesh.name);
     if (!name) continue;
     const index = Number(name[1]);
-    const level: DetailLevel = levels.get(index) ?? { meshes: [], cloth: {} };
-    level.meshes.push(mesh);
+    const level: DetailLevel = levels.get(index) ?? { band: detail.levels[index]!, cloth: {} };
+    detail.add(mesh, index);
     mesh.isPickable = false;
-    mesh.setEnabled(false);
     const manager = mesh.morphTargetManager;
     if (manager) {
       manager.numMaxInfluencers = manager.numTargets;
@@ -81,6 +85,7 @@ function groupDetails(meshes: AbstractMesh[]): Map<number, DetailLevel> {
     levels.set(index, level);
   }
   for (const [index, level] of levels) {
+    if (!meshes.some((mesh) => mesh.name === `LOD${index}_Hull`)) throw new Error(`Missing hull in LOD${index}`);
     for (const name of clothNames) {
       if (!level.cloth[name]) throw new Error(`Missing sail shape ${name} in LOD${index}`);
     }
@@ -88,11 +93,41 @@ function groupDetails(meshes: AbstractMesh[]): Map<number, DetailLevel> {
   return levels;
 }
 
+/** The rigid hull and the skinned rig share a material but link separate programs. */
+export function waitForShipDraw(ship: ShipVisual): Promise<void> {
+  const scene = ship.root.getScene();
+  const parts = ship.root.getChildMeshes(false, (mesh) => /^LOD[0-2]_(Hull|Rig)$/.test(mesh.name));
+  const finish = parts[0]?.material;
+  if (!finish || parts.some((part) => part.material !== finish)) throw new Error('Missing shared ship material');
+  return new Promise<void>((resolve, reject) => {
+    const drawn = new Map<AbstractMesh, number>();
+    const observer = finish.onBindObservable.add((mesh) => {
+      // High also draws a reflection. Require every active level in the camera pass itself.
+      if (scene.getEngine().currentRenderPassId !== scene.activeCamera?.renderPassId) return;
+      const frame = scene.getFrameId();
+      drawn.set(mesh, frame);
+      if (parts.some((part) => part.isEnabled() && drawn.get(part) !== frame)) return;
+      finish.onBindObservable.remove(observer);
+      finish.onError = null;
+      resolve();
+    });
+    finish.onError = (_effect, errors) => {
+      finish.onBindObservable.remove(observer);
+      finish.onError = null;
+      reject(new Error(errors));
+    };
+  });
+}
+
 export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<ShipVisual> {
   const spec = catalogue.get(options.id);
   if (!spec) throw new RangeError(`Unknown ship "${options.id}"`);
   const base = options.assetBaseUrl ?? `${import.meta.env.BASE_URL}assets/`;
-  const assets = await LoadAssetContainerAsync(`${base}ships/${spec.id}.glb`, scene);
+  const url = `${base}ships/${spec.id}.glb`;
+  const resolve = options.resolveAssetUrl;
+  const assets = await LoadAssetContainerAsync(resolve ? resolve(url) : url, scene, {
+    pluginOptions: resolve ? { gltf: { preprocessUrlAsync: async (path: string) => resolve(path) } } : undefined,
+  });
   const root = new TransformNode(`ship-${spec.id}`, scene);
   try {
     const imported = assets.meshes[0];
@@ -114,7 +149,9 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       finish.subSurface.translucencyColor = new Color3(1, 0.78, 0.52);
       finish.subSurface.maximumThickness = 0.08;
     }
-    const levels = groupDetails(assets.meshes);
+    const detail = createShipDetail(root, !!options.traffic);
+    const levels = groupDetails(assets.meshes, detail);
+    if (!levels.has(1) || !levels.has(2)) throw new Error(`Missing ship LOD in ${spec.id}`);
     const joints = skeleton.bones.flatMap((bone) => {
       const node = bone.getTransformNode();
       if (!node || bone.getIndex() < 0 || bone.name === 'Belay' || bone.name === 'Bower' || bone.name === 'Capstan')
@@ -137,9 +174,10 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         light.parent = root;
         light.diffuse.set(1, 0.53, 0.19);
         light.range = 9;
-        light.intensity = 9;
+        // The hull owns these two light slots throughout the voyage. Fading to
+        // zero avoids compiling a second set of PBR programs at first dusk.
+        light.intensity = 0;
         light.includedOnlyMeshes = assets.meshes;
-        light.setEnabled(false);
         return light;
       });
     assets.addAllToScene();
@@ -155,15 +193,15 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       spec.crewStations,
       spec.anchors.capstan!.z,
       spec.capstanDeck,
+      spec.id,
       options.instanceId ?? spec.id,
       watch,
+      options.captainAshore,
     );
     let quality = options.quality ?? 'medium';
-    let active = levels.get(quality !== 'low' && levels.has(0) ? 0 : 1);
-    active?.meshes.forEach((mesh) => mesh.setEnabled(true));
+    detail.update(0, quality, levels.has(0));
     const phase = vesselPhase(options.instanceId ?? spec.id);
-    let roll = 0,
-      pitch = 0;
+    let currentPose: ShipPose | undefined;
     let smoulder: ReturnType<typeof createSmoulder> | undefined;
     let trim: ReturnType<typeof trimCloth> | undefined;
     let brightness = 0;
@@ -176,10 +214,16 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         return cloth?.damage ?? 0;
       },
       inspectCrew: () => crew.inspect(),
+      get pose() {
+        return currentPose;
+      },
       applyPose(pose) {
-        roll = pose.rollRad;
-        pitch = pose.pitchRad;
+        currentPose = pose;
         poseToTransform(root, pose);
+      },
+      resetMotion() {
+        trim = undefined;
+        cloth?.timber.reset();
       },
       setQuality(preset) {
         quality = preset;
@@ -203,20 +247,11 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           rig,
           calm,
           angle,
-          roll,
-          pitch,
+          currentPose?.rollRad ?? 0,
+          currentPose?.pitchRad ?? 0,
           rowing.deployment > 0 ? sweeps?.grips : undefined,
         );
-        const hullQuality = options.traffic ? (quality === 'high' ? 'medium' : 'low') : quality;
-        const near = hullQuality === 'high' ? 95 : hullQuality === 'medium' ? 68 : 0;
-        const far = hullQuality === 'high' ? 240 : hullQuality === 'medium' ? 175 : 100;
-        const detail = levels.get(distance < near && levels.has(0) ? 0 : distance < far ? 1 : 2);
-        if (!detail) throw new Error(`Missing ship LOD in ${spec.id}`);
-        if (detail !== active) {
-          active?.meshes.forEach((mesh) => mesh.setEnabled(false));
-          detail.meshes.forEach((mesh) => mesh.setEnabled(true));
-          active = detail;
-        }
+        const far = detail.update(distance, quality, levels.has(0));
 
         trim = trimCloth(trim, rig, ctx.timeSec, phase);
         const wind = trim.windRad;
@@ -234,16 +269,16 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         if (cloth) {
           cloth.luffSin = weights.LuffSin;
           cloth.luffCos = weights.LuffCos;
-          cloth.time = calm ? 0 : ctx.timeSec;
+          cloth.timber.update(currentPose, ctx.timeSec, distance, calm || !!options.captainAshore);
         }
-        for (const name of clothNames) detail.cloth[name]!.influence = weights[name];
+        for (const level of levels.values()) {
+          if (!level.band.visible) continue;
+          for (const name of clothNames) level.cloth[name]!.influence = weights[name];
+        }
         const glow = ctx.lampLevel ?? Number(rig.lightsOn);
         if (brightness !== glow) {
           litColor.scaleToRef(glow, glass.emissiveColor);
-          for (const light of lanterns) {
-            light.intensity = 9 * glow;
-            if (brightness > 0 !== glow > 0) light.setEnabled(glow > 0);
-          }
+          for (const light of lanterns) light.intensity = 9 * glow;
           brightness = glow;
         }
       },
@@ -261,6 +296,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
   }
 }
 
+export { shipLodCoverage } from './shipDetail';
 export { haulingOrder, turnHelm } from './crew';
 export { strokePeriodSec } from './sweeps';
 export { createBower } from './bower';

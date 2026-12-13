@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ChartData, Vec2 } from '@aos/contracts';
-import { drawChart, type ChartMarker, type ChartRoute } from './chart';
+import { drawChart, rescueAt, snapToChartSymbol, type ChartMarker, type ChartRoute } from './chart';
 import { canvasToWorld, worldToCanvas, type ChartView } from './chartView';
 import { PointerGesture, type AnchoredZoom } from './pointerGesture';
 
@@ -23,10 +23,16 @@ const symbolDescription = computed(() => {
   const ports = props.chart.places.filter((p) => p.kind === 'port').map((p) => p.name);
   const grounds = props.chart.places.filter((p) => p.kind === 'fishing-ground').map((p) => p.name);
   const description = [];
-  if (ports.length) description.push(`Harbour anchor symbols mark ${ports.join(' and ')}.`);
-  if (grounds.length) description.push(`Hatched circles mark ${grounds.join(' and ')} fishing grounds.`);
+  if (ports.length) description.push(`Offshore anchors mark the approaches to ${ports.join(' and ')}.`);
+  if (grounds.length)
+    description.push(`Fish symbols mark ${grounds.join(' and ')}. Hatched circles show where to cast.`);
   for (const place of props.chart.places) {
+    if (place.kind === 'port' && place.owner) description.push(`${place.owner} control ${place.name}.`);
     if (place.kind === 'patrol') description.push(`A pennant marks the ${place.name} area, radius ${place.radiusM} m.`);
+    if (place.kind === 'distress')
+      description.push(
+        `A red and ivory quartered flag marks ${place.name} in distress. Select it to mark the rescue site. Circle radius ${place.radiusM} m.`,
+      );
   }
   return description.join(' ') || undefined;
 });
@@ -44,6 +50,8 @@ let observer: ResizeObserver | null = null;
 let repaint = 0;
 const gesture = new PointerGesture();
 let stop: number | null = null;
+let flag: ReturnType<typeof drawChart>;
+let pressedFlag: Vec2 | undefined;
 const preview = ref<{ index: number; pos: Vec2 } | null>(null);
 
 function paint(): void {
@@ -61,7 +69,7 @@ function paint(): void {
   }
   const route = props.route;
   const move = preview.value;
-  drawChart(ctx, props.chart, props.view, props.markers, {
+  flag = drawChart(ctx, props.chart, props.view, props.markers, {
     width,
     height,
     labels: props.labels ?? true,
@@ -105,7 +113,10 @@ function pointerDown(event: PointerEvent): void {
   if (!el) return;
   const start = gesture.start(event);
   if (!start) return;
-  stop = start === 'press' && props.editableStops && !event.shiftKey ? stopAt(event, el.getBoundingClientRect()) : null;
+  const box = el.getBoundingClientRect();
+  // Traffic can move the flag between press and release. A tap follows the original mark.
+  pressedFlag = start === 'press' ? rescueAt(flag, event.clientX - box.left, event.clientY - box.top) : undefined;
+  stop = start === 'press' && !pressedFlag && props.editableStops && !event.shiftKey ? stopAt(event, box) : null;
   preview.value = null;
   el.setPointerCapture(event.pointerId);
 }
@@ -141,12 +152,20 @@ function endDrag(event: PointerEvent): void {
   if (!result) return;
   const box = canvas.value?.getBoundingClientRect();
   if (result === 'tap' && box) {
-    if (stop === null) emit('pick', atPointer(event, box), event.shiftKey);
-    else emit('selectStop', stop);
+    if (flag && pressedFlag) emit('pick', pressedFlag, event.shiftKey);
+    else if (stop === null) {
+      const ctx = canvas.value?.getContext('2d');
+      const tap = atPointer(event, box);
+      const pos = ctx
+        ? snapToChartSymbol(tap, props.chart.places, props.view, box.width, props.labels ?? true, ctx)
+        : tap;
+      emit('pick', pos, event.shiftKey);
+    } else emit('selectStop', stop);
   } else if (result === 'drag' && box && preview.value) {
     emit('moveStop', preview.value.index, atPointer(event, box));
   }
   stop = null;
+  pressedFlag = undefined;
   preview.value = null;
 }
 
@@ -173,13 +192,9 @@ function keydown(event: KeyboardEvent): void {
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) {
-      const pos = canvasToWorld(
-        box.width * (0.5 + target.value.x),
-        box.height * (0.5 + target.value.y),
-        props.view,
-        box.width,
-        box.height,
-      );
+      const x = box.width * (0.5 + target.value.x);
+      const y = box.height * (0.5 + target.value.y);
+      const pos = rescueAt(flag, x, y) ?? canvasToWorld(x, y, props.view, box.width, box.height);
       emit('pick', pos, event.shiftKey);
     }
     return;

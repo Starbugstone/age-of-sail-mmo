@@ -1,3 +1,7 @@
+/** Elevation below which the opaque sea covers the seabed. The water material
+ * still reads the complete height field for wave travel, shoals and surf. */
+export const lowestVisibleBedM = -4;
+
 /** The selector uses cell centres. Finish morphing before the earliest possible
  * batch swap, even at the far corner of an eighth-tile selection cell. */
 export function terrainBands(size: number, detail: number) {

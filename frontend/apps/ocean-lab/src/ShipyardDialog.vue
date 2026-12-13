@@ -123,8 +123,8 @@ watchPostEffect(() => {
 .yard {
   pointer-events: auto;
   box-sizing: border-box;
-  width: min(38rem, 95vw);
-  max-height: 90dvh;
+  width: min(38rem, var(--safe-width) * 0.95);
+  max-height: calc(var(--safe-height) * 0.9);
   padding: 1.3em;
   background: #10212afa;
   color: var(--hud-ink);

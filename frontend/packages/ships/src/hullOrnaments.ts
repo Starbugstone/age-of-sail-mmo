@@ -4,10 +4,20 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
-import type { ShipVisual } from '@aos/contracts';
+import { attachOrnaments } from './shipDetail';
+import type { ShipVisual, Vec3 } from '@aos/contracts';
 
-/** Painted, oversized silhouettes for the lab camera. Only the decorative trim is a purchase. */
-export function createHullOrnaments({ root, spec }: ShipVisual, gilded = false) {
+// Plank heights sampled from hull.py's deck_surface after the shipyard scales each hull.
+// The brig has a companionway to starboard. The trader has a mizzen aft of the wheel.
+const quarterdeck: Record<string, Vec3 & { scale: number }> = {
+  'hero-merchant': { x: -1.1, y: 3.6102, z: -7.84, scale: 0.46 },
+  'three-mast-trader': { x: 0, y: 3.2363, z: -6.9, scale: 0.43 },
+  'lateen-coaster': { x: 0, y: 1.989, z: -2.95, scale: 0.32 },
+};
+
+/** Painted silhouettes for the lab camera. Only the decorative trim is a purchase. */
+export function createHullOrnaments({ root, spec }: Pick<ShipVisual, 'root' | 'spec'>, gilded = false) {
+  const mount = quarterdeck[spec.id]!;
   const scene = root.getScene();
   const parts: Mesh[] = [];
   const scale = spec.beamM / 8;
@@ -67,7 +77,6 @@ export function createHullOrnaments({ root, spec }: ShipVisual, gilded = false) 
     mesh.scaling.setAll(scale);
     mesh.isPickable = false;
     mesh.material = finish;
-    mesh.addLODLevel(180, null);
     return mesh;
   }
   const bow = spec.anchors.cathead!;
@@ -79,12 +88,14 @@ export function createHullOrnaments({ root, spec }: ShipVisual, gilded = false) 
   }
   const fixed = merge('bow and broadsides');
   model(0, 0, 0, 0);
-  const pivot = CreateCylinder('turntable', { diameter: 2.24, height: 0.48, tessellation: 12 }, scene);
-  pivot.position.y = -0.83;
+  // Extend the lower edge into the sloping planks so the rim stays seated at every yaw.
+  const pivot = CreateCylinder('turntable', { diameter: 2.24, height: 0.7, tessellation: 12 }, scene);
+  pivot.position.y = -0.94;
   paint(pivot, trim);
   const deck = merge('quarterdeck');
-  deck.position.set(0, bow.y + scale * 0.54, -spec.lengthM * 0.237);
-  deck.scaling.setAll(scale * 1.14);
+  deck.position.set(mount.x, mount.y + 1.08 * mount.scale, mount.z);
+  deck.scaling.setAll(mount.scale);
+  attachOrnaments(root, finish, [fixed, deck]);
   return {
     gilded,
     deck,

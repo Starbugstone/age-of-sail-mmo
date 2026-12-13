@@ -40,11 +40,97 @@ At `32420ff`, the production build and workspace checks passed with 608 Vitest p
 
 **Local verification on 12 December 2026.** The working tree passed the production build and workspace checks with 618 Vitest passes, one optional test skipped and six tooling tests passed. Eleven selected Playwright tests passed on Chromium with SwiftShader, including the smoke test, five voyage journeys, the phone market layout, docking and trading, fouled nets, berth reset and the traffic contact notice. The sailing parity script matched 675 checkpoints. Wildlife parity also passed. Close views of each hull under oars showed the optional trim on the painted strake. This was a spot check at one phase of the stroke. Real hardware and human playtest results remain open.
 
-Run the [harbour journeys](../frontend/e2e/journeys-port.spec.ts) with `E2E_SERVE_BUILD=1 AOS_E2E_SUITES=journeys npx playwright test journeys-port --output=lab-captures/port` from `frontend/` after building. These cover the narrow inventory layout, partial stacks across berths, saved appearance, walking to the entrepôt, reload ashore and repeated boarding.
+**Local verification on 13 December 2026.** The production build `index-DrBmF59R.js` passed all 129 browser checks in Windows Edge using WebGL 2 on Intel UHD graphics. The runs covered 107 gameplay journeys, 19 capture checks, startup, readiness and a sailing endurance check. The phone journeys used emulated viewports and touch. The workspace passed `npm run check` with `VITE_WILDLIFE_TIMING=1`, including 994 Vitest cases and 11 tooling checks.
+
+After building, run the [harbour](../frontend/e2e/journeys-port.spec.ts) and [quay](../frontend/e2e/journeys-quay.spec.ts) journeys from `frontend/` with `E2E_SERVE_BUILD=1 AOS_E2E_SUITES=journeys npx playwright test journeys-port journeys-quay --output=lab-captures/port`. These cover the narrow inventory layout, partial stacks across berths, the portrait controls, saved appearance, walking to the entrepôt, reload ashore and repeated boarding. The quay test previews a coaster, checks the model loaded at the berth and verifies that the brig still determines hold capacity. The deployment test blocks late scripts and styles, then checks the captain, all three ship models and all three external textures against their file digests.
+
+For a cache check, open a build with the earlier models, visit the quay and save a different outfit. Serve the new build on the same origin and path. Reopen it without clearing site data or disabling the browser cache. Verify the saved coat, hat, beard and ponytail both ashore and at the helm. With cacheable responses, a further visit should reuse the files. The [wheel and pinch journeys](../frontend/e2e/journeys-pinch.spec.ts) cover entering and leaving the close deck view without changing course.
+
+Run the [contract journeys](../frontend/e2e/journeys-contracts.spec.ts) and [pirate pursuit](../frontend/e2e/journeys-pve.spec.ts) together with `E2E_SERVE_BUILD=1 AOS_E2E_SUITES=journeys npx playwright test journeys-contracts journeys-pve --output=lab-captures/contracts` after building. They cover the three jobs, the UTC rollover, replaying a draw, a detour from the western fishing ground, mid-rescue and mid-rush reloads, touch controls and the privateer's payout. Run `php tools/economy/check-parity.php` at the repository root to compare the offline PHP draws with the same vectors used by Vitest.
 
 **Before closing M0B**, record a ten-minute real-time sail on both reference Windows PCs with wildlife, traffic and HUD enabled. Repeat across supported browsers and presets. Include a loaded passage, tacking, storm, night, zoom, docking and repeated port transitions. Record device, resolution, renderer, p50/p95/p99, spikes, memory, draw calls, asset download and load time. Test WebGL context recovery, keyboard focus, touch, reduced motion and legibility. Use a physical phone for mobile performance claims. The [short GPU runs](ocean-lab.md#gpu-acceleration) and software leak checks leave these device and endurance questions open.
 
 Keep rendered evidence under the ignored `frontend/lab-captures/` directory. Record measurements, build and scenario as text in the repository. Keep links to local captures out of documentation.
+
+### Sailing and water checks on 13 December 2026
+
+The production build `index-DFmRDuds.js` ran in headless Windows Edge 159.0.4402.55 on an i7-10750H with Intel UHD Graphics 0x9BC4, WebGL 2 and ANGLE Direct3D 11. All 136 Playwright cases passed, covering 114 gameplay journeys, 19 capture cases, startup, readiness and endurance. Phone tests used viewport and touch emulation. A second production build reproduced all 245 output files byte for byte.
+
+The workspace passed `npm run check` with `VITE_WILDLIFE_TIMING=1`, including 1,088 Vitest cases and 11 tooling checks. The [offline sailing replay](../tools/sailing/check-parity.mjs) matched PHP at 1,350 checkpoints. The [economy check](../tools/economy/check-parity.php) passed seven fishing draws, seven regional event draws, the UTC rollover and invalid-input checks.
+
+The [sea journeys](../frontend/e2e/journeys-sea.spec.ts) compare paused and newly sampled hull poses after a long jump and a change of sea state. The [harbour journeys](../frontend/e2e/journeys-harbours.spec.ts) cover casting off alongside the Velastra jetty, the loaded turn out of Torre Grigia and the fast coaster coming to anchor. The [contract journeys](../frontend/e2e/journeys-contracts.spec.ts) include a changing southerly on the way to Banco dei Tonni. The [route trials](ship-physics.md#leaving-room-for-the-first-offshore-tack) describe the remaining risk of sailing through the patrol.
+
+The [WebGL probe](../frontend/packages/ocean/tests/webgl.js) passed in Edge and Chromium SwiftShader. Across 600 samples, the GPU and CPU wave heights agreed within 0.104 mm in Edge and 0.268 mm in SwiftShader. The Euclidean distance between the surface normals stayed below 0.000034 and 0.000075 respectively. Interpolating the actual mesh adds a separate error, up to 0.1193 m in Edge at 200 m. Both runs also checked two overlapping hulls, a stale hull slot, floating-point shore data and recovery after context loss. The [wind checks](../frontend/packages/ocean/tests/windAssist.js) passed for opt-in, dismissal, gusts, all three presets and reduced motion.
+
+#### Ten minutes of changing conditions
+
+The [endurance check](../frontend/e2e/soak.spec.ts) ran with `SOAK_WALL_SEC=600` and `SOAK_SIM_SEC=600` at 1600 × 900. After warming every sea state and preset, the brig sailed a circle under full sail. The test switched weather, daylight and quality, topped up simulation time and explicitly collected garbage for heap samples. It finished 606 simulated seconds in 601 wall seconds. At the same Medium starting and ending settings, the scene retained 159 meshes, 80 materials, 58 textures and 14 lights. Used JavaScript heap after collection went from 61.94 to 66.36 MiB. Median usage was 66.34 MiB from minute six to minute eight and 66.42 MiB over the final two minutes.
+
+The lab recorded 29,989 frame intervals with p50, p95 and p99 of 10.5, 55.0 and 63.5 ms. The longest interval was 187.3 ms and 2,784 exceeded 50 ms. This includes the automated setting changes and heap checks. See the continuous voyage below for a separate measure of play.
+
+#### Sailing to Banco dei Tonni in real time
+
+We ran one continuous passage at 1600 × 900, DPR 1, Medium, with traffic, wildlife, audio and HUD enabled. We used a fresh profile and `?t=900&paused=1&quality=medium&x=125&z=-52&zoom=0.22&orbit=0&load=0&hull=lateen-coaster&events=20800-258205328&hud=1`. Dock at Velastra, open **Contracts** with J, accept **Fishing**, mark Banco dei Tonni and cast off. After 45 frames, resume and let the pilot sail. Leave time of day and weather on their normal cycles. Cast on arrival, haul as soon as the button enables and watch for another 11 seconds.
+
+The empty coaster made the passage in 185.24 wall seconds. It moved from reefed to full sail at 13.8 seconds, reefed at 164.4 seconds and furled at 173.9 seconds. It passed 505.5 m from the patrol centre and came to rest 0.16 m from the mark with no contact. Nine baskets came aboard after 60.2 seconds in the water. Mean wind ranged from 13 to 18 kn across the full trial, with both Rough and Breeze conditions.
+
+| Phase | Frame intervals | FPS | p50 ms | p95 ms | p99 ms | Maximum ms | Over 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cast-off to arrival | 9,276 | 50.08 | 20.8 | 34.8 | 41.7 | 97.2 | 5 |
+| Arrival through haul | 3,508 | 49.22 | 20.8 | 34.7 | 35.0 | 55.6 | 1 |
+
+These are consecutive foreground `requestAnimationFrame` intervals, with nearest-rank percentiles. The simulation ran continuously with no manual stepping. Samples taken once per second ranged from 17 to 40 draw calls. Both phases fell short of 60 FPS on this device. The [paused GPU measurements](provenance/ocean.md#gpu-cost-near-the-ship-and-the-coast) separate the water pass from the rest of the scene.
+
+### Live UTC rollover on 13 December 2026
+
+A fresh Edge profile opened the local production build `index-DrBmF59R.js` with the sailing clock paused and the browser clock running normally. At 23:58 UTC the captain accepted the Cicala rescue. At midnight the regional draw changed from `20799-789514418` to `20800-258205328`. Both fishing marks matched the offline PHP calculation on each side of midnight. The accepted rescue kept its signal, premium, two stops and 300 silver through a reload. Releasing it revealed La Perla and left the plotted course intact. The featured notice happened to be the rescue on both dates. The [controlled clock test](../frontend/e2e/journeys-contracts.spec.ts) also covers a change of featured notice.
+
+### Character and voyage checks on 12 December 2026
+
+The local build ran on Windows Edge with WebGL 2 and Intel UHD graphics. The browser loaded a copy of the demo under `/age-of-sail-mmo/`. The cache contained the captain, three hulls and crew texture from `09a74ba`. The unversioned build reused all five and showed the older skipper in blue despite a saved Bordeaux coat. With [asset revisions](ocean-lab.md#entering-port-after-an-update) the same profile fetched the five replacements, showed the saved outfit ashore and aboard and reused all five files on a third visit. This exercised the cache in a local browser. It did not publish a release or measure the Pages CDN.
+
+The three ships and their textures total 8,804,995 bytes on disk, up from 6,592,194. Entering port also loads the 1,918,600-byte captain, up from 1,026,112. These file sizes precede HTTP compression. Each port visit creates new scene objects and reuses the same immutable geometry for the residents.
+
+In one browser tab, 48 cycles alternated the rescue side, transferred three people onto the brig, released the empty boat, started a Red Kestrel encounter and cut the lines. A reset after each cycle returned the scene to 161 meshes, 79 materials, 58 textures and 14 lights. The page held 908 DOM nodes throughout the reset samples. After forced garbage collection, JavaScript heap use rose from 58.28 to 62.56 MiB. Array backing storage rose from 110.93 to 111.09 MiB. The test stepped game time. It checks cleanup across repeated encounters and leaves longer sessions open for testing.
+
+A separate [sailing test](../frontend/e2e/soak.spec.ts) rendered 16,840 frames over 601 seconds. It cycled sea conditions, time of day and quality, topping up simulation time to reach 606 seconds at sea. After restoring the starting settings, the scene still had 159 meshes, 80 materials, 58 textures and 14 lights. JavaScript heap use after garbage collection rose from 62.23 to 66.05 MiB. The test also logged 3,284 frames over 50 ms. It ran alongside build and static checks and forced garbage collection 150 times during the voyage. Use this run to assess resource retention. The fixed-scene comparison below better represents gameplay timing.
+
+The production builds `index-ByDwFK7E.js` and `index-CB7J_Nhq.js` both include contracts, a working rescue and the pirate rush. The latter adds the new figures and camera work. Edge 159.0.4402.55 used an i7-10750H and Intel UHD 0x9BC4 through ANGLE D3D11. The viewport and render target were 1440 × 900 at DPR 1, Medium, with the HUD visible. Each build had a warmup and five fresh browser runs in alternating order. Each scene used 30 warm frames and 120 consecutive animation frame intervals per run.
+
+| Scene | Earlier p50 | Revised p50 | Earlier p95 | Revised p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Brig at 8 kn | 31.8 | 31.8 | 46.0 | 49.4 |
+| La Perla rescue | 32.2 | 34.0 | 51.0 | 51.3 |
+| Opening pursuit | 36.1 | 38.6 | 52.4 | 50.7 |
+
+Values are the medians of the five per-run percentiles in milliseconds. These intervals include browser scheduling. The PC was busy, with overall CPU use ranging from about 68% to 91.5% during the measured runs. All ranges overlapped. For example, the pursuit p50 ranged from 26.2 to 39.1 ms with the earlier figures and 28.8 to 40.9 ms with the revised ones. The comparison cannot isolate a change in whole-frame performance. The rescue samples cover the transfer and the pursuit samples end before the rush.
+
+A separate WebGL 2 timer test isolated the two instanced crew draws. At the same preset and resolution, the brig was paused at a −99° orbit with all eight crew visible. Each build had two passes, in earlier, revised, revised, earlier order. Each pass warmed 48 frames and recorded 120 pairs of `EXT_disjoint_timer_query_webgl2` results. Each pair covered seven deckhands in one draw and the helmsman in another. No disjoint events occurred.
+
+| Brig deck | Median per frame, pass 1 | Median per frame, pass 2 |
+| --- | ---: | ---: |
+| Earlier figures at chase distance | 0.83 ms | 0.80 ms |
+| Revised figures at chase distance | 1.37 ms | 1.49 ms |
+| Revised figures at 5× magnification | 2.23 ms | 2.24 ms |
+
+These are GPU intervals for the crew alone. Each value is the median of the per-frame sums. The draws cost more with the new geometry, and the magnified figures cover more pixels. Low retains the ordinary chase limit.
+
+### Returning to port
+
+The next comparison kept the revised figures in both builds. It tested the [waterfront](provenance/velastra.md#streets-and-shops), resident and fabric changes in `index-BDB0fYQL.js` against `index-CB7J_Nhq.js`. Each fresh Edge profile visited Velastra three times and opened the portrait on the first visit. The test used the same Intel UHD PC at 1440 × 900 on Medium, with a paused summer afternoon and locally served assets. A warmup pair preceded five pairs of runs in alternating order.
+
+| Go ashore to second animation frame callback | Earlier median (range) | Revised median (range) |
+| --- | ---: | ---: |
+| First visit | 927 ms (845–1,135) | 958 ms (785–1,012) |
+| Return visit | 773 ms (710–851) | 461 ms (367–480) |
+
+Each return sample averages visits two and three within one run. This measures the delay after the button click. The captain and moored ship can finish loading later. First-visit results overlap. Return visits were faster in all five pairs. After the third visit and forced garbage collection, median array backing storage rose from 118.3 to 132.7 MiB. The cache keeps only the last waterfront and quality setting.
+
+For a separate visual check, the two builds replayed the same camera paths with a fixed clock on High at 1600 × 900. All 40 sampled canvas JPEGs matched byte for byte across the market approach, tavern greeting and rotating portrait.
+
+One 1366 × 768 browser session alternated both ports and all three quality presets over 12 visits. The same saved outfit appeared on each visit. Each return aboard removed the port canvas. Browser array backing storage measured 132.69 MiB after the first visit to Velastra on Medium and 132.70 MiB on the final return to those settings. JavaScript heap use after garbage collection rose from 53.91 to 64.79 MiB over the same sequence, which included first use of other quality presets. These figures exclude GPU memory.
+
+A second session repeated a seven-visit circuit four times. Each circuit ended at Velastra on Medium with 1,468 DOM nodes, 159 meshes, 80 materials, 58 textures, 14 lights and 132.70 MiB of backing storage. The four heap readings after garbage collection were 63.94, 64.97, 65.48 and 65.68 MiB.
 
 ## Tools and versions
 

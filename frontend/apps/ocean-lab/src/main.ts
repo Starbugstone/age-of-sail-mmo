@@ -1,9 +1,13 @@
 import { createApp, markRaw } from 'vue';
+import './safeArea.css';
 import LabHud from './LabHud.vue';
 import { createControl, type LabControl } from './control';
 import { startLab, type LabHandle } from './lab';
 import { createLabState, type LabState } from './state';
 import { parseLabParams } from './testParams';
+
+// Custom tabs can overlay Android navigation buttons without reporting an inset.
+if (/\bAndroid\b/i.test(navigator.userAgent)) document.documentElement.dataset.android = '';
 
 const { params, warnings } = parseLabParams(new URLSearchParams(location.search));
 for (const w of warnings) console.warn(`[ocean-lab] URL parameter: ${w}`);
