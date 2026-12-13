@@ -38,7 +38,14 @@ export async function openLab(page: Page, params: LabParams = {}): Promise<void>
   const search = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) search.set(k, typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
   const query = search.toString();
-  await page.goto(query ? `/?${query}` : '/');
+  const built = process.env.E2E_SERVE_BUILD === '1' && !process.env.LAB_URL;
+  // Vite development requests can load the fixture directly inside the test browser.
+  if (!built)
+    await page.route('**/src/main.ts', (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: "import '/src/laboratory.ts'" }),
+    );
+  await page.goto((built ? 'http://127.0.0.1:4174/' : '/') + (query ? `?${query}` : ''));
+
   await page.waitForFunction(
     () => {
       const lab = (window as unknown as { __aosLab?: LabHook }).__aosLab;

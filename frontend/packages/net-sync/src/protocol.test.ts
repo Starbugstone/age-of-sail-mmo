@@ -13,7 +13,7 @@ import { makeEntry, makePlan, T0 } from './testing';
 
 /** The example plan of docs/movement-sync.md, as JSON text so nothing is typed before parsing. */
 const DOC_PLAN = `{
-  "v": 1, "actorId": 12, "sceneId": "sea:lab-region", "epoch": 3, "rev": 17,
+  "v": 1, "actorId": 12, "sceneId": "sea:mediterranean", "epoch": 3, "rev": 17,
   "t0": 1797163200000,
   "start": { "x": 400.0, "z": -200.0, "h": 0.07516, "v": 4.4 },
   "legs": [
@@ -22,7 +22,7 @@ const DOC_PLAN = `{
   ],
   "endMs": 1797163229100,
   "end": "open",
-  "wind": { "rev": 4471, "fromDeg": 244, "kn": 13, "sea": "breeze" },
+  "wind": { "rev": 4471, "fromDeg": 244, "kn": 13, "sea": "breeze", "source": "met-norway", "stale": false },
   "intent": { "seq": 4, "headingDeg": 90, "sails": "full", "rowing": false }
 }`;
 
@@ -48,6 +48,8 @@ describe('parsePlan', () => {
     expect(plan.legs).toHaveLength(2);
     expect(plan.intent).toEqual({ seq: 4, headingDeg: 90, sails: 'full', rowing: false });
     expect(plan.wind?.rev).toBe(4471);
+    expect(plan.wind?.source).toBe('met-norway');
+    expect(plan.wind?.stale).toBe(false);
   });
 
   it('accepts a plan without intent, as sent for other captains, and an empty plan at rest', () => {

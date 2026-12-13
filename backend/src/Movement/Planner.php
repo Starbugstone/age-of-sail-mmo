@@ -88,12 +88,20 @@ final class Planner
     {
         $topWorldSpeed = max($hull->maxSpeedMs, $path->start->v) * max($this->voyage->groundScale, $this->voyage->hardTurnScale);
         $stepMs = max(1, min($this->tuning->coastSampleMs, (int) floor($this->tuning->coastSampleMaxM / max(1e-9, $topWorldSpeed) * 1000)));
+        // Older saved poses may already be inside the margin. Allow turning in
+        // place and outward travel. Never let a sample take the hull closer.
+        $room = $this->coast->clearance($path->start->x, $path->start->z, $hull->shoreClearanceM);
         $previous = $path->t0;
         $t = $path->t0;
         while ($t < $path->endMs) {
             $t = min($t + $stepMs, $path->endMs);
             $p = $path->evaluate($t);
             $hit = $this->coast->check($p->x, $p->z);
+            $nextRoom = $this->coast->clearance($p->x, $p->z, $hull->shoreClearanceM);
+            if ($nextRoom + 1e-6 < $room) {
+                $hit ??= CoastGuard::COAST;
+            }
+            $room = max($room, $nextRoom);
             if (null !== $hit) {
                 return self::truncate($path, $previous - $path->t0, $hit);
             }

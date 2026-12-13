@@ -18,7 +18,7 @@ const FROZEN_POSE_TOLERANCE_M = 0.01;
 
 function parseArgs(argv) {
   const options = {
-    scenario: 'two', base: 'http://127.0.0.1:8620', scene: 'sea:lab-region', hull: 'hero-merchant', captains: 2, seconds: 60,
+    scenario: 'two', base: 'http://127.0.0.1:8620', scene: 'sea:mediterranean', hull: 'hero-merchant', captains: 2, seconds: 60,
     'latency-ms': 0, 'jitter-ms': 0, seed: 1, 'compose-project': 'aos-sync', create: true, password: process.env.TRIAL_PASSWORD ?? 'trial-captain-local-only',
   };
   const rest = [...argv];

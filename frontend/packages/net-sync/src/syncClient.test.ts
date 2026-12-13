@@ -204,7 +204,9 @@ class Harness {
     });
   }
 
-  async answerSync(options: { nextPollMs?: number; roster?: RosterEntry[]; rev?: number; windRev?: number } = {}) {
+  async answerSync(
+    options: { nextPollMs?: number; roster?: RosterEntry[]; rev?: number; windRev?: number; windKn?: number } = {},
+  ) {
     expect(this.transport.open[0]?.kind).toBe('sync');
     const now = this.serverTimeMs;
     await this.transport.respond(200, {
@@ -212,7 +214,7 @@ class Harness {
       leaseUntilMs: now + 35000,
       nextPollMs: options.nextPollMs ?? pollMs,
       plan: this.plan(options.rev ?? this.rev),
-      wind: { rev: options.windRev ?? 4471, fromDeg: 244, kn: 13, sea: 'breeze' },
+      wind: { rev: options.windRev ?? 4471, fromDeg: 244, kn: options.windKn ?? 13, sea: 'breeze' },
       roster: options.roster ?? [],
     });
   }
@@ -556,6 +558,19 @@ describe('SyncClient: polls', () => {
     expect(h.winds.map((wind) => wind.rev)).toEqual([4471, 4472]);
     // The same plan again is not announced twice.
     expect(h.plans).toHaveLength(1);
+  });
+
+  it('delivers local variations within one forecast revision', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.answerSync({ windKn: 12.4 });
+    await h.timers.advance(pollMs);
+    await h.answerSync({ windKn: 12.4 });
+    expect(h.winds.map((w) => [w.rev, w.kn])).toEqual([
+      [4471, 13],
+      [4471, 12.4],
+    ]);
   });
 
   it('drops an own plan that is older than the one it has', async () => {

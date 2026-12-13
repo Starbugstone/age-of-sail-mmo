@@ -89,7 +89,7 @@ final class MovementService
         $tuning = $this->data->tuning();
 
         [$outcome, $row] = $this->store->withLockedRow($userId, function (?array $row) use ($userId, $epoch, $intent, $now, $tuning): array {
-            $row = self::claim($row, $epoch, $now);
+            $row = $this->claim($row, $epoch, $now);
             if ($intent->seq <= $row['intent_seq']) {
                 return ['stale', $row];
             }
@@ -105,14 +105,14 @@ final class MovementService
         return ['outcome' => $outcome, 'serverTimeMs' => $now, 'leaseUntilMs' => $row['lease_until_ms'], 'plan' => $row['plan']->toArray()];
     }
 
-    /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string}, roster: list<RosterEntry>} */
+    /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>} */
     public function sync(int $userId, int $epoch): array
     {
         $now = $this->now();
         $tuning = $this->data->tuning();
 
         $row = $this->store->withLockedRow($userId, function (?array $row) use ($userId, $epoch, $now, $tuning): array {
-            $row = self::claim($row, $epoch, $now);
+            $row = $this->claim($row, $epoch, $now);
             // A plan stopped at the coast or the edge stays stopped until a new intent, so a
             // grounded ship does not write on every poll.
             $stopped = \in_array($row['plan']->end, [CoastGuard::COAST, CoastGuard::EDGE], true);
@@ -173,9 +173,9 @@ final class MovementService
      *
      * @return MovementRow
      */
-    private static function claim(?array $row, int $epoch, int $now): array
+    private function claim(?array $row, int $epoch, int $now): array
     {
-        if (null === $row || $epoch > $row['epoch']) {
+        if (null === $row || $row['scene_id'] !== $this->data->seaSceneId() || $epoch > $row['epoch']) {
             throw MovementException::of('not_joined');
         }
         if ($epoch < $row['epoch']) {

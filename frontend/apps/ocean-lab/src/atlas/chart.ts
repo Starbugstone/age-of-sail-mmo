@@ -1,11 +1,15 @@
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
+import { clipRing } from './geography';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import coast from '@shared/data/world/mediterranean/coast.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
 
 export type Town = (typeof atlas.towns)[number];
 export type Site = (typeof atlas.sites)[number];
+export function waterfront(place: Town | Site) {
+  return { x: (place.landing.x + place.approach.x) / 2, z: (place.landing.z + place.approach.z) / 2 };
+}
 export const { bounds } = manifest;
 export const towns = atlas.towns.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
 export const sites = atlas.sites;
@@ -53,13 +57,39 @@ const seas: [string, number, number, number][] = [
   ['MARMARA', 28.1, 40.72, 0],
   ['BLACK SEA', 33, 43.1, 0],
 ];
+export interface ShipMark {
+  pos: Vec2;
+  headingRad: number;
+  target: Vec2 | null;
+}
 export type Hit = { x: number; y: number; place: Town | Site };
-let land: Path2D | undefined;
+let cached: { center: Vec2; radius: number; path: Path2D } | undefined;
+function shoreline(center: Vec2, radius: number) {
+  if (
+    cached &&
+    cached.radius === radius &&
+    Math.max(Math.abs(center.x - cached.center.x), Math.abs(center.z - cached.center.z)) < radius / 4
+  )
+    return cached.path;
+  const path = new Path2D();
+  for (const ring of coast.coastlines) {
+    const points = clipRing(ring, center, radius);
+    if (!points.length) continue;
+    path.moveTo(points[0]!.x, -points[0]!.z);
+    for (const p of points) path.lineTo(p.x, -p.z);
+    path.closePath();
+  }
+  cached = { center: { ...center }, radius, path };
+  return path;
+}
+
 export function draw(
   canvas: HTMLCanvasElement,
   view: ChartView,
   selected: Town | Site | undefined,
   showSites: boolean,
+  ship?: ShipMark,
+  miniature = false,
 ) {
   const { width: w, height: h } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext('2d');
@@ -85,14 +115,7 @@ export function draw(
   blue.addColorStop(1, '#62939f');
   ctx.fillStyle = blue;
   ctx.fillRect(0, 0, w, h);
-  if (!land) {
-    land = new Path2D();
-    for (const ring of coast.coastlines) {
-      land.moveTo(ring[0]!.x, -ring[0]!.z);
-      for (const p of ring) land.lineTo(p.x, -p.z);
-      land.closePath();
-    }
-  }
+  const land = shoreline(view.center, Math.max(w, h) / s);
   ctx.save();
   ctx.translate(origin.x, origin.y);
   ctx.scale(s, s);
@@ -128,16 +151,17 @@ export function draw(
   ctx.stroke();
   ctx.fillStyle = '#153e4cbe';
   ctx.textAlign = 'center';
-  for (const [name, lon, lat, angle] of seas) {
-    const pt = project({ x: (lon - manifest.originLon) * east, z: (lat - manifest.originLat) * north });
-    if (s * east < 32 && !['MEDITERRANEAN SEA', 'BLACK SEA'].includes(name)) continue;
-    ctx.save();
-    ctx.translate(pt.x, pt.y);
-    ctx.rotate(angle);
-    ctx.font = 'italic 15px Georgia';
-    ctx.fillText(name, 0, 0);
-    ctx.restore();
-  }
+  if (!miniature)
+    for (const [name, lon, lat, angle] of seas) {
+      const pt = project({ x: (lon - manifest.originLon) * east, z: (lat - manifest.originLat) * north });
+      if (s * east < 32 && !['MEDITERRANEAN SEA', 'BLACK SEA'].includes(name)) continue;
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(angle);
+      ctx.font = 'italic 15px Georgia';
+      ctx.fillText(name, 0, 0);
+      ctx.restore();
+    }
   const used: { l: number; t: number; r: number; b: number }[] = [];
   const places: (Town | Site)[] = [...towns, ...(showSites ? sites : [])];
   if (selected) places.unshift(selected);
@@ -146,10 +170,29 @@ export function draw(
     const active = place === selected;
     if (active && hits[0]?.place === place) continue;
     const town = 'name' in place;
-    const { x, y } = project(town ? place.pos : place.landing);
+    const quay = project(waterfront(place));
+    const { x, y } = town && !miniature ? project(place.pos) : quay;
+    if (town && !miniature && view.spanM <= 60000 && (active || Math.hypot(quay.x - x, quay.y - y) > 10)) {
+      if (active) {
+        ctx.strokeStyle = '#49331c';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(quay.x, quay.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = '#15374c';
+      ctx.fillRect(quay.x - 4, quay.y - 4, 8, 8);
+      ctx.strokeStyle = '#ffedc5';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(quay.x - 4, quay.y - 4, 8, 8);
+      hits.push({ ...quay, place });
+    }
     if (!active && (x < 0 || y < 0 || x > w || y > h)) continue;
     if (!active && (town ? place.rank > (s * east > 115 ? 3 : s * east > 40 ? 2 : 1) : s * east < 100)) continue;
-    const name = town ? place.name : active ? 'Shore site' : '';
+    const name = miniature ? '' : town ? place.name : active ? 'Shore site' : '';
     ctx.font = (active ? 'bold 16px' : town && place.rank === 1 ? 'bold 14px' : '13px') + ' Georgia';
     const length = name ? ctx.measureText(name).width : 0;
     const tx = x + length + 10 > w ? x - 8 - length : x + 8;
@@ -196,6 +239,38 @@ export function draw(
       ctx.fillStyle = '#832c1d';
       ctx.fillRect(b.x - 3, b.y - 3, 6, 6);
     }
+  }
+  if (ship) {
+    const p = project(ship.pos);
+    if (ship.target) {
+      const t = project(ship.target);
+      ctx.strokeStyle = '#962d19';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(t.x, t.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(ship.headingRad);
+    ctx.beginPath();
+    ctx.moveTo(0, -12);
+    ctx.lineTo(7, 9);
+    ctx.lineTo(0, 5);
+    ctx.lineTo(-7, 9);
+    ctx.closePath();
+    ctx.fillStyle = '#153447';
+    ctx.strokeStyle = '#fff9de';
+    ctx.lineWidth = 2;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
   return hits;
 }

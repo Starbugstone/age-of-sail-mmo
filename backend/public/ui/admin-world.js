@@ -115,12 +115,25 @@ function applyView() {
   for (const label of svg.querySelectorAll('[data-fixed-size]')) {
     label.setAttribute('font-size', String(Number(label.dataset.fixedSize) * unit));
   }
+  // Reserve label space in screen pixels. Major ports get the first choice.
+  const occupied = [];
+  for (const group of layers.places.querySelectorAll('.settlement')) {
+    const label = group.querySelector('text');
+    const x = (Number(label.getAttribute('x')) - view.x) / unit;
+    const y = (Number(label.getAttribute('y')) - view.y) / unit;
+    const half = label.textContent.length * 4 + 6;
+    const show = x >= 0 && x <= svg.clientWidth && y >= 0 && y <= view.h / unit
+      && !occupied.some(b => Math.abs(x - b.x) < half + b.half && Math.abs(y - b.y) < 20);
+    label.setAttribute('visibility', show ? 'visible' : 'hidden');
+    if (show) occupied.push({x, y, half});
+    group.querySelector('circle').setAttribute('r', String(2 * unit));
+  }
   for (const marker of markers.values()) placeMarker(marker);
   for (const ship of ships.values()) placeShip(ship);
 }
 
 function zoom(factor, cx = view.x + view.w / 2, cy = view.y + view.h / 2) {
-  const w = Math.min(fullView.w * 1.5, Math.max(fullView.w / 40, view.w * factor));
+  const w = Math.min(fullView.w * 1.5, Math.max(800, view.w * factor));
   const h = w * (view.h / view.w);
   view = { x: cx - (cx - view.x) * (w / view.w), y: cy - (cy - view.y) * (h / view.h), w, h };
   applyView();
@@ -160,17 +173,18 @@ function drawChart(data) {
   layers.players = el('g', {}, svg);
   layers.ships = el('g', {}, svg);
   const b = region.bounds;
-  for (let gx = Math.ceil(b.minX / 1000) * 1000; gx <= b.maxX; gx += 1000) {
+  const grid = 100000;
+  for (let gx = Math.ceil(b.minX / grid) * grid; gx <= b.maxX; gx += grid) {
     el('line', { x1: gx, x2: gx, y1: -b.maxZ, y2: -b.minZ, class: 'grid-line' }, layers.grid);
   }
-  for (let gz = Math.ceil(b.minZ / 1000) * 1000; gz <= b.maxZ; gz += 1000) {
+  for (let gz = Math.ceil(b.minZ / grid) * grid; gz <= b.maxZ; gz += grid) {
     el('line', { x1: b.minX, x2: b.maxX, y1: -gz, y2: -gz, class: 'grid-line' }, layers.grid);
   }
   const ring = (points) => 'M' + points.map(([x, z]) => `${x},${-z}`).join('L') + 'Z';
   for (const points of data.shallows) el('path', { d: ring(points), class: 'shallow' }, layers.land);
   for (const points of data.coastlines) el('path', { d: ring(points), class: 'coast' }, layers.land);
   for (const p of region.places) label(p.name, p.pos.x, -p.pos.z, 12, 'place', layers.places);
-  for (const s of region.settlements) {
+  for (const s of region.settlements.slice().sort((a,b) => a.rank - b.rank)) {
     const g = el('g', { class: 'settlement' }, layers.places);
     el('circle', { cx: s.pos.x, cy: -s.pos.z, r: 18 }, g);
     el('circle', { cx: s.harbour.x, cy: -s.harbour.z, r: 120, class: 'harbour' }, g);

@@ -2,7 +2,7 @@
 
 First slice of the [two-browser trial](presence.md#first-two-browser-trial). It replaces client-reported positions with server-approved plans that every browser evaluates locally. This follows the [time-based movement decision](presence.md#decision-time-based-movement-not-frame-synchronisation). All numbers come from [`shared/data/sailing/movement.json`](../shared/data/sailing/movement.json) and are tuning defaults.
 
-Scope of this slice: one sea scene (`sea:lab-region`), heading-and-sail intents, nearby roster, leases, session epochs and reconnect. Docking, ports, chat and the segment-cell index come later.
+Scope of this slice: one sea scene (`sea:mediterranean`), heading-and-sail intents, nearby roster, leases, session epochs and reconnect. Docking, ports, chat and the segment-cell index come later.
 
 ## How it works
 
@@ -20,7 +20,7 @@ A plan is a start pose and a list of legs. Within a leg the yaw rate is constant
 
 ```json
 {
-  "v": 1, "actorId": 12, "sceneId": "sea:lab-region", "epoch": 3, "rev": 17,
+  "v": 1, "actorId": 12, "sceneId": "sea:mediterranean", "epoch": 3, "rev": 17,
   "t0": 1797163200000,
   "start": { "x": 400.0, "z": -200.0, "h": 0.07516, "v": 4.4 },
   "legs": [
@@ -29,7 +29,7 @@ A plan is a start pose and a list of legs. Within a leg the yaw rate is constant
   ],
   "endMs": 1797163229100,
   "end": "open",
-  "wind": { "rev": 4471, "fromDeg": 244, "kn": 13, "sea": "breeze" },
+  "wind": { "rev": 4471, "fromDeg": 244, "kn": 13, "sea": "breeze", "source": "met-norway", "stale": false },
   "intent": { "seq": 4, "headingDeg": 90, "sails": "full", "rowing": false }
 }
 ```
@@ -65,11 +65,11 @@ Pure PHP. It is ported from the TypeScript sailing model: `polarFactor`, `passag
 - **Turn.** If the target heading differs by more than 1e-4 rad, the yaw rate magnitude is `cruisingYawRate × authority`. Authority is `clamp(0.04 + v / (0.49 · maxSpeedMs), minHelmAuthority, 1)`, taken at the start speed. The duration is rounded up to whole milliseconds and the rate is then recomputed so the turn lands on the target. The turn is split into chunks of at most `turnChunkDeg`. Each chunk takes its target speed from its mid heading, so turning through the no-go sector loses way. Each chunk uses the hard-turn travel scale.
 - **Cruise.** A straight leg (w = 0) at the target heading until the limit time, using the ground scale.
 - **Response time** per leg: `accelTimeSec × inertia` when speeding up, and `coastTimeSec × inertia` when slowing (× `furledCoastFactor` when furled).
-- **Coast and edge.** Sample the plan after `t0` every `coastSampleMs`, shortened so a sample never spans more than `coastSampleMaxM` at the hull's top world speed. At the first sample that is inside a chart coastline ring or within `edgeMarginM` of the chart bounds, cut the plan back to the previous sample. Set `end` to `coast` or `edge`. The ship then stops dead at that point. Run-out braking and depth from `tiles.bin` are follow-ups.
+- **Coast and edge.** Sample the plan after `t0` every `coastSampleMs`, shortened so a sample never spans more than `coastSampleMaxM` at the hull's top world speed. Allow half the hull diagonal plus four times loaded draft for turning and shoal clearance. Existing closer poses may pivot or move outward. At the first sample that violates this clearance, is inside a chart coastline ring or within `edgeMarginM` of the chart bounds, cut the plan back to the previous sample. Set `end` to `coast` or `edge`. The ship then stops dead at that point. Run-out braking and depth from `tiles.bin` are follow-ups.
 
 Not modelled yet: yaw acceleration ramps, turn drag, shoals, gusts and sweep deployment time. The owner's local simulator still has them, and reconciliation absorbs the difference.
 
-**Wind.** `shared/data/ocean/lab-weather.json` is played as a step forecast keyed to UTC: cycle = ⌊now_s / periodSec⌋, and the entry is the last one whose `atSec` ≤ now_s mod periodSec. `rev = cycle × entries + index`. Every browser sees the same wind at the same UTC time. A plan uses the wind at its `t0` and runs through later steps, so a ship sails on old wind for at most `segmentMaxMs` before the next reissue reads the new wind. Plans used to stop at each step; ships stopped dead and every poll in the last `renewWithinMs` rewrote the plan. `MOVEMENT_WIND=regional` switches plans to the [regional weather service](weather-service.md#consuming-it): `App\Movement\MovementWind` reads the published snapshot of the ship's region at `t0`, with the same rules. The default, `forecast`, keeps this clock, which the lab's scripted storms need while `WEATHER_PROVIDER=none`.
+**Wind.** The [Mediterranean manifest](mediterranean.md) selects the [regional field](weather-service.md#consuming-it) at the ship's authoritative position. Each plan keeps its starting wind until the next issue. Sync samples the current position. The client also checks direction, speed, sea state, source and staleness because adjacent samples can share a revision. Regional plans and sync replies carry provider and freshness for credit and warnings. Older stored plans may lack these fields. The scripted wind clock is retained for isolated planner tests.
 
 ## API
 
@@ -165,7 +165,7 @@ node tools/sync/trial.mjs two --latency-ms 80 --jitter-ms 40
 | `--seed` | 1 | Seed for the random helm, poll jitter and injected delay |
 | `--compose-project` | `aos-sync` | Docker Compose project whose `php` service creates missing accounts |
 | `--no-create` | | Fail when an account is missing, and never call Docker |
-| `--scene`, `--hull` | `sea:lab-region`, `hero-merchant` | Join request |
+| `--scene`, `--hull` | `sea:mediterranean`, `hero-merchant` | Join request |
 
 Accounts are `trial-captain-NN@example.test`, named `Trial Captain NN`. The harness signs in first and runs `app:user:create` in the container only when sign-in answers `invalid_credentials`, so later runs reuse them. The password is a fixed local default, or `TRIAL_PASSWORD`. Never create these accounts on a public host.
 

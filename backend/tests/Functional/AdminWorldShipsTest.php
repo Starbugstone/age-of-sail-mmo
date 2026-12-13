@@ -50,7 +50,7 @@ final class AdminWorldShipsTest extends WebCase
         self::assertSame($live->getId(), $ship['userId']);
         self::assertSame('Anne Bonny', $ship['name']);
         self::assertSame('lateen-coaster', $ship['hullId']);
-        self::assertSame('sea:lab-region', $ship['sceneId']);
+        self::assertSame('sea:mediterranean', $ship['sceneId']);
         self::assertSame(self::NOW_MS + 30000, $ship['leaseUntilMs']);
         self::assertEquals($plan, $ship['plan'], 'The plan is sent exactly as stored.');
 
@@ -93,7 +93,7 @@ final class AdminWorldShipsTest extends WebCase
         ];
 
         return [
-            'v' => 1, 'actorId' => $actorId, 'sceneId' => 'sea:lab-region', 'epoch' => 3, 'rev' => 17,
+            'v' => 1, 'actorId' => $actorId, 'sceneId' => 'sea:mediterranean', 'epoch' => 3, 'rev' => 17,
             't0' => $t0,
             'start' => ['x' => 400.5, 'z' => -200.25, 'h' => 0.07516, 'v' => 4.4],
             'legs' => $legs,
@@ -111,7 +111,7 @@ final class AdminWorldShipsTest extends WebCase
         self::assertIsInt($endMs);
         $this->db()->insert('movement_actor', [
             'user_id' => $userId,
-            'scene_id' => 'sea:lab-region',
+            'scene_id' => 'sea:mediterranean',
             'hull_id' => 'lateen-coaster',
             'load_permille' => 0,
             'epoch' => 3,

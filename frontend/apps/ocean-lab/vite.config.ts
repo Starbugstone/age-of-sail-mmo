@@ -36,14 +36,20 @@ const apiProxy: Record<string, ProxyOptions> | undefined = apiTarget
   : undefined;
 
 // Standalone ocean laboratory: no backend unless AOS_API_URL is set (above). Builds to static files.
-export default defineConfig(({ command, isPreview }) => ({
+export default defineConfig(({ command, isPreview, mode }) => ({
   // Docker and the host share node_modules, but Vite optimizes dependencies against different absolute paths.
   cacheDir:
     command === 'serve' && !isPreview
       ? `node_modules/.vite/${hash('sha256', import.meta.dirname).slice(0, 12)}`
       : undefined,
   base: './',
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    mode === 'fixtures' && {
+      name: 'laboratory-fixture',
+      transformIndexHtml: { order: 'pre', handler: (html) => html.replace('/src/main.ts', '/src/laboratory.ts') },
+    },
+  ],
   resolve: { alias: { '@shared': fileURLToPath(new URL('../../../shared', import.meta.url)) } },
   // Which checkout the server was started from, for the verification doctor (set by
   // .claude/skills/ocean-lab-verify/scripts through Docker Compose; empty otherwise).

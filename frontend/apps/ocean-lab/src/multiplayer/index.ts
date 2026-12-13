@@ -8,6 +8,7 @@
  */
 import type { Scene } from '@babylonjs/core/scene';
 import type {
+  Vec2,
   FrameContext,
   OceanSystem,
   QualityPreset,
@@ -22,6 +23,7 @@ import {
   Roster,
   SyncClient,
   type MovementPlan,
+  type PlanWind,
   type RosterEntry,
   type SyncState,
 } from '@aos/net-sync';
@@ -42,7 +44,11 @@ export interface MultiplayerHost {
   readonly world: WorldQuery;
   readonly quality: QualityPreset;
   readonly assetBaseUrl: string;
-  /** Movement scene, e.g. `sea:lab-region`. */
+  /** Absolute position of the local rendering origin. */
+  readonly origin?: Vec2;
+  onWind?(wind: PlanWind): void;
+  onJoin?(plan: MovementPlan): void;
+  onState?(state: SyncState): void;
   readonly sceneId: string;
   readonly hullId: string;
   /** The local simulator's latest fixed-step state. */
@@ -100,7 +106,9 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
 
   const showState = (): void => badge.show(connectionBadge(client.state, lastError));
   const unsubscribe = [
+    client.onWind((wind) => host.onWind?.(wind)),
     client.onState((next) => {
+      host.onState?.(next);
       if (next === 'live') lastError = null;
       if (next !== 'live' && next !== 'reconnecting') correctionM = null;
       showState();
@@ -113,6 +121,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     client.onOwnPlan((plan: MovementPlan) => {
       // A new epoch starts a new intent sequence: give the helm's order again.
       if (plan.epoch !== orderEpoch) {
+        host.onJoin?.(plan);
         orderEpoch = plan.epoch;
         lastOrder = null;
       }
@@ -151,6 +160,12 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     const server = evaluatePlan(plan, client.serverNow());
     correctionM = correctionGapM(local, server);
     const corrected = reconcileOwner(ownerPose(local), server, dtSec);
+    // When the server stops at the coast, continued local thrust would otherwise
+    // push the bow through its clearance margin on every frame.
+    if (!server.moving && (plan.end === 'coast' || plan.end === 'edge')) {
+      host.applyOwner({ ...local, pos: { x: server.x, z: server.z }, speedMs: 0, headingRad: corrected.h }, false);
+      return;
+    }
     const next = correctedState(local, corrected);
     if (next) host.applyOwner(next, corrected.snapped);
   }
@@ -165,8 +180,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         actorId,
         name: entry.name,
         hullId: entry.hullId,
-        x: pose.x,
-        z: pose.z,
+        x: pose.x - (host.origin?.x ?? 0),
+        z: pose.z - (host.origin?.z ?? 0),
         h: pose.h,
         v: pose.v,
         moving: pose.moving,

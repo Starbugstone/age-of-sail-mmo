@@ -1,0 +1,493 @@
+import '@babylonjs/loaders/glTF/2.0/glTFLoader';
+import '@babylonjs/core/Culling/ray';
+import { Engine } from '@babylonjs/core/Engines/engine';
+import { Scene } from '@babylonjs/core/scene';
+import { Matrix } from '@babylonjs/core/Maths/math.vector';
+import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import {
+  knotsToMs,
+  msToKnots,
+  sweepsOrdered,
+  type QualityPreset,
+  type Vec2,
+  type WorldQuery,
+  type FrameContext,
+  type SailPlan,
+} from '@aos/contracts';
+import { createSeaAudio } from '@aos/audio';
+import { createEnvironment, createOcean, createBuoyancy } from '@aos/ocean';
+import {
+  FIXED_STEP_SEC,
+  HULLS,
+  LocalShipSimulator,
+  apparentWind,
+  windHeel,
+  stepShip,
+  shallowest,
+  currentDraft,
+} from '@aos/sailing-model';
+import { turnHelm, waitForShipDraw } from '@aos/ships';
+import { loadLabShip } from '../modelAssets';
+import { CameraRig } from '../cameraRig';
+import { adjacentSailPlan, HelmKeyboard } from '../input';
+import { bindWaterInput } from '../waterInput';
+import { bestUpwindAngle, TackPlanner } from '../autopilot';
+import { startMultiplayer } from '../multiplayer';
+import { headingDeg } from '../multiplayer/intent';
+import { Coast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
+import { createCoastline } from './coastline';
+
+export interface Reading {
+  pos: Vec2;
+  headingRad: number;
+  speed: number;
+  sails: SailPlan;
+  rowing: boolean;
+  wind: number;
+  from: number;
+  source: string;
+  stale: boolean;
+  target: Vec2 | null;
+  message: string;
+  ready: boolean;
+  nearby: ReturnType<typeof nearestPort>;
+  range: number;
+  anchored: boolean;
+}
+interface Callbacks {
+  report(value: Reading): void;
+  chart(): void;
+  covered(): boolean;
+  fail(message: string): void;
+}
+
+const saveKey = 'maestrale.mediterranean.solo.v1';
+const hullId = 'hero-merchant';
+const hull = HULLS[hullId]!;
+function navigable(world: WorldQuery, pos: Vec2, headingRad: number) {
+  return (
+    Number.isFinite(pos.x) &&
+    Number.isFinite(pos.z) &&
+    Number.isFinite(headingRad) &&
+    inChart(pos.x, pos.z) &&
+    shallowest(world, hull, pos, headingRad).depth >= currentDraft(hull, 0)
+  );
+}
+function startPosition(online: boolean, world: WorldQuery) {
+  if (online) return spawn;
+  const url = new URL(location.href);
+  const port = ports.find((p) => p.town.id === url.searchParams.get('port'));
+  if (port) {
+    url.searchParams.delete('port');
+    history.replaceState(null, '', url);
+    return { pos: port.town.approach, headingRad: port.headingRad };
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem(saveKey) ?? 'null') as typeof spawn | null;
+    if (saved?.pos && navigable(world, saved.pos, saved.headingRad)) return saved;
+  } catch {
+    /* Storage is optional for solo voyages. */
+  }
+  return spawn;
+}
+
+export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: QualityPreset, ui: Callbacks) {
+  const world = new Coast();
+  const start = startPosition(online, world);
+  const sim = new LocalShipSimulator({
+    ...start,
+    speedMs: 0,
+    yawRateRadS: 0,
+    sails: 'furled',
+    sailFill: 0,
+    grounded: false,
+  });
+  const engine = new Engine(canvas, true, { stencil: true, powerPreference: 'high-performance' }, false);
+  if (engine.webGLVersion < 2) throw new Error('Sailing requires WebGL 2.');
+  const scene = new Scene(engine);
+  const origin = { ...start.pos };
+  const localWorld: WorldQuery = {
+    get bounds() {
+      return {
+        minX: bounds.minX - origin.x,
+        maxX: bounds.maxX - origin.x,
+        minZ: bounds.minZ - origin.z,
+        maxZ: bounds.maxZ - origin.z,
+      };
+    },
+    elevationAt: (x, z) => world.elevationAt(x + origin.x, z + origin.z),
+  };
+  const rig = new CameraRig(scene, canvas);
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  rig.reducedMotion = reducedMotion;
+  rig.zoom = 0.19;
+  rig.orbitOffset = 0.14;
+  scene.activeCamera = rig.camera;
+  const environment = createEnvironment(scene, {
+    initial: { wind: { fromRad: start.headingRad + 1.7, speedMs: 6.5 }, seaState: 'breeze', timeOfDayHours: 16.5 },
+  });
+  const ocean = createOcean(scene, { environment });
+  const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text));
+  if (!online) coast.update(start.pos);
+  const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
+  const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
+  const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull, localWorld);
+  const audio = createSeaAudio({ assetBaseUrl: assetBaseUrl + 'audio/' });
+  const listeners = new AbortController();
+  const unlock = () => audio.start();
+  for (const name of ['keydown', 'pointerdown'])
+    window.addEventListener(name, unlock, { once: true, signal: listeners.signal });
+  function order(mesh: AbstractMesh) {
+    if (mesh === ocean.surface) return 3;
+    if (mesh === environment.dome) return 2;
+    return mesh.isDescendantOf(ship.root) ? 0 : 1;
+  }
+  scene.setRenderingOrder(
+    0,
+    (a, b) => order(a.getMesh()) - order(b.getMesh()) || RenderingGroup.PainterSortCompare(a, b),
+  );
+  ocean.setFocusShip(ship.root, environment.key);
+  let local = { x: 0, z: 0 };
+  const wake = {
+    get pose() {
+      return ship.pose;
+    },
+    position: () => local,
+    headingRad: () => sim.current().headingRad,
+    speedMs: () => sim.current().speedMs,
+    lengthM: ship.spec.lengthM,
+    beamM: ship.spec.beamM,
+  };
+  ocean.addWakeSource(wake);
+  let target: Vec2 | null = null,
+    course: number | null = null,
+    planner = new TackPlanner(bestUpwindAngle(hull));
+  let ready = false,
+    live = !online,
+    joined = !online,
+    source = 'fallback',
+    stale = false,
+    forceSnap = false,
+    message = '';
+  function cancel() {
+    target = null;
+    course = null;
+    message = '';
+  }
+  function sails(value: SailPlan) {
+    if (sim.authoritative().anchor) {
+      message = 'Weigh anchor to sail.';
+      return;
+    }
+    cancel();
+    helm.sails = value;
+  }
+  function row() {
+    cancel();
+    sim.setRowing(!sweepsOrdered(sim.authoritative().rowing));
+  }
+  function anchor() {
+    cancel();
+    if (online) {
+      helm.sails = 'furled';
+      sim.setRowing(false);
+      return;
+    }
+    const state = sim.authoritative();
+    sim.setAnchor(!state.anchor, hull, world);
+    if (sim.authoritative().anchor) helm.sails = 'furled';
+    else if (!state.anchor) message = 'Unable to anchor here. Slow down in shallow water.';
+  }
+  const helm = new HelmKeyboard(
+    window,
+    (action) => {
+      if (action === 'chart') ui.chart();
+      if (action === 'escape') cancel();
+      if (action === 'row') row();
+      if (action === 'anchor') anchor();
+    },
+    () => live && !ui.covered(),
+    sails,
+    cancel,
+  );
+  helm.sails = 'furled';
+  function plot(p: Vec2) {
+    if (!live) return;
+    cancel();
+    if (sim.authoritative().anchor) {
+      message = 'Weigh anchor before plotting a course.';
+      return;
+    }
+    if (!navigable(world, p, 0)) {
+      message = 'Choose a point in navigable water.';
+      return;
+    }
+    planner = new TackPlanner(bestUpwindAngle(hull));
+    target = p;
+    message = '';
+  }
+  const release = bindWaterInput(
+    canvas,
+    rig,
+    (x, y) => {
+      const ray = scene.createPickingRay(x, y, Matrix.Identity(), rig.camera);
+      const t = -ray.origin.y / ray.direction.y;
+      if (t > 0 && t < 12000)
+        plot({ x: origin.x + ray.origin.x + ray.direction.x * t, z: origin.z + ray.origin.z + ray.direction.z * t });
+    },
+    () => false,
+  );
+  const session = online
+    ? startMultiplayer({
+        scene,
+        canvas,
+        ocean,
+        origin,
+        sampler: ocean.sampler,
+        world: localWorld,
+        quality,
+        assetBaseUrl,
+        sceneId: 'sea:mediterranean',
+        hullId,
+        motion: () => sim.authoritative(),
+        onState(state) {
+          live = state === 'live';
+          if (!joined && state === 'signed_out') ui.fail('Sign in to sail the shared Mediterranean.');
+          if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
+        },
+        onJoin(plan) {
+          const { x, z, h, v } = plan.start;
+          helm.sails = plan.intent?.sails ?? 'furled';
+          sim.reset({
+            pos: { x, z },
+            headingRad: h,
+            speedMs: v,
+            yawRateRadS: 0,
+            grounded: false,
+            sails: helm.sails,
+            sailFill: 0,
+          });
+          sim.setRowing(plan.intent?.rowing ?? false);
+          joined = true;
+          forceSnap = true;
+        },
+        onWind({ source: provider, stale: old, kn, fromDeg, sea }) {
+          if (sea !== 'storm' && sea !== 'rough' && sea !== 'breeze' && sea !== 'calm') return;
+          source = provider ?? 'unknown';
+          stale = old ?? false;
+          environment.setEnvironment(
+            {
+              ...environment.environment,
+              seaState: sea,
+              wind: { fromRad: (fromDeg * Math.PI) / 180, speedMs: knotsToMs(kn) },
+            },
+            !ready,
+          );
+        },
+        applyOwner(next, snapped) {
+          if (snapped) {
+            sim.reset(next);
+            forceSnap = true;
+          } else sim.applyContact(next);
+        },
+        helm: () => ({
+          headingRad: sim.authoritative().headingRad,
+          // A stopped ship must be able to request a turn even if the predicted
+          // hull already touches a shoal and cannot pivot locally.
+          autopilotCourseRad:
+            course ??
+            (helm.rudder() && sim.authoritative().speedMs < 0.1
+              ? sim.authoritative().headingRad + (helm.rudder() * Math.PI) / 3
+              : null),
+          sails: helm.sails,
+          rowing: sweepsOrdered(sim.authoritative().rowing),
+          held: false,
+        }),
+      })
+    : null;
+  function setQuality(q: QualityPreset) {
+    engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio));
+    rig.setDeckView(ship.spec, q);
+    buoyancy.setQuality?.(q);
+    for (const s of [environment, ocean, ship, session]) s?.setQuality(q);
+  }
+  setQuality(quality);
+  function save() {
+    if (online) return;
+    const { pos, headingRad } = sim.authoritative();
+    try {
+      if (navigable(world, pos, headingRad)) localStorage.setItem(saveKey, JSON.stringify({ pos, headingRad }));
+    } catch {
+      /* Private browsing. */
+    }
+  }
+  window.addEventListener('pagehide', save, { signal: listeners.signal });
+  window.addEventListener(
+    'resize',
+    () => {
+      engine.resize();
+      session?.resize();
+    },
+    { signal: listeners.signal },
+  );
+  let last = performance.now(),
+    lastHud = 0,
+    lastSave = 0,
+    timeSec = 0,
+    rudder = 0;
+  engine.runRenderLoop(() => {
+    const now = performance.now(),
+      dtSec = Math.min(0.2, (now - last) / 1000);
+    last = now;
+    if (!joined || (!online && ui.covered()) || document.hidden) return;
+    const { wind, seaState } = environment.environment;
+    const cond = { wind, seaState, hull, world, loadFraction: 0 };
+    if (live)
+      sim.advanceTicks(dtSec, (before) => {
+        let input = helm.rudder(),
+          rowing: boolean | undefined;
+        if (target) {
+          const cmd = planner.sailLeg({ ...before, sails: helm.sails }, target, cond, timeSec, true);
+          if (cmd.unreachable || cmd.arrived) {
+            cancel();
+            message = cmd.arrived ? 'At destination' : 'Course blocked. Plot a closer waypoint.';
+            helm.sails = 'furled';
+            rowing = false;
+          } else {
+            input = cmd.rudder;
+            rowing = cmd.rowing;
+            course = cmd.courseRad;
+            helm.sails = cmd.sails;
+          }
+        }
+        rudder = turnHelm(rudder, input, FIXED_STEP_SEC);
+        return stepShip(before, { rudder: input, sails: helm.sails, rowing }, cond, FIXED_STEP_SEC);
+      });
+    timeSec += dtSec;
+    const m = sim.current();
+    const rebase = forceSnap || distance(m.pos, origin) > 8192;
+    if (rebase) {
+      forceSnap = false;
+      origin.x = m.pos.x;
+      origin.z = m.pos.z;
+      ship.resetMotion();
+      rig.snap();
+      ocean.resetWakes();
+      buoyancy.reset();
+    }
+    const terrainReady = coast.update(m.pos, rebase);
+    local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
+    ocean.advance(timeSec, local);
+    const apparent = apparentWind(wind, m.headingRad, m.speedMs);
+    const pose = buoyancy.step(dtSec, timeSec, {
+      grounded: m.grounded,
+      squatM: m.squatM,
+      pos: local,
+      headingRad: m.headingRad,
+      speedMs: m.speedMs,
+      yawRateRadS: m.yawRateRadS,
+      windHeelRad: windHeel(apparent, m.sailFill),
+      loadFraction: 0,
+    });
+    rig.advanceZoom(dtSec);
+    rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
+    const ctx: FrameContext = {
+      dtSec,
+      timeSec,
+      camera: rig.camera,
+      lampLevel: environment.lampLevel,
+      wind,
+      focus: rig.focus,
+      reducedMotion,
+    };
+    environment.update(ctx);
+    ship.applyPose(pose);
+    ship.updateRig(ctx, {
+      damageFraction: 0,
+      rowing: m.rowing,
+      rudder,
+      reducedMotion,
+      apparentWindRelRad: apparent.relRad,
+      apparentWindSpeedMs: apparent.speedMs,
+      sails: m.sails,
+      sailFill: m.sailFill,
+      speedMs: m.speedMs,
+      lightsOn: environment.isDark,
+    });
+    session?.update(ctx, wind, environment.isDark, !ui.covered());
+    ocean.update(ctx, wake);
+    if (!ui.covered()) scene.render();
+    if (now - lastSave > 10000) {
+      save();
+      lastSave = now;
+    }
+    if (now - lastHud > 200) {
+      lastHud = now;
+      const nearby = nearestPort(m.pos);
+      ui.report({
+        pos: m.pos,
+        headingRad: m.headingRad,
+        speed: msToKnots(m.speedMs),
+        sails: helm.sails,
+        rowing: sweepsOrdered(m.rowing),
+        anchored: !!m.anchor,
+        wind: msToKnots(wind.speedMs),
+        from: headingDeg(wind.fromRad),
+        source,
+        stale,
+        target,
+        message: m.grounded ? 'Aground' : message,
+        ready: ready && terrainReady,
+        nearby,
+        range: distance(m.pos, nearby),
+      });
+      if (audio.started)
+        audio.update({
+          apparentWindMs: apparent.speedMs,
+          speedMs: m.speedMs,
+          sailFill: m.sailFill,
+          seaState,
+          shoreProximity: Math.max(0, 1 + world.signedDistance(m.pos.x, m.pos.z) / 350),
+          closeness: 1 - rig.zoom,
+          boilDistanceM: Infinity,
+          boilStrength: 0,
+          gullCount: 0,
+          gullDistanceM: Infinity,
+          gullBearing: 0,
+          reducedMotion,
+        });
+    }
+  });
+  void Promise.all([ocean.firstDraw, waitForShipDraw(ship)]).then(() => {
+    ready = true;
+  });
+  return {
+    plot,
+    cancel,
+    row,
+    anchor,
+    setQuality,
+    mute: (value: boolean) => audio.setMuted(value),
+    trim: (amount: number) => sails(adjacentSailPlan(helm.sails, amount)),
+    steer(value: number) {
+      if (value) cancel();
+      helm.buttonRudder = value;
+    },
+    dispose() {
+      save();
+      listeners.abort();
+      release();
+      helm.dispose();
+      engine.stopRenderLoop();
+      coast.dispose();
+      session?.dispose();
+      audio.dispose();
+      ship.dispose();
+      ocean.dispose();
+      environment.dispose();
+      scene.dispose();
+      engine.dispose();
+    },
+  };
+}

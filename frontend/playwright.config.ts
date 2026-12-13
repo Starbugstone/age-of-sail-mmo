@@ -33,6 +33,19 @@ const suites: Project[] = [
   { name: 'capture', testMatch: 'capture.spec.ts', timeout: 20 * MINUTE },
   { name: 'soak', testMatch: 'soak.spec.ts', timeout: 60 * MINUTE },
 ];
+// The old voyage and economy fixtures run in a separate test-only bundle.
+const fixtureDir = '../../lab-captures/fixture-build';
+const fixtures =
+  requested.has('smoke') && requested.size === 1
+    ? []
+    : [
+        {
+          command: `npm run build -w apps/ocean-lab -- --mode fixtures --outDir ${fixtureDir} --emptyOutDir && npm run preview -w apps/ocean-lab -- --outDir ${fixtureDir} --host 127.0.0.1 --port 4174 --strictPort --bypass-lock`,
+          url: 'http://127.0.0.1:4174',
+          timeout: 120000,
+          reuseExistingServer: false,
+        },
+      ];
 const projects = suites.filter((p) => requested.has('all') || requested.has(p.name ?? ''));
 if (projects.length === 0) {
   throw new Error(
@@ -56,12 +69,15 @@ export default defineConfig({
   },
   ...(serveBuild
     ? {
-        webServer: {
-          command: `npm run preview -w apps/ocean-lab -- --host 127.0.0.1 --port ${PREVIEW_PORT} --strictPort`,
-          url: baseURL,
-          timeout: 60_000,
-          reuseExistingServer: false,
-        },
+        webServer: [
+          {
+            command: `npm run preview -w apps/ocean-lab -- --host 127.0.0.1 --port ${PREVIEW_PORT} --strictPort`,
+            url: baseURL,
+            timeout: 60_000,
+            reuseExistingServer: false,
+          },
+          ...fixtures,
+        ],
       }
     : {}),
 });

@@ -58,16 +58,17 @@ final class AdminTest extends WebCase
     {
         $player = $this->user('Rachel Wall');
         $this->client->loginUser($player);
-        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:lab-region', 'x' => 640.5, 'z' => -880.25, 'headingDeg' => 95, 'speedKn' => 7.25]);
+        $this->postJson('/api/v1/presence/sync', ['sceneId' => 'sea:mediterranean', 'x' => 640.5, 'z' => -880.25, 'headingDeg' => 95, 'speedKn' => 7.25]);
         self::assertResponseIsSuccessful();
 
         $this->client->loginUser($this->user('Harbour Master', admin: true));
         $this->client->request('GET', '/admin/world/map.json');
         self::assertResponseIsSuccessful();
         $map = $this->json();
-        self::assertSame('lab-region', $map['region']['id']);
+        self::assertSame('mediterranean', $map['region']['id']);
         self::assertNotEmpty($map['coastlines']);
-        self::assertSame(['velastra', 'torre-grigia'], array_column($map['region']['settlements'], 'id'));
+        self::assertCount(370, $map['region']['settlements']);
+        self::assertContains('gn-3164603', array_column($map['region']['settlements'], 'id'));
 
         $this->client->request('GET', '/admin/world/players.json');
         self::assertResponseIsSuccessful();

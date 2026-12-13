@@ -16,7 +16,8 @@ final class CoastGuard
     public const COAST = 'coast';
     public const EDGE = 'edge';
 
-    private const BANDS = 64;
+    // Long continental rings need finer bands. Short rings retain their original resolution.
+    private const BANDS = 2048;
 
     /** @var list<Ring> */
     private readonly array $rings;
@@ -40,6 +41,32 @@ final class CoastGuard
         }
 
         return $this->onLand($x, $z) ? self::COAST : null;
+    }
+
+    /** Distance to the nearest shoreline, capped at the requested search radius. */
+    public function clearance(float $x, float $z, float $radius): float
+    {
+        $best = $radius ** 2;
+        foreach ($this->rings as $ring) {
+            if ($x + $radius < $ring['minX'] || $x - $radius > $ring['maxX'] || $z + $radius < $ring['minZ'] || $z - $radius > $ring['maxZ']) {
+                continue;
+            }
+            $start = max(0, (int) (($z - $radius - $ring['minZ']) / $ring['bandM']));
+            $end = min(self::BANDS - 1, (int) (($z + $radius - $ring['minZ']) / $ring['bandM']));
+            for ($band = $start; $band <= $end; ++$band) {
+                foreach ($ring['bands'][$band] ?? [] as [$ax, $az, $bx, $bz]) {
+                    if ($x + $radius < min($ax, $bx) || $x - $radius > max($ax, $bx)) {
+                        continue;
+                    }
+                    $dx = $bx - $ax;
+                    $dz = $bz - $az;
+                    $t = min(1.0, max(0.0, (($x - $ax) * $dx + ($z - $az) * $dz) / ($dx ** 2 + $dz ** 2)));
+                    $best = min($best, ($x - $ax - $t * $dx) ** 2 + ($z - $az - $t * $dz) ** 2);
+                }
+            }
+        }
+
+        return sqrt($best);
     }
 
     public function onLand(float $x, float $z): bool
@@ -78,13 +105,13 @@ final class CoastGuard
             $minZ = min($minZ, $z);
             $maxZ = max($maxZ, $z);
         }
-        $bandM = max(1e-9, ($maxZ - $minZ) / self::BANDS);
+        $bandM = max(1e-9, ($maxZ - $minZ) / min(self::BANDS, max(64, \count($points))));
         $bands = [];
         $n = \count($points);
         for ($i = 0; $i < $n; ++$i) {
             [$x1, $z1] = $points[$i];
             [$x2, $z2] = $points[($i + 1) % $n];
-            if ($z1 === $z2) {
+            if ($z1 === $z2 && $x1 === $x2) {
                 continue;
             }
             $from = min(self::BANDS - 1, (int) ((min($z1, $z2) - $minZ) / $bandM));

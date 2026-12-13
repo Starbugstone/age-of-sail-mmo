@@ -49,10 +49,11 @@ def coast(directory):
     return frame, land, sea, geo.line_merge(shore)
 
 
-def landing(p, land, sea):
+def landing(p, land, sea, harbour=False):
     # Step to both sides of the actual boundary. Reject points in narrow spurs/inlets
     # where the approach or the landing would cross another shore.
     for depth in (350, 150, 50):
+        candidates = []
         for i in range(16):
             angle = i * math.pi / 8
             dx, dz = depth * math.cos(angle), depth * math.sin(angle)
@@ -60,7 +61,14 @@ def landing(p, land, sea):
             if land.contains(a.buffer(20)) and sea.contains(b.buffer(20)):
                 line = geo.LineString([a, b])
                 if line.intersection(sea.boundary).geom_type == "Point":
-                    return dict(landing=xy(a), approach=xy(b))
+                    crossing = dict(landing=xy(a), approach=xy(b))
+                    if not harbour:
+                        return crossing
+                    # Prefer a broad quay facing open water to a glancing approach.
+                    score = min(sea.boundary.distance(a), land.distance(b))
+                    candidates.append((score, crossing))
+        if candidates:
+            return max(candidates, key=lambda pair: pair[0])[1]
     raise ValueError(f"Cannot land near {p}")
 
 
@@ -76,7 +84,7 @@ def places(land, sea, shore):
             raise ValueError(r)
         towns.append(dict(id="gn-" + r["geoname"], name=r["name"], country=r["country"],
                           lat=lat, lon=lon, timeZone=r["timeZone"], rank=int(r["rank"]),
-                          pos=xy(pos), **landing(p, land, sea)))
+                          pos=xy(pos), **landing(p, land, sea, harbour=True)))
     occupied = [Point(t["landing"]["x"], t["landing"]["z"]) for t in towns]
     for line in geo.get_parts(shore):
         for i in range(5000, int(line.length), 10000):
@@ -130,9 +138,12 @@ def main():
     weather(towns, sea)
     bounds = dict(zip(("minX", "minZ", "maxX", "maxZ"), map(round, frame.bounds)))
     rings = [[xy(Point(p)) for p in poly.exterior.coords] for poly in geo.get_parts(land)]
+    home = next(t for t in towns if t["id"] == "gn-3164603")
+    start, end = home["approach"], home["landing"]
+    heading = math.atan2(end["x"]-start["x"], end["z"]-start["z"]) % math.tau
     write("manifest.json", dict(regionId="mediterranean", bounds=bounds, weather="regional",
                                 originLat=38, originLon=15, chart="coast.json",
-                                spawn=dict(pos=xy(project(Point(19.3, 38.6))), headingRad=0)))
+                                spawn=dict(pos=start, headingRad=round(heading, 6))))
     write("atlas.json", dict(towns=towns, sites=sites))
     write("coast.json", dict(coastlines=rings))
     print(len(rings), "land polygons,", len(towns), "towns,", len(sites), "other shores")
