@@ -14,7 +14,8 @@ import { defineConfig, type Project } from '@playwright/test';
 //   journeys  feature journeys (.claude/skills/ocean-lab-verify/journeys/)
 //   capture   concept-art framings and comparison sheets (slow)
 //   soak      long sail, frame stats and heap growth (slow)
-//   all       every suite above
+//   online    front door and sign-in against a real backend (`make journeys-online`; not in "all" or CI)
+//   all       every demo suite above
 const PREVIEW_PORT = 4173;
 const serveBuild = !process.env.LAB_URL && process.env.E2E_SERVE_BUILD === '1';
 const baseURL = process.env.LAB_URL ?? (serveBuild ? `http://127.0.0.1:${PREVIEW_PORT}` : 'http://127.0.0.1:5174');
@@ -33,10 +34,15 @@ const suites: Project[] = [
   { name: 'capture', testMatch: 'capture.spec.ts', timeout: 20 * MINUTE },
   { name: 'soak', testMatch: 'soak.spec.ts', timeout: 60 * MINUTE },
 ];
-const projects = suites.filter((p) => requested.has('all') || requested.has(p.name ?? ''));
+// The online build needs the backend and Mailpit, so "all" (the demo suites) leaves it out.
+const online: Project = { name: 'online', testMatch: 'online.spec.ts', timeout: 3 * MINUTE };
+const projects = [
+  ...suites.filter((p) => requested.has('all') || requested.has(p.name ?? '')),
+  ...(requested.has('online') ? [online] : []),
+];
 if (projects.length === 0) {
   throw new Error(
-    `AOS_E2E_SUITES="${process.env.AOS_E2E_SUITES}" matches no suite (smoke, health, journeys, capture, soak, all)`,
+    `AOS_E2E_SUITES="${process.env.AOS_E2E_SUITES}" matches no suite (smoke, health, journeys, capture, soak, online, all)`,
   );
 }
 

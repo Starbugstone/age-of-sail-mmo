@@ -119,6 +119,7 @@ All frontend code lives in `frontend/`, an npm workspace. The app composes packa
 | `@aos/wildlife` | `frontend/packages/wildlife` | Deterministic encounter schedule and habitat rules | Import Babylon or the DOM |
 | `@aos/wildlife-view` | `frontend/packages/wildlife-view` | Render local animals and feeding cues | Award catches or change navigation |
 | `@aos/trade-lab` | `frontend/packages/trade-lab` | Lab-only trading and fishing rules: fixed integer prices, purse, hold by mass, docking, cast and haul, shipyard purchases, guide progress, pirate encounters and rewards, the untrusted localStorage save and the in-browser lab authority ([decision 2026-12-09](decisions.md#2026-12-09--lab-test-of-buying-selling-and-fishing)) | Import Babylon or the DOM; stand in for the backend economy (stock, price curve, ledger, idempotency) |
+| `@aos/game-api` | `frontend/packages/game-api` | Typed same-origin client for the backend's account endpoints (`/api/v1/auth/*`, `/api/v1/me`): JSON bodies with `Content-Type: application/json`, the shared error shape, 401 → session-expired event, `Retry-After`, timeouts and runtime validation of every response | Import Vue, Babylon, the DOM or another `@aos` package; hold game rules or state |
 | `@aos/ocean-lab` | `frontend/apps/ocean-lab` | Composition root, camera rig, input, autopilot, ambient NPC traffic, diagnostics, HUD layout | Contain package internals |
 
 Data lives outside code: `shared/data/ships/*.json` (hull tuning), `shared/data/world/<region>/` (region definition). Blender sources live in `assets/blender/`; exported runtime assets go to `frontend/apps/ocean-lab/public/assets/`.
@@ -151,6 +152,37 @@ flowchart TD
 ```
 
 </details>
+
+## Online mode
+
+One code base builds two games. The mode is fixed at build time:
+
+| Command | Mode | Used by |
+| --- | --- | --- |
+| `npm run build` | online (`vite build --mode online`) | the hosting controller, which runs exactly this ([deployment](deployment.md#how-a-release-goes-live)) |
+| `npm run build:demo` | demo | GitHub Pages, the CI journeys, `make lab-preview` |
+| `npm run dev:lab`, `make lab-up` | demo | everyday lab work, no backend needed |
+| `npm run dev:online`, `make lab-online` | online | sign-in work against the local backend |
+
+A bare `vite build` refuses to run, so the host can never ship the demo by accident. `index.html` carries `<meta name="aos-build-mode">`. `tests/o2switch/site-build.php` requires `online` in the release, and `pages.yml` requires `demo` and fails if the published files mention `/api/v1` or `/api/health`. `src/mode.ts` keeps every online-only `import()` behind an inline `import.meta.env.MODE` test, so the demo bundle contains no account or API code. A test on `ONLINE` imported from another module is not folded before chunks are planned and would ship the online chunk.
+
+**Demo.** Starts the world at once and never calls a backend. The voyage saves in `localStorage` as before.
+
+**Online.** Before the world loads, the game asks `GET /api/v1/auth/session` (public, always 200). `{"authenticated": true, "user": {...}}` goes straight into the game. `{"authenticated": false}` opens the front door. Anything else (5xx, 404, network error, timeout, malformed JSON) shows **Harbour closed** and retries after 2, 4, 8 ... up to 60 seconds, with a Try again button. The online build never falls back to the demo or its save. The decision is `bootScreen` in `src/account/bootDecision.ts`.
+
+The front door (`src/account/FrontDoor.vue`) signs in, creates an account, requests a password reset and resends the confirmation email through `@aos/game-api`. Registration ends at "check your inbox": the backend answers 202 whether or not the address has an account. Backend error codes become plain sentences in `src/account/messages.ts`; `invalid_input` field errors appear under their fields. The email links open the server-rendered account pages.
+
+In the game, Help shows the captain's name, **Account**, **Admin** for administrators (both open in a new tab so the voyage stays open) and **Sign out**, which logs out and reloads into the front door. The session store (`src/account/session.ts`) checks `auth/session` again when the tab becomes visible (at most once a minute) and every five minutes. If the session has ended, or another request gets 401, a dialog asks the captain to sign in again over the running scene. Signing in as a different captain reloads the page.
+
+The voyage, purse and hold still live in the browser save in online mode. Moving them to the server is the next slice; nothing here sends game state.
+
+### Local development
+
+`make lab-online` starts the database, Symfony and Mailpit, then recreates the lab with `LAB_MODE=online`. The Vite dev server proxies `/api`, `/ui/` and the account pages (`/login`, `/register`, `/account`, `/admin` and the email-link pages) to `API_PROXY_TARGET` (`http://php:80` in Docker), so the session cookie is same-origin. `changeOrigin` stays false: Symfony sees the dev origin as `Host`, so `ApiRequestGuard`'s same-origin check passes without loosening it. Confirmation emails arrive in Mailpit (`http://127.0.0.1:8602`). `make down` returns the lab to the demo, because `make lab-up` never recreates a running lab.
+
+Without Docker: run the backend somewhere, then `API_PROXY_TARGET=http://127.0.0.1:8600 npm run dev:online` in `frontend/`.
+
+`make journeys-online` runs the Playwright `online` project (`e2e/online.spec.ts`) against that stack after clearing the rate-limiter cache. It is not part of `all` or CI yet.
 
 ## Conventions
 

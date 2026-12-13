@@ -17,8 +17,8 @@ ALL_PROFILES = --profile lab --profile tools --profile e2e
 NODE_RUN = $(DC) --profile lab run --rm --no-deps ocean-lab
 
 .DEFAULT_GOAL := help
-.PHONY: help init build install up migrate admin simulate lab lab-up lab-lan lab-wait lab-url lab-preview tools down ps logs sh db \
-	test backend-check deploy-test lint format check e2e journeys captures soak cron reset-db
+.PHONY: help init build install up migrate admin simulate lab lab-up lab-lan lab-wait lab-url lab-preview lab-online tools down ps logs sh db \
+	test backend-check deploy-test lint format check e2e journeys journeys-online captures soak cron reset-db
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -75,9 +75,13 @@ lab-lan: init ## Serve the live lab (reloads on changes) to the local network on
 	@echo "Ocean lab on the LAN: http://<this PC's LAN address>:$${LAB_PORT:-5174}/ (Windows: ipconfig)"
 
 lab-preview: init ## Build the lab and serve the production build on LAB_PORT (real-hardware profiling)
-	$(NODE_RUN) npm run build
+	$(NODE_RUN) npm run build:demo
 	$(DC) --profile lab run --rm --no-deps --service-ports ocean-lab \
 		npm run preview -w apps/ocean-lab -- --host 0.0.0.0 --port 5174 --strictPort
+
+lab-online: up ## Start the backend and the lab in online mode (front door, sign-in) on LAB_PORT; make down to return to the demo
+	LAB_MODE=online $(DC) --profile lab up -d --wait --force-recreate ocean-lab
+	@$(MAKE) --no-print-directory lab-url
 
 tools: init ## Start Adminer (Mailpit starts with make up)
 	$(DC) --profile tools up -d adminer
@@ -136,6 +140,10 @@ e2e: init ## Run Playwright (E2E_SUITES, default smoke) against this project's l
 
 journeys: ## Ocean-lab journeys: helm, land, waypoints, presets, motion, weather, profile export
 	@$(MAKE) --no-print-directory e2e E2E_SUITES=journeys
+
+journeys-online: lab-online migrate ## Online journeys (Playwright project online) against the local backend and Mailpit
+	$(DC) exec -T -u app php bin/console cache:pool:clear cache.rate_limiter
+	$(DC) --profile lab --profile e2e run --rm --no-deps -e AOS_E2E_SUITES=online e2e npx playwright test $(E2E_ARGS)
 
 captures: ## Render the concept-art framings and comparison sheets into frontend/lab-captures/
 	@$(MAKE) --no-print-directory e2e E2E_SUITES=capture
