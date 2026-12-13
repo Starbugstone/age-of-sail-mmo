@@ -5,6 +5,7 @@ import { bearingLabel } from '@aos/ui';
 import { vectorToHeading } from '@aos/contracts';
 import type { LabState } from './state';
 import type { LabHandle } from './lab';
+import { OFFLINE_ONLY } from './command';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null; targetId?: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -80,7 +81,8 @@ function commit(choice: MerchantOption) {
       <h1>{{ targetId ? target?.name : 'Merchant ships' }}</h1>
       <button type="button" aria-label="Close merchant orders" @click="emit('close')">×</button>
     </header>
-    <p v-if="!target">No merchant in sight.</p>
+    <p v-if="!trade.features.piracy" class="notice">{{ OFFLINE_ONLY }}</p>
+    <p v-else-if="!target">No merchant in sight.</p>
     <template v-else>
       <select v-if="!targetId" v-model="selected" aria-label="NPC merchant">
         <option v-for="m in targets" :key="m.id" :value="m.id">{{ m.name }} · {{ Math.ceil(m.rangeM) }} m</option>

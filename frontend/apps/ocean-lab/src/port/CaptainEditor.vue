@@ -2,6 +2,8 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { wardrobe, type CaptainLook } from './appearance';
 import type { CaptainPreview } from './portCamera';
+import { CONFIRMING } from '../command';
+defineProps<{ pending?: boolean; refusal?: string }>();
 const look = defineModel<CaptainLook>({ required: true });
 const emit = defineEmits<{ save: []; cancel: []; preview: [view: CaptainPreview] }>();
 const labels = { skin: 'Skin tone', hair: 'Hair', coat: 'Coat', sash: 'Sash' };
@@ -95,8 +97,10 @@ onBeforeUnmount(() => resize.disconnect());
         >
       </div>
     </div>
+    <p v-if="refusal" role="status">{{ refusal }}</p>
     <footer>
-      <button type="button" @click="$emit('cancel')">Cancel</button><button type="submit">Save appearance</button>
+      <button type="button" @click="$emit('cancel')">Cancel</button
+      ><button type="submit" :disabled="pending">{{ pending ? CONFIRMING : 'Save appearance' }}</button>
     </footer>
   </form>
 </template>

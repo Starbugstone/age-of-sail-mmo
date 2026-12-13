@@ -21,6 +21,17 @@ The maintainer asked for each account to carry the in-game state, with the backe
 
 The 42 m/s cap, the rate limits and the 5 s lock wait are tuning defaults to measure against real sailed passages.
 
+## 2026-12-13 — Trade authority seam for the server-backed game
+
+The game will keep the captain's purse, cargo, berth, ships and look on the server. This first step changes no offline behaviour: it gives the client one interface that the offline lab and a later server-backed authority both implement.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Interface | `TradeAuthority<Look>` in `@aos/trade-lab` lists exactly what the ocean lab uses. Reads (`state`, `snapshot`, `now`, `observe`) stay synchronous for the fixed step and render loop. `dock`, `undock`, `trade`, `transfer`, `outfit`, `showGuide` and `setLook` return `LabCommand<R>`: a result, or a promise that resolves (never rejects) with one | `LabTradeAuthority` still returns plain values. `startLab` takes the authority from an optional factory, defaulting to the lab one |
+| Snapshot | `buildSnapshot()` is a pure function shared by both authorities. The snapshot gains `authority: 'lab' \| 'server'`, `features` and `pending` | Offline: `'lab'`, every feature on, never pending. A golden test pins the offline snapshot to its form before the extraction |
+| Callers | `settle(result, onOk)` runs the continuation at once for a value and on resolution for a promise. Sim changes after dock and undock, hull reloads and snapshot publishing all wait for the result. Dialogs disable their buttons and show "Confirming…" while a command is pending | `window.__aosLab.control` still returns results synchronously and throws if it ever gets a promise, so the Playwright recipes are unchanged |
+| Features off | Contracts, the pirate patrol, merchant raids, fishing and repairs read `snapshot.features` and show "Offline demo only — opens when ships sail on server time" when they are off | Nothing is off yet |
+
 ## 2026-12-13 — Backend on Symfony 7.4 LTS and PHP 8.3
 
 The hosting account runs one PHP version for every site: 8.3, because several other production sites haven't been checked on 8.4 yet. PHP 8.4 and 8.5 are installed, and the maintainer plans to move the account later. Symfony 8 needs PHP 8.4, so the backend is pinned to **Symfony 7.4 LTS** (security fixes until November 2029) with `config.platform.php` set to 8.3.0, so Composer can't lock packages that need 8.4.

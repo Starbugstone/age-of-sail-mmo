@@ -94,18 +94,27 @@ import {
   STARTER,
   type YardItem,
   type HullId,
-  type LabTradeAuthority,
+  type TradeAuthority,
 } from '@aos/trade-lab';
 import { contactMotion, contactSide } from './contactMotion';
 import { nearbyStop, townSound, validPortPosition } from './port/paths';
 import { readLook, resolveLook, starterLook, type CaptainLook } from './port/appearance';
 import { portCheckpoint, readVoyage, type AppearanceCheckpoint, type PortCheckpoint, type Voyage } from './voyageSave';
-import { createLabTrade, fishingChartPlaces, labRegionalDay, readNets, UTC_DAY_MS } from './trade';
+import {
+  createLabTrade,
+  fishingChartPlaces,
+  labRegionalDay,
+  readNets,
+  UTC_DAY_MS,
+  type TradeAuthorityFactory,
+} from './trade';
+import { settle } from './command';
 import type {
   BattleCommand,
   ContractCommand,
   CatchReceipt,
   FishingCast,
+  LabCommand,
   LabResult,
   MerchantAction,
   Quote,
@@ -218,19 +227,20 @@ export interface LabHandle {
   inspect(): LabInspection;
 
   // Lab trading and fishing: the in-browser lab authority (trade.ts), untrusted by anything.
-  dock(settlementId?: string): LabResult<{ settlementId: string }>;
-  undock(): LabResult<{ settlementId: string | null }>;
+  // Commands typed LabCommand resolve synchronously offline and wait for the server online.
+  dock(settlementId?: string): LabCommand<{ settlementId: string }>;
+  undock(): LabCommand<{ settlementId: string | null }>;
   quote(req: TradeRequest): Quote | Refusal;
   walk(point: Vec2 | null): void;
-  dress(look: CaptainLook): void;
-  transfer(req: TransferRequest): LabResult<null>;
-  testTrade(req: TradeRequest): LabResult<TradeReceipt>;
-  trade(req: TradeRequest): LabResult<TradeReceipt>;
+  dress(look: CaptainLook): LabCommand<null>;
+  transfer(req: TransferRequest): LabCommand<null>;
+  testTrade(req: TradeRequest): LabCommand<TradeReceipt>;
+  trade(req: TradeRequest): LabCommand<TradeReceipt>;
   castNets(): LabResult<FishingCast>;
   haulNets(): LabResult<CatchReceipt>;
   repair(id: HullId): LabResult<null>;
-  outfit(item: YardItem): LabResult<YardItem>;
-  showGuide(guide: boolean): void;
+  outfit(item: YardItem): LabCommand<YardItem>;
+  showGuide(guide: boolean): LabCommand<null>;
   battle(command: BattleCommand): LabResult<null>;
   contract(command: ContractCommand): LabResult<null>;
   followMerchant(id: string | null): void;
@@ -244,6 +254,7 @@ export async function startLab(
   canvas: HTMLCanvasElement,
   state: LabState,
   params: LabStartParams = {},
+  createTrade: TradeAuthorityFactory<CaptainLook> = createLabTrade,
 ): Promise<LabHandle> {
   const engine = new Engine(
     canvas,
@@ -269,7 +280,7 @@ export async function startLab(
   if (world.shore) ocean.setShore(world.shore);
   else ocean.setFallbackShore(world.query);
   let timeSec = state.sim.timeSec;
-  const trade: LabTradeAuthority = createLabTrade({
+  const trade: TradeAuthority<CaptainLook> = createTrade({
     motion: () => sim.authoritative(),
     merchants: () => traffic.merchants(),
     timeSec: () => timeSec,
@@ -1410,13 +1421,14 @@ export async function startLab(
       updateRouteWarnings();
     },
     dock(settlementId) {
-      const result = trade.dock(settlementId);
-      if (result.ok) {
-        applyOutfits();
-        takeBerth(result.receipt.settlementId);
-        trade.persist();
-      }
-      return tradeAction(result);
+      return settle(trade.dock(settlementId), (result) => {
+        if (result.ok) {
+          applyOutfits();
+          takeBerth(result.receipt.settlementId);
+          trade.persist();
+        }
+        return tradeAction(result);
+      });
     },
     walk(point) {
       if (!trade.state().dockedAt || (point && !validPortPosition(point))) return;
@@ -1425,26 +1437,34 @@ export async function startLab(
       saveVoyage();
     },
     dress(look) {
-      setAppearance(readLook(look));
-      saveVoyage();
+      const previous = state.look;
+      const next = readLook(look);
+      setAppearance(next);
+      return settle(trade.setLook(next), (result) => {
+        if (!result.ok) setAppearance(previous);
+        return tradeAction(result);
+      });
     },
     undock() {
       if (state.ui.ashore) return { ok: false, reason: 'Board your ship before casting off.' };
-      const result = trade.undock();
-      if (result.ok) {
-        sim.castOff();
-        if (destination() && !route?.paused) applySailPlan(activateDestination(helm.sails, sim.authoritative()));
-        trade.persist();
-      }
-      return tradeAction(result);
+      return settle(trade.undock(), (result) => {
+        if (result.ok) {
+          sim.castOff();
+          if (destination() && !route?.paused) applySailPlan(activateDestination(helm.sails, sim.authoritative()));
+          trade.persist();
+        }
+        return tradeAction(result);
+      });
     },
     quote: (req) => trade.quote(req),
     transfer: (req) =>
-      atService('inventory') ? tradeAction(trade.transfer(req)) : { ok: false, reason: 'Visit the entrepôt ashore.' },
+      atService('inventory')
+        ? settle(trade.transfer(req), tradeAction)
+        : { ok: false, reason: 'Visit the entrepôt ashore.' },
     trade: (req) =>
-      atService('market') ? tradeAction(trade.trade(req)) : { ok: false, reason: 'Visit the market ashore.' },
+      atService('market') ? settle(trade.trade(req), tradeAction) : { ok: false, reason: 'Visit the market ashore.' },
     // The deterministic lab driver can still prepare a cargo fixture without rendering a town.
-    testTrade: (req) => tradeAction(trade.trade(req)),
+    testTrade: (req) => settle(trade.trade(req), tradeAction),
     castNets() {
       syncRegionalDay();
       return tradeAction(trade.cast());
@@ -1488,10 +1508,7 @@ export async function startLab(
       return tradeAction(result);
     },
     tradeSnapshot: () => trade.snapshot(),
-    showGuide(guide) {
-      trade.showGuide(guide);
-      publishTrade();
-    },
+    showGuide: (guide) => settle(trade.showGuide(guide), tradeAction),
     repair(id) {
       if (!atService('shipyard')) return { ok: false, reason: 'Visit the shipyard ashore.' };
       const result = trade.repair(id);
@@ -1500,12 +1517,13 @@ export async function startLab(
     },
     outfit(item) {
       if (!atService('shipyard')) return { ok: false, reason: 'Visit the shipyard ashore.' };
-      const result = trade.outfit(item);
-      if (result.ok) {
-        if (isHull(item)) reloadHull();
-        else applyOutfits();
-      }
-      return tradeAction(result);
+      return settle(trade.outfit(item), (result) => {
+        if (result.ok) {
+          if (isHull(item)) reloadHull();
+          else applyOutfits();
+        }
+        return tradeAction(result);
+      });
     },
     get tradeData() {
       return trade.data;
@@ -1539,7 +1557,7 @@ export async function startLab(
       rig.zoom = clamp(z, 0, 1);
     },
     resetShip() {
-      if (trade.state().dockedAt) trade.undock();
+      if (trade.state().dockedAt) void trade.undock();
       sim.reset(spawnState());
       helm.sails = 'reefed';
       state.ship.tack = null;
@@ -1590,7 +1608,7 @@ export async function startLab(
       if (!navigable(p.pos, p.headingRad)) {
         throw new RangeError(`(${p.pos.x}, ${p.pos.z}) is outside the region or not navigable water`);
       }
-      if (sim.authoritative().mooredAt) trade.undock();
+      if (sim.authoritative().mooredAt) void trade.undock();
       sim.reset({
         pos: p.pos,
         headingRad: p.headingRad,

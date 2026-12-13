@@ -14,6 +14,7 @@ import {
   type RegionalDay,
   type KeyValueStorage,
   type MerchantReading,
+  type TradeAuthority,
   type TradeLabData,
 } from '@aos/trade-lab';
 
@@ -28,7 +29,10 @@ export function labRegionalDay(regionId: string, nowMs: number): RegionalDay {
   return { utcDay, seed: scheduleHash(`lab/${regionId}/fishing/${utcDay}`) };
 }
 
-export function readNets(trade: LabTradeAuthority, position: Vec2): NetReading {
+export function readNets(
+  trade: Pick<TradeAuthority, 'state' | 'now' | 'data' | 'lastCastOutcome'>,
+  position: Vec2,
+): NetReading {
   const save = trade.state();
   const now = trade.now();
   if (save.cast) return { kind: 'out', ...save.cast, ...castProgress(trade.data, save.cast, now) };
@@ -55,6 +59,9 @@ export interface LabTradeOptions {
   calendar: () => FishingCalendar;
   feedingBout: (centre: Vec2, radiusM: number, speciesIds: readonly string[], utc: number) => boolean;
 }
+
+/** Creates the authority `startLab` plays against; the default is the in-browser lab authority. */
+export type TradeAuthorityFactory<Look = unknown> = (options: LabTradeOptions) => TradeAuthority<Look>;
 
 function browserStorage(): KeyValueStorage | null {
   try {

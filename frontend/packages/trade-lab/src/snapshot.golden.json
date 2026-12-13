@@ -1,0 +1,918 @@
+{
+  "fresh": {
+    "authority": "lab",
+    "regionalDay": null,
+    "captain": {
+      "hull": "hero-merchant",
+      "owned": ["hero-merchant"],
+      "damage": {},
+      "victories": 0,
+      "reputation": 0,
+      "guide": true,
+      "oilUnits": 0,
+      "profitMinor": 0
+    },
+    "contracts": {
+      "active": null,
+      "completed": {
+        "rescue": 0,
+        "catch": 0,
+        "warrant": 0
+      },
+      "last": null,
+      "nextId": 1,
+      "featured": null,
+      "site": {
+        "name": "La Perla",
+        "pos": {
+          "x": -175,
+          "z": -835
+        }
+      },
+      "target": null,
+      "ready": false,
+      "atDestination": false,
+      "bonus": false,
+      "canAbandon": false,
+      "distanceM": 838.5040250350622,
+      "lineRefusal": "",
+      "transferSec": 0,
+      "returnSec": 0
+    },
+    "piracy": {
+      "reputation": 0,
+      "faction": "Merchants",
+      "standing": "Neutral",
+      "targets": []
+    },
+    "patrol": {
+      "raider": {
+        "pos": {
+          "x": 380,
+          "z": -1088
+        },
+        "heading": 1.5707963267948966
+      },
+      "hull": 80,
+      "speedPercent": 100,
+      "costMinor": 0,
+      "distanceM": 1107.7495204241798,
+      "inRange": false,
+      "cooldownSec": 0,
+      "nextId": 1,
+      "prizeFits": true,
+      "battle": null,
+      "parley": [
+        {
+          "action": "trade",
+          "label": "Trade",
+          "terms": "2 casks of wine for safe passage",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "menace",
+          "label": "Menace",
+          "terms": "Demand withdrawal without payment",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "bribe",
+          "label": "Bribe",
+          "terms": "10.00 silver for safe passage",
+          "reason": "Only during a pursuit."
+        }
+      ],
+      "lastDefeat": null,
+      "bounty": "45.00 silver",
+      "capturePay": "22.50 silver",
+      "repairs": "0.00 silver"
+    },
+    "saveKey": "aos.tradeLab.v1",
+    "clockSec": 0,
+    "persisted": false,
+    "loadProblem": null,
+    "wallet": {
+      "minor": 30000,
+      "text": "300.00 silver",
+      "currency": "silver"
+    },
+    "hold": {
+      "capacityKg": 120000,
+      "usedKg": 0,
+      "loadFraction": 0,
+      "items": []
+    },
+    "entrepot": {},
+    "storedOilUnits": 0,
+    "docked": null,
+    "dock": {
+      "settlementId": "velastra",
+      "name": "Velastra",
+      "owner": "Merchants"
+    },
+    "dockRefusal": null,
+    "market": [],
+    "fishing": {
+      "openGrounds": ["banco-dei-tonni", "secca-dei-franti"],
+      "ground": null,
+      "bout": false,
+      "cooldownSec": 0,
+      "cast": null
+    },
+    "lastMessage": ""
+  },
+  "dockedWithCargo": {
+    "authority": "lab",
+    "regionalDay": null,
+    "captain": {
+      "hull": "hero-merchant",
+      "owned": ["hero-merchant"],
+      "damage": {},
+      "victories": 0,
+      "reputation": 0,
+      "guide": false,
+      "oilUnits": 20,
+      "profitMinor": 0
+    },
+    "contracts": {
+      "active": null,
+      "completed": {
+        "rescue": 0,
+        "catch": 0,
+        "warrant": 0
+      },
+      "last": null,
+      "nextId": 1,
+      "featured": null,
+      "site": {
+        "name": "La Perla",
+        "pos": {
+          "x": -175,
+          "z": -835
+        }
+      },
+      "target": null,
+      "ready": false,
+      "atDestination": false,
+      "bonus": false,
+      "canAbandon": false,
+      "distanceM": 838.5040250350622,
+      "lineRefusal": "",
+      "transferSec": 0,
+      "returnSec": 0
+    },
+    "piracy": {
+      "reputation": 0,
+      "faction": "Merchants",
+      "standing": "Neutral",
+      "targets": []
+    },
+    "patrol": {
+      "raider": {
+        "pos": {
+          "x": 361.41414138161616,
+          "z": -1167.6638534860342
+        },
+        "heading": 5.170796326794897
+      },
+      "hull": 80,
+      "speedPercent": 100,
+      "costMinor": 0,
+      "distanceM": 1107.7495204241798,
+      "inRange": false,
+      "cooldownSec": 0,
+      "nextId": 1,
+      "prizeFits": true,
+      "battle": null,
+      "parley": [
+        {
+          "action": "trade",
+          "label": "Trade",
+          "terms": "2 casks of wine for safe passage",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "menace",
+          "label": "Menace",
+          "terms": "Demand withdrawal without payment",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "bribe",
+          "label": "Bribe",
+          "terms": "10.00 silver for safe passage",
+          "reason": "Only during a pursuit."
+        }
+      ],
+      "lastDefeat": null,
+      "bounty": "45.00 silver",
+      "capturePay": "22.50 silver",
+      "repairs": "0.00 silver"
+    },
+    "saveKey": "aos.tradeLab.v1",
+    "clockSec": 42,
+    "persisted": true,
+    "loadProblem": null,
+    "wallet": {
+      "minor": 25100,
+      "text": "251.00 silver",
+      "currency": "silver"
+    },
+    "hold": {
+      "capacityKg": 120000,
+      "usedKg": 1300,
+      "loadFraction": 0.010833333333333334,
+      "items": [
+        {
+          "commodityId": "grain",
+          "name": "Grain",
+          "units": 2,
+          "unitLabel": "sacks",
+          "massKg": 100
+        },
+        {
+          "commodityId": "olive-oil",
+          "name": "Olive oil",
+          "units": 20,
+          "unitLabel": "jars",
+          "massKg": 1200
+        }
+      ]
+    },
+    "entrepot": {
+      "grain": 3
+    },
+    "storedOilUnits": 0,
+    "docked": {
+      "settlementId": "velastra",
+      "name": "Velastra",
+      "owner": "Merchants"
+    },
+    "dock": {
+      "settlementId": "velastra",
+      "name": "Velastra",
+      "owner": "Merchants"
+    },
+    "dockRefusal": null,
+    "market": [
+      {
+        "commodityId": "grain",
+        "name": "Grain",
+        "unit": "sack",
+        "unitPlural": "sacks",
+        "unitMassKg": 50,
+        "buyMinor": 260,
+        "sellMinor": 230,
+        "held": 2,
+        "room": 2374
+      },
+      {
+        "commodityId": "olive-oil",
+        "name": "Olive oil",
+        "unit": "jar",
+        "unitPlural": "jars",
+        "unitMassKg": 60,
+        "buyMinor": 180,
+        "sellMinor": 160,
+        "held": 20,
+        "room": 1978
+      },
+      {
+        "commodityId": "wine",
+        "name": "Wine",
+        "unit": "cask",
+        "unitPlural": "casks",
+        "unitMassKg": 80,
+        "buyMinor": 220,
+        "sellMinor": 195,
+        "held": 0,
+        "room": 1483
+      },
+      {
+        "commodityId": "salt",
+        "name": "Salt",
+        "unit": "sack",
+        "unitPlural": "sacks",
+        "unitMassKg": 50,
+        "buyMinor": 240,
+        "sellMinor": 210,
+        "held": 0,
+        "room": 2374
+      },
+      {
+        "commodityId": "timber",
+        "name": "Timber",
+        "unit": "bundle",
+        "unitPlural": "bundles",
+        "unitMassKg": 120,
+        "buyMinor": 380,
+        "sellMinor": 330,
+        "held": 0,
+        "room": 989
+      },
+      {
+        "commodityId": "fresh-fish",
+        "name": "Fresh fish",
+        "unit": "basket",
+        "unitPlural": "baskets",
+        "unitMassKg": 25,
+        "buyMinor": 140,
+        "sellMinor": 110,
+        "held": 0,
+        "room": 4748
+      },
+      {
+        "commodityId": "salted-fish",
+        "name": "Salted fish",
+        "unit": "barrel",
+        "unitPlural": "barrels",
+        "unitMassKg": 60,
+        "buyMinor": 150,
+        "sellMinor": 130,
+        "held": 0,
+        "room": 1978
+      }
+    ],
+    "fishing": {
+      "openGrounds": ["banco-dei-tonni", "secca-dei-franti"],
+      "ground": null,
+      "bout": false,
+      "cooldownSec": 0,
+      "cast": null
+    },
+    "lastMessage": "Deposited 3 sacks of grain."
+  },
+  "nearTorreTooFast": {
+    "authority": "lab",
+    "regionalDay": null,
+    "captain": {
+      "hull": "hero-merchant",
+      "owned": ["hero-merchant"],
+      "damage": {},
+      "victories": 0,
+      "reputation": 0,
+      "guide": true,
+      "oilUnits": 0,
+      "profitMinor": 0
+    },
+    "contracts": {
+      "active": null,
+      "completed": {
+        "rescue": 0,
+        "catch": 0,
+        "warrant": 0
+      },
+      "last": null,
+      "nextId": 1,
+      "featured": null,
+      "site": {
+        "name": "La Perla",
+        "pos": {
+          "x": -175,
+          "z": -835
+        }
+      },
+      "target": null,
+      "ready": false,
+      "atDestination": false,
+      "bonus": false,
+      "canAbandon": false,
+      "distanceM": 2273.0615917744067,
+      "lineRefusal": "",
+      "transferSec": 0,
+      "returnSec": 0
+    },
+    "piracy": {
+      "reputation": 0,
+      "faction": "Merchants",
+      "standing": "Neutral",
+      "targets": []
+    },
+    "patrol": {
+      "raider": {
+        "pos": {
+          "x": 403.0712378594975,
+          "z": -1094.9041600238647
+        },
+        "heading": 2.152340812362267
+      },
+      "hull": 80,
+      "speedPercent": 100,
+      "costMinor": 0,
+      "distanceM": 1669.1701531000365,
+      "inRange": false,
+      "cooldownSec": 0,
+      "nextId": 1,
+      "prizeFits": true,
+      "battle": null,
+      "parley": [
+        {
+          "action": "trade",
+          "label": "Trade",
+          "terms": "2 casks of wine for safe passage",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "menace",
+          "label": "Menace",
+          "terms": "Demand withdrawal without payment",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "bribe",
+          "label": "Bribe",
+          "terms": "10.00 silver for safe passage",
+          "reason": "Only during a pursuit."
+        }
+      ],
+      "lastDefeat": null,
+      "bounty": "45.00 silver",
+      "capturePay": "22.50 silver",
+      "repairs": "0.00 silver"
+    },
+    "saveKey": "aos.tradeLab.v1",
+    "clockSec": 300,
+    "persisted": false,
+    "loadProblem": null,
+    "wallet": {
+      "minor": 30000,
+      "text": "300.00 silver",
+      "currency": "silver"
+    },
+    "hold": {
+      "capacityKg": 120000,
+      "usedKg": 0,
+      "loadFraction": 0,
+      "items": []
+    },
+    "entrepot": {},
+    "storedOilUnits": 0,
+    "docked": null,
+    "dock": {
+      "settlementId": "torre-grigia",
+      "name": "Torre Grigia",
+      "owner": "Pirates"
+    },
+    "dockRefusal": "Slow below 1 kn or anchor to dock at Torre Grigia.",
+    "market": [],
+    "fishing": {
+      "openGrounds": ["banco-dei-tonni", "secca-dei-franti"],
+      "ground": null,
+      "bout": false,
+      "cooldownSec": 0,
+      "cast": null
+    },
+    "lastMessage": ""
+  },
+  "netsOut": {
+    "authority": "lab",
+    "regionalDay": null,
+    "captain": {
+      "hull": "hero-merchant",
+      "owned": ["hero-merchant"],
+      "damage": {},
+      "victories": 0,
+      "reputation": 0,
+      "guide": true,
+      "oilUnits": 0,
+      "profitMinor": 0
+    },
+    "contracts": {
+      "active": null,
+      "completed": {
+        "rescue": 0,
+        "catch": 0,
+        "warrant": 0
+      },
+      "last": null,
+      "nextId": 2,
+      "featured": null,
+      "site": {
+        "name": "La Perla",
+        "pos": {
+          "x": -175,
+          "z": -835
+        }
+      },
+      "target": null,
+      "ready": false,
+      "atDestination": false,
+      "bonus": false,
+      "canAbandon": false,
+      "distanceM": 2361.7472345702026,
+      "lineRefusal": "",
+      "transferSec": 0,
+      "returnSec": 0
+    },
+    "piracy": {
+      "reputation": 0,
+      "faction": "Merchants",
+      "standing": "Neutral",
+      "targets": []
+    },
+    "patrol": {
+      "raider": {
+        "pos": {
+          "x": 338.45471415573337,
+          "z": -1123.8364600984355
+        },
+        "heading": 6.430468162472453
+      },
+      "hull": 80,
+      "speedPercent": 100,
+      "costMinor": 0,
+      "distanceM": 1769.5479648769062,
+      "inRange": false,
+      "cooldownSec": 0,
+      "nextId": 2,
+      "prizeFits": true,
+      "battle": null,
+      "parley": [
+        {
+          "action": "trade",
+          "label": "Trade",
+          "terms": "2 casks of wine for safe passage",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "menace",
+          "label": "Menace",
+          "terms": "Demand withdrawal without payment",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "bribe",
+          "label": "Bribe",
+          "terms": "10.00 silver for safe passage",
+          "reason": "Only during a pursuit."
+        }
+      ],
+      "lastDefeat": null,
+      "bounty": "45.00 silver",
+      "capturePay": "22.50 silver",
+      "repairs": "0.00 silver"
+    },
+    "saveKey": "aos.tradeLab.v1",
+    "clockSec": 130,
+    "persisted": true,
+    "loadProblem": null,
+    "wallet": {
+      "minor": 30000,
+      "text": "300.00 silver",
+      "currency": "silver"
+    },
+    "hold": {
+      "capacityKg": 120000,
+      "usedKg": 0,
+      "loadFraction": 0,
+      "items": []
+    },
+    "entrepot": {},
+    "storedOilUnits": 0,
+    "docked": null,
+    "dock": null,
+    "dockRefusal": null,
+    "market": [],
+    "fishing": {
+      "openGrounds": ["banco-dei-tonni", "secca-dei-franti"],
+      "ground": {
+        "id": "banco-dei-tonni",
+        "name": "Banco dei Tonni",
+        "kind": "shoal"
+      },
+      "bout": true,
+      "cooldownSec": 0,
+      "cast": {
+        "id": 1,
+        "groundId": "banco-dei-tonni",
+        "centre": {
+          "x": 1500,
+          "z": -2500
+        },
+        "commodityId": "fresh-fish",
+        "unitsPerHour": 600,
+        "startSec": 100,
+        "bout": true,
+        "groundName": "Banco dei Tonni",
+        "elapsedSec": 30,
+        "readyInSec": 30,
+        "fullInSec": 90
+      }
+    },
+    "lastMessage": "Nets cast at Banco dei Tonni among feeding tuna. Haul after 60 s; full at 120 s."
+  },
+  "patrolPursuit": {
+    "authority": "lab",
+    "regionalDay": null,
+    "captain": {
+      "hull": "hero-merchant",
+      "owned": ["hero-merchant"],
+      "damage": {},
+      "victories": 0,
+      "reputation": 0,
+      "guide": true,
+      "oilUnits": 0,
+      "profitMinor": 0
+    },
+    "contracts": {
+      "active": null,
+      "completed": {
+        "rescue": 0,
+        "catch": 0,
+        "warrant": 0
+      },
+      "last": null,
+      "nextId": 2,
+      "featured": null,
+      "site": {
+        "name": "La Perla",
+        "pos": {
+          "x": -175,
+          "z": -835
+        }
+      },
+      "target": null,
+      "ready": false,
+      "atDestination": false,
+      "bonus": false,
+      "canAbandon": false,
+      "distanceM": 759.6216163327634,
+      "lineRefusal": "",
+      "transferSec": 0,
+      "returnSec": 0
+    },
+    "piracy": {
+      "reputation": 0,
+      "faction": "Merchants",
+      "standing": "Neutral",
+      "targets": []
+    },
+    "patrol": {
+      "raider": {
+        "id": 1,
+        "revision": 0,
+        "originHull": 80,
+        "pos": {
+          "x": 389.9895706428372,
+          "z": -1089.9523841007056
+        },
+        "heading": 1.8591549248022181,
+        "elapsed": 2.000000000000001,
+        "enemy": 100,
+        "attackAt": 6,
+        "reloadAt": 0,
+        "deckAt": 0,
+        "braceAt": -20,
+        "ramAt": -20,
+        "boardAt": 0,
+        "patched": false,
+        "outcome": null,
+        "event": null,
+        "eventAt": 0,
+        "amount": 0,
+        "touching": false
+      },
+      "hull": 80,
+      "speedPercent": 100,
+      "costMinor": 0,
+      "distanceM": 145,
+      "inRange": true,
+      "cooldownSec": 0,
+      "nextId": 2,
+      "prizeFits": true,
+      "battle": {
+        "id": 1,
+        "revision": 0,
+        "originHull": 80,
+        "pos": {
+          "x": 389.9895706428372,
+          "z": -1089.9523841007056
+        },
+        "heading": 1.8591549248022181,
+        "elapsed": 2.000000000000001,
+        "enemy": 100,
+        "attackAt": 6,
+        "reloadAt": 0,
+        "deckAt": 0,
+        "braceAt": -20,
+        "ramAt": -20,
+        "boardAt": 0,
+        "patched": false,
+        "outcome": null,
+        "event": null,
+        "eventAt": 0,
+        "amount": 0,
+        "touching": false,
+        "range": 140.82481164348445,
+        "broadside": true,
+        "fireDamage": 18,
+        "ahead": 0.28437897719813726,
+        "battery": "Port",
+        "reason": {
+          "fire": "Out of range",
+          "deck": "Out of range",
+          "brace": "",
+          "patch": "No damage",
+          "cut": "No lines",
+          "board": "Close to 6 m"
+        },
+        "patch": 0,
+        "odds": {
+          "yours": {
+            "hands": 8,
+            "level": 1,
+            "arms": "Cutlasses"
+          },
+          "theirs": {
+            "hands": 10,
+            "level": 2,
+            "arms": "Pistols"
+          },
+          "chance": 33
+        },
+        "gap": 120.63119726013531,
+        "tactic": "pursuit",
+        "collisionRisk": false,
+        "rush": null,
+        "braced": false,
+        "incoming": 3.999999999999999,
+        "captured": false
+      },
+      "parley": [
+        {
+          "action": "trade",
+          "label": "Trade",
+          "terms": "2 casks of wine for safe passage",
+          "reason": "Need 2 casks of wine aboard."
+        },
+        {
+          "action": "menace",
+          "label": "Menace",
+          "terms": "Demand withdrawal without payment",
+          "reason": "Red Kestrel must have 35 hull or less."
+        },
+        {
+          "action": "bribe",
+          "label": "Bribe",
+          "terms": "10.00 silver for safe passage",
+          "reason": ""
+        }
+      ],
+      "lastDefeat": null,
+      "bounty": "45.00 silver",
+      "capturePay": "22.50 silver",
+      "repairs": "0.00 silver"
+    },
+    "saveKey": "aos.tradeLab.v1",
+    "clockSec": 2.000000000000001,
+    "persisted": true,
+    "loadProblem": null,
+    "wallet": {
+      "minor": 30000,
+      "text": "300.00 silver",
+      "currency": "silver"
+    },
+    "hold": {
+      "capacityKg": 120000,
+      "usedKg": 0,
+      "loadFraction": 0,
+      "items": []
+    },
+    "entrepot": {},
+    "storedOilUnits": 0,
+    "docked": null,
+    "dock": null,
+    "dockRefusal": null,
+    "market": [],
+    "fishing": {
+      "openGrounds": ["banco-dei-tonni", "secca-dei-franti"],
+      "ground": null,
+      "bout": false,
+      "cooldownSec": 0,
+      "cast": null
+    },
+    "lastMessage": "Pirates sighted!"
+  },
+  "rescueContract": {
+    "authority": "lab",
+    "regionalDay": null,
+    "captain": {
+      "hull": "hero-merchant",
+      "owned": ["hero-merchant"],
+      "damage": {},
+      "victories": 0,
+      "reputation": 0,
+      "guide": true,
+      "oilUnits": 0,
+      "profitMinor": 0
+    },
+    "contracts": {
+      "active": {
+        "kind": "rescue",
+        "lineAt": null,
+        "aboardAt": null
+      },
+      "completed": {
+        "rescue": 0,
+        "catch": 0,
+        "warrant": 0
+      },
+      "last": null,
+      "nextId": 2,
+      "featured": null,
+      "site": {
+        "name": "La Perla",
+        "pos": {
+          "x": -175,
+          "z": -835
+        }
+      },
+      "target": null,
+      "ready": false,
+      "atDestination": false,
+      "bonus": false,
+      "canAbandon": true,
+      "distanceM": 1192.932940277868,
+      "lineRefusal": "Close to 35 m.",
+      "transferSec": 0,
+      "returnSec": 0
+    },
+    "piracy": {
+      "reputation": 0,
+      "faction": "Merchants",
+      "standing": "Neutral",
+      "targets": []
+    },
+    "patrol": {
+      "raider": {
+        "pos": {
+          "x": 421.5683680521125,
+          "z": -1136.0058952275338
+        },
+        "heading": 3.285082041080611
+      },
+      "hull": 80,
+      "speedPercent": 100,
+      "costMinor": 0,
+      "distanceM": 1131.8608571728241,
+      "inRange": false,
+      "cooldownSec": 0,
+      "nextId": 2,
+      "prizeFits": true,
+      "battle": null,
+      "parley": [
+        {
+          "action": "trade",
+          "label": "Trade",
+          "terms": "2 casks of wine for safe passage",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "menace",
+          "label": "Menace",
+          "terms": "Demand withdrawal without payment",
+          "reason": "Only during a pursuit."
+        },
+        {
+          "action": "bribe",
+          "label": "Bribe",
+          "terms": "10.00 silver for safe passage",
+          "reason": "Only during a pursuit."
+        }
+      ],
+      "lastDefeat": null,
+      "bounty": "45.00 silver",
+      "capturePay": "22.50 silver",
+      "repairs": "0.00 silver"
+    },
+    "saveKey": "aos.tradeLab.v1",
+    "clockSec": 20,
+    "persisted": true,
+    "loadProblem": null,
+    "wallet": {
+      "minor": 30000,
+      "text": "300.00 silver",
+      "currency": "silver"
+    },
+    "hold": {
+      "capacityKg": 120000,
+      "usedKg": 0,
+      "loadFraction": 0,
+      "items": []
+    },
+    "entrepot": {},
+    "storedOilUnits": 0,
+    "docked": null,
+    "dock": null,
+    "dockRefusal": null,
+    "market": [],
+    "fishing": {
+      "openGrounds": ["banco-dei-tonni", "secca-dei-franti"],
+      "ground": null,
+      "bout": false,
+      "cooldownSec": 0,
+      "cast": null
+    },
+    "lastMessage": "A flag in the swell accepted."
+  }
+}

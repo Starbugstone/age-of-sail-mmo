@@ -5,6 +5,7 @@ import type { LabHandle } from './lab';
 import { hasHudModal, type LabState } from './state';
 import { defeatRecap } from './defeatRecap';
 import { isFormControl } from './input';
+import { OFFLINE_ONLY } from './command';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
 const s = props.state;
@@ -186,7 +187,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut));
         >Pirate · {{ battle.enemy }}<progress aria-label="Pirate hull" :value="battle.enemy" :max="patrol.enemyHull"
       /></label>
     </div>
-    <div class="commands">
+    <p v-if="!s.trade?.features.patrol" class="line">{{ OFFLINE_ONLY }}</p>
+    <div v-else class="commands">
       <div v-if="!battle.outcome && !battle.boardAt" class="line threat" :class="{ danger, latched }">
         <b v-if="battle.rush"
           >{{ latched ? 'Lines fast' : 'Boarding rush' }} · {{ battle.rush.remaining.toFixed(1) }} s</b
