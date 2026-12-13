@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import { beaufort, compassPoint, type ShipRowing } from '@aos/contracts';
+import { beaufort, compassPoint, msToKnots, type ShipRowing } from '@aos/contracts';
 import { bearingLabel, noGoSectorPath, pointOfSail, svgBearingRotation, windToBearing } from './navigation';
 
 const props = defineProps<{
   brief?: boolean;
+  detailedWind?: boolean;
   moored?: boolean;
   rowing?: ShipRowing['phase'];
   inIrons?: boolean;
@@ -88,7 +89,17 @@ const sailPoint = computed(() => {
       <div class="heading" data-testid="hud-heading">
         <span :class="{ 'screen-reader': brief }">Heading </span><strong>{{ headingLabel }}</strong>
       </div>
-      <div class="wind" data-testid="hud-wind" role="group" :aria-label="windLabel.replace('Wind ', 'Wind from ')">
+      <div v-if="detailedWind" class="wind" data-testid="hud-wind">
+        Wind from <strong>{{ bearingLabel(windFromRad) }}</strong><br />
+        {{ msToKnots(windSpeedMs).toFixed(1) }} kn · Force {{ beaufort(windSpeedMs) }}
+      </div>
+      <div
+        v-else
+        class="wind"
+        data-testid="hud-wind"
+        role="group"
+        :aria-label="windLabel.replace('Wind ', 'Wind from ')"
+      >
         <span aria-hidden="true">{{ windLabel }}</span>
       </div>
       <div

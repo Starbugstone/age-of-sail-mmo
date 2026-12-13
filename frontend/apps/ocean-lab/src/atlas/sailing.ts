@@ -14,6 +14,7 @@ import {
   type WorldQuery,
   type FrameContext,
   type SailPlan,
+  type ShipRowing,
 } from '@aos/contracts';
 import { createSeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy } from '@aos/ocean';
@@ -32,9 +33,8 @@ import { loadLabShip } from '../modelAssets';
 import { CameraRig } from '../cameraRig';
 import { adjacentSailPlan, HelmKeyboard } from '../input';
 import { bindWaterInput } from '../waterInput';
-import { bestUpwindAngle, TackPlanner } from '../autopilot';
+import { bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from '../autopilot';
 import { startMultiplayer } from '../multiplayer';
-import { headingDeg } from '../multiplayer/intent';
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
 import { createCoastline } from './coastline';
 import { savedCargoKg, cargoCapacityKg } from './markets';
@@ -46,8 +46,10 @@ export interface Reading {
   speed: number;
   sails: SailPlan;
   rowing: boolean;
-  wind: number;
-  from: number;
+  rowingPhase: ShipRowing['phase'];
+  windFromRad: number;
+  windSpeedMs: number;
+  noGoHalfAngleRad: number;
   source: string;
   stale: boolean;
   target: Vec2 | null;
@@ -58,6 +60,7 @@ export interface Reading {
   anchored: boolean;
 }
 interface Callbacks {
+  graphics(renderer: string): QualityPreset;
   report(value: Reading): void;
   chart(): void;
   covered(): boolean;
@@ -67,6 +70,7 @@ interface Callbacks {
 const saveKey = 'maestrale.mediterranean.solo.v1';
 const hullId = 'hero-merchant';
 const hull = HULLS[hullId]!;
+const noGoHalfAngleRad = polarNoGoHalfAngle(hull.polar);
 function navigable(world: WorldQuery, pos: Vec2, headingRad: number) {
   return (
     Number.isFinite(pos.x) &&
@@ -94,7 +98,7 @@ function startPosition(online: boolean, world: WorldQuery) {
   return spawn;
 }
 
-export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: QualityPreset, ui: Callbacks) {
+export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callbacks) {
   const world = await loadCoast();
   const start = startPosition(online, world);
   let epoch: number | undefined;
@@ -113,6 +117,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: 
   });
   const engine = new Engine(canvas, true, { stencil: true, powerPreference: 'high-performance' }, false);
   if (engine.webGLVersion < 2) throw new Error('Sailing requires WebGL 2.');
+  const quality = ui.graphics(engine.getGlInfo().renderer || '');
   const scene = new Scene(engine);
   const origin = { ...start.pos };
   const localWorld: WorldQuery = {
@@ -442,8 +447,10 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, quality: 
         sails: helm.sails,
         rowing: sweepsOrdered(m.rowing),
         anchored: !!m.anchor,
-        wind: msToKnots(wind.speedMs),
-        from: headingDeg(wind.fromRad),
+        rowingPhase: m.rowing?.phase ?? 'stowed',
+        windFromRad: wind.fromRad,
+        windSpeedMs: wind.speedMs,
+        noGoHalfAngleRad,
         source,
         stale,
         target,

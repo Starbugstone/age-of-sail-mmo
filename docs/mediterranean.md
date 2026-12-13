@@ -4,6 +4,12 @@ The sailing game opens on the Mediterranean. Use **M** to see your ship, **Fit**
 
 Within 475 m of a quay and below 1 kn, **Visit** opens that town. **Explore in 3D** also lets you inspect other towns from the directory. **Go ashore** switches the waterfront to eye level. Use WASD, arrows or the on-screen controls and drag to turn. **Market** displays local prices and cargo. Only ships close to the quay can [trade](economy.md). Visits grant no permanent berth or territorial claim. **Villages** highlights the 637 smallest markets. **Landmarks** filters the directory. **Shore sites** adds diamonds at close scales.
 
+## Sailing instruments and settings
+
+The compass stays north-up as the camera turns. The pale needle shows heading and the gold diamond marks the active waypoint. The blue arrow points downwind. Read **Wind from** for the source bearing, speed in knots and Beaufort force. The striped sector marks headings too close to the wind for the sails to drive the ship.
+
+Open **Settings** beside the compass to choose graphics quality or mute sound. **Automatic** uses the renderer reported by the active WebGL context before loading the ship. It recommends High on recognised capable hardware, Medium on unrecognised or masked adapters and Low on software renderers and known low-end hardware. This is a startup estimate. The [measured reference runs](ocean-lab.md#coastal-lighting-and-distance-checks-on-12-december-2026) cover Intel UHD and RTX 2060. Graphics choices stay in browser storage when available. `?quality=low|medium|high|auto` overrides that choice for the current launch. Graphics settings have no effect on navigation or the server.
+
 ## Voyages and rendering
 
 The static game uses simulated weather. In solo play the chart pauses the voyage. **Start solo here** or `?port=gn-3164603` begins a new local voyage. A validated position and heading are saved every ten seconds and on leaving the page. A reload starts with sails furled. Existing island saves are left untouched.

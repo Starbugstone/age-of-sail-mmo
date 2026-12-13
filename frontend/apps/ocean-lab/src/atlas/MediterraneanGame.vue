@@ -3,6 +3,8 @@ import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watchEffect } fr
 import type { QualityPreset, Vec2 } from '@aos/contracts';
 import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
+import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
+import SailingInstruments from './SailingInstruments.vue';
 import { coordinates, draw, type Town } from './chart';
 import { distance } from './geography';
 import { headingDeg } from '../multiplayer/intent';
@@ -11,8 +13,10 @@ import WorldAtlas from './WorldAtlas.vue';
 
 const params = new URLSearchParams(location.search);
 const online = import.meta.env.MODE === 'online' || (import.meta.env.MODE !== 'demo' && params.get('mp') === '1');
-const preset = params.get('quality');
-const quality = ref<QualityPreset>(preset === 'low' || preset === 'high' ? preset : 'medium');
+const quality = ref(initialGraphics(params.get('quality')));
+const renderer = ref('');
+const recommendation = computed(() => recommendGraphics(renderer.value));
+const settings = ref(false);
 const ship = shallowRef<Reading>(),
   visit = shallowRef<Town>();
 const error = ref(''),
@@ -26,6 +30,19 @@ const caption = computed(() => town.value && landmarks[town.value.id]?.name);
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 let game: Awaited<ReturnType<typeof sail>> | undefined;
 const range = (metres: number) => (metres < 1000 ? Math.round(metres) + ' m' : (metres / 1852).toFixed(1) + ' nm');
+function graphics(adapter: string): QualityPreset {
+  renderer.value = adapter;
+  return quality.value === 'auto' ? recommendation.value : quality.value;
+}
+function changeQuality(choice: GraphicsChoice) {
+  quality.value = choice;
+  game?.setQuality(choice === 'auto' ? recommendation.value : choice);
+  saveGraphics(choice);
+}
+function changeMuted(value: boolean) {
+  muted.value = value;
+  game?.mute(value);
+}
 function toggleChart(place?: Town) {
   if (!ship.value?.ready) return;
   visit.value = place;
@@ -62,10 +79,11 @@ function steer(e: PointerEvent, dir: number) {
 onMounted(async () => {
   window.addEventListener('keydown', key);
   try {
-    game = await sail(canvas, online, quality.value, {
+    game = await sail(canvas, online, {
+      graphics,
       report: (r) => (ship.value = r),
       chart: () => toggleChart(),
-      covered: () => chart.value,
+      covered: () => chart.value || settings.value,
       fail: (text) => (error.value = text),
     });
     canvas.focus();
@@ -110,32 +128,18 @@ onBeforeUnmount(() => {
         ></canvas>
         <button aria-label="Open chart" @click="toggleChart()">Chart · M</button>
       </div>
-      <section class="conditions plaque">
-        <span>Wind {{ ship.wind.toFixed(1) }} kn from {{ Math.round(ship.from) % 360 }}°</span>
-        <small v-if="online && (ship.source === 'met-norway' || ship.source === 'open-meteo')"
-          >{{ ship.source === 'met-norway' ? 'MET Norway' : 'Open-Meteo.com' }} ·
-          {{ ship.stale ? 'stale blend' : 'interpolated' }} ·
-          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></small
-        >
-        <small v-else>{{
-          online ? (ship.source === 'fallback' ? 'Fallback weather' : 'Regional weather') : 'Solo · simulated wind'
-        }}</small>
-        <div class="options">
-          <select v-model="quality" aria-label="Graphics quality" @change="game?.setQuality(quality)">
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-          <button
-            @click="
-              muted = !muted;
-              game?.mute(muted);
-            "
-          >
-            {{ muted ? 'Unmute' : 'Mute' }}
-          </button>
-        </div>
-      </section>
+      <SailingInstruments
+        class="conditions plaque"
+        :ship="ship"
+        :online="online"
+        :quality="quality"
+        :muted="muted"
+        :renderer="renderer"
+        :recommendation="recommendation"
+        @settings="settings = $event"
+        @update:quality="changeQuality"
+        @update:muted="changeMuted"
+      />
       <section class="helm plaque" aria-label="Helm">
         <div v-if="ship.target || ship.message" class="course">
           <template v-if="ship.target">Pilot · {{ range(distance(ship.pos, ship.target)) }}</template>
@@ -219,8 +223,7 @@ strong {
     serif;
   color: #ffdf9e;
 }
-small,
-a {
+small {
   color: #efdbb7;
 }
 .location,
@@ -259,8 +262,7 @@ a {
 }
 .readings,
 .orders,
-.course,
-.options {
+.course {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -269,8 +271,7 @@ a {
 .readings {
   padding: 0.25em 0.6em;
 }
-button,
-select {
+button {
   font: inherit;
   color: #ffe4ae;
   border-radius: 4px;
@@ -296,14 +297,23 @@ button[aria-pressed='true'] {
   background: #193644;
   color: #fff1d2;
 }
-@media (max-width: 870px) {
-  .sailing {
-    font-size: 12px;
-  }
+@media (max-width: 1100px) {
   .conditions {
     bottom: auto;
     top: 11.5em;
     left: 1em;
+  }
+}
+@media (max-width: 870px) {
+  .sailing {
+    font-size: 12px;
+  }
+  .location {
+    max-width: min(16em, var(--safe-width) - 14em);
+    overflow-wrap: anywhere;
+  }
+  .location button {
+    white-space: normal;
   }
   .map canvas {
     width: 8em;
@@ -320,27 +330,32 @@ button[aria-pressed='true'] {
     padding: 0.4em 0.5em;
   }
 }
-@media (max-height: 520px) {
+@media (min-width: 480px) and (max-height: 520px) {
   .sailing {
     font-size: 11px;
   }
   .conditions,
   .online .conditions {
-    left: 50%;
+    left: calc(50% + 1.65em);
     top: 1em;
+    bottom: auto;
     transform: translateX(-50%);
   }
   .online .conditions {
     top: 3em;
   }
-  .options {
-    display: none;
+  .location {
+    max-width: calc(50% - 11.5em);
   }
   .helm {
     bottom: 0.45em;
   }
   .orders button {
     min-height: 35px;
+  }
+  .conditions {
+    padding: 0.4em;
+    gap: 0;
   }
 }
 </style>
