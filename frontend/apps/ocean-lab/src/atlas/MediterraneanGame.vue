@@ -180,6 +180,11 @@ function key(e: KeyboardEvent) {
     hide.value = !hide.value;
   }
 }
+/** Hide the note at once; a slow software-rendered frame loop may not report for a while. */
+function dismissAway() {
+  game?.dismissAway();
+  if (ship.value) ship.value = { ...ship.value, awayNote: null };
+}
 function steer(e: PointerEvent, dir: number) {
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   game?.steer(dir);
@@ -320,7 +325,7 @@ onBeforeUnmount(() => {
         <Teleport to="#mobile-course" :disabled="!compact">
           <div v-if="ship.awayNote" class="away" role="status" data-testid="away-note">
             <span>{{ ship.awayNote }}</span>
-            <button @click="game?.dismissAway()">Dismiss</button>
+            <button @click="dismissAway">Dismiss</button>
           </div>
           <div v-if="ship.target || ship.message" class="course">
             <template v-if="ship.target"
