@@ -114,9 +114,12 @@ deploy-test: build ## Build the committed HEAD with the o2switch controller and 
 	$(DC) up -d --wait db
 	$(DC) exec -T db sh -c 'mariadb -uroot -p"$$MARIADB_ROOT_PASSWORD" -e "DROP DATABASE IF EXISTS aos_deploy_test; CREATE DATABASE aos_deploy_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; GRANT ALL ON aos_deploy_test.* TO '"'"'$$MARIADB_USER'"'"'@'"'"'%'"'"';"'
 	docker build -q --build-arg PHP_IMAGE=$${COMPOSE_PROJECT_NAME:-aos}-php -t $${COMPOSE_PROJECT_NAME:-aos}-hosting-test .docker/hosting-test
+	@# The container clones only the committed HEAD into its own /tmp, as the host's checkout would.
+	git bundle create -q backend/var/deploy-test.bundle HEAD
 	set -a; . ./.docker/.env; set +a; docker run --rm --network $${COMPOSE_PROJECT_NAME:-aos}_default -u "$$(id -u):$$(id -g)" -e HOME=/tmp \
 		-e HOSTING_TEST_DATABASE_URL="mysql://$$DB_USER:$$DB_PASSWORD@db:3306/aos_deploy_test?serverVersion=10.6.0-MariaDB&charset=utf8mb4" \
-		-v "$(CURDIR):/app:ro" -w /app $${COMPOSE_PROJECT_NAME:-aos}-hosting-test php tests/o2switch/site-build.php /app
+		-v "$(CURDIR):/app:ro" -w /app $${COMPOSE_PROJECT_NAME:-aos}-hosting-test \
+		sh -c 'git -c init.defaultBranch=main -c advice.detachedHead=false clone -q /app/backend/var/deploy-test.bundle /tmp/source && php tests/o2switch/site-build.php /tmp/source'
 
 lint: init ## Run ESLint on the frontend (architecture rules included)
 	$(NODE_RUN) npm run lint

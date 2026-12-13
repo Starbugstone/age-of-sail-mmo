@@ -14,7 +14,7 @@ The demo uses Babylon.js and WebGL 2 for GPU rendering. Try [Low quality](https:
 
 ## Status
 
-The [ocean lab](docs/ocean-lab.md) is playable. The [single-player demo](docs/gameplay-demo.md) tests how the game looks and feels at sea and ashore. Graphics, weather, coastal terrain and solo PvE are still under review. Dock at either port to walk the waterfront and **Customise** your captain. Press **I** aboard to inspect the hold. Walk to the **Entrepôt** in either town to transfer cargo to and from the same private store. [Backend milestones](docs/roadmap.md) cover the shared economy, balancing, multiplayer and the wider world.
+The [ocean lab](docs/ocean-lab.md) is playable. The [single-player demo](docs/gameplay-demo.md) tests how the game looks and feels at sea and ashore. Graphics, weather, coastal terrain and solo PvE are still under review. Dock at either port to walk the waterfront and **Customise** your captain. Press **I** aboard to inspect the hold. Walk to the **Entrepôt** in either town to transfer cargo to and from the same private store. The [backend](backend/README.md) has email accounts and an admin panel with a live world view, and [deploys itself](docs/deployment.md) to the hosting account once CI passes; the game does not use it yet. [Backend milestones](docs/roadmap.md) cover the shared economy, balancing, multiplayer and the wider world.
 
 ## Vision
 
@@ -31,11 +31,11 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 | Layer | Technology |
 | --- | --- |
 | Browser | TypeScript, Vue 3, Vite, Babylon.js and WebGL 2 in the demo |
-| Server | Symfony/PHP, Doctrine DBAL/ORM, REST over HTTPS |
+| Server | Symfony 8 on PHP 8.5, Doctrine DBAL/ORM, REST over HTTPS |
 | Persistence | MariaDB/InnoDB |
 | Assets | Blender/glTF, original or licensed art |
 | Development | Docker Compose locally; GitHub Actions, PHPUnit, Vitest, Playwright |
-| Hosting | Static frontend + Symfony API on O2switch, bounded cron jobs |
+| Hosting | Static frontend + Symfony API on O2switch, pull deployment after CI, bounded cron jobs |
 | Future | Optional push transport on Oracle VPS if justified by benchmarks |
 
 ## Documentation
@@ -47,6 +47,8 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [Wind physics, sailing polars and tacking](docs/wind-physics.md) (equations, diagrams, current implementation and validation)
 - [Economy and trading](docs/economy.md)
 - [Architecture, deployment and performance](docs/architecture.md)
+- [Deployment runbook (O2switch)](docs/deployment.md)
+- [Backend: accounts, admin panel and presence](backend/README.md)
 - [Live players and proximity chat](docs/presence.md)
 - [API and data model](docs/api.md)
 - [PvE and cooperative play](docs/pve.md)

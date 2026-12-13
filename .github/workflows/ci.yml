@@ -1,5 +1,6 @@
-# Continuous integration: quality gates only. No deployment and no secrets here
-# (deployment is pulled by the hosting account, see docs/decisions.md).
+# Continuous integration: quality gates only. No deployment and no secrets here.
+# The o2switch controller deploys a commit on main once this workflow's push run for that
+# commit succeeds, so every job here gates deployment. See docs/deployment.md.
 name: CI
 
 on:
@@ -77,5 +78,89 @@ jobs:
             frontend/lab-captures/ci/
           retention-days: 7
 
-  # Backend gates, added together with backend/ (Symfony): PHPUnit, PHPStan, PHP-CS-Fixer and
-  # Deptrac (layer rules: domain logic independent of HTTP transport). Not a job until then.
+  backend:
+    name: Backend style, static analysis, migrations and PHPUnit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      db:
+        image: mariadb:10.6
+        env:
+          # Throwaway database reachable only from this job: root, no password.
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_DATABASE: aos_test
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      # The test environment appends _test to the database name.
+      DATABASE_URL: mysql://root@127.0.0.1:3306/aos?serverVersion=10.6.0-MariaDB&charset=utf8mb4
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_mysql, intl
+          tools: composer:v2
+          coverage: none
+      - run: composer validate --strict
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: vendor/bin/php-cs-fixer fix --dry-run --diff
+      - run: bin/console cache:warmup && vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+      - run: bin/console lint:container && bin/console lint:yaml config && bin/console lint:twig templates
+      - name: Migrations apply, roll back and apply again
+        env:
+          APP_ENV: test
+        run: |
+          bin/console doctrine:migrations:migrate --no-interaction
+          bin/console doctrine:migrations:migrate first --no-interaction
+          bin/console doctrine:migrations:migrate --no-interaction
+          bin/console doctrine:schema:validate
+      - run: vendor/bin/phpunit
+        env:
+          APP_ENV: test
+
+  hosting:
+    name: o2switch controller tests and a real release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    services:
+      db:
+        image: mariadb:10.6
+        env:
+          # Throwaway database reachable only from this job: root, no password.
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_DATABASE: aos_deploy
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_mysql, intl
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Controller tests (unchanged from test-auto-deploy)
+        run: |
+          bash tests/o2switch/install-test.sh
+          python3 tests/o2switch/setup-terminal-test.py
+          php tests/o2switch/deploy-test.php
+          php tests/o2switch/health-test.php
+          php tests/o2switch/setup-test.php
+      - name: Build this commit like the host and check the release
+        env:
+          HOSTING_TEST_DATABASE_URL: mysql://root@127.0.0.1:3306/aos_deploy?serverVersion=10.6.0-MariaDB&charset=utf8mb4
+        run: php tests/o2switch/site-build.php

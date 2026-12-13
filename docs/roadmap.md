@@ -51,9 +51,10 @@ Leave economy balancing and a third market to M1. Build the wider world and mult
 
 ## M0 — foundations
 
-- Reuse the frontend packages, local Docker services and CI. Scaffold the game shell and Symfony/PHP + MariaDB API after the gameplay review. Add PHPUnit, integration tests and backend quality checks.
-- Start with guest sessions, one controlling session per character, durable ship and character state, a UTC server clock and three seeded ports with commodities. Keep production secrets outside git. Lab saves never seed a real wallet or inventory.
-- Confirm hosting quotas and permitted traffic. Stage deployment, migrations, rollback and a backup/restore exercise before relying on persistence. Keep the shared-hosting baseline.
+- Reuse the frontend packages, local Docker services and CI. Scaffold the game shell after the gameplay review.
+- **Done (2026-12-13):** Symfony/PHP + MariaDB API with PHPUnit, PHPStan and coding-style gates in CI; email accounts with confirmation and reset; an admin panel with players, audit log, statistics and a live world view fed by an [interim presence report](api.md#interim-presence-reports); the [O2switch pull deployment](deployment.md). The host itself is not set up yet.
+- Next: one controlling session per character, durable ship and character state, a UTC server clock and three seeded ports with commodities. Keep production secrets outside git. Lab saves never seed a real wallet or inventory.
+- Connect the ocean lab or game shell to sign-in and presence. Confirm hosting quotas and permitted traffic. Run the first deployment, a rollback and a backup/restore exercise before relying on persistence. Keep the shared-hosting baseline.
 
 ## M1 — economy prototype
 

@@ -1,12 +1,12 @@
 # Local Docker environment
 
-Use the standalone ocean lab for the [current gameplay demo](../docs/gameplay-demo.md). Docker Compose is for local development and tests. The online game will use a compiled frontend and Symfony API on O2switch shared hosting. See the [deployment plan](../docs/architecture.md).
+Use the standalone ocean lab for the [current gameplay demo](../docs/gameplay-demo.md). Docker Compose is for local development and tests. Production runs the compiled frontend and the Symfony backend on O2switch shared hosting: see the [deployment runbook](../docs/deployment.md).
 
 ## Quick start
 
 ```sh
 make init     # creates .docker/.env with your UID/GID and random local passwords
-make install  # installs frontend dependencies and skips Composer while backend/ is absent
+make install  # installs Composer and frontend dependencies
 make lab      # ocean laboratory only, no backend (foreground; make lab-up for background)
 make e2e      # Playwright smoke test (starts the lab if needed); make journeys|captures|soak for the rest
 make check    # lint, format check, typecheck and unit tests (see docs/quality.md)
@@ -15,18 +15,28 @@ make help     # every target
 
 Without make: `docker compose -f .docker/compose.yaml --env-file .docker/.env <command>`.
 
-The [roadmap](../docs/roadmap.md) schedules the Symfony application and game shell for M0 after the single-player demo. Reserve `make build` (PHP image) and `make up` (database, API and game shell) for that stack. Their service definitions already exist.
+### Backend (accounts and admin panel)
+
+```sh
+make build up migrate                               # MariaDB, Apache/PHP, Mailpit; then both schemas
+make admin EMAIL=you@example.com NAME="Harbour Master"   # confirmed administrator, asks for a password
+make simulate                                       # dev only: test captains sail for the world view
+make backend-check                                  # the CI backend gate
+make deploy-test                                    # build HEAD with the O2switch controller and check it
+```
+
+Sign in at http://127.0.0.1:8600/login. Emails land in Mailpit at http://127.0.0.1:8602. The [backend README](../backend/README.md) covers the code. `make up` starts the game shell too once `frontend/apps/game` exists.
 
 ## Services
 
 | Service | Started by | Image | Host URL | Purpose |
 | --- | --- | --- | --- | --- |
 | `db` | `make up` | `mariadb:10.6` | `127.0.0.1:3307` | Dev schema `aos` and PHPUnit schema `aos_test` (created by `mariadb/initdb.d`). Data in the `db_data` volume. |
-| `php` | `make up` | built from `php/Dockerfile` (`php:8.5-apache`) | http://127.0.0.1:8600 | Symfony API. Apache serves `backend/public` and honours `.htaccess`. Healthcheck: `GET /api/v1/health`. |
+| `php` | `make up` | built from `php/Dockerfile` (`php:8.5-apache`) | http://127.0.0.1:8600 | Symfony API, account pages and admin panel. Apache serves `backend/public` and honours `.htaccess`. Healthcheck: `GET /api/health`. |
 | `game` | `make up` | `node:24-bookworm-slim` | http://127.0.0.1:5173 | Vite dev server for `frontend/apps/game`. Proxies `/api` to `php` (env `API_PROXY_TARGET`) so cookies stay same-origin. |
 | `ocean-lab` | `make lab` / `make lab-up` (profile `lab`) | `node:24-bookworm-slim` | http://127.0.0.1:5174 | Vite dev server for `frontend/apps/ocean-lab`. No `depends_on`: it must run with the backend stopped. Healthcheck: Vite answers HTTP; `make lab-wait` also waits for the 3D scene. `make lab-preview` serves the production build on the same port. |
 | `adminer` | `make tools` (profile `tools`) | `adminer:6` | http://127.0.0.1:8601 | Database browser. |
-| `mailpit` | `make tools` (profile `tools`) | `axllent/mailpit:v1.34` | http://127.0.0.1:8602 | Catches mail sent to `smtp://mailpit:1025`. Only needed if accounts use email. |
+| `mailpit` | `make up` | `axllent/mailpit:v1.34` | http://127.0.0.1:8602 | Catches the confirmation and reset emails sent to `smtp://mailpit:1025`. |
 | `e2e` | `make e2e` (profile `e2e`) | `mcr.microsoft.com/playwright:v1.65.2-noble` | none | One-shot Playwright run against this project's `ocean-lab`. Suites via `E2E_SUITES` (`smoke` default). |
 
 All ports bind to `127.0.0.1` and can be changed in `.docker/.env`.
@@ -43,7 +53,7 @@ COMPOSE_PROJECT_NAME=aos-sea make journeys                          # its e2e ru
 COMPOSE_PROJECT_NAME=aos-sea make down
 ```
 
-`COMPOSE_PROJECT_NAME` from the shell overrides `name: aos` in the compose file, and `LAB_PORT` from the shell overrides `.docker/.env`. Each project has its own network, so `http://ocean-lab:5174` inside the e2e runner is that project's lab. A fresh worktree needs `make init` and `npm ci` once; the [verification skill](../.claude/skills/ocean-lab-verify/SKILL.md) scripts do that and pick a free port automatically. If a worktree also runs the backend, override `GAME_PORT`, `API_PORT` and `DB_PORT` as well.
+`COMPOSE_PROJECT_NAME` from the shell overrides `name: aos` in the compose file, and `LAB_PORT` from the shell overrides `.docker/.env`. Each project has its own network, so `http://ocean-lab:5174` inside the e2e runner is that project's lab. A fresh worktree needs `make init` and `npm ci` once; the [verification skill](../.claude/skills/ocean-lab-verify/SKILL.md) scripts do that and pick a free port automatically. If a worktree also runs the backend, set `COMPOSE_PROJECT_NAME` in its `.docker/.env` and override `API_PORT`, `DB_PORT`, `MAILPIT_PORT`, `ADMINER_PORT` and `GAME_PORT` as well.
 
 Docker Desktop forwards the `127.0.0.1` ports to Windows, so `http://localhost:<port>/` works in the Windows browsers of this machine. Another PC on the LAN cannot reach them: that would need a non-loopback bind in the compose file and a Windows Firewall rule, a decision for the maintainer.
 
