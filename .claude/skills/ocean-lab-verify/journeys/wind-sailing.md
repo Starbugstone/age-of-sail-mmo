@@ -42,7 +42,7 @@ helm assist steers).
 | `windCues.test.ts` `gale cue` (two cases) | cosmetic mode reads the mean even when the gust or lull crosses both thresholds; gameplay reads the gusted speed with on above 12.5 m/s, off below 11.5 m/s; switching mode re-tests the entry threshold |
 | `windCues.test.ts` `holds the luffing cue through small reversals in sail fill` | luffing on below 0.16 fill, off at 0.28 |
 | `windCues.test.ts` `current tack` (two cases) | the tack holds through the irons sector (1° hysteresis) and within 3° of dead downwind; no tack before the first reading |
-| `gusts.test.ts` (four cases) | UTC-keyed schedule replays at random access, unit block mean, bounded ramps, 35–70 s plateaus, zero drive in the no-go sector |
+| `gusts.test.ts` (three schedule cases plus three per hull) | UTC-keyed schedule replays at random access, unit block mean, bounded ramps, 35–70 s plateaus, zero drive in the no-go sector and recovery at both loads |
 | `model.test.ts` `makes a tack on existing way, loses speed in irons…` | the irons floor and recovery in the portable model |
 
 **Gale cue and tack, live (2026-12-08 @ b90f010, merge of main 5558233).** Calibration: the same

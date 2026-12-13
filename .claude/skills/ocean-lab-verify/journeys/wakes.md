@@ -2,8 +2,8 @@
 
 **Run:** `$S/run.sh journeys -g wakes` (about 30 s; stepped).
 **Relies on:** `WakeField` (`packages/ocean/src/wake.ts`): each wake source records a stern
-sample at most every 0.074 s of lab time while faster than 0.12 m/s; surface foam lives 5.6 s and bubbles 13.5 s.
-The shared ring holds 183 samples. `inspect().wake` counts the player's live samples.
+sample at most every 0.074 s of lab time at speeds of at least 0.12 m/s; surface foam lives 5.6 s and bubbles 13.5 s.
+Each source has its own 183-sample ring. `inspect().wake` reports the player's live surface foam samples.
 `setPose` and `resetShip` clear wakes (teleport).
 **Calibration:** (2026-12-07) with the wake lifetime raised from 24 to 240 s, step 3 failed (oldest sample 52 s). Passes on the real code.
 

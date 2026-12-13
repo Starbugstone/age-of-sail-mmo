@@ -151,8 +151,8 @@ Merged since this recipe's "Pending merge: renderer (W4+)" stubs; each stub now 
 Frame-time cost comes only from the [real-hardware recipe](profile-real-hardware.md) (docs/wildlife.md
 §9.2 keeps the full-scene budget open).
 
-Points of interest beyond the wildlife sites (chart places, landmarks) have no code yet: chart
-labels follow the [hud](hud.md) overlap rule; waypoints on them use [waypoints](waypoints.md).
+For chart places check [label overlap](hud.md) and [waypoint picking](waypoints.md).
+The [Mediterranean smoke](boot.md) checks the Venice landmark asset.
 
 ## Tuna boil
 

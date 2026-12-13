@@ -1,7 +1,7 @@
 # Journey: wind on the water, the wind-lines assist and reduced motion
 
-**Run:** `$S/run.sh journeys journeys-wind -g 'wind lines'` (about 1 min), `$S/webgl-probe.sh
-windAssist` (about 1–2 min; writes `frontend/lab-captures/wind/hud/{animated,off,static,static-off}.png`
+**Run:** `$S/run.sh journeys journeys-wind -g 'wind lines'` (about 1 min), `PROBE_TIMEOUT=1200 $S/webgl-probe.sh
+windAssist` (allow extra time on software WebGL, writes `frontend/lab-captures/wind/hud/{animated,off,static,static-off}.png`
 and `draws.json`), `$S/unit.sh windVisuals windAssist`, then the per-preset check and frames below.
 **Source:** `packages/ocean/src/windVisuals.ts` (`windBudget`, `spumeStrength`, `SurfaceWind`),
 `windAssist.ts` (wind trails: 20/30/42 candidate slots on Low/Medium/High,
@@ -32,13 +32,19 @@ Beaufort 6 (10.8 m/s). Bow spray is shared by at most five full-density bows.
 | 5 | Unit `windVisuals.test.ts` | ink advects downwind for eight directions; cross-swell wind uses the true wind; a gust raises contrast without moving patches; reduced motion freezes patch and assist translation (`hatchOffset`, still the field name) and lowers contrast (× 0.62); spume gated at Beaufort 6; pools capped as in the table, windrows only on High |
 | 6 | Unit `windAssist.test.ts` | A yaw orbit and a ship-relative camera translation leave existing trail centres and widths unchanged at the same simulation time. A half orbit frees slots for newborn ribbons. During 105 stepped frames at a cruising ship speed and a preset change, replacements enter at zero phase and on-screen trails finish fading before they leave. Tactical spawns have larger physical dimensions. Stepping advances animated centres at the gusted wind speed and keeps still ribbons fixed. |
 
-**By eye** (say so in a report): `VIEWPORT=1280x720 SHOT=wind-<q> $S/lab-eval.sh
-'paused=1&quality=<q>&t=100&zoom=.28&hour=15&sea=rough&windFrom=90&windKn=22' 'c.showHud(false);
+For the stills and clips below, enable trails explicitly. In each fresh browser add
+`localStorage.setItem("aos.windLinesDismissed","0");` to the setup body and use `RELOAD=1`.
+The first load sets the preference and the reloaded page draws the trails. Verify with
+`RELOAD=1 $S/lab-eval.sh 'paused=1&quality=low&reducedMotion=0' 'localStorage.setItem("aos.windLinesDismissed","0"); return s.windAssist'`.
+Expect `off` then `animated`.
+
+**By eye** (say so in a report): `VIEWPORT=1280x720 RELOAD=1 SHOT=wind-<q> $S/lab-eval.sh
+'paused=1&quality=<q>&t=100&zoom=.28&hour=15&sea=rough&windFrom=90&windKn=22' 'localStorage.setItem("aos.windLinesDismissed","0"); c.showHud(false);
 await c.nextFrames(3); return null'` for `low`, `medium`, `high`, then open
 `frontend/lab-captures/eval/wind-*.png`: streaks and patches run with the wind (from the east →
 strokes flow west), windrows only on High, the trails read as painted air above the sea, not
-arrows on the HUD. Motion (patch drift, trail heads and curls) needs a clip: `$S/media.sh wind-drift 60
-'paused=1&quality=medium&zoom=.28&hour=15&sea=rough&windFrom=90&windKn=22'`.
+arrows on the HUD. Motion (patch drift, trail heads and curls) needs a clip: `RELOAD=1 $S/media.sh wind-drift 60
+'paused=1&quality=medium&zoom=.28&hour=15&sea=rough&windFrom=90&windKn=22' 'localStorage.setItem("aos.windLinesDismissed","0");'`.
 
 **Calibration (2026-12-08 @ 782bd5c, the old hatch assist):** step 1 measured as listed. `windAssist.js` passed on an
 idle machine (recorded in SKILL.md, 2026-12-08); at load average 30–50 its Medium screenshot
@@ -51,16 +57,16 @@ at zooms 0.75, 0.43 and 0, plus storm, downwind and reduced-motion views. It cou
 the trail draw in each frame. Observe the finer marks at longer range and the small share of the
 frame they cover. At the farthest zoom in a storm the fog can hide the marks entirely.
 
-For matched golden-hour breeze stills use `VIEWPORT=1920x1080 SHOT=<name> $S/lab-eval.sh
+For matched golden-hour breeze stills use `VIEWPORT=1920x1080 RELOAD=1 SHOT=<name> $S/lab-eval.sh
 'paused=1&quality=medium&t=100&zoom=<0.1|0.4|0.75>&hour=18.5&sea=breeze&windFrom=115&windKn=13&heading=250&hud=0&reducedMotion=0'
-'c.setGustOverride(1); await c.nextFrames(2); return c.camera();'`. For the orbit pair reuse
+'localStorage.setItem("aos.windLinesDismissed","0"); c.setGustOverride(1); await c.nextFrames(2); return c.camera();'`. For the orbit pair reuse
 zoom 0.4 and append `c.setOrbit(18); c.step(0); await c.nextFrames(2);` before the return. The
 clock stays fixed, so the change in framing shows parallax. In close chase, compare the strokes
 against the mainmast and watch for streaks passing through the same screen area as the rigging.
 
-Also take a `zoom=1` frame. For cruising passes use `$S/media.sh wind-cruise 120` with the close
+Also take a `zoom=1` frame. For cruising passes use `RELOAD=1 $S/media.sh wind-cruise 120` with the close
 and medium queries above, adding
-`sails=full` and setup `c.setGustOverride(1); c.setPose({x:0,z:-1470,headingDeg:250,speedKn:10});
+`sails=full` and setup `localStorage.setItem("aos.windLinesDismissed","0"); c.setGustOverride(1); c.setPose({x:0,z:-1470,headingDeg:250,speedKn:10});
 await c.nextFrames(12);`. Count changed pixels around the instanced wind draw at RGB deltas of 8
 and 24, and check that late frames still carry distinct strokes. For a half orbit, ease the camera
 from 0° to 180° over 30 fixed steps, then hold it for 30 more. Recheck coverage within one second

@@ -1,15 +1,18 @@
 # Journey: concept-art comparison
 
-**Run:** `$S/captures.sh` (about 1–2 min; `-g 'night|sheets'` for a subset; always include
-`sheets` to rebuild the comparison pages).
+**Run** `$S/captures.sh -g 'capture [a-z-]+:|comparison sheets'` to refresh all nine scenes
+and their sheets. For a single scene use `$S/captures.sh -g 'capture night:'` and inspect the
+raw image. Sheets need all nine metadata files and can silently reuse old ones. Verify the SHA
+and capture time before comparing. If you run Playwright directly, set `LAB_GIT_SHA` to
+the checkout revision. Without it the metadata reads `unknown`.
 **Output (git-ignored), under `frontend/lab-captures/`:** `<id>.png` (1600×900), `<id>.json`
 (URL, pose, preset, commit), `sheets/<id>.png` (lab left, concept right, labelled, with what to
 compare), `sheets/overview.png` (all pairs), `sheets/*.html` (open in a browser).
 **Calibration (2026-12-07):** with chart place `wild-shore` removed, the wild-shore capture failed
 ("chart place not found") and the sheet test failed listing the missing capture.
 
-Scenarios (`frontend/e2e/support/scenarios.ts`; spawn (0, −1470) in Cala Velastra; all `paused=1&t=100&quality=high`, so reruns are
-pixel-reproducible unless a package adds unseeded randomness):
+Scenarios (`frontend/e2e/support/scenarios.ts`; spawn (0, −1470) in Cala Velastra; all `paused=1&t=100&quality=high`, with a fixed starting clock. Underway
+scenes advance before capture and paused rain can still vary between frames):
 
 | id | Concept | Framing |
 | --- | --- | --- |
@@ -23,13 +26,11 @@ pixel-reproducible unless a package adds unseeded randomness):
 | storm | storm-at-sea | zoom 0.05, 15 h, storm, 40 kn, reefed, no HUD |
 | chart | navigation-market-ui | chart open with a waypoint route |
 
-Gaps seen on the sheets (2026-12-07 @ 50c2258, by eye; refresh when you retune): the horizon now
-sits in the upper fifth at every zoom, as in the concepts. Still short of the concepts: bow spray
-and wake foam are thin at close zoom; the wild shore has turquoise shallows and foam but no rock
-strata, wet rock or beach strip, and sparse vegetation; the night scene has the moon path but no
-lit stern windows or lanterns; the storm sea is brighter than the concept with no visible rain
-streaks at that framing; the chart is a plain parchment island. The sunset hour (contract: 19 h)
-was not measured.
+The island fixture at `fa9da70` showed lit stern windows and a moon path at night.
+Both shore views showed turquoise water grading into deep blue without an obvious gap.
+The close approach frames a small settlement and jetty. The harbour concept has a denser
+waterfront and stronger breaking surf. The chart sheet shows the island fixture.
+Use [Mediterranean navigation](waypoints.md#the-mediterranean-game) to assess the real atlas.
 
 How to judge: open `sheets/overview.png`, then each changed scenario's sheet, with your image
 reader. Compare the items in the sheet's "Compare" line, at the same framing. The concepts are

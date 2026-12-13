@@ -2,7 +2,7 @@
 
 **Run:** `$S/run.sh journeys -g 'ship LOD'` (about 20 s).
 **Relies on:** `@aos/ships` `createShipDetail` (`shipDetail.ts`): a dithered crossfade between
-`LOD0/1/2_*` by camera distance (the player's medium level-0 band now ends at 82 m; 68/175 m is the
+`LOD0/1/2_*` by camera distance (the player's medium level-0 fade spans 82–123 m; 68/175 m is the
 High traffic band; traffic still switches hard), never level 0 at low. `inspect().ship.lod` is the
 level with the most `lodCoverage`.
 **Calibration:** (2026-12-07) with the medium preset's level-0 distance set to 0, step 1 failed (LOD 1 at zoom 0). Passes on the real code.
@@ -12,6 +12,11 @@ level with the most `lodCoverage`.
 | 1 | Paused, medium; `setZoom(0)`, `0.5`, `1`, 3 frames each | LOD 0, 1, 2; camera distance grows |
 | 2 | Preset low, zoom 0 | LOD 1 (low never uses level 0) |
 | 3 | Preset high, zoom 0 then 1 | LOD 0 then 2 |
+
+On Medium at zoom 0.63 expect only levels 1 and 2, both visible with coverage adding to one.
+Go to 0.75 and back to 0.63 and compare coverage exactly. Wait for water quality to settle
+after switches. High → Medium releases at least two texture targets. High again must restore
+the resource counts.
 
 Judge popping by eye in a real browser with a slow zoom sweep (mouse wheel) at each preset; the
 headless run proves the switch, not that it is invisible. Traffic uses one preset lower than the
@@ -27,7 +32,7 @@ fixed reduced-motion stance, culling).
 | # | Action | Expected |
 | --- | --- | --- |
 | 1 | Paused, medium, zoom 0, calm, furled at (0, −180) | `inspect().ship.crew` `{lod: 'full', count: 8}` |
-| 2 | Full sail, rudder 0.6, `step(1)`, one frame | `activities` contains `hauling` |
+| 2 | Full sail, rudder 0.6, `step(1)`, one frame | `activities` contains `hauling`. After `step(5)` and two frames expect `patrol` and no `hauling` |
 | 3 | `setAnchor(true)`, `step(18)`, `setAnchor(false)`, `step(1)`, one frame | two `capstan` |
 | 4 | `setReducedMotion(true)`, one frame | every activity `idle` |
 | 5 | `setZoom(1)`, three frames | `{lod: 'hidden', count: 0, activities: []}` |
