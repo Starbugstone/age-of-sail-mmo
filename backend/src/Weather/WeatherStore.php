@@ -76,6 +76,20 @@ final class WeatherStore
         return $out;
     }
 
+    /**
+     * Effective times of the revisions published in ($afterMs, $upToMs], ascending. Revisions
+     * take effect in revision order, so this walks the primary key.
+     *
+     * @return list<int>
+     */
+    public function publicationTimes(int $afterMs, int $upToMs): array
+    {
+        return array_map(intval(...), $this->db->fetchFirstColumn(
+            'SELECT effective_at_ms FROM weather_refresh WHERE effective_at_ms > ? AND effective_at_ms <= ? ORDER BY revision',
+            [$afterMs, $upToMs],
+        ));
+    }
+
     /** @return PublishedRow|null the region's newest row in effect at $atMs */
     public function snapshotAt(string $regionId, int $atMs): ?array
     {

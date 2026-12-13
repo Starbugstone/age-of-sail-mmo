@@ -35,6 +35,15 @@ final class CoastGuard
         return $this->onLand($x, $z) ? self::COAST : null;
     }
 
+    /** Distance from (x, z) to the edge of the chart less edgeMarginM; negative outside it. */
+    public function edgeRoom(float $x, float $z): float
+    {
+        $b = $this->bounds;
+        $m = $this->edgeMarginM;
+
+        return min($x - $b['minX'] - $m, $b['maxX'] - $m - $x, $z - $b['minZ'] - $m, $b['maxZ'] - $m - $z);
+    }
+
     /** Distance to the nearest shoreline, capped at the requested search radius. */
     public function clearance(float $x, float $z, float $radius): float
     {

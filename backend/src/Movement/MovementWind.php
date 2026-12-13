@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Movement;
 
 use App\Weather\RegionalWeather;
+use App\Weather\WeatherHistory;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -29,12 +30,18 @@ final class MovementWind
         }
     }
 
-    public function at(string $sceneId, float $x, float $z, int $nowMs): Wind
+    /** Station reads shared by many past samples of one request (voyage evaluation). */
+    public function history(int $horizonMs): WeatherHistory
+    {
+        return $this->weather->history($horizonMs);
+    }
+
+    public function at(string $sceneId, float $x, float $z, int $nowMs, ?WeatherHistory $history = null): Wind
     {
         if (self::FORECAST === $this->source && !$this->weather->usesRegionalWeather($sceneId)) {
             return $this->data->windClock()->at($nowMs);
         }
-        $snapshot = $this->weather->atPosition($sceneId, $x, $z, $nowMs);
+        $snapshot = $this->weather->atPosition($sceneId, $x, $z, $nowMs, $history);
 
         // Rounded so the stored plan and its JSON carry short, identical values.
         return new Wind(
