@@ -202,7 +202,9 @@ export function preview(
     z = 2,
     timeSec = 0;
   const focus = Vector3.Zero();
+  let suspended = false;
   engine.runRenderLoop(() => {
+    if (suspended) return;
     const dtSec = Math.min(0.06, engine.getDeltaTime() / 1000);
     if (!reduced) timeSec += dtSec;
     if (ashore) {
@@ -244,6 +246,10 @@ export function preview(
   });
   return {
     keys,
+    suspend(value: boolean) {
+      suspended = value;
+      keys.clear();
+    },
     weather: (env: EnvironmentState) => sky.setEnvironment(env, false),
     walk(value: boolean) {
       ashore = value;

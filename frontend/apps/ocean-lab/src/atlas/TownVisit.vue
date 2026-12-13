@@ -6,6 +6,7 @@ import { landmarks } from './town';
 import { preview } from './townScene';
 const props = defineProps<{
   town: Town;
+  suspended?: boolean;
   weather?: { wind: { fromRad: number | null; speedMs: number }; seaState: string };
 }>();
 const canvas = ref<HTMLCanvasElement>();
@@ -42,15 +43,25 @@ function hold(e: PointerEvent, code: string) {
 }
 onMounted(() => {
   try {
-    world = preview(canvas.value!, props.town, env.value, (ok) => {
-      ready.value = true;
-      if (!ok) error.value = 'Landmark unavailable';
-    });
-    canvas.value?.focus();
+    world = preview(
+      canvas.value!,
+      props.town,
+      env.value,
+      (ok) => {
+        ready.value = true;
+        if (!ok) error.value = 'Landmark unavailable';
+      },
+    );
+    if (props.suspended) world.suspend(true);
+    else canvas.value?.focus();
   } catch {
     error.value = '3D preview unavailable. This view needs WebGL 2.';
   }
 });
+watch(
+  () => props.suspended,
+  (value) => world?.suspend(!!value),
+);
 watch(env, (value) => world?.weather(value));
 onBeforeUnmount(() => world?.dispose());
 </script>

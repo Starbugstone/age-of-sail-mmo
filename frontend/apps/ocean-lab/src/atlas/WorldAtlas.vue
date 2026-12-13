@@ -354,7 +354,13 @@ onBeforeUnmount(() => {
       </nav>
     </div>
     <PortMarket v-if="marketOpen && town" :town="town" :online="online" :ship="ship" @cargo="$emit('cargo', $event)" />
-    <TownVisit v-else-if="visiting && town" :town="town" :weather="report" />
+    <TownVisit
+      v-if="visiting && town"
+      v-show="!marketOpen"
+      :suspended="marketOpen"
+      :town="town"
+      :weather="report"
+    />
     <footer>
       <span v-if="visiting && report?.attribution"
         >{{ report.attribution.text }} · interpolated ·
