@@ -91,6 +91,9 @@ try {
     json_decode($health['body'], true) === ['status' => 'ok'] || fail('Health body must be exactly {"status":"ok"}.');
     in_array('X-Release-Id: '.$id, $health['headers'], true) || fail('X-Release-Id does not name the new release.');
     str_contains(get("$base/")['body'], '<html') || fail('The client page is not served at /.');
+    foreach (['maestrale.webp', 'favicon.svg'] as $asset) {
+        is_file("$release/public/assets/brand/$asset") || fail("Missing brand asset: $asset");
+    }
     $login = get("$base/login");
     ($login['status'] === 200 && str_contains($login['body'], 'Sign in')) || fail('The sign-in page failed.');
     $admin = get("$base/admin");

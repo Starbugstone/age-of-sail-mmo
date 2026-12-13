@@ -62,6 +62,7 @@ services:
       - "127.0.0.1:${API_PORT:-8600}:80"
     volumes:
       - ..:/app
+      - ../frontend/apps/ocean-lab/public/assets/brand:/app/backend/public/assets/brand:ro
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost/api/health"]
       interval: 10s
