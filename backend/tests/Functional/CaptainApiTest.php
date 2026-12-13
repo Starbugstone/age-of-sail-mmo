@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Audit\AuditType;
-use App\Captain\BerthRule;
 use App\Captain\CaptainCatalog;
 use App\Economy\LedgerAudit;
 use App\Entity\User;
@@ -50,7 +48,7 @@ final class CaptainApiTest extends WebCase
         self::assertSame(['id' => $user->getId(), 'displayName' => 'Anne Bonny', 'admin' => false], $body['user']);
         self::assertSame($this->catalog()->rulesVersion(), $body['rulesVersion']);
         self::assertSame(['account' => '/account', 'admin' => null], $body['links']);
-        self::assertFalse($body['features']['fishing']);
+        self::assertSame(['trade' => true, 'entrepot' => false, 'shipyard' => false, 'fishing' => false, 'contracts' => false, 'pve' => false, 'piracy' => false], $body['features']);
         self::assertIsInt($body['serverTimeMs']);
         self::assertSame(0, $this->rows('captain'), 'The bootstrap GET never creates a captain.');
     }
@@ -70,7 +68,7 @@ final class CaptainApiTest extends WebCase
         self::assertSame('Bordeaux', $captain['look']['coat']);
         self::assertSame(['activeHull' => 'hero-merchant', 'owned' => ['hero-merchant'], 'capacityKg' => 120000, 'holdMassKg' => 0], $captain['ship']);
         self::assertEquals(['enabled' => true, 'oilUnits' => 0, 'storedOilUnits' => 0, 'profitMinor' => 0], $captain['guide']);
-        self::assertSame(['dockedAt' => null, 'originId' => 'spawn', 'departedAtMs' => strtotime('2026-12-13 10:00:00 UTC') * 1000, 'source' => 'client-claim'], $captain['berth']);
+        self::assertArrayNotHasKey('berth', $captain, 'The client-claimed berth is gone; movement owns position.');
         self::assertSame('{}', json_encode($captain['hold'] ?: new \stdClass()));
 
         $this->postJson('/api/v1/captain', ['look' => ['coat' => 'Juniper'] + Captains::LOOK]);
@@ -141,85 +139,17 @@ final class CaptainApiTest extends WebCase
         self::assertSame(1, $this->rows('ledger_entry'));
     }
 
-    public function testBerthDockUndockAndThePassageBound(): void
-    {
-        $clock = static::mockTime('2026-12-13 10:00:00 UTC');
-        $user = $this->user('Grace O Malley');
-        $this->client->loginUser($user);
-        $this->commission();
-        $fromSpawn = BerthRule::minPassageMs('spawn', 'velastra', $this->catalog());
-
-        $this->dock('velastra');
-        self::assertResponseStatusCodeSame(409);
-        self::assertSame('passage_too_short', $this->errorCode());
-        self::assertSame($fromSpawn, $this->json()['error']['retryAfterMs']);
-        self::assertNull($this->json()['captain']['berth']['dockedAt'], 'The refusal carries the current state.');
-        $clock->sleep(1);
-        $this->dock('velastra');
-        self::assertSame('passage_too_short', $this->errorCode());
-        self::assertSame(1, \count(array_keys($this->auditTypes(), AuditType::BERTH_REJECTED, true)), 'One audit row per leg.');
-        self::assertSame(2, (int) $this->db()->fetchOne('SELECT rejected_docks FROM captain_berth_claim'));
-
-        $clock->sleep((int) ceil($fromSpawn / 1000));
-        $this->dock('velastra');
-        self::assertResponseIsSuccessful();
-        self::assertSame('velastra', $this->json()['captain']['berth']['dockedAt']);
-        $revision = $this->json()['captain']['revision'];
-
-        $this->dock('velastra');
-        self::assertResponseIsSuccessful();
-        self::assertSame($revision, $this->json()['captain']['revision'], 'Docking again is a no-op.');
-
-        $this->dock('torre-grigia');
-        self::assertResponseStatusCodeSame(409);
-        self::assertSame('already_docked_elsewhere', $this->errorCode());
-
-        $this->postJson('/api/v1/captain/berth', ['action' => 'undock']);
-        self::assertResponseIsSuccessful();
-        $berth = $this->json()['captain']['berth'];
-        self::assertSame([null, 'velastra'], [$berth['dockedAt'], $berth['originId']]);
-        self::assertSame(0, (int) $this->db()->fetchOne('SELECT rejected_docks FROM captain_berth_claim'), 'A new leg starts.');
-        $this->postJson('/api/v1/captain/berth', ['action' => 'undock']);
-        self::assertSame($revision + 1, $this->json()['captain']['revision'], 'Undocking at sea is a no-op.');
-
-        $this->dock('velastra');
-        self::assertResponseIsSuccessful('Back to the port just left at once.');
-        $this->postJson('/api/v1/captain/berth', ['action' => 'undock']);
-
-        $this->dock('torre-grigia');
-        self::assertSame('passage_too_short', $this->errorCode());
-        self::assertSame(BerthRule::minPassageMs('velastra', 'torre-grigia', $this->catalog()), $this->json()['error']['retryAfterMs']);
-        self::assertSame(2, \count(array_keys($this->auditTypes(), AuditType::BERTH_REJECTED, true)), 'A new leg may write a new audit row.');
-        self::assertSame(1, $this->rows('ledger_entry'), 'Berth changes write no ledger rows.');
-    }
-
-    public function testBerthInputErrors(): void
-    {
-        $this->client->loginUser($this->user('Henry Every'));
-        $this->dock('velastra');
-        self::assertResponseStatusCodeSame(404);
-        $this->commission();
-        $this->dock('atlantis');
-        self::assertResponseStatusCodeSame(422);
-        self::assertSame('unknown_settlement', $this->errorCode());
-        foreach ([['action' => 'teleport'], ['action' => 'dock'], ['action' => 'dock', 'settlementId' => '../etc'], ['action' => 'dock', 'settlementId' => 5], ['action' => 'undock', 'settlementId' => 'velastra'], ['action' => 'dock', 'settlementId' => 'velastra', 'x' => 1]] as $body) {
-            $this->postJson('/api/v1/captain/berth', $body);
-            self::assertResponseStatusCodeSame(422, json_encode($body, \JSON_THROW_ON_ERROR));
-            self::assertSame('invalid_input', $this->errorCode());
-        }
-        $this->client->request('GET', '/api/v1/captain/berth');
-        self::assertResponseStatusCodeSame(405);
-    }
-
     public function testRulesVersionMismatchIsRefusedBeforeAnyChange(): void
     {
         $this->client->loginUser($this->user('Edward Teach'));
         $this->commission();
-        $this->postJson('/api/v1/captain/berth', ['action' => 'dock', 'settlementId' => 'velastra'], ['HTTP_X_RULES_VERSION' => 'abcdefabcdef']);
+        $this->sendJson('PUT', '/api/v1/captain/guide', ['enabled' => false], ['HTTP_X_RULES_VERSION' => 'abcdefabcdef']);
         self::assertResponseStatusCodeSame(409);
         self::assertSame('rules_changed', $this->errorCode());
-        $this->postJson('/api/v1/captain/berth', ['action' => 'undock'], ['HTTP_X_RULES_VERSION' => $this->catalog()->rulesVersion()]);
+        self::assertSame(1, (int) $this->db()->fetchOne('SELECT revision FROM captain'));
+        $this->sendJson('PUT', '/api/v1/captain/guide', ['enabled' => false], ['HTTP_X_RULES_VERSION' => $this->catalog()->rulesVersion()]);
         self::assertResponseIsSuccessful();
+        self::assertSame(2, $this->json()['captain']['revision']);
     }
 
     public function testDeletingTheAccountDeletesTheCaptain(): void
@@ -227,7 +157,6 @@ final class CaptainApiTest extends WebCase
         $user = $this->user('Stede Bonnet');
         $this->client->loginUser($user);
         $this->commission();
-        $this->dock('velastra');
         self::assertSame(1, $this->rows('captain'));
 
         /** @var EntityManagerInterface $em */
@@ -275,11 +204,6 @@ final class CaptainApiTest extends WebCase
     {
         $this->postJson('/api/v1/captain', ['look' => Captains::LOOK]);
         self::assertResponseIsSuccessful();
-    }
-
-    private function dock(string $settlementId): void
-    {
-        $this->postJson('/api/v1/captain/berth', ['action' => 'dock', 'settlementId' => $settlementId]);
     }
 
     private function rows(string $table): int

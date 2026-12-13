@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Captain;
 
+use App\Economy\Rules\Cargo;
+use App\World\WorldMap;
+
 /**
- * Read-only view of a player's own captain for the account page: purse, ship, hold, entrepôt,
- * the interim berth and the last receipts. Never locks or writes.
+ * Read-only view of a player's own captain for the account page: purse, ship, hold, entrepôt
+ * and the last receipts. Never locks or writes.
  */
 final class CaptainQuery
 {
@@ -15,6 +18,7 @@ final class CaptainQuery
     public function __construct(
         private readonly CaptainStore $store,
         private readonly CaptainCatalog $catalog,
+        private readonly WorldMap $world,
     ) {
     }
 
@@ -29,7 +33,7 @@ final class CaptainQuery
         $money = $economy->currency->format(...);
         $name = fn (string $id): string => $this->catalog->commodity($id)['name'] ?? $id;
         $itemName = fn (string $id): string => $this->catalog->hull($id)['name'] ?? ucfirst(str_replace('-', ' ', $id));
-        $settlement = fn (?string $id): ?string => null === $id ? null : ($this->catalog->settlement($id)['name'] ?? (BerthClaim::SPAWN === $id ? 'the open sea' : $id));
+        $port = fn (string $id): string => $this->world->settlement($id)['name'] ?? $id;
 
         $hold = [];
         foreach ($state->hold as $id => $units) {
@@ -39,7 +43,6 @@ final class CaptainQuery
         foreach ($state->entrepot as $id => $units) {
             $entrepot[] = ['name' => $name($id), 'units' => $units];
         }
-        $berth = $state->berth;
 
         return [
             'purse' => $money($state->purseMinor),
@@ -53,36 +56,28 @@ final class CaptainQuery
             'hold' => $hold,
             'holdMassKg' => $this->catalog->holdMassKg($state->hold),
             'entrepot' => $entrepot,
-            'entrepotSlots' => \App\Economy\Rules\Cargo::occupiedSlots($economy, $state->entrepot),
+            'entrepotSlots' => Cargo::occupiedSlots($economy, $state->entrepot),
             'entrepotSlotsTotal' => $economy->entrepotSlots,
-            'berth' => null === $berth ? null : [
-                'dockedAt' => $settlement($berth->dockedAt),
-                'origin' => $settlement($berth->originId),
-                'departedAt' => (new \DateTimeImmutable('@'.intdiv($berth->departedAtMs, 1000)))->setTimezone(new \DateTimeZone('UTC')),
-            ],
             'receipts' => array_map(fn (array $r): array => [
                 'at' => $r['createdAt'],
-                'action' => self::action($r['command'], $r['response'], $name, $itemName, $settlement),
+                'action' => self::action($r['command'], $r['response'], $name, $port),
                 'silver' => 0 === $r['silverDeltaMinor'] ? '—' : ($r['silverDeltaMinor'] > 0 ? '+' : '−').$money(abs($r['silverDeltaMinor'])),
             ], $this->store->receipts($userId, null, self::RECEIPTS) ?? []),
         ];
     }
 
     /**
-     * @param array<string, mixed>       $r
-     * @param \Closure(string): string   $name
-     * @param \Closure(string): string   $itemName
-     * @param \Closure(?string): ?string $settlement
+     * @param array<string, mixed>     $r
+     * @param \Closure(string): string $name
+     * @param \Closure(string): string $port
      */
-    private static function action(string $command, array $r, \Closure $name, \Closure $itemName, \Closure $settlement): string
+    private static function action(string $command, array $r, \Closure $name, \Closure $port): string
     {
         $str = static fn (string $k): string => \is_scalar($r[$k] ?? null) ? (string) $r[$k] : '';
 
         return match ($command) {
             'create' => 'Captain commissioned',
-            'trade' => \sprintf('%s %s %s at %s', 'buy' === $str('side') ? 'Bought' : 'Sold', $str('quantity'), mb_strtolower($name($str('commodityId'))), $settlement($str('settlementId'))),
-            'transfer' => \sprintf('%s %s %s', 'deposit' === $str('direction') ? 'Stored' : 'Loaded', $str('quantity'), mb_strtolower($name($str('commodityId')))),
-            'yard' => \sprintf('%s %s at %s', true === ($r['purchased'] ?? null) ? 'Bought' : 'Switched to', $itemName($str('itemId')), $settlement($str('settlementId'))),
+            'market' => \sprintf('%s %s %s at %s', 'buy' === $str('side') ? 'Bought' : 'Sold', $str('units'), mb_strtolower($name($str('commodity'))), $port($str('settlementId'))),
             default => ucfirst($command),
         };
     }

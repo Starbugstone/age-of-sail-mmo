@@ -94,7 +94,7 @@ final class CommandRunnerTest extends KernelTestCase
                     return 'swing';
                 }
 
-                public function decide(CaptainState $state, ?string $berth, CaptainCatalog $catalog, int $nowMs): Effects
+                public function decide(CaptainState $state, CaptainCatalog $catalog, int $nowMs): Effects
                 {
                     return new Effects(guideEnabled: false, receipt: [], ledger: [LedgerLine::silver(-50_000, 'test:out'), LedgerLine::silver(50_000, 'test:in')]);
                 }
@@ -145,13 +145,13 @@ final class CommandRunnerTest extends KernelTestCase
             {
             }
 
-            /** An extra starting grant: the one silver source invariant 6 allows outside the market. */
+            /** An extra starting grant: the one silver source invariant 5 allows outside the market. */
             public function name(): string
             {
                 return 'create';
             }
 
-            public function decide(CaptainState $state, ?string $berth, CaptainCatalog $catalog, int $nowMs): Effects
+            public function decide(CaptainState $state, CaptainCatalog $catalog, int $nowMs): Effects
             {
                 return new Effects(purseDeltaMinor: $this->amount, receipt: ['amount' => $this->amount], ledger: [LedgerLine::silver($this->amount, 'grant:start')]);
             }

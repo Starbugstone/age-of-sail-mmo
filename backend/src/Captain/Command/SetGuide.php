@@ -21,7 +21,7 @@ final class SetGuide implements Command
         return 'guide';
     }
 
-    public function decide(CaptainState $state, ?string $berth, CaptainCatalog $catalog, int $nowMs): Effects
+    public function decide(CaptainState $state, CaptainCatalog $catalog, int $nowMs): Effects
     {
         return $this->enabled === $state->guideEnabled ? new Effects() : new Effects(guideEnabled: $this->enabled);
     }

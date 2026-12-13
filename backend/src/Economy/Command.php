@@ -14,12 +14,9 @@ use App\Captain\CaptainState;
  */
 interface Command
 {
-    /** Stored in action_receipt.command and used in the request hash: "create", "trade", "transfer", "yard"... */
+    /** Stored in action_receipt.command and used in the request hash: "create", "look", "guide". */
     public function name(): string;
 
-    /**
-     * @param string|null $berth settlement id where the captain is moored (CaptainLocation), null at sea
-     * @param int         $nowMs server UTC time in milliseconds
-     */
-    public function decide(CaptainState $state, ?string $berth, CaptainCatalog $catalog, int $nowMs): Rejection|Effects;
+    /** @param int $nowMs server UTC time in milliseconds */
+    public function decide(CaptainState $state, CaptainCatalog $catalog, int $nowMs): Rejection|Effects;
 }

@@ -9,12 +9,12 @@ use Doctrine\DBAL\Connection;
 
 /**
  * Checks the ledger invariants (backend/README.md#ledger-invariants) for a range of captains.
- * Read-only and bounded: the caller walks captain ids in batches. All eight invariants, plus ids
+ * Read-only and bounded: the caller walks captain ids in batches. All seven invariants, plus ids
  * unknown to the catalogue: 1 purse = sum of silver lines; 2 cargo = sum of cargo lines;
- * 3 transfers conserve cargo and touch no silver; 4 trades move side x price x quantity
- * (price from the price book when the receipt's rules version is current); 5 yard orders pay the
- * recorded price and add the item; 6 silver and cargo appear and vanish only at their sources;
- * 7 no balance out of range, no empty cargo row; 8 each balance_after = previous + delta.
+ * 3 market receipts move -/+ total silver and +/- units of their commodity in the hold, with
+ * their port as counterparty, nothing else; 4 items are granted only at creation; 5 silver and
+ * cargo appear and vanish only at their sources; 6 no balance out of range, no empty cargo row;
+ * 7 each balance_after = previous + delta.
  */
 final class LedgerAudit
 {
@@ -73,13 +73,13 @@ final class LedgerAudit
             'SELECT id, purse_minor FROM captain WHERE id BETWEEN ? AND ? AND purse_minor > ?',
             [$from, $to, Effects::MAX_BALANCE],
         ) as $r) {
-            $problems[] = \sprintf('invariant 7: captain %d purse %s above the ceiling', $r['id'], $r['purse_minor']);
+            $problems[] = \sprintf('invariant 6: captain %d purse %s above the ceiling', $r['id'], $r['purse_minor']);
         }
         foreach ($this->db->fetchAllAssociative(
             'SELECT captain_id, store, commodity_id FROM captain_cargo WHERE captain_id BETWEEN ? AND ? AND units < 1',
             [$from, $to],
         ) as $r) {
-            $problems[] = \sprintf('invariant 7: captain %d keeps an empty %s row for %s', $r['captain_id'], $r['store'], $r['commodity_id']);
+            $problems[] = \sprintf('invariant 6: captain %d keeps an empty %s row for %s', $r['captain_id'], $r['store'], $r['commodity_id']);
         }
 
         foreach ($this->db->fetchAllAssociative(
@@ -90,10 +90,10 @@ final class LedgerAudit
              ) t WHERE balance_after <> prev + delta OR delta = 0',
             [$from, $to],
         ) as $r) {
-            $problems[] = \sprintf('invariant 8: ledger row %d (captain %d %s %s) balance_after %s, expected %s', $r['id'], $r['captain_id'], $r['account'], $r['asset'], $r['balance_after'], (int) $r['prev'] + (int) $r['delta']);
+            $problems[] = \sprintf('invariant 7: ledger row %d (captain %d %s %s) balance_after %s, expected %s', $r['id'], $r['captain_id'], $r['account'], $r['asset'], $r['balance_after'], (int) $r['prev'] + (int) $r['delta']);
         }
 
-        array_push($problems, ...$this->transfers($from, $to), ...$this->trades($from, $to), ...$this->yardOrders($from, $to), ...$this->sources($from, $to));
+        array_push($problems, ...$this->marketOrders($from, $to), ...$this->items($from, $to), ...$this->sources($from, $to));
 
         foreach ($this->db->fetchAllAssociative('SELECT id, active_hull FROM captain WHERE id BETWEEN ? AND ?', [$from, $to]) as $r) {
             if (null === $this->catalog->hull((string) $r['active_hull'])) {
@@ -115,95 +115,53 @@ final class LedgerAudit
     }
 
     /** @return list<string> invariant 3 */
-    private function transfers(int $from, int $to): array
+    private function marketOrders(int $from, int $to): array
     {
         $problems = [];
         foreach ($this->db->iterateAssociative(
-            "SELECT r.id, r.captain_id, l.asset,
-                    SUM(CASE WHEN l.account IN ('hold', 'entrepot') THEN l.delta ELSE 0 END) AS cargo,
-                    SUM(l.account = 'purse') AS purse_lines
-             FROM action_receipt r JOIN ledger_entry l ON l.receipt_id = r.id
-             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'transfer'
-             GROUP BY r.id, r.captain_id, l.asset HAVING cargo <> 0 OR purse_lines > 0",
+            "SELECT r.id, r.captain_id, r.response,
+                    COALESCE(SUM(CASE WHEN l.account = 'purse' THEN l.delta END), 0) AS purse,
+                    COALESCE(SUM(CASE WHEN l.account = 'hold' AND l.asset = JSON_VALUE(r.response, '$.commodity') THEN l.delta END), 0) AS hold,
+                    COALESCE(SUM(l.account = 'entrepot' OR (l.account = 'hold' AND l.asset <> JSON_VALUE(r.response, '$.commodity'))), 0) AS other,
+                    COALESCE(SUM(l.counterparty <> CONCAT('market:', JSON_VALUE(r.response, '$.settlementId'))), 0) AS elsewhere
+             FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'market'
+             GROUP BY r.id, r.captain_id, r.response",
             [$from, $to],
         ) as $r) {
-            $problems[] = \sprintf('invariant 3: captain %d transfer receipt %d moves %s by %s (%d purse line(s))', $r['captain_id'], $r['id'], $r['asset'], $r['cargo'], $r['purse_lines']);
+            $m = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
+            $m = \is_array($m) ? $m : [];
+            $sign = match ($m['side'] ?? null) {
+                'buy' => 1, 'sell' => -1, default => 0,
+            };
+            $units = \is_int($m['units'] ?? null) ? $m['units'] : 0;
+            $total = \is_int($m['total'] ?? null) ? $m['total'] : -1;
+            if (0 === $sign || $units < 1 || $total < 0 || (int) $r['purse'] !== -$sign * $total || (int) $r['hold'] !== $sign * $units || (int) $r['other'] > 0 || (int) $r['elsewhere'] > 0) {
+                $problems[] = \sprintf('invariant 3: captain %d market receipt %d purse %s, hold %s, for %s %d for %d', $r['captain_id'], $r['id'], $r['purse'], $r['hold'], $m['side'] ?? '?', $units, $total);
+            }
         }
 
         return $problems;
     }
 
     /** @return list<string> invariant 4 */
-    private function trades(int $from, int $to): array
+    private function items(int $from, int $to): array
     {
         $problems = [];
-        $current = $this->catalog->rulesVersion();
-        foreach ($this->db->iterateAssociative(
-            "SELECT r.id, r.captain_id, r.response,
-                    COALESCE(SUM(CASE WHEN l.account = 'purse' THEN l.delta END), 0) AS purse,
-                    COALESCE(SUM(CASE WHEN l.account = 'hold' AND l.asset = JSON_VALUE(r.response, '$.commodityId') THEN l.delta END), 0) AS hold,
-                    COALESCE(SUM(l.account = 'entrepot' OR (l.account = 'hold' AND l.asset <> JSON_VALUE(r.response, '$.commodityId'))), 0) AS other
-             FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
-             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'trade'
-             GROUP BY r.id, r.captain_id, r.response",
+        foreach ($this->db->fetchAllAssociative(
+            'SELECT c.id,
+                    (SELECT COUNT(*) FROM captain_ship_item i WHERE i.captain_id = c.id) AS items,
+                    (SELECT COALESCE(SUM(i.price_paid_minor), 0) FROM captain_ship_item i WHERE i.captain_id = c.id) AS paid
+             FROM captain c WHERE c.id BETWEEN ? AND ? AND c.revision > 0 HAVING items <> 1 OR paid <> 0',
             [$from, $to],
         ) as $r) {
-            $t = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
-            $t = \is_array($t) ? $t : [];
-            $sign = match ($t['side'] ?? null) {
-                'buy' => 1, 'sell' => -1, default => 0,
-            };
-            $quantity = \is_int($t['quantity'] ?? null) ? $t['quantity'] : 0;
-            $unit = \is_int($t['unitPriceMinor'] ?? null) ? $t['unitPriceMinor'] : 0;
-            $book = ($t['rulesVersion'] ?? null) === $current && \is_string($t['settlementId'] ?? null) && \is_string($t['commodityId'] ?? null)
-                ? $this->catalog->price($t['settlementId'], $t['commodityId'])
-                : null;
-            $bookUnit = null === $book ? $unit : (1 === $sign ? $book['buy'] : $book['sell']);
-            if (0 === $sign || 0 === $quantity || $unit !== $bookUnit || (int) $r['purse'] !== -$sign * $unit * $quantity || (int) $r['hold'] !== $sign * $quantity || (int) $r['other'] > 0) {
-                $problems[] = \sprintf('invariant 4: captain %d trade receipt %d purse %s, hold %s, for %s %d at %d (book %d)', $r['captain_id'], $r['id'], $r['purse'], $r['hold'], $t['side'] ?? '?', $quantity, $unit, $bookUnit);
-            }
+            $problems[] = \sprintf('invariant 4: captain %d owns %d item(s) paid %d; only the starter hull, free at creation, is granted', $r['id'], $r['items'], $r['paid']);
         }
 
         return $problems;
     }
 
     /** @return list<string> invariant 5 */
-    private function yardOrders(int $from, int $to): array
-    {
-        $problems = [];
-        foreach ($this->db->iterateAssociative(
-            "SELECT r.id, r.captain_id, r.response,
-                    COALESCE(SUM(CASE WHEN l.account = 'purse' THEN l.delta END), 0) AS purse,
-                    COALESCE(SUM(l.account <> 'purse'), 0) AS other,
-                    (SELECT i.price_paid_minor FROM captain_ship_item i WHERE i.captain_id = r.captain_id AND i.item_id = JSON_VALUE(r.response, '$.itemId')) AS item_price
-             FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
-             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'yard'
-             GROUP BY r.id, r.captain_id, r.response",
-            [$from, $to],
-        ) as $r) {
-            $y = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
-            $y = \is_array($y) ? $y : [];
-            $paid = \is_int($y['pricePaidMinor'] ?? null) ? $y['pricePaidMinor'] : -1;
-            $purchased = true === ($y['purchased'] ?? null);
-            $itemOk = null !== $r['item_price'] && (!$purchased || (int) $r['item_price'] === $paid);
-            if ((int) $r['purse'] !== -$paid || (int) $r['other'] > 0 || !$itemOk || (!$purchased && 0 !== $paid)) {
-                $problems[] = \sprintf('invariant 5: captain %d yard receipt %d purse %s for price %d, item %s', $r['captain_id'], $r['id'], $r['purse'], $paid, null === $r['item_price'] ? 'missing' : 'paid '.$r['item_price']);
-            }
-        }
-        foreach ($this->db->fetchAllAssociative(
-            "SELECT c.id,
-                    (SELECT COUNT(*) FROM captain_ship_item i WHERE i.captain_id = c.id) AS items,
-                    (SELECT COUNT(*) FROM action_receipt r WHERE r.captain_id = c.id AND r.command = 'yard' AND JSON_CONTAINS(r.response, 'true', '$.purchased')) AS bought
-             FROM captain c WHERE c.id BETWEEN ? AND ? AND c.revision > 0 HAVING items <> bought + 1",
-            [$from, $to],
-        ) as $r) {
-            $problems[] = \sprintf('invariant 5: captain %d owns %d item(s) for %d purchase(s) and the starter hull', $r['id'], $r['items'], $r['bought']);
-        }
-
-        return $problems;
-    }
-
-    /** @return list<string> invariant 6 */
     private function sources(int $from, int $to): array
     {
         $problems = [];
@@ -211,13 +169,11 @@ final class LedgerAudit
             "SELECT l.id, l.captain_id, l.account, l.asset, l.delta, l.counterparty, r.command
              FROM ledger_entry l JOIN action_receipt r ON r.id = l.receipt_id
              WHERE l.captain_id BETWEEN ? AND ? AND NOT (
-                  (l.account = 'purse' AND l.delta > 0 AND ((l.counterparty = 'grant:start' AND r.command = 'create') OR (l.counterparty LIKE 'market:%' AND r.command = 'trade')))
-               OR (l.account = 'purse' AND l.delta < 0 AND ((l.counterparty LIKE 'market:%' AND r.command = 'trade') OR (l.counterparty LIKE 'yard:%' AND r.command = 'yard')))
-               OR (l.account = 'hold' AND l.counterparty LIKE 'market:%' AND r.command = 'trade')
-               OR (l.account IN ('hold', 'entrepot') AND l.counterparty = 'store:transfer' AND r.command = 'transfer'))",
+                  (l.account = 'purse' AND l.delta > 0 AND l.counterparty = 'grant:start' AND r.command = 'create')
+               OR (l.account IN ('purse', 'hold') AND l.counterparty LIKE 'market:%' AND r.command = 'market'))",
             [$from, $to],
         ) as $r) {
-            $problems[] = \sprintf('invariant 6: captain %d ledger row %d moves %s %s by %s via "%s" in a %s receipt', $r['captain_id'], $r['id'], $r['account'], $r['asset'], $r['delta'], $r['counterparty'], $r['command']);
+            $problems[] = \sprintf('invariant 5: captain %d ledger row %d moves %s %s by %s via "%s" in a %s receipt', $r['captain_id'], $r['id'], $r['account'], $r['asset'], $r['delta'], $r['counterparty'], $r['command']);
         }
 
         return $problems;

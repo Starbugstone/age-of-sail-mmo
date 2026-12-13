@@ -5,12 +5,6 @@
 <dl class="facts">
     <dt>Purse</dt><dd>{{ captain.purse }}</dd>
     <dt>Ship</dt><dd>{{ captain.hull.name }}, hold of {{ captain.hull.capacityKg|number_format(0, '.', ' ') }} kg</dd>
-    <dt>Berth</dt><dd>
-        {% if captain.berth is null %}Not reported yet
-        {% elseif captain.berth.dockedAt %}Docked at {{ captain.berth.dockedAt }}
-        {% else %}At sea since <time datetime="{{ captain.berth.departedAt|date('c', 'UTC') }}">{{ captain.berth.departedAt|date('Y-m-d H:i', 'UTC') }} UTC</time>, from {{ captain.berth.origin }}{% endif %}
-        <span class="muted">(reported by your game client (interim))</span>
-    </dd>
 </dl>
 
 <h3>Ship and outfits</h3>

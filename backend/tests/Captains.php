@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
-use App\Captain\BerthClaim;
 use App\Captain\CaptainCatalog;
 use App\Captain\CaptainState;
 
@@ -28,7 +27,6 @@ final class Captains
         array $hold = [],
         array $entrepot = [],
         array $items = ['hero-merchant' => 0],
-        ?BerthClaim $berth = null,
         int $revision = 1,
     ): CaptainState {
         return new CaptainState(
@@ -47,7 +45,6 @@ final class Captains
             items: $items,
             hold: $hold,
             entrepot: $entrepot,
-            berth: $berth ?? new BerthClaim(null, BerthClaim::SPAWN, 1_000_000),
         );
     }
 }

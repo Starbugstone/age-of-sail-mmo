@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Economy;
 
-use App\Captain\BerthClaim;
 use App\Captain\CaptainState;
 
 /**
@@ -23,7 +22,6 @@ final class Effects
      * @param array<string, array<string, int>> $cargoDeltas store ("hold"|"entrepot") => commodity id => signed units
      * @param list<ItemGrant>                   $itemsAdded
      * @param array<string, string|bool>|null   $look        validated look (LookInput) to store
-     * @param BerthClaim|null                   $berth       the new interim berth claim, when it changes
      * @param array<string, scalar|null>|null   $receipt     receipt body; requires a command key. The runner adds commandId, kind, appliedAtMs and revisionAfter
      * @param list<LedgerLine>                  $ledger
      */
@@ -35,7 +33,6 @@ final class Effects
         public readonly ?GuideCounters $guide = null,
         public readonly ?bool $guideEnabled = null,
         public readonly ?array $look = null,
-        public readonly ?BerthClaim $berth = null,
         public readonly ?array $receipt = null,
         public readonly array $ledger = [],
     ) {
@@ -73,7 +70,7 @@ final class Effects
     {
         return 0 === $this->purseDeltaMinor && [] === array_filter(array_map('array_filter', $this->cargoDeltas))
             && [] === $this->itemsAdded && null === $this->activeHull && null === $this->guide
-            && null === $this->guideEnabled && null === $this->look && null === $this->berth && null === $this->receipt;
+            && null === $this->guideEnabled && null === $this->look && null === $this->receipt;
     }
 
     /**
@@ -135,7 +132,6 @@ final class Effects
             items: $items,
             hold: $cargo['hold'],
             entrepot: $cargo['entrepot'],
-            berth: $this->berth ?? $state->berth,
         );
     }
 }

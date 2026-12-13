@@ -20,11 +20,8 @@ final class CaptainCatalogTest extends TestCase
         self::assertSame(5500, $c->itemPrice('sweeps'));
         self::assertSame(0, $c->itemPrice('hero-merchant'));
         self::assertSame(60, $c->commodity('olive-oil')['unitMassKg'] ?? null);
-        self::assertSame(['buy' => 180, 'sell' => 160], $c->price('velastra', 'olive-oil'));
-        self::assertSame(18, $c->entrepotSlots());
-        self::assertSame(['velastra', 'torre-grigia'], $c->settlementIds());
-        self::assertSame(['x' => 0.0, 'z' => -1470.0], $c->spawn());
-        self::assertSame(42.0, $c->passageSpeedCapMs());
+        self::assertSame(18, $c->economy()->entrepotSlots);
+        self::assertNotContains('economy/online-interim.json', $c->rulesFiles());
         self::assertSame(['Porcelain', 'Honey', 'Bronze', 'Umber', 'Ebony'], $c->palette()['skin']);
         self::assertSame(['hat', 'beard', 'queue'], $c->lookToggles());
         self::assertSame(40 * 60 + 10 * 50, $c->holdMassKg(['olive-oil' => 40, 'salt' => 10]));
@@ -52,7 +49,7 @@ final class CaptainCatalogTest extends TestCase
     {
         $tmp = sys_get_temp_dir().'/aos-catalog-'.bin2hex(random_bytes(4));
         $src = \dirname(__DIR__, 3).'/../shared/data';
-        $files = [...Captains::catalog()->rulesFiles(), 'world/lab-region/manifest.json'];
+        $files = Captains::catalog()->rulesFiles();
         foreach ($files as $f) {
             @mkdir(\dirname($tmp.'/'.$f), 0o777, true);
             copy($src.'/'.$f, $tmp.'/'.$f);

@@ -34,12 +34,6 @@ final class CaptainView
             ],
             'hold' => (object) $s->hold,
             'entrepot' => (object) $s->entrepot,
-            'berth' => null === $s->berth ? null : [
-                'dockedAt' => $s->berth->dockedAt,
-                'originId' => $s->berth->originId,
-                'departedAtMs' => $s->berth->departedAtMs,
-                'source' => 'client-claim',
-            ],
         ];
     }
 }

@@ -76,19 +76,6 @@ final class EconomyCatalogueLoaderTest extends TestCase
         }
     }
 
-    public function testNewCaptainStartsWithTheBrigAndTheStartingPurse(): void
-    {
-        self::assertSame([
-            'purseMinor' => 30000,
-            'hold' => [],
-            'entrepot' => [],
-            'activeHull' => 'hero-merchant',
-            'ownedItems' => ['hero-merchant'],
-            'guide' => ['oilUnits' => 0, 'profitMinor' => 0, 'storedOilUnits' => 0],
-            'berth' => null,
-        ], RuleFixtures::catalogue()->newCaptainState()->toArray());
-    }
-
     public function testStaticConstructorReadsTheSameDirectory(): void
     {
         self::assertEquals(RuleFixtures::catalogue(), EconomyCatalogue::fromSharedData(RuleFixtures::sharedDataDir().'/'));

@@ -11,9 +11,12 @@ use App\Http\RateLimits;
 use App\Tests\Factory;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class AccountDashboardTest extends WebCase
 {
+    use ClockSensitiveTrait;
+
     private const NEW_PASSWORD = 'a brand new passphrase';
 
     public function testAccountPagesRequireSignIn(): void
@@ -44,33 +47,30 @@ final class AccountDashboardTest extends WebCase
 
     public function testDashboardShowsOnlyTheSignedInCaptain(): void
     {
+        static::mockTime('2026-12-13 12:00:00 UTC');
         $this->client->loginUser($this->user('Anne Bonny'));
-        $this->postJson('/api/v1/captain', ['look' => \App\Tests\Captains::LOOK]);
-        $this->db()->executeStatement('UPDATE captain_berth_claim SET departed_at_ms = departed_at_ms - 600000');
-        $this->postJson('/api/v1/captain/berth', ['action' => 'dock', 'settlementId' => 'velastra']);
-        $this->postJson('/api/v1/economy/trades', ['commandId' => 'dashboard-buy-0001', 'settlementId' => 'velastra', 'side' => 'buy', 'commodityId' => 'olive-oil', 'quantity' => 40]);
-        $this->postJson('/api/v1/economy/transfers', ['commandId' => 'dashboard-store-001', 'direction' => 'deposit', 'commodityId' => 'olive-oil', 'quantity' => 10]);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        self::assertResponseIsSuccessful();
+        $this->postJson('/api/v1/markets/gn-3164603', ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 932, 'epoch' => 1, 'commandId' => 'dashboard-buy-0001']);
         self::assertResponseIsSuccessful();
 
         $crawler = $this->client->request('GET', '/account');
         self::assertResponseIsSuccessful();
         $section = $crawler->filter('section[aria-labelledby="captain-h"]')->text();
-        self::assertStringContainsString('228.00 silver', $section);
+        self::assertStringContainsString('290.68 silver', $section);
         self::assertStringContainsString('Two-masted merchant brig, hold of 120 000 kg', $section);
-        self::assertStringContainsString('Docked at Velastra', $section);
-        self::assertStringContainsString('reported by your game client (interim)', $section);
-        self::assertStringContainsString('1 800 of 120 000 kg used', $section);
-        self::assertStringContainsString('1 of 18 slots used', $section);
-        self::assertStringContainsString('Bought 40 olive oil at Velastra', $section);
-        self::assertStringContainsString('Stored 10 olive oil', $section);
+        self::assertStringNotContainsString('Berth', $section, 'The client-claimed berth is gone.');
+        self::assertStringContainsString('250 of 120 000 kg used', $section);
+        self::assertStringContainsString('0 of 18 slots used', $section);
+        self::assertStringContainsString('Bought 5 grain at Venice', $section);
         self::assertStringContainsString('Captain commissioned', $section);
-        self::assertStringContainsString('−72.00 silver', $section);
+        self::assertStringContainsString('−9.32 silver', $section);
 
         $this->client->loginUser($this->user('Jack Rackham'));
         $crawler = $this->client->request('GET', '/account');
         $section = $crawler->filter('section[aria-labelledby="captain-h"]')->text();
         self::assertStringContainsString('Start the game to commission your captain.', $section);
-        self::assertStringNotContainsString('olive', $section, 'Another player\'s captain never appears.');
+        self::assertStringNotContainsString('grain', $section, 'Another player\'s captain never appears.');
         self::assertStringNotContainsString('silver', $section);
     }
 

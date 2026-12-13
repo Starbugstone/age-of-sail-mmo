@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Captain\CaptainStore;
-use App\Captain\ClaimedBerthLocation;
 use App\Captain\Command\CreateCaptain;
 use App\Captain\Command\SetGuide;
 use App\Economy\CaptainCommandRunner;
@@ -133,7 +132,7 @@ final class CaptainLockTest extends KernelTestCase
 
     private function runner(Connection $c): CaptainCommandRunner
     {
-        return new CaptainCommandRunner(new CaptainStore($c), new ClaimedBerthLocation($c), Captains::catalog(), new Ledger($c), new NativeClock('UTC'), 1);
+        return new CaptainCommandRunner(new CaptainStore($c), Captains::catalog(), new Ledger($c), new NativeClock('UTC'), 1);
     }
 
     private static function createKey(): CommandKey

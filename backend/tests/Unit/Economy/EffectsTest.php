@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Economy;
 
-use App\Captain\BerthClaim;
 use App\Economy\Effects;
 use App\Economy\GuideCounters;
 use App\Economy\ItemGrant;
@@ -25,7 +24,6 @@ final class EffectsTest extends TestCase
             guide: new GuideCounters(5, 1, 200),
             guideEnabled: false,
             look: ['coat' => 'Ochre'] + Captains::LOOK,
-            berth: new BerthClaim('velastra', 'spawn', 5),
             receipt: ['note' => 'test'],
             ledger: [
                 LedgerLine::silver(-5500, 'yard:velastra'),
@@ -47,7 +45,6 @@ final class EffectsTest extends TestCase
         self::assertSame([5, 1, 200], [$after->guideOilUnits, $after->guideStoredOilUnits, $after->guideProfitMinor]);
         self::assertFalse($after->guideEnabled);
         self::assertSame('Ochre', $after->look['coat']);
-        self::assertSame('velastra', $after->berth?->dockedAt);
         self::assertSame(30000, $before->purseMinor, 'The input state is unchanged.');
     }
 

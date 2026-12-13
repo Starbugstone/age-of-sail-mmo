@@ -1,5 +1,0 @@
-{
-  "version": 1,
-  "note": "Interim online rules until server movement decides docking (docs/decisions.md 2026-12-13). The server refuses a claimed dock at settlement S until the straight-line distance from the origin harbour (or the region spawn) to S's dock circle could have been sailed at passageSpeedCapMs. 42 m/s = fastest hull maxSpeedMs 7.9 x groundScale 4.3 x 1.25 headroom. Tuning default.",
-  "passageSpeedCapMs": 42
-}

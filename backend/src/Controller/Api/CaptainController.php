@@ -88,34 +88,6 @@ final class CaptainController
         return $this->respond($this->captains->setGuide($user, $enabled));
     }
 
-    /** INTERIM: the client's dock and undock claims (docs/decisions.md 2026-12-13). */
-    #[Route('/berth', name: 'api_captain_berth', methods: ['POST'])]
-    public function berth(#[CurrentUser] User $user, Request $request): JsonResponse
-    {
-        $this->limits->captainWrite(self::id($user));
-        if (null !== $refused = $this->rulesChanged($request)) {
-            return $refused;
-        }
-        $body = JsonBody::object($request, ['action', 'settlementId']);
-        $action = $body['action'] ?? null;
-        if ('undock' === $action) {
-            if (\array_key_exists('settlementId', $body)) {
-                throw InvalidInput::field('settlementId', 'Undock takes no settlement.');
-            }
-
-            return $this->respond($this->captains->undock($user));
-        }
-        if ('dock' !== $action) {
-            throw InvalidInput::field('action', 'Send "dock" or "undock".');
-        }
-        $settlementId = CommandInput::catalogId($body['settlementId'] ?? null) ?? throw InvalidInput::field('settlementId', 'Send a settlement id.');
-        if (null === $this->catalog->settlement($settlementId)) {
-            return self::rejection(Rejection::invalid('unknown_settlement', 'There is no harbour by that name.'));
-        }
-
-        return $this->respond($this->captains->dock($user, $settlementId));
-    }
-
     private function rulesChanged(Request $request): ?JsonResponse
     {
         $rejection = $this->rules->check($request->headers->get(RulesVersion::HEADER));

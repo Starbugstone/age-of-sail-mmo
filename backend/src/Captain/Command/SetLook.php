@@ -22,7 +22,7 @@ final class SetLook implements Command
         return 'look';
     }
 
-    public function decide(CaptainState $state, ?string $berth, CaptainCatalog $catalog, int $nowMs): Effects
+    public function decide(CaptainState $state, CaptainCatalog $catalog, int $nowMs): Effects
     {
         return $this->look === $state->look ? new Effects() : new Effects(look: $this->look);
     }

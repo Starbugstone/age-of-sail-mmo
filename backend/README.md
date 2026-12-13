@@ -1,6 +1,6 @@
 # Backend: Symfony API and admin panel
 
-Symfony 7.4 LTS on PHP 8.3 and MariaDB 10.6, served by Apache in the local Docker stack and on O2switch shared hosting. PHP 8.3 is the hosting account's single PHP version, so the backend stays on Symfony 7.4 until the account moves to 8.4 or later ([decision](../docs/decisions.md#2026-12-13--backend-on-symfony-74-lts-and-php-83)). It currently provides player accounts, an admin panel, an interim presence report and the server-owned captain (purse, ship, look, interim berth) with its command runner and ledger. Trades, the game client's online mode and server-approved movement are later milestones ([roadmap](../docs/roadmap.md)).
+Symfony 7.4 LTS on PHP 8.3 and MariaDB 10.6, served by Apache in the local Docker stack and on O2switch shared hosting. PHP 8.3 is the hosting account's single PHP version, so the backend stays on Symfony 7.4 until the account moves to 8.4 or later ([decision](../docs/decisions.md#2026-12-13--backend-on-symfony-74-lts-and-php-83)). It currently provides player accounts, an admin panel, an interim presence report, server movement and the server-owned captain (purse, hold, ship, look) with its command runner, ledger and the Mediterranean quay markets (`/api/v1/markets/{port}`, the only trade path). Later milestones: [roadmap](../docs/roadmap.md).
 
 ## Run it locally
 
@@ -29,8 +29,8 @@ Before pushing backend changes, run `make backend-check`: Composer validation, P
 | --- | --- |
 | `src/Account/` | Sign-up, confirmation, password reset and administrator actions. No HTTP types. |
 | `src/Presence/` | Presence report rules (pure), the DBAL store and the service |
-| `src/Captain/` | Captain state (pure value), shared-data catalogue, look validation, the interim berth rule, the DBAL store, the service and the `CaptainLocation` seam. No HTTP types. |
-| `src/Economy/` | Command runner, `Command`/`Effects`/`Rejection` values, ledger writer and audit, input checks, rules version. No HTTP types. |
+| `src/Captain/` | Captain state (pure value), shared-data catalogue, look validation, the DBAL store, the service and the account-page query. No HTTP types. |
+| `src/Economy/` | Command runner, `Command`/`Effects`/`Rejection` values, ledger writer and audit, input checks, rules version, and the island-lab catalogue (`Rules\EconomyCatalogue`) the captain reads. No HTTP types. |
 | `src/Audit/` | Audit log writer and event names |
 | `src/Settings/` | Run-time game settings (the guest play switch), DBAL reads and writes, audited changes |
 | `src/Admin/Stats.php` | Read-only figures for the overview |
@@ -57,7 +57,7 @@ The deployment copies the ocean lab build into `public/`, so `/` serves the brow
 
 ### Account dashboard
 
-`/account` is the signed-in player's page. It shows the captain name, email, status, sign-up date and last sign-in (UTC), a **Play** button to `/`, and the admin panel link for administrators. It reads `user_account`, `audit_event` and the player's own captain through the read-only `App\Captain\CaptainQuery`. **Your captain** (`templates/account/_captain.html.twig`) shows the purse, the active hull and its hold capacity, owned hulls and outfits with their acquisition time, the hold (units, mass, used and total kg), the entrepôt (slots used of 18), the berth labelled "reported by your game client (interim)" and the last 20 receipts with their silver change. Without a captain it says "Start the game to commission your captain."
+`/account` is the signed-in player's page. It shows the captain name, email, status, sign-up date and last sign-in (UTC), a **Play** button to `/`, and the admin panel link for administrators. It reads `user_account`, `audit_event` and the player's own captain through the read-only `App\Captain\CaptainQuery`. **Your captain** (`templates/account/_captain.html.twig`) shows the purse, the active hull and its hold capacity, owned hulls and outfits with their acquisition time, the hold (units, mass, used and total kg), the entrepôt (slots used of 18) and the last 20 receipts with their silver change ("Bought 5 grain at Venice"). Without a captain it says "Start the game to commission your captain."
 
 - **Change password** (`/account/password`) asks for the current password and a new one of at least 10 characters. The password, the session version and the `account.password_changed` audit row commit in one flush. Every other session ends. The browser that made the change stays signed in, because its session is saved with the new password and session version, and it gets a new session id. A wrong current password changes nothing and writes `account.password_change_failed`. No email is sent yet.
 - Password changes are limited to 5 attempts per 15 minutes per account, counted whether or not they succeed, so a stolen session cannot guess the current password quickly. Over the limit the page answers 429.
@@ -94,23 +94,23 @@ The world view page polls `/admin/world/players.json` every 3 s with one request
 
 ## Captain
 
-Each account has at most one captain, created by `POST /api/v1/captain` ([API](../docs/api.md#captain)). The server owns everything about it; the game may cache the JSON but never sends state back. Authority split and the interim berth trust: [decision](../docs/decisions.md#2026-12-13--server-owned-captain-and-interim-berth).
+Each account has at most one captain, created by `POST /api/v1/captain` ([API](../docs/api.md#captain)). The server owns everything about it; the game may cache the JSON but never sends state back. Authority split: [decision](../docs/decisions.md#2026-12-13--server-owned-captain-and-interim-berth).
 
 | Table | Holds |
 | --- | --- |
 | `captain` | One row per account (unique `user_id`, cascade on account deletion): purse in integer soldi (CHECK ≤ 10^12), active hull, look JSON, guide flag and counters, `revision` (+1 per committed change) |
 | `captain_cargo` | `(captain, store, commodity) → units`, store `hold` or `entrepot`; zero rows are deleted (CHECK units > 0) |
 | `captain_ship_item` | Owned hulls and outfits with the price paid; the starter hull at 0 |
-| `captain_berth_claim` | INTERIM: claimed mooring, origin (`spawn` or a settlement), departure time in UTC ms, refused docks on this leg |
+| `captain_berth_claim` | RETIRED: the island lab's client-claimed mooring. Kept as an unused table (no destructive migration); nothing reads or writes it since the berth endpoint was removed |
 | `action_receipt` | One row per applied command with a key: `(captain, command_id)` unique, SHA-256 request hash, the response body |
 | `ledger_entry` | Append-only silver and cargo movements with `balance_after` and a counterparty (`grant:start`, `market:<id>`...) |
 
 - Ids of hulls, items, commodities and settlements are validated against `../shared/data` (`CaptainCatalog`), not SQL foreign keys. `app:economy:audit` reports unknown ids.
-- The starting purse (`lab-trade.json startingPurseMinor`) and the starter hull (the one hull `lab-shipyard.json` prices at 0) come from server data only. Creation writes the captain row, the starter hull, the berth claim at the spawn, receipt `server:create` and one `grant:start` ledger row in one transaction.
-- A look is validated against `shared/data/captain/wardrobe.json`, which the game also reads. Look, guide and berth changes write no receipt and no ledger row.
+- The starting purse (`lab-trade.json startingPurseMinor`) and the starter hull (the one hull `lab-shipyard.json` prices at 0) come from server data only. Creation writes the captain row, the starter hull, receipt `server:create` and one `grant:start` ledger row in one transaction. The first quay-market order creates the captain the same way when the account has none (grant from `coastal-markets.json`).
+- A look is validated against `shared/data/captain/wardrobe.json`, which the game also reads. Look and guide changes write no receipt and no ledger row.
 - The rules version is the first 12 hex digits of SHA-256 over `"<path>\n<sha256 of the file>\n"` for each rules file in path order (`CaptainCatalog::RULES_FILES` plus `ships/*.json`). A write with a different `X-Rules-Version` header gets 409 `rules_changed`; no header passes.
-- **Interim berth.** `POST /api/v1/captain/berth` accepts the client's dock claim at settlement S only once `now − departedAtMs ≥ max(0, distance(origin, S.harbour) − r_origin − S.dockRadiusM) / passageSpeedCapMs` (42 m/s in `shared/data/economy/online-interim.json`, server clock). Re-docking at the port just left is immediate. The first refusal of a leg writes one `berth.rejected_passage` audit row. Presence reports are never read (an architecture test enforces it). The movement work replaces this behind `CaptainLocation`.
-- **Economy commands** (`EconomyController`, `EconomyService`, [API](../docs/api.md#economy)): `TradeCommand`, `TransferCommand` and `YardOrderCommand` adapt the pure rules in `App\Economy\Rules` to the runner. `RuleAdapter` maps `CaptainState` and the berth from `CaptainLocation` to a `RuleState`, an `Outcome` to `Effects` (purse and cargo deltas, ledger lines, receipt, added items, active hull, guide counters) and a `Refusal` to a `Rejection` with the same code. The `economy_command` limiter, the rules version check and input validation run before any lock. `CaptainCatalog` delegates commodities, prices, the shipyard and the starting purse to `EconomyCatalogue`, so one parser reads them.
+- **Quay markets** (`MarketController`, `App\Market\MarketService`, [API](../docs/api.md#markets), [rules](../docs/economy.md#server-and-recovery)) are the only trade path. Position, lease, hull and sails come from the server's movement plan, never from the client. The island lab's economy endpoints (`EconomyController`: trades, transfers, shipyard orders, receipts) and the client-claimed `POST /api/v1/captain/berth` were removed on 2026-12-13 because they debited the same purse from the island price book on a client-trusted berth ([decision](../docs/decisions.md#2026-12-13--server-owned-captain-and-interim-berth)); `RemovedIslandRoutesTest` keeps them answering 404.
+- `CaptainCatalog` delegates commodities, the shipyard and the starting purse to `EconomyCatalogue`, so one parser reads them.
 - Account deletion cascades through every captain table, receipts and ledger included. Cheater evidence goes with it; this is accepted for alpha. Keep receipts and ledger rows otherwise; retention is decided with IP retention before launch.
 
 ## Command runner
@@ -122,8 +122,8 @@ Each account has at most one captain, created by `POST /api/v1/captain` ([API](.
 3. `SELECT * FROM captain WHERE user_id = ? FOR UPDATE`: the lock root. No row: 404 `captain_missing`.
 4. Re-read `user_account.suspended_at` (plain read): suspended since sign-in gives 403 `account_suspended`.
 5. With a key: look up `action_receipt (captain_id, command_id)` under the root lock. Same hash: replay the stored response. Other hash: 409 `idempotency_conflict`.
-6. `CaptainLocation::dockedSettlement()` (locking read of the berth claim), then berth claim, ship items and cargo `FOR UPDATE` in that order.
-7. `Command::decide(CaptainState, ?berth, CaptainCatalog, nowMs)`, pure, returns a `Rejection` (nothing written) or `Effects`. `Effects` refuses to exist unless its ledger lines sum to its purse and cargo changes, per account and asset.
+6. Ship items and cargo `FOR UPDATE`, in that order.
+7. `Command::decide(CaptainState, CaptainCatalog, nowMs)`, pure, returns a `Rejection` (nothing written) or `Effects`. `Effects` refuses to exist unless its ledger lines sum to its purse and cargo changes, per account and asset.
 8. Write the captain rows (revision + 1), insert the receipt, append ledger lines with running `balance_after`, COMMIT.
 
 A deadlock or lock wait timeout (`RetryableException`) rolls back the attempt. The runner makes at most 3 attempts with 20–80 ms of random jitter between them, then answers 503 `busy` with `Retry-After: 1`; the client retries with the same key. Rejected commands are not stored, so a retry is evaluated again ("applied at most once"; a rejection changed nothing). Rate limits and input validation run before step 1, so a 429 or 422 never takes a lock.
@@ -133,10 +133,10 @@ A deadlock or lock wait timeout (`RetryableException`) rolls back the attempt. T
 Every writer, present or future, takes locks in this order:
 
 1. `captain` rows, by `captain.id` ascending when there are several.
-2. The location row (`captain_berth_claim`, or movement's row later). Movement's dock and undock transitions lock the captain row first.
+2. The captain's `movement_actor` row (quay-market orders).
 3. `captain_ship_item`.
 4. `captain_cargo`, hold before entrepot, commodity ascending.
-5. Shared economy rows (market stock, later), by natural key.
+5. Shared economy rows (`port_stock`), by natural key.
 6. Inserts: `action_receipt`, then `ledger_entry`.
 
 `user_account` is read without a lock inside the transaction, because an account deletion locks `user_account` before it cascades to `captain`.
@@ -149,12 +149,13 @@ Every writer, present or future, takes locks in this order:
 | --- | --- |
 | 1 | `captain.purse_minor` = Σ `delta` of `purse`/`silver` lines |
 | 2 | each `captain_cargo.units` = Σ `delta` of that store and commodity (missing row = 0) |
-| 3 | a transfer receipt nets 0 per commodity across hold and entrepot, purse untouched |
-| 4 | a trade receipt moves `−side × unitPrice × quantity` silver and `side × quantity` units of its commodity, nothing else; `unitPrice` equals the price book when the receipt's `rulesVersion` is the current one |
-| 5 | a yard receipt moves `−pricePaidMinor` and nothing else, and the item is owned (at that price when bought); each captain owns one item per purchase plus the starter hull |
-| 6 | silver is created only by `grant:start` (creation receipts) and `market:*` sales, and destroyed only by `market:*` purchases and `yard:*`; cargo enters and leaves the hold only through `market:*` and moves between stores only through `store:transfer` |
-| 7 | no balance below 0 or above 10^12, no zero cargo row (UNSIGNED columns and CHECK constraints back it) |
-| 8 | each `balance_after` = previous `balance_after` + `delta` per captain, account and asset |
+| 3 | a market receipt moves `−total` silver and `+units` of its commodity into the hold on a buy (`+total`, `−units` on a sale), with `market:<settlementId>` as counterparty on every line, and nothing else |
+| 4 | items are granted only at creation: each commissioned captain owns exactly one item, the starter hull at price 0 |
+| 5 | silver is created only by `grant:start` (creation receipts) and `market:*` lines of market receipts, and destroyed only by `market:*` lines; cargo enters and leaves the hold only through `market:*`; nothing moves the entrepôt |
+| 6 | no balance below 0 or above 10^12, no zero cargo row (UNSIGNED columns and CHECK constraints back it) |
+| 7 | each `balance_after` = previous `balance_after` + `delta` per captain, account and asset |
+
+The island-lab receipt kinds (`trade`, `transfer`, `yard`) no longer have invariants of their own: no endpoint writes them, so any such ledger line is reported under invariant 5. They never reached a deployed database (`develop` and `main` never had the island endpoints).
 
 The audit also lists hull, item and commodity ids that the shared data no longer defines.
 
@@ -167,13 +168,12 @@ The audit also lists hull, item and commodity ids that the shared data no longer
 | Lock held longer than the wait | 3 attempts, then 503 `busy`; nothing written |
 | Account suspended mid-session | Next request is anonymous (401); a command already past authentication stops at step 4 with 403 |
 | Shared data changed by a deploy | 409 `rules_changed` before any lock; the client reloads |
-| Claimed dock too soon | 409 `passage_too_short` with `retryAfterMs` and the current captain; berth unchanged |
 | Body over 8 KiB, unknown field, malformed JSON | 413 `payload_too_large` or 422 `invalid_input` before any lock |
 | Exception after some writes | The transaction rolls back: no captain change, receipt or ledger row survives |
 
 ## Audit log and statistics
 
-`audit_event` records sign-ins, failed and throttled sign-ins, sign-outs, sign-ups, confirmations, reset requests and resets, password changes and refused changes, **Sign out on all devices**, every administrator action, console account commands, rejected position jumps and refused berth claims (first per leg), with UTC time and client IP. A failed sign-in on an unknown address is logged without the address. Deleting an account sets its user columns to NULL and keeps the captain name in `subject_label`. Rows older than 90 days are deleted by the cron command. IP retention is a privacy decision still open before launch ([roadmap](../docs/roadmap.md#m3--playable-closed-alpha)).
+`audit_event` records sign-ins, failed and throttled sign-ins, sign-outs, sign-ups, confirmations, reset requests and resets, password changes and refused changes, **Sign out on all devices**, every administrator action, console account commands, rejected position jumps and guest-play switches, with UTC time and client IP. A failed sign-in on an unknown address is logged without the address. Deleting an account sets its user columns to NULL and keeps the captain name in `subject_label`. Rows older than 90 days are deleted by the cron command. IP retention is a privacy decision still open before launch ([roadmap](../docs/roadmap.md#m3--playable-closed-alpha)).
 
 The overview counts accounts, sign-ins and live players with indexed range queries. Peak and history of online players come from `online_sample`, one row per cron run.
 

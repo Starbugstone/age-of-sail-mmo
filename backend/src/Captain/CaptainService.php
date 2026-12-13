@@ -4,13 +4,9 @@ declare(strict_types=1);
 
 namespace App\Captain;
 
-use App\Audit\AuditLog;
-use App\Audit\AuditType;
 use App\Captain\Command\CreateCaptain;
-use App\Captain\Command\Dock;
 use App\Captain\Command\SetGuide;
 use App\Captain\Command\SetLook;
-use App\Captain\Command\Undock;
 use App\Economy\CaptainCommandRunner;
 use App\Economy\CaptainSeed;
 use App\Economy\CommandKey;
@@ -19,16 +15,20 @@ use App\Entity\User;
 use Psr\Clock\ClockInterface;
 
 /**
- * Captain use cases for the API: bootstrap read, commission, look, guide and the interim berth.
+ * Captain use cases for the API: bootstrap read, commission, look and guide.
  * Every write goes through CaptainCommandRunner, so it takes the captain row lock first.
  */
 final class CaptainService
 {
-    /** What the online game may offer. The rest stays offline-only until it runs on server time. */
+    /**
+     * What the online game may offer through the captain API. Trade runs on the Mediterranean quay
+     * markets (/api/v1/markets/{port}); there is no online entrepôt or shipyard since the island
+     * endpoints were removed (docs/decisions.md 2026-12-13).
+     */
     public const FEATURES = [
         'trade' => true,
-        'entrepot' => true,
-        'shipyard' => true,
+        'entrepot' => false,
+        'shipyard' => false,
         'fishing' => false,
         'contracts' => false,
         'pve' => false,
@@ -39,7 +39,6 @@ final class CaptainService
         private readonly CaptainStore $store,
         private readonly CaptainCommandRunner $runner,
         private readonly CaptainCatalog $catalog,
-        private readonly AuditLog $audit,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -97,26 +96,6 @@ final class CaptainService
     public function setGuide(User $user, bool $enabled): CommandOutcome
     {
         return $this->runner->run(self::id($user), new SetGuide($enabled));
-    }
-
-    public function dock(User $user, string $settlementId): CommandOutcome
-    {
-        $outcome = $this->runner->run(self::id($user), new Dock($settlementId));
-        if ('passage_too_short' === $outcome->rejection?->code && 1 === $this->store->recordRejectedDock(self::id($user))) {
-            // One audit row per leg: the counter restarts at the next undock.
-            $this->audit->recordNow(AuditType::BERTH_REJECTED, null, $user, [
-                'settlementId' => $settlementId,
-                'originId' => $outcome->state->berth?->originId,
-                'retryAfterMs' => \is_int($outcome->rejection->details['retryAfterMs'] ?? null) ? $outcome->rejection->details['retryAfterMs'] : null,
-            ]);
-        }
-
-        return $outcome;
-    }
-
-    public function undock(User $user): CommandOutcome
-    {
-        return $this->runner->run(self::id($user), new Undock());
     }
 
     private static function id(User $user): int

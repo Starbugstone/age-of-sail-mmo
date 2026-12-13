@@ -18,7 +18,7 @@ framework:
             limit: 5
             interval: '15 minutes'
 
-        # Captain and economy API (docs/api.md#captain), per user. Checked before any row lock.
+        # Captain API (docs/api.md#captain), per user. Checked before any row lock.
         captain_read:
             policy: token_bucket
             limit: 20
@@ -31,10 +31,6 @@ framework:
             policy: sliding_window
             limit: 5
             interval: '1 hour'
-        economy_command:
-            policy: token_bucket
-            limit: 20
-            rate: { interval: '10 seconds', amount: 10 }
         # GET /api/v1/auth/session, per user or, signed out, per client IP.
         session_read:
             policy: token_bucket
@@ -50,6 +46,7 @@ framework:
             policy: token_bucket
             limit: 10
             rate: { interval: '10 seconds', amount: 5 }
+        # Quay markets (docs/api.md#markets), per user: board reads and orders share it.
         coastal_market:
             policy: token_bucket
             limit: 20

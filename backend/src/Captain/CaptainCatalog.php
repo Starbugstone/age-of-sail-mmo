@@ -10,20 +10,13 @@ use App\Economy\Rules\EconomyCatalogue;
 /**
  * The shared data definitions the server rules read (../shared/data, the same files the game
  * reads). Loaded once per instance; a malformed file is a deployment error and throws.
- * Commodities, prices, the shipyard and the starting purse come from EconomyCatalogue (the
- * parser the economy rules use); this class adds hull details, harbours, the spawn, the
- * interim passage cap and the wardrobe.
+ * Commodities, the shipyard and the starting purse come from EconomyCatalogue; this class adds
+ * hull details and the wardrobe.
  *
- * @phpstan-type Point array{x: float, z: float}
  * @phpstan-type Hull array{id: string, name: string, cargoCapacityKg: int, maxSpeedMs: float}
  * @phpstan-type Commodity array{id: string, name: string, unitMassKg: int, stackLimit: int}
- * @phpstan-type Settlement array{id: string, name: string, harbour: Point, dockRadiusM: float}
- * @phpstan-type Price array{buy: int, sell: int}
  * @phpstan-type Data array{
  *     hulls: array<string, Hull>,
- *     settlements: array<string, Settlement>,
- *     spawn: Point,
- *     passageSpeedCapMs: float,
  *     palette: array<string, list<string>>,
  *     toggles: list<string>,
  * }
@@ -39,7 +32,6 @@ final class CaptainCatalog
         'economy/commodities.json',
         'economy/lab-shipyard.json',
         'economy/lab-trade.json',
-        'economy/online-interim.json',
         'economy/settlements.json',
     ];
 
@@ -79,7 +71,7 @@ final class CaptainCatalog
         return $files;
     }
 
-    /** The economy rules' view of the same shared data (one parser for prices, cargo and the yard). */
+    /** The economy catalogue's view of the same shared data (one parser for commodities, cargo and the yard). */
     public function economy(): EconomyCatalogue
     {
         return $this->economy ??= EconomyCatalogue::fromSharedData($this->sharedDataDir);
@@ -113,62 +105,12 @@ final class CaptainCatalog
         return $this->economy()->itemPrice($id);
     }
 
-    /** @return list<string> */
-    public function itemIds(): array
-    {
-        $economy = $this->economy();
-
-        return array_keys($economy->hullPrices + $economy->outfitPrices);
-    }
-
     /** @return Commodity|null */
     public function commodity(string $id): ?array
     {
         $c = $this->economy()->commodity($id);
 
         return null === $c ? null : ['id' => $c->id, 'name' => $c->name, 'unitMassKg' => $c->unitMassKg, 'stackLimit' => $c->stackLimit];
-    }
-
-    /** @return list<string> */
-    public function commodityIds(): array
-    {
-        return array_keys($this->economy()->commodities);
-    }
-
-    /** @return Price|null fixed lab price per unit at a settlement */
-    public function price(string $settlementId, string $commodityId): ?array
-    {
-        $p = $this->economy()->price($settlementId, $commodityId);
-
-        return null === $p ? null : ['buy' => $p->buy, 'sell' => $p->sell];
-    }
-
-    public function entrepotSlots(): int
-    {
-        return $this->economy()->entrepotSlots;
-    }
-
-    /** @return Settlement|null */
-    public function settlement(string $id): ?array
-    {
-        return $this->data()['settlements'][$id] ?? null;
-    }
-
-    /** @return list<string> */
-    public function settlementIds(): array
-    {
-        return array_keys($this->data()['settlements']);
-    }
-
-    /** @return Point region spawn point (world/lab-region/manifest.json) */
-    public function spawn(): array
-    {
-        return $this->data()['spawn'];
-    }
-
-    public function passageSpeedCapMs(): float
-    {
-        return $this->data()['passageSpeedCapMs'];
     }
 
     /** @return array<string, list<string>> wardrobe slot => allowed palette keys */
@@ -222,19 +164,6 @@ final class CaptainCatalog
             ];
         }
 
-        $settlements = [];
-        foreach (self::obj($this->json('economy/settlements.json')['settlements'] ?? null, 'settlements') as $s) {
-            $s = self::obj($s, 'settlements');
-            $id = self::id($s['id'] ?? null, 'settlements');
-            $settlements[$id] = [
-                'id' => $id,
-                'name' => self::str($s['name'] ?? null, 'settlements'),
-                'harbour' => self::point($s['harbour'] ?? null, 'settlements'),
-                'dockRadiusM' => self::num($s['dockRadiusM'] ?? null, 'settlements'),
-            ];
-        }
-
-        $manifest = $this->json('world/lab-region/manifest.json');
         $wardrobe = $this->json('captain/wardrobe.json');
         $palette = [];
         foreach (self::obj($wardrobe['palette'] ?? null, 'wardrobe palette') as $slot => $colours) {
@@ -250,9 +179,6 @@ final class CaptainCatalog
 
         return [
             'hulls' => $hulls,
-            'settlements' => $settlements,
-            'spawn' => self::point(self::obj($manifest['spawn'] ?? null, 'manifest spawn')['pos'] ?? null, 'manifest spawn'),
-            'passageSpeedCapMs' => self::num($this->json('economy/online-interim.json')['passageSpeedCapMs'] ?? null, 'online-interim'),
             'palette' => $palette,
             'toggles' => $toggles,
         ];
@@ -307,18 +233,5 @@ final class CaptainCatalog
     private static function num(mixed $value, string $where): float
     {
         return (\is_int($value) || \is_float($value)) && $value >= 0 ? (float) $value : throw new \RuntimeException(\sprintf('Shared data: %s needs a non-negative number.', $where));
-    }
-
-    /** @return Point */
-    private static function point(mixed $value, string $where): array
-    {
-        $p = self::obj($value, $where);
-        $x = $p['x'] ?? null;
-        $z = $p['z'] ?? null;
-        if (!(\is_int($x) || \is_float($x)) || !(\is_int($z) || \is_float($z))) {
-            throw new \RuntimeException(\sprintf('Shared data: %s needs a point {x, z}.', $where));
-        }
-
-        return ['x' => (float) $x, 'z' => (float) $z];
     }
 }

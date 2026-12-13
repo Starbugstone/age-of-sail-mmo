@@ -8,9 +8,9 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * INTERIM: where the game client says the captain is moored, bounded by the passage time from
- * the last departure (docs/decisions.md 2026-12-13). Server movement's scene state replaces it.
- * Written with DBAL (App\Captain\ClaimedBerthLocation); mapped for schema validation only.
+ * RETIRED: the island lab's client-claimed mooring. Nothing reads or writes captain_berth_claim
+ * since POST /api/v1/captain/berth was removed (docs/decisions.md 2026-12-13); position comes
+ * from movement. The table is kept (no destructive migration); mapped for schema validation only.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'captain_berth_claim')]

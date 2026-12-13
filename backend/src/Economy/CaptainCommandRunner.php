@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Economy;
 
 use App\Captain\CaptainCatalog;
-use App\Captain\CaptainLocation;
 use App\Captain\CaptainStore;
 use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Clock\ClockInterface;
@@ -16,10 +15,9 @@ use Psr\Clock\ClockInterface;
  *  1. lock the captain row (the lock root; none: 404 captain_missing);
  *  2. re-read the account: suspended since sign-in means 403 account_suspended;
  *  3. look the command key up under the root lock: same hash replays, another hash is a conflict;
- *  4. ask CaptainLocation where the captain is moored (locking read);
- *  5. lock berth claim, ship items and cargo, in that order;
- *  6. Command::decide() (pure); a Rejection writes nothing;
- *  7. write the captain rows, then insert the receipt and the ledger lines; commit.
+ *  4. lock ship items and cargo, in that order;
+ *  5. Command::decide() (pure); a Rejection writes nothing;
+ *  6. write the captain rows, then insert the receipt and the ledger lines; commit.
  *
  * A deadlock or lock wait timeout rolls the attempt back; the runner tries up to MAX_ATTEMPTS
  * times with 20 to 80 ms of jitter, then answers 503 busy and the client retries the same key.
@@ -33,7 +31,6 @@ final class CaptainCommandRunner
 
     public function __construct(
         private readonly CaptainStore $store,
-        private readonly CaptainLocation $location,
         private readonly CaptainCatalog $catalog,
         private readonly Ledger $ledger,
         private readonly ClockInterface $clock,
@@ -104,9 +101,8 @@ final class CaptainCommandRunner
             }
         }
 
-        $berth = $this->location->dockedSettlement($userId);
         $state = $this->store->loadLocked($captain, $account['name']);
-        $decision = $command->decide($state, $berth, $this->catalog, $nowMs);
+        $decision = $command->decide($state, $this->catalog, $nowMs);
         if ($decision instanceof Rejection) {
             return new CommandOutcome($state, $decision);
         }

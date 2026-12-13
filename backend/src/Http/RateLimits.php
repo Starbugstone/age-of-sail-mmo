@@ -19,7 +19,6 @@ final class RateLimits
         #[Target('captain_read.limiter')] private readonly RateLimiterFactoryInterface $captainRead,
         #[Target('captain_write.limiter')] private readonly RateLimiterFactoryInterface $captainWrite,
         #[Target('captain_create.limiter')] private readonly RateLimiterFactoryInterface $captainCreate,
-        #[Target('economy_command.limiter')] private readonly RateLimiterFactoryInterface $economyCommand,
         #[Target('session_read.limiter')] private readonly RateLimiterFactoryInterface $sessionRead,
         #[Target('movement_intent.limiter')] private readonly RateLimiterFactoryInterface $movementIntent,
         #[Target('movement_sync.limiter')] private readonly RateLimiterFactoryInterface $movementSync,
@@ -54,7 +53,7 @@ final class RateLimits
         self::consume($this->captainRead, 'user:'.$userId);
     }
 
-    /** Look, guide and berth changes. */
+    /** Look and guide changes. */
     public function captainWrite(int $userId): void
     {
         self::consume($this->captainWrite, 'user:'.$userId);
@@ -63,12 +62,6 @@ final class RateLimits
     public function captainCreate(int $userId): void
     {
         self::consume($this->captainCreate, 'user:'.$userId);
-    }
-
-    /** Trades, transfers and shipyard orders. */
-    public function economyCommand(int $userId): void
-    {
-        self::consume($this->economyCommand, 'user:'.$userId);
     }
 
     public function sessionRead(?int $userId, ?string $ip): void

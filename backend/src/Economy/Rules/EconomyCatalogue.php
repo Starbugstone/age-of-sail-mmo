@@ -7,15 +7,17 @@ namespace App\Economy\Rules;
 use Symfony\Component\DependencyInjection\Attribute\Autoconfigure;
 
 /**
- * The validated shared economy definitions the rules read: commodities, settlements, fixed lab
- * prices, entrepôt size, hull capacities and shipyard prices. Built by EconomyCatalogueLoader.
+ * The validated island-lab economy definitions (commodities, settlements, fixed lab prices,
+ * entrepôt size, hull capacities, shipyard prices and the starting purse) that CaptainCatalog
+ * reads for the captain endpoints and the account page. Built by EconomyCatalogueLoader. The
+ * island trade, transfer and shipyard rules that used them were removed on 2026-12-13
+ * (docs/decisions.md); Mediterranean quay trades use App\Market.
  */
 #[Autoconfigure(constructor: 'fromSharedData')]
 final readonly class EconomyCatalogue
 {
     /** Above this a purse, price or total is refused (the browser rules lose integer precision in sums). */
     public const MAX_MINOR = 1_000_000_000_000;
-    public const MAX_TRADE_UNITS = 10_000;
     public const STARTER_HULL = 'hero-merchant';
     public const GUIDE_COMMODITY = 'olive-oil';
     public const GUIDE_ORIGIN = 'velastra';
@@ -76,11 +78,5 @@ final readonly class EconomyCatalogue
     public function itemPrice(string $itemId): ?int
     {
         return $this->hullPrices[$itemId] ?? $this->outfitPrices[$itemId] ?? null;
-    }
-
-    /** The state every new captain starts from, undocked. */
-    public function newCaptainState(): RuleState
-    {
-        return new RuleState($this->startingPurseMinor, [], [], self::STARTER_HULL, [self::STARTER_HULL], new GuideCounters(), null);
     }
 }

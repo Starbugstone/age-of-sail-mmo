@@ -40,12 +40,12 @@ final class EconomyAuditTest extends KernelTestCase
         $out = $tester->getDisplay();
         self::assertStringContainsString(\sprintf('invariant 1: captain %d purse 30001, ledger sum 30000', $ids[0]), $out);
         self::assertStringContainsString(\sprintf('invariant 2: captain %d hold salt units 3, ledger sum 0', $ids[1]), $out);
-        self::assertStringContainsString('invariant 8: ledger row', $out);
+        self::assertStringContainsString('invariant 7: ledger row', $out);
         self::assertStringContainsString(\sprintf('catalogue: captain %d sails unknown hull "galleon"', $ids[2]), $out);
         self::assertStringContainsString('4 problem(s)', $out);
     }
 
-    public function testReportsBrokenReceiptInvariantsThreeToSix(): void
+    public function testReportsBrokenReceiptInvariantsThreeToFive(): void
     {
         $kernel = self::bootKernel();
         /** @var CaptainService $captains */
@@ -68,20 +68,28 @@ final class EconomyAuditTest extends KernelTestCase
                 [$id, $receiptId, $account, $asset, $delta, $after, $counterparty],
             );
         };
-        $line($receipt('transfer', ['commodityId' => 'salt', 'quantity' => 3]), 'entrepot', 'salt', 3, 3, 'store:transfer');
-        $line($receipt('trade', ['side' => 'buy', 'settlementId' => 'velastra', 'commodityId' => 'olive-oil', 'quantity' => 2, 'unitPriceMinor' => 180]), 'hold', 'olive-oil', 2, 2, 'market:velastra');
-        $receipt('yard', ['itemId' => 'sweeps', 'purchased' => true, 'pricePaidMinor' => 5500]);
-        $line($receipt('create', []), 'purse', 'silver', 100, 30100, 'gift');
+        // A healthy market buy: 5 grain for 932 at Venice.
+        $buy = $receipt('market', ['settlementId' => 'gn-3164603', 'commodity' => 'grain', 'side' => 'buy', 'units' => 5, 'total' => 932]);
+        $line($buy, 'purse', 'silver', -932, 29068, 'market:gn-3164603');
+        $line($buy, 'hold', 'grain', 5, 5, 'market:gn-3164603');
+        // Short-changed: the sale pays out more silver than its total.
+        $sale = $receipt('market', ['settlementId' => 'gn-3164603', 'commodity' => 'grain', 'side' => 'sell', 'units' => 5, 'total' => 840]);
+        $line($sale, 'purse', 'silver', 900, 29968, 'market:gn-3164603');
+        $line($sale, 'hold', 'grain', -5, 0, 'market:gn-3164603');
+        // An island-lab trade: no endpoint writes these any more, so its silver has no source.
+        $line($receipt('trade', ['side' => 'sell', 'settlementId' => 'velastra', 'commodityId' => 'olive-oil', 'quantity' => 1, 'unitPriceMinor' => 160]), 'purse', 'silver', 160, 30128, 'market:velastra');
+        $db->executeStatement("INSERT INTO captain_ship_item (captain_id, item_id, price_paid_minor, acquired_at) VALUES (?, 'sweeps', 5500, '2026-12-13 10:00:00')", [$id]);
+        $line($receipt('create', []), 'purse', 'silver', 100, 30228, 'gift');
 
         $tester = new CommandTester((new Application($kernel))->find('app:economy:audit'));
         $tester->execute([]);
         self::assertSame(1, $tester->getStatusCode());
         $out = $tester->getDisplay();
-        self::assertStringContainsString('invariant 3: captain '.$id.' transfer receipt', $out);
-        self::assertStringContainsString('invariant 4: captain '.$id.' trade receipt', $out);
-        self::assertStringContainsString('invariant 5: captain '.$id.' yard receipt', $out);
-        self::assertStringContainsString('owns 1 item(s) for 1 purchase(s)', $out);
-        self::assertStringContainsString('invariant 6: captain '.$id.' ledger row', $out);
-        self::assertStringContainsString('via "gift"', $out);
+        self::assertStringNotContainsString('market receipt '.$buy.' ', $out, 'A balanced market order passes.');
+        self::assertStringContainsString('invariant 3: captain '.$id.' market receipt '.$sale.' purse 900, hold -5, for sell 5 for 840', $out);
+        self::assertStringContainsString('invariant 4: captain '.$id.' owns 2 item(s) paid 5500', $out);
+        self::assertStringContainsString('via "market:velastra" in a trade receipt', $out);
+        self::assertStringContainsString('via "gift" in a create receipt', $out);
+        self::assertSame(2, substr_count($out, 'invariant 5: captain '.$id.' ledger row'), 'Only the trade line and the gift have no source.');
     }
 }

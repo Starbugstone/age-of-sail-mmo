@@ -36,8 +36,11 @@ final class ApiRouteScanTest extends WebCase
                 $checked[] = $method.' '.$path;
             }
         }
-        foreach (['GET /api/v1/captain', 'POST /api/v1/captain', 'PUT /api/v1/captain/look', 'PUT /api/v1/captain/guide', 'POST /api/v1/captain/berth', 'GET /api/v1/me'] as $expected) {
+        foreach (['GET /api/v1/captain', 'POST /api/v1/captain', 'PUT /api/v1/captain/look', 'PUT /api/v1/captain/guide', 'GET /api/v1/markets/gn-1', 'POST /api/v1/markets/gn-1', 'GET /api/v1/me'] as $expected) {
             self::assertContains($expected, $checked);
+        }
+        foreach ($checked as $route) {
+            self::assertDoesNotMatchRegularExpression('#^\S+ /api/v1/(economy/|captain/berth)#', $route, 'The island economy routes were removed (RemovedIslandRoutesTest).');
         }
     }
 }
