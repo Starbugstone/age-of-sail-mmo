@@ -8,7 +8,11 @@ The lab has three hulls, NPC traffic, an active deck watch, changing winds and w
 
 ### Ship’s contracts
 
-Open **Contracts** with **J** at sea or choose **View contracts** in either tavern. Pick one notice. **Accept contract** keeps the route on your chart. **Accept & plot course** is available with a clear helm and no unfinished course. Cast off to follow a course plotted in port. The pilot checks the loaded hull against surveyed water and looks for turns around the patrol. Watch the weather, the traffic and the chart warnings while sailing. You can steer yourself or change the route.
+Go ashore and choose **Tavern → View contracts** at the Copper Gull in Velastra or the Salt Bell in Torre Grigia. Only the taverns offer new work. Each captain can have **one active contract** across both towns. You can read the other notices, but you must finish or release your current job before signing another.
+
+**Accept contract** keeps the route on your chart. **Accept & plot course** is available with a clear helm and no unfinished course. Choose **Board ship**, then **Undock** to follow a course plotted in town.
+
+At the helm, press **J** or choose **Menu → Contracts** on a phone to review your active job. You can release an eligible job aboard, but you must return to a tavern for another one. The pilot checks the loaded hull against surveyed water and looks for turns around the patrol. Watch the weather, the traffic and the chart warnings while sailing. You can steer yourself or change the route.
 
 On long passages southeast from Velastra, a tack can carry you into pirate waters even when the line on the chart looks clear. In a south-southeasterly forecast the pilot can offer an extra turn east of the patrol. It checks both legs before plotting. If the wind changes while you wait in port, clear the course and mark the destination again to get a fresh recommendation. The pilot leaves existing marks in place until you change them.
 
@@ -24,7 +28,7 @@ On a rescue, steer toward the quartered red and ivory flag. **Watch boat** follo
 
 ### Replaying a regional draw
 
-Open **F3** and copy the **Event replay** query into the lab URL. For example, `?events=20799-789514418` reproduces the Cicala rescue, with a turn west of the patrol when sailing from spawn. `?events=20800-258205328` reproduces La Perla and `?events=0-0` reproduces Vento Verde. Use a separate browser profile for a new captain. A replay keeps any existing local progress. It pins the public schedule only. Helm input, weather, elapsed time, progression and boarding rolls can still change the result.
+Open **F3** and copy the **Event replay** query into the lab URL. For example, `?events=20799-789514418` puts the Cicala rescue on the tavern board. `?events=20800-258205328` reproduces La Perla and `?events=0-0` reproduces Vento Verde. Use a separate browser profile for a new captain. A replay keeps any existing local progress. It pins the public schedule only. Helm input, weather, elapsed time, progression and boarding rolls can still change the result.
 
 The normal demo takes a fresh draw at real UTC midnight. It chooses the fishing banks, distress signal, featured notice, merchant routes and the earliest time for a boarding rush. The same choice can recur. Existing jobs keep their terms. Nets already soaking, a pursuit in progress and a vessel’s current leg keep their original state. A merchant joins the next route at a clear waypoint. The draw never resets your save or silently redirects your course.
 

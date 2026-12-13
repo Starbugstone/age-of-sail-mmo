@@ -15,10 +15,12 @@ const data = loadLabTradeData();
 function fixture(dayPhase: DayPhase = 'day') {
   const ship = { pos: { x: 125, z: 43 }, speedMs: 0, anchored: false };
   let clock = 0;
+  let atTavern = false;
   const authority = new LabTradeAuthority(
     data,
     {
       reading: () => ship,
+      atTavern: () => atTavern,
       simTimeSec: () => clock,
       capacityKg: () => 120_000,
       calendar: () => ({ dayPhase, season: 'summer' }),
@@ -26,13 +28,23 @@ function fixture(dayPhase: DayPhase = 'day') {
     },
     null,
   );
-  return { ship, authority, setClock: (next: number) => (clock = next) };
+  return { ship, authority, visit: (here: boolean) => (atTavern = here), setClock: (next: number) => (clock = next) };
 }
 
 describe('trade HUD presentation', () => {
-  it('only recommends grounds which are open and skips resting banks', () => {
-    const { authority, ship, setClock } = fixture('night');
+  it('only recommends destinations for town notices or the active job, skipping resting banks', () => {
+    const { authority, ship, setClock, visit } = fixture('night');
     const banks = () => contractDestinations('catch', authority.snapshot(), data, ship.pos).map((p) => p.name);
+    expect(banks()).toEqual([]);
+    expect(authority.dock().ok).toBe(true);
+    expect(banks()).toEqual([]);
+    visit(true);
+    expect(banks()).toEqual(['Secca dei Franti']);
+    expect(authority.contract({ action: 'accept', kind: 'catch', id: 1 }).ok).toBe(true);
+    visit(false);
+    expect(authority.undock().ok).toBe(true);
+    expect(contractDestinations('rescue', authority.snapshot(), data, ship.pos)).toEqual([]);
+    expect(contractDestinations('warrant', authority.snapshot(), data, ship.pos)).toEqual([]);
     ship.pos = data.ground('banco-dei-tonni')!.centre;
     expect(banks()).toEqual(['Secca dei Franti']);
     expect(fishingPresentation(authority.snapshot().fishing)).toMatchObject({
@@ -43,6 +55,11 @@ describe('trade HUD presentation', () => {
     expect(authority.cast().ok).toBe(true);
     setClock(120);
     expect(authority.haul().ok).toBe(true);
+    expect(banks()).toEqual(['Torre Grigia']);
+    ship.pos = data.settlement('torre-grigia')!.harbour;
+    expect(authority.dock().ok).toBe(true);
+    expect(authority.snapshot().contracts.active).toBeNull();
+    visit(true);
     expect(banks()).toEqual([]);
     setClock(420);
     expect(banks()).toEqual(['Secca dei Franti']);

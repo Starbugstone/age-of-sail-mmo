@@ -18,6 +18,7 @@ const s = props.state;
 const log = computed(() => props.trade.contracts);
 const transfer = computed(() => props.job.kind === 'rescue' && props.job.lineAt !== null);
 const rescue = computed(() => props.job.kind === 'rescue' && props.job.aboardAt === null);
+const boatDistance = computed(() => log.value.distanceM ?? Infinity);
 const course = computed(() => s.ship.route?.stops.at(-1) ?? s.ship.waypoint);
 const enRoute = computed(() => !!course.value && s.ship.route?.pauseReason !== 'Arrived');
 const options = computed(() => {
@@ -32,7 +33,7 @@ const options = computed(() => {
     !log.value.ready &&
     (props.job.kind === 'warrant' ||
       (props.job.kind === 'catch' && t.fishing.ground && t.fishing.openGrounds.includes(t.fishing.ground.id)) ||
-      (rescue.value && log.value.distanceM <= contracts.rescue.rangeM))
+      (rescue.value && boatDistance.value <= contracts.rescue.rangeM))
   )
     return [];
   const targets = contractDestinations(props.job.kind, t, lab.tradeData, s.ship.pos);
@@ -50,7 +51,7 @@ const progress = computed(() => Math.min(1, log.value.transferSec / contracts.re
 </script>
 <template>
   <div
-    v-if="!brief || !enRoute || transfer || log.atDestination || s.ui.trackBoat || (rescue && log.distanceM <= 500)"
+    v-if="!brief || !enRoute || transfer || log.atDestination || s.ui.trackBoat || (rescue && boatDistance <= 500)"
     class="job"
     role="group"
     aria-label="Active contract"
@@ -79,7 +80,7 @@ const progress = computed(() => Math.min(1, log.value.transferSec / contracts.re
     >
       Choose Mark pirate patrol.
     </p>
-    <p v-if="s.ship.anchor && !transfer && (!rescue || log.distanceM > contracts.rescue.rangeM)">
+    <p v-if="s.ship.anchor && !transfer && (!rescue || boatDistance > contracts.rescue.rangeM)">
       Weigh anchor to plot a course.
     </p>
     <p v-else-if="trade.docked && course && !s.ship.route?.paused">Undock to follow your course.</p>
@@ -93,7 +94,7 @@ const progress = computed(() => Math.min(1, log.value.transferSec / contracts.re
         Deliver now
       </button>
       <button
-        v-if="rescue && !transfer && log.distanceM <= 60"
+        v-if="rescue && !transfer && boatDistance <= 60"
         type="button"
         class="take"
         :disabled="!!log.lineRefusal"
@@ -102,7 +103,7 @@ const progress = computed(() => Math.min(1, log.value.transferSec / contracts.re
         Throw line
       </button>
       <button
-        v-if="s.ui.trackBoat || (rescue && log.distanceM <= 500)"
+        v-if="s.ui.trackBoat || (rescue && boatDistance <= 500)"
         type="button"
         :aria-pressed="s.ui.trackBoat"
         @click="s.ui.trackBoat = !s.ui.trackBoat"

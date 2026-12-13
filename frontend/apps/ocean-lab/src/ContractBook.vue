@@ -28,7 +28,7 @@ const fee = (kind: ContractKind) => money(contractPay(kind, false, premium(kind)
 const plan = computed(() => contracts[selected.value]);
 const notice = computed(() => notices[selected.value]);
 const issuer = computed(() =>
-  props.state.ui.ashore
+  log.value.canBrowse
     ? props.trade.docked?.settlementId === 'velastra'
       ? 'The Copper Gull'
       : 'The Salt Bell'
@@ -41,8 +41,10 @@ const route = computed(() => {
 const money = (n: number) => formatMoney(n, props.lab()!.tradeData.currency);
 const blocked = computed(() => {
   if (props.trade.fishing.cast) return 'Haul the nets before changing contracts.';
-  if (job.value && !here.value)
-    return 'One job at a time. Your current contract is “' + contracts[job.value.kind].title + '”.';
+  if (job.value && !here.value) {
+    const action = log.value.canAbandon ? 'Finish or release' : 'Finish';
+    return action + ' “' + contracts[job.value.kind].title + '” before taking another contract.';
+  }
   return '';
 });
 const huntWarning = computed(() => {
@@ -90,7 +92,13 @@ function issue(action: 'accept' | 'abandon' | 'deliver', sail = false) {
 onMounted(() => dialog.value?.showModal());
 </script>
 <template>
-  <dialog ref="dialog" class="book" aria-labelledby="book-title" @close="emit('close')">
+  <dialog
+    ref="dialog"
+    class="book"
+    :class="{ signed: !log.canBrowse }"
+    aria-labelledby="book-title"
+    @close="emit('close')"
+  >
     <header>
       <div>
         <small>{{ issuer }}</small>
@@ -99,7 +107,7 @@ onMounted(() => dialog.value?.showModal());
       <button type="button" class="close" autofocus aria-label="Close contracts" @click="dialog?.close()">×</button>
     </header>
     <div class="pages">
-      <nav aria-label="Available contracts">
+      <nav v-if="log.canBrowse" aria-label="Available contracts">
         <button
           v-for="(k, i) in contractKinds"
           :key="k"
@@ -111,7 +119,7 @@ onMounted(() => dialog.value?.showModal());
           <span class="numeral" aria-hidden="true">{{ ['I', 'II', 'III'][i] }}</span>
           <span class="choice"
             ><b>{{ notices[k].role }}<span v-if="premium(k)" class="star" aria-label="Premium"> ✦</span></b
-            ><span>{{ job?.kind === k ? 'Under way' : fee(k) }}</span></span
+            ><span>{{ job?.kind === k ? 'Active' : fee(k) }}</span></span
           >
           <span v-if="log.completed[k]" class="seal" :aria-label="log.completed[k] + ' completed'">✓</span>
         </button>
@@ -127,7 +135,7 @@ onMounted(() => dialog.value?.showModal());
           </p>
         </div>
       </nav>
-      <article>
+      <article v-if="log.canBrowse || here">
         <ContractPrint :kind="selected" />
         <div class="paper">
           <h3>{{ plan.title }}</h3>
@@ -153,11 +161,12 @@ onMounted(() => dialog.value?.showModal());
               <b>+{{ money(plan.bonusMinor) }}</b> · {{ notice.bonus }}
             </div>
           </div>
+          <p v-if="log.canAccept" class="limit">You can take one contract at a time.</p>
           <p v-if="blocked || refusal || huntWarning" class="refusal" role="status">
             {{ refusal || blocked || huntWarning }}
           </p>
           <div class="actions">
-            <template v-if="!job">
+            <template v-if="log.canAccept">
               <button type="button" :class="{ primary: !canMark }" :disabled="!!blocked" @click="issue('accept')">
                 Accept contract
               </button>
@@ -165,9 +174,9 @@ onMounted(() => dialog.value?.showModal());
                 Accept &amp; plot course
               </button>
             </template>
-            <button v-else-if="!here" type="button" @click="select(job.kind)">View active contract</button>
+            <button v-else-if="job && !here" type="button" @click="select(job.kind)">View active contract</button>
             <template v-else-if="ask">
-              <span>Leave without pay?</span>
+              <span>Leave without pay?{{ log.canBrowse ? '' : ' Visit a tavern to take another job.' }}</span>
               <button type="button" @click="ask = false">Keep job</button>
               <button type="button" @click="issue('abandon')">Confirm release</button>
             </template>
@@ -268,6 +277,12 @@ small {
 .pages {
   display: grid;
   grid-template-columns: 29% 1fr;
+}
+.book.signed {
+  width: min(var(--safe-width) * 0.96, 36rem);
+}
+.signed .pages {
+  display: block;
 }
 nav {
   display: flex;
@@ -438,6 +453,11 @@ footer {
 }
 .book .actions button:focus-visible {
   outline-color: #884826;
+}
+.limit {
+  color: #3e504d;
+  font-size: 0.9em;
+  margin-bottom: 0.7em;
 }
 .refusal,
 .objective {

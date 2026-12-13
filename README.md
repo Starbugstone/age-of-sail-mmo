@@ -6,11 +6,11 @@ An original browser-based multiplayer maritime trading and exploration game. Thi
 
 Use W, A, S and D or the on-screen helm. Press **M** for the chart and **?** for Help. For a first trade, select Velastra’s anchor symbol, slow below 1 kn and dock. Select **Market** to walk to the stalls and buy olive oil. Choose **Board ship**, mark Torre Grigia and undock. Sell at the market there and visit the **Shipyard** to spend the profit. Choose **Free sail** to skip the guide. Help lets you turn it back on or reset the local save.
 
-On a phone, tap **Chart** to plot a course or **Menu** for inventory, contracts, piracy and help. Tap the compass to see the sea state, point of sail and minimap zoom controls. Tap it again to clear the view.
+On a phone, tap **Chart** to plot a course or **Menu** for inventory, your active contract, piracy and help. Tap the compass to see the sea state, point of sail and minimap zoom controls. Tap it again to clear the view.
 
 At either port, choose **Customise** and then **Portrait** to turn the captain and try on clothes. Save the outfit to wear it at the helm. On Medium or High, keep scrolling in or spreading two fingers past the usual sailing view to [watch the crew up close](docs/gameplay-demo.md#5-walk-through-velastra-and-torre-grigia).
 
-Press **J** or visit a tavern to see the [ship’s contracts](docs/gameplay-demo.md#ships-contracts). Rescue three survivors, bring a fresh catch to the Salt Bell or take a warrant for the Red Kestrel. A gold star marks the daily premium. Choose **Accept & plot course** to put the pilot on the job.
+Only town taverns offer new [contracts](docs/gameplay-demo.md#ships-contracts). Go ashore in Velastra or Torre Grigia and choose **Tavern → View contracts**. You can take **one contract at a time**. Rescue three survivors, bring a fresh catch to the Salt Bell or take a warrant for the Red Kestrel. A gold star marks the daily premium. Choose **Accept & plot course** to put the pilot on the job. At the helm, press **J** to review your active job.
 
 Select **Mark pirate patrol** to sail toward the pennant southeast of Velastra. The [Red Kestrel](docs/pve.md) attacks when you enter the circle. Stay at the helm to fight or escape. When the lines catch, you have five seconds to cut free with **4** or counter-board with **5**. Damage follows your ship back to port. If you lose, the battle report shows what took your last hull points and which goods were stolen.
 

@@ -68,7 +68,8 @@ export function contractDestinations(
   data: TradeLabData,
   ship: Vec2,
 ): Destination[] {
-  const { active, site, ready, target } = snapshot.contracts;
+  const { active, canBrowse, site, ready, target } = snapshot.contracts;
+  if (!canBrowse && active?.kind !== kind) return [];
   const nearest = (a: Destination, b: Destination) => routeDistance(ship, a.pos) - routeDistance(ship, b.pos);
   if (active?.kind === kind && ready) {
     return data.settlements
@@ -78,7 +79,7 @@ export function contractDestinations(
   }
   switch (kind) {
     case 'rescue':
-      return [site];
+      return site ? [site] : [];
     case 'warrant':
       return [pirateDestination];
     case 'catch':
@@ -97,6 +98,7 @@ export function contractObjective(active: Assignment, s: TradeLabSnapshot): stri
     if (active.aboardAt !== null)
       return 'Three aboard · Dock at either port' + (c.returnSec ? ' · Bonus ' + remainingTime(c.returnSec) : '');
     if (active.lineAt !== null) return 'Line fast · Hold steady';
+    if (!c.site || c.distanceM === null) return 'Find the red and white flag.';
     if (c.distanceM > 100) return 'Find ' + c.site.name + ' · Red and white flag';
     return c.site.name + ' · ' + Math.ceil(c.distanceM) + ' m · ' + (c.lineRefusal || 'Boat in reach');
   }

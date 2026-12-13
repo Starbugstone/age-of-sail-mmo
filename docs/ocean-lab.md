@@ -100,7 +100,7 @@ The lab exposes a client-only test surface for this: URL start parameters and `w
 - A small piece of the Mediterranean: open water, a stretch of wild limestone coast with a beach and pines (preferred reference: `concept-art/wild-shore-refined.webp`), a few islets and rocks. Only charted land appears on the horizon.
 - Sail freely, approach the shore without sailing onto land, and see your ship on a minimap and a full chart.
 - Trade at Velastra and Torre Grigia, fish on two charted grounds or take the [pirate bounty](pve.md). Right-click or tap an NPC for [ship orders](piracy.md). The [local rules](economy.md#lab-test-fixed-prices-and-fishing) read the simulated ship and clock.
-- Open [contracts](gameplay-demo.md#ships-contracts) with **J** or in a tavern. The [event draw](gameplay-demo.md#replaying-a-regional-draw) rotates at midnight UTC. The diagnostics panel gives the replay parameter. Use `?events=fixture` for a fixed rehearsal or `?fishing=fixture` to hold just the fishing marks.
+- Find and accept [contracts](gameplay-demo.md#ships-contracts) in either town’s tavern. At the helm, **J** opens the active job. The [event draw](gameplay-demo.md#replaying-a-regional-draw) rotates at midnight UTC. The diagnostics panel gives the replay parameter. Use `?events=fixture` for a fixed rehearsal or `?fishing=fixture` to hold just the fishing marks.
 - Small compared with the final world, but built so the world can grow: data-driven regions, chunked terrain and streamed assets. Adding regions must not change per-frame cost near the player.
 
 ## Packages
@@ -449,7 +449,7 @@ Earlier saves without captain data use the brig. If only the course is invalid, 
 
 Local traffic and shoal contacts supply short HUD notices. The [visual response](../frontend/apps/ocean-lab/src/contactMotion.ts) adds damped motion to the render pose only. Reduced motion leaves the notice visible. The client never infers damage, rewards or server outcomes from this effect.
 
-On phones, **Chart** and **Menu** sit beside the current objective. A pennant marks the destination on the water. Use **Menu** for the ship’s ledger, contracts, piracy and help. Tap the compass to expand the sailing details and minimap controls. Closing the menu leaves the course intact.
+On phones, **Chart** and **Menu** sit beside the current objective. A pennant marks the destination on the water. Use **Menu** for the ship’s ledger, your active contract, piracy and help. Tap the compass to expand the sailing details and minimap controls. Closing the menu leaves the course intact.
 
 On arrival the HUD puts docking, fishing or rescue actions first. The mark and its clear button remain in **Menu**. During a pursuit on a short portrait screen, swipe the hull readings to see the rest of the report. The countdown and orders stay in place as you scroll.
 

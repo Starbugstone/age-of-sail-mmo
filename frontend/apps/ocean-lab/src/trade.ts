@@ -49,6 +49,7 @@ export function readNets(trade: LabTradeAuthority, position: Vec2): NetReading {
 
 export interface LabTradeOptions {
   motion: () => ShipMotionState;
+  atTavern?: () => boolean;
   timeSec: () => number;
   checkpoint?: () => unknown;
   merchants?: () => readonly MerchantReading[];
@@ -74,6 +75,7 @@ export function createLabTrade(options: LabTradeOptions, data: TradeLabData = lo
         return { pos: m.pos, headingRad: m.headingRad, speedMs: m.speedMs, anchored: m.anchor?.phase === 'holding' };
       },
       simTimeSec: options.timeSec,
+      atTavern: options.atTavern,
       // Match save validation even during a hull preview or while a shipyard switch reloads.
       capacityKg: () => fleet[trade.state().captain.hull].cargoCapacityKg,
       checkpoint: options.checkpoint,

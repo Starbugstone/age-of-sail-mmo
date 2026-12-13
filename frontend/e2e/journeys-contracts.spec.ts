@@ -1,5 +1,5 @@
-import type { Page } from '@playwright/test';
-import { expect, lab, labState, openLab, test, type LabHook } from './support/lab';
+import type { BrowserContext, Page } from '@playwright/test';
+import { expect, lab, labState, openLab, test, type LabHook, type LabParams } from './support/lab';
 import { boardShip } from './support/port';
 
 const options = { paused: 1, quality: 'low', hour: 12, season: 'summer', sea: 'breeze', windFrom: 244, windKn: 13 };
@@ -7,6 +7,47 @@ const book = (page: Page) => page.getByRole('dialog', { name: 'Ship’s contract
 const button = (page: Page, name: RegExp) => page.getByRole('button', { name });
 const log = async (page: Page) => (await labState(page)).trade!.contracts;
 const signal = async (page: Page) => (await lab(page, 'region')).places.find((p) => p.kind === 'distress');
+const velastra = { x: 125, z: -52, headingDeg: 90 };
+
+async function viewNotices(page: Page) {
+  await page.getByTestId('port-tavern').click();
+  await button(page, /^View contracts$/).click({ timeout: 90000 });
+  await expect(book(page)).toBeVisible();
+  expect((await log(page)).canBrowse).toBe(true);
+}
+
+// Reuse only the unsigned checkpoint from a real walk. Each voyage opens its own day's notices.
+let copperGull: Awaited<ReturnType<BrowserContext['storageState']>> | undefined;
+async function startAtTavern(page: Page, params: LabParams) {
+  if (copperGull) await page.context().setStorageState(copperGull);
+  await openLab(page, params);
+  if (!copperGull) {
+    await lab(page, 'setPose', velastra);
+    await button(page, /^Dock at Velastra/).click();
+  }
+  await viewNotices(page);
+  copperGull ??= await page.context().storageState();
+}
+
+async function signAndBoard(page: Page, role: RegExp) {
+  await book(page).getByRole('button', { name: role }).click();
+  await button(page, /^Accept contract/).click();
+  await boardShip(page);
+}
+
+async function expectNoContracts(page: Page) {
+  await expect(button(page, /^Contracts/)).toHaveCount(0);
+  await page.keyboard.press('j');
+  await expect(book(page)).toHaveCount(0);
+  expect((await labState(page)).ui.contractsOpen).toBe(false);
+  expect(await log(page)).toMatchObject({
+    active: null,
+    canBrowse: false,
+    canAccept: false,
+    featured: null,
+    site: null,
+  });
+}
 
 async function sail(page: Page, goal: 'boat' | 'velastra' | 'torre-grigia' | 'patrol') {
   const ended = await page.evaluate((goal) => {
@@ -16,7 +57,7 @@ async function sail(page: Page, goal: 'boat' | 'velastra' | 'torre-grigia' | 'pa
         trade = game.trade!;
       if (pose.grounded) return 'grounded';
       if (trade.patrol.battle) return 'patrol';
-      if (goal === 'boat' && trade.contracts.distanceM <= 35 && !trade.contracts.lineRefusal) return goal;
+      if (goal === 'boat' && (trade.contracts.distanceM ?? Infinity) <= 35 && !trade.contracts.lineRefusal) return goal;
       if (trade.dock?.settlementId === goal && !trade.dockRefusal) return goal;
     }
     return game.ui.waypointNotice || game.ship.route?.pauseReason || 'timeout';
@@ -24,15 +65,80 @@ async function sail(page: Page, goal: 'boat' | 'velastra' | 'torre-grigia' | 'pa
   expect(ended).toBe(goal);
 }
 
+test('only the tavern offers work, even after docking and walking around Torre Grigia', async ({ page }) => {
+  await openLab(page, { ...options, events: '20813-97695908' });
+  await expectNoContracts(page);
+  await lab(page, 'setPose', { x: 2028, z: -1395, headingDeg: 180 });
+  expect((await lab(page, 'dock', 'torre-grigia')).ok).toBe(true);
+  await expectNoContracts(page);
+  await button(page, /^Go ashore$/).click();
+  await expect(page.getByTestId('port-board')).toHaveAttribute('aria-current', 'location');
+  await expectNoContracts(page);
+  await viewNotices(page);
+  await expect(book(page)).toContainText('The Salt Bell');
+  await expect(book(page).getByRole('navigation', { name: 'Available contracts' }).getByRole('button')).toHaveCount(3);
+  await button(page, /^Close contracts$/).click();
+  await page.getByTestId('port-chapel').click();
+  await expect(page.getByTestId('port-chapel')).toHaveAttribute('aria-current', 'location', { timeout: 90000 });
+  await expect.poll(async () => (await log(page)).canBrowse).toBe(false);
+  await expectNoContracts(page);
+  await viewNotices(page);
+  await signAndBoard(page, /^Fishing/);
+  expect(await log(page)).toMatchObject({ active: { kind: 'catch' }, canBrowse: false, featured: null, site: null });
+  await page.keyboard.press('j');
+  await expect(book(page)).toContainText('Supper at the Salt Bell');
+  await expect(book(page).getByRole('navigation')).toHaveCount(0);
+  await expect(button(page, /^Release contract/)).toBeVisible();
+});
+
+test('one active contract follows the captain to the other tavern until explicitly released', async ({ page }) => {
+  const replay = { ...options, events: 'fixture' };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startAtTavern(page, replay);
+  await expect(book(page)).toContainText('one contract at a time');
+  await signAndBoard(page, /^Fishing/);
+  const { active, nextId } = await log(page);
+  expect(active?.kind).toBe('catch');
+  expect((await lab(page, 'undock')).ok).toBe(true);
+  await lab(page, 'setPose', { x: 2028, z: -1395, headingDeg: 180 });
+  await button(page, /^Dock at Torre Grigia/).click();
+  await viewNotices(page);
+  await openLab(page, replay);
+  await viewNotices(page);
+  await expect(book(page)).toContainText('The Salt Bell');
+  await expect(book(page).getByRole('button', { name: /^Fishing Active/ })).toHaveAttribute('aria-pressed', 'true');
+  for (const other of [/^Rescue/, /^Privateer/]) {
+    await book(page).getByRole('button', { name: other }).click();
+    await expect(book(page)).toContainText('Finish or release “Supper at the Salt Bell”');
+    await expect(book(page).getByRole('button', { name: /^Accept/ })).toHaveCount(0);
+    expect(await log(page)).toMatchObject({ active, nextId, canBrowse: true, canAccept: false });
+  }
+  await button(page, /^View active contract$/).click();
+  await button(page, /^Release contract/).click();
+  await button(page, /^Keep job$/).click();
+  expect((await log(page)).active).toEqual(active);
+  await button(page, /^Release contract/).click();
+  await button(page, /^Confirm release/).click();
+  await expect(book(page)).toHaveCount(0);
+  await viewNotices(page);
+  await book(page)
+    .getByRole('button', { name: /^Rescue/ })
+    .click();
+  await button(page, /^Accept contract/).click();
+  expect(await log(page)).toMatchObject({ active: { kind: 'rescue' }, nextId: nextId + 2, canAccept: false });
+});
+
 test('rescue at sea, reload during recovery, pay exactly once and take a new notice in the tavern', async ({
   page,
 }) => {
   const replay = { ...options, events: 'fixture' };
-  await openLab(page, replay);
+  await startAtTavern(page, replay);
   expect(await signal(page)).toBeUndefined();
-  await page.keyboard.press('j');
+  await expect(book(page)).toContainText('The Copper Gull');
   await expect(book(page)).toContainText('La Perla');
-  await button(page, /^Accept & plot course/).click();
+  await signAndBoard(page, /^Rescue/);
+  await lab(page, 'resetShip');
+  await button(page, /^Mark La Perla/).click();
   const target = await signal(page);
   expect(target).toMatchObject({ name: 'La Perla', radiusM: 35 });
   expect((await labState(page)).ship.waypoint).toEqual(target!.pos);
@@ -59,14 +165,9 @@ test('rescue at sea, reload during recovery, pay exactly once and take a new not
   await expect(page.getByText('Contract paid')).toBeVisible();
   expect((await lab(page, 'wallet')).minor).toBe(35200);
   expect((await log(page)).last).toMatchObject({ kind: 'rescue', bonus: true, port: 'velastra' });
-  await page.getByTestId('port-tavern').click();
-  await button(page, /^View contracts/).click({ timeout: 90000 });
+  await viewNotices(page);
   await expect(book(page)).toContainText('52.00 silver');
-  await book(page)
-    .getByRole('button', { name: /^Fishing/ })
-    .click();
-  await button(page, /^Accept contract/).click();
-  await boardShip(page);
+  await signAndBoard(page, /^Fishing/);
   await openLab(page, replay);
   expect((await log(page)).active?.kind).toBe('catch');
   expect((await log(page)).completed.rescue).toBe(1);
@@ -81,44 +182,69 @@ test('one UTC rotation changes the notices and leaves the accepted rescue, cours
     await lab(page, 'nextFrames', 2);
   };
   await page.clock.setFixedTime(new Date('2026-12-09T23:59:55Z'));
-  await openLab(page, options);
-  await button(page, /^Menu$/).click();
-  await button(page, /^Contracts/).click();
+  await startAtTavern(page, options);
+  expect((await log(page)).featured).toBe('rescue');
   await expect(book(page)).toContainText('Cicala');
   await expect(book(page)).toContainText('daily premium');
   await button(page, /^Accept & plot course/).click();
+  await boardShip(page);
+  const target = await signal(page);
+  expect((await labState(page)).ship.route?.stops.at(-1)).toEqual(target!.pos);
+  // Replot from the original offshore start to exercise the two-leg detour around the patrol.
+  await lab(page, 'resetShip');
+  await button(page, /^Mark Cicala/).click();
   const plan = (await labState(page)).ship.route!;
   expect(plan.stops).toHaveLength(2);
-  const target = await signal(page);
   expect(target!.pos).toEqual(plan.stops.at(-1));
+  const signedDay = (await labState(page)).trade!.regionalDay!.utcDay;
   await day('2026-12-10T00:00:04Z');
-  expect((await log(page)).featured).toBe('catch');
-  expect((await log(page)).active?.premium).toBe(true);
+  expect((await labState(page)).trade!.regionalDay?.utcDay).toBe(signedDay + 1);
+  expect(await log(page)).toMatchObject({
+    canBrowse: false,
+    featured: null,
+    active: { kind: 'rescue', premium: true },
+    site: { name: 'Cicala', pos: target!.pos },
+  });
   expect(await signal(page)).toEqual(target);
   expect((await labState(page)).ship.route?.stops).toEqual(plan.stops);
+  await page.keyboard.press('j');
+  await expect(book(page)).toContainText('Cicala');
+  await expect(book(page)).toContainText('daily premium');
+  await expect(book(page).getByRole('navigation')).toHaveCount(0);
+  await expect(book(page).getByRole('button', { name: /^(Fishing|Privateer|Accept)/ })).toHaveCount(0);
+  await button(page, /^Return to helm$/).click();
   await openLab(page, options);
   expect(await signal(page)).toEqual(target);
   await button(page, /^Menu$/).click();
   await button(page, /^Contracts/).click();
+  await expect(book(page)).toContainText('Cicala');
+  await expect(book(page).getByRole('navigation')).toHaveCount(0);
   await button(page, /^Release contract/).click();
   await button(page, /^Confirm release/).click();
+  await expect(book(page)).toHaveCount(0);
   expect(await signal(page)).toBeUndefined();
-  expect((await log(page)).site.name).toBe('Vento Verde');
+  await expectNoContracts(page);
+  await button(page, /^Menu$/).click();
+  await expect(button(page, /^Contracts/)).toHaveCount(0);
+  await button(page, /^Close$/).click();
   expect((await labState(page)).ship.route?.stops).toEqual(plan.stops);
+  await lab(page, 'setPose', velastra);
+  await button(page, /^Dock at Velastra/).click();
+  await viewNotices(page);
+  expect(await log(page)).toMatchObject({ featured: 'catch', site: { name: 'Vento Verde' } });
+  await expect(book(page)).toContainText('Vento Verde');
   await day('2026-12-09T23:59:59Z');
-  expect((await log(page)).site.name).toBe('Vento Verde');
+  expect(await log(page)).toMatchObject({ featured: 'catch', site: { name: 'Vento Verde' } });
   expect((await lab(page, 'wallet')).minor).toBe(30000);
 });
 
 test('fishing notice counts the actual haul and takes five baskets at Torre Grigia', async ({ page }) => {
-  await openLab(page, { ...options, events: 'fixture' });
+  await startAtTavern(page, { ...options, events: 'fixture' });
+  await signAndBoard(page, /^Fishing/);
+  expect((await lab(page, 'undock')).ok).toBe(true);
   await lab(page, 'setHelm', { sails: 'furled' });
   await lab(page, 'setPose', { x: 1500, z: -2500, headingDeg: 0 });
-  await page.keyboard.press('j');
-  await book(page)
-    .getByRole('button', { name: /^Fishing/ })
-    .click();
-  await button(page, /^Accept contract/).click();
+  expect(await log(page)).toMatchObject({ active: { kind: 'catch' }, canBrowse: false, featured: null, site: null });
   await button(page, /^Cast nets/).click();
   await lab(page, 'step', 120);
   await page.getByTestId('hud-haul').click();
@@ -147,11 +273,9 @@ test('the Banco fishing course leaves room to tack past the patrol as the wind t
     z: -52,
   });
   expect((await lab(page, 'dock', 'velastra')).ok).toBe(true);
-  await page.keyboard.press('j');
-  await book(page)
-    .getByRole('button', { name: /^Fishing/ })
-    .click();
-  await button(page, /^Accept contract/).click();
+  await button(page, /^Go ashore$/).click();
+  await viewNotices(page);
+  await signAndBoard(page, /^Fishing/);
   await button(page, /^Mark Banco dei Tonni/).click();
   expect((await lab(page, 'undock')).ok).toBe(true);
   const result = await page.evaluate(() => {
@@ -179,15 +303,13 @@ test('the Banco fishing course leaves room to tack past the patrol as the wind t
 });
 
 test('marking a warrant from the western Banco after acceptance rounds the headland', async ({ page }) => {
-  await openLab(page, { ...options, events: '20813-97695908', windFrom: 0, load: 0.5 });
+  await startAtTavern(page, { ...options, events: '20813-97695908', windFrom: 0, load: 0.5 });
+  await signAndBoard(page, /^Privateer/);
+  expect((await lab(page, 'undock')).ok).toBe(true);
   const bank = (await lab(page, 'region')).places.find((p) => p.name === 'Banco dei Tonni')!;
   expect(bank.pos).toEqual({ x: -3453, z: 3572 });
+  await lab(page, 'setHelm', { sails: 'reefed' });
   await lab(page, 'setPose', { ...bank.pos, headingDeg: 0 });
-  await page.keyboard.press('j');
-  await book(page)
-    .getByRole('button', { name: /^Privateer/ })
-    .click();
-  await button(page, /^Accept contract/).click();
   await button(page, /^Mark pirate patrol/).click();
   const course = (await labState(page)).ship.route;
   expect(course?.stops.length).toBeGreaterThan(1);
@@ -208,12 +330,11 @@ test('the replay query preserves fixed fishing grounds alongside a regional draw
 });
 
 test('the Kestrel warrant adds a separate payment only when the captain reaches Velastra', async ({ page }) => {
-  await openLab(page, { ...options, events: 'fixture' });
-  await page.keyboard.press('j');
-  await book(page)
-    .getByRole('button', { name: /^Privateer/ })
-    .click();
-  await button(page, /^Accept & plot course/).click();
+  await startAtTavern(page, { ...options, events: 'fixture' });
+  await signAndBoard(page, /^Privateer/);
+  // The timed intercept starts from the same spawn, heading and sail fill as the pursuit journey.
+  await lab(page, 'resetShip');
+  await button(page, /^Mark pirate patrol/).click();
   await lab(page, 'setHelm', { sails: 'reefed' });
   await lab(page, 'step', 42.8);
   await page.keyboard.press('6');

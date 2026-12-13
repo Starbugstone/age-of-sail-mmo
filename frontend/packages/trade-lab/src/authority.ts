@@ -75,6 +75,8 @@ export interface KeyValueStorage {
 }
 
 export interface LabShipProbe {
+  /** Current proximity to the tavern attendant, from the walking simulation. */
+  atTavern?(): boolean;
   boardingRoll?: () => number;
   checkpoint?(): unknown;
   reading(): ShipReading;
@@ -300,7 +302,16 @@ export class LabTradeAuthority {
   }
 
   contract(command: ContractCommand): LabResult<null> {
-    const result = commandContract(this.save, this.probe.reading(), this.now(), this.data, command, this.events);
+    const atTavern = command.action === 'accept' && this.probe.atTavern?.() === true;
+    const result = commandContract(
+      this.save,
+      this.probe.reading(),
+      this.now(),
+      this.data,
+      command,
+      this.events,
+      atTavern,
+    );
     if (!result.ok) return this.refuse(result.reason);
     this.commit(result.save);
     return this.done(result.message, null);
@@ -492,7 +503,7 @@ export class LabTradeAuthority {
       authority: 'lab',
       regionalDay: this.events ? { utcDay: this.events.utcDay, seed: this.events.seed } : null,
       captain: save.captain,
-      contracts: contractSnapshot(save, ship, now, this.events),
+      contracts: contractSnapshot(save, ship, now, data, this.events, this.probe.atTavern?.() === true),
       piracy: piracySnapshot(save, ship, this.probe.merchants?.() ?? [], now, data, capacityKg),
       patrol: {
         ...battleSnapshot(

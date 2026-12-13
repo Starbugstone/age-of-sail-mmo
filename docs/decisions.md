@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
 
+## 2026-12-13 — Contracts come from towns
+
+Captains must be in town to find or accept new work. The demo uses the taverns in Velastra and Torre Grigia. The [contract rules](gameplay-demo.md#ships-contracts) check the ship’s berth and the captain’s presence at the tavern. Each captain has at most one active contract across all towns. A new notice cannot replace an unfinished assignment. The log aboard keeps the signed job, its terms and its progress. Returning to port still settles a qualifying delivery on docking.
+
 ## 2026-12-13 — Game name: Maestrale
 
 The game is called **Maestrale**, after the north-westerly Mediterranean wind. The working title "Age of Sail MMO" is already in use elsewhere and is retired. Use Maestrale in every player-facing string, page title, doc heading and skill description. "The age of sail" stays acceptable as the name of the historical period.

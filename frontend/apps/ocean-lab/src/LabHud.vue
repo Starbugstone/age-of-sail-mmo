@@ -68,12 +68,14 @@ watch(
     paymentTimer = window.setTimeout(() => (payment.value = ''), 12500);
   },
 );
-watch(
-  () => s.ui.contractsOpen,
-  (open) => {
-    if (open) raidsOpen.value = false;
-  },
-);
+// The town noticeboard and the signed contract share a dialog. Never leave a
+// hidden modal blocking the helm after releasing a job or leaving the tavern.
+const canReadBook = computed(() => (s.ui.ashore ? s.trade?.contracts.canBrowse : !!s.trade?.contracts.active));
+watch([() => s.ui.contractsOpen, canReadBook], ([open, allowed]) => {
+  if (!open) return;
+  if (!allowed) s.ui.contractsOpen = false;
+  else raidsOpen.value = false;
+});
 watch(
   () => s.trade?.patrol.battle?.id,
   (id) => {
@@ -142,7 +144,8 @@ const arrived = computed(() => s.ship.route?.pauseReason === 'Arrived');
 const hasArrivalAction = computed(() => {
   const t = s.trade;
   if (!t) return false;
-  const atBoat = t.contracts.active?.kind === 'rescue' && t.contracts.distanceM <= contracts.rescue.rangeM;
+  const atBoat =
+    t.contracts.active?.kind === 'rescue' && (t.contracts.distanceM ?? Infinity) <= contracts.rescue.rangeM;
   return !!(t.dock || t.docked || t.fishing.ground || t.fishing.cast || atBoat);
 });
 const tackCourses = computed(() => {
@@ -341,7 +344,7 @@ const resetStats = (): void => {
     <div class="loading" role="status">{{ !s.ready && !s.error ? 'Raising sail…' : '' }}</div>
 
     <ContractBook
-      v-if="s.ui.contractsOpen && s.trade && s.ready"
+      v-if="s.ui.contractsOpen && canReadBook && s.trade && s.ready"
       :state="s"
       :trade="s.trade"
       :lab="lab"
@@ -498,10 +501,9 @@ const resetStats = (): void => {
             {{ menuOpen ? 'Close' : 'Menu' }}
           </button>
           <button
-            v-if="!brief && s.trade && !s.trade.patrol.battle"
+            v-if="!brief && s.trade?.contracts.active && !s.trade.patrol.battle"
             type="button"
             class="hunt book-toggle"
-            :class="{ assigned: s.trade.contracts.active }"
             aria-haspopup="dialog"
             aria-keyshortcuts="J"
             @click="s.ui.contractsOpen = true"
@@ -713,7 +715,8 @@ const resetStats = (): void => {
           <template v-if="compact">
             <dt>Menu</dt>
             <dd>
-              Check your voyage, inventory and contracts. Tap the compass for sailing details and map zoom controls.
+              Check your voyage, inventory and active contract. Tap the compass for sailing details and map zoom
+              controls.
             </dd>
           </template>
           <dt><kbd>A</kbd> / <kbd>D</kbd> or <kbd>←</kbd> / <kbd>→</kbd></dt>
@@ -728,9 +731,9 @@ const resetStats = (): void => {
           <dd>Open chart · close panel or clear waypoint</dd>
           <dt><kbd>J</kbd> · Contracts</dt>
           <dd>
-            Pick up a rescue, fishing order or warrant aboard or at a tavern. Accept &amp; plot course starts a route.
-            The harbour pays on arrival. For a rescue, match the quartered flag on the chart to the boat and hold steady
-            after throwing the line.
+            Go ashore in either town and choose Tavern → View contracts. You can take one job at a time. At the helm, J
+            opens your active contract. The harbour pays on arrival. For a rescue, match the quartered flag on the chart
+            to the boat and hold steady after throwing the line.
           </dd>
           <dt><kbd>?</kbd> · <kbd>F3</kbd> · <kbd>R</kbd></dt>
           <dd>Help · diagnostics · reset ship</dd>
@@ -1101,9 +1104,6 @@ const resetStats = (): void => {
   width: 1.32em;
   height: 1.32em;
   flex: none;
-}
-.hud-actions .assigned {
-  box-shadow: inset 3px 0 #f6a14a;
 }
 .hud .hud-actions button {
   box-shadow:

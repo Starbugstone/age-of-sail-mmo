@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import region from '@shared/data/world/lab-region/manifest.json';
 import { LabTradeAuthority } from './authority';
-import { contractPay, contracts, type ContractKind } from './contracts';
+import { contractKinds, contractPay, contracts, type ContractKind } from './contracts';
 import { patrol } from './patrol';
 import { MAX_MINOR } from './data';
 import { parseSave, SAVE_KEY, serializeSave } from './save';
 import { freshSave } from './rules';
 import { data, FakeShip, MemoryStorage, moored, reef, shoal, torre, velastra } from './testSupport';
 
-function start(kind: ContractKind) {
+const world = { bounds: region.bounds, elevationAt: () => -80 };
+
+function sign(kind: ContractKind, seed?: number) {
   const ship = Object.assign(new FakeShip(), { boardingRoll: () => 1 });
   const storage = new MemoryStorage();
   const reload = () => {
@@ -16,16 +19,122 @@ function start(kind: ContractKind) {
     return authority;
   };
   const lab = reload();
+  if (seed !== undefined) lab.applyRegionalDay(world, { utcDay: 0, seed }, false);
+  expect(lab.dock().ok).toBe(true);
+  ship.atTavern = () => true;
   const order = { action: 'accept', kind, id: 1 } as const;
   expect(lab.contract(order).ok).toBe(true);
   expect(lab.contract(order).ok).toBe(false);
   return { ship, storage, lab, reload };
 }
 
+function start(kind: ContractKind) {
+  const voyage = sign(kind);
+  voyage.ship.atTavern = () => false;
+  expect(voyage.lab.undock().ok).toBe(true);
+  return voyage;
+}
+
 describe('ships’ contracts', () => {
-  it('only accepts one contract and rejects stale or unknown orders', () => {
-    const { lab, reload } = start('warrant');
-    expect(lab.contract({ action: 'accept', kind: 'catch', id: 2 }).ok).toBe(false);
+  it.each(contractKinds)('requires a real berth and a live tavern visit to sign a %s', (kind) => {
+    const ship = new FakeShip();
+    const storage = new MemoryStorage();
+    const lab = new LabTradeAuthority(data, ship, storage);
+    const order = { action: 'accept', kind, id: 1, atTavern: true, dockedAt: velastra.id } as const;
+    const denied = () => {
+      const before = serializeSave(lab.state());
+      const writes = storage.writes;
+      expect(lab.snapshot().contracts).toMatchObject({
+        canBrowse: false,
+        canAccept: false,
+        site: null,
+        distanceM: null,
+        featured: null,
+      });
+      const result = lab.contract(order);
+      if (result.ok) throw Error('Accepted outside the tavern');
+      expect(result.reason).toMatch(/tavern/);
+      expect(serializeSave(lab.state())).toBe(before);
+      expect(storage.writes).toBe(writes);
+    };
+
+    ship.ship = moored(shoal.centre);
+    denied();
+    ship.ship = moored(velastra.harbour);
+    ship.atTavern = () => true;
+    denied();
+    expect(lab.dock().ok).toBe(true);
+    ship.atTavern = undefined;
+    denied();
+    ship.atTavern = () => false;
+    denied();
+    ship.atTavern = () => true;
+    ship.ship = moored(torre.harbour);
+    denied();
+    ship.ship = moored(velastra.harbour, data.dockMaxSpeedKn);
+    denied();
+    ship.ship = moored(velastra.harbour);
+    expect(lab.contract(order).ok).toBe(true);
+  });
+
+  it.each([velastra, torre])('rechecks the tavern at $name after leaving and reloading', (port) => {
+    const ship = new FakeShip();
+    const storage = new MemoryStorage();
+    const lab = new LabTradeAuthority(data, ship, storage);
+    ship.ship = moored(port.harbour);
+    expect(lab.dock().ok).toBe(true);
+    ship.atTavern = () => true;
+    expect(lab.snapshot().contracts.canBrowse).toBe(true);
+    const order = { action: 'accept', kind: 'catch', id: 1 } as const;
+    ship.atTavern = () => false;
+    expect(lab.contract(order).ok).toBe(false);
+    const resumed = new LabTradeAuthority(data, ship, storage);
+    expect(resumed.snapshot().contracts.canBrowse).toBe(false);
+    expect(resumed.contract(order).ok).toBe(false);
+    ship.atTavern = () => true;
+    expect(resumed.contract(order).ok).toBe(true);
+    expect(resumed.undock().ok).toBe(true);
+    expect(resumed.snapshot().contracts).toMatchObject({ canBrowse: false, site: null, active: { kind: 'catch' } });
+    expect(resumed.contract({ action: 'abandon', id: 2 }).ok).toBe(true);
+    expect(resumed.contract({ ...order, id: 3 }).ok).toBe(false);
+  });
+
+  it.each(contractKinds)('keeps the signed %s until release at the other tavern after a new UTC draw', (kind) => {
+    // Each draw features the signed job on day zero and a different job on day one.
+    const seed = { rescue: 9, catch: 2, warrant: 6 }[kind];
+    const { lab, ship, storage, reload } = sign(kind, seed);
+    const signed = lab.snapshot().contracts.active;
+    expect(signed).toMatchObject({ kind, premium: true });
+    ship.atTavern = () => false;
+    expect(lab.undock().ok).toBe(true);
+    ship.ship = moored(torre.harbour);
+    expect(lab.dock().ok).toBe(true);
+
+    const resumed = reload();
+    resumed.applyRegionalDay(world, { utcDay: 1, seed }, false);
+    ship.atTavern = () => true;
+    const replacement = resumed.schedule!.featured;
+    expect(replacement).not.toBe(kind);
+    expect(resumed.snapshot().contracts).toMatchObject({ canBrowse: true, canAccept: false, active: signed });
+    const before = structuredClone(resumed.state());
+    const writes = storage.writes;
+    for (const candidate of contractKinds) {
+      const id = resumed.snapshot().contracts.nextId;
+      const result = resumed.contract({ action: 'accept', kind: candidate, id });
+      if (result.ok) throw Error(`Accepted ${candidate} while signed to ${kind}`);
+      expect(result.reason).toMatch(/already have a contract/i);
+      expect(resumed.state()).toEqual(before);
+      expect(storage.writes).toBe(writes);
+    }
+
+    expect(resumed.contract({ action: 'abandon', id: 2 }).ok).toBe(true);
+    expect(resumed.snapshot().contracts.canAccept).toBe(true);
+    expect(resumed.contract({ action: 'accept', kind: replacement, id: 3 }).ok).toBe(true);
+    expect(reload().snapshot().contracts.active).toMatchObject({ kind: replacement, premium: true });
+  });
+
+  it('rejects stale or unknown orders after release', () => {
+    const { lab, reload } = sign('warrant');
     expect(lab.contract({ action: 'abandon', id: 2 }).ok).toBe(true);
     expect(lab.contract({ action: 'accept', kind: 'rescue', id: 2 }).ok).toBe(false);
     expect(lab.contract({ action: 'accept', kind: '__proto__' as ContractKind, id: 3 }).ok).toBe(false);
@@ -37,7 +146,7 @@ describe('ships’ contracts', () => {
     const { lab, ship, storage, reload } = start('rescue');
     const line = { action: 'line', id: 2 } as const;
     expect(lab.contract(line).ok).toBe(false);
-    const { pos } = lab.snapshot().contracts.site;
+    const { pos } = lab.snapshot().contracts.site!;
     ship.ship = moored(pos, 1.51);
     expect(lab.contract(line).ok).toBe(false);
     ship.ship = moored({ x: pos.x + 35, z: pos.z }, 1.5);
@@ -67,7 +176,7 @@ describe('ships’ contracts', () => {
     [180.1, false],
   ] as const)('resumes mid-line, delivers once after %s seconds and rotates the next site', (elapsed, bonus) => {
     const { lab, ship, reload, storage } = start('rescue');
-    const site = lab.snapshot().contracts.site;
+    const site = lab.snapshot().contracts.site!;
     ship.ship = moored(site.pos);
     lab.contract({ action: 'line', id: 2 });
     ship.time = 3.75;
@@ -88,8 +197,9 @@ describe('ships’ contracts', () => {
     expect(ashore.snapshot().contracts.last).toMatchObject({ kind: 'rescue', port: torre.id, bonus });
     expect(ashore.dock().ok).toBe(true);
     expect(ashore.contract({ action: 'deliver', id: 3 }).ok).toBe(false);
+    ship.atTavern = () => true;
     expect(ashore.contract({ action: 'accept', kind: 'rescue', id: 4 }).ok).toBe(true);
-    expect(ashore.snapshot().contracts.site.name).not.toBe(site.name);
+    expect(ashore.snapshot().contracts.site!.name).not.toBe(site.name);
     expect(ashore.state().purseMinor).toBe(data.startingPurseMinor + contractPay('rescue', bonus));
     expect(ashore.state().captain.reputation).toBe(contracts.rescue.reputation);
   });
@@ -168,7 +278,7 @@ describe('ships’ contracts', () => {
     'resumes the last frame of an overdue line with a fresh proximity check, in range %s',
     (inRange) => {
       const { lab, ship, reload } = start('rescue');
-      ship.ship = moored(lab.snapshot().contracts.site.pos);
+      ship.ship = moored(lab.snapshot().contracts.site!.pos);
       lab.contract({ action: 'line', id: 2 });
       ship.time = contracts.rescue.transferSec + 1 / 60;
       lab.persist();
@@ -216,7 +326,7 @@ describe('ships’ contracts', () => {
 
   it('preserves a completed assignment when the purse is full, even through reload', () => {
     const { lab, ship, reload, storage } = start('rescue');
-    ship.ship = moored(lab.snapshot().contracts.site.pos);
+    ship.ship = moored(lab.snapshot().contracts.site!.pos);
     lab.contract({ action: 'line', id: 2 });
     ship.time = 8;
     lab.observe();

@@ -76,6 +76,7 @@ function saveLook() {
       </p>
       <p>“Leaving something behind? Ask at the entrepôt on the waterfront. You can collect it in either port.”</p>
       <button
+        v-if="s.trade.contracts.canBrowse"
         type="button"
         class="jobs"
         @click="

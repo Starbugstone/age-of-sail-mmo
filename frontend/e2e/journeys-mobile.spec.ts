@@ -111,7 +111,8 @@ test('Android keeps the helm above system controls and the sea open for touch af
   expect((await labState(page)).ship.waypoint).not.toBeNull();
 
   await page.getByRole('button', { name: /^Menu/ }).tap();
-  for (const name of [/^Contracts/, /^Inventory/, /^Mark pirate patrol/]) {
+  await expect(page.getByRole('button', { name: /^Contracts/ })).toHaveCount(0);
+  for (const name of [/^Inventory/, /^Mark pirate patrol/]) {
     await page.getByRole('button', { name }).tap({ trial: true });
   }
   await page.getByRole('button', { name: /^Help/ }).tap();
@@ -272,11 +273,22 @@ test('Android shows the next fishing action above the helm even with the finishe
   await page.addStyleTag({
     content: ':root { --safe-left: 32px; --safe-right: 20px; --safe-top: 12px; --lab-ui-scale: 1.3 !important; }',
   });
-  await page.getByRole('button', { name: 'Menu' }).tap();
-  await page.getByRole('button', { name: /^Contracts/ }).tap();
+  await lab(page, 'setPose', { x: 2123, z: -1395, headingDeg: 180, speedKn: 0 });
+  await page.getByRole('button', { name: 'Dock at Torre Grigia' }).tap();
+  await page.getByTestId('port-tavern').tap();
+  await page.getByRole('button', { name: 'View contracts' }).tap({ timeout: 90000 });
   const book = page.getByRole('dialog', { name: 'Ship’s contracts' });
+  await expect(book).toContainText('The Salt Bell');
   await book.getByRole('button', { name: /^Fishing/ }).tap();
   await book.getByRole('button', { name: /^Accept contract/ }).tap();
+  await page.getByTestId('port-board').tap();
+  await page.getByRole('button', { name: 'Undock', exact: true }).tap({ timeout: 90000 });
+  await page.getByRole('button', { name: 'Menu' }).tap();
+  await page.getByRole('button', { name: /^Contracts/ }).tap();
+  await expect(book).toContainText('Supper at the Salt Bell');
+  await expect(book.getByRole('navigation', { name: 'Available contracts' })).toHaveCount(0);
+  await expect(book.getByRole('button', { name: /^Accept/ })).toHaveCount(0);
+  await book.getByRole('button', { name: 'Return to helm' }).tap();
   const bank = { x: 1500, z: -2500 };
   await lab(page, 'setPose', { ...bank, headingDeg: 45, speedKn: 0 });
   await lab(page, 'setRoute', [bank]);

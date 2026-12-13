@@ -54,26 +54,42 @@ describe('regional calendar', () => {
   });
   it('keeps accepted rescue coordinates and premium through rotation, reload and settlement', () => {
     const { lab, ship, reload } = voyage();
+    expect(lab.dock().ok).toBe(true);
+    expect(lab.snapshot().contracts).toMatchObject({ canBrowse: false, site: null, featured: null, distanceM: null });
+    ship.atTavern = () => true;
     const old = lab.snapshot().contracts;
     expect(old.featured).toBe('rescue');
     expect(lab.contract({ action: 'accept', kind: 'rescue', id: 1 }).ok).toBe(true);
+    ship.atTavern = () => false;
+    expect(lab.undock().ok).toBe(true);
     lab.applyRegionalDay(world, tomorrow);
     expect(lab.snapshot().contracts.site).toEqual(old.site);
     const game = reload();
     game.applyRegionalDay(world, tomorrow);
     expect(game.loadProblem).toBeNull();
-    expect(game.snapshot().contracts).toMatchObject({ site: old.site, featured: 'catch', active: { premium: true } });
+    expect(game.snapshot().contracts).toMatchObject({
+      canBrowse: false,
+      site: old.site,
+      featured: null,
+      active: { premium: true },
+    });
     ship.ship = moored(contracts.rescue.sites[draw(tomorrow).rescueIndex]!.pos);
     expect(game.contract({ action: 'line', id: 2 }).ok).toBe(false);
-    ship.ship = moored(old.site.pos);
+    ship.ship = moored(old.site!.pos);
+    expect(game.snapshot().contracts.distanceM).toBe(0);
     expect(game.contract({ action: 'line', id: 2 }).ok).toBe(true);
     ship.time = 9;
     game.observe();
     ship.ship = moored(velastra.harbour);
     game.dock();
-    expect(game.snapshot().contracts.site).not.toEqual(old.site);
+    expect(game.snapshot().contracts).toMatchObject({ site: null, featured: null, distanceM: null });
     expect(reload().state().purseMinor).toBe(data.startingPurseMinor + contractPay('rescue', true, true));
     expect(reload().snapshot().contracts.last).toMatchObject({ bonus: true, premium: true });
+    ship.atTavern = () => true;
+    expect(game.snapshot().contracts).toMatchObject({
+      site: contracts.rescue.sites[draw(tomorrow).rescueIndex],
+      featured: 'catch',
+    });
     expect(game.contract({ action: 'accept', kind: 'rescue', id: 4 }).ok).toBe(true);
     expect(game.snapshot().contracts.active?.premium).toBeUndefined();
   });

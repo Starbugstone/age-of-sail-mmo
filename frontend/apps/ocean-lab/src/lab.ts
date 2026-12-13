@@ -271,6 +271,7 @@ export async function startLab(
   let timeSec = state.sim.timeSec;
   const trade: LabTradeAuthority = createLabTrade({
     motion: () => sim.authoritative(),
+    atTavern: () => !!atService('tavern'),
     merchants: () => traffic.merchants(),
     timeSec: () => timeSec,
     checkpoint: (): Voyage | PortCheckpoint | AppearanceCheckpoint => {
@@ -565,6 +566,10 @@ export async function startLab(
           !trade.state().encounter &&
           (state.ui.contractsOpen || !hasHudModal(state.ui))
         ) {
+          if (!trade.state().contracts?.active) {
+            showWaypointNotice('Visit a town tavern to find contracts.');
+            return;
+          }
           state.ui.contact = null;
           state.ui.contractsOpen = !state.ui.contractsOpen;
         }
@@ -1188,11 +1193,12 @@ export async function startLab(
     history.replaceState(null, '', url);
     location.reload();
   }
-  function atService(id: 'market' | 'shipyard' | 'inventory') {
+  function atService(id: 'market' | 'shipyard' | 'inventory' | 'tavern') {
     return state.ui.ashore && nearbyStop(state.ui.ashore)?.id === id && trade.state().dockedAt;
   }
 
   function setAshore(point: Vec2 | null) {
+    state.ui.contractsOpen = false;
     state.ui.ashore = point ? { x: point.x, z: point.z } : null;
     canvas.inert = !!point;
     updateAudio(sim.current());
@@ -1240,8 +1246,8 @@ export async function startLab(
       publishTrade();
       showWaypointNotice(
         useDailyGrounds
-          ? 'New contracts and fishing grounds. Active jobs keep their terms.'
-          : 'New contracts posted. Active jobs keep their terms.',
+          ? 'Fishing grounds have moved. New notices are in town taverns.'
+          : 'New notices are in town taverns. Active jobs keep their terms.',
       );
     }
     // Hidden tabs can miss midnight. Recheck on return, acceptance and casting.

@@ -78,24 +78,38 @@ export function contractPay(kind: ContractKind, bonus: boolean, premium = false)
   return book[kind].payMinor + (bonus ? book[kind].bonusMinor : 0) + (premium ? book.premiumMinor : 0);
 }
 
-export function contractSnapshot(save: TradeLabSave, ship: ShipReading, now: number, events?: RegionalEvents) {
+function canBrowseContracts(save: TradeLabSave, ship: ShipReading, data: TradeLabData, atTavern: boolean) {
+  return atTavern && !!save.dockedAt && !save.cast && !save.encounter && checkDock(data, ship, save.dockedAt).ok;
+}
+
+export function contractSnapshot(
+  save: TradeLabSave,
+  ship: ShipReading,
+  now: number,
+  data: TradeLabData,
+  events?: RegionalEvents,
+  atTavern = false,
+) {
   const log = save.contracts ?? blank;
   const { active } = log;
   const rescue = active?.kind === 'rescue' ? active : null;
-  const site = rescueSite(log, events);
+  const canBrowse = canBrowseContracts(save, ship, data, atTavern);
+  const site = rescue || canBrowse ? rescueSite(log, events) : null;
   const target = active && active.kind !== 'rescue' ? book[active.kind].port : null;
   const ready = !!active && qualifies(active, save);
   return {
     ...log,
     nextId: save.nextActionId,
-    featured: events?.featured ?? null,
+    canBrowse,
+    canAccept: canBrowse && !active,
+    featured: canBrowse ? (events?.featured ?? null) : null,
     site,
     target,
     ready,
     atDestination: ready && !!save.dockedAt && (!target || target === save.dockedAt),
     bonus: !!active && earnedBonus(active, now),
     canAbandon: !!active && !(rescue && (rescue.lineAt !== null || rescue.aboardAt !== null)),
-    distanceM: Math.hypot(site.pos.x - ship.pos.x, site.pos.z - ship.pos.z),
+    distanceM: site ? Math.hypot(site.pos.x - ship.pos.x, site.pos.z - ship.pos.z) : null,
     lineRefusal: rescue?.aboardAt === null && rescue.lineAt === null ? lineRefusal(save, ship) : '',
     transferSec: !rescue || rescue.lineAt === null ? 0 : Math.max(0, now - rescue.lineAt),
     returnSec:
@@ -162,6 +176,7 @@ export function commandContract(
   data: TradeLabData,
   order: ContractCommand,
   events?: RegionalEvents,
+  atTavern = false,
 ): Result {
   if (order.id !== save.nextActionId || order.id >= Number.MAX_SAFE_INTEGER) return refuse('That order has expired.');
   if (save.encounter || save.cast) return refuse('Finish the pursuit or haul the nets first.');
@@ -176,6 +191,7 @@ export function commandContract(
   if (order.action === 'accept') {
     if (active) return refuse('You already have a contract.');
     if (!contractKinds.includes(order.kind)) return refuse('Unknown contract.');
+    if (!canBrowseContracts(save, ship, data, atTavern)) return refuse('Visit a tavern in town to accept a contract.');
     const text = book[order.kind].title + ' accepted.';
     const terms = events?.featured === order.kind ? { premium: true as const } : {};
     switch (order.kind) {
@@ -192,7 +208,7 @@ export function commandContract(
   }
   if (!active) return refuse('No active contract.');
   if (order.action === 'abandon') {
-    if (!contractSnapshot(save, ship, now).canAbandon) return refuse('Bring the survivors safely ashore.');
+    if (!contractSnapshot(save, ship, now, data).canAbandon) return refuse('Bring the survivors safely ashore.');
     return accept(null, 'Contract released. No payment made.');
   }
   if (order.action !== 'line' || active.kind !== 'rescue' || active.lineAt !== null || active.aboardAt !== null)

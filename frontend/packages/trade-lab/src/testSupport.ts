@@ -43,6 +43,7 @@ export class MemoryStorage implements KeyValueStorage {
 
 /** A movable ship and clock standing in for the lab's sailing simulation. */
 export class FakeShip implements LabShipProbe {
+  atTavern?: () => boolean;
   ship: ShipReading = moored(velastra.harbour);
   time = 0;
   bout = false;
