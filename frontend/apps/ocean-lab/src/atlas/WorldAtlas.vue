@@ -25,13 +25,14 @@ import {
   type Town,
   type Site,
 } from './chart';
+import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
 import { profile, commodities } from './markets';
 import PortMarket from './PortMarket.vue';
 const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
-const props = defineProps<{ ship?: ShipMark; visit?: Town; utcNow?: () => number }>();
+const props = defineProps<{ ship?: ShipMark; passage?: Passage; visit?: Town; utcNow?: () => number }>();
 const emit = defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
 function findShip() {
   if (!props.ship) return;
@@ -60,6 +61,7 @@ watch(filtered, () => {
 });
 const gesture = new PointerGesture();
 const point = computed(() => town.value?.pos ?? selected.value?.landing ?? view.value.center);
+const legEstimate = (p: Vec2) => (props.passage ? duration(arrivalTimes(props.passage, [p])[0]!) : undefined);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
 const geo = computed(() => coordinates(point.value));
 const observer = new ResizeObserver(() => {
@@ -290,6 +292,13 @@ onBeforeUnmount(() => {
         <span
           >{{ town ? 'Town · ' : '' }}{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}°
           {{ geo.lon < 0 ? 'W' : 'E' }}</span
+        >
+        <small v-if="ship?.target && passage" data-testid="active-eta"
+          >Current waypoint · {{ legEstimate(ship.target) }} remaining</small
+        >
+        <small v-if="passage" data-testid="preview-eta"
+          >Est. to {{ selected ? 'approach' : 'centre' }} · {{ legEstimate(selected?.approach ?? view.center) }} sailing
+          time at current wind, direct</small
         >
         <small v-if="berth"
           >■ Quay · {{ berth.lat.toFixed(3) }}° N · {{ Math.abs(berth.lon).toFixed(3) }}°

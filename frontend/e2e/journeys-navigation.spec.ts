@@ -3,8 +3,10 @@ import { test, expect } from './support/lab';
 test.use({ viewport: { width: 980, height: 600 } });
 test('Mediterranean routing from the minimap and atlas reaches the helm', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-13T11:00:00Z'));
+  const relief = page.waitForResponse((r) => r.url().endsWith('/relief/N45E012.bin') && r.ok(), { timeout: 110000 });
   await page.goto('/?quality=low');
   await page.getByRole('button', { name: 'Visit Venice' }).waitFor({ timeout: 80000 });
+  await relief;
   await expect(page.locator('.location')).toContainText('Daylight');
   await page.screenshot({ path: 'lab-captures/atlas/venice-day.png' });
   await page.clock.setFixedTime(new Date('2026-12-13T20:00:00Z'));
@@ -16,6 +18,10 @@ test('Mediterranean routing from the minimap and atlas reaches the helm', async 
   await mini.click({ position: { x: box.width * (0.5 + 942 / 3400), y: box.height / 2 + (box.width * 825) / 3400 } });
   const pilot = page.getByText(/Pilot ·/);
   await expect(pilot).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('waypoint-eta')).toHaveText(/Est\. \d+ (s|min)/);
+  await page.keyboard.press('m');
+  await expect(page.getByTestId('active-eta')).toContainText(/\d+ (s|min) remaining/);
+  await page.keyboard.press('m');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(pilot).toBeHidden();
   await page.keyboard.press('m');

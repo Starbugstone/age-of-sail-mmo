@@ -40,18 +40,14 @@ import { createCoastline } from './coastline';
 import { savedCargoKg, cargoCapacityKg } from './markets';
 
 import { sunlight, skyPhase } from './sun';
+import type { Passage } from './arrival';
 
-export interface Reading {
+export interface Reading extends Passage {
   phase: string;
   epoch?: number;
-  pos: Vec2;
-  headingRad: number;
-  speed: number;
   sails: SailPlan;
   rowing: boolean;
   rowingPhase: ShipRowing['phase'];
-  windFromRad: number;
-  windSpeedMs: number;
   noGoHalfAngleRad: number;
   source: string;
   stale: boolean;
@@ -453,6 +449,8 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
       const nearby = nearestPort(m.pos);
       ui.report({
         phase: skyPhase(sun.elevationDeg),
+        seaState,
+        loadFraction,
         epoch,
         pos: m.pos,
         headingRad: m.headingRad,

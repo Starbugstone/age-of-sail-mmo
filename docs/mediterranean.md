@@ -10,6 +10,12 @@ The compass stays north-up as the camera turns. The pale needle shows heading an
 
 Open **Settings** beside the compass to choose graphics quality or mute sound. **Automatic** uses the renderer reported by the active WebGL context before loading the ship. It recommends High on recognised capable hardware, Medium on unrecognised or masked adapters and Low on software renderers and known low-end hardware. This is a startup estimate. The [measured reference runs](ocean-lab.md#coastal-lighting-and-distance-checks-on-12-december-2026) cover Intel UHD and RTX 2060. Graphics choices stay in browser storage when available. `?quality=low|medium|high|auto` overrides that choice for the current launch. Graphics settings have no effect on navigation or the server.
 
+## Waypoint estimates
+
+Tap open water on the inset or the full chart, or focus the chart and use the arrows and Enter to set its centre as the destination. The helm and chart show the estimated real time remaining to the active waypoint. The chart also estimates sailing time from the ship to the selected approach or chart centre.
+
+The estimate uses the ship’s current speed, heading, load, local sea state and wind. It allows for acceleration, tacking upwind, rowing in a calm and the same ground speed multiplier as the movement model. It assumes conditions hold and the passage is clear. Detours and time spent stopped can extend a voyage. Only one waypoint is active at a time.
+
 ## Solar lighting
 
 The ship and town views use the same NOAA solar calculation as the server fixtures. The online ship uses the synchronised movement clock. The solo game and the brief period before synchronisation use the device UTC clock. At sea the game samples the ship’s current coordinates once per second and on repositioning. A visit uses the selected town’s coordinates and rotates the direction into local harbour axes. Weather changes leave the sun in place. The sky, sea, shadows and ship lights respond to the solar elevation. The moon remains an artistic approximation. The ship’s travel speed multiplier does not advance the day.

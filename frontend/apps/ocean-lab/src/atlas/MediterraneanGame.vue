@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watchEffect } from 'vue';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
+import { arrivalTimes, duration } from './arrival';
 import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
@@ -26,6 +27,10 @@ const error = ref(''),
 const inset = ref<HTMLCanvasElement>();
 const geo = computed(() => (ship.value ? coordinates(ship.value.pos) : null));
 const town = computed(() => ship.value?.nearby.town);
+const remaining = computed(() => {
+  const r = ship.value;
+  return r?.target ? duration(arrivalTimes(r, [r.target])[0]!) : '';
+});
 const caption = computed(() => town.value && landmarks[town.value.id]?.name);
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 let game: Awaited<ReturnType<typeof sail>> | undefined;
@@ -143,7 +148,12 @@ onBeforeUnmount(() => {
       />
       <section class="helm plaque" aria-label="Helm">
         <div v-if="ship.target || ship.message" class="course">
-          <template v-if="ship.target">Pilot · {{ range(distance(ship.pos, ship.target)) }}</template>
+          <template v-if="ship.target"
+            ><span>Pilot · {{ range(distance(ship.pos, ship.target)) }}</span>
+            <span data-testid="waypoint-eta" title="Estimated real sailing time remaining with the current wind"
+              >Est. {{ remaining }}</span
+            ></template
+          >
           <template v-else>{{ ship.message }}</template>
           <button @click="game?.cancel()">Cancel</button>
         </div>
@@ -172,6 +182,7 @@ onBeforeUnmount(() => {
       v-if="chart && ship"
       class="full"
       :ship="ship"
+      :passage="ship"
       :visit="visit"
       :utc-now="game?.utcNow"
       @back="toggleChart()"
