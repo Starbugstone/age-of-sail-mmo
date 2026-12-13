@@ -10,6 +10,7 @@ use App\Account\PasswordChangeInput;
 use App\Account\PasswordInput;
 use App\Account\RegistrationInput;
 use App\Audit\AccountActivity;
+use App\Captain\CaptainQuery;
 use App\Entity\User;
 use App\Http\RateLimits;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -33,6 +34,7 @@ final class AccountController extends AbstractController
         private readonly ValidatorInterface $validator,
         private readonly RateLimits $limits,
         private readonly AccountActivity $activity,
+        private readonly CaptainQuery $captains,
     ) {
     }
 
@@ -69,7 +71,11 @@ final class AccountController extends AbstractController
     #[Route('/account', name: 'app_account', methods: ['GET'])]
     public function account(#[CurrentUser] User $user): Response
     {
-        return $this->render('account/account.html.twig', ['user' => $user, 'activity' => $this->activity->recent($user)]);
+        return $this->render('account/account.html.twig', [
+            'user' => $user,
+            'activity' => $this->activity->recent($user),
+            'captain' => null === $user->getId() ? null : $this->captains->forUser($user->getId()),
+        ]);
     }
 
     #[Route('/account/password', name: 'app_account_password', methods: ['GET', 'POST'])]

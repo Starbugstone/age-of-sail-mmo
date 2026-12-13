@@ -1,1 +1,80 @@
-{# Filled by the captain slice. Receives `captain` from account/account.html.twig. #}
+{# Receives `captain` (CaptainQuery::forUser) from account/account.html.twig; null without a captain. #}
+{% if captain is null %}
+<p>Start the game to commission your captain.</p>
+{% else %}
+<dl class="facts">
+    <dt>Purse</dt><dd>{{ captain.purse }}</dd>
+    <dt>Ship</dt><dd>{{ captain.hull.name }}, hold of {{ captain.hull.capacityKg|number_format(0, '.', ' ') }} kg</dd>
+    <dt>Berth</dt><dd>
+        {% if captain.berth is null %}Not reported yet
+        {% elseif captain.berth.dockedAt %}Docked at {{ captain.berth.dockedAt }}
+        {% else %}At sea since <time datetime="{{ captain.berth.departedAt|date('c', 'UTC') }}">{{ captain.berth.departedAt|date('Y-m-d H:i', 'UTC') }} UTC</time>, from {{ captain.berth.origin }}{% endif %}
+        <span class="muted">(reported by your game client (interim))</span>
+    </dd>
+</dl>
+
+<h3>Ship and outfits</h3>
+<div class="table-wrap">
+<table>
+    <thead><tr><th scope="col">Item</th><th scope="col">Kind</th><th scope="col">Acquired (UTC)</th></tr></thead>
+    <tbody>
+    {% for item in captain.items %}
+        <tr>
+            <td>{{ item.name }}{% if item.active %} <strong>(sailing)</strong>{% endif %}</td>
+            <td>{{ item.kind }}</td>
+            <td class="num"><time datetime="{{ item.acquiredAt|date('c', 'UTC') }}">{{ item.acquiredAt|date('Y-m-d H:i', 'UTC') }}</time></td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<h3>Hold</h3>
+<div class="table-wrap">
+<table>
+    <caption>{{ captain.holdMassKg|number_format(0, '.', ' ') }} of {{ captain.hull.capacityKg|number_format(0, '.', ' ') }} kg used</caption>
+    <thead><tr><th scope="col">Commodity</th><th scope="col">Units</th><th scope="col">Mass (kg)</th></tr></thead>
+    <tbody>
+    {% for row in captain.hold %}
+        <tr><td>{{ row.name }}</td><td class="num">{{ row.units }}</td><td class="num">{{ row.massKg|number_format(0, '.', ' ') }}</td></tr>
+    {% else %}
+        <tr><td colspan="3" class="muted">The hold is empty.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<h3>Entrepôt</h3>
+<div class="table-wrap">
+<table>
+    <caption>{{ captain.entrepotSlots }} of {{ captain.entrepotSlotsTotal }} slots used</caption>
+    <thead><tr><th scope="col">Commodity</th><th scope="col">Units</th></tr></thead>
+    <tbody>
+    {% for row in captain.entrepot %}
+        <tr><td>{{ row.name }}</td><td class="num">{{ row.units }}</td></tr>
+    {% else %}
+        <tr><td colspan="2" class="muted">Nothing stored.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<h3>Recent receipts</h3>
+<div class="table-wrap">
+<table>
+    <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Action</th><th scope="col">Silver</th></tr></thead>
+    <tbody>
+    {% for receipt in captain.receipts %}
+        <tr>
+            <td class="num"><time datetime="{{ receipt.at|date('c', 'UTC') }}">{{ receipt.at|date('Y-m-d H:i', 'UTC') }}</time></td>
+            <td>{{ receipt.action }}</td>
+            <td class="num">{{ receipt.silver }}</td>
+        </tr>
+    {% else %}
+        <tr><td colspan="3" class="muted">No receipts yet.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+<p class="muted">The last 20 receipts. The game server keeps your captain; the game only caches it.</p>
+{% endif %}

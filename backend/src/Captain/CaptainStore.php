@@ -129,6 +129,52 @@ final class CaptainStore
         return false === $revision || 0 === (int) $revision ? null : (int) $revision;
     }
 
+    /**
+     * The commissioned captain's receipts, newest first, with the silver each moved. Read-only.
+     * Returns null when the account has no captain.
+     *
+     * @return list<array{id: int, command: string, response: array<string, mixed>, createdAt: \DateTimeImmutable, silverDeltaMinor: int}>|null
+     */
+    public function receipts(int $userId, ?int $beforeId, int $limit): ?array
+    {
+        $captainId = $this->db->fetchOne('SELECT id FROM captain WHERE user_id = ? AND revision > 0', [$userId]);
+        if (false === $captainId) {
+            return null;
+        }
+        $rows = $this->db->fetchAllAssociative(
+            "SELECT r.id, r.command, r.response, r.created_at,
+                    (SELECT COALESCE(SUM(l.delta), 0) FROM ledger_entry l WHERE l.receipt_id = r.id AND l.account = 'purse') AS silver
+             FROM action_receipt r WHERE r.captain_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT ".max(1, min($limit, 50)),
+            [(int) $captainId, $beforeId ?? \PHP_INT_MAX],
+        );
+
+        return array_map(static function (array $r): array {
+            $response = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
+
+            return [
+                'id' => (int) $r['id'],
+                'command' => (string) $r['command'],
+                'response' => \is_array($response) ? $response : [],
+                'createdAt' => new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')),
+                'silverDeltaMinor' => (int) $r['silver'],
+            ];
+        }, $rows);
+    }
+
+    /**
+     * Owned hulls and outfits with their acquisition time, for the account page. Read-only.
+     *
+     * @return list<array{itemId: string, pricePaidMinor: int, acquiredAt: \DateTimeImmutable}>
+     */
+    public function items(int $captainId): array
+    {
+        return array_map(static fn (array $r): array => [
+            'itemId' => (string) $r['item_id'],
+            'pricePaidMinor' => (int) $r['price_paid_minor'],
+            'acquiredAt' => new \DateTimeImmutable((string) $r['acquired_at'], new \DateTimeZone('UTC')),
+        ], $this->db->fetchAllAssociative('SELECT item_id, price_paid_minor, acquired_at FROM captain_ship_item WHERE captain_id = ? ORDER BY acquired_at, item_id', [$captainId]));
+    }
+
     /** Writes the difference between $prev and $next that $effects describes. */
     public function write(CaptainState $prev, CaptainState $next, Effects $effects, \DateTimeImmutable $now): void
     {

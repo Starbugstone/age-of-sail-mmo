@@ -81,6 +81,16 @@ In M1, derive the owner, active ship and current berth from the authenticated se
 
 Apply the authoritative trade transaction rules to each transfer. Lock the owner, active ship and affected inventory rows in a consistent order, validate eligibility, quantity and available space, then commit both inventory changes, ledger entries and the idempotent receipt together. A transfer conserves item counts across the hold and store and leaves the wallet and market unchanged. Test concurrent withdrawals of the last item, an unauthorised request, an overfull hold and reconnect after a lost response. Retrying the same command must return its original result.
 
+## Online v1: server-owned trade, entrepôt and shipyard
+
+The hosted game's captain lives on the server ([API](api.md#economy), [backend](../backend/README.md#captain)). Version 1 keeps the lab's fixed prices and moves only the authority:
+
+- Trades, entrepôt transfers and shipyard orders run on the server at the captain's berth. The PHP rules in `App\Economy\Rules` repeat the browser rules exactly; parity vectors in `shared/data/economy/*-parity.json` check both sides.
+- Each applied command writes a receipt and ledger lines in the same transaction. A replay with the same `commandId` returns the stored receipt and changes nothing. `app:economy:audit` checks eight ledger invariants, from "purse equals the sum of its ledger lines" to "silver is created only by the starting grant and market sales".
+- The berth is still the client's claim, bounded by the interim passage rule (42 m/s on the server clock). A modified client could trade without sailing, at most once per straight-line passage, but it cannot create silver or goods.
+- Prices do not move, and markets have no stock. Fishing, contracts, PvE patrols, merchant piracy and repair stay in the offline demo until they run on server time.
+- The M1 work below (finite stock, price impact, three markets) replaces the fixed price book behind the same commands.
+
 ## Backend balance trials
 
 At `32420ff`, the [price table](../shared/data/economy/lab-trade.json) and [unit masses](../shared/data/economy/commodities.json) permit the following circuit starting with 300 silver. This is arithmetic on the current definitions, separate from the [sailed oil and grain example](gameplay-demo.md#a-repeatable-trading-voyage).

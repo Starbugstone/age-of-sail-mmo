@@ -58,6 +58,10 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | PUT | `/api/v1/captain/look` | `{look}` → 200 `{captain}` |
 | PUT | `/api/v1/captain/guide` | `{enabled}` → 200 `{captain}` |
 | POST | `/api/v1/captain/berth` | INTERIM `{action: "dock", settlementId}` or `{action: "undock"}` → 200 `{captain}` |
+| POST | `/api/v1/economy/trades` | [Trade](#economy) `{commandId, settlementId, side, commodityId, quantity, limitTotalMinor?}` → 200 `{receipt, replayed, captain}` |
+| POST | `/api/v1/economy/transfers` | `{commandId, direction, commodityId, quantity}` → 200 `{receipt, replayed, captain}` |
+| POST | `/api/v1/economy/shipyard/orders` | `{commandId, itemId, limitPriceMinor?}` → 200 `{receipt, replayed, captain}` |
+| GET | `/api/v1/economy/receipts` | `?before=<id>&limit=1..50` (default 20) → 200 `{receipts: [{id, command, response, createdAt}], next}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 
 The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again. The online game build calls these endpoints through [`@aos/game-api`](ocean-lab.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false}` or `{"authenticated": true, "user": {...}}`).
@@ -85,15 +89,33 @@ One captain per account, owned by the server. The game caches the JSON below and
  "berth": {"dockedAt": "velastra", "originId": "spawn", "departedAtMs": 1796652000000, "source": "client-claim"}}
 ```
 
-- **Bootstrap** `GET /api/v1/captain[?knownRevision=N]`: `{serverTimeMs, user: {id, displayName, admin}, rulesVersion, features, links: {account, admin|null}, captain|null}`. When `knownRevision` equals the current revision the answer is `{serverTimeMs, unchanged: true, revision}`. It never creates or changes anything. `features` lists `trade`, `entrepot`, `shipyard`, `fishing`, `contracts`, `pve` and `piracy`; all are `false` until their endpoints exist.
+- **Bootstrap** `GET /api/v1/captain[?knownRevision=N]`: `{serverTimeMs, user: {id, displayName, admin}, rulesVersion, features, links: {account, admin|null}, captain|null}`. When `knownRevision` equals the current revision the answer is `{serverTimeMs, unchanged: true, revision}`. It never creates or changes anything. `features` lists `trade`, `entrepot` and `shipyard` as `true` (their endpoints exist) and `fishing`, `contracts`, `pve` and `piracy` as `false` (offline demo only until they run on server time).
 - **Commission** `POST /api/v1/captain {look}`: the purse, starter hull and spawn come from server data. Repeating it, even concurrently, returns the same captain with 200 and grants the starting purse once.
 - **Look** is validated against `shared/data/captain/wardrobe.json`: each slot one of its palette keys, `hat`, `beard`, `queue` booleans. Look, guide and berth changes bump `revision`; repeating the same value changes nothing.
 - **Berth (interim)**: a dock at settlement S is accepted once the straight line from the last departure (or the spawn) to S's dock circle could have been sailed at 42 m/s on the server clock. Docking where already docked or undocking at sea is a no-op 200. Errors: 409 `passage_too_short` with `retryAfterMs`, 409 `already_docked_elsewhere`, 422 `unknown_settlement`. Server movement replaces this endpoint.
 - **Refusals** carry the current captain: `{"error": {"code", "message", ...}, "captain": {...}}`.
 - **Common errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `captain_missing`, 409 `rules_changed` (the `X-Rules-Version` header differs from `rulesVersion`; no header passes), 422 `invalid_input` with `fields`, 429 `rate_limited` with `Retry-After`, 503 `busy` with `Retry-After: 1` (retry the same request).
-- **Rate limits** per user, checked before any lock: reads token bucket 20 then 10 per 10 s; look, guide and berth 30 per minute; commission 5 per hour. Economy commands will use their own bucket (20, then 10 per 10 s).
+- **Rate limits** per user, checked before any lock: reads token bucket 20 then 10 per 10 s; look, guide and berth 30 per minute; commission 5 per hour; economy commands have their own bucket (20, then 10 per 10 s); the receipt list uses the read bucket.
 - **Rules version** (`rulesVersion`, 12 hex digits): SHA-256 over `"<path>\n<sha256 hex of the file bytes>\n"` for each file in path order: `captain/wardrobe.json`, `economy/{commodities,lab-shipyard,lab-trade,online-interim,settlements}.json` and every `ships/*.json` under `shared/data`. The game build computes the same value.
-- **Economy commands** (trades, transfers, shipyard; not implemented yet) will carry a `commandId` matching `^[A-Za-z0-9_-]{16,64}$` (a UUID v4 fits). The same id and body replays the stored receipt; the same id with another body is 409 `idempotency_conflict`. Refusals are not stored.
+
+### Economy
+
+Trades, entrepôt transfers and shipyard orders of the signed-in captain at its berth, at the fixed lab prices of `shared/data/economy/lab-trade.json` and `lab-shipyard.json`. The PHP rules (`App\Economy\Rules`) make the same decisions as the browser rules (parity vectors in `shared/data/economy/*-parity.json`). A command sends intents only: price, total, purse, capacity and berth are never read from the client.
+
+- **`commandId`** matches `^[A-Za-z0-9_-]{16,64}$` (a UUID v4 fits) and is scoped to the captain. The same id and body replays: 200 with the stored `receipt`, `replayed: true` and the current captain, with no second effect. The same id with another body or endpoint is 409 `idempotency_conflict`. Refusals are not stored, so a retry is evaluated again.
+- **`quantity`** is a JSON integer from 1 to 10 000. `"5"`, `5.0`, `1e3`, `true`, `null` and larger integers are 422 `invalid_input`. Ids match `^[a-z0-9]+(-[a-z0-9]+)*$` and are at most 32 bytes.
+- **Limits** are optional. `limitTotalMinor` is the most a buy may cost or the least a sale may bring; `limitPriceMinor` is the most a yard order may cost. A server price outside the limit is 409 `price_changed` with the current `totalMinor` or `priceMinor`. A limit never changes the price.
+- **Trade** `settlementId` must equal the berth (409 `wrong_port`). It guards against a stale screen and is not a source of truth.
+- **Receipts.** Trade: `{side, settlementId, commodityId, quantity, unitPriceMinor, totalMinor, purseAfterMinor, heldAfter, holdMassAfterKg, rulesVersion, commandId, kind: "trade", appliedAtMs, revisionAfter}`. Transfer: `{direction, settlementId, commodityId, quantity, heldAfter, storedAfter, holdMassAfterKg, …}`. Yard: `{itemId, itemKind: "hull"|"outfit", settlementId, purchased, pricePaidMinor, purseAfterMinor, activeHull, …}`. Ordering a hull the captain owns switches to it for free (`purchased: false`, no ledger row).
+- **`GET /economy/receipts`** lists the caller's own receipts, newest first. `next` is the `before` value of the next page, or `null`. No parameter selects another captain.
+
+| Endpoint | 409 | 422 |
+| --- | --- | --- |
+| trades | `not_docked`, `wrong_port`, `insufficient_funds`, `hold_full`, `not_enough_cargo`, `purse_full`, `price_changed`, `idempotency_conflict` | `invalid_input`, `unknown_settlement`, `unknown_commodity` |
+| transfers | `not_docked`, `entrepot_full`, `hold_full`, `not_enough_cargo`, `idempotency_conflict` | `invalid_input`, `unknown_commodity` |
+| shipyard/orders | `not_docked`, `already_equipped`, `insufficient_funds`, `cargo_too_heavy`, `price_changed`, `idempotency_conflict` | `invalid_input`, `unknown_item` |
+
+The common captain errors apply too (401, 403, 404 `captain_missing`, 409 `rules_changed`, 429, 503 `busy`). Every 409 carries the current captain.
 
 Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
 
