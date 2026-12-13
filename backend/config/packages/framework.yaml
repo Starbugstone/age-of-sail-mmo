@@ -1,7 +1,10 @@
-# yaml-language-server: $schema=../schema.json
 # see https://symfony.com/doc/current/reference/configuration/framework.html
 framework:
     secret: '%env(APP_SECRET)%'
+
+    # Symfony 8's default, set explicitly on 7.4: DTOs read their types from constructor arguments.
+    property_info:
+        with_constructor_extractor: true
 
     # Sessions live in MariaDB (table "sessions") without row locks, so a presence poll never
     # waits for another request of the same player. See backend/README.md#sessions.
@@ -11,8 +14,10 @@ framework:
         cookie_secure: auto
         cookie_samesite: lax
         gc_maxlifetime: 43200
-        isolate_attributes: true
 
 when@test:
     framework:
         test: true
+        # One fresh session per test sign-in, as Symfony 8 does by default.
+        session:
+            storage_factory_id: session.storage.factory.mock_file

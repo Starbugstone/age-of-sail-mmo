@@ -1,4 +1,3 @@
-# yaml-language-server: $schema=../schema.json
 doctrine:
     dbal:
         url: '%env(resolve:DATABASE_URL)%'
@@ -6,6 +5,9 @@ doctrine:
         schema_filter: '~^(?!sessions$)~'
         profiling_collect_backtrace: '%kernel.debug%'
     orm:
+        auto_generate_proxy_classes: true
+        enable_lazy_ghost_objects: true
+        report_fields_where_declared: true
         validate_xml_mapping: true
         naming_strategy: doctrine.orm.naming_strategy.underscore
         auto_mapping: true
@@ -13,6 +15,8 @@ doctrine:
             App:
                 dir: '%kernel.project_dir%/src/Entity'
                 prefix: 'App\Entity'
+        controller_resolver:
+            auto_mapping: false
 
 when@test:
     doctrine:
@@ -23,13 +27,17 @@ when@test:
 when@prod:
     doctrine:
         orm:
+            auto_generate_proxy_classes: false
+            proxy_dir: '%kernel.build_dir%/doctrine/orm/Proxies'
             query_cache_driver:
                 pool: doctrine.system_cache_pool
             result_cache_driver:
                 pool: doctrine.result_cache_pool
 
-    cache:
-        pools:
-            doctrine.result_cache_pool: null
-            doctrine.system_cache_pool:
-                adapter: cache.system
+    framework:
+        cache:
+            pools:
+                doctrine.result_cache_pool:
+                    adapter: cache.app
+                doctrine.system_cache_pool:
+                    adapter: cache.system

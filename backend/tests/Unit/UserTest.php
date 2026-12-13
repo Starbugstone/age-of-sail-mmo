@@ -11,7 +11,7 @@ final class UserTest extends TestCase
 {
     public function testSessionCopyIsEqualUntilSessionsAreEnded(): void
     {
-        $user = new User('ada@example.test', 'Ada', new \DateTimeImmutable('2026-12-13'));
+        $user = self::confirmedUser();
         $user->setPassword('$2y$hash');
         $session = unserialize(serialize($user));
         self::assertInstanceOf(User::class, $session);
@@ -24,7 +24,7 @@ final class UserTest extends TestCase
 
     public function testPasswordChangeEndsSessions(): void
     {
-        $user = new User('ada@example.test', 'Ada', new \DateTimeImmutable('2026-12-13'));
+        $user = self::confirmedUser();
         $user->setPassword('old');
         $session = unserialize(serialize($user));
         self::assertInstanceOf(User::class, $session);
@@ -50,5 +50,33 @@ final class UserTest extends TestCase
         $user->suspend(new \DateTimeImmutable('2026-12-13'), 'spam');
         self::assertTrue($user->isSuspended());
         self::assertSame($version + 1, $user->getSessionVersion());
+    }
+
+    public function testSuspensionWrittenWithoutNewSessionVersionStillEndsSessions(): void
+    {
+        $user = self::confirmedUser();
+        $session = unserialize(serialize($user));
+        self::assertInstanceOf(User::class, $session);
+        self::assertTrue($session->isEqualTo($user));
+
+        // A suspension set straight in the database, without the session version bump.
+        (new \ReflectionProperty(User::class, 'suspendedAt'))->setValue($user, new \DateTimeImmutable('2026-12-13'));
+        self::assertFalse($session->isEqualTo($user));
+    }
+
+    public function testUnconfirmedAccountHasNoValidSession(): void
+    {
+        $user = new User('ada@example.test', 'Ada', new \DateTimeImmutable('2026-12-13'));
+        $session = unserialize(serialize($user));
+        self::assertInstanceOf(User::class, $session);
+        self::assertFalse($session->isEqualTo($user));
+    }
+
+    private static function confirmedUser(): User
+    {
+        $user = new User('ada@example.test', 'Ada', new \DateTimeImmutable('2026-12-13'));
+        $user->markEmailVerified(new \DateTimeImmutable('2026-12-13'));
+
+        return $user;
     }
 }

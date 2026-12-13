@@ -7,7 +7,12 @@ use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
 class Kernel extends BaseKernel
 {
-    use MicroKernelTrait;
+    use MicroKernelTrait {
+        getKernelParameters as private microKernelParameters;
+    }
+
+    /** The values APP_ENV may take. */
+    private const ALLOWED_ENVS = ['prod', 'dev', 'test'];
 
     /**
      * The application works in UTC whatever the host default is (the Docker image keeps
@@ -20,10 +25,17 @@ class Kernel extends BaseKernel
     }
 
     /**
-     * @return list<string> An array of allowed values for APP_ENV
+     * Refuses any other APP_ENV when the container is built, as Symfony 8's getAllowedEnvs()
+     * does. Symfony 7.4 has no such hook.
+     *
+     * @return array<string, mixed>
      */
-    private function getAllowedEnvs(): array
+    protected function getKernelParameters(): array
     {
-        return ['prod', 'dev', 'test'];
+        if (!\in_array($this->environment, self::ALLOWED_ENVS, true)) {
+            throw new \InvalidArgumentException(\sprintf('The environment "%s" is not allowed: use %s.', $this->environment, implode(', ', self::ALLOWED_ENVS)));
+        }
+
+        return $this->microKernelParameters();
     }
 }

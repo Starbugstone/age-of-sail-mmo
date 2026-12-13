@@ -6,6 +6,16 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 *The diagram summarises early decisions and votes. Dated entries below record subsequent changes.*
 
+## 2026-12-13 — Backend on Symfony 7.4 LTS and PHP 8.3
+
+The hosting account runs one PHP version for every site: 8.3, because several other production sites haven't been checked on 8.4 yet. PHP 8.4 and 8.5 are installed, and the maintainer plans to move the account later. Symfony 8 needs PHP 8.4, so the backend is pinned to **Symfony 7.4 LTS** (security fixes until November 2029) with `config.platform.php` set to 8.3.0, so Composer can't lock packages that need 8.4.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Versions | Symfony 7.4, doctrine-bundle 2.x, doctrine-migrations-bundle 3.x, monolog-bundle 3.x, PHPUnit 12; Doctrine ORM 3 and DBAL 4 are unchanged | The local Docker image runs PHP 8.3. CI runs the backend on 8.3 and 8.5, and the release build on 8.3. |
+| Behaviour | Configuration changed, not behaviour. A few Symfony 8 features are replaced by equivalent code: the refresh-time user check moved into `User::isEqualTo()`, the allowed `APP_ENV` values are enforced in `Kernel`, and tests select the mock session storage | [Backend README](../backend/README.md) |
+| Returning to Symfony 8 | When the maintainer moves the account to PHP 8.4 or later: raise `config.platform.php`, move to Symfony 8.x and drop the replacements above | PHP 8.3 security support ends on 31 December 2027, so the move must happen before then. |
+
 ## 2026-12-13 — Accounts, admin panel and deployment
 
 The maintainer asked for the backend to start now, with email sign-in, an admin panel and the O2switch auto-deploy used by the other projects.
@@ -254,5 +264,5 @@ The maintainer delegated these to a panel of three agents (Fable, Astra, Opus). 
 | Large assets | Plain git for now, no Git LFS. | Keep committed binaries small: compressed textures, optimised GLB, short audio loops. Revisit if the repository grows uncomfortably. |
 | Reference hardware | The Windows machines available here: this workstation (Windows host of the WSL2 environment) and the Windows PC on the LAN ("ordi-nat"), using the browsers installed on them. | Record CPU, GPU, browser version and resolution with every M0A profile. Exact specifications still to be filled in. |
 | Deployment | Reuse the o2switch auto-deploy pattern from [Starbugstone/test-auto-deploy](https://github.com/Starbugstone/test-auto-deploy): GitHub CI validates a commit, the hosting account polls by cron, fetches that commit, builds it and switches the live version, keeping two previous versions for rollback. | No SSH from GitHub runners. Added on 2026-12-13: [deployment runbook](deployment.md). |
-| Local environment | Docker Compose in [`.docker/`](../.docker/README.md): Apache/PHP 8.5, MariaDB 10.6, Node 24 Vite servers, optional Adminer, Mailpit and Playwright. | `make help` lists the commands. |
+| Local environment | Docker Compose in [`.docker/`](../.docker/README.md): Apache/PHP 8.5 (8.3 since 2026-12-13), MariaDB 10.6, Node 24 Vite servers, optional Adminer, Mailpit and Playwright. | `make help` lists the commands. |
 | Lint and quality gates (2026-12-07) | ESLint 10 flat config with typescript-eslint 8.75 type-aware rules (supports TypeScript 6.0) and eslint-plugin-vue; Prettier 3.10.2 pinned; package boundaries and Babylon deep imports enforced as lint rules; GitHub Actions CI runs lint, format check, typecheck, Vitest, build and the Playwright smoke test on pushes and pull requests to `main`. No git hook. | Run `make check` before every push. Rules and commands in [code quality gates](quality.md). PHPStan and PHP-CS-Fixer joined CI with the backend on 2026-12-13; Deptrac has not. |
