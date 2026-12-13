@@ -77,7 +77,10 @@ function toggleChart(place?: Town) {
   menu.value = false;
   visit.value = place;
   chart.value = !chart.value;
-  if (!chart.value) canvas.focus();
+  if (!chart.value) {
+    game?.abortPlot();
+    canvas.focus();
+  }
 }
 function depart(id: string) {
   if (online || !game) return;
@@ -85,15 +88,17 @@ function depart(id: string) {
   toggleChart();
 }
 const insetView = computed(() => ship.value && { center: ship.value.pos, spanM: 3400, rotationRad: 0 });
-function plotInset(e: MouseEvent) {
+async function plotInset(e: MouseEvent) {
   const el = inset.value;
   if (!el || !insetView.value) return;
-  game?.plot(canvasToWorld(e.offsetX, e.offsetY, insetView.value, el.clientWidth, el.clientHeight));
-  if (menu.value) closeMenu();
+  if (
+    (await game?.plot(canvasToWorld(e.offsetX, e.offsetY, insetView.value, el.clientWidth, el.clientHeight))) &&
+    menu.value
+  )
+    closeMenu();
 }
-function plot(p: Vec2) {
-  game?.plot(p);
-  toggleChart();
+async function plot(p: Vec2) {
+  if ((await game?.plot(p)) && chart.value) toggleChart();
 }
 function key(e: KeyboardEvent) {
   if (menu.value && e.code === 'Escape') {
@@ -122,6 +127,10 @@ onMounted(async () => {
     game = await sail(canvas, online, {
       graphics,
       report: (r) => (ship.value = r),
+      course: (legs, message) => {
+        // Solo physics and regular HUD reports pause under the atlas.
+        if (ship.value) ship.value = { ...ship.value, legs, target: legs[0] ?? null, message };
+      },
       chart: () => toggleChart(),
       covered: () => chart.value || settings.value,
       hidden: () => hide.value,
@@ -268,6 +277,7 @@ onBeforeUnmount(() => {
       @close="toggleChart()"
       @depart="depart"
       @plot="plot"
+      @edit="(i, original, p) => game?.edit(i, original, p)"
       @cargo="game?.cargo($event)"
     />
   </main>

@@ -194,3 +194,45 @@ test('a waypoint plotted on the chart shows on chart, inset and sea, and the pil
   await page.keyboard.press('h');
   await expect.poll(async () => (await inspect(page)).arrow.visible, { timeout: 60_000 }).toBe(true);
 });
+
+test('the atlas plots out of the Venice lagoon, lists real times and protects bends during edits', async ({ page }) => {
+  await page.goto('/?quality=low');
+  await page.getByRole('button', { name: 'Visit Venice' }).waitFor({ timeout: 150000 });
+  await page.keyboard.press('m');
+  const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
+  const search = atlas.getByRole('searchbox');
+  await search.fill('Trieste');
+  await search.press('Enter');
+  await atlas.getByRole('button', { name: 'Plot approach' }).click();
+  await expect(atlas).toBeHidden({ timeout: 60000 });
+  const route = await inspect(page);
+  expect(route.legs.length).toBeGreaterThan(2);
+  await page.keyboard.press('m');
+  await atlas.locator('summary').click();
+  const rows = atlas.locator('.leg');
+  await expect(rows).toHaveCount(route.legs.length);
+  await expect(rows.last()).toContainText(/\d+ (min|h|d).*Destination/);
+  const mark = atlas.getByRole('button', { name: 'Find waypoint 1', exact: true });
+  await mark.focus();
+  await page.keyboard.press('Enter');
+  const rect = (await atlas.locator('.chart canvas').boundingBox())!;
+  const x = rect.x + rect.width / 2,
+    y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 18, y + 12, { steps: 4 });
+  await expect(atlas.locator('.drag-mark')).toHaveText('1');
+  await page.mouse.up();
+  await expect(atlas.locator('.drag-mark')).toBeHidden();
+  const afterDrag = await inspect(page);
+  expect(afterDrag.legs.at(-1)).toEqual(route.legs.at(-1));
+  if (JSON.stringify(afterDrag.legs) === JSON.stringify(route.legs))
+    await expect(atlas.getByRole('status')).toBeVisible();
+  const remove = atlas.getByRole('button', { name: 'Remove waypoint 1', exact: true });
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  const after = await inspect(page);
+  if (after.legs.length === route.legs.length)
+    await expect(atlas.getByRole('status')).toContainText('Existing course kept');
+  else expect(after.legs).toEqual(afterDrag.legs.slice(1));
+});

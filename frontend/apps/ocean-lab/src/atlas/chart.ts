@@ -35,6 +35,7 @@ const seas: [string, number, number, number][] = [
   ['BLACK SEA', 33, 43.1, 0],
 ];
 export interface ShipMark {
+  message?: string;
   speed?: number;
   epoch?: number;
   sails?: string;
