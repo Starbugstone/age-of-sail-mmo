@@ -20,7 +20,17 @@ const httpError = (
   extra: Partial<ApiFailure & { kind: 'http' }> = {},
 ): ApiResult<never> => ({
   ok: false,
-  error: { kind: 'http', status, code, message: code, fields: {}, retryAfterSec: null, ...extra },
+  error: {
+    kind: 'http',
+    status,
+    code,
+    message: code,
+    fields: {},
+    retryAfterSec: null,
+    retryAfterMs: null,
+    captain: null,
+    ...extra,
+  },
 });
 
 function fakeApi(overrides: Partial<GameApi> = {}) {
@@ -33,6 +43,14 @@ function fakeApi(overrides: Partial<GameApi> = {}) {
     register: vi.fn<GameApi['register']>(async () => ok(null)),
     resendVerification: vi.fn<GameApi['resendVerification']>(async () => ok(null)),
     requestPasswordReset: vi.fn<GameApi['requestPasswordReset']>(async () => ok(null)),
+    captain: vi.fn<GameApi['captain']>(async () => down),
+    createCaptain: vi.fn<GameApi['createCaptain']>(async () => down),
+    setLook: vi.fn<GameApi['setLook']>(async () => down),
+    setGuide: vi.fn<GameApi['setGuide']>(async () => down),
+    berth: vi.fn<GameApi['berth']>(async () => down),
+    trade: vi.fn<GameApi['trade']>(async () => down),
+    transfer: vi.fn<GameApi['transfer']>(async () => down),
+    yardOrder: vi.fn<GameApi['yardOrder']>(async () => down),
     onSessionExpired(listener: () => void) {
       expired.add(listener);
       return () => expired.delete(listener);

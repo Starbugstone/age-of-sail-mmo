@@ -174,7 +174,11 @@ The front door (`src/account/FrontDoor.vue`) signs in, creates an account, reque
 
 In the game, Help shows the captain's name, **Account**, **Admin** for administrators (both open in a new tab so the voyage stays open) and **Sign out**, which logs out and reloads into the front door. The session store (`src/account/session.ts`) checks `auth/session` again when the tab becomes visible (at most once a minute) and every five minutes. If the session has ended, or another request gets 401, a dialog asks the captain to sign in again over the running scene. Signing in as a different captain reloads the page.
 
-The voyage, purse and hold still live in the browser save in online mode. Moving them to the server is the next slice; nothing here sends game state.
+**Captain.** After sign-in the game reads `aos.online.captain.v1.<userId>`. A cached captain starts the world at once and is revalidated with `GET /api/v1/captain?knownRevision=N` before any command; without a cache the game asks the server first. An account with no captain sees the commission screen (`src/account/CommissionScreen.vue`): radio groups for skin, hair, coat and sash and checkboxes for the details, all with text labels, then **Set sail** (`POST /api/v1/captain`, safe to repeat). The captain sails under the account's display name. If the bootstrap fails the screen shows **Harbour master unreachable** and retries with the same backoff. `src/account/captainBoot.ts` holds these steps.
+
+**Authority.** `startLab` plays against `ServerTradeAuthority` (`src/account/serverAuthority.ts`), which keeps the server's captain in the save shape the lab already reads. Docking and undocking go through `POST /api/v1/captain/berth`; trades, transfers and yard orders through `/api/v1/economy/*` with a fresh `commandId` and the locally quoted total as the price limit. The local rules only refuse at once (not docked, not enough silver, hold full); everything else waits for the server, with "Confirming…" in the dialog and one command in flight. Purse, hold and berth always come from the server's answer, refusals included. A network error, 429 or 503 retries the same request for up to a minute, then refetches the captain and says the command was not confirmed. A 401 opens the sign-in dialog; signing in again revalidates before the next command. A 409 `rules_changed`, or a bootstrap whose `rulesVersion` differs from the one the build computed (`src/build/rulesVersion.ts`), shows a reload banner and blocks commands. A tab hidden over a minute revalidates when it returns. If the server's berth, hull or look no longer match the running scene (another tab or device), the page reloads from the updated cache.
+
+Help shows the sync state as text: Synced, Confirming…, Retrying, Harbour master unreachable, Signed out or Reload. **Reset lab save** is hidden. Fishing, contracts, the pirate patrol, merchant raids and repairs show "Offline demo only". The voyage checkpoint (position, route, spot ashore) is kept in `aos.online.voyage.v1.<userId>` and is never sent. Sign-out and a different account clear both caches. The demo's `aos.tradeLab.v1` is never touched online; a one-time notice says demo progress stays in that browser.
 
 ### Local development
 
@@ -182,7 +186,7 @@ The voyage, purse and hold still live in the browser save in online mode. Moving
 
 Without Docker: run the backend somewhere, then `API_PROXY_TARGET=http://127.0.0.1:8600 npm run dev:online` in `frontend/`.
 
-`make journeys-online` runs the Playwright `online` project (`e2e/online.spec.ts`) against that stack after clearing the rate-limiter cache. It is not part of `all` or CI yet.
+`make journeys-online` runs the Playwright `online` project (`e2e/online.spec.ts`) against that stack after clearing the rate-limiter cache: the front door, Harbour closed and recovery, and one journey from registration, the Mailpit confirmation and the commission through docking, buying at Velastra, undocking, waiting out the interim passage bound at Torre Grigia, selling, reloading (purse and hold checked against `GET /api/v1/captain`) and signing out. The journey places the ship with `control.setPose`, which the server does not trust; the berth bound still applies. It is not part of `all` or CI yet.
 
 ## Conventions
 

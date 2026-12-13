@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import type { Session } from './session';
+import type { OnlineAccount } from '../gameBoot';
+import { SYNC_LABELS } from './serverAuthority';
 
-defineProps<{ session: Session }>();
+const props = defineProps<{ account: OnlineAccount }>();
+const session = props.account.session;
 </script>
 
 <template>
   <section v-if="session.state.user" class="captain" aria-label="Captain account">
     <p>
       Captain <strong data-testid="captain-name">{{ session.state.user.displayName }}</strong>
+      <span class="sync" role="status" data-testid="captain-sync">{{ SYNC_LABELS[account.sync.status] }}</span>
     </p>
     <!-- New tabs keep this voyage open; the account pages are server-rendered. -->
     <a href="/account" target="_blank" rel="noopener">Account<span class="sr-only"> (opens a new tab)</span></a>
@@ -47,6 +50,11 @@ defineProps<{ session: Session }>();
   min-height: 32px;
   display: inline-flex;
   align-items: center;
+}
+.captain .sync {
+  display: block;
+  font-size: 0.85em;
+  color: #d9ccb4;
 }
 .captain .warning {
   flex-basis: 100%;

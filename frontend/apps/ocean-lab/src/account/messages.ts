@@ -18,6 +18,7 @@ const BY_CODE: Readonly<Record<string, string>> = {
   unauthenticated: 'Your session has ended. Sign in again.',
   json_required: 'The game could not talk to its server. Reload the page.',
   cross_origin: 'The game could not talk to its server. Reload the page.',
+  rules_changed: 'A new version of Maestrale is ready. Reload the page to continue.',
 };
 
 function waitText(seconds: number | null): string {

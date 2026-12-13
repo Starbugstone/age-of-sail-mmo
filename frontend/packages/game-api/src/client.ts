@@ -1,4 +1,14 @@
 import { isRecord, parseAccountEnvelope, parseSessionBody, type Account } from './account';
+import {
+  parseBootstrap,
+  parseCaptain,
+  parseCaptainEnvelope,
+  parseCommandAnswer,
+  type Bootstrap,
+  type CaptainLookJson,
+  type CommandAnswer,
+  type ServerCaptain,
+} from './captain';
 
 /** Why a call did not succeed. `http` carries the backend's `{"error": {...}}` body. */
 export type ApiFailure =
@@ -9,8 +19,12 @@ export type ApiFailure =
       readonly message: string;
       /** Input name to problem, on a 422 `invalid_input`. */
       readonly fields: Readonly<Record<string, string>>;
-      /** Seconds from `Retry-After` on a 429, when the server sent one. */
+      /** Seconds from `Retry-After` on a 429 or 503, when the server sent one. */
       readonly retryAfterSec: number | null;
+      /** `retryAfterMs` from the error body (e.g. `passage_too_short`). */
+      readonly retryAfterMs: number | null;
+      /** The current captain a captain or economy refusal carries (docs/api.md#captain). */
+      readonly captain: ServerCaptain | null;
     }
   | { readonly kind: 'network' }
   | { readonly kind: 'timeout' }
@@ -29,6 +43,30 @@ export interface Registration extends Credentials {
   readonly displayName: string;
 }
 
+export type BerthRequest = { readonly action: 'dock'; readonly settlementId: string } | { readonly action: 'undock' };
+
+export interface TradeCommand {
+  readonly commandId: string;
+  readonly settlementId: string;
+  readonly side: 'buy' | 'sell';
+  readonly commodityId: string;
+  readonly quantity: number;
+  readonly limitTotalMinor?: number;
+}
+
+export interface TransferCommand {
+  readonly commandId: string;
+  readonly direction: 'deposit' | 'withdraw';
+  readonly commodityId: string;
+  readonly quantity: number;
+}
+
+export interface YardOrderCommand {
+  readonly commandId: string;
+  readonly itemId: string;
+  readonly limitPriceMinor?: number;
+}
+
 export interface GameApi {
   /** Public and always 200: the captain, or null without a session. Boot and session checks use it. */
   session(): Promise<ApiResult<Account | null>>;
@@ -39,6 +77,17 @@ export interface GameApi {
   register(registration: Registration): Promise<ApiResult<null>>;
   resendVerification(email: string): Promise<ApiResult<null>>;
   requestPasswordReset(email: string): Promise<ApiResult<null>>;
+  /** `GET /api/v1/captain`; `unchanged` when `knownRevision` is still current. */
+  captain(knownRevision?: number): Promise<ApiResult<Bootstrap>>;
+  /** Commissions the account's captain; repeating it returns the same captain. */
+  createCaptain(look: CaptainLookJson): Promise<ApiResult<ServerCaptain>>;
+  setLook(look: CaptainLookJson): Promise<ApiResult<ServerCaptain>>;
+  setGuide(enabled: boolean): Promise<ApiResult<ServerCaptain>>;
+  /** INTERIM dock and undock claims (server movement replaces them). */
+  berth(request: BerthRequest): Promise<ApiResult<ServerCaptain>>;
+  trade(command: TradeCommand): Promise<ApiResult<CommandAnswer>>;
+  transfer(command: TransferCommand): Promise<ApiResult<CommandAnswer>>;
+  yardOrder(command: YardOrderCommand): Promise<ApiResult<CommandAnswer>>;
   /** Called when a request that needs a session gets 401. Returns the unsubscribe function. */
   onSessionExpired(listener: () => void): () => void;
 }
@@ -50,6 +99,8 @@ export interface GameApiOptions {
   readonly timeoutMs?: number;
   /** For `Retry-After` given as an HTTP date. */
   readonly now?: () => number;
+  /** Sent as `X-Rules-Version`; the server answers 409 `rules_changed` when its rules differ. */
+  readonly rulesVersion?: string;
 }
 
 interface Answer {
@@ -57,7 +108,7 @@ interface Answer {
   readonly body: unknown;
 }
 
-type Request = { readonly method: 'GET' } | { readonly method: 'POST'; readonly body: object };
+type Request = { readonly method: 'GET' } | { readonly method: 'POST' | 'PUT'; readonly body: object };
 
 export function parseRetryAfter(header: string | null, nowMs: number): number | null {
   if (header === null) return null;
@@ -69,6 +120,7 @@ export function parseRetryAfter(header: string | null, nowMs: number): number | 
 
 function failureFrom(status: number, body: unknown, retryAfterSec: number | null): ApiFailure {
   const error = isRecord(body) && isRecord(body.error) ? body.error : {};
+  const retryAfterMs = error.retryAfterMs;
   const fields: Record<string, string> = {};
   if (isRecord(error.fields)) {
     for (const [name, problem] of Object.entries(error.fields)) {
@@ -82,6 +134,9 @@ function failureFrom(status: number, body: unknown, retryAfterSec: number | null
     message: typeof error.message === 'string' ? error.message : '',
     fields,
     retryAfterSec,
+    retryAfterMs:
+      typeof retryAfterMs === 'number' && Number.isSafeInteger(retryAfterMs) && retryAfterMs >= 0 ? retryAfterMs : null,
+    captain: isRecord(body) ? parseCaptain(body.captain) : null,
   };
 }
 
@@ -90,12 +145,18 @@ const account = (answer: Answer): Account | undefined =>
   answer.status === 200 ? (parseAccountEnvelope(answer.body) ?? undefined) : undefined;
 const sessionAccount = (answer: Answer): Account | null | undefined =>
   answer.status === 200 ? parseSessionBody(answer.body) : undefined;
+const bootstrap = (answer: Answer): Bootstrap | undefined =>
+  answer.status === 200 ? parseBootstrap(answer.body) : undefined;
+const captainEnvelope = (answer: Answer): ServerCaptain | undefined => parseCaptainEnvelope(answer.body);
+const commandAnswer = (answer: Answer): CommandAnswer | undefined =>
+  answer.status === 200 ? parseCommandAnswer(answer.body) : undefined;
 
 export function createGameApi({
   pageUrl,
   fetch: fetchImpl = globalThis.fetch,
   timeoutMs = 10_000,
   now = Date.now,
+  rulesVersion,
 }: GameApiOptions): GameApi {
   const base = new URL(pageUrl);
   const listeners = new Set<() => void>();
@@ -115,11 +176,12 @@ export function createGameApi({
         method: request.method,
         credentials: 'same-origin',
         cache: 'no-store',
-        headers:
-          request.method === 'POST'
-            ? { Accept: 'application/json', 'Content-Type': 'application/json' }
-            : { Accept: 'application/json' },
-        body: request.method === 'POST' ? JSON.stringify(request.body) : undefined,
+        headers: {
+          Accept: 'application/json',
+          ...(request.method === 'GET' ? {} : { 'Content-Type': 'application/json' }),
+          ...(rulesVersion ? { 'X-Rules-Version': rulesVersion } : {}),
+        },
+        body: request.method === 'GET' ? undefined : JSON.stringify(request.body),
         signal: abort.signal,
       });
       const text = await response.text();
@@ -148,7 +210,7 @@ export function createGameApi({
     if (answer.status === 401 && needsSession) {
       for (const listener of [...listeners]) listener();
     }
-    const retryAfterSec = answer.status === 429 ? parseRetryAfter(retryAfter, now()) : null;
+    const retryAfterSec = answer.status === 429 || answer.status === 503 ? parseRetryAfter(retryAfter, now()) : null;
     return { ok: false, error: failureFrom(answer.status, answer.body, retryAfterSec) };
   }
 
@@ -164,6 +226,19 @@ export function createGameApi({
       call('/api/v1/auth/verification/resend', { method: 'POST', body: { email } }, accepted, false),
     requestPasswordReset: (email) =>
       call('/api/v1/auth/password-reset', { method: 'POST', body: { email } }, accepted, false),
+    captain: (knownRevision) =>
+      call(
+        knownRevision === undefined ? '/api/v1/captain' : `/api/v1/captain?knownRevision=${knownRevision}`,
+        { method: 'GET' },
+        bootstrap,
+      ),
+    createCaptain: (look) => call('/api/v1/captain', { method: 'POST', body: { look } }, captainEnvelope),
+    setLook: (look) => call('/api/v1/captain/look', { method: 'PUT', body: { look } }, captainEnvelope),
+    setGuide: (enabled) => call('/api/v1/captain/guide', { method: 'PUT', body: { enabled } }, captainEnvelope),
+    berth: (request) => call('/api/v1/captain/berth', { method: 'POST', body: request }, captainEnvelope),
+    trade: (command) => call('/api/v1/economy/trades', { method: 'POST', body: command }, commandAnswer),
+    transfer: (command) => call('/api/v1/economy/transfers', { method: 'POST', body: command }, commandAnswer),
+    yardOrder: (command) => call('/api/v1/economy/shipyard/orders', { method: 'POST', body: command }, commandAnswer),
     onSessionExpired(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

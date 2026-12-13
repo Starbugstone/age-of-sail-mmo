@@ -131,6 +131,8 @@ describe('createGameApi', () => {
         message: 'server says invalid_input',
         fields: { displayName: 'Too short.', password: 'Too short.' },
         retryAfterSec: null,
+        retryAfterMs: null,
+        captain: null,
       },
     });
   });

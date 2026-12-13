@@ -33,11 +33,11 @@ import { defeatRecap } from './defeatRecap';
 import { remainingRouteDistance, routeDistance } from './route';
 import { buildProfile } from './profile';
 import type { LabState } from './state';
-import type { Session } from './account/session';
+import type { OnlineAccount } from './gameBoot';
 import { loadCaptainMenu } from './mode';
 import { CONFIRMING, useCommand } from './command';
 
-const props = defineProps<{ state: LabState; lab: () => LabHandle | null; account?: Session | null }>();
+const props = defineProps<{ state: LabState; lab: () => LabHandle | null; account?: OnlineAccount | null }>();
 const s = props.state;
 // Online build only: the demo bundle never loads account code.
 const CaptainMenu = loadCaptainMenu && defineAsyncComponent(loadCaptainMenu);
@@ -715,7 +715,7 @@ const resetStats = (): void => {
           <strong v-if="pursuitNotice" class="warning">{{ pursuitNotice }}</strong>
           <button type="button" autofocus @click="s.ui.helpOpen = false">Close <kbd>Esc</kbd></button>
         </header>
-        <CaptainMenu v-if="CaptainMenu && account" :session="account" />
+        <CaptainMenu v-if="CaptainMenu && account" :account="account" />
         <dl class="bindings">
           <template v-if="compact">
             <dt>Menu</dt>
@@ -753,8 +753,13 @@ const resetStats = (): void => {
           <dd>
             Stop within reach of Velastra or Torre Grigia, slower than 1 kn or anchored, to go ashore. Anchor or heave
             to on a charted fishing ground to cast nets. Haul after a minute. Fishing grounds move at midnight UTC. Nets
-            already out can still be hauled where you cast them. Visit the market and shipyard on foot. The voyage,
-            inventories and fleet save in this browser only. Reset lab save clears them.
+            already out can still be hauled where you cast them. Visit the market and shipyard on foot.
+            <template v-if="s.trade?.authority === 'server'">
+              Your purse, cargo, entrepôt and fleet are kept on the game server.
+            </template>
+            <template v-else
+              >The voyage, inventories and fleet save in this browser only. Reset lab save clears them.</template
+            >
           </dd>
           <dt>Inventory <kbd>I</kbd></dt>
           <dd>
@@ -836,7 +841,14 @@ const resetStats = (): void => {
           >
             {{ guiding ? CONFIRMING : 'First delivery guide' }}
           </button>
-          <button type="button" data-testid="reset-lab-save" @click="resetLabSave">Reset lab save</button>
+          <button
+            v-if="s.trade?.authority !== 'server'"
+            type="button"
+            data-testid="reset-lab-save"
+            @click="resetLabSave"
+          >
+            Reset lab save
+          </button>
           <button
             type="button"
             @click="

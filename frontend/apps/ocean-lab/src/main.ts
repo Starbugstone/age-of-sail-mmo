@@ -25,13 +25,13 @@ hook.control = markRaw(createControl(state, () => handle));
 (window as unknown as { __aosLab: unknown }).__aosLab = hook;
 
 let started = false;
-const startWorld: StartWorld = (account) => {
+const startWorld: StartWorld = (online) => {
   if (started) return;
   started = true;
-  const app = createApp(LabHud, { state, lab: () => handle, account });
+  const app = createApp(LabHud, { state, lab: () => handle, account: online?.account ?? null });
   app.mount('#hud');
 
-  startLab(canvas, state, params)
+  startLab(canvas, state, params, online?.createTrade)
     .then((h) => {
       handle = h;
       canvas.focus();

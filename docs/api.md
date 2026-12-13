@@ -119,6 +119,15 @@ The common captain errors apply too (401, 403, 404 `captain_missing`, 409 `rules
 
 Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
 
+### Game client notes
+
+The online build ([online mode](ocean-lab.md#online-mode)) uses these endpoints through `@aos/game-api`:
+
+- Every request sends `X-Rules-Version` with the value the build computed from the same files (`frontend/apps/ocean-lab/src/build/rulesVersion.ts`, checked against `CaptainCatalog::RULES_FILES` in Vitest).
+- `commandId` is 32 random hex digits from `crypto.getRandomValues` (which, unlike `randomUUID`, also works over plain http on a LAN dev server). It is created once per player action; retries after a network error, 429 or 503 resend the identical body.
+- Buys send `limitTotalMinor` = the locally quoted total, sales the same as a minimum, yard orders `limitPriceMinor`. They come from the shared price files and only cause a refusal; the server's price is the one applied.
+- The client replaces its cached captain only with an equal or newer `revision`, from success and refusal bodies alike, and never sends cached values back.
+
 ### Interim presence reports
 
 Request: `{"sceneId": "sea:lab-region", "x": 1520.5, "z": -830.2, "headingDeg": 74, "speedKn": 6.5}`. `x` and `z` are world metres at sea, or town metres for `port:velastra` and `port:torre-grigia`. `speedKn` is optional.

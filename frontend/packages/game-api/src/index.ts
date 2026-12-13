@@ -1,9 +1,23 @@
-export { parseAccountEnvelope, parseSessionBody, type Account } from './account';
+export { isRecord, parseAccountEnvelope, parseSessionBody, type Account, type JsonObject } from './account';
+export {
+  parseBootstrap,
+  parseCaptain,
+  type Bootstrap,
+  type CaptainBerth,
+  type CaptainLookJson,
+  type CommandAnswer,
+  type ServerCaptain,
+  type ServerFeatures,
+} from './captain';
 export {
   createGameApi,
   parseRetryAfter,
   type ApiFailure,
   type ApiResult,
+  type BerthRequest,
+  type TradeCommand,
+  type TransferCommand,
+  type YardOrderCommand,
   type Credentials,
   type GameApi,
   type GameApiOptions,

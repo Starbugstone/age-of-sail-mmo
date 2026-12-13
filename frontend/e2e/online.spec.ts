@@ -1,5 +1,5 @@
 import { test as base, type ConsoleMessage, type Page } from '@playwright/test';
-import { expect, test, type LabHook } from './support/lab';
+import { expect, lab, test, type LabHook } from './support/lab';
 
 // Online build against the local backend: `make journeys-online` (LAB_MODE=online, the Vite proxy to
 // php, Mailpit at MAILPIT_URL). The `test` fixture fails on any console error, like the demo suites.
@@ -9,11 +9,11 @@ const LIGHT = '/?quality=low&paused=1';
 const isReady = (page: Page) =>
   page.evaluate(() => (window as unknown as { __aosLab?: LabHook }).__aosLab?.ready === true);
 
-/** Console errors except the browser's own log of an expected failed call to `path`. */
-function consoleErrors(page: Page, path: string): string[] {
+/** Console errors except the browser's own log of an expected failed call to one of `paths`. */
+function consoleErrors(page: Page, paths: readonly string[]): string[] {
   const errors: string[] = [];
   const expected = (m: ConsoleMessage) =>
-    m.text().startsWith('Failed to load resource') && new URL(m.location().url).pathname === path;
+    m.text().startsWith('Failed to load resource') && paths.includes(new URL(m.location().url).pathname);
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {
     if (m.type() === 'error' && !expected(m)) errors.push(`console.error: ${m.text()}`);
@@ -60,12 +60,75 @@ test('online build opens the front door before the world loads', async ({ page }
   expect(await isReady(page)).toBe(false);
 });
 
-// Signing in before confirming is a 403 the browser logs; that is the only console error allowed.
-base('register, confirm by email, sign in, keep the session on reload and sign out', async ({ page }) => {
-  const errors = consoleErrors(page, '/api/v1/auth/login');
-  base.setTimeout(300_000);
+interface CaptainJson {
+  revision: number;
+  look: Record<string, string | boolean>;
+  purseMinor: number;
+  hold: Record<string, number>;
+  berth: { dockedAt: string | null; originId: string } | null;
+}
+
+/** What the server holds, read beside the game with the page's own session cookie. */
+async function serverCaptain(page: Page): Promise<CaptainJson> {
+  const response = await page.request.get('/api/v1/captain');
+  expect(response.status()).toBe(200);
+  const body = (await response.json()) as { captain: CaptainJson | null };
+  if (!body.captain) throw new Error('the account has no captain');
+  return body.captain;
+}
+
+const localKeys = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('aos.')));
+
+/** The real walk on foot (support/port.ts), with room for a loaded host: software WebGL walks slowly. */
+const WALK_MS = 240_000;
+async function walkToService(page: Page, service: 'market'): Promise<void> {
+  await page.getByTestId(`port-${service}`).click();
+  await page.getByRole('dialog').waitFor({ timeout: WALK_MS });
+}
+async function boardShip(page: Page): Promise<void> {
+  await page.getByTestId('port-board').click();
+  await page.getByRole('button', { name: 'Undock', exact: true }).waitFor({ timeout: WALK_MS });
+}
+
+const VELASTRA_BERTH = { x: 125, z: 43, headingDeg: 90 };
+const TORRE_BERTH = { x: 2123, z: -1395, headingDeg: 180 };
+
+/**
+ * Docks through the HUD (server berth claim). The interim passage bound may refuse until the
+ * straight-line passage could have been sailed at 42 m/s (shared/data/economy/online-interim.json):
+ * keep asking, as a captain would, never longer than the bound plus slack.
+ */
+async function dockWhenAllowed(page: Page, name: string, limitMs: number): Promise<number> {
+  const hud = page.getByTestId('hud-trade');
+  let refusals = 0;
+  const deadline = Date.now() + limitMs;
+  for (;;) {
+    if (Date.now() > deadline) throw new Error(`still not docked at ${name} after ${limitMs} ms`);
+    await hud.getByRole('button', { name: `Dock at ${name}` }).click();
+    const outcome = await page.waitForFunction(
+      (port) => {
+        if ((window as unknown as { __aosLab: LabHook }).__aosLab.trade?.docked?.name === port) return 'docked';
+        const message = document.querySelector('[data-testid="hud-trade-message"]')?.textContent ?? '';
+        return message.includes('The harbour master has not seen you arrive yet') ? 'refused' : false;
+      },
+      name,
+      { timeout: 60_000 },
+    );
+    if ((await outcome.jsonValue()) === 'docked') break;
+    refusals += 1;
+    await page.waitForTimeout(5_000);
+  }
+  await page.getByTestId('walkable-port').waitFor({ timeout: WALK_MS });
+  return refusals;
+}
+
+// Signing in before confirming is a 403 and an early dock is a 409 (passage bound); the browser logs
+// both. Those are the only console errors allowed.
+base('register, confirm, commission, trade a passage through the server, reload and sign out', async ({ page }) => {
+  const errors = consoleErrors(page, ['/api/v1/auth/login', '/api/v1/captain/berth']);
+  base.setTimeout(1_200_000);
   const tag = Date.now().toString(36).slice(-6);
-  const email = `pver-${tag}@example.com`;
+  const email = `pcli-${tag}@example.com`;
   const name = `Captain ${tag}`;
   const password = `harbour-${tag}-pass`;
 
@@ -92,34 +155,112 @@ base('register, confirm by email, sign in, keep the session on reload and sign o
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
+
+  // Commission: a new account has no captain; the look is chosen before the world loads.
+  await expect(page.getByRole('heading', { name: 'Commission your captain' })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('commission-name')).toHaveText(name);
+  expect(await isReady(page)).toBe(false);
+  expect(await (await page.request.get('/api/v1/captain')).json()).toMatchObject({
+    user: { displayName: name },
+    captain: null,
+    features: { trade: true, fishing: false },
+  });
+  // Keyboard: arrow keys move through a radio group.
+  await page.getByRole('radio', { name: 'Honey' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Bronze' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Bordeaux' }).check();
+  await page.getByRole('checkbox', { name: 'Beard' }).uncheck();
+  await page.getByRole('button', { name: 'Set sail' }).click();
   await waitForWorld(page);
+
+  const commissioned = await serverCaptain(page);
+  expect(commissioned).toMatchObject({
+    purseMinor: 30000,
+    hold: {},
+    look: { skin: 'Bronze', coat: 'Bordeaux', beard: false, hat: true },
+    berth: { dockedAt: null, originId: 'spawn' },
+  });
+  expect(await page.evaluate(() => (window as unknown as { __aosLab: LabHook }).__aosLab.look)).toMatchObject({
+    skin: 'Bronze',
+    coat: 'Bordeaux',
+    beard: false,
+  });
 
   const help = page.getByRole('dialog', { name: 'Sailing help and settings' });
   await page.getByRole('button', { name: /^Help/ }).click();
   await expect(help.getByTestId('captain-name')).toHaveText(name);
+  await expect(help.getByTestId('captain-sync')).toHaveText('Synced');
+  await expect(help.getByTestId('reset-lab-save')).toHaveCount(0);
+  await help.getByRole('button', { name: /^Close/ }).click();
 
-  const bootstrap = await page.request.get('/api/v1/captain');
-  expect(bootstrap.status()).toBe(200);
-  expect(await bootstrap.json()).toMatchObject({ user: { displayName: name, admin: false }, captain: null });
+  // Velastra: dock (server berth), buy olive oil in the market (server trade).
+  await lab(page, 'setPose', VELASTRA_BERTH);
+  await dockWhenAllowed(page, 'Velastra', 60_000);
+  await walkToService(page, 'market');
+  const velastraMarket = page.getByRole('dialog', { name: 'Market at Velastra' });
+  const oil = velastraMarket.getByTestId('market-olive-oil');
+  await oil.getByLabel('Quantity of olive oil in jars').fill('100');
+  await velastraMarket.getByRole('button', { name: /^Buy 100 olive oil for 180\.00 silver$/ }).click();
+  await expect(velastraMarket.getByTestId('market-receipt')).toHaveText(
+    'Bought 100 jars of olive oil for 180.00 silver at Velastra.',
+  );
+  expect(await serverCaptain(page)).toMatchObject({ purseMinor: 12000, hold: { 'olive-oil': 100 } });
+  await page.keyboard.press('Escape');
+  await expect(velastraMarket).toBeHidden();
+  await boardShip(page);
+  await expect(page.getByTestId('hud-wallet')).toHaveText('Purse 120.00 silver');
+  await page.getByTestId('hud-trade').getByRole('button', { name: 'Undock' }).click();
+  await expect(page.getByTestId('hud-docked')).toHaveCount(0);
+  expect((await serverCaptain(page)).berth).toMatchObject({ dockedAt: null, originId: 'velastra' });
 
+  // Torre Grigia: the client places the ship at once (a hook the server does not trust), so the
+  // harbour master refuses until the ~50 s straight-line passage could have been sailed.
+  await lab(page, 'setPose', TORRE_BERTH);
+  expect(await dockWhenAllowed(page, 'Torre Grigia', 90_000)).toBeGreaterThan(0);
+  await walkToService(page, 'market');
+  const torreMarket = page.getByRole('dialog', { name: 'Market at Torre Grigia' });
+  await torreMarket.getByTestId('market-olive-oil').getByLabel('Quantity of olive oil in jars').fill('100');
+  await torreMarket.getByRole('button', { name: /^Sell 100 olive oil for 265\.00 silver$/ }).click();
+  await expect(torreMarket.getByTestId('market-receipt')).toHaveText(
+    'Sold 100 jars of olive oil and received 265.00 silver at Torre Grigia.',
+  );
+  const sold = await serverCaptain(page);
+  expect(sold).toMatchObject({ purseMinor: 38500, hold: {}, berth: { dockedAt: 'torre-grigia' } });
+  await page.keyboard.press('Escape');
+  await expect(torreMarket).toBeHidden();
+  await boardShip(page);
+  await expect(page.getByTestId('hud-wallet')).toHaveText('Purse 385.00 silver');
+
+  // Reload: the cached captain paints first, the server confirms it, and the two agree.
+  const userId = ((await (await page.request.get('/api/v1/me')).json()) as { user: { id: number } }).user.id;
   await page.reload();
   await waitForWorld(page);
-  await page.getByRole('button', { name: /^Help/ }).click();
-  await expect(help.getByTestId('captain-name')).toHaveText(name);
+  await expect(page.getByTestId('hud-wallet')).toHaveText('Purse 385.00 silver');
+  expect(await lab(page, 'wallet')).toMatchObject({ minor: sold.purseMinor });
+  expect((await lab(page, 'hold')).items).toEqual([]);
+  await expect(page.getByTestId('hud-docked')).toContainText('Docked at Torre Grigia');
+  expect(await serverCaptain(page)).toMatchObject({ revision: sold.revision, purseMinor: 38500, hold: {} });
+  const keys = await localKeys(page);
+  expect(keys).toContain(`aos.online.captain.v1.${userId}`);
+  expect(keys).not.toContain('aos.tradeLab.v1');
 
-  // Signing out reloads the page into a fresh front door with no world.
+  // Signing out reloads the page into a fresh front door and forgets the cached captain.
+  await page.getByRole('button', { name: /^Help/ }).click();
+  await expect(help.getByTestId('captain-sync')).toHaveText('Synced');
   const reloaded = page.waitForEvent('load', { timeout: 120_000 });
   await help.getByRole('button', { name: 'Sign out' }).click();
   await reloaded;
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 30_000 });
   expect(await isReady(page)).toBe(false);
   expect(await (await page.request.get('/api/v1/auth/session')).json()).toEqual({ authenticated: false });
+  expect((await localKeys(page)).filter((k) => /^aos\.online\.(captain|voyage)\./.test(k))).toEqual([]);
   expect(errors).toEqual([]);
 });
 
 // While php is down the proxy answers 502, which the browser logs for the session endpoint.
 base('harbour closed while the server is down, then recovers without the demo', async ({ page }) => {
-  const errors = consoleErrors(page, '/api/v1/auth/session');
+  const errors = consoleErrors(page, ['/api/v1/auth/session']);
 
   await page.route('**/api/v1/auth/session', (route) =>
     route.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' }),
