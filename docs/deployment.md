@@ -1,15 +1,41 @@
 # Deployment
 
-A push to `main` deploys itself to the O2switch hosting account once CI has passed on that commit. This uses the same pull controller as the maintainer's other projects ([decision](decisions.md#2026-12-07--start-up-choices)). The first half of this page explains how it works. [First-time setup](#first-time-setup) and [maintenance](#maintenance) list the commands to run on the host.
+Two branches deploy themselves to the O2switch hosting account once CI has passed on the pushed commit: `develop` to **preprod** and `main` to **production**. This uses the same pull controller as the maintainer's other projects ([decision](decisions.md#2026-12-07--start-up-choices)). The first half of this page explains how it works. [First-time setup](#first-time-setup) and [maintenance](#maintenance) list the commands to run on the host, once per environment.
 
-Nothing is configured on the host yet. The domain, database and token below are placeholders until the maintainer sets them up. `main` is the only target and there is no preprod, so anything pushed to `main` goes live after CI.
+Nothing is configured on the host yet. The domains, databases and tokens below are placeholders until the maintainer sets them up.
 
-The [browser demo on GitHub Pages](gameplay-demo.md) is unaffected: it keeps its own workflow and saves.
+
+## Environments
+
+Each environment is a separate deployment target with its own checkout, configuration, database, secrets, domain and cron jobs. The controller runs them independently, with a lock per target.
+
+| | Preprod | Production |
+| --- | --- | --- |
+| Branch | `develop` | `main` |
+| Site | `https://PREPROD_DOMAIN` (not chosen yet) | `https://SITE_DOMAIN` (not chosen yet) |
+| Deployment root | `$HOME/apps/maestrale-preprod` | `$HOME/apps/maestrale` |
+| Git checkout | `$HOME/repositories/maestrale-preprod` | `$HOME/repositories/maestrale` |
+| Database | its own, test accounts only | its own, real players |
+| Emails | from a preprod sender, e.g. `Maestrale preprod <no-reply@PREPROD_DOMAIN>` | `Maestrale <no-reply@SITE_DOMAIN>` |
+
+Never copy production data (accounts, email addresses, audit log IPs) into preprod. Create test accounts there instead.
+
+Preprod is public: anyone with its address can register. Keep its domain out of public pages until access is decided.
+
+## Release flow
+
+1. Work on a branch and open a pull request into `develop`. CI runs on the pull request.
+2. Merge it. CI runs on the push to `develop`, and preprod deploys that commit once CI passes, migrations included.
+3. Check the change on preprod.
+4. To release, open a pull request from `develop` into `main` and merge it. CI runs again on the push to `main`, then production deploys.
+5. If a fix goes straight to `main`, merge `main` back into `develop` so the branches don't drift.
+
+The [browser demo on GitHub Pages](gameplay-demo.md) is unaffected: `pages.yml` still publishes it from `main` only.
 
 ## How a release goes live
 
 1. GitHub Actions runs `.github/workflows/ci.yml` on the push. It uploads nothing and holds no hosting credentials.
-2. A cPanel cron job runs the controller every minute. The controller fetches `main` and asks GitHub whether the push run of `ci.yml` succeeded on that exact commit. A failed run blocks the commit, and the controller tries each failed commit only once.
+2. A cPanel cron job runs the controller every minute. The controller fetches its environment's branch and asks GitHub whether the push run of `ci.yml` on that branch succeeded on that exact commit. A failed run blocks the commit, and the controller tries each failed commit only once.
 3. It builds the commit in a private directory:
    - `composer install --no-dev --no-scripts` in `backend/`
    - `npm ci` and `npm run build` in `frontend/`
@@ -39,32 +65,39 @@ Run the same build locally with `make deploy-test`. It needs Docker and builds t
 
 ## Settings on the host
 
+The same for both environments, apart from the rows marked per environment ([values](#environments)).
+
 | Setting | Value |
 | --- | --- |
-| Site | `https://SITE_DOMAIN` (not chosen yet) |
-| Deployment root | `$HOME/apps/maestrale` |
-| Document root | `$HOME/apps/maestrale/current/public` |
-| Git checkout | `$HOME/repositories/maestrale`, cloned over HTTPS while the repository is public (use `private-ssh` and a deploy key if it becomes private) |
-| Branch, workflow | `main`, `ci.yml` |
+| Site, deployment root, Git checkout, branch | per environment |
+| Document root | `DEPLOYMENT_ROOT/current/public` |
+| Git access | HTTPS clone while the repository is public (use `private-ssh` and a deploy key if it becomes private) |
+| Workflow | `ci.yml` |
 | Build profile | `symfony-vite`; backend `backend`, frontend `frontend`, output `apps/ocean-lab/dist`, Symfony health check |
 | PHP | 8.4 or later (Symfony 8). CI tests 8.5. Expected path `/opt/alt/php85/usr/bin/php`: check it exists. |
 | Node | 24, `/opt/alt/alt-nodejs24/root/usr/bin` |
 | Composer | absolute path to the Composer PHAR, usually `/usr/local/bin/composer` |
-| Database | MariaDB, its own database and user with privileges on that database only |
+| Database | MariaDB, one database and user per environment, with privileges on that database only |
 | Secrets | `shared/.env.local` (app secret, database, mailer) and `shared/github-token` (read-only access to this repository's Actions runs), both outside the web root |
 
 ## First-time setup
 
 Run the terminal commands in cPanel's Terminal or over SSH, as your cPanel user.
 
-**Before you start:** CI must have passed on `main` with the backend in it.
+Set up **preprod first**, then repeat every step for production with its own values. In the commands below, `SITE_DOMAIN` means the domain of the environment you are setting up.
+
+**Before you start:** CI must have passed on that environment's branch with the backend in it.
 
 ### 1. Check the tools and create the database
 
 ```bash
 project_php=/opt/alt/php85/usr/bin/php
-project_root="$HOME/apps/maestrale"
-project_checkout="$HOME/repositories/maestrale"
+# Preprod:
+project_root="$HOME/apps/maestrale-preprod"
+project_checkout="$HOME/repositories/maestrale-preprod"
+# Production instead:
+# project_root="$HOME/apps/maestrale"
+# project_checkout="$HOME/repositories/maestrale"
 "$project_php" -v
 "$project_php" -m | grep -wE 'pdo_mysql|intl|dom|xml|openssl|mbstring'
 "$project_php" -r 'var_dump(ini_get("allow_url_fopen"));'
@@ -108,9 +141,9 @@ Answer the prompts as follows. "Enter" means accept the default in brackets.
 | --- | --- |
 | GitHub repository | `Starbugstone/age-of-sail-mmo` |
 | Existing Git checkout | Enter |
-| Site URL | `https://SITE_DOMAIN`, no trailing slash |
+| Site URL | `https://PREPROD_DOMAIN` or `https://SITE_DOMAIN`, no trailing slash |
 | Git access | `public-https` |
-| Deployment branch | Enter (`main`) |
+| Deployment branch | `develop` for preprod; Enter (`main`) for production |
 | CI workflow filename | Enter (`ci.yml`) |
 | Build profile | Enter (`symfony-vite`) |
 | Frontend directory | Enter (`frontend`) |
@@ -134,7 +167,7 @@ nano "$project_root/shared/.env.local"
 ```
 
 - Add `MAILER_DSN`, for example `MAILER_DSN="smtp://USER:PASSWORD@SMTP_HOST:465"` for a cPanel mailbox. URL-encode special characters in the user and password.
-- Add `MAILER_FROM="Maestrale <no-reply@SITE_DOMAIN>"`, using an address of that mailbox's domain.
+- Add `MAILER_FROM="Maestrale <no-reply@SITE_DOMAIN>"`, using an address of that mailbox's domain. On preprod, name the sender `Maestrale preprod` so testers can tell the emails apart.
 - Append `&serverVersion=10.6.0-MariaDB` to the `DATABASE_URL` query string, using the MariaDB version from step 1. Without it Doctrine asks the server on each connection.
 
 Check the permissions stayed owner-only: `ls -l "$project_root/shared/.env.local"` should show `-rw-------`.
@@ -143,7 +176,7 @@ Until `MAILER_DSN` is set, the `.env` default `null://null` discards every email
 
 ### 6. Create the domain and certificate
 
-In cPanel's **Domains** tool, create `SITE_DOMAIN` with the document root `apps/maestrale/current/public`. Turn off the option that shares the document root with the main domain. Opening the site should show **Awaiting first deployment**.
+In cPanel's **Domains** tool, create the domain with the document root `apps/maestrale-preprod/current/public` (preprod) or `apps/maestrale/current/public` (production). Turn off the option that shares the document root with the main domain. Opening the site should show **Awaiting first deployment**.
 
 In **Let's Encrypt SSL**, issue a certificate for this domain only, with **http-01** validation, then turn on **Force HTTPS Redirect** for it. Session cookies are marked `Secure` over HTTPS.
 
@@ -199,7 +232,7 @@ Paste the printed line into cPanel → **Cron Jobs**, as a second job with all f
 
 ### 11. Prove it end to end
 
-Watch the log, then push a small change to `main`:
+Watch the log, then push a small change to the environment's branch (through a pull request into `develop` for preprod):
 
 ```bash
 tail -n 0 -F "$project_root/logs/cron.log"

@@ -1,13 +1,14 @@
 # Continuous integration: quality gates only. No deployment and no secrets here.
-# The o2switch controller deploys a commit on main once this workflow's push run for that
-# commit succeeds, so every job here gates deployment. See docs/deployment.md.
+# The o2switch controller deploys a commit on develop (preprod) or main (production) once this
+# workflow's push run for that commit succeeds, so every job here gates deployment.
+# See docs/deployment.md.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read

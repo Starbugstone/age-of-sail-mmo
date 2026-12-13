@@ -26,7 +26,7 @@ From `frontend/` with Node 24:
 | `npm run check` | Tracked capture check, lint, formatting, types, Vitest, wildlife and trade tooling tests |
 | `npm run build` | production build of the ocean lab |
 
-**Before every push, run `make check`** (or `npm run check`). There is no git hook: a hook would need host Node or a Docker start on every commit. CI runs the same checks plus the offline PHP sailing replay, the build and the browser smoke test, and must be green on `main`.
+**Before every push, run `make check`** (or `npm run check`). There is no git hook: a hook would need host Node or a Docker start on every commit. CI runs the same checks plus the offline PHP sailing replay, the build and the browser smoke test, and must be green on `develop` and `main`, because a push to either deploys ([release flow](deployment.md#release-flow)).
 
 Playwright suites are selected with `AOS_E2E_SUITES` (`smoke` by default; also `health`, `journeys`, `capture`, `soak`, `all`; see `frontend/playwright.config.ts`), so `make e2e` defaults to the fast smoke test. CI also selects the voyage journeys. Run the other suites, and the recipes in the [verification skill](../.claude/skills/ocean-lab-verify/SKILL.md), for any change they cover.
 
