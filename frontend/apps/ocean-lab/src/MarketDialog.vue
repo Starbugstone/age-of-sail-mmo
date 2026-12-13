@@ -3,11 +3,13 @@ import { computed, reactive, ref, watchPostEffect } from 'vue';
 import { formatMoney, quoteTrade, type TradeLabSnapshot, type TradeSide } from '@aos/trade-lab';
 import type { LabHandle } from './lab';
 import { comparePortPrices, holdMassLabel, maxTradeQuantities } from './tradePresentation';
+import { CONFIRMING, useCommand } from './command';
 
 const props = defineProps<{ snapshot: TradeLabSnapshot | null; lab: () => LabHandle | null }>();
 const open = defineModel<boolean>({ required: true });
 const dialog = ref<HTMLDialogElement | null>(null);
 const receipt = ref('');
+const { pending, run } = useCommand();
 const quantities = reactive<Partial<Record<string, number | string>>>({});
 const quantity = (id: string): number | string => quantities[id] ?? 1;
 const t = computed(() => props.snapshot);
@@ -84,8 +86,12 @@ function stepQuantity(id: string, delta: number, limit: number): void {
 function trade(side: TradeSide, id: string): void {
   const qty = quantity(id);
   if (typeof qty !== 'number') return;
-  const result = props.lab()?.trade({ side, commodityId: id, quantity: qty });
-  if (result) receipt.value = result.ok ? result.message : result.reason;
+  run(
+    () => props.lab()?.trade({ side, commodityId: id, quantity: qty }),
+    (result) => {
+      receipt.value = result.ok ? result.message : result.reason;
+    },
+  );
 }
 </script>
 
@@ -181,7 +187,7 @@ function trade(side: TradeSide, id: string): void {
             <div v-for="order in row.orders" :key="order.side" class="order">
               <button
                 type="button"
-                :disabled="!order.enabled"
+                :disabled="!order.enabled || pending"
                 :aria-label="`${order.label} ${row.qty} ${row.name.toLowerCase()} for ${order.total}`"
                 :aria-describedby="`market-after-${order.side}-${row.commodityId}`"
                 @click="trade(order.side, row.commodityId)"
@@ -199,7 +205,7 @@ function trade(side: TradeSide, id: string): void {
 
       <footer class="receipt">
         <strong>Receipt</strong>
-        <p role="status" data-testid="market-receipt">{{ receipt }}</p>
+        <p role="status" data-testid="market-receipt">{{ pending ? CONFIRMING : receipt }}</p>
       </footer>
     </template>
   </dialog>

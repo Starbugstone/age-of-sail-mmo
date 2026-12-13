@@ -13,3 +13,4 @@ export * from './piracy';
 export * from './dailyFishing';
 export * from './regionalDay';
 export * from './contracts';
+export * from './snapshot';

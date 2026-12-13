@@ -3,12 +3,14 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { inventoryStacks, storeSpace, type TradeLabSnapshot } from '@aos/trade-lab';
 import type { LabHandle } from './lab';
 import { holdMassLabel } from './tradePresentation';
+import { CONFIRMING, useCommand } from './command';
 
 const props = defineProps<{ atStore?: boolean; snapshot: TradeLabSnapshot; lab: () => LabHandle | null }>();
 const open = defineModel<boolean>({ required: true });
 const dialog = ref<HTMLDialogElement | null>(null);
 const data = props.lab()!.tradeData;
 const message = ref('');
+const { pending, run } = useCommand();
 const selected = ref('');
 const quantity = ref<number | string>(1);
 const hold = computed(() => Object.fromEntries(props.snapshot.hold.items.map((i) => [i.commodityId, i.units])));
@@ -69,15 +71,21 @@ function select(key: string) {
 function transfer() {
   const s = stack.value;
   if (!valid.value || !s || typeof quantity.value !== 'number') return;
-  const result = props
-    .lab()
-    ?.transfer({ direction: s.deposit ? 'deposit' : 'withdraw', commodityId: s.item.id, quantity: quantity.value });
-  if (!result) return;
-  message.value = result.ok ? result.message : result.reason;
-  if (result.ok) {
-    selected.value = '';
-    dialog.value?.querySelector<HTMLButtonElement>('button[autofocus]')?.focus();
-  }
+  const request = {
+    direction: s.deposit ? 'deposit' : 'withdraw',
+    commodityId: s.item.id,
+    quantity: quantity.value,
+  } as const;
+  run(
+    () => props.lab()?.transfer(request),
+    (result) => {
+      message.value = result.ok ? result.message : result.reason;
+      if (result.ok) {
+        selected.value = '';
+        dialog.value?.querySelector<HTMLButtonElement>('button[autofocus]')?.focus();
+      }
+    },
+  );
 }
 onMounted(() => dialog.value?.showModal());
 watch(
@@ -145,7 +153,9 @@ watch(
             aria-label="Transfer quantity"
           />
           <button type="button" @click="quantity = limit">Max {{ limit }}</button>
-          <button type="submit" class="move" :disabled="!valid">{{ stack.deposit ? 'Deposit' : 'Withdraw' }}</button>
+          <button type="submit" class="move" :disabled="!valid || pending">
+            {{ stack.deposit ? 'Deposit' : 'Withdraw' }}
+          </button>
         </form>
         <span v-else-if="atStore && snapshot.docked">No room in the {{ stack.deposit ? 'entrepôt' : 'hold' }}.</span>
       </template>
@@ -154,7 +164,7 @@ watch(
           ? 'Select a stack to inspect it.'
           : 'Buy goods at a market or haul a catch to fill your hold.'
       }}</span>
-      <span role="status">{{ message }}</span>
+      <span role="status">{{ pending ? CONFIRMING : message }}</span>
       <span v-if="!snapshot.persisted">Local save unavailable. Changes may be lost.</span>
     </footer>
   </dialog>

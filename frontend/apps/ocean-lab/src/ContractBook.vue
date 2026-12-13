@@ -15,6 +15,7 @@ import { notices, contractDestinations, contractObjective } from './contractView
 import ContractPrint from './ContractPrint.vue';
 import { nauticalDistance } from './navigationPresentation';
 import { routeDistance } from './route';
+import { OFFLINE_ONLY } from './command';
 
 const props = defineProps<{ state: LabState; trade: TradeLabSnapshot; lab: () => LabHandle | null }>();
 const emit = defineEmits<{ close: [] }>();
@@ -98,7 +99,8 @@ onMounted(() => dialog.value?.showModal());
       </div>
       <button type="button" class="close" autofocus aria-label="Close contracts" @click="dialog?.close()">×</button>
     </header>
-    <div class="pages">
+    <p v-if="!trade.features.contracts" class="offline-only">{{ OFFLINE_ONLY }}</p>
+    <div v-else class="pages">
       <nav aria-label="Available contracts">
         <button
           v-for="(k, i) in contractKinds"

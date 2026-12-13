@@ -33,6 +33,7 @@ import { defeatRecap } from './defeatRecap';
 import { remainingRouteDistance, routeDistance } from './route';
 import { buildProfile } from './profile';
 import type { LabState } from './state';
+import { CONFIRMING, useCommand } from './command';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
 const s = props.state;
@@ -299,6 +300,7 @@ const resetLabSave = (): void => {
   s.ui.marketOpen = false;
   props.lab()?.resetTradeSave();
 };
+const { pending: guiding, run: runGuide } = useCommand();
 const setReduced = (e: Event): void => props.lab()?.setReducedMotion((e.target as HTMLInputElement).checked);
 const ms = (v: number): string => v.toFixed(1);
 
@@ -819,9 +821,15 @@ const resetStats = (): void => {
           <button
             type="button"
             :aria-pressed="s.trade?.captain.guide"
-            @click="lab()?.showGuide(!s.trade?.captain.guide)"
+            :disabled="guiding"
+            @click="
+              runGuide(
+                () => lab()?.showGuide(!s.trade?.captain.guide),
+                () => {},
+              )
+            "
           >
-            First delivery guide
+            {{ guiding ? CONFIRMING : 'First delivery guide' }}
           </button>
           <button type="button" data-testid="reset-lab-save" @click="resetLabSave">Reset lab save</button>
           <button

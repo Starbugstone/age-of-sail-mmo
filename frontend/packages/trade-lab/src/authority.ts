@@ -7,7 +7,6 @@
 import type { WorldQuery } from '@aos/contracts';
 import {
   commandContract,
-  contractSnapshot,
   deliverContract,
   recordHaul,
   recordLanding,
@@ -18,31 +17,20 @@ import {
 import { dailyFishingGrounds, withFishingGrounds } from './dailyFishing';
 import { regionalEvents, type RegionalDay, type RegionalEvents } from './regionalDay';
 import { transferCargo, type TransferRequest } from './inventory';
-import { commandMerchant, piracySnapshot, type MerchantAction, type MerchantReading } from './piracy';
+import { commandMerchant, type MerchantAction, type MerchantReading } from './piracy';
 import { patrol } from './patrol';
-import {
-  advanceBattle,
-  patrolDistance,
-  battleSnapshot,
-  commandBattle,
-  parleyOptions,
-  type BattleCommand,
-} from './encounter';
+import { advanceBattle, patrolDistance, commandBattle, type BattleCommand } from './encounter';
 import type { FishingGround, TradeLabData } from './data';
 import {
   castNets,
-  castProgress,
   cargoLoadFraction,
   checkDock,
   executeTrade,
-  formatMoney,
   freshSave,
   groundAt,
   haulNets,
   holdMassKg,
-  holdSpaceUnits,
   quoteTrade,
-  runningCatch,
   watchCast,
   type CatchReceipt,
   type FishingCalendar,
@@ -54,18 +42,10 @@ import {
   type TradeReceipt,
   type TradeRequest,
 } from './rules';
-import {
-  harbourPatch,
-  repairHull,
-  condition,
-  type HullId,
-  yardOrder,
-  isHull,
-  type Captain,
-  type YardItem,
-} from './shipyard';
+import { harbourPatch, repairHull, condition, type HullId, yardOrder, isHull, type YardItem } from './shipyard';
 import { parseSave, SAVE_KEY, serializeSave } from './save';
-import { loadLabSettlementControl, type FactionName, type SettlementControl } from './settlementControl';
+import { loadLabSettlementControl, type SettlementControl } from './settlementControl';
+import { buildSnapshot, type TradeLabSnapshot } from './snapshot';
 
 /** The subset of `Storage` the authority needs; injected so tests and Node need no DOM. */
 export interface KeyValueStorage {
@@ -90,64 +70,11 @@ export interface LabShipProbe {
 
 export type LabResult<R> = { readonly ok: true; readonly message: string; readonly receipt: R } | Refusal;
 
-interface DockSnapshot {
-  readonly settlementId: string;
-  readonly name: string;
-  readonly owner: FactionName;
-}
-
-export interface TradeLabSnapshot {
-  /** Always 'lab': this state is held by the browser and trusted by nothing. */
-  readonly authority: 'lab';
-  readonly regionalDay: RegionalDay | null;
-  readonly captain: Captain;
-  readonly contracts: ReturnType<typeof contractSnapshot>;
-  readonly piracy: ReturnType<typeof piracySnapshot>;
-  readonly patrol: ReturnType<typeof battleSnapshot> & {
-    readonly parley: ReturnType<typeof parleyOptions>;
-    readonly lastDefeat: TradeLabSave['encounter'];
-    readonly bounty: string;
-    readonly capturePay: string;
-    readonly repairs: string;
-  };
-  readonly saveKey: string;
-  readonly clockSec: number;
-  readonly persisted: boolean;
-  readonly loadProblem: string | null;
-  readonly wallet: { readonly minor: number; readonly text: string; readonly currency: string };
-  readonly hold: {
-    readonly capacityKg: number;
-    readonly usedKg: number;
-    readonly loadFraction: number;
-    readonly items: readonly { commodityId: string; name: string; units: number; unitLabel: string; massKg: number }[];
-  };
-  readonly entrepot: TradeLabSave['entrepot'];
-  readonly storedOilUnits: number;
-  readonly docked: DockSnapshot | null;
-  /** Where the ship could dock now, or why not (null when nothing is in reach). */
-  readonly dock: DockSnapshot | null;
-  readonly dockRefusal: string | null;
-  readonly market: readonly {
-    commodityId: string;
-    name: string;
-    unit: string;
-    unitPlural: string;
-    unitMassKg: number;
-    buyMinor: number;
-    sellMinor: number;
-    held: number;
-    room: number;
-  }[];
-  readonly fishing: {
-    readonly openGrounds: readonly string[];
-    readonly ground: { readonly id: string; readonly name: string; readonly kind: string } | null;
-    readonly bout: boolean;
-    readonly cooldownSec: number;
-    readonly cast:
-      (FishingCast & { readonly groundName: string; elapsedSec: number; readyInSec: number; fullInSec: number }) | null;
-  };
-  readonly lastMessage: string;
-}
+/**
+ * A command that goes to the server in the online game. The lab returns the result at once; a server-backed
+ * authority returns a promise that resolves (never rejects) once the server has answered.
+ */
+export type LabCommand<R> = LabResult<R> | Promise<LabResult<R>>;
 
 const PERSIST_EVERY_SEC = 10;
 
@@ -158,7 +85,42 @@ export interface CastOutcome {
   readonly units: number;
 }
 
-export class LabTradeAuthority {
+/**
+ * What the game needs from whoever holds the captain's state: this lab authority offline, a mirror of the
+ * server's state online. Reads stay synchronous because the fixed step and render loop call them; the
+ * commands the server owns return `LabCommand`. `Look` is the app's captain appearance type.
+ */
+export interface TradeAuthority<Look = unknown> {
+  readonly data: TradeLabData;
+  readonly schedule: RegionalEvents | undefined;
+  readonly control: SettlementControl;
+  readonly loadProblem: string | null;
+  state(): TradeLabSave;
+  snapshot(): TradeLabSnapshot;
+  now(): number;
+  resumeClock(): number;
+  observe(dt?: number): string | null;
+  persist(): void;
+  applyRegionalDay(world: WorldQuery, day: RegionalDay, rotateGrounds?: boolean): boolean;
+  lastCastOutcome(): CastOutcome | null;
+  quote(req: TradeRequest): Quote | Refusal;
+  dock(requested?: string): LabCommand<{ settlementId: string }>;
+  undock(): LabCommand<{ settlementId: string | null }>;
+  trade(req: TradeRequest): LabCommand<TradeReceipt>;
+  transfer(req: TransferRequest): LabCommand<null>;
+  outfit(item: YardItem): LabCommand<YardItem>;
+  showGuide(guide: boolean): LabCommand<null>;
+  setLook(look: Look): LabCommand<null>;
+  repair(id: HullId): LabResult<null>;
+  cast(): LabResult<FishingCast>;
+  haul(): LabResult<CatchReceipt>;
+  battle(command: BattleCommand): LabResult<null>;
+  contract(command: ContractCommand): LabResult<null>;
+  merchantAction(targetId: string, action: MerchantAction, actionId: number): LabResult<null>;
+  resetSave(): void;
+}
+
+export class LabTradeAuthority implements TradeAuthority {
   private lastDefeat: TradeLabSave['encounter'] = null;
   private outcome: CastOutcome | null = null;
 
@@ -220,8 +182,15 @@ export class LabTradeAuthority {
     return this.save.clockSec;
   }
 
-  showGuide(guide: boolean): void {
+  showGuide(guide: boolean): LabResult<null> {
     this.commit({ ...this.save, captain: { ...this.save.captain, guide } });
+    return { ok: true, message: guide ? 'First delivery guide on.' : 'First delivery guide off.', receipt: null };
+  }
+
+  /** The look rides in the voyage checkpoint the probe supplies, so saving it is a persist. */
+  setLook(): LabResult<null> {
+    this.persist();
+    return { ok: true, message: 'Appearance saved.', receipt: null };
   }
 
   repair(id: HullId): LabResult<null> {
@@ -471,97 +440,15 @@ export class LabTradeAuthority {
     this.lastMessage = 'Lab save reset.';
   }
 
-  private dockSnapshot(settlementId: string): DockSnapshot {
-    return { settlementId, name: this.data.settlement(settlementId)!.name, owner: this.control.owner(settlementId)! };
-  }
-
   snapshot(): TradeLabSnapshot {
-    const { data, save } = this;
-    const ship = this.probe.reading();
-    const capacityKg = this.probe.capacityKg();
-    const now = this.now();
-    const check = checkDock(data, ship);
-    const nearest = check.ok
-      ? data.settlement(check.settlementId)
-      : data.settlements.find((s) => Math.hypot(ship.pos.x - s.harbour.x, ship.pos.z - s.harbour.z) <= s.dockRadiusM);
-    const ground = groundAt(data, ship.pos);
-    const cast = save.cast;
-    const castGround = cast ? data.ground(cast.groundId) : undefined;
-    const calendar = this.probe.calendar();
-    return {
-      authority: 'lab',
-      regionalDay: this.events ? { utcDay: this.events.utcDay, seed: this.events.seed } : null,
-      captain: save.captain,
-      contracts: contractSnapshot(save, ship, now, this.events),
-      piracy: piracySnapshot(save, ship, this.probe.merchants?.() ?? [], now, data, capacityKg),
-      patrol: {
-        ...battleSnapshot(
-          save,
-          ship,
-          now,
-          holdSpaceUnits(data, save.hold, capacityKg, patrol.prize.commodity) >= patrol.prize.units,
-        ),
-        parley: parleyOptions(save, data),
-        lastDefeat: this.lastDefeat,
-        bounty: formatMoney(patrol.bountyMinor, data.currency),
-        capturePay: formatMoney(patrol.captureMinor, data.currency),
-
-        repairs: formatMoney(condition(save.captain).costMinor, data.currency),
-      },
-      saveKey: SAVE_KEY,
-      clockSec: now,
+    return buildSnapshot(this.data, this.save, this.probe, this.now(), {
+      control: this.control,
+      events: this.events,
+      lastDefeat: this.lastDefeat,
       persisted: this.persisted,
       loadProblem: this.loadProblem,
-      wallet: { minor: save.purseMinor, text: formatMoney(save.purseMinor, data.currency), currency: data.currency.id },
-      hold: {
-        capacityKg,
-        usedKg: holdMassKg(data, save.hold),
-        loadFraction: cargoLoadFraction(data, save.hold, capacityKg),
-        items: data.commodities
-          .filter((c) => save.hold[c.id])
-          .map((c) => {
-            const units = save.hold[c.id]!;
-            return {
-              commodityId: c.id,
-              name: c.name,
-              units,
-              unitLabel: units === 1 ? c.unit : c.unitPlural,
-              massKg: units * c.unitMassKg,
-            };
-          }),
-      },
-      entrepot: save.entrepot,
-      storedOilUnits: save.storedOilUnits,
-      docked: save.dockedAt ? this.dockSnapshot(save.dockedAt) : null,
-      dock: nearest ? this.dockSnapshot(nearest.id) : null,
-      dockRefusal: check.ok ? null : nearest ? check.reason : null,
-      market: save.dockedAt
-        ? data.commodities.map((c) => {
-            const p = data.price(save.dockedAt!, c.id)!;
-            return {
-              commodityId: c.id,
-              name: c.name,
-              unit: c.unit,
-              unitPlural: c.unitPlural,
-              unitMassKg: c.unitMassKg,
-              buyMinor: p.buy,
-              sellMinor: p.sell,
-              held: save.hold[c.id] ?? 0,
-              room: holdSpaceUnits(data, save.hold, capacityKg, c.id),
-            };
-          })
-        : [],
-      fishing: {
-        openGrounds: data.grounds
-          .filter((g) => runningCatch(g, calendar) && (save.cooldowns[g.id] ?? -Infinity) <= now)
-          .map((g) => g.id),
-        ground: ground ? { id: ground.id, name: ground.name, kind: ground.kind } : null,
-        bout: !!ground && this.probe.feedingBout(ground),
-        cooldownSec: ground ? Math.max(0, Math.ceil((save.cooldowns[ground.id] ?? -Infinity) - now)) : 0,
-        cast: cast && castGround ? { ...cast, groundName: castGround.name, ...castProgress(data, cast, now) } : null,
-      },
       lastMessage: this.lastMessage,
-    };
+    });
   }
 
   private commit(next: TradeLabSave): void {
