@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Movement\Actor;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -22,6 +23,9 @@ final class RateLimits
         #[Target('session_read.limiter')] private readonly RateLimiterFactoryInterface $sessionRead,
         #[Target('movement_intent.limiter')] private readonly RateLimiterFactoryInterface $movementIntent,
         #[Target('movement_sync.limiter')] private readonly RateLimiterFactoryInterface $movementSync,
+        #[Target('guest_movement_intent.limiter')] private readonly RateLimiterFactoryInterface $guestMovementIntent,
+        #[Target('guest_movement_sync.limiter')] private readonly RateLimiterFactoryInterface $guestMovementSync,
+        #[Target('guest_session.limiter')] private readonly RateLimiterFactoryInterface $guestSession,
     ) {
     }
 
@@ -69,15 +73,22 @@ final class RateLimits
         self::consume($this->sessionRead, null !== $userId ? 'user:'.$userId : 'ip:'.($ip ?? 'none'));
     }
 
-    public function movementIntent(int $userId): void
+    /** Guests have their own, lower bucket. */
+    public function movementIntent(Actor $actor): void
     {
-        self::consume($this->movementIntent, 'user:'.$userId);
+        self::consume($actor->isGuest() ? $this->guestMovementIntent : $this->movementIntent, $actor->limiterKey());
     }
 
-    /** Sync, join and leave. */
-    public function movementSync(int $userId): void
+    /** Sync, join and leave. Guests have their own, lower bucket. */
+    public function movementSync(Actor $actor): void
     {
-        self::consume($this->movementSync, 'user:'.$userId);
+        self::consume($actor->isGuest() ? $this->guestMovementSync : $this->movementSync, $actor->limiterKey());
+    }
+
+    /** New guest sessions per client address. */
+    public function guestSession(?string $ip): void
+    {
+        self::consume($this->guestSession, 'ip:'.($ip ?? 'none'));
     }
 
     private static function consume(RateLimiterFactoryInterface $factory, string $key): void

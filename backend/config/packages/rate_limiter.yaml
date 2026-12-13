@@ -51,3 +51,19 @@ framework:
             policy: token_bucket
             limit: 20
             rate: { interval: '1 second', amount: 3 }
+
+        # Guests (docs/movement-sync.md#guests): lower than captains, keyed by the guest key from
+        # the session. A well-behaved client sends at most 2.5 intents/s and 1 sync per 3 s.
+        guest_movement_intent:
+            policy: token_bucket
+            limit: 6
+            rate: { interval: '1 second', amount: 3 }
+        guest_movement_sync:
+            policy: token_bucket
+            limit: 8
+            rate: { interval: '10 seconds', amount: 4 }
+        # POST /api/v1/auth/guest, per client IP, checked before anything else.
+        guest_session:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'

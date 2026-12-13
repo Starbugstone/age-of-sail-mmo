@@ -1180,7 +1180,7 @@ export async function startLab(
     );
     updateBower();
     traffic.update(ctx, wind, environment.isDark, trade.state().raidedUntil, trade.now());
-    multiplayer?.update(ctx, wind, environment.isDark, state.ui.hudVisible && !hasHudModal(state.ui));
+    multiplayer?.update(ctx, wind, environment.isDark, state.ui.hudVisible && !hasHudModal(state.ui) ? 'all' : 'off');
     ocean.update(ctx, playerWake);
     world.update(ctx);
     wildlife.update(ctx);

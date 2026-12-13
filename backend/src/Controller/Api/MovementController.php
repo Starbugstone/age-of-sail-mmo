@@ -5,71 +5,90 @@ declare(strict_types=1);
 namespace App\Controller\Api;
 
 use App\Entity\User;
+use App\Guest\GuestSession;
 use App\Http\ApiError;
 use App\Http\RateLimits;
+use App\Movement\Actor;
 use App\Movement\EpochRequest;
 use App\Movement\IntentRequest;
 use App\Movement\JoinRequest;
 use App\Movement\MovementException;
 use App\Movement\MovementService;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
-/** Server-approved movement plans. See docs/movement-sync.md#api. */
+/**
+ * Server-approved movement plans for captains and guests. See docs/movement-sync.md#api.
+ * The actor always comes from the session: the signed-in account, or the guest identity that
+ * POST /api/v1/auth/guest put there (security.yaml admits only those, via SHARED_SEA).
+ */
 final class MovementController
 {
     public function __construct(
         private readonly MovementService $movement,
         private readonly RateLimits $limits,
+        private readonly GuestSession $guests,
     ) {
     }
 
     #[Route('/api/v1/movement/join', name: 'api_movement_join', methods: ['POST'])]
-    public function join(#[CurrentUser] User $user, #[MapRequestPayload] JoinRequest $body): JsonResponse
+    public function join(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] JoinRequest $body): JsonResponse
     {
-        $this->limits->movementSync(self::id($user));
-
-        return self::answer(fn (): array => $this->movement->join(self::id($user), $body->sceneId, $body->hullId, $body->joinId, $body->resumeEpoch));
+        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->join($actor, $body->sceneId, $body->hullId, $body->joinId, $body->resumeEpoch));
     }
 
     #[Route('/api/v1/movement/intent', name: 'api_movement_intent', methods: ['POST'])]
-    public function intent(#[CurrentUser] User $user, #[MapRequestPayload] IntentRequest $body): JsonResponse
+    public function intent(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] IntentRequest $body): JsonResponse
     {
-        $this->limits->movementIntent(self::id($user));
-
-        return self::answer(fn (): array => $this->movement->intent(self::id($user), $body->epoch, $body->intent()));
+        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->intent($actor, $body->epoch, $body->intent()), intent: true);
     }
 
     #[Route('/api/v1/movement/sync', name: 'api_movement_sync', methods: ['POST'])]
-    public function sync(#[CurrentUser] User $user, #[MapRequestPayload] EpochRequest $body): JsonResponse
+    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body): JsonResponse
     {
-        $this->limits->movementSync(self::id($user));
-
-        return self::answer(fn (): array => $this->movement->sync(self::id($user), $body->epoch));
+        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->sync($actor, $body->epoch));
     }
 
     #[Route('/api/v1/movement/leave', name: 'api_movement_leave', methods: ['POST'])]
-    public function leave(#[CurrentUser] User $user, #[MapRequestPayload] EpochRequest $body): JsonResponse
+    public function leave(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body): JsonResponse
     {
-        $this->limits->movementSync(self::id($user));
-
-        return self::answer(fn (): array => $this->movement->leave(self::id($user), $body->epoch));
+        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->leave($actor, $body->epoch));
     }
 
-    /** @param callable(): array<string, mixed> $action */
-    private static function answer(callable $action): JsonResponse
+    /**
+     * Resolves the actor, applies its rate limit (before any lock), then runs the action.
+     *
+     * @param callable(Actor): array<string, mixed> $action
+     */
+    private function act(?User $user, Request $request, callable $action, bool $intent = false): JsonResponse
     {
+        $actor = $this->actor($user, $request);
+        if (null === $actor) {
+            return ApiError::response('unauthenticated', 'Sign in first.', Response::HTTP_UNAUTHORIZED);
+        }
+        $intent ? $this->limits->movementIntent($actor) : $this->limits->movementSync($actor);
         try {
-            return new JsonResponse($action());
+            return new JsonResponse($action($actor));
         } catch (MovementException $e) {
-            return ApiError::response($e->errorCode, $e->getMessage(), $e->status);
+            $response = ApiError::response($e->errorCode, $e->getMessage(), $e->status);
+            if (Response::HTTP_SERVICE_UNAVAILABLE === $e->status) {
+                $response->headers->set('Retry-After', '30');
+            }
+
+            return $response;
         }
     }
 
-    private static function id(User $user): int
+    private function actor(?User $user, Request $request): ?Actor
     {
-        return $user->getId() ?? throw new \LogicException('Only stored accounts sail.');
+        if (null !== $user) {
+            return Actor::captain($user->getId() ?? throw new \LogicException('Only stored accounts sail.'));
+        }
+
+        return $this->guests->current($request)?->actor();
     }
 }

@@ -11,6 +11,11 @@ const shipRoster = document.getElementById('world-ships-roster');
 const stateEl = document.getElementById('world-state');
 const pollMs = Number(root.dataset.pollMs) || 3000;
 const userUrl = (id) => root.dataset.userUrl.replace(/0$/, String(id));
+const removeUrl = (actorId) => root.dataset.removeUrl.replace(/0\/remove$/, `${actorId}/remove`);
+// Ships are keyed like player markers: a captain by account id, a guest by its negated actor id
+// (guests have no account, and the two ranges never meet).
+const shipKey = (entry) => (entry.kind === 'guest' ? -entry.actorId : entry.userId);
+const shipName = (entry) => (entry.kind === 'guest' ? `${entry.name} (guest)` : entry.name);
 
 let region = null;
 let fullView = null;
@@ -326,7 +331,8 @@ function placeShip(s) {
 }
 
 function upsertShip(entry) {
-  let s = ships.get(entry.userId);
+  const key = shipKey(entry);
+  let s = ships.get(key);
   if (!s) {
     const trail = el('polyline', { class: 'ship-trail' }, layers.tracks);
     const course = el('polyline', { class: 'ship-course' }, layers.tracks);
@@ -338,10 +344,11 @@ function upsertShip(entry) {
     el('path', { d: 'M0,-12 L5,-4 L5,9 L-5,9 L-5,-4 Z', class: 'hull' }, hull);
     const text = el('text', { x: 14, y: 4, class: 'map-label', 'font-size': 12 }, inner);
     const title = el('title', {}, g);
-    g.addEventListener('click', () => select(entry.userId, false));
+    g.addEventListener('click', () => select(key, false));
     s = { g, inner, hull, text, title, trail, course, track: [], key: null, x: 0, y: 0, heading: 0, pose: null, row: null, label: null };
-    ships.set(entry.userId, s);
+    ships.set(key, s);
   }
+  s.g.classList.toggle('guest', entry.kind === 'guest');
   s.entry = entry;
   if (s.key !== planKey(entry.plan)) {
     s.key = planKey(entry.plan);
@@ -349,8 +356,8 @@ function upsertShip(entry) {
     s.endMs = planEndMs(entry.plan);
     s.course.setAttribute('points', coursePoints(entry.plan));
   }
-  s.title.textContent = `${entry.name}: ${entry.hullId}, plan ${entry.plan.epoch}.${entry.plan.rev}, ends at ${endReason(entry.plan)}`;
-  s.g.classList.toggle('selected', entry.userId === selected);
+  s.title.textContent = `${shipName(entry)}: ${entry.hullId}, plan ${entry.plan.epoch}.${entry.plan.rev}, ends at ${endReason(entry.plan)}`;
+  s.g.classList.toggle('selected', key === selected);
 }
 
 function removeShip(id, s) {
@@ -390,7 +397,7 @@ function drawShips(now) {
     s.trail.setAttribute('points', points([...s.track, pose]));
     if (wasMoving !== pose.moving) {
       s.g.classList.toggle('stopped', !pose.moving);
-      s.text.textContent = pose.moving ? s.entry.name : `${s.entry.name} · stopped (${endReason(s.plan)})`;
+      s.text.textContent = pose.moving ? shipName(s.entry) : `${shipName(s.entry)} · stopped (${endReason(s.plan)})`;
     }
   }
 }
@@ -414,21 +421,28 @@ function renderShipRoster(now) {
     cell.textContent = 'No ships at sea.';
     return;
   }
-  for (const [userId, s] of ships) {
+  for (const [key, s] of ships) {
     const row = shipRoster.insertRow();
-    row.dataset.user = String(userId);
-    row.setAttribute('aria-selected', String(userId === selected));
+    row.dataset.user = String(key);
+    row.setAttribute('aria-selected', String(key === selected));
     const name = row.insertCell();
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'link';
     button.textContent = s.entry.name;
     button.title = 'Show on the chart';
-    button.addEventListener('click', () => select(userId, true));
-    const link = document.createElement('a');
-    link.href = userUrl(userId);
-    link.textContent = 'profile';
-    name.append(button, ' · ', link);
+    button.addEventListener('click', () => select(key, true));
+    if (s.entry.kind === 'guest') {
+      const badge = document.createElement('span');
+      badge.className = 'badge info';
+      badge.textContent = 'Guest';
+      name.append(button, ' ', badge, removeGuestForm(s.entry));
+    } else {
+      const link = document.createElement('a');
+      link.href = userUrl(s.entry.userId);
+      link.textContent = 'profile';
+      name.append(button, ' · ', link);
+    }
     const course = row.insertCell();
     const plan = row.insertCell();
     plan.title = `Lease until ${new Date(s.entry.leaseUntilMs).toISOString().slice(11, 19)} UTC`;
@@ -437,12 +451,34 @@ function renderShipRoster(now) {
   refreshShipRows(now);
 }
 
+// A plain form: the server checks the CSRF token, audits the removal and redirects back here.
+function removeGuestForm(entry) {
+  const form = document.createElement('form');
+  form.method = 'post';
+  form.action = removeUrl(entry.actorId);
+  form.className = 'remove-guest';
+  const token = document.createElement('input');
+  token.type = 'hidden';
+  token.name = '_token';
+  token.value = root.dataset.removeToken;
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  submit.className = 'link';
+  submit.textContent = 'Remove ship';
+  submit.setAttribute('aria-label', `Remove ${entry.name} (guest) from the shared sea`);
+  form.append(token, submit);
+  form.addEventListener('submit', (event) => {
+    if (!window.confirm(`Remove ${entry.name} from the shared sea? Their guest voyage ends.`)) event.preventDefault();
+  });
+  return form;
+}
+
 function renderShips(data) {
   const seen = new Set();
   for (const entry of data.ships) {
     if (!validPlan(entry.plan)) continue;
     upsertShip(entry);
-    seen.add(entry.userId);
+    seen.add(shipKey(entry));
   }
   for (const [id, s] of ships) if (!seen.has(id)) removeShip(id, s);
   document.getElementById('world-ships').textContent = String(ships.size);

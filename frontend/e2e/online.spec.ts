@@ -1,9 +1,11 @@
-import { test, expect, type ConsoleMessage, type Page } from '@playwright/test';
+import { test, expect, type Browser, type ConsoleMessage, type Page } from '@playwright/test';
 
 // Online build against the local backend: `make journeys-online` (LAB_MODE=online, the Vite proxy to
 // php, Mailpit at MAILPIT_URL). Each test collects console errors and allows only the expected ones.
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const LIGHT = '/?quality=low';
+/** All a guest voyage may call: its server identity and the shared sea (docs/movement-sync.md#guests). */
+const GUEST_API = /^\/api\/v1\/(auth\/guest|movement\/(join|intent|sync|leave))$/;
 /** Loading the Mediterranean coast in software WebGL under a loaded host. */
 const WORLD_MS = 180_000;
 
@@ -19,7 +21,7 @@ function consoleErrors(page: Page, paths: readonly string[] = []): string[] {
   return errors;
 }
 
-/** API calls other than the session check, to prove a guest voyage talks to no game endpoint. */
+/** API calls other than the session check, to prove what a guest voyage talks to. */
 function apiCalls(page: Page): string[] {
   const calls: string[] = [];
   page.on('request', (r) => {
@@ -210,7 +212,9 @@ async function guestPlay(page: Page, open: boolean): Promise<void> {
 
 const WARNING = 'Guest voyage — nothing is saved when you leave. Register to keep your captain and cargo.';
 
-test('a guest sails solo in this page only: no storage, no game API, gone on reload', async ({ page }) => {
+test('a guest sails the shared sea with a solo market in this page only: no storage, gone on reload', async ({
+  page,
+}) => {
   const errors = consoleErrors(page);
   const calls = apiCalls(page);
   test.setTimeout(600_000);
@@ -225,6 +229,8 @@ test('a guest sails solo in this page only: no storage, no game API, gone on rel
   await expect(warning.getByRole('link', { name: 'Register (ends this voyage)' })).toBeVisible();
   await expect(warning.getByRole('link', { name: 'Sign in (ends this voyage)' })).toBeVisible();
   await expect(page.getByTestId('captain-name')).toHaveCount(0);
+  // The server gave this voyage a guest identity, so the ship sails the shared sea.
+  await liveOnSea(page);
 
   // The solo market: a local purchase debits the local purse.
   await openVeniceMarket(page);
@@ -246,7 +252,10 @@ test('a guest sails solo in this page only: no storage, no game API, gone on rel
   await page.getByRole('button', { name: 'Sail as a guest' }).click();
   await openVeniceMarket(page);
   await expect(purseText(page)).toHaveText(start ?? '');
-  expect(calls).toEqual([]);
+  // Only the guest identity and the movement routes: no captain, market, weather or economy call.
+  expect(calls.filter((path) => !GUEST_API.test(path))).toEqual([]);
+  expect(calls).toContain('/api/v1/auth/guest');
+  expect(calls).toContain('/api/v1/movement/join');
 
   // Register leaves the voyage for the front door's registration form.
   await atlas(page).getByRole('button', { name: 'Close', exact: true }).click();
@@ -266,4 +275,106 @@ test('closed guest voyages show no guest button', async ({ page }) => {
     { timeout: 30_000 },
   );
   await expect(page.getByRole('button', { name: 'Sail as a guest' })).toHaveCount(0);
+});
+
+interface SeaRemote {
+  actorId: number;
+  kind: 'captain' | 'guest';
+  name: string;
+  away: boolean;
+  label: string | null;
+  nameplate: { text: string; tag: string | null; away: boolean; opacity: number } | null;
+}
+const remotes = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __aosMultiplayer?: { inspect(): { remotes: SeaRemote[] } } }).__aosMultiplayer?.inspect()
+        .remotes ?? [],
+  );
+
+/** Waits until this page draws a nameplate over the remote ship called `name`. */
+async function nameplateOf(page: Page, name: string): Promise<SeaRemote> {
+  let found: SeaRemote | undefined;
+  await expect
+    .poll(
+      async () => {
+        const all = await remotes(page);
+        found = all.find((r) => r.name === name && r.nameplate !== null);
+        return found ? 'drawn' : JSON.stringify(all);
+      },
+      { timeout: 120_000, intervals: [1000], message: `a nameplate over ${name}` },
+    )
+    .toBe('drawn');
+  return found!;
+}
+
+/** A confirmed, signed-in account in its own browser context, set up through the API. */
+async function signedInCaptain(browser: Browser, tag: string): Promise<{ page: Page; name: string }> {
+  const page = await (await browser.newContext()).newPage();
+  const email = `gsea-${tag}@example.com`;
+  const name = `Captain ${tag}`;
+  const password = `harbour-${tag}-pass`;
+  expect(
+    (await page.request.post('/api/v1/auth/register', { data: { email, displayName: name, password } })).status(),
+  ).toBe(202);
+  await page.goto(await verifyPath(email));
+  await page.getByRole('button', { name: 'Confirm email address' }).click();
+  await expect(page.getByRole('heading', { name: 'Email confirmed' })).toBeVisible();
+  expect((await page.request.post('/api/v1/auth/login', { data: { email, password } })).status()).toBe(200);
+  return { page, name };
+}
+
+// Two browsers on the shared sea, both at the Venice quay: a signed-in captain and a guest from the
+// front door. Each draws the other's nameplate: the account's display name, or the guest label with
+// a GUEST tag (text, not colour). "Names over ships: Captains only" hides the guest for the captain.
+test('a captain and a guest see each other on the shared sea with their nameplates', async ({ browser }) => {
+  test.setTimeout(600_000);
+  const tag = Date.now().toString(36).slice(-6);
+  const captain = await signedInCaptain(browser, tag);
+  const guest = await (await browser.newContext()).newPage();
+  const captainErrors = consoleErrors(captain.page);
+  const guestErrors = consoleErrors(guest);
+  await guestPlay(guest, true);
+
+  await captain.page.goto(LIGHT);
+  await guest.goto(LIGHT);
+  await guest.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30_000 });
+  await Promise.all([liveOnSea(captain.page), liveOnSea(guest)]);
+  const session = (await (await guest.request.get('/api/v1/auth/session')).json()) as { guest?: { label: string } };
+  const label = session.guest?.label ?? '';
+  expect(label).toMatch(/^Guest \d{4}$/);
+
+  const seenByCaptain = await nameplateOf(captain.page, label);
+  expect(seenByCaptain).toMatchObject({
+    kind: 'guest',
+    label: `${label} (guest)`,
+    nameplate: { text: label, tag: 'GUEST', away: false },
+  });
+  const guestPlate = captain.page.getByTestId(`mp-captain-${seenByCaptain.actorId}`);
+  await expect(guestPlate).toBeVisible();
+  await expect(guestPlate).toHaveAttribute('data-kind', 'guest');
+  await expect(guestPlate.locator('.mp-name')).toHaveText(label);
+  await expect(guestPlate.locator('.mp-guest-tag')).toHaveText('GUEST');
+
+  const seenByGuest = await nameplateOf(guest, captain.name);
+  expect(seenByGuest).toMatchObject({
+    kind: 'captain',
+    away: false,
+    label: captain.name,
+    nameplate: { text: captain.name, tag: null, away: false },
+  });
+  const captainPlate = guest.getByTestId(`mp-captain-${seenByGuest.actorId}`);
+  await expect(captainPlate.locator('.mp-name')).toHaveText(captain.name);
+  await expect(captainPlate.locator('.mp-guest-tag')).toBeHidden();
+  // Nobody gets a nameplate over their own ship.
+  expect((await remotes(guest)).some((r) => r.actorId === seenByCaptain.actorId)).toBe(false);
+
+  await captain.page.getByLabel('Names over ships').selectOption('captains');
+  await expect(guestPlate).toBeHidden();
+  expect(await captain.page.evaluate(() => localStorage.getItem('aos.nameplates'))).toBe('captains');
+
+  expect(captainErrors).toEqual([]);
+  expect(guestErrors).toEqual([]);
+  await captain.page.context().close();
+  await guest.context().close();
 });

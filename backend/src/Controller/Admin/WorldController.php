@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller\Admin;
 
+use App\Admin\GuestShipRemoval;
 use App\Admin\MovementWorldView;
+use App\Entity\User;
 use App\Presence\PresenceService;
 use App\Presence\PresenceStore;
 use App\World\WorldMap;
@@ -14,6 +16,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Requirement\Requirement;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
@@ -28,11 +32,29 @@ final class WorldController extends AbstractController
 {
     public const MAX_PLAYERS = 500;
     public const MAX_SHIPS = 500;
+    public const REMOVE_TOKEN = 'admin-world-remove-guest';
 
     #[Route('', name: 'admin_world', methods: ['GET'])]
     public function page(): Response
     {
-        return $this->render('admin/world.html.twig', ['poll_ms' => PresenceService::NEXT_POLL_MS]);
+        return $this->render('admin/world.html.twig', ['poll_ms' => PresenceService::NEXT_POLL_MS, 'remove_token' => self::REMOVE_TOKEN]);
+    }
+
+    /** Removes a guest ship from the shared sea. CSRF-checked and audited; captains are refused. */
+    #[Route('/ships/{actorId}/remove', name: 'admin_world_remove_guest', requirements: ['actorId' => Requirement::DIGITS], methods: ['POST'])]
+    public function removeGuest(int $actorId, Request $request, #[CurrentUser] User $admin, GuestShipRemoval $removal): Response
+    {
+        if (!$this->isCsrfTokenValid(self::REMOVE_TOKEN, $request->getPayload()->getString('_token'))) {
+            throw $this->createAccessDeniedException('Invalid form token.');
+        }
+        $label = $removal->remove($actorId, $admin);
+        if (null === $label) {
+            $this->addFlash('error', 'No guest ship with that number is at sea.');
+        } else {
+            $this->addFlash('success', \sprintf('%s was removed from the shared sea.', $label));
+        }
+
+        return $this->redirectToRoute('admin_world');
     }
 
     /** Static chart data: coastlines, shallows, settlements and named places. */

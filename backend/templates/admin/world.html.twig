@@ -9,6 +9,8 @@
      data-players-url="{{ path('admin_world_players') }}"
      data-ships-url="{{ path('admin_world_ships') }}"
      data-user-url="{{ path('admin_user', {id: 0}) }}"
+     data-remove-url="{{ path('admin_world_remove_guest', {actorId: 0}) }}"
+     data-remove-token="{{ csrf_token(remove_token) }}"
      data-poll-ms="{{ poll_ms }}"
      data-focus="{{ app.request.query.getInt('focus') }}">
     <span id="world-state" data-state="loading" role="status" aria-live="polite">Loading the chart…</span>
@@ -27,7 +29,7 @@
     <section class="roster" aria-labelledby="ships-h roster-h">
         <h2 id="ships-h">Ships on server plans</h2>
         <table>
-            <thead><tr><th scope="col">Captain</th><th scope="col">Course</th><th scope="col">Plan</th></tr></thead>
+            <thead><tr><th scope="col">Captain or guest</th><th scope="col">Course</th><th scope="col">Plan</th></tr></thead>
             <tbody id="world-ships-roster"><tr><td colspan="3" class="muted">No ships at sea.</td></tr></tbody>
         </table>
         <h2 id="roster-h">Players online</h2>
@@ -39,6 +41,7 @@
         <ul class="map-legend" aria-labelledby="legend-h">
             <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-ship" d="M0,-12 L5,-4 L5,9 L-5,9 L-5,-4 Z"/></svg> Ship on a server plan, with its wake (solid) and planned course (dashed)</li>
             <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-ship stopped" d="M0,-12 L5,-4 L5,9 L-5,9 L-5,-4 Z"/></svg> Hollow ship: stopped because its plan ended, labelled with the reason</li>
+            <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-ship guest" d="M0,-12 L5,-4 L5,9 L-5,9 L-5,-4 Z"/></svg> Dashed ship labelled "(guest)": a guest without an account. Nothing it does is saved.</li>
             <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-player" d="M0,-11 L6,7 L0,4 L-6,7 Z"/></svg> Player report (client position): at sea</li>
             <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-player in-port" d="M0,-11 L6,7 L0,4 L-6,7 Z"/></svg> Hollow report: in port, shown at the harbour</li>
             <li><svg viewBox="-12 -12 24 24" aria-hidden="true"><path class="legend-player flagged" d="M0,-11 L6,7 L0,4 L-6,7 Z"/></svg> Red report: rejected position jump (badge in the table)</li>

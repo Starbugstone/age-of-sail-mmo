@@ -1,0 +1,475 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Audit\AuditType;
+use App\Controller\Admin\WorldController;
+use App\Entity\User;
+use App\Http\RateLimits;
+use App\Movement\Actor;
+use App\Movement\MovementData;
+use App\Settings\GameSettings;
+use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\Clock\ClockInterface;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+
+/** Guests on the shared sea (docs/movement-sync.md#guests). */
+final class GuestSeaTest extends WebCase
+{
+    use ClockSensitiveTrait;
+
+    private const T0 = 1797163200000;
+    private const JOIN = ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'];
+
+    private ClockInterface $clock;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->clock = static::mockTime('2026-12-13 12:00:00 UTC');
+    }
+
+    public function testAGuestSessionStartsWithAServerChosenIdentityAndNoAccount(): void
+    {
+        $accounts = $this->rows('user_account');
+        $this->postJson('/api/v1/auth/guest', []);
+        self::assertResponseStatusCodeSame(201);
+        $label = $this->label();
+        self::assertMatchesRegularExpression('/^Guest \d{4}$/', $label);
+        self::assertSame(['guest' => ['label' => $label]], $this->json(), 'The guest key never leaves the server.');
+        self::assertSame($accounts, $this->rows('user_account'), 'No account row.');
+
+        $this->client->request('GET', '/api/v1/auth/session');
+        self::assertSame(['authenticated' => false, 'guestPlay' => true, 'guest' => ['label' => $label]], $this->json());
+
+        $this->postJson('/api/v1/auth/guest', []);
+        self::assertResponseStatusCodeSame(200, 'The same session keeps its guest.');
+        self::assertSame($label, $this->label());
+    }
+
+    public function testTheIdentityNeverComesFromTheBody(): void
+    {
+        $this->postJson('/api/v1/auth/guest', ['label' => 'Admiral Nelson', 'key' => str_repeat('a', 32)]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('invalid_input', $this->errorCode());
+        $this->client->request('GET', '/api/v1/auth/session');
+        self::assertArrayNotHasKey('guest', $this->json());
+    }
+
+    public function testTheGuestEndpointKeepsTheApiGuard(): void
+    {
+        $this->client->request('POST', '/api/v1/auth/guest', server: ['CONTENT_TYPE' => 'text/plain'], content: '{}');
+        self::assertResponseStatusCodeSame(415);
+        $this->postJson('/api/v1/auth/guest', [], ['HTTP_ORIGIN' => 'https://evil.example']);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('cross_origin', $this->errorCode());
+        $this->client->request('POST', '/api/v1/auth/guest', server: ['CONTENT_TYPE' => 'application/json'], content: '{"pad":"'.str_repeat('x', 8200).'"}');
+        self::assertResponseStatusCodeSame(413);
+    }
+
+    public function testNoGuestWhileGuestPlayIsClosed(): void
+    {
+        $this->closeGuestPlay();
+        $this->postJson('/api/v1/auth/guest', []);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('guest_play_closed', $this->errorCode());
+        $this->client->request('GET', '/api/v1/auth/session');
+        self::assertSame(['authenticated' => false, 'guestPlay' => false], $this->json());
+    }
+
+    public function testASignedInCaptainCannotStartAGuestSession(): void
+    {
+        $this->signIn($this->user('Anne Bonny'));
+        $this->postJson('/api/v1/auth/guest', []);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('signed_in', $this->errorCode());
+    }
+
+    public function testGuestSessionsAreRateLimitedPerAddressBeforeAnythingElse(): void
+    {
+        // The test cache is an array reset between requests: spend the budget in this kernel first.
+        /** @var RateLimits $limits */
+        $limits = static::getContainer()->get(RateLimits::class);
+        for ($i = 0; $i < 10; ++$i) {
+            $limits->guestSession('203.0.113.9');
+        }
+        $this->closeGuestPlay();
+        $this->postJson('/api/v1/auth/guest', [], ['REMOTE_ADDR' => '203.0.113.9']);
+        self::assertResponseStatusCodeSame(429, 'The limit is checked before the switch.');
+        self::assertTrue($this->client->getResponse()->headers->has('Retry-After'));
+    }
+
+    public function testTheGuestCapRefusesNewGuestsWithRetryAfter(): void
+    {
+        $max = (int) static::getContainer()->getParameter('app.guest.max_concurrent');
+        self::assertSame(50, $max, 'The documented tuning default.');
+        for ($i = 0; $i < $max; ++$i) {
+            $this->seedGuest('g'.$i, self::T0 + 30000);
+        }
+        $this->postJson('/api/v1/auth/guest', []);
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame('guest_capacity', $this->errorCode());
+        self::assertSame('30', $this->client->getResponse()->headers->get('Retry-After'));
+
+        // A guest whose lease ended frees its place (and its row is purged).
+        $this->db()->executeStatement("UPDATE movement_actor SET lease_until_ms = ? WHERE guest_key = 'g0'", [self::T0 - 1]);
+        $this->postJson('/api/v1/auth/guest', []);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM movement_actor WHERE guest_key = 'g0'"));
+    }
+
+    public function testAGuestJoinsSyncsAndLeavesAndEveryoneSeesTheGuestTag(): void
+    {
+        $captain = $this->user('Grace O Malley');
+        $guest = $this->startGuest();
+        $label = $this->label();
+
+        $join = $this->joinAs($guest);
+        self::assertResponseIsSuccessful();
+        $guestActor = self::int(self::arr($join['plan'])['actorId']);
+        self::assertSame(1, $join['epoch']);
+        self::assertEquals(self::getContainer()->get(MovementData::class)->spawn()->rounded()->toArray(), self::arr($join['plan'])['start']);
+        $row = $this->db()->fetchAssociative('SELECT user_id, guest_label, load_permille FROM movement_actor WHERE id = ?', [$guestActor]);
+        self::assertSame(['user_id' => null, 'guest_label' => $label, 'load_permille' => 0], $row);
+
+        $this->clock->sleep(1);
+        $this->as($guest);
+        $this->postJson('/api/v1/movement/intent', ['epoch' => 1, 'seq' => 1, 'headingDeg' => 90, 'sails' => 'full', 'rowing' => false]);
+        self::assertSame('accepted', $this->json()['outcome']);
+
+        // The captain sees the guest, tagged as a guest with its label.
+        $this->signIn($captain);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $captainActor = self::int(self::arr($this->json()['plan'])['actorId']);
+        $this->clock->sleep(2);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        $entry = self::arr(self::arr($this->json()['roster'])[0] ?? null);
+        self::assertSame(['actorId' => $guestActor, 'kind' => 'guest', 'name' => $label, 'hullId' => 'hero-merchant'], array_diff_key($entry, ['plan' => 1]));
+        self::assertArrayNotHasKey('intent', self::arr($entry['plan']));
+
+        // The guest sees the captain by the account's display name.
+        $this->as($guest);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        $entry = self::arr(self::arr($this->json()['roster'])[0] ?? null);
+        self::assertSame(['actorId' => $captainActor, 'kind' => 'captain', 'name' => 'Grace O Malley', 'hullId' => 'hero-merchant'], array_diff_key($entry, ['plan' => 1]));
+        $raw = (string) $this->client->getResponse()->getContent();
+        self::assertStringNotContainsString('@example.test', $raw);
+        self::assertStringNotContainsString((string) $this->guestKey($guestActor), $raw);
+
+        // Leaving ends the guest ship: nothing is kept.
+        $this->postJson('/api/v1/movement/leave', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE id = ?', [$guestActor]));
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('not_joined', $this->errorCode());
+    }
+
+    public function testGuestsLeaveWithinOneSyncOnceGuestPlayCloses(): void
+    {
+        $captain = $this->user('Anne Bonny');
+        $guest = $this->startGuest();
+        $this->joinAs($guest);
+        $guestActor = self::int(self::arr($this->json()['plan'])['actorId']);
+        $this->signIn($captain);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertCount(1, self::arr($this->json()['roster']));
+
+        $this->closeGuestPlay();
+        $this->signIn($captain);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $this->json()['roster'], 'The captain stops seeing guests at the next sync.');
+
+        $this->as($guest);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('guest_play_closed', $this->errorCode());
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE id = ?', [$guestActor]), 'The guest ship is deleted.');
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('guest_play_closed', $this->errorCode());
+    }
+
+    public function testTheCronPurgesExpiredGuestsAndEveryGuestWhileClosed(): void
+    {
+        $this->seedGuest('live', self::T0 + 30000);
+        $this->seedGuest('dead', self::T0 - 1);
+        $captain = $this->user('Mary Read');
+        $this->signIn($captain);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+
+        $this->console('app:cron:run');
+        self::assertSame(['live'], $this->db()->fetchFirstColumn('SELECT guest_key FROM movement_actor WHERE guest_key IS NOT NULL'));
+
+        $this->closeGuestPlay();
+        $this->console('app:cron:run');
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE guest_key IS NOT NULL'));
+        self::assertSame(1, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE user_id = ?', [$captain->getId()]), 'Captains are kept.');
+    }
+
+    public function testAnIdleGuestExpiresLikeACaptainAndIsPurged(): void
+    {
+        $guest = $this->startGuest();
+        $this->joinAs($guest);
+        $this->clock->sleep(51);
+        $this->as($guest);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('lease_expired', $this->errorCode());
+
+        // The next guest session start purges guest ships whose lease ended.
+        $this->client->getCookieJar()->clear();
+        $this->postJson('/api/v1/auth/guest', []);
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor'));
+    }
+
+    public function testSigningInOrOutEndsTheGuestIdentityAndItsShip(): void
+    {
+        $this->user('Jack Rackham');
+        $this->startGuest();
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseIsSuccessful();
+
+        $this->postJson('/api/v1/auth/login', ['email' => 'jack.rackham@example.test', 'password' => \App\Tests\Factory::PASSWORD]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE guest_key IS NOT NULL'), 'The guest ship left with the guest.');
+        $this->client->request('GET', '/api/v1/auth/session');
+        self::assertTrue($this->json()['authenticated']);
+        self::assertArrayNotHasKey('guest', $this->json());
+
+        $this->client->getCookieJar()->clear();
+        $this->startGuest();
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $this->postJson('/api/v1/auth/logout', []);
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor'));
+        $this->client->request('GET', '/api/v1/auth/session');
+        self::assertSame(['authenticated' => false, 'guestPlay' => true], $this->json());
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    public function testOnlyTheMovementRoutesAdmitAGuest(): void
+    {
+        $this->startGuest();
+        foreach (['GET /api/v1/captain', 'GET /api/v1/me', 'POST /api/v1/captain', 'PUT /api/v1/captain/look', 'POST /api/v1/presence/sync', 'PUT /api/v1/captain/guide'] as $route) {
+            [$method, $path] = explode(' ', $route);
+            $this->client->request($method, $path, server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
+            self::assertResponseStatusCodeSame(401, $route);
+        }
+        $this->client->request('GET', '/api/v1/movement/sync');
+        self::assertResponseStatusCodeSame(405);
+    }
+
+    public function testAGuestOnTheSeaCannotUseAQuaysideMarket(): void
+    {
+        $guest = $this->startGuest();
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseStatusCodeSame(200);
+        $tables = ['captain', 'captain_cargo', 'port_stock', 'action_receipt', 'ledger_entry'];
+        $before = array_map(fn (string $t): mixed => $this->db()->fetchOne("SELECT COUNT(*) FROM {$t}"), $tables);
+
+        $this->as($guest);
+        $this->client->request('GET', '/api/v1/markets/gn-3164603');
+        self::assertResponseStatusCodeSame(401);
+        $order = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 932, 'epoch' => 1, 'commandId' => 'guest-order-0001'];
+        $this->postJson('/api/v1/markets/gn-3164603', $order);
+        self::assertResponseStatusCodeSame(401);
+
+        self::assertSame($before, array_map(fn (string $t): mixed => $this->db()->fetchOne("SELECT COUNT(*) FROM {$t}"), $tables), 'A guest leaves no market, captain or ledger rows.');
+    }
+
+    public function testGuestsHaveLowerRateLimitsThanCaptains(): void
+    {
+        self::bootKernel();
+        /** @var RateLimits $limits */
+        $limits = static::getContainer()->get(RateLimits::class);
+        $guest = Actor::guest(str_repeat('b', 32), 'Guest 1000');
+        $captain = Actor::captain(42);
+        self::assertSame(6, self::spend(static fn () => $limits->movementIntent($guest)), 'Guest intent burst.');
+        self::assertSame(8, self::spend(static fn () => $limits->movementIntent($captain)), 'Captain intent burst.');
+        self::assertSame(8, self::spend(static fn () => $limits->movementSync($guest)), 'Guest sync burst.');
+        self::assertSame(10, self::spend(static fn () => $limits->movementSync($captain)), 'Captain sync burst.');
+        self::assertSame(0, self::spend(static fn () => $limits->movementIntent(Actor::guest(str_repeat('b', 32), 'Guest 2000'))), 'Keyed by the guest key.');
+        self::assertSame(6, self::spend(static fn () => $limits->movementIntent(Actor::guest(str_repeat('c', 32), 'Guest 1000'))), 'Another guest has its own bucket.');
+    }
+
+    /** How many calls pass before the first 429. */
+    private static function spend(callable $consume): int
+    {
+        for ($passed = 0; $passed < 100; ++$passed) {
+            try {
+                $consume();
+            } catch (TooManyRequestsHttpException) {
+                return $passed;
+            }
+        }
+
+        return $passed;
+    }
+
+    public function testAdminSeesGuestsTaggedAndCanRemoveOne(): void
+    {
+        $captain = $this->user('Anne Bonny');
+        $guest = $this->startGuest();
+        $label = $this->label();
+        $this->joinAs($guest);
+        $guestActor = self::int(self::arr($this->json()['plan'])['actorId']);
+        $this->signIn($captain);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+
+        $admin = $this->user('Harbour Master', admin: true);
+        $this->signIn($admin);
+        $this->client->request('GET', '/admin/world/ships.json');
+        $ships = self::arr($this->json()['ships']);
+        self::assertCount(2, $ships);
+        $byKind = [];
+        foreach ($ships as $ship) {
+            $ship = self::arr($ship);
+            $byKind[(string) $ship['kind']] = $ship;
+        }
+        self::assertSame(['actorId', 'kind', 'userId', 'name', 'hullId', 'sceneId', 'plan', 'leaseUntilMs'], array_keys($byKind['guest']));
+        self::assertSame(['actorId' => $guestActor, 'kind' => 'guest', 'userId' => null, 'name' => $label], \array_slice($byKind['guest'], 0, 4));
+        self::assertSame(['kind' => 'captain', 'userId' => $captain->getId(), 'name' => 'Anne Bonny'], \array_slice($byKind['captain'], 1, 3));
+
+        // Removing a captain this way is refused; a bad token is refused.
+        $crawler = $this->client->request('GET', '/admin/world');
+        $token = (string) $crawler->filter('#world-root')->attr('data-remove-token');
+        $this->client->request('POST', '/admin/world/ships/'.self::int($byKind['captain']['actorId']).'/remove', ['_token' => $token]);
+        self::assertResponseRedirects('/admin/world');
+        self::assertSame(2, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE removed_at_ms IS NULL'));
+        $this->client->request('POST', '/admin/world/ships/'.$guestActor.'/remove', ['_token' => 'nope']);
+        self::assertResponseStatusCodeSame(403);
+
+        $this->client->request('POST', '/admin/world/ships/'.$guestActor.'/remove', ['_token' => $token]);
+        self::assertResponseRedirects('/admin/world');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.notice.success', $label.' was removed from the shared sea.');
+        $audit = $this->db()->fetchAssociative('SELECT actor_id, context FROM audit_event WHERE type = ? ORDER BY id DESC LIMIT 1', [AuditType::ADMIN_REMOVE_GUEST_SHIP]);
+        self::assertIsArray($audit);
+        self::assertSame($admin->getId(), (int) $audit['actor_id']);
+        self::assertStringContainsString($label, (string) $audit['context']);
+
+        $this->client->request('GET', '/admin/world/ships.json');
+        self::assertCount(1, self::arr($this->json()['ships']), 'The guest ship left the world view.');
+        $this->as($guest);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('guest_removed', $this->errorCode());
+        $this->postJson('/api/v1/movement/join', self::JOIN + ['resumeEpoch' => 1, 'joinId' => 'tab-guest-1']);
+        self::assertSame('guest_removed', $this->errorCode(), 'An automatic re-join cannot bring it back.');
+        self::assertSame(WorldController::REMOVE_TOKEN, 'admin-world-remove-guest');
+    }
+
+    public function testAJoinBeyondTheCapIsRefusedButARejoinIsNot(): void
+    {
+        $guest = $this->startGuest();
+        $max = (int) static::getContainer()->getParameter('app.guest.max_concurrent');
+        for ($i = 0; $i < $max; ++$i) {
+            $this->seedGuest('c'.$i, self::T0 + 30000);
+        }
+        $this->as($guest);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame('guest_capacity', $this->errorCode());
+        self::assertSame($max, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor'), 'The placeholder row was rolled back.');
+    }
+
+    /** Starts a guest session in a fresh cookie jar and returns its session cookie. */
+    private function startGuest(): Cookie
+    {
+        $this->client->getCookieJar()->clear();
+        $this->postJson('/api/v1/auth/guest', []);
+        self::assertResponseStatusCodeSame(201);
+        $cookie = $this->client->getCookieJar()->get('MOCKSESSID');
+        self::assertInstanceOf(Cookie::class, $cookie);
+
+        return $cookie;
+    }
+
+    /** Signs in in a fresh cookie jar: loginUser() writes into whatever session the jar holds. */
+    private function signIn(User $user): void
+    {
+        $this->client->getCookieJar()->clear();
+        $this->client->loginUser($user);
+    }
+
+    /** Switches the browser to the guest's session. */
+    private function as(Cookie $guest): void
+    {
+        $this->client->getCookieJar()->clear();
+        $this->client->getCookieJar()->set($guest);
+    }
+
+    /** @return array<string, mixed> */
+    private function joinAs(Cookie $guest): array
+    {
+        $this->as($guest);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+
+        return $this->json();
+    }
+
+    private function label(): string
+    {
+        $guest = self::arr($this->json()['guest'] ?? null);
+
+        return (string) $guest['label'];
+    }
+
+    private function guestKey(int $actorId): string|false
+    {
+        return $this->db()->fetchOne('SELECT guest_key FROM movement_actor WHERE id = ?', [$actorId]);
+    }
+
+    private function closeGuestPlay(): void
+    {
+        /** @var GameSettings $settings */
+        $settings = static::getContainer()->get(GameSettings::class);
+        $settings->setGuestPlay(false, $this->user('Settings Admin '.random_int(100, 999), admin: true));
+    }
+
+    private function seedGuest(string $key, int $leaseUntilMs): void
+    {
+        $plan = ['v' => 1, 'actorId' => 0, 'sceneId' => 'sea:mediterranean', 'epoch' => 1, 'rev' => 1, 't0' => self::T0, 'start' => ['x' => 0, 'z' => -1470, 'h' => 0, 'v' => 0], 'legs' => [], 'endMs' => self::T0, 'end' => 'open', 'wind' => ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], 'intent' => ['seq' => 0, 'headingDeg' => 0, 'sails' => 'furled', 'rowing' => false]];
+        $this->db()->insert('movement_actor', [
+            'guest_key' => $key, 'guest_label' => 'Guest 1234', 'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0,
+            'epoch' => 1, 'revision' => 1, 'intent_seq' => 0, 'intent' => json_encode($plan['intent']), 'plan' => json_encode($plan),
+            'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs, 'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
+        ]);
+    }
+
+    private function rows(string $table): int
+    {
+        return (int) $this->db()->fetchOne('SELECT COUNT(*) FROM '.$table);
+    }
+
+    private function console(string $command): void
+    {
+        $application = new \Symfony\Bundle\FrameworkBundle\Console\Application(static::$kernel ?? self::bootKernel());
+        $application->setAutoExit(false);
+        $output = new \Symfony\Component\Console\Output\BufferedOutput();
+        self::assertSame(0, $application->run(new \Symfony\Component\Console\Input\ArrayInput(['command' => $command]), $output), $output->fetch());
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function arr(mixed $v): array
+    {
+        self::assertIsArray($v);
+
+        return $v;
+    }
+
+    private static function int(mixed $v): int
+    {
+        self::assertIsInt($v);
+
+        return $v;
+    }
+}

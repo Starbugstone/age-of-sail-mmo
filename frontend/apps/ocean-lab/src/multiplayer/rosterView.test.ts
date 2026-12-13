@@ -49,6 +49,7 @@ describe('roster → views', () => {
     const roster = new Roster({ departFadeMs: 2000 });
     const entry = (actorId: number): RosterEntry => ({
       actorId,
+      kind: 'captain',
       name: `Captain ${actorId}`,
       hullId: 'hero-merchant',
       plan: plan(actorId),

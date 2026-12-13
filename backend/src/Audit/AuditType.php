@@ -28,6 +28,8 @@ final class AuditType
     public const ADMIN_VERIFY_EMAIL = 'admin.verify_email';
     public const ADMIN_SEND_RESET = 'admin.send_password_reset';
     public const ADMIN_DELETE = 'admin.delete_account';
+    /** A guest ship removed from the shared sea (App\Admin\GuestShipRemoval). */
+    public const ADMIN_REMOVE_GUEST_SHIP = 'admin.remove_guest_ship';
     public const CLI_CREATE_USER = 'cli.create_user';
     public const CLI_SET_ADMIN = 'cli.set_admin';
     public const PRESENCE_REJECTED = 'presence.rejected_jump';

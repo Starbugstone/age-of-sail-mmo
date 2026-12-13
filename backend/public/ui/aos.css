@@ -189,6 +189,8 @@ label.choice { display: flex; gap: 0.5rem; align-items: center; font-weight: 400
 .ship .ring { fill: none; stroke: none; }
 .ship.selected .ring { stroke: var(--focus); stroke-width: 3; }
 .ship .map-label { font-family: var(--font-body); font-weight: 600; }
+.ship.guest .hull { stroke: var(--ink-muted); stroke-dasharray: 3 2; }
+.ship.guest .map-label { font-style: italic; font-weight: 400; }
 .ship-trail { fill: none; stroke: var(--series); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0.55; }
 .ship-course { fill: none; stroke: var(--series); stroke-width: 1.2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; opacity: 0.7; }
 .roster table + h2 { margin-top: 1.25rem; }
@@ -197,6 +199,8 @@ label.choice { display: flex; gap: 0.5rem; align-items: center; font-weight: 400
 .map-legend svg { flex: none; width: 1.25rem; height: 1.25rem; }
 .legend-ship { fill: var(--series); stroke: var(--surface); stroke-width: 1.5; }
 .legend-ship.stopped { fill: var(--surface); stroke: var(--ink-muted); }
+.legend-ship.guest { stroke: var(--ink-muted); stroke-dasharray: 3 2; }
+.remove-guest { display: inline; margin: 0 0 0 0.35rem; }
 .legend-player { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
 .legend-player.in-port { fill: var(--surface); stroke: var(--accent); }
 .legend-player.flagged { fill: var(--bad); }

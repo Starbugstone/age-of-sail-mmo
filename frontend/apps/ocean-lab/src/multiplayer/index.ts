@@ -19,6 +19,7 @@ import type {
 } from '@aos/contracts';
 import {
   evaluatePlan,
+  GUEST_VOYAGE_ENDED,
   reconcileOwner,
   Roster,
   SyncClient,
@@ -30,11 +31,25 @@ import {
 import { connectionBadge, reconcilesOwner } from './connection';
 import { helmOrder, shouldSendOrder, type HelmOrder, type HelmReading } from './intent';
 import { correctedState, correctionGapM, ownerPose } from './owner';
+import type { NameplateFilter } from './nameplates';
 import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
 import { ConnectionBadgeView } from './badge';
 import { fetchTransport } from './transport';
 
 export { multiplayerEnabled } from './flag';
+export {
+  loadNameplateFilter,
+  NAMEPLATE_FILTER_LABELS,
+  NAMEPLATE_FILTERS,
+  saveNameplateFilter,
+  type NameplateFilter,
+} from './nameplates';
+
+/** Why the server ended a guest's voyage, with its message for the player. */
+export interface GuestVoyageEnd {
+  readonly code: string;
+  readonly message: string;
+}
 
 export interface MultiplayerHost {
   readonly scene: Scene;
@@ -56,6 +71,11 @@ export interface MultiplayerHost {
   /** Move the local simulator onto a corrected state; `snapped` resets its interpolation too. */
   applyOwner(state: ShipMotionState, snapped: boolean): void;
   helm(): HelmReading;
+  /**
+   * The server ended this guest's voyage (guest play closed, or the ship was removed). The
+   * session has stopped; the game decides how to end the voyage. Never called for captains.
+   */
+  onGuestVoyageEnded?(end: GuestVoyageEnd): void;
 }
 
 export interface MultiplayerInspection {
@@ -68,11 +88,14 @@ export interface MultiplayerInspection {
   readonly correctionM: number | null;
   readonly lastOrder: HelmOrder | null;
   readonly lastError: string | null;
+  /** Set once the server ended this guest's voyage. */
+  readonly guestVoyageEnded: GuestVoyageEnd | null;
   readonly remotes: RemoteShipInspection[];
 }
 
 export interface MultiplayerSession {
-  update(ctx: FrameContext, wind: WindState, lightsOn: boolean, showLabels: boolean): void;
+  /** `nameplates`: the "Names over ships" preference, or 'off' while the HUD is hidden. */
+  update(ctx: FrameContext, wind: WindState, lightsOn: boolean, nameplates: NameplateFilter): void;
   setQuality(q: QualityPreset): void;
   resize(): void;
   inspect(): MultiplayerInspection;
@@ -103,8 +126,13 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   let lastOrder: HelmOrder | null = null;
   let orderEpoch: number | null = null;
   let correctionM: number | null = null;
+  let guestEnded: GuestVoyageEnd | null = null;
 
-  const showState = (): void => badge.show(connectionBadge(client.state, lastError));
+  const currentBadge = () =>
+    guestEnded
+      ? { text: 'Guest voyage ended', tone: 'off' as const, detail: guestEnded.message }
+      : connectionBadge(client.state, lastError);
+  const showState = (): void => badge.show(currentBadge());
   const unsubscribe = [
     client.onWind((wind) => host.onWind?.(wind)),
     client.onState((next) => {
@@ -115,7 +143,12 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     }),
     client.onError((error) => {
       lastError = error.message;
-      if (error.code !== 'network') console.warn(`[multiplayer] ${error.request}: ${error.code} ${error.message}`);
+      if (error.status === 403 && GUEST_VOYAGE_ENDED.includes(error.code) && !guestEnded) {
+        guestEnded = { code: error.code, message: error.message };
+        host.onGuestVoyageEnded?.(guestEnded);
+      } else if (error.code !== 'network') {
+        console.warn(`[multiplayer] ${error.request}: ${error.code} ${error.message}`);
+      }
       showState();
     }),
     client.onOwnPlan((plan: MovementPlan) => {
@@ -178,6 +211,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       if (!entry || !pose) continue;
       out.push({
         actorId,
+        kind: entry.kind,
+        away: entry.away ?? false,
         name: entry.name,
         hullId: entry.hullId,
         x: pose.x - (host.origin?.x ?? 0),
@@ -192,13 +227,13 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   }
 
   const session: MultiplayerSession = {
-    update(ctx, wind, lightsOn, showLabels) {
+    update(ctx, wind, lightsOn, nameplates) {
       steer();
       reconcile(ctx.dtSec);
       if (!client.clock.isSynced) return;
       const serverNow = client.serverNow();
       if (roster.sweep(serverNow).length) reconcileFleet();
-      fleet.update(ctx, samples(serverNow), wind, lightsOn, showLabels);
+      fleet.update(ctx, samples(serverNow), wind, lightsOn, nameplates, client.ownPlan?.actorId ?? null);
     },
     setQuality(q) {
       fleet.setQuality(q);
@@ -210,13 +245,14 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       const plan = client.ownPlan;
       return {
         state: client.state,
-        badge: connectionBadge(client.state, lastError).text,
+        badge: currentBadge().text,
         epoch: client.epoch,
         serverNowMs: client.clock.isSynced ? client.serverNow() : null,
         ownPlan: plan ? { epoch: plan.epoch, rev: plan.rev, end: plan.end } : null,
         correctionM,
         lastOrder,
         lastError,
+        guestVoyageEnded: guestEnded,
         remotes: fleet.inspect(),
       };
     },

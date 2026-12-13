@@ -45,7 +45,8 @@ final class AdminWorldShipsTest extends WebCase
         self::assertCount(1, $data['ships'], 'An expired lease is not listed.');
         $ship = $data['ships'][0];
         self::assertIsArray($ship);
-        self::assertSame(['userId', 'name', 'hullId', 'sceneId', 'plan', 'leaseUntilMs'], array_keys($ship));
+        self::assertSame(['actorId', 'kind', 'userId', 'name', 'hullId', 'sceneId', 'plan', 'leaseUntilMs'], array_keys($ship));
+        self::assertSame('captain', $ship['kind']);
         self::assertSame($live->getId(), $ship['userId']);
         self::assertSame('Anne Bonny', $ship['name']);
         self::assertSame('lateen-coaster', $ship['hullId']);

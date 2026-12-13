@@ -46,6 +46,15 @@ describe('Roster', () => {
     expect(roster.entry(7)?.hullId).toBe('hero-merchant');
   });
 
+  it('reports a captain going away or coming back as updated', () => {
+    const roster = new Roster();
+    roster.apply([makeEntry(7)], T0);
+    expect(ids(roster.apply([{ ...makeEntry(7), away: true }], T0 + 3000).updated)).toEqual([7]);
+    expect(roster.entry(7)?.away).toBe(true);
+    expect(ids(roster.apply([{ ...makeEntry(7), away: true }], T0 + 6000).updated)).toEqual([]);
+    expect(ids(roster.apply([makeEntry(7)], T0 + 9000).updated)).toEqual([7]);
+  });
+
   it('fades a departed actor, then removes it', () => {
     const roster = new Roster();
     roster.apply([makeEntry(7)], T0);

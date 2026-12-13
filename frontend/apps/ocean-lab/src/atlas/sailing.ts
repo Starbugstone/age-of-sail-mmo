@@ -35,6 +35,7 @@ import { bindWaterInput } from '../waterInput';
 import { bestUpwindAngle, TackPlanner } from '../autopilot';
 import { loadMultiplayer } from '../mode';
 import { headingDeg } from '../multiplayer/intent';
+import type { NameplateFilter } from '../multiplayer/nameplates';
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
 import { createCoastline } from './coastline';
 import { savedCargoKg, cargoCapacityKg } from './markets';
@@ -63,6 +64,8 @@ interface Callbacks {
   chart(): void;
   covered(): boolean;
   fail(message: string): void;
+  /** "Names over ships" on the shared sea, or 'off' while the HUD is hidden. */
+  nameplates(): NameplateFilter;
 }
 
 const saveKey = 'maestrale.mediterranean.solo.v1';
@@ -274,6 +277,7 @@ export async function sail(
           if (!joined && state === 'signed_out') ui.fail('Sign in to sail the shared Mediterranean.');
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },
+        onGuestVoyageEnded: (end) => ui.fail(`Guest voyage ended. ${end.message}`),
         onJoin(plan) {
           epoch = plan.epoch;
           const { x, z, h, v } = plan.start;
@@ -434,7 +438,7 @@ export async function sail(
       speedMs: m.speedMs,
       lightsOn: environment.isDark,
     });
-    session?.update(ctx, wind, environment.isDark, !ui.covered());
+    session?.update(ctx, wind, environment.isDark, ui.covered() ? 'off' : ui.nameplates());
     ocean.update(ctx, wake);
     if (!ui.covered()) scene.render();
     if (now - lastSave > 10000) {

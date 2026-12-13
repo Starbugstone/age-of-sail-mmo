@@ -40,7 +40,7 @@ nearby is a full authoritative bounded roster for this interest scope at serverT
 
 All bodies are JSON. Errors share one shape: `{"error": {"code": "...", "message": "...", "fields": {...}}}`, where `fields` maps an input to its problem on a 422. Responses under `/api` are `Cache-Control: no-store`.
 
-Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) shared with the account pages. A state-changing request must send `Content-Type: application/json` with a body of at most 8 KiB and, if the browser adds `Origin` or `Sec-Fetch-Site`, come from the same origin (`Origin: null` is not); otherwise it gets 415 `json_required`, 413 `payload_too_large` or 403 `cross_origin`. Everything under `/api/v1/` except `/api/v1/auth/` needs a session; without one the answer is 401 `unauthenticated`.
+Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) shared with the account pages. A state-changing request must send `Content-Type: application/json` with a body of at most 8 KiB and, if the browser adds `Origin` or `Sec-Fetch-Site`, come from the same origin (`Origin: null` is not); otherwise it gets 415 `json_required`, 413 `payload_too_large` or 403 `cross_origin`. Everything under `/api/v1/` except `/api/v1/auth/` needs a signed-in session; without one the answer is 401 `unauthenticated`. The only exception is the four [movement](movement-sync.md#api) routes, which also admit a [guest session](movement-sync.md#guests).
 
 | Method | Path | Answer |
 | --- | --- | --- |
@@ -51,7 +51,8 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/auth/verification/resend` | `{email}` → 202 `accepted` |
 | POST | `/api/v1/auth/password-reset` | `{email}` → 202 `accepted` |
 | POST | `/api/v1/auth/password-reset/confirm` | `{token, password}` → 200 `password_changed` |
-| GET | `/api/v1/auth/session` | Always 200: `{"authenticated": false, "guestPlay": true}`, or `{"authenticated": true, "user": {...}, "guestPlay": true}` with the `/api/v1/me` user. `guestPlay` (boolean, in every answer) says whether a visitor without an account may play as a guest; administrators switch it on `/admin/settings` and it is `true` until one turns it off. A suspended account or an ended session reads as signed out. Read-only; token bucket 20, then 10 per 10 s per user or, signed out, per IP. The game boots with it, so a signed-out start logs no 401. |
+| POST | `/api/v1/auth/guest` | `{}` → 201 `{"guest": {"label": "Guest 4821"}}` (200 when the session already holds a guest). Starts a [guest voyage](movement-sync.md#guests): a server-chosen identity in the session, no account. 403 `guest_play_closed`, 409 `signed_in`, 503 `guest_capacity` with `Retry-After`, 429 per IP (10 an hour). |
+| GET | `/api/v1/auth/session` | Always 200: `{"authenticated": false, "guestPlay": true}` (plus `"guest": {"label": "Guest 4821"}` while a guest voyage is in progress and guest play is open), or `{"authenticated": true, "user": {...}, "guestPlay": true}` with the `/api/v1/me` user. `guestPlay` (boolean, in every answer) says whether a visitor without an account may play as a guest; administrators switch it on `/admin/settings` and it is `true` until one turns it off. A suspended account or an ended session reads as signed out. Read-only; token bucket 20, then 10 per 10 s per user or, signed out, per IP. The game boots with it, so a signed-out start logs no 401. |
 | GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt}}` |
 | GET | `/api/v1/captain` | [Bootstrap](#captain): server time, user, rules version, features, links and the captain (or `null`) |
 | POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
@@ -60,10 +61,11 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | GET | `/api/v1/markets/{port}` | [Quay market](#markets) board: `{board: {stock, purse, hold}, receipt: null}` |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, total}` → 200 `{board, receipt}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
+| POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan}` |
 
 The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again. The online game build calls these endpoints through [`@aos/game-api`](ocean-lab.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false, "guestPlay": true}` or `{"authenticated": true, "user": {...}, "guestPlay": true}`).
 
-**Guest play.** A visitor without an account may play the online build as a guest when `guestPlay` is `true`. Guest play runs in the browser with the demo rules, calls no captain, market, movement or presence endpoint and saves nothing on the server. When `guestPlay` is `false` the game asks the visitor to sign in. The value is read at each session request (one primary-key read), so a change on `/admin/settings` applies to the next boot; a guest already playing is not stopped.
+**Guest play.** A visitor without an account may play the online build as a guest when `guestPlay` is `true`. Guest play runs in the browser with the demo rules, calls no captain, market, weather or presence endpoint and saves nothing on the server. On the shared sea a guest sails through the [movement endpoints](movement-sync.md#guests) with a server-chosen identity (`POST /api/v1/auth/guest`) and is shown to other players with its label and a GUEST tag. When `guestPlay` is `false` the game asks the visitor to sign in. The value is read at each request (one primary-key read): a change on `/admin/settings` applies to the next boot, and guest ships leave the shared sea within one sync (403 `guest_play_closed`).
 
 ### Accounts
 
@@ -113,7 +115,7 @@ The online build ([online mode](ocean-lab.md#online-mode)) plays the Mediterrane
 
 - `GET /api/v1/auth/session` decides the first screen. Its `guestPlay` is read as on only when it is `true`; a failed check is Harbour closed, never a guest voyage. Sign-in, registration, password reset and sign-out go through `@aos/game-api`.
 - A signed-in captain joins `/api/v1/movement` and trades through `/api/v1/markets/{port}`. The client keeps no copy of the purse or hold; a 401 from the market opens the sign-in dialog over the running scene.
-- A guest calls no game endpoint: the voyage runs the solo market rules in the page and is never sent to the server or imported into an account on registration.
+- A guest calls no captain or market endpoint: the voyage runs the solo market rules in the page and is never sent to the server or imported into an account on registration. It calls only `POST /api/v1/auth/guest` and the [movement routes](movement-sync.md#guests), so its ship is seen on the shared sea.
 - The online build sends no `X-Rules-Version` header and does not call `/api/v1/captain`; the island lab's online client that did was removed with the island economy endpoints.
 
 ### Interim presence reports

@@ -3,9 +3,13 @@ import type { Session } from './account/session';
 /**
  * Who is sailing in the online build: a signed-in captain, or a guest whose voyage lives in this page
  * only. Code that joins shared services (the multiplayer sea) reads this rather than the session.
+ * A guest's `label` ("Guest 4821") is the server's guest identity (POST /api/v1/auth/guest): with it
+ * the guest sails the shared sea, shown to others with a GUEST tag; null when the server could not
+ * start one (guest play just closed, the guest cap, no answer) and the guest sails solo.
  */
 export type PlayerIdentity =
-  { readonly kind: 'captain'; readonly userId: number; readonly displayName: string } | { readonly kind: 'guest' };
+  | { readonly kind: 'captain'; readonly userId: number; readonly displayName: string }
+  | { readonly kind: 'guest'; readonly label: string | null };
 
 /** The online player as the game's HUD shows them (online build only). */
 export interface OnlineAccount {

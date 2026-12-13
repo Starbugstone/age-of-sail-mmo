@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Admin\Stats;
+use App\Guest\GuestSession;
+use App\Movement\MovementStore;
 use App\Presence\PresenceService;
 use App\Presence\PresenceStore;
 use App\Repository\AuditEventRepository;
 use App\Repository\EmailTokenRepository;
+use App\Settings\GameSettings;
 use App\Weather\WeatherRefresher;
 use App\Weather\WeatherStore;
 use Psr\Clock\ClockInterface;
@@ -21,7 +24,8 @@ use Symfony\Component\Lock\LockFactory;
 /**
  * Bounded housekeeping for a host cron entry (every 5 minutes suggested). Each step is an
  * indexed DELETE or a single INSERT; a lock skips the run if the previous one is still going.
- * Expired presence never needs this to be correct: every read filters on the lease.
+ * Expired presence never needs this to be correct: every read filters on the lease. Guest ships
+ * whose lease ended (all of them while guest play is closed) are deleted: guests keep nothing.
  * The weather refresh runs at most every five minutes and is bounded by its own time budget.
  */
 #[AsCommand(name: 'app:cron:run', description: 'Record an online sample, delete expired rows and refresh weather caches and publish half-hourly')]
@@ -39,6 +43,8 @@ final class CronCommand
         private readonly WeatherStore $weatherStore,
         #[Autowire('%app.weather.retention_days%')]
         private readonly int $weatherRetentionDays,
+        private readonly MovementStore $movement,
+        private readonly GameSettings $guestPlay,
     ) {
     }
 
@@ -60,6 +66,10 @@ final class CronCommand
                 'samples' => $this->stats->deleteSamplesBefore($retention),
                 'tokens' => $this->tokens->deleteExpired($now),
                 'weather' => $this->weatherStore->deleteBefore(PresenceService::ms($now) - $this->weatherRetentionDays * 86_400_000),
+                'guests' => $this->movement->purgeGuests(
+                    $this->guestPlay->guestPlayEnabled() ? PresenceService::ms($now) : null,
+                    PresenceService::ms($now) - GuestSession::REMOVED_KEEP_MS,
+                ),
             ];
             $io->writeln(\sprintf('%s UTC: deleted %s.', $now->format('Y-m-d H:i:s'), json_encode($counts, \JSON_THROW_ON_ERROR)));
             $io->writeln('Weather: '.$this->weather->refresh()->summary().'.');

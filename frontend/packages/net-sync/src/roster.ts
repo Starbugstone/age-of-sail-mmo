@@ -10,7 +10,7 @@ import { resolveTuning, type NetSyncTuning } from './tuning';
 export interface RosterChange {
   /** Actors seen for the first time: create their ship. */
   spawned: RosterEntry[];
-  /** Known actors with a newer plan, a changed name or hull, or restored while fading. */
+  /** Known actors with a newer plan, a changed name, kind or hull, or restored while fading. */
   updated: RosterEntry[];
   /** Actors that just left the roster and started to fade. */
   departed: number[];
@@ -51,7 +51,11 @@ export class Roster {
       }
       const restored = actor.departedAtMs !== null;
       const applied = actor.track.setPlan(entry.plan, serverNow);
-      const relabelled = actor.entry.name !== entry.name || actor.entry.hullId !== entry.hullId;
+      const relabelled =
+        actor.entry.name !== entry.name ||
+        actor.entry.kind !== entry.kind ||
+        actor.entry.hullId !== entry.hullId ||
+        (actor.entry.away ?? false) !== (entry.away ?? false);
       actor.departedAtMs = null;
       actor.entry = applied === 'ignored' ? { ...entry, plan: actor.entry.plan } : entry;
       if (restored || relabelled || applied !== 'ignored') change.updated.push(actor.entry);

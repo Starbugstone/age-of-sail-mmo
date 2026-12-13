@@ -10,13 +10,28 @@ import { distance } from './geography';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import WorldAtlas from './WorldAtlas.vue';
+import {
+  NAMEPLATE_FILTERS,
+  NAMEPLATE_FILTER_LABELS,
+  loadNameplateFilter,
+  saveNameplateFilter,
+  type NameplateFilter,
+} from '../multiplayer/nameplates';
 
-/** The online build's player (null in the demo). A guest sails solo, in this page only. */
+/**
+ * The online build's player (null in the demo). A guest keeps its purse, hold and market in this
+ * page only; it sails the shared sea when the server gave it a guest identity (a label).
+ */
 const props = defineProps<{ account?: OnlineAccount | null }>();
 const params = new URLSearchParams(location.search);
-const guest = props.account?.identity.kind === 'guest';
-const online =
-  !guest && (import.meta.env.MODE === 'online' || (import.meta.env.MODE !== 'demo' && params.get('mp') === '1'));
+const identity = props.account?.identity;
+const guest = identity?.kind === 'guest';
+// The shared sea: a captain in the online build (or ?mp=1 in dev), or a guest the server admitted.
+const online = guest
+  ? identity.label !== null
+  : import.meta.env.MODE === 'online' || (import.meta.env.MODE !== 'demo' && params.get('mp') === '1');
+// Server markets and weather need an account: a guest uses the local solo market.
+const services = online && !guest;
 const store = guest ? memoryStore() : browserStore();
 // Online build only: the demo bundle never loads account code (mode.ts).
 const CaptainMenu =
@@ -35,6 +50,15 @@ const error = ref(''),
   muted = ref(false),
   hide = ref(false);
 const inset = ref<HTMLCanvasElement>();
+// "Names over ships" on the shared sea, kept in this browser (multiplayer/nameplates.ts).
+const nameplates = ref<NameplateFilter>(loadNameplateFilter(browserStorage()));
+function browserStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 const geo = computed(() => (ship.value ? coordinates(ship.value.pos) : null));
 const town = computed(() => ship.value?.nearby.town);
 const caption = computed(() => town.value && landmarks[town.value.id]?.name);
@@ -46,6 +70,10 @@ function toggleChart(place?: Town) {
   visit.value = place;
   chart.value = !chart.value;
   if (!chart.value) canvas.focus();
+}
+// A guest's local hold never weighs on a ship the server sails (its plans carry an empty hold).
+function cargo(kg: number) {
+  if (!(guest && online)) game?.cargo(kg);
 }
 function depart(id: string) {
   if (online || !game) return;
@@ -80,6 +108,7 @@ onMounted(async () => {
         chart: () => toggleChart(),
         covered: () => chart.value,
         fail: (text) => (error.value = text),
+        nameplates: () => (hide.value ? 'off' : nameplates.value),
       },
       store,
     );
@@ -142,6 +171,15 @@ onBeforeUnmount(() => {
             <option value="medium">Medium</option>
             <option value="high">High</option>
           </select>
+          <select
+            v-if="online"
+            v-model="nameplates"
+            aria-label="Names over ships"
+            data-testid="nameplate-filter"
+            @change="saveNameplateFilter(browserStorage(), nameplates)"
+          >
+            <option v-for="f in NAMEPLATE_FILTERS" :key="f" :value="f">{{ NAMEPLATE_FILTER_LABELS[f] }}</option>
+          </select>
           <button
             @click="
               muted = !muted;
@@ -185,13 +223,14 @@ onBeforeUnmount(() => {
       class="full"
       :ship="ship"
       :visit="visit"
-      :online="online"
+      :online="services"
+      :shared-sea="online"
       :store="store"
       @back="toggleChart()"
       @close="toggleChart()"
       @depart="depart"
       @plot="plot"
-      @cargo="game?.cargo($event)"
+      @cargo="cargo"
     />
   </main>
 </template>

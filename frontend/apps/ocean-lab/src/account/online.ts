@@ -3,6 +3,7 @@ import { createGameApi } from '@aos/game-api';
 import type { OnlineWorld, StartWorld } from '../gameBoot';
 import AccountGate from './AccountGate.vue';
 import { forgetCaptains, type CacheStorage } from './forgetCaptains';
+import { startGuestVoyage } from './guestSea';
 import { DOOR_PARAM, createSession, type DoorView, type Session } from './session';
 
 /** A slow background check while signed in; returning to the tab checks sooner (throttled). */
@@ -27,6 +28,18 @@ function watchSession(session: Session, page: Window): void {
   page.addEventListener(UNAUTHORIZED_EVENT, () => session.markExpired());
 }
 
+/**
+ * A guest voyage asks the server for a guest identity, so the ship sails the shared sea with a
+ * GUEST tag (docs/movement-sync.md#guests). Refused (guest play just closed, the guest cap, no
+ * answer), the voyage sails solo: the label is null.
+ */
+async function guestLabel(page: Window): Promise<string | null> {
+  const started = await startGuestVoyage(page.fetch.bind(page));
+  if (started.ok) return started.guest.label;
+  console.warn(`[guest] sailing solo: ${started.code} ${started.message}`);
+  return null;
+}
+
 function takeDoorView(page: Window): DoorView | undefined {
   const url = new URL(page.location.href);
   const view = url.searchParams.get(DOOR_PARAM);
@@ -38,7 +51,8 @@ function takeDoorView(page: Window): DoorView | undefined {
 
 /**
  * Online build entry (loaded with import() so the demo bundle has none of it). The front door runs
- * before the world loads; a signed-in captain sails the shared sea, a guest sails solo in this page.
+ * before the world loads; a signed-in captain sails the shared sea, and so does a guest the server admits
+ * (its market and purse stay in this page).
  */
 export function startOnline(start: StartWorld, page: Window = window): Session {
   const storage = browserStorage(page);
@@ -79,8 +93,9 @@ export function startOnline(start: StartWorld, page: Window = window): Session {
         forgetCaptains(storage);
         start(world({ kind: 'captain', userId: user.id, displayName: user.displayName }));
       }
-      // A guest voyage: solo rules in this page only, nothing stored or sent.
-      if (phase === 'guest') start(world({ kind: 'guest' }));
+      // A guest voyage: solo rules in this page only, nothing stored; the ship joins the shared sea
+      // when the server gives it a guest identity.
+      if (phase === 'guest') void guestLabel(page).then((label) => start(world({ kind: 'guest', label })));
     },
     { immediate: true },
   );

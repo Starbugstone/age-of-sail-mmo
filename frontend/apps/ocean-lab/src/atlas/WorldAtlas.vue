@@ -32,13 +32,21 @@ import { browserStore, type SoloStore } from './soloStore';
 const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
-/** `online`: the shared sea and markets; `store`: where a solo voyage keeps its purse and hold. */
-const props = withDefaults(defineProps<{ ship?: ShipMark; visit?: Town; online?: boolean; store?: SoloStore }>(), {
-  ship: undefined,
-  visit: undefined,
-  online: false,
-  store: () => browserStore(),
-});
+/**
+ * `online`: the server's markets and weather; `sharedSea`: the ship sails the shared sea (also a
+ * guest with a local market); `store`: where a solo voyage keeps its purse and hold.
+ */
+const props = withDefaults(
+  defineProps<{ ship?: ShipMark; visit?: Town; online?: boolean; sharedSea?: boolean; store?: SoloStore }>(),
+  {
+    ship: undefined,
+    visit: undefined,
+    online: false,
+    sharedSea: false,
+    store: () => browserStore(),
+  },
+);
+const underWay = computed(() => props.online || props.sharedSea);
 defineEmits<{ depart: [string]; cargo: [number]; back: []; close: []; plot: [Vec2] }>();
 function findShip() {
   if (!props.ship) return;
@@ -300,7 +308,7 @@ onBeforeUnmount(() => {
         <button v-if="ship" @click="$emit('plot', selected?.approach ?? view.center)">
           {{ selected ? 'Plot approach' : 'Sail to centre' }}
         </button>
-        <button v-if="ship && town && !online" @click="$emit('depart', town.id)">Start solo here</button>
+        <button v-if="ship && town && !underWay" @click="$emit('depart', town.id)">Start solo here</button>
         <button v-if="town" @click="marketOpen = true">Market</button>
         <button v-if="town" @click="visiting = true">Explore in 3D</button>
         <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">Inspect landing</button>
@@ -354,7 +362,7 @@ onBeforeUnmount(() => {
         }}</a></span
       >
       <span v-else-if="ship"
-        >{{ online ? 'Under way · Helm orders stay active' : 'Solo voyage paused' }} · North up</span
+        >{{ underWay ? 'Under way · Helm orders stay active' : 'Solo voyage paused' }} · North up</span
       >
       <span
         ><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"

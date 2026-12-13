@@ -2,7 +2,7 @@
 
 First slice of the [two-browser trial](presence.md#first-two-browser-trial). It replaces client-reported positions with server-approved plans that every browser evaluates locally. This follows the [time-based movement decision](presence.md#decision-time-based-movement-not-frame-synchronisation). All numbers come from [`shared/data/sailing/movement.json`](../shared/data/sailing/movement.json) and are tuning defaults.
 
-Scope of this slice: one sea scene (`sea:mediterranean`), heading-and-sail intents, nearby roster, leases, session epochs and reconnect. Docking, ports, chat and the segment-cell index come later.
+Scope of this slice: one sea scene (`sea:mediterranean`), heading-and-sail intents, nearby roster, leases, session epochs and reconnect, for signed-in captains and [guests](#guests), with [nameplates](#nameplates) over other players' ships. Docking, ports, chat and the segment-cell index come later.
 
 ## How it works
 
@@ -73,23 +73,27 @@ Not modelled yet: yaw acceleration ramps, turn drag, shoals, gusts and sweep dep
 
 ## API
 
-All JSON, signed-in players only, with the existing same-origin guard. Errors use the usual `{"error": {"code", "message"}}` body.
+All JSON, for signed-in captains and for [guest sessions](#guests), with the existing same-origin guard and 8 KiB body cap. The actor always comes from the session (the account, or the guest identity), never from the body. Errors use the usual `{"error": {"code", "message"}}` body.
 
 | Method and path | Body | Answer |
 | --- | --- | --- |
 | POST `/api/v1/movement/join` | `{sceneId, hullId, joinId?, resumeEpoch?}` | `{serverTimeMs, epoch, leaseUntilMs, nextPollMs, plan}` |
 | POST `/api/v1/movement/intent` | `{epoch, seq, headingDeg, sails, rowing}` | `{outcome: "accepted" \| "stale", serverTimeMs, leaseUntilMs, plan}` |
-| POST `/api/v1/movement/sync` | `{epoch}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, name, hullId, plan}]}` |
+| POST `/api/v1/movement/sync` | `{epoch}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, kind, name, hullId, plan}]}` |
 | POST `/api/v1/movement/leave` | `{epoch}` | `{serverTimeMs}`. The ship stops where it is and goes offline. |
 
 | Error code | Status | When |
 | --- | --- | --- |
-| `not_joined` | 409 | No movement row for this captain |
+| `not_joined` | 409 | No movement row for this captain or guest |
 | `superseded` | 409 | `epoch` is older than the stored epoch: another tab joined later. Also answers an automatic re-join (`resumeEpoch` set) from a tab whose `joinId` no longer holds the ship. |
 | `lease_expired` | 409 | The lease ended. Join again. |
 | `scene_unknown`, `hull_unknown` | 422 | Not in the world data or ship catalogue |
 | `validation_failed` | 422 | Bad body (heading outside 0–360, unknown sail setting, negative seq) |
-| — | 429 | Rate limit: `movement_intent` (8, then 4 per second) or `movement_sync` (10, then 5 per 10 s) |
+| `guest_play_closed` | 403 | Guests only: an administrator closed guest play. The guest's ship is deleted first. Final: the client stops and ends the guest voyage. |
+| `guest_removed` | 403 | Guests only: an administrator removed this guest ship. Final, as above. |
+| `guest_capacity` | 503 | Guests only, on a first join: `app.guest.max_concurrent` guest ships already sail. `Retry-After: 30`. |
+| `unauthenticated` | 401 | Neither a signed-in account nor a guest session |
+| — | 429 | Rate limit: `movement_intent` (8, then 4 per second) or `movement_sync` (10, then 5 per 10 s); guests `guest_movement_intent` (6, then 3 per second) and `guest_movement_sync` (8, then 4 per 10 s) |
 
 **Join** resumes from the stored plan evaluated at `min(now, endMs, leaseUntil)`, which is the frozen final pose after a disconnect. A captain with no row spawns at the chart `spawn` in `manifest.json` at rest. Join increments the epoch, so the older tab gets `superseded`: this is the explicit session transfer. If the old lease is still live, the stored intent carries over. Otherwise the new plan holds the current heading with furled sails.
 
@@ -103,15 +107,19 @@ Without this, a timed-out join that landed late, or an automatic re-join racing 
 
 **Intent** with `seq` ≤ the stored sequence for this epoch answers `stale` with the current plan and writes nothing. That covers retries and intents that arrive out of order. The sequence restarts at 0 on each join, so the first intent of an epoch uses `seq` 1 or more. An accepted intent also renews the lease.
 
-**Sync** writes only when the plan ends within `renewWithinMs` (reissue it from the evaluated pose with the stored intent, renewing the lease) or, when it did not reissue, when `leaseHeartbeatMs` has passed since the last lease renewal. Otherwise it only reads. A plan stopped at the coast or the edge is not reissued until a new intent, and a reissue whose `endMs` would not pass the stored one is dropped, so a grounded ship writes only its heartbeat. The roster lists other captains in the same scene with a live lease, at most 200 candidates from the `(scene_id, lease_until_ms)` index. It keeps those whose plan, evaluated at *now*, lies within `interestRadiusM` of the caller, nearest first, capped at `rosterLimit`. It never sends email, IP or intent fields of other players.
+**Sync** writes only when the plan ends within `renewWithinMs` (reissue it from the evaluated pose with the stored intent, renewing the lease) or, when it did not reissue, when `leaseHeartbeatMs` has passed since the last lease renewal. Otherwise it only reads. A plan stopped at the coast or the edge is not reissued until a new intent, and a reissue whose `endMs` would not pass the stored one is dropped, so a grounded ship writes only its heartbeat. The roster lists other ships in the same scene with a live lease, at most 200 candidates from the `(scene_id, lease_until_ms)` index. It keeps those whose plan, evaluated at *now*, lies within `interestRadiusM` of the caller, nearest first, capped at `rosterLimit`. Each entry carries `kind` (`captain` or `guest`) and `name`: a captain's account display name, or a guest's label such as `Guest 4821`. An optional `away: true` marks a registered captain whose ship keeps sailing its plan while disconnected (offline voyages, not yet sent by this server); clients treat a missing field as `false`, and guests never have it. While guest play is closed, guests are left out. It never sends email, IP, account id, guest key or intent fields of other players.
 
-**Ship and cargo.** An uncommissioned player can trial a catalogue hull. The first successful Mediterranean trade commissions the starter brig. On join, the server checks the commissioned hull and loads the weight of the captain’s cargo under the movement lock. A [quayside trade](economy.md) updates the load for subsequent plans in the same transaction. The current short plan keeps its original load.
+`actorId` is the movement actor's own id (`movement_actor.id`), not an account id. Rows that existed before guests keep `id = user_id`, so plans already sent keep their actorId.
+
+**Ship and cargo.** An uncommissioned player can trial a catalogue hull. The first successful Mediterranean trade commissions the starter brig. On join, the server checks the commissioned hull and loads the weight of the captain’s cargo under the movement lock. A [quayside trade](economy.md) updates the load for subsequent plans in the same transaction. The current short plan keeps its original load. Guests sail any catalogue hull with an empty hold; the server keeps no cargo or loadout for them and refuses them at quayside markets ([guests](#guests)).
 
 ## Storage, locks and failure cases
 
-Table `movement_actor`, one row per captain: `user_id` (PK, FK cascade), `scene_id`, `hull_id`, `join_id` (the `joinId` that started the epoch, `''` when none), `load_permille`, `epoch`, `revision`, `intent_seq`, `intent` (JSON), `plan` (JSON, exactly what clients receive), `plan_end_ms`, `lease_until_ms`, `lease_renewed_ms`, `updated_at_ms`, index `(scene_id, lease_until_ms)`. The migration only adds this table. Its `down()` drops it and loses last positions, not accounts.
+Table `movement_actor`, one row per captain or guest session: `id` (PK, the `actorId`), `user_id` (unique, nullable, FK cascade) or `guest_key` (unique, nullable; exactly one of the two is set, CHECK constraint), `guest_label`, `removed_at_ms` (an administrator removed this guest ship), `scene_id`, `hull_id`, `join_id` (the `joinId` that started the epoch, `''` when none), `load_permille`, `epoch`, `revision`, `intent_seq`, `intent` (JSON), `plan` (JSON, exactly what clients receive), `plan_end_ms`, `lease_until_ms`, `lease_renewed_ms`, `updated_at_ms`, index `(scene_id, lease_until_ms)`. The first migration added this table; its `down()` drops it and loses last positions, not accounts. The guest migration (`Version20261213200000`) adds the surrogate id and the guest columns; its `down()` deletes guest rows and restores `user_id` as the primary key, keeping captains' positions.
 
-Join, intent, sync and leave each lock the captain's row (`SELECT … FOR UPDATE`, or the gap lock for a first join) in one short transaction. Nothing else is locked, so captains never wait on each other. The roster read runs after the commit without locks. A slightly stale roster is fine because each plan carries its own times.
+Join, intent, sync and leave each lock the caller's row through its unique `user_id` or `guest_key` (`SELECT … FOR UPDATE`) in one short transaction. A first join inserts an empty placeholder row (lease 0, never listed) under that lock so the plan can carry its actor id; a refused join rolls it back. Concurrent first joins of one actor can deadlock or collide on the unique key; the transaction is retried up to 3 times. Nothing else is locked, so ships never wait on each other. The roster read runs after the commit without locks. A slightly stale roster is fine because each plan carries its own times.
+
+**Lock order with the captain.** Movement never locks the `captain` row today. When dock and undock become movement transitions that touch the captain (berth, location), lock the `captain` row first, then the `movement_actor` row, the same order as market trades, so a trade and a dock cannot deadlock. Guests have no captain row; their transitions lock only their movement row.
 
 Every call checks, in this order: the row exists (`not_joined`), the epoch is current (`superseded`), the lease is live (`lease_expired`), then the intent sequence (`stale`). `leave` writes an empty plan stopped at the current pose with `rev + 1` and ends the lease, so later calls of that epoch answer `lease_expired`.
 
@@ -128,6 +136,63 @@ Every call checks, in this order: the row exists (`not_joined`), the epoch is cu
 | Server clock vs client clock | The client estimates the offset from the minimum round-trip sample and slews it. It never trusts its own wall clock for game time. |
 | Database down | Requests fail. The client backs off and shows reconnecting. Plans already received keep playing until their `endMs`, then ships stop. |
 
+## Guests
+
+The maintainer decided on 2026-12-13 that anonymous visitors may play the online game as guests, visible to other players like captains but tagged as guests, with nothing saved ([decision](decisions.md#2026-12-13--guests-on-the-shared-sea-and-nameplates)). An administrator can close guest play on `/admin/settings` (`App\Settings\GameSettings`).
+
+**Identity.** `POST /api/v1/auth/guest` (body `{}`) starts a guest voyage: a 128-bit random key and a label `Guest NNNN` stored in the Symfony session under `aos_guest`, with a new session id. There is no `user_account` row. The key never leaves the server; clients see only the label (`{"guest": {"label": "Guest 4821"}}`, 201, or 200 when the session already holds a guest). `GET /api/v1/auth/session` repeats the label as `guest` while guest play is open. Signing in or out ends the guest identity and deletes its ship (`App\Guest\GuestSessionSubscriber`; `POST /api/v1/auth/logout` also ends a guest without an account).
+
+| Refusal | Status | When |
+| --- | --- | --- |
+| `rate_limited` | 429 | `guest_session`: 10 new guest sessions per hour per client IP, checked before anything else |
+| `signed_in` | 409 | The session is signed in: sail as the captain |
+| `guest_play_closed` | 403 | The switch is off |
+| `guest_capacity` | 503 | `app.guest.max_concurrent` guest ships (default 50, a tuning number in `backend/config/services.yaml`) already hold a live lease. `Retry-After: 30` |
+| `invalid_input` | 422 | A non-empty body: the server chooses the identity |
+
+**Access.** `security.yaml` stays default-deny under `/api/v1/`. One explicit rule admits the four movement routes (`POST /api/v1/movement/(join|intent|sync|leave)`) through the `SHARED_SEA` voter, which grants a signed-in account or a session holding a guest identity. Every other route still needs `ROLE_USER`, so a guest gets 401 from captain, market (`/api/v1/markets/{port}`) and presence endpoints. Guests trade at a local solo market in the browser, with nothing saved.
+
+**Limits** (trial-account style, after WoW's Starter Edition and Guild Wars 2 free accounts: play freely, touch nothing that belongs to others):
+
+- **No effect on other players.** There is no ship-to-ship contact in server movement: the planner clips plans only at the coast and the chart edge, and remote ships never feed back into any simulation (`remoteFleet.ts`). Guests, like captains, sail through other ships. If contact is ever added, guests must pass through registered ships.
+- **Lower rate limits**, keyed by the guest key: intents 6, then 3 per second (captains 8, then 4); sync, join and leave 8, then 4 per 10 s (captains 10, then 5). A well-behaved client sends at most 2.5 intents a second and one sync every 3 s.
+- **Nothing on the server but the ship.** Any catalogue hull, always an empty hold (`load_permille` 0); no captain, cargo, purse or loadout. Guests call no captain, market or presence endpoint.
+- **Bounded numbers.** The session cap above, plus a soft cap on first joins (two first joins at once may both pass: there is no global lock).
+
+**Removal.** A guest ship is deleted:
+
+- on `leave`;
+- after its lease ends (the existing idle expiry, `leaseMs`): rosters stop listing it at once, the next guest session start purges up to 500 such rows and `app:cron:run` purges the rest;
+- within one sync once guest play closes: rosters leave guests out from the next sync, and the guest's own next call deletes its row and answers 403 `guest_play_closed`; the cron then deletes every remaining guest row;
+- when its guest signs in or out.
+
+An administrator can also remove one guest ship from the world view (CSRF-checked form, audited as `admin.remove_guest_ship`). The ship stops, its lease ends and its row stays as a tombstone (`removed_at_ms`) for an hour, so that guest session's next call answers 403 `guest_removed` and an automatic re-join cannot bring it back. It is not a ban: a new guest session can sail again.
+
+**Client.** `SyncClient` stops on 403 `guest_play_closed` or `guest_removed` from any request. The ocean lab shows "Guest voyage ended" with the server's message and calls the host's `onGuestVoyageEnded`, which sets `state.sharedSea.guestVoyageEnded` for the guest client to end the voyage.
+
+## Nameplates
+
+Other players' ships carry a nameplate, after Sea of Thieves, World of Warships, Guild Wars 2 and FFXIV. The rules live in `apps/ocean-lab/src/multiplayer/nameplates.ts` (pure, unit-tested); `remoteFleet.ts` projects the ships and draws the result. All numbers are tuning defaults.
+
+- **Screen-space, constant pixel size**: an HTML label over the canvas, 13 px × the interface scale, anchored above the masthead.
+- **Text**: a captain shows the account display name. A guest shows its label in muted italic plus a `GUEST` pill, so the tag is text and does not depend on colour. A captain flagged `away` gets a small italic "away" after the name (read as "Name (away)"). A dark outline (text shadow) keeps both readable over sky and sea. Names are cleaned of control characters and cut at 32 characters; on narrow screens long names are cut with an ellipsis.
+- **Range**: full opacity to 2 km, fading linearly to nothing at 3 km (the existing label range). Ships beyond the drawing range (6 km), not drawn yet or fully departed get no label. Under reduced motion there is no gradual fade: a label shows up to 2.5 km and hides beyond, and labels have no transitions.
+- **Priority**: nearest first (actor id breaks ties), at most 12 labels. A label that overlaps a nearer one is dropped; a dropped label blocks nothing.
+- **Hidden** off screen or behind the camera, while the HUD is hidden or a modal is open, and never on the own ship.
+- **Preference**: "Names over ships: All / Captains only / Off" in the help and settings panel (shown while on the shared sea), kept in `localStorage` as `aos.nameplates`.
+
+The lab hook `window.__aosMultiplayer.inspect().remotes[]` reports each ship's `kind`, its `label` as read aloud ("Guest 4821 (guest)") and `nameplate` (`text`, `tag`, `opacity`), or null when no label is drawn.
+
+## Online play
+
+The online build starts the Mediterranean game (`atlas/MediterraneanGame.vue`) once the front door lets the player through, with a `PlayerIdentity` (`gameBoot.ts`). A signed-in captain always sails the shared sea. "Sail as a guest" first asks for a guest identity (`POST /api/v1/auth/guest`, `account/online.ts`): with it the identity is `{kind: 'guest', label}` and the guest sails the shared sea too; refused (guest play just closed, the guest cap, no answer) the label is null and the voyage sails solo. A guest's purse, hold and market stay in the page (`memoryStore`): the atlas gets the server's markets and weather only for a captain, and a guest's local cargo never changes the load of a ship the server sails. A reload ends a guest voyage; sailing as a guest again resumes the same server identity until sign-in, sign-out or session expiry. In dev, `?mp=1` joins from a non-online build; the test-only fixtures lab keeps its own `?mp=1`.
+
+Docking is not a movement transition yet, so a ship in port keeps its server plan at sea (see [follow-ups](#follow-ups)).
+
+The "Names over ships" setting is a select in the game's conditions panel, shown only on the shared sea; it is kept in `localStorage` under `aos.nameplates`. Nameplates are off while the chart is open or the HUD is hidden (H). When guest play closes or an administrator removes the ship, the game shows "Guest voyage ended" with the server's message.
+
+The demo build (`npm run build:demo`) has no API client: the shared-sea module still loads only through the inline `import.meta.env.MODE` test in `mode.ts`, and the guest seam (`account/guestSea.ts`) lives in the online-only chunk.
+
 ## Client package (`@aos/net-sync`)
 
 Pure TypeScript, no Babylon, DOM or wall clock. The game provides the transport and timers.
@@ -135,7 +200,8 @@ Pure TypeScript, no Babylon, DOM or wall clock. The game provides the transport 
 - `trajectory`: `evaluatePlan(plan, tMs)`, the mirror of the PHP evaluator.
 - `clock`: `ServerClock`. It keeps the last 8 (sent, server, received) samples and uses the offset of the lowest round trip. The applied offset slews at most 50 ms per second, jumps when the error exceeds 1 s, and never makes server time go backwards.
 - `remoteTrack`: `RemoteTrack` for one remote ship. It ignores plans whose (epoch, rev) is not newer. On a new plan, it keeps the gap between the drawn pose and the new plan as an offset that decays over `remoteBlendSec`. It snaps when the gap exceeds `remoteSnapM`, on the first plan or on a scene change.
-- `roster`: `Roster.apply(entries, serverNow)` reports spawned, updated and departed actors. A departed actor fades for `departFadeMs` before it is removed. An actor that returns while fading is restored.
+- `protocol`: parsers for every answer. A roster entry must carry `kind` (`captain` or `guest`) and a `name` of at most 64 characters, or the whole answer is refused.
+- `roster`: `Roster.apply(entries, serverNow)` reports spawned, updated (newer plan, or a changed name, kind or hull) and departed actors. A departed actor fades for `departFadeMs` before it is removed. An actor that returns while fading is restored.
 - `owner`: `reconcileOwner(local, serverPose, dtSec)`. The local simulator keeps control inside `ownerDeadbandM` and `ownerDeadbandDeg`. Beyond that, the excess error closes with time constant `ownerCorrectionSec`. Past `ownerSnapM` it snaps.
 - `syncClient`: `SyncClient`. One request in flight, intents before polls unless a poll is overdue (then the poll goes first, so intents cannot starve polls on slow links), latest intent wins. It polls at the server's `nextPollMs` (`hiddenPollMs` while hidden) and backs off on errors up to 30 s. It sends one `joinId` per instance, joins again automatically with backoff after `lease_expired` or `not_joined` (with `resumeEpoch`), and stops on `superseded` or 401.
 

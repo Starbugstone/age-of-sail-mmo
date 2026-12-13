@@ -723,6 +723,29 @@ describe('SyncClient: failures', () => {
     expect(h.timers.pending).toBe(0);
   });
 
+  it.each(['guest_play_closed', 'guest_removed'])('stops for good when a sync answers 403 %s', async (code) => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(403, apiError(code));
+    expect(h.client.state).toBe('stopped');
+    expect(h.errors.at(-1)).toMatchObject({ status: 403, code });
+    h.client.steer(east);
+    await h.timers.advance(600_000);
+    expect(h.transport.kinds).toEqual(['join', 'sync']);
+    expect(h.timers.pending).toBe(0);
+  });
+
+  it('stops for good when an intent answers 403 guest_play_closed', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.transport.respond(403, apiError('guest_play_closed'));
+    expect(h.client.state).toBe('stopped');
+    await h.timers.advance(600_000);
+    expect(h.transport.kinds).toEqual(['join', 'intent']);
+  });
+
   it('can be started again by a new join', async () => {
     const h = new Harness();
     await h.joined();
