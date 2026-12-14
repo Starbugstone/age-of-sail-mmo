@@ -212,6 +212,28 @@ async function guestPlay(page: Page, open: boolean): Promise<void> {
 
 const WARNING = 'Guest voyage — nothing is saved when you leave. Register to keep your captain and cargo.';
 
+test('a guest on a phone sees a failed join and reaches the helm when the server recovers', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  const errors = consoleErrors(page, ['/api/v1/movement/join']);
+  let unavailable = true;
+  await page.route('**/api/v1/movement/join', (route) =>
+    unavailable
+      ? route.fulfill({ status: 500, json: { error: { code: 'server_error', message: 'Server error.' } } })
+      : route.continue(),
+  );
+  await page.goto(LIGHT);
+  await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30_000 });
+  const retry = sailing(page).getByText('Could not join the shared sea. Retrying automatically.');
+  await expect(retry).toBeVisible({ timeout: WORLD_MS });
+  await expect(sailing(page).getByRole('button', { name: 'Back to sign-in' })).toBeInViewport();
+  unavailable = false;
+  await liveOnSea(page);
+  await expect(sailing(page).getByRole('button', { name: 'Sailing menu' })).toBeInViewport({ timeout: WORLD_MS });
+  await expect(retry).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('a guest sails the shared sea with a solo market in this page only: no storage, gone on reload', async ({
   page,
 }) => {

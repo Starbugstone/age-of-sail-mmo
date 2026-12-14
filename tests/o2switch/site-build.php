@@ -25,14 +25,31 @@ function fail(string $message): never
     throw new RuntimeException($message);
 }
 
-function get(string $url): array
+function request(string $url, array $options = []): array
 {
-    $context = stream_context_create(['http' => ['ignore_errors' => true, 'follow_location' => 0, 'timeout' => 10]]);
+    $context = stream_context_create(['http' => $options + ['ignore_errors' => true, 'follow_location' => 0, 'timeout' => 10]]);
     $http_response_header = [];
     $body = @file_get_contents($url, false, $context);
     preg_match('~^HTTP/\S+ (\d{3})~', $http_response_header[0] ?? '', $m);
 
     return ['status' => (int) ($m[1] ?? 0), 'body' => (string) $body, 'headers' => $http_response_header];
+}
+
+function guestJoin(string $base): void
+{
+    $headers = ['Content-Type: application/json', 'Origin: '.$base];
+    $guest = request("$base/api/v1/auth/guest", ['method' => 'POST', 'header' => $headers, 'content' => '{}']);
+    $guest['status'] === 201 || fail('Guest session returned HTTP '.$guest['status']);
+    preg_match('/^Set-Cookie: (AOSSESSID=[^;\r\n]+)/mi', implode("\n", $guest['headers']), $cookie)
+        || fail('Guest session cookie missing.');
+    $join = request("$base/api/v1/movement/join", [
+        'method' => 'POST',
+        'header' => [...$headers, 'Cookie: '.$cookie[1]],
+        'content' => json_encode(['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']),
+    ]);
+    $join['status'] === 200 || fail('Guest join returned HTTP '.$join['status']);
+    $plan = json_decode($join['body'], true, flags: JSON_THROW_ON_ERROR)['plan'] ?? null;
+    ($plan['sceneId'] ?? null) === 'sea:mediterranean' || fail('Missing Mediterranean movement plan.');
 }
 
 umask(0027); // deploy.php's own entry point sets this.
@@ -84,25 +101,30 @@ try {
     $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:18992', '-t', "$release/public", $router],
         [0 => ['file', '/dev/null', 'r'], 1 => ['file', "$root/server.log", 'a'], 2 => ['file', "$root/server.log", 'a']], $pipes, $release, $env);
     $base = 'http://127.0.0.1:18992';
-    for ($i = 0; $i < 50 && get("$base/api/health")['status'] === 0; ++$i) {
+    for ($i = 0; $i < 50 && request("$base/api/health")['status'] === 0; ++$i) {
         usleep(100000);
     }
 
-    $health = get("$base/api/health");
+    $health = request("$base/api/health");
     $health['status'] === 200 || fail('Health returned HTTP '.$health['status']);
     json_decode($health['body'], true) === ['status' => 'ok'] || fail('Health body must be exactly {"status":"ok"}.');
     in_array('X-Release-Id: '.$id, $health['headers'], true) || fail('X-Release-Id does not name the new release.');
-    str_contains(get("$base/")['body'], '<html') || fail('The client page is not served at /.');
+    str_contains(request("$base/")['body'], '<html') || fail('The client page is not served at /.');
     foreach (['maestrale.webp', 'favicon.svg'] as $asset) {
         is_file("$release/public/assets/brand/$asset") || fail("Missing brand asset: $asset");
     }
-    $login = get("$base/login");
+    $login = request("$base/login");
     ($login['status'] === 200 && str_contains($login['body'], 'Sign in')) || fail('The sign-in page failed.');
-    $admin = get("$base/admin");
+    $admin = request("$base/admin");
     ($admin['status'] === 302 && in_array('Location: /login', $admin['headers'], true)) || fail('/admin must redirect to /login.');
-    get("$base/api/v1/me")['status'] === 401 || fail('/api/v1/me must require a session.');
+    request("$base/api/v1/me")['status'] === 401 || fail('/api/v1/me must require a session.');
+    guestJoin($base);
 
-    echo "Site build passed: Composer (no dev), client build, migrations, production cache, readiness contract, pages.\n";
+    // This disposable release must fail readiness if the deployer loses its game data.
+    rename("$release/var/game-data", "$release/var/missing-data");
+    request("$base/api/health")['status'] === 503 || fail('A release without game data passed readiness.');
+
+    echo "Site build passed: Composer (no dev), client build, migrations, production cache, readiness contract, pages, guest join.\n";
 } catch (Throwable $e) {
     foreach (glob("$root/logs/*.log") ?: [] as $log) {
         echo file_get_contents($log);

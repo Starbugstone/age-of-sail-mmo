@@ -65,6 +65,10 @@ const error = ref(''),
   muted = ref(false),
   hide = ref(false);
 const inset = ref<HTMLCanvasElement>();
+const retrying = ref(false);
+function reload() {
+  window.location.reload();
+}
 // "Names over ships" on the shared sea, kept in this browser (multiplayer/nameplates.ts).
 const nameplates = ref<NameplateFilter>(loadNameplateFilter(browserStorage()));
 function browserStorage(): Storage | null {
@@ -209,6 +213,7 @@ onMounted(async () => {
         covered: () => chart.value || settings.value,
         hidden: () => hide.value,
         fail: (text) => (error.value = text),
+        retryingJoin: (value) => (retrying.value = value),
         nameplates: () => (hide.value ? 'off' : nameplates.value),
       },
       store,
@@ -244,8 +249,13 @@ onBeforeUnmount(() => {
     :style="GuestBanner ? { top: `calc(var(--safe-top) + ${stripHeight}px)` } : undefined"
     aria-label="Mediterranean sailing"
   >
-    <div v-if="error || !ship?.ready" class="loading plaque" role="status">
-      {{ error || (online ? 'Joining the Mediterranean…' : 'Preparing the Mediterranean…') }}
+    <div v-if="error || !ship?.ready" class="loading plaque">
+      <div role="status">
+        <template v-if="error">{{ error }}</template>
+        <template v-else-if="retrying">Could not join the shared sea. Retrying automatically.</template>
+        <template v-else>{{ online ? 'Joining the Mediterranean…' : 'Preparing the Mediterranean…' }}</template>
+      </div>
+      <button v-if="retrying || error" @click="reload">{{ guest ? 'Back to sign-in' : 'Reload' }}</button>
     </div>
     <template v-else-if="!chart && !hide">
       <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
@@ -446,6 +456,12 @@ onBeforeUnmount(() => {
   background: #102633;
 }
 .loading {
+  display: grid;
+  justify-items: center;
+  gap: 0.75em;
+  width: max-content;
+  max-width: calc(100% - 3em);
+  text-align: center;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);

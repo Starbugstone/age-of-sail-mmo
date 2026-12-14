@@ -84,6 +84,7 @@ interface Callbacks {
   /** The player hid the HUD: keep the sea clear of navigation aids too. */
   hidden(): boolean;
   fail(message: string): void;
+  retryingJoin(retrying: boolean): void;
   /** "Names over ships" on the shared sea, or 'off' while the HUD is hidden. */
   nameplates(): NameplateFilter;
 }
@@ -380,6 +381,7 @@ export async function sail(
         motion: () => sim.authoritative(),
         onState(state) {
           live = state === 'live';
+          if (!joined) ui.retryingJoin(state === 'reconnecting');
           if (!joined && state === 'signed_out') ui.fail('Sign in to sail the shared Mediterranean.');
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },

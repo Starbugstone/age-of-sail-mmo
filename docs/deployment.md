@@ -39,6 +39,7 @@ The [browser demo on GitHub Pages](gameplay-demo.md) is unaffected: `pages.yml` 
 3. It builds the commit in a private directory:
    - `composer install --no-dev --no-scripts` in `backend/`
    - `npm ci` and `npm run build` in `frontend/`. `npm run build` is the **online** game build (front door, sign-in against this backend); the browser-only demo is `npm run build:demo`, used by GitHub Pages and the CI journeys only. `site-build.php` fails if the release is not the online build.
+   - The online build stages `shared/data` in `backend/var/game-data`, outside the public directory. The controller moves only `backend/` into the release. Symfony uses that release's private data when `public/release.txt` exists. A rollback restores the matching chart, weather definitions and game rules. Development checkouts read `shared/data` directly.
    - it copies `frontend/apps/ocean-lab/dist` into `backend/public/`, so `/` serves the ocean lab and Symfony serves `/api`, `/admin` and the account pages
 4. It links `shared/.env.local` into the release, runs the Doctrine migrations, then clears and warms the production cache.
 5. It switches the `current` symlink to the new release and checks `GET /api/health`. The response must be exactly `{"status":"ok"}` with an `X-Release-Id` header equal to `public/release.txt`. If the check fails, it switches back to the previous release.
@@ -59,7 +60,7 @@ Every job in `ci.yml` gates deployment.
 | `backend` | On PHP 8.3, the host's version: Composer validation, PHP-CS-Fixer, PHPStan level 8, Symfony lints, migrations up, down and up again on MariaDB 10.6, schema validation, PHPUnit |
 | `hosting` | On PHP 8.3: checks the version, runs the controller's own tests, then `tests/o2switch/site-build.php` |
 
-`site-build.php` runs the real controller on the commit with the settings below and a fresh MariaDB database: Composer without dev packages, the frontend build, migrations and the production cache. It then serves the release with PHP's built-in server and checks the health contract, the lab page at `/`, the sign-in page, the redirect from `/admin` to `/login` and a 401 from `/api/v1/me`. It does not test Apache: `public/.htaccess` is only exercised by the local Docker stack.
+`site-build.php` runs the real controller on the commit with the settings below and a fresh MariaDB database: Composer without dev packages, the frontend build, migrations and the production cache. It then serves the release with PHP's built-in server and checks the health contract, the lab page at `/`, the sign-in page, the redirect from `/admin` to `/login` and a 401 from `/api/v1/me`. It creates a guest session, joins the Mediterranean with that cookie and checks for a movement plan. It also checks that removing the private game data makes readiness fail. It does not test Apache: `public/.htaccess` is only exercised by the local Docker stack.
 
 Run the same build locally with `make deploy-test`. It needs Docker and builds the committed `HEAD`, not uncommitted changes.
 
