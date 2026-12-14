@@ -346,7 +346,11 @@ async function nameplateOf(page: Page, name: string): Promise<SeaRemote> {
 }
 
 /** A confirmed, signed-in account in its own browser context, set up through the API. */
-async function signedInCaptain(browser: Browser, tag: string): Promise<{ page: Page; name: string }> {
+async function signedInCaptain(
+  browser: Browser,
+  tag: string,
+  homePort = 'Venice',
+): Promise<{ page: Page; name: string }> {
   const page = await (await browser.newContext()).newPage();
   const email = `gsea-${tag}@example.com`;
   const name = `Captain ${tag}`;
@@ -359,7 +363,7 @@ async function signedInCaptain(browser: Browser, tag: string): Promise<{ page: P
   await expect(page.getByRole('heading', { name: 'Email confirmed' })).toBeVisible();
   expect((await page.request.post('/api/v1/auth/login', { data: { email, password } })).status()).toBe(200);
   await page.goto('/account/captains');
-  await commissionCaptain(page, name, 'Venice');
+  await commissionCaptain(page, name, homePort);
   return { page, name };
 }
 
@@ -373,20 +377,22 @@ async function commissionCaptain(page: Page, name: string, homePort: string): Pr
 
 // One account, two captains, two tabs (docs/captains.md#tabs): each tab opens from its captain's
 // "Sail as" link, names that captain on every movement and market request, and sees the other
-// captain's ship on the shared sea.
+// captain's ship on the shared sea. Both start at Naples, away from the Venice spawn the other
+// journeys share, so their ships never compete for those journeys' nameplates.
 test('one account sails two captains in two tabs at once', async ({ browser }) => {
   test.setTimeout(600_000);
   const tag = Date.now().toString(36).slice(-6);
-  const first = await signedInCaptain(browser, tag);
+  const first = await signedInCaptain(browser, tag, 'Naples');
   const mate = `Mate ${tag}`;
-  await commissionCaptain(first.page, mate, 'Venice');
+  await commissionCaptain(first.page, mate, 'Naples');
   const sailLink = async (name: string) => {
     const href = await first.page.getByRole('link', { name: `Sail as ${name}` }).getAttribute('href');
     expect(href).toMatch(/^\/\?captain=\d+$/);
     return { href: `${href!}&quality=low`, id: href!.replace(/\D+/g, '') };
   };
   const [one, two] = [await sailLink(first.name), await sailLink(mate)];
-  const second = await first.page.context().newPage();
+  const context = first.page.context();
+  const second = await context.newPage();
   const tabs = [
     { page: first.page, captain: one, sees: mate },
     { page: second, captain: two, sees: first.name },
@@ -411,7 +417,7 @@ test('one account sails two captains in two tabs at once', async ({ browser }) =
   }
   for (const { page, captain } of tabs) expect([...sent.get(page)!]).toEqual([captain.id]);
   expect(errors).toEqual([[], []]);
-  await first.page.context().close();
+  await context.close();
 });
 
 async function sharedMerchants(a: Page, b: Page) {
