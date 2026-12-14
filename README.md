@@ -2,7 +2,11 @@
 
 An original browser-based multiplayer maritime trading and exploration game. Think the economic freedom of a space trading simulator translated to the Age of Sail: start with a small ship, discover profitable routes, build a reputation and eventually cross the Atlantic.
 
-**[Play the single-player demo](https://starbugstone.github.io/age-of-sail-mmo/)** in a WebGL 2 browser. Sail the brig, plan routes, trade seven goods between Velastra and Torre Grigia, or fish on two charted grounds. The other ships are NPCs. The local build saves your voyage, catch in progress, purse and fleet in this browser. The hosted build can lag behind this checkout.
+- **[Play Maestrale (production)](https://maestrale.starbugstone.com/)** — live hosted game (`main`)
+- **[Play Maestrale (preprod)](https://preprod.maestrale.starbugstone.com/)** — pre-production build (`develop`)
+- **[Play the single-player demo](https://starbugstone.github.io/age-of-sail-mmo/)** — static WebGL 2 demo on GitHub Pages (`main`)
+
+In the single-player demo, sail the brig, plan routes, trade seven goods between Velastra and Torre Grigia, or fish on two charted grounds. The other ships are NPCs. The local build saves your voyage, catch in progress, purse and fleet in this browser. The hosted build can lag behind this checkout.
 
 Use W, A, S and D or the on-screen helm. Press **M** for the chart and **?** for Help. For a first trade, select Velastra’s anchor symbol, slow below 1 kn and dock. Select **Market** to walk to the stalls and buy olive oil. Choose **Board ship**, mark Torre Grigia and undock. Sell at the market there and visit the **Shipyard** to spend the profit. Choose **Free sail** to skip the guide. Help lets you turn it back on or reset the local save.
 
