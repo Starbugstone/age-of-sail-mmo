@@ -72,13 +72,16 @@ final class AuthController extends AbstractController
 
     /**
      * Starts a guest voyage: a server-generated guest identity kept in this session, with no
-     * account row (docs/movement-sync.md#guests). Rate-limited per IP before anything else. A
-     * session that already holds a guest gets the same one back with 200.
+     * account row (docs/movement-sync.md#guests). A session that already holds a guest gets the
+     * same one back with 200 and spends nothing; every new identity is rate-limited per IP before
+     * anything else, so reloads and players behind one shared address don't use up the budget.
      */
     #[Route('/guest', name: 'api_guest', methods: ['POST'])]
     public function guest(Security $security, Request $request): JsonResponse
     {
-        $this->limits->guestSession($request->getClientIp());
+        if (null === $this->guests->current($request)) {
+            $this->limits->guestSession($request->getClientIp());
+        }
         if (null !== $security->getUser()) {
             return ApiError::response('signed_in', 'You are signed in: sail as your captain.', Response::HTTP_CONFLICT);
         }

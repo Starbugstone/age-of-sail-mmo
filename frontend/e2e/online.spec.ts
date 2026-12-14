@@ -369,7 +369,10 @@ test('a captain and a guest see each other on the shared sea with their nameplat
   // Nobody gets a nameplate over their own ship.
   expect((await remotes(guest)).some((r) => r.actorId === seenByCaptain.actorId)).toBe(false);
 
+  // The choice lives in the instruments' Settings dialog.
+  await sailing(captain.page).getByRole('button', { name: 'Settings' }).click();
   await captain.page.getByLabel('Names over ships').selectOption('captains');
+  await captain.page.getByRole('button', { name: 'Done' }).click();
   await expect(guestPlate).toBeHidden();
   expect(await captain.page.evaluate(() => localStorage.getItem('aos.nameplates'))).toBe('captains');
 

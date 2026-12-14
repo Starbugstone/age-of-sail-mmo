@@ -275,7 +275,8 @@ const status = ref('');
 watch(
   point,
   (pos, _, clean) => {
-    if (!props.online) return;
+    // The MODE test lets the demo build drop this API call (pages.yml checks the bundle).
+    if (import.meta.env.MODE === 'demo' || !props.online) return;
     report.value = undefined;
     status.value = 'Reading local weather…';
     const controller = new AbortController();

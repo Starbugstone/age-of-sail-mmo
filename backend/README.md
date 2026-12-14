@@ -199,7 +199,7 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 ## Migrations and rollback
 
-`src/Migrations/Version20261213091402.php` creates the account, audit, presence and session tables; `Version20261213120404.php` adds the six captain tables (its `down()` drops only those). `Version20261213190000.php` adds `game_setting`; its `down()` drops the table, and guest play then reads as on again. The first migration's `down()` drops everything, including accounts and logs, so treat it as a development tool. On the host, a code rollback does not run `down()`: the previous release runs against the newer schema. Back up the database before a deployment that adds a migration, and keep new migrations additive (new tables or nullable columns) so the previous release still works. CI applies, rolls back and re-applies the migrations on MariaDB 10.6.
+`src/Migrations/Version20261213091402.php` creates the account, audit, presence and session tables; `Version20261213120404.php` adds the six captain tables (its `down()` drops only those). `Version20261213195000.php` adds `game_setting`; its `down()` drops the table, and guest play then reads as on again. The first migration's `down()` drops everything, including accounts and logs, so treat it as a development tool. On the host, a code rollback does not run `down()`: the previous release runs against the newer schema. Back up the database before a deployment that adds a migration, and keep new migrations additive (new tables or nullable columns) so the previous release still works. CI applies, rolls back and re-applies the migrations on MariaDB 10.6.
 
 ## Failure and reconnect cases
 

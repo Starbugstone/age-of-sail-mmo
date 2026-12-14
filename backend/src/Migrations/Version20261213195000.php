@@ -14,7 +14,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Rollback: down() drops the table. A missing row reads as the default, so after a rollback
  * and a new up() guest play is on again until an administrator turns it off.
  */
-final class Version20261213190000 extends AbstractMigration
+final class Version20261213195000 extends AbstractMigration
 {
     public function getDescription(): string
     {

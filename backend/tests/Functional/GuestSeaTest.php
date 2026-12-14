@@ -8,6 +8,9 @@ use App\Audit\AuditType;
 use App\Controller\Admin\WorldController;
 use App\Entity\User;
 use App\Http\RateLimits;
+use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
+use App\Guest\GuestSession;
+use App\Guest\GuestIdentity;
 use App\Movement\Actor;
 use App\Movement\MovementData;
 use App\Settings\GameSettings;
@@ -100,6 +103,27 @@ final class GuestSeaTest extends WebCase
         $this->postJson('/api/v1/auth/guest', [], ['REMOTE_ADDR' => '203.0.113.9']);
         self::assertResponseStatusCodeSame(429, 'The limit is checked before the switch.');
         self::assertTrue($this->client->getResponse()->headers->has('Retry-After'));
+    }
+
+    public function testAReturningGuestSessionSpendsNoGuestBudget(): void
+    {
+        // A session that already holds a guest, written the way loginUser() writes one: no request
+        // yet, so the limiter's array cache still holds what this test spends below.
+        $guest = GuestIdentity::create(self::T0);
+        /** @var SessionFactoryInterface $sessions */
+        $sessions = static::getContainer()->get('session.factory');
+        $session = $sessions->createSession();
+        $session->set(GuestSession::ATTRIBUTE, $guest->toSession());
+        $session->save();
+        $this->client->getCookieJar()->set(new Cookie($session->getName(), $session->getId()));
+        /** @var RateLimits $limits */
+        $limits = static::getContainer()->get(RateLimits::class);
+        for ($i = 0; $i < 10; ++$i) {
+            $limits->guestSession('203.0.113.7');
+        }
+        $this->postJson('/api/v1/auth/guest', [], ['REMOTE_ADDR' => '203.0.113.7']);
+        self::assertResponseStatusCodeSame(200, 'A reload gets its guest back without spending the per-address budget.');
+        self::assertSame($guest->label, $this->label());
     }
 
     public function testTheGuestCapRefusesNewGuestsWithRetryAfter(): void

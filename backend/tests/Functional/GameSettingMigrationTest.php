@@ -14,7 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 final class GameSettingMigrationTest extends KernelTestCase
 {
-    private const VERSION = 'App\\Migrations\\Version20261213190000';
+    private const VERSION = 'App\\Migrations\\Version20261213195000';
 
     public function testMigrationGoesDownAndUpAgain(): void
     {
