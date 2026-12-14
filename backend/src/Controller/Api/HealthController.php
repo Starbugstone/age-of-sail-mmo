@@ -24,6 +24,7 @@ final class HealthController
     public function __invoke(
         Connection $db,
         LoggerInterface $logger,
+        string $sharedDataDir,
         #[Autowire('%kernel.project_dir%/public/release.txt')] string $releaseFile,
     ): JsonResponse {
         $headers = ['Cache-Control' => 'no-store'];
@@ -33,6 +34,11 @@ final class HealthController
         }
         try {
             $db->fetchOne('SELECT 1 FROM user_account LIMIT 1');
+            foreach (['economy/coastal-markets.json', 'world/mediterranean/manifest.json', 'world/mediterranean/bands.bin'] as $file) {
+                if (!is_readable($sharedDataDir.'/'.$file)) {
+                    throw new \RuntimeException('Missing game data: '.$file);
+                }
+            }
 
             return new JsonResponse(['status' => 'ok'], 200, $headers);
         } catch (\Throwable $e) {

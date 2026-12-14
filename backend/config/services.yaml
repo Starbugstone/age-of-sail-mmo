@@ -1,7 +1,5 @@
 # yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
 parameters:
-    # Shared data definitions (world chart, settlements) read by the admin world view.
-    app.shared_data_dir: '%kernel.project_dir%/../shared/data'
     # Presence tuning defaults (docs/presence.md): lease TTL and the minimum gap between stored reports.
     app.presence.lease_ms: 35000
     app.presence.min_write_interval_ms: 3000

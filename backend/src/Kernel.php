@@ -36,6 +36,11 @@ class Kernel extends BaseKernel
             throw new \InvalidArgumentException(\sprintf('The environment "%s" is not allowed: use %s.', $this->environment, implode(', ', self::ALLOWED_ENVS)));
         }
 
-        return $this->microKernelParameters();
+        // The controller writes the release marker before warming the container.
+        // Local builds keep reading the sources, even after an online build.
+        $root = $this->getProjectDir();
+        $data = is_file($root.'/public/release.txt') ? '/var/game-data' : '/../shared/data';
+
+        return $this->microKernelParameters() + ['app.shared_data_dir' => $root.$data];
     }
 }
