@@ -82,3 +82,29 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await settings.click();
   await expect(page.getByText('Hagia Sophia')).toBeVisible();
 });
+
+test('fishing zones stay visible across zoom levels and plot the marked water', async ({ page }) => {
+  await page.goto('/?quality=low');
+  await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 60000 });
+  await page.keyboard.press('m');
+  const chart = page.getByRole('region', { name: 'Mediterranean atlas' });
+  const layer = chart.getByRole('button', { name: 'Fishing zones' });
+  const ground = chart.getByRole('button', { name: /Plot fishing ground near Venice/ });
+  await expect(ground).toBeVisible({ timeout: 30000 });
+  await page.screenshot({ path: 'lab-captures/atlas/fishing-local.png' });
+  await chart.getByRole('button', { name: 'Fit' }).click();
+  const group = chart.getByRole('button', { name: /Zoom to \d+ fishing grounds/ }).first();
+  await expect(group).toBeVisible();
+  await page.screenshot({ path: 'lab-captures/atlas/fishing-overview.png' });
+  await group.click();
+  await expect(chart.getByTestId('active-eta')).toHaveCount(0);
+  await layer.click();
+  await expect(chart.locator('.fish-mark')).toHaveCount(0);
+  await chart.getByRole('button', { name: 'Find nearest fishing ground' }).click();
+  await expect(layer).toHaveAttribute('aria-pressed', 'true');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(ground).toBeVisible();
+  await page.screenshot({ path: 'lab-captures/atlas/fishing-phone.png' });
+  await ground.click();
+  await expect(chart.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
+});

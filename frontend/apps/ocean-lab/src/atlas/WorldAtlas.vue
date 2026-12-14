@@ -26,7 +26,7 @@ import {
   type Town,
   type Site,
 } from './chart';
-import { fishingGrounds } from './fishing';
+import type { FishingMark } from './fishingChart';
 import { chartMarker } from './chartMarker';
 import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
@@ -115,6 +115,29 @@ const point = computed(() => town.value?.pos ?? selected.value?.landing ?? view.
 const legEstimate = (p: Vec2) => (props.passage ? duration(arrivalTimes(props.passage, [p])[0]!) : undefined);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
 const geo = computed(() => coordinates(point.value));
+const showFishing = ref(true);
+const grounds = shallowRef<FishingMark[]>([]);
+function setGrounds(marks: FishingMark[]) {
+  grounds.value = marks;
+}
+const portNames = new Map(towns.map((t) => [t.id, t.name]));
+function fishingTitle(mark: FishingMark) {
+  return mark.count > 1
+    ? 'Zoom to ' + mark.count + ' fishing grounds'
+    : 'Plot fishing ground near ' + portNames.get(mark.bank.port) + ' · Anchor within 100 m';
+}
+function chooseGround(mark: FishingMark, shift: boolean) {
+  const { x, z } = mark.bank;
+  if (mark.count > 1) {
+    selected.value = undefined;
+    move({ x, z }, Math.max(12000, view.value.spanM / 4));
+  } else emit('plot', { x, z }, append.value || shift);
+}
+function findFishing() {
+  if (!props.ship?.bank) return;
+  showFishing.value = true;
+  focusStop(props.ship.bank);
+}
 const observer = new ResizeObserver(() => {
   if (full) fit();
   else paint();
@@ -129,6 +152,7 @@ function paint() {
   if (frame || visiting.value || marketOpen.value) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
+    if (!showFishing.value) grounds.value = [];
     if (canvas.value)
       hits = draw(
         canvas.value,
@@ -139,6 +163,7 @@ function paint() {
         false,
         villages.value,
         !!zoomEnd,
+        showFishing.value ? setGrounds : undefined,
       );
   });
 }
@@ -250,14 +275,10 @@ function release(e: PointerEvent) {
     if (Math.hypot(mark.x - e.offsetX, mark.y - e.offsetY) <= 7) return focusStop(original);
   }
   if (kind !== 'tap') return;
-  if (props.ship?.utcMs && view.value.spanM <= 50000) {
-    const el = canvas.value!;
-    const bank = fishingGrounds(props.ship.utcMs).find((p) => {
-      const mark = worldToCanvas(p, view.value, el.clientWidth, el.clientHeight);
-      return Math.hypot(e.offsetX - mark.x, e.offsetY - mark.y) <= 8;
-    });
-    if (bank) return emit('plot', { x: bank.x, z: bank.z }, append.value || e.shiftKey);
-  }
+  const bank = grounds.value.find(
+    (m) => m.count === 1 && Math.hypot(e.offsetX - m.x, e.offsetY - m.y) <= Math.max(5, m.radius),
+  );
+  if (bank && view.value.spanM <= 50000) return chooseGround(bank, e.shiftKey);
   const marker = chartMarker(hits, e.offsetX, e.offsetY);
   if (marker) return select(marker);
   selected.value = undefined;
@@ -328,7 +349,7 @@ watch(
   },
   { immediate: true },
 );
-watch([view, selected, showSites, villages, visiting, marketOpen, () => props.ship], paint);
+watch([view, selected, showSites, showFishing, villages, visiting, marketOpen, () => props.ship], paint);
 onMounted(() => {
   void prepareChart()
     .then(paint)
@@ -366,11 +387,43 @@ onBeforeUnmount(() => {
         @pointercancel="release"
         @lostpointercapture="release"
       ></canvas>
+      <svg v-if="grounds.length" class="grounds" aria-hidden="true">
+        <g v-for="mark in grounds" :key="mark.bank.port">
+          <line :x1="mark.x" :y1="mark.y" :x2="mark.left" :y2="mark.top" stroke="#075858" stroke-width="1.5" />
+          <circle
+            v-if="mark.count === 1"
+            :cx="mark.x"
+            :cy="mark.y"
+            :r="mark.radius"
+            fill="#16cdc566"
+            stroke="#065252"
+            stroke-width="2"
+          />
+          <circle :cx="mark.x" :cy="mark.y" r="3" fill="#075858" stroke="#fff4ce" stroke-width="1.5" />
+        </g>
+      </svg>
+      <button
+        v-for="mark in grounds"
+        :key="mark.bank.port"
+        class="fish-mark"
+        :style="{ left: mark.left + 'px', top: mark.top + 'px' }"
+        :title="fishingTitle(mark)"
+        :aria-label="fishingTitle(mark)"
+        @click="chooseGround(mark, $event.shiftKey)"
+      >
+        <svg width="20" height="14" viewBox="0 0 24 16" aria-hidden="true">
+          <path fill="currentColor" d="M1 2 7 6Q16 -3 24 8Q16 19 7 10L1 14 2 8Z" />
+          <circle cx="18" cy="7" r="1.4" fill="#075858" />
+        </svg>
+        <span v-if="mark.count > 1">{{ mark.count }}</span>
+        <span v-else-if="view.spanM <= 50000">Fishing</span>
+      </button>
       <span v-if="moving" class="drag-mark" :style="{ left: moving.x + 'px', top: moving.y + 'px' }">{{
         moving.index + 1
       }}</span>
       <span v-if="ship?.message" class="notice" role="status">{{ ship.message }}</span>
       <aside>
+        <button v-if="ship?.bank" :aria-pressed="showFishing" @click="showFishing = !showFishing">Fishing zones</button>
         <button v-if="ship" @click="findShip">Find ship</button>
         <button aria-label="Zoom world in" @click="zoom(0.5)">+</button
         ><button aria-label="Zoom world out" @click="zoom(2)">−</button><button @click="fit">Fit</button>
@@ -435,7 +488,7 @@ onBeforeUnmount(() => {
             report.attribution.licence
           }}</a></small
         >
-        <button v-if="ship?.bank" @click="focusStop(ship.bank)">Find nearest fishing ground</button>
+        <button v-if="ship?.bank" @click="findFishing">Find nearest fishing ground</button>
         <button v-if="ship && legs.length" :aria-pressed="append" @click="append = !append">
           Add stop {{ append ? '✓' : '· Shift-click' }}
         </button>
@@ -608,6 +661,35 @@ canvas:focus-visible {
   outline: 3px solid #f4c783;
   outline-offset: -4px;
 }
+.grounds {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+button.fish-mark {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-height: 28px;
+  padding: 3px 7px;
+  font:
+    bold 13px Georgia,
+    serif;
+  background: #075858;
+  border: 1.5px solid #fff4ce;
+  color: #fff4ce;
+  border-radius: 16px;
+  box-shadow: 0 1px 3px #10212b88;
+}
+button.fish-mark:hover,
+button.fish-mark:focus-visible {
+  background: #133646;
+  color: white;
+}
 aside,
 .scale {
   position: absolute;
@@ -615,6 +697,8 @@ aside,
 }
 aside {
   right: 0.6em;
+  max-width: calc(100% - 1.2em);
+  font-size: clamp(11px, 2.8vw, 1em);
 }
 .scale {
   left: 0.65em;
