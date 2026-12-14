@@ -7,7 +7,7 @@ namespace App\Movement;
 use Doctrine\DBAL\Connection;
 
 /**
- * DBAL access to movement_voyage, one row per registered captain
+ * DBAL access to movement_voyage, one row per captain's ship
  * (docs/movement-sync.md#offline-voyages). Only the owner's own requests lock a row, always
  * after the captain's movement_actor row. Observers read without locks.
  *
@@ -37,6 +37,18 @@ final class VoyageStore
     public function lock(int $actorId): ?array
     {
         $row = $this->db->fetchAssociative('SELECT * FROM movement_voyage WHERE actor_id = ? FOR UPDATE', [$actorId]);
+
+        return false === $row ? null : self::row($row);
+    }
+
+    /**
+     * Plain read without locks, for the owner's captains page.
+     *
+     * @return VoyageRow|null
+     */
+    public function find(int $actorId): ?array
+    {
+        $row = $this->db->fetchAssociative('SELECT * FROM movement_voyage WHERE actor_id = ?', [$actorId]);
 
         return false === $row ? null : self::row($row);
     }
@@ -82,10 +94,11 @@ final class VoyageStore
             return [];
         }
         $rows = $this->db->fetchAllAssociative(
-            'SELECT v.*, a.hull_id AS actor_hull_id, a.epoch AS actor_epoch, a.revision AS actor_revision, a.plan AS actor_plan, a.lease_until_ms AS actor_lease_until_ms, u.display_name
+            'SELECT v.*, a.hull_id AS actor_hull_id, a.epoch AS actor_epoch, a.revision AS actor_revision, a.plan AS actor_plan, a.lease_until_ms AS actor_lease_until_ms, COALESCE(c.name, u.display_name) AS display_name
              FROM movement_voyage v
              JOIN movement_actor a ON a.id = v.actor_id
              JOIN user_account u ON u.id = a.user_id
+             LEFT JOIN captain c ON c.id = a.captain_id
              WHERE v.scene_id = ? AND v.visible_until_ms > ? AND v.min_x <= ? AND v.max_x >= ? AND v.min_z <= ? AND v.max_z >= ?
                AND a.scene_id = v.scene_id AND a.lease_until_ms <= ? AND a.guest_key IS NULL AND v.actor_id <> ?
              ORDER BY v.visible_until_ms DESC LIMIT '.$limit,

@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http;
+
+use App\Captain\CaptainRefusal;
+use App\Captain\CaptainStore;
+use Symfony\Component\HttpFoundation\Request;
+
+/**
+ * The captain a game tab sails (docs/captains.md#tabs). One account may sail several captains at
+ * once, one per tab: each tab names its captain in the X-Maestrale-Captain header of its movement
+ * and market requests. The header only selects among the signed-in account's own captains; the
+ * account still comes from the session. Without the header a request acts on the default captain.
+ */
+final class CaptainPin
+{
+    public const HEADER = 'X-Maestrale-Captain';
+
+    public function __construct(private readonly CaptainStore $store)
+    {
+    }
+
+    /**
+     * The pinned captain's id, or null when the request names none.
+     *
+     * @throws CaptainRefusal captain_unknown when the header names no captain of this account
+     */
+    public function fromRequest(Request $request, int $userId): ?int
+    {
+        $value = $request->headers->get(self::HEADER);
+        if (null === $value || '' === $value) {
+            return null;
+        }
+        if (1 !== preg_match('/^[1-9][0-9]{0,9}$/D', $value) || !$this->store->owns((int) $value, $userId)) {
+            throw new CaptainRefusal('captain_unknown', 'This tab sails a captain the account does not have. Reload the game.');
+        }
+
+        return (int) $value;
+    }
+}

@@ -14,7 +14,11 @@ const userUrl = (id) => root.dataset.userUrl.replace(/0$/, String(id));
 const removeUrl = (actorId) => root.dataset.removeUrl.replace(/0\/remove$/, `${actorId}/remove`);
 // Ships are keyed like player markers: a captain by account id, a guest by its negated actor id
 // (guests have no account, and the two ranges never meet).
-const shipKey = (entry) => (entry.kind === 'guest' ? -entry.actorId : entry.userId);
+// Ships are keyed by movement row; selection is by account (a guest by its negative actor id), so
+// selecting a player highlights every captain the account is sailing (docs/captains.md#tabs).
+const shipKey = (entry) => entry.actorId;
+const selectKey = (entry) => (entry.kind === 'guest' ? -entry.actorId : entry.userId);
+const shipFor = (key) => [...ships.values()].find((s) => selectKey(s.entry) === key);
 const shipName = (entry) => (entry.kind === 'guest' ? `${entry.name} (guest)` : entry.name);
 
 let region = null;
@@ -253,11 +257,11 @@ function upsertMarker(p, pos) {
 function select(userId, center) {
   selected = userId;
   for (const [id, m] of markers) m.g.classList.toggle('selected', id === userId);
-  for (const [id, s] of ships) s.g.classList.toggle('selected', id === userId);
+  for (const s of ships.values()) s.g.classList.toggle('selected', selectKey(s.entry) === userId);
   for (const row of document.querySelectorAll('.roster tr[data-user]')) {
     row.setAttribute('aria-selected', String(Number(row.dataset.user) === userId));
   }
-  const m = ships.get(userId) ?? markers.get(userId);
+  const m = shipFor(userId) ?? markers.get(userId);
   if (center && m) { followingNpc = false; centerOn(m.x, m.y); }
 }
 
@@ -346,7 +350,7 @@ function upsertShip(entry) {
     el('path', { d: 'M0,-12 L5,-4 L5,9 L-5,9 L-5,-4 Z', class: 'hull' }, hull);
     const text = el('text', { x: 14, y: 4, class: 'map-label', 'font-size': 12 }, inner);
     const title = el('title', {}, g);
-    g.addEventListener('click', () => select(key, false));
+    g.addEventListener('click', () => select(selectKey(s.entry), false));
     s = { g, inner, hull, text, title, trail, course, track: [], key: null, x: 0, y: 0, heading: 0, pose: null, row: null, label: null };
     ships.set(key, s);
   }
@@ -359,7 +363,7 @@ function upsertShip(entry) {
     s.course.setAttribute('points', coursePoints(entry.plan));
   }
   s.title.textContent = `${shipName(entry)}: ${entry.hullId}, plan ${entry.plan.epoch}.${entry.plan.rev}, ends at ${endReason(entry.plan)}`;
-  s.g.classList.toggle('selected', key === selected);
+  s.g.classList.toggle('selected', selectKey(entry) === selected);
 }
 
 function removeShip(id, s) {
@@ -423,7 +427,8 @@ function renderShipRoster(now) {
     cell.textContent = 'No player ships at sea.';
     return;
   }
-  for (const [key, s] of ships) {
+  for (const s of ships.values()) {
+    const key = selectKey(s.entry);
     const row = shipRoster.insertRow();
     row.dataset.user = String(key);
     row.setAttribute('aria-selected', String(key === selected));
@@ -690,7 +695,7 @@ async function poll() {
     if (shipList.value.truncated) truncated.push(`the first ${shipList.value.ships.length} ships`);
     if (truncated.length > 0) setState('stale', `Showing ${truncated.join(' and ')} only.`);
     else setState('live', `Live · updated ${new Date(players.value.serverTimeMs).toISOString().slice(11, 19)} UTC`);
-    if (selected && (markers.has(selected) || ships.has(selected)) && root.dataset.focus) {
+    if (selected && (markers.has(selected) || shipFor(selected)) && root.dataset.focus) {
       select(selected, true);
       delete root.dataset.focus;
     }

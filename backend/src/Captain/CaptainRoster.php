@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Captain;
+
+use App\Audit\AuditLog;
+use App\Audit\AuditType;
+use App\Entity\User;
+use App\Market\MarketRules;
+use App\Market\MarketService;
+use App\Movement\MovementService;
+use App\Settings\GameSettings;
+use App\World\WorldMap;
+use Psr\Clock\ClockInterface;
+
+/**
+ * An account's captains (docs/captains.md): how many it may have, commissioning another from a
+ * home port, switching the one it plays, and where each one's ship is. The account plays its
+ * active captain; every captain-scoped request resolves it from the account, never from input.
+ */
+final class CaptainRoster
+{
+    /** Settlement rank of the ports a new captain may start from (the region's major ports). */
+    public const HOME_PORT_RANK = 1;
+
+    public function __construct(
+        private readonly CaptainStore $store,
+        private readonly GameSettings $settings,
+        private readonly WorldMap $world,
+        private readonly CaptainCatalog $catalog,
+        private readonly MarketRules $rules,
+        private readonly MovementService $movement,
+        private readonly AuditLog $audit,
+        private readonly ClockInterface $clock,
+    ) {
+    }
+
+    /** The account's own limit, else the global setting. */
+    public function limitFor(User $user): int
+    {
+        return $user->getCaptainLimit() ?? $this->settings->captainLimit();
+    }
+
+    /** The active captain's id, plain read; null before the first captain. */
+    public function active(int $userId): ?int
+    {
+        return $this->store->activeId($userId);
+    }
+
+    /**
+     * The active captain's id, commissioning a first one at the chart spawn when the account has
+     * none (a player who reached the sea without choosing a home port). One short transaction.
+     */
+    public function ensureActive(int $userId): int
+    {
+        return $this->store->connection()->transactional(function () use ($userId): int {
+            $this->store->seed($userId, MarketService::LOOK, MarketService::HULL, $this->clock->now()->setTimezone(new \DateTimeZone('UTC')));
+
+            return $this->store->activeId($userId) ?? throw new \LogicException('The account has no captain after seeding one.');
+        });
+    }
+
+    /**
+     * Ports a new captain may start from, by name.
+     *
+     * @return list<array{id: string, name: string}>
+     */
+    public function homePorts(): array
+    {
+        $ports = [];
+        foreach ($this->world->region()['settlements'] as $s) {
+            if (self::HOME_PORT_RANK === $s['rank']) {
+                $ports[] = ['id' => $s['id'], 'name' => $s['name']];
+            }
+        }
+        usort($ports, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']));
+
+        return $ports;
+    }
+
+    /**
+     * Commissions another captain and makes it the active one. The name is trimmed and checked
+     * like a display name; the home port must be one of homePorts().
+     *
+     * @throws CaptainRefusal
+     */
+    public function commission(User $user, string $name, string $homePort): int
+    {
+        $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
+        $name = trim((string) preg_replace('/\s+/u', ' ', $name));
+        if (mb_strlen($name) < 3 || mb_strlen($name) > 24 || 1 !== preg_match("/^[\\p{L}\\p{N}][\\p{L}\\p{N} '\\-]*[\\p{L}\\p{N}]$/u", $name)) {
+            throw new CaptainRefusal('invalid_name', 'Use 3 to 24 letters, numbers, spaces, apostrophes and hyphens. Start and end with a letter or number.');
+        }
+        if (!\in_array($homePort, array_column($this->homePorts(), 'id'), true)) {
+            throw new CaptainRefusal('invalid_home_port', 'Choose one of the listed home ports.');
+        }
+        $id = $this->store->commission($userId, $name, $homePort, $this->limitFor($user), MarketService::LOOK, MarketService::HULL, $this->clock->now()->setTimezone(new \DateTimeZone('UTC')));
+        $this->audit->recordNow(AuditType::CAPTAIN_COMMISSIONED, $user, $user, ['captain' => $name, 'homePort' => $homePort]);
+
+        return $id;
+    }
+
+    /** Switches the captain the account plays. False for a captain the account does not own. */
+    public function activate(User $user, int $captainId): bool
+    {
+        $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
+        if ($this->store->activeId($userId) === $captainId) {
+            return true;
+        }
+        if (!$this->store->activate($userId, $captainId)) {
+            return false;
+        }
+        $name = null;
+        foreach ($this->store->listForUser($userId) as $c) {
+            if ($c['id'] === $captainId) {
+                $name = $c['name'];
+            }
+        }
+        $this->audit->recordNow(AuditType::CAPTAIN_SWITCHED, $user, $user, ['captain' => (string) $name]);
+
+        return true;
+    }
+
+    /**
+     * The captains page: each captain with its ship's position and nearest port, the active one,
+     * the limit and whether another may be commissioned. Read-only.
+     *
+     * @return array{active: int|null, limit: int, count: int, canCommission: bool, captains: list<array<string, mixed>>}
+     */
+    public function overview(User $user): array
+    {
+        $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
+        $captains = $this->store->listForUser($userId);
+        $positions = $this->movement->fleet(array_column($captains, 'id'));
+        $money = $this->catalog->economy()->currency->format(...);
+        $ports = $this->world->region()['settlements'];
+        $active = $this->store->activeId($userId);
+        $limit = $this->limitFor($user);
+
+        $out = [];
+        foreach ($captains as $c) {
+            $pos = $positions[$c['id']] ?? null;
+            $home = null === $c['homePort'] ? null : $this->world->settlement($c['homePort']);
+            $near = null === $pos ? null : self::nearest($ports, $pos['x'], $pos['z']);
+            $out[] = [
+                'id' => $c['id'],
+                'name' => $c['name'],
+                'active' => $c['id'] === $active,
+                'homePort' => $home['name'] ?? null,
+                'hull' => $this->catalog->hull($c['activeHull'])['name'] ?? ucfirst(str_replace('-', ' ', $c['activeHull'])),
+                'purse' => $money(0 === $c['revision'] ? $this->rules->grant() : $c['purseMinor']),
+                'commissioned' => $c['revision'] > 0,
+                'createdAt' => $c['createdAt'],
+                'position' => $pos,
+                'where' => self::where($pos, $near, $home),
+            ];
+        }
+
+        return ['active' => $active, 'limit' => $limit, 'count' => \count($captains), 'canCommission' => \count($captains) < $limit, 'captains' => $out];
+    }
+
+    /**
+     * @param list<array{id: string, name: string, rank: int, pos: array{x: float, z: float}, harbour: array{x: float, z: float}, quay: array{x: float, z: float}}> $ports
+     *
+     * @return array{name: string, distanceM: float}|null
+     */
+    private static function nearest(array $ports, float $x, float $z): ?array
+    {
+        $best = null;
+        foreach ($ports as $p) {
+            $d = hypot($p['harbour']['x'] - $x, $p['harbour']['z'] - $z);
+            if (null === $best || $d < $best['distanceM']) {
+                $best = ['name' => $p['name'], 'distanceM' => $d];
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * A short human description of where the ship is.
+     *
+     * @param array{x: float, z: float, h: float, moving: bool, live: bool, voyage: string|null}|null $pos
+     * @param array{name: string, distanceM: float}|null                                              $near
+     * @param array<string, mixed>|null                                                               $home
+     */
+    private static function where(?array $pos, ?array $near, ?array $home): string
+    {
+        if (null === $pos || null === $near) {
+            return null === $home ? 'Not yet at sea' : \sprintf('Waiting at %s', (string) $home['name']);
+        }
+        $place = $near['distanceM'] < 1500 ? 'at '.$near['name'] : \sprintf('%s nmi from %s', number_format($near['distanceM'] / 1852, $near['distanceM'] < 18520 ? 1 : 0), $near['name']);
+
+        return match (true) {
+            'sailing' === $pos['voyage'] => 'On a voyage, '.$place,
+            $pos['moving'] => 'Under way, '.$place,
+            default => ucfirst($place),
+        };
+    }
+}

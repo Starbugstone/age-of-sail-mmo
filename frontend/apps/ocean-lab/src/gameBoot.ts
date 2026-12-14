@@ -8,7 +8,13 @@ import type { Session } from './account/session';
  * start one (guest play just closed, the guest cap, no answer) and the guest sails solo.
  */
 export type PlayerIdentity =
-  | { readonly kind: 'captain'; readonly userId: number; readonly displayName: string }
+  | {
+      readonly kind: 'captain';
+      readonly userId: number;
+      /** The captain this tab sails (docs/captains.md#tabs); null when the list could not be read. */
+      readonly captainId: number | null;
+      readonly displayName: string;
+    }
   | { readonly kind: 'guest'; readonly label: string | null };
 
 /** The online player as the game's HUD shows them (online build only). */

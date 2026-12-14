@@ -63,6 +63,11 @@ final class MovementService
             $loadout = $this->loadoutForJoin($actor, $hullId) ?? throw MovementException::of('hull_unknown');
             if (null !== $row) {
                 self::refuseRemoved($row);
+            } elseif (!$actor->isGuest() && null !== $resumeEpoch) {
+                // An automatic re-join for a captain whose ship this tab never sailed: a tab that
+                // names no captain and whose account changed its default (docs/captains.md#tabs).
+                // Never start it here.
+                throw MovementException::of('superseded');
             } elseif ($actor->isGuest() && $this->store->liveGuestCount($now) >= $this->maxConcurrentGuests) {
                 // A soft cap: two first joins at once may both pass (no global lock).
                 throw MovementException::of('guest_capacity');
@@ -96,7 +101,7 @@ final class MovementService
                 return [$next, $voyage];
             }
             // After a disconnect this is the frozen final pose: plans never run past their end or the lease.
-            $pose = $resume ? $row['plan']->evaluate(min($now, $row['plan_end_ms'], $row['lease_until_ms'])) : $this->data->spawn();
+            $pose = $resume ? $row['plan']->evaluate(min($now, $row['plan_end_ms'], $row['lease_until_ms'])) : $this->spawnFor($actor);
             $intent = $resume && $row['lease_until_ms'] > $now ? $row['intent']->withSeq(0) : Intent::hold($pose->h);
             // A sleeping tab can lose its lease after reaching a local pilot mark.
             // Preserve that arrival across the rejoin, without restarting the last heading.
@@ -110,6 +115,7 @@ final class MovementService
                 'cast_ms' => $resume ? $row['cast_ms'] : null,
                 'fish_ready_ms' => $row['fish_ready_ms'] ?? null,
                 'user_id' => $actor->userId,
+                'captain_id' => $actor->captainId,
                 'guest_key' => $actor->guestKey,
                 'guest_label' => $actor->guestLabel,
                 'removed_at_ms' => null,
@@ -399,10 +405,10 @@ final class MovementService
      */
     public function voyage(Actor $actor, int $epoch, string $commandId, array $waypoints, string $sails): array
     {
-        $userId = self::captainOf($actor);
+        $actor = self::captainOf($actor);
         $route = $this->waypoints($waypoints);
 
-        return $this->command($userId, $epoch, $commandId, ['set', $epoch, $route, $sails], function (array $row, ?array $voyage, int $now) use ($epoch, $route, $sails): array {
+        return $this->command($actor, $epoch, $commandId, ['set', $epoch, $route, $sails], function (array $row, ?array $voyage, int $now) use ($epoch, $route, $sails): array {
             $tuning = $this->data->tuning();
             $loadout = $this->loadoutOf($row);
             [$pose] = $this->currentPose($voyage, $row, $now);
@@ -437,9 +443,9 @@ final class MovementService
      */
     public function cancelVoyage(Actor $actor, int $epoch, string $commandId): array
     {
-        $userId = self::captainOf($actor);
+        $actor = self::captainOf($actor);
 
-        return $this->command($userId, $epoch, $commandId, ['cancel', $epoch], function (array $row, ?array $voyage, int $now) use ($epoch): array {
+        return $this->command($actor, $epoch, $commandId, ['cancel', $epoch], function (array $row, ?array $voyage, int $now) use ($epoch): array {
             [$pose, $voyage] = $this->endVoyage($voyage, $row, $now);
             $voyage ??= $this->keeper->blank($row['id'], $row['scene_id'], $row['hull_id'], $now);
             $lease = $now + $this->data->tuning()->leaseMs;
@@ -459,19 +465,19 @@ final class MovementService
      *
      * @return array{serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>, voyage: VoyageAnswer|array{status: string, rev: int}}
      */
-    private function command(int $userId, int $epoch, string $commandId, array $request, callable $apply): array
+    private function command(Actor $captain, int $epoch, string $commandId, array $request, callable $apply): array
     {
         $now = $this->now();
         $this->keeper->evaluator()->horizon($now);
         $hash = bin2hex(CommandKey::hash('voyage', ['request' => $request]));
 
         /** @var array{serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>, voyage: VoyageAnswer|array{status: string, rev: int}} */
-        return $this->store->transactional(function () use ($userId, $epoch, $commandId, $hash, $apply, $now): array {
-            // Lock root first (backend/README.md#lock-order), by account: the only use of the user
-            // id here. A captain who has never traded has no captain row; the movement row then
-            // serialises the command on its own. The voyage row is keyed on the actor id.
-            $this->captains->lockForUser($userId);
-            $actor = $this->store->lock($userId) ?? throw MovementException::of('not_joined');
+        return $this->store->transactional(function () use ($captain, $epoch, $commandId, $hash, $apply, $now): array {
+            // Lock root first (backend/README.md#lock-order): the captain this tab sails, whichever
+            // captain the account has active now. The voyage row is keyed on the actor id.
+            \assert(null !== $captain->userId && null !== $captain->captainId);
+            $this->captains->lock($captain->captainId, $captain->userId);
+            $actor = $this->store->lock($captain->captainId) ?? throw MovementException::of('not_joined');
             $voyage = $this->voyages->lock($actor['id']);
             if (null !== $voyage && $voyage['command_id'] === $commandId && null !== $voyage['command_answer']) {
                 if (!hash_equals($voyage['command_hash'], $hash)) {
@@ -680,15 +686,79 @@ final class MovementService
     }
 
     /**
-     * The account id of a captain who may order a voyage; guests are refused with registered_only.
+     * A captain who may order a voyage; guests are refused with registered_only.
      */
-    private static function captainOf(Actor $actor): int
+    private static function captainOf(Actor $actor): Actor
     {
-        if ($actor->isGuest() || null === $actor->userId) {
+        if ($actor->isGuest() || null === $actor->userId || null === $actor->captainId) {
             throw MovementException::of('registered_only');
         }
 
-        return $actor->userId;
+        return $actor;
+    }
+
+    /**
+     * Where a new ship first joins: a captain's home port (docs/captains.md#home-ports), else the
+     * chart spawn. Guests always start at the chart spawn.
+     */
+    private function spawnFor(Actor $actor): Pose
+    {
+        $port = null === $actor->captainId ? null : $this->captains->homePort($actor->captainId);
+        $settlement = null === $port ? null : $this->world->settlement($port);
+
+        return null === $settlement ? $this->data->spawn() : self::harbourSpawn($settlement['harbour'], $settlement['quay']);
+    }
+
+    /**
+     * A ship at rest on a port's harbour approach, bow toward the quay: the chart spawn is
+     * Venice's approach facing its quay in the same way. Heading 0 is north (+z), clockwise
+     * positive, as Trajectory::advance moves it.
+     *
+     * @param array{x: float, z: float} $harbour
+     * @param array{x: float, z: float} $quay
+     */
+    public static function harbourSpawn(array $harbour, array $quay): Pose
+    {
+        $h = atan2($quay['x'] - $harbour['x'], $quay['z'] - $harbour['z']);
+
+        return (new Pose($harbour['x'], $harbour['z'], $h, 0.0))->rounded();
+    }
+
+    /**
+     * Where each of an account's ships is now, for the captains page, read without locks. A ship
+     * on an offline voyage is evaluated like an away ship (bounded steps; progress is cached), so
+     * a long voyage may show its last cached step until a later read catches up.
+     *
+     * @param list<int> $captainIds
+     *
+     * @return array<int, array{x: float, z: float, h: float, moving: bool, live: bool, voyage: string|null}> by captain id
+     */
+    public function fleet(array $captainIds): array
+    {
+        $now = $this->now();
+        $this->keeper->evaluator()->horizon($now);
+        $out = [];
+        foreach ($this->store->findCaptains($captainIds) as $captainId => $row) {
+            if ($row['scene_id'] !== $this->data->seaSceneId()) {
+                continue;
+            }
+            $voyage = $this->voyages->find($row['id']);
+            $course = null === $voyage ? null : VoyageStore::course($voyage);
+            $live = $row['lease_until_ms'] > $now;
+            if (null !== $voyage && null !== $course && VoyageStore::SAILING === $voyage['status'] && null !== $voyage['checkpoint']) {
+                $from = $this->keeper->bestCheckpoint($course, $voyage['checkpoint'], $now);
+                $state = $this->keeper->evaluator()->at($course, $from, $now);
+                $this->keeper->remember($course, $state->checkpoint);
+                $pose = $state->pose;
+                $status = $state->sailing() ? VoyageStore::SAILING : $state->status;
+            } else {
+                $pose = $row['plan']->evaluate(min($now, $row['plan_end_ms'], max($row['lease_until_ms'], $row['plan']->t0)));
+                $status = null;
+            }
+            $out[$captainId] = ['x' => $pose->x, 'z' => $pose->z, 'h' => $pose->h, 'moving' => $pose->v > 0.05, 'live' => $live, 'voyage' => $status];
+        }
+
+        return $out;
     }
 
     /**
@@ -727,8 +797,8 @@ final class MovementService
     /** Guests sail any catalogue hull with an empty hold; the server keeps no loadout for them. */
     private function loadoutForJoin(Actor $actor, string $hullId): ?Loadout
     {
-        if (null !== $actor->userId) {
-            return $this->loadout->forJoin($actor->userId, $hullId);
+        if (null !== $actor->captainId) {
+            return $this->loadout->forJoin($actor->captainId, $hullId);
         }
         $hull = $this->data->hull($hullId);
 

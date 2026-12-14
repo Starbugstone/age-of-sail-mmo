@@ -1,0 +1,61 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CAPTAIN_HEADER, captainFetch, tabCaptain } from './captainPin';
+
+describe('tabCaptain', () => {
+  it('prefers the captain the page was opened for', () => {
+    expect(tabCaptain([4, 12, 15], 12, '15', '4')).toBe(15);
+  });
+
+  it('keeps the captain this tab sailed before a reload', () => {
+    expect(tabCaptain([4, 12], 12, null, '4')).toBe(4);
+  });
+
+  it('falls back to the active captain', () => {
+    expect(tabCaptain([4, 12], 12, null, null)).toBe(12);
+  });
+
+  it('ignores ids the account does not own and malformed values', () => {
+    expect(tabCaptain([4, 12], 12, '99', 'abc')).toBe(12);
+    expect(tabCaptain([4, 12], 12, '4.5', '-4')).toBe(12);
+    expect(tabCaptain([4, 12], 12, '04', ' 4')).toBe(12);
+  });
+
+  it('has none for an account without captains', () => {
+    expect(tabCaptain([], null, '4', null)).toBeNull();
+  });
+});
+
+describe('captainFetch', () => {
+  const origin = 'https://maestrale.test';
+  const sent = () => {
+    const inner = vi.fn<typeof fetch>(async () => new Response('{}'));
+    return { inner, fetch: captainFetch(inner, 12, origin) };
+  };
+  const header = (inner: ReturnType<typeof sent>['inner']) =>
+    new Headers(inner.mock.calls[0]?.[1]?.headers).get(CAPTAIN_HEADER);
+
+  it.each(['/api/v1/movement/join', '/api/v1/markets/gn-3164603', `${origin}/api/v1/movement/sync`])(
+    'names the captain on %s',
+    async (path) => {
+      const { inner, fetch } = sent();
+      await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      expect(header(inner)).toBe('12');
+      expect(new Headers(inner.mock.calls[0]?.[1]?.headers).get('Content-Type')).toBe('application/json');
+    },
+  );
+
+  it.each(['/api/v1/captains', '/api/v1/auth/session', 'https://elsewhere.test/api/v1/movement/join', '/assets/x.bin'])(
+    'leaves %s alone',
+    async (path) => {
+      const { inner, fetch } = sent();
+      await fetch(path, { method: 'GET' });
+      expect(header(inner)).toBeNull();
+    },
+  );
+
+  it('keeps a captain the request already names', async () => {
+    const { inner, fetch } = sent();
+    await fetch('/api/v1/movement/join', { headers: { [CAPTAIN_HEADER]: '4' } });
+    expect(header(inner)).toBe('4');
+  });
+});

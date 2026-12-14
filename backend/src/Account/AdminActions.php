@@ -9,6 +9,7 @@ use App\Audit\AuditType;
 use App\Entity\User;
 use App\Presence\PresenceStore;
 use App\Repository\UserRepository;
+use App\Settings\GameSettings;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
@@ -60,6 +61,24 @@ final class AdminActions
         $user->setAdmin($grant);
         $user->endAllSessions();
         $this->audit->record($grant ? AuditType::ADMIN_GRANT : AuditType::ADMIN_REVOKE, $admin, $user);
+        $this->em->flush();
+    }
+
+    /**
+     * Gives the account its own captain limit, or null to follow the global setting
+     * (docs/captains.md#limits). Captains above a lowered limit are kept.
+     */
+    public function setCaptainLimit(User $admin, User $user, ?int $limit): void
+    {
+        if (null !== $limit && ($limit < 1 || $limit > GameSettings::CAPTAIN_LIMIT_MAX)) {
+            throw new AccountException('invalid_captain_limit', \sprintf('The captain limit is between 1 and %d, or empty for the global setting.', GameSettings::CAPTAIN_LIMIT_MAX));
+        }
+        $old = $user->getCaptainLimit();
+        if ($old === $limit) {
+            return;
+        }
+        $user->setCaptainLimit($limit);
+        $this->audit->record(AuditType::ADMIN_CAPTAIN_LIMIT, $admin, $user, ['old' => $old ?? 'default', 'new' => $limit ?? 'default']);
         $this->em->flush();
     }
 

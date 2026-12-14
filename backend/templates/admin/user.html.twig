@@ -34,6 +34,36 @@
             <p><span class="badge warn">Offline</span></p>
         {% endif %}
     </section>
+    <section class="panel" aria-labelledby="captains-h">
+        <h2 id="captains-h">Captains</h2>
+        <p>{{ captains.count }} of {{ captains.limit }} captain{{ captains.limit == 1 ? '' : 's' }}
+            ({% if user.captainLimit is null %}global limit{% else %}own limit; the global limit is {{ global_captain_limit }}{% endif %}).</p>
+        {% if captains.captains is empty %}
+            <p class="muted">No captain yet.</p>
+        {% else %}
+        <div class="table-wrap">
+        <table>
+            <thead><tr><th scope="col">Captain</th><th scope="col">Where</th><th scope="col" class="num">Purse</th></tr></thead>
+            <tbody>
+            {% for c in captains.captains %}
+                <tr>
+                    <td>{{ c.name }}{% if c.active %} <span class="badge good">Default</span>{% endif %}{% if c.homePort %}<br><span class="muted">Home port {{ c.homePort }}</span>{% endif %}</td>
+                    <td>{{ c.where }}</td>
+                    <td class="num">{{ c.purse }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% endif %}
+        <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'captain-limit'}) }}">
+            <label>Captain limit for this player
+                <span class="hint">Leave empty to follow the global limit ({{ global_captain_limit }}). Lowering it keeps existing captains; the player just cannot commission more.</span>
+                <input type="number" name="captain_limit" min="1" max="{{ captain_limit_max }}" value="{{ user.captainLimit }}" inputmode="numeric">
+            </label>
+            <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="secondary">Save captain limit</button>
+        </form>
+    </section>
     <section class="panel actions" aria-labelledby="actions-h">
         <h2 id="actions-h">Actions</h2>
         {% if self %}<p class="muted">You cannot suspend, demote or delete your own account.</p>{% endif %}

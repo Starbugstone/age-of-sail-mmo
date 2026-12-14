@@ -8,14 +8,16 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * The player's captain, one per account. Written and read with DBAL (App\Captain\CaptainStore,
- * App\Economy\CaptainCommandRunner); the entity exists so migrations and schema validation know
- * the table. The row is the lock root of every captain-scoped mutation (backend/README.md#lock-order).
- * The migration adds CHECK constraints that Doctrine does not map.
+ * One of an account's captains (at most the account's captain limit, docs/captains.md). The
+ * account plays its active captain (user_account.active_captain_id). Written and read with DBAL
+ * (App\Captain\CaptainStore, App\Economy\CaptainCommandRunner); the entity exists so migrations and
+ * schema validation know the table. The row is the lock root of every captain-scoped mutation
+ * (backend/README.md#lock-order). The migration adds CHECK constraints that Doctrine does not map.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'captain')]
-#[ORM\UniqueConstraint(name: 'uniq_captain_user', columns: ['user_id'])]
+#[ORM\Index(name: 'idx_captain_user', columns: ['user_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_captain_name', columns: ['name'])]
 class Captain
 {
     #[ORM\Id]
@@ -26,6 +28,14 @@ class Captain
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(name: 'user_id', nullable: false, onDelete: 'CASCADE')]
     private User $user;
+
+    /** The name other players see; null for an account's first captain, which sails under the account's display name. */
+    #[ORM\Column(length: 24, nullable: true)]
+    private ?string $name = null;
+
+    /** Settlement id the captain first joined the sea at; null for the chart spawn. */
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $homePort = null;
 
     /** Integer soldi. Changes only through ledgered commands. */
     #[ORM\Column(type: Types::BIGINT, options: ['unsigned' => true])]
