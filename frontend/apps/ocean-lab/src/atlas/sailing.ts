@@ -32,6 +32,7 @@ import {
   currentDraft,
 } from '@aos/sailing-model';
 import { createBower, createFishingNet, turnHelm, waitForShipDraw } from '@aos/ships';
+import { createGroundFish, type GroundFishState } from '@aos/wildlife-view';
 import { loadLabShip } from '../modelAssets';
 import { CameraRig, cameraFollowsHeading } from '../cameraRig';
 import { adjacentSailPlan, HelmKeyboard } from '../input';
@@ -52,7 +53,7 @@ import { Navigator } from './navigator';
 import { clearance, editCourse } from './navigation';
 import { createCoastline } from './coastline';
 import { fishingOrder, orderAnchor } from './harbour';
-import { nearestBank, netState, catchSize, dryingMs } from './fishing';
+import { nearestBank, nearbyFishGrounds, netState, catchSize, dryingMs } from './fishing';
 import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
 import type { SoloStore } from './soloStore';
 
@@ -130,6 +131,7 @@ export interface SailingInspection {
   merchants: { id: number; x: number; z: number; speed: number; name: string }[];
   utcMs: number;
   arrow: WorldWaypointInfo;
+  groundFish: readonly Readonly<GroundFishState>[];
 }
 const harbours = ports.map((p) => ({ name: p.town.name, pos: p.town.approach }));
 const hull = HULLS[hullId]!;
@@ -246,6 +248,14 @@ export async function sail(
   );
   ocean.setFocusShip(ship.root, environment.key);
   let local = { x: 0, z: 0 };
+  const groundFish = createGroundFish(scene, {
+    sampler: ocean.sampler,
+    world: localWorld,
+    quality,
+    ship: () => ({ pos: local, headingRad: sim.current().headingRad }),
+    environment: () => environment.environment,
+  });
+  let fishDay = -1;
   const wake = {
     get pose() {
       return ship.pose;
@@ -822,7 +832,7 @@ export async function sail(
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio));
     rig.setDeckView(ship.spec, q);
     buoyancy.setQuality?.(q);
-    for (const s of [environment, ocean, ship, session]) s?.setQuality(q);
+    for (const s of [environment, ocean, ship, session, groundFish]) s?.setQuality(q);
   }
   setQuality(quality);
   function save() {
@@ -1018,7 +1028,16 @@ export async function sail(
       const mark = ui.hidden() ? null : target();
       waypoint.update(local, mark && { x: mark.x - origin.x, z: mark.z - origin.z }, timeSec, harbours);
     }
-    if (!ui.covered()) scene.render();
+    const groundMs = cast ?? utc;
+    const today = Math.floor(groundMs / 86400000);
+    if (rebase || today !== fishDay) {
+      fishDay = today;
+      groundFish.setGrounds(nearbyFishGrounds(origin, groundMs));
+    }
+    if (!ui.covered()) {
+      groundFish.update(ctx, (((utc % 86400000) + 86400000) % 86400000) / 1000);
+      scene.render();
+    }
     waypoint.project(!ui.covered() && !ui.hidden());
     if (now - lastSave > 10000) {
       save();
@@ -1117,6 +1136,7 @@ export async function sail(
         .filter((c) => c.kind === 'NPC')
         .map(({ id, x, z, speed, name }) => ({ id, x, z, speed, name })),
       arrow: { ...arrow, ring: shift(arrow.ring) },
+      groundFish: groundFish.inspect(),
     };
   }
   (window as unknown as { __maestrale?: { inspect(): SailingInspection } }).__maestrale = { inspect };
@@ -1206,6 +1226,7 @@ export async function sail(
       merchants.dispose();
       bower.dispose();
       net.dispose();
+      groundFish.dispose();
       audio.dispose();
       ship.dispose();
       ocean.dispose();

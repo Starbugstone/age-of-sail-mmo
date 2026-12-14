@@ -1,8 +1,10 @@
 import type { Vec2 } from '@aos/contracts';
 import type { NetReading } from '@aos/ships';
+import type { FishGround } from '@aos/wildlife-view';
 import banks from '@shared/data/world/mediterranean/banks.json';
 import { fishing } from '@shared/data/economy/lab-trade.json';
 import { distance } from './geography';
+export const FISHING_RADIUS_M = 100;
 export type Bank = Vec2 & { port: string };
 let day = -1,
   grounds: Bank[] = [];
@@ -13,6 +15,21 @@ export function fishingGrounds(ms: number) {
     grounds = Object.entries(banks).map(([port, points]) => ({ ...points[day % points.length]!, port }));
   }
   return grounds;
+}
+export function nearbyFishGrounds(origin: Vec2, ms: number, rangeM = 10000): FishGround[] {
+  const today = Math.floor(ms / 86400000);
+  const local: FishGround[] = [];
+  for (const bank of fishingGrounds(ms)) {
+    if (distance(bank, origin) > rangeM) continue;
+    local.push({
+      id: `${bank.port}:${today}`,
+      speciesId: 'bluefin-tuna',
+      form: 'pelagic',
+      centre: { x: bank.x - origin.x, z: bank.z - origin.z },
+      radiusM: FISHING_RADIUS_M,
+    });
+  }
+  return local;
 }
 export function nearestBank(pos: Vec2, ms: number) {
   const all = fishingGrounds(ms);

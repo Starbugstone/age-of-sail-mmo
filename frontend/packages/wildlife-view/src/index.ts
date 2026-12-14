@@ -28,8 +28,9 @@ export {
   type CompanyGulls,
 } from './pose';
 export { BOIL_SLOTS } from './boil';
-export { GROUND_FISH, GROUND_FISH_RANGE_M, type FishGround, type GroundFishForm } from './groundFish';
+export { GROUND_FISH, GROUND_FISH_RANGE_M, groundPatches, type FishGround, type GroundFishForm } from './groundFish';
 export type { GroundFishState } from './groundFishView';
+export { createGroundFish, type GroundFishOptions, type GroundFishSystem } from './groundFishSystem';
 
 export { createWildlifeMotion } from './motion';
 export type { WildlifeMotion, WildlifeMotionOptions } from './pose';

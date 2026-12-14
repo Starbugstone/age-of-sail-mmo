@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { test, expect } from './support/lab';
 test.use({ viewport: { width: 980, height: 600 } });
 test('visit the visible town, plot an approach and start another solo voyage', async ({ page }) => {
@@ -107,4 +109,59 @@ test('fishing zones stay visible across zoom levels and plot the marked water', 
   await page.screenshot({ path: 'lab-captures/atlas/fishing-phone.png' });
   await ground.click();
   await expect(chart.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
+});
+
+test('fishing spots draw swimming tuna schools in the water', async ({ page }) => {
+  const banks = JSON.parse(
+    readFileSync(path.resolve('../shared/data/world/mediterranean/banks.json'), 'utf8'),
+  ) as Record<string, { x: number; z: number }[]>;
+  const today = Math.floor(Date.now() / 86400000);
+  const points = banks['gn-3164603']!;
+  const bank = points[today % points.length]!;
+  await page.addInitScript((pos) => {
+    window.localStorage.setItem('maestrale.mediterranean.solo.v1', JSON.stringify({ pos, headingRad: 0 }));
+  }, bank);
+  await page.goto('/?quality=medium');
+  await expect(page.getByText('Slow below 1 kn, then anchor to fish.')).toBeVisible({ timeout: 60000 });
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const w = window as unknown as {
+            __maestrale?: {
+              inspect(): {
+                groundFish: {
+                  groundId: string;
+                  speciesId: string;
+                  form: string;
+                  schools: number;
+                  fish: number;
+                  visibility: number;
+                  nearestM: number;
+                }[];
+              };
+            };
+          };
+          return w.__maestrale?.inspect().groundFish ?? [];
+        }),
+      { timeout: 30000 },
+    )
+    .toEqual([
+      expect.objectContaining({
+        groundId: `gn-3164603:${today}`,
+        speciesId: 'bluefin-tuna',
+        form: 'pelagic',
+        schools: 6,
+      }),
+    ]);
+  const drawn = await page.evaluate(() => {
+    const w = window as unknown as {
+      __maestrale?: { inspect(): { groundFish: { fish: number; visibility: number; nearestM: number }[] } };
+    };
+    return w.__maestrale!.inspect().groundFish[0]!;
+  });
+  expect(drawn.fish).toBeGreaterThan(40);
+  expect(drawn.visibility).toBeGreaterThan(0);
+  expect(drawn.nearestM).toBeLessThan(120);
+  await page.screenshot({ path: 'lab-captures/atlas/fishing-tuna.png' });
 });

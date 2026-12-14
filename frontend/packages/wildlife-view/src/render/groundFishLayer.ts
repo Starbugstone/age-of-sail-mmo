@@ -176,7 +176,7 @@ export class GroundFishLayer {
       this.place[k] = x;
       this.place[k + 1] = y;
       this.place[k + 2] = z;
-      this.place[k + 3] = fish.headingRad;
+      this.place[k + 3] = fish.headingRad % (2 * Math.PI);
       this.form[k] = fish.lengthM;
       this.form[k + 1] = fish.depthM / 3.5;
       this.form[k + 2] = fish.flash;

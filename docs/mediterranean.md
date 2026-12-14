@@ -16,7 +16,7 @@ When stopped against the coast, weigh anchor if needed and choose **Row clear of
 
 ## Fishing from the brig
 
-Choose **Find nearest fishing ground** on the chart to see the closest bank. To sail there directly, open **Menu** and choose **Plot fishing ground** on desktop or **Fishing ground** on a phone. The fish symbol shows on the inset and on charts spanning up to 50 km. Tap the symbol to plot the centre. Grounds rotate at UTC midnight. Slow below 1 kn and press **X** or **Anchor** in water at most 40 m deep at the bow. Anchoring pauses the route. **Cast nets** becomes available within 100 m. After 60 seconds you can haul two units, after 90 seconds three, and after 120 seconds four. Hauling starts five minutes of drying time. Weighing anchor with the nets out abandons the catch. Weigh anchor to resume a course, dock or trade. **Fresh fish** sells at quay markets.
+Choose **Find nearest fishing ground** on the chart to see the closest bank. To sail there directly, open **Menu** and choose **Plot fishing ground** on desktop or **Fishing ground** on a phone. The fish symbol shows on the inset and on charts spanning up to 50 km. Tap the symbol to plot the centre. Grounds rotate at UTC midnight, and schools of tuna swim through the water inside each 100 m circle. Slow below 1 kn and press **X** or **Anchor** in water at most 40 m deep at the bow. Anchoring pauses the route. **Cast nets** becomes available within 100 m. After 60 seconds you can haul two units, after 90 seconds three, and after 120 seconds four. Hauling starts five minutes of drying time. Weighing anchor with the nets out abandons the catch. Weigh anchor to resume a course, dock or trade. **Fresh fish** sells at quay markets.
 
 ## Regression checklist
 
