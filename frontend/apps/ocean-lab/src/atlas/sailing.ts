@@ -1014,6 +1014,7 @@ export async function sail(
       reducedMotion,
       apparentWindRelRad: apparent.relRad,
       apparentWindSpeedMs: apparent.speedMs,
+      flagWind: apparentWind(wind, m.headingRad, m.speedMs),
       sails: m.sails,
       sailFill: m.sailFill,
       speedMs: m.speedMs,

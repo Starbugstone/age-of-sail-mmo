@@ -244,8 +244,9 @@ test('approach land: an opening full-sail passage reaches Cala Velastra in 60–
   expect(result.fromBerth).toBeLessThan(30);
   expect(result.elapsed).toBeGreaterThanOrEqual(60);
   expect(result.elapsed).toBeLessThanOrEqual(90);
-  expect(result.peak).toBeGreaterThan(19);
-  expect(result.peak).toBeLessThan(22);
+  // With the sailing wind floor the brig reaches its hull speed: 6.4 m/s × the voyage scale 4.3.
+  expect(result.peak).toBeGreaterThan(24);
+  expect(result.peak).toBeLessThan(27.6);
   expect(result.warningLead).toBeGreaterThanOrEqual(10);
 });
 

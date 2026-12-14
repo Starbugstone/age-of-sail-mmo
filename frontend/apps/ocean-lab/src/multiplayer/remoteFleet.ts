@@ -204,6 +204,7 @@ export class RemoteFleet {
         reducedMotion: ctx.reducedMotion,
         apparentWindRelRad: apparent.relRad,
         apparentWindSpeedMs: apparent.speedMs,
+        flagWind: apparentWind(wind, ship.headingRad, ship.speedMs),
         sails,
         sailFill,
         speedMs: ship.speedMs,

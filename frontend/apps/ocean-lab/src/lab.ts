@@ -1171,6 +1171,7 @@ export async function startLab(
       reducedMotion: state.reducedMotion,
       apparentWindRelRad: apparent.relRad,
       apparentWindSpeedMs: apparent.speedMs,
+      flagWind: apparentWind(wind, motion.headingRad, motion.speedMs),
       sails: fight?.boardAt ? 'furled' : motion.sails,
       sailFill: fight?.boardAt ? 0 : motion.sailFill,
       speedMs: motion.speedMs,

@@ -12,6 +12,9 @@ interface ClothTrim {
   timeSec: number;
   windRad: number;
   airSpeed: number;
+  /** The observed apparent wind (`RigState.flagWind`) for the flag and smoke. */
+  flagWindRad: number;
+  flagAirSpeed: number;
   gather: number;
   fill: number;
   sailPhase: number;
@@ -30,22 +33,32 @@ export function trimCloth(previous: ClothTrim | undefined, rig: RigState, timeSe
   const speed = clamp(rig.apparentWindSpeedMs, 0, 40);
   const airSpeed = prior ? prior.airSpeed + (speed - prior.airSpeed) * response : speed;
   const breeze = clamp(airSpeed / 18, 0, 1);
+  const flag = rig.flagWind ?? { relRad: wind, speedMs: rig.apparentWindSpeedMs };
+  const flagWindRad = prior
+    ? wrapAngle(prior.flagWindRad + angleDelta(prior.flagWindRad, flag.relRad) * response)
+    : wrapAngle(flag.relRad);
+  const flagSpeed = clamp(flag.speedMs, 0, 40);
+  const flagAirSpeed = prior ? prior.flagAirSpeed + (flagSpeed - prior.flagAirSpeed) * response : flagSpeed;
+  const flagBreeze = clamp(flagAirSpeed / 18, 0, 1);
   // Integrate rates: multiplying session time by a changing wind speed would jump the phase.
   const elapsed = prior ? dt : timeSec;
   return {
     timeSec,
     windRad,
     airSpeed,
+    flagWindRad,
+    flagAirSpeed,
     gather,
     fill: prior ? prior.fill + (rig.sailFill - prior.fill) * -Math.expm1(-dt / 0.42) : rig.sailFill,
     sailPhase: wrapAngle((prior?.sailPhase ?? phase) + elapsed * (2.1 + 6.7 * breeze)),
-    flagPhase: wrapAngle((prior?.flagPhase ?? phase) + elapsed * (1.3 + 11 * breeze)),
+    flagPhase: wrapAngle((prior?.flagPhase ?? phase) + elapsed * (1.3 + 11 * flagBreeze)),
   };
 }
 
 export function clothWeights(trim: ClothTrim, reducedMotion: boolean, phase: number) {
-  const { gather, windRad, airSpeed, sailPhase, flagPhase, timeSec } = trim;
-  const stream = clamp(airSpeed / 7, 0, 1);
+  const { gather, windRad, airSpeed, flagAirSpeed, sailPhase, flagPhase, timeSec } = trim;
+  const stream = clamp(flagAirSpeed / 7, 0, 1);
+  const flagGale = clamp((flagAirSpeed - 5) / 13, 0, 1);
   const gale = clamp((airSpeed - 5) / 13, 0, 1);
   // Quadratic in light air, so canvas hangs nearly flat at 2 kn, and full camber by a fresh breeze:
   // 12 kn of true wind on a reach (about 6 m/s apparent) carries roughly three quarters of it.
@@ -59,7 +72,7 @@ export function clothWeights(trim: ClothTrim, reducedMotion: boolean, phase: num
   const folds = reducedMotion ? 0 : exposed * stream * (0.25 * drawing + slack * (0.66 + 0.34 * gale));
   const flogPhase = sailPhase + slack * (0.3 + 1.1 * gale) * Math.sin(timeSec * 3.7 + phase);
   // A light breeze lifts the fly first. Under tension, the creases travel faster with less excursion.
-  const flagRipple = reducedMotion ? 0 : clamp(airSpeed / 3, 0, 1) * (0.95 - 0.55 * gale);
+  const flagRipple = reducedMotion ? 0 : clamp(flagAirSpeed / 3, 0, 1) * (0.95 - 0.55 * flagGale);
   return {
     Gather: gather,
     Pressure: belly,
