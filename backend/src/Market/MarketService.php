@@ -82,7 +82,7 @@ final class MarketService
         $port = $this->port($id);
         $line = $this->rules->lines($id, $port['rank'])[$order['commodity']] ?? throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
         $kind = match ($order['side']) {
-            'store','withdraw' => 'transfer','cast','haul' => 'fishing',default => 'market'
+            'store','withdraw' => 'transfer','cast','haul' => 'fishing',default => 'market',
         };
         $key = CommandKey::of($commandId, $kind, ['port' => $id, ...$order]);
         $db = $this->captains->connection();
