@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HelmOrder, MovementPlan, PlanWind, RosterEntry } from './protocol';
+import type { HelmOrder, MovementPlan, PlanWind, RosterEntry, VoyageReport } from './protocol';
 import {
   MOVEMENT_PATHS,
   SyncClient,
@@ -7,6 +7,7 @@ import {
   type SyncError,
   type SyncState,
   type TransportResponse,
+  type VoyageSource,
 } from './syncClient';
 import { makeEntry, makePlan, T0 } from './testing';
 import { DEFAULT_TUNING } from './tuning';
@@ -150,8 +151,10 @@ class Harness {
   readonly rosters: { entries: RosterEntry[]; serverNow: number }[] = [];
   readonly winds: PlanWind[] = [];
   readonly errors: SyncError[] = [];
+  readonly voyages: { voyage: VoyageReport | null; source: VoyageSource }[] = [];
   epoch = 0;
   rev = 0;
+  commands = 0;
 
   constructor(joinId?: string) {
     const deps: SyncClientDeps = {
@@ -160,7 +163,12 @@ class Harness {
       setTimer: this.timers.setTimer,
       clearTimer: this.timers.clearTimer,
     };
-    this.client = new SyncClient(deps, joinId === undefined ? {} : { joinId });
+    const newCommandId = (): string => {
+      this.commands += 1;
+      return `command-${String(this.commands).padStart(10, '0')}`;
+    };
+    this.client = new SyncClient(deps, joinId === undefined ? { newCommandId } : { joinId, newCommandId });
+    this.client.onVoyage((voyage, source) => this.voyages.push({ voyage, source }));
     this.client.onState((state) => this.states.push(state));
     this.client.onOwnPlan((plan) => this.plans.push(plan));
     this.client.onRoster((entries, serverNow) => this.rosters.push({ entries, serverNow }));
@@ -190,7 +198,7 @@ class Harness {
     });
   }
 
-  async answerJoin(nextPollMs = pollMs): Promise<void> {
+  async answerJoin(nextPollMs = pollMs, voyage?: VoyageReport): Promise<void> {
     expect(this.transport.open[0]?.kind).toBe('join');
     this.epoch += 1;
     this.rev = 1;
@@ -201,11 +209,26 @@ class Harness {
       leaseUntilMs: now + 35000,
       nextPollMs,
       plan: this.plan(),
+      ...(voyage ? { voyage } : {}),
     });
   }
 
+  async answerVoyage(voyage: VoyageReport): Promise<void> {
+    expect(this.transport.open[0]?.kind).toBe('voyage');
+    this.rev += 1;
+    const now = this.serverTimeMs;
+    await this.transport.respond(200, { serverTimeMs: now, leaseUntilMs: now + 35000, plan: this.plan(), voyage });
+  }
+
   async answerSync(
-    options: { nextPollMs?: number; roster?: RosterEntry[]; rev?: number; windRev?: number; windKn?: number } = {},
+    options: {
+      nextPollMs?: number;
+      roster?: RosterEntry[];
+      rev?: number;
+      windRev?: number;
+      windKn?: number;
+      voyage?: VoyageReport;
+    } = {},
   ) {
     expect(this.transport.open[0]?.kind).toBe('sync');
     const now = this.serverTimeMs;
@@ -216,6 +239,7 @@ class Harness {
       plan: this.plan(options.rev ?? this.rev),
       wind: { rev: options.windRev ?? 4471, fromDeg: 244, kn: options.windKn ?? 13, sea: 'breeze' },
       roster: options.roster ?? [],
+      ...(options.voyage ? { voyage: options.voyage } : {}),
     });
   }
 
@@ -1086,5 +1110,197 @@ describe('SyncClient: listeners', () => {
     off();
     await h.answerJoin();
     expect(seen).toEqual(['joining']);
+  });
+});
+
+const route = [
+  { x: 1200, z: -300 },
+  { x: 2400, z: -300 },
+];
+
+function sailing(overrides: Partial<VoyageReport> = {}): VoyageReport {
+  return {
+    status: 'sailing',
+    rev: 1,
+    waypoints: route,
+    currentIndex: 0,
+    remainingSeconds: 180,
+    progress: 0,
+    distanceSailedM: 0,
+    ...overrides,
+  };
+}
+
+describe('SyncClient: voyages', () => {
+  it('sends the route with the epoch and a command id, and drops helm orders still waiting', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    h.client.steer(south);
+    h.client.setVoyage(route, 'reefed');
+    await h.timers.advance(intentMinIntervalMs);
+    expect(h.transport.last.path).toBe(MOVEMENT_PATHS.voyage);
+    expect(h.transport.last.body).toEqual({
+      epoch: 1,
+      commandId: 'command-0000000001',
+      waypoints: route,
+      sails: 'reefed',
+    });
+    expect(h.client.voyageActive).toBe(true);
+    await h.answerVoyage(sailing());
+    expect(h.voyages).toEqual([
+      { voyage: null, source: 'join' },
+      { voyage: sailing(), source: 'command' },
+    ]);
+    expect(h.client.ownPlan?.rev).toBe(3);
+    expect(h.client.voyageActive).toBe(true);
+    await h.timers.advance(pollMs * 3);
+    expect(h.transport.kinds.filter((kind) => kind === 'intent')).toHaveLength(1);
+  });
+
+  it('retries a lost voyage command with the same id', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.setVoyage(route);
+    await h.transport.drop();
+    expect(h.client.state).toBe('reconnecting');
+    await h.timers.advance(pollMs);
+    // The overdue poll goes first, as for intents; then the same command again.
+    await h.answerSync();
+    expect(h.transport.last.kind).toBe('voyage');
+    expect(h.transport.last.body.commandId).toBe('command-0000000001');
+    await h.answerVoyage(sailing());
+    expect(h.client.state).toBe('live');
+  });
+
+  it('drops a refused route and reports the blocked leg, without retrying', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.setVoyage(route);
+    await h.transport.respond(422, { error: { code: 'route_blocked', message: 'Land ahead', leg: 1 } });
+    expect(h.errors).toEqual([
+      { request: 'voyage', status: 422, code: 'route_blocked', message: 'Land ahead', leg: 1 },
+    ]);
+    expect(h.client.voyageActive).toBe(false);
+    expect(h.client.state).toBe('live');
+    await h.timers.advance(pollMs);
+    expect(h.transport.kinds).toEqual(['join', 'voyage', 'sync']);
+  });
+
+  it('drops a command the server refuses as a conflicting retry', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.setVoyage(route);
+    await h.transport.respond(409, apiError('idempotency_conflict'));
+    expect(h.errors.at(-1)?.code).toBe('idempotency_conflict');
+    await h.timers.advance(pollMs);
+    expect(h.transport.kinds).toEqual(['join', 'voyage', 'sync']);
+  });
+
+  it('re-joins on an expired lease and sends the route again under a new id, without old helm orders', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    h.client.setVoyage(route);
+    await h.timers.advance(intentMinIntervalMs);
+    expect(h.transport.last.kind).toBe('voyage');
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    expect(h.transport.last.kind).toBe('join');
+    await h.answerJoin();
+    expect(h.transport.last.kind).toBe('voyage');
+    expect(h.transport.last.body).toEqual({
+      epoch: 2,
+      commandId: 'command-0000000002',
+      waypoints: route,
+      sails: 'full',
+    });
+    await h.answerVoyage(sailing());
+    await h.timers.advance(pollMs);
+    expect(h.transport.kinds.filter((kind) => kind === 'intent')).toHaveLength(1);
+  });
+
+  it('does not restore the helm order on a re-join while a voyage sails', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    h.client.setVoyage(route);
+    await h.timers.advance(intentMinIntervalMs);
+    await h.answerVoyage(sailing());
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    await h.answerJoin(pollMs, sailing({ currentIndex: 1, distanceSailedM: 640.5 }));
+    await h.timers.advance(intentMinIntervalMs);
+    expect(h.transport.kinds.slice(-2)).toEqual(['sync', 'join']);
+    expect(h.voyages.at(-1)).toEqual({ voyage: sailing({ currentIndex: 1, distanceSailedM: 640.5 }), source: 'join' });
+  });
+
+  it('reports the voyage of a join, and of a sync only when it changed', async () => {
+    const h = new Harness();
+    h.client.join(SCENE, HULL);
+    await h.answerJoin(pollMs, sailing({ distanceSailedM: 1234.5, progress: 0.5, remainingSeconds: 90 }));
+    expect(h.voyages).toEqual([
+      { voyage: sailing({ distanceSailedM: 1234.5, progress: 0.5, remainingSeconds: 90 }), source: 'join' },
+    ]);
+    await h.timers.advance(pollMs);
+    await h.answerSync({ voyage: sailing({ distanceSailedM: 1234.5, progress: 0.5, remainingSeconds: 90 }) });
+    expect(h.voyages).toHaveLength(1);
+    await h.timers.advance(pollMs);
+    const arrived = sailing({
+      status: 'arrived',
+      currentIndex: 2,
+      remainingSeconds: 0,
+      progress: 1,
+      arrivedAtMs: T0 + 6000,
+    });
+    await h.answerSync({ voyage: arrived });
+    expect(h.voyages.at(-1)).toEqual({ voyage: arrived, source: 'sync' });
+    expect(h.client.voyageActive).toBe(false);
+    await h.timers.advance(pollMs);
+    await h.answerSync();
+    expect(h.voyages.at(-1)).toEqual({ voyage: null, source: 'sync' });
+  });
+
+  it('cancels the voyage', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.setVoyage(route);
+    await h.answerVoyage(sailing());
+    h.client.cancelVoyage();
+    expect(h.client.voyageActive).toBe(false);
+    expect(h.transport.last.body).toEqual({ epoch: 1, commandId: 'command-0000000002', cancel: true });
+    await h.answerVoyage({ ...sailing(), status: 'cancelled', waypoints: [], remainingSeconds: null });
+    expect(h.client.voyage?.status).toBe('cancelled');
+    await h.timers.advance(pollMs);
+    await h.answerSync();
+    expect(h.client.voyage?.status).toBe('cancelled');
+  });
+
+  it('lets a helm order given before the route was sent win', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.steer(east);
+    h.client.setVoyage(route);
+    expect(h.transport.last.kind).toBe('intent');
+    h.client.steer(south);
+    await h.answerIntent();
+    await h.timers.advance(intentMinIntervalMs);
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'intent']);
+    expect(h.client.voyageActive).toBe(false);
+  });
+
+  it('rejects a route the server would refuse on its shape, and ignores routes when not joined', () => {
+    const h = new Harness();
+    expect(() => h.client.setVoyage([])).toThrow(RangeError);
+    expect(() =>
+      h.client.setVoyage(Array.from({ length: DEFAULT_TUNING.voyageMaxWaypoints + 1 }, () => route[0]!)),
+    ).toThrow(RangeError);
+    expect(() => h.client.setVoyage([{ x: Number.NaN, z: 0 }])).toThrow(RangeError);
+    h.client.setVoyage(route);
+    expect(h.transport.calls).toHaveLength(0);
   });
 });

@@ -16,11 +16,36 @@ final class MovementException extends \RuntimeException
         'guest_play_closed' => ['Guest play is closed. Your guest voyage has ended.', 403],
         'guest_removed' => ['A harbour master removed this guest ship.', 403],
         'guest_capacity' => ['The shared sea is full of guests. Try again shortly, or sign in.', 503],
+        'registered_only' => ['Voyages are for registered captains.', 403],
+        'route_blocked' => ['A leg of this route crosses land or runs too close to the shore. Add a waypoint around it.', 422],
+        'voyage_too_long' => ['This route would take longer than a voyage may last, or points into the wind. Shorten it or add waypoints to tack.', 422],
+        'idempotency_conflict' => ['That command id was already used for a different order.', 409],
+        'validation_failed' => ['Check the highlighted fields.', 422],
     ];
 
-    private function __construct(public readonly string $errorCode, string $message, public readonly int $status)
+    /**
+     * @param array<string, string> $fields field errors, as validation_failed carries them
+     * @param array<string, int>    $extra  extra members of the error body, e.g. the refused leg
+     */
+    private function __construct(public readonly string $errorCode, string $message, public readonly int $status, public readonly array $fields = [], public readonly array $extra = [])
     {
         parent::__construct($message);
+    }
+
+    /** route_blocked naming the first refused leg (0 runs from the ship to the first waypoint). */
+    public static function routeBlocked(int $leg): self
+    {
+        [$message, $status] = self::MESSAGES['route_blocked'];
+
+        return new self('route_blocked', $message, $status, [], ['leg' => $leg]);
+    }
+
+    /** @param array<string, string> $fields */
+    public static function invalid(array $fields): self
+    {
+        [$message, $status] = self::MESSAGES['validation_failed'];
+
+        return new self('validation_failed', $message, $status, $fields);
     }
 
     public static function of(string $code): self

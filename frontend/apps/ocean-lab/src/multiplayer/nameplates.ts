@@ -2,7 +2,8 @@
  * Nameplates over other players' ships (docs/movement-sync.md#nameplates): which ships get a
  * label this frame, at what opacity and with what text. Pure data and rules; remoteFleet.ts
  * projects the ships and draws the result. MMO-style: screen-space at a constant pixel size,
- * nearest first, capped, and decluttered so a nearer name always wins an overlap.
+ * live ships before ships whose captains are away, nearest first, capped, and decluttered so a
+ * label placed earlier always wins an overlap.
  */
 import type { ActorKind } from '@aos/net-sync';
 import { captainLabel } from './rosterView';
@@ -60,6 +61,8 @@ export interface NameplateCandidate {
   readonly shipOpacity: number;
   /** False while the ship's model is not drawn (loading, or beyond the drawing range). */
   readonly shipVisible: boolean;
+  /** The captain is offline (offline voyages): the label yields to every live ship's. */
+  readonly away?: boolean;
 }
 
 export interface Nameplate {
@@ -122,8 +125,9 @@ const overlaps = (a: Box, b: Box): boolean =>
 
 /**
  * The labels to draw this frame. Ships filtered out by the preference, not drawn, off screen,
- * fully faded or past the fade range get none. The rest go nearest first (actor id breaks
- * ties, so the choice is stable); a label overlapping a nearer one is dropped, and at most
+ * fully faded or past the fade range get none. The rest go live ships first, then away ones
+ * (a ship left at a busy quay never hides a player who is there), each nearest first (actor id
+ * breaks ties, so the choice is stable); a label overlapping an earlier one is dropped, and at most
  * `maxLabels` are kept. The own ship never has a label: pass its actor id as `selfActorId`.
  */
 export function layoutNameplates(
@@ -147,7 +151,7 @@ export function layoutNameplates(
         c.screen !== null &&
         rangeOpacity(c.rangeM, rules, options.reducedMotion ?? false) > 0,
     )
-    .sort((a, b) => a.rangeM - b.rangeM || a.actorId - b.actorId);
+    .sort((a, b) => Number(a.away ?? false) - Number(b.away ?? false) || a.rangeM - b.rangeM || a.actorId - b.actorId);
   const placed: Box[] = [];
   const out: Nameplate[] = [];
   for (const c of eligible) {

@@ -71,8 +71,17 @@ final class RegionalWeather
         return $this->regions->usesRegionalWeather($sceneId);
     }
 
-    /** New sailing plans and the world chart sample the same field. */
-    public function atPosition(string $sceneId, float $x, float $z, int $nowMs): WeatherSnapshot
+    /** Memoised reads for many past instants of one request (voyage evaluation). */
+    public function history(int $horizonMs): WeatherHistory
+    {
+        return new WeatherHistory($this->store, $horizonMs);
+    }
+
+    /**
+     * New sailing plans and the world chart sample the same field. $reads answers the
+     * station reads as the store would, from fewer queries.
+     */
+    public function atPosition(string $sceneId, float $x, float $z, int $nowMs, ?WeatherHistory $reads = null): WeatherSnapshot
     {
         $catalogue = $this->regions->catalogue();
         $position = $catalogue->position($sceneId, $x, $z);
@@ -82,7 +91,7 @@ final class RegionalWeather
         [$lat, $lon] = $position;
         $weights = $catalogue->weights($lat, $lon);
         $id = array_key_first($weights) ?? throw new \LogicException('Missing weather stations.');
-        $history = $this->store->neighbourhood(array_keys($weights), $nowMs);
+        $history = null === $reads ? $this->store->neighbourhood(array_keys($weights), $nowMs) : $reads->neighbourhood(array_keys($weights), $nowMs);
         $zone = $catalogue->region($id)->timeZone;
         $day = (new \DateTimeImmutable('@'.intdiv($nowMs, 1000)))->setTimezone(new \DateTimeZone($zone))->format('Y-m-d');
         $sun = Solar::sunTimes($day, $lat, $lon);

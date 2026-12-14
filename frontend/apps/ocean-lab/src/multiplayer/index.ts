@@ -4,7 +4,8 @@
  * draws the other captains. Without the flag none of this is created and the lab is unchanged.
  *
  * Network cadence is SyncClient's: this module calls `steer` at most once per frame with an order
- * that only changes on a real helm change, and never sends a position.
+ * that only changes on a real helm change, and never sends a position. While a voyage sails
+ * (docs/movement-sync.md#offline-voyages) it sends no helm orders at all: the server steers.
  */
 import type { Scene } from '@babylonjs/core/scene';
 import type {
@@ -26,7 +27,11 @@ import {
   type MovementPlan,
   type PlanWind,
   type RosterEntry,
+  type SyncError,
   type SyncState,
+  type VoyageReport,
+  type VoyageSails,
+  type VoyageSource,
 } from '@aos/net-sync';
 import { connectionBadge, reconcilesOwner } from './connection';
 import { helmOrder, shouldSendOrder, type HelmOrder, type HelmReading } from './intent';
@@ -37,6 +42,7 @@ import { ConnectionBadgeView } from './badge';
 import { fetchTransport } from './transport';
 
 export { multiplayerEnabled } from './flag';
+export { awayNote, voyageRefusal, voyageStops } from './voyage';
 export {
   loadNameplateFilter,
   NAMEPLATE_FILTER_LABELS,
@@ -64,6 +70,9 @@ export interface MultiplayerHost {
   onWind?(wind: PlanWind): void;
   onJoin?(plan: MovementPlan): void;
   onState?(state: SyncState): void;
+  /** A voyage reported by a join, a sync or a voyage command; null when there is none. */
+  onVoyage?(voyage: VoyageReport | null, source: VoyageSource): void;
+  onError?(error: SyncError): void;
   readonly sceneId: string;
   readonly hullId: string;
   /** The local simulator's latest fixed-step state. */
@@ -83,13 +92,22 @@ export interface MultiplayerInspection {
   readonly badge: string;
   readonly epoch: number | null;
   readonly serverNowMs: number | null;
-  readonly ownPlan: { readonly epoch: number; readonly rev: number; readonly end: string } | null;
+  readonly ownPlan: {
+    readonly epoch: number;
+    readonly rev: number;
+    readonly end: string;
+    readonly t0: number;
+    /** Absolute world metres the plan starts from. */
+    readonly start: { readonly x: number; readonly z: number };
+  } | null;
   /** Distance from the local ship to its server pose at the last frame, metres. */
   readonly correctionM: number | null;
   readonly lastOrder: HelmOrder | null;
   readonly lastError: string | null;
   /** Set once the server ended this guest's voyage. */
   readonly guestVoyageEnded: GuestVoyageEnd | null;
+  readonly voyage: VoyageReport | null;
+  readonly voyageActive: boolean;
   readonly remotes: RemoteShipInspection[];
 }
 
@@ -97,6 +115,10 @@ export interface MultiplayerSession {
   serverNowMs(): number | null;
   /** `nameplates`: the "Names over ships" preference, or 'off' while the HUD is hidden. */
   update(ctx: FrameContext, wind: WindState, lightsOn: boolean, nameplates: NameplateFilter): void;
+  /** Leave the ship sailing through these absolute waypoints, online or not. */
+  setVoyage(waypoints: readonly Vec2[], sails: VoyageSails): void;
+  cancelVoyage(): void;
+  readonly voyageActive: boolean;
   setQuality(q: QualityPreset): void;
   resize(): void;
   inspect(): MultiplayerInspection;
@@ -150,8 +172,10 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       } else if (error.code !== 'network') {
         console.warn(`[multiplayer] ${error.request}: ${error.code} ${error.message}`);
       }
+      host.onError?.(error);
       showState();
     }),
+    client.onVoyage((voyage, source) => host.onVoyage?.(voyage, source)),
     client.onOwnPlan((plan: MovementPlan) => {
       // A new epoch starts a new intent sequence: give the helm's order again.
       if (plan.epoch !== orderEpoch) {
@@ -179,7 +203,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   client.join(host.sceneId, host.hullId);
 
   function steer(): void {
-    if (client.state !== 'live') return;
+    // A helm order would cancel the voyage: manual control goes through cancelVoyage first.
+    if (client.state !== 'live' || client.voyageActive) return;
     const order = helmOrder(host.helm());
     if (!shouldSendOrder(lastOrder, order)) return;
     lastOrder = order;
@@ -196,7 +221,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     const corrected = reconcileOwner(ownerPose(local), server, dtSec);
     // When the server stops at the coast, continued local thrust would otherwise
     // push the bow through its clearance margin on every frame.
-    if (!server.moving && (plan.end === 'coast' || plan.end === 'edge')) {
+    if (!server.moving && (plan.end === 'coast' || plan.end === 'edge' || plan.end === 'arrived')) {
       host.applyOwner({ ...local, pos: { x: server.x, z: server.z }, speedMs: 0, headingRad: corrected.h }, false);
       return;
     }
@@ -237,6 +262,15 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       if (roster.sweep(serverNow).length) reconcileFleet();
       fleet.update(ctx, samples(serverNow), wind, lightsOn, nameplates, client.ownPlan?.actorId ?? null);
     },
+    setVoyage(waypoints, sails) {
+      client.setVoyage(waypoints, sails);
+    },
+    cancelVoyage() {
+      client.cancelVoyage();
+    },
+    get voyageActive() {
+      return client.voyageActive;
+    },
     setQuality(q) {
       fleet.setQuality(q);
     },
@@ -250,11 +284,21 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         badge: currentBadge().text,
         epoch: client.epoch,
         serverNowMs: session.serverNowMs(),
-        ownPlan: plan ? { epoch: plan.epoch, rev: plan.rev, end: plan.end } : null,
+        ownPlan: plan
+          ? {
+              epoch: plan.epoch,
+              rev: plan.rev,
+              end: plan.end,
+              t0: plan.t0,
+              start: { x: plan.start.x, z: plan.start.z },
+            }
+          : null,
         correctionM,
         lastOrder,
         lastError,
         guestVoyageEnded: guestEnded,
+        voyage: client.voyage,
+        voyageActive: client.voyageActive,
         remotes: fleet.inspect(),
       };
     },

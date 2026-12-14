@@ -19,10 +19,13 @@ final class ApiError
         return str_starts_with($request->getPathInfo(), '/api/');
     }
 
-    /** @param array<string, string> $fields */
-    public static function response(string $code, string $message, int $status, array $fields = []): JsonResponse
+    /**
+     * @param array<string, string>     $fields
+     * @param array<string, int|string> $extra  further members of the error object, e.g. a refused leg index
+     */
+    public static function response(string $code, string $message, int $status, array $fields = [], array $extra = []): JsonResponse
     {
-        $error = ['code' => $code, 'message' => $message];
+        $error = ['code' => $code, 'message' => $message, ...$extra];
         if ([] !== $fields) {
             $error['fields'] = $fields;
         }

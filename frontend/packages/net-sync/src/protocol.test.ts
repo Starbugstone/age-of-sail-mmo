@@ -8,6 +8,8 @@ import {
   parseLeaveResponse,
   parsePlan,
   parseSyncResponse,
+  parseVoyage,
+  parseVoyageResponse,
   ProtocolError,
 } from './protocol';
 import { makeEntry, makePlan, T0 } from './testing';
@@ -185,6 +187,77 @@ describe('response parsers', () => {
     );
     expect(() => parseApiError({ error: 'superseded' })).toThrow(ProtocolError);
     expect(() => parseApiError('<html>')).toThrow(ProtocolError);
+    expect(parseApiError({ error: { code: 'route_blocked', message: 'Land ahead.', leg: 2 } }).error.leg).toBe(2);
+    expect(() => parseApiError({ error: { code: 'route_blocked', message: 'x', leg: -1 } })).toThrow(ProtocolError);
+  });
+});
+
+describe('voyages', () => {
+  const plan = makePlan();
+  // The answer of docs/api.md, as the server sends it (whole floats arrive as integers).
+  const sailing = {
+    status: 'sailing',
+    waypoints: [
+      { x: 320509, z: -184023 },
+      { x: 330000.5, z: -190000 },
+    ],
+    currentIndex: 0,
+    remainingSeconds: 1780,
+    progress: 0.8312,
+    distanceSailedM: 136407.2,
+    rev: 1,
+  };
+
+  it('parses a voyage report and its end', () => {
+    expect(parseVoyage(sailing)).toEqual(sailing);
+    const arrived = {
+      ...sailing,
+      status: 'arrived',
+      currentIndex: 2,
+      remainingSeconds: 0,
+      progress: 1,
+      arrivedAtMs: T0,
+    };
+    expect(parseVoyage(arrived)).toEqual(arrived);
+    const stopped = { ...sailing, status: 'stopped', remainingSeconds: null, arrivedAtMs: T0 };
+    expect(parseVoyage(stopped).remainingSeconds).toBeNull();
+    expect(parseVoyage({ status: 'cancelled', rev: 3 })).toEqual({
+      status: 'cancelled',
+      rev: 3,
+      waypoints: [],
+      currentIndex: 0,
+      remainingSeconds: null,
+      progress: 0,
+      distanceSailedM: 0,
+    });
+  });
+
+  it('refuses a report that is not the documented shape', () => {
+    expect(() => parseVoyage({ ...sailing, status: 'drifting' })).toThrow(/voyage\.status/);
+    expect(() => parseVoyage({ ...sailing, currentIndex: 3 })).toThrow(/currentIndex/);
+    expect(() => parseVoyage({ ...sailing, progress: 1.5 })).toThrow(/progress/);
+    expect(() => parseVoyage({ ...sailing, waypoints: [{ x: 'a', z: 0 }] })).toThrow(/waypoints\[0\]\.x/);
+    expect(() => parseVoyage({ ...sailing, remainingSeconds: 1.5 })).toThrow(ProtocolError);
+  });
+
+  it('parses join, sync and voyage answers that carry a voyage, and away captains', () => {
+    const join = { serverTimeMs: T0, epoch: 3, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, voyage: sailing };
+    expect(parseJoinResponse(join)).toEqual(join);
+    const away = { ...makeEntry(7), away: true, plan: { ...makePlan({ actorId: 7 }), end: 'arrived' } };
+    const roster = [makeEntry(9), away];
+    const sync = {
+      serverTimeMs: T0,
+      leaseUntilMs: T0 + 35000,
+      nextPollMs: 3000,
+      plan,
+      wind: { rev: 1, fromDeg: 10, kn: 12, sea: 'breeze' },
+      roster,
+      voyage: sailing,
+    };
+    expect(parseSyncResponse(sync)).toEqual(sync);
+    const answer = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, plan, voyage: sailing };
+    expect(parseVoyageResponse(answer)).toEqual(answer);
+    expect(() => parseVoyageResponse({ ...answer, voyage: undefined })).toThrow(ProtocolError);
   });
 });
 

@@ -6,7 +6,7 @@
 export const SAIL_SETTINGS = ['full', 'reefed', 'furled'] as const;
 export type SailSetting = (typeof SAIL_SETTINGS)[number];
 
-export const PLAN_END_REASONS = ['open', 'lease', 'weather', 'coast', 'edge'] as const;
+export const PLAN_END_REASONS = ['open', 'lease', 'weather', 'coast', 'edge', 'arrived'] as const;
 export type PlanEndReason = (typeof PLAN_END_REASONS)[number];
 
 export const INTENT_OUTCOMES = ['accepted', 'stale'] as const;
@@ -25,6 +25,17 @@ export const MAX_ACTOR_NAME_LENGTH = 64;
 /** Upper bound on legs in one plan. A 30 s plan has a handful; this only bounds hostile input. */
 export const MAX_PLAN_LEGS = 512;
 export const MAX_ROSTER_ENTRIES = 512;
+/** Bounds hostile input only; the server's own cap is voyageMaxWaypoints in movement.json. */
+export const MAX_VOYAGE_WAYPOINTS = 64;
+
+/**
+ * Voyage states (docs/movement-sync.md#offline-voyages). `stopped` ended short of the last
+ * waypoint (coast, chart edge or the voyage time cap); `cancelled` only answers a cancel.
+ */
+export const VOYAGE_STATUSES = ['sailing', 'arrived', 'stopped', 'cancelled'] as const;
+export type VoyageStatus = (typeof VOYAGE_STATUSES)[number];
+export const VOYAGE_SAILS = ['full', 'reefed'] as const;
+export type VoyageSails = (typeof VOYAGE_SAILS)[number];
 
 export interface PlanStart {
   /** World metres, +x east. */
@@ -103,6 +114,48 @@ export interface RosterEntry {
   away?: boolean;
 }
 
+/** A voyage waypoint, world metres. */
+export interface VoyageWaypoint {
+  x: number;
+  z: number;
+}
+
+/** The caller's voyage as join, sync and voyage commands report it. */
+export interface VoyageReport {
+  status: VoyageStatus;
+  rev: number;
+  waypoints: VoyageWaypoint[];
+  /** Waypoint being sailed to; the waypoint count once arrived. */
+  currentIndex: number;
+  /** Estimate at the current wind; 0 once arrived, null when ended short or unknown. */
+  remainingSeconds: number | null;
+  /** Share of the route length behind the ship, 0 to 1. */
+  progress: number;
+  /** World metres sailed while the captain was away; reported by the join that ends the absence. */
+  distanceSailedM: number;
+  /** UTC server milliseconds the voyage arrived or stopped. */
+  arrivedAtMs?: number;
+}
+
+/** Body of POST /api/v1/movement/voyage. */
+export type VoyageRequest =
+  | { epoch: number; commandId: string; waypoints: VoyageWaypoint[]; sails: VoyageSails }
+  | { epoch: number; commandId: string; cancel: true };
+
+export interface VoyageResponse {
+  serverTimeMs: number;
+  leaseUntilMs: number;
+  plan: MovementPlan;
+  voyage: VoyageReport;
+}
+
+const COMMAND_ID = /^[A-Za-z0-9_-]{16,64}$/;
+
+/** True for a voyage `commandId` the server accepts: 16 to 64 of A–Z, a–z, 0–9, `_` and `-`. */
+export function isCommandId(value: string): boolean {
+  return COMMAND_ID.test(value);
+}
+
 /** Body of POST /api/v1/movement/join. */
 export interface JoinRequest {
   sceneId: string;
@@ -126,6 +179,8 @@ export interface JoinResponse {
   leaseUntilMs: number;
   nextPollMs: number;
   plan: MovementPlan;
+  /** Present while a voyage sails, or after one arrived or stopped until a new order. */
+  voyage?: VoyageReport;
 }
 
 export interface IntentResponse {
@@ -142,6 +197,7 @@ export interface SyncResponse {
   plan: MovementPlan;
   wind: PlanWind;
   roster: RosterEntry[];
+  voyage?: VoyageReport;
 }
 
 export interface LeaveResponse {
@@ -149,7 +205,8 @@ export interface LeaveResponse {
 }
 
 export interface ApiErrorBody {
-  error: { code: string; message: string };
+  /** `leg` is the refused route leg of a `route_blocked` error. */
+  error: { code: string; message: string; leg?: number };
 }
 
 /** The server sent something that is not the documented shape. */
@@ -296,6 +353,48 @@ export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry
   };
 }
 
+function parseWaypoint(value: unknown, path: string): VoyageWaypoint {
+  const o = object(value, path);
+  return { x: finite(o, 'x', path), z: finite(o, 'z', path) };
+}
+
+export function parseVoyage(value: unknown, path = 'voyage'): VoyageReport {
+  const o = object(value, path);
+  const status = oneOf(o, 'status', path, VOYAGE_STATUSES);
+  const rev = integer(o, 'rev', path, 0);
+  if (status === 'cancelled') {
+    return { status, rev, waypoints: [], currentIndex: 0, remainingSeconds: null, progress: 0, distanceSailedM: 0 };
+  }
+  const waypoints = array(o.waypoints, `${path}.waypoints`, MAX_VOYAGE_WAYPOINTS).map((wp, i) =>
+    parseWaypoint(wp, `${path}.waypoints[${i}]`),
+  );
+  const currentIndex = integer(o, 'currentIndex', path, 0);
+  if (currentIndex > waypoints.length) throw new ProtocolError(`${path}.currentIndex`, 'past the last waypoint');
+  const progress = finite(o, 'progress', path);
+  if (progress < 0 || progress > 1) throw new ProtocolError(`${path}.progress`, 'expected 0 to 1');
+  const report: VoyageReport = {
+    status,
+    rev,
+    waypoints,
+    currentIndex,
+    remainingSeconds: o.remainingSeconds === null ? null : integer(o, 'remainingSeconds', path, 0),
+    progress,
+    distanceSailedM: Math.max(0, finite(o, 'distanceSailedM', path)),
+  };
+  if (o.arrivedAtMs !== undefined) report.arrivedAtMs = integer(o, 'arrivedAtMs', path);
+  return report;
+}
+
+export function parseVoyageResponse(value: unknown): VoyageResponse {
+  const o = object(value, 'voyage');
+  return {
+    serverTimeMs: integer(o, 'serverTimeMs', 'voyage'),
+    leaseUntilMs: integer(o, 'leaseUntilMs', 'voyage'),
+    plan: parsePlan(o.plan, 'voyage.plan'),
+    voyage: parseVoyage(o.voyage, 'voyage.voyage'),
+  };
+}
+
 export function parseJoinResponse(value: unknown): JoinResponse {
   const o = object(value, 'join');
   return {
@@ -304,6 +403,7 @@ export function parseJoinResponse(value: unknown): JoinResponse {
     leaseUntilMs: integer(o, 'leaseUntilMs', 'join'),
     nextPollMs: integer(o, 'nextPollMs', 'join', 1),
     plan: parsePlan(o.plan, 'join.plan'),
+    ...(o.voyage !== undefined ? { voyage: parseVoyage(o.voyage, 'join.voyage') } : {}),
   };
 }
 
@@ -328,6 +428,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),
     ),
+    ...(o.voyage !== undefined ? { voyage: parseVoyage(o.voyage, 'sync.voyage') } : {}),
   };
 }
 
@@ -339,7 +440,11 @@ export function parseLeaveResponse(value: unknown): LeaveResponse {
 export function parseApiError(value: unknown): ApiErrorBody {
   const o = object(value, 'body');
   const error = object(o.error, 'error');
-  return { error: { code: string(error, 'code', 'error'), message: string(error, 'message', 'error') } };
+  const body: ApiErrorBody = {
+    error: { code: string(error, 'code', 'error'), message: string(error, 'message', 'error') },
+  };
+  if (error.leg !== undefined) body.error.leg = integer(error, 'leg', 'error', 0);
+  return body;
 }
 
 /** True when `candidate` is strictly newer than `current` in (epoch, rev) order. */

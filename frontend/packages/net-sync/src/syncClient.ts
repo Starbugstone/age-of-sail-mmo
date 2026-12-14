@@ -1,11 +1,12 @@
 /**
- * Talks to the movement API for one tab (docs/movement-sync.md): join, intents, polls, leave and
- * reconnect. It owns no ship state; it hands plans, rosters and wind to listeners. The game
+ * Talks to the movement API for one tab (docs/movement-sync.md): join, intents, voyages, polls,
+ * leave and reconnect. It owns no ship state; it hands plans, rosters and wind to listeners. The game
  * injects the transport, a monotonic local clock and timers, so nothing here touches the DOM,
  * `fetch` or the wall clock.
  */
 import { ServerClock } from './clock';
 import {
+  isCommandId,
   isJoinId,
   isNewerPlan,
   parseApiError,
@@ -13,8 +14,10 @@ import {
   parseJoinResponse,
   parseLeaveResponse,
   parseSyncResponse,
+  parseVoyageResponse,
   ProtocolError,
   SAIL_SETTINGS,
+  VOYAGE_SAILS,
   type HelmOrder,
   type IntentResponse,
   type JoinRequest,
@@ -23,6 +26,11 @@ import {
   type PlanWind,
   type RosterEntry,
   type SyncResponse,
+  type VoyageReport,
+  type VoyageRequest,
+  type VoyageResponse,
+  type VoyageSails,
+  type VoyageWaypoint,
 } from './protocol';
 import { resolveTuning, type NetSyncTuning } from './tuning';
 
@@ -31,6 +39,7 @@ export const MOVEMENT_PATHS = Object.freeze({
   intent: '/api/v1/movement/intent',
   sync: '/api/v1/movement/sync',
   leave: '/api/v1/movement/leave',
+  voyage: '/api/v1/movement/voyage',
 });
 
 export interface TransportResponse {
@@ -64,6 +73,11 @@ export interface SyncClientOptions {
   joinId?: string;
   /** Longest wait between retries, ms. */
   maxBackoffMs?: number;
+  /**
+   * Makes a voyage `commandId`: 16 to 64 characters from A–Z, a–z, 0–9, `_` and `-`, unique per
+   * command, e.g. `crypto.randomUUID()`. Defaults to `crypto.randomUUID` or random bytes.
+   */
+  newCommandId?: () => string;
 }
 
 /**
@@ -74,7 +88,10 @@ export const GUEST_VOYAGE_ENDED: readonly string[] = ['guest_play_closed', 'gues
 
 export type SyncState = 'idle' | 'joining' | 'live' | 'reconnecting' | 'superseded' | 'signed_out' | 'stopped';
 
-export type SyncRequestKind = 'join' | 'intent' | 'sync' | 'leave';
+export type SyncRequestKind = 'join' | 'intent' | 'sync' | 'leave' | 'voyage';
+
+/** Which answer reported a voyage. */
+export type VoyageSource = 'join' | 'sync' | 'command';
 
 /** A problem worth telling the player or a log about. The client has already reacted to it. */
 export interface SyncError {
@@ -84,6 +101,8 @@ export interface SyncError {
   /** API error code, `network`, or `protocol` for an answer that failed validation. */
   code: string;
   message: string;
+  /** The refused route leg of a `route_blocked` voyage. */
+  leg?: number;
 }
 
 export type Unsubscribe = () => void;
@@ -103,6 +122,18 @@ interface Request {
   sentAtMs: number;
   /** The intent this request carries, when it is one. */
   intent: SentIntent | null;
+  /** The voyage command this request carries, when it is one. */
+  voyage: VoyageCommand | null;
+}
+
+/**
+ * A voyage set or cancel. Its commandId is reused for every retry within one epoch, so the
+ * server applies it once; a re-join gives it a new one, as the server binds ids to the epoch.
+ */
+interface VoyageCommand {
+  commandId: string;
+  epoch: number | null;
+  order: { waypoints: VoyageWaypoint[]; sails: VoyageSails } | 'cancel';
 }
 
 interface SentIntent {
@@ -127,6 +158,12 @@ class Listeners<A extends unknown[]> {
   }
 }
 
+function defaultCommandId(): string {
+  const c = globalThis.crypto;
+  if (typeof c.randomUUID === 'function') return c.randomUUID();
+  return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function sameOrder(a: HelmOrder, b: HelmOrder): boolean {
   return a.headingDeg === b.headingDeg && a.sails === b.sails && a.rowing === b.rowing;
 }
@@ -137,12 +174,14 @@ export class SyncClient {
   private readonly tuning: NetSyncTuning;
   private readonly maxBackoffMs: number;
   private readonly joinId: string | null;
+  private readonly newCommandId: () => string;
 
   private readonly stateListeners = new Listeners<[state: SyncState, previous: SyncState]>();
   private readonly planListeners = new Listeners<[plan: MovementPlan]>();
   private readonly rosterListeners = new Listeners<[entries: RosterEntry[], serverNow: number]>();
   private readonly windListeners = new Listeners<[wind: PlanWind]>();
   private readonly errorListeners = new Listeners<[error: SyncError]>();
+  private readonly voyageListeners = new Listeners<[voyage: VoyageReport | null, source: VoyageSource]>();
 
   private currentState: SyncState = 'idle';
   /** Bumped by `join` and `leave`. Answers to requests of an older generation are discarded. */
@@ -168,6 +207,9 @@ export class SyncClient {
   /** The last order sent in this epoch, to skip repeats and to restore it after a re-join. */
   private lastOrder: HelmOrder | null = null;
   private lastIntentSentAtMs = Number.NEGATIVE_INFINITY;
+  /** Latest voyage command not yet answered: sent, or resent with the same id after a failure. */
+  private pendingVoyage: VoyageCommand | null = null;
+  private voyageReport: VoyageReport | null = null;
 
   private hidden = false;
   private nextPollMs: number;
@@ -187,6 +229,7 @@ export class SyncClient {
       throw new RangeError('joinId must be 8 to 64 characters from A-Z, a-z, 0-9, _ and -');
     }
     this.joinId = options.joinId ?? null;
+    this.newCommandId = options.newCommandId ?? defaultCommandId;
     this.nextPollMs = this.tuning.pollMs;
   }
 
@@ -202,6 +245,20 @@ export class SyncClient {
   /** Newest own plan accepted so far. */
   get ownPlan(): MovementPlan | null {
     return this.plan;
+  }
+
+  /** The voyage as last reported, or null when there is none. */
+  get voyage(): VoyageReport | null {
+    return this.voyageReport;
+  }
+
+  /**
+   * True while the ship follows a voyage, or a voyage order waits to be sent. Steering then
+   * cancels it: the game should send no helm orders of its own meanwhile.
+   */
+  get voyageActive(): boolean {
+    if (this.pendingVoyage !== null) return this.pendingVoyage.order !== 'cancel';
+    return this.voyageReport?.status === 'sailing';
   }
 
   /** Server time the lease runs to, as last reported. */
@@ -234,6 +291,14 @@ export class SyncClient {
     return this.errorListeners.add(fn);
   }
 
+  /**
+   * Every join answer, voyage command answer and sync answer whose voyage changed. A join
+   * that ends an absence reports `distanceSailedM` above 0 once.
+   */
+  onVoyage(fn: (voyage: VoyageReport | null, source: VoyageSource) => void): Unsubscribe {
+    return this.voyageListeners.add(fn);
+  }
+
   /** Claim control of the ship for this tab in `sceneId`. Also restarts a stopped client. */
   join(sceneId: string, hullId: string): void {
     this.generation += 1;
@@ -244,10 +309,54 @@ export class SyncClient {
     this.pendingOrder = null;
     this.retryIntent = null;
     this.lastOrder = null;
+    this.pendingVoyage = null;
+    this.voyageReport = null;
     this.failures = 0;
     this.retryAtMs = Number.NEGATIVE_INFINITY;
     this.setState('joining');
     this.pump();
+  }
+
+  /**
+   * Sail through `waypoints` (world metres) under `sails`, from wherever the ship is when the
+   * server applies it. The voyage carries on while this tab is closed. A later call replaces
+   * the route; a helm order or `cancelVoyage` ends it. Retries reuse the command's id, so the
+   * server applies it once. Ignored unless joined or joining; throws a RangeError for a route
+   * the server would reject on its shape.
+   */
+  setVoyage(waypoints: readonly VoyageWaypoint[], sails: VoyageSails = 'full'): void {
+    if (waypoints.length < 1 || waypoints.length > this.tuning.voyageMaxWaypoints) {
+      throw new RangeError(`a voyage has 1 to ${this.tuning.voyageMaxWaypoints} waypoints`);
+    }
+    if (!waypoints.every((wp) => Number.isFinite(wp.x) && Number.isFinite(wp.z))) {
+      throw new RangeError('waypoints need finite x and z');
+    }
+    if (!VOYAGE_SAILS.includes(sails)) throw new RangeError('voyage sails must be full or reefed');
+    if (!this.isActive()) return;
+    this.pendingVoyage = {
+      commandId: this.commandId(),
+      epoch: null,
+      order: { waypoints: waypoints.map(({ x, z }) => ({ x, z })), sails },
+    };
+    // The voyage replaces any helm order still waiting; a re-join must not restore one either.
+    this.pendingOrder = null;
+    this.retryIntent = null;
+    this.lastOrder = null;
+    this.pump();
+  }
+
+  /** End the voyage: the ship holds where it is under furled sails. Ignored unless joined. */
+  cancelVoyage(): void {
+    if (!this.isActive()) return;
+    this.pendingVoyage = { commandId: this.commandId(), epoch: null, order: 'cancel' };
+    this.pump();
+  }
+
+  private commandId(): string {
+    const id = this.newCommandId();
+    if (!isCommandId(id))
+      throw new RangeError('newCommandId must return 16 to 64 characters from A-Z, a-z, 0-9, _ and -');
+    return id;
   }
 
   /**
@@ -266,6 +375,8 @@ export class SyncClient {
     };
     const latest = this.pendingOrder ?? this.retryIntent?.order ?? this.lastOrder;
     if (latest !== null && sameOrder(latest, next)) return;
+    // Manual control wins: an order given after a voyage command supersedes it.
+    if (this.pendingVoyage?.order !== 'cancel') this.pendingVoyage = null;
     this.pendingOrder = next;
     this.pump();
   }
@@ -292,6 +403,7 @@ export class SyncClient {
     this.generation += 1;
     this.pendingOrder = null;
     this.retryIntent = null;
+    this.pendingVoyage = null;
     this.needJoin = false;
     this.leavePromise = new Promise<void>((resolve) => {
       this.leaving = { epoch: this.currentEpoch, done: resolve };
@@ -342,7 +454,7 @@ export class SyncClient {
     if (this.inFlight) return;
     if (this.leaving !== null) {
       if (this.leaving.epoch === null) this.finishLeave();
-      else this.send('leave', { epoch: this.leaving.epoch }, null);
+      else this.send('leave', { epoch: this.leaving.epoch });
       return;
     }
     if (!this.isActive() || this.scene === null) return;
@@ -352,7 +464,7 @@ export class SyncClient {
       return;
     }
     if (this.needJoin || this.currentEpoch === null) {
-      this.send('join', this.joinBody(this.scene), null);
+      this.send('join', this.joinBody(this.scene));
       return;
     }
     const epoch = this.currentEpoch;
@@ -360,7 +472,11 @@ export class SyncClient {
     // An overdue poll goes first. On a slow link intents alone could otherwise fill every slot,
     // and the lease, the roster and the plan renewal all ride on the poll.
     if (now >= pollDueAtMs) {
-      this.send('sync', { epoch }, null);
+      this.send('sync', { epoch });
+      return;
+    }
+    if (this.pendingVoyage !== null) {
+      this.sendVoyage(epoch, this.pendingVoyage);
       return;
     }
     let wakeAtMs = pollDueAtMs;
@@ -400,9 +516,27 @@ export class SyncClient {
     this.send('intent', { epoch, seq: intent.seq, ...intent.order }, intent);
   }
 
-  private send(kind: SyncRequestKind, body: unknown, intent: SentIntent | null): void {
+  private sendVoyage(epoch: number, command: VoyageCommand): void {
+    if (command.epoch !== epoch) {
+      // The server binds a commandId to its epoch: a command carried over a re-join is new.
+      if (command.epoch !== null) command.commandId = this.commandId();
+      command.epoch = epoch;
+    }
+    const body: VoyageRequest =
+      command.order === 'cancel'
+        ? { epoch, commandId: command.commandId, cancel: true }
+        : { epoch, commandId: command.commandId, waypoints: command.order.waypoints, sails: command.order.sails };
+    this.send('voyage', body, null, command);
+  }
+
+  private send(
+    kind: SyncRequestKind,
+    body: unknown,
+    intent: SentIntent | null = null,
+    voyage: VoyageCommand | null = null,
+  ): void {
     this.inFlight = true;
-    const request: Request = { kind, generation: this.generation, sentAtMs: this.deps.now(), intent };
+    const request: Request = { kind, generation: this.generation, sentAtMs: this.deps.now(), intent, voyage };
     let answer: Promise<TransportResponse>;
     try {
       answer = this.deps.transport.post(MOVEMENT_PATHS[kind], body);
@@ -496,6 +630,14 @@ export class SyncClient {
     } else if (status === 403 && GUEST_VOYAGE_ENDED.includes(error.code)) {
       // Guest play closed, or a harbour master removed this guest ship: retrying cannot help.
       this.stop('stopped', error);
+    } else if (
+      request.kind === 'voyage' &&
+      (error.code === 'idempotency_conflict' || (status >= 400 && status < 500 && status !== 408 && status !== 429))
+    ) {
+      // A refused route (blocked, too long, guest): drop it; the ship keeps its current orders.
+      if (this.pendingVoyage === request.voyage) this.pendingVoyage = null;
+      this.markReachable();
+      this.errorListeners.emit(error);
     } else if (status === 429 || status >= 500 || status < 400 || status === 409 || status === 408) {
       this.fail(request, error);
     } else if (request.kind === 'join') {
@@ -513,7 +655,9 @@ export class SyncClient {
   private describe(kind: SyncRequestKind, response: TransportResponse): SyncError {
     try {
       const { error } = parseApiError(response.body);
-      return { request: kind, status: response.status, code: error.code, message: error.message };
+      const described: SyncError = { request: kind, status: response.status, code: error.code, message: error.message };
+      if (error.leg !== undefined) described.leg = error.leg;
+      return described;
     } catch (thrown) {
       if (!(thrown instanceof ProtocolError)) throw thrown;
       return { request: kind, status: response.status, code: `http_${response.status}`, message: 'Request failed' };
@@ -529,6 +673,10 @@ export class SyncClient {
       const answer = parseIntentResponse(body);
       this.feedClock(request, answer.serverTimeMs);
       this.onIntentAnswer(request, answer);
+    } else if (request.kind === 'voyage') {
+      const answer = parseVoyageResponse(body);
+      this.feedClock(request, answer.serverTimeMs);
+      this.onVoyageAnswer(request, answer);
     } else {
       const answer = parseSyncResponse(body);
       this.feedClock(request, answer.serverTimeMs);
@@ -566,6 +714,20 @@ export class SyncClient {
     this.plan = joined.plan;
     this.planListeners.emit(joined.plan);
     if (joined.plan.wind !== undefined) this.acceptWind(joined.plan.wind);
+    this.voyageReport = joined.voyage ?? null;
+    this.voyageListeners.emit(this.voyageReport, 'join');
+  }
+
+  private onVoyageAnswer(request: Request, answer: VoyageResponse): void {
+    if (this.pendingVoyage === request.voyage) this.pendingVoyage = null;
+    this.leaseUntil = answer.leaseUntilMs;
+    this.markReachable();
+    this.acceptOwnPlan(answer.plan);
+    if (answer.plan.wind !== undefined) this.acceptWind(answer.plan.wind);
+    // A newer command still waiting will report its own voyage.
+    if (this.pendingVoyage !== null) return;
+    this.voyageReport = answer.voyage;
+    this.voyageListeners.emit(answer.voyage, 'command');
   }
 
   private onIntentAnswer(request: Request, answer: IntentResponse): void {
@@ -591,6 +753,12 @@ export class SyncClient {
     this.acceptOwnPlan(answer.plan);
     this.acceptWind(answer.wind);
     this.rosterListeners.emit(answer.roster, this.serverNow());
+    const voyage = answer.voyage ?? null;
+    // A command in flight answers for itself; a cancelled voyage stays reported until replaced.
+    if (this.pendingVoyage !== null || (voyage === null && this.voyageReport?.status === 'cancelled')) return;
+    if (JSON.stringify(voyage) === JSON.stringify(this.voyageReport)) return;
+    this.voyageReport = voyage;
+    this.voyageListeners.emit(voyage, 'sync');
   }
 
   private setPollInterval(ms: number): void {
@@ -659,8 +827,9 @@ export class SyncClient {
    * the instant a request is refused, nor in a loop.
    */
   private rejoin(request: Request, error: SyncError): void {
-    // The helm's last order must survive the new epoch, which starts with furled sails.
-    this.pendingOrder ??= request.intent?.order ?? this.lastOrder;
+    // The helm's last order must survive the new epoch, which starts with furled sails. Not
+    // while a voyage sails: the server resumes it, and an order would cancel it.
+    if (!this.voyageActive) this.pendingOrder ??= request.intent?.order ?? this.lastOrder;
     this.retryIntent = null;
     this.lastOrder = null;
     this.needJoin = true;
@@ -671,6 +840,7 @@ export class SyncClient {
   private stop(state: 'superseded' | 'signed_out' | 'stopped', error: SyncError): void {
     this.pendingOrder = null;
     this.retryIntent = null;
+    this.pendingVoyage = null;
     this.needJoin = false;
     this.setState(state);
     this.errorListeners.emit(error);

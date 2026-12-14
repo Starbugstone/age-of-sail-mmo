@@ -77,10 +77,11 @@ All JSON, for signed-in captains and for [guest sessions](#guests), with the exi
 
 | Method and path | Body | Answer |
 | --- | --- | --- |
-| POST `/api/v1/movement/join` | `{sceneId, hullId, joinId?, resumeEpoch?}` | `{serverTimeMs, epoch, leaseUntilMs, nextPollMs, plan}` |
-| POST `/api/v1/movement/intent` | `{epoch, seq, headingDeg, sails, rowing}` | `{outcome: "accepted" \| "stale", serverTimeMs, leaseUntilMs, plan}` |
-| POST `/api/v1/movement/sync` | `{epoch}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, kind, name, hullId, plan}]}` |
-| POST `/api/v1/movement/leave` | `{epoch}` | `{serverTimeMs}`. The ship stops where it is and goes offline. |
+| POST `/api/v1/movement/join` | `{sceneId, hullId, joinId?, resumeEpoch?}` | `{serverTimeMs, epoch, leaseUntilMs, nextPollMs, plan, voyage?}` |
+| POST `/api/v1/movement/intent` | `{epoch, seq, headingDeg, sails, rowing}` | `{outcome: "accepted" \| "stale", serverTimeMs, leaseUntilMs, plan}`. Cancels a voyage. |
+| POST `/api/v1/movement/sync` | `{epoch}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, kind, name, hullId, plan, away?}], voyage?}` |
+| POST `/api/v1/movement/leave` | `{epoch}` | `{serverTimeMs}`. The ship stops where it is and goes offline, unless a voyage sails: then it sails on. A guest's ship is deleted. |
+| POST `/api/v1/movement/voyage` | `{epoch, commandId, waypoints: [{x, z}], sails}` or `{epoch, commandId, cancel: true}` | `{serverTimeMs, leaseUntilMs, plan, voyage}`. Registered captains only. See [offline voyages](#offline-voyages). |
 
 | Error code | Status | When |
 | --- | --- | --- |
@@ -88,12 +89,16 @@ All JSON, for signed-in captains and for [guest sessions](#guests), with the exi
 | `superseded` | 409 | `epoch` is older than the stored epoch: another tab joined later. Also answers an automatic re-join (`resumeEpoch` set) from a tab whose `joinId` no longer holds the ship. |
 | `lease_expired` | 409 | The lease ended. Join again. |
 | `scene_unknown`, `hull_unknown` | 422 | Not in the world data or ship catalogue |
-| `validation_failed` | 422 | Bad body (heading outside 0–360, unknown sail setting, negative seq) |
+| `validation_failed` | 422 | Bad body (heading outside 0–360, unknown sail setting, negative seq, a waypoint without finite `x` and `z`, more than `voyageMaxWaypoints` waypoints) |
 | `guest_play_closed` | 403 | Guests only: an administrator closed guest play. The guest's ship is deleted first. Final: the client stops and ends the guest voyage. |
 | `guest_removed` | 403 | Guests only: an administrator removed this guest ship. Final, as above. |
 | `guest_capacity` | 503 | Guests only, on a first join: `app.guest.max_concurrent` guest ships already sail. `Retry-After: 30`. |
+| `registered_only` | 403 | A guest sent a voyage command (set or cancel). Not final: the guest keeps sailing with intents. |
+| `route_blocked` | 422 | A voyage leg crosses land or passes closer than `voyageShoreMarginM` to the shore. The error carries `leg`, the index of the first refused leg (0 runs from the ship to the first waypoint). |
+| `voyage_too_long` | 422 | At the current wind the route would take longer than `voyageMaxMs`, or a leg points into the wind |
+| `idempotency_conflict` | 409 | A voyage `commandId` reused with a different body or epoch |
 | `unauthenticated` | 401 | Neither a signed-in account nor a guest session |
-| — | 429 | Rate limit: `movement_intent` (8, then 4 per second) or `movement_sync` (10, then 5 per 10 s); guests `guest_movement_intent` (6, then 3 per second) and `guest_movement_sync` (8, then 4 per 10 s) |
+| — | 429 | Rate limit: `movement_intent` (8, then 4 per second; voyage commands share it) or `movement_sync` (10, then 5 per 10 s); guests `guest_movement_intent` (6, then 3 per second) and `guest_movement_sync` (8, then 4 per 10 s) |
 
 **Join** resumes from the stored plan evaluated at `min(now, endMs, leaseUntil)`, which is the frozen final pose after a disconnect. A captain with no row spawns at the chart `spawn` in `manifest.json` at rest. Join increments the epoch, so the older tab gets `superseded`: this is the explicit session transfer. If the old lease is still live, the stored intent carries over. Otherwise the new plan holds the current heading with furled sails.
 
@@ -107,7 +112,7 @@ Without this, a timed-out join that landed late, or an automatic re-join racing 
 
 **Intent** with `seq` ≤ the stored sequence for this epoch answers `stale` with the current plan and writes nothing. That covers retries and intents that arrive out of order. The sequence restarts at 0 on each join, so the first intent of an epoch uses `seq` 1 or more. An accepted intent also renews the lease.
 
-**Sync** writes only when the plan ends within `renewWithinMs` (reissue it from the evaluated pose with the stored intent, renewing the lease) or, when it did not reissue, when `leaseHeartbeatMs` has passed since the last lease renewal. Otherwise it only reads. A plan stopped at the coast or the edge is not reissued until a new intent, and a reissue whose `endMs` would not pass the stored one is dropped, so a grounded ship writes only its heartbeat. The roster lists other ships in the same scene with a live lease, at most 200 candidates from the `(scene_id, lease_until_ms)` index. It keeps those whose plan, evaluated at *now*, lies within `interestRadiusM` of the caller, nearest first, capped at `rosterLimit`. Each entry carries `kind` (`captain` or `guest`) and `name`: a captain's account display name, or a guest's label such as `Guest 4821`. An optional `away: true` marks a registered captain whose ship keeps sailing its plan while disconnected (offline voyages, not yet sent by this server); clients treat a missing field as `false`, and guests never have it. While guest play is closed, guests are left out. It never sends email, IP, account id, guest key or intent fields of other players.
+**Sync** writes only when the plan ends within `renewWithinMs` (reissue it from the evaluated pose with the stored intent, renewing the lease) or, when it did not reissue, when `leaseHeartbeatMs` has passed since the last lease renewal. Otherwise it only reads. A plan stopped at the coast or the edge is not reissued until a new intent, and a reissue whose `endMs` would not pass the stored one is dropped, so a grounded ship writes only its heartbeat. The roster lists other ships in the same scene with a live lease, at most 200 candidates from the `(scene_id, lease_until_ms)` index, then ships left at sea ([offline voyages](#away-ships)) up to the same 200 in all. It keeps those whose plan, evaluated at *now*, lies within `interestRadiusM` of the caller, live ships first, then nearest first, capped at `rosterLimit`. Each entry carries `kind` (`captain` or `guest`) and `name`: a captain's account display name, or a guest's label such as `Guest 4821`. `away: true` marks a registered captain whose ship stays at sea while disconnected, sailing its voyage or at rest where it stopped; live entries carry no `away` key, clients treat a missing field as `false`, and guests never have it. While guest play is closed, guests are left out. It never sends email, IP, account id, guest key or intent fields of other players.
 
 `actorId` is the movement actor's own id (`movement_actor.id`), not an account id. Rows that existed before guests keep `id = user_id`, so plans already sent keep their actorId.
 
@@ -117,7 +122,7 @@ Without this, a timed-out join that landed late, or an automatic re-join racing 
 
 Table `movement_actor`, one row per captain or guest session: `id` (PK, the `actorId`), `user_id` (unique, nullable, FK cascade) or `guest_key` (unique, nullable; exactly one of the two is set, CHECK constraint), `guest_label`, `removed_at_ms` (an administrator removed this guest ship), `scene_id`, `hull_id`, `join_id` (the `joinId` that started the epoch, `''` when none), `load_permille`, `epoch`, `revision`, `intent_seq`, `intent` (JSON), `plan` (JSON, exactly what clients receive), `plan_end_ms`, `lease_until_ms`, `lease_renewed_ms`, `updated_at_ms`, index `(scene_id, lease_until_ms)`. The first migration added this table; its `down()` drops it and loses last positions, not accounts. The guest migration (`Version20261213200000`) adds the surrogate id and the guest columns; its `down()` deletes guest rows and restores `user_id` as the primary key, keeping captains' positions.
 
-Join, intent, sync and leave each lock the caller's row through its unique `user_id` or `guest_key` (`SELECT … FOR UPDATE`) in one short transaction. A first join inserts an empty placeholder row (lease 0, never listed) under that lock so the plan can carry its actor id; a refused join rolls it back. Concurrent first joins of one actor can deadlock or collide on the unique key; the transaction is retried up to 3 times. Nothing else is locked, so ships never wait on each other. The roster read runs after the commit without locks. A slightly stale roster is fine because each plan carries its own times.
+Join, intent, sync and leave each lock the caller's row through its unique `user_id` or `guest_key` (`SELECT … FOR UPDATE`) in one short transaction. A first join inserts an empty placeholder row (lease 0, never listed) under that lock so the plan can carry its actor id; a refused join rolls it back. Concurrent first joins of one actor can deadlock or collide on the unique key; the transaction is retried up to 3 times. Nothing else is locked but the caller's own voyage row ([voyage locks](#voyage-locks)), so ships never wait on each other. The roster read runs after the commit without locks. A slightly stale roster is fine because each plan carries its own times.
 
 **Lock order with the captain.** Movement never locks the `captain` row today. When dock and undock become movement transitions that touch the captain (berth, location), lock the `captain` row first, then the `movement_actor` row, the same order as market trades, so a trade and a dock cannot deadlock. Guests have no captain row; their transitions lock only their movement row.
 
@@ -150,7 +155,7 @@ The maintainer decided on 2026-12-13 that anonymous visitors may play the online
 | `guest_capacity` | 503 | `app.guest.max_concurrent` guest ships (default 50, a tuning number in `backend/config/services.yaml`) already hold a live lease. `Retry-After: 30` |
 | `invalid_input` | 422 | A non-empty body: the server chooses the identity |
 
-**Access.** `security.yaml` stays default-deny under `/api/v1/`. One explicit rule admits the four movement routes (`POST /api/v1/movement/(join|intent|sync|leave)`) through the `SHARED_SEA` voter, which grants a signed-in account or a session holding a guest identity. Every other route still needs `ROLE_USER`, so a guest gets 401 from captain, market (`/api/v1/markets/{port}`) and presence endpoints. Guests trade at a local solo market in the browser, with nothing saved.
+**Access.** `security.yaml` stays default-deny under `/api/v1/`. One explicit rule admits the movement routes (`POST /api/v1/movement/(join|intent|sync|leave|voyage)`) through the `SHARED_SEA` voter (the voyage route only to answer a guest 403 `registered_only` rather than a 401 that would sign the client out), which grants a signed-in account or a session holding a guest identity. Every other route still needs `ROLE_USER`, so a guest gets 401 from captain, market (`/api/v1/markets/{port}`) and presence endpoints. Guests trade at a local solo market in the browser, with nothing saved.
 
 **Limits** (trial-account style, after WoW's Starter Edition and Guild Wars 2 free accounts: play freely, touch nothing that belongs to others):
 
@@ -177,7 +182,7 @@ Other players' ships carry a nameplate, after Sea of Thieves, World of Warships,
 - **Screen-space, constant pixel size**: an HTML label over the canvas, 13 px × the interface scale, anchored above the masthead.
 - **Text**: a captain shows the account display name. A guest shows its label in muted italic plus a `GUEST` pill, so the tag is text and does not depend on colour. A captain flagged `away` gets a small italic "away" after the name (read as "Name (away)"). A dark outline (text shadow) keeps both readable over sky and sea. Names are cleaned of control characters and cut at 32 characters; on narrow screens long names are cut with an ellipsis.
 - **Range**: full opacity to 2 km, fading linearly to nothing at 3 km (the existing label range). Ships beyond the drawing range (6 km), not drawn yet or fully departed get no label. Under reduced motion there is no gradual fade: a label shows up to 2.5 km and hides beyond, and labels have no transitions.
-- **Priority**: nearest first (actor id breaks ties), at most 12 labels. A label that overlaps a nearer one is dropped; a dropped label blocks nothing.
+- **Priority**: live ships first, then ships whose captains are away (an away ship left at a busy quay never hides a player who is there), each nearest first (actor id breaks ties), at most 12 labels. A label that overlaps an earlier one is dropped; a dropped label blocks nothing.
 - **Hidden** off screen or behind the camera, while the HUD is hidden or a modal is open, and never on the own ship.
 - **Preference**: "Names over ships: All / Captains only / Off" in the help and settings panel (shown while on the shared sea), kept in `localStorage` as `aos.nameplates`.
 
@@ -192,6 +197,89 @@ Docking is not a movement transition yet, so a ship in port keeps its server pla
 The "Names over ships" setting is a select in the game's conditions panel, shown only on the shared sea; it is kept in `localStorage` under `aos.nameplates`. Nameplates are off while the chart is open or the HUD is hidden (H). When guest play closes or an administrator removes the ship, the game shows "Guest voyage ended" with the server's message.
 
 The demo build (`npm run build:demo`) has no API client: the shared-sea module still loads only through the inline `import.meta.env.MODE` test in `mode.ts`, and the guest seam (`account/guestSea.ts`) lives in the online-only chunk.
+
+## Offline voyages
+
+A captain can set a route and close the tab. The server works out where the ship is from the time that passed, when anyone asks: the captain on return, or another captain whose roster includes the ship. No daemon, cron or per-frame work moves it. Example: a route that takes 3 h, reopened after 2.5 h, still has about 30 minutes to go; reopened after 3 h or later, the ship lies at its waypoint at rest.
+
+Code: `App\Movement\VoyageEvaluator` (model), `VoyageKeeper` (checkpoints, revisions, visibility), `VoyageStore` (table), `StraightRouteLegs` (route check), `MovementService` (endpoints). Tests: `backend/tests/Functional/VoyageTest.php`, `frontend/e2e/journeys-offline.spec.ts`.
+
+### Model
+
+One motion model, online and offline. A voyage is a chain of `voyageStepMs` (30 s) steps aligned to its start `t0`. Step *k* runs from `t0 + k·step`: one `Planner::plan()` call from the step's start pose with the intent "steer at the current waypoint, voyage sails", limited to the end of the step. Its legs are ordinary plan legs, so `Trajectory` evaluates them and a plan carries them. The online plan of a voyage is the legs of the current step and the next one, from the step's own start pose; the poll after a step boundary issues the next. The pose a returning captain finds is the pose an online captain would have watched: `VoyageTest` checks both to 1e-6 m, and from any stored checkpoint to the bit.
+
+- **Wind lag.** Step *k* samples the wind at its start position at `t0 + k·step − step`, one step in the past, through `MovementWind` like every other plan. A past instant's regional weather never changes once read, so evaluating the same step later, after new publications, gives the same legs. With no weather published the fallback preset applies (revision 0). No evaluation reads the future.
+- **Arrival.** When a step's legs come within `waypointArriveM` (40 m) of the waypoint, they are cut at the closest approach (found to 1 ms) and the next stretch steers at the next waypoint. At the last one the voyage ends: speed 0, plan `end` `"arrived"`, intent with furled sails. The ship does not moor.
+- **Other ends.** A step that stops at the coast or the chart edge, or reaches `t0 + voyageMaxMs`, ends the voyage as `stopped` (plan `end` `"coast"`, `"edge"` or `"open"`). The ship then holds where it stopped.
+- **Manual control wins.** An accepted intent ends the voyage (`cancelled` while it sailed, cleared once it had ended) and plans from the evaluated pose. A cancel command does the same with a hold.
+- **Route change.** A new route starts a new voyage (`rev + 1`) at the current evaluated pose, rounded like any plan start.
+
+### Checkpoints and cost
+
+The voyage row stores a checkpoint: the step, its start time and exact pose, the waypoint index, the distance sailed and the status. Online reissues, joins and syncs store the newest one, so the next evaluation starts there. Observers do not write the owner's row: their progress goes to the Symfony app cache under the voyage's identity hash, and the owner's next evaluation starts from the furthest of the two.
+
+Measured 2026-12-13 on the development machine (8 cores at load average 21 from other work, PHP 8.3 CLI with opcache, `backend/var` bench script, median of 5), evaluating 3 h of voyage in open Ionian water:
+
+| Route | From a stale checkpoint (360 steps) | Per step (CPU) | From the previous step's checkpoint (1 step) |
+| --- | --- | --- | --- |
+| East, open water | 276 ms wall, 213 ms CPU | 0.59 ms | 3.2 ms wall, 1.3 ms CPU |
+| South-east, across coast index bands | 421 ms wall, 374 ms CPU | 1.04 ms | 3.1 ms wall, 1.6 ms CPU |
+
+The first version took about 10 ms per step: 2.4 ms in a weather query and 5.5 ms sampling the coast. Two changes brought it down without changing a single pose. `WeatherHistory` reads the published rows once per publication interval for all the past instants of a request. `Planner` skips coast sampling when the start's shore clearance exceeds everything the plan can travel plus the hull clearance, and the start is as far inside the edge margin (`PlannerOpenWaterTest` checks the shortcut never changes a plan).
+
+From those numbers: `voyageMaxMs` is 6 h, `voyageMaxStepsPerEval` 720 (6 h of steps, so the owner's join after any absence always finishes the voyage, about 0.75 s of CPU at the slower rate), and `voyageRosterStepsPerSync` 120 for all away ships of one roster together (about 0.12 s). An away ship that needs more steps than the budget is left out of that roster; its progress is cached, so it appears a few polls later. These are tuning defaults from a loaded laptop, not hosting capacity.
+
+### Away ships
+
+A ship whose captain left stays in other captains' rosters with `away: true`: sailing its voyage (observers receive a plan derived from the voyage, never the intent), at rest where the voyage ended, or wherever it stopped when the captain left. It stays visible until `awayVisibleMs` (7 days) after the later of the captain leaving and the voyage ending, and in any case until the captain joins again. Guests never get a voyage or away visibility: the voyage endpoints answer them `registered_only`, and only movement rows with an account (`user_id` set, no `guest_key`) can have a voyage row.
+
+The query stays bounded. Each voyage row carries `visible_until_ms` (with 1 h slack, so an online ship rewrites it rarely) and the box `min_x..max_x, min_z..max_z` the ship can still occupy (its checkpoint, the remaining waypoints, 2 km margin). The roster reads `(scene_id, visible_until_ms, min_x, max_x, min_z, max_z)` from one index, joined to `movement_actor` on the actor id for captains whose lease has ended (never guest rows) and to `user_account` for the name, longest visibility first, after the live captains and within the same 200-candidate cap. It locks nothing. The exact visibility (seven days after arrival, not after the voyage's time cap) is checked on the evaluated voyage.
+
+Observers order plans by (epoch, rev). A derived plan's revision is `rev_base + (step − rev_step)` within the epoch: one more per step, and the step after the end once a voyage ended. The owner's join resets `rev_base` to its new revision.
+
+### Voyage locks
+
+| Request | Locks, in order |
+| --- | --- |
+| Voyage set or cancel | `captain` by account id (when the captain exists), `movement_actor` by account id, `movement_voyage` by actor id — the [global order](../backend/README.md#lock-order) |
+| Join, intent, sync, leave | `movement_actor`, then `movement_voyage` by actor id (captains only) |
+| Roster (observers) | None |
+
+Each request is one short transaction; `MovementStore::transactional` retries a deadlock up to three times. Voyage commands are idempotent through `commandId` (16 to 64 of `[A-Za-z0-9_-]`): the row keeps the last command's id, a hash of its body and epoch, and its answer. The same id and body replays the answer and writes nothing; the same id with another body answers `idempotency_conflict`.
+
+### Storage and rollback
+
+Migration `Version20261213213000` only adds `movement_voyage`, one row per captain's movement actor (PK `actor_id`, FK to `movement_actor.id` with cascade, so it runs after `Version20261213200000`, which made that id the surrogate key; deleting an account deletes its actor row and its voyage): the route (`waypoints`, `sails`, `hull_id`, `load_permille`, `t0_ms`, `start_pose`), `rev`, `status` (`idle`, `sailing`, `arrived`, `stopped`, `cancelled`), `checkpoint`, `arrived_at_ms`, the derived-revision base (`plan_epoch`, `rev_base`, `rev_step`), `away_sailed_m`, the command fields and the visibility box. `movement_actor` is unchanged. `down()` drops the table (run it before rolling back `Version20261213200000`): voyages in progress are lost, each ship stays at the last plan stored for it (at most two steps past its last write), and away ships leave rosters at once. A code rollback without `down()` leaves the table unread, with the same effect. `VoyageMigrationTest` runs `down()` and `up()` again; `GuestActorMigrationTest` rolls this migration back before the guest migration and forward after it.
+
+### Failure and reconnect cases
+
+| Case | Behaviour |
+| --- | --- |
+| Voyage answer lost | The client resends the same `commandId`; the server replays the stored answer |
+| Lease expired before the command arrived | `lease_expired`; the client joins again and resends the route under a new `commandId`, because ids are bound to the epoch. The route then starts from the pose at the new join. |
+| Tab closes during a voyage | `leave` ends the lease and keeps the voyage. A tab that closes without `leave` lets the lease lapse; the voyage sails on either way. |
+| Captain returns | Join evaluates the voyage from the stored checkpoint at the moment the captain left and at now, stores the new checkpoint and reports `distanceSailedM` once ("While you were away"). The client takes the plan as the new session's. |
+| Re-join while a voyage sails | The client does not resend its last helm order, which would cancel the voyage |
+| Two tabs | The newer join supersedes the older as before; the voyage belongs to the captain, not the tab |
+| Weather published while away | Steps already past keep the wind they read; later steps read the new one |
+| Coast across the route | Refused when set (`route_blocked` with the leg). The planner's coast stop still applies while sailing and ends the voyage as `stopped` |
+| Database down | Requests fail and the client backs off. Nothing moves the ship meanwhile, and nothing is lost: the next evaluation catches up from the stored checkpoint. |
+
+### Client
+
+`SyncClient.setVoyage(waypoints, sails)` and `cancelVoyage()` send the command with a fresh `commandId` and retry it with the same id; `onVoyage` reports the voyage of every join, command and changed sync; `voyageActive` tells the game to send no helm orders meanwhile. On the shared sea (the online build, or `?mp=1` in dev) the Mediterranean sends a registered captain's plotted course as one voyage of its ordered stops, up to `voyageMaxWaypoints` (12); when that voyage arrives and the course has stops left, the open tab sends the next 12 (`voyageStops` in `multiplayer/voyage.ts`). Editing the course replaces the voyage with the edited stops. The game steers the local prediction along the voyage without intents and shows a dismissible "While you were away" note after a return. While the voyage sails to the course's destination, the server's `remainingSeconds` replaces the client's estimate wherever that estimate times the destination: the itinerary total and destination row on the chart, and, once one stop is left, the helm's `waypoint-eta` (`data-source="server"`) and the chart's current-waypoint line. Voyage reports, refusals and a dismissed note republish the HUD reading at once instead of waiting for the frame loop, which stalls on software renderers. A refused route keeps the online pilot (intents, as before) and says why. A guest's courses never become voyages (`sail(…, voyages)` is false for a guest), so its pilot always steers with intents. Away captains' ships get the "away" nameplate mark ([nameplates](#nameplates)).
+
+### Deviations and limits
+
+- Status `stopped` (coast, edge or the time cap) is added to `sailing` and `arrived`. `currentIndex` equals the waypoint count once arrived.
+- Voyage plans start at the checkpoint's exact pose, not a rounded one, so the online and offline evaluations are bit-identical. Clients evaluate them unchanged.
+- Cancel is `POST … {cancel: true}`; there is no DELETE.
+- Routes are straight legs (`RouteLegs` is the seam for a router). A leg into the wind is refused as `voyage_too_long` because a straight voyage cannot tack; the online pilot still can.
+- `remainingSeconds` times each remaining leg at the hull's passage speed in the current step's wind. It ignores turns and acceleration: a 3 h route from rest arrives about 25 s after the first estimate. The client's own estimate (`atlas/arrival.ts`) also models tacking and acceleration; it still times intermediate stops (the server reports only the time to a voyage's last stop), destinations the player is only considering, and any course that is not a voyage.
+- A course can have up to 160 stops (`maxStops` in `navigation.json`), and a voyage carries 12. Only an open tab sends the next 12: a captain who closes the tab on a longer course finds the ship at the 12th stop, and the note says it reached its last waypoint. A reload also forgets the stops beyond the current voyage. Raising `voyageMaxWaypoints`, or storing the whole course on the server, would lift this; both cost request size and evaluation time, so they wait for a measured need.
+- The load is fixed when the route is set. A trade during a voyage applies from the next route.
+- A publication whose effective time equals a step's sample instant is read by that step.
+- Guests are recognised by the guest identity in the session (`Actor::isGuest()`), and stored rows by `movement_actor.guest_key` (`VoyageKeeper::eligible()`).
 
 ## Client package (`@aos/net-sync`)
 

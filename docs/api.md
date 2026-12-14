@@ -61,11 +61,30 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | GET | `/api/v1/markets/{port}` | [Quay market](#markets) board: `{board: {stock, purse, hold}, receipt: null}` |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, total}` → 200 `{board, receipt}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
-| POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan}` |
+| POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?}` |
+| POST | `/api/v1/movement/voyage` | Set, replace or cancel a voyage that sails on while the captain is offline (registered captains; a guest gets 403 `registered_only`): see [voyage](#voyage) |
 
 The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again. The online game build calls these endpoints through [`@aos/game-api`](ocean-lab.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false, "guestPlay": true}` or `{"authenticated": true, "user": {...}, "guestPlay": true}`).
 
 **Guest play.** A visitor without an account may play the online build as a guest when `guestPlay` is `true`. Guest play runs in the browser with the demo rules, calls no captain, market, weather or presence endpoint and saves nothing on the server. On the shared sea a guest sails through the [movement endpoints](movement-sync.md#guests) with a server-chosen identity (`POST /api/v1/auth/guest`) and is shown to other players with its label and a GUEST tag. When `guestPlay` is `false` the game asks the visitor to sign in. The value is read at each request (one primary-key read): a change on `/admin/settings` applies to the next boot, and guest ships leave the shared sea within one sync (403 `guest_play_closed`).
+
+### Voyage
+
+`POST /api/v1/movement/voyage`, registered captains only (a guest gets 403 `registered_only`), same session, JSON and rate limit (`movement_intent`) as intents.
+
+```json
+{"epoch": 2, "commandId": "4f0c2a1e-7b7d-4a8e-9a51-0d6f3c2b9e11", "waypoints": [{"x": 320509, "z": -184023}], "sails": "full"}
+{"epoch": 2, "commandId": "c1d2e3f4-0000-4000-8000-000000000002", "cancel": true}
+```
+
+The answer is `{serverTimeMs, leaseUntilMs, plan, voyage}`. Join and sync add the same `voyage` object while a voyage sails, and after it arrived or stopped until the next order:
+
+```json
+{"status": "sailing", "waypoints": [{"x": 320509, "z": -184023}], "currentIndex": 0, "remainingSeconds": 1780,
+ "progress": 0.8312, "distanceSailedM": 136407.2, "rev": 1}
+```
+
+`status` is `sailing`, `arrived` or `stopped` (`cancelled`, with `rev` only, answers a cancel). `remainingSeconds` is an estimate at the current wind, 0 once arrived and null once stopped. `distanceSailedM` is what the ship sailed while its captain was away, reported by the join that ends the absence. `arrivedAtMs` (UTC ms) appears once the voyage ended. Errors: `route_blocked` (422, with `leg`), `voyage_too_long` (422), `validation_failed` (422), `idempotency_conflict` (409), and the session errors of every movement call. Model, limits and locks: [offline voyages](movement-sync.md#offline-voyages).
 
 ### Accounts
 

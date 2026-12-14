@@ -53,6 +53,7 @@ describe('roster → views', () => {
       name: `Captain ${actorId}`,
       hullId: 'hero-merchant',
       plan: plan(actorId),
+      away: false,
     });
     const wanted = () => roster.actorIds().map((actorId) => ({ actorId, hullId: roster.entry(actorId)!.hullId }));
     const drawn = new Map<number, string>();

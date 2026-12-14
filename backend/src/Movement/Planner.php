@@ -86,6 +86,9 @@ final class Planner
     /** Cuts the plan back to the last sample before it enters a coastline ring or the edge margin. */
     private function clipAtCoast(PlannedPath $path, Hull $hull): PlannedPath
     {
+        if ($this->farFromEverything($path, $hull)) {
+            return $path;
+        }
         $topWorldSpeed = max($hull->maxSpeedMs, $path->start->v) * max($this->voyage->groundScale, $this->voyage->hardTurnScale);
         $stepMs = max(1, min($this->tuning->coastSampleMs, (int) floor($this->tuning->coastSampleMaxM / max(1e-9, $topWorldSpeed) * 1000)));
         // Older saved poses may already be inside the margin. Allow turning in
@@ -109,6 +112,29 @@ final class Planner
         }
 
         return $path;
+    }
+
+    /**
+     * True when no sample of the plan can reach the coast or the edge margin: the start is open
+     * water farther from every shoreline than the plan can travel plus the hull clearance, and
+     * as far inside the edge margin. Every sample then passes clipAtCoast()'s checks, so skipping
+     * them gives the same plan for a fraction of the work. Open-sea voyages rely on it.
+     */
+    private function farFromEverything(PlannedPath $path, Hull $hull): bool
+    {
+        $reach = 0.0;
+        $p = $path->start;
+        foreach ($path->legs as $leg) {
+            $reach += $leg->s * max($p->v, $leg->vt) * $leg->ms / 1000;
+            $p = Trajectory::advance($p, $leg, $leg->ms / 1000);
+        }
+        $radius = $reach + $hull->shoreClearanceM + 1.0;
+        $x = $path->start->x;
+        $z = $path->start->z;
+
+        return null === $this->coast->check($x, $z)
+            && $this->coast->edgeRoom($x, $z) > $reach + 1.0
+            && $this->coast->clearance($x, $z, $radius) >= $radius;
     }
 
     private static function truncate(PlannedPath $path, int $keepMs, string $end): PlannedPath
