@@ -38,6 +38,7 @@ import {
   apparentWind,
   currentDraft,
   effectiveWind,
+  sailingWind,
   stepShip,
   shallowest,
   windHeel,
@@ -854,7 +855,7 @@ export async function startLab(
     wakeMotion = motion;
     traffic.sampleMotion(sim.interpolation);
     ocean.advance(timeSec, motion.pos);
-    const apparent = apparentWind(visualWind(), motion.headingRad, motion.speedMs);
+    const apparent = apparentWind(sailingWind(visualWind()), motion.headingRad, motion.speedMs);
     const pose = buoyancy.step(dtSec, timeSec, {
       grounded: motion.grounded,
       squatM: motion.squatM,
@@ -914,7 +915,7 @@ export async function startLab(
       return;
     }
     soundConditions.town = null;
-    soundConditions.apparentWindMs = apparentWind(visualWind(), motion.headingRad, motion.speedMs).speedMs;
+    soundConditions.apparentWindMs = apparentWind(sailingWind(visualWind()), motion.headingRad, motion.speedMs).speedMs;
     soundConditions.speedMs = motion.speedMs;
     soundConditions.bowImpact = state.sim.paused || document.hidden ? 0 : ocean.bowImpact;
     soundConditions.seaState = env.seaState;
@@ -947,9 +948,11 @@ export async function startLab(
     const wind = visualWind();
     const meanWind = environment.environment.wind;
     const windAngle = angleDelta(motion.headingRad, wind.fromRad);
-    const apparent = apparentWind(wind, motion.headingRad, motion.speedMs);
+    const sailing = sailingWind(wind);
+    const apparent = apparentWind(sailing, motion.headingRad, motion.speedMs);
     state.windReadings = {
       trueMs: wind.speedMs,
+      sailingMs: sailing.speedMs,
       gust: wind.gust ?? 1,
       apparentMs: apparent.speedMs,
       apparentRelRad: apparent.relRad,
@@ -1074,7 +1077,7 @@ export async function startLab(
     lastPose = pose;
     const motion = sim.current();
     const wind = visualWind();
-    const apparent = apparentWind(wind, motion.headingRad, motion.speedMs);
+    const apparent = apparentWind(sailingWind(wind), motion.headingRad, motion.speedMs);
     const hunt = state.trade?.patrol;
     const wear = 1 - (hunt?.hull ?? patrol.hull) / patrol.hull;
     const foe = trade.state().encounter;

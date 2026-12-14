@@ -138,6 +138,10 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
     $yawAccel = $hull['yawAccelRadS2'] / (1 + 0.32 * $load);
     $wind = $trial['windMs'];
     $gale = smoothWeight(($wind - 12) / 10);
+    // sailingWindMs in model.ts: the sails drive with real light air lifted to a floor.
+    $sailingWind = $wind >= $voyage['sailingWindFullMs']
+        ? $wind
+        : $voyage['sailingWindFloorMs'] + (1 - $voyage['sailingWindFloorMs'] / $voyage['sailingWindFullMs']) * max(0, $wind);
     $polar = $hull['polar'];
     $firstDrive = array_key_first(array_filter($polar['speedFactor']));
     $edge = deg2rad($polar['twaDeg'][$firstDrive - 1]);
@@ -183,7 +187,7 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
                 continue;
             }
             $angle = abs(angleDelta($heading, $from));
-            $drive = polarAt($polar, rad2deg($angle)) * $wind * $power;
+            $drive = polarAt($polar, rad2deg($angle)) * $sailingWind * $power;
             $target = $sea * $efficiency * min($drive, $hull['maxSpeedMs']) / $mass ** 0.22;
             $target = max($target, $pull * $hull['rowingSpeedMs'] / $mass ** 0.22);
             $coast = $hull['coastTimeSec'] * ($order['sails'] === 'furled' ? $voyage['furledCoastFactor'] : 1);

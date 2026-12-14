@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { knotsToMs, type ShipMotionState, type WorldQuery } from '@aos/contracts';
-import { FIXED_STEP_SEC, HULLS, LocalShipSimulator, stepShip, shallowest, resolvePair } from './index';
+import {
+  FIXED_STEP_SEC,
+  HULLS,
+  LocalShipSimulator,
+  passageTarget,
+  polarFactor,
+  sailingWind,
+  sailingWindMs,
+  stepShip,
+  shallowest,
+  resolvePair,
+} from './index';
+import voyage from '@shared/data/sailing/voyage.json';
 
 const hull = HULLS['hero-merchant']!;
 const start: ShipMotionState = {
@@ -67,6 +79,38 @@ describe('sailing model baseline', () => {
   });
 });
 
+describe('sailing wind', () => {
+  const { sailingWindFloorMs: floor, sailingWindFullMs: full } = voyage;
+
+  it('lifts light air to the floor and fades the lift out by the full-wind speed', () => {
+    expect(sailingWindMs(0)).toBe(floor);
+    expect(sailingWindMs(-3)).toBe(floor);
+    expect(sailingWindMs(full)).toBeCloseTo(full, 12);
+    expect(sailingWindMs(full + 5)).toBe(full + 5);
+    // The screenshot case: 3.7 kn observed drives the sails like about 10.9 kn.
+    expect(sailingWindMs(knotsToMs(3.7)) / knotsToMs(1)).toBeCloseTo(10.9, 1);
+    let previous = -1;
+    for (let ms = 0; ms <= 40; ms += 0.25) {
+      const lifted = sailingWindMs(ms);
+      expect(lifted).toBeGreaterThan(previous);
+      expect(lifted).toBeGreaterThanOrEqual(ms);
+      previous = lifted;
+    }
+  });
+
+  it('keeps direction and gust and only changes speed', () => {
+    const wind = { fromRad: 1.2, speedMs: 2, gust: 1.1 };
+    expect(sailingWind(wind)).toEqual({ fromRad: 1.2, speedMs: sailingWindMs(2), gust: 1.1 });
+  });
+
+  it('gives a brig in a flat calm steerage way on a reach, but nothing in the no-go sector', () => {
+    const hull = HULLS['hero-merchant']!;
+    const calm = { hull, wind: { fromRad: 0, speedMs: 0 }, loadFraction: 0 };
+    expect(passageTarget(calm, 'full', polarFactor(hull, Math.PI / 2))).toBeCloseTo(0.65 * floor, 12);
+    expect(passageTarget(calm, 'full', polarFactor(hull, 0.3))).toBe(0);
+  });
+});
+
 describe('apparent wind', () => {
   it('adds a head wind from boat speed', async () => {
     const { apparentWind } = await import('./wind');
@@ -102,7 +146,9 @@ describe('merchant handling', () => {
     expect(sail(broad, 10, 0, 'full', 0.5, wind).speedMs).toBeGreaterThan(0.8 * cruise.speedMs);
     const running = sail({ ...start, headingRad: Math.PI }, 90, 0, 'full', 0.5, wind);
     const close = sail({ ...start, headingRad: (50 * Math.PI) / 180 }, 90, 0, 'full', 0.5, wind);
-    expect(running.speedMs).toBeLessThan(cruise.speedMs);
+    // From 18 kn the lifted sailing wind (sailingWindMs) holds both reaches at hull speed.
+    if (knots < 18) expect(running.speedMs).toBeLessThan(cruise.speedMs);
+    else expect(running.speedMs).toBeCloseTo(cruise.speedMs, 6);
     expect(close.speedMs).toBeLessThan(0.7 * running.speedMs);
     const next = sail(cruise, 1, 0, 'full', 0.5, wind);
     const groundSpeed = Math.hypot(next.pos.x - cruise.pos.x, next.pos.z - cruise.pos.z);

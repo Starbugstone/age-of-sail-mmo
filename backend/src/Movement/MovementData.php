@@ -36,6 +36,8 @@ final class MovementData
             Json::float($voyage['hardTurnScale'] ?? null),
             Json::float($voyage['furledCoastFactor'] ?? null),
             array_map(Json::float(...), Json::arr($weather['passageSpeedFactor'] ?? null)),
+            Json::float($voyage['sailingWindFloorMs'] ?? null),
+            Json::float($voyage['sailingWindFullMs'] ?? null),
         );
     }
 

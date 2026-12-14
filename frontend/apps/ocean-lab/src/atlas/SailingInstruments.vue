@@ -46,6 +46,7 @@ defineExpose({ openSettings, closeSettings });
       :heading-rad="ship.headingRad"
       :wind-from-rad="ship.windFromRad"
       :wind-speed-ms="ship.windSpeedMs"
+      :sailing-wind-ms="ship.sailingWindMs"
       :no-go-half-angle-rad="ship.noGoHalfAngleRad"
       :at-anchor="ship.anchored"
       :rowing="ship.rowingPhase"

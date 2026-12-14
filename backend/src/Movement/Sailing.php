@@ -83,6 +83,16 @@ final class Sailing
         return 1 + 0.65 * ($massRatio - 1);
     }
 
+    /** Port of sailingWindMs in model.ts: real light air lifted to a floor that fades out by the full-wind speed. */
+    public static function sailingWindMs(Voyage $voyage, float $realMs): float
+    {
+        $real = max(0.0, $realMs);
+
+        return $real >= $voyage->sailingWindFullMs
+            ? $real
+            : $voyage->sailingWindFloorMs + (1 - $voyage->sailingWindFloorMs / $voyage->sailingWindFullMs) * $real;
+    }
+
     /** Deep-water equilibrium speed (m/s) for the given polar factor. */
     public static function passageTarget(Hull $hull, Voyage $voyage, float $loadFraction, float $windMs, string $sea, string $sails, float $polar): float
     {
@@ -91,7 +101,7 @@ final class Sailing
         $seaFactor = $voyage->passageSpeedFactor[$sea] ?? throw new \InvalidArgumentException(\sprintf('Unknown sea state "%s".', $sea));
         $power = self::SAIL_POWER[$sails] ?? throw new \InvalidArgumentException(\sprintf('Unknown sail setting "%s".', $sails));
 
-        return $seaFactor * $efficiency * min($hull->maxSpeedMs, $polar * $windMs * $power) / self::massRatio($hull, $loadFraction) ** 0.22;
+        return $seaFactor * $efficiency * min($hull->maxSpeedMs, $polar * self::sailingWindMs($voyage, $windMs) * $power) / self::massRatio($hull, $loadFraction) ** 0.22;
     }
 
     public static function rowingTarget(Hull $hull, float $loadFraction): float

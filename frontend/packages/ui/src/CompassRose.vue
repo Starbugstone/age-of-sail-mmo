@@ -14,6 +14,8 @@ const props = defineProps<{
   headingRad: number;
   windFromRad: number;
   windSpeedMs: number;
+  /** Wind the sails drive with (sailingWindMs), shown under the observed wind when given. */
+  sailingWindMs?: number;
   noGoHalfAngleRad: number;
   waypointBearingRad: number | null;
 }>();
@@ -92,6 +94,11 @@ const sailPoint = computed(() => {
       <div v-if="detailedWind" class="wind" data-testid="hud-wind">
         Wind from <strong>{{ bearingLabel(windFromRad) }}</strong><br />
         {{ msToKnots(windSpeedMs).toFixed(1) }} kn · Force {{ beaufort(windSpeedMs) }}
+        <template v-if="sailingWindMs !== undefined"
+          ><br /><span class="sailing-wind" data-testid="hud-sailing-wind"
+            >Sails draw {{ msToKnots(sailingWindMs).toFixed(1) }} kn</span
+          ></template
+        >
       </div>
       <div
         v-else
@@ -158,6 +165,9 @@ text {
 }
 .wind {
   color: #a9e7ef;
+}
+.sailing-wind {
+  color: #e6dcc4;
 }
 .sail-point {
   color: var(--hud-gold, #ffda98);

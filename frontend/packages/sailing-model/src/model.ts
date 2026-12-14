@@ -40,6 +40,23 @@ export interface SailingConditions {
 
 const SAIL_POWER: Record<HelmInput['sails'], number> = { furled: 0, reefed: 0.6, full: 1 };
 
+/**
+ * Wind speed the sails drive with. Real light air would leave ships crawling, so the speed is
+ * lifted to at least sailingWindFloorMs and the lift fades linearly to nothing at
+ * sailingWindFullMs. Direction is untouched; sea state, gale and drift keep the real speed.
+ */
+export function sailingWindMs(realMs: number): number {
+  const floor = voyage.sailingWindFloorMs;
+  const full = voyage.sailingWindFullMs;
+  const real = Math.max(0, realMs);
+  return real >= full ? real : floor + (1 - floor / full) * real;
+}
+
+/** The same wind with its speed lifted for sailing, for sails, heel and the helm display. */
+export function sailingWind<W extends WindState>(wind: W): W {
+  return { ...wind, speedMs: sailingWindMs(wind.speedMs) };
+}
+
 /** Interpolated polar speed factor for a true wind angle (0 = head to wind, π = dead downwind). */
 export function polarFactor(hull: HullDefinition, twaRad: number): number {
   const deg = Math.abs((twaRad * 180) / Math.PI);
@@ -78,7 +95,7 @@ export function passageTarget(cond: SailingConditions, sails: HelmInput['sails']
   return (
     (weather.passageSpeedFactor[cond.seaState ?? 'breeze'] *
       efficiency *
-      Math.min(hull.maxSpeedMs, polar * wind.speedMs * SAIL_POWER[sails])) /
+      Math.min(hull.maxSpeedMs, polar * sailingWindMs(wind.speedMs) * SAIL_POWER[sails])) /
     Math.pow(massRatio, 0.22)
   );
 }

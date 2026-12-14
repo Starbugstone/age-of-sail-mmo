@@ -21,7 +21,7 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 import { createBuoyancy } from '@aos/ocean';
-import { HULLS, apparentWind, windHeel } from '@aos/sailing-model';
+import { HULLS, apparentWind, sailingWind, windHeel } from '@aos/sailing-model';
 import { loadLabShip } from '../modelAssets';
 import type { ActorKind } from '@aos/net-sync';
 import {
@@ -189,7 +189,7 @@ export class RemoteFleet {
       if (!ship.visible) continue;
       const sails: SailPlan = ship.speedMs > SAILING_SPEED_MS ? 'full' : 'furled';
       const sailFill = sails === 'full' ? 1 : 0;
-      const apparent = apparentWind(wind, ship.headingRad, ship.speedMs);
+      const apparent = apparentWind(sailingWind(wind), ship.headingRad, ship.speedMs);
       ship.pose = ship.buoyancy.step(ctx.dtSec, ctx.timeSec, {
         pos: ship.pos,
         headingRad: ship.headingRad,
