@@ -103,7 +103,9 @@ final class MovementController
         }
         $intent ? $this->limits->movementIntent($actor) : $this->limits->movementSync($actor);
         try {
-            return new JsonResponse($action($actor));
+            $answer = $action($actor);
+
+            return new JsonResponse($answer, isset($answer['catchingUp']) ? Response::HTTP_ACCEPTED : Response::HTTP_OK);
         } catch (MovementException $e) {
             $response = ApiError::response($e->errorCode, $e->getMessage(), $e->status, $e->fields, $e->extra);
             if (Response::HTTP_SERVICE_UNAVAILABLE === $e->status) {

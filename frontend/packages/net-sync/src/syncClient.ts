@@ -88,7 +88,8 @@ export interface SyncClientOptions {
  */
 export const GUEST_VOYAGE_ENDED: readonly string[] = ['guest_play_closed', 'guest_removed'];
 
-export type SyncState = 'idle' | 'joining' | 'live' | 'reconnecting' | 'superseded' | 'signed_out' | 'stopped';
+export type SyncState =
+  'idle' | 'joining' | 'catching_up' | 'live' | 'reconnecting' | 'superseded' | 'signed_out' | 'stopped';
 
 export type SyncRequestKind = 'join' | 'intent' | 'sync' | 'leave' | 'voyage';
 
@@ -426,7 +427,12 @@ export class SyncClient {
   }
 
   private isActive(): boolean {
-    return this.currentState === 'joining' || this.currentState === 'live' || this.currentState === 'reconnecting';
+    return (
+      this.currentState === 'joining' ||
+      this.currentState === 'catching_up' ||
+      this.currentState === 'live' ||
+      this.currentState === 'reconnecting'
+    );
   }
 
   private setState(next: SyncState): void {
@@ -622,7 +628,21 @@ export class SyncClient {
       this.fail(request, { request: request.kind, status: 0, code: 'network', message: 'No answer from the server' });
       return;
     }
-    const { status } = response;
+    const { status, body } = response;
+    if (
+      request.kind === 'join' &&
+      status === 202 &&
+      typeof body === 'object' &&
+      body !== null &&
+      'catchingUp' in body &&
+      body.catchingUp === true
+    ) {
+      // The server committed a checkpoint but has not granted control yet. Retry the same join.
+      this.failures = 0;
+      this.retryAtMs = this.deps.now() + 1000;
+      this.setState('catching_up');
+      return;
+    }
     if (this.isOk(response)) {
       try {
         this.onSuccess(request, response.body);

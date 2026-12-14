@@ -58,6 +58,16 @@ final class VoyageStore
         );
     }
 
+    /** Narrow only the roster index after an observer sees arrival. Never overwrite a new course or lease. */
+    public function endVisibility(int $actorId, int $rev, int $epoch, int $until): void
+    {
+        $this->db->executeStatement(
+            'UPDATE movement_voyage SET visible_until_ms = ?
+             WHERE actor_id = ? AND rev = ? AND plan_epoch = ? AND status = ? AND visible_until_ms > ?',
+            [$until, $actorId, $rev, $epoch, self::SAILING, $until],
+        );
+    }
+
     /**
      * Away ships whose box overlaps the square of half-side $radius around (x, z), without
      * locks: scene and visible_until_ms from the index, then the box columns it carries. Only

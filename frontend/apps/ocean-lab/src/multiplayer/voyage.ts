@@ -55,8 +55,6 @@ export function voyageRefusal(error: SyncError): string {
   switch (error.code) {
     case 'route_blocked':
       return 'Land lies across that course. Plot a waypoint in open water; the pilot steers only while you are online.';
-    case 'voyage_too_long':
-      return 'Too far for a six-hour voyage. Choose a closer waypoint to sail offline.';
     case 'registered_only':
       return 'Guests cannot leave a voyage running. The pilot steers only while you are online.';
     default:

@@ -172,7 +172,8 @@ final class VoyageKeeper
     {
         $tuning = $this->data->tuning();
         if (VoyageStore::SAILING === $row['status'] && null === $endedAtMs) {
-            return max($leaseUntilMs, $row['t0_ms'] + $tuning->voyageMaxMs) + $tuning->awayVisibleMs;
+            // No expiry while under way. An observer can narrow this once it sees the voyage end.
+            return \PHP_INT_MAX - self::VISIBLE_SLACK_MS;
         }
 
         return max($leaseUntilMs, $endedAtMs ?? $row['arrived_at_ms'] ?? 0) + $tuning->awayVisibleMs;

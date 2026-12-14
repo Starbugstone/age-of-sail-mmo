@@ -46,7 +46,6 @@ describe('voyage words', () => {
     expect(voyageRefusal({ request: 'voyage', status: 422, code: 'route_blocked', message: 'x', leg: 0 })).toMatch(
       /Land lies/,
     );
-    expect(voyageRefusal({ request: 'voyage', status: 422, code: 'voyage_too_long', message: 'x' })).toMatch(/Too far/);
     expect(voyageRefusal({ request: 'voyage', status: 403, code: 'other', message: 'Nope' })).toMatch(/Nope/);
   });
 

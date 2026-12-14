@@ -190,7 +190,7 @@ final class VoyageEvaluator
         );
     }
 
-    /** Plan `end` for an ended voyage. A voyage that ran out of time ends 'open', like a segment. */
+    /** Plan `end` for an ended voyage. Old expired checkpoints still map to 'open'. */
     private static function endReason(VoyageCheckpoint $cp): string
     {
         return match ($cp->end) {
@@ -214,7 +214,6 @@ final class VoyageEvaluator
         $arriveM = $tuning->waypointArriveM;
         // The lag rule: every stretch of step k reads the wind of t0 + k·step − step.
         $windAtMs = $from->t - $stepMs;
-        $limitMs = min($nextT, $course->t0 + $tuning->voyageMaxMs);
         $count = \count($course->waypoints);
         $planner = $this->planner ??= $this->data->planner();
 
@@ -230,10 +229,7 @@ final class VoyageEvaluator
         $end = null;
         // Each pass either reaches a waypoint or uses the rest of the step, so this is bounded.
         for ($guard = $count + 2; null === $end && $guard > 0; --$guard) {
-            if ($t >= $limitMs) {
-                if ($limitMs < $nextT) {
-                    $end = [VoyageCheckpoint::STOPPED, 'expired'];
-                }
+            if ($t >= $nextT) {
                 break;
             }
             $wp = $course->waypoints[$index];
@@ -254,7 +250,7 @@ final class VoyageEvaluator
             $polar = Sailing::polarFactor($hull, Sailing::trueWindAngle(deg2rad($deg), $w->fromRad()));
             $rowing = Sailing::passageTarget($hull, $this->data->voyage(), $load, $w->speedMs(), $w->sea, $course->sails, $polar) < Sailing::rowingTarget($hull, $load);
             $firstRowing ??= $rowing;
-            $path = $planner->plan($t, $p, new Intent(0, $deg, $course->sails, $rowing), $hull, $load, $w, $limitMs);
+            $path = $planner->plan($t, $p, new Intent(0, $deg, $course->sails, $rowing), $hull, $load, $w, $nextT);
             $hitMs = $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
             $run = null === $hitMs ? $path->legs : self::truncate($path->legs, $hitMs);
             $runMs = Trajectory::durationMs($run);

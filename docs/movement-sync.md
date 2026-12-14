@@ -103,7 +103,6 @@ All JSON, for signed-in captains and for [guest sessions](#guests), with the exi
 | `guest_capacity` | 503 | Guests only, on a first join: `app.guest.max_concurrent` guest ships already sail. `Retry-After: 30`. |
 | `registered_only` | 403 | A guest sent a voyage command (set or cancel). Not final: the guest keeps sailing with intents. |
 | `route_blocked` | 422 | A voyage leg crosses land or passes closer than `voyageShoreMarginM` to the shore. The error carries `leg`, the index of the first refused leg (0 runs from the ship to the first waypoint). |
-| `voyage_too_long` | 422 | At the current wind the route would take longer than `voyageMaxMs` |
 | `idempotency_conflict` | 409 | A voyage `commandId` reused with a different body or epoch |
 | `unauthenticated` | 401 | Neither a signed-in account nor a guest session |
 | — | 429 | Rate limit: `movement_intent` (8, then 4 per second; voyage commands share it) or `movement_sync` (10, then 5 per 10 s); guests `guest_movement_intent` (6, then 3 per second) and `guest_movement_sync` (8, then 4 per 10 s) |
@@ -237,13 +236,13 @@ One motion model, online and offline. A voyage is a chain of `voyageStepMs` (30 
 - **Wind lag.** Step *k* samples the wind at its start position at `t0 + k·step − step`, one step in the past, through `MovementWind` like every other plan. A past instant's regional weather never changes once read, so evaluating the same step later, after new publications, gives the same legs. With no weather published the fallback preset applies (revision 0). No evaluation reads the future.
 - **Propulsion.** At each step and waypoint the pilot compares the hull's passage speed on the leg with its loaded rowing speed. It uses oars when faster, including in a calm or headwind. The route estimate makes the same choice at the current wind. The planner still applies turn, acceleration and collision limits.
 - **Arrival.** When a step's legs come within `waypointArriveM` (40 m) of the waypoint, they are cut at the closest approach (found to 1 ms) and the next stretch steers at the next waypoint. At the last one the voyage ends: speed 0, plan `end` `"arrived"`, intent with furled sails. The ship does not moor.
-- **Other ends.** A step that stops at the coast or the chart edge, or reaches `t0 + voyageMaxMs`, ends the voyage as `stopped` (plan `end` `"coast"`, `"edge"` or `"open"`). The ship then holds where it stopped.
+- **Other ends.** A voyage can stop short at a coast or chart edge. Elapsed time alone never stops a voyage.
 - **Manual control wins.** An accepted intent ends the voyage (`cancelled` while it sailed, cleared once it had ended) and plans from the evaluated pose. A cancel command does the same with a hold.
 - **Route change.** A new route starts a new voyage (`rev + 1`) at the current evaluated pose, rounded like any plan start.
 
 ### Checkpoints and cost
 
-The voyage row stores a checkpoint: the step, its start time and exact pose, the waypoint index, the distance sailed and the status. Online reissues, joins and syncs store the newest one, so the next evaluation starts there. Observers do not write the owner's row: their progress goes to the Symfony app cache under the voyage's identity hash, and the owner's next evaluation starts from the furthest of the two.
+The voyage row stores a checkpoint: the step, its start time and exact pose, the waypoint index, the distance sailed and the status. Online reissues, joins and syncs store the newest one, so the next evaluation starts there. Observer progress goes to the Symfony app cache under the voyage's identity hash, and the owner's next evaluation starts from the furthest of the two.
 
 Measured 2026-12-13 on the development machine (8 cores at load average 21 from other work, PHP 8.3 CLI with opcache, `backend/var` bench script, median of 5), evaluating 3 h of voyage in open Ionian water:
 
@@ -254,13 +253,15 @@ Measured 2026-12-13 on the development machine (8 cores at load average 21 from 
 
 The first version took about 10 ms per step: 2.4 ms in a weather query and 5.5 ms sampling the coast. Two changes brought it down without changing a single pose. `WeatherHistory` reads the published rows once per publication interval for all the past instants of a request. `Planner` skips coast sampling when the start's shore clearance exceeds everything the plan can travel plus the hull clearance, and the start is as far inside the edge margin (`PlannerOpenWaterTest` checks the shortcut never changes a plan).
 
-From those numbers: `voyageMaxMs` is 6 h, `voyageMaxStepsPerEval` 720 (6 h of steps, so the owner's join after any absence always finishes the voyage, about 0.75 s of CPU at the slower rate), and `voyageRosterStepsPerSync` 120 for all away ships of one roster together (about 0.12 s). An away ship that needs more steps than the budget is left out of that roster; its progress is cached, so it appears a few polls later. These are tuning defaults from a loaded laptop, not hosting capacity.
+The owner can advance up to `voyageMaxStepsPerEval` (720) past steps per evaluation. At 30 seconds per step this is six hours of simulation per batch. A route can take any number of batches. Observers share `voyageRosterStepsPerSync` (120) steps across one roster. A ship that needs more work appears once enough polls have cached its progress. These defaults come from local measurements. Hosting capacity is unmeasured.
+
+On a long absence the server saves each partial checkpoint and the cumulative distance since the old lease ended. It responds to the join with HTTP 202 and `{"catchingUp":true}`. The client shows **Catching up on your voyage…** and repeats the same join after one second. A checkpoint later than the previous lease identifies an unfinished catch-up. Closing the tab again leaves that progress saved. Only the final response grants a new epoch, lease and current plan. A voyage that already reached its destination needs no simulation for the time spent at rest.
 
 ### Away ships
 
 A ship whose captain left stays in other captains' rosters with `away: true`: sailing its voyage (observers receive a plan derived from the voyage, never the intent), at rest where the voyage ended, or wherever it stopped when the captain left. It stays visible until `awayVisibleMs` (7 days) after the later of the captain leaving and the voyage ending, and in any case until the captain joins again. Guests never get a voyage or away visibility: the voyage endpoints answer them `registered_only`, and only movement rows with an account (`user_id` set, no `guest_key`) can have a voyage row.
 
-The query stays bounded. Each voyage row carries `visible_until_ms` (with 1 h slack, so an online ship rewrites it rarely) and the box `min_x..max_x, min_z..max_z` the ship can still occupy (its checkpoint, the remaining waypoints, 2 km margin). The roster reads `(scene_id, visible_until_ms, min_x, max_x, min_z, max_z)` from one index, joined to `movement_actor` on the actor id for captains whose lease has ended (never guest rows) and to `user_account` for the name, longest visibility first, after the live captains and within the same 200-candidate cap. It locks nothing. The exact visibility (seven days after arrival, not after the voyage's time cap) is checked on the evaluated voyage.
+The query stays bounded. Each voyage row carries `visible_until_ms` (with 1 h slack, so an online ship rewrites it rarely) and the box `min_x..max_x, min_z..max_z` the ship can still occupy (its checkpoint, the remaining waypoints, 2 km margin). The roster reads `(scene_id, visible_until_ms, min_x, max_x, min_z, max_z)` from one index, joined to `movement_actor` on the actor id for captains whose lease has ended (never guest rows) and to `user_account` for the name, longest visibility first, after the live captains and within the same 200-candidate cap. A sailing voyage has an open-ended visibility deadline. When an observer first sees it end, a conditional update shortens only the visibility deadline to seven days after the later of the lease end and arrival. The actor, voyage revision, plan epoch and sailing status must still match. Observer progress stays in cache.
 
 Observers order plans by (epoch, rev). A derived plan's revision is `rev_base + (step − rev_step)` within the epoch: one more per step, and the step after the end once a voyage ended. The owner's join resets `rev_base` to its new revision.
 
@@ -270,7 +271,7 @@ Observers order plans by (epoch, rev). A derived plan's revision is `rev_base + 
 | --- | --- |
 | Voyage set or cancel | `captain` by account id (when the captain exists), `movement_actor` by account id, `movement_voyage` by actor id — the [global order](../backend/README.md#lock-order) |
 | Join, intent, sync, leave | `movement_actor`, then `movement_voyage` by actor id (captains only) |
-| Roster (observers) | None |
+| Roster (observers) | Unlocked read after the owner transaction. One conditional update of the voyage row when its visibility deadline shortens. |
 
 Each request is one short transaction; `MovementStore::transactional` retries a deadlock up to three times. Voyage commands are idempotent through `commandId` (16 to 64 of `[A-Za-z0-9_-]`): the row keeps the last command's id, a hash of its body and epoch, and its answer. The same id and body replays the answer and writes nothing; the same id with another body answers `idempotency_conflict`.
 
@@ -302,12 +303,12 @@ On join, the client evaluates the plan at the synchronised server time because i
 
 ### Deviations and limits
 
-- Status `stopped` (coast, edge or the time cap) is added to `sailing` and `arrived`. `currentIndex` equals the waypoint count once arrived.
+- Status `stopped` (coast or edge) is added to `sailing` and `arrived`. `currentIndex` equals the waypoint count once arrived.
 - Voyage plans start at the checkpoint's exact pose, not a rounded one, so the online and offline evaluations are bit-identical. Clients evaluate them unchanged.
 - Cancel is `POST … {cancel: true}`; there is no DELETE.
 - The chart and server use 31 m of shore clearance for straight legs, or the hull's minimum if greater. The server validates every leg independently and checks actual motion against the coast.
 - `remainingSeconds` times each remaining leg at the hull's passage speed in the current step's wind. It ignores turns and acceleration: a 3 h route from rest arrives about 25 s after the first estimate. The client's own estimate (`atlas/arrival.ts`) also models tacking and acceleration; it still times intermediate stops (the server reports only the time to a voyage's last stop), destinations the player is only considering, and any course that is not a voyage.
-- A voyage can carry the full 160 stops allowed by the chart. The client rounds coordinates to millimetres to keep the request inside 8 KiB. The server rejects routes estimated over six hours before walking their legs.
+- A voyage can carry the full 160 stops allowed by the chart. The client rounds coordinates to millimetres to keep the request inside 8 KiB.
 - The load is fixed when the route is set. A trade during a voyage applies from the next route.
 - A publication whose effective time equals a step's sample instant is read by that step.
 - Guests are recognised by the guest identity in the session (`Actor::isGuest()`), and stored rows by `movement_actor.guest_key` (`VoyageKeeper::eligible()`).

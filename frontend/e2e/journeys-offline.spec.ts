@@ -202,3 +202,59 @@ test('a course set online keeps sailing while the tab is closed', async ({ page,
   expect(back.lastError).toBeNull();
   await closeTab(sea);
 });
+
+test('a captain returns beyond the old six-hour cutoff without taking the helm at a stale position', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180000);
+  const stamp = Date.now().toString(36);
+  const email = `long-${stamp}@example.test`;
+  const password = `voyage-local-${stamp}`;
+  captainAtSea(email, password, `Pilot ${stamp}`);
+  await page.goto('/?quality=low');
+  const login = await context.request.post('/api/v1/auth/login', { data: { email, password } });
+  expect(login.status()).toBe(200);
+  await page.goto('about:blank');
+  const move = async (command: string, data: object) => {
+    const response = await context.request.post('/api/v1/movement/' + command, { data });
+    expect(response.status()).toBe(200);
+    return (await response.json()) as { epoch: number };
+  };
+  const { epoch } = await move('join', { sceneId: 'sea:mediterranean', hullId: 'hero-merchant' });
+  const waypoints = Array.from({ length: 12 }, (_, i) => (i % 2 === 0 ? { x: SEA.x + 100000, z: SEA.z } : SEA));
+  await move('voyage', { epoch, commandId: 'long-voyage-' + stamp, waypoints, sails: 'full' });
+  await move('leave', { epoch });
+  const first = await openSea(context);
+  expect((await inspect(first)).voyage?.waypoints).toEqual(waypoints);
+  await closeTab(first);
+
+  // Age this local fixture's voyage and lease together. No game endpoint accepts client time.
+  const gap = 13 * 3600000;
+  compose(
+    'exec',
+    '-T',
+    '-u',
+    'app',
+    'php',
+    'bin/console',
+    'dbal:run-sql',
+    `UPDATE movement_voyage v JOIN movement_actor m ON v.actor_id=m.id JOIN user_account u ON u.id=m.user_id
+     SET v.t0_ms=v.t0_ms-${gap}, v.checkpoint=JSON_SET(v.checkpoint, '$.t', CAST(JSON_VALUE(v.checkpoint, '$.t') AS SIGNED)-${gap}),
+         m.lease_until_ms=m.lease_until_ms-${gap}
+     WHERE u.email='${email}'`,
+  );
+  const joins: number[] = [];
+  context.on('response', (r) => {
+    if (r.url().endsWith('/movement/join')) joins.push(r.status());
+  });
+  const next = await openSea(context);
+  expect(joins).toEqual([202, 202, 200]);
+  const resumed = await inspect(next);
+  expect(resumed.voyage?.status).toBe('sailing');
+  expect(resumed.voyage?.distanceSailedM).toBeGreaterThan(200000);
+  expect(resumed.voyage?.waypoints).toEqual(waypoints);
+  expect(resumed.serverNowMs! - resumed.ownPlan!.t0).toBeLessThan(60000);
+  await expect(next.getByTestId('offline-status')).toHaveText('Sails offline');
+  await closeTab(next);
+});

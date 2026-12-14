@@ -16,7 +16,6 @@
   "interestRadiusM": 3000,
   "rosterLimit": 64,
   "voyageStepMs": 30000,
-  "voyageMaxMs": 21600000,
   "voyageMaxWaypoints": 160,
   "voyageShoreMarginM": 31,
   "waypointArriveM": 40,

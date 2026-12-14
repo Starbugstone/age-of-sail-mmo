@@ -14,7 +14,7 @@ final class VoyageCheckpoint
 {
     public const SAILING = 'sailing';
     public const ARRIVED = 'arrived';
-    /** Ended short of the route: at the coast or the chart edge, or after voyageMaxMs. */
+    /** Ended short of the route: at the coast or the chart edge. */
     public const STOPPED = 'stopped';
 
     public function __construct(
@@ -26,7 +26,7 @@ final class VoyageCheckpoint
         /** World metres sailed since the voyage started. */
         public readonly float $sailedM,
         public readonly ?int $endedAtMs = null,
-        /** Why a voyage ended: 'arrived', 'coast', 'edge' or 'expired'. */
+        /** Why a voyage ended: 'arrived', 'coast', 'edge' or a legacy 'expired'. */
         public readonly ?string $end = null,
         /** Step during which the voyage ended. */
         public readonly ?int $endStep = null,

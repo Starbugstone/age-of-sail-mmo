@@ -30,7 +30,7 @@ export const MAX_VOYAGE_WAYPOINTS = 160;
 
 /**
  * Voyage states (docs/movement-sync.md#offline-voyages). `stopped` ended short of the last
- * waypoint (coast, chart edge or the voyage time cap); `cancelled` only answers a cancel.
+ * waypoint (coast or chart edge); `cancelled` only answers a cancel.
  */
 export const VOYAGE_STATUSES = ['sailing', 'arrived', 'stopped', 'cancelled'] as const;
 export type VoyageStatus = (typeof VOYAGE_STATUSES)[number];

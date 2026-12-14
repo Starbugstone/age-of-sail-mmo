@@ -80,16 +80,18 @@ The links in emails open the account pages (`/verify-email`, `/reset-password`),
 {"epoch": 2, "commandId": "c1d2e3f4-0000-4000-8000-000000000002", "cancel": true}
 ```
 
-Send the entire course in one command, with 1–160 ordered waypoints and coordinates rounded to millimetres. The body limit is 8 KiB. The pilot can row into a headwind. Routes estimated to take more than six hours are refused. Wait for a successful response with status `sailing` before relying on offline progress.
+Send the entire course in one command, with 1–160 ordered waypoints and coordinates rounded to millimetres. The body limit is 8 KiB. The pilot can row into a headwind. Voyages have no duration limit. Wait for a successful response with status `sailing` before relying on offline progress.
 
-The answer is `{serverTimeMs, leaseUntilMs, plan, voyage}`. Join and sync add the same `voyage` object while a voyage sails, and after it arrived or stopped until the next order:
+While catching up a long voyage, `POST /api/v1/movement/join` can return HTTP 202 with `{"catchingUp":true}`. Repeat the same join after one second, preserving the tab identity and any resume epoch. Wait for HTTP 200 before sending commands. Each 202 saves progress without granting control.
+
+The voyage command answers with `{serverTimeMs, leaseUntilMs, plan, voyage}`. Join and sync add the same `voyage` object while a voyage sails, and after it arrived or stopped until the next order:
 
 ```json
 {"status": "sailing", "waypoints": [{"x": 320509, "z": -184023}], "currentIndex": 0, "remainingSeconds": 1780,
  "progress": 0.8312, "distanceSailedM": 136407.2, "rev": 1}
 ```
 
-`status` is `sailing`, `arrived` or `stopped` (`cancelled`, with `rev` only, answers a cancel). `remainingSeconds` is an estimate at the current wind, 0 once arrived and null once stopped. `distanceSailedM` is what the ship sailed while its captain was away, reported by the join that ends the absence. `arrivedAtMs` (UTC ms) appears once the voyage ended. Errors: `route_blocked` (422, with `leg`), `voyage_too_long` (422), `validation_failed` (422), `idempotency_conflict` (409), and the session errors of every movement call. Model, limits and locks: [offline voyages](movement-sync.md#offline-voyages).
+`status` is `sailing`, `arrived` or `stopped` (`cancelled`, with `rev` only, answers a cancel). `remainingSeconds` is an estimate at the current wind, 0 once arrived and null once stopped. `distanceSailedM` is what the ship sailed while its captain was away, reported by the join that ends the absence. `arrivedAtMs` (UTC ms) appears once the voyage ended. Errors: `route_blocked` (422, with `leg`), `validation_failed` (422), `idempotency_conflict` (409), and the session errors of every movement call. Model, limits and locks: [offline voyages](movement-sync.md#offline-voyages).
 
 ### Accounts
 
