@@ -7,11 +7,13 @@ import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import process from 'node:process';
+import { useLaboratory } from './fixture.mjs';
 
 const require = createRequire('/app/frontend/package.json');
 const { chromium } = require('playwright');
 
-const [query = '', body = 'return s.control.pose();'] = process.argv.slice(2);
+const game = process.env.GAME === '1';
+const [query = '', body = game ? 'return s.inspect();' : 'return c.pose();'] = process.argv.slice(2);
 const [width, height] = (process.env.VIEWPORT || '1600x900').split('x').map(Number);
 const url = new URL(process.env.LAB_URL || 'http://ocean-lab:5174');
 url.search = query;
@@ -23,18 +25,26 @@ const errors = [];
 let status = 0;
 const tabs = Number(process.env.TABS || 1);
 const ready = (page) =>
-  page.waitForFunction(() => window.__aosLab?.ready || window.__aosLab?.error, null, { timeout: tabs > 1 ? 600_000 : 120_000 });
+  page.waitForFunction(
+    (game) => game
+      ? window.__maestrale && document.querySelector('[data-testid="hud-speed"]') !== null
+      : window.__aosLab?.ready || window.__aosLab?.error,
+    game,
+    { timeout: tabs > 1 ? 600_000 : 120_000 },
+  );
 const evaluate = (page) =>
-  page.evaluate(async (src) => {
-    const s = window.__aosLab;
+  page.evaluate(async ({ src, game }) => {
+    const s = game ? window.__maestrale : window.__aosLab;
     if (s.error) throw new Error('lab error: ' + s.error);
     const c = s.control;
     // eslint-disable-next-line no-new-func
     const fn = new Function('s', 'c', `return (async () => { ${src} })();`);
     return fn(s, c);
-  }, body);
+  }, { src: body, game });
 try {
   if (!(Number.isInteger(tabs) && tabs >= 1 && tabs <= 4)) throw new Error('TABS must be 1..4');
+  if (game && process.env.FRAMES) throw new Error('FRAMES needs the laboratory fixture');
+  if (!game && url.searchParams.get('mp') === '1') throw new Error('Shared sea needs GAME=1');
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: Number(process.env.DPR || 1),
@@ -43,6 +53,7 @@ try {
   // Navigation under load average 50 outlasted Playwright's 30 s default, and two SwiftShader tabs
   // in one browser are far slower than one: a trivial two-tab run with reloads took 4 min 23 s
   // where one tab took 18 s (2026-12-08).
+  if (!game) await useLaboratory(context);
   context.setDefaultNavigationTimeout(tabs > 1 ? 600_000 : 180_000);
   const pages = [];
   for (let i = 0; i < tabs; i++) {

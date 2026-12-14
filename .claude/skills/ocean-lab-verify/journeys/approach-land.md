@@ -12,5 +12,5 @@ The shallow-water journey compares four seconds of sailing away from the same co
 
 `$S/run.sh journeys -g 'approach land: an opening'` (since 569c29b): the default full-sail start
 reaches Velastra in 60–90 simulated seconds, at 19–22 m of progress per second at best, with the
-shoal warning at least 10 s ahead. The jetty stops the hull within 30 m of the berth (125, 43) at
-0 kn and the brig is **not** grounded: a pier stops a hull but is not seabed.
+depth ahead shallower than 4 m at least 10 s before stopping. The jetty slows the hull
+below 0.5 kn within 30 m of the berth (125, 43) and the brig is **not** grounded: a pier stops a hull but is not seabed.

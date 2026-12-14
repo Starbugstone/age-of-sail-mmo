@@ -8,8 +8,8 @@ equilibrium draft from cargo mass); docs/ship-physics.md §9.
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | Paused, calm, wind 315° 13 kn; `setLoad(0)`; spawn, heading 45° (beam reach), full sail; `step(45)` then 20 × `step(1)` sampling `inspect().ship.heaveM`; rudder 1, `step(8)` | empty: draft, speed, mean heave, turn |
-| 2 | Same with `setLoad(1)` | draft +0.5 m or more; mean heave lower by more than 0.5 m; speed below 97 % of empty; turn below 95 % of empty |
+| 1 | Paused, calm, wind 315° 13 kn; `setLoad(0)`; spawn, heading 45° (beam reach), full sail; `step(45)` then 20 × `step(1)` sampling `inspect().ship.heaveM`; rudder 1, `step(8)` | empty: draft, speed, mean heave, turn > 3° |
+| 2 | Same with `setLoad(1)` | draft increase > 0.5 m; mean heave lower by more than 0.5 m; speed below 97 % of empty; turn below 95 % of empty |
 | 3 | Diagnostics `diag-load` slider to 0.25 (real input) | `loadFraction` 0.25 |
 
 Related: NPC laden draft and acceleration (`traffic uses`) and the per-hull load trials and

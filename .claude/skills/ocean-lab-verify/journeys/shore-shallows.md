@@ -1,11 +1,10 @@
 # Journey: shore foam and shallow-water colour (by eye)
 
-**Run:** `$S/captures.sh -g 'wild-shore|close-coastal|sheets'` (about 1–2 min), then open
+Refresh the [nine comparison sheets](concept-captures.md) together. Inspect
 `frontend/lab-captures/sheets/wild-shore.png` and `close-coastal-approach.png`.
-**Relies on:** the shore elevation texture (`world.shore`, else `setFallbackShore`) sampled by
-`depthAt` in the water shader: `shallow = 1 − smoothstep(0.2, 14, depth)` lifts deep blue to
-turquoise; surf foam in a collar 2–6 m deep (wider where the depth changes fast on screen), moving
-with lab time, drawn only within 400 m of the camera and fading from 80 m: judge it at close zoom.
+Low blends turquoise over 0.2–14 m of water. Medium and High shade the seabed down to 20 m.
+Inspect the close surf band at depths from −0.36 to 3 m. It fades over 350–450 m from the
+camera. Check `waterShader.ts` and `shoreWater.ts` in `packages/ocean/src`.
 
 | Look for | Wrong when |
 | --- | --- |

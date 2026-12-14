@@ -13,7 +13,7 @@
 #              travel on the simulation clock, gust speed and extra trails, per-preset counts,
 #              night and rain lighting, dismissal that survives a reload, still strokes under reduced
 #              motion, and changed water pixels. Writes frontend/lab-captures/wind/hud/{*.png,draws.json}.
-#   benchmarkSampler [/@fs/<dir>]  CPU cost of the production wave sampler on the 41-animal
+#   benchmarkSampler [/@fs/<dir>]  CPU cost of the production wave sampler on the 34-animal motion
 #              rough-water wildlife fixture: heightAt and full sample per call, whole wildlife update,
 #              against a constant-height control; with a module directory, also against an older
 #              waves.ts/dispersion.ts (reports their height difference; no limit). SwiftShader/Docker CPU
@@ -36,6 +36,8 @@ echo "project $COMPOSE_PROJECT_NAME · port $LAB_PORT · $probe probe · $ROOT @
 load_note
 timeout_s="${PROBE_TIMEOUT:-240}"
 status=0
-"${DC[@]}" --profile lab --profile e2e run --rm --no-deps -e PROBE_RESTORE_TIMEOUT_MS e2e timeout "$timeout_s" node "packages/ocean/tests/$probe.js" "$@" || status=$?
+adapter=fixture-probe
+if [[ "$probe" == benchmarkSampler ]]; then adapter=fixture-build; fi
+"${DC[@]}" --profile lab --profile e2e run --rm --no-deps -e PROBE_RESTORE_TIMEOUT_MS -e WIND_PROBE_OUTPUT e2e timeout "$timeout_s" node --import "/app/.claude/skills/ocean-lab-verify/scripts/$adapter.mjs" "packages/ocean/tests/$probe.js" "$@" || status=$?
 [ "$status" -eq 124 ] && echo "FAIL $probe probe gave no result in ${timeout_s}s (the lab did not load or a page call hung)" >&2
 exit "$status"
