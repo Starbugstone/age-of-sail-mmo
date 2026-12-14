@@ -1,0 +1,37 @@
+{% extends 'admin/base.html.twig' %}
+{% block page_title %}{{ ship ? 'Edit NPC' : 'Create NPC' }}{% endblock %}
+{% block head %}<script type="module" src="{{ asset('ui/admin-trade.js') }}"></script>{% endblock %}
+{% block content %}
+<a href="{{ path('admin_fleet', {lane: route}) }}">← Route roster</a>
+<h1>{{ ship ? ship.name ~ ' · #' ~ id : 'Create NPC' }}</h1>
+{% if ship %}<p><a href="{{ path('admin_world', {npc: id}) }}">Track on world map</a></p>{% endif %}
+{% set action = ship ? 'edit' : 'create' %}
+{% set rev = ship.revision ?? 0 %}
+<form class="stack panel merchant-form" method="post" action="{{ path('admin_fleet_save') }}">
+    <input type="hidden" name="id" value="{{ id }}">
+    <input type="hidden" name="revision" value="{{ rev }}">
+    <input type="hidden" name="action" value="{{ action }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('merchant-' ~ id ~ '-' ~ rev ~ '-' ~ action) }}">
+    <label>Ship name <input type="text" name="name" value="{{ ship.name ?? '' }}" required maxlength="48"></label>
+    <label>Hull <select name="hull">
+        {% for hull in hulls %}<option value="{{ hull }}" {% if ship and ship.hullId == hull %}selected{% endif %}>{{ hull|replace({'-':' '})|capitalize }}</option>{% endfor %}
+    </select></label>
+    {% include 'admin/_lane.html.twig' %}
+    <span class="hint">A new or reassigned ship starts at the first port, departs after 25 seconds and repeats the round trip. Other edits keep its place.</span>
+    <label class="choice"><input type="checkbox" name="trades" value="1" {% if not ship or ship.trades %}checked{% endif %}> Trade the route’s cargo at both markets</label>
+    <button>{{ ship ? 'Save changes' : 'Create NPC' }}</button>
+</form>
+{% if ship %}
+<details class="merchant-form">
+    <summary>Delete NPC</summary>
+    <form method="post" action="{{ path('admin_fleet_save') }}">
+        <input type="hidden" name="id" value="{{ id }}">
+        <input type="hidden" name="revision" value="{{ rev }}">
+        <input type="hidden" name="action" value="delete">
+        <input type="hidden" name="_token" value="{{ csrf_token('merchant-' ~ id ~ '-' ~ rev ~ '-delete') }}">
+        <p>Remove {{ ship.name }} permanently from the shared sea and stop future deliveries?</p>
+        <button class="danger">Confirm deletion</button>
+    </form>
+</details>
+{% endif %}
+{% endblock %}

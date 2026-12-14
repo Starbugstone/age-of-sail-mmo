@@ -69,7 +69,7 @@ const rows = computed(() => {
   if (!b) return [];
   const kg = mass(b.hold);
   return commodities.map((c) => {
-    const line = market.line(c.id),
+    const line = b.lines?.[c.id] ?? market.line(c.id),
       stock = b.stock[c.id] ?? line.target;
     const max = lotLimits(b, line, c);
     const qty = Number(amounts.value[c.id] ?? 1);
@@ -77,7 +77,7 @@ const rows = computed(() => {
     const buy = quote(line, stock, 'buy', qty);
     const resale =
       compare.value && other.value
-        ? quote(profile(compare.value).line(c.id), other.value.stock[c.id]!, 'sell', qty)
+        ? quote(other.value.lines?.[c.id] ?? profile(compare.value).line(c.id), other.value.stock[c.id]!, 'sell', qty)
         : null;
     const margin = buy !== null && resale !== null ? resale - buy : null;
     return {

@@ -1,0 +1,51 @@
+{% extends 'admin/base.html.twig' %}
+{% block page_title %}NPC fleet{% endblock %}
+{% block head %}<script type="module" src="{{ asset('ui/admin-trade.js') }}"></script>{% endblock %}
+{% block content %}
+<h1>NPC fleet</h1>
+<form class="filters" method="get">
+    {% include 'admin/_lane.html.twig' %}
+    <button>Show ships</button>
+</form>
+<form class="filters" method="get">
+    <input type="hidden" name="lane" value="{{ route }}">
+    <label>Ship number or full name <input type="search" maxlength="48" name="q" value="{{ query }}" required></label>
+    <button class="secondary">Find NPC</button>
+</form>
+{% if query != '' %}
+<section class="panel">
+    <strong>Fleet search</strong> · <a href="{{ path('admin_fleet', {lane:route}) }}">Clear</a>
+    {% for match in matches %}
+    <p>{{ match.name }} · #{{ match.id }} · {{ lanes[match.route].from }} ↔ {{ lanes[match.route].to }}
+        · <a href="{{ path('admin_world', {npc: match.id}) }}">Track</a>
+        · <a href="{{ path('admin_fleet_ship', {id: match.id}) }}">Edit</a></p>
+    {% else %}<p>No active merchant matches that number or full name.</p>{% endfor %}
+</section>
+{% endif %}
+{% set lane = lanes[route] %}
+<div class="links">
+    <a class="button" href="{{ path('admin_fleet_ship', {lane: route}) }}">Create NPC</a>
+    <a href="{{ path('admin_world', {lane: route}) }}">Track route on world map</a>
+    <a href="{{ path('admin_markets', {port: lane.a}) }}">{{ lane.from }} market</a>
+    <a href="{{ path('admin_markets', {port: lane.b}) }}">{{ lane.to }} market</a>
+</div>
+<h2>{{ lane.from }} ↔ {{ lane.to }} · {{ ships|length }} ships</h2>
+<p class="muted">Positions at {{ (now // 1000)|date('H:i:s','UTC') }} UTC. Track a ship for live updates. Trading ships buy and deliver one unit per crossing.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Ship</th><th>Hull</th><th>Destination</th><th>Speed</th><th>Market cargo</th><th>Actions</th></tr></thead>
+<tbody>
+{% for ship in ships %}
+<tr>
+    <th scope="row">{{ ship.name }} <small class="muted">#{{ ship.id }}</small></th>
+    <td>{{ ship.hullId|replace({'-':' '})|capitalize }}</td>
+    <td>{{ ship.destination }}</td>
+    <td class="num">{{ ship.knots ? ship.knots|number_format(1) ~ ' kn' : 'At quay' }}</td>
+    <td>{{ ship.trades ? ship.goods|replace({'-':' '})|capitalize : 'No trade' }}</td>
+    <td><a href="{{ path('admin_world', {npc: ship.id}) }}">Track</a> · <a href="{{ path('admin_fleet_ship', {id: ship.id}) }}">Edit</a></td>
+</tr>
+{% else %}<tr><td colspan="6">There are no ships on this route.</td></tr>{% endfor %}
+</tbody>
+</table>
+</div>
+{% endblock %}

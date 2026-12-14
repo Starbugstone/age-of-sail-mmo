@@ -1,0 +1,10 @@
+<label>Find a port
+    <input type="search" data-filter="lane" placeholder="Either end of the route">
+</label>
+<label>Usual route
+    <select name="lane" id="lane" required>
+    {% for number, lane in lanes %}
+        <option value="{{ number }}" {% if route == number %}selected{% endif %}>{{ lane.from }} ↔ {{ lane.to }} · #{{ number }}</option>
+    {% endfor %}
+    </select>
+</label>

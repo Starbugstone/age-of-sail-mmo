@@ -23,6 +23,15 @@ class PortStock
     #[ORM\Column(options: ['default' => 0])]
     private int $merchantFlow = 0;
 
+    #[ORM\Column(nullable: true)]
+    private ?int $baseMinor = null;
+    #[ORM\Column(nullable: true)]
+    private ?int $reserveUnits = null;
+    #[ORM\Column(nullable: true)]
+    private ?int $recoveryUnits = null;
+    #[ORM\Column(options: ['default' => 0])]
+    private int $revision = 0;
+
     private function __construct()
     {
     }

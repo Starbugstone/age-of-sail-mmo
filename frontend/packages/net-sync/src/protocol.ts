@@ -192,6 +192,7 @@ export interface IntentResponse {
 }
 
 export interface MerchantPlan {
+  npc?: { id: number; name: string; hullId: string };
   route: number;
   slot: number;
   startMs: number;
@@ -439,7 +440,17 @@ function parseSea(value: unknown): SeaState {
     readyMs: sea.readyMs === null ? null : integer(sea, 'readyMs', 'sync.sea', 0),
     merchants: array(sea.merchants, 'sync.sea.merchants', 10).map((item) => {
       const p = object(item, 'merchant');
+      const npc = p.npc === undefined ? undefined : object(p.npc, 'merchant.npc');
       return {
+        ...(npc
+          ? {
+              npc: {
+                id: integer(npc, 'id', 'merchant.npc', 1),
+                name: string(npc, 'name', 'merchant.npc'),
+                hullId: oneOf(npc, 'hullId', 'merchant.npc', ['lateen-coaster', 'hero-merchant', 'three-mast-trader']),
+              },
+            }
+          : {}),
         route: integer(p, 'route', 'merchant', 0),
         slot: integer(p, 'slot', 'merchant', 0),
         startMs: integer(p, 'startMs', 'merchant'),

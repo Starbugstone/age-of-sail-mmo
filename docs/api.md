@@ -58,7 +58,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
 | PUT | `/api/v1/captain/look` | `{look}` → 200 `{captain}` |
 | PUT | `/api/v1/captain/guide` | `{enabled}` → 200 `{captain}` |
-| GET | `/api/v1/markets/{port}` | [Quay market](#markets) board: `{board: {stock, purse, hold, entrepot}, receipt: null}` |
+| GET | `/api/v1/markets/{port}` | [Quay market](#markets) board: `{board: {stock, lines, purse, hold, entrepot}, receipt: null}` |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, total}` → 200 `{board, receipt}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 | POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?}` |
@@ -123,7 +123,7 @@ One captain per account, owned by the server. The game caches the JSON below and
 
 `/api/v1/markets/{port}` is the only trade path. `{port}` is a Mediterranean settlement id (`gn-<GeoNames id>`); another value is 404. The server reads the ship's position, lease, hull and sails from its own movement plan and prices every unit itself; the client sends only the order. Rules, recovery, locks and failure handling: [persistent economy](economy.md#server-and-recovery).
 
-- **Board** `GET`: `{board: {stock: {commodity: units}, purse, hold, entrepot}, receipt: null}`. A captain without a row reads the starting purse and an empty hold; the read creates nothing.
+- **Board** `GET`: `{board: {stock: {commodity: units}, lines: {commodity: {value, target, flow, swing}}, purse, hold, entrepot}, receipt: null}`. A captain without a row reads the starting purse and an empty hold; the read creates nothing.
 - **Order** `POST {commandId, epoch, commodity, units, side, total}`: exactly these six fields (otherwise 422 `invalid_order`). `units` 1 to 10, `side` `buy` or `sell`, `total` the price in soldi the player saw, `epoch` the movement epoch. The first order creates the captain with its starting grant. The answer is the new board and the receipt `{settlementId, commodity, side, units, total, epoch, stockAfter, commandId, kind: "market", appliedAtMs, revisionAfter}`. The same `commandId` with the same order replays the stored receipt.
 - **Fishing** uses the same six fields. Set side to `cast` or `haul`, commodity to `fresh-fish`, units to 1 and total to zero. The server checks the port's bank, anchor, time and cargo space. The fishing receipt gives the actual units and `readyMs`. Errors include `off_bank`, `not_ready` and `net_busy`.
 - **Private transfers** use the same order with side `store` or `withdraw` and total zero. The receipt has kind `transfer` and omits `stockAfter`.

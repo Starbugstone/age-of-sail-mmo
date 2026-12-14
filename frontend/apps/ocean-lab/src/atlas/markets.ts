@@ -7,7 +7,13 @@ export { commodities, cargoCapacityKg };
 export type Side = 'buy' | 'sell' | 'store' | 'withdraw';
 export type Order = { commandId: string; commodity: string; side: Side; units: number; total: number; epoch: number };
 type Quantities = Record<string, number>;
-export type Board = { entrepot?: Quantities; hold: Quantities; purse: number; stock: Quantities };
+export type Board = {
+  lines?: Record<string, Line>;
+  entrepot?: Quantities;
+  hold: Quantities;
+  purse: number;
+  stock: Quantities;
+};
 type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & { markets: Record<string, { units: number; tick: number }> };
 const prices: Record<string, number> = rules.baseMinor;
 const ids = Object.keys(prices);

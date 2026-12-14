@@ -38,6 +38,16 @@ Solo mode keeps its own purse, hold, entrepôt and stocks in one browser storage
 
 ## Further design
 
+## Administrative changes
+
+Each **Town markets** save locks one `port_stock` row using the same insert and locking read as a player order. The form must match both its revision and the projected stock. Trades and admin changes increment the revision. A stale or repeated request changes nothing. After an interrupted response, reload the board and check the admin log. Policy values use integer soldi (10–100,000), reserve (1–10,000), recovery (zero to reserve per half-hour) and stock (zero to twice reserve). A save sets the displayed stock including merchant flow so earlier deliveries are counted once. A reset clears the three policy overrides and starts from the default reserve plus the current flow. All figures are tuning limits.
+
+The board and locked order read the effective price curve on the stock row. An old quote is rejected if its total changed. Editing a market changes public supply only. It creates no purse, cargo, receipt or captain ledger entries. An exception rolls back both the stock update and its audit event. The online market uses the returned lines for quotes, capacity and resale comparisons. Solo and guest practice inventories retain their local rules.
+
+Fleet assignments use server UTC intervals. A trading merchant contributes calls after its assignment starts through the time it ends. The original slot counts up to its first edit. This preserves earlier calls during the same half hour, including after a reroute or deletion.
+
+Migration `Version20261214150000` adds nullable policies and a revision defaulting to zero, plus the indexed assignment table. Roll back code first and keep the expanded schema. The old release ignores custom schedules and pricing, so pause trading during recovery. The development down migration discards assignments and policies. Restore the pre-migration backup if the data must be recovered.
+
 ## Market state
 
 Each port/commodity has an InnoDB row keyed by (port_id, commodity_id): stock, target stock, capacity, base value, production and consumption parameters, fractional carry, last materialised server timestamp, version. Example producers/importers: Alexandria grain and cotton; Athens oil and wine; Genoa ship components and weapons, importing timber/iron. These are illustrative, not historical guarantees. A stock-based NPC port market is the alpha; player order books and direct transfers are a later system.

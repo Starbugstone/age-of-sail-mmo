@@ -30,6 +30,8 @@ final class AuditType
     public const ADMIN_DELETE = 'admin.delete_account';
     /** A guest ship removed from the shared sea (App\Admin\GuestShipRemoval). */
     public const ADMIN_REMOVE_GUEST_SHIP = 'admin.remove_guest_ship';
+    public const ADMIN_FLEET = 'admin.fleet';
+    public const ADMIN_MARKET = 'admin.market';
     public const CLI_CREATE_USER = 'cli.create_user';
     public const CLI_SET_ADMIN = 'cli.set_admin';
     public const PRESENCE_REJECTED = 'presence.rejected_jump';

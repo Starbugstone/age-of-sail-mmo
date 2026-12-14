@@ -215,3 +215,24 @@ label.choice { display: flex; gap: 0.5rem; align-items: center; font-weight: 400
 #weather-root :is(input, select) { display: block; width: 100%; font: inherit; padding: .3rem; }
 #weather-info { border-top: 1px solid var(--rule); padding-top: .75rem; }
 #weather-info p { margin: .25rem 0; font-variant-numeric: tabular-nums; }
+
+/* Shared fleet and town controls */
+.admin input[type=number] {
+  font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule);
+  border-radius: 4px; padding: 0.55rem 0.7rem; width: 100%; min-width: 0;
+}
+.filters label, .merchant-form label { max-width: 100%; min-width: 0; }
+.merchant-form { max-width: 34rem; margin: 1rem 0; }
+.market-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 22rem),1fr)); gap: 1rem; }
+.market-policy { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; align-items: start; }
+.market-policy h3, .market-policy > p { grid-column: 1/-1; margin: 0; }
+.market-policy label { align-self: end; min-width: 0; font-size: .9rem; }
+.market-policy summary, .merchant-form summary { cursor: pointer; color: var(--accent); padding: .5rem; }
+.npc-route { fill: none; stroke: var(--warn); stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.npc-marker { fill: var(--warn); stroke: var(--paper); stroke-width: 1; cursor: pointer; }
+.npc-marker.selected { fill: var(--accent); stroke: var(--focus); stroke-width: 2; }
+#npc-choice { min-width: 0; }
+#npc-panel { margin-bottom: 1.25rem; }
+#npc-center { margin-right: 1rem; }
+.market-policy > button { font-size: .9rem; padding-inline: .4rem; }
+.market-policy > details:not([open]) { align-self: center; }
