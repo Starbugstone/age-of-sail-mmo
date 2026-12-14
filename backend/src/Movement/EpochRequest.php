@@ -12,6 +12,7 @@ final class EpochRequest
     public function __construct(
         #[Assert\Range(min: 1, max: 2000000000)]
         public int $epoch = 0,
+        public mixed $town = null,
     ) {
     }
 }

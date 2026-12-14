@@ -27,7 +27,7 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type Waypoint from VoyageCourse
  * @phpstan-import-type VoyageAnswer from VoyageKeeper
  *
- * @phpstan-type RosterEntry array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, hailing?: true}
+ * @phpstan-type RosterEntry array{town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, hailing?: true}
  */
 final class MovementService
 {
@@ -44,6 +44,7 @@ final class MovementService
         private readonly VoyageKeeper $keeper,
         private readonly RouteLegs $routes,
         private readonly CaptainStore $captains,
+        private readonly TownWalk $towns,
     ) {
     }
 
@@ -150,13 +151,17 @@ final class MovementService
     {
         $this->guardGuestPlay($actor);
         $quay = $this->world->settlement($port)['quay'] ?? throw MovementException::of('not_at_quay');
-        $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $quay): void {
+        $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $quay, $port): void {
             $now = $this->now();
             $ship = $this->claim($row, $epoch, $now);
             $voyage = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
             $pose = $ship['plan']->evaluate(min($now, $ship['plan_end_ms']));
             if ($ship['anchored'] || VoyageStore::SAILING === ($voyage['status'] ?? null) || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $quay['x'], $pose->z - $quay['z']) >= 475) {
                 throw MovementException::of('not_at_quay');
+            }
+            $newVisit = ($ship['town_walk']['port'] ?? null) !== $port;
+            if ($newVisit) {
+                $ship['town_walk'] = $this->towns->dock($port, $now);
             }
             // Take the last drift off at the actual mooring. A retry at rest is a read.
             if ($pose->v > 0) {
@@ -166,6 +171,8 @@ final class MovementService
                 $next = [...$ship, 'revision' => $plan->rev, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'updated_at_ms' => $now];
                 $this->store->save($next);
                 $this->keepAway($voyage, $next, $now);
+            } elseif ($newVisit) {
+                $this->store->walk($ship['id'], $ship['town_walk']);
             }
         });
 
@@ -249,16 +256,21 @@ final class MovementService
         return ['outcome' => $outcome, 'serverTimeMs' => $now, 'leaseUntilMs' => $row['lease_until_ms'], 'plan' => $row['plan']->toArray()];
     }
 
-    /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, sea:array<string,mixed>, voyage?: VoyageAnswer} */
-    public function sync(Actor $actor, int $epoch): array
+    /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, town?:array<string,mixed>, sea:array<string,mixed>, voyage?: VoyageAnswer} */
+    public function sync(Actor $actor, int $epoch, mixed $town = null): array
     {
         $guestsOpen = $this->guardGuestPlay($actor);
         $now = $this->now();
         $tuning = $this->data->tuning();
         $this->keeper->evaluator()->horizon($now);
 
-        [$row, $voyage, $state] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning): array {
+        [$row, $voyage, $state] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town): array {
             $row = $this->claim($row, $epoch, $now);
+            $visit = $this->towns->advance($row['town_walk'] ?? null, $town, $now);
+            if ($visit !== ($row['town_walk'] ?? null)) {
+                $row['town_walk'] = $visit;
+                $this->store->walk($row['id'], $visit);
+            }
             $voyage = $actor->isGuest() ? null : $this->voyages->lock($row['id']);
             $course = null === $voyage ? null : VoyageStore::course($voyage);
             $state = null;
@@ -318,6 +330,9 @@ final class MovementService
             'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => $this->shipping->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now)],
             'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
+        if (isset($row['town_walk']['look'])) {
+            $answer['town'] = $row['town_walk'];
+        }
         $report = $this->voyageAnswer($voyage, $now, $state);
 
         return null === $report ? $answer : $answer + ['voyage' => $report];
@@ -757,7 +772,9 @@ final class MovementService
             $p = $candidate['plan']->evaluate($now);
             $distance = hypot($p->x - $self->x, $p->z - $self->z);
             if ($distance <= $tuning->interestRadiusM) {
-                $near[] = [0, $distance, $candidate['actorId'], ['actorId' => $candidate['actorId'], 'kind' => $candidate['kind'], 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $candidate['plan']->toArray(false)] + ($candidate['hailing'] ? ['hailing' => true] : [])];
+                $visit = $candidate['town'];
+                $town = isset($row['town_walk']['look'],$visit['look']) && $row['town_walk']['port'] === $visit['port'] ? ['town' => $visit] : [];
+                $near[] = [0, $distance, $candidate['actorId'], ['actorId' => $candidate['actorId'], 'kind' => $candidate['kind'], 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $candidate['plan']->toArray(false)] + $town + ($candidate['hailing'] ? ['hailing' => true] : [])];
             }
         }
         $budget = $tuning->voyageRosterStepsPerSync;

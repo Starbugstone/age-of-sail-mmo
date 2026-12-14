@@ -18,7 +18,7 @@ import {
   type ShipRowing,
   type ShipAnchor,
 } from '@aos/contracts';
-import type { SeaState } from '@aos/net-sync';
+import type { SeaState, RosterEntry } from '@aos/net-sync';
 import { createSeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy } from '@aos/ocean';
 import {
@@ -57,7 +57,7 @@ import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
 import type { SoloStore } from './soloStore';
 
 import { resolveLook, starterLook, type CaptainLook } from '../port/appearance';
-import { townSound } from '../port/paths';
+import { berth, townSound, walkRoute } from '../port/paths';
 import { sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 
@@ -102,6 +102,7 @@ export interface Reading extends Passage {
 interface Callbacks {
   graphics(renderer: string): QualityPreset;
   report(value: Reading): void;
+  visitors(players: RosterEntry[]): void;
   course(legs: readonly Vec2[], message: string): void;
   chart(): void;
   selectShip(id: number): void;
@@ -177,6 +178,10 @@ export async function sail(
   let epoch: number | undefined;
   let skipper = resolveLook(starterLook);
   let walking: Vec2 | null = null;
+  let dockedTown: string | undefined;
+  let confirmed: Vec2 = berth;
+  let facing = 0;
+  let outfit = starterLook;
   let loadFraction = 0;
   function cargo(kg: number) {
     loadFraction = Number.isFinite(kg) ? Math.max(0, Math.min(1, kg / cargoCapacityKg)) : 0;
@@ -702,6 +707,16 @@ export async function sail(
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },
         onGuestVoyageEnded: (end) => ui.fail(`Guest voyage ended. ${end.message}`),
+        town() {
+          if (!dockedTown || !walking) return;
+          const path = walkRoute(confirmed, { x: walking.x, z: walking.z }).slice(0, 24);
+          return { port: dockedTown, heading: facing, look: outfit, path };
+        },
+        onTown(own, entries) {
+          if (!dockedTown || own?.port !== dockedTown) return;
+          confirmed = own;
+          ui.visitors(entries.filter((e) => e.town?.port === dockedTown));
+        },
         onSea(sea, at) {
           dispatch(sea.merchants, at);
           syncGear(sea, at);
@@ -1103,10 +1118,19 @@ export async function sail(
     recover,
     escort,
     dress(look: CaptainLook) {
+      outfit = look;
       skipper = resolveLook(look);
     },
-    walk(pos: Vec2 | null) {
+    visit(port?: string) {
+      dockedTown = port;
+      confirmed = berth;
+      walking = port ? berth : null;
+      facing = 0;
+      ui.visitors([]);
+    },
+    walk(pos: Vec2, heading = 0) {
       walking = pos;
+      facing = heading % (Math.PI * 2);
     },
     moor() {
       cancel();

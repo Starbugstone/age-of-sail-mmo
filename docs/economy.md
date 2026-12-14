@@ -1,6 +1,6 @@
 # Persistent economy
 
-Open **Market** on the chart or when visiting a town. Read prices from anywhere. To trade, stop within 475 m of the quay with sails furled and oars stowed. Each settlement has independent stocks for seven goods. Select 1, 5 or 10 units to see the total in silver. Imports tend to sell high and exports tend to buy low. Supply changes can reverse that advantage.
+Open **Market** on the chart or when visiting a town. Read prices from anywhere. To trade, stop within 475 m of the quay with sails furled and oars stowed. Each settlement has independent stocks for seven goods. Enter a whole quantity or choose **Max buy** or **Max sell**. The board shows both the unit prices and the order totals in silver. Imports tend to sell high and exports tend to buy low. Supply changes can reverse that advantage.
 
 ## Mediterranean markets
 
@@ -13,7 +13,9 @@ The [shared defaults](../shared/data/economy/coastal-markets.json) and stable se
 | Small town | 131 | 80 | 45% | 4 |
 | Village | 637 | 20 | 65% | 1 |
 
-The unit value changes linearly with the fraction missing from the target. Capacity is twice the target. The buyer pays 5% above the current value rounded up to integer soldi. A seller receives 5% below the value after each delivered unit, rounded down. From equilibrium, buying five sacks of grain raises the next ask in Venice from 1.86 to 1.87 silver. At Burano it rises from 1.54 to 1.74. The stock moves toward its target at UTC half-hour boundaries. No tick worker is needed. A read projects the elapsed ticks without writing.
+The board holds one buy price and one sell price per good throughout each UTC half-hour. Purchases, sales and merchant calls change available stock immediately. An order multiplies the posted unit price by quantity, so splitting it in the same interval costs the same. Five sacks of grain at Venice’s default reserve cost 5 × 1.86 = 9.30 silver. Sales use the same price basis with the opposite spread. Buy prices round up and sell prices round down to whole soldi.
+
+At each boundary the pricing stock moves toward the closing player balance by at most one twentieth of the target reserve, rounded up to a whole unit. Stock recovers separately. Temporary merchant lots expire at the boundary. The price uses the tier’s linear swing around the reserve, then a 5% spread on either side. Projection is read-only and evaluates at most the last 60 steps, enough to cover twice the reserve and a return to target. The locked order saves the projected pricing stock alongside the new physical stock. An explicit admin price or stock reset sets a new basis immediately.
 
 ### Scheduled merchants and fishing
 
@@ -23,16 +25,18 @@ A registered captain's cast and haul take the same captain, movement and invento
 
 ### Server and recovery
 
+Migration `20261214160000` adds nullable `port_stock.price_stock` and `movement_actor.town_walk`. Existing stock rows and solo saves use their saved stock as the starting price basis. Deploy the migration before the new client and server. Roll back the code first. The down migration drops only the price basis and temporary town visits. It preserves stock, balances, receipts and ledger history. Old pending totals still require the server’s current price unless replaying a committed receipt.
+
 Apply migration `20261214120000` before updating the game. It adds anchor and net state to `movement_actor` and the projection column to `port_stock`. Roll back code first and keep the columns for forward recovery. The down migration discards anchor state, casts, cooldowns and flow offsets. Existing hauled cargo, receipts and ledger rows remain. Retain the fishing ledger audit rule for those receipts.
 
 
 Apply migrations `20261213120404` (captain, receipts and ledger) and `20261213193000` (local stock) before enabling the build. Both are additive. Roll back the code with the data intact. The down migrations destroy their respective data. Restore a consistent backup of both sets of tables and movement state if reverting the schema.
 
-These market endpoints are the game's only trade path ([API](api.md#markets)). Authenticated `GET /api/v1/markets/{port}` returns the projected stock, purse, hold and personal entrepôt. `POST` takes exactly `commandId`, `epoch`, `commodity`, `units`, `side` and `total` in soldi. The server checks its own active movement plan, lease, hull and position and independently prices every unit. A stale price, expired lease or invalid balance rolls back the transaction. The first successful order creates the captain and records the one-time 300 silver grant and starter brig if needed. The order and grant have separate receipts.
+These market endpoints are the game's only trade path ([API](api.md#markets)). Authenticated `GET /api/v1/markets/{port}` returns the projected stock, purse, hold and personal entrepôt. `POST` takes exactly `commandId`, `epoch`, `commodity`, `units`, `side` and `total` in soldi. The server checks its own active movement plan, lease, hull and position and independently checks the current unit price and order total. A stale price, expired lease or invalid balance rolls back the transaction. The first successful order creates the captain and records the one-time 300 silver grant and starter brig if needed. The order and grant have separate receipts.
 
 The write locks the captain first, checks the receipt, then locks movement, items, cargo and one port/commodity row. Concurrent captains trading the same goods serialize on that row. The lock timeout is two seconds with at most three attempts. A successful order commits stock, purse, hold, load, receipt and ledger together. Each ledger delta must match its purse or cargo change. A repeated command id with matching parameters returns the original receipt and a current board, even if the ship has moved. Reusing an id with different parameters fails. After a lost response choose **Retry order**. On a reload check the current purse and hold before ordering again.
 
-For a private transfer the same endpoint checks the quay and locks the captain, movement, items and cargo in that order. It skips the stock lock. A `store` order moves 1–10 units from hold to entrepôt and `withdraw` reverses it. Both require a zero total. Two equal and opposite ledger entries move one commodity. The load, balances and receipt commit together with no change to silver or public stock. Insufficient goods or hold capacity rolls back the whole transfer. Use the same retry rules as for a purchase. The existing cargo and receipt tables hold this data. Preserve them on rollback and keep the transfer-aware auditor for historical entries.
+For a private transfer the same endpoint checks the quay and locks the captain, movement, items and cargo in that order. It skips the stock lock. A `store` order moves a whole quantity from hold to entrepôt and `withdraw` reverses it. Both require a zero total. Two equal and opposite ledger entries move one commodity. The load, balances and receipt commit together with no change to silver or public stock. Insufficient goods or hold capacity rolls back the whole transfer. Use the same retry rules as for a purchase. The existing cargo and receipt tables hold this data. Preserve them on rollback and keep the transfer-aware auditor for historical entries.
 
 Solo mode keeps its own purse, hold, entrepôt and stocks in one browser storage entry. It uses the same price curve. Solo travel shortcuts and data never affect the server. The legacy fixed-price markets below are test fixtures.
 
@@ -60,9 +64,7 @@ When a world event changes a rate, advance using the previous rate until the eve
 
 ### Pricing
 
-Illustrative curve: p(s) = clamp(min, max, base * (target / max(1,s)) ^ 0.5). Use a bid/ask spread, e.g. ask = p * 1.05, bid = p * 0.95, with integer minor units and deterministic rounding. Integrate along the stock curve for a whole order (or sum marginal prices with a bounded order size). When buying, evaluate each unit at the pre-purchase stock; when selling, evaluate each at the post-sale stock to maintain non-profitable immediate reversals even at rounding/bounds. Validate monotonic prices and no same-port round-trip profit in tests. Sell orders may be limited by port capacity; purchases may be limited by available inventory. Include transaction fees/transport expenses where appropriate. Price caps, stability, liquidity and demand are balance parameters, not fixed promises.
-
-A big timber purchase makes the remaining timber more expensive. A later sale in another port increases supply there and reduces future sale revenue. Quotes include a version, expiry and estimated total; the user supplies a maximum cost/minimum revenue or accepts a refreshed quote. No client sets price, time or stock. Historic charts should distinguish observed trades from projected snapshots.
+Use the half-hour pricing rule above. Supply influences future quotes. The order total must match the server quote, with available inventory and port capacity checked separately. Purchases also require enough silver and free cargo mass. The same-port spread prevents a profit from immediate resale. Historic charts should distinguish observed trades from projected snapshots.
 
 ### Authoritative trade
 

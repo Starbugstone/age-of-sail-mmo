@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { memoryStore } from './soloStore';
 import { findTowns, towns } from './directory';
-import { profile, quote, recover, commodities } from './markets';
+import { profile, quote, recover, commodities, priceStock, lotLimits, soloMarket } from './markets';
 describe('coastal trading', () => {
   it('finds a single port from the inland city or the coastal name', () => {
     for (const [city, port, id] of [
@@ -15,17 +16,40 @@ describe('coastal trading', () => {
       expect(findTowns(port)[0]).toBe(t);
     }
   });
-  it('prices a shipment by marginal unit and matches the server examples', () => {
+  it('holds the unit price across a shipment and matches the server examples', () => {
     const venice = profile(findTowns('Venice')[0]!).line('grain');
     const burano = profile(findTowns('Burano')[0]!).line('grain');
     expect([venice.target, burano.target]).toEqual([624, 25]);
-    expect([quote(venice, 624, 'buy', 5), quote(venice, 619, 'sell', 5)]).toEqual([932, 840]);
-    expect([quote(burano, 25, 'buy', 5), quote(burano, 20, 'sell', 5)]).toEqual([810, 727]);
-    expect([quote(venice, 624, 'buy', 1), quote(venice, 619, 'buy', 1)]).toEqual([186, 187]);
-    expect([quote(burano, 25, 'buy', 1), quote(burano, 20, 'buy', 1)]).toEqual([154, 174]);
+    expect([quote(venice, 624, 'buy', 5), quote(venice, 619, 'sell', 5)]).toEqual([930, 840]);
+    expect([quote(burano, 25, 'buy', 5), quote(burano, 20, 'sell', 5)]).toEqual([770, 690]);
+    expect([quote(venice, 624, 'buy', 1), quote(venice, 619, 'buy', 1)]).toEqual([186, 186]);
+    expect([quote(burano, 25, 'buy', 1), quote(burano, 20, 'buy', 1)]).toEqual([154, 154]);
     expect(recover(burano, 20, 1)).toBe(21);
     expect(recover(burano, 30, 1)).toBe(29);
     expect(recover(burano, 20, 1000)).toBe(25);
+  });
+  it('lets a guest buy and store a bulk lot at the posted price', ({ onTestFinished }) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(0);
+    onTestFinished(() => clock.mockRestore());
+    const store = memoryStore(),
+      town = findTowns('Venice')[0]!;
+    const board = soloMarket(store, town);
+    const line = board.lines!.grain!;
+    expect(lotLimits(board, line, commodities[0]!).buy).toBe(161);
+    const order = { commodity: 'grain', units: 100, commandId: 'bulk', epoch: 0 };
+    const bought = soloMarket(store, town, { ...order, side: 'buy', total: 18600 });
+    expect(quote(bought.lines!.grain!, bought.stock.grain!, 'buy', 20)).toBe(3720);
+    expect(lotLimits(bought, line, commodities[0]!).store).toBe(100);
+    const stored = soloMarket(store, town, { ...order, side: 'store', total: 0 });
+    expect(stored.entrepot!.grain).toBe(100);
+    clock.mockReturnValue(1799999);
+    expect(soloMarket(store, town).lines!.grain!.priceStock).toBe(624);
+    clock.mockReturnValue(1800000);
+    const next = soloMarket(store, town);
+    expect(next.lines!.grain!.priceStock).toBe(592);
+    expect(next.stock.grain).toBe(554);
+    expect(quote(next.lines!.grain!, next.stock.grain!, 'buy', 1)).toBeGreaterThan(186);
+    expect(priceStock(line, 484, 624, 500)).toBe(624);
   });
   it('bounds local stock, rewards shortages and prevents same-port reversals for every commodity', () => {
     for (const t of towns) {
@@ -35,8 +59,8 @@ describe('coastal trading', () => {
         const l = market.line(c.id);
         const n = l.target;
         expect(quote(l, n, 'buy', 5)!).toBeGreaterThan(quote(l, n - 5, 'sell', 5)!);
-        expect(quote(l, 1, 'sell', 1)!).toBeGreaterThan(quote(l, n, 'sell', 1)!);
-        expect(quote(l, n, 'buy', 1)!).toBeGreaterThan(quote(l, 2 * n, 'buy', 1)!);
+        expect(quote({ ...l, priceStock: 1 }, 1, 'sell', 1)!).toBeGreaterThan(quote(l, n, 'sell', 1)!);
+        expect(quote(l, n, 'buy', 1)!).toBeGreaterThan(quote({ ...l, priceStock: 2 * n }, 2 * n, 'buy', 1)!);
         expect(quote(l, 0, 'buy', 1)).toBeNull();
         expect(quote(l, 2 * n, 'sell', 1)).toBeNull();
       }

@@ -69,7 +69,7 @@ final class MovementController
     #[Route('/api/v1/movement/sync', name: 'api_movement_sync', methods: ['POST'])]
     public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body): JsonResponse
     {
-        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->sync($actor, $body->epoch));
+        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->sync($actor, $body->epoch, $body->town));
     }
 
     #[Route('/api/v1/movement/leave', name: 'api_movement_leave', methods: ['POST'])]

@@ -24,6 +24,8 @@ class PortStock
     private int $merchantFlow = 0;
 
     #[ORM\Column(nullable: true)]
+    private ?int $priceStock = null;
+    #[ORM\Column(nullable: true)]
     private ?int $baseMinor = null;
     #[ORM\Column(nullable: true)]
     private ?int $reserveUnits = null;

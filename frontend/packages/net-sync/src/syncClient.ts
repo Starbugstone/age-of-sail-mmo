@@ -26,6 +26,7 @@ import {
   type PlanWind,
   type RosterEntry,
   type SyncResponse,
+  type TownOrder,
   type VoyageReport,
   type VoyageRequest,
   type VoyageResponse,
@@ -54,6 +55,7 @@ export interface SyncTransport {
 
 export interface SyncClientDeps {
   transport: SyncTransport;
+  town?(): TownOrder | undefined;
   /** Local monotonic milliseconds, e.g. `performance.now()`. Never the wall clock. */
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
@@ -481,7 +483,8 @@ export class SyncClient {
     // An overdue poll goes first. On a slow link intents alone could otherwise fill every slot,
     // and the lease, the roster and the plan renewal all ride on the poll.
     if (now >= pollDueAtMs) {
-      this.send('sync', { epoch });
+      const town = this.deps.town?.();
+      this.send('sync', town ? { epoch, town } : { epoch });
       return;
     }
     if (this.pendingVoyage !== null) {

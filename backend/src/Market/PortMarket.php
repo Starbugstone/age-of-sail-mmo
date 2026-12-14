@@ -36,7 +36,9 @@ final class PortMarket
             'swing' => $default['swing'],
         ];
         $balance = (int) ($row['units'] ?? $line['target']) - (int) ($row['merchant_flow'] ?? 0);
-        $units = $this->rules->recover($line, $balance, $tick - (int) ($row['tick'] ?? $tick));
+        $ticks = $tick - (int) ($row['tick'] ?? $tick);
+        $units = $this->rules->recover($line, $balance, $ticks);
+        $line['priceStock'] = $this->rules->priceStock($line, $balance, (int) ($row['price_stock'] ?? $row['units'] ?? $line['target']), $ticks);
 
         return ['line' => $line, 'stock' => max(0, min(2 * $line['target'], $units + $flow)), 'revision' => (int) ($row['revision'] ?? 0), 'tick' => $tick, 'flow' => $flow];
     }
@@ -88,7 +90,7 @@ final class PortMarket
             }
             $values = [
                 'revision' => $revision + 1, 'units' => $reset ? $default['target'] : $stock, 'tick' => $old['tick'],
-                'merchant_flow' => $reset ? 0 : $old['flow'], 'reserve_units' => $reset ? null : $target,
+                'price_stock' => $reset ? $default['target'] : $stock, 'merchant_flow' => $reset ? 0 : $old['flow'], 'reserve_units' => $reset ? null : $target,
                 'base_minor' => $reset ? null : $price, 'recovery_units' => $reset ? null : $recovery,
             ];
             $this->db->update('port_stock', $values, ['settlement_id' => $id, 'commodity_id' => $key]);

@@ -13,8 +13,8 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  * milliseconds. Only the caller's own row is ever locked
  * (docs/movement-sync.md#storage-locks-and-failure-cases).
  *
- * @phpstan-type MovementRow array{id: int, user_id: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
- * @phpstan-type Candidate array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: Plan, hailing: bool}
+ * @phpstan-type MovementRow array{town_walk?:array<string,mixed>|null,id: int, user_id: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
+ * @phpstan-type Candidate array{town:array<string,mixed>|null,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: Plan, hailing: bool}
  */
 final class MovementStore
 {
@@ -95,13 +95,15 @@ final class MovementStore
      */
     public function save(array $row): void
     {
+        $town = !$row['anchored'] && 'furled' === $row['intent']->sails && !$row['intent']->rowing ? ($row['town_walk'] ?? null) : null;
         $this->db->executeStatement(
-            'UPDATE movement_actor SET guest_label = :guest_label, removed_at_ms = :removed_at_ms, scene_id = :scene_id, hull_id = :hull_id, join_id = :join_id, load_permille = :load_permille,
+            'UPDATE movement_actor SET town_walk = :town_walk, guest_label = :guest_label, removed_at_ms = :removed_at_ms, scene_id = :scene_id, hull_id = :hull_id, join_id = :join_id, load_permille = :load_permille,
                epoch = :epoch, revision = :revision, intent_seq = :intent_seq, intent = :intent, plan = :plan, anchored=:anchored, cast_ms=:cast_ms, fish_ready_ms=:fish_ready_ms,plan_end_ms = :plan_end_ms,
                lease_until_ms = :lease_until_ms, lease_renewed_ms = :lease_renewed_ms, updated_at_ms = :updated_at_ms
              WHERE id = :id',
             [
                 'id' => $row['id'],
+                'town_walk' => null === $town ? null : json_encode($town, JSON_THROW_ON_ERROR),
                 'guest_label' => $row['guest_label'],
                 'removed_at_ms' => $row['removed_at_ms'],
                 'scene_id' => $row['scene_id'],
@@ -132,6 +134,12 @@ final class MovementStore
         return false === $json ? null : Plan::fromArray(Json::decode((string) $json));
     }
 
+    /** @param array<string,mixed>|null $town */
+    public function walk(int $actorId, ?array $town): void
+    {
+        $this->db->update('movement_actor', ['town_walk' => null === $town ? null : json_encode($town, JSON_THROW_ON_ERROR)], ['id' => $actorId]);
+    }
+
     public function hail(int $actorId, int $target, int $until): void
     {
         $this->db->update('movement_actor', ['hail_target' => $target, 'hail_until_ms' => $until], ['id' => $actorId]);
@@ -153,7 +161,7 @@ final class MovementStore
     public function liveInScene(string $sceneId, int $nowMs, int $exceptActorId, bool $withGuests): array
     {
         $rows = $this->db->fetchAllAssociative(
-            'SELECT m.id, m.hail_target, m.hail_until_ms, m.guest_key, m.guest_label, m.hull_id, m.plan, u.display_name
+            'SELECT m.id, m.town_walk, m.hail_target, m.hail_until_ms, m.guest_key, m.guest_label, m.hull_id, m.plan, u.display_name
              FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id
              WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.id <> ?'.($withGuests ? '' : ' AND m.guest_key IS NULL').'
              ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
@@ -161,6 +169,7 @@ final class MovementStore
         );
 
         return array_map(static fn (array $r): array => [
+            'town' => null === $r['town_walk'] ? null : Json::decode((string) $r['town_walk']),
             'hailing' => (int) $r['hail_target'] === $exceptActorId && (int) $r['hail_until_ms'] > $nowMs,
             'actorId' => (int) $r['id'],
             'kind' => null === $r['guest_key'] ? Actor::CAPTAIN : Actor::GUEST,
@@ -242,6 +251,7 @@ final class MovementStore
     {
         return [
             'id' => (int) $r['id'],
+            'town_walk' => null === $r['town_walk'] ? null : Json::decode((string) $r['town_walk']),
             'user_id' => null === $r['user_id'] ? null : (int) $r['user_id'],
             'guest_key' => null === $r['guest_key'] ? null : (string) $r['guest_key'],
             'guest_label' => null === $r['guest_label'] ? null : (string) $r['guest_label'],

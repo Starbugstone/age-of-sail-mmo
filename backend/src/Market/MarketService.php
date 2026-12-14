@@ -164,7 +164,7 @@ final class MarketService
             $counterparty = 'market:'.$id;
             $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
             $result = $this->apply($state, $effects, $key, 'market', $now);
-            $db->update('port_stock', ['units' => $stock - $delta, 'tick' => $listing['tick'], 'merchant_flow' => $listing['flow'], 'revision' => $listing['revision'] + 1], ['settlement_id' => $id, 'commodity_id' => $commodity]);
+            $db->update('port_stock', ['units' => $stock - $delta, 'price_stock' => $line['priceStock'] ?? $line['target'], 'tick' => $listing['tick'], 'merchant_flow' => $listing['flow'], 'revision' => $listing['revision'] + 1], ['settlement_id' => $id, 'commodity_id' => $commodity]);
         }
         $kg = $this->rules->mass($result['state']->hold);
         $hull = $this->data->hull($state->activeHull);

@@ -1,3 +1,4 @@
+import streets from '@shared/data/captain/streets.json';
 import { angleDelta, type Vec2 } from '@aos/contracts';
 import { berth, manualStep, nearbyStop, validPortPosition, walkRoute, type Stop } from './paths';
 
@@ -41,7 +42,7 @@ export class Walk {
     if (f || r) {
       this.route = [];
       this.destination = undefined;
-      const speed = ((held(['ShiftLeft', 'ShiftRight']) ? 4.8 : 2.35) * dt) / Math.hypot(f, r);
+      const speed = ((held(['ShiftLeft', 'ShiftRight']) ? streets.runSpeed : 2.35) * dt) / Math.hypot(f, r);
       this.p = manualStep(
         this.p,
         (Math.sin(yaw) * f + Math.cos(yaw) * r) * speed,

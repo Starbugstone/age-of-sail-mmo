@@ -30,6 +30,8 @@ import {
   type SeaState,
   type SyncError,
   type SyncState,
+  type TownPose,
+  type TownOrder,
   type VoyageReport,
   type VoyageSails,
   type VoyageSource,
@@ -69,6 +71,8 @@ export interface MultiplayerHost {
   /** Absolute position of the local rendering origin. */
   readonly origin?: Vec2;
   onWind?(wind: PlanWind): void;
+  town?(): TownOrder | undefined;
+  onTown?(own: TownPose | undefined, entries: RosterEntry[]): void;
   onSea?(sea: SeaState, at: number): void;
   onJoin?(plan: MovementPlan): void;
   onState?(state: SyncState): void;
@@ -140,6 +144,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   const client = new SyncClient(
     {
       transport: fetchTransport(),
+      town: () => host.town?.(),
       now: () => performance.now(),
       setTimer: (fn, ms) => window.setTimeout(fn, ms),
       clearTimer: (handle) => window.clearTimeout(handle as number),
@@ -190,6 +195,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       }
     }),
     client.onRoster((entries: RosterEntry[], serverNow: number, reply) => {
+      host.onTown?.(reply.town, entries);
       if (reply.sea) host.onSea?.(reply.sea, reply.serverTimeMs);
       roster.apply(entries, serverNow);
       reconcileFleet();

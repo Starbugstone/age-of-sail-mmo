@@ -11,6 +11,7 @@ import {
   watch,
 } from 'vue';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
+import type { RosterEntry } from '@aos/net-sync';
 import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import ShipsNearby from './ShipsNearby.vue';
@@ -153,6 +154,7 @@ const docked = shallowRef<Town>(),
   ashore = shallowRef<Town>(),
   docking = ref(false),
   dockError = ref('');
+const visitors = shallowRef<RosterEntry[]>([]);
 const look = shallowRef<CaptainLook>(starterLook);
 function dress(next: CaptainLook) {
   look.value = next;
@@ -173,7 +175,7 @@ function rowClear() {
 const atHelm = () => !docked.value && !ashore.value && !docking.value;
 function board() {
   ashore.value = undefined;
-  game?.walk(null);
+  game?.visit();
   canvas.focus();
 }
 function undock() {
@@ -207,6 +209,7 @@ async function land(place: Town) {
     }
   }
   ashore.value = place;
+  game.visit(online && docked.value?.id === place.id ? place.id : undefined);
   game.walk(berth);
 }
 watch(ship, (now, old) => {
@@ -299,6 +302,7 @@ onMounted(async () => {
       online,
       {
         graphics,
+        visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
         course: (legs, message) => {
           // Solo physics and regular HUD reports pause under the atlas.
@@ -358,6 +362,7 @@ onBeforeUnmount(() => {
     <ShoreVisit
       v-else-if="ashore && game"
       :town="ashore"
+      :visitors="visitors"
       :tour="ashore.id !== docked?.id"
       :ship="ship"
       :online="services"

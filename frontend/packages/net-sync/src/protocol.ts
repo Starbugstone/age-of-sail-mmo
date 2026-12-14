@@ -100,7 +100,16 @@ export interface MovementPlan {
   intent?: Intent;
 }
 
+export interface TownPose extends VoyageWaypoint {
+  port: string;
+  heading: number;
+  look: Record<string, string | boolean>;
+}
+export interface TownOrder extends Omit<TownPose, 'x' | 'z'> {
+  path: VoyageWaypoint[];
+}
 export interface RosterEntry {
+  town?: TownPose;
   /** The movement actor id. Not an account id. */
   actorId: number;
   kind: ActorKind;
@@ -205,6 +214,7 @@ export interface SeaState {
   merchants: MerchantPlan[];
 }
 export interface SyncResponse {
+  town?: TownPose;
   sea?: SeaState;
   serverTimeMs: number;
   leaseUntilMs: number;
@@ -353,6 +363,19 @@ export function parsePlan(value: unknown, path = 'plan'): MovementPlan {
   return plan;
 }
 
+function parseTown(value: unknown, path: string): TownPose {
+  const o = object(value, path);
+  const look: TownPose['look'] = {};
+  const choices = object(o.look, path + '.look');
+  for (const key of ['skin', 'hair', 'coat', 'sash', 'hat', 'beard', 'queue']) {
+    const v = choices[key];
+    if (typeof v === 'boolean' || (typeof v === 'string' && v.length <= 32)) look[key] = v;
+  }
+  const pos = parseWaypoint(o, path);
+  if (Math.abs(pos.x) > 31 || pos.z < -4 || pos.z > 25.9) throw new ProtocolError(path, 'outside town');
+  return { ...pos, port: string(o, 'port', path), heading: finite(o, 'heading', path), look };
+}
+
 export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry {
   const o = object(value, path);
   const name = string(o, 'name', path);
@@ -365,6 +388,7 @@ export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry
     name,
     hullId: string(o, 'hullId', path),
     plan: parsePlan(o.plan, `${path}.plan`),
+    ...(o.town === undefined ? {} : { town: parseTown(o.town, path + '.town') }),
     ...(o.hailing === undefined ? {} : { hailing: boolean(o, 'hailing', path) }),
     ...(o.away === undefined ? {} : { away: boolean(o, 'away', path) }),
   };
@@ -468,6 +492,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     nextPollMs: integer(o, 'nextPollMs', 'sync', 1),
     plan: parsePlan(o.plan, 'sync.plan'),
     wind: parseWind(o.wind, 'sync.wind'),
+    ...(o.town === undefined ? {} : { town: parseTown(o.town, 'sync.town') }),
     ...(o.sea !== undefined ? { sea: parseSea(o.sea) } : {}),
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),

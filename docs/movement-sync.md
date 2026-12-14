@@ -2,7 +2,15 @@
 
 First slice of the [two-browser trial](presence.md#first-two-browser-trial). It replaces client-reported positions with server-approved plans that every browser evaluates locally. This follows the [time-based movement decision](presence.md#decision-time-based-movement-not-frame-synchronisation). All numbers come from [`shared/data/sailing/movement.json`](../shared/data/sailing/movement.json) and are tuning defaults.
 
-Scope of this slice: one sea scene (`sea:mediterranean`), heading-and-sail intents, nearby roster, leases, session epochs and reconnect, for signed-in captains and [guests](#guests), with [nameplates](#nameplates) over other players' ships. Docking, ports, chat and the segment-cell index come later.
+Scope of this slice: one sea scene (`sea:mediterranean`), heading-and-sail intents, nearby roster, leases, session epochs and reconnect, for signed-in captains and [guests](#guests), with [nameplates](#nameplates) over other players' ships. Docked players also share town visits. Chat and the segment-cell index come later.
+
+## Walking ashore
+
+Successful docking starts a visit at the berth under the movement row lock. While ashore the normal sync body includes an optional `town` object with `port`, `path`, `heading` and `look`. The client proposes up to 24 corners from the last confirmed point. The server checks the current epoch, lease and docked port, validates wardrobe choices and sweeps each leg against the shared street layout. It limits travel to 4.8 metres per server second with at most ten seconds of catch-up. A rejected corner leaves the walker at the last accepted point. The next sync routes from the returned point. No walking claims affect trading, the ship or another player.
+
+The live roster includes a visitor’s `town` pose only when both players have entered the same port. Chart previews, sailors at sea, expired leases and away ships do not participate. The first regular poll after boarding withdraws the visible visit. A new epoch starts at sea. Stationary walks add no heartbeat writes. No polling loop runs per visitor. See [market migration and rollback](economy.md#server-and-recovery).
+
+The renderer walks other captains between accepted samples and separates overlapping figures at counters and the berth locally. It reuses up to four, six or ten captain models on low, medium or high quality, nearest first. Missing updates hide figures after 15 seconds. The roster uses public display names and guest tags.
 
 ## How it works
 
@@ -79,7 +87,7 @@ All JSON, for signed-in captains and for [guest sessions](#guests), with the exi
 | --- | --- | --- |
 | POST `/api/v1/movement/join` | `{sceneId, hullId, joinId?, resumeEpoch?}` | `{serverTimeMs, epoch, leaseUntilMs, nextPollMs, plan, voyage?}` |
 | POST `/api/v1/movement/intent` | `{epoch, seq, headingDeg, sails, rowing, stopAt?}` | `{outcome: "accepted" \| "stale", serverTimeMs, leaseUntilMs, plan}`. Cancels a voyage. |
-| POST `/api/v1/movement/sync` | `{epoch}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, kind, name, hullId, plan, away?}], voyage?}` |
+| POST `/api/v1/movement/sync` | `{epoch, town?}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, kind, name, hullId, plan, away?, town?}], town?, voyage?}` |
 | POST `/api/v1/movement/leave` | `{epoch}` | `{serverTimeMs}`. The ship stops where it is and goes offline, unless a voyage sails: then it sails on. A guest's ship is deleted. |
 | POST `/api/v1/movement/voyage` | `{epoch, commandId, waypoints: [{x, z}], sails}` or `{epoch, commandId, cancel: true}` | `{serverTimeMs, leaseUntilMs, plan, voyage}`. Registered captains only. See [offline voyages](#offline-voyages). |
 

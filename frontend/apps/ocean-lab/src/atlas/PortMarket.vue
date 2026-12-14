@@ -11,6 +11,7 @@ import {
   mass,
   profile,
   quote,
+  unitPrice,
   soloMarket,
   type Board,
   type Order,
@@ -73,7 +74,8 @@ const rows = computed(() => {
       stock = b.stock[c.id] ?? line.target;
     const max = lotLimits(b, line, c);
     const qty = Number(amounts.value[c.id] ?? 1);
-    const valid = Number.isInteger(qty) && qty >= 1 && qty <= 10;
+    const limit = Math.max(1, ...sides.map((side) => max[side]));
+    const valid = Number.isSafeInteger(qty) && qty >= 1 && qty <= limit;
     const buy = quote(line, stock, 'buy', qty);
     const resale =
       compare.value && other.value
@@ -86,6 +88,9 @@ const rows = computed(() => {
       held: b.hold[c.id] ?? 0,
       stored: b.entrepot?.[c.id] ?? 0,
       qty,
+      limit,
+      buyPrice: unitPrice(line, 'buy'),
+      sellPrice: unitPrice(line, 'sell'),
       max,
       margin,
       rating: stock < line.target ? 'Short' : stock > line.target ? 'Surplus' : 'Steady',
@@ -98,7 +103,7 @@ const rows = computed(() => {
   });
 });
 function step(id: string, delta: number) {
-  amounts.value[id] = Math.max(1, Math.min(10, Math.trunc(Number(amounts.value[id] ?? 1)) + delta));
+  amounts.value[id] = Math.max(1, Math.trunc(Number(amounts.value[id] ?? 1)) + delta);
 }
 // Folded away in the demo build, which never trades on the server (mode.ts).
 const remote = import.meta.env.MODE === 'demo' ? '' : '/api/v1/markets/';
@@ -181,7 +186,7 @@ onMounted(() => void load());
             >{{ mass(board.hold).toLocaleString('en') }} / {{ cargoCapacityKg.toLocaleString('en') }} kg</strong
           ></span
         >
-        <span class="subtle">{{ storage ? 'Transfer' : 'Prices follow stock · order' }} up to 10 units</span>
+        <span class="subtle">{{ storage ? 'Transfer cargo' : 'Unit prices update every 30 minutes' }}</span>
       </div>
       <details v-if="!storage">
         <summary>Compare resale {{ compare ? '· ' + compare.name : '' }}</summary>
@@ -213,6 +218,7 @@ onMounted(() => void load());
           <strong class="price-rating">{{
             c.id === market.supply ? 'Local export' : c.id === market.demand ? 'Local import' : c.rating
           }}</strong>
+          <span>Buy {{ silver(c.buyPrice) }} · Sell {{ silver(c.sellPrice) }} each</span>
           <span>{{ c.stock }} in stock · {{ c.rating }}</span>
           <span v-if="compare && other" class="subtle"
             >{{ compare.name }} ·
@@ -228,12 +234,12 @@ onMounted(() => void load());
               :value="amounts[c.id] ?? 1"
               type="number"
               min="1"
-              max="10"
+              :max="c.limit"
               inputmode="numeric"
               :aria-label="'Quantity of ' + c.name"
               @input="amounts[c.id] = ($event.target as HTMLInputElement).value"
             />
-            <button :aria-label="'Increase quantity of ' + c.name" :disabled="c.qty >= 10" @click="step(c.id, 1)">
+            <button :aria-label="'Increase quantity of ' + c.name" :disabled="c.qty >= c.limit" @click="step(c.id, 1)">
               +
             </button>
           </div>

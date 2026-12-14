@@ -63,7 +63,7 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await atlas.getByRole('button', { name: 'Market', exact: true }).click();
   await atlas.getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
   await atlas.getByRole('button', { name: 'Buy Grain' }).click();
-  await expect(atlas.getByRole('status')).toContainText('Bought 5 × Grain for 9.32 silver');
+  await expect(atlas.getByRole('status')).toContainText('Bought 5 × Grain for 9.30 silver');
   await atlas.getByRole('button', { name: 'Sell Grain' }).click();
   await expect(atlas.getByRole('status')).toContainText('Sold 5 × Grain for 8.40 silver');
   await atlas.getByRole('button', { name: '‹ Map' }).click();

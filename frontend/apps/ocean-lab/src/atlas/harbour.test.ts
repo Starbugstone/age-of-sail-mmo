@@ -89,7 +89,7 @@ it('limits quantities by stock, purse and cargo and balances private transfers',
     board = soloMarket(store, venice);
   const line = profile(venice).line('grain');
   expect(lotLimits({ ...board, purse: 186 }, line, commodities[0]!).buy).toBe(1);
-  const order = { commodity: 'grain', units: 5, total: 932, commandId: 'solo', epoch: 0 };
+  const order = { commodity: 'grain', units: 5, total: 930, commandId: 'solo', epoch: 0 };
   const bought = soloMarket(store, venice, { ...order, side: 'buy' });
   const saved = soloMarket(store, venice, { ...order, side: 'store', total: 0 });
   expect(saved.entrepot?.grain).toBe(5);

@@ -12,7 +12,7 @@ describe('solo store', () => {
     const venice = findTowns('Venice')[0]!;
     const store = memoryStore();
     const board = soloMarket(store, venice);
-    const total = 932; // 5 grain at Venice's target stock (markets.test.ts)
+    const total = 930; // 5 grain at Venice's target stock (markets.test.ts)
     const after = soloMarket(store, venice, {
       commandId: 'x',
       commodity: 'grain',

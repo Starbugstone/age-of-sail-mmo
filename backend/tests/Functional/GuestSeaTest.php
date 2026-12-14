@@ -106,6 +106,49 @@ final class GuestSeaTest extends WebCase
         self::assertSame(0, $this->rows('captain'));
     }
 
+    public function testOnlyDockedPlayersShareValidatedWalksUntilBoarding(): void
+    {
+        $one = $this->startGuest();
+        $a = $this->joinAs($one);
+        $two = $this->startGuest();
+        $b = $this->joinAs($two);
+        $dock = '/api/v1/movement/dock/gn-3164603';
+        $sync = '/api/v1/movement/sync';
+        $order = ['epoch' => 1, 'town' => ['port' => 'gn-3164603', 'path' => [], 'heading' => 0, 'look' => ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Juniper', 'sash' => 'Gold', 'hat' => true, 'beard' => false, 'queue' => true]]];
+        $this->postJson($sync, $order);
+        self::assertArrayNotHasKey('town', $this->json());
+        $this->postJson($dock, ['epoch' => $b['epoch']]);
+        $this->postJson($sync, $order);
+        self::assertResponseIsSuccessful();
+        self::assertSame(-3.6, $this->json()['town']['z']);
+        $this->as($one);
+        $this->postJson($sync, ['epoch' => 1]);
+        self::assertArrayNotHasKey('town', $this->json()['roster'][0]);
+        $this->postJson($dock, ['epoch' => $a['epoch']]);
+        $this->postJson($sync, $order);
+        $other = $this->json()['roster'][0];
+        self::assertSame($b['plan']['actorId'], $other['actorId']);
+        self::assertSame('Juniper', $other['town']['look']['coat']);
+        $this->clock->sleep(1);
+        $order['town']['path'] = [['x' => 0, 'z' => 20]];
+        $this->postJson($sync, $order);
+        self::assertEqualsWithDelta(1.2, $this->json()['town']['z'], 0.0001);
+        // A late duplicate dock request must not put a walker back at the berth.
+        $this->postJson($dock, ['epoch' => $a['epoch']]);
+        self::assertResponseIsSuccessful();
+        $this->clock->sleep(4);
+        $order['town']['path'] = [['x' => 8, 'z' => 12]];
+        $this->postJson($sync, $order);
+        self::assertEqualsWithDelta(1.2, $this->json()['town']['z'], 0.0001);
+        $this->postJson($sync, ['epoch' => 1]);
+        $this->as($two);
+        $this->postJson($sync, $order);
+        self::assertArrayNotHasKey('town', $this->json()['roster'][0]);
+        $order['town']['port'] = 'gn-3181402';
+        $this->postJson($sync, $order);
+        self::assertArrayNotHasKey('town', $this->json());
+    }
+
     public function testDockAndHailUseTheCurrentGuestShip(): void
     {
         $one = $this->startGuest();

@@ -102,6 +102,10 @@ class MovementActor
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
     private ?int $fishReadyMs = null;
 
+    /** @var array<string,mixed>|null */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $townWalk = null;
+
     private function __construct(?User $user)
     {
         $this->user = $user;

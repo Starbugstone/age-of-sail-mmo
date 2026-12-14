@@ -51,20 +51,20 @@ final class AccountDashboardTest extends WebCase
         $this->client->loginUser($this->user('Anne Bonny'));
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         self::assertResponseIsSuccessful();
-        $this->postJson('/api/v1/markets/gn-3164603', ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 932, 'epoch' => 1, 'commandId' => 'dashboard-buy-0001']);
+        $this->postJson('/api/v1/markets/gn-3164603', ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 930, 'epoch' => 1, 'commandId' => 'dashboard-buy-0001']);
         self::assertResponseIsSuccessful();
 
         $crawler = $this->client->request('GET', '/account');
         self::assertResponseIsSuccessful();
         $section = $crawler->filter('section[aria-labelledby="captain-h"]')->text();
-        self::assertStringContainsString('290.68 silver', $section);
+        self::assertStringContainsString('290.70 silver', $section);
         self::assertStringContainsString('Two-masted merchant brig, hold of 120 000 kg', $section);
         self::assertStringNotContainsString('Berth', $section, 'The client-claimed berth is gone.');
         self::assertStringContainsString('250 of 120 000 kg used', $section);
         self::assertStringContainsString('0 of 18 slots used', $section);
         self::assertStringContainsString('Bought 5 grain at Venice', $section);
         self::assertStringContainsString('Captain commissioned', $section);
-        self::assertStringContainsString('−9.32 silver', $section);
+        self::assertStringContainsString('−9.30 silver', $section);
 
         $this->client->loginUser($this->user('Jack Rackham'));
         $crawler = $this->client->request('GET', '/account');

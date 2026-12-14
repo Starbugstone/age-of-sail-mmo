@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Market;
 
 /**
- * @phpstan-type Line array{target:int,value:int,flow:int,swing:int}
+ * @phpstan-type Line array{target:int,value:int,flow:int,swing:int,priceStock?:int}
  * @phpstan-type Rules array{tiers:list<array{reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,specialties:array<string,array{string,string}>,tickSeconds:int,spread:int,startingPurseMinor:int}
  */
 final class MarketRules
@@ -85,21 +85,35 @@ final class MarketRules
         return $units + ($diff <=> 0) * min(abs($diff), max(0, $ticks) * $line['flow']);
     }
 
+    /**
+     * Follow the closing balance by at most one twentieth of the reserve per tick.
+     * After 60 ticks even a full swing and a return to equilibrium have been covered.
+     *
+     * @param Line $line
+     */
+    public function priceStock(array $line, int $balance, int $basis, int $ticks): int
+    {
+        $target = $line['target'];
+        $step = intdiv($target + 19, 20);
+        for ($i = max(0, $ticks - 60); $i < $ticks; ++$i) {
+            $close = max(0, min(2 * $target, $this->recover($line, $balance, $i)));
+            $basis += max(-$step, min($step, $close - $basis));
+        }
+
+        return $basis;
+    }
+
     /** @param Line $line */
     public function quote(array $line, int $stock, bool $buy, int $units): ?int
     {
         $target = $line['target'];
-        if ($units < 1 || $units > 10 || ($buy ? $stock < $units : $stock + $units > 2 * $target)) {
+        if ($units < 1 || ($buy ? $stock < $units : $stock + $units > 2 * $target)) {
             return null;
         }
-        $sum = 0;
         $den = 10000 * $target;
-        for ($i = 0; $i < $units; ++$i) {
-            $at = $stock + ($buy ? -$i : $i + 1);
-            $scaled = $line['value'] * (100 * $target + $line['swing'] * ($target - $at)) * (100 + ($buy ? 1 : -1) * $this->rules['spread']);
-            $sum += intdiv($scaled + ($buy ? $den - 1 : 0), $den);
-        }
+        $basis = $line['priceStock'] ?? $target;
+        $scaled = $line['value'] * (100 * $target + $line['swing'] * ($target - $basis)) * (100 + ($buy ? 1 : -1) * $this->rules['spread']);
 
-        return $sum;
+        return $units * intdiv($scaled + ($buy ? $den - 1 : 0), $den);
     }
 }

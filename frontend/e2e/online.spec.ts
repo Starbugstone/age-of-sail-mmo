@@ -267,9 +267,9 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   await openVeniceMarket(page);
   await expect(market(page)).toContainText('Solo market');
   const start = await purseText(page).textContent();
-  await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
+  await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('25');
   await market(page).getByRole('button', { name: 'Buy Grain' }).click();
-  await expect(market(page).getByRole('status')).toContainText('Bought 5 × Grain for');
+  await expect(market(page).getByRole('status')).toContainText('Bought 25 × Grain for 46.50 silver.');
   await expect(purseText(page)).not.toHaveText(start ?? '');
   await expect(warning).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
@@ -611,4 +611,54 @@ test('the signed-in chart advances past a completed leg while the tab is hidden'
   expect(Math.hypot(target.x - destination.x, target.z - destination.z)).toBeLessThan(0.01);
   expect(errors).toEqual([]);
   await page.context().close();
+});
+
+test('a captain and a guest see each other ashore, walk, trade in bulk and board', async ({ browser, baseURL }) => {
+  test.setTimeout(480000);
+  const captain = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
+  // Keep the two software WebGL towns on independent Chromium GPU processes.
+  const second = await browser
+    .browserType()
+    .launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  try {
+    const guest = await second.newPage({ baseURL });
+    const errors = [consoleErrors(guest), consoleErrors(captain.page)];
+    await guestPlay(guest, true);
+    for (const page of [guest, captain.page]) {
+      await page.setViewportSize({ width: 980, height: 600 });
+      await page.goto(LIGHT);
+      if (page === guest) await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30000 });
+      await liveOnSea(page);
+      await page.getByRole('button', { name: 'Dock at Venice' }).press('Enter', { timeout: WORLD_MS });
+      await expect(page.getByTestId('walkable-port')).toBeVisible({ timeout: WORLD_MS });
+    }
+    const session = (await (await guest.request.get('/api/v1/auth/session')).json()) as { guest: { label: string } };
+    const visitor = guest.locator('.visitors [data-actor-id]').filter({ hasText: captain.name });
+    const guestVisitor = captain.page.locator('.visitors [data-actor-id]').filter({ hasText: session.guest.label });
+    await expect(visitor).toBeVisible({ timeout: 60000 });
+    await expect(guestVisitor).toBeVisible({ timeout: 60000 });
+    await guest.screenshot({ path: 'lab-captures/atlas/town-visitors.png' });
+    const initial = await visitor.getAttribute('style');
+    await captain.page.getByTestId('port-market').click();
+    await expect.poll(() => visitor.getAttribute('style'), { timeout: 60000 }).not.toBe(initial);
+    const board = market(captain.page);
+    await expect(board).toBeVisible({ timeout: WORLD_MS });
+    const grain = board.getByTestId('market-grain');
+    const unit = grain.getByText(/^Buy .*each$/);
+    const prices = await unit.textContent();
+    await grain.getByRole('button', { name: 'Max buy' }).click();
+    const quantity = grain.getByRole('spinbutton');
+    expect(Number(await quantity.inputValue())).toBeGreaterThan(10);
+    await quantity.fill('20');
+    await grain.getByRole('button', { name: 'Buy Grain' }).click();
+    await expect(board.getByRole('status')).toContainText('Bought 20 × Grain', { timeout: 30000 });
+    await expect(unit).toHaveText(prices!);
+    await captain.page.screenshot({ path: 'lab-captures/atlas/town-market.png' });
+    await boardShip(captain.page);
+    await expect(visitor).toHaveCount(0, { timeout: 45000 });
+    expect(errors).toEqual([[], []]);
+  } finally {
+    await second.close();
+    await captain.page.context().close();
+  }
 });
