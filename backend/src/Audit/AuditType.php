@@ -17,6 +17,9 @@ final class AuditType
     public const VERIFICATION_SENT = 'account.verification_sent';
     public const PASSWORD_RESET_REQUESTED = 'account.password_reset_requested';
     public const PASSWORD_RESET = 'account.password_reset';
+    public const PASSWORD_CHANGED = 'account.password_changed';
+    public const PASSWORD_CHANGE_FAILED = 'account.password_change_failed';
+    public const SESSIONS_ENDED = 'account.sessions_ended';
     public const ADMIN_SUSPEND = 'admin.suspend';
     public const ADMIN_UNSUSPEND = 'admin.unsuspend';
     public const ADMIN_GRANT = 'admin.grant_admin';
@@ -25,12 +28,16 @@ final class AuditType
     public const ADMIN_VERIFY_EMAIL = 'admin.verify_email';
     public const ADMIN_SEND_RESET = 'admin.send_password_reset';
     public const ADMIN_DELETE = 'admin.delete_account';
+    /** A guest ship removed from the shared sea (App\Admin\GuestShipRemoval). */
+    public const ADMIN_REMOVE_GUEST_SHIP = 'admin.remove_guest_ship';
     public const CLI_CREATE_USER = 'cli.create_user';
     public const CLI_SET_ADMIN = 'cli.set_admin';
     public const PRESENCE_REJECTED = 'presence.rejected_jump';
+    /** An administrator turned guest play on or off. Context: old and new value. */
+    public const SETTINGS_GUEST_PLAY = 'settings.guest_play';
 
     /** Prefixes offered in the admin log filter. */
-    public const GROUPS = ['auth', 'account', 'admin', 'cli', 'presence'];
+    public const GROUPS = ['auth', 'account', 'admin', 'cli', 'presence', 'settings'];
 
     private function __construct()
     {

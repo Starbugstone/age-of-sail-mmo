@@ -2,9 +2,11 @@ export { angleDelta, wrapAngle } from './angles';
 export { DEFAULT_CLOCK_OPTIONS, ServerClock, type ServerClockOptions } from './clock';
 export { reconcileOwner, type OwnerCorrection, type OwnerPose } from './owner';
 export {
+  ACTOR_KINDS,
   INTENT_OUTCOMES,
   isJoinId,
   isNewerPlan,
+  MAX_ACTOR_NAME_LENGTH,
   MAX_PLAN_LEGS,
   MAX_ROSTER_ENTRIES,
   parseApiError,
@@ -19,6 +21,7 @@ export {
   PLAN_END_REASONS,
   ProtocolError,
   SAIL_SETTINGS,
+  type ActorKind,
   type ApiErrorBody,
   type HelmOrder,
   type Intent,
@@ -39,6 +42,7 @@ export {
 export { RemoteTrack, type PlanApplied } from './remoteTrack';
 export { Roster, type RosterChange } from './roster';
 export {
+  GUEST_VOYAGE_ENDED,
   MOVEMENT_PATHS,
   SyncClient,
   type SyncClientDeps,

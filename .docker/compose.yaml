@@ -88,12 +88,15 @@ services:
   ocean-lab:
     <<: *node
     profiles: ["lab"]
-    command: ["npm", "run", "dev", "-w", "apps/ocean-lab", "--", "--host", "0.0.0.0", "--port", "5174", "--strictPort"]
+    # LAB_MODE=online (make lab-online) signs in through the backend; the default is the demo.
+    command: ["npm", "run", "dev", "-w", "apps/ocean-lab", "--", "--host", "0.0.0.0", "--port", "5174", "--strictPort", "--mode", "${LAB_MODE:-development}"]
     environment:
       <<: *node-env
       # Shown in window.__aosLab.control.profile() and checked by the verification doctor.
       LAB_CHECKOUT: ${LAB_CHECKOUT:-}
       LAB_GIT_SHA: ${LAB_GIT_SHA:-}
+      # Online mode only: Vite proxies /api and the account pages here (same origin for the cookie).
+      API_PROXY_TARGET: "http://php:80"
       # Opt-in API for the shared-sea trial (?mp=1): Vite proxies /api there. Empty: no API, as before.
       AOS_API_URL: ${AOS_API_URL:-}
     # LAB_BIND=0.0.0.0 opens the lab to the local network (phones and other PCs): make lab-lan.
@@ -146,6 +149,8 @@ services:
       LAB_CHECKOUT: ${LAB_CHECKOUT:-}
       LAB_GIT_SHA: ${LAB_GIT_SHA:-}
       LAB_CAPTURE_DIR: ${LAB_CAPTURE_DIR:-lab-captures}
+      # Online journeys read confirmation emails here (make journeys-online).
+      MAILPIT_URL: "http://mailpit:8025"
       SOAK_SIM_SEC: ${SOAK_SIM_SEC:-600}
       SOAK_WALL_SEC: ${SOAK_WALL_SEC:-120}
     volumes:

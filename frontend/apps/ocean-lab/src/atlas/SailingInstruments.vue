@@ -56,6 +56,7 @@ function openSettings() {
       }}</small>
       <button aria-haspopup="dialog" @click="openSettings">Settings</button>
     </footer>
+    <slot v-if="!collapsed"></slot>
     <dialog ref="settings" aria-labelledby="settings-title" @keydown.stop @close="emit('settings', false)">
       <form method="dialog">
         <h2 id="settings-title">Settings</h2>
@@ -70,6 +71,7 @@ function openSettings() {
           Recommended <strong>{{ recommendation }}</strong>
         </p>
         <small id="adapter">{{ renderer || 'Graphics adapter unavailable' }}</small>
+        <slot name="settings"></slot>
         <label class="sound"><input v-model="muted" type="checkbox" /> Mute sound</label>
         <button>Done</button>
       </form>

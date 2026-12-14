@@ -8,19 +8,40 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Server-approved movement state of a captain, one row per account. Written and read with DBAL
+ * Server-approved movement state of one ship: a captain (one row per account) or a guest (one
+ * row per guest session, never saved beyond it). Written and read with DBAL
  * (App\Movement\MovementStore); the entity exists so migrations and schema validation know the
  * table. See docs/movement-sync.md#storage-locks-and-failure-cases. Times are UTC milliseconds.
+ * Exactly one of user and guestKey is set (CHECK constraint in the migration).
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'movement_actor')]
 #[ORM\Index(name: 'idx_movement_scene_lease', columns: ['scene_id', 'lease_until_ms'])]
+#[ORM\UniqueConstraint(name: 'uniq_movement_user', columns: ['user_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_movement_guest', columns: ['guest_key'])]
 class MovementActor
 {
+    /** The actorId other players see in rosters and plans. Not the account id. */
     #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true])]
+    private ?int $id = null;
+
     #[ORM\OneToOne]
-    #[ORM\JoinColumn(name: 'user_id', nullable: false, onDelete: 'CASCADE')]
-    private User $user;
+    #[ORM\JoinColumn(name: 'user_id', nullable: true, onDelete: 'CASCADE')]
+    private ?User $user;
+
+    /** Server-generated guest identity from the Symfony session (docs/movement-sync.md#guests). */
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $guestKey = null;
+
+    /** The name other players see for a guest, e.g. "Guest 4821". */
+    #[ORM\Column(length: 24, nullable: true)]
+    private ?string $guestLabel = null;
+
+    /** Set when an administrator removed this guest ship; the guest session cannot rejoin. */
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    private ?int $removedAtMs = null;
 
     #[ORM\Column(length: 64)]
     private string $sceneId = '';
@@ -68,7 +89,7 @@ class MovementActor
     #[ORM\Column(type: Types::BIGINT)]
     private int $updatedAtMs = 0;
 
-    private function __construct(User $user)
+    private function __construct(?User $user)
     {
         $this->user = $user;
     }

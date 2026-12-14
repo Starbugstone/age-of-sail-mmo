@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Account\AccountException;
+use App\Economy\CommandAborted;
+use App\Economy\InvalidInput;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
@@ -27,6 +29,20 @@ final class ApiExceptionListener
         $e = $event->getThrowable();
         if ($e instanceof AccountException) {
             $event->setResponse(ApiError::response($e->errorCode, $e->getMessage(), Response::HTTP_CONFLICT));
+
+            return;
+        }
+        if ($e instanceof InvalidInput) {
+            $event->setResponse(ApiError::response('invalid_input', $e->getMessage(), Response::HTTP_UNPROCESSABLE_ENTITY, $e->fields));
+
+            return;
+        }
+        if ($e instanceof CommandAborted) {
+            $response = ApiError::response($e->errorCode, $e->getMessage(), $e->status);
+            if (null !== $e->retryAfterSeconds) {
+                $response->headers->set('Retry-After', (string) $e->retryAfterSeconds);
+            }
+            $event->setResponse($response);
 
             return;
         }

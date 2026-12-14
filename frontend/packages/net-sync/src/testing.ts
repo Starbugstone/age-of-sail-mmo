@@ -33,5 +33,11 @@ export function makePlan(spec: PlanSpec = {}): MovementPlan {
 }
 
 export function makeEntry(actorId: number, spec: PlanSpec = {}): RosterEntry {
-  return { actorId, name: `Captain ${actorId}`, hullId: 'lateen-coaster', plan: makePlan({ ...spec, actorId }) };
+  return {
+    actorId,
+    kind: 'captain',
+    name: `Captain ${actorId}`,
+    hullId: 'lateen-coaster',
+    plan: makePlan({ ...spec, actorId }),
+  };
 }

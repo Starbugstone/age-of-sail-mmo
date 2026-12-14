@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Market;
 
-use App\Captain\BerthClaim;
 use App\Captain\CaptainState;
 use App\Captain\CaptainStore;
 use App\Economy\CommandKey;
@@ -117,7 +116,7 @@ final class MarketService
         }
         $now = $this->clock->now()->setTimezone($utc);
         $ms = (int) $now->format('Uv');
-        if (null === $ship || $ship['scene_id'] !== $this->data->seaSceneId() || $ship['lease_until_ms'] <= $ms || $ship['epoch'] !== $order['epoch'] || $ship['hull_id'] !== $state->activeHull || null !== $state->berth?->dockedAt) {
+        if (null === $ship || $ship['scene_id'] !== $this->data->seaSceneId() || $ship['lease_until_ms'] <= $ms || $ship['epoch'] !== $order['epoch'] || $ship['hull_id'] !== $state->activeHull) {
             throw new MarketRefusal('helm_required', 'Rejoin the ship at this harbour.');
         }
         $pose = $ship['plan']->evaluate(min($ms, $ship['plan_end_ms']));
@@ -134,7 +133,7 @@ final class MarketService
         }
         if (0 === $state->revision) {
             $grant = $this->rules->grant();
-            $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], berth: BerthClaim::atSpawn($ms), receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: [LedgerLine::silver($grant, 'grant:start')]);
+            $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: [LedgerLine::silver($grant, 'grant:start')]);
             $state = $this->apply($state, $initial, CommandKey::of('server:create', 'create', []), 'create', $now)['state'];
         }
         $delta = $buy ? $order['units'] : -$order['units'];

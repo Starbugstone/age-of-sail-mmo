@@ -68,6 +68,8 @@ try {
     is_dir("$release/vendor/phpunit") && fail('Development packages reached the release.');
     is_link("$release/.env.local") || fail('Production configuration is not linked.');
     str_contains((string) file_get_contents("$release/public/index.html"), '<html') || fail('The client build is missing from public/.');
+    str_contains((string) file_get_contents("$release/public/index.html"), '<meta name="aos-build-mode" content="online"')
+        || fail('The host must serve the online build (npm run build), not the demo.');
     is_file("$release/public/.htaccess") || fail('public/.htaccess is missing.');
     is_file("$release/public/ui/aos.css") || fail('Backend page assets are missing.');
     trim((string) file_get_contents("$release/public/release.txt")) === $id || fail('Release marker mismatch.');

@@ -12,11 +12,13 @@ import {
   type YardItem,
 } from '@aos/trade-lab';
 import type { LabHandle } from './lab';
+import { CONFIRMING, OFFLINE_ONLY, useCommand } from './command';
 
 const props = defineProps<{ snapshot: TradeLabSnapshot | null; lab: () => LabHandle | null }>();
 const open = defineModel<boolean>({ required: true });
 const dialog = ref<HTMLDialogElement | null>(null);
 const message = ref('');
+const { pending, run } = useCommand();
 const descriptions: Record<Outfit, [string, string]> = {
   sweeps: ['Long sweeps', 'Row 20% faster.'],
   canvas: ['Light canvas', 'Reach sailing speed sooner. Acceleration time falls 15%.'],
@@ -59,14 +61,15 @@ const rows = computed(() => {
     };
   });
 });
+function show(result: { ok: true; message: string } | { ok: false; reason: string }) {
+  message.value = result.ok ? result.message : result.reason;
+}
 function repair() {
-  if (!props.snapshot) return;
-  const result = props.lab()?.repair(props.snapshot.captain.hull);
-  if (result) message.value = result.ok ? result.message : result.reason;
+  const hull = props.snapshot?.captain.hull;
+  if (hull) run(() => props.lab()?.repair(hull), show);
 }
 function buy(id: YardItem) {
-  const result = props.lab()?.outfit(id);
-  if (result) message.value = result.ok ? result.message : result.reason;
+  run(() => props.lab()?.outfit(id), show);
 }
 watchPostEffect(() => {
   const el = dialog.value;
@@ -94,7 +97,13 @@ watchPostEffect(() => {
         Full repairs · {{ snapshot.patrol.repairs }}
         <div v-if="snapshot.wallet.minor < snapshot.patrol.costMinor">Trade or fish for the balance.</div>
       </div>
-      <button type="button" :disabled="snapshot.wallet.minor < snapshot.patrol.costMinor" @click="repair">
+      <p v-if="!snapshot.features.repair">{{ OFFLINE_ONLY }}</p>
+      <button
+        v-else
+        type="button"
+        :disabled="snapshot.wallet.minor < snapshot.patrol.costMinor || pending"
+        @click="repair"
+      >
         Repair hull
       </button>
     </section>
@@ -108,14 +117,14 @@ watchPostEffect(() => {
       </div>
       <button
         type="button"
-        :disabled="!!row.reason"
+        :disabled="!!row.reason || pending"
         :aria-label="(row.reason || row.action) + ' · ' + row.name"
         @click="buy(row.id)"
       >
         {{ row.reason || row.action }}
       </button>
     </section>
-    <p role="status">{{ message }}</p>
+    <p role="status">{{ pending ? CONFIRMING : message }}</p>
   </dialog>
 </template>
 

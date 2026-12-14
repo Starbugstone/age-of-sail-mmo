@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\Settings\GameSettings;
 use Psr\Clock\ClockInterface;
 
 /**
  * Join, intent, sync and leave for server-approved movement plans
- * (docs/movement-sync.md). Each call locks only the captain's own row in one short
+ * (docs/movement-sync.md). Each call locks only the caller's own row in one short
  * transaction; the roster is read after the commit without locks. Times are integer UTC ms.
+ *
+ * Guests (docs/movement-sync.md#guests) sail the same way with three differences: every call
+ * first checks the guest play switch (closed: the row is deleted and the call answers
+ * guest_play_closed), their hold is always empty, and leave deletes their row.
  *
  * @phpstan-import-type MovementRow from MovementStore
  *
- * @phpstan-type RosterEntry array{actorId: int, name: string, hullId: string, plan: array<string, mixed>}
+ * @phpstan-type RosterEntry array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>}
  */
 final class MovementService
 {
@@ -23,20 +28,29 @@ final class MovementService
         private readonly ShipLoadout $loadout,
         private readonly ClockInterface $clock,
         private readonly MovementWind $wind,
+        private readonly GameSettings $guestPlay,
+        private readonly int $maxConcurrentGuests,
     ) {
     }
 
     /** @return array{serverTimeMs: int, epoch: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>} */
-    public function join(int $userId, string $sceneId, string $hullId, ?string $joinId = null, ?int $resumeEpoch = null): array
+    public function join(Actor $actor, string $sceneId, string $hullId, ?string $joinId = null, ?int $resumeEpoch = null): array
     {
+        $this->guardGuestPlay($actor);
         if ($sceneId !== $this->data->seaSceneId()) {
             throw MovementException::of('scene_unknown');
         }
         $now = $this->now();
         $tuning = $this->data->tuning();
 
-        $row = $this->store->withLockedRow($userId, function (?array $row) use ($userId, $sceneId, $hullId, $now, $tuning, $joinId, $resumeEpoch): array {
-            $loadout = $this->loadout->forJoin($userId, $hullId) ?? throw MovementException::of('hull_unknown');
+        $row = $this->store->withLockedRow($actor, function (?array $row, int $actorId) use ($actor, $sceneId, $hullId, $now, $tuning, $joinId, $resumeEpoch): array {
+            $loadout = $this->loadoutForJoin($actor, $hullId) ?? throw MovementException::of('hull_unknown');
+            if (null !== $row) {
+                self::refuseRemoved($row);
+            } elseif ($actor->isGuest() && $this->store->liveGuestCount($now) >= $this->maxConcurrentGuests) {
+                // A soft cap: two first joins at once may both pass (no global lock).
+                throw MovementException::of('guest_capacity');
+            }
             if (null !== $row && null !== $joinId) {
                 $sameTab = $row['join_id'] === $joinId;
                 $live = $row['lease_until_ms'] > $now;
@@ -57,9 +71,13 @@ final class MovementService
             $intent = $resume && $row['lease_until_ms'] > $now ? $row['intent']->withSeq(0) : Intent::hold($pose->h);
             $epoch = ($row['epoch'] ?? 0) + 1;
             $lease = $now + $tuning->leaseMs;
-            $plan = $this->issue($userId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease);
+            $plan = $this->issue($actorId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease);
             $next = [
-                'user_id' => $userId,
+                'id' => $actorId,
+                'user_id' => $actor->userId,
+                'guest_key' => $actor->guestKey,
+                'guest_label' => $actor->guestLabel,
+                'removed_at_ms' => null,
                 'scene_id' => $sceneId,
                 'hull_id' => $loadout->hull->id,
                 'join_id' => $joinId ?? '',
@@ -77,25 +95,26 @@ final class MovementService
             $this->store->save($next);
 
             return $next;
-        });
+        }, create: true);
 
         return ['serverTimeMs' => $now, 'epoch' => $row['epoch'], 'leaseUntilMs' => $row['lease_until_ms'], 'nextPollMs' => $tuning->pollMs, 'plan' => $row['plan']->toArray()];
     }
 
     /** @return array{outcome: 'accepted'|'stale', serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>} */
-    public function intent(int $userId, int $epoch, Intent $intent): array
+    public function intent(Actor $actor, int $epoch, Intent $intent): array
     {
+        $this->guardGuestPlay($actor);
         $now = $this->now();
         $tuning = $this->data->tuning();
 
-        [$outcome, $row] = $this->store->withLockedRow($userId, function (?array $row) use ($userId, $epoch, $intent, $now, $tuning): array {
+        [$outcome, $row] = $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $intent, $now, $tuning): array {
             $row = $this->claim($row, $epoch, $now);
             if ($intent->seq <= $row['intent_seq']) {
                 return ['stale', $row];
             }
             $intent = new Intent($intent->seq, fmod($intent->headingDeg, 360.0), $intent->sails, $intent->rowing);
             $lease = $now + $tuning->leaseMs;
-            $plan = $this->issue($userId, $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $intent, $this->loadoutOf($row), $lease);
+            $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $intent, $this->loadoutOf($row), $lease);
             $next = [...$row, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
             $this->store->save($next);
 
@@ -106,12 +125,13 @@ final class MovementService
     }
 
     /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>} */
-    public function sync(int $userId, int $epoch): array
+    public function sync(Actor $actor, int $epoch): array
     {
+        $guestsOpen = $this->guardGuestPlay($actor);
         $now = $this->now();
         $tuning = $this->data->tuning();
 
-        $row = $this->store->withLockedRow($userId, function (?array $row) use ($userId, $epoch, $now, $tuning): array {
+        $row = $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $now, $tuning): array {
             $row = $this->claim($row, $epoch, $now);
             // A plan stopped at the coast or the edge stays stopped until a new intent, so a
             // grounded ship does not write on every poll.
@@ -119,7 +139,7 @@ final class MovementService
             $reissued = false;
             if (!$stopped && $row['plan_end_ms'] - $now <= $tuning->renewWithinMs) {
                 $lease = $now + $tuning->leaseMs;
-                $plan = $this->issue($userId, $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $row['intent'], $this->loadoutOf($row), $lease);
+                $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $row['intent'], $this->loadoutOf($row), $lease);
                 // A plan that would not reach past the stored one (a ship pinned against the
                 // coast) is not worth a write or a new revision for every observer.
                 if ($plan->endMs > $row['plan_end_ms']) {
@@ -142,20 +162,28 @@ final class MovementService
             'nextPollMs' => $tuning->pollMs,
             'plan' => $row['plan']->toArray(),
             'wind' => $this->windAt($row, $now)->toArray(),
-            'roster' => $this->roster($row, $now, $tuning),
+            'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
     }
 
     /** @return array{serverTimeMs: int} */
-    public function leave(int $userId, int $epoch): array
+    public function leave(Actor $actor, int $epoch): array
     {
+        $this->guardGuestPlay($actor);
         $now = $this->now();
-        $this->store->withLockedRow($userId, function (?array $row) use ($epoch, $now): void {
+        $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $now): void {
             if (null === $row || $epoch > $row['epoch']) {
                 throw MovementException::of('not_joined');
             }
+            self::refuseRemoved($row);
             if ($epoch < $row['epoch']) {
                 throw MovementException::of('superseded');
+            }
+            if (null !== $row['guest_key']) {
+                // Nothing a guest does is saved: leaving ends the guest ship.
+                $this->store->deleteGuest($row['id']);
+
+                return;
             }
             $at = min($now, $row['lease_until_ms']);
             $pose = $row['plan']->evaluate($at);
@@ -178,6 +206,7 @@ final class MovementService
         if (null === $row || $row['scene_id'] !== $this->data->seaSceneId() || $epoch > $row['epoch']) {
             throw MovementException::of('not_joined');
         }
+        self::refuseRemoved($row);
         if ($epoch < $row['epoch']) {
             throw MovementException::of('superseded');
         }
@@ -188,45 +217,91 @@ final class MovementService
         return $row;
     }
 
+    /**
+     * Ends an administrator-removed guest ship's calls with a final answer.
+     *
+     * @param MovementRow $row
+     */
+    private static function refuseRemoved(array $row): void
+    {
+        if (null !== $row['removed_at_ms']) {
+            throw MovementException::of('guest_removed');
+        }
+    }
+
+    /**
+     * Captains always pass and get true. For a guest, a closed switch deletes the guest's ship
+     * (so it leaves every roster at the next poll) and answers guest_play_closed.
+     *
+     * @return bool whether guests are shown in rosters
+     */
+    private function guardGuestPlay(Actor $actor): bool
+    {
+        $open = $this->guestPlay->guestPlayEnabled();
+        if (!$open && $actor->isGuest()) {
+            $this->store->withLockedRow($actor, function (?array $row): void {
+                if (null !== $row && null === $row['removed_at_ms']) {
+                    $this->store->deleteGuest($row['id']);
+                }
+            });
+            throw MovementException::of('guest_play_closed');
+        }
+
+        return $open;
+    }
+
+    /** Guests sail any catalogue hull with an empty hold; the server keeps no loadout for them. */
+    private function loadoutForJoin(Actor $actor, string $hullId): ?Loadout
+    {
+        if (null !== $actor->userId) {
+            return $this->loadout->forJoin($actor->userId, $hullId);
+        }
+        $hull = $this->data->hull($hullId);
+
+        return null === $hull ? null : new Loadout($hull, 0);
+    }
+
     /** @param MovementRow $row */
     private function loadoutOf(array $row): Loadout
     {
         $hull = $this->data->hull($row['hull_id']) ?? throw MovementException::of('hull_unknown');
 
-        return new Loadout($hull, $row['load_permille']);
+        return new Loadout($hull, null === $row['guest_key'] ? $row['load_permille'] : 0);
     }
 
-    private function issue(int $userId, string $sceneId, int $epoch, int $rev, int $now, Pose $pose, Intent $intent, Loadout $loadout, int $leaseUntilMs): Plan
+    private function issue(int $actorId, string $sceneId, int $epoch, int $rev, int $now, Pose $pose, Intent $intent, Loadout $loadout, int $leaseUntilMs): Plan
     {
         $wind = $this->wind->at($sceneId, $pose->x, $pose->z, $now);
         $path = $this->data->planner()->plan($now, $pose, $intent, $loadout->hull, $loadout->loadFraction(), $wind, $leaseUntilMs);
 
-        return Plan::fromPath($path, $userId, $sceneId, $epoch, $rev, $wind, $intent);
+        return Plan::fromPath($path, $actorId, $sceneId, $epoch, $rev, $wind, $intent);
     }
 
     /**
-     * Captains within the interest radius at $now, nearest first. Never carries email, IP or
-     * the other captains' intents.
+     * Ships within the interest radius at $now, nearest first, each tagged captain or guest.
+     * Guests are left out while guest play is closed. Never carries email, IP, account id or
+     * the other ships' intents.
      *
      * @param MovementRow $row
      *
      * @return list<RosterEntry>
      */
-    private function roster(array $row, int $now, Tuning $tuning): array
+    private function roster(array $row, int $now, Tuning $tuning, bool $withGuests): array
     {
         $self = $row['plan']->evaluate($now);
         $near = [];
-        foreach ($this->store->liveInScene($row['scene_id'], $now, $row['user_id']) as $candidate) {
+        foreach ($this->store->liveInScene($row['scene_id'], $now, $row['id'], $withGuests) as $candidate) {
             $p = $candidate['plan']->evaluate($now);
             $distance = hypot($p->x - $self->x, $p->z - $self->z);
             if ($distance <= $tuning->interestRadiusM) {
                 $near[] = [$distance, $candidate];
             }
         }
-        usort($near, static fn (array $a, array $b): int => [$a[0], $a[1]['userId']] <=> [$b[0], $b[1]['userId']]);
+        usort($near, static fn (array $a, array $b): int => [$a[0], $a[1]['actorId']] <=> [$b[0], $b[1]['actorId']]);
 
         return array_map(static fn (array $n): array => [
-            'actorId' => $n[1]['userId'],
+            'actorId' => $n[1]['actorId'],
+            'kind' => $n[1]['kind'],
             'name' => $n[1]['name'],
             'hullId' => $n[1]['hullId'],
             'plan' => $n[1]['plan']->toArray(false),

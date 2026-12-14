@@ -20,7 +20,7 @@ final class PresenceTest extends WebCase
 
     public function testStoresThrottlesAndRejectsJumps(): void
     {
-        $clock = static::mockTime('2026-12-13 10:00:00');
+        $clock = static::mockTime('2026-12-13 10:00:00 UTC');
         $this->client->loginUser($this->user('Ching Shih'));
 
         $this->report(100, -500, 370);
@@ -63,7 +63,7 @@ final class PresenceTest extends WebCase
 
     public function testExpiredLeaseHidesThePlayerAndAcceptsANewStart(): void
     {
-        $clock = static::mockTime('2026-12-13 10:00:00');
+        $clock = static::mockTime('2026-12-13 10:00:00 UTC');
         $this->client->loginUser($this->user('Henry Every'));
         $this->report(0, 0);
         $clock->sleep(36);

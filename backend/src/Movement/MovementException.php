@@ -13,6 +13,9 @@ final class MovementException extends \RuntimeException
         'lease_expired' => ['The session lease ended. Join again.', 409],
         'scene_unknown' => ['The scene is not in the world data.', 422],
         'hull_unknown' => ['The hull is not in the ship catalogue.', 422],
+        'guest_play_closed' => ['Guest play is closed. Your guest voyage has ended.', 403],
+        'guest_removed' => ['A harbour master removed this guest ship.', 403],
+        'guest_capacity' => ['The shared sea is full of guests. Try again shortly, or sign in.', 503],
     ];
 
     private function __construct(public readonly string $errorCode, string $message, public readonly int $status)

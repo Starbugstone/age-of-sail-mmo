@@ -119,6 +119,7 @@ All frontend code lives in `frontend/`, an npm workspace. The app composes packa
 | `@aos/wildlife` | `frontend/packages/wildlife` | Deterministic encounter schedule and habitat rules | Import Babylon or the DOM |
 | `@aos/wildlife-view` | `frontend/packages/wildlife-view` | Render local animals and feeding cues | Award catches or change navigation |
 | `@aos/trade-lab` | `frontend/packages/trade-lab` | Lab-only trading and fishing rules: fixed integer prices, purse, hold by mass, docking, cast and haul, shipyard purchases, guide progress, pirate encounters and rewards, the untrusted localStorage save and the in-browser lab authority ([decision 2026-12-09](decisions.md#2026-12-09--lab-test-of-buying-selling-and-fishing)) | Import Babylon or the DOM; stand in for the backend economy (stock, price curve, ledger, idempotency) |
+| `@aos/game-api` | `frontend/packages/game-api` | Typed same-origin client for the backend's account and captain endpoints (`/api/v1/auth/*`, `/api/v1/me`, `/api/v1/captain`): JSON bodies with `Content-Type: application/json`, the shared error shape, 401 → session-expired event, `Retry-After`, timeouts and runtime validation of every response | Import Vue, Babylon, the DOM or another `@aos` package; hold game rules or state |
 | `@aos/ocean-lab` | `frontend/apps/ocean-lab` | Composition root, camera rig, input, autopilot, ambient NPC traffic, diagnostics, HUD layout | Contain package internals |
 
 Data lives outside code: `shared/data/ships/*.json` (hull tuning), `shared/data/world/<region>/` (region definition). Blender sources live in `assets/blender/`; exported runtime assets go to `frontend/apps/ocean-lab/public/assets/`.
@@ -151,6 +152,42 @@ flowchart TD
 ```
 
 </details>
+
+## Online mode
+
+One code base builds two games. The mode is fixed at build time:
+
+| Command | Mode | Used by |
+| --- | --- | --- |
+| `npm run build` | online (`vite build --mode online`) | the hosting controller, which runs exactly this ([deployment](deployment.md#how-a-release-goes-live)) |
+| `npm run build:demo` | demo | GitHub Pages, the CI journeys, `make lab-preview` |
+| `npm run dev:lab`, `make lab-up` | demo | everyday lab work, no backend needed |
+| `npm run dev:online`, `make lab-online` | online | sign-in work against the local backend |
+
+A bare `vite build` refuses to run, so the host can never ship the demo by accident. `index.html` carries `<meta name="aos-build-mode">`. `tests/o2switch/site-build.php` requires `online` in the release, and `pages.yml` requires `demo` and fails if the published files mention `/api/v1` or `/api/health`. `src/mode.ts` keeps every online-only `import()` behind an inline `import.meta.env.MODE` test, so the demo bundle contains no account or API code. A test on `ONLINE` imported from another module is not folded before chunks are planned and would ship the online chunk.
+
+**Demo.** Starts the Mediterranean game at once and never calls a backend. A solo voyage (position, purse, hold and local market stock) saves in `localStorage`.
+
+**Online.** Before the world loads, the game asks `GET /api/v1/auth/session` (public, always 200). `{"authenticated": true, "user": {...}}` goes straight into the game. `{"authenticated": false}` opens the front door. Anything else (5xx, 404, network error, timeout, malformed JSON) shows **Harbour closed** and retries after 2, 4, 8 ... up to 60 seconds, with a Try again button. The online build never falls back to the demo or its save. The decision is `bootScreen` in `src/account/bootDecision.ts`.
+
+**Guest play.** The session answer also carries `guestPlay`, the administrator's switch (**Admin → Settings**); a missing or non-`true` value keeps it closed, and a failed session check is Harbour closed, never a guest voyage. When open, the front door offers **Sail as a guest** with "Nothing is saved when you leave."; when closed it says "Guest voyages are closed for now. Register or sign in to sail." A guest trades on the local quay markets (`PortMarket`'s solo branch) with a page-only store (`src/atlas/soloStore.ts`): nothing goes to `localStorage`, no market or captain request is made, and nothing is imported into an account later. Its ship sails the shared sea with a server guest identity (`POST /api/v1/auth/guest`, [guests](movement-sync.md#guests)); if the server refuses one, the voyage sails solo. A band above the HUD stays visible without covering any control: "Guest voyage — nothing is saved when you leave. Register to keep your captain and cargo.", with **Register** and **Sign in** links marked "(ends this voyage)" that open the front door on that form (`?door=register`, `?door=sign-in`). A reload returns to the front door. The game receives `account.identity` (`{ kind: 'captain', userId, displayName }` or `{ kind: 'guest', label }`, `src/gameBoot.ts`); `label` is null for a guest sailing solo.
+
+The front door (`src/account/FrontDoor.vue`) signs in, creates an account, requests a password reset and resends the confirmation email through `@aos/game-api`. Registration ends at "check your inbox": the backend answers 202 whether or not the address has an account. Backend error codes become plain sentences in `src/account/messages.ts`; `invalid_input` field errors appear under their fields. The email links open the server-rendered account pages.
+
+In the game, the conditions panel shows the captain's name, **Account**, **Admin** for administrators (both open in a new tab so the voyage stays open) and **Sign out**, which logs out and reloads into the front door (`src/account/CaptainMenu.vue`). The session store (`src/account/session.ts`) checks `auth/session` again when the tab becomes visible (at most once a minute) and every five minutes. If the session has ended, or a quay-market request gets 401 (`PortMarket` dispatches `aos:unauthorized`), a dialog asks the captain to sign in again over the running scene. Signing in as a different captain reloads the page.
+
+**Captain.** A signed-in captain sails the shared sea (`?mp=1` behaviour) and trades on the shared quay markets (`/api/v1/markets/{port}`). The server creates the captain row on the first market call with a default look, so the Mediterranean game has no commission step. Nothing of the captain is cached in the browser: purse and hold come from each market answer, position from the movement service. Signing in or out clears any `aos.online.captain.v1.*` and `aos.online.voyage.v1.*` keys the island lab's retired online client left behind.
+
+**Removed.** The island lab's online client (`ServerTradeAuthority`, `captainBoot.ts`, `captainCache.ts`, `CommissionScreen.vue`, `onlineTrade.ts`, the `X-Rules-Version` header and its build-time hash) was removed with the island economy endpoints it called ([decision](decisions.md#2026-12-13--server-owned-captain-and-interim-berth)). Only `src/account/forgetCaptains.ts` remains, to clear the caches it left in browsers. The lab's offline trade, the `TradeAuthority` seam in `@aos/trade-lab` and the Mediterranean game's account code are unchanged.
+
+
+### Local development
+
+`make lab-online` starts the database, Symfony and Mailpit, then recreates the lab with `LAB_MODE=online`. The Vite dev server proxies `/api`, `/ui/` and the account pages (`/login`, `/register`, `/account`, `/admin` and the email-link pages) to `API_PROXY_TARGET` (`http://php:80` in Docker), so the session cookie is same-origin. `changeOrigin` stays false: Symfony sees the dev origin as `Host`, so `ApiRequestGuard`'s same-origin check passes without loosening it. Confirmation emails arrive in Mailpit (`http://127.0.0.1:8602`). `make down` returns the lab to the demo, because `make lab-up` never recreates a running lab.
+
+Without Docker: run the backend somewhere, then `API_PROXY_TARGET=http://127.0.0.1:8600 npm run dev:online` in `frontend/`.
+
+`make journeys-online` runs the Playwright `online` project (`e2e/online.spec.ts`) against that stack after clearing the rate-limiter cache: the front door; registration, the Mailpit confirmation and sign-in into the Mediterranean game, joining the shared sea, buying grain at the Venice quay (purse and hold checked against `GET /api/v1/markets/{port}`), reloading and signing out; Harbour closed and recovery; a guest voyage (warning, the shared sea, a solo purchase, no `aos.*` or `maestrale.*` storage and no API call beyond the guest identity and movement, reload back to the front door, the Register link); the closed-guests front door (`guestPlay` set with `page.route`); and a captain and a guest in two browsers reading each other's nameplates. It is not part of `all` or CI yet.
 
 ## Conventions
 

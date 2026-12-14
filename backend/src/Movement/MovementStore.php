@@ -6,43 +6,66 @@ namespace App\Movement;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DeadlockException;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 /**
- * DBAL access to movement_actor, one row per captain. Times are UTC milliseconds. Only the
- * captain's own row is ever locked (docs/movement-sync.md#storage-locks-and-failure-cases).
+ * DBAL access to movement_actor, one row per captain or guest session. Times are UTC
+ * milliseconds. Only the caller's own row is ever locked
+ * (docs/movement-sync.md#storage-locks-and-failure-cases).
  *
- * @phpstan-type MovementRow array{user_id: int, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
- * @phpstan-type Candidate array{userId: int, name: string, hullId: string, plan: Plan}
+ * @phpstan-type MovementRow array{id: int, user_id: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
+ * @phpstan-type Candidate array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: Plan}
  */
 final class MovementStore
 {
     /** Most rows one roster read considers, from the (scene_id, lease_until_ms) index. */
     public const CANDIDATE_LIMIT = 200;
 
+    /** Most expired guest rows one purge deletes, so a purge stays a short statement. */
+    public const PURGE_LIMIT = 500;
+
     public function __construct(private readonly Connection $db)
     {
     }
 
     /**
-     * Runs $fn inside a transaction holding the captain's row lock (or the gap lock for a first
-     * join), so two tabs of one captain cannot interleave.
+     * Runs $fn inside a transaction holding the actor's row lock, so two tabs of one captain or
+     * guest cannot interleave. The row is found by the unique user_id or guest_key.
+     *
+     * With $create, a missing row is first inserted as an empty placeholder (lease 0, invisible
+     * to rosters) so the plan can carry its actor id; $fn then receives null and that id. If $fn
+     * throws, the transaction rolls the placeholder back. Without $create, $fn receives null and 0.
      *
      * @template T
      *
-     * @param callable(MovementRow|null): T $fn
+     * @param callable(MovementRow|null, int): T $fn
      *
      * @return T
      */
-    public function withLockedRow(int $userId, callable $fn): mixed
+    public function withLockedRow(Actor $actor, callable $fn, bool $create = false): mixed
     {
-        // A first join takes a gap lock; two first joins can deadlock on their inserts. InnoDB
-        // rolls one back, so retrying the whole transaction is safe.
+        // A first join takes a gap lock on the unique index; two first joins can deadlock on
+        // their inserts, or the second can hit the first one's row. InnoDB rolls the attempt
+        // back, so retrying the whole transaction is safe.
         for ($attempt = 1;; ++$attempt) {
             try {
-                return $this->db->transactional(function () use ($userId, $fn) {
-                    return $fn($this->lock($userId));
+                return $this->db->transactional(function () use ($actor, $fn, $create) {
+                    $row = $this->lockActor($actor);
+                    if (null !== $row) {
+                        return $fn($row, $row['id']);
+                    }
+                    if (!$create) {
+                        return $fn(null, 0);
+                    }
+                    $this->db->executeStatement(
+                        "INSERT INTO movement_actor (user_id, guest_key, guest_label, scene_id, hull_id, join_id, load_permille, epoch, revision, intent_seq, intent, plan, plan_end_ms, lease_until_ms, lease_renewed_ms, updated_at_ms)
+                         VALUES (?, ?, ?, '', '', '', 0, 0, 0, 0, '{}', '{}', 0, 0, 0, 0)",
+                        [$actor->userId, $actor->guestKey, $actor->guestLabel],
+                    );
+
+                    return $fn(null, (int) $this->db->lastInsertId());
                 });
-            } catch (DeadlockException $e) {
+            } catch (DeadlockException|UniqueConstraintViolationException $e) {
                 if ($attempt >= 3) {
                     throw $e;
                 }
@@ -50,52 +73,132 @@ final class MovementStore
         }
     }
 
-    /** Locked read inside the caller’s transaction.
-     * @return MovementRow|null
+    /**
+     * Writes the row the caller holds the lock on (see withLockedRow).
+     *
+     * @param MovementRow $row
      */
-    public function lock(int $userId): ?array
-    {
-        $row = $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE user_id = ? FOR UPDATE', [$userId]);
-
-        return false === $row ? null : self::row($row);
-    }
-
-    /** @param MovementRow $row */
     public function save(array $row): void
     {
         $this->db->executeStatement(
-            'INSERT INTO movement_actor (user_id, scene_id, hull_id, join_id, load_permille, epoch, revision, intent_seq, intent, plan, plan_end_ms, lease_until_ms, lease_renewed_ms, updated_at_ms)
-             VALUES (:user_id, :scene_id, :hull_id, :join_id, :load_permille, :epoch, :revision, :intent_seq, :intent, :plan, :plan_end_ms, :lease_until_ms, :lease_renewed_ms, :updated_at_ms)
-             ON DUPLICATE KEY UPDATE scene_id = VALUES(scene_id), hull_id = VALUES(hull_id), join_id = VALUES(join_id), load_permille = VALUES(load_permille), epoch = VALUES(epoch),
-               revision = VALUES(revision), intent_seq = VALUES(intent_seq), intent = VALUES(intent), plan = VALUES(plan), plan_end_ms = VALUES(plan_end_ms),
-               lease_until_ms = VALUES(lease_until_ms), lease_renewed_ms = VALUES(lease_renewed_ms), updated_at_ms = VALUES(updated_at_ms)',
+            'UPDATE movement_actor SET guest_label = :guest_label, removed_at_ms = :removed_at_ms, scene_id = :scene_id, hull_id = :hull_id, join_id = :join_id, load_permille = :load_permille,
+               epoch = :epoch, revision = :revision, intent_seq = :intent_seq, intent = :intent, plan = :plan, plan_end_ms = :plan_end_ms,
+               lease_until_ms = :lease_until_ms, lease_renewed_ms = :lease_renewed_ms, updated_at_ms = :updated_at_ms
+             WHERE id = :id',
             [
-                ...$row,
+                'id' => $row['id'],
+                'guest_label' => $row['guest_label'],
+                'removed_at_ms' => $row['removed_at_ms'],
+                'scene_id' => $row['scene_id'],
+                'hull_id' => $row['hull_id'],
+                'join_id' => $row['join_id'],
+                'load_permille' => $row['load_permille'],
+                'epoch' => $row['epoch'],
+                'revision' => $row['revision'],
+                'intent_seq' => $row['intent_seq'],
                 'intent' => json_encode($row['intent']->toArray(), \JSON_THROW_ON_ERROR),
                 'plan' => json_encode($row['plan']->toArray(), \JSON_THROW_ON_ERROR),
+                'plan_end_ms' => $row['plan_end_ms'],
+                'lease_until_ms' => $row['lease_until_ms'],
+                'lease_renewed_ms' => $row['lease_renewed_ms'],
+                'updated_at_ms' => $row['updated_at_ms'],
             ],
         );
     }
 
+    /** Deletes the row the caller holds the lock on. Only guest rows are ever deleted. */
+    public function deleteGuest(int $id): void
+    {
+        $this->db->executeStatement('DELETE FROM movement_actor WHERE id = ? AND guest_key IS NOT NULL', [$id]);
+    }
+
     /**
-     * Other captains in the scene with a live lease, longest lease first, without locks.
+     * Ships in the scene with a live lease other than $exceptActorId, longest lease first,
+     * without locks. Guests are left out unless $withGuests. A captain's name is the account's
+     * display name, a guest's the label from its session.
      *
      * @return list<Candidate>
      */
-    public function liveInScene(string $sceneId, int $nowMs, int $exceptUserId): array
+    public function liveInScene(string $sceneId, int $nowMs, int $exceptActorId, bool $withGuests): array
     {
         $rows = $this->db->fetchAllAssociative(
-            'SELECT m.user_id, m.hull_id, m.plan, u.display_name FROM movement_actor m JOIN user_account u ON u.id = m.user_id
-             WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.user_id <> ? ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
-            [$sceneId, $nowMs, $exceptUserId],
+            'SELECT m.id, m.guest_key, m.guest_label, m.hull_id, m.plan, u.display_name
+             FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id
+             WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.id <> ?'.($withGuests ? '' : ' AND m.guest_key IS NULL').'
+             ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
+            [$sceneId, $nowMs, $exceptActorId],
         );
 
         return array_map(static fn (array $r): array => [
-            'userId' => (int) $r['user_id'],
-            'name' => (string) $r['display_name'],
+            'actorId' => (int) $r['id'],
+            'kind' => null === $r['guest_key'] ? Actor::CAPTAIN : Actor::GUEST,
+            'name' => (string) (null === $r['guest_key'] ? $r['display_name'] : $r['guest_label']),
             'hullId' => (string) $r['hull_id'],
             'plan' => Plan::fromArray(Json::decode((string) $r['plan'])),
         ], $rows);
+    }
+
+    /** Guest ships with a live lease. Bounded by the unique guest_key index range. */
+    public function liveGuestCount(int $nowMs): int
+    {
+        return (int) $this->db->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE guest_key IS NOT NULL AND lease_until_ms > ?', [$nowMs]);
+    }
+
+    /**
+     * Deletes guest rows whose lease ended at or before $leaseEndedBy (all guest rows when
+     * null), at most PURGE_LIMIT per call. Ships an administrator removed are kept until
+     * $removedBefore, so that guest session cannot rejoin at once. No row lock is held across
+     * rows: each delete is one short statement.
+     */
+    public function purgeGuests(?int $leaseEndedBy, int $removedBefore): int
+    {
+        if (null === $leaseEndedBy) {
+            return (int) $this->db->executeStatement('DELETE FROM movement_actor WHERE guest_key IS NOT NULL AND (removed_at_ms IS NULL OR removed_at_ms < ?) LIMIT '.self::PURGE_LIMIT, [$removedBefore]);
+        }
+
+        return (int) $this->db->executeStatement(
+            'DELETE FROM movement_actor WHERE guest_key IS NOT NULL AND lease_until_ms <= ? AND (removed_at_ms IS NULL OR removed_at_ms < ?) LIMIT '.self::PURGE_LIMIT,
+            [$leaseEndedBy, $removedBefore],
+        );
+    }
+
+    /**
+     * Locks a guest row by actor id for an administrator's removal and runs $fn on it.
+     *
+     * @template T
+     *
+     * @param callable(MovementRow|null): T $fn
+     *
+     * @return T
+     */
+    public function withLockedGuestById(int $actorId, callable $fn): mixed
+    {
+        return $this->db->transactional(function () use ($actorId, $fn) {
+            $row = $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE id = ? AND guest_key IS NOT NULL FOR UPDATE', [$actorId]);
+
+            return $fn(false === $row ? null : self::row($row));
+        });
+    }
+
+    /**
+     * A captain's row, locked inside the caller's transaction (markets read the ship's pose while
+     * they hold the captain row: captain row first, docs/movement-sync.md#storage).
+     *
+     * @return MovementRow|null
+     */
+    public function lock(int $userId): ?array
+    {
+        return $this->lockActor(Actor::captain($userId));
+    }
+
+    /** @return MovementRow|null */
+    private function lockActor(Actor $actor): ?array
+    {
+        $row = $actor->isGuest()
+            ? $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE guest_key = ? FOR UPDATE', [$actor->guestKey])
+            : $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE user_id = ? FOR UPDATE', [$actor->userId]);
+
+        return false === $row ? null : self::row($row);
     }
 
     /**
@@ -106,7 +209,11 @@ final class MovementStore
     private static function row(array $r): array
     {
         return [
-            'user_id' => (int) $r['user_id'],
+            'id' => (int) $r['id'],
+            'user_id' => null === $r['user_id'] ? null : (int) $r['user_id'],
+            'guest_key' => null === $r['guest_key'] ? null : (string) $r['guest_key'],
+            'guest_label' => null === $r['guest_label'] ? null : (string) $r['guest_label'],
+            'removed_at_ms' => null === $r['removed_at_ms'] ? null : (int) $r['removed_at_ms'],
             'scene_id' => (string) $r['scene_id'],
             'hull_id' => (string) $r['hull_id'],
             'join_id' => (string) $r['join_id'],

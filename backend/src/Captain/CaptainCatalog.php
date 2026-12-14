@@ -1,0 +1,237 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Captain;
+
+use App\Economy\CommandInput;
+use App\Economy\Rules\EconomyCatalogue;
+
+/**
+ * The shared data definitions the server rules read (../shared/data, the same files the game
+ * reads). Loaded once per instance; a malformed file is a deployment error and throws.
+ * Commodities, the shipyard and the starting purse come from EconomyCatalogue; this class adds
+ * hull details and the wardrobe.
+ *
+ * @phpstan-type Hull array{id: string, name: string, cargoCapacityKg: int, maxSpeedMs: float}
+ * @phpstan-type Commodity array{id: string, name: string, unitMassKg: int, stackLimit: int}
+ * @phpstan-type Data array{
+ *     hulls: array<string, Hull>,
+ *     palette: array<string, list<string>>,
+ *     toggles: list<string>,
+ * }
+ */
+final class CaptainCatalog
+{
+    /**
+     * Files whose bytes make the rules version, besides every ships/*.json. The game build hashes
+     * the same list the same way (docs/api.md#rules-version).
+     */
+    public const RULES_FILES = [
+        'captain/wardrobe.json',
+        'economy/commodities.json',
+        'economy/lab-shipyard.json',
+        'economy/lab-trade.json',
+        'economy/settlements.json',
+    ];
+
+    /** @var Data|null */
+    private ?array $data = null;
+    private ?EconomyCatalogue $economy = null;
+    private ?string $rulesVersion = null;
+
+    public function __construct(private readonly string $sharedDataDir)
+    {
+    }
+
+    /**
+     * First 12 hex digits of sha256 over, for each rules file in byte order of its path:
+     * "<path>\n<sha256 hex of the file bytes>\n".
+     */
+    public function rulesVersion(): string
+    {
+        if (null === $this->rulesVersion) {
+            $joined = '';
+            foreach ($this->rulesFiles() as $relative) {
+                $joined .= $relative."\n".hash('sha256', $this->read($relative))."\n";
+            }
+            $this->rulesVersion = substr(hash('sha256', $joined), 0, 12);
+        }
+
+        return $this->rulesVersion;
+    }
+
+    /** @return list<string> paths relative to shared/data, sorted */
+    public function rulesFiles(): array
+    {
+        $ships = glob($this->path('ships/*.json')) ?: [];
+        $files = [...self::RULES_FILES, ...array_map(static fn (string $f): string => 'ships/'.basename($f), $ships)];
+        sort($files, \SORT_STRING);
+
+        return $files;
+    }
+
+    /** The economy catalogue's view of the same shared data (one parser for commodities, cargo and the yard). */
+    public function economy(): EconomyCatalogue
+    {
+        return $this->economy ??= EconomyCatalogue::fromSharedData($this->sharedDataDir);
+    }
+
+    public function startingPurseMinor(): int
+    {
+        return $this->economy()->startingPurseMinor;
+    }
+
+    /** The hull every new captain sails, priced 0 at the shipyard. */
+    public function starterHull(): string
+    {
+        $hull = EconomyCatalogue::STARTER_HULL;
+        if (null === $this->hull($hull)) {
+            throw new \RuntimeException(\sprintf('Shared data: the starter hull "%s" has no ships file.', $hull));
+        }
+
+        return $hull;
+    }
+
+    /** @return Hull|null */
+    public function hull(string $id): ?array
+    {
+        return $this->data()['hulls'][$id] ?? null;
+    }
+
+    /** Price of a hull or outfit in soldi, or null for an unknown item. */
+    public function itemPrice(string $id): ?int
+    {
+        return $this->economy()->itemPrice($id);
+    }
+
+    /** @return Commodity|null */
+    public function commodity(string $id): ?array
+    {
+        $c = $this->economy()->commodity($id);
+
+        return null === $c ? null : ['id' => $c->id, 'name' => $c->name, 'unitMassKg' => $c->unitMassKg, 'stackLimit' => $c->stackLimit];
+    }
+
+    /** @return array<string, list<string>> wardrobe slot => allowed palette keys */
+    public function palette(): array
+    {
+        return $this->data()['palette'];
+    }
+
+    /** @return list<string> boolean look toggles */
+    public function lookToggles(): array
+    {
+        return $this->data()['toggles'];
+    }
+
+    /**
+     * Mass in kg of the given hold contents; unknown commodities count as 0 (the audit reports them).
+     *
+     * @param array<string, int> $hold
+     */
+    public function holdMassKg(array $hold): int
+    {
+        $mass = 0;
+        foreach ($hold as $commodity => $units) {
+            $mass += ($this->commodity($commodity)['unitMassKg'] ?? 0) * $units;
+        }
+
+        return $mass;
+    }
+
+    /** @return Data */
+    private function data(): array
+    {
+        return $this->data ??= $this->load();
+    }
+
+    /** @return Data */
+    private function load(): array
+    {
+        $hulls = [];
+        foreach ($this->rulesFiles() as $relative) {
+            if (!str_starts_with($relative, 'ships/')) {
+                continue;
+            }
+            $ship = $this->json($relative);
+            $id = self::id($ship['id'] ?? null, $relative);
+            $hulls[$id] = [
+                'id' => $id,
+                'name' => self::str($ship['name'] ?? null, $relative),
+                'cargoCapacityKg' => self::int($ship['cargoCapacityKg'] ?? null, $relative),
+                'maxSpeedMs' => self::num($ship['maxSpeedMs'] ?? null, $relative),
+            ];
+        }
+
+        $wardrobe = $this->json('captain/wardrobe.json');
+        $palette = [];
+        foreach (self::obj($wardrobe['palette'] ?? null, 'wardrobe palette') as $slot => $colours) {
+            $palette[self::str($slot, 'wardrobe palette')] = array_map(
+                static fn (mixed $key): string => self::str($key, 'wardrobe palette'),
+                array_keys(self::obj($colours, 'wardrobe palette')),
+            );
+        }
+        $toggles = array_map(
+            static fn (mixed $t): string => self::str($t, 'wardrobe toggles'),
+            array_values(self::obj($wardrobe['toggles'] ?? null, 'wardrobe toggles')),
+        );
+
+        return [
+            'hulls' => $hulls,
+            'palette' => $palette,
+            'toggles' => $toggles,
+        ];
+    }
+
+    private function read(string $relative): string
+    {
+        $raw = @file_get_contents($this->path($relative));
+        if (false === $raw) {
+            throw new \RuntimeException(\sprintf('Cannot read shared data file "%s".', $relative));
+        }
+
+        return $raw;
+    }
+
+    /** @return array<array-key, mixed> */
+    private function json(string $relative): array
+    {
+        $data = json_decode($this->read($relative), true, 64, \JSON_THROW_ON_ERROR);
+
+        return self::obj($data, $relative);
+    }
+
+    private function path(string $relative): string
+    {
+        return rtrim($this->sharedDataDir, '/').'/'.$relative;
+    }
+
+    /** @return array<array-key, mixed> */
+    private static function obj(mixed $value, string $where): array
+    {
+        return \is_array($value) ? $value : throw new \RuntimeException(\sprintf('Shared data: %s is not an object or list.', $where));
+    }
+
+    private static function str(mixed $value, string $where): string
+    {
+        return \is_string($value) && '' !== $value ? $value : throw new \RuntimeException(\sprintf('Shared data: %s has a missing string.', $where));
+    }
+
+    private static function id(mixed $value, string $where): string
+    {
+        $id = self::str($value, $where);
+
+        return CommandInput::catalogId($id) ?? throw new \RuntimeException(\sprintf('Shared data: %s has the malformed id "%s".', $where, $id));
+    }
+
+    private static function int(mixed $value, string $where): int
+    {
+        return \is_int($value) && $value >= 0 ? $value : throw new \RuntimeException(\sprintf('Shared data: %s needs a non-negative integer.', $where));
+    }
+
+    private static function num(mixed $value, string $where): float
+    {
+        return (\is_int($value) || \is_float($value)) && $value >= 0 ? (float) $value : throw new \RuntimeException(\sprintf('Shared data: %s needs a non-negative number.', $where));
+    }
+}

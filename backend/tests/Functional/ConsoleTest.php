@@ -49,7 +49,7 @@ final class ConsoleTest extends KernelTestCase
 
     public function testCronDeletesOldRowsAndRecordsASample(): void
     {
-        static::mockTime('2026-12-13 12:00:00');
+        static::mockTime('2026-12-13 12:00:00 UTC');
         self::bootKernel();
         /** @var Connection $db */
         $db = self::getContainer()->get(Connection::class);

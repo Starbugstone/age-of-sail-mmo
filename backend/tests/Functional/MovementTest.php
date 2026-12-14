@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Entity\User;
+use App\Movement\Actor;
 use App\Movement\CoastGuard;
 use App\Movement\Intent;
 use App\Movement\Leg;
@@ -50,7 +51,8 @@ final class MovementTest extends WebCase
         self::assertSame(3000, $join['nextPollMs']);
         $plan = self::arr($join['plan']);
         self::assertSame(1, $plan['v']);
-        self::assertSame($user->getId(), $plan['actorId']);
+        self::assertSame($this->actorId($user), $plan['actorId']);
+        self::assertNotSame($user->getId(), $plan['actorId'], 'The actor id is not the account id.');
         self::assertSame('sea:mediterranean', $plan['sceneId']);
         self::assertSame(1, $plan['epoch']);
         self::assertSame(self::T0, $plan['t0']);
@@ -85,8 +87,9 @@ final class MovementTest extends WebCase
         $roster = self::arr($sync['roster']);
         self::assertCount(1, $roster);
         $entry = self::arr($roster[0]);
-        self::assertSame(['actorId', 'name', 'hullId', 'plan'], array_keys($entry));
-        self::assertSame($a->getId(), $entry['actorId']);
+        self::assertSame(['actorId', 'kind', 'name', 'hullId', 'plan'], array_keys($entry));
+        self::assertSame($this->actorId($a), $entry['actorId']);
+        self::assertSame('captain', $entry['kind']);
         self::assertSame('Anne Bonny', $entry['name']);
         self::assertSame('hero-merchant', $entry['hullId']);
         $remote = self::arr($entry['plan']);
@@ -234,15 +237,12 @@ final class MovementTest extends WebCase
     public function testAShipStoppedAtTheCoastOnlyRenewsItsLease(): void
     {
         $user = $this->user('Anne Bonny');
-        $id = (int) $user->getId();
         $intent = new Intent(3, 0, 'full', false);
-        $plan = new Plan($id, 'sea:mediterranean', 1, 5, self::T0, new Pose(0, -1470, 0, 0), [], self::T0, CoastGuard::COAST, ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent);
-        /** @var MovementStore $store */
-        $store = static::getContainer()->get(MovementStore::class);
-        $store->save([
-            'user_id' => $id, 'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 5,
-            'intent_seq' => 3, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => self::T0, 'lease_until_ms' => self::T0 + 50000,
-            'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
+        $this->store($user, static fn (int $id): array => [
+            'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 5,
+            'intent_seq' => 3, 'intent' => $intent,
+            'plan' => new Plan($id, 'sea:mediterranean', 1, 5, self::T0, new Pose(0, -1470, 0, 0), [], self::T0, CoastGuard::COAST, ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent),
+            'plan_end_ms' => self::T0, 'lease_until_ms' => self::T0 + 50000, 'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
         ]);
 
         $this->clock->sleep(10);
@@ -324,7 +324,7 @@ final class MovementTest extends WebCase
         $this->seed($gone, -234155, 826587, self::T0 - 1);
 
         $sync = $this->sync($me, $epoch);
-        self::assertSame([$near->getId()], array_map(static fn (mixed $e): mixed => self::arr($e)['actorId'], self::arr($sync['roster'])));
+        self::assertSame([$this->actorId($near)], array_map(static fn (mixed $e): mixed => self::arr($e)['actorId'], self::arr($sync['roster'])));
 
         $this->leave($near);
         $this->clock->sleep(1);
@@ -391,16 +391,32 @@ final class MovementTest extends WebCase
     /** Stores a captain at rest at (x, z), as if it had sailed there. */
     private function seed(User $user, float $x, float $z, int $leaseUntilMs): void
     {
-        $id = (int) $user->getId();
         $intent = Intent::hold(0);
-        $plan = new Plan($id, 'sea:mediterranean', 1, 1, self::T0, new Pose($x, $z, 0, 0), [], self::T0, 'open', ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent);
+        $this->store($user, static fn (int $id): array => [
+            'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,
+            'intent_seq' => 0, 'intent' => $intent,
+            'plan' => new Plan($id, 'sea:mediterranean', 1, 1, self::T0, new Pose($x, $z, 0, 0), [], self::T0, 'open', ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent),
+            'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs, 'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
+        ]);
+    }
+
+    /**
+     * Writes a captain's movement row directly, as if it had sailed there.
+     *
+     * @param callable(int): array{scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int} $make
+     */
+    private function store(User $user, callable $make): void
+    {
         /** @var MovementStore $store */
         $store = static::getContainer()->get(MovementStore::class);
-        $store->save([
-            'user_id' => $id, 'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,
-            'intent_seq' => 0, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs,
-            'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
-        ]);
+        $store->withLockedRow(Actor::captain((int) $user->getId()), static function (?array $row, int $id) use ($store, $user, $make): void {
+            $store->save(['id' => $id, 'user_id' => (int) $user->getId(), 'guest_key' => null, 'guest_label' => null, 'removed_at_ms' => null, ...$make($id)]);
+        }, create: true);
+    }
+
+    private function actorId(User $user): int
+    {
+        return (int) $this->db()->fetchOne('SELECT id FROM movement_actor WHERE user_id = ?', [$user->getId()]);
     }
 
     /**

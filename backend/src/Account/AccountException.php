@@ -17,6 +17,11 @@ final class AccountException extends \DomainException
         return new self('display_name_taken', 'Another captain already uses this name.');
     }
 
+    public static function wrongPassword(): self
+    {
+        return new self('wrong_password', 'The current password is not correct.');
+    }
+
     public static function invalidToken(): self
     {
         return new self('invalid_token', 'This link is invalid or has expired. Ask for a new one.');

@@ -15,7 +15,8 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
- * Sign-up, email verification and password reset. Transport-free: the web pages, the JSON API
+ * Sign-up, email verification, password reset and the changes a player makes to their own
+ * account. Transport-free: the web pages, the JSON API
  * and the console commands call the same methods.
  *
  * Sign-up and reset requests answer the same way whether or not the address has an account,
@@ -133,6 +134,32 @@ final class AccountService
         $this->em->flush();
 
         return $user;
+    }
+
+    /**
+     * Sets the new password and ends every session. The caller keeps the current session signed
+     * in by storing the changed account in it.
+     *
+     * @throws AccountException when the current password is wrong
+     */
+    public function changePassword(User $user, PasswordChangeInput $input): void
+    {
+        if (!$this->hasher->isPasswordValid($user, $input->currentPassword)) {
+            $this->audit->recordNow(AuditType::PASSWORD_CHANGE_FAILED, $user, $user);
+
+            throw AccountException::wrongPassword();
+        }
+        $user->setPassword($this->hasher->hashPassword($user, $input->password));
+        $user->endAllSessions();
+        $this->audit->record(AuditType::PASSWORD_CHANGED, $user, $user);
+        $this->em->flush();
+    }
+
+    public function endAllSessions(User $user): void
+    {
+        $user->endAllSessions();
+        $this->audit->record(AuditType::SESSIONS_ENDED, $user, $user);
+        $this->em->flush();
     }
 
     public static function normalizeDisplayName(string $name): string

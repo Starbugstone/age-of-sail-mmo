@@ -11,7 +11,9 @@
   },
   "scripts": {
     "dev:lab": "npm run dev -w apps/ocean-lab",
+    "dev:online": "npm run dev:online -w apps/ocean-lab",
     "build": "npm run build -w apps/ocean-lab",
+    "build:demo": "npm run build:demo -w apps/ocean-lab",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",

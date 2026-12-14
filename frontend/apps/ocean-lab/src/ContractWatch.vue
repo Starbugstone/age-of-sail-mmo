@@ -5,6 +5,7 @@ import { contractDestinations, contractObjective, type Destination } from './con
 import type { LabHandle } from './lab';
 import type { LabState } from './state';
 import { routeDistance } from './route';
+import { OFFLINE_ONLY } from './command';
 
 const props = defineProps<{
   state: LabState;
@@ -83,7 +84,8 @@ const progress = computed(() => Math.min(1, log.value.transferSec / contracts.re
       Weigh anchor to plot a course.
     </p>
     <p v-else-if="trade.docked && course && !s.ship.route?.paused">Undock to follow your course.</p>
-    <div class="choices">
+    <p v-if="!trade.features.contracts">{{ OFFLINE_ONLY }}</p>
+    <div v-else class="choices">
       <button
         v-if="log.atDestination"
         type="button"

@@ -17,6 +17,7 @@ import type { FrameSummary, SessionSummary } from './frameStats';
 import type {
   CatchReceipt,
   FishingCast,
+  LabCommand,
   LabResult,
   Quote,
   Refusal,
@@ -125,6 +126,12 @@ export interface LabControl {
   hold(): TradeLabSnapshot['hold'];
   /** Forget the lab save: a fresh purse, an empty hold, undocked. */
   resetSave(): TradeLabSnapshot;
+}
+
+/** The recipes read results inline, which holds for the lab authority: its commands answer synchronously. */
+function offline<R>(result: LabCommand<R>): LabResult<R> {
+  if (result instanceof Promise) throw new Error('Trade commands on window.__aosLab.control need the offline lab');
+  return result;
 }
 
 function tradeRequest(h: LabHandle, req: unknown): TradeRequest {
@@ -317,17 +324,19 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     },
     dock(settlementId) {
       const h = need();
-      if (settlementId === undefined) return h.dock();
-      return h.dock(
-        requireOneOf(
-          'settlementId',
-          settlementId,
-          h.tradeData.settlements.map((s) => s.id),
+      if (settlementId === undefined) return offline(h.dock());
+      return offline(
+        h.dock(
+          requireOneOf(
+            'settlementId',
+            settlementId,
+            h.tradeData.settlements.map((s) => s.id),
+          ),
         ),
       );
     },
     undock() {
-      return need().undock();
+      return offline(need().undock());
     },
     quote(req) {
       const h = need();
@@ -335,7 +344,7 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
     },
     trade(req) {
       const h = need();
-      return h.testTrade(tradeRequest(h, req));
+      return offline(h.testTrade(tradeRequest(h, req)));
     },
     cast() {
       return need().castNets();

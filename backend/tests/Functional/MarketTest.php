@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Economy\LedgerAudit;
 use App\Market\MarketRules;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -87,5 +88,8 @@ final class MarketTest extends WebCase
         self::assertSame(619, (int) $db->fetchOne('SELECT units FROM port_stock'));
         $this->postJson(self::VENICE, [...$sell, 'commandId' => 'order-venice-grain-004']);
         self::assertSame('helm_required', $this->errorCode());
+        /** @var LedgerAudit $audit */
+        $audit = static::getContainer()->get(LedgerAudit::class);
+        self::assertSame([], $audit->checkAll(), 'Market receipts satisfy the ledger invariants.');
     }
 }

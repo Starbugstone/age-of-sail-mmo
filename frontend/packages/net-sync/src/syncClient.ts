@@ -66,6 +66,12 @@ export interface SyncClientOptions {
   maxBackoffMs?: number;
 }
 
+/**
+ * Final answers for a guest's ship (docs/movement-sync.md#guests): the client stops and the game
+ * ends the guest voyage with the server's message.
+ */
+export const GUEST_VOYAGE_ENDED: readonly string[] = ['guest_play_closed', 'guest_removed'];
+
 export type SyncState = 'idle' | 'joining' | 'live' | 'reconnecting' | 'superseded' | 'signed_out' | 'stopped';
 
 export type SyncRequestKind = 'join' | 'intent' | 'sync' | 'leave';
@@ -487,6 +493,9 @@ export class SyncClient {
       this.stop('superseded', error);
     } else if (status === 409 && (error.code === 'lease_expired' || error.code === 'not_joined')) {
       this.rejoin(request, error);
+    } else if (status === 403 && GUEST_VOYAGE_ENDED.includes(error.code)) {
+      // Guest play closed, or a harbour master removed this guest ship: retrying cannot help.
+      this.stop('stopped', error);
     } else if (status === 429 || status >= 500 || status < 400 || status === 409 || status === 408) {
       this.fail(request, error);
     } else if (request.kind === 'join') {

@@ -1,6 +1,6 @@
 # API and data model
 
-The [accounts](#accounts) and the [interim presence report](#interim-presence-reports) are implemented in `backend/`. The rest of this page is a proposal. There are no live game endpoints in the [single-player demo](gameplay-demo.md). Accounts use email and password since the [2026-12-13 decision](decisions.md#2026-12-13--accounts-admin-panel-and-deployment); the first game endpoints will add a server-created character to the account. Restore from the server on reconnect. Client checkpoint files, lab hooks and override parameters have no role in this protocol.
+The [accounts](#accounts), the [captain](#captain), the [quay markets](#markets) and the [interim presence report](#interim-presence-reports) are implemented in `backend/`. The rest of this page is a proposal. There are no live game endpoints in the [single-player demo](gameplay-demo.md). Accounts use email and password since the [2026-12-13 decision](decisions.md#2026-12-13--accounts-admin-panel-and-deployment); the first game endpoints will add a server-created character to the account. Restore from the server on reconnect. Client checkpoint files, lab hooks and override parameters have no role in this protocol.
 
 For a voyage planned in port, the client can retain a pending destination. Submit the movement intent only after the server confirms the undock transition. Bind it to the new scene epoch, controlling session and current revision. On a lost response, retry the same transition idempotently or resynchronise before sending the intent. A rejected transition leaves the character docked. Exercise both orderings in the [two-browser trial](presence.md#first-two-browser-trial).
 
@@ -40,7 +40,7 @@ nearby is a full authoritative bounded roster for this interest scope at serverT
 
 All bodies are JSON. Errors share one shape: `{"error": {"code": "...", "message": "...", "fields": {...}}}`, where `fields` maps an input to its problem on a 422. Responses under `/api` are `Cache-Control: no-store`.
 
-Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) shared with the account pages. A state-changing request must send `Content-Type: application/json` and, if the browser adds `Origin` or `Sec-Fetch-Site`, come from the same origin; otherwise it gets 415 `json_required` or 403 `cross_origin`. A request without a session gets 401 `unauthenticated`.
+Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) shared with the account pages. A state-changing request must send `Content-Type: application/json` with a body of at most 8 KiB and, if the browser adds `Origin` or `Sec-Fetch-Site`, come from the same origin (`Origin: null` is not); otherwise it gets 415 `json_required`, 413 `payload_too_large` or 403 `cross_origin`. Everything under `/api/v1/` except `/api/v1/auth/` needs a signed-in session; without one the answer is 401 `unauthenticated`. The only exception is the four [movement](movement-sync.md#api) routes, which also admit a [guest session](movement-sync.md#guests).
 
 | Method | Path | Answer |
 | --- | --- | --- |
@@ -51,10 +51,21 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/auth/verification/resend` | `{email}` → 202 `accepted` |
 | POST | `/api/v1/auth/password-reset` | `{email}` → 202 `accepted` |
 | POST | `/api/v1/auth/password-reset/confirm` | `{token, password}` → 200 `password_changed` |
+| POST | `/api/v1/auth/guest` | `{}` → 201 `{"guest": {"label": "Guest 4821"}}` (200 when the session already holds a guest). Starts a [guest voyage](movement-sync.md#guests): a server-chosen identity in the session, no account. 403 `guest_play_closed`, 409 `signed_in`, 503 `guest_capacity` with `Retry-After`, 429 per IP (10 an hour). |
+| GET | `/api/v1/auth/session` | Always 200: `{"authenticated": false, "guestPlay": true}` (plus `"guest": {"label": "Guest 4821"}` while a guest voyage is in progress and guest play is open), or `{"authenticated": true, "user": {...}, "guestPlay": true}` with the `/api/v1/me` user. `guestPlay` (boolean, in every answer) says whether a visitor without an account may play as a guest; administrators switch it on `/admin/settings` and it is `true` until one turns it off. A suspended account or an ended session reads as signed out. Read-only; token bucket 20, then 10 per 10 s per user or, signed out, per IP. The game boots with it, so a signed-out start logs no 401. |
 | GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt}}` |
+| GET | `/api/v1/captain` | [Bootstrap](#captain): server time, user, rules version, features, links and the captain (or `null`) |
+| POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
+| PUT | `/api/v1/captain/look` | `{look}` → 200 `{captain}` |
+| PUT | `/api/v1/captain/guide` | `{enabled}` → 200 `{captain}` |
+| GET | `/api/v1/markets/{port}` | [Quay market](#markets) board: `{board: {stock, purse, hold}, receipt: null}` |
+| POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, total}` → 200 `{board, receipt}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
+| POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan}` |
 
-The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API.
+The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again. The online game build calls these endpoints through [`@aos/game-api`](ocean-lab.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false, "guestPlay": true}` or `{"authenticated": true, "user": {...}, "guestPlay": true}`).
+
+**Guest play.** A visitor without an account may play the online build as a guest when `guestPlay` is `true`. Guest play runs in the browser with the demo rules, calls no captain, market, weather or presence endpoint and saves nothing on the server. On the shared sea a guest sails through the [movement endpoints](movement-sync.md#guests) with a server-chosen identity (`POST /api/v1/auth/guest`) and is shown to other players with its label and a GUEST tag. When `guestPlay` is `false` the game asks the visitor to sign in. The value is read at each request (one primary-key read): a change on `/admin/settings` applies to the next boot, and guest ships leave the shared sea within one sync (403 `guest_play_closed`).
 
 ### Accounts
 
@@ -64,6 +75,48 @@ The links in emails open the account pages (`/verify-email`, `/reset-password`),
 - Other limits answer 429 `rate_limited` with `Retry-After`.
 
 Rules, token lifetimes and session handling: [backend README](../backend/README.md#accounts).
+
+### Captain
+
+One captain per account, owned by the server. The game caches the JSON below and sends only intents; identity always comes from the session, never from a body or query field. Unknown body fields are refused with 422 `invalid_input`.
+
+```json
+{"revision": 3, "name": "Ada", "createdAt": "2026-12-13T10:00:00Z",
+ "look": {"skin": "Honey", "hair": "Chestnut", "coat": "Admiralty", "sash": "Scarlet", "hat": true, "beard": true, "queue": true},
+ "guide": {"enabled": true, "oilUnits": 0, "storedOilUnits": 0, "profitMinor": 0},
+ "purseMinor": 30000,
+ "ship": {"activeHull": "hero-merchant", "owned": ["hero-merchant"], "capacityKg": 120000, "holdMassKg": 0},
+ "hold": {}, "entrepot": {}}
+```
+
+- **Bootstrap** `GET /api/v1/captain[?knownRevision=N]`: `{serverTimeMs, user: {id, displayName, admin}, rulesVersion, features, links: {account, admin|null}, captain|null}`. When `knownRevision` equals the current revision the answer is `{serverTimeMs, unchanged: true, revision}`. It never creates or changes anything. `features` lists `trade` as `true` (the [quay markets](#markets)) and `entrepot`, `shipyard`, `fishing`, `contracts`, `pve` and `piracy` as `false` (offline demo only until they run on server time).
+- **Commission** `POST /api/v1/captain {look}`: the purse and starter hull come from server data. Repeating it, even concurrently, returns the same captain with 200 and grants the starting purse once.
+- **Look** is validated against `shared/data/captain/wardrobe.json`: each slot one of its palette keys, `hat`, `beard`, `queue` booleans. Look and guide changes bump `revision`; repeating the same value changes nothing.
+- **Refusals** carry the current captain: `{"error": {"code", "message", ...}, "captain": {...}}`.
+- **Common errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `captain_missing`, 409 `rules_changed` (the `X-Rules-Version` header differs from `rulesVersion`; no header passes), 422 `invalid_input` with `fields`, 429 `rate_limited` with `Retry-After`, 503 `busy` with `Retry-After: 1` (retry the same request).
+- **Rate limits** per user, checked before any lock: reads token bucket 20 then 10 per 10 s; look and guide 30 per minute; commission 5 per hour.
+- **Rules version** (`rulesVersion`, 12 hex digits): SHA-256 over `"<path>\n<sha256 hex of the file bytes>\n"` for each file in path order: `captain/wardrobe.json`, `economy/{commodities,lab-shipyard,lab-trade,settlements}.json` and every `ships/*.json` under `shared/data`. The server still checks the header on the captain writes; no game build sends it since the island lab's online client was removed.
+
+### Markets
+
+`/api/v1/markets/{port}` is the only trade path. `{port}` is a Mediterranean settlement id (`gn-<GeoNames id>`); another value is 404. The server reads the ship's position, lease, hull and sails from its own movement plan and prices every unit itself; the client sends only the order. Rules, recovery, locks and failure handling: [persistent economy](economy.md#server-and-recovery).
+
+- **Board** `GET`: `{board: {stock: {commodity: units}, purse, hold}, receipt: null}`. A captain without a row reads the starting purse and an empty hold; the read creates nothing.
+- **Order** `POST {commandId, epoch, commodity, units, side, total}`: exactly these six fields (otherwise 422 `invalid_order`). `units` 1 to 10, `side` `buy` or `sell`, `total` the price in soldi the player saw, `epoch` the movement epoch. The first order creates the captain with its starting grant. The answer is the new board and the receipt `{settlementId, commodity, side, units, total, epoch, stockAfter, commandId, kind: "market", appliedAtMs, revisionAfter}`. The same `commandId` with the same order replays the stored receipt.
+- **Errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `port_unknown`, 409 `helm_required` (no live ship on the sea at this epoch), `not_at_quay` (more than 475 m from the quay, sails set, oars out or moving), `price_changed`, `insufficient_balance`, `hold_full`, `idempotency_conflict`; 422 `invalid_order`, `unknown_goods`; 429 `busy` (token bucket 20, then 3 per second per user); 503 `busy` after three lock timeouts.
+
+The island lab's `POST /api/v1/economy/{trades,transfers,shipyard/orders}`, `GET /api/v1/economy/receipts` and `POST /api/v1/captain/berth` were removed on 2026-12-13 ([decision](decisions.md#2026-12-13--server-owned-captain-and-interim-berth)): they priced from the island price book and trusted a client-claimed berth, while debiting the same purse and hold as the quay markets. They now answer 404.
+
+Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
+
+### Game client notes
+
+The online build ([online mode](ocean-lab.md#online-mode)) plays the Mediterranean game:
+
+- `GET /api/v1/auth/session` decides the first screen. Its `guestPlay` is read as on only when it is `true`; a failed check is Harbour closed, never a guest voyage. Sign-in, registration, password reset and sign-out go through `@aos/game-api`.
+- A signed-in captain joins `/api/v1/movement` and trades through `/api/v1/markets/{port}`. The client keeps no copy of the purse or hold; a 401 from the market opens the sign-in dialog over the running scene.
+- A guest calls no captain or market endpoint: the voyage runs the solo market rules in the page and is never sent to the server or imported into an account on registration. It calls only `POST /api/v1/auth/guest` and the [movement routes](movement-sync.md#guests), so its ship is seen on the shared sea.
+- The online build sends no `X-Rules-Version` header and does not call `/api/v1/captain`; the island lab's online client that did was removed with the island economy endpoints.
 
 ### Interim presence reports
 

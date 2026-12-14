@@ -5,6 +5,7 @@ import { routeDistance } from './route';
 import { hasHudModal, type LabState } from './state';
 import type { LabHandle } from './lab';
 import MerchantRaids from './MerchantRaids.vue';
+import { OFFLINE_ONLY } from './command';
 
 const props = defineProps<{
   contact: NonNullable<LabState['ui']['contact']>;
@@ -53,6 +54,7 @@ watch(
   },
 );
 function challenge() {
+  if (!s.trade?.features.patrol) return;
   if (!hunt.value.inRange) emit('hunt');
   else {
     const response = props.lab()?.battle({ action: 'engage', id: hunt.value.nextId });
@@ -125,7 +127,8 @@ function track() {
         </template>
       </template>
       <template v-else>
-        <p v-if="s.ship.anchor || s.trade?.fishing.cast || s.trade?.docked">
+        <p v-if="!s.trade?.features.patrol">{{ OFFLINE_ONLY }}</p>
+        <p v-else-if="s.ship.anchor || s.trade?.fishing.cast || s.trade?.docked">
           Cast off, weigh anchor and stow the nets first.
         </p>
         <p v-else-if="hunt.hull < patrol.minimumHull">Repair your hull first.</p>

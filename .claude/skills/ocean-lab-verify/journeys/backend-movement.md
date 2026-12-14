@@ -146,8 +146,21 @@ cookie, so `TABS=2` is one captain in two tabs (the older tab gets `superseded`)
 
 Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/index.ts`:
 `state`, `badge`, `epoch`, `serverNowMs`, `ownPlan`, `correctionM`, `lastOrder`, `lastError`,
-`remotes[]` with `actorId`, `name`, `hullId`, `x`, `z`, `headingDeg`, `speedMs`, `opacity`,
-`visible`, `label`). It is not part of `control.inspect()`. Units: `unit.sh multiplayer net-sync`.
+`remotes[]` with `actorId`, `kind` ("captain" or "guest"), `name`, `hullId`, `x`, `z`,
+`headingDeg`, `speedMs`, `opacity`, `visible`, `label` (spoken form, "Guest 4821 (guest)") and
+`nameplate` (`{text, tag, opacity}` or null when none is drawn), plus `guestVoyageEnded`). It is not part of `control.inspect()`. Units: `unit.sh multiplayer net-sync`.
 
-**Pending:** a Playwright journey or a two-context `lab-eval` for two browsers, and a bound on
-`correctionM`. Verify once a `frontend/e2e/journeys-*.spec.ts` uses `mp=1`.
+## Guests and nameplates
+
+A guest voyage starts with `POST /api/v1/auth/guest` and an empty JSON body (`{}`); the answer is
+201 `{"guest":{"label":"Guest 4821"}}` (200 for a session that already holds one), 403
+`guest_play_closed` while the switch at `/admin/settings` is off, 503 `guest_capacity` at the cap.
+The guest then uses the same movement routes as a captain. The online build joins on its own for a
+signed-in captain or a guest (`?mp=0` opts a tab out); the lab keeps `?mp=1`.
+
+Two browsers, one captain and one guest, each reading the other's nameplate:
+`frontend/e2e/online.spec.ts` ("a captain and a guest see each other ...", `make journeys-online`).
+Closing guest play at `/admin/settings` ends a guest's voyage within one sync (badge "Guest voyage
+ended", `guestVoyageEnded` set); `/admin/world` tags guests and offers "Remove ship".
+
+**Pending:** a bound on `correctionM`.

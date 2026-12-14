@@ -1,9 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, onMounted, onBeforeUnmount, watchEffect } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  ref,
+  shallowRef,
+  onMounted,
+  onBeforeUnmount,
+  watchEffect,
+} from 'vue';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
+import type { OnlineAccount } from '../gameBoot';
+import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import { arrivalTimes, duration } from './arrival';
 import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
+import { browserStore, memoryStore } from './soloStore';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
 import SailingInstruments from './SailingInstruments.vue';
 import { coordinates, draw, type Town } from './chart';
@@ -11,9 +23,37 @@ import { distance } from './geography';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import WorldAtlas from './WorldAtlas.vue';
+import {
+  NAMEPLATE_FILTERS,
+  NAMEPLATE_FILTER_LABELS,
+  loadNameplateFilter,
+  saveNameplateFilter,
+  type NameplateFilter,
+} from '../multiplayer/nameplates';
 
+/**
+ * The online build's player (null in the demo). A guest keeps its purse, hold and market in this
+ * page only; it sails the shared sea when the server gave it a guest identity (a label).
+ */
+const props = defineProps<{ account?: OnlineAccount | null }>();
 const params = new URLSearchParams(location.search);
-const online = import.meta.env.MODE === 'online' || (import.meta.env.MODE !== 'demo' && params.get('mp') === '1');
+const identity = props.account?.identity;
+const guest = identity?.kind === 'guest';
+// The shared sea: a captain in the online build (or ?mp=1 in dev), or a guest the server admitted.
+const online = guest
+  ? identity.label !== null
+  : import.meta.env.MODE === 'online' || (import.meta.env.MODE !== 'demo' && params.get('mp') === '1');
+// Server markets and weather need an account: a guest uses the local solo market.
+const services = online && !guest;
+const store = guest ? memoryStore() : browserStore();
+// Online build only: the demo bundle never loads account code (mode.ts).
+const CaptainMenu =
+  props.account?.identity.kind === 'captain' && loadCaptainMenu && defineAsyncComponent(loadCaptainMenu);
+const GuestBanner = guest && loadGuestBanner && defineAsyncComponent(loadGuestBanner);
+// The guest warning is a band above the HUD, so it never covers a control and is never covered.
+const strip = ref<HTMLElement>();
+const stripHeight = ref(0);
+let stripSize: ResizeObserver | undefined;
 const quality = ref(initialGraphics(params.get('quality')));
 const renderer = ref('');
 const recommendation = computed(() => recommendGraphics(renderer.value));
@@ -25,6 +65,15 @@ const error = ref(''),
   muted = ref(false),
   hide = ref(false);
 const inset = ref<HTMLCanvasElement>();
+// "Names over ships" on the shared sea, kept in this browser (multiplayer/nameplates.ts).
+const nameplates = ref<NameplateFilter>(loadNameplateFilter(browserStorage()));
+function browserStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 const phone = matchMedia(
   '(max-width: 720px), (max-width: 1000px) and (max-height: 520px), (pointer: coarse) and (max-width: 1100px)',
 );
@@ -82,6 +131,10 @@ function toggleChart(place?: Town) {
     canvas.focus();
   }
 }
+// A guest's local hold never weighs on a ship the server sails (its plans carry an empty hold).
+function cargo(kg: number) {
+  if (!(guest && online)) game?.cargo(kg);
+}
 function depart(id: string) {
   if (online || !game) return;
   game.depart(id);
@@ -123,19 +176,29 @@ function steer(e: PointerEvent, dir: number) {
 onMounted(async () => {
   phone.addEventListener('change', resizeHud);
   window.addEventListener('keydown', key);
+  if (strip.value) {
+    stripSize = new ResizeObserver(() => (stripHeight.value = strip.value?.offsetHeight ?? 0));
+    stripSize.observe(strip.value);
+  }
   try {
-    game = await sail(canvas, online, {
-      graphics,
-      report: (r) => (ship.value = r),
-      course: (legs, message) => {
-        // Solo physics and regular HUD reports pause under the atlas.
-        if (ship.value) ship.value = { ...ship.value, legs, target: legs[0] ?? null, message };
+    game = await sail(
+      canvas,
+      online,
+      {
+        graphics,
+        report: (r) => (ship.value = r),
+        course: (legs, message) => {
+          // Solo physics and regular HUD reports pause under the atlas.
+          if (ship.value) ship.value = { ...ship.value, legs, target: legs[0] ?? null, message };
+        },
+        chart: () => toggleChart(),
+        covered: () => chart.value || settings.value,
+        hidden: () => hide.value,
+        fail: (text) => (error.value = text),
+        nameplates: () => (hide.value ? 'off' : nameplates.value),
       },
-      chart: () => toggleChart(),
-      covered: () => chart.value || settings.value,
-      hidden: () => hide.value,
-      fail: (text) => (error.value = text),
-    });
+      store,
+    );
     canvas.focus();
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
@@ -152,12 +215,19 @@ watchEffect(
 onBeforeUnmount(() => {
   phone.removeEventListener('change', resizeHud);
   window.removeEventListener('keydown', key);
+  stripSize?.disconnect();
   game?.dispose();
 });
 </script>
 
 <template>
-  <main class="sailing" :class="{ online, compact, expanded: menu }" aria-label="Mediterranean sailing">
+  <div v-if="GuestBanner" ref="strip" class="guest-strip"><GuestBanner /></div>
+  <main
+    class="sailing"
+    :class="{ online, compact, expanded: menu }"
+    :style="GuestBanner ? { top: `calc(var(--safe-top) + ${stripHeight}px)` } : undefined"
+    aria-label="Mediterranean sailing"
+  >
     <div v-if="error || !ship?.ready" class="loading plaque" role="status">
       {{ error || (online ? 'Joining the Mediterranean…' : 'Preparing the Mediterranean…') }}
     </div>
@@ -218,7 +288,20 @@ onBeforeUnmount(() => {
           @settings="settings = $event"
           @update:quality="changeQuality"
           @update:muted="changeMuted"
-        />
+        >
+          <CaptainMenu v-if="CaptainMenu && account" :account="account" />
+          <template v-if="online" #settings>
+            <label for="nameplates">Names over ships</label>
+            <select
+              id="nameplates"
+              v-model="nameplates"
+              data-testid="nameplate-filter"
+              @change="saveNameplateFilter(browserStorage(), nameplates)"
+            >
+              <option v-for="f in NAMEPLATE_FILTERS" :key="f" :value="f">{{ NAMEPLATE_FILTER_LABELS[f] }}</option>
+            </select>
+          </template>
+        </SailingInstruments>
       </div>
       <section v-show="!menu" class="helm plaque" aria-label="Helm">
         <Teleport to="#mobile-course" :disabled="!compact">
@@ -272,18 +355,36 @@ onBeforeUnmount(() => {
       :ship="ship"
       :passage="ship"
       :visit="visit"
+      :online="services"
+      :shared-sea="online"
+      :store="store"
       :utc-now="game?.utcNow"
       @back="toggleChart()"
       @close="toggleChart()"
       @depart="depart"
       @plot="plot"
       @edit="(i, original, p) => game?.edit(i, original, p)"
-      @cargo="game?.cargo($event)"
+      @cargo="cargo"
     />
   </main>
 </template>
 
 <style scoped>
+.guest-strip {
+  position: fixed;
+  top: var(--safe-top);
+  right: var(--safe-right);
+  left: var(--safe-left);
+  z-index: 11;
+  box-sizing: border-box;
+  padding: 0.45em 0.9em;
+  border-bottom: 1px solid #d5b275b3;
+  background: #102633f0;
+  color: #fff4d6;
+  font:
+    13px/1.35 system-ui,
+    sans-serif;
+}
 .sailing {
   position: fixed;
   inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);

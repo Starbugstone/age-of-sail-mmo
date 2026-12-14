@@ -3,6 +3,7 @@ import { computed, ref, shallowRef, onMounted } from 'vue';
 import type { Town, ShipMark } from './chart';
 import { waterfront } from './chart';
 import { distance } from './geography';
+import type { SoloStore } from './soloStore';
 import {
   commodities,
   cargoCapacityKg,
@@ -14,7 +15,7 @@ import {
   type Order,
   type Side,
 } from './markets';
-const props = defineProps<{ town: Town; ship?: ShipMark; online: boolean }>();
+const props = defineProps<{ town: Town; ship?: ShipMark; online: boolean; store: SoloStore }>();
 const emit = defineEmits<{ cargo: [number] }>();
 const board = shallowRef<Board>();
 const market = profile(props.town);
@@ -45,7 +46,8 @@ const rows = computed(() =>
     };
   }),
 );
-const remote = '/api/v1/markets/' + props.town.id;
+// Folded away in the demo build, which never trades on the server (mode.ts).
+const remote = import.meta.env.MODE === 'demo' ? '' : '/api/v1/markets/' + props.town.id;
 const retry = shallowRef<Order>();
 async function request(order?: Order) {
   const response = await fetch(remote, {
@@ -55,6 +57,8 @@ async function request(order?: Order) {
     body: order ? JSON.stringify(order) : undefined,
     signal: AbortSignal.timeout(10000),
   });
+  // The online build's session store opens "sign in again" over the scene (src/account/online.ts).
+  if (response.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
   const body = (await response.json()) as { board: Board; error?: { message: string } };
   if (!response.ok) {
     if (response.status < 500) retry.value = undefined;
@@ -72,7 +76,7 @@ async function load(order?: Order) {
       board.value = await request(order);
       retry.value = undefined;
     } else {
-      const run = () => soloMarket(props.town, order);
+      const run = () => soloMarket(props.store, props.town, order);
       board.value = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
     }
     emit('cargo', mass(board.value.hold));

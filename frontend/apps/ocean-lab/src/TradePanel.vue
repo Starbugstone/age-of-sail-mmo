@@ -7,12 +7,15 @@ import { patrol, formatMoney, shipPrices } from '@aos/trade-lab';
 import InventoryDialog from './InventoryDialog.vue';
 import { hasHudModal, type LabState } from './state';
 import { dockPresentation, fishingPresentation, holdMassLabel } from './tradePresentation';
+import { CONFIRMING, OFFLINE_ONLY, useCommand } from './command';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null; brief?: boolean }>();
 const emit = defineEmits<{ selected: [] }>();
 const s = props.state;
 const t = computed(() => s.trade);
 const messageUntil = ref(-1);
+const { pending: berthing, run: runBerth } = useCommand();
+const { pending: guiding, run: runGuide } = useCommand();
 watch(t, (now, before) => {
   if (!now || now.lastMessage === before?.lastMessage) return;
   const job = now.contracts.active,
@@ -85,7 +88,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', tradeShortcut));
 
 function land() {
   const lab = props.lab();
-  if (lab?.dock().ok) lab.walk(berth);
+  runBerth(
+    () => lab?.dock(),
+    (result) => {
+      if (result.ok) lab?.walk(berth);
+    },
+  );
 }
 
 function markDelivery() {
@@ -134,16 +142,20 @@ function fish(): void {
         <button type="button" @click="lab()?.walk(berth)">Go ashore</button>
         <button
           type="button"
+          :disabled="berthing"
           @click="
-            lab()?.undock();
+            runBerth(
+              () => lab()?.undock(),
+              () => {},
+            );
             emit('selected');
           "
         >
-          Undock
+          {{ berthing ? CONFIRMING : 'Undock' }}
         </button>
       </template>
       <template v-else>
-        <button type="button" @click="land">{{ dock?.action }}</button>
+        <button type="button" :disabled="berthing" @click="land">{{ berthing ? CONFIRMING : dock?.action }}</button>
         <span v-if="!brief && t.dock" class="hint">Held by {{ t.dock.owner }}</span>
       </template>
     </div>
@@ -154,7 +166,8 @@ function fish(): void {
         <strong>{{ fishing.name }}</strong>
         <span v-if="!brief && fishing.cue" class="hint">{{ fishing.cue }}</span>
       </div>
-      <div v-if="!brief || fishing.action === 'haul' || !t.fishing.cooldownSec" class="trade-actions">
+      <p v-if="!t.features.fishing" class="hint">{{ OFFLINE_ONLY }}</p>
+      <div v-else-if="!brief || fishing.action === 'haul' || !t.fishing.cooldownSec" class="trade-actions">
         <button
           type="button"
           class="fishing-action"
@@ -205,12 +218,16 @@ function fish(): void {
         <button v-if="delivery.port" type="button" @click="markDelivery">Mark {{ delivery.port.name }}</button>
         <button
           type="button"
+          :disabled="guiding"
           @click="
-            lab()?.showGuide(false);
+            runGuide(
+              () => lab()?.showGuide(false),
+              () => {},
+            );
             emit('selected');
           "
         >
-          {{ t.captain.profitMinor ? 'Done' : 'Free sail' }}
+          {{ guiding ? CONFIRMING : t.captain.profitMinor ? 'Done' : 'Free sail' }}
         </button>
       </div>
     </div>

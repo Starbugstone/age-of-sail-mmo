@@ -9,9 +9,9 @@ use App\Economy\Effects;
 use Doctrine\DBAL\Connection;
 
 /**
- * DBAL access to captain, captain_cargo, captain_ship_item and captain_berth_claim. Locking reads
- * follow the global lock order (backend/README.md#lock-order): captain, berth claim, ship items,
- * cargo, then inserts. Writers run inside CaptainCommandRunner's transaction.
+ * DBAL access to captain, captain_cargo and captain_ship_item. Locking reads follow the global
+ * lock order (backend/README.md#lock-order): captain first, then ship items and cargo, then
+ * inserts. Writers run inside CaptainCommandRunner's or MarketService's transaction.
  *
  * @phpstan-type CaptainRow array{id: int, user_id: int, purse_minor: int, active_hull: string, look: array<string, string|bool>, guide_enabled: bool, guide_oil_units: int, guide_stored_oil_units: int, guide_profit_minor: int, revision: int, created_at: \DateTimeImmutable}
  * @phpstan-type ReceiptRow array{id: int, command: string, request_hash: string, response: array<string, mixed>, revision_after: int}
@@ -93,11 +93,10 @@ final class CaptainStore
     public function loadLocked(array $captain, string $name): CaptainState
     {
         $id = $captain['id'];
-        $berth = $this->db->fetchAssociative('SELECT * FROM captain_berth_claim WHERE captain_id = ? FOR UPDATE', [$id]);
         $items = $this->db->fetchAllKeyValue('SELECT item_id, price_paid_minor FROM captain_ship_item WHERE captain_id = ? ORDER BY item_id FOR UPDATE', [$id]);
         $cargo = $this->db->fetchAllAssociative('SELECT store, commodity_id, units FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id FOR UPDATE', [$id]);
 
-        return self::state($captain, $name, false === $berth ? null : $berth, $items, $cargo);
+        return self::state($captain, $name, $items, $cargo);
     }
 
     /** Consistent read of one captain without locks, for bootstrap and views. Never writes. */
@@ -113,11 +112,10 @@ final class CaptainStore
                 return null;
             }
             $id = $captain['id'];
-            $berth = $this->db->fetchAssociative('SELECT * FROM captain_berth_claim WHERE captain_id = ?', [$id]);
             $items = $this->db->fetchAllKeyValue('SELECT item_id, price_paid_minor FROM captain_ship_item WHERE captain_id = ? ORDER BY item_id', [$id]);
             $cargo = $this->db->fetchAllAssociative('SELECT store, commodity_id, units FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id', [$id]);
 
-            return self::state($captain, (string) $row['display_name'], false === $berth ? null : $berth, $items, $cargo);
+            return self::state($captain, (string) $row['display_name'], $items, $cargo);
         });
     }
 
@@ -206,14 +204,6 @@ final class CaptainStore
                 [$next->id, $grant->itemId, $grant->pricePaidMinor, $now->format(self::DATETIME)],
             );
         }
-        if (null !== $effects->berth) {
-            $b = $effects->berth;
-            $this->db->executeStatement(
-                'INSERT INTO captain_berth_claim (captain_id, docked_at, origin_id, departed_at_ms, rejected_docks) VALUES (?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE docked_at = VALUES(docked_at), origin_id = VALUES(origin_id), departed_at_ms = VALUES(departed_at_ms), rejected_docks = VALUES(rejected_docks)',
-                [$next->id, $b->dockedAt, $b->originId, $b->departedAtMs, $b->rejectedDocks],
-            );
-        }
     }
 
     /** @param array<string, mixed> $response */
@@ -225,23 +215,6 @@ final class CaptainStore
         );
 
         return (int) $this->db->lastInsertId();
-    }
-
-    /**
-     * Counts a refused dock on the current leg, in its own short transaction (captain row first).
-     * Returns the new count, or 0 without a captain.
-     */
-    public function recordRejectedDock(int $userId): int
-    {
-        return $this->db->transactional(function () use ($userId): int {
-            $captain = $this->lockForUser($userId);
-            if (null === $captain) {
-                return 0;
-            }
-            $this->db->executeStatement('UPDATE captain_berth_claim SET rejected_docks = rejected_docks + 1 WHERE captain_id = ?', [$captain['id']]);
-
-            return (int) $this->db->fetchOne('SELECT rejected_docks FROM captain_berth_claim WHERE captain_id = ?', [$captain['id']]);
-        });
     }
 
     /**
@@ -270,11 +243,10 @@ final class CaptainStore
 
     /**
      * @param CaptainRow                 $c
-     * @param array<string, mixed>|null  $berth
      * @param array<mixed, mixed>        $items
      * @param list<array<string, mixed>> $cargo
      */
-    private static function state(array $c, string $name, ?array $berth, array $items, array $cargo): CaptainState
+    private static function state(array $c, string $name, array $items, array $cargo): CaptainState
     {
         $stores = ['hold' => [], 'entrepot' => []];
         foreach ($cargo as $row) {
@@ -301,12 +273,6 @@ final class CaptainStore
             items: $owned,
             hold: $stores['hold'],
             entrepot: $stores['entrepot'],
-            berth: null === $berth ? null : new BerthClaim(
-                null === $berth['docked_at'] ? null : (string) $berth['docked_at'],
-                (string) $berth['origin_id'],
-                (int) $berth['departed_at_ms'],
-                (int) $berth['rejected_docks'],
-            ),
         );
     }
 }

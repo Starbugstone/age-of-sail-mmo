@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * Runs the guest-actor migration down, up, down and up in console processes. The DDL and the
+ * checks run on those processes' own connections, so the test transaction of this process
+ * (DAMA) never opens movement_actor and holds no metadata lock on it.
+ */
+final class GuestActorMigrationTest extends KernelTestCase
+{
+    private const VERSION = 'App\\Migrations\\Version20261213200000';
+
+    public function testMigrationGoesUpDownAndUpAgain(): void
+    {
+        self::bootKernel();
+        self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"), 'The test schema is migrated.');
+
+        try {
+            $this->console('doctrine:migrations:execute', self::VERSION, '--down');
+            self::assertStringNotContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"), 'down() drops the guest columns.');
+            self::assertStringContainsString('user_id', $this->sql("SHOW KEYS FROM movement_actor WHERE Key_name = 'PRIMARY'"), 'down() restores user_id as the primary key.');
+        } finally {
+            $this->console('doctrine:migrations:execute', self::VERSION, '--up');
+        }
+        self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"));
+        $primary = $this->sql("SHOW KEYS FROM movement_actor WHERE Key_name = 'PRIMARY'");
+        self::assertStringContainsString(' id ', str_replace('|', ' ', $primary), 'up() makes the surrogate id the primary key.');
+        self::assertStringContainsString('chk_movement_actor_owner', $this->sql("SELECT CONSTRAINT_NAME FROM information_schema.CHECK_CONSTRAINTS WHERE TABLE_NAME = 'movement_actor'"));
+        $this->console('doctrine:migrations:up-to-date');
+    }
+
+    private function sql(string $sql): string
+    {
+        return $this->console('dbal:run-sql', '--force-fetch', $sql);
+    }
+
+    private function console(string ...$args): string
+    {
+        $command = 'APP_ENV=test php '.escapeshellarg(\dirname(__DIR__, 2).'/bin/console').' --no-interaction';
+        foreach ($args as $arg) {
+            $command .= ' '.escapeshellarg($arg);
+        }
+        exec($command.' 2>&1', $output, $status);
+        self::assertSame(0, $status, implode("\n", $output));
+
+        return implode("\n", $output);
+    }
+}

@@ -1,11 +1,7 @@
 import type { SkipperLook } from '@aos/contracts';
+import wardrobeData from '@shared/data/captain/wardrobe.json';
 
-export const wardrobe = {
-  skin: { Porcelain: '#ffcfad', Honey: '#dea071', Bronze: '#bc7850', Umber: '#8f513b', Ebony: '#57322c' },
-  hair: { Ink: '#291c22', Chestnut: '#603827', Auburn: '#a54e2b', Wheat: '#e5b874', Silver: '#d3cec1' },
-  coat: { Admiralty: '#21476b', Juniper: '#26655d', Bordeaux: '#882f41', Ochre: '#b57837', Charcoal: '#393945' },
-  sash: { Scarlet: '#d84830', Gold: '#f2b34e', Azure: '#3493ac', Violet: '#845075', Linen: '#f6ebcb' },
-};
+export const wardrobe = wardrobeData.palette;
 export type CaptainLook = {
   [K in keyof typeof wardrobe]: keyof (typeof wardrobe)[K];
 } & { hat: boolean; beard: boolean; queue: boolean };

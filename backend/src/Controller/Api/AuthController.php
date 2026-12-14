@@ -8,8 +8,13 @@ use App\Account\AccountService;
 use App\Account\EmailInput;
 use App\Account\PasswordInput;
 use App\Account\RegistrationInput;
+use App\Entity\User;
+use App\Guest\GuestRefused;
+use App\Guest\GuestSession;
+use App\Http\AccountView;
 use App\Http\ApiError;
 use App\Http\RateLimits;
+use App\Settings\GameSettings;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -27,6 +32,7 @@ final class AuthController extends AbstractController
     public function __construct(
         private readonly AccountService $accounts,
         private readonly RateLimits $limits,
+        private readonly GuestSession $guests,
     ) {
     }
 
@@ -39,6 +45,64 @@ final class AuthController extends AbstractController
         return new JsonResponse(['status' => 'verification_sent', 'message' => 'Check your inbox to confirm your email address, then sign in.'], Response::HTTP_ACCEPTED);
     }
 
+    /**
+     * Whether this browser is signed in, always 200, so the game can boot without a 401 in the
+     * console. A suspended account or an ended session reads as signed out. Read-only.
+     * guestPlay tells the game whether a visitor without an account may play as a guest; guest
+     * carries the label of this browser's guest voyage, if one is in progress.
+     */
+    #[Route('/session', name: 'api_session', methods: ['GET'])]
+    public function session(Security $security, Request $request, GameSettings $settings): JsonResponse
+    {
+        $user = $security->getUser();
+        $user = $user instanceof User ? $user : null;
+        $this->limits->sessionRead($user?->getId(), $request->getClientIp());
+        $guestPlay = $settings->guestPlayEnabled();
+        if (null === $user) {
+            // A guest voyage in progress (POST /guest), shown only while guest play is open.
+            $guest = $guestPlay ? $this->guests->current($request) : null;
+
+            return new JsonResponse(null === $guest
+                ? ['authenticated' => false, 'guestPlay' => $guestPlay]
+                : ['authenticated' => false, 'guestPlay' => $guestPlay, 'guest' => $guest->toArray()]);
+        }
+
+        return new JsonResponse(['authenticated' => true, 'user' => AccountView::of($user), 'guestPlay' => $guestPlay]);
+    }
+
+    /**
+     * Starts a guest voyage: a server-generated guest identity kept in this session, with no
+     * account row (docs/movement-sync.md#guests). A session that already holds a guest gets the
+     * same one back with 200 and spends nothing; every new identity is rate-limited per IP before
+     * anything else, so reloads and players behind one shared address don't use up the budget.
+     */
+    #[Route('/guest', name: 'api_guest', methods: ['POST'])]
+    public function guest(Security $security, Request $request): JsonResponse
+    {
+        if (null === $this->guests->current($request)) {
+            $this->limits->guestSession($request->getClientIp());
+        }
+        if (null !== $security->getUser()) {
+            return ApiError::response('signed_in', 'You are signed in: sail as your captain.', Response::HTTP_CONFLICT);
+        }
+        $body = '' === trim($request->getContent()) ? [] : json_decode($request->getContent(), true);
+        if ([] !== $body) {
+            return ApiError::response('invalid_input', 'Send an empty JSON object: the server chooses the guest identity.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        try {
+            [$guest, $created] = $this->guests->start($request->getSession());
+        } catch (GuestRefused $e) {
+            $response = ApiError::response($e->errorCode, $e->getMessage(), $e->status);
+            if (Response::HTTP_SERVICE_UNAVAILABLE === $e->status) {
+                $response->headers->set('Retry-After', '30');
+            }
+
+            return $response;
+        }
+
+        return new JsonResponse(['guest' => $guest->toArray()], $created ? Response::HTTP_CREATED : Response::HTTP_OK);
+    }
+
     /** The json_login authenticator answers this route; the action only runs for a malformed request. */
     #[Route('/login', name: 'api_login', methods: ['POST'])]
     public function login(): JsonResponse
@@ -47,11 +111,14 @@ final class AuthController extends AbstractController
     }
 
     #[Route('/logout', name: 'api_logout', methods: ['POST'])]
-    public function logout(Security $security): Response
+    public function logout(Security $security, Request $request): Response
     {
         if (null !== $security->getUser()) {
             // ApiRequestGuard already rejected cross-site requests.
             $security->logout(false);
+        } elseif ($request->hasPreviousSession()) {
+            // A guest leaving the guest voyage: nothing of it is kept.
+            $this->guests->end($request->getSession());
         }
 
         return new Response(null, Response::HTTP_NO_CONTENT);

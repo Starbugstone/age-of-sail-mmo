@@ -23,12 +23,26 @@ import {
 import { createBuoyancy } from '@aos/ocean';
 import { HULLS, apparentWind, windHeel } from '@aos/sailing-model';
 import { loadLabShip } from '../modelAssets';
-import { captainLabel, planViews, quantizedOpacity, type WantedShip } from './rosterView';
+import type { ActorKind } from '@aos/net-sync';
+import {
+  DEFAULT_NAMEPLATE_RULES,
+  AWAY_MARK,
+  GUEST_TAG,
+  layoutNameplates,
+  nameplateSpoken,
+  nameplateText,
+  type NameplateCandidate,
+  type NameplateFilter,
+} from './nameplates';
+import { planViews, quantizedOpacity, type WantedShip } from './rosterView';
 import './multiplayer.css';
 
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
 export interface RemoteSample {
   readonly actorId: number;
+  readonly kind: ActorKind;
+  /** A disconnected captain whose ship keeps sailing its plan (offline voyages). */
+  readonly away: boolean;
   readonly name: string;
   readonly hullId: string;
   readonly x: number;
@@ -44,6 +58,7 @@ export interface RemoteSample {
 
 export interface RemoteShipInspection {
   readonly actorId: number;
+  readonly kind: ActorKind;
   readonly name: string;
   readonly hullId: string;
   readonly x: number;
@@ -52,7 +67,18 @@ export interface RemoteShipInspection {
   readonly speedMs: number;
   readonly opacity: number;
   readonly visible: boolean;
+  /** The nameplate as read aloud ("Guest 4821 (guest)"), or null when none is drawn. */
   readonly label: string | null;
+  /** The drawn nameplate's parts, or null when none is drawn. */
+  /** A disconnected captain whose ship keeps sailing its plan (offline voyages). */
+  readonly away: boolean;
+  readonly nameplate: {
+    readonly text: string;
+    readonly tag: string | null;
+    /** The "away" marker is drawn. */
+    readonly away: boolean;
+    readonly opacity: number;
+  } | null;
 }
 
 export interface RemoteFleetOptions {
@@ -72,7 +98,17 @@ interface RemoteShip {
   buoyancy: BuoyancySolver | null;
   unregisterWake: () => void;
   readonly label: HTMLDivElement;
+  readonly labelName: HTMLSpanElement;
+  readonly labelTag: HTMLSpanElement;
+  readonly labelAway: HTMLSpanElement;
+  /** Text and kind the label was last measured with, and its size in CSS pixels. */
+  labelKey: string;
+  labelSize: { width: number; height: number };
+  labelOpacity: number;
   readonly labelPosition: Vector3;
+  /** Where the label anchor projects this frame, or null when behind the camera or off screen. */
+  screen: { x: number; y: number } | null;
+  range: number;
   pos: Vec2;
   headingRad: number;
   speedMs: number;
@@ -82,12 +118,12 @@ interface RemoteShip {
   appliedOpacity: number;
   visible: boolean;
   name: string;
+  kind: ActorKind;
+  away: boolean;
   disposed: boolean;
 }
 
 const VISIBLE_RANGE_M = 6000;
-/** Labels stop at this range: beyond it the name would cover more sea than the ship. */
-const LABEL_RANGE_M = 3000;
 /** A remote ship under way below this water speed is drawn with furled sails. */
 const SAILING_SPEED_MS = 0.3;
 
@@ -116,8 +152,22 @@ export class RemoteFleet {
     for (const ship of plan.create) this.add(ship);
   }
 
-  /** Place, float and label every ship for this frame. */
-  update(ctx: FrameContext, samples: readonly RemoteSample[], wind: WindState, lightsOn: boolean, showLabels: boolean) {
+  /**
+   * Place, float and label every ship for this frame. `nameplates` is the player's "Names over
+   * ships" preference, or 'off' while the HUD is hidden. `selfActorId` never gets a label.
+   */
+  update(
+    ctx: FrameContext,
+    samples: readonly RemoteSample[],
+    wind: WindState,
+    lightsOn: boolean,
+    nameplates: NameplateFilter,
+    selfActorId: number | null = null,
+  ) {
+    // A canvas without layout when the fleet was made (hidden behind a loading screen) measures
+    // 0×0, which would put every ship off screen until the next window resize.
+    if (this.viewport.width < 2 || this.viewport.height < 2) this.resize();
+    for (const ship of this.ships.values()) ship.screen = null;
     for (const sample of samples) {
       const ship = this.ships.get(sample.actorId);
       if (!ship) continue;
@@ -127,16 +177,16 @@ export class RemoteFleet {
       ship.speedMs = sample.moving ? sample.v : 0;
       ship.opacity = sample.opacity;
       ship.name = sample.name;
+      ship.kind = sample.kind;
+      ship.away = sample.away;
       ship.pose = undefined;
       const visual = ship.visual;
       const range = Math.hypot(sample.x - ctx.focus.x, sample.z - ctx.focus.z);
+      ship.range = range;
       ship.visible = !!visual && sample.opacity > 0 && range < VISIBLE_RANGE_M;
       if (!visual || !ship.buoyancy) continue;
       visual.root.setEnabled(ship.visible);
-      if (!ship.visible) {
-        ship.label.hidden = true;
-        continue;
-      }
+      if (!ship.visible) continue;
       const sails: SailPlan = ship.speedMs > SAILING_SPEED_MS ? 'full' : 'furled';
       const sailFill = sails === 'full' ? 1 : 0;
       const apparent = apparentWind(wind, ship.headingRad, ship.speedMs);
@@ -162,8 +212,9 @@ export class RemoteFleet {
       this.applyOpacity(ship, visual);
       const top = visual.spec.anchors.flagTop?.y ?? 20;
       ship.labelPosition.set(ship.pos.x, ship.pose.heaveM + top + 4, ship.pos.z);
-      this.placeLabel(ship, showLabels && range < LABEL_RANGE_M);
+      if (nameplates !== 'off') ship.screen = this.project(ship.labelPosition);
     }
+    this.placeLabels(nameplates, ctx.reducedMotion ?? false, selfActorId);
   }
 
   setQuality(q: QualityPreset): void {
@@ -177,6 +228,7 @@ export class RemoteFleet {
   inspect(): RemoteShipInspection[] {
     return [...this.ships.values()].map((s) => ({
       actorId: s.actorId,
+      kind: s.kind,
       name: s.name,
       hullId: s.hullId,
       x: s.pos.x,
@@ -185,7 +237,16 @@ export class RemoteFleet {
       speedMs: s.speedMs,
       opacity: s.opacity,
       visible: s.visible,
-      label: s.label.hidden ? null : s.label.textContent,
+      away: s.away,
+      label: s.label.hidden ? null : nameplateSpoken(s.kind, s.name, s.away),
+      nameplate: s.label.hidden
+        ? null
+        : {
+            text: s.labelName.textContent ?? '',
+            tag: s.labelTag.hidden ? null : s.labelTag.textContent,
+            away: !s.labelAway.hidden,
+            opacity: s.labelOpacity,
+          },
     }));
   }
 
@@ -199,6 +260,17 @@ export class RemoteFleet {
     label.dataset.testid = `mp-captain-${actorId}`;
     label.setAttribute('aria-hidden', 'true');
     label.hidden = true;
+    const labelName = document.createElement('span');
+    labelName.className = 'mp-name';
+    const labelTag = document.createElement('span');
+    labelTag.className = 'mp-guest-tag';
+    labelTag.textContent = GUEST_TAG;
+    labelTag.hidden = true;
+    const labelAway = document.createElement('span');
+    labelAway.className = 'mp-away';
+    labelAway.textContent = AWAY_MARK;
+    labelAway.hidden = true;
+    label.append(labelName, labelTag, labelAway);
     this.opts.canvas.after(label);
     const ship: RemoteShip = {
       actorId,
@@ -207,7 +279,15 @@ export class RemoteFleet {
       buoyancy: null,
       unregisterWake: () => {},
       label,
+      labelName,
+      labelTag,
+      labelAway,
+      labelKey: '',
+      labelSize: { width: 0, height: 0 },
+      labelOpacity: -1,
       labelPosition: new Vector3(),
+      screen: null,
+      range: Infinity,
       pos: { x: 0, z: 0 },
       headingRad: 0,
       speedMs: 0,
@@ -217,6 +297,8 @@ export class RemoteFleet {
       appliedOpacity: 1,
       visible: false,
       name: '',
+      kind: 'captain',
+      away: false,
       disposed: false,
     };
     this.ships.set(actorId, ship);
@@ -271,14 +353,10 @@ export class RemoteFleet {
     for (const mesh of visual.root.getChildMeshes(false)) mesh.visibility = opacity;
   }
 
-  private placeLabel(ship: RemoteShip, show: boolean): void {
-    const label = ship.label;
-    if (!show) {
-      label.hidden = true;
-      return;
-    }
+  /** CSS-pixel position of a world point, or null when it is behind the camera or off screen. */
+  private project(world: Vector3): { x: number; y: number } | null {
     const p = Vector3.ProjectToRef(
-      ship.labelPosition,
+      world,
       Matrix.IdentityReadOnly,
       this.opts.scene.getTransformMatrix(),
       this.viewport,
@@ -292,11 +370,66 @@ export class RemoteFleet {
       p.x <= this.viewport.width &&
       p.y >= 0 &&
       p.y <= this.viewport.height;
-    label.hidden = !onScreen;
-    if (!onScreen) return;
-    const text = captainLabel(ship.name);
-    if (label.textContent !== text) label.textContent = text;
-    label.style.opacity = String(quantizedOpacity(ship.opacity));
-    label.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -100%)`;
+    return onScreen ? { x: p.x, y: p.y } : null;
+  }
+
+  /** Fills the label with the ship's name and tag; measures it only when they change. */
+  private prepareLabel(ship: RemoteShip): void {
+    const text = nameplateText(ship.name);
+    const key = `${ship.kind}:${ship.away}:${text}`;
+    if (ship.labelKey === key) return;
+    ship.labelKey = key;
+    ship.labelName.textContent = text;
+    ship.labelTag.hidden = ship.kind !== 'guest';
+    ship.labelAway.hidden = !ship.away;
+    ship.label.dataset.kind = ship.kind;
+    // One layout read per name change, not per frame.
+    const wasHidden = ship.label.hidden;
+    ship.label.hidden = false;
+    const box = ship.label.getBoundingClientRect();
+    ship.label.hidden = wasHidden;
+    ship.labelSize = { width: box.width, height: box.height };
+  }
+
+  /** Chooses the labels (nameplates.ts) and draws them; every other label is hidden. */
+  private placeLabels(filter: NameplateFilter, reducedMotion: boolean, selfActorId: number | null): void {
+    const candidates: NameplateCandidate[] = [];
+    if (filter !== 'off') {
+      for (const ship of this.ships.values()) {
+        if (!ship.visible || ship.screen === null) continue;
+        this.prepareLabel(ship);
+        candidates.push({
+          actorId: ship.actorId,
+          kind: ship.kind,
+          name: ship.name,
+          rangeM: ship.range,
+          screen: ship.screen,
+          widthPx: ship.labelSize.width,
+          heightPx: ship.labelSize.height,
+          shipOpacity: ship.opacity,
+          shipVisible: ship.visible,
+        });
+      }
+    }
+    const shown = new Map(
+      layoutNameplates(candidates, filter, { rules: DEFAULT_NAMEPLATE_RULES, reducedMotion, selfActorId }).map((p) => [
+        p.actorId,
+        p,
+      ]),
+    );
+    for (const ship of this.ships.values()) {
+      const plate = shown.get(ship.actorId);
+      if (!plate) {
+        ship.label.hidden = true;
+        continue;
+      }
+      ship.label.hidden = false;
+      const opacity = quantizedOpacity(plate.opacity);
+      if (opacity !== ship.labelOpacity) {
+        ship.labelOpacity = opacity;
+        ship.label.style.opacity = String(opacity);
+      }
+      ship.label.style.transform = `translate3d(${plate.x}px, ${plate.y}px, 0) translate(-50%, -100%)`;
+    }
   }
 }

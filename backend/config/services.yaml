@@ -6,6 +6,12 @@ parameters:
     app.presence.lease_ms: 35000
     app.presence.min_write_interval_ms: 3000
     app.audit.retention_days: 90
+    # innodb_lock_wait_timeout of captain command transactions (backend/README.md#command-runner).
+    app.economy.lock_wait_seconds: 5
+    # Guests on the shared sea (docs/movement-sync.md#guests). Tuning default, not a measured
+    # capacity: the most guest ships with a live lease at once. A new guest session or a guest's
+    # first join beyond it answers 503 guest_capacity.
+    app.guest.max_concurrent: 50
 
 services:
     _defaults:
@@ -16,6 +22,8 @@ services:
             int $presenceLeaseMs: '%app.presence.lease_ms%'
             int $presenceMinWriteIntervalMs: '%app.presence.min_write_interval_ms%'
             int $auditRetentionDays: '%app.audit.retention_days%'
+            int $economyLockWaitSeconds: '%app.economy.lock_wait_seconds%'
+            int $maxConcurrentGuests: '%app.guest.max_concurrent%'
             string $mailerFrom: '%env(MAILER_FROM)%'
 
     App\:

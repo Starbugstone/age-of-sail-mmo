@@ -34,7 +34,8 @@ import { CameraRig, cameraFollowsHeading } from '../cameraRig';
 import { adjacentSailPlan, HelmKeyboard } from '../input';
 import { bindWaterInput } from '../waterInput';
 import { bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from '../autopilot';
-import { startMultiplayer } from '../multiplayer';
+import { loadMultiplayer } from '../mode';
+import type { NameplateFilter } from '../multiplayer/nameplates';
 import { WorldWaypoint, type WorldWaypointInfo } from '../worldWaypoint';
 import type { VoyageRoute } from '../route';
 import { activeLeg, nextLeg, plotCourse, remainingStops } from './course';
@@ -43,6 +44,7 @@ import { Navigator } from './navigator';
 import { clearance, editCourse } from './navigation';
 import { createCoastline } from './coastline';
 import { savedCargoKg, cargoCapacityKg } from './markets';
+import type { SoloStore } from './soloStore';
 
 import { sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
@@ -75,6 +77,8 @@ interface Callbacks {
   /** The player hid the HUD: keep the sea clear of navigation aids too. */
   hidden(): boolean;
   fail(message: string): void;
+  /** "Names over ships" on the shared sea, or 'off' while the HUD is hidden. */
+  nameplates(): NameplateFilter;
 }
 
 const saveKey = 'maestrale.mediterranean.solo.v1';
@@ -102,7 +106,7 @@ function navigable(world: WorldQuery, pos: Vec2, headingRad: number) {
     shallowest(world, hull, pos, headingRad).depth >= currentDraft(hull, 0)
   );
 }
-function startPosition(online: boolean, world: WorldQuery) {
+function startPosition(online: boolean, world: WorldQuery, store: SoloStore) {
   if (online) return spawn;
   const url = new URL(location.href);
   const port = ports.find((p) => p.town.id === url.searchParams.get('port'));
@@ -112,7 +116,7 @@ function startPosition(online: boolean, world: WorldQuery) {
     return { pos: port.town.approach, headingRad: port.headingRad };
   }
   try {
-    const saved = JSON.parse(localStorage.getItem(saveKey) ?? 'null') as typeof spawn | null;
+    const saved = JSON.parse(store.getItem(saveKey) ?? 'null') as typeof spawn | null;
     if (saved?.pos && navigable(world, saved.pos, saved.headingRad)) return saved;
   } catch {
     /* Storage is optional for solo voyages. */
@@ -120,15 +124,16 @@ function startPosition(online: boolean, world: WorldQuery) {
   return spawn;
 }
 
-export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callbacks) {
+/** `store` keeps a solo voyage (position, purse, hold): localStorage, or the page only for a guest. */
+export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callbacks, store: SoloStore) {
   const world = await loadCoast();
-  const start = startPosition(online, world);
+  const start = startPosition(online, world, store);
   let epoch: number | undefined;
   let loadFraction = 0;
   function cargo(kg: number) {
     loadFraction = Number.isFinite(kg) ? Math.max(0, Math.min(1, kg / cargoCapacityKg)) : 0;
   }
-  if (!online) cargo(savedCargoKg());
+  if (!online) cargo(savedCargoKg(store));
   const sim = new LocalShipSimulator({
     ...start,
     speedMs: 0,
@@ -313,8 +318,10 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     },
     () => false,
   );
-  const session = online
-    ? startMultiplayer({
+  // The shared-sea client is never in the demo build (GitHub Pages has no backend), see mode.ts.
+  const multiplayer = online && loadMultiplayer ? await loadMultiplayer() : null;
+  const session = multiplayer
+    ? multiplayer.startMultiplayer({
         scene,
         canvas,
         ocean,
@@ -331,6 +338,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
           if (!joined && state === 'signed_out') ui.fail('Sign in to sail the shared Mediterranean.');
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },
+        onGuestVoyageEnded: (end) => ui.fail(`Guest voyage ended. ${end.message}`),
         onJoin(plan) {
           epoch = plan.epoch;
           const { x, z, h, v } = plan.start;
@@ -395,7 +403,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
     if (online) return;
     const { pos, headingRad } = sim.authoritative();
     try {
-      if (navigable(world, pos, headingRad)) localStorage.setItem(saveKey, JSON.stringify({ pos, headingRad }));
+      if (navigable(world, pos, headingRad)) store.setItem(saveKey, JSON.stringify({ pos, headingRad }));
     } catch {
       /* Private browsing. */
     }
@@ -517,7 +525,7 @@ export async function sail(canvas: HTMLCanvasElement, online: boolean, ui: Callb
       speedMs: m.speedMs,
       lightsOn: environment.isDark,
     });
-    session?.update(ctx, wind, environment.isDark, !ui.covered());
+    session?.update(ctx, wind, environment.isDark, ui.covered() ? 'off' : ui.nameplates());
     ocean.update(ctx, wake);
     if (rebase || now - lastHud > 200) {
       const mark = ui.hidden() ? null : target();

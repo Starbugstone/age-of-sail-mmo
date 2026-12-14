@@ -30,10 +30,35 @@ import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
 import { profile, commodities } from './markets';
 import PortMarket from './PortMarket.vue';
+import { browserStore, type SoloStore } from './soloStore';
 const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
-const props = defineProps<{ ship?: ShipMark; passage?: Passage; visit?: Town; utcNow?: () => number }>();
+/**
+ * `online`: the server's markets and weather; `sharedSea`: the ship sails the shared sea (also a
+ * guest with a local market); `store`: where a solo voyage keeps its purse and hold.
+ */
+const props = withDefaults(
+  defineProps<{
+    ship?: ShipMark;
+    passage?: Passage;
+    visit?: Town;
+    utcNow?: () => number;
+    online?: boolean;
+    sharedSea?: boolean;
+    store?: SoloStore;
+  }>(),
+  {
+    ship: undefined,
+    passage: undefined,
+    visit: undefined,
+    utcNow: undefined,
+    online: false,
+    sharedSea: false,
+    store: () => browserStore(),
+  },
+);
+const underWay = computed(() => props.online || props.sharedSea);
 const emit = defineEmits<{
   depart: [string];
   cargo: [number];
@@ -246,14 +271,12 @@ interface Report {
   attribution: { text: string; licence: string; licenceUrl: string } | null;
 }
 const report = shallowRef<Report>();
-const online =
-  import.meta.env.MODE === 'online' ||
-  (import.meta.env.MODE !== 'demo' && new URLSearchParams(location.search).get('mp') === '1');
 const status = ref('');
 watch(
   point,
   (pos, _, clean) => {
-    if (!online) return;
+    // The MODE test lets the demo build drop this API call (pages.yml checks the bundle).
+    if (import.meta.env.MODE === 'demo' || !props.online) return;
     report.value = undefined;
     status.value = 'Reading local weather…';
     const controller = new AbortController();
@@ -398,7 +421,7 @@ onBeforeUnmount(() => {
         <button v-if="ship" @click="$emit('plot', selected?.approach ?? view.center)">
           {{ selected ? 'Plot approach' : 'Sail to centre' }}
         </button>
-        <button v-if="ship && town && !online" @click="$emit('depart', town.id)">Start solo here</button>
+        <button v-if="ship && town && !underWay" @click="$emit('depart', town.id)">Start solo here</button>
         <button v-if="town" @click="marketOpen = true">Market</button>
         <button v-if="town" @click="visiting = true">Explore in 3D</button>
         <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">Inspect landing</button>
@@ -435,7 +458,14 @@ onBeforeUnmount(() => {
         <span v-if="!filtered.length">No matching towns</span>
       </nav>
     </div>
-    <PortMarket v-if="marketOpen && town" :town="town" :online="online" :ship="ship" @cargo="$emit('cargo', $event)" />
+    <PortMarket
+      v-if="marketOpen && town"
+      :town="town"
+      :online="online"
+      :store="store"
+      :ship="ship"
+      @cargo="$emit('cargo', $event)"
+    />
     <TownVisit
       v-if="visiting && town"
       v-show="!marketOpen"
@@ -452,7 +482,7 @@ onBeforeUnmount(() => {
         }}</a></span
       >
       <span v-else-if="ship"
-        >{{ online ? 'Under way · Helm orders stay active' : 'Solo voyage paused' }} · North up</span
+        >{{ underWay ? 'Under way · Helm orders stay active' : 'Solo voyage paused' }} · North up</span
       >
       <span
         ><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"

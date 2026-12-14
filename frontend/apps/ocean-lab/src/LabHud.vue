@@ -33,6 +33,7 @@ import { defeatRecap } from './defeatRecap';
 import { remainingRouteDistance, routeDistance } from './route';
 import { buildProfile } from './profile';
 import type { LabState } from './state';
+import { CONFIRMING, useCommand } from './command';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
 const s = props.state;
@@ -300,6 +301,7 @@ const resetLabSave = (): void => {
   s.ui.marketOpen = false;
   props.lab()?.resetTradeSave();
 };
+const { pending: guiding, run: runGuide } = useCommand();
 const setReduced = (e: Event): void => props.lab()?.setReducedMotion((e.target as HTMLInputElement).checked);
 const ms = (v: number): string => v.toFixed(1);
 
@@ -751,8 +753,13 @@ const resetStats = (): void => {
           <dd>
             Stop within reach of Velastra or Torre Grigia, slower than 1 kn or anchored, to go ashore. Anchor or heave
             to on a charted fishing ground to cast nets. Haul after a minute. Fishing grounds move at midnight UTC. Nets
-            already out can still be hauled where you cast them. Visit the market and shipyard on foot. The voyage,
-            inventories and fleet save in this browser only. Reset lab save clears them.
+            already out can still be hauled where you cast them. Visit the market and shipyard on foot.
+            <template v-if="s.trade?.authority === 'server'">
+              Your purse, cargo, entrepôt and fleet are kept on the game server.
+            </template>
+            <template v-else
+              >The voyage, inventories and fleet save in this browser only. Reset lab save clears them.</template
+            >
           </dd>
           <dt>Inventory <kbd>I</kbd></dt>
           <dd>
@@ -824,11 +831,24 @@ const resetStats = (): void => {
           <button
             type="button"
             :aria-pressed="s.trade?.captain.guide"
-            @click="lab()?.showGuide(!s.trade?.captain.guide)"
+            :disabled="guiding"
+            @click="
+              runGuide(
+                () => lab()?.showGuide(!s.trade?.captain.guide),
+                () => {},
+              )
+            "
           >
-            First delivery guide
+            {{ guiding ? CONFIRMING : 'First delivery guide' }}
           </button>
-          <button type="button" data-testid="reset-lab-save" @click="resetLabSave">Reset lab save</button>
+          <button
+            v-if="s.trade?.authority !== 'server'"
+            type="button"
+            data-testid="reset-lab-save"
+            @click="resetLabSave"
+          >
+            Reset lab save
+          </button>
           <button
             type="button"
             @click="

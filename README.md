@@ -12,6 +12,8 @@ For [multiplayer sailing](docs/movement-sync.md), sign in on the same origin and
 
 The [old island demo](docs/gameplay-demo.md) remains a regression fixture for trading, fishing, contracts and PvE. Its local saves and those activities have no connection to Mediterranean voyages. Choose **Market** on the chart or during a visit to see local prices. Furl sails and stow oars within 475 m of the quay to trade below 1 kn. Villages have smaller reserves and react more to each shipment. Online captains share [market stock](docs/economy.md) and keep their own purse and hold. Solo progress stays in this browser. Persistent docking and founding settlements remain future work.
 
+The [backend](backend/README.md) has email accounts, a player dashboard at `/account` and an admin panel with a live world view, and [deploys itself](docs/deployment.md) to the hosting account once CI passes. The hosted game opens on a sign-in front door; signed-in captains sail the shared sea and the server owns their purse and hold. When an administrator allows it, visitors can also sail as guests: a voyage that is never saved, seen by other players with a GUEST tag ([online mode](docs/ocean-lab.md#online-mode)). The GitHub Pages demo stays offline ([online mode](docs/ocean-lab.md#online-mode)).
+
 ## Vision
 
 - One persistent shared economy: every successful trade changes local stock and therefore the opportunities available to other players.
@@ -24,15 +26,15 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 
 ## Proposed stack
 
-| Layer | Technology |
-| --- | --- |
-| Browser | TypeScript, Vue 3, Vite, Babylon.js and WebGL 2 in the demo |
-| Server | Symfony 7.4 LTS on PHP 8.3, Doctrine DBAL/ORM, REST over HTTPS |
-| Persistence | MariaDB/InnoDB |
-| Assets | Blender/glTF, original or licensed art |
-| Development | Docker Compose locally; GitHub Actions, PHPUnit, Vitest, Playwright |
-| Hosting | Static frontend + Symfony API on O2switch, pull deployment after CI, bounded cron jobs |
-| Future | Optional push transport on Oracle VPS if justified by benchmarks |
+| Layer       | Technology                                                                             |
+| ----------- | -------------------------------------------------------------------------------------- |
+| Browser     | TypeScript, Vue 3, Vite, Babylon.js and WebGL 2 in the demo                            |
+| Server      | Symfony 7.4 LTS on PHP 8.3, Doctrine DBAL/ORM, REST over HTTPS                         |
+| Persistence | MariaDB/InnoDB                                                                         |
+| Assets      | Blender/glTF, original or licensed art                                                 |
+| Development | Docker Compose locally; GitHub Actions, PHPUnit, Vitest, Playwright                    |
+| Hosting     | Static frontend + Symfony API on O2switch, pull deployment after CI, bounded cron jobs |
+| Future      | Optional push transport on Oracle VPS if justified by benchmarks                       |
 
 ## Documentation
 

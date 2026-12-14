@@ -94,18 +94,27 @@ import {
   STARTER,
   type YardItem,
   type HullId,
-  type LabTradeAuthority,
+  type TradeAuthority,
 } from '@aos/trade-lab';
 import { contactMotion, contactSide } from './contactMotion';
 import { nearbyStop, townSound, validPortPosition } from './port/paths';
 import { readLook, resolveLook, starterLook, type CaptainLook } from './port/appearance';
 import { portCheckpoint, readVoyage, type AppearanceCheckpoint, type PortCheckpoint, type Voyage } from './voyageSave';
-import { createLabTrade, fishingChartPlaces, labRegionalDay, readNets, UTC_DAY_MS } from './trade';
+import {
+  createLabTrade,
+  fishingChartPlaces,
+  labRegionalDay,
+  readNets,
+  UTC_DAY_MS,
+  type TradeAuthorityFactory,
+} from './trade';
+import { settle } from './command';
 import type {
   BattleCommand,
   ContractCommand,
   CatchReceipt,
   FishingCast,
+  LabCommand,
   LabResult,
   MerchantAction,
   Quote,
@@ -121,7 +130,9 @@ import { createDistressView } from './distressView';
 import { contractCourse } from './contractCourse';
 import type { Destination } from './contractView';
 import { TrafficFleet } from './traffic';
-import { multiplayerEnabled, startMultiplayer, type MultiplayerSession } from './multiplayer';
+import { multiplayerEnabled } from './multiplayer/flag';
+import type { MultiplayerSession } from './multiplayer';
+import { loadMultiplayer } from './mode';
 import { degToRad, type LabStartParams } from './testParams';
 import { pickMeanSeaLevel, pickVessel, WorldWaypoint } from './worldWaypoint';
 
@@ -219,19 +230,20 @@ export interface LabHandle {
   inspect(): LabInspection;
 
   // Lab trading and fishing: the in-browser lab authority (trade.ts), untrusted by anything.
-  dock(settlementId?: string): LabResult<{ settlementId: string }>;
-  undock(): LabResult<{ settlementId: string | null }>;
+  // Commands typed LabCommand resolve synchronously offline and wait for the server online.
+  dock(settlementId?: string): LabCommand<{ settlementId: string }>;
+  undock(): LabCommand<{ settlementId: string | null }>;
   quote(req: TradeRequest): Quote | Refusal;
   walk(point: Vec2 | null): void;
-  dress(look: CaptainLook): void;
-  transfer(req: TransferRequest): LabResult<null>;
-  testTrade(req: TradeRequest): LabResult<TradeReceipt>;
-  trade(req: TradeRequest): LabResult<TradeReceipt>;
+  dress(look: CaptainLook): LabCommand<null>;
+  transfer(req: TransferRequest): LabCommand<null>;
+  testTrade(req: TradeRequest): LabCommand<TradeReceipt>;
+  trade(req: TradeRequest): LabCommand<TradeReceipt>;
   castNets(): LabResult<FishingCast>;
   haulNets(): LabResult<CatchReceipt>;
   repair(id: HullId): LabResult<null>;
-  outfit(item: YardItem): LabResult<YardItem>;
-  showGuide(guide: boolean): void;
+  outfit(item: YardItem): LabCommand<YardItem>;
+  showGuide(guide: boolean): LabCommand<null>;
   battle(command: BattleCommand): LabResult<null>;
   contract(command: ContractCommand): LabResult<null>;
   followMerchant(id: string | null): void;
@@ -245,6 +257,7 @@ export async function startLab(
   canvas: HTMLCanvasElement,
   state: LabState,
   params: LabStartParams = {},
+  createTrade: TradeAuthorityFactory<CaptainLook> = createLabTrade,
 ): Promise<LabHandle> {
   const engine = new Engine(
     canvas,
@@ -270,7 +283,7 @@ export async function startLab(
   if (world.shore) ocean.setShore(world.shore);
   else ocean.setFallbackShore(world.query);
   let timeSec = state.sim.timeSec;
-  const trade: LabTradeAuthority = createLabTrade({
+  const trade: TradeAuthority<CaptainLook> = createTrade({
     motion: () => sim.authoritative(),
     merchants: () => traffic.merchants(),
     timeSec: () => timeSec,
@@ -526,6 +539,17 @@ export async function startLab(
   let previousShips: string[] = [];
   let previousGrounded = false,
     previousScraping = false;
+  /**
+   * Moves the ship only after the berth is left. Offline the undock answers at once; online the move
+   * waits for the server, and nothing moves while another command is pending or if the undock is refused.
+   */
+  const castOffThen = (docked: boolean, move: () => void): void => {
+    if (trade.snapshot().pending) return;
+    if (!docked) return move();
+    void settle(trade.undock(), (r) => {
+      if (r.ok) move();
+    });
+  };
   const resetShipVisuals = () => {
     visualRudder = 0;
     haulUntilSec = -Infinity;
@@ -999,29 +1023,34 @@ export async function startLab(
     }
   }
   let nextTownSound = 0;
-  if (multiplayerEnabled(location.search)) {
-    multiplayer = startMultiplayer({
-      scene,
-      canvas,
-      ocean,
-      sampler: ocean.sampler,
-      world: world.query,
-      quality: state.quality,
-      assetBaseUrl,
-      sceneId: `sea:${REGION_ID}`,
-      hullId,
-      motion: () => sim.authoritative(),
-      applyOwner: (next, snapped) => (snapped ? sim.reset(next) : sim.applyContact(next)),
-      helm: () => {
-        const m = sim.authoritative();
-        return {
-          headingRad: m.headingRad,
-          autopilotCourseRad,
-          sails: helm.sails,
-          rowing: sweepsOrdered(m.rowing),
-          held: !!m.anchor || !!m.mooredAt,
-        };
-      },
+  // The shared-sea client is never in the demo build (GitHub Pages has no backend), see mode.ts.
+  let labDisposed = false;
+  if (loadMultiplayer && multiplayerEnabled(location.search)) {
+    void loadMultiplayer().then(({ startMultiplayer }) => {
+      if (labDisposed) return;
+      multiplayer = startMultiplayer({
+        scene,
+        canvas,
+        ocean,
+        sampler: ocean.sampler,
+        world: world.query,
+        quality: state.quality,
+        assetBaseUrl,
+        sceneId: `sea:${REGION_ID}`,
+        hullId,
+        motion: () => sim.authoritative(),
+        applyOwner: (next, snapped) => (snapped ? sim.reset(next) : sim.applyContact(next)),
+        helm: () => {
+          const m = sim.authoritative();
+          return {
+            headingRad: m.headingRad,
+            autopilotCourseRad,
+            sails: helm.sails,
+            rowing: sweepsOrdered(m.rowing),
+            held: !!m.anchor || !!m.mooredAt,
+          };
+        },
+      });
     });
   }
   engine.runRenderLoop(() => {
@@ -1151,7 +1180,7 @@ export async function startLab(
     );
     updateBower();
     traffic.update(ctx, wind, environment.isDark, trade.state().raidedUntil, trade.now());
-    multiplayer?.update(ctx, wind, environment.isDark, state.ui.hudVisible && !hasHudModal(state.ui));
+    multiplayer?.update(ctx, wind, environment.isDark, state.ui.hudVisible && !hasHudModal(state.ui) ? 'all' : 'off');
     ocean.update(ctx, playerWake);
     world.update(ctx);
     wildlife.update(ctx);
@@ -1445,13 +1474,14 @@ export async function startLab(
       updateRouteWarnings();
     },
     dock(settlementId) {
-      const result = trade.dock(settlementId);
-      if (result.ok) {
-        applyOutfits();
-        takeBerth(result.receipt.settlementId);
-        trade.persist();
-      }
-      return tradeAction(result);
+      return settle(trade.dock(settlementId), (result) => {
+        if (result.ok) {
+          applyOutfits();
+          takeBerth(result.receipt.settlementId);
+          trade.persist();
+        }
+        return tradeAction(result);
+      });
     },
     walk(point) {
       if (!trade.state().dockedAt || (point && !validPortPosition(point))) return;
@@ -1460,26 +1490,34 @@ export async function startLab(
       saveVoyage();
     },
     dress(look) {
-      setAppearance(readLook(look));
-      saveVoyage();
+      const previous = state.look;
+      const next = readLook(look);
+      setAppearance(next);
+      return settle(trade.setLook(next), (result) => {
+        if (!result.ok) setAppearance(previous);
+        return tradeAction(result);
+      });
     },
     undock() {
       if (state.ui.ashore) return { ok: false, reason: 'Board your ship before casting off.' };
-      const result = trade.undock();
-      if (result.ok) {
-        sim.castOff();
-        if (destination() && !route?.paused) applySailPlan(activateDestination(helm.sails, sim.authoritative()));
-        trade.persist();
-      }
-      return tradeAction(result);
+      return settle(trade.undock(), (result) => {
+        if (result.ok) {
+          sim.castOff();
+          if (destination() && !route?.paused) applySailPlan(activateDestination(helm.sails, sim.authoritative()));
+          trade.persist();
+        }
+        return tradeAction(result);
+      });
     },
     quote: (req) => trade.quote(req),
     transfer: (req) =>
-      atService('inventory') ? tradeAction(trade.transfer(req)) : { ok: false, reason: 'Visit the entrepôt ashore.' },
+      atService('inventory')
+        ? settle(trade.transfer(req), tradeAction)
+        : { ok: false, reason: 'Visit the entrepôt ashore.' },
     trade: (req) =>
-      atService('market') ? tradeAction(trade.trade(req)) : { ok: false, reason: 'Visit the market ashore.' },
+      atService('market') ? settle(trade.trade(req), tradeAction) : { ok: false, reason: 'Visit the market ashore.' },
     // The deterministic lab driver can still prepare a cargo fixture without rendering a town.
-    testTrade: (req) => tradeAction(trade.trade(req)),
+    testTrade: (req) => settle(trade.trade(req), tradeAction),
     castNets() {
       syncRegionalDay();
       return tradeAction(trade.cast());
@@ -1523,10 +1561,7 @@ export async function startLab(
       return tradeAction(result);
     },
     tradeSnapshot: () => trade.snapshot(),
-    showGuide(guide) {
-      trade.showGuide(guide);
-      publishTrade();
-    },
+    showGuide: (guide) => settle(trade.showGuide(guide), tradeAction),
     repair(id) {
       if (!atService('shipyard')) return { ok: false, reason: 'Visit the shipyard ashore.' };
       const result = trade.repair(id);
@@ -1535,12 +1570,13 @@ export async function startLab(
     },
     outfit(item) {
       if (!atService('shipyard')) return { ok: false, reason: 'Visit the shipyard ashore.' };
-      const result = trade.outfit(item);
-      if (result.ok) {
-        if (isHull(item)) reloadHull();
-        else applyOutfits();
-      }
-      return tradeAction(result);
+      return settle(trade.outfit(item), (result) => {
+        if (result.ok) {
+          if (isHull(item)) reloadHull();
+          else applyOutfits();
+        }
+        return tradeAction(result);
+      });
     },
     get tradeData() {
       return trade.data;
@@ -1574,14 +1610,15 @@ export async function startLab(
       rig.zoom = clamp(z, 0, 1);
     },
     resetShip() {
-      if (trade.state().dockedAt) trade.undock();
-      sim.reset(spawnState());
-      helm.sails = 'reefed';
-      state.ship.tack = null;
-      resetShipVisuals();
-      handle.setWaypoint(null);
-      rig.snap();
-      refreshHud();
+      castOffThen(Boolean(trade.state().dockedAt), () => {
+        sim.reset(spawnState());
+        helm.sails = 'reefed';
+        state.ship.tack = null;
+        resetShipVisuals();
+        handle.setWaypoint(null);
+        rig.snap();
+        refreshHud();
+      });
     },
     setVolume(v) {
       state.audio.volume = clamp(v, 0, 1);
@@ -1614,6 +1651,7 @@ export async function startLab(
       bower.dispose();
       audio.dispose();
       ornaments.dispose();
+      labDisposed = true;
       multiplayer?.dispose();
       for (const s of [distress, pirate, traffic, ship, world, ocean, environment]) s.dispose();
       engine.dispose();
@@ -1626,19 +1664,20 @@ export async function startLab(
       if (!navigable(p.pos, p.headingRad)) {
         throw new RangeError(`(${p.pos.x}, ${p.pos.z}) is outside the region or not navigable water`);
       }
-      if (sim.authoritative().mooredAt) trade.undock();
-      sim.reset({
-        pos: p.pos,
-        headingRad: p.headingRad,
-        speedMs: p.speedMs ?? 0,
-        yawRateRadS: 0,
-        sails: helm.sails,
-        sailFill: 0,
-        grounded: false,
+      castOffThen(Boolean(sim.authoritative().mooredAt && trade.state().dockedAt), () => {
+        sim.reset({
+          pos: p.pos,
+          headingRad: p.headingRad,
+          speedMs: p.speedMs ?? 0,
+          yawRateRadS: 0,
+          sails: helm.sails,
+          sailFill: 0,
+          grounded: false,
+        });
+        resetShipVisuals();
+        rig.snap();
+        refreshHud();
       });
-      resetShipVisuals();
-      rig.snap();
-      refreshHud();
     },
     resumeAutoSails() {
       planner.resumeAutoSails();

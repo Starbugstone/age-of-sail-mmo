@@ -12,7 +12,8 @@ use Doctrine\DBAL\Connection;
  * movement_actor table directly (docs/movement-sync.md#storage-locks-and-failure-cases) without
  * locks, so a row may be one write behind; each plan carries its own times, so that is harmless.
  * The query is bounded by the (scene_id, lease_until_ms) index range and a LIMIT, and it never
- * returns email, IP, intent sequence or session epoch columns.
+ * returns email, IP, intent sequence, session epoch or guest key columns. Guest ships come with
+ * kind "guest", their label as name and no userId (docs/movement-sync.md#guests).
  */
 final class MovementWorldView
 {
@@ -23,7 +24,7 @@ final class MovementWorldView
     /**
      * @param list<string> $sceneIds
      *
-     * @return list<array{userId: int, name: string, hullId: string, sceneId: string, plan: array<string, mixed>, leaseUntilMs: int}>
+     * @return list<array{actorId: int, kind: 'captain'|'guest', userId: int|null, name: string, hullId: string, sceneId: string, plan: array<string, mixed>, leaseUntilMs: int}>
      */
     public function live(array $sceneIds, int $nowMs, int $limit): array
     {
@@ -31,10 +32,10 @@ final class MovementWorldView
             return [];
         }
         $rows = $this->db->fetchAllAssociative(
-            'SELECT m.user_id, m.scene_id, m.hull_id, m.plan, m.lease_until_ms, u.display_name
-             FROM movement_actor m JOIN user_account u ON u.id = m.user_id
+            'SELECT m.id, m.user_id, m.guest_key, m.guest_label, m.scene_id, m.hull_id, m.plan, m.lease_until_ms, u.display_name
+             FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id
              WHERE m.scene_id IN (?) AND m.lease_until_ms > ?
-             ORDER BY u.display_name LIMIT '.max(1, $limit),
+             ORDER BY m.guest_key IS NOT NULL, COALESCE(u.display_name, m.guest_label), m.id LIMIT '.max(1, $limit),
             [$sceneIds, $nowMs],
             [ArrayParameterType::STRING],
         );
@@ -46,9 +47,12 @@ final class MovementWorldView
                 continue;
             }
             /** @var array<string, mixed> $plan */
+            $guest = null !== $r['guest_key'];
             $ships[] = [
-                'userId' => (int) $r['user_id'],
-                'name' => (string) $r['display_name'],
+                'actorId' => (int) $r['id'],
+                'kind' => $guest ? 'guest' : 'captain',
+                'userId' => $guest ? null : (int) $r['user_id'],
+                'name' => (string) ($guest ? $r['guest_label'] : $r['display_name']),
                 'hullId' => (string) $r['hull_id'],
                 'sceneId' => (string) $r['scene_id'],
                 'plan' => $plan,

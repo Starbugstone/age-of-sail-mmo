@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isNewerPlan,
+  MAX_ACTOR_NAME_LENGTH,
   parseApiError,
   parseIntentResponse,
   parseJoinResponse,
@@ -133,6 +134,47 @@ describe('response parsers', () => {
     expect(() => parseSyncResponse({ ...body, roster: [{ ...makeEntry(7), plan: { ...plan, end: 'x' } }] })).toThrow(
       /sync\.roster\[0\]\.plan\.end/,
     );
+  });
+
+  it('reads the optional away flag of a captain on an offline voyage', () => {
+    const body = (extra: Record<string, unknown>) => ({
+      serverTimeMs: T0,
+      leaseUntilMs: T0 + 35000,
+      nextPollMs: 3000,
+      plan,
+      wind,
+      roster: [{ ...makeEntry(7), ...extra }],
+    });
+    expect(parseSyncResponse(body({})).roster[0]).not.toHaveProperty('away');
+    expect(parseSyncResponse(body({ away: true })).roster[0]?.away).toBe(true);
+    expect(parseSyncResponse(body({ away: false })).roster[0]?.away).toBe(false);
+    expect(() => parseSyncResponse(body({ away: 'yes' }))).toThrow(/sync\.roster\[0\]\.away/);
+    expect(() => parseSyncResponse(body({ away: null }))).toThrow(ProtocolError);
+  });
+
+  it('reads each roster ship as a captain or a guest with its label', () => {
+    const guest = { ...makeEntry(9), kind: 'guest', name: 'Guest 4821' };
+    const body = {
+      serverTimeMs: T0,
+      leaseUntilMs: T0 + 35000,
+      nextPollMs: 3000,
+      plan,
+      wind,
+      roster: [makeEntry(7), guest],
+    };
+    const parsed = parseSyncResponse(body);
+    expect(parsed.roster.map((e) => [e.actorId, e.kind, e.name])).toEqual([
+      [7, 'captain', 'Captain 7'],
+      [9, 'guest', 'Guest 4821'],
+    ]);
+    const withKind = (kind: unknown) => ({ ...body, roster: [{ ...makeEntry(7), kind }] });
+    expect(() => parseSyncResponse(withKind(undefined))).toThrow(/sync\.roster\[0\]\.kind/);
+    expect(() => parseSyncResponse(withKind('admiral'))).toThrow(/expected one of captain, guest/);
+    expect(() => parseSyncResponse(withKind('GUEST'))).toThrow(ProtocolError);
+    expect(() => parseSyncResponse(withKind(1))).toThrow(ProtocolError);
+    const named = (name: string) => ({ ...body, roster: [{ ...makeEntry(7), name }] });
+    expect(parseSyncResponse(named('x'.repeat(MAX_ACTOR_NAME_LENGTH))).roster[0]?.name).toHaveLength(64);
+    expect(() => parseSyncResponse(named('x'.repeat(MAX_ACTOR_NAME_LENGTH + 1)))).toThrow(/sync\.roster\[0\]\.name/);
   });
 
   it('parses leave and error bodies', () => {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Movement\Actor;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -15,8 +16,16 @@ final class RateLimits
         #[Target('registration.limiter')] private readonly RateLimiterFactoryInterface $registration,
         #[Target('account_email.limiter')] private readonly RateLimiterFactoryInterface $accountEmail,
         #[Target('presence_sync.limiter')] private readonly RateLimiterFactoryInterface $presenceSync,
+        #[Target('password_change.limiter')] private readonly RateLimiterFactoryInterface $passwordChange,
+        #[Target('captain_read.limiter')] private readonly RateLimiterFactoryInterface $captainRead,
+        #[Target('captain_write.limiter')] private readonly RateLimiterFactoryInterface $captainWrite,
+        #[Target('captain_create.limiter')] private readonly RateLimiterFactoryInterface $captainCreate,
+        #[Target('session_read.limiter')] private readonly RateLimiterFactoryInterface $sessionRead,
         #[Target('movement_intent.limiter')] private readonly RateLimiterFactoryInterface $movementIntent,
         #[Target('movement_sync.limiter')] private readonly RateLimiterFactoryInterface $movementSync,
+        #[Target('guest_movement_intent.limiter')] private readonly RateLimiterFactoryInterface $guestMovementIntent,
+        #[Target('guest_movement_sync.limiter')] private readonly RateLimiterFactoryInterface $guestMovementSync,
+        #[Target('guest_session.limiter')] private readonly RateLimiterFactoryInterface $guestSession,
     ) {
     }
 
@@ -37,15 +46,49 @@ final class RateLimits
         self::consume($this->presenceSync, 'user:'.$userId);
     }
 
-    public function movementIntent(int $userId): void
+    /** Bounds guesses of the current password from a stolen session. */
+    public function passwordChange(int $userId): void
     {
-        self::consume($this->movementIntent, 'user:'.$userId);
+        self::consume($this->passwordChange, 'user:'.$userId);
     }
 
-    /** Sync, join and leave. */
-    public function movementSync(int $userId): void
+    public function captainRead(int $userId): void
     {
-        self::consume($this->movementSync, 'user:'.$userId);
+        self::consume($this->captainRead, 'user:'.$userId);
+    }
+
+    /** Look and guide changes. */
+    public function captainWrite(int $userId): void
+    {
+        self::consume($this->captainWrite, 'user:'.$userId);
+    }
+
+    public function captainCreate(int $userId): void
+    {
+        self::consume($this->captainCreate, 'user:'.$userId);
+    }
+
+    public function sessionRead(?int $userId, ?string $ip): void
+    {
+        self::consume($this->sessionRead, null !== $userId ? 'user:'.$userId : 'ip:'.($ip ?? 'none'));
+    }
+
+    /** Guests have their own, lower bucket. */
+    public function movementIntent(Actor $actor): void
+    {
+        self::consume($actor->isGuest() ? $this->guestMovementIntent : $this->movementIntent, $actor->limiterKey());
+    }
+
+    /** Sync, join and leave. Guests have their own, lower bucket. */
+    public function movementSync(Actor $actor): void
+    {
+        self::consume($actor->isGuest() ? $this->guestMovementSync : $this->movementSync, $actor->limiterKey());
+    }
+
+    /** New guest sessions per client address. */
+    public function guestSession(?string $ip): void
+    {
+        self::consume($this->guestSession, 'ip:'.($ip ?? 'none'));
     }
 
     private static function consume(RateLimiterFactoryInterface $factory, string $key): void

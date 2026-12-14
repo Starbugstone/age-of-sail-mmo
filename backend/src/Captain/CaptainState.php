@@ -32,7 +32,6 @@ final class CaptainState
         public readonly array $items,
         public readonly array $hold,
         public readonly array $entrepot,
-        public readonly ?BerthClaim $berth,
     ) {
     }
 

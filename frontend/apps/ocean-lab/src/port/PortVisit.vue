@@ -12,6 +12,7 @@ import WalkablePort from './WalkablePort.vue';
 import InventoryDialog from '../InventoryDialog.vue';
 import MarketDialog from '../MarketDialog.vue';
 import ShipyardDialog from '../ShipyardDialog.vue';
+import { useCommand } from '../command';
 
 const props = defineProps<{ state: LabState; lab: () => LabHandle | null }>();
 const s = props.state;
@@ -19,6 +20,8 @@ const tavern = ref<HTMLDialogElement | null>(null);
 const gossip = ref(false);
 const draft = ref<CaptainLook | null>(null);
 const preview = ref<CaptainPreview | null>(null);
+const lookRefusal = ref('');
+const { pending: savingLook, run } = useCommand();
 const blocked = computed(() => hasHudModal(s.ui) || gossip.value || !!draft.value);
 function service(which: PortService) {
   if (blocked.value || !s.ui.ashore || nearbyStop(s.ui.ashore)?.id !== which) return;
@@ -32,8 +35,24 @@ watchPostEffect(() => {
   if (gossip.value && !tavern.value?.open) tavern.value?.showModal();
 });
 function saveLook() {
-  if (draft.value) props.lab()?.dress(draft.value);
-  draft.value = null;
+  const look = draft.value;
+  const lab = props.lab();
+  if (!look || !lab) {
+    draft.value = null;
+    return;
+  }
+  run(
+    () => lab.dress(look),
+    (result) => {
+      lookRefusal.value = result.ok ? '' : result.reason;
+      if (result.ok) draft.value = null;
+    },
+  );
+}
+function editLook(look: CaptainLook | null) {
+  if (savingLook.value) return;
+  lookRefusal.value = '';
+  draft.value = look;
 }
 </script>
 <template>
@@ -56,10 +75,18 @@ function saveLook() {
       @return-aboard="lab()?.walk(null)"
       @move="s.ui.ashore && lab()?.walk($event)"
       @service="service"
-      @customise="draft = { ...s.look }"
-      @cancel-edit="draft = null"
+      @customise="editLook({ ...s.look })"
+      @cancel-edit="editLook(null)"
     />
-    <CaptainEditor v-if="draft" v-model="draft" @preview="preview = $event" @save="saveLook" @cancel="draft = null" />
+    <CaptainEditor
+      v-if="draft"
+      v-model="draft"
+      :pending="savingLook"
+      :refusal="lookRefusal"
+      @preview="preview = $event"
+      @save="saveLook"
+      @cancel="editLook(null)"
+    />
     <InventoryDialog v-if="s.ui.inventoryOpen" v-model="s.ui.inventoryOpen" at-store :snapshot="s.trade" :lab="lab" />
     <ShipyardDialog v-model="s.ui.shipyardOpen" :snapshot="s.trade" :lab="lab" />
     <MarketDialog v-model="s.ui.marketOpen" :snapshot="s.trade" :lab="lab" />

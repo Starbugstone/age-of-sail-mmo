@@ -12,6 +12,16 @@ export type PlanEndReason = (typeof PLAN_END_REASONS)[number];
 export const INTENT_OUTCOMES = ['accepted', 'stale'] as const;
 export type IntentOutcome = (typeof INTENT_OUTCOMES)[number];
 
+/** Who sails a remote ship: a signed-in captain or a guest without an account (docs/movement-sync.md#guests). */
+export const ACTOR_KINDS = ['captain', 'guest'] as const;
+export type ActorKind = (typeof ACTOR_KINDS)[number];
+
+/**
+ * Longest display name accepted from the server, in UTF-16 units. Account names are at most 24
+ * characters and guest labels like "Guest 4821" shorter; this only bounds hostile input.
+ */
+export const MAX_ACTOR_NAME_LENGTH = 64;
+
 /** Upper bound on legs in one plan. A 30 s plan has a handful; this only bounds hostile input. */
 export const MAX_PLAN_LEGS = 512;
 export const MAX_ROSTER_ENTRIES = 512;
@@ -79,10 +89,18 @@ export interface MovementPlan {
 }
 
 export interface RosterEntry {
+  /** The movement actor id. Not an account id. */
   actorId: number;
+  kind: ActorKind;
+  /** A captain's account display name, or a guest's label such as "Guest 4821". */
   name: string;
   hullId: string;
   plan: MovementPlan;
+  /**
+   * Optional: true while a registered captain is disconnected and the ship keeps sailing its
+   * server plan (offline voyages). Absent means false. Guests never have it.
+   */
+  away?: boolean;
 }
 
 /** Body of POST /api/v1/movement/join. */
@@ -264,11 +282,17 @@ export function parsePlan(value: unknown, path = 'plan'): MovementPlan {
 
 export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry {
   const o = object(value, path);
+  const name = string(o, 'name', path);
+  if (name.length > MAX_ACTOR_NAME_LENGTH) {
+    throw new ProtocolError(`${path}.name`, `longer than ${MAX_ACTOR_NAME_LENGTH} characters`);
+  }
   return {
     actorId: integer(o, 'actorId', path),
-    name: string(o, 'name', path),
+    kind: oneOf(o, 'kind', path, ACTOR_KINDS),
+    name,
     hullId: string(o, 'hullId', path),
     plan: parsePlan(o.plan, `${path}.plan`),
+    ...(o.away === undefined ? {} : { away: boolean(o, 'away', path) }),
   };
 }
 
