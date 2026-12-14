@@ -1,0 +1,5 @@
+<div class="tabs" role="navigation" aria-label="NPC fleet">
+    <a href="{{ path('admin_fleet') }}" {% if app.current_route == 'admin_fleet' %}aria-current="page"{% endif %}>Fleet chart</a>
+    <a href="{{ path('admin_fleet_register') }}" {% if app.current_route == 'admin_fleet_register' %}aria-current="page"{% endif %}>Changed ships</a>
+    <a href="{{ path('admin_fleet_ship', route is defined and route is not null ? {lane: route} : {}) }}" {% if app.current_route == 'admin_fleet_ship' and not app.request.query.has('id') %}aria-current="page"{% endif %}>Create NPC</a>
+</div>

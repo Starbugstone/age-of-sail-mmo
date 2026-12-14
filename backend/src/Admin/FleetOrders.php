@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Movement\MerchantFleet;
 use App\Movement\Shipping;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -74,6 +75,49 @@ final class FleetOrders
         usort($rows, static fn (array $a, array $b) => [$b['revision'], $a['id']] <=> [$a['revision'], $b['id']]);
 
         return $rows;
+    }
+
+    /** Ships on each route after admin changes, indexed like the catalogue. Two grouped reads of the
+     * small assignment table: first edits retire built-in slots, open revisions add assigned ships.
+     *
+     * @return list<int>
+     */
+    public function counts(): array
+    {
+        $counts = array_column($this->shipping->catalogue(), 'count');
+        $retired = $this->db->fetchAllKeyValue('SELECT original_route, COUNT(*) FROM merchant_assignment WHERE original_route IS NOT NULL GROUP BY original_route');
+        $assigned = $this->db->fetchAllKeyValue('SELECT route_id, COUNT(*) FROM merchant_assignment WHERE until_ms IS NULL AND route_id IS NOT NULL GROUP BY route_id');
+        foreach ($counts as $route => $count) {
+            $counts[$route] = $count - (int) ($retired[$route] ?? 0) + (int) ($assigned[$route] ?? 0);
+        }
+
+        return $counts;
+    }
+
+    /** The latest revision of every ship an administrator created, edited or removed, newest first.
+     * Each ship has exactly one open revision: a removal is an open revision without a route.
+     *
+     * @return array{total:int,ships:list<array{id:int,name:string,hullId:string,route:?int,trades:bool,revision:int,changedMs:int,created:bool}>}
+     */
+    public function register(string $status, int $offset, int $limit): array
+    {
+        $where = match ($status) {
+            'active' => 'until_ms IS NULL AND route_id IS NOT NULL',
+            'removed' => 'until_ms IS NULL AND route_id IS NULL',
+            default => 'until_ms IS NULL',
+        };
+        $total = (int) $this->db->fetchOne("SELECT COUNT(*) FROM merchant_assignment WHERE $where");
+        $rows = $this->db->fetchAllAssociative("SELECT * FROM merchant_assignment WHERE $where ORDER BY since_ms DESC, npc_id DESC LIMIT ? OFFSET ?", [$limit, $offset], [ParameterType::INTEGER, ParameterType::INTEGER]);
+        $ships = [];
+        foreach ($rows as $row) {
+            $ships[] = [
+                'id' => (int) $row['npc_id'], 'name' => (string) $row['name'], 'hullId' => (string) $row['hull_id'],
+                'route' => null === $row['route_id'] ? null : (int) $row['route_id'], 'trades' => (bool) $row['trades'],
+                'revision' => (int) $row['revision'], 'changedMs' => (int) $row['since_ms'], 'created' => (int) $row['npc_id'] >= self::CUSTOM_MIN,
+            ];
+        }
+
+        return ['total' => $total, 'ships' => $ships];
     }
 
     /** Each create form gets its own number. Replaying a form can never add a second vessel.

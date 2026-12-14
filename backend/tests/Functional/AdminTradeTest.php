@@ -16,7 +16,7 @@ final class AdminTradeTest extends WebCase
     public function testAdminOnlyAndCsrf(): void
     {
         $this->client->loginUser($this->user('Regular sailor'));
-        foreach (['/admin/fleet', '/admin/fleet/positions.json?lane=0', '/admin/fleet/ship', '/admin/markets'] as $url) {
+        foreach (['/admin/fleet', '/admin/fleet/positions.json?lane=0', '/admin/fleet/routes.json', '/admin/fleet/register', '/admin/fleet/ship', '/admin/markets'] as $url) {
             $this->client->request('GET', $url);
             self::assertResponseStatusCodeSame(403);
         }
@@ -95,6 +95,80 @@ final class AdminTradeTest extends WebCase
         $this->client->submitForm('Confirm deletion');
         $actual = self::getContainer()->get(Shipping::class)->flow($lane['a'], $now, $now + 30000);
         self::assertSame($baseline[$lane['outbound']] - 1, $actual[$lane['outbound']]);
+    }
+
+    public function testFleetChartCountsShipsPerRouteAndRegisterListsChanges(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->client->loginUser($this->user('Chart keeper', admin: true));
+        $this->client->request('GET', '/admin/fleet');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#fleet-route', 'Select a route');
+        self::assertSelectorNotExists('#fleet-ships');
+        $this->client->request('GET', '/admin/fleet?lane=99999');
+        self::assertResponseStatusCodeSame(404);
+
+        $catalogue = self::getContainer()->get(Shipping::class)->catalogue();
+        $this->client->request('GET', '/admin/fleet/routes.json');
+        $routes = $this->json()['routes'];
+        self::assertCount(\count($catalogue), $routes);
+        self::assertSame(array_column($catalogue, 'count'), array_column($routes, 'ships'));
+        self::assertSame(['id' => 0, 'from' => $catalogue[0]['from'], 'to' => $catalogue[0]['to']], array_intersect_key($routes[0], array_flip(['id', 'from', 'to'])));
+        self::assertCount(2, $routes[0]['line'][0]);
+        $etag = (string) $this->client->getResponse()->getEtag();
+        $this->client->request('GET', '/admin/fleet/routes.json', server: ['HTTP_IF_NONE_MATCH' => $etag]);
+        self::assertResponseStatusCodeSame(304);
+
+        // Move ship 1 from route 0 to route 1, add a ship on route 2 and remove ship 2 from route 0.
+        $this->client->request('GET', '/admin/fleet/ship?id=1');
+        $this->client->submitForm('Save changes', ['lane' => '1']);
+        $clock->sleep(1);
+        $page = $this->client->request('GET', '/admin/fleet/ship?lane=2');
+        $this->client->submit($page->selectButton('Create NPC')->form(['name' => 'Morning Star']));
+        $clock->sleep(1);
+        $this->client->request('GET', '/admin/fleet/ship?id=2');
+        $this->client->submitForm('Confirm deletion');
+
+        $this->client->request('GET', '/admin/fleet/routes.json', server: ['HTTP_IF_NONE_MATCH' => $etag]);
+        self::assertResponseIsSuccessful();
+        $ships = array_column($this->json()['routes'], 'ships');
+        self::assertSame([$catalogue[0]['count'] - 2, $catalogue[1]['count'] + 1, $catalogue[2]['count'] + 1], \array_slice($ships, 0, 3));
+        self::assertSame(array_sum(array_column($catalogue, 'count')), array_sum($ships));
+        $this->client->request('GET', '/admin/fleet/positions.json?lane=1');
+        self::assertCount($catalogue[1]['count'] + 1, $this->json()['ships']);
+        self::assertArrayHasKey('trades', $this->json()['ships'][0]);
+
+        // A ship number selects its current route and row.
+        $this->client->request('GET', '/admin/fleet?npc=1');
+        self::assertSelectorExists('#fleet-root[data-lane="1"][data-npc="1"]');
+        self::assertSelectorExists('#fleet-ships tr[data-ship="1"][aria-selected=true]');
+        $this->client->request('GET', '/admin/fleet?npc=2');
+        self::assertSelectorTextContains('[role=alert]', 'No active merchant has the number #2');
+
+        $page = $this->client->request('GET', '/admin/fleet/register');
+        self::assertResponseIsSuccessful();
+        self::assertCount(3, $page->filter('tbody tr'));
+        self::assertSame(['Removed', 'Added at sea', 'Edited at sea'], $page->filter('tbody tr td:nth-of-type(4)')->each(static fn ($td) => trim(explode(' rev.', $td->text())[0])));
+        self::assertCount(1, $this->client->request('GET', '/admin/fleet/register?status=removed')->filter('tbody tr'));
+        self::assertCount(2, $this->client->request('GET', '/admin/fleet/register?status=active')->filter('tbody tr'));
+        $this->client->request('GET', '/admin/fleet/register?status=active&page=7');
+        self::assertResponseRedirects('/admin/fleet/register?status=active&page=1');
+    }
+
+    public function testRegisterPagesFiftyShipsAtATime(): void
+    {
+        $this->client->loginUser($this->user('Register keeper', admin: true));
+        for ($i = 0; $i < 51; ++$i) {
+            $this->db()->insert('merchant_assignment', ['npc_id' => 1000000 + $i, 'revision' => 1, 'route_id' => 0, 'name' => "Gull $i", 'hull_id' => 'lateen-coaster', 'trades' => 0, 'phase_ms' => 0, 'since_ms' => 1000 * $i]);
+        }
+        $page = $this->client->request('GET', '/admin/fleet/register');
+        self::assertCount(50, $page->filter('tbody tr'));
+        self::assertSelectorTextContains('h2', '51 ships · page 1 of 2');
+        self::assertSelectorTextContains('tbody tr', 'Gull 50');
+        $page = $this->client->request('GET', '/admin/fleet/register?page=2');
+        self::assertCount(1, $page->filter('tbody tr'));
+        self::assertSelectorTextContains('tbody tr', 'Gull 0');
+        self::assertSelectorTextContains('.pager', 'Newer changes');
     }
 
     public function testMarketAdjustmentsPriceRealTradesAndRefuseStaleForms(): void

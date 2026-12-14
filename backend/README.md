@@ -94,7 +94,9 @@ The world view page polls `/admin/world/players.json` every 3 s with one request
 
 ## NPC fleet and town markets
 
-In **NPC fleet**, filter routes by either port or find a merchant by ship number or full name. **Track** follows the vessel in **World view**. Select **Whole route** to see all ships on its lane. Pan to stop following and use **Recenter** to resume. The map polls one route at a time through the admin-only `/admin/fleet/positions.json` feed. It uses the same server positions as sailing sync.
+**NPC fleet** opens on the **Fleet chart**. It draws all merchant routes, with thicker lines for routes that carry more ships (a text key gives the ranges). Select a route on the chart, or pick one by port in the panel. Its live ships then appear on the chart and in the panel table. Select a ship marker or **Show** to follow it. Pan to stop following and use **Follow** to resume. `?lane=N` and `?npc=N` link to a route or ship. The chart loads the route lines and current ship counts once from `/admin/fleet/routes.json` (ETag, two grouped count queries). After that it polls only the selected route through `/admin/fleet/positions.json`, every few seconds with one request in flight, paused while the tab is hidden. It never loads the whole fleet's positions. The feed uses the same server positions as sailing sync. **World view** can still track one route or ship next to the players.
+
+**Changed ships** lists every merchant an administrator created, edited or removed, newest change first, 50 per page, filtered by status. Built-in ships that were never changed appear only on the chart. Find any ship by number or full name from the chart panel.
 
 Use **Create NPC** or **Edit** to set name, hull, usual route and whether the merchant trades. Reassignment moves the ship to the first port and starts a fresh round trip. A name or hull change preserves progress. **Delete NPC** requires a separate confirmation and leaves a tombstone so scheduled ships stay removed. These controls cover merchant vessels. Town pedestrians follow shared local routines.
 
