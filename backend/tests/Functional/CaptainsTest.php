@@ -33,8 +33,8 @@ final class CaptainsTest extends WebCase
     /** Open water, 30 km or more from any coast (VoyageTest::IONIAN). */
     private const IONIAN = [219300.0, -55660.0];
 
-    /** About 163.5 km south-east of IONIAN: a 2 h 59 min passage under full sail. */
-    private const THREE_HOURS = ['x' => 320509.0, 'z' => -184023.0];
+    /** About 242.9 km south-east of IONIAN: a passage just under 3 h under full sail (VoyageTest::THREE_HOURS). */
+    private const THREE_HOURS = ['x' => 369646.0, 'z' => -246343.0];
 
     private ClockInterface $clock;
 
@@ -103,8 +103,8 @@ final class CaptainsTest extends WebCase
         $byId = array_column($ships, null, 'id');
         $away = self::arr($byId[$first] ?? null);
         $sailed = hypot((float) $away['x'] - self::IONIAN[0], (float) $away['z'] - self::IONIAN[1]);
-        self::assertGreaterThan(40000, $sailed, 'The voyage sails on while the account sails another captain.');
-        self::assertLessThan(80000, $sailed);
+        self::assertGreaterThan(60000, $sailed, 'The voyage sails on while the account sails another captain.');
+        self::assertLessThan(100000, $sailed);
         self::assertStringStartsWith('On a voyage', (string) $away['where']);
         self::assertTrue(self::arr($byId[$second] ?? null)['active']);
         self::assertStringContainsString('Venice', (string) self::arr($byId[$second] ?? null)['where']);
