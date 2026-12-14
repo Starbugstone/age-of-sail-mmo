@@ -6,7 +6,7 @@ test.use({ viewport: { width: 980, height: 600 } });
 test('the sailing sky follows UTC in Venice without reloading the scene', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-13T11:00:00Z'));
   await page.goto('/?quality=low');
-  await page.getByRole('button', { name: 'Visit Venice' }).waitFor({ timeout: 80000 });
+  await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 80000 });
   await expect(page.locator('.location')).toContainText('Daylight');
   await page.screenshot({ path: 'lab-captures/atlas/venice-day.png' });
   const night = Date.parse('2026-12-13T20:00:00Z');
@@ -21,7 +21,7 @@ test('the sailing sky follows UTC in Venice without reloading the scene', async 
 test('Mediterranean routing from the minimap and atlas reaches the helm', async ({ page }) => {
   const relief = page.waitForResponse((r) => r.url().endsWith('/relief/N45E012.bin') && r.ok(), { timeout: 110000 });
   await page.goto('/?quality=low');
-  await page.getByRole('button', { name: 'Visit Venice' }).waitFor({ timeout: 80000 });
+  await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 80000 });
   await relief;
   const mini = page.getByTestId('minimap').locator('canvas');
   const box = (await mini.boundingBox())!;
@@ -98,7 +98,7 @@ function courseInk(page: Page, selector: string, spanM: number) {
 test('a waypoint plotted on the chart shows on chart, inset and sea, and the pilot turns to it', async ({ page }) => {
   test.setTimeout(9 * 60_000);
   await page.goto('/?quality=low');
-  await page.getByRole('button', { name: 'Visit Venice' }).waitFor({ timeout: 150_000 });
+  await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 150_000 });
   const pilot = page.getByText(/Pilot ·/);
   const start = await inspect(page);
   expect(start.target).toBeNull();
@@ -197,7 +197,7 @@ test('a waypoint plotted on the chart shows on chart, inset and sea, and the pil
 
 test('the atlas plots out of the Venice lagoon, lists real times and protects bends during edits', async ({ page }) => {
   await page.goto('/?quality=low');
-  await page.getByRole('button', { name: 'Visit Venice' }).waitFor({ timeout: 150000 });
+  await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 150000 });
   await page.keyboard.press('m');
   const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
   const search = atlas.getByRole('searchbox');
@@ -235,4 +235,25 @@ test('the atlas plots out of the Venice lagoon, lists real times and protects be
   if (after.legs.length === route.legs.length)
     await expect(atlas.getByRole('status')).toContainText('Existing course kept');
   else expect(after.legs).toEqual(afterDrag.legs.slice(1));
+});
+
+test('row clear turns a stalled brig into open water without needing sail', async ({ page }) => {
+  // A safe saved position 44 m off the Venice shore, bow into the initial wind.
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'maestrale.mediterranean.solo.v1',
+      JSON.stringify({
+        pos: { x: -233260, z: 825788 },
+        headingRad: (52 * Math.PI) / 180,
+      }),
+    ),
+  );
+  await page.goto('/?quality=low');
+  const recover = page.getByRole('button', { name: 'Row clear of shore' });
+  await recover.click({ timeout: 90000 });
+  await expect(page.locator('.course')).toContainText('Clear of shore.', { timeout: 150000 });
+  const end = await inspect(page);
+  expect(Math.hypot(end.pos.x + 233260, end.pos.z - 825788)).toBeGreaterThan(50);
+  await expect(page.getByTestId('sail-setting')).toHaveText('furled');
+  await expect(recover).toBeHidden();
 });

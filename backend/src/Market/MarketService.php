@@ -55,7 +55,7 @@ final class MarketService
                 }
             }
 
-            return ['hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => $stock];
+            return ['entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => $stock];
         });
     }
 
@@ -66,7 +66,7 @@ final class MarketService
     {
         $port = $this->port($id);
         $line = $this->rules->lines($id, $port['rank'])[$order['commodity']] ?? throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
-        $key = CommandKey::of($commandId, 'market', ['port' => $id, ...$order]);
+        $key = CommandKey::of($commandId, in_array($order['side'], ['store', 'withdraw'], true) ? 'transfer' : 'market', ['port' => $id, ...$order]);
         $db = $this->captains->connection();
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
         for ($attempt = 1;; ++$attempt) {
@@ -109,11 +109,6 @@ final class MarketService
         $state = $this->captains->loadLocked($captain, $account['name']);
         $id = $port['id'];
         $commodity = $order['commodity'];
-        $db->executeStatement('INSERT INTO port_stock (settlement_id,commodity_id,units,tick) VALUES (?,?,?,0) ON DUPLICATE KEY UPDATE units=units', [$id, $commodity, $line['target']]);
-        $row = $db->fetchAssociative('SELECT units,tick FROM port_stock WHERE settlement_id=? AND commodity_id=? FOR UPDATE', [$id, $commodity]);
-        if (false === $row) {
-            throw new \LogicException('Missing stock.');
-        }
         $now = $this->clock->now()->setTimezone($utc);
         $ms = (int) $now->format('Uv');
         if (null === $ship || $ship['scene_id'] !== $this->data->seaSceneId() || $ship['lease_until_ms'] <= $ms || $ship['epoch'] !== $order['epoch'] || $ship['hull_id'] !== $state->activeHull) {
@@ -124,30 +119,45 @@ final class MarketService
         if ('furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $q['x'], $pose->z - $q['z']) >= 475) {
             throw new MarketRefusal('not_at_quay', 'Stop at this harbour with sails furled and oars stowed.');
         }
-        $tick = $this->rules->tick($now->getTimestamp());
-        $stock = $this->rules->recover($line, (int) $row['units'], $tick - (int) $row['tick']);
-        $buy = 'buy' === $order['side'];
-        $total = $this->rules->quote($line, $stock, $buy, $order['units']);
-        if (null === $total || $total !== $order['total']) {
-            throw new MarketRefusal('price_changed', 'Stock or prices changed. Refresh the market.');
-        }
         if (0 === $state->revision) {
             $grant = $this->rules->grant();
             $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: [LedgerLine::silver($grant, 'grant:start')]);
             $state = $this->apply($state, $initial, CommandKey::of('server:create', 'create', []), 'create', $now)['state'];
         }
-        $delta = $buy ? $order['units'] : -$order['units'];
-        $silver = $buy ? -$total : $total;
-        $counterparty = 'market:'.$id;
-        $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
-        $result = $this->apply($state, $effects, $key, 'market', $now);
+        if (in_array($order['side'], ['store', 'withdraw'], true)) {
+            $delta = 'store' === $order['side'] ? -$order['units'] : $order['units'];
+            $effects = new Effects(
+                cargoDeltas: ['hold' => [$commodity => $delta], 'entrepot' => [$commodity => -$delta]],
+                receipt: ['settlementId' => $id, ...$order],
+                ledger: [new LedgerLine('hold', $commodity, $delta, 'entrepot'), new LedgerLine('entrepot', $commodity, -$delta, 'hold')],
+            );
+            $result = $this->apply($state, $effects, $key, 'transfer', $now);
+        } else {
+            $db->executeStatement('INSERT INTO port_stock (settlement_id,commodity_id,units,tick) VALUES (?,?,?,0) ON DUPLICATE KEY UPDATE units=units', [$id, $commodity, $line['target']]);
+            $row = $db->fetchAssociative('SELECT units,tick FROM port_stock WHERE settlement_id=? AND commodity_id=? FOR UPDATE', [$id, $commodity]);
+            if (false === $row) {
+                throw new \LogicException('Missing stock.');
+            }
+            $tick = $this->rules->tick($now->getTimestamp());
+            $stock = $this->rules->recover($line, (int) $row['units'], $tick - (int) $row['tick']);
+            $buy = 'buy' === $order['side'];
+            $total = $this->rules->quote($line, $stock, $buy, $order['units']);
+            if (null === $total || $total !== $order['total']) {
+                throw new MarketRefusal('price_changed', 'Stock or prices changed. Refresh the market.');
+            }
+            $delta = $buy ? $order['units'] : -$order['units'];
+            $silver = $buy ? -$total : $total;
+            $counterparty = 'market:'.$id;
+            $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
+            $result = $this->apply($state, $effects, $key, 'market', $now);
+            $db->update('port_stock', ['units' => $stock - $delta, 'tick' => $tick], ['settlement_id' => $id, 'commodity_id' => $commodity]);
+        }
         $kg = $this->rules->mass($result['state']->hold);
         $hull = $this->data->hull($state->activeHull);
         if (null === $hull || $kg > $hull->cargoCapacityKg) {
             throw new MarketRefusal('hold_full', 'Insufficient cargo space.');
         }
         $db->update('movement_actor', ['load_permille' => (int) round(1000 * $kg / $hull->cargoCapacityKg)], ['user_id' => $userId]);
-        $db->update('port_stock', ['units' => $stock - $delta, 'tick' => $tick], ['settlement_id' => $id, 'commodity_id' => $commodity]);
 
         return $result['receipt'];
     }

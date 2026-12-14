@@ -6,13 +6,14 @@ import { landmarks } from './town';
 import { preview } from './townScene';
 const props = defineProps<{
   town: Town;
+  canLand: boolean;
   suspended?: boolean;
   utcNow?: () => number;
   weather?: { wind: { fromRad: number | null; speedMs: number }; seaState: string };
 }>();
 const canvas = ref<HTMLCanvasElement>();
-const walking = ref(false),
-  ready = ref(false),
+const emit = defineEmits<{ ashore: [] }>();
+const ready = ref(false),
   error = ref('');
 const monument = landmarks[props.town.id];
 const env = computed<EnvironmentState>(() => ({
@@ -21,26 +22,11 @@ const env = computed<EnvironmentState>(() => ({
   timeOfDayHours: ((props.utcNow?.() ?? Date.now()) / 3600000) % 24,
 }));
 let world: ReturnType<typeof preview> | undefined;
-function toggle() {
-  walking.value = !walking.value;
-  world?.walk(walking.value);
-  canvas.value?.focus();
-}
 function start(e: PointerEvent) {
   canvas.value?.setPointerCapture(e.pointerId);
 }
 function drag(e: PointerEvent) {
   if (canvas.value?.hasPointerCapture(e.pointerId)) world?.drag(e.movementX, e.movementY);
-}
-function key(e: KeyboardEvent) {
-  if (!['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].includes(e.code)) return;
-  e.preventDefault();
-  if (e.type === 'keydown') world?.keys.add(e.code);
-  else world?.keys.delete(e.code);
-}
-function hold(e: PointerEvent, code: string) {
-  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  world?.keys.add(code);
 }
 onMounted(() => {
   try {
@@ -68,41 +54,18 @@ watch(env, (value) => world?.weather(value));
 onBeforeUnmount(() => world?.dispose());
 </script>
 <template>
-  <section class="visit" aria-label="Town preview" @keydown="key" @keyup="key">
+  <section class="visit" aria-label="Town preview">
     <canvas
       ref="canvas"
       tabindex="0"
-      :aria-label="town.name + (walking ? ' on foot' : ' from sea')"
-      @blur="world?.keys.clear()"
+      :aria-label="town.name + ' from sea'"
       @pointerdown="start"
       @pointermove="drag"
     ></canvas>
     <div class="caption">
       <strong v-if="monument">{{ monument.name }}</strong>
-      <span role="status">{{
-        error ||
-        (!ready
-          ? 'Loading…'
-          : walking
-            ? 'Walk with WASD or arrows · Drag to look around'
-            : 'Sea approach · Drag to turn')
-      }}</span>
-      <button @click="toggle">{{ walking ? 'View from sea' : 'Go ashore' }}</button>
-    </div>
-    <div v-if="walking" class="pad">
-      <button
-        v-for="(label, code) in {
-          ArrowLeft: 'Turn left',
-          ArrowUp: 'Forward',
-          ArrowDown: 'Back',
-          ArrowRight: 'Turn right',
-        }"
-        :key="code"
-        @pointerdown="hold($event, code)"
-        @lostpointercapture="world?.keys.delete(code)"
-      >
-        {{ label }}
-      </button>
+      <span role="status">{{ error || (!ready ? 'Loading…' : 'Sea approach · Drag to turn') }}</span>
+      <button v-if="canLand" @click="emit('ashore')">Go ashore</button>
     </div>
   </section>
 </template>
@@ -119,8 +82,7 @@ canvas {
   height: 100%;
   touch-action: none;
 }
-.caption,
-.pad {
+.caption {
   position: absolute;
   display: flex;
   flex-wrap: wrap;
@@ -138,12 +100,6 @@ canvas {
 .caption button {
   margin-left: auto;
 }
-.pad {
-  bottom: 0.6em;
-  justify-content: center;
-  user-select: none;
-  touch-action: none;
-}
 button {
   min-height: 44px;
   background: #1a303d;
@@ -154,8 +110,7 @@ button {
   cursor: pointer;
 }
 @media (max-width: 600px) {
-  .caption,
-  .pad {
+  .caption {
     font-size: 0.84em;
   }
 }

@@ -6,11 +6,15 @@ Tap water on the chart, the minimap or the 3D sea to set a waypoint. Gold chevro
 
 Open **waypoints** in the chart directory to see the estimated time to each bend and the destination. Select a numbered row to centre that waypoint. Drag an intermediate mark, or pan with the arrow keys and choose **To centre**. **Remove** joins its neighbours. Unsafe edits leave the existing route in place. A new destination replaces the old orders. If a safe course cannot be found, choose another point in open water.
 
-Within 475 m of a quay and below 1 kn, **Visit** opens that town. **Explore in 3D** also lets you inspect other towns from the directory. **Go ashore** switches the waterfront to eye level. Use WASD, arrows or the on-screen controls and drag to turn. **Market** displays local prices and cargo. Only ships close to the quay can [trade](economy.md). Visits grant no permanent berth or territorial claim. **Villages** highlights the 637 smallest markets. **Landmarks** filters the directory. **Shore sites** adds diamonds at close scales.
+Within 475 m of a quay, furl sails, stow oars and slow below 1 kn. **Dock** opens a third-person walk through town. Use WASD, arrows or the on-screen controls and drag to turn. Choose a destination to walk there automatically. **Market** compares resale prices, **Entrepôt** opens your private store, the tavern offers local tips and the shipyard shows the brig's specifications. **Customise** changes your captain. **Board ship** returns to the helm and **Undock** enables sailing. **Explore in 3D** also lets you inspect other towns from the directory. A remote tour grants no permission to [trade](economy.md). Visits grant no permanent berth or territorial claim. **Villages** highlights the 637 smallest markets. **Landmarks** filters the directory. **Shore sites** adds diamonds at close scales.
+
+Right-click or tap another ship, or open **Nearby ships**. **Hail** signals a player within 1,500 m or greets a merchant. Merchants also offer local trade advice. **Follow** steers while the tab is active and stands by at close range. Taking the helm, losing sight or encountering a blocked passage ends pursuit.
+
+When stopped against the coast, weigh anchor if needed and choose **Row clear of shore**. The crew furls sails, turns with opposing oars, then rows towards open water even into the wind. The manoeuvre ends after clearing the shore or after a minute. **Cancel** returns control immediately.
 
 ## Sailing instruments and settings
 
-On phones, tap **☰** for the nearest town, **Visit**, the minimap, **Open chart**, waypoint details and **Settings**. Tap the compass to go straight to the wind readings. A diamond on the menu button marks an active course. An exclamation mark means an order needs attention. Tap outside the menu, tap **×** or press Escape to return to the helm without changing the course. The bottom controls split into two groups in landscape to leave the ship in view.
+On phones, tap **☰** for the nearest town, **Dock**, **Nearby ships**, the minimap, **Open chart**, waypoint details and **Settings**. Tap the compass to go straight to the wind readings. A diamond on the menu button marks an active course. An exclamation mark means an order needs attention. Tap outside the menu, tap **×** or press Escape to return to the helm without changing the course. The bottom controls split into two groups in landscape to leave the ship in view.
 
 The compass stays north-up as the camera turns. The pale needle shows heading and the gold diamond marks the active waypoint. The blue arrow points downwind. Read **Wind from** for the source bearing, speed in knots and Beaufort force. The striped sector marks headings too close to the wind for the sails to drive the ship.
 
@@ -18,7 +22,7 @@ Open **Settings** beside the compass to choose graphics quality or mute sound. *
 
 ## Waypoint estimates
 
-Tap open water on the inset or the full chart, or focus the chart and use the arrows and Enter to set its centre as the destination. The helm and chart show the estimated real time remaining to the active waypoint. For a plotted passage the list accumulates real sailing seconds through each remaining leg. The preview for the selected approach or chart centre is a direct estimate before plotting.
+Town and site markers only intercept clicks within their drawn radii. Tap open water on the inset or the full chart, or focus the chart and use the arrows and Enter to set its centre as the destination. The helm and chart show the estimated real time remaining to the active waypoint. For a plotted passage the list accumulates real sailing seconds through each remaining leg. The preview for the selected approach or chart centre is a direct estimate before plotting.
 
 The estimate uses the ship’s current speed, heading, load, local sea state and wind. It allows for acceleration, tacking upwind, rowing in a calm and the same ground speed multiplier as the movement model. It assumes conditions hold and the passage is clear. Detours and time spent stopped can extend a voyage. Only one waypoint is active at a time.
 

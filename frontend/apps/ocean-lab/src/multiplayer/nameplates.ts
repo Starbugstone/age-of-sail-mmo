@@ -45,7 +45,7 @@ export const DEFAULT_NAMEPLATE_RULES: NameplateRules = {
 /** One remote ship as the renderer sees it this frame. */
 export interface NameplateCandidate {
   readonly actorId: number;
-  readonly kind: ActorKind;
+  readonly kind: ActorKind | 'npc';
   readonly name: string;
   /** Horizontal distance from the camera focus (the own ship), metres. */
   readonly rangeM: number;
@@ -80,7 +80,7 @@ export function nameplateText(name: string): string {
 }
 
 /** What a screen reader and the test hook read: the tag is part of the meaning. */
-export function nameplateSpoken(kind: ActorKind, name: string, away = false): string {
+export function nameplateSpoken(kind: ActorKind | 'npc', name: string, away = false): string {
   const text = kind === 'guest' ? `${nameplateText(name)} (guest)` : nameplateText(name);
   return away ? `${text} (${AWAY_MARK})` : text;
 }
@@ -98,7 +98,7 @@ export function rangeOpacity(rangeM: number, rules: NameplateRules, reducedMotio
   return (rules.fadeEndM - rangeM) / (rules.fadeEndM - rules.fadeStartM);
 }
 
-export function passesFilter(kind: ActorKind, filter: NameplateFilter): boolean {
+export function passesFilter(kind: ActorKind | 'npc', filter: NameplateFilter): boolean {
   return filter === 'all' || (filter === 'captains' && kind === 'captain');
 }
 

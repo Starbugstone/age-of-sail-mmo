@@ -78,7 +78,7 @@ async function frames(page: Page, n: number) {
 test('the camera turns with the ship only under the manual helm at sailing zoom', async ({ page }) => {
   test.setTimeout(25 * 60_000);
   await page.goto('/?quality=low');
-  await page.getByRole('button', { name: 'Visit Venice' }).waitFor({ timeout: 120_000 });
+  await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 120_000 });
   await hookRig(page);
   const yaw: Record<string, { headingDeg: number; cameraDeg: number }> = {};
 

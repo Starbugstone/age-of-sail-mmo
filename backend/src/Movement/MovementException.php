@@ -8,6 +8,8 @@ namespace App\Movement;
 final class MovementException extends \RuntimeException
 {
     private const MESSAGES = [
+        'not_at_quay' => ['Cancel the pilot, furl sails and stow oars below 1 kn within 475 m of this quay.', 409],
+        'out_of_range' => ['That ship is no longer within hailing distance.', 409],
         'not_joined' => ['Join the scene first.', 409],
         'superseded' => ['Another tab took control of this ship.', 409],
         'lease_expired' => ['The session lease ended. Join again.', 409],

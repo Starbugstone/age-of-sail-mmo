@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, onMounted } from 'vue';
+import { computed, ref, shallowRef, onMounted, watch } from 'vue';
 import type { Town, ShipMark } from './chart';
-import { waterfront } from './chart';
+import { waterfront, findTowns } from './chart';
 import { distance } from './geography';
 import type { SoloStore } from './soloStore';
 import {
   commodities,
+  lotLimits,
   cargoCapacityKg,
   mass,
   profile,
@@ -15,11 +16,41 @@ import {
   type Order,
   type Side,
 } from './markets';
-const props = defineProps<{ town: Town; ship?: ShipMark; online: boolean; store: SoloStore }>();
+const props = defineProps<{ town: Town; storage?: boolean; ship?: ShipMark; online: boolean; store: SoloStore }>();
 const emit = defineEmits<{ cargo: [number] }>();
 const board = shallowRef<Board>();
 const market = profile(props.town);
-const units = ref(1);
+const amounts = ref<Record<string, number | string>>({});
+const names = { buy: 'Buy', sell: 'Sell', store: 'Store', withdraw: 'Withdraw' };
+const sides: Side[] = props.storage ? ['store', 'withdraw'] : ['buy', 'sell'];
+const query = ref('');
+const destinations = computed(() =>
+  findTowns(query.value)
+    .filter((t) => t.id !== props.town.id)
+    .slice(0, 12),
+);
+const compare = shallowRef<Town>();
+const other = shallowRef<Board>();
+const compareError = ref('');
+watch(compare, (port, _, cleanup) => {
+  other.value = undefined;
+  compareError.value = '';
+  if (!port) return;
+  let active = true;
+  cleanup(() => {
+    active = false;
+  });
+  const result = props.online
+    ? request(undefined, port.id)
+    : Promise.resolve().then(() => soloMarket(props.store, port));
+  void result
+    .then((data) => {
+      if (active) other.value = data;
+    })
+    .catch(() => {
+      if (active) compareError.value = 'Comparison unavailable.';
+    });
+});
 const busy = ref(false),
   message = ref('');
 const canTrade = computed(
@@ -32,25 +63,47 @@ const canTrade = computed(
     (!props.online || props.ship.epoch),
 );
 const silver = (amount: number) => (amount / 100).toFixed(2);
-const rows = computed(() =>
-  commodities.map((c) => {
+const rows = computed(() => {
+  const b = board.value;
+  if (!b) return [];
+  const kg = mass(b.hold);
+  return commodities.map((c) => {
     const line = market.line(c.id),
-      stock = board.value?.stock[c.id] ?? line.target;
+      stock = b.stock[c.id] ?? line.target;
+    const max = lotLimits(b, line, c);
+    const qty = Number(amounts.value[c.id] ?? 1);
+    const valid = Number.isInteger(qty) && qty >= 1 && qty <= 10;
+    const buy = quote(line, stock, 'buy', qty);
+    const resale =
+      compare.value && other.value
+        ? quote(profile(compare.value).line(c.id), other.value.stock[c.id]!, 'sell', qty)
+        : null;
+    const margin = buy !== null && resale !== null ? resale - buy : null;
     return {
       ...c,
       stock,
-      held: board.value?.hold[c.id] ?? 0,
-      buy: quote(line, stock, 'buy', units.value),
-      sell: quote(line, stock, 'sell', units.value),
-      target: line.target,
+      held: b.hold[c.id] ?? 0,
+      stored: b.entrepot?.[c.id] ?? 0,
+      qty,
+      max,
+      margin,
+      rating: stock < line.target ? 'Short' : stock > line.target ? 'Surplus' : 'Steady',
+      orders: sides.map((side) => {
+        const total = side === 'buy' || side === 'sell' ? quote(line, stock, side, qty) : 0;
+        const after = kg + (side === 'buy' || side === 'withdraw' ? 1 : -1) * qty * c.unitMassKg;
+        return { side, total, after, enabled: valid && qty <= max[side] && total !== null };
+      }),
     };
-  }),
-);
+  });
+});
+function step(id: string, delta: number) {
+  amounts.value[id] = Math.max(1, Math.min(10, Math.trunc(Number(amounts.value[id] ?? 1)) + delta));
+}
 // Folded away in the demo build, which never trades on the server (mode.ts).
-const remote = import.meta.env.MODE === 'demo' ? '' : '/api/v1/markets/' + props.town.id;
+const remote = import.meta.env.MODE === 'demo' ? '' : '/api/v1/markets/';
 const retry = shallowRef<Order>();
-async function request(order?: Order) {
-  const response = await fetch(remote, {
+async function request(order?: Order, port = props.town.id) {
+  const response = await fetch(remote + port, {
     method: order ? 'POST' : 'GET',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     cache: 'no-store',
@@ -61,7 +114,7 @@ async function request(order?: Order) {
   if (response.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
   const body = (await response.json()) as { board: Board; error?: { message: string } };
   if (!response.ok) {
-    if (response.status < 500) retry.value = undefined;
+    if (order && response.status < 500) retry.value = undefined;
     throw Error(body.error?.message ?? 'Market unavailable');
   }
   return body.board;
@@ -80,15 +133,16 @@ async function load(order?: Order) {
       board.value = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
     }
     emit('cargo', mass(board.value.hold));
-    if (order)
+    if (order) {
+      const verb = { buy: 'Bought', sell: 'Sold', store: 'Stored', withdraw: 'Withdrew' }[order.side];
       message.value =
-        (order.side === 'buy' ? 'Bought ' : 'Sold ') +
+        verb +
+        ' ' +
         order.units +
         ' × ' +
         commodities.find((c) => c.id === order.commodity)!.name +
-        ' for ' +
-        silver(order.total) +
-        ' silver.';
+        (props.storage ? '.' : ' for ' + silver(order.total) + ' silver.');
+    }
   } catch (e) {
     message.value = retry.value
       ? 'Confirmation lost. Retry the same order to check it.'
@@ -99,195 +153,169 @@ async function load(order?: Order) {
     busy.value = false;
   }
 }
-function order(commodity: string, side: Side, total: number | null) {
+function order(commodity: string, side: Side, total: number | null, units: number) {
   if (total === null || !canTrade.value || retry.value) return;
   const commandId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(
     '',
   );
-  void load({ commodity, side, total, units: units.value, epoch: props.ship?.epoch ?? 0, commandId });
+  void load({ commodity, side, total, units, epoch: props.ship?.epoch ?? 0, commandId });
 }
 onMounted(() => void load());
 </script>
 <template>
-  <section class="market" aria-label="Local market">
-    <div class="book">
-      <div class="bar">
-        <span>{{ market.tier.name }} · {{ online ? 'Shared market' : 'Solo market' }}</span>
-        <button :disabled="busy" @click="load(retry)">{{ retry ? 'Retry order' : 'Refresh' }}</button>
-      </div>
-      <div v-if="board" class="bar">
-        <strong>{{ silver(board.purse) }} silver</strong
-        ><span>Hold {{ mass(board.hold).toLocaleString('en') }} / {{ cargoCapacityKg.toLocaleString('en') }} kg</span>
-      </div>
-      <div class="bar">
-        <span>{{
-          town.rank === 4
-            ? 'Small reserves · prices change quickly'
-            : town.rank === 1
-              ? 'Deep reserves · steadier prices'
-              : 'Prices follow local stock'
-        }}</span>
-        <label
-          >Lot
-          <select v-model.number="units" :disabled="busy">
-            <option v-for="n in [1, 5, 10]" :key="n" :value="n">{{ n }}</option>
-          </select></label
+  <section class="market" :aria-label="storage ? 'Entrepôt' : 'Local market'">
+    <header class="market-head">
+      <h2>{{ storage ? 'Entrepôt' : 'Market' }} at {{ town.name }}</h2>
+      <span>{{
+        storage ? 'Private store across ports' : market.tier.name + ' · ' + (online ? 'Shared market' : 'Solo market')
+      }}</span>
+      <button :disabled="busy" @click="load(retry)">{{ retry ? 'Retry order' : 'Refresh' }}</button>
+      <div v-if="board" class="summary">
+        <span
+          >Purse <strong>{{ silver(board.purse) }} silver</strong></span
         >
+        <span
+          >Hold
+          <strong
+            >{{ mass(board.hold).toLocaleString('en') }} / {{ cargoCapacityKg.toLocaleString('en') }} kg</strong
+          ></span
+        >
+        <span class="subtle">{{ storage ? 'Transfer' : 'Prices follow stock · order' }} up to 10 units</span>
       </div>
-      <table v-if="board">
-        <thead>
-          <tr>
-            <th>Goods</th>
-            <th>Stock</th>
-            <th>Aboard</th>
-            <th>Buy</th>
-            <th>Sell</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="c in rows" :key="c.id">
-            <th>
-              {{ c.name
-              }}<small>{{
-                c.id === market.supply ? 'Local export' : c.id === market.demand ? 'Local import' : c.unit
-              }}</small>
-            </th>
-            <td>
-              {{ c.stock }}<small>{{ c.stock < c.target ? 'Short' : c.stock > c.target ? 'Surplus' : 'Steady' }}</small>
-            </td>
-            <td>{{ c.held }}</td>
-            <td>
-              <button
-                :aria-label="'Buy ' + c.name"
-                :disabled="
-                  busy ||
-                  !!retry ||
-                  !canTrade ||
-                  c.buy === null ||
-                  c.buy > board.purse ||
-                  mass(board.hold) + c.unitMassKg * units > cargoCapacityKg
-                "
-                @click="order(c.id, 'buy', c.buy)"
-              >
-                {{ c.buy === null ? 'Low stock' : silver(c.buy) }}
-              </button>
-            </td>
-            <td>
-              <button
-                :aria-label="'Sell ' + c.name"
-                :disabled="busy || !!retry || !canTrade || c.sell === null || c.held < units"
-                @click="order(c.id, 'sell', c.sell)"
-              >
-                {{ c.sell === null ? 'Full' : silver(c.sell) }}
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div role="status">
+      <details v-if="!storage">
+        <summary>Compare resale {{ compare ? '· ' + compare.name : '' }}</summary>
+        <input v-model="query" type="search" placeholder="Find a town" aria-label="Find resale port" />
+        <select
+          aria-label="Compare resale at"
+          :value="compare?.id ?? ''"
+          @change="compare = destinations.find((t) => t.id === ($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">Choose port</option>
+          <option v-for="dest in destinations" :key="dest.id" :value="dest.id">
+            {{ dest.name }} · {{ dest.country }}
+          </option>
+        </select>
+        <small>{{ compareError || 'Estimated margin at current stock, before travel costs.' }}</small>
+      </details>
+    </header>
+    <div class="goods">
+      <article v-for="c in rows" :key="c.id" class="good" :data-testid="'market-' + c.id" :aria-label="c.name">
+        <div class="commodity">
+          <h3>{{ c.name }}</h3>
+          <span class="subtle">{{ c.unit }} · {{ c.unitMassKg }} kg</span
+          ><span class="in-hold">{{ c.held }} in hold</span>
+        </div>
+        <div v-if="storage" class="prices">
+          <strong>{{ c.stored }} stored</strong>
+        </div>
+        <div v-else class="prices">
+          <strong class="price-rating">{{
+            c.id === market.supply ? 'Local export' : c.id === market.demand ? 'Local import' : c.rating
+          }}</strong>
+          <span>{{ c.stock }} in stock · {{ c.rating }}</span>
+          <span v-if="compare && other" class="subtle"
+            >{{ compare.name }} ·
+            {{ c.margin === null ? 'No quote' : (c.margin > 0 ? '+' : '') + silver(c.margin) + ' silver' }}</span
+          >
+        </div>
+        <div class="order-size">
+          <div class="stepper">
+            <button :aria-label="'Decrease quantity of ' + c.name" :disabled="c.qty <= 1" @click="step(c.id, -1)">
+              −
+            </button>
+            <input
+              :value="amounts[c.id] ?? 1"
+              type="number"
+              min="1"
+              max="10"
+              inputmode="numeric"
+              :aria-label="'Quantity of ' + c.name"
+              @input="amounts[c.id] = ($event.target as HTMLInputElement).value"
+            />
+            <button :aria-label="'Increase quantity of ' + c.name" :disabled="c.qty >= 10" @click="step(c.id, 1)">
+              +
+            </button>
+          </div>
+          <div class="max-actions">
+            <button v-for="side in sides" :key="side" :disabled="!c.max[side]" @click="amounts[c.id] = c.max[side]">
+              Max {{ side }}
+            </button>
+          </div>
+        </div>
+        <div class="orders">
+          <div v-for="o in c.orders" :key="o.side" class="order">
+            <button
+              :aria-label="names[o.side] + ' ' + c.name"
+              :disabled="busy || !!retry || !canTrade || !o.enabled"
+              @click="order(c.id, o.side, o.total, c.qty)"
+            >
+              <span>{{ names[o.side] }}</span><strong>{{
+                storage ? c.qty : o.total === null ? '—' : silver(o.total)
+              }}</strong>
+            </button>
+            <span class="subtle">{{
+              o.enabled ? 'Hold after ' + o.after.toLocaleString('en') + ' kg' : 'Limit ' + c.max[o.side]
+            }}</span>
+          </div>
+        </div>
+      </article>
+    </div>
+    <footer class="receipt">
+      <strong>Receipt</strong>
+      <p role="status">
         {{
           message ||
           (busy
-            ? 'Reading market…'
+            ? 'Reading cargo…'
             : !canTrade
-              ? 'To trade, furl sails, stow oars and slow below 1 kn within 475 m of this quay.'
-              : 'Prices in silver for the selected lot.')
+              ? 'Furl sails and stow oars below 1 kn within 475 m of this quay.'
+              : storage
+                ? 'Choose cargo to move.'
+                : 'Totals in silver for the selected quantities.')
         }}
-      </div>
-    </div>
+      </p>
+    </footer>
   </section>
 </template>
+<style scoped src="../market.css"></style>
 <style scoped>
 .market {
   grid-column: 1/-1;
   grid-row: 2/-2;
-  min-height: 0;
-  overflow: auto;
-  background: #0c1e28;
-  padding: 0.5em;
-}
-.book {
-  max-width: 48rem;
-  margin: auto;
-  color: #f6ead0;
-  font-variant-numeric: tabular-nums;
-}
-.bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.45em;
-  flex-wrap: wrap;
-  margin-bottom: 0.6em;
-}
-strong {
-  font: 1.35em Georgia;
-  color: #ffdc94;
-}
-table {
+  flex-direction: column;
+  min-height: 0;
   width: 100%;
-  border-collapse: collapse;
-  text-align: right;
-}
-td,
-th {
-  border-bottom: 1px solid #ac925e52;
-  padding: 0.35em;
-}
-th {
-  font-weight: 500;
-  text-align: right;
-}
-thead {
-  color: #ffda98;
-}
-th:first-child {
-  text-align: left;
-}
-small {
-  display: block;
-  color: #a6c7cb;
+  height: 100%;
+  max-width: 70em;
+  justify-self: center;
+  container: market / size;
 }
 button,
-select {
-  cursor: pointer;
-  background: #24535c;
-  color: #fff4d6;
+select,
+input {
   font: inherit;
-  border: 1px solid #bda576;
-  border-radius: 4px;
-  padding: 0.5em;
-  min-height: 2.4em;
+  border: 1px solid #b99661;
+  border-radius: 0.3em;
+  padding: 0.35em 0.55em;
+  background: #244958;
+  color: #fff4d6;
+  max-width: 100%;
 }
-td button {
-  min-width: 5.2em;
+button,
+summary {
+  cursor: pointer;
 }
-button:not(:disabled):hover {
-  background: #ffda98;
-  color: #112630;
+summary {
+  color: #ffd994;
 }
-button:disabled {
-  background: transparent;
-  color: #becac9;
-  border-color: #485960;
-  cursor: default;
+button:hover:enabled {
+  background: #346171;
 }
-[role='status'] {
-  padding: 0.7em 0;
-  color: #ffda98;
+details {
+  flex-basis: 100%;
 }
-@media (max-width: 540px) {
-  .market {
-    font-size: 12px;
-    padding: 0;
-  }
-  td,
-  th {
-    padding: 0.32em 0.13em;
-  }
-  td button {
-    padding: 0.38em 0.1em;
-    min-width: 3.5em;
-  }
+details small {
+  display: block;
 }
 </style>

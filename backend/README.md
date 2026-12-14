@@ -151,11 +151,11 @@ Every writer, present or future, takes locks in this order:
 | 2 | each `captain_cargo.units` = Σ `delta` of that store and commodity (missing row = 0) |
 | 3 | a market receipt moves `−total` silver and `+units` of its commodity into the hold on a buy (`+total`, `−units` on a sale), with `market:<settlementId>` as counterparty on every line, and nothing else |
 | 4 | items are granted only at creation: each commissioned captain owns exactly one item, the starter hull at price 0 |
-| 5 | silver is created only by `grant:start` (creation receipts) and `market:*` lines of market receipts, and destroyed only by `market:*` lines; cargo enters and leaves the hold only through `market:*`; nothing moves the entrepôt |
+| 5 | silver is created only by `grant:start` (creation receipts) and `market:*` lines of market receipts, and destroyed only by `market:*` lines; only `market:*` changes total cargo. Each private `transfer` moves the receipt quantity between hold and entrepôt in two opposite lines with no silver change |
 | 6 | no balance below 0 or above 10^12, no zero cargo row (UNSIGNED columns and CHECK constraints back it) |
 | 7 | each `balance_after` = previous `balance_after` + `delta` per captain, account and asset |
 
-The island-lab receipt kinds (`trade`, `transfer`, `yard`) no longer have invariants of their own: no endpoint writes them, so any such ledger line is reported under invariant 5. They never reached a deployed database (`develop` and `main` never had the island endpoints).
+The island-lab receipt kinds (`trade`, `yard`) no longer have invariants of their own: no endpoint writes them, so any such ledger line is reported under invariant 5. They never reached a deployed database (`develop` and `main` never had the island endpoints).
 
 The audit also lists hull, item and commodity ids that the shared data no longer defines.
 

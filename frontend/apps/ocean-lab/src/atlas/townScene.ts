@@ -7,13 +7,13 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
-import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import { placeLandmark } from '../port/landmark';
 import { createEnvironment } from '@aos/ocean';
 import type { EnvironmentState } from '@aos/contracts';
 import { Masonry, limewash, masonryMesh } from '../port/artMesh';
 import { houseKit } from '../port/artHouses';
 import { harbourWater } from '../port/artWater';
-import { randomFor, townPlan, canWalk } from './town';
+import { randomFor, townPlan } from './town';
 import type { Town } from './chart';
 import { loadLabShip } from '../modelAssets';
 
@@ -51,6 +51,61 @@ function district(town: Town, sailing: boolean) {
           [0.41, 0],
         ]);
   }
+  // Cargo pier on the opposite side from the landing. The capstan, jib,
+  // canvas and stacked loads read from the approach as well as the roadstead.
+  const side = plan.jetty > 0 ? -1 : 1;
+  const pier = side * (small ? 21 : 32);
+  m.place(pier, 0, 0, () => {
+    const oak = 0x775134;
+    m.box(0xb19369, 0, -1.15, -7, 9, 2, 15);
+    for (let i = 0; i < 34; i++) m.box(0xb58a5d, 0, -0.08, -0.42 * i, 9, 0.16, 0.4, 0.83 + random() * 0.3);
+    for (const x of [-4.3, 4.3])
+      for (let i = 0; i < 5; i++)
+        m.turn(
+          oak,
+          x,
+          -i * 3.5,
+          [
+            [-2.5, 0.22],
+            [0.6, 0.2],
+            [0.6, 0],
+          ],
+          8,
+        );
+    m.turn(oak, 0, -10, [
+      [0, 0.64],
+      [1, 0.64],
+      [1, 0.32],
+      [9, 0.24],
+      [9, 0],
+    ]);
+    m.box(oak, 0, 7.4, -12, 0.4, 0.4, 9);
+    for (const sign of [-1, 1]) {
+      m.face(
+        0x98633b,
+        [sign * 0.16, 3, -10],
+        [sign * 0.16, 3.8, -10],
+        [sign * 0.16, 7.5, -15],
+        [sign * 0.16, 7.5, -16],
+      );
+      m.face(
+        0x563821,
+        [sign * 0.14, 9, -10],
+        [sign * 0.14, 8.85, -10],
+        [sign * 0.14, 7.35, -16],
+        [sign * 0.14, 7.5, -16],
+      );
+    }
+    m.box(0x513627, 0, 5.6, -15.8, 0.07, 3.7, 0.07);
+    m.box(0xb88144, 0, 3, -15.8, 1.55, 1.55, 1.55);
+    for (let k = 0; k < 8; k++) {
+      const x = k % 2 === 0 ? -2.5 : 2.5,
+        z = -2 - Math.floor(k / 2) * 1.48;
+      m.box(0xa37042, x, 0.65, z, 1.62, 1.3, 1.36, 0.8 + random() * 0.4);
+      for (const band of [-0.54, 0.54]) m.box(0x513d31, x + band, 0.65, z, 0.1, 1.34, 1.4);
+    }
+    canopy(0, 4, 0xa84c32);
+  });
   for (const h of plan.houses) {
     house(h.x, 0, h.z, h.width, h.depth, h.height, h.paint, true);
     if (h.awning) m.place(0, h.z - 7, 0, () => canopy(h.x, h.width * 0.82, random() < 0.5 ? 0x2d685c : 0xa43f2b));
@@ -125,35 +180,7 @@ export function createWaterfront(scene: Scene, town: Town, loaded: (ok: boolean)
   blocks.material = paint;
   blocks.receiveShadows = true;
   shadows?.addShadowCaster(blocks);
-  if (plan.landmark) {
-    const name = plan.landmark.mesh;
-    void LoadAssetContainerAsync(import.meta.env.BASE_URL + 'assets/world/landmarks/' + name + '.glb', scene)
-      .then((kit) => {
-        if (scene.isDisposed || waterfront.isDisposed()) {
-          kit.dispose();
-          return;
-        }
-        const monument = kit.meshes.find((m) => m.name === name);
-        if (!monument) throw new Error('Missing landmark ' + name);
-        const mat = new StandardMaterial(name, scene);
-        mat.specularColor = Color3.Black();
-        mat.diffuseTexture = paint.diffuseTexture;
-        mat.backFaceCulling = false;
-        mat.twoSidedLighting = true;
-        kit.addAllToScene();
-        monument.material = mat;
-        monument.hasVertexAlpha = false;
-        monument.receiveShadows = true;
-        const root = kit.meshes[0]!;
-        root.parent = waterfront;
-        root.position.z = plan.plaza + 16;
-        shadows?.addShadowCaster(monument, false);
-        loaded(true);
-      })
-      .catch(() => {
-        if (!scene.isDisposed && !waterfront.isDisposed()) loaded(false);
-      });
-  } else loaded(true);
+  placeLandmark(scene, waterfront, paint, plan.landmark?.mesh, plan.plaza + 16, loaded, shadows);
   return { plan, waterfront };
 }
 
@@ -199,13 +226,9 @@ export function preview(
     });
   const resize = new ResizeObserver(() => engine.resize());
   resize.observe(canvas);
-  const keys = new Set<string>();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let ashore = false,
-    yaw = 0,
+  let yaw = 0,
     pitch = 0.12,
-    x = 0,
-    z = 2,
     timeSec = 0;
   const focus = Vector3.Zero();
   let suspended = false;
@@ -213,20 +236,8 @@ export function preview(
     if (suspended) return;
     const dtSec = Math.min(0.06, engine.getDeltaTime() / 1000);
     if (!reduced) timeSec += dtSec;
-    if (ashore) {
-      const step = Number(keys.has('KeyW') || keys.has('ArrowUp')) - Number(keys.has('KeyS') || keys.has('ArrowDown'));
-      yaw += (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'))) * dtSec * 1.65;
-      const side = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
-      const dx = (Math.sin(yaw) * step + Math.cos(yaw) * side) * dtSec * 4;
-      const dz = (Math.cos(yaw) * step - Math.sin(yaw) * side) * dtSec * 4;
-      if (canWalk(plan, { x: x + dx, z })) x += dx;
-      if (canWalk(plan, { x, z: z + dz })) z += dz;
-      camera.position.set(x, 1.72, z);
-      camera.rotation.set(-pitch, yaw, 0);
-    } else {
-      camera.position.set(Math.sin(yaw) * 65, Math.max(3, 18 - pitch * 26), -58 + Math.abs(yaw) * 15);
-      camera.setTarget(new Vector3(0, 6, 20));
-    }
+    camera.position.set(Math.sin(yaw) * 65, Math.max(3, 18 - pitch * 26), -58 + Math.abs(yaw) * 15);
+    camera.setTarget(new Vector3(0, 6, 20));
     const ctx = { dtSec, timeSec, camera, reducedMotion: reduced, focus };
     const now = performance.now();
     if (now >= nextSun) {
@@ -258,24 +269,14 @@ export function preview(
     scene.render();
   });
   return {
-    keys,
     suspend(value: boolean) {
       suspended = value;
-      keys.clear();
     },
     weather: (env: EnvironmentState) => sky.setEnvironment(env, false),
-    walk(value: boolean) {
-      ashore = value;
-      yaw = 0;
-      pitch = value && plan.landmark ? 0.26 : 0.12;
-      x = 0;
-      z = 2;
-      keys.clear();
-    },
     drag(dx: number, dy: number) {
       yaw += dx * 0.007;
       pitch = Math.max(-0.8, Math.min(0.9, pitch - dy * 0.006));
-      if (!ashore) yaw = Math.max(-1, Math.min(1, yaw));
+      yaw = Math.max(-1, Math.min(1, yaw));
     },
     dispose() {
       resize.disconnect();

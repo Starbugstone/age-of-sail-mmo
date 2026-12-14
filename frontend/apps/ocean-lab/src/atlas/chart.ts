@@ -47,7 +47,8 @@ export interface ShipMark {
   legs?: readonly Vec2[];
 }
 const range = (metres: number) => (metres < 1000 ? Math.round(metres) + ' m' : (metres / 1852).toFixed(1) + ' nm');
-export type Hit = { x: number; y: number; place: Town | Site };
+export type Hit = { x: number; y: number; place: Town | Site; radius: number; square?: boolean };
+
 // The NOAA overview grid supplies hill shading and offshore
 // tints. Clip them to the vector coast so kilometre-scale samples never draw
 // a false coastline. Fade them out before individual samples become visible.
@@ -203,7 +204,7 @@ export function draw(
         ctx.beginPath();
         ctx.arc(x, y, markVillages ? 2.75 : 1.75, 0, Math.PI * 2);
         ctx.fill();
-        hits.push({ x, y, place });
+        hits.push({ x, y, place, radius: markVillages ? 3 : 2 });
       }
       continue;
     }
@@ -224,7 +225,7 @@ export function draw(
         ctx.strokeStyle = '#ffedc5';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(quay.x - 4, quay.y - 4, 8, 8);
-        hits.push({ ...quay, place });
+        hits.push({ ...quay, place, radius: 5, square: true });
       }
     }
     if (!active && (x < 0 || y < 0 || x > w || y > h)) continue;
@@ -241,7 +242,7 @@ export function draw(
       r = Math.max(x + 5, tx + length + 3);
     if (!active && used.some((box) => l < box.r && r > box.l && y - 9 < box.b && y + 9 > box.t)) continue;
     used.push({ l, r, t: y - 9, b: y + 9 });
-    hits.push({ x, y, place });
+    hits.push({ x, y, place, radius: active ? 8 : town && place.rank === 4 ? 4 : 5 });
     ctx.lineWidth = active ? 3 : 1.6;
     ctx.strokeStyle = '#fff4ce';
     ctx.fillStyle = active ? '#b32c13' : town && place.rank === 4 ? '#195351' : town ? '#763724' : '#165e5d';

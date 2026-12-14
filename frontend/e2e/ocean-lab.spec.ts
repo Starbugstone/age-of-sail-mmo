@@ -4,7 +4,7 @@ test('the game starts off Venice and responds to the helm', async ({ page }) => 
   const landmark = page.waitForResponse((r) => r.url().endsWith('/campanile.glb') && r.ok(), { timeout: 60000 });
   await page.goto('/?quality=low');
   await landmark;
-  await expect(page.getByRole('button', { name: 'Visit Venice' })).toBeVisible({ timeout: 60000 });
+  await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 60000 });
   await expect(page.locator('canvas#renderCanvas')).toBeVisible();
   await expect(page.getByTestId('minimap')).toBeVisible();
   await page.keyboard.press('w');

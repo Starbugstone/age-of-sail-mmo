@@ -31,6 +31,25 @@ final class MarketTest extends WebCase
         self::assertNull($rules->quote($b, 50, false, 1));
     }
 
+    public function testStorageMovesCargoOnceWithoutMovingPricesOrSilver(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->client->loginUser($this->user('Warehouse keeper'));
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        $this->postJson(self::VENICE, self::BUY);
+        $before = $this->json()['board'];
+        $deposit = [...self::BUY, 'commandId' => 'store-venice-grain-001', 'side' => 'store', 'total' => 0];
+        $this->postJson(self::BURANO, $deposit);
+        self::assertSame('not_at_quay', $this->errorCode());
+        $this->postJson(self::VENICE, $deposit);
+        $this->postJson(self::VENICE, $deposit);
+        self::assertSame(5, $this->json()['board']['entrepot']['grain']);
+        self::assertSame([], $this->json()['board']['hold']);
+        $this->postJson(self::VENICE, [...$deposit, 'side' => 'withdraw', 'commandId' => 'take-venice-grain-001']);
+        self::assertSame($before, $this->json()['board']);
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
     public function testOrdersAreLocalAtomicSharedAndReplayable(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');

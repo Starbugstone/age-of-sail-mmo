@@ -35,6 +35,31 @@ final class GuestSeaTest extends WebCase
         $this->clock = static::mockTime('2026-12-13 12:00:00 UTC');
     }
 
+    public function testDockAndHailUseTheCurrentGuestShip(): void
+    {
+        $one = $this->startGuest();
+        $a = $this->joinAs($one);
+        $two = $this->startGuest();
+        $b = $this->joinAs($two);
+        $this->as($one);
+        $this->postJson('/api/v1/movement/dock/gn-3181402', ['epoch' => $a['epoch']]);
+        self::assertSame('not_at_quay', $this->errorCode());
+        $this->postJson('/api/v1/movement/dock/gn-3164603', ['epoch' => $a['epoch'] + 1]);
+        self::assertSame('not_joined', $this->errorCode());
+        $this->postJson('/api/v1/movement/dock/gn-3164603', ['epoch' => $a['epoch']]);
+        self::assertResponseIsSuccessful();
+        $this->postJson('/api/v1/movement/hail/'.$a['plan']['actorId'], ['epoch' => $a['epoch']]);
+        self::assertSame('out_of_range', $this->errorCode());
+        $this->postJson('/api/v1/movement/hail/'.$b['plan']['actorId'], ['epoch' => $a['epoch']]);
+        self::assertResponseIsSuccessful();
+        $this->as($two);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => $b['epoch']]);
+        self::assertTrue($this->json()['roster'][0]['hailing']);
+        $this->clock->sleep(13);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => $b['epoch']]);
+        self::assertArrayNotHasKey('hailing', $this->json()['roster'][0]);
+    }
+
     public function testAGuestSessionStartsWithAServerChosenIdentityAndNoAccount(): void
     {
         $accounts = $this->rows('user_account');

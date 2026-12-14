@@ -22,12 +22,12 @@ final class CaptainService
 {
     /**
      * What the online game may offer through the captain API. Trade runs on the Mediterranean quay
-     * markets (/api/v1/markets/{port}); there is no online entrepôt or shipyard since the island
+     * markets (/api/v1/markets/{port}); storage uses the same quay checks. There is no online refit since the island
      * endpoints were removed (docs/decisions.md 2026-12-13).
      */
     public const FEATURES = [
         'trade' => true,
-        'entrepot' => false,
+        'entrepot' => true,
         'shipyard' => false,
         'fishing' => false,
         'contracts' => false,

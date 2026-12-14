@@ -48,6 +48,18 @@ final class MovementController
         return $this->act($user, $request, fn (Actor $actor): array => $this->movement->intent($actor, $body->epoch, $body->intent()), intent: true);
     }
 
+    #[Route('/api/v1/movement/dock/{port}', name: 'api_movement_dock', requirements: ['port' => 'gn-[0-9]{1,10}'], methods: ['POST'])]
+    public function dock(#[CurrentUser] ?User $user, Request $request, string $port, #[MapRequestPayload] EpochRequest $body): JsonResponse
+    {
+        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->dock($actor, $body->epoch, $port), intent: true);
+    }
+
+    #[Route('/api/v1/movement/hail/{target}', name: 'api_movement_hail', requirements: ['target' => '[1-9][0-9]{0,9}'], methods: ['POST'])]
+    public function hail(#[CurrentUser] ?User $user, Request $request, int $target, #[MapRequestPayload] EpochRequest $body): JsonResponse
+    {
+        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->hail($actor, $body->epoch, $target), intent: true);
+    }
+
     #[Route('/api/v1/movement/sync', name: 'api_movement_sync', methods: ['POST'])]
     public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body): JsonResponse
     {

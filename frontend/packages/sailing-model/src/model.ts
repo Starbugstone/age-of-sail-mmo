@@ -28,6 +28,8 @@ import voyage from '@shared/data/sailing/voyage.json';
 export const VOYAGE_SCALE = voyage.groundScale;
 
 export interface SailingConditions {
+  /** Opposed sweeps turn a near-stationary ship without forward thrust. */
+  readonly backOars?: boolean;
   readonly seaState?: SeaStateId;
   readonly hull: HullDefinition;
   readonly wind: WindState;
@@ -142,7 +144,7 @@ export function stepShip(
   const recovery = touching
     ? 0
     : (1 - pull) * smoothWeight((edge - twa) / (Math.PI / 180)) * smoothWeight(1 - speed / 0.8);
-  const sailFloor = touching ? 0.32 : 0.04 + 0.18 * recovery;
+  const sailFloor = cond.backOars && speed < 0.8 ? 0.82 : touching ? 0.32 : 0.04 + 0.18 * recovery;
   const floor = sailFloor + pull * (voyage.rowingHelmFloor - sailFloor);
   const steerageSpeed = 0.49 * hull.maxSpeedMs;
   const authority = clamp(floor + speed / steerageSpeed, 0, 1);

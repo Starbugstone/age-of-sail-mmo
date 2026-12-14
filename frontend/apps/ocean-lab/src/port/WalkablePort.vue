@@ -5,7 +5,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { angleDelta, type EnvironmentState, type QualityPreset, type Vec2 } from '@aos/contracts';
 import type { CaptainLook } from './appearance';
 import { createCaptain } from './captain';
-import { buildVelastra } from './velastra';
+import { buildVelastra, type HarbourSetting } from './velastra';
 import { projectSigns } from './signs';
 import { createPeople } from './people';
 import { berth, stops as destinations, nearbyStop, type PortService, type Stop } from './paths';
@@ -13,6 +13,7 @@ import { Walk, walkKeys } from './walk';
 import { PortCamera, type CaptainPreview } from './portCamera';
 
 const props = defineProps<{
+  harbour?: HarbourSetting;
   name: string;
   owner: string;
   torre: boolean;
@@ -36,6 +37,7 @@ const emit = defineEmits<{
   cancelEdit: [];
 }>();
 const editing = computed(() => !!props.preview);
+const captainReady = ref(false);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const signs = ref<HTMLDivElement | null>(null);
 const failed = ref(false);
@@ -221,6 +223,7 @@ onMounted(() => {
       props.reducedMotion,
       props.quality,
       props.torre,
+      props.harbour,
     );
     watch(editing, (active) => captain?.illuminate(active, town.lampLevel));
     // Fetch the captain while the first set of townspeople is being built.
@@ -228,6 +231,7 @@ onMounted(() => {
       .then((model) => {
         if (signal.aborted) return;
         captain = model;
+        captainReady.value = true;
         for (const mesh of model.root.getChildMeshes()) {
           mesh.receiveShadows = true;
           town.shadows.addShadowCaster(mesh, false);
@@ -240,7 +244,7 @@ onMounted(() => {
         console.warn('Captain unavailable', error);
         failed.value = true;
       });
-    const crowd = createPeople(scene, town.shadows);
+    const crowd = createPeople(scene, town.shadows, props.harbour?.rank, props.quality);
     const project = projectSigns(scene, surface, signs.value!);
     const resize = new ResizeObserver(() => engine.resize());
     resize.observe(surface);
@@ -252,7 +256,7 @@ onMounted(() => {
       engine.dispose();
     };
     engine.runRenderLoop(() => {
-      if (signal.aborted) return;
+      if (signal.aborted || (props.blocked && !editing.value)) return;
       const dt = Math.max(0, Math.min(0.35, engine.getDeltaTime() / 1000));
       frame(dt);
       crowd(editing.value ? berth : walk.p, walk.route.at(-1), Math.min(dt, 0.1), props.reducedMotion);
@@ -274,6 +278,7 @@ onBeforeUnmount(() => {
   <section class="quay" data-testid="walkable-port" :aria-label="name + ' on foot'">
     <canvas
       ref="canvas"
+      :data-captain-ready="captainReady"
       tabindex="0"
       :aria-label="
         editing
@@ -303,7 +308,8 @@ onBeforeUnmount(() => {
         <div class="location">
           <h1>{{ name }}</h1>
           <span>{{ district }}</span>
-          <small>Held by {{ owner }}</small>
+          <small v-if="harbour">{{ owner }} · {{ harbour.tour ? 'Preview' : 'Docked' }}</small
+          ><small v-else>Held by {{ owner }}</small>
         </div>
         <div class="options">
           <button type="button" aria-label="Zoom out" @click="camera?.adjust(0.55)">−</button>
