@@ -143,6 +143,12 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 
+  // An account without a captain commissions one first, choosing a name and home port (docs/captains.md).
+  await expect(page.getByRole('heading', { name: 'Commission your first captain' })).toBeVisible({ timeout: 30_000 });
+  await commissionCaptain(page, name, 'Venice');
+  await expect(page.getByRole('link', { name: 'Play', exact: true })).toHaveAttribute('href', '/');
+  await page.goto(LIGHT);
+
   // The Mediterranean game loads and joins the shared sea; the HUD names the captain.
   await expect(sailing(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('captain-name')).toHaveText(name, { timeout: WORLD_MS });
@@ -359,7 +365,11 @@ async function nameplateOf(page: Page, name: string): Promise<SeaRemote> {
 }
 
 /** A confirmed, signed-in account in its own browser context, set up through the API. */
-async function signedInCaptain(browser: Browser, tag: string): Promise<{ page: Page; name: string }> {
+async function signedInCaptain(
+  browser: Browser,
+  tag: string,
+  homePort = 'Venice',
+): Promise<{ page: Page; name: string }> {
   const page = await (await browser.newContext()).newPage();
   const email = `gsea-${tag}@example.com`;
   const name = `Captain ${tag}`;
@@ -371,8 +381,63 @@ async function signedInCaptain(browser: Browser, tag: string): Promise<{ page: P
   await page.getByRole('button', { name: 'Confirm email address' }).click();
   await expect(page.getByRole('heading', { name: 'Email confirmed' })).toBeVisible();
   expect((await page.request.post('/api/v1/auth/login', { data: { email, password } })).status()).toBe(200);
+  await page.goto('/account/captains');
+  await commissionCaptain(page, name, homePort);
   return { page, name };
 }
+
+/** Commissions a captain on the captains page; the new captain becomes the account's default. */
+async function commissionCaptain(page: Page, name: string, homePort: string): Promise<void> {
+  await page.getByLabel("Captain's name").fill(name);
+  await page.getByLabel('Home port').selectOption({ label: homePort });
+  await page.getByRole('button', { name: 'Commission captain' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `Captain ${name} is commissioned` })).toBeVisible();
+}
+
+// One account, two captains, two tabs (docs/captains.md#tabs): each tab opens from its captain's
+// "Sail as" link, names that captain on every movement and market request, and sees the other
+// captain's ship on the shared sea. Both start at Naples, away from the Venice spawn the other
+// journeys share, so their ships never compete for those journeys' nameplates.
+test('one account sails two captains in two tabs at once', async ({ browser }) => {
+  test.setTimeout(600_000);
+  const tag = Date.now().toString(36).slice(-6);
+  const first = await signedInCaptain(browser, tag, 'Naples');
+  const mate = `Mate ${tag}`;
+  await commissionCaptain(first.page, mate, 'Naples');
+  const sailLink = async (name: string) => {
+    const href = await first.page.getByRole('link', { name: `Sail as ${name}` }).getAttribute('href');
+    expect(href).toMatch(/^\/\?captain=\d+$/);
+    return { href: `${href!}&quality=low`, id: href!.replace(/\D+/g, '') };
+  };
+  const [one, two] = [await sailLink(first.name), await sailLink(mate)];
+  const context = first.page.context();
+  const second = await context.newPage();
+  const tabs = [
+    { page: first.page, captain: one, sees: mate },
+    { page: second, captain: two, sees: first.name },
+  ];
+  const sent = new Map<Page, Set<string>>();
+  const errors = tabs.map(({ page }) => consoleErrors(page));
+  for (const { page } of tabs) {
+    sent.set(page, new Set());
+    await page.setViewportSize({ width: 980, height: 600 });
+    page.on('request', (r) => {
+      if (/\/api\/v1\/(movement|markets)\//.test(new URL(r.url()).pathname)) {
+        sent.get(page)!.add(r.headers()['x-maestrale-captain'] ?? 'none');
+      }
+    });
+  }
+  for (const { page, captain } of tabs) await page.goto(captain.href);
+  await Promise.all(tabs.map(({ page }) => liveOnSea(page)));
+  for (const { page, captain, sees } of tabs) {
+    expect(new URL(page.url()).searchParams.get('captain')).toBeNull();
+    expect(await page.evaluate(() => sessionStorage.getItem('aos.online.tabCaptain.v1'))).toBe(captain.id);
+    expect(await nameplateOf(page, sees)).toMatchObject({ kind: 'captain', away: false, label: sees });
+  }
+  for (const { page, captain } of tabs) expect([...sent.get(page)!]).toEqual([captain.id]);
+  expect(errors).toEqual([[], []]);
+  await context.close();
+});
 
 async function sharedMerchants(a: Page, b: Page) {
   const read = (page: Page) =>

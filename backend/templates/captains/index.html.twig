@@ -1,0 +1,94 @@
+{% extends 'base.html.twig' %}
+{% block title %}Your captains{% endblock %}
+{% block card_class %} wide{% endblock %}
+{% block head %}<script type="module" src="{{ asset('ui/captains-map.js') }}"></script>{% endblock %}
+{% macro field_error(errors, name) %}{% if errors[name] is defined %}<span class="field-error" id="{{ name }}-error">{{ errors[name] }}</span>{% endif %}{% endmacro %}
+{% block content %}
+<h1>Your captains</h1>
+<p class="links">
+    <a class="button" href="/">Play</a>
+    <a href="{{ path('app_account') }}">Back to your account</a>
+</p>
+<p class="muted">
+    You have {{ overview.count }} of {{ overview.limit }} captain{{ overview.limit == 1 ? '' : 's' }}.
+    Each captain keeps their own ship, purse and cargo. A captain you are not sailing stays where you left them, and one on a voyage keeps sailing it.
+    Each game tab sails one captain: open several captains in several tabs to sail them at the same time.
+</p>
+
+{% if overview.count > 0 %}
+<section aria-labelledby="chart-h">
+    <h2 id="chart-h">Where your captains are</h2>
+    <div class="map-wrap captains-map">
+        <svg id="captains-map" role="img" aria-label="Chart of the Mediterranean with your captains' ships. The list below gives the same positions in words."
+             data-chart-url="{{ path('app_captains_chart') }}"
+             data-ships="{{ ships|json_encode }}"></svg>
+        <div class="map-tools">
+            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+            <button type="button" id="zoom-reset">Fit</button>
+        </div>
+    </div>
+    <p class="muted" id="captains-map-state" role="status">Loading the chart…</p>
+</section>
+
+<section aria-labelledby="list-h">
+    <h2 id="list-h">Choose who to sail</h2>
+    <ul class="captain-list">
+    {% for captain in overview.captains %}
+        <li class="captain-card{% if captain.active %} active{% endif %}" data-captain-id="{{ captain.id }}">
+            <h3>{{ captain.name }}{% if captain.active %} <span class="badge good">Default</span>{% endif %}</h3>
+            <dl class="facts">
+                <dt>Where</dt><dd>{{ captain.where }}</dd>
+                <dt>Ship</dt><dd>{{ captain.hull }}</dd>
+                <dt>Purse</dt><dd class="num">{{ captain.purse }}{% if not captain.commissioned %} <span class="muted">(paid at the first trade)</span>{% endif %}</dd>
+                {% if captain.homePort %}<dt>Home port</dt><dd>{{ captain.homePort }}</dd>{% endif %}
+                <dt>Commissioned</dt><dd><time datetime="{{ captain.createdAt|date('c', 'UTC') }}">{{ captain.createdAt|date('j F Y', 'UTC') }}</time></dd>
+            </dl>
+            <div class="links">
+                <a class="button" href="/?captain={{ captain.id }}">Sail as {{ captain.name }}</a>
+                <a href="/?captain={{ captain.id }}" target="_blank" rel="noopener" aria-label="Open {{ captain.name }} in a new tab">Open in a new tab</a>
+                {% if not captain.active %}
+                <form method="post" action="{{ path('app_captains_sail', {id: captain.id}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('captains') }}">
+                    <input type="hidden" name="then" value="stay">
+                    <button type="submit" class="secondary">Make default</button>
+                </form>
+                {% endif %}
+            </div>
+        </li>
+    {% endfor %}
+    </ul>
+    <p class="muted">The default captain is the one the game sails when you start it without choosing. A game tab keeps its captain when you reload it; if two tabs sail the same captain, the newer one takes the helm.</p>
+</section>
+{% endif %}
+
+<section aria-labelledby="new-h">
+    <h2 id="new-h">{% if overview.count == 0 %}Commission your first captain{% else %}Commission a new captain{% endif %}</h2>
+    {% if overview.canCommission %}
+    {% if errors.form is defined %}<p class="notice error" role="alert">{{ errors.form }}</p>{% endif %}
+    <form method="post" action="{{ path('app_captains_commission') }}" class="stack" novalidate>
+        <label>Captain's name
+            <span class="hint">3 to 24 letters, numbers, spaces, apostrophes and hyphens. Other players see this name on your ship.</span>
+            <input type="text" name="name" value="{{ input.name }}" required minlength="3" maxlength="24" autocomplete="off"{% if first %} autofocus{% endif %}
+                   {% if errors.name is defined %}aria-invalid="true" aria-describedby="name-error"{% endif %}>
+            {{ _self.field_error(errors, 'name') }}
+        </label>
+        <label>Home port
+            <span class="hint">The captain's ship first joins the sea in this harbour.</span>
+            <select name="homePort" required {% if errors.homePort is defined %}aria-invalid="true" aria-describedby="homePort-error"{% endif %}>
+                <option value="">Choose a port…</option>
+                {% for port in home_ports %}
+                    <option value="{{ port.id }}"{% if port.id == input.homePort %} selected{% endif %}>{{ port.name }}</option>
+                {% endfor %}
+            </select>
+            {{ _self.field_error(errors, 'homePort') }}
+        </label>
+        <input type="hidden" name="_token" value="{{ csrf_token('captains') }}">
+        <button type="submit">Commission captain</button>
+    </form>
+    {% else %}
+    {% if errors.form is defined %}<p class="notice error" role="alert">{{ errors.form }}</p>{% endif %}
+    <p>You have reached your limit of {{ overview.limit }} captain{{ overview.limit == 1 ? '' : 's' }}.</p>
+    {% endif %}
+</section>
+{% endblock %}

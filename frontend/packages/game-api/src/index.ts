@@ -15,6 +15,7 @@ export {
   type ServerCaptain,
   type ServerFeatures,
 } from './captain';
+export { activeCaptain, parseCaptainRoster, type CaptainRoster, type CaptainSummary } from './captains';
 export {
   createGameApi,
   parseRetryAfter,

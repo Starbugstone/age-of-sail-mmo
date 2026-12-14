@@ -41,7 +41,8 @@ final class AccountDashboardTest extends WebCase
         self::assertStringContainsString('1 December 2026', $facts);
         self::assertMatchesRegularExpression('/Last sign-in\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/', $facts);
         self::assertSelectorNotExists('a[href="/admin"]');
-        self::assertSelectorTextContains('#captain-h + p', 'Start the game to commission your captain.');
+        self::assertSelectorExists('#captain-h + p a[href="/account/captains"]');
+        self::assertSelectorTextContains('section[aria-labelledby="captain-h"]', 'No trades yet');
         self::assertSelectorTextContains('#activity-h + .table-wrap', 'Signed in on the website');
     }
 
@@ -69,7 +70,7 @@ final class AccountDashboardTest extends WebCase
         $this->client->loginUser($this->user('Jack Rackham'));
         $crawler = $this->client->request('GET', '/account');
         $section = $crawler->filter('section[aria-labelledby="captain-h"]')->text();
-        self::assertStringContainsString('Start the game to commission your captain.', $section);
+        self::assertStringContainsString('No trades yet', $section);
         self::assertStringNotContainsString('grain', $section, 'Another player\'s captain never appears.');
         self::assertStringNotContainsString('silver', $section);
     }

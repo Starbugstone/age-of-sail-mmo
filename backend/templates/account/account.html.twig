@@ -5,17 +5,19 @@
 <h1>Captain {{ user.displayName }}</h1>
 <p class="links">
     <a class="button" href="/">Play</a>
+    <a class="button secondary" href="{{ path('app_captains') }}">Your captains</a>
     {% if is_granted('ROLE_ADMIN') %}<a class="button secondary" href="{{ path('admin_dashboard') }}">Open the admin panel</a>{% endif %}
 </p>
 <section aria-labelledby="captain-h">
-    <h2 id="captain-h">Your captain</h2>
+    <h2 id="captain-h">{% if captain is not null %}Default captain: {{ captain.name }}{% else %}Your captain{% endif %}</h2>
+    <p><a href="{{ path('app_captains') }}">Choose your captain, see where each one is, or commission a new one</a></p>
     {% include 'account/_captain.html.twig' %}
 </section>
 
 <section aria-labelledby="account-h">
     <h2 id="account-h">Account</h2>
     <dl class="facts">
-        <dt>Captain name</dt><dd>{{ user.displayName }}</dd>
+        <dt>Display name</dt><dd>{{ user.displayName }}</dd>
         <dt>Email</dt><dd>{{ user.email }}</dd>
         <dt>Status</dt><dd>{% include 'admin/_status.html.twig' %}</dd>
         <dt>Member since</dt><dd><time datetime="{{ user.createdAt|date('c', 'UTC') }}">{{ user.createdAt|date('j F Y', 'UTC') }}</time></dd>

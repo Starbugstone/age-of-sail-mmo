@@ -29,9 +29,11 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
         return $this->findOneBy(['email' => $normalizedEmail]);
     }
 
+    /** Taken by an account or by any named captain: both are names other players see (docs/captains.md). */
     public function displayNameExists(string $displayName): bool
     {
-        return null !== $this->findOneBy(['displayName' => $displayName]);
+        return null !== $this->findOneBy(['displayName' => $displayName])
+            || false !== $this->getEntityManager()->getConnection()->fetchOne('SELECT 1 FROM captain WHERE name = ?', [$displayName]);
     }
 
     public function upgradePassword(PasswordAuthenticatedUserInterface $user, string $newHashedPassword): void

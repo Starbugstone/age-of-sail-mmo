@@ -7,6 +7,7 @@ import {
   type CaptainLookJson,
   type ServerCaptain,
 } from './captain';
+import { parseCaptainRoster, type CaptainRoster } from './captains';
 
 /** Why a call did not succeed. `http` carries the backend's `{"error": {...}}` body. */
 export type ApiFailure =
@@ -57,6 +58,8 @@ export interface GameApi {
   createCaptain(look: CaptainLookJson): Promise<ApiResult<ServerCaptain>>;
   setLook(look: CaptainLookJson): Promise<ApiResult<ServerCaptain>>;
   setGuide(enabled: boolean): Promise<ApiResult<ServerCaptain>>;
+  /** `GET /api/v1/captains`: the account's captains and which one it sails (docs/api.md#captains). */
+  captains(): Promise<ApiResult<CaptainRoster>>;
   /** Called when a request that needs a session gets 401. Returns the unsubscribe function. */
   onSessionExpired(listener: () => void): () => void;
 }
@@ -115,6 +118,8 @@ const sessionAnswer = (answer: Answer): SessionAnswer | undefined =>
 const bootstrap = (answer: Answer): Bootstrap | undefined =>
   answer.status === 200 ? parseBootstrap(answer.body) : undefined;
 const captainEnvelope = (answer: Answer): ServerCaptain | undefined => parseCaptainEnvelope(answer.body);
+const captainRoster = (answer: Answer): CaptainRoster | undefined =>
+  answer.status === 200 ? (parseCaptainRoster(answer.body) ?? undefined) : undefined;
 
 export function createGameApi({
   pageUrl,
@@ -198,6 +203,7 @@ export function createGameApi({
     createCaptain: (look) => call('/api/v1/captain', { method: 'POST', body: { look } }, captainEnvelope),
     setLook: (look) => call('/api/v1/captain/look', { method: 'PUT', body: { look } }, captainEnvelope),
     setGuide: (enabled) => call('/api/v1/captain/guide', { method: 'PUT', body: { enabled } }, captainEnvelope),
+    captains: () => call('/api/v1/captains', { method: 'GET' }, captainRoster),
     onSessionExpired(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

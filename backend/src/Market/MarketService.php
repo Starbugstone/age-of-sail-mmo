@@ -25,8 +25,8 @@ use Psr\Clock\ClockInterface;
  */
 final class MarketService
 {
-    private const HULL = 'hero-merchant';
-    private const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
+    public const HULL = 'hero-merchant';
+    public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
     public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index)
     {
@@ -39,13 +39,13 @@ final class MarketService
     }
 
     /** @return array<string,mixed> */
-    public function board(int $userId, string $id): array
+    public function board(int $userId, ?int $captainId, string $id): array
     {
         $rank = $this->port($id)['rank'];
 
         $index = $this->index->snapshot();
-        $board = $this->captains->connection()->transactional(function () use ($id, $userId, $rank) {
-            $captain = $this->captains->snapshot($userId);
+        $board = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $rank) {
+            $captain = null === $captainId ? $this->captains->snapshot($userId) : $this->captains->snapshotOf($captainId);
             $stock = $lines = [];
             foreach ($this->market->listings($id, $rank) as $key => $listing) {
                 $stock[$key] = $listing['stock'];
@@ -65,7 +65,7 @@ final class MarketService
     /** @param Order $order
      * @return array<string,mixed>
      */
-    public function trade(int $userId, string $id, string $commandId, array $order): array
+    public function trade(int $userId, ?int $captainId, string $id, string $commandId, array $order): array
     {
         $port = $this->port($id);
         if (!$this->rules->known($order['commodity'])) {
@@ -84,7 +84,7 @@ final class MarketService
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
         for ($attempt = 1;; ++$attempt) {
             try {
-                return $db->transactional(fn (): array => $this->execute($userId, $port, $line, $key, $order));
+                return $db->transactional(fn (): array => $this->execute($userId, $captainId, $port, $line, $key, $order));
             } catch (RetryableException) {
                 if ($attempt >= 3) {
                     throw new MarketRefusal('busy', 'Market busy. Retry this order.', 503);
@@ -100,12 +100,13 @@ final class MarketService
      *
      * @return array<string,mixed>
      */
-    private function execute(int $userId, array $port, ?array $line, CommandKey $key, array $order): array
+    private function execute(int $userId, ?int $captainId, array $port, ?array $line, CommandKey $key, array $order): array
     {
         $db = $this->captains->connection();
         $utc = new \DateTimeZone('UTC');
         $this->captains->seed($userId, self::LOOK, self::HULL, $this->clock->now()->setTimezone($utc));
-        $captain = $this->captains->lockForUser($userId) ?? throw new \LogicException('Missing captain.');
+        // The tab's captain (validated by CaptainPin), else the active one (docs/captains.md#tabs).
+        $captain = (null === $captainId ? $this->captains->lockForUser($userId) : $this->captains->lock($captainId, $userId)) ?? throw new \LogicException('Missing captain.');
         $account = $this->captains->account($userId);
         if (null === $account || $account['suspended']) {
             throw new MarketRefusal('account_suspended', 'Account unavailable.', 403);
@@ -118,7 +119,7 @@ final class MarketService
 
             return $previous['response'];
         }
-        $ship = $this->movement->lock($userId);
+        $ship = $this->movement->lock($captain['id']);
         $state = $this->captains->loadLocked($captain, $account['name']);
         $costs = $this->captains->costs($state->id);
         $id = $port['id'];
@@ -204,7 +205,7 @@ final class MarketService
         if (null === $hull || $kg > $hull->cargoCapacityKg) {
             throw new MarketRefusal('hold_full', 'Insufficient cargo space.');
         }
-        $db->update('movement_actor', ['load_permille' => (int) round(1000 * $kg / $hull->cargoCapacityKg)], ['user_id' => $userId]);
+        $db->update('movement_actor', ['load_permille' => (int) round(1000 * $kg / $hull->cargoCapacityKg)], ['captain_id' => $captain['id']]);
 
         return $result['receipt'];
     }

@@ -7,9 +7,16 @@ defineProps<{ account: OnlineAccount }>();
 <template>
   <section v-if="account.session.state.user" class="captain" aria-label="Captain account">
     <p>
-      Captain <strong data-testid="captain-name">{{ account.session.state.user.displayName }}</strong>
+      Captain
+      <strong data-testid="captain-name">{{
+        account.identity.kind === 'captain' ? account.identity.displayName : account.session.state.user.displayName
+      }}</strong>
     </p>
-    <!-- New tabs keep this voyage open; the account pages are server-rendered. -->
+    <!-- New tabs keep this voyage open; the account pages are server-rendered. This tab keeps its
+         captain whatever is chosen there; another captain sails in another tab (docs/captains.md#tabs). -->
+    <a href="/account/captains" target="_blank" rel="noopener"
+      >Captains<span class="sr-only"> (opens a new tab)</span></a
+    >
     <a href="/account" target="_blank" rel="noopener">Account<span class="sr-only"> (opens a new tab)</span></a>
     <a v-if="account.session.state.user.admin" href="/admin" target="_blank" rel="noopener"
       >Admin<span class="sr-only"> (opens a new tab)</span></a
