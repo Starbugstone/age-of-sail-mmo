@@ -642,7 +642,7 @@ final class MovementService
 
     /**
      * Refuses a route whose estimate at the current wind exceeds voyageMaxMs. Each leg is timed
-     * at the hull's target speed on its bearing; a leg into the no-go sector never ends.
+     * at the faster of sail or oar speed on its bearing.
      *
      * @param non-empty-list<Waypoint> $route
      */

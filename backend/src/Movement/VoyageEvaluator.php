@@ -128,7 +128,7 @@ final class VoyageEvaluator
      * Seconds to sail from (x, z) through waypoints $index onwards, each leg at the hull's
      * passage speed on its bearing in $wind (Sailing::passageTarget, the speed the planner
      * settles at). Turns and acceleration are left out, so a start from rest arrives a little
-     * later than this. Null when a leg longer than the arrival radius points into the wind.
+     * later than this. In a calm or headwind the pilot can make way under oars.
      *
      * @param list<Waypoint> $waypoints
      */
@@ -141,7 +141,8 @@ final class VoyageEvaluator
             $wp = $waypoints[$i];
             $length = hypot($wp['x'] - $x, $wp['z'] - $z);
             $polar = Sailing::polarFactor($hull, Sailing::trueWindAngle(atan2($wp['x'] - $x, $wp['z'] - $z), $wind->fromRad()));
-            $speed = Sailing::passageTarget($hull, $voyage, $loadFraction, $wind->speedMs(), $wind->sea, $sails, $polar) * $voyage->groundScale;
+            $sailing = Sailing::passageTarget($hull, $voyage, $loadFraction, $wind->speedMs(), $wind->sea, $sails, $polar);
+            $speed = max($sailing, Sailing::rowingTarget($hull, $loadFraction)) * $voyage->groundScale;
             if ($length > $arriveM && $speed < 0.05) {
                 return null;
             }
@@ -185,7 +186,7 @@ final class VoyageEvaluator
             $at->t + Trajectory::durationMs($legs),
             $ended->sailing() ? PlannedPath::OPEN : self::endReason($ended),
             $wind->toArray(),
-            new Intent($intentSeq, $heading, $course->sails, false),
+            new Intent($intentSeq, $heading, $course->sails, $first->rowing),
         );
     }
 
@@ -225,6 +226,7 @@ final class VoyageEvaluator
         $passes = [];
         $wind = null;
         $heading = null;
+        $firstRowing = null;
         $end = null;
         // Each pass either reaches a waypoint or uses the rest of the step, so this is bounded.
         for ($guard = $count + 2; null === $end && $guard > 0; --$guard) {
@@ -248,7 +250,11 @@ final class VoyageEvaluator
             $deg = round(rad2deg(Sailing::wrap(atan2($wp['x'] - $p->x, $wp['z'] - $p->z))), 4);
             $wind ??= $w;
             $heading ??= $deg;
-            $path = $planner->plan($t, $p, new Intent(0, $deg, $course->sails, false), $hull, $load, $w, $limitMs);
+            // Stay on the validated leg when sail alone cannot make headway.
+            $polar = Sailing::polarFactor($hull, Sailing::trueWindAngle(deg2rad($deg), $w->fromRad()));
+            $rowing = Sailing::passageTarget($hull, $this->data->voyage(), $load, $w->speedMs(), $w->sea, $course->sails, $polar) < Sailing::rowingTarget($hull, $load);
+            $firstRowing ??= $rowing;
+            $path = $planner->plan($t, $p, new Intent(0, $deg, $course->sails, $rowing), $hull, $load, $w, $limitMs);
             $hitMs = $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
             $run = null === $hitMs ? $path->legs : self::truncate($path->legs, $hitMs);
             $runMs = Trajectory::durationMs($run);
@@ -275,7 +281,7 @@ final class VoyageEvaluator
             $next = new VoyageCheckpoint($from->step + 1, $nextT, $rest, $index, $end[0], $sailed, $t, $end[1], $from->step);
         }
 
-        return new VoyageStep($from, $legs, $next, $wind, $heading, $passes);
+        return new VoyageStep($from, $legs, $next, $wind, $heading, $passes, $firstRowing ?? false);
     }
 
     /** A local pilot may lose its render loop. Limit its existing coast-checked path

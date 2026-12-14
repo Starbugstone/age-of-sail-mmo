@@ -124,7 +124,13 @@ const town = computed(() => ship.value?.nearby.town);
  */
 const voyageEta = computed(() => {
   const v = ship.value?.voyage;
-  return v?.status === 'sailing' && v.toDestination ? v.remainingSeconds : null;
+  return v?.status === 'sailing' ? v.remainingSeconds : null;
+});
+const offlineStatus = computed(() => {
+  const reading = ship.value;
+  if (!services || !reading?.target || reading.following !== null || reading.paused) return '';
+  if (reading.voyage?.status === 'saving') return 'Saving route…';
+  return reading.voyage?.status === 'sailing' ? 'Sails offline' : 'Online only';
 });
 /** The helm times the active stop: the server's figure only once that stop is the destination. */
 const helmEta = computed(() => (ship.value && ship.value.legs.length <= 1 ? voyageEta.value : null));
@@ -544,6 +550,7 @@ onBeforeUnmount(() => {
                 "
                 >Est. {{ remaining }}</span
               >
+              <small v-if="offlineStatus" data-testid="offline-status">{{ offlineStatus }}</small>
               <small v-if="ship.message">{{ ship.message }}</small></template
             >
             <template v-else>{{ ship.message }}</template>
@@ -597,6 +604,7 @@ onBeforeUnmount(() => {
       :ship="ship"
       :passage="ship"
       :voyage-seconds="voyageEta"
+      :offline-status="offlineStatus"
       :online="services"
       :shared-sea="online"
       :store="store"

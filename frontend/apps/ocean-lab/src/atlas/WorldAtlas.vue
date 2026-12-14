@@ -50,6 +50,7 @@ const props = withDefaults(
     store?: SoloStore;
     /** Server time left to the destination while a voyage sails there; replaces the local estimate of it. */
     voyageSeconds?: number | null;
+    offlineStatus?: string;
   }>(),
   {
     ship: undefined,
@@ -59,6 +60,7 @@ const props = withDefaults(
     sharedSea: false,
     store: () => browserStore(),
     voyageSeconds: null,
+    offlineStatus: '',
   },
 );
 const underWay = computed(() => props.online || props.sharedSea);
@@ -457,6 +459,7 @@ onBeforeUnmount(() => {
           >{{ town ? 'Town · ' : '' }}{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}°
           {{ geo.lon < 0 ? 'W' : 'E' }}</span
         >
+        <small v-if="offlineStatus" data-testid="offline-status">{{ offlineStatus }}</small>
         <small v-if="ship?.target && passage" data-testid="active-eta"
           >Current waypoint ·
           {{ voyageSeconds != null && legs.length <= 1 ? duration(voyageSeconds) : legEstimate(ship.target) }}

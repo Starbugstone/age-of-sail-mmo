@@ -24,9 +24,9 @@ final class Tuning
         public readonly int $voyageStepMs = 30000,
         /** Longest voyage; also bounds the steps one evaluation can need. */
         public readonly int $voyageMaxMs = 21600000,
-        public readonly int $voyageMaxWaypoints = 12,
+        public readonly int $voyageMaxWaypoints = 160,
         /** Least distance between a route leg and the shore, world metres. */
-        public readonly float $voyageShoreMarginM = 60.0,
+        public readonly float $voyageShoreMarginM = 31.0,
         /** A waypoint counts as reached when the closest approach is within this distance. */
         public readonly float $waypointArriveM = 40.0,
         /**

@@ -26,7 +26,7 @@ export const MAX_ACTOR_NAME_LENGTH = 64;
 export const MAX_PLAN_LEGS = 512;
 export const MAX_ROSTER_ENTRIES = 512;
 /** Bounds hostile input only; the server's own cap is voyageMaxWaypoints in movement.json. */
-export const MAX_VOYAGE_WAYPOINTS = 64;
+export const MAX_VOYAGE_WAYPOINTS = 160;
 
 /**
  * Voyage states (docs/movement-sync.md#offline-voyages). `stopped` ended short of the last

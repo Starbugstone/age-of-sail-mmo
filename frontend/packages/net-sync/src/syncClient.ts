@@ -300,7 +300,7 @@ export class SyncClient {
   }
 
   /**
-   * Every join answer, voyage command answer and sync answer whose voyage changed. A join
+   * Join, command and changed sync reports unless a newer order is pending. A join
    * that ends an absence reports `distanceSailedM` above 0 once.
    */
   onVoyage(fn: (voyage: VoyageReport | null, source: VoyageSource) => void): Unsubscribe {
@@ -647,8 +647,9 @@ export class SyncClient {
       (error.code === 'idempotency_conflict' || (status >= 400 && status < 500 && status !== 408 && status !== 429))
     ) {
       // A refused route (blocked, too long, guest): drop it; the ship keeps its current orders.
-      if (this.pendingVoyage === request.voyage) this.pendingVoyage = null;
       this.markReachable();
+      if (this.pendingVoyage !== request.voyage) return;
+      this.pendingVoyage = null;
       this.errorListeners.emit(error);
     } else if (status === 429 || status >= 500 || status < 400 || status === 409 || status === 408) {
       this.fail(request, error);
@@ -727,7 +728,8 @@ export class SyncClient {
     this.planListeners.emit(joined.plan);
     if (joined.plan.wind !== undefined) this.acceptWind(joined.plan.wind);
     this.voyageReport = joined.voyage ?? null;
-    this.voyageListeners.emit(this.voyageReport, 'join');
+    // A rejoin can report an older course while the latest edit still needs to be retried.
+    if (this.pendingVoyage === null) this.voyageListeners.emit(this.voyageReport, 'join');
   }
 
   private onVoyageAnswer(request: Request, answer: VoyageResponse): void {
@@ -736,10 +738,9 @@ export class SyncClient {
     this.markReachable();
     this.acceptOwnPlan(answer.plan);
     if (answer.plan.wind !== undefined) this.acceptWind(answer.plan.wind);
-    // A newer command still waiting will report its own voyage.
-    if (this.pendingVoyage !== null) return;
+    // Retain the last accepted course if the next edit fails, but never confirm that edit early.
     this.voyageReport = answer.voyage;
-    this.voyageListeners.emit(answer.voyage, 'command');
+    if (this.pendingVoyage === null) this.voyageListeners.emit(answer.voyage, 'command');
   }
 
   private onIntentAnswer(request: Request, answer: IntentResponse): void {

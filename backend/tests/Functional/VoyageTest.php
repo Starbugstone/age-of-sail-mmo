@@ -244,6 +244,33 @@ final class VoyageTest extends WebCase
         self::assertSame($now, $this->course($user)->t0);
     }
 
+    public function testFullChartCourseSurvivesAHeadwindAndTwoAbsences(): void
+    {
+        $user = $this->user('Adriatic Pilot');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        // Fallback wind blows from 315 degrees. The whole course is directly upwind.
+        $route = [];
+        for ($i = 1; $i <= 160; ++$i) {
+            $route[] = ['x' => self::IONIAN[0] - $i * 100, 'z' => self::IONIAN[1] + $i * 100];
+        }
+        $order = $this->setVoyage($user, $epoch, $route);
+        self::assertResponseIsSuccessful();
+        self::assertTrue(self::arr(self::arr($order['plan'])['intent'])['rowing']);
+        $this->leave($user, $epoch);
+        $this->clock->sleep(740);
+        $join = $this->join($user);
+        $resumed = self::arr($join['voyage']);
+        self::assertSame('sailing', $resumed['status']);
+        self::assertEquals($route, $resumed['waypoints']);
+        self::assertGreaterThanOrEqual(12, $resumed['currentIndex']);
+        self::assertGreaterThan(3300, $resumed['distanceSailedM']);
+        $this->leave($user, self::int($join['epoch']));
+        $this->clock->sleep(5000);
+        $arrival = self::arr($this->join($user)['voyage']);
+        self::assertSame('arrived', $arrival['status']);
+        self::assertSame(160, $arrival['currentIndex']);
+    }
+
     public function testRoutesAreCappedInWaypointsAndDuration(): void
     {
         $user = $this->user('Jacquotte Delahaye');
@@ -260,7 +287,7 @@ final class VoyageTest extends WebCase
 
         // Twelve 100 km legs back and forth in open water: about 22 h at 15 m/s.
         $long = [];
-        for ($i = 0; $i < $tuning->voyageMaxWaypoints; ++$i) {
+        for ($i = 0; $i < 12; ++$i) {
             $long[] = 0 === $i % 2 ? ['x' => 319300.0, 'z' => -55660.0] : self::IONIAN_WAYPOINT;
         }
         $this->setVoyage($user, $epoch, $long, 'long-route-000000001');

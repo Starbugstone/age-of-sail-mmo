@@ -50,13 +50,14 @@ describe('voyage words', () => {
     expect(voyageRefusal({ request: 'voyage', status: 403, code: 'other', message: 'Nope' })).toMatch(/Nope/);
   });
 
-  it('sends at most one voyage worth of stops and keeps the rest in order', () => {
-    const stops = Array.from({ length: 30 }, (_, i) => ({ x: i, z: -i }));
-    const { now, later } = voyageStops(stops);
-    expect(now).toEqual(stops.slice(0, DEFAULT_TUNING.voyageMaxWaypoints));
-    expect(later).toEqual(stops.slice(DEFAULT_TUNING.voyageMaxWaypoints));
-    expect(voyageStops(stops.slice(0, 3))).toEqual({ now: stops.slice(0, 3), later: [] });
-    expect(voyageStops(stops, 25).later).toHaveLength(5);
-    expect(() => voyageStops(stops, 0)).toThrow(RangeError);
+  it('sends every plotted turn within the server request limit', () => {
+    const stops = Array.from({ length: 160 }, (_, i) => ({ x: -1929000.123456 + i, z: -1001000.123456 }));
+    const waypoints = voyageStops(stops);
+    expect(waypoints).toHaveLength(stops.length);
+    expect(waypoints.length).toBeLessThanOrEqual(DEFAULT_TUNING.voyageMaxWaypoints);
+    expect(waypoints.at(-1)).toEqual({ x: -1928841.123, z: -1001000.123 });
+    expect(
+      JSON.stringify({ epoch: 2000000000, commandId: 'a'.repeat(64), waypoints, sails: 'reefed' }).length,
+    ).toBeLessThan(8192);
   });
 });

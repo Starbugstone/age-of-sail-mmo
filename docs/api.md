@@ -80,6 +80,8 @@ The links in emails open the account pages (`/verify-email`, `/reset-password`),
 {"epoch": 2, "commandId": "c1d2e3f4-0000-4000-8000-000000000002", "cancel": true}
 ```
 
+Send the entire course in one command, with 1–160 ordered waypoints and coordinates rounded to millimetres. The body limit is 8 KiB. The pilot can row into a headwind. Routes estimated to take more than six hours are refused. Wait for a successful response with status `sailing` before relying on offline progress.
+
 The answer is `{serverTimeMs, leaseUntilMs, plan, voyage}`. Join and sync add the same `voyage` object while a voyage sails, and after it arrived or stopped until the next order:
 
 ```json

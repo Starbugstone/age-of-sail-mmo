@@ -94,6 +94,11 @@ final class Sailing
         return $seaFactor * $efficiency * min($hull->maxSpeedMs, $polar * $windMs * $power) / self::massRatio($hull, $loadFraction) ** 0.22;
     }
 
+    public static function rowingTarget(Hull $hull, float $loadFraction): float
+    {
+        return $hull->rowingSpeedMs / self::massRatio($hull, $loadFraction) ** 0.22;
+    }
+
     public static function responseTimeSec(Hull $hull, Voyage $voyage, float $inertia, string $sails, bool $slowing): float
     {
         $coast = $hull->coastTimeSec * ('furled' === $sails ? $voyage->furledCoastFactor : 1.0);

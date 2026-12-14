@@ -1178,6 +1178,22 @@ describe('SyncClient: voyages', () => {
     expect(h.transport.kinds.filter((kind) => kind === 'intent')).toHaveLength(1);
   });
 
+  it('confirms only the latest course when edits overlap a refusal and a rejoin', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.setVoyage(route.slice(0, 1));
+    h.client.setVoyage(route);
+    await h.transport.respond(422, apiError('route_blocked'));
+    expect(h.errors).toEqual([]);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    await h.answerJoin(pollMs, sailing({ waypoints: route.slice(0, 1) }));
+    expect(h.voyages).toEqual([{ voyage: null, source: 'join' }]);
+    expect(h.transport.last.body.waypoints).toEqual(route);
+    await h.answerVoyage(sailing());
+    expect(h.voyages.at(-1)).toEqual({ voyage: sailing(), source: 'command' });
+  });
+
   it('retries a lost voyage command with the same id', async () => {
     const h = new Harness();
     await h.joined();

@@ -22,6 +22,7 @@ final class VoyageStep
         public readonly ?Wind $wind,
         public readonly ?float $headingDeg,
         public readonly array $passes,
+        public readonly bool $rowing = false,
     ) {
     }
 }

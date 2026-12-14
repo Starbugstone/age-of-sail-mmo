@@ -27,7 +27,7 @@ final class Planner
         $availableMs = max(0, $limitMs - $t0);
         $massRatio = Sailing::massRatio($hull, $loadFraction);
         $inertia = Sailing::inertia($massRatio);
-        $rowingTarget = $intent->rowing ? $hull->rowingSpeedMs / $massRatio ** 0.22 : 0.0;
+        $rowingTarget = $intent->rowing ? Sailing::rowingTarget($hull, $loadFraction) : 0.0;
         $targetSpeed = fn (float $h): float => max(
             $rowingTarget,
             Sailing::passageTarget($hull, $this->voyage, $loadFraction, $wind->speedMs(), $wind->sea, $intent->sails, Sailing::polarFactor($hull, Sailing::trueWindAngle($h, $wind->fromRad()))),

@@ -17,6 +17,8 @@ describe('fetch transport', () => {
     expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
     expect(init.body).toBe('{"epoch":3}');
     expect(init.keepalive).toBe(false);
+    await fetchTransport(fake).post('/api/v1/movement/voyage', { epoch: 3 });
+    expect(calls[1]![1].keepalive).toBe(true);
   });
 
   it('hands error statuses through and survives a body that is not JSON', async () => {

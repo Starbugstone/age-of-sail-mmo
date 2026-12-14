@@ -3,19 +3,11 @@
  * captain reads on return, the time left to the waypoint and the reason a route was refused.
  */
 import type { Vec2 } from '@aos/contracts';
-import { DEFAULT_TUNING, type SyncError, type VoyageReport } from '@aos/net-sync';
+import type { SyncError, VoyageReport } from '@aos/net-sync';
 
-/**
- * Splits a plotted course into the stops one voyage carries, at most the server's
- * voyageMaxWaypoints, and the stops left for the voyages sent after it arrives.
- */
-export function voyageStops(
-  stops: readonly Vec2[],
-  max = DEFAULT_TUNING.voyageMaxWaypoints,
-): { now: Vec2[]; later: Vec2[] } {
-  if (!Number.isInteger(max) || max < 1) throw new RangeError('a voyage carries at least one waypoint');
-  const copy = stops.map((p) => ({ x: p.x, z: p.z }));
-  return { now: copy.slice(0, max), later: copy.slice(max) };
+/** Match the server's millimetre precision so a full chart course fits in the JSON request. */
+export function voyageStops(stops: readonly Vec2[]): Vec2[] {
+  return stops.map(({ x, z }) => ({ x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 }));
 }
 
 /** "2 h 05 min", "12 min", "under a minute". */
@@ -64,7 +56,7 @@ export function voyageRefusal(error: SyncError): string {
     case 'route_blocked':
       return 'Land lies across that course. Plot a waypoint in open water; the pilot steers only while you are online.';
     case 'voyage_too_long':
-      return 'Too far, or into the wind, for one voyage. The pilot steers only while you are online.';
+      return 'Too far for a six-hour voyage. Choose a closer waypoint to sail offline.';
     case 'registered_only':
       return 'Guests cannot leave a voyage running. The pilot steers only while you are online.';
     default:
