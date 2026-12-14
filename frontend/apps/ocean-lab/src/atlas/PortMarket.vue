@@ -59,6 +59,7 @@ const canTrade = computed(
     distance(props.ship.pos, waterfront(props.town)) < 475 &&
     (props.ship.speed ?? Infinity) < 1 &&
     props.ship.sails === 'furled' &&
+    !props.ship.anchored &&
     !props.ship.rowing &&
     (!props.online || props.ship.epoch),
 );

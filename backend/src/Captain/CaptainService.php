@@ -29,7 +29,7 @@ final class CaptainService
         'trade' => true,
         'entrepot' => true,
         'shipyard' => false,
-        'fishing' => false,
+        'fishing' => true,
         'contracts' => false,
         'pve' => false,
         'piracy' => false,

@@ -16,6 +16,30 @@ final class MarketTest extends WebCase
     private const BURANO = '/api/v1/markets/gn-3181402';
     private const BUY = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 932, 'epoch' => 1, 'commandId' => 'order-venice-grain-001'];
 
+    public function testMerchantCallsAreProjectedOnceOnBothBoardsAndLockedOrders(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->client->loginUser($this->user('Canal Merchant'));
+        $this->client->request('GET', self::VENICE);
+        $start = $this->json()['board']['stock'];
+        $clock->sleep(1700);
+        $this->client->request('GET', self::VENICE);
+        $before = $this->json()['board']['stock'];
+        self::assertLessThan($start['salt'], $before['salt']);
+        self::assertGreaterThan($start['grain'], $before['grain']);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        $rules = self::getContainer()->get(MarketRules::class);
+        $price = $rules->quote($rules->lines('gn-3164603', 1)['salt'], $before['salt'], true, 1);
+        $order = [...self::BUY, 'commodity' => 'salt', 'units' => 1, 'total' => $price];
+        $this->postJson(self::VENICE, $order);
+        self::assertResponseIsSuccessful();
+        $this->postJson(self::VENICE, $order);
+        self::assertSame($before['salt'] - 1, $this->json()['board']['stock']['salt']);
+        $clock->sleep(100);
+        $this->client->request('GET', self::VENICE);
+        self::assertSame($start, $this->json()['board']['stock']);
+    }
+
     public function testTheSameShipmentMovesTheVillageMarketFurther(): void
     {
         $rules = self::getContainer()->get(MarketRules::class);

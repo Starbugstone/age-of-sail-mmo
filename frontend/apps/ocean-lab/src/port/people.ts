@@ -7,7 +7,7 @@ import { CreateDiscVertexData } from '@babylonjs/core/Meshes/Builders/discBuilde
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { angleDelta, clamp, type QualityPreset, type Vec2 } from '@aos/contracts';
+import { angleDelta, clamp, type Vec2 } from '@aos/contracts';
 import { merchants } from './paths';
 import { chin, figureRig, stride } from './figureRig';
 import { swatch } from './finish';
@@ -67,7 +67,7 @@ function attendant({ mesh, rig }: ReturnType<typeof resident>, index: number) {
   };
 }
 
-export function createPeople(scene: Scene, shadows: ShadowGenerator, rank = 4, quality: QualityPreset = 'medium') {
+export function createPeople(scene: Scene, shadows: ShadowGenerator, rank = 4, utcNow?: () => number, townId = '') {
   const shade = new StandardMaterial('contact shadow', scene);
   shade.disableLighting = true;
   shade.emissiveColor = Color3.FromHexString('#201425');
@@ -105,6 +105,7 @@ export function createPeople(scene: Scene, shadows: ShadowGenerator, rank = 4, q
     return attendant(vendor, i);
   });
   // Straight promenades clear of the service counters and the planted beds.
+  const townOffset = Number(townId.slice(3)) % 86400;
   const locals = (
     [
       [-27, 3, -3, 3],
@@ -126,7 +127,7 @@ export function createPeople(scene: Scene, shadows: ShadowGenerator, rank = 4, q
       [12, 15.2, 28, 15.2],
     ] as const
   )
-    .slice(0, 9 + Math.min(quality === 'low' ? 4 : 8, (4 - rank) * 3))
+    .slice(0, 9 + Math.min(8, (4 - rank) * 3))
     .map(([x, z, u, v], i) => {
       const dx = u - x,
         dz = v - z,
@@ -178,7 +179,13 @@ export function createPeople(scene: Scene, shadows: ShadowGenerator, rank = 4, q
   return (position: Vec2, destination: Vec2 | undefined, dt: number, reducedMotion: boolean) => {
     contact.position.set(position.x, 0.038, position.z);
     if (!reducedMotion || !posed) {
-      if (!reducedMotion) time += dt;
+      if (utcNow) {
+        // Half pace overnight, with a continuous clock across both shift changes.
+        const utc = utcNow() / 1000,
+          day = Math.floor(utc / 86400),
+          seconds = utc % 86400;
+        time = day * 72000 + 0.5 * seconds + 0.5 * Math.min(57600, Math.max(0, seconds - 21600)) + townOffset;
+      } else if (!reducedMotion) time += dt;
       for (const stroll of locals) stroll(time, reducedMotion);
       for (const attend of crowd) attend(position, time, reducedMotion ? 0 : dt);
       posed = true;

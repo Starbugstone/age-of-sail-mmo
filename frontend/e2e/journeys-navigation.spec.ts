@@ -7,14 +7,20 @@ test('the sailing sky follows UTC in Venice without reloading the scene', async 
   await page.clock.setFixedTime(new Date('2026-12-13T11:00:00Z'));
   await page.goto('/?quality=low');
   await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 80000 });
-  await expect(page.locator('.location')).toContainText('Daylight');
+  const menu = page.getByRole('button', { name: 'Sailing menu' });
+  await menu.click();
+  await expect(page.getByRole('dialog')).toContainText('Daylight');
+  await page.keyboard.press('Escape');
   await page.screenshot({ path: 'lab-captures/atlas/venice-day.png' });
   const night = Date.parse('2026-12-13T20:00:00Z');
   await page.clock.setFixedTime(night);
   expect(await page.evaluate(() => Date.now())).toBe(night);
   // The sky and HUD update on rendered frames. Software WebGL can take tens
   // of seconds to present a frame under load, especially after a screenshot.
-  await expect(page.locator('.location')).toContainText('Night', { timeout: 90000 });
+  await expect.poll(async () => (await inspect(page)).utcMs, { timeout: 90000 }).toBe(night);
+  await menu.click();
+  await expect(page.getByRole('dialog')).toContainText('Night');
+  await page.keyboard.press('Escape');
   await page.screenshot({ path: 'lab-captures/atlas/venice-night.png' });
 });
 
@@ -43,6 +49,15 @@ test('Mediterranean routing from the minimap and atlas reaches the helm', async 
   await map.click({
     position: { x: rect.width * (0.5 + 942 / 12000), y: rect.height / 2 + (825 * rect.width) / 12000 },
   });
+  await expect(atlas.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
+  const first = (await inspect(page)).target;
+  await map.click({
+    modifiers: ['Shift'],
+    position: { x: rect.width * (0.5 + 1150 / 12000), y: rect.height / 2 + (960 * rect.width) / 12000 },
+  });
+  await expect(atlas.locator('summary')).toBeVisible();
+  expect((await inspect(page)).legs[0]).toEqual(first);
+  await atlas.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(pilot).toBeVisible({ timeout: 15000 });
 });
 
@@ -113,7 +128,8 @@ test('a waypoint plotted on the chart shows on chart, inset and sea, and the pil
   await map.click({
     position: { x: rect.width * (0.5 + 942 / 12000), y: rect.height / 2 + (825 * rect.width) / 12000 },
   });
-  await expect(atlas).toBeHidden({ timeout: 30_000 });
+  await expect(atlas.getByTestId('active-eta')).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('m');
   await expect(pilot).toBeVisible({ timeout: 60_000 });
   const plotted = await inspect(page);
   const target = plotted.target!;
@@ -204,10 +220,9 @@ test('the atlas plots out of the Venice lagoon, lists real times and protects be
   await search.fill('Trieste');
   await search.press('Enter');
   await atlas.getByRole('button', { name: 'Plot approach' }).click();
-  await expect(atlas).toBeHidden({ timeout: 60000 });
+  await expect(atlas.getByTestId('active-eta')).toBeVisible({ timeout: 60000 });
   const route = await inspect(page);
   expect(route.legs.length).toBeGreaterThan(2);
-  await page.keyboard.press('m');
   await atlas.locator('summary').click();
   const rows = atlas.locator('.leg');
   await expect(rows).toHaveCount(route.legs.length);
@@ -256,4 +271,28 @@ test('row clear turns a stalled brig into open water without needing sail', asyn
   expect(Math.hypot(end.pos.x + 233260, end.pos.z - 825788)).toBeGreaterThan(50);
   await expect(page.getByTestId('sail-setting')).toHaveText('furled');
   await expect(recover).toBeHidden();
+});
+
+test('drop anchor on a daily fishing ground, haul once and weigh anchor', async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 536 });
+  const noon = Date.parse('2026-12-13T12:00:00Z');
+  await page.clock.setFixedTime(noon);
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'maestrale.mediterranean.solo.v1',
+      JSON.stringify({ pos: { x: -233171, z: 827385 }, headingRad: 0 }),
+    ),
+  );
+  await page.goto('/?quality=low');
+  await page.getByRole('button', { name: 'Anchor', exact: true }).click({ timeout: 150000 });
+  await page.getByRole('button', { name: 'Cast nets' }).click({ timeout: 30000 });
+  await expect(page.getByRole('button', { name: /Nets soaking/ })).toBeDisabled({ timeout: 20000 });
+  await page.clock.setFixedTime(noon + 121000);
+  await page.getByRole('button', { name: /Haul 4 fish/ }).click({ timeout: 90000 });
+  await expect(page.getByRole('button', { name: /Nets drying/ })).toBeDisabled({ timeout: 20000 });
+  expect(await page.evaluate(() => localStorage.getItem('maestrale.solo.trade.v1'))).toContain('"fresh-fish":4');
+  // Let the eight-second haul finish before weighing. The windlass runs on fixed sailing ticks.
+  await page.clock.setFixedTime(noon + 131000);
+  await page.getByRole('button', { name: 'Weigh', exact: true }).click({ timeout: 60000 });
+  await expect(page.getByRole('button', { name: 'Anchor', exact: true })).toBeVisible({ timeout: 150000 });
 });

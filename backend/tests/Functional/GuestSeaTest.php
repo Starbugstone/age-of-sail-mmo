@@ -35,6 +35,25 @@ final class GuestSeaTest extends WebCase
         $this->clock = static::mockTime('2026-12-13 12:00:00 UTC');
     }
 
+    public function testGuestCanAnchorOnTheBankButCannotMintPersistentFish(): void
+    {
+        $guest = $this->startGuest();
+        $ship = $this->joinAs($guest);
+        $epoch = ['epoch' => $ship['epoch']];
+        $this->db()->executeStatement("UPDATE movement_actor SET plan=JSON_SET(plan,'$.start.x',-233171,'$.start.z',827385) WHERE id=?", [$ship['plan']['actorId']]);
+        $this->postJson('/api/v1/movement/anchor/down', $epoch);
+        self::assertResponseIsSuccessful();
+        $this->postJson('/api/v1/movement/anchor/down', $epoch);
+        self::assertTrue($this->json()['anchored']);
+        $this->postJson('/api/v1/movement/sync', $epoch);
+        self::assertTrue($this->json()['sea']['anchored']);
+        $this->postJson('/api/v1/markets/gn-3164603', [...$epoch, 'commodity' => 'fresh-fish', 'units' => 1, 'total' => 0, 'side' => 'haul', 'commandId' => 'order-fishing-guest-001']);
+        self::assertResponseStatusCodeSame(401);
+        $this->postJson('/api/v1/movement/anchor/up', $epoch);
+        self::assertFalse($this->json()['anchored']);
+        self::assertSame(0, $this->rows('captain'));
+    }
+
     public function testDockAndHailUseTheCurrentGuestShip(): void
     {
         $one = $this->startGuest();

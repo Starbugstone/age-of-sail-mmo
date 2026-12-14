@@ -178,7 +178,7 @@ export class SyncClient {
 
   private readonly stateListeners = new Listeners<[state: SyncState, previous: SyncState]>();
   private readonly planListeners = new Listeners<[plan: MovementPlan]>();
-  private readonly rosterListeners = new Listeners<[entries: RosterEntry[], serverNow: number]>();
+  private readonly rosterListeners = new Listeners<[entries: RosterEntry[], serverNow: number, reply: SyncResponse]>();
   private readonly windListeners = new Listeners<[wind: PlanWind]>();
   private readonly errorListeners = new Listeners<[error: SyncError]>();
   private readonly voyageListeners = new Listeners<[voyage: VoyageReport | null, source: VoyageSource]>();
@@ -279,7 +279,7 @@ export class SyncClient {
     return this.planListeners.add(fn);
   }
 
-  onRoster(fn: (entries: RosterEntry[], serverNow: number) => void): Unsubscribe {
+  onRoster(fn: (entries: RosterEntry[], serverNow: number, reply: SyncResponse) => void): Unsubscribe {
     return this.rosterListeners.add(fn);
   }
 
@@ -752,7 +752,7 @@ export class SyncClient {
     this.markReachable();
     this.acceptOwnPlan(answer.plan);
     this.acceptWind(answer.wind);
-    this.rosterListeners.emit(answer.roster, this.serverNow());
+    this.rosterListeners.emit(answer.roster, this.serverNow(), answer);
     const voyage = answer.voyage ?? null;
     // A command in flight answers for itself; a cancelled voyage stays reported until replaced.
     if (this.pendingVoyage !== null || (voyage === null && this.voyageReport?.status === 'cancelled')) return;

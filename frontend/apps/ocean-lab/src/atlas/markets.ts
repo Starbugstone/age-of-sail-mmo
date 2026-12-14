@@ -114,3 +114,16 @@ export function lotLimits(board: Board, line: Line, item: (typeof commodities)[n
     withdraw: Math.min(10, space, board.entrepot?.[item.id] ?? 0),
   };
 }
+
+export function landFish(store: SoloStore, units: number) {
+  const save: Saved = (JSON.parse(store.getItem(key) ?? 'null') as Saved | null) ?? {
+    purse: rules.startingPurseMinor,
+    hold: {},
+    markets: {},
+  };
+  save.hold['fresh-fish'] = (save.hold['fresh-fish'] ?? 0) + units;
+  const kg = mass(save.hold);
+  if (kg > cargoCapacityKg) throw Error('Insufficient cargo space.');
+  store.setItem(key, JSON.stringify(save));
+  return kg;
+}

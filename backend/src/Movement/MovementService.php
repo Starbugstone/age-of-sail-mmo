@@ -34,7 +34,7 @@ final class MovementService
     public function __construct(
         private readonly MovementStore $store,
         private readonly WorldMap $world,
-        private readonly MovementData $data,
+        private readonly MovementData $data, private readonly Shipping $shipping,
         private readonly ShipLoadout $loadout,
         private readonly ClockInterface $clock,
         private readonly MovementWind $wind,
@@ -98,6 +98,9 @@ final class MovementService
             $plan = $this->issue($actorId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease);
             $next = [
                 'id' => $actorId,
+                'anchored' => $resume && $row['anchored'],
+                'cast_ms' => $resume ? $row['cast_ms'] : null,
+                'fish_ready_ms' => $row['fish_ready_ms'] ?? null,
                 'user_id' => $actor->userId,
                 'guest_key' => $actor->guestKey,
                 'guest_label' => $actor->guestLabel,
@@ -147,7 +150,7 @@ final class MovementService
             $ship = $this->claim($row, $epoch, $now);
             $voyage = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
             $pose = $ship['plan']->evaluate(min($now, $ship['plan_end_ms']));
-            if (VoyageStore::SAILING === ($voyage['status'] ?? null) || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $quay['x'], $pose->z - $quay['z']) >= 475) {
+            if ($ship['anchored'] || VoyageStore::SAILING === ($voyage['status'] ?? null) || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $quay['x'], $pose->z - $quay['z']) >= 475) {
                 throw MovementException::of('not_at_quay');
             }
             // Take the last drift off at the actual mooring. A retry at rest is a read.
@@ -162,6 +165,35 @@ final class MovementService
         });
 
         return ['port' => $port, 'epoch' => $epoch];
+    }
+
+    /** @return array{anchored:bool,serverTimeMs:int} */
+    public function anchor(Actor $actor, int $epoch, bool $down): array
+    {
+        $this->guardGuestPlay($actor);
+
+        return $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $down): array {
+            $now = $this->now();
+            $ship = $this->claim($row, $epoch, $now);
+            if ($down !== $ship['anchored']) {
+                $before = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
+                [$pose,$voyage] = $this->endVoyage($before, $ship, $now);
+                if ($down && !$this->data->canAnchor($pose, $ship['hull_id'])) {
+                    throw MovementException::of('too_deep');
+                }
+                if ($down && $pose->v >= 1852 / 3600) {
+                    throw MovementException::of('too_fast');
+                }
+                $stop = new Pose($pose->x, $pose->z, $pose->h, 0.0);
+                $intent = Intent::hold($pose->h)->withSeq($ship['intent_seq']);
+                $plan = $this->issue($ship['id'], $ship['scene_id'], $epoch, $ship['revision'] + 1, $now, $stop, $intent, $this->loadoutOf($ship), $ship['lease_until_ms']);
+                $next = [...$ship, 'anchored' => $down, 'cast_ms' => null, 'revision' => $plan->rev, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'updated_at_ms' => $now];
+                $this->store->save($next);
+                $this->keepAway($voyage, $next, $now, $voyage !== $before);
+            }
+
+            return ['anchored' => $down, 'serverTimeMs' => $now];
+        });
     }
 
     /** @return array{untilMs: int} */
@@ -193,7 +225,7 @@ final class MovementService
 
         [$outcome, $row] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $intent, $now, $tuning): array {
             $row = $this->claim($row, $epoch, $now);
-            if ($intent->seq <= $row['intent_seq']) {
+            if ($row['anchored'] || $intent->seq <= $row['intent_seq']) {
                 return ['stale', $row];
             }
             $before = $actor->isGuest() ? null : $this->voyages->lock($row['id']);
@@ -212,7 +244,7 @@ final class MovementService
         return ['outcome' => $outcome, 'serverTimeMs' => $now, 'leaseUntilMs' => $row['lease_until_ms'], 'plan' => $row['plan']->toArray()];
     }
 
-    /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, voyage?: VoyageAnswer} */
+    /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, sea:array<string,mixed>, voyage?: VoyageAnswer} */
     public function sync(Actor $actor, int $epoch): array
     {
         $guestsOpen = $this->guardGuestPlay($actor);
@@ -278,6 +310,7 @@ final class MovementService
             'nextPollMs' => $tuning->pollMs,
             'plan' => $row['plan']->toArray(),
             'wind' => $this->windAt($row, $now)->toArray(),
+            'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => $this->shipping->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now)],
             'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
         $report = $this->voyageAnswer($voyage, $now, $state);
@@ -348,6 +381,9 @@ final class MovementService
             $loadout = $this->loadoutOf($row);
             [$pose] = $this->currentPose($voyage, $row, $now);
             $start = (new Pose($pose->x, $pose->z, $pose->h, $pose->v))->rounded();
+            if ($row['anchored']) {
+                throw MovementException::of('anchored');
+            }
             $this->refuseLongRoutes($start, $route, $sails, $loadout, $row['scene_id'], $now);
             $route = $this->routes->route($start, $route, $loadout->hull);
             $course = new VoyageCourse($row['id'], $row['scene_id'], ($voyage['rev'] ?? 0) + 1, $now, $start, $route, $sails, $loadout->hull->id, $loadout->loadPermille);

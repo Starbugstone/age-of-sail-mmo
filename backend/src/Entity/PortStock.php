@@ -20,6 +20,9 @@ class PortStock
     #[ORM\Column(options: ['unsigned' => true])]
     private int $tick = 0;
 
+    #[ORM\Column(options: ['default' => 0])]
+    private int $merchantFlow = 0;
+
     private function __construct()
     {
     }

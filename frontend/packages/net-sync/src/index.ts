@@ -44,6 +44,8 @@ export {
   type RosterEntry,
   type SailSetting,
   type SyncResponse,
+  type MerchantPlan,
+  type SeaState,
   type VoyageReport,
   type VoyageRequest,
   type VoyageResponse,

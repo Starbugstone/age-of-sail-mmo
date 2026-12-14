@@ -62,6 +62,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, total}` → 200 `{board, receipt}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 | POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?}` |
+| POST | `/api/v1/movement/anchor/{down,up}` | `{epoch}` → `{anchored, serverTimeMs}` for captains and guests. Dropping can return `too_deep` or `too_fast`. |
 | POST | `/api/v1/movement/dock/{port}` | `{epoch}` → `{port, epoch}` after a live quay check. A sailing voyage or an unsafe approach gives `not_at_quay`. |
 | POST | `/api/v1/movement/hail/{target}` | `{epoch}` → `{untilMs}` for a live actor within 1,500 m. Only that recipient sees `hailing: true` for 12 seconds. |
 | POST | `/api/v1/movement/voyage` | Set, replace or cancel a voyage that sails on while the captain is offline (registered captains; a guest gets 403 `registered_only`): see [voyage](#voyage) |
@@ -110,7 +111,7 @@ One captain per account, owned by the server. The game caches the JSON below and
  "hold": {}, "entrepot": {}}
 ```
 
-- **Bootstrap** `GET /api/v1/captain[?knownRevision=N]`: `{serverTimeMs, user: {id, displayName, admin}, rulesVersion, features, links: {account, admin|null}, captain|null}`. When `knownRevision` equals the current revision the answer is `{serverTimeMs, unchanged: true, revision}`. It never creates or changes anything. `features` lists `trade` and `entrepot` as `true` (the [quay markets](#markets)) and `shipyard`, `fishing`, `contracts`, `pve` and `piracy` as `false` (offline demo only until they run on server time).
+- **Bootstrap** `GET /api/v1/captain[?knownRevision=N]`: `{serverTimeMs, user: {id, displayName, admin}, rulesVersion, features, links: {account, admin|null}, captain|null}`. When `knownRevision` equals the current revision the answer is `{serverTimeMs, unchanged: true, revision}`. It never creates or changes anything. `features` lists `trade`, `fishing` and `entrepot` as `true` (the [quay markets](#markets)) and `shipyard`, `contracts`, `pve` and `piracy` as `false` (offline demo only until they run on server time).
 - **Commission** `POST /api/v1/captain {look}`: the purse and starter hull come from server data. Repeating it, even concurrently, returns the same captain with 200 and grants the starting purse once.
 - **Look** is validated against `shared/data/captain/wardrobe.json`: each slot one of its palette keys, `hat`, `beard`, `queue` booleans. Look and guide changes bump `revision`; repeating the same value changes nothing.
 - **Refusals** carry the current captain: `{"error": {"code", "message", ...}, "captain": {...}}`.
@@ -124,6 +125,7 @@ One captain per account, owned by the server. The game caches the JSON below and
 
 - **Board** `GET`: `{board: {stock: {commodity: units}, purse, hold, entrepot}, receipt: null}`. A captain without a row reads the starting purse and an empty hold; the read creates nothing.
 - **Order** `POST {commandId, epoch, commodity, units, side, total}`: exactly these six fields (otherwise 422 `invalid_order`). `units` 1 to 10, `side` `buy` or `sell`, `total` the price in soldi the player saw, `epoch` the movement epoch. The first order creates the captain with its starting grant. The answer is the new board and the receipt `{settlementId, commodity, side, units, total, epoch, stockAfter, commandId, kind: "market", appliedAtMs, revisionAfter}`. The same `commandId` with the same order replays the stored receipt.
+- **Fishing** uses the same six fields. Set side to `cast` or `haul`, commodity to `fresh-fish`, units to 1 and total to zero. The server checks the port's bank, anchor, time and cargo space. The fishing receipt gives the actual units and `readyMs`. Errors include `off_bank`, `not_ready` and `net_busy`.
 - **Private transfers** use the same order with side `store` or `withdraw` and total zero. The receipt has kind `transfer` and omits `stockAfter`.
 - **Errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `port_unknown`, 409 `helm_required` (no live ship on the sea at this epoch), `not_at_quay` (more than 475 m from the quay, sails set, oars out or moving), `price_changed`, `insufficient_balance`, `hold_full`, `idempotency_conflict`; 422 `invalid_order`, `unknown_goods`; 429 `busy` (token bucket 20, then 3 per second per user); 503 `busy` after three lock timeouts.
 
@@ -153,6 +155,8 @@ Request: `{"sceneId": "sea:lab-region", "x": 1520.5, "z": -830.2, "headingDeg": 
 **This is not the protocol described above.** The client reports its own position and the server only bounds it. It feeds the admin world view and nothing else: no gameplay rule, trade or docking check may read it. The `/presence/sync` row of the proposal, with movement plans, nearby players and chat, replaces it. Details: [backend README](../backend/README.md#presence-and-the-world-view).
 
 ## Daily fishing grounds
+
+The Mediterranean build selects a bank by the UTC day modulo the number of surveyed spots for that port. The following proposal concerns a future regional draw.
 
 The proposed server sends `"fishingDay":{"seed":59644,"utcDay":20800}` for the active region in the existing throttled `/presence/sync` response. Both fields are unsigned 32-bit integers. Use `floor(serverTimeMs / 86400000)` for the day, independent of the sailing calendar. On entry, reconnect and the first sync after UTC midnight, rebuild the chart from the [regional areas](../shared/data/economy/fishing-areas.json). Ignore stale scenes. If the draw is missing, malformed or inconsistent with server time, suspend new casts until the next valid sync.
 

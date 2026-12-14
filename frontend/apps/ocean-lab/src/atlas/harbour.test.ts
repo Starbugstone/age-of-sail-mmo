@@ -2,11 +2,12 @@ import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Coast, spawn, distance } from './geography';
-import { shippingLanes, trafficSample, escortMark } from './traffic';
+import { soloTraffic, trafficSample, escortMark } from './traffic';
 import { escapeCourse } from './recovery';
 import { chartMarker } from './chartMarker';
 import { findTowns } from './directory';
-import { commodities, lotLimits, profile, soloMarket } from './markets';
+import { catchSize, nearestBank, netState } from './fishing';
+import { landFish, quote, commodities, lotLimits, profile, soloMarket } from './markets';
 import { memoryStore } from './soloStore';
 import { FIXED_STEP_SEC, HULLS, stepShip } from '@aos/sailing-model';
 import { angleDelta, type ShipMotionState } from '@aos/contracts';
@@ -22,17 +23,21 @@ it('leaves open water outside the painted marker clickable at basin scale', () =
   expect(chartMarker(hits, 457, 248)).toBeUndefined();
   expect(chartMarker(hits, 451, 235)).toBeUndefined();
 });
-it('keeps eight moving merchants clear of the lagoon shoreline across a floating origin change', () => {
-  const lanes = shippingLanes(coast, spawn.pos, 8, 0);
-  expect(lanes).toHaveLength(8);
-  for (const l of lanes)
-    for (let t = 0; t < 500; t += 4) {
-      const p = trafficSample(l, spawn.pos, t);
-      const abs = trafficSample(l, { x: 0, z: 0 }, t);
-      expect(abs.x).toBeCloseTo(p.x + spawn.pos.x);
-      expect(abs.z).toBeCloseTo(p.z + spawn.pos.z);
-      expect(coast.signedDistance(abs.x, abs.z)).toBeLessThan(-40);
-    }
+it('samples the same merchants on two clocks and floating origins', () => {
+  const now = 1800000000000;
+  const lanes = soloTraffic(spawn.pos, now);
+  expect(lanes.length).toBeGreaterThanOrEqual(6);
+  const later = soloTraffic(spawn.pos, now + 1000);
+  for (const plan of lanes) {
+    const p = trafficSample(plan, spawn.pos, now);
+    const abs = trafficSample(plan, { x: 0, z: 0 }, now);
+    expect(abs.x).toBeCloseTo(p.x + spawn.pos.x);
+    expect(abs.z).toBeCloseTo(p.z + spawn.pos.z);
+    expect(coast.signedDistance(abs.x, abs.z)).toBeLessThan(-31);
+    const other = later.find((q) => q.route === plan.route && q.slot === plan.slot);
+    if (other) expect(trafficSample(other, spawn.pos, now + 1000)).toEqual(trafficSample(plan, spawn.pos, now + 1000));
+    if (p.moving) expect(distance(p, trafficSample(plan, spawn.pos, now + 1000))).toBeGreaterThan(0);
+  }
   expect(escortMark(coast, spawn.pos, spawn.pos)).toBeNull();
   expect(escortMark(coast, spawn.pos, venice.pos)).toBeUndefined();
   const mark = escortMark(coast, spawn.pos, { x: spawn.pos.x + 942, z: spawn.pos.z - 825 })!;
@@ -82,4 +87,25 @@ it('limits quantities by stock, purse and cargo and balances private transfers',
   expect(taken.hold).toEqual(bought.hold);
   expect(taken.purse).toEqual(bought.purse);
   expect(() => soloMarket(store, venice, { ...order, side: 'withdraw', total: 0 })).toThrow();
+});
+
+it('rotates reachable, shallow grounds and sells a timed haul through the local market', () => {
+  const now = 1797163200000;
+  const marks = [0, 1, 2].map((day) => nearestBank(spawn.pos, now + 86400000 * day));
+  expect(new Set(marks.map((p) => p.x)).size).toBe(3);
+  for (const p of marks) {
+    expect(coast.clearLeg(p, spawn.pos, 31)).toBe(true);
+    expect(-coast.elevationAt(p.x, p.z)).toBeLessThan(40);
+  }
+  expect([59, 60, 90, 120, 600].map(catchSize)).toEqual([0, 2, 3, 4, 4]);
+  expect(netState(now, null, now + 59000)).toMatchObject({ kind: 'out', readyInSec: 1 });
+  const store = memoryStore();
+  landFish(store, 4);
+  const board = soloMarket(store, venice);
+  const commodity = 'fresh-fish';
+  const line = profile(venice).line(commodity);
+  const total = quote(line, board.stock[commodity]!, 'sell', 4)!;
+  const sold = soloMarket(store, venice, { commodity, side: 'sell', units: 4, total, commandId: 'fish', epoch: 0 });
+  expect(sold.purse).toBe(board.purse + total);
+  expect(sold.hold[commodity]).toBe(0);
 });

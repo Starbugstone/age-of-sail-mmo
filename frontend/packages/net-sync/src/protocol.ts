@@ -191,7 +191,19 @@ export interface IntentResponse {
   plan: MovementPlan;
 }
 
+export interface MerchantPlan {
+  route: number;
+  slot: number;
+  startMs: number;
+}
+export interface SeaState {
+  anchored: boolean;
+  castMs: number | null;
+  readyMs: number | null;
+  merchants: MerchantPlan[];
+}
 export interface SyncResponse {
+  sea?: SeaState;
   serverTimeMs: number;
   leaseUntilMs: number;
   nextPollMs: number;
@@ -419,6 +431,22 @@ export function parseIntentResponse(value: unknown): IntentResponse {
   };
 }
 
+function parseSea(value: unknown): SeaState {
+  const sea = object(value, 'sync.sea');
+  return {
+    anchored: boolean(sea, 'anchored', 'sync.sea'),
+    castMs: sea.castMs === null ? null : integer(sea, 'castMs', 'sync.sea', 0),
+    readyMs: sea.readyMs === null ? null : integer(sea, 'readyMs', 'sync.sea', 0),
+    merchants: array(sea.merchants, 'sync.sea.merchants', 10).map((item) => {
+      const p = object(item, 'merchant');
+      return {
+        route: integer(p, 'route', 'merchant', 0),
+        slot: integer(p, 'slot', 'merchant', 0),
+        startMs: integer(p, 'startMs', 'merchant'),
+      };
+    }),
+  };
+}
 export function parseSyncResponse(value: unknown): SyncResponse {
   const o = object(value, 'sync');
   return {
@@ -427,6 +455,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     nextPollMs: integer(o, 'nextPollMs', 'sync', 1),
     plan: parsePlan(o.plan, 'sync.plan'),
     wind: parseWind(o.wind, 'sync.wind'),
+    ...(o.sea !== undefined ? { sea: parseSea(o.sea) } : {}),
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),
     ),

@@ -21,6 +21,8 @@ export interface HarbourSetting {
   sun: () => { hour: number; x: number; y: number; z: number };
   landmark?: string;
   rank: number;
+  utcNow?: () => number;
+  townId?: string;
   tour: boolean;
 }
 import { olives } from './paths';

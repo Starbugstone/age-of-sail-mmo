@@ -1,3 +1,4 @@
+import type { SailingInspection } from '../apps/ocean-lab/src/atlas/sailing';
 import { test, expect, type Browser, type ConsoleMessage, type Page } from '@playwright/test';
 
 // Online build against the local backend: `make journeys-online` (LAB_MODE=online, the Vite proxy to
@@ -5,7 +6,8 @@ import { test, expect, type Browser, type ConsoleMessage, type Page } from '@pla
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const LIGHT = '/?quality=low';
 /** All a guest voyage may call: its server identity and the shared sea (docs/movement-sync.md#guests). */
-const GUEST_API = /^\/api\/v1\/(auth\/guest|movement\/(join|intent|sync|leave|dock\/gn-\d+|hail\/\d+))$/;
+const GUEST_API =
+  /^\/api\/v1\/(auth\/guest|movement\/(join|intent|sync|leave|anchor\/(down|up)|dock\/gn-\d+|hail\/\d+))$/;
 /** Loading the Mediterranean coast in software WebGL under a loaded host. */
 const WORLD_MS = 180_000;
 
@@ -179,6 +181,7 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
 
   // Sign out from the HUD's captain menu: back to the front door.
   await boardShip(page);
+  await page.getByRole('button', { name: 'Sailing menu' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click({ timeout: 60_000 });
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 120_000 });
   await expect(sailing(page)).toHaveCount(0);
@@ -352,6 +355,33 @@ async function signedInCaptain(browser: Browser, tag: string): Promise<{ page: P
   return { page, name };
 }
 
+async function sharedMerchants(a: Page, b: Page) {
+  const read = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __maestrale: { inspect(): SailingInspection } }).__maestrale.inspect());
+  await expect.poll(async () => (await read(a)).merchants.length, { timeout: 60000 }).toBeGreaterThanOrEqual(3);
+  const first = await read(a);
+  await expect
+    .poll(
+      async () => {
+        const [left, right] = await Promise.all([read(a), read(b)]);
+        const lag = Math.abs(left.utcMs - right.utcMs) / 1000;
+        return left.merchants.filter((p) => {
+          const other = right.merchants.find((q) => q.id === p.id);
+          const old = first.merchants.find((q) => q.id === p.id);
+          return (
+            other &&
+            old &&
+            p.name === other.name &&
+            Math.hypot(p.x - old.x, p.z - old.z) > 1 &&
+            Math.hypot(p.x - other.x, p.z - other.z) <= 5 * lag + 2
+          );
+        }).length;
+      },
+      { timeout: 60000, message: 'Same moving merchants at shared clock times' },
+    )
+    .toBeGreaterThanOrEqual(2);
+}
+
 // Two browsers on the shared sea, both at the Venice quay: a signed-in captain and a guest from the
 // front door. Each draws the other's nameplate: the account's display name, or the guest label with
 // a GUEST tag (text, not colour). "Names over ships: Captains only" hides the guest for the captain.
@@ -379,6 +409,7 @@ test('a captain and a guest see each other on the shared sea with their nameplat
     label: `${label} (guest)`,
     nameplate: { text: label, tag: 'GUEST', away: false },
   });
+  await sharedMerchants(captain.page, guest);
   const guestPlate = captain.page.getByTestId(`mp-captain-${seenByCaptain.actorId}`);
   await expect(guestPlate).toBeVisible();
   await expect(guestPlate).toHaveAttribute('data-kind', 'guest');
@@ -406,8 +437,15 @@ test('a captain and a guest see each other on the shared sea with their nameplat
   await guest.getByRole('button', { name: 'Follow', exact: true }).click();
   await expect(guest.getByText('Standing by ' + captain.name, { exact: false })).toBeVisible({ timeout: 30000 });
   await guest.getByRole('button', { name: 'Cancel', exact: true }).click();
-  // The choice lives in the instruments' Settings dialog.
-  await sailing(captain.page).getByRole('button', { name: 'Settings' }).click();
+  await expect(captain.page.getByTestId('captain-name')).toBeHidden();
+  await expect(captain.page.getByTestId('hud-wind')).toBeVisible();
+  expect((await captain.page.locator('.conditions').boundingBox())!.height).toBeLessThan(115);
+  expect((await captain.page.locator('.location').boundingBox())!.height).toBeLessThan(90);
+  await captain.page.screenshot({ path: 'lab-captures/atlas/desktop-instruments.png' });
+  await sailing(captain.page).getByRole('button', { name: 'Sailing menu' }).click();
+  await expect(captain.page.getByTestId('captain-name')).toBeVisible();
+  await expect(captain.page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await captain.page.screenshot({ path: 'lab-captures/atlas/desktop-menu.png' });
   await captain.page.getByLabel('Names over ships').selectOption('captains');
   await captain.page.getByRole('button', { name: 'Done' }).click();
   await expect(guestPlate).toBeHidden();
@@ -448,7 +486,21 @@ test('a guest can hail and follow a merchant and plot open water near Venice on 
     return { x: w / 2 - 185676 / metresPerPixel, y: h / 2 - 773276 / metresPerPixel };
   });
   await map.click({ position });
+  await expect(page.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
+  await expect(map).toBeVisible();
+  await page.keyboard.press('m');
   await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 30000 });
   await expect(page.getByTestId('compass-waypoint')).toBeVisible();
+  for (const key of ['w', 's']) {
+    await page.keyboard.press(key);
+    await expect(page.getByRole('button', { name: 'Auto sails' })).toBeVisible({ timeout: 20000 });
+  }
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Oars', exact: true }).click();
+    await expect(page.getByTestId('compass-waypoint')).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click({ timeout: 20000 });
+  await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 20000 });
   expect(errors).toEqual([]);
 });

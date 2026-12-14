@@ -100,6 +100,36 @@ final class MovementData
         );
     }
 
+    public function canAnchor(Pose $pose, string $hull): bool
+    {
+        $bow = Json::float($this->read('ships/'.$hull.'.json')['lengthM'] ?? null) / 2;
+        $x = $pose->x + sin($pose->h) * $bow;
+        $z = $pose->z + cos($pose->h) * $bow;
+        $max = Json::float($this->read('sailing/anchor.json')['maxDepthM'] ?? null);
+
+        return null === $this->coastGuard()->check($x, $z) && $this->coastGuard()->clearance($x, $z, 4 * $max + 1) <= 4 * $max;
+    }
+
+    public function onBank(Pose $pose, string $port, int $ms): bool
+    {
+        $spots = Json::arr($this->read('world/mediterranean/banks.json')[$port] ?? []);
+        if (!$spots) {
+            return false;
+        }
+        $p = Json::arr($spots[intdiv($ms, 86400000) % count($spots)]);
+
+        return hypot($pose->x - Json::float($p['x'] ?? null), $pose->z - Json::float($p['z'] ?? null)) <= 100;
+    }
+
+    /** @return array{minCastSec:int,maxCastSec:int,cooldownSec:int} */
+    public function fishing(): array
+    {
+        /** @var array{minCastSec:int,maxCastSec:int,cooldownSec:int} $rules */
+        $rules = Json::arr($this->read('economy/lab-trade.json')['fishing'] ?? null);
+
+        return $rules;
+    }
+
     public function coastGuard(): CoastGuard
     {
         if (null !== $this->coast) {

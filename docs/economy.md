@@ -15,7 +15,16 @@ The [shared defaults](../shared/data/economy/coastal-markets.json) and stable se
 
 The unit value changes linearly with the fraction missing from the target. Capacity is twice the target. The buyer pays 5% above the current value rounded up to integer soldi. A seller receives 5% below the value after each delivered unit, rounded down. From equilibrium, buying five sacks of grain raises the next ask in Venice from 1.86 to 1.87 silver. At Burano it rises from 1.54 to 1.74. The stock moves toward its target at UTC half-hour boundaries. No tick worker is needed. A read projects the elapsed ticks without writing.
 
+### Scheduled merchants and fishing
+
+One merchant slot in four trades at the shared stalls. At departure it removes one unit of the outbound commodity. Arrival adds one to the destination. Each port uses only the routes calling there. Integer round-trip counts project the net change since the half-hour boundary, capped by available stock and capacity. The locked order and read-only board use the same calculation. Stored units include the latest applied change in `merchant_flow`. Subtract that value before recovery and reapply the current projection once. The public lots clear at the next boundary. This models market supply and demand without individual NPC wallets or background writes.
+
+A registered captain's cast and haul take the same captain, movement and inventory locks as trade. The movement row holds the cast time and next permitted cast. An anchored ship cannot change position. A haul uses the bank for the cast day, even across midnight. A cast moves no assets. A successful haul writes one positive fresh-fish hold entry against `fishing`, matching the receipt for two to four units. Capacity failure rolls everything back. Replaying a command returns its receipt. A lost response can also be resolved by checking gear on sync and cargo on the market board. Guest cargo lives only for the page and has no access to persistent orders.
+
 ### Server and recovery
+
+Apply migration `20261214120000` before updating the game. It adds anchor and net state to `movement_actor` and the projection column to `port_stock`. Roll back code first and keep the columns for forward recovery. The down migration discards anchor state, casts, cooldowns and flow offsets. Existing hauled cargo, receipts and ledger rows remain. Retain the fishing ledger audit rule for those receipts.
+
 
 Apply migrations `20261213120404` (captain, receipts and ledger) and `20261213193000` (local stock) before enabling the build. Both are additive. Roll back the code with the data intact. The down migrations destroy their respective data. Restore a consistent backup of both sets of tables and movement state if reverting the schema.
 
@@ -60,7 +69,7 @@ Use InnoDB SELECT ... FOR UPDATE within transactions (not autocommit). Store cur
 
 Storms, harvest failures, disruptions and increased shipbuilding demand change rate schedules; keep recovery bounded and introduce NPC trade and economic sinks (maintenance, repairs, crew/provisions). Prevent buy/sell wash profits, duplicated trades, negative stock, teleporting between markets, money laundering through future direct trades, bot spam and runaway inflation. Tests simulate NPC agents at different player populations and concentrated trading; measure route profitability, resource starvation, gold creation vs sinks and price saturation. No runtime LLM is necessary.
 
-## Fish and fishing (later)
+## Future regional stock and spoilage
 
 Not part of the M1 prototype. Fishing grounds and their cues are designed in [wildlife §8](wildlife.md#8-fishing-grounds-later). Each ground's stock is a server row advanced by elapsed time, like a market row. A catch is a short atomic, idempotent transaction that moves integer units from the ground into the hold and records a ledger source `fishing:<ground>`; regeneration bounds what all players together can take. Fish enter port markets as ordinary commodities with integer prices: fresh fish spoil in the hold (a sink), and salted fish need salt and port crafting. The visible cue (birds working, fish breaking) shows only while the shared schedule has a feeding bout and the server's abundance band for that ground is high enough, so a cue never advertises a depleted ground.
 

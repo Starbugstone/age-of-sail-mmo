@@ -64,6 +64,14 @@ const quality = ref(initialGraphics(params.get('quality')));
 const renderer = ref('');
 const recommendation = computed(() => recommendGraphics(renderer.value));
 const settings = ref(false);
+const instruments = ref<InstanceType<typeof SailingInstruments>>();
+function plotBank() {
+  const bank = ship.value?.bank;
+  if (!bank) return;
+  if (compact.value) closeMenu();
+  else instruments.value?.closeSettings();
+  void game?.plot({ x: bank.x, z: bank.z });
+}
 const ship = shallowRef<Reading>();
 const error = ref(''),
   chart = ref(false),
@@ -241,14 +249,17 @@ async function plotInset(e: MouseEvent) {
   if (!el || !insetView.value) return;
   if (docked.value) undock();
   if (
-    (await game?.plot(canvasToWorld(e.offsetX, e.offsetY, insetView.value, el.clientWidth, el.clientHeight))) &&
+    (await game?.plot(
+      canvasToWorld(e.offsetX, e.offsetY, insetView.value, el.clientWidth, el.clientHeight),
+      e.shiftKey,
+    )) &&
     menu.value
   )
     closeMenu();
 }
-async function plot(p: Vec2) {
+async function plot(p: Vec2, append = false) {
   if (docked.value) undock();
-  if ((await game?.plot(p)) && chart.value) toggleChart();
+  await game?.plot(p, append);
 }
 function key(e: KeyboardEvent) {
   if (ashore.value || docking.value || contactsOpen.value) return;
@@ -386,19 +397,56 @@ onBeforeUnmount(() => {
       </button>
       <div id="sailing-tools" ref="tools" class="tools" :class="{ plaque: menu }">
         <section v-show="expanded" class="location plaque" :data-port="town?.id">
-          <strong>{{ town?.name }} · {{ range(ship.range) }}</strong>
-          <span v-if="caption && ship.range < 2300">{{ caption }}</span>
-          <small v-if="geo"
-            >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
-            {{ ship.phase }}</small
-          >
+          <div class="town-line">
+            <button
+              v-if="!compact"
+              class="desk-menu"
+              aria-label="Sailing menu"
+              aria-haspopup="dialog"
+              @click="instruments?.openSettings()"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1 3h14M1 8h14M1 13h14" fill="none" stroke="currentColor" stroke-width="1.6" />
+              </svg>
+              Menu
+            </button>
+            <strong :title="town?.name">{{ town?.name }} · {{ range(ship.range) }}</strong>
+            <button
+              v-if="!compact && !docked"
+              class="ships"
+              :aria-label="'Nearby ships · ' + ship.contacts.length"
+              title="Nearby ships"
+              @click="selectShip(null)"
+            >
+              <svg width="19" height="18" viewBox="0 0 20 18" aria-hidden="true">
+                <path fill="currentColor" d="M9 1v10H2zm2 2 6 8h-6zM0 13h20l-4 4H4z" /></svg
+              >{{ ship.contacts.length }}
+            </button>
+          </div>
+          <template v-if="compact">
+            <span v-if="caption && ship.range < 2300">{{ caption }}</span>
+            <small v-if="geo"
+              >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
+              {{ ship.phase }}</small
+            >
+          </template>
           <template v-if="!docked && town && ship.range < 1200">
             <small v-if="dockingAdvice(ship)">{{ dockingAdvice(ship) }}</small>
             <button v-else :disabled="docking" @click="land(town)">
               {{ docking ? 'Mooring…' : 'Dock at ' + town.name }}
             </button>
           </template>
-          <button v-if="!docked" @click="selectShip(null)">Nearby ships · {{ ship.contacts.length }}</button>
+          <button v-if="compact && !docked" @click="selectShip(null)">Nearby ships · {{ ship.contacts.length }}</button>
+          <template v-if="!docked">
+            <button v-if="compact && !ship.anchored" @click="plotBank">
+              Fishing ground · {{ range(ship.bank.range) }}
+            </button>
+            <small v-if="ship.bank.range <= 100 && !ship.anchored">Slow below 1 kn, then anchor to fish.</small>
+            <button v-if="ship.anchored && !ship.weighing" :disabled="!ship.canFish" @click="game?.fish()">
+              {{ ship.netLabel }}
+            </button>
+            <small v-if="ship.netsOut">Weighing anchor abandons the catch.</small>
+          </template>
           <small v-if="dockError" role="alert">{{ dockError }}</small>
         </section>
         <div v-show="expanded" id="mobile-course"></div>
@@ -412,6 +460,8 @@ onBeforeUnmount(() => {
           <button aria-label="Open chart" @click="toggleChart()">{{ compact ? 'Open chart' : 'Chart · M' }}</button>
         </div>
         <SailingInstruments
+          ref="instruments"
+          :compact="compact"
           class="conditions"
           :class="{ plaque: expanded }"
           :collapsed="!expanded"
@@ -426,6 +476,19 @@ onBeforeUnmount(() => {
           @update:quality="changeQuality"
           @update:muted="changeMuted"
         >
+          <template #details>
+            <div class="position">
+              <strong>{{ town?.name }} · {{ range(ship.range) }}</strong>
+              <span v-if="caption && ship.range < 2300">{{ caption }}</span>
+              <small v-if="geo"
+                >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
+                {{ ship.phase }}</small
+              >
+              <button v-if="!docked && !ship.anchored" @click="plotBank">
+                Plot fishing ground · {{ range(ship.bank.range) }}
+              </button>
+            </div>
+          </template>
           <CaptainMenu v-if="CaptainMenu && account" :account="account" />
           <template v-if="online" #settings>
             <label for="nameplates">Names over ships</label>
@@ -462,7 +525,10 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="ship.target || ship.message" class="course">
             <template v-if="ship.target"
-              ><span>Pilot · {{ range(distance(ship.pos, ship.target)) }}</span>
+              ><span
+                >{{ ship.paused ? 'Paused' : ship.manual ? 'Pilot · Manual sails' : 'Pilot' }} ·
+                {{ range(distance(ship.pos, ship.target)) }}</span
+              >
               <span
                 data-testid="waypoint-eta"
                 :data-source="helmEta === null ? 'estimate' : 'server'"
@@ -476,6 +542,10 @@ onBeforeUnmount(() => {
               <small v-if="ship.message">{{ ship.message }}</small></template
             >
             <template v-else>{{ ship.message }}</template>
+            <button v-if="ship.target && ship.following === null" @click="game?.pause()">
+              {{ ship.paused ? 'Resume' : 'Pause' }}
+            </button>
+            <button v-if="ship.target && ship.manual && !ship.paused" @click="game?.automatic()">Auto sails</button>
             <button @click="game?.cancel()">Cancel</button>
           </div>
         </Teleport>
@@ -507,8 +577,8 @@ onBeforeUnmount(() => {
             <template v-else>+ W</template>
           </button>
           <button :aria-pressed="ship.rowing" @click="game?.row()">Oars</button>
-          <button :aria-pressed="ship.anchored" @click="game?.anchor()">
-            {{ online ? 'Furl' : ship.anchored ? 'Weigh' : 'Anchor' }}
+          <button :disabled="ship.weighing" :aria-pressed="ship.anchored" @click="game?.anchor()">
+            {{ ship.weighing ? 'Raising…' : ship.anchored ? 'Weigh' : 'Anchor' }}
           </button>
           <button aria-label="Steer starboard" @pointerdown="steer($event, 1)" @lostpointercapture="game?.steer(0)">
             {{ compact ? '›' : 'D ›' }}
@@ -644,6 +714,55 @@ small {
   top: 1em;
   left: 1em;
 }
+.position {
+  display: grid;
+  gap: 0.32rem;
+  margin-bottom: 0.85em;
+}
+.sailing:not(.compact) .location {
+  width: fit-content;
+  max-width: min(26em, 48vw);
+  padding: 0.28em 0.42em;
+  font-size: 13px;
+  gap: 0.24em;
+}
+.sailing:not(.compact) .location small {
+  max-width: 22em;
+  text-wrap: balance;
+  padding: 0.1em 0.3em;
+}
+.sailing:not(.compact) .conditions {
+  padding: 0.52em;
+  font-size: 13px;
+  width: 17.5em;
+}
+.town-line {
+  display: flex;
+  gap: 0.45em;
+  align-items: center;
+  min-width: 0;
+}
+.sailing:not(.compact) .town-line strong {
+  font-size: 1.12em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.town-line button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 30px;
+  padding: 0.2em 0.42em;
+  border-color: #ac925e88;
+}
+.town-line button:not(:hover) {
+  background: transparent;
+}
+.sailing:not(.compact) .location > button {
+  padding: 0.34em 0.5em;
+}
 .map {
   top: 1em;
   right: 1em;
@@ -674,6 +793,9 @@ small {
   align-items: center;
   justify-content: space-between;
   gap: 0.32em;
+}
+.course {
+  flex-wrap: wrap;
 }
 .away {
   display: flex;
