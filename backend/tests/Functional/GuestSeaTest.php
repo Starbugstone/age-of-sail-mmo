@@ -7,16 +7,16 @@ namespace App\Tests\Functional;
 use App\Audit\AuditType;
 use App\Controller\Admin\WorldController;
 use App\Entity\User;
-use App\Http\RateLimits;
-use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
-use App\Guest\GuestSession;
 use App\Guest\GuestIdentity;
+use App\Guest\GuestSession;
+use App\Http\RateLimits;
 use App\Movement\Actor;
 use App\Movement\MovementData;
 use App\Settings\GameSettings;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /** Guests on the shared sea (docs/movement-sync.md#guests). */
