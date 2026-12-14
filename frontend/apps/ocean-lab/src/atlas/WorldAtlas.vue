@@ -476,6 +476,11 @@ onBeforeUnmount(() => {
         <small v-if="market"
           >{{ market.tier.name }} · Exports {{ goods(market.supply) }} · Imports {{ goods(market.demand) }}</small
         >
+        <small v-if="market && (market.makes.length || market.wants.length)" data-testid="town-goods"
+          ><template v-if="market.makes.length">Makes {{ market.makes.map(goods).join(', ') }}</template
+          ><template v-if="market.makes.length && market.wants.length"> · </template
+          ><template v-if="market.wants.length">Wants {{ market.wants.map(goods).join(', ') }}</template></small
+        >
         <span v-if="town && landmarks[town.id]">{{ landmarks[town.id]?.name }}</span>
         <span v-if="report"
           >{{ report.source === 'fallback' ? 'Fallback' : report.stale ? 'Stale forecast' : 'Forecast' }} ·

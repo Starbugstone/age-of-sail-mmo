@@ -32,6 +32,10 @@ class CaptainCargo
     #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true])]
     private int $units = 0;
 
+    /** What the units cost in soldi by the average-cost method; null for cargo held before costs were kept. */
+    #[ORM\Column(type: Types::BIGINT, nullable: true, options: ['unsigned' => true])]
+    private ?int $costMinor = null;
+
     /** @param 'hold'|'entrepot' $store */
     private function __construct(Captain $captain, string $store, string $commodityId)
     {

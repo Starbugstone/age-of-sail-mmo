@@ -55,10 +55,13 @@ describe('coastal trading', () => {
     for (const t of towns) {
       const market = profile(t);
       expect(market.supply).not.toBe(market.demand);
-      for (const c of commodities) {
-        const l = market.line(c.id);
-        const n = l.target;
-        expect(quote(l, n, 'buy', 5)!).toBeGreaterThan(quote(l, n - 5, 'sell', 5)!);
+      expect(market.goods).toEqual(expect.arrayContaining([market.supply, market.demand, 'grain', 'fresh-fish']));
+      for (const id of market.goods) {
+        const l = market.line(id);
+        const n = l.target,
+          k = Math.min(5, n);
+        expect(n).toBeGreaterThanOrEqual(2);
+        expect(quote(l, n, 'buy', k)!).toBeGreaterThan(quote(l, n - k, 'sell', k)!);
         expect(quote({ ...l, priceStock: 1 }, 1, 'sell', 1)!).toBeGreaterThan(quote(l, n, 'sell', 1)!);
         expect(quote(l, n, 'buy', 1)!).toBeGreaterThan(quote({ ...l, priceStock: 2 * n }, 2 * n, 'buy', 1)!);
         expect(quote(l, 0, 'buy', 1)).toBeNull();

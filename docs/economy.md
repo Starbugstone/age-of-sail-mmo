@@ -1,10 +1,30 @@
 # Persistent economy
 
-Open **Market** on the chart or when visiting a town. Read prices from anywhere. To trade, stop within 475 m of the quay with sails furled and oars stowed. Each settlement has independent stocks for seven goods. Enter a whole quantity or choose **Max buy** or **Max sell**. The board shows both the unit prices and the order totals in silver. Imports tend to sell high and exports tend to buy low. Supply changes can reverse that advantage.
+Open **Market** on the chart or when visiting a town. Read prices from anywhere. To trade, stop within 475 m of the quay with sails furled and oars stowed. Each settlement keeps its own stock of the goods it trades. A major port trades all seven staples, a village only four. Regional specialities and luxuries are listed only where they are made or wanted. Enter a whole quantity or choose **Max buy** or **Max sell**. The board shows both the unit prices and the order totals in silver. Imports tend to sell high and exports tend to buy low. Supply changes can reverse that advantage.
+
+Each listed good shows how its price compares with the map average, for example `▼ 31% below map average (13.44)`. For cargo in the hold or the entrepôt, the board shows the average price you paid and how much more or less each unit sells for here. **Word on the quay** lists nearby shortages and gluts, then standing trade links. The tavern repeats the links and the chart's town card lists what each town makes and wants.
 
 ## Mediterranean markets
 
-The [shared defaults](../shared/data/economy/coastal-markets.json) and stable settlement id determine each commodity's local target and base value. Five ports have explicit specialties. The others have reproducible gameplay assignments. Neither the categories nor the goods are historical population or production estimates.
+The [shared defaults](../shared/data/economy/coastal-markets.json) and stable settlement id determine each commodity's local target and base value. Five ports have explicit staple specialties. The others have reproducible gameplay assignments. Neither the categories nor the goods are historical population or production estimates.
+
+### Regional goods and listings
+
+[`goods.json`](../shared/data/economy/goods.json) adds 16 goods to the seven staples. The 10 specialities include Venetian glass, Carrara marble and currants. The 6 luxuries include spices, raw silk, saffron and Chios mastic, all light for their value. Each good has origin regions given as latitude and longitude boxes. [`tools/economy/port-goods.mjs`](../tools/economy/port-goods.mjs) bakes [`port-goods.json`](../shared/data/economy/port-goods.json), which lists for every town:
+
+- **Staples:** 7, 6, 5 or 4 by tier. The list always includes the town's export, its import, grain and fresh fish, then follows a stable hash order.
+- **Makes:** up to two goods whose origin region contains the town. The tier reserve is scaled by the good's `reservePercent`, and the town's price bias is −35%, so these goods are plentiful and cheap.
+- **Wants:** 6, 4, 2 or 1 goods by tier, at +45% with a smaller reserve. Each wanted good comes only from origins at least 350 km away. Only major and regional ports want luxuries.
+
+The server and the browser only read the table. Run `node tools/economy/port-goods.mjs` after changing a definition or the atlas; `npm run test:trade-tools` fails until the table matches. Staple exports and imports keep their earlier formula, so merchant routes and staple prices did not change. Every good still uses the same price curve. A town that does not list a good refuses to buy or sell it with `not_traded`. The entrepôt accepts any good at any quay.
+
+### Map average and clues
+
+`MarketIndex` surveys the map once per half-hour tick. For each listed line it prices the posted mid unit, halfway between buy and sell, from the stored pricing basis (merchant lots are left out). It then averages the mid prices over every town that trades the good. Lines whose pricing basis is 75% of the reserve or less read as short, and 125% or more as glutted. The index keeps the four most extreme towns of each kind per good. A board lists the four of those nearest to its port. The survey is one unlocked read of `port_stock` (one row per traded line that a trade or admin has touched; untouched lines are priced from their defaults). Its result is cached until the next tick. `app:cron:run` builds it at the start of the tick, and an admin market edit drops it, because only an edit moves a price inside a tick. The standing trade links are worked out in the browser from the table. For each good this town exports or makes, a link names the nearest town that imports or wants it. For each good this town imports or wants, it names the nearest town that sells it cheaply. Distances are straight lines, not sailing courses. Solo play builds the same index from its saved markets.
+
+### Average price paid
+
+`captain_cargo.cost_minor` holds what each hold or entrepôt stack cost, using the average-cost method ([`CostBasis`](../backend/src/Market/CostBasis.php)). A purchase adds its total. A sale removes its share of the cost, rounded down. A store or withdrawal moves that share with the units. A catch adds units at no cost. An emptied stack loses its row and its cost. The value is written in the order's transaction, after the cargo row and under the locks the order already holds. Cargo held before migration `20261214200000` has a NULL cost and shows **Price paid unknown** until that stack is emptied. The board returns totals; the client divides by units. Solo saves keep the same totals locally, and older solo stacks also read as unknown. The cost is information only. It moves no silver, has no ledger lines and plays no part in the audit.
 
 | Market | Count | Typical reserve | Maximum price swing before spread | Units recovered each half-hour |
 | --- | ---: | ---: | ---: | ---: |
@@ -24,6 +44,8 @@ One merchant slot in four trades at the shared stalls. At departure it removes o
 A registered captain's cast and haul take the same captain, movement and inventory locks as trade. The movement row holds the cast time and next permitted cast. An anchored ship cannot change position. A haul uses the bank for the cast day, even across midnight. A cast moves no assets. A successful haul writes one positive fresh-fish hold entry against `fishing`, matching the receipt for two to four units. Capacity failure rolls everything back. Replaying a command returns its receipt. A lost response can also be resolved by checking gear on sync and cargo on the market board. Guest cargo lives only for the page and has no access to persistent orders.
 
 ### Server and recovery
+
+Migration `20261214200000` adds a nullable `captain_cargo.cost_minor`. It is additive: an older release ignores it, and new cargo it writes reads as unknown. The down migration drops only the recorded costs. Ship `goods.json` and `port-goods.json` with the code that reads them. A port missing from the table fails its board with a server error rather than trading the wrong goods.
 
 Migration `20261214160000` adds nullable `port_stock.price_stock` and `movement_actor.town_walk`. Existing stock rows and solo saves use their saved stock as the starting price basis. Deploy the migration before the new client and server. Roll back the code first. The down migration drops only the price basis and temporary town visits. It preserves stock, balances, receipts and ledger history. Old pending totals still require the server’s current price unless replaying a committed receipt.
 

@@ -28,7 +28,7 @@ final class MarketService
     private const HULL = 'hero-merchant';
     private const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index)
     {
     }
 
@@ -43,16 +43,23 @@ final class MarketService
     {
         $rank = $this->port($id)['rank'];
 
-        return $this->captains->connection()->transactional(function () use ($id, $userId, $rank) {
+        $index = $this->index->snapshot();
+        $board = $this->captains->connection()->transactional(function () use ($id, $userId, $rank) {
             $captain = $this->captains->snapshot($userId);
             $stock = $lines = [];
             foreach ($this->market->listings($id, $rank) as $key => $listing) {
                 $stock[$key] = $listing['stock'];
                 $lines[$key] = $listing['line'];
             }
+            $cost = null === $captain ? ['hold' => [], 'entrepot' => []] : $this->captains->costs($captain->id);
 
-            return ['entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => $stock, 'lines' => $lines];
+            return [
+                'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => $stock, 'lines' => $lines,
+                'cost' => ['hold' => (object) $cost['hold'], 'entrepot' => (object) $cost['entrepot']],
+            ];
         });
+
+        return [...$board, 'index' => ['tick' => $index['tick'], 'goods' => $index['goods']], 'news' => $this->index->news($index, $id)];
     }
 
     /** @param Order $order
@@ -61,10 +68,17 @@ final class MarketService
     public function trade(int $userId, string $id, string $commandId, array $order): array
     {
         $port = $this->port($id);
-        $line = $this->rules->lines($id, $port['rank'])[$order['commodity']] ?? throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
+        if (!$this->rules->known($order['commodity'])) {
+            throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
+        }
         $kind = match ($order['side']) {
             'store','withdraw' => 'transfer','cast','haul' => 'fishing',default => 'market',
         };
+        // Cargo moves to and from the entrepôt anywhere; only goods the town trades can be bought or sold.
+        $line = $this->rules->lines($id, $port['rank'])[$order['commodity']] ?? null;
+        if ('market' === $kind && null === $line) {
+            throw new MarketRefusal('not_traded', $port['name'].' does not trade '.$this->rules->name($order['commodity']).'.', 409);
+        }
         $key = CommandKey::of($commandId, $kind, ['port' => $id, ...$order]);
         $db = $this->captains->connection();
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
@@ -81,12 +95,12 @@ final class MarketService
     }
 
     /** @param Settlement $port
-     * @param Line  $line
-     * @param Order $order
+     * @param Line|null $line  null for a transfer or a catch
+     * @param Order     $order
      *
      * @return array<string,mixed>
      */
-    private function execute(int $userId, array $port, array $line, CommandKey $key, array $order): array
+    private function execute(int $userId, array $port, ?array $line, CommandKey $key, array $order): array
     {
         $db = $this->captains->connection();
         $utc = new \DateTimeZone('UTC');
@@ -106,6 +120,7 @@ final class MarketService
         }
         $ship = $this->movement->lock($userId);
         $state = $this->captains->loadLocked($captain, $account['name']);
+        $costs = $this->captains->costs($state->id);
         $id = $port['id'];
         $commodity = $order['commodity'];
         $now = $this->clock->now()->setTimezone($utc);
@@ -142,6 +157,8 @@ final class MarketService
             $db->update('movement_actor', ['cast_ms' => $setting ? $ms : null, 'fish_ready_ms' => $ready], ['id' => $ship['id']]);
             $effects = new Effects(cargoDeltas: $setting ? [] : ['hold' => ['fresh-fish' => $units]], receipt: ['side' => $order['side'], 'settlementId' => $id, 'units' => $units, 'readyMs' => $ready], ledger: $setting ? [] : [new LedgerLine('hold', 'fresh-fish', $units, 'fishing')]);
             $result = $this->apply($state, $effects, $key, 'fishing', $now);
+            $held = $state->hold['fresh-fish'] ?? 0;
+            $basis = [['hold', 'fresh-fish', CostBasis::after($costs['hold']['fresh-fish'] ?? null, $held, $units, 0)]];
         } elseif (in_array($order['side'], ['store', 'withdraw'], true)) {
             $delta = 'store' === $order['side'] ? -$order['units'] : $order['units'];
             $effects = new Effects(
@@ -150,7 +167,17 @@ final class MarketService
                 ledger: [new LedgerLine('hold', $commodity, $delta, 'entrepot'), new LedgerLine('entrepot', $commodity, -$delta, 'hold')],
             );
             $result = $this->apply($state, $effects, $key, 'transfer', $now);
+            [$from, $to] = 'store' === $order['side'] ? ['hold', 'entrepot'] : ['entrepot', 'hold'];
+            $held = $state->cargo($from)[$commodity] ?? 0;
+            $moved = CostBasis::share($costs[$from][$commodity] ?? null, $held, $order['units']);
+            $basis = [
+                [$from, $commodity, CostBasis::after($costs[$from][$commodity] ?? null, $held, -$order['units'])],
+                [$to, $commodity, CostBasis::after($costs[$to][$commodity] ?? null, $state->cargo($to)[$commodity] ?? 0, $order['units'], $moved)],
+            ];
         } else {
+            if (null === $line) {
+                throw new \LogicException('A market order needs a listed line.');
+            }
             $listing = $this->market->lock($id, $commodity, $line);
             $stock = $listing['stock'];
             $line = $listing['line'];
@@ -164,7 +191,13 @@ final class MarketService
             $counterparty = 'market:'.$id;
             $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
             $result = $this->apply($state, $effects, $key, 'market', $now);
+            $basis = [['hold', $commodity, CostBasis::after($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $delta, $buy ? $total : 0)]];
             $db->update('port_stock', ['units' => $stock - $delta, 'price_stock' => $line['priceStock'] ?? $line['target'], 'tick' => $listing['tick'], 'merchant_flow' => $listing['flow'], 'revision' => $listing['revision'] + 1], ['settlement_id' => $id, 'commodity_id' => $commodity]);
+        }
+        foreach ($basis as [$store, $good, $cost]) {
+            if (($result['state']->cargo($store)[$good] ?? 0) > 0) {
+                $this->captains->setCost($state->id, $store, $good, $cost);
+            }
         }
         $kg = $this->rules->mass($result['state']->hold);
         $hull = $this->data->hull($state->activeHull);

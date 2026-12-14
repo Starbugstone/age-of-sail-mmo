@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Admin\Stats;
 use App\Guest\GuestSession;
+use App\Market\MarketIndex;
 use App\Movement\MovementStore;
 use App\Presence\PresenceService;
 use App\Presence\PresenceStore;
@@ -27,6 +28,7 @@ use Symfony\Component\Lock\LockFactory;
  * Expired presence never needs this to be correct: every read filters on the lease. Guest ships
  * whose lease ended (all of them while guest play is closed) are deleted: guests keep nothing.
  * The weather refresh runs at most every five minutes and is bounded by its own time budget.
+ * The market index is built once per half-hour tick (one read of port_stock) and cached.
  */
 #[AsCommand(name: 'app:cron:run', description: 'Record an online sample, delete expired rows and refresh weather caches and publish half-hourly')]
 final class CronCommand
@@ -45,6 +47,7 @@ final class CronCommand
         private readonly int $weatherRetentionDays,
         private readonly MovementStore $movement,
         private readonly GameSettings $guestPlay,
+        private readonly MarketIndex $markets,
     ) {
     }
 
@@ -73,6 +76,8 @@ final class CronCommand
             ];
             $io->writeln(\sprintf('%s UTC: deleted %s.', $now->format('Y-m-d H:i:s'), json_encode($counts, \JSON_THROW_ON_ERROR)));
             $io->writeln('Weather: '.$this->weather->refresh()->summary().'.');
+            // Build this half-hour's map-wide price index so no player request has to.
+            $io->writeln(\sprintf('Market index: %d goods.', \count($this->markets->snapshot()['goods'])));
         } finally {
             $lock->release();
         }

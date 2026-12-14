@@ -58,6 +58,30 @@ final class PortMarket
         return $list;
     }
 
+    /**
+     * Every listed line on the map at the current tick, priced as the boards post it. One read of
+     * the stock table: only rows a trade or an admin has touched exist, the rest sit at their
+     * defaults. Merchant lots are left out, so a line reports its pricing basis, not its stalls.
+     *
+     * @param list<array{id:string,rank:int}> $ports
+     *
+     * @return \Generator<int,array{port:string,commodity:string,line:Line}>
+     */
+    public function survey(array $ports): \Generator
+    {
+        $tick = $this->rules->tick($this->clock->now()->getTimestamp());
+        $rows = [];
+        foreach ($this->db->iterateAssociative('SELECT settlement_id, commodity_id, units, tick, price_stock, merchant_flow, reserve_units, base_minor, recovery_units FROM port_stock') as $row) {
+            $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
+        }
+        foreach ($ports as $port) {
+            foreach ($this->rules->lines($port['id'], $port['rank']) as $key => $default) {
+                $row = $rows[$port['id']][$key] ?? [];
+                yield ['port' => $port['id'], 'commodity' => $key, 'line' => [] === $row ? $default : $this->project($default, $row, $tick, 0)['line']];
+            }
+        }
+    }
+
     /** @param Line $default
      * @return Listing
      */

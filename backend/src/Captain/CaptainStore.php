@@ -173,6 +173,28 @@ final class CaptainStore
         ], $this->db->fetchAllAssociative('SELECT item_id, price_paid_minor, acquired_at FROM captain_ship_item WHERE captain_id = ? ORDER BY acquired_at, item_id', [$captainId]));
     }
 
+    /**
+     * What each store's cargo cost in soldi (captain_cargo.cost_minor), null where unknown. Inside a
+     * market transaction the rows are already locked by loadLocked(); a view reads without locks.
+     *
+     * @return array{hold: array<string, int|null>, entrepot: array<string, int|null>}
+     */
+    public function costs(int $captainId): array
+    {
+        $costs = ['hold' => [], 'entrepot' => []];
+        foreach ($this->db->fetchAllAssociative('SELECT store, commodity_id, cost_minor FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id', [$captainId]) as $row) {
+            $costs['entrepot' === (string) $row['store'] ? 'entrepot' : 'hold'][(string) $row['commodity_id']] = null === $row['cost_minor'] ? null : (int) $row['cost_minor'];
+        }
+
+        return $costs;
+    }
+
+    /** Sets the cost of a cargo row that write() kept; a deleted row needs nothing. */
+    public function setCost(int $captainId, string $store, string $commodity, ?int $cost): void
+    {
+        $this->db->executeStatement('UPDATE captain_cargo SET cost_minor = ? WHERE captain_id = ? AND store = ? AND commodity_id = ?', [$cost, $captainId, $store, $commodity]);
+    }
+
     /** Writes the difference between $prev and $next that $effects describes. */
     public function write(CaptainState $prev, CaptainState $next, Effects $effects, \DateTimeImmutable $now): void
     {

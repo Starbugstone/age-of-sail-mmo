@@ -1,0 +1,405 @@
+{
+  "version": 1,
+  "note": "Mediterranean speciality and luxury goods, traded only where tools/economy/port-goods.mjs lists them (port-goods.json). Origins are gameplay regions in degrees, not historical production claims. baseMinor is the map-wide value of one unit in soldi; reservePercent scales the tier reserve. The seven staples stay in commodities.json and coastal-markets.json.",
+  "produceBias": 35,
+  "wantBias": 45,
+  "wantDistanceKm": 350,
+  "maxMade": 2,
+  "wantsByRank": [6, 4, 2, 1],
+  "staplesByRank": [7, 6, 5, 4],
+  "alwaysStaples": ["grain", "fresh-fish"],
+  "goods": [
+    {
+      "id": "glass",
+      "name": "Venetian glass",
+      "unit": "crate",
+      "unitPlural": "crates",
+      "unitMassKg": 30,
+      "stackLimit": 32,
+      "class": "speciality",
+      "baseMinor": 950,
+      "reservePercent": 40,
+      "origins": [
+        {
+          "region": "Venetian lagoon",
+          "lat": [45.15, 45.65],
+          "lon": [12.0, 12.75]
+        }
+      ]
+    },
+    {
+      "id": "marble",
+      "name": "Carrara marble",
+      "unit": "block",
+      "unitPlural": "blocks",
+      "unitMassKg": 200,
+      "stackLimit": 16,
+      "class": "speciality",
+      "baseMinor": 1300,
+      "reservePercent": 30,
+      "origins": [
+        {
+          "region": "Apuan coast",
+          "lat": [43.7, 44.15],
+          "lon": [9.8, 10.4]
+        }
+      ]
+    },
+    {
+      "id": "soap",
+      "name": "Olive-oil soap",
+      "unit": "crate",
+      "unitPlural": "crates",
+      "unitMassKg": 40,
+      "stackLimit": 32,
+      "class": "speciality",
+      "baseMinor": 520,
+      "reservePercent": 60,
+      "origins": [
+        {
+          "region": "Provence",
+          "lat": [42.9, 43.8],
+          "lon": [4.5, 7.0],
+          "countries": ["FR"]
+        },
+        {
+          "region": "Syrian coast",
+          "lat": [34.5, 36.5],
+          "lon": [35.5, 36.5],
+          "countries": ["SY", "LB"]
+        }
+      ]
+    },
+    {
+      "id": "figs",
+      "name": "Dried figs",
+      "unit": "sack",
+      "unitPlural": "sacks",
+      "unitMassKg": 40,
+      "stackLimit": 64,
+      "class": "speciality",
+      "baseMinor": 360,
+      "reservePercent": 80,
+      "origins": [
+        {
+          "region": "Gulf of Smyrna",
+          "lat": [37.5, 39.2],
+          "lon": [26.0, 27.6],
+          "countries": ["TR"]
+        },
+        {
+          "region": "Messenia",
+          "lat": [36.7, 37.3],
+          "lon": [21.5, 22.3],
+          "countries": ["GR"]
+        }
+      ]
+    },
+    {
+      "id": "currants",
+      "name": "Currants",
+      "unit": "barrel",
+      "unitPlural": "barrels",
+      "unitMassKg": 50,
+      "stackLimit": 64,
+      "class": "speciality",
+      "baseMinor": 420,
+      "reservePercent": 70,
+      "origins": [
+        {
+          "region": "Gulf of Patras and Zante",
+          "lat": [37.6, 38.45],
+          "lon": [20.6, 21.9],
+          "countries": ["GR"]
+        }
+      ]
+    },
+    {
+      "id": "cotton",
+      "name": "Raw cotton",
+      "unit": "bale",
+      "unitPlural": "bales",
+      "unitMassKg": 90,
+      "stackLimit": 32,
+      "class": "speciality",
+      "baseMinor": 600,
+      "reservePercent": 60,
+      "origins": [
+        {
+          "region": "Nile delta",
+          "lat": [30.5, 32.0],
+          "lon": [29.0, 33.0],
+          "countries": ["EG"]
+        },
+        {
+          "region": "Cilicia",
+          "lat": [36.0, 37.2],
+          "lon": [33.5, 36.3],
+          "countries": ["TR"]
+        }
+      ]
+    },
+    {
+      "id": "sugar",
+      "name": "Cane sugar",
+      "unit": "loaf",
+      "unitPlural": "loaves",
+      "unitMassKg": 30,
+      "stackLimit": 64,
+      "class": "speciality",
+      "baseMinor": 780,
+      "reservePercent": 50,
+      "origins": [
+        {
+          "region": "Cyprus",
+          "lat": [34.5, 35.8],
+          "lon": [32.2, 34.7],
+          "countries": ["CY"]
+        },
+        {
+          "region": "Gandia coast",
+          "lat": [38.75, 39.25],
+          "lon": [-0.45, 0.2],
+          "countries": ["ES"]
+        }
+      ]
+    },
+    {
+      "id": "leather",
+      "name": "Morocco leather",
+      "unit": "bundle",
+      "unitPlural": "bundles",
+      "unitMassKg": 30,
+      "stackLimit": 32,
+      "class": "speciality",
+      "baseMinor": 650,
+      "reservePercent": 50,
+      "origins": [
+        {
+          "region": "Moroccan coast",
+          "lat": [34.0, 36.0],
+          "lon": [-6.5, -1.5],
+          "countries": ["MA"]
+        },
+        {
+          "region": "Oranie",
+          "lat": [35.0, 36.2],
+          "lon": [-2.2, 0.5],
+          "countries": ["DZ"]
+        }
+      ]
+    },
+    {
+      "id": "dates",
+      "name": "Dates",
+      "unit": "crate",
+      "unitPlural": "crates",
+      "unitMassKg": 40,
+      "stackLimit": 64,
+      "class": "speciality",
+      "baseMinor": 440,
+      "reservePercent": 70,
+      "origins": [
+        {
+          "region": "Gulf of Gabès",
+          "lat": [33.0, 35.0],
+          "lon": [9.5, 11.5],
+          "countries": ["TN"]
+        },
+        {
+          "region": "Libyan coast",
+          "lat": [30.0, 33.5],
+          "lon": [11.5, 25.5],
+          "countries": ["LY"]
+        }
+      ]
+    },
+    {
+      "id": "cork",
+      "name": "Cork",
+      "unit": "bale",
+      "unitPlural": "bales",
+      "unitMassKg": 40,
+      "stackLimit": 32,
+      "class": "speciality",
+      "baseMinor": 300,
+      "reservePercent": 60,
+      "origins": [
+        {
+          "region": "Costa Brava",
+          "lat": [41.6, 42.5],
+          "lon": [2.5, 3.4],
+          "countries": ["ES"]
+        },
+        {
+          "region": "Sardinia",
+          "lat": [38.8, 41.3],
+          "lon": [8.1, 9.9],
+          "countries": ["IT"]
+        },
+        {
+          "region": "Corsica",
+          "lat": [41.3, 43.1],
+          "lon": [8.5, 9.6],
+          "countries": ["FR"]
+        }
+      ]
+    },
+    {
+      "id": "carpets",
+      "name": "Anatolian carpets",
+      "unit": "roll",
+      "unitPlural": "rolls",
+      "unitMassKg": 40,
+      "stackLimit": 16,
+      "class": "luxury",
+      "baseMinor": 1800,
+      "reservePercent": 25,
+      "origins": [
+        {
+          "region": "Gulf of Smyrna",
+          "lat": [38.2, 38.8],
+          "lon": [26.5, 27.4],
+          "countries": ["TR"]
+        }
+      ]
+    },
+    {
+      "id": "spices",
+      "name": "Pepper and spices",
+      "unit": "chest",
+      "unitPlural": "chests",
+      "unitMassKg": 25,
+      "stackLimit": 32,
+      "class": "luxury",
+      "baseMinor": 3400,
+      "reservePercent": 20,
+      "origins": [
+        {
+          "region": "Egypt",
+          "lat": [30.5, 32.0],
+          "lon": [29.0, 33.0],
+          "countries": ["EG"]
+        },
+        {
+          "region": "Levant",
+          "lat": [33.0, 36.9],
+          "lon": [34.5, 36.5],
+          "countries": ["LB", "SY"]
+        },
+        {
+          "region": "Alexandretta",
+          "lat": [36.4, 36.9],
+          "lon": [35.8, 36.3],
+          "countries": ["TR"]
+        }
+      ]
+    },
+    {
+      "id": "silk",
+      "name": "Raw silk",
+      "unit": "bale",
+      "unitPlural": "bales",
+      "unitMassKg": 20,
+      "stackLimit": 32,
+      "class": "luxury",
+      "baseMinor": 3000,
+      "reservePercent": 20,
+      "origins": [
+        {
+          "region": "Bursa coast",
+          "lat": [40.25, 40.55],
+          "lon": [28.6, 29.4],
+          "countries": ["TR"]
+        },
+        {
+          "region": "Mount Lebanon",
+          "lat": [33.0, 34.7],
+          "lon": [35.0, 36.2],
+          "countries": ["LB"]
+        },
+        {
+          "region": "Catanzaro coast",
+          "lat": [38.6, 39.0],
+          "lon": [16.0, 16.8],
+          "countries": ["IT"]
+        }
+      ]
+    },
+    {
+      "id": "saffron",
+      "name": "Saffron",
+      "unit": "box",
+      "unitPlural": "boxes",
+      "unitMassKg": 2,
+      "stackLimit": 64,
+      "class": "luxury",
+      "baseMinor": 2400,
+      "reservePercent": 20,
+      "origins": [
+        {
+          "region": "Valencia and Murcia",
+          "lat": [37.5, 40.0],
+          "lon": [-1.5, 0.5],
+          "countries": ["ES"]
+        }
+      ]
+    },
+    {
+      "id": "coral",
+      "name": "Red coral",
+      "unit": "box",
+      "unitPlural": "boxes",
+      "unitMassKg": 10,
+      "stackLimit": 64,
+      "class": "luxury",
+      "baseMinor": 2600,
+      "reservePercent": 20,
+      "origins": [
+        {
+          "region": "Bay of Naples",
+          "lat": [40.55, 40.95],
+          "lon": [13.9, 14.6],
+          "countries": ["IT"]
+        },
+        {
+          "region": "Trapani",
+          "lat": [37.9, 38.25],
+          "lon": [12.3, 12.8],
+          "countries": ["IT"]
+        },
+        {
+          "region": "Alghero",
+          "lat": [40.4, 40.8],
+          "lon": [8.1, 8.5],
+          "countries": ["IT"]
+        },
+        {
+          "region": "Tabarka",
+          "lat": [36.8, 37.1],
+          "lon": [8.3, 9.0],
+          "countries": ["TN", "DZ"]
+        }
+      ]
+    },
+    {
+      "id": "mastic",
+      "name": "Chios mastic",
+      "unit": "box",
+      "unitPlural": "boxes",
+      "unitMassKg": 5,
+      "stackLimit": 64,
+      "class": "luxury",
+      "baseMinor": 2200,
+      "reservePercent": 15,
+      "origins": [
+        {
+          "region": "Chios",
+          "lat": [38.15, 38.65],
+          "lon": [25.8, 26.2],
+          "countries": ["GR"]
+        }
+      ]
+    }
+  ]
+}

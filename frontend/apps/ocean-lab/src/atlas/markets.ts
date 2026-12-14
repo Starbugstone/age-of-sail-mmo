@@ -1,40 +1,88 @@
 import rules from '@shared/data/economy/coastal-markets.json';
-import { commodities } from '@shared/data/economy/commodities.json';
+import { commodities as staples } from '@shared/data/economy/commodities.json';
+import catalogue from '@shared/data/economy/goods.json';
+import portGoods from '@shared/data/economy/port-goods.json';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
 import type { Town } from './chart';
 import type { SoloStore } from './soloStore';
-export { commodities, cargoCapacityKg };
+export { cargoCapacityKg };
+export type GoodClass = 'staple' | 'speciality' | 'luxury';
+export type Commodity = Pick<
+  (typeof staples)[number],
+  'id' | 'name' | 'unit' | 'unitPlural' | 'unitMassKg' | 'stackLimit'
+> & { class: GoodClass };
+/** Every good a hold can carry: the seven staples, then the regional specialities and luxuries. */
+export const commodities: Commodity[] = [
+  ...staples.map((c) => ({ ...c, class: 'staple' as const })),
+  ...catalogue.goods.map(({ id, name, unit, unitPlural, unitMassKg, stackLimit, class: kind }) => ({
+    id,
+    name,
+    unit,
+    unitPlural,
+    unitMassKg,
+    stackLimit,
+    class: kind as GoodClass,
+  })),
+];
+export const goodsById = new Map(commodities.map((c) => [c.id, c]));
 export type Side = 'buy' | 'sell' | 'store' | 'withdraw';
 export type Order = { commandId: string; commodity: string; side: Side; units: number; total: number; epoch: number };
 type Quantities = Record<string, number>;
+/** What each store's cargo cost in soldi; null where the cost was never recorded. */
+export type Costs = { hold: Record<string, number | null>; entrepot: Record<string, number | null> };
+export type IndexEntry = { average: number; ports: number };
+export type News = { port: string; name: string; commodity: string; kind: 'short' | 'glut'; km: number };
 export type Board = {
   lines?: Record<string, Line>;
   entrepot?: Quantities;
   hold: Quantities;
   purse: number;
   stock: Quantities;
+  cost?: Costs;
+  index?: { tick: number; goods: Record<string, IndexEntry> };
+  news?: News[];
 };
 type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
   markets: Record<string, { units: number; tick: number; priceStock?: number }>;
+  cost?: Costs;
 };
+export type Trade = { export: string; import: string; staples: string[]; makes: string[]; wants: string[] };
 const prices: Record<string, number> = rules.baseMinor;
-const ids = Object.keys(prices);
-const named: Record<string, string[]> = rules.specialties;
+const regional = new Map(catalogue.goods.map((g) => [g.id, g]));
+/** Global good order: the index of a good feeds its per-town price variation. */
+const order = [...Object.keys(prices), ...regional.keys()];
+const table = portGoods.towns as Record<string, Trade>;
+export function trade(id: string): Trade {
+  const row = table[id];
+  if (!row) throw Error('No goods for ' + id + ': regenerate port-goods.json.');
+  return row;
+}
+// Mirror MarketRules::lines. The table (tools/economy/port-goods.mjs) says what each town trades.
 export function profile(town: Pick<Town, 'id' | 'rank'>) {
   const seed = Number(town.id.slice(3));
-  const i = seed % ids.length;
-  const j = (i + 1 + (Math.floor(seed / ids.length) % (ids.length - 1))) % ids.length;
-  const [supply, demand] = named[town.id] ?? [ids[i], ids[j]];
+  const t = trade(town.id);
   const tier = rules.tiers[town.rank - 1]!;
+  const listed = new Set([...t.staples, ...t.makes, ...t.wants]);
+  const goods = order.filter((id) => listed.has(id));
   function line(id: string) {
-    const code = Math.floor(seed / 13) + ids.indexOf(id) * 37;
-    const bias = id === supply ? -22 : id === demand ? 25 : 0;
-    const target = Math.floor((tier.reserve * (100 - bias + (code % 15) - 7)) / 100);
-    const value = Math.floor((prices[id]! * (100 + bias + (code % 11) - 5)) / 100);
-    const flow = tier.flow;
-    return { target, value, flow, swing: tier.swing };
+    const good = regional.get(id);
+    const code = Math.floor(seed / 13) + order.indexOf(id) * 37;
+    const bias =
+      id === t.export
+        ? -22
+        : id === t.import
+          ? 25
+          : t.makes.includes(id)
+            ? -catalogue.produceBias
+            : t.wants.includes(id)
+              ? catalogue.wantBias
+              : 0;
+    const reserve = good ? Math.max(4, Math.floor((tier.reserve * good.reservePercent) / 100)) : tier.reserve;
+    const target = Math.max(2, Math.floor((reserve * (100 - bias + (code % 15) - 7)) / 100));
+    const value = Math.floor(((good?.baseMinor ?? prices[id]!) * (100 + bias + (code % 11) - 5)) / 100);
+    return { target, value, flow: tier.flow, swing: tier.swing };
   }
-  return { tier, supply, demand, line };
+  return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
 }
 export type Line = ReturnType<ReturnType<typeof profile>['line']> & { priceStock?: number };
 export function recover(line: Line, units: number, ticks: number) {
@@ -57,6 +105,24 @@ export function unitPrice(line: Line, side: 'buy' | 'sell') {
     (100 * line.target + line.swing * (line.target - (line.priceStock ?? line.target))) *
     (100 + (buying ? rules.spread : -rules.spread));
   return (buying ? Math.ceil : Math.floor)(scaled / (10000 * line.target));
+}
+/** Halfway between the posted buy and sell price: the figure the map-wide average uses. */
+export function mid(line: Line) {
+  return Math.floor((unitPrice(line, 'buy') + unitPrice(line, 'sell')) / 2);
+}
+// Mirror CostBasis::share and CostBasis::after (average-cost method; null means unknown).
+export function costShare(cost: number | null, held: number, units: number) {
+  return cost === null || held <= 0 ? null : Math.floor((cost * Math.min(units, held)) / held);
+}
+export function costAfter(cost: number | null, held: number, delta: number, paid: number | null = 0) {
+  if (held + delta <= 0) return null;
+  if (delta >= 0) return held === 0 ? paid : cost === null || paid === null ? null : cost + paid;
+  const out = costShare(cost, held, -delta);
+  return cost === null || out === null ? null : cost - out;
+}
+/** Average unit cost of a stack in soldi, or null when nothing is held or the cost is unknown. */
+export function paidEach(cost: number | null | undefined, units: number) {
+  return units > 0 && cost !== null && cost !== undefined ? Math.round(cost / units) : null;
 }
 export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number) {
   if (!Number.isSafeInteger(units) || units < 1 || (side === 'buy' ? stock < units : stock + units > 2 * line.target))
@@ -85,7 +151,7 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
   const tick = Math.floor(Date.now() / 1000 / rules.tickSeconds);
   const stock: Quantities = {};
   const lines: Record<string, Line> = {};
-  for (const id of ids) {
+  for (const id of market.goods) {
     const at = save.markets[town.id + '/' + id],
       line = market.line(id);
     lines[id] = {
@@ -98,21 +164,28 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
     const { commodity: id, side, total, units } = order;
     const current = stock[id]!;
     const transfer = side === 'store' || side === 'withdraw';
-    if (
-      !ids.includes(id) ||
-      !Number.isSafeInteger(units) ||
-      units < 1 ||
-      units > Math.floor(cargoCapacityKg / commodities.find((c) => c.id === id)!.unitMassKg)
-    )
+    const good = goodsById.get(id);
+    if (!good || !Number.isSafeInteger(units) || units < 1 || units > Math.floor(cargoCapacityKg / good.unitMassKg))
       throw Error('Invalid lot.');
+    if (!transfer && !lines[id]) throw Error(town.name + ' does not trade ' + good.name + '.');
     if ((transfer ? 0 : quote(lines[id]!, current, side, units)) !== total)
       throw Error('Prices changed. Refresh the market.');
     const delta = side === 'buy' || side === 'withdraw' ? units : -units;
+    const cost = (save.cost ??= { hold: {}, entrepot: {} });
+    const was = (where: 'hold' | 'entrepot') => cost[where][id] ?? null;
+    const heldBefore = save.hold[id] ?? 0,
+      storedBefore = save.entrepot?.[id] ?? 0;
     if (transfer) {
       save.entrepot ??= {};
       save.entrepot[id] = (save.entrepot[id] ?? 0) - delta;
       if (save.entrepot[id] < 0) throw Error('Check stored cargo.');
-    }
+      const [from, held] = side === 'store' ? (['hold', heldBefore] as const) : (['entrepot', storedBefore] as const);
+      const moved = costShare(was(from), held, units);
+      const hold = costAfter(was('hold'), heldBefore, delta, moved);
+      const entrepot = costAfter(was('entrepot'), storedBefore, -delta, moved);
+      cost.hold[id] = hold;
+      cost.entrepot[id] = entrepot;
+    } else cost.hold[id] = costAfter(was('hold'), heldBefore, delta, side === 'buy' ? total : 0);
     save.purse += side === 'buy' ? -total : total;
     save.hold[id] = (save.hold[id] ?? 0) + delta;
     if (save.purse < 0 || save.hold[id] < 0 || mass(save.hold) > cargoCapacityKg)
@@ -123,7 +196,30 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
     }
     store.setItem(key, JSON.stringify(save));
   }
-  return { lines, entrepot: save.entrepot ?? {}, hold: save.hold, purse: save.purse, stock };
+  return {
+    lines,
+    entrepot: save.entrepot ?? {},
+    hold: save.hold,
+    purse: save.purse,
+    stock,
+    cost: soloCosts(save),
+  };
+}
+// A stack saved before costs were recorded reads as unknown, like a NULL cost_minor online.
+function soloCosts(save: Saved): Costs {
+  const out: Costs = { hold: {}, entrepot: {} };
+  for (const where of ['hold', 'entrepot'] as const)
+    for (const [id, units] of Object.entries(save[where] ?? {}))
+      if (units > 0) out[where][id] = save.cost?.[where][id] ?? null;
+  return out;
+}
+/** Read the solo save's stock records, for the solo map index. */
+export function soloStocks(store: SoloStore): Saved['markets'] {
+  try {
+    return (JSON.parse(store.getItem(key) ?? 'null') as Saved | null)?.markets ?? {};
+  } catch {
+    return {};
+  }
 }
 
 export function lotLimits(board: Board, line: Line, item: (typeof commodities)[number]) {
@@ -145,7 +241,10 @@ export function landFish(store: SoloStore, units: number) {
     hold: {},
     markets: {},
   };
-  save.hold['fresh-fish'] = (save.hold['fresh-fish'] ?? 0) + units;
+  const held = save.hold['fresh-fish'] ?? 0;
+  save.hold['fresh-fish'] = held + units;
+  save.cost ??= { hold: {}, entrepot: {} };
+  save.cost.hold['fresh-fish'] = costAfter(save.cost.hold['fresh-fish'] ?? (held ? null : 0), held, units, 0);
   const kg = mass(save.hold);
   if (kg > cargoCapacityKg) throw Error('Insufficient cargo space.');
   store.setItem(key, JSON.stringify(save));
