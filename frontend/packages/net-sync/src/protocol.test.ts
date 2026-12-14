@@ -126,6 +126,15 @@ describe('response parsers', () => {
     expect(() => parseIntentResponse({ ...body, outcome: 'maybe' })).toThrow(ProtocolError);
   });
 
+  it('accepts assigned merchant identities and rejects unknown hulls', () => {
+    const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster: [] };
+    const npc = { id: 1200000, name: 'West Petrel', hullId: 'lateen-coaster' };
+    const sea = { anchored: false, castMs: null, readyMs: null, merchants: [{ route: 0, slot: 0, startMs: T0, npc }] };
+    expect(parseSyncResponse({ ...body, sea }).sea).toEqual(sea);
+    npc.hullId = 'unknown';
+    expect(() => parseSyncResponse({ ...body, sea })).toThrow(ProtocolError);
+  });
+
   it('parses a sync answer with its roster', () => {
     const roster = [makeEntry(7), makeEntry(9)];
     const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster };

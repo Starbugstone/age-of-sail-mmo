@@ -1,3 +1,4 @@
+import vessels from '@shared/data/world/mediterranean/merchants.json';
 import type { Vec2 } from '@aos/contracts';
 import type { RemoteSample } from '../multiplayer/remoteFleet';
 import data from '@shared/data/world/mediterranean/shipping.json';
@@ -15,16 +16,6 @@ export type Contact = Vec2 & {
   speed: number;
   range: number;
 };
-const vessels = [
-  ['Salt Finch', 'lateen-coaster'],
-  ['Santa Lucia', 'hero-merchant'],
-  ['Rose of Chios', 'three-mast-trader'],
-  ['Evening Star', 'lateen-coaster'],
-  ['White Heron', 'hero-merchant'],
-  ['Kingfisher', 'lateen-coaster'],
-  ['North Wind', 'three-mast-trader'],
-  ['Dawn Runner', 'lateen-coaster'],
-] as const;
 const routes = data.routes;
 const tiles: Record<string, number[]> = data.tiles;
 export function validMerchant(plan: MerchantPlan) {
@@ -46,12 +37,12 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
     sign = back ? -1 : 1;
   const moving = elapsed % trip < run;
   const serial = plan.route * 128 + plan.slot;
-  const [name, hullId] = vessels[(plan.route + plan.slot) % vessels.length]!;
+  const { name, hullId } = vessels[(plan.route + plan.slot) % vessels.length]!;
   const sample: RemoteSample = {
-    actorId: -(serial + 1),
-    name: 'NPC · ' + name + ' ' + (serial + 1),
+    actorId: -(plan.npc?.id ?? serial + 1),
+    name: 'NPC · ' + (plan.npc?.name ?? name + ' ' + (serial + 1)),
     kind: 'npc',
-    hullId,
+    hullId: plan.npc?.hullId ?? hullId,
     away: false,
     x: ax + (bx - ax) * f - origin.x,
     z: az + (bz - az) * f - origin.z,

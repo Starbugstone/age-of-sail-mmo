@@ -1,4 +1,5 @@
 import { fishingGrounds, type Bank } from './fishing';
+import { fishingMarks, type FishingMark } from './fishingChart';
 import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
@@ -105,6 +106,7 @@ export function draw(
   miniature = false,
   markVillages = false,
   interacting = false,
+  fishingLayer?: (marks: FishingMark[]) => void,
 ) {
   const { width: w, height: h } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext('2d');
@@ -286,7 +288,10 @@ export function draw(
       ctx.fillRect(b.x - 3, b.y - 3, 6, 6);
     }
   }
-  if (ship?.utcMs && view.spanM <= 50000) {
+  if (fishingLayer && ship?.utcMs !== undefined) {
+    fishingLayer(fishingMarks(view.spanM, w, h, ship.utcMs, project, used));
+  }
+  if (miniature && ship?.utcMs !== undefined) {
     ctx.save();
     ctx.font = 'bold 12px Georgia';
     ctx.textAlign = 'left';
@@ -304,10 +309,6 @@ export function draw(
       ctx.closePath();
       ctx.stroke();
       ctx.fill();
-      if (!miniature) {
-        ctx.strokeText('Fishing', mark.x + 9, mark.y + 4);
-        ctx.fillText('Fishing', mark.x + 9, mark.y + 4);
-      }
     }
     ctx.restore();
   }

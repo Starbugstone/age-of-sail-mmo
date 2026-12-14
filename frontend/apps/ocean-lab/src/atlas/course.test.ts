@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { vectorToHeading } from '@aos/contracts';
 import { courseMarks } from '../worldWaypoint';
-import { activeLeg, nextLeg, plotCourse, remainingStops } from './course';
+import { activeLeg, nextLeg, plotCourse, remainingStops, sameStops } from './course';
 
 const ship = { x: 1200, z: -800 };
 
@@ -24,6 +24,15 @@ describe('plotted course', () => {
     route = nextLeg(route)!;
     expect(activeLeg(route)).toEqual({ stop: { x: 3000, z: 0 }, final: true });
     expect(remainingStops(route)).toEqual([{ x: 3000, z: 0 }]);
+  });
+
+  it('detects progress through repeated stops even when the final waypoint stays the same', () => {
+    const a = { x: 100, z: 200 };
+    const b = { x: 500, z: 300 };
+    const course = [a, b, a, b];
+    expect(sameStops(course, course.slice(2))).toBe(false);
+    expect(sameStops(course, [b, a, a, b])).toBe(false);
+    expect(sameStops(course.slice(2), [a, { ...b, x: 500.0004 }])).toBe(true);
   });
 
   it('rejects a planner that returns no stops and copies the target', () => {

@@ -75,6 +75,7 @@ export interface Intent {
   headingDeg: number;
   sails: SailSetting;
   rowing: boolean;
+  stopAt?: VoyageWaypoint;
 }
 
 /** What the helm asks for. The client adds `epoch` and `seq`. */
@@ -99,7 +100,16 @@ export interface MovementPlan {
   intent?: Intent;
 }
 
+export interface TownPose extends VoyageWaypoint {
+  port: string;
+  heading: number;
+  look: Record<string, string | boolean>;
+}
+export interface TownOrder extends Omit<TownPose, 'x' | 'z'> {
+  path: VoyageWaypoint[];
+}
 export interface RosterEntry {
+  town?: TownPose;
   /** The movement actor id. Not an account id. */
   actorId: number;
   kind: ActorKind;
@@ -192,6 +202,7 @@ export interface IntentResponse {
 }
 
 export interface MerchantPlan {
+  npc?: { id: number; name: string; hullId: string };
   route: number;
   slot: number;
   startMs: number;
@@ -203,6 +214,7 @@ export interface SeaState {
   merchants: MerchantPlan[];
 }
 export interface SyncResponse {
+  town?: TownPose;
   sea?: SeaState;
   serverTimeMs: number;
   leaseUntilMs: number;
@@ -304,6 +316,7 @@ export function parseIntent(value: unknown, path = 'intent'): Intent {
     headingDeg: finite(o, 'headingDeg', path),
     sails: oneOf(o, 'sails', path, SAIL_SETTINGS),
     rowing: boolean(o, 'rowing', path),
+    ...(o.stopAt === undefined ? {} : { stopAt: parseWaypoint(o.stopAt, `${path}.stopAt`) }),
   };
 }
 
@@ -350,6 +363,19 @@ export function parsePlan(value: unknown, path = 'plan'): MovementPlan {
   return plan;
 }
 
+function parseTown(value: unknown, path: string): TownPose {
+  const o = object(value, path);
+  const look: TownPose['look'] = {};
+  const choices = object(o.look, path + '.look');
+  for (const key of ['skin', 'hair', 'coat', 'sash', 'hat', 'beard', 'queue']) {
+    const v = choices[key];
+    if (typeof v === 'boolean' || (typeof v === 'string' && v.length <= 32)) look[key] = v;
+  }
+  const pos = parseWaypoint(o, path);
+  if (Math.abs(pos.x) > 31 || pos.z < -4 || pos.z > 25.9) throw new ProtocolError(path, 'outside town');
+  return { ...pos, port: string(o, 'port', path), heading: finite(o, 'heading', path), look };
+}
+
 export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry {
   const o = object(value, path);
   const name = string(o, 'name', path);
@@ -362,6 +388,7 @@ export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry
     name,
     hullId: string(o, 'hullId', path),
     plan: parsePlan(o.plan, `${path}.plan`),
+    ...(o.town === undefined ? {} : { town: parseTown(o.town, path + '.town') }),
     ...(o.hailing === undefined ? {} : { hailing: boolean(o, 'hailing', path) }),
     ...(o.away === undefined ? {} : { away: boolean(o, 'away', path) }),
   };
@@ -439,7 +466,17 @@ function parseSea(value: unknown): SeaState {
     readyMs: sea.readyMs === null ? null : integer(sea, 'readyMs', 'sync.sea', 0),
     merchants: array(sea.merchants, 'sync.sea.merchants', 10).map((item) => {
       const p = object(item, 'merchant');
+      const npc = p.npc === undefined ? undefined : object(p.npc, 'merchant.npc');
       return {
+        ...(npc
+          ? {
+              npc: {
+                id: integer(npc, 'id', 'merchant.npc', 1),
+                name: string(npc, 'name', 'merchant.npc'),
+                hullId: oneOf(npc, 'hullId', 'merchant.npc', ['lateen-coaster', 'hero-merchant', 'three-mast-trader']),
+              },
+            }
+          : {}),
         route: integer(p, 'route', 'merchant', 0),
         slot: integer(p, 'slot', 'merchant', 0),
         startMs: integer(p, 'startMs', 'merchant'),
@@ -455,6 +492,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     nextPollMs: integer(o, 'nextPollMs', 'sync', 1),
     plan: parsePlan(o.plan, 'sync.plan'),
     wind: parseWind(o.wind, 'sync.wind'),
+    ...(o.town === undefined ? {} : { town: parseTown(o.town, 'sync.town') }),
     ...(o.sea !== undefined ? { sea: parseSea(o.sea) } : {}),
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),

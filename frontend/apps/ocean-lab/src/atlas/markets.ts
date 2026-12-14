@@ -7,8 +7,16 @@ export { commodities, cargoCapacityKg };
 export type Side = 'buy' | 'sell' | 'store' | 'withdraw';
 export type Order = { commandId: string; commodity: string; side: Side; units: number; total: number; epoch: number };
 type Quantities = Record<string, number>;
-export type Board = { entrepot?: Quantities; hold: Quantities; purse: number; stock: Quantities };
-type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & { markets: Record<string, { units: number; tick: number }> };
+export type Board = {
+  lines?: Record<string, Line>;
+  entrepot?: Quantities;
+  hold: Quantities;
+  purse: number;
+  stock: Quantities;
+};
+type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
+  markets: Record<string, { units: number; tick: number; priceStock?: number }>;
+};
 const prices: Record<string, number> = rules.baseMinor;
 const ids = Object.keys(prices);
 const named: Record<string, string[]> = rules.specialties;
@@ -28,26 +36,32 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
   }
   return { tier, supply, demand, line };
 }
-export type Line = ReturnType<ReturnType<typeof profile>['line']>;
+export type Line = ReturnType<ReturnType<typeof profile>['line']> & { priceStock?: number };
 export function recover(line: Line, units: number, ticks: number) {
   const diff = line.target - units;
   return units + Math.sign(diff) * Math.min(Math.abs(diff), Math.max(0, ticks) * line.flow);
 }
-// Each unit crosses the same stock interval on the return trip, paying the spread both ways.
-export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number) {
-  const buying = side === 'buy';
-  if (!Number.isInteger(units) || units < 1 || units > 10 || (buying ? stock < units : stock + units > 2 * line.target))
-    return null;
-  let total = 0;
-  for (let i = 0; i < units; i++) {
-    const at = stock + (buying ? -i : i + 1);
-    const scaled =
-      line.value *
-      (100 * line.target + line.swing * (line.target - at)) *
-      (100 + (buying ? rules.spread : -rules.spread));
-    total += (buying ? Math.ceil : Math.floor)(scaled / (10000 * line.target));
+// Mirror MarketRules::priceStock. The price follows the closing balance on the half-hour.
+export function priceStock(line: Line, balance: number, basis: number, ticks: number) {
+  const step = Math.ceil(line.target / 20);
+  for (let i = Math.max(0, ticks - 60); i < ticks; i++) {
+    const close = recover(line, balance, i);
+    basis += Math.max(-step, Math.min(step, close - basis));
   }
-  return total;
+  return basis;
+}
+export function unitPrice(line: Line, side: 'buy' | 'sell') {
+  const buying = side === 'buy';
+  const scaled =
+    line.value *
+    (100 * line.target + line.swing * (line.target - (line.priceStock ?? line.target))) *
+    (100 + (buying ? rules.spread : -rules.spread));
+  return (buying ? Math.ceil : Math.floor)(scaled / (10000 * line.target));
+}
+export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number) {
+  if (!Number.isSafeInteger(units) || units < 1 || (side === 'buy' ? stock < units : stock + units > 2 * line.target))
+    return null;
+  return units * unitPrice(line, side);
 }
 export function mass(hold: Quantities) {
   return commodities.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
@@ -70,17 +84,28 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
   const market = profile(town);
   const tick = Math.floor(Date.now() / 1000 / rules.tickSeconds);
   const stock: Quantities = {};
+  const lines: Record<string, Line> = {};
   for (const id of ids) {
     const at = save.markets[town.id + '/' + id],
       line = market.line(id);
+    lines[id] = {
+      ...line,
+      priceStock: at ? priceStock(line, at.units, at.priceStock ?? at.units, tick - at.tick) : line.target,
+    };
     stock[id] = at ? recover(line, at.units, tick - at.tick) : line.target;
   }
   if (order) {
     const { commodity: id, side, total, units } = order;
     const current = stock[id]!;
     const transfer = side === 'store' || side === 'withdraw';
-    if (!ids.includes(id) || !Number.isInteger(units) || units < 1 || units > 10) throw Error('Invalid lot.');
-    if ((transfer ? 0 : quote(market.line(id), current, side, units)) !== total)
+    if (
+      !ids.includes(id) ||
+      !Number.isSafeInteger(units) ||
+      units < 1 ||
+      units > Math.floor(cargoCapacityKg / commodities.find((c) => c.id === id)!.unitMassKg)
+    )
+      throw Error('Invalid lot.');
+    if ((transfer ? 0 : quote(lines[id]!, current, side, units)) !== total)
       throw Error('Prices changed. Refresh the market.');
     const delta = side === 'buy' || side === 'withdraw' ? units : -units;
     if (transfer) {
@@ -94,24 +119,23 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
       throw Error('Check your silver and cargo.');
     if (!transfer) {
       stock[id] = current - delta;
-      save.markets[town.id + '/' + id] = { units: stock[id], tick };
+      save.markets[town.id + '/' + id] = { units: stock[id], tick, priceStock: lines[id]!.priceStock! };
     }
     store.setItem(key, JSON.stringify(save));
   }
-  return { entrepot: save.entrepot ?? {}, hold: save.hold, purse: save.purse, stock };
+  return { lines, entrepot: save.entrepot ?? {}, hold: save.hold, purse: save.purse, stock };
 }
 
 export function lotLimits(board: Board, line: Line, item: (typeof commodities)[number]) {
   const stock = board.stock[item.id] ?? line.target;
   const held = board.hold[item.id] ?? 0;
   const space = Math.max(0, Math.floor((cargoCapacityKg - mass(board.hold)) / item.unitMassKg));
-  let buy = Math.min(10, space, stock);
-  while (buy && quote(line, stock, 'buy', buy)! > board.purse) buy--;
+  const buy = Math.min(space, stock, Math.floor(board.purse / unitPrice(line, 'buy')));
   return {
     buy,
-    sell: Math.min(10, held, 2 * line.target - stock),
-    store: Math.min(10, held),
-    withdraw: Math.min(10, space, board.entrepot?.[item.id] ?? 0),
+    sell: Math.min(held, 2 * line.target - stock),
+    store: held,
+    withdraw: Math.min(space, board.entrepot?.[item.id] ?? 0),
   };
 }
 

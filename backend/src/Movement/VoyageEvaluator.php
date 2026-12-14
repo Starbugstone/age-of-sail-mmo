@@ -278,6 +278,25 @@ final class VoyageEvaluator
         return new VoyageStep($from, $legs, $next, $wind, $heading, $passes);
     }
 
+    /** A local pilot may lose its render loop. Limit its existing coast-checked path
+     * to the same closest approach as a voyage, without granting an offline voyage.
+     *
+     * @param Waypoint $stop
+     */
+    public function stopAt(PlannedPath $path, array $stop, Hull $hull): PlannedPath
+    {
+        $radius = $this->data->tuning()->waypointArriveM;
+        if (0.0 === $path->start->v && hypot($stop['x'] - $path->start->x, $stop['z'] - $path->start->z) <= $radius) {
+            return new PlannedPath($path->t0, $path->start, [], $path->t0, Plan::ARRIVED);
+        }
+        $hit = $this->closestApproach($path->start, $path->legs, $stop, $radius, $hull);
+        if (null === $hit) {
+            return $path;
+        }
+
+        return new PlannedPath($path->t0, $path->start, self::truncate($path->legs, $hit), $path->t0 + $hit, Plan::ARRIVED);
+    }
+
     /**
      * Milliseconds into $legs of the closest approach to $wp, when it comes within $arriveM;
      * null when the legs never do. Samples at most half the arrival radius apart at the hull's

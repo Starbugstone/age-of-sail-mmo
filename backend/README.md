@@ -92,6 +92,14 @@ Each report locks the player's row (`SELECT … FOR UPDATE`) in a short transact
 
 The world view page polls `/admin/world/players.json` every 3 s with one request in flight. It pauses while the tab is hidden and backs off to 30 s after errors. The response lists at most 500 live players with name, scene, position, heading, speed and report time; it carries no email or IP. Players in a port scene are drawn around that harbour.
 
+## NPC fleet and town markets
+
+In **NPC fleet**, filter routes by either port or find a merchant by ship number or full name. **Track** follows the vessel in **World view**. Select **Whole route** to see all ships on its lane. Pan to stop following and use **Recenter** to resume. The map polls one route at a time through the admin-only `/admin/fleet/positions.json` feed. It uses the same server positions as sailing sync.
+
+Use **Create NPC** or **Edit** to set name, hull, usual route and whether the merchant trades. Reassignment moves the ship to the first port and starts a fresh round trip. A name or hull change preserves progress. **Delete NPC** requires a separate confirmation and leaves a tombstone so scheduled ships stay removed. These controls cover merchant vessels. Town pedestrians follow shared local routines.
+
+In **Town markets**, choose any town to inspect seven commodities and adjust one at a time. Prices are integer soldi. The game recalculates the buy and sell quote after saving. **Reset** restores the original reserve and pricing policy, including projected trade for the current period. Admin forms require the admin role and a CSRF token. Every change commits with an entry in **Logs**. See [market locks and recovery](../docs/economy.md#administrative-changes).
+
 ## Captain
 
 Each account has at most one captain, created by `POST /api/v1/captain` ([API](../docs/api.md#captain)). The server owns everything about it; the game may cache the JSON but never sends state back. Authority split: [decision](../docs/decisions.md#2026-12-13--server-owned-captain-and-interim-berth).

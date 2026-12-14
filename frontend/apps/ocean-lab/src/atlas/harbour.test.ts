@@ -43,6 +43,17 @@ it('samples the same merchants on two clocks and floating origins', () => {
   const mark = escortMark(coast, spawn.pos, { x: spawn.pos.x + 942, z: spawn.pos.z - 825 })!;
   expect(distance(mark, { x: spawn.pos.x + 942, z: spawn.pos.z - 825 })).toBeCloseTo(65);
 });
+it('preserves a named merchant across route changes without replacing the original slot', () => {
+  const npc = { id: 1172111, name: 'West Petrel', hullId: 'lateen-coaster' };
+  const origin = { x: 0, z: 0 };
+  const plan = { route: 0, slot: 0, startMs: 1000 };
+  const before = trafficSample({ ...plan, npc }, origin, 1000);
+  const after = trafficSample({ ...plan, route: 1, npc }, origin, 1000);
+  expect(after).toMatchObject({ actorId: -npc.id, name: 'NPC · West Petrel', hullId: npc.hullId });
+  expect(before.actorId).toBe(after.actorId);
+  expect(before.actorId).not.toBe(trafficSample(plan, origin, 1000).actorId);
+  expect(before.passage).not.toEqual(after.passage);
+});
 it('turns the brig and rows it into a headwind from a lee shore', () => {
   const pos = { x: -233260, z: 825743 };
   const hull = HULLS['hero-merchant']!;
@@ -78,7 +89,7 @@ it('limits quantities by stock, purse and cargo and balances private transfers',
     board = soloMarket(store, venice);
   const line = profile(venice).line('grain');
   expect(lotLimits({ ...board, purse: 186 }, line, commodities[0]!).buy).toBe(1);
-  const order = { commodity: 'grain', units: 5, total: 932, commandId: 'solo', epoch: 0 };
+  const order = { commodity: 'grain', units: 5, total: 930, commandId: 'solo', epoch: 0 };
   const bought = soloMarket(store, venice, { ...order, side: 'buy' });
   const saved = soloMarket(store, venice, { ...order, side: 'store', total: 0 });
   expect(saved.entrepot?.grain).toBe(5);

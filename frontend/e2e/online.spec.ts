@@ -267,9 +267,9 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   await openVeniceMarket(page);
   await expect(market(page)).toContainText('Solo market');
   const start = await purseText(page).textContent();
-  await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
+  await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('25');
   await market(page).getByRole('button', { name: 'Buy Grain' }).click();
-  await expect(market(page).getByRole('status')).toContainText('Bought 5 × Grain for');
+  await expect(market(page).getByRole('status')).toContainText('Bought 25 × Grain for 46.50 silver.');
   await expect(purseText(page)).not.toHaveText(start ?? '');
   await expect(warning).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
@@ -503,4 +503,162 @@ test('a guest can hail and follow a merchant and plot open water near Venice on 
   await page.getByRole('button', { name: 'Resume', exact: true }).click({ timeout: 20000 });
   await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 20000 });
   expect(errors).toEqual([]);
+});
+
+const sailingState = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __maestrale: { inspect(): SailingInspection } }).__maestrale.inspect());
+
+async function hideGame(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+async function showGame(page: Page) {
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+async function plotNearVenice(page: Page) {
+  await expect(page.getByRole('button', { name: /Nearby ships/ })).toBeVisible({ timeout: WORLD_MS });
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Find ship' }).click();
+  const map = page.locator('.chart canvas');
+  // Find ship centres a 12 km chart. Plot a short leg into open water from the Venice spawn.
+  const position = await map.evaluate((el) => ({
+    x: el.clientWidth / 2 + (el.clientWidth * 27) / 12000,
+    y: el.clientHeight / 2 - (el.clientWidth * 100) / 12000,
+  }));
+  await map.click({ position });
+  await expect(page.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
+  return map;
+}
+
+test('a sleeping guest stops at the chart waypoint and registers arrival on return', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const errors = consoleErrors(page);
+  await guestPlay(page, true);
+  await page.goto(LIGHT);
+  await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30000 });
+  await liveOnSea(page);
+  await plotNearVenice(page);
+  await page.keyboard.press('m');
+  const mark = (await sailingState(page)).target!;
+
+  await page.waitForFunction(
+    () => {
+      type Inspect = { ownPlan?: { end: string } };
+      return (
+        (window as unknown as { __aosMultiplayer: { inspect(): Inspect } }).__aosMultiplayer.inspect().ownPlan?.end ===
+        'arrived'
+      );
+    },
+    null,
+    { timeout: 45000 },
+  );
+  await hideGame(page);
+  // Wait for a real background poll after the planned arrival with the pilot still suspended.
+  await page.waitForResponse(
+    async (response) => {
+      if (!response.url().endsWith('/movement/sync') || !response.ok()) return false;
+      const { plan, serverTimeMs } = (await response.json()) as {
+        plan: { end: string; endMs: number };
+        serverTimeMs: number;
+      };
+      return plan.end === 'arrived' && serverTimeMs >= plan.endMs;
+    },
+    { timeout: 50000 },
+  );
+  expect((await sailingState(page)).target).toEqual(mark);
+  await showGame(page);
+  await expect(page.locator('.course')).toContainText('At destination', { timeout: 20000 });
+  const ship = await sailingState(page);
+  expect(ship.target).toBeNull();
+  expect(Math.hypot(ship.pos.x - mark.x, ship.pos.z - mark.z)).toBeLessThanOrEqual(40);
+  expect(ship.speedKn).toBeCloseTo(0);
+  expect(errors).toEqual([]);
+});
+
+test('the signed-in chart advances past a completed leg while the tab is hidden', async ({ browser }) => {
+  const { page } = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const errors = consoleErrors(page);
+  await page.goto(LIGHT);
+  await liveOnSea(page);
+  const map = await plotNearVenice(page);
+  const position = await map.evaluate((el) => ({
+    x: el.clientWidth / 2 + (el.clientWidth * 950) / 12000,
+    y: el.clientHeight / 2 + (el.clientWidth * 550) / 12000,
+  }));
+  const accepted = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/movement/voyage') &&
+      r.ok() &&
+      (r.request().postDataJSON() as { waypoints?: unknown[] }).waypoints?.length === 2,
+  );
+  await map.click({ position, modifiers: ['Shift'] });
+  await accepted;
+  await expect.poll(async () => (await sailingState(page)).legs.length).toBe(2);
+  const destination = (await sailingState(page)).legs[1]!;
+  await hideGame(page);
+  // Only network callbacks run here. The local pilot cannot advance the course.
+  await expect.poll(async () => (await sailingState(page)).legs.length, { timeout: 60000, intervals: [1000] }).toBe(1);
+  await showGame(page);
+  const target = (await sailingState(page)).target!;
+  expect(Math.hypot(target.x - destination.x, target.z - destination.z)).toBeLessThan(0.01);
+  expect(errors).toEqual([]);
+  await page.context().close();
+});
+
+test('a captain and a guest see each other ashore, walk, trade in bulk and board', async ({ browser, baseURL }) => {
+  test.setTimeout(480000);
+  const captain = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
+  // Keep the two software WebGL towns on independent Chromium GPU processes.
+  const second = await browser
+    .browserType()
+    .launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  try {
+    const guest = await second.newPage({ baseURL });
+    const errors = [consoleErrors(guest), consoleErrors(captain.page)];
+    await guestPlay(guest, true);
+    for (const page of [guest, captain.page]) {
+      await page.setViewportSize({ width: 980, height: 600 });
+      await page.goto(LIGHT);
+      if (page === guest) await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30000 });
+      await liveOnSea(page);
+      await page.getByRole('button', { name: 'Dock at Venice' }).press('Enter', { timeout: WORLD_MS });
+      await expect(page.getByTestId('walkable-port')).toBeVisible({ timeout: WORLD_MS });
+    }
+    const session = (await (await guest.request.get('/api/v1/auth/session')).json()) as { guest: { label: string } };
+    const visitor = guest.locator('.visitors [data-actor-id]').filter({ hasText: captain.name });
+    const guestVisitor = captain.page.locator('.visitors [data-actor-id]').filter({ hasText: session.guest.label });
+    await expect(visitor).toBeVisible({ timeout: 60000 });
+    await expect(guestVisitor).toBeVisible({ timeout: 60000 });
+    await guest.screenshot({ path: 'lab-captures/atlas/town-visitors.png' });
+    const initial = await visitor.getAttribute('style');
+    await captain.page.getByTestId('port-market').click();
+    await expect.poll(() => visitor.getAttribute('style'), { timeout: 60000 }).not.toBe(initial);
+    const board = market(captain.page);
+    await expect(board).toBeVisible({ timeout: WORLD_MS });
+    const grain = board.getByTestId('market-grain');
+    const unit = grain.getByText(/^Buy .*each$/);
+    const prices = await unit.textContent();
+    await grain.getByRole('button', { name: 'Max buy' }).click();
+    const quantity = grain.getByRole('spinbutton');
+    expect(Number(await quantity.inputValue())).toBeGreaterThan(10);
+    await quantity.fill('20');
+    await grain.getByRole('button', { name: 'Buy Grain' }).click();
+    await expect(board.getByRole('status')).toContainText('Bought 20 × Grain', { timeout: 30000 });
+    await expect(unit).toHaveText(prices!);
+    await captain.page.screenshot({ path: 'lab-captures/atlas/town-market.png' });
+    await boardShip(captain.page);
+    await expect(visitor).toHaveCount(0, { timeout: 45000 });
+    expect(errors).toEqual([[], []]);
+  } finally {
+    await second.close();
+    await captain.page.context().close();
+  }
 });

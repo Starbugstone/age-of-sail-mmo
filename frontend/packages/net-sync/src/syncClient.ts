@@ -26,6 +26,7 @@ import {
   type PlanWind,
   type RosterEntry,
   type SyncResponse,
+  type TownOrder,
   type VoyageReport,
   type VoyageRequest,
   type VoyageResponse,
@@ -54,6 +55,7 @@ export interface SyncTransport {
 
 export interface SyncClientDeps {
   transport: SyncTransport;
+  town?(): TownOrder | undefined;
   /** Local monotonic milliseconds, e.g. `performance.now()`. Never the wall clock. */
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
@@ -165,7 +167,13 @@ function defaultCommandId(): string {
 }
 
 function sameOrder(a: HelmOrder, b: HelmOrder): boolean {
-  return a.headingDeg === b.headingDeg && a.sails === b.sails && a.rowing === b.rowing;
+  return (
+    a.headingDeg === b.headingDeg &&
+    a.sails === b.sails &&
+    a.rowing === b.rowing &&
+    a.stopAt?.x === b.stopAt?.x &&
+    a.stopAt?.z === b.stopAt?.z
+  );
 }
 
 export class SyncClient {
@@ -366,12 +374,15 @@ export class SyncClient {
    */
   steer(order: HelmOrder): void {
     if (!Number.isFinite(order.headingDeg)) throw new RangeError('headingDeg must be a finite number');
+    if (order.stopAt && ![order.stopAt.x, order.stopAt.z].every((n) => Number.isFinite(n) && Math.abs(n) <= 5_000_000))
+      throw new RangeError('stopAt needs bounded x and z');
     if (!SAIL_SETTINGS.includes(order.sails)) throw new RangeError('sails must be full, reefed or furled');
     if (!this.isActive()) return;
     const next: HelmOrder = {
       headingDeg: ((order.headingDeg % 360) + 360) % 360,
       sails: order.sails,
       rowing: order.rowing === true,
+      ...(order.stopAt ? { stopAt: { x: order.stopAt.x, z: order.stopAt.z } } : {}),
     };
     const latest = this.pendingOrder ?? this.retryIntent?.order ?? this.lastOrder;
     if (latest !== null && sameOrder(latest, next)) return;
@@ -472,7 +483,8 @@ export class SyncClient {
     // An overdue poll goes first. On a slow link intents alone could otherwise fill every slot,
     // and the lease, the roster and the plan renewal all ride on the poll.
     if (now >= pollDueAtMs) {
-      this.send('sync', { epoch });
+      const town = this.deps.town?.();
+      this.send('sync', town ? { epoch, town } : { epoch });
       return;
     }
     if (this.pendingVoyage !== null) {

@@ -19,11 +19,26 @@ final class IntentRequest
         #[Assert\Choice(choices: Intent::SAILS)]
         public string $sails = '',
         public bool $rowing = false,
+        public mixed $stopAt = null,
     ) {
     }
 
     public function intent(): Intent
     {
-        return new Intent($this->seq, $this->headingDeg, $this->sails, $this->rowing);
+        $stop = null;
+        if (null !== $this->stopAt) {
+            $point = $this->stopAt;
+            if (!\is_array($point) || 2 !== \count($point) || !self::coordinate($point['x'] ?? null) || !self::coordinate($point['z'] ?? null)) {
+                throw MovementException::invalid(['stopAt' => 'Expected a destination in world metres.']);
+            }
+            $stop = ['x' => (float) $point['x'], 'z' => (float) $point['z']];
+        }
+
+        return new Intent($this->seq, $this->headingDeg, $this->sails, $this->rowing, $stop);
+    }
+
+    private static function coordinate(mixed $value): bool
+    {
+        return (\is_int($value) || \is_float($value)) && abs($value) <= 5000000;
     }
 }

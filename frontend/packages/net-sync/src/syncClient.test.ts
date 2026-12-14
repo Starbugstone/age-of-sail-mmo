@@ -396,6 +396,25 @@ describe('SyncClient: intents', () => {
     expect(h.plans.map((plan) => plan.rev)).toEqual([1, 2]);
   });
 
+  it('changes and cancels a stop on the same heading even while hidden', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.setHidden(true);
+    const stopAt = { x: 400, z: 50 };
+    h.client.steer({ ...east, stopAt });
+    stopAt.x = 800;
+    expect(h.transport.last.body).toMatchObject({ seq: 1, stopAt: { x: 400, z: 50 } });
+    await h.answerIntent();
+    h.client.steer({ ...east, stopAt });
+    await h.timers.advance(intentMinIntervalMs);
+    expect(h.transport.last.body).toMatchObject({ seq: 2, stopAt });
+    await h.answerIntent();
+    h.client.steer(east);
+    await h.timers.advance(intentMinIntervalMs);
+    expect(h.transport.last.body).toEqual({ epoch: 1, seq: 3, ...east });
+    expect(() => h.client.steer({ ...east, stopAt: { x: NaN, z: 0 } })).toThrow(RangeError);
+  });
+
   it('coalesces orders: the latest wins, at least intentMinIntervalMs apart', async () => {
     const h = new Harness();
     await h.joined();

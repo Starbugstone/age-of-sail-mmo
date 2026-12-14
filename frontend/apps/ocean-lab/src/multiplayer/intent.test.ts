@@ -62,6 +62,17 @@ describe('send decision', () => {
     expect(shouldSendOrder({ ...order, headingDeg: 359.5 }, { ...order, headingDeg: 1 })).toBe(true);
   });
 
+  it('sends an active stop through sail changes and clears it when held', () => {
+    const stopAt = { x: 120, z: -150 };
+    const next = helmOrder(reading({ stopAt }));
+    expect(next.stopAt).toEqual(stopAt);
+    expect(helmOrder(reading({ stopAt, sails: 'reefed' })).stopAt).toEqual(stopAt);
+    expect(helmOrder(reading({ stopAt, held: true })).stopAt).toBeUndefined();
+    expect(shouldSendOrder(order, next)).toBe(true);
+    expect(shouldSendOrder(next, order)).toBe(true);
+    expect(shouldSendOrder(next, { ...next, stopAt: { ...stopAt } })).toBe(false);
+  });
+
   it('always sends a new sail setting or oar order', () => {
     expect(shouldSendOrder(order, { ...order, sails: 'reefed' })).toBe(true);
     expect(shouldSendOrder(order, { ...order, rowing: true })).toBe(true);

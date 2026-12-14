@@ -1,18 +1,20 @@
 {% extends 'base.html.twig' %}
 {% block title %}{% block page_title %}Admin{% endblock %} · Admin{% endblock %}
 {% block body %}
-{% set route = app.current_route %}
+{% set navRoute = app.current_route %}
 <a class="skip" href="#main">Skip to content</a>
 <div class="admin">
     <nav aria-label="Admin">
         <p class="brand">Maestrale · Admin</p>
         <ul>
-            <li><a href="{{ path('admin_dashboard') }}" {% if route == 'admin_dashboard' %}aria-current="page"{% endif %}>Overview</a></li>
-            <li><a href="{{ path('admin_world') }}" {% if route == 'admin_world' %}aria-current="page"{% endif %}>World view</a></li>
-            <li><a href="{{ path('admin_weather') }}" {% if route == 'admin_weather' %}aria-current="page"{% endif %}>Weather</a></li>
-            <li><a href="{{ path('admin_users') }}" {% if route starts with 'admin_user' %}aria-current="page"{% endif %}>Players</a></li>
-            <li><a href="{{ path('admin_logs') }}" {% if route == 'admin_logs' %}aria-current="page"{% endif %}>Logs</a></li>
-            <li><a href="{{ path('admin_settings') }}" {% if route starts with 'admin_settings' %}aria-current="page"{% endif %}>Settings</a></li>
+            <li><a href="{{ path('admin_dashboard') }}" {% if navRoute == 'admin_dashboard' %}aria-current="page"{% endif %}>Overview</a></li>
+            <li><a href="{{ path('admin_world') }}" {% if navRoute == 'admin_world' %}aria-current="page"{% endif %}>World view</a></li>
+            <li><a href="{{ path('admin_fleet') }}" {% if navRoute starts with 'admin_fleet' %}aria-current="page"{% endif %}>NPC fleet</a></li>
+            <li><a href="{{ path('admin_markets') }}" {% if navRoute starts with 'admin_markets' %}aria-current="page"{% endif %}>Town markets</a></li>
+            <li><a href="{{ path('admin_weather') }}" {% if navRoute == 'admin_weather' %}aria-current="page"{% endif %}>Weather</a></li>
+            <li><a href="{{ path('admin_users') }}" {% if navRoute starts with 'admin_user' %}aria-current="page"{% endif %}>Players</a></li>
+            <li><a href="{{ path('admin_logs') }}" {% if navRoute == 'admin_logs' %}aria-current="page"{% endif %}>Logs</a></li>
+            <li><a href="{{ path('admin_settings') }}" {% if navRoute starts with 'admin_settings' %}aria-current="page"{% endif %}>Settings</a></li>
         </ul>
         <div class="who">
             <p>Signed in as <strong>{{ app.user.displayName }}</strong></p>

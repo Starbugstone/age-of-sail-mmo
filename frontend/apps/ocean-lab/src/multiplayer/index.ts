@@ -30,13 +30,15 @@ import {
   type SeaState,
   type SyncError,
   type SyncState,
+  type TownPose,
+  type TownOrder,
   type VoyageReport,
   type VoyageSails,
   type VoyageSource,
 } from '@aos/net-sync';
 import { connectionBadge, reconcilesOwner } from './connection';
 import { helmOrder, shouldSendOrder, type HelmOrder, type HelmReading } from './intent';
-import { correctedState, correctionGapM, ownerPose } from './owner';
+import { correctedState, correctionGapM, ownerPose, reachedStop, type OwnerPoseLike } from './owner';
 import type { NameplateFilter } from './nameplates';
 import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
 import { ConnectionBadgeView } from './badge';
@@ -69,6 +71,8 @@ export interface MultiplayerHost {
   /** Absolute position of the local rendering origin. */
   readonly origin?: Vec2;
   onWind?(wind: PlanWind): void;
+  town?(): TownOrder | undefined;
+  onTown?(own: TownPose | undefined, entries: RosterEntry[]): void;
   onSea?(sea: SeaState, at: number): void;
   onJoin?(plan: MovementPlan): void;
   onState?(state: SyncState): void;
@@ -115,6 +119,7 @@ export interface MultiplayerInspection {
 
 export interface MultiplayerSession {
   serverNowMs(): number | null;
+  reachedStop(mark: Vec2): OwnerPoseLike | null;
   /** `nameplates`: the "Names over ships" preference, or 'off' while the HUD is hidden. */
   update(ctx: FrameContext, wind: WindState, lightsOn: boolean, nameplates: NameplateFilter): void;
   /** Leave the ship sailing through these absolute waypoints, online or not. */
@@ -139,6 +144,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   const client = new SyncClient(
     {
       transport: fetchTransport(),
+      town: () => host.town?.(),
       now: () => performance.now(),
       setTimer: (fn, ms) => window.setTimeout(fn, ms),
       clearTimer: (handle) => window.clearTimeout(handle as number),
@@ -189,6 +195,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       }
     }),
     client.onRoster((entries: RosterEntry[], serverNow: number, reply) => {
+      host.onTown?.(reply.town, entries);
       if (reply.sea) host.onSea?.(reply.sea, reply.serverTimeMs);
       roster.apply(entries, serverNow);
       reconcileFleet();
@@ -258,6 +265,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   }
 
   const session: MultiplayerSession = {
+    reachedStop: (mark) =>
+      !client.voyageActive && client.clock.isSynced ? reachedStop(client.ownPlan, mark, client.serverNow()) : null,
     serverNowMs: () => (client.clock.isSynced ? client.serverNow() : null),
     update(ctx, wind, lightsOn, nameplates) {
       steer();

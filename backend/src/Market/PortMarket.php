@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Market;
+
+use App\Audit\AuditLog;
+use App\Audit\AuditType;
+use App\Entity\User;
+use App\Movement\Shipping;
+use Doctrine\DBAL\Connection;
+use Psr\Clock\ClockInterface;
+
+/**
+ * @phpstan-import-type Line from MarketRules
+ *
+ * @phpstan-type Listing array{line:Line,stock:int,revision:int,flow:int,tick:int}
+ */
+final class PortMarket
+{
+    public function __construct(private readonly Connection $db, private readonly MarketRules $rules, private readonly Shipping $shipping, private readonly ClockInterface $clock, private readonly AuditLog $audit)
+    {
+    }
+
+    /** @param Line $default
+     * @param array<string,mixed> $row
+     *
+     * @return Listing
+     */
+    private function project(array $default, array $row, int $tick, int $flow): array
+    {
+        $line = [
+            'target' => (int) ($row['reserve_units'] ?? $default['target']),
+            'value' => (int) ($row['base_minor'] ?? $default['value']),
+            'flow' => (int) ($row['recovery_units'] ?? $default['flow']),
+            'swing' => $default['swing'],
+        ];
+        $balance = (int) ($row['units'] ?? $line['target']) - (int) ($row['merchant_flow'] ?? 0);
+        $ticks = $tick - (int) ($row['tick'] ?? $tick);
+        $units = $this->rules->recover($line, $balance, $ticks);
+        $line['priceStock'] = $this->rules->priceStock($line, $balance, (int) ($row['price_stock'] ?? $row['units'] ?? $line['target']), $ticks);
+
+        return ['line' => $line, 'stock' => max(0, min(2 * $line['target'], $units + $flow)), 'revision' => (int) ($row['revision'] ?? 0), 'tick' => $tick, 'flow' => $flow];
+    }
+
+    /** @return array<string,Listing> */
+    public function listings(string $port, int $rank): array
+    {
+        $now = $this->clock->now();
+        $tick = $this->rules->tick($now->getTimestamp());
+        $flow = $this->shipping->flow($port, $this->rules->tickStartMs($tick), (int) $now->format('Uv'));
+        $rows = array_column($this->db->fetchAllAssociative('SELECT * FROM port_stock WHERE settlement_id=?', [$port]), null, 'commodity_id');
+        $list = [];
+        foreach ($this->rules->lines($port, $rank) as $key => $default) {
+            $list[$key] = $this->project($default, $rows[$key] ?? [], $tick, $flow[$key] ?? 0);
+        }
+
+        return $list;
+    }
+
+    /** @param Line $default
+     * @return Listing
+     */
+    public function lock(string $port, string $key, array $default): array
+    {
+        $this->db->executeStatement('INSERT INTO port_stock (settlement_id,commodity_id,units,tick) VALUES (?,?,?,0) ON DUPLICATE KEY UPDATE units=units', [$port, $key, $default['target']]);
+        $row = $this->db->fetchAssociative('SELECT * FROM port_stock WHERE settlement_id=? AND commodity_id=? FOR UPDATE', [$port, $key]);
+        if (false === $row) {
+            throw new \LogicException('Missing stock.');
+        }
+        $now = $this->clock->now();
+        $tick = $this->rules->tick($now->getTimestamp());
+        $flow = $this->shipping->flow($port, $this->rules->tickStartMs($tick), (int) $now->format('Uv'));
+
+        return $this->project($default, $row, $tick, $flow[$key] ?? 0);
+    }
+
+    /** @param array{id:string,rank:int} $port */
+    public function adjust(User $admin, array $port, string $key, int $revision, int $seen, int $stock, int $target, int $price, int $recovery, bool $reset): void
+    {
+        $id = $port['id'];
+        $default = $this->rules->lines($id, $port['rank'])[$key] ?? throw new \DomainException('Unknown commodity.');
+        if (!$reset && ($target < 1 || $target > 10000 || $stock < 0 || $stock > 2 * $target || $price < 10 || $price > 100000 || $recovery < 0 || $recovery > $target)) {
+            throw new \DomainException('Check the figures. Stock cannot exceed twice the reserve and recovery cannot exceed the reserve.');
+        }
+        $this->db->transactional(function () use ($admin, $id, $key, $default, $revision, $seen, $stock, $target, $price, $recovery, $reset) {
+            $old = $this->lock($id, $key, $default);
+            if ($revision !== $old['revision'] || $seen !== $old['stock']) {
+                throw new \DomainException('This market changed. Review the current stock and try again.');
+            }
+            $values = [
+                'revision' => $revision + 1, 'units' => $reset ? $default['target'] : $stock, 'tick' => $old['tick'],
+                'price_stock' => $reset ? $default['target'] : $stock, 'merchant_flow' => $reset ? 0 : $old['flow'], 'reserve_units' => $reset ? null : $target,
+                'base_minor' => $reset ? null : $price, 'recovery_units' => $reset ? null : $recovery,
+            ];
+            $this->db->update('port_stock', $values, ['settlement_id' => $id, 'commodity_id' => $key]);
+            $this->audit->recordNow(AuditType::ADMIN_MARKET, $admin, null, [
+                'port' => $id, 'commodity' => $key, 'action' => $reset ? 'reset' : 'set',
+                'previousStock' => $seen, 'previousPolicy' => json_encode($old['line'], \JSON_THROW_ON_ERROR),
+                'stock' => $values['units'], 'reserve' => $values['reserve_units'], 'baseMinor' => $values['base_minor'], 'recovery' => $values['recovery_units'], 'revision' => $revision + 1,
+            ]);
+        });
+    }
+}

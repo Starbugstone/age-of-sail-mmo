@@ -135,6 +135,7 @@ function applyView() {
   }
   for (const marker of markers.values()) placeMarker(marker);
   for (const ship of ships.values()) placeShip(ship);
+  placeFleet();
 }
 
 function zoom(factor, cx = view.x + view.w / 2, cy = view.y + view.h / 2) {
@@ -175,6 +176,7 @@ function drawChart(data) {
   layers.land = el('g', {}, svg);
   layers.places = el('g', {}, svg);
   layers.tracks = el('g', {}, svg);
+  layers.fleet = el('g', {}, svg);
   layers.players = el('g', {}, svg);
   layers.ships = el('g', {}, svg);
   const b = region.bounds;
@@ -256,7 +258,7 @@ function select(userId, center) {
     row.setAttribute('aria-selected', String(Number(row.dataset.user) === userId));
   }
   const m = ships.get(userId) ?? markers.get(userId);
-  if (center && m) centerOn(m.x, m.y);
+  if (center && m) { followingNpc = false; centerOn(m.x, m.y); }
 }
 
 function renderRoster(players, serverTimeMs) {
@@ -418,7 +420,7 @@ function renderShipRoster(now) {
     const cell = shipRoster.insertRow().insertCell();
     cell.colSpan = 3;
     cell.className = 'muted';
-    cell.textContent = 'No ships at sea.';
+    cell.textContent = 'No player ships at sea.';
     return;
   }
   for (const [key, s] of ships) {
@@ -531,6 +533,110 @@ function render(data) {
   renderRoster(data.players, data.serverTimeMs);
 }
 
+// The server samples one selected merchant route per poll. A tracked number follows reassignments.
+const npcChoice = document.getElementById('npc-choice');
+const npcInfo = document.getElementById('npc-info');
+const npcCenter = document.getElementById('npc-center');
+const npcEdit = document.getElementById('npc-edit');
+let npcId = Number(root.dataset.npc);
+let laneId = Number(root.dataset.lane);
+let fleet = null;
+let fleetView = null;
+let rosterKey = '';
+let followingNpc = !!npcId;
+
+function fleetUrl() {
+  const url = new URL(root.dataset.fleetUrl, location.href);
+  if (npcId) url.searchParams.set('npc', npcId);
+  else url.searchParams.set('lane', laneId);
+  return url;
+}
+
+function trackNpc(id) {
+  npcId = id;
+  followingNpc = !!id;
+  fleetView = null;
+  const url = new URL(location.href);
+  url.searchParams.set('lane', laneId);
+  if (id) url.searchParams.set('npc', id);
+  else url.searchParams.delete('npc');
+  history.replaceState(null, '', url);
+  if (fleet) renderFleet(fleet);
+}
+
+npcCenter.addEventListener('click', () => trackNpc(npcId));
+npcChoice.addEventListener('change', () => trackNpc(Number(npcChoice.value)));
+
+function placeFleet() {
+  if (!fleet) return;
+  const unit = view.w / Math.max(1, svg.clientWidth);
+  for (const ship of fleet.ships) {
+    if (ship.caption) ship.caption.setAttribute('transform', 'translate(' + ship.x + ',' + -ship.z + ') scale(' + unit + ')');
+    ship.marker.setAttribute('transform', 'translate(' + ship.x + ',' + -ship.z + ') scale(' + unit + ') rotate(' + ship.heading + ')');
+  }
+}
+
+function renderFleet(data) {
+  document.getElementById('npc-panel').hidden = false;
+  layers.fleet.replaceChildren();
+  fleet = null;
+  npcCenter.hidden = true;
+  npcEdit.hidden = true;
+  if (data.removed) {
+    npcInfo.textContent = 'This ship has been removed.';
+    npcChoice.replaceChildren();
+    document.getElementById('npc-route').textContent = '';
+    return;
+  }
+  fleet = data;
+  laneId = data.route;
+  const roster = document.getElementById('npc-roster');
+  roster.href = root.dataset.roster + '?lane=' + laneId;
+  roster.textContent = 'Manage route and ships';
+  document.getElementById('npc-route').textContent = data.from + ' ↔ ' + data.to + ' · ' + data.ships.length + ' ships';
+  const key = JSON.stringify(data.ships.map(s => [s.id,s.name]));
+  if (key !== rosterKey) {
+    npcChoice.replaceChildren(new Option('Whole route', '0'), ...data.ships.map(s => new Option(s.name + ' · #' + s.id, s.id)));
+    rosterKey = key;
+  }
+  npcChoice.value = String(npcId);
+  el('polyline', {class:'npc-route',points:data.line.map(([x,z]) => x + ',' + -z).join(' ')},layers.fleet);
+  const target = data.ships.find(s => s.id === npcId);
+  for (const ship of data.ships) {
+    const marker = el('path', { class:'npc-marker', d:'M0,-7 L5,6 L0,4 L-5,6 Z' }, layers.fleet);
+    ship.marker = marker;
+    ship.caption = null;
+    el('title', {}, marker).textContent = ship.name + ' → ' + ship.destination;
+    marker.addEventListener('click', () => trackNpc(ship.id));
+  }
+  const framing = laneId + '/' + npcId;
+  const aspect = view.h / view.w;
+  if (target) {
+    npcInfo.textContent = target.name + ' → ' + target.destination + ' · ' + (target.knots ? target.knots.toFixed(1) + ' kn · ' + Math.round(target.heading) % 360 + '°' : 'At quay');
+    npcEdit.href = root.dataset.edit + '?id=' + target.id;
+    npcCenter.hidden = false;
+    npcEdit.hidden = false;
+    target.marker.classList.add('selected');
+    layers.fleet.append(target.marker);
+    target.caption = el('g', { 'pointer-events': 'none' }, layers.fleet);
+    el('circle', { r: 13, fill: 'none', stroke: 'var(--focus)', 'stroke-width': 2 }, target.caption);
+    el('text', { x: 17, y: 4, class: 'map-label', 'font-size': 14 }, target.caption).textContent = target.name;
+
+    if (framing !== fleetView) view = {...view, w: 8000, h: 8000 * aspect};
+    if (followingNpc) centerOn(target.x,-target.z);
+  } else {
+    npcInfo.textContent = 'Choose a ship to follow its position.';
+    if (framing !== fleetView) {
+      const xs = data.line.map(p => p[0]), zs = data.line.map(p => p[1]);
+      const w = Math.max(1000, Math.max(...xs) - Math.min(...xs), (Math.max(...zs) - Math.min(...zs)) / aspect) * 1.25;
+      view = {...view,w,h:w * aspect};
+      centerOn((Math.min(...xs)+Math.max(...xs))/2, -(Math.min(...zs)+Math.max(...zs))/2);
+    }
+  }
+  fleetView = framing;
+  placeFleet();
+}
+
 function schedule(delay) {
   clearTimeout(timer);
   if (!stopped && !document.hidden) timer = setTimeout(poll, delay);
@@ -553,8 +659,11 @@ async function poll() {
   if (inFlight || stopped) return;
   inFlight = true;
   try {
-    const [players, shipList] = await Promise.allSettled([fetchJson(root.dataset.playersUrl), fetchJson(root.dataset.shipsUrl)]);
-    if ([players, shipList].some((r) => r.status === 'rejected' && r.reason instanceof SignedOut)) {
+    const requested = npcId || laneId >= 0 ? fleetUrl().href : null;
+    const [players, shipList, merchants] = await Promise.allSettled([
+      fetchJson(root.dataset.playersUrl), fetchJson(root.dataset.shipsUrl), requested ? fetchJson(requested) : null,
+    ]);
+    if ([players, shipList, merchants].some((r) => r.status === 'rejected' && r.reason instanceof SignedOut)) {
       stopped = true;
       setState('stale', 'Signed out. Reload the page to sign in again.');
       return;
@@ -568,6 +677,12 @@ async function poll() {
       else if (Date.now() - lastOk > pollMs * 2) setState('stale', 'Connection lost, retrying…');
       return;
     }
+    if (merchants.status === 'rejected') {
+      failures++;
+      setState('stale', 'Merchant positions unavailable, retrying…');
+      return;
+    }
+    if (requested && requested === fleetUrl().href) renderFleet(merchants.value);
     failures = 0;
     lastOk = Date.now();
     const truncated = [];
@@ -592,7 +707,7 @@ async function poll() {
 function setupInteraction() {
   document.getElementById('zoom-in').addEventListener('click', () => zoom(0.6));
   document.getElementById('zoom-out').addEventListener('click', () => zoom(1 / 0.6));
-  document.getElementById('zoom-reset').addEventListener('click', fit);
+  document.getElementById('zoom-reset').addEventListener('click', () => { followingNpc = false; fit(); });
   svg.addEventListener('wheel', (event) => {
     event.preventDefault();
     const rect = svg.getBoundingClientRect();
@@ -602,12 +717,14 @@ function setupInteraction() {
   }, { passive: false });
   let drag = null;
   svg.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('.npc-marker')) return;
     drag = { x: event.clientX, y: event.clientY, view: { ...view } };
     svg.setPointerCapture(event.pointerId);
     svg.classList.add('dragging');
   });
   svg.addEventListener('pointermove', (event) => {
     if (!drag) return;
+    followingNpc = false;
     const scale = view.w / svg.getBoundingClientRect().width;
     view = { ...drag.view, x: drag.view.x - (event.clientX - drag.x) * scale, y: drag.view.y - (event.clientY - drag.y) * scale };
     applyView();

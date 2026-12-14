@@ -18,7 +18,7 @@ import {
   type ShipRowing,
   type ShipAnchor,
 } from '@aos/contracts';
-import type { SeaState } from '@aos/net-sync';
+import type { SeaState, RosterEntry } from '@aos/net-sync';
 import { createSeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy } from '@aos/ocean';
 import {
@@ -41,8 +41,9 @@ import { loadMultiplayer } from '../mode';
 import type { NameplateFilter } from '../multiplayer/nameplates';
 import { WorldWaypoint, type WorldWaypointInfo } from '../worldWaypoint';
 import limits from '@shared/data/sailing/navigation.json';
+import movement from '@shared/data/sailing/movement.json';
 import type { VoyageRoute } from '../route';
-import { activeLeg, nextLeg, plotCourse, remainingStops } from './course';
+import { activeLeg, nextLeg, plotCourse, remainingStops, sameStops } from './course';
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
 import { RemoteFleet } from '../multiplayer/remoteFleet';
 import { escapeCourse } from './recovery';
@@ -56,7 +57,7 @@ import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
 import type { SoloStore } from './soloStore';
 
 import { resolveLook, starterLook, type CaptainLook } from '../port/appearance';
-import { townSound } from '../port/paths';
+import { berth, townSound, walkRoute } from '../port/paths';
 import { sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 
@@ -101,6 +102,7 @@ export interface Reading extends Passage {
 interface Callbacks {
   graphics(renderer: string): QualityPreset;
   report(value: Reading): void;
+  visitors(players: RosterEntry[]): void;
   course(legs: readonly Vec2[], message: string): void;
   chart(): void;
   selectShip(id: number): void;
@@ -176,6 +178,10 @@ export async function sail(
   let epoch: number | undefined;
   let skipper = resolveLook(starterLook);
   let walking: Vec2 | null = null;
+  let dockedTown: string | undefined;
+  let confirmed: Vec2 = berth;
+  let facing = 0;
+  let outfit = starterLook;
   let loadFraction = 0;
   function cargo(kg: number) {
     loadFraction = Number.isFinite(kg) ? Math.max(0, Math.min(1, kg / cargoCapacityKg)) : 0;
@@ -284,7 +290,8 @@ export async function sail(
     message = '',
     voyage: Reading['voyage'] = null,
     away: string | null = null,
-    /** Stops beyond the voyage the server sails now: sent as the next voyage once it arrives. */
+    /** Keep queued stops only while reports belong to this batch. */
+    batch: Vec2[] = [],
     later: Vec2[] = [],
     hud: Reading | null = null;
   const target = () => (route ? activeLeg(route).stop : null);
@@ -301,6 +308,7 @@ export async function sail(
   function clearCourse() {
     paused = false;
     route = null;
+    batch = [];
     later = [];
     course = null;
     message = '';
@@ -321,6 +329,7 @@ export async function sail(
   function sendVoyage(stops: readonly Vec2[]) {
     if (!session || !multiplayer || !voyages || paused || planner.propulsion === 'manual') return;
     const split = multiplayer.voyageStops(stops);
+    batch = split.now;
     later = split.later;
     session.setVoyage(split.now, helm.sails === 'reefed' ? 'reefed' : 'full');
   }
@@ -374,6 +383,7 @@ export async function sail(
     }
   }
   function handover() {
+    batch = [];
     later = [];
     if (session?.voyageActive) session.cancelVoyage();
     voyage = null;
@@ -697,6 +707,16 @@ export async function sail(
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },
         onGuestVoyageEnded: (end) => ui.fail(`Guest voyage ended. ${end.message}`),
+        town() {
+          if (!dockedTown || !walking) return;
+          const path = walkRoute(confirmed, { x: walking.x, z: walking.z }).slice(0, 24);
+          return { port: dockedTown, heading: facing, look: outfit, path };
+        },
+        onTown(own, entries) {
+          if (!dockedTown || own?.port !== dockedTown) return;
+          confirmed = own;
+          ui.visitors(entries.filter((e) => e.town?.port === dockedTown));
+        },
         onSea(sea, at) {
           dispatch(sea.merchants, at);
           syncGear(sea, at);
@@ -722,19 +742,18 @@ export async function sail(
           if (route && (paused || planner.propulsion === 'manual') && from !== 'join') return;
           if (from === 'join') away = multiplayer.awayNote(report);
           const ahead = report ? report.waypoints.slice(report.currentIndex) : [];
-          const last = ahead.at(-1);
-          if (report?.status === 'sailing' && last) {
-            // Steer the local prediction along the voyage the server sails, unless this
-            // course already leads there (it may run on past the voyage's last stop).
-            if (!remainingStops(route).some((p) => distance(p, last) <= 1)) {
+          if (later.length && (!report || !sameStops(batch, report.waypoints))) later = [];
+          if (report?.status === 'sailing' && ahead.length) {
+            // Several marks may have passed while rendering was suspended.
+            const stops = [...ahead, ...later];
+            if (!sameStops(remainingStops(route), stops)) {
               planner = new TackPlanner(bestUpwindAngle(hull));
-              route = plotCourse(sim.authoritative().pos, ahead);
-              later = [];
+              course = null;
+              route = plotCourse(sim.authoritative().pos, stops);
               notify(message);
             }
           } else if (report?.status === 'arrived' && later.length) {
-            // The course is longer than one voyage carries: send its next stops.
-            sendVoyage(later);
+            follow(later, false);
           } else if (report?.status === 'arrived' || report?.status === 'stopped') {
             clearCourse();
             helm.sails = 'furled';
@@ -782,6 +801,7 @@ export async function sail(
           sails: helm.sails,
           rowing: sweepsOrdered(sim.authoritative().rowing),
           held,
+          ...(route && !paused && following === null ? { stopAt: activeLeg(route).stop } : {}),
         }),
       })
     : null;
@@ -834,6 +854,26 @@ export async function sail(
     const { wind, seaState } = environment.environment;
     const cond = { wind, seaState, hull, world, loadFraction };
     if (live) steerEscort();
+    // Resolve a sleeping pilot's arrival before steering from the previous frame's position.
+    if (live && route && !paused && following === null) {
+      const arrived = session?.reachedStop(activeLeg(route).stop);
+      if (arrived) {
+        const pos = { x: arrived.x, z: arrived.z };
+        if (distance(sim.authoritative().pos, pos) > movement.ownerSnapM) forceSnap = true;
+        sim.reset({ ...sim.authoritative(), pos, headingRad: arrived.h, speedMs: 0, yawRateRadS: 0 });
+        route = nextLeg(route);
+        course = null;
+        if (route) {
+          planner = new TackPlanner(bestUpwindAngle(hull), false, planner.propulsion);
+          notify('');
+        } else {
+          clearCourse();
+          helm.sails = 'furled';
+          sim.setRowing(false);
+          notify('At destination');
+        }
+      }
+    }
     const lifting = weighing();
     if (live && !held && (online || !walking))
       sim.advanceTicks(dtSec, (before) => {
@@ -858,7 +898,8 @@ export async function sail(
         } else if (route && !paused) {
           const leg = activeLeg(route);
           const cmd = planner.sailLeg({ ...before, sails: helm.sails }, leg.stop, cond, timeSec, leg.final);
-          if (cmd.arrived && !leg.final) {
+          // Only a voyage report can advance or finish a server-controlled course.
+          if (!session?.voyageActive && cmd.arrived && !leg.final) {
             // As in the island lab: a fresh tack plan for each leg, keeping the sail plan.
             route = nextLeg(route);
             planner = new TackPlanner(bestUpwindAngle(hull), false, planner.propulsion);
@@ -866,8 +907,7 @@ export async function sail(
             rowing = cmd.rowing;
             course = cmd.courseRad;
             helm.sails = cmd.sails;
-          } else if (cmd.unreachable || cmd.arrived) {
-            // The server decides when a voyage arrives; locally only the course ends.
+          } else if (!session?.voyageActive && (cmd.unreachable || cmd.arrived)) {
             if (cmd.unreachable) following = null;
             clearCourse();
             message = cmd.arrived ? 'At destination' : 'Course blocked. Plot a closer waypoint.';
@@ -1078,10 +1118,19 @@ export async function sail(
     recover,
     escort,
     dress(look: CaptainLook) {
+      outfit = look;
       skipper = resolveLook(look);
     },
-    walk(pos: Vec2 | null) {
+    visit(port?: string) {
+      dockedTown = port;
+      confirmed = berth;
+      walking = port ? berth : null;
+      facing = 0;
+      ui.visitors([]);
+    },
+    walk(pos: Vec2, heading = 0) {
       walking = pos;
+      facing = heading % (Math.PI * 2);
     },
     moor() {
       cancel();

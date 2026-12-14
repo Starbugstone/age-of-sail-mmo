@@ -4,6 +4,8 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { angleDelta, type EnvironmentState, type QualityPreset, type Vec2 } from '@aos/contracts';
 import type { CaptainLook } from './appearance';
+import type { RosterEntry } from '@aos/net-sync';
+import { createVisitors } from './visitors';
 import { createCaptain } from './captain';
 import { buildVelastra, type HarbourSetting } from './velastra';
 import { projectSigns } from './signs';
@@ -14,6 +16,7 @@ import { PortCamera, type CaptainPreview } from './portCamera';
 
 const props = defineProps<{
   harbour?: HarbourSetting;
+  visitors?: RosterEntry[];
   name: string;
   owner: string;
   torre: boolean;
@@ -31,7 +34,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   mute: [];
   returnAboard: [];
-  move: [position: Vec2];
+  move: [position: Vec2, heading: number];
   service: [service: PortService];
   customise: [];
   cancelEdit: [];
@@ -39,6 +42,7 @@ const emit = defineEmits<{
 const editing = computed(() => !!props.preview);
 const captainReady = ref(false);
 const canvas = ref<HTMLCanvasElement | null>(null);
+const labels = ref<HTMLDivElement | null>(null);
 const signs = ref<HTMLDivElement | null>(null);
 const failed = ref(false);
 const message = ref('');
@@ -62,7 +66,7 @@ let drag: { id: number; x: number; y: number; moved: boolean } | undefined;
 function save() {
   if (lastSaved === walk.p) return;
   lastSaved = walk.p;
-  emit('move', { x: walk.p.x, z: walk.p.z });
+  emit('move', { x: walk.p.x, z: walk.p.z }, walk.heading);
   lastSaveAt = performance.now();
 }
 
@@ -245,6 +249,7 @@ onMounted(() => {
         failed.value = true;
       });
     const crowd = createPeople(scene, town.shadows, props.harbour?.rank, props.harbour?.utcNow, props.harbour?.townId);
+    const visitors = createVisitors(scene, town.shadows, labels.value!, props.quality);
     const project = projectSigns(scene, surface, signs.value!);
     const resize = new ResizeObserver(() => engine.resize());
     resize.observe(surface);
@@ -260,7 +265,9 @@ onMounted(() => {
       const dt = Math.max(0, Math.min(0.35, engine.getDeltaTime() / 1000));
       frame(dt);
       crowd(editing.value ? berth : walk.p, walk.route.at(-1), Math.min(dt, 0.1), props.reducedMotion);
+      visitors.update(props.visitors, walk.p, dt, props.reducedMotion, editing.value);
       scene.render();
+      visitors.project();
       if (!editing.value && !props.blocked) project();
     });
   } catch (error: unknown) {
@@ -292,6 +299,7 @@ onBeforeUnmount(() => {
       @wheel.prevent="!editing && camera?.adjust(Math.sign($event.deltaY) * 0.45)"
       @contextmenu.prevent
     />
+    <div v-show="!editing && !blocked" ref="labels" class="visitors" aria-label="Other players in town"></div>
     <div v-show="!editing && !blocked" ref="signs" class="signs" aria-hidden="true">
       <button
         v-for="stop in stops"
@@ -373,6 +381,25 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.visitors {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.visitors :deep(span) {
+  position: absolute;
+  inset: 0 auto auto 0;
+  padding: 0.22em 0.6em;
+  color: #e4fffa;
+  background: #102831ed;
+  border: 1px solid #85bfba;
+  border-radius: 0.35em;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .quay {
   position: absolute;
   inset: 0;

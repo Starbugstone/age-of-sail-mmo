@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watchPostEffect } from 'vue';
+import type { RosterEntry } from '@aos/net-sync';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
 import brig from '@shared/data/ships/hero-merchant.json';
 import WalkablePort from '../port/WalkablePort.vue';
@@ -18,6 +19,7 @@ import { appearance } from './harbour';
 
 const props = defineProps<{
   town: Town;
+  visitors: RosterEntry[];
   ship: Reading;
   online: boolean;
   store: SoloStore;
@@ -27,7 +29,7 @@ const props = defineProps<{
   utcNow: () => number;
   tour: boolean;
 }>();
-const emit = defineEmits<{ board: []; cargo: [number]; dress: [CaptainLook]; mute: []; move: [Vec2] }>();
+const emit = defineEmits<{ board: []; cargo: [number]; dress: [CaptainLook]; mute: []; move: [Vec2, number] }>();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const position = ref<Vec2 | null>(null);
 const draft = ref<CaptainLook | null>(null),
@@ -51,9 +53,9 @@ const env = computed(() => ({
   timeOfDayHours: sun().hour,
 }));
 const cargoPanel = computed(() => panel.value === 'market' || panel.value === 'inventory');
-function move(p: Vec2) {
+function move(p: Vec2, heading: number) {
   position.value = p;
-  emit('move', p);
+  emit('move', p, heading);
 }
 function service(id: PortService) {
   if (panel.value || draft.value || nearbyStop(position.value ?? { x: 0, z: -3.6 })?.id !== id) return;
@@ -88,6 +90,7 @@ async function save() {
   <div class="shore">
     <WalkablePort
       :name="town.name"
+      :visitors="visitors"
       :owner="town.country"
       :torre="Number(town.id.slice(3)) % 2 === 0"
       :muted="muted"

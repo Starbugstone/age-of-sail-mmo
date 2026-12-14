@@ -1,3 +1,4 @@
+import streets from '@shared/data/captain/streets.json';
 import type { Vec2 } from '@aos/contracts';
 
 export type PortService = 'market' | 'shipyard' | 'inventory' | 'tavern' | 'board';
@@ -6,7 +7,7 @@ export interface Stop extends Vec2 {
   readonly label: string;
 }
 
-export const berth = { id: 'board', label: 'Board ship', x: 0, z: -3.6 } as const;
+export const berth = { id: 'board', label: 'Board ship', ...streets.berth } as const;
 export const stops: readonly Stop[] = [
   { id: 'market', label: 'Market', x: -11, z: 25.5 },
   { id: 'inventory', label: 'Entrepôt', x: -4, z: 5.5 },
@@ -21,24 +22,12 @@ export function nearbyStop(p: Vec2) {
 }
 
 // Shared street plan. Coordinates already include the captain's clearance.
-const lanes = [
-  [-21, -16],
-  [-1.25, 1.25],
-  [16, 21],
-] as const;
-const gates = [6, 14.5];
-export const merchants = stops
-  .filter((stop) => stop.id !== 'board' && stop.id !== 'chapel')
-  .map((stop) => ({ x: stop.x + 0.74, z: stop.z + 0.34, r: 0.54 }));
-export const olives = [
-  { x: -7.5, z: 0.5 },
-  ...[-1, 1].flatMap((side) => [
-    { x: 22 * side, z: -1.24 },
-    { x: 7 * side, z: 19 },
-    { x: 25 * side, z: 21 },
-  ]),
-];
-const obstacles = [...merchants, ...olives.map((p) => ({ ...p, r: 1.45 })), { x: 4.5, z: 0.75, r: 1.65 }];
+const lanes = streets.lanes as [number, number][];
+const gates = streets.gates as [number, number];
+const [lowerGate, upperGate] = gates;
+export const merchants = streets.merchants;
+export const olives = streets.trees;
+const obstacles = [...merchants, ...olives.map((p) => ({ ...p, r: 1.45 })), streets.fountain];
 
 const market = stops.find((s) => s.id === 'market')!;
 const tavern = stops.find((s) => s.id === 'tavern')!;
@@ -57,7 +46,12 @@ export function validPortPosition(value: unknown): value is Vec2 {
   if (!value || typeof value !== 'object' || !('x' in value) || !('z' in value)) return false;
   const { x, z } = value;
   if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return false;
-  if (z < -4 || z > 25.9 || Math.abs(x) > 31 || (z > 6 && z < 14.5 && !lanes.some(([lo, hi]) => x >= lo && x <= hi)))
+  if (
+    z < -4 ||
+    z > 25.9 ||
+    Math.abs(x) > 31 ||
+    (z > lowerGate && z < upperGate && !lanes.some(([lo, hi]) => x >= lo && x <= hi))
+  )
     return false;
   return obstacles.every((o) => Math.hypot(o.x - x, o.z - z) >= o.r);
 }
@@ -66,11 +60,11 @@ export function validPortPosition(value: unknown): value is Vec2 {
 function clear(a: Vec2, b: Vec2): boolean {
   const dx = b.x - a.x,
     dz = b.z - a.z;
-  if (Math.max(a.z, b.z) > 6 && Math.min(a.z, b.z) < 14.5) {
+  if (Math.max(a.z, b.z) > lowerGate && Math.min(a.z, b.z) < upperGate) {
     // Clip to the building row. Both intersections must lie in the same lane.
     const at = (z: number) => a.x + dx * Math.max(0, Math.min(1, (z - a.z) / dz));
-    const x0 = dz ? at(6) : a.x,
-      x1 = dz ? at(14.5) : b.x;
+    const x0 = dz ? at(lowerGate) : a.x,
+      x1 = dz ? at(upperGate) : b.x;
     if (!lanes.some(([lo, hi]) => Math.min(x0, x1) >= lo - 1e-8 && Math.max(x0, x1) <= hi + 1e-8)) return false;
   }
   const sq = dx * dx + dz * dz;

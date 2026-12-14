@@ -27,7 +27,7 @@ final class OrderRequest
         $total = CommandInput::amountMinor($this->total);
         $side = $this->side;
         $epoch = $this->epoch;
-        if (null === $commodity || null === $units || $units > 10 || null === $total
+        if (null === $commodity || null === $units || null === $total
             || !in_array($side, ['buy', 'sell', 'store', 'withdraw', 'cast', 'haul'], true) || (in_array($side, ['store', 'withdraw'], true) && 0 !== $total) || !is_int($epoch) || $epoch <= 0) {
             return null;
         }
