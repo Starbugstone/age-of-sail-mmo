@@ -6,11 +6,13 @@ namespace App\Controller\Admin;
 
 use App\Account\AccountException;
 use App\Account\AdminActions;
+use App\Captain\CaptainRoster;
 use App\Entity\User;
 use App\Presence\PresenceService;
 use App\Presence\PresenceStore;
 use App\Repository\AuditEventRepository;
 use App\Repository\UserRepository;
+use App\Settings\GameSettings;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -25,7 +27,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class UserController extends AbstractController
 {
     private const PAGE = 50;
-    private const ACTIONS = ['suspend', 'unsuspend', 'grant-admin', 'revoke-admin', 'force-logout', 'verify-email', 'send-reset', 'delete'];
+    private const ACTIONS = ['suspend', 'unsuspend', 'grant-admin', 'revoke-admin', 'force-logout', 'verify-email', 'send-reset', 'captain-limit', 'delete'];
 
     #[Route('', name: 'admin_users', methods: ['GET'])]
     public function index(Request $request, UserRepository $users): Response
@@ -50,11 +52,14 @@ final class UserController extends AbstractController
     }
 
     #[Route('/{id}', name: 'admin_user', requirements: ['id' => Requirement::DIGITS], methods: ['GET'])]
-    public function show(User $user, AuditEventRepository $events, PresenceStore $presence, ClockInterface $clock): Response
+    public function show(User $user, AuditEventRepository $events, PresenceStore $presence, ClockInterface $clock, CaptainRoster $roster, GameSettings $settings): Response
     {
         $now = PresenceService::ms($clock->now());
 
         return $this->render('admin/user.html.twig', [
+            'captains' => $roster->overview($user),
+            'global_captain_limit' => $settings->captainLimit(),
+            'captain_limit_max' => GameSettings::CAPTAIN_LIMIT_MAX,
             'user' => $user,
             'events' => $events->search(null, $user, null, 50),
             'presence' => $presence->find((int) $user->getId(), $now),
@@ -81,6 +86,7 @@ final class UserController extends AbstractController
                 'force-logout' => $actions->forceLogout($admin, $user),
                 'verify-email' => $actions->markEmailVerified($admin, $user),
                 'send-reset' => $actions->sendPasswordReset($admin, $user),
+                'captain-limit' => $actions->setCaptainLimit($admin, $user, self::limit($payload->getString('captain_limit'))),
                 'delete' => $actions->delete($admin, $user, $payload->getString('confirm_email')),
             };
         } catch (AccountException $e) {
@@ -100,9 +106,21 @@ final class UserController extends AbstractController
             'revoke-admin' => 'Administrator role removed.',
             'force-logout' => 'All sessions of this account were ended.',
             'verify-email' => 'Email marked as confirmed.',
+            'captain-limit' => null === $user->getCaptainLimit() ? 'This player now follows the global captain limit.' : \sprintf('This player may now have %d captain%s.', $user->getCaptainLimit(), 1 === $user->getCaptainLimit() ? '' : 's'),
             default => 'Password reset email sent.',
         });
 
         return $this->redirectToRoute('admin_user', ['id' => $user->getId()]);
+    }
+
+    /** Empty means "follow the global setting"; anything but digits is refused by setCaptainLimit's range. */
+    private static function limit(string $value): ?int
+    {
+        $value = trim($value);
+        if ('' === $value) {
+            return null;
+        }
+
+        return 1 === preg_match('/^[0-9]{1,3}$/D', $value) ? (int) $value : -1;
     }
 }

@@ -9,11 +9,11 @@ use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 /**
- * DBAL access to movement_actor, one row per captain or guest session. Times are UTC
+ * DBAL access to movement_actor, one row per captain (an account may have several) or guest session. Times are UTC
  * milliseconds. Only the caller's own row is ever locked
  * (docs/movement-sync.md#storage-locks-and-failure-cases).
  *
- * @phpstan-type MovementRow array{town_walk?:array<string,mixed>|null,id: int, user_id: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
+ * @phpstan-type MovementRow array{town_walk?:array<string,mixed>|null,id: int, user_id: int|null, captain_id?: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
  * @phpstan-type Candidate array{town:array<string,mixed>|null,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: Plan, hailing: bool}
  */
 final class MovementStore
@@ -30,7 +30,7 @@ final class MovementStore
 
     /**
      * Runs $fn inside a transaction holding the actor's row lock, so two tabs of one captain or
-     * guest cannot interleave. The row is found by the unique user_id or guest_key.
+     * guest cannot interleave. The row is found by the unique captain_id or guest_key.
      *
      * With $create, a missing row is first inserted as an empty placeholder (lease 0, invisible
      * to rosters) so the plan can carry its actor id; $fn then receives null and that id. If $fn
@@ -55,9 +55,9 @@ final class MovementStore
                 return $fn(null, 0);
             }
             $this->db->executeStatement(
-                "INSERT INTO movement_actor (user_id, guest_key, guest_label, scene_id, hull_id, join_id, load_permille, epoch, revision, intent_seq, intent, plan, plan_end_ms, lease_until_ms, lease_renewed_ms, updated_at_ms)
-                 VALUES (?, ?, ?, '', '', '', 0, 0, 0, 0, '{}', '{}', 0, 0, 0, 0)",
-                [$actor->userId, $actor->guestKey, $actor->guestLabel],
+                "INSERT INTO movement_actor (user_id, captain_id, guest_key, guest_label, scene_id, hull_id, join_id, load_permille, epoch, revision, intent_seq, intent, plan, plan_end_ms, lease_until_ms, lease_renewed_ms, updated_at_ms)
+                 VALUES (?, ?, ?, ?, '', '', '', 0, 0, 0, 0, '{}', '{}', 0, 0, 0, 0)",
+                [$actor->userId, $actor->captainId, $actor->guestKey, $actor->guestLabel],
             );
 
             return $fn(null, (int) $this->db->lastInsertId());
@@ -153,16 +153,16 @@ final class MovementStore
 
     /**
      * Ships in the scene with a live lease other than $exceptActorId, longest lease first,
-     * without locks. Guests are left out unless $withGuests. A captain's name is the account's
-     * display name, a guest's the label from its session.
+     * without locks. Guests are left out unless $withGuests. A captain's name is its own (the
+     * account's display name for a first captain), a guest's the label from its session.
      *
      * @return list<Candidate>
      */
     public function liveInScene(string $sceneId, int $nowMs, int $exceptActorId, bool $withGuests): array
     {
         $rows = $this->db->fetchAllAssociative(
-            'SELECT m.id, m.town_walk, m.hail_target, m.hail_until_ms, m.guest_key, m.guest_label, m.hull_id, m.plan, u.display_name
-             FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id
+            'SELECT m.id, m.town_walk, m.hail_target, m.hail_until_ms, m.guest_key, m.guest_label, m.hull_id, m.plan, COALESCE(c.name, u.display_name) AS display_name
+             FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id LEFT JOIN captain c ON c.id = m.captain_id
              WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.id <> ?'.($withGuests ? '' : ' AND m.guest_key IS NULL').'
              ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
             [$sceneId, $nowMs, $exceptActorId],
@@ -227,9 +227,36 @@ final class MovementStore
      *
      * @return MovementRow|null
      */
-    public function lock(int $userId): ?array
+    public function lock(int $captainId): ?array
     {
-        return $this->lockActor(Actor::captain($userId));
+        $row = $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE captain_id = ? FOR UPDATE', [$captainId]);
+
+        return false === $row ? null : self::row($row);
+    }
+
+    /**
+     * Captains' rows by captain id without locks, for the captains page.
+     *
+     * @param list<int> $captainIds
+     *
+     * @return array<int, MovementRow> by captain id
+     */
+    public function findCaptains(array $captainIds): array
+    {
+        if ([] === $captainIds) {
+            return [];
+        }
+        $rows = $this->db->fetchAllAssociative(
+            'SELECT * FROM movement_actor WHERE captain_id IN (?)',
+            [$captainIds],
+            [\Doctrine\DBAL\ArrayParameterType::INTEGER],
+        );
+        $out = [];
+        foreach ($rows as $r) {
+            $out[(int) $r['captain_id']] = self::row($r);
+        }
+
+        return $out;
     }
 
     /** @return MovementRow|null */
@@ -237,7 +264,7 @@ final class MovementStore
     {
         $row = $actor->isGuest()
             ? $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE guest_key = ? FOR UPDATE', [$actor->guestKey])
-            : $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE user_id = ? FOR UPDATE', [$actor->userId]);
+            : $this->db->fetchAssociative('SELECT * FROM movement_actor WHERE captain_id = ? FOR UPDATE', [$actor->captainId]);
 
         return false === $row ? null : self::row($row);
     }
@@ -253,6 +280,7 @@ final class MovementStore
             'id' => (int) $r['id'],
             'town_walk' => null === $r['town_walk'] ? null : Json::decode((string) $r['town_walk']),
             'user_id' => null === $r['user_id'] ? null : (int) $r['user_id'],
+            'captain_id' => null === ($r['captain_id'] ?? null) ? null : (int) $r['captain_id'],
             'guest_key' => null === $r['guest_key'] ? null : (string) $r['guest_key'],
             'guest_label' => null === $r['guest_label'] ? null : (string) $r['guest_label'],
             'removed_at_ms' => null === $r['removed_at_ms'] ? null : (int) $r['removed_at_ms'],

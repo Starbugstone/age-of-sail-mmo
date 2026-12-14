@@ -17,6 +17,8 @@ final class GuestActorMigrationTest extends KernelTestCase
 {
     private const VERSION = 'App\\Migrations\\Version20261213200000';
     private const VOYAGES = 'App\\Migrations\\Version20261213213000';
+    /** Several captains per account replace the unique user_id index this migration adds. */
+    private const CAPTAINS = 'App\\Migrations\\Version20261214170000';
 
     public function testMigrationGoesUpDownAndUpAgain(): void
     {
@@ -24,6 +26,7 @@ final class GuestActorMigrationTest extends KernelTestCase
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"), 'The test schema is migrated.');
 
         try {
+            $this->console('doctrine:migrations:execute', self::CAPTAINS, '--down');
             $this->console('doctrine:migrations:execute', self::VOYAGES, '--down');
             $this->console('doctrine:migrations:execute', self::VERSION, '--down');
             self::assertStringNotContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"), 'down() drops the guest columns.');
@@ -31,6 +34,7 @@ final class GuestActorMigrationTest extends KernelTestCase
         } finally {
             $this->console('doctrine:migrations:execute', self::VERSION, '--up');
             $this->console('doctrine:migrations:execute', self::VOYAGES, '--up');
+            $this->console('doctrine:migrations:execute', self::CAPTAINS, '--up');
         }
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"));
         $primary = $this->sql("SHOW KEYS FROM movement_actor WHERE Key_name = 'PRIMARY'");

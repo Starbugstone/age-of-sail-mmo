@@ -1,0 +1,92 @@
+# Several captains per account
+
+An account can own several captains (3 by default). Each captain has their own ship, purse, hold, entrepôt and receipts. Each game tab sails one captain, so a player can sail several captains at once in several tabs, or start a long passage with one captain, close the tab and trade with another. A captain nobody is sailing stays where they were left, and one on an [offline voyage](movement-sync.md#offline-voyages) keeps sailing it.
+
+The account also has a **default captain** (`active_captain_id`): the one a tab sails when it was opened without choosing, and the one the account page and the captain bootstrap (`GET /api/v1/captain`) show.
+
+## The captains page
+
+`/account/captains` (linked from `/account` and from **Captains** in the game's captain menu) shows:
+
+- a chart of the Mediterranean with a ship marker for each captain at their current position, the default one filled;
+- one card per captain: where they are in words ("On a voyage, 12.4 nmi from Naples"), ship, purse, home port and commission date, with **Sail as …** (opens the game for that captain, `/?captain=ID`), **Open in a new tab** (the same link in a new tab) and **Make default**;
+- the **Commission a new captain** form: a name and a home port, while the account is under its limit.
+
+The page reads positions once when it loads. A ship on an offline voyage is evaluated the way other players see an away ship (bounded steps, progress cached), so a very long voyage can show its last cached step until a later load catches up. Text in the list repeats everything the chart shows.
+
+## Commissioning
+
+A new captain needs a name and a home port:
+
+- **Name**: 3 to 24 letters, numbers, spaces, apostrophes and hyphens, starting and ending with a letter or number (the display-name rule). Other players see it over the ship, so it must differ from every other captain's name and from every other account's display name. A new account cannot register a display name a captain already uses. An account's first captain may carry the account's own display name.
+- **Home port**: one of the region's major ports (settlement rank 1, 32 ports today). The captain's ship first joins the sea on that port's harbour approach, bow toward the quay, within reach of its quay market (the chart spawn is Venice's approach in the same way). A test checks that every home port starts in open water.
+
+The new captain becomes the default one. Their starting purse and starter hull are paid at their first trade, as for every captain ([markets](api.md#markets)).
+
+### The first captain
+
+A signed-in player whose account has no captain is sent from the game to `/account/captains?first=1` to commission one before sailing. If the game cannot read the captain list, or a client joins the sea without one, the server gives the account a first captain at the chart spawn (Venice) under the account's display name, as before this feature. Accounts that existed before the feature keep their captain as their first and default captain.
+
+## Tabs
+
+Each game tab sails one captain. The game picks it when the world loads, from, in order:
+
+1. `?captain=ID` in the page address (the **Sail as …** links), which the game then removes from the address;
+2. the captain this tab sailed before a reload (`sessionStorage` key `aos.online.tabCaptain.v1`, which is per tab);
+3. the account's default captain.
+
+Only ids in the account's captain list (`GET /api/v1/captains`) count; anything else falls through to the next choice. The tab then names its captain in an `X-Maestrale-Captain: ID` header on every movement (`/api/v1/movement/…`) and quay market (`/api/v1/markets/…`) request. The game installs this as a wrapper around `window.fetch` that touches only same-origin requests to those two paths (`frontend/apps/ocean-lab/src/account/captainPin.ts`), so the shared transport code needs no captain parameter.
+
+On the server, `App\Http\CaptainPin` reads the header. It only chooses among the signed-in account's own captains: the session still decides the account, and an id that is malformed or not the account's is refused with `409 captain_unknown` before any lock or write. Without the header, a request acts on the default captain, as clients from before this feature do. Each captain has their own movement row, epoch and lease, and their own intent rate-limit bucket (`captain:ID`), so two tabs sailing two captains do not interfere. Each sees the other captain's ship on the shared sea like any other player's.
+
+Two tabs that name the **same** captain behave as before: the newer join takes the helm and the older tab gets `superseded` ("Another tab took the helm of this ship … Reload this tab"). Reloading a tab keeps its captain.
+
+**Make default** changes only the default: tabs already open keep the captain they sail. A tab that names no captain (the captain list could not be read when it loaded) follows the default, so after the default changes its next sync or intent gets `not_joined`; its automatic re-join (`resumeEpoch`) is refused with `superseded` instead of starting the new default's ship, and a fresh start joins the new default. The previous captain's lease ends at its own expiry, as when a tab closes; a voyage they were on sails on.
+
+Changing the default is audited (`account.captain_switched`) and listed in the account's recent activity. Only a captain of the signed-in account can be made the default (another id is 404); the form carries a CSRF token.
+
+The admin world view lists one ship per captain with a live lease, so an account sailing two captains shows two ships; selecting the player highlights both.
+
+## Limits
+
+The limit is the account's own limit when an administrator set one, otherwise the global setting:
+
+- **Global**: `/admin/settings` → **Captains per player** (`game_setting.captain_limit`, default 3, 1 to 20). Audited as `settings.captain_limit`.
+- **Per account**: the player's page in `/admin/users` → **Captain limit for this player** (`user_account.captain_limit`; empty follows the global setting). Audited as `admin.captain_limit`. The page also lists the player's captains, where they are and their purses.
+
+Lowering a limit keeps existing captains; the account just cannot commission more. Commissioning locks the account row (`SELECT … FOR UPDATE` on `user_account`), counts its captains and inserts in one transaction, so two concurrent requests cannot pass the limit.
+
+## Storage
+
+| Column | Meaning |
+| --- | --- |
+| `captain.user_id` | Owner; no longer unique (`idx_captain_user`). |
+| `captain.name` | The captain's name, unique (`uniq_captain_name`); null for a first captain, which sails under the account's display name. |
+| `captain.home_port` | Settlement id of the first join; null for the chart spawn. |
+| `user_account.active_captain_id` | The account's default captain. No foreign key: `captain.user_id` already cascades the other way, and code only sets it to a captain of the same account (`CaptainStore::activate()` and inserts). |
+| `user_account.captain_limit` | The account's own limit, or null. |
+| `movement_actor.captain_id` | The captain whose ship this is (unique, cascades with the captain); null for guests. `user_id` stays for the owner but is no longer unique (`idx_movement_user`). |
+
+Rosters, the admin world view and away ships show `COALESCE(captain.name, user_account.display_name)`.
+
+### Locks
+
+`backend/README.md#lock-order` gains one step before the captain row: `user_account`, taken only to create a captain (`CaptainStore::seed()` for a first captain, `CaptainStore::commission()`). Account deletion takes `user_account` before it cascades to `captain`, the same order. Every other transaction still reads `user_account` without a lock. Changing the default is one `UPDATE user_account` statement and takes no captain lock: a command that already locked the previous default finishes on that captain. A request that names a captain checks ownership with a plain read, then locks that captain row with `user_id` in the `WHERE` clause, so a captain of another account is never locked.
+
+### Migration and rollback
+
+`Version20261214170000` carries every account's captain over as its active captain and links each existing ship to its captain. A registered ship without a captain row (an account that sailed but never traded) keeps `captain_id` NULL until its account gets a captain, which adopts it.
+
+It is **not additive**: it drops the unique `user_id` indexes on `captain` and `movement_actor` that the previous release relies on. To roll the code back, run its `down()` first. `down()` refuses while any account has more than one captain or more than one ship, so retire the extra captains before rolling back. Back up the database before deploying it ([deployment](deployment.md)).
+
+## API
+
+`GET /api/v1/captains` (signed in, read rate limit): `{"activeCaptainId": 12|null, "limit": 3, "captains": [{"id", "name", "active"}], "links": {"captains": "/account/captains"}}`; `activeCaptainId` and `active` mark the default captain. Read-only; commissioning and changing the default are HTML forms on the captains page. Movement and market requests take the optional `X-Maestrale-Captain` header ([Tabs](#tabs)). See [API](api.md#captains).
+
+## Not done yet
+
+- Retiring (deleting) a captain. Until then an account at its limit keeps its captains.
+- Choosing the first captain's home port inside the game: the game sends the player to the captains page instead.
+- Live positions on the captains page (it reads them once per load).
+- Choosing the captain inside a running game tab: open another tab from the captains page instead.
+- The captain bootstrap (`GET /api/v1/captain`) and its look and guide commands act on the default captain only; the game's quay markets already return the tab's captain's purse and hold.

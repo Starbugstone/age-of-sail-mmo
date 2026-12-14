@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Captain\CaptainRoster;
 use App\Entity\User;
 use App\Movement\Actor;
 use App\Movement\Intent;
@@ -470,8 +471,8 @@ final class VoyageTest extends WebCase
             }
         }
         self::assertNotSame([], $locks, 'The watcher locks its own rows.');
-        // movement_actor is locked by the account, movement_voyage by the actor id.
-        $own = [[$watcher->getId()], [$this->actorId($watcher)]];
+        // movement_actor is locked by the watcher's captain, movement_voyage by the actor id.
+        $own = [[(int) $this->db()->fetchOne('SELECT captain_id FROM movement_actor WHERE user_id = ?', [$watcher->getId()])], [$this->actorId($watcher)]];
         foreach ($locks as [$sql, $params]) {
             self::assertContains($params, $own, 'Only the watcher\'s rows are locked: '.$sql);
         }
@@ -605,7 +606,9 @@ final class VoyageTest extends WebCase
         $intent = Intent::hold(0);
         /** @var MovementStore $store */
         $store = static::getContainer()->get(MovementStore::class);
-        $store->withLockedRow(Actor::captain($userId), static function (?array $row, int $id) use ($store, $userId, $x, $z, $leaseUntilMs, $intent): void {
+        /** @var CaptainRoster $roster */
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $store->withLockedRow(Actor::captain($userId, $roster->ensureActive($userId)), static function (?array $row, int $id) use ($store, $userId, $x, $z, $leaseUntilMs, $intent): void {
             $plan = new Plan($id, 'sea:mediterranean', 1, 1, self::T0, new Pose($x, $z, 0, 0), [], self::T0, 'open', ['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze'], $intent);
             $store->save([
                 'id' => $id, 'user_id' => $userId, 'guest_key' => null, 'guest_label' => null, 'removed_at_ms' => null,

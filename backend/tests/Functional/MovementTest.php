@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Captain\CaptainRoster;
 use App\Entity\User;
 use App\Movement\Actor;
 use App\Movement\CoastGuard;
@@ -461,7 +462,9 @@ final class MovementTest extends WebCase
     {
         /** @var MovementStore $store */
         $store = static::getContainer()->get(MovementStore::class);
-        $store->withLockedRow(Actor::captain((int) $user->getId()), static function (?array $row, int $id) use ($store, $user, $make): void {
+        /** @var CaptainRoster $roster */
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $store->withLockedRow(Actor::captain((int) $user->getId(), $roster->ensureActive((int) $user->getId())), static function (?array $row, int $id) use ($store, $user, $make): void {
             $store->save(['id' => $id, 'user_id' => (int) $user->getId(), 'guest_key' => null, 'guest_label' => null, 'removed_at_ms' => null, ...$make($id)]);
         }, create: true);
     }

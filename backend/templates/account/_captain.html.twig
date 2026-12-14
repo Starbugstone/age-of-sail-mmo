@@ -1,6 +1,6 @@
 {# Receives `captain` (CaptainQuery::forUser) from account/account.html.twig; null without a captain. #}
 {% if captain is null %}
-<p>Start the game to commission your captain.</p>
+<p>No trades yet: a captain receives the starting purse at their first trade.</p>
 {% else %}
 <dl class="facts">
     <dt>Purse</dt><dd>{{ captain.purse }}</dd>
@@ -14,7 +14,7 @@
     <tbody>
     {% for item in captain.items %}
         <tr>
-            <td>{{ item.name }}{% if item.active %} <strong>(sailing)</strong>{% endif %}</td>
+            <td>{{ item.name }}{% if item.active %} <strong>(default)</strong>{% endif %}</td>
             <td>{{ item.kind }}</td>
             <td class="num"><time datetime="{{ item.acquiredAt|date('c', 'UTC') }}">{{ item.acquiredAt|date('Y-m-d H:i', 'UTC') }}</time></td>
         </tr>
