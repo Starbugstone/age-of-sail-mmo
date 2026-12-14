@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue';
 import type { Reading } from './sailing';
-import { commodities, profile } from './markets';
+import { commodities } from './markets';
 import { nearestPort } from './geography';
 import { hail } from './harbour';
 const props = defineProps<{ ship: Reading; initial: number | null }>();
@@ -39,17 +39,10 @@ async function greet() {
 function tip() {
   const c = target.value;
   if (!c) return;
-  const port = nearestPort(c).town;
-  const m = profile(port);
-  const goods = (id?: string) => commodities.find((g) => g.id === id)?.name.toLowerCase();
-  report.value =
-    '“We load ' +
-    goods(m.supply) +
-    ' at ' +
-    port.name +
-    ' and bring back ' +
-    goods(m.demand) +
-    '. Check the current prices before you buy.”';
+  const trip = c.passage;
+  if (!trip) return;
+  const cargo = commodities.find((g) => g.id === trip.goods)?.name.toLowerCase();
+  report.value = '“We’re carrying ' + cargo + ' to ' + trip.destination + '. Check the current prices before you buy.”';
 }
 </script>
 <template>
@@ -68,6 +61,10 @@ function tip() {
     </nav>
     <template v-if="target">
       <h3>{{ target.name }} · {{ hull(target.hullId) }}</h3>
+      <p v-if="target.passage">
+        Home port · {{ target.passage.home }} · {{ target.speed ? 'Bound for' : 'Unloading at' }}
+        {{ target.passage.destination }}
+      </p>
       <p>{{ target.speed.toFixed(1) }} kn · {{ Math.round(target.range) }} m away</p>
       <div class="actions">
         <button

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { QualityPreset } from '@aos/contracts';
+import WeatherSource from './WeatherSource.vue';
 import { CompassRose } from '@aos/ui';
 import type { Reading } from './sailing';
 import type { GraphicsChoice } from './graphics';
 
 const props = defineProps<{
   ship: Reading;
+  compact: boolean;
   collapsed: boolean;
   online: boolean;
   renderer: string;
@@ -24,6 +26,10 @@ function openSettings() {
   settings.value?.showModal();
   emit('settings', true);
 }
+function closeSettings() {
+  settings.value?.close();
+}
+defineExpose({ openSettings, closeSettings });
 </script>
 
 <template>
@@ -45,21 +51,22 @@ function openSettings() {
       :rowing="ship.rowingPhase"
       :waypoint-bearing-rad="waypoint"
     />
-    <footer v-show="!collapsed">
-      <small v-if="online && (ship.source === 'met-norway' || ship.source === 'open-meteo')">
-        {{ ship.source === 'met-norway' ? 'MET Norway' : 'Open-Meteo.com' }} ·
-        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br />
-        {{ ship.stale ? 'Stale blend' : 'Interpolated wind' }}
-      </small>
-      <small v-else>{{
-        online ? (ship.source === 'fallback' ? 'Fallback weather' : 'Regional weather') : 'Solo · simulated wind'
-      }}</small>
+    <footer v-if="compact && !collapsed">
+      <WeatherSource :online="online" :source="ship.source" :stale="ship.stale" />
       <button aria-haspopup="dialog" @click="openSettings">Settings</button>
     </footer>
-    <slot v-if="!collapsed"></slot>
+    <slot v-if="compact && !collapsed"></slot>
     <dialog ref="settings" aria-labelledby="settings-title" @keydown.stop @close="emit('settings', false)">
+      <header>
+        <h2 id="settings-title">{{ compact ? 'Settings' : 'Sailing menu' }}</h2>
+        <button aria-label="Close" @click="closeSettings">×</button>
+      </header>
+      <template v-if="!compact">
+        <slot name="details"></slot>
+        <slot></slot>
+      </template>
       <form method="dialog">
-        <h2 id="settings-title">Settings</h2>
+        <h3 v-if="!compact">Settings</h3>
         <label for="quality">Graphics quality</label>
         <select id="quality" v-model="quality" aria-describedby="recommendation adapter">
           <option value="auto">Automatic</option>
@@ -70,9 +77,13 @@ function openSettings() {
         <p id="recommendation">
           Recommended <strong>{{ recommendation }}</strong>
         </p>
-        <small id="adapter">{{ renderer || 'Graphics adapter unavailable' }}</small>
+        <details>
+          <summary>Graphics adapter</summary>
+          <small id="adapter">{{ renderer || 'Graphics adapter unavailable' }}</small>
+        </details>
         <slot name="settings"></slot>
         <label class="sound"><input v-model="muted" type="checkbox" /> Mute sound</label>
+        <WeatherSource v-if="!compact" :online="online" :source="ship.source" :stale="ship.stale" />
         <button>Done</button>
       </form>
     </dialog>
@@ -80,9 +91,30 @@ function openSettings() {
 </template>
 
 <style scoped>
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+header button {
+  font-size: 1.35em;
+  padding: 0;
+  width: 36px;
+}
+header h2,
+h3 {
+  margin: 0;
+}
+h3 {
+  font:
+    600 1.15em Georgia,
+    serif;
+  color: #ffdf9e;
+}
 section {
-  --compass-size: 7em;
-  width: 18.5em;
+  --compass-size: 6.25em;
+  width: 18em;
 }
 footer,
 .sound {
@@ -101,7 +133,7 @@ a {
   color: #efdbb7;
 }
 button,
-select {
+:deep(select) {
   font: inherit;
   color: #ffe4ae;
   border-radius: 4px;
@@ -139,6 +171,9 @@ dialog::backdrop {
   background: #081822aa;
 }
 form {
+  border-top: 1px solid #d5b27552;
+  padding-top: 0.75em;
+  margin-top: 0.75em;
   display: grid;
   gap: 0.5em;
 }
@@ -155,6 +190,11 @@ p {
 strong {
   text-transform: capitalize;
   color: #a9e7ef;
+}
+summary {
+  cursor: pointer;
+  color: #efdbb7;
+  font-size: 0.88em;
 }
 #adapter {
   overflow-wrap: anywhere;

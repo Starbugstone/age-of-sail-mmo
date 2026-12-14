@@ -95,6 +95,13 @@ class MovementActor
     #[ORM\Column(type: Types::BIGINT)]
     private int $updatedAtMs = 0;
 
+    #[ORM\Column(options: ['default' => false])]
+    private bool $anchored = false;
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    private ?int $castMs = null;
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    private ?int $fishReadyMs = null;
+
     private function __construct(?User $user)
     {
         $this->user = $user;

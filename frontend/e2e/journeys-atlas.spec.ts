@@ -8,9 +8,9 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await expect(page.getByTestId('hud-wind')).toContainText('Wind from 052° NE');
   await expect(page.getByTestId('compass-wind-arrow')).toHaveAttribute('transform', /^rotate\(-127\./);
   await expect(page.getByRole('combobox', { name: 'Graphics quality' })).toHaveCount(0);
-  const settings = page.getByRole('button', { name: 'Settings' });
+  const settings = page.getByRole('button', { name: 'Sailing menu' });
   await settings.click();
-  const menu = page.getByRole('dialog', { name: 'Settings' });
+  const menu = page.getByRole('dialog', { name: 'Sailing menu' });
   const quality = menu.getByLabel('Graphics quality');
   await expect(quality).toHaveValue('low');
   await expect(menu.locator('#recommendation')).toContainText(/low|medium|high/i);
@@ -70,6 +70,8 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await search.fill('Constantinople');
   await search.press('Enter');
   await atlas.getByRole('button', { name: 'Plot approach' }).click();
+  await expect(atlas.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
+  await atlas.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 20000 });
   await expect(page.getByTestId('compass-waypoint')).toBeVisible();
   await page.keyboard.press('m');
@@ -77,5 +79,6 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await search.press('Enter');
   await atlas.getByRole('button', { name: 'Start solo here' }).click({ timeout: 60000 });
   await expect(page.getByRole('button', { name: 'Dock at Istanbul' })).toBeVisible({ timeout: 60000 });
+  await settings.click();
   await expect(page.getByText('Hagia Sophia')).toBeVisible();
 });

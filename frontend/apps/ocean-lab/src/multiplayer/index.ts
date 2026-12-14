@@ -27,6 +27,7 @@ import {
   type MovementPlan,
   type PlanWind,
   type RosterEntry,
+  type SeaState,
   type SyncError,
   type SyncState,
   type VoyageReport,
@@ -68,6 +69,7 @@ export interface MultiplayerHost {
   /** Absolute position of the local rendering origin. */
   readonly origin?: Vec2;
   onWind?(wind: PlanWind): void;
+  onSea?(sea: SeaState, at: number): void;
   onJoin?(plan: MovementPlan): void;
   onState?(state: SyncState): void;
   /** A voyage reported by a join, a sync or a voyage command; null when there is none. */
@@ -186,7 +188,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         lastOrder = null;
       }
     }),
-    client.onRoster((entries: RosterEntry[], serverNow: number) => {
+    client.onRoster((entries: RosterEntry[], serverNow: number, reply) => {
+      if (reply.sea) host.onSea?.(reply.sea, reply.serverTimeMs);
       roster.apply(entries, serverNow);
       reconcileFleet();
     }),

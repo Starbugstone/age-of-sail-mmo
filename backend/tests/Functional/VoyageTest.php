@@ -548,7 +548,7 @@ final class VoyageTest extends WebCase
             $store->save([
                 'id' => $id, 'user_id' => $userId, 'guest_key' => null, 'guest_label' => null, 'removed_at_ms' => null,
                 'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,
-                'intent_seq' => 0, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs,
+                'intent_seq' => 0, 'intent' => $intent, 'plan' => $plan, 'anchored' => false, 'cast_ms' => null, 'fish_ready_ms' => null, 'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs,
                 'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
             ]);
         }, create: true);

@@ -13,7 +13,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  * milliseconds. Only the caller's own row is ever locked
  * (docs/movement-sync.md#storage-locks-and-failure-cases).
  *
- * @phpstan-type MovementRow array{id: int, user_id: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
+ * @phpstan-type MovementRow array{id: int, user_id: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
  * @phpstan-type Candidate array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: Plan, hailing: bool}
  */
 final class MovementStore
@@ -97,7 +97,7 @@ final class MovementStore
     {
         $this->db->executeStatement(
             'UPDATE movement_actor SET guest_label = :guest_label, removed_at_ms = :removed_at_ms, scene_id = :scene_id, hull_id = :hull_id, join_id = :join_id, load_permille = :load_permille,
-               epoch = :epoch, revision = :revision, intent_seq = :intent_seq, intent = :intent, plan = :plan, plan_end_ms = :plan_end_ms,
+               epoch = :epoch, revision = :revision, intent_seq = :intent_seq, intent = :intent, plan = :plan, anchored=:anchored, cast_ms=:cast_ms, fish_ready_ms=:fish_ready_ms,plan_end_ms = :plan_end_ms,
                lease_until_ms = :lease_until_ms, lease_renewed_ms = :lease_renewed_ms, updated_at_ms = :updated_at_ms
              WHERE id = :id',
             [
@@ -113,7 +113,7 @@ final class MovementStore
                 'intent_seq' => $row['intent_seq'],
                 'intent' => json_encode($row['intent']->toArray(), \JSON_THROW_ON_ERROR),
                 'plan' => json_encode($row['plan']->toArray(), \JSON_THROW_ON_ERROR),
-                'plan_end_ms' => $row['plan_end_ms'],
+                'anchored' => (int) $row['anchored'], 'cast_ms' => $row['cast_ms'], 'fish_ready_ms' => $row['fish_ready_ms'], 'plan_end_ms' => $row['plan_end_ms'],
                 'lease_until_ms' => $row['lease_until_ms'],
                 'lease_renewed_ms' => $row['lease_renewed_ms'],
                 'updated_at_ms' => $row['updated_at_ms'],
@@ -255,7 +255,7 @@ final class MovementStore
             'intent_seq' => (int) $r['intent_seq'],
             'intent' => Intent::fromArray(Json::decode((string) $r['intent'])),
             'plan' => Plan::fromArray(Json::decode((string) $r['plan'])),
-            'plan_end_ms' => (int) $r['plan_end_ms'],
+            'anchored' => (bool) $r['anchored'], 'cast_ms' => null === $r['cast_ms'] ? null : (int) $r['cast_ms'], 'fish_ready_ms' => null === $r['fish_ready_ms'] ? null : (int) $r['fish_ready_ms'], 'plan_end_ms' => (int) $r['plan_end_ms'],
             'lease_until_ms' => (int) $r['lease_until_ms'],
             'lease_renewed_ms' => (int) $r['lease_renewed_ms'],
             'updated_at_ms' => (int) $r['updated_at_ms'],

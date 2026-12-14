@@ -46,6 +46,20 @@ defineProps<{ account: OnlineAccount }>();
   min-height: 32px;
   color: #ffda98;
 }
+.captain button {
+  min-height: 34px;
+  padding: 0.25em 0.6em;
+  color: #ffe4ae;
+  background: #1a3745;
+  font: inherit;
+  border: 1px solid #ac925e;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.captain button:hover {
+  color: #102633;
+  background: #ffdc95;
+}
 .captain .warning {
   flex-basis: 100%;
   color: #ffb3a1;

@@ -32,6 +32,49 @@ final class MovementTest extends WebCase
         $this->clock = static::mockTime('2026-12-13 12:00:00 UTC');
     }
 
+    public function testSharedMerchantsAndFishingAtAnchor(): void
+    {
+        $a = $this->user('Luca');
+        $b = $this->user('Bianca');
+        $this->join($a);
+        $this->join($b);
+        $traffic = self::arr(self::arr($this->sync($a, 1)['sea'])['merchants']);
+        self::assertGreaterThanOrEqual(6, count($traffic));
+        self::assertSame($traffic, self::arr($this->sync($b, 1)['sea'])['merchants']);
+        $down = '/api/v1/movement/anchor/down';
+        $this->postJson($down, ['epoch' => 1]);
+        self::assertSame('too_deep', $this->errorCode());
+        $spots = [[-233330, 827342], [-233171, 827385], [-233472, 827260]];
+        [$x,$z] = $spots[intdiv(self::T0, 86400000) % 3];
+        $this->seed($b, $x, $z, self::T0 + 180000);
+        $this->postJson($down, ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        $this->intent($b, 1, 1, 90, 'full', true);
+        self::assertSame('stale', $this->json()['outcome']);
+        $market = '/api/v1/markets/gn-3164603';
+        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'total' => 0, 'commandId' => 'order-fishing-cast-001'];
+        $this->postJson($market, $cast);
+        self::assertResponseIsSuccessful();
+        $haul = [...$cast, 'side' => 'haul', 'commandId' => 'order-fishing-haul-001'];
+        $this->postJson($market, $haul);
+        self::assertSame('not_ready', $this->errorCode());
+        $this->clock->sleep(121);
+        $this->join($b);
+        $sync = $this->sync($b, 2);
+        self::assertTrue(self::arr($sync['sea'])['anchored']);
+        self::assertSame(self::T0, self::arr($sync['sea'])['castMs']);
+        $haul['epoch'] = 2;
+        $this->postJson($market, $haul);
+        self::assertResponseIsSuccessful();
+        $this->postJson($market, $haul);
+        self::assertSame(4, $this->json()['board']['hold']['fresh-fish']);
+        $this->postJson($market, [...$cast, 'epoch' => 2, 'commandId' => 'order-fishing-cast-002']);
+        self::assertSame('net_busy', $this->errorCode());
+        $this->postJson('/api/v1/movement/anchor/up', ['epoch' => 2]);
+        self::assertFalse(self::arr($this->sync($b, 2)['sea'])['anchored']);
+        self::assertSame([], static::getContainer()->get(\App\Economy\LedgerAudit::class)->checkAll());
+    }
+
     public function testRequiresSignIn(): void
     {
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
@@ -242,7 +285,7 @@ final class MovementTest extends WebCase
             'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 5,
             'intent_seq' => 3, 'intent' => $intent,
             'plan' => new Plan($id, 'sea:mediterranean', 1, 5, self::T0, new Pose(0, -1470, 0, 0), [], self::T0, CoastGuard::COAST, ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent),
-            'plan_end_ms' => self::T0, 'lease_until_ms' => self::T0 + 50000, 'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
+            'anchored' => false, 'cast_ms' => null, 'fish_ready_ms' => null, 'plan_end_ms' => self::T0, 'lease_until_ms' => self::T0 + 50000, 'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
         ]);
 
         $this->clock->sleep(10);
@@ -405,14 +448,14 @@ final class MovementTest extends WebCase
             'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,
             'intent_seq' => 0, 'intent' => $intent,
             'plan' => new Plan($id, 'sea:mediterranean', 1, 1, self::T0, new Pose($x, $z, 0, 0), [], self::T0, 'open', ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent),
-            'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs, 'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
+            'anchored' => false, 'cast_ms' => null, 'fish_ready_ms' => null, 'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs, 'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
         ]);
     }
 
     /**
      * Writes a captain's movement row directly, as if it had sailed there.
      *
-     * @param callable(int): array{scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int} $make
+     * @param callable(int): array{scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool,cast_ms:int|null,fish_ready_ms:int|null,plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int} $make
      */
     private function store(User $user, callable $make): void
     {

@@ -26,6 +26,7 @@ import {
   type Town,
   type Site,
 } from './chart';
+import { fishingGrounds } from './fishing';
 import { chartMarker } from './chartMarker';
 import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
@@ -67,7 +68,7 @@ const emit = defineEmits<{
   cargo: [number];
   back: [];
   close: [];
-  plot: [Vec2];
+  plot: [Vec2, boolean];
   edit: [number, Vec2, Vec2 | null];
 }>();
 function findShip() {
@@ -77,6 +78,7 @@ function findShip() {
 }
 const coastUrl = new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url).href;
 const canvas = ref<HTMLCanvasElement>();
+const append = ref(false);
 const search = ref('');
 const selected = shallowRef<Town | Site>();
 const town = computed(() => (selected.value && 'name' in selected.value ? selected.value : undefined));
@@ -248,12 +250,20 @@ function release(e: PointerEvent) {
     if (Math.hypot(mark.x - e.offsetX, mark.y - e.offsetY) <= 7) return focusStop(original);
   }
   if (kind !== 'tap') return;
+  if (props.ship?.utcMs && view.value.spanM <= 50000) {
+    const el = canvas.value!;
+    const bank = fishingGrounds(props.ship.utcMs).find((p) => {
+      const mark = worldToCanvas(p, view.value, el.clientWidth, el.clientHeight);
+      return Math.hypot(e.offsetX - mark.x, e.offsetY - mark.y) <= 8;
+    });
+    if (bank) return emit('plot', { x: bank.x, z: bank.z }, append.value || e.shiftKey);
+  }
   const marker = chartMarker(hits, e.offsetX, e.offsetY);
   if (marker) return select(marker);
   selected.value = undefined;
   const el = canvas.value!;
   const place = canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight);
-  if (props.ship) emit('plot', place);
+  if (props.ship) emit('plot', place, append.value || e.shiftKey);
   else move(place, Math.max(8000, view.value.spanM / 2));
 }
 function key(e: KeyboardEvent) {
@@ -266,7 +276,7 @@ function key(e: KeyboardEvent) {
   if (e.key === '+' || e.key === '=') zoom(0.5);
   if (e.key === '-') zoom(2);
   if (e.key === 'Home') fit();
-  if (props.ship && e.key === 'Enter') emit('plot', view.value.center);
+  if (props.ship && e.key === 'Enter') emit('plot', view.value.center, append.value || e.shiftKey);
 }
 interface Report {
   wind: { speedMs: number; fromRad: number | null };
@@ -425,7 +435,11 @@ onBeforeUnmount(() => {
             report.attribution.licence
           }}</a></small
         >
-        <button v-if="ship" @click="$emit('plot', selected?.approach ?? view.center)">
+        <button v-if="ship?.bank" @click="focusStop(ship.bank)">Find nearest fishing ground</button>
+        <button v-if="ship && legs.length" :aria-pressed="append" @click="append = !append">
+          Add stop {{ append ? '✓' : '· Shift-click' }}
+        </button>
+        <button v-if="ship" @click="$emit('plot', selected?.approach ?? view.center, append || $event.shiftKey)">
           {{ selected ? 'Plot approach' : 'Sail to centre' }}
         </button>
         <button v-if="ship && town && !underWay" @click="$emit('depart', town.id)">Start solo here</button>

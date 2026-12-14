@@ -1,8 +1,10 @@
+import type { Board } from './markets';
 import { readLook, type CaptainLook } from '../port/appearance';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
 
 export function dockingAdvice(ship: Reading) {
+  if (ship.anchored) return 'Weigh anchor before docking.';
   if (ship.range >= 475) return 'Approach within 475 m of the quay.';
   if (ship.target || ship.voyage?.status === 'sailing') return 'Cancel the pilot or wait for arrival.';
   if (ship.sails !== 'furled' || ship.rowing) return 'Furl sails and stow oars to dock.';
@@ -27,6 +29,10 @@ async function call(path: string, method: string, data?: unknown) {
   const result = (await res.json()) as {
     error?: { message: string };
     captain?: { look: CaptainLook } | null;
+    anchored?: boolean;
+    serverTimeMs?: number;
+    board?: Board;
+    receipt?: { appliedAtMs: number; readyMs: number | null; units: number };
     epoch?: number;
     port?: string;
   };
@@ -52,4 +58,25 @@ export async function appearance(online: boolean, store: SoloStore, look?: Capta
     if (!captain) throw Error('Could not save your outfit.');
   }
   return readLook(captain?.look);
+}
+
+export async function orderAnchor(down: boolean, epoch: number) {
+  const reply = await call('movement/anchor/' + (down ? 'down' : 'up'), 'POST', { epoch });
+  if (reply.anchored !== down || !reply.serverTimeMs) throw Error('Check the anchor and try again.');
+  return reply.serverTimeMs;
+}
+export async function fishingOrder(port: string, epoch: number, cast: boolean) {
+  const commandId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(
+    '',
+  );
+  const { receipt, board } = await call('markets/' + port, 'POST', {
+    epoch,
+    commandId,
+    side: cast ? 'cast' : 'haul',
+    commodity: 'fresh-fish',
+    units: 1,
+    total: 0,
+  });
+  if (!receipt || !board) throw Error('Check the nets and try again.');
+  return { receipt, board };
 }

@@ -100,7 +100,7 @@ async function save() {
       :damage-fraction="0"
       :quality="quality"
       :environment="env"
-      :harbour="{ sun, landmark: landmarks[town.id]?.mesh, rank: town.rank, tour }"
+      :harbour="{ sun, landmark: landmarks[town.id]?.mesh, rank: town.rank, utcNow, townId: town.id, tour }"
       @mute="emit('mute')"
       @return-aboard="emit('board')"
       @move="move"

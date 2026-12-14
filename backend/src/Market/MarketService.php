@@ -13,6 +13,7 @@ use App\Economy\Ledger;
 use App\Economy\LedgerLine;
 use App\Movement\MovementData;
 use App\Movement\MovementStore;
+use App\Movement\Shipping;
 use App\World\WorldMap;
 use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Clock\ClockInterface;
@@ -28,8 +29,17 @@ final class MarketService
     private const HULL = 'hero-merchant';
     private const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly Shipping $shipping)
     {
+    }
+
+    /** @param Line $line */
+    private function stock(array $line, int $units, int $ticks, int $flow, int $applied): int
+    {
+        // The previous tick's merchant lots clear at the bell. Recover only the underlying player balance.
+        $units = $this->rules->recover($line, $units - $applied, $ticks);
+
+        return max(0, min(2 * $line['target'], $units + $flow));
     }
 
     /** @return Settlement */
@@ -46,12 +56,17 @@ final class MarketService
 
         return $db->transactional(function () use ($id, $userId, $lines, $db) {
             $captain = $this->captains->snapshot($userId);
-            $tick = $this->rules->tick($this->clock->now()->getTimestamp());
-            $stock = array_map(static fn (array $line): int => $line['target'], $lines);
-            foreach ($db->fetchAllAssociative('SELECT commodity_id, units, tick FROM port_stock WHERE settlement_id=?', [$id]) as $r) {
+            $now = $this->clock->now();
+            $tick = $this->rules->tick($now->getTimestamp());
+            $flow = $this->shipping->flow($id, $this->rules->tickStartMs($tick), (int) $now->format('Uv'));
+            $stock = [];
+            foreach ($lines as $key => $line) {
+                $stock[$key] = $this->stock($line, $line['target'], 0, $flow[$key] ?? 0, 0);
+            }
+            foreach ($db->fetchAllAssociative('SELECT commodity_id, units, tick,merchant_flow FROM port_stock WHERE settlement_id=?', [$id]) as $r) {
                 $key = (string) $r['commodity_id'];
                 if (isset($lines[$key])) {
-                    $stock[$key] = $this->rules->recover($lines[$key], (int) $r['units'], $tick - (int) $r['tick']);
+                    $stock[$key] = $this->stock($lines[$key], (int) $r['units'], $tick - (int) $r['tick'], $flow[$key] ?? 0, (int) $r['merchant_flow']);
                 }
             }
 
@@ -66,7 +81,10 @@ final class MarketService
     {
         $port = $this->port($id);
         $line = $this->rules->lines($id, $port['rank'])[$order['commodity']] ?? throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
-        $key = CommandKey::of($commandId, in_array($order['side'], ['store', 'withdraw'], true) ? 'transfer' : 'market', ['port' => $id, ...$order]);
+        $kind = match ($order['side']) {
+            'store','withdraw' => 'transfer','cast','haul' => 'fishing',default => 'market'
+        };
+        $key = CommandKey::of($commandId, $kind, ['port' => $id, ...$order]);
         $db = $this->captains->connection();
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
         for ($attempt = 1;; ++$attempt) {
@@ -116,7 +134,8 @@ final class MarketService
         }
         $pose = $ship['plan']->evaluate(min($ms, $ship['plan_end_ms']));
         $q = $port['quay'];
-        if ('furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $q['x'], $pose->z - $q['z']) >= 475) {
+        $fishing = in_array($order['side'], ['cast', 'haul'], true);
+        if (!$fishing && ($ship['anchored'] || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $q['x'], $pose->z - $q['z']) >= 475)) {
             throw new MarketRefusal('not_at_quay', 'Stop at this harbour with sails furled and oars stowed.');
         }
         if (0 === $state->revision) {
@@ -124,7 +143,25 @@ final class MarketService
             $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: [LedgerLine::silver($grant, 'grant:start')]);
             $state = $this->apply($state, $initial, CommandKey::of('server:create', 'create', []), 'create', $now)['state'];
         }
-        if (in_array($order['side'], ['store', 'withdraw'], true)) {
+        if ($fishing) {
+            $rules = $this->data->fishing();
+            $cast = $ship['cast_ms'];
+            if (!$ship['anchored'] || !$this->data->onBank($pose, $id, $cast ?? $ms)) {
+                throw new MarketRefusal('off_bank', 'Anchor within 100 m of the marked fishing ground.');
+            }
+            $setting = 'cast' === $order['side'];
+            if ($setting && (null !== $cast || $ship['fish_ready_ms'] > $ms)) {
+                throw new MarketRefusal('net_busy', 'The nets are already out or drying.');
+            }
+            if (!$setting && (null === $cast || $ms - $cast < $rules['minCastSec'] * 1000)) {
+                throw new MarketRefusal('not_ready', 'Let the nets soak for at least one minute.');
+            }
+            $units = $setting ? 0 : min(4, 2 + intdiv(2 * ($ms - $cast - $rules['minCastSec'] * 1000), 1000 * ($rules['maxCastSec'] - $rules['minCastSec'])));
+            $ready = $setting ? null : $ms + 1000 * $rules['cooldownSec'];
+            $db->update('movement_actor', ['cast_ms' => $setting ? $ms : null, 'fish_ready_ms' => $ready], ['id' => $ship['id']]);
+            $effects = new Effects(cargoDeltas: $setting ? [] : ['hold' => ['fresh-fish' => $units]], receipt: ['side' => $order['side'], 'settlementId' => $id, 'units' => $units, 'readyMs' => $ready], ledger: $setting ? [] : [new LedgerLine('hold', 'fresh-fish', $units, 'fishing')]);
+            $result = $this->apply($state, $effects, $key, 'fishing', $now);
+        } elseif (in_array($order['side'], ['store', 'withdraw'], true)) {
             $delta = 'store' === $order['side'] ? -$order['units'] : $order['units'];
             $effects = new Effects(
                 cargoDeltas: ['hold' => [$commodity => $delta], 'entrepot' => [$commodity => -$delta]],
@@ -134,12 +171,13 @@ final class MarketService
             $result = $this->apply($state, $effects, $key, 'transfer', $now);
         } else {
             $db->executeStatement('INSERT INTO port_stock (settlement_id,commodity_id,units,tick) VALUES (?,?,?,0) ON DUPLICATE KEY UPDATE units=units', [$id, $commodity, $line['target']]);
-            $row = $db->fetchAssociative('SELECT units,tick FROM port_stock WHERE settlement_id=? AND commodity_id=? FOR UPDATE', [$id, $commodity]);
+            $row = $db->fetchAssociative('SELECT units,tick,merchant_flow FROM port_stock WHERE settlement_id=? AND commodity_id=? FOR UPDATE', [$id, $commodity]);
             if (false === $row) {
                 throw new \LogicException('Missing stock.');
             }
             $tick = $this->rules->tick($now->getTimestamp());
-            $stock = $this->rules->recover($line, (int) $row['units'], $tick - (int) $row['tick']);
+            $flow = $this->shipping->flow($id, $this->rules->tickStartMs($tick), $ms)[$commodity] ?? 0;
+            $stock = $this->stock($line, (int) $row['units'], $tick - (int) $row['tick'], $flow, (int) $row['merchant_flow']);
             $buy = 'buy' === $order['side'];
             $total = $this->rules->quote($line, $stock, $buy, $order['units']);
             if (null === $total || $total !== $order['total']) {
@@ -150,7 +188,7 @@ final class MarketService
             $counterparty = 'market:'.$id;
             $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
             $result = $this->apply($state, $effects, $key, 'market', $now);
-            $db->update('port_stock', ['units' => $stock - $delta, 'tick' => $tick], ['settlement_id' => $id, 'commodity_id' => $commodity]);
+            $db->update('port_stock', ['units' => $stock - $delta, 'tick' => $tick, 'merchant_flow' => $flow], ['settlement_id' => $id, 'commodity_id' => $commodity]);
         }
         $kg = $this->rules->mass($result['state']->hold);
         $hull = $this->data->hull($state->activeHull);

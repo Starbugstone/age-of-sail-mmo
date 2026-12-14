@@ -131,10 +131,10 @@ describe('quayside figures', () => {
     expect(highestPalm).toBeLessThan(chin);
   });
 
-  function street() {
+  function street(clock?: () => number) {
     const cast: Mesh[] = [];
     const shadows = { addShadowCaster: (mesh: Mesh) => cast.push(mesh) } as unknown as ShadowGenerator;
-    const update = createPeople(scene, shadows);
+    const update = createPeople(scene, shadows, 4, clock, 'gn-3164603');
     return { cast, update, origin: { x: 0, z: 0 } };
   }
 
@@ -153,6 +153,18 @@ describe('quayside figures', () => {
     return Math.atan2(direction.x, direction.z);
   }
 
+  it('matches a late visitor to the same moving pedestrians at the same server time', () => {
+    let now = 1797163200000;
+    const a = street(() => now),
+      b = street(() => now);
+    a.update(a.origin, undefined, 0, false);
+    const start = a.cast[merchants.length]!.position.clone();
+    now += 2300;
+    a.update(a.origin, undefined, 0.2, false);
+    b.update(b.origin, undefined, 0, false);
+    expect(a.cast[merchants.length]!.position).not.toEqual(start);
+    expect(a.cast.map((p) => p.position.asArray())).toEqual(b.cast.map((p) => p.position.asArray()));
+  });
   it('hides only the passing walker and contact at the eye, then restores both in stride', () => {
     const { cast, update, origin } = street();
     const { camera } = new PortCamera(scene, { clientWidth: 1600, clientHeight: 900 });

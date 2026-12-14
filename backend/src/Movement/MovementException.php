@@ -8,6 +8,9 @@ namespace App\Movement;
 final class MovementException extends \RuntimeException
 {
     private const MESSAGES = [
+        'anchored' => ['Weigh anchor before sailing.', 409],
+        'too_fast' => ['Slow below 1 kn to anchor.', 409],
+        'too_deep' => ['Anchor in water no deeper than 40 m. Try a fishing ground.', 409],
         'not_at_quay' => ['Cancel the pilot, furl sails and stow oars below 1 kn within 475 m of this quay.', 409],
         'out_of_range' => ['That ship is no longer within hailing distance.', 409],
         'not_joined' => ['Join the scene first.', 409],

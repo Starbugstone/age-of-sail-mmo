@@ -77,6 +77,7 @@ final class CaptainQuery
 
         return match ($command) {
             'create' => 'Captain commissioned',
+            'fishing' => 'cast' === $str('side') ? 'Cast nets' : 'Hauled '.$str('units').' fresh fish',
             'market' => \sprintf('%s %s %s at %s', 'buy' === $str('side') ? 'Bought' : 'Sold', $str('units'), mb_strtolower($name($str('commodity'))), $port($str('settlementId'))),
             default => ucfirst($command),
         };

@@ -1,3 +1,4 @@
+import { fishingGrounds, type Bank } from './fishing';
 import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
@@ -36,6 +37,9 @@ const seas: [string, number, number, number][] = [
 ];
 export interface ShipMark {
   message?: string;
+  anchored?: boolean;
+  bank?: Bank;
+  utcMs?: number;
   speed?: number;
   epoch?: number;
   sails?: string;
@@ -281,6 +285,31 @@ export function draw(
       ctx.fillStyle = '#832c1d';
       ctx.fillRect(b.x - 3, b.y - 3, 6, 6);
     }
+  }
+  if (ship?.utcMs && view.spanM <= 50000) {
+    ctx.save();
+    ctx.font = 'bold 12px Georgia';
+    ctx.textAlign = 'left';
+    for (const bank of fishingGrounds(ship.utcMs)) {
+      const mark = project(bank);
+      if (mark.x < 0 || mark.y < 0 || mark.x > w || mark.y > h) continue;
+      ctx.fillStyle = '#136e69';
+      ctx.strokeStyle = '#fff4cd';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(mark.x, mark.y, 6, 3, 0, 0, Math.PI * 2);
+      ctx.moveTo(mark.x - 5, mark.y);
+      ctx.lineTo(mark.x - 10, mark.y - 4);
+      ctx.lineTo(mark.x - 10, mark.y + 4);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fill();
+      if (!miniature) {
+        ctx.strokeText('Fishing', mark.x + 9, mark.y + 4);
+        ctx.fillText('Fishing', mark.x + 9, mark.y + 4);
+      }
+    }
+    ctx.restore();
   }
   if (ship) {
     const p = project(ship.pos);

@@ -244,7 +244,7 @@ onMounted(() => {
         console.warn('Captain unavailable', error);
         failed.value = true;
       });
-    const crowd = createPeople(scene, town.shadows, props.harbour?.rank, props.quality);
+    const crowd = createPeople(scene, town.shadows, props.harbour?.rank, props.harbour?.utcNow, props.harbour?.townId);
     const project = projectSigns(scene, surface, signs.value!);
     const resize = new ResizeObserver(() => engine.resize());
     resize.observe(surface);
