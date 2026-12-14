@@ -1,51 +1,88 @@
 {% extends 'admin/base.html.twig' %}
 {% block page_title %}NPC fleet{% endblock %}
-{% block head %}<script type="module" src="{{ asset('ui/admin-trade.js') }}"></script>{% endblock %}
+{% block head %}
+<script type="module" src="{{ asset('ui/admin-trade.js') }}"></script>
+<script type="module" src="{{ asset('ui/admin-fleet.js') }}"></script>
+{% endblock %}
 {% block content %}
 <h1>NPC fleet</h1>
-<form class="filters" method="get">
-    {% include 'admin/_lane.html.twig' %}
-    <button>Show ships</button>
-</form>
-<form class="filters" method="get">
-    <input type="hidden" name="lane" value="{{ route }}">
-    <label>Ship number or full name <input type="search" maxlength="48" name="q" value="{{ query }}" required></label>
-    <button class="secondary">Find NPC</button>
-</form>
-{% if query != '' %}
-<section class="panel">
-    <strong>Fleet search</strong> · <a href="{{ path('admin_fleet', {lane:route}) }}">Clear</a>
-    {% for match in matches %}
-    <p>{{ match.name }} · #{{ match.id }} · {{ lanes[match.route].from }} ↔ {{ lanes[match.route].to }}
-        · <a href="{{ path('admin_world', {npc: match.id}) }}">Track</a>
-        · <a href="{{ path('admin_fleet_ship', {id: match.id}) }}">Edit</a></p>
-    {% else %}<p>No active merchant matches that number or full name.</p>{% endfor %}
-</section>
-{% endif %}
-{% set lane = lanes[route] %}
-<div class="links">
-    <a class="button" href="{{ path('admin_fleet_ship', {lane: route}) }}">Create NPC</a>
-    <a href="{{ path('admin_world', {lane: route}) }}">Track route on world map</a>
-    <a href="{{ path('admin_markets', {port: lane.a}) }}">{{ lane.from }} market</a>
-    <a href="{{ path('admin_markets', {port: lane.b}) }}">{{ lane.to }} market</a>
+{% include 'admin/_fleet_nav.html.twig' %}
+<div class="map-status" id="fleet-root"
+     data-map-url="{{ path('admin_world_map') }}"
+     data-routes-url="{{ path('admin_fleet_routes') }}"
+     data-positions-url="{{ path('admin_fleet_positions') }}"
+     data-chart-url="{{ path('admin_fleet') }}"
+     data-edit-url="{{ path('admin_fleet_ship') }}"
+     data-markets-url="{{ path('admin_markets') }}"
+     data-poll-ms="{{ poll_ms }}"
+     data-lane="{{ route ?? -1 }}"
+     data-npc="{{ npc }}">
+    <span id="fleet-state" data-state="loading" role="status" aria-live="polite">Loading the chart…</span>
+    <span><strong class="num">{{ lanes|length }}</strong> routes · <strong class="num">{{ total|number_format }}</strong> merchant ships</span>
+    <ul class="lane-key" aria-label="Line thickness shows ships per route">
+        <li><svg viewBox="0 0 24 8" aria-hidden="true"><line class="lane-line w1" x1="0" y1="4" x2="24" y2="4"/></svg>1–36 ships</li>
+        <li><svg viewBox="0 0 24 8" aria-hidden="true"><line class="lane-line w2" x1="0" y1="4" x2="24" y2="4"/></svg>37–72</li>
+        <li><svg viewBox="0 0 24 8" aria-hidden="true"><line class="lane-line w3" x1="0" y1="4" x2="24" y2="4"/></svg>73–127</li>
+        <li><svg viewBox="0 0 24 8" aria-hidden="true"><line class="lane-line w4" x1="0" y1="4" x2="24" y2="4"/></svg>128 or more</li>
+        <li><svg viewBox="0 0 24 8" aria-hidden="true"><line class="lane-line w0" x1="0" y1="4" x2="24" y2="4"/></svg>Empty</li>
+    </ul>
 </div>
-<h2>{{ lane.from }} ↔ {{ lane.to }} · {{ ships|length }} ships</h2>
-<p class="muted">Positions at {{ (now // 1000)|date('H:i:s','UTC') }} UTC. Track a ship for live updates. Trading ships buy and deliver one unit per crossing.</p>
-<div class="table-wrap">
-<table>
-<thead><tr><th>Ship</th><th>Hull</th><th>Destination</th><th>Speed</th><th>Market cargo</th><th>Actions</th></tr></thead>
-<tbody>
-{% for ship in ships %}
-<tr>
-    <th scope="row">{{ ship.name }} <small class="muted">#{{ ship.id }}</small></th>
-    <td>{{ ship.hullId|replace({'-':' '})|capitalize }}</td>
-    <td>{{ ship.destination }}</td>
-    <td class="num">{{ ship.knots ? ship.knots|number_format(1) ~ ' kn' : 'At quay' }}</td>
-    <td>{{ ship.trades ? ship.goods|replace({'-':' '})|capitalize : 'No trade' }}</td>
-    <td><a href="{{ path('admin_world', {npc: ship.id}) }}">Track</a> · <a href="{{ path('admin_fleet_ship', {id: ship.id}) }}">Edit</a></td>
-</tr>
-{% else %}<tr><td colspan="6">There are no ships on this route.</td></tr>{% endfor %}
-</tbody>
-</table>
+<div class="world fleet">
+    <div class="map-wrap">
+        <svg id="fleet-map" role="img" aria-label="Chart of the merchant routes. Thicker lines carry more ships. Select a route to show its ships. The panel beside the chart lists the same ships."></svg>
+        <div class="map-tools">
+            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+            <button type="button" id="zoom-reset">Fit</button>
+        </div>
+    </div>
+    <section class="roster fleet-panel" aria-label="Routes and ships">
+        <form class="filters" method="get">
+            {% include 'admin/_lane.html.twig' %}
+            <button>Show route</button>
+        </form>
+        <form class="filters" method="get">
+            {% if route is not null %}<input type="hidden" name="lane" value="{{ route }}">{% endif %}
+            <label>Ship number or full name <input type="search" maxlength="48" name="q" value="{{ query }}" required></label>
+            <button class="secondary">Find NPC</button>
+        </form>
+        {% if query != '' %}
+        <section class="panel">
+            <strong>Fleet search</strong> · <a href="{{ path('admin_fleet', route is not null ? {lane: route} : {}) }}">Clear</a>
+            {% for match in matches %}
+            <p>{{ match.name }} · #{{ match.id }} · {{ lanes[match.route].from }} ↔ {{ lanes[match.route].to }}
+                · <a href="{{ path('admin_fleet', {npc: match.id}) }}">Show</a>
+                · <a href="{{ path('admin_fleet_ship', {id: match.id}) }}">Edit</a></p>
+            {% else %}<p>No active merchant matches that number or full name.</p>{% endfor %}
+        </section>
+        {% endif %}
+        <div id="fleet-route">
+        {% if route is not null %}
+            {% set lane = lanes[route] %}
+            <h2 id="route-title">{{ lane.from }} ↔ {{ lane.to }} · {{ ships|length }} ships</h2>
+            <p class="links compact" id="route-links">
+                <a href="{{ path('admin_fleet_ship', {lane: route}) }}">Create NPC on this route</a>
+                <a href="{{ path('admin_markets', {port: lane.a}) }}">{{ lane.from }} market</a>
+                <a href="{{ path('admin_markets', {port: lane.b}) }}">{{ lane.to }} market</a>
+            </p>
+            <p id="fleet-ship" class="num" aria-live="polite">{{ npc ? '' : 'Positions at ' ~ (now // 1000)|date('H:i:s','UTC') ~ ' UTC. Select a ship to follow it.' }}</p>
+            <table>
+                <thead><tr><th scope="col">Ship</th><th scope="col">Heading for</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+                <tbody id="fleet-ships">
+                {% for ship in ships %}
+                <tr data-ship="{{ ship.id }}" {% if ship.id == npc %}aria-selected="true"{% endif %}>
+                    <th scope="row">{{ ship.name }} <small class="muted">#{{ ship.id }} · {{ ship.hullId|replace({'-':' '}) }}</small></th>
+                    <td>{{ ship.destination }}<br><small class="muted">{{ ship.knots ? ship.knots|number_format(1) ~ ' kn' : 'At quay' }} · {{ ship.trades ? ship.goods|replace({'-':' '})|capitalize : 'No trade' }}</small></td>
+                    <td><a href="{{ path('admin_fleet', {npc: ship.id}) }}">Show</a> · <a href="{{ path('admin_fleet_ship', {id: ship.id}) }}">Edit</a></td>
+                </tr>
+                {% else %}<tr><td colspan="3">There are no ships on this route.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <p class="muted">Select a route on the chart or choose one above to list its ships.</p>
+        {% endif %}
+        </div>
+    </section>
 </div>
+<p class="muted">Coast adapted from <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL) and <a href="https://esa-worldcover.org/en/data-access">ESA WorldCover 2021</a>. Trading ships buy and deliver one unit per crossing.</p>
 {% endblock %}

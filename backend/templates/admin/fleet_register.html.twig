@@ -1,0 +1,40 @@
+{% extends 'admin/base.html.twig' %}
+{% block page_title %}Changed ships{% endblock %}
+{% block content %}
+<h1>NPC fleet</h1>
+{% include 'admin/_fleet_nav.html.twig' %}
+<p class="muted">Every merchant an administrator created, edited or removed, newest change first. Built-in ships that were never changed appear only on the <a href="{{ path('admin_fleet') }}">fleet chart</a>.</p>
+<form class="filters" method="get">
+    <label>Show
+        <select name="status">
+            {% for value, text in {all: 'All changed ships', active: 'At sea', removed: 'Removed'} %}
+            <option value="{{ value }}" {% if value == status %}selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <button>Filter</button>
+</form>
+<h2>{{ total|number_format }} {{ total == 1 ? 'ship' : 'ships' }}{% if pages > 1 %} · page {{ page }} of {{ pages }}{% endif %}</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th scope="col">Ship</th><th scope="col">Hull</th><th scope="col">Route</th><th scope="col">Market cargo</th><th scope="col">Status</th><th scope="col">Last change (UTC)</th><th scope="col">Actions</th></tr></thead>
+<tbody>
+{% for ship in ships %}
+<tr>
+    <th scope="row">{{ ship.name }} <small class="muted">#{{ ship.id }}</small></th>
+    <td>{{ ship.hullId|replace({'-':' '})|capitalize }}</td>
+    <td>{% if ship.route is not null %}<a href="{{ path('admin_fleet', {lane: ship.route}) }}">{{ lanes[ship.route].from }} ↔ {{ lanes[ship.route].to }}</a>{% else %}—{% endif %}</td>
+    <td>{{ ship.route is null ? '—' : (ship.trades ? 'Trades' : 'No trade') }}</td>
+    <td>{{ ship.route is null ? 'Removed' : (ship.created ? 'Added at sea' : 'Edited at sea') }} <small class="muted">rev. {{ ship.revision }}</small></td>
+    <td class="num">{{ (ship.changedMs // 1000)|date('Y-m-d H:i', 'UTC') }}</td>
+    <td>{% if ship.route is not null %}<a href="{{ path('admin_fleet', {npc: ship.id}) }}">Show</a> · <a href="{{ path('admin_fleet_ship', {id: ship.id}) }}">Edit</a>{% else %}<a href="{{ path('admin_logs', {group: 'admin'}) }}">Log</a>{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="7">No ships match. Use <a href="{{ path('admin_fleet_ship') }}">Create NPC</a> or edit a ship from the fleet chart.</td></tr>{% endfor %}
+</tbody>
+</table>
+</div>
+<p class="pager">
+    {% if page > 1 %}<a href="{{ path('admin_fleet_register', {status: status, page: page - 1}) }}">Newer changes</a>{% endif %}
+    {% if page < pages %}<a href="{{ path('admin_fleet_register', {status: status, page: page + 1}) }}">Older changes</a>{% endif %}
+</p>
+{% endblock %}

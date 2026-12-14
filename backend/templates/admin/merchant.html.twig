@@ -2,9 +2,9 @@
 {% block page_title %}{{ ship ? 'Edit NPC' : 'Create NPC' }}{% endblock %}
 {% block head %}<script type="module" src="{{ asset('ui/admin-trade.js') }}"></script>{% endblock %}
 {% block content %}
-<a href="{{ path('admin_fleet', {lane: route}) }}">← Route roster</a>
 <h1>{{ ship ? ship.name ~ ' · #' ~ id : 'Create NPC' }}</h1>
-{% if ship %}<p><a href="{{ path('admin_world', {npc: id}) }}">Track on world map</a></p>{% endif %}
+{% include 'admin/_fleet_nav.html.twig' %}
+<p class="links compact">{% if ship %}<a href="{{ path('admin_fleet', {npc: id}) }}">Show on the fleet chart</a>{% endif %}<a href="{{ path('admin_fleet', {lane: route}) }}">{{ lanes[route].from }} ↔ {{ lanes[route].to }} roster</a></p>
 {% set action = ship ? 'edit' : 'create' %}
 {% set rev = ship.revision ?? 0 %}
 <form class="stack panel merchant-form" method="post" action="{{ path('admin_fleet_save') }}">

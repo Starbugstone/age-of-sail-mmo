@@ -8,6 +8,7 @@ use App\Admin\FleetOrders;
 use App\Entity\User;
 use App\Movement\MerchantFleet;
 use App\Movement\Shipping;
+use App\Presence\PresenceService;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -25,19 +26,70 @@ final class FleetController extends AbstractController
     {
     }
 
+    public const REGISTER_PAGE = 50;
+
+    /** The fleet chart: every route by traffic, and the live ships of one selected route. */
     #[Route('', name: 'admin_fleet', methods: ['GET'])]
     public function list(Request $request): Response
     {
-        $route = $request->query->getInt('lane', 229);
         $lanes = $this->shipping->catalogue();
-        if (!isset($lanes[$route])) {
+        $npc = $request->query->getInt('npc');
+        $ship = $npc ? $this->orders->find($npc) : null;
+        if ($npc && null === $ship) {
+            $this->addFlash('error', "No active merchant has the number #$npc.");
+        }
+        $route = $ship['route'] ?? ($request->query->has('lane') ? $request->query->getInt('lane') : null);
+        if (null !== $route && !isset($lanes[$route])) {
             throw $this->createNotFoundException();
         }
         $now = (int) $this->clock->now()->format('Uv');
-
         $query = trim($request->query->getString('q'));
+        $counts = $this->orders->counts();
 
-        return $this->render('admin/fleet.html.twig', ['query' => $query, 'matches' => $this->orders->search($query), 'lanes' => $lanes, 'route' => $route, 'ships' => $this->orders->roster($route, $now), 'now' => $now]);
+        return $this->render('admin/fleet.html.twig', [
+            'query' => $query, 'matches' => $this->orders->search($query), 'lanes' => $lanes, 'route' => $route,
+            'npc' => $ship['id'] ?? 0, 'ships' => null === $route ? [] : $this->orders->roster($route, $now), 'now' => $now,
+            'total' => array_sum($counts), 'poll_ms' => PresenceService::NEXT_POLL_MS,
+        ]);
+    }
+
+    /** Route lines and current ship counts for the chart. Static lines, two grouped count reads. */
+    #[Route('/routes.json', name: 'admin_fleet_routes', methods: ['GET'])]
+    public function routes(Request $request): Response
+    {
+        $counts = $this->orders->counts();
+        $routes = [];
+        foreach ($this->shipping->catalogue() as $id => $lane) {
+            $routes[] = ['id' => $id, 'from' => $lane['from'], 'to' => $lane['to'], 'ships' => $counts[$id], 'line' => array_map(static fn (array $p) => [$p[0], $p[1]], $lane['line'])];
+        }
+        $response = new JsonResponse(['routes' => $routes]);
+        $response->setEtag(md5((string) $response->getContent()));
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-cache');
+        $response->isNotModified($request);
+
+        return $response;
+    }
+
+    /** Every ship an administrator created, edited or removed, newest change first. */
+    #[Route('/register', name: 'admin_fleet_register', methods: ['GET'])]
+    public function register(Request $request): Response
+    {
+        $status = $request->query->getString('status', 'all');
+        if (!\in_array($status, ['all', 'active', 'removed'], true)) {
+            $status = 'all';
+        }
+        $page = max(1, min(10000, $request->query->getInt('page', 1)));
+        $register = $this->orders->register($status, ($page - 1) * self::REGISTER_PAGE, self::REGISTER_PAGE);
+        $pages = max(1, (int) ceil($register['total'] / self::REGISTER_PAGE));
+        if ($page > $pages) {
+            return $this->redirectToRoute('admin_fleet_register', ['status' => $status, 'page' => $pages]);
+        }
+
+        return $this->render('admin/fleet_register.html.twig', [
+            'status' => $status, 'page' => $page, 'pages' => $pages, 'total' => $register['total'],
+            'ships' => $register['ships'], 'lanes' => $this->shipping->catalogue(),
+        ]);
     }
 
     #[Route('/positions.json', name: 'admin_fleet_positions', methods: ['GET'])]
@@ -53,10 +105,10 @@ final class FleetController extends AbstractController
         $now = (int) $this->clock->now()->format('Uv');
         $ships = [];
         foreach ($this->orders->roster($route, $now) as $entry) {
-            $ships[] = array_intersect_key($entry, array_flip(['id', 'name', 'hullId', 'x', 'z', 'heading', 'knots', 'destination', 'goods']));
+            $ships[] = array_intersect_key($entry, array_flip(['id', 'name', 'hullId', 'x', 'z', 'heading', 'knots', 'destination', 'goods', 'trades']));
         }
 
-        return new JsonResponse(['serverTimeMs' => $now, 'route' => $route, 'from' => $lane['from'], 'to' => $lane['to'], 'line' => $lane['line'], 'ships' => $ships], headers: ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['serverTimeMs' => $now, 'route' => $route, 'from' => $lane['from'], 'to' => $lane['to'], 'a' => $lane['a'], 'b' => $lane['b'], 'line' => $lane['line'], 'ships' => $ships], headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/ship', name: 'admin_fleet_ship', methods: ['GET'])]
