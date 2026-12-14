@@ -23,7 +23,6 @@ final class MovementException extends \RuntimeException
         'guest_capacity' => ['The shared sea is full of guests. Try again shortly, or sign in.', 503],
         'registered_only' => ['Voyages are for registered captains.', 403],
         'route_blocked' => ['A leg of this route crosses land or runs too close to the shore. Add a waypoint around it.', 422],
-        'voyage_too_long' => ['This route would take longer than a voyage may last, or points into the wind. Shorten it or add waypoints to tack.', 422],
         'idempotency_conflict' => ['That command id was already used for a different order.', 409],
         'validation_failed' => ['Check the highlighted fields.', 422],
     ];

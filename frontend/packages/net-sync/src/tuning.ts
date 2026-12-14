@@ -21,8 +21,6 @@ export interface NetSyncTuning {
   departFadeMs: number;
   /** Most waypoints in one voyage; the server refuses more. */
   voyageMaxWaypoints: number;
-  /** Longest voyage the server accepts, ms. */
-  voyageMaxMs: number;
   /** A voyage waypoint counts as reached within this distance, world metres. */
   waypointArriveM: number;
 }
@@ -39,7 +37,6 @@ export const DEFAULT_TUNING: Readonly<NetSyncTuning> = Object.freeze({
   ownerSnapM: movement.ownerSnapM,
   departFadeMs: movement.departFadeMs,
   voyageMaxWaypoints: movement.voyageMaxWaypoints,
-  voyageMaxMs: movement.voyageMaxMs,
   waypointArriveM: movement.waypointArriveM,
 });
 

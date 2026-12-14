@@ -25,6 +25,7 @@ import {
   Roster,
   SyncClient,
   type MovementPlan,
+  type TrajectoryPose,
   type PlanWind,
   type RosterEntry,
   type SeaState,
@@ -74,7 +75,7 @@ export interface MultiplayerHost {
   town?(): TownOrder | undefined;
   onTown?(own: TownPose | undefined, entries: RosterEntry[]): void;
   onSea?(sea: SeaState, at: number): void;
-  onJoin?(plan: MovementPlan): void;
+  onJoin?(plan: MovementPlan, current: TrajectoryPose): void;
   onState?(state: SyncState): void;
   /** A voyage reported by a join, a sync or a voyage command; null when there is none. */
   onVoyage?(voyage: VoyageReport | null, source: VoyageSource): void;
@@ -85,6 +86,8 @@ export interface MultiplayerHost {
   motion(): ShipMotionState;
   /** Move the local simulator onto a corrected state; `snapped` resets its interpolation too. */
   applyOwner(state: ShipMotionState, snapped: boolean): void;
+  /** A stopped voyage still owns the remaining marks until the captain takes over. */
+  holdingCourse?(): boolean;
   helm(): HelmReading;
   /**
    * The server ended this guest's voyage (guest play closed, or the ship was removed). The
@@ -189,7 +192,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     client.onOwnPlan((plan: MovementPlan) => {
       // A new epoch starts a new intent sequence: give the helm's order again.
       if (plan.epoch !== orderEpoch) {
-        host.onJoin?.(plan);
+        // A resumed voyage starts its plan at a checkpoint up to one step in the past.
+        host.onJoin?.(plan, evaluatePlan(plan, client.serverNow()));
         orderEpoch = plan.epoch;
         lastOrder = null;
       }
@@ -216,7 +220,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
 
   function steer(): void {
     // A helm order would cancel the voyage: manual control goes through cancelVoyage first.
-    if (client.state !== 'live' || client.voyageActive) return;
+    if (client.state !== 'live' || client.voyageActive || host.holdingCourse?.()) return;
     const order = helmOrder(host.helm());
     if (!shouldSendOrder(lastOrder, order)) return;
     lastOrder = order;

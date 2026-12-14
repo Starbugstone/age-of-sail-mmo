@@ -93,9 +93,9 @@ export interface Reading extends Passage {
   weighing: boolean;
   /**
    * Online only: the voyage the server sails for this ship, which carries on while offline.
-   * remainingSeconds times its last stop, the course's destination when toDestination.
+   * remainingSeconds times its last stop.
    */
-  voyage: { status: string; remainingSeconds: number | null; toDestination: boolean } | null;
+  voyage: { status: string; remainingSeconds: number | null } | null;
   /** "While you were away" note, until dismissed. */
   awayNote: string | null;
 }
@@ -111,7 +111,7 @@ interface Callbacks {
   /** The player hid the HUD: keep the sea clear of navigation aids too. */
   hidden(): boolean;
   fail(message: string): void;
-  retryingJoin(retrying: boolean): void;
+  joinStatus(status: 'retrying' | 'catching_up' | null): void;
   /** "Names over ships" on the shared sea, or 'off' while the HUD is hidden. */
   nameplates(): NameplateFilter;
 }
@@ -290,9 +290,6 @@ export async function sail(
     message = '',
     voyage: Reading['voyage'] = null,
     away: string | null = null,
-    /** Keep queued stops only while reports belong to this batch. */
-    batch: Vec2[] = [],
-    later: Vec2[] = [],
     hud: Reading | null = null;
   const target = () => (route ? activeLeg(route).stop : null);
   const navigation = new Navigator();
@@ -302,14 +299,14 @@ export async function sail(
    */
   function republish() {
     if (hud)
-      ui.report((hud = { ...hud, voyage, awayNote: away, target: target(), legs: remainingStops(route), message }));
+      ui.report(
+        (hud = { ...hud, paused, voyage, awayNote: away, target: target(), legs: remainingStops(route), message }),
+      );
   }
   /** Forget the local course only; a server voyage keeps sailing. */
   function clearCourse() {
     paused = false;
     route = null;
-    batch = [];
-    later = [];
     course = null;
     message = '';
   }
@@ -323,15 +320,15 @@ export async function sail(
     following = null;
     navigation.cancel();
     clearCourse();
-    if (session?.voyageActive) session.cancelVoyage();
+    if (session?.voyageActive || voyage?.status === 'stopped') session?.cancelVoyage();
+    voyage = null;
   }
   /** Online, the course becomes a voyage the server sails even after this tab closes. */
   function sendVoyage(stops: readonly Vec2[]) {
     if (!session || !multiplayer || !voyages || paused || planner.propulsion === 'manual') return;
-    const split = multiplayer.voyageStops(stops);
-    batch = split.now;
-    later = split.later;
-    session.setVoyage(split.now, helm.sails === 'reefed' ? 'reefed' : 'full');
+    voyage = { status: 'saving', remainingSeconds: null };
+    session.setVoyage(multiplayer.voyageStops(stops), helm.sails === 'reefed' ? 'reefed' : 'full');
+    republish();
   }
   function recover() {
     if (!live || !ui.atHelm()) return;
@@ -383,8 +380,6 @@ export async function sail(
     }
   }
   function handover() {
-    batch = [];
-    later = [];
     if (session?.voyageActive) session.cancelVoyage();
     voyage = null;
   }
@@ -408,8 +403,8 @@ export async function sail(
   function automatic() {
     if (!route || paused) return;
     planner = new TackPlanner(bestUpwindAngle(hull));
-    sendVoyage(remainingStops(route));
     notify('');
+    sendVoyage(remainingStops(route));
   }
   function manual() {
     if (recovery) cancel();
@@ -702,7 +697,10 @@ export async function sail(
         motion: () => sim.authoritative(),
         onState(state) {
           live = state === 'live';
-          if (!joined) ui.retryingJoin(state === 'reconnecting');
+          if (state === 'catching_up') joined = false;
+          ui.joinStatus(
+            state === 'catching_up' ? 'catching_up' : !joined && state === 'reconnecting' ? 'retrying' : null,
+          );
           if (!joined && state === 'signed_out') ui.fail('Sign in to sail the shared Mediterranean.');
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },
@@ -721,9 +719,9 @@ export async function sail(
           dispatch(sea.merchants, at);
           syncGear(sea, at);
         },
-        onJoin(plan) {
+        onJoin(plan, current) {
           epoch = plan.epoch;
-          const { x, z, h, v } = plan.start;
+          const { x, z, h, v } = current;
           helm.sails = plan.intent?.sails ?? 'furled';
           sim.reset({
             pos: { x, z },
@@ -742,31 +740,39 @@ export async function sail(
           if (route && (paused || planner.propulsion === 'manual') && from !== 'join') return;
           if (from === 'join') away = multiplayer.awayNote(report);
           const ahead = report ? report.waypoints.slice(report.currentIndex) : [];
-          if (later.length && (!report || !sameStops(batch, report.waypoints))) later = [];
           if (report?.status === 'sailing' && ahead.length) {
             // Several marks may have passed while rendering was suspended.
-            const stops = [...ahead, ...later];
-            if (!sameStops(remainingStops(route), stops)) {
+            if (!sameStops(remainingStops(route), ahead)) {
               planner = new TackPlanner(bestUpwindAngle(hull));
               course = null;
-              route = plotCourse(sim.authoritative().pos, stops);
+              route = plotCourse(sim.authoritative().pos, ahead);
               notify(message);
             }
-          } else if (report?.status === 'arrived' && later.length) {
-            follow(later, false);
+          } else if (report?.status === 'stopped' && ahead.length) {
+            clearCourse();
+            route = plotCourse(sim.authoritative().pos, ahead);
+            paused = true;
+            helm.sails = 'furled';
+            sim.setRowing(false);
+            notify('Voyage stopped short. Check the course before resuming.');
           } else if (report?.status === 'arrived' || report?.status === 'stopped') {
             clearCourse();
             helm.sails = 'furled';
+            sim.setRowing(false);
             notify(report.status === 'arrived' ? 'At destination' : 'Voyage stopped short. Plot a new waypoint.');
           }
           voyage =
             report && report.status !== 'cancelled'
-              ? { status: report.status, remainingSeconds: report.remainingSeconds, toDestination: !later.length }
+              ? { status: report.status, remainingSeconds: report.remainingSeconds }
               : null;
           republish();
         },
         onError(error) {
-          if (error.request !== 'voyage') return;
+          if (error.request !== 'voyage' || voyage?.status !== 'saving') return;
+          if (error.status < 400 || error.status >= 500 || error.status === 429 || error.status === 408) return;
+          if (error.code === 'lease_expired' || error.code === 'not_joined') return;
+          // A refused replacement leaves the old voyage sailing. Give the local pilot control.
+          handover();
           message = multiplayer.voyageRefusal(error);
           republish();
         },
@@ -789,6 +795,7 @@ export async function sail(
             forceSnap = true;
           } else sim.applyContact(next);
         },
+        holdingCourse: () => paused && voyage?.status === 'stopped',
         helm: () => ({
           headingRad: sim.authoritative().headingRad,
           // A stopped ship must be able to request a turn even if the predicted

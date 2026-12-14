@@ -79,7 +79,7 @@ const error = ref(''),
   muted = ref(false),
   hide = ref(false);
 const inset = ref<HTMLCanvasElement>();
-const retrying = ref(false);
+const joinStatus = ref<'retrying' | 'catching_up' | null>(null);
 function reload() {
   window.location.reload();
 }
@@ -124,7 +124,13 @@ const town = computed(() => ship.value?.nearby.town);
  */
 const voyageEta = computed(() => {
   const v = ship.value?.voyage;
-  return v?.status === 'sailing' && v.toDestination ? v.remainingSeconds : null;
+  return v?.status === 'sailing' ? v.remainingSeconds : null;
+});
+const offlineStatus = computed(() => {
+  const reading = ship.value;
+  if (!services || !reading?.target || reading.following !== null || reading.paused) return '';
+  if (reading.voyage?.status === 'saving') return 'Saving route…';
+  return reading.voyage?.status === 'sailing' ? 'Sails offline' : 'Online only';
 });
 /** The helm times the active stop: the server's figure only once that stop is the destination. */
 const helmEta = computed(() => (ship.value && ship.value.legs.length <= 1 ? voyageEta.value : null));
@@ -314,7 +320,7 @@ onMounted(async () => {
         covered: () => chart.value || settings.value || !!ashore.value,
         hidden: () => hide.value,
         fail: (text) => (error.value = text),
-        retryingJoin: (value) => (retrying.value = value),
+        joinStatus: (value) => (joinStatus.value = value),
         nameplates: () => (hide.value ? 'off' : nameplates.value),
       },
       store,
@@ -351,13 +357,18 @@ onBeforeUnmount(() => {
     :style="GuestBanner ? { top: `calc(var(--safe-top) + ${stripHeight}px)` } : undefined"
     aria-label="Mediterranean sailing"
   >
-    <div v-if="error || !ship?.ready" class="loading plaque">
+    <div v-if="error || !ship?.ready || joinStatus" class="loading plaque">
       <div role="status">
         <template v-if="error">{{ error }}</template>
-        <template v-else-if="retrying">Could not join the shared sea. Retrying automatically.</template>
+        <template v-else-if="joinStatus === 'catching_up'">Catching up on your voyage…</template>
+        <template v-else-if="joinStatus === 'retrying'"
+          >Could not join the shared sea. Retrying automatically.</template
+        >
         <template v-else>{{ online ? 'Joining the Mediterranean…' : 'Preparing the Mediterranean…' }}</template>
       </div>
-      <button v-if="retrying || error" @click="reload">{{ guest ? 'Back to sign-in' : 'Reload' }}</button>
+      <button v-if="joinStatus === 'retrying' || error" @click="reload">
+        {{ guest ? 'Back to sign-in' : 'Reload' }}
+      </button>
     </div>
     <ShoreVisit
       v-else-if="ashore && game"
@@ -544,6 +555,7 @@ onBeforeUnmount(() => {
                 "
                 >Est. {{ remaining }}</span
               >
+              <small v-if="offlineStatus" data-testid="offline-status">{{ offlineStatus }}</small>
               <small v-if="ship.message">{{ ship.message }}</small></template
             >
             <template v-else>{{ ship.message }}</template>
@@ -597,6 +609,7 @@ onBeforeUnmount(() => {
       :ship="ship"
       :passage="ship"
       :voyage-seconds="voyageEta"
+      :offline-status="offlineStatus"
       :online="services"
       :shared-sea="online"
       :store="store"

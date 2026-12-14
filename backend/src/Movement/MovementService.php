@@ -48,7 +48,7 @@ final class MovementService
     ) {
     }
 
-    /** @return array{serverTimeMs: int, epoch: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, voyage?: VoyageAnswer} */
+    /** @return array{catchingUp: true}|array{serverTimeMs: int, epoch: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, voyage?: VoyageAnswer} */
     public function join(Actor $actor, string $sceneId, string $hullId, ?string $joinId = null, ?int $resumeEpoch = null): array
     {
         $this->guardGuestPlay($actor);
@@ -88,8 +88,10 @@ final class MovementService
             $course = null !== $voyage && $resume ? VoyageStore::course($voyage) : null;
             if (null !== $row && null !== $voyage && null !== $course && VoyageStore::SAILING === $voyage['status'] && null !== $voyage['checkpoint']) {
                 [$next, $voyage] = $this->rejoinVoyage($row, $voyage, $course, $epoch, $joinId, $now, $lease);
-                $this->store->save($next);
-                $this->voyages->save($this->keeper->withExtent($voyage, $next, $now));
+                if (null !== $next) {
+                    $this->store->save($next);
+                }
+                $this->voyages->save($this->keeper->withExtent($voyage, $next ?? $row, $now));
 
                 return [$next, $voyage];
             }
@@ -139,6 +141,10 @@ final class MovementService
 
             return [$next, $voyage];
         }, create: true);
+
+        if (null === $row) {
+            return ['catchingUp' => true];
+        }
 
         $answer = ['serverTimeMs' => $now, 'epoch' => $row['epoch'], 'leaseUntilMs' => $row['lease_until_ms'], 'nextPollMs' => $tuning->pollMs, 'plan' => $row['plan']->toArray()];
         $report = $this->voyageAnswer($voyage, $now);
@@ -404,7 +410,6 @@ final class MovementService
             if ($row['anchored']) {
                 throw MovementException::of('anchored');
             }
-            $this->refuseLongRoutes($start, $route, $sails, $loadout, $row['scene_id'], $now);
             $route = $this->routes->route($start, $route, $loadout->hull);
             $course = new VoyageCourse($row['id'], $row['scene_id'], ($voyage['rev'] ?? 0) + 1, $now, $start, $route, $sails, $loadout->hull->id, $loadout->loadPermille);
             $cp = VoyageCheckpoint::start($course);
@@ -491,15 +496,28 @@ final class MovementService
      * @param MovementRow $row
      * @param VoyageRow   $voyage
      *
-     * @return array{MovementRow, VoyageRow}
+     * @return array{MovementRow|null, VoyageRow} no lease or plan until the checkpoint reaches now
      */
     private function rejoinVoyage(array $row, array $voyage, VoyageCourse $course, int $epoch, ?string $joinId, int $now, int $lease): array
     {
         $evaluator = $this->keeper->evaluator();
         \assert(null !== $voyage['checkpoint']);
-        $left = $evaluator->at($course, $voyage['checkpoint'], min($now, max($row['lease_until_ms'], $course->t0)));
-        $state = $evaluator->at($course, $this->keeper->bestCheckpoint($course, $left->checkpoint, $now), $now);
-        $voyage = $this->withCheckpoint([...$voyage, 'plan_epoch' => $epoch, 'rev_base' => $row['revision'] + 1, 'rev_step' => $state->checkpoint->step, 'away_sailed_m' => max(0.0, $state->sailedM - $left->sailedM)], $state);
+        $cp = $voyage['checkpoint'];
+        // A checkpoint past the old lease is a previous batch of this same absence. The
+        // movement row stays untouched until the final batch so a retry cannot take the helm early.
+        if ($cp->t > $row['lease_until_ms']) {
+            $atDeparture = $cp->sailedM - $voyage['away_sailed_m'];
+        } else {
+            $left = $evaluator->at($course, $cp, min($now, $row['lease_until_ms']));
+            $cp = $left->checkpoint;
+            $atDeparture = $left->sailedM;
+        }
+        $state = $evaluator->at($course, $this->keeper->bestCheckpoint($course, $cp, $now), $now);
+        $voyage = $this->withCheckpoint([...$voyage, 'away_sailed_m' => max(0.0, $state->sailedM - $atDeparture)], $state);
+        if (!$state->complete) {
+            return [null, $voyage];
+        }
+        $voyage = [...$voyage, 'plan_epoch' => $epoch, 'rev_base' => $row['revision'] + 1, 'rev_step' => $state->checkpoint->step];
         $plan = $evaluator->plan($course, $state->checkpoint, $epoch, VoyageKeeper::planRev($voyage, $state->checkpoint), 0);
         $next = [
             ...$row,
@@ -638,21 +656,6 @@ final class MovementService
         }
 
         return $out;
-    }
-
-    /**
-     * Refuses a route whose estimate at the current wind exceeds voyageMaxMs. Each leg is timed
-     * at the hull's target speed on its bearing; a leg into the no-go sector never ends.
-     *
-     * @param non-empty-list<Waypoint> $route
-     */
-    private function refuseLongRoutes(Pose $from, array $route, string $sails, Loadout $loadout, string $sceneId, int $now): void
-    {
-        $wind = $this->wind->at($sceneId, $from->x, $from->z, $now);
-        $seconds = $this->keeper->evaluator()->passageSeconds($loadout->hull, $loadout->loadFraction(), $wind, $sails, $from->x, $from->z, $route, 0);
-        if (null === $seconds || $seconds * 1000 > $this->data->tuning()->voyageMaxMs) {
-            throw MovementException::of('voyage_too_long');
-        }
     }
 
     /**
@@ -820,8 +823,14 @@ final class MovementService
         if (!$state->complete) {
             return null;
         }
-        if (!$state->sailing() && $this->keeper->visibleUntil($voyage, $lease, $state->endedAtMs) <= $now) {
-            return null;
+        if (!$state->sailing()) {
+            $until = $this->keeper->visibleUntil($voyage, $lease, $state->endedAtMs);
+            if ($until < $voyage['visible_until_ms']) {
+                $this->voyages->endVisibility($course->actorId, $course->rev, $candidate['epoch'], $until);
+            }
+            if ($until <= $now) {
+                return null;
+            }
         }
         if ($voyage['plan_epoch'] !== $candidate['epoch']) {
             return $candidate['plan'];

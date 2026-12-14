@@ -1151,6 +1151,36 @@ function sailing(overrides: Partial<VoyageReport> = {}): VoyageReport {
 }
 
 describe('SyncClient: voyages', () => {
+  it('repeats a partial join without granting control or sending orders until caught up', async () => {
+    const h = new Harness('voyage-tab-1234');
+    h.client.join(SCENE, HULL);
+    const first = h.transport.last.body;
+    for (let batch = 0; batch < 3; batch++) {
+      await h.transport.respond(202, { catchingUp: true });
+      expect(h.client.state).toBe('catching_up');
+      expect(h.client.epoch).toBeNull();
+      expect(h.plans).toHaveLength(0);
+      expect(h.voyages).toHaveLength(0);
+      await h.timers.advance(999);
+      expect(h.transport.open).toHaveLength(0);
+      await h.timers.advance(1);
+      expect(h.transport.last.body).toEqual(first);
+    }
+    await h.answerJoin(pollMs, sailing());
+    expect(h.client.state).toBe('live');
+    expect(h.client.voyageActive).toBe(true);
+    expect(h.errors).toEqual([]);
+  });
+
+  it('stops catch-up requests when the tab leaves', async () => {
+    const h = new Harness('voyage-tab-1234');
+    h.client.join(SCENE, HULL);
+    await h.transport.respond(202, { catchingUp: true });
+    await h.client.leave();
+    await h.timers.advance(30000);
+    expect(h.transport.kinds).toEqual(['join']);
+  });
+
   it('sends the route with the epoch and a command id, and drops helm orders still waiting', async () => {
     const h = new Harness();
     await h.joined();
@@ -1176,6 +1206,22 @@ describe('SyncClient: voyages', () => {
     expect(h.client.voyageActive).toBe(true);
     await h.timers.advance(pollMs * 3);
     expect(h.transport.kinds.filter((kind) => kind === 'intent')).toHaveLength(1);
+  });
+
+  it('confirms only the latest course when edits overlap a refusal and a rejoin', async () => {
+    const h = new Harness();
+    await h.joined();
+    h.client.setVoyage(route.slice(0, 1));
+    h.client.setVoyage(route);
+    await h.transport.respond(422, apiError('route_blocked'));
+    expect(h.errors).toEqual([]);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    await h.answerJoin(pollMs, sailing({ waypoints: route.slice(0, 1) }));
+    expect(h.voyages).toEqual([{ voyage: null, source: 'join' }]);
+    expect(h.transport.last.body.waypoints).toEqual(route);
+    await h.answerVoyage(sailing());
+    expect(h.voyages.at(-1)).toEqual({ voyage: sailing(), source: 'command' });
   });
 
   it('retries a lost voyage command with the same id', async () => {

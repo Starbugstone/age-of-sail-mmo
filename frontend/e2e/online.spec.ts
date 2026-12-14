@@ -662,3 +662,61 @@ test('a captain and a guest see each other ashore, walk, trade in bulk and board
     await captain.page.context().close();
   }
 });
+
+test('a signed-in captain returning from a closed tab resumes a route with an upwind leg', async ({ browser }) => {
+  test.setTimeout(240000);
+  const { page } = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
+  const context = page.context();
+  await page.setViewportSize({ width: 980, height: 600 });
+  const errors = consoleErrors(page);
+  await page.goto(LIGHT);
+  await liveOnSea(page);
+  await expect(page.getByRole('button', { name: /Nearby ships/ })).toBeVisible({ timeout: WORLD_MS });
+  await page.keyboard.press('m');
+  const chart = page.getByRole('region', { name: 'Mediterranean atlas' });
+  const map = chart.locator('.chart canvas');
+  const origin = await map.evaluate((el) => ({
+    x: el.clientWidth / 2,
+    y: el.clientHeight / 2,
+    scale: el.clientWidth / 12000,
+  }));
+  const plot = async (x: number, z: number, append: boolean) => {
+    const accepted = page.waitForResponse((r) => r.url().endsWith('/movement/voyage'));
+    await map.click({
+      position: { x: origin.x + x * origin.scale, y: origin.y - z * origin.scale },
+      modifiers: append ? ['Shift'] : [],
+    });
+    const answer = await accepted;
+    expect(answer.status()).toBe(200);
+    await expect(chart.getByTestId('offline-status')).toHaveText('Sails offline');
+  };
+  await plot(1800, -1400, false);
+  // Northwest, directly into the local server's fallback wind.
+  await plot(1000, -600, true);
+  const before = await sailingState(page);
+  expect(before.legs).toHaveLength(2);
+  expect(errors).toEqual([]);
+  await page.close();
+  // No active game tab can steer the ship during the absence.
+  // Give the ship time to turn away from the headwind, staying within the first 30 s step.
+  await new Promise((resolve) => setTimeout(resolve, 21000));
+  const next = await context.newPage();
+  const nextErrors = consoleErrors(next);
+  await next.setViewportSize({ width: 980, height: 600 });
+  const joining = next.waitForResponse((r) => r.url().endsWith('/movement/join'));
+  await next.goto(LIGHT);
+  await liveOnSea(next);
+  const resumed = (await (await joining).json()) as {
+    voyage: { status: string; currentIndex: number; waypoints: unknown[] };
+  };
+  expect(resumed.voyage.status).toBe('sailing');
+  expect(resumed.voyage.waypoints).toHaveLength(2);
+  await expect(next.getByTestId('offline-status')).toHaveText('Sails offline', { timeout: 30000 });
+  const after = await sailingState(next);
+  expect(after.legs).toHaveLength(2);
+  for (const [i, p] of before.legs.entries())
+    expect(Math.hypot(p.x - after.legs[i]!.x, p.z - after.legs[i]!.z)).toBeLessThan(0.01);
+  expect(Math.hypot(after.pos.x - before.pos.x, after.pos.z - before.pos.z)).toBeGreaterThan(1);
+  expect(nextErrors).toEqual([]);
+  await context.close();
+});

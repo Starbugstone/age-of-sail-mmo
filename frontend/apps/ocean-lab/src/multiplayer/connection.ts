@@ -17,13 +17,15 @@ export function connectionBadge(state: SyncState, lastError: string | null = nul
     case 'idle':
     case 'joining':
       return { text: 'Joining…', tone: 'pending', detail: 'Joining the shared sea.' };
+    case 'catching_up':
+      return { text: 'Catching up…', tone: 'pending', detail: 'Updating the voyage while you were away.' };
     case 'live':
       return { text: 'Live', tone: 'live', detail: 'Sailing on the shared sea.' };
     case 'reconnecting':
       return {
         text: 'Reconnecting…',
         tone: 'warning',
-        detail: 'Lost touch with the server. Ships keep their last orders, then stop.',
+        detail: 'Lost touch with the server. Confirmed voyages continue while reconnecting.',
       };
     case 'superseded':
       return {

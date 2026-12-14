@@ -22,17 +22,12 @@ final class Tuning
         public readonly int $rosterLimit,
         /** Offline voyages (docs/movement-sync.md#offline-voyages): evaluation step, aligned to the voyage start. */
         public readonly int $voyageStepMs = 30000,
-        /** Longest voyage; also bounds the steps one evaluation can need. */
-        public readonly int $voyageMaxMs = 21600000,
-        public readonly int $voyageMaxWaypoints = 12,
+        public readonly int $voyageMaxWaypoints = 160,
         /** Least distance between a route leg and the shore, world metres. */
-        public readonly float $voyageShoreMarginM = 60.0,
+        public readonly float $voyageShoreMarginM = 31.0,
         /** A waypoint counts as reached when the closest approach is within this distance. */
         public readonly float $waypointArriveM = 40.0,
-        /**
-         * Most voyage steps the owner's evaluation may run. At least voyageMaxMs / voyageStepMs,
-         * so the owner's join after any absence always finishes the voyage.
-         */
+        /** Steps per evaluation. A long absence takes several requests. */
         public readonly int $voyageMaxStepsPerEval = 720,
         /** How long an idle or arrived ship stays visible to others after its captain left. */
         public readonly int $awayVisibleMs = 604800000,
@@ -42,8 +37,8 @@ final class Tuning
         if ($voyageStepMs <= 0 || $voyageStepMs > $segmentMaxMs) {
             throw new \InvalidArgumentException('voyageStepMs must be positive and at most segmentMaxMs.');
         }
-        if ($voyageMaxMs <= 0 || $voyageMaxStepsPerEval * $voyageStepMs < $voyageMaxMs) {
-            throw new \InvalidArgumentException('voyageMaxStepsPerEval must cover voyageMaxMs / voyageStepMs.');
+        if ($voyageMaxStepsPerEval <= 0) {
+            throw new \InvalidArgumentException('A voyage evaluation must advance at least one step.');
         }
         if ($voyageRosterStepsPerSync < 0) {
             throw new \InvalidArgumentException('voyageRosterStepsPerSync must not be negative.');
@@ -67,7 +62,6 @@ final class Tuning
             Json::float($a['interestRadiusM'] ?? null),
             Json::int($a['rosterLimit'] ?? null),
             Json::int($a['voyageStepMs'] ?? null),
-            Json::int($a['voyageMaxMs'] ?? null),
             Json::int($a['voyageMaxWaypoints'] ?? null),
             Json::float($a['voyageShoreMarginM'] ?? null),
             Json::float($a['waypointArriveM'] ?? null),

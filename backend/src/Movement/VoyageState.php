@@ -19,7 +19,7 @@ final class VoyageState
         public readonly float $sailedM,
         /**
          * Estimated seconds to the last waypoint: each remaining leg at the hull's passage speed
-         * in the current step's wind. Null once ended, or when a leg points into the wind.
+         * in the current step's wind. Null once ended, or without a usable speed.
          */
         public readonly ?float $remainingSeconds,
         /** False when voyageMaxStepsPerEval stopped the evaluation short of $t. */

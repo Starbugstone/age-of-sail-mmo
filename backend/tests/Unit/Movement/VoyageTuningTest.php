@@ -9,18 +9,18 @@ use PHPUnit\Framework\TestCase;
 
 final class VoyageTuningTest extends TestCase
 {
-    public function testSharedDefaultsLetTheOwnerFinishAnyVoyageInOneEvaluation(): void
+    public function testOwnerAndRosterHaveSeparateStepBudgets(): void
     {
         $tuning = MovementFixtures::data()->tuning();
         self::assertSame(30_000, $tuning->voyageStepMs);
-        self::assertGreaterThanOrEqual($tuning->voyageMaxMs, $tuning->voyageMaxStepsPerEval * $tuning->voyageStepMs);
+        self::assertGreaterThan(0, $tuning->voyageMaxStepsPerEval);
         self::assertLessThan($tuning->voyageMaxStepsPerEval, $tuning->voyageRosterStepsPerSync);
     }
 
-    public function testRejectsAStepCapShorterThanTheLongestVoyage(): void
+    public function testRejectsAnOwnerBudgetThatCannotAdvance(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        new Tuning(30000, 12000, 50000, 20000, 3000, 15, 0.25, 1000, 20, 150, 3000, 64, 30000, 21_600_000, 12, 60, 40, 719);
+        new Tuning(30000, 12000, 50000, 20000, 3000, 15, 0.25, 1000, 20, 150, 3000, 64, voyageMaxStepsPerEval: 0);
     }
 
     public function testRejectsAStepLongerThanAPlanSegment(): void

@@ -88,7 +88,8 @@ export interface SyncClientOptions {
  */
 export const GUEST_VOYAGE_ENDED: readonly string[] = ['guest_play_closed', 'guest_removed'];
 
-export type SyncState = 'idle' | 'joining' | 'live' | 'reconnecting' | 'superseded' | 'signed_out' | 'stopped';
+export type SyncState =
+  'idle' | 'joining' | 'catching_up' | 'live' | 'reconnecting' | 'superseded' | 'signed_out' | 'stopped';
 
 export type SyncRequestKind = 'join' | 'intent' | 'sync' | 'leave' | 'voyage';
 
@@ -300,7 +301,7 @@ export class SyncClient {
   }
 
   /**
-   * Every join answer, voyage command answer and sync answer whose voyage changed. A join
+   * Join, command and changed sync reports unless a newer order is pending. A join
    * that ends an absence reports `distanceSailedM` above 0 once.
    */
   onVoyage(fn: (voyage: VoyageReport | null, source: VoyageSource) => void): Unsubscribe {
@@ -426,7 +427,12 @@ export class SyncClient {
   }
 
   private isActive(): boolean {
-    return this.currentState === 'joining' || this.currentState === 'live' || this.currentState === 'reconnecting';
+    return (
+      this.currentState === 'joining' ||
+      this.currentState === 'catching_up' ||
+      this.currentState === 'live' ||
+      this.currentState === 'reconnecting'
+    );
   }
 
   private setState(next: SyncState): void {
@@ -622,7 +628,21 @@ export class SyncClient {
       this.fail(request, { request: request.kind, status: 0, code: 'network', message: 'No answer from the server' });
       return;
     }
-    const { status } = response;
+    const { status, body } = response;
+    if (
+      request.kind === 'join' &&
+      status === 202 &&
+      typeof body === 'object' &&
+      body !== null &&
+      'catchingUp' in body &&
+      body.catchingUp === true
+    ) {
+      // The server committed a checkpoint but has not granted control yet. Retry the same join.
+      this.failures = 0;
+      this.retryAtMs = this.deps.now() + 1000;
+      this.setState('catching_up');
+      return;
+    }
     if (this.isOk(response)) {
       try {
         this.onSuccess(request, response.body);
@@ -647,8 +667,9 @@ export class SyncClient {
       (error.code === 'idempotency_conflict' || (status >= 400 && status < 500 && status !== 408 && status !== 429))
     ) {
       // A refused route (blocked, too long, guest): drop it; the ship keeps its current orders.
-      if (this.pendingVoyage === request.voyage) this.pendingVoyage = null;
       this.markReachable();
+      if (this.pendingVoyage !== request.voyage) return;
+      this.pendingVoyage = null;
       this.errorListeners.emit(error);
     } else if (status === 429 || status >= 500 || status < 400 || status === 409 || status === 408) {
       this.fail(request, error);
@@ -727,7 +748,8 @@ export class SyncClient {
     this.planListeners.emit(joined.plan);
     if (joined.plan.wind !== undefined) this.acceptWind(joined.plan.wind);
     this.voyageReport = joined.voyage ?? null;
-    this.voyageListeners.emit(this.voyageReport, 'join');
+    // A rejoin can report an older course while the latest edit still needs to be retried.
+    if (this.pendingVoyage === null) this.voyageListeners.emit(this.voyageReport, 'join');
   }
 
   private onVoyageAnswer(request: Request, answer: VoyageResponse): void {
@@ -736,10 +758,9 @@ export class SyncClient {
     this.markReachable();
     this.acceptOwnPlan(answer.plan);
     if (answer.plan.wind !== undefined) this.acceptWind(answer.plan.wind);
-    // A newer command still waiting will report its own voyage.
-    if (this.pendingVoyage !== null) return;
+    // Retain the last accepted course if the next edit fails, but never confirm that edit early.
     this.voyageReport = answer.voyage;
-    this.voyageListeners.emit(answer.voyage, 'command');
+    if (this.pendingVoyage === null) this.voyageListeners.emit(answer.voyage, 'command');
   }
 
   private onIntentAnswer(request: Request, answer: IntentResponse): void {

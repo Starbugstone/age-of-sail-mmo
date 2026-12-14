@@ -18,8 +18,8 @@ export function fetchTransport(fetchImpl: typeof fetch = fetch, timeoutMs = REQU
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify(body),
           signal: abort.signal,
-          // Lets the leave request outlive a closing tab.
-          keepalive: path.endsWith('/leave'),
+          // Let an in-flight route save and a leave request outlive a closing tab.
+          keepalive: path.endsWith('/leave') || path.endsWith('/voyage'),
         });
         const text = await response.text();
         let parsed: unknown = null;
