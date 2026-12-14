@@ -75,6 +75,7 @@ export interface Intent {
   headingDeg: number;
   sails: SailSetting;
   rowing: boolean;
+  stopAt?: VoyageWaypoint;
 }
 
 /** What the helm asks for. The client adds `epoch` and `seq`. */
@@ -305,6 +306,7 @@ export function parseIntent(value: unknown, path = 'intent'): Intent {
     headingDeg: finite(o, 'headingDeg', path),
     sails: oneOf(o, 'sails', path, SAIL_SETTINGS),
     rowing: boolean(o, 'rowing', path),
+    ...(o.stopAt === undefined ? {} : { stopAt: parseWaypoint(o.stopAt, `${path}.stopAt`) }),
   };
 }
 

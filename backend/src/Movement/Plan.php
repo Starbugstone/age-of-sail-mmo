@@ -13,7 +13,7 @@ namespace App\Movement;
 final class Plan
 {
     public const VERSION = 1;
-    /** `end` of a voyage plan that reaches its final waypoint (docs/movement-sync.md#arrival). */
+    /** `end` of a plan that stops at its waypoint (docs/movement-sync.md#arrival). */
     public const ARRIVED = 'arrived';
 
     /**

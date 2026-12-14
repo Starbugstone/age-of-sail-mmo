@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { reconcileOwner } from '@aos/net-sync';
+import { parsePlan, reconcileOwner } from '@aos/net-sync';
 import type { ShipMotionState } from '@aos/contracts';
 import { connectionBadge, reconcilesOwner } from './connection';
 import { multiplayerEnabled } from './flag';
-import { correctedState, correctionGapM, ownerPose } from './owner';
+import { correctedState, correctionGapM, ownerPose, reachedStop } from './owner';
 
 const local: ShipMotionState = {
   pos: { x: 100, z: 200 },
@@ -16,6 +16,27 @@ const local: ShipMotionState = {
 };
 
 describe('owner reconciliation on the lab simulator', () => {
+  it('resumes at the actual end of the track only after reaching the active mark', () => {
+    const mark = { x: 10, z: 105 };
+    const plan = parsePlan({
+      v: 1,
+      actorId: 1,
+      sceneId: 'sea:mediterranean',
+      epoch: 1,
+      rev: 2,
+      t0: 1000,
+      start: { x: 10, z: 100, h: 0, v: 5 },
+      legs: [{ ms: 1000, w: 0, vt: 5, tau: 4, s: 1 }],
+      endMs: 2000,
+      end: 'arrived',
+      intent: { seq: 1, headingDeg: 0, sails: 'full', rowing: false, stopAt: mark },
+    });
+    expect(reachedStop(plan, mark, 1999)).toBeNull();
+    expect(reachedStop(plan, mark, 90000)).toMatchObject({ x: 10, z: 105 });
+    expect(reachedStop(plan, { ...mark, z: 110 }, 90000)).toBeNull();
+    expect(reachedStop({ ...plan, end: 'coast' }, mark, 90000)).toBeNull();
+  });
+
   it('leaves the simulator alone inside the deadband', () => {
     const server = { x: 103, z: 200, h: 1.02 };
     const corrected = reconcileOwner(ownerPose(local), server, 1 / 60);

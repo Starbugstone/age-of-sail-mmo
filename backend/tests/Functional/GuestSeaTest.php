@@ -12,6 +12,7 @@ use App\Guest\GuestSession;
 use App\Http\RateLimits;
 use App\Movement\Actor;
 use App\Movement\MovementData;
+use App\Movement\Plan;
 use App\Settings\GameSettings;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\Clock\ClockInterface;
@@ -33,6 +34,57 @@ final class GuestSeaTest extends WebCase
     {
         parent::setUp();
         $this->clock = static::mockTime('2026-12-13 12:00:00 UTC');
+    }
+
+    public function testSleepingGuestStopsOnThePlannedTrackEvenAcrossLeaseExpiry(): void
+    {
+        $guest = $this->startGuest();
+        $ship = $this->joinAs($guest);
+        $order = ['epoch' => $ship['epoch'], 'headingDeg' => 15, 'sails' => 'full', 'rowing' => true];
+        $this->postJson('/api/v1/movement/intent', $order + ['seq' => 1]);
+        self::assertResponseIsSuccessful();
+        $track = Plan::fromArray(self::arr($this->json()['plan']));
+        $mark = $track->evaluate(self::T0 + 19000);
+        $beyond = $track->evaluate(self::T0 + 29000);
+        self::assertGreaterThan(40, hypot($beyond->x - $mark->x, $beyond->z - $mark->z));
+        $point = ['x' => $mark->x, 'z' => $mark->z];
+        $this->postJson('/api/v1/movement/intent', $order + ['seq' => 2, 'stopAt' => $point]);
+        self::assertResponseIsSuccessful();
+        $plan = Plan::fromArray(self::arr($this->json()['plan']));
+        self::assertSame(Plan::ARRIVED, $plan->end);
+        self::assertEqualsWithDelta(self::T0 + 19000, $plan->endMs, 1);
+        $this->clock->sleep(29);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => $ship['epoch']]);
+        self::assertResponseIsSuccessful();
+        $stopped = Plan::fromArray(self::arr($this->json()['plan']));
+        self::assertSame($plan->endMs, $stopped->endMs);
+        self::assertSame(0.0, $stopped->evaluate(self::T0 + 29000)->v);
+
+        $this->clock->sleep(120);
+        $rejoin = $this->joinAs($guest);
+        $held = Plan::fromArray(self::arr($rejoin['plan']));
+        self::assertSame(Plan::ARRIVED, $held->end);
+        self::assertEquals($point, $held->intent->stopAt);
+        self::assertEqualsWithDelta($mark->x, $held->start->x, 0.01);
+        self::assertEqualsWithDelta($mark->z, $held->start->z, 0.01);
+        $this->postJson('/api/v1/movement/intent', ['epoch' => $rejoin['epoch'], 'seq' => 1] + $order);
+        self::assertResponseIsSuccessful();
+        self::assertNotSame(Plan::ARRIVED, self::arr($this->json()['plan'])['end']);
+    }
+
+    public function testPilotDestinationMustBeBoundedAndCannotMoveTheShipOffItsTrack(): void
+    {
+        $ship = $this->joinAs($this->startGuest());
+        $order = ['epoch' => $ship['epoch'], 'headingDeg' => 90, 'sails' => 'full', 'rowing' => true, 'seq' => 1];
+        foreach ([['x' => 123], ['x' => '12', 'z' => 34], ['x' => 0, 'z' => 5000001]] as $invalid) {
+            $this->postJson('/api/v1/movement/intent', $order + ['stopAt' => $invalid]);
+            self::assertResponseStatusCodeSame(422);
+        }
+        $this->postJson('/api/v1/movement/intent', $order + ['stopAt' => ['x' => -4000000, 'z' => 0]]);
+        self::assertResponseIsSuccessful();
+        $plan = self::arr($this->json()['plan']);
+        self::assertSame($ship['plan']['start'], $plan['start']);
+        self::assertNotSame(Plan::ARRIVED, $plan['end']);
     }
 
     public function testGuestCanAnchorOnTheBankButCannotMintPersistentFish(): void

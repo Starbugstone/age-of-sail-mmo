@@ -504,3 +504,111 @@ test('a guest can hail and follow a merchant and plot open water near Venice on 
   await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 20000 });
   expect(errors).toEqual([]);
 });
+
+const sailingState = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __maestrale: { inspect(): SailingInspection } }).__maestrale.inspect());
+
+async function hideGame(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+async function showGame(page: Page) {
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+async function plotNearVenice(page: Page) {
+  await expect(page.getByRole('button', { name: /Nearby ships/ })).toBeVisible({ timeout: WORLD_MS });
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Find ship' }).click();
+  const map = page.locator('.chart canvas');
+  // Find ship centres a 12 km chart. Plot a short leg into open water from the Venice spawn.
+  const position = await map.evaluate((el) => ({
+    x: el.clientWidth / 2 + (el.clientWidth * 27) / 12000,
+    y: el.clientHeight / 2 - (el.clientWidth * 100) / 12000,
+  }));
+  await map.click({ position });
+  await expect(page.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
+  return map;
+}
+
+test('a sleeping guest stops at the chart waypoint and registers arrival on return', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const errors = consoleErrors(page);
+  await guestPlay(page, true);
+  await page.goto(LIGHT);
+  await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30000 });
+  await liveOnSea(page);
+  await plotNearVenice(page);
+  await page.keyboard.press('m');
+  const mark = (await sailingState(page)).target!;
+
+  await page.waitForFunction(
+    () => {
+      type Inspect = { ownPlan?: { end: string } };
+      return (
+        (window as unknown as { __aosMultiplayer: { inspect(): Inspect } }).__aosMultiplayer.inspect().ownPlan?.end ===
+        'arrived'
+      );
+    },
+    null,
+    { timeout: 45000 },
+  );
+  await hideGame(page);
+  // Wait for a real background poll after the planned arrival with the pilot still suspended.
+  await page.waitForResponse(
+    async (response) => {
+      if (!response.url().endsWith('/movement/sync') || !response.ok()) return false;
+      const { plan, serverTimeMs } = (await response.json()) as {
+        plan: { end: string; endMs: number };
+        serverTimeMs: number;
+      };
+      return plan.end === 'arrived' && serverTimeMs >= plan.endMs;
+    },
+    { timeout: 50000 },
+  );
+  expect((await sailingState(page)).target).toEqual(mark);
+  await showGame(page);
+  await expect(page.locator('.course')).toContainText('At destination', { timeout: 20000 });
+  const ship = await sailingState(page);
+  expect(ship.target).toBeNull();
+  expect(Math.hypot(ship.pos.x - mark.x, ship.pos.z - mark.z)).toBeLessThanOrEqual(40);
+  expect(ship.speedKn).toBeCloseTo(0);
+  expect(errors).toEqual([]);
+});
+
+test('the signed-in chart advances past a completed leg while the tab is hidden', async ({ browser }) => {
+  const { page } = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const errors = consoleErrors(page);
+  await page.goto(LIGHT);
+  await liveOnSea(page);
+  const map = await plotNearVenice(page);
+  const position = await map.evaluate((el) => ({
+    x: el.clientWidth / 2 + (el.clientWidth * 950) / 12000,
+    y: el.clientHeight / 2 + (el.clientWidth * 550) / 12000,
+  }));
+  const accepted = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/movement/voyage') &&
+      r.ok() &&
+      (r.request().postDataJSON() as { waypoints?: unknown[] }).waypoints?.length === 2,
+  );
+  await map.click({ position, modifiers: ['Shift'] });
+  await accepted;
+  await expect.poll(async () => (await sailingState(page)).legs.length).toBe(2);
+  const destination = (await sailingState(page)).legs[1]!;
+  await hideGame(page);
+  // Only network callbacks run here. The local pilot cannot advance the course.
+  await expect.poll(async () => (await sailingState(page)).legs.length, { timeout: 60000, intervals: [1000] }).toBe(1);
+  await showGame(page);
+  const target = (await sailingState(page)).target!;
+  expect(Math.hypot(target.x - destination.x, target.z - destination.z)).toBeLessThan(0.01);
+  expect(errors).toEqual([]);
+  await page.context().close();
+});

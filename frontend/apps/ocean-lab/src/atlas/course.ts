@@ -21,3 +21,8 @@ export const remainingStops = (route: VoyageRoute | null): readonly Vec2[] =>
 
 /** Next leg after an intermediate arrival; null after the final stop. */
 export const nextLeg = advanceRoute;
+
+/** The server rounds voyage marks to millimetres. Compare the whole sequence, including repeated stops. */
+export function sameStops(a: readonly Vec2[], b: readonly Vec2[]): boolean {
+  return a.length === b.length && a.every((p, i) => Math.hypot(p.x - b[i]!.x, p.z - b[i]!.z) < 0.01);
+}

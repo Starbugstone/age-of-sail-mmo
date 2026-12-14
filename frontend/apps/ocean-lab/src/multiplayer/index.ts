@@ -36,7 +36,7 @@ import {
 } from '@aos/net-sync';
 import { connectionBadge, reconcilesOwner } from './connection';
 import { helmOrder, shouldSendOrder, type HelmOrder, type HelmReading } from './intent';
-import { correctedState, correctionGapM, ownerPose } from './owner';
+import { correctedState, correctionGapM, ownerPose, reachedStop, type OwnerPoseLike } from './owner';
 import type { NameplateFilter } from './nameplates';
 import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
 import { ConnectionBadgeView } from './badge';
@@ -115,6 +115,7 @@ export interface MultiplayerInspection {
 
 export interface MultiplayerSession {
   serverNowMs(): number | null;
+  reachedStop(mark: Vec2): OwnerPoseLike | null;
   /** `nameplates`: the "Names over ships" preference, or 'off' while the HUD is hidden. */
   update(ctx: FrameContext, wind: WindState, lightsOn: boolean, nameplates: NameplateFilter): void;
   /** Leave the ship sailing through these absolute waypoints, online or not. */
@@ -258,6 +259,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   }
 
   const session: MultiplayerSession = {
+    reachedStop: (mark) =>
+      !client.voyageActive && client.clock.isSynced ? reachedStop(client.ownPlan, mark, client.serverNow()) : null,
     serverNowMs: () => (client.clock.isSynced ? client.serverNow() : null),
     update(ctx, wind, lightsOn, nameplates) {
       steer();

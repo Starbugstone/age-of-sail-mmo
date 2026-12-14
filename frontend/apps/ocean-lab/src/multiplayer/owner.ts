@@ -3,7 +3,15 @@
  * state. Only position and heading move: speed, sails, oars, anchor and contact stay the local
  * simulator's. The browser never sends this position anywhere.
  */
-import type { ShipMotionState } from '@aos/contracts';
+import type { ShipMotionState, Vec2 } from '@aos/contracts';
+import { evaluatePlan, type MovementPlan } from '@aos/net-sync';
+
+/** An arrival plan is sent in advance. Consume it only at its end and only for the current mark. */
+export function reachedStop(plan: MovementPlan | null, mark: Vec2, now: number): OwnerPoseLike | null {
+  const stop = plan?.intent?.stopAt;
+  if (plan?.end !== 'arrived' || now < plan.endMs || !stop || stop.x !== mark.x || stop.z !== mark.z) return null;
+  return evaluatePlan(plan, now);
+}
 
 export interface OwnerPoseLike {
   readonly x: number;

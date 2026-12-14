@@ -95,6 +95,11 @@ final class MovementService
             // After a disconnect this is the frozen final pose: plans never run past their end or the lease.
             $pose = $resume ? $row['plan']->evaluate(min($now, $row['plan_end_ms'], $row['lease_until_ms'])) : $this->data->spawn();
             $intent = $resume && $row['lease_until_ms'] > $now ? $row['intent']->withSeq(0) : Intent::hold($pose->h);
+            // A sleeping tab can lose its lease after reaching a local pilot mark.
+            // Preserve that arrival across the rejoin, without restarting the last heading.
+            if ($resume && Plan::ARRIVED === $row['plan']->end && $now >= $row['plan_end_ms'] && null !== $row['intent']->stopAt) {
+                $intent = Intent::hold($pose->h, $row['intent']->stopAt);
+            }
             $plan = $this->issue($actorId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease);
             $next = [
                 'id' => $actorId,
@@ -231,7 +236,7 @@ final class MovementService
             $before = $actor->isGuest() ? null : $this->voyages->lock($row['id']);
             // Manual control wins: a helm order cancels a voyage in progress.
             [$pose, $voyage] = $this->endVoyage($before, $row, $now);
-            $intent = new Intent($intent->seq, fmod($intent->headingDeg, 360.0), $intent->sails, $intent->rowing);
+            $intent = new Intent($intent->seq, fmod($intent->headingDeg, 360.0), $intent->sails, $intent->rowing, $intent->stopAt);
             $lease = $now + $tuning->leaseMs;
             $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease);
             $next = [...$row, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
@@ -724,6 +729,10 @@ final class MovementService
     {
         $wind = $this->wind->at($sceneId, $pose->x, $pose->z, $now);
         $path = $this->data->planner()->plan($now, $pose, $intent, $loadout->hull, $loadout->loadFraction(), $wind, $leaseUntilMs);
+
+        if (null !== $intent->stopAt) {
+            $path = $this->keeper->evaluator()->stopAt($path, $intent->stopAt, $loadout->hull);
+        }
 
         return Plan::fromPath($path, $actorId, $sceneId, $epoch, $rev, $wind, $intent);
     }
