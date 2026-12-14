@@ -112,6 +112,7 @@ export interface RosterEntry {
    * server plan (offline voyages). Absent means false. Guests never have it.
    */
   away?: boolean;
+  hailing?: boolean;
 }
 
 /** A voyage waypoint, world metres. */
@@ -349,6 +350,7 @@ export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry
     name,
     hullId: string(o, 'hullId', path),
     plan: parsePlan(o.plan, `${path}.plan`),
+    ...(o.hailing === undefined ? {} : { hailing: boolean(o, 'hailing', path) }),
     ...(o.away === undefined ? {} : { away: boolean(o, 'away', path) }),
   };
 }

@@ -46,6 +46,10 @@ final class Planner
         $delta = Sailing::angleDelta($start->h, Sailing::wrap(deg2rad($intent->headingDeg)));
         if (abs($delta) > self::TURN_EPSILON_RAD) {
             $authority = Sailing::clamp(0.04 + $start->v / (0.49 * $hull->maxSpeedMs), $this->tuning->minHelmAuthority, 1.0);
+            // Back opposite sweeps while stopped by the shore, before ordering forward strokes.
+            if ('furled' === $intent->sails && !$intent->rowing && $start->v < 0.8 && $this->coast->clearance($start->x, $start->z, 95) < 95) {
+                $authority = max(0.82, $authority);
+            }
             $rate = Sailing::cruisingYawRate($hull, $loadFraction) * $authority;
             $chunks = max(1, (int) ceil(abs($delta) / deg2rad($this->tuning->turnChunkDeg) - 1e-9));
             $chunk = $delta / $chunks;

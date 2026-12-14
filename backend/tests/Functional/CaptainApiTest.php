@@ -48,7 +48,7 @@ final class CaptainApiTest extends WebCase
         self::assertSame(['id' => $user->getId(), 'displayName' => 'Anne Bonny', 'admin' => false], $body['user']);
         self::assertSame($this->catalog()->rulesVersion(), $body['rulesVersion']);
         self::assertSame(['account' => '/account', 'admin' => null], $body['links']);
-        self::assertSame(['trade' => true, 'entrepot' => false, 'shipyard' => false, 'fishing' => false, 'contracts' => false, 'pve' => false, 'piracy' => false], $body['features']);
+        self::assertSame(['trade' => true, 'entrepot' => true, 'shipyard' => false, 'fishing' => false, 'contracts' => false, 'pve' => false, 'piracy' => false], $body['features']);
         self::assertIsInt($body['serverTimeMs']);
         self::assertSame(0, $this->rows('captain'), 'The bootstrap GET never creates a captain.');
     }

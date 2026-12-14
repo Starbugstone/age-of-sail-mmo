@@ -121,6 +121,8 @@ export interface MultiplayerSession {
   readonly voyageActive: boolean;
   setQuality(q: QualityPreset): void;
   resize(): void;
+  pick(x: number, y: number, touch: boolean): number | undefined;
+  hailing(id: number): boolean;
   inspect(): MultiplayerInspection;
   dispose(): void;
 }
@@ -277,6 +279,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     resize() {
       fleet.resize();
     },
+    pick: (x, y, touch) => fleet.pick(x, y, touch),
+    hailing: (id) => !!roster.entry(id)?.hailing,
     inspect() {
       const plan = client.ownPlan;
       return {

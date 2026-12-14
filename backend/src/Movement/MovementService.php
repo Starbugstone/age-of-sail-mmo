@@ -7,6 +7,7 @@ namespace App\Movement;
 use App\Captain\CaptainStore;
 use App\Economy\CommandKey;
 use App\Settings\GameSettings;
+use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -26,12 +27,13 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type Waypoint from VoyageCourse
  * @phpstan-import-type VoyageAnswer from VoyageKeeper
  *
- * @phpstan-type RosterEntry array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true}
+ * @phpstan-type RosterEntry array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, hailing?: true}
  */
 final class MovementService
 {
     public function __construct(
         private readonly MovementStore $store,
+        private readonly WorldMap $world,
         private readonly MovementData $data,
         private readonly ShipLoadout $loadout,
         private readonly ClockInterface $clock,
@@ -133,6 +135,52 @@ final class MovementService
         $report = $this->voyageAnswer($voyage, $now);
 
         return null === $report ? $answer : $answer + ['voyage' => $report];
+    }
+
+    /** @return array{port: string, epoch: int} */
+    public function dock(Actor $actor, int $epoch, string $port): array
+    {
+        $this->guardGuestPlay($actor);
+        $quay = $this->world->settlement($port)['quay'] ?? throw MovementException::of('not_at_quay');
+        $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $quay): void {
+            $now = $this->now();
+            $ship = $this->claim($row, $epoch, $now);
+            $voyage = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
+            $pose = $ship['plan']->evaluate(min($now, $ship['plan_end_ms']));
+            if (VoyageStore::SAILING === ($voyage['status'] ?? null) || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $quay['x'], $pose->z - $quay['z']) >= 475) {
+                throw MovementException::of('not_at_quay');
+            }
+            // Take the last drift off at the actual mooring. A retry at rest is a read.
+            if ($pose->v > 0) {
+                $stop = new Pose($pose->x, $pose->z, $pose->h, 0.0);
+                $intent = Intent::hold($pose->h)->withSeq($ship['intent_seq']);
+                $plan = $this->issue($ship['id'], $ship['scene_id'], $epoch, $ship['revision'] + 1, $now, $stop, $intent, $this->loadoutOf($ship), $ship['lease_until_ms']);
+                $next = [...$ship, 'revision' => $plan->rev, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'updated_at_ms' => $now];
+                $this->store->save($next);
+                $this->keepAway($voyage, $next, $now);
+            }
+        });
+
+        return ['port' => $port, 'epoch' => $epoch];
+    }
+
+    /** @return array{untilMs: int} */
+    public function hail(Actor $actor, int $epoch, int $target): array
+    {
+        $guests = $this->guardGuestPlay($actor);
+
+        return $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $target, $guests): array {
+            $now = $this->now();
+            $ship = $this->claim($row, $epoch, $now);
+            $pose = $ship['plan']->evaluate($now);
+            $other = $target === $ship['id'] ? null : $this->store->liveTarget($target, $ship['scene_id'], $now, $guests)?->evaluate($now);
+            if (null === $other || hypot($pose->x - $other->x, $pose->z - $other->z) > 1500) {
+                throw MovementException::of('out_of_range');
+            }
+            $this->store->hail($ship['id'], $target, $now + 12000);
+
+            return ['untilMs' => $now + 12000];
+        });
     }
 
     /** @return array{outcome: 'accepted'|'stale', serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>} */
@@ -664,7 +712,7 @@ final class MovementService
             $p = $candidate['plan']->evaluate($now);
             $distance = hypot($p->x - $self->x, $p->z - $self->z);
             if ($distance <= $tuning->interestRadiusM) {
-                $near[] = [0, $distance, $candidate['actorId'], ['actorId' => $candidate['actorId'], 'kind' => $candidate['kind'], 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $candidate['plan']->toArray(false)]];
+                $near[] = [0, $distance, $candidate['actorId'], ['actorId' => $candidate['actorId'], 'kind' => $candidate['kind'], 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $candidate['plan']->toArray(false)] + ($candidate['hailing'] ? ['hailing' => true] : [])];
             }
         }
         $budget = $tuning->voyageRosterStepsPerSync;

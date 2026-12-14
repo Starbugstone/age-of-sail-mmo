@@ -170,10 +170,31 @@ final class LedgerAudit
              FROM ledger_entry l JOIN action_receipt r ON r.id = l.receipt_id
              WHERE l.captain_id BETWEEN ? AND ? AND NOT (
                   (l.account = 'purse' AND l.delta > 0 AND l.counterparty = 'grant:start' AND r.command = 'create')
+               OR (r.command = 'transfer' AND l.account IN ('hold', 'entrepot') AND l.counterparty IN ('hold', 'entrepot') AND l.account <> l.counterparty)
                OR (l.account IN ('purse', 'hold') AND l.counterparty LIKE 'market:%' AND r.command = 'market'))",
             [$from, $to],
         ) as $r) {
             $problems[] = \sprintf('invariant 5: captain %d ledger row %d moves %s %s by %s via "%s" in a %s receipt', $r['captain_id'], $r['id'], $r['account'], $r['asset'], $r['delta'], $r['counterparty'], $r['command']);
+        }
+
+        foreach ($this->db->iterateAssociative(
+            "SELECT r.id, r.captain_id, r.response, COUNT(l.id) AS entries, SUM(l.delta) AS net,
+                    SUM(IF(l.account = 'hold' AND l.asset = JSON_VALUE(r.response, '$.commodity'), l.delta, 0)) AS held,
+                    SUM(IF(l.account = 'entrepot' AND l.asset = JSON_VALUE(r.response, '$.commodity'), l.delta, 0)) AS stored
+             FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'transfer'
+             GROUP BY r.id, r.captain_id, r.response",
+            [$from, $to],
+        ) as $r) {
+            $m = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
+            $m = \is_array($m) ? $m : [];
+            $units = \is_int($m['units'] ?? null) ? $m['units'] : 0;
+            $delta = match ($m['side'] ?? null) {
+                'store' => -$units, 'withdraw' => $units, default => 0,
+            };
+            if (0 === $delta || $units < 1 || 2 !== (int) $r['entries'] || 0 !== (int) $r['net'] || $delta !== (int) $r['held'] || -$delta !== (int) $r['stored']) {
+                $problems[] = \sprintf('invariant 5: captain %d transfer %d does not balance', $r['captain_id'], $r['id']);
+            }
         }
 
         return $problems;

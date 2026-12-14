@@ -14,7 +14,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  * (docs/movement-sync.md#storage-locks-and-failure-cases).
  *
  * @phpstan-type MovementRow array{id: int, user_id: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
- * @phpstan-type Candidate array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: Plan}
+ * @phpstan-type Candidate array{actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: Plan, hailing: bool}
  */
 final class MovementStore
 {
@@ -121,6 +121,22 @@ final class MovementStore
         );
     }
 
+    /** A greeting needs just the recipient's live plan. Never take a second actor lock. */
+    public function liveTarget(int $target, string $scene, int $now, bool $withGuests): ?Plan
+    {
+        $json = $this->db->fetchOne(
+            'SELECT plan FROM movement_actor WHERE id = ? AND scene_id = ? AND lease_until_ms > ?'.($withGuests ? '' : ' AND guest_key IS NULL'),
+            [$target, $scene, $now],
+        );
+
+        return false === $json ? null : Plan::fromArray(Json::decode((string) $json));
+    }
+
+    public function hail(int $actorId, int $target, int $until): void
+    {
+        $this->db->update('movement_actor', ['hail_target' => $target, 'hail_until_ms' => $until], ['id' => $actorId]);
+    }
+
     /** Deletes the row the caller holds the lock on. Only guest rows are ever deleted. */
     public function deleteGuest(int $id): void
     {
@@ -137,7 +153,7 @@ final class MovementStore
     public function liveInScene(string $sceneId, int $nowMs, int $exceptActorId, bool $withGuests): array
     {
         $rows = $this->db->fetchAllAssociative(
-            'SELECT m.id, m.guest_key, m.guest_label, m.hull_id, m.plan, u.display_name
+            'SELECT m.id, m.hail_target, m.hail_until_ms, m.guest_key, m.guest_label, m.hull_id, m.plan, u.display_name
              FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id
              WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.id <> ?'.($withGuests ? '' : ' AND m.guest_key IS NULL').'
              ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
@@ -145,6 +161,7 @@ final class MovementStore
         );
 
         return array_map(static fn (array $r): array => [
+            'hailing' => (int) $r['hail_target'] === $exceptActorId && (int) $r['hail_until_ms'] > $nowMs,
             'actorId' => (int) $r['id'],
             'kind' => null === $r['guest_key'] ? Actor::CAPTAIN : Actor::GUEST,
             'name' => (string) (null === $r['guest_key'] ? $r['display_name'] : $r['guest_label']),

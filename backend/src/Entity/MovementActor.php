@@ -27,6 +27,12 @@ class MovementActor
     #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true])]
     private ?int $id = null;
 
+    #[ORM\Column(type: Types::INTEGER, nullable: true, options: ['unsigned' => true])]
+    private ?int $hailTarget = null;
+
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    private ?int $hailUntilMs = null;
+
     #[ORM\OneToOne]
     #[ORM\JoinColumn(name: 'user_id', nullable: true, onDelete: 'CASCADE')]
     private ?User $user;

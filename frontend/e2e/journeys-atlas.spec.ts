@@ -2,7 +2,7 @@ import { test, expect } from './support/lab';
 test.use({ viewport: { width: 980, height: 600 } });
 test('visit the visible town, plot an approach and start another solo voyage', async ({ page }) => {
   await page.goto('/?quality=low');
-  const visit = page.getByRole('button', { name: 'Visit Venice' });
+  const visit = page.getByRole('button', { name: 'Dock at Venice' });
   await expect(visit).toBeVisible({ timeout: 60000 });
   await expect(page.getByTestId('hud-heading')).toHaveText('Heading 315° NW');
   await expect(page.getByTestId('hud-wind')).toContainText('Wind from 052° NE');
@@ -25,13 +25,20 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await menu.getByRole('button', { name: 'Done' }).click();
   await visit.click({ timeout: 60000 });
   const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
-  await expect(atlas.getByText(/Sea approach/)).toBeVisible({ timeout: 60000 });
-  await atlas.getByRole('button', { name: 'Go ashore' }).click();
-  await expect(atlas.getByLabel('Venice on foot')).toBeVisible();
+  await expect(page.getByLabel('Venice on foot')).toBeVisible({ timeout: 60000 });
+  await page.getByRole('button', { name: 'Customise' }).click();
+  await page.getByRole('button', { name: 'Coat · Juniper' }).click();
+  await page.getByRole('button', { name: 'Save appearance' }).click();
+  await expect(page.locator('canvas[data-captain-ready="true"]')).toBeVisible({ timeout: 60000 });
   await page.keyboard.down('w');
   await page.screenshot({ path: 'lab-captures/atlas/walk.png' });
   await page.keyboard.up('w');
-  await atlas.getByRole('button', { name: /‹ Map/ }).click();
+  await page.getByTestId('port-tavern').click();
+  await expect(page.getByRole('dialog')).toContainText('Tavern', { timeout: 90000 });
+  await page.getByRole('button', { name: 'Back to town' }).click();
+  await page.getByTestId('port-board').click();
+  await page.getByRole('button', { name: 'Undock' }).click({ timeout: 90000 });
+  await page.keyboard.press('m');
   await atlas.getByRole('button', { name: 'Fit' }).click();
   const chart = atlas.locator('.chart canvas');
   await expect
@@ -54,7 +61,7 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await search.fill('Venice');
   await search.press('Enter');
   await atlas.getByRole('button', { name: 'Market', exact: true }).click();
-  await atlas.getByLabel('Lot').selectOption('5');
+  await atlas.getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
   await atlas.getByRole('button', { name: 'Buy Grain' }).click();
   await expect(atlas.getByRole('status')).toContainText('Bought 5 × Grain for 9.32 silver');
   await atlas.getByRole('button', { name: 'Sell Grain' }).click();
@@ -69,6 +76,6 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await search.fill('Constantinople');
   await search.press('Enter');
   await atlas.getByRole('button', { name: 'Start solo here' }).click({ timeout: 60000 });
-  await expect(page.getByRole('button', { name: 'Visit Istanbul' })).toBeVisible({ timeout: 60000 });
+  await expect(page.getByRole('button', { name: 'Dock at Istanbul' })).toBeVisible({ timeout: 60000 });
   await expect(page.getByText('Hagia Sophia')).toBeVisible();
 });

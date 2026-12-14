@@ -8,10 +8,16 @@ import {
   onMounted,
   onBeforeUnmount,
   watchEffect,
+  watch,
 } from 'vue';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
 import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
+import ShipsNearby from './ShipsNearby.vue';
+import { appearance, dock, dockingAdvice } from './harbour';
+import { starterLook, type CaptainLook } from '../port/appearance';
+import { berth } from '../port/paths';
+const ShoreVisit = defineAsyncComponent(() => import('./ShoreVisit.vue'));
 import { arrivalTimes, duration } from './arrival';
 import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
@@ -58,8 +64,7 @@ const quality = ref(initialGraphics(params.get('quality')));
 const renderer = ref('');
 const recommendation = computed(() => recommendGraphics(renderer.value));
 const settings = ref(false);
-const ship = shallowRef<Reading>(),
-  visit = shallowRef<Town>();
+const ship = shallowRef<Reading>();
 const error = ref(''),
   chart = ref(false),
   muted = ref(false),
@@ -136,10 +141,84 @@ function changeMuted(value: boolean) {
   muted.value = value;
   game?.mute(value);
 }
-function toggleChart(place?: Town) {
-  if (!ship.value?.ready) return;
+const docked = shallowRef<Town>(),
+  ashore = shallowRef<Town>(),
+  docking = ref(false),
+  dockError = ref('');
+const look = shallowRef<CaptainLook>(starterLook);
+function dress(next: CaptainLook) {
+  look.value = next;
+  game?.dress(next);
+}
+const contactsOpen = ref(false),
+  selectedShip = ref<number | null>(null);
+function selectShip(id: number | null) {
   menu.value = false;
-  visit.value = place;
+  selectedShip.value = id;
+  contactsOpen.value = true;
+}
+const incoming = computed(() => ship.value?.contacts.find((c) => c.hailing));
+function rowClear() {
+  menu.value = false;
+  game?.recover();
+}
+const atHelm = () => !docked.value && !ashore.value && !docking.value;
+function board() {
+  ashore.value = undefined;
+  game?.walk(null);
+  canvas.focus();
+}
+function undock() {
+  docked.value = undefined;
+  menu.value = false;
+  canvas.focus();
+}
+async function land(place: Town) {
+  if (docking.value || !ship.value || !game) return;
+  if (chart.value) toggleChart();
+  menu.value = false;
+  dockError.value = '';
+  if (town.value?.id === place.id && !dockingAdvice(ship.value)) {
+    const epoch = ship.value.epoch;
+    docking.value = true;
+    try {
+      if (online) {
+        if (!epoch) throw Error('Waiting for the shared sea.');
+        await dock(place.id, epoch);
+      }
+      if (epoch !== ship.value.epoch || town.value?.id !== place.id || dockingAdvice(ship.value))
+        throw Error('The ship moved. Try docking again.');
+      game.moor();
+      docked.value = place;
+    } catch (e) {
+      dockError.value = e instanceof Error ? e.message : 'Could not dock. Try again.';
+      menu.value = compact.value;
+      return;
+    } finally {
+      docking.value = false;
+    }
+  }
+  ashore.value = place;
+  game.walk(berth);
+}
+watch(ship, (now, old) => {
+  if (!docked.value || !now) return;
+  if (
+    now.epoch !== old?.epoch ||
+    now.range >= 475 ||
+    now.nearby.town.id !== docked.value.id ||
+    now.speed >= 1 ||
+    now.sails !== 'furled' ||
+    now.rowing
+  ) {
+    board();
+    undock();
+    dockError.value = 'Mooring ended. Check your position and dock again.';
+  }
+});
+function toggleChart() {
+  if (!ship.value?.ready || ashore.value || docking.value || contactsOpen.value) return;
+  menu.value = false;
   chart.value = !chart.value;
   if (!chart.value) {
     game?.abortPlot();
@@ -152,6 +231,7 @@ function cargo(kg: number) {
 }
 function depart(id: string) {
   if (online || !game) return;
+  undock();
   game.depart(id);
   toggleChart();
 }
@@ -159,6 +239,7 @@ const insetView = computed(() => ship.value && { center: ship.value.pos, spanM: 
 async function plotInset(e: MouseEvent) {
   const el = inset.value;
   if (!el || !insetView.value) return;
+  if (docked.value) undock();
   if (
     (await game?.plot(canvasToWorld(e.offsetX, e.offsetY, insetView.value, el.clientWidth, el.clientHeight))) &&
     menu.value
@@ -166,9 +247,11 @@ async function plotInset(e: MouseEvent) {
     closeMenu();
 }
 async function plot(p: Vec2) {
+  if (docked.value) undock();
   if ((await game?.plot(p)) && chart.value) toggleChart();
 }
 function key(e: KeyboardEvent) {
+  if (ashore.value || docking.value || contactsOpen.value) return;
   if (menu.value && e.code === 'Escape') {
     e.preventDefault();
     closeMenu();
@@ -199,6 +282,7 @@ onMounted(async () => {
     stripSize.observe(strip.value);
   }
   try {
+    const outfit = appearance(services, store).catch(() => starterLook);
     game = await sail(
       canvas,
       online,
@@ -210,7 +294,9 @@ onMounted(async () => {
           if (ship.value) ship.value = { ...ship.value, legs, target: legs[0] ?? null, message };
         },
         chart: () => toggleChart(),
-        covered: () => chart.value || settings.value,
+        selectShip,
+        atHelm,
+        covered: () => chart.value || settings.value || !!ashore.value,
         hidden: () => hide.value,
         fail: (text) => (error.value = text),
         retryingJoin: (value) => (retrying.value = value),
@@ -220,6 +306,7 @@ onMounted(async () => {
       // Offline voyages are for registered captains; a guest's courses stay local.
       online && !guest,
     );
+    void outfit.then(dress);
     canvas.focus();
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
@@ -257,6 +344,23 @@ onBeforeUnmount(() => {
       </div>
       <button v-if="retrying || error" @click="reload">{{ guest ? 'Back to sign-in' : 'Reload' }}</button>
     </div>
+    <ShoreVisit
+      v-else-if="ashore && game"
+      :town="ashore"
+      :tour="ashore.id !== docked?.id"
+      :ship="ship"
+      :online="services"
+      :store="store"
+      :look="look"
+      :quality="quality === 'auto' ? recommendation : quality"
+      :muted="muted"
+      :utc-now="game.utcNow"
+      @board="board"
+      @cargo="cargo"
+      @move="game.walk"
+      @dress="dress"
+      @mute="changeMuted(!muted)"
+    />
     <template v-else-if="!chart && !hide">
       <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
       <button
@@ -288,7 +392,14 @@ onBeforeUnmount(() => {
             >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
             {{ ship.phase }}</small
           >
-          <button v-if="ship.range < 475 && ship.speed < 1" @click="toggleChart(town)">Visit {{ town?.name }}</button>
+          <template v-if="!docked && town && ship.range < 1200">
+            <small v-if="dockingAdvice(ship)">{{ dockingAdvice(ship) }}</small>
+            <button v-else :disabled="docking" @click="land(town)">
+              {{ docking ? 'Mooring…' : 'Dock at ' + town.name }}
+            </button>
+          </template>
+          <button v-if="!docked" @click="selectShip(null)">Nearby ships · {{ ship.contacts.length }}</button>
+          <small v-if="dockError" role="alert">{{ dockError }}</small>
         </section>
         <div v-show="expanded" id="mobile-course"></div>
         <div v-show="expanded" class="map plaque" data-testid="minimap">
@@ -329,6 +440,20 @@ onBeforeUnmount(() => {
           </template>
         </SailingInstruments>
       </div>
+      <ShipsNearby
+        v-if="contactsOpen"
+        :ship="ship"
+        :initial="selectedShip"
+        @close="contactsOpen = false"
+        @follow="game?.escort($event)"
+        @stop="game?.cancel()"
+      />
+      <button v-if="incoming && !menu && !docked" class="plaque hail" @click="selectShip(incoming.id)">
+        {{ incoming.name }} is hailing you
+      </button>
+      <button v-if="ship.canRecover && !menu && !docked" class="plaque recover" @click="rowClear">
+        Row clear of shore
+      </button>
       <section v-show="!menu" class="helm plaque" aria-label="Helm">
         <Teleport to="#mobile-course" :disabled="!compact">
           <div v-if="ship.awayNote" class="away" role="status" data-testid="away-note">
@@ -359,7 +484,11 @@ onBeforeUnmount(() => {
           <strong>{{ String(Math.round(headingDeg(ship.headingRad)) % 360).padStart(3, '0') }}°</strong>
           <span data-testid="sail-setting">{{ ship.sails }}</span>
         </div>
-        <div class="orders">
+        <div v-if="docked" class="berth">
+          <strong>Docked at {{ docked.name }}</strong
+          ><button @click="land(docked)">Go ashore</button><button @click="undock">Undock</button>
+        </div>
+        <div v-else class="orders" :inert="docking">
           <button aria-label="Steer port" @pointerdown="steer($event, -1)" @lostpointercapture="game?.steer(0)">
             {{ compact ? '‹' : '‹ A' }}
           </button>
@@ -393,13 +522,13 @@ onBeforeUnmount(() => {
       :ship="ship"
       :passage="ship"
       :voyage-seconds="voyageEta"
-      :visit="visit"
       :online="services"
       :shared-sea="online"
       :store="store"
       :utc-now="game?.utcNow"
       @back="toggleChart()"
       @close="toggleChart()"
+      @ashore="land"
       @depart="depart"
       @plot="plot"
       @edit="(i, original, p) => game?.edit(i, original, p)"
@@ -409,6 +538,32 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.plaque.hail,
+.plaque.recover {
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 44px;
+  z-index: 4;
+  color: #ffdf9e;
+}
+.plaque.recover {
+  top: 21%;
+}
+.berth {
+  display: flex;
+  gap: 0.45em;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.berth button {
+  min-height: 44px;
+}
+.location small {
+  max-width: 16em;
+}
+
 .guest-strip {
   position: fixed;
   top: var(--safe-top);
@@ -557,11 +712,16 @@ button[aria-pressed='true'] {
   background: #193644;
   color: #fff1d2;
 }
-@media (max-width: 1100px) {
-  .conditions {
-    bottom: auto;
-    top: 11.5em;
-    left: 1em;
+@media (max-width: 1100px) and (min-height: 521px) {
+  .sailing:not(.compact) .tools {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.6em;
+    padding: 1em;
+  }
+  .sailing:not(.compact) :is(.location, .conditions) {
+    position: static;
   }
 }
 @media (max-width: 870px) {
@@ -579,12 +739,11 @@ button[aria-pressed='true'] {
     width: 8em;
     height: 6.5em;
   }
-  .online .location,
+  .online:not(.compact) .tools {
+    padding-top: 3em;
+  }
   .online .map {
     top: 3em;
-  }
-  .online .conditions {
-    top: 13.6em;
   }
   .orders button {
     padding: 0.4em 0.5em;

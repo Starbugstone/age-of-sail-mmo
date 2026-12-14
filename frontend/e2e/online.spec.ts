@@ -5,7 +5,7 @@ import { test, expect, type Browser, type ConsoleMessage, type Page } from '@pla
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const LIGHT = '/?quality=low';
 /** All a guest voyage may call: its server identity and the shared sea (docs/movement-sync.md#guests). */
-const GUEST_API = /^\/api\/v1\/(auth\/guest|movement\/(join|intent|sync|leave))$/;
+const GUEST_API = /^\/api\/v1\/(auth\/guest|movement\/(join|intent|sync|leave|dock\/gn-\d+|hail\/\d+))$/;
 /** Loading the Mediterranean coast in software WebGL under a loaded host. */
 const WORLD_MS = 180_000;
 
@@ -59,14 +59,19 @@ const gameKeys = (page: Page) =>
   page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('aos.') || k.startsWith('maestrale.')));
 
 const sailing = (page: Page) => page.getByRole('main', { name: 'Mediterranean sailing' });
-const atlas = (page: Page) => page.getByRole('region', { name: 'Mediterranean atlas' });
+async function boardShip(page: Page) {
+  await page.getByRole('button', { name: 'Back to town' }).click();
+  await page.getByTestId('port-board').click();
+  await expect(page.getByRole('button', { name: 'Undock' })).toBeVisible({ timeout: WORLD_MS });
+}
 
 /** The ship starts at the Venice quay, stopped with sails furled: open its market from the HUD. */
 async function openVeniceMarket(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Visit Venice' }).click({ timeout: WORLD_MS });
-  await atlas(page).getByRole('button', { name: 'Market', exact: true }).click({ timeout: WORLD_MS });
+  await page.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: WORLD_MS });
+  await page.getByTestId('port-market').click({ timeout: WORLD_MS });
+  await expect(market(page)).toBeVisible({ timeout: WORLD_MS });
 }
-const market = (page: Page) => atlas(page).getByRole('region', { name: 'Local market' });
+const market = (page: Page) => page.getByRole('region', { name: 'Local market' });
 const purseText = (page: Page) => market(page).locator('strong').first();
 
 /** The shared-sea client holds a live session with an epoch (`window.__aosMultiplayer`, src/multiplayer). */
@@ -148,7 +153,7 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   const marketPath = new URL((await boardAnswer).url()).pathname;
   await expect(market(page)).toContainText('Shared market');
   const before = (await (await page.request.get(marketPath)).json()) as { board: Board };
-  await market(page).getByLabel('Lot').selectOption('5');
+  await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
   // The server sells only to a ship holding a live movement lease. A software-GL tab on a loaded host
   // can let it lapse ("Rejoin the ship"); the client renews it, so a captain would simply try again.
   const status = market(page).getByRole('status');
@@ -173,7 +178,7 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   expect(await gameKeys(page)).toEqual([]);
 
   // Sign out from the HUD's captain menu: back to the front door.
-  await atlas(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await boardShip(page);
   await page.getByRole('button', { name: 'Sign out' }).click({ timeout: 60_000 });
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 120_000 });
   await expect(sailing(page)).toHaveCount(0);
@@ -240,6 +245,7 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   const errors = consoleErrors(page);
   const calls = apiCalls(page);
   test.setTimeout(600_000);
+  await page.setViewportSize({ width: 980, height: 600 });
   await guestPlay(page, true);
   await page.goto(LIGHT);
   await expect(page.getByText('Nothing is saved when you leave.')).toBeVisible({ timeout: 30_000 });
@@ -258,7 +264,7 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   await openVeniceMarket(page);
   await expect(market(page)).toContainText('Solo market');
   const start = await purseText(page).textContent();
-  await market(page).getByLabel('Lot').selectOption('5');
+  await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
   await market(page).getByRole('button', { name: 'Buy Grain' }).click();
   await expect(market(page).getByRole('status')).toContainText('Bought 5 × Grain for');
   await expect(purseText(page)).not.toHaveText(start ?? '');
@@ -280,7 +286,7 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   expect(calls).toContain('/api/v1/movement/join');
 
   // Register leaves the voyage for the front door's registration form.
-  await atlas(page).getByRole('button', { name: 'Close', exact: true }).click();
+  await boardShip(page);
   await warning.getByRole('link', { name: 'Register (ends this voyage)' }).click();
   await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible({ timeout: 30_000 });
   expect(new URL(page.url()).searchParams.has('door')).toBe(false);
@@ -354,6 +360,7 @@ test('a captain and a guest see each other on the shared sea with their nameplat
   const tag = Date.now().toString(36).slice(-6);
   const captain = await signedInCaptain(browser, tag);
   const guest = await (await browser.newContext()).newPage();
+  for (const page of [captain.page, guest]) await page.setViewportSize({ width: 980, height: 600 });
   const captainErrors = consoleErrors(captain.page);
   const guestErrors = consoleErrors(guest);
   await guestPlay(guest, true);
@@ -391,6 +398,14 @@ test('a captain and a guest see each other on the shared sea with their nameplat
   // Nobody gets a nameplate over their own ship.
   expect((await remotes(guest)).some((r) => r.actorId === seenByCaptain.actorId)).toBe(false);
 
+  await guest.getByRole('button', { name: /Nearby ships/ }).click();
+  await guest.getByRole('button', { name: new RegExp(captain.name) }).click();
+  await guest.getByRole('button', { name: 'Hail', exact: true }).click();
+  await expect(guest.getByText('Greeting signalled', { exact: false })).toBeVisible({ timeout: 30000 });
+  await expect(captain.page.getByRole('button', { name: /is hailing you/ })).toBeVisible({ timeout: 30000 });
+  await guest.getByRole('button', { name: 'Follow', exact: true }).click();
+  await expect(guest.getByText('Standing by ' + captain.name, { exact: false })).toBeVisible({ timeout: 30000 });
+  await guest.getByRole('button', { name: 'Cancel', exact: true }).click();
   // The choice lives in the instruments' Settings dialog.
   await sailing(captain.page).getByRole('button', { name: 'Settings' }).click();
   await captain.page.getByLabel('Names over ships').selectOption('captains');
@@ -402,4 +417,38 @@ test('a captain and a guest see each other on the shared sea with their nameplat
   expect(guestErrors).toEqual([]);
   await captain.page.context().close();
   await guest.context().close();
+});
+
+test('a guest can hail and follow a merchant and plot open water near Venice on the full chart', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const errors = consoleErrors(page);
+  await guestPlay(page, true);
+  await page.goto(LIGHT);
+  await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30000 });
+  await liveOnSea(page);
+  await page.getByRole('button', { name: /Nearby ships/ }).click({ timeout: WORLD_MS });
+  const ships = page.getByRole('dialog', { name: 'Nearby ships' });
+  await ships.getByRole('button', { name: /NPC/ }).first().click({ timeout: WORLD_MS });
+  await ships.getByRole('button', { name: 'Hail', exact: true }).click();
+  await expect(ships.getByRole('status')).toContainText('Fair winds');
+  await ships.getByRole('button', { name: 'Ask about trade' }).click();
+  await expect(ships.getByRole('status')).toContainText('prices');
+  await ships.getByRole('button', { name: 'Follow', exact: true }).click();
+  await expect(page.locator('.course')).toContainText(/Following|Standing by/, { timeout: 30000 });
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.keyboard.press('m');
+  await page.getByRole('button', { name: 'Fit', exact: true }).click();
+  const map = page.locator('.chart canvas');
+  // Open Adriatic, inside the old 20px click target for Venice at this zoom.
+  const position = await map.evaluate((el) => {
+    const w = el.clientWidth,
+      h = el.clientHeight;
+    const metresPerPixel = Math.max((1929870 * 2) / w, (1001880 * 2) / h) * 1.015;
+    return { x: w / 2 - 185676 / metresPerPixel, y: h / 2 - 773276 / metresPerPixel };
+  });
+  await map.click({ position });
+  await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId('compass-waypoint')).toBeVisible();
+  expect(errors).toEqual([]);
 });

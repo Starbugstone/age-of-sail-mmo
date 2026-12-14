@@ -26,6 +26,7 @@ import {
   type Town,
   type Site,
 } from './chart';
+import { chartMarker } from './chartMarker';
 import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
 import { profile, commodities } from './markets';
@@ -42,7 +43,6 @@ const props = withDefaults(
   defineProps<{
     ship?: ShipMark;
     passage?: Passage;
-    visit?: Town;
     utcNow?: () => number;
     online?: boolean;
     sharedSea?: boolean;
@@ -53,7 +53,6 @@ const props = withDefaults(
   {
     ship: undefined,
     passage: undefined,
-    visit: undefined,
     utcNow: undefined,
     online: false,
     sharedSea: false,
@@ -63,6 +62,7 @@ const props = withDefaults(
 );
 const underWay = computed(() => props.online || props.sharedSea);
 const emit = defineEmits<{
+  ashore: [Town];
   depart: [string];
   cargo: [number];
   back: [];
@@ -78,7 +78,7 @@ function findShip() {
 const coastUrl = new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url).href;
 const canvas = ref<HTMLCanvasElement>();
 const search = ref('');
-const selected = shallowRef<Town | Site | undefined>(props.visit);
+const selected = shallowRef<Town | Site>();
 const town = computed(() => (selected.value && 'name' in selected.value ? selected.value : undefined));
 const goods = (id?: string) => commodities.find((c) => c.id === id)?.name;
 const market = computed(() => (town.value ? profile(town.value) : undefined));
@@ -86,7 +86,7 @@ const view = shallowRef<ChartView>({ center: { x: 0, z: 0 }, spanM: 4000000, rot
 const scale = computed(() => chartScale(view.value.spanM));
 const showSites = ref(false),
   monuments = ref(false),
-  visiting = ref(!!props.visit);
+  visiting = ref(false);
 const villages = ref(false),
   pageSize = ref(60);
 const filtered = computed(() =>
@@ -243,16 +243,13 @@ function release(e: PointerEvent) {
       e.offsetY < el.clientHeight
     )
       emit('edit', index, original, canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight));
-    if (kind === 'tap') focusStop(original);
-    return;
+    if (kind !== 'tap') return;
+    const mark = worldToCanvas(original, view.value, el.clientWidth, el.clientHeight);
+    if (Math.hypot(mark.x - e.offsetX, mark.y - e.offsetY) <= 7) return focusStop(original);
   }
   if (kind !== 'tap') return;
-  const dist = (hit: Hit) => Math.hypot(e.offsetX - hit.x, e.offsetY - hit.y);
-  const nearest = hits.slice().sort((a, b) => dist(a) - dist(b))[0];
-  if (nearest && dist(nearest) < 20) {
-    select(nearest.place);
-    return;
-  }
+  const marker = chartMarker(hits, e.offsetX, e.offsetY);
+  if (marker) return select(marker);
   selected.value = undefined;
   const el = canvas.value!;
   const place = canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight);
@@ -327,8 +324,7 @@ onMounted(() => {
     .then(paint)
     .catch(() => undefined);
   observer.observe(canvas.value!);
-  if (props.visit) select(props.visit);
-  else if (props.ship) findShip();
+  if (props.ship) findShip();
   else fit();
 });
 onBeforeUnmount(() => {
@@ -480,10 +476,12 @@ onBeforeUnmount(() => {
     <TownVisit
       v-if="visiting && town"
       v-show="!marketOpen"
+      :can-land="!!ship"
       :suspended="marketOpen"
       :town="town"
       :utc-now="utcNow"
       :weather="report"
+      @ashore="emit('ashore', town)"
     />
     <footer>
       <span v-if="visiting && report?.attribution"

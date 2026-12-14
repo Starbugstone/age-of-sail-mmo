@@ -153,8 +153,8 @@ final class PlannerTest extends TestCase
         self::assertSame(CoastGuard::COAST, $blocked->end);
         $away = new Intent(2, 180, 'furled', false);
         $turn = $this->plan($trapped, $away);
-        $finish = $this->plan($turn->evaluate($turn->endMs), $away);
-        $turned = $finish->evaluate($finish->endMs);
+        $turned = $turn->evaluate($turn->endMs);
+        self::assertSame(0.0, $turned->v);
         self::assertEqualsWithDelta(M_PI, $turned->h, 0.0001);
         $depart = $this->plan($turned, new Intent(3, 180, 'furled', true));
         self::assertSame(PlannedPath::OPEN, $depart->end);

@@ -15,6 +15,14 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentState, QualityPreset, ShipVisual } from '@aos/contracts';
 import { createEnvironment } from '@aos/ocean';
 import { loadLabShip } from '../modelAssets';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { placeLandmark } from './landmark';
+export interface HarbourSetting {
+  sun: () => { hour: number; x: number; y: number; z: number };
+  landmark?: string;
+  rank: number;
+  tour: boolean;
+}
 import { olives } from './paths';
 import { lampSites } from './artHouses';
 import { limewash, Masonry, masonryMesh } from './artMesh';
@@ -65,9 +73,11 @@ export function buildVelastra(
   reducedMotion = false,
   quality: QualityPreset = 'medium',
   torre = false,
+  harbour?: HarbourSetting,
 ) {
   // Keep the hour and weather of arrival while the sailing clock is suspended.
-  const sky = createEnvironment(scene, { initial });
+  const sky = createEnvironment(scene, { initial, sun: harbour?.sun() });
+  let nextSun = 0;
   sky.setQuality(quality);
   const light = sky.key;
   const skylight = scene.getLightByName('skylight');
@@ -117,6 +127,18 @@ export function buildVelastra(
   buildings.receiveShadows = true;
   shadows.addShadowCaster(buildings, false);
 
+  if (harbour?.landmark)
+    placeLandmark(
+      scene,
+      new TransformNode('Landmark', scene),
+      mat,
+      harbour.landmark,
+      58,
+      (ok) => {
+        if (!ok) console.warn('Landmark unavailable');
+      },
+      shadows,
+    );
   const collision = cameraObstacles(scene);
   const water = harbourWater(scene, sky.directDaylight ?? (sky.isDark ? 0 : 1));
 
@@ -152,6 +174,12 @@ export function buildVelastra(
     const dtSec = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
     if (!reducedMotion) timeSec += dtSec;
     const ctx = { dtSec, timeSec, camera, reducedMotion, focus };
+    if (harbour && performance.now() >= nextSun) {
+      sky.setSun(harbour.sun());
+      light.direction.scaleToRef(-60, light.position);
+      light.position.z += 12;
+      nextSun = performance.now() + 1000;
+    }
     sky.update(ctx);
     light.intensity = Math.min(1.13, light.intensity);
     if (skylight) skylight.intensity = Math.min(0.68, Math.max(0.43, skylight.intensity));

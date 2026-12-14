@@ -16,7 +16,7 @@ test('phone sailing keeps just the helm, dial and menu over the water', async ({
   await expect(menu).toBeVisible({ timeout: 80000 });
   const readings = page.getByTestId('hud-wind');
   const map = page.getByTestId('minimap');
-  const visit = button('Visit Venice');
+  const visit = button('Dock at Venice');
   for (const [width, height] of [
     [375, 690],
     [320, 568],
@@ -57,6 +57,11 @@ test('phone sailing keeps just the helm, dial and menu over the water', async ({
     await page.keyboard.press('Escape');
     await expect(menu).toBeFocused();
   }
+  // The split landscape helm must also let a docked captain go back to sea.
+  await menu.tap();
+  await visit.tap();
+  await page.getByTestId('port-board').tap({ timeout: 60000 });
+  await button('Undock').tap({ timeout: 60000 });
   await page.setViewportSize({ width: 375, height: 690 });
   await menu.tap();
   await expect(visit).toBeVisible();

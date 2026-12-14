@@ -40,7 +40,7 @@ import './multiplayer.css';
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
 export interface RemoteSample {
   readonly actorId: number;
-  readonly kind: ActorKind;
+  readonly kind: ActorKind | 'npc';
   /** A disconnected captain whose ship keeps sailing its plan (offline voyages). */
   readonly away: boolean;
   readonly name: string;
@@ -58,7 +58,7 @@ export interface RemoteSample {
 
 export interface RemoteShipInspection {
   readonly actorId: number;
-  readonly kind: ActorKind;
+  readonly kind: ActorKind | 'npc';
   readonly name: string;
   readonly hullId: string;
   readonly x: number;
@@ -118,7 +118,7 @@ interface RemoteShip {
   appliedOpacity: number;
   visible: boolean;
   name: string;
-  kind: ActorKind;
+  kind: ActorKind | 'npc';
   away: boolean;
   disposed: boolean;
 }
@@ -225,6 +225,33 @@ export class RemoteFleet {
     }
   }
 
+  pick(x: number, y: number, touch: boolean) {
+    const canvas = this.opts.canvas.getBoundingClientRect();
+    let best = touch ? 36 : 24,
+      id: number | undefined;
+    for (const ship of this.ships.values()) {
+      if (!ship.visible || !ship.pose) continue;
+      if (!ship.label.hidden) {
+        const rect = ship.label.getBoundingClientRect();
+        if (
+          x + canvas.left >= rect.left &&
+          x + canvas.left <= rect.right &&
+          y + canvas.top >= rect.top &&
+          y + canvas.top <= rect.bottom
+        )
+          return ship.actorId;
+      }
+      const p = this.project(new Vector3(ship.pos.x, ship.pose.heaveM + 4, ship.pos.z));
+      if (!p) continue;
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < best) {
+        best = d;
+        id = ship.actorId;
+      }
+    }
+    return id;
+  }
+
   inspect(): RemoteShipInspection[] {
     return [...this.ships.values()].map((s) => ({
       actorId: s.actorId,
@@ -257,7 +284,7 @@ export class RemoteFleet {
   private add({ actorId, hullId }: WantedShip): void {
     const label = document.createElement('div');
     label.className = 'mp-captain-label';
-    label.dataset.testid = `mp-captain-${actorId}`;
+    label.dataset.testid = actorId < 0 ? `npc-ship-${-actorId}` : `mp-captain-${actorId}`;
     label.setAttribute('aria-hidden', 'true');
     label.hidden = true;
     const labelName = document.createElement('span');

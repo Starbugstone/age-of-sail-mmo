@@ -28,7 +28,7 @@ final class OrderRequest
         $side = $this->side;
         $epoch = $this->epoch;
         if (null === $commodity || null === $units || $units > 10 || null === $total
-            || !in_array($side, ['buy', 'sell'], true) || !is_int($epoch) || $epoch <= 0) {
+            || !in_array($side, ['buy', 'sell', 'store', 'withdraw'], true) || (in_array($side, ['store', 'withdraw'], true) && 0 !== $total) || !is_int($epoch) || $epoch <= 0) {
             return null;
         }
 

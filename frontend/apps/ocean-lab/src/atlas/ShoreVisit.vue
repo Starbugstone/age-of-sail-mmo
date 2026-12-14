@@ -1,0 +1,201 @@
+<script setup lang="ts">
+import { computed, ref, watchPostEffect } from 'vue';
+import type { QualityPreset, Vec2 } from '@aos/contracts';
+import brig from '@shared/data/ships/hero-merchant.json';
+import WalkablePort from '../port/WalkablePort.vue';
+import CaptainEditor from '../port/CaptainEditor.vue';
+import type { CaptainLook } from '../port/appearance';
+import type { CaptainPreview } from '../port/portCamera';
+import { nearbyStop, type PortService } from '../port/paths';
+import PortMarket from './PortMarket.vue';
+import { commodities, profile } from './markets';
+import type { SoloStore } from './soloStore';
+import type { Reading } from './sailing';
+import type { Town } from './chart';
+import { landmarks } from './town';
+import { sunlight } from './sun';
+import { appearance } from './harbour';
+
+const props = defineProps<{
+  town: Town;
+  ship: Reading;
+  online: boolean;
+  store: SoloStore;
+  look: CaptainLook;
+  muted: boolean;
+  quality: QualityPreset;
+  utcNow: () => number;
+  tour: boolean;
+}>();
+const emit = defineEmits<{ board: []; cargo: [number]; dress: [CaptainLook]; mute: []; move: [Vec2] }>();
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const position = ref<Vec2 | null>(null);
+const draft = ref<CaptainLook | null>(null),
+  preview = ref<CaptainPreview | null>(null),
+  saving = ref(false),
+  refusal = ref('');
+const panel = ref<PortService>(),
+  dialog = ref<HTMLDialogElement>();
+const market = profile(props.town);
+const supply = commodities.find((c) => c.id === market.supply)!;
+const demand = commodities.find((c) => c.id === market.demand)!;
+const sun = () =>
+  sunlight(
+    props.utcNow(),
+    props.town.pos,
+    Math.atan2(props.town.landing.x - props.town.approach.x, props.town.landing.z - props.town.approach.z),
+  );
+const env = computed(() => ({
+  wind: { fromRad: props.ship.windFromRad, speedMs: props.ship.windSpeedMs },
+  seaState: props.ship.seaState,
+  timeOfDayHours: sun().hour,
+}));
+const cargoPanel = computed(() => panel.value === 'market' || panel.value === 'inventory');
+function move(p: Vec2) {
+  position.value = p;
+  emit('move', p);
+}
+function service(id: PortService) {
+  if (panel.value || draft.value || nearbyStop(position.value ?? { x: 0, z: -3.6 })?.id !== id) return;
+  if (id === 'board') emit('board');
+  else panel.value = id;
+}
+watchPostEffect(() => {
+  if (panel.value && !dialog.value?.open) dialog.value?.showModal();
+});
+function closeEditor() {
+  if (!saving.value) {
+    draft.value = null;
+    preview.value = null;
+    refusal.value = '';
+  }
+}
+async function save() {
+  if (!draft.value || saving.value) return;
+  saving.value = true;
+  try {
+    emit('dress', await appearance(props.online, props.store, draft.value));
+    draft.value = null;
+    preview.value = null;
+  } catch (e) {
+    refusal.value = e instanceof Error ? e.message : 'Save failed. Try again.';
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+<template>
+  <div class="shore">
+    <WalkablePort
+      :name="town.name"
+      :owner="town.country"
+      :torre="Number(town.id.slice(3)) % 2 === 0"
+      :muted="muted"
+      :position="position"
+      :blocked="!!panel || !!draft"
+      :reduced-motion="reduced"
+      :preview="draft && preview"
+      :look="draft ?? look"
+      :hull-id="brig.id"
+      :damage-fraction="0"
+      :quality="quality"
+      :environment="env"
+      :harbour="{ sun, landmark: landmarks[town.id]?.mesh, rank: town.rank, tour }"
+      @mute="emit('mute')"
+      @return-aboard="emit('board')"
+      @move="move"
+      @service="service"
+      @customise="draft = { ...look }"
+      @cancel-edit="closeEditor"
+    />
+    <CaptainEditor
+      v-if="draft"
+      v-model="draft"
+      :pending="saving"
+      :refusal="refusal"
+      @preview="preview = $event"
+      @save="save"
+      @cancel="closeEditor"
+    />
+    <dialog v-if="panel" ref="dialog" :class="{ book: cargoPanel }" :aria-label="panel" @close="panel = undefined">
+      <button autofocus class="close" @click="dialog?.close()">Back to town</button>
+      <PortMarket
+        v-if="cargoPanel"
+        :storage="panel === 'inventory'"
+        :town="town"
+        :online="online"
+        :ship="tour ? undefined : ship"
+        :store="store"
+        @cargo="emit('cargo', $event)"
+      />
+      <template v-else-if="panel === 'tavern'">
+        <h2>{{ town.name }} · Tavern</h2>
+        <p>
+          “You’ll find {{ supply.name.toLowerCase() }} on the outward ships. Ask what the merchants are paying for
+          {{ demand.name.toLowerCase() }} before you unload.”
+        </p>
+        <p>Compare resale prices at the market. The entrepôt can keep cargo for collection at another port.</p>
+        <p v-if="landmarks[town.id]">Look for {{ landmarks[town.id]?.name }} above the harbour.</p>
+      </template>
+      <template v-else>
+        <h2>Shipyard · {{ brig.name }}</h2>
+        <p>Length {{ brig.lengthM }} m · Beam {{ brig.beamM }} m</p>
+        <p>Draft {{ brig.draftEmptyM }} m empty · {{ brig.draftLoadedM }} m laden</p>
+        <p>
+          Hold capacity {{ brig.cargoCapacityKg.toLocaleString('en') }} kg · Maximum speed
+          {{ ((brig.maxSpeedMs * 3600) / 1852).toFixed(1) }} kn
+        </p>
+        <p>Ship inspection only. Refits are unavailable here.</p>
+      </template>
+    </dialog>
+  </div>
+</template>
+<style scoped>
+.shore {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  background: #102633;
+  --hud-gold: #ffda98;
+  --hud-ink: #fff4d6;
+  --hud-border: #b99661;
+}
+dialog {
+  background: #102633;
+  color: #fff4d6;
+  border: 1px solid #b99661;
+  border-radius: 0.5em;
+  max-width: min(28em, 90vw);
+  box-sizing: border-box;
+  line-height: 1.55;
+}
+dialog::backdrop {
+  background: #03111ab8;
+}
+dialog.book[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  width: min(71em, 96vw);
+  height: min(53em, 94dvh);
+  max-width: 96vw;
+  padding: 0.55em;
+}
+h2 {
+  font: 600 1.4em Georgia;
+  color: #ffda98;
+}
+.shore :deep(.outfit button),
+.close {
+  background: #244958;
+  color: #fff4d6;
+  border: 1px solid #b99661;
+  border-radius: 0.35em;
+  padding: 0.35em 0.55em;
+  cursor: pointer;
+  min-height: 36px;
+}
+.close {
+  align-self: flex-end;
+}
+</style>

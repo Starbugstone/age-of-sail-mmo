@@ -142,7 +142,7 @@
 }
 @media (orientation: landscape) and (min-width: 540px) {
   /* Keep the stern clear between the two groups of thumb controls. */
-  .compact .helm {
+  .compact .helm:not(:has(.berth)) {
     width: calc(100% - 16px);
     grid-template-columns: 50px 52px 52px 1fr 52px 64px 50px;
     grid-template-rows: auto auto;
@@ -153,8 +153,8 @@
     isolation: isolate;
     pointer-events: none;
   }
-  .compact .helm::before,
-  .compact .helm::after {
+  .compact .helm:not(:has(.berth))::before,
+  .compact .helm:not(:has(.berth))::after {
     content: '';
     z-index: -1;
     grid-row: 1 / 3;
@@ -164,24 +164,24 @@
     background: #102633eb;
     border: 1px solid #d5b275b3;
   }
-  .compact .helm::after {
+  .compact .helm:not(:has(.berth))::after {
     grid-column: 5 / 8;
   }
-  .compact .readings {
+  .compact .helm:not(:has(.berth)) .readings {
     display: contents;
   }
-  .compact .readings > * {
+  .compact .helm:not(:has(.berth)) .readings > * {
     grid-row: 1;
     text-align: center;
     align-self: center;
   }
-  .compact .readings > span:first-child {
+  .compact .helm:not(:has(.berth)) .readings > span:first-child {
     grid-column: 1 / 3;
   }
-  .compact .readings > strong {
+  .compact .helm:not(:has(.berth)) .readings > strong {
     grid-column: 3;
   }
-  .compact .readings > span:last-child {
+  .compact .helm:not(:has(.berth)) .readings > span:last-child {
     grid-column: 5 / 8;
   }
   .compact .orders {
@@ -189,7 +189,7 @@
     grid-template-columns: subgrid;
   }
   .compact .orders button,
-  .compact .readings > * {
+  .compact .helm:not(:has(.berth)) .readings > * {
     pointer-events: auto;
   }
   .compact .orders button:nth-child(4) {
