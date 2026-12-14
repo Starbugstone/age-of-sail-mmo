@@ -170,7 +170,7 @@ final class LedgerAudit
              FROM ledger_entry l JOIN action_receipt r ON r.id = l.receipt_id
              WHERE l.captain_id BETWEEN ? AND ? AND NOT (
                   (l.account = 'purse' AND l.delta > 0 AND l.counterparty = 'grant:start' AND r.command = 'create')
-               OR (r.command='fishing' AND l.account='hold' AND l.asset='fresh-fish' AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 4 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))
+               OR (r.command='fishing' AND l.account='hold' AND l.asset='fresh-fish' AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 9 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))
                OR (r.command = 'transfer' AND l.account IN ('hold', 'entrepot') AND l.counterparty IN ('hold', 'entrepot') AND l.account <> l.counterparty)
                OR (l.account IN ('purse', 'hold') AND l.counterparty LIKE 'market:%' AND r.command = 'market'))",
             [$from, $to],

@@ -37,6 +37,8 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await page.keyboard.up('w');
   await page.getByTestId('port-tavern').click();
   await expect(page.getByRole('dialog')).toContainText('Tavern', { timeout: 90000 });
+  await expect(page.getByTestId('tavern-sea-rumour')).toContainText('nm');
+  await page.screenshot({ path: 'lab-captures/atlas/tavern-sea-rumour.png' });
   await page.getByRole('button', { name: 'Back to town' }).click();
   await page.getByTestId('port-board').click();
   await page.getByRole('button', { name: 'Undock' }).click({ timeout: 90000 });
@@ -102,6 +104,10 @@ test('fishing zones stay visible across zoom levels and plot the marked water', 
   await expect(chart.getByTestId('active-eta')).toHaveCount(0);
   await layer.click();
   await expect(chart.locator('.fish-mark')).toHaveCount(0);
+  await chart.getByRole('button', { name: 'Find nearest offshore ground' }).click();
+  await expect(chart.locator('.fish-legend')).toBeVisible();
+  await expect(chart.getByRole('button', { name: /Venice–Istria/ }).first()).toBeVisible({ timeout: 30000 });
+  await page.screenshot({ path: 'lab-captures/atlas/fishing-offshore-chart.png' });
   await chart.getByRole('button', { name: 'Find nearest fishing ground' }).click();
   await expect(layer).toHaveAttribute('aria-pressed', 'true');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -109,6 +115,128 @@ test('fishing zones stay visible across zoom levels and plot the marked water', 
   await page.screenshot({ path: 'lab-captures/atlas/fishing-phone.png' });
   await ground.click();
   await expect(chart.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
+});
+
+const offshoreCatalog = JSON.parse(
+  readFileSync(path.resolve('../shared/data/world/mediterranean/fishing-grounds.json'), 'utf8'),
+) as {
+  boutWindowSec: number;
+  boutThreshold: number;
+  grounds: {
+    id: string;
+    name: string;
+    kind: string;
+    radiusM: number;
+    spots?: { x: number; z: number }[];
+    from?: { x: number; z: number };
+    to?: { x: number; z: number };
+  }[];
+};
+
+function findBoutDaytimeMs(groundId: string) {
+  const fnv1a32 = (text: string) => {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+    return h;
+  };
+  for (let i = 0; i < 40; i++) {
+    const candidate = Date.UTC(2026, 5, 15, 9, 0, 0) + i * offshoreCatalog.boutWindowSec * 1000 + 60_000;
+    const win = Math.floor(candidate / (offshoreCatalog.boutWindowSec * 1000));
+    if (fnv1a32(`aos/med-bout/v1/${groundId}/${win}`) % 100 < offshoreCatalog.boutThreshold) return candidate;
+  }
+  return Date.UTC(2026, 5, 15, 10, 0, 0);
+}
+
+test('offshore shoal hove-to fishing with live tuna boil wildlife', async ({ page }) => {
+  const shoal = offshoreCatalog.grounds.find((g) => g.id === 'shoal-adriatic-mid')!;
+  const boutMs = findBoutDaytimeMs(shoal.id);
+  const day = Math.floor(boutMs / 86400000);
+  const shoalSpot = shoal.spots![day % shoal.spots!.length]!;
+
+  await page.addInitScript(
+    ({ pos, targetMs }) => {
+      const offset = targetMs - Date.now();
+      const origNow = Date.now.bind(Date);
+      Date.now = () => origNow() + offset;
+      window.localStorage.setItem('maestrale.mediterranean.solo.v1', JSON.stringify({ pos, headingRad: 0.4 }));
+    },
+    { pos: shoalSpot, targetMs: boutMs },
+  );
+  await page.goto('/?quality=medium');
+  await expect(page.getByTestId('active-ground')).toContainText(shoal.name, { timeout: 60000 });
+  await expect(page.getByTestId('active-ground')).toContainText('Birds working');
+  const fishBtn = page.getByTestId('fish-action');
+  await expect(fishBtn).toBeEnabled({ timeout: 30000 });
+  await expect(fishBtn).toHaveText('Cast nets');
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const w = window as unknown as {
+            __maestrale?: { inspect(): { wildlife: { boils: unknown[]; animals: number } } };
+          };
+          return w.__maestrale?.inspect().wildlife.boils.length ?? 0;
+        }),
+      { timeout: 30000 },
+    )
+    .toBeGreaterThan(0);
+  await fishBtn.click();
+  await expect(fishBtn).toContainText('Nets soaking');
+  await page.screenshot({ path: 'lab-captures/atlas/offshore-shoal-boil.png' });
+});
+
+test('offshore shallow bank allows anchoring far from shore with reef schools', async ({ page }) => {
+  const bank = offshoreCatalog.grounds.find((g) => g.id === 'bank-venice-shelf')!;
+  const targetMs = Date.UTC(2026, 5, 15, 11, 0, 0);
+  const day = Math.floor(targetMs / 86400000);
+  const bankSpot = bank.spots![day % bank.spots!.length]!;
+
+  await page.addInitScript(
+    ({ pos, ms }) => {
+      const offset = ms - Date.now();
+      const origNow = Date.now.bind(Date);
+      Date.now = () => origNow() + offset;
+      window.localStorage.setItem('maestrale.mediterranean.solo.v1', JSON.stringify({ pos, headingRad: 1.1 }));
+    },
+    { pos: bankSpot, ms: targetMs },
+  );
+  await page.goto('/?quality=medium');
+  await expect(page.getByTestId('active-ground')).toContainText(bank.name, { timeout: 60000 });
+  const fishBtn = page.getByTestId('fish-action');
+  await page.keyboard.press('x');
+  await expect(fishBtn).toBeEnabled({ timeout: 30000 });
+  await expect(fishBtn).toHaveText('Cast nets');
+  await page.screenshot({ path: 'lab-captures/atlas/offshore-bank-anchor.png' });
+});
+
+test('offshore trolling lane trails lines under way without stopping', async ({ page }) => {
+  const lane = offshoreCatalog.grounds.find((g) => g.id === 'lane-venice-istria')!;
+  const targetMs = Date.UTC(2026, 5, 15, 11, 0, 0);
+  const laneMid = {
+    x: Math.round((lane.from!.x + lane.to!.x) / 2),
+    z: Math.round((lane.from!.z + lane.to!.z) / 2),
+  };
+  const laneHeading = Math.atan2(lane.to!.x - lane.from!.x, lane.to!.z - lane.from!.z);
+
+  await page.addInitScript(
+    ({ saved, ms }) => {
+      const offset = ms - Date.now();
+      const origNow = Date.now.bind(Date);
+      Date.now = () => origNow() + offset;
+      window.localStorage.setItem('maestrale.mediterranean.solo.v1', JSON.stringify(saved));
+    },
+    { saved: { pos: laneMid, headingRad: laneHeading }, ms: targetMs },
+  );
+  await page.goto('/?quality=medium');
+  await expect(page.getByTestId('active-ground')).toContainText(lane.name, { timeout: 60000 });
+  const fishBtn = page.getByTestId('fish-action');
+  await page.keyboard.press('w');
+  await page.keyboard.press('w');
+  await expect(fishBtn).toBeEnabled({ timeout: 45000 });
+  await expect(fishBtn).toHaveText('Trail lines');
+  await fishBtn.click();
+  await expect(fishBtn).toContainText('Lines trailing');
+  await page.screenshot({ path: 'lab-captures/atlas/trolling-lane-underway.png' });
 });
 
 test('fishing spots draw swimming tuna schools in the water', async ({ page }) => {

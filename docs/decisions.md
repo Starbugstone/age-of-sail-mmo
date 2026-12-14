@@ -6,6 +6,16 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-14 — Offshore Mediterranean fishing variety and open-sea wildlife
+
+The maintainer noted that nearshore 100 m town fishing marks left open-sea navigation bare and asked for larger, more varied offshore fishing zones and living sea encounters.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Offshore catalogue | Add `shared/data/world/mediterranean/fishing-grounds.json` (75 verified grounds across every sea basin: 26 open-sea `shoal` zones 1.35–1.8 km radius, 19 ETOPO1 ≤ 40 m `bank` shelves 700–1,050 m radius, 16 pelagic `trolling-lane` corridors 8–26 km long, and 14 dusk-to-dawn `lamp` grounds 500–600 m radius), and widen coastal port reefs to 220 m. | Regenerated and coastline/bathymetry-checked by `tools/world/mediterranean/offshore-grounds.mjs`. Chart and minimap render true zone shapes and corridors with text labels. |
+| Authoritative fishing rules | `MovementData` and `MarketService` validate ground-specific rules on server pose and time: `bank`/`reef` anchored (extending `canAnchor` to charted ETOPO1 shallow banks), `shoal`/`lamp` hove-to (< 1 kn, furled sails, no anchor needed; `lamp` gated to NOAA solar elevation ≤ 6°), and `trolling-lane` under way (≥ 2 kn, not anchored). Deterministic 15-minute FNV-1a feeding bouts award ×1.5 on `shoal`/`trolling-lane` (up to 9 baskets). | `LedgerAudit` bounds fishing hauls to `2..9` units and `MovementService::intent` fouls stationary nets when making way while preserving active trolling lines. No migration or new daemon needed. |
+| Living open sea | Mount `@aos/wildlife-view` in the Mediterranean sailing scene with a procedural deterministic tile-hashed scheduler (`medWildlife.ts`) for dolphins, whales, shearwaters, gulls, basking species and honest tuna boils driving ocean churn foam and boil audio, plus sea-basin HUD names, tavern offshore rumours and a client Sea log. | Open-water passages have readable visual, audio and tactical variety without per-frame network or server cost. |
+
 ## 2026-12-14 — Several captains per account
 
 The maintainer asked for players to have 3 captains, so they can switch captain while one is on a long journey, with administrators able to change the number globally or per player. Players get a profile page to choose which captain to sail, with a map of where each captain is, and choose the city a new captain starts in. One player may have several tabs open, each sailing a different captain.

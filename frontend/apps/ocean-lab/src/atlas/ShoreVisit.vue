@@ -10,6 +10,7 @@ import type { CaptainPreview } from '../port/portCamera';
 import { nearbyStop, type PortService } from '../port/paths';
 import PortMarket from './PortMarket.vue';
 import { commodities, profile } from './markets';
+import { tavernSeaTip } from './fishing';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
 import type { Town } from './chart';
@@ -41,6 +42,7 @@ const panel = ref<PortService>(),
 const market = profile(props.town);
 const supply = commodities.find((c) => c.id === market.supply)!;
 const demand = commodities.find((c) => c.id === market.demand)!;
+const seaRumour = computed(() => tavernSeaTip(props.town.approach, props.utcNow()));
 const sun = () =>
   sunlight(
     props.utcNow(),
@@ -138,6 +140,7 @@ async function save() {
           {{ demand.name.toLowerCase() }} before you unload.”
         </p>
         <p>Compare resale prices at the market. The entrepôt can keep cargo for collection at another port.</p>
+        <p data-testid="tavern-sea-rumour">{{ seaRumour }}</p>
         <p v-if="landmarks[town.id]">Look for {{ landmarks[town.id]?.name }} above the harbour.</p>
       </template>
       <template v-else>

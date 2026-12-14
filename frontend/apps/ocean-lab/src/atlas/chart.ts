@@ -1,4 +1,4 @@
-import { fishingGrounds, type Bank } from './fishing';
+import { feedingBout, fishingGrounds, offshoreGrounds, type Bank } from './fishing';
 import { fishingMarks, type FishingMark } from './fishingChart';
 import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
@@ -40,6 +40,7 @@ export interface ShipMark {
   message?: string;
   anchored?: boolean;
   bank?: Bank;
+  offshoreBank?: Bank;
   utcMs?: number;
   speed?: number;
   epoch?: number;
@@ -289,13 +290,116 @@ export function draw(
     }
   }
   if (fishingLayer && ship?.utcMs !== undefined) {
+    ctx.save();
+    for (const g of offshoreGrounds(ship.utcMs)) {
+      const r = (g.radiusM * w) / view.spanM;
+      if (g.kind === 'trolling-lane' && g.from && g.to) {
+        const a = project(g.from);
+        const b = project(g.to);
+        if (
+          Math.max(a.x, b.x) < -r - 20 ||
+          Math.min(a.x, b.x) > w + r + 20 ||
+          Math.max(a.y, b.y) < -r - 20 ||
+          Math.min(a.y, b.y) > h + r + 20
+        )
+          continue;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(24, 138, 102, 0.24)';
+        ctx.lineWidth = Math.max(7, 2 * r);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#116d52';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        continue;
+      }
+      const c = project(g);
+      const drawR = Math.max(g.kind === 'shoal' ? 7 : 6, r);
+      if (c.x < -drawR || c.y < -drawR || c.x > w + drawR || c.y > h + drawR) continue;
+      const bout = feedingBout(g, ship.utcMs);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, drawR, 0, Math.PI * 2);
+      if (g.kind === 'shoal') {
+        ctx.fillStyle = bout ? 'rgba(18, 178, 184, 0.34)' : 'rgba(20, 148, 168, 0.22)';
+        ctx.strokeStyle = bout ? '#0a6c74' : '#0f5c6b';
+        ctx.lineWidth = bout ? 2.2 : 1.5;
+        ctx.setLineDash(bout ? [] : [5, 4]);
+      } else if (g.kind === 'bank') {
+        ctx.fillStyle = 'rgba(196, 152, 68, 0.28)';
+        ctx.strokeStyle = '#8b5c1a';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([2, 3]);
+      } else {
+        ctx.fillStyle = 'rgba(72, 74, 148, 0.24)';
+        ctx.strokeStyle = '#3c3684';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 3]);
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
     fishingLayer(fishingMarks(view.spanM, w, h, ship.utcMs, project, used));
   }
   if (miniature && ship?.utcMs !== undefined) {
     ctx.save();
+    for (const g of offshoreGrounds(ship.utcMs)) {
+      const r = (g.radiusM * w) / view.spanM;
+      if (g.kind === 'trolling-lane' && g.from && g.to) {
+        const a = project(g.from);
+        const b = project(g.to);
+        if (
+          Math.max(a.x, b.x) < -r ||
+          Math.min(a.x, b.x) > w + r ||
+          Math.max(a.y, b.y) < -r ||
+          Math.min(a.y, b.y) > h + r
+        )
+          continue;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(24, 138, 102, 0.32)';
+        ctx.lineWidth = Math.max(4, 2 * r);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#116d52';
+        ctx.lineWidth = 1.3;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        continue;
+      }
+      const mark = project(g);
+      const drawR = Math.max(4, r);
+      if (mark.x < -drawR || mark.y < -drawR || mark.x > w + drawR || mark.y > h + drawR) continue;
+      ctx.beginPath();
+      ctx.arc(mark.x, mark.y, drawR, 0, Math.PI * 2);
+      ctx.fillStyle =
+        g.kind === 'bank'
+          ? 'rgba(196, 152, 68, 0.34)'
+          : g.kind === 'lamp'
+            ? 'rgba(72, 74, 148, 0.30)'
+            : 'rgba(20, 148, 168, 0.28)';
+      ctx.strokeStyle = g.kind === 'bank' ? '#8b5c1a' : g.kind === 'lamp' ? '#3c3684' : '#0f5c6b';
+      ctx.lineWidth = 1.4;
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.font = 'bold 12px Georgia';
     ctx.textAlign = 'left';
     for (const bank of fishingGrounds(ship.utcMs)) {
+      if (bank.offshore) continue;
       const mark = project(bank);
       if (mark.x < 0 || mark.y < 0 || mark.x > w || mark.y > h) continue;
       ctx.fillStyle = '#136e69';

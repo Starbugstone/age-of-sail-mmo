@@ -1,0 +1,1980 @@
+{
+  "version": 1,
+  "regionId": "mediterranean",
+  "coastalRadiusM": 220,
+  "boutWindowSec": 900,
+  "boutThreshold": 40,
+  "grounds": [
+    {
+      "id": "shoal-adriatic-mid",
+      "name": "Mid-Adriatic Tuna Drift",
+      "sea": "Adriatic Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1450,
+      "depthM": 137,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3191335",
+      "spots": [
+        {
+          "x": 8772,
+          "z": 595562
+        },
+        {
+          "x": 18272,
+          "z": 598887
+        },
+        {
+          "x": 1647,
+          "z": 603162
+        }
+      ]
+    },
+    {
+      "id": "shoal-adriatic-south",
+      "name": "South Adriatic Basin",
+      "sea": "Adriatic Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1650,
+      "depthM": 1089,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3173302",
+      "spots": [
+        {
+          "x": 232462,
+          "z": 406318
+        },
+        {
+          "x": 241962,
+          "z": 409643
+        },
+        {
+          "x": 225337,
+          "z": 413918
+        }
+      ]
+    },
+    {
+      "id": "shoal-ligurian-trench",
+      "name": "Ligurian Trench",
+      "sea": "Ligurian Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1500,
+      "depthM": 1700,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3176982",
+      "spots": [
+        {
+          "x": -548258,
+          "z": 647882
+        },
+        {
+          "x": -538758,
+          "z": 651207
+        },
+        {
+          "x": -555383,
+          "z": 655482
+        }
+      ]
+    },
+    {
+      "id": "shoal-corsican-deep",
+      "name": "Corsican Deep",
+      "sea": "Ligurian Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1600,
+      "depthM": 2670,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2972942",
+      "spots": [
+        {
+          "x": -666682,
+          "z": 545468
+        },
+        {
+          "x": -657182,
+          "z": 548793
+        },
+        {
+          "x": -673807,
+          "z": 553068
+        }
+      ]
+    },
+    {
+      "id": "shoal-gulf-lion-canyon",
+      "name": "Gulf of Lion Canyon",
+      "sea": "Gulf of Lion",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1550,
+      "depthM": 1795,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2975726",
+      "spots": [
+        {
+          "x": -916688,
+          "z": 495374
+        },
+        {
+          "x": -907188,
+          "z": 498699
+        },
+        {
+          "x": -923813,
+          "z": 502974
+        }
+      ]
+    },
+    {
+      "id": "shoal-balearic-north",
+      "name": "Balearic Pelagic Run",
+      "sea": "Balearic Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1600,
+      "depthM": 2030,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-6355021",
+      "spots": [
+        {
+          "x": -1065814,
+          "z": 283866
+        },
+        {
+          "x": -1056314,
+          "z": 287191
+        },
+        {
+          "x": -1072939,
+          "z": 291466
+        }
+      ]
+    },
+    {
+      "id": "shoal-balearic-south",
+      "name": "Cabrera Deep Shoal",
+      "sea": "Balearic Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1550,
+      "depthM": 2536,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2519340",
+      "spots": [
+        {
+          "x": -1074587,
+          "z": 61226
+        },
+        {
+          "x": -1065087,
+          "z": 64551
+        },
+        {
+          "x": -1081712,
+          "z": 68826
+        }
+      ]
+    },
+    {
+      "id": "shoal-alboran-gyre",
+      "name": "Alboran Gyre",
+      "sea": "Alboran Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1500,
+      "depthM": 1328,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2510275",
+      "spots": [
+        {
+          "x": -1600915,
+          "z": -217074
+        },
+        {
+          "x": -1591415,
+          "z": -213749
+        },
+        {
+          "x": -1608040,
+          "z": -209474
+        }
+      ]
+    },
+    {
+      "id": "shoal-alboran-east",
+      "name": "Cape Gata Tuna Drift",
+      "sea": "Alboran Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1450,
+      "depthM": 2601,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2508119",
+      "spots": [
+        {
+          "x": -1412314,
+          "z": -172546
+        },
+        {
+          "x": -1402814,
+          "z": -169221
+        },
+        {
+          "x": -1419439,
+          "z": -164946
+        }
+      ]
+    },
+    {
+      "id": "shoal-algerian-basin",
+      "name": "Algerian Basin Run",
+      "sea": "Balearic Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1800,
+      "depthM": 2809,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2500583",
+      "spots": [
+        {
+          "x": -929846,
+          "z": -38962
+        },
+        {
+          "x": -920346,
+          "z": -35637
+        },
+        {
+          "x": -936971,
+          "z": -31362
+        }
+      ]
+    },
+    {
+      "id": "shoal-sardinian-west",
+      "name": "Sardinian Abyss",
+      "sea": "Balearic Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1700,
+      "depthM": 2706,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2525491",
+      "spots": [
+        {
+          "x": -692999,
+          "z": 205942
+        },
+        {
+          "x": -683499,
+          "z": 209267
+        },
+        {
+          "x": -700124,
+          "z": 213542
+        }
+      ]
+    },
+    {
+      "id": "shoal-tyrrhenian-north",
+      "name": "Elba–Corsica Deep",
+      "sea": "Tyrrhenian Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1500,
+      "depthM": 1498,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3170119",
+      "spots": [
+        {
+          "x": -372816,
+          "z": 411884
+        },
+        {
+          "x": -363316,
+          "z": 415209
+        },
+        {
+          "x": -379941,
+          "z": 419484
+        }
+      ]
+    },
+    {
+      "id": "shoal-tyrrhenian-central",
+      "name": "Central Tyrrhenian Shoal",
+      "sea": "Tyrrhenian Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1750,
+      "depthM": 3600,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3170189",
+      "spots": [
+        {
+          "x": -210531,
+          "z": 233772
+        },
+        {
+          "x": -201031,
+          "z": 237097
+        },
+        {
+          "x": -217656,
+          "z": 241372
+        }
+      ]
+    },
+    {
+      "id": "shoal-aeolian-drift",
+      "name": "Aeolian Pelagic Drift",
+      "sea": "Tyrrhenian Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1450,
+      "depthM": 2933,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2523317",
+      "spots": [
+        {
+          "x": -57019,
+          "z": 122452
+        },
+        {
+          "x": -47519,
+          "z": 125777
+        },
+        {
+          "x": -64144,
+          "z": 130052
+        }
+      ]
+    },
+    {
+      "id": "shoal-sardinian-channel",
+      "name": "Sardinian Channel",
+      "sea": "Strait of Sicily",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1550,
+      "depthM": 433,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2472706",
+      "spots": [
+        {
+          "x": -460537,
+          "z": 5566
+        },
+        {
+          "x": -451037,
+          "z": 8891
+        },
+        {
+          "x": -467662,
+          "z": 13166
+        }
+      ]
+    },
+    {
+      "id": "shoal-sicily-strait",
+      "name": "Banco di Pantelleria",
+      "sea": "Strait of Sicily",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1500,
+      "depthM": 1030,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2524488",
+      "spots": [
+        {
+          "x": -188601,
+          "z": -161414
+        },
+        {
+          "x": -179101,
+          "z": -158089
+        },
+        {
+          "x": -195726,
+          "z": -153814
+        }
+      ]
+    },
+    {
+      "id": "shoal-malta-channel",
+      "name": "Malta Deep Run",
+      "sea": "Strait of Sicily",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1650,
+      "depthM": 268,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2562247",
+      "spots": [
+        {
+          "x": 8772,
+          "z": -289432
+        },
+        {
+          "x": 18272,
+          "z": -286107
+        },
+        {
+          "x": 1647,
+          "z": -281832
+        }
+      ]
+    },
+    {
+      "id": "shoal-ionian-west",
+      "name": "Calabrian Trench",
+      "sea": "Ionian Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1700,
+      "depthM": 1998,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2524265",
+      "spots": [
+        {
+          "x": 223689,
+          "z": 11132
+        },
+        {
+          "x": 233189,
+          "z": 14457
+        },
+        {
+          "x": 216564,
+          "z": 18732
+        }
+      ]
+    },
+    {
+      "id": "shoal-ionian-central",
+      "name": "Central Ionian Basin",
+      "sea": "Ionian Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1800,
+      "depthM": 3364,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-251280",
+      "spots": [
+        {
+          "x": 390360,
+          "z": -128018
+        },
+        {
+          "x": 399860,
+          "z": -124693
+        },
+        {
+          "x": 383235,
+          "z": -120418
+        }
+      ]
+    },
+    {
+      "id": "shoal-sidra-deep",
+      "name": "Gulf of Sidra Drift",
+      "sea": "Gulf of Sidra",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1750,
+      "depthM": 2336,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-88319",
+      "spots": [
+        {
+          "x": 245620,
+          "z": -512072
+        },
+        {
+          "x": 255120,
+          "z": -508747
+        },
+        {
+          "x": 238495,
+          "z": -504472
+        }
+      ]
+    },
+    {
+      "id": "shoal-aegean-central",
+      "name": "Central Aegean Deep",
+      "sea": "Aegean Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1350,
+      "depthM": 567,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-256163",
+      "spots": [
+        {
+          "x": 907916,
+          "z": 50094
+        },
+        {
+          "x": 917416,
+          "z": 53419
+        },
+        {
+          "x": 900791,
+          "z": 57694
+        }
+      ]
+    },
+    {
+      "id": "shoal-cretan-sea",
+      "name": "Cretan Sea Shoal",
+      "sea": "Cretan Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1550,
+      "depthM": 1298,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-254352",
+      "spots": [
+        {
+          "x": 859669,
+          "z": -228206
+        },
+        {
+          "x": 869169,
+          "z": -224881
+        },
+        {
+          "x": 852544,
+          "z": -220606
+        }
+      ]
+    },
+    {
+      "id": "shoal-karpathos-deep",
+      "name": "Rhodes–Karpathos Deep",
+      "sea": "Levantine Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1650,
+      "depthM": 3249,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-408687",
+      "spots": [
+        {
+          "x": 1179852,
+          "z": -283866
+        },
+        {
+          "x": 1189352,
+          "z": -280541
+        },
+        {
+          "x": 1172727,
+          "z": -276266
+        }
+      ]
+    },
+    {
+      "id": "shoal-levantine-west",
+      "name": "Libyan–Cretan Drift",
+      "sea": "Levantine Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1800,
+      "depthM": 2337,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-8608506",
+      "spots": [
+        {
+          "x": 929846,
+          "z": -489808
+        },
+        {
+          "x": 939346,
+          "z": -486483
+        },
+        {
+          "x": 922721,
+          "z": -482208
+        }
+      ]
+    },
+    {
+      "id": "shoal-cyprus-west",
+      "name": "Antalya–Cyprus Deep",
+      "sea": "Levantine Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1650,
+      "depthM": 2534,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-447025",
+      "spots": [
+        {
+          "x": 1434244,
+          "z": -250470
+        },
+        {
+          "x": 1443744,
+          "z": -247145
+        },
+        {
+          "x": 1427119,
+          "z": -242870
+        }
+      ]
+    },
+    {
+      "id": "shoal-levantine-east",
+      "name": "Levantine Tuna Basin",
+      "sea": "Levantine Sea",
+      "kind": "shoal",
+      "habitat": "open-sea",
+      "method": "hove-to",
+      "radiusM": 1750,
+      "depthM": 2241,
+      "minUnits": 3,
+      "maxUnits": 6,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-146384",
+      "spots": [
+        {
+          "x": 1600915,
+          "z": -473110
+        },
+        {
+          "x": 1610415,
+          "z": -469785
+        },
+        {
+          "x": 1593790,
+          "z": -465510
+        }
+      ]
+    },
+    {
+      "id": "bank-venice-shelf",
+      "name": "Venice–Istria Bank",
+      "sea": "Adriatic Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 950,
+      "depthM": 25,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-3174742",
+      "spots": [
+        {
+          "x": -185969,
+          "z": 803730
+        },
+        {
+          "x": -183337,
+          "z": 806186
+        },
+        {
+          "x": -182526,
+          "z": 802679
+        }
+      ]
+    },
+    {
+      "id": "bank-trieste-shoal",
+      "name": "Grado Offshore Bank",
+      "sea": "Adriatic Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 750,
+      "depthM": 16,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-3174729",
+      "spots": [
+        {
+          "x": -159653,
+          "z": 840466
+        },
+        {
+          "x": -158936,
+          "z": 842117
+        },
+        {
+          "x": -157865,
+          "z": 840670
+        }
+      ]
+    },
+    {
+      "id": "bank-po-shelf",
+      "name": "Po Delta Outer Bank",
+      "sea": "Adriatic Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 900,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-3175980",
+      "spots": [
+        {
+          "x": -197373,
+          "z": 754750
+        },
+        {
+          "x": -194741,
+          "z": 757206
+        },
+        {
+          "x": -193930,
+          "z": 753699
+        }
+      ]
+    },
+    {
+      "id": "bank-rimini-shelf",
+      "name": "Romagna Shallow Shelf",
+      "sea": "Adriatic Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 800,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-3169361",
+      "spots": [
+        {
+          "x": -194741,
+          "z": 703542
+        },
+        {
+          "x": -194024,
+          "z": 705193
+        },
+        {
+          "x": -192953,
+          "z": 703746
+        }
+      ]
+    },
+    {
+      "id": "bank-gargano-shelf",
+      "name": "Manfredonia Bank",
+      "sea": "Adriatic Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 750,
+      "depthM": 25,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-3173958",
+      "spots": [
+        {
+          "x": 109652,
+          "z": 391846
+        },
+        {
+          "x": 110369,
+          "z": 393497
+        },
+        {
+          "x": 111440,
+          "z": 392050
+        }
+      ]
+    },
+    {
+      "id": "bank-gulf-lion-shelf",
+      "name": "Languedoc Offshore Bank",
+      "sea": "Gulf of Lion",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 800,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-3004866",
+      "spots": [
+        {
+          "x": -996708,
+          "z": 584764
+        },
+        {
+          "x": -999080,
+          "z": 584368
+        },
+        {
+          "x": -998093,
+          "z": 585949
+        }
+      ]
+    },
+    {
+      "id": "bank-ebro-shelf",
+      "name": "Ebro Outer Shelf",
+      "sea": "Balearic Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 750,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-3118991",
+      "spots": [
+        {
+          "x": -1233528,
+          "z": 296609
+        },
+        {
+          "x": -1233154,
+          "z": 298451
+        },
+        {
+          "x": -1231072,
+          "z": 301542
+        }
+      ]
+    },
+    {
+      "id": "bank-valencia-shelf",
+      "name": "Valencia Outer Bank",
+      "sea": "Balearic Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 700,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-2518949",
+      "spots": [
+        {
+          "x": -1327800,
+          "z": 134981
+        },
+        {
+          "x": -1329252,
+          "z": 136177
+        },
+        {
+          "x": -1331266,
+          "z": 139332
+        }
+      ]
+    },
+    {
+      "id": "bank-adventure",
+      "name": "Adventure Bank",
+      "sea": "Strait of Sicily",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 950,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-2523890",
+      "spots": [
+        {
+          "x": -253291,
+          "z": -87439
+        },
+        {
+          "x": -252006,
+          "z": -89752
+        },
+        {
+          "x": -241123,
+          "z": -53571
+        }
+      ]
+    },
+    {
+      "id": "bank-kerkennah",
+      "name": "Kerkennah Outer Bank",
+      "sea": "Strait of Sicily",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 1050,
+      "depthM": 16,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-2473633",
+      "spots": [
+        {
+          "x": -293867,
+          "z": -347318
+        },
+        {
+          "x": -291235,
+          "z": -344862
+        },
+        {
+          "x": -290424,
+          "z": -348369
+        }
+      ]
+    },
+    {
+      "id": "bank-gabes",
+      "name": "Gulf of Gabes Flats",
+      "sea": "Strait of Sicily",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 1050,
+      "depthM": 25,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-2470384",
+      "spots": [
+        {
+          "x": -366675,
+          "z": -431922
+        },
+        {
+          "x": -364043,
+          "z": -429466
+        },
+        {
+          "x": -363232,
+          "z": -432973
+        }
+      ]
+    },
+    {
+      "id": "bank-djerba-shelf",
+      "name": "Zarzis Shallow Bank",
+      "sea": "Strait of Sicily",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 900,
+      "depthM": 32,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-2470173",
+      "spots": [
+        {
+          "x": -302639,
+          "z": -476450
+        },
+        {
+          "x": -300007,
+          "z": -473994
+        },
+        {
+          "x": -299196,
+          "z": -477501
+        }
+      ]
+    },
+    {
+      "id": "bank-sirte-shelf",
+      "name": "Misrata Offshore Bank",
+      "sea": "Gulf of Sidra",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 800,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-2214846",
+      "spots": [
+        {
+          "x": 47530,
+          "z": -649533
+        },
+        {
+          "x": 46459,
+          "z": -648086
+        },
+        {
+          "x": 47176,
+          "z": -646435
+        }
+      ]
+    },
+    {
+      "id": "bank-nile-west",
+      "name": "Rosetta Offshore Bank",
+      "sea": "Levantine Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 950,
+      "depthM": 14,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-361360",
+      "spots": [
+        {
+          "x": 1368453,
+          "z": -710222
+        },
+        {
+          "x": 1371085,
+          "z": -707766
+        },
+        {
+          "x": 1371896,
+          "z": -711273
+        }
+      ]
+    },
+    {
+      "id": "bank-nile-east",
+      "name": "Damietta Outer Bank",
+      "sea": "Levantine Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 950,
+      "depthM": 29,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-350211",
+      "spots": [
+        {
+          "x": 1460561,
+          "z": -703542
+        },
+        {
+          "x": 1463193,
+          "z": -701086
+        },
+        {
+          "x": 1464004,
+          "z": -704593
+        }
+      ]
+    },
+    {
+      "id": "bank-pelusium",
+      "name": "Port Said Shallow Bank",
+      "sea": "Levantine Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 850,
+      "depthM": 22,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-358619",
+      "spots": [
+        {
+          "x": 1550914,
+          "z": -732486
+        },
+        {
+          "x": 1553546,
+          "z": -730030
+        },
+        {
+          "x": 1554357,
+          "z": -733537
+        }
+      ]
+    },
+    {
+      "id": "bank-thracian",
+      "name": "Thracian Offshore Bank",
+      "sea": "Aegean Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 700,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-734094",
+      "spots": [
+        {
+          "x": 889843,
+          "z": 315939
+        },
+        {
+          "x": 887395,
+          "z": 316509
+        },
+        {
+          "x": 888981,
+          "z": 317521
+        }
+      ]
+    },
+    {
+      "id": "bank-thermaic",
+      "name": "Thermaic Shelf",
+      "sea": "Aegean Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 700,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-734757",
+      "spots": [
+        {
+          "x": 682472,
+          "z": 258262
+        },
+        {
+          "x": 683189,
+          "z": 259913
+        },
+        {
+          "x": 684260,
+          "z": 258466
+        }
+      ]
+    },
+    {
+      "id": "bank-mersin-shelf",
+      "name": "Cilician Offshore Bank",
+      "sea": "Levantine Sea",
+      "kind": "bank",
+      "habitat": "reef",
+      "method": "anchor",
+      "radiusM": 750,
+      "depthM": 36,
+      "minUnits": 3,
+      "maxUnits": 5,
+      "nearestPort": "gn-308436",
+      "spots": [
+        {
+          "x": 1741986,
+          "z": -151971
+        },
+        {
+          "x": 1743901,
+          "z": -151166
+        },
+        {
+          "x": 1740458,
+          "z": -150115
+        }
+      ]
+    },
+    {
+      "id": "lane-venice-istria",
+      "name": "Venice–Istria Trolling Run",
+      "sea": "Adriatic Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 900,
+      "depthM": 25,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3174742",
+      "from": {
+        "x": -203514,
+        "z": 810410
+      },
+      "to": {
+        "x": -170179,
+        "z": 794825
+      }
+    },
+    {
+      "id": "lane-adriatic-pelagic",
+      "name": "Dalmatian Crossing Run",
+      "sea": "Adriatic Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 950,
+      "depthM": 100,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3191335",
+      "from": {
+        "x": -57019,
+        "z": 628958
+      },
+      "to": {
+        "x": -17544,
+        "z": 606694
+      }
+    },
+    {
+      "id": "lane-otranto",
+      "name": "Strait of Otranto Run",
+      "sea": "Adriatic Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 950,
+      "depthM": 784,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3171785",
+      "from": {
+        "x": 333341,
+        "z": 256036
+      },
+      "to": {
+        "x": 343868,
+        "z": 228206
+      }
+    },
+    {
+      "id": "lane-ligurian-corsica",
+      "name": "Ligurian–Cap Corse Run",
+      "sea": "Ligurian Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 950,
+      "depthM": 729,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3180649",
+      "from": {
+        "x": -504398,
+        "z": 628958
+      },
+      "to": {
+        "x": -486854,
+        "z": 595562
+      }
+    },
+    {
+      "id": "lane-elba-channel",
+      "name": "Corsica–Elba Channel",
+      "sea": "Tyrrhenian Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 900,
+      "depthM": 625,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2976145",
+      "from": {
+        "x": -460537,
+        "z": 517638
+      },
+      "to": {
+        "x": -451765,
+        "z": 484242
+      }
+    },
+    {
+      "id": "lane-tyrrhenian-naples",
+      "name": "Ponza–Capri Pelagic Lane",
+      "sea": "Tyrrhenian Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 900,
+      "depthM": 841,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3164577",
+      "from": {
+        "x": -153512,
+        "z": 313922
+      },
+      "to": {
+        "x": -122810,
+        "z": 283866
+      }
+    },
+    {
+      "id": "lane-gulf-lion",
+      "name": "Marseille–Barcelona Run",
+      "sea": "Gulf of Lion",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 1000,
+      "depthM": 676,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-3127117",
+      "from": {
+        "x": -956163,
+        "z": 528770
+      },
+      "to": {
+        "x": -984234,
+        "z": 498714
+      }
+    },
+    {
+      "id": "lane-balearic-channel",
+      "name": "Ibiza–Mallorca Channel",
+      "sea": "Balearic Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 900,
+      "depthM": 196,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-6355023",
+      "from": {
+        "x": -1144764,
+        "z": 139150
+      },
+      "to": {
+        "x": -1114061,
+        "z": 158074
+      }
+    },
+    {
+      "id": "lane-gibraltar-alboran",
+      "name": "Alboran Strait Run",
+      "sea": "Alboran Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 950,
+      "depthM": 1296,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2517595",
+      "from": {
+        "x": -1706180,
+        "z": -209282
+      },
+      "to": {
+        "x": -1666706,
+        "z": -215961
+      }
+    },
+    {
+      "id": "lane-sardinia-tunisia",
+      "name": "Sardinia–Carthage Lane",
+      "sea": "Strait of Sicily",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 1000,
+      "depthM": 441,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2472706",
+      "from": {
+        "x": -508784,
+        "z": -11132
+      },
+      "to": {
+        "x": -478081,
+        "z": -38962
+      }
+    },
+    {
+      "id": "lane-sicily-malta",
+      "name": "Syracuse–Valletta Run",
+      "sea": "Strait of Sicily",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 950,
+      "depthM": 100,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-2523703",
+      "from": {
+        "x": 8772,
+        "z": -155848
+      },
+      "to": {
+        "x": -7018,
+        "z": -187018
+      }
+    },
+    {
+      "id": "lane-ionian-crossing",
+      "name": "Ionian Pelagic Lane",
+      "sea": "Ionian Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 1050,
+      "depthM": 3249,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-264668",
+      "from": {
+        "x": 298253,
+        "z": -50094
+      },
+      "to": {
+        "x": 337727,
+        "z": -72358
+      }
+    },
+    {
+      "id": "lane-kythira-crete",
+      "name": "Kythira–Crete Passage",
+      "sea": "Cretan Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 900,
+      "depthM": 625,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-259710",
+      "from": {
+        "x": 714929,
+        "z": -228206
+      },
+      "to": {
+        "x": 735105,
+        "z": -253810
+      }
+    },
+    {
+      "id": "lane-aegean-cyclades",
+      "name": "Piraeus–Cyclades Run",
+      "sea": "Aegean Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 850,
+      "depthM": 484,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-258543",
+      "from": {
+        "x": 798264,
+        "z": -61226
+      },
+      "to": {
+        "x": 826335,
+        "z": -86830
+      }
+    },
+    {
+      "id": "lane-rhodes-cyprus",
+      "name": "Rhodes–Cyprus Run",
+      "sea": "Levantine Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 1050,
+      "depthM": 2209,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-257080",
+      "from": {
+        "x": 1298276,
+        "z": -239338
+      },
+      "to": {
+        "x": 1337751,
+        "z": -261602
+      }
+    },
+    {
+      "id": "lane-cyprus-levant",
+      "name": "Cyprus–Beirut Lane",
+      "sea": "Levantine Sea",
+      "kind": "trolling-lane",
+      "habitat": "open-sea",
+      "method": "troll",
+      "radiusM": 1000,
+      "depthM": 2025,
+      "minUnits": 2,
+      "maxUnits": 5,
+      "boutMultiplier": 1.5,
+      "cueSpeciesId": "bluefin-tuna",
+      "nearestPort": "gn-146748",
+      "from": {
+        "x": 1679864,
+        "z": -395186
+      },
+      "to": {
+        "x": 1719339,
+        "z": -417450
+      }
+    },
+    {
+      "id": "lamp-venice-gulf",
+      "name": "Chioggia Night Lamps",
+      "sea": "Adriatic Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 520,
+      "depthM": 25,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-3171286",
+      "spots": [
+        {
+          "x": -214040,
+          "z": 794825
+        },
+        {
+          "x": -211440,
+          "z": 795735
+        }
+      ]
+    },
+    {
+      "id": "lamp-kotor-offshore",
+      "name": "Cattaro Night Lamps",
+      "sea": "Adriatic Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 520,
+      "depthM": 121,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-3199394",
+      "spots": [
+        {
+          "x": 314042,
+          "z": 474223
+        },
+        {
+          "x": 316642,
+          "z": 475133
+        }
+      ]
+    },
+    {
+      "id": "lamp-cote-dazur",
+      "name": "Provence Night Lamps",
+      "sea": "Ligurian Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 550,
+      "depthM": 1193,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-3037456",
+      "spots": [
+        {
+          "x": -682472,
+          "z": 610034
+        },
+        {
+          "x": -679872,
+          "z": 610944
+        }
+      ]
+    },
+    {
+      "id": "lamp-costa-brava",
+      "name": "Catalan Night Lamps",
+      "sea": "Balearic Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 550,
+      "depthM": 100,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-3129028",
+      "spots": [
+        {
+          "x": -1107044,
+          "z": 369582
+        },
+        {
+          "x": -1104444,
+          "z": 370492
+        }
+      ]
+    },
+    {
+      "id": "lamp-malaga-bay",
+      "name": "Malaga Night Lamps",
+      "sea": "Alboran Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 520,
+      "depthM": 421,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-2511852",
+      "spots": [
+        {
+          "x": -1688636,
+          "z": -160301
+        },
+        {
+          "x": -1686036,
+          "z": -159391
+        }
+      ]
+    },
+    {
+      "id": "lamp-salerno-gulf",
+      "name": "Salerno Night Lamps",
+      "sea": "Tyrrhenian Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 560,
+      "depthM": 325,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-3183130",
+      "spots": [
+        {
+          "x": -28071,
+          "z": 278300
+        },
+        {
+          "x": -25471,
+          "z": 279210
+        }
+      ]
+    },
+    {
+      "id": "lamp-palermo-gulf",
+      "name": "Palermo Night Lamps",
+      "sea": "Tyrrhenian Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 550,
+      "depthM": 1333,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-2524765",
+      "spots": [
+        {
+          "x": -133336,
+          "z": 26717
+        },
+        {
+          "x": -130736,
+          "z": 27627
+        }
+      ]
+    },
+    {
+      "id": "lamp-tunis-gulf",
+      "name": "Carthage Night Lamps",
+      "sea": "Strait of Sicily",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 580,
+      "depthM": 64,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-2467914",
+      "spots": [
+        {
+          "x": -392992,
+          "z": -115773
+        },
+        {
+          "x": -390392,
+          "z": -114863
+        }
+      ]
+    },
+    {
+      "id": "lamp-syracuse-offshore",
+      "name": "Syracuse Night Lamps",
+      "sea": "Ionian Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 550,
+      "depthM": 2401,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-2523083",
+      "spots": [
+        {
+          "x": 36843,
+          "z": -106867
+        },
+        {
+          "x": 39443,
+          "z": -105957
+        }
+      ]
+    },
+    {
+      "id": "lamp-saronic-outer",
+      "name": "Saronic Night Lamps",
+      "sea": "Aegean Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 500,
+      "depthM": 111,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-252165",
+      "spots": [
+        {
+          "x": 756158,
+          "z": -24490
+        },
+        {
+          "x": 758758,
+          "z": -23580
+        }
+      ]
+    },
+    {
+      "id": "lamp-heraklion-gulf",
+      "name": "Candia Night Lamps",
+      "sea": "Cretan Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 560,
+      "depthM": 148,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-261745",
+      "spots": [
+        {
+          "x": 893003,
+          "z": -282753
+        },
+        {
+          "x": 891053,
+          "z": -280673
+        }
+      ]
+    },
+    {
+      "id": "lamp-rhodes-east",
+      "name": "Rhodes Night Lamps",
+      "sea": "Levantine Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 540,
+      "depthM": 1807,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-6354951",
+      "spots": [
+        {
+          "x": 1168448,
+          "z": -191470
+        },
+        {
+          "x": 1171048,
+          "z": -190560
+        }
+      ]
+    },
+    {
+      "id": "lamp-antalya-gulf",
+      "name": "Antalya Night Lamps",
+      "sea": "Levantine Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 600,
+      "depthM": 421,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-323777",
+      "spots": [
+        {
+          "x": 1393015,
+          "z": -144716
+        },
+        {
+          "x": 1395615,
+          "z": -143806
+        }
+      ]
+    },
+    {
+      "id": "lamp-alexandria-offshore",
+      "name": "Pharos Night Lamps",
+      "sea": "Levantine Sea",
+      "kind": "lamp",
+      "habitat": "coast",
+      "method": "hove-to",
+      "radiusM": 560,
+      "depthM": 101,
+      "minUnits": 4,
+      "maxUnits": 7,
+      "nightOnly": true,
+      "nearestPort": "gn-361058",
+      "spots": [
+        {
+          "x": 1305294,
+          "z": -739165
+        },
+        {
+          "x": 1307894,
+          "z": -738255
+        }
+      ]
+    }
+  ]
+}

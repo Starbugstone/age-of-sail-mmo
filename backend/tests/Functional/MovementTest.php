@@ -76,6 +76,102 @@ final class MovementTest extends WebCase
         self::assertSame([], static::getContainer()->get(\App\Economy\LedgerAudit::class)->checkAll());
     }
 
+    public function testOffshoreShoalHoveToShallowBankTrollingLaneAndNightLamp(): void
+    {
+        $data = static::getContainer()->get(MovementData::class);
+        $path = \dirname(__DIR__, 3).'/shared/data/world/mediterranean/fishing-grounds.json';
+        /** @var array{grounds: list<array<string, mixed>>} $catalog */
+        $catalog = json_decode((string) file_get_contents($path), true, 32, \JSON_THROW_ON_ERROR);
+        $byKind = [];
+        foreach ($catalog['grounds'] as $g) {
+            $byKind[(string) $g['kind']] ??= $g;
+        }
+        $day = intdiv(self::T0, 86400000);
+
+        // 1. Open-sea shoal: deep water refuses anchor, but hove-to (furled, <1 kn) casts & hauls without anchor!
+        $shoal = $byKind['shoal'];
+        /** @var list<array{x:int,z:int}> $shoalSpots */
+        $shoalSpots = $shoal['spots'];
+        $sp = $shoalSpots[$day % \count($shoalSpots)];
+        $u1 = $this->user('Elena');
+        $this->join($u1);
+        $this->seed($u1, $sp['x'], $sp['z'], self::T0 + 300000);
+        $this->postJson('/api/v1/movement/anchor/down', ['epoch' => 1]);
+        self::assertSame('too_deep', $this->errorCode());
+        $market = '/api/v1/markets/'.(string) $shoal['nearestPort'];
+        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'total' => 0, 'commandId' => 'offshore-shoal-cast'];
+        $this->postJson($market, $cast);
+        self::assertResponseIsSuccessful();
+        $this->clock->sleep(121);
+        $this->join($u1);
+        $this->postJson($market, [...$cast, 'epoch' => 2, 'side' => 'haul', 'commandId' => 'offshore-shoal-haul']);
+        self::assertResponseIsSuccessful();
+        $shoalGround = $data->offshoreGroundAt(new Pose($sp['x'], $sp['z'], 0, 0), self::T0);
+        self::assertNotNull($shoalGround);
+        $expectedBout = $data->feedingBout($shoalGround, self::T0);
+        self::assertSame($expectedBout ? 9 : 6, $this->json()['board']['hold']['fresh-fish']);
+
+        // 2. Offshore shallow bank: real ETOPO1 <= 40 m bank allows anchoring far from shore!
+        $bank = $byKind['bank'];
+        /** @var list<array{x:int,z:int}> $bankSpots */
+        $bankSpots = $bank['spots'];
+        $bp = $bankSpots[$day % \count($bankSpots)];
+        $u2 = $this->user('Marco');
+        $this->join($u2);
+        $this->seed($u2, $bp['x'], $bp['z'], self::T0 + 300000);
+        $this->postJson('/api/v1/movement/anchor/down', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        $bankMarket = '/api/v1/markets/'.(string) $bank['nearestPort'];
+        $this->postJson($bankMarket, [...$cast, 'commandId' => 'offshore-bank-cast']);
+        self::assertResponseIsSuccessful();
+
+        // 3. Trolling lane: refuses stopped ship, succeeds while sailing >= 2 kn!
+        $lane = $byKind['trolling-lane'];
+        /** @var array{x:int,z:int} $from */
+        $from = $lane['from'];
+        /** @var array{x:int,z:int} $to */
+        $to = $lane['to'];
+        $mx = ($from['x'] + $to['x']) / 2;
+        $mz = ($from['z'] + $to['z']) / 2;
+        $u3 = $this->user('Chiara');
+        $this->join($u3);
+        $this->seed($u3, $mx, $mz, self::T0 + 300000);
+        $laneMarket = '/api/v1/markets/'.(string) $lane['nearestPort'];
+        $this->postJson($laneMarket, [...$cast, 'commandId' => 'lane-stopped-cast']);
+        self::assertSame('too_slow', $this->errorCode());
+
+        // Seed moving at 3 m/s (~5.8 kn) along the lane for 150 s so both cast and haul run under way
+        $nowMs = (int) $this->clock->now()->format('Uv');
+        $heading = atan2($to['x'] - $from['x'], $to['z'] - $from['z']);
+        $movingIntent = new Intent(1, rad2deg($heading), 'full', false, null);
+        $leg = new Leg(150000, 0.0, 3.0, 5.0, 1.0);
+        $this->store($u3, static fn (int $id): array => [
+            'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 2,
+            'intent_seq' => 1, 'intent' => $movingIntent,
+            'plan' => new Plan($id, 'sea:mediterranean', 1, 2, $nowMs, new Pose($mx, $mz, $heading, 3.0), [$leg], $nowMs + 150000, 'open', ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $movingIntent),
+            'anchored' => false, 'cast_ms' => null, 'fish_ready_ms' => null, 'plan_end_ms' => $nowMs + 150000, 'lease_until_ms' => $nowMs + 300000, 'lease_renewed_ms' => $nowMs, 'updated_at_ms' => $nowMs,
+        ]);
+        $this->postJson($laneMarket, [...$cast, 'commandId' => 'lane-moving-cast']);
+        self::assertResponseIsSuccessful();
+        $this->clock->sleep(90);
+        $this->postJson($laneMarket, [...$cast, 'side' => 'haul', 'commandId' => 'lane-moving-haul']);
+        self::assertResponseIsSuccessful();
+        self::assertGreaterThanOrEqual(3, $this->json()['board']['hold']['fresh-fish']);
+
+        // 4. Night lamp ground: midday refuses with daylight_only
+        $lamp = $byKind['lamp'];
+        /** @var list<array{x:int,z:int}> $lampSpots */
+        $lampSpots = $lamp['spots'];
+        $lp = $lampSpots[$day % \count($lampSpots)];
+        $u4 = $this->user('Matteo');
+        $this->join($u4);
+        $this->seed($u4, $lp['x'], $lp['z'], $nowMs + 300000);
+        $this->postJson('/api/v1/markets/'.(string) $lamp['nearestPort'], [...$cast, 'commandId' => 'offshore-lamp-day-001']);
+        self::assertSame('daylight_only', $this->errorCode());
+
+        self::assertSame([], static::getContainer()->get(\App\Economy\LedgerAudit::class)->checkAll());
+    }
+
     public function testRequiresSignIn(): void
     {
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);

@@ -27,6 +27,7 @@ import {
   type Site,
 } from './chart';
 import type { FishingMark } from './fishingChart';
+import { groundKindLabel, groundMethodHint, nearestOffshoreGround } from './fishing';
 import { chartMarker } from './chartMarker';
 import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
@@ -123,10 +124,36 @@ function setGrounds(marks: FishingMark[]) {
   grounds.value = marks;
 }
 const portNames = new Map(towns.map((t) => [t.id, t.name]));
+function formatSize(m: number) {
+  return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+}
 function fishingTitle(mark: FishingMark) {
-  return mark.count > 1
-    ? 'Zoom to ' + mark.count + ' fishing grounds'
-    : 'Plot fishing ground near ' + portNames.get(mark.bank.port) + ' · Anchor within 100 m';
+  if (mark.count > 1) return 'Zoom to ' + mark.count + ' fishing grounds';
+  const b = mark.bank;
+  if (!b.offshore) {
+    return `Plot fishing ground near ${portNames.get(b.port)} · Anchor within ${b.radiusM} m`;
+  }
+  const boutText = mark.bout ? ' · Birds working now' : '';
+  const lampText = b.nightOnly ? (mark.lampOpen ? ' · Active now' : ' · Opens at dusk') : '';
+  return `Plot ${b.name} · ${groundKindLabel(b.kind)} (${formatSize(b.radiusM)}) · ${groundMethodHint(b)}${boutText}${lampText}`;
+}
+function markBadge(mark: FishingMark) {
+  if (mark.count > 1) return String(mark.count);
+  const b = mark.bank;
+  if (!b.offshore) return view.value.spanM <= 50000 ? 'Fishing' : '';
+  if (view.value.spanM <= 140000) return b.name;
+  switch (b.kind) {
+    case 'shoal':
+      return mark.bout ? 'Shoal · Boil' : 'Shoal';
+    case 'bank':
+      return 'Bank';
+    case 'trolling-lane':
+      return 'Troll lane';
+    case 'lamp':
+      return 'Lamp';
+    default:
+      return 'Fishing';
+  }
 }
 function chooseGround(mark: FishingMark, shift: boolean) {
   const { x, z } = mark.bank;
@@ -138,7 +165,18 @@ function chooseGround(mark: FishingMark, shift: boolean) {
 function findFishing() {
   if (!props.ship?.bank) return;
   showFishing.value = true;
-  focusStop(props.ship.bank);
+  const spanM = props.ship.bank.offshore ? Math.max(24000, props.ship.bank.radiusM * 18) : 12000;
+  selected.value = undefined;
+  move(props.ship.bank, spanM);
+  canvas.value?.focus();
+}
+function findOffshore() {
+  if (!props.ship) return;
+  showFishing.value = true;
+  const target = props.ship.offshoreBank ?? nearestOffshoreGround(props.ship.pos, props.ship.utcMs ?? Date.now());
+  selected.value = undefined;
+  move(target, Math.max(48000, target.radiusM * 26));
+  canvas.value?.focus();
 }
 const observer = new ResizeObserver(() => {
   if (full) fit();
@@ -390,10 +428,25 @@ onBeforeUnmount(() => {
         @lostpointercapture="release"
       ></canvas>
       <svg v-if="grounds.length" class="grounds" aria-hidden="true">
-        <g v-for="mark in grounds" :key="mark.bank.port">
-          <line :x1="mark.x" :y1="mark.y" :x2="mark.left" :y2="mark.top" stroke="#075858" stroke-width="1.5" />
+        <g v-for="mark in grounds" :key="mark.bank.id">
+          <line
+            :x1="mark.x"
+            :y1="mark.y"
+            :x2="mark.left"
+            :y2="mark.top"
+            :stroke="
+              mark.bank.kind === 'bank'
+                ? '#8b5c1a'
+                : mark.bank.kind === 'trolling-lane'
+                  ? '#116d52'
+                  : mark.bank.kind === 'lamp'
+                    ? '#3c3684'
+                    : '#075858'
+            "
+            stroke-width="1.5"
+          />
           <circle
-            v-if="mark.count === 1"
+            v-if="mark.count === 1 && !mark.bank.offshore"
             :cx="mark.x"
             :cy="mark.y"
             :r="mark.radius"
@@ -401,25 +454,75 @@ onBeforeUnmount(() => {
             stroke="#065252"
             stroke-width="2"
           />
-          <circle :cx="mark.x" :cy="mark.y" r="3" fill="#075858" stroke="#fff4ce" stroke-width="1.5" />
+          <circle
+            :cx="mark.x"
+            :cy="mark.y"
+            r="3"
+            :fill="
+              mark.bank.kind === 'bank'
+                ? '#8b5c1a'
+                : mark.bank.kind === 'trolling-lane'
+                  ? '#116d52'
+                  : mark.bank.kind === 'lamp'
+                    ? '#3c3684'
+                    : '#075858'
+            "
+            stroke="#fff4ce"
+            stroke-width="1.5"
+          />
         </g>
       </svg>
       <button
         v-for="mark in grounds"
-        :key="mark.bank.port"
+        :key="mark.bank.id"
         class="fish-mark"
+        :class="['kind-' + mark.bank.kind, { bout: mark.bout && mark.count === 1 }]"
         :style="{ left: mark.left + 'px', top: mark.top + 'px' }"
         :title="fishingTitle(mark)"
         :aria-label="fishingTitle(mark)"
         @click="chooseGround(mark, $event.shiftKey)"
       >
-        <svg width="20" height="14" viewBox="0 0 24 16" aria-hidden="true">
+        <svg
+          v-if="mark.bank.kind === 'bank' && mark.count === 1"
+          width="16"
+          height="14"
+          viewBox="0 0 18 16"
+          aria-hidden="true"
+        >
+          <path fill="none" stroke="currentColor" stroke-width="1.8" d="M9 2v11M5 5h8M3 10a6 5 0 0 0 12 0" />
+          <circle cx="9" cy="2.5" r="1.4" fill="currentColor" />
+        </svg>
+        <svg
+          v-else-if="mark.bank.kind === 'trolling-lane' && mark.count === 1"
+          width="18"
+          height="14"
+          viewBox="0 0 20 14"
+          aria-hidden="true"
+        >
+          <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M2 7h14M12 3l4 4-4 4" />
+        </svg>
+        <svg
+          v-else-if="mark.bank.kind === 'lamp' && mark.count === 1"
+          width="15"
+          height="14"
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+        >
+          <circle cx="8" cy="8" r="4" fill="currentColor" />
+          <path stroke="currentColor" stroke-width="1.5" d="M8 1v2M8 13v2M1 8h2M13 8h2" />
+        </svg>
+        <svg v-else width="20" height="14" viewBox="0 0 24 16" aria-hidden="true">
           <path fill="currentColor" d="M1 2 7 6Q16 -3 24 8Q16 19 7 10L1 14 2 8Z" />
           <circle cx="18" cy="7" r="1.4" fill="#075858" />
         </svg>
-        <span v-if="mark.count > 1">{{ mark.count }}</span>
-        <span v-else-if="view.spanM <= 50000">Fishing</span>
+        <span v-if="markBadge(mark)">{{ markBadge(mark) }}</span>
       </button>
+      <div v-if="showFishing && ship?.bank" class="fish-legend" aria-label="Fishing ground legend">
+        <span class="leg-shoal">Shoal · Hove-to</span>
+        <span class="leg-bank">Bank · Anchor</span>
+        <span class="leg-lane">Trolling · 2+ kn</span>
+        <span class="leg-lamp">Lamp · Night</span>
+      </div>
       <span v-if="moving" class="drag-mark" :style="{ left: moving.x + 'px', top: moving.y + 'px' }">{{
         moving.index + 1
       }}</span>
@@ -492,6 +595,7 @@ onBeforeUnmount(() => {
           }}</a></small
         >
         <button v-if="ship?.bank" @click="findFishing">Find nearest fishing ground</button>
+        <button v-if="ship?.bank" @click="findOffshore">Find nearest offshore ground</button>
         <button v-if="ship && legs.length" :aria-pressed="append" @click="append = !append">
           Add stop {{ append ? '✓' : '· Shift-click' }}
         </button>
@@ -680,18 +784,64 @@ button.fish-mark {
   min-height: 28px;
   padding: 3px 7px;
   font:
-    bold 13px Georgia,
+    bold 12px Georgia,
     serif;
   background: #075858;
   border: 1.5px solid #fff4ce;
   color: #fff4ce;
   border-radius: 16px;
   box-shadow: 0 1px 3px #10212b88;
+  white-space: nowrap;
+}
+button.fish-mark.kind-shoal {
+  background: #0c6270;
+}
+button.fish-mark.kind-shoal.bout {
+  background: #0b7a82;
+  border-color: #ffda98;
+}
+button.fish-mark.kind-bank {
+  background: #7c5218;
+}
+button.fish-mark.kind-trolling-lane {
+  background: #14694d;
+}
+button.fish-mark.kind-lamp {
+  background: #39347d;
 }
 button.fish-mark:hover,
 button.fish-mark:focus-visible {
   background: #133646;
   color: white;
+}
+.fish-legend {
+  position: absolute;
+  top: 0.6em;
+  right: 0.6em;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  pointer-events: none;
+  font-size: 0.76em;
+}
+.fish-legend span {
+  padding: 2px 7px;
+  border-radius: 10px;
+  border: 1px solid #fff4ceaa;
+  color: #fff4ce;
+  font-weight: 600;
+}
+.fish-legend .leg-shoal {
+  background: #0c6270dd;
+}
+.fish-legend .leg-bank {
+  background: #7c5218dd;
+}
+.fish-legend .leg-lane {
+  background: #14694ddd;
+}
+.fish-legend .leg-lamp {
+  background: #39347ddd;
 }
 aside,
 .scale {

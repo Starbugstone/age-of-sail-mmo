@@ -22,6 +22,7 @@ const ShoreVisit = defineAsyncComponent(() => import('./ShoreVisit.vue'));
 import { arrivalTimes, duration } from './arrival';
 import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
+import { groundKindLabel } from './fishing';
 import { browserStore, memoryStore } from './soloStore';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
 import SailingInstruments from './SailingInstruments.vue';
@@ -68,6 +69,13 @@ const settings = ref(false);
 const instruments = ref<InstanceType<typeof SailingInstruments>>();
 function plotBank() {
   const bank = ship.value?.bank;
+  if (!bank) return;
+  if (compact.value) closeMenu();
+  else instruments.value?.closeSettings();
+  void game?.plot({ x: bank.x, z: bank.z });
+}
+function plotOffshore() {
+  const bank = ship.value?.offshoreBank;
   if (!bank) return;
   if (compact.value) closeMenu();
   else instruments.value?.closeSettings();
@@ -426,7 +434,11 @@ onBeforeUnmount(() => {
               </svg>
               Menu
             </button>
-            <strong :title="town?.name">{{ town?.name }} · {{ range(ship.range) }}</strong>
+            <strong :title="ship.range > 3500 ? ship.seaBasin : town?.name">{{
+              ship.range > 3500
+                ? ship.seaBasin + ' · ' + town?.name + ' ' + range(ship.range)
+                : town?.name + ' · ' + range(ship.range)
+            }}</strong>
             <button
               v-if="!compact && !docked"
               class="ships"
@@ -457,11 +469,34 @@ onBeforeUnmount(() => {
             <button v-if="compact && !ship.anchored" @click="plotBank">
               Fishing ground · {{ range(ship.bank.range) }}
             </button>
-            <small v-if="ship.bank.range <= 100 && !ship.anchored">Slow below 1 kn, then anchor to fish.</small>
-            <button v-if="ship.anchored && !ship.weighing" :disabled="!ship.canFish" @click="game?.fish()">
+            <button v-if="compact && !ship.anchored && ship.offshoreBank.id !== ship.bank.id" @click="plotOffshore">
+              Offshore: {{ ship.offshoreBank.name }} · {{ range(ship.offshoreBank.range) }}
+            </button>
+            <div v-if="ship.activeGround" class="ground-banner" data-testid="active-ground">
+              <strong>{{ ship.activeGround.name }} · {{ groundKindLabel(ship.activeGround.kind) }}</strong>
+              <small v-if="ship.fishBout" class="bout-pill">Birds working · ×1.5 catch</small>
+            </div>
+            <small v-if="ship.fishHint">{{ ship.fishHint }}</small>
+            <button
+              v-if="(ship.anchored || ship.activeGround || ship.netsOut) && !ship.weighing"
+              :disabled="!ship.canFish"
+              data-testid="fish-action"
+              @click="game?.fish()"
+            >
               {{ ship.netLabel }}
             </button>
-            <small v-if="ship.netsOut">Weighing anchor abandons the catch.</small>
+            <small v-if="ship.netsOut && ship.activeGround?.method === 'anchor'"
+              >Weighing anchor abandons the catch.</small
+            >
+            <small v-else-if="ship.netsOut && ship.activeGround?.method === 'hove-to'"
+              >Making way or leaving the ground abandons the catch.</small
+            >
+            <small v-else-if="ship.netsOut && ship.activeGround?.method === 'troll'"
+              >Keep sailing at 2+ kn inside the lane until haul.</small
+            >
+            <small v-if="ship.wildlifeNotice" class="sighting-note" role="status" data-testid="wildlife-notice">
+              {{ ship.wildlifeNotice.text }}
+            </small>
           </template>
           <small v-if="dockError" role="alert">{{ dockError }}</small>
         </section>
@@ -494,7 +529,7 @@ onBeforeUnmount(() => {
         >
           <template #details>
             <div class="position">
-              <strong>{{ town?.name }} · {{ range(ship.range) }}</strong>
+              <strong>{{ ship.seaBasin }} · {{ town?.name }} ({{ range(ship.range) }})</strong>
               <span v-if="caption && ship.range < 2300">{{ caption }}</span>
               <small v-if="geo"
                 >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
@@ -503,6 +538,17 @@ onBeforeUnmount(() => {
               <button v-if="!docked && !ship.anchored" @click="plotBank">
                 Plot fishing ground · {{ range(ship.bank.range) }}
               </button>
+              <button v-if="!docked && !ship.anchored" @click="plotOffshore">
+                Plot offshore: {{ ship.offshoreBank.name }} · {{ range(ship.offshoreBank.range) }}
+              </button>
+              <details v-if="ship.sightings.length" class="sea-log" data-testid="sea-log">
+                <summary>Sea log · {{ ship.sightings.length }} species spotted</summary>
+                <ul>
+                  <li v-for="s in ship.sightings" :key="s.speciesId">
+                    <strong>{{ s.name }}</strong> · {{ s.sea }} ({{ s.count }}×)
+                  </li>
+                </ul>
+              </details>
             </div>
           </template>
           <CaptainMenu v-if="CaptainMenu && account" :account="account" />
@@ -780,6 +826,33 @@ small {
 }
 .sailing:not(.compact) .location > button {
   padding: 0.34em 0.5em;
+}
+.ground-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  padding: 0.25em 0.45em;
+  border-radius: 4px;
+  background: #10323f;
+  border: 1px solid #4fa9a888;
+  font-size: 0.86em;
+}
+.bout-pill {
+  color: #ffda98;
+  font-weight: 600;
+}
+.sighting-note {
+  color: #cdebe9;
+  font-style: italic;
+}
+.sea-log {
+  font-size: 0.85em;
+  border-top: 1px solid #ac925e55;
+  padding-top: 0.35em;
+}
+.sea-log ul {
+  margin: 0.3em 0 0;
+  padding-left: 1.1em;
 }
 .map {
   top: 1em;
