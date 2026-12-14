@@ -91,6 +91,8 @@ const liveOnSea = (page: Page) =>
 interface Board {
   purse: number;
   hold: Record<string, number>;
+  cost?: { hold: Record<string, number | null> };
+  index?: { goods: Record<string, { average: number; ports: number }> };
 }
 
 test('online build opens the front door before the world loads', async ({ page }) => {
@@ -176,6 +178,15 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   expect(after.board.hold.grain).toBe((before.board.hold.grain ?? 0) + 5);
   expect(after.board.purse).toBeLessThan(before.board.purse);
   await expect(purseText(page)).toHaveText(`${(after.board.purse / 100).toFixed(2)} silver`);
+  // Only Venice's own goods, priced against the server's map average, with the price paid for the hold.
+  const grain = market(page).getByTestId('market-grain');
+  const paid = Math.round(after.board.cost!.hold.grain! / after.board.hold.grain!);
+  await expect(grain.getByTestId('paid-hold')).toHaveText(`Paid ${(paid / 100).toFixed(2)} each on average`);
+  await expect(grain.getByTestId('versus-average')).toContainText(/map average \(\d+\.\d\d\)/);
+  await expect(market(page).getByTestId('market-glass')).toContainText('Made here');
+  await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
+  await expect(market(page).getByTestId('market-rumours')).toContainText('Word on the quay');
+  expect(after.board.index!.goods.glass!.ports).toBeGreaterThan(1);
 
   // Reload: the server answers the same purse and hold; nothing of the captain is kept in the browser.
   await page.reload();
@@ -277,6 +288,14 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   await market(page).getByRole('button', { name: 'Buy Grain' }).click();
   await expect(market(page).getByRole('status')).toContainText('Bought 25 × Grain for 46.50 silver.');
   await expect(purseText(page)).not.toHaveText(start ?? '');
+  // The solo board surveys its own map: average labels, the price paid and the quay's trade links.
+  const grain = market(page).getByTestId('market-grain');
+  await expect(grain.getByTestId('paid-hold')).toHaveText('Paid 1.86 each on average');
+  await expect(grain.getByTestId('versus-average')).toContainText(/map average \(1\.85\)/);
+  await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
+  await expect(market(page).getByTestId('market-rumours')).toContainText('fetches a high price at');
+  await market(page).getByTestId('market-rumours').locator('summary').click();
+  await page.screenshot({ path: 'lab-captures/atlas/market-regional-goods.png' });
   await expect(warning).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   expect(await gameKeys(page)).toEqual([]);

@@ -39,6 +39,8 @@ final class CaptainCatalog
     private ?array $data = null;
     private ?EconomyCatalogue $economy = null;
     private ?string $rulesVersion = null;
+    /** @var array<string, Commodity>|null */
+    private ?array $goods = null;
 
     public function __construct(private readonly string $sharedDataDir)
     {
@@ -105,12 +107,27 @@ final class CaptainCatalog
         return $this->economy()->itemPrice($id);
     }
 
-    /** @return Commodity|null */
+    /**
+     * A staple from commodities.json or a Mediterranean regional good from goods.json.
+     *
+     * @return Commodity|null
+     */
     public function commodity(string $id): ?array
     {
         $c = $this->economy()->commodity($id);
+        if (null !== $c) {
+            return ['id' => $c->id, 'name' => $c->name, 'unitMassKg' => $c->unitMassKg, 'stackLimit' => $c->stackLimit];
+        }
+        if (null === $this->goods) {
+            /** @var array{goods: list<Commodity>} $data */
+            $data = json_decode($this->read('economy/goods.json'), true, 32, \JSON_THROW_ON_ERROR);
+            $this->goods = [];
+            foreach ($data['goods'] as $g) {
+                $this->goods[$g['id']] = ['id' => $g['id'], 'name' => $g['name'], 'unitMassKg' => $g['unitMassKg'], 'stackLimit' => $g['stackLimit']];
+            }
+        }
 
-        return null === $c ? null : ['id' => $c->id, 'name' => $c->name, 'unitMassKg' => $c->unitMassKg, 'stackLimit' => $c->stackLimit];
+        return $this->goods[$id] ?? null;
     }
 
     /** @return array<string, list<string>> wardrobe slot => allowed palette keys */

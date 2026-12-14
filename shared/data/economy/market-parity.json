@@ -1,0 +1,709 @@
+{
+  "note": "Pinned by frontend/apps/ocean-lab/src/atlas/tradeIndex.test.ts and backend/tests/Unit/Market/MarketParityTest.php. Regenerate with UPDATE_PARITY=1 npx vitest run tradeIndex after an intended rule change.",
+  "averages": {
+    "grain": {
+      "average": 185,
+      "ports": 1005
+    },
+    "olive-oil": {
+      "average": 246,
+      "ports": 535
+    },
+    "wine": {
+      "average": 278,
+      "ports": 498
+    },
+    "salt": {
+      "average": 157,
+      "ports": 519
+    },
+    "timber": {
+      "average": 358,
+      "ports": 557
+    },
+    "fresh-fish": {
+      "average": 144,
+      "ports": 1005
+    },
+    "salted-fish": {
+      "average": 207,
+      "ports": 538
+    },
+    "soap": {
+      "average": 707,
+      "ports": 179
+    },
+    "figs": {
+      "average": 477,
+      "ports": 157
+    },
+    "cotton": {
+      "average": 828,
+      "ports": 174
+    },
+    "leather": {
+      "average": 890,
+      "ports": 195
+    },
+    "dates": {
+      "average": 594,
+      "ports": 174
+    },
+    "carpets": {
+      "average": 2474,
+      "ports": 71
+    },
+    "spices": {
+      "average": 4287,
+      "ports": 89
+    },
+    "coral": {
+      "average": 3288,
+      "ports": 86
+    },
+    "glass": {
+      "average": 1344,
+      "ports": 164
+    },
+    "marble": {
+      "average": 1841,
+      "ports": 160
+    },
+    "sugar": {
+      "average": 1090,
+      "ports": 174
+    },
+    "currants": {
+      "average": 582,
+      "ports": 151
+    },
+    "cork": {
+      "average": 382,
+      "ports": 194
+    },
+    "silk": {
+      "average": 3714,
+      "ports": 70
+    },
+    "mastic": {
+      "average": 3127,
+      "ports": 60
+    },
+    "saffron": {
+      "average": 2992,
+      "ports": 85
+    }
+  },
+  "lines": {
+    "gn-3164603": {
+      "grain": {
+        "target": 624,
+        "value": 177,
+        "flow": 30,
+        "swing": 18
+      },
+      "olive-oil": {
+        "target": 576,
+        "value": 245,
+        "flow": 30,
+        "swing": 18
+      },
+      "wine": {
+        "target": 618,
+        "value": 286,
+        "flow": 30,
+        "swing": 18
+      },
+      "salt": {
+        "target": 702,
+        "value": 116,
+        "flow": 30,
+        "swing": 18
+      },
+      "timber": {
+        "target": 462,
+        "value": 447,
+        "flow": 30,
+        "swing": 18
+      },
+      "fresh-fish": {
+        "target": 564,
+        "value": 152,
+        "flow": 30,
+        "swing": 18
+      },
+      "salted-fish": {
+        "target": 606,
+        "value": 200,
+        "flow": 30,
+        "swing": 18
+      },
+      "glass": {
+        "target": 307,
+        "value": 636,
+        "flow": 30,
+        "swing": 18
+      },
+      "soap": {
+        "target": 223,
+        "value": 748,
+        "flow": 30,
+        "swing": 18
+      },
+      "figs": {
+        "target": 259,
+        "value": 532,
+        "flow": 30,
+        "swing": 18
+      },
+      "currants": {
+        "target": 256,
+        "value": 592,
+        "flow": 30,
+        "swing": 18
+      },
+      "sugar": {
+        "target": 180,
+        "value": 1162,
+        "flow": 30,
+        "swing": 18
+      },
+      "carpets": {
+        "target": 87,
+        "value": 2574,
+        "flow": 30,
+        "swing": 18
+      },
+      "saffron": {
+        "target": 58,
+        "value": 3456,
+        "flow": 30,
+        "swing": 18
+      }
+    },
+    "gn-3181402": {
+      "grain": {
+        "target": 25,
+        "value": 146,
+        "flow": 1,
+        "swing": 65
+      },
+      "olive-oil": {
+        "target": 19,
+        "value": 257,
+        "flow": 1,
+        "swing": 65
+      },
+      "fresh-fish": {
+        "target": 14,
+        "value": 179,
+        "flow": 1,
+        "swing": 65
+      },
+      "salted-fish": {
+        "target": 20,
+        "value": 211,
+        "flow": 1,
+        "swing": 65
+      },
+      "glass": {
+        "target": 10,
+        "value": 579,
+        "flow": 1,
+        "swing": 65
+      },
+      "sugar": {
+        "target": 6,
+        "value": 1115,
+        "flow": 1,
+        "swing": 65
+      }
+    },
+    "gn-259973": {
+      "grain": {
+        "target": 269,
+        "value": 153,
+        "flow": 12,
+        "swing": 30
+      },
+      "wine": {
+        "target": 216,
+        "value": 280,
+        "flow": 12,
+        "swing": 30
+      },
+      "salt": {
+        "target": 232,
+        "value": 147,
+        "flow": 12,
+        "swing": 30
+      },
+      "timber": {
+        "target": 213,
+        "value": 351,
+        "flow": 12,
+        "swing": 30
+      },
+      "fresh-fish": {
+        "target": 230,
+        "value": 149,
+        "flow": 12,
+        "swing": 30
+      },
+      "salted-fish": {
+        "target": 188,
+        "value": 248,
+        "flow": 12,
+        "swing": 30
+      },
+      "glass": {
+        "target": 49,
+        "value": 1377,
+        "flow": 12,
+        "swing": 30
+      },
+      "sugar": {
+        "target": 58,
+        "value": 1146,
+        "flow": 12,
+        "swing": 30
+      },
+      "leather": {
+        "target": 66,
+        "value": 910,
+        "flow": 12,
+        "swing": 30
+      },
+      "cork": {
+        "target": 78,
+        "value": 444,
+        "flow": 12,
+        "swing": 30
+      },
+      "mastic": {
+        "target": 45,
+        "value": 1540,
+        "flow": 12,
+        "swing": 30
+      }
+    },
+    "gn-361058": {
+      "grain": {
+        "target": 738,
+        "value": 151,
+        "flow": 30,
+        "swing": 18
+      },
+      "olive-oil": {
+        "target": 558,
+        "value": 237,
+        "flow": 30,
+        "swing": 18
+      },
+      "wine": {
+        "target": 600,
+        "value": 277,
+        "flow": 30,
+        "swing": 18
+      },
+      "salt": {
+        "target": 642,
+        "value": 162,
+        "flow": 30,
+        "swing": 18
+      },
+      "timber": {
+        "target": 444,
+        "value": 436,
+        "flow": 30,
+        "swing": 18
+      },
+      "fresh-fish": {
+        "target": 636,
+        "value": 147,
+        "flow": 30,
+        "swing": 18
+      },
+      "salted-fish": {
+        "target": 588,
+        "value": 194,
+        "flow": 30,
+        "swing": 18
+      },
+      "soap": {
+        "target": 212,
+        "value": 733,
+        "flow": 30,
+        "swing": 18
+      },
+      "figs": {
+        "target": 244,
+        "value": 522,
+        "flow": 30,
+        "swing": 18
+      },
+      "cotton": {
+        "target": 468,
+        "value": 372,
+        "flow": 30,
+        "swing": 18
+      },
+      "leather": {
+        "target": 147,
+        "value": 975,
+        "flow": 30,
+        "swing": 18
+      },
+      "dates": {
+        "target": 235,
+        "value": 629,
+        "flow": 30,
+        "swing": 18
+      },
+      "carpets": {
+        "target": 82,
+        "value": 2520,
+        "flow": 30,
+        "swing": 18
+      },
+      "spices": {
+        "target": 170,
+        "value": 2176,
+        "flow": 30,
+        "swing": 18
+      },
+      "coral": {
+        "target": 63,
+        "value": 3770,
+        "flow": 30,
+        "swing": 18
+      }
+    },
+    "gn-2995469": {
+      "grain": {
+        "target": 588,
+        "value": 181,
+        "flow": 30,
+        "swing": 18
+      },
+      "olive-oil": {
+        "target": 762,
+        "value": 196,
+        "flow": 30,
+        "swing": 18
+      },
+      "wine": {
+        "target": 582,
+        "value": 261,
+        "flow": 30,
+        "swing": 18
+      },
+      "salt": {
+        "target": 624,
+        "value": 153,
+        "flow": 30,
+        "swing": 18
+      },
+      "timber": {
+        "target": 576,
+        "value": 365,
+        "flow": 30,
+        "swing": 18
+      },
+      "fresh-fish": {
+        "target": 618,
+        "value": 139,
+        "flow": 30,
+        "swing": 18
+      },
+      "salted-fish": {
+        "target": 420,
+        "value": 256,
+        "flow": 30,
+        "swing": 18
+      },
+      "glass": {
+        "target": 136,
+        "value": 1415,
+        "flow": 30,
+        "swing": 18
+      },
+      "marble": {
+        "target": 88,
+        "value": 1846,
+        "flow": 30,
+        "swing": 18
+      },
+      "soap": {
+        "target": 489,
+        "value": 343,
+        "flow": 30,
+        "swing": 18
+      },
+      "currants": {
+        "target": 231,
+        "value": 600,
+        "flow": 30,
+        "swing": 18
+      },
+      "sugar": {
+        "target": 162,
+        "value": 1092,
+        "flow": 30,
+        "swing": 18
+      },
+      "leather": {
+        "target": 183,
+        "value": 936,
+        "flow": 30,
+        "swing": 18
+      },
+      "silk": {
+        "target": 61,
+        "value": 4260,
+        "flow": 30,
+        "swing": 18
+      }
+    },
+    "gn-2509954": {
+      "grain": {
+        "target": 606,
+        "value": 177,
+        "flow": 30,
+        "swing": 18
+      },
+      "olive-oil": {
+        "target": 558,
+        "value": 245,
+        "flow": 30,
+        "swing": 18
+      },
+      "wine": {
+        "target": 600,
+        "value": 286,
+        "flow": 30,
+        "swing": 18
+      },
+      "salt": {
+        "target": 642,
+        "value": 150,
+        "flow": 30,
+        "swing": 18
+      },
+      "timber": {
+        "target": 444,
+        "value": 447,
+        "flow": 30,
+        "swing": 18
+      },
+      "fresh-fish": {
+        "target": 636,
+        "value": 152,
+        "flow": 30,
+        "swing": 18
+      },
+      "salted-fish": {
+        "target": 720,
+        "value": 155,
+        "flow": 30,
+        "swing": 18
+      },
+      "soap": {
+        "target": 212,
+        "value": 748,
+        "flow": 30,
+        "swing": 18
+      },
+      "figs": {
+        "target": 244,
+        "value": 532,
+        "flow": 30,
+        "swing": 18
+      },
+      "currants": {
+        "target": 243,
+        "value": 592,
+        "flow": 30,
+        "swing": 18
+      },
+      "cotton": {
+        "target": 180,
+        "value": 870,
+        "flow": 30,
+        "swing": 18
+      },
+      "dates": {
+        "target": 235,
+        "value": 642,
+        "flow": 30,
+        "swing": 18
+      },
+      "silk": {
+        "target": 64,
+        "value": 4200,
+        "flow": 30,
+        "swing": 18
+      },
+      "saffron": {
+        "target": 169,
+        "value": 1536,
+        "flow": 30,
+        "swing": 18
+      }
+    },
+    "gn-2509588": {
+      "grain": {
+        "target": 82,
+        "value": 186,
+        "flow": 4,
+        "swing": 45
+      },
+      "olive-oil": {
+        "target": 76,
+        "value": 257,
+        "flow": 4,
+        "swing": 45
+      },
+      "wine": {
+        "target": 81,
+        "value": 269,
+        "flow": 4,
+        "swing": 45
+      },
+      "timber": {
+        "target": 98,
+        "value": 259,
+        "flow": 4,
+        "swing": 45
+      },
+      "fresh-fish": {
+        "target": 54,
+        "value": 179,
+        "flow": 4,
+        "swing": 45
+      },
+      "currants": {
+        "target": 33,
+        "value": 613,
+        "flow": 4,
+        "swing": 45
+      },
+      "dates": {
+        "target": 32,
+        "value": 616,
+        "flow": 4,
+        "swing": 45
+      },
+      "saffron": {
+        "target": 20,
+        "value": 1656,
+        "flow": 4,
+        "swing": 45
+      }
+    },
+    "gn-262693": {
+      "grain": {
+        "target": 19,
+        "value": 175,
+        "flow": 1,
+        "swing": 65
+      },
+      "olive-oil": {
+        "target": 15,
+        "value": 303,
+        "flow": 1,
+        "swing": 65
+      },
+      "timber": {
+        "target": 23,
+        "value": 276,
+        "flow": 1,
+        "swing": 65
+      },
+      "fresh-fish": {
+        "target": 20,
+        "value": 150,
+        "flow": 1,
+        "swing": 65
+      },
+      "cotton": {
+        "target": 7,
+        "value": 864,
+        "flow": 1,
+        "swing": 65
+      },
+      "mastic": {
+        "target": 5,
+        "value": 1320,
+        "flow": 1,
+        "swing": 65
+      }
+    }
+  },
+  "costs": [
+    {
+      "cost": null,
+      "held": 0,
+      "delta": 5,
+      "paid": 930,
+      "after": 930,
+      "share": null
+    },
+    {
+      "cost": 930,
+      "held": 5,
+      "delta": 5,
+      "paid": 930,
+      "after": 1860,
+      "share": null
+    },
+    {
+      "cost": 1860,
+      "held": 10,
+      "delta": -4,
+      "paid": 0,
+      "after": 1116,
+      "share": 744
+    },
+    {
+      "cost": 1116,
+      "held": 6,
+      "delta": -6,
+      "paid": 0,
+      "after": null,
+      "share": 1116
+    },
+    {
+      "cost": null,
+      "held": 3,
+      "delta": 2,
+      "paid": 400,
+      "after": null,
+      "share": null
+    },
+    {
+      "cost": null,
+      "held": 3,
+      "delta": -1,
+      "paid": 0,
+      "after": null,
+      "share": null
+    },
+    {
+      "cost": 101,
+      "held": 3,
+      "delta": -1,
+      "paid": 0,
+      "after": 68,
+      "share": 33
+    },
+    {
+      "cost": 0,
+      "held": 4,
+      "delta": 3,
+      "paid": 0,
+      "after": 0,
+      "share": null
+    }
+  ]
+}
