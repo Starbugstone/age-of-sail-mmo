@@ -50,7 +50,7 @@ The deployment copies the ocean lab build into `public/`, so `/` serves the brow
 - A new account must confirm its address before signing in. The link is valid for 48 hours. A reset link is valid for one hour. Both are single-use; the database stores only their SHA-256.
 - The confirmation page asks for a button press, so mail scanners that open links do not use the token.
 - Sign-up and reset requests give the same answer whether or not the address has an account. If someone signs up with a registered address, its owner receives an email with a sign-in and reset link.
-- Sign-in is throttled to 5 attempts per minute per address and client IP. Sign-up is limited to 5 per hour per IP; verification and reset emails to 3 per hour per IP and per address. State lives in the filesystem cache.
+- Sign-in is throttled to 5 attempts per minute per address and client IP. Sign-up is limited to 5 per hour per IP (50 in the local `dev` stack, whose browser journeys register one account each from one IP); verification and reset emails to 3 per hour per IP and per address. State lives in the filesystem cache.
 - `User::$sessionVersion` ends every session of an account when it changes: suspension, password reset, password change, role change, the administrator's **End all sessions** and the player's **Sign out on all devices** increment it, and the next request of an old session is anonymous.
 - Every request also reloads the account and ends the session if it is suspended or unconfirmed, even when the database was changed by hand. `User::isEqualTo()` does this; Symfony 8's `user_checker_on_refresh` option would, but Symfony 7.4 lacks it.
 - Emails are sent during the request (no queue worker on shared hosting). A failed send is an error the user can retry.
