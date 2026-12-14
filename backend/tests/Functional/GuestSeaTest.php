@@ -454,7 +454,7 @@ final class GuestSeaTest extends WebCase
         /** @var RateLimits $limits */
         $limits = static::getContainer()->get(RateLimits::class);
         $guest = Actor::guest(str_repeat('b', 32), 'Guest 1000');
-        $captain = Actor::captain(42);
+        $captain = Actor::captain(42, 7);
         self::assertSame(6, self::spend(static fn () => $limits->movementIntent($guest)), 'Guest intent burst.');
         self::assertSame(8, self::spend(static fn () => $limits->movementIntent($captain)), 'Captain intent burst.');
         self::assertSame(8, self::spend(static fn () => $limits->movementSync($guest)), 'Guest sync burst.');

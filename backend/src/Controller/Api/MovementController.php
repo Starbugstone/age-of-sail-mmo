@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Captain\CaptainRefusal;
+use App\Captain\CaptainRoster;
 use App\Entity\User;
 use App\Guest\GuestSession;
 use App\Http\ApiError;
+use App\Http\CaptainPin;
 use App\Http\RateLimits;
 use App\Movement\Actor;
 use App\Movement\EpochRequest;
@@ -33,13 +36,15 @@ final class MovementController
         private readonly MovementService $movement,
         private readonly RateLimits $limits,
         private readonly GuestSession $guests,
+        private readonly CaptainRoster $roster,
+        private readonly CaptainPin $pin,
     ) {
     }
 
     #[Route('/api/v1/movement/join', name: 'api_movement_join', methods: ['POST'])]
     public function join(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] JoinRequest $body): JsonResponse
     {
-        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->join($actor, $body->sceneId, $body->hullId, $body->joinId, $body->resumeEpoch));
+        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->join($actor, $body->sceneId, $body->hullId, $body->joinId, $body->resumeEpoch), join: true);
     }
 
     #[Route('/api/v1/movement/intent', name: 'api_movement_intent', methods: ['POST'])]
@@ -95,9 +100,13 @@ final class MovementController
      *
      * @param callable(Actor): array<string, mixed> $action
      */
-    private function act(?User $user, Request $request, callable $action, bool $intent = false): JsonResponse
+    private function act(?User $user, Request $request, callable $action, bool $intent = false, bool $join = false): JsonResponse
     {
-        $actor = $this->actor($user, $request);
+        try {
+            $actor = $this->actor($user, $request, $join);
+        } catch (CaptainRefusal $e) {
+            return ApiError::response($e->codeName, $e->getMessage(), Response::HTTP_CONFLICT);
+        }
         if (null === $actor) {
             return ApiError::response('unauthenticated', 'Sign in first.', Response::HTTP_UNAUTHORIZED);
         }
@@ -116,10 +125,21 @@ final class MovementController
         }
     }
 
-    private function actor(?User $user, Request $request): ?Actor
+    /**
+     * A signed-in account sails the captain its tab names (CaptainPin, docs/captains.md#tabs), else
+     * its active captain; a join gives an account without one its first captain. Other calls
+     * without one sail captain 0, which has no ship, so they answer not_joined.
+     *
+     * @throws CaptainRefusal when the tab names a captain of another account
+     */
+    private function actor(?User $user, Request $request, bool $join): ?Actor
     {
         if (null !== $user) {
-            return Actor::captain($user->getId() ?? throw new \LogicException('Only stored accounts sail.'));
+            $userId = $user->getId() ?? throw new \LogicException('Only stored accounts sail.');
+            $captainId = $this->pin->fromRequest($request, $userId)
+                ?? ($join ? $this->roster->ensureActive($userId) : ($this->roster->active($userId) ?? 0));
+
+            return Actor::captain($userId, $captainId);
         }
 
         return $this->guests->current($request)?->actor();

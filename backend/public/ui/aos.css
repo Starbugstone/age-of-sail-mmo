@@ -271,3 +271,16 @@ label.choice { display: flex; gap: 0.5rem; align-items: center; font-weight: 400
 #fleet-map .settlement circle { fill: var(--ink-muted); }
 #fleet-map .npc-marker { fill: var(--ink); stroke: var(--surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 #fleet-map .npc.selected .npc-marker { fill: var(--accent); stroke: var(--focus); stroke-width: 2; }
+
+/* Captains page (templates/captains): a small chart and one card per captain. */
+.captains-map svg { height: clamp(16rem, 45vh, 28rem); }
+.captain-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+.captain-card { border: 1px solid var(--rule); border-radius: 6px; padding: 1rem; background: var(--paper); }
+.captain-card.active { border-color: var(--good); border-width: 2px; }
+.captain-card h3 { margin: 0 0 0.5rem; }
+.captain-card .links { margin-top: 0.75rem; }
+.captain-card form { margin: 0; }
+.fleet-ship .hull { fill: var(--surface); stroke: var(--series); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.fleet-ship.active .hull { fill: var(--series); stroke: var(--surface); }
+.fleet-ship .map-label { font-family: var(--font-body); font-weight: 600; }
+.home-port circle { fill: var(--ink-muted); }

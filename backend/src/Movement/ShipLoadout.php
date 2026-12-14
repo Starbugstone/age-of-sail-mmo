@@ -8,5 +8,5 @@ namespace App\Movement;
 interface ShipLoadout
 {
     /** Returns null when the captain cannot sail $requestedHullId. */
-    public function forJoin(int $userId, string $requestedHullId): ?Loadout;
+    public function forJoin(int $captainId, string $requestedHullId): ?Loadout;
 }

@@ -61,6 +61,17 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
     #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true, 'default' => 1])]
     private int $sessionVersion = 1;
 
+    /**
+     * The captain this account plays (a captain.id of this account), null before the first one.
+     * No foreign key: captain.user_id already cascades the other way (docs/captains.md#storage).
+     */
+    #[ORM\Column(type: Types::INTEGER, nullable: true, options: ['unsigned' => true])]
+    private ?int $activeCaptainId = null;
+
+    /** Most captains this account may have; null follows the global setting (docs/captains.md#limits). */
+    #[ORM\Column(type: Types::SMALLINT, nullable: true, options: ['unsigned' => true])]
+    private ?int $captainLimit = null;
+
     public function __construct(string $email, string $displayName, \DateTimeImmutable $createdAt)
     {
         $this->email = $email;
@@ -187,6 +198,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
     {
         $this->suspendedAt = null;
         $this->suspensionReason = null;
+    }
+
+    public function getActiveCaptainId(): ?int
+    {
+        return $this->activeCaptainId;
+    }
+
+    public function getCaptainLimit(): ?int
+    {
+        return $this->captainLimit;
+    }
+
+    public function setCaptainLimit(?int $limit): void
+    {
+        $this->captainLimit = $limit;
     }
 
     public function getSessionVersion(): int

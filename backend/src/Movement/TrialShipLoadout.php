@@ -14,14 +14,14 @@ final class TrialShipLoadout implements ShipLoadout
     {
     }
 
-    public function forJoin(int $userId, string $requestedHullId): ?Loadout
+    public function forJoin(int $captainId, string $requestedHullId): ?Loadout
     {
         $hull = $this->data->hull($requestedHullId);
 
         if (null === $hull) {
             return null;
         }
-        $state = $this->captains->snapshot($userId);
+        $state = $this->captains->snapshotOf($captainId);
         if (null !== $state && $state->activeHull !== $requestedHullId) {
             return null;
         }

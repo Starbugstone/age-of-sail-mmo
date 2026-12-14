@@ -6,6 +6,22 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-14 — Several captains per account
+
+The maintainer asked for players to have 3 captains, so they can switch captain while one is on a long journey, with administrators able to change the number globally or per player. Players get a profile page to choose which captain to sail, with a map of where each captain is, and choose the city a new captain starts in. One player may have several tabs open, each sailing a different captain.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| One captain per tab | Each game tab names its captain in an `X-Maestrale-Captain` header on movement and market requests. The server accepts only the signed-in account's own captains (409 `captain_unknown`); the session still decides the account. The game picks the tab's captain from `?captain=`, then the tab's `sessionStorage`, then the default. | Several captains of one account sail at once, in several tabs, and see each other like any players. [Tabs](captains.md#tabs) |
+| Default captain | `user_account.active_captain_id` is the captain a request without the header acts on: tabs that could not read the captain list, the bootstrap, the account page and older clients. | **Make default** changes no open tab's captain. A tab without a captain that loses the default stops (`not_joined`, then `superseded` on its automatic re-join) instead of taking over another ship. |
+| One ship per captain | `movement_actor` is keyed by `captain_id`, so a captain not being sailed keeps their ship, position and offline voyage. | Each captain has their own epoch, lease and intent rate-limit bucket. The admin world view lists one ship per captain. |
+| Limits | Global `game_setting.captain_limit` (default 3) and an optional per-account `user_account.captain_limit`, both on the admin panel and audited. Lowering keeps existing captains. | Commissioning locks the account row, so concurrent requests cannot pass the limit. |
+| Names | Each new captain has a name, unique among captains and account display names; a first captain keeps the account's display name. | Rosters show the captain's name. |
+| Home port | A new captain starts at one of the 32 rank-1 ports, on its harbour approach facing the quay. A first captain created without a choice starts at the chart spawn (Venice). | The game sends an account without a captain to `/account/captains` to commission one. |
+| Rollback | The migration drops the unique account indexes on `captain` and `movement_actor`. | Not additive: run `down()` before rolling back; it refuses while an account has several captains. |
+
+Not decided yet: retiring captains, and whether a captain's home port should matter after the first join.
+
 ## 2026-12-13 — Guests on the shared sea and nameplates
 
 The maintainer decided that anonymous visitors can play the online game as guests without registering, that nothing they do is saved, that an admin switch can close guest play, and that guests are visible to other players like registered players but tagged as guests. Signed-in captains show their account display name over their ship. Take inspiration from other MMOs.

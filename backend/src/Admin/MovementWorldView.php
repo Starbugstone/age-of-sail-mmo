@@ -13,7 +13,8 @@ use Doctrine\DBAL\Connection;
  * locks, so a row may be one write behind; each plan carries its own times, so that is harmless.
  * The query is bounded by the (scene_id, lease_until_ms) index range and a LIMIT, and it never
  * returns email, IP, intent sequence, session epoch or guest key columns. Guest ships come with
- * kind "guest", their label as name and no userId (docs/movement-sync.md#guests).
+ * kind "guest", their label as name and no userId (docs/movement-sync.md#guests). An account
+ * sailing several captains in several tabs shows one ship per captain (docs/captains.md#tabs).
  */
 final class MovementWorldView
 {
@@ -32,8 +33,8 @@ final class MovementWorldView
             return [];
         }
         $rows = $this->db->fetchAllAssociative(
-            'SELECT m.id, m.user_id, m.guest_key, m.guest_label, m.scene_id, m.hull_id, m.plan, m.lease_until_ms, u.display_name
-             FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id
+            'SELECT m.id, m.user_id, m.guest_key, m.guest_label, m.scene_id, m.hull_id, m.plan, m.lease_until_ms, COALESCE(c.name, u.display_name) AS display_name
+             FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id LEFT JOIN captain c ON c.id = m.captain_id
              WHERE m.scene_id IN (?) AND m.lease_until_ms > ?
              ORDER BY m.guest_key IS NOT NULL, COALESCE(u.display_name, m.guest_label), m.id LIMIT '.max(1, $limit),
             [$sceneIds, $nowMs],

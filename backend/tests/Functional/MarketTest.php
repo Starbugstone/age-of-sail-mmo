@@ -119,7 +119,8 @@ final class MarketTest extends WebCase
             $this->postJson(self::VENICE, [...self::BUY, ...$bad]);
             self::assertContains($this->client->getResponse()->getStatusCode(), [409, 422]);
         }
-        self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM captain'));
+        // Joining gave the account its first captain (docs/captains.md); refused orders commission nothing.
+        self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM captain WHERE revision > 0'));
         self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM port_stock'));
         $this->postJson(self::VENICE, self::BUY);
         self::assertResponseIsSuccessful();

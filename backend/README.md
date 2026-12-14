@@ -129,7 +129,7 @@ Each account has at most one captain, created by `POST /api/v1/captain` ([API](.
 
 1. `SET SESSION innodb_lock_wait_timeout = 5` (`app.economy.lock_wait_seconds`), then BEGIN.
 2. Creation only: `INSERT … ON DUPLICATE KEY UPDATE id = id` of the captain row, so a duplicate waits on the unique key and then does nothing.
-3. `SELECT * FROM captain WHERE user_id = ? FOR UPDATE`: the lock root. No row: 404 `captain_missing`.
+3. `SELECT * FROM captain WHERE id = ? AND user_id = ? FOR UPDATE` for the request's captain: the one a game tab names in `X-Maestrale-Captain` (quay markets, [tabs](../docs/captains.md#tabs)), else the account's default captain (`user_account.active_captain_id`, a plain read). The lock root. No captain: 404 `captain_missing`.
 4. Re-read `user_account.suspended_at` (plain read): suspended since sign-in gives 403 `account_suspended`.
 5. With a key: look up `action_receipt (captain_id, command_id)` under the root lock. Same hash: replay the stored response. Other hash: 409 `idempotency_conflict`.
 6. Ship items and cargo `FOR UPDATE`, in that order.
@@ -142,6 +142,7 @@ A deadlock or lock wait timeout (`RetryableException`) rolls back the attempt. T
 
 Every writer, present or future, takes locks in this order:
 
+0. `user_account`, only when creating a captain ([several captains](../docs/captains.md#locks)). Every other transaction reads it without a lock.
 1. `captain` rows, by `captain.id` ascending when there are several.
 2. The captain's `movement_actor` row (quay-market orders).
 3. `captain_ship_item`.
@@ -195,6 +196,7 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 `/admin/settings` holds switches that change the game without a deployment. They live in `game_setting` (`name` primary key, `value`, `updated_at` in UTC, `updated_by_id` set to NULL when that account is deleted). A missing row reads as the default.
 
+- **Captains per player** (`captain_limit`, default 3, 1 to 20): how many captains an account may commission unless an administrator gave it its own limit on its page under Players (`user_account.captain_limit`). Changes are audited as `settings.captain_limit` and `admin.captain_limit` ([several captains](../docs/captains.md#limits)).
 - **Guest play** (`guest_play`, default on): whether visitors without an account may play the online game as guests, with demo rules and no saves. `GET /api/v1/auth/session` returns it as `guestPlay` in every answer ([API](../docs/api.md#implemented-endpoints)). The page shows the state, who changed it last and when, and an On/Off choice.
 - The form is a POST with a CSRF token (`admin-settings`); a missing or wrong token is a 403 and changes nothing. Only `ROLE_ADMIN` reaches the page (`access_control` on `^/admin` and `#[IsGranted]`).
 - `App\Settings\GameSettings::setGuestPlay()` reads the row with `SELECT … FOR UPDATE`, writes it with `INSERT … ON DUPLICATE KEY UPDATE` and records a `settings.guest_play` audit row with the old and new value, in one transaction. Setting the current value writes nothing. Two administrators acting at once are serialised by the row lock; before the first change there is no row, so one of two concurrent inserts can deadlock, and that attempt runs once more.
@@ -209,11 +211,11 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 ## Lock order
 
-Every transaction that locks more than one row takes them in this order, so two requests never wait on each other in a cycle: `captain` (the lock root of a captain's mutations; a captain who never traded has none), `movement_actor`, `movement_voyage`, `captain_berth_claim`, `captain_ship_item`, `captain_cargo`, then one `port_stock` row. A request takes only the rows it needs, always in this order. Market orders lock the captain, movement, berth, items, cargo and stock ([economy](../docs/economy.md)). Voyage commands lock the captain, movement and voyage; join, intent, sync and leave lock movement then voyage ([offline voyages](../docs/movement-sync.md#voyage-locks)). Reads for rosters and boards take no locks. Market orders and movement requests retry a deadlock at most three times; market orders also wait at most 2 s for a lock.
+Every transaction that locks more than one row takes them in this order, so two requests never wait on each other in a cycle: `user_account` (only to create a captain: a first one, or one more under the account's [captain limit](../docs/captains.md#locks); an account deletion locks it first too), `captain` (the lock root of a captain's mutations; an account may have several and requests act on its active one), `movement_actor`, `movement_voyage`, `captain_berth_claim`, `captain_ship_item`, `captain_cargo`, then one `port_stock` row. A request takes only the rows it needs, always in this order. Market orders lock the captain, movement, berth, items, cargo and stock ([economy](../docs/economy.md)). Voyage commands lock the captain, movement and voyage; join, intent, sync and leave lock movement then voyage ([offline voyages](../docs/movement-sync.md#voyage-locks)). Reads for rosters and boards take no locks. Market orders and movement requests retry a deadlock at most three times; market orders also wait at most 2 s for a lock.
 
 ## Migrations and rollback
 
-`src/Migrations/Version20261213091402.php` creates the account, audit, presence and session tables; `Version20261213120404.php` adds the six captain tables (its `down()` drops only those). `Version20261213195000.php` adds `game_setting`; its `down()` drops the table, and guest play then reads as on again. The first migration's `down()` drops everything, including accounts and logs, so treat it as a development tool. On the host, a code rollback does not run `down()`: the previous release runs against the newer schema. Back up the database before a deployment that adds a migration, and keep new migrations additive (new tables or nullable columns) so the previous release still works. CI applies, rolls back and re-applies the migrations on MariaDB 10.6.
+`Version20261214170000.php` (several captains per account) is **not additive**: it drops the unique `user_id` indexes the previous release relies on, so run its `down()` before rolling the code back; `down()` refuses while an account has more than one captain ([rollback](../docs/captains.md#migration-and-rollback)). `src/Migrations/Version20261213091402.php` creates the account, audit, presence and session tables; `Version20261213120404.php` adds the six captain tables (its `down()` drops only those). `Version20261213195000.php` adds `game_setting`; its `down()` drops the table, and guest play then reads as on again. The first migration's `down()` drops everything, including accounts and logs, so treat it as a development tool. On the host, a code rollback does not run `down()`: the previous release runs against the newer schema. Back up the database before a deployment that adds a migration, and keep new migrations additive (new tables or nullable columns) so the previous release still works. CI applies, rolls back and re-applies the migrations on MariaDB 10.6.
 
 ## Failure and reconnect cases
 

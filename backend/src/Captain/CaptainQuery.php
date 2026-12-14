@@ -45,6 +45,7 @@ final class CaptainQuery
         }
 
         return [
+            'name' => $state->name,
             'purse' => $money($state->purseMinor),
             'hull' => ['name' => $itemName($state->activeHull), 'capacityKg' => $this->catalog->hull($state->activeHull)['cargoCapacityKg'] ?? 0],
             'items' => array_map(fn (array $i): array => [

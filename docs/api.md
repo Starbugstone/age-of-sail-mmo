@@ -54,7 +54,8 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/auth/guest` | `{}` → 201 `{"guest": {"label": "Guest 4821"}}` (200 when the session already holds a guest). Starts a [guest voyage](movement-sync.md#guests): a server-chosen identity in the session, no account. 403 `guest_play_closed`, 409 `signed_in`, 503 `guest_capacity` with `Retry-After`, 429 per IP (10 an hour). |
 | GET | `/api/v1/auth/session` | Always 200: `{"authenticated": false, "guestPlay": true}` (plus `"guest": {"label": "Guest 4821"}` while a guest voyage is in progress and guest play is open), or `{"authenticated": true, "user": {...}, "guestPlay": true}` with the `/api/v1/me` user. `guestPlay` (boolean, in every answer) says whether a visitor without an account may play as a guest; administrators switch it on `/admin/settings` and it is `true` until one turns it off. A suspended account or an ended session reads as signed out. Read-only; token bucket 20, then 10 per 10 s per user or, signed out, per IP. The game boots with it, so a signed-out start logs no 401. |
 | GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt}}` |
-| GET | `/api/v1/captain` | [Bootstrap](#captain): server time, user, rules version, features, links and the captain (or `null`) |
+| GET | `/api/v1/captain` | [Bootstrap](#captain): server time, user, rules version, features, links and the default captain (or `null`) |
+| GET | `/api/v1/captains` | [The account's captains](#captains): `{activeCaptainId, limit, captains: [{id, name, active}], links: {captains}}` |
 | POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
 | PUT | `/api/v1/captain/look` | `{look}` → 200 `{captain}` |
 | PUT | `/api/v1/captain/guide` | `{enabled}` → 200 `{captain}` |
@@ -95,16 +96,20 @@ The voyage command answers with `{serverTimeMs, leaseUntilMs, plan, voyage}`. Jo
 
 ### Accounts
 
-- **Sign-up** answers 202 whether or not the address is registered, so the API never confirms that an address has an account. A registered owner receives an email instead. A taken captain name is 409 `display_name_taken`; invalid input is 422 `invalid_input`.
+- **Sign-up** answers 202 whether or not the address is registered, so the API never confirms that an address has an account. A registered owner receives an email instead. A display name taken by an account or by a [captain](captains.md#commissioning) is 409 `display_name_taken`; invalid input is 422 `invalid_input`.
 - **Sign-in** errors: 401 `invalid_credentials`, 403 `email_not_verified`, 403 `account_suspended` (checked before the password), 429 `too_many_attempts` (5 a minute per address and IP).
 - **Resend and reset requests** always answer 202. A bad or expired reset token is 409 `invalid_token`. A reset also confirms the address and ends every other session of the account.
 - Other limits answer 429 `rate_limited` with `Retry-After`.
 
 Rules, token lifetimes and session handling: [backend README](../backend/README.md#accounts).
 
+### Captains
+
+An account may own several captains (3 by default; administrators change the limit globally or per account) and sails one per game tab, so several at once ([several captains](captains.md)). Movement and [market](#markets) requests take an optional `X-Maestrale-Captain: <captain id>` header naming the tab's captain ([tabs](captains.md#tabs)); the server accepts only a captain of the signed-in account (otherwise 409 `captain_unknown`) and uses the account's default captain without the header. The endpoints below act on the default captain. `GET /api/v1/captains` lists them for the game: `{"activeCaptainId": 12, "limit": 3, "captains": [{"id": 12, "name": "Calico Jack", "active": true}], "links": {"captains": "/account/captains"}}`, where `activeCaptainId` and `active` mark the default (`activeCaptainId` null and an empty list before the first captain). Commissioning another captain and changing the default are HTML forms on `/account/captains`, not API calls.
+
 ### Captain
 
-One captain per account, owned by the server. The game caches the JSON below and sends only intents; identity always comes from the session, never from a body or query field. Unknown body fields are refused with 422 `invalid_input`.
+The default captain, owned by the server. The game caches the JSON below and sends only intents; identity always comes from the session, never from a body or query field. Unknown body fields are refused with 422 `invalid_input`.
 
 ```json
 {"revision": 3, "name": "Ada", "createdAt": "2026-12-13T10:00:00Z",
@@ -116,7 +121,7 @@ One captain per account, owned by the server. The game caches the JSON below and
 ```
 
 - **Bootstrap** `GET /api/v1/captain[?knownRevision=N]`: `{serverTimeMs, user: {id, displayName, admin}, rulesVersion, features, links: {account, admin|null}, captain|null}`. When `knownRevision` equals the current revision the answer is `{serverTimeMs, unchanged: true, revision}`. It never creates or changes anything. `features` lists `trade`, `fishing` and `entrepot` as `true` (the [quay markets](#markets)) and `shipyard`, `contracts`, `pve` and `piracy` as `false` (offline demo only until they run on server time).
-- **Commission** `POST /api/v1/captain {look}`: the purse and starter hull come from server data. Repeating it, even concurrently, returns the same captain with 200 and grants the starting purse once.
+- **Commission** `POST /api/v1/captain {look}`: commissions the account's first captain when it has none; the purse and starter hull come from server data. Repeating it, even concurrently, returns the default captain with 200 and grants the starting purse once. Further captains are commissioned on the [captains page](captains.md#commissioning).
 - **Look** is validated against `shared/data/captain/wardrobe.json`: each slot one of its palette keys, `hat`, `beard`, `queue` booleans. Look and guide changes bump `revision`; repeating the same value changes nothing.
 - **Refusals** carry the current captain: `{"error": {"code", "message", ...}, "captain": {...}}`.
 - **Common errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `captain_missing`, 409 `rules_changed` (the `X-Rules-Version` header differs from `rulesVersion`; no header passes), 422 `invalid_input` with `fields`, 429 `rate_limited` with `Retry-After`, 503 `busy` with `Retry-After: 1` (retry the same request).
@@ -127,7 +132,7 @@ One captain per account, owned by the server. The game caches the JSON below and
 
 `/api/v1/markets/{port}` is the only trade path. `{port}` is a Mediterranean settlement id (`gn-<GeoNames id>`); another value is 404. The server reads the ship's position, lease, hull and sails from its own movement plan and prices every unit itself; the client sends only the order. Rules, recovery, locks and failure handling: [persistent economy](economy.md#server-and-recovery).
 
-- **Board** `GET`: `{board: {stock: {commodity: units}, lines: {commodity: {value, target, flow, swing, priceStock}}, purse, hold, entrepot}, receipt: null}`. A captain without a row reads the starting purse and an empty hold; the read creates nothing.
+- **Board** `GET`: `{board: {stock: {commodity: units}, lines: {commodity: {value, target, flow, swing, priceStock}}, purse, hold, entrepot}, receipt: null}` for the tab's captain (`X-Maestrale-Captain`) or the default captain. A captain who has not traded yet reads the starting purse and an empty hold; the read creates nothing.
 - **Order** `POST {commandId, epoch, commodity, units, side, total}`: exactly these six fields (otherwise 422 `invalid_order`). `units` a positive whole number bounded by cargo, funds and supply or market capacity (the API rejects quantities above 10,000), `side` `buy` or `sell`, `total` the posted unit price in soldi multiplied by quantity, `epoch` the movement epoch. The first order creates the captain with its starting grant. The answer is the new board and the receipt `{settlementId, commodity, side, units, total, epoch, stockAfter, commandId, kind: "market", appliedAtMs, revisionAfter}`. The same `commandId` with the same order replays the stored receipt.
 - **Fishing** uses the same six fields. Set side to `cast` or `haul`, commodity to `fresh-fish`, units to 1 and total to zero. The server checks the port's bank, anchor, time and cargo space. The fishing receipt gives the actual units and `readyMs`. Errors include `off_bank`, `not_ready` and `net_busy`.
 - **Private transfers** use the same order with side `store` or `withdraw` and total zero. The receipt has kind `transfer` and omits `stockAfter`.

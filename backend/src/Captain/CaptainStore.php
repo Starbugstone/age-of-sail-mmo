@@ -7,13 +7,15 @@ namespace App\Captain;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
 /**
- * DBAL access to captain, captain_cargo and captain_ship_item. Locking reads follow the global
+ * DBAL access to captain, captain_cargo and captain_ship_item. An account may have several
+ * captains; methods taking a user id act on its active captain (docs/captains.md). Locking reads follow the global
  * lock order (backend/README.md#lock-order): captain first, then ship items and cargo, then
  * inserts. Writers run inside CaptainCommandRunner's or MarketService's transaction.
  *
- * @phpstan-type CaptainRow array{id: int, user_id: int, purse_minor: int, active_hull: string, look: array<string, string|bool>, guide_enabled: bool, guide_oil_units: int, guide_stored_oil_units: int, guide_profit_minor: int, revision: int, created_at: \DateTimeImmutable}
+ * @phpstan-type CaptainRow array{id: int, user_id: int, name: string|null, home_port: string|null, purse_minor: int, active_hull: string, look: array<string, string|bool>, guide_enabled: bool, guide_oil_units: int, guide_stored_oil_units: int, guide_profit_minor: int, revision: int, created_at: \DateTimeImmutable}
  * @phpstan-type ReceiptRow array{id: int, command: string, request_hash: string, response: array<string, mixed>, revision_after: int}
  */
 final class CaptainStore
@@ -30,28 +32,176 @@ final class CaptainStore
     }
 
     /**
-     * Inserts the captain row with an empty purse unless the account has one. Returns true when
-     * this call created it. The unique user_id makes a concurrent duplicate wait, then do nothing.
+     * Makes sure the account has an active captain, inserting a first one (empty purse, no name:
+     * it sails under the account's display name, at the chart spawn) when it has none. Returns
+     * true when this call created it. Runs inside the caller's transaction: an account without a
+     * captain is locked (user_account before captain, the order an account deletion takes), so
+     * two first requests create one captain. A registered ship sailed before the account had a
+     * captain is adopted by it.
      *
      * @param array<string, string|bool> $look
      */
     public function seed(int $userId, array $look, string $hull, \DateTimeImmutable $now): bool
     {
-        return 1 === (int) $this->db->executeStatement(
-            'INSERT INTO captain (user_id, purse_minor, active_hull, look, guide_enabled, guide_oil_units, guide_stored_oil_units, guide_profit_minor, revision, created_at, updated_at)
-             VALUES (?, 0, ?, ?, 1, 0, 0, 0, 0, ?, ?) ON DUPLICATE KEY UPDATE id = id',
-            [$userId, $hull, json_encode($look, \JSON_THROW_ON_ERROR), $now->format(self::DATETIME), $now->format(self::DATETIME)],
+        if (null !== $this->activeId($userId)) {
+            return false;
+        }
+        $active = $this->db->fetchOne('SELECT active_captain_id FROM user_account WHERE id = ? FOR UPDATE', [$userId]);
+        if (false === $active || null !== $active) {
+            return false;
+        }
+        $id = $this->insert($userId, null, null, $look, $hull, $now);
+        $this->db->executeStatement('UPDATE movement_actor SET captain_id = ? WHERE user_id = ? AND captain_id IS NULL ORDER BY id LIMIT 1', [$id, $userId]);
+
+        return true;
+    }
+
+    /**
+     * Commissions one more captain for the account and makes it the active one, in one
+     * transaction under the account row lock, so concurrent requests cannot pass the limit. The
+     * captain sails its first join from $homePort. The name must be free (uniq_captain_name).
+     *
+     * @param array<string, string|bool> $look
+     *
+     * @throws CaptainRefusal
+     */
+    public function commission(int $userId, string $name, string $homePort, int $limit, array $look, string $hull, \DateTimeImmutable $now): int
+    {
+        return $this->db->transactional(function () use ($userId, $name, $homePort, $limit, $look, $hull, $now): int {
+            if (false === $this->db->fetchOne('SELECT id FROM user_account WHERE id = ? FOR UPDATE', [$userId])) {
+                throw new CaptainRefusal('account_missing', 'This account no longer exists.');
+            }
+            if ($this->count($userId) >= $limit) {
+                throw new CaptainRefusal('captain_limit', \sprintf('This account already has its %d captain%s.', $limit, 1 === $limit ? '' : 's'));
+            }
+            if ($this->nameTaken($name, $userId)) {
+                throw new CaptainRefusal('name_taken', 'Another captain already sails under that name.');
+            }
+            try {
+                $id = $this->insert($userId, $name, $homePort, $look, $hull, $now);
+            } catch (UniqueConstraintViolationException) {
+                throw new CaptainRefusal('name_taken', 'Another captain already sails under that name.');
+            }
+
+            return $id;
+        });
+    }
+
+    /**
+     * Makes $captainId the account's active captain. One statement: it changes nothing unless the
+     * captain belongs to the account. Commands already holding the previous captain's lock finish
+     * on that captain. Returns false for a captain of another account or none.
+     */
+    public function activate(int $userId, int $captainId): bool
+    {
+        if (false === $this->db->fetchOne('SELECT id FROM captain WHERE id = ? AND user_id = ?', [$captainId, $userId])) {
+            return false;
+        }
+        $this->db->executeStatement('UPDATE user_account SET active_captain_id = ? WHERE id = ?', [$captainId, $userId]);
+
+        return true;
+    }
+
+    /** The account's active captain id, plain read; null before its first captain. */
+    public function activeId(int $userId): ?int
+    {
+        $id = $this->db->fetchOne('SELECT active_captain_id FROM user_account WHERE id = ?', [$userId]);
+
+        return false === $id || null === $id ? null : (int) $id;
+    }
+
+    public function owns(int $captainId, int $userId): bool
+    {
+        return false !== $this->db->fetchOne('SELECT 1 FROM captain WHERE id = ? AND user_id = ?', [$captainId, $userId]);
+    }
+
+    public function count(int $userId): int
+    {
+        return (int) $this->db->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$userId]);
+    }
+
+    /**
+     * A captain's name is the one other players see: it must differ from every other captain and
+     * from every other account's display name (an account's first captain sails under it).
+     */
+    public function nameTaken(string $name, int $userId): bool
+    {
+        return false !== $this->db->fetchOne(
+            'SELECT 1 FROM captain WHERE name = ? UNION ALL SELECT 1 FROM user_account WHERE display_name = ? AND id <> ? LIMIT 1',
+            [$name, $name, $userId],
         );
     }
 
     /**
-     * Lock root of every captain-scoped mutation. Must be the first lock a transaction takes.
+     * The account's captains, oldest first, with their ship rows (no locks). Read-only, for the
+     * captains page.
+     *
+     * @return list<array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, actorId: int|null}>
+     */
+    public function listForUser(int $userId): array
+    {
+        return array_map(static fn (array $r): array => [
+            'id' => (int) $r['id'],
+            'name' => (string) $r['captain_name'],
+            'homePort' => null === $r['home_port'] ? null : (string) $r['home_port'],
+            'revision' => (int) $r['revision'],
+            'purseMinor' => (int) $r['purse_minor'],
+            'activeHull' => (string) $r['active_hull'],
+            'createdAt' => new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')),
+            'actorId' => null === $r['actor_id'] ? null : (int) $r['actor_id'],
+        ], $this->db->fetchAllAssociative(
+            'SELECT c.id, COALESCE(c.name, u.display_name) AS captain_name, c.home_port, c.revision, c.purse_minor, c.active_hull, c.created_at, m.id AS actor_id
+             FROM captain c JOIN user_account u ON u.id = c.user_id LEFT JOIN movement_actor m ON m.captain_id = c.id
+             WHERE c.user_id = ? ORDER BY c.id',
+            [$userId],
+        ));
+    }
+
+    /** A captain's home port, or null for the chart spawn. Plain read. */
+    public function homePort(int $captainId): ?string
+    {
+        $port = $this->db->fetchOne('SELECT home_port FROM captain WHERE id = ?', [$captainId]);
+
+        return false === $port || null === $port ? null : (string) $port;
+    }
+
+    /** @param array<string, string|bool> $look */
+    private function insert(int $userId, ?string $name, ?string $homePort, array $look, string $hull, \DateTimeImmutable $now): int
+    {
+        $this->db->executeStatement(
+            'INSERT INTO captain (user_id, name, home_port, purse_minor, active_hull, look, guide_enabled, guide_oil_units, guide_stored_oil_units, guide_profit_minor, revision, created_at, updated_at)
+             VALUES (?, ?, ?, 0, ?, ?, 1, 0, 0, 0, 0, ?, ?)',
+            [$userId, $name, $homePort, $hull, json_encode($look, \JSON_THROW_ON_ERROR), $now->format(self::DATETIME), $now->format(self::DATETIME)],
+        );
+        $id = (int) $this->db->lastInsertId();
+        $this->db->executeStatement('UPDATE user_account SET active_captain_id = ? WHERE id = ?', [$id, $userId]);
+
+        return $id;
+    }
+
+    /**
+     * Lock root of every captain-scoped mutation on the account's active captain. Must be the
+     * first lock a transaction takes. The active captain id is a plain read: a switch that lands
+     * after it leaves this transaction on the captain it locked.
      *
      * @return CaptainRow|null
      */
     public function lockForUser(int $userId): ?array
     {
-        $row = $this->db->fetchAssociative('SELECT * FROM captain WHERE user_id = ? FOR UPDATE', [$userId]);
+        $id = $this->activeId($userId);
+
+        return null === $id ? null : $this->lock($id, $userId);
+    }
+
+    /**
+     * The lock root for one captain of the account, by id (voyage commands of the ship a tab
+     * sails, whichever captain is active now).
+     *
+     * @return CaptainRow|null
+     */
+    public function lock(int $captainId, int $userId): ?array
+    {
+        $row = $this->db->fetchAssociative('SELECT * FROM captain WHERE id = ? AND user_id = ? FOR UPDATE', [$captainId, $userId]);
 
         return false === $row ? null : self::captainRow($row);
     }
@@ -93,17 +243,26 @@ final class CaptainStore
     public function loadLocked(array $captain, string $name): CaptainState
     {
         $id = $captain['id'];
+        $name = $captain['name'] ?? $name;
         $items = $this->db->fetchAllKeyValue('SELECT item_id, price_paid_minor FROM captain_ship_item WHERE captain_id = ? ORDER BY item_id FOR UPDATE', [$id]);
         $cargo = $this->db->fetchAllAssociative('SELECT store, commodity_id, units FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id FOR UPDATE', [$id]);
 
         return self::state($captain, $name, $items, $cargo);
     }
 
-    /** Consistent read of one captain without locks, for bootstrap and views. Never writes. */
+    /** Consistent read of the account's active captain without locks, for bootstrap and views. Never writes. */
     public function snapshot(int $userId): ?CaptainState
     {
-        return $this->db->transactional(function () use ($userId): ?CaptainState {
-            $row = $this->db->fetchAssociative('SELECT c.*, u.display_name FROM captain c JOIN user_account u ON u.id = c.user_id WHERE c.user_id = ?', [$userId]);
+        $id = $this->activeId($userId);
+
+        return null === $id ? null : $this->snapshotOf($id);
+    }
+
+    /** Consistent read of one captain by id without locks. Null before its first commission. */
+    public function snapshotOf(int $captainId): ?CaptainState
+    {
+        return $this->db->transactional(function () use ($captainId): ?CaptainState {
+            $row = $this->db->fetchAssociative('SELECT c.*, u.display_name FROM captain c JOIN user_account u ON u.id = c.user_id WHERE c.id = ?', [$captainId]);
             if (false === $row) {
                 return null;
             }
@@ -115,27 +274,27 @@ final class CaptainStore
             $items = $this->db->fetchAllKeyValue('SELECT item_id, price_paid_minor FROM captain_ship_item WHERE captain_id = ? ORDER BY item_id', [$id]);
             $cargo = $this->db->fetchAllAssociative('SELECT store, commodity_id, units FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id', [$id]);
 
-            return self::state($captain, (string) $row['display_name'], $items, $cargo);
+            return self::state($captain, $captain['name'] ?? (string) $row['display_name'], $items, $cargo);
         });
     }
 
-    /** Current revision without loading the captain; null without a commissioned captain. */
+    /** Current revision of the active captain without loading it; null without a commissioned captain. */
     public function revision(int $userId): ?int
     {
-        $revision = $this->db->fetchOne('SELECT revision FROM captain WHERE user_id = ?', [$userId]);
+        $revision = $this->db->fetchOne('SELECT c.revision FROM captain c JOIN user_account u ON u.active_captain_id = c.id WHERE u.id = ? AND c.user_id = u.id', [$userId]);
 
         return false === $revision || 0 === (int) $revision ? null : (int) $revision;
     }
 
     /**
-     * The commissioned captain's receipts, newest first, with the silver each moved. Read-only.
-     * Returns null when the account has no captain.
+     * The active captain's receipts, newest first, with the silver each moved. Read-only.
+     * Returns null when the account has no commissioned captain.
      *
      * @return list<array{id: int, command: string, response: array<string, mixed>, createdAt: \DateTimeImmutable, silverDeltaMinor: int}>|null
      */
     public function receipts(int $userId, ?int $beforeId, int $limit): ?array
     {
-        $captainId = $this->db->fetchOne('SELECT id FROM captain WHERE user_id = ? AND revision > 0', [$userId]);
+        $captainId = $this->db->fetchOne('SELECT c.id FROM captain c JOIN user_account u ON u.active_captain_id = c.id WHERE u.id = ? AND c.user_id = u.id AND c.revision > 0', [$userId]);
         if (false === $captainId) {
             return null;
         }
@@ -229,6 +388,8 @@ final class CaptainStore
         return [
             'id' => (int) $r['id'],
             'user_id' => (int) $r['user_id'],
+            'name' => null === $r['name'] ? null : (string) $r['name'],
+            'home_port' => null === $r['home_port'] ? null : (string) $r['home_port'],
             'purse_minor' => (int) $r['purse_minor'],
             'active_hull' => (string) $r['active_hull'],
             'look' => \is_array($look) ? array_filter($look, static fn (mixed $v): bool => \is_string($v) || \is_bool($v)) : [],
