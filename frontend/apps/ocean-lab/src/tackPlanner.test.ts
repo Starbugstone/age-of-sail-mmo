@@ -8,10 +8,15 @@ import {
 } from '@aos/contracts';
 import { HULLS, effectiveWind, FIXED_STEP_SEC, passageTarget, polarFactor, stepShip } from '@aos/sailing-model';
 import { arrivalRadiusM, bestUpwindAngle, MAX_TACK_SEC, MIN_TACK_SEC, TackPlanner } from './autopilot';
+import voyage from '@shared/data/sailing/voyage.json';
 
 const hull = HULLS['hero-merchant']!;
 const angle = bestUpwindAngle(hull);
-const wind = { fromRad: 0, speedMs: 12 };
+// Real wind that the sails feel as 12 m/s (sailingWindMs), the strong breeze these trials were tuned in.
+const wind = {
+  fromRad: 0,
+  speedMs: (12 - voyage.sailingWindFloorMs) / (1 - voyage.sailingWindFloorMs / voyage.sailingWindFullMs),
+};
 const snapshot: RegionalWeatherSnapshot = {
   wind,
   seaState: 'rough',

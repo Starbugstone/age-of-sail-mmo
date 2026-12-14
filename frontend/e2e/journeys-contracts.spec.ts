@@ -208,7 +208,8 @@ test('the replay query preserves fixed fishing grounds alongside a regional draw
 });
 
 test('the Kestrel warrant adds a separate payment only when the captain reaches Velastra', async ({ page }) => {
-  await openLab(page, { ...options, events: 'fixture' });
+  // The fight is timed like journeys-pve: 6.22 kn observed sails like the 13 kn it was timed in.
+  await openLab(page, { ...options, windKn: 6.22, events: 'fixture' });
   await page.keyboard.press('j');
   await book(page)
     .getByRole('button', { name: /^Privateer/ })

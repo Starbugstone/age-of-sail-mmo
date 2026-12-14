@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { angleDelta, knotsToMs, msToKnots, type ShipMotionState } from '@aos/contracts';
-import { FIXED_STEP_SEC, HULLS, stepShip } from '@aos/sailing-model';
+import { FIXED_STEP_SEC, HULLS, stepShip, VOYAGE_SCALE } from '@aos/sailing-model';
 import schedule from '@shared/data/ocean/lab-weather.json';
 import region from '@shared/data/world/lab-region/manifest.json';
 import { degToRad, parseLabParams, SEA_STATES } from './testParams';
@@ -70,8 +70,9 @@ it('keeps the initial full-sail passage in reach of Velastra within 90 seconds',
     peak = Math.max(peak, Math.hypot(ship.pos.x - p.x, ship.pos.z - p.z) / FIXED_STEP_SEC);
     elapsed += FIXED_STEP_SEC;
   }
-  expect(elapsed).toBeLessThan(90);
-  expect(elapsed).toBeGreaterThan(60);
-  expect(peak).toBeLessThan(22);
-  expect(peak).toBeGreaterThan(19);
+  // The opening 13 kn breeze lifts to about 18.7 kn for the sails (sailingWindMs): the brig reaches hull speed.
+  expect(elapsed).toBeLessThan(75);
+  expect(elapsed).toBeGreaterThan(50);
+  expect(peak).toBeLessThanOrEqual(hull.maxSpeedMs * VOYAGE_SCALE + 1e-9);
+  expect(peak).toBeGreaterThan(24);
 });

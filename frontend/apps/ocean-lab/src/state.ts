@@ -41,7 +41,8 @@ export interface LabState {
   reducedMotion: boolean;
   gusts: GustMode;
   windAssist: WindAssistMode;
-  windReadings: { trueMs: number; gust: number; apparentMs: number; apparentRelRad: number };
+  /** trueMs is the observed (gusted) wind; sailingMs is what the sails drive with (sailingWindMs). */
+  windReadings: { trueMs: number; sailingMs: number; gust: number; apparentMs: number; apparentRelRad: number };
   windCues: WindCues;
   loadFraction: number;
   /** 'cargo': the lab hold's mass drives `loadFraction`; 'manual': `?load=`, setLoad or the diagnostics slider. */
@@ -157,7 +158,7 @@ export function createLabState(params: LabStartParams = {}, paramWarnings: reado
   return reactive<LabState>({
     gusts,
     windAssist: lines ? (reducedMotion ? 'static' : 'animated') : 'off',
-    windReadings: { trueMs: 0, gust: 1, apparentMs: 0, apparentRelRad: 0 },
+    windReadings: { trueMs: 0, sailingMs: 0, gust: 1, apparentMs: 0, apparentRelRad: 0 },
     windCues: { gale: false, galeMode: gusts, irons: false, luffing: false },
     ready: false,
     look: { ...starterLook },

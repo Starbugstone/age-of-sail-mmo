@@ -13,6 +13,11 @@ final class Voyage
         public readonly float $hardTurnScale,
         public readonly float $furledCoastFactor,
         public readonly array $passageSpeedFactor,
+        public readonly float $sailingWindFloorMs,
+        public readonly float $sailingWindFullMs,
     ) {
+        if (!($sailingWindFloorMs >= 0 && $sailingWindFullMs > $sailingWindFloorMs)) {
+            throw new \InvalidArgumentException('The sailing wind floor must be nonnegative and below the full-wind speed.');
+        }
     }
 }

@@ -5,7 +5,8 @@ import type { Page } from '@playwright/test';
 const click = (page: Page, name: string) =>
   page.getByRole('button', { name: new RegExp('^' + name) }).click({ timeout: 15000 });
 const pursuit = (page: Page) => page.getByRole('region', { name: 'Pirate pursuit' });
-const replay = { paused: 1, quality: 'low', sea: 'breeze', windFrom: 244, windKn: 13, events: 'fixture' };
+// 6.22 kn observed sails like the 13 kn these timings were made in (the sailing wind floor, docs/wind-physics.md).
+const replay = { paused: 1, quality: 'low', sea: 'breeze', windFrom: 244, windKn: 6.22, events: 'fixture' };
 async function reload(page: Page) {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => (window as unknown as { __aosLab?: LabHook }).__aosLab?.ready, null, {

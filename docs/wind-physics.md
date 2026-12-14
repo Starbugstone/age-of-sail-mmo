@@ -70,7 +70,7 @@ Example: heading north at 5 m/s, true wind from east at 5 m/s. Relative air velo
 
 ## 4. Points of sail and hull polars
 
-A polar describes speed factor P(θ) by unsigned true-wind angle θ. It is symmetric between tacks in the current implementation. A factor of 0.55 means an uncapped target of 55% of true wind speed at full sails before other modifiers, **not** 55% of hull maximum speed. Values are dimensionless.
+A polar describes speed factor P(θ) by unsigned true-wind angle θ. It is symmetric between tacks in the current implementation. A factor of 0.55 means an uncapped target of 55% of the sailing wind speed (true wind lifted by the floor in §6) at full sails before other modifiers, **not** 55% of hull maximum speed. Values are dimensionless.
 
 ![Current wind polars and schematic tacking route](diagrams/wind-polars.svg)
 
@@ -138,13 +138,20 @@ massRatio = 1 + f * C / Me
 gale = smoothstep((V - 12) / 10)                 // V in m/s
 eff = (sails == full) ? (1 - 0.48*gale) : (1 - 0.12*gale)
 sea = passageSpeedFactor[seaState or breeze]
-sail = sea * eff * min(hull.maxSpeedMs, P(TWA) * V * q)
+Vs = V >= Vfull ? V : Vfloor + (1 - Vfloor/Vfull) * max(V, 0)   // sailing wind
+sail = sea * eff * min(hull.maxSpeedMs, P(TWA) * Vs * q)
 pull = smoothstep((deployment - 0.72) / 0.28)
 draft = hull.draftEmptyM + f*(hull.draftLoadedM-hull.draftEmptyM)
 clearance = shallowestFootprintDepth - draft - squat
 shoal = 0.32 + 0.68 * clamp(clearance / (2*draft), 0, 1)
 target = shoal * max(sail, pull * hull.rowingSpeedMs) / massRatio^0.22
 ```
+
+### Sailing wind floor
+
+Real forecast wind (MET Norway) is often 2–5 kn in the Mediterranean. Fed straight into the polar, that left a brig close-hauled at about 1.2 kn, so the sails drive with a lifted **sailing wind** Vs instead of the reported speed V. `sailingWindFloorMs` (Vfloor, 4 m/s, about Force 3) and `sailingWindFullMs` (Vfull, 25 m/s, the weather service's gameplay cap) live in the [shared voyage settings](../shared/data/sailing/voyage.json). The lift is linear: a flat calm sails like 7.8 kn, an observed 3.7 kn like 10.9 kn, 12 kn like 17.9 kn, and the lift is gone at Vfull. Direction is never changed.
+
+Only sail drive uses Vs: `sailingWindMs` in [model.ts](../frontend/packages/sailing-model/src/model.ts), `Sailing::sailingWindMs` in the [PHP port](../backend/src/Movement/Sailing.php) and the [offline replay](../tools/sailing/deep-water.php). Sea state, waves, wind texture, the gale penalty, anchor drift and the observed wind on the compass keep the real V. Sails, heel, rig sound and the apparent-wind readings use Vs (`sailingWind`), so canvas looks filled at the speed the ship is making. The flag and the damage smoke do not: they read the apparent wind from the observed V (`RigState.flagWind`), so the flag still hangs in a flat calm and stays an honest wind indicator, like the compass. The atlas compass shows the observed wind and Force, then "Sails draw … kn". The floor and the full-wind speed are tuning values to change after playtests.
 
 The smooth onset keeps short rough-water passages from losing disproportionate speed when gusts cross the gale threshold. The storm penalty begins above 12 m/s (~23.33 kn) and saturates at 22 m/s (~42.76 kn). Full sail efficiency drops to 0.52; reefed efficiency bottoms at 0.88, with its separate q=0.6. Strong winds can therefore make reefing more effective at an appropriate heading. Wind and rough water are independent inputs.
 
@@ -155,9 +162,9 @@ The smooth onset keeps short rough-water passages from losing disproportionate s
 | rough | 0.89 |
 | storm | 0.71 |
 
-Apply the [sea multiplier](../shared/data/ocean/weather.json) once. With unchanged wind, the storm state reduces the sail term to 71% of its Breeze value. In zero wind the sail term vanishes. The sweeps can still propel the ship.
+Apply the [sea multiplier](../shared/data/ocean/weather.json) once. With unchanged wind, the storm state reduces the sail term to 71% of its Breeze value. In zero wind the sail term falls to the floor, P(TWA) × Vfloor × q. It still vanishes in the no-go sector, where the sweeps remain the way out.
 
-For a brig in deep water with sweeps stowed, take 8 m/s true wind at 120° TWA, full sails, half cargo and Breeze. Me=160,000 kg, C=120,000 kg, f=0.5, massRatio=1.375, P=0.75, eff=1. Target = 6 / 1.375^0.22 = **5.594 m/s** (about 10.87 kn). This is an asymptotic target, not instantaneous speed.
+For a brig in deep water with sweeps stowed, take 8 m/s true wind at 120° TWA, full sails, half cargo and Breeze. Me=160,000 kg, C=120,000 kg, f=0.5, massRatio=1.375, P=0.75, eff=1. Vs = 4 + 0.84 × 8 = 10.72 m/s, and P × Vs = 8.04 m/s is above the 6.4 m/s hull cap. Target = 6.4 / 1.375^0.22 = **5.967 m/s** (about 11.6 kn). This is an asymptotic target, not instantaneous speed.
 
 The model is deliberately phenomenological: P and the mass exponent are tuned values, not a calculation of actual aerodynamic force or hydrodynamic resistance. A physical refinement could use F = 0.5*rhoAir*A*Vapp²*C(angle,trim) and project drive/side force, balanced against hydrodynamic drag. That would be a different model requiring an explicit reference frame, rig data and calibration; it is not implemented or a prerequisite.
 

@@ -43,8 +43,8 @@ final class VoyageTest extends WebCase
     /** Open water, 30 km or more from any coast. */
     private const IONIAN = [219300.0, -55660.0];
 
-    /** About 163.5 km south-east of IONIAN: a 2 h 59 min passage under full sail. */
-    private const THREE_HOURS = ['x' => 320509.0, 'z' => -184023.0];
+    /** About 242.9 km south-east of IONIAN: a passage just under 3 h under full sail. */
+    private const THREE_HOURS = ['x' => 369646.0, 'z' => -246343.0];
 
     private const IONIAN_WAYPOINT = ['x' => 219300.0, 'z' => -55660.0];
 
@@ -84,7 +84,7 @@ final class VoyageTest extends WebCase
         self::assertSame('sailing', $voyage['status']);
         self::assertEqualsWithDelta(30 * 60, self::int($voyage['remainingSeconds']), 60, 'About 30 minutes still to sail.');
         self::assertGreaterThan(0.8, $voyage['progress']);
-        self::assertEqualsWithDelta(163_500 * 2.5 / 3, (float) $voyage['distanceSailedM'], 3_000, 'Sailed while away.');
+        self::assertEqualsWithDelta(242_900 * 2.5 / 3, (float) $voyage['distanceSailedM'], 3_000, 'Sailed while away.');
         $plan = self::arr($join['plan']);
         self::assertSame($t0 + (int) (2.5 * self::HOUR), $plan['t0'], 'The plan of the current 30 s step.');
         $expected = $this->evaluator()->at($this->course($user), VoyageCheckpoint::start($this->course($user)), $t0 + (int) (2.5 * self::HOUR));
@@ -185,11 +185,11 @@ final class VoyageTest extends WebCase
         self::assertEquals($route, self::arr($set['voyage'])['waypoints']);
         $this->leave($user, $epoch);
 
-        $this->clock->sleep(16 * 60);
+        $this->clock->sleep(12 * 60);
         $join = $this->join($user);
         $voyage = self::arr($join['voyage']);
         self::assertSame('sailing', $voyage['status']);
-        self::assertSame(1, $voyage['currentIndex'], 'Past the first waypoint (11.4 km) after 16 min.');
+        self::assertSame(1, $voyage['currentIndex'], 'Past the first waypoint (11.4 km), short of the second (21.4 km), after 12 min.');
         $this->leave($user, self::int($join['epoch']));
 
         $this->clock->sleep(60 * 60);

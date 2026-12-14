@@ -84,7 +84,8 @@ test('wind: cosmetic and gameplay gusts share a reading but only gameplay alters
   for (const gusts of ['cosmetic', 'gameplay']) {
     for (const factor of [0.85, 1.15]) {
       // A fresh epoch also restores the four traffic ships and their planner state.
-      await openLab(page, { paused: 1, windFrom: 0, windKn: 16, heading: 90, sails: 'full', quality: 'low' });
+      // 10 kn keeps the beam reach below hull speed through the gust, so the factor shows in speed.
+      await openLab(page, { paused: 1, windFrom: 0, windKn: 10, heading: 90, sails: 'full', quality: 'low' });
       expect((await labState(page)).gusts).toBe('cosmetic');
       await lab(page, 'setGustMode', gusts);
       await lab(page, 'setGustOverride', factor);
