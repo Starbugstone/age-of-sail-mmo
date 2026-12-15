@@ -14,7 +14,14 @@ const byId = new Map(towns.map((t) => [t.id, t]));
 const soloEvents = createRegionalEvents();
 
 /** One tick at a time, at the line in force during each half hour: what advance() must equal. */
-function stepwise(town: (typeof towns)[number], id: string, units: number, from: number, to: number, policy = (l: Line) => l) {
+function stepwise(
+  town: (typeof towns)[number],
+  id: string,
+  units: number,
+  from: number,
+  to: number,
+  policy = (l: Line) => l,
+) {
   for (let k = from; k < to; k++) units = recover(policy(lineAt(town, id, k, soloEvents)), units, 1);
   return units;
 }
@@ -75,7 +82,8 @@ describe('regional market events', () => {
         previous = now;
       }
       expect(previous).toEqual({ target: 0, value: 0 });
-      if (byRegion[e.region] !== undefined) expect(e.start - byRegion[e.region]!).toBeGreaterThanOrEqual(config.quietTicks);
+      if (byRegion[e.region] !== undefined)
+        expect(e.start - byRegion[e.region]!).toBeGreaterThanOrEqual(config.quietTicks);
       byRegion[e.region] = e.end;
     }
   });
@@ -124,14 +132,33 @@ describe('regional market events', () => {
         [Math.floor(target / 3), 0, e.start + 15],
         [target, e.end - 5, e.end + 50],
       ] as const)
-        advances.push([town.id, town.rank, e.commodity, units, from, to, advance(town, e.commodity, units, from, to, undefined, soloEvents)]);
+        advances.push([
+          town.id,
+          town.rank,
+          e.commodity,
+          units,
+          from,
+          to,
+          advance(town, e.commodity, units, from, to, undefined, soloEvents),
+        ]);
     }
     const fixture = {
       note: 'Pinned by frontend/apps/ocean-lab/src/atlas/regionalEvents.test.ts and backend/tests/Unit/Market/RegionalEventsParityTest.php, public seed. Regenerate with UPDATE_PARITY=1 npx vitest run regionalEvents after an intended rule or tuning change.',
       seed: config.seed,
       from: DAY,
       to: DAY + 48 * 30,
-      regions: Object.fromEntries(['gn-3164603', 'gn-2523920', 'gn-3176219', 'gn-255274', 'gn-745044', 'gn-361058', 'gn-3128760', 'gn-2470656'].map((p) => [p, regionOf(p)])),
+      regions: Object.fromEntries(
+        [
+          'gn-3164603',
+          'gn-2523920',
+          'gn-3176219',
+          'gn-255274',
+          'gn-745044',
+          'gn-361058',
+          'gn-3128760',
+          'gn-2470656',
+        ].map((p) => [p, regionOf(p)]),
+      ),
       events: events.map((e) => [e.key, e.start, e.end, e.targetPercent, e.valuePercent]),
       lines,
       advances,

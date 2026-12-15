@@ -31,6 +31,7 @@ import CargoInventory from './CargoInventory.vue';
 import ProductFinder from './ProductFinder.vue';
 import { newCommandId, OrderRefused, requestMarket, requestTrade } from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
+import { eventNote, parseEvents, soloTownEvents } from './eventNotes';
 import { arrivalHint, laneTag, type ArrivalBoard } from './arrivals';
 const props = defineProps<{
   town: Town;
@@ -109,6 +110,10 @@ const lower = (id: string) => name(id).toLowerCase();
 const index = computed(() => board.value?.index?.goods ?? (props.online ? {} : soloIndex(props.store).goods));
 const news = computed(
   () => board.value?.news ?? (props.online || !board.value ? [] : nearbyNews(soloIndex(props.store), props.town)),
+);
+// Regional events in force here: the server names them online, solo play draws the public schedule.
+const townEvents = computed(() =>
+  !board.value ? [] : props.online ? parseEvents(board.value.events) : soloTownEvents(props.town.id, Date.now()),
 );
 const clues = tradeClues(props.town);
 const rumours = computed(() => [
@@ -201,9 +206,11 @@ const rows = computed(() => {
           ? profitableUnits(max.sell, (n) => ({ cost: paid, gain: nthUnit(line, stock, 'sell', n, lots) }))
           : null,
     };
+    const event = townEvents.value.find((e) => e.commodity === c.id && e.active);
     return {
       ...c,
       traded,
+      event: event ? eventNote(event, Date.now()) : null,
       stock,
       held,
       paid,
@@ -466,6 +473,7 @@ watch(atQuay, (arrived) => {
         </div>
         <div v-else class="prices">
           <strong class="price-rating">{{ c.role ?? c.rating }}</strong>
+          <span v-if="c.event" class="event-note" data-testid="market-event">{{ c.event }}</span>
           <span>Buy {{ silver(c.buyPrice) }} · Sell {{ silver(c.sellPrice) }} for the next unit</span>
           <span v-if="c.holds" class="subtle" data-testid="price-holds"
             >Posted price holds for {{ c.holds.buy.toLocaleString('en') }} bought ·
@@ -669,5 +677,10 @@ button:hover:enabled {
 }
 details small {
   display: block;
+}
+/* A regional event: the words carry the meaning; the rule only marks the note. */
+.event-note {
+  border-inline-start: 3px solid #ffc58a;
+  padding-inline-start: 0.4em;
 }
 </style>

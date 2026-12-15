@@ -4,7 +4,18 @@ import { soloEvents, type RegionalEvents } from './regionalEvents';
 import { distance } from './geography';
 import type { Town } from './chart';
 import type { SoloStore } from './soloStore';
-import { advance, lineAt, mid, profile, rest, soloStocks, trade, type IndexEntry, type Line, type News } from './markets';
+import {
+  advance,
+  lineAt,
+  mid,
+  profile,
+  rest,
+  soloStocks,
+  trade,
+  type IndexEntry,
+  type Line,
+  type News,
+} from './markets';
 
 // Mirror MarketIndex: a pricing stock at or below 75% of the reserve is a shortage, 125% a glut.
 export const SHORT = 75,
@@ -40,7 +51,11 @@ export function mapIndex(entries: Iterable<{ port: string; commodity: string; li
  * Every listed line on the map at this tick, untouched or, in solo play, at the saved stock as it
  * recovers, both through the public event schedule.
  */
-export function* survey(saved: ReturnType<typeof soloStocks> = {}, now = Date.now(), events: RegionalEvents = soloEvents) {
+export function* survey(
+  saved: ReturnType<typeof soloStocks> = {},
+  now = Date.now(),
+  events: RegionalEvents = soloEvents,
+) {
   const tick = Math.floor(now / 1000 / rules.tickSeconds);
   for (const town of towns) {
     for (const id of profile(town).goods) {

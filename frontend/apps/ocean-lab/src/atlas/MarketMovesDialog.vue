@@ -76,7 +76,8 @@ function compare(port: string | null) {
       <button autofocus @click="dialog?.close()">Close</button>
     </header>
     <p class="intro">
-      Orders that moved a town’s price by 5% or more. Updated about once a minute.
+      Orders that moved a town’s price by 5% or more, and regional events (harvests, storms, blockades) when they start.
+      Updated about once a minute.
       <template v-if="mine">
         The feed {{ mine.name === null ? 'calls you “a merchant”' : 'names you as Captain ' + mine.name }} ·
         <a href="/account#market-h" target="_blank" rel="noopener">Change on your account page</a>
@@ -98,7 +99,7 @@ function compare(port: string | null) {
     <section aria-labelledby="feed-title">
       <h3 id="feed-title">Latest moves</h3>
       <p v-if="!feed && !error">Reading the feed…</p>
-      <p v-else-if="feed && !feedRows.length">No large orders in the last day.</p>
+      <p v-else-if="feed && !feedRows.length">No large orders or events in the last day.</p>
       <ul v-else>
         <li v-for="r in feedRows" :key="r.move.id" :class="{ flagged: r.why }">
           <span class="text">{{ r.text }}</span>

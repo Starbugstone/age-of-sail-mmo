@@ -24,7 +24,11 @@ export type MarketEvent = {
   readonly valuePercent: number;
 };
 export type Shift = { readonly target: number; readonly value: number };
-type Region = { readonly made: readonly string[]; readonly traded: readonly string[]; readonly ports: readonly string[] };
+type Region = {
+  readonly made: readonly string[];
+  readonly traded: readonly string[];
+  readonly ports: readonly string[];
+};
 
 const TICKS_PER_DAY = 48;
 const regions = table.regions as Record<string, Region>;
@@ -49,8 +53,7 @@ export const targetRange = [Math.min(...targetPercents), Math.max(...targetPerce
 export function createRegionalEvents(seed: number = config.seed, enabled = true) {
   const drawnCache = new Map<string, MarketEvent | null>();
   const phase = (region: string) => scheduleHash(`market-events/${seed}/${region}/phase`) % config.windowDays;
-  const windowOf = (region: string, tick: number) =>
-    Math.floor((tick - phase(region) * TICKS_PER_DAY) / windowTicks);
+  const windowOf = (region: string, tick: number) => Math.floor((tick - phase(region) * TICKS_PER_DAY) / windowTicks);
   const windowStart = (region: string, w: number) => w * windowTicks + phase(region) * TICKS_PER_DAY;
 
   /** The event drawn for one window of a region, from the seed, the region and the window's first UTC date. */

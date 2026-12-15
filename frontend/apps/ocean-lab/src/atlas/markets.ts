@@ -57,6 +57,8 @@ export type Board = {
   cost?: Costs;
   index?: { tick: number; goods: Record<string, IndexEntry> };
   news?: News[];
+  /** Regional events in force at this town (server boards only; check with parseEvents). */
+  events?: unknown;
 };
 type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
   markets: Record<string, { units: number; tick: number }>;

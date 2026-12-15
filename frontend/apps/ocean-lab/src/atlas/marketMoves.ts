@@ -1,8 +1,9 @@
+import { span } from './eventNotes';
 import { goodsById } from './markets';
 
 /**
  * The market moves feed (docs/api.md#market-moves): large orders other captains placed, and
- * later world events (#31). The game reads it when it opens and about once a minute, never on
+ * regional market events (harvests, storms, blockades) once they start. The game reads it when it opens and about once a minute, never on
  * the movement poll. Everything the server sends is checked here before the HUD uses it.
  */
 export type OrderMove = {
@@ -20,7 +21,16 @@ export type OrderMove = {
   readonly captain: string | null;
   readonly own: boolean;
 };
-/** A world event (#31 adds its wording). Only the fields every event shares are read today. */
+/** What the feed says about a regional market event (docs/economy.md#regional-market-events). */
+export type EventDetail = {
+  readonly kind: string;
+  readonly label: string;
+  readonly region: string;
+  readonly regionName: string;
+  readonly startMs: number;
+  readonly endMs: number;
+};
+/** A regional market event. `moveBp` is its full price shift; `event` is absent on entries older clients wrote. */
 export type EventMove = {
   readonly kind: 'event';
   readonly id: number;
@@ -29,6 +39,7 @@ export type EventMove = {
   readonly portName: string | null;
   readonly commodity: string | null;
   readonly moveBp: number | null;
+  readonly event?: EventDetail;
 };
 export type MarketMove = OrderMove | EventMove;
 export type Mine = {
@@ -62,7 +73,11 @@ export function parseMove(v: unknown): MarketMove | null {
     commodity = textOrNull(v.commodity),
     moveBp = intOrNull(v.moveBp);
   if (port === undefined || portName === undefined || commodity === undefined || moveBp === undefined) return null;
-  if (v.kind === 'event') return { kind: 'event', id: v.id, atMs: v.atMs, port, portName, commodity, moveBp };
+  if (v.kind === 'event') {
+    const event = parseDetail(v.event);
+    const move: EventMove = { kind: 'event', id: v.id, atMs: v.atMs, port, portName, commodity, moveBp };
+    return event ? { ...move, event } : move;
+  }
   const captain = textOrNull(v.captain);
   if (
     v.kind !== 'order' ||
@@ -89,6 +104,21 @@ export function parseMove(v: unknown): MarketMove | null {
     moveBp,
     captain,
     own: v.own,
+  };
+}
+
+function parseDetail(v: unknown): EventDetail | null {
+  if (!isObject(v)) return null;
+  const { kind, label, region, regionName, startMs, endMs } = v;
+  if (![kind, label, region, regionName].every((t) => typeof t === 'string' && t !== '')) return null;
+  if (!isInt(startMs) || !isInt(endMs)) return null;
+  return {
+    kind: kind as string,
+    label: label as string,
+    region: region as string,
+    regionName: regionName as string,
+    startMs,
+    endMs,
   };
 }
 
@@ -143,11 +173,15 @@ export function percent(bp: number) {
 
 // Goods named after a place keep their capital: "crates of Venetian glass", "sacks of grain".
 const proper = /^(Venetian|Carrara|Morocco|Anatolian|Chios)\b/;
+/** A good's name inside a sentence: "grain", "Venetian glass". */
+function inSentence(id: string) {
+  const name = goodsById.get(id)?.name ?? id;
+  return proper.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+}
 export function goodsPhrase(id: string, units: number) {
   const good = goodsById.get(id);
   if (!good) return units + ' × ' + id;
-  const name = proper.test(good.name) ? good.name : good.name.charAt(0).toLowerCase() + good.name.slice(1);
-  return units + ' ' + (units === 1 ? good.unit : good.unitPlural) + ' of ' + name;
+  return units + ' ' + (units === 1 ? good.unit : good.unitPlural) + ' of ' + inSentence(id);
 }
 
 export function goodsName(id: string | null) {
@@ -156,6 +190,22 @@ export function goodsName(id: string | null) {
 
 /** "Captain Rossi sold 600 sacks of grain at Venice: price −12%". */
 export function describe(move: MarketMove) {
+  if (move.kind === 'event' && move.event && move.commodity !== null) {
+    // "Harvest failure · Sicily and Malta: grain prices +30% for about 2 days".
+    const { label, regionName, startMs, endMs } = move.event;
+    const price = move.moveBp === null ? '' : ' ' + percent(move.moveBp);
+    return (
+      label +
+      ' · ' +
+      regionName +
+      ': ' +
+      inSentence(move.commodity) +
+      ' prices' +
+      price +
+      ' for ' +
+      span(endMs - startMs)
+    );
+  }
   if (move.kind === 'event') {
     const where = move.portName ?? 'The Mediterranean';
     const price = move.moveBp === null ? '' : ': price ' + percent(move.moveBp);
