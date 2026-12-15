@@ -137,6 +137,26 @@ final class RegionalEventsTest extends TestCase
     }
 
     /** One tick at a time, at the line in force during each half hour: the rule advance() must equal. */
+    /**
+     * @param Line $l
+     *
+     * @return Line
+     */
+    private static function slow(array $l): array
+    {
+        return [...$l, 'flow' => 1];
+    }
+
+    /**
+     * @param Line $l
+     *
+     * @return Line
+     */
+    private static function stopped(array $l): array
+    {
+        return [...$l, 'flow' => 0];
+    }
+
     private static function stepwise(MarketRules $rules, string $port, int $rank, string $id, int $units, int $from, int $to, ?\Closure $policy = null): int
     {
         $policy ??= static fn (array $line): array => $line;
@@ -159,6 +179,7 @@ final class RegionalEventsTest extends TestCase
                 continue;
             }
             $line = $rules->calmLines($port, $town['rank'])[$e['commodity']];
+            /** @var list<(\Closure(Line): Line)|null> $policies */
             $policies = [null, static fn (array $l): array => [...$l, 'value' => 999], static fn (array $l): array => [...$l, 'target' => 50, 'flow' => 3], static fn (array $l): array => [...$l, 'flow' => 1]];
             foreach ([0, intdiv($line['target'], 3), $line['target'], 2 * $line['target']] as $units) {
                 foreach ([[$e['start'] - 30, $e['start'] + 5], [$e['start'] + 3, $e['end'] + 4], [$e['start'] - 100, $e['end'] + 60], [$e['end'] - 7, $e['end'] + 1], [$e['start'], $e['start']]] as [$from, $to]) {
@@ -190,12 +211,12 @@ final class RegionalEventsTest extends TestCase
             }
         }
         // A recovery rate too slow to settle walks at most MAX_CATCHUP_TICKS back.
-        $slow = static fn (array $l): array => [...$l, 'flow' => 1];
+        $slow = self::slow(...);
         self::assertSame(
             self::stepwise($rules, $port, $rank, $good, 3, self::DAY - MarketRules::MAX_CATCHUP_TICKS, self::DAY, $slow),
             $rules->advance($port, $rank, $good, 3, 0, self::DAY, $slow),
         );
-        $stopped = static fn (array $l): array => [...$l, 'flow' => 0];
+        $stopped = self::stopped(...);
         self::assertSame(3, $rules->advance($port, $rank, $good, 3, 0, self::DAY, $stopped));
     }
 
