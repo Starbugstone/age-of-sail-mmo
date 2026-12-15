@@ -4,6 +4,7 @@ import catalogue from '@shared/data/economy/goods.json';
 import portGoods from '@shared/data/economy/port-goods.json';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
 import type { Town } from './chart';
+import { soloMerchant } from './merchantSupply';
 import type { SoloStore } from './soloStore';
 export { cargoCapacityKg };
 export type GoodClass = 'staple' | 'speciality' | 'luxury';
@@ -51,17 +52,24 @@ export type Board = {
   hold: Quantities;
   purse: number;
   stock: Quantities;
-  /** This half-hour's merchant lots on the stalls: bought and sold like stock, left out of the price. */
-  lots?: Quantities;
   cost?: Costs;
   index?: { tick: number; goods: Record<string, IndexEntry> };
   news?: News[];
 };
 type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
-  markets: Record<string, { units: number; tick: number }>;
+  /** The stock after the last order, its tick, and the merchant units inside it (absent before #30: none). */
+  markets: Record<string, { units: number; tick: number; merchant?: number }>;
   cost?: Costs;
 };
-export type Trade = { export: string; import: string; staples: string[]; makes: string[]; wants: string[] };
+export type Trade = {
+  export: string;
+  import: string;
+  staples: string[];
+  makes: string[];
+  wants: string[];
+  /** Trading-merchant calls a day per listed good (absent: none). */
+  traffic?: Record<string, number>;
+};
 const prices: Record<string, number> = rules.baseMinor;
 const regional = new Map(catalogue.goods.map((g) => [g.id, g]));
 /** Global good order: the index of a good feeds its per-town price variation. */
@@ -95,8 +103,11 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
     const reserve = good ? Math.max(4, Math.floor((tier.reserve * good.reservePercent) / 100)) : tier.reserve;
     const target = Math.max(2, Math.floor((reserve * (100 - bias + (code % 15) - 7)) / 100));
     const value = Math.floor(((good?.baseMinor ?? prices[id]!) * (100 + bias + (code % 11) - 5)) / 100);
-    // Recovery scales with the line: the tier flow at the tier reserve, a share of it for a small line.
-    const flow = Math.max(1, Math.floor((tier.flow * target + tier.reserve - 1) / tier.reserve));
+    // Recovery scales with the line (the tier flow at the tier reserve, a share of it for a small
+    // line) and with its merchant traffic: recoveryCallsPerDay calls a day double it.
+    const busy = rules.merchants.recoveryCallsPerDay,
+      den = tier.reserve * busy;
+    const flow = Math.max(1, Math.floor((tier.flow * target * (busy + (t.traffic?.[id] ?? 0)) + den - 1) / den));
     return { target, value, flow, swing: tier.swing };
   }
   return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
@@ -113,21 +124,20 @@ export function stockBand(units: number, target: number): Band {
 }
 
 /**
- * Public prices, even in a solo game: the next unit on the live curve (merchant lots left out of
- * the price), with supply and room for deliveries banded from the live stock. Mirrors
- * MarketRules::publicQuote.
+ * Public prices, even in a solo game: the next unit on the live curve, with supply and room for
+ * deliveries banded from the live stock. Mirrors MarketRules::publicQuote.
  */
-export function publicQuote(line: Line, stock: number, lots = 0): PublicQuote {
+export function publicQuote(line: Line, stock: number): PublicQuote {
   return {
-    buy: unitPrice(line, 'buy', stock - lots),
-    sell: unitPrice(line, 'sell', stock - lots),
+    buy: unitPrice(line, 'buy', stock),
+    sell: unitPrice(line, 'sell', stock),
     stockBand: stockBand(stock, line.target),
     roomBand: stockBand(2 * line.target - stock, line.target),
   };
 }
 export function posted(board: Board, id: string): PublicQuote | undefined {
   const line = board.lines?.[id];
-  return line ? publicQuote(line, board.stock[id] ?? line.target, board.lots?.[id] ?? 0) : board.quotes?.[id];
+  return line ? publicQuote(line, board.stock[id] ?? line.target) : board.quotes?.[id];
 }
 
 export function recover(line: Line, units: number, ticks: number) {
@@ -149,7 +159,7 @@ function series(line: Line, lo: number, hi: number, buying: boolean) {
   const scaled = BigInt(line.value) * slots * (100n + (buying ? spread : -spread));
   return Number((scaled + (buying ? den - 1n : 0n)) / den);
 }
-/** Posted price of the next unit at this pricing stock (stock less merchant lots). */
+/** Posted price of the next unit at this live stock. */
 export function unitPrice(line: Line, side: 'buy' | 'sell', basis = line.target) {
   return side === 'buy' ? series(line, basis, basis, true) : series(line, basis + 1, basis + 1, false);
 }
@@ -182,11 +192,10 @@ export function paidEach(cost: number | null | undefined, units: number) {
   return units > 0 ? Math.round((cost ?? 0) / units) : null;
 }
 /** Mirror MarketRules::quote: the order priced along the curve from the live stock, or null if it cannot fill. */
-export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number, lots = 0) {
+export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number) {
   if (!Number.isSafeInteger(units) || units < 1 || (side === 'buy' ? stock < units : stock + units > 2 * line.target))
     return null;
-  const basis = stock - lots;
-  return side === 'buy' ? series(line, basis - units + 1, basis, true) : series(line, basis + 1, basis + units, false);
+  return side === 'buy' ? series(line, stock - units + 1, stock, true) : series(line, stock + 1, stock + units, false);
 }
 /** Mirror MarketRules::limit: the quote widened by the order tolerance, sent as maxTotal or minTotal. */
 export function limitTotal(total: number, side: 'buy' | 'sell') {
@@ -208,18 +217,18 @@ function largest(hi: number, ok: (n: number) => boolean) {
   return lo;
 }
 /** Units a purse can buy from this stock, at most `cap`: exact, since a larger order never costs less. */
-export function affordable(line: Line, stock: number, purse: number, cap: number, lots = 0) {
-  return largest(Math.max(0, Math.min(cap, stock)), (n) => quote(line, stock, 'buy', n, lots)! <= purse);
+export function affordable(line: Line, stock: number, purse: number, cap: number) {
+  return largest(Math.max(0, Math.min(cap, stock)), (n) => quote(line, stock, 'buy', n)! <= purse);
 }
 /**
  * How many units, at most `cap`, still trade at the posted unit price on average: the order total
  * stays within n × the posted price (buy) or reaches it (sale).
  */
-export function priceHolds(line: Line, stock: number, side: 'buy' | 'sell', cap: number, lots = 0) {
+export function priceHolds(line: Line, stock: number, side: 'buy' | 'sell', cap: number) {
   const room = side === 'buy' ? stock : 2 * line.target - stock;
-  const posted = unitPrice(line, side, stock - lots);
+  const posted = unitPrice(line, side, stock);
   return largest(Math.max(0, Math.min(cap, room)), (n) => {
-    const total = quote(line, stock, side, n, lots)!;
+    const total = quote(line, stock, side, n)!;
     return n === 0 || (side === 'buy' ? total <= n * posted : total >= n * posted);
   });
 }
@@ -237,9 +246,9 @@ export function profitableUnits(cap: number, next: (n: number) => { cost: number
   });
 }
 /** The n-th unit of an order at its own rounded price, or null past the stock or capacity. */
-export function nthUnit(line: Line, stock: number, side: 'buy' | 'sell', n: number, lots = 0) {
+export function nthUnit(line: Line, stock: number, side: 'buy' | 'sell', n: number) {
   if (side === 'buy' ? stock < n : stock + n > 2 * line.target) return null;
-  return unitPrice(line, side, side === 'buy' ? stock - lots - n + 1 : stock - lots + n - 1);
+  return unitPrice(line, side, side === 'buy' ? stock - n + 1 : stock + n - 1);
 }
 export function mass(hold: Quantities) {
   return commodities.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
@@ -263,38 +272,57 @@ export function savedCargoKg(store: SoloStore) {
     return 0;
   }
 }
-function soloListing(line: Line, at: Saved['markets'][string] | undefined, tick: number) {
-  return { line, stock: at ? recover(line, at.units, tick - at.tick) : line.target };
+/**
+ * Mirror PortMarket::project: the saved balance (stock less the merchant units it held) recovered
+ * by whole ticks, plus the merchant units at `now`, clamped to the stalls' capacity.
+ */
+export function soloListing(
+  port: string,
+  id: string,
+  line: Line,
+  at: Saved['markets'][string] | undefined,
+  now: number,
+) {
+  const tick = Math.floor(now / 1000 / rules.tickSeconds);
+  const merchant = soloMerchant(port, id, line.target, now);
+  const units = at ? recover(line, at.units - (at.merchant ?? 0), tick - at.tick) : line.target;
+  return { line, stock: Math.max(0, Math.min(2 * line.target, units + merchant)), merchant, tick };
 }
 /** One snapshot of the save and clock, using the same balances as each quay. */
 export function soloOffers(store: SoloStore, towns: Town[], id: string, now = Date.now()): Offer[] {
   const saved = soloStocks(store);
-  const tick = Math.floor(now / 1000 / rules.tickSeconds);
   const offers: Offer[] = [];
   for (const town of towns) {
     const market = profile(town);
     if (!market.goods.includes(id)) continue;
-    const { line, stock } = soloListing(market.line(id), saved[town.id + '/' + id], tick);
+    const { line, stock } = soloListing(town.id, id, market.line(id), saved[town.id + '/' + id], now);
     offers.push({ port: town.id, ...publicQuote(line, stock) });
   }
   return offers;
 }
-export function soloMarket(store: SoloStore, town: Town, order?: Order): Board & { receipt?: Receipt } {
+export function soloMarket(
+  store: SoloStore,
+  town: Town,
+  order?: Order,
+  now = Date.now(),
+): Board & { receipt?: Receipt } {
   const save = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {
     purse: rules.startingPurseMinor,
     hold: {},
     markets: {},
   };
   const market = profile(town);
-  const tick = Math.floor(Date.now() / 1000 / rules.tickSeconds);
   const stock: Quantities = {};
   const lines: Record<string, Line> = {};
+  const merchant: Quantities = {};
   let receipt: Receipt | undefined;
   for (const id of market.goods) {
-    const listing = soloListing(market.line(id), save.markets[town.id + '/' + id], tick);
+    const listing = soloListing(town.id, id, market.line(id), save.markets[town.id + '/' + id], now);
     lines[id] = listing.line;
     stock[id] = listing.stock;
+    merchant[id] = listing.merchant;
   }
+  const tick = Math.floor(now / 1000 / rules.tickSeconds);
   if (order) {
     const { commodity: id, side, units } = order;
     const current = stock[id]!;
@@ -331,7 +359,7 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board &
       throw Error('Check your silver and cargo.');
     if (!transfer) {
       stock[id] = current - delta;
-      save.markets[town.id + '/' + id] = { units: stock[id], tick };
+      save.markets[town.id + '/' + id] = { units: stock[id], tick, merchant: merchant[id]! };
     }
     store.setItem(soloTradeKey, JSON.stringify(save));
   }
@@ -367,7 +395,7 @@ export function lotLimits(board: Board, line: Line, item: (typeof commodities)[n
   const stock = board.stock[item.id] ?? line.target;
   const held = board.hold[item.id] ?? 0;
   const space = Math.max(0, Math.floor((cargoCapacityKg - mass(board.hold)) / item.unitMassKg));
-  const buy = affordable(line, stock, board.purse, space, board.lots?.[item.id] ?? 0);
+  const buy = affordable(line, stock, board.purse, space);
   return {
     buy,
     sell: Math.min(held, 2 * line.target - stock),

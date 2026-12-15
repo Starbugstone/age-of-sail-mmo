@@ -19,8 +19,8 @@ const SAMPLES = [
   'gn-262693',
 ];
 // Quote vectors: one line per sample port (staple or regional good in turn) and two admin-sized
-// lines that need the full 64-bit range, at an empty, a third-full, a balanced and a full quay,
-// with and without merchant lots. Each row: [line index, stock, lots, side, units, total|null].
+// lines that need the full 64-bit range, at an empty, a third-full, a balanced and a full quay.
+// Each row: [line index, stock, side, units, total|null].
 const QUOTE_LINES: Line[] = [
   ...SAMPLES.map((id, i) => {
     const market = profile(town(id));
@@ -30,16 +30,16 @@ const QUOTE_LINES: Line[] = [
   { target: 2, value: 10, flow: 0, swing: 18 },
 ];
 function quoteVectors() {
-  const out: [number, number, number, 'buy' | 'sell', number, number | null][] = [];
+  const out: [number, number, 'buy' | 'sell', number, number | null][] = [];
   QUOTE_LINES.forEach((line, i) => {
     for (const stock of [0, Math.floor(line.target / 3), line.target, 2 * line.target])
-      for (const lots of [0, 2])
-        for (const side of ['buy', 'sell'] as const)
-          for (const units of [1, 7, line.target])
-            out.push([i, stock, lots, side, units, quote(line, stock, side, units, lots)]);
+      for (const side of ['buy', 'sell'] as const)
+        for (const units of [1, 7, line.target]) out.push([i, stock, side, units, quote(line, stock, side, units)]);
   });
   return out;
 }
+/** The map index is pinned at a fixed moment, merchant calls included (MarketIndexTest reads the same instant). */
+const PARITY_NOW = Date.UTC(2026, 11, 15, 12, 0, 0);
 const COSTS: [number | null, number, number, number | null][] = [
   [null, 0, 5, 930],
   [930, 5, 5, 930],
@@ -63,7 +63,7 @@ describe('market parity with the server', () => {
   it('matches the shared fixture for lines, the default map index and cost basis', () => {
     const fixture = {
       note: 'Pinned by frontend/apps/ocean-lab/src/atlas/tradeIndex.test.ts and backend/tests/Unit/Market/MarketParityTest.php. Regenerate with UPDATE_PARITY=1 npx vitest run tradeIndex after an intended rule change.',
-      averages: mapIndex(survey()).goods,
+      averages: mapIndex(survey({}, PARITY_NOW)).goods,
       lines: Object.fromEntries(
         SAMPLES.map((id) => {
           const market = profile(town(id));
@@ -108,7 +108,8 @@ describe('regional goods and the map index', () => {
     expect(venice.goods).not.toContain('spices');
     const burano = profile(findTowns('Burano')[0]!);
     expect(burano.goods.filter((g) => !trade('gn-3181402').makes.includes(g)).length).toBeLessThan(7);
-    const index = mapIndex(survey());
+    // At the epoch no merchant has called yet, so every line sits at its default.
+    const index = mapIndex(survey({}, 0));
     for (const c of commodities) expect(index.goods[c.id]?.ports).toBeGreaterThan(1);
     expect(index.notable).toEqual([]);
     const dearest: Record<string, number> = {},
