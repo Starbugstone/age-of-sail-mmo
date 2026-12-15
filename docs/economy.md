@@ -62,6 +62,34 @@ For a private transfer the same endpoint checks the quay and locks the captain, 
 
 Solo mode keeps its own purse, hold, entrepôt and stocks in one browser storage entry. It uses the same price curve. Solo travel shortcuts and data never affect the server. The legacy fixed-price markets below are test fixtures.
 
+## Market moves
+
+The **Market moves** feed reports large orders, for example "Captain Rossi sold 600 sacks of grain at Venice: price −17%" ([decision](decisions.md#2026-12-15--live-order-pricing-and-public-market-prices)). World events (#31) will use the same feed with entry kind `event`; the table, the API and the client already accept that kind.
+
+**What counts as large.** An order is large when it moves the line's posted mid price by 5% or more (`MarketMoves::THRESHOLD_BP`) and is worth at least 20 silver (`MIN_TOTAL_MINOR`). The value floor keeps two-sack village orders out of the feed. Both numbers are tuning defaults. The move is measured between the mid price at the stock before the order and at the stock after it, on the same curve the board uses. `MarketMoves::price()` is the only place that names the pricing function. Until live order pricing (#25) lands, the board still posts the half-hour price, so the feed shows where the price is heading. After #25 that function is the posted price. With today's tuning a Venice grain line (reserve about 620 sacks, 18% swing) needs about 175 sacks for 5%. On a small line the 20-silver floor usually binds first.
+
+**Writing.** The quay market order writes the entry in its own transaction, after the receipt and before the stock update. It is one `INSERT` into `market_move`, and only when the order is large. The row is keyed by `receipt_id` (unique), so:
+
+- a replayed command returns its stored receipt before any write and adds no entry;
+- an order that fails after the insert (for example `hold_full`) rolls the entry back with the trade;
+- a lost response that is retried with the same command id never duplicates the entry.
+
+The insert takes no new lock. The captain row is already locked, the receipt row was just written in the same transaction, and inserts with different keys do not wait on each other. Transfers and fishing never write an entry. Only captains trade on the server, so a guest never appears in the feed.
+
+**Names.** The feed stores the captain id, not the name. It reads `COALESCE(captain.name, user_account.display_name)` when it is served, so a name change shows at once. An account can choose **As "a merchant"** on `/account` (`user_account.market_name_hidden`, audited as `account.market_name`). The preference belongs to the account, not to each captain: one choice covers every captain of the player, including captains commissioned later, and it also hides entries written before the change. A suspended account also reads as "a merchant". Names are shown by default.
+
+**Reading.** The public feed is the newest 30 entries of the last 24 hours. It is one read of 30 rows by primary key, cached for a minute and shared by every player, so an opt-out or a new entry shows within a minute. Each captain also has:
+
+- **Watched goods**: up to 8 commodity ids in `captain.watched_goods`, replaced as a whole by one `UPDATE` of the captain row. The list is a feed preference, so it does not change the captain revision.
+- **Seen mark**: `captain.market_moves_seen_id`, the newest entry the player was shown. It only moves forward and never past the newest entry.
+- **"While you were away"**: when the game opens, entries after the seen mark in goods the captain carries or watches, excluding the captain's own orders. The summary holds at most 10 entries plus a "more" flag, read by `(commodity_id, id)`. A captain without a seen mark gets the last 24 hours.
+
+The game reads the feed when it opens and then about once a minute while the tab is visible. The movement poll never carries it. New entries in carried or watched goods become a notice in the helm with **Compare course**, which opens the chart on that town with its sailing estimate and **Market** button. **Review** or **Dismiss** on the summary, and **Dismiss** on a notice, move the seen mark. If that request fails, the next opening repeats the same entries.
+
+**Retention.** `app:cron:run` deletes entries older than 7 days (`KEEP_DAYS`) in batches of 5,000.
+
+**Migration and rollback.** Migration `20261215150000` adds the `market_move` table, `captain.watched_goods`, `captain.market_moves_seen_id` and `user_account.market_name_hidden` (default 0: named). It is additive: an older release ignores all four. Roll back the code first. The down migration drops the feed, every watched list and seen mark, and every opt-out. Trades, receipts and ledger rows are untouched. Restore a backup if the opt-outs must survive a schema rollback.
+
 ## Further design
 
 ## Administrative changes

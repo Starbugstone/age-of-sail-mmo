@@ -59,6 +59,9 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
 | PUT | `/api/v1/captain/look` | `{look}` → 200 `{captain}` |
 | PUT | `/api/v1/captain/guide` | `{enabled}` → 200 `{captain}` |
+| GET | `/api/v1/markets/moves` | [Market moves](#market-moves): `{moves, mine, limits, serverTimeMs}`; `?away=1` adds the "while you were away" summary |
+| PUT | `/api/v1/markets/watch` | `{goods}` → 200 `{mine}` |
+| POST | `/api/v1/markets/moves/seen` | `{throughId}` → 200 `{seenId}` |
 | GET | `/api/v1/markets/{port}` | [Quay market](#markets) board: `{board: {stock, lines, purse, hold, entrepot, cost, index, news}, receipt: null}` |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, total}` → 200 `{board, receipt}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
@@ -142,12 +145,24 @@ The island lab's `POST /api/v1/economy/{trades,transfers,shipyard/orders}`, `GET
 
 Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
 
+### Market moves
+
+The public feed of large orders and, later, world events ([persistent economy](economy.md#market-moves)). Signed-in accounts only: a guest gets 401. The routes sit under `/api/v1/markets/` so a tab's `X-Maestrale-Captain` header applies; without it they act on the default captain. All three share one token bucket per user (20, then 12 per minute).
+
+- **Feed** `GET /api/v1/markets/moves`: `{moves: [entry], mine, limits: {watch: 8, thresholdBp: 500}, serverTimeMs}`. `moves` is the newest 30 entries of the last 24 hours, newest first, cached for a minute. An entry is `{id, kind: "order", atMs, port, portName, commodity, side: "buy"|"sell", units, priceBefore, priceAfter, moveBp, captain, own}`. `priceBefore` and `priceAfter` are posted mid prices of one unit in soldi. `moveBp` is the signed move in basis points (−1200 is −12%). `captain` is the captain's name, or null when the account chose to appear as "a merchant". `own` is true for the reading captain's own orders. A `kind: "event"` entry (#31) has the same `id`, `atMs`, `port`, `portName`, `commodity` and `moveBp`, any of them null except the first two; clients ignore kinds they do not know. `mine` is null for an account without a captain, otherwise `{watch: [commodity], carried: [commodity], seenId: int|null, name: string|null}`, where `carried` lists the hold and `name` is what the feed shows for this captain. With `?away=1`, `mine.away` is `{entries: [entry], more: bool}`: up to 10 entries after `seenId` (or from the last 24 hours) in carried or watched goods, without the captain's own orders.
+- **Watched goods** `PUT /api/v1/markets/watch {goods: [commodity]}`: replaces the list. At most 8 different known commodities (422 `invalid_watch` or `unknown_goods`); an empty list clears it. Answers `{mine}` without `away`.
+- **Seen mark** `POST /api/v1/markets/moves/seen {throughId}`: moves the mark to that entry. It never goes back and never passes the newest entry. Answers `{seenId}`.
+- **Errors**: 401 `unauthenticated`, 409 `captain_unknown` (the header names another account's captain), 409 `no_captain` (watch or seen without a captain), 422 `invalid_input` (unknown fields or a malformed body), 429 `rate_limited`.
+
+The account's naming choice is an HTML form on `/account` (`POST /account/market-name`, CSRF token `market-name`, `marketName=shown|hidden`), not an API endpoint.
+
 ### Game client notes
 
 The online build ([online mode](ocean-lab.md#online-mode)) plays the Mediterranean game:
 
 - `GET /api/v1/auth/session` decides the first screen. Its `guestPlay` is read as on only when it is `true`; a failed check is Harbour closed, never a guest voyage. Sign-in, registration, password reset and sign-out go through `@aos/game-api`.
 - A signed-in captain joins `/api/v1/movement` and trades through `/api/v1/markets/{port}`. The client keeps no copy of the purse or hold; a 401 from the market opens the sign-in dialog over the running scene.
+- A signed-in captain's game reads [market moves](#market-moves) once with `?away=1` when it opens, then about every 60 seconds while the tab is visible (`frontend/apps/ocean-lab/src/atlas/marketMoves.ts`). A failed read keeps the last feed and tries again at the next refresh.
 - A guest calls no captain or market endpoint: the voyage runs the solo market rules in the page and is never sent to the server or imported into an account on registration. It calls only `POST /api/v1/auth/guest` and the [movement routes](movement-sync.md#guests), so its ship is seen on the shared sea.
 - Signed-in play reads the outfit through `/api/v1/captain` and commissions or updates the captain on save. The client sends no `X-Rules-Version` header.
 
