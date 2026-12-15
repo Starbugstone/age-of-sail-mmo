@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ports } from './geography';
 import { memoryStore } from './soloStore';
-import { commodities, profile, soloMarket, soloOffers, soloTradeKey, unitPrice } from './markets';
+import { commodities, posted, profile, stockBand, soloMarket, soloOffers, soloTradeKey, unitPrice } from './markets';
 import { matchingPorts, matchingProducts, offersPerPage, portRange, portsByDistance } from './portSearch';
 
 const venice = ports.find((port) => port.town.name === 'Venice')!;
@@ -42,7 +42,19 @@ describe('nearest markets', () => {
     expect(matchingPorts(ordered, 'marghera', 'glass', 'Importer')).toEqual([]);
   });
 
-  it('quotes the same stock as the other boards and keeps sold-out and full markets visible', () => {
+  it('keeps exact units private and uses the same bands on both sides of the market', () => {
+    expect([0, 24, 25, 74, 75, 200].map((n) => stockBand(n, 100))).toEqual([
+      'scarce',
+      'scarce',
+      'low',
+      'low',
+      'plenty',
+      'plenty',
+    ]);
+    const quote = { buy: 186, sell: 168, stockBand: 'low', roomBand: 'plenty' } as const;
+    expect(posted({ purse: 0, stock: {}, hold: {}, quotes: { grain: quote } }, 'grain')).toEqual(quote);
+  });
+  it('quotes the posted prices and bands and keeps sold-out and full markets visible', () => {
     const store = memoryStore();
     const [a, b] = ordered.slice(0, 2).map((p) => p.town);
     const now = Date.now();
@@ -59,8 +71,8 @@ describe('nearest markets', () => {
     store.setItem(soloTradeKey, save);
     const page = [a!, b!];
     const offers = soloOffers(store, page, 'grain', now);
-    expect(offers[0]?.stock).toBe(0);
-    expect(offers[1]?.room).toBe(0);
+    expect(offers[0]?.stockBand).toBe('scarce');
+    expect(offers[1]?.roomBand).toBe('scarce');
     for (const [i, town] of page.entries()) {
       const posted = soloMarket(store, town);
       const line = posted.lines!.grain!;
@@ -68,8 +80,8 @@ describe('nearest markets', () => {
         port: town.id,
         buy: unitPrice(line, 'buy'),
         sell: unitPrice(line, 'sell'),
-        stock: posted.stock.grain,
-        room: line.target * 2 - posted.stock.grain!,
+        stockBand: stockBand(posted.stock.grain!, line.target),
+        roomBand: stockBand(line.target * 2 - posted.stock.grain!, line.target),
       });
     }
     expect(soloOffers(store, [venice.town], 'spices')).toEqual([]);

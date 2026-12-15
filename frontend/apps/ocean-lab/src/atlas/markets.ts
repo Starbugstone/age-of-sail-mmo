@@ -35,6 +35,7 @@ export type News = { port: string; name: string; commodity: string; kind: 'short
 export type Board = {
   refits?: string[];
   lines?: Record<string, Line>;
+  quotes?: Record<string, PublicQuote>;
   entrepot?: Quantities;
   hold: Quantities;
   purse: number;
@@ -86,7 +87,30 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
   return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
 }
 export type Line = ReturnType<ReturnType<typeof profile>['line']> & { priceStock?: number };
-export type Offer = { port: string; buy: number; sell: number; stock: number; room: number };
+type Band = 'plenty' | 'low' | 'scarce';
+export type PublicQuote = { buy: number; sell: number; stockBand: Band; roomBand: Band };
+export type Offer = PublicQuote & { port: string };
+
+export function stockBand(units: number, target: number): Band {
+  const { lowAtPercent, plentyAtPercent } = rules.stockBands;
+  if (100 * units >= plentyAtPercent * target) return 'plenty';
+  return 100 * units >= lowAtPercent * target ? 'low' : 'scarce';
+}
+
+/** Public prices carry an estimate of supply and room for deliveries, even in a solo game. */
+export function publicQuote(line: Line, stock: number): PublicQuote {
+  return {
+    buy: unitPrice(line, 'buy'),
+    sell: unitPrice(line, 'sell'),
+    stockBand: stockBand(stock, line.target),
+    roomBand: stockBand(2 * line.target - stock, line.target),
+  };
+}
+export function posted(board: Board, id: string): PublicQuote | undefined {
+  const line = board.lines?.[id];
+  return line ? publicQuote(line, board.stock[id] ?? line.target) : board.quotes?.[id];
+}
+
 export function recover(line: Line, units: number, ticks: number) {
   const diff = line.target - units;
   return units + Math.sign(diff) * Math.min(Math.abs(diff), Math.max(0, ticks) * line.flow);
@@ -171,13 +195,7 @@ export function soloOffers(store: SoloStore, towns: Town[], id: string, now = Da
     const market = profile(town);
     if (!market.goods.includes(id)) continue;
     const { line, stock } = soloListing(market.line(id), saved[town.id + '/' + id], tick);
-    offers.push({
-      port: town.id,
-      buy: unitPrice(line, 'buy'),
-      sell: unitPrice(line, 'sell'),
-      stock,
-      room: 2 * line.target - stock,
-    });
+    offers.push({ port: town.id, ...publicQuote(line, stock) });
   }
   return offers;
 }

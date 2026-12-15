@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, onMounted, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
 import type { Town, ShipMark } from './chart';
 import { waterfront } from './chart';
 import { matchingPorts, portRange, portsByDistance } from './portSearch';
@@ -11,14 +11,13 @@ import {
   cargoCapacityKg,
   goodsById,
   mass,
-  mid,
+  posted,
   paidEach,
   profile,
   quote,
-  unitPrice,
   soloMarket,
   type Board,
-  type Line,
+  type PublicQuote,
   type Order,
   type Side,
 } from './markets';
@@ -82,7 +81,7 @@ watch([compare, board, searching], ([port, , finder], _, cleanup) => {
 });
 const busy = ref(false),
   message = ref('');
-const canTrade = computed(
+const atQuay = computed(
   () =>
     props.ship &&
     distance(props.ship.pos, waterfront(props.town)) < 475 &&
@@ -92,6 +91,7 @@ const canTrade = computed(
     !props.ship.rowing &&
     (!props.online || props.ship.epoch),
 );
+const canTrade = computed(() => !!atQuay.value && !!board.value?.lines);
 const silver = (amount: number) => (amount / 100).toFixed(2);
 const signed = (amount: number) => (amount > 0 ? '+' : amount < 0 ? '−' : '±') + silver(Math.abs(amount));
 const name = (id: string) => goodsById.get(id)?.name ?? id;
@@ -121,10 +121,10 @@ const rumours = computed(() => [
   })),
 ]);
 /** Local posted mid price against the map average, in whole percent. */
-function versus(line: Line, id: string) {
+function versus(prices: PublicQuote, id: string) {
   const avg = index.value[id]?.average;
   if (!avg) return null;
-  const pct = Math.round((100 * (mid(line) - avg)) / avg);
+  const pct = Math.round((100 * (Math.floor((prices.buy + prices.sell) / 2) - avg)) / avg);
   const band = pct <= -5 ? 'below' : pct >= 5 ? 'above' : 'near';
   return {
     band,
@@ -140,23 +140,29 @@ const rows = computed(() => {
   if (!b) return [];
   const kg = mass(b.hold);
   // Listed goods, then anything aboard or stored that this town does not trade.
-  const shown = commodities.filter((c) => b.lines?.[c.id] || (b.hold[c.id] ?? 0) > 0 || (b.entrepot?.[c.id] ?? 0) > 0);
+  const shown = commodities.filter(
+    (c) => b.lines?.[c.id] || b.quotes?.[c.id] || (b.hold[c.id] ?? 0) > 0 || (b.entrepot?.[c.id] ?? 0) > 0,
+  );
   return shown.map((c) => {
-    const traded = !!b.lines?.[c.id];
-    const line = b.lines?.[c.id] ?? market.line(c.id),
-      stock = b.stock[c.id] ?? line.target;
-    const max = lotLimits(b, line, c);
-    if (!traded) Object.assign(max, { buy: 0, sell: 0 });
+    const prices = posted(b, c.id);
+    const traded = !!prices;
+    const line = canTrade.value ? b.lines?.[c.id] : undefined;
+    const stock = line ? b.stock[c.id] : undefined;
+    const max = line ? lotLimits(b, line, c) : { buy: 0, sell: 0 };
     const qty = Number(amounts.value[c.id] ?? 1);
-    const limit = Math.max(1, ...sides.map((side) => max[side]));
+    // Remote comparisons estimate a cargo without using an exact stock or buyer limit.
+    const limit = line ? Math.max(1, max.buy, max.sell) : 10000;
     const valid = Number.isSafeInteger(qty) && qty >= 1 && qty <= limit;
-    const buy = quote(line, stock, 'buy', qty);
-    const there = other.value?.lines?.[c.id];
-    const resale = compare.value && other.value && there ? quote(there, other.value.stock[c.id]!, 'sell', qty) : null;
-    const margin = buy !== null && resale !== null ? resale - buy : null;
+    const totalFor = (side: 'buy' | 'sell') => {
+      if (!prices || !Number.isSafeInteger(qty) || qty < 1 || qty > 10000) return null;
+      return line && stock !== undefined ? quote(line, stock, side, qty) : prices[side] * qty;
+    };
+    const buy = totalFor('buy');
+    const there = other.value && posted(other.value, c.id);
+    const margin = buy !== null && there ? there.sell * qty - buy : null;
     const held = b.hold[c.id] ?? 0;
     const paid = paidEach(b.cost?.hold[c.id], held);
-    const sellPrice = unitPrice(line, 'sell');
+    const sellPrice = prices?.sell ?? 0;
     return {
       ...c,
       traded,
@@ -168,12 +174,21 @@ const rows = computed(() => {
       gain: traded && paid !== null ? sellPrice - paid : null,
       qty,
       limit,
-      buyPrice: unitPrice(line, 'buy'),
+      buyPrice: prices?.buy ?? 0,
+      destination: there,
+      prices,
       sellPrice,
-      versus: traded ? versus(line, c.id) : null,
+      versus: prices ? versus(prices, c.id) : null,
       max,
       margin,
-      rating: stock < line.target ? 'Short' : stock > line.target ? 'Surplus' : 'Steady',
+      rating:
+        stock !== undefined && line
+          ? stock < line.target
+            ? 'Short'
+            : stock > line.target
+              ? 'Surplus'
+              : 'Steady'
+          : 'Market',
       role:
         c.id === market.supply
           ? 'Local export'
@@ -185,7 +200,7 @@ const rows = computed(() => {
                 ? 'Wanted here'
                 : null,
       orders: sides.map((side) => {
-        const total = traded ? quote(line, stock, side, qty) : null;
+        const total = totalFor(side);
         const after = kg + (side === 'buy' ? 1 : -1) * qty * c.unitMassKg;
         return { side, total, after, enabled: valid && qty <= max[side] && total !== null };
       }),
@@ -196,10 +211,10 @@ function step(id: string, delta: number) {
   amounts.value[id] = Math.max(1, Math.trunc(Number(amounts.value[id] ?? 1)) + delta);
 }
 const retry = shallowRef<Order>();
-async function load(order?: Order) {
+async function load(order?: Order, automatic = false) {
   if (busy.value) return;
   busy.value = true;
-  message.value = '';
+  if (!automatic) message.value = '';
   try {
     if (props.online) {
       retry.value = order;
@@ -236,7 +251,18 @@ function order(commodity: string, side: Side, total: number | null, units: numbe
   const commandId = newCommandId();
   void load({ commodity, side, total, units, epoch: props.ship?.epoch ?? 0, commandId });
 }
-onMounted(() => void load());
+let refreshTimer: number | undefined;
+onMounted(() => {
+  void load();
+  if (!props.storage)
+    refreshTimer = window.setInterval(() => {
+      if (!document.hidden && !retry.value) void load(undefined, true);
+    }, 60000);
+});
+onBeforeUnmount(() => window.clearInterval(refreshTimer));
+watch(atQuay, (arrived) => {
+  if (arrived && board.value?.quotes && !retry.value) void load();
+});
 </script>
 <template>
   <section class="market" :aria-label="storage ? 'Cargo transfers' : 'Local market'">
@@ -255,7 +281,9 @@ onMounted(() => void load());
             >{{ mass(board.hold).toLocaleString('en') }} / {{ cargoCapacityKg.toLocaleString('en') }} kg</strong
           ></span
         >
-        <span class="subtle">Unit prices update every 30 minutes</span>
+        <span class="subtle">{{
+          canTrade ? 'Unit prices update every 30 minutes' : 'Estimates · exact stock at the quay'
+        }}</span>
       </div>
       <div v-if="!storage" class="tools">
         <button v-if="searching === undefined" :disabled="!board" @click="searching = ''">Find a product</button>
@@ -354,7 +382,8 @@ onMounted(() => void load());
           <span v-if="c.versus" :class="'versus ' + c.versus.band" data-testid="versus-average"
             >{{ c.versus.text }} <span class="subtle">({{ silver(c.versus.avg) }})</span></span
           >
-          <span>{{ c.stock }} in stock · {{ c.rating }}</span>
+          <span v-if="c.stock !== undefined">{{ c.stock }} in stock · {{ c.rating }}</span>
+          <span v-else-if="c.prices">Stock · {{ c.prices.stockBand }} · Room · {{ c.prices.roomBand }}</span>
           <span v-if="c.gain !== null" :class="c.gain > 0 ? 'profit' : c.gain < 0 ? 'loss' : ''"
             >Sell here {{ signed(c.gain) }} each vs paid</span
           >
@@ -362,10 +391,10 @@ onMounted(() => void load());
             >{{ compare.name }} ·
             {{
               c.margin === null
-                ? other.lines?.[c.id]
+                ? c.destination
                   ? 'No quote'
                   : 'Not traded there'
-                : (c.margin > 0 ? '+' : '') + silver(c.margin) + ' silver'
+                : (c.margin > 0 ? '+' : '') + silver(c.margin) + ' silver est.'
             }}</span
           >
         </div>
@@ -387,7 +416,7 @@ onMounted(() => void load());
               +
             </button>
           </div>
-          <div class="max-actions">
+          <div v-if="canTrade" class="max-actions">
             <button v-for="side in sides" :key="side" :disabled="!c.max[side]" @click="amounts[c.id] = c.max[side]">
               Max {{ side }}
             </button>
@@ -403,7 +432,11 @@ onMounted(() => void load());
               <span>{{ names[o.side] }}</span><strong>{{ o.total === null ? '—' : silver(o.total) }}</strong>
             </button>
             <span class="subtle">{{
-              o.enabled ? 'Hold after ' + o.after.toLocaleString('en') + ' kg' : 'Limit ' + c.max[o.side]
+              !canTrade
+                ? 'Estimate'
+                : o.enabled
+                  ? 'Hold after ' + o.after.toLocaleString('en') + ' kg'
+                  : 'Limit ' + c.max[o.side]
             }}</span>
           </div>
         </div>

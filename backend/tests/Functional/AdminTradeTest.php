@@ -189,12 +189,13 @@ final class AdminTradeTest extends WebCase
         $this->client->followRedirect();
         self::assertSelectorTextContains('[role=alert]', 'market changed');
         $api = '/api/v1/markets/gn-3164603';
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', $api);
         self::assertSame(300, $this->json()['board']['lines']['grain']['value']);
         self::assertSame(50, $this->json()['board']['stock']['grain']);
         $this->client->request('GET', '/api/v1/markets/gn-3181402');
-        self::assertSame(25, $this->json()['board']['stock']['grain']);
-        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        self::assertSame([], $this->json()['board']['stock']);
+        self::assertSame(154, $this->json()['board']['quotes']['grain']['buy']);
         $order = ['commodity' => 'grain', 'side' => 'buy', 'units' => 1, 'total' => 186, 'epoch' => 1, 'commandId' => 'order-venice-policy-001'];
         $this->postJson($api, $order);
         self::assertSame('price_changed', $this->errorCode());

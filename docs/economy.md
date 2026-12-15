@@ -6,21 +6,23 @@ Each listed good shows how its price compares with the map average, for example 
 
 ## Find a market for a product
 
-Choose **Find a product** in any market. Search all 23 goods by name, including cargo this town does not trade. **Find ports** on a local good opens its results directly. The nearest quays come first. Narrow the list by town, country, importer or exporter. Use **Next** to see more. Each row gives the buy price, stock, sell price and how many units the buyer can still take. Sold-out and full markets remain visible.
+Choose **Find a product** in any market. Search all 23 goods by name, including cargo this town does not trade. **Find ports** on a local good opens its results directly. The nearest quays come first. Narrow the list by town, country, importer or exporter. Use **Next** to see more. Each row shows current buy and sell prices. **Stock** estimates how much you can buy. **Room** estimates how much you can deliver. A scarce market may already be empty or full.
 
-The margin per unit compares the destination's sell price with the average you paid for cargo aboard. Without a recorded cost it uses the local buy price when available. Choose **Compare** to check a whole shipment on the trade board. **Compare resale** also lists every other port in distance order, even if it does not trade a particular good.
+Both estimates use the normal reserve for that port and product. The initial thresholds in [coastal-markets.json](../shared/data/economy/coastal-markets.json) show **scarce** below 25%, **low** from 25% to below 75% and **plenty** from 75% up. These are tuning defaults. The product list shows bands at every distance. The trade board shows exact units and the Max buttons when your ship can trade at that quay.
+
+The margin per unit compares the destination's sell price with the average you paid for cargo aboard. Without a recorded cost it uses the local buy price when available. Choose **Compare** to estimate a whole shipment at the posted prices. The estimate assumes the buyer can take it all. **Compare resale** also lists every other port in distance order, even if it does not trade a particular good.
 
 Distances are straight lines from the market quay. On the atlas the town directory measures from your ship, or from the centre of the chart without a ship. Choose a product in the directory to find a destination and plot its approach. Islands, wind and narrow passages can make the voyage longer.
 
 In a market opened from the atlas, select a port name in the results to see its quay on the chart. **Plot approach** is a separate action.
 
-The browser filters the shared catalogue before paging. A signed-in captain gets the current [offers](api.md#product-offers) with one read per page of eight ports. A solo or guest voyage uses the same prices and balances as its own boards. Searching makes no orders and reserves no stock.
+The browser filters the shared catalogue before paging. A signed-in captain gets the current [offers](api.md#product-offers) with one read per page of eight ports. A solo or guest voyage uses the same prices and balances as its own boards. The open market refreshes every minute while visible. Searching makes no orders and reserves no stock.
 
 ## Planning a cargo
 
-Use the map average to spot a bargain. Then compare **Buy** at the departure port with **Sell** at the destination. Check how much the buyer can take before loading. A stall fills at twice its normal reserve. Other captains can trade while you sail, and prices can change on the hour and half-hour, so the comparison shows what you could earn at the current quotes.
+Use the map average to spot a bargain. Then compare **Buy** at the departure port with **Sell** at the destination. Check the buyer’s **Room** before loading and leave a margin if space looks scarce. A stall fills at twice its normal reserve. Other captains can trade while you sail, and prices can change on the hour and half-hour, so the comparison shows what you could earn at the current quotes.
 
-For example, start both ports at their default reserves with no intervening trades or merchant calls.
+For this example, assume both ports start at their default reserves with no intervening trades or merchant calls. We know the counts from the game data. In play you see the exact destination stock only at the quay.
 
 1. Lefkáda sells fresh fish for 1.11 silver per crate. Your starting 300 silver buys up to 270 of its 285 crates.
 2. Préveza pays 1.78 and already has 172 crates. Its limit is 344, leaving room for **172**. Buying all 270 would leave 98 aboard.
@@ -51,6 +53,8 @@ The server and the browser only read the table. Run `node tools/economy/port-goo
 `captain_cargo.cost_minor` holds what each hold or entrepôt stack cost, using the average-cost method ([`CostBasis`](../backend/src/Market/CostBasis.php)). A purchase adds its total. A sale removes its share of the cost, rounded down. A store or withdrawal moves that share with the units. A catch adds units at no cost. An emptied stack loses its row and its cost. The value is written in the order's transaction, after the cargo row and under the locks the order already holds. Cargo held before migration `20261214200000` has a NULL cost and shows **Price paid unknown** until that stack is emptied. The board returns totals; the client divides by units. Solo saves keep the same totals locally, and older solo stacks also read as unknown. The cost is information only. It moves no silver, has no ledger lines and plays no part in the audit.
 
 ### Pricing and replenishment
+
+This section describes the running half-hour rules. The [live order pricing decision](decisions.md#2026-12-15--live-order-pricing-and-public-market-prices) describes the planned quantity-sensitive order totals and price history. Public prices, availability bands and nearest-first product search already use the current quotes.
 
 | Market | Count | Typical reserve | Maximum price swing before spread | Units recovered each half-hour |
 | --- | ---: | ---: | ---: | ---: |

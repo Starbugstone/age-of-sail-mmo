@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
 import { requestOffers } from './marketRequest';
-import { type Board, goodsById, type Offer, paidEach, soloOffers, unitPrice } from './markets';
+import { type Board, goodsById, type Offer, paidEach, posted, soloOffers } from './markets';
 import { matchingPorts, matchingProducts, offersPerPage, portRange, type PortList, type TradeRole } from './portSearch';
 import type { SoloStore } from './soloStore';
 
@@ -31,13 +31,12 @@ const start = computed(() => page.value * offersPerPage);
 const visible = computed(() => destinations.value.slice(start.value, start.value + offersPerPage));
 const prices = shallowRef<Map<string, Offer>>();
 const error = ref('');
-const local = computed(() => props.board.lines?.[product.value]);
+const local = computed(() => posted(props.board, product.value));
 const paid = computed(() => paidEach(props.board.cost?.hold[product.value], props.board.hold[product.value] ?? 0));
 const silver = (minor: number) => (minor / 100).toFixed(2);
 const margin = (offer: Offer) => {
-  if (!offer.room) return '';
   const here = local.value;
-  const cost = paid.value ?? (here && props.board.stock[product.value] ? unitPrice(here, 'buy') : null);
+  const cost = paid.value ?? (here && props.board.stock[product.value] !== 0 ? here.buy : null);
   if (cost === null) return '';
   const gain = offer.sell - cost;
   return (gain > 0 ? '+' : '') + silver(gain) + (paid.value !== null ? ' vs paid' : ' vs here');
@@ -60,10 +59,12 @@ watch(
 // Each result page gets one read. Typing, paging or leaving the panel invalidates the old answer.
 watch(
   [visible, () => props.board, reload],
-  ([entries], _, cleanup) => {
-    prices.value = undefined;
+  ([entries], previous, cleanup) => {
+    if (entries !== previous?.[0]) {
+      prices.value = undefined;
+      if (results.value) results.value.scrollTop = 0;
+    }
     error.value = '';
-    if (results.value) results.value.scrollTop = 0;
     const id = product.value;
     if (!id || !entries.length) return;
     const towns = entries.map((entry) => entry.town);
@@ -79,7 +80,10 @@ watch(
           : soloOffers(props.store, towns, id);
         if (!controller.signal.aborted) prices.value = new Map(offers.map((offer) => [offer.port, offer]));
       } catch (e) {
-        if (!controller.signal.aborted) error.value = e instanceof Error ? e.message : 'Prices unavailable.';
+        if (!controller.signal.aborted) {
+          prices.value = undefined;
+          error.value = e instanceof Error ? e.message : 'Prices unavailable.';
+        }
       }
     }
     const timer = window.setTimeout(() => void loadPrices(), props.online && filter.value ? 250 : 0);
@@ -137,9 +141,7 @@ const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.valu
       </div>
       <p class="origin">
         {{ here.name }} ·
-        <template v-if="local"
-          >Buy {{ silver(unitPrice(local, 'buy')) }} · Sell {{ silver(unitPrice(local, 'sell')) }}</template
-        >
+        <template v-if="local">Buy {{ silver(local.buy) }} · Sell {{ silver(local.sell) }}</template>
         <template v-else>Not traded here</template>
         <template v-if="paid !== null"> · Paid {{ silver(paid) }} on average</template>
         · Silver per {{ current.unit }}
@@ -181,11 +183,11 @@ const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.valu
           <template v-if="offer">
             <div class="buy">
               <strong>Buy {{ silver(offer.buy) }}</strong>
-              <small>{{ offer.stock ? offer.stock + ' in stock' : 'Sold out' }}</small>
+              <small>Stock · {{ offer.stockBand }}</small>
             </div>
             <div class="sell">
               <strong>Sell {{ silver(offer.sell) }}</strong>
-              <small>{{ offer.room ? 'Accepts ' + offer.room : 'Market full' }}</small>
+              <small>Room · {{ offer.roomBand }}</small>
             </div>
             <span class="gain">{{ margin(offer) }}</span>
           </template>

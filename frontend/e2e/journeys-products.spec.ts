@@ -9,6 +9,7 @@ async function nearestFirst(rows: Locator) {
 }
 
 test('look up a cargo by product, page through the nearest buyers and compare resale', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-03-21T09:05:00Z') });
   await page.setViewportSize({ width: 1120, height: 720 });
   await page.goto('/?quality=low');
   await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 90000 });
@@ -51,13 +52,13 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await expect(finder).toContainText('Not traded here');
   const rows = finder.getByRole('listitem');
   await expect(rows.first()).toContainText('Poreč');
-  await expect(rows.first()).toContainText('Accepts');
+  await expect(rows.first()).toContainText(/Room · (plenty|low|scarce)/);
   await finder.getByRole('button', { name: '‹ Products' }).click();
   await search.fill('GlAss');
   await search.press('Enter');
   await expect(finder).toContainText('Venetian glass');
   await expect(rows.first()).toContainText('Campalto');
-  await expect(rows.first()).toContainText('in stock');
+  await expect(rows.first()).toContainText(/Stock · (plenty|low|scarce)/);
   await expect(rows).toHaveCount(8);
   const first = await nearestFirst(rows);
   await page.screenshot({ path: 'lab-captures/preprod/market/glass.png' });
@@ -78,7 +79,7 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await page.setViewportSize({ width: 390, height: 844 });
   await market.getByRole('button', { name: 'Find ports for Grain' }).click();
   await expect(rows.first()).toContainText('Campalto');
-  await expect(rows.first()).toContainText('Accepts');
+  await expect(rows.first()).toContainText(/Room · (plenty|low|scarce)/);
   await expect(rows.first()).toBeInViewport({ ratio: 1 });
   await expect(finder.getByRole('button', { name: 'Next ports' })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: 'lab-captures/preprod/market/grain-phone.png' });
@@ -90,4 +91,33 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await finder.getByRole('button', { name: 'Show Marghera on chart' }).click();
   await expect(atlas.locator('.details strong')).toHaveText('Marghera · IT');
   await expect(atlas.getByRole('button', { name: 'Plot approach' })).toBeVisible();
+
+  await atlas.getByRole('button', { name: 'Market', exact: true }).click();
+  const remote = market.getByTestId('market-grain');
+  await expect(remote).toContainText(/Stock · (plenty|low|scarce) · Room · (plenty|low|scarce)/);
+  await expect(remote).not.toContainText(/\d+ in stock/);
+  await expect(remote.getByRole('button', { name: 'Max buy' })).toHaveCount(0);
+  await expect(remote.getByRole('button', { name: 'Buy Grain' })).toBeDisabled();
+  await remote.getByRole('button', { name: 'Find ports for Grain' }).click();
+  await expect(rows.first()).toContainText(/Stock · (plenty|low|scarce)/);
+
+  // Another trade empties the Venice stall. A visible search refreshes without losing its filter.
+  const townFilter = finder.getByLabel('Filter product ports');
+  await townFilter.fill('Venice');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Stock · plenty');
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'maestrale.solo.trade.v1',
+      JSON.stringify({
+        purse: 30000,
+        hold: {},
+        markets: { 'gn-3164603/grain': { units: 0, priceStock: 624, tick: Math.floor(Date.now() / 1800000) } },
+      }),
+    );
+  });
+  await page.clock.fastForward(61000);
+  await expect(rows.first()).toContainText('Stock · scarce');
+  await expect(rows.first()).toContainText('Buy 1.86');
+  await expect(townFilter).toHaveValue('Venice');
 });

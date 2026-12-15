@@ -197,7 +197,9 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   const reply = await offersAnswer;
   expect(reply.status()).toBe(200);
   expect(reply.request().headers()['x-maestrale-captain']).toMatch(/^[1-9]\d*$/);
-  const { offers } = (await reply.json()) as { offers: { port: string; buy: number; sell: number; room: number }[] };
+  const { offers } = (await reply.json()) as {
+    offers: { port: string; buy: number; sell: number; stockBand: string; roomBand: string }[];
+  };
   expect(offers).toHaveLength(8);
   const campalto = offers[0]!;
   expect(campalto.port).toBe('gn-3181051');
@@ -205,10 +207,20 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(first).toContainText('Campalto');
   await expect(first).toContainText('Buy ' + (campalto.buy / 100).toFixed(2));
   await expect(first).toContainText('Sell ' + (campalto.sell / 100).toFixed(2));
-  if (campalto.room) await expect(first).toContainText(((campalto.sell - paid) / 100).toFixed(2) + ' vs paid');
+  expect(Object.keys(campalto).sort()).toEqual(['buy', 'port', 'roomBand', 'sell', 'stockBand']);
+  await expect(first).toContainText('Stock · ' + campalto.stockBand);
+  await expect(first).toContainText('Room · ' + campalto.roomBand);
+  await expect(first).toContainText(((campalto.sell - paid) / 100).toFixed(2) + ' vs paid');
   expect(calls.filter((path) => path.startsWith('/api/v1/markets/'))).toEqual(['/api/v1/markets/product/grain']);
+  const publicPrices = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/markets/' + campalto.port);
   await first.getByRole('button', { name: 'Compare resale at Campalto' }).click();
-  await expect(grain).toContainText('Campalto ·');
+  const { board: remote } = (await (await publicPrices).json()) as {
+    board: { stock: Record<string, number>; lines?: unknown; quotes: { grain: { sell: number } } };
+  };
+  expect(remote.stock).toEqual({});
+  expect(remote.lines).toBeUndefined();
+  expect(remote.quotes.grain.sell).toBe(campalto.sell);
+  await expect(grain).toContainText(/Campalto · [+-]?\d+\.\d\d silver/);
 
   // Reload: the server answers the same purse and hold; nothing of the captain is kept in the browser.
   await page.reload();

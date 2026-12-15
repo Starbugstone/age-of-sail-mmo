@@ -62,7 +62,12 @@ final class ShipyardTest extends WebCase
         self::assertSame(Refits::SWEEPS | Refits::CANVAS, VoyageStore::course($row)?->refits);
         $this->postJson(self::VENICE, self::SWEEPS);
         self::assertSame($receipt, $this->json()['receipt'], 'Retry after leaving returns the first receipt.');
-        self::assertEquals($fitted, $this->json()['board']);
+        $away = $this->json()['board'];
+        self::assertSame([], $away['stock']);
+        self::assertArrayNotHasKey('lines', $away);
+        self::assertSame(186, $away['quotes']['grain']['buy']);
+        unset($away['quotes'], $fitted['lines']);
+        self::assertEquals([...$fitted, 'stock' => []], $away);
         self::assertSame(3, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM action_receipt'));
         self::assertSame([30000, -5500, -8500], array_map('intval', $this->db()->fetchFirstColumn('SELECT delta FROM ledger_entry ORDER BY id')));
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM port_stock'));

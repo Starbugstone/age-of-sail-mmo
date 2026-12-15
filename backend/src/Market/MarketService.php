@@ -14,6 +14,7 @@ use App\Economy\Ledger;
 use App\Economy\LedgerLine;
 use App\Movement\MovementData;
 use App\Movement\MovementStore;
+use App\Movement\Pose;
 use App\Shipyard\Refits;
 use App\World\WorldMap;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -21,6 +22,8 @@ use Psr\Clock\ClockInterface;
 
 /**
  * @phpstan-import-type Line from MarketRules
+ * @phpstan-import-type Band from MarketRules
+ * @phpstan-import-type MovementRow from MovementStore
  * @phpstan-import-type Settlement from WorldMap
  *
  * @phpstan-type Order array{commodity:string,side:string,units:int,total:int,epoch:int}
@@ -43,7 +46,7 @@ final class MarketService
     /**
      * @param non-empty-list<string> $ports
      *
-     * @return list<array{port:string,buy:int,sell:int,stock:int,room:int}>
+     * @return list<array{port:string,buy:int,sell:int,stockBand:Band,roomBand:Band}>
      */
     public function offers(string $commodity, array $ports): array
     {
@@ -59,34 +62,63 @@ final class MarketService
         }
         $offers = [];
         foreach ($this->market->product($commodity, $defaults) as $port => $listing) {
-            $line = $listing['line'];
-            $offers[] = [
-                'port' => $port, 'buy' => $this->rules->unit($line, true), 'sell' => $this->rules->unit($line, false),
-                'stock' => $listing['stock'], 'room' => 2 * $line['target'] - $listing['stock'],
-            ];
+            $offers[] = ['port' => $port, ...$this->rules->publicQuote($listing['line'], $listing['stock'])];
         }
 
         return $offers;
     }
 
+    /**
+     * @param MovementRow $ship
+     * @param Settlement  $port
+     */
+    private function atQuay(array $ship, Pose $pose, array $port): bool
+    {
+        $q = $port['quay'];
+
+        return !$ship['anchored'] && 'furled' === $ship['intent']->sails && !$ship['intent']->rowing
+            && $pose->v < 1852 / 3600 && hypot($pose->x - $q['x'], $pose->z - $q['z']) < 475;
+    }
+
+    /** @param Settlement $port */
+    private function canInspect(?int $captainId, array $port): bool
+    {
+        if (null === $captainId) {
+            return false;
+        }
+        // A read must never take the helm or advance an offline voyage.
+        $ship = $this->movement->findCaptains([$captainId])[$captainId] ?? null;
+        $ms = (int) $this->clock->now()->format('Uv');
+
+        return null !== $ship && $ship['scene_id'] === $this->data->seaSceneId() && $ship['lease_until_ms'] > $ms
+            && $this->atQuay($ship, $ship['plan']->evaluate(min($ms, $ship['plan_end_ms'])), $port);
+    }
+
     /** @return array<string,mixed> */
     public function board(int $userId, ?int $captainId, string $id): array
     {
-        $rank = $this->port($id)['rank'];
+        $port = $this->port($id);
 
         $index = $this->index->snapshot();
-        $board = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $rank) {
-            $captain = null === $captainId ? $this->captains->snapshot($userId) : $this->captains->snapshotOf($captainId);
-            $stock = $lines = [];
-            foreach ($this->market->listings($id, $rank) as $key => $listing) {
-                $stock[$key] = $listing['stock'];
-                $lines[$key] = $listing['line'];
+        $board = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port) {
+            $captainId ??= $this->captains->activeId($userId);
+            $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
+            $local = $this->canInspect($captainId, $port);
+            $stock = $lines = $quotes = [];
+            foreach ($this->market->listings($id, $port['rank']) as $key => $listing) {
+                if ($local) {
+                    $stock[$key] = $listing['stock'];
+                    $lines[$key] = $listing['line'];
+                } else {
+                    $quotes[$key] = $this->rules->publicQuote($listing['line'], $listing['stock']);
+                }
             }
             $cost = null === $captain ? ['hold' => [], 'entrepot' => []] : $this->captains->costs($captain->id);
 
             return [
                 'refits' => Refits::names(Refits::of($captain)),
-                'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => $stock, 'lines' => $lines,
+                'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => (object) $stock,
+                ...($local ? ['lines' => $lines] : ['quotes' => $quotes]),
                 'cost' => ['hold' => (object) $cost['hold'], 'entrepot' => (object) $cost['entrepot']],
             ];
         });
@@ -166,9 +198,8 @@ final class MarketService
             throw new MarketRefusal('helm_required', 'Rejoin the ship at this harbour.');
         }
         $pose = $ship['plan']->evaluate(min($ms, $ship['plan_end_ms']));
-        $q = $port['quay'];
         $fishing = in_array($order['side'], ['cast', 'haul'], true);
-        if (!$fishing && ($ship['anchored'] || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $q['x'], $pose->z - $q['z']) >= 475)) {
+        if (!$fishing && !$this->atQuay($ship, $pose, $port)) {
             throw new MarketRefusal('not_at_quay', 'Stop at this harbour with sails furled and oars stowed.');
         }
         if ('refit' === $order['side'] && ($ship['town_walk']['port'] ?? null) !== $id) {
