@@ -33,8 +33,9 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await market.getByText('Compare resale', { exact: true }).click();
   const options = market.getByRole('combobox', { name: 'Compare resale at' });
   await expect(options.locator('option')).toHaveCount(1005);
-  await expect(options.locator('option').nth(1)).toHaveText('Campalto · IT · 6.7 km');
-  await expect(options.locator('option').nth(2)).toHaveText('Burano · IT · 8.6 km');
+  // Expected arrivals may tag a busy or crowded lane, depending on the clock (docs/economy.md#expected-arrivals).
+  await expect(options.locator('option').nth(1)).toHaveText(/^Campalto · IT · 6\.7 km( · (Busy|Crowded) lane)?$/);
+  await expect(options.locator('option').nth(2)).toHaveText(/^Burano · IT · 8\.6 km( · (Busy|Crowded) lane)?$/);
   await market.getByLabel('Find resale port').fill('sete');
   await expect(options.locator('option').nth(1)).toContainText('Sète');
   await options.selectOption('gn-2974733');
