@@ -26,6 +26,7 @@ final class RateLimits
         #[Target('guest_movement_intent.limiter')] private readonly RateLimiterFactoryInterface $guestMovementIntent,
         #[Target('guest_movement_sync.limiter')] private readonly RateLimiterFactoryInterface $guestMovementSync,
         #[Target('guest_session.limiter')] private readonly RateLimiterFactoryInterface $guestSession,
+        #[Target('port_arrivals.limiter')] private readonly RateLimiterFactoryInterface $portArrivals,
     ) {
     }
 
@@ -66,6 +67,12 @@ final class RateLimits
     public function captainCreate(int $userId): void
     {
         self::consume($this->captainCreate, 'user:'.$userId);
+    }
+
+    /** Expected arrivals board: the chart reads it once per tick. */
+    public function portArrivals(int $userId): void
+    {
+        self::consume($this->portArrivals, 'user:'.$userId);
     }
 
     public function sessionRead(?int $userId, ?string $ip): void

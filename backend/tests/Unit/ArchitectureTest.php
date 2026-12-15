@@ -31,4 +31,20 @@ final class ArchitectureTest extends TestCase
         }
         self::assertGreaterThan(10, $files);
     }
+
+    /**
+     * Expected arrivals count NPC traders only and never reveal a player's destination
+     * (docs/economy.md#expected-arrivals), and the movement poll never builds or carries them.
+     */
+    public function testPortArrivalsNeverReadPlayerShipsAndStayOffTheMovementPoll(): void
+    {
+        $src = \dirname(__DIR__, 2).'/src';
+        $code = (string) file_get_contents($src.'/Movement/PortArrivals.php');
+        foreach (['movement_', 'captain', 'Voyage', 'MovementStore', 'Presence', 'Roster', 'Connection'] as $forbidden) {
+            self::assertStringNotContainsStringIgnoringCase($forbidden, $code, 'PortArrivals must not read '.$forbidden);
+        }
+        foreach (['Movement/MovementService.php', 'Controller/Api/MovementController.php', 'Movement/Shipping.php'] as $file) {
+            self::assertStringNotContainsString('PortArrivals', (string) file_get_contents($src.'/'.$file), $file);
+        }
+    }
 }
