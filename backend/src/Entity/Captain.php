@@ -60,6 +60,19 @@ class Captain
     #[ORM\Column(type: Types::BIGINT, options: ['unsigned' => true, 'default' => 0])]
     private int $guideProfitMinor = 0;
 
+    /**
+     * Goods this captain watches in the market moves feed: a JSON list of commodity ids, at most
+     * App\Market\MarketMoves::WATCH_LIMIT; null when none were chosen (docs/economy.md#market-moves).
+     *
+     * @var list<string>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $watchedGoods = null;
+
+    /** Highest market_move.id this captain has seen; the "while you were away" summary starts after it. */
+    #[ORM\Column(type: Types::BIGINT, nullable: true, options: ['unsigned' => true])]
+    private ?int $marketMovesSeenId = null;
+
     /** +1 on every committed change to any captain_* row of this captain. */
     #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true, 'default' => 1])]
     private int $revision = 1;

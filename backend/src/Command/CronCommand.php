@@ -7,6 +7,7 @@ namespace App\Command;
 use App\Admin\Stats;
 use App\Guest\GuestSession;
 use App\Market\MarketIndex;
+use App\Market\MarketMoves;
 use App\Movement\MovementStore;
 use App\Presence\PresenceService;
 use App\Presence\PresenceStore;
@@ -29,6 +30,7 @@ use Symfony\Component\Lock\LockFactory;
  * whose lease ended (all of them while guest play is closed) are deleted: guests keep nothing.
  * The weather refresh runs at most every five minutes and is bounded by its own time budget.
  * The market index is built once per half-hour tick (one read of port_stock) and cached.
+ * Market moves older than MarketMoves::KEEP_DAYS are deleted in bounded batches.
  */
 #[AsCommand(name: 'app:cron:run', description: 'Record an online sample, delete expired rows and refresh weather caches and publish half-hourly')]
 final class CronCommand
@@ -48,6 +50,7 @@ final class CronCommand
         private readonly MovementStore $movement,
         private readonly GameSettings $guestPlay,
         private readonly MarketIndex $markets,
+        private readonly MarketMoves $moves,
     ) {
     }
 
@@ -73,6 +76,7 @@ final class CronCommand
                     $this->guestPlay->guestPlayEnabled() ? PresenceService::ms($now) : null,
                     PresenceService::ms($now) - GuestSession::REMOVED_KEEP_MS,
                 ),
+                'marketMoves' => $this->moves->prune($now),
             ];
             $io->writeln(\sprintf('%s UTC: deleted %s.', $now->format('Y-m-d H:i:s'), json_encode($counts, \JSON_THROW_ON_ERROR)));
             $io->writeln('Weather: '.$this->weather->refresh()->summary().'.');

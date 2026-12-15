@@ -72,6 +72,13 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
     #[ORM\Column(type: Types::SMALLINT, nullable: true, options: ['unsigned' => true])]
     private ?int $captainLimit = null;
 
+    /**
+     * The market moves feed names this account's captains unless the player opted out; then they
+     * appear as "a merchant" (docs/economy.md#market-moves). Read when the feed is served.
+     */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $marketNameHidden = false;
+
     #[ORM\Column(options: ['default' => false])]
     private bool $soundMuted = false;
 
@@ -92,6 +99,16 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
         $this->email = $email;
         $this->displayName = $displayName;
         $this->createdAt = $createdAt;
+    }
+
+    public function isMarketNameHidden(): bool
+    {
+        return $this->marketNameHidden;
+    }
+
+    public function setMarketNameHidden(bool $hidden): void
+    {
+        $this->marketNameHidden = $hidden;
     }
 
     public function getId(): ?int

@@ -36,6 +36,20 @@ import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import WorldAtlas from './WorldAtlas.vue';
 import {
+  awaySummary,
+  describe as describeMove,
+  fetchMoves,
+  markSeen,
+  newestId,
+  notices,
+  reason,
+  reasonLabel,
+  type MarketMove,
+  type Mine,
+  type MovesAnswer,
+} from './marketMoves';
+const MarketMovesDialog = defineAsyncComponent(() => import('./MarketMovesDialog.vue'));
+import {
   NAMEPLATE_FILTERS,
   NAMEPLATE_FILTER_LABELS,
   loadNameplateFilter,
@@ -314,6 +328,77 @@ function key(e: KeyboardEvent) {
 function dismissAway() {
   game?.dismissAway();
 }
+/**
+ * Market moves (docs/economy.md#market-moves), for a signed-in captain only: read when the game
+ * opens (with the "while you were away" summary) and about once a minute while the tab is
+ * visible. Never on the movement poll. Moves already in the feed when it was first read belong to
+ * the summary; later ones in carried or watched goods become notices at sea.
+ */
+const feed = shallowRef<MovesAnswer | null>(null);
+const feedError = ref('');
+const awayMoves = shallowRef<readonly MarketMove[]>([]);
+const movesAway = ref('');
+const noticeAfter = ref<number | null>(null);
+const movesOpen = ref(false);
+const chartFocus = ref<string>();
+const pending = computed(() =>
+  feed.value && noticeAfter.value !== null ? notices(feed.value.moves, feed.value.mine, noticeAfter.value) : [],
+);
+const notice = computed(() => pending.value[0]);
+const FEED_MS = 60_000;
+let feedTimer = 0,
+  lastFeed = 0;
+async function refreshMoves() {
+  if (!services) return;
+  const first = noticeAfter.value === null;
+  lastFeed = Date.now();
+  try {
+    const answer = await fetchMoves(first);
+    feed.value = answer;
+    feedError.value = '';
+    if (noticeAfter.value === null) {
+      noticeAfter.value = newestId(answer.moves);
+      awayMoves.value = answer.mine?.away?.entries ?? [];
+      movesAway.value = awaySummary(answer.mine);
+    }
+  } catch (e) {
+    feedError.value = e instanceof Error ? e.message : 'Market moves unavailable.';
+  }
+}
+function visibleAgain() {
+  if (!document.hidden && Date.now() - lastFeed >= FEED_MS) void refreshMoves();
+}
+function seen(throughId: number) {
+  void markSeen(throughId).catch(() => undefined);
+}
+function acknowledgeAway() {
+  movesAway.value = '';
+  seen(Math.max(newestId(awayMoves.value), newestId(feed.value?.moves ?? [])));
+}
+function reviewAway() {
+  acknowledgeAway();
+  movesOpen.value = true;
+}
+function dismissNotice() {
+  const through = newestId(pending.value);
+  if (!through) return;
+  noticeAfter.value = Math.max(noticeAfter.value ?? 0, through);
+  seen(through);
+}
+function updateMine(mine: Mine) {
+  if (feed.value) feed.value = { ...feed.value, mine: { ...mine, away: feed.value.mine?.away ?? null } };
+}
+/** Compare course: the chart opens on the town of the move, with its sailing estimate and market. */
+function compareCourse(port: string | null) {
+  if (!port) return;
+  movesOpen.value = false;
+  menu.value = false;
+  chartFocus.value = port;
+  if (!chart.value) toggleChart();
+}
+watch(chart, (open) => {
+  if (!open) chartFocus.value = undefined;
+});
 function steer(e: PointerEvent, dir: number) {
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   game?.steer(dir);
@@ -321,6 +406,13 @@ function steer(e: PointerEvent, dir: number) {
 onMounted(async () => {
   phone.addEventListener('change', resizeHud);
   window.addEventListener('keydown', key);
+  if (services) {
+    void refreshMoves();
+    feedTimer = window.setInterval(() => {
+      if (!document.hidden) void refreshMoves();
+    }, FEED_MS);
+    document.addEventListener('visibilitychange', visibleAgain);
+  }
   if (strip.value) {
     stripSize = new ResizeObserver(() => (stripHeight.value = strip.value?.offsetHeight ?? 0));
     stripSize.observe(strip.value);
@@ -369,6 +461,8 @@ watchEffect(
 onBeforeUnmount(() => {
   phone.removeEventListener('change', resizeHud);
   window.removeEventListener('keydown', key);
+  clearInterval(feedTimer);
+  document.removeEventListener('visibilitychange', visibleAgain);
   stripSize?.disconnect();
   game?.dispose();
 });
@@ -510,6 +604,9 @@ onBeforeUnmount(() => {
           </template>
           <button v-if="compact" aria-haspopup="dialog" @click="openInventory">Inventory</button>
           <button v-if="compact && !docked" aria-haspopup="dialog" @click="selectShip(null)">{{ shipsLabel }}</button>
+          <button v-if="services" data-testid="market-moves" @click="movesOpen = true">
+            Market moves<template v-if="pending.length"> · {{ pending.length }} new</template>
+          </button>
           <template v-if="!docked">
             <button v-if="compact && !ship.anchored" @click="plotBank">
               Fishing ground · {{ range(ship.bank.range) }}
@@ -611,6 +708,15 @@ onBeforeUnmount(() => {
           </template>
         </SailingInstruments>
       </div>
+      <MarketMovesDialog
+        v-if="movesOpen"
+        :feed="feed"
+        :away="awayMoves"
+        :error="feedError"
+        @close="movesOpen = false"
+        @compare="compareCourse"
+        @mine="updateMine"
+      />
       <SeaInventory v-if="inventoryOpen" :online="services" :store="store" @close="inventoryOpen = false" />
       <ShipsNearby
         v-if="contactsOpen"
@@ -638,6 +744,19 @@ onBeforeUnmount(() => {
           <div v-if="ship.awayNote" class="away" role="status" data-testid="away-note">
             <span>{{ ship.awayNote }}</span>
             <button @click="dismissAway">Dismiss</button>
+          </div>
+          <div v-if="movesAway" class="away moves" role="status" data-testid="moves-away">
+            <span>{{ movesAway }}</span>
+            <button @click="reviewAway">Review</button>
+            <button @click="acknowledgeAway">Dismiss</button>
+          </div>
+          <div v-else-if="notice" class="away moves" role="status" data-testid="moves-notice">
+            <span
+              >{{ describeMove(notice) }} · {{ reasonLabel(reason(notice, feed?.mine ?? null))
+              }}<template v-if="pending.length > 1"> · {{ pending.length - 1 }} more</template></span
+            >
+            <button v-if="notice.port" @click="compareCourse(notice.port)">Compare course</button>
+            <button @click="dismissNotice">Dismiss</button>
           </div>
           <div v-if="ship.target || ship.message" class="course">
             <template v-if="ship.target"
@@ -719,6 +838,7 @@ onBeforeUnmount(() => {
       :shared-sea="online"
       :store="store"
       :utc-now="game?.utcNow"
+      :focus="chartFocus"
       @back="toggleChart()"
       @close="toggleChart()"
       @ashore="land"
@@ -970,6 +1090,13 @@ small {
   gap: 0.32em;
   padding: 0.25em 0.6em;
   font-size: 0.85em;
+}
+.away.moves {
+  flex-wrap: wrap;
+  border-left: 3px solid #ffdd97;
+}
+.away.moves span {
+  flex: 1 1 14em;
 }
 .readings {
   padding: 0.25em 0.6em;

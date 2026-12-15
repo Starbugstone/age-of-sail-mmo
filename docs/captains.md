@@ -82,6 +82,9 @@ Lowering a limit keeps existing captains; the account just cannot commission mor
 | `captain.home_port` | Settlement id of the first join; null for the chart spawn. |
 | `user_account.active_captain_id` | The account's default captain. No foreign key: `captain.user_id` already cascades the other way, and code only sets it to a captain of the same account (`CaptainStore::activate()` and inserts). |
 | `user_account.captain_limit` | The account's own limit, or null. |
+| `captain.watched_goods` | Up to 8 commodity ids the captain watches in the [market moves](economy.md#market-moves) feed; null for none. |
+| `captain.market_moves_seen_id` | The newest market move this captain was shown; the "while you were away" summary starts after it. |
+| `user_account.market_name_hidden` | The account appears as "a merchant" in market moves instead of by its captains' names. One choice for every captain of the account (`/account`). |
 | `movement_actor.captain_id` | The captain whose ship this is (unique, cascades with the captain); null for guests. `user_id` stays for the owner but is no longer unique (`idx_movement_user`). |
 
 Rosters, the admin world view and away ships show `COALESCE(captain.name, user_account.display_name)`.
