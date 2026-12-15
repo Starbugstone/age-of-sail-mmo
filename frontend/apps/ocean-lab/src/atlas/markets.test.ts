@@ -122,28 +122,30 @@ describe('coastal trading', () => {
   });
 
   it('loses the spread on a same-port round trip and on drain-wait-resell or dump-wait-buyback at every tier', () => {
-    const ranks = new Set<number>();
+    const ranks = new Set<number>(),
+      seen = new Set<string>(),
+      failures: string[] = [];
     for (const { line, rank } of everyLine) {
       ranks.add(rank);
+      const key = JSON.stringify(line);
+      if (seen.has(key)) continue;
+      seen.add(key);
       const t = line.target;
       for (const units of new Set([1, Math.min(5, t), Math.ceil(t / 3), t])) {
         // Buy from the balanced quay (draining it), wait, sell back the same units.
         const paid = quote(line, t, 'buy', units)!;
-        for (const ticks of [0, 1, 3, 10, 60]) {
-          const back = recover(line, t - units, ticks);
-          const earned = quote(line, back, 'sell', units);
-          if (earned !== null) expect(earned).toBeLessThan(paid);
-          if (ticks === 0) expect((paid - earned!) / paid).toBeGreaterThan(0.09);
-        }
         // Sell into the balanced quay (dumping), wait, buy the same units back.
         const sold = quote(line, t, 'sell', units)!;
         for (const ticks of [0, 1, 3, 10, 60]) {
-          const left = recover(line, t + units, ticks);
-          const cost = quote(line, left, 'buy', units);
-          if (cost !== null) expect(cost).toBeGreaterThan(sold);
+          const earned = quote(line, recover(line, t - units, ticks), 'sell', units)!;
+          const cost = quote(line, recover(line, t + units, ticks), 'buy', units)!;
+          if (earned >= paid || cost <= sold || (ticks === 0 && (paid - earned) / paid <= 0.09))
+            failures.push(`${key} ×${units} after ${ticks}: paid ${paid} earned ${earned}; sold ${sold} cost ${cost}`);
         }
       }
     }
+    expect(failures).toEqual([]);
+    expect(seen.size).toBeGreaterThan(1000);
     expect([...ranks].sort()).toEqual([1, 2, 3, 4]);
   });
 
