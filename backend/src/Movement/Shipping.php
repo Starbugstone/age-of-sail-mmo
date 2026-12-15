@@ -117,8 +117,23 @@ final class Shipping
      */
     public function flow(string $port, int $since, int $now): array
     {
-        $flow = [];
-        $lanes = $this->routes($port);
+        return $this->flows([$port], $since, $now)[$port];
+    }
+
+    /**
+     * Query the fleet once, even when both ends of a shipping lane are on the page.
+     *
+     * @param list<string> $ports
+     *
+     * @return array<string,array<string,int>>
+     */
+    public function flows(array $ports, int $since, int $now): array
+    {
+        $flows = array_fill_keys($ports, []);
+        $lanes = [];
+        foreach ($ports as $port) {
+            $lanes += $this->routes($port);
+        }
         foreach ($this->fleet->schedule($lanes, $since) as $ship) {
             $start = max($since, $ship['fromMs']);
             $stop = min($now, $ship['toMs']);
@@ -128,14 +143,19 @@ final class Shipping
             $lane = $lanes[$ship['route']];
             $trip = $lane['trip'];
             $cycle = 2 * $trip;
-            $home = $lane['a'] === $port;
-            $offset = $ship['phase'] - ($home ? 0 : $trip);
-            foreach ([[$home ? $lane['outbound'] : $lane['inbound'], 0, -1], [$home ? $lane['inbound'] : $lane['outbound'], 25000, 1]] as [$goods,$lead,$units]) {
-                $calls = intdiv($stop + $offset + $lead, $cycle) - intdiv($start + $offset + $lead, $cycle);
-                $flow[$goods] = ($flow[$goods] ?? 0) + $units * $calls;
+            foreach ([$lane['a'], $lane['b']] as $port) {
+                if (!isset($flows[$port])) {
+                    continue;
+                }
+                $home = $lane['a'] === $port;
+                $offset = $ship['phase'] - ($home ? 0 : $trip);
+                foreach ([[$home ? $lane['outbound'] : $lane['inbound'], 0, -1], [$home ? $lane['inbound'] : $lane['outbound'], 25000, 1]] as [$goods,$lead,$units]) {
+                    $calls = intdiv($stop + $offset + $lead, $cycle) - intdiv($start + $offset + $lead, $cycle);
+                    $flows[$port][$goods] = ($flows[$port][$goods] ?? 0) + $units * $calls;
+                }
             }
         }
 
-        return $flow;
+        return $flows;
     }
 }

@@ -6,6 +6,7 @@ namespace App\Market;
 
 use App\Captain\CaptainState;
 use App\Captain\CaptainStore;
+use App\Economy\CommandInput;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
 use App\Economy\ItemGrant;
@@ -36,6 +37,35 @@ final class MarketService
     private function port(string $id): array
     {
         return $this->world->settlement($id) ?? throw new MarketRefusal('port_unknown', 'Unknown port.', 404);
+    }
+
+    /**
+     * @param non-empty-list<string> $ports
+     *
+     * @return list<array{port:string,buy:int,sell:int,stock:int,room:int}>
+     */
+    public function offers(string $commodity, array $ports): array
+    {
+        if (null === CommandInput::catalogId($commodity) || !$this->rules->known($commodity)) {
+            throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
+        }
+        $defaults = [];
+        foreach ($ports as $id) {
+            $line = $this->rules->lines($id, $this->port($id)['rank'])[$commodity] ?? null;
+            if (null !== $line) {
+                $defaults[$id] = $line;
+            }
+        }
+        $offers = [];
+        foreach ($this->market->product($commodity, $defaults) as $port => $listing) {
+            $line = $listing['line'];
+            $offers[] = [
+                'port' => $port, 'buy' => $this->rules->unit($line, true), 'sell' => $this->rules->unit($line, false),
+                'stock' => $listing['stock'], 'room' => 2 * $line['target'] - $listing['stock'],
+            ];
+        }
+
+        return $offers;
     }
 
     /** @return array<string,mixed> */

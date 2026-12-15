@@ -60,6 +60,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
 | PUT | `/api/v1/captain/look` | `{look}` → 200 `{captain}` |
 | PUT | `/api/v1/captain/guide` | `{enabled}` → 200 `{captain}` |
+| GET | `/api/v1/markets/product/{commodity}?ports=gn-3181402,gn-3164603` | [Product offers](#product-offers) at up to eight ports |
 | GET | `/api/v1/markets/{port}` | [Quay market](#markets) board: `{board: {stock, lines, purse, hold, entrepot, cost, index, news}, receipt: null}` |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, total}` → 200 `{board, receipt}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
@@ -150,6 +151,14 @@ The default captain, owned by the server. The game caches the JSON below and sen
 - **Errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `port_unknown`, 409 `not_traded` (a buy or sell of a good this port does not list; transfers and fishing accept any known good), 409 `helm_required` (no live ship on the sea at this epoch), `not_at_quay` (more than 475 m from the quay, sails set, oars out or moving), `price_changed`, `insufficient_balance`, `hold_full`, `idempotency_conflict`; 422 `invalid_order`, `unknown_goods`; 429 `busy` (token bucket 20, then 3 per second per user); 503 `busy` after three lock timeouts.
 
 The island lab's `POST /api/v1/economy/{trades,transfers,shipyard/orders}`, `GET /api/v1/economy/receipts` and `POST /api/v1/captain/berth` were removed on 2026-12-13 ([decision](decisions.md#2026-12-13--server-owned-captain-and-interim-berth)): they priced from the island price book and trusted a client-claimed berth, while debiting the same purse and hold as the quay markets. They now answer 404.
+
+#### Product offers
+
+`GET /api/v1/markets/product/{commodity}?ports=gn-3181402,gn-3164603` takes one catalogue id and one to eight distinct, comma-separated port ids. Send the ports nearest first. The response preserves that order and skips ports that do not list the good. A successful response contains only `{offers: [{port, buy, sell, stock, room}]}`. The list can be empty.
+
+`buy` and `sell` are the posted prices in soldi for one unit from the captain’s perspective. `stock` is the number of units for sale. `room` is how many more units the port can accept. Prices remain visible when either quantity is zero. The server uses one instant, one bounded stock read and the same reserve overrides, recovery and merchant deliveries as the boards. The read creates no captain or stock and reserves no goods. The trade endpoint checks the price and quantity again when the captain orders.
+
+The request requires a signed-in account and shares the market rate limit and optional captain-pin check. An invalid port list returns 422 `invalid_ports`, an unknown good returns 422 `unknown_goods` and any unknown port rejects the page with 404 `port_unknown`.
 
 Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
 

@@ -19,9 +19,13 @@ const aliases: Record<string, string> = {
   'gn-261745': 'Candia',
   'gn-2463679': 'Kerkyra',
 };
+const searchNames = new Map(towns.map((t) => [t.id, normal([t.name, t.country, aliases[t.id]].join(' '))]));
+export function townMatches(id: string, key: string) {
+  return searchNames.get(id)?.includes(key) ?? false;
+}
 export function findTowns(query: string) {
   const key = normal(query.trim());
   return towns
-    .filter((t) => normal([t.name, t.country, aliases[t.id]].join(' ')).includes(key))
+    .filter((t) => townMatches(t.id, key))
     .sort((a, b) => Number(normal(b.name).startsWith(key)) - Number(normal(a.name).startsWith(key)));
 }
