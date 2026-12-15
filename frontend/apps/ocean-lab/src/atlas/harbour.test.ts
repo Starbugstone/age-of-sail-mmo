@@ -6,10 +6,11 @@ import { soloTraffic, trafficSample, escortMark } from './traffic';
 import { escapeCourse } from './recovery';
 import { chartMarker } from './chartMarker';
 import { findTowns } from './directory';
-import { catchSize, nearestBank, netState } from './fishing';
+import { anchorElevation, catchSize, fishingGrounds, nearestBank, netState } from './fishing';
+import { Fairways } from './navigation';
 import { landFish, quote, commodities, lotLimits, profile, soloMarket } from './markets';
 import { memoryStore } from './soloStore';
-import { FIXED_STEP_SEC, HULLS, stepShip } from '@aos/sailing-model';
+import { FIXED_STEP_SEC, HULLS, orderAnchor, stepShip } from '@aos/sailing-model';
 import { angleDelta, type ShipMotionState } from '@aos/contracts';
 
 const buf = gunzipSync(
@@ -59,7 +60,7 @@ it('turns the brig and rows it into a headwind from a lee shore', () => {
   const hull = HULLS['hero-merchant']!;
   while (coast.signedDistance(pos.x, pos.z) < -35 && pos.z < 825910) pos.z += 1;
   expect(-coast.signedDistance(pos.x, pos.z)).toBeGreaterThanOrEqual(34);
-  const heading = escapeCourse(coast, pos, 0)!;
+  const { heading } = escapeCourse(coast, pos, 0)!;
   expect(heading).toBeDefined();
   let state: ShipMotionState = {
     pos,
@@ -100,15 +101,50 @@ it('limits quantities by stock, purse and cargo and balances private transfers',
   expect(() => soloMarket(store, venice, { ...order, side: 'withdraw' })).toThrow();
 });
 
-it('rotates reachable, shallow grounds and sells a timed haul through the local market', () => {
+it('allows a solo brig to anchor on every active reef and refuses yesterday’s coordinates', () => {
+  for (let day = 0; day < 3; day++) {
+    const ms = day * 86400000;
+    for (const bank of fishingGrounds(ms).filter((g) => !g.offshore)) {
+      expect(coast.clearLeg(bank, bank, bank.radiusM + 31), bank.name).toBe(true);
+      const state = {
+        pos: bank,
+        headingRad: 0,
+        speedMs: 0,
+        sails: 'furled' as const,
+        sailFill: 0,
+        yawRateRadS: 0,
+        grounded: false,
+      };
+      const drop = (at: number) =>
+        orderAnchor(
+          state,
+          HULLS['hero-merchant']!,
+          {
+            bounds: coast.bounds,
+            elevationAt: (x, z) => anchorElevation(coast.elevationAt(x, z), { x, z }, at),
+          },
+          true,
+        );
+      expect(drop(ms).state.anchor, bank.name).toBeDefined();
+      expect(drop(ms + 86400000).refusedDepthM, bank.name).toBeGreaterThan(40);
+    }
+  }
+});
+
+it('plots the nearest daily grounds around islands and sells a timed haul through the local market', () => {
   const now = 1797163200000;
+  const raw = gunzipSync(
+    readFileSync(new URL('../../../../../shared/data/world/mediterranean/lanes.bin', import.meta.url)),
+  );
+  const lanes = new Fairways(new Int32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4));
   const marks = [0, 1, 2].map((day) => nearestBank(spawn.pos, now + 86400000 * day));
   expect(new Set(marks.map((p) => p.x)).size).toBe(3);
-  for (const p of marks) {
-    expect(coast.clearLeg(p, spawn.pos, 31)).toBe(true);
-    expect(-coast.elevationAt(p.x, p.z)).toBeLessThan(40);
+  const sete = findTowns('Sète')[0]!.approach;
+  for (const [day, p] of marks.entries()) {
+    expect(lanes.plan(coast, spawn.pos, p)).toHaveProperty('stops');
+    expect(lanes.plan(coast, sete, nearestBank(sete, now + 86400000 * day))).toHaveProperty('stops');
   }
-  expect([59, 60, 90, 120, 600].map(catchSize)).toEqual([0, 2, 3, 4, 4]);
+  expect([59, 60, 90, 120, 600].map((s) => catchSize(s))).toEqual([0, 2, 3, 4, 4]);
   expect(netState(now, null, now + 59000)).toMatchObject({ kind: 'out', readyInSec: 1 });
   const store = memoryStore();
   landFish(store, 4);

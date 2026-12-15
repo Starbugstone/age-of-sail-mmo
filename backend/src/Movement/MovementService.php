@@ -7,6 +7,7 @@ namespace App\Movement;
 use App\Captain\CaptainStore;
 use App\Economy\CommandKey;
 use App\Settings\GameSettings;
+use App\Shipyard\Refits;
 use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
 
@@ -35,6 +36,7 @@ final class MovementService
         private readonly MovementStore $store,
         private readonly WorldMap $world,
         private readonly MovementData $data, private readonly Shipping $shipping,
+        private readonly ShipTraffic $traffic,
         private readonly ShipLoadout $loadout,
         private readonly ClockInterface $clock,
         private readonly MovementWind $wind,
@@ -108,11 +110,12 @@ final class MovementService
             if ($resume && Plan::ARRIVED === $row['plan']->end && $now >= $row['plan_end_ms'] && null !== $row['intent']->stopAt) {
                 $intent = Intent::hold($pose->h, $row['intent']->stopAt);
             }
-            $plan = $this->issue($actorId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease);
+            $plan = $this->issue($actorId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease, $actor->isGuest());
             $next = [
                 'id' => $actorId,
                 'anchored' => $resume && $row['anchored'],
                 'cast_ms' => $resume ? $row['cast_ms'] : null,
+                'cast_ground' => $resume ? ($row['cast_ground'] ?? null) : null,
                 'fish_ready_ms' => $row['fish_ready_ms'] ?? null,
                 'user_id' => $actor->userId,
                 'captain_id' => $actor->captainId,
@@ -123,6 +126,7 @@ final class MovementService
                 'hull_id' => $loadout->hull->id,
                 'join_id' => $joinId ?? '',
                 'load_permille' => $loadout->loadPermille,
+                'refits' => $loadout->refits,
                 'epoch' => $epoch,
                 'revision' => $plan->rev,
                 'intent_seq' => 0,
@@ -202,7 +206,7 @@ final class MovementService
             if ($down !== $ship['anchored']) {
                 $before = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
                 [$pose,$voyage] = $this->endVoyage($before, $ship, $now);
-                if ($down && !$this->data->canAnchor($pose, $ship['hull_id'])) {
+                if ($down && !$this->data->canAnchor($pose, $ship['hull_id'], $now)) {
                     throw MovementException::of('too_deep');
                 }
                 if ($down && $pose->v >= 1852 / 3600) {
@@ -239,6 +243,24 @@ final class MovementService
         });
     }
 
+    /** Caller holds the captain lock. Sample both ships at one instant after any movement lock wait.
+     * @return array{Pose, \DateTimeImmutable}
+     */
+    public function signalPosition(int $captainId, int $epoch): array
+    {
+        $row = $this->store->lock($captainId);
+        $voyage = null === $row ? null : $this->voyages->lock($row['id']);
+        $time = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+        $now = (int) $time->format('Uv');
+        $ship = $this->claim($row, $epoch, $now);
+        [$pose, $state] = $this->currentPose($voyage, $ship, $now);
+        if (null !== $state && !$state->complete) {
+            throw MovementException::of('out_of_range');
+        }
+
+        return [$pose, $time];
+    }
+
     /** @return array{outcome: 'accepted'|'stale', serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>} */
     public function intent(Actor $actor, int $epoch, Intent $intent): array
     {
@@ -257,8 +279,9 @@ final class MovementService
             [$pose, $voyage] = $this->endVoyage($before, $row, $now);
             $intent = new Intent($intent->seq, fmod($intent->headingDeg, 360.0), $intent->sails, $intent->rowing, $intent->stopAt);
             $lease = $now + $tuning->leaseMs;
-            $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease);
-            $next = [...$row, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
+            $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease, $actor->isGuest());
+            $castMs = $this->activeCast($row, $pose, 'furled' !== $intent->sails || $intent->rowing);
+            $next = [...$row, 'cast_ms' => $castMs, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
             $this->store->save($next);
             $this->keepAway($voyage, $next, $now, $voyage !== $before);
 
@@ -309,19 +332,31 @@ final class MovementService
                 // intent, so a grounded ship does not write on every poll.
                 $stopped = \in_array($row['plan']->end, [CoastGuard::COAST, CoastGuard::EDGE, Plan::ARRIVED], true)
                     || \in_array($voyage['status'] ?? null, [VoyageStore::ARRIVED, VoyageStore::STOPPED], true);
-                if (!$stopped && $row['plan_end_ms'] - $now <= $tuning->renewWithinMs) {
+                $remaining = $row['plan_end_ms'] - $now;
+                $checking = ShipContact::END === $row['plan']->end;
+                // Recheck a predicted contact in case the other ship changed course or left.
+                // After impact, let the bow rest briefly before resuming the last helm order.
+                $holding = $checking && $remaining <= 0 && $remaining > -ShipContact::HOLD_MS;
+                if (!$stopped && !$holding && $remaining <= $tuning->renewWithinMs) {
                     $lease = $now + $tuning->leaseMs;
-                    $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $row['intent'], $this->loadoutOf($row), $lease);
+                    $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $row['intent'], $this->loadoutOf($row), $lease, $actor->isGuest());
                     // A plan that would not reach past the stored one (a ship pinned against the
                     // coast) is not worth a write or a new revision for every observer.
-                    if ($plan->endMs > $row['plan_end_ms']) {
+                    $contact = ShipContact::END === $plan->end;
+                    if (($contact && (!$checking || $remaining <= 0 || abs($plan->endMs - $row['plan_end_ms']) > 100))
+                        || (!$contact && $plan->endMs > $row['plan_end_ms'])) {
                         $row = [...$row, 'revision' => $plan->rev, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
                         $this->store->save($row);
                         $reissued = true;
                     }
                 }
             }
-            if (!$reissued && $now - $row['lease_renewed_ms'] >= $tuning->leaseHeartbeatMs) {
+            $leftGround = null !== $row['cast_ms'] && null === $this->activeCast($row, $row['plan']->evaluate(min($now, $row['plan_end_ms'])));
+            if ($leftGround || (!$reissued && $now - $row['lease_renewed_ms'] >= $tuning->leaseHeartbeatMs)) {
+                if ($leftGround) {
+                    $row['cast_ms'] = null;
+                    $row['cast_ground'] = null;
+                }
                 $row = [...$row, 'lease_until_ms' => $now + $tuning->leaseMs, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
                 $this->store->save($row);
                 $reissued = true;
@@ -342,6 +377,7 @@ final class MovementService
             'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => $this->shipping->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now)],
             'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
+        $answer['sea']['refits'] = Refits::names($row['refits'] ?? 0);
         if (isset($row['town_walk']['look'])) {
             $answer['town'] = $row['town_walk'];
         }
@@ -417,12 +453,13 @@ final class MovementService
                 throw MovementException::of('anchored');
             }
             $route = $this->routes->route($start, $route, $loadout->hull);
-            $course = new VoyageCourse($row['id'], $row['scene_id'], ($voyage['rev'] ?? 0) + 1, $now, $start, $route, $sails, $loadout->hull->id, $loadout->loadPermille);
+            $row['cast_ms'] = $this->activeCast($row, $start, true);
+            $course = new VoyageCourse($row['id'], $row['scene_id'], ($voyage['rev'] ?? 0) + 1, $now, $start, $route, $sails, $loadout->hull->id, $loadout->loadPermille, $loadout->refits);
             $cp = VoyageCheckpoint::start($course);
             $voyage = [
                 ...($voyage ?? $this->keeper->blank($row['id'], $row['scene_id'], $loadout->hull->id, $now)),
                 'rev' => $course->rev, 'status' => VoyageStore::SAILING, 'waypoints' => $course->waypoints, 'sails' => $sails,
-                'hull_id' => $course->hullId, 'load_permille' => $course->loadPermille, 't0_ms' => $now, 'start_pose' => $start,
+                'hull_id' => $course->hullId, 'load_permille' => $course->loadPermille, 'refits' => $course->refits, 't0_ms' => $now, 'start_pose' => $start,
                 'checkpoint' => $cp, 'arrived_at_ms' => null, 'plan_epoch' => $epoch, 'rev_base' => $row['revision'] + 1, 'rev_step' => 0,
                 'away_sailed_m' => 0.0,
             ];
@@ -808,12 +845,13 @@ final class MovementService
     /** @param MovementRow $row */
     private function loadoutOf(array $row): Loadout
     {
-        $hull = $this->data->hull($row['hull_id']) ?? throw MovementException::of('hull_unknown');
+        $refits = null === $row['guest_key'] ? ($row['refits'] ?? 0) : 0;
+        $hull = $this->data->hull($row['hull_id'], $refits) ?? throw MovementException::of('hull_unknown');
 
-        return new Loadout($hull, null === $row['guest_key'] ? $row['load_permille'] : 0);
+        return new Loadout($hull, null === $row['guest_key'] ? $row['load_permille'] : 0, $refits);
     }
 
-    private function issue(int $actorId, string $sceneId, int $epoch, int $rev, int $now, Pose $pose, Intent $intent, Loadout $loadout, int $leaseUntilMs): Plan
+    private function issue(int $actorId, string $sceneId, int $epoch, int $rev, int $now, Pose $pose, Intent $intent, Loadout $loadout, int $leaseUntilMs, bool $guest = false): Plan
     {
         $wind = $this->wind->at($sceneId, $pose->x, $pose->z, $now);
         $path = $this->data->planner()->plan($now, $pose, $intent, $loadout->hull, $loadout->loadFraction(), $wind, $leaseUntilMs);
@@ -821,6 +859,8 @@ final class MovementService
         if (null !== $intent->stopAt) {
             $path = $this->keeper->evaluator()->stopAt($path, $intent->stopAt, $loadout->hull);
         }
+
+        $path = $this->traffic->clip($path, $loadout->hull, $sceneId, $actorId, $guest);
 
         return Plan::fromPath($path, $actorId, $sceneId, $epoch, $rev, $wind, $intent);
     }
@@ -918,6 +958,29 @@ final class MovementService
         $self = $row['plan']->evaluate($now);
 
         return $this->wind->at($row['scene_id'], $self->x, $self->z, $now);
+    }
+
+    /**
+     * Use the ground as it was at the time of setting, including across UTC midnight.
+     * Only trolling lines can stay out when a captain makes way.
+     *
+     * @param MovementRow $row
+     */
+    private function activeCast(array $row, Pose $pose, bool $makingWay = false): ?int
+    {
+        $cast = $row['cast_ms'];
+        $id = $row['cast_ground'] ?? null;
+        if (null === $cast || null === $id) {
+            return null;
+        }
+        $ground = str_starts_with($id, 'coastal:')
+            ? $this->data->fishingGroundAt($pose, substr($id, 8), $cast)
+            : $this->data->offshoreGroundAt($pose, $cast);
+        if (null === $ground || $id !== $ground['id'] || ($makingWay && 'troll' !== $ground['method'])) {
+            return null;
+        }
+
+        return $cast;
     }
 
     private function now(): int

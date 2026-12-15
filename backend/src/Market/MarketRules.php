@@ -6,7 +6,9 @@ namespace App\Market;
 
 /**
  * @phpstan-type Line array{target:int,value:int,flow:int,swing:int}
- * @phpstan-type Rules array{tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,orderTolerancePercent:int,startingPurseMinor:int}
+ * @phpstan-type Band 'scarce'|'low'|'plenty'
+ * @phpstan-type PublicQuote array{buy:int,sell:int,stockBand:Band,roomBand:Band}
+ * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,orderTolerancePercent:int,startingPurseMinor:int}
  * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int}
  * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>}
  */
@@ -172,6 +174,36 @@ final class MarketRules
     public function unit(array $line, int $basis, bool $buy): int
     {
         return $buy ? $this->series($line, $basis, $basis, true) : $this->series($line, $basis + 1, $basis + 1, false);
+    }
+
+    /**
+     * Public prices expose neither physical quantities nor the internal pricing balance: the live
+     * spot price (the next unit each way, merchant lots left out) and bands of the live stock.
+     *
+     * @param Line $line
+     *
+     * @return PublicQuote
+     */
+    public function publicQuote(array $line, int $stock, int $lots = 0): array
+    {
+        $target = $line['target'];
+
+        return [
+            'buy' => $this->unit($line, $stock - $lots, true), 'sell' => $this->unit($line, $stock - $lots, false),
+            'stockBand' => $this->band($stock, $target), 'roomBand' => $this->band(2 * $target - $stock, $target),
+        ];
+    }
+
+    /** @return Band */
+    private function band(int $count, int $target): string
+    {
+        $bands = $this->rules['stockBands'];
+
+        return match (true) {
+            $count * 100 >= $target * $bands['plentyAtPercent'] => 'plenty',
+            $count * 100 >= $target * $bands['lowAtPercent'] => 'low',
+            default => 'scarce',
+        };
     }
 
     /** Halfway between the posted buy and sell price, the figure the map-wide average uses.

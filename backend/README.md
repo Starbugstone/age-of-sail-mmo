@@ -131,7 +131,7 @@ Each account has at most one captain, created by `POST /api/v1/captain` ([API](.
 2. Creation only: `INSERT … ON DUPLICATE KEY UPDATE id = id` of the captain row, so a duplicate waits on the unique key and then does nothing.
 3. `SELECT * FROM captain WHERE id = ? AND user_id = ? FOR UPDATE` for the request's captain: the one a game tab names in `X-Maestrale-Captain` (quay markets, [tabs](../docs/captains.md#tabs)), else the account's default captain (`user_account.active_captain_id`, a plain read). The lock root. No captain: 404 `captain_missing`.
 4. Re-read `user_account.suspended_at` (plain read): suspended since sign-in gives 403 `account_suspended`.
-5. With a key: look up `action_receipt (captain_id, command_id)` under the root lock. Same hash: replay the stored response. Other hash: 409 `idempotency_conflict`.
+5. With a key: look up `action_receipt (captain_id, command_id)` using `FOR UPDATE` under the root lock to see concurrent commits. Same hash: replay the stored response. Other hash: 409 `idempotency_conflict`.
 6. Ship items and cargo `FOR UPDATE`, in that order.
 7. `Command::decide(CaptainState, CaptainCatalog, nowMs)`, pure, returns a `Rejection` (nothing written) or `Effects`. `Effects` refuses to exist unless its ledger lines sum to its purse and cargo changes, per account and asset.
 8. Write the captain rows (revision + 1), insert the receipt, append ledger lines with running `balance_after`, COMMIT.
@@ -144,7 +144,7 @@ Every writer, present or future, takes locks in this order:
 
 0. `user_account`, only when creating a captain ([several captains](../docs/captains.md#locks)). Every other transaction reads it without a lock.
 1. `captain` rows, by `captain.id` ascending when there are several.
-2. The captain's `movement_actor` row (quay-market orders).
+2. The captain's `movement_actor` row. [Faction signals](../docs/piracy.md#shared-sea-settlement) then lock the voyage and verify the target's latest `merchant_assignment` revision under lock.
 3. `captain_ship_item`.
 4. `captain_cargo`, hold before entrepot, commodity ascending.
 5. Shared economy rows (`port_stock`), by natural key.
@@ -161,8 +161,8 @@ Every writer, present or future, takes locks in this order:
 | 1 | `captain.purse_minor` = Σ `delta` of `purse`/`silver` lines |
 | 2 | each `captain_cargo.units` = Σ `delta` of that store and commodity (missing row = 0) |
 | 3 | a market receipt moves `−total` silver and `+units` of its commodity into the hold on a buy (`+total`, `−units` on a sale), with `market:<settlementId>` as counterparty on every line, and nothing else; a receipt that carries the captain's `maxTotal` or `minTotal` never breaks it |
-| 4 | items are granted only at creation: each commissioned captain owns exactly one item, the starter hull at price 0 |
-| 5 | silver is created only by `grant:start` (creation receipts) and `market:*` lines of market receipts, and destroyed only by `market:*` lines; only `market:*` changes total cargo. Each private `transfer` moves the receipt quantity between hold and entrepôt in two opposite lines with no silver change |
+| 4 | each commissioned captain owns the free starter hull and exactly the [refits](../docs/economy.md#mediterranean-shipyards) on their receipts. Each refit has one matching debit and one item at the price paid |
+| 5 | silver comes from `grant:start`, market sales and faction rewards. Each paid signal has one positive `signal:<action>` line matching the silver on its receipt. Unpaid signals have none. Silver is spent on `market:*` goods or `shipyard:<settlementId>` refits. Markets and successful fishing hauls change total cargo. Each private `transfer` moves the receipt quantity between hold and entrepôt in two opposite lines with no silver change |
 | 6 | no balance below 0 or above 10^12, no zero cargo row (UNSIGNED columns and CHECK constraints back it) |
 | 7 | each `balance_after` = previous `balance_after` + `delta` per captain, account and asset |
 
@@ -211,7 +211,7 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 ## Lock order
 
-Every transaction that locks more than one row takes them in this order, so two requests never wait on each other in a cycle: `user_account` (only to create a captain: a first one, or one more under the account's [captain limit](../docs/captains.md#locks); an account deletion locks it first too), `captain` (the lock root of a captain's mutations; an account may have several and requests act on its active one), `movement_actor`, `movement_voyage`, `captain_berth_claim`, `captain_ship_item`, `captain_cargo`, then one `port_stock` row. A request takes only the rows it needs, always in this order. Market orders lock the captain, movement, berth, items, cargo and stock ([economy](../docs/economy.md)). Voyage commands lock the captain, movement and voyage; join, intent, sync and leave lock movement then voyage ([offline voyages](../docs/movement-sync.md#voyage-locks)). Reads for rosters and boards take no locks. Market orders and movement requests retry a deadlock at most three times; market orders also wait at most 2 s for a lock.
+Every transaction that locks more than one row takes them in this order, so two requests never wait on each other in a cycle: `user_account` (only to create a captain: a first one, or one more under the account's [captain limit](../docs/captains.md#locks); an account deletion locks it first too), `captain` (the lock root of a captain's mutations; an account may have several and requests act on its active one), `movement_actor`, `movement_voyage`, `merchant_assignment` (signals), `captain_berth_claim`, `captain_ship_item`, `captain_cargo`, then one `port_stock` row. A request takes only the rows it needs, always in this order. Market orders lock the captain, movement, berth, items, cargo and stock ([economy](../docs/economy.md)). Voyage commands lock the captain, movement and voyage; join, intent, sync and leave lock movement then voyage ([offline voyages](../docs/movement-sync.md#voyage-locks)). Reads for rosters and boards take no locks. Market orders and movement requests retry a deadlock at most three times; market orders also wait at most 2 s for a lock.
 
 ## Migrations and rollback
 

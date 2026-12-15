@@ -9,9 +9,12 @@ import {
   type ShipMotionState,
   type Vec2,
   type WindState,
+  type WorldQuery,
 } from '@aos/contracts';
+import movement from '@shared/data/sailing/movement.json';
 import {
   currentDraft,
+  cruisingYawRate,
   passageTarget,
   polarFactor,
   shallowest,
@@ -52,6 +55,33 @@ export function closeHauledCourse(windFromRad: number, closeHauledAngleRad: numb
 
 export function shouldTack(bearingRad: number, windFromRad: number, closeHauledAngleRad: number): boolean {
   return Math.abs(angleDelta(windFromRad, bearingRad)) < closeHauledAngleRad;
+}
+
+/** Compare speed along the leg, including the distance lost to the zigzag. */
+export function passageSpeeds(cond: SailingConditions, sails: SailPlan, bearing: number, closeHauled: number) {
+  const { hull } = cond;
+  const angle = Math.abs(angleDelta(cond.wind.fromRad, bearing));
+  const speed = passageTarget(cond, sails, polarFactor(hull, Math.max(angle, closeHauled)));
+  const turn = (2 * closeHauled) / cruisingYawRate(hull, cond.loadFraction);
+  const loss = (turn * speed * VOYAGE_SCALE) / (2 * movement.tackHalfWidthM);
+  const sailing = angle < closeHauled ? (speed * Math.cos(closeHauled)) / (Math.cos(angle) * (1 + loss)) : speed;
+  const mass = 1 + (clamp(cond.loadFraction, 0, 1) * hull.cargoCapacityKg) / hull.massEmptyKg;
+  return { sailing, rowing: hull.rowingSpeedMs / Math.pow(mass, 0.22) };
+}
+
+/** Look far enough ahead to shed way before a bend. The swept hull is checked independently. */
+export function inChannel(world: Pick<WorldQuery, 'signedDistance'> | undefined, from: Vec2, to: Vec2): boolean {
+  if (!world?.signedDistance) return false;
+  const dx = to.x - from.x,
+    dz = to.z - from.z;
+  const distance = Math.hypot(dx, dz);
+  const reach = Math.min(movement.channelLookAheadM, distance);
+  const count = Math.ceil(reach / movement.channelShoreM);
+  for (let i = 0; i <= count; i++) {
+    const f = count ? (i * reach) / (count * distance) : 0;
+    if (world.signedDistance(from.x + dx * f, from.z + dz * f) > -movement.channelShoreM) return true;
+  }
+  return false;
 }
 
 export interface AutopilotCommand {
@@ -157,7 +187,7 @@ export type PilotPropulsion = 'auto' | 'manual' | 'calm';
 
 export interface TackCommand extends AutopilotCommand {
   readonly sails: SailPlan;
-  /** Pilot sweep orders on a blocked departure or the final approach. */
+  /** Oars for close manoeuvres, slow passages and the final approach. */
   readonly rowing?: boolean;
   readonly unreachable: boolean;
   readonly tack: -1 | 0 | 1;
@@ -173,6 +203,9 @@ export class TackPlanner {
   private avoidUntil = -Infinity;
   private departure: { heading: number; until: number } | null = null;
   private gale = false;
+  private channel = false;
+  private pulling = false;
+  private slowerSince?: number;
   private pending: { sails: SailPlan; since: number } | null = null;
 
   constructor(
@@ -195,6 +228,9 @@ export class TackPlanner {
     // Recheck clearance under the new orders next tick. Keep the tack and progress timers.
     this.checkAt = -Infinity;
     this.pending = null;
+    this.pulling = false;
+    this.slowerSince = undefined;
+    this.channel = false;
   }
 
   private stalled(distanceM: number, now: number): boolean {
@@ -211,12 +247,36 @@ export class TackPlanner {
     return now - this.pending.since >= SAIL_CHANGE_SEC;
   }
 
-  private passageSails(ship: ShipMotionState, cond: SailingConditions, now: number, stopDistance: number): SailPlan {
+  private passageSails(
+    ship: ShipMotionState,
+    waypoint: Vec2,
+    cond: SailingConditions,
+    now: number,
+    stopDistance: number,
+  ): SailPlan {
     const { hull, world, wind } = cond;
     this.gale = galeWind(wind.speedMs, this.gale);
+    this.channel = inChannel(world, ship.pos, waypoint);
+    const bearing = vectorToHeading(waypoint.x - ship.pos.x, waypoint.z - ship.pos.z);
+    const speeds = passageSpeeds(cond, this.gale ? 'reefed' : 'full', bearing, this.angle);
+    // Keep an efficient stroke through brief changes in wind. Only return to sail
+    // once the gain covers the time the crew needs to ship the sweeps.
+    const bestSpeed = Math.max(...hull.polar.speedFactor) * wind.speedMs;
+    const calm = bestSpeed < 0.8 * hull.rowingSpeedMs;
+    const slower = !calm && this.propulsion !== 'calm' && speeds.sailing < speeds.rowing * (this.pulling ? 1.12 : 1);
+    this.slowerSince = slower ? (this.slowerSince ?? now) : undefined;
+    this.pulling =
+      this.channel ||
+      (this.slowerSince !== undefined &&
+        (this.pulling || ship.speedMs < STOP_SPEED_MS || now - this.slowerSince >= SAIL_CHANGE_SEC));
+    if (this.pulling) {
+      this.pending = null;
+      this.avoidUntil = -Infinity;
+      this.departure = null;
+      return 'furled';
+    }
     // Compare the best possible point of sail with the sweeps, independent of heading.
     // Both speeds have the same cargo multiplier. A tack through irons is not a calm.
-    const bestSpeed = Math.max(...hull.polar.speedFactor) * wind.speedMs;
     if (this.propulsion === 'calm') {
       if (bestSpeed <= 1.2 * hull.rowingSpeedMs) this.pending = null;
       else if (this.sustained('reefed', now)) {
@@ -225,7 +285,7 @@ export class TackPlanner {
       }
       return 'furled';
     }
-    if (bestSpeed < 0.8 * hull.rowingSpeedMs) {
+    if (calm) {
       // When taking over from a rowing crew in a calm, keep them pulling.
       if (sweepsOrdered(ship.rowing) || this.sustained('furled', now)) {
         this.propulsion = 'calm';
@@ -254,11 +314,12 @@ export class TackPlanner {
   ): TackCommand {
     if (now >= this.checkAt && !this.braking && this.propulsion !== 'manual') {
       const distance = finalStop ? Math.hypot(waypoint.x - ship.pos.x, waypoint.z - ship.pos.z) : Infinity;
-      const sails = this.passageSails(ship, cond, now, distance);
+      const sails = this.passageSails(ship, waypoint, cond, now, distance);
       if (sails !== ship.sails) ship = { ...ship, sails };
     }
     let rowing: boolean | undefined;
-    if (this.propulsion === 'calm') rowing = true;
+    if (this.propulsion === 'calm' || (this.propulsion === 'auto' && this.pulling && ship.sails === 'furled'))
+      rowing = true;
     else if (this.propulsion === 'auto' && sweepsOrdered(ship.rowing)) rowing = false;
     return finalStop
       ? this.steerToStop(ship, waypoint, cond, now, rowing)
@@ -331,6 +392,7 @@ export class TackPlanner {
       this.checkAt = -Infinity;
     }
     const underOars = ship.sails === 'furled' && (sweepOrder ?? sweepsOrdered(ship.rowing));
+    const close = this.channel && !this.manualSails;
     if (underOars && now >= this.avoidUntil) this.side = 0;
     const direct = steerToWaypoint(
       ship.pos,
@@ -339,12 +401,16 @@ export class TackPlanner {
       waypoint,
       wind,
       underOars ? 0 : this.angle,
-      radius,
+      close ? Math.min(radius, movement.channelArriveM) : radius,
     );
     const bearingOffset = angleDelta(wind.fromRad, direct.bearingRad);
     const headingSide = angleDelta(wind.fromRad, ship.headingRad) < 0 ? -1 : 1;
     let unreachable = false;
     let rowing = this.departure ? true : sweepOrder;
+    // Turn with opposing sweeps first. Pulling immediately would carry the
+    // stern around a wide arc and can wedge a departing ship against its quay.
+    if (close && Math.abs(angleDelta(ship.headingRad, direct.bearingRad)) > (movement.channelTurnDeg * Math.PI) / 180)
+      rowing = false;
     const stalled = this.stalled(direct.distanceM, now);
     const tackCourse = (side: number) => wrapAngle(wind.fromRad + side * this.angle);
     const course = () =>

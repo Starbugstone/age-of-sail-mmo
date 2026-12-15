@@ -99,56 +99,61 @@ it('keeps cloth on the bind pose and confines the fitting light to the captain',
 });
 
 it.each([
-  { speed: 2.35, step: 0.76, stance: 0.45, clearance: 0.05 },
-  { speed: 4.6, step: 1.19163, stance: 0.25, clearance: 0.17 },
-  { speed: 4.8, step: 1.23, stance: 0.25, clearance: 0.18 },
-])('plants both boots on the quay and clears it in swing at $speed m/s', async ({ speed, step, stance, clearance }) => {
-  const engine = new NullEngine();
-  const scene = new Scene(engine);
-  try {
-    const captain = await createCaptain(scene);
-    // The heels and the curved outsoles are in separate primitives. Skin both
-    // from the shipped model so a floating toe cannot pass as a planted ankle.
-    const boots = scene.meshes.filter((mesh) => ['Captain Boot', 'Captain Hide'].includes(mesh.material?.name ?? ''));
-    const frames = 40;
-    const dt = step / speed;
-    captain.update(5.5 * dt, speed, true); // Settle into the gait half a step before left midstance.
-    for (let frame = 0; frame <= 2 * frames; frame++) {
-      const progress = frame / frames - 0.5;
-      captain.root.position.z = progress * step;
-      if (frame) captain.update(dt / frames, speed, true);
-      scene.skeletons[0]!.prepare(true);
-      const feet = [0, 1].map((mid) => ({ mid, low: Infinity, heel: Infinity, slip: 0 }));
-      for (const mesh of boots) {
-        const bind = mesh.getVerticesData(VertexBuffer.PositionKind)!;
-        const posed = mesh.getPositionData(true)!;
-        const world = mesh.computeWorldMatrix(true);
-        for (let i = 0; i < bind.length; i += 3) {
-          if (bind[i + 1]! > 0.025) continue;
-          const foot = feet[bind[i]! < 0 ? 0 : 1]!;
-          const point = Vector3.TransformCoordinates(Vector3.FromArray(posed, i), world);
-          foot.low = Math.min(foot.low, point.y);
-          if (bind[i + 2]! < -0.07) foot.heel = Math.min(foot.heel, point.y);
-          if (point.y > 0.003) continue; // Only the contact patch stays fixed during roll.
-          const slip = Math.hypot(Math.abs(point.x) - Math.abs(bind[i]!), point.z - bind[i + 2]! - foot.mid * step);
-          foot.slip = Math.max(foot.slip, slip);
+  { speed: 2.35, step: 0.76, stance: 0.45, clearance: 0.05, female: false },
+  { speed: 2.35, step: 0.76, stance: 0.45, clearance: 0.05, female: true },
+  { speed: 4.6, step: 1.19163, stance: 0.25, clearance: 0.17, female: false },
+  { speed: 4.8, step: 1.23, stance: 0.25, clearance: 0.18, female: false },
+])(
+  'plants both boots and clears the quay at $speed m/s (female=$female)',
+  async ({ speed, step, stance, clearance, female }) => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    try {
+      const captain = await createCaptain(scene);
+      captain.dress({ ...starterLook, female });
+      // The heels and the curved outsoles are in separate primitives. Skin both
+      // from the shipped model so a floating toe cannot pass as a planted ankle.
+      const boots = scene.meshes.filter((mesh) => ['Captain Boot', 'Captain Hide'].includes(mesh.material?.name ?? ''));
+      const frames = 40;
+      const dt = step / speed;
+      captain.update(5.5 * dt, speed, true); // Settle into the gait half a step before left midstance.
+      for (let frame = 0; frame <= 2 * frames; frame++) {
+        const progress = frame / frames - 0.5;
+        captain.root.position.z = progress * step;
+        if (frame) captain.update(dt / frames, speed, true);
+        scene.skeletons[0]!.prepare(true);
+        const feet = [0, 1].map((mid) => ({ mid, low: Infinity, heel: Infinity, slip: 0 }));
+        for (const mesh of boots) {
+          const bind = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+          const posed = mesh.getPositionData(true)!;
+          const world = mesh.computeWorldMatrix(true);
+          for (let i = 0; i < bind.length; i += 3) {
+            if (bind[i + 1]! > 0.025) continue;
+            const foot = feet[bind[i]! < 0 ? 0 : 1]!;
+            const point = Vector3.TransformCoordinates(Vector3.FromArray(posed, i), world);
+            foot.low = Math.min(foot.low, point.y);
+            if (bind[i + 2]! < -0.07) foot.heel = Math.min(foot.heel, point.y);
+            if (point.y > 0.003) continue; // Only the contact patch stays fixed during roll.
+            const slip = Math.hypot(Math.abs(point.x) - Math.abs(bind[i]!), point.z - bind[i + 2]! - foot.mid * step);
+            foot.slip = Math.max(foot.slip, slip);
+          }
+        }
+        for (const foot of feet) {
+          const phase = progress - foot.mid;
+          expect(foot.low).toBeGreaterThan(-0.001);
+          if (Math.abs(phase) <= stance + 1e-6) {
+            expect(foot.low).toBeLessThan(0.003);
+            expect(foot.slip).toBeLessThan(0.005);
+            if (Math.abs(phase - stance) < 1e-6) expect(foot.heel - foot.low).toBeGreaterThan(0.009);
+          }
+          if (Math.abs(phase) === 1) expect(foot.low).toBeGreaterThan(clearance);
         }
       }
-      for (const foot of feet) {
-        const phase = progress - foot.mid;
-        expect(foot.low).toBeGreaterThan(-0.001);
-        if (Math.abs(phase) <= stance + 1e-6) {
-          expect(foot.low).toBeLessThan(0.003);
-          expect(foot.slip).toBeLessThan(0.005);
-          if (Math.abs(phase - stance) < 1e-6) expect(foot.heel - foot.low).toBeGreaterThan(0.009);
-        }
-        if (Math.abs(phase) === 1) expect(foot.low).toBeGreaterThan(clearance);
-      }
+    } finally {
+      engine.dispose();
     }
-  } finally {
-    engine.dispose();
-  }
-});
+  },
+);
 
 it('loads the shipped skinned captain with independent wardrobe parts and a bounded stride', async () => {
   const engine = new NullEngine();
@@ -161,7 +166,7 @@ it('loads the shipped skinned captain with independent wardrobe parts and a boun
     captain.illuminate(false, 0);
     expect(scene.meshes.every((mesh) => mesh.receiveShadows)).toBe(true);
     const rig = scene.skeletons[0]!;
-    expect(rig.bones).toHaveLength(15);
+    expect(rig.bones).toHaveLength(21);
     const weighted = new Set<number>();
     let error = 0;
     for (const mesh of scene.meshes) {
@@ -224,6 +229,108 @@ it('loads the shipped skinned captain with independent wardrobe parts and a boun
     const rest = head.computeWorldMatrix(true).clone();
     captain.update(1 / 60, 0, true);
     expect(head.computeWorldMatrix(true).equalsWithEpsilon(rest, 1e-5)).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('fits either figure to one skeleton, keeping the eyelids, boots and accessories independent', async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const captain = await createCaptain(scene);
+    const part = (material: string) =>
+      scene.meshes.find((m) => m.name.startsWith('Uniform') && m.material?.name === 'Captain ' + material)!;
+    const locks = scene.meshes.find((m) => m.name === 'Tresses')!;
+    const skin = part('Skin'),
+      coat = part('Coat'),
+      boot = part('Boot');
+    const bind = (mesh: typeof skin) => mesh.getVerticesData(VertexBuffer.PositionKind)!;
+    const original = bind(skin);
+    const shoulders = bind(coat);
+    const sole = bind(boot);
+    expect(locks.isEnabled()).toBe(false);
+    const female = { ...starterLook, female: true, beard: false, hat: false, queue: false };
+    captain.dress(female);
+    expect(locks.isEnabled()).toBe(true);
+    expect(scene.skeletons).toHaveLength(1);
+    expect(
+      scene.meshes.filter((m) => m.name.startsWith('Beard') || m.name.startsWith('Queue')).every((m) => !m.isEnabled()),
+    ).toBe(true);
+    // The heels share a material with the leather satchel, which follows the fitted belt.
+    const heel = bind(boot);
+    for (let i = 0; i < sole.length; i += 3) {
+      if (sole[i + 1]! < 0.46) expect(heel.slice(i, i + 3)).toEqual(sole.slice(i, i + 3));
+    }
+    const fitted = bind(skin);
+    let jaw = 0,
+      shoulder = 0;
+    for (let i = 0; i < original.length; i += 3) {
+      if (original[i + 1]! > 1.56 && original[i + 1]! < 1.605) {
+        jaw = Math.max(jaw, Math.abs(original[i]!) - Math.abs(fitted[i]!));
+      }
+    }
+    const uniform = bind(coat);
+    for (let i = 0; i < shoulders.length; i += 3) {
+      if (shoulders[i + 1]! > 1.32 && shoulders[i + 1]! < 1.44) {
+        shoulder = Math.max(shoulder, Math.abs(shoulders[i]!) - Math.abs(uniform[i]!));
+      }
+    }
+    expect(jaw).toBeGreaterThan(0.005);
+    expect(shoulder).toBeGreaterThan(0.015);
+    for (const mesh of [skin, coat]) {
+      const normals = mesh.getVerticesData(VertexBuffer.NormalKind)!;
+      expect(normals).toHaveLength(bind(mesh).length);
+      expect(normals.every(Number.isFinite)).toBe(true);
+    }
+    const buffer = skin.getVertexBuffer(VertexBuffer.PositionKind);
+    captain.dress({ ...female, hat: true, coat: 'Juniper' });
+    expect(skin.getVertexBuffer(VertexBuffer.PositionKind)).toBe(buffer);
+    captain.dress(starterLook);
+    expect(locks.isEnabled()).toBe(false);
+    expect(bind(skin)).toEqual(original);
+    expect(bind(coat)).toEqual(shoulders);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('carries the shoulders opposite the pelvis with a steady gaze and relaxed hands at rest', async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const captain = await createCaptain(scene);
+    const bone = (name: string) => scene.skeletons[0]!.bones.find((b) => b.name === name)!.getTransformNode()!;
+    const hips = bone('Hips'),
+      waist = bone('Spine'),
+      chest = bone('Chest'),
+      head = bone('Head');
+    const fingers = bone('FingersR'),
+      wrist = bone('WristR'),
+      tie = bone('Ponytail');
+    const step = 0.76 / 2.35;
+    for (const sign of [1, -1]) {
+      captain.update((sign === 1 ? 4.5 : 1) * step, 2.35, false);
+      const shoulders = hips.rotation.y + waist.rotation.y + chest.rotation.y;
+      expect(sign * hips.rotation.y).toBeLessThan(-0.06);
+      expect(sign * shoulders).toBeGreaterThan(0.12);
+      expect(Math.abs(shoulders + head.rotation.y)).toBeLessThan(0.04);
+      expect(sign * chest.rotation.y).toBeGreaterThan(0.07);
+      expect(sign * tie.rotation.z).toBeLessThan(-0.12);
+    }
+    captain.update(0.5 * step, 2.35, false);
+    expect(waist.rotation.z).toBeGreaterThan(0.04);
+    expect(chest.rotation.z).toBeLessThan(-0.018);
+    expect(Math.abs(wrist.rotation.x)).toBeGreaterThan(0.02);
+    captain.update(1.2, 4.8, false);
+    expect(waist.rotation.x + chest.rotation.x).toBeGreaterThan(0.13);
+    expect(fingers.rotation.z).toBeLessThan(-0.73);
+    captain.update(1.5, 0, true);
+    expect(fingers.rotation.z).toBeGreaterThan(-0.2);
+    const rest = [chest, head, wrist, tie].map((b) => b.rotation.clone());
+    captain.update(3.2, 0, true);
+    for (const [i, b] of [chest, head, wrist, tie].entries())
+      expect(b.rotation.equalsWithEpsilon(rest[i]!, 1e-5)).toBe(true);
   } finally {
     engine.dispose();
   }

@@ -1,6 +1,6 @@
 # Journey: NPC traffic
 
-**Run:** `$S/run.sh journeys -g 'traffic'` (this journey, `reduced motion: NPC traffic sails…`, and `traffic contact` and
+**Run:** `$S/run.sh journeys -g 'traffic'` (this journey and `reduced motion: NPC traffic sails…` in `journeys-sea.spec.ts`, and `traffic contact` and
 `traffic uses` in `journeys.spec.ts`, see [hull contact](hull-contact.md)).
 **Relies on:** `TrafficFleet` (`apps/ocean-lab/src/traffic.ts`): seeded routes (`trade.schedule.merchantSeed` from the UTC regional day, 1805 only as fallback: add `events=fixture` for repeatable routes) of 4
 legs around the spawn, every leg in water deeper than 12 m; 4 vessels (2 traders, 2 lateen

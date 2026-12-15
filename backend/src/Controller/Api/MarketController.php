@@ -12,15 +12,17 @@ use App\Http\CaptainPin;
 use App\Market\MarketRefusal;
 use App\Market\MarketService;
 use App\Market\OrderRequest;
+use App\Market\ProductRequest;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
-#[Route('/api/v1/markets/{port}', requirements: ['port' => 'gn-[0-9]{1,10}'])]
+#[Route('/api/v1/markets', requirements: ['port' => 'gn-[0-9]{1,10}'])]
 final class MarketController
 {
     public function __construct(
@@ -30,20 +32,26 @@ final class MarketController
     ) {
     }
 
-    #[Route(name: 'api_market', methods: ['GET'])]
+    #[Route('/product/{commodity}', name: 'api_market_product', methods: ['GET'])]
+    public function product(#[CurrentUser] User $user, string $commodity, Request $request, #[MapQueryString] ProductRequest $query = new ProductRequest()): JsonResponse
+    {
+        return $this->respond($user, $request, fn () => ['offers' => $this->service->offers($commodity, $query->portIds())]);
+    }
+
+    #[Route('/{port}', name: 'api_market', methods: ['GET'])]
     public function view(#[CurrentUser] User $user, string $port, Request $request): JsonResponse
     {
         return $this->market($user, $port, $request);
     }
 
-    #[Route(name: 'api_market_trade', methods: ['POST'])]
+    #[Route('/{port}', name: 'api_market_trade', methods: ['POST'])]
     public function trade(#[CurrentUser] User $user, string $port, Request $request, #[MapRequestPayload] OrderRequest $body): JsonResponse
     {
         return $this->market($user, $port, $request, $body);
     }
 
-    /** The tab's captain (CaptainPin, docs/captains.md#tabs), else the account's active captain. */
-    private function market(User $user, string $port, Request $request, ?OrderRequest $order = null): JsonResponse
+    /** @param callable(int, ?int): array<string,mixed> $action */
+    private function respond(User $user, Request $request, callable $action): JsonResponse
     {
         $id = $user->getId() ?? throw new \LogicException('Account required.');
         if (!$this->limiter->create('user:'.$id)->consume()->isAccepted()) {
@@ -51,23 +59,29 @@ final class MarketController
         }
         try {
             $captainId = $this->pin->fromRequest($request, $id);
+
+            return new JsonResponse($action($id, $captainId), headers: ['Cache-Control' => 'private, no-store']);
         } catch (CaptainRefusal $e) {
             return ApiError::response($e->codeName, $e->getMessage(), 409);
+        } catch (MarketRefusal $e) {
+            return ApiError::response($e->reason, $e->getMessage(), $e->getCode(), extra: $e->extra);
         }
-        try {
+    }
+
+    private function market(User $user, string $port, Request $request, ?OrderRequest $order = null): JsonResponse
+    {
+        return $this->respond($user, $request, function (int $id, ?int $captainId) use ($port, $order, $request) {
             $receipt = null;
             if (null !== $order) {
                 $key = CommandInput::commandKey($order->commandId);
                 $params = $order->order(array_keys($request->toArray()));
                 if (null === $key || null === $params) {
-                    return ApiError::response('invalid_order', 'Check the market order.', 422);
+                    throw new MarketRefusal('invalid_order', 'Check the market order.', 422);
                 }
                 $receipt = $this->service->trade($id, $captainId, $port, $key, $params);
             }
 
-            return new JsonResponse(['board' => $this->service->board($id, $captainId, $port), 'receipt' => $receipt], headers: ['Cache-Control' => 'private, no-store']);
-        } catch (MarketRefusal $e) {
-            return ApiError::response($e->reason, $e->getMessage(), $e->getCode(), extra: $e->extra);
-        }
+            return ['board' => $this->service->board($id, $captainId, $port), 'receipt' => $receipt];
+        });
     }
 }

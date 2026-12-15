@@ -54,6 +54,7 @@ final class CaptainsTest extends WebCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('#new-h', 'Commission your first captain');
         self::assertSelectorExists('select[name="homePort"] option[value="'.self::VENICE.'"]');
+        self::assertSelectorExists('select[name="figure"] option[value="female"]');
         self::assertSelectorNotExists('#captains-map');
         self::assertSelectorTextContains('main', 'You have 0 of 3 captains');
 
@@ -102,6 +103,8 @@ final class CaptainsTest extends WebCase
         self::assertIsArray($ships);
         $byId = array_column($ships, null, 'id');
         $away = self::arr($byId[$first] ?? null);
+        self::assertSame('/account/captains/'.$first, $away['details']);
+        self::assertSame('/account/captains/'.$second, self::arr($byId[$second] ?? null)['details']);
         $sailed = hypot((float) $away['x'] - self::IONIAN[0], (float) $away['z'] - self::IONIAN[1]);
         self::assertGreaterThan(60000, $sailed, 'The voyage sails on while the account sails another captain.');
         self::assertLessThan(100000, $sailed);
@@ -299,6 +302,67 @@ final class CaptainsTest extends WebCase
         self::assertSame(['Calico Jack', 'Mister Gibbs'], $names);
     }
 
+    public function testInvalidFigureCannotCommissionACaptain(): void
+    {
+        $this->client->loginUser($this->user('Adriana Costa'));
+        $form = $this->client->request('GET', '/account/captains')->selectButton('Commission captain')->form();
+        $form->disableValidation();
+        $this->client->submit($form, ['name' => 'Maria Costa', 'homePort' => self::VENICE, 'figure' => 'unknown']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorExists('#figure-error');
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain'));
+    }
+
+    public function testTheWardrobeFollowsTheTabBeforeAndAfterTheFirstTrade(): void
+    {
+        $user = $this->user('Adriana Costa');
+        $this->client->loginUser($user);
+        $form = $this->client->request('GET', '/account/captains')->selectButton('Commission captain')->form();
+        $this->client->submit($form, ['name' => 'Maria Costa', 'homePort' => self::VENICE, 'figure' => 'female']);
+        self::assertResponseRedirects('/account/captains');
+        $tab = $this->pin($this->activeId($user));
+        $this->commission($user, 'Benito Costa', self::VENICE);
+        $this->client->request('GET', '/api/v1/captain/look', server: $tab);
+        self::assertResponseIsSuccessful();
+        self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
+        $look = self::arr($this->json()['look']);
+        self::assertTrue($look['female']);
+        self::assertFalse($look['beard']);
+        $look['coat'] = 'Bordeaux';
+        $this->sendJson('PUT', '/api/v1/captain/look', ['look' => $look], $tab);
+        self::assertResponseIsSuccessful();
+        $this->client->request('GET', '/api/v1/captain/look', server: $tab);
+        self::assertSame($look, $this->json()['look']);
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT SUM(revision) FROM captain'));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM action_receipt'));
+
+        $join = $this->join($user, 'tab-outfit-001', $tab);
+        $this->postJson('/api/v1/markets/'.self::VENICE, ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 930, 'epoch' => $join['epoch'], 'commandId' => 'order-tab-outfit-01'], $tab);
+        self::assertResponseIsSuccessful();
+        $this->client->request('GET', '/api/v1/captain/look', server: $tab);
+        self::assertSame($look, $this->json()['look']);
+        $look['hair'] = 'Silver';
+        $this->sendJson('PUT', '/api/v1/captain/look', ['look' => $look], $tab);
+        self::assertResponseIsSuccessful();
+        $saved = self::arr($this->json()['captain']);
+        self::assertSame('Maria Costa', $saved['name']);
+        self::assertSame($look, $saved['look']);
+        self::assertSame(29070, $saved['purseMinor']);
+        $this->sendJson('PUT', '/api/v1/captain/look', ['look' => $look], $tab);
+        self::assertSame($saved, $this->json()['captain']);
+        // A tab opened before wardrobe v2 can still change dye without changing figure.
+        unset($look['female']);
+        $look['hair'] = 'Ink';
+        $this->sendJson('PUT', '/api/v1/captain/look', ['look' => $look], $tab);
+        self::assertResponseIsSuccessful();
+        self::assertSame([...$look, 'female' => true], self::arr($this->json()['captain'])['look']);
+
+        $this->client->request('GET', '/api/v1/captain/look');
+        self::assertFalse(self::arr($this->json()['look'])['female']);
+        self::assertSame('Admiralty', self::arr($this->json()['look'])['coat']);
+        self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'create'"));
+    }
+
     public function testATabCanOnlyNameACaptainOfItsOwnAccount(): void
     {
         $other = $this->user('Jack Rackham');
@@ -313,6 +377,12 @@ final class CaptainsTest extends WebCase
             self::assertSame('captain_unknown', $this->errorCode());
             $this->client->request('GET', '/api/v1/markets/'.self::VENICE, server: ['HTTP_X_MAESTRALE_CAPTAIN' => $header]);
             self::assertResponseStatusCodeSame(409, $header);
+            $this->client->request('GET', '/api/v1/captain/look', server: ['HTTP_X_MAESTRALE_CAPTAIN' => $header]);
+            self::assertResponseStatusCodeSame(409, $header);
+            self::assertSame('captain_unknown', $this->errorCode());
+            $this->sendJson('PUT', '/api/v1/captain/look', ['look' => []], ['HTTP_X_MAESTRALE_CAPTAIN' => $header]);
+            self::assertResponseStatusCodeSame(409, $header);
+            self::assertSame('captain_unknown', $this->errorCode());
         }
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor'));
     }

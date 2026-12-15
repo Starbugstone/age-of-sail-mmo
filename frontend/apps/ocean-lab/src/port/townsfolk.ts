@@ -152,7 +152,7 @@ function breeches(m: FigureMesh, dress: Dress, limb: Limb, hips: number) {
   }
 }
 
-function sleeve(m: FigureMesh, dress: Dress, limb: Limb, spine: number) {
+function sleeve(m: FigureMesh, dress: Dress, limb: Limb, chest: number) {
   const { s } = limb,
     { garb, build, coat, skin, sash } = dress;
   const arm = limb.arm.getIndex(),
@@ -162,7 +162,7 @@ function sleeve(m: FigureMesh, dress: Dress, limb: Limb, spine: number) {
   const fabric = garb === 'coat' ? coat : linen;
   const x = s * 0.238 * build;
   const joint = (px: number, y: number): Binding =>
-    y > 1.3 ? [spine, arm, blend((Math.abs(px) / build - 0.139) / 0.096)] : [elbow, arm, blend((y - 1.026) / 0.136)];
+    y > 1.3 ? [chest, arm, blend((Math.abs(px) / build - 0.139) / 0.096)] : [elbow, arm, blend((y - 1.026) / 0.136)];
   m.cut(
     fabric,
     joint,
@@ -294,11 +294,14 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
     apron = garb === 'apron' || garb === 'smith';
   const hips = rig.hips.getIndex(),
     spine = rig.spine.getIndex(),
+    chest = rig.chest.getIndex(),
     head = rig.head.getIndex();
   const body = (x: number, y: number): Binding =>
     y < 0.928
       ? [hips, rig.limbs[x < 0 ? 0 : 1]!.thigh.getIndex(), blend((0.928 - y) * 7.6) * blend(Math.abs(x) * 13)]
-      : [hips, spine, blend((y - 0.965) * 7)];
+      : y < 1.11
+        ? [hips, spine, blend((y - 0.965) * 7)]
+        : [spine, chest, blend((y - 1.11) / 0.22)];
   // The shirt slopes from the nape into both sleeve heads.
   m.cut(
     linen,
@@ -319,7 +322,7 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
   );
   m.cut(
     skin,
-    (_x, y) => [spine, head, blend((y - 1.473) / 0.083)],
+    (_x, y) => [chest, head, blend((y - 1.473) / 0.083)],
     [
       [1.44, 0.083, 0.073, 0.001, 0, 0.65],
       [1.488, 0.064, 0.061, 0.006, 0, 0.91],
@@ -412,7 +415,7 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
       const x = s * b * 0.074;
       m.cut(
         leather,
-        spine,
+        chest,
         [
           [1.326, 0.014, 0.006, 0.123, x],
           [1.365, 0.014, 0.006, 0.131, x],
@@ -421,7 +424,7 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
         ],
         8,
       );
-      m.button(brass, spine, x, 1.332, 0.14, 0.006, 0.006, 0.006);
+      m.button(brass, chest, x, 1.332, 0.14, 0.006, 0.006, 0.006);
     }
   } else if (garb === 'apron') {
     // Crossed lacing over the linen front of the innkeeper's bodice.
@@ -434,12 +437,12 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
     ] as const;
     loops.forEach(([y, x, z], i) => {
       for (const s of [-1, 1]) {
-        m.button(brass, spine, s * b * x, y, z, 0.005, 0.005, 0.004);
+        m.button(brass, body(s * b * x, y), s * b * x, y, z, 0.005, 0.005, 0.004);
         if (!i) continue;
         const [py, px, pz] = loops[i - 1]!;
         m.cut(
           '#a87c44',
-          spine,
+          body,
           [
             [py, 0.003, 0.003, pz, -s * b * px],
             [(py + y) / 2, 0.003, 0.003, (pz + z) / 2 + 0.004 + s * 0.002, (s * b * (x - px)) / 2],
@@ -458,7 +461,7 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
       [1.36, 0.139],
     ] as const) {
       const x = (0.017 + (y - 1.14) * 0.21 + (long ? 0.029 : 0)) * b;
-      for (const s of [-1, 1]) m.button(brass, spine, s * x, y, z, 0.009, 0.009, 0.007);
+      for (const s of [-1, 1]) m.button(brass, body(s * x, y), s * x, y, z, 0.009, 0.009, 0.007);
     }
   }
 
@@ -466,7 +469,7 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
   const stock = long || garb === 'apron' ? linen : sash;
   m.cut(
     stock,
-    spine,
+    chest,
     [
       [1.431, 0.085, 0.087, 0.017, 0, 0.78],
       [1.451, 0.102, 0.099, 0.013],
@@ -483,7 +486,7 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
       const end = s < 0 ? 1.316 : 1.352;
       m.cut(
         stock,
-        spine,
+        chest,
         [
           [end, 0.004, 0.004, 0.16, s * 0.024, 0.77],
           [end + 0.018, 0.021, 0.009, 0.162, s * 0.022],
@@ -494,7 +497,7 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
         0.038,
       );
     }
-    m.button(stock, spine, 0, 1.445, 0.121, 0.032, 0.029, 0.026);
+    m.button(stock, chest, 0, 1.445, 0.121, 0.032, 0.029, 0.026);
   }
 
   if (apron) {
@@ -680,7 +683,7 @@ export function townsperson(dress: Dress, rig: FigureRig) {
   const mesh = new FigureMesh();
   for (const limb of rig.limbs) {
     breeches(mesh, dress, limb, rig.hips.getIndex());
-    sleeve(mesh, dress, limb, rig.spine.getIndex());
+    sleeve(mesh, dress, limb, rig.chest.getIndex());
   }
   garments(mesh, dress, rig);
   const head = rig.head.getIndex();

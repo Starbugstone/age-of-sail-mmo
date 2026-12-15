@@ -532,6 +532,10 @@ Fishing uses the lab’s simulation clock. The HUD shows a countdown on the disa
 
 ## Sound
 
+In the Mediterranean, **Settings** has **Mute sound**, **Master volume**, **Ambience** and **Effects**. **Town sound** toggles the same mute. Signed-in players keep the [mix on their account](api.md#account-sound) across captains, tabs and devices. The solo demo keeps the mix in this browser under `maestrale.mediterranean.solo.sound.v1`. With storage blocked, solo changes last for this page. Guest changes always last for this page only. Neither guests nor signed-in players read or write the solo mix.
+
+The game sets the mix before the first gesture starts Web Audio. A slider previews locally while you drag. Finishing the adjustment or toggling mute saves the change. One save runs at a time and the next carries the latest edits. The usual session checks pick up newer settings from other devices. If a save fails, the mix still works in this tab. **Retry save** in Settings lets you confirm the levels after a conflict. A fresh sign-in restores the server mix and discards pending edits from the previous session.
+
 - Decision (2026-12-07): recorded CC0 field recordings replace the synthesised layers where recordings sound better; the synthesised voices stay as the fallback before decoding finishes or when a file fails, so the lab never goes silent or throws.
 - One data file, `frontend/packages/audio/src/sounds.ts`, drives the prepare script (`tools/audio/prepare-sailing-audio.mjs`), the engine and the in-lab **Sound credits** dialog in **Help**; [`docs/provenance/audio.md`](provenance/audio.md) lists every file and is checked against it by `apps/ocean-lab/src/audioAssets.test.ts`.
 - MP3 (44.1 kHz; 96 kbps stereo loops, 64 kbps mono wind and windlass loops and one-shots): every browser decodes it with `decodeAudioData`. Loops are seam-cross-faded offline; the engine also skips any MP3 priming a decoder leaves in (`loopBounds`). 32 files, 2.80 MiB in plain Git.

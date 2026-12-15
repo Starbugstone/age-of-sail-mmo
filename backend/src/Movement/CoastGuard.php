@@ -17,6 +17,8 @@ final class CoastGuard
 
     /** @var array<int, list<array{int,int,int,int}>> */
     private array $bands = [];
+    /** @var array<string, list<array{int,int,int,int}>> */
+    private array $cells = [];
 
     /** @param array{minX: float, maxX: float, minZ: float, maxZ: float} $bounds */
     public function __construct(private readonly string $index, private readonly array $bounds, private readonly float $edgeMarginM)
@@ -44,27 +46,92 @@ final class CoastGuard
         return min($x - $b['minX'] - $m, $b['maxX'] - $m - $x, $z - $b['minZ'] - $m, $b['maxZ'] - $m - $z);
     }
 
+    /** Same short look-ahead as inChannel in the visual pilot. This affects speed, never permission to cross a bank. */
+    public function inChannel(float $x, float $z, float $toX, float $toZ, Tuning $tuning): bool
+    {
+        $dx = $toX - $x;
+        $dz = $toZ - $z;
+        $distance = hypot($dx, $dz);
+        $reach = min($tuning->channelLookAheadM, $distance);
+        $margin = $tuning->channelShoreM;
+        $room = $this->clearance($x, $z, $margin + $reach);
+        if ($room < $margin || $room >= $margin + $reach) {
+            return $room < $margin;
+        }
+        $count = (int) ceil($reach / $margin);
+        for ($i = 1; $i <= $count; ++$i) {
+            $f = $i * $reach / ($count * $distance);
+            if ($this->clearance($x + $dx * $f, $z + $dz * $f, $margin) < $margin) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Distance to the nearest shoreline, capped at the requested search radius. */
     public function clearance(float $x, float $z, float $radius): float
     {
         $best = $radius ** 2;
+        if ($radius <= self::SIZE) {
+            return sqrt(self::nearest($this->nearby($x, $z), $x, $z, $radius, $best));
+        }
         $end = (int) floor(($z + $radius) / self::SIZE);
         for ($i = (int) floor(($z - $radius) / self::SIZE); $i <= $end; ++$i) {
-            foreach ($this->band($i) as [$ax, $az, $bx, $bz]) {
-                if ($x + $radius < min($ax, $bx) || $x - $radius > max($ax, $bx)) {
-                    continue;
-                }
-                $dx = $bx - $ax;
-                $dz = $bz - $az;
-                if (0 === $dx && 0 === $dz) {
-                    continue;
-                }
-                $t = min(1.0, max(0.0, (($x - $ax) * $dx + ($z - $az) * $dz) / ($dx ** 2 + $dz ** 2)));
-                $best = min($best, ($x - $ax - $t * $dx) ** 2 + ($z - $az - $t * $dz) ** 2);
-            }
+            $best = self::nearest($this->band($i), $x, $z, $radius, $best);
         }
 
         return sqrt($best);
+    }
+
+    /**
+     * The channel pilot probes the same short stretch many times. A one-cell border
+     * contains every edge within SIZE metres of any point in this cell.
+     *
+     * @return list<array{int,int,int,int}>
+     */
+    private function nearby(float $x, float $z): array
+    {
+        $col = (int) floor($x / self::SIZE);
+        $row = (int) floor($z / self::SIZE);
+        $key = $col.':'.$row;
+        if (isset($this->cells[$key])) {
+            return $this->cells[$key];
+        }
+        $left = ($col - 1) * self::SIZE;
+        $right = ($col + 2) * self::SIZE;
+        $edges = [];
+        for ($i = $row - 1; $i <= $row + 1; ++$i) {
+            foreach ($this->band($i) as $edge) {
+                if (max($edge[0], $edge[2]) >= $left && min($edge[0], $edge[2]) <= $right) {
+                    $edges[] = $edge;
+                }
+            }
+        }
+        if (\count($this->cells) >= 16) {
+            $this->cells = [];
+        }
+
+        return $this->cells[$key] = $edges;
+    }
+
+    /** @param list<array{int,int,int,int}> $edges */
+    private static function nearest(array $edges, float $x, float $z, float $radius, float $best): float
+    {
+        foreach ($edges as [$ax, $az, $bx, $bz]) {
+            if ($x + $radius < min($ax, $bx) || $x - $radius > max($ax, $bx)) {
+                continue;
+            }
+            $dx = $bx - $ax;
+            $dz = $bz - $az;
+            if (0 === $dx && 0 === $dz) {
+                continue;
+            }
+            $t = min(1.0, max(0.0, (($x - $ax) * $dx + ($z - $az) * $dz) / ($dx ** 2 + $dz ** 2)));
+            $best = min($best, ($x - $ax - $t * $dx) ** 2 + ($z - $az - $t * $dz) ** 2);
+        }
+
+        return $best;
     }
 
     public function onLand(float $x, float $z): bool

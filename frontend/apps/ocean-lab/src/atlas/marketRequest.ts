@@ -1,0 +1,73 @@
+import type { Board, Manifest, Offer, Order, Receipt } from './markets';
+import type { SignalOrder } from './factions';
+
+const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/';
+/** A shipyard order: a fixed price, so an exact total rather than a limit. */
+type Refit = Omit<Order, 'side' | 'maxTotal' | 'minTotal'> & { side: 'refit'; total: number };
+
+export function newCommandId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A refusal's code and, for `price_changed`, the new quote or what the quay can still fill (docs/api.md#markets). */
+export type Refusal = {
+  code?: string;
+  message: string;
+  units?: number;
+  total?: number;
+  maxTotal?: number;
+  minTotal?: number;
+  available?: number;
+};
+/** The server answered and refused: sending the same request again would be refused again. */
+export class OrderRefused extends Error {
+  constructor(readonly refusal: Refusal) {
+    super(refusal.message);
+  }
+}
+
+async function read<T>(path: string, order?: Order | Refit | SignalOrder, signal?: AbortSignal): Promise<T> {
+  const timeout = AbortSignal.timeout(10000);
+  const response = await fetch(api + path, {
+    method: order ? 'POST' : 'GET',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    body: order ? JSON.stringify(order) : undefined,
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  if (response.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: Partial<Refusal> } | null;
+    const message = body?.error?.message ?? 'Could not reach the harbour. Try again.';
+    if (response.status < 500) throw new OrderRefused({ ...body?.error, message });
+    throw Error(message);
+  }
+  return response.json() as Promise<T>;
+}
+
+export async function requestOffers(product: string, ports: string[], signal: AbortSignal) {
+  const params = new URLSearchParams({ ports: ports.join(',') });
+  const { offers } = await read<{ offers: Offer[] }>(
+    'markets/product/' + encodeURIComponent(product) + '?' + params.toString(),
+    undefined,
+    signal,
+  );
+  return offers;
+}
+
+/** The board and, after a market order, the receipt with what it actually cost or earned. */
+export function requestTrade(port: string, order?: Order | Refit) {
+  return read<{ board: Board; receipt?: Receipt | null }>('markets/' + port, order);
+}
+
+export async function requestMarket(port: string, order?: Order | Refit): Promise<Board> {
+  return (await requestTrade(port, order)).board;
+}
+
+export function requestInventory() {
+  return read<Manifest>('captain/inventory');
+}
+
+export function requestSignal(order?: SignalOrder) {
+  return read<unknown>('movement/factions', order);
+}

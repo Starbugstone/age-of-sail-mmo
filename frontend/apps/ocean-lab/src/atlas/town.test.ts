@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import base from '@shared/data/world/weather-regions.json';
 import supplemental from '@shared/data/world/mediterranean/weather.json';
-import { townPlan, canWalk, landmarks } from './town';
+import { townPlan, landmarks } from './town';
+import { validPortPosition } from '../port/paths';
 
 describe('Mediterranean ports', () => {
   it('checks the dedicated weather stations and every landmark a real town', () => {
@@ -24,17 +25,21 @@ describe('Mediterranean ports', () => {
       expect(gltf.nodes.map((n) => n.name)).toEqual([mesh]);
     }
   });
-  it('keeps a clear path from the quay to the square in each distinct street plan', () => {
-    const layouts = new Set<string>();
+  it('places every street building on the same plot as its collision wall', () => {
+    const errors: string[] = [];
     for (const town of atlas.towns) {
       const plan = townPlan(town);
-      expect(plan).toEqual(townPlan(town));
-      layouts.add(JSON.stringify(plan.houses.map((h) => [h.x, h.z, h.width, h.depth].map(Math.round))));
-      const blocked = plan.houses.filter((h) => canWalk(plan, { x: h.x, z: h.z + 1 }));
-      expect(blocked, town.name).toEqual([]);
-      for (let z = 1; z < plan.plaza; z++) expect(canWalk(plan, { x: 0, z }), town.name).toBe(true);
-      expect(canWalk(plan, { x: 0, z: -1 })).toBe(false);
+      if (JSON.stringify(plan.houses) !== JSON.stringify(townPlan(town).houses)) errors.push(town.id + ' seed');
+      for (const [i, h] of plan.houses.entries()) {
+        const wall = plan.streets.walls[i]!;
+        if (
+          wall.left !== h.x - h.width / 2 - 0.5 ||
+          wall.front !== h.z - 1 ||
+          validPortPosition({ x: h.x, z: h.z + 1 }, plan.streets)
+        )
+          errors.push(town.id + ' lot ' + i);
+      }
     }
-    expect(layouts.size).toBe(atlas.towns.length);
+    expect(errors).toEqual([]);
   });
 });

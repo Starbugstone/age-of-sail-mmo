@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace App\Market;
 
 use App\Economy\CommandInput;
+use App\Shipyard\Refits;
 
 /**
  * Preserve JSON types through deserialization. A fractional quantity must never round to an integer.
  *
- * @phpstan-type Order array{commodity:string,side:string,units:int,epoch:int,maxTotal?:int,minTotal?:int}
+ * @phpstan-type Order array{commodity:string,side:string,units:int,epoch:int,maxTotal?:int,minTotal?:int,total?:int}
  */
 final class OrderRequest
 {
-    /** Every order names these; a buy adds maxTotal, a sale minTotal, a transfer or a catch nothing. */
+    /** Every order names these; a buy adds maxTotal, a sale minTotal, a refit its exact total, a transfer or a catch nothing. */
     private const FIELDS = ['commandId', 'commodity', 'epoch', 'side', 'units'];
 
     public function __construct(
@@ -23,6 +24,7 @@ final class OrderRequest
         public mixed $units = null,
         public mixed $maxTotal = null,
         public mixed $minTotal = null,
+        public mixed $total = null,
         public mixed $epoch = null,
     ) {
     }
@@ -38,14 +40,17 @@ final class OrderRequest
         $units = CommandInput::quantity($this->units);
         $side = $this->side;
         $epoch = $this->epoch;
-        if (null === $commodity || null === $units || !in_array($side, ['buy', 'sell', 'store', 'withdraw', 'cast', 'haul'], true) || !is_int($epoch) || $epoch <= 0) {
+        if (null === $commodity || null === $units || !in_array($side, ['buy', 'sell', 'store', 'withdraw', 'cast', 'haul', 'refit'], true) || !is_int($epoch) || $epoch <= 0) {
             return null;
         }
-        $limit = ['buy' => 'maxTotal', 'sell' => 'minTotal'][$side] ?? null;
+        $limit = ['buy' => 'maxTotal', 'sell' => 'minTotal', 'refit' => 'total'][$side] ?? null;
         $expected = null === $limit ? self::FIELDS : [...self::FIELDS, $limit];
         sort($expected);
         sort($keys);
         if ($keys !== $expected || (in_array($side, ['cast', 'haul'], true) && ('fresh-fish' !== $commodity || 1 !== $units))) {
+            return null;
+        }
+        if ('refit' === $side && (1 !== $units || !Refits::known($commodity))) {
             return null;
         }
         $order = compact('commodity', 'side', 'units', 'epoch');

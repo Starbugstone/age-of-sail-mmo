@@ -15,10 +15,10 @@ On long passages southeast from Velastra, a tack can carry you into pirate water
 | Notice | What earns the fee | Silver | Optional bonus | Reputation |
 | --- | --- | ---: | --- | ---: |
 | A flag in the swell | Bring three survivors to either port | 38 | 14 for docking within three sailing minutes of recovery | +6 |
-| Supper at the Salt Bell | Haul five baskets after accepting and deliver five fresh fish at Torre Grigia | 32 | 12 for landing at least twelve baskets in one haul | +3 |
+| Supper at the Salt Bell | Haul five crates after accepting and deliver five crates of fresh fish at Torre Grigia | 32 | 12 for landing at least twelve crates in one haul | +3 |
 | The Kestrel warrant | Sink, capture or successfully menace the raider, then dock at Velastra | 30 | 20 for capturing her | +5 |
 
-The starred notice includes eight extra silver in its displayed fee. The ledger records completed voyages and the latest receipt. These are repeatable test jobs with provisional rewards. The warrant pays separately from a battle bounty. Buying passage or escaping earns no proof. A later capture before delivery improves the proof. Delivery of fish consumes exactly five baskets.
+The starred notice includes eight extra silver in its displayed fee. The ledger records completed voyages and the latest receipt. These are repeatable test jobs with provisional rewards. The warrant pays separately from a battle bounty. Buying passage or escaping earns no proof. A later capture before delivery improves the proof. Delivery of fish consumes exactly five crates.
 
 On a rescue, steer toward the quartered red and ivory flag. **Watch boat** follows the tender and frames the climb on the receiving side. **Release view** restores the sailing camera. Within 35 m of the charted signal, slow to 1.5 kn or less and choose **Throw line**. Hold position for eight seconds. If the line slips you can try again. Once the transfer starts, bring the survivors ashore before changing jobs. The return bonus counts sailing seconds and pauses with the simulation. Docking after it expires still earns the fee.
 

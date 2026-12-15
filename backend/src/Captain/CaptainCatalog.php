@@ -17,7 +17,9 @@ use App\Economy\Rules\EconomyCatalogue;
  * @phpstan-type Commodity array{id: string, name: string, unitMassKg: int, stackLimit: int}
  * @phpstan-type Data array{
  *     hulls: array<string, Hull>,
+ *     refits: array<string, string>,
  *     palette: array<string, list<string>>,
+ *     dyes: array<string, array<string, string>>,
  *     toggles: list<string>,
  * }
  */
@@ -107,6 +109,11 @@ final class CaptainCatalog
         return $this->economy()->itemPrice($id);
     }
 
+    public function itemName(string $id): string
+    {
+        return $this->hull($id)['name'] ?? $this->data()['refits'][$id] ?? ucfirst(str_replace('-', ' ', $id));
+    }
+
     /**
      * A staple from commodities.json or a Mediterranean regional good from goods.json.
      *
@@ -134,6 +141,12 @@ final class CaptainCatalog
     public function palette(): array
     {
         return $this->data()['palette'];
+    }
+
+    /** @return array<string, array<string, string>> wardrobe slot => palette key => the colour the game draws (#rrggbb) */
+    public function dyes(): array
+    {
+        return $this->data()['dyes'];
     }
 
     /** @return list<string> boolean look toggles */
@@ -181,13 +194,19 @@ final class CaptainCatalog
             ];
         }
 
+        $refits = [];
+        $yard = $this->json('economy/lab-shipyard.json');
+        foreach (self::obj($yard['refitNames'] ?? null, 'shipyard refits') as $id => $name) {
+            $refits[self::id($id, 'shipyard refits')] = self::str($name, 'shipyard refits');
+        }
         $wardrobe = $this->json('captain/wardrobe.json');
-        $palette = [];
+        $palette = $dyes = [];
         foreach (self::obj($wardrobe['palette'] ?? null, 'wardrobe palette') as $slot => $colours) {
-            $palette[self::str($slot, 'wardrobe palette')] = array_map(
-                static fn (mixed $key): string => self::str($key, 'wardrobe palette'),
-                array_keys(self::obj($colours, 'wardrobe palette')),
-            );
+            $slot = self::str($slot, 'wardrobe palette');
+            foreach (self::obj($colours, 'wardrobe palette') as $key => $hex) {
+                $palette[$slot][] = self::str($key, 'wardrobe palette');
+                $dyes[$slot][(string) $key] = self::str($hex, 'wardrobe palette');
+            }
         }
         $toggles = array_map(
             static fn (mixed $t): string => self::str($t, 'wardrobe toggles'),
@@ -196,7 +215,9 @@ final class CaptainCatalog
 
         return [
             'hulls' => $hulls,
+            'refits' => $refits,
             'palette' => $palette,
+            'dyes' => $dyes,
             'toggles' => $toggles,
         ];
     }

@@ -6,6 +6,7 @@ import type { Reading } from './sailing';
 export function dockingAdvice(ship: Reading) {
   if (ship.anchored) return 'Weigh anchor before docking.';
   if (ship.range >= 475) return 'Approach within 475 m of the quay.';
+  if (ship.recovering) return 'Rowing clear. Wait or cancel to dock.';
   if (ship.target || ship.voyage?.status === 'sailing') return 'Cancel the pilot or wait for arrival.';
   if (ship.sails !== 'furled' || ship.rowing) return 'Furl sails and stow oars to dock.';
   if (ship.speed >= 1) return 'Slow below 1 kn to dock.';
@@ -28,6 +29,7 @@ async function call(path: string, method: string, data?: unknown) {
   if (res.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
   const result = (await res.json()) as {
     error?: { message: string };
+    look?: CaptainLook | null;
     captain?: { look: CaptainLook } | null;
     anchored?: boolean;
     serverTimeMs?: number;
@@ -50,14 +52,11 @@ export async function appearance(online: boolean, store: SoloStore, look?: Capta
     if (look) store.setItem(key, JSON.stringify(look));
     return readLook(JSON.parse(store.getItem(key) ?? 'null'));
   }
-  let { captain } = await call('captain', 'GET');
-  if (look) {
-    if (!captain) ({ captain } = await call('captain', 'POST', { look }));
-    if (!captain || Object.entries(look).some(([k, v]) => captain?.look[k as keyof CaptainLook] !== v))
-      ({ captain } = await call('captain/look', 'PUT', { look }));
-    if (!captain) throw Error('Could not save your outfit.');
-  }
-  return readLook(captain?.look);
+  if (!look) return readLook((await call('captain/look', 'GET')).look);
+  const { captain } = await call('captain/look', 'PUT', { look });
+  if (!captain?.look || Object.entries(look).some(([k, v]) => captain.look[k as keyof CaptainLook] !== v))
+    throw Error('Could not save your outfit.');
+  return readLook(captain.look);
 }
 
 export async function orderAnchor(down: boolean, epoch: number) {
@@ -75,7 +74,6 @@ export async function fishingOrder(port: string, epoch: number, cast: boolean) {
     side: cast ? 'cast' : 'haul',
     commodity: 'fresh-fish',
     units: 1,
-    total: 0,
   });
   if (!receipt || !board) throw Error('Check the nets and try again.');
   return { receipt, board };

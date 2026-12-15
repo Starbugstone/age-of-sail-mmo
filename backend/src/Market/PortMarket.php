@@ -8,7 +8,9 @@ use App\Audit\AuditLog;
 use App\Audit\AuditType;
 use App\Entity\User;
 use App\Movement\Shipping;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -53,6 +55,34 @@ final class PortMarket
         $list = [];
         foreach ($this->rules->lines($port, $rank) as $key => $default) {
             $list[$key] = $this->project($default, $rows[$key] ?? [], $tick, $flow[$key] ?? 0);
+        }
+
+        return $list;
+    }
+
+    /**
+     * One market tick and one cut-off for merchant calls across the selected ports.
+     *
+     * @param array<string,Line> $defaults Listed ports in request order
+     *
+     * @return array<string,Listing>
+     */
+    public function product(string $commodity, array $defaults): array
+    {
+        if (!$defaults) {
+            return [];
+        }
+        $now = $this->clock->now();
+        $tick = $this->rules->tick($now->getTimestamp());
+        $ports = array_keys($defaults);
+        $flows = $this->shipping->flows($ports, $this->rules->tickStartMs($tick), (int) $now->format('Uv'));
+        $rows = array_column($this->db->fetchAllAssociative(
+            'SELECT * FROM port_stock WHERE commodity_id = ? AND settlement_id IN (?)',
+            [$commodity, $ports], [ParameterType::STRING, ArrayParameterType::STRING]
+        ), null, 'settlement_id');
+        $list = [];
+        foreach ($defaults as $id => $default) {
+            $list[$id] = $this->project($default, $rows[$id] ?? [], $tick, $flows[$id][$commodity] ?? 0);
         }
 
         return $list;

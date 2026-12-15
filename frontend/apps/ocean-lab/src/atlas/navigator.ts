@@ -1,5 +1,5 @@
 import type { Vec2 } from '@aos/contracts';
-import { clearance, hazard, type Plan } from './navigation';
+import { clearDeparture, hazard, type Plan } from './navigation';
 import { type Coast, distance } from './geography';
 
 // One outstanding order. Reuse a warm chart between voyages, but stop work
@@ -18,9 +18,9 @@ export class Navigator {
   }
   async plot(world: Coast, from: Vec2, to: Vec2): Promise<Plan | null> {
     this.cancel();
-    const error = hazard(world, to) ?? hazard(world, from);
+    const error = hazard(world, to) ?? hazard(world, from, true);
     if (error) return { error };
-    if (distance(from, to) < 15000 && world.clearLeg(from, to, clearance)) return { stops: [to] };
+    if (distance(from, to) < 15000 && clearDeparture(world, from, to)) return { stops: [to] };
     return new Promise((resolve) => {
       const finish = (result: Plan | null) => {
         if (this.pending !== finish) return;

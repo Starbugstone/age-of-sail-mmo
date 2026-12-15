@@ -50,9 +50,11 @@ final class MarketTest extends WebCase
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
         $this->client->loginUser($this->user('Canal Merchant'));
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         $start = $this->json()['board']['stock'];
         $clock->sleep(1700);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $board = $this->board();
         $before = $board['stock'];
         self::assertLessThan($start['salt'], $before['salt']);
@@ -62,13 +64,13 @@ final class MarketTest extends WebCase
         $rules = $this->rules();
         $salt = $board['lines']['salt'];
         self::assertSame($rules->quote($salt, $salt['target'], true, 1), $rules->quote($salt, $before['salt'], true, 1, $board['lots']['salt']));
-        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
-        $order = [...self::BUY, 'commodity' => 'salt', 'units' => 1, 'maxTotal' => $this->limit($board, 'salt', true, 1)];
+        $order = [...self::BUY, 'epoch' => 2, 'commodity' => 'salt', 'units' => 1, 'maxTotal' => $this->limit($board, 'salt', true, 1)];
         $this->postJson(self::VENICE, $order);
         self::assertResponseIsSuccessful();
         $this->postJson(self::VENICE, $order);
         self::assertSame($before['salt'] - 1, $this->json()['board']['stock']['salt']);
         $clock->sleep(100);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         self::assertSame($start, $this->json()['board']['stock']);
     }
@@ -102,6 +104,7 @@ final class MarketTest extends WebCase
         self::assertSame('price_changed', $this->errorCode());
         self::assertSame(484, $this->json()['error']['available']);
         $clock->sleep(1800);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $board = $this->board();
         self::assertSame(516, $board['stock']['grain']);
         self::assertSame($rules->unit($grain, 516, true), $rules->quote($grain, 516, true, 1, $board['lots']['grain']));
@@ -213,11 +216,13 @@ final class MarketTest extends WebCase
         self::assertSame(3, (int) $db->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
         self::assertSame(2, (int) $db->fetchOne('SELECT COUNT(*) FROM action_receipt'));
         $this->client->loginUser($this->user('Merchant Two'));
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         self::assertSame(619, $this->json()['board']['stock']['grain']);
         self::assertSame(30000, $this->json()['board']['purse']);
         $this->client->request('GET', self::BURANO);
-        self::assertSame(25, $this->json()['board']['stock']['grain']);
+        self::assertSame([], $this->json()['board']['stock']);
+        self::assertSame(156, $this->json()['board']['quotes']['grain']['buy']);
         $this->client->loginUser($user);
         $this->postJson('/api/v1/movement/join', $join);
         self::assertSame(2, (int) $db->fetchOne('SELECT load_permille FROM movement_actor WHERE user_id=?', [$user->getId()]));
@@ -233,6 +238,7 @@ final class MarketTest extends WebCase
         $this->postJson(self::VENICE, [...self::BUY, 'commandId' => 'order-venice-grain-003', 'epoch' => 2]);
         self::assertResponseIsSuccessful();
         $clock->sleep(1800);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         self::assertSame(624, $this->json()['board']['stock']['grain']);
         self::assertSame(619, (int) $db->fetchOne('SELECT units FROM port_stock'));

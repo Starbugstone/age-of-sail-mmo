@@ -14,6 +14,7 @@ use App\Movement\Actor;
 use App\Movement\MovementData;
 use App\Movement\Plan;
 use App\Settings\GameSettings;
+use App\Tests\Unit\Movement\MovementFixtures;
 use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -92,7 +93,8 @@ final class GuestSeaTest extends WebCase
         $guest = $this->startGuest();
         $ship = $this->joinAs($guest);
         $epoch = ['epoch' => $ship['epoch']];
-        $this->db()->executeStatement("UPDATE movement_actor SET plan=JSON_SET(plan,'$.start.x',-233171,'$.start.z',827385) WHERE id=?", [$ship['plan']['actorId']]);
+        $reef = MovementFixtures::reef('gn-3164603', self::T0);
+        $this->db()->executeStatement("UPDATE movement_actor SET plan=JSON_SET(plan,'$.start.x',CAST(? AS SIGNED),'$.start.z',CAST(? AS SIGNED)) WHERE id=?", [$reef['x'], $reef['z'], $ship['plan']['actorId']]);
         $this->postJson('/api/v1/movement/anchor/down', $epoch);
         self::assertResponseIsSuccessful();
         $this->postJson('/api/v1/movement/anchor/down', $epoch);
@@ -104,6 +106,35 @@ final class GuestSeaTest extends WebCase
         $this->postJson('/api/v1/movement/anchor/up', $epoch);
         self::assertFalse($this->json()['anchored']);
         self::assertSame(0, $this->rows('captain'));
+    }
+
+    public function testGuestContactCannotBlockACaptainOrTheQuay(): void
+    {
+        $captain = $this->user('Lia');
+        $one = $this->startGuest();
+        $a = $this->joinAs($one);
+        $order = ['epoch' => $a['epoch'], 'headingDeg' => 15, 'sails' => 'full', 'rowing' => true];
+        $this->postJson('/api/v1/movement/intent', $order + ['seq' => 1]);
+        $track = Plan::fromArray(self::arr($this->json()['plan']));
+        $crossing = $track->evaluate(self::T0 + 16000);
+
+        $two = $this->startGuest();
+        $b = $this->joinAs($two);
+        $this->db()->executeStatement("UPDATE movement_actor SET plan=JSON_SET(plan,'$.start.x',CAST(? AS SIGNED),'$.start.z',CAST(? AS SIGNED)) WHERE id=?", [round($crossing->x), round($crossing->z), $b['plan']['actorId']]);
+        $this->as($one);
+        $this->postJson('/api/v1/movement/intent', $order + ['seq' => 2]);
+        self::assertSame('contact', $this->json()['plan']['end']);
+
+        $this->signIn($captain);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $this->postJson('/api/v1/movement/intent', $order + ['seq' => 1]);
+        self::assertSame($track->end, $this->json()['plan']['end']);
+        $this->as($two);
+        $this->postJson('/api/v1/movement/dock/gn-3164603', ['epoch' => $b['epoch']]);
+        self::assertResponseIsSuccessful();
+        $this->as($one);
+        $this->postJson('/api/v1/movement/intent', $order + ['seq' => 3]);
+        self::assertSame($track->end, $this->json()['plan']['end']);
     }
 
     public function testOnlyDockedPlayersShareValidatedWalksUntilBoarding(): void

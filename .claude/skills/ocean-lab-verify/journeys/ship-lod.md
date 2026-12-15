@@ -19,8 +19,9 @@ after switches. High → Medium releases at least two texture targets. High agai
 the resource counts.
 
 Judge popping by eye in a real browser with a slow zoom sweep (mouse wheel) at each preset; the
-headless run proves the switch, not that it is invisible. Traffic uses one preset lower than the
-player (high → medium, otherwise low).
+headless run proves the switch, not that it is invisible. Traffic switches its levels
+hard on its own bands (`shipDetail.ts`): at High the 68/175 m traffic band, at Low and Medium the
+player's Low band (0/100 m).
 
 ## Deck crew
 

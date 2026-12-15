@@ -7,8 +7,9 @@
 error. Both pass on the fixed code.
 
 **Mediterranean smoke.** Open `/?quality=low` on desktop. Check the Campanile asset loads,
-**Visit Venice** and the minimap appear, W sets reefed sail and speed rises above zero.
-M opens the atlas with **Find ship**. The steps below use the island fixture.
+**Dock at Venice** and the minimap appear, W sets reefed sail and speed rises above zero.
+M opens the atlas with **Find ship**. The steps below use the island fixture
+(`apps/ocean-lab/src/laboratory.ts` parses them with `testParams.ts`; `main.ts` boots only the game).
 
 | # | Action | Expected |
 | --- | --- | --- |

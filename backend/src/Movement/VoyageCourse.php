@@ -25,6 +25,7 @@ final class VoyageCourse
         public readonly string $sails,
         public readonly string $hullId,
         public readonly int $loadPermille,
+        public readonly int $refits = 0,
     ) {
     }
 
@@ -34,7 +35,7 @@ final class VoyageCourse
      */
     public function key(): string
     {
-        return hash('xxh128', json_encode([$this->actorId, $this->sceneId, $this->rev, $this->t0, $this->start->toArray(), $this->waypoints, $this->sails, $this->hullId, $this->loadPermille], \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
+        return hash('xxh128', json_encode([$this->actorId, $this->sceneId, $this->rev, $this->t0, $this->start->toArray(), $this->waypoints, $this->sails, $this->hullId, $this->loadPermille, $this->refits], \JSON_THROW_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION));
     }
 
     /** Route length from the start pose through every waypoint, world metres. */

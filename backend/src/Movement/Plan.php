@@ -62,7 +62,7 @@ final class Plan
             array_map(static function (mixed $leg): Leg {
                 $l = Json::arr($leg);
 
-                return new Leg(Json::int($l['ms'] ?? null), Json::float($l['w'] ?? null), Json::float($l['vt'] ?? null), Json::float($l['tau'] ?? null), Json::float($l['s'] ?? null));
+                return new Leg(Json::int($l['ms'] ?? null), Json::float($l['w'] ?? null), Json::float($l['vt'] ?? null), Json::float($l['tau'] ?? null), Json::float($l['s'] ?? null), isset($l['drive']) ? Json::str($l['drive']) : null);
             }, array_values(Json::arr($a['legs'] ?? null))),
             Json::int($a['endMs'] ?? null),
             Json::str($a['end'] ?? null),
@@ -82,7 +82,7 @@ final class Plan
             'rev' => $this->rev,
             't0' => $this->t0,
             'start' => $this->start->toArray(),
-            'legs' => array_map(static fn (Leg $leg): array => $leg->toArray(), $this->legs),
+            'legs' => array_map(static fn (Leg $leg): array => $leg->toArray($withIntent), $this->legs),
             'endMs' => $this->endMs,
             'end' => $this->end,
             'wind' => $this->wind,

@@ -313,8 +313,8 @@
       {
         "commodityId": "fresh-fish",
         "name": "Fresh fish",
-        "unit": "basket",
-        "unitPlural": "baskets",
+        "unit": "crate",
+        "unitPlural": "crates",
         "unitMassKg": 25,
         "buyMinor": 140,
         "sellMinor": 110,

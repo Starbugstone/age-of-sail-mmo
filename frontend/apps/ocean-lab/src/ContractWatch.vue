@@ -63,7 +63,7 @@ const progress = computed(() => Math.min(1, log.value.transferSec / contracts.re
     </div>
     <div
       v-else-if="job.kind === 'catch' && !log.ready && job.caught < contracts.catch.units"
-      class="baskets"
+      class="crates"
       aria-hidden="true"
     >
       <i v-for="i in contracts.catch.units" :key="i" :class="{ full: i <= job.caught }"></i>
@@ -157,18 +157,18 @@ const progress = computed(() => Math.min(1, log.value.transferSec / contracts.re
   height: 0.8em;
   accent-color: #70d5b9;
 }
-.baskets {
+.crates {
   display: flex;
   gap: 3px;
   margin: 0.45em 0 0.6em;
 }
-.baskets i {
+.crates i {
   height: 4px;
   flex: 1;
   background: #5c6e71;
   border-radius: 1px;
 }
-.baskets .full {
+.crates .full {
   background: #78debd;
 }
 </style>

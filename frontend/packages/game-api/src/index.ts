@@ -5,7 +5,9 @@ export {
   parseSessionBody,
   type Account,
   type JsonObject,
+  type SavedSound,
   type SessionAnswer,
+  type SoundSettings,
 } from './account';
 export {
   parseBootstrap,
