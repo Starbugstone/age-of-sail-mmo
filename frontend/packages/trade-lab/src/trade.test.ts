@@ -202,7 +202,7 @@ describe('trading at fixed prices', () => {
     expect(holdMassKg(data, full.save.hold)).toBe(BRIG_KG);
     expect(cargoLoadFraction(data, full.save.hold, BRIG_KG)).toBe(1);
     const over = executeTrade(data, full.save, buy('fresh-fish', 1), at(torre), BRIG_KG);
-    expect(over).toEqual({ ok: false, reason: 'The hold has room for 0 baskets.' });
+    expect(over).toEqual({ ok: false, reason: 'The hold has room for 0 crates.' });
     const lateen = executeTrade(data, rich, buy('wine', 213), at(torre), 17000);
     expect(lateen).toEqual({ ok: false, reason: 'The hold has room for 212 casks.' });
   });

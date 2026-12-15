@@ -13,10 +13,10 @@ use App\Economy\InvalidInput;
  */
 final class TownWalk
 {
-    /** @var array{berth:Point,runSpeed:float,lanes:list<array{float,float}>,gates:array{float,float},merchants:list<array{x:float,z:float,r:float}>,trees:list<Point>,fountain:array{x:float,z:float,r:float}} */
+    /** @var array{berth:Point,runSpeed:float} */
     private array $streets;
 
-    public function __construct(string $sharedDataDir, private readonly CaptainCatalog $catalog)
+    public function __construct(private readonly string $sharedDataDir, private readonly CaptainCatalog $catalog)
     {
         $this->streets = json_decode((string) file_get_contents($sharedDataDir.'/captain/streets.json'), true, 8, JSON_THROW_ON_ERROR);
     }
@@ -52,6 +52,12 @@ final class TownWalk
         }
         $x = Json::float($old['x']);
         $z = Json::float($old['z']);
+        $district = TownDistrict::forPort($this->sharedDataDir, Json::str($old['port']));
+        // A release can move a building over a saved visitor. Resume from the berth.
+        if (!$district->clear($x, $z, 0, 0)) {
+            ['x' => $x, 'z' => $z] = $this->streets['berth'];
+            $path = [];
+        }
         $budget = max(0, min(10000, $now - Json::int($old['at']))) * $this->streets['runSpeed'] / 1000;
         foreach ($path as $p) {
             if (!is_array($p) || !self::bounded($p['x'] ?? null) || !self::bounded($p['z'] ?? null)) {
@@ -65,12 +71,17 @@ final class TownWalk
             }
             // A lost response can leave the client's first corner behind a wall.
             // Report the accepted point and let the next poll route from there.
-            if (!$this->clear($x, $z, $dx, $dz)) {
+            if (!$district->clear($x, $z, $dx, $dz)) {
                 break;
             }
-            $fraction = min(1, $budget / $length);
-            $x += $fraction * $dx;
-            $z += $fraction * $dz;
+            if ($budget < $length) {
+                $x += $budget / $length * $dx;
+                $z += $budget / $length * $dz;
+                break;
+            }
+            // A corner on a wall must survive the round trip without drifting inside.
+            $x = (float) $p['x'];
+            $z = (float) $p['z'];
             $budget -= $length;
             if ($budget <= 0) {
                 break;
@@ -86,36 +97,5 @@ final class TownWalk
     private static function bounded(mixed $v): bool
     {
         return (is_float($v) || is_int($v)) && abs($v) <= 32;
-    }
-
-    /** Same swept legs as port/paths.ts, including both entrances to the building row. */
-    private function clear(float $x, float $z, float $dx, float $dz): bool
-    {
-        if (abs($x + $dx) > 31 || $z + $dz < -4 || $z + $dz > 25.9) {
-            return false;
-        }
-        [$low,$high] = $this->streets['gates'];
-        if (max($z, $z + $dz) > $low && min($z, $z + $dz) < $high) {
-            $at = static fn (float $gate): float => $x + $dx * max(0, min(1, ($gate - $z) / $dz));
-            $a = 0.0 === $dz ? $x : $at($low);
-            $b = 0.0 === $dz ? $x + $dx : $at($high);
-            $lane = false;
-            foreach ($this->streets['lanes'] as [$left,$right]) {
-                if (min($a, $b) >= $left - 1e-8 && max($a, $b) <= $right + 1e-8) {
-                    $lane = true;
-                }
-            }
-            if (!$lane) {
-                return false;
-            }
-        }
-        foreach ([...$this->streets['merchants'], ...$this->streets['trees'], $this->streets['fountain']] as $o) {
-            $t = max(0, min(1, (($o['x'] - $x) * $dx + ($o['z'] - $z) * $dz) / ($dx * $dx + $dz * $dz)));
-            if (hypot($x + $t * $dx - $o['x'], $z + $t * $dz - $o['z']) < ($o['r'] ?? 1.45)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

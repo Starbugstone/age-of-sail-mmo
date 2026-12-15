@@ -45,8 +45,8 @@
     {
       "id": "fresh-fish",
       "name": "Fresh fish",
-      "unit": "basket",
-      "unitPlural": "baskets",
+      "unit": "crate",
+      "unitPlural": "crates",
       "unitMassKg": 25,
       "stackLimit": 64
     },

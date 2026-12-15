@@ -21,22 +21,24 @@ final class MarketTest extends WebCase
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
         $this->client->loginUser($this->user('Canal Merchant'));
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         $start = $this->json()['board']['stock'];
         $clock->sleep(1700);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         $before = $this->json()['board']['stock'];
         self::assertLessThan($start['salt'], $before['salt']);
         self::assertGreaterThan($start['grain'], $before['grain']);
-        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $rules = self::getContainer()->get(MarketRules::class);
         $price = $rules->quote($rules->lines('gn-3164603', 1)['salt'], $before['salt'], true, 1);
-        $order = [...self::BUY, 'commodity' => 'salt', 'units' => 1, 'total' => $price];
+        $order = [...self::BUY, 'epoch' => 2, 'commodity' => 'salt', 'units' => 1, 'total' => $price];
         $this->postJson(self::VENICE, $order);
         self::assertResponseIsSuccessful();
         $this->postJson(self::VENICE, $order);
         self::assertSame($before['salt'] - 1, $this->json()['board']['stock']['salt']);
         $clock->sleep(100);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         self::assertSame($start, $this->json()['board']['stock']);
     }
@@ -72,10 +74,10 @@ final class MarketTest extends WebCase
         self::assertSame(484, $this->json()['board']['stock']['grain']);
         self::assertSame(624, $this->json()['board']['lines']['grain']['priceStock']);
         $clock->sleep(1800);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         self::assertSame(592, $this->json()['board']['lines']['grain']['priceStock']);
         self::assertSame(514, $this->json()['board']['stock']['grain']);
-        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->postJson(self::VENICE, [...self::BUY, 'epoch' => 2, 'commandId' => 'stale-bulk-order-01']);
         self::assertSame('price_changed', $this->errorCode());
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
@@ -136,11 +138,13 @@ final class MarketTest extends WebCase
         self::assertSame(3, (int) $db->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
         self::assertSame(2, (int) $db->fetchOne('SELECT COUNT(*) FROM action_receipt'));
         $this->client->loginUser($this->user('Merchant Two'));
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         self::assertSame(619, $this->json()['board']['stock']['grain']);
         self::assertSame(30000, $this->json()['board']['purse']);
         $this->client->request('GET', self::BURANO);
-        self::assertSame(25, $this->json()['board']['stock']['grain']);
+        self::assertSame([], $this->json()['board']['stock']);
+        self::assertSame(154, $this->json()['board']['quotes']['grain']['buy']);
         $this->client->loginUser($user);
         $this->postJson('/api/v1/movement/join', $join);
         self::assertSame(2, (int) $db->fetchOne('SELECT load_permille FROM movement_actor WHERE user_id=?', [$user->getId()]));
@@ -153,6 +157,7 @@ final class MarketTest extends WebCase
         $this->postJson(self::VENICE, [...self::BUY, 'commandId' => 'order-venice-grain-003', 'epoch' => 2]);
         self::assertResponseIsSuccessful();
         $clock->sleep(1800);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->client->request('GET', self::VENICE);
         self::assertSame(624, $this->json()['board']['stock']['grain']);
         self::assertSame(619, (int) $db->fetchOne('SELECT units FROM port_stock'));

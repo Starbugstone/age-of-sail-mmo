@@ -22,14 +22,14 @@ final class CaptainService
 {
     /**
      * What the online game may offer through the captain API. Trade runs on the Mediterranean quay
-     * markets (/api/v1/markets/{port}); storage uses the same quay checks. There is no online refit since the island
-     * endpoints were removed (docs/decisions.md 2026-12-13).
+     * markets (/api/v1/markets/{port}). Shipyard refits also require a confirmed visit.
      */
     public const FEATURES = [
         'trade' => true,
         'entrepot' => true,
-        'shipyard' => false,
+        'shipyard' => true,
         'fishing' => true,
+        'factionSignals' => true,
         'contracts' => false,
         'pve' => false,
         'piracy' => false,
@@ -88,9 +88,15 @@ final class CaptainService
         );
     }
 
-    public function setLook(User $user, mixed $look): CommandOutcome
+    /** @return array<string, string|bool>|null */
+    public function look(User $user, ?int $captainId): ?array
     {
-        return $this->runner->run(self::id($user), new SetLook(LookInput::parse($look, $this->catalog)));
+        return $this->store->lookForUser(self::id($user), $captainId);
+    }
+
+    public function setLook(User $user, mixed $look, ?int $captainId = null): CommandOutcome
+    {
+        return $this->runner->run(self::id($user), new SetLook(LookInput::parse($look, $this->catalog)), captainId: $captainId);
     }
 
     public function setGuide(User $user, bool $enabled): CommandOutcome

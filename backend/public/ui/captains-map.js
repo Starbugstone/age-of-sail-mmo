@@ -36,15 +36,21 @@ function applyView() {
     const y = Number(node.dataset.y);
     node.setAttribute('transform', `translate(${x} ${y}) scale(${unit}) rotate(${Number(node.dataset.rotate || 0)})`);
   }
+  // Captains can share a berth. Keep their names separately clickable as the view changes.
+  const occupied = [];
   for (const ship of svg.querySelectorAll('.fleet-ship text')) {
-    ship.setAttribute('y', String(Number(ship.dataset.y) - 16 * unit));
+    const x = (Number(ship.getAttribute('x')) - view.x) / unit;
+    const half = ship.textContent.length * 4 + 6;
+    const row = (Number(ship.dataset.y) - view.y) / unit;
+    let y = row - 19;
+    for (let i = 0; i <= occupied.length; i++) {
+      y = row - 19 - i * 22;
+      if (y < 14) y = row + 28 + i * 22;
+      if (!occupied.some((b) => Math.abs(x - b.x) < half + b.half && Math.abs(y - b.y) < 21)) break;
+    }
+    ship.setAttribute('y', String(view.y + y * unit));
+    occupied.push({ x, y, half });
   }
-  // Port labels: show only those with room, ship labels always win.
-  const occupied = [...svg.querySelectorAll('.fleet-ship text')].map((t) => ({
-    x: (Number(t.getAttribute('x')) - view.x) / unit,
-    y: (Number(t.getAttribute('y')) - view.y) / unit,
-    half: t.textContent.length * 4 + 6,
-  }));
   for (const port of ports) {
     const x = (port.x - view.x) / unit;
     const y = (-port.z - view.y) / unit;
@@ -103,9 +109,17 @@ function draw(chart, ships) {
     ports.push({ x: p.x, z: p.z, dot, label: text });
   }
   for (const s of ships) {
-    const g = el('g', { class: `fleet-ship${s.active ? ' active' : ''}` }, fleet);
+    const g = el('a', {
+      class: `fleet-ship${s.active ? ' active' : ''}`,
+      href: s.details,
+      'data-captain-details': '',
+      'data-captain-name': s.name,
+      'aria-label': `Details for ${s.name}`,
+      'aria-haspopup': 'dialog',
+    }, fleet);
     const title = el('title', {}, g);
     title.textContent = `${s.name}: ${s.where}${s.active ? ' (default captain)' : ''}`;
+    el('circle', { r: 15, fill: 'transparent', 'data-scale': '1', 'data-x': s.x, 'data-y': -s.z }, g);
     // Heading 0 is north, clockwise: SVG rotate() turns clockwise with y down, the same sense.
     el('path', {
       d: 'M0,-12 L5,-4 L5,9 L-5,9 L-5,-4 Z',
@@ -133,23 +147,33 @@ function setupInteraction(ships) {
     zoom(event.deltaY < 0 ? 0.8 : 1.25, cx, cy);
   }, { passive: false });
   let drag = null;
+  let dragged = false;
   svg.addEventListener('pointerdown', (event) => {
-    drag = { x: event.clientX, y: event.clientY, view: { ...view } };
-    svg.setPointerCapture(event.pointerId);
-    svg.classList.add('dragging');
+    if (!event.isPrimary || event.button !== 0) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, view: { ...view } };
+    dragged = false;
+    const target = event.target.closest('.fleet-ship') ?? svg;
+    target.setPointerCapture(event.pointerId);
   });
   svg.addEventListener('pointermove', (event) => {
-    if (!drag) return;
+    if (drag?.id !== event.pointerId) return;
+    if (!dragged && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+    dragged = true;
+    svg.classList.add('dragging');
     const scale = view.w / svg.getBoundingClientRect().width;
     view = { ...drag.view, x: drag.view.x - (event.clientX - drag.x) * scale, y: drag.view.y - (event.clientY - drag.y) * scale };
     applyView();
   });
-  const end = () => {
+  const end = (event) => {
+    if (drag?.id !== event.pointerId) return;
     drag = null;
     svg.classList.remove('dragging');
   };
   svg.addEventListener('pointerup', end);
   svg.addEventListener('pointercancel', end);
+  svg.addEventListener('click', (event) => {
+    if (dragged && event.detail > 0) event.preventDefault();
+  });
   window.addEventListener('resize', () => bounds && applyView());
 }
 
@@ -172,7 +196,7 @@ async function start() {
   setupInteraction(ships);
   stateEl.textContent = ships.length === 0
     ? 'None of your captains has put to sea yet. A new captain appears here after their first voyage starts.'
-    : 'Filled ship: your default captain. Hollow ships: your other captains. Positions are from when this page loaded.';
+    : 'Select a ship or name for details. The filled ship marks your default captain. Positions are from when this page loaded.';
 }
 
 start();

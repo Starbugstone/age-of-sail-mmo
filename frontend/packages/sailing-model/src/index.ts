@@ -4,6 +4,7 @@ import threeMastTrader from '@shared/data/ships/three-mast-trader.json';
 import type { HullDefinition } from '@aos/contracts';
 
 export * from './model';
+export { cruisingYawRate } from './turning';
 export * from './simulator';
 export * from './wind';
 

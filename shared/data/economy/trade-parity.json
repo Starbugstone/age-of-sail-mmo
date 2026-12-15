@@ -134,13 +134,13 @@
       "expect": {"ok":true,"state":{"purseMinor":9712000,"hold":{"salt":2400},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"buy","settlementId":"torre-grigia","commodityId":"salt","quantity":2400,"unitPriceMinor":120,"totalMinor":288000,"purseAfterMinor":9712000,"heldAfter":2400,"holdMassAfterKg":120000}}
     },
     {
-      "name": "full brig refuses one more basket",
+      "name": "full brig refuses one more crate",
       "state": {"purseMinor":9712000,"hold":{"salt":2400},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
       "command": {"side":"buy","commodityId":"fresh-fish","quantity":1},
-      "expect": {"ok":false,"code":"hold_full","message":"The hold has room for 0 baskets."}
+      "expect": {"ok":false,"code":"hold_full","message":"The hold has room for 0 crates."}
     },
     {
-      "name": "brig one basket under capacity takes it",
+      "name": "brig one crate under capacity takes it",
       "state": {"purseMinor":1000,"hold":{"salt":2399,"fresh-fish":1},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},
       "command": {"side":"buy","commodityId":"fresh-fish","quantity":1},
       "expect": {"ok":true,"state":{"purseMinor":740,"hold":{"salt":2399,"fresh-fish":2},"entrepot":{},"activeHull":"hero-merchant","ownedItems":["hero-merchant"],"guide":{"oilUnits":0,"profitMinor":0,"storedOilUnits":0},"berth":"torre-grigia"},"receipt":{"side":"buy","settlementId":"torre-grigia","commodityId":"fresh-fish","quantity":1,"unitPriceMinor":260,"totalMinor":260,"purseAfterMinor":740,"heldAfter":2,"holdMassAfterKg":120000}}

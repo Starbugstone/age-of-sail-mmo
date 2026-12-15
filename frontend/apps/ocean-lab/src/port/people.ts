@@ -8,7 +8,8 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { angleDelta, clamp, type Vec2 } from '@aos/contracts';
-import { merchants } from './paths';
+import { merchants as islandMerchants, type StreetPlan } from './paths';
+import { promenades } from './promenades';
 import { chin, figureRig, stride } from './figureRig';
 import { swatch } from './finish';
 import { townsfolk, townsperson } from './townsfolk';
@@ -67,7 +68,15 @@ function attendant({ mesh, rig }: ReturnType<typeof resident>, index: number) {
   };
 }
 
-export function createPeople(scene: Scene, shadows: ShadowGenerator, rank = 4, utcNow?: () => number, townId = '') {
+export function createPeople(
+  scene: Scene,
+  shadows: ShadowGenerator,
+  rank = 4,
+  utcNow?: () => number,
+  townId = '',
+  streets?: StreetPlan,
+) {
+  const merchants = streets?.merchants ?? islandMerchants;
   const shade = new StandardMaterial('contact shadow', scene);
   shade.disableLighting = true;
   shade.emissiveColor = Color3.FromHexString('#201425');
@@ -107,25 +116,27 @@ export function createPeople(scene: Scene, shadows: ShadowGenerator, rank = 4, u
   // Straight promenades clear of the service counters and the planted beds.
   const townOffset = Number(townId.slice(3)) % 86400;
   const locals = (
-    [
-      [-27, 3, -3, 3],
-      [-9, 3.8, 12, 3.8],
-      [8, -1.7, 18, -1.7],
-      [-18, 4, -18, 23],
-      [18, 23, 18, 4],
-      [-28, 16, -3, 16],
-      [15, 24, 27, 24], // Beyond the tavern approach and the turn at (18, 23).
-      [-14, 22, 1, 22],
-      [10, 17, 28, 17],
-      [-28, -2, -25, -2],
-      [-14, -2.8, -1.4, -2.8],
-      [10, 2, 28, 2],
-      [-23, 20, -11, 20],
-      [3, 23, 14, 23],
-      [20, -3.3, 29, -3.3],
-      [-28, 4.8, -13, 4.8],
-      [12, 15.2, 28, 15.2],
-    ] as const
+    streets
+      ? promenades(streets)
+      : ([
+          [-27, 3, -3, 3],
+          [-9, 3.8, 12, 3.8],
+          [8, -1.7, 18, -1.7],
+          [-18, 4, -18, 23],
+          [18, 23, 18, 4],
+          [-28, 16, -3, 16],
+          [15, 24, 27, 24], // Beyond the tavern approach and the turn at (18, 23).
+          [-14, 22, 1, 22],
+          [10, 17, 28, 17],
+          [-28, -2, -25, -2],
+          [-14, -2.8, -1.4, -2.8],
+          [10, 2, 28, 2],
+          [-23, 20, -11, 20],
+          [3, 23, 14, 23],
+          [20, -3.3, 29, -3.3],
+          [-28, 4.8, -13, 4.8],
+          [12, 15.2, 28, 15.2],
+        ] as const)
   )
     .slice(0, 9 + Math.min(8, (4 - rank) * 3))
     .map(([x, z, u, v], i) => {

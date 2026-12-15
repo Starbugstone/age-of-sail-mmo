@@ -1,0 +1,268 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, shallowRef } from 'vue';
+import { msToKnots } from '@aos/contracts';
+import { currentDraft } from '@aos/sailing-model';
+import { newCommandId, OrderRefused, requestMarket } from './marketRequest';
+import {
+  fittedBrig,
+  fittingNames,
+  fittings,
+  prices,
+  readShipyard,
+  refitOrder,
+  soloShipyard,
+  type Refit,
+  type RefitOrder,
+  type Shipyard,
+} from './shipyard';
+import type { SoloStore } from './soloStore';
+
+const props = defineProps<{
+  port: string;
+  name: string;
+  online: boolean;
+  sharedGuest: boolean;
+  tour: boolean;
+  epoch: number | undefined;
+  store: SoloStore;
+}>();
+const emit = defineEmits<{ refit: [Refit[]]; cargo: [number] }>();
+const ordering = defineModel<boolean>('ordering', { required: true });
+const board = shallowRef<Shipyard>();
+const retry = shallowRef<RefitOrder>();
+const busy = ref(false),
+  error = ref(''),
+  receipt = ref('');
+const hull = computed(() => fittedBrig(board.value?.refits ?? []));
+const stock = fittedBrig([]),
+  equipped = fittedBrig(fittings);
+const silver = (n: number) => (n / 100).toFixed(2) + ' silver';
+const rowing = (ship: typeof stock) => msToKnots(ship.rowingSpeedMs).toFixed(2) + ' kn';
+const acceleration = (ship: typeof stock) => ship.accelTimeSec.toFixed(2) + ' s';
+const benefits = {
+  sweeps: {
+    effect: Math.round(100 * (equipped.rowingSpeedMs / stock.rowingSpeedMs - 1)) + '% faster under oars',
+    rating: rowing,
+  },
+  canvas: {
+    effect: Math.round(100 * (1 - equipped.accelTimeSec / stock.accelTimeSec)) + '% less time to accelerate',
+    rating: acceleration,
+  },
+};
+const inspection = computed(() =>
+  props.tour ? 'Dock here to order a refit.' : props.sharedGuest ? 'Sign in to fit equipment on the shared sea.' : '',
+);
+
+async function load(order?: RefitOrder) {
+  if (busy.value || inspection.value) return;
+  busy.value = true;
+  ordering.value = !!order;
+  error.value = receipt.value = '';
+  try {
+    const solo = () => soloShipyard(props.store, props.port, order);
+    const state = props.online
+      ? readShipyard(await requestMarket(props.port, order))
+      : navigator.locks
+        ? await navigator.locks.request('maestrale.solo.trade', solo)
+        : solo();
+    if (order && !state.refits.includes(order.commodity)) throw Error('Refit not confirmed.');
+    board.value = state;
+    retry.value = undefined;
+    emit('refit', state.refits);
+    emit('cargo', state.cargoKg);
+    if (order) receipt.value = fittingNames[order.commodity] + ' fitted for ' + silver(order.total) + '.';
+  } catch (e) {
+    // A lost response can follow a committed purchase. Preserve the exact command until confirmed.
+    retry.value = order && props.online && !(e instanceof OrderRefused) ? order : undefined;
+    error.value = retry.value
+      ? 'No confirmation. Retry this order to check the fitting without paying twice.'
+      : e instanceof Error
+        ? e.message
+        : 'Could not reach the shipyard.';
+  } finally {
+    busy.value = ordering.value = false;
+  }
+}
+function fit(item: Refit) {
+  if (
+    busy.value ||
+    error.value ||
+    !board.value ||
+    board.value.refits.includes(item) ||
+    board.value.purse < prices[item]
+  )
+    return;
+  if (props.online && props.epoch === undefined) {
+    error.value = 'Reconnect to the sea before ordering.';
+    return;
+  }
+  void load(refitOrder(newCommandId(), props.epoch ?? 0, item));
+}
+onMounted(() => load());
+</script>
+<template>
+  <section class="shipyard">
+    <h2>Shipyard · {{ name }}</h2>
+    <div class="summary">
+      <svg viewBox="0 0 168 106" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round">
+        <path d="M14 78Q76 86 144 77l-15 17H30Z" fill="#604735" />
+        <path d="M19 84Q66 90 138 83M53 80V6m50 74V18M18 78 53 6l50 12 41 59 20-9M9 96h137M37 101h75" />
+        <path d="M53 28 17 71h30M108 32l43 38-42 1Z" />
+        <g :fill="board?.refits.includes('canvas') ? '#ffe4ae' : '#43717b'">
+          <path
+            d="M38 17h30l6 19H31q10-10 7-19ZM29 41h48l4 30H23q9-15 6-30ZM90 28h26l5 15H85q7-7 5-15ZM84 48h38l5 23H78q8-11 6-23Z"
+          />
+        </g>
+        <path
+          v-if="board?.refits.includes('sweeps')"
+          d="M50 85 34 100m31-15-16 15m31-15-16 15m31-15-16 15m31-15-16 15"
+          stroke-width="2.5"
+        />
+      </svg>
+      <div>
+        <h3>{{ hull.name }}</h3>
+        <p>
+          Length {{ hull.lengthM }} m · Beam {{ hull.beamM }} m · Top speed
+          {{ msToKnots(hull.maxSpeedMs).toFixed(1) }} kn
+        </p>
+        <p>
+          Hold <template v-if="board">{{ board.cargoKg.toLocaleString('en') }} / </template
+          >{{ hull.cargoCapacityKg.toLocaleString('en') }} kg
+        </p>
+        <p>
+          Draft
+          <template v-if="board"
+            >{{ currentDraft(hull, board.cargoKg / hull.cargoCapacityKg).toFixed(2) }} m now · </template
+          >{{ hull.draftLoadedM }} m laden
+        </p>
+      </div>
+    </div>
+    <div class="account">
+      <strong v-if="board">Purse {{ silver(board.purse) }}</strong>
+      <span role="status">{{
+        inspection || (busy ? (ordering ? 'Fitting…' : 'Checking the ship’s papers…') : receipt)
+      }}</span>
+    </div>
+    <div v-if="error" role="alert">
+      {{ error }}
+      <button :disabled="busy" @click="load(retry)">{{ retry ? 'Retry order' : 'Refresh shipyard' }}</button>
+    </div>
+    <div class="offers">
+      <article v-for="id in fittings" :key="id" :class="{ fitted: board?.refits.includes(id) }">
+        <h3>{{ fittingNames[id] }}</h3>
+        <p>{{ benefits[id].effect }}</p>
+        <strong class="rating">
+          <template v-if="!board?.refits.includes(id)">{{ benefits[id].rating(stock) }} → </template
+          >{{ benefits[id].rating(equipped) }}
+        </strong>
+        <strong v-if="board?.refits.includes(id)" class="installed">✓ Fitted</strong>
+        <template v-else-if="board && !inspection">
+          <button :disabled="busy || !!error || board.purse < prices[id]" @click="fit(id)">
+            Fit {{ fittingNames[id].toLowerCase() }} · <span>{{ silver(prices[id]) }}</span>
+          </button>
+          <small v-if="board.purse < prices[id]">{{ silver(prices[id] - board.purse) }} short</small>
+          <small v-else>{{ silver(board.purse - prices[id]) }} left after fitting</small>
+        </template>
+        <span v-else>{{ silver(prices[id]) }}</span>
+      </article>
+    </div>
+    <small>Permanent fittings · Ratings shown for an empty brig. Cargo slows acceleration.</small>
+  </section>
+</template>
+<style scoped>
+.shipyard {
+  font-variant-numeric: tabular-nums;
+}
+h2,
+h3 {
+  color: var(--hud-gold);
+  font:
+    600 1.15em Georgia,
+    serif;
+  margin: 0;
+}
+h2 {
+  font-size: 1.42em;
+  margin: 0.1em 0 0.8em;
+}
+p {
+  margin: 0;
+}
+.summary,
+.account {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  clear: both;
+}
+svg {
+  width: 26%;
+  color: var(--hud-gold);
+}
+.account {
+  border-block: 1px solid #b996617a;
+  color: var(--hud-gold);
+  padding: 0.55em 0;
+  margin: 0.85em 0;
+  gap: 0.2em 1em;
+  flex-wrap: wrap;
+}
+[role='alert'] {
+  color: #ffc5a4;
+  margin-bottom: 0.6em;
+}
+.offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15em, 100%), 1fr));
+  gap: 0.7em;
+  margin-bottom: 0.65em;
+}
+article {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  background: #193845;
+  border: 1px solid #58808a;
+  border-radius: 0.4em;
+  padding: 0.85em;
+}
+.rating {
+  font-size: 1.15em;
+}
+.fitted {
+  border-color: #9dc9ac;
+}
+.installed {
+  color: #c3f0d0;
+}
+button {
+  margin-top: auto;
+  font: inherit;
+  font-weight: 600;
+  border-radius: 0.35em;
+  border: 1px solid #f4cb86;
+  background: #ffda98;
+  color: #102633;
+  min-height: 44px;
+  cursor: pointer;
+}
+button:hover:enabled {
+  background: #ffe9c2;
+}
+button span {
+  white-space: nowrap;
+}
+button:disabled {
+  cursor: default;
+  background: #a7b9b8;
+  border-color: #a7b9b8;
+}
+small {
+  color: #ccdcdb;
+}
+@media (max-width: 34em) {
+  svg {
+    display: none;
+  }
+}
+</style>

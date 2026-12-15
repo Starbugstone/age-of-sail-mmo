@@ -15,6 +15,8 @@ const REPORT_DIR = `${REPO}frontend/lab-captures/sync-reports/`;
 const tuning = JSON.parse(readFileSync(`${REPO}shared/data/sailing/movement.json`, 'utf8'));
 const SAILS = { full: 'full', furled: 'furled' };
 const FROZEN_POSE_TOLERANCE_M = 0.01;
+const FROZEN_HEADING_TOLERANCE_DEG = 0.0001; // Plan starts round headings to six decimal places in radians.
+const isLiveCaptain = (entry) => entry?.kind === 'captain' && !('away' in entry);
 
 function parseArgs(argv) {
   const options = {
@@ -69,7 +71,7 @@ async function runTwo(options, metrics) {
 
   let phase = 'join';
   const watch = new PlanStream(); // A as B's roster shows it
-  const sightings = []; // every B sync: was A in the roster
+  const sightings = []; // A's public entry at each successful B poll, including absence
   const atPoll = [];
   const sampled = [];
   const pendingIntents = [];
@@ -86,10 +88,14 @@ async function runTwo(options, metrics) {
   const actorId = a.actorId;
 
   const onBSync = (response) => {
-    const entry = b.roster.find((e) => e.actorId === actorId);
-    sightings.push({ serverTimeMs: response.body.serverTimeMs, present: Boolean(entry), phase });
+    const matches = b.roster.filter((e) => e.actorId === actorId);
+    if (matches.length > 1) remoteProblems.push('duplicate roster entry for A');
+    const [entry] = matches;
+    sightings.push({ serverTimeMs: response.body.serverTimeMs, sentAt: response.sentAt, entry });
     if (!entry) return;
-    for (const field of ['email', 'ip', 'intent']) if (field in entry || field in (entry.plan ?? {})) rosterLeaks.push(field);
+    if (entry.plan?.actorId !== actorId) remoteProblems.push('roster plan belongs to a different actor');
+    for (const field of ['email', 'ip', 'intent', 'userId', 'captainId', 'voyage']) if (field in entry || field in (entry.plan ?? {})) rosterLeaks.push(field);
+    if (entry.plan?.legs?.some((leg) => 'drive' in leg)) rosterLeaks.push('drive');
     for (const problem of planProblems(entry.plan)) remoteProblems.push(problem);
     const seenAt = b.serverNow(response.receivedAt);
     const result = watch.accept(entry.plan, seenAt);
@@ -100,7 +106,7 @@ async function runTwo(options, metrics) {
     if (a.plan) atPoll.push({ phase, ...viewGap(a.plan, a.serverNow(response.receivedAt), watch.plan, seenAt) });
   };
   const sampler = setInterval(() => {
-    if (!a.plan || !watch.plan || !sightings.at(-1)?.present) return;
+    if (!a.plan || !watch.plan || !sightings.at(-1)?.entry) return;
     const local = wallNow();
     sampled.push({ phase, ...viewGap(a.plan, a.serverNow(local), watch.plan, b.serverNow(local)) });
   }, 200);
@@ -110,6 +116,21 @@ async function runTwo(options, metrics) {
   };
   let pollA = startPolling(a, { onSync: noteEnd });
   const pollB = startPolling(b, { onSync: onBSync });
+
+  // Neither trial captain sets an offline voyage. The nearby ship remains in
+  // the roster, held at its last authorised pose, while its captain is away.
+  const checkAway = (label, polls, plan, stoppedAt) => {
+    const away = polls.filter(({ entry }) => entry?.kind === 'captain' && entry.away === true &&
+      entry.plan.epoch === plan.epoch && !('town' in entry) && !('hailing' in entry));
+    check(`B sees only A's away ship after ${label}`, polls.length > 0 && away.length === polls.length, `${away.length}/${polls.length} polls`);
+    const expected = evaluatePlan(plan, stoppedAt);
+    const gaps = away.map(({ entry, serverTimeMs }) => {
+      const pose = evaluatePlan(entry.plan, serverTimeMs);
+      return { ...poseGap(expected, pose), stopped: entry.plan.endMs <= stoppedAt && !pose.moving && pose.v === 0 };
+    });
+    check(`A's ship stays at the authorised pose after ${label}`, gaps.length > 0 && gaps.every((g) =>
+      g.stopped && g.m < FROZEN_POSE_TOLERANCE_M && g.deg < FROZEN_HEADING_TOLERANCE_DEG), JSON.stringify(gapSummary(gaps)));
+  };
 
   const steer = async (label, intent, holdSec) => {
     phase = label;
@@ -128,8 +149,8 @@ async function runTwo(options, metrics) {
   try {
     phase = 'settle';
     await sleep(2 * tuning.pollMs + 1000);
-    check('B sees A in its roster', sightings.at(-1)?.present, `${sightings.length} syncs`);
-    check('A sees B in its roster', a.roster.some((e) => e.actorId === b.actorId), `roster ${a.roster.length}`);
+    check('B sees A live in its roster', isLiveCaptain(sightings.at(-1)?.entry), `${sightings.length} syncs`);
+    check('A sees B live in its roster', a.roster.some((e) => e.actorId === b.actorId && isLiveCaptain(e)), `roster ${a.roster.length}`);
 
     // Scripted helm.
     const startHeading = headingOf(a);
@@ -182,15 +203,14 @@ async function runTwo(options, metrics) {
     const silentFrom = sightings.length;
     await sleep(Math.max(0, leaseUntil - a.serverNow()) + 5000 + tuning.pollMs);
     const during = sightings.slice(silentFrom);
-    const lateSightings = during.filter((s) => s.present && s.serverTimeMs > leaseUntil);
-    const firstAbsent = during.find((s) => !s.present);
-    check('B roster drops A after the lease', during.length > 0 && !during.at(-1).present, firstAbsent ? `first absent ${firstAbsent.serverTimeMs - leaseUntil} ms after leaseUntil` : 'never absent');
-    check('B never lists A past its lease', lateSightings.length === 0, lateSightings.map((s) => `+${s.serverTimeMs - leaseUntil} ms`).join(' '));
+    const live = during.filter((s) => s.serverTimeMs < leaseUntil);
+    check('B sees A live until the lease expires', live.length > 0 && live.every((s) => isLiveCaptain(s.entry)), `${live.length} polls`);
+    const frozenAt = Math.min(frozenPlan.endMs, leaseUntil);
+    checkAway('lease expiry', during.filter((s) => s.serverTimeMs >= leaseUntil), frozenPlan, frozenAt);
     const expired = await a.sync();
     check('sync after the lease answers 409 lease_expired', expired.status === 409 && expired.code === 'lease_expired', `${expired.status} ${expired.code}`);
     const rejoin = await a.join(options.scene, options.hull);
     if (!rejoin.ok) throw new Error(`re-join failed: ${rejoin.status} ${rejoin.code}`);
-    const frozenAt = Math.min(frozenPlan.endMs, leaseUntil);
     const frozenGap = poseGap(evaluatePlan(frozenPlan, frozenAt), rejoin.body.plan.start);
     check('re-join resumes at the frozen pose', frozenGap.m < FROZEN_POSE_TOLERANCE_M, `${frozenGap.m.toFixed(4)} m, ${frozenGap.deg.toFixed(4)} deg (plan end ${frozenPlan.endMs - leaseUntil} ms vs lease)`);
     check('re-join has a newer epoch', rejoin.body.epoch > frozenPlan.epoch, `${frozenPlan.epoch} -> ${rejoin.body.epoch}`);
@@ -198,7 +218,7 @@ async function runTwo(options, metrics) {
     pollA = startPolling(a, { onSync: noteEnd });
     phase = 'after re-join';
     await sleep(2 * tuning.pollMs + 1000);
-    check('B sees A again after re-join', sightings.at(-1)?.present && watch.plan.epoch === a.epoch, `present ${sightings.at(-1)?.present}, epoch ${watch.plan.epoch}`);
+    check('B sees A live again after re-join', isLiveCaptain(sightings.at(-1)?.entry) && watch.plan.epoch === a.epoch, `epoch ${watch.plan.epoch}`);
 
     // Leave.
     phase = 'leave';
@@ -206,9 +226,10 @@ async function runTwo(options, metrics) {
     const leave = await a.leave();
     check('leave succeeds', leave.ok, `${leave.status} ${leave.code ?? ''}`);
     await sleep(2 * tuning.pollMs + 1000);
-    check('B roster drops A after leave', sightings.at(-1) && !sightings.at(-1).present);
+    // Exclude polls already in flight when the leave committed.
+    if (leave.ok) checkAway('leave', sightings.filter((s) => s.sentAt >= leave.receivedAt), a.plan, leave.body.serverTimeMs);
     const afterLeave = await a.sync();
-    notes.push(`sync after leave: ${afterLeave.status} ${afterLeave.code ?? 'ok'}`);
+    check('sync after leave answers 409 lease_expired', afterLeave.status === 409 && afterLeave.code === 'lease_expired', `${afterLeave.status} ${afterLeave.code}`);
   } catch (error) {
     check('scenario ran to the end', false, error.message);
   } finally {

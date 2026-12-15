@@ -1,28 +1,48 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue';
 import type { Reading } from './sailing';
-import { commodities } from './markets';
-import { nearestPort } from './geography';
+import type { SoloStore } from './soloStore';
+import { goodsById } from './markets';
+import { company, type Faction } from './fleet';
+import { allegiance, hailRange, paidRemaining } from './factions';
+import { useFactionSignals, signed, silver } from './useFactionSignals';
 import { hail } from './harbour';
-const props = defineProps<{ ship: Reading; initial: number | null }>();
+
+const props = defineProps<{
+  ship: Reading;
+  initial: number | null;
+  online: boolean;
+  guest: boolean;
+  store: SoloStore;
+}>();
 const emit = defineEmits<{ close: []; follow: [number]; stop: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const selected = ref<number | null>(props.initial);
 const target = computed(() => props.ship.contacts.find((c) => c.id === selected.value));
+const { standing, review, offers, selectedOffer, notice, sending, retry, wait, failure, send, load } =
+  useFactionSignals(props, target);
+const filters = ['All', 'Merchants', 'Pirates'] as const;
+const filter = ref<Faction | 'All'>('All');
+const list = (flag: typeof filter.value) =>
+  flag === 'All' ? props.ship.contacts : props.ship.contacts.filter((c) => c.passage?.faction === flag);
+const contacts = computed(() => list(filter.value));
 const report = ref(''),
   busy = ref(false);
+const tooFar = computed(() => !target.value || target.value.range > hailRange);
+const unavailable = computed(
+  () => tooFar.value || wait.value > 0 || sending.value || !!retry.value || (props.online && !props.ship.epoch),
+);
 watch(selected, () => {
   report.value = '';
 });
 onMounted(() => dialog.value?.showModal());
 const hull = (id: string) =>
-  id === 'lateen-coaster' ? 'Lateen coaster' : id === 'three-mast-trader' ? 'Three-masted trader' : 'Merchant brig';
+  id === 'lateen-coaster' ? 'Lateen coaster' : id === 'three-mast-trader' ? 'Three-masted trader' : 'Brig';
 async function greet() {
   const c = target.value;
-  if (!c || busy.value) return;
+  if (!c || busy.value || tooFar.value) return;
   if (c.kind === 'NPC') {
-    report.value =
-      '“Fair winds! We’re working the waters off ' + nearestPort(c).town.name + '. Keep an eye on the shoals.”';
+    report.value = '“Fair winds! ' + company(-c.id).hail + '”';
     return;
   }
   if (!props.ship.epoch) return;
@@ -37,12 +57,17 @@ async function greet() {
   }
 }
 function tip() {
-  const c = target.value;
-  if (!c) return;
-  const trip = c.passage;
-  if (!trip) return;
-  const cargo = commodities.find((g) => g.id === trip.goods)?.name.toLowerCase();
-  report.value = '“We’re carrying ' + cargo + ' to ' + trip.destination + '. Check the current prices before you buy.”';
+  const trip = target.value?.passage;
+  if (!trip || tooFar.value) return;
+  const cargo = goodsById.get(trip.goods)?.name.toLowerCase();
+  report.value =
+    trip.faction === 'Pirates'
+      ? '“Watch the ' +
+        cargo +
+        ' ships bound for ' +
+        trip.destination +
+        '. Check prices there before the convoy arrives.”'
+      : '“We’re carrying ' + cargo + ' to ' + trip.destination + '. Check the current prices before you buy.”';
 }
 </script>
 <template>
@@ -51,57 +76,142 @@ function tip() {
       <h2>Nearby ships</h2>
       <button autofocus @click="dialog?.close()">Close</button>
     </header>
-    <p v-if="!ship.contacts.length">No other ships in sight.</p>
-    <p v-else>Right-click or tap a ship at sea, or choose one below.</p>
-    <nav aria-label="Ships in sight">
-      <button v-for="c in ship.contacts" :key="c.id" :aria-pressed="selected === c.id" @click="selected = c.id">
-        <strong>{{ c.name }}</strong> · {{ c.kind }}{{ c.away ? ' · Away' : '' }}{{ c.hailing ? ' · Hailing you' : '' }}
-        <span>{{ Math.round(c.range) }} m</span>
-      </button>
-    </nav>
-    <template v-if="target">
-      <h3>{{ target.name }} · {{ hull(target.hullId) }}</h3>
-      <p v-if="target.passage">
-        Home port · {{ target.passage.home }} · {{ target.speed ? 'Bound for' : 'Unloading at' }}
-        {{ target.passage.destination }}
-      </p>
-      <p>{{ target.speed.toFixed(1) }} kn · {{ Math.round(target.range) }} m away</p>
-      <div class="actions">
-        <button
-          v-if="ship.following === target.id"
-          @click="
-            emit('stop');
-            dialog?.close();
-          "
-        >
-          Stop following
-        </button>
-        <button
-          v-else
-          @click="
-            emit('follow', target.id);
-            dialog?.close();
-          "
-        >
-          Follow
-        </button>
-        <button :disabled="target.range > 1500 || target.away || busy" @click="greet">
-          {{ target.hailing ? 'Return hail' : 'Hail' }}
-        </button>
-        <button v-if="target.kind === 'NPC'" :disabled="target.range > 1500" @click="tip">Ask about trade</button>
-      </div>
-      <p role="status">
-        {{
-          report ||
-          (target.away
-            ? 'The captain is away.'
-            : target.range > 1500
-              ? 'Come within 1,500 m to hail.'
-              : 'Following ends when you take the helm or leave.')
-        }}
-      </p>
-    </template>
-    <p v-else-if="selected !== null" role="status">Ship out of sight.</p>
+    <section class="standing" aria-label="Your faction">
+      <template v-if="standing">
+        <strong>{{ allegiance(standing.reputation) }}</strong>
+        <span>{{ signed(standing.reputation) }} reputation</span>
+        <small>{{ paidRemaining(standing, ship.utcMs) }} paid signals left today</small>
+      </template>
+      <template v-else-if="failure">{{ failure }} <button @click="load">Check standing</button></template>
+      <span v-else>Checking faction standing…</span>
+    </section>
+    <div v-if="notice || retry || sending" class="notice" role="alert">
+      {{ sending ? 'Sending signal…' : notice }}
+      <button v-if="retry" :disabled="sending" @click="send">Retry signal</button>
+    </div>
+    <div class="fleet" :class="{ chosen: !!target }">
+      <section class="register">
+        <div class="filters" role="group" aria-label="Filter by faction">
+          <button
+            v-for="f in filters"
+            :key="f"
+            :aria-pressed="filter === f"
+            @click="
+              filter = f;
+              selected = null;
+            "
+          >
+            {{ f }} · {{ list(f).length }}
+          </button>
+        </div>
+        <nav aria-label="Ships in sight">
+          <button
+            v-for="c in contacts"
+            :key="c.id"
+            :data-faction="c.passage?.faction"
+            :aria-pressed="selected === c.id"
+            @click="selected = c.id"
+          >
+            <strong>{{ c.name }}</strong>
+            <span class="range">{{ Math.round(c.range) }} m</span>
+            <small
+              >{{ c.kind }}<template v-if="c.passage"> · {{ c.passage.faction }} · {{ c.passage.role }}</template
+              >{{ c.away ? ' · Away' : '' }}{{ c.hailing ? ' · Hailing you' : '' }}</small
+            >
+          </button>
+        </nav>
+        <p v-if="!contacts.length">
+          {{ filter === 'All' ? 'No other ships' : 'No ' + filter.toLowerCase() }} in sight.
+        </p>
+      </section>
+      <section v-if="target" class="orders">
+        <button class="back" @click="selected = null">‹ Ships in sight</button>
+        <h3>{{ target.name }}</h3>
+        <p>
+          <strong v-if="target.passage">{{ target.passage.faction }} · {{ target.passage.role }} · </strong
+          >{{ hull(target.hullId) }}
+        </p>
+        <p v-if="target.passage">
+          {{ target.passage.faction === 'Pirates' ? 'Patrol' : 'Passage' }} · {{ target.passage.from }} →
+          {{ target.passage.destination }}
+        </p>
+        <p>{{ target.speed.toFixed(1) }} kn · {{ Math.round(target.range) }} m away</p>
+        <div class="actions">
+          <button
+            v-if="ship.following === target.id"
+            @click="
+              emit('stop');
+              dialog?.close();
+            "
+          >
+            Stop following
+          </button>
+          <button
+            v-else
+            @click="
+              emit('follow', target.id);
+              dialog?.close();
+            "
+          >
+            Follow
+          </button>
+          <button :disabled="tooFar || target.away || busy" @click="greet">
+            {{ target.hailing ? 'Return hail' : 'Hail' }}
+          </button>
+          <button v-if="target.kind === 'NPC'" :disabled="tooFar" @click="tip">Ask about trade</button>
+        </div>
+        <p role="status">
+          {{
+            target.away
+              ? 'The captain is away.'
+              : tooFar
+                ? 'Come within 1,500 m to hail.'
+                : report || 'Following ends when you take the helm or leave.'
+          }}
+        </p>
+        <section v-if="target.kind === 'NPC' && standing" class="signals" aria-label="Faction signals">
+          <h3>Faction signals</h3>
+          <p v-if="wait">This ship will answer again in {{ wait }} s.</p>
+          <template v-if="selectedOffer">
+            <p>
+              <strong>{{ selectedOffer.label }}</strong> · Earn {{ silver(selectedOffer.silverMinor) }}
+            </p>
+            <p>New standing · {{ allegiance(selectedOffer.reputation) }} · {{ signed(selectedOffer.reputation) }}</p>
+            <div class="actions">
+              <button :disabled="unavailable" @click="send">Confirm signal</button>
+              <button @click="review = undefined">Cancel</button>
+            </div>
+          </template>
+          <template v-else>
+            <button
+              v-for="offer in offers"
+              :key="offer.action"
+              :disabled="unavailable || (!offer.change && !offer.silverMinor)"
+              @click="
+                review = offer.action;
+                notice = '';
+              "
+            >
+              <strong>{{ offer.label }}</strong>
+              <small>{{ signed(offer.change) }} reputation · {{ silver(offer.silverMinor) }}</small>
+            </button>
+          </template>
+          <small v-if="!paidRemaining(standing, ship.utcMs)">Only reputation changes until midnight UTC.</small>
+        </section>
+      </section>
+      <section v-else class="orders">
+        <h3>Faction signals</h3>
+        <p v-if="selected !== null" role="status">Ship out of sight.</p>
+        <p>Choose an NPC here, or tap or right-click its ship at sea. Signal within 1,500 m.</p>
+        <p>Report pirates to gain Merchant favour. Demand tribute to lose favour and join the Pirates below 0.</p>
+        <p>
+          At +25 the Merchants trust you. At −25 the Pirates do. Trusted captains can earn 5 silver per signal for their
+          faction.
+        </p>
+        <p>Six paid signals a day. Wait 30 seconds between signals and three minutes per ship.</p>
+      </section>
+    </div>
+    <small v-if="guest">Guest reputation and silver last until you leave or reload.</small>
   </dialog>
 </template>
 <style scoped>
@@ -112,21 +222,43 @@ dialog {
   border: 1px solid #ba995f;
   border-radius: 0.55em;
   padding: 1em;
-  width: min(26em, 88vw);
-  max-height: 85dvh;
+  width: min(52em, 95vw);
+  max-height: 90dvh;
   box-sizing: border-box;
   font: inherit;
+  overflow-wrap: anywhere;
 }
 dialog::backdrop {
   background: #04131f77;
 }
 header,
-.actions {
+.actions,
+.standing,
+.filters {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.45em;
   flex-wrap: wrap;
+}
+header,
+.standing {
+  justify-content: space-between;
+}
+.standing,
+.notice {
+  background: #0b212d;
+  padding: 0.6em 0.8em;
+  margin: 0.55em 0;
+  border-left: 3px solid #ddb675;
+}
+.notice {
+  color: #ffdd97;
+}
+.fleet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.1em;
+  margin-block: 0.8em;
 }
 h2,
 h3 {
@@ -135,14 +267,18 @@ h3 {
   margin: 0.3em 0;
 }
 h3 {
-  font-size: 1.15em;
-  margin-top: 1em;
+  font-size: 1.16em;
+}
+p {
+  line-height: 1.4;
+  margin: 0.55em 0;
 }
 nav {
   display: grid;
-  max-height: 33dvh;
+  max-height: min(48dvh, 29em);
   overflow: auto;
   gap: 0.35em;
+  margin-top: 0.6em;
 }
 button {
   color: inherit;
@@ -154,18 +290,71 @@ button {
   cursor: pointer;
   padding: 0.5em;
 }
+.filters button {
+  flex: auto;
+  font-size: 0.92em;
+}
 nav button {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15em 0.4em;
   text-align: left;
 }
-span {
-  float: right;
+nav button small {
+  grid-column: 1 / -1;
 }
-button:hover,
+nav [data-faction='Pirates'] {
+  border-left: 4px solid #f5987e;
+  background: #562f31;
+}
+nav [data-faction='Merchants'] {
+  border-left: 4px solid #89cdbf;
+}
+.range {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.signals {
+  border-top: 1px solid #b9966177;
+  padding-top: 0.45em;
+}
+.signals > button {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  width: 100%;
+  margin: 0.45em 0;
+  gap: 0.2em;
+}
+button:hover:enabled {
+  border-color: #ffdd97;
+  box-shadow: inset 0 0 0 1px #ffdd97;
+}
 button[aria-pressed='true'] {
   color: #102633;
   background: #ffdd97;
 }
 button:disabled {
-  opacity: 0.55;
+  opacity: 0.65;
+  cursor: default;
+}
+.back {
+  display: none;
+}
+@media (max-width: 700px) {
+  .fleet {
+    display: block;
+  }
+  .back {
+    display: block;
+    margin-bottom: 0.7em;
+  }
+  .chosen .register {
+    display: none;
+  }
+  nav {
+    max-height: 38dvh;
+  }
 }
 </style>

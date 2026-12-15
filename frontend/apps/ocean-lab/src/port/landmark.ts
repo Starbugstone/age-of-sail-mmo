@@ -9,7 +9,7 @@ export function placeLandmark(
   waterfront: TransformNode,
   paint: StandardMaterial,
   name: string | undefined,
-  depth: number,
+  seat: { x: number; y: number; z: number; scale: number },
   loaded: (ok: boolean) => void,
   shadows?: ShadowGenerator,
 ) {
@@ -33,7 +33,8 @@ export function placeLandmark(
         monument.receiveShadows = true;
         const root = kit.meshes[0]!;
         root.parent = waterfront;
-        root.position.z = depth;
+        root.position.set(seat.x, seat.y, seat.z);
+        root.scaling.scaleInPlace(seat.scale);
         shadows?.addShadowCaster(monument, false);
         loaded(true);
       })

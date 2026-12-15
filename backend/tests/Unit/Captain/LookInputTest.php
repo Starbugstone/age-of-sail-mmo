@@ -21,6 +21,16 @@ final class LookInputTest extends TestCase
         );
     }
 
+    public function testAcceptsBothFiguresAndOldOutfitsWithoutASelection(): void
+    {
+        $catalog = Captains::catalog();
+        self::assertSame(Captains::LOOK, LookInput::parse(Captains::LOOK, $catalog));
+        foreach ([false, true] as $female) {
+            $look = Captains::LOOK + ['female' => $female];
+            self::assertSame($look, LookInput::parse($look, $catalog));
+        }
+    }
+
     /** @return iterable<string, array{mixed, string}> */
     public static function badLooks(): iterable
     {
@@ -33,6 +43,8 @@ final class LookInputTest extends TestCase
         yield 'long string' => [['sash' => str_repeat('a', 10_000)] + $ok, 'look.sash'];
         yield 'toggle as string' => [['hat' => 'true'] + $ok, 'look.hat'];
         yield 'toggle as int' => [['beard' => 1] + $ok, 'look.beard'];
+        yield 'figure as string' => [['female' => 'true'] + $ok, 'look.female'];
+        yield 'figure as null' => [['female' => null] + $ok, 'look.female'];
         yield 'missing slot' => [array_diff_key($ok, ['queue' => true]), 'look.queue'];
         yield 'extra field' => [$ok + ['purseMinor' => 999999], 'look.purseMinor'];
     }

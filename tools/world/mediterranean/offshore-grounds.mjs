@@ -1,5 +1,4 @@
-// Generate and verify Mediterranean offshore fishing grounds (shoals, shallow banks,
-// trolling lanes, and night lamp grounds) against shore.bin, elevation.bin, and atlas.json.
+// Generate the Mediterranean offshore catalogue and sparse coastal reefs.
 // Run from frontend: node ../tools/world/mediterranean/offshore-grounds.mjs [--check]
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -85,7 +84,7 @@ const SEEDS = [
   { id: "bank-thermaic", name: "Thermaic Shelf", sea: "Aegean Sea", kind: "bank", lat: 40.32, lon: 22.78, radiusM: 700 },
   { id: "bank-mersin-shelf", name: "Cilician Offshore Bank", sea: "Levantine Sea", kind: "bank", lat: 36.62, lon: 34.85, radiusM: 750 },
 
-  // --- Pelagic trolling lanes (fish under way >= 2 kn, 8–26 km corridors, 850–1100 m half-width) ---
+  // --- Pelagic trolling lanes (fish under way >= 2 kn, 850–1050 m half-width) ---
   { id: "lane-venice-istria", name: "Venice–Istria Trolling Run", sea: "Adriatic Sea", kind: "trolling-lane", lat1: 45.28, lon1: 12.68, lat2: 45.14, lon2: 13.06, radiusM: 900 },
   { id: "lane-adriatic-pelagic", name: "Dalmatian Crossing Run", sea: "Adriatic Sea", kind: "trolling-lane", lat1: 43.65, lon1: 14.35, lat2: 43.45, lon2: 14.80, radiusM: 950 },
   { id: "lane-otranto", name: "Strait of Otranto Run", sea: "Adriatic Sea", kind: "trolling-lane", lat1: 40.30, lon1: 18.80, lat2: 40.05, lon2: 18.92, radiusM: 950 },
@@ -128,11 +127,13 @@ const vite = await createServer({
 
 try {
   const { Coast, ports, distance, inChart } = await vite.ssrLoadModule("/src/atlas/geography.ts");
+  const { Fairways } = await vite.ssrLoadModule("/src/atlas/navigation.ts");
   const unpack = (path) => {
     const b = gunzipSync(readFileSync(root + path + ".bin"));
     return new Int32Array(b.buffer, b.byteOffset, b.byteLength / 4);
   };
   const coast = new Coast(unpack("shore"));
+  const fairways = new Fairways(unpack("lanes"));
 
   function nearestPortId(p) {
     let best = ports[0];
@@ -147,21 +148,16 @@ try {
     return best.town.id;
   }
 
+  // The same exact swept disc as route planning. A stationary sweep checks
+  // the full circle, including islets between the old radial samples.
+  function clearGround(a, b, radiusM) {
+    return [a, b].every(({ x, z }) =>
+      inChart(x - radiusM, z - radiusM) && inChart(x + radiusM, z + radiusM)
+    ) && coast.clearLeg(a, b, radiusM);
+  }
+
   function clearOpenDisc(p, radiusM, extraClearance = 150) {
-    if (!inChart(p.x, p.z)) return false;
-    // Check signed distance from coastline polygon: negative means water.
-    // Coast.signedDistance caps at cell (512 m), so for large radii sample perimeter & interior too.
-    const margin = Math.min(480, extraClearance);
-    if (coast.onLand(p.x, p.z)) return false;
-    if (-coast.signedDistance(p.x, p.z) < margin) return false;
-    // Sweep 16 spokes from center out to radiusM + extraClearance to guarantee zero islets inside!
-    const reach = radiusM + extraClearance;
-    for (let k = 0; k < 16; k++) {
-      const a = (k * Math.PI * 2) / 16;
-      const q = { x: Math.round(p.x + Math.sin(a) * reach), z: Math.round(p.z + Math.cos(a) * reach) };
-      if (!inChart(q.x, q.z) || !coast.clearLeg(p, q, 60)) return false;
-    }
-    return true;
+    return clearGround(p, p, radiusM + extraClearance);
   }
 
   function findShallowBankSpots(seed) {
@@ -224,25 +220,7 @@ try {
     const to = proj(seed.lat2, seed.lon2);
     const len = distance(from, to);
     if (len < 6000) throw new Error(`Lane too short: ${seed.id} (${len}m)`);
-    // Verify entire corridor width + margin against coastline!
-    const samples = Math.max(8, Math.ceil(len / 2500));
-    const dx = to.x - from.x;
-    const dz = to.z - from.z;
-    const nx = -dz / len;
-    const nz = dx / len;
-    for (let i = 0; i <= samples; i++) {
-      const t = i / samples;
-      const cx = Math.round(from.x + dx * t);
-      const cz = Math.round(from.z + dz * t);
-      for (const side of [-1, 0, 1]) {
-        const px = Math.round(cx + nx * side * seed.radiusM);
-        const pz = Math.round(cz + nz * side * seed.radiusM);
-        if (!inChart(px, pz) || coast.onLand(px, pz) || -coast.signedDistance(px, pz) < 120) {
-          return null;
-        }
-      }
-    }
-    if (!coast.clearLeg(from, to, 120)) return null;
+    if (!clearGround(from, to, seed.radiusM + 120)) return null;
     const mid = { x: Math.round((from.x + to.x) / 2), z: Math.round((from.z + to.z) / 2) };
     return { from, to, mid, depthM: Math.max(20, etopoDepthM(mid.x, mid.z)) };
   }
@@ -342,13 +320,51 @@ try {
   for (const g of grounds) counts[g.kind] = (counts[g.kind] ?? 0) + 1;
   console.log("Generated Mediterranean offshore fishing grounds:", counts, "total=", grounds.length);
 
-  const json = JSON.stringify(output, null, 2) + "\n";
-  const target = root + "fishing-grounds.json";
-  if (process.argv.includes("--check")) {
-    if (readFileSync(target, "utf8") !== json) throw new Error("Regenerate fishing-grounds.json");
-  } else {
-    writeFileSync(target, json);
+  // Keep the entire reef away from every town, including neighbouring quays
+  // and their offshore approaches. Use the same soundings as offshore banks.
+  const reefs = {};
+  const selected = [];
+  const radius = output.coastalRadiusM;
+  const portsByRank = [...ports].sort((a, b) => a.town.rank - b.town.rank || a.town.id.localeCompare(b.town.id, "en"));
+  const harbourPoints = ports.flatMap((p) => [p, p.town.pos, p.town.landing, p.town.approach]);
+  const minClearance = 5000;
+  const maxRange = 15000;
+  for (const { town, headingRad } of portsByRank) {
+    const start = town.approach;
+    // Two reefs at opposite edges of their search rings still have 30 km between centres.
+    if (selected.some((p) => distance(p, start) < 60000)) continue;
+    const nearby = harbourPoints.filter((p) => distance(p, start) <= maxRange + minClearance + radius + 1);
+    const spots = [];
+    for (let r = 5500; r <= maxRange && spots.length < 3; r += 500) {
+      for (let i = 0; i < 48 && spots.length < 3; i++) {
+        // Start seaward, then spread alternatives by the golden angle.
+        const angle = headingRad + Math.PI + i * 2.399963;
+        const x = Math.round(start.x + r * Math.sin(angle));
+        const z = Math.round(start.z + r * Math.cos(angle));
+        const depthM = etopoDepthM(x, z);
+        const p = { x, z, depthM };
+        if (depthM < 9 || depthM > 36 || !inChart(x, z)) continue;
+        if (nearby.some((q) => distance(p, q) < minClearance + radius)) continue;
+        if (spots.some((q) => distance(p, q) < 1000)) continue;
+        if (!clearOpenDisc(p, radius, 100)) continue;
+        if (!fairways.plan(coast, start, p).stops) continue;
+        spots.push(p);
+      }
+    }
+    if (spots.length === 3) {
+      selected.push(start);
+      reefs[town.id] = spots;
+    }
   }
+  console.log("Generated coastal reefs:", selected.length);
+  function save(file, value, indent) {
+    const json = JSON.stringify(value, null, indent) + "\n";
+    if (process.argv.includes("--check")) {
+      if (readFileSync(root + file, "utf8") !== json) throw new Error("Regenerate " + file);
+    } else writeFileSync(root + file, json);
+  }
+  save("fishing-grounds.json", output, 2);
+  save("banks.json", reefs);
 } finally {
   await vite.close();
 }

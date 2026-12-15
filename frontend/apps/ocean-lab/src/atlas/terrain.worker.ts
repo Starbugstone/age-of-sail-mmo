@@ -16,7 +16,12 @@ self.onmessage = async ({ data }: MessageEvent<{ center: Vec2; base: string }>) 
     transfer: [
       tile.positions.buffer,
       tile.colors.buffer,
-      tile.uv.buffer,
+      tile.normals.buffer,
+      tile.sky.buffer,
+      tile.contact.buffer,
+      tile.plants.data.buffer,
+      tile.trees.data.buffer,
+      tile.stones.data.buffer,
       tile.heights.buffer,
       tile.indices.buffer,
       tile.sites.buffer,

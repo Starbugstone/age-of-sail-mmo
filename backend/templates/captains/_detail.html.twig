@@ -1,0 +1,138 @@
+{#
+    One captain of the account (CaptainsController::show): `captain` from CaptainRoster::detail(),
+    `sheet` from CaptainQuery::forCaptain() (null before the first trade), `appearance` and
+    `standing`. The captain dialog (ui/captain-details.js) shows it; captains/show.html.twig is the
+    same view as a page.
+#}
+{% macro cargo(caption, rows, empty) %}
+    <div class="table-wrap">
+    <table>
+        <caption class="visually-hidden">{{ caption }}</caption>
+        <thead><tr><th scope="col">Commodity</th><th scope="col" class="num">Quantity</th><th scope="col" class="num">Mass (kg)</th><th scope="col" class="num">Avg. paid per unit</th></tr></thead>
+        <tbody>
+        {% for row in rows %}
+            <tr><td>{{ row.name }}</td><td class="num">{{ row.units }}</td><td class="num">{{ row.massKg|number_format(0, '.', ' ') }}</td><td class="num">{{ row.averagePaid ?? 'Unknown' }}</td></tr>
+        {% else %}
+            <tr><td colspan="4" class="muted">{{ empty }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+{% endmacro %}
+<article class="captain-detail" aria-labelledby="captain-detail-title" data-captain-id="{{ captain.id }}">
+    <header class="captain-detail-head">
+        <h2 id="captain-detail-title" tabindex="-1">{{ captain.name }}</h2>
+        <p class="captain-detail-badges">
+            {% if captain.active %}<span class="badge good">Default captain</span>{% endif %}
+            {% if not captain.commissioned %}<span class="badge info">Before first trade</span>{% endif %}
+        </p>
+        <p class="captain-detail-where"><span class="visually-hidden">Status: </span>{{ captain.where }}</p>
+    </header>
+
+    <div class="captain-detail-grid">
+        <section class="captain-detail-panel" aria-labelledby="cd-record-h">
+            <h3 id="cd-record-h">Record</h3>
+            <dl class="facts">
+                <dt>Home port</dt><dd>{{ captain.homePort ?? 'None: the first captain starts off Venice' }}</dd>
+                <dt>Commissioned</dt><dd><time datetime="{{ captain.createdAt|date('c', 'UTC') }}">{{ captain.createdAt|date('j F Y', 'UTC') }}</time></dd>
+                <dt>Purse</dt><dd class="num">{{ captain.purse }}{% if not captain.commissioned %} <span class="muted">(paid at the first trade)</span>{% endif %}</dd>
+            </dl>
+        </section>
+
+        <section class="captain-detail-panel" aria-labelledby="cd-look-h">
+            <h3 id="cd-look-h">Appearance</h3>
+            <dl class="facts">
+                <dt>Figure</dt><dd>{{ appearance.figure }}</dd>
+                {% for dye in appearance.dyes %}
+                <dt>{{ dye.label }}</dt>
+                <dd>{% if dye.colour %}<svg class="swatch" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="7" fill="{{ dye.colour }}"/></svg>{% endif %}{{ dye.name }}</dd>
+                {% endfor %}
+                {% for feature in appearance.features %}
+                <dt>{{ feature.label }}</dt><dd>{{ feature.worn ? 'Yes' : 'No' }}</dd>
+                {% endfor %}
+            </dl>
+        </section>
+
+        <section class="captain-detail-panel" aria-labelledby="cd-standing-h">
+            <h3 id="cd-standing-h">Standing</h3>
+            <p class="captain-detail-standing">{{ standing.label }}</p>
+            <p class="muted">Reputation {{ standing.reputation > 0 ? '+' : '' }}{{ standing.reputation }}, from signals to merchant and pirate ships at sea.</p>
+        </section>
+    </div>
+
+    <section aria-labelledby="cd-ship-h">
+        <h3 id="cd-ship-h">Ship and gear</h3>
+        <dl class="facts">
+            <dt>Ship</dt><dd>{{ captain.hull }}</dd>
+            <dt>Hold</dt><dd class="num">{{ captain.capacityKg|number_format(0, '.', ' ') }} kg</dd>
+        </dl>
+        {% if sheet is null %}
+        <p class="muted">The {{ captain.hull|lower }} and the starting purse are paid at this captain’s first trade.</p>
+        {% else %}
+        <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">Hulls and outfits {{ captain.name }} owns</caption>
+            <thead><tr><th scope="col">Item</th><th scope="col">Kind</th><th scope="col">State</th><th scope="col" class="num">Paid</th><th scope="col" class="num">Acquired (UTC)</th></tr></thead>
+            <tbody>
+            {% for item in sheet.items %}
+                <tr>
+                    <td>{{ item.name }}</td>
+                    <td>{{ item.kind }}</td>
+                    <td>{% if item.kind == 'Outfit' %}Fitted{% elseif item.active %}<strong>Sailing</strong>{% else %}Owned{% endif %}</td>
+                    <td class="num">{{ item.paid }}</td>
+                    <td class="num"><time datetime="{{ item.acquiredAt|date('c', 'UTC') }}">{{ item.acquiredAt|date('Y-m-d H:i', 'UTC') }}</time></td>
+                </tr>
+            {% else %}
+                <tr><td colspan="5" class="muted">No hulls or outfits recorded.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% endif %}
+    </section>
+
+    {% set used = sheet is null ? 0 : sheet.holdMassKg %}
+    {% set share = captain.capacityKg > 0 ? min(100, (used * 100 / captain.capacityKg)|round(1, 'ceil')) : 0 %}
+    <section aria-labelledby="cd-hold-h">
+        <h3 id="cd-hold-h">Hold</h3>
+        <p class="hold-gauge">
+            <svg class="hold-gauge-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="track" width="100" height="8"/><rect class="fill" width="{{ share }}" height="8"/></svg>
+            <span class="num">{{ used|number_format(0, '.', ' ') }} of {{ captain.capacityKg|number_format(0, '.', ' ') }} kg used</span>
+        </p>
+        {{ _self.cargo('Cargo in the hold', sheet.hold ?? [], 'The hold is empty.') }}
+    </section>
+
+    <section aria-labelledby="cd-store-h">
+        <h3 id="cd-store-h">Entrepôt</h3>
+        {% set slots = sheet is null ? 0 : sheet.entrepotSlots %}
+        <p class="muted">{{ slots }} {{ slots == 1 ? 'stack' : 'stacks' }} in storage</p>
+        {{ _self.cargo('Goods in the entrepôt', sheet.entrepot ?? [], 'Nothing stored.') }}
+    </section>
+
+    <section aria-labelledby="cd-log-h">
+        <h3 id="cd-log-h">Recent activity</h3>
+        <div class="table-wrap">
+        <table>
+            <caption class="visually-hidden">The last receipts of {{ captain.name }}, newest first</caption>
+            <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Action</th><th scope="col" class="num">Silver</th></tr></thead>
+            <tbody>
+            {% for receipt in sheet.receipts ?? [] %}
+                <tr>
+                    <td class="num"><time datetime="{{ receipt.at|date('c', 'UTC') }}">{{ receipt.at|date('Y-m-d H:i', 'UTC') }}</time></td>
+                    <td>{{ receipt.action }}</td>
+                    <td class="num">{{ receipt.silver }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="3" class="muted">No receipts yet.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        <p class="muted">Up to the last 20 receipts. Opening these details changes nothing: the default captain and the ship stay as they are.</p>
+    </section>
+
+    <footer class="links captain-detail-actions">
+        <a class="button" href="/?captain={{ captain.id }}">Sail as {{ captain.name }}</a>
+        <a href="/?captain={{ captain.id }}" target="_blank" rel="noopener">Open in a new tab<span class="visually-hidden"> as {{ captain.name }}</span></a>
+    </footer>
+</article>

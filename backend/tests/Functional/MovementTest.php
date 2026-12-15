@@ -14,7 +14,9 @@ use App\Movement\MovementData;
 use App\Movement\MovementStore;
 use App\Movement\Plan;
 use App\Movement\Pose;
+use App\Movement\Shipping;
 use App\Movement\Trajectory;
+use App\Tests\Unit\Movement\MovementFixtures;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -45,16 +47,22 @@ final class MovementTest extends WebCase
         $down = '/api/v1/movement/anchor/down';
         $this->postJson($down, ['epoch' => 1]);
         self::assertSame('too_deep', $this->errorCode());
-        $spots = [[-233330, 827342], [-233171, 827385], [-233472, 827260]];
-        [$x,$z] = $spots[intdiv(self::T0, 86400000) % 3];
-        $this->seed($b, $x, $z, self::T0 + 180000);
+        $reef = MovementFixtures::reef('gn-3164603', self::T0);
+        $this->seed($b, $reef['x'], $reef['z'], self::T0 + 180000);
         $this->postJson($down, ['epoch' => 1]);
         self::assertResponseIsSuccessful();
         $this->intent($b, 1, 1, 90, 'full', true);
         self::assertSame('stale', $this->json()['outcome']);
         $market = '/api/v1/markets/gn-3164603';
         $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'total' => 0, 'commandId' => 'order-fishing-cast-001'];
-        $this->postJson($market, $cast);
+        $theirs = $this->db()->fetchOne('SELECT captain_id FROM movement_actor WHERE user_id = ?', [$a->getId()]);
+        $mine = $this->db()->fetchOne('SELECT captain_id FROM movement_actor WHERE user_id = ?', [$b->getId()]);
+        $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $mine];
+        $this->postJson($market, $cast, ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $theirs]);
+        self::assertSame('captain_unknown', $this->errorCode());
+        $this->postJson('/api/v1/markets/gn-2974733', $cast);
+        self::assertSame('off_bank', $this->errorCode());
+        $this->postJson($market, $cast, $pin);
         self::assertResponseIsSuccessful();
         $haul = [...$cast, 'side' => 'haul', 'commandId' => 'order-fishing-haul-001'];
         $this->postJson($market, $haul);
@@ -65,15 +73,42 @@ final class MovementTest extends WebCase
         self::assertTrue(self::arr($sync['sea'])['anchored']);
         self::assertSame(self::T0, self::arr($sync['sea'])['castMs']);
         $haul['epoch'] = 2;
-        $this->postJson($market, $haul);
+        $this->postJson($market, $haul, $pin);
         self::assertResponseIsSuccessful();
-        $this->postJson($market, $haul);
+        $this->postJson($market, $haul, $pin);
         self::assertSame(4, $this->json()['board']['hold']['fresh-fish']);
+        self::assertSame(0, $this->json()['board']['cost']['hold']['fresh-fish']);
         $this->postJson($market, [...$cast, 'epoch' => 2, 'commandId' => 'order-fishing-cast-002']);
         self::assertSame('net_busy', $this->errorCode());
         $this->postJson('/api/v1/movement/anchor/up', ['epoch' => 2]);
         self::assertFalse(self::arr($this->sync($b, 2)['sea'])['anchored']);
         self::assertSame([], static::getContainer()->get(\App\Economy\LedgerAudit::class)->checkAll());
+    }
+
+    public function testAHaulBelongsToTheGroundWhereTheNetsWereSet(): void
+    {
+        /** @var array{grounds:list<array{kind:string, nearestPort:string, spots:list<array{x:int,z:int}>}>} $catalog */
+        $catalog = json_decode((string) file_get_contents(\dirname(__DIR__, 3).'/shared/data/world/mediterranean/fishing-grounds.json'), true, 32, \JSON_THROW_ON_ERROR);
+        [$first, $second] = array_values(array_filter($catalog['grounds'], static fn (array $g): bool => 'shoal' === $g['kind']));
+        $day = intdiv(self::T0, 86400000);
+        $from = $first['spots'][$day % \count($first['spots'])];
+        $to = $second['spots'][$day % \count($second['spots'])];
+        $user = $this->user('Adelia');
+        $this->join($user);
+        $this->seed($user, $from['x'], $from['z'], self::T0 + 300000);
+        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'total' => 0, 'commandId' => 'cast-first-shoal'];
+        $this->postJson('/api/v1/markets/'.$first['nearestPort'], $cast);
+        self::assertResponseIsSuccessful();
+        $this->clock->sleep(121);
+        // Simulate a voyage advancing between two syncs, preserving all the stored gear.
+        $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', CAST(? AS SIGNED), '$.start.z', CAST(? AS SIGNED)) WHERE id = ?", [$to['x'], $to['z'], $this->actorId($user)]);
+        $market = '/api/v1/markets/'.$second['nearestPort'];
+        $this->postJson($market, [...$cast, 'side' => 'haul', 'commandId' => 'haul-different-shoal']);
+        self::assertSame('off_bank', $this->errorCode());
+        self::assertNull(self::arr($this->sync($user, 1)['sea'])['castMs']);
+        $this->postJson($market, [...$cast, 'commandId' => 'cast-second-shoal']);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $this->json()['board']['hold']);
     }
 
     public function testOffshoreShoalHoveToShallowBankTrollingLaneAndNightLamp(): void
@@ -241,6 +276,85 @@ final class MovementTest extends WebCase
         $own = self::arr($this->sync($a, $epochA)['plan']);
         self::assertEquals(self::evaluate($own, $now), self::evaluate($remote, $now));
         self::assertTrue(self::evaluate($remote, $now)->moving);
+    }
+
+    public function testLiveContactStopsOnlyTheApproachingPlanAndAllowsRecovery(): void
+    {
+        $me = $this->user('Livia');
+        $other = $this->user('Marco');
+        $this->seed($me, 377202, 66792, self::T0 + 50000);
+        $this->seed($other, 377202, 66872, self::T0 + 50000);
+        $before = $this->db()->fetchAssociative('SELECT * FROM movement_actor WHERE user_id = ?', [$other->getId()]);
+        $this->intent($me, 1, 1, 0, 'full', true);
+        self::assertResponseIsSuccessful();
+        $plan = self::arr($this->json()['plan']);
+        self::assertSame('contact', $plan['end']);
+        $impact = self::int($plan['endMs']);
+        $end = self::evaluate($plan, $impact);
+        self::assertEqualsWithDelta(66842, $end->z, 0.5);
+        self::assertSame(0.0, $end->v);
+        self::assertSame($before, $this->db()->fetchAssociative('SELECT * FROM movement_actor WHERE user_id = ?', [$other->getId()]));
+        $this->clock->sleep(($impact - self::T0) / 1000 + 0.1);
+        self::assertEquals($plan, $this->sync($me, 1)['plan']);
+        $this->intent($me, 1, 2, 120, 'furled');
+        $turn = self::arr($this->json()['plan']);
+        self::assertSame('open', $turn['end']);
+        self::assertEquals($end->rounded()->toArray(), $turn['start']);
+        self::assertGreaterThan(1.0, self::evaluate($turn, $impact + 25000)->h);
+        $this->clock->sleep(25);
+        $this->intent($me, 1, 3, 120, 'full', true);
+        $free = self::arr($this->json()['plan']);
+        self::assertLessThan($end->z - 10, self::evaluate($free, $impact + 35000)->z);
+        self::assertSame($before, $this->db()->fetchAssociative('SELECT * FROM movement_actor WHERE user_id = ?', [$other->getId()]));
+    }
+
+    public function testAContactForecastClearsWhenTheOtherShipLeaves(): void
+    {
+        $me = $this->user('Rosa');
+        $other = $this->user('Pietro');
+        $this->seed($me, 377202, 66792, self::T0 + 50000);
+        $this->seed($other, 377202, 66872, self::T0 + 50000);
+        $this->intent($me, 1, 1, 0, 'full', true);
+        $contact = self::arr($this->json()['plan']);
+        self::assertSame('contact', $contact['end']);
+        $this->clock->sleep(1);
+        $this->leave($other);
+        $this->clock->sleep(2);
+        $clear = self::arr($this->sync($me, 1)['plan']);
+        self::assertSame('open', $clear['end']);
+        self::assertGreaterThan($contact['endMs'], $clear['endMs']);
+        self::assertEquals(self::evaluate($contact, self::T0 + 3000)->rounded()->toArray(), $clear['start']);
+    }
+
+    public function testOvertakingAScheduledMerchantChecksTheBrigAtItsMovingStern(): void
+    {
+        $shipping = self::getContainer()->get(Shipping::class);
+        $data = self::getContainer()->get(MovementData::class);
+        // The Burano carrier is on a straight southeast run at this clock time.
+        $traffic = $shipping->nearbyFleet($data->spawn(), self::T0);
+        $found = array_values(array_filter($traffic, static fn (array $candidate): bool => 72083 === $candidate['ship']['id']));
+        self::assertCount(1, $found);
+        ['lane' => $lane, 'ship' => $ship] = $found[0];
+        $merchant = $shipping->position($lane, $ship, self::T0);
+        $h = deg2rad($merchant['heading']);
+        $me = $this->user('Luca');
+        $this->seed($me, $merchant['x'] - 85 * sin($h), $merchant['z'] - 85 * cos($h), self::T0 + 50000, $h);
+        $this->intent($me, 1, 1, $merchant['heading'], 'full');
+        self::assertResponseIsSuccessful();
+        $plan = self::arr($this->json()['plan']);
+        self::assertSame('contact', $plan['end']);
+        $impact = self::int($plan['endMs']);
+        $end = self::evaluate($plan, $impact);
+        $other = $shipping->position($lane, $ship, $impact);
+        $target = $data->hull($ship['hullId']);
+        self::assertNotNull($target);
+        self::assertGreaterThan(10, hypot($other['x'] - $merchant['x'], $other['z'] - $merchant['z']));
+        self::assertEqualsWithDelta(15 + $target->capsuleLengthM / 2, hypot($other['x'] - $end->x, $other['z'] - $end->z), 0.3);
+        $this->clock->sleep(($impact - self::T0) / 1000 + 3);
+        $released = self::arr($this->sync($me, 1)['plan']);
+        self::assertGreaterThan($impact, $released['t0']);
+        self::assertEquals($end->rounded()->toArray(), $released['start']);
+        self::assertGreaterThan(0, self::evaluate($released, self::int($released['t0']) + 1000)->v);
     }
 
     public function testRepeatedSequenceIsStaleAndWritesNothing(): void
@@ -538,13 +652,13 @@ final class MovementTest extends WebCase
     }
 
     /** Stores a captain at rest at (x, z), as if it had sailed there. */
-    private function seed(User $user, float $x, float $z, int $leaseUntilMs): void
+    private function seed(User $user, float $x, float $z, int $leaseUntilMs, float $h = 0): void
     {
-        $intent = Intent::hold(0);
+        $intent = Intent::hold($h);
         $this->store($user, static fn (int $id): array => [
             'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,
             'intent_seq' => 0, 'intent' => $intent,
-            'plan' => new Plan($id, 'sea:mediterranean', 1, 1, self::T0, new Pose($x, $z, 0, 0), [], self::T0, 'open', ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent),
+            'plan' => new Plan($id, 'sea:mediterranean', 1, 1, self::T0, new Pose($x, $z, $h, 0), [], self::T0, 'open', ['rev' => 1, 'fromDeg' => 244, 'kn' => 13, 'sea' => 'breeze'], $intent),
             'anchored' => false, 'cast_ms' => null, 'fish_ready_ms' => null, 'plan_end_ms' => self::T0, 'lease_until_ms' => $leaseUntilMs, 'lease_renewed_ms' => self::T0, 'updated_at_ms' => self::T0,
         ]);
     }

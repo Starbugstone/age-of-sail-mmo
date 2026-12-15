@@ -7,15 +7,17 @@ import WalkablePort from '../port/WalkablePort.vue';
 import CaptainEditor from '../port/CaptainEditor.vue';
 import type { CaptainLook } from '../port/appearance';
 import type { CaptainPreview } from '../port/portCamera';
-import { nearbyStop, type PortService } from '../port/paths';
+import { berth, nearbyStop, type PortService } from '../port/paths';
 import PortMarket from './PortMarket.vue';
+import PortShipyard from './PortShipyard.vue';
+import type { Refit } from './shipyard';
 import { commodities, profile } from './markets';
 import { tavernSeaTip } from './fishing';
 import { tradeClues } from './tradeIndex';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
 import type { Town } from './chart';
-import { landmarks } from './town';
+import { townPlan } from './town';
 import { sunlight } from './sun';
 import { appearance } from './harbour';
 
@@ -24,6 +26,7 @@ const props = defineProps<{
   visitors: RosterEntry[];
   ship: Reading;
   online: boolean;
+  sharedGuest: boolean;
   store: SoloStore;
   look: CaptainLook;
   muted: boolean;
@@ -31,7 +34,14 @@ const props = defineProps<{
   utcNow: () => number;
   tour: boolean;
 }>();
-const emit = defineEmits<{ board: []; cargo: [number]; dress: [CaptainLook]; mute: []; move: [Vec2, number] }>();
+const emit = defineEmits<{
+  board: [];
+  cargo: [number];
+  refit: [Refit[]];
+  dress: [CaptainLook];
+  mute: [];
+  move: [Vec2, number];
+}>();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const position = ref<Vec2 | null>(null);
 const draft = ref<CaptainLook | null>(null),
@@ -39,7 +49,9 @@ const draft = ref<CaptainLook | null>(null),
   saving = ref(false),
   refusal = ref('');
 const panel = ref<PortService>(),
+  ordering = ref(false),
   dialog = ref<HTMLDialogElement>();
+const plan = townPlan(props.town);
 const market = profile(props.town);
 const supply = commodities.find((c) => c.id === market.supply)!;
 const demand = commodities.find((c) => c.id === market.demand)!;
@@ -64,7 +76,7 @@ function move(p: Vec2, heading: number) {
   emit('move', p, heading);
 }
 function service(id: PortService) {
-  if (panel.value || draft.value || nearbyStop(position.value ?? { x: 0, z: -3.6 })?.id !== id) return;
+  if (panel.value || draft.value || nearbyStop(position.value ?? berth, plan.streets)?.id !== id) return;
   if (id === 'board') emit('board');
   else panel.value = id;
 }
@@ -98,7 +110,6 @@ async function save() {
       :name="town.name"
       :visitors="visitors"
       :owner="town.country"
-      :torre="Number(town.id.slice(3)) % 2 === 0"
       :muted="muted"
       :position="position"
       :blocked="!!panel || !!draft"
@@ -109,7 +120,7 @@ async function save() {
       :damage-fraction="0"
       :quality="quality"
       :environment="env"
-      :harbour="{ sun, landmark: landmarks[town.id]?.mesh, rank: town.rank, utcNow, townId: town.id, tour }"
+      :harbour="{ sun, plan, utcNow, tour }"
       @mute="emit('mute')"
       @return-aboard="emit('board')"
       @move="move"
@@ -126,8 +137,15 @@ async function save() {
       @save="save"
       @cancel="closeEditor"
     />
-    <dialog v-if="panel" ref="dialog" :class="{ book: cargoPanel }" :aria-label="panel" @close="panel = undefined">
-      <button autofocus class="close" @click="dialog?.close()">Back to town</button>
+    <dialog
+      v-if="panel"
+      ref="dialog"
+      :class="{ book: cargoPanel, yard: panel === 'shipyard' }"
+      :aria-label="panel"
+      @cancel="ordering && $event.preventDefault()"
+      @close="panel = undefined"
+    >
+      <button autofocus class="close" :disabled="ordering" @click="dialog?.close()">Back to town</button>
       <PortMarket
         v-if="cargoPanel"
         :storage="panel === 'inventory'"
@@ -159,18 +177,21 @@ async function save() {
         </ul>
         <p>Compare resale prices at the market. The entrepôt can keep cargo for collection at another port.</p>
         <p data-testid="tavern-sea-rumour">{{ seaRumour }}</p>
-        <p v-if="landmarks[town.id]">Look for {{ landmarks[town.id]?.name }} above the harbour.</p>
+        <p v-if="plan.landmark">Look for {{ plan.landmark?.name }} above the harbour.</p>
       </template>
-      <template v-else>
-        <h2>Shipyard · {{ brig.name }}</h2>
-        <p>Length {{ brig.lengthM }} m · Beam {{ brig.beamM }} m</p>
-        <p>Draft {{ brig.draftEmptyM }} m empty · {{ brig.draftLoadedM }} m laden</p>
-        <p>
-          Hold capacity {{ brig.cargoCapacityKg.toLocaleString('en') }} kg · Maximum speed
-          {{ ((brig.maxSpeedMs * 3600) / 1852).toFixed(1) }} kn
-        </p>
-        <p>Ship inspection only. Refits are unavailable here.</p>
-      </template>
+      <PortShipyard
+        v-else-if="panel === 'shipyard'"
+        v-model:ordering="ordering"
+        :port="town.id"
+        :name="town.name"
+        :online="online"
+        :tour="tour"
+        :shared-guest="sharedGuest"
+        :epoch="ship.epoch"
+        :store="store"
+        @cargo="emit('cargo', $event)"
+        @refit="emit('refit', $event)"
+      />
     </dialog>
   </div>
 </template>
@@ -202,6 +223,15 @@ dialog {
 }
 dialog::backdrop {
   background: #03111ab8;
+}
+dialog.yard {
+  width: min(45em, 95vw);
+  max-width: 95vw;
+  max-height: 94dvh;
+  padding: clamp(0.75em, 3vw, 1.4em);
+}
+.yard .close {
+  float: right;
 }
 dialog.book[open] {
   display: flex;

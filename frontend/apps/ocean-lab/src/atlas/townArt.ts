@@ -1,0 +1,190 @@
+import type { QualityPreset } from '@aos/contracts';
+import { Masonry, tau } from '../port/artMesh';
+import { quayKit } from '../port/artQuay';
+import { randomFor, type Plan } from './town';
+import { flag, iron, timber } from './townArchitecture';
+import { streetBuildings } from './townFacades';
+import { hinterland, skyline } from './townSkyline';
+
+function paving(m: Masonry, plan: Plan) {
+  const { streets, palette: p } = plan;
+  const random = randomFor(streets.seed ^ 0x726f7365);
+  const old = plan.style === 'adriatic' || plan.style === 'lagoon';
+  // Dark lime mortar in the joints, under the dressed surface.
+  m.face(p.slate, [-33, -0.015, -5], [33, -0.015, -5], [33, -0.015, 27.5], [-33, -0.015, 27.5], 0.81);
+  for (let row = 0; row < 65; row++) {
+    const z = -4.75 + row * 0.5;
+    let x = -33 - (row % 2) * 0.43;
+    while (x < 33) {
+      const w = 0.67 + random() * 0.49;
+      const center = x + w / 2;
+      const kerb = z < -4.4 || row === 5 || row === 6;
+      let distance = 3;
+      for (const h of plan.houses)
+        distance = Math.min(distance, Math.max(Math.abs(center - h.x) - h.width * 0.5, h.z - z, z - h.z - h.depth));
+      for (const o of streets.obstacles) distance = Math.min(distance, Math.hypot(center - o.x, z - o.z) - o.r * 0.77);
+      const shade = (0.89 + 0.19 * random()) * (0.62 + 0.38 * Math.min(1, Math.max(0, distance) / 2));
+      const rib = old
+        ? Math.abs(((center + 64 + z) % 8) - 4) < 0.46 || Math.abs(((center + 64 - z) % 8) - 4) < 0.46
+        : row % 11 === 8;
+      const paint = kerb ? p.slate : rib ? p.stone : p.paving;
+      const a = x + 0.008,
+        b = x + w - 0.009;
+      const lo = z - 0.242,
+        hi = z + 0.242;
+      if (distance > -0.6) m.face(paint, [a, 0, lo], [b, 0, lo], [b, 0, hi], [a, 0, hi], shade);
+      x += w;
+    }
+  }
+  const { x, z } = streets.fountain;
+  const point = (i: number, r: number): [number, number, number] => [
+    x + Math.cos((i * tau) / 32) * r,
+    0.008,
+    z + Math.sin((i * tau) / 32) * r,
+  ];
+  for (let i = 0; i < 32; i++) {
+    m.face(i % 2 ? p.slate : p.stone, point(i, 1.35), point(i + 1, 1.35), point(i + 1, 2.4), point(i, 2.4));
+    m.face(p.slate, point(i, 2.49), point(i + 1, 2.49), point(i + 1, 2.62), point(i, 2.62));
+  }
+}
+
+export function lighter(m: Masonry, cloth: number, sail: boolean) {
+  const point = (i: number, side: number, y: number, scale: number): [number, number, number] => {
+    const t = i / 7 - 1;
+    return [t * 4.86, y + 0.58 * t * t, side * (0.08 + 1.23 * (1 - t * t)) * scale];
+  };
+  for (let i = 0; i < 14; i++) {
+    for (const dir of [-1, 1]) {
+      const band = (y: number, h: number, scale: number, other: number, color: number) =>
+        m.face(
+          color,
+          point(i, dir, y, scale),
+          point(i + 1, dir, y, scale),
+          point(i + 1, dir, h, other),
+          point(i, dir, h, other),
+        );
+      band(-2.51, -0.89, 0.54, 1, timber);
+      band(-0.88, -0.64, 1, 1.03, cloth);
+      band(-0.64, -0.55, 1.03, 1.05, 0xf2cc81);
+    }
+    m.face(
+      0x704526,
+      point(i, -1, -0.87, 1),
+      point(i + 1, -1, -0.87, 1),
+      point(i + 1, 1, -0.87, 1),
+      point(i, 1, -0.87, 1),
+    );
+  }
+  for (const x of [-2, -1, 0, 1, 2]) m.box(timber, x, -0.63, 0, 0.38, 0.12, 2 * (1 - x * x * 0.022));
+  if (!sail) return;
+  m.box(timber, 0.31, 2.96, 0, 0.15, 7.56, 0.15);
+  for (let i = 0; i < 7; i++) {
+    const edge = (t: number, up: boolean): [number, number, number] => [
+      -3.14 + 6.05 * t,
+      up ? 0.65 + 6.03 * t : 0.65 - 0.9 * t,
+      -0.69 * Math.sin(Math.PI * t),
+    ];
+    m.face(
+      0xefd4a5,
+      edge(i / 7, false),
+      edge((i + 1) / 7, false),
+      edge((i + 1) / 7, true),
+      edge(i / 7, true),
+      0.8 + i * 0.027,
+    );
+  }
+  m.face(timber, [-3.14, 0.65, 0], [2.94, 6.69, 0], [2.88, 6.77, 0], [-3.2, 0.73, 0]);
+  flag(m, 0.31, 6.56, 0, 0.46, cloth);
+}
+
+function pier(m: Masonry, x: number, random: () => number) {
+  m.place(x, 0, 0, () => {
+    m.box(timber, 0, -0.51, -9.6, 7.2, 0.51, 9.3);
+    for (let i = 0; i < 23; i++) m.box(0xae744a, 0, -0.15, -5.24 - 0.4 * i, 7.4, 0.22, 0.39, 0.82 + random() * 0.33);
+    for (const s of [-1, 1]) {
+      for (let j = 0; j < 4; j++)
+        m.turn(
+          timber,
+          3.54 * s,
+          -5 - j * 3.1,
+          [
+            [-2.8, 0.22],
+            [0.68, 0.22],
+            [0.68, 0],
+          ],
+          8,
+        );
+      for (let j = 0; j < 3; j++) {
+        const z = -6.1 - j * 1.52;
+        m.box(0xa37042, s * 2.35, 0.66, z, 1.61, 1.35, 1.4, 0.8 + random() * 0.4);
+        for (const band of [-0.54, 0.54]) m.box(iron, s * 2.35 + band, 0.65, z, 0.11, 1.38, 1.43);
+      }
+    }
+    m.turn(timber, 0, -10, [
+      [0, 0.72],
+      [0.96, 0.72],
+      [1.08, 0.36],
+      [9.6, 0.27],
+      [9.6, 0],
+    ]);
+    m.box(timber, 0, 7.5, -12, 0.48, 0.46, 9);
+    for (const sign of [-1, 1]) {
+      m.face(
+        0x98633b,
+        [sign * 0.16, 3, -10],
+        [sign * 0.16, 3.8, -10],
+        [sign * 0.16, 7.55, -15],
+        [sign * 0.16, 7.55, -16],
+      );
+      m.face(
+        0x563821,
+        [sign * 0.14, 9.58, -10],
+        [sign * 0.14, 9.41, -10],
+        [sign * 0.14, 7.35, -16],
+        [sign * 0.14, 7.5, -16],
+      );
+    }
+    m.box(iron, 0, 5.6, -15.86, 0.068, 3.7, 0.068);
+    m.box(0xb88144, 0, 3, -15.86, 1.55, 1.55, 1.55);
+    for (const dir of [-1, 1]) m.box(iron, dir * 0.49, 3, -15.86, 0.09, 1.59, 1.59);
+  });
+}
+
+function workingQuay(m: Masonry, plan: Plan, detail: boolean) {
+  const { palette: p, halfWidth, rank, jetty } = plan;
+  const random = randomFor(plan.streets.seed ^ 0x70696572);
+  for (let x = 1 - halfWidth; x < halfWidth; x += 2) {
+    for (let i = 0; i < 3; i++)
+      m.box(i === 2 ? p.slate : p.paving, x, -0.3 - i * 0.62, -5.07, 1.99, 0.594, 0.41, 0.8 + random() * 0.3);
+    if (Math.abs(x) > 32) m.box(p.stone, x, -0.04, -5.04, 1.99, 0.16, 0.63);
+  }
+  pier(m, jetty, random);
+  if (rank < 3) pier(m, -jetty * 1.58, random);
+  const sign = Math.sign(jetty);
+  for (let i = 0; i < 6 - rank; i++) {
+    const x = i === 0 ? -sign * 25 : i === 1 ? sign * 41 : i === 2 ? -sign * 62 : i === 3 ? sign * 66 : -sign * 80;
+    if (Math.abs(x) > halfWidth - 4) continue;
+    m.place(x, -8.56 - random() * 1.14, random() * 0.56 - 0.28, () =>
+      lighter(m, i % 2 ? p.shutter : p.banner, i % 3 !== 1),
+    );
+  }
+  if (detail) paving(m, plan);
+}
+
+export function townArt(plan: Plan, quality: QualityPreset | 'sea') {
+  const detail = quality !== 'sea';
+  const m = new Masonry(),
+    glass = new Masonry();
+  const density = quality === 'high' ? 1 : quality === 'medium' ? 0.64 : quality === 'low' ? 0.29 : 0.035;
+  const quay = quayKit(m, randomFor(plan.streets.seed ^ 0x6f6c6976), density);
+  skyline(m, glass, plan);
+  workingQuay(m, plan, detail);
+  if (detail) {
+    hinterland(m, plan);
+    quay.landing();
+  }
+  quay.fountain(plan.streets.fountain.x, plan.streets.fountain.z);
+  for (const tree of plan.streets.trees) quay.olive(tree.x, tree.z);
+  const sites = streetBuildings(m, glass, quay, plan, detail);
+  return { buildings: m.data('render'), lamps: glass.data('render'), sites };
+}

@@ -10,24 +10,57 @@ use Doctrine\DBAL\Connection;
 /**
  * @phpstan-import-type Lane from Shipping
  *
- * @phpstan-type Vessel array{id:int,route:int,slot:int,phase:int,trades:bool,revision:int,name:string,hullId:string,fromMs:int,toMs:int}
+ * @phpstan-type Company array{role:string,faction:string,hullId:string}
+ * @phpstan-type Register array{prefixes:list<string>,emblems:list<string>,names:list<string>,companies:list<Company>}
+ * @phpstan-type Vessel array{id:int,route:int,slot:int,phase:int,trades:bool,revision:int,name:string,hullId:string,role:string,faction:string,fromMs:int,toMs:int}
  */
 final class MerchantFleet
 {
-    /** @var list<array{name:string,hullId:string}> */
-    private array $names;
+    public const CUSTOM_MIN = 1000000;
+
+    /** @var Register */
+    private array $register;
 
     public function __construct(string $sharedDataDir, private readonly Connection $db)
     {
-        /** @var list<array{name:string,hullId:string}> $names */
-        $names = json_decode((string) file_get_contents($sharedDataDir.'/world/mediterranean/merchants.json'), true, 16, \JSON_THROW_ON_ERROR);
-        $this->names = $names;
+        /** @var Register $register */
+        $register = Json::decode((string) file_get_contents($sharedDataDir.'/world/mediterranean/merchants.json'));
+        $this->register = $register;
     }
 
     /** @return list<string> */
     public function hulls(): array
     {
-        return array_values(array_unique(array_column($this->names, 'hullId')));
+        return array_values(array_unique(array_column($this->register['companies'], 'hullId')));
+    }
+
+    /** Company follows the ship number across changes of hull or route. Admin additions are merchants.
+     * @return Company
+     */
+    private function company(int $id): array
+    {
+        $companies = $this->register['companies'];
+        // Stagger the crew rotation each quarter of the lane to vary rigs on parallel passages.
+        $slot = ($id - 1) % 128;
+        $index = ($id - 1 - 4 * intdiv($slot, 32)) % count($companies);
+        $entry = $companies[$index];
+        if ($id >= self::CUSTOM_MIN && 'Pirates' === $entry['faction']) {
+            $entry = $companies[$index - 1];
+        }
+
+        return ['role' => $entry['role'], 'faction' => $entry['faction'], 'hullId' => $entry['hullId']];
+    }
+
+    /** Same permutation as atlas/fleet.ts. A port name disambiguates ships from other routes. */
+    private function registerName(int $route, int $slot, string $home): string
+    {
+        $book = $this->register;
+        $n = count($book['emblems']);
+        $pairs = count($book['prefixes']) * $n;
+        $code = ($route * 21 + $slot * 73) % ($pairs + count($book['names']));
+        $mark = $code < $pairs ? $book['prefixes'][intdiv($code, $n)].' '.$book['emblems'][$code % $n] : $book['names'][$code - $pairs];
+
+        return $mark.' of '.$home;
     }
 
     /** @param Lane $lane
@@ -36,9 +69,8 @@ final class MerchantFleet
     public function generated(int $route, int $slot, array $lane): array
     {
         $id = $route * 128 + $slot + 1;
-        $type = $this->names[($route + $slot) % count($this->names)];
 
-        return ['id' => $id, 'route' => $route, 'slot' => $slot, 'phase' => intdiv(2 * $lane['trip'] * $slot, $lane['count']) + $route * 7919, 'trades' => 0 === $slot % 4, 'revision' => 0, 'name' => $type['name'].' '.$id, 'hullId' => $type['hullId'], 'fromMs' => 0, 'toMs' => PHP_INT_MAX];
+        return [...$this->company($id), 'id' => $id, 'route' => $route, 'slot' => $slot, 'phase' => intdiv(2 * $lane['trip'] * $slot, $lane['count']) + $route * 7919, 'trades' => 0 === $slot % 4, 'revision' => 0, 'name' => $this->registerName($route, $slot, $lane['from']), 'fromMs' => 0, 'toMs' => PHP_INT_MAX];
     }
 
     /** @param array<string,mixed> $row
@@ -46,7 +78,9 @@ final class MerchantFleet
      */
     private function assigned(array $row): array
     {
-        return ['id' => (int) $row['npc_id'], 'route' => (int) $row['route_id'], 'slot' => 0, 'phase' => (int) $row['phase_ms'], 'trades' => (bool) $row['trades'], 'revision' => (int) $row['revision'], 'name' => (string) $row['name'], 'hullId' => (string) $row['hull_id'], 'fromMs' => (int) $row['since_ms'], 'toMs' => (int) ($row['until_ms'] ?? PHP_INT_MAX)];
+        $id = (int) $row['npc_id'];
+
+        return [...$this->company($id), 'id' => $id, 'route' => (int) $row['route_id'], 'slot' => 0, 'phase' => (int) $row['phase_ms'], 'trades' => (bool) $row['trades'], 'revision' => (int) $row['revision'], 'name' => (string) $row['name'], 'hullId' => (string) $row['hull_id'], 'fromMs' => (int) $row['since_ms'], 'toMs' => (int) ($row['until_ms'] ?? PHP_INT_MAX)];
     }
 
     /** @return list<Vessel> */

@@ -13,6 +13,7 @@
     "gn-3176219": ["wine", "timber"],
     "gn-2470656": ["olive-oil", "wine"]
   },
+  "stockBands": { "lowAtPercent": 25, "plentyAtPercent": 75 },
   "tickSeconds": 1800,
   "spread": 5,
   "startingPurseMinor": 30000

@@ -33,6 +33,13 @@ final class Tuning
         public readonly int $awayVisibleMs = 604800000,
         /** Voyage steps one roster may run for all away ships; the rest catch up on later polls. */
         public readonly int $voyageRosterStepsPerSync = 120,
+        /** The pilot uses opposed sweeps, a narrow arrival circle and no canvas close to shore. */
+        public readonly float $channelShoreM = 95.0,
+        public readonly float $channelLookAheadM = 250.0,
+        public readonly float $channelArriveM = 8.0,
+        public readonly float $channelTurnDeg = 18.0,
+        public readonly float $tackHalfWidthM = 600.0,
+        public readonly float $tackOpenWaterM = 1600.0,
     ) {
         if ($voyageStepMs <= 0 || $voyageStepMs > $segmentMaxMs) {
             throw new \InvalidArgumentException('voyageStepMs must be positive and at most segmentMaxMs.');
@@ -42,6 +49,12 @@ final class Tuning
         }
         if ($voyageRosterStepsPerSync < 0) {
             throw new \InvalidArgumentException('voyageRosterStepsPerSync must not be negative.');
+        }
+        if ($channelShoreM <= 0 || $channelLookAheadM < 0 || $channelArriveM <= 0 || $channelArriveM > $waypointArriveM || $channelTurnDeg <= 0 || $channelTurnDeg > 180) {
+            throw new \InvalidArgumentException('Invalid channel manoeuvring limits.');
+        }
+        if ($tackHalfWidthM <= 0 || $tackOpenWaterM <= $tackHalfWidthM) {
+            throw new \InvalidArgumentException('A tack needs room to turn in open water.');
         }
     }
 
@@ -68,6 +81,12 @@ final class Tuning
             Json::int($a['voyageMaxStepsPerEval'] ?? null),
             Json::int($a['awayVisibleMs'] ?? null),
             Json::int($a['voyageRosterStepsPerSync'] ?? null),
+            Json::float($a['channelShoreM'] ?? null),
+            Json::float($a['channelLookAheadM'] ?? null),
+            Json::float($a['channelArriveM'] ?? null),
+            Json::float($a['channelTurnDeg'] ?? null),
+            Json::float($a['tackHalfWidthM'] ?? null),
+            Json::float($a['tackOpenWaterM'] ?? null),
         );
     }
 }

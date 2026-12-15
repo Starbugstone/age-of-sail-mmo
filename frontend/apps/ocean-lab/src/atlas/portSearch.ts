@@ -1,0 +1,47 @@
+import type { Vec2 } from '@aos/contracts';
+import { distance, ports } from './geography';
+import { normal, townMatches } from './directory';
+import { commodities, trade } from './markets';
+
+export const offersPerPage = 8;
+export const products = [...commodities].sort((a, b) => a.name.localeCompare(b.name, 'en'));
+
+export function matchingProducts(query: string) {
+  const terms = normal(query.trim()).split(/\s+/);
+  return products.filter((p) => {
+    const name = normal(p.name + ' ' + p.id);
+    return terms.every((term) => name.includes(term));
+  });
+}
+
+/** Unrounded chart distances to quays. Keep ties stable across pages and browsers. */
+export function portsByDistance(origin: Vec2, exclude?: string) {
+  return ports
+    .filter((p) => p.town.id !== exclude)
+    .map((p) => ({ town: p.town, metres: distance(p, origin) }))
+    .sort((a, b) => a.metres - b.metres || (a.town.id < b.town.id ? -1 : a.town.id > b.town.id ? 1 : 0));
+}
+
+export type PortList = ReturnType<typeof portsByDistance>;
+export type TradeRole = 'Exporter' | 'Importer' | 'Market';
+function role(port: string, id: string): TradeRole | undefined {
+  const t = trade(port);
+  if (t.export === id || t.makes.includes(id)) return 'Exporter';
+  if (t.import === id || t.wants.includes(id)) return 'Importer';
+  return t.staples.includes(id) ? 'Market' : undefined;
+}
+
+export function matchingPorts(ordered: PortList, query: string, product = '', filter: TradeRole | '' = '') {
+  const key = normal(query.trim());
+  return ordered.flatMap((p) => {
+    if (key && !townMatches(p.town.id, key)) return [];
+    const kind = product ? role(p.town.id, product) : undefined;
+    if ((product && !kind) || (filter && kind !== filter)) return [];
+    return [{ ...p, kind }];
+  });
+}
+
+export function portRange(metres: number) {
+  if (metres < 1000) return Math.round(metres) + ' m';
+  return (metres / 1000).toLocaleString('en', { maximumFractionDigits: 1 }) + ' km';
+}

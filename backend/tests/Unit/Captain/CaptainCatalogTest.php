@@ -23,7 +23,7 @@ final class CaptainCatalogTest extends TestCase
         self::assertSame(18, $c->economy()->entrepotSlots);
         self::assertNotContains('economy/online-interim.json', $c->rulesFiles());
         self::assertSame(['Porcelain', 'Honey', 'Bronze', 'Umber', 'Ebony'], $c->palette()['skin']);
-        self::assertSame(['hat', 'beard', 'queue'], $c->lookToggles());
+        self::assertSame(['hat', 'beard', 'queue', 'female'], $c->lookToggles());
         self::assertSame(40 * 60 + 10 * 50, $c->holdMassKg(['olive-oil' => 40, 'salt' => 10]));
     }
 

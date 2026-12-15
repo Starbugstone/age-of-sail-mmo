@@ -13,7 +13,7 @@ use Doctrine\DBAL\Connection;
  *
  * @phpstan-import-type Waypoint from VoyageCourse
  *
- * @phpstan-type VoyageRow array{actor_id: int, scene_id: string, rev: int, status: string, waypoints: list<Waypoint>, sails: string, hull_id: string, load_permille: int, t0_ms: int, start_pose: Pose|null, checkpoint: VoyageCheckpoint|null, arrived_at_ms: int|null, plan_epoch: int, rev_base: int, rev_step: int, away_sailed_m: float, command_id: string, command_hash: string, command_answer: array<string, mixed>|null, visible_until_ms: int, min_x: int, max_x: int, min_z: int, max_z: int, updated_at_ms: int}
+ * @phpstan-type VoyageRow array{actor_id: int, scene_id: string, rev: int, status: string, waypoints: list<Waypoint>, sails: string, hull_id: string, load_permille: int, refits: int, t0_ms: int, start_pose: Pose|null, checkpoint: VoyageCheckpoint|null, arrived_at_ms: int|null, plan_epoch: int, rev_base: int, rev_step: int, away_sailed_m: float, command_id: string, command_hash: string, command_answer: array<string, mixed>|null, visible_until_ms: int, min_x: int, max_x: int, min_z: int, max_z: int, updated_at_ms: int}
  * @phpstan-type AwayCandidate array{voyage: VoyageRow, name: string, hullId: string, epoch: int, revision: int, plan: Plan, leaseUntilMs: int}
  */
 final class VoyageStore
@@ -127,7 +127,7 @@ final class VoyageStore
             return null;
         }
 
-        return new VoyageCourse($row['actor_id'], $row['scene_id'], $row['rev'], $row['t0_ms'], $row['start_pose'], $row['waypoints'], $row['sails'], $row['hull_id'], $row['load_permille']);
+        return new VoyageCourse($row['actor_id'], $row['scene_id'], $row['rev'], $row['t0_ms'], $row['start_pose'], $row['waypoints'], $row['sails'], $row['hull_id'], $row['load_permille'], $row['refits']);
     }
 
     /**
@@ -153,6 +153,7 @@ final class VoyageStore
             'sails' => (string) $r['sails'],
             'hull_id' => (string) $r['hull_id'],
             'load_permille' => (int) $r['load_permille'],
+            'refits' => (int) $r['refits'],
             't0_ms' => (int) $r['t0_ms'],
             'start_pose' => null === $pose ? null : new Pose(Json::float($pose['x'] ?? null), Json::float($pose['z'] ?? null), Json::float($pose['h'] ?? null), Json::float($pose['v'] ?? null)),
             'checkpoint' => null === $r['checkpoint'] ? null : VoyageCheckpoint::fromArray(Json::decode((string) $r['checkpoint'])),

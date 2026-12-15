@@ -1,0 +1,13 @@
+{#
+    The captain details dialog, filled by ui/captain-details.js from GET /account/captains/{id}.
+    Links marked data-captain-details open it; without JavaScript they open the same details as a page.
+#}
+<dialog id="captain-dialog" class="captain-dialog" aria-labelledby="captain-dialog-label">
+    <div class="captain-dialog-bar">
+        <span id="captain-dialog-label" class="captain-dialog-label">Captain details</span>
+        <button type="button" class="secondary captain-dialog-close" data-dialog-close>
+            <span aria-hidden="true">✕</span> Close
+        </button>
+    </div>
+    <div class="captain-dialog-body" data-dialog-body></div>
+</dialog>

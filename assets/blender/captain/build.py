@@ -13,6 +13,7 @@ sys.path.insert(0, str(here))
 from workshop import chunks, clamp, point
 from portrait import make_portrait
 from uniform import make_uniform
+from fitting import shape, tresses
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version = 0
@@ -40,13 +41,17 @@ def joint(name, parent, x, y, z=0):
 
 joint("Hips", None, 0, 910)
 joint("Spine", "Hips", 0, 1050)
-joint("Head", "Spine", 0, 1530, 8)
+joint("Chest", "Spine", 0, 1190)
+joint("Head", "Chest", 0, 1530, 8)
+joint("Ponytail", "Head", 0, 1550, -110)
 for sign, suffix in [(-1, "L"), (1, "R")]:
     joint("Thigh" + suffix, "Hips", 92 * sign, 907)
     joint("Shin" + suffix, "Thigh" + suffix, 107 * sign, 492, 17)
     joint("Foot" + suffix, "Shin" + suffix, 117 * sign, 94)
-    joint("Arm" + suffix, "Spine", 194 * sign, 1428)
+    joint("Arm" + suffix, "Chest", 194 * sign, 1428)
     joint("Elbow" + suffix, "Arm" + suffix, 262 * sign, 1118, -23)
+    joint("Wrist" + suffix, "Elbow" + suffix, 282 * sign, 846, 43)
+    joint("Fingers" + suffix, "Wrist" + suffix, 282 * sign, 772, 53)
     joint("Tail" + suffix, "Hips", 98 * sign, 946, -65)
 bpy.ops.object.mode_set(mode="OBJECT")
 
@@ -75,6 +80,7 @@ for name, tint in colors.items():
 
 make_portrait()
 make_uniform()
+tresses()
 blink, *_ = chunks.pop("Blink")
 
 for part, (verts, faces, weights, mats, tones) in chunks.items():
@@ -88,6 +94,15 @@ for part, (verts, faces, weights, mats, tones) in chunks.items():
         closed.value = 0
         for vertex, position in zip(closed.data, blink, strict=True):
             vertex.co = position
+    if part in {"Uniform", "Beard"}:
+        obj.shape_key_add(name="Basis")
+        alternate = obj.shape_key_add(name="Female")
+        fabric = {index: mat for face, mat in zip(faces, mats, strict=True) for index in face}
+        for i, vertex in enumerate(alternate.data):
+            vertex.co = shape(verts[i], weights[i], fabric[i])
+    if part == "Tresses":
+        obj.hide_render = True
+        obj.hide_set(True)
     obj.parent = rig
     names = sorted(set(mats))
     for name in names:
@@ -102,6 +117,13 @@ for part, (verts, faces, weights, mats, tones) in chunks.items():
         tint.data[i].color = (*map(clamp, v), 1)
     groups = {b.name: obj.vertex_groups.new(name=b.name) for b in rig.data.bones}
     for i, weight in enumerate(weights):
+        if part == "Queue":
+            free = clamp((1.56 - verts[i][2]) / 0.045)
+            weight = {"Head": 1 - free, "Ponytail": free}
+        if "Spine" in weight:
+            chest = clamp((verts[i][2] - 1.10) / 0.24)
+            share = weight["Spine"] * chest * chest * (3 - 2 * chest)
+            weight = {**weight, "Spine": weight["Spine"] - share, "Chest": share}
         assert 1 <= len(weight) <= 4 and all(0 <= v <= 1 for v in weight.values())
         assert abs(sum(weight.values()) - 1) < 0.0001
         for name, value in weight.items():
@@ -140,6 +162,7 @@ bpy.ops.export_scene.gltf(
     export_animations=False,
     export_yup=True,
     export_skins=True,
+    export_try_sparse_sk=True,
     export_vertex_color="MATERIAL",
     export_all_vertex_colors=False,
 )

@@ -31,21 +31,25 @@ final class StraightRouteLegs implements RouteLegs
             if (null !== $coast->check($wp['x'], $wp['z'])) {
                 throw MovementException::routeBlocked($leg);
             }
-            // A ship already closer to the shore (at a quay) may leave, but never get closer.
-            $need = 0 === $leg ? min($margin, $coast->clearance($x, $z, $margin)) - 1e-6 : $margin;
+            // A ship inside the margin may leave it, never use that reduced
+            // clearance for a destination or the rest of a long leg.
+            $startRoom = 0 === $leg ? $coast->clearance($x, $z, $margin) : $margin;
             $length = hypot($wp['x'] - $x, $wp['z'] - $z);
+            $exitAt = $startRoom < $margin ? min($length, $tuning->channelShoreM) : 0.0;
             for ($d = 0.0;;) {
                 $d = min($length, $d);
                 $px = $length > 0 ? $x + ($wp['x'] - $x) * $d / $length : $x;
                 $pz = $length > 0 ? $z + ($wp['z'] - $z) * $d / $length : $z;
                 $room = $coast->clearance($px, $pz, self::SEARCH_M);
+                $need = $d < $exitAt ? $startRoom - 1e-6 : $margin;
                 if ($room < $need || $coast->onLand($px, $pz)) {
                     throw MovementException::routeBlocked($leg);
                 }
                 if ($d >= $length) {
                     break;
                 }
-                $d += max($tuning->coastSampleMaxM, $room - $margin);
+                $next = $d + max($tuning->coastSampleMaxM, $room - $margin);
+                $d = $d < $exitAt ? min($next, $exitAt) : $next;
             }
             $x = $wp['x'];
             $z = $wp['z'];

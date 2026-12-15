@@ -87,6 +87,21 @@
   font-style: italic;
   font-weight: 500;
 }
+.mp-captain-label[data-faction='Merchants'] {
+  color: #b7ede2;
+}
+.mp-captain-label[data-faction='Merchants'] .mp-guest-tag {
+  border-color: #9bd6c8;
+  background: #0c393ded;
+}
+.mp-captain-label[data-faction='Pirates'] {
+  color: #ffb59e;
+}
+.mp-captain-label[data-faction='Pirates'] .mp-guest-tag {
+  color: #ffdfcf;
+  border-color: #f59976;
+  background: #561f1cec;
+}
 .mp-away {
   font-size: 0.8em;
   font-style: italic;

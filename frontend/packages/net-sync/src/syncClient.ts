@@ -426,7 +426,7 @@ export class SyncClient {
     return promise;
   }
 
-  private isActive(): boolean {
+  isActive(): boolean {
     return (
       this.currentState === 'joining' ||
       this.currentState === 'catching_up' ||

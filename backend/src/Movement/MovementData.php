@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\Shipyard\Refits;
 use App\Weather\Solar;
 
 /**
@@ -91,7 +92,7 @@ final class MovementData
         return new Pose(Json::float($pos['x'] ?? null), Json::float($pos['z'] ?? null), Json::float($spawn['headingRad'] ?? null), 0.0);
     }
 
-    public function hull(string $id): ?Hull
+    public function hull(string $id, int $refits = 0): ?Hull
     {
         if (1 !== preg_match('/^[a-z0-9-]{1,64}$/', $id) || !is_file($this->path('ships/'.$id.'.json'))) {
             return null;
@@ -101,24 +102,30 @@ final class MovementData
             return null;
         }
         $polar = Json::arr($h['polar'] ?? null);
+        $physics = Json::arr($h['physics'] ?? null);
+        $yard = $refits ? $this->read('economy/lab-shipyard.json') : [];
+        $rowing = ($refits & Refits::SWEEPS) ? Json::float($yard['rowingMultiplier'] ?? null) : 1.0;
+        $acceleration = ($refits & Refits::CANVAS) ? Json::float($yard['accelerationTimeMultiplier'] ?? null) : 1.0;
 
         return new Hull(
             $id,
             Json::float($h['massEmptyKg'] ?? null),
             Json::float($h['cargoCapacityKg'] ?? null),
-            Json::float($h['rowingSpeedMs'] ?? null),
+            Json::float($h['rowingSpeedMs'] ?? null) * $rowing,
             Json::float($h['maxSpeedMs'] ?? null),
-            Json::float($h['accelTimeSec'] ?? null),
+            Json::float($h['accelTimeSec'] ?? null) * $acceleration,
             Json::float($h['coastTimeSec'] ?? null),
             Json::float($h['maxYawRateRadS'] ?? null),
             Json::floats($polar['twaDeg'] ?? null),
             Json::floats($polar['speedFactor'] ?? null),
             // Leave room to turn a loaded hull in the illustrative 1:4 shallows.
             ceil(hypot(Json::float($h['lengthM'] ?? null), Json::float($h['beamM'] ?? null)) / 2 + 4 * Json::float($h['draftLoadedM'] ?? null)),
+            Json::float($physics['capsuleLengthM'] ?? null),
+            Json::float($physics['capsuleRadiusM'] ?? null),
         );
     }
 
-    public function canAnchor(Pose $pose, string $hull, ?int $ms = null): bool
+    public function canAnchor(Pose $pose, string $hull, int $ms): bool
     {
         $bow = Json::float($this->read('ships/'.$hull.'.json')['lengthM'] ?? null) / 2;
         $x = $pose->x + sin($pose->h) * $bow;
@@ -134,7 +141,7 @@ final class MovementData
         return $this->onShallowBank($x, $z, $ms);
     }
 
-    public function onShallowBank(float $x, float $z, ?int $ms = null): bool
+    public function onShallowBank(float $x, float $z, int $ms): bool
     {
         $catalog = $this->read('world/mediterranean/fishing-grounds.json');
         foreach (Json::arr($catalog['grounds'] ?? []) as $raw) {
@@ -147,16 +154,42 @@ final class MovementData
             if (!$spots) {
                 continue;
             }
-            $check = null === $ms ? $spots : [$spots[intdiv($ms, 86400000) % count($spots)]];
-            foreach ($check as $spotRaw) {
-                $p = Json::arr($spotRaw);
-                if (hypot($x - Json::float($p['x'] ?? null), $z - Json::float($p['z'] ?? null)) <= $radius) {
-                    return true;
-                }
+            $p = Json::arr($spots[intdiv($ms, 86400000) % count($spots)]);
+            if (hypot($x - Json::float($p['x'] ?? null), $z - Json::float($p['z'] ?? null)) <= $radius) {
+                return true;
+            }
+        }
+        $radius = Json::int($catalog['coastalRadiusM'] ?? null);
+        foreach ($this->read('world/mediterranean/banks.json') as $spots) {
+            $p = $this->reefSpot(Json::arr($spots), $ms);
+            if (null !== $p && hypot($x - $p['x'], $z - $p['z']) <= $radius) {
+                return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * The old harbour marks have no charted depth. Never grant a new
+     * anchorage or cast from that file during a partial deployment.
+     *
+     * @param array<array-key, mixed> $spots
+     *
+     * @return array{x: float, z: float}|null
+     */
+    private function reefSpot(array $spots, int $ms): ?array
+    {
+        if (!$spots) {
+            return null;
+        }
+        $p = Json::arr($spots[intdiv($ms, 86400000) % count($spots)]);
+        $depth = Json::int($p['depthM'] ?? 0);
+        if ($depth <= 0 || $depth > Json::float($this->read('sailing/anchor.json')['maxDepthM'] ?? null)) {
+            return null;
+        }
+
+        return ['x' => Json::float($p['x'] ?? null), 'z' => Json::float($p['z'] ?? null)];
     }
 
     /** @return FishingGround|null */
@@ -226,14 +259,14 @@ final class MovementData
             return $offshore;
         }
         $spots = Json::arr($this->read('world/mediterranean/banks.json')[$port] ?? []);
-        if (!$spots) {
+        $p = $this->reefSpot($spots, $ms);
+        if (null === $p) {
             return null;
         }
         $catalog = $this->read('world/mediterranean/fishing-grounds.json');
-        $radius = Json::int($catalog['coastalRadiusM'] ?? 220);
-        $p = Json::arr($spots[intdiv($ms, 86400000) % count($spots)]);
-        $cx = Json::float($p['x'] ?? null);
-        $cz = Json::float($p['z'] ?? null);
+        $radius = Json::int($catalog['coastalRadiusM'] ?? null);
+        $cx = $p['x'];
+        $cz = $p['z'];
         if (hypot($pose->x - $cx, $pose->z - $cz) > $radius) {
             return null;
         }

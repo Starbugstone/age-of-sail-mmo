@@ -6,7 +6,7 @@
 export const SAIL_SETTINGS = ['full', 'reefed', 'furled'] as const;
 export type SailSetting = (typeof SAIL_SETTINGS)[number];
 
-export const PLAN_END_REASONS = ['open', 'lease', 'weather', 'coast', 'edge', 'arrived'] as const;
+export const PLAN_END_REASONS = ['open', 'lease', 'weather', 'coast', 'edge', 'contact', 'arrived'] as const;
 export type PlanEndReason = (typeof PLAN_END_REASONS)[number];
 
 export const INTENT_OUTCOMES = ['accepted', 'stale'] as const;
@@ -49,6 +49,8 @@ export interface PlanStart {
 }
 
 export interface Leg {
+  /** Owner-only voyage propulsion, in effect until changed by a later leg. */
+  drive?: 'oars' | 'reefed' | 'full';
   /** Duration, positive integer milliseconds. */
   ms: number;
   /** Yaw rate, rad/s, positive = starboard. */
@@ -208,6 +210,7 @@ export interface MerchantPlan {
   startMs: number;
 }
 export interface SeaState {
+  refits?: ('sweeps' | 'canvas')[];
   anchored: boolean;
   castMs: number | null;
   readyMs: number | null;
@@ -330,6 +333,7 @@ function parseLeg(value: unknown, path: string): Leg {
   const tau = finite(o, 'tau', path);
   if (!(tau > 0)) throw new ProtocolError(`${path}.tau`, 'expected a response time above 0');
   return {
+    ...(o.drive !== undefined && { drive: oneOf(o, 'drive', path, ['oars', 'reefed', 'full'] as const) }),
     ms: integer(o, 'ms', path, 1),
     w: finite(o, 'w', path),
     vt: finite(o, 'vt', path),
@@ -367,7 +371,7 @@ function parseTown(value: unknown, path: string): TownPose {
   const o = object(value, path);
   const look: TownPose['look'] = {};
   const choices = object(o.look, path + '.look');
-  for (const key of ['skin', 'hair', 'coat', 'sash', 'hat', 'beard', 'queue']) {
+  for (const key of ['skin', 'hair', 'coat', 'sash', 'hat', 'beard', 'queue', 'female']) {
     const v = choices[key];
     if (typeof v === 'boolean' || (typeof v === 'string' && v.length <= 32)) look[key] = v;
   }
@@ -460,7 +464,16 @@ export function parseIntentResponse(value: unknown): IntentResponse {
 
 function parseSea(value: unknown): SeaState {
   const sea = object(value, 'sync.sea');
+  const refits =
+    sea.refits === undefined
+      ? undefined
+      : array(sea.refits, 'sync.sea.refits', 2).map((id) => {
+          if (id !== 'sweeps' && id !== 'canvas') throw new ProtocolError('sync.sea.refits', 'unknown refit');
+          return id;
+        });
+  if (refits && new Set(refits).size !== refits.length) throw new ProtocolError('sync.sea.refits', 'duplicate refit');
   return {
+    ...(refits && { refits }),
     anchored: boolean(sea, 'anchored', 'sync.sea'),
     castMs: sea.castMs === null ? null : integer(sea, 'castMs', 'sync.sea', 0),
     readyMs: sea.readyMs === null ? null : integer(sea, 'readyMs', 'sync.sea', 0),

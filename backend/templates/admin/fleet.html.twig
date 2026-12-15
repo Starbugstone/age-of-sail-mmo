@@ -71,7 +71,7 @@
                 <tbody id="fleet-ships">
                 {% for ship in ships %}
                 <tr data-ship="{{ ship.id }}" {% if ship.id == npc %}aria-selected="true"{% endif %}>
-                    <th scope="row">{{ ship.name }} <small class="muted">#{{ ship.id }} · {{ ship.hullId|replace({'-':' '}) }}</small></th>
+                    <th scope="row">{{ ship.name }} <small class="muted">#{{ ship.id }} · {{ ship.faction }} · {{ ship.role }} · {{ ship.hullId|replace({'-':' '}) }}</small></th>
                     <td>{{ ship.destination }}<br><small class="muted">{{ ship.knots ? ship.knots|number_format(1) ~ ' kn' : 'At quay' }} · {{ ship.trades ? ship.goods|replace({'-':' '})|capitalize : 'No trade' }}</small></td>
                     <td><a href="{{ path('admin_fleet', {npc: ship.id}) }}">Show</a> · <a href="{{ path('admin_fleet_ship', {id: ship.id}) }}">Edit</a></td>
                 </tr>

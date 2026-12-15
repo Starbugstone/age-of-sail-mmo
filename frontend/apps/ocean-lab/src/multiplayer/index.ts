@@ -11,6 +11,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type {
   Vec2,
   FrameContext,
+  HelmInput,
   OceanSystem,
   QualityPreset,
   ShipMotionState,
@@ -39,7 +40,7 @@ import {
 } from '@aos/net-sync';
 import { connectionBadge, reconcilesOwner } from './connection';
 import { helmOrder, shouldSendOrder, type HelmOrder, type HelmReading } from './intent';
-import { correctedState, correctionGapM, ownerPose, reachedStop, type OwnerPoseLike } from './owner';
+import { correctedState, correctionGapM, ownerPose, reachedStop, voyageHelm, type OwnerPoseLike } from './owner';
 import type { NameplateFilter } from './nameplates';
 import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
 import { ConnectionBadgeView } from './badge';
@@ -75,6 +76,8 @@ export interface MultiplayerHost {
   town?(): TownOrder | undefined;
   onTown?(own: TownPose | undefined, entries: RosterEntry[]): void;
   onSea?(sea: SeaState, at: number): void;
+  onHullContact?(): void;
+  placeShips?(samples: RemoteSample[]): RemoteSample[];
   onJoin?(plan: MovementPlan, current: TrajectoryPose): void;
   onState?(state: SyncState): void;
   /** A voyage reported by a join, a sync or a voyage command; null when there is none. */
@@ -121,6 +124,7 @@ export interface MultiplayerInspection {
 }
 
 export interface MultiplayerSession {
+  voyageHelm(): HelmInput | null;
   serverNowMs(): number | null;
   reachedStop(mark: Vec2): OwnerPoseLike | null;
   /** `nameplates`: the "Names over ships" preference, or 'off' while the HUD is hidden. */
@@ -133,6 +137,7 @@ export interface MultiplayerSession {
   resize(): void;
   pick(x: number, y: number, touch: boolean): number | undefined;
   hailing(id: number): boolean;
+  leaveForSignOut(this: void): Promise<(() => void) | undefined>;
   inspect(): MultiplayerInspection;
   dispose(): void;
 }
@@ -237,8 +242,18 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     const corrected = reconcileOwner(ownerPose(local), server, dtSec);
     // When the server stops at the coast, continued local thrust would otherwise
     // push the bow through its clearance margin on every frame.
-    if (!server.moving && (plan.end === 'coast' || plan.end === 'edge' || plan.end === 'arrived')) {
+    if (!server.moving && ['coast', 'edge', 'arrived', 'contact'].includes(plan.end)) {
+      if (plan.end === 'contact') host.onHullContact?.();
       host.applyOwner({ ...local, pos: { x: server.x, z: server.z }, speedMs: 0, headingRad: corrected.h }, false);
+      return;
+    }
+    if (client.voyageActive && client.voyage?.status === 'sailing') {
+      // The local tack planner cannot predict the server's turns at chart gates.
+      // Read the continuous approved path, keeping local rig and wave animation.
+      host.applyOwner(
+        { ...local, pos: { x: server.x, z: server.z }, headingRad: server.h, speedMs: server.v },
+        corrected.snapped,
+      );
       return;
     }
     const next = correctedState(local, corrected);
@@ -265,10 +280,23 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         opacity: roster.opacity(actorId, serverNow),
       });
     }
-    return out;
+    return host.placeShips?.(out) ?? out;
   }
 
+  let disposed = false;
   const session: MultiplayerSession = {
+    async leaveForSignOut() {
+      // A displaced tab must never reclaim another tab's helm if sign-out fails.
+      if (!client.isActive()) return;
+      await client.leave();
+      return () => {
+        if (!disposed && client.state === 'stopped') client.join(host.sceneId, host.hullId);
+      };
+    },
+    voyageHelm: () =>
+      client.voyageActive && client.voyage?.status === 'sailing' && client.ownPlan && client.clock.isSynced
+        ? voyageHelm(client.ownPlan, client.serverNow())
+        : null,
     reachedStop: (mark) =>
       !client.voyageActive && client.clock.isSynced ? reachedStop(client.ownPlan, mark, client.serverNow()) : null,
     serverNowMs: () => (client.clock.isSynced ? client.serverNow() : null),
@@ -323,6 +351,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       };
     },
     dispose() {
+      disposed = true;
       for (const off of unsubscribe) off();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);

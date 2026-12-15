@@ -4,6 +4,32 @@ Open **Market** on the chart or when visiting a town. Read prices from anywhere.
 
 Each listed good shows how its price compares with the map average, for example `▼ 31% below map average (13.44)`. For cargo in the hold or the entrepôt, the board shows the average price you paid and how much more or less each unit sells for here. **Word on the quay** lists nearby shortages and gluts, then standing trade links. The tavern repeats the links and the chart's town card lists what each town makes and wants.
 
+## Find a market for a product
+
+Choose **Find a product** in any market. Search all 23 goods by name, including cargo this town does not trade. **Find ports** on a local good opens its results directly. The nearest quays come first. Narrow the list by town, country, importer or exporter. Use **Next** to see more. Each row shows current buy and sell prices. **Stock** estimates how much you can buy. **Room** estimates how much you can deliver. A scarce market may already be empty or full.
+
+Both estimates use the normal reserve for that port and product. The initial thresholds in [coastal-markets.json](../shared/data/economy/coastal-markets.json) show **scarce** below 25%, **low** from 25% to below 75% and **plenty** from 75% up. These are tuning defaults. The product list shows bands at every distance. The trade board shows exact units and the Max buttons when your ship can trade at that quay.
+
+The margin per unit compares the destination's sell price with the average you paid for cargo aboard. Without a recorded cost it uses the local buy price when available. Choose **Compare** to estimate a whole shipment at the posted prices. The estimate assumes the buyer can take it all. **Compare resale** also lists every other port in distance order, even if it does not trade a particular good.
+
+Distances are straight lines from the market quay. On the atlas the town directory measures from your ship, or from the centre of the chart without a ship. Choose a product in the directory to find a destination and plot its approach. Islands, wind and narrow passages can make the voyage longer.
+
+In a market opened from the atlas, select a port name in the results to see its quay on the chart. **Plot approach** is a separate action.
+
+The browser filters the shared catalogue before paging. A signed-in captain gets the current [offers](api.md#product-offers) with one read per page of eight ports. A solo or guest voyage uses the same prices and balances as its own boards. The open market refreshes every minute while visible. Searching makes no orders and reserves no stock.
+
+## Planning a cargo
+
+Use the map average to spot a bargain. Then compare **Buy** at the departure port with **Sell** at the destination. Check the buyer’s **Room** before loading and leave a margin if space looks scarce. A stall fills at twice its normal reserve. Other captains can trade while you sail, and prices can change on the hour and half-hour, so the comparison shows what you could earn at the current quotes.
+
+For this example, assume both ports start at their default reserves with no intervening trades or merchant calls. We know the counts from the game data. In play you see the exact destination stock only at the quay.
+
+1. Lefkáda sells fresh fish for 1.11 silver per crate. Your starting 300 silver buys up to 270 of its 285 crates.
+2. Préveza pays 1.78 and already has 172 crates. Its limit is 344, leaving room for **172**. Buying all 270 would leave 98 aboard.
+3. Load 172 crates (4,300 kg) for 190.92 silver. Selling them for 306.16 earns **115.24 silver**. Consider the sailing time and possible return cargo when comparing that profit with a longer voyage.
+
+Immediately after that purchase, Lefkáda has 113 crates left. Its posted buy price remains 1.11. At the next UTC half-hour boundary the stall recovers 12 crates to reach 125. The separate quantity used for pricing falls from 285 to 270, raising the buy price to 1.12. This is why a short stall can still look cheap.
+
 ## Mediterranean markets
 
 The [shared defaults](../shared/data/economy/coastal-markets.json) and stable settlement id determine each commodity's local target and base value. Five ports have explicit staple specialties. The others have reproducible gameplay assignments. Neither the categories nor the goods are historical population or production estimates.
@@ -26,6 +52,10 @@ The server and the browser only read the table. Run `node tools/economy/port-goo
 
 `captain_cargo.cost_minor` holds what each hold or entrepôt stack cost, using the average-cost method ([`CostBasis`](../backend/src/Market/CostBasis.php)). A purchase adds its total. A sale removes its share of the cost, rounded down. A store or withdrawal moves that share with the units. A catch adds units at no cost. An emptied stack loses its row and its cost. The value is written in the order's transaction, after the cargo row and under the locks the order already holds. Cargo held before migration `20261214200000` has a NULL cost and shows **Price paid unknown** until that stack is emptied. The board returns totals; the client divides by units. Solo saves keep the same totals locally, and older solo stacks also read as unknown. The cost is information only. It moves no silver, has no ledger lines and plays no part in the audit.
 
+### Pricing and replenishment
+
+This section describes the running half-hour rules. The [live order pricing decision](decisions.md#2026-12-15--live-order-pricing-and-public-market-prices) describes the planned quantity-sensitive order totals and price history. Public prices, availability bands and nearest-first product search already use the current quotes.
+
 | Market | Count | Typical reserve | Maximum price swing before spread | Units recovered each half-hour |
 | --- | ---: | ---: | ---: | ---: |
 | Major port | 32 | 600 | 18% | 30 |
@@ -37,13 +67,42 @@ The board holds one buy price and one sell price per good throughout each UTC ha
 
 At each boundary the pricing stock moves toward the closing player balance by at most one twentieth of the target reserve, rounded up to a whole unit. Stock recovers separately. Temporary merchant lots expire at the boundary. The price uses the tier’s linear swing around the reserve, then a 5% spread on either side. Projection is read-only and evaluates at most the last 60 steps, enough to cover twice the reserve and a return to target. The locked order saves the projected pricing stock alongside the new physical stock. An explicit admin price or stock reset sets a new basis immediately.
 
+### Cargo at sea and ashore
+
+**Inventory** or **I** opens a read-only manifest at sea. The signed-in game reads the [inventory endpoint](api.md) on open and on **Refresh**. One query returns this captain’s purse, hold and acquisition costs together. Solo uses the saved trade record and guest play uses the current page’s memory. A fresh fish unit is a 25 kg crate. Four crates add 100 kg. Existing saves, prices and ledger quantities retain their meaning.
+
+Each square holds one stack of a commodity, with 18 squares per page. A stack is a view of the total quantity, grouped by the commodity’s stack limit. The Mediterranean brig still carries up to 120,000 kg. A new page appears as needed. Selecting a square shows the contents, weight, total units of that good and average cost.
+
+At the **Entrepôt**, choose a stack on either side, enter the amount and choose **Deposit** or **Withdraw**. The quantity starts at one stack or the amount that fits. **Max** includes other stacks of that good, subject to free weight and the command limit of 10,000 units. The server validates the quantity and destination again. Read-only town tours allow inspection only.
+
 ### Scheduled merchants and fishing
 
 One merchant slot in four trades at the shared stalls. At departure it removes one unit of the outbound commodity. Arrival adds one to the destination. Each port uses only the routes calling there. Integer round-trip counts project the net change since the half-hour boundary, capped by available stock and capacity. The locked order and read-only board use the same calculation. Stored units include the latest applied change in `merchant_flow`. Subtract that value before recovery and reapply the current projection once. The public lots clear at the next boundary. This models market supply and demand without individual NPC wallets or background writes.
 
-A registered captain's cast and haul take the same captain, movement and inventory locks as trade. The movement row holds the cast time and next permitted cast. An anchored ship cannot change position. A haul uses the bank for the cast day, even across midnight. A cast moves no assets. A successful haul writes one positive fresh-fish hold entry against `fishing`, matching the receipt for two to four units. Capacity failure rolls everything back. Replaying a command returns its receipt. A lost response can also be resolved by checking gear on sync and cargo on the market board. Guest cargo lives only for the page and has no access to persistent orders.
+A registered captain's cast and haul take the same captain, movement and inventory locks as trade. The movement row holds the original ground ID, cast time and next permitted cast. Midnight moves new casts only. Leaving the original ground abandons the catch, and only trolling gear can stay out when making way. A cast moves no assets. A successful haul writes one positive fresh-fish hold entry against `fishing`, matching the receipt in crates. Capacity failure rolls everything back. Replaying a command returns its receipt. After a lost response check gear on sync and cargo in **Inventory**. Guest cargo lives only for the page and has no access to persistent orders.
+
+Apply migration `20261215160000` before updating the game. It adds a nullable ground ID to the movement row. An older cast without a verifiable ground clears on sync and can be set afresh. To roll back, restore the previous release before dropping the new column. No inventory, paid cost or receipt changes during migration or rollback.
+
+### Mediterranean shipyards
+
+Dock, go ashore and choose **Shipyard** at any Mediterranean port. The yard shows hold use, current draft, empty-ship ratings, the quote and the purse after fitting. Chart visits and guests sailing on the shared sea can inspect the options. Each registered captain or solo player can fit both upgrades once on the merchant brig. The [shared price book](../shared/data/economy/lab-shipyard.json) sets these tuning defaults.
+
+| Fitting | Price in soldi | Effect |
+| --- | ---: | --- |
+| Long sweeps | 5,500 | 20% higher rowing speed, from 1.20 to 1.44 m/s |
+| Light canvas | 8,500 | 15% shorter acceleration time constant, from 4.40 to 3.74 s empty |
+
+The [captain selected in this tab](captains.md#tabs) owns the ship and its fittings. Each captain has a separate active hull, purchased items, purse and command history, even on a shared account. Neither fitting changes the 120,000 kg hold, the speed ceiling or cargo cost. The next sailing plan uses the new ratings. A voyage keeps the fittings it departed with, including when evaluated after a disconnect.
+
+Online, a [refit order](api.md#markets) takes the captain lock and reads the command receipt `FOR UPDATE` so a concurrent retry sees the previous commit. It then locks movement, owned items and cargo in that order. The server verifies the active lease, epoch and hull, a matching `town_walk.port`, and the usual quay checks including furled sails and stowed oars. It checks the item, ownership, price and purse itself. The first successful order can commission the captain with the usual separate 30,000 soldi grant and free brig. A refusal rolls that back too.
+
+One transaction adds the item at its paid price to `captain_ship_item`, debits the purse, records a `refit` receipt and one matching negative silver line against `shipyard:<port>`, and updates the active movement row. No port stock is locked or changed. The [auditor](../backend/README.md#ledger-invariants) reconciles purchases at the historical price. **Retry order** sends the original command unchanged after lost confirmation. The same key and payload replay the receipt even after leaving port. Changing the payload conflicts. A fresh key for installed equipment is refused. Reopening the yard reads the current gear and purse.
+
+Solo uses the same prices and multipliers. The yard rereads the trade save under the market's browser lock where available and commits the purse and at most two fitting receipts in one storage write. Old saves start with no fittings. Failed writes grant nothing. Use one tab where browser locks are unavailable.
 
 ### Server and recovery
+
+Apply migration `20261215120000` before the server and client. It adds `refits` to `movement_actor` and `movement_voyage` (0 for existing rows, 1 for sweeps, 2 for canvas, 3 for both). For rollback revert the code first, keep the columns, preserve owned items, receipts and ledger, and retain the refit-aware audit. Old movement code ignores fittings. If dropping the columns is necessary, finish active voyages and back up first. The down migration loses their departure settings. A later upgrade restores the ship's gear from ownership on join.
 
 Migration `20261214200000` adds a nullable `captain_cargo.cost_minor`. It is additive: an older release ignores it, and new cargo it writes reads as unknown. The down migration drops only the recorded costs. Ship `goods.json` and `port-goods.json` with the code that reads them. A port missing from the table fails its board with a server error rather than trading the wrong goods.
 
@@ -62,8 +121,6 @@ For a private transfer the same endpoint checks the quay and locks the captain, 
 
 Solo mode keeps its own purse, hold, entrepôt and stocks in one browser storage entry. It uses the same price curve. Solo travel shortcuts and data never affect the server. The legacy fixed-price markets below are test fixtures.
 
-## Further design
-
 ## Administrative changes
 
 Each **Town markets** save locks one `port_stock` row using the same insert and locking read as a player order. The form must match both its revision and the projected stock. Trades and admin changes increment the revision. A stale or repeated request changes nothing. After an interrupted response, reload the board and check the admin log. Policy values use integer soldi (10–100,000), reserve (1–10,000), recovery (zero to reserve per half-hour) and stock (zero to twice reserve). A save sets the displayed stock including merchant flow so earlier deliveries are counted once. A reset clears the three policy overrides and starts from the default reserve plus the current flow. All figures are tuning limits.
@@ -74,7 +131,11 @@ Fleet assignments use server UTC intervals. A trading merchant contributes calls
 
 Migration `Version20261214150000` adds nullable policies and a revision defaulting to zero, plus the indexed assignment table. Roll back code first and keep the expanded schema. The old release ignores custom schedules and pricing, so pause trading during recovery. The development down migration discards assignments and policies. Restore the pre-migration backup if the data must be recovered.
 
-## Market state
+## Further design
+
+The following market state, production and world event proposals go beyond the current [half-hour recovery rules](#pricing-and-replenishment). The running game computes stock from the saved balance, reserve, recovery rate and merchant visits. It creates a stock row when a player order or administrator first changes that listing.
+
+### Market state
 
 Each port/commodity has an InnoDB row keyed by (port_id, commodity_id): stock, target stock, capacity, base value, production and consumption parameters, fractional carry, last materialised server timestamp, version. Example producers/importers: Alexandria grain and cotton; Athens oil and wine; Genoa ship components and weapons, importing timber/iron. These are illustrative, not historical guarantees. A stock-based NPC port market is the alpha; player order books and direct transfers are a later system.
 
@@ -120,13 +181,13 @@ The [daily draw](../frontend/packages/trade-lab/src/dailyFishing.ts) keeps each 
 
 The lab simulates the [server packet](api.md#daily-fishing-grounds) using a deterministic local UTC date. The daily change runs on real UTC independently of the 36-minute sailing day, including after a hidden tab wakes. The chart, schools and new casts change together. Keep the centre accepted at cast time until that net is hauled or fouled. A reload retains it, and cooldowns follow the ground ID. Old saves without a centre use the original fixed mark. The `fishing=fixture` URL option selects those fixed coordinates for replay tests. Online settlement and timekeeping remain server work.
 
-The [seine dimensions](provenance/ships.md#fishing-net) vary by hull for visual scale. All three ships use the same catch rules. Each basket of fresh fish weighs 25 kg. The settled basket count determines the size of the lifted bag and how many fish appear in it.
+The [seine dimensions](provenance/ships.md#fishing-net) vary by hull for visual scale. All three ships use the same catch rules. Each crate of fresh fish weighs 25 kg. The settled crate count determines the size of the lifted bag and how many fish appear in it.
 
 ## Contract settlement in the lab
 
 The [notice board](gameplay-demo.md#ships-contracts) uses the [same lab authority](../frontend/packages/trade-lab/src/authority.ts) as trade and fishing. A command names a contract and the next action ID. The authority reads position, calendar, hold and clock from the simulation. The [contract rules](../frontend/packages/trade-lab/src/contracts.ts) credit only a witnessed haul, a completed transfer or the recorded result of a pursuit. The [tuning data](../shared/data/economy/lab-contracts.json) holds fees in integer minor units. A premium adds 800 minor units once per featured job. Reputation stops at the existing faction limit.
 
-Docking, consuming the five baskets when due, crediting the fee, advancing reputation and writing the receipt share one local save update. A full purse leaves delivery pending. Spend some silver and choose **Deliver now**. The first qualifying landing fixes the rescue bonus. A second docking cannot pay the same job. Replaying a stale order fails the action ID check. The v1 save accepts the optional log and retains old voyages. An overdue line is checked against the restored ship before recovery. The demo assumes one browser tab. A blocked or failed storage write can lose progress. Online locking, rollback and retry requirements are described in [regional events](api.md#regional-events).
+Docking, consuming the five crates when due, crediting the fee, advancing reputation and writing the receipt share one local save update. A full purse leaves delivery pending. Spend some silver and choose **Deliver now**. The first qualifying landing fixes the rescue bonus. A second docking cannot pay the same job. Replaying a stale order fails the action ID check. The v1 save accepts the optional log and retains old voyages. An overdue line is checked against the restored ship before recovery. The demo assumes one browser tab. A blocked or failed storage write can lose progress. Online locking, rollback and retry requirements are described in [regional events](api.md#regional-events).
 
 ## Local shipyard
 
@@ -145,6 +206,8 @@ The starting brig carries 120 t. Outfits apply across owned ships. Switching bac
 
 ## Personal entrepôt
 
+This section describes the island lab. See [Cargo at sea and ashore](#cargo-at-sea-and-ashore) for Mediterranean captains, whose storage follows the captain across ports and uses pages of 18 squares.
+
 The [personal store](game-design.md#personal-entrepôt) belongs to the player across all ports and ships. The demo uses a disposable local inventory. Both grids pack partial stacks first. [Stack sizes](../shared/data/economy/commodities.json) are 32 for timber and wine and 64 for other goods. The hold grows to display all cargo within the hull’s mass limit. The entrepôt has [18 slots](../shared/data/economy/lab-trade.json). Only cargo aboard affects sailing. Depositing guide oil preserves its origin for a later withdrawal.
 
 In M1, derive the owner, active ship and current berth from the authenticated server state. Port identity determines access, while the same owner inventory supplies the contents at every berth.
@@ -153,9 +216,9 @@ Apply the authoritative trade transaction rules to each transfer. Lock the owner
 
 ## Island economy endpoints (removed)
 
-The island lab's server endpoints (`/api/v1/economy/{trades,transfers,shipyard/orders,receipts}` and the client-claimed `POST /api/v1/captain/berth`) were removed on 2026-12-13 ([decision](decisions.md#2026-12-13--server-owned-captain-and-interim-berth)). They priced trades from the fixed island price book in `lab-trade.json` and accepted a docking claim from the client, yet debited the same captain purse and hold as the Mediterranean quay markets. A captain could buy cheaply through them and sell in a Mediterranean market. The quay markets above are now the only server trade path, and there is no online entrepôt or shipyard.
+The island lab's server endpoints (`/api/v1/economy/{trades,transfers,shipyard/orders,receipts}` and the client-claimed `POST /api/v1/captain/berth`) were removed on 2026-12-13 ([decision](decisions.md#2026-12-13--server-owned-captain-and-interim-berth)). They priced trades from the fixed island price book in `lab-trade.json` and accepted a docking claim from the client, yet debited the same captain purse and hold as the Mediterranean quay markets. A captain could buy cheaply through them and sell in a Mediterranean market. The quay markets above now handle trade, entrepôt transfers and Mediterranean refits.
 
-The offline island lab keeps its fixed-price trade, entrepôt and shipyard in the browser (`@aos/trade-lab`). The vectors in `shared/data/economy/{trade,transfer,shipyard}-parity.json` still pin those browser rules in Vitest; the PHP copy of the rules went with the endpoints. `app:economy:audit` checks seven ledger invariants over the market and creation receipts ([backend README](../backend/README.md#ledger-invariants)).
+The offline island lab keeps its fixed-price trade, entrepôt and shipyard in the browser (`@aos/trade-lab`). The vectors in `shared/data/economy/{trade,transfer,shipyard}-parity.json` still pin those browser rules in Vitest; the PHP copy of the rules went with the endpoints. `app:economy:audit` checks seven ledger invariants including purchases and refit receipts ([backend README](../backend/README.md#ledger-invariants)).
 
 ## Backend balance trials
 
@@ -163,7 +226,7 @@ At `32420ff`, the [price table](../shared/data/economy/lab-trade.json) and [unit
 
 | Action | Unit price in silver | Purse after action | Cargo aboard |
 | --- | ---: | ---: | ---: |
-| Buy 214 baskets of fresh fish in Velastra | 1.40 | 0.40 | 5.35 t |
+| Buy 214 crates of fresh fish in Velastra | 1.40 | 0.40 | 5.35 t |
 | Sell in Torre Grigia | 2.20 | 471.20 | 0 |
 | Buy 392 sacks of salt in Torre Grigia | 1.20 | 0.80 | 19.60 t |
 | Sell in Velastra | 2.10 | 824.00 | 0 |

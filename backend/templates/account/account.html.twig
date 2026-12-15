@@ -1,6 +1,7 @@
 {% extends 'base.html.twig' %}
 {% block title %}Your account{% endblock %}
 {% block card_class %} wide{% endblock %}
+{% block head %}<script type="module" src="{{ asset('ui/captain-details.js') }}"></script>{% endblock %}
 {% block content %}
 <h1>Captain {{ user.displayName }}</h1>
 <p class="links">
@@ -8,6 +9,26 @@
     <a class="button secondary" href="{{ path('app_captains') }}">Your captains</a>
     {% if is_granted('ROLE_ADMIN') %}<a class="button secondary" href="{{ path('admin_dashboard') }}">Open the admin panel</a>{% endif %}
 </p>
+{% if captains is not empty %}
+<section aria-labelledby="roll-h">
+    <h2 id="roll-h">Your captains</h2>
+    <p class="muted">Select a captain to see their ship, cargo, storage and recent activity. Looking changes nothing in the game.</p>
+    <ul class="captain-roll">
+    {% for c in captains %}
+        <li>
+            <a class="captain-roll-link{% if c.active %} active{% endif %}" href="{{ path('app_captains_show', {id: c.id}) }}" data-captain-details aria-haspopup="dialog">
+                <span class="captain-roll-name">{{ c.name }}</span>
+                {% if c.active %}<span class="badge good">Default</span>{% endif %}
+                {% if not c.commissioned %}<span class="badge info">Before first trade</span>{% endif %}
+                <span class="captain-roll-meta">{{ c.hull }} · <span class="num">{{ c.purse }}</span>{% if c.homePort %} · {{ c.homePort }}{% endif %}</span>
+                <span class="captain-roll-cta" aria-hidden="true">Details ›</span>
+            </a>
+        </li>
+    {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
 <section aria-labelledby="captain-h">
     <h2 id="captain-h">{% if captain is not null %}Default captain: {{ captain.name }}{% else %}Your captain{% endif %}</h2>
     <p><a href="{{ path('app_captains') }}">Choose your captain, see where each one is, or commission a new one</a></p>
@@ -60,4 +81,5 @@
     </div>
     <p class="muted">The last 10 events for this account. If you do not recognise one, change your password.</p>
 </section>
+{% include 'captains/_dialog.html.twig' %}
 {% endblock %}

@@ -45,6 +45,12 @@ const leg = (patch: Record<string, unknown>): Record<string, unknown> => ({
 });
 
 describe('parsePlan', () => {
+  it('accepts a ship contact stop for both the owner and observers', () => {
+    const { intent, ...seen } = docPlan();
+    expect(parsePlan({ ...seen, intent, end: 'contact' }).end).toBe('contact');
+    expect(parsePlan({ ...seen, end: 'contact' }).end).toBe('contact');
+  });
+
   it('accepts the documented plan', () => {
     const plan = parsePlan(JSON.parse(DOC_PLAN));
     expect(plan.actorId).toBe(12);
@@ -112,6 +118,13 @@ describe('response parsers', () => {
   const plan = makePlan();
   const wind = { rev: 1, fromDeg: 10, kn: 12, sea: 'breeze' };
 
+  it('retains the selected figure of visiting captains and drops unknown outfit fields', () => {
+    const town = { port: 'gn-3164603', x: 0, z: 0, heading: 0, look: { female: true, beard: false, purse: 500 } };
+    const roster = [{ ...makeEntry(7), town }];
+    const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster };
+    expect(parseSyncResponse(body).roster[0]?.town?.look).toEqual({ female: true, beard: false });
+  });
+
   it('parses a join answer', () => {
     const body = { serverTimeMs: T0, epoch: 3, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan };
     expect(parseJoinResponse(body)).toEqual(body);
@@ -124,6 +137,14 @@ describe('response parsers', () => {
     const body = { outcome: 'stale', serverTimeMs: T0, leaseUntilMs: T0 + 35000, plan };
     expect(parseIntentResponse(body)).toEqual(body);
     expect(() => parseIntentResponse({ ...body, outcome: 'maybe' })).toThrow(ProtocolError);
+  });
+
+  it('accepts installed gear only once per known refit', () => {
+    const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster: [] };
+    const sea = { anchored: false, castMs: null, readyMs: null, merchants: [], refits: ['sweeps', 'canvas'] };
+    expect(parseSyncResponse({ ...body, sea }).sea).toEqual(sea);
+    for (const refits of [['sweeps', 'sweeps'], ['fake'], ['canvas', 'sweeps', 'canvas'], 'sweeps'])
+      expect(() => parseSyncResponse({ ...body, sea: { ...sea, refits } })).toThrow(ProtocolError);
   });
 
   it('accepts assigned merchant identities and rejects unknown hulls', () => {

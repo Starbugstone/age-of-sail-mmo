@@ -92,6 +92,16 @@ final class Shipping
      */
     public function nearby(Pose $pose, int $now): array
     {
+        return array_column($this->nearbyFleet($pose, $now), 'plan');
+    }
+
+    /**
+     * The same ten ships as the roster, with the lane and timing needed to sweep a movement plan.
+     *
+     * @return list<array{range:float,plan:MerchantPlan,lane:Lane,ship:Vessel}>
+     */
+    public function nearbyFleet(Pose $pose, int $now): array
+    {
         $x = (int) floor($pose->x / 5000);
         $z = (int) floor($pose->z / 5000);
         $ships = [];
@@ -104,12 +114,12 @@ final class Shipping
                 if ($ship['revision']) {
                     $plan['npc'] = ['id' => $ship['id'], 'name' => $ship['name'], 'hullId' => $ship['hullId']];
                 }
-                $ships[] = ['range' => $range, 'plan' => $plan];
+                $ships[] = ['range' => $range, 'plan' => $plan, 'lane' => $lanes[$ship['route']], 'ship' => $ship];
             }
         }
         usort($ships, static fn (array $a, array $b): int => $a['range'] <=> $b['range']);
 
-        return array_column(array_slice($ships, 0, 10), 'plan');
+        return array_slice($ships, 0, 10);
     }
 
     /** One carrier in four trades at the public stalls. Count calls directly, even after an idle period.
@@ -117,8 +127,23 @@ final class Shipping
      */
     public function flow(string $port, int $since, int $now): array
     {
-        $flow = [];
-        $lanes = $this->routes($port);
+        return $this->flows([$port], $since, $now)[$port];
+    }
+
+    /**
+     * Query the fleet once, even when both ends of a shipping lane are on the page.
+     *
+     * @param list<string> $ports
+     *
+     * @return array<string,array<string,int>>
+     */
+    public function flows(array $ports, int $since, int $now): array
+    {
+        $flows = array_fill_keys($ports, []);
+        $lanes = [];
+        foreach ($ports as $port) {
+            $lanes += $this->routes($port);
+        }
         foreach ($this->fleet->schedule($lanes, $since) as $ship) {
             $start = max($since, $ship['fromMs']);
             $stop = min($now, $ship['toMs']);
@@ -128,14 +153,19 @@ final class Shipping
             $lane = $lanes[$ship['route']];
             $trip = $lane['trip'];
             $cycle = 2 * $trip;
-            $home = $lane['a'] === $port;
-            $offset = $ship['phase'] - ($home ? 0 : $trip);
-            foreach ([[$home ? $lane['outbound'] : $lane['inbound'], 0, -1], [$home ? $lane['inbound'] : $lane['outbound'], 25000, 1]] as [$goods,$lead,$units]) {
-                $calls = intdiv($stop + $offset + $lead, $cycle) - intdiv($start + $offset + $lead, $cycle);
-                $flow[$goods] = ($flow[$goods] ?? 0) + $units * $calls;
+            foreach ([$lane['a'], $lane['b']] as $port) {
+                if (!isset($flows[$port])) {
+                    continue;
+                }
+                $home = $lane['a'] === $port;
+                $offset = $ship['phase'] - ($home ? 0 : $trip);
+                foreach ([[$home ? $lane['outbound'] : $lane['inbound'], 0, -1], [$home ? $lane['inbound'] : $lane['outbound'], 25000, 1]] as [$goods,$lead,$units]) {
+                    $calls = intdiv($stop + $offset + $lead, $cycle) - intdiv($start + $offset + $lead, $cycle);
+                    $flows[$port][$goods] = ($flows[$port][$goods] ?? 0) + $units * $calls;
+                }
             }
         }
 
-        return $flow;
+        return $flows;
     }
 }

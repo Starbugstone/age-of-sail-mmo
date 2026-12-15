@@ -19,7 +19,7 @@ const props = defineProps<{
   visitors?: RosterEntry[];
   name: string;
   owner: string;
-  torre: boolean;
+  torre?: boolean;
   muted: boolean;
   position: Vec2 | null;
   blocked: boolean;
@@ -46,12 +46,13 @@ const labels = ref<HTMLDivElement | null>(null);
 const signs = ref<HTMLDivElement | null>(null);
 const failed = ref(false);
 const message = ref('');
-const stops = destinations.map((stop) =>
-  props.torre && stop.id === 'chapel' ? { ...stop, label: 'Watchtower' } : stop,
-);
+const streets = props.harbour?.plan.streets;
+const stops =
+  streets?.stops ??
+  destinations.map((stop) => (props.torre && stop.id === 'chapel' ? { ...stop, label: 'Watchtower' } : stop));
 const district = ref('');
-const walk = new Walk(props.position);
-const near = shallowRef(nearbyStop(walk.p));
+const walk = new Walk(props.position, streets);
+const near = shallowRef(nearbyStop(walk.p, streets));
 const target = shallowRef<Stop>();
 const keys = new AbortController();
 let camera: PortCamera | undefined;
@@ -140,7 +141,7 @@ function pick(event: PointerEvent) {
   drag = undefined;
   if (!click || props.blocked || editing.value) return;
   const point = camera?.pick(event.offsetX, event.offsetY);
-  const stop = point && nearbyStop(point);
+  const stop = point && nearbyStop(point, streets);
   if (stop) return visit(stop);
   if (point) walk.walkTo(point);
   else cancel();
@@ -152,6 +153,17 @@ function openEditor() {
   cancel();
   previewHeading = Math.PI;
   emit('customise');
+}
+
+function districtName(p: Vec2) {
+  if (streets) {
+    const nearest = stops.find((s) => Math.hypot(s.x - p.x, s.z - p.z) < 5);
+    if (nearest?.id === 'market') return 'Market square';
+    if (nearest?.id === 'shipyard') return 'Shipyard';
+    if (nearest?.id === 'chapel') return nearest.label;
+    return p.z > 6 ? 'Old town' : 'Old harbour';
+  }
+  return p.z > 14 ? 'Market square' : p.z > 6 ? 'Old town' : p.x > 16 ? 'Shipyard' : 'Old harbour';
 }
 
 function frame(elapsed: number) {
@@ -173,9 +185,8 @@ function frame(elapsed: number) {
       remaining -= step;
     } while (remaining > 1e-6 && walk.route.length);
     if (arrived && arrived.id !== 'board') walk.heading = arrived.id === 'chapel' ? 0 : 1.04;
-    near.value = nearbyStop(walk.p);
-    district.value =
-      walk.p.z > 14 ? 'Market square' : walk.p.z > 6 ? 'Old town' : walk.p.x > 16 ? 'Shipyard' : 'Old harbour';
+    near.value = nearbyStop(walk.p, streets);
+    district.value = districtName(walk.p);
     target.value = walk.destination;
     if (tracking && walk.route.length && !props.reducedMotion) {
       const heading = camera.trackingHeading(walk.p, walk.heading, walk.destination);
@@ -248,9 +259,16 @@ onMounted(() => {
         console.warn('Captain unavailable', error);
         failed.value = true;
       });
-    const crowd = createPeople(scene, town.shadows, props.harbour?.rank, props.harbour?.utcNow, props.harbour?.townId);
-    const visitors = createVisitors(scene, town.shadows, labels.value!, props.quality);
-    const project = projectSigns(scene, surface, signs.value!);
+    const crowd = createPeople(
+      scene,
+      town.shadows,
+      props.harbour?.plan.rank,
+      props.harbour?.utcNow,
+      streets?.id,
+      streets,
+    );
+    const visitors = createVisitors(scene, town.shadows, labels.value!, props.quality, streets);
+    const project = projectSigns(scene, surface, signs.value!, stops);
     const resize = new ResizeObserver(() => engine.resize());
     resize.observe(surface);
     dispose = () => {

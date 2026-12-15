@@ -41,7 +41,7 @@
 <h3>Entrepôt</h3>
 <div class="table-wrap">
 <table>
-    <caption>{{ captain.entrepotSlots }} of {{ captain.entrepotSlotsTotal }} slots used</caption>
+    <caption>{{ captain.entrepotSlots }} {{ captain.entrepotSlots == 1 ? 'stack' : 'stacks' }} in storage</caption>
     <thead><tr><th scope="col">Commodity</th><th scope="col">Units</th></tr></thead>
     <tbody>
     {% for row in captain.entrepot %}

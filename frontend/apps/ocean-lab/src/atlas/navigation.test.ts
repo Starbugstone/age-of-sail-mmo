@@ -1,11 +1,11 @@
 import { HULLS, stepShip, FIXED_STEP_SEC } from '@aos/sailing-model';
-import type { ShipMotionState } from '@aos/contracts';
+import type { ShipMotionState, Vec2 } from '@aos/contracts';
 import { TackPlanner, bestUpwindAngle } from '../autopilot';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { it, expect } from 'vitest';
-import { Coast, ports, spawn } from './geography';
-import { Fairways, clearance, editCourse, timeout, unreachable } from './navigation';
+import { Coast, distance, ports, spawn } from './geography';
+import { Fairways, clearance, clearDeparture, editCourse, shallow, timeout, unreachable } from './navigation';
 const unpack = (path: string) => {
   const raw = gunzipSync(readFileSync(new URL(path, import.meta.url)));
   return new Int32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
@@ -13,6 +13,84 @@ const unpack = (path: string) => {
 const sea = new Coast(unpack('../../../../../shared/data/world/mediterranean/shore.bin'));
 const lanes = new Fairways(unpack('../../../../../shared/data/world/mediterranean/lanes.bin'));
 const port = (name: string) => ports.find(({ town }) => town.name.startsWith(name))!.town.approach;
+
+it('lets a ship already in the Sète margin plot out, without treating that margin as a destination', () => {
+  const narrow = { x: -991053.206, z: 601098.969 };
+  const clear = { x: -991014, z: 601007 };
+  expect(-sea.signedDistance(narrow.x, narrow.z)).toBeCloseTo(24.15, 1);
+  expect(lanes.plan(sea, narrow, clear)).toEqual({ stops: [clear] });
+  expect(lanes.plan(sea, clear, narrow)).toEqual({ error: shallow });
+  const back = lanes.plan(sea, narrow, port('Sète'));
+  if ('error' in back) throw new Error(back.error);
+  expect(back.stops.at(-1)).toEqual(port('Sète'));
+  for (const [i, stop] of back.stops.entries()) {
+    expect(sea.clearLeg(back.stops[i - 1] ?? narrow, stop, i ? clearance : 24)).toBe(true);
+    expect(-sea.signedDistance(stop.x, stop.z)).toBeGreaterThan(clearance);
+  }
+});
+
+it('keeps the correct side of the bank as a turning hull crosses a narrow strip and a cell boundary', () => {
+  const island = new Coast(Int32Array.from([5, -1, 500, 2, 0, 0, 20, -2, 0, 0, -20]));
+  for (const x of [-530, -29, -1.01, -0.999, 0.1, 1.01, 1.1, 530, 0, -800]) {
+    for (const z of [480, 499.99, 500.1, 511.9, 512.1, 519.9, 520.01, 765]) {
+      expect(island.signedDistance(x, z) > 0).toBe(island.onLand(x, z));
+    }
+  }
+});
+
+it.each([
+  ['Marghera', 'Venice', 90],
+  ['Sète', "Le Cap d'Agde", 315],
+] as const)(
+  'works the loaded brig out of %s and back under automatic propulsion',
+  (name, other, windDeg) => {
+    const home = ports.find(({ town }) => town.name === name)!;
+    const plan = lanes.plan(sea, home.town.approach, port(other));
+    if ('error' in plan) throw new Error(plan.error);
+    const local = plan.stops.filter((stop) => distance(stop, home.town.approach) < 1200);
+    expect(local.length).toBeGreaterThanOrEqual(2);
+    const hull = HULLS['hero-merchant']!;
+    const cond = { world: sea, hull, loadFraction: 1, wind: { fromRad: (windDeg * Math.PI) / 180, speedMs: 6.5 } };
+    let ship: ShipMotionState = {
+      pos: home.town.approach,
+      headingRad: home.headingRad,
+      speedMs: 0,
+      yawRateRadS: 0,
+      sailFill: 0,
+      sails: 'furled',
+      grounded: false,
+    };
+    let tick = 0;
+    let rowed = false;
+    const sail = (stops: Vec2[]) => {
+      for (const stop of stops) {
+        const pilot = new TackPlanner(bestUpwindAngle(hull));
+        for (;;) {
+          const now = ++tick * FIXED_STEP_SEC;
+          const cmd = pilot.sailLeg(ship, stop, cond, now, stop === stops.at(-1));
+          if (
+            now > 1300 ||
+            cmd.unreachable ||
+            ship.grounded ||
+            ship.scraping ||
+            sea.signedDistance(ship.pos.x, ship.pos.z) > -20
+          )
+            throw new Error('Blocked at ' + JSON.stringify({ now, ship, stop }));
+          rowed ||= !!cmd.rowing;
+          if (cmd.arrived) break;
+          ship = stepShip(ship, cmd, cond, FIXED_STEP_SEC);
+        }
+      }
+      expect(distance(ship.pos, stops.at(-1)!)).toBeLessThan(5);
+      expect(ship.speedMs).toBeLessThanOrEqual(0.05);
+      expect(ship.rowing?.phase).toBe('stowed');
+    };
+    sail(local);
+    expect(rowed).toBe(true);
+    sail([...local.slice(0, -1).reverse(), home.town.approach]);
+  },
+  30000,
+);
 it.runIf(process.env.REPLAY_LAGOON === '1')(
   'sails the plotted lagoon exit under the starting breeze',
   () => {
@@ -69,6 +147,9 @@ it('checks interior crossings, tangency, parallel legs and a zero-length mark', 
     b = { x: 400, z: 510 };
   expect(coast.clearLeg(a, b, 1)).toBe(false);
   expect(coast.clearLeg(b, a, 1)).toBe(false);
+  const insideMargin = { x: -25, z: 510 };
+  expect(clearDeparture(coast, insideMargin, a)).toBe(true);
+  expect(clearDeparture(coast, insideMargin, b)).toBe(false);
   expect(coast.clearLeg({ ...a, z: 551 }, { ...b, z: 551 }, 31)).toBe(false);
   expect(coast.clearLeg({ ...a, z: 552 }, { ...b, z: 552 }, 31)).toBe(true);
   expect(coast.clearLeg(a, a, 31)).toBe(true);

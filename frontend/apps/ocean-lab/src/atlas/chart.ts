@@ -401,7 +401,15 @@ export function draw(
     for (const bank of fishingGrounds(ship.utcMs)) {
       if (bank.offshore) continue;
       const mark = project(bank);
-      if (mark.x < 0 || mark.y < 0 || mark.x > w || mark.y > h) continue;
+      const radius = (bank.radiusM * w) / view.spanM;
+      if (mark.x < -radius || mark.y < -radius || mark.x > w + radius || mark.y > h + radius) continue;
+      ctx.beginPath();
+      ctx.arc(mark.x, mark.y, radius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(22, 205, 197, 0.4)';
+      ctx.strokeStyle = '#065252';
+      ctx.lineWidth = 1.4;
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = '#136e69';
       ctx.strokeStyle = '#fff4cd';
       ctx.lineWidth = 2;

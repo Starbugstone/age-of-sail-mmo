@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, onMounted, onBeforeUnmount, watch, defineAsyncComponent } from 'vue';
+import { computed, ref, shallowRef, nextTick, onMounted, onBeforeUnmount, watch, defineAsyncComponent } from 'vue';
 import { type Vec2, msToKnots, clamp } from '@aos/contracts';
 import {
   panChart,
@@ -18,7 +18,6 @@ import {
   coordinates,
   waterfront,
   bounds,
-  findTowns,
   draw,
   prepareChart,
   type Hit,
@@ -32,6 +31,8 @@ import { chartMarker } from './chartMarker';
 import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
 import { profile, commodities } from './markets';
+import { distance } from './geography';
+import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
 import PortMarket from './PortMarket.vue';
 import { browserStore, type SoloStore } from './soloStore';
 const marketOpen = ref(false);
@@ -94,10 +95,22 @@ const showSites = ref(false),
   visiting = ref(false);
 const villages = ref(false),
   pageSize = ref(60);
-const filtered = computed(() =>
-  findTowns(search.value).filter((t) => (!monuments.value || landmarks[t.id]) && (!villages.value || t.rank === 4)),
+const product = ref('');
+// Keep a stable list under the pointer while the ship moves between HUD samples.
+const reference = shallowRef({ ...(props.ship?.pos ?? view.value.center) });
+watch(
+  () => props.ship?.pos ?? view.value.center,
+  (pos) => {
+    if (distance(reference.value, pos) >= 100) reference.value = { ...pos };
+  },
 );
-watch(filtered, () => {
+const nearest = computed(() => portsByDistance(reference.value));
+const filtered = computed(() =>
+  matchingPorts(nearest.value, search.value, product.value).filter(
+    ({ town }) => (!monuments.value || landmarks[town.id]) && (!villages.value || town.rank === 4),
+  ),
+);
+watch([product, search, monuments, villages], () => {
   pageSize.value = 60;
 });
 const gesture = new PointerGesture();
@@ -131,7 +144,7 @@ function fishingTitle(mark: FishingMark) {
   if (mark.count > 1) return 'Zoom to ' + mark.count + ' fishing grounds';
   const b = mark.bank;
   if (!b.offshore) {
-    return `Plot fishing ground near ${portNames.get(b.port)} · Anchor within ${b.radiusM} m`;
+    return `Plot fishing ground near ${portNames.get(b.port)} · Reef (${b.radiusM} m) · ${groundMethodHint(b)}`;
   }
   const boutText = mark.bout ? ' · Birds working now' : '';
   const lampText = b.nightOnly ? (mark.lampOpen ? ' · Active now' : ' · Opens at dusk') : '';
@@ -140,7 +153,7 @@ function fishingTitle(mark: FishingMark) {
 function markBadge(mark: FishingMark) {
   if (mark.count > 1) return String(mark.count);
   const b = mark.bank;
-  if (!b.offshore) return view.value.spanM <= 50000 ? 'Fishing' : '';
+  if (!b.offshore) return view.value.spanM <= 50000 ? 'Reef' : '';
   if (view.value.spanM <= 140000) return b.name;
   switch (b.kind) {
     case 'shoal':
@@ -218,6 +231,14 @@ function fit() {
 function move(center: Vec2, spanM = view.value.spanM) {
   full = false;
   view.value = { center: boundedChartCentre(center, bounds), spanM, rotationRad: 0 };
+}
+function showOnChart(place: Town) {
+  marketOpen.value = false;
+  visiting.value = false;
+  void nextTick(() => {
+    select(place);
+    canvas.value?.focus();
+  });
 }
 function select(place: Town | Site) {
   selected.value = place;
@@ -518,6 +539,7 @@ onBeforeUnmount(() => {
         <span v-if="markBadge(mark)">{{ markBadge(mark) }}</span>
       </button>
       <div v-if="showFishing && ship?.bank" class="fish-legend" aria-label="Fishing ground legend">
+        <span class="leg-reef">Reef · Anchor</span>
         <span class="leg-shoal">Shoal · Hove-to</span>
         <span class="leg-bank">Bank · Anchor</span>
         <span class="leg-lane">Trolling · 2+ kn</span>
@@ -620,24 +642,33 @@ onBeforeUnmount(() => {
           type="search"
           aria-label="Find a town"
           placeholder="Town or historic name"
-          @keydown.enter="filtered[0] && select(filtered[0])"
+          @keydown.enter="filtered[0] && select(filtered[0].town)"
         />
       </label>
+      <select v-model="product" aria-label="Ports trading a product">
+        <option value="">All products</option>
+        <option v-for="good in products" :key="good.id" :value="good.id">{{ good.name }}</option>
+      </select>
       <div class="choices">
         <label><input v-model="villages" type="checkbox" /> Villages</label>
         <label><input v-model="monuments" type="checkbox" /> Landmarks</label>
         <label><input v-model="showSites" type="checkbox" /> Shore sites</label>
       </div>
       <small v-if="showSites">{{ sites.length }} possible sites · zoom in for diamonds</small>
+      <small>Nearest to {{ ship ? 'your ship' : 'chart centre' }} · straight line</small>
       <nav aria-label="Town directory">
         <button
-          v-for="t in filtered.slice(0, pageSize)"
+          v-for="{ town: t, metres, kind } in filtered.slice(0, pageSize)"
           :key="t.id"
           type="button"
+          :data-metres="metres"
           :aria-pressed="t === town"
           @click="select(t)"
         >
-          {{ t.name }} · {{ t.country }}{{ t.rank === 4 ? ' · Village' : '' }}
+          <span>{{ t.name }} · {{ t.country }} · {{ portRange(metres) }}</span>
+          <small v-if="kind || t.rank === 4">{{
+            [t.rank === 4 ? 'Village' : '', kind].filter(Boolean).join(' · ')
+          }}</small>
           <small v-if="landmarks[t.id]">{{ landmarks[t.id]?.name }}</small>
         </button>
         <button v-if="filtered.length > pageSize" @click="pageSize += 60">Show more</button>
@@ -647,6 +678,7 @@ onBeforeUnmount(() => {
     <PortMarket
       v-if="marketOpen && town"
       :town="town"
+      :show-on-chart="showOnChart"
       :online="online"
       :store="store"
       :ship="ship"
@@ -836,6 +868,9 @@ button.fish-mark:focus-visible {
   color: #fff4ce;
   font-weight: 600;
 }
+.fish-legend .leg-reef {
+  background: #075858ee;
+}
 .fish-legend .leg-shoal {
   background: #0c6270dd;
 }
@@ -920,13 +955,22 @@ button[aria-pressed='true'] {
   background: #ffda98;
   color: #112630;
 }
-input[type='search'] {
+input[type='search'],
+select {
   box-sizing: border-box;
   font: inherit;
   display: block;
   width: 100%;
   padding: 0.55em;
   margin-top: 0.3em;
+}
+select {
+  border: 1px solid #ac925e;
+  background: #233843;
+  color: #ffe4ae;
+  border-radius: 0.28em;
+  margin: 0;
+  min-width: 0;
 }
 a {
   color: #ffda98;

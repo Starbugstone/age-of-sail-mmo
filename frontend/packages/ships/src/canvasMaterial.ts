@@ -102,6 +102,7 @@ export class CanvasMaterial extends MaterialPluginBase {
     material: PBRMaterial,
     spec: ShipVisualSpec,
     private readonly redOchre = false,
+    private readonly dye: readonly [number, number, number] = [1, 1, 1],
   ) {
     super(material, 'Sailcloth', 181, { RED_OCHRE_SAILS: false }, true, true);
     this.scale = loftScale(spec);
@@ -125,16 +126,18 @@ export class CanvasMaterial extends MaterialPluginBase {
         { name: 'loftScale', size: 3, type: 'vec3' },
         { name: 'battleWear', size: 1, type: 'float' },
         { name: 'finishMotion', size: 3, type: 'vec3' },
+        { name: 'sailDye', size: 3, type: 'vec3' },
         { name: 'wetMarks', size: 4, type: 'vec4' },
       ],
       vertex: 'uniform vec3 loftScale;',
-      fragment: 'uniform float battleWear; uniform vec3 finishMotion; uniform vec4 wetMarks;',
+      fragment: 'uniform float battleWear; uniform vec3 finishMotion; uniform vec3 sailDye; uniform vec4 wetMarks;',
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     buffer.updateFloat3('loftScale', this.scale.x, this.scale.y, this.scale.z);
     buffer.updateFloat('battleWear', this.damage);
     buffer.updateFloat3('finishMotion', this.luffSin, this.luffCos, this.timber.detail);
+    buffer.updateFloat3('sailDye', ...this.dye);
     const marks = this.timber.marks;
     if (this.timber.detail) buffer.updateFloat4('wetMarks', marks[0]!, marks[1]!, marks[2]!, marks[3]!);
   }
@@ -168,12 +171,15 @@ $0
       // Babylon adds transmitted light after multiplying by albedo. Dye both
       // diffuse contributions together, leaving highlights and fog untinted.
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
-#if defined(ALBEDO) && defined(RED_OCHRE_SAILS)
+#if defined(ALBEDO) && (NUM_BONE_INFLUENCERS > 0 || defined(MORPHTARGETS))
 if (vAlbedoUV.y < ${linenEndV}) {
+  finalDiffuse *= sailDye;
+  #ifdef RED_OCHRE_SAILS
   // Let the atlas weave, worn folds and darker repairs show through the dye
   // even where most of the light comes from behind the cloth.
   float faded = clamp(surfaceAlbedo.r, 0., 1.);
   finalDiffuse *= mix(vec3(.47,.055,.038), vec3(.81,.148,.094), faded);
+  #endif
 }
 #endif`,
       ...Object.fromEntries(

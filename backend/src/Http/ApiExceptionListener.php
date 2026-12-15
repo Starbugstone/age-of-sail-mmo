@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Account\AccountException;
+use App\Captain\CaptainRefusal;
 use App\Economy\CommandAborted;
 use App\Economy\InvalidInput;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -29,6 +30,11 @@ final class ApiExceptionListener
         $e = $event->getThrowable();
         if ($e instanceof AccountException) {
             $event->setResponse(ApiError::response($e->errorCode, $e->getMessage(), Response::HTTP_CONFLICT));
+
+            return;
+        }
+        if ($e instanceof CaptainRefusal) {
+            $event->setResponse(ApiError::response($e->codeName, $e->getMessage(), Response::HTTP_CONFLICT));
 
             return;
         }

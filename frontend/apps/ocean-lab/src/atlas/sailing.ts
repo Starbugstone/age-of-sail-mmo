@@ -19,12 +19,12 @@ import {
   type ShipAnchor,
 } from '@aos/contracts';
 import type { SeaState, RosterEntry } from '@aos/net-sync';
-import { createBoilHeard, createSeaAudio, hearBoils } from '@aos/audio';
+import { createBoilHeard, createSeaAudio, hearBoils, type SeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
-  HULLS,
   LocalShipSimulator,
+  stoppingDistanceM,
   apparentWind,
   sailingWind,
   sailingWindMs,
@@ -48,15 +48,18 @@ import movement from '@shared/data/sailing/movement.json';
 import type { VoyageRoute } from '../route';
 import { activeLeg, nextLeg, plotCourse, remainingStops, sameStops } from './course';
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
-import { RemoteFleet } from '../multiplayer/remoteFleet';
+import { RemoteFleet, type RemoteSample } from '../multiplayer/remoteFleet';
+import { MerchantPilots, alongside, fendOff, soloContact, spaceFleet } from './shipContacts';
 import { escapeCourse } from './recovery';
-import { soloTraffic, validMerchant, trafficSample, escortMark, type Contact } from './traffic';
+import { nearbyContacts, soloTraffic, validMerchant, trafficSample, escortMark, type Contact } from './traffic';
 import { Navigator } from './navigator';
-import { clearance, editCourse } from './navigation';
+import { clearDeparture, editCourse } from './navigation';
 import { createCoastline } from './coastline';
+import { PortNameplates } from './portNameplates';
 import { fishingOrder, orderAnchor } from './harbour';
 import {
   TROLL_MIN_SPEED_KN,
+  anchorElevation,
   catchSize,
   dryingMs,
   feedingBout,
@@ -78,10 +81,12 @@ import {
   type WildlifeNotice,
 } from './medWildlife';
 import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
+import { fittedBrig, savedRefits, type Refit } from './shipyard';
 import type { SoloStore } from './soloStore';
 
 import { resolveLook, starterLook, type CaptainLook } from '../port/appearance';
 import { berth, townSound, walkRoute } from '../port/paths';
+import { districtFor, type District } from '../port/district';
 import { sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 
@@ -134,6 +139,7 @@ export interface Reading extends Passage {
 }
 interface Callbacks {
   graphics(renderer: string): QualityPreset;
+  bindAudio(audio: SeaAudio): void;
   report(value: Reading): void;
   visitors(players: RosterEntry[]): void;
   course(legs: readonly Vec2[], message: string): void;
@@ -151,7 +157,8 @@ interface Callbacks {
 
 const saveKey = 'maestrale.mediterranean.solo.v1';
 const sightingsKey = 'maestrale.mediterranean.sightings.v1';
-const hullId = 'hero-merchant';
+const stockHull = fittedBrig([]);
+const hullId = stockHull.id;
 /** In-world course arrows reach this far ahead; the label then points the way to a farther mark. */
 const ARROW_REACH_M = 1500;
 /** Read-only state for verification recipes (`window.__maestrale.inspect()`). */
@@ -161,7 +168,7 @@ export interface SailingInspection {
   speedKn: number;
   target: Vec2 | null;
   legs: Vec2[];
-  merchants: { id: number; x: number; z: number; speed: number; name: string }[];
+  merchants: Pick<Contact, 'id' | 'x' | 'z' | 'speed' | 'name' | 'hullId' | 'passage'>[];
   utcMs: number;
   seaBasin: string;
   activeGround: { id: string; name: string; kind: string; radiusM: number; bout: boolean } | null;
@@ -171,15 +178,14 @@ export interface SailingInspection {
   sightings: readonly SeaSighting[];
 }
 const harbours = ports.map((p) => ({ name: p.town.name, pos: p.town.approach }));
-const hull = HULLS[hullId]!;
-const noGoHalfAngleRad = polarNoGoHalfAngle(hull.polar);
+const noGoHalfAngleRad = polarNoGoHalfAngle(stockHull.polar);
 function navigable(world: WorldQuery, pos: Vec2, headingRad: number) {
   return (
     Number.isFinite(pos.x) &&
     Number.isFinite(pos.z) &&
     Number.isFinite(headingRad) &&
     inChart(pos.x, pos.z) &&
-    shallowest(world, hull, pos, headingRad).depth >= currentDraft(hull, 0)
+    shallowest(world, stockHull, pos, headingRad).depth >= currentDraft(stockHull, 0)
   );
 }
 function startPosition(online: boolean, world: WorldQuery, store: SoloStore) {
@@ -214,10 +220,19 @@ export async function sail(
 ) {
   const world = await loadCoast();
   const start = startPosition(online, world, store);
+  let refits: Refit[] = online ? [] : savedRefits(store);
+  let hull = fittedBrig(refits);
+  function refit(installed: readonly Refit[]) {
+    // A sync already in flight can predate the purchase. Refits are permanent.
+    if (installed.every((id) => refits.includes(id))) return;
+    refits = [...new Set([...refits, ...installed])];
+    hull = fittedBrig(refits);
+  }
   let epoch: number | undefined;
   let skipper = resolveLook(starterLook);
   let walking: Vec2 | null = null;
   let dockedTown: string | undefined;
+  let streets: District | undefined;
   let confirmed: Vec2 = berth;
   let facing = 0;
   let outfit = starterLook;
@@ -256,13 +271,14 @@ export async function sail(
   rig.zoom = 0.19;
   rig.orbitOffset = 0.14;
   scene.activeCamera = rig.camera;
-  let sun = sunlight(Date.now(), start.pos);
+  let sunUtc = Date.now();
+  let sun = sunlight(sunUtc, start.pos);
   const environment = createEnvironment(scene, {
     sun,
     initial: { wind: { fromRad: start.headingRad + 1.7, speedMs: 6.5 }, seaState: 'breeze', timeOfDayHours: sun.hour },
   });
   const ocean = createOcean(scene, { environment });
-  const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text));
+  const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
@@ -270,6 +286,7 @@ export async function sail(
   const net = createFishingNet(ship, ocean.sampler);
   const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull, localWorld);
   const audio = createSeaAudio({ assetBaseUrl: assetBaseUrl + 'audio/' });
+  ui.bindAudio(audio);
   const listeners = new AbortController();
   const unlock = () => audio.start();
   for (const name of ['keydown', 'pointerdown'])
@@ -322,6 +339,7 @@ export async function sail(
   };
   ocean.addWakeSource(wake);
   const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean.sampler, ARROW_REACH_M);
+  const portNames = new PortNameplates(scene, canvas);
   const merchants = new RemoteFleet({
     scene,
     canvas,
@@ -332,6 +350,12 @@ export async function sail(
     assetBaseUrl,
   });
   let lanes: ReturnType<typeof soloTraffic> = [];
+  const lookouts = new MerchantPilots(world);
+  let sharedShips: RemoteSample[] = [];
+  let contactUntil = 0;
+  function localShip<T extends RemoteSample>(shown: T) {
+    return { ...shown, x: shown.x - origin.x, z: shown.z - origin.z };
+  }
   let nextFleet = 0;
   function dispatch(plans: typeof lanes, now: number) {
     lanes = plans.filter(validMerchant);
@@ -340,7 +364,7 @@ export async function sail(
   let contacts: Contact[] = [],
     following: number | null = null,
     nextEscort = 0;
-  let recovery: { heading: number; until: number; start: Vec2 } | undefined;
+  let recovery: { heading: number; until: number; start: Vec2; metres: number } | undefined;
   let paused = false;
   let route: VoyageRoute | null = null,
     course: number | null = null,
@@ -401,16 +425,16 @@ export async function sail(
       notify('Weigh anchor before rowing clear.');
       return;
     }
-    const heading = escapeCourse(world, state.pos, state.headingRad);
+    const exit = escapeCourse(world, state.pos, state.headingRad);
     cancel();
     helm.sails = 'furled';
     sim.setRowing(false);
-    if (heading === undefined) {
+    if (!exit) {
       notify('No clear exit. Turn with the sails furled and try again.');
       return;
     }
-    recovery = { heading, start: { ...state.pos }, until: timeSec + 60 };
-    course = heading;
+    recovery = { ...exit, start: { ...state.pos }, until: timeSec + 60 };
+    course = exit.heading;
     notify('Turning away from shore…');
   }
   function escort(id: number) {
@@ -451,7 +475,7 @@ export async function sail(
     if (!route) return;
     if (paused) {
       if (anchored()) return notify('Weigh anchor to resume.');
-      if (!world.clearLeg(sim.authoritative().pos, activeLeg(route).stop, clearance))
+      if (!clearDeparture(world, sim.authoritative().pos, activeLeg(route).stop))
         return notify('Coast blocks this leg. Edit the course.');
       paused = false;
       automatic();
@@ -534,12 +558,7 @@ export async function sail(
       } else {
         const anchorWorld: WorldQuery = {
           bounds: world.bounds,
-          elevationAt: (x, z) => {
-            const base = world.elevationAt(x, z);
-            if (base >= -40) return base;
-            const g = groundAt({ x, z }, utcNow());
-            return g && g.kind === 'bank' ? -g.depthM : base;
-          },
+          elevationAt: (x, z) => anchorElevation(world.elevationAt(x, z), { x, z }, utcNow()),
         };
         const result = sim.setAnchor(down, hull, anchorWorld);
         if (result.refusedDepthM !== undefined)
@@ -610,7 +629,7 @@ export async function sail(
           ' s'
         : 'Haul ' +
           catchSize(nets.elapsedSec, activeGround ?? bank, bout) +
-          ' fish' +
+          ' crates of fresh fish' +
           (bout ? ' (boil!)' : '') +
           (nets.fullInSec > 0 ? ' · full in ' + Math.ceil(nets.fullInSec) + ' s' : '')
       : nets.kind === 'cooldown'
@@ -691,7 +710,7 @@ export async function sail(
           ? active.kind === 'trolling-lane'
             ? `Lines trailing along ${active.name}.`
             : `Nets out on ${active.name}.`
-          : `Hauled ${units} fresh fish${bout ? ' (feeding bout!)' : ''}.`,
+          : `Hauled ${units} crates of fresh fish${bout ? ' (feeding bout!)' : ''}.`,
       );
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Check the nets.');
@@ -716,11 +735,8 @@ export async function sail(
       : state.anchor;
     const next = anchor && { ...anchor, point: { x: anchor.point.x - origin.x, z: anchor.point.z - origin.z } };
     if (next && (rebase || !drawnAnchor || (next.phase === 'weighing' && drawnAnchor.phase !== 'weighing'))) {
-      const bankAtAnchor = anchor ? groundAt(anchor.point, utc) : null;
-      const depth =
-        bankAtAnchor && bankAtAnchor.kind === 'bank'
-          ? -bankAtAnchor.depthM
-          : localWorld.elevationAt(next.point.x, next.point.z);
+      const base = localWorld.elevationAt(next.point.x, next.point.z);
+      const depth = anchor ? anchorElevation(base, anchor.point, cast ?? utc) : base;
       bower.order(drawnAnchor, next, timeSec, depth);
     }
     drawnAnchor = next;
@@ -794,7 +810,7 @@ export async function sail(
     }
     if (
       !live ||
-      (tail ? tail !== prefix.at(-1) : distance(pos, from) > 0 && !world.clearLeg(pos, result.stops[0]!, clearance))
+      (tail ? tail !== prefix.at(-1) : distance(pos, from) > 0 && !clearDeparture(world, pos, result.stops[0]!))
     ) {
       notify('Ship position changed. Plot again.');
       return false;
@@ -851,6 +867,14 @@ export async function sail(
         sceneId: 'sea:mediterranean',
         hullId,
         motion: () => sim.authoritative(),
+        onHullContact() {
+          contactUntil = timeSec + 2;
+        },
+        placeShips(samples) {
+          const own = sim.current();
+          sharedShips = samples.map((s) => ({ ...s, x: s.x + origin.x, z: s.z + origin.z }));
+          return spaceFleet(world, sharedShips, { owner: { state: own, hull } }).map(localShip);
+        },
         onState(state) {
           live = state === 'live';
           if (state === 'catching_up') joined = false;
@@ -863,7 +887,7 @@ export async function sail(
         onGuestVoyageEnded: (end) => ui.fail(`Guest voyage ended. ${end.message}`),
         town() {
           if (!dockedTown || !walking) return;
-          const path = walkRoute(confirmed, { x: walking.x, z: walking.z }).slice(0, 24);
+          const path = walkRoute(confirmed, { x: walking.x, z: walking.z }, streets).slice(0, 24);
           return { port: dockedTown, heading: facing, look: outfit, path };
         },
         onTown(own, entries) {
@@ -872,6 +896,7 @@ export async function sail(
           ui.visitors(entries.filter((e) => e.town?.port === dockedTown));
         },
         onSea(sea, at) {
+          if (sea.refits) refit(sea.refits);
           dispatch(sea.merchants, at);
           syncGear(sea, at);
         },
@@ -969,7 +994,6 @@ export async function sail(
       })
     : null;
   const utcNow = () => session?.serverNowMs() ?? Date.now();
-  let nextSun = 0;
   function setQuality(q: QualityPreset) {
     if (q !== quality) {
       quality = q;
@@ -978,7 +1002,7 @@ export async function sail(
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio));
     rig.setDeckView(ship.spec, q);
     buoyancy.setQuality?.(q);
-    for (const s of [environment, ocean, ship, session, wildlife]) s?.setQuality(q);
+    for (const s of [environment, ocean, coast, ship, session, wildlife]) s?.setQuality(q);
   }
   setQuality(quality);
   function save() {
@@ -996,6 +1020,7 @@ export async function sail(
     () => {
       engine.resize();
       waypoint.resize(canvas);
+      portNames.resize();
       session?.resize();
       merchants.resize();
     },
@@ -1012,6 +1037,7 @@ export async function sail(
     last = now;
     if (!joined || (!online && ui.covered() && !walking) || document.hidden) {
       waypoint.project(false);
+      portNames.hide();
       return;
     }
     const { wind, seaState } = environment.environment;
@@ -1038,6 +1064,20 @@ export async function sail(
       }
     }
     const lifting = weighing();
+    const voyageOrder = route && !paused ? session?.voyageHelm() : null;
+    const utc = utcNow();
+    if (!online && (forceSnap || now >= nextFleet)) {
+      nextFleet = now + 3000;
+      dispatch(soloTraffic(sim.authoritative().pos, utc), utc);
+    }
+    const fleet = lookouts.advance(
+      lanes.map((lane) => trafficSample(lane, { x: 0, z: 0 }, utc)),
+      sim.authoritative(),
+      hull,
+      sharedShips,
+      dtSec,
+    );
+    let secondsAgo = dtSec + sim.interpolation * FIXED_STEP_SEC;
     if (live && !held && (online || !walking))
       sim.advanceTicks(dtSec, (before) => {
         let input = helm.rudder(),
@@ -1046,8 +1086,7 @@ export async function sail(
           const delta = angleDelta(before.headingRad, recovery.heading);
           input = Math.max(-1, Math.min(1, delta * 4));
           rowing = Math.abs(delta) < 0.24;
-          const clear =
-            world.signedDistance(before.pos.x, before.pos.z) < -100 || distance(recovery.start, before.pos) > 115;
+          const clear = distance(recovery.start, before.pos) + stoppingDistanceM(before, cond, 0.05) >= recovery.metres;
           message = rowing ? 'Rowing clear of shore…' : 'Turning away from shore…';
           if (clear || timeSec > recovery.until) {
             recovery = undefined;
@@ -1058,6 +1097,11 @@ export async function sail(
               ? 'Clear of shore. Set sail or plot a course.'
               : 'Still near shore. Try rowing clear again.';
           }
+        } else if (voyageOrder) {
+          course = before.headingRad;
+          input = voyageOrder.rudder;
+          rowing = voyageOrder.rowing;
+          helm.sails = voyageOrder.sails;
         } else if (route && !paused) {
           const leg = activeLeg(route);
           const cmd = planner.sailLeg({ ...before, sails: helm.sails }, leg.stop, cond, timeSec, leg.final);
@@ -1084,12 +1128,19 @@ export async function sail(
           }
         }
         rudder = turnHelm(rudder, input, FIXED_STEP_SEC);
-        return stepShip(
+        const pivot =
+          !online && helm.sails === 'furled' && !(rowing ?? sweepsOrdered(before.rowing)) && alongside(before, fleet);
+        const next = stepShip(
           before,
           { rudder: input, sails: helm.sails, rowing },
-          recovery ? { ...cond, backOars: !rowing } : cond,
+          recovery || pivot ? { ...cond, backOars: !rowing } : cond,
           FIXED_STEP_SEC,
         );
+        if (online) return next;
+        secondsAgo -= FIXED_STEP_SEC;
+        const checked = soloContact(world, before, next, hull, fleet, secondsAgo);
+        if (checked !== next) contactUntil = timeSec + 2;
+        return checked;
       });
     if (lifting && !weighing()) notify('Anchor weighed.');
     timeSec += dtSec;
@@ -1135,14 +1186,14 @@ export async function sail(
       focus: rig.focus,
       reducedMotion,
     };
-    if (rebase || now >= nextSun) {
-      sun = sunlight(utcNow(), m.pos);
+    // Sample the sun and the helm from the same clock, including after a server clock correction.
+    if (rebase || Math.abs(utc - sunUtc) >= 1000) {
+      sunUtc = utc;
+      sun = sunlight(utc, m.pos);
       environment.setSun(sun);
-      nextSun = now + 1000;
     }
     environment.update(ctx);
     ship.applyPose(pose);
-    const utc = utcNow();
     const nets = drawGear(utc, rebase);
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
@@ -1164,11 +1215,7 @@ export async function sail(
     });
     session?.update(ctx, wind, environment.isDark, ui.covered() ? 'off' : ui.nameplates());
     audio.setNetSound('net-splash', nets.kind === 'out' ? nets.elapsedSec - 0.4 : null);
-    if (!online && (rebase || now >= nextFleet)) {
-      nextFleet = now + 3000;
-      dispatch(soloTraffic(m.pos, utc), utc);
-    }
-    const traffic = lanes.map((lane) => trafficSample(lane, origin, utc));
+    const traffic = fleet.map((s) => localShip(fendOff(world, s, m, hull)));
     merchants.update(ctx, traffic, wind, environment.isDark, ui.covered() || ui.hidden() ? 'off' : ui.nameplates());
     ocean.update(ctx, wake);
     if (rebase || now - lastHud > 200) {
@@ -1213,7 +1260,11 @@ export async function sail(
       wildlife.update(ctx);
       scene.render();
     }
-    waypoint.project(!ui.covered() && !ui.hidden());
+    const showMarks = !ui.covered() && !ui.hidden();
+    waypoint.project(showMarks);
+    if (showMarks && live && ready && terrainReady && ui.atHelm()) {
+      portNames.project(m.pos, origin, environment.isDark, reducedMotion);
+    } else portNames.hide();
     if (now - lastSave > 10000) {
       save();
       lastSave = now;
@@ -1221,24 +1272,7 @@ export async function sail(
     if (now - lastHud > 200) {
       lastHud = now;
       const nearby = nearestPort(m.pos);
-      contacts = [...merchants.inspect(), ...(session?.inspect().remotes ?? [])]
-        .filter((c) => c.visible && c.opacity > 0.5)
-        .map((c): Contact => {
-          const pos = { x: c.x + origin.x, z: c.z + origin.z };
-          return {
-            ...pos,
-            passage: traffic.find((s) => s.actorId === c.actorId)?.passage,
-            id: c.actorId,
-            name: c.name.replace(/^NPC · /, ''),
-            kind: c.kind === 'npc' ? 'NPC' : c.kind === 'guest' ? 'Guest' : 'Captain',
-            hullId: c.hullId,
-            speed: msToKnots(c.speedMs),
-            range: distance(m.pos, pos),
-            away: c.away,
-            hailing: !!session?.hailing(c.actorId),
-          };
-        })
-        .sort((a, b) => a.range - b.range);
+      contacts = nearbyContacts(m.pos, [...fleet, ...sharedShips], (id) => !!session?.hailing(id));
       ui.report(
         (hud = {
           utcMs: utc,
@@ -1246,10 +1280,15 @@ export async function sail(
           contacts,
           following,
           recovering: !!recovery,
-          canRecover: !recovery && !anchored() && m.speedMs < 0.8 && world.signedDistance(m.pos.x, m.pos.z) > -95,
+          canRecover:
+            !recovery &&
+            !anchored() &&
+            m.speedMs < 0.8 &&
+            world.signedDistance(m.pos.x, m.pos.z) > -movement.channelShoreM,
           phase: skyPhase(sun.elevationDeg),
           seaState,
           loadFraction,
+          refits,
           epoch,
           pos: m.pos,
           headingRad: m.headingRad,
@@ -1267,7 +1306,7 @@ export async function sail(
           stale,
           target: target(),
           legs: remainingStops(route),
-          message: message || (m.grounded ? 'Aground' : ''),
+          message: timeSec < contactUntil ? 'Hull contact. Turn clear.' : message || (m.grounded ? 'Aground' : ''),
           ready: ready && terrainReady,
           nearby,
           range: distance(m.pos, nearby),
@@ -1279,7 +1318,7 @@ export async function sail(
         const boil = hearBoils(wildlife.boils, local.x, local.z, heardBoil);
         const gulls = wildlife.companyGulls;
         audio.update({
-          town: walking ? townSound(walking, sun.hour) : null,
+          town: walking ? townSound(walking, sun.hour, streets) : null,
           apparentWindMs: apparent.speedMs,
           speedMs: m.speedMs,
           sailFill: m.sailFill,
@@ -1326,7 +1365,7 @@ export async function sail(
         : null,
       merchants: contacts
         .filter((c) => c.kind === 'NPC')
-        .map(({ id, x, z, speed, name }) => ({ id, x, z, speed, name })),
+        .map(({ id, x, z, speed, name, hullId, passage }) => ({ id, x, z, speed, name, hullId, passage })),
       arrow: { ...arrow, ring: shift(arrow.ring) },
       groundFish: wInsp.groundFish,
       wildlife: wInsp,
@@ -1344,6 +1383,7 @@ export async function sail(
     },
     visit(port?: string) {
       dockedTown = port;
+      streets = port ? districtFor(port) : undefined;
       confirmed = berth;
       walking = port ? berth : null;
       facing = 0;
@@ -1397,10 +1437,11 @@ export async function sail(
     },
     row,
     cargo,
+    refit,
     anchor,
     fish,
     setQuality,
-    mute: (value: boolean) => audio.setMuted(value),
+    leaveForSignOut: session?.leaveForSignOut,
     trim: (amount: number) => sails(adjacentSailPlan(helm.sails, amount)),
     steer(value: number) {
       if (value) cancel();
@@ -1414,6 +1455,7 @@ export async function sail(
       helm.dispose();
       delete (window as unknown as { __maestrale?: unknown }).__maestrale;
       waypoint.dispose();
+      portNames.dispose();
       engine.stopRenderLoop();
       coast.dispose();
       session?.dispose();
