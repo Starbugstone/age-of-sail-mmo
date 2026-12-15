@@ -155,6 +155,17 @@ final class AccountService
         $this->em->flush();
     }
 
+    /** Market moves name this account's captains unless hidden (docs/economy.md#market-moves). */
+    public function setMarketNameHidden(User $user, bool $hidden): void
+    {
+        if ($user->isMarketNameHidden() === $hidden) {
+            return;
+        }
+        $user->setMarketNameHidden($hidden);
+        $this->audit->record(AuditType::MARKET_NAME, $user, $user, ['hidden' => $hidden]);
+        $this->em->flush();
+    }
+
     public function endAllSessions(User $user): void
     {
         $user->endAllSessions();

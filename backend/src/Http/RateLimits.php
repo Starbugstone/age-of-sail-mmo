@@ -26,6 +26,7 @@ final class RateLimits
         #[Target('guest_movement_intent.limiter')] private readonly RateLimiterFactoryInterface $guestMovementIntent,
         #[Target('guest_movement_sync.limiter')] private readonly RateLimiterFactoryInterface $guestMovementSync,
         #[Target('guest_session.limiter')] private readonly RateLimiterFactoryInterface $guestSession,
+        #[Target('market_moves.limiter')] private readonly RateLimiterFactoryInterface $marketMoves,
     ) {
     }
 
@@ -83,6 +84,12 @@ final class RateLimits
     public function movementSync(Actor $actor): void
     {
         self::consume($actor->isGuest() ? $this->guestMovementSync : $this->movementSync, $actor->limiterKey());
+    }
+
+    /** Market moves feed reads, watched goods and the seen mark. */
+    public function marketMoves(int $userId): void
+    {
+        self::consume($this->marketMoves, 'user:'.$userId);
     }
 
     /** New guest sessions per client address. */

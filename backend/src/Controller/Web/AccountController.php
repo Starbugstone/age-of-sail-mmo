@@ -113,6 +113,19 @@ final class AccountController extends AbstractController
         return $this->render('account/password.html.twig', ['errors' => $errors], new Response(status: [] === $errors ? Response::HTTP_OK : $status));
     }
 
+    /** Whether the public market moves feed names this account's captains or calls them "a merchant". */
+    #[Route('/account/market-name', name: 'app_account_market_name', methods: ['POST'])]
+    #[IsGranted('ROLE_USER')]
+    public function marketName(Request $request, #[CurrentUser] User $user): Response
+    {
+        $this->requireCsrf($request, 'market-name');
+        $hidden = 'hidden' === $request->getPayload()->getString('marketName');
+        $this->accounts->setMarketNameHidden($user, $hidden);
+        $this->addFlash('success', $hidden ? 'Market moves now call your captains "a merchant".' : 'Market moves now show your captains\' names.');
+
+        return $this->redirectToRoute('app_account', ['_fragment' => 'market-h'], Response::HTTP_SEE_OTHER);
+    }
+
     #[Route('/account/sessions/end', name: 'app_account_end_sessions', methods: ['POST'])]
     #[IsGranted('ROLE_USER')]
     public function endSessions(Request $request, #[CurrentUser] User $user, Security $security): Response
