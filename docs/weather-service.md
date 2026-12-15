@@ -239,6 +239,28 @@ The [movement planner](movement-sync.md#planner-server) takes its wind from `App
 
 The TypeScript side still needs its share of the roadmap fixtures (240° at 18 kn → 9.26 m/s and Beaufort 5 in the browser). The browser tests replay the solar elevation fixture.
 
+### Sky on the client
+
+The painted sky follows the observed cloud cover and rain. It is visual only: no movement, economy or wind rule reads these values.
+
+**Wire.** `MovementWind` copies the snapshot's `cloudCover` (0 to 1, rounded to 0.01) and `precipitationMm` (rounded to 0.1 mm) into `Wind`. The sync answer's `wind` and stored plans carry them as `cloud` and `rain` only when the snapshot has a cloud reading. The lab forecast (`MOVEMENT_WIND=forecast`) and the fallback preset send neither, and the browser then keeps the sea-state preset sky. `parseWind` refuses `cloud` outside 0 to 1 or negative `rain`. The town preview reads the same two fields from `GET /api/v1/weather/region`. MET Norway's amount is for the next hour, or for six hours when the global forecast lacks the hourly step. The sky treats both as an hourly amount, so a six-hour amount over-states the rain.
+
+**Mapping** (`observedSky()` in `frontend/packages/ocean/src/weather.ts`, numbers in `shared/data/ocean/sky.json`):
+
+| Value | Rule |
+| --- | --- |
+| `cloudCover` (the shader's cover) | Interpolated from `coverCurve`, measured so the cloud deck covers the observed fraction of the sky at least 30° up. 0 % shows a clear sky; the deck alone reaches about 84 %. |
+| `overcast` (grey deck, dim sun) | 0.6 × smoothstep(0.7, 1, cloud), plus 0.3 × rain weight × cloud, at most 0.96. A dry overcast is grey; rain on a full sky approaches the storm preset. Scattered cloud stays bright. |
+| `precipitation` (rain drawn) | 0.9 × smoothstep(0.1 mm, 4 mm, rain). |
+
+Sea state still sets the waves, breaking and visibility. With a reading, a mistral (storm sea under a clear sky) keeps its clear sky.
+
+**Transition.** A new reading only moves the target. The painted values close on it exponentially with a 20 s time constant (`approachSec`), every frame, so readings every poll or every half hour give one continuous change. The first reading after joining applies at once. If readings stop (fallback), the sky eases back to the sea-state preset. Server-side easing between publications (five minutes) and between stations still applies before this.
+
+**Drifting clouds** (`CloudDrift`, `frontend/packages/ocean/src/cloudDrift.ts`). The atlas is a view from below of a curved deck that repeats every tile (`art/bake.py`). Both shaders project a view ray onto that deck (`deckPoint`), shift the point by the drift and project it back (`deckRay`), so clouds overhead cross the sky fastest and clouds near the horizon slowest. The deck moves downwind, veered 15° with height, at 1.6 × the surface wind over a 1500 m deck: about 0.5° a second overhead in a 13 m/s wind aloft. The atlas is sharp only near its own zenith. The drift is therefore read less a whole number of tiles, which shows the same clouds. When it passes half a tile, a second view on the nearer tile fades in over 24 s. Both views are drawn only during that fade. A step longer than the fade (`control.step()`, a hidden tab) re-anchors at once. Reduced motion holds the clouds. `art/measure_deck.py` fits the deck height (93 voxels: tile period 2.75 deck heights, curvature 0.00837) and the cover curve from the atlas. Rerun it after a re-bake. Shifted views agree with a correlation of 0.62–0.72 across elevation bands. The fade therefore also reads as the clouds changing shape.
+
+The lab sets a reading with `control.setEnvironment({ cloud, rainMm })`, and `cloud: null` returns to the preset.
+
 ## Open maintainer decisions
 
 | Decision | Current safe default |
@@ -257,3 +279,4 @@ The TypeScript side still needs its share of the roadmap fixtures (240° at 18 k
 | Refresh publish and atomicity, stale and fallback, `snapshotAt()` by time, daylight, cron skip and retention, API | `vendor/bin/phpunit --filter Weather` |
 | MET Norway through the refresh: one request per region, half-hourly reads from the cache table, throttling, the default User-Agent | `vendor/bin/phpunit tests/Functional/MetNorwayRefreshTest.php` |
 | JavaScript solar reference and fixture freshness | `node --test tools/weather/` |
+| Observed sky on the wire, mapping, transition and drift | `vendor/bin/phpunit --filter 'MovementWind\|PlanWindSky'`; Vitest `packages/ocean/src/weather.test.ts`, `cloudDrift.test.ts`, `packages/net-sync` |

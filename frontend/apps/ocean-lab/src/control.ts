@@ -69,6 +69,9 @@ export interface LabEnvironmentRequest {
   hour?: number;
   windFromDeg?: number;
   windKn?: number;
+  /** Observed sky as the shared sea delivers it; `cloud: null` returns to the sea-state preset. */
+  cloud?: number | null;
+  rainMm?: number;
 }
 
 export interface LabControl {
@@ -202,6 +205,14 @@ export function createControl(state: LabState, lab: () => LabHandle | null): Lab
               ? wrapAngle(degToRad(requireNumber('windFromDeg', e.windFromDeg, 'windFromDeg')))
               : w.fromRad,
           speedMs: e.windKn !== undefined ? knotsToMs(requireNumber('windKn', e.windKn, 'windKn')) : w.speedMs,
+        };
+      }
+      if (e.cloud === null) patch.sky = undefined;
+      else if (e.cloud !== undefined || e.rainMm !== undefined) {
+        patch.sky = {
+          cloud: requireNumber('cloud', e.cloud ?? state.environment.sky?.cloud, 'cloud'),
+          rainMm:
+            e.rainMm === undefined ? (state.environment.sky?.rainMm ?? 0) : requireNumber('rainMm', e.rainMm, 'rainMm'),
         };
       }
       h.setEnvironment(patch);

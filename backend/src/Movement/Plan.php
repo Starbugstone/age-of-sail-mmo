@@ -8,7 +8,7 @@ namespace App\Movement;
  * A stored and sent movement plan (docs/movement-sync.md#trajectory). toArray() is exactly the
  * JSON clients receive; the roster form drops the owner's intent.
  *
- * @phpstan-type WindArray array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}
+ * @phpstan-type WindArray array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool, cloud?: float, rain?: float}
  */
 final class Plan
 {
@@ -51,6 +51,9 @@ final class Plan
         $start = Json::arr($a['start'] ?? null);
         $wind = Json::arr($a['wind'] ?? null);
         $weather = isset($wind['source']) ? ['source' => Json::str($wind['source']), 'stale' => true === ($wind['stale'] ?? false)] : [];
+        if (isset($wind['cloud'])) {
+            $weather += ['cloud' => Json::float($wind['cloud']), 'rain' => Json::float($wind['rain'] ?? 0.0)];
+        }
 
         return new self(
             Json::int($a['actorId'] ?? null),

@@ -1,0 +1,11 @@
+{
+  "about": "Observed sky and drifting clouds (docs/weather-service.md#sky-on-the-client). Tuning defaults. deck and coverCurve are measured from cloud-light.webp by frontend/packages/ocean/art/measure_deck.py; rerun it if the atlas changes.",
+  "observed": {
+    "approachSec": 20,
+    "coverCurve": [[0, -0.75], [0.05, -0.567], [0.1, -0.475], [0.2, -0.283], [0.3, 0.04], [0.4, 0.52], [0.5, 1.016], [0.6, 1.375], [0.7, 1.62], [0.8, 1.884], [1, 2]],
+    "overcast": { "fromCloud": 0.7, "toCloud": 1, "max": 0.6 },
+    "rain": { "fromMm": 0.1, "fullMm": 4, "precipitation": 0.9, "overcast": 0.3 }
+  },
+  "deck": { "curve": 0.00837, "tilePeriod": 2.7527 },
+  "drift": { "deckHeightM": 1500, "speedFactor": 1.6, "veerDeg": 15, "fadeSec": 24, "hysteresis": 0.1 }
+}

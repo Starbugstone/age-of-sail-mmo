@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-15 — The sky follows the observed clouds
+
+The sky shows the MET Norway cloud cover and rain at the ship, sent with the wind, instead of a preset per sea state. Sea state keeps the waves. A new reading eases in with a 20 s time constant, and the clouds drift with the wind aloft. The drift reprojects the existing cloud atlas onto its curved, repeating deck, so the art was not re-baked or replaced with a flat scrolling layer. Without a reading (lab forecast, fallback) nothing changes. Details and tuning: [sky on the client](weather-service.md#sky-on-the-client).
+
 ## 2026-12-15 — Live order pricing and public market prices
 
 A review of the quay markets at `b755a6d` found that each half-hour price is flat for any quantity, while its pricing stock trails physical stock by at most 1/20 of the reserve per tick ([economy](economy.md#map-average-and-clues)). Buying out a small-town or village line, waiting about five hours and selling it back at the same quay earned 10–19%; selling and buying back earned up to 33% more units. Luxury lines refill at the tier's staple rate whatever their size, so their prices barely move. Four models (Opus, Fable, Astra and Neon) debated the fixes. The maintainer kept one-click **Max buy** (the old 1, 5 and 10 unit buttons were "not fun and very unrealistic") and chose public live prices over hidden remote boards, because a live chart gives players a reason to check in and lets a large buy or sale move prices in front of everyone.

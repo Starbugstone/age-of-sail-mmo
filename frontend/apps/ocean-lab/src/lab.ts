@@ -1343,6 +1343,13 @@ export async function startLab(
     setEnvironment(patch) {
       if (!patch.wind && !patch.seaState) {
         if (patch.timeOfDayHours !== undefined) environment.setHour(patch.timeOfDayHours);
+        // An observed sky changes only the sky: the forecast keeps running.
+        if ('sky' in patch) {
+          const { sky: _old, ...rest } = environment.environment;
+          const next = patch.sky ? { ...rest, sky: patch.sky } : rest;
+          environment.setEnvironment(next, state.sim.paused);
+          ocean.setEnvironment(next);
+        }
         state.environment = { ...environment.environment };
         wildlife.environmentChanged(state.environment, timeSec);
         return;
