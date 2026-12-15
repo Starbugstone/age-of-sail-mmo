@@ -417,7 +417,7 @@ export async function sail(
   function sendVoyage(stops: readonly Vec2[]) {
     if (!session || !multiplayer || !voyages || paused || planner.propulsion === 'manual') return;
     voyage = { status: 'saving', remainingSeconds: null };
-    session.setVoyage(multiplayer.voyageStops(stops), helm.sails === 'reefed' ? 'reefed' : 'full');
+    session.setVoyage(multiplayer.voyageStops(stops), 'full');
     republish();
   }
   function recover() {

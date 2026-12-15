@@ -25,7 +25,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SEA = { x: 219300, z: -55660 };
 /** The minimap spans 3400 m across its width (MediterraneanGame.vue). */
 const MINIMAP_SPAN_M = 3400;
-const COURSE_M = 1300;
+const COURSE_M = 1550;
 const INTENT = '{"seq":0,"headingDeg":90,"sails":"furled","rowing":false}';
 
 interface Inspection {
@@ -51,7 +51,7 @@ function compose(...args: string[]): string {
 }
 
 /** A confirmed captain whose ship rests at SEA with a lease that has already ended. */
-function captainAtSea(email: string, password: string, name: string): void {
+async function captainAtSea(context: BrowserContext, email: string, password: string, name: string) {
   compose(
     'exec',
     '-T',
@@ -65,25 +65,18 @@ function captainAtSea(email: string, password: string, name: string): void {
     email,
     name,
   );
+  // Joining creates the first captain and binds the movement actor to that captain.
+  const login = await context.request.post('/api/v1/auth/login', { data: { email, password } });
+  expect(login.status()).toBe(200);
+  const join = await context.request.post('/api/v1/movement/join', {
+    data: { sceneId: 'sea:mediterranean', hullId: 'hero-merchant' },
+  });
+  expect(join.status()).toBe(200);
   const t = Date.now() - 120_000;
   const plan = (id: string) =>
     `CONCAT('{"v":1,"actorId":', ${id}, ',"sceneId":"sea:mediterranean","epoch":1,"rev":1,"t0":${t},` +
     `"start":{"x":${SEA.x},"z":${SEA.z},"h":1.5708,"v":0},"legs":[],"endMs":${t},"end":"open",` +
     `"wind":{"rev":0,"fromDeg":315,"kn":12,"sea":"breeze"},"intent":${INTENT}}')`;
-  compose(
-    'exec',
-    '-T',
-    '-u',
-    'app',
-    'php',
-    'bin/console',
-    'dbal:run-sql',
-    `INSERT INTO movement_actor (user_id, scene_id, hull_id, join_id, load_permille, epoch, revision, intent_seq, intent, plan,
-       plan_end_ms, lease_until_ms, lease_renewed_ms, updated_at_ms)
-     SELECT u.id, 'sea:mediterranean', 'hero-merchant', '', 0, 1, 1, 0,
-       '${INTENT}', '{}', ${t}, ${t}, ${t}, ${t}
-     FROM user_account u WHERE u.email = '${email}'`,
-  );
   // The plan carries the movement actor's own id, which is not the account id.
   compose(
     'exec',
@@ -93,7 +86,9 @@ function captainAtSea(email: string, password: string, name: string): void {
     'php',
     'bin/console',
     'dbal:run-sql',
-    `UPDATE movement_actor m JOIN user_account u ON u.id = m.user_id SET m.plan = ${plan('m.id')} WHERE u.email = '${email}'`,
+    `UPDATE movement_actor m JOIN user_account u ON u.id = m.user_id SET m.plan = ${plan('m.id')},
+     m.intent = '${INTENT}', m.plan_end_ms = ${t}, m.lease_until_ms = ${t}, m.lease_renewed_ms = ${t}, m.updated_at_ms = ${t}
+     WHERE u.email = '${email}'`,
   );
 }
 
@@ -105,6 +100,7 @@ const inspect = (page: Page): Promise<Inspection> =>
 /** Opens the shared sea and waits until the session is live and the scene drawn. */
 async function openSea(context: BrowserContext): Promise<Page> {
   const page = await context.newPage();
+  await page.setViewportSize({ width: 900, height: 640 });
   await page.goto('/?mp=1&quality=low');
   await page.waitForFunction(
     () => {
@@ -133,22 +129,17 @@ test('a course set online keeps sailing while the tab is closed', async ({ page,
   const stamp = Date.now().toString(36);
   const email = `voyage-${stamp}@example.test`;
   const password = `voyage-local-${stamp}`;
-  captainAtSea(email, password, `Voyager ${stamp}`);
-
-  // Sign in through the lab's /api proxy: the browser context keeps the session cookie.
-  await page.goto('/?quality=low');
-  const login = await context.request.post('/api/v1/auth/login', { data: { email, password } });
-  expect(login.status()).toBe(200);
-  await page.goto('about:blank');
+  await captainAtSea(context, email, password, `Voyager ${stamp}`);
 
   let sea = await openSea(context);
   const joined = await inspect(sea);
   expect(distance(joined.ownPlan!.start, SEA)).toBeLessThan(1);
   expect(joined.voyage).toBeNull();
 
-  // Plot a waypoint 1.3 km east on the minimap.
+  // Plot a waypoint 1.55 km east on the minimap.
   const map = sea.getByTestId('minimap').locator('canvas');
   const box = (await map.boundingBox())!;
+  const clickedAt = Date.now();
   await map.click({ position: { x: box.width / 2 + (box.width * COURSE_M) / MINIMAP_SPAN_M, y: box.height / 2 } });
   await sea.waitForFunction(
     () =>
@@ -171,7 +162,8 @@ test('a course set online keeps sailing while the tab is closed', async ({ page,
   await closeTab(sea);
 
   // Back while still under way: the ship is further along the course, with less time to go.
-  await page.waitForTimeout(Math.max(10_000, (eta * 1000) / 2 - 10_000));
+  // Include render and tab-close time. The server advances even if a frame takes several seconds.
+  await page.waitForTimeout(Math.max(0, clickedAt + 30_000 - Date.now()));
   sea = await openSea(context);
   const midway = await inspect(sea);
   const elapsed = (midway.serverNowMs! - setAt) / 1000;
@@ -190,11 +182,17 @@ test('a course set online keeps sailing while the tab is closed', async ({ page,
   // Back after the estimated arrival: at the waypoint, at rest, and told so.
   const arriveBy = setAt + eta * 1000 + 15_000;
   await page.waitForTimeout(Math.max(1_000, arriveBy - (midway.serverNowMs! + 5_000)));
-  sea = await openSea(context);
+  // The first hold after arrival clears the voyage. Read the report before the helm can replace it.
+  const [response, reopened] = await Promise.all([
+    context.waitForEvent('response', (r) => r.url().endsWith('/movement/join') && r.status() === 200),
+    openSea(context),
+  ]);
+  sea = reopened;
+  const { voyage } = (await response.json()) as Pick<Inspection, 'voyage'>;
   const back = await inspect(sea);
-  expect(back.voyage?.status).toBe('arrived');
-  expect(back.voyage!.arrivedAtMs!).toBeLessThan(back.serverNowMs!);
-  // The plan may already be the hold the helm sends after a join; either starts at the arrival.
+  expect(voyage?.status).toBe('arrived');
+  expect(voyage!.arrivedAtMs!).toBeLessThan(back.serverNowMs!);
+  // Both the arrival and the subsequent hold start at the waypoint.
   expect(distance(back.ownPlan!.start, waypoint)).toBeLessThanOrEqual(40);
   await expect(sea.getByTestId('away-note')).toContainText('reached its waypoint');
   await sea.getByTestId('away-note').getByRole('button', { name: 'Dismiss' }).click();
@@ -204,18 +202,13 @@ test('a course set online keeps sailing while the tab is closed', async ({ page,
 });
 
 test('a captain returns beyond the old six-hour cutoff without taking the helm at a stale position', async ({
-  page,
   context,
 }) => {
   test.setTimeout(180000);
   const stamp = Date.now().toString(36);
   const email = `long-${stamp}@example.test`;
   const password = `voyage-local-${stamp}`;
-  captainAtSea(email, password, `Pilot ${stamp}`);
-  await page.goto('/?quality=low');
-  const login = await context.request.post('/api/v1/auth/login', { data: { email, password } });
-  expect(login.status()).toBe(200);
-  await page.goto('about:blank');
+  await captainAtSea(context, email, password, `Pilot ${stamp}`);
   const move = async (command: string, data: object) => {
     const response = await context.request.post('/api/v1/movement/' + command, { data });
     expect(response.status()).toBe(200);

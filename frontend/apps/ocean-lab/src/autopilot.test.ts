@@ -47,6 +47,27 @@ describe('waypoint autopilot', () => {
     expect(manual.rowing).toBeUndefined();
   });
 
+  it('reconsiders direct sail, tacking and rowing on the same automatic leg', () => {
+    const pilot = new TackPlanner(angle);
+    const ship: ShipMotionState = {
+      pos: origin,
+      headingRad: rad(50),
+      speedMs: 0,
+      yawRateRadS: 0,
+      sails: 'full',
+      sailFill: 1,
+      grounded: false,
+    };
+    const goal = { x: 5000 * Math.sin(ship.headingRad), z: 5000 * Math.cos(ship.headingRad) };
+    const order = (from: number, speedMs: number, now: number) =>
+      pilot.sailLeg(ship, goal, { hull, wind: { fromRad: rad(from), speedMs }, loadFraction: 0 }, now, false);
+    expect(order(27, 2, 0).rowing).toBe(true);
+    expect(order(27, 6.38, 1).courseRad).toBeCloseTo(rad(83.3));
+    expect(order(5, 6.38, 2).mustTack).toBe(true);
+    expect(order(357, 6.38, 3).courseRad).toBeCloseTo(rad(50));
+    expect(order(73, 6.38, 4).courseRad).toBeCloseTo(rad(16.7));
+  });
+
   it('steers to port from south to east for a reachable waypoint', () => {
     const cmd = steerToWaypoint(origin, Math.PI, 0, { x: 1000, z: 0 }, wind, angle, arrivalRadiusM(hull, 0));
     expect(cmd.mustTack).toBe(false);

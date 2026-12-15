@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-15 — Choose the fastest safe way to the waypoint
+
+Compare progress under oars, direct sail and a pair of tacks whenever the pilot evaluates the wind and bearing. The pilot can take a clear tack away from a nearby island. Keep the existing server step and weather history so live and offline voyages use the same decisions. [Voyage pilot and clearance checks](movement-sync.md#offline-voyages)
+
 ## 2026-12-15 — Regional market events
 
 Issue #31 asked for deterministic events, seeded from the UTC date, that move prices without players, so the public prices cannot be solved once ([rules](economy.md#regional-market-events)).

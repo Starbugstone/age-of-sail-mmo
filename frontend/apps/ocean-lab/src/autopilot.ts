@@ -58,15 +58,29 @@ export function shouldTack(bearingRad: number, windFromRad: number, closeHauledA
 }
 
 /** Compare speed along the leg, including the distance lost to the zigzag. */
-export function passageSpeeds(cond: SailingConditions, sails: SailPlan, bearing: number, closeHauled: number) {
+export function passageSpeeds(
+  cond: SailingConditions,
+  sails: SailPlan,
+  bearing: number,
+  closeHauled: number,
+  distanceM: number,
+) {
   const { hull } = cond;
   const angle = Math.abs(angleDelta(cond.wind.fromRad, bearing));
-  const speed = passageTarget(cond, sails, polarFactor(hull, Math.max(angle, closeHauled)));
-  const turn = (2 * closeHauled) / cruisingYawRate(hull, cond.loadFraction);
-  const loss = (turn * speed * VOYAGE_SCALE) / (2 * movement.tackHalfWidthM);
-  const sailing = angle < closeHauled ? (speed * Math.cos(closeHauled)) / (Math.cos(angle) * (1 + loss)) : speed;
+  const direct = passageTarget(cond, sails, polarFactor(hull, angle));
+  let tacking = 0;
+  if (angle < closeHauled && distanceM > 0) {
+    const speed = passageTarget(cond, sails, polarFactor(hull, closeHauled));
+    const turn = (2 * closeHauled) / cruisingYawRate(hull, cond.loadFraction);
+    const loss = (turn * speed * VOYAGE_SCALE) / Math.min(distanceM, 2 * movement.tackHalfWidthM);
+    tacking = (speed * Math.cos(closeHauled)) / (Math.cos(angle) * (1 + loss));
+  }
   const mass = 1 + (clamp(cond.loadFraction, 0, 1) * hull.cargoCapacityKg) / hull.massEmptyKg;
-  return { sailing, rowing: hull.rowingSpeedMs / Math.pow(mass, 0.22) };
+  return {
+    sailing: Math.max(direct, tacking),
+    tack: tacking > direct,
+    rowing: hull.rowingSpeedMs / Math.pow(mass, 0.22),
+  };
 }
 
 /** Look far enough ahead to shed way before a bend. The swept hull is checked independently. */
@@ -205,6 +219,7 @@ export class TackPlanner {
   private gale = false;
   private channel = false;
   private pulling = false;
+  private sailDirect = false;
   private slowerSince?: number;
   private pending: { sails: SailPlan; since: number } | null = null;
 
@@ -258,12 +273,12 @@ export class TackPlanner {
     this.gale = galeWind(wind.speedMs, this.gale);
     this.channel = inChannel(world, ship.pos, waypoint);
     const bearing = vectorToHeading(waypoint.x - ship.pos.x, waypoint.z - ship.pos.z);
-    const speeds = passageSpeeds(cond, this.gale ? 'reefed' : 'full', bearing, this.angle);
-    // Keep an efficient stroke through brief changes in wind. Only return to sail
-    // once the gain covers the time the crew needs to ship the sweeps.
+    const speeds = passageSpeeds(cond, this.gale ? 'reefed' : 'full', bearing, this.angle, stopDistance);
+    this.sailDirect = !speeds.tack;
+    // Ignore brief lulls while sailing. Return to sail as soon as it wins again.
     const bestSpeed = Math.max(...hull.polar.speedFactor) * wind.speedMs;
     const calm = bestSpeed < 0.8 * hull.rowingSpeedMs;
-    const slower = !calm && this.propulsion !== 'calm' && speeds.sailing < speeds.rowing * (this.pulling ? 1.12 : 1);
+    const slower = !calm && this.propulsion !== 'calm' && speeds.sailing < speeds.rowing;
     this.slowerSince = slower ? (this.slowerSince ?? now) : undefined;
     this.pulling =
       this.channel ||
@@ -393,14 +408,15 @@ export class TackPlanner {
     }
     const underOars = ship.sails === 'furled' && (sweepOrder ?? sweepsOrdered(ship.rowing));
     const close = this.channel && !this.manualSails;
-    if (underOars && now >= this.avoidUntil) this.side = 0;
+    const holdDirect = underOars || (!this.manualSails && this.sailDirect);
+    if (holdDirect && now >= this.avoidUntil) this.side = 0;
     const direct = steerToWaypoint(
       ship.pos,
       ship.headingRad,
       ship.yawRateRadS,
       waypoint,
       wind,
-      underOars ? 0 : this.angle,
+      holdDirect ? 0 : this.angle,
       close ? Math.min(radius, movement.channelArriveM) : radius,
     );
     const bearingOffset = angleDelta(wind.fromRad, direct.bearingRad);
