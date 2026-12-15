@@ -70,3 +70,51 @@ test('inspect cargo under way, split a stack ashore and keep its cost across rel
   await page.keyboard.press('Escape');
   await expect(inventory).toBeHidden();
 });
+
+test('reads fish with no recorded cost as paid zero, aboard and on the quay', async ({ page }) => {
+  await page.addInitScript(() => {
+    const key = 'maestrale.solo.trade.v1';
+    // A save from before costs were kept: fish aboard, no cost entry for it.
+    const cost = { hold: {}, entrepot: {} };
+    if (!localStorage.getItem(key))
+      localStorage.setItem(key, JSON.stringify({ purse: 16980, hold: { 'fresh-fish': 6 }, cost, markets: {} }));
+  });
+  await page.goto('/?quality=low');
+  const dock = page.getByRole('button', { name: 'Dock at Venice' });
+  await expect(dock).toBeVisible({ timeout: 90000 });
+  await page.keyboard.press('i');
+  const inventory = page.getByRole('dialog', { name: 'Inventory' });
+  await inventory.getByRole('button', { name: /Fresh fish, 6 of/ }).click({ timeout: 30000 });
+  await expect(inventory).toContainText('Paid 0.00 silver per crate · no purchase recorded');
+  await page.keyboard.press('i');
+  await expect(inventory).toBeHidden();
+
+  await page.getByRole('button', { name: 'Open chart' }).click();
+  const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
+  const towns = atlas.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]');
+  await expect(towns.first()).toContainText('Venice');
+  await towns.first().click();
+  await atlas.getByRole('button', { name: 'Market', exact: true }).click();
+  const fish = atlas.getByRole('region', { name: 'Local market' }).getByTestId('market-fresh-fish');
+  await expect(fish.getByTestId('paid-hold')).toHaveText('Paid 0.00 each · no purchase recorded', { timeout: 30000 });
+  await expect(fish).toContainText(/Sell here \+\d+\.\d\d each vs paid/);
+  // The fallback is display-only: the save still records no cost for the fish.
+  const read = async () => {
+    const saved = await page.evaluate(() => localStorage.getItem('maestrale.solo.trade.v1'));
+    return JSON.parse(saved!) as { hold: Record<string, number>; cost: { hold: Record<string, number | null> } };
+  };
+  expect((await read()).cost.hold['fresh-fish'] ?? null).toBeNull();
+
+  // Buying 2 crates counts the 6 unrecorded ones as paid 0: the 8 average what the 2 cost.
+  await fish.getByRole('spinbutton', { name: 'Quantity of Fresh fish' }).fill('2');
+  const buy = fish.getByRole('button', { name: 'Buy Fresh fish', exact: true });
+  await expect(buy).toBeEnabled({ timeout: 30000 });
+  const total = Math.round(Number(await buy.locator('strong').textContent()) * 100);
+  await buy.click();
+  await expect(fish.getByTestId('paid-hold')).toHaveText(
+    'Paid ' + (Math.round(total / 8) / 100).toFixed(2) + ' each on average',
+  );
+  const after = await read();
+  expect(after.hold['fresh-fish']).toBe(8);
+  expect(after.cost.hold['fresh-fish']).toBe(total);
+});

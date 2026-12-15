@@ -390,7 +390,7 @@ final class CaptainStore
     }
 
     /**
-     * What each store's cargo cost in soldi (captain_cargo.cost_minor), null where unknown. Inside a
+     * What each store's cargo cost in soldi (captain_cargo.cost_minor), null where no cost was recorded. Inside a
      * market transaction the rows are already locked by loadLocked(); a view reads without locks.
      *
      * @return array{hold: array<string, int|null>, entrepot: array<string, int|null>}

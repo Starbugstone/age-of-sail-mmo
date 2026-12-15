@@ -169,6 +169,7 @@ function districtName(p: Vec2) {
 function frame(elapsed: number) {
   if (!camera) return;
   const dt = Math.min(0.1, elapsed);
+  const motionTime = walk.route.length ? elapsed : dt;
   let arrived: Stop | undefined;
   if (!props.blocked && !editing.value) {
     const turn = Number(walk.keys.has('KeyR')) - Number(walk.keys.has('KeyQ'));
@@ -177,14 +178,7 @@ function frame(elapsed: number) {
       camera.yaw += turn * dt * 1.95;
     }
     const moving = walk.speed > 0;
-    // Slow frames may cross a lane corner. Advance the route in short, bounded steps.
-    let remaining = walk.route.length ? elapsed : dt;
-    do {
-      const step = Math.min(remaining, 0.1);
-      arrived = walk.step(step, camera.yaw);
-      remaining -= step;
-    } while (remaining > 1e-6 && walk.route.length);
-    if (arrived && arrived.id !== 'board') walk.heading = arrived.id === 'chapel' ? 0 : 1.04;
+    arrived = walk.step(motionTime, camera.yaw);
     near.value = nearbyStop(walk.p, streets);
     district.value = districtName(walk.p);
     target.value = walk.destination;
@@ -200,7 +194,7 @@ function frame(elapsed: number) {
     captain.root.position.set(position.x, 0, position.z);
     captain.root.rotation.y = editing.value ? previewHeading : walk.heading;
     captain.root.setEnabled(distance === undefined || distance > 0.6);
-    captain.update(dt, walk.speed, props.reducedMotion);
+    captain.update(motionTime, walk.speed, props.reducedMotion, walk.turning);
   }
   if (arrived) interact(arrived);
 }

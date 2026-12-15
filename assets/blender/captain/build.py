@@ -42,13 +42,17 @@ def joint(name, parent, x, y, z=0):
 joint("Hips", None, 0, 910)
 joint("Spine", "Hips", 0, 1050)
 joint("Chest", "Spine", 0, 1190)
-joint("Head", "Chest", 0, 1530, 8)
+joint("Neck", "Chest", 0, 1465, 5)
+joint("Head", "Neck", 0, 1530, 8)
 joint("Ponytail", "Head", 0, 1550, -110)
+joint("Satchel", "Hips", -112, 965, -140)
 for sign, suffix in [(-1, "L"), (1, "R")]:
     joint("Thigh" + suffix, "Hips", 92 * sign, 907)
     joint("Shin" + suffix, "Thigh" + suffix, 107 * sign, 492, 17)
     joint("Foot" + suffix, "Shin" + suffix, 117 * sign, 94)
-    joint("Arm" + suffix, "Chest", 194 * sign, 1428)
+    joint("Toes" + suffix, "Foot" + suffix, 117 * sign, 3, 122)
+    joint("Shoulder" + suffix, "Chest", 38 * sign, 1428)
+    joint("Arm" + suffix, "Shoulder" + suffix, 194 * sign, 1428)
     joint("Elbow" + suffix, "Arm" + suffix, 262 * sign, 1118, -23)
     joint("Wrist" + suffix, "Elbow" + suffix, 282 * sign, 846, 43)
     joint("Fingers" + suffix, "Wrist" + suffix, 282 * sign, 772, 53)
@@ -82,6 +86,32 @@ make_portrait()
 make_uniform()
 tresses()
 blink, *_ = chunks.pop("Blink")
+
+
+def ease(t):
+    x = clamp(t)
+    return x * x * (3 - 2 * x)
+
+
+def skin(position, binding):
+    """Keep the braid, shoulder seams, cross belt and jacket moving as one surface."""
+    x, back, y = position
+    side = "R" if x > 0 else "L"
+    weight = {key: value for key, value in binding.items() if value}
+
+    def share(source, target, amount):
+        if source in weight and amount:
+            part = weight[source] * amount
+            weight[source] -= part
+            weight[target] = part
+
+    share("Spine", "Chest", ease((y - 1.10) / 0.24))
+    share("Chest", "Shoulder" + side, ease((abs(x) - 0.060) / 0.133) * ease((y - 1.302) / 0.149))
+    # Keep the cap on the shoulder socket as the humerus swings underneath it.
+    share("Arm" + side, "Shoulder" + side, ease((y - 1.365) / 0.115))
+    share("Foot" + side, "Toes" + side, ease((-back - 0.105) / 0.035))
+    return {key: value for key, value in weight.items() if value}
+
 
 for part, (verts, faces, weights, mats, tones) in chunks.items():
     mesh = bpy.data.meshes.new(part)
@@ -120,10 +150,7 @@ for part, (verts, faces, weights, mats, tones) in chunks.items():
         if part == "Queue":
             free = clamp((1.56 - verts[i][2]) / 0.045)
             weight = {"Head": 1 - free, "Ponytail": free}
-        if "Spine" in weight:
-            chest = clamp((verts[i][2] - 1.10) / 0.24)
-            share = weight["Spine"] * chest * chest * (3 - 2 * chest)
-            weight = {**weight, "Spine": weight["Spine"] - share, "Chest": share}
+        weight = skin(verts[i], weight)
         assert 1 <= len(weight) <= 4 and all(0 <= v <= 1 for v in weight.values())
         assert abs(sum(weight.values()) - 1) < 0.0001
         for name, value in weight.items():

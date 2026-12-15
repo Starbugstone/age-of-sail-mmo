@@ -115,7 +115,10 @@ final class CaptainQuery
                 'name' => $commodity['name'] ?? $id,
                 'units' => self::quantity($id, $units),
                 'massKg' => $units * ($commodity['unitMassKg'] ?? 0),
-                'averagePaid' => null === $cost ? null : $money(intdiv($cost + intdiv($units, 2), $units)),
+                // The dashboard skips the cost query. Only the detail sheet can
+                // distinguish an unrecorded price from one we haven't looked up.
+                'averagePaid' => isset($costs[$store]) ? $money(intdiv(($cost ?? 0) + intdiv($units, 2), $units)) : null,
+                'costRecorded' => null !== $cost,
             ];
         };
         $hold = [];
