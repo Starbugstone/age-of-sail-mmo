@@ -14,6 +14,7 @@ import {
   limitFields,
   nthUnit,
   posted,
+  costRecorded,
   paidEach,
   priceHolds,
   profile,
@@ -206,8 +207,8 @@ const rows = computed(() => {
       stock,
       held,
       paid,
-      // Cost known for everything aboard? Unknown stacks predate cost records.
-      paidKnown: held === 0 || (b.cost?.hold[c.id] ?? null) !== null,
+      // Unrecorded stacks predate cost records; they read as paid 0 so the margin still shows.
+      paidKnown: held === 0 || costRecorded(b.cost?.hold[c.id]),
       gain: traded && paid !== null ? sellPrice - paid : null,
       qty,
       limit,
@@ -455,7 +456,7 @@ watch(atQuay, (arrived) => {
             >{{ c.held }}{{ c.id === 'fresh-fish' ? (c.held === 1 ? ' crate' : ' crates') : '' }} in hold</span
           >
           <span v-if="c.held" class="subtle" data-testid="paid-hold">{{
-            c.paidKnown ? 'Paid ' + silver(c.paid!) + ' each on average' : 'Price paid unknown'
+            'Paid ' + silver(c.paid!) + (c.paidKnown ? ' each on average' : ' each · no purchase recorded')
           }}</span>
           <button class="find" :aria-label="'Find ports for ' + c.name" @click="searching = c.id">Find ports</button>
         </div>

@@ -678,7 +678,7 @@
       "held": 3,
       "delta": 2,
       "paid": 400,
-      "after": null,
+      "after": 400,
       "share": null
     },
     {
@@ -703,6 +703,54 @@
       "delta": 3,
       "paid": 0,
       "after": 0,
+      "share": null
+    },
+    {
+      "cost": null,
+      "held": 6,
+      "delta": 2,
+      "paid": 800,
+      "after": 800,
+      "share": null
+    },
+    {
+      "cost": null,
+      "held": 4,
+      "delta": 3,
+      "paid": 0,
+      "after": 0,
+      "share": null
+    },
+    {
+      "cost": 930,
+      "held": 5,
+      "delta": 2,
+      "paid": null,
+      "after": 930,
+      "share": null
+    },
+    {
+      "cost": null,
+      "held": 5,
+      "delta": 2,
+      "paid": null,
+      "after": 0,
+      "share": null
+    },
+    {
+      "cost": null,
+      "held": 0,
+      "delta": 2,
+      "paid": null,
+      "after": null,
+      "share": null
+    },
+    {
+      "cost": null,
+      "held": 4,
+      "delta": 0,
+      "paid": 0,
+      "after": null,
       "share": null
     }
   ],

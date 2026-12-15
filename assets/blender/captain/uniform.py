@@ -145,6 +145,16 @@ def leg(s, side):
     loft("Hide", shin, [(368, x, 9, 79, 81), (379, x, 9, 81, 83), (433, x, 14, 76, 80),
                         (445, x, 15, 77, 82), (449, x, 15, 74, 78)], 20, turnover)
     loft("Boot", shin, [(377, x, 9, 82, 84), (384, x, 9, 82, 84)], 20, turnover)
+    # Rolled edge, centre-back piping and a riveted pull tab on the turned boot.
+    loft("Boot", shin, [(437, x, 15, 78, 82), (443, x, 15, 79, 83)], 20, turnover)
+    sweep("Hide", shin, [(s * a, y, z, 3.2, 2.8) for a, y, z in
+                         [(115, 163, -65), (114, 215, -67), (113, 266, -77),
+                          (112, 315, -81), (111, 351, -77), (110, 381, -69)]],
+          axis=(0, 0, -1), n=6, value=0.72)
+    sweep("Boot", shin, [(s * 109, y, z, w, 4) for y, z, w in
+                         [(393, -73, 6), (403, -73, 12), (434, -69, 12),
+                          (447, -65, 11), (449, -56, 10)]], axis=(0, 0, -1), n=6)
+    stud("Gold", shin, s * 109, 405, -77, 4.5, 5, 3, n=7)
     loft("Hide", shin, [(142, 116 * s, 1, 59, 73), (165, 116 * s, 1, 60, 74)], 20)
     stud("Gold", shin, s * 174, 153, 20, 6, 11, 13)
 
@@ -157,6 +167,7 @@ def make_uniform():
     for s, side in [(-1, "L"), (1, "R")]:
         tails(s, side)
         lapel(s)
+        yoke(s)
     cravat()
     belt()
     satchel()
@@ -240,8 +251,32 @@ def lapel(s):
           axis=(0, 0, -1), n=6, value=0.56)
 
 
+def yoke(s):
+    # Two cords follow the shape of the shoulder blade under the leather baldric.
+    # The buttoned tab straddles the set-in sleeve, rather than swinging with the arm.
+    cut = [(0, 1371), (35, 1377), (69, 1388), (103, 1405), (136, 1422),
+           (153, 1438), (174, 1451), (190, 1458)]
+    for mat, lift, size, tint in [("Coat", 0, 5.2, 0.51), ("Gold", 6, 2.5, 0.88)]:
+        sweep(mat, "Spine", [(s * x, y + lift, depth(x, y + lift, True) - 3.5, size, size)
+                             for x, y in cut], axis=(0, 0, -1), n=7, value=tint)
+    cap = [(101, 1508, 18), (120, 1505, 29), (154, 1500, 31),
+           (190, 1491, 37), (219, 1484, 37), (239, 1473, 32),
+           (252, 1460, 23), (258, 1450, 7)]
+    sweep("Coat", "Spine", [(s * x, y, -6, w + 3, 8) for x, y, w in cap],
+          axis=(0, 1, 0), n=12, value=0.59)
+    for edge in (-1, 1):
+        sweep("Gold", "Spine", [(s * x, y + 3, -6 + edge * w, 3.5, 3.5)
+                                for x, y, w in cap], axis=(0, 1, 0), n=7)
+    stud("Gold", "Spine", s * 123, 1513, -6, 10, 5, 10)
+    for x, y, w in cap[3:5]:
+        sweep("Gold", "Spine", [(s * x, y + h, -6 + k * w, 3.4, 2.8)
+                                 for k, h in [(-1, 3), (-0.6, 7), (0, 9), (0.6, 7), (1, 3)]],
+              axis=(0, 1, 0), n=6, value=0.91)
+
+
 def cravat():
-    loft("Skin", "Head", [(1480, 0, 8, 62, 64), (1531, 0, 7, 54, 53),
+    loft("Skin", "Head", [(1480, 0, 8, 62, 64, {"Neck": 1}),
+                          (1531, 0, 7, 54, 53, {"Neck": 0.45, "Head": 0.55}),
                           (1582, 0, 9, 54, 55), (1628, 0, 9, 59, 67)], 20)
 
     def collar(x, y, z, t, i):
@@ -301,11 +336,12 @@ def tails(s, side):
             if y <= 563:
                 if not j:
                     hem.append([])
-                hem[-1].append(vertex(x + s * 2 * sin(t), h, z + 2 * cos(t), 0.71, weights))
+                hem[-1].append(vertex(x + s * 2 * sin(t), h, z + 2 * cos(t),
+                                      (0.31 if y == 553 else 0.67) + 0.075 * pleat, weights))
         rows.append(row)
     surface("Coat", "Hips", rows, flip=s < 0)
     surface("Gold", "Hips", edge, flip=s < 0)
-    surface("Coat", "Hips", hem, flip=s < 0)
+    surface("Gold", "Hips", hem, flip=s < 0)
 
 
 def belt():
@@ -337,6 +373,12 @@ def belt():
     for x in (-61, 58):
         sweep("Hide", "Hips", [(x, 958, 134, 9, 4), (x, 978, 143, 9, 6),
                                (x, 1006, 138, 9, 4), (x, 1024, 126, 9, 3)])
+    for x in (-47, 47, 126):
+        inset = (x / 185) ** 2 * 73
+        sweep("Hide", "Hips", [(x, y + 0.05 * x, z + inset, w, 6) for y, z, w in
+                               [(941, -139, 6), (951, -146, 12), (975, -149, 12),
+                                (1007, -147, 11), (1020, -131, 9)]], axis=(0, 0, -1), n=7)
+        stud("Gold", "Hips", x, 955 + 0.05 * x, -152 + inset, 5, 6, 3, n=7)
 
 
 def satchel():
@@ -374,12 +416,18 @@ def satchel():
         sweep("Gold", "Spine", [(x + offset, y, depth(x + offset, y, True) - 13, 3, 3)
                                 for offset in (-21, 0, 21)])
     # Fold-over leather flap with lighter gussets at the hips.
-    loft("Hide", "Hips", [(831, -112, -134, 56, 32), (841, -112, -138, 80, 41),
+    loft("Hide", "Satchel", [(831, -112, -134, 56, 32), (841, -112, -138, 80, 41),
                           (864, -112, -139, 85, 44), (932, -112, -136, 83, 42),
                           (956, -112, -133, 78, 36), (965, -112, -129, 64, 32)])
-    loft("Boot", "Hips", [(890, -112, -171, 47, 16), (902, -112, -164, 74, 24),
+    loft("Boot", "Satchel", [(890, -112, -171, 47, 16), (902, -112, -164, 74, 24),
                           (940, -112, -149, 84, 36), (963, -112, -143, 80, 33),
                           (972, -112, -133, 66, 23)])
-    sweep("Hide", "Hips", [(-112, 869, -181, 11, 4), (-112, 889, -190, 13, 4),
+    for s in (-1, 1):
+        sweep("Hide", "Satchel", [(-112 + s * x, y, z, 2.3, 2.3) for x, y, z in
+                                  [(0, 899, -189), (25, 899, -187), (49, 902, -183),
+                                   (66, 912, -175), (74, 933, -166), (67, 959, -156)]],
+              axis=(0, 0, -1), n=6, value=1.19)
+        stud("Gold", "Satchel", -112 + s * 55, 917, -180, 4, 4, 3, n=7)
+    sweep("Hide", "Satchel", [(-112, 869, -181, 11, 4), (-112, 889, -190, 13, 4),
                            (-112, 922, -189, 13, 5), (-112, 950, -184, 12, 4)])
-    stud("Gold", "Hips", -112, 894, -193, 10, 10, 5)
+    stud("Gold", "Satchel", -112, 894, -193, 10, 10, 5)

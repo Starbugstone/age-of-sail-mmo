@@ -11,7 +11,7 @@
         <thead><tr><th scope="col">Commodity</th><th scope="col" class="num">Quantity</th><th scope="col" class="num">Mass (kg)</th><th scope="col" class="num">Avg. paid per unit</th></tr></thead>
         <tbody>
         {% for row in rows %}
-            <tr><td>{{ row.name }}</td><td class="num">{{ row.units }}</td><td class="num">{{ row.massKg|number_format(0, '.', ' ') }}</td><td class="num">{{ row.averagePaid ?? 'Unknown' }}</td></tr>
+            <tr><td>{{ row.name }}</td><td class="num">{{ row.units }}</td><td class="num">{{ row.massKg|number_format(0, '.', ' ') }}</td><td class="num">{{ row.averagePaid }}{% if not row.costRecorded %} <span class="muted">· no purchase recorded</span>{% endif %}</td></tr>
         {% else %}
             <tr><td colspan="4" class="muted">{{ empty }}</td></tr>
         {% endfor %}

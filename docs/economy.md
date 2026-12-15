@@ -10,7 +10,7 @@ Choose **Find a product** in any market. Search all 23 goods by name, including 
 
 Both estimates use the normal reserve for that port and product. The initial thresholds in [coastal-markets.json](../shared/data/economy/coastal-markets.json) show **scarce** below 25%, **low** from 25% to below 75% and **plenty** from 75% up. These are tuning defaults. The product list shows bands at every distance. The trade board shows exact units and the Max buttons when your ship can trade at that quay.
 
-The margin per unit compares the destination's sell price with the average you paid for cargo aboard. Without a recorded cost it uses the local buy price when available. Choose **Compare** to estimate a whole shipment. At the quay the purchase is priced along the local curve; the resale uses the destination's posted sell price for every unit online, where its stock is not disclosed, and its curve in solo play. The estimate assumes the buyer can take it all, so a large online cargo will earn less than shown. **Max profitable** buy uses the same resale estimate. **Compare resale** also lists every other port in distance order, even if it does not trade a particular good.
+The margin per unit compares the destination's sell price with the average you paid for cargo aboard. Cargo aboard without a recorded cost counts as paid 0. With nothing aboard it uses the local buy price when available. Choose **Compare** to estimate a whole shipment. At the quay the purchase is priced along the local curve; the resale uses the destination's posted sell price for every unit online, where its stock is not disclosed, and its curve in solo play. The estimate assumes the buyer can take it all, so a large online cargo will earn less than shown. **Max profitable** buy uses the same resale estimate. **Compare resale** also lists every other port in distance order, even if it does not trade a particular good.
 
 Distances are straight lines from the market quay. On the atlas the town directory measures from your ship, or from the centre of the chart without a ship. Choose a product in the directory to find a destination and plot its approach. Islands, wind and narrow passages can make the voyage longer.
 
@@ -50,7 +50,21 @@ The server and the browser only read the table. Run `node tools/economy/port-goo
 
 ### Average price paid
 
-`captain_cargo.cost_minor` holds what each hold or entrepôt stack cost, using the average-cost method ([`CostBasis`](../backend/src/Market/CostBasis.php)). A purchase adds its total. A sale removes its share of the cost, rounded down. A store or withdrawal moves that share with the units. A catch adds units at no cost. An emptied stack loses its row and its cost. The value is written in the order's transaction, after the cargo row and under the locks the order already holds. Cargo held before migration `20261214200000` has a NULL cost and shows **Price paid unknown** until that stack is emptied. The board returns totals; the client divides by units. Solo saves keep the same totals locally, and older solo stacks also read as unknown. The cost is information only. It moves no silver, has no ledger lines and plays no part in the audit.
+`captain_cargo.cost_minor` holds what each hold or entrepôt stack cost, using the average-cost method ([`CostBasis`](../backend/src/Market/CostBasis.php)). A purchase adds its total. A sale removes its share of the cost, rounded down. A store or withdrawal moves that share with the units. A catch adds units at no cost. An emptied stack loses its row and its cost. The value is written in the order's transaction, after the cargo row and under the locks the order already holds.
+
+Cargo held before migration `20261214200000` can have a NULL cost. The market, resale search, inventory and captain page show *Paid 0.00* and *no purchase recorded*. Margins use zero for those units. Viewing a stack leaves its stored cost unchanged.
+
+For example, start with six unpriced crates of fish and buy two more for 4 silver each. The eight crates cost 8 silver in total, so the new average is **1 silver per crate**. A later purchase adds its full cost to that total before the game calculates the new average.
+
+| Order on a stack with no recorded cost | Result |
+| --- | --- |
+| Buy, catch, store or withdraw into it | The old units count as paid 0. The stack records the cost of the incoming units |
+| Sell, store or withdraw out of it | The units left stay unrecorded |
+| Move its units into a store that holds some of that good | The incoming units count as paid 0. The destination keeps its existing total cost |
+| Move its units into an empty store | They stay unrecorded |
+| Empty it | The game removes the row and its cost |
+
+A catch in an empty hold has a recorded cost of zero. The game displays it as an ordinary average. The board returns total cost in soldi and the client divides by the number of units. Solo saves use the same rule in [`costAfter`](../frontend/apps/ocean-lab/src/atlas/markets.ts). Both implementations run the cases in [`market-parity.json`](../shared/data/economy/market-parity.json). The cost is for display only. It moves no silver, has no ledger lines and plays no part in the audit.
 
 ### Pricing and replenishment
 
@@ -160,7 +174,7 @@ The board therefore reads only the shipping timetable and `merchant_assignment`,
 
 Apply migration `20261215120000` before the server and client. It adds `refits` to `movement_actor` and `movement_voyage` (0 for existing rows, 1 for sweeps, 2 for canvas, 3 for both). For rollback revert the code first, keep the columns, preserve owned items, receipts and ledger, and retain the refit-aware audit. Old movement code ignores fittings. If dropping the columns is necessary, finish active voyages and back up first. The down migration loses their departure settings. A later upgrade restores the ship's gear from ownership on join.
 
-Migration `20261214200000` adds a nullable `captain_cargo.cost_minor`. It is additive: an older release ignores it, and new cargo it writes reads as unknown. The down migration drops only the recorded costs. Ship `goods.json` and `port-goods.json` with the code that reads them. A port missing from the table fails its board with a server error rather than trading the wrong goods.
+Migration `20261214200000` adds a nullable `captain_cargo.cost_minor`. Releases predating that column ignore it and leave the cost of new cargo unrecorded. The down migration drops only the recorded costs. Counting unpriced units as paid zero when a stack grows requires no additional migration. It affects only subsequent orders, and reverting the code preserves the totals already written. Ship `goods.json` and `port-goods.json` with the code that reads them. A port missing from the table fails its board with a server error rather than trading the wrong goods.
 
 Live order pricing (2026-12-15) needs no migration. `port_stock.price_stock` is no longer read; orders and admin edits keep writing the live pricing stock (stock less lots) into it, so a release rolled back to the lagging basis resumes from the current price instead of jumping. Deploy the server and the game build together: the old `total` field is refused with `invalid_order`, and an old client's order fails safely without moving anything. To roll back, deploy the previous release; nothing in the schema or the data needs undoing. Drop the column only in a later release, once rollback past this one is no longer wanted. Market receipts written since carry `maxTotal` or `minTotal` and keep `total`, so the ledger audit reads both generations; it also checks that no fill broke its limit.
 

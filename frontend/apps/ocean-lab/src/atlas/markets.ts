@@ -157,19 +157,29 @@ export function unitPrice(line: Line, side: 'buy' | 'sell', basis = line.target)
 export function mid(line: Line, basis = line.target) {
   return Math.floor((unitPrice(line, 'buy', basis) + unitPrice(line, 'sell', basis)) / 2);
 }
-// Mirror CostBasis::share and CostBasis::after (average-cost method; null means unknown).
+// Mirror CostBasis::share and CostBasis::after (average-cost method; null means unrecorded).
+// Adding units to a held stack counts an unrecorded side as 0, so the stack gets a true average.
 export function costShare(cost: number | null, held: number, units: number) {
   return cost === null || held <= 0 ? null : Math.floor((cost * Math.min(units, held)) / held);
 }
 export function costAfter(cost: number | null, held: number, delta: number, paid: number | null = 0) {
   if (held + delta <= 0) return null;
-  if (delta >= 0) return held === 0 ? paid : cost === null || paid === null ? null : cost + paid;
+  if (delta === 0) return cost;
+  if (delta > 0) return held === 0 ? paid : (cost ?? 0) + (paid ?? 0);
   const out = costShare(cost, held, -delta);
   return cost === null || out === null ? null : cost - out;
 }
-/** Average unit cost of a stack in soldi, or null when nothing is held or the cost is unknown. */
+/** Whether a held stack has a recorded cost. A recorded zero (a catch into an empty store) counts. */
+export function costRecorded(cost: number | null | undefined) {
+  return cost !== null && cost !== undefined;
+}
+/**
+ * Average unit cost of a stack in soldi for display and margins, or null when nothing is held.
+ * An unrecorded cost (cargo from before costs were kept, often caught fish) reads as 0, so
+ * margins still show. Display only: the stored cost stays null and nothing here is written back.
+ */
 export function paidEach(cost: number | null | undefined, units: number) {
-  return units > 0 && cost !== null && cost !== undefined ? Math.round(cost / units) : null;
+  return units > 0 ? Math.round((cost ?? 0) / units) : null;
 }
 /** Mirror MarketRules::quote: the order priced along the curve from the live stock, or null if it cannot fill. */
 export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number, lots = 0) {
@@ -335,7 +345,7 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board &
     receipt,
   };
 }
-// A stack saved before costs were recorded reads as unknown, like a NULL cost_minor online.
+// A stack saved before costs were recorded reads as unrecorded (null), like a NULL cost_minor online.
 function soloCosts(save: Saved): Costs {
   const out: Costs = { hold: {}, entrepot: {} };
   for (const where of ['hold', 'entrepot'] as const)

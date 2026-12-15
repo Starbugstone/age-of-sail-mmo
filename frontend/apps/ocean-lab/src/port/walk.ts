@@ -7,6 +7,9 @@ const left = ['ArrowLeft', 'KeyA'],
   up = ['ArrowUp', 'KeyW'],
   down = ['ArrowDown', 'KeyS'];
 export const walkKeys = new Set([...left, ...right, ...up, ...down, 'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyR']);
+export const walkSpeed = 1.5,
+  routeSpeed = 4.6;
+const acceleration = 17;
 
 export class Walk {
   p: Vec2;
@@ -14,6 +17,8 @@ export class Walk {
   route: Vec2[] = [];
   destination?: Stop;
   speed = 0;
+  turning = 0;
+  private velocity = 0;
   keys = new Set<string>();
 
   constructor(
@@ -27,6 +32,8 @@ export class Walk {
     this.route = [];
     this.destination = undefined;
     this.speed = 0;
+    this.turning = 0;
+    this.velocity = 0;
     this.keys.clear();
   }
 
@@ -36,43 +43,73 @@ export class Walk {
     if (this.route.length) this.destination = stop;
   }
 
+  // Ease into a stride and turn towards a new lane before accelerating along it.
+  // Never coast after a key release, interruption or arrival at a counter.
+  private advance(dt: number, x: number, z: number, target: number, timeToStop = Infinity) {
+    // Turn towards the attendant during the last braking step. The feet still
+    // travel along the short remaining stretch of clear street to the counter.
+    const stop = timeToStop <= 0.32 && this.destination?.id !== 'board' ? this.destination : undefined;
+    const aim = stop ? (stop.id === 'chapel' ? 0 : 1.04) : Math.atan2(x, z);
+    const turn = angleDelta(this.heading, aim);
+    const fraction = stop ? Math.min(1, (1.5 * dt) / timeToStop) : 1 - Math.exp(-dt * 16);
+    const change = Math.sign(turn) * Math.min(Math.abs(turn) * fraction, 11 * dt);
+    this.heading += change;
+    const facing = stop ? 1 : Math.min(1, Math.max(0, 0.5 + Math.cos(turn - change)));
+    const from = this.velocity;
+    const ramp = Math.min(dt, Math.abs(target - from) / acceleration);
+    this.velocity = from + Math.sign(target - from) * acceleration * ramp;
+    return facing * (0.5 * (from + this.velocity) * ramp + target * (dt - ramp));
+  }
+
   step(dt: number, yaw: number): Stop | undefined {
+    if (dt <= 0) return;
     const held = (keys: string[]) => Number(keys.some((key) => this.keys.has(key)));
     const f = held(up) - held(down),
       r = held(right) - held(left);
-    const previous = this.p;
+    const length = Math.hypot(f, r);
+    const heading = this.heading;
+    let travelled = 0;
     let arrived: Stop | undefined;
-    if (f || r) {
+    if (length) {
       this.route = [];
       this.destination = undefined;
-      const speed = ((held(['ShiftLeft', 'ShiftRight']) ? streets.runSpeed : 2.35) * dt) / Math.hypot(f, r);
-      this.p = manualStep(
-        this.p,
-        (Math.sin(yaw) * f + Math.cos(yaw) * r) * speed,
-        (Math.cos(yaw) * f - Math.sin(yaw) * r) * speed,
-        this.streets,
-      );
-    } else if (this.route.length) {
-      const target = this.route[0]!;
-      const dx = target.x - this.p.x,
-        dz = target.z - this.p.z;
-      const distance = Math.hypot(dx, dz),
-        step = dt * 4.6;
-      if (distance <= step) {
-        this.p = target;
-        this.route.shift();
-        if (!this.route.length) {
-          arrived = this.destination;
-          this.destination = undefined;
+      const x = (Math.sin(yaw) * f + Math.cos(yaw) * r) / length;
+      const z = (Math.cos(yaw) * f - Math.sin(yaw) * r) / length;
+      const distance = this.advance(dt, x, z, held(['ShiftLeft', 'ShiftRight']) ? streets.runSpeed : walkSpeed);
+      const next = manualStep(this.p, x * distance, z * distance, this.streets);
+      travelled = Math.hypot(next.x - this.p.x, next.z - this.p.z);
+      this.p = next;
+    } else {
+      // A slow frame can cross a corner. Animate the distance along all legs,
+      // including a short last leg, instead of extrapolating its speed.
+      for (let remaining = dt; remaining > 1e-6 && this.route.length;) {
+        const slice = Math.min(remaining, 1 / 30);
+        remaining -= slice;
+        const target = this.route[0]!;
+        const dx = target.x - this.p.x,
+          dz = target.z - this.p.z;
+        const distance = Math.hypot(dx, dz);
+        // v² = 2ad gives the speed at the start of braking. Aim for the
+        // speed at the end of this slice, with enough to finish a tiny leg.
+        const timeToStop = this.route.length === 1 ? Math.sqrt((2 * distance) / acceleration) : Infinity;
+        const speed = Math.min(routeSpeed, acceleration * Math.max(slice / 2, timeToStop - slice));
+        const step = this.advance(slice, dx, dz, speed, timeToStop);
+        travelled += Math.min(step, distance);
+        if (distance <= step) {
+          this.p = target;
+          this.route.shift();
+          if (!this.route.length) {
+            arrived = this.destination;
+            this.destination = undefined;
+          }
+        } else if (step) {
+          this.p = { x: this.p.x + (dx / distance) * step, z: this.p.z + (dz / distance) * step };
         }
-      } else {
-        this.p = { x: this.p.x + (dx / distance) * step, z: this.p.z + (dz / distance) * step };
       }
+      if (!this.route.length) this.velocity = 0;
     }
-    const dx = this.p.x - previous.x,
-      dz = this.p.z - previous.z;
-    this.speed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
-    if (this.speed > 0) this.heading += angleDelta(this.heading, Math.atan2(dx, dz)) * (1 - Math.exp(-dt * 18));
+    this.speed = travelled / dt;
+    this.turning = Math.max(-1, Math.min(1, (this.heading - heading) / (dt * 5)));
     return arrived && nearbyStop(this.p, this.streets)?.id === arrived.id ? arrived : undefined;
   }
 }
