@@ -43,6 +43,30 @@ One merchant slot in four trades at the shared stalls. At departure it removes o
 
 A registered captain's cast and haul take the same captain, movement and inventory locks as trade. The movement row holds the cast time and next permitted cast. An anchored ship cannot change position. A haul uses the bank for the cast day, even across midnight. A cast moves no assets. A successful haul writes one positive fresh-fish hold entry against `fishing`, matching the receipt for two to four units. Capacity failure rolls everything back. Replaying a command returns its receipt. A lost response can also be resolved by checking gear on sync and cargo on the market board. Guest cargo lives only for the page and has no access to persistent orders.
 
+### Expected arrivals
+
+Public prices let many captains chase the same spike. Each port shows a coarse hint of the traffic due on its lanes, for example "Busy lane: 9 traders bound for Venice within the hour", so a captain can judge the race before a long passage. It appears on the chart's town card, as a tag on busy and crowded towns in the town directory and the market's resale list, and on the chosen resale port. `atlas/arrivals.ts` (`arrivalHint`, `laneTag`, `loadArrivals`) holds the board and the wording so a product search can reuse them.
+
+**What is counted.** Only NPC merchants that trade at the stalls (one generated slot in four, plus admin-assigned ships whose `trades` flag is set), because only they move stock ([scheduled merchants](#scheduled-merchants-and-fishing)). For each such ship, [`PortArrivals`](../backend/src/Movement/PortArrivals.php) counts arrivals at either end of its lane in the window: a ship reaches the far end when its round trip reaches trip − 25 s and its home port at 2·trip − 25 s, the moments the drawn ship stops at the end of its line. An assignment counts only between its start and end. The window opens at each UTC tick and the count names a level:
+
+| Setting ([`port-arrivals.json`](../shared/data/economy/port-arrivals.json)) | Default | Effect at the default |
+| --- | --- | --- |
+| `tickMs` | 10 minutes | The board is rebuilt at most once per tick |
+| `windowMs` | 1 hour | Arrivals due from the tick to one hour later |
+| `levels` | quiet from 0, busy from 8, crowded from 14 | With the built-in timetable at 2026-12-13 12:00 UTC: 668 quiet, 226 busy and 104 crowded ports; Venice 14 (crowded), Genoa 7 (quiet) |
+
+Evenly spaced slots make the count of a lane nearly constant from hour to hour. It describes the lane rather than a moment, and changes when an administrator moves ships. All values are tuning defaults.
+
+**Player ships are not counted (decision, 2026-12-15).** Reasons:
+
+- A player's arrival time is not known cheaply. A voyage is timed only by simulating its steps, and a ship steered by hand has no destination at all, so any count would be partial.
+- Counting them would mean reading every sailing voyage on the map each tick, against the rule of no whole-world queries.
+- At alpha population a level that moved by one when a player set a route would tell watchers that someone is heading there, especially next to the roster's away ships.
+
+The board therefore reads only the shipping timetable and `merchant_assignment`, never `movement_voyage`, `movement_actor` or the captain tables. `PortArrivalsApiTest` checks that a voyage to Siderno leaves the answer byte-identical and that the request queries no player table; `ArchitectureTest` keeps those names out of the class and keeps the board off the movement poll. If player traffic is added later, it may only raise the level from a per-port counter written when a route is set, with a minimum number of ships before it counts, and never appears in `npcTraders`.
+
+**Cost and caching.** One board covers every port. It is built once per tick from the cached timetable and one read of `merchant_assignment`, and kept in the Symfony app cache under the tick and the modification times of the two data files. Counting the 13,649 built-in trading slots took a median of 30 ms (25–36 ms over 7 runs; PHP 8.3 CLI in the development container, 8 cores, load average 2, 2026-12-15), plus the assignment read; hosting capacity is unmeasured. An admin fleet change shows at the next tick, up to 10 minutes later. The browser fetches the board once per tick and shares it between views; a failed fetch shows no hint and is retried after a minute. Solo play and guests count the built-in timetable in the browser with the same rule ([`arrivals-parity.json`](../shared/data/economy/arrivals-parity.json) pins both implementations); they do not see admin fleet changes. The demo build makes no request.
+
 ### Server and recovery
 
 Migration `20261214200000` adds a nullable `captain_cargo.cost_minor`. It is additive: an older release ignores it, and new cargo it writes reads as unknown. The down migration drops only the recorded costs. Ship `goods.json` and `port-goods.json` with the code that reads them. A port missing from the table fails its board with a server error rather than trading the wrong goods.
