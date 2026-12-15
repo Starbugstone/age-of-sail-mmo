@@ -23,6 +23,7 @@ import {
 } from './markets';
 import CargoInventory from './CargoInventory.vue';
 import ProductFinder from './ProductFinder.vue';
+import PriceHistory from './PriceHistory.vue';
 import { newCommandId, OrderRefused, requestMarket } from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
 const props = defineProps<{
@@ -43,6 +44,12 @@ const query = ref('');
 const nearest = computed(() => portsByDistance(waterfront(props.town), props.town.id));
 const destinations = computed(() => matchingPorts(nearest.value, query.value));
 const searching = ref<string>();
+// Online only: the solo game keeps no price history (docs/economy.md#price-history).
+const charting = shallowRef<{ commodity: string; town: Town }>();
+function chart(port: Town, id: string) {
+  if (searching.value !== undefined) searching.value = id;
+  charting.value = { commodity: id, town: port };
+}
 const choosing = ref(false);
 const goods = ref<HTMLElement>();
 const compare = shallowRef<Town>();
@@ -339,6 +346,14 @@ watch(atQuay, (arrived) => {
         @transfer="(id, side, units) => order(id, side, 0, units)"
       />
     </template>
+    <PriceHistory
+      v-else-if="charting"
+      :key="charting.town.id + '/' + charting.commodity"
+      :commodity="charting.commodity"
+      :town="charting.town"
+      :traded="profile(charting.town).goods.includes(charting.commodity)"
+      @back="charting = undefined"
+    />
     <ProductFinder
       v-else-if="searching !== undefined && board"
       :initial="searching"
@@ -349,6 +364,7 @@ watch(atQuay, (arrived) => {
       :ports="nearest"
       :show-on-chart="showOnChart"
       @compare="compareProduct"
+      @history="chart"
     />
     <div v-else ref="goods" class="goods">
       <article
@@ -371,6 +387,9 @@ watch(atQuay, (arrived) => {
             c.paidKnown ? 'Paid ' + silver(c.paid!) + ' each on average' : 'Price paid unknown'
           }}</span>
           <button class="find" :aria-label="'Find ports for ' + c.name" @click="searching = c.id">Find ports</button>
+          <button v-if="online" class="find" :aria-label="'Price history of ' + c.name" @click="chart(town, c.id)">
+            Price history
+          </button>
         </div>
         <div v-if="!c.traded" class="prices">
           <strong class="price-rating">Not traded here</strong>
@@ -442,7 +461,7 @@ watch(atQuay, (arrived) => {
         </div>
       </article>
     </div>
-    <footer v-if="searching === undefined" class="receipt">
+    <footer v-if="searching === undefined && !charting" class="receipt">
       <strong>{{ storage && !message ? 'Entrepôt' : 'Receipt' }}</strong>
       <p role="status">
         {{
