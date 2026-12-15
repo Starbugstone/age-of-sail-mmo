@@ -30,7 +30,8 @@ use Symfony\Component\Lock\LockFactory;
  * whose lease ended (all of them while guest play is closed) are deleted: guests keep nothing.
  * The weather refresh runs at most every five minutes and is bounded by its own time budget.
  * The market index is built once per half-hour tick (one read of port_stock) and cached.
- * Market moves older than MarketMoves::KEEP_DAYS are deleted in bounded batches.
+ * Market moves older than MarketMoves::KEEP_DAYS are deleted in bounded batches. Regional market
+ * events that started in the last day get their feed entry, once each (MarketMoves::recordEvents).
  */
 #[AsCommand(name: 'app:cron:run', description: 'Record an online sample, delete expired rows and refresh weather caches and publish half-hourly')]
 final class CronCommand
@@ -80,6 +81,7 @@ final class CronCommand
             ];
             $io->writeln(\sprintf('%s UTC: deleted %s.', $now->format('Y-m-d H:i:s'), json_encode($counts, \JSON_THROW_ON_ERROR)));
             $io->writeln('Weather: '.$this->weather->refresh()->summary().'.');
+            $io->writeln(\sprintf('Market events: %d new.', $this->moves->recordEvents($now)));
             // Build this half-hour's map-wide price index so no player request has to.
             $io->writeln(\sprintf('Market index: %d goods.', \count($this->markets->snapshot()['goods'])));
         } finally {

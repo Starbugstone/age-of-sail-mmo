@@ -26,7 +26,7 @@ final class MarketRulesTest extends TestCase
     {
         $all = [];
         foreach (json_decode((string) file_get_contents(self::dir().'/world/mediterranean/atlas.json'), true, 32, \JSON_THROW_ON_ERROR)['towns'] as $town) {
-            foreach ($rules->lines($town['id'], $town['rank']) as $good => $line) {
+            foreach ($rules->calmLines($town['id'], $town['rank']) as $good => $line) {
                 $all[] = ['port' => $town['id'], 'rank' => $town['rank'], 'good' => $good, 'line' => $line];
             }
         }
@@ -47,13 +47,13 @@ final class MarketRulesTest extends TestCase
     public function testABulkOrderPaysAlongTheCurveAsTheDecisionRecordSays(): void
     {
         $rules = new MarketRules(self::dir());
-        $venice = $rules->lines('gn-3164603', 1)['grain'];
+        $venice = $rules->calmLines('gn-3164603', 1)['grain'];
         self::assertSame(186, $rules->unit($venice, 624, true));
         self::assertSame([930, 841], [$rules->quote($venice, 624, true, 5), $rules->quote($venice, 619, false, 5)]);
-        $premium = static fn (string $port, int $rank, int $units): float => self::premium($rules, $rules->lines($port, $rank)['grain'], $units);
+        $premium = static fn (string $port, int $rank, int $units): float => self::premium($rules, $rules->calmLines($port, $rank)['grain'], $units);
         self::assertEqualsWithDelta(1.4, $premium('gn-3164603', 1, 100), 0.05);
         self::assertEqualsWithDelta(8.6, $premium('gn-3164603', 1, 600), 0.05);
-        $burano = $rules->lines('gn-3181402', 4)['grain'];
+        $burano = $rules->calmLines('gn-3181402', 4)['grain'];
         self::assertGreaterThan(28, $premium('gn-3181402', 4, $burano['target']));
         self::assertLessThan(34, $premium('gn-3181402', 4, $burano['target']));
         self::assertNull($rules->quote($burano, 1, true, 2));
@@ -108,7 +108,7 @@ final class MarketRulesTest extends TestCase
     public function testMerchantLotsAddStockButNotPrice(): void
     {
         $rules = new MarketRules(self::dir());
-        $salt = $rules->lines('gn-3164603', 1)['salt'];
+        $salt = $rules->calmLines('gn-3164603', 1)['salt'];
         $t = $salt['target'];
         self::assertSame($rules->quote($salt, $t, true, 10), $rules->quote($salt, $t + 3, true, 10, 3));
         self::assertSame($rules->quote($salt, $t, false, 4), $rules->quote($salt, $t - 2, false, 4, -2));
@@ -124,7 +124,7 @@ final class MarketRulesTest extends TestCase
             self::assertSame(max(1, (int) ceil($tier['flow'] * $line['target'] / $tier['reserve'])), $line['flow']);
             self::assertLessThanOrEqual(intdiv($line['target'], 19) + 1, $line['flow']);
         }
-        self::assertSame(2, $rules->lines('gn-3181402', 4)['grain']['flow']);
+        self::assertSame(2, $rules->calmLines('gn-3181402', 4)['grain']['flow']);
     }
 
     public function testTheOrderLimitAllowsTwoPercent(): void

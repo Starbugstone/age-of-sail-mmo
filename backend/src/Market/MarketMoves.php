@@ -16,14 +16,21 @@ use Symfony\Contracts\Cache\ItemInterface;
  * line's price by THRESHOLD_BP or more writes one row in the trade's own transaction, keyed by its
  * receipt, so a replay or a rollback never leaves a duplicate or an orphan. The public feed is
  * one bounded read of the newest rows, cached for a minute. Names are read when the feed is
- * served, so an account's opt-out also hides entries written before it.
+ * served, so an account's opt-out also hides entries written before it. Regional market events
+ * are written by the cron once they start (recordEvents), keyed by the event, so they too appear
+ * once whatever the number of runs.
  *
  * Every number here is a tuning default, not a measured value.
  *
  * @phpstan-import-type Line from MarketRules
  *
- * @phpstan-type Row array{id:int,kind:string,captainId:int|null,captain:string|null,port:string|null,commodity:string|null,side:string|null,units:int|null,priceBefore:int|null,priceAfter:int|null,moveBp:int|null,atMs:int}
- * @phpstan-type Move array{id:int,kind:string,atMs:int,port:string|null,portName:string|null,commodity:string|null,side:string|null,units:int|null,priceBefore:int|null,priceAfter:int|null,moveBp:int|null,captain:string|null,own:bool}
+ * @phpstan-type Row array{id:int,kind:string,captainId:int|null,captain:string|null,port:string|null,commodity:string|null,side:string|null,units:int|null,priceBefore:int|null,priceAfter:int|null,moveBp:int|null,atMs:int,eventKey:string|null}
+ *
+ * @phpstan-import-type Event from RegionalEvents
+ *
+ * @phpstan-type EventInfo array{kind:string,label:string,region:string,regionName:string,startMs:int,endMs:int,valuePercent:int,targetPercent:int}
+ * @phpstan-type EventView array{key:string,kind:string,label:string,region:string,regionName:string,commodity:string,startMs:int,fullMs:int,easeMs:int,endMs:int,valuePercent:int,targetPercent:int,active:bool}
+ * @phpstan-type Move array{id:int,kind:string,atMs:int,port:string|null,portName:string|null,commodity:string|null,side:string|null,units:int|null,priceBefore:int|null,priceAfter:int|null,moveBp:int|null,captain:string|null,own:bool,event?:EventInfo}
  * @phpstan-type Mine array{watch:list<string>,carried:list<string>,seenId:int|null,name:string|null}
  */
 final class MarketMoves
@@ -42,7 +49,7 @@ final class MarketMoves
     public const KEEP_DAYS = 7;
     private const PRUNE_BATCH = 5000;
     private const CACHE_SECONDS = 60;
-    private const COLUMNS = 'm.id, m.kind, m.captain_id, m.settlement_id, m.commodity_id, m.side, m.units, m.price_before_minor, m.price_after_minor, m.move_bp, m.created_at,
+    private const COLUMNS = 'm.id, m.kind, m.event_key, m.captain_id, m.settlement_id, m.commodity_id, m.side, m.units, m.price_before_minor, m.price_after_minor, m.move_bp, m.created_at,
         CASE WHEN u.market_name_hidden = 0 AND u.suspended_at IS NULL THEN COALESCE(c.name, u.display_name) END AS captain
         FROM market_move m LEFT JOIN captain c ON c.id = m.captain_id LEFT JOIN user_account u ON u.id = c.user_id';
 
@@ -98,6 +105,64 @@ final class MarketMoves
     }
 
     /**
+     * From the cron (app:cron:run): one `event` entry for each regional market event that started
+     * in the last FEED_HOURS, dated at its start. Idempotent: the entry is keyed by the event
+     * (`uniq_move_event`), so a second run, two overlapping runs or a run after a gap write
+     * nothing twice. At most one event per region and window, so a run inserts a handful of rows.
+     * The move is the event's full value shift; an untouched line's posted price moves by about
+     * that once the ramp is complete.
+     *
+     * @return int entries written
+     */
+    public function recordEvents(\DateTimeImmutable $now): int
+    {
+        $tick = $this->rules->tick($now->getTimestamp());
+        $since = $tick - $this->rules->tick(3600 * self::FEED_HOURS);
+        $written = 0;
+        foreach ($this->rules->events()->between($since, $tick + 1) as $event) {
+            if ($event['start'] < $since || $event['start'] > $tick) {
+                continue;
+            }
+            $at = (new \DateTimeImmutable('@'.intdiv($this->rules->tickStartMs($event['start']), 1000)))->format('Y-m-d H:i:s');
+            $written += (int) $this->db->executeStatement(
+                "INSERT INTO market_move (kind, event_key, commodity_id, move_bp, created_at) VALUES ('event', ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id",
+                [$event['key'], $event['commodity'], 100 * $event['valuePercent'], $at],
+            );
+        }
+
+        return $written;
+    }
+
+    /**
+     * Regional events that have started, in force now or ended within the last `days`, oldest
+     * first (`GET /api/v1/markets/events`, the board's event notes and the price chart). Pure: no
+     * database read. Nothing about an event is shown before it starts.
+     *
+     * @return list<EventView>
+     */
+    public function events(\DateTimeImmutable $now, ?string $region = null, int $days = self::KEEP_DAYS): array
+    {
+        $tick = $this->rules->tick($now->getTimestamp());
+        $events = $this->rules->events();
+        $ramp = $events->rampTicks();
+        $list = [];
+        foreach ($events->between($tick - $this->rules->tick(86400 * $days), $tick + 1) as $e) {
+            if ($e['start'] > $tick || (null !== $region && $e['region'] !== $region)) {
+                continue;
+            }
+            $kind = $events->kind($e['kind']);
+            $list[] = [
+                'key' => $e['key'], 'kind' => $e['kind'], 'label' => $kind['label'] ?? $e['kind'], 'region' => $e['region'], 'regionName' => $events->regionName($e['region']),
+                'commodity' => $e['commodity'], 'startMs' => $this->rules->tickStartMs($e['start']), 'fullMs' => $this->rules->tickStartMs($e['start'] + $ramp),
+                'easeMs' => $this->rules->tickStartMs($e['end'] - $ramp), 'endMs' => $this->rules->tickStartMs($e['end']),
+                'valuePercent' => $e['valuePercent'], 'targetPercent' => $e['targetPercent'], 'active' => $tick < $e['end'],
+            ];
+        }
+
+        return $list;
+    }
+
+    /**
      * The newest entries of the last FEED_HOURS, at most FEED_LIMIT: one read of FEED_LIMIT rows
      * by primary key, cached for a minute and shared by every player.
      *
@@ -128,11 +193,14 @@ final class MarketMoves
         return array_map(function (array $r) use ($captainId): array {
             $port = null === $r['port'] ? null : $this->world->settlement($r['port']);
 
-            return [
+            $move = [
                 'id' => $r['id'], 'kind' => $r['kind'], 'atMs' => $r['atMs'], 'port' => $r['port'], 'portName' => $port['name'] ?? null,
                 'commodity' => $r['commodity'], 'side' => $r['side'], 'units' => $r['units'], 'priceBefore' => $r['priceBefore'], 'priceAfter' => $r['priceAfter'],
                 'moveBp' => $r['moveBp'], 'captain' => $r['captain'], 'own' => null !== $captainId && $r['captainId'] === $captainId,
             ];
+            $event = null === $r['eventKey'] ? null : $this->event($r['eventKey']);
+
+            return null === $event ? $move : [...$move, 'event' => $event];
         }, $rows);
     }
 
@@ -224,6 +292,27 @@ final class MarketMoves
         return $deleted;
     }
 
+    /**
+     * What the feed says about an event entry, read back from its key alone, so the entry keeps
+     * its wording even if the schedule is later redrawn (a new APP_SECRET).
+     *
+     * @return EventInfo|null
+     */
+    public function event(string $key): ?array
+    {
+        if (1 !== preg_match('~^([a-z-]+)/\d+/([a-z-]+)/[a-z-]+/(\d+)-(\d+)$~', $key, $m)) {
+            return null;
+        }
+        $events = $this->rules->events();
+        $kind = $events->kind($m[2]);
+
+        return null === $kind ? null : [
+            'kind' => $m[2], 'label' => $kind['label'], 'region' => $m[1], 'regionName' => $events->regionName($m[1]),
+            'startMs' => $this->rules->tickStartMs((int) $m[3]), 'endMs' => $this->rules->tickStartMs((int) $m[4]),
+            'valuePercent' => $kind['valuePercent'], 'targetPercent' => $kind['targetPercent'],
+        ];
+    }
+
     /** @return list<string> */
     private function goods(mixed $json): array
     {
@@ -247,6 +336,7 @@ final class MarketMoves
             'port' => $str($r['settlement_id']), 'commodity' => $str($r['commodity_id']), 'side' => $str($r['side']), 'units' => $int($r['units']),
             'priceBefore' => $int($r['price_before_minor']), 'priceAfter' => $int($r['price_after_minor']), 'moveBp' => $int($r['move_bp']),
             'atMs' => 1000 * (new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')))->getTimestamp(),
+            'eventKey' => $str($r['event_key'] ?? null),
         ];
     }
 }

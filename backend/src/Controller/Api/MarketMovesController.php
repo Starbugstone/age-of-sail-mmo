@@ -66,6 +66,19 @@ final class MarketMovesController
         ], headers: ['Cache-Control' => 'private, no-store']);
     }
 
+    /**
+     * Regional market events that have started and are in force or ended in the last week, for
+     * the board's notes and the price chart. Pure: computed from the schedule, no database read.
+     */
+    #[Route('/api/v1/markets/events', name: 'api_market_events', methods: ['GET'])]
+    public function events(#[CurrentUser] User $user): JsonResponse
+    {
+        $this->limits->marketMoves($this->userId($user));
+        $now = $this->clock->now();
+
+        return new JsonResponse(['events' => $this->moves->events($now), 'serverTimeMs' => (int) $now->format('Uv')], headers: ['Cache-Control' => 'private, no-store']);
+    }
+
     /** Replaces the tab captain's watched goods: `{"goods": ["grain", "salt"]}`. */
     #[Route('/api/v1/markets/watch', name: 'api_market_watch', methods: ['PUT'])]
     public function watch(#[CurrentUser] User $user, Request $request): JsonResponse

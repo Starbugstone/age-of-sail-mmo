@@ -10,6 +10,9 @@ parameters:
     # capacity: the most guest ships with a live lease at once. A new guest session or a guest's
     # first join beyond it answers 503 guest_capacity.
     app.guest.max_concurrent: 50
+    # Regional market events (docs/economy.md#regional-market-events) are on unless MARKET_EVENTS=0;
+    # the test env turns them off so fixed prices stay fixed, and event tests turn them back on.
+    env(MARKET_EVENTS): '1'
 
 services:
     _defaults:
@@ -26,6 +29,13 @@ services:
 
     App\:
         resource: '../src/'
+
+    # The online event schedule is seeded from the app secret, so it cannot be read ahead from the
+    # public data (docs/economy.md#regional-market-events). Rotating APP_SECRET redraws it.
+    App\Market\MarketRules:
+        arguments:
+            $marketEventSecret: '%kernel.secret%'
+            $marketEvents: '%env(bool:MARKET_EVENTS)%'
 
     app.session_pdo:
         class: PDO

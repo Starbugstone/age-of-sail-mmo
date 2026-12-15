@@ -16,13 +16,19 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class MarketMovesMigrationTest extends KernelTestCase
 {
     private const VERSION = 'App\\Migrations\\Version20261215190000';
+    /** Regional events key their feed entries (#31): it sits on market_move, so it goes down first and up last. */
+    private const EVENTS = 'App\\Migrations\\Version20261215210000';
 
     public function testMigrationGoesDownAndUpAgain(): void
     {
         self::bootKernel();
         self::assertTrue($this->tableExists(), 'The test schema is migrated.');
 
+        self::assertTrue($this->columnExists('market_move', 'event_key'));
         try {
+            $this->console('doctrine:migrations:execute', self::EVENTS, '--down');
+            self::assertFalse($this->columnExists('market_move', 'event_key'), 'The events down() drops only its column.');
+            self::assertTrue($this->tableExists());
             $this->console('doctrine:migrations:execute', self::VERSION, '--down');
             self::assertFalse($this->tableExists(), 'down() drops market_move.');
             self::assertTrue($this->tableExists('user_account'), 'down() leaves the other tables.');
@@ -30,7 +36,9 @@ final class MarketMovesMigrationTest extends KernelTestCase
             self::assertFalse($this->columnExists('captain', 'watched_goods'));
         } finally {
             $this->console('doctrine:migrations:execute', self::VERSION, '--up');
+            $this->console('doctrine:migrations:execute', self::EVENTS, '--up');
         }
+        self::assertTrue($this->columnExists('market_move', 'event_key'));
         self::assertTrue($this->tableExists(), 'up() creates market_move again.');
         self::assertTrue($this->columnExists('captain', 'market_moves_seen_id'));
         $this->console('doctrine:migrations:up-to-date');
