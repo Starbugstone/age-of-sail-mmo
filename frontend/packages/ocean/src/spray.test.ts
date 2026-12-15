@@ -6,7 +6,15 @@ import { Scene } from '@babylonjs/core/scene';
 import { createOcean } from './ocean';
 import { createParticles } from './particles';
 import { createEnvironment } from './sky';
-import { bowImpact, immersedWidth, sprayStrength, wakeStrength, waterline } from './wakeGeometry';
+import {
+  bowImpact,
+  entrySpray,
+  immersedWidth,
+  sprayStrength,
+  trailStrength,
+  wakeStrength,
+  waterline,
+} from './wakeGeometry';
 import { sampleHullWash, SprayHistory, sprayHz, spraySlots, sprayStations } from './spray';
 import { crestSpray, SurfaceWind, windBudget } from './windVisuals';
 import weather from '@shared/data/ocean/weather.json';
@@ -131,6 +139,33 @@ describe('breaking water and airborne spray', () => {
     }
   });
 
+  it('leaves a thin trail under oars and preserves the full-sail wake', () => {
+    expect(trailStrength(0)).toBe(0);
+    expect(trailStrength(1)).toBeGreaterThan(0.14);
+    for (let i = 1; i <= 105; i++) expect(trailStrength(i / 20)).toBeGreaterThanOrEqual(trailStrength((i - 1) / 20));
+    expect(trailStrength(4.12)).toBeCloseTo(0.896);
+    expect(trailStrength(6)).toBe(1);
+  });
+
+  it('reserves tall sheets for a closing bow and falling clearance', () => {
+    expect(entrySpray(1, 3, 6, 1)).toBe(0);
+    expect(entrySpray(1, 0, -3, 1)).toBeLessThanOrEqual(0.64);
+    const strike = entrySpray(0.65, 0, 2, 0.94);
+    expect(strike).toBeGreaterThan(0.9);
+    expect(entrySpray(0.65, 1.645, 2, 0.94)).toBeCloseTo(strike / 2);
+    expect(entrySpray(0, 0, 3, 0.94)).toBeGreaterThan(0.64);
+    expect(entrySpray(1, -2, 12, 1)).toBe(1);
+  });
+
+  it('sustains sheets along a submerged bow only while the water is climbing', () => {
+    const buried = entrySpray(0.7, -1.5, 0.85, 0.94);
+    expect(buried).toBeGreaterThan(0.8);
+    expect(entrySpray(0.7, 0, 0.85, 0.94)).toBeLessThan(0.64);
+    expect(entrySpray(0.7, -1.5, 0.85, 0.03)).toBeLessThan(0.64);
+    expect(entrySpray(0, -2, 0, 1)).toBe(0);
+    expect(entrySpray(0, -2, -1, 1)).toBe(0);
+  });
+
   it('adds wash for an oncoming or rising face only while the bow is in the water', () => {
     expect(bowImpact(0.9, 0, 0, 0)).toBe(0);
     expect(bowImpact(0.9, -0.5, -2, 0)).toBe(0);
@@ -203,7 +238,8 @@ describe('breaking water and airborne spray', () => {
       const camera = new ArcRotateCamera('orbit', 0, 1.3, 42, focus, scene);
       const ctx = { focus, camera, dtSec: 1 / 30, timeSec: 73.1875, reducedMotion: false };
       const pose = { pos: focus, headingRad: 0, pitchRad: 0, rollRad: 0, heaveM: 0 };
-      const hull = { pose, lengthM: 30, beamM: 8, position: () => focus, headingRad: () => 0, speedMs: () => 5 };
+      let speed = 0;
+      const hull = { pose, lengthM: 30, beamM: 8, position: () => focus, headingRad: () => 0, speedMs: () => speed };
       ocean.addWakeSource(hull);
       ocean.advance(ctx.timeSec, focus);
       // Seat the stem on a rising storm face, then lift it above the same water.
@@ -213,6 +249,12 @@ describe('breaking water and airborne spray', () => {
       const hit = ocean.bowImpact;
       expect(hit).toBeGreaterThan(0.9);
       expect(hit).toBeLessThanOrEqual(1);
+      // A following face closes more slowly once the ship is making way.
+      speed = 5;
+      ocean.update(ctx, hull);
+      expect(ocean.bowImpact).toBeLessThan(hit);
+      expect(ocean.bowImpact).toBeGreaterThan(0);
+      speed = 0;
       pose.heaveM = height + 3;
       ocean.update(ctx, hull);
       expect(ocean.bowImpact).toBe(0);

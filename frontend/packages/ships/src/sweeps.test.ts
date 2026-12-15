@@ -194,6 +194,12 @@ it('keeps the launch position and height at each tenth of a second across frame 
     expect(m.y).toBeCloseTo(quick.marks[i]!.y);
     expect(m.z).toBeCloseTo(-i / 2);
     expect(m.force).toBeCloseTo(quick.marks[i]!.force);
+    if (i > 0) {
+      expect(m.dx).toBeCloseTo(1 / Math.sqrt(26));
+      expect(m.dz).toBeCloseTo(-5 / Math.sqrt(26));
+      expect(m.dx).toBeCloseTo(quick.marks[i]!.dx);
+      expect(m.dz).toBeCloseTo(quick.marks[i]!.dz);
+    }
   }
   const snapshot = structuredClone(slow.marks);
   slow.trace(1, 13, 2, -5, 0);
@@ -201,7 +207,9 @@ it('keeps the launch position and height at each tenth of a second across frame 
   slow.trace(1.05, 450, 0, -8, 0);
   expect(slow.marks.filter((m) => Number.isFinite(m.time))).toHaveLength(1);
   slow.trace(0, 7, 0, 9, 1);
-  expect(slow.marks.filter((m) => Number.isFinite(m.time))).toEqual([{ time: 0, x: 7, y: 0, z: 9, force: 1 }]);
+  expect(slow.marks.filter((m) => Number.isFinite(m.time))).toEqual([
+    { time: 0, x: 7, y: 0, z: 9, force: 1, dx: 0, dz: 1 },
+  ]);
 });
 
 it('feathers the blades for recovery, scales the spray draw and clears it on a distant or reduced-motion view', () => {

@@ -189,6 +189,7 @@ export function createBuoyancy(
   const settleSpeedMs = 0.6;
   let previousHeaveM = 0;
   // Minimum support periods keep the small coaster from chasing short chop.
+  const yaw = new Mode();
   const heave = new Response(0.48, 0.68, 0.21, 0.6),
     pitch = new Response(0.59, 0.4, 0.4, 1.4),
     roll = new Response(0.44, 0.32, 0.4, 2.2);
@@ -214,6 +215,7 @@ export function createBuoyancy(
       let h = 0,
         dx = 0,
         dz = 0,
+        forwardDx = 0,
         forwardDz = 0;
       for (const [i, p] of points.entries()) {
         const x = input.pos.x + p.x * c + p.z * s,
@@ -223,7 +225,10 @@ export function createBuoyancy(
         h += y * row.h;
         dx += y * row.x;
         dz += y * row.z;
-        if (bowWeight) forwardDz += y * forward.rows[i]!.z;
+        if (bowWeight) {
+          forwardDx += y * forward.rows[i]!.x;
+          forwardDz += y * forward.rows[i]!.z;
+        }
       }
       const load = clamp(input.loadFraction, 0, 1),
         squat = input.squatM ?? 0;
@@ -246,6 +251,18 @@ export function createBuoyancy(
       // At full bow weight this looks ahead one tenth of a hull length.
       h += 0.1 * spec.lengthM * transient;
       dz += advance - 0.22 * transient;
+      // Only a difference between the bow and whole-hull cross slopes
+      // swings the bow. A constant list or steady plane cannot turn it.
+      const yawLimit = 0.032;
+      const swing = input.waveYaw && bowWeight ? -bowWeight * (forwardDx - dx) * 0.23 : 0;
+      yaw.update(
+        clamp(swing, -yawLimit, yawLimit),
+        periods.pitch * 0.65,
+        0.83,
+        step,
+        fresh || !input.waveYaw || !!input.grounded,
+        yawLimit,
+      );
       const pitchRad = pitch.update(
         Math.atan(dz),
         periods.trim + squat / spec.lengthM,
@@ -259,7 +276,7 @@ export function createBuoyancy(
       const acceleration = input.speedMs * (input.yawRateRadS ?? 0);
       const turnHeel = input.grounded
         ? 0
-        : clamp(Math.atan((acceleration * periods.draft * 0.5) / (GRAVITY * periods.gm)), -0.105, 0.105);
+        : 0.105 * Math.tanh((acceleration * periods.draft * 0.5) / (0.105 * GRAVITY * periods.gm));
       const rollRad = roll.update(
         -Math.atan(dx),
         periods.list + input.windHeelRad - turnHeel,
@@ -299,6 +316,7 @@ export function createBuoyancy(
       return {
         pos: input.pos,
         headingRad: input.headingRad,
+        waveYawRad: yaw.value,
         heaveM,
         pitchRad,
         rollRad,

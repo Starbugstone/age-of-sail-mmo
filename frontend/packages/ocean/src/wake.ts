@@ -8,6 +8,7 @@ import {
   kelvinSpread,
   lanternRangeSquared,
   loft,
+  trailStrength,
   wakeStrength,
   wakeTexelM,
   waterline,
@@ -366,7 +367,7 @@ export class WakeField {
         // Once the surface froth has gone, adjacent records lie inside the same diffuse bubble plume.
         if (!foam && densePair) continue;
         const bubbles = (1 - age / BUBBLE_LIFETIME) ** 1.3;
-        const power = wakeStrength(v) * beamScale;
+        const power = trailStrength(v) * beamScale;
         const elapsed = age * voyage.groundScale;
         const distance = tr.groundSpeed[i]! * age;
         const rightX = Math.cos(h),

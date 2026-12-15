@@ -269,6 +269,8 @@ export interface ShipVisualSpec {
 
 /** Final rendered pose of a ship: logical horizontal position plus cosmetic wave response. */
 export interface ShipPose {
+  /** Visual deflection from the navigational heading. */
+  readonly waveYawRad?: number;
   readonly pos: Vec2;
   readonly headingRad: number;
   readonly heaveM: number;
@@ -324,12 +326,6 @@ export interface RigState {
   /** Apparent wind angle relative to the bow, radians, positive from starboard. */
   readonly apparentWindRelRad: number;
   readonly apparentWindSpeedMs: number;
-  /**
-   * Apparent wind from the observed wind, for the flag and smoke. The sails above feel the lifted
-   * sailing wind (docs/wind-physics.md, sailing wind floor); the flag stays an honest wind
-   * indicator and droops in a calm. Defaults to the sails' wind.
-   */
-  readonly flagWind?: { readonly relRad: number; readonly speedMs: number };
   readonly sails: SailPlan;
   readonly sailFill: number;
   readonly speedMs: number;
