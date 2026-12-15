@@ -103,6 +103,7 @@ it('uses the saved palette and accessories at sea, with safe defaults for obsole
     hat: false,
     beard: true,
     queue: false,
+    female: false,
   });
   expect(look.coat).toBe('Ochre');
 });

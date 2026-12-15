@@ -56,7 +56,7 @@ projects the real region through eight zoom levels and checks that panning only 
 **Load-sensitive journeys: rerun on a quiet host before calling a failure a regression.** These
 two run in real time and poll pixels or DOM boxes, so heavy parallel SwiftShader load times them out:
 
-- `waypoints: click open water in 3D…` (`journeys.spec.ts:479` on 2026-12-13, the camera-orbit check
+- `waypoints: click open water in 3D…` (`journeys.spec.ts:480` on 2026-12-15, the camera-orbit check
   that the badge moves more than 40 px): timed out under parallel load; one pixel read took 133 s
   (coordinator, 2026-12-08). Here it failed three times earlier, at `world-waypoint` still
   hidden after the 5 s `toBeVisible`: on 005eba6 at load average 50–62, and on b90f010 at load 35
@@ -65,8 +65,8 @@ two run in real time and poll pixels or DOM boxes, so heavy parallel SwiftShader
   second frame, 2.8 s after `setWaypoint`, with one frame taking 1.9 s:
   `VIEWPORT=1280x720 $S/lab-eval.sh 'paused=1&quality=medium&zoom=0.72&heading=0&orbit=0&hour=18.5'`
   with `c.setWaypoint({x: p.x + 30, z: p.z + 290})`, then `hidden` after each `nextFrames(1)`.
-- `HiDPI chart › waypoints: click the minimap and the chart…` (`journeys.spec.ts:338` on 2026-12-13): failed
-  "player marker on the chart" (25 s poll) twice in full suites at load 50–62. The same frame read
+- `HiDPI chart › waypoints: click the minimap and the chart…` (`journeys.spec.ts:339` on 2026-12-15): failed
+  "player marker on the chart" (one frame read by `canvasHasColourNear`, no retry) twice in full suites at load 50–62. The same frame read
   with `DPR=2 $S/lab-eval.sh` found `#173E59` exactly at the tested pixel, so the marker is drawn.
   Run with only five other tests on b90f010 at load 35, it passed (3.5 min).
 

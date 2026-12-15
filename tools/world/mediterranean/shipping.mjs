@@ -13,7 +13,7 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 });
 try {
-  const { Coast, ports, distance, inChart } = await vite.ssrLoadModule(
+  const { Coast, ports, distance } = await vite.ssrLoadModule(
     "/src/atlas/geography.ts",
   );
   const { Fairways } = await vite.ssrLoadModule("/src/atlas/navigation.ts");
@@ -25,35 +25,10 @@ try {
   const coast = new Coast(unpack("shore")),
     nav = new Fairways(unpack("lanes"));
   const routes = [],
-    banks = {},
     tiles = {},
     calls = {};
-  function fishing(town) {
-    const spots = [];
-    for (let r = 100; r <= 1000 && spots.length < 3; r += 25) {
-      for (let j = 0; j < 48 && spots.length < 3; j++) {
-        const angle = j * 2.39996;
-        const p = {
-          x: Math.round(town.landing.x + Math.sin(angle) * r),
-          z: Math.round(town.landing.z + Math.cos(angle) * r),
-        };
-        const depth = -coast.elevationAt(p.x, p.z);
-        if (
-          inChart(p.x, p.z) &&
-          depth >= 24 &&
-          depth <= 30 &&
-          spots.every((s) => distance(p, s) > 100) &&
-          coast.clearLeg(p, town.approach, 31)
-        )
-          spots.push(p);
-      }
-    }
-    return spots;
-  }
   const towns = ports.map((p) => p.town);
   for (const a of towns) {
-    const spots = fishing(a);
-    if (spots.length) banks[a.id] = spots;
     const near = towns
       .filter((b) => distance(a.approach, b.approach) > 500)
       .sort(
@@ -115,7 +90,6 @@ try {
   console.log({
     routes: routes.length,
     ports: Object.keys(calls).length,
-    banks: Object.keys(banks).length,
   });
   function save(file, data) {
     const value = JSON.stringify(data) + "\n";
@@ -124,7 +98,6 @@ try {
         throw Error("Regenerate " + file);
     } else writeFileSync(root + file, value);
   }
-  save("banks.json", banks);
   save("shipping.json", { routes, tiles, calls });
 } finally {
   await vite.close();

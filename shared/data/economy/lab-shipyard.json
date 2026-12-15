@@ -10,6 +10,10 @@
     "cannons": 4000,
     "arms": 6500
   },
+  "refitNames": {
+    "sweeps": "Long sweeps",
+    "canvas": "Light canvas"
+  },
   "rowingMultiplier": 1.2,
   "accelerationTimeMultiplier": 0.85
 }

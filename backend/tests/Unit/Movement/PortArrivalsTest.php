@@ -37,7 +37,7 @@ final class PortArrivalsTest extends TestCase
     /** @return Vessel */
     private static function ship(int $phase, bool $trades = true, int $fromMs = 0, int $toMs = PHP_INT_MAX): array
     {
-        return ['id' => 1, 'route' => 0, 'slot' => 0, 'phase' => $phase, 'trades' => $trades, 'revision' => 0, 'name' => 'Test', 'hullId' => 'hero-merchant', 'fromMs' => $fromMs, 'toMs' => $toMs];
+        return ['id' => 1, 'route' => 0, 'slot' => 0, 'phase' => $phase, 'trades' => $trades, 'revision' => 0, 'name' => 'Test', 'hullId' => 'hero-merchant', 'role' => 'Market carrier', 'faction' => 'Merchants', 'fromMs' => $fromMs, 'toMs' => $toMs];
     }
 
     private static function fleet(): MerchantFleet

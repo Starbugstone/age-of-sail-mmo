@@ -16,6 +16,8 @@ final class Leg
         public readonly float $vt,
         public readonly float $tau,
         public readonly float $s,
+        /** Owner-only change of voyage propulsion, effective from this leg. */
+        public readonly ?string $drive = null,
     ) {
     }
 
@@ -27,12 +29,22 @@ final class Leg
 
     public function withMs(int $ms): self
     {
-        return new self($ms, $this->w, $this->vt, $this->tau, $this->s);
+        return new self($ms, $this->w, $this->vt, $this->tau, $this->s, $this->drive);
     }
 
-    /** @return array{ms: int, w: float, vt: float, tau: float, s: float} */
-    public function toArray(): array
+    public function withDrive(string $drive): self
     {
-        return ['ms' => $this->ms, 'w' => $this->w, 'vt' => $this->vt, 'tau' => $this->tau, 's' => $this->s];
+        return new self($this->ms, $this->w, $this->vt, $this->tau, $this->s, $drive);
+    }
+
+    /** @return array{ms: int, w: float, vt: float, tau: float, s: float, drive?: string} */
+    public function toArray(bool $withIntent = true): array
+    {
+        $leg = ['ms' => $this->ms, 'w' => $this->w, 'vt' => $this->vt, 'tau' => $this->tau, 's' => $this->s];
+        if ($withIntent && null !== $this->drive) {
+            $leg['drive'] = $this->drive;
+        }
+
+        return $leg;
     }
 }

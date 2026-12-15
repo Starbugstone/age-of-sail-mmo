@@ -68,6 +68,9 @@ class MovementActor
     #[ORM\Column(type: Types::SMALLINT, options: ['unsigned' => true])]
     private int $loadPermille = 0;
 
+    #[ORM\Column(type: Types::SMALLINT, options: ['unsigned' => true, 'default' => 0])]
+    private int $refits = 0;
+
     #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true])]
     private int $epoch = 0;
 
@@ -105,6 +108,8 @@ class MovementActor
     private bool $anchored = false;
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
     private ?int $castMs = null;
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $castGround = null;
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
     private ?int $fishReadyMs = null;
 

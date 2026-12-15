@@ -6,7 +6,9 @@ namespace App\Market;
 
 /**
  * @phpstan-type Line array{target:int,value:int,flow:int,swing:int,priceStock?:int}
- * @phpstan-type Rules array{tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,startingPurseMinor:int}
+ * @phpstan-type Band 'scarce'|'low'|'plenty'
+ * @phpstan-type PublicQuote array{buy:int,sell:int,stockBand:Band,roomBand:Band}
+ * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,startingPurseMinor:int}
  * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int}
  * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>}
  */
@@ -154,6 +156,34 @@ final class MarketRules
         $scaled = $line['value'] * (100 * $target + $line['swing'] * ($target - $basis)) * (100 + ($buy ? 1 : -1) * $this->rules['spread']);
 
         return intdiv($scaled + ($buy ? $den - 1 : 0), $den);
+    }
+
+    /** Public prices expose neither physical quantities nor the internal pricing balance.
+     *
+     * @param Line $line
+     *
+     * @return PublicQuote
+     */
+    public function publicQuote(array $line, int $stock): array
+    {
+        $target = $line['target'];
+
+        return [
+            'buy' => $this->unit($line, true), 'sell' => $this->unit($line, false),
+            'stockBand' => $this->band($stock, $target), 'roomBand' => $this->band(2 * $target - $stock, $target),
+        ];
+    }
+
+    /** @return Band */
+    private function band(int $count, int $target): string
+    {
+        $bands = $this->rules['stockBands'];
+
+        return match (true) {
+            $count * 100 >= $target * $bands['plentyAtPercent'] => 'plenty',
+            $count * 100 >= $target * $bands['lowAtPercent'] => 'low',
+            default => 'scarce',
+        };
     }
 
     /** Halfway between the posted buy and sell price, the figure the map-wide average uses.

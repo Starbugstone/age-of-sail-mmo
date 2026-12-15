@@ -18,7 +18,7 @@ use Psr\Clock\ClockInterface;
  */
 final class FleetOrders
 {
-    public const CUSTOM_MIN = 1000000;
+    public const CUSTOM_MIN = MerchantFleet::CUSTOM_MIN;
     public const CUSTOM_MAX = 2000000000;
 
     public function __construct(private readonly Shipping $shipping, private readonly MerchantFleet $fleet, private readonly Connection $db, private readonly AuditLog $audit, private readonly ClockInterface $clock)
@@ -54,10 +54,18 @@ final class FleetOrders
             return $ship ? [$ship] : [];
         }
         $found = $this->fleet->named($query);
-        if (preg_match('/ ([1-9][0-9]{0,5})$/D', $query, $match)) {
-            $ship = $this->find((int) $match[1]);
-            if (null !== $ship && 0 === $ship['revision'] && mb_strtolower($ship['name']) === mb_strtolower($query)) {
-                $found[] = $ship;
+        $name = mb_strtolower($query);
+        if (str_contains($name, ' of ')) {
+            foreach ($this->shipping->catalogue() as $route => $lane) {
+                if (!str_ends_with($name, ' of '.mb_strtolower($lane['from']))) {
+                    continue;
+                }
+                for ($slot = 0; $slot < $lane['count']; ++$slot) {
+                    $ship = $this->fleet->generated($route, $slot, $lane);
+                    if ($name === mb_strtolower($ship['name']) && false === $this->fleet->current($ship['id'])) {
+                        $found[] = $ship;
+                    }
+                }
             }
         }
 

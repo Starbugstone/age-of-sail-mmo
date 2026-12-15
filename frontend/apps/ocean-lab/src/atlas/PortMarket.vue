@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, onMounted, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
 import type { Town, ShipMark } from './chart';
-import { waterfront, findTowns } from './chart';
+import { waterfront } from './chart';
+import { matchingPorts, portRange, portsByDistance } from './portSearch';
 import { distance } from './geography';
 import type { SoloStore } from './soloStore';
 import {
@@ -10,17 +11,19 @@ import {
   cargoCapacityKg,
   goodsById,
   mass,
-  mid,
+  posted,
   paidEach,
   profile,
   quote,
-  unitPrice,
   soloMarket,
   type Board,
-  type Line,
+  type PublicQuote,
   type Order,
   type Side,
 } from './markets';
+import CargoInventory from './CargoInventory.vue';
+import ProductFinder from './ProductFinder.vue';
+import { newCommandId, OrderRefused, requestMarket } from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
 import { arrivalHint, laneTag, type ArrivalBoard } from './arrivals';
 const props = defineProps<{
@@ -29,6 +32,8 @@ const props = defineProps<{
   ship?: ShipMark;
   online: boolean;
   store: SoloStore;
+  showOnChart?: (town: Town) => void;
+  /** Expected arrivals for the resale list and product search (docs/economy.md#expected-arrivals). */
   arrivals?: ArrivalBoard;
 }>();
 const emit = defineEmits<{ cargo: [number] }>();
@@ -36,29 +41,39 @@ const board = shallowRef<Board>();
 const market = profile(props.town);
 const amounts = ref<Record<string, number | string>>({});
 const names = { buy: 'Buy', sell: 'Sell', store: 'Store', withdraw: 'Withdraw' };
-const sides: Side[] = props.storage ? ['store', 'withdraw'] : ['buy', 'sell'];
+const sides = ['buy', 'sell'] as const;
 const query = ref('');
-const destinations = computed(() =>
-  findTowns(query.value)
-    .filter((t) => t.id !== props.town.id)
-    .slice(0, 12),
-);
-// Busy and crowded resale ports carry their lane tag (docs/economy.md#expected-arrivals).
-const destinationLabel = (t: Town) => [t.name, t.country, laneTag(props.arrivals, t.id)].filter(Boolean).join(' · ');
+const nearest = computed(() => portsByDistance(waterfront(props.town), props.town.id));
+const destinations = computed(() => matchingPorts(nearest.value, query.value));
+const searching = ref<string>();
+const choosing = ref(false);
+const goods = ref<HTMLElement>();
 const compare = shallowRef<Town>();
 const other = shallowRef<Board>();
 const compareError = ref('');
-watch(compare, (port, _, cleanup) => {
+function compareProduct(port: Town, id: string) {
+  query.value = '';
+  compare.value = port;
+  searching.value = undefined;
+  void nextTick(() => {
+    const row = goods.value?.querySelector<HTMLElement>('[data-testid="market-' + id + '"]');
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'nearest' });
+  });
+}
+watch([compare, board, searching], ([port, , finder], _, cleanup) => {
   other.value = undefined;
   compareError.value = '';
+  if (finder !== undefined) {
+    choosing.value = false;
+    return;
+  }
   if (!port) return;
   let active = true;
   cleanup(() => {
     active = false;
   });
-  const result = props.online
-    ? request(undefined, port.id)
-    : Promise.resolve().then(() => soloMarket(props.store, port));
+  const result = props.online ? requestMarket(port.id) : Promise.resolve().then(() => soloMarket(props.store, port));
   void result
     .then((data) => {
       if (active) other.value = data;
@@ -69,7 +84,7 @@ watch(compare, (port, _, cleanup) => {
 });
 const busy = ref(false),
   message = ref('');
-const canTrade = computed(
+const atQuay = computed(
   () =>
     props.ship &&
     distance(props.ship.pos, waterfront(props.town)) < 475 &&
@@ -79,6 +94,7 @@ const canTrade = computed(
     !props.ship.rowing &&
     (!props.online || props.ship.epoch),
 );
+const canTrade = computed(() => !!atQuay.value && !!board.value?.lines);
 const silver = (amount: number) => (amount / 100).toFixed(2);
 const signed = (amount: number) => (amount > 0 ? '+' : amount < 0 ? '−' : '±') + silver(Math.abs(amount));
 const name = (id: string) => goodsById.get(id)?.name ?? id;
@@ -108,10 +124,10 @@ const rumours = computed(() => [
   })),
 ]);
 /** Local posted mid price against the map average, in whole percent. */
-function versus(line: Line, id: string) {
+function versus(prices: PublicQuote, id: string) {
   const avg = index.value[id]?.average;
   if (!avg) return null;
-  const pct = Math.round((100 * (mid(line) - avg)) / avg);
+  const pct = Math.round((100 * (Math.floor((prices.buy + prices.sell) / 2) - avg)) / avg);
   const band = pct <= -5 ? 'below' : pct >= 5 ? 'above' : 'near';
   return {
     band,
@@ -127,45 +143,55 @@ const rows = computed(() => {
   if (!b) return [];
   const kg = mass(b.hold);
   // Listed goods, then anything aboard or stored that this town does not trade.
-  const shown = commodities.filter((c) => b.lines?.[c.id] || (b.hold[c.id] ?? 0) > 0 || (b.entrepot?.[c.id] ?? 0) > 0);
+  const shown = commodities.filter(
+    (c) => b.lines?.[c.id] || b.quotes?.[c.id] || (b.hold[c.id] ?? 0) > 0 || (b.entrepot?.[c.id] ?? 0) > 0,
+  );
   return shown.map((c) => {
-    const traded = !!b.lines?.[c.id];
-    const line = b.lines?.[c.id] ?? market.line(c.id),
-      stock = b.stock[c.id] ?? line.target;
-    const max = lotLimits(b, line, c);
-    if (!traded) Object.assign(max, { buy: 0, sell: 0 });
+    const prices = posted(b, c.id);
+    const traded = !!prices;
+    const line = canTrade.value ? b.lines?.[c.id] : undefined;
+    const stock = line ? b.stock[c.id] : undefined;
+    const max = line ? lotLimits(b, line, c) : { buy: 0, sell: 0 };
     const qty = Number(amounts.value[c.id] ?? 1);
-    const limit = Math.max(1, ...sides.map((side) => max[side]));
+    // Remote comparisons estimate a cargo without using an exact stock or buyer limit.
+    const limit = line ? Math.max(1, max.buy, max.sell) : 10000;
     const valid = Number.isSafeInteger(qty) && qty >= 1 && qty <= limit;
-    const buy = quote(line, stock, 'buy', qty);
-    const there = other.value?.lines?.[c.id];
-    const resale = compare.value && other.value && there ? quote(there, other.value.stock[c.id]!, 'sell', qty) : null;
-    const margin = buy !== null && resale !== null ? resale - buy : null;
-    const held = b.hold[c.id] ?? 0,
-      stored = b.entrepot?.[c.id] ?? 0;
-    const paid = paidEach(b.cost?.hold[c.id], held),
-      storedPaid = paidEach(b.cost?.entrepot[c.id], stored);
-    const sellPrice = unitPrice(line, 'sell');
+    const totalFor = (side: 'buy' | 'sell') => {
+      if (!prices || !Number.isSafeInteger(qty) || qty < 1 || qty > 10000) return null;
+      return line && stock !== undefined ? quote(line, stock, side, qty) : prices[side] * qty;
+    };
+    const buy = totalFor('buy');
+    const there = other.value && posted(other.value, c.id);
+    const margin = buy !== null && there ? there.sell * qty - buy : null;
+    const held = b.hold[c.id] ?? 0;
+    const paid = paidEach(b.cost?.hold[c.id], held);
+    const sellPrice = prices?.sell ?? 0;
     return {
       ...c,
       traded,
       stock,
       held,
-      stored,
       paid,
-      storedPaid,
       // Cost known for everything aboard? Unknown stacks predate cost records.
       paidKnown: held === 0 || (b.cost?.hold[c.id] ?? null) !== null,
-      storedKnown: stored === 0 || (b.cost?.entrepot[c.id] ?? null) !== null,
       gain: traded && paid !== null ? sellPrice - paid : null,
       qty,
       limit,
-      buyPrice: unitPrice(line, 'buy'),
+      buyPrice: prices?.buy ?? 0,
+      destination: there,
+      prices,
       sellPrice,
-      versus: traded ? versus(line, c.id) : null,
+      versus: prices ? versus(prices, c.id) : null,
       max,
       margin,
-      rating: stock < line.target ? 'Short' : stock > line.target ? 'Surplus' : 'Steady',
+      rating:
+        stock !== undefined && line
+          ? stock < line.target
+            ? 'Short'
+            : stock > line.target
+              ? 'Surplus'
+              : 'Steady'
+          : 'Market',
       role:
         c.id === market.supply
           ? 'Local export'
@@ -177,8 +203,8 @@ const rows = computed(() => {
                 ? 'Wanted here'
                 : null,
       orders: sides.map((side) => {
-        const total = side === 'buy' || side === 'sell' ? (traded ? quote(line, stock, side, qty) : null) : 0;
-        const after = kg + (side === 'buy' || side === 'withdraw' ? 1 : -1) * qty * c.unitMassKg;
+        const total = totalFor(side);
+        const after = kg + (side === 'buy' ? 1 : -1) * qty * c.unitMassKg;
         return { side, total, after, enabled: valid && qty <= max[side] && total !== null };
       }),
     };
@@ -187,34 +213,15 @@ const rows = computed(() => {
 function step(id: string, delta: number) {
   amounts.value[id] = Math.max(1, Math.trunc(Number(amounts.value[id] ?? 1)) + delta);
 }
-// Folded away in the demo build, which never trades on the server (mode.ts).
-const remote = import.meta.env.MODE === 'demo' ? '' : '/api/v1/markets/';
 const retry = shallowRef<Order>();
-async function request(order?: Order, port = props.town.id) {
-  const response = await fetch(remote + port, {
-    method: order ? 'POST' : 'GET',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    cache: 'no-store',
-    body: order ? JSON.stringify(order) : undefined,
-    signal: AbortSignal.timeout(10000),
-  });
-  // The online build's session store opens "sign in again" over the scene (src/account/online.ts).
-  if (response.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
-  const body = (await response.json()) as { board: Board; error?: { message: string } };
-  if (!response.ok) {
-    if (order && response.status < 500) retry.value = undefined;
-    throw Error(body.error?.message ?? 'Market unavailable');
-  }
-  return body.board;
-}
-async function load(order?: Order) {
+async function load(order?: Order, automatic = false) {
   if (busy.value) return;
   busy.value = true;
-  message.value = '';
+  if (!automatic) message.value = '';
   try {
     if (props.online) {
       retry.value = order;
-      board.value = await request(order);
+      board.value = await requestMarket(props.town.id, order);
       retry.value = undefined;
     } else {
       const run = () => soloMarket(props.store, props.town, order);
@@ -223,15 +230,16 @@ async function load(order?: Order) {
     emit('cargo', mass(board.value.hold));
     if (order) {
       const verb = { buy: 'Bought', sell: 'Sold', store: 'Stored', withdraw: 'Withdrew' }[order.side];
+      const item = goodsById.get(order.commodity)!;
+      const label =
+        props.storage || item.id === 'fresh-fish'
+          ? (order.units === 1 ? item.unit : item.unitPlural) + ' of ' + item.name.toLowerCase()
+          : '× ' + item.name;
       message.value =
-        verb +
-        ' ' +
-        order.units +
-        ' × ' +
-        commodities.find((c) => c.id === order.commodity)!.name +
-        (props.storage ? '.' : ' for ' + silver(order.total) + ' silver.');
+        verb + ' ' + order.units + ' ' + label + (props.storage ? '.' : ' for ' + silver(order.total) + ' silver.');
     }
   } catch (e) {
+    if (e instanceof OrderRefused) retry.value = undefined;
     message.value = retry.value
       ? 'Confirmation lost. Retry the same order to check it.'
       : e instanceof Error
@@ -243,22 +251,30 @@ async function load(order?: Order) {
 }
 function order(commodity: string, side: Side, total: number | null, units: number) {
   if (total === null || !canTrade.value || retry.value) return;
-  const commandId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(
-    '',
-  );
+  const commandId = newCommandId();
   void load({ commodity, side, total, units, epoch: props.ship?.epoch ?? 0, commandId });
 }
-onMounted(() => void load());
+let refreshTimer: number | undefined;
+onMounted(() => {
+  void load();
+  if (!props.storage)
+    refreshTimer = window.setInterval(() => {
+      if (!document.hidden && !retry.value) void load(undefined, true);
+    }, 60000);
+});
+onBeforeUnmount(() => window.clearInterval(refreshTimer));
+watch(atQuay, (arrived) => {
+  if (arrived && board.value?.quotes && !retry.value) void load();
+});
 </script>
 <template>
-  <section class="market" :aria-label="storage ? 'Entrepôt' : 'Local market'">
+  <section class="market" :aria-label="storage ? 'Cargo transfers' : 'Local market'">
     <header class="market-head">
       <h2>{{ storage ? 'Entrepôt' : 'Market' }} at {{ town.name }}</h2>
-      <span>{{
-        storage ? 'Private store across ports' : market.tier.name + ' · ' + (online ? 'Shared market' : 'Solo market')
-      }}</span>
+      <span v-if="!storage">{{ market.tier.name }} · {{ online ? 'Shared market' : 'Solo market' }}</span>
+      <span v-else-if="board">{{ silver(board.purse) }} silver</span>
       <button :disabled="busy" @click="load(retry)">{{ retry ? 'Retry order' : 'Refresh' }}</button>
-      <div v-if="board" class="summary">
+      <div v-if="board && !storage" class="summary">
         <span
           >Purse <strong>{{ silver(board.purse) }} silver</strong></span
         >
@@ -268,27 +284,50 @@ onMounted(() => void load());
             >{{ mass(board.hold).toLocaleString('en') }} / {{ cargoCapacityKg.toLocaleString('en') }} kg</strong
           ></span
         >
-        <span class="subtle">{{ storage ? 'Transfer cargo' : 'Unit prices update every 30 minutes' }}</span>
+        <span class="subtle">{{
+          canTrade ? 'Unit prices update every 30 minutes' : 'Estimates · exact stock at the quay'
+        }}</span>
       </div>
-      <details v-if="!storage">
-        <summary>Compare resale {{ compare ? '· ' + compare.name : '' }}</summary>
-        <input v-model="query" type="search" placeholder="Find a town" aria-label="Find resale port" />
-        <select
-          aria-label="Compare resale at"
-          :value="compare?.id ?? ''"
-          @change="compare = destinations.find((t) => t.id === ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">Choose port</option>
-          <option v-for="dest in destinations" :key="dest.id" :value="dest.id">
-            {{ destinationLabel(dest) }}
-          </option>
-        </select>
-        <small>{{ compareError || 'Estimated margin at current stock, before travel costs.' }}</small>
+      <div v-if="!storage" class="tools">
+        <button v-if="searching === undefined" :disabled="!board" @click="searching = ''">Find a product</button>
+        <button v-else @click="searching = undefined">‹ Back to trade</button>
+        <details v-if="searching === undefined" @toggle="choosing = ($event.target as HTMLDetailsElement).open">
+          <summary>Compare resale {{ compare ? '· ' + compare.name : '' }}</summary>
+          <div v-if="choosing" class="choice">
+            <input
+              v-model="query"
+              type="search"
+              placeholder="Town or country"
+              aria-label="Find resale port"
+              @input="compare = undefined"
+            />
+            <select
+              aria-label="Compare resale at"
+              :value="compare?.id ?? ''"
+              @change="
+                compare = destinations.find(({ town }) => town.id === ($event.target as HTMLSelectElement).value)?.town
+              "
+            >
+              <option value="">{{ destinations.length ? 'Choose port · nearest first' : 'No matching ports' }}</option>
+              <option v-for="{ town: dest, metres } in destinations" :key="dest.id" :value="dest.id">
+                {{
+                  [dest.name, dest.country, portRange(metres), laneTag(arrivals, dest.id)].filter(Boolean).join(' · ')
+                }}
+              </option>
+            </select>
+            <small>Distance from {{ town.name }} in a straight line. Estimated margin before travel costs.</small>
+          </div>
+        </details>
+        <small v-if="compareError" role="alert">{{ compareError }}</small>
         <small v-if="compare && arrivals" data-testid="compare-arrivals">{{
           arrivalHint(arrivals, compare)?.text
         }}</small>
-      </details>
-      <details v-if="!storage && rumours.length" class="rumours" data-testid="market-rumours">
+      </div>
+      <details
+        v-if="!storage && searching === undefined && rumours.length"
+        class="rumours"
+        data-testid="market-rumours"
+      >
         <summary>Word on the quay · {{ rumours[0]!.text }}</summary>
         <ul>
           <li v-for="r in rumours" :key="r.key">
@@ -298,25 +337,51 @@ onMounted(() => void load());
         <small>Shortages and gluts are this half-hour's prices. Distances are straight lines, not courses.</small>
       </details>
     </header>
-    <div class="goods">
-      <article v-for="c in rows" :key="c.id" class="good" :data-testid="'market-' + c.id" :aria-label="c.name">
+    <template v-if="storage">
+      <CargoInventory
+        v-if="board"
+        :cargo="board"
+        storage
+        :can-transfer="!!canTrade"
+        :pending="busy || !!retry"
+        @transfer="(id, side, units) => order(id, side, 0, units)"
+      />
+    </template>
+    <ProductFinder
+      v-else-if="searching !== undefined && board"
+      :initial="searching"
+      :here="town"
+      :online="online"
+      :store="store"
+      :board="board"
+      :ports="nearest"
+      :show-on-chart="showOnChart"
+      :arrivals="arrivals"
+      @compare="compareProduct"
+    />
+    <div v-else ref="goods" class="goods">
+      <article
+        v-for="c in rows"
+        :key="c.id"
+        class="good"
+        tabindex="-1"
+        :data-testid="'market-' + c.id"
+        :aria-label="c.name"
+      >
         <div class="commodity">
           <h3>{{ c.name }}</h3>
           <span class="subtle"
             >{{ c.class === 'staple' ? '' : c.class === 'luxury' ? 'Luxury · ' : 'Speciality · ' }}{{ c.unit }} ·
             {{ c.unitMassKg }} kg</span
-          ><span class="in-hold">{{ c.held }} in hold</span>
+          ><span class="in-hold"
+            >{{ c.held }}{{ c.id === 'fresh-fish' ? (c.held === 1 ? ' crate' : ' crates') : '' }} in hold</span
+          >
           <span v-if="c.held" class="subtle" data-testid="paid-hold">{{
             c.paidKnown ? 'Paid ' + silver(c.paid!) + ' each on average' : 'Price paid unknown'
           }}</span>
+          <button class="find" :aria-label="'Find ports for ' + c.name" @click="searching = c.id">Find ports</button>
         </div>
-        <div v-if="storage" class="prices">
-          <strong>{{ c.stored }} stored</strong>
-          <span v-if="c.stored" class="subtle" data-testid="paid-stored">{{
-            c.storedKnown ? 'Paid ' + silver(c.storedPaid!) + ' each on average' : 'Price paid unknown'
-          }}</span>
-        </div>
-        <div v-else-if="!c.traded" class="prices">
+        <div v-if="!c.traded" class="prices">
           <strong class="price-rating">Not traded here</strong>
           <span class="subtle">{{ town.name }} has no buyers or sellers for {{ c.name.toLowerCase() }}.</span>
         </div>
@@ -326,7 +391,8 @@ onMounted(() => void load());
           <span v-if="c.versus" :class="'versus ' + c.versus.band" data-testid="versus-average"
             >{{ c.versus.text }} <span class="subtle">({{ silver(c.versus.avg) }})</span></span
           >
-          <span>{{ c.stock }} in stock · {{ c.rating }}</span>
+          <span v-if="c.stock !== undefined">{{ c.stock }} in stock · {{ c.rating }}</span>
+          <span v-else-if="c.prices">Stock · {{ c.prices.stockBand }} · Room · {{ c.prices.roomBand }}</span>
           <span v-if="c.gain !== null" :class="c.gain > 0 ? 'profit' : c.gain < 0 ? 'loss' : ''"
             >Sell here {{ signed(c.gain) }} each vs paid</span
           >
@@ -334,10 +400,10 @@ onMounted(() => void load());
             >{{ compare.name }} ·
             {{
               c.margin === null
-                ? other.lines?.[c.id]
+                ? c.destination
                   ? 'No quote'
                   : 'Not traded there'
-                : (c.margin > 0 ? '+' : '') + silver(c.margin) + ' silver'
+                : (c.margin > 0 ? '+' : '') + silver(c.margin) + ' silver est.'
             }}</span
           >
         </div>
@@ -359,7 +425,7 @@ onMounted(() => void load());
               +
             </button>
           </div>
-          <div class="max-actions">
+          <div v-if="canTrade" class="max-actions">
             <button v-for="side in sides" :key="side" :disabled="!c.max[side]" @click="amounts[c.id] = c.max[side]">
               Max {{ side }}
             </button>
@@ -372,19 +438,21 @@ onMounted(() => void load());
               :disabled="busy || !!retry || !canTrade || !o.enabled"
               @click="order(c.id, o.side, o.total, c.qty)"
             >
-              <span>{{ names[o.side] }}</span><strong>{{
-                storage ? c.qty : o.total === null ? '—' : silver(o.total)
-              }}</strong>
+              <span>{{ names[o.side] }}</span><strong>{{ o.total === null ? '—' : silver(o.total) }}</strong>
             </button>
             <span class="subtle">{{
-              o.enabled ? 'Hold after ' + o.after.toLocaleString('en') + ' kg' : 'Limit ' + c.max[o.side]
+              !canTrade
+                ? 'Estimate'
+                : o.enabled
+                  ? 'Hold after ' + o.after.toLocaleString('en') + ' kg'
+                  : 'Limit ' + c.max[o.side]
             }}</span>
           </div>
         </div>
       </article>
     </div>
-    <footer class="receipt">
-      <strong>Receipt</strong>
+    <footer v-if="searching === undefined" class="receipt">
+      <strong>{{ storage && !message ? 'Entrepôt' : 'Receipt' }}</strong>
       <p role="status">
         {{
           message ||
@@ -393,7 +461,7 @@ onMounted(() => void load());
             : !canTrade
               ? 'Furl sails and stow oars below 1 kn within 475 m of this quay.'
               : storage
-                ? 'Choose cargo to move.'
+                ? 'Choose a stack to deposit or withdraw cargo.'
                 : 'Totals in silver for the selected quantities.')
         }}
       </p>
@@ -435,7 +503,45 @@ summary {
 button:hover:enabled {
   background: #346171;
 }
-details {
+.tools {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.45em 1em;
+}
+.tools details {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.choice {
+  display: flex;
+  gap: 0.5em;
+  padding-block: 0.4em;
+  flex-wrap: wrap;
+}
+.choice input,
+.choice select {
+  box-sizing: border-box;
+  flex: 1 1 12em;
+  min-width: 0;
+}
+.choice small {
+  flex-basis: 100%;
+}
+.find {
+  justify-self: start;
+  margin-top: 0.2em;
+  font-size: 0.9em;
+}
+.tools,
+.rumours {
+  grid-column: 1/-1;
+}
+.market-head .tools button {
+  grid-area: auto;
+}
+.rumours {
   flex-basis: 100%;
 }
 .rumours ul {

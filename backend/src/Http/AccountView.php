@@ -13,7 +13,7 @@ final class AccountView
     {
     }
 
-    /** @return array{id: int|null, email: string, displayName: string, emailVerified: bool, admin: bool, createdAt: string} */
+    /** @return array{id: int|null, email: string, displayName: string, emailVerified: bool, admin: bool, createdAt: string, sound: array{muted: bool, volume: int, ambient: int, effects: int, revision: int}} */
     public static function of(User $user): array
     {
         return [
@@ -23,6 +23,7 @@ final class AccountView
             'emailVerified' => $user->isEmailVerified(),
             'admin' => $user->isAdmin(),
             'createdAt' => $user->getCreatedAt()->format(\DATE_ATOM),
+            'sound' => $user->soundPreferences(),
         ];
     }
 }

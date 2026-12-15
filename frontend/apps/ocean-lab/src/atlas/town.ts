@@ -1,4 +1,5 @@
-import type { Vec2 } from '@aos/contracts';
+import { districtFor } from '../port/district';
+import { districtExtent, localStyle, styles } from './townStyles';
 import type { Town } from './chart';
 export const landmarks: Record<string, { mesh: string; name: string }> = {
   'gn-255274': { mesh: 'parthenon', name: 'Acropolis of Athens' },
@@ -27,65 +28,46 @@ export const landmarks: Record<string, { mesh: string; name: string }> = {
   'gn-3182351': { mesh: 'nicola', name: 'Basilica of Saint Nicholas' },
 };
 
-export function randomFor(id: string) {
-  let seed = Number(id.slice(3));
+export function randomFor(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
 }
+
 export function townPlan(town: Town) {
-  const random = randomFor(town.id);
-  const houses: {
-    x: number;
-    z: number;
-    width: number;
-    depth: number;
-    height: number;
-    paint: number;
-    awning: boolean;
-  }[] = [];
-  const terrace = ['MA', 'TN', 'LY', 'EG', 'IL', 'PS', 'DZ', 'LB', 'SY'].includes(town.country);
-  const palette = terrace
-    ? [0xffe6ba, 0xe9c69d, 0xf5dfc2, 0xdfb57b]
-    : [0xd58c62, 0xeda856, 0xf6e3c3, 0xe5c994, 0xd4b68c];
-  const square = 1 + Math.floor(random() * 2);
-  const quay = 6 + random() * 5;
-  const small = town.rank === 4;
-  const rows = (small ? 2 : 3) + Math.floor(random() * 2);
-  let z = quay;
-  for (let row = 0; row < rows; row++) {
-    const depth = 4 + random() * 3;
-    const lane = 2.6 + random() * 2;
-    for (const side of [-1, 1]) {
-      let start = lane + random() * 2 + (row === square ? 7 : 0);
-      while (start < (small ? 20 : 30)) {
-        const width = 5 + random() * 4;
-        houses.push({
-          x: side * (start + width / 2),
-          z,
-          width,
-          depth,
-          height: (small ? 3.5 : 5) + random() * 3.5,
-          paint: palette[Math.floor(random() * palette.length)]!,
-          awning: random() < 0.38,
-        });
-        start += width + (random() > 0.52 ? 3 + random() * 3 : 0.18);
-      }
-    }
-    z += depth + 4 + random() * 3;
-  }
-  return { houses, quay, terrace, plaza: z, jetty: random() * 38 - 19, landmark: landmarks[town.id] };
+  const streets = districtFor(town.id);
+  const style = streets.style ?? localStyle(town.country);
+  const palette = styles[style];
+  const random = randomFor(streets.seed ^ 0x65616c);
+  const rank = town.rank;
+  const houses = streets.plots.map((plot) => {
+    const civic = plot.use === 'chapel';
+    const floors = 2 + Number(random() < 0.86 - 0.16 * rank) + Number(rank === 1 && random() < 0.28);
+    return {
+      ...plot,
+      height: civic ? 7.3 : 3.1 * floors + random() * 0.9,
+      paint: palette.plaster[Math.floor(random() * palette.plaster.length)]!,
+      flat: civic || random() < palette.flatRoof,
+      gallery: plot.use === 'market' || (civic && streets.civic === 'loggia') || (!plot.use && random() < 0.44),
+      balcony: random() < 0.58,
+      awning: plot.use === 'market' || plot.use === 'tavern' || (!plot.use && random() < 0.34),
+      cloth: random() < 0.5 ? palette.shutter : palette.banner,
+      seed: Math.floor(random() * 4294967296),
+    };
+  });
+  const landmark = landmarks[town.id];
+  const jetty = Math.sign(houses.find((h) => h.use === 'shipyard')!.x) * 29;
+  const { terraces, halfWidth } = districtExtent(rank);
+  const rise = style === 'lagoon' ? 0.64 : style === 'adriatic' || streets.name === 'steps' ? 3.65 : 2.45;
+  const seat = {
+    x: (random() < 0.5 ? 1 : -1) * (landmark?.mesh === 'campanile' ? 11 : 4),
+    z: 59,
+    y: rise * 2,
+    scale: rank === 1 ? 1.53 : 1.24,
+  };
+  return { streets, rank, houses, palette, style, jetty, terraces, halfWidth, rise, landmark, seat };
 }
+
 export type Plan = ReturnType<typeof townPlan>;
-export function canWalk(plan: Plan, p: Vec2) {
-  return (
-    Math.abs(p.x) < 31 &&
-    p.z > 0 &&
-    p.z < plan.plaza &&
-    !plan.houses.some(
-      (h) =>
-        Math.abs(p.x - h.x) < h.width / 2 + 0.48 && p.z > h.z - (h.awning ? 1.95 : 0.65) && p.z < h.z + h.depth + 0.5,
-    )
-  );
-}
+export type House = Plan['houses'][number];

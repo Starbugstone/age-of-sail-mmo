@@ -10,8 +10,8 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * The captain a game tab sails (docs/captains.md#tabs). One account may sail several captains at
- * once, one per tab: each tab names its captain in the X-Maestrale-Captain header of its movement
- * and market requests. The header only selects among the signed-in account's own captains; the
+ * once, one per tab: each tab names its captain in the X-Maestrale-Captain header of its movement,
+ * wardrobe, inventory and market requests. The header only selects among the signed-in account's own captains; the
  * account still comes from the session. Without the header a request acts on the default captain.
  */
 final class CaptainPin

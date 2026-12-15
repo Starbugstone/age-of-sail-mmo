@@ -33,7 +33,9 @@ export type Costs = { hold: Record<string, number | null>; entrepot: Record<stri
 export type IndexEntry = { average: number; ports: number };
 export type News = { port: string; name: string; commodity: string; kind: 'short' | 'glut'; km: number };
 export type Board = {
+  refits?: string[];
   lines?: Record<string, Line>;
+  quotes?: Record<string, PublicQuote>;
   entrepot?: Quantities;
   hold: Quantities;
   purse: number;
@@ -85,6 +87,30 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
   return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
 }
 export type Line = ReturnType<ReturnType<typeof profile>['line']> & { priceStock?: number };
+type Band = 'plenty' | 'low' | 'scarce';
+export type PublicQuote = { buy: number; sell: number; stockBand: Band; roomBand: Band };
+export type Offer = PublicQuote & { port: string };
+
+export function stockBand(units: number, target: number): Band {
+  const { lowAtPercent, plentyAtPercent } = rules.stockBands;
+  if (100 * units >= plentyAtPercent * target) return 'plenty';
+  return 100 * units >= lowAtPercent * target ? 'low' : 'scarce';
+}
+
+/** Public prices carry an estimate of supply and room for deliveries, even in a solo game. */
+export function publicQuote(line: Line, stock: number): PublicQuote {
+  return {
+    buy: unitPrice(line, 'buy'),
+    sell: unitPrice(line, 'sell'),
+    stockBand: stockBand(stock, line.target),
+    roomBand: stockBand(2 * line.target - stock, line.target),
+  };
+}
+export function posted(board: Board, id: string): PublicQuote | undefined {
+  const line = board.lines?.[id];
+  return line ? publicQuote(line, board.stock[id] ?? line.target) : board.quotes?.[id];
+}
+
 export function recover(line: Line, units: number, ticks: number) {
   const diff = line.target - units;
   return units + Math.sign(diff) * Math.min(Math.abs(diff), Math.max(0, ticks) * line.flow);
@@ -132,17 +158,49 @@ export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: nu
 export function mass(hold: Quantities) {
   return commodities.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
 }
-const key = 'maestrale.solo.trade.v1';
+export const soloTradeKey = 'maestrale.solo.trade.v1';
+export type Manifest = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
+  cost?: Pick<Costs, 'hold'> & Partial<Pick<Costs, 'entrepot'>>;
+};
+export function soloInventory(store: SoloStore): Manifest {
+  const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null;
+  return {
+    hold: save?.hold ?? {},
+    purse: save?.purse ?? rules.startingPurseMinor,
+    cost: { hold: save?.cost?.hold ?? {} },
+  };
+}
 export function savedCargoKg(store: SoloStore) {
   try {
-    const save = JSON.parse(store.getItem(key) ?? 'null') as Saved | null;
-    return mass(save?.hold ?? {});
+    return mass(soloInventory(store).hold);
   } catch {
     return 0;
   }
 }
+function soloListing(line: Line, at: Saved['markets'][string] | undefined, tick: number) {
+  return {
+    line: {
+      ...line,
+      priceStock: at ? priceStock(line, at.units, at.priceStock ?? at.units, tick - at.tick) : line.target,
+    },
+    stock: at ? recover(line, at.units, tick - at.tick) : line.target,
+  };
+}
+/** One snapshot of the save and clock, using the same balances as each quay. */
+export function soloOffers(store: SoloStore, towns: Town[], id: string, now = Date.now()): Offer[] {
+  const saved = soloStocks(store);
+  const tick = Math.floor(now / 1000 / rules.tickSeconds);
+  const offers: Offer[] = [];
+  for (const town of towns) {
+    const market = profile(town);
+    if (!market.goods.includes(id)) continue;
+    const { line, stock } = soloListing(market.line(id), saved[town.id + '/' + id], tick);
+    offers.push({ port: town.id, ...publicQuote(line, stock) });
+  }
+  return offers;
+}
 export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
-  const save = (JSON.parse(store.getItem(key) ?? 'null') as Saved | null) ?? {
+  const save = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {
     purse: rules.startingPurseMinor,
     hold: {},
     markets: {},
@@ -152,13 +210,9 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
   const stock: Quantities = {};
   const lines: Record<string, Line> = {};
   for (const id of market.goods) {
-    const at = save.markets[town.id + '/' + id],
-      line = market.line(id);
-    lines[id] = {
-      ...line,
-      priceStock: at ? priceStock(line, at.units, at.priceStock ?? at.units, tick - at.tick) : line.target,
-    };
-    stock[id] = at ? recover(line, at.units, tick - at.tick) : line.target;
+    const listing = soloListing(market.line(id), save.markets[town.id + '/' + id], tick);
+    lines[id] = listing.line;
+    stock[id] = listing.stock;
   }
   if (order) {
     const { commodity: id, side, total, units } = order;
@@ -194,7 +248,7 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
       stock[id] = current - delta;
       save.markets[town.id + '/' + id] = { units: stock[id], tick, priceStock: lines[id]!.priceStock! };
     }
-    store.setItem(key, JSON.stringify(save));
+    store.setItem(soloTradeKey, JSON.stringify(save));
   }
   return {
     lines,
@@ -216,7 +270,7 @@ function soloCosts(save: Saved): Costs {
 /** Read the solo save's stock records, for the solo map index. */
 export function soloStocks(store: SoloStore): Saved['markets'] {
   try {
-    return (JSON.parse(store.getItem(key) ?? 'null') as Saved | null)?.markets ?? {};
+    return (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null)?.markets ?? {};
   } catch {
     return {};
   }
@@ -236,7 +290,7 @@ export function lotLimits(board: Board, line: Line, item: (typeof commodities)[n
 }
 
 export function landFish(store: SoloStore, units: number) {
-  const save: Saved = (JSON.parse(store.getItem(key) ?? 'null') as Saved | null) ?? {
+  const save: Saved = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {
     purse: rules.startingPurseMinor,
     hold: {},
     markets: {},
@@ -247,6 +301,6 @@ export function landFish(store: SoloStore, units: number) {
   save.cost.hold['fresh-fish'] = costAfter(save.cost.hold['fresh-fish'] ?? (held ? null : 0), held, units, 0);
   const kg = mass(save.hold);
   if (kg > cargoCapacityKg) throw Error('Insufficient cargo space.');
-  store.setItem(key, JSON.stringify(save));
+  store.setItem(soloTradeKey, JSON.stringify(save));
   return kg;
 }

@@ -1,4 +1,11 @@
-import { isRecord, parseAccountEnvelope, parseSession, type Account, type SessionAnswer } from './account';
+import {
+  isRecord,
+  parseAccountEnvelope,
+  parseSession,
+  type Account,
+  type SavedSound,
+  type SessionAnswer,
+} from './account';
 import {
   parseBootstrap,
   parseCaptain,
@@ -46,6 +53,7 @@ export interface GameApi {
   /** Public and always 200: the captain (null without a session) and `guestPlay`. Boot and session checks use it. */
   session(): Promise<ApiResult<SessionAnswer>>;
   me(): Promise<ApiResult<Account>>;
+  saveSound(expectedUserId: number, sound: SavedSound): Promise<ApiResult<null>>;
   login(credentials: Credentials): Promise<ApiResult<Account>>;
   logout(): Promise<ApiResult<null>>;
   /** 202 whether or not the address already has an account: the next step is the inbox. */
@@ -78,7 +86,8 @@ interface Answer {
   readonly body: unknown;
 }
 
-type Request = { readonly method: 'GET' } | { readonly method: 'POST' | 'PUT'; readonly body: object };
+type Request =
+  { readonly method: 'GET' } | { readonly method: 'POST' | 'PUT'; readonly body: object; readonly keepalive?: boolean };
 
 export function parseRetryAfter(header: string | null, nowMs: number): number | null {
   if (header === null) return null;
@@ -150,6 +159,7 @@ export function createGameApi({
           ...(request.method === 'GET' ? {} : { 'Content-Type': 'application/json' }),
         },
         body: request.method === 'GET' ? undefined : JSON.stringify(request.body),
+        keepalive: request.method !== 'GET' && request.keepalive,
         signal: abort.signal,
       });
       const text = await response.text();
@@ -185,6 +195,14 @@ export function createGameApi({
   return {
     session: () => call('/api/v1/auth/session', { method: 'GET' }, sessionAnswer, false),
     me: () => call('/api/v1/me', { method: 'GET' }, account),
+    // The session checks that this save still belongs to the current sign-in before acting on a 401.
+    saveSound: (expectedUserId, { muted, volume, ambient, effects, revision }) =>
+      call(
+        '/api/v1/me/sound',
+        { method: 'PUT', keepalive: true, body: { expectedUserId, muted, volume, ambient, effects, revision } },
+        (answer) => (answer.status === 204 ? null : undefined),
+        false,
+      ),
     login: ({ email, password }) =>
       call('/api/v1/auth/login', { method: 'POST', body: { email, password } }, account, false),
     logout: () => call('/api/v1/auth/logout', { method: 'POST', body: {} }, accepted, false),

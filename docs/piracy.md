@@ -1,6 +1,33 @@
-# Merchant raids and reputation
+# Pirates and reputation
 
-## Play the pirate
+## Mediterranean faction signals
+
+Open **Nearby ships** at the helm. On a phone, open **Sailing menu** first. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Hail the crew, ask about trade, or follow to get within 1,500 m. Review the projected standing and silver before you confirm. Sailing past a ship or cancelling the offer costs nothing. Captains and guests can exchange greetings but cannot be targeted by faction orders.
+
+| Target | Signal | Reputation | Silver |
+| --- | --- | ---: | ---: |
+| Pirate | Report pirate | +15 | 3.00 |
+| Pirate | Sell convoy route | −10 | 1.50 |
+| Merchant | Signal safe passage | +10 | 1.50 |
+| Merchant | Demand tribute | −15 | 3.00 |
+
+You start with the Merchants at 0. A negative score joins the Pirates. Return to 0 to switch back. At +25, **Guide the convoy** replaces Signal safe passage and pays 5 silver. At −25, **Broker a prize** replaces Sell convoy route and pays 5 silver. The premium applies from your next signal and lasts while you keep the faction's trust. Reputation stops at ±100. Your first six signals per UTC day pay silver, then only reputation can change. Wait 30 seconds between orders and three minutes before signalling the same ship again. No signal changes another ship, port ownership, prices or cargo.
+
+The [roster](../shared/data/world/mediterranean/merchants.json) combines original ship names, home ports, twelve crew roles and sail dyes with the game's three existing rigs and painted pirate flag. Each vessel keeps its role and faction when an administrator moves or renames it. Three in every twelve scheduled crews fly pirate colours. The public market carriers keep their existing slots. Solo and shared play use the same [terms](../shared/data/economy/factions.json) and timetables. The solo save keeps standing and the latest receipt with the purse in `maestrale.solo.trade.v1`. Guest play uses page memory only. Neither can transfer earnings to an account.
+
+### Shared sea settlement
+
+Signed-in captains read `GET /api/v1/movement/factions` and send `POST` to the same path with only `commandId`, `epoch`, `sequence`, negative NPC `targetId` and `action` (`report`, `inform`, `warn` or `menace`). Use the tab's `X-Maestrale-Captain` pin. The response has the current standing and, for a successful order, the original receipt. After a lost reply retry the same order, even after rejoining. A reused key with changed fields or a new order with an old sequence fails. Reopening the dialog reads current standing.
+
+One transaction locks the owned captain, checks the account and any existing receipt, then locks the movement actor and voyage. The server verifies the live epoch and lease, evaluates position and nearby scheduled NPCs at server UTC, and checks the target's latest assignment revision under lock. It derives faction, range, cooldowns and reward before loading locked inventory. The captain lock serializes signals with the market. The normal starter grant, if needed, precedes the signal in that transaction. Each paid receipt has one positive silver line with counterparty `signal:<action>`. Unpaid receipts have no ledger entries. A refusal, full purse or database failure rolls back the entire order.
+
+Migration `20261215130000` indexes receipts by captain, command and id. The six latest signal receipts cover the three-minute wait and carry standing, sequence and the daily payment count. Keep receipt history with the ledger. Deploy the migration before the new server. For rollback restore the previous code first, then optionally drop the index with the down migration. Keep all receipts and balances. An older ledger auditor will not recognize the new source.
+
+## Island laboratory fixture
+
+The following raid and combat orders belong to the separate island test scene.
+
+### Play the pirate
 
 Right-click the visible hull or rig of an NPC merchant, or tap the ship on a touchscreen. The menu names the ship and shows its bearing and range. Choosing **Piracy** and selecting a merchant by name opens the same orders. Press Escape to close the menu and keep your course. A tap on open sea still plots a waypoint.
 
@@ -25,7 +52,7 @@ The [demo snapshot](../shared/data/economy/lab-settlement-control.json) gives Ve
 
 In the online game the [server will decide settlement control](api.md#settlement-control-and-faction-wars) and publish changes after faction wars. The [full game design](game-design.md#factions-and-port-access) adds factions and separate entry rules for some ports.
 
-## Settlement and recovery
+### Settlement and recovery
 
 The [lab authority](../frontend/packages/trade-lab/src/authority.ts) accepts a merchant ID and the next action ID. The [raid rules](../frontend/packages/trade-lab/src/piracy.ts) check the fixed merchant roster, current simulation positions, elapsed sailing time, hull, cargo space and outstanding activities again at confirmation. If the target has sailed away or the order is stale, nothing changes.
 

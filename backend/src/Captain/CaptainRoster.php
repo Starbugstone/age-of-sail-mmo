@@ -85,7 +85,7 @@ final class CaptainRoster
      *
      * @throws CaptainRefusal
      */
-    public function commission(User $user, string $name, string $homePort): int
+    public function commission(User $user, string $name, string $homePort, string $figure = 'male'): int
     {
         $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
         $name = trim((string) preg_replace('/\s+/u', ' ', $name));
@@ -95,7 +95,11 @@ final class CaptainRoster
         if (!\in_array($homePort, array_column($this->homePorts(), 'id'), true)) {
             throw new CaptainRefusal('invalid_home_port', 'Choose one of the listed home ports.');
         }
-        $id = $this->store->commission($userId, $name, $homePort, $this->limitFor($user), MarketService::LOOK, MarketService::HULL, $this->clock->now()->setTimezone(new \DateTimeZone('UTC')));
+        if (!\in_array($figure, ['female', 'male'], true)) {
+            throw new CaptainRefusal('invalid_figure', 'Choose Female or Male.');
+        }
+        $look = [...MarketService::LOOK, 'female' => 'female' === $figure];
+        $id = $this->store->commission($userId, $name, $homePort, $this->limitFor($user), $look, MarketService::HULL, $this->clock->now()->setTimezone(new \DateTimeZone('UTC')));
         $this->audit->recordNow(AuditType::CAPTAIN_COMMISSIONED, $user, $user, ['captain' => $name, 'homePort' => $homePort]);
 
         return $id;
@@ -133,31 +137,77 @@ final class CaptainRoster
         $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
         $captains = $this->store->listForUser($userId);
         $positions = $this->movement->fleet(array_column($captains, 'id'));
-        $money = $this->catalog->economy()->currency->format(...);
         $ports = $this->world->region()['settlements'];
         $active = $this->store->activeId($userId);
         $limit = $this->limitFor($user);
 
         $out = [];
         foreach ($captains as $c) {
-            $pos = $positions[$c['id']] ?? null;
-            $home = null === $c['homePort'] ? null : $this->world->settlement($c['homePort']);
-            $near = null === $pos ? null : self::nearest($ports, $pos['x'], $pos['z']);
-            $out[] = [
-                'id' => $c['id'],
-                'name' => $c['name'],
-                'active' => $c['id'] === $active,
-                'homePort' => $home['name'] ?? null,
-                'hull' => $this->catalog->hull($c['activeHull'])['name'] ?? ucfirst(str_replace('-', ' ', $c['activeHull'])),
-                'purse' => $money(0 === $c['revision'] ? $this->rules->grant() : $c['purseMinor']),
-                'commissioned' => $c['revision'] > 0,
-                'createdAt' => $c['createdAt'],
-                'position' => $pos,
-                'where' => self::where($pos, $near, $home),
-            ];
+            $out[] = $this->card($c, $positions[$c['id']] ?? null, $active, $ports);
         }
 
         return ['active' => $active, 'limit' => $limit, 'count' => \count($captains), 'canCommission' => \count($captains) < $limit, 'captains' => $out];
+    }
+
+    /**
+     * The account's captains for the account page: overview() without positions, so the page
+     * evaluates no voyage. Two plain reads.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function summaries(User $user): array
+    {
+        $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
+        $active = $this->store->activeId($userId);
+
+        return array_map(fn (array $c): array => array_diff_key($this->card($c, null, $active, []), ['position' => true, 'where' => true]), $this->store->listForUser($userId));
+    }
+
+    /**
+     * One captain of the account as overview() lists it, plus its look, for the captain details
+     * dialog. Null for a captain of another account or none: the store reads it with the
+     * account's id in the WHERE clause, before the position read. Read-only.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function detail(User $user, int $captainId): ?array
+    {
+        $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
+        $captain = $this->store->oneForUser($userId, $captainId);
+        if (null === $captain) {
+            return null;
+        }
+        $pos = $this->movement->fleet([$captainId])[$captainId] ?? null;
+        $ports = null === $pos ? [] : $this->world->region()['settlements'];
+
+        return [...$this->card($captain, $pos, $this->store->activeId($userId), $ports), 'look' => $captain['look']];
+    }
+
+    /**
+     * @param array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable}                $c
+     * @param array{x: float, z: float, h: float, moving: bool, live: bool, voyage: string|null}|null                                                               $pos
+     * @param list<array{id: string, name: string, rank: int, pos: array{x: float, z: float}, harbour: array{x: float, z: float}, quay: array{x: float, z: float}}> $ports
+     *
+     * @return array<string, mixed>
+     */
+    private function card(array $c, ?array $pos, ?int $active, array $ports): array
+    {
+        $home = null === $c['homePort'] ? null : $this->world->settlement($c['homePort']);
+        $near = null === $pos ? null : self::nearest($ports, $pos['x'], $pos['z']);
+
+        return [
+            'id' => $c['id'],
+            'name' => $c['name'],
+            'active' => $c['id'] === $active,
+            'homePort' => $home['name'] ?? null,
+            'hull' => $this->catalog->hull($c['activeHull'])['name'] ?? ucfirst(str_replace('-', ' ', $c['activeHull'])),
+            'capacityKg' => $this->catalog->hull($c['activeHull'])['cargoCapacityKg'] ?? 0,
+            'purse' => $this->catalog->economy()->currency->format(0 === $c['revision'] ? $this->rules->grant() : $c['purseMinor']),
+            'commissioned' => $c['revision'] > 0,
+            'createdAt' => $c['createdAt'],
+            'position' => $pos,
+            'where' => self::where($pos, $near, $home),
+        ];
     }
 
     /**

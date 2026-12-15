@@ -9,7 +9,7 @@ use App\Weather\WeatherHistory;
 /**
  * Deterministic voyage evaluation (docs/movement-sync.md#offline-voyages). A voyage is a sequence
  * of voyageStepMs steps aligned to its start time. Each step is one Planner::plan() call per
- * waypoint stretch from the step's start pose, steering at the current waypoint, so its legs are
+ * waypoint stretch from the current pose, following the pilot’s order. The resulting legs are
  * the same Legs that Trajectory evaluates and a plan carries. Online plans, offline gaps and
  * observers all read the same legs, so a reconnect never moves the ship.
  *
@@ -30,11 +30,13 @@ final class VoyageEvaluator
     private ?Planner $planner = null;
 
     private ?WeatherHistory $reads = null;
+    private readonly VoyagePilot $pilot;
 
     public function __construct(
         private readonly MovementData $data,
         private readonly MovementWind $wind,
     ) {
+        $this->pilot = new VoyagePilot($data);
     }
 
     /**
@@ -109,7 +111,7 @@ final class VoyageEvaluator
             return new VoyageState($next->carriedTo($cp->step, $cp->t), $t, $next->pose, $next->index, $next->status, $next->endedAtMs, $next->sailedM, null, $complete);
         }
         $pose = Trajectory::evaluate($cp->t, $cp->pose, $step->legs, $t);
-        $hull = $this->data->hull($course->hullId) ?? throw MovementException::of('hull_unknown');
+        $hull = $this->data->hull($course->hullId, $course->refits) ?? throw MovementException::of('hull_unknown');
 
         return new VoyageState(
             $cp,
@@ -127,26 +129,30 @@ final class VoyageEvaluator
     /**
      * Seconds to sail from (x, z) through waypoints $index onwards, each leg at the hull's
      * passage speed on its bearing in $wind (Sailing::passageTarget, the speed the planner
-     * settles at). Turns and acceleration are left out, so a start from rest arrives a little
-     * later than this. In a calm or headwind the pilot can make way under oars.
+     * settles at). Tacking includes an estimate for time to turn. Acceleration and turns at
+     * waypoints are left out. Only the local approach needs a shore lookup.
      *
      * @param list<Waypoint> $waypoints
      */
     public function passageSeconds(Hull $hull, float $loadFraction, Wind $wind, string $sails, float $x, float $z, array $waypoints, int $index): ?float
     {
         $voyage = $this->data->voyage();
-        $arriveM = $this->data->tuning()->waypointArriveM;
+        $tuning = $this->data->tuning();
+        $arriveM = $tuning->waypointArriveM;
         $seconds = 0.0;
         for ($i = $index, $n = \count($waypoints); $i < $n; ++$i) {
             $wp = $waypoints[$i];
             $length = hypot($wp['x'] - $x, $wp['z'] - $z);
-            $polar = Sailing::polarFactor($hull, Sailing::trueWindAngle(atan2($wp['x'] - $x, $wp['z'] - $z), $wind->fromRad()));
-            $sailing = Sailing::passageTarget($hull, $voyage, $loadFraction, $wind->speedMs(), $wind->sea, $sails, $polar);
-            $speed = max($sailing, Sailing::rowingTarget($hull, $loadFraction)) * $voyage->groundScale;
+            $bearing = atan2($wp['x'] - $x, $wp['z'] - $z);
+            $speed = $this->pilot->passage($hull, $loadFraction, $wind, $sails, $bearing, $length >= $tuning->tackOpenWaterM)['speed'] * $voyage->groundScale;
+            // Only inspect local water. An estimate must not scan the coast at every future waypoint.
+            $close = $i === $index && $this->data->coastGuard()->inChannel($x, $z, $wp['x'], $wp['z'], $tuning);
+            $channelM = $close ? min($length, $tuning->channelLookAheadM) : 0.0;
+            $rowing = Sailing::rowingTarget($hull, $loadFraction) * $voyage->groundScale;
             if ($length > $arriveM && $speed < 0.05) {
                 return null;
             }
-            $seconds += $length / max($speed, 0.05);
+            $seconds += $channelM / max($rowing, 0.05) + ($length - $channelM) / max($speed, 0.05);
             $x = $wp['x'];
             $z = $wp['z'];
         }
@@ -186,7 +192,7 @@ final class VoyageEvaluator
             $at->t + Trajectory::durationMs($legs),
             $ended->sailing() ? PlannedPath::OPEN : self::endReason($ended),
             $wind->toArray(),
-            new Intent($intentSeq, $heading, $course->sails, $first->rowing),
+            new Intent($intentSeq, $heading, $first->rowing ? 'furled' : $course->sails, $first->rowing),
         );
     }
 
@@ -209,9 +215,8 @@ final class VoyageEvaluator
         if (!$from->sailing()) {
             return new VoyageStep($from, [], $from->carriedTo($from->step + 1, $nextT), null, null, []);
         }
-        $hull = $this->data->hull($course->hullId) ?? throw MovementException::of('hull_unknown');
+        $hull = $this->data->hull($course->hullId, $course->refits) ?? throw MovementException::of('hull_unknown');
         $load = $course->loadPermille / 1000;
-        $arriveM = $tuning->waypointArriveM;
         // The lag rule: every stretch of step k reads the wind of t0 + k·step − step.
         $windAtMs = $from->t - $stepMs;
         $count = \count($course->waypoints);
@@ -233,6 +238,8 @@ final class VoyageEvaluator
                 break;
             }
             $wp = $course->waypoints[$index];
+            $close = $this->data->coastGuard()->inChannel($p->x, $p->z, $wp['x'], $wp['z'], $tuning);
+            $arriveM = $close ? $tuning->channelArriveM : $tuning->waypointArriveM;
             if (hypot($wp['x'] - $p->x, $wp['z'] - $p->z) <= $arriveM) {
                 ++$index;
                 if ($index >= $count) {
@@ -243,16 +250,16 @@ final class VoyageEvaluator
                 continue;
             }
             $w = $this->wind->at($course->sceneId, $p->x, $p->z, $windAtMs, $this->reads);
-            $deg = round(rad2deg(Sailing::wrap(atan2($wp['x'] - $p->x, $wp['z'] - $p->z))), 4);
+            $intent = $this->pilot->order($course, $index, $p, $hull, $w, $close);
             $wind ??= $w;
-            $heading ??= $deg;
-            // Stay on the validated leg when sail alone cannot make headway.
-            $polar = Sailing::polarFactor($hull, Sailing::trueWindAngle(deg2rad($deg), $w->fromRad()));
-            $rowing = Sailing::passageTarget($hull, $this->data->voyage(), $load, $w->speedMs(), $w->sea, $course->sails, $polar) < Sailing::rowingTarget($hull, $load);
-            $firstRowing ??= $rowing;
-            $path = $planner->plan($t, $p, new Intent(0, $deg, $course->sails, $rowing), $hull, $load, $w, $nextT);
+            $heading ??= $intent->headingDeg;
+            $firstRowing ??= $intent->rowing;
+            $path = $planner->plan($t, $p, $intent, $hull, $load, $w, $nextT);
             $hitMs = $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
             $run = null === $hitMs ? $path->legs : self::truncate($path->legs, $hitMs);
+            if ([] !== $run) {
+                $run[0] = $run[0]->withDrive($intent->rowing ? 'oars' : $course->sails);
+            }
             $runMs = Trajectory::durationMs($run);
             $sailed += self::distance($p, $run, $runMs);
             $p = self::fold($p, $run);
@@ -287,7 +294,9 @@ final class VoyageEvaluator
      */
     public function stopAt(PlannedPath $path, array $stop, Hull $hull): PlannedPath
     {
-        $radius = $this->data->tuning()->waypointArriveM;
+        $tuning = $this->data->tuning();
+        $radius = $this->data->coastGuard()->inChannel($path->start->x, $path->start->z, $stop['x'], $stop['z'], $tuning)
+            ? $tuning->channelArriveM : $tuning->waypointArriveM;
         if (0.0 === $path->start->v && hypot($stop['x'] - $path->start->x, $stop['z'] - $path->start->z) <= $radius) {
             return new PlannedPath($path->t0, $path->start, [], $path->t0, Plan::ARRIVED);
         }

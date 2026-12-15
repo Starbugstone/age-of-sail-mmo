@@ -165,6 +165,7 @@ export function createPirateFlag({ root, spec }: Pick<ShipVisual, 'root' | 'spec
   data.applyToMesh(cloth, true);
   let lastTime = 0;
   return {
+    heightM: head,
     update(wind: number, _view: number, time: number, still: boolean) {
       staff.rotation.y = wind;
       const t = still ? 0 : time;

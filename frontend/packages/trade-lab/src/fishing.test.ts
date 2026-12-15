@@ -118,7 +118,7 @@ describe('hauling', () => {
 
   it('caps the catch by hold space', () => {
     const { save } = castOk({ ...freshSave(data), hold: { grain: 2399 } });
-    // 50 kg left: two 25 kg baskets.
+    // 50 kg left: two 25 kg crates.
     const r = haulNets(data, save, { ship: onShoal(), nowSec: 120, capacityKg: BRIG_KG });
     if (!r.ok) throw new Error(r.reason);
     expect(r.save.hold).toEqual({ grain: 2399, 'fresh-fish': 2 });

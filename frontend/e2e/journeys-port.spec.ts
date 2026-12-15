@@ -65,6 +65,8 @@ test('Velastra: customise, visit the entrepôt, resume on foot and return to the
   const port = page.getByTestId('walkable-port');
   const customise = port.getByRole('button', { name: 'Customise' });
   await customise.click();
+  await page.getByRole('button', { name: 'Female', exact: true }).click();
+  await expect(page.getByLabel('Beard')).not.toBeChecked();
   await page.getByRole('button', { name: 'Coat · Juniper' }).click();
   await page.getByLabel('Tricorne').uncheck();
   await page.getByRole('button', { name: 'Save appearance' }).click();
@@ -80,6 +82,8 @@ test('Velastra: customise, visit the entrepôt, resume on foot and return to the
   await expect(customise).toBeVisible({ timeout: 60000 });
   expect((await labState(page)).ui.ashore).toEqual(before.ui.ashore);
   await customise.click();
+  await expect(page.getByRole('button', { name: 'Female', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Beard')).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Coat · Juniper' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Tricorne')).not.toBeChecked();
   await page.getByRole('button', { name: 'Cancel' }).click();

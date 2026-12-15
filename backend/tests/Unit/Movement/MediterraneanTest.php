@@ -5,10 +5,48 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Movement;
 
 use App\Movement\CoastGuard;
+use App\Movement\Pose;
 use PHPUnit\Framework\TestCase;
 
 final class MediterraneanTest extends TestCase
 {
+    public function testSeteHarbourAndTheOldTownMarkCannotStartACast(): void
+    {
+        $data = MovementFixtures::data();
+        foreach (range(0, 5) as $day) {
+            foreach ([[-991104, 601276], [-991129, 601320]] as [$x, $z]) {
+                self::assertNull($data->fishingGroundAt(new Pose($x, $z, 0, 0), 'gn-2974733', $day * 86400000));
+            }
+        }
+    }
+
+    public function testEveryReefIsInOpenWaterAndAnchorsOnlyOnItsDay(): void
+    {
+        $path = \dirname(__DIR__, 4).'/shared/data/world/mediterranean/';
+        /** @var array<string, list<array{x:int,z:int,depthM:int}>> $banks */
+        $banks = json_decode((string) file_get_contents($path.'banks.json'), true, 32, \JSON_THROW_ON_ERROR);
+        $data = MovementFixtures::data();
+        $coast = $data->coastGuard();
+        self::assertArrayHasKey('gn-3164603', $banks);
+        self::assertLessThan(250, \count($banks));
+        foreach ($banks as $port => $spots) {
+            self::assertCount(3, $spots);
+            foreach ($spots as $day => $spot) {
+                $ms = $day * 86400000;
+                $pose = new Pose($spot['x'], $spot['z'], 0, 0);
+                $ground = $data->fishingGroundAt($pose, $port, $ms);
+                self::assertNotNull($ground, $port);
+                self::assertSame('coastal:'.$port, $ground['id']);
+                self::assertLessThanOrEqual(40, $spot['depthM']);
+                self::assertNull($coast->check($pose->x, $pose->z));
+                self::assertGreaterThan($ground['radiusM'] + 31, $coast->clearance($pose->x, $pose->z, 400));
+                self::assertTrue($data->canAnchor($pose, 'hero-merchant', $ms), $port);
+                self::assertFalse($data->canAnchor($pose, 'hero-merchant', $ms + 86400000), $port);
+                self::assertNull($data->fishingGroundAt($pose, $port, $ms + 86400000));
+            }
+        }
+    }
+
     public function testTheSpawnAndEveryShoreCrossingUseTheServerCoastline(): void
     {
         $path = \dirname(__DIR__, 4).'/shared/data/world/mediterranean/';
@@ -47,6 +85,42 @@ final class MediterraneanTest extends TestCase
             }
             $x = $u;
             $z = $v;
+        }
+    }
+
+    public function testOffshoreFishingGroundsAreClearOfCoastAndMatchRules(): void
+    {
+        $path = \dirname(__DIR__, 4).'/shared/data/world/mediterranean/';
+        /** @var array{grounds: list<array<string, mixed>>} $catalog */
+        $catalog = json_decode((string) file_get_contents($path.'fishing-grounds.json'), true, 32, \JSON_THROW_ON_ERROR);
+        $data = MovementFixtures::data();
+        $guard = $data->coastGuard();
+        $ms = 1797163200000;
+        self::assertGreaterThanOrEqual(70, \count($catalog['grounds']));
+        foreach ($catalog['grounds'] as $g) {
+            $id = (string) $g['id'];
+            if ('trolling-lane' === $g['kind']) {
+                /** @var array{x:int,z:int} $from */
+                $from = $g['from'];
+                /** @var array{x:int,z:int} $to */
+                $to = $g['to'];
+                $mid = new Pose(($from['x'] + $to['x']) / 2, ($from['z'] + $to['z']) / 2, 0.0, 2.5);
+                self::assertNull($guard->check($from['x'], $from['z']), $id);
+                self::assertNull($guard->check($to['x'], $to['z']), $id);
+                self::assertSame($id, $data->offshoreGroundAt($mid, $ms)['id'] ?? null);
+                continue;
+            }
+            /** @var list<array{x:int,z:int}> $spots */
+            $spots = $g['spots'];
+            foreach ($spots as $s) {
+                self::assertNull($guard->check($s['x'], $s['z']), $id);
+            }
+            $active = $spots[intdiv($ms, 86400000) % \count($spots)];
+            $pose = new Pose((float) $active['x'], (float) $active['z'], 0.0, 0.0);
+            self::assertSame($id, $data->offshoreGroundAt($pose, $ms)['id'] ?? null);
+            if ('bank' === $g['kind']) {
+                self::assertTrue($data->canAnchor($pose, 'hero-merchant', $ms), $id.' must allow offshore anchoring');
+            }
         }
     }
 }

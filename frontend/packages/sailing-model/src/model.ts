@@ -24,6 +24,7 @@ import { stepAtAnchor } from './anchor';
 import { bottomDrag, shallowest, squatAt, terrainContact } from './contact';
 import weather from '@shared/data/ocean/weather.json';
 import voyage from '@shared/data/sailing/voyage.json';
+import movement from '@shared/data/sailing/movement.json';
 
 export const VOYAGE_SCALE = voyage.groundScale;
 
@@ -161,7 +162,14 @@ export function stepShip(
   const recovery = touching
     ? 0
     : (1 - pull) * smoothWeight((edge - twa) / (Math.PI / 180)) * smoothWeight(1 - speed / 0.8);
-  const sailFloor = cond.backOars && speed < 0.8 ? 0.82 : touching ? 0.32 : 0.04 + 0.18 * recovery;
+  // Match the server's opposed sweeps, including a manual turn in a confined berth.
+  const backing =
+    speed < 0.8 &&
+    (cond.backOars ||
+      (input.sails === 'furled' &&
+        !sweepsOrdered(rowing) &&
+        (cond.world?.signedDistance?.(state.pos.x, state.pos.z) ?? -Infinity) > -movement.channelShoreM));
+  const sailFloor = backing ? 0.82 : touching ? 0.32 : 0.04 + 0.18 * recovery;
   const floor = sailFloor + pull * (voyage.rowingHelmFloor - sailFloor);
   const steerageSpeed = 0.49 * hull.maxSpeedMs;
   const authority = clamp(floor + speed / steerageSpeed, 0, 1);

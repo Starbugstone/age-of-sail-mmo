@@ -34,6 +34,19 @@ it('prices in upwind tacks, cargo, observed progress and rowing from a calm star
   expect(Number.isFinite(estimate({ windSpeedMs: 0 }))).toBe(true);
   expect(arrivalTimes(ship, [ship.pos])).toEqual([0]);
 });
+it('allows time for rowing in a narrow approach without pricing the whole crossing at rowing speed', () => {
+  const rowing = HULLS['hero-merchant']!.rowingSpeedMs;
+  const pulling = { ...ship, speed: msToKnots(rowing) };
+  const channel = { signedDistance: () => -50 };
+  const short = { x: 180, z: 0 };
+  const port = arrivalTimes(pulling, [short], channel)[0]!;
+  expect(port).toBeCloseTo(short.x / (VOYAGE_SCALE * rowing));
+  const voyage = arrivalTimes(pulling, [east], channel)[0]!;
+  expect(voyage).toBeGreaterThan(arrivalTimes(pulling, [east])[0]!);
+  expect(voyage).toBeLessThan(east.x / (VOYAGE_SCALE * rowing));
+  const upwind = { ...pulling, windFromRad: Math.PI / 2, windSpeedMs: 2 };
+  expect(arrivalTimes(upwind, [short])[0]).toBeCloseTo(port);
+});
 it('keeps short and multi-day voyages legible', () => {
   expect([22, 71, 3600, 7260, 90000, Infinity].map(duration)).toEqual([
     '22 s',

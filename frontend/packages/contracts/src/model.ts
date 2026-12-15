@@ -110,6 +110,8 @@ export interface WaveSampler {
  * later, mirrored by PHP for server-side path validation.
  */
 export interface WorldQuery {
+  /** Chart shoreline distance in metres. Negative in water. */
+  signedDistance?(x: number, z: number): number;
   /** Horizontal clearance to solid harbour structures for a prospective anchor swing. */
   distanceToLanding?(x: number, z: number): number;
   /** Optional solid fixtures, in chart-datum metres. Return -Infinity outside their footprint. */
@@ -303,6 +305,7 @@ export interface SkipperLook {
   readonly hat: boolean;
   readonly beard: boolean;
   readonly queue: boolean;
+  readonly female: boolean;
 }
 
 export interface RigState {

@@ -6,6 +6,7 @@ namespace App\Movement;
 
 use App\Captain\CaptainStore;
 use App\Market\MarketRules;
+use App\Shipyard\Refits;
 
 /** An uncommissioned player can trial a hull. Commissioned ships resume with real cargo. */
 final class TrialShipLoadout implements ShipLoadout
@@ -16,16 +17,13 @@ final class TrialShipLoadout implements ShipLoadout
 
     public function forJoin(int $captainId, string $requestedHullId): ?Loadout
     {
-        $hull = $this->data->hull($requestedHullId);
-
-        if (null === $hull) {
-            return null;
-        }
         $state = $this->captains->snapshotOf($captainId);
-        if (null !== $state && $state->activeHull !== $requestedHullId) {
+        $refits = Refits::of($state);
+        $hull = $this->data->hull($requestedHullId, $refits);
+        if (null === $hull || (null !== $state && $state->activeHull !== $requestedHullId)) {
             return null;
         }
 
-        return new Loadout($hull, (int) round($this->rules->mass($state->hold ?? []) * 1000 / $hull->cargoCapacityKg));
+        return new Loadout($hull, (int) round($this->rules->mass($state->hold ?? []) * 1000 / $hull->cargoCapacityKg), $refits);
     }
 }

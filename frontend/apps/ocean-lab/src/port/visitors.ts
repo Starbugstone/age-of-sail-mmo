@@ -7,19 +7,19 @@ import { angleDelta, type QualityPreset, type Vec2 } from '@aos/contracts';
 import type { RosterEntry } from '@aos/net-sync';
 import { readLook } from './appearance';
 import { createCaptain } from './captain';
-import { validPortPosition } from './paths';
+import { validPortPosition, type StreetPlan } from './paths';
 import { Walk } from './walk';
 
 const gap = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.z - q.z);
 
 // Players often spawn at precisely the same berth or stand at the same stall.
 // Spread overlapping figures for display only. Never feed an offset into sync.
-export function displayPoint(p: Vec2, occupied: Vec2[]): Vec2 {
+export function displayPoint(p: Vec2, occupied: Vec2[], streets?: StreetPlan): Vec2 {
   if (occupied.every((other) => gap(other, p) > 0.7)) return p;
   for (const z of [0, 1, -1, 2, -2])
     for (const x of [1, -1, 0, 2, -2]) {
       const q = { x: p.x + x, z: p.z + z };
-      if (validPortPosition(q) && occupied.every((other) => gap(other, q) > 0.7)) return q;
+      if (validPortPosition(q, streets) && occupied.every((other) => gap(other, q) > 0.7)) return q;
     }
   return p;
 }
@@ -36,7 +36,13 @@ type Slot = {
   checkAt: number;
 };
 
-export function createVisitors(scene: Scene, shadows: ShadowGenerator, layer: HTMLElement, quality: QualityPreset) {
+export function createVisitors(
+  scene: Scene,
+  shadows: ShadowGenerator,
+  layer: HTMLElement,
+  quality: QualityPreset,
+  streets?: StreetPlan,
+) {
   const limit = quality === 'low' ? 4 : quality === 'medium' ? 6 : 10;
   const pool: Slot[] = [];
   let last: readonly RosterEntry[] | undefined;
@@ -52,7 +58,7 @@ export function createVisitors(scene: Scene, shadows: ShadowGenerator, layer: HT
     layer.append(label);
     const slot: Slot = {
       label,
-      walk: new Walk(p),
+      walk: new Walk(p, streets),
       goal: p,
       heading: 0,
       look: readLook(null),
@@ -76,7 +82,7 @@ export function createVisitors(scene: Scene, shadows: ShadowGenerator, layer: HT
   }
   function refresh(entries: readonly RosterEntry[], owner: Vec2) {
     const nearest = entries
-      .filter((e) => e.town && validPortPosition(e.town))
+      .filter((e) => e.town && validPortPosition(e.town, streets))
       .sort((a, b) => gap(a.town!, owner) - gap(b.town!, owner) || a.actorId - b.actorId)
       .slice(0, limit);
     const occupied = [owner];
@@ -89,11 +95,11 @@ export function createVisitors(scene: Scene, shadows: ShadowGenerator, layer: HT
       }
     for (const entry of nearest) {
       const pose = entry.town!;
-      const goal = displayPoint(pose, occupied);
+      const goal = displayPoint(pose, occupied, streets);
       occupied.push(goal);
       const slot = pool.find((s) => s.id === entry.actorId) ?? pool.find((s) => s.id === undefined) ?? allocate(goal);
       if (slot.id !== entry.actorId) {
-        slot.walk = new Walk(goal);
+        slot.walk = new Walk(goal, streets);
         slot.walk.heading = pose.heading;
         slot.checkAt = 0;
       } else if (gap(slot.goal, goal) > 0.001) slot.walk.walkTo(goal);

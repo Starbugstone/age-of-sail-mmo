@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace App\Controller\Web;
 
+use App\Captain\CaptainQuery;
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainRoster;
 use App\Entity\User;
+use App\Faction\SignalRules;
+use App\Faction\SignalService;
+use App\Http\RateLimits;
 use App\World\WorldMap;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Requirement\Requirement;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -36,7 +41,7 @@ final class CaptainsController extends AbstractController
     #[Route('', name: 'app_captains', methods: ['GET'])]
     public function index(#[CurrentUser] User $user, Request $request): Response
     {
-        return $this->page($user, ['name' => '', 'homePort' => ''], [], $request->query->getBoolean('first'));
+        return $this->page($user, ['name' => '', 'homePort' => '', 'figure' => 'male'], [], $request->query->getBoolean('first'));
     }
 
     #[Route('', name: 'app_captains_commission', methods: ['POST'])]
@@ -44,12 +49,17 @@ final class CaptainsController extends AbstractController
     {
         $this->requireCsrf($request);
         $payload = $request->getPayload();
-        $input = ['name' => mb_substr($payload->getString('name'), 0, 64), 'homePort' => mb_substr($payload->getString('homePort'), 0, 32)];
+        $input = [
+            'name' => mb_substr($payload->getString('name'), 0, 64),
+            'homePort' => mb_substr($payload->getString('homePort'), 0, 32),
+            'figure' => mb_substr($payload->getString('figure', 'male'), 0, 16),
+        ];
         try {
-            $this->roster->commission($user, $input['name'], $input['homePort']);
+            $this->roster->commission($user, $input['name'], $input['homePort'], $input['figure']);
         } catch (CaptainRefusal $e) {
             $field = match ($e->codeName) {
                 'invalid_home_port' => 'homePort',
+                'invalid_figure' => 'figure',
                 'captain_limit' => 'form',
                 default => 'name',
             };
@@ -81,6 +91,37 @@ final class CaptainsController extends AbstractController
         return $this->redirect('/?captain='.$id, Response::HTTP_SEE_OTHER);
     }
 
+    /**
+     * Everything about one of the account's captains (docs/captains.md#captain-details). The
+     * account and captain pages open it in a dialog: a request with X-Requested-With gets the
+     * dialog's contents, any other request a full page. Read-only: it changes neither the
+     * default captain nor the ship. A captain of another account is 404.
+     */
+    #[Route('/{id}', name: 'app_captains_show', requirements: ['id' => Requirement::DIGITS], methods: ['GET'])]
+    public function show(#[CurrentUser] User $user, Request $request, int $id, CaptainQuery $query, SignalService $signals, SignalRules $factions, RateLimits $limits): Response
+    {
+        $partial = $request->isXmlHttpRequest();
+        $headers = ['Cache-Control' => 'private, no-store', 'Vary' => 'X-Requested-With'];
+        $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
+        try {
+            $limits->captainRead($userId);
+        } catch (TooManyRequestsHttpException $e) {
+            return $this->render($partial ? 'captains/_detail_error.html.twig' : 'captains/show.html.twig', ['captain' => null, 'error' => 'Too many requests. Wait a few seconds and try again.'], new Response(status: Response::HTTP_TOO_MANY_REQUESTS, headers: $headers + $e->getHeaders()));
+        }
+        $captain = $this->roster->detail($user, $id);
+        if (null === $captain) {
+            throw $this->createNotFoundException('No such captain on this account.');
+        }
+        $reputation = $signals->standing($id)['reputation'];
+
+        return $this->render($partial ? 'captains/_detail.html.twig' : 'captains/show.html.twig', [
+            'captain' => $captain,
+            'sheet' => $query->forCaptain($userId, $id),
+            'appearance' => $query->appearance($captain['look']),
+            'standing' => ['label' => $factions->allegiance($reputation), 'reputation' => $reputation],
+        ], new Response(headers: $headers));
+    }
+
     /** Coastlines and home ports for the page's chart; changes only with a deployment. */
     #[Route('/chart.json', name: 'app_captains_chart', methods: ['GET'])]
     public function chart(WorldMap $world, Request $request): Response
@@ -99,8 +140,8 @@ final class CaptainsController extends AbstractController
     }
 
     /**
-     * @param array{name: string, homePort: string} $input
-     * @param array<string, string>                 $errors
+     * @param array{name: string, homePort: string, figure: string} $input
+     * @param array<string, string>                                 $errors
      */
     private function page(User $user, array $input, array $errors, bool $first, int $status = Response::HTTP_OK): Response
     {
@@ -108,7 +149,12 @@ final class CaptainsController extends AbstractController
         $ships = [];
         foreach ($overview['captains'] as $c) {
             if (null !== $c['position']) {
-                $ships[] = ['id' => $c['id'], 'name' => $c['name'], 'active' => $c['active'], 'x' => round($c['position']['x']), 'z' => round($c['position']['z']), 'h' => round($c['position']['h'], 3), 'where' => $c['where']];
+                $ships[] = [
+                    'id' => $c['id'], 'name' => $c['name'], 'active' => $c['active'],
+                    'x' => round($c['position']['x']), 'z' => round($c['position']['z']),
+                    'h' => round($c['position']['h'], 3), 'where' => $c['where'],
+                    'details' => $this->generateUrl('app_captains_show', ['id' => $c['id']]),
+                ];
             }
         }
 

@@ -55,6 +55,20 @@ final class EffectsTest extends TestCase
         self::assertFalse((new Effects(guideEnabled: true))->isEmpty());
     }
 
+    public function testAnOutfitBeforeFirstTradeKeepsTheStarterGrantPending(): void
+    {
+        $fresh = Captains::state(items: [], revision: 0);
+        $look = ['female' => true] + $fresh->look;
+        $saved = (new Effects(look: $look))->applyTo($fresh);
+        self::assertSame($look, $saved->look);
+        self::assertSame(0, $saved->revision);
+        self::assertSame([], $saved->items);
+        self::assertSame($fresh->purseMinor, $saved->purseMinor);
+
+        $this->expectException(\DomainException::class);
+        (new Effects(look: $look, activeHull: 'three-mast-trader'))->applyTo($fresh);
+    }
+
     public function testEveryPurseAndCargoChangeNeedsMatchingLedgerLines(): void
     {
         foreach ([

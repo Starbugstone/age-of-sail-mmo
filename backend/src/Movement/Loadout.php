@@ -10,6 +10,7 @@ final class Loadout
     public function __construct(
         public readonly Hull $hull,
         public readonly int $loadPermille,
+        public readonly int $refits = 0,
     ) {
     }
 

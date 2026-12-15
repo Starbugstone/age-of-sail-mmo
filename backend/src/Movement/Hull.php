@@ -23,6 +23,8 @@ final class Hull
         public readonly array $polarTwaDeg,
         public readonly array $polarSpeedFactor,
         public readonly float $shoreClearanceM,
+        public readonly float $capsuleLengthM,
+        public readonly float $capsuleRadiusM,
     ) {
     }
 }

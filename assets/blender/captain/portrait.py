@@ -2,16 +2,16 @@
 
 from math import cos, exp, pi, sin, sqrt, tau
 
-from workshop import clamp, loft, mix, sample, stud, surface, sweep, vertex
+from workshop import clamp, loft, mix, stud, surface, sweep, vertex
 
 # Horizontal sections of the mandible, zygoma and skull. Heights relative to the chin,
 # half-width, depth at centre front, depth at the ear plane, depth at centre back.
 CHIN = 1555
 HEAD = [
-    (0, 13, 106, 92, 82), (3, 24, 115, 81, 69), (8, 34, 121, 61, 43),
-    (15, 44, 124, 38, 9), (24, 53, 122, 22, -19), (31, 58, 121, 17, -31),
-    (38, 61, 122, 15, -45), (46, 63, 122, 14, -53), (55, 66, 122, 13, -60),
-    (65, 68, 120, 12, -67), (75, 71, 117, 11, -74), (89, 76, 115, 10, -82),
+    (0, 13, 102, 90, 77), (3, 26, 113, 80, 65), (8, 36, 119, 60, 39),
+    (15, 46, 122, 37, 6), (22, 53, 121.4, 25, -13), (31, 59, 119.5, 17, -33),
+    (38, 62, 119.6, 15, -46), (46, 64.7, 119.8, 14, -56), (55, 66.9, 119.7, 13, -62),
+    (65, 69, 119.2, 12, -67), (75, 71, 117, 11, -74), (89, 76, 115, 10, -82),
     (99, 78, 114, 9, -85), (109, 77, 114, 9, -89), (120, 75, 116, 9, -90),
     (130, 75, 121, 9, -91), (140, 77, 122, 9, -90), (157, 80, 119, 9, -85),
     (172, 81, 114, 9, -80), (189, 78, 104, 8, -71), (207, 69, 89, 8, -58),
@@ -19,8 +19,8 @@ HEAD = [
 ]
 # Projection and half-width of nose from columella to glabella.
 NOSE = [
-    (58, 0, 6), (63, 5, 5), (66, 11, 5.5), (68, 13.5, 6), (70, 15.6, 7),
-    (73, 23, 9), (77, 27.5, 11), (81, 28, 11), (86, 26, 10), (94, 21, 9), (106, 14, 8),
+    (58, 0, 6), (63, 4, 5), (66, 10, 5.5), (68, 13, 6), (70, 16, 7.5),
+    (73, 22, 10), (77, 25.8, 11.6), (81, 26.4, 11.6), (86, 24.7, 10.8), (94, 21, 10), (106, 14, 9),
     (117, 7, 9), (129, 2, 10), (137, 0, 13),
 ]
 
@@ -29,71 +29,101 @@ def bell(t):
     return exp(-t * t)
 
 
+def smooth(t):
+    u = clamp(t)
+    return u * u * (3 - 2 * u)
+
+
+def section(table, y):
+    """Monotone cubic sections avoid ridges across the jaw between close lip rows."""
+    i = next((i for i in range(len(table) - 1) if y <= table[i + 1][0]), len(table) - 2)
+    a, b = table[i:i + 2]
+    span = b[0] - a[0]
+    t = clamp((y - a[0]) / span)
+
+    def tangent(i, k):
+        if i == 0 or i == len(table) - 1:
+            return 0
+        x, y, z = table[i - 1:i + 2]
+        before = (y[k] - x[k]) / (y[0] - x[0])
+        after = (z[k] - y[k]) / (z[0] - y[0])
+        return 2 * before * after / (before + after) if before * after > 0 else 0
+
+    return tuple(mix(a[k], b[k], smooth(t)) + span * t * (1 - t) *
+                 ((1 - t) * tangent(i, k) - t * tangent(i + 1, k)) for k in range(1, len(a)))
+
+
 def mouth(x):
-    return 43 - 0.92 * bell((abs(x) - 11) / 7) + 3.7 * (x / 26) ** 2 + 0.059 * x
+    a = abs(x)
+    return 44 - 0.76 * bell(a / 4.1) - 0.94 * bell((a - 16) / 6) + 0.68 * (x / 26) ** 2 + 0.012 * x
 
 
 def face(x, y):
     """Sculpt and paint the same surface the brows, lids, lips and whiskers follow."""
-    w, front, side, _ = sample(HEAD, y)
+    w, front, side, _ = section(HEAD, y)
     a = abs(x)
     u = min(1, a / w)
     # A flatter facial mask than the cranium, tapering to the side plane at the temple.
     z = mix(side, front, sqrt(1 - u * u) * (1 + 0.23 * u ** 2))
     cheek = bell((a - 46) / 20) * bell((y - 91) / 17)
-    hollow = bell((a - 51) / 14) * bell((y - 61) / 16)
+    hollow = bell((a - 51) / 15) * bell((y - 61) / 19)
     socket = bell((a - 32) / 19) * bell((y - 113) / 11)
     ridge = bell((a - 27) / 23) * bell((y - 126 - a * 0.13) / 7)
-    smile = bell((a - 19 - (67 - y) * 0.4) / 3.8) * bell((y - 56) / 15)
-    muzzle = bell(a / 32) * bell((y - 50) / 19)
-    z += 5.2 * cheek - 3.1 * hollow - 7 * socket + 3.5 * ridge - 2 * smile + 3 * muzzle
-    z += 0.95 * bell((a - 5) / 3.9) * bell((y - 56) / 7)
-    length, width = sample(NOSE, y)
-    wing = bell((a - 12) / 6) * bell((y - 72) / 6.7)
+    smile = bell((a - 18 - (69 - y) * 0.51) / 3.4) * bell((y - 57) / 16)
+    muzzle = bell(a / 30) * bell((y - 50) / 22)
+    z += 5.7 * cheek - 3.25 * hollow - 7 * socket + 3.8 * ridge - 1.65 * smile + 5.1 * muzzle
+    z += 0.97 * bell((a - 4.7) / 3.4) * bell((y - 56) / 8)
+    z -= 0.82 * bell(a / 4.8) * bell((y - 14) / 5.6)
+    length, width = section(NOSE, y)
+    wing = bell((a - 12.5) / 6) * bell((y - 73) / 6.7)
     # Round the outer rim and hollow each nostril either side of the septum.
-    rim = bell((a - 15) / 4.8) * bell((y - 74) / 4.5)
-    nostril = bell((a - 10.6) / 4.2) * bell((y - 68.6 + 0.18 * (a - 11)) / 1.8)
-    z += length * bell((a / width) ** 1.34) + 9 * wing + 3 * rim - 1.5 * nostril
-    # Lower lip rolls into a shadow above the chin. Slightly raised left corner.
+    rim = bell((a - 15.5) / 4.6) * bell((y - 73.8) / 4.6)
+    nostril = bell((a - 10.7) / 4.2) * bell((y - 69.25 + 0.22 * (a - 11)) / 1.63)
+    z += length * bell((a / width) ** 1.21) + 10 * wing + 3 * rim - 2.4 * nostril
+    # Keep both lips on the facial surface, with a folded edge and a lower central highlight.
     dy = y - mouth(x)
-    lip = clamp((27 - a) / 13)
-    cupid = 2.4 + 1.3 * bell((a - 6) / 4)
-    upper = lip * bell((dy - cupid) / 3.9)
-    lower = lip * bell((dy + 3.7) / 4.1)
-    seam = clamp((28 - a) / 6) * bell(dy / 1.15)
-    z += 3.8 * upper + 4.25 * lower - 0.82 * seam
-    z -= 1.35 * bell((y - 33) / 4.6) * bell(a / 17)
-    z -= 1.1 * bell((a - 26) / 3.2) * bell(dy / 3)
-    v = 0.96 - 0.18 * u ** 3 - 0.09 * hollow - 0.21 * socket - 0.085 * smile
-    v -= 0.11 * bell((y - 32) / 3.4) * bell(a / 18)
-    v -= 0.09 * bell((y - 65) / 3.6) * bell(a / 18)
-    v -= 0.26 * bell((a - 25.5) / 3.8) * bell(dy / 2.9) + 0.56 * seam
+    lip = smooth((27 - a) / 21)
+    cupid = (5.0 + 1.4 * bell((a - 5) / 3.8)) * (0.32 + 0.68 * lip)
+    upper = lip * bell((dy - 0.45 * cupid) / (0.72 * cupid))
+    lower = lip * bell((dy + 3.3) / 4.8)
+    seam = smooth((28 - a) / 6) * bell(dy / 0.83)
+    corner = bell((a - 25) / 3) * bell(dy / 2.4)
+    z += 3.25 * upper + 3.6 * lower - 0.83 * seam - 1.3 * corner
+    z -= 1.25 * bell((y - 32) / 4) * bell(a / 17)
+    v = 0.96 - 0.17 * u ** 3 - 0.10 * hollow - 0.22 * socket - 0.092 * smile
+    v -= 0.125 * bell((y - 32) / 3.1) * bell(a / 17)
+    v -= 0.105 * bell((y - 65) / 3.6) * bell(a / 18)
+    v -= 0.19 * corner + 0.44 * seam
+    v += 0.06 * bell((dy + 3.8) / 1.65) * bell(a / 13)
     v -= 0.06 * bell((a - 33) / 18) * bell((y - 103) / 4.5)
     v -= 0.12 * bell((a - 12) / 4) * bell((y - 122) / 7)
     # Nostrils are shaded recesses under the alae, feathered into the wing.
-    v += 0.14 * bell(a / 5) * bell((y - 70) / 6) - 0.77 * nostril
+    v += 0.12 * bell(a / 5) * bell((y - 70) / 6) - 0.85 * nostril
     v += 0.04 * cheek + 0.035 * ridge
     v -= 0.046 * bell((y - 148 - 1.25 * sin(x / 8)) / 2.5) * bell(a / 39)
     v -= 0.06 * bell((y - 108 + 0.19 * (a - 47)) / 2.5) * bell((a - 52) / 9)
-    flush = 0.068 * cheek + 0.083 * bell(a / 18) * bell((y - 76) / 12)
-    red = 0.36 * upper + 0.27 * lower
-    return z, (v * (1 - 0.41 * red), v * (1 - flush - red), v * (1 - 0.66 * flush - 0.66 * red))
+    shadow = smooth((32 - y) / 20) * (0.24 + 0.76 * smooth((a - 10) / 36))
+    flush = 0.10 * cheek + 0.086 * bell(a / 18) * bell((y - 76) / 12)
+    red = (0.29 * upper + 0.235 * lower) * smooth((cupid + 1.5 - dy) / 2.9)
+    return z, (v * (1 - 0.37 * red - 0.09 * shadow), v * (1 - flush - red - 0.028 * shadow),
+               v * (1 - 0.54 * flush - 0.53 * red))
 
 
 def skull():
     rows = []
-    levels = sorted({row[0] for row in HEAD + NOSE} | set(range(32, 54, 2)) |
-                    {43, 57, 61, 67, 69, 71, 83, 91, 96, 102, 112, 115, 124, 133, 144, 148, 151, 162})
+    levels = sorted({row[0] for row in HEAD + NOSE} | set(range(33, 54, 2)) |
+                    {11, 18, 26, 40, 42, 43.45, 44, 44.55, 48, 50, 52, 57, 61, 67, 69, 71, 83,
+                     91, 96, 102, 112, 115, 124, 133, 144, 148, 151, 162})
     for y in levels:
-        w, _, side, back = sample(HEAD, y)
+        w, _, side, back = section(HEAD, y)
         row = []
         for j in range(-28, 29):
             x = w * sin(pi * j / 56)
             # Concentrate points around the features while retaining the side curvature.
             x *= 0.64 + 0.36 * (x / w) ** 2
             # Bend the central rows along the mouth so its crease is part of the skin.
-            follow = clamp((36 - abs(x)) / 9) * clamp((12 - abs(y - 43)) / 9)
-            height = y + follow * (mouth(x) - 43)
+            follow = smooth((36 - abs(x)) / 10) * smooth((12 - abs(y - 44)) / 9)
+            height = y + follow * (mouth(x) - 44)
             z, paint = face(x, height)
             row.append(vertex(x, CHIN + height, z, paint))
         for j in range(1, 16):
@@ -111,16 +141,16 @@ def ear(s):
     # Recessed concha, rolled helix and lobule.
     rows = []
     for r, elevation, v in [(1, 0, 0.7), (0.91, 3.7, 0.93), (0.76, 5, 1),
-                             (0.64, 2, 0.79), (0.39, 3, 0.74), (0.2, -2, 0.42), (0.02, -3, 0.4)]:
+                             (0.64, 2, 0.79), (0.39, 3, 0.74), (0.2, -2, 0.42), (0.001, -3, 0.4)]:
         row = []
         for j in range(18):
             a = tau * j / 18
             u, h = r * cos(a), r * sin(a)
-            x = 79 + 11 * u + 6 * h + elevation * 0.6
+            x = 79 + 11 * u + 6 * h + elevation * 0.6 + 3.9 * (1 - r)
             row.append(vertex(s * x, 1651 + 32 * h, 22 - 13 * u + elevation, (v, 0.79 * v, 0.8 * v)))
         rows.append(row)
     surface("Skin", "Head", rows, closed=True, flip=s < 0)
-    stud("Skin", "Head", s * 77, 1649, 12, 11, 26, 6)
+    stud("Skin", "Head", s * 73, 1649, 9, 8, 24, 5)
     if s < 0:
         loop = [(s * (82 + 7 * cos(tau * i / 16)), 1620 + 10 * sin(tau * i / 16),
                  20 + 4 * cos(tau * i / 16), 1.55, 1.55) for i in range(17)]
@@ -131,9 +161,10 @@ def eye(s):
     """An almond aperture cut by upper and lower lids. The iris shares its curvature."""
     centre = 32
     height = 113 + 0.42 * s
+    half_width = 14.5
 
     def lid(u, top):
-        return height + u * 0.78 + (1 - u * u) ** 0.82 * ((4.7 - u) if top else (-3.3 - u * 0.5))
+        return height + u * 0.65 + (1 - u * u) ** 0.88 * ((5.1 - u) if top else (-3.5 - u * 0.38))
 
     def cornea(x, y):
         return 112.6 - 0.36 * (x - centre) - 0.034 * ((x - centre) ** 2 + (y - height) ** 2)
@@ -145,32 +176,38 @@ def eye(s):
         row = []
         for j in range(-20, 21):
             u = j / 20.05
-            x = centre + 15.3 * u
+            x = centre + half_width * u
             y = mix(lid(u, False), lid(u, True), i / 12)
-            dx, dy = x - centre + 0.6, y - height - 0.1
+            dx, dy = x - centre + 0.4, y - height - 0.44
             r = sqrt(dx ** 2 + dy ** 2)
-            v = 0.98 - 0.22 * u ** 2 - 0.22 * (i / 12) ** 3
-            iris = 0.014 + 0.33 * clamp((r - 2.6) / 1.2) * clamp((6.2 - r) / 1.4) * (1 - 0.77 * i / 12)
-            highlight = 0.98 * bell((dx + s * 1.65) / 1.13) * bell((dy - 2.05) / 0.96)
-            paint = (iris * 0.47 + highlight, iris * 0.83 + highlight, iris + highlight)
-            if r > 5.97:
-                paint = (v * 0.84, v * 0.93, v)
+            v = 0.89 - 0.21 * u ** 2 - 0.29 * (i / 12) ** 3
+            iris = 0.016 + 0.34 * smooth((r - 2.54) / 1.14) * smooth((5.95 - r) / 1.25) * (1 - 0.73 * i / 12)
+            highlight = bell((dx + s * 1.86) / 1.12) * bell((dy - 1.74) / 0.89)
+            paint = (iris * 0.83 + highlight, iris * 0.96 + highlight, iris * 0.78 + highlight)
+            if r > 6.12:
+                paint = (v * 0.91, v * 0.94, v)
             row.append(vertex(s * x, CHIN + y, cornea(x, y), paint))
         rows.append(row)
     surface("Linen", "Head", rows, flip=s < 0)
     for closed, part in [(False, "Lids"), (True, "Blink")]:
         for top in (True, False):
             rim, rows = [], []
-            for step, bulge, tone in [(0, 0.5, 0.65), (1.45, 0.9, 0.91), (3, 0.78, 0.88),
-                                      (5.5, 0.32, 0.78), (8, 0.15, 0.85), (12, -0.8, 0.83)]:
+            for step, bulge, tone in [(0, 0.5, 0.65), (1.45, 0.9, 0.91), (2.5, 0.84, 0.91),
+                                      (3.8, 0.69, 0.87), (5.5, 0.43, 0.82), (7.4, 0.22, 0.86),
+                                      (9.5, 0.08, 0.89), (12, -0.36, 0.88)]:
                 row = []
                 for j in range(-12, 13):
                     u = j / 12
-                    x = centre + (15.3 + step * 0.76) * u
+                    x = centre + (half_width + step * 0.64) * u
                     y = lid(u, top) + (1 if top else -1) * step * (1 - 0.86 * u ** 2)
                     blend = clamp(step / 12)
-                    z = mix(cornea(centre + 15.3 * u, lid(u, top)), face(x, y)[0], blend * (2 - blend))
-                    z += bulge * (1 if top else 0.62) - 1.7 * u ** 4
+                    # The outside of the lid meets the cheek tangentially. Fade both
+                    # depth and pigment into the same socket before the overlap.
+                    skin, tint = face(x, y)
+                    globe = cornea(centre + half_width * u, lid(u, top))
+                    feather = 1 - (1 - blend) ** (2.5 if top else 3.25)
+                    z = mix(globe - 1.45 * u ** 4, skin, feather)
+                    z += bulge * (1 if top else 0.62) - 0.73 * u ** 6 * blend
                     if closed:
                         # Meet just above the lower lid. Stretch the fold over the globe
                         # while the outermost ring stays anchored in the socket.
@@ -180,7 +217,10 @@ def eye(s):
                             x += 0.9 * u ** 3
                         if step < (8 if top else 3):
                             z = max(z, cornea(x, y) + 0.75 + bulge)
-                    row.append(vertex(s * x, CHIN + y, z, (tone, tone * 0.947, tone * 0.942)))
+                    v = tone * (0.86 if top and step == 5.5 else 1)
+                    edge = smooth((step - 1.45) / (8 if top else 5.3) + 0.52 * u ** 4)
+                    paint = tuple(mix(v * warmth, channel, edge) for channel, warmth in zip(tint, (1, 0.933, 0.937)))
+                    row.append(vertex(s * x, CHIN + y, z, paint))
                     if top and step == 0:
                         rim.append((s * x, CHIN + y, z + 0.33, 0.17 + 0.55 * (1 - u * u), 0.46))
                 rows.append(row)
@@ -188,10 +228,11 @@ def eye(s):
             if top:
                 sweep("Eye", "Head", rim, n=5, part=part)
     brow = []
-    for x, y, w in [(11, 127, 0.7), (15, 127, 2.4), (23, 128, 3.1), (32, 129, 3.4),
-                    (42, 130, 3.3), (48, 129, 2.8), (54, 126, 1.7), (60, 122, 0.3)]:
-        y += s * (1.65 - x / 60)
-        brow.append((s * x, CHIN + y, face(x, y)[0] + 1.25, w, 2))
+    for x, y, w in [(11, 127.5, 0.4), (13.5, 127.2, 1.7), (16, 127, 2.8), (23, 128, 3.2),
+                    (32, 129, 3.4), (39, 130, 3.2), (43, 130, 2.8),
+                    (48, 129, 2.3), (53, 126.9, 1.64), (58, 123.6, 0.32)]:
+        y += s * (1.08 - x / 60)
+        brow.append((s * x, CHIN + y, face(x, y)[0] + 0.96, w, 1.56))
     sweep("Hair", "Head", brow, value=0.69)
 
 
@@ -216,7 +257,7 @@ def whiskers():
             top = 27 + 5 * bell(x / 8) + 42 * u ** 2 + 69 * u ** 9 + 0.25 * sin(j * 0.77)
             bottom = -13 + 39 * u ** 2.4 + 0.32 * sin(j * 2.5)
             y = mix(bottom, top, max(t, 0))
-            w = sample(HEAD, max(y, 10))[0] + max(0, 29 - y) * 0.39
+            w = section(HEAD, max(y, 10))[0] + max(0, 29 - y) * 0.39
             curl = 0.82 * sin(0.055 * y + j * 0.31) + 0.65 * sin(0.74 * j)
             strand = (0.46 * sin(j * 1.41 + curl) + 0.23 * sin(j * 3.7 - curl)) * (1 - 0.85 * u ** 2)
             x = w * sin(u * 1.56) * (1 - 0.13 * max(0, -t))
@@ -261,38 +302,39 @@ def hair():
             a = phi + 0.62 * sin(v * pi) * (0.65 + 0.35 * cos(phi))
             f = cos(a)
             front = max(0, f)
-            start = 1.93 - 0.92 * f + 0.18 * cos(4 * a) - 0.09 * sin(3 * a)
-            start += 0.023 * sin(17 * a) + 0.012 * sin(28 * a)
+            start = 1.93 - 0.92 * f + 0.133 * cos(4 * a) - 0.077 * sin(3 * a)
+            start += 0.011 * sin(17 * a) + 0.006 * sin(28 * a)
             t = mix(start, 0.026, v)
             sweep_phase = 15 * phi + 1.4 * sin(4 * phi - 5 * v) + 0.82 * sin(7 * phi + 2.5 * v)
             ridge = sin(sweep_phase) + 0.48 * cos(37 * phi + 1.66 * sin(6 * v + 3 * phi))
             roll = bell((v - 0.31) / 0.27) * front
             radius = (2.1 * ridge + 8.5 * roll) * (0.56 + 0.44 * sin(pi * v))
-            radius -= 14 * front * bell(v / 0.04)
+            radius -= 17 * front * bell(v / 0.047)
             radius -= 24 * bell((f - 0.18) / 0.22) * bell((t - 1.8) / 0.35)
             # Set the scalp into the temple beneath the swept locks.
             radius -= 11 * bell((f - 0.48) / 0.18) * bell((t - 1.35) / 0.23)
             x = (95 + radius) * sin(a) * sin(t)
             y = 1683 + (121 + radius) * cos(t) + roll * (9 - 5 * sin(a))
             z = 9 + (124 + radius) * f * sin(t)
-            shade = 0.77 + 0.095 * ridge + 0.08 * roll + 0.052 * sin(47 * phi + sin(t))
+            shade = 0.75 + 0.116 * ridge + 0.08 * roll + 0.064 * sin(47 * phi + sin(t)) - 0.16 * bell(v / 0.12)
             row.append(vertex(x, y, z, shade))
         rows.append(row)
     surface("Hair", "Head", rows, closed=True, caps=True)
 
     for s in (-1, 1):
         for j in range(4):
-            path = [(s * x, y, z, w, d) for x, y, z, w, d in [
+            path = [(s * (x + 4.7 * sin(j * 2.9 + y / 16)), y, z + 4.8 * cos(j * 2.3 + y / 16),
+                     w * (0.84 + 0.12 * sin(j + y / 34)), d * 0.86) for x, y, z, w, d in [
                 (46 + j * 5, 1740 - j * 11, 85 - j * 9, 2, 2),
                 (67, 1751 - j * 16, 69 - j * 6, 12, 11),
                 (83, 1741 - j * 15, 40, 16, 10),
                 (86 + 1.8 * j, 1730 - j * 16, 2, 15, 12),
                 (82 + 3 * j, 1715 - j * 18, -28, 16, 13),
                 (74 + 3 * j, 1670 - j * 17, -48 + j * 8, 15, 12),
-                (70 + j * 3, 1626 - j * 11, -55 + j * 10, 16, 13),
-                (56 + 8 * j, 1599 - j * 10, -63 + j * 10, 14, 13),
-                (33 + 9 * j, 1573 - j * 7, -71 + j * 8, 6, 6),
-                (26 + 8 * j, 1565 - j * 6, -62 + j * 9, 1, 1)]]
+                (67 + j * 3, 1626 - j * 11, -55 + j * 10, 16, 13),
+                (51 + 8 * j, 1599 - j * 10, -63 + j * 10, 14, 13),
+                (33 + 8 * j, 1573 - j * 7, -71 + j * 8, 6, 6),
+                (26 + 7 * j, 1565 - j * 6, -62 + j * 9, 1, 1)]]
             wave(path, axis=(s, 0.3, 0.52), n=8, value=1 - 0.09 * j)
         wave([(s * x, y, z, w, d) for x, y, z, w, d in [
             (61, 1742, 60, 6, 6), (76, 1710, 54, 15, 12), (78, 1689, 45, 15, 11),

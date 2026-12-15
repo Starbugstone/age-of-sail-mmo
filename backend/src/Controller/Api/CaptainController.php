@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller\Api;
 
 use App\Captain\CaptainCatalog;
+use App\Captain\CaptainQuery;
 use App\Captain\CaptainService;
 use App\Captain\CaptainView;
 use App\Economy\CommandInput;
@@ -13,6 +14,7 @@ use App\Economy\InvalidInput;
 use App\Economy\Rejection;
 use App\Economy\RulesVersion;
 use App\Entity\User;
+use App\Http\CaptainPin;
 use App\Http\JsonBody;
 use App\Http\RateLimits;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -35,6 +37,7 @@ final class CaptainController
         private readonly CaptainCatalog $catalog,
         private readonly RulesVersion $rules,
         private readonly RateLimits $limits,
+        private readonly CaptainPin $pin,
     ) {
     }
 
@@ -63,16 +66,37 @@ final class CaptainController
         return $this->respond($outcome, $outcome->created ? Response::HTTP_CREATED : Response::HTTP_OK);
     }
 
+    #[Route('/inventory', name: 'api_captain_inventory', methods: ['GET'])]
+    public function inventory(#[CurrentUser] User $user, Request $request, CaptainQuery $query): JsonResponse
+    {
+        $id = self::id($user);
+        $this->limits->captainRead($id);
+        $cargo = $query->inventory($id, $this->pin->fromRequest($request, $id));
+
+        return new JsonResponse($cargo, headers: ['Cache-Control' => 'private, no-store']);
+    }
+
+    #[Route('/look', name: 'api_captain_outfit', methods: ['GET'])]
+    public function outfit(#[CurrentUser] User $user, Request $request): JsonResponse
+    {
+        $id = self::id($user);
+        $this->limits->captainRead($id);
+        $captainId = $this->pin->fromRequest($request, $id);
+
+        return new JsonResponse(['look' => $this->captains->look($user, $captainId)], headers: ['Cache-Control' => 'private, no-store']);
+    }
+
     #[Route('/look', name: 'api_captain_look', methods: ['PUT'])]
     public function look(#[CurrentUser] User $user, Request $request): JsonResponse
     {
-        $this->limits->captainWrite(self::id($user));
+        $id = self::id($user);
+        $this->limits->captainWrite($id);
         if (null !== $refused = $this->rulesChanged($request)) {
             return $refused;
         }
         $body = JsonBody::object($request, ['look']);
 
-        return $this->respond($this->captains->setLook($user, $body['look'] ?? null));
+        return $this->respond($this->captains->setLook($user, $body['look'] ?? null, $this->pin->fromRequest($request, $id)));
     }
 
     #[Route('/guide', name: 'api_captain_guide', methods: ['PUT'])]

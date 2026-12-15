@@ -1,7 +1,10 @@
-import { angleDelta, knotsToMs, type SeaStateId, type Vec2 } from '@aos/contracts';
-import { HULLS, passageTarget, polarFactor, sailingWindMs, VOYAGE_SCALE } from '@aos/sailing-model';
-import { bestUpwindAngle } from '../autopilot';
+import { angleDelta, knotsToMs, type SeaStateId, type Vec2, type WorldQuery } from '@aos/contracts';
+import { VOYAGE_SCALE } from '@aos/sailing-model';
+import movement from '@shared/data/sailing/movement.json';
+import { bestUpwindAngle, inChannel, passageSpeeds } from '../autopilot';
 import { galeWind } from '../windCues';
+import { loadedCoast } from './geography';
+import { fittedBrig, type Refit } from './shipyard';
 
 export interface Passage {
   pos: Vec2;
@@ -11,18 +14,22 @@ export interface Passage {
   windFromRad: number;
   seaState: SeaStateId;
   loadFraction: number;
+  refits?: readonly Refit[];
 }
 
-const hull = HULLS['hero-merchant']!;
-const closeHauled = bestUpwindAngle(hull);
+const closeHauled = bestUpwindAngle(fittedBrig([]));
 
 /** Cumulative real sailing seconds. Hold the current weather for the forecast.
  * A tacking vessel only makes the windward component of its speed upwind.
  * This is a timing estimate, never a clearance test or an order to the helm. */
-export function arrivalTimes(ship: Passage, stops: readonly Vec2[]) {
+export function arrivalTimes(
+  ship: Passage,
+  stops: readonly Vec2[],
+  world: Pick<WorldQuery, 'signedDistance'> | undefined = loadedCoast(),
+) {
+  const hull = fittedBrig(ship.refits ?? []);
   const wind = { speedMs: ship.windSpeedMs, fromRad: ship.windFromRad };
   const conditions = { hull, wind, seaState: ship.seaState, loadFraction: ship.loadFraction };
-  const rowing = Math.max(...hull.polar.speedFactor) * sailingWindMs(wind.speedMs) < 0.8 * hull.rowingSpeedMs;
   const mass = 1 + (ship.loadFraction * hull.cargoCapacityKg) / hull.massEmptyKg;
   let from = ship.pos,
     elapsed = 0;
@@ -33,13 +40,12 @@ export function arrivalTimes(ship: Passage, stops: readonly Vec2[]) {
     const metres = Math.hypot(dx, dz);
     if (!metres) return elapsed;
     const course = Math.atan2(dx, dz);
-    const angle = Math.abs(angleDelta(course, wind.fromRad));
-    const polar = polarFactor(hull, Math.max(angle, closeHauled));
-    const progress = angle < closeHauled ? Math.cos(closeHauled) / Math.cos(angle) : 1;
-    const cruise = rowing
-      ? hull.rowingSpeedMs / Math.pow(mass, 0.22)
-      : passageTarget(conditions, galeWind(wind.speedMs, false) ? 'reefed' : 'full', polar) * progress;
-    let seconds = metres / (VOYAGE_SCALE * cruise);
+    const speeds = passageSpeeds(conditions, galeWind(wind.speedMs, false) ? 'reefed' : 'full', course, closeHauled);
+    const cruise = Math.max(speeds.sailing, speeds.rowing);
+    const channel = index === 0 && inChannel(world, ship.pos, to);
+    const initialM = channel ? Math.min(metres, movement.channelLookAheadM) : metres;
+    const target = channel ? speeds.rowing : cruise;
+    let seconds = initialM / (VOYAGE_SCALE * target);
     // Blend in observed progress on the active leg for one acceleration time.
     // Departures from rest still get an estimate and never divide by zero.
     if (index === 0) {
@@ -50,13 +56,13 @@ export function arrivalTimes(ship: Passage, stops: readonly Vec2[]) {
         hi = seconds + tau;
       for (let i = 0; i < 24; i++) {
         const t = (lo + hi) / 2;
-        const covered = cruise * t + (initial - cruise) * tau * -Math.expm1(-t / tau);
-        if (covered < metres / VOYAGE_SCALE) lo = t;
+        const covered = target * t + (initial - target) * tau * -Math.expm1(-t / tau);
+        if (covered < initialM / VOYAGE_SCALE) lo = t;
         else hi = t;
       }
       seconds = hi;
     }
-    elapsed += seconds;
+    elapsed += seconds + (metres - initialM) / (VOYAGE_SCALE * cruise);
     return elapsed;
   });
 }

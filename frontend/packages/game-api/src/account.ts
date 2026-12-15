@@ -3,6 +3,37 @@ export type JsonObject = Record<string, unknown>;
 export const isRecord = (value: unknown): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Whole percentages. Muting preserves all three levels. */
+export interface SoundSettings {
+  readonly muted: boolean;
+  readonly volume: number;
+  readonly ambient: number;
+  readonly effects: number;
+}
+
+export interface SavedSound extends SoundSettings {
+  readonly revision: number;
+}
+
+const percentage = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 100;
+
+function parseSound(value: unknown): SavedSound | undefined {
+  if (!isRecord(value)) return undefined;
+  const { muted, volume, ambient, effects, revision } = value;
+  if (
+    typeof muted !== 'boolean' ||
+    !percentage(volume) ||
+    !percentage(ambient) ||
+    !percentage(effects) ||
+    typeof revision !== 'number' ||
+    !Number.isInteger(revision) ||
+    revision < 0 ||
+    revision > 0xffffffff
+  )
+    return undefined;
+  return { muted, volume, ambient, effects, revision };
+}
+
 /** The signed-in captain as `/api/v1/me` and `/api/v1/auth/login` describe them (docs/api.md). */
 export interface Account {
   readonly id: number;
@@ -12,6 +43,8 @@ export interface Account {
   readonly admin: boolean;
   /** ISO 8601 with offset, as the server wrote it. */
   readonly createdAt: string;
+  /** Older servers can omit the mix. Never send a default in place of a missing revision. */
+  readonly sound?: SavedSound;
 }
 
 /** Reads `{"user": {...}}`; null when any field is missing or of the wrong type. */
@@ -59,5 +92,6 @@ function parseAccount(user: unknown): Account | null {
   ) {
     return null;
   }
-  return { id, email, displayName, emailVerified, admin, createdAt };
+  const sound = parseSound(user.sound);
+  return { id, email, displayName, emailVerified, admin, createdAt, ...(sound && { sound }) };
 }

@@ -1,7 +1,9 @@
 # Journey: helm (real keyboard input)
 
 **Run:** `$S/run.sh journeys -g 'helm: raise sail'` (about 30 s; real time, not stepped). A bare
-`-g helm` also runs the anchor journey, the phone helm controls and the upwind autopilot.
+`-g helm` matches 13 tests in 8 files on 2026-12-15 (also the anchor journey, the phone helm
+controls, the upwind autopilot, the Android, instruments, camera, navigation, offline and PvE
+journeys): add `journeys.spec.ts` to keep it to this file.
 **Calibration (2026-12-07):** with A/D swapped in `input.ts`, the turn check failed (heading went
 -87°, expected > +3°). Passes on the fixed code.
 
@@ -15,7 +17,8 @@
 **Load:** this journey runs in real time, and the lab clamps each frame to 0.1 s of simulation.
 On 2026-12-08 at load average 50 the lab simulated 0.14 s per wall-clock second, so the 120 s
 poll covered about 17 s of sailing and failed "ship gathers way" at 0.87 kn; stepped, the same
-start passes 1 kn by 10 s of simulation (6.6 kn after 5 s on 6d6e34b, with the responsive helm) (`$S/lab-eval.sh 'sails=reefed&quality=low' 'c.pause();
+start passes 1 kn by 10 s of simulation (8.4 kn after 5 s and 11.2 kn after 10 s on 0d66b20, with the light-air sailing wind of
+07c9a12; 6.6 kn after 5 s on 6d6e34b) (`$S/lab-eval.sh 'sails=reefed&quality=low' 'c.pause();
 c.resetShip(); c.setHelm({sails: "full"}); return [c.step(5).speedKn, c.step(5).speedKn]'`).
 Rerun on a quieter machine before calling it a regression.
 
