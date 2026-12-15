@@ -25,7 +25,17 @@ const loading = ref(false);
 const reload = ref(0);
 const cursor = ref<number>();
 const good = computed(() => goodsById.get(props.commodity));
-const box = { width: 640, height: 230, left: 46, right: 92, top: 12, bottom: 26 };
+// One SVG unit per CSS pixel, so labels keep their size on a phone and on a wide board.
+const width = ref(640);
+const figure = ref<HTMLElement>();
+const box = computed(() => ({
+  width: Math.max(300, Math.min(960, Math.round(width.value))),
+  height: 230,
+  left: 46,
+  right: 84,
+  top: 12,
+  bottom: 26,
+}));
 const volumeBox = { height: 64, top: 8, bottom: 18 };
 
 // One read per scope and refresh; leaving the panel or switching scope drops the old answer.
@@ -51,6 +61,14 @@ watch(
   { immediate: true },
 );
 let timer: number | undefined;
+const resize = new ResizeObserver(([entry]) => {
+  if (entry) width.value = entry.contentRect.width;
+});
+watch(figure, (el, old) => {
+  if (old) resize.unobserve(old);
+  if (el) resize.observe(el);
+});
+onBeforeUnmount(() => resize.disconnect());
 onMounted(() => {
   timer = window.setInterval(() => {
     if (!document.hidden) reload.value++;
@@ -62,8 +80,8 @@ const shaped = computed(() => (history.value ? shapeHistory(history.value) : und
 const geometry = computed(() => {
   const s = shaped.value;
   if (!s) return undefined;
-  const { scale, x, y } = project(s, box);
-  const volumeTop = box.height + volumeBox.top;
+  const { scale, x, y } = project(s, box.value);
+  const volumeTop = box.value.height + volumeBox.top;
   const volumeH = volumeBox.height - volumeBox.top - volumeBox.bottom;
   const last = s.points.at(-1)!;
   // Direct labels at the right end; pull them apart when the two prices sit close.
@@ -87,10 +105,10 @@ const geometry = computed(() => {
         return { ...b, y: volumeTop + volumeH - h, h };
       }),
     volumeBase: volumeTop + volumeH,
-    labels: { buyY, sellY, x: box.width - box.right + 8 },
+    labels: { buyY, sellY, x: box.value.width - box.value.right + 8 },
     times: [
-      { x: box.left, text: formatTime(s.startMs), anchor: 'start' },
-      { x: box.width - box.right, text: 'Now', anchor: 'end' },
+      { x: box.value.left, text: formatTime(s.startMs), anchor: 'start' },
+      { x: box.value.width - box.value.right, text: 'Now', anchor: 'end' },
     ],
     x,
   };
@@ -123,9 +141,9 @@ function hover(event: PointerEvent) {
   const svg = event.currentTarget as SVGSVGElement;
   if (!s) return;
   const rect = svg.getBoundingClientRect();
-  const px = ((event.clientX - rect.left) / rect.width) * box.width;
-  const plotW = box.width - box.left - box.right;
-  const ms = s.startMs + ((px - box.left) / plotW) * (s.endMs - s.startMs);
+  const px = ((event.clientX - rect.left) / rect.width) * box.value.width;
+  const plotW = box.value.width - box.value.left - box.value.right;
+  const ms = s.startMs + ((px - box.value.left) / plotW) * (s.endMs - s.startMs);
   cursor.value = pointAt(s.points, ms);
 }
 </script>
@@ -172,7 +190,7 @@ function hover(event: PointerEvent) {
         <svg aria-hidden="true" viewBox="0 0 12 12"><circle class="dot live" cx="6" cy="6" r="4" /></svg> Live price
       </li>
     </ul>
-    <figure v-if="geometry && shaped" :class="{ stale: loading }">
+    <figure v-if="geometry && shaped" ref="figure" :class="{ stale: loading }">
       <svg
         class="plot"
         :viewBox="'0 0 ' + box.width + ' ' + (box.height + volumeBox.height)"
@@ -194,8 +212,8 @@ function hover(event: PointerEvent) {
         <path class="sell" :d="geometry.sell" />
         <g v-for="p in geometry.points" :key="p.i">
           <template v-if="p.kind !== 'opening'">
-            <circle :class="'dot ' + p.kind" :cx="p.x" :cy="p.buyY" r="4" />
-            <circle :class="'dot ' + p.kind" :cx="p.x" :cy="p.sellY" r="4" />
+            <circle :class="'dot ' + p.kind" :cx="p.x" :cy="p.buyY" :r="p.kind === 'live' ? 4.5 : 3" />
+            <circle :class="'dot ' + p.kind" :cx="p.x" :cy="p.sellY" :r="p.kind === 'live' ? 4.5 : 3" />
           </template>
         </g>
         <line
@@ -424,7 +442,7 @@ path.sell {
   fill: none;
 }
 .dot {
-  stroke-width: 2;
+  stroke-width: 1.5;
   stroke: #e8eeec;
 }
 .dot.traded {
