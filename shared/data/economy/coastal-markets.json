@@ -18,5 +18,6 @@
   "tickSeconds": 1800,
   "spread": 5,
   "orderTolerancePercent": 2,
-  "startingPurseMinor": 30000
+  "startingPurseMinor": 30000,
+  "leads": { "rangeKm": 900, "evaluate": 40, "nearby": 10, "keep": 3 }
 }
