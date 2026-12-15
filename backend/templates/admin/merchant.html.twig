@@ -17,8 +17,12 @@
         {% for hull in hulls %}<option value="{{ hull }}" {% if ship and ship.hullId == hull %}selected{% endif %}>{{ hull|replace({'-':' '})|capitalize }}</option>{% endfor %}
     </select></label>
     {% include 'admin/_lane.html.twig' %}
+    {% if ship and ship.faction == 'Pirates' %}
+    <span class="hint">Pirates patrol off the selected route. They cannot carry market deliveries.</span>
+    {% else %}
     <span class="hint">A new or reassigned ship starts at the first port, departs after 25 seconds and repeats the round trip. Other edits keep its place.</span>
     <label class="choice"><input type="checkbox" name="trades" value="1" {% if not ship or ship.trades %}checked{% endif %}> Trade the route’s cargo at both markets</label>
+    {% endif %}
     <button>{{ ship ? 'Save changes' : 'Create NPC' }}</button>
 </form>
 {% if ship %}

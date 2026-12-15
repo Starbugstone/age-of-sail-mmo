@@ -15,6 +15,9 @@ import type { RosterEntry } from '@aos/net-sync';
 import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import ShipsNearby from './ShipsNearby.vue';
+import { useFactionStanding } from './useFactionSignals';
+import { challengeTarget } from './encounters';
+import { playerFaction } from './factions';
 import { isTradeShortcut } from '../input';
 import SeaInventory from './SeaInventory.vue';
 import { appearance, dock, dockingAdvice } from './harbour';
@@ -201,6 +204,22 @@ function selectShip(id: number | null) {
   selectedShip.value = id;
   contactsOpen.value = true;
 }
+const reputation = useFactionStanding(services, store);
+watch(ship, reputation.load, { once: true });
+const challenger = computed(() => {
+  const standing = reputation.standing.value;
+  const nearby = ship.value?.contacts;
+  if (!standing || !nearby) return;
+  const flag = playerFaction(standing.reputation);
+  return nearby.find((crew) => challengeTarget(crew, nearby, flag) === 'you');
+});
+const warningUntil = ref(0);
+watch(
+  () => challenger.value?.id,
+  (id) => {
+    if (id && ship.value && !contactsOpen.value) warningUntil.value = ship.value.utcMs + 8000;
+  },
+);
 const incoming = computed(() => ship.value?.contacts.find((c) => c.hailing));
 const pirates = computed(() => ship.value?.contacts.filter((c) => c.passage?.faction === 'Pirates').length ?? 0);
 const shipsLabel = computed(
@@ -722,6 +741,7 @@ onBeforeUnmount(() => {
         v-if="contactsOpen"
         :ship="ship"
         :initial="selectedShip"
+        :reputation="reputation"
         :online="services"
         :guest="guest"
         :store="store"
@@ -731,6 +751,13 @@ onBeforeUnmount(() => {
       />
       <button v-if="incoming && !menu && !docked" class="plaque hail" @click="selectShip(incoming.id)">
         {{ incoming.name }} is hailing you
+      </button>
+      <button
+        v-else-if="challenger && !contactsOpen && !menu && !docked && ship.utcMs < warningUntil"
+        class="plaque hail"
+        @click="selectShip(challenger.id)"
+      >
+        {{ challenger.name }} challenges you
       </button>
       <button
         v-if="ship.canRecover && !menu && !docked && dockingAdvice(ship)"

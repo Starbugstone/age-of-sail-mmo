@@ -27,6 +27,25 @@ final class AdminTradeTest extends WebCase
         }
     }
 
+    public function testReassignedPirateStaysOnPatrolAndCannotTrade(): void
+    {
+        $this->client->loginUser($this->user('Patrol keeper', admin: true));
+        $page = $this->client->request('GET', '/admin/fleet/ship?id=29335');
+        self::assertSelectorNotExists('input[name=trades]');
+        $form = $page->selectButton('Save changes')->form(['lane' => '1', 'name' => 'The Last Ransom']);
+        $this->client->request('POST', '/admin/fleet/ship', [...$form->getPhpValues(), 'trades' => '1']);
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM merchant_assignment'));
+        $this->client->submit($form);
+        $this->client->request('GET', '/admin/fleet/positions.json?npc=29335');
+        $ship = $this->json()['ships'][0];
+        self::assertSame(1, $this->json()['route']);
+        self::assertSame('The Last Ransom', $ship['name']);
+        self::assertSame('Pirates', $ship['faction']);
+        self::assertSame('Raider', $ship['role']);
+        self::assertSame('On patrol', $ship['destination']);
+        self::assertFalse($ship['trades']);
+    }
+
     public function testGeneratedMerchantMovesAndKeepsIdentityAcrossChanges(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00.315 UTC');
@@ -147,7 +166,7 @@ final class AdminTradeTest extends WebCase
         self::assertSelectorExists('#fleet-root[data-lane="1"][data-npc="1"]');
         self::assertSelectorExists('#fleet-ships tr[data-ship="1"][aria-selected=true]');
         $this->client->request('GET', '/admin/fleet?npc=2');
-        self::assertSelectorTextContains('[role=alert]', 'No active merchant has the number #2');
+        self::assertSelectorTextContains('[role=alert]', 'No active ship has the number #2');
 
         $page = $this->client->request('GET', '/admin/fleet/register');
         self::assertResponseIsSuccessful();
