@@ -2,6 +2,43 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './support/lab';
 test.use({ viewport: { width: 980, height: 600 } });
+test('port names follow the waterfront, night sky, HUD and chart', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-13T22:00:00Z'));
+  await page.goto('/?quality=low&port=gn-2974733');
+  const ports = page.getByRole('list', { name: 'Ports in view' });
+  const name = ports.getByRole('listitem').filter({ hasText: 'Sète' });
+  await expect(name).toBeVisible({ timeout: 90000 });
+  await expect(ports).toHaveClass(/night/);
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await expect(name).toHaveCSS('pointer-events', 'none');
+  await expect(page.getByTestId('active-ground')).toHaveCount(0);
+  const quay = page.locator('[data-port="gn-2974733"]');
+  await expect(quay.getByRole('button', { name: 'Dock at Sète' })).toBeVisible();
+  await expect(quay.getByRole('button', { name: 'Row clear of shore' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Row clear of shore' })).toHaveCount(1);
+  await page.keyboard.press('h');
+  await expect(name).toBeHidden({ timeout: 30000 });
+  await page.keyboard.press('h');
+  await expect(name).toBeVisible({ timeout: 30000 });
+  await page.keyboard.press('m');
+  await expect(page.getByRole('region', { name: 'Mediterranean atlas' })).toBeVisible({ timeout: 30000 });
+  await expect(name).toBeHidden({ timeout: 30000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press('m');
+  await expect(name).toBeVisible({ timeout: 90000 });
+  // Check all four edges when the helm returns from the chart in portrait.
+  await expect
+    .poll(
+      () =>
+        name.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return Math.min(box.left, box.top, innerWidth - box.right, innerHeight - box.bottom);
+        }),
+      { timeout: 90000 },
+    )
+    .toBeGreaterThanOrEqual(0);
+});
+
 test('visit the visible town, plot an approach and start another solo voyage', async ({ page }) => {
   await page.goto('/?quality=low');
   const visit = page.getByRole('button', { name: 'Dock at Venice' });
@@ -88,18 +125,23 @@ test('visit the visible town, plot an approach and start another solo voyage', a
 });
 
 test('fishing zones stay visible across zoom levels and plot the marked water', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-13T11:00:00Z'));
   await page.goto('/?quality=low');
   await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 60000 });
   await page.keyboard.press('m');
   const chart = page.getByRole('region', { name: 'Mediterranean atlas' });
   const layer = chart.getByRole('button', { name: 'Fishing zones' });
   const ground = chart.getByRole('button', { name: /Plot fishing ground near Venice/ });
+  await expect(chart).toBeVisible();
+  await expect(ground).toHaveCount(0);
+  await chart.getByRole('button', { name: 'Find nearest fishing ground' }).click();
   await expect(ground).toBeVisible({ timeout: 30000 });
-  await page.screenshot({ path: 'lab-captures/atlas/fishing-local.png' });
+  await expect(ground).toHaveAccessibleName(/Reef \(220 m\) · Anchor in \d+ m water/);
+  await page.screenshot({ path: 'lab-captures/port-marks/fishing-local.png' });
   await chart.getByRole('button', { name: 'Fit' }).click();
   const group = chart.getByRole('button', { name: /Zoom to \d+ fishing grounds/ }).first();
   await expect(group).toBeVisible();
-  await page.screenshot({ path: 'lab-captures/atlas/fishing-overview.png' });
+  await page.screenshot({ path: 'lab-captures/port-marks/fishing-overview.png' });
   await group.click();
   await expect(chart.getByTestId('active-eta')).toHaveCount(0);
   await layer.click();
@@ -107,12 +149,12 @@ test('fishing zones stay visible across zoom levels and plot the marked water', 
   await chart.getByRole('button', { name: 'Find nearest offshore ground' }).click();
   await expect(chart.locator('.fish-legend')).toBeVisible();
   await expect(chart.getByRole('button', { name: /Venice–Istria/ }).first()).toBeVisible({ timeout: 30000 });
-  await page.screenshot({ path: 'lab-captures/atlas/fishing-offshore-chart.png' });
+  await page.screenshot({ path: 'lab-captures/port-marks/fishing-offshore-chart.png' });
   await chart.getByRole('button', { name: 'Find nearest fishing ground' }).click();
   await expect(layer).toHaveAttribute('aria-pressed', 'true');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(ground).toBeVisible();
-  await page.screenshot({ path: 'lab-captures/atlas/fishing-phone.png' });
+  await page.screenshot({ path: 'lab-captures/port-marks/fishing-phone.png' });
   await ground.click();
   await expect(chart.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
 });
@@ -206,7 +248,7 @@ test('offshore shallow bank allows anchoring far from shore with reef schools', 
   await page.keyboard.press('x');
   await expect(fishBtn).toBeEnabled({ timeout: 30000 });
   await expect(fishBtn).toHaveText('Cast nets');
-  await page.screenshot({ path: 'lab-captures/atlas/offshore-bank-anchor.png' });
+  await page.screenshot({ path: 'lab-captures/port-marks/offshore-bank-anchor.png' });
 });
 
 test('offshore trolling lane trails lines under way without stopping', async ({ page }) => {
@@ -243,12 +285,17 @@ test('fishing spots draw swimming tuna schools in the water', async ({ page }) =
   const banks = JSON.parse(
     readFileSync(path.resolve('../shared/data/world/mediterranean/banks.json'), 'utf8'),
   ) as Record<string, { x: number; z: number }[]>;
-  const today = Math.floor(Date.now() / 86400000);
+  const noon = Date.parse('2026-12-13T12:00:00Z');
+  await page.clock.setFixedTime(noon);
+  const today = Math.floor(noon / 86400000);
   const points = banks['gn-3164603']!;
-  const bank = points[today % points.length]!;
-  await page.addInitScript((pos) => {
-    window.localStorage.setItem('maestrale.mediterranean.solo.v1', JSON.stringify({ pos, headingRad: 0 }));
-  }, bank);
+  const { x, z } = points[today % points.length]!;
+  await page.addInitScript(
+    (pos) => {
+      window.localStorage.setItem('maestrale.mediterranean.solo.v1', JSON.stringify({ pos, headingRad: 0 }));
+    },
+    { x, z },
+  );
   await page.goto('/?quality=medium');
   await expect(page.getByText('Slow below 1 kn, then anchor to fish.')).toBeVisible({ timeout: 60000 });
   await expect
@@ -291,5 +338,5 @@ test('fishing spots draw swimming tuna schools in the water', async ({ page }) =
   expect(drawn.fish).toBeGreaterThan(40);
   expect(drawn.visibility).toBeGreaterThan(0);
   expect(drawn.nearestM).toBeLessThan(120);
-  await page.screenshot({ path: 'lab-captures/atlas/fishing-tuna.png' });
+  await page.screenshot({ path: 'lab-captures/port-marks/fishing-tuna.png' });
 });

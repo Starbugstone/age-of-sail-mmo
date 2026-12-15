@@ -1,6 +1,8 @@
 import type { Vec2 } from '@aos/contracts';
 import limits from '@shared/data/sailing/navigation.json';
+import movement from '@shared/data/sailing/movement.json';
 import { type Coast, distance, inChart } from './geography';
+import { escapeCourse } from './recovery';
 
 export type Plan = { stops: Vec2[] } | { error: string };
 export const unreachable = 'No safe passage for this ship. Try a waypoint farther offshore.';
@@ -43,11 +45,22 @@ class Frontier {
   }
 }
 
-export function hazard(coast: Coast, p: Vec2) {
+export function hazard(coast: Coast, p: Vec2, departing = false) {
   if (!inChart(p.x, p.z)) return 'Outside the chart. Choose a destination inside the Mediterranean.';
   const d = coast.signedDistance(p.x, p.z);
   if (d >= 0) return 'Destination on land. Choose water or plot a town approach.';
-  return d >= -clearance ? shallow : null;
+  return !departing && d >= -clearance ? shallow : null;
+}
+
+// A manual helm can leave the ship just inside the chart margin. Only the
+// first ship-to-water segment may use that room, never a later leg or stop.
+export function clearDeparture(coast: Coast, from: Vec2, to: Vec2) {
+  const room = -coast.signedDistance(from.x, from.z);
+  if (room > clearance) return coast.clearLeg(from, to, clearance);
+  if (room <= 0) return false;
+  const t = Math.min(1, movement.channelShoreM / distance(from, to));
+  const out = { x: from.x + t * (to.x - from.x), z: from.z + t * (to.z - from.z) };
+  return coast.clearLeg(from, out, Math.max(0, room - 1e-6)) && coast.clearLeg(out, to, clearance);
 }
 
 // Each triangle gate has x, z, and up to four neighbours. The precomputed
@@ -108,9 +121,17 @@ export class Fairways {
   }
 
   plan(coast: Coast, from: Vec2, to: Vec2, expired = () => false): Plan {
-    const error = hazard(coast, to) ?? hazard(coast, from);
+    const error = hazard(coast, to) ?? hazard(coast, from, true);
     if (error) return { error };
-    if (coast.clearLeg(from, to, clearance)) return { stops: [to] };
+    if (clearDeparture(coast, from, to)) return { stops: [to] };
+    if (-coast.signedDistance(from.x, from.z) <= clearance) {
+      const exit = escapeCourse(coast, from, Math.atan2(to.x - from.x, to.z - from.z));
+      if (!exit) return { error: unreachable };
+      const onward = this.plan(coast, exit.stop, to, expired);
+      if ('error' in onward) return onward;
+      if (onward.stops.length >= limits.maxStops) return { error: timeout };
+      return { stops: [exit.stop, ...onward.stops] };
+    }
     const starts = this.connections(coast, from),
       ends = new Set(this.connections(coast, to));
     if (!starts.length || !ends.size) return { error: unreachable };
@@ -187,7 +208,9 @@ export function editCourse(coast: Coast, from: Vec2, stops: readonly Vec2[], ind
     const error = hazard(coast, point);
     if (error) return { error };
   }
-  if (!coast.clearLeg(before, point ?? after, clearance) || (point && !coast.clearLeg(point, after, clearance)))
+  const clear =
+    index === 0 ? clearDeparture(coast, from, point ?? after) : coast.clearLeg(before, point ?? after, clearance);
+  if (!clear || (point && !coast.clearLeg(point, after, clearance)))
     return { error: 'That change would cross the shore. Existing course kept.' };
   const edited = stops.slice();
   if (point) edited[index] = point;

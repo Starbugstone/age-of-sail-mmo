@@ -36,6 +36,8 @@ export interface LoadShipOptions {
   /** The walkable port loads its own hull with an unattended helm. */
   readonly captainAshore?: boolean;
   readonly redOchreSails?: boolean;
+  /** Linear pigment multipliers for the cloth only. */
+  readonly sailDye?: readonly [number, number, number];
   /** Vite base path followed by assets/. */
   readonly assetBaseUrl?: string;
   /** Resolve the hull and each external glTF resource after applying the asset base. */
@@ -140,7 +142,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const finish = assets.materials.find((mat) => mat.name === 'Shipwright');
     let cloth: CanvasMaterial | undefined;
     if (finish instanceof PBRMaterial) {
-      cloth = new CanvasMaterial(finish, spec, options.redOchreSails);
+      cloth = new CanvasMaterial(finish, spec, options.redOchreSails, options.sailDye);
       // The unused alpha of the metallic/roughness atlas carries the linen transmission mask.
       finish.subSurface.useGltfStyleTextures = true;
       finish.subSurface.isTranslucencyEnabled = true;

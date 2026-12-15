@@ -23,6 +23,8 @@ import {
 import { createBuoyancy } from '@aos/ocean';
 import { HULLS, apparentWind, sailingWind, windHeel } from '@aos/sailing-model';
 import { loadLabShip } from '../modelAssets';
+import { company, sailDye } from '../atlas/fleet';
+import { createPirateFlag } from '../pirateFlag';
 import type { ActorKind } from '@aos/net-sync';
 import {
   DEFAULT_NAMEPLATE_RULES,
@@ -34,7 +36,7 @@ import {
   type NameplateCandidate,
   type NameplateFilter,
 } from './nameplates';
-import { planViews, quantizedOpacity, type WantedShip } from './rosterView';
+import { planViews, quantizedOpacity, VISIBLE_RANGE_M, type WantedShip } from './rosterView';
 import './multiplayer.css';
 
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
@@ -95,6 +97,7 @@ interface RemoteShip {
   readonly actorId: number;
   readonly hullId: string;
   visual: ShipVisual | null;
+  colours?: ReturnType<typeof createPirateFlag>;
   buoyancy: BuoyancySolver | null;
   unregisterWake: () => void;
   readonly label: HTMLDivElement;
@@ -123,7 +126,6 @@ interface RemoteShip {
   disposed: boolean;
 }
 
-const VISIBLE_RANGE_M = 6000;
 /** A remote ship under way below this water speed is drawn with furled sails. */
 const SAILING_SPEED_MS = 0.3;
 
@@ -200,18 +202,20 @@ export class RemoteFleet {
         grounded: false,
       });
       visual.applyPose(ship.pose);
+      const flagWind = apparentWind(wind, ship.headingRad, ship.speedMs);
+      ship.colours?.update(flagWind.relRad, 0, ctx.timeSec, !!ctx.reducedMotion);
       visual.updateRig(ctx, {
         reducedMotion: ctx.reducedMotion,
         apparentWindRelRad: apparent.relRad,
         apparentWindSpeedMs: apparent.speedMs,
-        flagWind: apparentWind(wind, ship.headingRad, ship.speedMs),
+        flagWind,
         sails,
         sailFill,
         speedMs: ship.speedMs,
         lightsOn,
       });
       this.applyOpacity(ship, visual);
-      const top = visual.spec.anchors.flagTop?.y ?? 20;
+      const top = (visual.spec.anchors.flagTop?.y ?? 20) + (ship.colours?.heightM ?? 0);
       ship.labelPosition.set(ship.pos.x, ship.pose.heaveM + top + 4, ship.pos.z);
       if (nameplates !== 'off') ship.screen = this.project(ship.labelPosition);
     }
@@ -266,7 +270,11 @@ export class RemoteFleet {
       opacity: s.opacity,
       visible: s.visible,
       away: s.away,
-      label: s.label.hidden ? null : nameplateSpoken(s.kind, s.name, s.away),
+      label: s.label.hidden
+        ? null
+        : s.kind === 'npc'
+          ? `${s.labelName.textContent} (${s.labelTag.textContent?.toLowerCase()})`
+          : nameplateSpoken(s.kind, s.name, s.away),
       nameplate: s.label.hidden
         ? null
         : {
@@ -283,8 +291,11 @@ export class RemoteFleet {
   }
 
   private add({ actorId, hullId }: WantedShip): void {
+    const npc = actorId < 0 ? company(-actorId) : undefined;
+    const pirate = npc?.faction === 'Pirates';
     const label = document.createElement('div');
     label.className = 'mp-captain-label';
+    if (npc) label.dataset.faction = npc.faction;
     label.dataset.testid = actorId < 0 ? `npc-ship-${-actorId}` : `mp-captain-${actorId}`;
     label.setAttribute('aria-hidden', 'true');
     label.hidden = true;
@@ -292,7 +303,7 @@ export class RemoteFleet {
     labelName.className = 'mp-name';
     const labelTag = document.createElement('span');
     labelTag.className = 'mp-guest-tag';
-    labelTag.textContent = GUEST_TAG;
+    labelTag.textContent = npc ? (pirate ? 'PIRATE' : 'MERCHANT') : GUEST_TAG;
     labelTag.hidden = true;
     const labelAway = document.createElement('span');
     labelAway.className = 'mp-away';
@@ -337,6 +348,8 @@ export class RemoteFleet {
       instanceId: `captain-${actorId}`,
       quality: this.quality,
       traffic: true,
+      redOchreSails: pirate,
+      sailDye: npc && sailDye(-actorId, npc.dye),
       assetBaseUrl: this.opts.assetBaseUrl,
     }).then(
       (visual) => {
@@ -347,6 +360,7 @@ export class RemoteFleet {
         }
         visual.root.setEnabled(false);
         ship.visual = visual;
+        if (pirate) ship.colours = createPirateFlag(visual);
         ship.buoyancy = createBuoyancy(visual.spec, this.opts.sampler, hull, this.opts.world);
         ship.unregisterWake = this.opts.ocean.addWakeSource({
           get pose() {
@@ -369,6 +383,7 @@ export class RemoteFleet {
     if (!ship) return;
     ship.disposed = true;
     ship.unregisterWake();
+    ship.colours?.dispose();
     ship.visual?.dispose();
     ship.label.remove();
     this.ships.delete(actorId);
@@ -403,12 +418,12 @@ export class RemoteFleet {
 
   /** Fills the label with the ship's name and tag; measures it only when they change. */
   private prepareLabel(ship: RemoteShip): void {
-    const text = nameplateText(ship.name);
+    const text = nameplateText(ship.kind === 'npc' ? ship.name.replace(/^NPC · /, '') : ship.name);
     const key = `${ship.kind}:${ship.away}:${text}`;
     if (ship.labelKey === key) return;
     ship.labelKey = key;
     ship.labelName.textContent = text;
-    ship.labelTag.hidden = ship.kind !== 'guest';
+    ship.labelTag.hidden = ship.kind === 'captain';
     ship.labelAway.hidden = !ship.away;
     ship.label.dataset.kind = ship.kind;
     // One layout read per name change, not per frame.

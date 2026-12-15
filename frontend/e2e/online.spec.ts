@@ -109,9 +109,7 @@ test('online build opens the front door before the world loads', async ({ page }
 });
 
 // Signing in before confirming is a 403, which the browser logs. It is the only console error allowed.
-test('register, confirm, sign in, buy at the Venice quay on the shared market, reload and sign out', async ({
-  page,
-}) => {
+test('register, confirm, sign in, buy at the Venice quay, reload, refit and inspect the captain', async ({ page }) => {
   const errors = consoleErrors(page, ['/api/v1/auth/login']);
   test.setTimeout(900_000);
   const tag = Date.now().toString(36).slice(-6);
@@ -153,6 +151,8 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   await expect(sailing(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('captain-name')).toHaveText(name, { timeout: WORLD_MS });
   await liveOnSea(page);
+  const ports = page.getByRole('list', { name: 'Ports in view' });
+  await expect(ports.getByRole('listitem').filter({ hasText: 'Venice' })).toBeVisible({ timeout: WORLD_MS });
   await expect(page.getByTestId('guest-warning')).toHaveCount(0);
 
   // Buy at the quay: the shared market debits the server-held purse.
@@ -188,6 +188,28 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   await expect(market(page).getByTestId('market-rumours')).toContainText('Word on the quay');
   expect(after.board.index!.goods.glass!.ports).toBeGreaterThan(1);
 
+  // The product search reads only the visible page. It uses this captain's actual paid cost.
+  const calls = apiCalls(page);
+  const offersAnswer = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/v1/markets/product/grain',
+  );
+  await grain.getByRole('button', { name: 'Find ports for Grain' }).click();
+  const reply = await offersAnswer;
+  expect(reply.status()).toBe(200);
+  expect(reply.request().headers()['x-maestrale-captain']).toMatch(/^[1-9]\d*$/);
+  const { offers } = (await reply.json()) as { offers: { port: string; buy: number; sell: number; room: number }[] };
+  expect(offers).toHaveLength(8);
+  const campalto = offers[0]!;
+  expect(campalto.port).toBe('gn-3181051');
+  const first = market(page).getByRole('listitem').first();
+  await expect(first).toContainText('Campalto');
+  await expect(first).toContainText('Buy ' + (campalto.buy / 100).toFixed(2));
+  await expect(first).toContainText('Sell ' + (campalto.sell / 100).toFixed(2));
+  if (campalto.room) await expect(first).toContainText(((campalto.sell - paid) / 100).toFixed(2) + ' vs paid');
+  expect(calls.filter((path) => path.startsWith('/api/v1/markets/'))).toEqual(['/api/v1/markets/product/grain']);
+  await first.getByRole('button', { name: 'Compare resale at Campalto' }).click();
+  await expect(grain).toContainText('Campalto ·');
+
   // Reload: the server answers the same purse and hold; nothing of the captain is kept in the browser.
   await page.reload();
   await openVeniceMarket(page);
@@ -196,8 +218,45 @@ test('register, confirm, sign in, buy at the Venice quay on the shared market, r
   expect(reloaded.board).toMatchObject({ purse: after.board.purse, hold: { grain: after.board.hold.grain } });
   expect(await gameKeys(page)).toEqual([]);
 
-  // Sign out from the HUD's captain menu: back to the front door.
+  await page.getByRole('button', { name: 'Back to town' }).click();
+  await page.getByTestId('port-shipyard').click({ timeout: WORLD_MS });
+  const yard = page.getByRole('dialog', { name: 'Shipyard' });
+  await yard.getByRole('button', { name: 'Fit long sweeps · 55.00 silver' }).click({ timeout: WORLD_MS });
+  await expect(yard.getByRole('status')).toContainText('Long sweeps fitted for 55.00 silver');
+  const balance = `${((after.board.purse - 5500) / 100).toFixed(2)} silver`;
+  await expect(yard).toContainText(balance);
   await boardShip(page);
+  await expect(page.getByText('Fitted · Long sweeps')).toBeVisible();
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+  const inventory = page.getByRole('dialog', { name: 'Inventory' });
+  await inventory.getByRole('button', { name: /Grain, 5 of 64/ }).click({ timeout: 30_000 });
+  await expect(inventory).toContainText('5 sacks · 250 kg');
+  await expect(inventory).toContainText(balance);
+  await expect(inventory.getByRole('button', { name: 'Deposit' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(inventory).toBeHidden();
+  expect(await gameKeys(page)).toEqual([]);
+
+  // The account can inspect the same gear, cargo and price paid without taking the helm.
+  const account = await page.context().newPage();
+  const accountErrors = consoleErrors(account);
+  try {
+    await account.goto('/account');
+    await account.locator('.captain-roll-link').filter({ hasText: name }).click();
+    const details = account.getByRole('dialog', { name });
+    await expect(details).toContainText(balance);
+    await expect(details).toContainText('Fitted long sweeps at Venice');
+    await expect(details.getByRole('table', { name: 'Cargo in the hold' })).toContainText(
+      `${(paid / 100).toFixed(2)} silver`,
+    );
+    await expect(details).toContainText('250 of 120 000 kg used');
+    expect(accountErrors).toEqual([]);
+  } finally {
+    await account.close();
+  }
+  await liveOnSea(page);
+
+  // Sign out from the HUD's captain menu: back to the front door.
   await page.getByRole('button', { name: 'Sailing menu' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click({ timeout: 60_000 });
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 120_000 });

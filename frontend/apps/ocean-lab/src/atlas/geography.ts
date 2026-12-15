@@ -30,6 +30,8 @@ const cell = 512;
 type Chunk = { start: number; end: number; minX: number; maxX: number; minZ: number; maxZ: number };
 type Edge = { x: number; z: number; dx: number; dz: number; inv: number };
 let active: Coast | undefined;
+/** A forecast can read the loaded chart without loading it on its own. */
+export const loadedCoast = () => active;
 export async function loadCoast() {
   if (active) return active;
   const response = await fetch(new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url));
@@ -52,6 +54,7 @@ export class Coast implements WorldQuery {
   private cells = new Map<number, Edge[]>();
   private row = NaN;
   private crossings: number[] = [];
+  private region?: { x: number; z: number; radius2: number; sign: number };
   constructor(private readonly points: Int32Array) {
     for (let i = 0; i < points.length;) {
       const size = points[i++]!;
@@ -195,7 +198,13 @@ export class Coast implements WorldQuery {
         t = Math.min(1, Math.max(0, (u * e.dx + v * e.dz) * e.inv));
       d2 = Math.min(d2, (u - t * e.dx) ** 2 + (v - t * e.dz) ** 2);
     }
-    return (this.onLand(x, z) ? 1 : -1) * Math.sqrt(d2);
+    // The nearest edge bounds an open disc on one side of the coast. Successive
+    // hull probes inside it need a fresh depth, but can skip the ray across the basin.
+    let region = this.region;
+    if (!region || (x - region.x) ** 2 + (z - region.z) ** 2 >= region.radius2) {
+      region = this.region = { x, z, radius2: d2, sign: this.onLand(x, z) ? 1 : -1 };
+    }
+    return region.sign * Math.sqrt(d2);
   }
   elevationAt(x: number, z: number) {
     if (!inChart(x, z)) return 1;

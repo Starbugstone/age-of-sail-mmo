@@ -17,6 +17,36 @@ const angle = bestUpwindAngle(hull);
 const wind = { fromRad: 0, speedMs: 8 };
 
 describe('waypoint autopilot', () => {
+  it('compares rowing with progress upwind, keeps fast tacks and gives the captain control', () => {
+    const goal = { x: 0, z: 3000 };
+    const start: ShipMotionState = {
+      pos: origin,
+      headingRad: 0,
+      speedMs: 0,
+      yawRateRadS: 0,
+      sails: 'full',
+      sailFill: 0,
+      grounded: false,
+    };
+    const light = { hull, loadFraction: 1, wind: { fromRad: 0, speedMs: 2 } };
+    const pilot = new TackPlanner(angle);
+    let ship = start;
+    for (let tick = 0; tick < 30 * 20; tick++) {
+      const cmd = pilot.sailLeg(ship, goal, light, tick * FIXED_STEP_SEC, false);
+      ship = stepShip(ship, cmd, light, FIXED_STEP_SEC);
+    }
+    expect(ship.rowing?.phase).toBe('rowing');
+    expect(ship.sails).toBe('furled');
+    expect(ship.pos.z).toBeGreaterThan(30);
+    const fresh = new TackPlanner(angle).sailLeg(start, goal, { ...light, wind }, 0, false);
+    expect(fresh.mustTack).toBe(true);
+    expect(fresh.rowing).not.toBe(true);
+    pilot.propulsion = 'manual';
+    const manual = pilot.sailLeg(start, goal, light, 20, false);
+    expect(manual.sails).toBe('full');
+    expect(manual.rowing).toBeUndefined();
+  });
+
   it('steers to port from south to east for a reachable waypoint', () => {
     const cmd = steerToWaypoint(origin, Math.PI, 0, { x: 1000, z: 0 }, wind, angle, arrivalRadiusM(hull, 0));
     expect(cmd.mustTack).toBe(false);
