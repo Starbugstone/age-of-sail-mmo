@@ -78,7 +78,7 @@ final class MerchantStockTest extends WebCase
 
         // An emptied line and a full one stay within [0, twice the reserve] whatever the merchants do.
         $rules = $this->rules();
-        $lines = $rules->lines('gn-3164603', 1);
+        $lines = $rules->calmLines('gn-3164603', 1);
         $tick = $rules->tick($clock->now()->getTimestamp());
         $this->db()->insert('port_stock', ['settlement_id' => 'gn-3164603', 'commodity_id' => 'salt', 'units' => 0, 'tick' => $tick, 'merchant_flow' => 0, 'reserve_units' => $lines['salt']['target'], 'recovery_units' => 0]);
         $this->db()->insert('port_stock', ['settlement_id' => 'gn-3164603', 'commodity_id' => 'grain', 'units' => 2 * $lines['grain']['target'], 'tick' => $tick, 'merchant_flow' => 0, 'reserve_units' => $lines['grain']['target'], 'recovery_units' => 0]);
@@ -112,7 +112,7 @@ final class MerchantStockTest extends WebCase
         self::assertSame($s0 - 40, $this->json()['board']['stock']['grain']);
         $row = $this->db()->fetchAssociative("SELECT units, tick, merchant_flow FROM port_stock WHERE commodity_id = 'grain'");
         self::assertIsArray($row);
-        $line = $this->rules()->lines('gn-3164603', 1)['grain'];
+        $line = $this->rules()->calmLines('gn-3164603', 1)['grain'];
 
         // Several ticks later, with no write in between, the read is the stored balance recovered by
         // whole ticks plus the merchant units of the new moment.

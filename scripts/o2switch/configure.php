@@ -109,7 +109,7 @@ class HostingSetup
                 $password = $this->ask('Database password (hidden)', '', true);
                 if ($password === '') throw new RuntimeException('Empty database password; nothing saved.');
                 $url = 'mysql://'.rawurlencode($user).':'.rawurlencode($password).'@'.$host.':'.$port.'/'.rawurlencode($database).'?charset=utf8mb4';
-                $env = "APP_ENV=prod\nAPP_DEBUG=0\nAPP_SECRET=".bin2hex(random_bytes(32))."\nDEFAULT_URI=".$config['url']."\nDATABASE_URL=\"$url\"\n";
+                $env = "APP_ENV=prod\nAPP_DEBUG=0\nAPP_SECRET=".bin2hex(random_bytes(32))."\nMARKET_EVENT_SEED=".random_int(1, 999_999_999_999_999_999)."\nDEFAULT_URI=".$config['url']."\nDATABASE_URL=\"$url\"\n";
             }
             $token = null;
             if (!is_file($config['token_file'])) {

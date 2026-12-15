@@ -4,6 +4,7 @@ import type { Town } from './chart';
 import { goodsById } from './markets';
 import { requestHistory } from './marketRequest';
 import {
+  describeEvent,
   describePoint,
   formatTime,
   moveCursor,
@@ -105,6 +106,7 @@ const geometry = computed(() => {
         return { ...b, y: volumeTop + volumeH - h, h };
       }),
     volumeBase: volumeTop + volumeH,
+    events: s.events.map((e) => ({ ...e, x1: x(e.fromMs), x2: Math.max(x(e.fromMs) + 2, x(e.toMs)) })),
     labels: { buyY, sellY, x: box.value.width - box.value.right + 8 },
     times: [
       { x: box.value.left, text: formatTime(s.startMs), anchor: 'start' },
@@ -118,7 +120,7 @@ const active = computed(() => {
   if (!s) return undefined;
   return s.points[Math.min(cursor.value ?? s.points.length - 1, s.points.length - 1)];
 });
-const readout = computed(() => (active.value ? describePoint(active.value) : ''));
+const readout = computed(() => (active.value ? describePoint(active.value, undefined, shaped.value?.events) : ''));
 const title = computed(
   () =>
     (good.value?.name ?? props.commodity) +
@@ -189,6 +191,10 @@ function hover(event: PointerEvent) {
       <li>
         <svg aria-hidden="true" viewBox="0 0 12 12"><circle class="dot live" cx="6" cy="6" r="4" /></svg> Live price
       </li>
+      <li v-if="shaped?.events.length">
+        <svg aria-hidden="true" viewBox="0 0 12 12"><rect class="event-band" x="1" y="1" width="10" height="10" /></svg>
+        Regional event (numbered, listed below)
+      </li>
     </ul>
     <figure v-if="geometry && shaped" ref="figure" :class="{ stale: loading }">
       <svg
@@ -207,6 +213,17 @@ function hover(event: PointerEvent) {
             <line :x1="box.left" :x2="box.width - box.right" :y1="t.y" :y2="t.y" />
             <text :x="box.left - 6" :y="t.y + 4" text-anchor="end">{{ silver(t.v) }}</text>
           </template>
+        </g>
+        <g v-for="e in geometry.events" :key="e.key" class="event">
+          <rect
+            class="event-band"
+            :x="e.x1"
+            :y="box.top"
+            :width="e.x2 - e.x1"
+            :height="box.height - box.top - box.bottom"
+          />
+          <line class="event-edge" :x1="e.x1" :x2="e.x1" :y1="box.top" :y2="box.height - box.bottom" />
+          <text class="event-number" :x="e.x1 + 4" :y="box.top + 12">{{ e.n }}</text>
         </g>
         <path class="buy" :d="geometry.buy" />
         <path class="sell" :d="geometry.sell" />
@@ -255,6 +272,12 @@ function hover(event: PointerEvent) {
       </svg>
       <figcaption id="price-history-readout" aria-live="polite">{{ readout }}</figcaption>
     </figure>
+    <section v-if="shaped?.events.length" class="events" aria-label="Regional events on this chart">
+      <h4>Regional events</h4>
+      <ol>
+        <li v-for="e in shaped.events" :key="e.key" data-testid="history-event">{{ describeEvent(e) }}</li>
+      </ol>
+    </section>
     <details v-if="shaped" class="table">
       <summary>Show as table</summary>
       <table>
@@ -283,8 +306,8 @@ function hover(event: PointerEvent) {
       </table>
     </details>
     <p class="note">
-      A town posts a new price when captains trade or its stock recovers. Points mark the half-hours where the price
-      moved; between them it held. Live prices refresh every minute.
+      A town posts a new price when captains trade, its stock recovers or a regional event shifts its supply. Points
+      mark the half-hours where the price moved; between them it held. Live prices refresh every minute.
     </p>
   </section>
 </template>
@@ -462,6 +485,39 @@ path.sell {
 }
 .bar {
   fill: #8fa2a8;
+}
+.event-band {
+  fill: #ffda98;
+  fill-opacity: 0.1;
+}
+.legend .event-band {
+  fill-opacity: 0.35;
+  stroke: #ffda98;
+}
+.event-edge {
+  stroke: #ffda98;
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.event-number {
+  fill: #ffda98;
+  font-weight: 700;
+}
+.events h4 {
+  margin: 0.6em 0 0.2em;
+  color: #ffda98;
+  font:
+    600 1em/1.2 Georgia,
+    serif;
+}
+.events ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: #e8eeec;
+}
+.events li {
+  padding: 0.15em 0;
 }
 figcaption {
   min-height: 1.4em;

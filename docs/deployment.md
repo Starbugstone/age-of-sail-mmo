@@ -78,7 +78,7 @@ The same for both environments, apart from the rows marked per environment ([val
 | Node | 24, `/opt/alt/alt-nodejs24/root/usr/bin` |
 | Composer | absolute path to the Composer PHAR, usually `/usr/local/bin/composer` |
 | Database | MariaDB, one database and user per environment, with privileges on that database only |
-| Secrets | `shared/.env.local` (app secret, database, mailer) and `shared/github-token` (read-only access to this repository's Actions runs), both outside the web root |
+| Secrets | `shared/.env.local` (app secret, market event seed, database, mailer) and `shared/github-token` (read-only access to this repository's Actions runs), both outside the web root |
 
 ## First-time setup
 
@@ -169,7 +169,7 @@ An invalid answer stops the tool before it saves anything, so you can run it aga
 
 ### 5. Add the mail settings and the database version
 
-The configure tool writes `APP_ENV`, `APP_DEBUG`, `APP_SECRET`, `DEFAULT_URI` and `DATABASE_URL` into `shared/.env.local`. The backend also needs a mail server for confirmation and reset emails. Edit the file with an editor (not `echo`, so the password stays out of the shell history):
+The configure tool writes `APP_ENV`, `APP_DEBUG`, `APP_SECRET`, `MARKET_EVENT_SEED`, `DEFAULT_URI` and `DATABASE_URL` into `shared/.env.local`. The backend also needs a mail server for confirmation and reset emails. Edit the file with an editor (not `echo`, so the password stays out of the shell history):
 
 ```bash
 nano "$project_root/shared/.env.local"
@@ -178,6 +178,7 @@ nano "$project_root/shared/.env.local"
 - Add `MAILER_DSN`, for example `MAILER_DSN="smtp://USER:PASSWORD@SMTP_HOST:465"` for a cPanel mailbox. URL-encode special characters in the user and password.
 - Add `MAILER_FROM="Maestrale <no-reply@SITE_DOMAIN>"`, using an address of that mailbox's domain. On preprod, name the sender `Maestrale preprod` so testers can tell the emails apart.
 - Append `&serverVersion=10.6.0-MariaDB` to the `DATABASE_URL` query string, using the MariaDB version from step 1. Without it Doctrine asks the server on each connection.
+- Check that `MARKET_EVENT_SEED` is there. It is the private seed of the [regional market event](economy.md#regional-market-events) schedule: a positive integer of at most 18 digits. A host configured before the seed existed has no such line. Add one with a random value, for example from `php -r 'echo random_int(1, 999999999999999999), PHP_EOL;'`. Production refuses to run with events on until it is set, and `/api/health` answers `unavailable`, so the deploy keeps the previous release. Each environment needs its own value, and preprod and production should differ so preprod does not reveal production's events. The seed is independent of `APP_SECRET`: rotating the secret after a leak leaves the economy as it is. Changing the seed redraws every coming event (events already in the feed keep their wording), so change it only on purpose, for example if it leaked. `MARKET_EVENTS=0` turns events off and keeps every market calm.
 
 Check the permissions stayed owner-only: `ls -l "$project_root/shared/.env.local"` should show `-rw-------`.
 

@@ -4,6 +4,8 @@
  * until the next sample: the chart draws steps, not slopes. Kept apart from the Vue component so
  * the geometry and wording are unit-tested.
  */
+import { parseEvents, type EventInfo } from './eventNotes';
+
 export type Price = { buy: number; sell: number };
 export type HistoryPoint = Price & { tick: number; atMs: number; bought: number; sold: number };
 export type History = {
@@ -15,6 +17,8 @@ export type History = {
   opening: Price & { recorded: boolean };
   points: HistoryPoint[];
   live: Price & { tick: number; atMs: number };
+  /** Regional events that moved this good inside the window (docs/api.md#price-history). */
+  events?: unknown;
 };
 /**
  * `opening`: the price in force when the window starts. `traded`: a sample after captains traded
@@ -22,6 +26,8 @@ export type History = {
  */
 export type PointKind = 'opening' | 'traded' | 'projected' | 'live';
 export type ChartPoint = Price & { atMs: number; bought: number; sold: number; kind: PointKind };
+/** A regional event drawn as a numbered band, clipped to the window. */
+export type ChartEvent = EventInfo & { n: number; fromMs: number; toMs: number };
 export type Box = { width: number; height: number; left: number; right: number; top: number; bottom: number };
 export type Shaped = {
   points: ChartPoint[];
@@ -31,6 +37,7 @@ export type Shaped = {
   high: number;
   maxVolume: number;
   traded: number;
+  events: ChartEvent[];
 };
 
 export function shapeHistory(history: History): Shaped {
@@ -49,6 +56,10 @@ export function shapeHistory(history: History): Shaped {
   const endMs = Math.max(history.live.atMs, points.at(-1)?.atMs ?? startMs);
   points.push({ ...pick(history.live), atMs: endMs, bought: 0, sold: 0, kind: 'live' });
   const prices = points.flatMap((p) => [p.buy, p.sell]);
+  const events = parseEvents(history.events)
+    .map((e) => ({ ...e, fromMs: Math.max(startMs, e.startMs), toMs: Math.min(endMs, e.endMs) }))
+    .filter((e) => e.toMs > e.fromMs)
+    .map((e, i) => ({ ...e, n: i + 1 }));
   return {
     points,
     startMs,
@@ -57,6 +68,7 @@ export function shapeHistory(history: History): Shaped {
     high: Math.max(...prices),
     maxVolume: Math.max(0, ...points.map((p) => p.bought + p.sold)),
     traded: points.reduce((sum, p) => sum + p.bought + p.sold, 0),
+    events,
   };
 }
 
@@ -128,7 +140,7 @@ const kindText: Record<PointKind, string> = {
 };
 
 /** One line per point, read out by the keyboard cursor and listed in the table view. */
-export function describePoint(point: ChartPoint, timeZone?: string) {
+export function describePoint(point: ChartPoint, timeZone?: string, events: readonly ChartEvent[] = []) {
   const volume =
     point.kind === 'traded'
       ? ' · ' +
@@ -142,7 +154,38 @@ export function describePoint(point: ChartPoint, timeZone?: string) {
     silver(point.buy) +
     ' · Sell ' +
     silver(point.sell) +
-    volume
+    volume +
+    eventsAt(events, point.atMs)
+      .map((e) => ' · ' + e.label + ' (' + e.n + ')')
+      .join('')
+  );
+}
+
+/** Events in force at this time: the bands the point sits in. */
+export function eventsAt(events: readonly ChartEvent[], ms: number) {
+  return events.filter((e) => e.startMs <= ms && ms < e.endMs);
+}
+
+const signed = (pct: number) => (pct < 0 ? '−' : '+') + Math.abs(pct) + '%';
+
+/**
+ * The text under the chart for one band: "1 · Harvest failure · Sicily and Malta: prices +30%,
+ * supply −40% at full strength · Mon 10:00 to Wed 12:00". The band is a picture of this line.
+ */
+export function describeEvent(e: ChartEvent, timeZone?: string) {
+  return (
+    e.n +
+    ' · ' +
+    e.label +
+    ' · ' +
+    e.regionName +
+    ': prices ' +
+    signed(e.valuePercent) +
+    ', supply ' +
+    signed(e.targetPercent) +
+    ' at full strength · ' +
+    formatTime(e.startMs, timeZone) +
+    (e.active ? ', still in force' : ' to ' + formatTime(e.endMs, timeZone))
   );
 }
 

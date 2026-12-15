@@ -52,15 +52,16 @@ final class MarketService
         if (null === CommandInput::catalogId($commodity) || !$this->rules->known($commodity)) {
             throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
         }
-        $defaults = [];
+        $tick = $this->rules->tick($this->clock->now()->getTimestamp());
+        $ranks = [];
         foreach ($ports as $id) {
-            $line = $this->rules->lines($id, $this->port($id)['rank'])[$commodity] ?? null;
-            if (null !== $line) {
-                $defaults[$id] = $line;
+            $rank = $this->port($id)['rank'];
+            if (isset($this->rules->lines($id, $rank, $tick)[$commodity])) {
+                $ranks[$id] = $rank;
             }
         }
         $offers = [];
-        foreach ($this->market->product($commodity, $defaults) as $port => $listing) {
+        foreach ($this->market->product($commodity, $ranks) as $port => $listing) {
             $offers[] = ['port' => $port, ...$this->rules->publicQuote($listing['line'], $listing['stock'])];
         }
 
@@ -122,7 +123,11 @@ final class MarketService
             ];
         });
 
-        return [...$board, 'index' => ['tick' => $index['tick'], 'goods' => $index['goods']], 'news' => $this->index->news($index, $id)];
+        // Regional events in force here, so the board can say why a price moved (docs/economy.md#regional-market-events).
+        $region = $this->rules->events()->region($id);
+        $events = null === $region ? [] : array_values(array_filter($this->moves->events($this->clock->now(), $region, 0), static fn (array $e): bool => $e['active']));
+
+        return [...$board, 'index' => ['tick' => $index['tick'], 'goods' => $index['goods']], 'news' => $this->index->news($index, $id), 'events' => $events];
     }
 
     /** @param Order $order
@@ -143,8 +148,8 @@ final class MarketService
             'store','withdraw' => 'transfer','cast','haul' => 'fishing',default => 'market',
         };
         // Cargo moves to and from the entrepôt anywhere; only goods the town trades can be bought or sold.
-        $line = $this->rules->lines($id, $port['rank'])[$order['commodity']] ?? null;
-        if ('market' === $kind && null === $line) {
+        $listed = isset($this->rules->lines($id, $port['rank'], $this->rules->tick($this->clock->now()->getTimestamp()))[$order['commodity']]);
+        if ('market' === $kind && !$listed) {
             throw new MarketRefusal('not_traded', $port['name'].' does not trade '.$this->rules->name($order['commodity']).'.', 409);
         }
         $key = CommandKey::of($commandId, $kind, ['port' => $id, ...$order]);
@@ -152,7 +157,7 @@ final class MarketService
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
         for ($attempt = 1;; ++$attempt) {
             try {
-                return $db->transactional(fn (): array => $this->execute($userId, $captainId, $port, $line, $key, $order));
+                return $db->transactional(fn (): array => $this->execute($userId, $captainId, $port, $listed, $key, $order));
             } catch (RetryableException) {
                 if ($attempt >= 3) {
                     throw new MarketRefusal('busy', 'Market busy. Retry this order.', 503);
@@ -163,12 +168,12 @@ final class MarketService
     }
 
     /** @param Settlement $port
-     * @param Line|null $line  null for a transfer or a catch
-     * @param Order     $order
+     * @param bool  $listed whether the town trades the commodity (false for a transfer or a catch elsewhere)
+     * @param Order $order
      *
      * @return array<string,mixed>
      */
-    private function execute(int $userId, ?int $captainId, array $port, ?array $line, CommandKey $key, array $order): array
+    private function execute(int $userId, ?int $captainId, array $port, bool $listed, CommandKey $key, array $order): array
     {
         $db = $this->captains->connection();
         $utc = new \DateTimeZone('UTC');
@@ -278,10 +283,11 @@ final class MarketService
                 [$to, $commodity, CostBasis::after($costs[$to][$commodity] ?? null, $state->cargo($to)[$commodity] ?? 0, $order['units'], $moved)],
             ];
         } else {
-            if (null === $line) {
+            if (!$listed) {
                 throw new \LogicException('A market order needs a listed line.');
             }
-            $listing = $this->market->lock($id, $commodity, $line);
+            // The line in force when the row is locked, so an event ramp crossing a tick boundary between the check and the lock prices on the current half hour.
+            $listing = $this->market->lock($id, $port['rank'], $commodity);
             $stock = $listing['stock'];
             $line = $listing['line'];
             $buy = 'buy' === $order['side'];

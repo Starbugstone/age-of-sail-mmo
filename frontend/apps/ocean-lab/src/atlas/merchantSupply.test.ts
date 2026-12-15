@@ -17,7 +17,7 @@ const laneLines = towns.flatMap((town) => {
   const streams = portStreams(town.id);
   return market.goods
     .filter((id) => streams[id])
-    .map((id) => ({ port: town.id, id, line: market.line(id), streams: streams[id]! }));
+    .map((id) => ({ town, port: town.id, id, line: market.line(id), streams: streams[id]! }));
 });
 // A busy major port, a regional port, a small town, villages and a port with an export lane.
 const PARITY_PORTS = ['gn-3164603', 'gn-3181402', 'gn-2509954', 'gn-3185728', 'gn-363243', 'gn-3183719'];
@@ -119,16 +119,16 @@ describe('merchant supply', () => {
   });
 
   it('projects the same stock whether or not a reader wrote it down in between', () => {
-    for (const { port, id, line } of laneLines.slice(0, 200)) {
+    for (const { town, id, line } of laneLines.slice(0, 200)) {
       const start = { units: line.target - Math.floor(line.target / 3), tick: Math.floor(NOON / TICK_MS), merchant: 0 };
       for (const [t1, t2] of [
         [NOON + 600000, NOON + 4 * TICK_MS + 1234],
         [NOON + TICK_MS - 1, NOON + TICK_MS],
         [NOON + 3 * TICK_MS + 5, NOON + 20 * TICK_MS],
       ] as const) {
-        const mid = soloListing(port, id, line, start, t1);
-        const direct = soloListing(port, id, line, start, t2);
-        const again = soloListing(port, id, line, { units: mid.stock, tick: mid.tick, merchant: mid.merchant }, t2);
+        const mid = soloListing(town, id, start, t1);
+        const direct = soloListing(town, id, start, t2);
+        const again = soloListing(town, id, { units: mid.stock, tick: mid.tick, merchant: mid.merchant }, t2);
         // Writing the projection changes nothing unless it clamped at the stalls' capacity.
         const unclamped = mid.stock > 0 && mid.stock < 2 * line.target;
         if (unclamped) expect(again.stock).toBe(direct.stock);

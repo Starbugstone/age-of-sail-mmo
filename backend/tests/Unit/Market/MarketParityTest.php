@@ -36,7 +36,7 @@ final class MarketParityTest extends TestCase
         /** @var array<string, array<string, mixed>> $lines */
         $lines = self::fixture()['lines'];
         foreach ($lines as $port => $expected) {
-            self::assertSame($expected, $rules->lines($port, $ranks[$port]), $port);
+            self::assertSame($expected, $rules->calmLines($port, $ranks[$port]), $port);
         }
     }
 

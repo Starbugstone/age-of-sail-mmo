@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Market\MarketHistory;
+use App\Market\MarketMoves;
 use App\Market\MarketRules;
 use App\Market\PortMarket;
 use App\World\WorldMap;
@@ -29,7 +30,7 @@ final class MarketHistoryTest extends WebCase
         $tick = $this->rules()->tick(strtotime('2026-12-13 12:05:00 UTC'));
         // Burano grain priced from a shortage; Venice wine (no lane calls there) touched but back at its default.
         $this->stock(self::BURANO, 'grain', units: 11, tick: $tick, reserve: 27, base: 512);
-        $wine = $this->rules()->lines(self::VENICE, 1)['wine'];
+        $wine = $this->rules()->calmLines(self::VENICE, 1)['wine'];
         self::assertArrayNotHasKey('wine', $this->rules()->trade(self::VENICE)['traffic'] ?? []);
         $this->stock(self::VENICE, 'wine', units: $wine['target'], tick: $tick - 3);
         // Merchant calls are stock (docs/economy.md#merchant-supply): a line a lane serves moves off
@@ -276,7 +277,7 @@ final class MarketHistoryTest extends WebCase
         }
         $untraded = null;
         foreach (static::getContainer()->get(WorldMap::class)->region()['settlements'] as $town) {
-            if (!isset($this->rules()->lines($town['id'], $town['rank'])['silk'])) {
+            if (!isset($this->rules()->calmLines($town['id'], $town['rank'])['silk'])) {
                 $untraded = $town['id'];
                 break;
             }
@@ -297,7 +298,7 @@ final class MarketHistoryTest extends WebCase
         /** @var CacheInterface $cache */
         $cache = $c->get('cache.app');
 
-        return new MarketHistory($this->db(), $this->market(), $this->rules(), $c->get(WorldMap::class), $c->get(ClockInterface::class), $cache, $keep);
+        return new MarketHistory($this->db(), $this->market(), $this->rules(), $c->get(MarketMoves::class), $c->get(WorldMap::class), $c->get(ClockInterface::class), $cache, $keep);
     }
 
     private function rules(): MarketRules

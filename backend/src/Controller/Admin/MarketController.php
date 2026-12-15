@@ -9,6 +9,7 @@ use App\Market\MarketIndex;
 use App\Market\MarketRules;
 use App\Market\PortMarket;
 use App\World\WorldMap;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,7 +22,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class MarketController extends AbstractController
 {
     #[Route('', name: 'admin_markets', methods: ['GET'])]
-    public function page(Request $request, WorldMap $world, PortMarket $markets, MarketRules $rules): Response
+    public function page(Request $request, WorldMap $world, PortMarket $markets, MarketRules $rules, ClockInterface $clock): Response
     {
         $id = $request->query->getString('port', 'gn-3164603');
         $port = $world->settlement($id) ?? throw $this->createNotFoundException();
@@ -33,7 +34,7 @@ final class MarketController extends AbstractController
             $quotes[$key] = ['buy' => $rules->quote($row['line'], $row['stock'], true, 1), 'sell' => $rules->quote($row['line'], $row['stock'], false, 1)];
         }
 
-        return $this->render('admin/markets.html.twig', ['towns' => $towns, 'port' => $port, 'listings' => $list, 'quotes' => $quotes, 'defaults' => $rules->lines($id, $port['rank'])]);
+        return $this->render('admin/markets.html.twig', ['towns' => $towns, 'port' => $port, 'listings' => $list, 'quotes' => $quotes, 'defaults' => $rules->lines($id, $port['rank'], $rules->tick($clock->now()->getTimestamp()))]);
     }
 
     #[Route('/{port}/{key}', name: 'admin_markets_save', requirements: ['port' => 'gn-[0-9]{1,10}', 'key' => '[a-z-]{1,32}'], methods: ['POST'])]

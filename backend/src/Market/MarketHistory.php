@@ -20,10 +20,11 @@ use Symfony\Contracts\Cache\ItemInterface;
  * history with it.
  *
  * @phpstan-import-type PublicQuote from MarketRules
+ * @phpstan-import-type EventView from MarketMoves
  *
  * @phpstan-type Price array{buy:int,sell:int}
  * @phpstan-type Point array{tick:int,atMs:int,buy:int,sell:int,bought:int,sold:int}
- * @phpstan-type Series array{port:?string,commodity:string,ports:int,tickMs:int,from:int,opening:array{buy:int,sell:int,recorded:bool},points:list<Point>,live:array{tick:int,atMs:int,buy:int,sell:int}}
+ * @phpstan-type Series array{port:?string,commodity:string,ports:int,tickMs:int,from:int,opening:array{buy:int,sell:int,recorded:bool},points:list<Point>,live:array{tick:int,atMs:int,buy:int,sell:int},events:list<EventView>}
  * @phpstan-type Sample array{tick:int,lines:int,written:int,pruned:int,ms:int}
  */
 final class MarketHistory
@@ -41,6 +42,7 @@ final class MarketHistory
         private readonly Connection $db,
         private readonly PortMarket $market,
         private readonly MarketRules $rules,
+        private readonly MarketMoves $moves,
         private readonly WorldMap $world,
         private readonly ClockInterface $clock,
         private readonly CacheInterface $cache,
@@ -129,12 +131,12 @@ final class MarketHistory
         }
         if (null !== $port) {
             $town = $this->world->settlement($port) ?? throw new MarketRefusal('port_unknown', 'Unknown port.', 404);
-            if (!isset($this->rules->lines($port, $town['rank'])[$commodity])) {
+            if (!isset($this->rules->calmLines($port, $town['rank'])[$commodity])) {
                 throw new MarketRefusal('not_traded', $town['name'].' does not trade '.$this->rules->name($commodity).'.', 409);
             }
         }
         $now = $this->clock->now()->getTimestamp();
-        $key = 'market_history_'.$this->rules->version().'_'.($port ?? 'map').'_'.$commodity.'_'.intdiv($now, self::CACHE_SECONDS);
+        $key = 'market_history_'.$this->rules->version($this->rules->tick($now)).'_'.($port ?? 'map').'_'.$commodity.'_'.intdiv($now, self::CACHE_SECONDS);
 
         /** @var Series */
         return $this->cache->get($key, function (ItemInterface $item) use ($commodity, $port): array {
@@ -183,7 +185,24 @@ final class MarketHistory
             'port' => $port, 'commodity' => $commodity, 'ports' => $count, 'tickMs' => $this->rules->tickStartMs(1),
             'from' => $from, 'opening' => $opening, 'points' => $points,
             'live' => ['tick' => $tick, 'atMs' => (int) $now->format('Uv'), 'buy' => self::mean($live['buy'], $count), 'sell' => self::mean($live['sell'], $count)],
+            'events' => $this->annotations($commodity, $port, $from, $tick),
         ];
+    }
+
+    /**
+     * The regional events that moved this good inside the window: the port's region, or every
+     * region for the map average. They are part of the price already; these only name them.
+     *
+     * @return list<EventView>
+     */
+    private function annotations(string $commodity, ?string $port, int $from, int $tick): array
+    {
+        $region = null === $port ? null : $this->rules->events()->region($port);
+        if (null !== $port && null === $region) {
+            return [];
+        }
+
+        return $this->moves->eventsSince($from, $tick, $region, $commodity);
     }
 
     /** @return list<array{id:string,rank:int}> */

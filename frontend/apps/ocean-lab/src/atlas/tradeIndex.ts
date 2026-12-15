@@ -1,5 +1,6 @@
 import rules from '@shared/data/economy/coastal-markets.json';
 import { towns } from './directory';
+import { soloEvents, type RegionalEvents } from './regionalEvents';
 import { distance } from './geography';
 import type { Town } from './chart';
 import type { SoloStore } from './soloStore';
@@ -36,15 +37,19 @@ export function mapIndex(entries: Iterable<{ port: string; commodity: string; li
 }
 
 /**
- * Every listed line on the map at `now`, like PortMarket::survey: its defaults or, in solo play,
- * the saved stock as it recovers, with the built-in timetable's merchant units.
+/**
+ * Every listed line on the map at `now`, like PortMarket::survey: untouched or, in solo play, at
+ * the saved stock as it recovers, both through the public event schedule, with the built-in
+ * timetable's merchant units.
  */
-export function* survey(saved: ReturnType<typeof soloStocks> = {}, now = Date.now()) {
+export function* survey(
+  saved: ReturnType<typeof soloStocks> = {},
+  now = Date.now(),
+  events: RegionalEvents = soloEvents,
+) {
   for (const town of towns) {
-    const market = profile(town);
-    for (const id of market.goods) {
-      const line: Line = market.line(id);
-      const { stock } = soloListing(town.id, id, line, saved[town.id + '/' + id], now);
+    for (const id of profile(town).goods) {
+      const { line, stock } = soloListing(town, id, saved[town.id + '/' + id], now, events);
       yield { port: town.id, commodity: id, line, basis: stock };
     }
   }

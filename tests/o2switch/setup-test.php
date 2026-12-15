@@ -47,6 +47,7 @@ try {
     checkSetup($config['ssh_key'] === '' && $config['php_bin'] === PHP_BINARY, 'Public HTTPS must not require an SSH key; record actual PHP binary');
     checkSetup(str_contains($env, 'account_testuser:'.rawurlencode('dummy-only:pa%ss$word!()/@').'@localhost:3306/account_test-db?'), 'Encode special characters and retain distinct database/user names');
     checkSetup((bool)preg_match('/APP_SECRET=[a-f0-9]{64}\n/', $env), 'Generate application secret');
+    checkSetup((bool)preg_match('/MARKET_EVENT_SEED=[1-9][0-9]{0,17}\n/', $env), 'Generate the market event seed');
     checkSetup(!str_contains($output, 'dummy') && !str_contains(file_get_contents("$root/control/config.json"), 'dummy'), 'No secrets in output/config JSON');
     foreach (['control/config.json', 'shared/.env.local', 'shared/github-token'] as $file) checkSetup((fileperms("$root/$file") & 0777) === 0600, 'Private file permissions');
     checkSetup(!file_exists("$root/state/enabled"), 'Setup must leave deployment disabled');

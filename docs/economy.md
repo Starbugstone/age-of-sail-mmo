@@ -73,7 +73,7 @@ A touched line writes a row on every tick until its stock, and so its live price
 
 **With merchant supply** (issue #30, 2026-12-15). Lanes move about 1,830 lines without any player, so history is no longer quiet at low population. In the same dev stack, 60 consecutive samples with no trades wrote 1,237–1,383 rows each (median about 1,275, including map averages) and `record()` took a median of 145 ms (127–340 ms). At 7 days that was about 430,000 rows, roughly 66 MB by the table above's ratio of size to rows. At the 3-day retention it is about 184,000 rows, roughly 28 MB; real trading adds to it. Re-measure on the shared host before raising the retention. Writing a merchant-only move only past a threshold remains an option if it is still too high.
 
-**Reading.** `GET /api/v1/markets/history/{commodity}` ([API](api.md#price-history)) reads the kept rows of one port or of `*` by primary key (at most `history_ticks` rows), the latest older row as the opening price and one read of `port_stock` for the live price. The answer is cached for 60 seconds. The chart shows buy as a solid line and sell as a dashed line, each labelled with its price at the right end, in steps, because a price holds until the next sample. Filled points are ticks where captains traded (observed). Hollow points are ticks where only recovery moved the price (projected). A ringed point is the live price. Bars under the chart show units traded. Arrow keys, Page Up/Down, Home and End move a cursor that reads each point aloud; **Show as table** lists every point. The chart has no animation, and the dimming while a refresh loads is the only transition, which reduced motion turns off. An open chart refreshes every minute while the tab is visible.
+**Reading.** `GET /api/v1/markets/history/{commodity}` ([API](api.md#price-history)) reads the kept rows of one port or of `*` by primary key (at most `history_ticks` rows), the latest older row as the opening price and one read of `port_stock` for the live price. The answer is cached for 60 seconds. The chart shows buy as a solid line and sell as a dashed line, each labelled with its price at the right end, in steps, because a price holds until the next sample. Filled points are ticks where captains traded (observed). Hollow points are ticks where only recovery moved the price (projected). A ringed point is the live price. Bars under the chart show units traded. Shaded, numbered bands mark [regional market events](#regional-market-events), each listed in words under the chart. Arrow keys, Page Up/Down, Home and End move a cursor that reads each point aloud; **Show as table** lists every point. The chart has no animation, and the dimming while a refresh loads is the only transition, which reduced motion turns off. An open chart refreshes every minute while the tab is visible.
 
 **Solo play** keeps no price history. Its markets live in one browser save and change only when this player trades, so a chart would show nothing new; the buttons are hidden offline and for guests.
 
@@ -285,7 +285,7 @@ Solo mode keeps its own purse, hold, entrepôt and stocks in one browser storage
 
 ## Market moves
 
-The **Market moves** feed reports large orders, for example "Captain Rossi sold 600 sacks of grain at Venice: price −17%" ([decision](decisions.md#2026-12-15--live-order-pricing-and-public-market-prices)). World events (#31) will use the same feed with entry kind `event`; the table, the API and the client already accept that kind.
+The **Market moves** feed reports large orders, for example "Captain Rossi sold 600 sacks of grain at Venice: price −17%" ([decision](decisions.md#2026-12-15--live-order-pricing-and-public-market-prices)), and [regional market events](#regional-market-events) when they start, for example "Harvest failure · Sicily and Malta: grain prices +30% for about 2 days" (entry kind `event`).
 
 **What counts as large.** An order is large when it moves the line's posted mid price by 5% or more (`MarketMoves::THRESHOLD_BP`) and is worth at least 20 silver (`MIN_TOTAL_MINOR`). The value floor keeps two-sack village orders out of the feed. Both numbers are tuning defaults. The move is measured between the live spot mid price at the stock before the order and after it, on the same curve the board posts and orders are priced on ([order pricing](#order-pricing)). `MarketMoves::price()` is the only place that names the pricing function. With today's tuning a Venice grain line (reserve about 620 sacks, 18% swing) needs about 175 sacks for 5%. On a small line the 20-silver floor usually binds first.
 
@@ -311,6 +311,65 @@ The game reads the feed when it opens and then about once a minute while the tab
 
 **Migration and rollback.** Migration `20261215190000` adds the `market_move` table, `captain.watched_goods`, `captain.market_moves_seen_id` and `user_account.market_name_hidden` (default 0: named). It is additive: an older release ignores all four. Roll back the code first. The down migration drops the feed, every watched list and seen mark, and every opt-out. Trades, receipts and ledger rows are untouched. Restore a backup if the opt-outs must survive a schema rollback.
 
+## Regional market events
+
+Without players most lines would sit at their defaults, and the public prices could be solved once and copied forever. Regional events move prices on their own: a harvest failure, a bumper harvest, storms closing a coast, a blockade, shipyards buying timber, a rich fishing season ([decision](decisions.md#2026-12-15--regional-market-events)). Rules: [`RegionalEvents`](../backend/src/Market/RegionalEvents.php), mirrored for solo play by [`atlas/regionalEvents.ts`](../frontend/apps/ocean-lab/src/atlas/regionalEvents.ts); tuning: [`market-events.json`](../shared/data/economy/market-events.json).
+
+**Regions.** Eleven regions group the atlas's country codes, with two latitude/longitude cuts that split Italy into the Ligurian and Tyrrhenian coast, the Italian Adriatic and Sicily with Malta: Iberian coast, Barbary coast, Tunisia and Tripolitania, Provence and Corsica, Eastern Adriatic, Greek coasts and islands, Anatolia and the Straits, and the Levant, Cyprus and Egypt (35 to 209 ports each). The country of each town is exact data. The HUD's sea basins were considered and rejected: their boxes put Naples in the Adriatic. `goods.json` origin boxes cover only the towns that make a speciality. [`tools/economy/market-regions.mjs`](../tools/economy/market-regions.mjs) bakes each port's region, the goods each region *makes* (a port's export staple or speciality) and the goods it *trades widely* (listed by at least 20% of its ports) into `market-regions.json`; `npm run test:trade-tools` fails if the table is stale.
+
+**Schedule.** Each region runs on windows of 5 UTC days, offset per region so regions do not all turn over on the same date. A window holds at most one event, drawn only from the seed, the region and the window's first UTC date with the shared `scheduleHash`:
+
+1. with a 70% chance there is an event;
+2. its kind is weighted among the kinds that have a candidate good in the region;
+3. its good is one of the candidates: what the region makes, or trades widely, filtered by the kind's list;
+4. it starts within the window's first day, on a half-hour tick, and lasts 1 to 3 days.
+
+Every event ends at least one day before its window does. Each region therefore has a quiet run at the end of every window, and one event at a time.
+
+**What an event changes.** The shift applies at one place, `MarketRules::lines()`, to the line's target (reserve) and value; flow and swing are kept, so stock recovers at the usual speed towards the new target. A shift ramps linearly over 6 hours (12 ticks) at each end, so no price steps at midnight or at the start tick. Each tick moves a shift by at most 1/12 of its full value; with the defaults the target moves at most 4.2% of the reserve a tick, slower than a default line recovers (about 5%), so an untouched line keeps up with its target. An admin override of reserve or price pins that field: the event moves only the fields left at their defaults.
+
+| Kind (`market-events.json`) | Weight | Goods | Target | Value |
+| --- | ---: | --- | ---: | ---: |
+| Harvest failure | 3 | made: grain, olive oil, wine, figs, currants, cotton, sugar, dates, saffron | −40% | +30% |
+| Bumper harvest | 3 | same | +40% | −20% |
+| Storms close the coast | 2 | traded widely: any | −30% | +20% |
+| Blockade | 1 | traded widely: any | −50% | +40% |
+| Shipyards buying | 1 | traded widely: timber, cork | −25% | +25% |
+| Rich fishing season | 1 | made: fresh and salted fish | +40% | −20% |
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `windowDays` | 5 | One possible event per region every 5 days |
+| `chancePercent` | 70 | With 11 regions, about 1.5 new events a day and 3 to 4 in force at once |
+| `startWithinTicks` | 48 | Start within the window's first day |
+| `minDurationTicks` / `maxDurationTicks` | 48 / 144 | 1 to 3 days |
+| `rampTicks` | 12 | 6 hours up, 6 hours down |
+| `quietTicks` | 48 | Every window ends with a calm day (checked against the other settings by `market-regions.test.mjs`) |
+| `tradedPercent` | 20 | A good counts as widely traded in a region when 20% of its ports list it |
+
+All numbers are tuning defaults, not measured.
+
+**Projection across a boundary.** The existing rule holds: advance with the old rate up to the event boundary, then the new one. `MarketRules::advance()` moves a stock row from the tick it was written to now one half hour at a time at the line in force during that half hour; it computes this in closed form between the ticks where the shift changes (only ramp ticks), so it equals the tick-by-tick walk exactly. The work is bounded: when the region's last quiet run (a full day with no event) lies after the row's tick and the line's recovery covers the widest possible gap within it, the stock is known to sit at its calm target at the end of that run, and the walk starts there, at most one window back. A line whose admin recovery rate is too slow for that walks at most 30 days (`MAX_CATCHUP_TICKS`). An untouched line, and a stock row created by an order or an admin edit, starts from `rest()`: its calm target advanced the same way, so creating a row never moves a price. `RegionalEventsTest` checks advance() against the tick-by-tick walk on more than 500 cases and the long-gap shortcut against a 30-day walk.
+
+**With merchant supply.** Events touch only the stored balance's recovery. [Merchant units](#merchant-supply) are added on read from the timetable and the line in force at that moment, so a lot is sized from the shifted target during an event (a harvest failure's smaller target means smaller lots) and from the calm target after it. A row stores the merchant units of the moment it was written (`merchant_flow`), so `units − merchant_flow` is the balance that `advance()` carries across the boundaries, and the read adds the merchant units of its own moment. `MarketEventsTest` and `regionalEvents.test.ts` buy mid-event and read the line after the event ends, checking both against this rule.
+
+**Caches.** `MarketRules::version(tick)` includes a signature of the shifts in force, and the map index and price history cache keys include it, so a cached answer never outlives a change of shift. The product search and the board are not cached.
+
+**Price history.** The cron's sample prices lines with the shift in force, so an event's ramp is recorded like any other price change. A line's default, the price an untouched line is compared with before it has a row and the chart's unrecorded opening price, is its calm line at its calm target. An untouched line that an event moves therefore gets rows during the event, and returns to none needed once it settles back.
+
+**Server schedule and solo play.** The server seeds its schedule from its own private setting, `MARKET_EVENT_SEED` (a positive integer; [deployment](deployment.md#5-add-the-mail-settings-and-the-database-version)), so nobody can read the coming events from the public data. It is not derived from `APP_SECRET`: rotating the secret after a leak never redraws the economy mid-event, and a leaked secret does not reveal the schedule. Changing the seed redraws every coming event; the feed keeps the wording of entries already written. Unset, dev and test use the public seed; production with events on refuses to run, and its readiness check fails, so such a release never goes live. Solo play draws the public seed of `market-events.json` in the browser, and its boards, offers and map index move with it. Guests play solo and see solo events. `MARKET_EVENTS=0` turns events off; the functional tests run with it so fixed prices stay fixed, and `MarketEventsTest` turns them on. Vitest runs solo play calm for the same reason. `market-events-parity.json` pins the public schedule, the shifted lines and the projections for both implementations.
+
+**Where players see events.**
+
+- The feed: `app:cron:run` writes one `event` entry for each event that started in the last 24 hours, dated at its start, with the full value shift as the move. It is keyed by `market_move.event_key` (unique), so a second run, overlapping runs or a run after a gap never write an entry twice. A captain carrying or watching the good hears of it at sea and in "While you were away".
+- The board: each good an event moves carries a text note, for example "Harvest failure · Sicily and Malta: prices +30%, supply −40% at full strength, easing in about 20 h". Online the board's `events` list names the events; solo play draws them.
+- The price history chart: each event that moved the good inside the window is a shaded band with a number at its start, clipped to the window, and a numbered line under the chart in words, for example "1 · Harvest failure · Sicily and Malta: prices +30%, supply −40% at full strength · Mon 10:00, still in force". A port's chart shows its region's events; the map average shows every region's. The keyboard readout names the events a point sits in. The history answer carries them as `events`.
+- `GET /api/v1/markets/events` lists started events of the last week, all regions and goods.
+
+Nothing about an event is shown before it starts.
+
+**Migration and rollback.** Migration `20261215210000` adds the nullable `market_move.event_key` with a unique index. It is additive: an older release ignores the column and shows event entries with its generic wording. To roll back, deploy the previous release: prices return to the calm lines at once (a step of up to the active shift), and stock rows keep their units. The down migration drops the column; event entries stay and read as generic events.
+
 ## Administrative changes
 
 Each **Town markets** save locks one `port_stock` row using the same insert and locking read as a player order. The form must match both its revision and the projected stock. Trades and admin changes increment the revision. A stale or repeated request changes nothing. After an interrupted response, reload the board and check the admin log. Policy values use integer soldi (10–100,000), reserve (1–10,000), recovery (zero to reserve per half-hour) and stock (zero to twice reserve). A save sets the displayed stock as it stands at that moment, merchant units included, and stores the merchant units of the new policy (a lot sized to the new reserve) beside it, so the next read shows exactly the saved stock and merchants carry on moving it from there. A reset clears the three policy overrides and starts from the default reserve plus the current merchant units, like an untouched line. All figures are tuning limits.
@@ -333,7 +392,7 @@ Each port/commodity has an InnoDB row keyed by (port_id, commodity_id): stock, t
 
 Read projections are pure and do not write each market on every poll. Compute stock at an authoritative UTC time by advancing the stored value over elapsed time. Apply production and consumption, clamp within bounds, retain fractional carry and account for unfulfilled demand if modelled. Production can depend on input stocks in later iterations; keep initial commodity rates independent. To avoid a permanent surplus or shortage, give net flow a bounded tendency toward a port-specific target while allowing meaningful producer/consumer differences. NPC commerce supplies liquidity and counteracts low population; never conjure cargo for a player without recording its source.
 
-When a world event changes a rate, advance using the previous rate until the event boundary, then apply the new rate. Use persisted time-stamped event definitions and deterministic catch-up rules; cap catch-up computational work, not the economy's logical clock. Cron may maintain event schedules, retention and aggregate price history; it is not required for every trade or second of simulation.
+When a world event changes a rate, advance using the previous rate until the event boundary, then apply the new rate ([regional market events](#regional-market-events) do this). Use deterministic time-stamped event definitions and deterministic catch-up rules; cap catch-up computational work, not the economy's logical clock. Cron may maintain event schedules, retention and aggregate price history; it is not required for every trade or second of simulation.
 
 ### Pricing
 

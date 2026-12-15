@@ -33,7 +33,9 @@ final class MarketIndex
 
     private function key(): string
     {
-        return 'market_index_'.$this->rules->version().'_'.$this->rules->tick($this->clock->now()->getTimestamp());
+        $tick = $this->rules->tick($this->clock->now()->getTimestamp());
+
+        return 'market_index_'.$this->rules->version($tick).'_'.$tick;
     }
 
     /** @return Index */

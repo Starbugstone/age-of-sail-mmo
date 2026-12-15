@@ -390,8 +390,8 @@ final class MarketTest extends WebCase
 
         // Chioggia's glass down to a fifth of its reserve: a shortage that Venice hears about.
         $rules = static::getContainer()->get(MarketRules::class);
-        $target = $rules->lines('gn-3178784', 3)['glass']['target'];
         $tick = $rules->tick($clock->now()->getTimestamp());
+        $target = $rules->lines('gn-3178784', 3, $tick)['glass']['target'];
         $index = static::getContainer()->get(MarketIndex::class);
         $cached = $index->snapshot();
         $db->insert('port_stock', ['settlement_id' => 'gn-3178784', 'commodity_id' => 'glass', 'units' => intdiv($target, 5), 'tick' => $tick]);

@@ -26,7 +26,7 @@ final class MarketRulesTest extends TestCase
     {
         $all = [];
         foreach (json_decode((string) file_get_contents(self::dir().'/world/mediterranean/atlas.json'), true, 32, \JSON_THROW_ON_ERROR)['towns'] as $town) {
-            foreach ($rules->lines($town['id'], $town['rank']) as $good => $line) {
+            foreach ($rules->calmLines($town['id'], $town['rank']) as $good => $line) {
                 $all[] = ['port' => $town['id'], 'rank' => $town['rank'], 'good' => $good, 'line' => $line];
             }
         }
@@ -47,13 +47,13 @@ final class MarketRulesTest extends TestCase
     public function testABulkOrderPaysAlongTheCurveAsTheDecisionRecordSays(): void
     {
         $rules = new MarketRules(self::dir());
-        $venice = $rules->lines('gn-3164603', 1)['grain'];
+        $venice = $rules->calmLines('gn-3164603', 1)['grain'];
         self::assertSame(186, $rules->unit($venice, 624, true));
         self::assertSame([930, 841], [$rules->quote($venice, 624, true, 5), $rules->quote($venice, 619, false, 5)]);
-        $premium = static fn (string $port, int $rank, int $units): float => self::premium($rules, $rules->lines($port, $rank)['grain'], $units);
+        $premium = static fn (string $port, int $rank, int $units): float => self::premium($rules, $rules->calmLines($port, $rank)['grain'], $units);
         self::assertEqualsWithDelta(1.4, $premium('gn-3164603', 1, 100), 0.05);
         self::assertEqualsWithDelta(8.6, $premium('gn-3164603', 1, 600), 0.05);
-        $burano = $rules->lines('gn-3181402', 4)['grain'];
+        $burano = $rules->calmLines('gn-3181402', 4)['grain'];
         self::assertGreaterThan(28, $premium('gn-3181402', 4, $burano['target']));
         self::assertLessThan(34, $premium('gn-3181402', 4, $burano['target']));
         self::assertNull($rules->quote($burano, 1, true, 2));
@@ -125,7 +125,7 @@ final class MarketRulesTest extends TestCase
         self::assertGreaterThan(1000, $served);
         // Venice grain: 169 trading calls a day raise its 32 sacks a half-hour by about half.
         self::assertSame(169, $rules->trade('gn-3164603')['traffic']['grain'] ?? null);
-        self::assertSame(48, $rules->lines('gn-3164603', 1)['grain']['flow']);
+        self::assertSame(48, $rules->calmLines('gn-3164603', 1)['grain']['flow']);
     }
 
     public function testTheOrderLimitAllowsTwoPercent(): void

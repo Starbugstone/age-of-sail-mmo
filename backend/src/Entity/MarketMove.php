@@ -9,14 +9,16 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * One entry of the public market moves feed (docs/economy.md#market-moves). An `order` entry is
- * written by the trade transaction that committed its receipt, at most once per receipt; `event`
- * is reserved for world events (#31). Written and read with DBAL (App\Market\MarketMoves); mapped
+ * written by the trade transaction that committed its receipt, at most once per receipt; an `event`
+ * entry is written by the cron once a regional market event has started, at most once per
+ * `event_key` (App\Market\RegionalEvents). Written and read with DBAL (App\Market\MarketMoves); mapped
  * for schema validation only. The captain's name is not stored: the feed reads it, and the
  * account's opt-out, when it is served.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'market_move')]
 #[ORM\UniqueConstraint(name: 'uniq_move_receipt', columns: ['receipt_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_move_event', columns: ['event_key'])]
 #[ORM\Index(name: 'idx_move_commodity', columns: ['commodity_id', 'id'])]
 #[ORM\Index(name: 'idx_move_created', columns: ['created_at'])]
 class MarketMove
@@ -65,6 +67,10 @@ class MarketMove
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
+
+    /** For an event: region/startDay/kind/good/startTick-endTick (RegionalEvents), unique; null for an order. */
+    #[ORM\Column(length: 96, nullable: true)]
+    private ?string $eventKey = null;
 
     private function __construct(string $kind, \DateTimeImmutable $at)
     {

@@ -17,6 +17,11 @@ namespace App\Market;
  */
 final class MarketRules
 {
+    /**
+     * Catch-up cap for a stock row whose recovery cannot settle within an event-free run (an admin
+     * recovery rate far below the default): the projection then starts at most this many ticks back.
+     */
+    public const MAX_CATCHUP_TICKS = 1440;
     /** @var Rules */
     private array $rules;
     /** @var array<string,int> */
@@ -30,8 +35,17 @@ final class MarketRules
     private int $produceBias;
     private int $wantBias;
     private string $version;
+    private RegionalEvents $events;
+    /** @var array<string,array<string,Line>> lines before events, by port and rank */
+    private array $base = [];
 
-    public function __construct(string $sharedDataDir)
+    /**
+     * @param int|null $marketEventSeed The server's own schedule seed (MARKET_EVENT_SEED), so its
+     *                                  events cannot be read from the public data; null uses the
+     *                                  public seed (solo play, parity vectors, dev and test)
+     * @param bool     $marketEvents    false keeps every market calm (MARKET_EVENTS=0 in the test env)
+     */
+    public function __construct(string $sharedDataDir, ?int $marketEventSeed = null, bool $marketEvents = true)
     {
         /** @var Rules $rules */
         $rules = json_decode((string) file_get_contents($sharedDataDir.'/economy/coastal-markets.json'), true, 32, \JSON_THROW_ON_ERROR);
@@ -56,13 +70,53 @@ final class MarketRules
         /** @var array{towns:array<string,Trade>} $ports */
         $ports = json_decode($table, true, 32, \JSON_THROW_ON_ERROR);
         $this->towns = $ports['towns'];
-        $this->version = substr(md5($catalogue.$table.json_encode($this->rules, \JSON_THROW_ON_ERROR)), 0, 12);
+        $events = (string) file_get_contents($sharedDataDir.'/economy/market-events.json').file_get_contents($sharedDataDir.'/economy/market-regions.json');
+        $this->events = new RegionalEvents($sharedDataDir, $marketEventSeed, $marketEvents);
+        $this->version = substr(md5($catalogue.$table.$events.json_encode($this->rules, \JSON_THROW_ON_ERROR).($marketEventSeed ?? 'public').($marketEvents ? '' : 'calm')), 0, 12);
     }
 
-    /** Changes whenever a definition that moves a price or a listing changes. */
-    public function version(): string
+    /** The container's factory: the schedule seed from MARKET_EVENT_SEED (see eventSeed()). */
+    public static function fromEnv(string $sharedDataDir, string $marketEventSeed, string $environment, bool $marketEvents): self
     {
-        return $this->version;
+        return new self($sharedDataDir, self::eventSeed($marketEventSeed, $environment, $marketEvents), $marketEvents);
+    }
+
+    /**
+     * The online event schedule's seed (docs/economy.md#regional-market-events). It is its own
+     * setting, not derived from APP_SECRET, so rotating the secret never redraws the economy and a
+     * leaked secret does not reveal the schedule. Changing it redraws every coming event. Unset,
+     * dev and test use the public seed; production with events on refuses to run without it, and
+     * the readiness check reports that before a release goes live.
+     */
+    public static function eventSeed(string $raw, string $environment, bool $marketEvents): ?int
+    {
+        $raw = trim($raw);
+        if ('' === $raw) {
+            if ('prod' === $environment && $marketEvents) {
+                throw new \RuntimeException('Set MARKET_EVENT_SEED to a private positive integer, or MARKET_EVENTS=0 (docs/deployment.md).');
+            }
+
+            return null;
+        }
+        if (1 !== preg_match('/^[1-9]\d{0,17}$/D', $raw)) {
+            throw new \RuntimeException('MARKET_EVENT_SEED must be a positive integer of at most 18 digits.');
+        }
+
+        return (int) $raw;
+    }
+
+    /**
+     * Changes whenever a definition that moves a price or a listing changes, or an event shift in
+     * force at this tick changes: every cache of prices keys on it.
+     */
+    public function version(int $tick): string
+    {
+        return $this->version.'-'.$this->events->signature($tick);
+    }
+
+    public function events(): RegionalEvents
+    {
+        return $this->events;
     }
 
     /** Any commodity a hold or entrepôt may carry: the staples, then the regional goods. */
@@ -110,11 +164,108 @@ final class MarketRules
 
     /**
      * The goods this settlement trades, staples first. A town exports and imports one staple, makes
-     * up to two regional goods cheaply and wants a few others dearly (port-goods.json).
+     * up to two regional goods cheaply and wants a few others dearly (port-goods.json). A regional
+     * event in force at this tick shifts a line's target and value (RegionalEvents).
      *
      * @return array<string,Line>
      */
-    public function lines(string $port, int $rank): array
+    public function lines(string $port, int $rank, int $tick): array
+    {
+        $region = $this->events->region($port);
+        $lines = [];
+        foreach ($this->calmLines($port, $rank) as $id => $line) {
+            $lines[$id] = $this->shifted($line, $this->events->shift($region, $id, $tick));
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The one place events touch a line: target and value shifted by whole percents, flow and
+     * swing kept, so recovery speed does not change with an event.
+     *
+     * @param Line                        $line
+     * @param array{target:int,value:int} $shift
+     *
+     * @return Line
+     */
+    private function shifted(array $line, array $shift): array
+    {
+        if (0 === $shift['target'] && 0 === $shift['value']) {
+            return $line;
+        }
+
+        return [...$line, 'target' => max(2, intdiv($line['target'] * (100 + $shift['target']), 100)), 'value' => max(1, intdiv($line['value'] * (100 + $shift['value']), 100))];
+    }
+
+    /**
+     * Stock advanced from tick $from to tick $to by the recovery rule, each half hour at the line
+     * in force during it: the old rate up to an event boundary, the new one after
+     * (docs/economy.md#regional-market-events). Exact and bounded: when the region had an
+     * event-free run long enough for this line to settle at its calm target, the walk starts at
+     * the end of that run; otherwise (an admin recovery rate far below the default) it starts at
+     * most MAX_CATCHUP_TICKS back.
+     *
+     * @param (\Closure(Line): Line)|null $policy the stock row's admin overrides
+     */
+    public function advance(string $port, int $rank, string $id, int $units, int $from, int $to, ?\Closure $policy = null): int
+    {
+        $base = $this->calmLines($port, $rank)[$id] ?? throw new \LogicException('Not listed: '.$id);
+        $policy ??= self::unchanged(...);
+        $calm = $policy($base);
+        if ($to <= $from || 0 === $calm['flow']) {
+            return $units;
+        }
+        $region = $this->events->region($port);
+        $q = $this->events->settled($region, $from, $to);
+        if (null !== $q) {
+            [$lo, $hi] = $this->events->targetRange();
+            $low = $policy($this->shifted($base, ['target' => $lo, 'value' => 0]))['target'];
+            $high = $policy($this->shifted($base, ['target' => $hi, 'value' => 0]))['target'];
+            $reach = max(abs($units - $calm['target']), $calm['target'] - $low, $high - $calm['target']);
+            if ($reach <= $this->events->quietTicks() * $calm['flow']) {
+                [$units, $from] = [$calm['target'], $q];
+            }
+        }
+        $at = $from = max($from, $to - self::MAX_CATCHUP_TICKS);
+        foreach ($this->events->changes($region, $id, $from, $to) as $next) {
+            $units = $this->recover($policy($this->shifted($base, $this->events->shift($region, $id, $at))), $units, $next - $at);
+            $at = $next;
+        }
+
+        return $this->recover($policy($this->shifted($base, $this->events->shift($region, $id, $at))), $units, $to - $at);
+    }
+
+    /**
+     * @param Line $line
+     *
+     * @return Line
+     */
+    private static function unchanged(array $line): array
+    {
+        return $line;
+    }
+
+    /** Stock of a line no order or admin has touched: its calm target, advanced through the events. */
+    public function rest(string $port, int $rank, string $id, int $tick): int
+    {
+        $base = $this->calmLines($port, $rank)[$id] ?? throw new \LogicException('Not listed: '.$id);
+
+        return $this->advance($port, $rank, $id, $base['target'], 0, $tick);
+    }
+
+    /**
+     * The lines with no event in force: what lines() returns in a calm half hour.
+     *
+     * @return array<string,Line>
+     */
+    public function calmLines(string $port, int $rank): array
+    {
+        return $this->base[$port.'/'.$rank] ??= $this->defaults($port, $rank);
+    }
+
+    /** @return array<string,Line> */
+    private function defaults(string $port, int $rank): array
     {
         $seed = (int) substr($port, 3);
         $trade = $this->trade($port);

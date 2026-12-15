@@ -6,6 +6,21 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-15 — Regional market events
+
+Issue #31 asked for deterministic events, seeded from the UTC date, that move prices without players, so the public prices cannot be solved once ([rules](economy.md#regional-market-events)).
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Regions | Eleven groups of atlas country codes, with two latitude/longitude cuts for Italy. Not the HUD's sea basins (their boxes put Naples in the Adriatic), not the goods' origin boxes (they cover only towns that make a speciality). | Exact for every town; baked into `market-regions.json` by a checked generator. |
+| Schedule | One possible event per region per 5-day window, from the window's first UTC date; each event ends at least a day before its window. | One event at a time per region, and a quiet run that keeps projection bounded. |
+| Effect | Target and value only, applied in one place (`MarketRules::lines()`) on top of the line's recovery (which merchant traffic sets, #30), ramped over 6 hours at each end. Recovery speed is unchanged. | No step at midnight; an untouched line keeps up with its target. Merchant lots are sized from the line in force, so they shrink with a harvest failure's target; the stored balance still crosses each boundary exactly because merchant units depend only on the time and the line. |
+| Projection | Old line to each boundary, new line after, in closed form between ramp ticks; start from the region's last quiet run when the line has settled there, else at most 30 days back. | Exact and bounded; checked against a tick-by-tick walk. |
+| Secrecy | The server's seed is its own private setting, `MARKET_EVENT_SEED`, not derived from `APP_SECRET`; only started events are shown. Solo play, dev and test use the public seed. | Players cannot read coming events from the bundle or the public data. Rotating `APP_SECRET`, a security operation, never redraws the economy; changing the seed does, on purpose. Production will not go live without it. |
+| Tests | `MARKET_EVENTS=0` in the test env and calm solo markets under Vitest. | Existing price assertions stay date-independent; event tests turn events on. |
+
+Not decided yet: whether events should be announced ahead (rumours a day early), events that span several regions, and whether a blockade should follow the faction patrol data (#42, #43) rather than the schedule. The price history chart names events as numbered bands with a text list.
+
 ## 2026-12-15 — The sky follows the observed clouds
 
 The sky shows the MET Norway cloud cover and rain at the ship, sent with the wind, instead of a preset per sea state. Sea state keeps the waves. A new reading eases in with a 20 s time constant, and the clouds drift with the wind aloft. The drift reprojects the existing cloud atlas onto its curved, repeating deck, so the art was not re-baked or replaced with a flat scrolling layer. Without a reading (lab forecast, fallback) nothing changes. Details and tuning: [sky on the client](weather-service.md#sky-on-the-client).

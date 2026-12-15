@@ -74,6 +74,36 @@ describe('market moves feed', () => {
         parseMove({ kind: 'event', id: 9, atMs: 1, port: null, portName: null, commodity: 'salt', moveBp: -800 })!,
       ),
     ).toBe('The Mediterranean · Salt: price −8%');
+    const event = {
+      kind: 'harvest-failure',
+      label: 'Harvest failure',
+      region: 'sicily',
+      regionName: 'Sicily and Malta',
+      startMs: 0,
+      endMs: 49 * 3_600_000,
+      valuePercent: 30,
+      targetPercent: -40,
+    };
+    const harvest = {
+      kind: 'event',
+      id: 10,
+      atMs: 0,
+      port: null,
+      portName: null,
+      commodity: 'grain',
+      moveBp: 3000,
+      event,
+    };
+    const parsed = parseMove(harvest)!;
+    expect(describeMove(parsed)).toBe('Harvest failure · Sicily and Malta: grain prices +30% for about 2 days');
+    expect(
+      describeMove(parseMove({ ...harvest, commodity: 'glass', event: { ...event, endMs: 20 * 3_600_000 } })!),
+    ).toBe('Harvest failure · Sicily and Malta: Venetian glass prices +30% for about 20 h');
+    // A malformed detail falls back to the generic wording rather than dropping the entry.
+    expect(describeMove(parseMove({ ...harvest, event: { ...event, label: 3 } })!)).toBe(
+      'The Mediterranean · Grain: price +30%',
+    );
+    expect(reason(parsed, { watch: ['grain'], carried: [], seenId: null, name: null, away: null })).toBe('watched');
   });
 
   it('formats goods, percentages and ages in plain words', () => {
