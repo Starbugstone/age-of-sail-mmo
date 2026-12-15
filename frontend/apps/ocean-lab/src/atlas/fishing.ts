@@ -4,6 +4,7 @@ import type { FishGround } from '@aos/wildlife-view';
 import banks from '@shared/data/world/mediterranean/banks.json';
 import catalog from '@shared/data/world/mediterranean/fishing-grounds.json';
 import { fishing } from '@shared/data/economy/lab-trade.json';
+import { maxDepthM } from '@shared/data/sailing/anchor.json';
 import { distance, ports } from './geography';
 import { sunlight } from './sun';
 
@@ -105,7 +106,7 @@ function buildGrounds(today: number): void {
       x: p.x,
       z: p.z,
       radiusM: FISHING_RADIUS_M,
-      depthM: 28,
+      depthM: p.depthM,
       minUnits: 2,
       maxUnits: 4,
       boutMultiplier: 1,
@@ -163,12 +164,24 @@ export function groundAt(pos: Vec2, ms: number): Bank | null {
   return null;
 }
 
-/** True when `pos` lies over a charted offshore shallow bank (anchorable in real <= 40 m water). */
-export function onShallowBank(pos: Vec2, ms: number): boolean {
-  for (const g of offshoreGrounds(ms)) {
-    if (g.kind === 'bank' && distanceToGround(g, pos) <= g.radiusM) return true;
+/** Match the server's bow check, including where a trolling lane crosses a bank. */
+function shallowBankAt(pos: Vec2, ms: number): Bank | null {
+  for (const g of fishingGrounds(ms)) {
+    if (g.method === 'anchor' && g.depthM > 0 && g.depthM <= maxDepthM && distanceToGround(g, pos) <= g.radiusM)
+      return g;
   }
-  return false;
+  return null;
+}
+
+export function onShallowBank(pos: Vec2, ms: number): boolean {
+  return shallowBankAt(pos, ms) !== null;
+}
+
+/** Only today's charted shelves override the coast model's deep-water floor at the bow. */
+export function anchorElevation(base: number, pos: Vec2, ms: number): number {
+  if (base >= -maxDepthM) return base;
+  const ground = shallowBankAt(pos, ms);
+  return ground ? -ground.depthM : base;
 }
 
 export function nearestBank(pos: Vec2, ms: number): BankWithRange {

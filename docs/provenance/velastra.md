@@ -28,4 +28,8 @@ The [waterfront cache](../../frontend/apps/ocean-lab/src/port/waterfront.ts) kee
 
 The scene reuses the lab’s [sky](ocean.md) and [ship models](ships.md). While the captain walks ashore, the moored ship keeps the deck watch and an empty helm. The wheel or tiller shares a mesh with the skipper. The [crew loader](../../frontend/packages/ships/src/crewView.ts) keeps just the helm and post triangles in the port copy at both levels of detail. [Import tests](../../frontend/packages/ships/src/ashore.test.ts) check the selection against the geometry of all three hulls.
 
-The [cargo sprite](../../frontend/apps/ocean-lab/public/assets/cargo.svg) contains original SVG drawings keyed by commodity ID.
+The [cargo sprite](../../frontend/apps/ocean-lab/public/assets/cargo.svg) contains original SVG drawings keyed by commodity ID. It serves the island and Mediterranean inventories. The fish crate and sixteen regional goods use hand-drawn paths, wood grain, fabric, glass and other motifs in the same file. All 23 icons ship in a single sprite.
+
+## Mediterranean districts
+
+The [Mediterranean waterfront](../../frontend/apps/ocean-lab/src/atlas/townArt.ts) reuses the masonry, limewash, landing, fountain, olives, barrels, doors and windows from the island scenes. Its [street façades](../../frontend/apps/ocean-lab/src/atlas/townFacades.ts), [architectural details](../../frontend/apps/ocean-lab/src/atlas/townArchitecture.ts), [skyline](../../frontend/apps/ocean-lab/src/atlas/townSkyline.ts), courses of paving, mosaic borders, working piers, cranes and harbour boats are original procedural geometry with vertex colour. Each town uses its [district plan](../mediterranean.md#waterfronts) and a regional palette. No external images, models or textures were added for these districts. The optional named monuments use the existing Blender landmark set.

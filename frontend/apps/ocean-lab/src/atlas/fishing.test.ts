@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { groundPatches } from '@aos/wildlife-view';
+import { distance, ports } from './geography';
 import {
   FISHING_RADIUS_M,
+  anchorElevation,
   catchSize,
   distanceToGround,
   feedingBout,
@@ -16,9 +18,49 @@ import {
   tavernSeaTip,
 } from './fishing';
 
+it('keeps fishing out of Sète harbour on every rotation, including the old fish mark', () => {
+  const sete = ports.find((port) => port.town.name === 'Sète')!;
+  for (let day = 0; day < 6; day++) {
+    const ms = day * 86400000;
+    expect(groundAt(sete.town.approach, ms)).toBeNull();
+    expect(groundAt({ x: -991129, z: 601320 }, ms)).toBeNull();
+    expect(nearbyFishGrounds(sete, ms, 5000)).toEqual([]);
+  }
+});
+
+it('keeps the edges of all daily fishing circles and lanes clear of every port', () => {
+  const harbours = ports.flatMap((p) => [p, p.town.pos, p.town.approach, p.town.landing]);
+  // Two and three day rotations repeat together after six UTC days.
+  for (let day = 0; day < 6; day++) {
+    const grounds = fishingGrounds(day * 86400000);
+    const reefs = grounds.filter((g) => !g.offshore);
+    expect(reefs.length).toBeGreaterThan(0);
+    expect(reefs.length).toBeLessThan(ports.length / 4);
+    for (const g of grounds) {
+      // Only points within the east-west extent of the entire buffered lane
+      // or circle need a point-to-segment distance calculation.
+      const a = g.from ?? g;
+      const b = g.to ?? g;
+      const west = Math.min(a.x, b.x) - g.radiusM - 5000;
+      const east = Math.max(a.x, b.x) + g.radiusM + 5000;
+      let nearest = Infinity;
+      for (const p of harbours) {
+        if (p.x >= west && p.x <= east) nearest = Math.min(nearest, distanceToGround(g, p));
+      }
+      expect(nearest - g.radiusM, `${g.name} on day ${day}`).toBeGreaterThanOrEqual(5000);
+    }
+    let spacing = Infinity;
+    for (const [i, a] of reefs.entries())
+      for (const b of reefs.slice(i + 1)) spacing = Math.min(spacing, distance(a, b));
+    expect(spacing).toBeGreaterThanOrEqual(30000);
+  }
+});
+
 it('maps nearby daily Mediterranean fishing banks into local pelagic tuna and school grounds', () => {
   const day0 = 20800 * 86400000;
   const veniceBank = fishingGrounds(day0).find((b) => !b.offshore && b.port === 'gn-3164603')!;
+  expect(onShallowBank(veniceBank, day0)).toBe(true);
+  expect(onShallowBank(veniceBank, day0 + 86400000)).toBe(false);
   const origin = { x: veniceBank.x - 120, z: veniceBank.z + 85 };
 
   const local = nearbyFishGrounds(origin, day0);
@@ -75,6 +117,7 @@ it('provides large offshore shoals, anchorable shallow banks, trolling lanes and
     expect(b.radiusM).toBeGreaterThanOrEqual(500);
     expect(b.depthM).toBeLessThanOrEqual(40);
     expect(onShallowBank(b, noonUtc)).toBe(true);
+    expect(anchorElevation(-80, b, noonUtc)).toBe(-b.depthM);
   }
   const lane = lanes[0]!;
   expect(lane.from).toBeDefined();

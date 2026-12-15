@@ -209,7 +209,7 @@ test('fishing: heave to on the Banco during a tuna bout, cast, haul, and sell th
   // 600 an hour for 90 s = 15, ×1.5 in the bout, ×0.8–1.2 variation.
   expect(fish).toBeGreaterThanOrEqual(18);
   expect(fish).toBeLessThanOrEqual(27);
-  await expect(page.getByTestId('hud-trade-message')).toContainText(`Hauled ${fish} baskets of fresh fish`);
+  await expect(page.getByTestId('hud-trade-message')).toContainText(`Hauled ${fish} crates of fresh fish`);
   await expect(fishing).toContainText('Banco dei Tonni rests · 5:00');
   expect(await lab(page, 'haul')).toEqual({ ok: false, reason: 'No nets are out.' });
 
