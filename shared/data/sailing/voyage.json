@@ -8,5 +8,7 @@
   "rowingHelmFloor": 0.34,
   "runOutSec": 5,
   "shipSweepsSec": 4.5,
-  "firstSweepCatch": 0.72
+  "firstSweepCatch": 0.72,
+  "sailingWindFloorMs": 4,
+  "sailingWindFullMs": 25
 }

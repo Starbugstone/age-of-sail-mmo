@@ -1,5 +1,5 @@
 import { angleDelta, knotsToMs, type SeaStateId, type Vec2 } from '@aos/contracts';
-import { HULLS, passageTarget, polarFactor, VOYAGE_SCALE } from '@aos/sailing-model';
+import { HULLS, passageTarget, polarFactor, sailingWindMs, VOYAGE_SCALE } from '@aos/sailing-model';
 import { bestUpwindAngle } from '../autopilot';
 import { galeWind } from '../windCues';
 
@@ -22,7 +22,7 @@ const closeHauled = bestUpwindAngle(hull);
 export function arrivalTimes(ship: Passage, stops: readonly Vec2[]) {
   const wind = { speedMs: ship.windSpeedMs, fromRad: ship.windFromRad };
   const conditions = { hull, wind, seaState: ship.seaState, loadFraction: ship.loadFraction };
-  const rowing = Math.max(...hull.polar.speedFactor) * wind.speedMs < 0.8 * hull.rowingSpeedMs;
+  const rowing = Math.max(...hull.polar.speedFactor) * sailingWindMs(wind.speedMs) < 0.8 * hull.rowingSpeedMs;
   const mass = 1 + (ship.loadFraction * hull.cargoCapacityKg) / hull.massEmptyKg;
   let from = ship.pos,
     elapsed = 0;

@@ -912,6 +912,8 @@ const resetStats = (): void => {
               s.windReadings.gust.toFixed(2)
             }}
           </dd>
+          <dt>Sailing wind</dt>
+          <dd data-testid="diag-sailing-wind">{{ ms(s.windReadings.sailingMs) }} m/s</dd>
           <dt>Apparent wind</dt>
           <dd>
             {{ Math.round((s.windReadings.apparentRelRad * 180) / Math.PI) }}° from bow (+ starboard) ·

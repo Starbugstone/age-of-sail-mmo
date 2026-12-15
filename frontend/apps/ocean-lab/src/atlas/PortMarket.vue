@@ -8,15 +8,20 @@ import {
   commodities,
   lotLimits,
   cargoCapacityKg,
+  goodsById,
   mass,
+  mid,
+  paidEach,
   profile,
   quote,
   unitPrice,
   soloMarket,
   type Board,
+  type Line,
   type Order,
   type Side,
 } from './markets';
+import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
 const props = defineProps<{ town: Town; storage?: boolean; ship?: ShipMark; online: boolean; store: SoloStore }>();
 const emit = defineEmits<{ cargo: [number] }>();
 const board = shallowRef<Board>();
@@ -65,37 +70,104 @@ const canTrade = computed(
     (!props.online || props.ship.epoch),
 );
 const silver = (amount: number) => (amount / 100).toFixed(2);
+const signed = (amount: number) => (amount > 0 ? '+' : amount < 0 ? '−' : '±') + silver(Math.abs(amount));
+const name = (id: string) => goodsById.get(id)?.name ?? id;
+const lower = (id: string) => name(id).toLowerCase();
+// Online the server sends the map index and the news; solo play surveys its own saved markets.
+const index = computed(() => board.value?.index?.goods ?? (props.online ? {} : soloIndex(props.store).goods));
+const news = computed(
+  () => board.value?.news ?? (props.online || !board.value ? [] : nearbyNews(soloIndex(props.store), props.town)),
+);
+const clues = tradeClues(props.town);
+const rumours = computed(() => [
+  ...news.value.map((n) => ({
+    key: 'news-' + n.port + n.commodity,
+    text:
+      n.kind === 'short'
+        ? n.name + ' is short of ' + lower(n.commodity)
+        : n.name + ' has a glut of ' + lower(n.commodity),
+    km: n.km,
+  })),
+  ...clues.map((c) => ({
+    key: c.kind + c.port + c.commodity,
+    text:
+      c.kind === 'sell'
+        ? name(c.commodity) + ' fetches a high price at ' + c.name
+        : name(c.commodity) + ' comes cheap from ' + c.name,
+    km: c.km,
+  })),
+]);
+/** Local posted mid price against the map average, in whole percent. */
+function versus(line: Line, id: string) {
+  const avg = index.value[id]?.average;
+  if (!avg) return null;
+  const pct = Math.round((100 * (mid(line) - avg)) / avg);
+  const band = pct <= -5 ? 'below' : pct >= 5 ? 'above' : 'near';
+  return {
+    band,
+    avg,
+    text:
+      band === 'near'
+        ? 'Near map average'
+        : (band === 'below' ? '▼ ' : '▲ ') + Math.abs(pct) + '% ' + band + ' map average',
+  };
+}
 const rows = computed(() => {
   const b = board.value;
   if (!b) return [];
   const kg = mass(b.hold);
-  return commodities.map((c) => {
+  // Listed goods, then anything aboard or stored that this town does not trade.
+  const shown = commodities.filter((c) => b.lines?.[c.id] || (b.hold[c.id] ?? 0) > 0 || (b.entrepot?.[c.id] ?? 0) > 0);
+  return shown.map((c) => {
+    const traded = !!b.lines?.[c.id];
     const line = b.lines?.[c.id] ?? market.line(c.id),
       stock = b.stock[c.id] ?? line.target;
     const max = lotLimits(b, line, c);
+    if (!traded) Object.assign(max, { buy: 0, sell: 0 });
     const qty = Number(amounts.value[c.id] ?? 1);
     const limit = Math.max(1, ...sides.map((side) => max[side]));
     const valid = Number.isSafeInteger(qty) && qty >= 1 && qty <= limit;
     const buy = quote(line, stock, 'buy', qty);
-    const resale =
-      compare.value && other.value
-        ? quote(other.value.lines?.[c.id] ?? profile(compare.value).line(c.id), other.value.stock[c.id]!, 'sell', qty)
-        : null;
+    const there = other.value?.lines?.[c.id];
+    const resale = compare.value && other.value && there ? quote(there, other.value.stock[c.id]!, 'sell', qty) : null;
     const margin = buy !== null && resale !== null ? resale - buy : null;
+    const held = b.hold[c.id] ?? 0,
+      stored = b.entrepot?.[c.id] ?? 0;
+    const paid = paidEach(b.cost?.hold[c.id], held),
+      storedPaid = paidEach(b.cost?.entrepot[c.id], stored);
+    const sellPrice = unitPrice(line, 'sell');
     return {
       ...c,
+      traded,
       stock,
-      held: b.hold[c.id] ?? 0,
-      stored: b.entrepot?.[c.id] ?? 0,
+      held,
+      stored,
+      paid,
+      storedPaid,
+      // Cost known for everything aboard? Unknown stacks predate cost records.
+      paidKnown: held === 0 || (b.cost?.hold[c.id] ?? null) !== null,
+      storedKnown: stored === 0 || (b.cost?.entrepot[c.id] ?? null) !== null,
+      gain: traded && paid !== null ? sellPrice - paid : null,
       qty,
       limit,
       buyPrice: unitPrice(line, 'buy'),
-      sellPrice: unitPrice(line, 'sell'),
+      sellPrice,
+      versus: traded ? versus(line, c.id) : null,
       max,
       margin,
       rating: stock < line.target ? 'Short' : stock > line.target ? 'Surplus' : 'Steady',
+      role:
+        c.id === market.supply
+          ? 'Local export'
+          : c.id === market.demand
+            ? 'Local import'
+            : market.makes.includes(c.id)
+              ? 'Made here'
+              : market.wants.includes(c.id)
+                ? 'Wanted here'
+                : null,
       orders: sides.map((side) => {
-        const total = side === 'buy' || side === 'sell' ? quote(line, stock, side, qty) : 0;
+        const total = side === 'buy' || side === 'sell' ? (traded ? quote(line, stock, side, qty) : null) : 0;
         const after = kg + (side === 'buy' || side === 'withdraw' ? 1 : -1) * qty * c.unitMassKg;
         return { side, total, after, enabled: valid && qty <= max[side] && total !== null };
       }),
@@ -203,26 +275,57 @@ onMounted(() => void load());
         </select>
         <small>{{ compareError || 'Estimated margin at current stock, before travel costs.' }}</small>
       </details>
+      <details v-if="!storage && rumours.length" class="rumours" data-testid="market-rumours">
+        <summary>Word on the quay · {{ rumours[0]!.text }}</summary>
+        <ul>
+          <li v-for="r in rumours" :key="r.key">
+            {{ r.text }} <span class="subtle">· {{ r.km.toLocaleString('en') }} km</span>
+          </li>
+        </ul>
+        <small>Shortages and gluts are this half-hour's prices. Distances are straight lines, not courses.</small>
+      </details>
     </header>
     <div class="goods">
       <article v-for="c in rows" :key="c.id" class="good" :data-testid="'market-' + c.id" :aria-label="c.name">
         <div class="commodity">
           <h3>{{ c.name }}</h3>
-          <span class="subtle">{{ c.unit }} · {{ c.unitMassKg }} kg</span
+          <span class="subtle"
+            >{{ c.class === 'staple' ? '' : c.class === 'luxury' ? 'Luxury · ' : 'Speciality · ' }}{{ c.unit }} ·
+            {{ c.unitMassKg }} kg</span
           ><span class="in-hold">{{ c.held }} in hold</span>
+          <span v-if="c.held" class="subtle" data-testid="paid-hold">{{
+            c.paidKnown ? 'Paid ' + silver(c.paid!) + ' each on average' : 'Price paid unknown'
+          }}</span>
         </div>
         <div v-if="storage" class="prices">
           <strong>{{ c.stored }} stored</strong>
+          <span v-if="c.stored" class="subtle" data-testid="paid-stored">{{
+            c.storedKnown ? 'Paid ' + silver(c.storedPaid!) + ' each on average' : 'Price paid unknown'
+          }}</span>
+        </div>
+        <div v-else-if="!c.traded" class="prices">
+          <strong class="price-rating">Not traded here</strong>
+          <span class="subtle">{{ town.name }} has no buyers or sellers for {{ c.name.toLowerCase() }}.</span>
         </div>
         <div v-else class="prices">
-          <strong class="price-rating">{{
-            c.id === market.supply ? 'Local export' : c.id === market.demand ? 'Local import' : c.rating
-          }}</strong>
+          <strong class="price-rating">{{ c.role ?? c.rating }}</strong>
           <span>Buy {{ silver(c.buyPrice) }} · Sell {{ silver(c.sellPrice) }} each</span>
+          <span v-if="c.versus" :class="'versus ' + c.versus.band" data-testid="versus-average"
+            >{{ c.versus.text }} <span class="subtle">({{ silver(c.versus.avg) }})</span></span
+          >
           <span>{{ c.stock }} in stock · {{ c.rating }}</span>
+          <span v-if="c.gain !== null" :class="c.gain > 0 ? 'profit' : c.gain < 0 ? 'loss' : ''"
+            >Sell here {{ signed(c.gain) }} each vs paid</span
+          >
           <span v-if="compare && other" class="subtle"
             >{{ compare.name }} ·
-            {{ c.margin === null ? 'No quote' : (c.margin > 0 ? '+' : '') + silver(c.margin) + ' silver' }}</span
+            {{
+              c.margin === null
+                ? other.lines?.[c.id]
+                  ? 'No quote'
+                  : 'Not traded there'
+                : (c.margin > 0 ? '+' : '') + silver(c.margin) + ' silver'
+            }}</span
           >
         </div>
         <div class="order-size">
@@ -321,6 +424,23 @@ button:hover:enabled {
 }
 details {
   flex-basis: 100%;
+}
+.rumours ul {
+  margin: 0.3em 0;
+  padding-inline-start: 1.2em;
+}
+/* Colour repeats the ▲/▼, the signs and the words; it never carries the meaning alone. */
+.versus.below {
+  color: #9fd6e8;
+}
+.versus.above {
+  color: #ffc58a;
+}
+.profit {
+  color: #a8e0b0;
+}
+.loss {
+  color: #ffaaa0;
 }
 details small {
   display: block;

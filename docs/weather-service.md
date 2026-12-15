@@ -21,7 +21,7 @@ Conventions follow [wind-physics.md section 2](wind-physics.md#2-units-vectors-a
 | Quantity | Stored and served as | Rule |
 | --- | --- | --- |
 | Wind direction | `wind_from_deg` in [0, 360); `fromRad` in [0, 2π) | The bearing the wind blows **from**, clockwise from true north. 360° becomes 0°. Below 0° or above 360° is refused. |
-| Sustained wind | `speedMs`, m/s | km/h ÷ 3.6, kn × 1852/3600, mph × 0.44704. Negative or nonfinite is refused. Capped at `gameplayWindCapMs` (25 m/s, Beaufort 10). |
+| Sustained wind | `speedMs`, m/s | km/h ÷ 3.6, kn × 1852/3600, mph × 0.44704. Negative or nonfinite is refused. Capped at `gameplayWindCapMs` (25 m/s, Beaufort 10). Stored and served as observed; the sails drive with the lifted [sailing wind](wind-physics.md#sailing-wind-floor). |
 | Calm | `speedMs = 0`, `fromRad` may be null | Zero speed is accepted without a bearing. A nonzero speed without a bearing is refused. Missing speed is refused. |
 | Gust | `gustMs`, m/s, or null | Kept separate. Dropped when not above the sustained speed. Not capped. No gameplay rule reads it; the [gust multiplier](wind-physics.md#10-regional-weather-and-gusts) stays a client and planner concern. |
 | Beaufort | integer 0 to 12 | Same limits as `beaufort()` in `frontend/packages/contracts/src/math.ts`. |

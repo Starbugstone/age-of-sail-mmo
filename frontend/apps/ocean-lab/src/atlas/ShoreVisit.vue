@@ -11,6 +11,7 @@ import { nearbyStop, type PortService } from '../port/paths';
 import PortMarket from './PortMarket.vue';
 import { commodities, profile } from './markets';
 import { tavernSeaTip } from './fishing';
+import { tradeClues } from './tradeIndex';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
 import type { Town } from './chart';
@@ -43,6 +44,9 @@ const market = profile(props.town);
 const supply = commodities.find((c) => c.id === market.supply)!;
 const demand = commodities.find((c) => c.id === market.demand)!;
 const seaRumour = computed(() => tavernSeaTip(props.town.approach, props.utcNow()));
+const named = (id: string) => commodities.find((c) => c.id === id)!.name;
+// Tavern talk: where this town's goods sell dear and where its wants come cheap.
+const gossip = tradeClues(props.town).slice(0, 4);
 const sun = () =>
   sunlight(
     props.utcNow(),
@@ -139,6 +143,20 @@ async function save() {
           “You’ll find {{ supply.name.toLowerCase() }} on the outward ships. Ask what the merchants are paying for
           {{ demand.name.toLowerCase() }} before you unload.”
         </p>
+        <p v-if="market.makes.length">
+          The {{ market.makes.map((id) => named(id).toLowerCase()).join(' and ') }} made here sells for far more where
+          it is wanted.
+        </p>
+        <ul v-if="gossip.length" class="gossip" data-testid="tavern-gossip">
+          <li v-for="g in gossip" :key="g.kind + g.port + g.commodity">
+            {{
+              g.kind === 'sell'
+                ? '“' + g.name + ' pays well for ' + named(g.commodity).toLowerCase() + '.”'
+                : '“' + named(g.commodity) + ' comes cheap from ' + g.name + '.”'
+            }}
+            <small>{{ g.km.toLocaleString('en') }} km</small>
+          </li>
+        </ul>
         <p>Compare resale prices at the market. The entrepôt can keep cargo for collection at another port.</p>
         <p data-testid="tavern-sea-rumour">{{ seaRumour }}</p>
         <p v-if="landmarks[town.id]">Look for {{ landmarks[town.id]?.name }} above the harbour.</p>
@@ -174,6 +192,13 @@ dialog {
   max-width: min(28em, 90vw);
   box-sizing: border-box;
   line-height: 1.55;
+}
+.gossip {
+  margin: 0.4em 0 0.8em;
+  padding-inline-start: 1.2em;
+}
+.gossip small {
+  opacity: 0.8;
 }
 dialog::backdrop {
   background: #03111ab8;

@@ -257,11 +257,11 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         const wind = trim.windRad;
         const smoke = calm || distance > far ? 0 : Math.max(0, (rig.damageFraction ?? 0) - 0.5);
         if (smoke) smoulder ??= createSmoulder(root, spec);
-        smoulder?.update(smoke, ctx.timeSec + phase, wind, trim.airSpeed);
+        smoulder?.update(smoke, ctx.timeSec + phase, trim.flagWindRad, trim.flagAirSpeed);
         const brace = Math.atan2(-0.76 * Math.sin(wind), 0.87 - 0.5 * Math.cos(wind));
         const sheet = 0.73 * Math.sin(wind);
         for (const joint of joints) {
-          const angle = joint.flag ? wind : joint.foreAndAft ? sheet : brace;
+          const angle = joint.flag ? trim.flagWindRad : joint.foreAndAft ? sheet : brace;
           Quaternion.RotationAxisToRef(up, angle, turn);
           joint.rest.multiplyToRef(turn, joint.rotation);
         }

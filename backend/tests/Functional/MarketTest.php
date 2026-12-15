@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Economy\LedgerAudit;
+use App\Market\MarketIndex;
 use App\Market\MarketRules;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -160,5 +161,78 @@ final class MarketTest extends WebCase
         /** @var LedgerAudit $audit */
         $audit = static::getContainer()->get(LedgerAudit::class);
         self::assertSame([], $audit->checkAll(), 'Market receipts satisfy the ledger invariants.');
+    }
+
+    public function testBoardsListLocalGoodsAndKeepTheAveragePricePaid(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        /** @var Connection $db */
+        $db = static::getContainer()->get('doctrine.dbal.default_connection');
+        $user = $this->user('Glass Factor');
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        $this->client->request('GET', self::VENICE);
+        $board = $this->json()['board'];
+        self::assertArrayHasKey('glass', $board['lines']);
+        self::assertArrayNotHasKey('spices', $board['lines']);
+        self::assertSame(['hold' => [], 'entrepot' => []], $board['cost']);
+        self::assertSame([], $board['news']);
+        self::assertGreaterThan(1, $board['index']['goods']['spices']['ports']);
+
+        $this->postJson(self::VENICE, self::BUY);
+        self::assertSame(930, $this->json()['board']['cost']['hold']['grain']);
+        $this->postJson(self::VENICE, [...self::BUY, 'commandId' => 'order-venice-grain-two']);
+        $board = $this->json()['board'];
+        self::assertSame(1860, $board['cost']['hold']['grain']);
+        $rules = static::getContainer()->get(MarketRules::class);
+        $total = $rules->quote($board['lines']['grain'], $board['stock']['grain'], false, 4);
+        $this->postJson(self::VENICE, [...self::BUY, 'side' => 'sell', 'units' => 4, 'total' => $total, 'commandId' => 'order-venice-grain-sell']);
+        self::assertSame(1116, $this->json()['board']['cost']['hold']['grain'], 'A sale takes out its share of the cost.');
+        $this->postJson(self::VENICE, [...self::BUY, 'side' => 'store', 'units' => 3, 'total' => 0, 'commandId' => 'store-venice-grain-two']);
+        self::assertSame(['hold' => ['grain' => 558], 'entrepot' => ['grain' => 558]], $this->json()['board']['cost']);
+
+        $this->postJson(self::VENICE, [...self::BUY, 'commodity' => 'spices', 'units' => 1, 'total' => 3000, 'commandId' => 'order-venice-spices']);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('not_traded', $this->errorCode());
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+
+        // Cargo from before costs were kept reads as unknown and can still be stored where it is not traded.
+        $captain = (int) $db->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$user->getId()]);
+        $db->insert('captain_cargo', ['captain_id' => $captain, 'store' => 'hold', 'commodity_id' => 'silk', 'units' => 2]);
+        $this->postJson(self::VENICE, [...self::BUY, 'commodity' => 'silk', 'side' => 'store', 'units' => 1, 'total' => 0, 'commandId' => 'store-venice-silk']);
+        self::assertResponseIsSuccessful();
+        $cost = $this->json()['board']['cost'];
+        self::assertNull($cost['hold']['silk']);
+        self::assertNull($cost['entrepot']['silk']);
+        $this->postJson(self::VENICE, [...self::BUY, 'commodity' => 'silk', 'side' => 'sell', 'units' => 1, 'total' => 3000, 'commandId' => 'sell-venice-silk']);
+        self::assertSame('not_traded', $this->errorCode());
+    }
+
+    public function testTheMapIndexMatchesTheBrowserAndHearsNearbyShortages(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        /** @var Connection $db */
+        $db = static::getContainer()->get('doctrine.dbal.default_connection');
+        /** @var array{averages: array<string, array{average: int, ports: int}>} $parity */
+        $parity = json_decode((string) file_get_contents(static::getContainer()->getParameter('app.shared_data_dir').'/economy/market-parity.json'), true, 32, \JSON_THROW_ON_ERROR);
+        self::assertEquals($parity['averages'], static::getContainer()->get(MarketIndex::class)->build()['goods']);
+
+        // Chioggia's glass priced from a fifth of its reserve: a shortage that Venice hears about.
+        $rules = static::getContainer()->get(MarketRules::class);
+        $target = $rules->lines('gn-3178784', 3)['glass']['target'];
+        $tick = $rules->tick($clock->now()->getTimestamp());
+        $index = static::getContainer()->get(MarketIndex::class);
+        $cached = $index->snapshot();
+        $db->insert('port_stock', ['settlement_id' => 'gn-3178784', 'commodity_id' => 'glass', 'units' => 0, 'tick' => $tick, 'price_stock' => intdiv($target, 5)]);
+        self::assertSame($cached, $index->snapshot(), 'One survey serves the whole tick.');
+        $index->forget();
+        self::assertSame('short', $index->snapshot()['notable'][0]['kind'], 'An admin edit drops the cached survey.');
+        $this->client->loginUser($this->user('Rumour Monger'));
+        $this->client->request('GET', self::VENICE);
+        $board = $this->json()['board'];
+        self::assertSame(['port' => 'gn-3178784', 'name' => 'Chioggia', 'commodity' => 'glass', 'kind' => 'short'], array_diff_key($board['news'][0], ['km' => 0]));
+        self::assertLessThan(40, $board['news'][0]['km']);
+        self::assertGreaterThan($parity['averages']['glass']['average'], $board['index']['goods']['glass']['average']);
+        self::assertSame($parity['averages']['grain'], $board['index']['goods']['grain']);
     }
 }

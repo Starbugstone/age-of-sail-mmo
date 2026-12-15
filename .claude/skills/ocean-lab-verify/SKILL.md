@@ -43,7 +43,7 @@ For manual island testing use the [fixture preview](journeys/profile-real-hardwa
 | Start | `$S/lab-up.sh` | Fresh worktree OK: runs `make init` (creates `.docker/.env`), runs `npm ci` in the container when `frontend/node_modules` is missing or older than `package-lock.json` (a merge added a dependency), chooses and binds the port under a host-wide lock, refuses a Windows-reserved `LAB_PORT`, starts the lab detached, waits for `__aosLab.ready`. Prints the URL. |
 | Doctor | `$S/doctor.sh` | Exit 0 only if `node_modules` is current, the port is not Windows-reserved, this project's lab container is healthy, mounts **this** checkout, answers HTTP and the 3D scene is ready with no console error. `--quick` skips the browser. |
 | Recreate | `$S/lab-up.sh --recreate` | Replaces this project's running lab container with a fresh Vite server (still bound to `127.0.0.1`). The cure for a dev server left stale by a large merge or branch switch: the page or doctor fails with "The requested module '…' does not provide an export named '…'". Stops any suite running against this lab. The port is chosen again and can change (5197 → 5196 on 2026-12-09): use the URL it prints. |
-| Run suites | `$S/run.sh <suite> [playwright args]` | `smoke`, `health`, `journeys`, `capture`, `soak`, `all`. Starts the lab through `lab-up.sh` if needed. `journeys` runs every `e2e/journeys*.spec.ts`; narrow with a file name or `-g` while iterating, but see [Merge gate](#merge-gate-the-full-journeys-suite). `--list` counts without running. When another Compose project serves this same checkout (e.g. `aos-sync-lab`), add `--output=/tmp/<name> --reporter=list` so the run neither empties `frontend/test-results/` nor rewrites `playwright-report/` under it. |
+| Run suites | `$S/run.sh <suite> [playwright args]` | `smoke`, `health`, `journeys`, `capture`, `soak`, `all`. Starts the lab through `lab-up.sh` if needed. `journeys` runs every `e2e/journeys*.spec.ts`; narrow with a file name or `-g`; a full run waits for any other full run on the machine, see [Merge gate](#merge-gate-the-full-journeys-suite). `--list` counts without running. When another Compose project serves this same checkout (e.g. `aos-sync-lab`), add `--output=/tmp/<name> --reporter=list` so the run neither empties `frontend/test-results/` nor rewrites `playwright-report/` under it. |
 | Captures | `$S/captures.sh [-g …]` | Concept-art framings, navigation HUD, ship physics and loaded waterlines; comparison sheets. |
 | Browser probes | `$S/webgl-probe.sh [webgl\|windAssist\|benchmarkSampler [/@fs/dir]]` | `@aos/ocean`'s probes in the e2e container: `webgl` (default) shader/CPU wave agreement (deep and shoaling), the hull-centred grid and context restore; `windAssist` the wind-trail draw, gusts, presets, dismissal, reload and still mode; `benchmarkSampler` the CPU sampler's cost per call on the 34-animal motion fixture, optionally paired with older modules. |
 | One-off check | `$S/lab-eval.sh '<query>' '<js>'` | Opens the lab at `/?<query>`, runs `<js>` as an async body with `s` = `__aosLab`, `c` = `control`, prints the JSON it returns; fails on an exception or console error. `SHOT=name` saves `lab-captures/eval/name.png`; `VIEWPORT=WxH`; `REDUCED_MOTION=1`; `DPR=2`; `TABS=2` runs it in two tabs of one browser, `RELOAD=1` then reloads each. Saved bodies in `scripts/evals/` (`"$(cat $S/evals/bow-ride.js)"`). No test runner, so it can run beside a suite. |
@@ -164,24 +164,44 @@ Frontend paths start at `frontend/`. Other paths start at the repository root.
 
 ## Merge gate: the full journeys suite
 
-Narrow `-g` runs are for iterating, never for a merge. On 2026-12-09 three merges were each
-verified with `run.sh journeys -g <subset>` and left three journeys broken on main: the sound
-journey (the first oar stroke now waits out the sweep run-out), the opening passage and the
-shallow-water probe (the jetty: a pier stops a hull but is not seabed) and the boil cue off a ground.
-Only the next full run found them; 569c29b fixed them. After any merge that touches
-physics, contact, harbours, anchoring or rowing, the crew, audio, trade, wildlife, `e2e/support/` or
-`control.ts`/`inspect.ts`, run the whole suite once, alone in your checkout:
+The full suite is the exception, not the default. Since 2026-12-14 the maintainer's rule is: **one
+full suite at a time on the whole machine, and only when it is needed.** Several threads each
+running it at once on the shared CPUs (load 20–40) turned a 17-minute run into 2–3 hours and
+blocked every merge behind it.
+
+**Default gate: the journey files the change affects.** Pick them from the feature map and the
+"Where journeys live" list, by file rather than `-g` (a `-g` pattern misses neighbouring journeys
+in the same area), and run them in the background:
 
 ```sh
-$S/doctor.sh && $S/run.sh journeys > "$LOG" 2>&1; echo "exit $?"
+$S/doctor.sh && $S/run.sh journeys journeys-wind journeys-harbours > "$LOG" 2>&1; echo "exit $?"
 ```
 
-It took about 17 minutes on a quiet host at 64 tests; on 2026-12-09 at 6d6e34b (before the 4 pinch tests) it took
-1 h 19 min at load average 37–42 (55 passed; `journeys.spec.ts` 25 min, `journeys-sea` 21 min). Run it in the
-background with `LOG` outside the checkout, never under a 2- or 10-minute tool timeout, and
-report the pass count and the duration from the log. A failure in a test the merge did not touch
-is still a merge failure until a rerun of that one test, alone, says otherwise (see load-sensitive
-journeys below).
+Physics, contact, harbour, anchoring or rowing changes also run `journeys.spec.ts` (helm, land,
+sound): on 2026-12-09 a rowing and pier merge broke the opening passage, the shallow-water probe and
+the sound journey there, which only a later run found (569c29b fixed them).
+
+**Run the full suite only when:**
+
+- the change touches the shared test plumbing every journey uses: `e2e/support/`,
+  `playwright.config.ts`, `control.ts`, `inspect.ts`, `testParams.ts`;
+- `develop` is being released to `main`;
+- a targeted run fails in a way that suggests the breakage reaches further than the files you ran.
+
+Do not repeat it for a change that the targeted files cover, or because another thread's merge
+landed in between.
+
+`run.sh` holds a machine-wide lock (`/tmp/aos-full-journeys.lock`) for any full run (`journeys` or
+`all` with no file filter and no `-g`): a second full run waits in line and says whose run it is
+waiting for (`/tmp/aos-full-journeys.lock.owner`). Do not work around it; one suite after another
+finishes sooner than several at once.
+
+It took about 17 minutes on a quiet host at 64 tests, and 1 h 19 min at load average 37–42 on
+2026-12-09. Run any suite in the background with `LOG` outside the checkout, never under a 2- or
+10-minute tool timeout, and report the pass count and the duration from the log. A failure in a
+test the change did not touch is still a failure until a rerun of that one test, alone, says
+otherwise (see load-sensitive journeys below). Run it in a checkout no other thread is using: a
+branch switch under a running suite makes the dev server serve someone else's code (2026-12-14).
 
 **Load-sensitive journeys** (rerun alone on a quiet host before calling a failure a regression):
 `waypoints: click open water in 3D…` (`journeys.spec.ts:479` on 2026-12-13, the badge moving after a camera

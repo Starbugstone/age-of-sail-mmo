@@ -109,7 +109,7 @@ Each account has at most one captain, created by `POST /api/v1/captain` ([API](.
 | Table | Holds |
 | --- | --- |
 | `captain` | One row per account (unique `user_id`, cascade on account deletion): purse in integer soldi (CHECK ≤ 10^12), active hull, look JSON, guide flag and counters, `revision` (+1 per committed change) |
-| `captain_cargo` | `(captain, store, commodity) → units`, store `hold` or `entrepot`; zero rows are deleted (CHECK units > 0) |
+| `captain_cargo` | `(captain, store, commodity) → units, cost_minor`, store `hold` or `entrepot`; zero rows are deleted (CHECK units > 0). `cost_minor` is the [average-cost basis](../docs/economy.md#average-price-paid), NULL for cargo from before it was kept |
 | `captain_ship_item` | Owned hulls and outfits with the price paid; the starter hull at 0 |
 | `captain_berth_claim` | RETIRED: the island lab's client-claimed mooring. Kept as an unused table (no destructive migration); nothing reads or writes it since the berth endpoint was removed |
 | `action_receipt` | One row per applied command with a key: `(captain, command_id)` unique, SHA-256 request hash, the response body |

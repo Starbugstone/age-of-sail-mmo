@@ -26,6 +26,8 @@ import {
   HULLS,
   LocalShipSimulator,
   apparentWind,
+  sailingWind,
+  sailingWindMs,
   windHeel,
   stepShip,
   shallowest,
@@ -93,6 +95,8 @@ export interface Reading extends Passage {
   sails: SailPlan;
   rowing: boolean;
   rowingPhase: ShipRowing['phase'];
+  /** Wind the sails drive with: windSpeedMs lifted by sailingWindMs. */
+  sailingWindMs: number;
   noGoHalfAngleRad: number;
   source: string;
   stale: boolean;
@@ -1103,7 +1107,7 @@ export async function sail(
     const terrainReady = coast.update(m.pos, rebase);
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
-    const apparent = apparentWind(wind, m.headingRad, m.speedMs);
+    const apparent = apparentWind(sailingWind(wind), m.headingRad, m.speedMs);
     const pose = buoyancy.step(dtSec, timeSec, {
       grounded: m.grounded,
       squatM: m.squatM,
@@ -1152,6 +1156,7 @@ export async function sail(
       reducedMotion,
       apparentWindRelRad: apparent.relRad,
       apparentWindSpeedMs: apparent.speedMs,
+      flagWind: apparentWind(wind, m.headingRad, m.speedMs),
       sails: m.sails,
       sailFill: m.sailFill,
       speedMs: m.speedMs,
@@ -1256,6 +1261,7 @@ export async function sail(
           rowingPhase: m.rowing?.phase ?? 'stowed',
           windFromRad: wind.fromRad,
           windSpeedMs: wind.speedMs,
+          sailingWindMs: sailingWindMs(wind.speedMs),
           noGoHalfAngleRad,
           source,
           stale,
