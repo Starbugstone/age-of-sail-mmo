@@ -1,9 +1,53 @@
-import { angleDelta, clamp, wrapAngle, type EnvironmentState, type WeatherState } from '@aos/contracts';
+import {
+  angleDelta,
+  clamp,
+  wrapAngle,
+  type EnvironmentState,
+  type SkyObservation,
+  type WeatherState,
+} from '@aos/contracts';
+import sky from '@shared/data/ocean/sky.json';
 import spectrum from '@shared/data/ocean/spectrum.json';
 import defaults from '@shared/data/ocean/weather.json';
 import { Spectrum } from './waves';
 
 const keys = Object.keys(defaults.presets.calm) as (keyof WeatherState)[];
+type SkyKey = 'cloudCover' | 'overcast' | 'precipitation';
+export type SkyState = Pick<WeatherState, SkyKey>;
+const skyKeys: readonly SkyKey[] = ['cloudCover', 'overcast', 'precipitation'];
+
+function smooth(from: number, to: number, x: number): number {
+  const t = clamp((x - from) / (to - from), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The painted sky for an observed cloud fraction and rain amount (docs/weather-service.md#sky-on-the-client).
+ * `cloudCover` is the shader's cover parameter, measured so the deck covers the observed fraction of the
+ * sky overhead. A near-full sky and rain close the grey deck (`overcast`); rain also falls (`precipitation`).
+ */
+export function observedSky(observation: SkyObservation): SkyState {
+  const { coverCurve, overcast, rain } = sky.observed;
+  const cloud = clamp(observation.cloud, 0, 1);
+  let cover = coverCurve[0]![1]!;
+  for (let i = 1; i < coverCurve.length; i++) {
+    const [f0, c0] = coverCurve[i - 1] as [number, number];
+    const [f1, c1] = coverCurve[i] as [number, number];
+    if (cloud <= f1) {
+      cover = c0 + ((c1 - c0) * (cloud - f0)) / (f1 - f0);
+      break;
+    }
+  }
+  const wet = smooth(rain.fromMm, rain.fullMm, Math.max(0, observation.rainMm));
+  return {
+    cloudCover: cover,
+    overcast: Math.min(
+      0.96,
+      overcast.max * smooth(overcast.fromCloud, overcast.toCloud, cloud) + rain.overcast * wet * cloud,
+    ),
+    precipitation: rain.precipitation * wet,
+  };
+}
 
 // Preset height describes the fully developed sea. A lull removes local
 // chop, without transferring its energy into the persistent swell.
@@ -46,6 +90,11 @@ export class MarineClimate {
   private time = 0;
   private env: EnvironmentState;
   private seed: number;
+  /** Observed sky being approached; undefined means the sea-state preset. */
+  private skyTarget: SkyState | undefined;
+  private skyObservation: SkyObservation | undefined;
+  /** The painted sky once it has been observed at least once; before that the preset blend drives it. */
+  private skyNow: { -readonly [K in SkyKey]: number } | undefined;
 
   constructor(initial: EnvironmentState, seed = defaults.seed) {
     this.seed = seed;
@@ -57,6 +106,7 @@ export class MarineClimate {
     this.waves.configure(this.to, initial.wind, seed);
   }
   set(env: EnvironmentState, immediate = false, seed = this.seed, effectiveSec = this.time): void {
+    this.observe(env, immediate);
     const changed =
       this.seed !== seed ||
       env.seaState !== this.env.seaState ||
@@ -92,8 +142,38 @@ export class MarineClimate {
   advance(t: number): void {
     // Ocean and sky share the same climate. Sample once even on a paused render loop.
     if (t === this.time) return;
+    const dt = Math.max(0, t - this.time);
     this.time = t;
     this.sample(t);
+    this.approachSky(dt);
+  }
+  /**
+   * Follow the observed sky. Each new reading only moves the target: the painted sky closes on it
+   * exponentially, so readings every few seconds or minutes make one continuous change. Until the
+   * first reading the sky follows the sea-state preset; a lost reading eases back to that preset.
+   */
+  private observe(env: EnvironmentState, immediate: boolean): void {
+    const next = env.sky;
+    if (next?.cloud === this.skyObservation?.cloud && next?.rainMm === this.skyObservation?.rainMm) return;
+    this.skyObservation = next;
+    if (!next && !this.skyNow) return;
+    this.skyNow ??= {
+      cloudCover: this.weather.cloudCover,
+      overcast: this.weather.overcast,
+      precipitation: this.weather.precipitation,
+    };
+    this.skyTarget = next ? observedSky(next) : undefined;
+    if (immediate) this.approachSky(Infinity);
+  }
+  private approachSky(dt: number): void {
+    if (!this.skyNow) return;
+    const target = this.skyTarget ?? defaults.presets[this.env.seaState];
+    const k = dt === Infinity ? 1 : 1 - Math.exp(-dt / sky.observed.approachSec);
+    for (const key of skyKeys) this.skyNow[key] += (target[key] - this.skyNow[key]) * k;
+    this.applySky();
+  }
+  private applySky(): void {
+    if (this.skyNow) for (const key of skyKeys) this.weather[key] = this.skyNow[key];
   }
   private sample(t: number): void {
     if (!this.duration) return;
@@ -102,6 +182,7 @@ export class MarineClimate {
     this.windFromRad = wrapAngle(this.fromAngle + angleDelta(this.fromAngle, this.env.wind.fromRad) * f);
     this.windSpeedMs = this.fromSpeed + (this.env.wind.speedMs - this.fromSpeed) * f;
     for (const key of keys) this.weather[key] = this.from[key] + (this.to[key] - this.from[key]) * f;
+    this.applySky();
     for (let i = 0; i < this.startA.length; i++) {
       this.waves.a[i] = this.startA[i]! + (this.target.a[i]! - this.startA[i]!) * f;
     }

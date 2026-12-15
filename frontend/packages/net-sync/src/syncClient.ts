@@ -815,7 +815,9 @@ export class SyncClient {
       last.kn === wind.kn &&
       last.sea === wind.sea &&
       last.source === wind.source &&
-      last.stale === wind.stale
+      last.stale === wind.stale &&
+      last.cloud === wind.cloud &&
+      last.rain === wind.rain
     )
       return;
     this.localWind = wind;

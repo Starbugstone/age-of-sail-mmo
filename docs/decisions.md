@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-15 — The sky follows the observed clouds
+
+The sky shows the MET Norway cloud cover and rain at the ship, sent with the wind, instead of a preset per sea state. Sea state keeps the waves. A new reading eases in with a 20 s time constant, and the clouds drift with the wind aloft. The drift reprojects the existing cloud atlas onto its curved, repeating deck, so the art was not re-baked or replaced with a flat scrolling layer. Without a reading (lab forecast, fallback) nothing changes. Details and tuning: [sky on the client](weather-service.md#sky-on-the-client).
+
 ## 2026-12-15 — NPC merchant calls as real supply and demand
 
 Settles the "A world that moves without players" row of the [live order pricing decision](#2026-12-15--live-order-pricing-and-public-market-prices) for merchants ([issue #30](https://github.com/Starbugstone/age-of-sail-mmo/issues/30)); regional events are a separate change. Before this, a trading merchant's call added or removed one unit as a "lot" that captains could trade but that stayed out of the price and cleared at :00 and :30, so with no players every line's price sat flat at its default.

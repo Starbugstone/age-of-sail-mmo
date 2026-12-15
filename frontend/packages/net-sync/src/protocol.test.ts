@@ -10,6 +10,7 @@ import {
   parseSyncResponse,
   parseVoyage,
   parseVoyageResponse,
+  parseWind,
   ProtocolError,
 } from './protocol';
 import { makeEntry, makePlan, T0 } from './testing';
@@ -219,6 +220,20 @@ describe('response parsers', () => {
     expect(() => parseApiError('<html>')).toThrow(ProtocolError);
     expect(parseApiError({ error: { code: 'route_blocked', message: 'Land ahead.', leg: 2 } }).error.leg).toBe(2);
     expect(() => parseApiError({ error: { code: 'route_blocked', message: 'x', leg: -1 } })).toThrow(ProtocolError);
+  });
+});
+
+describe('wind', () => {
+  const wind = { rev: 4, fromDeg: 240, kn: 18, sea: 'breeze', source: 'met-norway', stale: false };
+  it('reads the observed sky when the server has a cloud reading', () => {
+    expect(parseWind({ ...wind, cloud: 0.82, rain: 1.4 })).toEqual({ ...wind, cloud: 0.82, rain: 1.4 });
+    expect(parseWind(wind)).toEqual(wind);
+  });
+
+  it('refuses a cloud fraction outside 0–1 and negative rain', () => {
+    expect(() => parseWind({ ...wind, cloud: 1.2, rain: 0 })).toThrow(/wind\.cloud/);
+    expect(() => parseWind({ ...wind, cloud: 0.5, rain: -1 })).toThrow(/wind\.rain/);
+    expect(() => parseWind({ ...wind, cloud: 0.5 })).toThrow(/wind\.rain/);
   });
 });
 

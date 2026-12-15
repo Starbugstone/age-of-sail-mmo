@@ -20,7 +20,21 @@ export const spumeGLSL = `vec3 spumeLight(float day,float dusk,float overcast){
 // The filtered cloud hemisphere varies on the long waves. Medium evaluates it
 // with the swell vertices; the solar, lunar and lantern glints still use each pixel's normal.
 const reflectionGLSL = `uniform sampler2D cloudHemisphere;
-uniform vec2 cloudTurn;
+// Octahedral lookup (art/bake_sea.py) of the drifted deck along an atlas ray (east, up, north).
+vec2 hemisphereUV(vec2 deck,vec2 shift){
+  vec3 q=deckRay(deck-shift);
+  return vec2(q.x+q.z,q.z-q.x)/max(.000001,abs(q.x)+abs(q.z)+q.y)*.5+.5;
+}
+// The same two views of the drifting deck as the dome (sky.ts).
+vec3 reflectedDeck(vec3 mirror,float lod){
+  vec2 deck=deckPoint(vec3(mirror.x,max(0.,mirror.y),mirror.z));
+  vec3 cloud=textureLod(cloudHemisphere,hemisphereUV(deck,cloudBlend<.5?cloudShift.xy:cloudShift.zw),lod).rgb;
+  if(cloudBlend>.001 && cloudBlend<.999){
+    vec3 other=textureLod(cloudHemisphere,hemisphereUV(deck,cloudBlend<.5?cloudShift.zw:cloudShift.xy),lod).rgb;
+    cloud=mix(cloud,other,cloudBlend<.5?cloudBlend:1.-cloudBlend);
+  }
+  return cloud;
+}
 vec3 waterSky(vec3 mirror,vec3 hazeColor,float sunVisible,float dist){
   float elevation=clamp(mirror.y,0.,1.);
   #ifdef AOS_SKY_AIR
@@ -34,13 +48,10 @@ vec3 waterSky(vec3 mirror,vec3 hazeColor,float sunVisible,float dist){
   #else
   {
   #endif
-    vec2 flatRay=vec2(dot(mirror.xz,cloudTurn),dot(mirror.zx,cloudTurn*vec2(1.,-1.)));
-    flatRay/=max(.001,abs(flatRay.x)+abs(flatRay.y)+elevation);
-    vec2 uv=vec2(flatRay.x+flatRay.y,flatRay.y-flatRay.x)*.5+.5;
     #ifdef WATER_HIGH
-    vec3 cloud=textureLod(cloudHemisphere,uv,1.15+1.6*smoothstep(80.,1600.,dist)+2.*smoothstep(.55,.95,overcast)).rgb;
+    vec3 cloud=reflectedDeck(mirror,1.15+1.6*smoothstep(80.,1600.,dist)+2.*smoothstep(.55,.95,overcast));
     #else
-    vec3 cloud=textureLod(cloudHemisphere,uv,2.4+smoothstep(80.,1600.,dist)).rgb;
+    vec3 cloud=reflectedDeck(mirror,2.4+smoothstep(80.,1600.,dist));
     #endif
     float light=clamp(mix(cloud.b,cloud.g,dusk)/max(.06,cloud.r),0.,1.);
     vec3 deck=mix(vec3(.26,.33,.41),mix(vec3(.92,.93,.92),vec3(1.,.62,.35),dusk),light);

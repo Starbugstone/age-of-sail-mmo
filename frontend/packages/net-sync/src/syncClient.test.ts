@@ -227,6 +227,7 @@ class Harness {
       rev?: number;
       windRev?: number;
       windKn?: number;
+      cloud?: number;
       voyage?: VoyageReport;
     } = {},
   ) {
@@ -237,7 +238,13 @@ class Harness {
       leaseUntilMs: now + 35000,
       nextPollMs: options.nextPollMs ?? pollMs,
       plan: this.plan(options.rev ?? this.rev),
-      wind: { rev: options.windRev ?? 4471, fromDeg: 244, kn: options.windKn ?? 13, sea: 'breeze' },
+      wind: {
+        rev: options.windRev ?? 4471,
+        fromDeg: 244,
+        kn: options.windKn ?? 13,
+        sea: 'breeze',
+        ...(options.cloud === undefined ? {} : { source: 'met-norway', stale: false, cloud: options.cloud, rain: 0.2 }),
+      },
       roster: options.roster ?? [],
       ...(options.voyage ? { voyage: options.voyage } : {}),
     });
@@ -614,6 +621,19 @@ describe('SyncClient: polls', () => {
       [4471, 13],
       [4471, 12.4],
     ]);
+  });
+
+  it('delivers a change of the observed sky within one forecast revision', async () => {
+    const h = new Harness();
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.answerSync({ cloud: 0.4 });
+    await h.timers.advance(pollMs);
+    await h.answerSync({ cloud: 0.4 });
+    await h.timers.advance(pollMs);
+    await h.answerSync({ cloud: 0.55 });
+    expect(h.winds.map((w) => w.cloud)).toEqual([undefined, 0.4, 0.55]);
+    expect(h.winds[2]?.rain).toBe(0.2);
   });
 
   it('drops an own plan that is older than the one it has', async () => {
