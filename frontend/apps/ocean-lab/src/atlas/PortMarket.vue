@@ -22,7 +22,15 @@ import {
   type Side,
 } from './markets';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
-const props = defineProps<{ town: Town; storage?: boolean; ship?: ShipMark; online: boolean; store: SoloStore }>();
+import { arrivalHint, laneTag, type ArrivalBoard } from './arrivals';
+const props = defineProps<{
+  town: Town;
+  storage?: boolean;
+  ship?: ShipMark;
+  online: boolean;
+  store: SoloStore;
+  arrivals?: ArrivalBoard;
+}>();
 const emit = defineEmits<{ cargo: [number] }>();
 const board = shallowRef<Board>();
 const market = profile(props.town);
@@ -35,6 +43,8 @@ const destinations = computed(() =>
     .filter((t) => t.id !== props.town.id)
     .slice(0, 12),
 );
+// Busy and crowded resale ports carry their lane tag (docs/economy.md#expected-arrivals).
+const destinationLabel = (t: Town) => [t.name, t.country, laneTag(props.arrivals, t.id)].filter(Boolean).join(' · ');
 const compare = shallowRef<Town>();
 const other = shallowRef<Board>();
 const compareError = ref('');
@@ -270,10 +280,13 @@ onMounted(() => void load());
         >
           <option value="">Choose port</option>
           <option v-for="dest in destinations" :key="dest.id" :value="dest.id">
-            {{ dest.name }} · {{ dest.country }}
+            {{ destinationLabel(dest) }}
           </option>
         </select>
         <small>{{ compareError || 'Estimated margin at current stock, before travel costs.' }}</small>
+        <small v-if="compare && arrivals" data-testid="compare-arrivals">{{
+          arrivalHint(arrivals, compare)?.text
+        }}</small>
       </details>
       <details v-if="!storage && rumours.length" class="rumours" data-testid="market-rumours">
         <summary>Word on the quay · {{ rumours[0]!.text }}</summary>
