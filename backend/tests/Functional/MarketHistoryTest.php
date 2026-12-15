@@ -27,34 +27,57 @@ final class MarketHistoryTest extends WebCase
     {
         static::mockTime('2026-12-13 12:05:00 UTC');
         $tick = $this->rules()->tick(strtotime('2026-12-13 12:05:00 UTC'));
-        // Burano grain priced from a shortage; Venice salt touched but back at its default.
+        // Burano grain priced from a shortage; Venice wine (no lane calls there) touched but back at its default.
         $this->stock(self::BURANO, 'grain', units: 11, tick: $tick, reserve: 27, base: 512);
-        $salt = $this->rules()->lines(self::VENICE, 1)['salt'];
-        $this->stock(self::VENICE, 'salt', units: $salt['target'], tick: $tick - 3);
+        $wine = $this->rules()->lines(self::VENICE, 1)['wine'];
+        self::assertArrayNotHasKey('wine', $this->rules()->trade(self::VENICE)['traffic'] ?? []);
+        $this->stock(self::VENICE, 'wine', units: $wine['target'], tick: $tick - 3);
+        // Merchant calls are stock (docs/economy.md#merchant-supply): a line a lane serves moves off
+        // its default without any trade. Exactly the lines whose public price differs are written.
+        $moved = $map = [];
+        foreach ($this->market()->publicQuotes($this->ports()) as ['port' => $port, 'commodity' => $id, 'quote' => $quote, 'default' => $default]) {
+            if ($quote !== $default) {
+                $moved[] = $port.'/'.$id;
+            }
+            foreach (['buy', 'sell', 'defaultBuy', 'defaultSell'] as $i => $key) {
+                $map[$id][$key] = ($map[$id][$key] ?? 0) + [$quote['buy'], $quote['sell'], $default['buy'], $default['sell']][$i];
+            }
+            $map[$id]['count'] = ($map[$id]['count'] ?? 0) + 1;
+        }
+        $mean = static fn (int $sum, int $n): int => intdiv(2 * $sum + $n, 2 * $n);
+        foreach ($map as $id => $sum) {
+            if ($mean($sum['buy'], $sum['count']) !== $mean($sum['defaultBuy'], $sum['count']) || $mean($sum['sell'], $sum['count']) !== $mean($sum['defaultSell'], $sum['count'])) {
+                $moved[] = MarketHistory::MAP.'/'.$id;
+            }
+        }
+        sort($moved);
+        self::assertContains(self::BURANO.'/grain', $moved);
+        self::assertNotContains(self::VENICE.'/wine', $moved);
+        self::assertGreaterThan(500, \count($moved), 'Lanes move hundreds of lines with no player trading.');
 
         $sample = $this->history()->record();
         self::assertNotNull($sample);
         self::assertSame($tick, $sample['tick']);
         self::assertGreaterThan(1000, $sample['lines'], 'Every listed line on the map is sampled.');
-        // One village's shortage moves the mean of a thousand towns by less than a soldo: the map
-        // average stays implicit.
-        self::assertSame(1, $sample['written'], 'Burano grain only.');
+        self::assertSame(\count($moved), $sample['written']);
+        $written = array_map(static fn (array $r): string => $r['settlement_id'].'/'.$r['commodity_id'], $this->rows('settlement_id, commodity_id'));
+        sort($written);
+        self::assertSame($moved, $written);
+        self::assertSame([$tick], array_values(array_unique(array_column($this->rows(), 'tick'))));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT SUM(bought_units + sold_units) FROM market_history'));
         $listing = $this->market()->listings(self::BURANO, 4)['grain'];
-        $quote = $this->rules()->publicQuote($listing['line'], $listing['stock'], $listing['flow']);
-        self::assertSame([
-            ['settlement_id' => self::BURANO, 'commodity_id' => 'grain', 'tick' => $tick, 'bought_units' => 0, 'sold_units' => 0],
-        ], $this->rows('settlement_id, commodity_id, tick, bought_units, sold_units'));
+        $quote = $this->rules()->publicQuote($listing['line'], $listing['stock']);
         self::assertSame([$quote['buy'], $quote['sell']], array_map('intval', $this->db()->fetchNumeric(
-            'SELECT buy_minor, sell_minor FROM market_history WHERE settlement_id = ?', [self::BURANO]
+            "SELECT buy_minor, sell_minor FROM market_history WHERE settlement_id = ? AND commodity_id = 'grain'", [self::BURANO]
         ) ?: []));
 
         self::assertSame(
-            [[self::BURANO, 'grain', $tick]],
-            array_map(static fn (array $r): array => [$r[0], $r[1], (int) $r[2]], $this->db()->fetchAllNumeric('SELECT settlement_id, commodity_id, tick FROM market_history_last ORDER BY settlement_id')),
+            array_map(static fn (string $line): string => $line.'/'.$tick, $moved),
+            array_map(static fn (array $r): string => $r[0].'/'.$r[1].'/'.$r[2], $this->db()->fetchAllNumeric("SELECT settlement_id, commodity_id, tick FROM market_history_last ORDER BY CONCAT(settlement_id, '/', commodity_id)")),
             'The latest row of each written line is kept in step.',
         );
         self::assertNull($this->history()->record(), 'A second run in the same tick writes nothing.');
-        self::assertCount(1, $this->rows());
+        self::assertCount(\count($moved), $this->rows());
         self::assertSame(1, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM market_history_tick'));
     }
 
@@ -62,14 +85,16 @@ final class MarketHistoryTest extends WebCase
     {
         $clock = static::mockTime('2026-12-13 12:05:00 UTC');
         $tick = $this->rules()->tick($clock->now()->getTimestamp());
-        // Two sacks short with two recovered per tick: the live price returns to the reserve in one step.
-        $this->stock(self::BURANO, 'grain', units: 25, tick: $tick, reserve: 27, base: 512, recovery: 2);
+        // Two jars short with two recovered per tick: the live price returns to the reserve in one step.
+        // Olive oil: no lane calls at Burano, so only recovery moves it.
+        self::assertArrayNotHasKey('olive-oil', $this->rules()->trade(self::BURANO)['traffic'] ?? []);
+        $this->stock(self::BURANO, 'olive-oil', units: 25, tick: $tick, reserve: 27, base: 512, recovery: 2);
         $this->history()->record();
         $clock->sleep(1800);
         $this->history()->record();
         $clock->sleep(1800 * 10);
         $this->history()->record();
-        $burano = $this->db()->fetchFirstColumn('SELECT tick FROM market_history WHERE settlement_id = ? ORDER BY tick', [self::BURANO]);
+        $burano = $this->db()->fetchFirstColumn("SELECT tick FROM market_history WHERE settlement_id = ? AND commodity_id = 'olive-oil' ORDER BY tick", [self::BURANO]);
         self::assertSame([$tick, $tick + 1], array_map('intval', $burano), 'Back at the reserve after one step, then nothing new.');
     }
 
@@ -104,7 +129,7 @@ final class MarketHistoryTest extends WebCase
         self::assertSame([
             ['settlement_id' => MarketHistory::MAP, 'tick' => $tick, 'bought_units' => 5, 'sold_units' => 3],
             ['settlement_id' => self::VENICE, 'tick' => $tick, 'bought_units' => 5, 'sold_units' => 3],
-        ], $this->rows('settlement_id, tick, bought_units, sold_units', "commodity_id = 'grain'"));
+        ], $this->rows('settlement_id, tick, bought_units, sold_units', "commodity_id = 'grain' AND settlement_id IN ('*', 'gn-3164603')"));
 
         $clock->sleep(1800);
         $this->history()->record();
@@ -125,9 +150,11 @@ final class MarketHistoryTest extends WebCase
         $sample = $this->history()->record();
         self::assertSame($tick + 2, $sample['tick'] ?? null);
         self::assertSame([$tick, $tick + 2], array_map('intval', $this->db()->fetchFirstColumn('SELECT tick FROM market_history_tick ORDER BY tick')));
+        // Merchants move Venice salt every tick; only the sample after the gap carries volume.
         self::assertSame([
             ['tick' => $tick + 2, 'bought_units' => 4, 'sold_units' => 6],
-        ], $this->rows('tick, bought_units, sold_units', 'settlement_id = '.$this->db()->quote(self::VENICE)));
+        ], $this->rows('tick, bought_units, sold_units', 'bought_units + sold_units > 0 AND settlement_id = '.$this->db()->quote(self::VENICE)));
+        self::assertSame([], $this->rows('tick', 'tick = '.($tick + 1)));
     }
 
     public function testPruningKeepsEachLinesLatestRowAsItsOpeningPrice(): void
@@ -146,7 +173,7 @@ final class MarketHistoryTest extends WebCase
 
         $sample = $this->history(keep: 3)->record();
         self::assertSame(2, $sample['pruned'] ?? null);
-        self::assertSame([['commodity_id' => 'grain', 'tick' => $tick - 1], ['commodity_id' => 'salt', 'tick' => $tick - 9]], $this->rows('commodity_id, tick'));
+        self::assertSame([['commodity_id' => 'grain', 'tick' => $tick - 1], ['commodity_id' => 'salt', 'tick' => $tick - 9]], $this->rows('commodity_id, tick', 'tick < '.$tick));
         self::assertSame([$tick], array_map('intval', $this->db()->fetchFirstColumn('SELECT tick FROM market_history_tick')));
     }
 
@@ -157,10 +184,11 @@ final class MarketHistoryTest extends WebCase
         $cron = new CommandTester((new Application(self::$kernel ?? self::bootKernel()))->find('app:cron:run'));
         $cron->execute([]);
         $cron->assertCommandIsSuccessful();
-        self::assertMatchesRegularExpression('/Market history: tick \d+, \d+ lines sampled, 1 rows written, 0 pruned in \d+ ms\./', $cron->getDisplay());
+        self::assertSame(1, preg_match('/Market history: tick \d+, \d+ lines sampled, (\d+) rows written, 0 pruned in \d+ ms\./', $cron->getDisplay(), $written));
         $cron->execute([]);
         self::assertStringContainsString('Market history: this tick is already recorded.', $cron->getDisplay());
-        self::assertCount(1, $this->rows());
+        self::assertCount((int) ($written[1] ?? -1), $this->rows());
+        self::assertCount(1, $this->rows('tick', "settlement_id = 'gn-3181402' AND commodity_id = 'grain'"));
     }
 
     public function testThePortSeriesIsBoundedAndEndsWithTheLivePublicPrice(): void
@@ -212,16 +240,18 @@ final class MarketHistoryTest extends WebCase
         $tick = $this->rules()->tick($clock->now()->getTimestamp());
         $history = $this->history();
         $first = $history->series('grain', null);
-        $sum = $count = 0;
+        $sum = $live = $count = 0;
         foreach ($this->market()->publicQuotes($this->ports(), 'grain') as $line) {
             $sum += $line['default']['buy'];
+            $live += $line['quote']['buy'];
             ++$count;
         }
         self::assertGreaterThan(100, $count);
         self::assertSame($count, $first['ports']);
         self::assertSame(['buy' => intdiv(2 * $sum + $count, 2 * $count), 'recorded' => false], array_intersect_key($first['opening'], ['buy' => 1, 'recorded' => 1]));
         self::assertSame([], $first['points']);
-        self::assertSame($first['opening']['buy'], $first['live']['buy']);
+        // The live mean includes the merchant calls of the moment (docs/economy.md#merchant-supply).
+        self::assertSame(intdiv(2 * $live + $count, 2 * $count), $first['live']['buy']);
 
         $this->db()->insert('market_history', ['settlement_id' => MarketHistory::MAP, 'commodity_id' => 'grain', 'tick' => $tick - 1, 'buy_minor' => 1, 'sell_minor' => 1, 'bought_units' => 9, 'sold_units' => 0]);
         self::assertSame($first, $history->series('grain', null), 'Cached within the minute.');

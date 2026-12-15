@@ -46,7 +46,7 @@ final class MarketMovesTest extends WebCase
         $this->client->request('GET', self::VENICE);
         $board = $this->json()['board'];
         $rules = static::getContainer()->get(MarketRules::class);
-        self::assertSame($rules->mid($board['lines']['grain'], $board['stock']['grain'] - ($board['lots']['grain'] ?? 0)), $move['priceAfter']);
+        self::assertSame($rules->mid($board['lines']['grain'], $board['stock']['grain']), $move['priceAfter']);
 
         $this->client->loginUser($this->user('Onlooker'));
         $this->client->request('GET', self::FEED);
@@ -214,7 +214,7 @@ final class MarketMovesTest extends WebCase
         $board = $this->json()['board'];
         $rules = static::getContainer()->get(MarketRules::class);
         $buy = 'buy' === $side;
-        $total = $rules->quote($board['lines']['grain'], $board['stock']['grain'], $buy, $units, $board['lots']['grain'] ?? 0);
+        $total = $rules->quote($board['lines']['grain'], $board['stock']['grain'], $buy, $units);
         self::assertNotNull($total);
         $order = ['commodity' => 'grain', 'units' => $units, 'side' => $side, ($buy ? 'maxTotal' : 'minTotal') => $rules->limit($total, $buy), 'epoch' => $epoch, 'commandId' => $commandId];
         $this->postJson(self::VENICE, $order);

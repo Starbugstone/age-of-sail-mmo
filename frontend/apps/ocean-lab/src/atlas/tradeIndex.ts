@@ -3,7 +3,7 @@ import { towns } from './directory';
 import { distance } from './geography';
 import type { Town } from './chart';
 import type { SoloStore } from './soloStore';
-import { mid, profile, recover, soloStocks, trade, type IndexEntry, type Line, type News } from './markets';
+import { mid, profile, soloListing, soloStocks, trade, type IndexEntry, type Line, type News } from './markets';
 
 // Mirror MarketIndex: a pricing stock at or below 75% of the reserve is a shortage, 125% a glut.
 export const SHORT = 75,
@@ -35,15 +35,17 @@ export function mapIndex(entries: Iterable<{ port: string; commodity: string; li
   return { goods, notable };
 }
 
-/** Every listed line on the map at its defaults or, in solo play, at the saved stock as it recovers. */
+/**
+ * Every listed line on the map at `now`, like PortMarket::survey: its defaults or, in solo play,
+ * the saved stock as it recovers, with the built-in timetable's merchant units.
+ */
 export function* survey(saved: ReturnType<typeof soloStocks> = {}, now = Date.now()) {
-  const tick = Math.floor(now / 1000 / rules.tickSeconds);
   for (const town of towns) {
     const market = profile(town);
     for (const id of market.goods) {
       const line: Line = market.line(id);
-      const at = saved[town.id + '/' + id];
-      yield { port: town.id, commodity: id, line, basis: at ? recover(line, at.units, tick - at.tick) : line.target };
+      const { stock } = soloListing(town.id, id, line, saved[town.id + '/' + id], now);
+      yield { port: town.id, commodity: id, line, basis: stock };
     }
   }
 }

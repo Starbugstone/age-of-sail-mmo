@@ -41,7 +41,10 @@ final class CaptainDetailsTest extends WebCase
         $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first];
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'], $pin);
         self::assertResponseIsSuccessful();
-        $order = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 930, 'epoch' => 1, 'commandId' => 'details-grain-buy-01'];
+        $total = $this->quoteNow(self::VENICE, 'grain', 5);
+        $order = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => $total, 'epoch' => 1, 'commandId' => 'details-grain-buy-01'];
+        // Storing two sacks moves their share of the cost; the dialog shows the rounded average of each stack.
+        $stored = intdiv($total * 2, 5);
         $this->postJson('/api/v1/markets/'.self::VENICE, $order, $pin);
         self::assertResponseIsSuccessful();
         $this->postJson('/api/v1/markets/'.self::VENICE, [...array_diff_key($order, ['maxTotal' => 0]), 'units' => 2, 'side' => 'store', 'commandId' => 'details-grain-store-1'], $pin);
@@ -67,7 +70,7 @@ final class CaptainDetailsTest extends WebCase
         $record = $this->section($crawler, 'cd-record-h');
         self::assertStringContainsString('Venice', $record);
         self::assertStringContainsString('13 December 2026', $record);
-        self::assertStringContainsString(static::getContainer()->get(\App\Captain\CaptainCatalog::class)->economy()->currency->format(static::getContainer()->get(MarketRules::class)->grant() - 930), $record);
+        self::assertStringContainsString(static::getContainer()->get(\App\Captain\CaptainCatalog::class)->economy()->currency->format(static::getContainer()->get(MarketRules::class)->grant() - $total), $record);
         self::assertStringNotContainsString('paid at the first trade', $record);
 
         $look = $this->section($crawler, 'cd-look-h');
@@ -87,16 +90,16 @@ final class CaptainDetailsTest extends WebCase
 
         $hold = $this->section($crawler, 'cd-hold-h');
         self::assertStringContainsString('225 of 120 000 kg used', $hold);
-        self::assertSame(['Fresh fish 3 crates 75 0.00 silver · no purchase recorded', 'Grain 3 150 1.86 silver'], $this->rows($crawler, 'cd-hold-h'));
+        self::assertSame(['Fresh fish 3 crates 75 0.00 silver · no purchase recorded', 'Grain 3 150 '.$this->silver(intdiv($total - $stored + 1, 3))], $this->rows($crawler, 'cd-hold-h'));
         self::assertStringContainsString('1 stack in storage', $this->section($crawler, 'cd-store-h'));
-        self::assertSame(['Grain 2 100 1.86 silver'], $this->rows($crawler, 'cd-store-h'));
+        self::assertSame(['Grain 2 100 '.$this->silver(intdiv($stored + 1, 2))], $this->rows($crawler, 'cd-store-h'));
 
         $log = $this->section($crawler, 'cd-log-h');
         self::assertStringContainsString('Signalled safe passage (+10 reputation)', $log);
         self::assertStringContainsString('Stored 2 grain in the entrepôt at Venice', $log);
         self::assertStringContainsString('Bought 5 grain at Venice', $log);
         self::assertStringContainsString('Captain commissioned', $log);
-        self::assertStringContainsString('−9.30 silver', $log);
+        self::assertStringContainsString('−'.$this->silver($total), $log);
 
         self::assertSame($before, $this->state($owner), 'Reading the details changes neither the default captain, the ships nor the economy.');
         self::assertSame($second, $roster->active((int) $owner->getId()));

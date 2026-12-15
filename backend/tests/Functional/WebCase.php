@@ -79,6 +79,25 @@ abstract class WebCase extends WebTestCase
         return html_entity_decode($m[1] ?? '');
     }
 
+    /**
+     * The exact total of an order at this quay now, priced the way the server will price it:
+     * merchant calls keep moving a line, so tests quote it instead of assuming the default stock.
+     */
+    protected function quoteNow(string $port, string $good, int $units, bool $buy = true): int
+    {
+        $world = static::getContainer()->get(\App\World\WorldMap::class);
+        $rank = ($world->settlement($port) ?? throw new \LogicException($port))['rank'];
+        $listing = static::getContainer()->get(\App\Market\PortMarket::class)->listings($port, $rank)[$good];
+
+        return static::getContainer()->get(\App\Market\MarketRules::class)->quote($listing['line'], $listing['stock'], $buy, $units) ?? throw new \LogicException('Cannot fill.');
+    }
+
+    /** "290.70 silver": the game's currency format for an amount in soldi. */
+    protected function silver(int $minor): string
+    {
+        return static::getContainer()->get(\App\Captain\CaptainCatalog::class)->economy()->currency->format($minor);
+    }
+
     /** @return list<string> */
     protected function auditTypes(): array
     {

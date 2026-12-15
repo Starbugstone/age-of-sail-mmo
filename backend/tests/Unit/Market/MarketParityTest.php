@@ -58,11 +58,11 @@ final class MarketParityTest extends TestCase
         $fixture = self::fixture();
         /** @var list<array{target:int,value:int,flow:int,swing:int}> $lines */
         $lines = $fixture['quoteLines'];
-        /** @var list<array{0:int,1:int,2:int,3:string,4:int,5:int|null}> $vectors */
+        /** @var list<array{0:int,1:int,2:string,3:int,4:int|null}> $vectors */
         $vectors = $fixture['quotes'];
-        self::assertGreaterThan(400, \count($vectors));
-        foreach ($vectors as [$line, $stock, $lots, $side, $units, $total]) {
-            self::assertSame($total, $rules->quote($lines[$line], $stock, 'buy' === $side, $units, $lots), json_encode([$line, $stock, $lots, $side, $units], \JSON_THROW_ON_ERROR));
+        self::assertGreaterThan(200, \count($vectors));
+        foreach ($vectors as [$line, $stock, $side, $units, $total]) {
+            self::assertSame($total, $rules->quote($lines[$line], $stock, 'buy' === $side, $units), json_encode([$line, $stock, $side, $units], \JSON_THROW_ON_ERROR));
         }
     }
 

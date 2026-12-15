@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { findTowns } from './directory';
-import { savedCargoKg, soloMarket } from './markets';
+import { quote, savedCargoKg, soloMarket } from './markets';
 import { memoryStore } from './soloStore';
 
 describe('solo store', () => {
@@ -8,11 +8,14 @@ describe('solo store', () => {
     const localStorage = { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() };
     vi.stubGlobal('localStorage', localStorage);
     onTestFinished(() => void vi.unstubAllGlobals());
+    // Merchant calls move solo stock with the clock (merchantSupply.ts): pin it and quote from the board.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 15, 12) });
+    onTestFinished(() => void vi.useRealTimers());
 
     const venice = findTowns('Venice')[0]!;
     const store = memoryStore();
     const board = soloMarket(store, venice);
-    const total = 930; // 5 grain at Venice's target stock (markets.test.ts)
+    const total = quote(board.lines!.grain!, board.stock.grain!, 'buy', 5)!;
     const after = soloMarket(store, venice, {
       commandId: 'x',
       commodity: 'grain',

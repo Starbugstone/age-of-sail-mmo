@@ -30,7 +30,7 @@ final class MarketController extends AbstractController
         $list = $markets->listings($id, $port['rank']);
         $quotes = [];
         foreach ($list as $key => $row) {
-            $quotes[$key] = ['buy' => $rules->quote($row['line'], $row['stock'], true, 1, $row['flow']), 'sell' => $rules->quote($row['line'], $row['stock'], false, 1, $row['flow'])];
+            $quotes[$key] = ['buy' => $rules->quote($row['line'], $row['stock'], true, 1), 'sell' => $rules->quote($row['line'], $row['stock'], false, 1)];
         }
 
         return $this->render('admin/markets.html.twig', ['towns' => $towns, 'port' => $port, 'listings' => $list, 'quotes' => $quotes, 'defaults' => $rules->lines($id, $port['rank'])]);
