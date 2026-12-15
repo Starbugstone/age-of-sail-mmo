@@ -164,7 +164,7 @@ Every writer, present or future, takes locks in this order:
 | --- | --- |
 | 1 | `captain.purse_minor` = Σ `delta` of `purse`/`silver` lines |
 | 2 | each `captain_cargo.units` = Σ `delta` of that store and commodity (missing row = 0) |
-| 3 | a market receipt moves `−total` silver and `+units` of its commodity into the hold on a buy (`+total`, `−units` on a sale), with `market:<settlementId>` as counterparty on every line, and nothing else |
+| 3 | a market receipt moves `−total` silver and `+units` of its commodity into the hold on a buy (`+total`, `−units` on a sale), with `market:<settlementId>` as counterparty on every line, and nothing else; a receipt that carries the captain's `maxTotal` or `minTotal` never breaks it |
 | 4 | each commissioned captain owns the free starter hull and exactly the [refits](../docs/economy.md#mediterranean-shipyards) on their receipts. Each refit has one matching debit and one item at the price paid |
 | 5 | silver comes from `grant:start`, market sales and faction rewards. Each paid signal has one positive `signal:<action>` line matching the silver on its receipt. Unpaid signals have none. Silver is spent on `market:*` goods or `shipyard:<settlementId>` refits. Markets and successful fishing hauls change total cargo. Each private `transfer` moves the receipt quantity between hold and entrepôt in two opposite lines with no silver change |
 | 6 | no balance below 0 or above 10^12, no zero cargo row (UNSIGNED columns and CHECK constraints back it) |

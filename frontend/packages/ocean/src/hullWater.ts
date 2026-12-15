@@ -63,12 +63,34 @@ export const hullWaterGLSL = `
         float peel=smoothstep(.06,.44,-along);
         float ends=(1.-smoothstep(-.44,1.1,sternDistance))*smoothstep(-.85,.56,aft);
         float thrust=immersed*speed*clamp(.96+.52*crossFlow*(bow-peel)+.22*(slap-.62)*bow,.28,1.55);
+        // The narrow shoulder shows first, before a hull has enough
+        // way on to entrain a wide, foamy wake.
+        float shoulderPush=bow*immersed*sqrt(speed)*(1.-speed)*(.56+.44*slap);
+        thrust+=.57*shoulderPush;
         float width=.38+.49*breaking+(.46+1.47*bow+1.22*peel)*thrust;
         float fringe=(side+fleck)/width;
         float skirt=smoothstep(-1.28,-.38,side)*(1.-smoothstep(.0,1.13,fringe+.48*(swirl-.5)));
         float crest=.32*breaking*immersed+(.22+.73*bow*slap+.44*peel)*thrust;
         float lip=1.-smoothstep(.035,.31+.24*bow,abs(side-.075+.38*fleck));
-        contact=max(contact,ends*(skirt*crest*(.33+.94*broken)+lip*(.13*breaking+.41*thrust)));
+        contact=max(contact,ends*(skirt*crest*(.33+.94*broken)+lip*(.13*breaking+.41*thrust+.42*shoulderPush)));
+        // A buried shoulder carries aerated water aft along the actual
+        // waterline. The higher rail and the receding face drain first.
+        float burial=smoothstep(.28,1.56,height)*smoothstep(.24,.67,breaking);
+        float collar=ends*burial*smoothstep(.015,.32,along)*slap;
+        float reach=.38+.84*burial+.53*bow;
+        float runOff=(side+.36*fleck+.28*(swirl-.5))/reach;
+        contact+=collar*(1.-smoothstep(.0,.68,abs(runOff)))*(.51+.84*broken);
+        wash+=collar*smoothstep(-.46,.06,runOff)*(1.-smoothstep(.16,1.24,runOff))*(.4+.68*broken);
+        // In light airs the divergent arms form mostly beneath the hull.
+        // Curl a thin line around the exposed stem until they take over.
+        if(aft<.22*lengthM && speed<.42){
+          float edge=length(vec2(max(0.,-aft),max(0.,side)))+.20*fleck;
+          float curl=1.-smoothstep(.04,.44,abs(edge-.38));
+          float run=1.-smoothstep(0.,.22*lengthM,max(0.,aft));
+          float push=shoulderPush*run*(1.-smoothstep(.29,.42,speed));
+          contact+=push*curl*(.94+.72*broken);
+          wash+=push*(1.-smoothstep(.21,.83,edge))*(.48+.38*swirl);
+        }
         // A broken skirt opens out behind each shoulder. The windward
         // rail presses harder into a rising face than the lifted rail.
         float feather=smoothstep(-.58,.04,fringe)*(1.-smoothstep(.22,1.52,fringe));

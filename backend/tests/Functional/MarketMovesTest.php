@@ -42,6 +42,11 @@ final class MarketMovesTest extends WebCase
         self::assertSame(MarketMoves::move($move['priceBefore'], $move['priceAfter']), $move['moveBp']);
         self::assertSame(1000 * (new \DateTimeImmutable('2026-12-15 12:00:00 UTC'))->getTimestamp(), $move['atMs']);
         self::assertSame(['watch' => 8, 'thresholdBp' => 500], $this->json()['limits']);
+        // With live order pricing the move ends at the price the board now posts for the next unit.
+        $this->client->request('GET', self::VENICE);
+        $board = $this->json()['board'];
+        $rules = static::getContainer()->get(MarketRules::class);
+        self::assertSame($rules->mid($board['lines']['grain'], $board['stock']['grain'] - ($board['lots']['grain'] ?? 0)), $move['priceAfter']);
 
         $this->client->loginUser($this->user('Onlooker'));
         $this->client->request('GET', self::FEED);
@@ -90,7 +95,7 @@ final class MarketMovesTest extends WebCase
         self::assertResponseIsSuccessful();
         $this->postJson('/api/v1/movement/join', self::JOIN);
         self::assertResponseIsSuccessful();
-        $this->postJson(self::VENICE, ['commodity' => 'grain', 'units' => 30, 'side' => 'buy', 'total' => 5580, 'epoch' => 1, 'commandId' => 'guest-grain-order-01']);
+        $this->postJson(self::VENICE, ['commodity' => 'grain', 'units' => 30, 'side' => 'buy', 'maxTotal' => 5700, 'epoch' => 1, 'commandId' => 'guest-grain-order-01']);
         self::assertResponseStatusCodeSame(401, 'Guests trade only in their page (docs/movement-sync.md#guests).');
         $this->client->request('GET', self::FEED);
         self::assertResponseStatusCodeSame(401);
@@ -208,8 +213,10 @@ final class MarketMovesTest extends WebCase
         $this->client->request('GET', self::VENICE);
         $board = $this->json()['board'];
         $rules = static::getContainer()->get(MarketRules::class);
-        $total = $rules->quote($board['lines']['grain'], $board['stock']['grain'], 'buy' === $side, $units);
-        $order = ['commodity' => 'grain', 'units' => $units, 'side' => $side, 'total' => $total, 'epoch' => $epoch, 'commandId' => $commandId];
+        $buy = 'buy' === $side;
+        $total = $rules->quote($board['lines']['grain'], $board['stock']['grain'], $buy, $units, $board['lots']['grain'] ?? 0);
+        self::assertNotNull($total);
+        $order = ['commodity' => 'grain', 'units' => $units, 'side' => $side, ($buy ? 'maxTotal' : 'minTotal') => $rules->limit($total, $buy), 'epoch' => $epoch, 'commandId' => $commandId];
         $this->postJson(self::VENICE, $order);
 
         return $order;

@@ -47,10 +47,6 @@ final class MarketController
     #[Route('/{port}', name: 'api_market_trade', methods: ['POST'])]
     public function trade(#[CurrentUser] User $user, string $port, Request $request, #[MapRequestPayload] OrderRequest $body): JsonResponse
     {
-        if (6 !== count($request->toArray())) {
-            return ApiError::response('invalid_order', 'Check the market order.', 422);
-        }
-
         return $this->market($user, $port, $request, $body);
     }
 
@@ -68,17 +64,17 @@ final class MarketController
         } catch (CaptainRefusal $e) {
             return ApiError::response($e->codeName, $e->getMessage(), 409);
         } catch (MarketRefusal $e) {
-            return ApiError::response($e->reason, $e->getMessage(), $e->getCode());
+            return ApiError::response($e->reason, $e->getMessage(), $e->getCode(), extra: $e->extra);
         }
     }
 
     private function market(User $user, string $port, Request $request, ?OrderRequest $order = null): JsonResponse
     {
-        return $this->respond($user, $request, function (int $id, ?int $captainId) use ($port, $order) {
+        return $this->respond($user, $request, function (int $id, ?int $captainId) use ($port, $order, $request) {
             $receipt = null;
             if (null !== $order) {
                 $key = CommandInput::commandKey($order->commandId);
-                $params = $order->order();
+                $params = $order->order(array_keys($request->toArray()));
                 if (null === $key || null === $params) {
                     throw new MarketRefusal('invalid_order', 'Check the market order.', 422);
                 }

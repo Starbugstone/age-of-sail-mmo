@@ -1,6 +1,6 @@
 import fleet from '@shared/data/world/mediterranean/merchants.json';
 
-const { prefixes, emblems, names, companies } = fleet;
+const { prefixes, emblems, names, piratePrefixes, pirateEmblems, companies } = fleet;
 export type Faction = 'Merchants' | 'Pirates';
 
 // Mirror MerchantFleet. The company follows the vessel through admin renames and reassignments.
@@ -20,7 +20,12 @@ export function sailDye(id: number, dye: readonly number[]): readonly [number, n
   return [shade(dye[0]!), shade(dye[1]!), shade(dye[2]!)];
 }
 
-export function registerName(route: number, slot: number, home: string) {
+export function registerName(route: number, slot: number, home: string, faction: Faction) {
+  if (faction === 'Pirates') {
+    const n = pirateEmblems.length;
+    const code = (route * 21 + Math.floor(slot / 4) * 73) % (piratePrefixes.length * n);
+    return piratePrefixes[Math.floor(code / n)] + ' ' + pirateEmblems[code % n] + ' of ' + home;
+  }
   const pairs = prefixes.length * emblems.length;
   const code = (route * 21 + slot * 73) % (pairs + names.length);
   const mark =

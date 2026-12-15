@@ -2,7 +2,9 @@ import { expect, it, vi } from 'vitest';
 import { captainFetch, CAPTAIN_HEADER } from '../account/captainPin';
 import { findTowns } from './directory';
 import {
+  admits,
   allegiance,
+  playerFaction,
   localStanding,
   neutral,
   paidRemaining,
@@ -12,6 +14,7 @@ import {
   waitSeconds,
   type SignalOrder,
 } from './factions';
+import { challengeTarget, npcReply } from './encounters';
 import { requestSignal } from './marketRequest';
 import { landFish, soloInventory, soloMarket, soloTradeKey } from './markets';
 import { memoryStore } from './soloStore';
@@ -36,7 +39,8 @@ it('previews the same faction terms as the server, including the premium and sta
   expect(allegiance(-1)).toBe('Pirates');
   expect(allegiance(25)).toBe('Merchants · Trusted');
   expect(allegiance(-25)).toBe('Pirates · Trusted');
-  expect(signalOffers(neutral, 'Pirates', now)).toMatchObject([
+  expect(signalOffers(neutral, 'Pirates', now)).toMatchObject([{ action: 'report', silverMinor: 300, change: 15 }]);
+  expect(signalOffers({ ...neutral, reputation: -1 }, 'Pirates', now)).toMatchObject([
     { action: 'report', silverMinor: 300, change: 15 },
     { action: 'inform', silverMinor: 150, change: -10 },
   ]);
@@ -55,6 +59,53 @@ it('previews the same faction terms as the server, including the premium and sta
   });
 });
 
+it('applies the same access rules to zones and cooperative signals on either side of zero', () => {
+  for (const score of [-100, -1, 0, 100]) {
+    const flag = playerFaction(score);
+    expect(admits('open', flag)).toBe(true);
+    expect(admits('piratesOnly', flag)).toBe(score < 0);
+    expect(admits('merchantsOnly', flag)).toBe(score >= 0);
+    expect(admits('unknown', flag)).toBe(false);
+  }
+  const store = memoryStore();
+  const trader = contact(20);
+  expect(() => soloSignal(store, { ...order, action: 'inform' }, [pirate], now)).toThrow('unavailable');
+  expect(store.getItem(soloTradeKey)).toBeNull();
+  const demand = { ...order, targetId: trader.id, action: 'menace' as const };
+  soloSignal(store, demand, [trader], now);
+  const warning = { ...demand, action: 'warn' as const, sequence: 1, commandId: 'refused-warning-01' };
+  expect(() => soloSignal(store, warning, [trader], now + 180000)).toThrow('unavailable');
+  expect(localStanding(store).reputation).toBe(-15);
+});
+
+it('denies trade advice in both directions, including direct requests and missing standing', () => {
+  for (const ship of [pirate, contact(21)]) {
+    const friend = ship.passage!.faction;
+    const rival = friend === 'Merchants' ? 'Pirates' : 'Merchants';
+    expect(npcReply(ship, friend, false)).toContain('Fair winds');
+    expect(npcReply(ship, friend, true)).toContain(ship.passage!.destination);
+    expect(npcReply(ship, undefined, true)).toBe('');
+    expect(npcReply({ ...ship, range: 1501 }, friend, true)).toBe('');
+    const reply = npcReply(ship, rival, false);
+    expect(reply).toMatch(/guild dog|Thieves/);
+    expect(reply).not.toContain(ship.passage!.destination);
+    expect(npcReply(ship, rival, true)).toBe(reply);
+  }
+});
+
+it('armed crews challenge the nearest rival, including the player, and leave allies alone', () => {
+  const raider = { ...pirate, x: 0, z: 0, range: 400 };
+  const escort = { ...contact(19), x: 500, z: 0, range: 900 };
+  const trader = { ...contact(20), x: 200, z: 0 };
+  expect(challengeTarget(raider, [escort], 'Merchants')).toBe('you');
+  expect(challengeTarget(raider, [escort, trader], 'Merchants')).toBe(trader);
+  expect(challengeTarget(raider, [escort], 'Pirates')).toBe(escort);
+  expect(challengeTarget(escort, [trader, raider], 'Merchants')).toBe(raider);
+  expect(challengeTarget(escort, [trader], 'Pirates')).toBeUndefined();
+  expect(challengeTarget(trader, [raider], 'Pirates')).toBeUndefined();
+  expect(challengeTarget(raider, [{ ...trader, kind: 'Captain' }], 'Pirates')).toBeUndefined();
+});
+
 it('keeps silver, cargo and standing together in old and new saves and never pays a retry twice', () => {
   const store = memoryStore();
   landFish(store, 2);
@@ -63,7 +114,7 @@ it('keeps silver, cargo and standing together in old and new saves and never pay
   expect(localStanding(store)).toMatchObject({ sequence: 1, reputation: 15, paid: 1 });
   expect(soloInventory(store)).toMatchObject({ purse: 30300, hold: { 'fresh-fish': 2 } });
   const venice = findTowns('Venice')[0]!;
-  soloMarket(store, venice, { commodity: 'grain', units: 5, total: 930, commandId: 'solo', epoch: 0, side: 'buy' });
+  soloMarket(store, venice, { commodity: 'grain', units: 5, maxTotal: 930, commandId: 'solo', epoch: 0, side: 'buy' });
   expect(soloSignal(store, order, [], now + 240000)).toEqual(first);
   expect(localStanding(store)).toEqual(first.standing);
   expect(soloInventory(store)).toMatchObject({ purse: 29370, hold: { 'fresh-fish': 2, grain: 5 } });

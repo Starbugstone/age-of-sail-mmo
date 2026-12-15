@@ -51,15 +51,14 @@ final class MarketMoves
     }
 
     /**
-     * Posted mid price of one unit when the line holds this stock: the price an order leaves
-     * behind. This is the one place that names the pricing function; live order pricing (#25)
-     * makes it the board's posted price, and until then the board reaches it over the next ticks.
+     * Posted mid price of one unit at this pricing stock (stock less merchant lots): the live spot
+     * price a board shows. This is the one place that names the pricing function.
      *
      * @param Line $line
      */
-    public function price(array $line, int $stock): int
+    public function price(array $line, int $basis): int
     {
-        return $this->rules->mid([...$line, 'priceStock' => max(0, min(2 * $line['target'], $stock))]);
+        return $this->rules->mid($line, max(0, min(2 * $line['target'], $basis)));
     }
 
     /** Signed move from one price to the next in basis points, truncated toward zero. */
@@ -76,13 +75,15 @@ final class MarketMoves
     /**
      * Inside the trade transaction, after the receipt is written: one insert when the order is
      * large, nothing otherwise. Only captains trade on the server, so a guest never appears.
+     * The bases are the pricing stock (stock less merchant lots) before and after the order, so
+     * the move is the live spot price before against after.
      *
      * @param Line $line
      */
-    public function recordOrder(int $captainId, int $receiptId, string $port, string $commodity, string $side, int $units, int $totalMinor, array $line, int $stockBefore, int $stockAfter, \DateTimeImmutable $now): bool
+    public function recordOrder(int $captainId, int $receiptId, string $port, string $commodity, string $side, int $units, int $totalMinor, array $line, int $basisBefore, int $basisAfter, \DateTimeImmutable $now): bool
     {
-        $before = $this->price($line, $stockBefore);
-        $after = $this->price($line, $stockAfter);
+        $before = $this->price($line, $basisBefore);
+        $after = $this->price($line, $basisAfter);
         $move = self::move($before, $after);
         if (!self::large($move, $totalMinor)) {
             return false;

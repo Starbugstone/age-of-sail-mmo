@@ -47,16 +47,17 @@ final class ProductMarketTest extends WebCase
             $listing = $market->listings($port, $town['rank'])['grain'];
             $line = $listing['line'];
             $stock = $listing['stock'];
-            self::assertSame($rules->unit($line, true), $board['quotes']['grain']['buy']);
-            self::assertSame($rules->unit($line, false), $board['quotes']['grain']['sell']);
+            // The public price is the next unit on the live curve; merchant lots stay out of it.
+            self::assertSame($rules->unit($line, $stock - $listing['flow'], true), $board['quotes']['grain']['buy']);
+            self::assertSame($rules->unit($line, $stock - $listing['flow'], false), $board['quotes']['grain']['sell']);
             self::assertSame(['buy', 'sell', 'stockBand', 'roomBand'], array_keys($board['quotes']['grain']));
             if ('gn-3164603' === $port) {
                 self::assertGreaterThan($line['target'], $stock, 'A merchant delivered grain in this tick.');
             }
             if ('gn-3181402' === $port) {
                 self::assertSame(512, $line['value']);
-                self::assertSame(22, $line['priceStock'] ?? null);
-                self::assertNotSame(22, $stock);
+                self::assertArrayNotHasKey('priceStock', $line);
+                self::assertNotSame($rules->unit($line, 24, true), $board['quotes']['grain']['buy'], 'The old lagging price_stock is ignored.');
             }
             $expected[] = ['port' => $port, ...$board['quotes']['grain']];
         }
@@ -89,7 +90,7 @@ final class ProductMarketTest extends WebCase
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain'));
     }
 
-    public function testEmptyAndFullListingsKeepTheirUnitPricesAndUnlistedPortsAreOmitted(): void
+    public function testEmptyAndFullListingsQuoteTheEndsOfTheLiveCurveAndUnlistedPortsAreOmitted(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
         $this->client->loginUser($this->user('Glass trader'));
@@ -97,12 +98,14 @@ final class ProductMarketTest extends WebCase
         $rules = static::getContainer()->get(MarketRules::class);
         $tick = $rules->tick($clock->now()->getTimestamp());
         $expected = [];
+        // An empty village line posts the top of its curve and a full major-port line the bottom.
+        $prices = ['gn-3181402' => [177, 153], 'gn-3164603' => [88, 77]];
         foreach (['gn-3181402' => 0, 'gn-3164603' => 20] as $port => $stock) {
             $this->db()->insert('port_stock', [
                 'settlement_id' => $port, 'commodity_id' => 'glass', 'units' => $stock, 'tick' => $tick,
                 'price_stock' => 10, 'reserve_units' => 10, 'base_minor' => 100,
             ]);
-            $expected[] = ['port' => $port, 'buy' => 105, 'sell' => 95, 'stockBand' => 0 === $stock ? 'scarce' : 'plenty', 'roomBand' => 0 === $stock ? 'plenty' : 'scarce'];
+            $expected[] = ['port' => $port, 'buy' => $prices[$port][0], 'sell' => $prices[$port][1], 'stockBand' => 0 === $stock ? 'scarce' : 'plenty', 'roomBand' => 0 === $stock ? 'plenty' : 'scarce'];
         }
         $this->client->request('GET', self::PRODUCT.'glass?ports=gn-3181402%2Cgn-2974733%2Cgn-3164603');
         self::assertResponseIsSuccessful();
@@ -125,7 +128,7 @@ final class ProductMarketTest extends WebCase
         $remote = $this->json()['board'];
         self::assertSame([], $remote['stock']);
         self::assertArrayNotHasKey('lines', $remote);
-        self::assertSame(['buy' => 154, 'sell' => 138, 'stockBand' => 'plenty', 'roomBand' => 'plenty'], $remote['quotes']['grain']);
+        self::assertSame(['buy' => 156, 'sell' => 136, 'stockBand' => 'plenty', 'roomBand' => 'plenty'], $remote['quotes']['grain']);
         $clock->sleep(1800);
         $this->client->request('GET', '/api/v1/markets/gn-3164603');
         self::assertSame([], $this->json()['board']['stock']);

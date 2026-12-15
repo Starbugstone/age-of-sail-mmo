@@ -31,7 +31,15 @@ import { sampleShore } from './shore';
 import { skyUniforms, MarineOptics } from './sky';
 import { createWindAssist } from './windAssist';
 import { crestSpray, bowQuads, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
-import { bowImpact, bowRise, surfRadiansPerSecond, sprayStrength, wakeStrength, waterline } from './wakeGeometry';
+import {
+  bowImpact,
+  bowRise,
+  entrySpray,
+  surfRadiansPerSecond,
+  sprayStrength,
+  wakeStrength,
+  waterline,
+} from './wakeGeometry';
 import { surfaceUniforms } from './surfaceEffects';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
@@ -206,6 +214,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     bowDimensions = { x: 1, y: 1, z: 0 };
   const sprayLight = { x: 0, y: 0, z: 0 };
   let impact = 0;
+  let stemTime = -Infinity;
+  let stemHeight = 0;
   let spraySerial = waves.resetSerial;
   let quality: QualityPreset = 'medium';
   let coast: ShoreInfo['reflectionMeshes'];
@@ -286,6 +296,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       wakes.advance(timeSec);
     },
     resetWakes() {
+      stemTime = -Infinity;
       impact = 0;
       wakes.reset();
       for (const { drops } of spray) drops.reset();
@@ -456,6 +467,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       crests.mat.setVector3('airLight', sprayLight);
       impact = 0;
       const newSea = spraySerial !== waves.resetSerial;
+      if (newSea || ctx.reducedMotion) stemTime = -Infinity;
       spraySerial = waves.resetSerial;
       for (let i = 0; i < spray.length; i++) {
         const { source, drops, stern } = spray[i]!;
@@ -480,9 +492,16 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
             source === player && w.breaking > 0.1 ? (y - waves.heightAt(x, z, ctx.timeSec - 0.12)) / 0.12 : 0;
           strength = sprayStrength(speed, w.breaking, upSlope, rise);
           const pose = source === player ? source.pose : undefined;
-          if (pose && ctx.dtSec > 0) {
+          if (pose) {
             const stem = pose.heaveM + Math.sin(pose.pitchRad) * source.lengthM * waterline.bow;
-            impact = bowImpact(w.breaking, upSlope, rise, (stem - y) / Math.max(0.6, source.lengthM / 30));
+            const elapsed = ctx.timeSec - stemTime;
+            const lift = elapsed > 0 && elapsed <= 0.15 ? (stem - stemHeight) / elapsed : 0;
+            const clearance = (stem - y) / Math.max(0.6, source.lengthM / 30);
+            const entry = rise + speed * upSlope - lift;
+            strength = entrySpray(strength, clearance, entry, w.breaking);
+            if (ctx.dtSec > 0) impact = bowImpact(w.breaking, upSlope, entry, clearance);
+            stemTime = ctx.timeSec;
+            stemHeight = stem;
           }
           stern.x = p.x + dx * waterline.stern;
           stern.z = p.z + dz * waterline.stern;

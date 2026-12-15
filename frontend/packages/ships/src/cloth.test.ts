@@ -37,14 +37,15 @@ describe('wind in the rig', () => {
     expect(sample({ apparentWindSpeedMs: 18 }).FlagDroop).toBe(0);
   });
 
-  it('hangs the flag in the observed calm while the sails draw on the lifted sailing wind', () => {
-    const lifted = { apparentWindSpeedMs: 9, flagWind: { relRad: Math.PI / 2, speedMs: 0 } };
-    const split = sample(lifted);
-    const sails = sample({ apparentWindSpeedMs: 9 });
-    expect(split.FlagDroop).toBe(1);
-    expect(Math.hypot(split.FlagWave, split.FlagReturn)).toBe(0);
-    expect(split.Pressure).toBe(sails.Pressure);
-    expect(sails.FlagDroop).toBe(0);
+  it('eases a separate storm reef without passing through it when furling', () => {
+    const full = trimCloth(undefined, reach, 0, 0);
+    const furled = trimCloth(full, { ...reach, sails: 'furled' }, 1, 0);
+    expect(furled.reef).toBe(0);
+    const reef = trimCloth(furled, { ...reach, sails: 'reefed' }, 2, 0);
+    expect(reef.reef).toBeGreaterThan(0);
+    expect(reef.reef).toBeLessThan(1);
+    expect(trimCloth(reef, reach, 2, 0).reef).toBe(reef.reef);
+    expect(trimCloth(reef, reach, 20, 0).reef).toBeCloseTo(0);
   });
 
   it('gives a taut flag quicker, smaller ripples', () => {

@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import CargoSlots from '../CargoSlots.vue';
 import { inventoryPage, slotsPerPage, transferLimit, type Location } from './inventory';
-import { cargoCapacityKg, mass, paidEach, type Manifest } from './markets';
+import { cargoCapacityKg, costRecorded, mass, paidEach, type Manifest } from './markets';
 
 const props = defineProps<{
   cargo: Manifest;
@@ -23,8 +23,10 @@ const panels = computed(() => {
     const page = inventoryPage(cargo, pages.value[where]);
     const stacks = page.stacks.map((stack) => {
       const total = cargo[stack.item.id]!;
-      const paid = paidEach(props.cargo.cost?.[where]?.[stack.item.id], total);
-      return { ...stack, key: [where, stack.item.id, stack.index].join('/'), total, paid, where };
+      const cost = props.cargo.cost?.[where]?.[stack.item.id];
+      const paid = paidEach(cost, total) ?? 0;
+      const recorded = costRecorded(cost);
+      return { ...stack, key: [where, stack.item.id, stack.index].join('/'), total, paid, recorded, where };
     });
     return { ...page, stacks, where, label: where === 'hold' ? 'Ship’s hold' : 'Entrepôt' };
   });
@@ -97,9 +99,11 @@ watch(
         </div>
         <div>
           {{
-            pick.paid === null
-              ? 'Price paid unknown'
-              : 'Paid ' + (pick.paid / 100).toFixed(2) + ' silver per ' + pick.item.unit + ' on average'
+            'Paid ' +
+            (pick.paid / 100).toFixed(2) +
+            ' silver per ' +
+            pick.item.unit +
+            (pick.recorded ? ' on average' : ' · no purchase recorded')
           }}
         </div>
       </div>

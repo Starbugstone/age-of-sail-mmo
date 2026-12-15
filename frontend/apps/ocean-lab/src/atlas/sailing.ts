@@ -27,7 +27,6 @@ import {
   LocalShipSimulator,
   stoppingDistanceM,
   apparentWind,
-  sailingWind,
   sailingWindMs,
   windHeel,
   stepShip,
@@ -335,7 +334,7 @@ export async function sail(
       return ship.pose;
     },
     position: () => local,
-    headingRad: () => sim.current().headingRad,
+    headingRad: () => sim.current().headingRad + (ship.pose?.waveYawRad ?? 0),
     speedMs: () => sim.current().speedMs,
     lengthM: ship.spec.lengthM,
     beamM: ship.spec.beamM,
@@ -1164,8 +1163,9 @@ export async function sail(
     const terrainReady = coast.update(m.pos, rebase);
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
-    const apparent = apparentWind(sailingWind(wind), m.headingRad, m.speedMs);
+    const apparent = apparentWind(wind, m.headingRad, m.speedMs);
     const pose = buoyancy.step(dtSec, timeSec, {
+      waveYaw: !reducedMotion && !m.anchor && !m.mooredAt,
       grounded: m.grounded,
       squatM: m.squatM,
       pos: local,
@@ -1213,7 +1213,6 @@ export async function sail(
       reducedMotion,
       apparentWindRelRad: apparent.relRad,
       apparentWindSpeedMs: apparent.speedMs,
-      flagWind: apparentWind(wind, m.headingRad, m.speedMs),
       sails: m.sails,
       sailFill: m.sailFill,
       speedMs: m.speedMs,

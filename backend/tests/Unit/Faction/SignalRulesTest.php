@@ -11,6 +11,7 @@ use App\Movement\MerchantFleet;
 use App\Movement\Shipping;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /** @phpstan-import-type Lane from Shipping */
 final class SignalRulesTest extends TestCase
@@ -31,16 +32,34 @@ final class SignalRulesTest extends TestCase
         $data = json_decode((string) file_get_contents(self::DATA.'/world/mediterranean/shipping.json'), true, 32, JSON_THROW_ON_ERROR);
         $ship = $fleet->generated(229, 22, $data['routes'][229]);
         self::assertSame(29335, $ship['id']);
-        self::assertSame('Silver Plover of Venice', $ship['name']);
+        self::assertSame('Gallows Raven of Venice', $ship['name']);
         self::assertSame('Pirates', $ship['faction']);
         self::assertSame('Raider', $ship['role']);
         self::assertSame('hero-merchant', $ship['hullId']);
         self::assertFalse($ship['trades']);
+        $shipping = new Shipping(self::DATA, new ArrayAdapter(), $fleet);
+        $patrol = $shipping->position($data['routes'][229], $ship, self::NOW);
+        self::assertSame('On patrol', $patrol['destination']);
+        self::assertSame('', $patrol['goods']);
+        self::assertEqualsWithDelta(-237705.594, $patrol['x'], 0.001);
+        self::assertEqualsWithDelta(831560.936, $patrol['z'], 0.001);
+        self::assertSame(self::NOW - 223865, $patrol['startMs']);
+        self::assertGreaterThan(0, $patrol['knots']);
         $pilot = $fleet->generated(229, 21, $data['routes'][229]);
         self::assertSame('Salt Lion of Venice', $pilot['name']);
         self::assertSame('Merchants', $pilot['faction']);
         self::assertSame('Harbour pilot', $pilot['role']);
         self::assertSame('lateen-coaster', $pilot['hullId']);
+    }
+
+    public function testAccessFollowsStandingAndUnknownPoliciesDenyEntry(): void
+    {
+        foreach ([-100, -1, 0, 100] as $score) {
+            self::assertTrue($this->rules->admits('open', $score));
+            self::assertSame($score < 0, $this->rules->admits('piratesOnly', $score));
+            self::assertSame($score >= 0, $this->rules->admits('merchantsOnly', $score));
+            self::assertFalse($this->rules->admits('unknown', $score));
+        }
     }
 
     public function testOnlyTypedBoundedNpcOrdersAreValid(): void

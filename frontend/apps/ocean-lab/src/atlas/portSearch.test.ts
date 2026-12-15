@@ -54,7 +54,7 @@ describe('nearest markets', () => {
     const quote = { buy: 186, sell: 168, stockBand: 'low', roomBand: 'plenty' } as const;
     expect(posted({ purse: 0, stock: {}, hold: {}, quotes: { grain: quote } }, 'grain')).toEqual(quote);
   });
-  it('quotes the posted prices and bands and keeps sold-out and full markets visible', () => {
+  it('quotes the next unit on the live curve with bands and keeps sold-out and full markets visible', () => {
     const store = memoryStore();
     const [a, b] = ordered.slice(0, 2).map((p) => p.town);
     const now = Date.now();
@@ -64,8 +64,8 @@ describe('nearest markets', () => {
       hold: {},
       purse: 500,
       markets: {
-        [a!.id + '/grain']: { units: 0, priceStock: 0, tick },
-        [b!.id + '/grain']: { units: target * 2, priceStock: target * 2, tick },
+        [a!.id + '/grain']: { units: 0, tick },
+        [b!.id + '/grain']: { units: target * 2, tick },
       },
     });
     store.setItem(soloTradeKey, save);
@@ -78,8 +78,8 @@ describe('nearest markets', () => {
       const line = posted.lines!.grain!;
       expect(offers[i]).toEqual({
         port: town.id,
-        buy: unitPrice(line, 'buy'),
-        sell: unitPrice(line, 'sell'),
+        buy: unitPrice(line, 'buy', posted.stock.grain),
+        sell: unitPrice(line, 'sell', posted.stock.grain),
         stockBand: stockBand(posted.stock.grain!, line.target),
         roomBand: stockBand(line.target * 2 - posted.stock.grain!, line.target),
       });

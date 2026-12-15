@@ -29,6 +29,14 @@ export const hailRange = terms.rangeM;
 export const paidRemaining = (s: Standing, now: number) =>
   terms.paidPerDay - (day(s.appliedAtMs) === day(now) ? s.paid : 0);
 
+export function playerFaction(score: number): Faction {
+  return score < 0 ? 'Pirates' : 'Merchants';
+}
+
+export function admits(access: string, faction: Faction) {
+  return Object.hasOwn(terms.access, access) && terms.access[access as keyof typeof terms.access].includes(faction);
+}
+
 export function allegiance(score: number) {
   if (score < 0) return score <= -terms.trust ? 'Pirates · Trusted' : 'Pirates';
   return score >= terms.trust ? 'Merchants · Trusted' : 'Merchants · Neutral';
@@ -37,7 +45,7 @@ export function allegiance(score: number) {
 export function signalOffers(s: Standing, faction: Faction, now: number) {
   return (Object.keys(terms.actions) as SignalAction[]).flatMap((action) => {
     const offer = terms.actions[action];
-    if (offer.target !== faction) return [];
+    if (offer.target !== faction || !admits(offer.access, playerFaction(s.reputation))) return [];
     const trusted = 'trusted' in offer && (faction === 'Merchants' ? s.reputation : -s.reputation) >= terms.trust;
     const silverMinor = paidRemaining(s, now) ? offer.silverMinor + (trusted ? terms.bonusMinor : 0) : 0;
     const reputation = Math.max(-100, Math.min(100, s.reputation + offer.reputation));

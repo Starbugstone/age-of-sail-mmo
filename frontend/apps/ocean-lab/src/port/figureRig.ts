@@ -30,7 +30,7 @@ function legPose(z: number, drop: number, lift = 0, pitch = 0, yaw = 0) {
   const y = 2 * segment - drop - lift;
   const knee = 2 * Math.acos(Math.min(1, Math.hypot(y, z) / (2 * segment)));
   const thigh = -Math.atan2(z, y) - knee / 2;
-  return { drop, thigh, knee, foot: pitch - thigh - knee, yaw };
+  return { drop, y, z, pitch, thigh, knee, foot: pitch - thigh - knee, yaw };
 }
 
 export function figureRig(scene: Scene, build: number) {
@@ -45,20 +45,22 @@ export function figureRig(scene: Scene, build: number) {
   const stance = 0.094 * build;
   const limbs = [-1, 1].map((s) => {
     const suffix = s < 0 ? ' L' : ' R';
-    const arm = bone('Arm' + suffix, chest, s * 0.193 * build, 1.39 - 1.17);
+    const shoulder = bone('Shoulder' + suffix, chest, s * 0.038 * build, 1.39 - 1.17);
+    const arm = bone('Arm' + suffix, shoulder, s * 0.155 * build, 0);
     const elbow = bone('Elbow' + suffix, arm, s * 0.045 * build, -0.296);
     const wrist = bone('Wrist' + suffix, elbow, s * 0.002 * build, -0.252);
     const thigh = bone('Thigh' + suffix, hips, s * stance, ankleHeight + 2 * segment);
     const shin = bone('Shin' + suffix, thigh, 0, -segment);
     const foot = bone('Foot' + suffix, shin, 0, -segment);
-    return { s, arm, elbow, wrist, thigh, shin, foot };
+    return { s, shoulder, arm, elbow, wrist, thigh, shin, foot };
   });
 
   const rotation = new Vector3();
   function rotate(bone: Bone, pitch: number, yaw = 0, roll = 0) {
     bone.setRotation(rotation.set(pitch, yaw, roll));
   }
-  const sole = new Quaternion();
+  const sole = new Quaternion(),
+    joint = new Quaternion();
   function walk(
     angle: number,
     strength: number,
@@ -66,27 +68,46 @@ export function figureRig(scene: Scene, build: number) {
     left: ReturnType<typeof legPose>,
     right: ReturnType<typeof legPose>,
   ) {
-    const passing = -Math.sin(angle);
-    const body = gait(Math.cos(angle), passing, strength);
+    const body = gait(angle / turn - 0.25, strength);
+    const shift = look ? 0 : body.shift;
     rotate(spine, 0.014 + body.waistPitch, body.waistYaw + 0.08 * look, body.waistRoll);
     rotate(chest, body.pitch - body.waistPitch, body.yaw - body.waistYaw + 0.13 * look, body.roll - body.waistRoll);
-    rotate(head, -0.011 - 0.78 * body.pitch - 0.013 * body.recoil, -0.83 * body.yaw + 0.34 * look, -0.66 * body.roll);
-    hips.setPosition(rotation.set(0, -right.drop, 0));
+    rotate(
+      head,
+      -0.011 - 0.82 * body.pitch + body.gazePitch,
+      body.gazeYaw - body.yaw + 0.34 * look,
+      body.gazeRoll - body.roll,
+    );
+    hips.setPosition(rotation.set(shift, -right.drop, 0));
     rotate(apron, 0.8 * Math.min(0, left.thigh, right.thigh));
-    for (const { s, arm, elbow, wrist, thigh, shin, foot } of limbs) {
+    for (const { s, shoulder, arm, elbow, wrist, thigh, shin, foot } of limbs) {
       const pose = s < 0 ? left : right;
-      rotate(thigh, pose.thigh, pose.yaw);
-      rotate(shin, pose.knee);
-      if (pose.yaw) {
+      if (shift) {
+        // Incline the plane of the leg to support the moving waist, keeping the
+        // original horizontal contact curve and the boot level across the paving.
+        const bank = -Math.atan2(shift, pose.y);
+        const planted = legPose(pose.z, 2 * segment - Math.hypot(shift, pose.y));
+        Quaternion.RotationYawPitchRollToRef(0, 0, bank, sole);
+        Quaternion.RotationYawPitchRollToRef(0, planted.thigh, 0, joint);
+        sole.multiplyInPlace(joint);
+        thigh.setRotationQuaternion(sole);
+        rotate(shin, planted.knee);
+        Quaternion.RotationYawPitchRollToRef(0, planted.knee, 0, joint);
+        sole.multiplyInPlace(joint);
+        Quaternion.RotationYawPitchRollToRef(0, pose.pitch, 0, joint);
+        foot.setRotationQuaternion(sole.conjugateInPlace().multiplyInPlace(joint));
+      } else {
+        rotate(thigh, pose.thigh, pose.yaw);
+        rotate(shin, pose.knee);
         // Level the sole before turning the toes (pitch then yaw in the foot's local axes).
         Quaternion.RotationYawPitchRollToRef(-pose.yaw, -pose.foot, 0, sole);
         foot.setRotationQuaternion(sole.conjugateInPlace());
-      } else rotate(foot, pose.foot);
-      const swing = s * body.swing;
-      const follow = s * strength * passing;
-      rotate(arm, 0.067 + 0.31 * swing, -s * (0.105 - 0.059 * swing), s * (0.039 + 0.027 * follow));
-      rotate(elbow, -0.33 + 0.118 * swing + 0.064 * follow);
-      rotate(wrist, 0.08 - 0.072 * follow, -s * (0.15 + 0.049 * swing), -s * 0.084);
+      }
+      const { swing, follow, lift, lead, bend } = body.arm(s);
+      rotate(shoulder, 0, s * lead, lift);
+      rotate(arm, 0.067 + swing, -s * (0.105 - 0.15 * swing), s * 0.056 - lift - 0.55 * body.roll);
+      rotate(elbow, -0.33 - bend);
+      rotate(wrist, 0.08 + follow, -s * (0.15 + 0.15 * swing), -s * 0.084);
     }
   }
 
@@ -149,7 +170,7 @@ export function figureRig(scene: Scene, build: number) {
         support * (0.023 + 0.027 * offer) - 0.013 * shift,
       );
       rotate(head, pitch + 0.031 * breath + 0.055 * offer, 0.72 * yaw + 0.2 * look, 0.026 * look - 0.013 * shift);
-      for (const { s, arm, elbow, wrist, thigh, shin, foot } of limbs) {
+      for (const { s, shoulder, arm, elbow, wrist, thigh, shin, foot } of limbs) {
         // Turn out the toes and let one hand settle further forward between gestures.
         const planted = s === support;
         const pose = legPose(planted ? -0.123 : 0.088, 0.014);
@@ -158,6 +179,7 @@ export function figureRig(scene: Scene, build: number) {
         rotate(foot, pose.foot);
         const lead = s === greeting;
         const lift = lead ? offer : 0;
+        rotate(shoulder, 0, -s * 0.07 * lift, s * 0.03 * lift);
         rotate(
           arm,
           (lead ? 0.04 : 0.15) + 0.028 * breath - 0.33 * lift,

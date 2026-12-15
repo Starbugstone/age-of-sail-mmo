@@ -53,7 +53,7 @@ export function sailingWindMs(realMs: number): number {
   return real >= full ? real : floor + (1 - floor / full) * real;
 }
 
-/** The same wind with its speed lifted for sailing, for sails, heel and the helm display. */
+/** Assisted wind for the helm display. Cloth and heel use the observed apparent wind. */
 export function sailingWind<W extends WindState>(wind: W): W {
   return { ...wind, speedMs: sailingWindMs(wind.speedMs) };
 }

@@ -11,9 +11,9 @@ export const shallowBodyGLSL = `vec3 shallowBody(vec3 deep,float depth,float vie
     vec3 light=mix(vec3(.13,.21,.31),vec3(.96,1.,.98),day)*(1.-.44*overcast);
     // Sand returns more diffuse light through the green water than wet stone.
     float bank=bed*(1.-.68*rock);
-    vec3 scatter=mix(vec3(.035,.355,.404),vec3(.085,.56,.54),bank);
+    vec3 scatter=mix(vec3(.044,.27,.325),vec3(.091,.424,.433),bank);
     vec3 shallows=mix(scatter,bottom+shafts,transmission)*light;
-    return mix(shallows,deep,smoothstep(3.+4.*bank,20.,depth));
+    return mix(shallows,deep,smoothstep(.6+2.6*bank,15.+5.*bank,depth));
 }`;
 
 export const bedLightGLSL = `
@@ -64,5 +64,6 @@ export const shoreSurfGLSL = `
     float aaDepth=min(.30,depthFootprint*.5);
     float edge=smoothstep(-.18-aaDepth,-.05,depth)*(1.-smoothstep(.08,.26+.36*group+aaDepth,depth));
     float swash=edge*(.16+.86*spill+.41*drain);
-    surf=reach*force*(.17+1.15*group)*(swash+1.25*breaker+spent);
+    float lap=edge*(.13+.44*group)*(.22+.78*spill)*(.38+.62*broken);
+    surf=reach*(lap+force*(.17+1.15*group)*(swash+1.25*breaker+spent));
   }`;

@@ -101,7 +101,7 @@ final class GuestSeaTest extends WebCase
         self::assertTrue($this->json()['anchored']);
         $this->postJson('/api/v1/movement/sync', $epoch);
         self::assertTrue($this->json()['sea']['anchored']);
-        $this->postJson('/api/v1/markets/gn-3164603', [...$epoch, 'commodity' => 'fresh-fish', 'units' => 1, 'total' => 0, 'side' => 'haul', 'commandId' => 'order-fishing-guest-001']);
+        $this->postJson('/api/v1/markets/gn-3164603', [...$epoch, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'haul', 'commandId' => 'order-fishing-guest-001']);
         self::assertResponseStatusCodeSame(401);
         $this->postJson('/api/v1/movement/anchor/up', $epoch);
         self::assertFalse($this->json()['anchored']);
@@ -472,7 +472,7 @@ final class GuestSeaTest extends WebCase
         $this->as($guest);
         $this->client->request('GET', '/api/v1/markets/gn-3164603');
         self::assertResponseStatusCodeSame(401);
-        $order = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 932, 'epoch' => 1, 'commandId' => 'guest-order-0001'];
+        $order = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 932, 'epoch' => 1, 'commandId' => 'guest-order-0001'];
         $this->postJson('/api/v1/markets/gn-3164603', $order);
         self::assertResponseStatusCodeSame(401);
 

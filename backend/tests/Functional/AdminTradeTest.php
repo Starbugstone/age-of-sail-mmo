@@ -27,6 +27,25 @@ final class AdminTradeTest extends WebCase
         }
     }
 
+    public function testReassignedPirateStaysOnPatrolAndCannotTrade(): void
+    {
+        $this->client->loginUser($this->user('Patrol keeper', admin: true));
+        $page = $this->client->request('GET', '/admin/fleet/ship?id=29335');
+        self::assertSelectorNotExists('input[name=trades]');
+        $form = $page->selectButton('Save changes')->form(['lane' => '1', 'name' => 'The Last Ransom']);
+        $this->client->request('POST', '/admin/fleet/ship', [...$form->getPhpValues(), 'trades' => '1']);
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM merchant_assignment'));
+        $this->client->submit($form);
+        $this->client->request('GET', '/admin/fleet/positions.json?npc=29335');
+        $ship = $this->json()['ships'][0];
+        self::assertSame(1, $this->json()['route']);
+        self::assertSame('The Last Ransom', $ship['name']);
+        self::assertSame('Pirates', $ship['faction']);
+        self::assertSame('Raider', $ship['role']);
+        self::assertSame('On patrol', $ship['destination']);
+        self::assertFalse($ship['trades']);
+    }
+
     public function testGeneratedMerchantMovesAndKeepsIdentityAcrossChanges(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00.315 UTC');
@@ -147,7 +166,7 @@ final class AdminTradeTest extends WebCase
         self::assertSelectorExists('#fleet-root[data-lane="1"][data-npc="1"]');
         self::assertSelectorExists('#fleet-ships tr[data-ship="1"][aria-selected=true]');
         $this->client->request('GET', '/admin/fleet?npc=2');
-        self::assertSelectorTextContains('[role=alert]', 'No active merchant has the number #2');
+        self::assertSelectorTextContains('[role=alert]', 'No active ship has the number #2');
 
         $page = $this->client->request('GET', '/admin/fleet/register');
         self::assertResponseIsSuccessful();
@@ -195,11 +214,15 @@ final class AdminTradeTest extends WebCase
         self::assertSame(50, $this->json()['board']['stock']['grain']);
         $this->client->request('GET', '/api/v1/markets/gn-3181402');
         self::assertSame([], $this->json()['board']['stock']);
-        self::assertSame(154, $this->json()['board']['quotes']['grain']['buy']);
-        $order = ['commodity' => 'grain', 'side' => 'buy', 'units' => 1, 'total' => 186, 'epoch' => 1, 'commandId' => 'order-venice-policy-001'];
+        self::assertSame(156, $this->json()['board']['quotes']['grain']['buy']);
+        $order = ['commodity' => 'grain', 'side' => 'buy', 'units' => 1, 'maxTotal' => 186, 'epoch' => 1, 'commandId' => 'order-venice-policy-001'];
         $this->postJson($api, $order);
         self::assertSame('price_changed', $this->errorCode());
-        $this->postJson($api, [...$order, 'total' => 315]);
+        // The refusal carries the new quote and the limit to send with it.
+        $quote = $this->json()['error'];
+        self::assertGreaterThan(300, $quote['total']);
+        self::assertSame($quote['total'] + intdiv($quote['total'] * 2, 100), $quote['maxTotal']);
+        $this->postJson($api, [...$order, 'maxTotal' => $quote['total']]);
         self::assertResponseIsSuccessful();
         self::assertSame(49, $this->json()['board']['stock']['grain']);
         $this->client->request('GET', '/admin/markets');

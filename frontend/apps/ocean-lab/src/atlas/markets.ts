@@ -26,7 +26,18 @@ export const commodities: Commodity[] = [
 ];
 export const goodsById = new Map(commodities.map((c) => [c.id, c]));
 export type Side = 'buy' | 'sell' | 'store' | 'withdraw';
-export type Order = { commandId: string; commodity: string; side: Side; units: number; total: number; epoch: number };
+/** A buy carries the most it may cost, a sale the least it may earn; transfers carry neither (docs/api.md#markets). */
+export type Order = {
+  commandId: string;
+  commodity: string;
+  side: Side;
+  units: number;
+  epoch: number;
+  maxTotal?: number;
+  minTotal?: number;
+};
+/** What a filled market order cost or earned, as the server's receipt reports it. */
+export type Receipt = { total?: number };
 type Quantities = Record<string, number>;
 /** What each store's cargo cost in soldi; null where the cost was never recorded. */
 export type Costs = { hold: Record<string, number | null>; entrepot: Record<string, number | null> };
@@ -40,12 +51,14 @@ export type Board = {
   hold: Quantities;
   purse: number;
   stock: Quantities;
+  /** This half-hour's merchant lots on the stalls: bought and sold like stock, left out of the price. */
+  lots?: Quantities;
   cost?: Costs;
   index?: { tick: number; goods: Record<string, IndexEntry> };
   news?: News[];
 };
 type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
-  markets: Record<string, { units: number; tick: number; priceStock?: number }>;
+  markets: Record<string, { units: number; tick: number }>;
   cost?: Costs;
 };
 export type Trade = { export: string; import: string; staples: string[]; makes: string[]; wants: string[] };
@@ -82,11 +95,13 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
     const reserve = good ? Math.max(4, Math.floor((tier.reserve * good.reservePercent) / 100)) : tier.reserve;
     const target = Math.max(2, Math.floor((reserve * (100 - bias + (code % 15) - 7)) / 100));
     const value = Math.floor(((good?.baseMinor ?? prices[id]!) * (100 + bias + (code % 11) - 5)) / 100);
-    return { target, value, flow: tier.flow, swing: tier.swing };
+    // Recovery scales with the line: the tier flow at the tier reserve, a share of it for a small line.
+    const flow = Math.max(1, Math.floor((tier.flow * target + tier.reserve - 1) / tier.reserve));
+    return { target, value, flow, swing: tier.swing };
   }
   return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
 }
-export type Line = ReturnType<ReturnType<typeof profile>['line']> & { priceStock?: number };
+export type Line = ReturnType<ReturnType<typeof profile>['line']>;
 type Band = 'plenty' | 'low' | 'scarce';
 export type PublicQuote = { buy: number; sell: number; stockBand: Band; roomBand: Band };
 export type Offer = PublicQuote & { port: string };
@@ -97,63 +112,134 @@ export function stockBand(units: number, target: number): Band {
   return 100 * units >= lowAtPercent * target ? 'low' : 'scarce';
 }
 
-/** Public prices carry an estimate of supply and room for deliveries, even in a solo game. */
-export function publicQuote(line: Line, stock: number): PublicQuote {
+/**
+ * Public prices, even in a solo game: the next unit on the live curve (merchant lots left out of
+ * the price), with supply and room for deliveries banded from the live stock. Mirrors
+ * MarketRules::publicQuote.
+ */
+export function publicQuote(line: Line, stock: number, lots = 0): PublicQuote {
   return {
-    buy: unitPrice(line, 'buy'),
-    sell: unitPrice(line, 'sell'),
+    buy: unitPrice(line, 'buy', stock - lots),
+    sell: unitPrice(line, 'sell', stock - lots),
     stockBand: stockBand(stock, line.target),
     roomBand: stockBand(2 * line.target - stock, line.target),
   };
 }
 export function posted(board: Board, id: string): PublicQuote | undefined {
   const line = board.lines?.[id];
-  return line ? publicQuote(line, board.stock[id] ?? line.target) : board.quotes?.[id];
+  return line ? publicQuote(line, board.stock[id] ?? line.target, board.lots?.[id] ?? 0) : board.quotes?.[id];
 }
 
 export function recover(line: Line, units: number, ticks: number) {
   const diff = line.target - units;
   return units + Math.sign(diff) * Math.min(Math.abs(diff), Math.max(0, ticks) * line.flow);
 }
-// Mirror MarketRules::priceStock. The price follows the closing balance on the half-hour.
-export function priceStock(line: Line, balance: number, basis: number, ticks: number) {
-  const step = Math.ceil(line.target / 20);
-  for (let i = Math.max(0, ticks - 60); i < ticks; i++) {
-    const close = recover(line, balance, i);
-    basis += Math.max(-step, Math.min(step, close - basis));
-  }
-  return basis;
+const spread = BigInt(rules.spread);
+/**
+ * Mirror MarketRules::series: the total for the units in stock slots lo..hi, each priced at its
+ * midpoint and rounded once against the captain. Exact in BigInt, so it matches PHP's 64-bit
+ * integers for any admin-set line.
+ */
+function series(line: Line, lo: number, hi: number, buying: boolean) {
+  const target = BigInt(line.target),
+    swing = BigInt(line.swing),
+    n = BigInt(hi - lo + 1);
+  const slots = n * (200n * target + swing * (2n * target + 1n)) - swing * n * BigInt(lo + hi);
+  const den = 20000n * target;
+  const scaled = BigInt(line.value) * slots * (100n + (buying ? spread : -spread));
+  return Number((scaled + (buying ? den - 1n : 0n)) / den);
 }
-export function unitPrice(line: Line, side: 'buy' | 'sell') {
-  const buying = side === 'buy';
-  const scaled =
-    line.value *
-    (100 * line.target + line.swing * (line.target - (line.priceStock ?? line.target))) *
-    (100 + (buying ? rules.spread : -rules.spread));
-  return (buying ? Math.ceil : Math.floor)(scaled / (10000 * line.target));
+/** Posted price of the next unit at this pricing stock (stock less merchant lots). */
+export function unitPrice(line: Line, side: 'buy' | 'sell', basis = line.target) {
+  return side === 'buy' ? series(line, basis, basis, true) : series(line, basis + 1, basis + 1, false);
 }
 /** Halfway between the posted buy and sell price: the figure the map-wide average uses. */
-export function mid(line: Line) {
-  return Math.floor((unitPrice(line, 'buy') + unitPrice(line, 'sell')) / 2);
+export function mid(line: Line, basis = line.target) {
+  return Math.floor((unitPrice(line, 'buy', basis) + unitPrice(line, 'sell', basis)) / 2);
 }
-// Mirror CostBasis::share and CostBasis::after (average-cost method; null means unknown).
+// Mirror CostBasis::share and CostBasis::after (average-cost method; null means unrecorded).
+// Adding units to a held stack counts an unrecorded side as 0, so the stack gets a true average.
 export function costShare(cost: number | null, held: number, units: number) {
   return cost === null || held <= 0 ? null : Math.floor((cost * Math.min(units, held)) / held);
 }
 export function costAfter(cost: number | null, held: number, delta: number, paid: number | null = 0) {
   if (held + delta <= 0) return null;
-  if (delta >= 0) return held === 0 ? paid : cost === null || paid === null ? null : cost + paid;
+  if (delta === 0) return cost;
+  if (delta > 0) return held === 0 ? paid : (cost ?? 0) + (paid ?? 0);
   const out = costShare(cost, held, -delta);
   return cost === null || out === null ? null : cost - out;
 }
-/** Average unit cost of a stack in soldi, or null when nothing is held or the cost is unknown. */
-export function paidEach(cost: number | null | undefined, units: number) {
-  return units > 0 && cost !== null && cost !== undefined ? Math.round(cost / units) : null;
+/** Whether a held stack has a recorded cost. A recorded zero (a catch into an empty store) counts. */
+export function costRecorded(cost: number | null | undefined) {
+  return cost !== null && cost !== undefined;
 }
-export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number) {
+/**
+ * Average unit cost of a stack in soldi for display and margins, or null when nothing is held.
+ * An unrecorded cost (cargo from before costs were kept, often caught fish) reads as 0, so
+ * margins still show. Display only: the stored cost stays null and nothing here is written back.
+ */
+export function paidEach(cost: number | null | undefined, units: number) {
+  return units > 0 ? Math.round((cost ?? 0) / units) : null;
+}
+/** Mirror MarketRules::quote: the order priced along the curve from the live stock, or null if it cannot fill. */
+export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number, lots = 0) {
   if (!Number.isSafeInteger(units) || units < 1 || (side === 'buy' ? stock < units : stock + units > 2 * line.target))
     return null;
-  return units * unitPrice(line, side);
+  const basis = stock - lots;
+  return side === 'buy' ? series(line, basis - units + 1, basis, true) : series(line, basis + 1, basis + units, false);
+}
+/** Mirror MarketRules::limit: the quote widened by the order tolerance, sent as maxTotal or minTotal. */
+export function limitTotal(total: number, side: 'buy' | 'sell') {
+  const slack = Math.floor((total * rules.orderTolerancePercent) / 100);
+  return side === 'buy' ? total + slack : total - slack;
+}
+/** The order fields for a quote: { maxTotal } for a buy, { minTotal } for a sale. */
+export function limitFields(total: number, side: 'buy' | 'sell') {
+  return side === 'buy' ? { maxTotal: limitTotal(total, side) } : { minTotal: limitTotal(total, side) };
+}
+/** Largest n in [0, hi] for which ok(n) holds, given ok is true up to some point and false after. */
+function largest(hi: number, ok: (n: number) => boolean) {
+  let lo = 0;
+  while (lo < hi) {
+    const m = Math.ceil((lo + hi) / 2);
+    if (ok(m)) lo = m;
+    else hi = m - 1;
+  }
+  return lo;
+}
+/** Units a purse can buy from this stock, at most `cap`: exact, since a larger order never costs less. */
+export function affordable(line: Line, stock: number, purse: number, cap: number, lots = 0) {
+  return largest(Math.max(0, Math.min(cap, stock)), (n) => quote(line, stock, 'buy', n, lots)! <= purse);
+}
+/**
+ * How many units, at most `cap`, still trade at the posted unit price on average: the order total
+ * stays within n × the posted price (buy) or reaches it (sale).
+ */
+export function priceHolds(line: Line, stock: number, side: 'buy' | 'sell', cap: number, lots = 0) {
+  const room = side === 'buy' ? stock : 2 * line.target - stock;
+  const posted = unitPrice(line, side, stock - lots);
+  return largest(Math.max(0, Math.min(cap, room)), (n) => {
+    const total = quote(line, stock, side, n, lots)!;
+    return n === 0 || (side === 'buy' ? total <= n * posted : total >= n * posted);
+  });
+}
+/**
+ * Max profitable: the most units, at most `cap`, for which the last unit still pays. A buy is
+ * weighed against selling the same units at the resale market; a sale against the average price
+ * paid. Each extra unit costs more to buy and earns less to sell, so the margin of the n-th unit
+ * only falls and a binary search finds the last profitable one.
+ */
+export function profitableUnits(cap: number, next: (n: number) => { cost: number | null; gain: number | null }) {
+  return largest(Math.max(0, cap), (n) => {
+    if (n === 0) return true;
+    const { cost, gain } = next(n);
+    return cost !== null && gain !== null && gain > cost;
+  });
+}
+/** The n-th unit of an order at its own rounded price, or null past the stock or capacity. */
+export function nthUnit(line: Line, stock: number, side: 'buy' | 'sell', n: number, lots = 0) {
+  if (side === 'buy' ? stock < n : stock + n > 2 * line.target) return null;
+  return unitPrice(line, side, side === 'buy' ? stock - lots - n + 1 : stock - lots + n - 1);
 }
 export function mass(hold: Quantities) {
   return commodities.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
@@ -178,13 +264,7 @@ export function savedCargoKg(store: SoloStore) {
   }
 }
 function soloListing(line: Line, at: Saved['markets'][string] | undefined, tick: number) {
-  return {
-    line: {
-      ...line,
-      priceStock: at ? priceStock(line, at.units, at.priceStock ?? at.units, tick - at.tick) : line.target,
-    },
-    stock: at ? recover(line, at.units, tick - at.tick) : line.target,
-  };
+  return { line, stock: at ? recover(line, at.units, tick - at.tick) : line.target };
 }
 /** One snapshot of the save and clock, using the same balances as each quay. */
 export function soloOffers(store: SoloStore, towns: Town[], id: string, now = Date.now()): Offer[] {
@@ -199,7 +279,7 @@ export function soloOffers(store: SoloStore, towns: Town[], id: string, now = Da
   }
   return offers;
 }
-export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
+export function soloMarket(store: SoloStore, town: Town, order?: Order): Board & { receipt?: Receipt } {
   const save = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {
     purse: rules.startingPurseMinor,
     hold: {},
@@ -209,21 +289,26 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
   const tick = Math.floor(Date.now() / 1000 / rules.tickSeconds);
   const stock: Quantities = {};
   const lines: Record<string, Line> = {};
+  let receipt: Receipt | undefined;
   for (const id of market.goods) {
     const listing = soloListing(market.line(id), save.markets[town.id + '/' + id], tick);
     lines[id] = listing.line;
     stock[id] = listing.stock;
   }
   if (order) {
-    const { commodity: id, side, total, units } = order;
+    const { commodity: id, side, units } = order;
     const current = stock[id]!;
     const transfer = side === 'store' || side === 'withdraw';
     const good = goodsById.get(id);
     if (!good || !Number.isSafeInteger(units) || units < 1 || units > Math.floor(cargoCapacityKg / good.unitMassKg))
       throw Error('Invalid lot.');
     if (!transfer && !lines[id]) throw Error(town.name + ' does not trade ' + good.name + '.');
-    if ((transfer ? 0 : quote(lines[id]!, current, side, units)) !== total)
-      throw Error('Prices changed. Refresh the market.');
+    // The same limit order as MarketService: a better total fills, a worse one only up to the limit.
+    const total = transfer ? 0 : quote(lines[id]!, current, side, units);
+    if (total === null) throw Error('Not enough stock or room for ' + units + '. Check the new quote.');
+    if (side === 'buy' ? total > (order.maxTotal ?? 0) : side === 'sell' && total < (order.minTotal ?? Infinity))
+      throw Error('The price moved beyond your limit. Check the new quote.');
+    receipt = { total };
     const delta = side === 'buy' || side === 'withdraw' ? units : -units;
     const cost = (save.cost ??= { hold: {}, entrepot: {} });
     const was = (where: 'hold' | 'entrepot') => cost[where][id] ?? null;
@@ -246,7 +331,7 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
       throw Error('Check your silver and cargo.');
     if (!transfer) {
       stock[id] = current - delta;
-      save.markets[town.id + '/' + id] = { units: stock[id], tick, priceStock: lines[id]!.priceStock! };
+      save.markets[town.id + '/' + id] = { units: stock[id], tick };
     }
     store.setItem(soloTradeKey, JSON.stringify(save));
   }
@@ -257,9 +342,10 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board {
     purse: save.purse,
     stock,
     cost: soloCosts(save),
+    receipt,
   };
 }
-// A stack saved before costs were recorded reads as unknown, like a NULL cost_minor online.
+// A stack saved before costs were recorded reads as unrecorded (null), like a NULL cost_minor online.
 function soloCosts(save: Saved): Costs {
   const out: Costs = { hold: {}, entrepot: {} };
   for (const where of ['hold', 'entrepot'] as const)
@@ -276,11 +362,12 @@ export function soloStocks(store: SoloStore): Saved['markets'] {
   }
 }
 
+/** Max buy, Max sell and the transfer limits, solved exactly from purse, hold space and stock. */
 export function lotLimits(board: Board, line: Line, item: (typeof commodities)[number]) {
   const stock = board.stock[item.id] ?? line.target;
   const held = board.hold[item.id] ?? 0;
   const space = Math.max(0, Math.floor((cargoCapacityKg - mass(board.hold)) / item.unitMassKg));
-  const buy = Math.min(space, stock, Math.floor(board.purse / unitPrice(line, 'buy')));
+  const buy = affordable(line, stock, board.purse, space, board.lots?.[item.id] ?? 0);
   return {
     buy,
     sell: Math.min(held, 2 * line.target - stock),

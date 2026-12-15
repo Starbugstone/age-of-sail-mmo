@@ -7,6 +7,7 @@ import {
   type WeatherState,
 } from '@aos/contracts';
 import sky from '@shared/data/ocean/sky.json';
+import spectrum from '@shared/data/ocean/spectrum.json';
 import defaults from '@shared/data/ocean/weather.json';
 import { Spectrum } from './waves';
 
@@ -48,6 +49,28 @@ export function observedSky(observation: SkyObservation): SkyState {
   };
 }
 
+// Preset height describes the fully developed sea. A lull removes local
+// chop, without transferring its energy into the persistent swell.
+function seaAtWind(env: EnvironmentState): WeatherState {
+  const preset = defaults.presets[env.seaState];
+  const speed = clamp(env.wind.speedMs / spectrum.windSea.developmentSpeedMs, 0, 1);
+  const local = preset.windSeaFraction * speed * (2 - speed);
+  // Breeze spans sheltered light air and a developed fresh breeze. At
+  // its quiet end half the swell height persists (a quarter of its energy).
+  // Apply the same envelope to both trains so their relative share and
+  // propagation directions survive the transition.
+  const build = clamp((env.wind.speedMs - 2) / 7.5, 0, 1);
+  const exposure = env.seaState === 'breeze' ? 0.25 + 0.75 * build * build * (3 - 2 * build) : 1;
+  const energy = 1 - preset.windSeaFraction + local;
+  const spilling = clamp(env.wind.speedMs / 11, 0, 1);
+  return {
+    ...preset,
+    significantHeightM: preset.significantHeightM * Math.sqrt(energy * exposure),
+    windSeaFraction: local / energy,
+    breaking: preset.breaking * Math.sqrt(exposure) * (0.36 + 0.64 * spilling * spilling * (3 - 2 * spilling)),
+  };
+}
+
 /** A revision blends fixed world-space modes at the same epoch. Changing wind never rotates an
  * existing wave through the hull. A second change begins at the current interpolated spectrum. */
 export class MarineClimate {
@@ -78,7 +101,7 @@ export class MarineClimate {
     this.windFromRad = initial.wind.fromRad;
     this.windSpeedMs = initial.wind.speedMs;
     this.env = initial;
-    this.to = this.from = defaults.presets[initial.seaState];
+    this.to = this.from = seaAtWind(initial);
     this.weather = { ...this.to };
     this.waves.configure(this.to, initial.wind, seed);
   }
@@ -108,7 +131,7 @@ export class MarineClimate {
     this.fromAngle = this.windFromRad;
     this.fromSpeed = this.windSpeedMs;
     this.from = { ...this.weather };
-    this.to = defaults.presets[env.seaState];
+    this.to = seaAtWind(env);
     this.target.configure(this.to, env.wind, this.seed);
     this.startA = this.waves.a.slice();
     this.startPhase = this.waves.k.slice();

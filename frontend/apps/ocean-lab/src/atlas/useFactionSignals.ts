@@ -18,16 +18,39 @@ import type { Contact } from './traffic';
 export const signed = (n: number) => (n > 0 ? '+' : '') + n;
 export const silver = (n: number) => (n / 100).toFixed(2) + ' silver';
 
+// The helm needs the same flag as the open dialog. Read once on joining and again on opening.
+export function useFactionStanding(online: boolean, store: SoloStore) {
+  const standing = ref<Standing>();
+  const failure = ref('');
+  let revision = 0;
+  function update(value: Standing) {
+    ++revision;
+    standing.value = value;
+    failure.value = '';
+  }
+  async function load() {
+    const read = ++revision;
+    failure.value = '';
+    standing.value = undefined;
+    try {
+      const current = online ? readSignalReply(await requestSignal()).standing : localStanding(store);
+      if (read === revision) update(current);
+    } catch (e) {
+      if (read === revision) failure.value = e instanceof Error ? e.message : 'Standing unavailable.';
+    }
+  }
+  return { standing, failure, load, update };
+}
+
 export function useFactionSignals(
-  props: { ship: Reading; online: boolean; store: SoloStore },
+  props: { ship: Reading; online: boolean; store: SoloStore; reputation: ReturnType<typeof useFactionStanding> },
   target: ComputedRef<Contact | undefined>,
 ) {
-  const standing = ref<Standing>();
+  const { standing, failure, load, update } = props.reputation;
   const sending = ref(false);
   const review = ref<SignalAction>();
   const retry = ref<SignalOrder>();
   const notice = ref('');
-  const failure = ref('');
   const offers = computed(() => {
     const passage = target.value?.passage;
     return passage && standing.value ? signalOffers(standing.value, passage.faction, props.ship.utcMs) : [];
@@ -37,15 +60,6 @@ export function useFactionSignals(
     standing.value && target.value ? waitSeconds(standing.value, target.value.id, props.ship.utcMs) : 0,
   );
 
-  async function load() {
-    failure.value = '';
-    try {
-      standing.value = props.online ? readSignalReply(await requestSignal()).standing : localStanding(props.store);
-    } catch (e) {
-      standing.value = undefined;
-      failure.value = e instanceof Error ? e.message : 'Standing unavailable.';
-    }
-  }
   onMounted(load);
   watch([() => target.value?.id, () => props.ship.epoch], () => {
     review.value = undefined;
@@ -73,7 +87,7 @@ export function useFactionSignals(
       const result = props.online
         ? readSignalReply(await requestSignal(order), order)
         : soloSignal(props.store, order, props.ship.contacts, props.ship.utcMs);
-      standing.value = result.standing;
+      update(result.standing);
       const receipt = result.receipt!;
       notice.value =
         'Signal received. ' +
