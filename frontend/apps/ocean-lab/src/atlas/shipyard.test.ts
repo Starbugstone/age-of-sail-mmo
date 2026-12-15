@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ShipMotionState } from '@aos/contracts';
 import { FIXED_STEP_SEC, HULLS, stepShip } from '@aos/sailing-model';
 import { arrivalTimes } from './arrival';
 import { findTowns } from './directory';
-import { landFish, soloMarket, soloTradeKey } from './markets';
+import { landFish, quote, soloMarket, soloTradeKey } from './markets';
 import { memoryStore } from './soloStore';
 import { fittedBrig, readShipyard, refitOrder, savedRefits, soloShipyard, type Refit } from './shipyard';
 
@@ -13,21 +13,28 @@ const sweeps = refitOrder('venice-sweeps-001', 0, 'sweeps');
 const canvas = refitOrder('venice-canvas-001', 0, 'canvas');
 
 describe('Mediterranean shipyards', () => {
-  it('uses the same trade purse, preserves costs, and replays purchases without debiting twice', () => {
+  it('uses the same trade purse, preserves costs, and replays purchases without debiting twice', ({
+    onTestFinished,
+  }) => {
+    // Merchant calls move solo stock with the clock (merchantSupply.ts): pin it and quote from the board.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 15, 12) });
+    onTestFinished(() => void vi.useRealTimers());
     const store = memoryStore();
     expect(soloShipyard(store)).toEqual({ purse: 30000, cargoKg: 0, refits: [] });
     expect(store.getItem(soloTradeKey)).toBeNull();
     expect(soloShipyard(store, venice.id, sweeps)).toEqual({ purse: 24500, cargoKg: 0, refits: ['sweeps'] });
     const grain = { commodity: 'grain', epoch: 0, units: 5, commandId: 'buy-grain' };
-    soloMarket(store, venice, { ...grain, side: 'buy', maxTotal: 930 });
+    const quay = soloMarket(store, venice);
+    const cost = quote(quay.lines!.grain!, quay.stock.grain!, 'buy', 5)!;
+    soloMarket(store, venice, { ...grain, side: 'buy', maxTotal: cost });
     soloMarket(store, venice, { ...grain, units: 2, side: 'store' });
     landFish(store, 2);
     const before = soloMarket(store, venice);
     expect(savedRefits(store)).toEqual(['sweeps']);
     const both = soloShipyard(store, burano.id, canvas);
-    expect(both).toEqual({ purse: 15070, cargoKg: 200, refits: ['sweeps', 'canvas'] });
+    expect(both).toEqual({ purse: 30000 - 5500 - 8500 - cost, cargoKg: 200, refits: ['sweeps', 'canvas'] });
     expect(soloShipyard(store, venice.id, sweeps)).toEqual(both);
-    expect(soloMarket(store, venice)).toEqual({ ...before, purse: 15070 });
+    expect(soloMarket(store, venice)).toEqual({ ...before, purse: both.purse });
     expect(savedRefits(store)).toEqual(['sweeps', 'canvas']);
     expect(() => soloShipyard(store, burano.id, sweeps)).toThrow(/order number/);
     expect(() => soloShipyard(store, venice.id, { ...canvas, commandId: sweeps.commandId })).toThrow(/order number/);

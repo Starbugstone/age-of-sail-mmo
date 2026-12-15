@@ -47,12 +47,13 @@ final class ProductMarketTest extends WebCase
             $listing = $market->listings($port, $town['rank'])['grain'];
             $line = $listing['line'];
             $stock = $listing['stock'];
-            // The public price is the next unit on the live curve; merchant lots stay out of it.
-            self::assertSame($rules->unit($line, $stock - $listing['flow'], true), $board['quotes']['grain']['buy']);
-            self::assertSame($rules->unit($line, $stock - $listing['flow'], false), $board['quotes']['grain']['sell']);
+            // The public price is the next unit on the live curve, merchant calls included.
+            self::assertSame($rules->unit($line, $stock, true), $board['quotes']['grain']['buy']);
+            self::assertSame($rules->unit($line, $stock, false), $board['quotes']['grain']['sell']);
             self::assertSame(['buy', 'sell', 'stockBand', 'roomBand'], array_keys($board['quotes']['grain']));
             if ('gn-3164603' === $port) {
-                self::assertGreaterThan($line['target'], $stock, 'A merchant delivered grain in this tick.');
+                self::assertNotSame(0, $listing['merchant'], 'Merchants have called at Venice in the last three hours.');
+                self::assertSame($line['target'] + $listing['merchant'], $stock);
             }
             if ('gn-3181402' === $port) {
                 self::assertSame(512, $line['value']);
@@ -121,14 +122,20 @@ final class ProductMarketTest extends WebCase
         $this->client->loginUser($this->user('Harbour reader'));
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         self::assertResponseIsSuccessful();
+        /** @var PortMarket $market */
+        $market = static::getContainer()->get(PortMarket::class);
+        /** @var MarketRules $rules */
+        $rules = static::getContainer()->get(MarketRules::class);
         $this->client->request('GET', '/api/v1/markets/gn-3164603');
-        self::assertSame(624, $this->json()['board']['stock']['grain']);
+        self::assertSame(624 + $market->listings('gn-3164603', 1)['grain']['merchant'], $this->json()['board']['stock']['grain']);
         self::assertArrayHasKey('lines', $this->json()['board']);
         $this->client->request('GET', '/api/v1/markets/gn-3181402');
         $remote = $this->json()['board'];
         self::assertSame([], $remote['stock']);
         self::assertArrayNotHasKey('lines', $remote);
-        self::assertSame(['buy' => 156, 'sell' => 136, 'stockBand' => 'plenty', 'roomBand' => 'plenty'], $remote['quotes']['grain']);
+        $burano = $market->listings('gn-3181402', 4)['grain'];
+        self::assertSame($rules->publicQuote($burano['line'], $burano['stock']), $remote['quotes']['grain']);
+        self::assertSame(['buy', 'sell', 'stockBand', 'roomBand'], array_keys($remote['quotes']['grain']));
         $clock->sleep(1800);
         $this->client->request('GET', '/api/v1/markets/gn-3164603');
         self::assertSame([], $this->json()['board']['stock']);

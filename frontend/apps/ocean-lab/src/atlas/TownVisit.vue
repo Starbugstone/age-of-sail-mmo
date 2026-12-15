@@ -9,7 +9,12 @@ const props = defineProps<{
   canLand: boolean;
   suspended?: boolean;
   utcNow?: () => number;
-  weather?: { wind: { fromRad: number | null; speedMs: number }; seaState: string };
+  weather?: {
+    wind: { fromRad: number | null; speedMs: number };
+    seaState: string;
+    cloudCover?: number | null;
+    precipitationMm?: number | null;
+  };
 }>();
 const canvas = ref<HTMLCanvasElement>();
 const emit = defineEmits<{ ashore: [] }>();
@@ -20,6 +25,9 @@ const env = computed<EnvironmentState>(() => ({
   wind: { fromRad: props.weather?.wind.fromRad ?? 5.5, speedMs: props.weather?.wind.speedMs ?? 6 },
   seaState: (props.weather?.seaState ?? 'breeze') as SeaStateId,
   timeOfDayHours: ((props.utcNow?.() ?? Date.now()) / 3600000) % 24,
+  ...(typeof props.weather?.cloudCover === 'number'
+    ? { sky: { cloud: props.weather.cloudCover, rainMm: props.weather.precipitationMm ?? 0 } }
+    : {}),
 }));
 let world: ReturnType<typeof preview> | undefined;
 function start(e: PointerEvent) {

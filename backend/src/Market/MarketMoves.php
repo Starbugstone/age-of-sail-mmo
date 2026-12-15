@@ -58,8 +58,7 @@ final class MarketMoves
     }
 
     /**
-     * Posted mid price of one unit at this pricing stock (stock less merchant lots): the live spot
-     * price a board shows. This is the one place that names the pricing function.
+     * Posted mid price of one unit at this live stock: the spot price a board shows. This is the one place that names the pricing function.
      *
      * @param Line $line
      */
@@ -82,8 +81,8 @@ final class MarketMoves
     /**
      * Inside the trade transaction, after the receipt is written: one insert when the order is
      * large, nothing otherwise. Only captains trade on the server, so a guest never appears.
-     * The bases are the pricing stock (stock less merchant lots) before and after the order, so
-     * the move is the live spot price before against after.
+     * The bases are the live stock before and after the order, so the move is the spot price
+     * before against after.
      *
      * @param Line $line
      */

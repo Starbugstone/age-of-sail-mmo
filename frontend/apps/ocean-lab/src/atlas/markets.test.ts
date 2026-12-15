@@ -16,9 +16,11 @@ import {
   quote,
   recover,
   soloMarket,
+  trade,
   unitPrice,
   type Line,
 } from './markets';
+import { soloMerchant } from './merchantSupply';
 
 /** Every listed line on the map with its tier, for the properties that must hold everywhere. */
 const everyLine = towns.flatMap((t) => {
@@ -30,11 +32,10 @@ function rng(seed: number) {
   return () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
 }
 /** Unit-by-unit reference: every slot priced at its midpoint in exact rationals, summed, rounded once. */
-function naive(line: Line, stock: number, side: 'buy' | 'sell', units: number, lots = 0) {
-  const basis = stock - lots;
+function naive(line: Line, stock: number, side: 'buy' | 'sell', units: number) {
   let num = 0n;
   for (let i = 0; i < units; i++) {
-    const slot = side === 'buy' ? basis - i : basis + 1 + i;
+    const slot = side === 'buy' ? stock - i : stock + 1 + i;
     num += BigInt(200 * line.target + line.swing * (2 * line.target - 2 * slot + 1));
   }
   const scaled = BigInt(line.value) * num * BigInt(100 + (side === 'buy' ? rules.spread : -rules.spread));
@@ -78,11 +79,10 @@ describe('coastal trading', () => {
     for (let i = 0; i < 400; i++) {
       const { line } = everyLine[Math.floor(next() * everyLine.length)]!;
       const stock = Math.floor(next() * (2 * line.target + 1));
-      const lots = Math.floor(next() * 3) - 1;
       const side = next() < 0.5 ? 'buy' : 'sell';
       const units = 1 + Math.floor(next() * 2 * line.target);
-      const total = quote(line, stock, side, units, lots);
-      if (total !== null) expect(total).toBe(naive(line, stock, side, units, lots));
+      const total = quote(line, stock, side, units);
+      if (total !== null) expect(total).toBe(naive(line, stock, side, units));
     }
   });
 
@@ -147,15 +147,6 @@ describe('coastal trading', () => {
     expect(failures).toEqual([]);
     expect(seen.size).toBeGreaterThan(1000);
     expect([...ranks].sort()).toEqual([1, 2, 3, 4]);
-  });
-
-  it('keeps merchant lots out of the price so their half-hour expiry moves nothing', () => {
-    const venice = profile(findTowns('Venice')[0]!).line('salt');
-    const t = venice.target;
-    // Three lots delivered on top of the balanced stock: three more units to buy, at the same prices.
-    expect(quote(venice, t + 3, 'buy', 1, 3)).toBe(quote(venice, t, 'buy', 1));
-    expect(quote(venice, t + 3, 'buy', 10, 3)).toBe(quote(venice, t, 'buy', 10));
-    expect(quote(venice, t - 2, 'sell', 4, -2)).toBe(quote(venice, t, 'sell', 4));
   });
 
   it('solves Max buy exactly from purse, hold and stock', ({ onTestFinished }) => {
@@ -226,10 +217,11 @@ describe('coastal trading', () => {
     expect(() => soloMarket(store, town, { ...order, units: 2000, maxTotal: 10 ** 9 })).toThrow('stock');
     const stored = soloMarket(store, town, { ...order, side: 'store' });
     expect(stored.entrepot!.grain).toBe(100);
-    // Stock recovers on the half-hour and the price follows it at once: no lagging basis.
+    // Stock recovers on the half-hour and the price follows it at once: no lagging basis. No
+    // merchant has called at the epoch; by then the calls of the last half-hour are on the stalls.
     clock.mockReturnValue(1800000);
     const next = soloMarket(store, town);
-    expect(next.stock.grain).toBe(line.target - 100 + line.flow);
+    expect(next.stock.grain).toBe(line.target - 100 + line.flow + soloMerchant(town.id, 'grain', line.target, 1800000));
     expect(quote(next.lines!.grain!, next.stock.grain!, 'buy', 1)).toBe(unitPrice(line, 'buy', next.stock.grain));
   });
 
@@ -250,11 +242,21 @@ describe('coastal trading', () => {
     }
   });
 
-  it('scales recovery to each line so luxury and speciality lines saturate at every tier', () => {
-    for (const { line, rank } of everyLine) {
+  it('scales recovery to each line and its merchant traffic, so luxury and speciality lines saturate at every tier', () => {
+    const busy = rules.merchants.recoveryCallsPerDay;
+    let faster = 0;
+    for (const { town, id, line, rank } of everyLine) {
       const tier = rules.tiers[rank - 1]!;
-      expect(line.flow).toBe(Math.max(1, Math.ceil((tier.flow * line.target) / tier.reserve)));
+      const calls = trade(town.id).traffic?.[id] ?? 0;
+      const quiet = Math.max(1, Math.ceil((tier.flow * line.target) / tier.reserve));
+      expect(line.flow).toBe(
+        Math.max(1, Math.ceil((tier.flow * line.target * (busy + calls)) / (tier.reserve * busy))),
+      );
+      // A line no lane serves keeps the size-scaled recovery; a busy lane refills it faster.
+      if (!calls) expect(line.flow).toBe(quiet);
+      else if (line.flow > quiet) faster++;
     }
+    expect(faster).toBeGreaterThan(500);
     // A captain sells into a wanted line every half-hour for a day, as long as the next unit still
     // fetches the price posted at the balanced stock less half the swing. A line takes half its
     // reserve at once and about a twentieth an hour after: under three reserves a day however

@@ -167,10 +167,9 @@ const rows = computed(() => {
   return shown.map((c) => {
     const prices = posted(b, c.id);
     const traded = !!prices;
-    // Exact stock, lots and lines only at the quay; elsewhere the board carries public quotes.
+    // Exact stock and lines only at the quay; elsewhere the board carries public quotes.
     const line = canTrade.value ? b.lines?.[c.id] : undefined;
     const stock = line ? (b.stock[c.id] ?? line.target) : undefined;
-    const lots = line ? (b.lots?.[c.id] ?? 0) : 0;
     const max = line ? lotLimits(b, line, c) : { buy: 0, sell: 0 };
     const qty = Number(amounts.value[c.id] ?? 1);
     // Remote comparisons estimate a cargo without using an exact stock or buyer limit.
@@ -179,18 +178,17 @@ const rows = computed(() => {
     const totalFor = (side: 'buy' | 'sell') => {
       if (!prices || !Number.isSafeInteger(qty) || qty < 1 || qty > 10000) return null;
       // At the quay the whole order is priced along the curve; elsewhere it is an estimate at the posted price.
-      return line && stock !== undefined ? quote(line, stock, side, qty, lots) : prices[side] * qty;
+      return line && stock !== undefined ? quote(line, stock, side, qty) : prices[side] * qty;
     };
     const buy = totalFor('buy');
     const there = other.value && posted(other.value, c.id);
     // Solo boards carry every line, so a solo comparison prices the resale along the destination's curve too.
     const thereLine = other.value?.lines?.[c.id];
-    const thereStock = thereLine ? (other.value!.stock[c.id] ?? thereLine.target) : 0,
-      thereLots = other.value?.lots?.[c.id] ?? 0;
+    const thereStock = thereLine ? (other.value!.stock[c.id] ?? thereLine.target) : 0;
     const resale = !there
       ? null
       : thereLine
-        ? quote(thereLine, thereStock, 'sell', qty, thereLots)
+        ? quote(thereLine, thereStock, 'sell', qty)
         : Number.isSafeInteger(qty) && qty >= 1
           ? there.sell * qty
           : null;
@@ -204,13 +202,13 @@ const rows = computed(() => {
       buy:
         line && stock !== undefined && compare.value && there
           ? profitableUnits(max.buy, (n) => ({
-              cost: nthUnit(line, stock, 'buy', n, lots),
-              gain: thereLine ? nthUnit(thereLine, thereStock, 'sell', n, thereLots) : there.sell,
+              cost: nthUnit(line, stock, 'buy', n),
+              gain: thereLine ? nthUnit(thereLine, thereStock, 'sell', n) : there.sell,
             }))
           : null,
       sell:
         line && stock !== undefined && paid !== null
-          ? profitableUnits(max.sell, (n) => ({ cost: paid, gain: nthUnit(line, stock, 'sell', n, lots) }))
+          ? profitableUnits(max.sell, (n) => ({ cost: paid, gain: nthUnit(line, stock, 'sell', n) }))
           : null,
     };
     const event = townEvents.value.find((e) => e.commodity === c.id && e.active);
@@ -232,8 +230,8 @@ const rows = computed(() => {
       holds:
         line && stock !== undefined
           ? {
-              buy: priceHolds(line, stock, 'buy', stock, lots),
-              sell: priceHolds(line, stock, 'sell', 2 * line.target, lots),
+              buy: priceHolds(line, stock, 'buy', stock),
+              sell: priceHolds(line, stock, 'sell', 2 * line.target),
             }
           : null,
       destination: there,
@@ -244,9 +242,9 @@ const rows = computed(() => {
       margin,
       rating:
         stock !== undefined && line
-          ? stock - lots < line.target
+          ? stock < line.target
             ? 'Short'
-            : stock - lots > line.target
+            : stock > line.target
               ? 'Surplus'
               : 'Steady'
           : 'Market',

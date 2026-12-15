@@ -41,6 +41,20 @@ final class MovementWindTest extends WebCase
         self::assertSame(240.0, $live->fromDeg);
         self::assertSame(18.0, $live->kn);
         self::assertSame('breeze', $live->sea);
+        self::assertSame(0.4, $live->cloud, 'The observed cloud fraction rides with the wind.');
+        self::assertSame(0.0, $live->rainMm);
+        self::assertSame(['cloud' => 0.4, 'rain' => 0.0], array_intersect_key($live->toArray(), ['cloud' => 1, 'rain' => 1]));
+    }
+
+    public function testTheLabForecastSendsNoSky(): void
+    {
+        /** @var MovementWind $wind */
+        $wind = static::getContainer()->get(MovementWind::class);
+        $step = $wind->at('sea:lab-region', 0, -1470, 1797163200000);
+
+        self::assertNull($step->cloud);
+        self::assertArrayNotHasKey('cloud', $step->toArray(), 'Without a cloud reading the client keeps its preset sky.');
+        self::assertArrayNotHasKey('rain', $step->toArray());
     }
 
     public function testRejectsAnUnknownSource(): void

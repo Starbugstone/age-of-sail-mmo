@@ -16,7 +16,7 @@ import {
 } from './factions';
 import { challengeTarget, npcReply } from './encounters';
 import { requestSignal } from './marketRequest';
-import { landFish, soloInventory, soloMarket, soloTradeKey } from './markets';
+import { landFish, quote, soloInventory, soloMarket, soloTradeKey } from './markets';
 import { memoryStore } from './soloStore';
 import { trafficSample, type Contact } from './traffic';
 
@@ -106,7 +106,12 @@ it('armed crews challenge the nearest rival, including the player, and leave all
   expect(challengeTarget(raider, [{ ...trader, kind: 'Captain' }], 'Pirates')).toBeUndefined();
 });
 
-it('keeps silver, cargo and standing together in old and new saves and never pays a retry twice', () => {
+it('keeps silver, cargo and standing together in old and new saves and never pays a retry twice', ({
+  onTestFinished,
+}) => {
+  // Merchant calls move solo stock with the clock (merchantSupply.ts): pin it and quote from the board.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 15, 12) });
+  onTestFinished(() => void vi.useRealTimers());
   const store = memoryStore();
   landFish(store, 2);
   expect(localStanding(store)).toEqual(neutral);
@@ -114,10 +119,12 @@ it('keeps silver, cargo and standing together in old and new saves and never pay
   expect(localStanding(store)).toMatchObject({ sequence: 1, reputation: 15, paid: 1 });
   expect(soloInventory(store)).toMatchObject({ purse: 30300, hold: { 'fresh-fish': 2 } });
   const venice = findTowns('Venice')[0]!;
-  soloMarket(store, venice, { commodity: 'grain', units: 5, maxTotal: 930, commandId: 'solo', epoch: 0, side: 'buy' });
+  const board = soloMarket(store, venice);
+  const cost = quote(board.lines!.grain!, board.stock.grain!, 'buy', 5)!;
+  soloMarket(store, venice, { commodity: 'grain', units: 5, maxTotal: cost, commandId: 'solo', epoch: 0, side: 'buy' });
   expect(soloSignal(store, order, [], now + 240000)).toEqual(first);
   expect(localStanding(store)).toEqual(first.standing);
-  expect(soloInventory(store)).toMatchObject({ purse: 29370, hold: { 'fresh-fish': 2, grain: 5 } });
+  expect(soloInventory(store)).toMatchObject({ purse: 30300 - cost, hold: { 'fresh-fish': 2, grain: 5 } });
   expect(() => soloSignal(store, { ...order, action: 'inform' }, [pirate], now)).toThrow('order number');
   expect(() => soloSignal(store, { ...order, commandId: 'second-report-002' }, [pirate], now + 240000)).toThrow(
     'standing changed',

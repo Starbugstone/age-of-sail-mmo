@@ -7,6 +7,8 @@ namespace App\Tests\Functional;
 use App\Market\MarketHistory;
 use App\Market\MarketIndex;
 use App\Market\MarketRules;
+use App\Market\PortMarket;
+use App\Movement\Shipping;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -61,6 +63,27 @@ final class MarketEventsTest extends WebCase
         self::fail('No event at Venice in 90 days.');
     }
 
+    /**
+     * The merchant units a line holds at this moment (docs/economy.md#merchant-supply), sized from
+     * the line in force.
+     *
+     * @param array{target:int,value:int,flow:int,swing:int} $line
+     */
+    private function merchant(string $good, array $line, int $tick, int $seconds = 60): int
+    {
+        $rules = $this->rules();
+        $nowMs = 1000 * ($tick * 1800 + $seconds);
+        $streams = static::getContainer()->get(Shipping::class)->streams([self::VENICE], $nowMs - $rules->merchantWindowMs())[self::VENICE][$good] ?? [];
+
+        return $rules->merchant($line, $streams, $nowMs);
+    }
+
+    /** @param array{target:int,value:int,flow:int,swing:int} $line */
+    private static function clamp(array $line, int $units): int
+    {
+        return max(0, min(2 * $line['target'], $units));
+    }
+
     private function at(int $tick, int $seconds = 60): void
     {
         static::mockTime(new \DateTimeImmutable('@'.($tick * 1800 + $seconds)));
@@ -87,12 +110,12 @@ final class MarketEventsTest extends WebCase
         self::assertSame($rules->lines(self::VENICE, 1, $tick)[$good], $line);
         self::assertGreaterThan($calm['value'], $line['value']);
         self::assertSame($calm['flow'], $line['flow'], 'Recovery speed is kept.');
-        $lots = $board['lots'][$good] ?? 0;
-        self::assertSame($rules->advance(self::VENICE, 1, $good, intdiv($calm['target'], 2), $written, $tick), $board['stock'][$good] - $lots, 'Old line up to the start, the ramp tick by tick, then the event line.');
-        // An untouched good sits at its calm target advanced through any event of its own.
+        $merchant = $this->merchant($good, $line, $tick);
+        self::assertSame(self::clamp($line, $rules->advance(self::VENICE, 1, $good, intdiv($calm['target'], 2), $written, $tick) + $merchant), $board['stock'][$good], 'Old line up to the start, the ramp tick by tick, then the event line, plus the merchant units now.');
+        // An untouched good sits at its calm target advanced through any event of its own, plus its merchant units.
         foreach ($board['lines'] as $id => $l) {
             if ($id !== $good) {
-                self::assertSame($rules->rest(self::VENICE, 1, $id, $tick), $board['stock'][$id] - ($board['lots'][$id] ?? 0), $id);
+                self::assertSame(self::clamp($l, $rules->rest(self::VENICE, 1, $id, $tick) + $this->merchant($id, $l, $tick)), $board['stock'][$id], $id);
             }
         }
         $events = array_column($board['events'], null, 'key');
@@ -101,11 +124,24 @@ final class MarketEventsTest extends WebCase
         self::assertNotSame('', $events[$e['key']]['label']);
 
         // An order fills at the event line.
-        $total = $rules->quote($line, $board['stock'][$good], true, 3, $lots);
+        $total = $rules->quote($line, $board['stock'][$good], true, 3);
         self::assertNotNull($total);
         $this->postJson(self::BOARD, ['commodity' => $good, 'units' => 3, 'side' => 'buy', 'maxTotal' => $rules->limit($total, true), 'epoch' => 1, 'commandId' => 'event-buy-order-001']);
         self::assertResponseIsSuccessful();
         self::assertSame($total, $this->json()['receipt']['total']);
+
+        // The row written mid-event keeps the merchant units of that moment, sized from the event
+        // line. After the event the balance crosses the ramp down exactly and the calm line's
+        // merchant units of the new moment are added.
+        $row = $this->db()->fetchAssociative('SELECT units, tick, merchant_flow FROM port_stock WHERE settlement_id = ? AND commodity_id = ?', [self::VENICE, $good]);
+        self::assertIsArray($row);
+        self::assertSame([$board['stock'][$good] - 3, $tick, $merchant], [(int) $row['units'], (int) $row['tick'], (int) $row['merchant_flow']]);
+        $later = $e['end'] + 7;
+        $this->at($later);
+        $after = static::getContainer()->get(PortMarket::class)->listings(self::VENICE, 1);
+        $calmNow = $rules->lines(self::VENICE, 1, $later)[$good];
+        self::assertSame($calm, $calmNow, 'The event is over.');
+        self::assertSame(self::clamp($calm, $rules->advance(self::VENICE, 1, $good, (int) $row['units'] - (int) $row['merchant_flow'], $tick, $later) + $this->merchant($good, $calm, $later)), $after[$good]['stock']);
     }
 
     public function testEventEntriesReachTheFeedOnceAndOnlyStartedEventsAreShown(): void
@@ -162,14 +198,13 @@ final class MarketEventsTest extends WebCase
         $history = static::getContainer()->get(MarketHistory::class);
         $this->at($e['start'] - 1, 1700);
         $history->record();
-        $calm = $this->db()->fetchOne('SELECT COUNT(*) FROM market_history WHERE settlement_id = ? AND commodity_id = ?', [self::VENICE, $e['commodity']]);
-        self::assertSame(0, (int) $calm, 'An untouched calm line writes nothing.');
-
         $this->at($e['start'] + 20);
         $history->record();
-        $row = $this->db()->fetchAssociative('SELECT tick, buy_minor FROM market_history WHERE settlement_id = ? AND commodity_id = ?', [self::VENICE, $e['commodity']]);
+        $row = $this->db()->fetchAssociative('SELECT tick, buy_minor FROM market_history WHERE settlement_id = ? AND commodity_id = ? AND tick = ?', [self::VENICE, $e['commodity'], $e['start'] + 20]);
         self::assertIsArray($row, 'The event moved the untouched line, so the cron wrote it.');
-        self::assertSame($e['start'] + 20, (int) $row['tick']);
+        $live = iterator_to_array(static::getContainer()->get(PortMarket::class)->publicQuotes([['id' => self::VENICE, 'rank' => 1]], $e['commodity']))[0];
+        self::assertSame($live['quote']['buy'], (int) $row['buy_minor']);
+        self::assertGreaterThan($live['default']['buy'], $live['quote']['buy'], 'The default is the calm line at rest.');
 
         $this->client->loginUser($this->user('Chart Reader'));
         $this->client->request('GET', '/api/v1/markets/history/'.$e['commodity'].'?port='.self::VENICE);
@@ -177,7 +212,7 @@ final class MarketEventsTest extends WebCase
         $series = $this->json()['history'];
         self::assertSame([$e['key']], array_column($series['events'], 'key'));
         self::assertSame([1000 * 1800 * $e['start'], 1000 * 1800 * $e['end'], true], [$series['events'][0]['startMs'], $series['events'][0]['endMs'], $series['events'][0]['active']]);
-        self::assertSame((int) $row['buy_minor'], $series['points'][0]['buy']);
+        self::assertSame((int) $row['buy_minor'], array_column($series['points'], 'buy', 'tick')[$e['start'] + 20]);
 
         $this->client->request('GET', '/api/v1/markets/history/'.$e['commodity']);
         self::assertContains($e['key'], array_column($this->json()['history']['events'], 'key'), 'The map average names events in every region.');

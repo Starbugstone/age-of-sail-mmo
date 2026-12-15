@@ -14,12 +14,29 @@ Issue #31 asked for deterministic events, seeded from the UTC date, that move pr
 | --- | --- | --- |
 | Regions | Eleven groups of atlas country codes, with two latitude/longitude cuts for Italy. Not the HUD's sea basins (their boxes put Naples in the Adriatic), not the goods' origin boxes (they cover only towns that make a speciality). | Exact for every town; baked into `market-regions.json` by a checked generator. |
 | Schedule | One possible event per region per 5-day window, from the window's first UTC date; each event ends at least a day before its window. | One event at a time per region, and a quiet run that keeps projection bounded. |
-| Effect | Target and value only, applied in one place (`MarketRules::lines()`), ramped over 6 hours at each end. Recovery speed is unchanged. | No step at midnight; an untouched line keeps up with its target. Merges with the merchant-supply work (#30), which changes recovery and lots, not lines. |
+| Effect | Target and value only, applied in one place (`MarketRules::lines()`) on top of the line's recovery (which merchant traffic sets, #30), ramped over 6 hours at each end. Recovery speed is unchanged. | No step at midnight; an untouched line keeps up with its target. Merchant lots are sized from the line in force, so they shrink with a harvest failure's target; the stored balance still crosses each boundary exactly because merchant units depend only on the time and the line. |
 | Projection | Old line to each boundary, new line after, in closed form between ramp ticks; start from the region's last quiet run when the line has settled there, else at most 30 days back. | Exact and bounded; checked against a tick-by-tick walk. |
 | Secrecy | The server's seed derives from `APP_SECRET`; only started events are shown. Solo play uses the public seed. | Players cannot read coming events from the bundle or the public data. Rotating the secret redraws the schedule. |
 | Tests | `MARKET_EVENTS=0` in the test env and calm solo markets under Vitest. | Existing price assertions stay date-independent; event tests turn events on. |
 
 Not decided yet: whether events should be announced ahead (rumours a day early), events that span several regions, and whether a blockade should follow the faction patrol data (#42, #43) rather than the schedule. The price history chart names events as numbered bands with a text list.
+
+## 2026-12-15 — The sky follows the observed clouds
+
+The sky shows the MET Norway cloud cover and rain at the ship, sent with the wind, instead of a preset per sea state. Sea state keeps the waves. A new reading eases in with a 20 s time constant, and the clouds drift with the wind aloft. The drift reprojects the existing cloud atlas onto its curved, repeating deck, so the art was not re-baked or replaced with a flat scrolling layer. Without a reading (lab forecast, fallback) nothing changes. Details and tuning: [sky on the client](weather-service.md#sky-on-the-client).
+
+## 2026-12-15 — NPC merchant calls as real supply and demand
+
+Settles the "A world that moves without players" row of the [live order pricing decision](#2026-12-15--live-order-pricing-and-public-market-prices) for merchants ([issue #30](https://github.com/Starbugstone/age-of-sail-mmo/issues/30)); regional events are a separate change. Before this, a trading merchant's call added or removed one unit as a "lot" that captains could trade but that stayed out of the price and cleared at :00 and :30, so with no players every line's price sat flat at its default.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Lots and the price | Merchant calls become real stock and price like any other unit. The "lots stay out of the price" rule from live order pricing is retired, with the board's `lots` field. | NPC traffic moves live prices; with no players a served line's price moves 2% a day at a major port and about 17% at a village (medians). Splitting an order still never pays. Timing a village swing is possible but worth under half a silver a day. |
+| How calls enter the stock | A pure function of the timetable and the clock: each call carries 0..lot units (lot = 2% of the target, at least 1, sized by a hash), stays for a three-hour window, and the calls' expected value is subtracted so a line averages its target. Projected lazily on read and under the order lock; `merchant_flow` stores the merchant units inside the written stock. | No background writes, no schema change, no reset at the half-hour so no price jump. Stock is clamped to 0..2× target. Deterministic, so PHP and the browser agree (`merchant-parity.json`). |
+| Recovery | A line's recovery also scales with its trading calls a day, baked from the timetable into `port-goods.json`: twice as fast at 320 calls a day. | Busy staple lanes refill faster; no runtime cost. Admin fleet changes move stock but not the baked recovery. |
+| Regional goods on lanes | Deferred. Lanes join near neighbours and carry staples; regional wants need origins at least 350 km away. | Speciality and luxury prices still move only with players and admin edits until lanes are regenerated by good. |
+
+Window, lot size and the recovery scale are tuning defaults ([merchant supply](economy.md#merchant-supply)). The map survey now projects merchants on every served line and costs about 91 ms once per tick in the development container, up from about 18 ms.
 
 ## 2026-12-15 — Live order pricing and public market prices
 

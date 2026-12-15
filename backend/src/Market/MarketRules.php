@@ -8,9 +8,12 @@ namespace App\Market;
  * @phpstan-type Line array{target:int,value:int,flow:int,swing:int}
  * @phpstan-type Band 'scarce'|'low'|'plenty'
  * @phpstan-type PublicQuote array{buy:int,sell:int,stockBand:Band,roomBand:Band}
- * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,orderTolerancePercent:int,startingPurseMinor:int}
+ *
+ * @phpstan-import-type Stream from MerchantSupply
+ *
+ * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,orderTolerancePercent:int,startingPurseMinor:int}
  * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int}
- * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>}
+ * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>,traffic?:array<string,int>}
  */
 final class MarketRules
 {
@@ -255,11 +258,15 @@ final class MarketRules
             };
             $reserve = null === $good ? $tier['reserve'] : max(4, intdiv($tier['reserve'] * $good['reservePercent'], 100));
             $target = max(2, intdiv($reserve * (100 - $bias + $code % 15 - 7), 100));
+            // Recovery scales with the line (a line at the tier reserve recovers the tier flow, a small
+            // luxury line a share of it) and with its merchant traffic: a line with as many trading
+            // calls a day as recoveryCallsPerDay recovers twice as fast as one no lane serves.
+            $busy = $this->rules['merchants']['recoveryCallsPerDay'];
+            $den = $tier['reserve'] * $busy;
             $lines[$id] = [
                 'target' => $target,
                 'value' => intdiv(($good['baseMinor'] ?? $this->rules['baseMinor'][$id]) * (100 + $bias + $code % 11 - 5), 100),
-                // Recovery scales with the line: a line at the tier reserve recovers the tier flow, a small luxury line a share of it.
-                'flow' => max(1, intdiv($tier['flow'] * $target + $tier['reserve'] - 1, $tier['reserve'])), 'swing' => $tier['swing'],
+                'flow' => max(1, intdiv($tier['flow'] * $target * ($busy + ($trade['traffic'][$id] ?? 0)) + $den - 1, $den)), 'swing' => $tier['swing'],
             ];
         }
 
@@ -298,19 +305,19 @@ final class MarketRules
     }
 
     /**
-     * Public prices expose neither physical quantities nor the internal pricing balance: the live
-     * spot price (the next unit each way, merchant lots left out) and bands of the live stock.
+     * Public prices expose no physical quantity: the live spot price (the next unit each way) and
+     * bands of the live stock.
      *
      * @param Line $line
      *
      * @return PublicQuote
      */
-    public function publicQuote(array $line, int $stock, int $lots = 0): array
+    public function publicQuote(array $line, int $stock): array
     {
         $target = $line['target'];
 
         return [
-            'buy' => $this->unit($line, $stock - $lots, true), 'sell' => $this->unit($line, $stock - $lots, false),
+            'buy' => $this->unit($line, $stock, true), 'sell' => $this->unit($line, $stock, false),
             'stockBand' => $this->band($stock, $target), 'roomBand' => $this->band(2 * $target - $stock, $target),
         ];
     }
@@ -346,19 +353,35 @@ final class MarketRules
 
     /**
      * Total of an order priced along the curve from the live stock, or null when the stock or the
-     * market's capacity cannot fill it. Merchant lots on the stalls (`lots`) can be bought and add
-     * to capacity but stay out of the price, so their expiry on the half-hour moves no price.
+     * market's capacity cannot fill it. Merchant deliveries are stock like any other
+     * (MerchantSupply), so they move the price from the moment they land.
      *
      * @param Line $line
      */
-    public function quote(array $line, int $stock, bool $buy, int $units, int $lots = 0): ?int
+    public function quote(array $line, int $stock, bool $buy, int $units): ?int
     {
         if ($units < 1 || ($buy ? $stock < $units : $stock + $units > 2 * $line['target'])) {
             return null;
         }
-        $basis = $stock - $lots;
 
-        return $buy ? $this->series($line, $basis - $units + 1, $basis, true) : $this->series($line, $basis + 1, $basis + $units, false);
+        return $buy ? $this->series($line, $stock - $units + 1, $stock, true) : $this->series($line, $stock + 1, $stock + $units, false);
+    }
+
+    /** How long a merchant lot stays in the stock after its call. */
+    public function merchantWindowMs(): int
+    {
+        return $this->rules['merchants']['windowSeconds'] * 1000;
+    }
+
+    /**
+     * Merchant units on this line at `nowMs`, from the trading calls of its good at its port.
+     *
+     * @param Line             $line
+     * @param iterable<Stream> $streams
+     */
+    public function merchant(array $line, iterable $streams, int $nowMs): int
+    {
+        return MerchantSupply::units($streams, MerchantSupply::lot($line['target'], $this->rules['merchants']['lotPercent']), $nowMs, $this->merchantWindowMs());
     }
 
     /**

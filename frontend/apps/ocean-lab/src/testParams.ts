@@ -21,6 +21,9 @@ export const LIMITS = {
   hour: [0, 24],
   windFromDeg: [0, 360],
   windKn: [0, 50],
+  /** Observed cloud area fraction and precipitation (mm), as the server sends them. */
+  cloud: [0, 1],
+  rainMm: [0, 100],
   /** Coarse sanity bound; positions are also clamped to the loaded world's bounds. */
   coordM: [-100_000, 100_000],
   headingDeg: [0, 360],

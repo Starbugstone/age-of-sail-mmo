@@ -105,26 +105,27 @@ final class MarketRulesTest extends TestCase
         self::assertSame([1, 2, 3, 4], array_keys($ranks));
     }
 
-    public function testMerchantLotsAddStockButNotPrice(): void
+    public function testRecoveryScalesWithEachLineAndItsMerchantTraffic(): void
     {
         $rules = new MarketRules(self::dir());
-        $salt = $rules->calmLines('gn-3164603', 1)['salt'];
-        $t = $salt['target'];
-        self::assertSame($rules->quote($salt, $t, true, 10), $rules->quote($salt, $t + 3, true, 10, 3));
-        self::assertSame($rules->quote($salt, $t, false, 4), $rules->quote($salt, $t - 2, false, 4, -2));
-        self::assertNotNull($rules->quote($salt, 3, true, 3, 3), 'Lots on the stalls can be bought.');
-    }
-
-    public function testRecoveryScalesWithEachLine(): void
-    {
-        $rules = new MarketRules(self::dir());
-        $tiers = json_decode((string) file_get_contents(self::dir().'/economy/coastal-markets.json'), true, 32, \JSON_THROW_ON_ERROR)['tiers'];
-        foreach (self::everyLine($rules) as ['rank' => $rank, 'line' => $line]) {
-            $tier = $tiers[$rank - 1];
-            self::assertSame(max(1, (int) ceil($tier['flow'] * $line['target'] / $tier['reserve'])), $line['flow']);
-            self::assertLessThanOrEqual(intdiv($line['target'], 19) + 1, $line['flow']);
+        $data = json_decode((string) file_get_contents(self::dir().'/economy/coastal-markets.json'), true, 32, \JSON_THROW_ON_ERROR);
+        $busy = $data['merchants']['recoveryCallsPerDay'];
+        $served = 0;
+        foreach (self::everyLine($rules) as ['port' => $port, 'good' => $id, 'rank' => $rank, 'line' => $line]) {
+            $tier = $data['tiers'][$rank - 1];
+            $calls = $rules->trade($port)['traffic'][$id] ?? 0;
+            self::assertSame(max(1, (int) ceil($tier['flow'] * $line['target'] * ($busy + $calls) / ($tier['reserve'] * $busy))), $line['flow']);
+            // A line no lane serves keeps the size-scaled rate, about a twentieth of its target.
+            if (0 === $calls) {
+                self::assertLessThanOrEqual(intdiv($line['target'], 19) + 1, $line['flow']);
+            } else {
+                ++$served;
+            }
         }
-        self::assertSame(2, $rules->calmLines('gn-3181402', 4)['grain']['flow']);
+        self::assertGreaterThan(1000, $served);
+        // Venice grain: 169 trading calls a day raise its 32 sacks a half-hour by about half.
+        self::assertSame(169, $rules->trade('gn-3164603')['traffic']['grain'] ?? null);
+        self::assertSame(48, $rules->calmLines('gn-3164603', 1)['grain']['flow']);
     }
 
     public function testTheOrderLimitAllowsTwoPercent(): void

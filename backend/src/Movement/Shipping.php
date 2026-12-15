@@ -8,6 +8,7 @@ use Symfony\Contracts\Cache\CacheInterface;
 
 /**
  * @phpstan-import-type Vessel from MerchantFleet
+ * @phpstan-import-type Stream from \App\Market\MerchantSupply
  *
  * @phpstan-type Lane array{from:string,to:string,a:string,b:string,outbound:string,inbound:string,line:list<array{int,int,int}>,trip:int,count:int,patrols:list<array{int,int,int}>}
  * @phpstan-type MerchantPlan array{route:int,slot:int,startMs:int,npc?:array{id:int,name:string,hullId:string}}
@@ -136,50 +137,48 @@ final class Shipping
         return array_slice($ships, 0, 10);
     }
 
-    /** One carrier in four trades at the public stalls. Count calls directly, even after an idle period.
-     * @return array<string,int>
-     */
-    public function flow(string $port, int $since, int $now): array
-    {
-        return $this->flows([$port], $since, $now)[$port];
-    }
-
     /**
-     * Query the fleet once, even when both ends of a shipping lane are on the page.
+     * The trading calls that touch these ports' goods from `since` on, as streams for
+     * MerchantSupply: one carrier in four trades at the public stalls (plus admin-assigned ships
+     * whose `trades` flag is set). At its home port a ship takes the outbound cargo when its round
+     * trip starts and lands the inbound cargo 25 s before it ends; at the far end it lands the
+     * outbound cargo 25 s before the trip time and takes the inbound cargo at the trip time.
+     * Null ports means every lane on the map (the map-wide price survey). One fleet query.
      *
-     * @param list<string> $ports
+     * @param list<string>|null $ports
      *
-     * @return array<string,array<string,int>>
+     * @return array<string,array<string,list<Stream>>> port → good → streams
      */
-    public function flows(array $ports, int $since, int $now): array
+    public function streams(?array $ports, int $since): array
     {
-        $flows = array_fill_keys($ports, []);
-        $lanes = [];
-        foreach ($ports as $port) {
-            $lanes += $this->routes($port);
+        if (null === $ports) {
+            $lanes = $this->catalogue();
+        } else {
+            $lanes = [];
+            foreach ($ports as $port) {
+                $lanes += $this->routes($port);
+            }
         }
+        $wanted = null === $ports ? null : array_flip($ports);
+        $streams = [];
         foreach ($this->fleet->schedule($lanes, $since) as $ship) {
-            $start = max($since, $ship['fromMs']);
-            $stop = min($now, $ship['toMs']);
-            if (!$ship['trades'] || $stop <= $start) {
+            if (!$ship['trades'] || $ship['toMs'] <= $since) {
                 continue;
             }
-            $lane = $lanes[$ship['route']];
+            $route = $ship['route'];
+            $lane = $lanes[$route];
             $trip = $lane['trip'];
-            $cycle = 2 * $trip;
-            foreach ([$lane['a'], $lane['b']] as $port) {
-                if (!isset($flows[$port])) {
-                    continue;
-                }
-                $home = $lane['a'] === $port;
-                $offset = $ship['phase'] - ($home ? 0 : $trip);
-                foreach ([[$home ? $lane['outbound'] : $lane['inbound'], 0, -1], [$home ? $lane['inbound'] : $lane['outbound'], 25000, 1]] as [$goods,$lead,$units]) {
-                    $calls = intdiv($stop + $offset + $lead, $cycle) - intdiv($start + $offset + $lead, $cycle);
-                    $flows[$port][$goods] = ($flows[$port][$goods] ?? 0) + $units * $calls;
+            $phase = $ship['phase'];
+            foreach ([
+                [$lane['a'], $lane['outbound'], 0, $phase, -1], [$lane['a'], $lane['inbound'], 1, $phase + 25000, 1],
+                [$lane['b'], $lane['inbound'], 2, $phase - $trip, -1], [$lane['b'], $lane['outbound'], 3, $phase - $trip + 25000, 1],
+            ] as [$port, $goods, $kind, $offset, $sign]) {
+                if (null === $wanted || isset($wanted[$port])) {
+                    $streams[$port][$goods][] = [$ship['id'], $kind, $offset, 2 * $trip, $sign, $ship['fromMs'], $ship['toMs'], $route];
                 }
             }
         }
 
-        return $flows;
+        return $streams;
     }
 }

@@ -1,9 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import config from '@shared/data/economy/market-events.json';
 import parity from '@shared/data/economy/market-events-parity.json';
 import { towns } from './directory';
-import { advance, lineAt, posted, profile, recover, rest, soloMarket, soloOffers, type Line } from './markets';
+import { advance, lineAt, posted, profile, quote, recover, rest, soloMarket, soloOffers, type Line } from './markets';
+import { soloMerchant } from './merchantSupply';
 import { memoryStore } from './soloStore';
 import { createRegionalEvents, regionOf, regionPorts, soloEvents as calmInTests } from './regionalEvents';
 
@@ -33,27 +34,44 @@ function portFor(region: string, good: string) {
     .find((t) => profile(t).goods.includes(good))!;
 }
 
+const clamp = (line: { target: number }, units: number) => Math.max(0, Math.min(2 * line.target, units));
+
 describe('regional market events', () => {
   it('keeps unit tests calm and moves solo boards when events run', () => {
     expect(calmInTests.between(DAY, DAY + 48 * 60)).toEqual([]);
     const e = soloEvents.between(DAY, DAY + 48 * 10).find((x) => x.valuePercent > 0)!;
     const town = portFor(e.region, e.commodity);
     const store = memoryStore();
-    const at = (tick: number) => vi.spyOn(Date, 'now').mockReturnValue(tick * 1800 * 1000 + 1);
-    at(e.start - 1);
-    const before = soloMarket(store, town, undefined, soloEvents);
+    const at = (tick: number) => tick * 1800 * 1000 + 1;
+    const before = soloMarket(store, town, undefined, at(e.start - 1), soloEvents);
     expect(before.lines![e.commodity]).toEqual(profile(town).line(e.commodity));
-    at(e.start + 20);
-    const during = soloMarket(store, town, undefined, soloEvents);
-    expect(during.lines![e.commodity]!.value).toBeGreaterThan(before.lines![e.commodity]!.value);
-    expect(during.lines![e.commodity]!.target).toBeLessThan(before.lines![e.commodity]!.target);
-    expect(during.stock[e.commodity]).toBe(rest(town, e.commodity, e.start + 20, soloEvents));
-    const offer = soloOffers(store, [town], e.commodity, (e.start + 20) * 1800 * 1000, soloEvents)[0]!;
+    const during = soloMarket(store, town, undefined, at(e.start + 20), soloEvents);
+    const line = during.lines![e.commodity]!;
+    expect(line.value).toBeGreaterThan(before.lines![e.commodity]!.value);
+    expect(line.target).toBeLessThan(before.lines![e.commodity]!.target);
+    // The untouched line's balance plus the merchant units of the moment, sized from the event line.
+    const merchant = soloMerchant(town.id, e.commodity, line.target, at(e.start + 20));
+    expect(during.stock[e.commodity]).toBe(clamp(line, rest(town, e.commodity, e.start + 20, soloEvents) + merchant));
+    const offer = soloOffers(store, [town], e.commodity, at(e.start + 20), soloEvents)[0]!;
     expect(offer.buy).toBe(posted(during, e.commodity)!.buy);
     // Calm for other goods of the same board.
     for (const id of Object.keys(during.lines!))
       if (id !== e.commodity) expect(during.lines![id]).toEqual(before.lines![id]);
-    vi.restoreAllMocks();
+
+    // A purchase mid-event keeps the merchant units of its moment; after the event the balance
+    // crosses the ramp down exactly and the calm line's merchant units of the new moment are added.
+    const units = 3;
+    const total = quote(line, during.stock[e.commodity]!, 'buy', units)!;
+    const order = { commodity: e.commodity, units, side: 'buy' as const, commandId: 'event', epoch: 0, maxTotal: total };
+    soloMarket(store, town, order, at(e.start + 20), soloEvents);
+    const later = e.end + 7;
+    const after = soloMarket(store, town, undefined, at(later), soloEvents);
+    const calmLine = profile(town).line(e.commodity);
+    expect(after.lines![e.commodity]).toEqual(calmLine);
+    const balance = advance(town, e.commodity, during.stock[e.commodity]! - units - merchant, e.start + 20, later, undefined, soloEvents);
+    expect(after.stock[e.commodity]).toBe(
+      clamp(calmLine, balance + soloMerchant(town.id, e.commodity, calmLine.target, at(later))),
+    );
   });
 
   it('draws the same events from the same date and seed, whatever the order of the questions', () => {
