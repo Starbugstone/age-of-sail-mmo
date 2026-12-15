@@ -10,6 +10,9 @@ parameters:
     # capacity: the most guest ships with a live lease at once. A new guest session or a guest's
     # first join beyond it answers 503 guest_capacity.
     app.guest.max_concurrent: 50
+    # Market price history (docs/economy.md#price-history). Tuning default: half-hour ticks kept,
+    # 336 = 7 days. Each line also keeps its latest older row as the chart's opening price.
+    app.market.history_ticks: 336
 
 services:
     _defaults:

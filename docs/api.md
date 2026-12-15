@@ -69,6 +69,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | GET | `/api/v1/markets/product/{commodity}?ports=gn-3181402,gn-3164603` | [Product offers](#product-offers) at up to eight ports |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, maxTotal\|minTotal}` → 200 `{board, receipt}` |
 | GET | `/api/v1/arrivals` | [Expected arrivals](#expected-arrivals) per port: `{serverTimeMs, fromMs, untilMs, nextMs, windowMs, levels, ports: {port: {level, npcTraders}}}` |
+| GET | `/api/v1/markets/history/{commodity}?port=gn-3164603` | [Price history](#price-history) of one good at one port, or its map average without `port` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 | POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?}` |
 | POST | `/api/v1/movement/anchor/{down,up}` | `{epoch}` → `{anchored, serverTimeMs}` for captains and guests. Dropping can return `too_deep` or `too_fast`. |
@@ -174,6 +175,12 @@ For exact stock the tab’s captain needs a live helm at this quay, stopped belo
 `buy` and `sell` are the posted prices in soldi for the next unit from the captain’s perspective, read from the live stock on the same curve that prices orders ([order pricing](economy.md#order-pricing)); a larger order averages further along the curve. `stockBand` describes goods available for purchase and `roomBand` describes room for deliveries. Each is `scarce`, `low` or `plenty` under the [shared thresholds](economy.md#find-a-market-for-a-product). The product list always gives bands. Prices remain visible when either quantity is zero. The server uses one instant, one bounded stock read and the same reserve overrides, recovery and merchant deliveries as the boards. The read creates no captain or stock and reserves no goods. The trade endpoint prices the whole order again when the captain orders.
 
 The request requires a signed-in account and shares the market rate limit and optional captain-pin check. An invalid port list returns 422 `invalid_ports`, an unknown good returns 422 `unknown_goods` and any unknown port rejects the page with 404 `port_unknown`.
+
+#### Price history
+
+`GET /api/v1/markets/history/{commodity}` returns `{history: {port, commodity, ports, tickMs, from, opening, points, live}}` for the map average, or for one port with `?port=gn-…`. `port` is null for the map average, and `ports` is the number of towns averaged (1 for a port). `from` is the first tick of the window, at `from × tickMs` milliseconds since the epoch. `opening: {buy, sell, recorded}` is the price in force at that time: the latest older row (`recorded: true`) or the default price (`recorded: false`). `points` lists the recorded samples in tick order, `{tick, atMs, buy, sell, bought, sold}`, at most `app.market.history_ticks` of them. `bought` and `sold` are the units captains bought from and sold to the market since the previous sample. A point with zero volume is a projected price change. `live: {tick, atMs, buy, sell}` is the current public price, as remote boards post it. Prices are soldi per unit ([recording rules](economy.md#price-history)).
+
+The answer is cached on the server for 60 seconds and shares the market rate limit and captain-pin check. An unknown good returns 422 `unknown_goods`, a malformed `port` 422 `invalid_port`, an unknown port 404 `port_unknown`, and a port that does not list the good 409 `not_traded`. The solo game and guests do not call it.
 
 Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
 
