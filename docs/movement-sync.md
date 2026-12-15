@@ -139,13 +139,13 @@ Join, intent, sync and leave each lock the caller's row through its unique `capt
 
 Every call checks, in this order: the row exists (`not_joined`), the epoch is current (`superseded`), the lease is live (`lease_expired`), then the intent sequence (`stale`). `leave` writes an empty plan stopped at the current pose with `rev + 1` and ends the lease, so later calls of that epoch answer `lease_expired`.
 
-**Outage tolerance.** The lease is renewed by every reissue (every 18 to 21 s while polling at `pollMs`) or by the heartbeat (at most `leaseHeartbeatMs` + `pollMs` = 23 s apart). With `leaseMs` 50 s a visible tab therefore survives at least 27 s of failed requests before its captain leaves rosters. A hidden tab polling every `hiddenPollMs` renews at most 30 s apart and survives at least 20 s. The client's error backoff must stay under those figures.
+**Outage tolerance.** The lease is renewed by every reissue (every 18 to 21 s while polling at `pollMs`) or by the heartbeat (at most `leaseHeartbeatMs` + `pollMs` = 23 s apart). With `leaseMs` 50 s a visible tab therefore survives at least 27 s of failed requests before the lease expires. A hidden tab polling every `hiddenPollMs` renews at most 30 s apart and survives at least 20 s. The client's error backoff must stay under those figures.
 
 | Case | Behaviour |
 | --- | --- |
 | Lost intent response | The client resends the same `seq`. The server answers `stale` with the plan it already stored. |
 | Delayed sync answer after a newer intent | The client orders plans by (epoch, rev) and drops the older one |
-| Tab sleeps | Polls stop. The plan ends at most `segmentMaxMs` later and the ship stops there. After `leaseMs` the captain leaves rosters. |
+| Tab sleeps | Polls stop. Manual sailing stops at the plan's end, at most `segmentMaxMs` later. An offline voyage continues. When the lease expires, nearby rosters mark a registered ship [away](#away-ships) and remove a guest ship. |
 | Tab wakes after the lease | Sync answers `lease_expired`. The client joins again with its `joinId` and `resumeEpoch` (new epoch) and resumes from the frozen pose, unless another tab joined meanwhile, in which case it gets `superseded`. |
 | Second tab joins | First tab gets `superseded` and stops sending. The UI must say so. |
 | Join answer lost | The client retries with the same `joinId`. The server replays the epoch it already granted. |
@@ -355,7 +355,9 @@ node tools/sync/trial.mjs two --latency-ms 80 --jitter-ms 40
 
 Accounts are `trial-captain-NN@example.test`, named `Trial Captain NN`. The harness signs in first and runs `app:user:create` in the container only when sign-in answers `invalid_credentials`, so later runs reuse them. The password is a fixed local default, or `TRIAL_PASSWORD`. Never create these accounts on a public host.
 
-**`two`** joins captains A and B and polls both at the server's `nextPollMs`. A sails straight, turns 90° to starboard, goes close-hauled, tacks through the wind and furls. Then come the fault steps: the same intent `seq` again (expects `stale` and the same `rev`), a second sign-in and join for A (expects `superseded` for the old epoch on sync and intent, and a takeover pose on the old plan), silence from A until its lease has passed by 5 s (expects B's roster to drop A and never list it after `leaseUntilMs`, then `lease_expired`, then a re-join within 0.01 m of the old plan evaluated at `min(endMs, leaseUntilMs)`), and a leave. It exits 1 when a check fails. It measures:
+**`two`** joins captains A and B and polls both at the server's `nextPollMs`. A sails straight, turns 90° to starboard, goes close-hauled, tacks through the wind and furls. Repeating an intent `seq` must return `stale` and the same `rev`. A second sign-in and join for A must start on the old plan and return `superseded` for the old epoch on sync and intent.
+
+A then stops polling. B must see A live until `leaseUntilMs`, then see the same ship marked [away](#away-ships). Neither captain sets an offline voyage, so the ship stays where the old plan ended at `min(endMs, leaseUntilMs)`. A must rejoin within 0.01 m of that position and appear live to B in the new epoch. After A explicitly leaves, B must again see the away ship at rest, this time at its position when the server accepted the leave. Both expiry and leave must make A's old sync return `409 lease_expired`. The trial exits 1 if any check fails. It measures the following.
 
 - **Remote against confirmed.** B evaluates A's roster plan at B's server time, and A evaluates its own confirmed plan at A's server time, for the same instant. The distance is taken at each of B's polls and every 200 ms. It combines plan staleness with the two clock estimates.
 - **Correction at a remote plan switch.** When B's roster replaces A's plan, the old and new plans are evaluated at the time B received the new one. That position gap and heading gap are what a viewer has to blend away.

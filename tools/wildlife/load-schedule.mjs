@@ -12,7 +12,9 @@ export async function loadSchedule(entry = '/packages/wildlife/src/index.ts') {
     resolve: {
       alias: { '@shared': fileURLToPath(new URL('../shared/', frontend)) },
     },
-    server: { middlewareMode: true, hmr: false },
+    // This one-off SSR replay has no client entries to discover or files to watch.
+    optimizeDeps: { noDiscovery: true, include: [] },
+    server: { middlewareMode: true, hmr: false, watch: null },
   });
   try {
     return await server.ssrLoadModule(entry);
