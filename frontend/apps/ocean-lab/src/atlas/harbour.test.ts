@@ -108,7 +108,7 @@ it('rotates reachable, shallow grounds and sells a timed haul through the local 
     expect(coast.clearLeg(p, spawn.pos, 31)).toBe(true);
     expect(-coast.elevationAt(p.x, p.z)).toBeLessThan(40);
   }
-  expect([59, 60, 90, 120, 600].map(catchSize)).toEqual([0, 2, 3, 4, 4]);
+  expect([59, 60, 90, 120, 600].map((s) => catchSize(s))).toEqual([0, 2, 3, 4, 4]);
   expect(netState(now, null, now + 59000)).toMatchObject({ kind: 'out', readyInSec: 1 });
   const store = memoryStore();
   landFish(store, 4);

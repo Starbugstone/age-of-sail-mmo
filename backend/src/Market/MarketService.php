@@ -143,8 +143,23 @@ final class MarketService
         if ($fishing) {
             $rules = $this->data->fishing();
             $cast = $ship['cast_ms'];
-            if (!$ship['anchored'] || !$this->data->onBank($pose, $id, $cast ?? $ms)) {
-                throw new MarketRefusal('off_bank', 'Anchor within 100 m of the marked fishing ground.');
+            $when = $cast ?? $ms;
+            $ground = $this->data->fishingGroundAt($pose, $id, $when);
+            if (null === $ground) {
+                throw new MarketRefusal('off_bank', 'Move inside a marked fishing ground to fish.');
+            }
+            $hoveTo = $ship['anchored'] || ('furled' === $ship['intent']->sails && !$ship['intent']->rowing && $pose->v < 1852 / 3600);
+            if ('anchor' === $ground['method'] && !$ship['anchored']) {
+                throw new MarketRefusal('off_bank', 'Anchor inside the marked fishing ground.');
+            }
+            if ('hove-to' === $ground['method'] && !$hoveTo) {
+                throw new MarketRefusal('not_hove_to', 'Furl sails, stow oars and slow below 1 kn to fish this ground.');
+            }
+            if ('troll' === $ground['method'] && ($ship['anchored'] || $pose->v < 2 * 1852 / 3600)) {
+                throw new MarketRefusal('too_slow', 'Keep sailing at 2 kn or more inside the trolling lane.');
+            }
+            if ($ground['nightOnly'] && !$this->data->isLampOpen($ground, $when)) {
+                throw new MarketRefusal('daylight_only', 'Lamp grounds run from dusk to dawn.');
             }
             $setting = 'cast' === $order['side'];
             if ($setting && (null !== $cast || $ship['fish_ready_ms'] > $ms)) {
@@ -153,10 +168,21 @@ final class MarketService
             if (!$setting && (null === $cast || $ms - $cast < $rules['minCastSec'] * 1000)) {
                 throw new MarketRefusal('not_ready', 'Let the nets soak for at least one minute.');
             }
-            $units = $setting ? 0 : min(4, 2 + intdiv(2 * ($ms - $cast - $rules['minCastSec'] * 1000), 1000 * ($rules['maxCastSec'] - $rules['minCastSec'])));
+            $bout = $this->data->feedingBout($ground, $when);
+            $units = $setting ? 0 : $this->data->catchUnits($ground, $ms - $cast, $bout);
             $ready = $setting ? null : $ms + 1000 * $rules['cooldownSec'];
             $db->update('movement_actor', ['cast_ms' => $setting ? $ms : null, 'fish_ready_ms' => $ready], ['id' => $ship['id']]);
-            $effects = new Effects(cargoDeltas: $setting ? [] : ['hold' => ['fresh-fish' => $units]], receipt: ['side' => $order['side'], 'settlementId' => $id, 'units' => $units, 'readyMs' => $ready], ledger: $setting ? [] : [new LedgerLine('hold', 'fresh-fish', $units, 'fishing')]);
+            $receipt = [
+                'side' => $order['side'],
+                'settlementId' => $id,
+                'groundId' => $ground['id'],
+                'groundName' => $ground['name'],
+                'groundKind' => $ground['kind'],
+                'bout' => $bout,
+                'units' => $units,
+                'readyMs' => $ready,
+            ];
+            $effects = new Effects(cargoDeltas: $setting ? [] : ['hold' => ['fresh-fish' => $units]], receipt: $receipt, ledger: $setting ? [] : [new LedgerLine('hold', 'fresh-fish', $units, 'fishing')]);
             $result = $this->apply($state, $effects, $key, 'fishing', $now);
             $held = $state->hold['fresh-fish'] ?? 0;
             $basis = [['hold', 'fresh-fish', CostBasis::after($costs['hold']['fresh-fish'] ?? null, $held, $units, 0)]];

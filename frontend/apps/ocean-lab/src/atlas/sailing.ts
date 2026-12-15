@@ -19,7 +19,7 @@ import {
   type ShipAnchor,
 } from '@aos/contracts';
 import type { SeaState, RosterEntry } from '@aos/net-sync';
-import { createSeaAudio } from '@aos/audio';
+import { createBoilHeard, createSeaAudio, hearBoils } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
@@ -34,7 +34,7 @@ import {
   currentDraft,
 } from '@aos/sailing-model';
 import { createBower, createFishingNet, turnHelm, waitForShipDraw } from '@aos/ships';
-import { createGroundFish, type GroundFishState } from '@aos/wildlife-view';
+import { createWildlife, type GroundFishState, type WildlifeInspection } from '@aos/wildlife-view';
 import { loadLabShip } from '../modelAssets';
 import { CameraRig, cameraFollowsHeading } from '../cameraRig';
 import { adjacentSailPlan, HelmKeyboard } from '../input';
@@ -55,7 +55,28 @@ import { Navigator } from './navigator';
 import { clearance, editCourse } from './navigation';
 import { createCoastline } from './coastline';
 import { fishingOrder, orderAnchor } from './harbour';
-import { nearestBank, nearbyFishGrounds, netState, catchSize, dryingMs } from './fishing';
+import {
+  TROLL_MIN_SPEED_KN,
+  catchSize,
+  dryingMs,
+  feedingBout,
+  groundAt,
+  isLampOpen,
+  nearbyFishGrounds,
+  nearestBank,
+  nearestOffshoreGround,
+  netState,
+  seaBasinAt,
+  type Bank,
+  type BankWithRange,
+} from './fishing';
+import {
+  createSeaSightings,
+  mediterraneanWildlifeEvents,
+  wildlifeConditions,
+  type SeaSighting,
+  type WildlifeNotice,
+} from './medWildlife';
 import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
 import type { SoloStore } from './soloStore';
 
@@ -87,11 +108,18 @@ export interface Reading extends Passage {
   ready: boolean;
   nearby: ReturnType<typeof nearestPort>;
   range: number;
-  bank: ReturnType<typeof nearestBank>;
+  seaBasin: string;
+  bank: BankWithRange;
+  offshoreBank: BankWithRange;
+  activeGround: Bank | null;
+  fishBout: boolean;
+  fishHint: string;
   utcMs: number;
   canFish: boolean;
   netsOut: boolean;
   netLabel: string;
+  wildlifeNotice: WildlifeNotice | null;
+  sightings: readonly SeaSighting[];
   paused: boolean;
   manual: boolean;
   anchored: boolean;
@@ -122,6 +150,7 @@ interface Callbacks {
 }
 
 const saveKey = 'maestrale.mediterranean.solo.v1';
+const sightingsKey = 'maestrale.mediterranean.sightings.v1';
 const hullId = 'hero-merchant';
 /** In-world course arrows reach this far ahead; the label then points the way to a farther mark. */
 const ARROW_REACH_M = 1500;
@@ -134,8 +163,12 @@ export interface SailingInspection {
   legs: Vec2[];
   merchants: { id: number; x: number; z: number; speed: number; name: string }[];
   utcMs: number;
+  seaBasin: string;
+  activeGround: { id: string; name: string; kind: string; radiusM: number; bout: boolean } | null;
   arrow: WorldWaypointInfo;
   groundFish: readonly Readonly<GroundFishState>[];
+  wildlife: WildlifeInspection;
+  sightings: readonly SeaSighting[];
 }
 const harbours = ports.map((p) => ({ name: p.town.name, pos: p.town.approach }));
 const hull = HULLS[hullId]!;
@@ -252,14 +285,31 @@ export async function sail(
   );
   ocean.setFocusShip(ship.root, environment.key);
   let local = { x: 0, z: 0 };
-  const groundFish = createGroundFish(scene, {
+  const wildlife = createWildlife(scene, {
     sampler: ocean.sampler,
     world: localWorld,
     quality,
-    ship: () => ({ pos: local, headingRad: sim.current().headingRad }),
+    ship: () => ({ pos: local, headingRad: sim.current().headingRad, speedMs: sim.current().speedMs }),
     environment: () => environment.environment,
+    churn: (slot, x, z, radiusM, strength) => ocean.setChurn?.(slot, x, z, radiusM, strength),
+    assets: { baseUrl: assetBaseUrl + 'wildlife/' },
+    fixture: false,
   });
+  const heardBoil = createBoilHeard();
+  let initialSightings: SeaSighting[] = [];
+  if (!online) {
+    try {
+      const parsed = JSON.parse(store.getItem(sightingsKey) ?? '[]') as unknown;
+      if (Array.isArray(parsed)) initialSightings = parsed as SeaSighting[];
+    } catch {
+      /* Ignore unreadable sightings cache. */
+    }
+  }
+  const sightings = createSeaSightings(initialSightings);
   let fishDay = -1;
+  let fishAnchor = { x: Infinity, z: Infinity };
+  let wildlifeTick = -Infinity;
+  let wildlifePos = { x: Infinity, z: Infinity };
   const wake = {
     get pose() {
       return ship.pose;
@@ -482,14 +532,28 @@ export async function sail(
         lastOrder = await orderAnchor(down, epoch);
         setHeld(down);
       } else {
-        const result = sim.setAnchor(down, hull, world);
+        const anchorWorld: WorldQuery = {
+          bounds: world.bounds,
+          elevationAt: (x, z) => {
+            const base = world.elevationAt(x, z);
+            if (base >= -40) return base;
+            const g = groundAt({ x, z }, utcNow());
+            return g && g.kind === 'bank' ? -g.depthM : base;
+          },
+        };
+        const result = sim.setAnchor(down, hull, anchorWorld);
         if (result.refusedDepthM !== undefined)
-          return notify('Too deep. Anchor in 40 m or less, near a fishing ground.');
+          return notify('Too deep. Anchor near shore or on a charted shallow bank (≤ 40 m).');
         if (down) {
           if (following !== null || recovery) cancel();
           if (route && !paused) pause();
           helm.sails = 'furled';
-        } else cast = null;
+          const g = groundAt(sim.authoritative().pos, utcNow());
+          if (cast !== null && g?.method === 'troll') cast = null;
+        } else {
+          const g = cast !== null ? groundAt(sim.authoritative().pos, cast) : null;
+          if (!g || g.method === 'anchor') cast = null;
+        }
       }
       notify(down ? 'At anchor.' : weighing() ? 'Weighing anchor…' : 'Anchor weighed.');
     } catch (error) {
@@ -500,28 +564,82 @@ export async function sail(
     }
   }
   function gearReading(pos: Vec2, utc: number) {
-    const nets = netState(cast, readyAt, utc);
-    const bank = nearestBank(pos, cast ?? utc);
+    const when = cast ?? utc;
+    const activeGround = groundAt(pos, when);
+    const bank = nearestBank(pos, when);
+    const offshoreBank = nearestOffshoreGround(pos, when);
+    const bout = activeGround ? feedingBout(activeGround, when) : false;
+    const lampOpen = activeGround ? isLampOpen(activeGround, when) : true;
+    const nets = netState(cast, readyAt, utc, bout);
     const out = nets.kind === 'out';
+    const state = sim.authoritative();
+    const speedKn = msToKnots(state.speedMs);
+    const hoveTo = anchored() || (helm.sails === 'furled' && !sweepsOrdered(state.rowing) && speedKn < 1);
+    const trollingReady = !anchored() && speedKn >= TROLL_MIN_SPEED_KN;
+    let methodReady = false;
+    let fishHint = '';
+    if (activeGround) {
+      if (activeGround.method === 'anchor') {
+        methodReady = anchored();
+        if (!methodReady) {
+          fishHint = activeGround.offshore
+            ? `Slow below 1 kn and anchor on ${activeGround.name} (${activeGround.depthM} m) to fish.`
+            : 'Slow below 1 kn, then anchor to fish.';
+        }
+      } else if (activeGround.method === 'hove-to') {
+        if (activeGround.nightOnly && !lampOpen) {
+          methodReady = false;
+          fishHint = `${activeGround.name} rests by day — return from dusk to dawn.`;
+        } else if (!hoveTo) {
+          methodReady = false;
+          fishHint = `Furl sails, stow oars and slow below 1 kn to fish ${activeGround.name} (no anchor needed).`;
+        } else {
+          methodReady = true;
+        }
+      } else if (activeGround.method === 'troll') {
+        methodReady = trollingReady;
+        if (!methodReady) {
+          fishHint = `Raise sails and make ${TROLL_MIN_SPEED_KN}+ kn along ${activeGround.name} to trail lines.`;
+        }
+      }
+    }
     const netLabel = out
       ? nets.readyInSec > 0
-        ? 'Nets soaking · ' + Math.ceil(nets.readyInSec) + ' s'
+        ? (activeGround?.kind === 'trolling-lane' ? 'Lines trailing · ' : 'Nets soaking · ') +
+          Math.ceil(nets.readyInSec) +
+          ' s'
         : 'Haul ' +
-          catchSize(nets.elapsedSec) +
+          catchSize(nets.elapsedSec, activeGround ?? bank, bout) +
           ' fish' +
+          (bout ? ' (boil!)' : '') +
           (nets.fullInSec > 0 ? ' · full in ' + Math.ceil(nets.fullInSec) + ' s' : '')
       : nets.kind === 'cooldown'
         ? 'Nets drying · ' + Math.ceil(((readyAt ?? 0) - utc) / 1000) + ' s'
-        : bank.range > 100
-          ? 'Fish within 100 m of the mark'
-          : 'Cast nets';
+        : !activeGround
+          ? 'Sail inside a marked fishing ground'
+          : activeGround.kind === 'trolling-lane'
+            ? 'Trail lines'
+            : 'Cast nets';
     return {
+      seaBasin: seaBasinAt(pos),
       bank,
+      offshoreBank,
+      activeGround,
+      fishBout: bout,
+      fishHint,
       netLabel,
       netsOut: out,
       weighing: weighing(),
-      canFish: !weighing() && live && !busy && bank.range <= 100 && (out ? nets.readyInSec <= 0 : nets.kind === 'idle'),
+      canFish:
+        !weighing() &&
+        live &&
+        !busy &&
+        activeGround !== null &&
+        methodReady &&
+        (out ? nets.readyInSec <= 0 : nets.kind === 'idle'),
       anchored: anchored(),
+      wildlifeNotice: sightings.activeNotice(),
+      sightings: sightings.entries(),
     };
   }
   // Orders can finish between slow WebGL frames. Retire the old action immediately.
@@ -529,19 +647,31 @@ export async function sail(
     if (hud) ui.report((hud = { ...hud, ...gearReading(sim.authoritative().pos, utcNow()), message }));
   }
   async function fish() {
-    if (!live || busy || !anchored() || weighing()) return;
-    const now = utcNow(),
-      bank = nearestBank(sim.authoritative().pos, cast ?? now);
-    if (bank.range > 100 || (readyAt ?? 0) > now) return;
+    if (!live || busy || weighing()) return;
+    const now = utcNow();
+    const state = sim.authoritative();
+    const when = cast ?? now;
+    const active = groundAt(state.pos, when);
+    if (!active) return notify('Move inside a marked fishing ground to fish.');
+    const speedKn = msToKnots(state.speedMs);
+    const hoveTo = anchored() || (helm.sails === 'furled' && !sweepsOrdered(state.rowing) && speedKn < 1);
+    if (active.method === 'anchor' && !anchored()) return notify('Anchor inside this fishing ground first.');
+    if (active.method === 'hove-to' && !hoveTo)
+      return notify('Furl sails, stow oars and slow below 1 kn to fish here.');
+    if (active.method === 'troll' && (anchored() || speedKn < TROLL_MIN_SPEED_KN))
+      return notify(`Make at least ${TROLL_MIN_SPEED_KN} kn inside the trolling lane.`);
+    if (active.nightOnly && !isLampOpen(active, when)) return notify('Lamp grounds run from dusk to dawn.');
+    if (cast === null && (readyAt ?? 0) > now) return;
     const previous = cast;
     const setting = cast === null;
-    let units = setting ? 0 : catchSize((now - cast!) / 1000);
+    const bout = feedingBout(active, when);
+    let units = setting ? 0 : catchSize((now - cast!) / 1000, active, bout);
     if (!setting && !units) return;
     busy = true;
     try {
       if (voyages) {
         if (!epoch) return;
-        const { receipt, board } = await fishingOrder(bank.port, epoch, setting);
+        const { receipt, board } = await fishingOrder(active.port, epoch, setting);
         lastOrder = receipt.appliedAtMs;
         units = receipt.units;
         cast = setting ? lastOrder : null;
@@ -556,7 +686,13 @@ export async function sail(
         readyAt = setting ? null : now + dryingMs;
       }
       if (previous !== null) hauled = { id: previous, at: utcNow(), units };
-      notify(setting ? 'Nets out.' : 'Hauled ' + units + ' fresh fish.');
+      notify(
+        setting
+          ? active.kind === 'trolling-lane'
+            ? `Lines trailing along ${active.name}.`
+            : `Nets out on ${active.name}.`
+          : `Hauled ${units} fresh fish${bout ? ' (feeding bout!)' : ''}.`,
+      );
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Check the nets.');
     } finally {
@@ -580,7 +716,12 @@ export async function sail(
       : state.anchor;
     const next = anchor && { ...anchor, point: { x: anchor.point.x - origin.x, z: anchor.point.z - origin.z } };
     if (next && (rebase || !drawnAnchor || (next.phase === 'weighing' && drawnAnchor.phase !== 'weighing'))) {
-      bower.order(drawnAnchor, next, timeSec, localWorld.elevationAt(next.point.x, next.point.z));
+      const bankAtAnchor = anchor ? groundAt(anchor.point, utc) : null;
+      const depth =
+        bankAtAnchor && bankAtAnchor.kind === 'bank'
+          ? -bankAtAnchor.depthM
+          : localWorld.elevationAt(next.point.x, next.point.z);
+      bower.order(drawnAnchor, next, timeSec, depth);
     }
     drawnAnchor = next;
     const pose = bower.update(next, timeSec, quality);
@@ -598,7 +739,8 @@ export async function sail(
         cooling: true,
       };
     }
-    return netState(cast, readyAt, utc);
+    const active = groundAt(state.pos, cast ?? utc);
+    return netState(cast, readyAt, utc, active ? feedingBout(active, cast ?? utc) : false);
   }
   const helm = new HelmKeyboard(
     window,
@@ -836,7 +978,7 @@ export async function sail(
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio));
     rig.setDeckView(ship.spec, q);
     buoyancy.setQuality?.(q);
-    for (const s of [environment, ocean, ship, session, groundFish]) s?.setQuality(q);
+    for (const s of [environment, ocean, ship, session, wildlife]) s?.setQuality(q);
   }
   setQuality(quality);
   function save() {
@@ -1033,14 +1175,42 @@ export async function sail(
       const mark = ui.hidden() ? null : target();
       waypoint.update(local, mark && { x: mark.x - origin.x, z: mark.z - origin.z }, timeSec, harbours);
     }
+    if (!voyages && cast !== null) {
+      const castGround = groundAt(m.pos, cast);
+      if (!castGround) {
+        cast = null;
+        notify('Left the fishing ground — nets fouled.');
+      } else if (castGround.method === 'hove-to' && (helm.sails !== 'furled' || sweepsOrdered(m.rowing))) {
+        cast = null;
+        notify('Made way with nets out — catch abandoned.');
+      }
+    }
     const groundMs = cast ?? utc;
     const today = Math.floor(groundMs / 86400000);
-    if (rebase || today !== fishDay) {
+    if (rebase || today !== fishDay || distance(m.pos, fishAnchor) > 320) {
       fishDay = today;
-      groundFish.setGrounds(nearbyFishGrounds(origin, groundMs));
+      fishAnchor = { x: m.pos.x, z: m.pos.z };
+      wildlife.setGrounds(nearbyFishGrounds(origin, groundMs, 12000, m.pos));
+    }
+    const utcSec = utc / 1000;
+    const wTick = Math.floor(utcSec * 2);
+    if (rebase || wTick !== wildlifeTick || distance(m.pos, wildlifePos) > 25) {
+      wildlifeTick = wTick;
+      wildlifePos = { x: m.pos.x, z: m.pos.z };
+      const cond = wildlifeConditions(utc, seaState, sun.hour);
+      const events = mediterraneanWildlifeEvents(world, m.pos, origin, utcSec, cond);
+      wildlife.setEvents(events, cond, utcSec);
+      const obs = sightings.observe(events, m.pos, m.headingRad, origin, utcSec);
+      if (obs.changed && !online) {
+        try {
+          store.setItem(sightingsKey, JSON.stringify(sightings.entries()));
+        } catch {
+          /* Private browsing. */
+        }
+      }
     }
     if (!ui.covered()) {
-      groundFish.update(ctx, (((utc % 86400000) + 86400000) % 86400000) / 1000);
+      wildlife.update(ctx);
       scene.render();
     }
     waypoint.project(!ui.covered() && !ui.hidden());
@@ -1105,7 +1275,9 @@ export async function sail(
           awayNote: away,
         }),
       );
-      if (audio.started)
+      if (audio.started) {
+        const boil = hearBoils(wildlife.boils, local.x, local.z, heardBoil);
+        const gulls = wildlife.companyGulls;
         audio.update({
           town: walking ? townSound(walking, sun.hour) : null,
           apparentWindMs: apparent.speedMs,
@@ -1114,13 +1286,14 @@ export async function sail(
           seaState,
           shoreProximity: Math.max(0, 1 + world.signedDistance(m.pos.x, m.pos.z) / 350),
           closeness: 1 - rig.zoom,
-          boilDistanceM: Infinity,
-          boilStrength: 0,
-          gullCount: 0,
-          gullDistanceM: Infinity,
-          gullBearing: 0,
+          boilDistanceM: boil.distanceM,
+          boilStrength: boil.strength,
+          gullCount: gulls.count,
+          gullDistanceM: gulls.nearestM,
+          gullBearing: Math.atan2(gulls.x - local.x, gulls.z - local.z) - m.headingRad,
           reducedMotion,
         });
+      }
     }
   });
   void Promise.all([ocean.firstDraw, waitForShipDraw(ship)]).then(() => {
@@ -1131,18 +1304,33 @@ export async function sail(
     const arrow = waypoint.inspect();
     const stop = target();
     const shift = (p: Vec2 | null) => p && { x: p.x + origin.x, z: p.z + origin.z };
+    const wInsp = wildlife.inspect();
+    const utc = hud?.utcMs ?? utcNow();
+    const active = groundAt(m.pos, cast ?? utc);
     return {
       pos: { ...m.pos },
       headingRad: m.headingRad,
       speedKn: msToKnots(m.speedMs),
       target: stop && { ...stop },
       legs: remainingStops(route).map((p) => ({ ...p })),
-      utcMs: hud?.utcMs ?? 0,
+      utcMs: utc,
+      seaBasin: seaBasinAt(m.pos),
+      activeGround: active
+        ? {
+            id: active.id,
+            name: active.name,
+            kind: active.kind,
+            radiusM: active.radiusM,
+            bout: feedingBout(active, cast ?? utc),
+          }
+        : null,
       merchants: contacts
         .filter((c) => c.kind === 'NPC')
         .map(({ id, x, z, speed, name }) => ({ id, x, z, speed, name })),
       arrow: { ...arrow, ring: shift(arrow.ring) },
-      groundFish: groundFish.inspect(),
+      groundFish: wInsp.groundFish,
+      wildlife: wInsp,
+      sightings: sightings.entries(),
     };
   }
   (window as unknown as { __maestrale?: { inspect(): SailingInspection } }).__maestrale = { inspect };
@@ -1232,7 +1420,7 @@ export async function sail(
       merchants.dispose();
       bower.dispose();
       net.dispose();
-      groundFish.dispose();
+      wildlife.dispose();
       audio.dispose();
       ship.dispose();
       ocean.dispose();

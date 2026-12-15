@@ -202,7 +202,7 @@ final class MovementService
             if ($down !== $ship['anchored']) {
                 $before = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
                 [$pose,$voyage] = $this->endVoyage($before, $ship, $now);
-                if ($down && !$this->data->canAnchor($pose, $ship['hull_id'])) {
+                if ($down && !$this->data->canAnchor($pose, $ship['hull_id'], $now)) {
                     throw MovementException::of('too_deep');
                 }
                 if ($down && $pose->v >= 1852 / 3600) {
@@ -258,7 +258,14 @@ final class MovementService
             $intent = new Intent($intent->seq, fmod($intent->headingDeg, 360.0), $intent->sails, $intent->rowing, $intent->stopAt);
             $lease = $now + $tuning->leaseMs;
             $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease);
-            $next = [...$row, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
+            $castMs = $row['cast_ms'];
+            if (null !== $castMs && ('furled' !== $intent->sails || $intent->rowing)) {
+                $ground = $this->data->offshoreGroundAt($pose, $castMs);
+                if (null === $ground || 'trolling-lane' !== $ground['kind']) {
+                    $castMs = null;
+                }
+            }
+            $next = [...$row, 'cast_ms' => $castMs, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
             $this->store->save($next);
             $this->keepAway($voyage, $next, $now, $voyage !== $before);
 

@@ -49,4 +49,40 @@ final class MediterraneanTest extends TestCase
             $z = $v;
         }
     }
+
+    public function testOffshoreFishingGroundsAreClearOfCoastAndMatchRules(): void
+    {
+        $path = \dirname(__DIR__, 4).'/shared/data/world/mediterranean/';
+        /** @var array{grounds: list<array<string, mixed>>} $catalog */
+        $catalog = json_decode((string) file_get_contents($path.'fishing-grounds.json'), true, 32, \JSON_THROW_ON_ERROR);
+        $data = MovementFixtures::data();
+        $guard = $data->coastGuard();
+        $ms = 1797163200000;
+        self::assertGreaterThanOrEqual(70, \count($catalog['grounds']));
+        foreach ($catalog['grounds'] as $g) {
+            $id = (string) $g['id'];
+            if ('trolling-lane' === $g['kind']) {
+                /** @var array{x:int,z:int} $from */
+                $from = $g['from'];
+                /** @var array{x:int,z:int} $to */
+                $to = $g['to'];
+                $mid = new \App\Movement\Pose(($from['x'] + $to['x']) / 2, ($from['z'] + $to['z']) / 2, 0.0, 2.5);
+                self::assertNull($guard->check($from['x'], $from['z']), $id);
+                self::assertNull($guard->check($to['x'], $to['z']), $id);
+                self::assertSame($id, $data->offshoreGroundAt($mid, $ms)['id'] ?? null);
+                continue;
+            }
+            /** @var list<array{x:int,z:int}> $spots */
+            $spots = $g['spots'];
+            foreach ($spots as $s) {
+                self::assertNull($guard->check($s['x'], $s['z']), $id);
+            }
+            $active = $spots[intdiv($ms, 86400000) % \count($spots)];
+            $pose = new \App\Movement\Pose((float) $active['x'], (float) $active['z'], 0.0, 0.0);
+            self::assertSame($id, $data->offshoreGroundAt($pose, $ms)['id'] ?? null);
+            if ('bank' === $g['kind']) {
+                self::assertTrue($data->canAnchor($pose, 'hero-merchant', $ms), $id.' must allow offshore anchoring');
+            }
+        }
+    }
 }

@@ -4,10 +4,26 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\Weather\Solar;
+
 /**
  * Reads the movement inputs from shared/data: hull catalogue, voyage constants, sea-state
  * factors, movement tuning, the lab forecast, the chart manifest and coastlines. Parsed files
  * are kept for the life of the object.
+ *
+ * @phpstan-type FishingGround array{
+ *     id: string,
+ *     name: string,
+ *     kind: string,
+ *     method: string,
+ *     radiusM: int,
+ *     minUnits: int,
+ *     maxUnits: int,
+ *     boutMultiplier: float,
+ *     nightOnly: bool,
+ *     x: float,
+ *     z: float
+ * }
  */
 final class MovementData
 {
@@ -102,25 +118,217 @@ final class MovementData
         );
     }
 
-    public function canAnchor(Pose $pose, string $hull): bool
+    public function canAnchor(Pose $pose, string $hull, ?int $ms = null): bool
     {
         $bow = Json::float($this->read('ships/'.$hull.'.json')['lengthM'] ?? null) / 2;
         $x = $pose->x + sin($pose->h) * $bow;
         $z = $pose->z + cos($pose->h) * $bow;
         $max = Json::float($this->read('sailing/anchor.json')['maxDepthM'] ?? null);
+        if (null !== $this->coastGuard()->check($x, $z)) {
+            return false;
+        }
+        if ($this->coastGuard()->clearance($x, $z, 4 * $max + 1) <= 4 * $max) {
+            return true;
+        }
 
-        return null === $this->coastGuard()->check($x, $z) && $this->coastGuard()->clearance($x, $z, 4 * $max + 1) <= 4 * $max;
+        return $this->onShallowBank($x, $z, $ms);
+    }
+
+    public function onShallowBank(float $x, float $z, ?int $ms = null): bool
+    {
+        $catalog = $this->read('world/mediterranean/fishing-grounds.json');
+        foreach (Json::arr($catalog['grounds'] ?? []) as $raw) {
+            $g = Json::arr($raw);
+            if ('bank' !== ($g['kind'] ?? null)) {
+                continue;
+            }
+            $radius = Json::int($g['radiusM'] ?? null);
+            $spots = Json::arr($g['spots'] ?? []);
+            if (!$spots) {
+                continue;
+            }
+            $check = null === $ms ? $spots : [$spots[intdiv($ms, 86400000) % count($spots)]];
+            foreach ($check as $spotRaw) {
+                $p = Json::arr($spotRaw);
+                if (hypot($x - Json::float($p['x'] ?? null), $z - Json::float($p['z'] ?? null)) <= $radius) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** @return FishingGround|null */
+    public function offshoreGroundAt(Pose $pose, int $ms): ?array
+    {
+        $catalog = $this->read('world/mediterranean/fishing-grounds.json');
+        foreach (Json::arr($catalog['grounds'] ?? []) as $raw) {
+            $g = Json::arr($raw);
+            $kind = Json::str($g['kind'] ?? null);
+            $radius = Json::int($g['radiusM'] ?? null);
+            if ('trolling-lane' === $kind) {
+                $from = Json::arr($g['from'] ?? null);
+                $to = Json::arr($g['to'] ?? null);
+                $fx = Json::float($from['x'] ?? null);
+                $fz = Json::float($from['z'] ?? null);
+                $tx = Json::float($to['x'] ?? null);
+                $tz = Json::float($to['z'] ?? null);
+                if (self::segmentDistance($pose->x, $pose->z, $fx, $fz, $tx, $tz) <= $radius) {
+                    return [
+                        'id' => Json::str($g['id'] ?? null),
+                        'name' => Json::str($g['name'] ?? null),
+                        'kind' => $kind,
+                        'method' => Json::str($g['method'] ?? null),
+                        'radiusM' => $radius,
+                        'minUnits' => Json::int($g['minUnits'] ?? null),
+                        'maxUnits' => Json::int($g['maxUnits'] ?? null),
+                        'boutMultiplier' => isset($g['boutMultiplier']) ? Json::float($g['boutMultiplier']) : 1.0,
+                        'nightOnly' => (bool) ($g['nightOnly'] ?? false),
+                        'x' => ($fx + $tx) / 2,
+                        'z' => ($fz + $tz) / 2,
+                    ];
+                }
+                continue;
+            }
+            $spots = Json::arr($g['spots'] ?? []);
+            if (!$spots) {
+                continue;
+            }
+            $p = Json::arr($spots[intdiv($ms, 86400000) % count($spots)]);
+            $cx = Json::float($p['x'] ?? null);
+            $cz = Json::float($p['z'] ?? null);
+            if (hypot($pose->x - $cx, $pose->z - $cz) <= $radius) {
+                return [
+                    'id' => Json::str($g['id'] ?? null),
+                    'name' => Json::str($g['name'] ?? null),
+                    'kind' => $kind,
+                    'method' => Json::str($g['method'] ?? null),
+                    'radiusM' => $radius,
+                    'minUnits' => Json::int($g['minUnits'] ?? null),
+                    'maxUnits' => Json::int($g['maxUnits'] ?? null),
+                    'boutMultiplier' => isset($g['boutMultiplier']) ? Json::float($g['boutMultiplier']) : 1.0,
+                    'nightOnly' => (bool) ($g['nightOnly'] ?? false),
+                    'x' => $cx,
+                    'z' => $cz,
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return FishingGround|null */
+    public function fishingGroundAt(Pose $pose, string $port, int $ms): ?array
+    {
+        $offshore = $this->offshoreGroundAt($pose, $ms);
+        if (null !== $offshore) {
+            return $offshore;
+        }
+        $spots = Json::arr($this->read('world/mediterranean/banks.json')[$port] ?? []);
+        if (!$spots) {
+            return null;
+        }
+        $catalog = $this->read('world/mediterranean/fishing-grounds.json');
+        $radius = Json::int($catalog['coastalRadiusM'] ?? 220);
+        $p = Json::arr($spots[intdiv($ms, 86400000) % count($spots)]);
+        $cx = Json::float($p['x'] ?? null);
+        $cz = Json::float($p['z'] ?? null);
+        if (hypot($pose->x - $cx, $pose->z - $cz) > $radius) {
+            return null;
+        }
+
+        return [
+            'id' => 'coastal:'.$port,
+            'name' => 'Coastal reef',
+            'kind' => 'reef',
+            'method' => 'anchor',
+            'radiusM' => $radius,
+            'minUnits' => 2,
+            'maxUnits' => 4,
+            'boutMultiplier' => 1.0,
+            'nightOnly' => false,
+            'x' => $cx,
+            'z' => $cz,
+        ];
     }
 
     public function onBank(Pose $pose, string $port, int $ms): bool
     {
-        $spots = Json::arr($this->read('world/mediterranean/banks.json')[$port] ?? []);
-        if (!$spots) {
+        return null !== $this->fishingGroundAt($pose, $port, $ms);
+    }
+
+    /** @param FishingGround $ground */
+    public function feedingBout(array $ground, int $ms): bool
+    {
+        if ($ground['boutMultiplier'] <= 1.0) {
             return false;
         }
-        $p = Json::arr($spots[intdiv($ms, 86400000) % count($spots)]);
+        if ($this->solarElevationDeg($ground['x'], $ground['z'], $ms) < -6.0) {
+            return false;
+        }
+        $catalog = $this->read('world/mediterranean/fishing-grounds.json');
+        $windowSec = Json::int($catalog['boutWindowSec'] ?? 900);
+        $threshold = Json::int($catalog['boutThreshold'] ?? 40);
+        $window = intdiv($ms, $windowSec * 1000);
+        $key = 'aos/med-bout/v1/'.$ground['id'].'/'.$window;
 
-        return hypot($pose->x - Json::float($p['x'] ?? null), $pose->z - Json::float($p['z'] ?? null)) <= 100;
+        return (self::fnv1a32($key) % 100) < $threshold;
+    }
+
+    /** @param FishingGround $ground */
+    public function isLampOpen(array $ground, int $ms): bool
+    {
+        return !$ground['nightOnly'] || $this->solarElevationDeg($ground['x'], $ground['z'], $ms) <= 6.0;
+    }
+
+    /** @param FishingGround $ground */
+    public function catchUnits(array $ground, int $elapsedMs, bool $bout): int
+    {
+        $rules = $this->fishing();
+        $minMs = $rules['minCastSec'] * 1000;
+        $spanMs = max(1000, ($rules['maxCastSec'] - $rules['minCastSec']) * 1000);
+        if ($elapsedMs < $minMs) {
+            return 0;
+        }
+        $dtMs = min($spanMs, $elapsedMs - $minMs);
+        $base = $ground['minUnits'] + intdiv(($ground['maxUnits'] - $ground['minUnits']) * $dtMs, $spanMs);
+
+        return $bout && $ground['boutMultiplier'] > 1.0
+            ? intdiv($base * (int) round($ground['boutMultiplier'] * 100), 100)
+            : $base;
+    }
+
+    public function solarElevationDeg(float $x, float $z, int $ms): float
+    {
+        $manifest = $this->manifest();
+        $originLat = Json::float($manifest['originLat'] ?? 38.0);
+        $originLon = Json::float($manifest['originLon'] ?? 15.0);
+        $east = 111320.0 * cos(deg2rad($originLat));
+        $lat = $originLat + $z / 111320.0;
+        $lon = $originLon + $x / $east;
+
+        return Solar::elevationDeg($ms, $lat, $lon);
+    }
+
+    private static function fnv1a32(string $s): int
+    {
+        $h = 0x811C9DC5;
+        for ($i = 0, $n = strlen($s); $i < $n; ++$i) {
+            $h = (($h ^ ord($s[$i])) * 0x01000193) & 0xFFFFFFFF;
+        }
+
+        return $h;
+    }
+
+    private static function segmentDistance(float $px, float $pz, float $ax, float $az, float $bx, float $bz): float
+    {
+        $dx = $bx - $ax;
+        $dz = $bz - $az;
+        $len2 = $dx * $dx + $dz * $dz;
+        $t = $len2 > 0 ? max(0.0, min(1.0, (($px - $ax) * $dx + ($pz - $az) * $dz) / $len2)) : 0.0;
+
+        return hypot($px - ($ax + $t * $dx), $pz - ($az + $t * $dz));
     }
 
     /** @return array{minCastSec:int,maxCastSec:int,cooldownSec:int} */
