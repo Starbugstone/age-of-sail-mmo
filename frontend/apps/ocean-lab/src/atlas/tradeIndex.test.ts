@@ -3,7 +3,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import parity from '@shared/data/economy/market-parity.json';
 import { memoryStore } from './soloStore';
 import { findTowns, towns } from './directory';
-import { commodities, costAfter, costShare, paidEach, profile, quote, soloMarket, trade } from './markets';
+import { commodities, costAfter, costShare, limitFields, paidEach, profile, quote, soloMarket, trade } from './markets';
+import type { Line } from './markets';
 import { mapIndex, nearbyNews, soloIndex, survey, tradeClues } from './tradeIndex';
 
 const town = (id: string) => towns.find((t) => t.id === id)!;
@@ -17,6 +18,28 @@ const SAMPLES = [
   'gn-2509588',
   'gn-262693',
 ];
+// Quote vectors: one line per sample port (staple or regional good in turn) and two admin-sized
+// lines that need the full 64-bit range, at an empty, a third-full, a balanced and a full quay,
+// with and without merchant lots. Each row: [line index, stock, lots, side, units, total|null].
+const QUOTE_LINES: Line[] = [
+  ...SAMPLES.map((id, i) => {
+    const market = profile(town(id));
+    return market.line(i % 2 ? market.goods[market.goods.length - 1]! : market.goods[0]!);
+  }),
+  { target: 10000, value: 100000, flow: 500, swing: 65 },
+  { target: 2, value: 10, flow: 0, swing: 18 },
+];
+function quoteVectors() {
+  const out: [number, number, number, 'buy' | 'sell', number, number | null][] = [];
+  QUOTE_LINES.forEach((line, i) => {
+    for (const stock of [0, Math.floor(line.target / 3), line.target, 2 * line.target])
+      for (const lots of [0, 2])
+        for (const side of ['buy', 'sell'] as const)
+          for (const units of [1, 7, line.target])
+            out.push([i, stock, lots, side, units, quote(line, stock, side, units, lots)]);
+  });
+  return out;
+}
 const COSTS: [number | null, number, number, number | null][] = [
   [null, 0, 5, 930],
   [930, 5, 5, 930],
@@ -48,10 +71,23 @@ describe('market parity with the server', () => {
         after: costAfter(cost, held, delta, paid),
         share: delta < 0 ? costShare(cost, held, -delta) : null,
       })),
+      quoteLines: QUOTE_LINES,
+      quotes: quoteVectors(),
     };
     if (process.env.UPDATE_PARITY) {
       const path = new URL('../../../../../shared/data/economy/market-parity.json', import.meta.url);
-      writeFileSync(path, JSON.stringify(fixture, null, 2) + '\n');
+      // One quote row per line: collapse arrays of plain values.
+      const text = JSON.stringify(fixture, null, 2).replace(
+        /\[\s*\n((?:\s*(?:-?\d+|null|"[a-z]+"),?\n)+)\s*\]/g,
+        (_, items: string) =>
+          '[' +
+          items
+            .split(',')
+            .map((v) => v.trim())
+            .join(', ') +
+          ']',
+      );
+      writeFileSync(path, text + '\n');
       expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(fixture);
     }
     expect(fixture).toEqual(parity);
@@ -72,9 +108,10 @@ describe('regional goods and the map index', () => {
       cheapest: Record<string, number> = {};
     for (const t of towns) {
       const market = profile(t);
-      for (const id of market.makes) dearest[id] = Math.max(dearest[id] ?? 0, quote(market.line(id), 1, 'buy', 1)!);
-      for (const id of market.wants)
-        cheapest[id] = Math.min(cheapest[id] ?? Infinity, quote(market.line(id), 0, 'sell', 1)!);
+      // Posted prices at the balanced stock.
+      const at = (id: string, side: 'buy' | 'sell') => quote(market.line(id), market.line(id).target, side, 1)!;
+      for (const id of market.makes) dearest[id] = Math.max(dearest[id] ?? 0, at(id, 'buy'));
+      for (const id of market.wants) cheapest[id] = Math.min(cheapest[id] ?? Infinity, at(id, 'sell'));
     }
     for (const c of commodities.filter((c) => c.class !== 'staple')) {
       expect(dearest[c.id]).toBeLessThan(index.goods[c.id]!.average);
@@ -89,23 +126,27 @@ describe('regional goods and the map index', () => {
       venice = findTowns('Venice')[0]!,
       chioggia = findTowns('Chioggia')[0]!;
     const order = { commodity: 'grain', units: 5, commandId: 'a', epoch: 0, side: 'buy' as const };
-    let board = soloMarket(store, venice, { ...order, total: 930 });
+    let board = soloMarket(store, venice, { ...order, maxTotal: 930 });
     expect(board.cost!.hold.grain).toBe(930);
-    board = soloMarket(store, venice, { ...order, total: 930 });
+    const second = quote(board.lines!.grain!, board.stock.grain!, 'buy', 5)!;
+    board = soloMarket(store, venice, { ...order, maxTotal: second });
+    expect(board.cost!.hold.grain).toBe(930 + second);
     board = soloMarket(store, venice, {
       ...order,
       side: 'sell',
       units: 4,
-      total: quote(board.lines!.grain!, board.stock.grain!, 'sell', 4)!,
+      ...limitFields(quote(board.lines!.grain!, board.stock.grain!, 'sell', 4)!, 'sell'),
     });
-    expect(board.cost!.hold.grain).toBe(1116);
-    expect(paidEach(board.cost!.hold.grain, board.hold.grain!)).toBe(186);
-    board = soloMarket(store, venice, { ...order, side: 'store', units: 3, total: 0 });
-    expect(board.cost).toEqual({ hold: { grain: 558 }, entrepot: { grain: 558 } });
-    // A pricing stock at a fifth of Chioggia's glass reserve reads as a shortage heard in Venice.
+    const after = costAfter(930 + second, 10, -4)!;
+    expect(board.cost!.hold.grain).toBe(after);
+    expect(paidEach(board.cost!.hold.grain, board.hold.grain!)).toBe(Math.round(after / 6));
+    board = soloMarket(store, venice, { ...order, side: 'store', units: 3 });
+    const moved = costShare(after, 6, 3)!;
+    expect(board.cost).toEqual({ hold: { grain: after - moved }, entrepot: { grain: moved } });
+    // Chioggia's glass at a fifth of its reserve reads as a shortage heard in Venice.
     const saved = JSON.parse(store.getItem('maestrale.solo.trade.v1')!) as { markets: Record<string, unknown> };
     const target = profile(chioggia).line('glass').target;
-    saved.markets[chioggia.id + '/glass'] = { units: 0, tick: 0, priceStock: Math.floor(target / 5) };
+    saved.markets[chioggia.id + '/glass'] = { units: Math.floor(target / 5), tick: 0 };
     store.setItem('maestrale.solo.trade.v1', JSON.stringify(saved));
     const news = nearbyNews(soloIndex(store), venice);
     expect(news[0]).toMatchObject({ port: chioggia.id, name: 'Chioggia', commodity: 'glass', kind: 'short' });

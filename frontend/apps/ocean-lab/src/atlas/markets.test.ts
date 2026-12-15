@@ -1,7 +1,47 @@
 import { describe, it, expect, vi } from 'vitest';
+import rules from '@shared/data/economy/coastal-markets.json';
 import { memoryStore } from './soloStore';
 import { findTowns, towns } from './directory';
-import { profile, quote, recover, commodities, priceStock, lotLimits, soloMarket } from './markets';
+import {
+  affordable,
+  cargoCapacityKg,
+  commodities,
+  limitFields,
+  lotLimits,
+  mass,
+  nthUnit,
+  priceHolds,
+  profile,
+  profitableUnits,
+  quote,
+  recover,
+  soloMarket,
+  unitPrice,
+  type Line,
+} from './markets';
+
+/** Every listed line on the map with its tier, for the properties that must hold everywhere. */
+const everyLine = towns.flatMap((t) => {
+  const market = profile(t);
+  return market.goods.map((id) => ({ town: t, id, rank: t.rank, line: market.line(id) }));
+});
+/** A small deterministic generator, so a failing case can be replayed. */
+function rng(seed: number) {
+  return () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+}
+/** Unit-by-unit reference: every slot priced at its midpoint in exact rationals, summed, rounded once. */
+function naive(line: Line, stock: number, side: 'buy' | 'sell', units: number, lots = 0) {
+  const basis = stock - lots;
+  let num = 0n;
+  for (let i = 0; i < units; i++) {
+    const slot = side === 'buy' ? basis - i : basis + 1 + i;
+    num += BigInt(200 * line.target + line.swing * (2 * line.target - 2 * slot + 1));
+  }
+  const scaled = BigInt(line.value) * num * BigInt(100 + (side === 'buy' ? rules.spread : -rules.spread));
+  const den = BigInt(20000 * line.target);
+  return Number(side === 'buy' ? (scaled + den - 1n) / den : scaled / den);
+}
+
 describe('coastal trading', () => {
   it('finds a single port from the inland city or the coastal name', () => {
     for (const [city, port, id] of [
@@ -16,57 +56,228 @@ describe('coastal trading', () => {
       expect(findTowns(port)[0]).toBe(t);
     }
   });
-  it('holds the unit price across a shipment and matches the server examples', () => {
+
+  it('prices each order along the curve from the live stock and matches the server examples', () => {
     const venice = profile(findTowns('Venice')[0]!).line('grain');
     const burano = profile(findTowns('Burano')[0]!).line('grain');
     expect([venice.target, burano.target]).toEqual([624, 25]);
-    expect([quote(venice, 624, 'buy', 5), quote(venice, 619, 'sell', 5)]).toEqual([930, 840]);
-    expect([quote(burano, 25, 'buy', 5), quote(burano, 20, 'sell', 5)]).toEqual([770, 690]);
-    expect([quote(venice, 624, 'buy', 1), quote(venice, 619, 'buy', 1)]).toEqual([186, 186]);
-    expect([quote(burano, 25, 'buy', 1), quote(burano, 20, 'buy', 1)]).toEqual([154, 154]);
-    expect(recover(burano, 20, 1)).toBe(21);
-    expect(recover(burano, 30, 1)).toBe(29);
+    expect([quote(venice, 624, 'buy', 5), quote(venice, 619, 'sell', 5)]).toEqual([930, 841]);
+    expect([quote(burano, 25, 'buy', 5), quote(burano, 20, 'sell', 5)]).toEqual([817, 738]);
+    // The first unit at the balanced stock costs the posted price; each unit taken raises the next.
+    expect([quote(venice, 624, 'buy', 1), unitPrice(venice, 'buy', 624)]).toEqual([186, 186]);
+    expect(quote(burano, 20, 'buy', 1)).toBeGreaterThan(quote(burano, 25, 'buy', 1)!);
+    // Burano's 25-sack grain line recovers two sacks a half-hour (a village's 1 per 20 of reserve, rounded up).
+    expect(burano.flow).toBe(2);
+    expect(recover(burano, 20, 1)).toBe(22);
+    expect(recover(burano, 30, 1)).toBe(28);
     expect(recover(burano, 20, 1000)).toBe(25);
   });
-  it('lets a guest buy and store a bulk lot at the posted price', ({ onTestFinished }) => {
+
+  it('sums the curve exactly: the closed form equals pricing every unit on its own', () => {
+    const next = rng(7);
+    for (let i = 0; i < 400; i++) {
+      const { line } = everyLine[Math.floor(next() * everyLine.length)]!;
+      const stock = Math.floor(next() * (2 * line.target + 1));
+      const lots = Math.floor(next() * 3) - 1;
+      const side = next() < 0.5 ? 'buy' : 'sell';
+      const units = 1 + Math.floor(next() * 2 * line.target);
+      const total = quote(line, stock, side, units, lots);
+      if (total !== null) expect(total).toBe(naive(line, stock, side, units, lots));
+    }
+  });
+
+  it('reproduces the bulk premiums in the decision record', () => {
+    const venice = profile(findTowns('Venice')[0]!).line('grain');
+    const premium = (line: Line, units: number) =>
+      (100 * quote(line, line.target, 'buy', units)!) / (units * unitPrice(line, 'buy', line.target)) - 100;
+    expect(premium(venice, 100)).toBeCloseTo(1.4, 1);
+    expect(premium(venice, 600)).toBeCloseTo(8.6, 1);
+    // A whole village line: Burano's grain, 25 sacks.
+    const village = profile(findTowns('Burano')[0]!).line('grain');
+    expect(premium(village, village.target)).toBeGreaterThan(28);
+    expect(premium(village, village.target)).toBeLessThan(34);
+  });
+
+  it('never makes a split order cheaper than one order, rounding included', () => {
+    const next = rng(11);
+    for (let i = 0; i < 600; i++) {
+      const { line } = everyLine[Math.floor(next() * everyLine.length)]!;
+      const side = next() < 0.5 ? 'buy' : 'sell';
+      const stock = side === 'buy' ? 1 + Math.floor(next() * 2 * line.target) : Math.floor(next() * 2 * line.target);
+      const room = side === 'buy' ? stock : 2 * line.target - stock;
+      const units = 1 + Math.floor(next() * room);
+      const whole = quote(line, stock, side, units)!;
+      let left = units,
+        at = stock,
+        parts = 0;
+      while (left > 0) {
+        const n = 1 + Math.floor(next() * left);
+        parts += quote(line, at, side, n)!;
+        at += side === 'buy' ? -n : n;
+        left -= n;
+      }
+      if (side === 'buy') expect(parts).toBeGreaterThanOrEqual(whole);
+      else expect(parts).toBeLessThanOrEqual(whole);
+    }
+  });
+
+  it('loses the spread on a same-port round trip and on drain-wait-resell or dump-wait-buyback at every tier', () => {
+    const ranks = new Set<number>();
+    for (const { line, rank } of everyLine) {
+      ranks.add(rank);
+      const t = line.target;
+      for (const units of new Set([1, Math.min(5, t), Math.ceil(t / 3), t])) {
+        // Buy from the balanced quay (draining it), wait, sell back the same units.
+        const paid = quote(line, t, 'buy', units)!;
+        for (const ticks of [0, 1, 3, 10, 60]) {
+          const back = recover(line, t - units, ticks);
+          const earned = quote(line, back, 'sell', units);
+          if (earned !== null) expect(earned).toBeLessThan(paid);
+          if (ticks === 0) expect((paid - earned!) / paid).toBeGreaterThan(0.09);
+        }
+        // Sell into the balanced quay (dumping), wait, buy the same units back.
+        const sold = quote(line, t, 'sell', units)!;
+        for (const ticks of [0, 1, 3, 10, 60]) {
+          const left = recover(line, t + units, ticks);
+          const cost = quote(line, left, 'buy', units);
+          if (cost !== null) expect(cost).toBeGreaterThan(sold);
+        }
+      }
+    }
+    expect([...ranks].sort()).toEqual([1, 2, 3, 4]);
+  });
+
+  it('keeps merchant lots out of the price so their half-hour expiry moves nothing', () => {
+    const venice = profile(findTowns('Venice')[0]!).line('salt');
+    const t = venice.target;
+    // Three lots delivered on top of the balanced stock: three more units to buy, at the same prices.
+    expect(quote(venice, t + 3, 'buy', 1, 3)).toBe(quote(venice, t, 'buy', 1));
+    expect(quote(venice, t + 3, 'buy', 10, 3)).toBe(quote(venice, t, 'buy', 10));
+    expect(quote(venice, t - 2, 'sell', 4, -2)).toBe(quote(venice, t, 'sell', 4));
+  });
+
+  it('solves Max buy exactly from purse, hold and stock', ({ onTestFinished }) => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(0);
     onTestFinished(() => clock.mockRestore());
     const store = memoryStore(),
       town = findTowns('Venice')[0]!;
     const board = soloMarket(store, town);
     const line = board.lines!.grain!;
-    expect(lotLimits(board, line, commodities[0]!).buy).toBe(161);
-    const order = { commodity: 'grain', units: 100, commandId: 'bulk', epoch: 0 };
-    const bought = soloMarket(store, town, { ...order, side: 'buy', total: 18600 });
-    expect(quote(bought.lines!.grain!, bought.stock.grain!, 'buy', 20)).toBe(3720);
-    expect(lotLimits(bought, line, commodities[0]!).store).toBe(100);
-    const stored = soloMarket(store, town, { ...order, side: 'store', total: 0 });
+    const grain = commodities[0]!;
+    const next = rng(3);
+    for (let i = 0; i < 200; i++) {
+      const purse = Math.floor(next() * 400000);
+      const hold = { grain: Math.floor(next() * 600) };
+      const stock = Math.floor(next() * 2 * line.target);
+      const b = { ...board, purse, hold, stock: { ...board.stock, grain: stock } };
+      const max = lotLimits(b, line, grain).buy;
+      const space = Math.floor((cargoCapacityKg - mass(hold)) / grain.unitMassKg);
+      if (max > 0) expect(quote(line, stock, 'buy', max)!).toBeLessThanOrEqual(purse);
+      expect(max).toBeLessThanOrEqual(Math.min(stock, Math.max(0, space)));
+      const capped = max === stock || max === Math.max(0, space);
+      if (!capped) expect(quote(line, stock, 'buy', max + 1)!).toBeGreaterThan(purse);
+    }
+    expect(affordable(line, line.target, 186, 10)).toBe(1);
+    expect(affordable(line, line.target, 185, 10)).toBe(0);
+  });
+
+  it('says how far the posted price holds and where the last profitable unit is', () => {
+    const venice = profile(findTowns('Venice')[0]!).line('grain');
+    const t = venice.target;
+    const holds = priceHolds(venice, t, 'buy', t);
+    const posted = unitPrice(venice, 'buy', t);
+    expect(quote(venice, t, 'buy', holds)!).toBeLessThanOrEqual(holds * posted);
+    expect(quote(venice, t, 'buy', holds + 1)!).toBeGreaterThan((holds + 1) * posted);
+    const sells = priceHolds(venice, t, 'sell', 2 * t);
+    expect(quote(venice, t, 'sell', sells + 1)!).toBeLessThan((sells + 1) * unitPrice(venice, 'sell', t));
+    // Buy Venice grain while the last sack still resells dearer at a short Burano.
+    const burano = profile(findTowns('Burano')[0]!).line('grain');
+    const best = profitableUnits(t, (n) => ({
+      cost: nthUnit(venice, t, 'buy', n),
+      gain: nthUnit(burano, 0, 'sell', n),
+    }));
+    expect(best).toBeGreaterThan(0);
+    expect(nthUnit(burano, 0, 'sell', best)!).toBeGreaterThan(nthUnit(venice, t, 'buy', best)!);
+    const after = nthUnit(burano, 0, 'sell', best + 1);
+    if (after !== null) expect(after).toBeLessThanOrEqual(nthUnit(venice, t, 'buy', best + 1)!);
+    // Sell while the next unit still beats the 1.60 paid on average.
+    const sell = profitableUnits(t, (n) => ({ cost: 160, gain: nthUnit(venice, t, 'sell', n) }));
+    expect(sell).toBeGreaterThan(0);
+    expect(nthUnit(venice, t, 'sell', sell)!).toBeGreaterThan(160);
+    expect(nthUnit(venice, t, 'sell', sell + 1)!).toBeLessThanOrEqual(160);
+  });
+
+  it('fills a solo order within its limit, refuses beyond it and never trims the quantity', ({ onTestFinished }) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(0);
+    onTestFinished(() => clock.mockRestore());
+    const store = memoryStore(),
+      town = findTowns('Venice')[0]!;
+    const board = soloMarket(store, town);
+    const line = board.lines!.grain!;
+    const total = quote(line, line.target, 'buy', 100)!;
+    const order = { commodity: 'grain', units: 100, commandId: 'bulk', epoch: 0, side: 'buy' as const };
+    expect(() => soloMarket(store, town, { ...order, maxTotal: total - 1 })).toThrow('limit');
+    const bought = soloMarket(store, town, { ...order, ...limitFields(total, 'buy') });
+    expect(bought.receipt).toEqual({ total });
+    expect(bought.hold.grain).toBe(100);
+    expect(bought.stock.grain).toBe(line.target - 100);
+    expect(() => soloMarket(store, town, { ...order, units: 2000, maxTotal: 10 ** 9 })).toThrow('stock');
+    const stored = soloMarket(store, town, { ...order, side: 'store' });
     expect(stored.entrepot!.grain).toBe(100);
-    clock.mockReturnValue(1799999);
-    expect(soloMarket(store, town).lines!.grain!.priceStock).toBe(624);
+    // Stock recovers on the half-hour and the price follows it at once: no lagging basis.
     clock.mockReturnValue(1800000);
     const next = soloMarket(store, town);
-    expect(next.lines!.grain!.priceStock).toBe(592);
-    expect(next.stock.grain).toBe(554);
-    expect(quote(next.lines!.grain!, next.stock.grain!, 'buy', 1)).toBeGreaterThan(186);
-    expect(priceStock(line, 484, 624, 500)).toBe(624);
+    expect(next.stock.grain).toBe(line.target - 100 + line.flow);
+    expect(quote(next.lines!.grain!, next.stock.grain!, 'buy', 1)).toBe(unitPrice(line, 'buy', next.stock.grain));
   });
-  it('bounds local stock, rewards shortages and prevents same-port reversals for every commodity', () => {
+
+  it('bounds local stock and rewards shortages for every commodity', () => {
     for (const t of towns) {
       const market = profile(t);
       expect(market.supply).not.toBe(market.demand);
       expect(market.goods).toEqual(expect.arrayContaining([market.supply, market.demand, 'grain', 'fresh-fish']));
       for (const id of market.goods) {
         const l = market.line(id);
-        const n = l.target,
-          k = Math.min(5, n);
+        const n = l.target;
         expect(n).toBeGreaterThanOrEqual(2);
-        expect(quote(l, n, 'buy', k)!).toBeGreaterThan(quote(l, n - k, 'sell', k)!);
-        expect(quote({ ...l, priceStock: 1 }, 1, 'sell', 1)!).toBeGreaterThan(quote(l, n, 'sell', 1)!);
-        expect(quote(l, n, 'buy', 1)!).toBeGreaterThan(quote({ ...l, priceStock: 2 * n }, 2 * n, 'buy', 1)!);
+        expect(quote(l, 1, 'sell', 1)!).toBeGreaterThan(quote(l, n, 'sell', 1)!);
+        expect(quote(l, n, 'buy', 1)!).toBeGreaterThan(quote(l, 2 * n, 'buy', 1)!);
         expect(quote(l, 0, 'buy', 1)).toBeNull();
         expect(quote(l, 2 * n, 'sell', 1)).toBeNull();
       }
     }
+  });
+
+  it('scales recovery to each line so luxury and speciality lines saturate at every tier', () => {
+    for (const { line, rank } of everyLine) {
+      const tier = rules.tiers[rank - 1]!;
+      expect(line.flow).toBe(Math.max(1, Math.ceil((tier.flow * line.target) / tier.reserve)));
+    }
+    // A captain sells into a wanted line every half-hour for a day, as long as the next unit still
+    // fetches the price posted at the balanced stock less half the swing. A line takes half its
+    // reserve at once and about a twentieth an hour after: under three reserves a day however
+    // small it is, so hold size matters for luxuries too (spices wanted at a major port took
+    // over 1,400 units a day when every line recovered the tier's staple flow).
+    const ranks = new Set<number>();
+    for (const { town, id, rank, line } of everyLine) {
+      if (!profile(town).wants.includes(id)) continue;
+      ranks.add(rank);
+      const floor = Math.floor(unitPrice(line, 'sell', line.target) * (1 - line.swing / 200));
+      let stock = line.target,
+        sold = 0;
+      for (let tick = 0; tick < 48; tick++) {
+        while (stock < 2 * line.target && unitPrice(line, 'sell', stock) >= floor) {
+          stock++;
+          sold++;
+        }
+        stock = recover(line, stock, 1);
+      }
+      expect(sold).toBeLessThanOrEqual(3 * line.target + 48);
+    }
+    expect([...ranks].sort()).toEqual([1, 2, 3, 4]);
+    const spices = everyLine.find(
+      (l) => l.rank === 1 && l.id === 'spices' && profile(l.town).wants.includes('spices'),
+    )!;
+    expect(spices.line.flow).toBeLessThan(10);
   });
 });
