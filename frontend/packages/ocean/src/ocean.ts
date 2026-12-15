@@ -87,7 +87,6 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'windTo',
         'windPivot',
         'patchOffset',
-        'cloudTurn',
         'packetDrift',
         'shortDrift',
         'chopDrift',
@@ -147,7 +146,6 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   hemisphere.anisotropicFilteringLevel = 1;
   packets.anisotropicFilteringLevel = 2;
   material.setTexture('packetMap', packets).setTexture('cloudHemisphere', hemisphere);
-  const turn = { x: 1, y: 0 };
   const foam = new Texture(foamUrl, scene);
   foam.anisotropicFilteringLevel = 1;
   material.setTexture('foamMap', foam);
@@ -371,7 +369,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         climate.advance(ctx.timeSec);
         optics.atHour(snapshot.timeOfDayHours);
       }
-      optics.bind(material, ctx.timeSec);
+      optics.bind(material, ctx.timeSec, !!ctx.reducedMotion);
       wakes.advance(ctx.timeSec);
       centre.x = ctx.focus.x;
       centre.y = ctx.focus.z;
@@ -404,9 +402,6 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
           .setFloat('waveSeconds', waveSeconds);
       assist.update(ctx, air, assistMode, quality, 1 - optics.day, w, player);
 
-      const skyAngle = ((ctx.timeSec * 0.000035) % 1) * Math.PI * 2;
-      turn.x = Math.cos(skyAngle);
-      turn.y = Math.sin(skyAngle);
       if (!ctx.reducedMotion || lastSurfTime === undefined) {
         surfPhase = (surfPhase + (ctx.timeSec - (lastSurfTime ?? 0)) * surfRadiansPerSecond) % (2 * Math.PI);
       }
@@ -436,7 +431,6 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setVector2('windTo', wind.down)
         .setVector2('windPivot', wind.pivot)
         .setVector2('patchOffset', wind.gustUV)
-        .setVector2('cloudTurn', turn)
         .setVector2('packetDrift', wind.packetUV)
         .setVector2('chopDrift', wind.chopUV)
         .setFloat('rippleDrift', wind.rippleDrift)

@@ -70,6 +70,9 @@ export interface PlanWind {
   fromDeg: number;
   kn: number;
   sea: string;
+  /** Observed cloud area fraction (0–1) and precipitation (mm); visual only, absent without a reading. */
+  cloud?: number;
+  rain?: number;
 }
 
 export interface Intent {
@@ -265,11 +268,12 @@ function array(value: unknown, path: string, max: number): unknown[] {
   return value;
 }
 
-function finite(obj: JsonObject, key: string, path: string): number {
+function finite(obj: JsonObject, key: string, path: string, min = -Infinity, max = Infinity): number {
   const value = obj[key];
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new ProtocolError(`${path}.${key}`, 'expected a finite number');
   }
+  if (value < min || value > max) throw new ProtocolError(`${path}.${key}`, `expected a number from ${min} to ${max}`);
   return value;
 }
 
@@ -309,6 +313,7 @@ export function parseWind(value: unknown, path = 'wind'): PlanWind {
     kn: finite(o, 'kn', path),
     sea: string(o, 'sea', path),
     ...(o.source !== undefined ? { source: string(o, 'source', path), stale: boolean(o, 'stale', path) } : {}),
+    ...(o.cloud !== undefined ? { cloud: finite(o, 'cloud', path, 0, 1), rain: finite(o, 'rain', path, 0) } : {}),
   };
 }
 

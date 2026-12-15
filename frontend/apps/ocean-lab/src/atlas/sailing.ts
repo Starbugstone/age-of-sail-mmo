@@ -17,6 +17,7 @@ import {
   type SailPlan,
   type ShipRowing,
   type ShipAnchor,
+  type SkyObservation,
 } from '@aos/contracts';
 import type { SeaState, RosterEntry } from '@aos/net-sync';
 import { createBoilHeard, createSeaAudio, hearBoils, type SeaAudio } from '@aos/audio';
@@ -91,6 +92,8 @@ import { sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 
 export interface Reading extends Passage {
+  /** Observed sky over the ship; absent while the sky follows the sea state. */
+  sky?: SkyObservation;
   contacts: Contact[];
   following: number | null;
   canRecover: boolean;
@@ -957,15 +960,18 @@ export async function sail(
           message = multiplayer.voyageRefusal(error);
           republish();
         },
-        onWind({ source: provider, stale: old, kn, fromDeg, sea }) {
+        onWind({ source: provider, stale: old, kn, fromDeg, sea, cloud, rain }) {
           if (sea !== 'storm' && sea !== 'rough' && sea !== 'breeze' && sea !== 'calm') return;
           source = provider ?? 'unknown';
           stale = old ?? false;
+          const { sky: _previous, ...rest } = environment.environment;
           environment.setEnvironment(
             {
-              ...environment.environment,
+              ...rest,
               seaState: sea,
               wind: { fromRad: (fromDeg * Math.PI) / 180, speedMs: knotsToMs(kn) },
+              // Without a cloud reading the sky follows the sea state (the lab forecast, the fallback).
+              ...(cloud === undefined ? {} : { sky: { cloud, rainMm: rain ?? 0 } }),
             },
             !ready,
           );
@@ -1287,6 +1293,7 @@ export async function sail(
             world.signedDistance(m.pos.x, m.pos.z) > -movement.channelShoreM,
           phase: skyPhase(sun.elevationDeg),
           seaState,
+          sky: environment.environment.sky,
           loadFraction,
           refits,
           epoch,

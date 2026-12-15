@@ -67,11 +67,23 @@ export interface RegionalWeatherSnapshot {
   readonly waveSeed: number;
 }
 
+/**
+ * Observed sky over the ship (MET Norway via the server). Visual only: no gameplay rule reads it.
+ * `cloud` is the reported cloud area fraction, 0–1. `rainMm` is the forecast precipitation for the
+ * provider's interval (usually the next hour).
+ */
+export interface SkyObservation {
+  readonly cloud: number;
+  readonly rainMm: number;
+}
+
 export interface EnvironmentState {
   readonly seaState: SeaStateId;
   readonly wind: WindState;
   /** Local solar time, 0–24. 6 ≈ sunrise, 12 = noon, 19 ≈ sunset, 0 = midnight. */
   readonly timeOfDayHours: number;
+  /** Observed sky. Absent: the sky follows the sea-state preset. */
+  readonly sky?: SkyObservation;
 }
 
 /* ------------------------------------------------------------------ waves */

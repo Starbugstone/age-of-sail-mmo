@@ -375,6 +375,8 @@ function key(e: KeyboardEvent) {
 interface Report {
   wind: { speedMs: number; fromRad: number | null };
   seaState: string;
+  cloudCover: number | null;
+  precipitationMm: number | null;
   source: string;
   stale: boolean;
   attribution: { text: string; licence: string; licenceUrl: string } | null;

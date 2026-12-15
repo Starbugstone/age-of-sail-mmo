@@ -69,6 +69,7 @@ const env = computed(() => ({
   wind: { fromRad: props.ship.windFromRad, speedMs: props.ship.windSpeedMs },
   seaState: props.ship.seaState,
   timeOfDayHours: sun().hour,
+  ...(props.ship.sky ? { sky: props.ship.sky } : {}),
 }));
 const cargoPanel = computed(() => panel.value === 'market' || panel.value === 'inventory');
 function move(p: Vec2, heading: number) {

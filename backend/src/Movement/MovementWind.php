@@ -52,6 +52,8 @@ final class MovementWind
             $snapshot->nextRefreshDueMs,
             $snapshot->source,
             $snapshot->stale,
+            null === $snapshot->cloudCover ? null : round(max(0.0, min(1.0, $snapshot->cloudCover)), 2),
+            null === $snapshot->precipitationMm ? null : round(max(0.0, $snapshot->precipitationMm), 1),
         );
     }
 }
