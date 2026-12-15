@@ -76,7 +76,14 @@ describe('Mediterranean inventory', () => {
     const line = board.lines!['fresh-fish']!;
     const stock = board.stock['fresh-fish']!;
     const total = quote(line, stock, 'buy', 2)!;
-    const order = { commodity: 'fresh-fish', epoch: 0, units: 2, maxTotal: total, side: 'buy' as const, commandId: 'buy-2' };
+    const order = {
+      commodity: 'fresh-fish',
+      epoch: 0,
+      units: 2,
+      maxTotal: total,
+      side: 'buy' as const,
+      commandId: 'buy-2',
+    };
     const bought = soloMarket(store, venice, order);
     expect(bought.hold['fresh-fish']).toBe(8);
     expect(bought.cost?.hold['fresh-fish']).toBe(total);
