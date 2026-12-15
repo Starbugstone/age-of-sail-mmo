@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Audit\AuditType;
+use App\Market\MarketRules;
+use App\Market\PortMarket;
 use App\Movement\Pose;
 use App\Movement\Shipping;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -82,7 +84,8 @@ final class AdminTradeTest extends WebCase
         $form = $page->selectButton('Create NPC')->form(['name' => 'New Dawn']);
         $shipping = self::getContainer()->get(Shipping::class);
         $lane = $shipping->catalogue()[0];
-        $baseline = $shipping->flow($lane['a'], $now, $now + 30000);
+        $traders = static fn (): array => array_column(array_filter($shipping->streams([$lane['a']], $now)[$lane['a']][$lane['outbound']], static fn (array $s): bool => 0 === $s[1]), null, 0);
+        $baseline = $traders();
         $this->client->submit($form);
         self::assertResponseRedirects('/admin/fleet?lane=0');
         $this->client->submit($form);
@@ -97,8 +100,13 @@ final class AdminTradeTest extends WebCase
         self::assertSelectorTextContains('.panel', 'Salt Finch of Durrës');
         $this->client->request('GET', '/admin/fleet/ship?id='.$new['id']);
         $this->client->submitForm('Confirm deletion');
-        $actual = self::getContainer()->get(Shipping::class)->flow($lane['a'], $now, $now + 30000);
-        self::assertSame($baseline[$lane['outbound']] - 1, $actual[$lane['outbound']]);
+        // The new ship's assignment stays on the timetable for the half-minute it sailed, so its calls
+        // in that time still count; the original slot 1 retires from the same moment.
+        $actual = $traders();
+        self::assertCount(\count($baseline) + 1, $actual);
+        $added = array_values(array_diff_key($actual, $baseline))[0];
+        self::assertSame($now, $added[5]);
+        self::assertSame($now + 30000, $added[6]);
     }
 
     public function testFleetChartCountsShipsPerRouteAndRegisterListsChanges(): void
@@ -195,7 +203,9 @@ final class AdminTradeTest extends WebCase
         self::assertSame(50, $this->json()['board']['stock']['grain']);
         $this->client->request('GET', '/api/v1/markets/gn-3181402');
         self::assertSame([], $this->json()['board']['stock']);
-        self::assertSame(156, $this->json()['board']['quotes']['grain']['buy']);
+        $market = static::getContainer()->get(PortMarket::class);
+        $burano = $market->listings('gn-3181402', 4)['grain'];
+        self::assertSame(static::getContainer()->get(MarketRules::class)->unit($burano['line'], $burano['stock'], true), $this->json()['board']['quotes']['grain']['buy']);
         $order = ['commodity' => 'grain', 'side' => 'buy', 'units' => 1, 'maxTotal' => 186, 'epoch' => 1, 'commandId' => 'order-venice-policy-001'];
         $this->postJson($api, $order);
         self::assertSame('price_changed', $this->errorCode());
@@ -212,7 +222,7 @@ final class AdminTradeTest extends WebCase
         self::assertSelectorTextContains('[role=alert]', 'cannot exceed');
         $this->client->submitForm('Restore defaults');
         $this->client->request('GET', $api);
-        self::assertSame(624, $this->json()['board']['stock']['grain']);
+        self::assertSame(624 + $market->listings('gn-3164603', 1)['grain']['merchant'], $this->json()['board']['stock']['grain']);
         self::assertSame(2, count(array_keys($this->auditTypes(), AuditType::ADMIN_MARKET, true)));
     }
 }

@@ -65,8 +65,9 @@ final class ShipyardTest extends WebCase
         $away = $this->json()['board'];
         self::assertSame([], $away['stock']);
         self::assertArrayNotHasKey('lines', $away);
-        self::assertSame(186, $away['quotes']['grain']['buy']);
-        unset($away['quotes'], $fitted['lines'], $fitted['lots']);
+        $venice = static::getContainer()->get(\App\Market\PortMarket::class)->listings('gn-3164603', 1)['grain'];
+        self::assertSame(static::getContainer()->get(\App\Market\MarketRules::class)->unit($venice['line'], $venice['stock'], true), $away['quotes']['grain']['buy']);
+        unset($away['quotes'], $fitted['lines']);
         self::assertEquals([...$fitted, 'stock' => []], $away);
         self::assertSame(3, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM action_receipt'));
         self::assertSame([30000, -5500, -8500], array_map('intval', $this->db()->fetchFirstColumn('SELECT delta FROM ledger_entry ORDER BY id')));

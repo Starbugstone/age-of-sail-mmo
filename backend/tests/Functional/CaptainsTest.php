@@ -281,7 +281,7 @@ final class CaptainsTest extends WebCase
         self::assertContains('Calico Jack', $this->rosterNames());
 
         // A trade from tab A pays from Calico Jack's purse only.
-        $this->postJson('/api/v1/markets/'.self::VENICE, ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 930, 'epoch' => $a['epoch'], 'commandId' => 'order-tab-a-grain-01'], $tabA);
+        $this->postJson('/api/v1/markets/'.self::VENICE, ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => $this->quoteNow(self::VENICE, 'grain', 5), 'epoch' => $a['epoch'], 'commandId' => 'order-tab-a-grain-01'], $tabA);
         self::assertResponseIsSuccessful();
         $revisions = $this->db()->fetchAllKeyValue('SELECT id, revision FROM captain WHERE user_id = ?', [$user->getId()]);
         self::assertGreaterThan(0, (int) $revisions[$jack], 'The starting purse and the order are on Calico Jack.');
@@ -337,7 +337,8 @@ final class CaptainsTest extends WebCase
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM action_receipt'));
 
         $join = $this->join($user, 'tab-outfit-001', $tab);
-        $this->postJson('/api/v1/markets/'.self::VENICE, ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 930, 'epoch' => $join['epoch'], 'commandId' => 'order-tab-outfit-01'], $tab);
+        $total = $this->quoteNow(self::VENICE, 'grain', 5);
+        $this->postJson('/api/v1/markets/'.self::VENICE, ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => $total, 'epoch' => $join['epoch'], 'commandId' => 'order-tab-outfit-01'], $tab);
         self::assertResponseIsSuccessful();
         $this->client->request('GET', '/api/v1/captain/look', server: $tab);
         self::assertSame($look, $this->json()['look']);
@@ -347,7 +348,7 @@ final class CaptainsTest extends WebCase
         $saved = self::arr($this->json()['captain']);
         self::assertSame('Maria Costa', $saved['name']);
         self::assertSame($look, $saved['look']);
-        self::assertSame(29070, $saved['purseMinor']);
+        self::assertSame(30000 - $total, $saved['purseMinor']);
         $this->sendJson('PUT', '/api/v1/captain/look', ['look' => $look], $tab);
         self::assertSame($saved, $this->json()['captain']);
         // A tab opened before wardrobe v2 can still change dye without changing figure.
