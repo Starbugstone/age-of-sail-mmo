@@ -27,7 +27,7 @@
 <h2>Now</h2>
 <div class="tiles">
     <div class="tile hero"><div class="label">Players online</div><div class="value">{{ stats.online }}</div>
-        <div class="detail">{{ stats.atSea }} at sea · {{ stats.inPort }} in port</div></div>
+        <div class="detail">{{ stats.atSea }} at sea · {{ stats.inPort }} in port{% if stats.guestsOnline %} · {{ stats.guestsOnline }} guest{{ stats.guestsOnline == 1 ? '' : 's' }} too{% endif %}</div></div>
     <div class="tile"><div class="label">Peak online, 24 h</div><div class="value">{{ stats.peakOnline24h }}</div>
         <div class="detail">from cron samples and now</div></div>
     <div class="tile"><div class="label">Active players, 24 h</div><div class="value">{{ stats.activeUsers24h }}</div>

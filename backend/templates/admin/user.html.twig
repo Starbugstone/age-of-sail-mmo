@@ -19,19 +19,25 @@
     </section>
     <section class="panel" aria-labelledby="presence-h">
         <h2 id="presence-h">Presence</h2>
-        {% if presence %}
-            <dl class="facts">
-                <dt>Status</dt><dd><span class="badge good">Online</span></dd>
-                <dt>Scene</dt><dd><code>{{ presence.scene_id }}</code></dd>
-                <dt>Position</dt><dd class="num">x {{ presence.x|number_format(0) }} m, z {{ presence.z|number_format(0) }} m</dd>
-                <dt>Heading</dt><dd class="num">{{ presence.heading_deg|number_format(0) }}°{% if presence.speed_kn is not null %} at {{ presence.speed_kn|number_format(1) }} kn{% endif %}</dd>
-                <dt>Last report</dt><dd class="num">{{ ((now_ms - presence.reported_at_ms) / 1000)|round }} s ago</dd>
-                {% if presence.rejected_reports > 0 %}<dt>Rejected jumps</dt><dd><span class="badge bad">{{ presence.rejected_reports }}</span></dd>{% endif %}
-            </dl>
+        {% if live_captains %}
+            <p><span class="badge good">Online</span></p>
+            <table>
+                <thead><tr><th scope="col">Captain</th><th scope="col">Where</th><th scope="col" class="num">Lease renewed</th></tr></thead>
+                <tbody>
+                {% for c in live_captains %}
+                    <tr>
+                        <td>{{ c.captainName }}</td>
+                        <td>{% if c.portName %}In port at {{ c.portName }}{% else %}At sea{% endif %}</td>
+                        <td class="num">{{ max(0, ((now_ms - c.leaseRenewedMs) / 1000)|round) }} s ago</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
             <p><a href="{{ path('admin_world', {focus: user.id}) }}">Show on the world view</a></p>
-            <p class="muted">Positions are reported by the client and shown for observation only.</p>
+            <p class="muted">Online means a game tab is sailing the shared sea and keeps its movement lease. A captain on an offline voyage is not online.</p>
         {% else %}
             <p><span class="badge warn">Offline</span></p>
+            <p class="muted">No game tab of this account holds a movement lease. Ships on offline voyages are listed under Captains.</p>
         {% endif %}
     </section>
     <section class="panel" aria-labelledby="captains-h">
