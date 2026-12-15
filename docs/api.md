@@ -223,7 +223,7 @@ Request: `{"sceneId": "sea:lab-region", "x": 1520.5, "z": -830.2, "headingDeg": 
 
 `outcome` is `stored`, `throttled` (less than 3 s since the last stored report; nothing written) or `rejected_jump` (the move is faster than the scene allows; the last plausible position is kept). An unknown scene is 422 `scene_unknown`; a position outside the chart or port area is 422 `position_out_of_bounds`.
 
-**This is not the protocol described above.** The client reports its own position and the server only bounds it. It feeds the admin world view and nothing else: no gameplay rule, trade or docking check may read it. The `/presence/sync` row of the proposal, with movement plans, nearby players and chat, replaces it. Details: [backend README](../backend/README.md#presence-and-the-world-view).
+**This is not the protocol described above.** The client reports its own position and the server only bounds it. It feeds the admin world view and nothing else: no gameplay rule, trade or docking check may read it. No game build calls it since the shared sea moved to [movement sync](movement-sync.md); the admin's online status and counts read the movement lease instead. The `/presence/sync` row of the proposal, with movement plans, nearby players and chat, replaces it. Details: [backend README](../backend/README.md#presence-and-the-world-view).
 
 ## Daily fishing grounds
 
