@@ -394,6 +394,59 @@ async function commissionCaptain(page: Page, name: string, homePort: string): Pr
   await expect(page.getByRole('status').filter({ hasText: `Captain ${name} is commissioned` })).toBeVisible();
 }
 
+test('inspect either captain from the account or a shared berth without switching the default', async ({ browser }) => {
+  const tag = Date.now().toString(36).slice(-6);
+  const { page, name } = await signedInCaptain(browser, tag);
+  const errors = consoleErrors(page);
+  const mate = `Mate ${tag}`;
+  try {
+    // Both ships sail from Venice. They can be drawn on exactly the same chart point.
+    const join = async () => {
+      const response = await page.request.post('/api/v1/movement/join', {
+        data: { sceneId: 'sea:mediterranean', hullId: 'hero-merchant' },
+      });
+      expect(response.ok()).toBe(true);
+    };
+    await join();
+    await page.getByLabel('Captain’s appearance').selectOption('female');
+    await commissionCaptain(page, mate, 'Venice');
+    await join();
+    await page.goto('/account');
+    const dialog = page.getByRole('dialog');
+    const first = page.locator('.captain-roll-link').filter({ hasText: name });
+    await first.press('Enter');
+    await expect(dialog.getByRole('heading', { name, exact: true })).toBeFocused();
+    await expect(dialog).toContainText('Ship and gear');
+    await expect(dialog).toContainText('Entrepôt');
+    await expect(dialog).toContainText('Recent activity');
+    await page.keyboard.press('Escape');
+    await expect(first).toBeFocused();
+    await page.goto('/account/captains');
+    const chart = page.locator('#captains-map');
+    const label = (who: string) => chart.getByRole('link', { name: 'Details for ' + who }).locator('text');
+    for (const who of [name, mate]) {
+      await label(who).click();
+      await expect(dialog.getByRole('heading', { name: who, exact: true })).toBeFocused();
+      if (who === mate) await expect(dialog).toContainText('Female');
+      await dialog.getByRole('button', { name: 'Close' }).click();
+      await expect(dialog).toBeHidden();
+    }
+    const box = (await label(mate).boundingBox())!;
+    const initial = await chart.getAttribute('viewBox');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    expect(await chart.getAttribute('viewBox')).not.toBe(initial);
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.locator('.captain-card.active h3')).toContainText(mate);
+    expect(errors).toEqual([]);
+  } finally {
+    await page.context().close();
+  }
+});
+
 test('sound preferences follow the account to a new browser session and a different captain', async ({ browser }) => {
   test.setTimeout(480_000);
   const tag = Date.now().toString(36).slice(-6);

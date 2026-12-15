@@ -1,7 +1,7 @@
 {% extends 'base.html.twig' %}
 {% block title %}Your captains{% endblock %}
 {% block card_class %} wide{% endblock %}
-{% block head %}<script type="module" src="{{ asset('ui/captains-map.js') }}"></script>{% endblock %}
+{% block head %}<script type="module" src="{{ asset('ui/captains-map.js') }}"></script><script type="module" src="{{ asset('ui/captain-details.js') }}"></script>{% endblock %}
 {% macro field_error(errors, name) %}{% if errors[name] is defined %}<span class="field-error" id="{{ name }}-error">{{ errors[name] }}</span>{% endif %}{% endmacro %}
 {% block content %}
 <h1>Your captains</h1>
@@ -19,7 +19,7 @@
 <section aria-labelledby="chart-h">
     <h2 id="chart-h">Where your captains are</h2>
     <div class="map-wrap captains-map">
-        <svg id="captains-map" role="img" aria-label="Chart of the Mediterranean with your captains' ships. The list below gives the same positions in words."
+        <svg id="captains-map" role="group" aria-label="Chart of your captains’ ships. Select a captain for details. The list below gives the same positions in words."
              data-chart-url="{{ path('app_captains_chart') }}"
              data-ships="{{ ships|json_encode }}"></svg>
         <div class="map-tools">
@@ -36,7 +36,7 @@
     <ul class="captain-list">
     {% for captain in overview.captains %}
         <li class="captain-card{% if captain.active %} active{% endif %}" data-captain-id="{{ captain.id }}">
-            <h3>{{ captain.name }}{% if captain.active %} <span class="badge good">Default</span>{% endif %}</h3>
+            <h3><a href="{{ path('app_captains_show', {id: captain.id}) }}" data-captain-details aria-haspopup="dialog">{{ captain.name }}</a>{% if captain.active %} <span class="badge good">Default</span>{% endif %}</h3>
             <dl class="facts">
                 <dt>Where</dt><dd>{{ captain.where }}</dd>
                 <dt>Ship</dt><dd>{{ captain.hull }}</dd>
@@ -46,6 +46,7 @@
             </dl>
             <div class="links">
                 <a class="button" href="/?captain={{ captain.id }}">Sail as {{ captain.name }}</a>
+                <a class="button secondary" href="{{ path('app_captains_show', {id: captain.id}) }}" data-captain-details aria-haspopup="dialog">Details<span class="visually-hidden"> of {{ captain.name }}</span></a>
                 <a href="/?captain={{ captain.id }}" target="_blank" rel="noopener" aria-label="Open {{ captain.name }} in a new tab">Open in a new tab</a>
                 {% if not captain.active %}
                 <form method="post" action="{{ path('app_captains_sail', {id: captain.id}) }}">
@@ -73,6 +74,14 @@
                    {% if errors.name is defined %}aria-invalid="true" aria-describedby="name-error"{% endif %}>
             {{ _self.field_error(errors, 'name') }}
         </label>
+        <label>Captain’s appearance
+            <span class="hint">You can change this and choose an outfit in town under Customise.</span>
+            <select name="figure" required {% if errors.figure is defined %}aria-invalid="true" aria-describedby="figure-error"{% endif %}>
+                <option value="male"{% if input.figure == 'male' %} selected{% endif %}>Male</option>
+                <option value="female"{% if input.figure == 'female' %} selected{% endif %}>Female</option>
+            </select>
+            {{ _self.field_error(errors, 'figure') }}
+        </label>
         <label>Home port
             <span class="hint">The captain's ship first joins the sea in this harbour.</span>
             <select name="homePort" required {% if errors.homePort is defined %}aria-invalid="true" aria-describedby="homePort-error"{% endif %}>
@@ -91,4 +100,5 @@
     <p>You have reached your limit of {{ overview.limit }} captain{{ overview.limit == 1 ? '' : 's' }}.</p>
     {% endif %}
 </section>
+{% include 'captains/_dialog.html.twig' %}
 {% endblock %}

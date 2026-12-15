@@ -10,18 +10,35 @@ The account also has a **default captain** (`active_captain_id`): the one a tab 
 
 - a chart of the Mediterranean with a ship marker for each captain at their current position, the default one filled;
 - one card per captain: where they are in words ("On a voyage, 12.4 nmi from Naples"), ship, purse, home port and commission date, with **Sail as …** (opens the game for that captain, `/?captain=ID`), **Open in a new tab** (the same link in a new tab) and **Make default**;
-- the **Commission a new captain** form: a name and a home port, while the account is under its limit.
+- the **Commission a new captain** form for choosing a name, appearance and home port while the account is under its limit.
+
+### Captain details
+
+Select a captain in **Your captains** on `/account`. On the captains page you can also select a ship or its name on the chart, a captain's name in the list or **Details**. Dragging the chart still pans it. Captains at the same berth have separate name labels.
+
+The dialog shows the captain's location and status, home port, commission date, purse, appearance with colour swatches, faction standing and reputation. It lists owned hulls and fitted outfits with their cost, hold capacity, cargo and storage by quantity, mass and average price paid per unit, and up to 20 recent receipts. The receipt and cargo tables use one read-only transaction so a trade in another tab cannot mix new quantities with earlier costs. Before the first trade it shows the starter hull, the pending grant and empty stores.
+
+The dialog loads `GET /account/captains/{id}` once per click with `X-Requested-With: XMLHttpRequest` and gets the dialog's HTML; without JavaScript the same link opens the details as a page. The request is read-only: it changes neither the default captain nor any ship, and it opens no game. The captain row is read with the signed-in account's id in the `WHERE` clause before anything else, so a captain of another account (or none) is `404`. Reads are bounded: one captain row, one position (the captains page's voyage evaluation for one ship), one consistent snapshot of ship items and cargo, at most 20 receipts and the faction tail (at most 6 signal receipts). The `captain_read` rate limit applies (`429` with a message in the dialog). The account page lists its captains from one query and reads no positions or snapshots until a captain is selected.
+
+The dialog is a native `<dialog>`: Escape, the **Close** button or a click on the backdrop closes it, focus moves to the captain's name when the details arrive and returns to the link on close. It fills the screen on narrow phones. Motion is off under `prefers-reduced-motion`.
 
 The page reads positions once when it loads. A ship on an offline voyage is evaluated the way other players see an away ship (bounded steps, progress cached), so a very long voyage can show its last cached step until a later load catches up. Text in the list repeats everything the chart shows.
 
 ## Commissioning
 
-A new captain needs a name and a home port:
+Choose your captain’s name, appearance and home port when commissioning them.
 
 - **Name**: 3 to 24 letters, numbers, spaces, apostrophes and hyphens, starting and ending with a letter or number (the display-name rule). Other players see it over the ship, so it must differ from every other captain's name and from every other account's display name. A new account cannot register a display name a captain already uses. An account's first captain may carry the account's own display name.
+- **Appearance** lets you choose a male or female captain. The figure, clothes, skin tone, hair, beard, ponytail and tricorne remain editable under **Customise** on the quay.
 - **Home port**: one of the region's major ports (settlement rank 1, 32 ports today). The captain's ship first joins the sea on that port's harbour approach, bow toward the quay, within reach of its quay market (the chart spawn is Venice's approach in the same way). A test checks that every home port starts in open water.
 
 The new captain becomes the default one. Their starting purse and starter hull are paid at their first trade, as for every captain ([markets](api.md#markets)).
+
+### Wardrobe
+
+The online game reads the selected captain’s outfit from `GET /api/v1/captain/look`. Saving takes the same captain row lock as trading and writes the existing JSON column. Before the first trade the wardrobe keeps revision zero, leaving the starting purse, hull, receipts and ledger untouched. After the grant, a changed outfit advances the revision once. Resending an identical outfit is a no-op. A reload reads the last saved outfit. Guests and solo voyages keep their own local selections.
+
+Wardrobe v2 adds a `female` boolean. Earlier outfits retain their original figure. An older client saving colours without this field preserves a newer figure choice. The change needs no database migration. When rolling back, restore the matching game build and wardrobe definitions together.
 
 ### The first captain
 
@@ -35,7 +52,7 @@ Each game tab sails one captain. The game picks it when the world loads, from, i
 2. the captain this tab sailed before a reload (`sessionStorage` key `aos.online.tabCaptain.v1`, which is per tab);
 3. the account's default captain.
 
-Only ids in the account's captain list (`GET /api/v1/captains`) count; anything else falls through to the next choice. The tab then names its captain in an `X-Maestrale-Captain: ID` header on every movement (`/api/v1/movement/…`) and quay market (`/api/v1/markets/…`) request. The game installs this as a wrapper around `window.fetch` that touches only same-origin requests to those two paths (`frontend/apps/ocean-lab/src/account/captainPin.ts`), so the shared transport code needs no captain parameter.
+Only ids in the account's captain list (`GET /api/v1/captains`) count; anything else falls through to the next choice. On same-origin requests, [the fetch wrapper](../frontend/apps/ocean-lab/src/account/captainPin.ts) sends `X-Maestrale-Captain: ID` for movement (`/api/v1/movement/…`), quay markets (`/api/v1/markets/…`), wardrobe (`/api/v1/captain/look`) and inventory (`/api/v1/captain/inventory`).
 
 On the server, `App\Http\CaptainPin` reads the header. It only chooses among the signed-in account's own captains: the session still decides the account, and an id that is malformed or not the account's is refused with `409 captain_unknown` before any lock or write. Without the header, a request acts on the default captain, as clients from before this feature do. Each captain has their own movement row, epoch and lease, and their own intent rate-limit bucket (`captain:ID`), so two tabs sailing two captains do not interfere. Each sees the other captain's ship on the shared sea like any other player's.
 
@@ -81,7 +98,7 @@ It is **not additive**: it drops the unique `user_id` indexes on `captain` and `
 
 ## API
 
-`GET /api/v1/captains` (signed in, read rate limit): `{"activeCaptainId": 12|null, "limit": 3, "captains": [{"id", "name", "active"}], "links": {"captains": "/account/captains"}}`; `activeCaptainId` and `active` mark the default captain. Read-only; commissioning and changing the default are HTML forms on the captains page. Movement and market requests take the optional `X-Maestrale-Captain` header ([Tabs](#tabs)). See [API](api.md#captains).
+`GET /api/v1/captains` (signed in, read rate limit): `{"activeCaptainId": 12|null, "limit": 3, "captains": [{"id", "name", "active"}], "links": {"captains": "/account/captains"}}`; `activeCaptainId` and `active` mark the default captain. Read-only; commissioning and changing the default are HTML forms on the captains page. Movement, market, wardrobe and inventory requests take the optional `X-Maestrale-Captain` header ([Tabs](#tabs)). See [API](api.md#captains).
 
 ## Not done yet
 
@@ -89,4 +106,4 @@ It is **not additive**: it drops the unique `user_id` indexes on `captain` and `
 - Choosing the first captain's home port inside the game: the game sends the player to the captains page instead.
 - Live positions on the captains page (it reads them once per load).
 - Choosing the captain inside a running game tab: open another tab from the captains page instead.
-- The captain bootstrap (`GET /api/v1/captain`) and its look and guide commands act on the default captain only; the game's quay markets already return the tab's captain's purse and hold.
+- The captain bootstrap (`GET /api/v1/captain`) and guide command still act on the default captain. The wardrobe reads and writes the tab’s captain, including a new captain awaiting the starting grant.
