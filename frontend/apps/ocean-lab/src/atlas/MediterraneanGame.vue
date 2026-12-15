@@ -550,7 +550,7 @@ onBeforeUnmount(() => {
               </details>
             </div>
           </template>
-          <CaptainMenu v-if="CaptainMenu && account" :account="account" />
+          <CaptainMenu v-if="CaptainMenu && account" :account="account" :leave-sea="game?.leaveForSignOut" />
           <template v-if="online" #settings>
             <label for="nameplates">Names over ships</label>
             <select

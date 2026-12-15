@@ -183,13 +183,15 @@ export function createSession(deps: SessionDeps) {
     if (done === null) state.notice = 'If that address has an account, a link to choose a new password is on its way.';
   }
 
-  async function signOut(): Promise<void> {
+  async function signOut(leaveSea?: () => Promise<(() => void) | undefined>): Promise<void> {
     if (state.busy) return;
     state.busy = true;
     state.feedback = null;
     try {
       if (saving) await saving;
       if (state.phase !== 'signed-in') return;
+      // Stop authenticated helm polls while we still have a session for the final leave.
+      const resume = await leaveSea?.();
       const result = await deps.api.logout();
       if (result.ok || (result.error.kind === 'http' && result.error.status === 401)) {
         resetSound();
@@ -199,6 +201,7 @@ export function createSession(deps: SessionDeps) {
         return;
       }
       state.feedback = describeFailure(result.error);
+      if (!state.expired) resume?.();
     } finally {
       state.busy = false;
     }

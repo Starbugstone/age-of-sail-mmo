@@ -133,6 +133,7 @@ export interface MultiplayerSession {
   resize(): void;
   pick(x: number, y: number, touch: boolean): number | undefined;
   hailing(id: number): boolean;
+  leaveForSignOut(this: void): Promise<(() => void) | undefined>;
   inspect(): MultiplayerInspection;
   dispose(): void;
 }
@@ -268,7 +269,16 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     return out;
   }
 
+  let disposed = false;
   const session: MultiplayerSession = {
+    async leaveForSignOut() {
+      // A displaced tab must never reclaim another tab's helm if sign-out fails.
+      if (!client.isActive()) return;
+      await client.leave();
+      return () => {
+        if (!disposed && client.state === 'stopped') client.join(host.sceneId, host.hullId);
+      };
+    },
     reachedStop: (mark) =>
       !client.voyageActive && client.clock.isSynced ? reachedStop(client.ownPlan, mark, client.serverNow()) : null,
     serverNowMs: () => (client.clock.isSynced ? client.serverNow() : null),
@@ -323,6 +333,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       };
     },
     dispose() {
+      disposed = true;
       for (const off of unsubscribe) off();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);

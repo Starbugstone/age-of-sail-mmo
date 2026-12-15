@@ -408,8 +408,14 @@ test('sound preferences follow the account to a new browser session and a differ
   await menu.getByRole('slider', { name: 'Ambience' }).press('Home');
   await menu.getByRole('slider', { name: 'Effects' }).press('ArrowLeft');
   await expect(menu.getByText('Sound settings apply to all your captains.')).toBeVisible({ timeout: 30000 });
+  const teardown: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('/movement/leave') || path.endsWith('/auth/logout')) teardown.push(path);
+  });
   await menu.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 120000 });
+  expect(teardown).toEqual(['/api/v1/movement/leave', '/api/v1/auth/logout']);
   expect(errors).toEqual([]);
   await page.context().close();
 

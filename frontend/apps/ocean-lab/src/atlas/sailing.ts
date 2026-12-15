@@ -1402,6 +1402,7 @@ export async function sail(
     anchor,
     fish,
     setQuality,
+    leaveForSignOut: session?.leaveForSignOut,
     trim: (amount: number) => sails(adjacentSailPlan(helm.sails, amount)),
     steer(value: number) {
       if (value) cancel();

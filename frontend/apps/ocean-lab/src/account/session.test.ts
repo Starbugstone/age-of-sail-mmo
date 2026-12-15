@@ -80,6 +80,12 @@ function setup(overrides: Partial<GameApi> = {}) {
 
 const down: ApiResult<never> = { ok: false, error: { kind: 'network' } };
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { resolve, promise };
+}
+
 describe('session boot', () => {
   it('goes straight into the game when already signed in', async () => {
     const { session } = setup({ session: vi.fn(async () => as(ada)) });
@@ -232,7 +238,14 @@ describe('in game', () => {
 
   it('signs out and restarts into the front door', async () => {
     const { session, api, restart } = await signedIn();
+    const leave = deferred<() => void>();
+    const resume = vi.fn();
+    const logout = session.signOut(() => leave.promise);
     await session.signOut();
+    expect(api.logout).not.toHaveBeenCalled();
+    leave.resolve(resume);
+    await logout;
+    expect(resume).not.toHaveBeenCalled();
     expect(api.logout).toHaveBeenCalledTimes(1);
     expect(session.state.phase).toBe('signed-out');
     expect(restart).toHaveBeenCalledTimes(1);
@@ -242,7 +255,9 @@ describe('in game', () => {
     const { session, restart } = await signedIn({
       logout: vi.fn(async (): Promise<ApiResult<null>> => ({ ok: false, error: { kind: 'timeout' } })),
     });
-    await session.signOut();
+    const resume = vi.fn();
+    await session.signOut(async () => resume);
+    expect(resume).toHaveBeenCalledOnce();
     expect(session.state.phase).toBe('signed-in');
     expect(session.state.feedback?.code).toBe('timeout');
     expect(restart).not.toHaveBeenCalled();
@@ -304,12 +319,6 @@ describe('in game', () => {
 describe('account sound', () => {
   const mix = { muted: true, volume: 35, ambient: 80, effects: 0, revision: 3 };
   const user = { ...ada, sound: mix };
-
-  function deferred<T>() {
-    let resolve!: (value: T) => void;
-    const promise = new Promise<T>((done) => (resolve = done));
-    return { resolve, promise };
-  }
 
   it('restores the mix on login and on a fresh session without writing it back', async () => {
     const first = setup({ login: async () => ok(user) });
