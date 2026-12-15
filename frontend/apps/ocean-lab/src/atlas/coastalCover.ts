@@ -1,0 +1,249 @@
+import { nearElevation, radius, step } from './coastalMesh';
+
+export const contactSize = 768;
+export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+export function smooth(from: number, to: number, value: number) {
+  const t = clamp01((value - from) / (to - from));
+  return t * t * (3 - 2 * t);
+}
+
+/** Signed, stable even at negative chart coordinates and across tile changes. */
+function grain(i: number, j: number) {
+  let h = Math.imul(i, 0x1f123bb5) ^ Math.imul(j, 0x5f356495);
+  h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+  return (h ^ (h >>> 16)) / 2147483648;
+}
+export function pigment(u: number, v: number) {
+  const i = Math.floor(u),
+    j = Math.floor(v);
+  const a = u - i,
+    b = v - j;
+  const s = a * a * (3 - 2 * a),
+    t = b * b * (3 - 2 * b);
+  const first = grain(i, j) * (1 - s) + grain(i + 1, j) * s;
+  const second = grain(i, j + 1) * (1 - s) + grain(i + 1, j + 1) * s;
+  return first * (1 - t) + second * t;
+}
+
+// Two painted variations per species, each paired with a second view of
+// the same crown. Keep the order in step with the canopy sheet.
+export const species = ['olive', 'pine', 'cypress', 'scrub', 'reed', 'grass'] as const;
+type Species = (typeof species)[number];
+
+function instances() {
+  const tiers = [[], [], []] as number[][];
+  return {
+    add(
+      tier: number,
+      x: number,
+      y: number,
+      z: number,
+      span: number,
+      height: number,
+      angle: number,
+      style: number,
+      tone: number,
+    ) {
+      tiers[tier]!.push(x, y, z, span, height, angle, style, tone);
+    },
+    finish() {
+      const counts: number[] = [];
+      const data = new Float32Array(tiers.reduce((sum, tier) => sum + tier.length, 0));
+      let offset = 0;
+      for (const tier of tiers) {
+        data.set(tier, offset);
+        offset += tier.length;
+        counts.push(offset / 8);
+      }
+      return { data, counts };
+    },
+  };
+}
+
+/** One contact channel per preset, plus the taller crowns that cast a
+ * directional shadow. Mipmaps soften the footprints offshore. */
+function shade(pixels: Uint8Array, x: number, z: number, metres: number, density: number, tier = 0, canopy = false) {
+  const scale = contactSize / (2 * radius);
+  const cx = (x + radius) * scale - 0.5,
+    cz = (z + radius) * scale - 0.5;
+  const span = Math.max(1.2, metres * scale);
+  const x0 = Math.max(0, Math.ceil(cx - span)),
+    x1 = Math.min(contactSize - 1, Math.floor(cx + span));
+  const z0 = Math.max(0, Math.ceil(cz - span)),
+    z1 = Math.min(contactSize - 1, Math.floor(cz + span));
+  for (let j = z0; j <= z1; j++)
+    for (let i = x0; i <= x1; i++) {
+      const falloff = 1 - ((i - cx) ** 2 + (j - cz) ** 2) / (span * span);
+      if (falloff <= 0) continue;
+      const base = 4 * (j * contactSize + i);
+      const ink = Math.round(255 * density * falloff * falloff);
+      for (let channel = tier; channel < 3; channel++) pixels[base + channel] = Math.max(pixels[base + channel]!, ink);
+      if (canopy) pixels[base + 3] = Math.max(pixels[base + 3]!, ink);
+    }
+}
+
+interface Site {
+  // Seed with the absolute coordinates and emit offsets in the current patch.
+  x: number;
+  z: number;
+  dx: number;
+  dz: number;
+  height: number;
+  shore: number;
+  district: number;
+  slope: number;
+  sx: number;
+  sz: number;
+  grove: number;
+  dry: number;
+  farm: number;
+}
+
+export function coverBuilder(heights: Float32Array) {
+  const contact = new Uint8Array(contactSize * contactSize * 4);
+  const trees = instances(),
+    plants = instances(),
+    stones = instances();
+  return {
+    district(x: number, z: number) {
+      shade(contact, x, z, 14, 0.9, 0, true);
+    },
+    place(site: Site) {
+      const { x, z, dx, dz, height: h, shore: d, slope, grove, dry, farm, sx, sz } = site;
+      const range = Math.max(Math.abs(dx), Math.abs(dz));
+      if (range > 3072 || d <= 1.5 || h >= 1700) return;
+      const near = range < radius - step;
+      const seed = (grain(x + 389, z - 927) + 1) * 0.5;
+      const r = (grain(z + 281, x + 91) + 1) * 0.5;
+      const tuft = (grain(x - 111, z + 563) + 1) * 0.5;
+      const size = 0.64 + 0.75 * tuft;
+      const wet = h < 4.8 && d >= 3 && d < 29 && slope < 0.32;
+      const rocky = slope > 0.21 || grove < -0.21;
+      const pocket = near
+        ? smooth(-0.23, 0.29, pigment(x * 0.056 + z * 0.019, z * 0.056 - x * 0.019) + grove * 0.54)
+        : 0;
+      // Broken limestone shelves follow a contour, with occasional gaps
+      // between the exposed beds. Keep the low shore shingle much smaller.
+      const shelf =
+        near &&
+        d > 14 &&
+        h > 7 &&
+        x % 16 === 0 &&
+        z % 16 === 0 &&
+        seed <
+          0.86 *
+            smooth(0.3, 0.64, slope) *
+            smooth(-0.16, 0.5, 0.49 - 0.55 * pocket - 0.64 * grove) *
+            smooth(-0.24, 0.63, Math.sin(0.16 * h + 0.017 * x + 0.009 * z + 1.3 * grove));
+      let kind: Species | 'stone';
+      let span: number, height: number;
+      if (shelf) {
+        kind = 'stone';
+        span = size * (23 + 10 * r);
+        height = span * (0.14 + 0.26 * Math.min(1.3, slope) + 0.06 * r);
+      } else if (near && d < 26 && r < (rocky ? 0.4 : 0.08) * (1 - smooth(6, 26, d)) + 0.3 * (1 - smooth(2, 5, d))) {
+        kind = 'stone';
+        span = Math.min(0.78 * d, size * (rocky ? 7.3 : 3.6));
+        height = span * (0.13 + 0.29 * seed + 0.28 * Math.min(1, slope));
+      } else if (near && wet && seed < 0.07 + 0.62 * pocket - 0.18 * dry) {
+        kind = 'reed';
+        span = (4 + 5 * pocket) * size;
+        height = (1.3 + 1.94 * r) * size;
+      } else if (
+        near &&
+        slope < 0.63 &&
+        d > 7 &&
+        seed < 0.04 + 0.32 * pocket + 0.14 * grove - 0.12 * dry - 0.14 * farm
+      ) {
+        kind = r < 0.48 ? 'grass' : 'scrub';
+        span = size * (kind === 'grass' ? 5.5 : 6.7);
+        height = size * (kind === 'grass' ? 1.45 : 3.5);
+      } else {
+        if (d < 17 || slope > 0.7 || x % 16 || z % 16) return;
+        const stand = clamp01(0.43 + 0.82 * grove - 0.39 * dry - 0.38 * farm);
+        if (seed >= stand * (1 - smooth(2200, 3072, range)) * (1 - smooth(0.35, 0.7, slope))) return;
+        kind = r < 0.16 ? 'cypress' : r < 0.52 || farm > 0.38 ? 'olive' : 'pine';
+        height = size * (kind === 'cypress' ? 15.6 : kind === 'pine' ? 12.8 : 8.6);
+        span = height * (kind === 'cypress' ? 0.34 : kind === 'pine' ? 1.32 : 1.46);
+      }
+      // Only jitter where we can interpolate the actual triangle underneath.
+      // Keep the entire footprint clear of the water and quay district.
+      // Even if both axes take the maximum offset, the resulting diagonal
+      // is shorter than the gap left after reserving the canopy or stone.
+      const room = Math.min(d, site.district);
+      span = Math.min(span, room * 1.35);
+      const offset = near ? Math.min(3.6, (room - span * 0.64) * 0.65) : 0;
+      const u = dx + offset * grain(x - 89, z + 7);
+      const v = dz + offset * grain(z + 413, x - 13);
+      const y = near ? nearElevation(heights, (u + radius) / step, (v + radius) / step) : h;
+      if (y <= 0.2) return;
+      const accent = grain(x + 23, z + 211);
+      const priority = range / 3310 + 0.64 * Math.abs(accent) + (kind === 'reed' || kind === 'grass' ? 0.12 : 0);
+      const tier = priority < 0.61 ? 0 : priority < 0.95 ? 1 : 2;
+      const angle = shelf ? Math.atan2(-sx, sz) + 0.33 * accent : Math.PI * grain(z + 73, x + 231);
+      if (kind === 'stone') {
+        stones.add(
+          tier,
+          u,
+          y - (shelf ? 0.8 + 0.12 * r : 0.17) * height,
+          v,
+          span,
+          height,
+          angle,
+          0.085 * accent,
+          (shelf ? 0.46 : 0.75) + 0.33 * r,
+        );
+      } else {
+        const style = 2 * species.indexOf(kind) + Number(grain(x - 329, z + 611) > 0);
+        const batch = range < 830 && (kind === 'pine' || kind === 'olive') ? trees : plants;
+        batch.add(
+          tier,
+          u,
+          y - Math.min(0.7, 0.19 * height),
+          v,
+          span,
+          height,
+          angle,
+          style,
+          0.97 + 0.16 * accent + 0.1 * dry,
+        );
+      }
+      if (!near || shelf) return;
+      const low = kind === 'grass' || kind === 'reed';
+      shade(contact, u, v, (kind === 'stone' ? 1.12 : 0.84) * span, low ? 0.76 : 1, tier, height > 5.5);
+      // Break up the waterline in groups. The distance function is
+      // 1-Lipschitz. Reserve the entire footprint before placing a neighbour.
+      if ((kind !== 'stone' && !low) || tuft < 0.18) return;
+      for (const sign of [-1, 1]) {
+        if (sign === 1 && tuft < 0.56) continue;
+        const scale = sign === 1 ? 0.37 : 0.61;
+        const extent = span * scale;
+        const a = angle + 0.44 * sign;
+        const bx = u + sign * 0.57 * span * Math.cos(a);
+        const bz = v + sign * 0.57 * span * Math.sin(a);
+        if (Math.hypot(bx - dx, bz - dz) + 0.64 * extent >= room) continue;
+        const by = nearElevation(heights, (bx + radius) / step, (bz + radius) / step);
+        if (by <= 0.18) continue;
+        const detail = Math.max(tier, sign === 1 ? 2 : 1);
+        const rise = height * scale;
+        if (kind === 'stone') stones.add(detail, bx, by - 0.13 * rise, bz, extent, rise, a + 0.27, 0, 1);
+        else
+          plants.add(
+            detail,
+            bx,
+            by - 0.21 * rise,
+            bz,
+            extent,
+            rise,
+            a,
+            2 * species.indexOf(kind) + Number(sign === 1),
+            0.83 + 0.08 * accent,
+          );
+        shade(contact, bx, bz, 0.87 * extent, 0.8, detail);
+      }
+    },
+    finish() {
+      return { contact, trees: trees.finish(), plants: plants.finish(), stones: stones.finish() };
+    },
+  };
+}

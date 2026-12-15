@@ -54,6 +54,7 @@ import { soloTraffic, validMerchant, trafficSample, escortMark, type Contact } f
 import { Navigator } from './navigator';
 import { clearance, editCourse } from './navigation';
 import { createCoastline } from './coastline';
+import { PortNameplates } from './portNameplates';
 import { fishingOrder, orderAnchor } from './harbour';
 import {
   TROLL_MIN_SPEED_KN,
@@ -82,6 +83,7 @@ import type { SoloStore } from './soloStore';
 
 import { resolveLook, starterLook, type CaptainLook } from '../port/appearance';
 import { berth, townSound, walkRoute } from '../port/paths';
+import { districtFor, type District } from '../port/district';
 import { sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 
@@ -219,6 +221,7 @@ export async function sail(
   let skipper = resolveLook(starterLook);
   let walking: Vec2 | null = null;
   let dockedTown: string | undefined;
+  let streets: District | undefined;
   let confirmed: Vec2 = berth;
   let facing = 0;
   let outfit = starterLook;
@@ -257,13 +260,14 @@ export async function sail(
   rig.zoom = 0.19;
   rig.orbitOffset = 0.14;
   scene.activeCamera = rig.camera;
-  let sun = sunlight(Date.now(), start.pos);
+  let sunUtc = Date.now();
+  let sun = sunlight(sunUtc, start.pos);
   const environment = createEnvironment(scene, {
     sun,
     initial: { wind: { fromRad: start.headingRad + 1.7, speedMs: 6.5 }, seaState: 'breeze', timeOfDayHours: sun.hour },
   });
   const ocean = createOcean(scene, { environment });
-  const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text));
+  const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
@@ -324,6 +328,7 @@ export async function sail(
   };
   ocean.addWakeSource(wake);
   const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean.sampler, ARROW_REACH_M);
+  const portNames = new PortNameplates(scene, canvas);
   const merchants = new RemoteFleet({
     scene,
     canvas,
@@ -865,7 +870,7 @@ export async function sail(
         onGuestVoyageEnded: (end) => ui.fail(`Guest voyage ended. ${end.message}`),
         town() {
           if (!dockedTown || !walking) return;
-          const path = walkRoute(confirmed, { x: walking.x, z: walking.z }).slice(0, 24);
+          const path = walkRoute(confirmed, { x: walking.x, z: walking.z }, streets).slice(0, 24);
           return { port: dockedTown, heading: facing, look: outfit, path };
         },
         onTown(own, entries) {
@@ -971,7 +976,6 @@ export async function sail(
       })
     : null;
   const utcNow = () => session?.serverNowMs() ?? Date.now();
-  let nextSun = 0;
   function setQuality(q: QualityPreset) {
     if (q !== quality) {
       quality = q;
@@ -980,7 +984,7 @@ export async function sail(
     engine.setHardwareScalingLevel(q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio));
     rig.setDeckView(ship.spec, q);
     buoyancy.setQuality?.(q);
-    for (const s of [environment, ocean, ship, session, wildlife]) s?.setQuality(q);
+    for (const s of [environment, ocean, coast, ship, session, wildlife]) s?.setQuality(q);
   }
   setQuality(quality);
   function save() {
@@ -998,6 +1002,7 @@ export async function sail(
     () => {
       engine.resize();
       waypoint.resize(canvas);
+      portNames.resize();
       session?.resize();
       merchants.resize();
     },
@@ -1014,6 +1019,7 @@ export async function sail(
     last = now;
     if (!joined || (!online && ui.covered() && !walking) || document.hidden) {
       waypoint.project(false);
+      portNames.hide();
       return;
     }
     const { wind, seaState } = environment.environment;
@@ -1137,14 +1143,15 @@ export async function sail(
       focus: rig.focus,
       reducedMotion,
     };
-    if (rebase || now >= nextSun) {
-      sun = sunlight(utcNow(), m.pos);
+    const utc = utcNow();
+    // Sample the sun and the helm from the same clock, including after a server clock correction.
+    if (rebase || Math.abs(utc - sunUtc) >= 1000) {
+      sunUtc = utc;
+      sun = sunlight(utc, m.pos);
       environment.setSun(sun);
-      nextSun = now + 1000;
     }
     environment.update(ctx);
     ship.applyPose(pose);
-    const utc = utcNow();
     const nets = drawGear(utc, rebase);
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
@@ -1215,7 +1222,11 @@ export async function sail(
       wildlife.update(ctx);
       scene.render();
     }
-    waypoint.project(!ui.covered() && !ui.hidden());
+    const showMarks = !ui.covered() && !ui.hidden();
+    waypoint.project(showMarks);
+    if (showMarks && live && ready && terrainReady && ui.atHelm()) {
+      portNames.project(m.pos, origin, environment.isDark, reducedMotion);
+    } else portNames.hide();
     if (now - lastSave > 10000) {
       save();
       lastSave = now;
@@ -1281,7 +1292,7 @@ export async function sail(
         const boil = hearBoils(wildlife.boils, local.x, local.z, heardBoil);
         const gulls = wildlife.companyGulls;
         audio.update({
-          town: walking ? townSound(walking, sun.hour) : null,
+          town: walking ? townSound(walking, sun.hour, streets) : null,
           apparentWindMs: apparent.speedMs,
           speedMs: m.speedMs,
           sailFill: m.sailFill,
@@ -1346,6 +1357,7 @@ export async function sail(
     },
     visit(port?: string) {
       dockedTown = port;
+      streets = port ? districtFor(port) : undefined;
       confirmed = berth;
       walking = port ? berth : null;
       facing = 0;
@@ -1416,6 +1428,7 @@ export async function sail(
       helm.dispose();
       delete (window as unknown as { __maestrale?: unknown }).__maestrale;
       waypoint.dispose();
+      portNames.dispose();
       engine.stopRenderLoop();
       coast.dispose();
       session?.dispose();

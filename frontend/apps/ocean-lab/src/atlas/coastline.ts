@@ -1,3 +1,6 @@
+import { coastalMaterials } from './coastalMaterial';
+import { scatter } from './coastalScatter';
+import { nearElevation } from './coastalMesh';
 import { outskirts } from './outskirts';
 import { limewash } from '../port/artMesh';
 import { Constants } from '@babylonjs/core/Engines/constants';
@@ -8,18 +11,30 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
-import type { OceanSystem, Vec2 } from '@aos/contracts';
+import type { EnvironmentSystem, OceanSystem, QualityPreset, Vec2 } from '@aos/contracts';
 import { radius, side, step, type Terrain } from './relief';
 import { distance, ports } from './geography';
 import { createWaterfront } from './townScene';
 
 /** Keep the high-resolution seabed under the ship while the next patch is built off-thread. */
-export function createCoastline(scene: Scene, ocean: OceanSystem, origin: Vec2, fail: (message: string) => void) {
+export function createCoastline(
+  scene: Scene,
+  ocean: OceanSystem,
+  origin: Vec2,
+  fail: (message: string) => void,
+  lighting: EnvironmentSystem & { readonly lampLevel: number },
+) {
   const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
-  const land = new StandardMaterial('Coastal slopes', scene);
-  land.specularColor = Color3.Black();
-  land.backFaceCulling = false;
-  land.diffuseTexture = limewash(scene);
+  const materials = coastalMaterials(scene, origin, lighting);
+  const plaster = new StandardMaterial('Outer district limewash', scene);
+  plaster.specularColor = Color3.Black();
+  plaster.backFaceCulling = false;
+  plaster.twoSidedLighting = true;
+  plaster.diffuseTexture = limewash(scene);
+  const amber = new StandardMaterial('Distant lamplight', scene);
+  amber.disableLighting = true;
+  let quality: QualityPreset = 'medium';
+  let setScatter: ReturnType<typeof scatter> | undefined;
   const towns = new Map<string, ReturnType<typeof createWaterfront>['waterfront']>();
   let tile: { mesh: Mesh; texture: RawTexture; center: Vec2 } | undefined;
   let requested: Vec2 | undefined, lastCheck: Vec2 | undefined;
@@ -29,26 +44,39 @@ export function createCoastline(scene: Scene, ocean: OceanSystem, origin: Vec2, 
       fail('Coastal elevation data unavailable. Reload to try again.');
       return;
     }
-    const { center, heights, positions, indices, colors, uv } = data;
+    const { center, heights, positions, indices, colors, normals, sky } = data;
     if (!requested || distance(center, requested) > 0) return;
     const mesh = new Mesh('Mediterranean coast', scene);
+    const reflections: Mesh[] = [];
+    setScatter = undefined;
     if (indices.length) {
       const vd = new VertexData();
       vd.positions = positions;
       vd.indices = indices;
       vd.colors = colors;
-      vd.uvs = uv;
-      const normals = new Float32Array(positions.length);
-      VertexData.ComputeNormals(positions, indices, normals);
       vd.normals = normals;
       vd.applyToMesh(mesh);
-      mesh.material = land;
+      mesh.setVerticesData('ridge', sky, false, 4);
+      materials.setTile(center, data.contact);
+      mesh.material = materials.land;
+      setScatter = scatter(mesh, data, materials);
+      setScatter(quality);
       mesh.receiveShadows = true;
       if (data.sites.length) {
-        const suburbs = outskirts(scene, data.sites);
-        suburbs.unfreezeWorldMatrix();
-        suburbs.parent = mesh;
-        suburbs.material = land;
+        const { blocks, lamps } = outskirts(scene, data);
+        for (const child of [blocks, lamps]) {
+          child.unfreezeWorldMatrix();
+          child.parent = mesh;
+          reflections.push(child);
+        }
+        blocks.material = plaster;
+        lamps.material = amber;
+        const dusk = scene.onBeforeRenderObservable.add(() => {
+          const level = lighting.lampLevel;
+          lamps.setEnabled(level > 0.02);
+          amber.emissiveColor.set(level, level * 0.68, level * 0.33);
+        });
+        mesh.onDisposeObservable.addOnce(() => dusk.remove());
       }
     }
     const texture = RawTexture.CreateRTexture(
@@ -69,20 +97,17 @@ export function createCoastline(scene: Scene, ocean: OceanSystem, origin: Vec2, 
       bounds: { minX, minZ, maxX: minX + 2 * radius, maxZ: minZ + 2 * radius },
       nodeAligned: true,
       elevationTexture: texture,
-      reflectionMeshes: indices.length ? [mesh] : [],
+      reflectionMeshes: indices.length
+        ? [
+            mesh,
+            ...reflections,
+            ...[...towns.values()]
+              .filter((root) => distance(root.position, mesh.position) < radius)
+              .flatMap((root) => root.getChildMeshes()),
+          ]
+        : [],
       elevationAt(x, z) {
-        const u = (x - minX) / step,
-          v = (z - minZ) / step;
-        const i = Math.min(side - 2, Math.floor(u)),
-          j = Math.min(side - 2, Math.floor(v)),
-          fx = u - i,
-          fz = v - j;
-        const k = j * side + i;
-        const a = heights[k]!,
-          b = heights[k + 1]!,
-          c = heights[k + side]!,
-          d = heights[k + side + 1]!;
-        return fx >= fz ? a + fx * (b - a) + fz * (d - b) : a + fx * (d - c) + fz * (c - a);
+        return nearElevation(heights, (x - minX) / step, (z - minZ) / step);
       },
     });
     tile?.mesh.dispose();
@@ -90,6 +115,11 @@ export function createCoastline(scene: Scene, ocean: OceanSystem, origin: Vec2, 
     tile = { mesh, texture, center };
   };
   return {
+    setQuality(q: QualityPreset) {
+      quality = q;
+      materials.setQuality(q);
+      setScatter?.(q);
+    },
     update(p: Vec2, rebase = false) {
       if (rebase || !lastCheck || distance(lastCheck, p) > 80) {
         lastCheck = { ...p };
@@ -105,9 +135,14 @@ export function createCoastline(scene: Scene, ocean: OceanSystem, origin: Vec2, 
             continue;
           }
           if (!root && range < 2300) {
-            root = createWaterfront(scene, town, (ok) => {
-              if (!ok) console.warn('Landmark unavailable', town.id);
-            }).waterfront;
+            root = createWaterfront(
+              scene,
+              town,
+              (ok) => {
+                if (!ok) console.warn('Landmark unavailable', town.id);
+              },
+              lighting,
+            ).waterfront;
             towns.set(town.id, root);
           }
           if (root) {
@@ -126,6 +161,10 @@ export function createCoastline(scene: Scene, ocean: OceanSystem, origin: Vec2, 
     },
     dispose() {
       worker.terminate();
+      tile?.mesh.dispose();
+      materials.dispose();
+      plaster.dispose(false, true);
+      amber.dispose();
       tile?.texture.dispose();
     },
   };

@@ -1,10 +1,14 @@
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture';
+import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { Plane } from '@babylonjs/core/Maths/math.plane';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Scene } from '@babylonjs/core/scene';
 
 /** Sheltered harbour ripples, separate from the open-sea simulation. */
-export function harbourWater(scene: Scene, daylight: number) {
+export function harbourWater(scene: Scene, daylight: number, district?: TransformNode) {
   const mesh = CreateGround('Velastra • harbour basin', { width: 1700, height: 1700 }, scene);
   mesh.position.y = -1.6;
   mesh.isPickable = false;
@@ -16,9 +20,14 @@ export function harbourWater(scene: Scene, daylight: number) {
     attribute vec3 position;
     uniform mat4 worldViewProjection;
     varying vec2 basin;
-    void main(){basin=position.xz; gl_Position=worldViewProjection*vec4(position,1.);}`,
+    varying vec4 screen;
+    void main(){basin=position.xz; screen=worldViewProjection*vec4(position,1.);gl_Position=screen;}`,
       fragmentSource: `precision highp float;
     varying vec2 basin;
+    varying vec4 screen;
+    #ifdef HARBOUR_MIRROR
+    uniform sampler2D harbour;
+    #endif
     uniform float t,daylight;
     uniform vec3 eye;
     void main(){
@@ -31,7 +40,7 @@ export function harbourWater(scene: Scene, daylight: number) {
       float b=sin(p.x*3.-p.y*14.-t*1.8+a*.6);
       float c=sin(p.x*18.+p.y*34.+a+b+t*2.);
       float d=cos(p.x*27.-p.y*45.+b+a-t*2.7);
-      float waves=(.36*a+.33*b+.18*c+.13*d)*(1.-smoothstep(8.,75.,dist));
+      float waves=(.36*a+.33*b+.18*c+.13*d)*(1.-smoothstep(13.,140.,dist));
       vec3 n=normalize(vec3(.08*a+.036*c,1.+dist*.021,.09*b+.05*d));
       float facing=max(0.,dot(n,v));
       float fresnel=pow(1.-facing,3.);
@@ -44,18 +53,39 @@ export function harbourWater(scene: Scene, daylight: number) {
       col+=vec3(1.,.95,.77)*pow(glint,103.);
       col+=vec3(.19,.27,.25)*smoothstep(.59,.95,waves);
       col=mix(col,sky,smoothstep(28.,370.,dist));
-      gl_FragColor=vec4(col*mix(vec3(.16,.24,.34),vec3(1.),daylight),1.);
+      col*=mix(vec3(.16,.24,.34),vec3(1.),daylight);
+      #ifdef HARBOUR_MIRROR
+      vec2 uv=.5+.5*screen.xy/screen.w + vec2(.25*n.x,.43*n.z+.01*waves);
+      vec4 image=texture2D(harbour,clamp(uv,0.,1.));
+      col=mix(col,image.rgb*vec3(.77,.85,.85),image.a*(.37+.4*fresnel));
+      #endif
+      gl_FragColor=vec4(col,1.);
     }`,
     },
-    { attributes: ['position'], uniforms: ['worldViewProjection', 't', 'daylight', 'eye'] },
+    { attributes: ['position'], uniforms: ['worldViewProjection', 't', 'daylight', 'eye'], samplers: ['harbour'] },
   );
+  // The directory camera sees the entire harbour. The walking camera usually
+  // points inland, so it only pays for the basic ripple shader.
+  const mirror = district && new MirrorTexture('Basin reflection', { width: 512, height: 288 }, scene, false);
+  if (mirror && district) {
+    mirror.mirrorPlane = new Plane(0, -1, 0, mesh.position.y);
+    mirror.clearColor = new Color4(0, 0, 0, 0);
+    mirror.renderList = district.getChildMeshes();
+    mirror.renderParticles = false;
+    scene.customRenderTargets.push(mirror);
+    material.setTexture('harbour', mirror).setDefine('HARBOUR_MIRROR', true);
+  }
   material.setFloat('daylight', daylight);
   mesh.material = material;
   return {
-    update(t: number, eye: Vector3) {
-      material.setFloat('t', t).setVector3('eye', eye);
+    reflect(ship: TransformNode) {
+      if (mirror && district) mirror.renderList = [...district.getChildMeshes(), ...ship.getChildMeshes()];
+    },
+    update(t: number, eye: Vector3, level = daylight) {
+      material.setFloat('t', t).setVector3('eye', eye).setFloat('daylight', level);
     },
     dispose() {
+      mirror?.dispose();
       mesh.dispose();
       material.dispose();
     },
