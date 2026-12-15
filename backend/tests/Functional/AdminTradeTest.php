@@ -33,7 +33,9 @@ final class AdminTradeTest extends WebCase
         $this->client->loginUser($this->user('Fleet keeper', admin: true));
         $this->client->request('GET', '/admin/fleet?lane=0');
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('table', 'Salt Finch 1');
+        self::assertSelectorTextContains('table', 'Salt Finch of Durrës');
+        $this->client->request('GET', '/admin/fleet?q='.rawurlencode('salt finch of durrës'));
+        self::assertSelectorTextContains('.panel', 'Salt Finch of Durrës');
         $url = '/admin/fleet/positions.json?npc=1';
         $this->client->request('GET', $url);
         $before = $this->json()['ships'][0];
@@ -45,6 +47,8 @@ final class AdminTradeTest extends WebCase
         self::assertCount(128, $ships);
         self::assertSame($before['x'], $ships[0]['x']);
         self::assertSame('Sea Lark', $ships[0]['name']);
+        $this->client->request('GET', '/admin/fleet?q='.rawurlencode('Salt Finch of Durrës'));
+        self::assertSelectorTextNotContains('.panel', 'Salt Finch of Durrës · #1');
         $clock->sleep(60);
         $this->client->request('GET', $url);
         $at = $this->json()['ships'][0];
@@ -90,7 +94,7 @@ final class AdminTradeTest extends WebCase
         $this->client->request('GET', '/admin/fleet?q=New%20Dawn');
         self::assertSelectorTextContains('.panel', 'New Dawn');
         $this->client->request('GET', '/admin/fleet?q=1');
-        self::assertSelectorTextContains('.panel', 'Salt Finch 1');
+        self::assertSelectorTextContains('.panel', 'Salt Finch of Durrës');
         $this->client->request('GET', '/admin/fleet/ship?id='.$new['id']);
         $this->client->submitForm('Confirm deletion');
         $actual = self::getContainer()->get(Shipping::class)->flow($lane['a'], $now, $now + 30000);

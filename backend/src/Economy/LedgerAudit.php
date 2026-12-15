@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Economy;
 
 use App\Captain\CaptainCatalog;
+use App\Shipyard\Refits;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -12,7 +13,7 @@ use Doctrine\DBAL\Connection;
  * Read-only and bounded: the caller walks captain ids in batches. All seven invariants, plus ids
  * unknown to the catalogue: 1 purse = sum of silver lines; 2 cargo = sum of cargo lines;
  * 3 market receipts move -/+ total silver and +/- units of their commodity in the hold, with
- * their port as counterparty, nothing else; 4 items are granted only at creation; 5 silver and
+ * their port as counterparty, nothing else; 4 only the starter hull and paid refits; 5 silver and
  * cargo appear and vanish only at their sources; 6 no balance out of range, no empty cargo row;
  * 7 each balance_after = previous + delta.
  */
@@ -148,14 +149,43 @@ final class LedgerAudit
     private function items(int $from, int $to): array
     {
         $problems = [];
-        foreach ($this->db->fetchAllAssociative(
-            'SELECT c.id,
-                    (SELECT COUNT(*) FROM captain_ship_item i WHERE i.captain_id = c.id) AS items,
-                    (SELECT COALESCE(SUM(i.price_paid_minor), 0) FROM captain_ship_item i WHERE i.captain_id = c.id) AS paid
-             FROM captain c WHERE c.id BETWEEN ? AND ? AND c.revision > 0 HAVING items <> 1 OR paid <> 0',
+        $owned = $expected = [];
+        $starter = $this->catalog->starterHull();
+        foreach ($this->db->iterateAssociative(
+            'SELECT c.id, i.item_id, i.price_paid_minor FROM captain c
+             LEFT JOIN captain_ship_item i ON i.captain_id = c.id
+             WHERE c.id BETWEEN ? AND ? AND c.revision > 0',
             [$from, $to],
         ) as $r) {
-            $problems[] = \sprintf('invariant 4: captain %d owns %d item(s) paid %d; only the starter hull, free at creation, is granted', $r['id'], $r['items'], $r['paid']);
+            $id = (int) $r['id'];
+            $expected[$id] = [$starter => 0];
+            $owned[$id] ??= [];
+            if (null !== $r['item_id']) {
+                $owned[$id][(string) $r['item_id']] = (int) $r['price_paid_minor'];
+            }
+        }
+        foreach ($this->db->iterateAssociative(
+            "SELECT r.id, r.captain_id, r.response, COUNT(l.id) AS entries, SUM(l.delta) AS paid
+             FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'refit'
+             GROUP BY r.id, r.captain_id, r.response",
+            [$from, $to],
+        ) as $r) {
+            $id = (int) $r['captain_id'];
+            $receipt = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
+            $item = $receipt['itemId'] ?? null;
+            $price = $receipt['total'] ?? null;
+            if (!isset($expected[$id]) || !\is_string($item) || !Refits::known($item) || isset($expected[$id][$item])
+                || !\is_int($price) || $price <= 0 || 1 !== (int) $r['entries'] || -$price !== (int) $r['paid']) {
+                $problems[] = \sprintf('invariant 4: captain %d refit receipt %d needs one new item and one matching debit', $id, $r['id']);
+                continue;
+            }
+            $expected[$id][$item] = $price;
+        }
+        foreach ($owned as $id => $items) {
+            if (\count($items) !== \count($expected[$id]) || [] !== array_diff_assoc($items, $expected[$id])) {
+                $problems[] = \sprintf('invariant 4: captain %d owns %d item(s) paid %d, inconsistent with the free starter hull and paid refits', $id, \count($items), array_sum($items));
+            }
         }
 
         return $problems;
@@ -170,12 +200,31 @@ final class LedgerAudit
              FROM ledger_entry l JOIN action_receipt r ON r.id = l.receipt_id
              WHERE l.captain_id BETWEEN ? AND ? AND NOT (
                   (l.account = 'purse' AND l.delta > 0 AND l.counterparty = 'grant:start' AND r.command = 'create')
+               OR (r.command = 'refit' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta < 0
+                   AND l.counterparty = COALESCE(CONCAT('shipyard:', JSON_VALUE(r.response, '$.settlementId')), ''))
+               OR (r.command = 'signal' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta > 0
+                   AND l.counterparty = COALESCE(CONCAT('signal:', JSON_VALUE(r.response, '$.action')), ''))
                OR (r.command='fishing' AND l.account='hold' AND l.asset='fresh-fish' AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 9 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))
                OR (r.command = 'transfer' AND l.account IN ('hold', 'entrepot') AND l.counterparty IN ('hold', 'entrepot') AND l.account <> l.counterparty)
                OR (l.account IN ('purse', 'hold') AND l.counterparty LIKE 'market:%' AND r.command = 'market'))",
             [$from, $to],
         ) as $r) {
             $problems[] = \sprintf('invariant 5: captain %d ledger row %d moves %s %s by %s via "%s" in a %s receipt', $r['captain_id'], $r['id'], $r['account'], $r['asset'], $r['delta'], $r['counterparty'], $r['command']);
+        }
+
+        foreach ($this->db->iterateAssociative(
+            "SELECT r.id, r.captain_id, r.response, COUNT(l.id) AS entries, SUM(l.delta) AS reward
+             FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'signal'
+             GROUP BY r.id, r.captain_id, r.response",
+            [$from, $to],
+        ) as $r) {
+            $receipt = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
+            $amount = $receipt['silverMinor'] ?? null;
+            if (!\is_int($amount) || $amount < 0 || !\in_array($receipt['action'] ?? null, ['warn', 'menace', 'report', 'inform'], true)
+                || (int) ($amount > 0) !== (int) $r['entries'] || $amount !== (int) $r['reward']) {
+                $problems[] = \sprintf('invariant 5: captain %d faction signal %d has a mismatched reward', $r['captain_id'], $r['id']);
+            }
         }
 
         foreach ($this->db->iterateAssociative(

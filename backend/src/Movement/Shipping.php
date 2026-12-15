@@ -92,6 +92,16 @@ final class Shipping
      */
     public function nearby(Pose $pose, int $now): array
     {
+        return array_column($this->nearbyFleet($pose, $now), 'plan');
+    }
+
+    /**
+     * The same ten ships as the roster, with the lane and timing needed to sweep a movement plan.
+     *
+     * @return list<array{range:float,plan:MerchantPlan,lane:Lane,ship:Vessel}>
+     */
+    public function nearbyFleet(Pose $pose, int $now): array
+    {
         $x = (int) floor($pose->x / 5000);
         $z = (int) floor($pose->z / 5000);
         $ships = [];
@@ -104,12 +114,12 @@ final class Shipping
                 if ($ship['revision']) {
                     $plan['npc'] = ['id' => $ship['id'], 'name' => $ship['name'], 'hullId' => $ship['hullId']];
                 }
-                $ships[] = ['range' => $range, 'plan' => $plan];
+                $ships[] = ['range' => $range, 'plan' => $plan, 'lane' => $lanes[$ship['route']], 'ship' => $ship];
             }
         }
         usort($ships, static fn (array $a, array $b): int => $a['range'] <=> $b['range']);
 
-        return array_column(array_slice($ships, 0, 10), 'plan');
+        return array_slice($ships, 0, 10);
     }
 
     /** One carrier in four trades at the public stalls. Count calls directly, even after an idle period.

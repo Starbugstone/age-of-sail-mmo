@@ -14,6 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class VoyageMigrationTest extends KernelTestCase
 {
     private const VERSION = 'App\\Migrations\\Version20261213213000';
+    private const REFITS = 'App\\Migrations\\Version20261215120000';
 
     public function testMigrationGoesDownAndUpAgain(): void
     {
@@ -21,13 +22,19 @@ final class VoyageMigrationTest extends KernelTestCase
         self::assertTrue($this->tableExists(), 'The test schema is migrated.');
 
         try {
+            $this->console('doctrine:migrations:execute', self::REFITS, '--down');
+            self::assertStringNotContainsString('refits', $this->console('dbal:run-sql', '--force-fetch', "SHOW COLUMNS FROM movement_actor LIKE 'refits'"));
             $this->console('doctrine:migrations:execute', self::VERSION, '--down');
             self::assertFalse($this->tableExists(), 'down() drops movement_voyage.');
             self::assertTrue($this->tableExists('movement_actor'), 'down() leaves movement_actor.');
         } finally {
             $this->console('doctrine:migrations:execute', self::VERSION, '--up');
+            $this->console('doctrine:migrations:execute', self::REFITS, '--up');
         }
         self::assertTrue($this->tableExists(), 'up() creates movement_voyage again.');
+        foreach (['movement_actor', 'movement_voyage'] as $table) {
+            self::assertStringContainsString('refits', $this->console('dbal:run-sql', '--force-fetch', "SHOW COLUMNS FROM $table LIKE 'refits'"));
+        }
         self::assertStringContainsString('movement_actor', $this->console('dbal:run-sql', '--force-fetch', "SELECT REFERENCED_TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'movement_voyage' AND COLUMN_NAME = 'actor_id' AND REFERENCED_TABLE_NAME IS NOT NULL"), 'Voyages key on the movement actor id.');
         $this->console('doctrine:migrations:up-to-date');
     }

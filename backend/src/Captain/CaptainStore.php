@@ -115,6 +115,45 @@ final class CaptainStore
         return false !== $this->db->fetchOne('SELECT 1 FROM captain WHERE id = ? AND user_id = ?', [$captainId, $userId]);
     }
 
+    /**
+     * Read purse, goods and acquisition costs in one snapshot. The left join keeps an
+     * empty hold distinct from a captain still waiting for the starting grant.
+     *
+     * @return array{hold:array<string,int>, cost:array<string,int|null>, purse:int|null}
+     */
+    public function holdForUser(int $userId, ?int $captainId): array
+    {
+        $rows = $this->db->fetchAllAssociative(
+            "SELECT c.purse_minor, g.commodity_id, g.units, g.cost_minor
+             FROM captain c JOIN user_account u ON u.id = c.user_id
+             LEFT JOIN captain_cargo g ON g.captain_id = c.id AND g.store = 'hold'
+             WHERE c.user_id = ? AND c.id = COALESCE(?, u.active_captain_id) AND c.revision > 0
+             ORDER BY g.commodity_id",
+            [$userId, $captainId],
+        );
+        $hold = $cost = [];
+        foreach ($rows as $row) {
+            if (null !== $row['commodity_id']) {
+                $id = (string) $row['commodity_id'];
+                $hold[$id] = (int) $row['units'];
+                $cost[$id] = null === $row['cost_minor'] ? null : (int) $row['cost_minor'];
+            }
+        }
+
+        return ['hold' => $hold, 'cost' => $cost, 'purse' => [] === $rows ? null : (int) $rows[0]['purse_minor']];
+    }
+
+    /** @return array<string, string|bool>|null Includes new captains still waiting for the starting grant. */
+    public function lookForUser(int $userId, ?int $captainId): ?array
+    {
+        $look = $this->db->fetchOne(
+            'SELECT c.look FROM captain c JOIN user_account u ON u.id = c.user_id WHERE c.user_id = ? AND c.id = COALESCE(?, u.active_captain_id)',
+            [$userId, $captainId],
+        );
+
+        return false === $look ? null : self::decodeLook((string) $look);
+    }
+
     public function count(int $userId): int
     {
         return (int) $this->db->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$userId]);
@@ -140,21 +179,30 @@ final class CaptainStore
      */
     public function listForUser(int $userId): array
     {
-        return array_map(static fn (array $r): array => [
-            'id' => (int) $r['id'],
-            'name' => (string) $r['captain_name'],
-            'homePort' => null === $r['home_port'] ? null : (string) $r['home_port'],
-            'revision' => (int) $r['revision'],
-            'purseMinor' => (int) $r['purse_minor'],
-            'activeHull' => (string) $r['active_hull'],
-            'createdAt' => new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')),
-            'actorId' => null === $r['actor_id'] ? null : (int) $r['actor_id'],
-        ], $this->db->fetchAllAssociative(
+        return array_map(self::listed(...), $this->db->fetchAllAssociative(
             'SELECT c.id, COALESCE(c.name, u.display_name) AS captain_name, c.home_port, c.revision, c.purse_minor, c.active_hull, c.created_at, m.id AS actor_id
              FROM captain c JOIN user_account u ON u.id = c.user_id LEFT JOIN movement_actor m ON m.captain_id = c.id
              WHERE c.user_id = ? ORDER BY c.id',
             [$userId],
         ));
+    }
+
+    /**
+     * One captain of the account as listForUser() gives it, with its look, or null for a captain
+     * of another account or none. One plain read: the ownership check is in the WHERE clause.
+     *
+     * @return array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, actorId: int|null, look: array<string, string|bool>}|null
+     */
+    public function oneForUser(int $userId, int $captainId): ?array
+    {
+        $row = $this->db->fetchAssociative(
+            'SELECT c.id, COALESCE(c.name, u.display_name) AS captain_name, c.home_port, c.revision, c.purse_minor, c.active_hull, c.created_at, c.look, m.id AS actor_id
+             FROM captain c JOIN user_account u ON u.id = c.user_id LEFT JOIN movement_actor m ON m.captain_id = c.id
+             WHERE c.id = ? AND c.user_id = ?',
+            [$captainId, $userId],
+        );
+
+        return false === $row ? null : [...self::listed($row), 'look' => self::decodeLook((string) $row['look'])];
     }
 
     /** A captain's home port, or null for the chart spawn. Plain read. */
@@ -218,7 +266,7 @@ final class CaptainStore
     public function findReceipt(int $captainId, string $commandId): ?array
     {
         $row = $this->db->fetchAssociative(
-            'SELECT id, command, request_hash, response, revision_after FROM action_receipt WHERE captain_id = ? AND command_id = ?',
+            'SELECT id, command, request_hash, response, revision_after FROM action_receipt WHERE captain_id = ? AND command_id = ? FOR UPDATE',
             [$captainId, $commandId],
         );
         if (false === $row) {
@@ -295,14 +343,23 @@ final class CaptainStore
     public function receipts(int $userId, ?int $beforeId, int $limit): ?array
     {
         $captainId = $this->db->fetchOne('SELECT c.id FROM captain c JOIN user_account u ON u.active_captain_id = c.id WHERE u.id = ? AND c.user_id = u.id AND c.revision > 0', [$userId]);
-        if (false === $captainId) {
-            return null;
-        }
+
+        return false === $captainId ? null : $this->receiptsOf((int) $captainId, $beforeId, $limit);
+    }
+
+    /**
+     * One captain's receipts, newest first, at most 50. Read-only; the caller checks that the
+     * captain belongs to the account.
+     *
+     * @return list<array{id: int, command: string, response: array<string, mixed>, createdAt: \DateTimeImmutable, silverDeltaMinor: int}>
+     */
+    public function receiptsOf(int $captainId, ?int $beforeId, int $limit): array
+    {
         $rows = $this->db->fetchAllAssociative(
             "SELECT r.id, r.command, r.response, r.created_at,
                     (SELECT COALESCE(SUM(l.delta), 0) FROM ledger_entry l WHERE l.receipt_id = r.id AND l.account = 'purse') AS silver
              FROM action_receipt r WHERE r.captain_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT ".max(1, min($limit, 50)),
-            [(int) $captainId, $beforeId ?? \PHP_INT_MAX],
+            [$captainId, $beforeId ?? \PHP_INT_MAX],
         );
 
         return array_map(static function (array $r): array {
@@ -401,12 +458,37 @@ final class CaptainStore
     /**
      * @param array<string, mixed> $r
      *
+     * @return array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, actorId: int|null}
+     */
+    private static function listed(array $r): array
+    {
+        return [
+            'id' => (int) $r['id'],
+            'name' => (string) $r['captain_name'],
+            'homePort' => null === $r['home_port'] ? null : (string) $r['home_port'],
+            'revision' => (int) $r['revision'],
+            'purseMinor' => (int) $r['purse_minor'],
+            'activeHull' => (string) $r['active_hull'],
+            'createdAt' => new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')),
+            'actorId' => null === $r['actor_id'] ? null : (int) $r['actor_id'],
+        ];
+    }
+
+    /** @return array<string, string|bool> */
+    private static function decodeLook(string $json): array
+    {
+        $look = json_decode($json, true, 8, \JSON_THROW_ON_ERROR);
+
+        return \is_array($look) ? array_filter($look, static fn (mixed $v): bool => \is_string($v) || \is_bool($v)) : [];
+    }
+
+    /**
+     * @param array<string, mixed> $r
+     *
      * @return CaptainRow
      */
     private static function captainRow(array $r): array
     {
-        $look = json_decode((string) $r['look'], true, 8, \JSON_THROW_ON_ERROR);
-
         return [
             'id' => (int) $r['id'],
             'user_id' => (int) $r['user_id'],
@@ -414,7 +496,7 @@ final class CaptainStore
             'home_port' => null === $r['home_port'] ? null : (string) $r['home_port'],
             'purse_minor' => (int) $r['purse_minor'],
             'active_hull' => (string) $r['active_hull'],
-            'look' => \is_array($look) ? array_filter($look, static fn (mixed $v): bool => \is_string($v) || \is_bool($v)) : [],
+            'look' => self::decodeLook((string) $r['look']),
             'guide_enabled' => (bool) $r['guide_enabled'],
             'guide_oil_units' => (int) $r['guide_oil_units'],
             'guide_stored_oil_units' => (int) $r['guide_stored_oil_units'],

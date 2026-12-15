@@ -13,7 +13,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  * milliseconds. Only the caller's own row is ever locked
  * (docs/movement-sync.md#storage-locks-and-failure-cases).
  *
- * @phpstan-type MovementRow array{town_walk?:array<string,mixed>|null,id: int, user_id: int|null, captain_id?: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
+ * @phpstan-type MovementRow array{town_walk?:array<string,mixed>|null,id: int, user_id: int|null, captain_id?: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, refits?: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, cast_ground?:string|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
  * @phpstan-type Candidate array{town:array<string,mixed>|null,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: Plan, hailing: bool}
  */
 final class MovementStore
@@ -98,7 +98,7 @@ final class MovementStore
         $town = !$row['anchored'] && 'furled' === $row['intent']->sails && !$row['intent']->rowing ? ($row['town_walk'] ?? null) : null;
         $this->db->executeStatement(
             'UPDATE movement_actor SET town_walk = :town_walk, guest_label = :guest_label, removed_at_ms = :removed_at_ms, scene_id = :scene_id, hull_id = :hull_id, join_id = :join_id, load_permille = :load_permille,
-               epoch = :epoch, revision = :revision, intent_seq = :intent_seq, intent = :intent, plan = :plan, anchored=:anchored, cast_ms=:cast_ms, fish_ready_ms=:fish_ready_ms,plan_end_ms = :plan_end_ms,
+               refits = :refits, epoch = :epoch, revision = :revision, intent_seq = :intent_seq, intent = :intent, plan = :plan, anchored=:anchored, cast_ms=:cast_ms, cast_ground=:cast_ground, fish_ready_ms=:fish_ready_ms,plan_end_ms = :plan_end_ms,
                lease_until_ms = :lease_until_ms, lease_renewed_ms = :lease_renewed_ms, updated_at_ms = :updated_at_ms
              WHERE id = :id',
             [
@@ -110,12 +110,14 @@ final class MovementStore
                 'hull_id' => $row['hull_id'],
                 'join_id' => $row['join_id'],
                 'load_permille' => $row['load_permille'],
+                'refits' => $row['refits'] ?? 0,
                 'epoch' => $row['epoch'],
                 'revision' => $row['revision'],
                 'intent_seq' => $row['intent_seq'],
                 'intent' => json_encode($row['intent']->toArray(), \JSON_THROW_ON_ERROR),
                 'plan' => json_encode($row['plan']->toArray(), \JSON_THROW_ON_ERROR),
-                'anchored' => (int) $row['anchored'], 'cast_ms' => $row['cast_ms'], 'fish_ready_ms' => $row['fish_ready_ms'], 'plan_end_ms' => $row['plan_end_ms'],
+                'anchored' => (int) $row['anchored'], 'cast_ms' => $row['cast_ms'], 'cast_ground' => null === $row['cast_ms'] ? null : ($row['cast_ground'] ?? null),
+                'fish_ready_ms' => $row['fish_ready_ms'], 'plan_end_ms' => $row['plan_end_ms'],
                 'lease_until_ms' => $row['lease_until_ms'],
                 'lease_renewed_ms' => $row['lease_renewed_ms'],
                 'updated_at_ms' => $row['updated_at_ms'],
@@ -177,6 +179,28 @@ final class MovementStore
             'hullId' => (string) $r['hull_id'],
             'plan' => Plan::fromArray(Json::decode((string) $r['plan'])),
         ], $rows);
+    }
+
+    /**
+     * Read other plans without locking their rows. Bound the index scan before filtering
+     * out ships at the quay and guests who cannot obstruct a registered captain.
+     *
+     * @return \Generator<int, array{hullId:string,plan:Plan,until:int}>
+     */
+    public function contactPlans(string $sceneId, int $nowMs, int $self, bool $guest): \Generator
+    {
+        $rows = $this->db->iterateAssociative(
+            'SELECT hull_id, plan, lease_until_ms, town_walk IS NOT NULL AS docked, guest_key IS NOT NULL AS guest
+             FROM movement_actor WHERE scene_id = ? AND lease_until_ms > ? AND id <> ?
+             ORDER BY lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
+            [$sceneId, $nowMs, $self],
+        );
+        foreach ($rows as $row) {
+            if ($row['docked'] || (!$guest && $row['guest'])) {
+                continue;
+            }
+            yield ['hullId' => (string) $row['hull_id'], 'plan' => Plan::fromArray(Json::decode((string) $row['plan'])), 'until' => (int) $row['lease_until_ms']];
+        }
     }
 
     /** Guest ships with a live lease. Bounded by the unique guest_key index range. */
@@ -288,12 +312,14 @@ final class MovementStore
             'hull_id' => (string) $r['hull_id'],
             'join_id' => (string) $r['join_id'],
             'load_permille' => (int) $r['load_permille'],
+            'refits' => (int) $r['refits'],
             'epoch' => (int) $r['epoch'],
             'revision' => (int) $r['revision'],
             'intent_seq' => (int) $r['intent_seq'],
             'intent' => Intent::fromArray(Json::decode((string) $r['intent'])),
             'plan' => Plan::fromArray(Json::decode((string) $r['plan'])),
-            'anchored' => (bool) $r['anchored'], 'cast_ms' => null === $r['cast_ms'] ? null : (int) $r['cast_ms'], 'fish_ready_ms' => null === $r['fish_ready_ms'] ? null : (int) $r['fish_ready_ms'], 'plan_end_ms' => (int) $r['plan_end_ms'],
+            'anchored' => (bool) $r['anchored'], 'cast_ms' => null === $r['cast_ms'] ? null : (int) $r['cast_ms'], 'cast_ground' => null === $r['cast_ground'] ? null : (string) $r['cast_ground'],
+            'fish_ready_ms' => null === $r['fish_ready_ms'] ? null : (int) $r['fish_ready_ms'], 'plan_end_ms' => (int) $r['plan_end_ms'],
             'lease_until_ms' => (int) $r['lease_until_ms'],
             'lease_renewed_ms' => (int) $r['lease_renewed_ms'],
             'updated_at_ms' => (int) $r['updated_at_ms'],

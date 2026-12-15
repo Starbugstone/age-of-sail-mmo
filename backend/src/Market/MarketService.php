@@ -14,6 +14,7 @@ use App\Economy\Ledger;
 use App\Economy\LedgerLine;
 use App\Movement\MovementData;
 use App\Movement\MovementStore;
+use App\Shipyard\Refits;
 use App\World\WorldMap;
 use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Clock\ClockInterface;
@@ -29,7 +30,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index, private readonly Refits $refits)
     {
     }
 
@@ -84,6 +85,7 @@ final class MarketService
             $cost = null === $captain ? ['hold' => [], 'entrepot' => []] : $this->captains->costs($captain->id);
 
             return [
+                'refits' => Refits::names(Refits::of($captain)),
                 'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => $stock, 'lines' => $lines,
                 'cost' => ['hold' => (object) $cost['hold'], 'entrepot' => (object) $cost['entrepot']],
             ];
@@ -98,10 +100,15 @@ final class MarketService
     public function trade(int $userId, ?int $captainId, string $id, string $commandId, array $order): array
     {
         $port = $this->port($id);
-        if (!$this->rules->known($order['commodity'])) {
+        if ('refit' === $order['side']) {
+            if (1 !== $order['units'] || !Refits::known($order['commodity'])) {
+                throw new MarketRefusal('unknown_refit', 'Order one shipyard refit.', 422);
+            }
+        } elseif (!$this->rules->known($order['commodity'])) {
             throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
         }
         $kind = match ($order['side']) {
+            'refit' => 'refit',
             'store','withdraw' => 'transfer','cast','haul' => 'fishing',default => 'market',
         };
         // Cargo moves to and from the entrepôt anywhere; only goods the town trades can be bought or sold.
@@ -151,7 +158,6 @@ final class MarketService
         }
         $ship = $this->movement->lock($captain['id']);
         $state = $this->captains->loadLocked($captain, $account['name']);
-        $costs = $this->captains->costs($state->id);
         $id = $port['id'];
         $commodity = $order['commodity'];
         $now = $this->clock->now()->setTimezone($utc);
@@ -165,11 +171,18 @@ final class MarketService
         if (!$fishing && ($ship['anchored'] || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $q['x'], $pose->z - $q['z']) >= 475)) {
             throw new MarketRefusal('not_at_quay', 'Stop at this harbour with sails furled and oars stowed.');
         }
-        if (0 === $state->revision) {
-            $grant = $this->rules->grant();
-            $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: [LedgerLine::silver($grant, 'grant:start')]);
-            $state = $this->apply($state, $initial, CommandKey::of('server:create', 'create', []), 'create', $now)['state'];
+        if ('refit' === $order['side'] && ($ship['town_walk']['port'] ?? null) !== $id) {
+            throw new MarketRefusal('dock_required', 'Dock here before fitting equipment.');
         }
+        $state = $this->commission($state, $now);
+        if ('refit' === $order['side']) {
+            $effects = $this->refits->purchase($state, $id, $commodity, $order['total']);
+            $result = $this->apply($state, $effects, $key, 'refit', $now);
+            $db->update('movement_actor', ['refits' => Refits::of($result['state'])], ['id' => $ship['id']]);
+
+            return $result['receipt'];
+        }
+        $costs = $this->captains->costs($state->id);
         if ($fishing) {
             $rules = $this->data->fishing();
             $cast = $ship['cast_ms'];
@@ -177,6 +190,9 @@ final class MarketService
             $ground = $this->data->fishingGroundAt($pose, $id, $when);
             if (null === $ground) {
                 throw new MarketRefusal('off_bank', 'Move inside a marked fishing ground to fish.');
+            }
+            if (null !== $cast && ($ship['cast_ground'] ?? null) !== $ground['id']) {
+                throw new MarketRefusal('off_bank', 'The ship left the original ground. Set the nets again.');
             }
             $hoveTo = $ship['anchored'] || ('furled' === $ship['intent']->sails && !$ship['intent']->rowing && $pose->v < 1852 / 3600);
             if ('anchor' === $ground['method'] && !$ship['anchored']) {
@@ -201,7 +217,7 @@ final class MarketService
             $bout = $this->data->feedingBout($ground, $when);
             $units = $setting ? 0 : $this->data->catchUnits($ground, $ms - $cast, $bout);
             $ready = $setting ? null : $ms + 1000 * $rules['cooldownSec'];
-            $db->update('movement_actor', ['cast_ms' => $setting ? $ms : null, 'fish_ready_ms' => $ready], ['id' => $ship['id']]);
+            $db->update('movement_actor', ['cast_ms' => $setting ? $ms : null, 'cast_ground' => $setting ? $ground['id'] : null, 'fish_ready_ms' => $ready], ['id' => $ship['id']]);
             $receipt = [
                 'side' => $order['side'],
                 'settlementId' => $id,
@@ -264,6 +280,29 @@ final class MarketService
         $db->update('movement_actor', ['load_permille' => (int) round(1000 * $kg / $hull->cargoCapacityKg)], ['captain_id' => $captain['id']]);
 
         return $result['receipt'];
+    }
+
+    private function commission(CaptainState $state, \DateTimeImmutable $now): CaptainState
+    {
+        if (0 !== $state->revision) {
+            return $state;
+        }
+        $grant = $this->rules->grant();
+        $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: [LedgerLine::silver($grant, 'grant:start')]);
+
+        return $this->apply($state, $initial, CommandKey::of('server:create', 'create', []), 'create', $now)['state'];
+    }
+
+    /** The first faction payment can precede the first market visit. Run inside the signal transaction.
+     * @return array<string,mixed>
+     */
+    public function settleSignal(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): array
+    {
+        if (!$this->captains->connection()->isTransactionActive()) {
+            throw new \LogicException('A signal requires a locked captain transaction.');
+        }
+
+        return $this->apply($this->commission($state, $now), $effects, $key, 'signal', $now)['receipt'];
     }
 
     /** @return array{state:CaptainState,receipt:array<string,mixed>} */

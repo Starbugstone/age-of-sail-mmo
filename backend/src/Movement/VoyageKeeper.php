@@ -55,7 +55,7 @@ final class VoyageKeeper
     {
         return [
             'actor_id' => $actorId, 'scene_id' => $sceneId, 'rev' => 0, 'status' => VoyageStore::IDLE, 'waypoints' => [], 'sails' => 'full',
-            'hull_id' => $hullId, 'load_permille' => 0, 't0_ms' => 0, 'start_pose' => null, 'checkpoint' => null, 'arrived_at_ms' => null,
+            'hull_id' => $hullId, 'load_permille' => 0, 'refits' => 0, 't0_ms' => 0, 'start_pose' => null, 'checkpoint' => null, 'arrived_at_ms' => null,
             'plan_epoch' => 0, 'rev_base' => 0, 'rev_step' => 0, 'away_sailed_m' => 0.0, 'command_id' => '', 'command_hash' => '',
             'command_answer' => null, 'visible_until_ms' => 0, 'min_x' => 0, 'max_x' => 0, 'min_z' => 0, 'max_z' => 0, 'updated_at_ms' => $now,
         ];

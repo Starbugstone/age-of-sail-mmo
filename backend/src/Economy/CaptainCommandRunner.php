@@ -60,14 +60,14 @@ final class CaptainCommandRunner
      *
      * @throws CommandAborted
      */
-    public function run(int $userId, Command $command, ?CommandKey $key = null, ?CaptainSeed $seed = null): CommandOutcome
+    public function run(int $userId, Command $command, ?CommandKey $key = null, ?CaptainSeed $seed = null, ?int $captainId = null): CommandOutcome
     {
         $db = $this->store->connection();
         for ($attempt = 1;; ++$attempt) {
             try {
                 $db->executeStatement('SET SESSION innodb_lock_wait_timeout = '.max(1, $this->economyLockWaitSeconds));
 
-                return $db->transactional(fn (): CommandOutcome => $this->attempt($userId, $command, $key, $seed));
+                return $db->transactional(fn (): CommandOutcome => $this->attempt($userId, $command, $key, $seed, $captainId));
             } catch (RetryableException $e) {
                 if ($attempt >= self::MAX_ATTEMPTS) {
                     throw CommandAborted::busy();
@@ -77,13 +77,13 @@ final class CaptainCommandRunner
         }
     }
 
-    private function attempt(int $userId, Command $command, ?CommandKey $key, ?CaptainSeed $seed): CommandOutcome
+    private function attempt(int $userId, Command $command, ?CommandKey $key, ?CaptainSeed $seed, ?int $captainId): CommandOutcome
     {
         $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
         $nowMs = (int) $now->format('Uv');
 
         $created = null !== $seed && $this->store->seed($userId, $seed->look, $seed->activeHull, $now);
-        $captain = $this->store->lockForUser($userId) ?? throw CommandAborted::captainMissing();
+        $captain = (null === $captainId ? $this->store->lockForUser($userId) : $this->store->lock($captainId, $userId)) ?? throw CommandAborted::captainMissing();
         $account = $this->store->account($userId);
         if (null === $account || $account['suspended']) {
             throw CommandAborted::accountSuspended();
