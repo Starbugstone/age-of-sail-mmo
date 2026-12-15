@@ -53,7 +53,8 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/auth/password-reset/confirm` | `{token, password}` → 200 `password_changed` |
 | POST | `/api/v1/auth/guest` | `{}` → 201 `{"guest": {"label": "Guest 4821"}}` (200 when the session already holds a guest). Starts a [guest voyage](movement-sync.md#guests): a server-chosen identity in the session, no account. 403 `guest_play_closed`, 409 `signed_in`, 503 `guest_capacity` with `Retry-After`, 429 per IP (10 an hour). |
 | GET | `/api/v1/auth/session` | Always 200: `{"authenticated": false, "guestPlay": true}` (plus `"guest": {"label": "Guest 4821"}` while a guest voyage is in progress and guest play is open), or `{"authenticated": true, "user": {...}, "guestPlay": true}` with the `/api/v1/me` user. `guestPlay` (boolean, in every answer) says whether a visitor without an account may play as a guest; administrators switch it on `/admin/settings` and it is `true` until one turns it off. A suspended account or an ended session reads as signed out. Read-only; token bucket 20, then 10 per 10 s per user or, signed out, per IP. The game boots with it, so a signed-out start logs no 401. |
-| GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt}}` |
+| GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt, sound}}` |
+| PUT | `/api/v1/me/sound` | [Account sound](#account-sound) `{expectedUserId, revision, muted, volume, ambient, effects}` → 204 |
 | GET | `/api/v1/captain` | [Bootstrap](#captain): server time, user, rules version, features, links and the default captain (or `null`) |
 | GET | `/api/v1/captains` | [The account's captains](#captains): `{activeCaptainId, limit, captains: [{id, name, active}], links: {captains}}` |
 | POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
@@ -102,6 +103,16 @@ The voyage command answers with `{serverTimeMs, leaseUntilMs, plan, voyage}`. Jo
 - Other limits answer 429 `rate_limited` with `Retry-After`.
 
 Rules, token lifetimes and session handling: [backend README](../backend/README.md#accounts).
+
+### Account sound
+
+The private user in sign-in, session and `/me` responses includes `sound`. All captains on the account use the same mix. New and existing accounts start with `{"muted":false,"volume":60,"ambient":100,"effects":100,"revision":0}`. Muting keeps the levels. Each level is a whole percentage from 0 to 100.
+
+Send the complete mix and its current revision to `PUT /api/v1/me/sound`, with `expectedUserId` set to the account that opened the tab. Only the authenticated session selects the row. A cookie for a different account returns 409 `account_changed` without revealing its settings. The captain header has no effect. The JSON and origin checks apply. Missing, extra or invalid fields return 422. Sound has its own limit of 30 saves per minute per account.
+
+One conditional update of `user_account` checks the session version and sound revision, then increments the sound revision once. It takes no captain or economy locks. A stale save returns 409 `sound_changed`. Refresh the session before retrying, including after a lost response. An old request cannot overwrite a newer mix.
+
+Apply `Version20261215150000` before deploying the new account mapping. Older code can leave the five added columns in place. If removing them, restore the older code before running `down()`. This discards saved sound settings.
 
 ### Captains
 

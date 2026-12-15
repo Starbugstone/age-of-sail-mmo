@@ -63,6 +63,11 @@ final class RateLimits
         self::consume($this->captainWrite, 'user:'.$userId);
     }
 
+    public function soundWrite(int $userId): void
+    {
+        self::consume($this->captainWrite, 'sound:'.$userId);
+    }
+
     public function captainCreate(int $userId): void
     {
         self::consume($this->captainCreate, 'user:'.$userId);

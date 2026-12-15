@@ -394,6 +394,48 @@ async function commissionCaptain(page: Page, name: string, homePort: string): Pr
   await expect(page.getByRole('status').filter({ hasText: `Captain ${name} is commissioned` })).toBeVisible();
 }
 
+test('sound preferences follow the account to a new browser session and a different captain', async ({ browser }) => {
+  test.setTimeout(480_000);
+  const tag = Date.now().toString(36).slice(-6);
+  const { page } = await signedInCaptain(browser, tag);
+  const errors = consoleErrors(page);
+  const menu = page.getByRole('dialog', { name: 'Sailing menu' });
+  await page.goto(LIGHT);
+  await liveOnSea(page);
+  await page.getByRole('button', { name: 'Sailing menu' }).click();
+  await menu.getByLabel('Mute sound').check();
+  await menu.getByRole('slider', { name: 'Master volume' }).press('ArrowLeft');
+  await menu.getByRole('slider', { name: 'Ambience' }).press('Home');
+  await menu.getByRole('slider', { name: 'Effects' }).press('ArrowLeft');
+  await expect(menu.getByText('Sound settings apply to all your captains.')).toBeVisible({ timeout: 30000 });
+  await menu.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 120000 });
+  expect(errors).toEqual([]);
+  await page.context().close();
+
+  const other = await (await browser.newContext()).newPage();
+  const otherErrors = consoleErrors(other);
+  try {
+    const data = { email: `gsea-${tag}@example.com`, password: `harbour-${tag}-pass` };
+    expect((await other.request.post('/api/v1/auth/login', { data })).status()).toBe(200);
+    await other.goto('/account/captains');
+    const name = `Mate ${tag}`;
+    await commissionCaptain(other, name, 'Naples');
+    await other.goto(LIGHT);
+    await expect(other.getByTestId('captain-name')).toHaveText(name, { timeout: WORLD_MS });
+    await other.getByRole('button', { name: 'Sailing menu' }).click();
+    const prefs = other.getByRole('dialog', { name: 'Sailing menu' });
+    await expect(prefs.getByLabel('Mute sound')).toBeChecked();
+    await expect(prefs.getByRole('slider', { name: 'Master volume' })).toHaveValue('59');
+    await expect(prefs.getByRole('slider', { name: 'Ambience' })).toHaveValue('0');
+    await expect(prefs.getByRole('slider', { name: 'Effects' })).toHaveValue('99');
+    expect(await gameKeys(other)).toEqual([]);
+    expect(otherErrors).toEqual([]);
+  } finally {
+    await other.context().close();
+  }
+});
+
 // One account, two captains, two tabs (docs/captains.md#tabs): each tab opens from its captain's
 // "Sail as" link, names that captain on every movement and market request, and sees the other
 // captain's ship on the shared sea. Both start at Naples, away from the Venice spawn the other

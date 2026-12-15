@@ -1,5 +1,5 @@
 import { reactive, readonly } from 'vue';
-import type { Account, ApiResult, Credentials, GameApi, Registration } from '@aos/game-api';
+import type { Account, ApiResult, Credentials, GameApi, Registration, SoundSettings } from '@aos/game-api';
 import { bootScreen, retryDelayMs } from './bootDecision';
 import { describeFailure, type Feedback } from './messages';
 
@@ -17,6 +17,8 @@ export const DOOR_PARAM = 'door';
 export interface SessionState {
   phase: SessionPhase;
   user: Account | null;
+  pendingSound: SoundSettings | null;
+  soundStatus: 'saved' | 'saving' | 'unsaved' | 'conflict' | 'unavailable';
   /** The session ended while signed in: ask again over the running scene. */
   expired: boolean;
   busy: boolean;
@@ -48,10 +50,16 @@ export const SESSION_CHECK_MIN_MS = 60_000;
 
 export type Session = ReturnType<typeof createSession>;
 
+function sameSound(a: SoundSettings, b: SoundSettings): boolean {
+  return a.muted === b.muted && a.volume === b.volume && a.ambient === b.ambient && a.effects === b.effects;
+}
+
 export function createSession(deps: SessionDeps) {
   const state = reactive<SessionState>({
     phase: 'connecting',
     user: null,
+    pendingSound: null,
+    soundStatus: 'saved',
     expired: false,
     busy: false,
     view: deps.initialView ?? 'sign-in',
@@ -65,9 +73,23 @@ export function createSession(deps: SessionDeps) {
   let failures = 0;
   let cancelRetry: (() => void) | null = null;
 
-  deps.api.onSessionExpired(() => {
-    if (state.phase === 'signed-in') state.expired = true;
-  });
+  let generation = 0;
+  let saving: Promise<void> | null = null;
+  deps.api.onSessionExpired(markExpired);
+
+  function resetSound(): void {
+    generation++;
+    saving = null;
+    state.pendingSound = null;
+    state.soundStatus = 'saved';
+  }
+
+  function accountChanged(): void {
+    resetSound();
+    state.user = null;
+    state.phase = 'connecting';
+    deps.restart();
+  }
 
   const show = (view: DoorView): void => {
     state.view = view;
@@ -76,6 +98,7 @@ export function createSession(deps: SessionDeps) {
   };
 
   const enter = (user: Account): void => {
+    resetSound();
     state.user = user;
     state.expired = false;
     state.phase = 'signed-in';
@@ -132,7 +155,7 @@ export function createSession(deps: SessionDeps) {
     );
     if (!user) return;
     if (state.expired && state.user && state.user.id !== user.id) {
-      deps.restart();
+      accountChanged();
       return;
     }
     enter(user);
@@ -165,8 +188,11 @@ export function createSession(deps: SessionDeps) {
     state.busy = true;
     state.feedback = null;
     try {
+      if (saving) await saving;
+      if (state.phase !== 'signed-in') return;
       const result = await deps.api.logout();
       if (result.ok || (result.error.kind === 'http' && result.error.status === 401)) {
+        resetSound();
         state.user = null;
         state.phase = 'signed-out';
         deps.restart();
@@ -180,7 +206,9 @@ export function createSession(deps: SessionDeps) {
 
   /** A request outside `@aos/game-api` (the quay market) got 401: ask to sign in again over the scene. */
   function markExpired(): void {
-    if (state.phase === 'signed-in') state.expired = true;
+    if (state.phase !== 'signed-in' || state.expired) return;
+    resetSound();
+    state.expired = true;
   }
 
   /** Leaves the front door for a guest voyage, when the server allows them. Nothing is sent or stored. */
@@ -196,12 +224,73 @@ export function createSession(deps: SessionDeps) {
     const at = deps.now();
     if (at - lastCheckMs < SESSION_CHECK_MIN_MS) return;
     lastCheckMs = at;
+    await refreshSession(generation);
+  }
+
+  async function refreshSession(started: number): Promise<void> {
     const result = await deps.api.session();
-    if (!result.ok || state.phase !== 'signed-in' || state.expired) return;
+    if (!result.ok || started !== generation || !state.user) return;
     const user = result.value.user;
-    if (user === null) state.expired = true;
-    else if (state.user && user.id !== state.user.id) deps.restart();
-    else state.user = user;
+    if (!user) return markExpired();
+    if (user.id !== state.user.id) return accountChanged();
+
+    const before = state.user.sound;
+    const remote = user.sound;
+    if (state.soundStatus === 'saving' || (before && (!remote || remote.revision <= before.revision))) {
+      state.user = { ...user, sound: before };
+      return;
+    }
+    state.user = user;
+    const local = state.pendingSound;
+    if (!local || !remote) return;
+    // Keep only controls this tab edited. A retry must not revert other devices' levels.
+    const merged = {
+      muted: before && local.muted !== before.muted ? local.muted : remote.muted,
+      volume: before && local.volume !== before.volume ? local.volume : remote.volume,
+      ambient: before && local.ambient !== before.ambient ? local.ambient : remote.ambient,
+      effects: before && local.effects !== before.effects ? local.effects : remote.effects,
+    };
+    state.pendingSound = sameSound(merged, remote) ? null : merged;
+    state.soundStatus = state.pendingSound ? 'conflict' : 'saved';
+  }
+
+  async function saveSound(started: number): Promise<void> {
+    while (state.user?.sound && state.pendingSound) {
+      const { id, sound } = state.user;
+      const next = { ...state.pendingSound, revision: sound.revision };
+      const result = await deps.api.saveSound(id, next);
+      if (started !== generation) return;
+      if (!result.ok) {
+        state.soundStatus = 'unsaved';
+        const error = result.error;
+        if (error.kind !== 'http') return;
+        if (error.status === 401) return markExpired();
+        if (error.code === 'account_changed') return accountChanged();
+        if (error.code === 'sound_changed') await refreshSession(started);
+        return;
+      }
+      state.user = { ...state.user, sound: { ...next, revision: next.revision + 1 } };
+      if (sameSound(state.pendingSound, next)) state.pendingSound = null;
+    }
+    state.soundStatus = 'saved';
+  }
+
+  async function changeSound(next: SoundSettings): Promise<void> {
+    if (state.phase !== 'signed-in' || state.expired || state.busy || !state.user) return;
+    if (!state.pendingSound && state.user.sound && sameSound(state.user.sound, next)) return;
+    state.pendingSound = next;
+    if (!state.user.sound) {
+      state.soundStatus = 'unavailable';
+      return;
+    }
+    if (!saving) {
+      const started = generation;
+      state.soundStatus = 'saving';
+      saving = saveSound(started).finally(() => {
+        if (started === generation) saving = null;
+      });
+    }
+    await saving;
   }
 
   return {
@@ -214,6 +303,7 @@ export function createSession(deps: SessionDeps) {
     resendVerification,
     requestPasswordReset,
     signOut,
+    changeSound,
     sailAsGuest,
     markExpired,
     checkSession,

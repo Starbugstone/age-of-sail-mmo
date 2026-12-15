@@ -19,7 +19,7 @@ import {
   type ShipAnchor,
 } from '@aos/contracts';
 import type { SeaState, RosterEntry } from '@aos/net-sync';
-import { createBoilHeard, createSeaAudio, hearBoils } from '@aos/audio';
+import { createBoilHeard, createSeaAudio, hearBoils, type SeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
@@ -134,6 +134,7 @@ export interface Reading extends Passage {
 }
 interface Callbacks {
   graphics(renderer: string): QualityPreset;
+  bindAudio(audio: SeaAudio): void;
   report(value: Reading): void;
   visitors(players: RosterEntry[]): void;
   course(legs: readonly Vec2[], message: string): void;
@@ -270,6 +271,7 @@ export async function sail(
   const net = createFishingNet(ship, ocean.sampler);
   const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull, localWorld);
   const audio = createSeaAudio({ assetBaseUrl: assetBaseUrl + 'audio/' });
+  ui.bindAudio(audio);
   const listeners = new AbortController();
   const unlock = () => audio.start();
   for (const name of ['keydown', 'pointerdown'])
@@ -1400,7 +1402,6 @@ export async function sail(
     anchor,
     fish,
     setQuality,
-    mute: (value: boolean) => audio.setMuted(value),
     trim: (amount: number) => sails(adjacentSailPlan(helm.sails, amount)),
     steer(value: number) {
       if (value) cancel();

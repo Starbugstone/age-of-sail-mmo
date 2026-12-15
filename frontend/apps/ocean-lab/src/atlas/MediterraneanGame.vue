@@ -22,6 +22,7 @@ const ShoreVisit = defineAsyncComponent(() => import('./ShoreVisit.vue'));
 import { arrivalTimes, duration } from './arrival';
 import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
+import { useSound } from './useSound';
 import { groundKindLabel } from './fishing';
 import { browserStore, memoryStore } from './soloStore';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
@@ -82,9 +83,9 @@ function plotOffshore() {
   void game?.plot({ x: bank.x, z: bank.z });
 }
 const ship = shallowRef<Reading>();
+const { sound, soundStatus, changeSound, bindAudio } = useSound(props.account, online ? undefined : store);
 const error = ref(''),
   chart = ref(false),
-  muted = ref(false),
   hide = ref(false);
 const inset = ref<HTMLCanvasElement>();
 const joinStatus = ref<'retrying' | 'catching_up' | null>(null);
@@ -159,10 +160,6 @@ function changeQuality(choice: GraphicsChoice) {
   quality.value = choice;
   game?.setQuality(choice === 'auto' ? recommendation.value : choice);
   saveGraphics(choice);
-}
-function changeMuted(value: boolean) {
-  muted.value = value;
-  game?.mute(value);
 }
 const docked = shallowRef<Town>(),
   ashore = shallowRef<Town>(),
@@ -316,6 +313,7 @@ onMounted(async () => {
       online,
       {
         graphics,
+        bindAudio,
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
         course: (legs, message) => {
@@ -388,13 +386,13 @@ onBeforeUnmount(() => {
       :store="store"
       :look="look"
       :quality="quality === 'auto' ? recommendation : quality"
-      :muted="muted"
+      :muted="sound.muted"
       :utc-now="game.utcNow"
       @board="board"
       @cargo="cargo"
       @move="game.walk"
       @dress="dress"
-      @mute="changeMuted(!muted)"
+      @mute="changeSound({ muted: !sound.muted })"
     />
     <template v-else-if="!chart && !hide">
       <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
@@ -519,13 +517,14 @@ onBeforeUnmount(() => {
           :ship="ship"
           :online="online"
           :quality="quality"
-          :muted="muted"
+          :sound="sound"
+          :sound-status="soundStatus"
           :renderer="renderer"
           :recommendation="recommendation"
           @expand="openMenu(true)"
           @settings="settings = $event"
           @update:quality="changeQuality"
-          @update:muted="changeMuted"
+          @sound="changeSound"
         >
           <template #details>
             <div class="position">

@@ -40,6 +40,7 @@ function fakeApi(overrides: Partial<GameApi> = {}) {
   const api = {
     session: vi.fn<GameApi['session']>(async () => as(null)),
     me: vi.fn<GameApi['me']>(async () => ok(ada)),
+    saveSound: vi.fn<GameApi['saveSound']>(async () => ok(null)),
     login: vi.fn<GameApi['login']>(async () => ok(ada)),
     logout: vi.fn<GameApi['logout']>(async () => ok(null)),
     register: vi.fn<GameApi['register']>(async () => ok(null)),
@@ -297,6 +298,139 @@ describe('in game', () => {
     advance(SESSION_CHECK_MIN_MS);
     await session.checkSession();
     expect(session.state.expired).toBe(false);
+  });
+});
+
+describe('account sound', () => {
+  const mix = { muted: true, volume: 35, ambient: 80, effects: 0, revision: 3 };
+  const user = { ...ada, sound: mix };
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => (resolve = done));
+    return { resolve, promise };
+  }
+
+  it('restores the mix on login and on a fresh session without writing it back', async () => {
+    const first = setup({ login: async () => ok(user) });
+    await first.session.boot();
+    await first.session.signIn({ email: ada.email, password: 'secret' });
+    expect(first.session.state.user?.sound).toEqual(mix);
+    expect(first.api.saveSound).not.toHaveBeenCalled();
+
+    const second = setup({ session: async () => as(user) });
+    await second.session.boot();
+    expect(second.session.state.user?.sound).toEqual(mix);
+    expect(second.api.saveSound).not.toHaveBeenCalled();
+  });
+
+  it('coalesces newer edits while saving and finishes them before signing out', async () => {
+    const first = deferred<ApiResult<null>>();
+    const saveSound = vi.fn<GameApi['saveSound']>(async () => ok(null)).mockReturnValueOnce(first.promise);
+    const { session, api } = setup({ session: async () => as(user), saveSound });
+    await session.boot();
+    void session.changeSound({ ...mix, muted: false });
+    void session.changeSound({ ...mix, muted: false, volume: 5 });
+    void session.changeSound({ ...mix, muted: false, volume: 22 });
+    expect(session.state.pendingSound?.volume).toBe(22);
+    expect(saveSound).toHaveBeenCalledTimes(1);
+    expect(saveSound).toHaveBeenCalledWith(ada.id, { ...mix, muted: false });
+    const leaving = session.signOut();
+    expect(api.logout).not.toHaveBeenCalled();
+    first.resolve(ok(null));
+    await leaving;
+    expect(saveSound).toHaveBeenCalledTimes(2);
+    expect(saveSound).toHaveBeenLastCalledWith(ada.id, { ...mix, muted: false, volume: 22, revision: 4 });
+    expect(api.logout).toHaveBeenCalledOnce();
+    expect(session.state.pendingSound).toBeNull();
+    expect(session.state.user).toBeNull();
+  });
+
+  it('ignores a stale session poll and accepts the next newer mix from another device', async () => {
+    const newer = { ...mix, volume: 92, revision: 5 };
+    const delayed = deferred<ApiResult<SessionAnswer>>();
+    const poll = vi
+      .fn<GameApi['session']>(async () => as({ ...user, sound: newer }))
+      .mockResolvedValueOnce(as(user))
+      .mockReturnValueOnce(delayed.promise);
+    const { session, advance } = setup({ session: poll });
+    await session.boot();
+    advance(SESSION_CHECK_MIN_MS);
+    const checking = session.checkSession();
+    await session.changeSound({ ...mix, volume: 39 });
+    delayed.resolve(as(user));
+    await checking;
+    expect(session.state.user?.sound).toEqual({ ...mix, volume: 39, revision: 4 });
+    advance(SESSION_CHECK_MIN_MS);
+    await session.checkSession();
+    expect(session.state.user?.sound).toEqual(newer);
+  });
+
+  it('ignores a late refusal from before reauthentication and discards queued edits', async () => {
+    const old = deferred<ApiResult<null>>();
+    const saveSound = vi.fn<GameApi['saveSound']>(() => old.promise);
+    const fresh = { ...mix, muted: false, revision: 9 };
+    const { session, expire } = setup({
+      session: async () => as(user),
+      login: async () => ok({ ...user, sound: fresh }),
+      saveSound,
+    });
+    await session.boot();
+    const saving = session.changeSound({ ...mix, volume: 10 });
+    void session.changeSound({ ...mix, volume: 20 });
+    expire();
+    await session.signIn({ email: ada.email, password: 'secret' });
+    old.resolve(httpError(401, 'unauthenticated'));
+    await saving;
+    expect(saveSound).toHaveBeenCalledOnce();
+    expect(session.state.expired).toBe(false);
+    expect(session.state.pendingSound).toBeNull();
+    expect(session.state.user?.sound).toEqual(fresh);
+  });
+
+  it('does not retry the old mix under a changed account', async () => {
+    const saveSound = vi.fn<GameApi['saveSound']>(async () => httpError(409, 'account_changed'));
+    const { session, restart } = setup({ session: async () => as(user), saveSound });
+    await session.boot();
+    await session.changeSound({ ...mix, muted: false });
+    expect(restart).toHaveBeenCalledOnce();
+    expect(session.state.pendingSound).toBeNull();
+    expect(saveSound).toHaveBeenCalledOnce();
+  });
+
+  it('keeps unsaved controls usable and picks up concurrent changes without silently overwriting them', async () => {
+    const newer = { ...mix, effects: 99, revision: 4 };
+    const poll = vi.fn<GameApi['session']>(async () => as({ ...user, sound: newer })).mockResolvedValueOnce(as(user));
+    const saveSound = vi
+      .fn<GameApi['saveSound']>(async () => ok(null))
+      .mockResolvedValueOnce(down)
+      .mockResolvedValueOnce(httpError(409, 'sound_changed'));
+    const { session } = setup({ session: poll, saveSound });
+    await session.boot();
+    const edit = { ...mix, volume: 91 };
+    await session.changeSound(edit);
+    expect(session.state.soundStatus).toBe('unsaved');
+    expect(session.state.pendingSound?.volume).toBe(91);
+    await session.changeSound(edit);
+    expect(session.state.soundStatus).toBe('conflict');
+    expect(saveSound).toHaveBeenCalledTimes(2);
+    expect(session.state.pendingSound).toMatchObject({ volume: 91, effects: 99 });
+    await session.changeSound(session.state.pendingSound!);
+    expect(saveSound).toHaveBeenLastCalledWith(user.id, { ...newer, volume: 91 });
+    expect(session.state.pendingSound).toBeNull();
+    expect(session.state.user?.sound).toEqual({ ...newer, volume: 91, revision: 5 });
+  });
+
+  it('never sends guest edits or uploads defaults when the server omitted sound', async () => {
+    const guest = setup({ session: async () => as(null, true) });
+    await guest.session.boot();
+    guest.session.sailAsGuest();
+    await guest.session.changeSound(mix);
+    expect(guest.api.saveSound).not.toHaveBeenCalled();
+    const older = setup({ session: async () => as(ada) });
+    await older.session.boot();
+    await older.session.changeSound(mix);
+    expect(older.api.saveSound).not.toHaveBeenCalled();
   });
 });
 
