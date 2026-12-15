@@ -87,6 +87,11 @@ final class MarketRules
         return $this->rules['startingPurseMinor'];
     }
 
+    public function tickStartMs(int $tick): int
+    {
+        return $tick * $this->rules['tickSeconds'] * 1000;
+    }
+
     public function tick(int $seconds): int
     {
         return intdiv($seconds, $this->rules['tickSeconds']);

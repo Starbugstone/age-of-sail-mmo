@@ -1,5 +1,6 @@
 import type { Board, Manifest, Offer, Order, Receipt } from './markets';
 import type { SignalOrder } from './factions';
+import type { History } from './priceHistory';
 
 const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/';
 /** A shipyard order: a fixed price, so an exact total rather than a limit. */
@@ -53,6 +54,17 @@ export async function requestOffers(product: string, ports: string[], signal: Ab
     signal,
   );
   return offers;
+}
+
+/** Price history of one good at one port, or its map average when no port is given. */
+export async function requestHistory(product: string, port: string | null, signal: AbortSignal) {
+  const query = port ? '?' + new URLSearchParams({ port }).toString() : '';
+  const { history } = await read<{ history: History }>(
+    'markets/history/' + encodeURIComponent(product) + query,
+    undefined,
+    signal,
+  );
+  return history;
 }
 
 /** The board and, after a market order, the receipt with what it actually cost or earned. */

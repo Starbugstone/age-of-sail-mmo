@@ -81,7 +81,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     vec3 right=cross(travel,ray);
     right/=max(.001,length(right));
     p=eye+ray+right*uv.x*halfSize.x+normalize(travel)*uv.y*halfSize.y;
-    alpha=mix(.13,.29,rain)*size*smoothstep(2.5,6.,dist)*(1.-smoothstep(16.,21.,dist));`
+    alpha=mix(.13,.42,rain)*size*smoothstep(2.5,6.,dist)*(1.-smoothstep(16.,21.,dist));`
         : kind === 'crest'
           ? `
     // Backtrack each splash to the compression and elevation at release.
@@ -141,10 +141,11 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     // A wave can hit a stopped bow. Limit stern churn to the wake strength
     // at release so a stop doesn't erase drops already in flight.
     float impact=aft?min(birth.z,smoothstep(.12,5.12,birth.w)):birth.z;
+    float burst=(aft || wash)?0.:smoothstep(.64,.98,impact);
     float speed=min(7.,birth.w);
     float entry=hash(group+19.);
-    float launch=(1.68+3.45*impact)*(.71+.34*jet+.28*seed);
-    float outward=(1.5+3.1*impact)*(.84+.34*jet+.28*seed);
+    float launch=(1.68+3.45*impact+3.8*burst)*(.71+.34*jet+.28*seed);
+    float outward=(1.5+3.1*impact+1.7*burst)*(.84+.34*jet+.28*seed);
     float astern=speed*(.52+.25*entry)+.6*seed;
     vec3 foot=emitter;
     mist=sheet?1.:(lane==5. || (aft && jet>.4)?1.:0.);
@@ -162,7 +163,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
       float contact=smoothstep(.04,.3,washStrength);
       if(contact>0.){
         // A golden-ratio step per side spreads even the smaller Medium pool.
-        float station=wash?fract(group*.309017+.11*jet)*${sprayStations - 1}.0:${sprayStations - 1}.0-entry;
+        float station=wash?fract(group*.309017+.11*jet)*${sprayStations - 1}.0:${sprayStations - 1}.0-entry*(1.+.72*burst);
         int segment=min(int(station),${sprayStations - 2});
         int i=segment+(side>0.?0:${sprayStations});
         vec4 plank=mix(washPoints[i],washPoints[i+1],station-float(segment));
@@ -175,7 +176,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         }else{
           if(!sheet) contact*=1.-smoothstep(.08,.38,age);
           foot=mix(foot,plank.xyz,contact);
-          if(sheet) launch*=1.+contact*(plank.w-.38)*.25;
+          if(sheet) launch*=1.+contact*(plank.w-.38)*(.25+.48*burst);
         }
       }else if(wash){
         impact=0.;
@@ -196,10 +197,10 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     if(sheet){
       // Short and rooted. A narrow, faster fork overtops the wider veil.
       float fork=lane==4.?1.:0.;
-      float reach=clamp(p.y-foot.y,.0,.35+1.42*impact);
+      float reach=clamp(p.y-foot.y,.0,.35+1.42*impact+2.25*burst);
       p.y=foot.y+reach*(.91+.19*fork);
       foot.y-=.18;
-      float span=(wash?.71:(.56-.34*fork))*(.74+.54*seed);
+      float span=(wash?.71:(.56-.34*fork))*(.74+.54*seed+.76*burst);
       p=mix(foot,p,uv.y*.5+.5)+right*uv.x*span*(1.-.25*uv.y);
       // Vary the lean and stretch across jets. Shorter pores break up the
       // fine parallel lines while the shoulder still sets the flow direction.

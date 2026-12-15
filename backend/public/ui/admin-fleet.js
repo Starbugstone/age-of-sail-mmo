@@ -242,7 +242,7 @@ function renderPanel(data) {
     for (const s of data.ships) {
       const tr = html('tr', { 'data-ship': s.id }, null, body);
       const name = html('th', { scope: 'row' }, s.name + ' ', tr);
-      html('small', { class: 'muted' }, `#${s.id} · ${words(s.hullId)}`, name);
+      html('small', { class: 'muted' }, `#${s.id} · ${s.faction} · ${s.role} · ${words(s.hullId)}`, name);
       const where = html('td', {}, null, tr);
       const dest = html('span', {}, s.destination, where);
       html('br', {}, null, where);

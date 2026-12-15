@@ -18,7 +18,7 @@ const props = defineProps<{
   /** Busy and crowded ports carry their lane tag (docs/economy.md#expected-arrivals). */
   arrivals?: ArrivalBoard;
 }>();
-const emit = defineEmits<{ compare: [town: Town, product: string] }>();
+const emit = defineEmits<{ compare: [town: Town, product: string]; history: [town: Town, product: string] }>();
 const product = ref(props.initial);
 const current = computed(() => goodsById.get(product.value));
 const search = ref('');
@@ -185,6 +185,14 @@ const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.valu
             </button>
             <strong v-else>{{ town.name }} · {{ town.country }}</strong>
             <small>{{ [portRange(metres), role, laneTag(arrivals, town.id)].filter(Boolean).join(' · ') }}</small>
+            <button
+              v-if="online"
+              class="history-link"
+              :aria-label="'Price history of ' + current.name + ' at ' + town.name"
+              @click="emit('history', town, product)"
+            >
+              Price history
+            </button>
           </div>
           <template v-if="offer">
             <div class="buy">
@@ -366,6 +374,12 @@ article:nth-child(even) {
 }
 .port .on-chart:hover {
   color: white;
+}
+.port .history-link {
+  min-height: 1.8em;
+  margin-top: 0.15em;
+  padding: 0.1em 0.5em;
+  font-size: 0.9em;
 }
 .gain {
   color: #d0e7e2;

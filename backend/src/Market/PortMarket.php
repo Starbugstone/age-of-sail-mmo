@@ -16,6 +16,7 @@ use Psr\Clock\ClockInterface;
 /**
  * @phpstan-import-type Line from MarketRules
  * @phpstan-import-type Stream from MerchantSupply
+ * @phpstan-import-type PublicQuote from MarketRules
  *
  * @phpstan-type Listing array{line:Line,stock:int,revision:int,merchant:int,tick:int}
  */
@@ -120,6 +121,39 @@ final class PortMarket
             foreach ($this->rules->lines($port['id'], $port['rank']) as $key => $default) {
                 $listing = $this->project($default, $rows[$port['id']][$key] ?? [], $now, $streams[$port['id']][$key] ?? []);
                 yield ['port' => $port['id'], 'commodity' => $key, 'line' => $listing['line'], 'basis' => $listing['stock']];
+            }
+        }
+    }
+
+    /**
+     * The public buy and sell price of every listed line on the map, or of one good, now, next to the
+     * price the same line posts at rest (untouched, at its target, with no merchant calls). One read
+     * of the stock table and one pass over the timetable: merchant units are stock, so the price is
+     * the one boards post (docs/economy.md#merchant-supply).
+     *
+     * @param list<array{id:string,rank:int}> $ports
+     *
+     * @return \Generator<int,array{port:string,commodity:string,quote:PublicQuote,default:PublicQuote}>
+     */
+    public function publicQuotes(array $ports, ?string $commodity = null): \Generator
+    {
+        $now = $this->nowMs();
+        // One port reads only its own routes; more read the whole timetable once.
+        $streams = $this->shipping->streams(\count($ports) <= 1 ? array_column($ports, 'id') : null, $now - $this->rules->merchantWindowMs());
+        $rows = [];
+        $sql = 'SELECT * FROM port_stock'.(null === $commodity ? '' : ' WHERE commodity_id = ?');
+        foreach ($this->db->iterateAssociative($sql, null === $commodity ? [] : [$commodity]) as $row) {
+            $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
+        }
+        foreach ($ports as $port) {
+            $lines = $this->rules->lines($port['id'], $port['rank']);
+            foreach (null === $commodity ? $lines : array_intersect_key($lines, [$commodity => true]) as $key => $default) {
+                $listing = $this->project($default, $rows[$port['id']][$key] ?? [], $now, $streams[$port['id']][$key] ?? []);
+                yield [
+                    'port' => $port['id'], 'commodity' => $key,
+                    'quote' => $this->rules->publicQuote($listing['line'], $listing['stock']),
+                    'default' => $this->rules->publicQuote($default, $default['target']),
+                ];
             }
         }
     }

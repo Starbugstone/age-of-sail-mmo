@@ -19,7 +19,6 @@ final class MerchantStockTest extends WebCase
     use ClockSensitiveTrait;
 
     private const VENICE = '/api/v1/markets/gn-3164603';
-    private const TICK_MS = 1800000;
 
     private function market(): PortMarket
     {

@@ -330,9 +330,9 @@ final class MovementTest extends WebCase
     {
         $shipping = self::getContainer()->get(Shipping::class);
         $data = self::getContainer()->get(MovementData::class);
-        // The Burano carrier is on a straight southeast run at this clock time.
+        // The Burano fishing tender is on a straight southeast run at this clock time.
         $traffic = $shipping->nearbyFleet($data->spawn(), self::T0);
-        $found = array_values(array_filter($traffic, static fn (array $candidate): bool => 72083 === $candidate['ship']['id']));
+        $found = array_values(array_filter($traffic, static fn (array $candidate): bool => 72082 === $candidate['ship']['id']));
         self::assertCount(1, $found);
         ['lane' => $lane, 'ship' => $ship] = $found[0];
         $merchant = $shipping->position($lane, $ship, self::T0);

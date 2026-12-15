@@ -188,6 +188,32 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(market(page).getByTestId('market-rumours')).toContainText('Word on the quay');
   expect(after.board.index!.goods.glass!.ports).toBeGreaterThan(1);
 
+  // The price history opens from the board and ends at this port's live public price.
+  const historyAnswer = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === '/api/v1/markets/history/grain' && new URL(r.url()).search !== '',
+  );
+  await grain.getByRole('button', { name: 'Price history of Grain' }).click();
+  const { history } = (await (await historyAnswer).json()) as {
+    history: { port: string; ports: number; live: { buy: number; sell: number } };
+  };
+  expect(history.port).toBe(marketPath.split('/').pop());
+  expect(history.ports).toBe(1);
+  const chart = market(page).getByRole('region', { name: 'Price history' });
+  await expect(chart.getByRole('heading')).toHaveText('Grain at Venice');
+  await expect(chart).toContainText('Buy ' + (history.live.buy / 100).toFixed(2));
+  await expect(chart).toContainText('Sell ' + (history.live.sell / 100).toFixed(2));
+  await chart.getByRole('group', { name: /^Grain at Venice\./ }).focus();
+  await page.keyboard.press('End');
+  await expect(chart.locator('figcaption')).toContainText(
+    'Live price now · Buy ' + (history.live.buy / 100).toFixed(2) + ' · Sell ' + (history.live.sell / 100).toFixed(2),
+  );
+  const mapAnswer = page.waitForResponse((r) => r.url().endsWith('/api/v1/markets/history/grain'));
+  await chart.getByRole('radio', { name: 'Map average' }).check();
+  expect((await mapAnswer).status()).toBe(200);
+  await expect(chart.getByRole('heading')).toContainText(/Grain · map average of \d+ towns/);
+  await chart.getByRole('button', { name: '‹ Back' }).click();
+  await expect(grain).toBeVisible();
+
   // The product search reads only the visible page. It uses this captain's actual paid cost.
   const calls = apiCalls(page);
   const offersAnswer = page.waitForResponse(
@@ -724,7 +750,10 @@ test('a guest can hail and follow a merchant and plot open water near Venice on 
   await liveOnSea(page);
   await page.getByRole('button', { name: /Nearby ships/ }).click({ timeout: WORLD_MS });
   const ships = page.getByRole('dialog', { name: 'Nearby ships' });
-  await ships.getByRole('button', { name: /NPC/ }).first().click({ timeout: WORLD_MS });
+  await ships
+    .getByRole('button', { name: /NPC · Merchants/ })
+    .first()
+    .click({ timeout: WORLD_MS });
   await ships.getByRole('button', { name: 'Hail', exact: true }).click();
   await expect(ships.getByRole('status')).toContainText('Fair winds');
   await ships.getByRole('button', { name: 'Ask about trade' }).click();

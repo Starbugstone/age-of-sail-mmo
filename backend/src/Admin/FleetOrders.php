@@ -149,6 +149,9 @@ final class FleetOrders
                 throw new \DomainException('This ship changed or was removed. Reload the roster.');
             }
             $remove = 'delete' === $action;
+            if (!$remove && $trades && 'Pirates' === ($old['faction'] ?? null)) {
+                throw new \DomainException('Pirate patrols cannot carry market deliveries.');
+            }
             $target = $remove ? $old['route'] : $route;
             $lane = $this->shipping->catalogue()[$target] ?? throw new \DomainException('Choose a charted route.');
             $now = (int) $this->clock->now()->format('Uv');

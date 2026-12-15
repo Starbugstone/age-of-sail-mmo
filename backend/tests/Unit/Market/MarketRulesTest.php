@@ -124,7 +124,7 @@ final class MarketRulesTest extends TestCase
         }
         self::assertGreaterThan(1000, $served);
         // Venice grain: 169 trading calls a day raise its 32 sacks a half-hour by about half.
-        self::assertSame(169, $rules->trade('gn-3164603')['traffic']['grain']);
+        self::assertSame(169, $rules->trade('gn-3164603')['traffic']['grain'] ?? null);
         self::assertSame(48, $rules->lines('gn-3164603', 1)['grain']['flow']);
     }
 

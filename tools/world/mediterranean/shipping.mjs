@@ -1,4 +1,5 @@
 // Run from frontend after regenerating the Mediterranean atlas and fairways.
+import { assignPatrols } from "./patrols.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { createRequire } from "node:module";
@@ -13,7 +14,7 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 });
 try {
-  const { Coast, ports, distance } = await vite.ssrLoadModule(
+  const { Coast, ports, distance, inChart } = await vite.ssrLoadModule(
     "/src/atlas/geography.ts",
   );
   const { Fairways } = await vite.ssrLoadModule("/src/atlas/navigation.ts");
@@ -98,6 +99,7 @@ try {
         throw Error("Regenerate " + file);
     } else writeFileSync(root + file, value);
   }
+  assignPatrols(routes, tiles, coast, inChart);
   save("shipping.json", { routes, tiles, calls });
 } finally {
   await vite.close();

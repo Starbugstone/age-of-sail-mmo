@@ -90,24 +90,45 @@ describe('regional sea', () => {
       }
     }
   });
-  it('moves energy from swell to wind waves without changing the prescribed sea height or restarting phase', () => {
+  it('distinguishes light and fresh breezes while keeping a background swell', () => {
+    const at = (kn: number) =>
+      new MarineClimate({ ...sea, wind: { ...sea.wind, speedMs: (kn * 1852) / 3600 } }).weather;
+    const light = at(8),
+      fresh = at(18);
+    expect(at(0).significantHeightM).toBeGreaterThan(0.75);
+    expect(light.significantHeightM).toBeGreaterThan(1);
+    expect(light.significantHeightM).toBeLessThan(1.3);
+    expect(fresh.significantHeightM).toBeCloseTo(2, 1);
+    expect(fresh.breaking).toBeGreaterThan(2 * light.breaking);
+    for (let kn = 1; kn <= 35; kn++) {
+      expect(at(kn).significantHeightM).toBeGreaterThanOrEqual(at(kn - 1).significantHeightM);
+      expect(at(kn).breaking).toBeGreaterThanOrEqual(at(kn - 1).breaking);
+    }
+  });
+  it('builds short wind waves without draining the swell or restarting wave phase', () => {
     const climate = new MarineClimate({ ...sea, wind: { ...sea.wind, speedMs: 0 } });
     const w = climate.waves;
     const phase = w.k.slice();
     const variance = (first: number) =>
       w.a.reduce((sum, a, i) => (i >= first * 3 && i % 3 === 0 ? sum + (a * a) / 2 : sum), 0);
-    const total = variance(0);
+    let swell = variance(0);
     expect(variance(4)).toBe(0);
     let previous = 0;
+    let breaking = climate.weather.breaking;
     for (const speedMs of [3, 8, 18]) {
       climate.set({ ...sea, wind: { ...sea.wind, speedMs } });
       climate.advance(speedMs * 20);
       expect(w.k).toEqual(phase);
-      expect(variance(0)).toBeCloseTo(total, 8);
+      const nextSwell = variance(0) - variance(4);
+      expect(nextSwell).toBeGreaterThanOrEqual(swell - 1e-10);
+      swell = nextSwell;
+      expect(4 * Math.sqrt(variance(0))).toBeCloseTo(climate.weather.significantHeightM, 8);
       expect(variance(4)).toBeGreaterThan(previous);
+      expect(climate.weather.breaking).toBeGreaterThan(breaking);
+      breaking = climate.weather.breaking;
       previous = variance(4);
     }
-    expect(previous / total).toBeCloseTo(climate.weather.windSeaFraction, 8);
+    expect(previous / variance(0)).toBeCloseTo(climate.weather.windSeaFraction, 8);
   });
   it('removes aliased wind-wave harmonics while their longer fundamental still moves the far mesh', () => {
     const w = new MarineClimate(sea).waves;
@@ -708,7 +729,8 @@ it('rounds out the swell trough without adding mean height or energy', () => {
 });
 it('limits the local bow wave by speed and beam and removes it when stopped', () => {
   expect(bowRise(0, 9)).toBe(0);
-  expect(bowRise(4, 9)).toBeCloseTo(4 * bowRise(2, 9));
+  expect(bowRise(1.85, 9)).toBeGreaterThan(0.09);
+  expect(bowRise(4, 9)).toBeCloseTo((16 * 0.32) / (2 * 9.81));
   expect(bowRise(14, 5)).toBeCloseTo(0.3);
   expect(bowRise(14, 11)).toBe(0.48);
 });
