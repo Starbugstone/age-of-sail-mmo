@@ -4,6 +4,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
@@ -58,7 +59,7 @@ it('blinks both eyes with only the lid skin and lash line, and opens immediately
     expect(weights()).toEqual([1, 1]);
     captain.update(0.01, 0, true);
     expect(weights()).toEqual([0, 0]);
-    captain.update(3.69, 2.35, true);
+    captain.update(3.69, 1.5, true);
     expect(weights()).toEqual([0, 0]);
   } finally {
     engine.dispose();
@@ -98,14 +99,32 @@ it('keeps cloth on the bind pose and confines the fitting light to the captain',
   }
 });
 
+// Use Babylon's own skinning on the sampled vertices, without reskinning
+// the whole jacket, belts and shafts of the boots hundreds of times.
+function skinnedSample(source: AbstractMesh, offsets: number[]) {
+  const sample = new Mesh('Stride sample', source.getScene());
+  sample.skeleton = source.skeleton;
+  for (const kind of [VertexBuffer.PositionKind, VertexBuffer.MatricesIndicesKind, VertexBuffer.MatricesWeightsKind]) {
+    const data = source.getVerticesData(kind)!;
+    const width = kind === VertexBuffer.PositionKind ? 3 : 4;
+    const subset = new Float32Array(offsets.length * width);
+    offsets.forEach((offset, i) => {
+      const start = (offset / 3) * width;
+      subset.set(data.slice(start, start + width), i * width);
+    });
+    sample.setVerticesData(kind, subset, false, width);
+  }
+  return sample;
+}
+
 it.each([
-  { speed: 2.35, step: 0.76, stance: 0.45, clearance: 0.05, female: false },
-  { speed: 2.35, step: 0.76, stance: 0.45, clearance: 0.05, female: true },
-  { speed: 4.6, step: 1.19163, stance: 0.25, clearance: 0.17, female: false },
-  { speed: 4.8, step: 1.23, stance: 0.25, clearance: 0.18, female: false },
+  { speed: 1.5, step: 0.74, strike: 0.5, release: 0.54, clearance: 0.05, female: false },
+  { speed: 1.5, step: 0.74, strike: 0.5, release: 0.54, clearance: 0.05, female: true },
+  { speed: 4.6, step: 1.56, strike: 0.155, release: 0.24, clearance: 0.17, female: false },
+  { speed: 4.8, step: 1.56, strike: 0.155, release: 0.24, clearance: 0.18, female: false },
 ])(
   'plants both boots and clears the quay at $speed m/s (female=$female)',
-  async ({ speed, step, stance, clearance, female }) => {
+  async ({ speed, step, strike, release, clearance, female }) => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     try {
@@ -113,8 +132,17 @@ it.each([
       captain.dress({ ...starterLook, female });
       // The heels and the curved outsoles are in separate primitives. Skin both
       // from the shipped model so a floating toe cannot pass as a planted ankle.
-      const boots = scene.meshes.filter((mesh) => ['Captain Boot', 'Captain Hide'].includes(mesh.material?.name ?? ''));
-      const frames = 40;
+      const boots = scene.meshes
+        .filter((mesh) => ['Captain Boot', 'Captain Hide'].includes(mesh.material?.name ?? ''))
+        .map((mesh) => {
+          const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+          const offsets = [];
+          for (let i = 0; i < positions.length; i += 3) if (positions[i + 1]! <= 0.025) offsets.push(i);
+          const sole = skinnedSample(mesh, offsets);
+          return { mesh, sole, bind: sole.getVerticesData(VertexBuffer.PositionKind)! };
+        });
+      const point = new Vector3();
+      const frames = 200;
       const dt = step / speed;
       captain.update(5.5 * dt, speed, true); // Settle into the gait half a step before left midstance.
       for (let frame = 0; frame <= 2 * frames; frame++) {
@@ -123,14 +151,12 @@ it.each([
         if (frame) captain.update(dt / frames, speed, true);
         scene.skeletons[0]!.prepare(true);
         const feet = [0, 1].map((mid) => ({ mid, low: Infinity, heel: Infinity, slip: 0 }));
-        for (const mesh of boots) {
-          const bind = mesh.getVerticesData(VertexBuffer.PositionKind)!;
-          const posed = mesh.getPositionData(true)!;
+        for (const { mesh, sole, bind } of boots) {
+          const posed = sole.getPositionData(true)!;
           const world = mesh.computeWorldMatrix(true);
           for (let i = 0; i < bind.length; i += 3) {
-            if (bind[i + 1]! > 0.025) continue;
             const foot = feet[bind[i]! < 0 ? 0 : 1]!;
-            const point = Vector3.TransformCoordinates(Vector3.FromArray(posed, i), world);
+            Vector3.TransformCoordinatesFromFloatsToRef(posed[i]!, posed[i + 1]!, posed[i + 2]!, world, point);
             foot.low = Math.min(foot.low, point.y);
             if (bind[i + 2]! < -0.07) foot.heel = Math.min(foot.heel, point.y);
             if (point.y > 0.003) continue; // Only the contact patch stays fixed during roll.
@@ -141,10 +167,10 @@ it.each([
         for (const foot of feet) {
           const phase = progress - foot.mid;
           expect(foot.low).toBeGreaterThan(-0.001);
-          if (Math.abs(phase) <= stance + 1e-6) {
+          if (phase >= -strike - 1e-6 && phase <= release + 1e-6) {
             expect(foot.low).toBeLessThan(0.003);
             expect(foot.slip).toBeLessThan(0.005);
-            if (Math.abs(phase - stance) < 1e-6) expect(foot.heel - foot.low).toBeGreaterThan(0.009);
+            if (Math.abs(phase - release) < 1e-6) expect(foot.heel - foot.low).toBeGreaterThan(0.009);
           }
           if (Math.abs(phase) === 1) expect(foot.low).toBeGreaterThan(clearance);
         }
@@ -166,7 +192,7 @@ it('loads the shipped skinned captain with independent wardrobe parts and a boun
     captain.illuminate(false, 0);
     expect(scene.meshes.every((mesh) => mesh.receiveShadows)).toBe(true);
     const rig = scene.skeletons[0]!;
-    expect(rig.bones).toHaveLength(21);
+    expect(rig.bones).toHaveLength(27);
     const weighted = new Set<number>();
     let error = 0;
     for (const mesh of scene.meshes) {
@@ -215,7 +241,7 @@ it('loads the shipped skinned captain with independent wardrobe parts and a boun
     const hips = rig.bones.find((bone) => bone.name === 'Hips')!.getTransformNode()!;
     const knee = rig.bones.find((bone) => bone.name === 'ShinL')!.getTransformNode()!;
     let flexion = 0;
-    for (const speed of [2.35, 4.8, 0]) {
+    for (const speed of [1.5, 4.8, 0]) {
       for (let frame = 0; frame < 90; frame++) {
         captain.update(1 / 60, speed, true);
         expect(hips.position.y).toBeGreaterThan(0.8);
@@ -304,26 +330,27 @@ it('carries the shoulders opposite the pelvis with a steady gaze and relaxed han
     const hips = bone('Hips'),
       waist = bone('Spine'),
       chest = bone('Chest'),
+      neck = bone('Neck'),
       head = bone('Head');
     const fingers = bone('FingersR'),
       wrist = bone('WristR'),
       tie = bone('Ponytail');
-    const step = 0.76 / 2.35;
+    const step = 0.74 / 1.5;
     for (const sign of [1, -1]) {
-      captain.update((sign === 1 ? 4.5 : 1) * step, 2.35, false);
+      captain.update((sign === 1 ? 4.5 : 1) * step, 1.5, false);
       const shoulders = hips.rotation.y + waist.rotation.y + chest.rotation.y;
       expect(sign * hips.rotation.y).toBeLessThan(-0.06);
       expect(sign * shoulders).toBeGreaterThan(0.12);
-      expect(Math.abs(shoulders + head.rotation.y)).toBeLessThan(0.04);
+      expect(Math.abs(shoulders + neck.rotation.y + head.rotation.y)).toBeLessThan(0.04);
       expect(sign * chest.rotation.y).toBeGreaterThan(0.07);
       expect(sign * tie.rotation.z).toBeLessThan(-0.12);
     }
-    captain.update(0.5 * step, 2.35, false);
+    captain.update(0.5 * step, 1.5, false);
     expect(waist.rotation.z).toBeGreaterThan(0.04);
     expect(chest.rotation.z).toBeLessThan(-0.018);
     expect(Math.abs(wrist.rotation.x)).toBeGreaterThan(0.02);
     captain.update(1.2, 4.8, false);
-    expect(waist.rotation.x + chest.rotation.x).toBeGreaterThan(0.13);
+    expect(hips.rotation.x + waist.rotation.x + chest.rotation.x).toBeGreaterThan(0.13);
     expect(fingers.rotation.z).toBeLessThan(-0.73);
     captain.update(1.5, 0, true);
     expect(fingers.rotation.z).toBeGreaterThan(-0.2);
@@ -331,6 +358,93 @@ it('carries the shoulders opposite the pelvis with a steady gaze and relaxed han
     captain.update(3.2, 0, true);
     for (const [i, b] of [chest, head, wrist, tie].entries())
       expect(b.rotation.equalsWithEpsilon(rest[i]!, 1e-5)).toBe(true);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it.each([
+  { speed: 1.5, step: 0.74, female: false },
+  { speed: 1.5, step: 0.74, female: true },
+  { speed: 4.8, step: 1.56, female: false },
+  { speed: 4.8, step: 1.56, female: true },
+])('moves the skinned shoulder line smoothly at $speed m/s (female=$female)', async ({ speed, step, female }) => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const captain = await createCaptain(scene);
+    captain.dress({ ...starterLook, female });
+    const rig = scene.skeletons[0]!;
+    const jacket = scene.meshes.find((m) => m.material?.name === 'Captain Coat')!;
+    const bind = jacket.getVerticesData(VertexBuffer.PositionKind)!;
+    // Track cloth over each shoulder blade, rather than testing an unweighted
+    // bone or mistaking movement of the sleeves for movement of the chest.
+    const shoulder = (side: number) => {
+      let best = Infinity,
+        offset = 0;
+      for (let i = 0; i < bind.length; i += 3) {
+        const d = Math.hypot(bind[i]! - side * 0.144, bind[i + 1]! - 1.418, bind[i + 2]! + 0.09);
+        if (d < best) {
+          best = d;
+          offset = i;
+        }
+      }
+      expect(best).toBeLessThan(0.026);
+      return offset;
+    };
+    const shoulders = skinnedSample(jacket, [shoulder(-1), shoulder(1)]);
+    const dt = (2 * step) / (speed * 90);
+    captain.update((3 * step) / speed, speed, true);
+    const frames = Array.from({ length: 92 }, () => {
+      captain.update(dt, speed, true);
+      rig.prepare(true);
+      const points = shoulders.getPositionData(true)!;
+      const a = Vector3.FromArray(points, 0);
+      const b = Vector3.FromArray(points, 3);
+      return { x: 0.5 * (a.x + b.x), y: 0.5 * (a.y + b.y), roll: a.y - b.y, turn: a.z - b.z };
+    });
+    const range = (key: keyof (typeof frames)[number]) => {
+      const values = frames.map((f) => f[key]);
+      return Math.max(...values) - Math.min(...values);
+    };
+    const delta = frames.slice(1).map((f, i) => f.y - frames[i]!.y);
+    const acceleration = Math.max(...delta.slice(1).map((v, i) => Math.abs(v - delta[i]!) / (dt * dt)));
+    expect(range('x')).toBeGreaterThan(speed === 1.5 ? 0.085 : 0.05);
+    expect(range('x')).toBeLessThan(0.12);
+    expect(range('turn')).toBeGreaterThan(0.09);
+    expect(range('roll')).toBeGreaterThan(0.025);
+    expect(range('y')).toBeGreaterThan(0.035);
+    expect(range('y')).toBeLessThan(0.115);
+    expect(acceleration).toBeLessThan(36);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it.each([
+  { speed: 1.5, step: 0.74 },
+  { speed: 4.8, step: 1.56 },
+])('finishes a step on key-up with the support boot fixed at $speed m/s', async ({ speed, step }) => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  try {
+    const captain = await createCaptain(scene);
+    const bone = (name: string) => scene.skeletons[0]!.bones.find((b) => b.name === name)!.getTransformNode()!;
+    const position = (name: string) => bone(name).computeWorldMatrix(true).getTranslation();
+    for (const side of ['L', 'R']) {
+      const other = side === 'L' ? 'R' : 'L';
+      captain.update(((side === 'L' ? 4 : 5) * step) / speed, speed, true);
+      const support = position('Foot' + side);
+      const lifted = position('Foot' + other);
+      expect(lifted.y - support.y).toBeGreaterThan(0.1);
+      for (let frame = 0; frame < 9; frame++) {
+        captain.update(1 / 60, 0, true);
+        expect(Vector3.Distance(position('Foot' + side), support)).toBeLessThan(0.001);
+      }
+      expect(position('Foot' + other).y).toBeLessThan(0.1);
+      captain.update(0.5, 0, true);
+      for (const name of ['FootR', 'FootL']) expect(position(name).y).toBeCloseTo(0.094, 4);
+    }
   } finally {
     engine.dispose();
   }

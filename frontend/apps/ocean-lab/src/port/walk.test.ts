@@ -3,21 +3,71 @@ import { berth, stops, validPortPosition, type Stop } from './paths';
 import { Walk } from './walk';
 
 describe('quayside controls', () => {
-  it('moves relative to camera heading and keeps diagonal speed bounded', () => {
+  it('eases into a camera-relative walk and a bounded diagonal run', () => {
     const walk = new Walk(null);
     walk.keys.add('KeyW');
     walk.step(0.1, Math.PI / 2);
-    expect(walk.p.x).toBeCloseTo(0.235);
+    const first = walk.p.x;
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(0.15);
+    expect(walk.turning).toBeGreaterThan(0);
+    walk.step(0.1, Math.PI / 2);
+    expect(walk.p.x - first).toBeCloseTo(0.15);
     expect(walk.heading).toBeGreaterThan(1.2);
     expect(walk.heading).toBeLessThan(Math.PI / 2);
     expect(walk.p.z).toBeCloseTo(berth.z);
     walk.keys.add('KeyD');
     walk.keys.add('ShiftLeft');
     walk.step(0.1, 0);
+    expect(walk.speed).toBeGreaterThan(1.5);
+    expect(walk.speed).toBeLessThan(4.8);
+    walk.step(0.1, 0);
+    walk.step(0.1, 0);
     expect(walk.speed).toBeCloseTo(4.8);
     walk.cancel();
     walk.step(0.1, 0);
     expect(walk.speed).toBe(0);
+  });
+  it('slows for a reversal and stops on key release without coasting', () => {
+    const walk = new Walk({ x: 0, z: 1 });
+    walk.keys.add('KeyW');
+    walk.step(0.1, 0);
+    const start = walk.p;
+    walk.step(1 / 60, Math.PI);
+    expect(walk.p).toEqual(start);
+    expect(Math.abs(walk.heading)).toBeLessThan(0.2);
+    for (let i = 0; i < 30; i++) walk.step(1 / 60, Math.PI);
+    expect(walk.p.z).toBeLessThan(start.z);
+    expect(Math.abs(walk.heading)).toBeCloseTo(Math.PI, 1);
+    const end = walk.p;
+    walk.keys.clear();
+    walk.step(0.1, 0);
+    expect(walk.speed).toBe(0);
+    expect(walk.p).toEqual(end);
+  });
+  it('uses the entire distance across waypoints for a slow animation frame', () => {
+    const walk = new Walk(null);
+    walk.route = [
+      { x: 0, z: -3.48 },
+      { x: 0, z: -3.16 },
+    ];
+    walk.step(0.35, 0);
+    expect(walk.route).toHaveLength(0);
+    expect(walk.speed * 0.35).toBeCloseTo(0.44, 5);
+  });
+  it.each([30, 60])('turns to the attendant while braking at %i frames per second', (fps) => {
+    const market = stops.find((stop) => stop.id === 'market')!;
+    const walk = new Walk(null);
+    walk.walkTo(market, market);
+    let arrived: Stop | undefined;
+    for (let frame = 0; frame < fps * 12 && !arrived; frame++) {
+      const before = walk.heading;
+      arrived = walk.step(1 / fps, 0);
+      expect(Math.abs(walk.heading - before)).toBeLessThanOrEqual(11 / fps + 1e-6);
+    }
+    expect(arrived).toBe(market);
+    expect(walk.heading).toBeCloseTo(1.04);
+    expect(walk.speed).toBeLessThan(0.5);
   });
   it('interrupts a route when the player walks and never opens a cancelled service', () => {
     const walk = new Walk({ x: 4.5, z: 0.75 });
