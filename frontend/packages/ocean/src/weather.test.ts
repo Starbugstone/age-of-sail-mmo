@@ -41,7 +41,10 @@ describe('observedSky', () => {
     climate.set({ ...sea, seaState: 'storm', sky: { cloud: 0.05, rainMm: 0 } }, true);
     expect(climate.weather.overcast).toBe(0);
     expect(climate.weather.precipitation).toBe(0);
-    expect(climate.weather.significantHeightM).toBe(defaults.presets.storm.significantHeightM);
+    // The sea is the one this wind raises without a reading.
+    expect(climate.weather.significantHeightM).toBe(
+      new MarineClimate({ ...sea, seaState: 'storm' }).weather.significantHeightM,
+    );
   });
 });
 
@@ -93,7 +96,10 @@ describe('MarineClimate sky', () => {
     climate.set({ ...sea, seaState: 'storm', sky: { cloud: 0.1, rainMm: 0 } });
     for (let t = 0; t <= 30; t += 1 / 30) climate.advance(t);
     expect(climate.weather.overcast).toBe(0);
-    expect(climate.weather.significantHeightM).toBeCloseTo(defaults.presets.storm.significantHeightM, 6);
+    expect(climate.weather.significantHeightM).toBeCloseTo(
+      new MarineClimate({ ...sea, seaState: 'storm' }).weather.significantHeightM,
+      6,
+    );
     climate.set({ ...sea, seaState: 'storm' });
     climate.advance(30 + 1 / 30);
     expect(climate.weather.overcast).toBeLessThan(0.01);
