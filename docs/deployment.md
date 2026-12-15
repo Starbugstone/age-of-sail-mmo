@@ -1,18 +1,17 @@
 # Deployment
 
-Two branches deploy themselves to the O2switch hosting account once CI has passed on the pushed commit: `develop` to **preprod** and `main` to **production**. This uses the same pull controller as the maintainer's other projects ([decision](decisions.md#2026-12-07--start-up-choices)). The first half of this page explains how it works. [First-time setup](#first-time-setup) and [maintenance](#maintenance) list the commands to run on the host, once per environment.
+**Preprod is the only live environment.** O2switch deploys `develop` after CI passes on the pushed commit. The `main` deployment instructions describe a future production environment.
 
-Nothing is configured on the host yet. The domains, databases and tokens below are placeholders until the maintainer sets them up.
-
+This project uses the same pull controller as the maintainer's other projects ([decision](decisions.md#2026-12-07--start-up-choices)). [First-time setup](#first-time-setup) and [maintenance](#maintenance) list the host commands. The examples use placeholders for domains, databases and tokens.
 
 ## Environments
 
 Each environment is a separate deployment target with its own checkout, configuration, database, secrets, domain and cron jobs. The controller runs them independently, with a lock per target.
 
-| | Preprod | Production |
+| | Preprod | Production (planned) |
 | --- | --- | --- |
 | Branch | `develop` | `main` |
-| Site | `https://PREPROD_DOMAIN` (not chosen yet) | `https://SITE_DOMAIN` (not chosen yet) |
+| Site | `https://PREPROD_DOMAIN` | `https://SITE_DOMAIN` |
 | Deployment root | `$HOME/apps/maestrale-preprod` | `$HOME/apps/maestrale` |
 | Git checkout | `$HOME/repositories/maestrale-preprod` | `$HOME/repositories/maestrale` |
 | Database | its own, test accounts only | its own, real players |
@@ -27,8 +26,8 @@ Preprod is public: anyone with its address can register. Keep its domain out of 
 1. Work on a branch and open a pull request into `develop`. CI runs on the pull request.
 2. Merge it. CI runs on the push to `develop`, and preprod deploys that commit once CI passes, migrations included.
 3. Check the change on preprod.
-4. To release, open a pull request from `develop` into `main` and merge it. CI runs again on the push to `main`, then production deploys.
-5. If a fix goes straight to `main`, merge `main` back into `develop` so the branches don't drift.
+
+Once production is configured, release by merging a pull request from `develop` into `main`. Production will deploy after CI passes on that push. If a fix goes straight to `main`, merge `main` back into `develop` so the branches stay in sync.
 
 The [browser demo on GitHub Pages](gameplay-demo.md) is unaffected: `pages.yml` still publishes it from `main` only.
 
@@ -47,7 +46,7 @@ The [browser demo on GitHub Pages](gameplay-demo.md) is unaffected: `pages.yml` 
 
 The host starts every connection, so GitHub needs no secret and no access to the host.
 
-**Migrations are not rolled back.** A failed health check or a manual rollback restores the previous code, but the database keeps the newer schema. See [database backups and rollback](#database-backups-and-rollback).
+**A rollback restores the previous code and leaves the database schema in place.** See [migrations and rollback](#migrations-and-rollback).
 
 ## What CI checks
 
@@ -85,7 +84,7 @@ The same for both environments, apart from the rows marked per environment ([val
 
 Run the terminal commands in cPanel's Terminal or over SSH, as your cPanel user.
 
-Set up **preprod first**, then repeat every step for production with its own values. In the commands below, `SITE_DOMAIN` means the domain of the environment you are setting up.
+Preprod is already configured. When setting up production, use its own values for each step. In the commands below, `SITE_DOMAIN` means the domain of the environment you are setting up.
 
 **Before you start:** CI must have passed on that environment's branch with the backend in it.
 
@@ -270,14 +269,14 @@ A push that changes nothing visible usually means one of these: `enabled` is fal
 
 Symfony's own errors go to `$project_root/current/var/log/prod.log`. Each release has its own `var/`, so the log of an older release stays in that release's directory until it is removed.
 
-### Database backups and rollback
+### Migrations and rollback
 
-Releases are code only. The database, `shared/.env.local` and the sessions in the database survive every deployment and rollback.
+The maintainer handles database backups independently of merges and deployments. The database, `shared/.env.local` and the sessions in the database survive every deployment and rollback.
 
-- **Before merging a migration**, take a backup: cPanel → **Backup** → download a MySQL database backup, or use JetBackup if the account has it. Restore it once on a scratch database to prove it works before the first real players.
-- Write migrations that the previous release can live with: add tables and nullable columns; rename or drop in a later deployment, after the code that used them is gone. CI runs every migration up, down and up again, but `down()` is a development tool. Never run `doctrine:migrations:migrate prev` on the host: the first migration's `down()` drops every table, accounts and audit log included.
-- **If a migration breaks the site**: pause deployments, roll back the code, and if the old code cannot use the new schema, restore the backup taken before the merge. Accounts created since the backup are lost. Then fix forward with a new migration.
-- The deployer runs migrations before switching `current`, so a failing migration leaves the previous release live. MariaDB commits each DDL statement on its own, so a migration that fails halfway can leave part of its changes behind: restore the backup or finish the change by hand before retrying.
+- Keep migrations compatible with the previous release. Add tables and nullable columns first. Rename or drop them in a later deployment, after the code that used them is gone.
+- CI runs migrations up, down and up again. Never run `doctrine:migrations:migrate prev` on the host. The first migration's `down()` drops every table, including accounts and the audit log.
+- If a migration fails before the controller switches `current`, the previous release stays live. MariaDB commits individual schema changes, so inspect what took effect and reconcile any partial changes before retrying.
+- If a schema change breaks the site, pause deployments. Roll back the code only if the previous release can use the current schema. Correct the schema with a forward migration.
 
 ### Updating the controller
 
