@@ -26,13 +26,15 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type MovementRow from MovementStore
  * @phpstan-import-type Settlement from WorldMap
  * @phpstan-import-type Order from OrderRequest
+ * @phpstan-import-type Candidate from MarketLeads
+ * @phpstan-import-type Destinations from MarketIndex
  */
 final class MarketService
 {
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index, private readonly Refits $refits, private readonly MarketMoves $moves)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads)
     {
     }
 
@@ -128,6 +130,75 @@ final class MarketService
         $events = null === $region ? [] : array_values(array_filter($this->moves->events($this->clock->now(), $region, 0), static fn (array $e): bool => $e['active']));
 
         return [...$board, 'index' => ['tick' => $index['tick'], 'goods' => $index['goods']], 'news' => $this->index->news($index, $id), 'events' => $events];
+    }
+
+    /**
+     * Trade leads at this port for the tab's captain (docs/api.md#trade-leads): for each good listed
+     * here, the best buyers for what the captain could buy now (Max buy: purse, free hold, live
+     * stock), and for each good in the hold, the best buyers for that stack at its recorded cost.
+     * Read-only: the local side is live, destinations come from this tick's cached survey.
+     *
+     * @return array{port:string,tick:int,surveyedAtMs:int,serverTimeMs:int,limits:array<string,int>,buy:object,held:object}
+     */
+    public function leads(int $userId, ?int $captainId, string $id): array
+    {
+        $port = $this->port($id);
+        $survey = $this->index->destinations();
+        [$listings, $captain, $costs] = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port): array {
+            $captainId ??= $this->captains->activeId($userId);
+            $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
+
+            return [$this->market->listings($id, $port['rank']), $captain, null === $captain ? ['hold' => []] : $this->captains->costs($captain->id)];
+        });
+        $hold = $captain->hold ?? [];
+        $purse = $captain->purseMinor ?? $this->rules->grant();
+        // The hold check of an order (execute()): the active hull's capacity, before the first order the starter hull's.
+        $hull = $this->data->hull($captain->activeHull ?? self::HULL) ?? throw new \LogicException('Unknown hull.');
+        $freeKg = $hull->cargoCapacityKg - $this->rules->mass($hold);
+        $buy = $held = [];
+        foreach ($listings as $good => $listing) {
+            // Max buy, as lotLimits() in markets.ts: what the purse affords within the free hold and the stock.
+            $space = max(0, (int) floor($freeKg / $this->rules->unitMassKg($good)));
+            $origin = ['kind' => 'buy', 'listing' => ['line' => $listing['line'], 'stock' => $listing['stock']], 'cap' => $this->leads->affordable($listing['line'], $listing['stock'], $purse, $space)];
+            $buy[$good] = $this->leads->bestBuyers($origin, $this->candidates($survey, $good, $port));
+        }
+        foreach ($hold as $good => $units) {
+            if ($units > 0) {
+                $held[$good] = $this->leads->bestBuyers(['kind' => 'held', 'units' => $units, 'cost' => $costs['hold'][$good] ?? null], $this->candidates($survey, $good, $port));
+            }
+        }
+
+        return [
+            'port' => $id, 'tick' => $survey['tick'], 'surveyedAtMs' => $this->rules->tickStartMs($survey['tick']),
+            'serverTimeMs' => (int) $this->clock->now()->format('Uv'), 'limits' => $this->leads->limits(),
+            'buy' => (object) $buy, 'held' => (object) $held,
+        ];
+    }
+
+    /**
+     * Every other town listing this good within range of this town (settlement positions, as townKm
+     * in leads.ts), with its surveyed line and stock.
+     *
+     * @param Destinations $survey
+     * @param Settlement   $here
+     *
+     * @return list<Candidate>
+     */
+    private function candidates(array $survey, string $good, array $here): array
+    {
+        $range = $this->leads->limits()['rangeKm'];
+        $out = [];
+        foreach ($survey['goods'][$good] ?? [] as [$port, , $x, $z, $target, $value, $flow, $swing, $basis]) {
+            if ($port === $here['id']) {
+                continue;
+            }
+            $km = MarketLeads::km($here['pos']['x'], $here['pos']['z'], $x, $z);
+            if ($km <= $range) {
+                $out[] = ['port' => $port, 'km' => $km, 'listing' => ['line' => ['target' => $target, 'value' => $value, 'flow' => $flow, 'swing' => $swing], 'stock' => $basis]];
+            }
+        }
+
+        return $out;
     }
 
     /** @param Order $order

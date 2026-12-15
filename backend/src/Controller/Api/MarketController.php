@@ -47,6 +47,12 @@ final class MarketController
         return $this->respond($user, $request, fn () => ['history' => $this->history->series($commodity, $query->portId())]);
     }
 
+    #[Route('/{port}/leads', name: 'api_market_leads', methods: ['GET'])]
+    public function leads(#[CurrentUser] User $user, string $port, Request $request): JsonResponse
+    {
+        return $this->respond($user, $request, fn (int $id, ?int $captainId) => ['leads' => $this->service->leads($id, $captainId, $port)]);
+    }
+
     #[Route('/{port}', name: 'api_market', methods: ['GET'])]
     public function view(#[CurrentUser] User $user, string $port, Request $request): JsonResponse
     {

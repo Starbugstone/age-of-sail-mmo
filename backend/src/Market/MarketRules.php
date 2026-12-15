@@ -11,7 +11,8 @@ namespace App\Market;
  *
  * @phpstan-import-type Stream from MerchantSupply
  *
- * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,orderTolerancePercent:int,startingPurseMinor:int}
+ * @phpstan-type Leads array{rangeKm:int,evaluate:int,nearby:int,keep:int}
+ * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,orderTolerancePercent:int,startingPurseMinor:int,leads:Leads}
  * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int}
  * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>,traffic?:array<string,int>}
  */
@@ -136,6 +137,17 @@ final class MarketRules
         return $this->towns[$port] ?? throw new \LogicException('No goods for '.$port.': regenerate port-goods.json.');
     }
 
+    /**
+     * Trade lead limits (docs/economy.md#trade-leads): straight-line range, how many dearest and
+     * nearest buyers are priced, and how many are kept per good.
+     *
+     * @return Leads
+     */
+    public function leads(): array
+    {
+        return $this->rules['leads'];
+    }
+
     public function grant(): int
     {
         return $this->rules['startingPurseMinor'];
@@ -149,6 +161,11 @@ final class MarketRules
     public function tick(int $seconds): int
     {
         return intdiv($seconds, $this->rules['tickSeconds']);
+    }
+
+    public function unitMassKg(string $id): int
+    {
+        return $this->mass[$id] ?? throw new \LogicException('Unknown cargo');
     }
 
     /** @param array<string,int> $hold */
