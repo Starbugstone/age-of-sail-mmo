@@ -9,7 +9,7 @@ const slots = 18;
 const quads = { low: 3, medium: 9, high: 15 };
 
 function contact() {
-  return { time: -Infinity, x: 0, y: 0, z: 0, force: 0 };
+  return { time: -Infinity, x: 0, y: 0, z: 0, force: 0, dx: 0, dz: 1 };
 }
 
 /** A blade leaves water behind at fixed simulation intervals, even when the hull turns. */
@@ -37,6 +37,15 @@ export class BladeTrail {
       mark.x = p.x + (x - p.x) * u;
       mark.y = p.y + (y - p.y) * u;
       mark.z = p.z + (z - p.z) * u;
+      // Freeze the wake axis from successive 10 Hz blade positions. Old
+      // eddies should not rotate when the ship turns or the blade recovers.
+      const last = this.marks[(i + slots - 1) % slots]!;
+      const dx = mark.x - last.x,
+        dz = mark.z - last.z;
+      const travel = Math.hypot(dx, dz);
+      const moving = last.time !== -Infinity && travel > 0.01;
+      mark.dx = moving ? dx / travel : 0;
+      mark.dz = moving ? dz / travel : 1;
       mark.force = p.force + (force - p.force) * u;
     }
     p.time = time;
@@ -73,6 +82,7 @@ export function createSweepWash(scene: Scene, waves: WaveSampler, trails: BladeT
       attribute vec3 position;
       uniform mat4 view,projection;
       uniform vec4 surface[${count}], impact[${count}];
+      uniform vec2 axis[${count}];
       varying vec2 uv;
       varying float opacity,seed,age,kind;
       float random(float n){return fract(sin(n*72.23)*8236.7);}
@@ -90,7 +100,8 @@ export function createSweepWash(scene: Scene, waves: WaveSampler, trails: BladeT
         }
         vec3 p=mark.xyz;
         if(kind<.5){
-          vec2 offset=uv*(.52+.65*age);
+          vec2 along=axis[site], across=vec2(along.y,-along.x);
+          vec2 offset=along*(uv.x*(1.12+.96*age)+.27*age)+across*uv.y*(.46+.47*age);
           p.xz+=offset;
           p.y+=.045+dot(hit.xy,offset);
           opacity*=1.-smoothstep(.05,1.8,age);
@@ -105,7 +116,7 @@ export function createSweepWash(scene: Scene, waves: WaveSampler, trails: BladeT
           vec4 eye=view*vec4(p,1.);
           vec2 v=(mat3(view)*vec3(spray.x,speed-9.81*age,spray.y)).xy;
           float cloud=1.-step(2.5,kind);
-          float size=mix(.022+.034*seed,.15+age*.24,cloud);
+          float size=mix(.017+.029*seed,.21+age*.29,cloud);
           eye.xy+=size*(uv+(.22-.16*cloud)*dot(v,uv)*v/max(.1,length(v)));
           opacity*=1.-smoothstep(.06,speed*.204,age);
           gl_Position=projection*eye;
@@ -132,13 +143,14 @@ export function createSweepWash(scene: Scene, waves: WaveSampler, trails: BladeT
           vec2 p=uv+vec2(-uv.y,uv.x)*age*.45*(1.-length(uv));
           float coarse=noise(6.*p+seed*55.);
           float lace=noise(14.*p+coarse*2.);
-          float r=length(uv)+.23*(coarse-.5)+.07*(lace-.5);
+          float r=length(uv)+.32*(coarse-.5)+.10*(lace-.5);
           float rim=1.-smoothstep(.012,.115,abs(r-.52-.27*smoothstep(0.,1.6,age)));
           float froth=(1.-smoothstep(.16,.76,r))*smoothstep(.40,.81,.62*lace+.38*coarse);
-          alpha*=.48*rim*lace+.84*froth+.22*(1.-smoothstep(.36,.80,r));
-          foam=mix(mix(vec3(.13,.60,.60),vec3(.055,.175,.24),darkness),foam,min(1.,.34+rim*.58+froth));
+          float filaments=smoothstep(.35,.76,.58*lace+.42*coarse);
+          alpha*=(.34*rim*filaments+.44*froth+.055*(1.-smoothstep(.18,.79,r)))*(1.-smoothstep(.85,1.,length(uv)));
+          foam*=.52+.34*filaments+.14*rim;
         }else{
-          alpha*=max(0.,1.-dot(uv,uv));
+          alpha*=.61*max(0.,1.-dot(uv,uv));
           if(kind<2.5)alpha*=.78*noise(uv*5.+seed*21.);
         }
         gl_FragColor=vec4(foam,alpha);
@@ -146,7 +158,7 @@ export function createSweepWash(scene: Scene, waves: WaveSampler, trails: BladeT
     },
     {
       attributes: ['position'],
-      uniforms: ['view', 'projection', 'surface', 'impact', 'darkness'],
+      uniforms: ['view', 'projection', 'surface', 'impact', 'axis', 'darkness'],
       needAlphaBlending: true,
     },
   );
@@ -154,6 +166,7 @@ export function createSweepWash(scene: Scene, waves: WaveSampler, trails: BladeT
   material.disableDepthWrite = true;
   mesh.material = material;
   const surface = new Array<number>(count * 4).fill(0),
+    axis = new Array<number>(count * 2).fill(0),
     impact = new Array<number>(count * 4).fill(0);
   return {
     clear() {
@@ -169,6 +182,8 @@ export function createSweepWash(scene: Scene, waves: WaveSampler, trails: BladeT
           impact[i + 3] = 0;
           if (age >= 0 && age < slots / frequency && mark.force > 0.01) {
             const { height, normal } = waves.sample(mark.x, mark.z, time);
+            axis[i / 2] = mark.dx;
+            axis[i / 2 + 1] = mark.dz;
             surface[i] = mark.x;
             surface[i + 1] = height;
             surface[i + 2] = mark.z;
@@ -184,7 +199,11 @@ export function createSweepWash(scene: Scene, waves: WaveSampler, trails: BladeT
       mesh.setEnabled(visible);
       if (!visible) return;
       draw.indexCount = count * quads[quality] * 6;
-      material.setArray4('surface', surface).setArray4('impact', impact).setFloat('darkness', darkness);
+      material
+        .setArray4('surface', surface)
+        .setArray4('impact', impact)
+        .setArray2('axis', axis)
+        .setFloat('darkness', darkness);
     },
     dispose() {
       mesh.dispose();

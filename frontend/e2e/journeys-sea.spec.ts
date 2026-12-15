@@ -116,6 +116,7 @@ test('cloth: sails fill and gather with the sail plan, and the flag lifts with t
   expect(full.Pressure, 'full sail on a reach draws').toBeGreaterThan(0.2);
   expect(furled.Gather, 'furled sails gather').toBeGreaterThan(0.9);
   expect(furled.Pressure, 'furled sails carry no belly').toBeLessThan(0.1);
+  expect(light.Pressure!).toBeLessThan(full.Pressure! * 0.5);
   expect(full.FlagDroop, 'flag streams in a fresh breeze').toBeLessThan(light.FlagDroop! - 0.3);
 });
 
@@ -312,20 +313,32 @@ test('Medium water draws with one program through calm, storm, dusk and night', 
 test('weather transition: sea state blends on lab time and an interrupted change starts from the blend', async ({
   page,
 }) => {
-  await openLab(page, { paused: 1, quality: 'medium', sea: 'calm', windFrom: 315, hour: 12, zoom: 0.4, hud: 0 });
+  await openLab(page, {
+    paused: 1,
+    quality: 'medium',
+    sea: 'calm',
+    windKn: 4,
+    windFrom: 315,
+    hour: 12,
+    zoom: 0.4,
+    hud: 0,
+  });
+  // The preset retains 82% swell variance. Only the local chop responds to 4 kn.
+  const windFraction = (4 * 1852) / 3600 / 17;
+  const calmHeight = PRESETS.calm.significantHeightM * Math.sqrt(0.82 + 0.18 * windFraction * (2 - windFraction));
   const w = async () => (await inspect(page)).weather;
-  expect((await w()).significantHeightM).toBeCloseTo(PRESETS.calm.significantHeightM, 3);
+  expect((await w()).significantHeightM).toBeCloseTo(calmHeight, 3);
   const calmShot = await page.locator('canvas#renderCanvas').screenshot();
 
   // A running clock blends (a paused one applies at once, see below). Resume, change, pause in one task.
-  await atomically(page, [['resume'], ['setEnvironment', { sea: 'storm', windFromDeg: 225 }], ['pause']]);
+  await atomically(page, [['resume'], ['setEnvironment', { sea: 'storm', windKn: 35, windFromDeg: 225 }], ['pause']]);
   expect((await labState(page)).environment.seaState, 'target state changes at once').toBe('storm');
   const t0 = await w();
-  expect(t0.significantHeightM, 'rendered sea has not jumped').toBeLessThan(PRESETS.calm.significantHeightM + 0.3);
+  expect(t0.significantHeightM, 'rendered sea has not jumped').toBeLessThan(calmHeight + 0.3);
 
   await lab(page, 'step', weather.transitionSec / 2);
   const half = await w();
-  const midHs = (PRESETS.calm.significantHeightM + PRESETS.storm.significantHeightM) / 2;
+  const midHs = (calmHeight + PRESETS.storm.significantHeightM) / 2;
   test.info().annotations.push({ type: 'half-way', description: JSON.stringify(half) });
   expect(Math.abs(half.significantHeightM - midHs), 'half-way height').toBeLessThan(0.6);
   expect(half.precipitation).toBeGreaterThan(0.2);
@@ -333,18 +346,18 @@ test('weather transition: sea state blends on lab time and an interrupted change
   expect(Math.abs(angleDiff(half.windFromDeg, (315 + 225) / 2)), 'wind veers through the blend').toBeLessThan(15);
 
   // Interrupt: back to calm. The new blend starts from the current mix, not from the storm preset.
-  await atomically(page, [['resume'], ['setEnvironment', { sea: 'calm' }], ['pause']]);
+  await atomically(page, [['resume'], ['setEnvironment', { sea: 'calm', windKn: 4 }], ['pause']]);
   const interrupted = await w();
   expect(Math.abs(interrupted.significantHeightM - half.significantHeightM), 'no jump on interrupt').toBeLessThan(0.3);
   await lab(page, 'step', weather.transitionSec / 2);
   const back = await w();
   expect(back.significantHeightM).toBeLessThan(interrupted.significantHeightM);
-  expect(back.significantHeightM).toBeGreaterThan(PRESETS.calm.significantHeightM);
+  expect(back.significantHeightM).toBeGreaterThan(calmHeight);
   await lab(page, 'step', weather.transitionSec);
-  expect((await w()).significantHeightM).toBeCloseTo(PRESETS.calm.significantHeightM, 2);
+  expect((await w()).significantHeightM).toBeCloseTo(calmHeight, 2);
 
   // Full storm: rain curtain on, heavy sea, low visibility, and a different picture.
-  await atomically(page, [['resume'], ['setEnvironment', { sea: 'storm' }], ['pause']]);
+  await atomically(page, [['resume'], ['setEnvironment', { sea: 'storm', windKn: 35 }], ['pause']]);
   await lab(page, 'step', weather.transitionSec + 1);
   await lab(page, 'nextFrames', 3);
   const storm = await inspect(page);
@@ -356,8 +369,8 @@ test('weather transition: sea state blends on lab time and an interrupted change
   expect(await imageDifference(page, calmShot, stormShot), 'storm looks different from calm').toBeGreaterThan(4);
 
   // Paused clock: a change applies immediately (frame-by-frame inspection, captures).
-  await lab(page, 'setEnvironment', { sea: 'calm' });
-  expect((await w()).significantHeightM).toBeCloseTo(PRESETS.calm.significantHeightM, 3);
+  await lab(page, 'setEnvironment', { sea: 'calm', windKn: 4 });
+  expect((await w()).significantHeightM).toBeCloseTo(calmHeight, 3);
   await lab(page, 'nextFrames', 2);
   expect((await inspect(page)).effects.rain, 'no rain in a calm').toBe(false);
 });

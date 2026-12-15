@@ -30,7 +30,6 @@ import {
   currentDraft,
   resolveFleet,
   apparentWind,
-  sailingWind,
   windHeel,
 } from '@aos/sailing-model';
 import { haulingOrder, turnHelm } from '@aos/ships';
@@ -311,7 +310,7 @@ export class TrafficFleet {
       const visible = Math.hypot(m.pos.x - ctx.focus.x, m.pos.z - ctx.focus.z) < VISIBLE_RANGE_M;
       v.visual.root.setEnabled(visible);
       if (!visible) continue;
-      const apparent = apparentWind(sailingWind(wind), m.headingRad, m.speedMs);
+      const apparent = apparentWind(wind, m.headingRad, m.speedMs);
       v.pose = v.buoyancy.step(ctx.dtSec, ctx.timeSec, {
         pos: m.pos,
         headingRad: m.headingRad,
@@ -330,7 +329,6 @@ export class TrafficFleet {
         reducedMotion: ctx.reducedMotion,
         apparentWindRelRad: apparent.relRad,
         apparentWindSpeedMs: apparent.speedMs,
-        flagWind: apparentWind(wind, m.headingRad, m.speedMs),
         sails: m.sails,
         sailFill: m.sailFill,
         speedMs: m.speedMs,

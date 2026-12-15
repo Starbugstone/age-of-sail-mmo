@@ -47,6 +47,15 @@ it('clears full sail and the old waterline when returning to a reefed spawn whil
     ship.resetMotion();
     ship.updateRig(ctx, reef);
     expect(gather.influence).toBe(0.5);
+    const targets = mesh.getVerticesData('reefPosition')!;
+    const joints = mesh.getVerticesData('matricesIndices')!;
+    const stowed = new Set(
+      mesh.skeleton!.bones.filter((b) => b.name.endsWith('Topgallant') || b.name === 'Jib1').map((b) => b.getIndex()),
+    );
+    expect(stowed.size).toBe(3);
+    expect(targets.some((v, i) => i % 4 === 3 && v === 1)).toBe(true);
+    expect(targets.every((v, i) => i % 4 !== 3 || v === Number(stowed.has(joints[i - 3]!)))).toBe(true);
+    expect((mesh.material!.pluginManager!.getPlugin('Sailcloth') as CanvasMaterial).reef).toBe(1);
     expect(pressure.influence).toBe(0);
     expect(timber.marks.every((mark) => mark < 0)).toBe(true);
     ship.updateRig({ ...ctx, dtSec: 0.1, timeSec: 20.1 }, full);

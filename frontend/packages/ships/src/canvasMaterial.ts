@@ -1,3 +1,5 @@
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Scene } from '@babylonjs/core/scene';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
@@ -104,18 +106,23 @@ export class CanvasMaterial extends MaterialPluginBase {
     private readonly redOchre = false,
     private readonly dye: readonly [number, number, number] = [1, 1, 1],
   ) {
-    super(material, 'Sailcloth', 181, { RED_OCHRE_SAILS: false }, true, true);
+    super(material, 'Sailcloth', 181, { RED_OCHRE_SAILS: false, STORM_REEF: false }, true, true);
     this.scale = loftScale(spec);
     this.timber = new WetTimber(spec, this.scale.y);
   }
 
-  override prepareDefines(defines: MaterialDefines) {
+  override prepareDefines(defines: MaterialDefines, _scene: Scene, mesh: AbstractMesh) {
+    defines.STORM_REEF = mesh.isVerticesDataPresent('reefPosition');
     // Babylon caches programs by defines. Only the raider's rig needs a
     // separate variant, even when the player sails the same trader model.
     defines.RED_OCHRE_SAILS = this.redOchre && (defines.NUM_BONE_INFLUENCERS > 0 || !!defines.MORPHTARGETS);
   }
 
   private readonly scale;
+  reef = 0;
+  override getAttributes(attributes: string[], _scene: Scene, mesh: AbstractMesh) {
+    if (mesh.isVerticesDataPresent('reefPosition')) attributes.push('reefPosition');
+  }
   damage = 0;
   luffSin = 0;
   luffCos = 0;
@@ -123,17 +130,19 @@ export class CanvasMaterial extends MaterialPluginBase {
   override getUniforms() {
     return {
       ubo: [
+        { name: 'reefAmount', size: 1, type: 'float' },
         { name: 'loftScale', size: 3, type: 'vec3' },
         { name: 'battleWear', size: 1, type: 'float' },
         { name: 'finishMotion', size: 3, type: 'vec3' },
         { name: 'sailDye', size: 3, type: 'vec3' },
         { name: 'wetMarks', size: 4, type: 'vec4' },
       ],
-      vertex: 'uniform vec3 loftScale;',
+      vertex: 'uniform vec3 loftScale; uniform float reefAmount;',
       fragment: 'uniform float battleWear; uniform vec3 finishMotion; uniform vec3 sailDye; uniform vec4 wetMarks;',
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
+    buffer.updateFloat('reefAmount', this.reef);
     buffer.updateFloat3('loftScale', this.scale.x, this.scale.y, this.scale.z);
     buffer.updateFloat('battleWear', this.damage);
     buffer.updateFloat3('finishMotion', this.luffSin, this.luffCos, this.timber.detail);
@@ -145,7 +154,14 @@ export class CanvasMaterial extends MaterialPluginBase {
   override getCustomCode(stage: string): Record<string, string> {
     if (stage === 'vertex')
       return {
-        CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 vLoft;',
+        CUSTOM_VERTEX_DEFINITIONS: `varying vec3 vLoft;
+#ifdef STORM_REEF
+attribute vec4 reefPosition;
+#endif`,
+        CUSTOM_VERTEX_UPDATE_POSITION: `
+#ifdef STORM_REEF
+  positionUpdated = mix(positionUpdated, reefPosition.xyz, reefAmount * reefPosition.w);
+#endif`,
         CUSTOM_VERTEX_MAIN_BEGIN: 'vLoft = position * loftScale;',
       };
     return {

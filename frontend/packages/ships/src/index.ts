@@ -48,7 +48,12 @@ export interface LoadShipOptions {
 export function poseToTransform(root: TransformNode, pose: ShipPose): void {
   root.position.set(pose.pos.x, pose.heaveM, pose.pos.z);
   root.rotationQuaternion ??= new Quaternion();
-  Quaternion.RotationYawPitchRollToRef(pose.headingRad, -pose.pitchRad, -pose.rollRad, root.rotationQuaternion);
+  Quaternion.RotationYawPitchRollToRef(
+    pose.headingRad + (pose.waveYawRad ?? 0),
+    -pose.pitchRad,
+    -pose.rollRad,
+    root.rotationQuaternion,
+  );
 }
 
 const clothNames = [
@@ -67,6 +72,26 @@ interface DetailLevel {
   cloth: Record<string, MorphTarget>;
 }
 
+// Each sheet is rigidly attached to one yard or stay. Reuse the authored
+// furled shape for upper canvas, without collapsing the lower courses.
+function rigReef(mesh: AbstractMesh, gather: MorphTarget) {
+  const bones = mesh.skeleton?.bones.filter((b) => b.name.endsWith('Topgallant') || b.name === 'Jib1');
+  const joints = mesh.getVerticesData('matricesIndices');
+  const furled = gather.getPositions();
+  if (!bones?.length || !joints || !furled) return;
+  const indices = new Set(bones.map((b) => b.getIndex()));
+  const reef = new Float32Array(joints.length);
+  for (let i = 0; i < joints.length; i += 4) {
+    if (!indices.has(joints[i]!)) continue;
+    const j = (i / 4) * 3;
+    reef[i] = furled[j]!;
+    reef[i + 1] = furled[j + 1]!;
+    reef[i + 2] = furled[j + 2]!;
+    reef[i + 3] = 1;
+  }
+  mesh.setVerticesData('reefPosition', reef, false, 4);
+}
+
 function groupDetails(meshes: AbstractMesh[], detail: ReturnType<typeof createShipDetail>): Map<number, DetailLevel> {
   const levels = new Map<number, DetailLevel>();
   for (const mesh of meshes) {
@@ -82,6 +107,7 @@ function groupDetails(meshes: AbstractMesh[], detail: ReturnType<typeof createSh
       for (let i = 0; i < manager.numTargets; i++) {
         const target = manager.getTarget(i);
         level.cloth[target.name] = target;
+        if (target.name === 'Gather') rigReef(mesh, target);
       }
     }
     levels.set(index, level);
@@ -259,16 +285,17 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         const wind = trim.windRad;
         const smoke = calm || distance > far ? 0 : Math.max(0, (rig.damageFraction ?? 0) - 0.5);
         if (smoke) smoulder ??= createSmoulder(root, spec);
-        smoulder?.update(smoke, ctx.timeSec + phase, trim.flagWindRad, trim.flagAirSpeed);
+        smoulder?.update(smoke, ctx.timeSec + phase, trim.windRad, trim.airSpeed);
         const brace = Math.atan2(-0.76 * Math.sin(wind), 0.87 - 0.5 * Math.cos(wind));
         const sheet = 0.73 * Math.sin(wind);
         for (const joint of joints) {
-          const angle = joint.flag ? trim.flagWindRad : joint.foreAndAft ? sheet : brace;
+          const angle = joint.flag ? trim.windRad : joint.foreAndAft ? sheet : brace;
           Quaternion.RotationAxisToRef(up, angle, turn);
           joint.rest.multiplyToRef(turn, joint.rotation);
         }
         const weights = clothWeights(trim, calm, phase);
         if (cloth) {
+          cloth.reef = trim.reef;
           cloth.luffSin = weights.LuffSin;
           cloth.luffCos = weights.LuffCos;
           cloth.timber.update(currentPose, ctx.timeSec, distance, calm || !!options.captainAshore);
