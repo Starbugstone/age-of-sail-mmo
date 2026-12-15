@@ -51,6 +51,12 @@ framework:
             policy: token_bucket
             limit: 20
             rate: { interval: '1 second', amount: 3 }
+        # Market moves feed, watched goods and the seen mark (docs/api.md#market-moves), per user.
+        # The game reads the feed on open and about once a minute; watching a good is a click.
+        market_moves:
+            policy: token_bucket
+            limit: 20
+            rate: { interval: '1 minute', amount: 12 }
         # Expected arrivals (docs/api.md#expected-arrivals), per user. The chart reads it once per
         # 10-minute tick; reopening the chart or the market reuses the browser's copy.
         port_arrivals:
