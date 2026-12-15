@@ -17,6 +17,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_receipt_command', columns: ['captain_id', 'command_id'])]
 #[ORM\Index(name: 'idx_receipt_recent', columns: ['captain_id', 'id'])]
 #[ORM\Index(name: 'idx_receipt_kind_recent', columns: ['captain_id', 'command', 'id'])]
+#[ORM\Index(name: 'idx_receipt_command_time', columns: ['command', 'created_at'])]
 class ActionReceipt
 {
     #[ORM\Id]

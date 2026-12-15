@@ -9,6 +9,8 @@ use App\Economy\CommandInput;
 use App\Entity\User;
 use App\Http\ApiError;
 use App\Http\CaptainPin;
+use App\Market\HistoryRequest;
+use App\Market\MarketHistory;
 use App\Market\MarketRefusal;
 use App\Market\MarketService;
 use App\Market\OrderRequest;
@@ -27,6 +29,7 @@ final class MarketController
 {
     public function __construct(
         private readonly MarketService $service,
+        private readonly MarketHistory $history,
         private readonly CaptainPin $pin,
         #[Target('coastal_market.limiter')] private readonly RateLimiterFactoryInterface $limiter,
     ) {
@@ -36,6 +39,12 @@ final class MarketController
     public function product(#[CurrentUser] User $user, string $commodity, Request $request, #[MapQueryString] ProductRequest $query = new ProductRequest()): JsonResponse
     {
         return $this->respond($user, $request, fn () => ['offers' => $this->service->offers($commodity, $query->portIds())]);
+    }
+
+    #[Route('/history/{commodity}', name: 'api_market_history', methods: ['GET'])]
+    public function history(#[CurrentUser] User $user, string $commodity, Request $request, #[MapQueryString] HistoryRequest $query = new HistoryRequest()): JsonResponse
+    {
+        return $this->respond($user, $request, fn () => ['history' => $this->history->series($commodity, $query->portId())]);
     }
 
     #[Route('/{port}', name: 'api_market', methods: ['GET'])]

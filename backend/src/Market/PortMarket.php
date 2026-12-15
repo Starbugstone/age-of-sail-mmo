@@ -15,6 +15,7 @@ use Psr\Clock\ClockInterface;
 
 /**
  * @phpstan-import-type Line from MarketRules
+ * @phpstan-import-type PublicQuote from MarketRules
  *
  * @phpstan-type Listing array{line:Line,stock:int,revision:int,flow:int,tick:int}
  */
@@ -108,6 +109,37 @@ final class PortMarket
             foreach ($this->rules->lines($port['id'], $port['rank']) as $key => $default) {
                 $row = $rows[$port['id']][$key] ?? [];
                 yield ['port' => $port['id'], 'commodity' => $key, 'line' => [] === $row ? $default : $this->project($default, $row, $tick, 0)['line']];
+            }
+        }
+    }
+
+    /**
+     * The public buy and sell price of every listed line on the map, or of one good, at this tick,
+     * next to the price the same line posts untouched. One read of the stock table. Merchant lots
+     * are left out: they either leave the price or become stock (decisions.md, 2026-12-15).
+     *
+     * @param list<array{id:string,rank:int}> $ports
+     *
+     * @return \Generator<int,array{port:string,commodity:string,quote:PublicQuote,default:PublicQuote}>
+     */
+    public function publicQuotes(array $ports, ?string $commodity = null): \Generator
+    {
+        $tick = $this->rules->tick($this->clock->now()->getTimestamp());
+        $rows = [];
+        $sql = 'SELECT * FROM port_stock'.(null === $commodity ? '' : ' WHERE commodity_id = ?');
+        foreach ($this->db->iterateAssociative($sql, null === $commodity ? [] : [$commodity]) as $row) {
+            $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
+        }
+        foreach ($ports as $port) {
+            $lines = $this->rules->lines($port['id'], $port['rank']);
+            foreach (null === $commodity ? $lines : array_intersect_key($lines, [$commodity => true]) as $key => $default) {
+                $plain = $this->project($default, [], $tick, 0);
+                $listing = isset($rows[$port['id']][$key]) ? $this->project($default, $rows[$port['id']][$key], $tick, 0) : $plain;
+                yield [
+                    'port' => $port['id'], 'commodity' => $key,
+                    'quote' => $this->rules->publicQuote($listing['line'], $listing['stock']),
+                    'default' => $this->rules->publicQuote($plain['line'], $plain['stock']),
+                ];
             }
         }
     }
