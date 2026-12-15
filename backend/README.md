@@ -76,6 +76,10 @@ Browser forms use Symfony CSRF tokens. The JSON API (`/api/*`) is cookie-authent
 
 ## Presence and the world view
 
+**Who is online.** The admin reads "online" from the movement lease, not from presence reports: an account is online while a game tab sailing the shared sea keeps a live `movement_actor` lease, which every movement sync renews (lease 50 s, renewed at least every 20 s; `shared/data/sailing/movement.json`). The account page lists its live captains, at sea or in port (a docked ship keeps a town walk), and when the lease was last renewed. The overview's **Players online** tile and the cron's `online_sample` row count accounts with a live lease (an account sailing several captains counts once, at sea if any of them is) and show guests separately. A captain on an offline voyage is not online; the **Captains** table shows where its ship is. The reads are `App\Admin\MovementWorldView::liveForUser()` (the `user_id` index) and `countLive()` (the `(scene_id, lease_until_ms)` index), without locks.
+
+The interim presence report below predates movement sync. No game build sends it since the shared sea moved to `/api/v1/movement/sync`, so its table stays empty in play and the world view's **players** layer shows only what `make simulate` reports.
+
 `POST /api/v1/presence/sync` accepts `{sceneId, x, z, headingDeg, speedKn?}` from a signed-in player and answers with server time, the lease end and the next poll delay. **The position is reported by the client.** It is stored for the admin world view only and no gameplay rule reads it. Server-approved movement plans ([presence design](../docs/presence.md)) will replace it.
 
 | Rule | Value (tuning default) |

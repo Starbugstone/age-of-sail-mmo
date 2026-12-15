@@ -129,16 +129,11 @@ export function createVisitors(
           continue;
         }
         const walk = slot.walk;
-        let remaining = dt;
-        do {
-          const step = Math.min(remaining, 0.1);
-          walk.step(step, 0);
-          remaining -= step;
-        } while (remaining > 1e-6 && walk.route.length);
+        walk.step(dt, 0);
         if (!walk.route.length) walk.heading += angleDelta(walk.heading, slot.heading) * (1 - Math.exp(-dt * 12));
         slot.model.root.position.set(walk.p.x, 0, walk.p.z);
         slot.model.root.rotation.y = walk.heading;
-        slot.model.update(dt, walk.speed, reduced);
+        slot.model.update(dt, walk.speed, reduced, walk.turning);
       }
     },
     project() {

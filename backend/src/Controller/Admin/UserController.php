@@ -6,13 +6,14 @@ namespace App\Controller\Admin;
 
 use App\Account\AccountException;
 use App\Account\AdminActions;
+use App\Admin\MovementWorldView;
 use App\Captain\CaptainRoster;
 use App\Entity\User;
 use App\Presence\PresenceService;
-use App\Presence\PresenceStore;
 use App\Repository\AuditEventRepository;
 use App\Repository\UserRepository;
 use App\Settings\GameSettings;
+use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -52,7 +53,7 @@ final class UserController extends AbstractController
     }
 
     #[Route('/{id}', name: 'admin_user', requirements: ['id' => Requirement::DIGITS], methods: ['GET'])]
-    public function show(User $user, AuditEventRepository $events, PresenceStore $presence, ClockInterface $clock, CaptainRoster $roster, GameSettings $settings): Response
+    public function show(User $user, AuditEventRepository $events, MovementWorldView $movement, WorldMap $world, ClockInterface $clock, CaptainRoster $roster, GameSettings $settings): Response
     {
         $now = PresenceService::ms($clock->now());
 
@@ -62,7 +63,10 @@ final class UserController extends AbstractController
             'captain_limit_max' => GameSettings::CAPTAIN_LIMIT_MAX,
             'user' => $user,
             'events' => $events->search(null, $user, null, 50),
-            'presence' => $presence->find((int) $user->getId(), $now),
+            'live_captains' => array_map(
+                static fn (array $c): array => [...$c, 'portName' => null === $c['portId'] ? null : ($world->settlement($c['portId'])['name'] ?? $c['portId'])],
+                $movement->liveForUser((int) $user->getId(), $now),
+            ),
             'now_ms' => $now,
         ]);
     }

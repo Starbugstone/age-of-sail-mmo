@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
 import { requestOffers } from './marketRequest';
-import { type Board, goodsById, type Offer, paidEach, posted, soloOffers } from './markets';
+import { type Board, costRecorded, goodsById, type Offer, paidEach, posted, soloOffers } from './markets';
 import { matchingPorts, matchingProducts, offersPerPage, portRange, type PortList, type TradeRole } from './portSearch';
 import type { SoloStore } from './soloStore';
 import { laneTag, type ArrivalBoard } from './arrivals';
@@ -36,6 +36,7 @@ const prices = shallowRef<Map<string, Offer>>();
 const error = ref('');
 const local = computed(() => posted(props.board, product.value));
 const paid = computed(() => paidEach(props.board.cost?.hold[product.value], props.board.hold[product.value] ?? 0));
+const recorded = computed(() => costRecorded(props.board.cost?.hold[product.value]));
 const silver = (minor: number) => (minor / 100).toFixed(2);
 const margin = (offer: Offer) => {
   const here = local.value;
@@ -146,7 +147,9 @@ const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.valu
         {{ here.name }} ·
         <template v-if="local">Buy {{ silver(local.buy) }} · Sell {{ silver(local.sell) }}</template>
         <template v-else>Not traded here</template>
-        <template v-if="paid !== null"> · Paid {{ silver(paid) }} on average</template>
+        <template v-if="paid !== null">
+          · Paid {{ silver(paid) }} {{ recorded ? 'on average' : '(no purchase recorded)' }}</template
+        >
         · Silver per {{ current.unit }}
       </p>
       <div class="paging">

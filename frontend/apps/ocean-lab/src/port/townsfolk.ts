@@ -155,14 +155,19 @@ function breeches(m: FigureMesh, dress: Dress, limb: Limb, hips: number) {
 function sleeve(m: FigureMesh, dress: Dress, limb: Limb, chest: number) {
   const { s } = limb,
     { garb, build, coat, skin, sash } = dress;
-  const arm = limb.arm.getIndex(),
+  const shoulder = limb.shoulder.getIndex(),
+    arm = limb.arm.getIndex(),
     elbow = limb.elbow.getIndex(),
     hand = limb.wrist.getIndex();
   const rolled = garb === 'smith' || garb === 'apron';
   const fabric = garb === 'coat' ? coat : linen;
   const x = s * 0.238 * build;
-  const joint = (px: number, y: number): Binding =>
-    y > 1.3 ? [chest, arm, blend((Math.abs(px) / build - 0.139) / 0.096)] : [elbow, arm, blend((y - 1.026) / 0.136)];
+  const joint = (px: number, y: number): Binding => {
+    if (y < 1.3) return [elbow, arm, blend((y - 1.026) / 0.136)];
+    const outside = Math.abs(px) / build;
+    if (outside < 0.17) return [chest, shoulder, blend((outside - 0.108) / 0.062)];
+    return [shoulder, arm, blend((1.436 - y) / 0.12) * blend((outside - 0.17) / 0.054)];
+  };
   m.cut(
     fabric,
     joint,
@@ -296,12 +301,13 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
     spine = rig.spine.getIndex(),
     chest = rig.chest.getIndex(),
     head = rig.head.getIndex();
-  const body = (x: number, y: number): Binding =>
-    y < 0.928
-      ? [hips, rig.limbs[x < 0 ? 0 : 1]!.thigh.getIndex(), blend((0.928 - y) * 7.6) * blend(Math.abs(x) * 13)]
-      : y < 1.11
-        ? [hips, spine, blend((y - 0.965) * 7)]
-        : [spine, chest, blend((y - 1.11) / 0.22)];
+  const body = (x: number, y: number): Binding => {
+    const side = rig.limbs[x < 0 ? 0 : 1]!;
+    if (y < 0.928) return [hips, side.thigh.getIndex(), blend((0.928 - y) * 7.6) * blend(Math.abs(x) * 13)];
+    if (y < 1.11) return [hips, spine, blend((y - 0.965) * 7)];
+    if (y < 1.33) return [spine, chest, blend((y - 1.11) / 0.22)];
+    return [chest, side.shoulder.getIndex(), blend((y - 1.33) / 0.095) * blend((Math.abs(x) / b - 0.07) / 0.105)];
+  };
   // The shirt slopes from the nape into both sleeve heads.
   m.cut(
     linen,
@@ -361,6 +367,17 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
   const facing = long ? '#ae683e' : coat;
   const fabric = garb === 'smith' ? linen : coat;
   for (const s of [-1, 1]) {
+    // Raised back seams follow the shoulder blades. The tradespeople wear
+    // wider leather apron straps on the same pattern, tucked under the sash.
+    const back = pattern.slice(-12, -1);
+    m.surface(apron ? leather : fabric, body, back.length, 4, (r, u) => {
+      const [y, w, d, z] = back[r]!;
+      const edge = s * (u - 0.5);
+      const a = Math.PI - (0.44 + 0.32 * blend((y - 1.22) / 0.24)) + edge * (apron ? 0.18 : 0.071);
+      const relief = 0.008 - 0.015 * Math.abs(edge);
+      const shade = Math.abs(edge) === 0.5 ? 0.53 : edge > 0 ? 1.17 : 0.83;
+      return [s * (w * b + relief) * Math.sin(a), y, z + (d + relief) * Math.cos(a), shade];
+    });
     // Line the exposed coat tails so the far half is visible from the side.
     for (const lining of long ? [false, true] : [false]) {
       m.surface(fabric, body, lining ? 6 : pattern.length, 17, (r, u) => {

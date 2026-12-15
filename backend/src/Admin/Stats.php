@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace App\Admin;
 
 use App\Audit\AuditType;
+use App\Movement\MovementData;
 use App\Presence\PresenceService;
-use App\Presence\PresenceStore;
 use Doctrine\DBAL\Connection;
 use Psr\Clock\ClockInterface;
 
 /**
  * Read-only figures for the admin overview. Every query is bounded by an index range
- * (created_at, occurred_at, lease) or by a fixed number of days.
+ * (created_at, occurred_at, lease) or by a fixed number of days. "Online" is a live movement
+ * lease on the shared sea (MovementWorldView::countLive), the heartbeat the game sends.
  */
 final class Stats
 {
@@ -20,7 +21,8 @@ final class Stats
 
     public function __construct(
         private readonly Connection $db,
-        private readonly PresenceStore $presence,
+        private readonly MovementWorldView $movement,
+        private readonly MovementData $data,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -29,7 +31,7 @@ final class Stats
     public function overview(): array
     {
         $now = $this->clock->now();
-        $live = $this->presence->countLive(PresenceService::ms($now));
+        $live = $this->live($now);
         $accounts = $this->db->fetchAssociative(
             "SELECT COUNT(*) AS total,
                     COALESCE(SUM(email_verified_at IS NOT NULL), 0) AS verified,
@@ -50,6 +52,7 @@ final class Stats
             'online' => $live['online'],
             'atSea' => $live['atSea'],
             'inPort' => $live['online'] - $live['atSea'],
+            'guestsOnline' => $live['guests'],
             'peakOnline24h' => max($peak, $live['online']),
             'accounts' => (int) ($accounts['total'] ?? 0),
             'verified' => (int) ($accounts['verified'] ?? 0),
@@ -124,11 +127,17 @@ final class Stats
     public function recordOnlineSample(): void
     {
         $now = $this->clock->now();
-        $live = $this->presence->countLive(PresenceService::ms($now));
+        $live = $this->live($now);
         $this->db->executeStatement(
             'INSERT IGNORE INTO online_sample (sampled_at, online, at_sea) VALUES (?, ?, ?)',
             [$now->format('Y-m-d H:i:s'), $live['online'], $live['atSea']],
         );
+    }
+
+    /** @return array{online: int, atSea: int, guests: int} */
+    private function live(\DateTimeImmutable $now): array
+    {
+        return $this->movement->countLive([$this->data->seaSceneId()], PresenceService::ms($now));
     }
 
     public function deleteSamplesBefore(\DateTimeImmutable $cutoff): int
