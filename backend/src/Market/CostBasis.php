@@ -7,8 +7,11 @@ namespace App\Market;
 /**
  * What the captain paid for the units in one store, by the average-cost method: a purchase adds
  * its total, a sale or transfer takes out its proportional share (rounded down), a catch adds
- * nothing. null means unknown: cargo held before costs were recorded. Unknown stays unknown until
- * the store empties. Mirrored by costAfter() in frontend/apps/ocean-lab/src/atlas/markets.ts.
+ * nothing. null means unrecorded: cargo held before costs were recorded. Taking units out of an
+ * unrecorded store leaves it unrecorded. Adding units to a store that already holds some counts
+ * any unrecorded side as 0, so the store gets a recorded cost and a true new average: 6
+ * unrecorded crates plus 2 bought for 800 make 8 that cost 800. Unrecorded units moved into an
+ * empty store stay unrecorded. Mirrored by costAfter() in frontend/apps/ocean-lab/src/atlas/markets.ts.
  */
 final class CostBasis
 {
@@ -19,8 +22,8 @@ final class CostBasis
     }
 
     /**
-     * Cost of a store after $delta units move: $paid is what added units cost (null if unknown).
-     * Returns null when the store is left empty or the result is unknown.
+     * Cost of a store after $delta units move: $paid is what added units cost (null if unrecorded).
+     * Returns null when the store is left empty or the result is unrecorded.
      */
     public static function after(?int $cost, int $held, int $delta, ?int $paid = 0): ?int
     {
@@ -28,8 +31,11 @@ final class CostBasis
         if ($units <= 0) {
             return null;
         }
-        if ($delta >= 0) {
-            return 0 === $held ? $paid : (null === $cost || null === $paid ? null : $cost + $paid);
+        if (0 === $delta) {
+            return $cost;
+        }
+        if ($delta > 0) {
+            return 0 === $held ? $paid : ($cost ?? 0) + ($paid ?? 0);
         }
         $out = self::share($cost, $held, -$delta);
 

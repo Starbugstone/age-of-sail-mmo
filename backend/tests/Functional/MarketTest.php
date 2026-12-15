@@ -213,6 +213,55 @@ final class MarketTest extends WebCase
         self::assertSame('not_traded', $this->errorCode());
     }
 
+    public function testBuyingIntoAStackWithNoRecordedCostAveragesItAsPaidZero(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        /** @var Connection $db */
+        $db = static::getContainer()->get('doctrine.dbal.default_connection');
+        $user = $this->user('Fish Factor');
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        // A first order commissions the captain and writes its opening ledger lines.
+        $this->postJson(self::VENICE, self::BUY);
+        self::assertResponseIsSuccessful();
+        $captain = (int) $db->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$user->getId()]);
+        // Fish from before costs were kept: 6 crates aboard and 4 ashore, cost_minor NULL.
+        $db->insert('captain_cargo', ['captain_id' => $captain, 'store' => 'hold', 'commodity_id' => 'fresh-fish', 'units' => 6]);
+        $db->insert('captain_cargo', ['captain_id' => $captain, 'store' => 'entrepot', 'commodity_id' => 'fresh-fish', 'units' => 4]);
+        $ledger = $db->fetchAllAssociative('SELECT * FROM ledger_entry WHERE captain_id = ? ORDER BY id', [$captain]);
+        $this->client->request('GET', self::VENICE);
+        $board = $this->json()['board'];
+        self::assertNull($board['cost']['hold']['fresh-fish'], 'Reading the board leaves the cost unrecorded.');
+        self::assertNull($db->fetchOne("SELECT cost_minor FROM captain_cargo WHERE captain_id = ? AND store = 'hold' AND commodity_id = 'fresh-fish'", [$captain]));
+
+        $rules = static::getContainer()->get(MarketRules::class);
+        $total = $rules->quote($board['lines']['fresh-fish'], $board['stock']['fresh-fish'], true, 2);
+        self::assertNotNull($total);
+        $fish = [...self::BUY, 'commodity' => 'fresh-fish', 'units' => 2, 'total' => $total, 'commandId' => 'order-venice-fish-buy'];
+        $this->postJson(self::VENICE, $fish);
+        self::assertResponseIsSuccessful();
+        $board = $this->json()['board'];
+        self::assertSame(8, $board['hold']['fresh-fish']);
+        self::assertSame($total, $board['cost']['hold']['fresh-fish'], '6 unrecorded crates count as paid 0: the 8 cost what the 2 did.');
+        self::assertNull($board['cost']['entrepot']['fresh-fish'], 'The untouched entrepôt stack stays unrecorded.');
+        self::assertSame($total, (int) $db->fetchOne("SELECT cost_minor FROM captain_cargo WHERE captain_id = ? AND store = 'hold' AND commodity_id = 'fresh-fish'", [$captain]));
+        // The same order again is idempotent and does not add its cost twice.
+        $this->postJson(self::VENICE, $fish);
+        self::assertSame($total, $this->json()['board']['cost']['hold']['fresh-fish']);
+
+        // Storing 4 priced crates on 4 unrecorded ones averages the entrepôt; the hold keeps the rest.
+        $share = intdiv($total * 4, 8);
+        $this->postJson(self::VENICE, [...$fish, 'side' => 'store', 'units' => 4, 'total' => 0, 'commandId' => 'store-venice-fish']);
+        self::assertSame(['hold' => ['fresh-fish' => $total - $share, 'grain' => 930], 'entrepot' => ['fresh-fish' => $share]], $this->json()['board']['cost']);
+        $board = $this->json()['board'];
+        $sale = $rules->quote($board['lines']['fresh-fish'], $board['stock']['fresh-fish'], false, 1);
+        $this->postJson(self::VENICE, [...$fish, 'side' => 'sell', 'units' => 1, 'total' => $sale, 'commandId' => 'sell-venice-fish']);
+        self::assertSame($total - $share - intdiv($total - $share, 4), $this->json()['board']['cost']['hold']['fresh-fish']);
+
+        // Earlier ledger lines are untouched; the cost is not part of the ledger.
+        self::assertSame($ledger, array_slice($db->fetchAllAssociative('SELECT * FROM ledger_entry WHERE captain_id = ? ORDER BY id', [$captain]), 0, count($ledger)));
+    }
+
     public function testTheMapIndexMatchesTheBrowserAndHearsNearbyShortages(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');

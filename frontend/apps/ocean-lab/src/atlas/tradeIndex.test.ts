@@ -26,6 +26,13 @@ const COSTS: [number | null, number, number, number | null][] = [
   [null, 3, -1, 0],
   [101, 3, -1, 0],
   [0, 4, 3, 0],
+  // Adding to a held stack counts an unrecorded side as 0: 6 unrecorded crates + 2 bought for 800.
+  [null, 6, 2, 800],
+  [null, 4, 3, 0],
+  [930, 5, 2, null],
+  [null, 5, 2, null],
+  [null, 0, 2, null],
+  [null, 4, 0, 0],
 ];
 
 describe('market parity with the server', () => {

@@ -115,7 +115,7 @@ Trading needed more variety and better information. Towns now trade only part of
 | Listing | Generated `port-goods.json` table; PHP and TypeScript only read it | One place holds the assignment rules; a test fails when the table is stale |
 | Average | Mean posted mid price over every town that lists the good, from one unlocked `port_stock` read per half-hour tick, cached, warmed by cron and dropped on admin edits | Exact within the tick, because prices only move on the tick. This is the only whole-table read, bounded by the rows trades have touched |
 | Clues | Nearest four live shortages or gluts from the same survey; standing trade links worked out in the browser | Clues need no request of their own. Live clues appear only after trading moves a price basis |
-| Price paid | Average-cost total in a nullable `captain_cargo.cost_minor`, written inside the order transaction | Legacy cargo reads as unknown. The ledger, audit and lock order are unchanged |
+| Price paid | Average-cost total in a nullable `captain_cargo.cost_minor`, written inside the order transaction | Units with no recorded cost count as paid 0 in the displayed average and when merging stacks. The ledger, audit and lock order are unchanged |
 
 ## 2026-12-14 — Limit work per request and let voyages run to arrival
 

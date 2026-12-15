@@ -87,7 +87,7 @@ final class CaptainDetailsTest extends WebCase
 
         $hold = $this->section($crawler, 'cd-hold-h');
         self::assertStringContainsString('225 of 120 000 kg used', $hold);
-        self::assertSame(['Fresh fish 3 crates 75 Unknown', 'Grain 3 150 1.86 silver'], $this->rows($crawler, 'cd-hold-h'));
+        self::assertSame(['Fresh fish 3 crates 75 0.00 silver · no purchase recorded', 'Grain 3 150 1.86 silver'], $this->rows($crawler, 'cd-hold-h'));
         self::assertStringContainsString('1 stack in storage', $this->section($crawler, 'cd-store-h'));
         self::assertSame(['Grain 2 100 1.86 silver'], $this->rows($crawler, 'cd-store-h'));
 
