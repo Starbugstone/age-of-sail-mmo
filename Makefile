@@ -18,7 +18,7 @@ NODE_RUN = $(DC) --profile lab run --rm --no-deps ocean-lab
 
 .DEFAULT_GOAL := help
 .PHONY: help init build install up migrate admin simulate lab lab-up lab-lan lab-wait lab-url lab-preview lab-online tools down ps logs sh db \
-	test backend-check deploy-test lint format check e2e journeys journeys-online captures soak cron reset-db
+	test backend-check deploy-test lint format check e2e journeys journeys-online captures review soak cron reset-db
 
 help: ## List targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
@@ -147,6 +147,10 @@ journeys-online: lab-online migrate ## Online journeys (Playwright project onlin
 
 captures: ## Render the concept-art framings and comparison sheets into frontend/lab-captures/
 	@$(MAKE) --no-print-directory e2e E2E_SUITES=capture
+
+review: ## Before/after visual review against a base commit: make review BASE=origin/develop
+	@test -n "$(BASE)" || { echo "usage: make review BASE=<base-ref>   (BASE=HEAD renders this commit twice)" >&2; exit 2; }
+	@.claude/skills/ocean-lab-verify/scripts/review.sh $(BASE)
 
 soak: ## Long sail checking long frames and JS heap growth (software GL: not performance evidence)
 	@$(MAKE) --no-print-directory e2e E2E_SUITES=soak

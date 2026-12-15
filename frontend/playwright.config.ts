@@ -15,6 +15,8 @@ import { defineConfig, type Project } from '@playwright/test';
 //   capture   concept-art framings and comparison sheets (slow)
 //   soak      long sail, frame stats and heap growth (slow)
 //   online    front door and sign-in against a real backend (`make journeys-online`; not in "all" or CI)
+//   review    renders the fixed before/after shots of e2e/review/shots.json (`make review`; not in "all" or CI)
+//   review-pair  pairs two rendered sets into sheets, an index and a report (no lab needed)
 //   all       every demo suite above
 const PREVIEW_PORT = 4173;
 const serveBuild = !process.env.LAB_URL && process.env.E2E_SERVE_BUILD === '1';
@@ -49,13 +51,22 @@ const fixtures =
       ];
 // The online build needs the backend and Mailpit, so "all" (the demo suites) leaves it out.
 const online: Project = { name: 'online', testMatch: 'online.spec.ts', timeout: 3 * MINUTE };
+// The visual review (.claude/skills/ocean-lab-verify/journeys/visual-review.md) is run by review.sh:
+// it renders the same shots on two commits, each shot at two presets, which takes over an hour.
+// review.sh also runs this file and e2e/review/ inside the base commit's runner, so keep both free
+// of imports the base may not have.
+const review: Project[] = [
+  { name: 'review', testMatch: 'review/render.spec.ts', timeout: 30 * MINUTE, retries: 1 },
+  { name: 'review-pair', testMatch: 'review/pair.spec.ts', timeout: 5 * MINUTE },
+];
 const projects = [
   ...suites.filter((p) => requested.has('all') || requested.has(p.name ?? '')),
   ...(requested.has('online') ? [online] : []),
+  ...review.filter((p) => requested.has(p.name ?? '')),
 ];
 if (projects.length === 0) {
   throw new Error(
-    `AOS_E2E_SUITES="${process.env.AOS_E2E_SUITES}" matches no suite (smoke, health, journeys, capture, soak, online, all)`,
+    `AOS_E2E_SUITES="${process.env.AOS_E2E_SUITES}" matches no suite (smoke, health, journeys, capture, soak, online, review, review-pair, all)`,
   );
 }
 

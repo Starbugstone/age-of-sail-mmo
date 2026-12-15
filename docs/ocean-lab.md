@@ -91,9 +91,33 @@ La Perla compares open water with an active rescue at the same position. Its p95
 
 ## Verification
 
-The project skill [`.claude/skills/ocean-lab-verify`](../.claude/skills/ocean-lab-verify/SKILL.md) is how a change to the lab is proved in the running app: start/doctor/stop scripts that let several git worktrees run their own lab side by side, journey recipes (helm, approaching land and hull contact, waypoints and chart, compass and HUD, quality presets, reduced motion, weather and weather transitions, sail cloth, shader/CPU wave agreement, wakes, cargo load, ship LOD, NPC traffic, sound, context loss, soak, profile export) and concept-art captures with side-by-side comparison sheets. Read its feature map before changing a package, and run the recipes your change touches.
+The project skill [`.claude/skills/ocean-lab-verify`](../.claude/skills/ocean-lab-verify/SKILL.md) is how a change to the lab is proved in the running app: start/doctor/stop scripts that let several git worktrees run their own lab side by side, journey recipes (helm, approaching land and hull contact, waypoints and chart, compass and HUD, quality presets, reduced motion, weather and weather transitions, sail cloth, shader/CPU wave agreement, wakes, cargo load, ship LOD, NPC traffic, sound, context loss, soak, profile export) concept-art captures with side-by-side comparison sheets and the [before/after visual review](#visual-review). Read its feature map before changing a package, and run the recipes your change touches.
 
 The lab exposes a client-only test surface for this: URL start parameters and `window.__aosLab.control` ([`control.ts`](../frontend/apps/ocean-lab/src/control.ts)), validated and bounded, including a pausable clock, `step(seconds)` that advances the simulation in whole fixed steps independent of rendering, and a read-only `inspect()` of render state (blended weather, ship LOD and attitude, cloth, particles, wakes, traffic). The lab has no backend, so this surface grants nothing; the game app must not reuse it, because the server will own position, weather and time there.
+
+### Visual review
+
+A change to how the game looks is approved by the maintainer from before/after pictures, so the pictures must differ only where the change differs. `review.sh <base-ref>` ([recipe](../.claude/skills/ocean-lab-verify/journeys/visual-review.md)) renders a fixed shot list ([`shots.json`](../frontend/e2e/review/shots.json): sea, ship, shore, town and land, in the island fixture and in the Mediterranean game) on the base commit and on the checkout, and compares a pair only when both sides read back the same framing.
+
+The island fixture is framed through its existing test surface. The Mediterranean game had none, and its picture depended on the wall clock: the sun, the town's lit windows and smoke, the weather fallback and the ship's saved position. It now has a capture hook, with these limits:
+
+| Rule | How |
+| --- | --- |
+| Development only | [`captureShot.ts`](../frontend/apps/ocean-lab/src/atlas/captureShot.ts) answers only under `import.meta.env.DEV`, and [`capture.ts`](../frontend/apps/ocean-lab/src/atlas/capture.ts) is imported dynamically behind the same constant, so a build contains neither. |
+| Solo only | Refused with `?mp=1` and whenever the game runs online. The server owns position, weather and time there, and the hook is not a way round it. |
+| No persistence | A shot uses an in-memory store. It reads no save and writes none, and records no sightings. |
+| Own clock | `utc` fixes the instant and `t` the simulation time; the game's clock is `utc + (time − t)`. Nothing in a shot reads `Date.now()`. |
+| Bounded input | Every parameter is validated against a range. An invalid shot, or a position where the brig cannot float, is refused with a message instead of being rendered somewhere else. |
+
+`window.__maestrale.capture` has three calls. `step(seconds)` waits until the coast tile under the ship has loaded, starts the hull's wave response again from that sea, then advances the simulation in whole fixed steps without drawing. `settled()` resolves once the scene has loaded, its mesh and draw counts have stopped changing and two full-resolution frames have been drawn; it then stops drawing, so the screenshot shows exactly that frame. `state()` reads back the pose, the hull's heave, pitch and roll, the camera, clock, environment, preset, render size and scene counters, which the runner stores beside the picture.
+
+Decisions:
+
+- **One harness for both sides.** The base commit is rendered in its own worktree and Compose project, with the checkout's shot list, runner and Playwright configuration mounted over its own. A change to a framing can therefore never look like a change to the game.
+- **Pairs are refused, not approximated.** Definitions, viewport and preset must be equal, and the read-back framing must agree to 10⁻⁶. A first trial showed why: stepping the ship before the coast tile had loaded put it on a different wave at Venice, moving the camera 6 cm and one mesh out of view. The check refused the pair and the hook was fixed to wait; the tolerance stayed. What the read-back does not cover (sail cloth phase, wake foam) is caught by rendering one commit twice: `review.sh HEAD` must report no change, and did find a second ordering fault in the runner that way.
+- **Captures are kept per commit** under the git-ignored `frontend/lab-captures/review/<sha>/`, so several slices cut from one base share its BEFORE. Uncommitted work is labelled `<sha>-dirty` and never reused.
+- **A base older than the hook** can frame only the island fixture. The run says so and pairs what it can.
+- **Counters, not timings.** The report shows draw calls, active meshes, meshes, materials and textures on both sides. The run uses software GL, so it records no frame time.
 
 ## Scope of the first lab region
 

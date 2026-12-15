@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-15 — Visual changes are reviewed from repeatable before/after pairs
+
+A visual slice ends with `review.sh <base-ref>`: the same fixed shots rendered on the base commit and on the branch, paired only when both read back the same framing, and shown to the maintainer before a push. The Mediterranean game gained a capture hook for this (fixed position, heading, camera, weather and clock). It exists only in the dev server and in solo play, writes no save and has no say over anything the server owns. Captures stay in git-ignored `frontend/lab-captures/review/`; the repository holds the shot list and the harness. [Design and limits](ocean-lab.md#visual-review)
+
 ## 2026-12-15 — Choose the fastest safe way to the waypoint
 
 Compare progress under oars, direct sail and a pair of tacks whenever the pilot evaluates the wind and bearing. The pilot can take a clear tack away from a nearby island. Keep the existing server step and weather history so live and offline voyages use the same decisions. [Voyage pilot and clearance checks](movement-sync.md#offline-voyages)

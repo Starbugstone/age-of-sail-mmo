@@ -1,0 +1,1211 @@
+{
+  "$comment": "Fixed framings for the before/after visual review (docs/ocean-lab.md#visual-review). 'lab' shots open the island fixture with its test parameters; 'game' shots open the solo Mediterranean game through its dev-only capture hook (atlas/captureShot.ts). Crops are 1:1 rectangles of the capture, at most 780 px wide. Changing a shot changes its definition: an older capture of it no longer pairs.",
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "presets": ["high", "medium"],
+  "subjects": ["sea", "ship", "shore", "town", "land", "ui"],
+  "shots": [
+    {
+      "id": "ship-quarter-evening",
+      "scene": "lab",
+      "title": "Close chase from the quarter, late afternoon (concept: close zoom)",
+      "subjects": ["ship", "sea"],
+      "concept": "sailing-close-zoom.webp",
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0,
+        "orbit": 20,
+        "hour": 17.5,
+        "heading": 250
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "waterline",
+          "x": 440,
+          "y": 440,
+          "w": 720,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "ship-medium",
+      "scene": "lab",
+      "title": "Medium zoom at sunset, the default navigation view (concept: medium zoom)",
+      "subjects": ["ship", "sea"],
+      "concept": "sailing-medium-zoom.webp",
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0.42,
+        "orbit": 15,
+        "hour": 18.5,
+        "heading": 250
+      },
+      "waypoint": {
+        "x": -815.68,
+        "z": -1850.36
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "ship",
+          "x": 500,
+          "y": 330,
+          "w": 560,
+          "h": 420
+        },
+        {
+          "name": "glint",
+          "x": 820,
+          "y": 330,
+          "w": 780,
+          "h": 300
+        }
+      ]
+    },
+    {
+      "id": "ship-beam",
+      "scene": "lab",
+      "title": "Sunlit broadside, mid-morning",
+      "subjects": ["ship"],
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0,
+        "orbit": 90,
+        "hour": 10,
+        "heading": 250,
+        "hud": 0
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "waterline",
+          "x": 440,
+          "y": 440,
+          "w": 720,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "ship-shade-side",
+      "scene": "lab",
+      "title": "The side away from the sun, mid-morning",
+      "subjects": ["ship"],
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0,
+        "orbit": -90,
+        "hour": 10,
+        "heading": 250,
+        "hud": 0
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "waterline",
+          "x": 440,
+          "y": 440,
+          "w": 720,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "ship-bow",
+      "scene": "lab",
+      "title": "Bow wave from ahead, mid-morning",
+      "subjects": ["ship", "sea"],
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0,
+        "orbit": 150,
+        "hour": 10,
+        "heading": 250,
+        "hud": 0
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "ship",
+          "x": 620,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "waterline",
+          "x": 580,
+          "y": 440,
+          "w": 780,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "ship-bare-rig",
+      "scene": "lab",
+      "title": "Bare rig and stern at rest, sails furled, early afternoon",
+      "subjects": ["ship"],
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "furled",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0,
+        "orbit": 20,
+        "hour": 13,
+        "heading": 250,
+        "hud": 0
+      },
+      "crops": [
+        {
+          "name": "ship",
+          "x": 420,
+          "y": 180,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "waterline",
+          "x": 440,
+          "y": 440,
+          "w": 720,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "sea-sunset",
+      "scene": "lab",
+      "title": "Open sea at sunset (concept: ocean sunset)",
+      "subjects": ["sea", "ship"],
+      "concept": "ocean-sunset.webp",
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0.1,
+        "orbit": 30,
+        "hour": 18.8,
+        "heading": 250,
+        "hud": 0
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "sun-path",
+          "x": 810,
+          "y": 280,
+          "w": 780,
+          "h": 400
+        },
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        }
+      ]
+    },
+    {
+      "id": "sea-far",
+      "scene": "lab",
+      "title": "Far strategic zoom at sunset (concept: far zoom)",
+      "subjects": ["sea", "land"],
+      "concept": "sailing-far-zoom.webp",
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0.72,
+        "orbit": 10,
+        "hour": 18.6,
+        "heading": 250
+      },
+      "waypoint": {
+        "x": -1369.41,
+        "z": -1761.08
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "ship-and-wake",
+          "x": 560,
+          "y": 330,
+          "w": 480,
+          "h": 320
+        },
+        {
+          "name": "horizon",
+          "x": 410,
+          "y": 120,
+          "w": 780,
+          "h": 300
+        }
+      ]
+    },
+    {
+      "id": "sea-night",
+      "scene": "lab",
+      "title": "Night sailing, calm (concept: night sailing)",
+      "subjects": ["sea", "ship"],
+      "concept": "night-sailing.webp",
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "calm",
+        "windFrom": 315,
+        "windKn": 9,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0.05,
+        "orbit": 40,
+        "hour": 23,
+        "heading": 250,
+        "hud": 0
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "moon-path",
+          "x": 760,
+          "y": 200,
+          "w": 780,
+          "h": 460
+        }
+      ]
+    },
+    {
+      "id": "sea-storm",
+      "scene": "lab",
+      "title": "Storm at sea, reefed (concept: storm at sea)",
+      "subjects": ["sea", "ship"],
+      "concept": "storm-at-sea.webp",
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "storm",
+        "windFrom": 315,
+        "windKn": 40,
+        "sails": "reefed",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0.05,
+        "orbit": 35,
+        "hour": 15,
+        "heading": 250,
+        "hud": 0
+      },
+      "underWay": {
+        "speedKn": 4,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "waterline",
+          "x": 440,
+          "y": 440,
+          "w": 720,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "shore-wild",
+      "scene": "lab",
+      "title": "Approaching the wild shore (concept: wild shore)",
+      "subjects": ["shore", "land"],
+      "concept": "wild-shore-refined.webp",
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0.32,
+        "orbit": 15,
+        "hour": 15.5,
+        "x": -80.21,
+        "z": -373.82,
+        "heading": 12
+      },
+      "waypoint": {
+        "x": 66.51,
+        "z": 29.31
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "shoreline",
+          "x": 640,
+          "y": 160,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "ship-and-wake",
+          "x": 410,
+          "y": 420,
+          "w": 780,
+          "h": 360
+        }
+      ]
+    },
+    {
+      "id": "shore-approach",
+      "scene": "lab",
+      "title": "Close coastal approach off the wild shore (concept: harbour approach)",
+      "subjects": ["shore", "land", "ship"],
+      "concept": "harbour-close-approach.webp",
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0.22,
+        "orbit": 10,
+        "hour": 16,
+        "x": 5.29,
+        "z": -138.89,
+        "heading": 12
+      },
+      "waypoint": {
+        "x": 85.33,
+        "z": 81.0
+      },
+      "underWay": {
+        "speedKn": 6,
+        "seconds": 10
+      },
+      "crops": [
+        {
+          "name": "shoreline",
+          "x": 700,
+          "y": 160,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "ship",
+          "x": 500,
+          "y": 220,
+          "w": 640,
+          "h": 520
+        }
+      ]
+    },
+    {
+      "id": "chart",
+      "scene": "lab",
+      "title": "Chart open (concept: navigation UI)",
+      "subjects": ["ui"],
+      "concept": "navigation-market-ui.webp",
+      "params": {
+        "paused": 1,
+        "t": 100,
+        "sea": "breeze",
+        "windFrom": 315,
+        "windKn": 13,
+        "sails": "full",
+        "events": "fixture",
+        "fishing": "fixture",
+        "zoom": 0.42,
+        "hour": 17.5,
+        "chart": 1
+      },
+      "waypoint": {
+        "x": 1477.21,
+        "z": -1730.47
+      },
+      "crops": [
+        {
+          "name": "chart",
+          "x": 410,
+          "y": 60,
+          "w": 780,
+          "h": 800
+        }
+      ]
+    },
+    {
+      "id": "sea-breeze-chase",
+      "scene": "game",
+      "title": "Open Adriatic, breeze, chase view under full sail",
+      "subjects": ["sea", "ship"],
+      "params": {
+        "pos": "-190000,790000",
+        "heading": 135,
+        "utc": "2026-06-21T14:00:00Z",
+        "t": 100,
+        "zoom": 0.12,
+        "orbit": 30,
+        "hud": 0,
+        "speedKn": 6,
+        "sails": "full"
+      },
+      "step": 10,
+      "crops": [
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "waterline",
+          "x": 440,
+          "y": 440,
+          "w": 720,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "sea-breeze-far",
+      "scene": "game",
+      "title": "Open Adriatic, breeze, far zoom",
+      "subjects": ["sea"],
+      "params": {
+        "pos": "-190000,790000",
+        "heading": 135,
+        "utc": "2026-06-21T14:00:00Z",
+        "t": 100,
+        "zoom": 0.7,
+        "orbit": 20,
+        "hud": 0,
+        "speedKn": 6,
+        "sails": "full"
+      },
+      "step": 10,
+      "crops": [
+        {
+          "name": "ship-and-wake",
+          "x": 560,
+          "y": 330,
+          "w": 480,
+          "h": 320
+        },
+        {
+          "name": "horizon",
+          "x": 410,
+          "y": 150,
+          "w": 780,
+          "h": 300
+        }
+      ]
+    },
+    {
+      "id": "sea-storm-chase",
+      "scene": "game",
+      "title": "Open Adriatic, storm, hove to under bare poles",
+      "subjects": ["sea", "ship"],
+      "params": {
+        "pos": "-190000,790000",
+        "heading": 135,
+        "utc": "2026-06-21T14:00:00Z",
+        "t": 100,
+        "zoom": 0.12,
+        "orbit": 30,
+        "hud": 0,
+        "sea": "storm",
+        "windFrom": 30,
+        "windKn": 40
+      },
+      "step": 10,
+      "crops": [
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "waterline",
+          "x": 440,
+          "y": 440,
+          "w": 720,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "tyrrhenian",
+      "scene": "game",
+      "title": "Tyrrhenian Sea under full sail, default sailing view",
+      "subjects": ["sea", "ship"],
+      "params": {
+        "pos": "-160000,145000",
+        "heading": 280,
+        "utc": "2026-06-21T15:00:00Z",
+        "t": 100,
+        "zoom": 0.19,
+        "orbit": 22,
+        "hud": 0,
+        "speedKn": 6,
+        "sails": "full"
+      },
+      "step": 10,
+      "crops": [
+        {
+          "name": "ship",
+          "x": 440,
+          "y": 180,
+          "w": 640,
+          "h": 540
+        },
+        {
+          "name": "wave-faces",
+          "x": 20,
+          "y": 400,
+          "w": 780,
+          "h": 440
+        }
+      ]
+    },
+    {
+      "id": "squall",
+      "scene": "game",
+      "title": "Tyrrhenian squall, reefed, 40 kn on the beam",
+      "subjects": ["sea", "ship"],
+      "params": {
+        "pos": "-160000,145000",
+        "heading": 280,
+        "utc": "2026-06-21T15:00:00Z",
+        "t": 100,
+        "zoom": 0.075,
+        "orbit": 34,
+        "hud": 0,
+        "sea": "storm",
+        "windFrom": 17.4,
+        "windKn": 40,
+        "speedKn": 4,
+        "sails": "reefed"
+      },
+      "step": 10,
+      "crops": [
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        },
+        {
+          "name": "waterline",
+          "x": 440,
+          "y": 440,
+          "w": 720,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "quarter",
+      "scene": "game",
+      "title": "Stern quarter at the closest chase distance",
+      "subjects": ["ship", "sea"],
+      "params": {
+        "pos": "-160000,145000",
+        "heading": 280,
+        "utc": "2026-06-21T15:00:00Z",
+        "t": 100,
+        "zoom": 0,
+        "orbit": 50,
+        "hud": 0,
+        "speedKn": 6,
+        "sails": "full"
+      },
+      "step": 10,
+      "crops": [
+        {
+          "name": "stern",
+          "x": 300,
+          "y": 300,
+          "w": 640,
+          "h": 420
+        },
+        {
+          "name": "waterline",
+          "x": 440,
+          "y": 440,
+          "w": 720,
+          "h": 400
+        }
+      ]
+    },
+    {
+      "id": "headland",
+      "scene": "game",
+      "title": "Amalfi coast headland from seaward",
+      "subjects": ["shore", "land"],
+      "params": {
+        "pos": "-42000,290468",
+        "heading": 30,
+        "utc": "2026-06-21T15:00:00Z",
+        "t": 100,
+        "zoom": 0.28,
+        "orbit": 10,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "shoreline",
+          "x": 410,
+          "y": 240,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "slope",
+          "x": 410,
+          "y": 40,
+          "w": 780,
+          "h": 360
+        }
+      ]
+    },
+    {
+      "id": "jesolo-beach-shore",
+      "scene": "game",
+      "title": "Low sandy coast off Lido di Jesolo",
+      "subjects": ["shore", "town"],
+      "params": {
+        "pos": "-206163,835068",
+        "heading": 337.5,
+        "utc": "2026-06-21T14:00:00Z",
+        "t": 100,
+        "zoom": 0.3,
+        "orbit": 10,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "beach",
+          "x": 0,
+          "y": 180,
+          "w": 780,
+          "h": 200
+        },
+        {
+          "name": "town",
+          "x": 560,
+          "y": 160,
+          "w": 780,
+          "h": 200
+        }
+      ]
+    },
+    {
+      "id": "amalfi-approach",
+      "scene": "game",
+      "title": "Amalfi from its approach point",
+      "subjects": ["town", "shore", "land"],
+      "params": {
+        "pos": "-34883,292788",
+        "heading": 0,
+        "utc": "2026-06-21T13:30:00Z",
+        "t": 100,
+        "zoom": 0.3,
+        "orbit": 10,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "town",
+          "x": 410,
+          "y": 160,
+          "w": 780,
+          "h": 300
+        },
+        {
+          "name": "slope",
+          "x": 410,
+          "y": 0,
+          "w": 780,
+          "h": 260
+        }
+      ]
+    },
+    {
+      "id": "venice-approach",
+      "scene": "game",
+      "title": "Venice from its approach point",
+      "subjects": ["town"],
+      "params": {
+        "pos": "-232997,827240",
+        "heading": 315,
+        "utc": "2026-06-21T14:00:00Z",
+        "t": 100,
+        "zoom": 0.19,
+        "orbit": 8,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "waterfront",
+          "x": 410,
+          "y": 180,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        }
+      ]
+    },
+    {
+      "id": "venice-approach-wide",
+      "scene": "game",
+      "title": "Venice, wider",
+      "subjects": ["town", "shore"],
+      "params": {
+        "pos": "-232997,827240",
+        "heading": 315,
+        "utc": "2026-06-21T13:30:00Z",
+        "t": 100,
+        "zoom": 0.24,
+        "orbit": 10,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "waterfront",
+          "x": 410,
+          "y": 180,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "quay-water",
+          "x": 760,
+          "y": 200,
+          "w": 780,
+          "h": 300
+        }
+      ]
+    },
+    {
+      "id": "venice-quay-near",
+      "scene": "game",
+      "title": "Venice quay from 490 m, low camera",
+      "subjects": ["town", "ship"],
+      "params": {
+        "pos": "-233146,827389",
+        "heading": 315,
+        "utc": "2026-06-21T14:00:00Z",
+        "t": 100,
+        "zoom": 0.1,
+        "orbit": 10,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "waterfront",
+          "x": 410,
+          "y": 140,
+          "w": 780,
+          "h": 400
+        },
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        }
+      ]
+    },
+    {
+      "id": "venice",
+      "scene": "game",
+      "title": "Venice roads, wider and more to the north",
+      "subjects": ["town", "shore"],
+      "params": {
+        "pos": "-233145,827388",
+        "heading": 325,
+        "utc": "2026-06-21T15:00:00Z",
+        "t": 100,
+        "zoom": 0.24,
+        "orbit": 10,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "waterfront",
+          "x": 410,
+          "y": 180,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "quay-water",
+          "x": 700,
+          "y": 300,
+          "w": 780,
+          "h": 300
+        }
+      ]
+    },
+    {
+      "id": "venice-dusk",
+      "scene": "game",
+      "title": "Venice quay from 490 m after sunset, lamps lit",
+      "subjects": ["town", "ship"],
+      "params": {
+        "pos": "-233146,827389",
+        "heading": 315,
+        "utc": "2026-06-21T19:25:00Z",
+        "t": 100,
+        "zoom": 0.1,
+        "orbit": 10,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "waterfront",
+          "x": 410,
+          "y": 140,
+          "w": 780,
+          "h": 400
+        },
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        }
+      ]
+    },
+    {
+      "id": "venice-overview-far",
+      "scene": "game",
+      "title": "Venice and its lagoon shore, far zoom",
+      "subjects": ["town", "land"],
+      "params": {
+        "pos": "-232997,827240",
+        "heading": 315,
+        "utc": "2026-06-21T13:30:00Z",
+        "t": 100,
+        "zoom": 0.72,
+        "orbit": 0,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "town",
+          "x": 410,
+          "y": 140,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "lagoon",
+          "x": 410,
+          "y": 400,
+          "w": 780,
+          "h": 360
+        }
+      ]
+    },
+    {
+      "id": "dubrovnik-near",
+      "scene": "game",
+      "title": "Dubrovnik walls from 420 m, low camera",
+      "subjects": ["town", "ship"],
+      "params": {
+        "pos": "272988,516646",
+        "heading": 292.5,
+        "utc": "2026-06-21T15:00:00Z",
+        "t": 100,
+        "zoom": 0.12,
+        "orbit": 10,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "waterfront",
+          "x": 410,
+          "y": 140,
+          "w": 780,
+          "h": 400
+        },
+        {
+          "name": "ship",
+          "x": 480,
+          "y": 130,
+          "w": 640,
+          "h": 520
+        }
+      ]
+    },
+    {
+      "id": "dubrovnik-approach",
+      "scene": "game",
+      "title": "Dubrovnik backlit under its hill",
+      "subjects": ["town", "land"],
+      "params": {
+        "pos": "273246,516539",
+        "heading": 292.5,
+        "utc": "2026-06-21T15:00:00Z",
+        "t": 100,
+        "zoom": 0.4,
+        "orbit": 0,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "town",
+          "x": 410,
+          "y": 200,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "hill",
+          "x": 820,
+          "y": 0,
+          "w": 780,
+          "h": 300
+        }
+      ]
+    },
+    {
+      "id": "hills",
+      "scene": "game",
+      "title": "Amalfi coast hills from offshore",
+      "subjects": ["land"],
+      "params": {
+        "pos": "-42000,289550",
+        "heading": 20,
+        "utc": "2026-06-21T15:00:00Z",
+        "t": 100,
+        "zoom": 0.5,
+        "orbit": 15,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "hills",
+          "x": 410,
+          "y": 60,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "shoreline",
+          "x": 800,
+          "y": 120,
+          "w": 780,
+          "h": 240
+        }
+      ]
+    },
+    {
+      "id": "amalfi-hills",
+      "scene": "game",
+      "title": "Amalfi and the Lattari slopes, far zoom",
+      "subjects": ["land"],
+      "params": {
+        "pos": "-34883,292788",
+        "heading": 0,
+        "utc": "2026-06-21T13:30:00Z",
+        "t": 100,
+        "zoom": 0.72,
+        "orbit": 0,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "hills",
+          "x": 410,
+          "y": 60,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "shoreline",
+          "x": 410,
+          "y": 300,
+          "w": 780,
+          "h": 300
+        }
+      ]
+    },
+    {
+      "id": "kotor-hills",
+      "scene": "game",
+      "title": "Mountains behind Kotor, far zoom",
+      "subjects": ["land"],
+      "params": {
+        "pos": "330284,492545",
+        "heading": 135,
+        "utc": "2026-06-21T15:00:00Z",
+        "t": 100,
+        "zoom": 0.8,
+        "orbit": 0,
+        "hud": 0
+      },
+      "step": 5,
+      "crops": [
+        {
+          "name": "hills",
+          "x": 410,
+          "y": 60,
+          "w": 780,
+          "h": 360
+        },
+        {
+          "name": "shoreline",
+          "x": 410,
+          "y": 300,
+          "w": 780,
+          "h": 300
+        }
+      ]
+    }
+  ]
+}
