@@ -144,7 +144,7 @@ final class VoyageEvaluator
             $wp = $waypoints[$i];
             $length = hypot($wp['x'] - $x, $wp['z'] - $z);
             $bearing = atan2($wp['x'] - $x, $wp['z'] - $z);
-            $speed = $this->pilot->passage($hull, $loadFraction, $wind, $sails, $bearing, $length >= $tuning->tackOpenWaterM)['speed'] * $voyage->groundScale;
+            $speed = $this->pilot->passage($hull, $loadFraction, $wind, $sails, $bearing, $length)['speed'] * $voyage->groundScale;
             // Only inspect local water. An estimate must not scan the coast at every future waypoint.
             $close = $i === $index && $this->data->coastGuard()->inChannel($x, $z, $wp['x'], $wp['z'], $tuning);
             $channelM = $close ? min($length, $tuning->channelLookAheadM) : 0.0;
@@ -192,7 +192,7 @@ final class VoyageEvaluator
             $at->t + Trajectory::durationMs($legs),
             $ended->sailing() ? PlannedPath::OPEN : self::endReason($ended),
             $wind->toArray(),
-            new Intent($intentSeq, $heading, $first->rowing ? 'furled' : $course->sails, $first->rowing),
+            new Intent($intentSeq, $heading, $first->rowing ? 'furled' : ($first->legs[0]->drive ?? $course->sails), $first->rowing),
         );
     }
 
@@ -258,7 +258,7 @@ final class VoyageEvaluator
             $hitMs = $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
             $run = null === $hitMs ? $path->legs : self::truncate($path->legs, $hitMs);
             if ([] !== $run) {
-                $run[0] = $run[0]->withDrive($intent->rowing ? 'oars' : $course->sails);
+                $run[0] = $run[0]->withDrive($intent->rowing ? 'oars' : $intent->sails);
             }
             $runMs = Trajectory::durationMs($run);
             $sailed += self::distance($p, $run, $runMs);

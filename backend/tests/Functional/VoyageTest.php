@@ -14,6 +14,7 @@ use App\Movement\MovementStore;
 use App\Movement\MovementWind;
 use App\Movement\Plan;
 use App\Movement\Pose;
+use App\Movement\Sailing;
 use App\Movement\Trajectory;
 use App\Movement\VoyageCheckpoint;
 use App\Movement\VoyageCourse;
@@ -292,7 +293,8 @@ final class VoyageTest extends WebCase
         $user = $this->user('Adriatic Voyager');
         $epoch = $this->atSea($user, ...self::IONIAN);
         $long = [];
-        for ($i = 0; $i < 24; ++$i) {
+        // Westbound tacks shorten the return. Keep at least 49 hours of sailing.
+        for ($i = 0; $i < 28; ++$i) {
             $long[] = 0 === $i % 2 ? ['x' => 319300.0, 'z' => -55660.0] : self::IONIAN_WAYPOINT;
         }
         $order = $this->setVoyage($user, $epoch, $long);
@@ -325,9 +327,12 @@ final class VoyageTest extends WebCase
         }
         $arrival = self::arr($back['voyage']);
         self::assertSame('arrived', $arrival['status']);
-        self::assertSame(24, $arrival['currentIndex']);
+        self::assertSame(\count($long), $arrival['currentIndex']);
         self::assertGreaterThan(self::int($order['serverTimeMs']) + 49 * self::HOUR, $arrival['arrivedAtMs']);
-        self::assertEqualsWithDelta(2400000 - $sailed, $arrival['distanceSailedM'], 5000);
+        $total = $this->voyageRow($user)['checkpoint']?->sailedM;
+        self::assertNotNull($total);
+        self::assertGreaterThan(2800000, $total, 'The return boards cover more water than the straight route.');
+        self::assertEqualsWithDelta($total - $sailed, $arrival['distanceSailedM'], 0.1);
     }
 
     public function testEveryStepSailsTheFallbackWindWithoutWeather(): void
@@ -353,7 +358,9 @@ final class VoyageTest extends WebCase
         $evaluator = new VoyageEvaluator($this->data(), $wind);
         $published = (int) $this->clock->now()->format('Uv');
         $t0 = $published - 5 * self::MINUTE;
-        $course = new VoyageCourse(1, 'sea:mediterranean', 1, $t0, new Pose(self::IONIAN[0], self::IONIAN[1], 0.0, 0.0), [self::THREE_HOURS], 'full', 'hero-merchant', 0);
+        // The mark starts dead upwind. The published south-westerly allows direct sail.
+        $mark = ['x' => self::IONIAN[0] - 15000, 'z' => self::IONIAN[1] + 15000];
+        $course = new VoyageCourse(1, 'sea:mediterranean', 1, $t0, new Pose(self::IONIAN[0], self::IONIAN[1], 0.0, 0.0), [$mark], 'full', 'hero-merchant', 0);
 
         $evaluator->horizon($published - 1);
         $before = $evaluator->at($course, VoyageCheckpoint::start($course), $published);
@@ -373,6 +380,12 @@ final class VoyageTest extends WebCase
         $step11 = $after->step($course, $step10->next);
         self::assertSame(0, $step10->wind?->rev);
         self::assertGreaterThan(0, $step11->wind?->rev);
+        self::assertNotNull($step10->headingDeg);
+        self::assertEqualsWithDelta(56.3, rad2deg(Sailing::trueWindAngle(deg2rad($step10->headingDeg), deg2rad(315))), 0.01);
+        $p = $step11->from->pose;
+        $bearing = Sailing::wrap(atan2($mark['x'] - $p->x, $mark['z'] - $p->z));
+        self::assertEqualsWithDelta(rad2deg($bearing), $step11->headingDeg, 0.01);
+        self::assertSame('full', $step11->legs[0]->drive);
     }
 
     public function testEvaluationIsDeterministicFromAnyCheckpoint(): void

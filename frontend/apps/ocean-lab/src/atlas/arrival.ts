@@ -40,7 +40,13 @@ export function arrivalTimes(
     const metres = Math.hypot(dx, dz);
     if (!metres) return elapsed;
     const course = Math.atan2(dx, dz);
-    const speeds = passageSpeeds(conditions, galeWind(wind.speedMs, false) ? 'reefed' : 'full', course, closeHauled);
+    const speeds = passageSpeeds(
+      conditions,
+      galeWind(wind.speedMs, false) ? 'reefed' : 'full',
+      course,
+      closeHauled,
+      metres,
+    );
     const cruise = Math.max(speeds.sailing, speeds.rowing);
     const channel = index === 0 && inChannel(world, ship.pos, to);
     const initialM = channel ? Math.min(metres, movement.channelLookAheadM) : metres;

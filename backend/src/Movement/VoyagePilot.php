@@ -12,6 +12,7 @@ final class VoyagePilot
 
     private readonly Tuning $tuning;
     private readonly Voyage $voyage;
+    private ?Planner $planner = null;
 
     /** @var array<string, float> */
     private array $angles = [];
@@ -44,32 +45,45 @@ final class VoyagePilot
     }
 
     /**
-     * Metres per second along the bearing. A pair of tacks covers more water than
-     * the straight run. Allow time to turn through the wind at each end of a board.
+     * Compare speeds along the bearing in m/s. Keep the direct choice for a blocked tack.
+     * An explicit reef limits canvas. With full sail allowed a reef can win in strong wind.
      *
-     * @return array{speed: float, tack: ?float}
+     * @return array{speed: float, direct: string, tack: ?float, canvas: string}
      */
-    public function passage(Hull $hull, float $load, Wind $wind, string $sails, float $bearing, bool $roomToTack): array
+    public function passage(Hull $hull, float $load, Wind $wind, string $sails, float $bearing, float $distance): array
     {
         $voyage = $this->voyage;
-        $speed = static fn (float $angle): float => Sailing::passageTarget($hull, $voyage, $load, $wind->speedMs(), $wind->sea, $sails, Sailing::polarFactor($hull, $angle));
         $angle = Sailing::trueWindAngle($bearing, $wind->fromRad());
-        $direct = $speed($angle);
-        $row = Sailing::rowingTarget($hull, $load);
-        if ($direct >= $row || !$roomToTack) {
-            return ['speed' => max($direct, $row), 'tack' => null];
-        }
         $close = $this->closeHauled($hull);
-        if ($angle >= $close) {
-            return ['speed' => $row, 'tack' => null];
+        $direct = Sailing::rowingTarget($hull, $load);
+        $drive = 'furled';
+        $boat = 0.0;
+        $canvas = $sails;
+        $plans = 'full' === $sails ? ['full', 'reefed'] : [$sails];
+        foreach ($plans as $plan) {
+            $speed = static fn (float $a): float => Sailing::passageTarget($hull, $voyage, $load, $wind->speedMs(), $wind->sea, $plan, Sailing::polarFactor($hull, $a));
+            $straight = $speed($angle);
+            if ($straight > $direct) {
+                $direct = $straight;
+                $drive = $plan;
+            }
+            if ($distance >= self::REJOIN_M && $angle < $close) {
+                $hauled = $speed($close);
+                if ($hauled > $boat) {
+                    $boat = $hauled;
+                    $canvas = $plan;
+                }
+            }
         }
-        $boat = $speed($close);
-        $madeGood = $boat * cos($close) / cos($angle);
-        $turn = 2 * $close / Sailing::cruisingYawRate($hull, $load);
-        $loss = $turn * $boat * $voyage->groundScale / (2 * $this->tuning->tackHalfWidthM);
-        $progress = $madeGood / (1 + $loss);
+        $progress = 0.0;
+        if ($boat > $direct) {
+            $madeGood = $boat * cos($close) / cos($angle);
+            $turn = 2 * $close / Sailing::cruisingYawRate($hull, $load);
+            $loss = $turn * $boat * $voyage->groundScale / min($distance, 2 * $this->tuning->tackHalfWidthM);
+            $progress = $madeGood / (1 + $loss);
+        }
 
-        return ['speed' => max($row, $progress), 'tack' => $progress > $row ? $close : null];
+        return ['speed' => max($direct, $progress), 'direct' => $drive, 'tack' => $progress > $direct ? $close : null, 'canvas' => $canvas];
     }
 
     public function order(VoyageCourse $course, int $index, Pose $p, Hull $hull, Wind $wind, bool $channel): Intent
@@ -78,44 +92,84 @@ final class VoyagePilot
         $dx = $wp['x'] - $p->x;
         $dz = $wp['z'] - $p->z;
         $bearing = atan2($dx, $dz);
-        $helm = static fn (float $heading, bool $row): Intent => new Intent(0, round(rad2deg(Sailing::wrap($heading)), 4), $row ? 'furled' : $course->sails, $row);
+        $helm = static fn (float $heading, string $sails): Intent => new Intent(0, round(rad2deg(Sailing::wrap($heading)), 4), $sails, 'furled' === $sails);
         if ($channel) {
-            return $helm($bearing, true);
+            return $helm($bearing, 'furled');
         }
 
         $prev = $course->waypoints[$index - 1] ?? $course->start->toArray();
-        $east = $wp['x'] - $prev['x'];
-        $north = $wp['z'] - $prev['z'];
-        $axis = atan2($east, $north);
+        $axis = atan2($wp['x'] - $prev['x'], $wp['z'] - $prev['z']);
         $cross = $dz * sin($axis) - $dx * cos($axis);
         $distance = hypot($dx, $dz);
         $load = $course->loadPermille / 1000;
-        $roomToTack = $distance >= self::REJOIN_M && hypot($east, $north) >= $this->tuning->tackOpenWaterM;
-        $passage = $this->passage($hull, $load, $wind, $course->sails, $bearing, $roomToTack);
+        $passage = $this->passage($hull, $load, $wind, $course->sails, $bearing, $distance);
         $tack = $passage['tack'];
-        $row = $passage['speed'] <= Sailing::rowingTarget($hull, $load);
-        $offCourse = abs($cross) >= self::OFF_COURSE_M;
+        $direct = $helm($bearing, $passage['direct']);
+        $offCourse = abs($cross) >= self::OFF_COURSE_M && $distance > self::REJOIN_M;
         if (null === $tack && !$offCourse) {
-            return $helm($bearing, $row);
-        }
-        $coast = $this->data->coastGuard();
-        $margin = $this->tuning->tackOpenWaterM;
-        $open = $coast->edgeRoom($p->x, $p->z) >= $margin && $coast->clearance($p->x, $p->z, $margin) >= $margin;
-        if (!$open && $offCourse && $distance > self::REJOIN_M) {
-            // Return to the validated leg before the next bank, not to the distant
-            // waypoint across a potentially intervening headland.
-            return $helm($axis - atan2($cross, self::REJOIN_M), true);
-        }
-        if (!$open || null === $tack) {
-            return $helm($bearing, null !== $tack || $row);
-        }
-        // The current bow and cross-track distance are sufficient to recover the
-        // board from any checkpoint, including after leaving the game.
-        $side = Sailing::angleDelta($wind->fromRad(), $p->h) < 0 ? -1 : 1;
-        if (abs($cross) >= $this->tuning->tackHalfWidthM) {
-            $side = $cross > 0 ? -1 : 1;
+            return $direct;
         }
 
-        return $helm($wind->fromRad() + $side * $tack, false);
+        $coast = $this->data->coastGuard();
+        // In clear water skip the extra forecast. The planner still checks the chosen run.
+        $margin = $this->tuning->tackOpenWaterM;
+        $open = $coast->edgeRoom($p->x, $p->z) >= $margin && $coast->clearance($p->x, $p->z, $margin) >= $margin;
+        if (null !== $tack) {
+            // Recover the board from the checkpoint. At the corridor limit only turn back in.
+            $side = Sailing::angleDelta($wind->fromRad(), $p->h) < 0 ? -1 : 1;
+            $sides = abs($cross) >= $this->tuning->tackHalfWidthM ? [$cross > 0 ? -1 : 1] : [$side, -$side];
+            foreach ($sides as $sign) {
+                $intent = $helm($wind->fromRad() + $sign * $tack, $passage['canvas']);
+                if ($open || $this->clearBoard($p, $intent, $hull, $load, $wind, $axis, $wp)) {
+                    return $intent;
+                }
+            }
+        }
+        if (!$open && $offCourse && !$this->clearBoard($p, $direct, $hull, $load, $wind, $axis, $wp)) {
+            return $helm($axis - atan2($cross, self::REJOIN_M), 'furled');
+        }
+
+        return $direct;
+    }
+
+    /**
+     * Check the actual turning arc and next run. Leave room to turn again and a clear
+     * path back to the validated leg so a headland cannot separate us from it.
+     *
+     * @param array{x: float, z: float} $wp
+     */
+    private function clearBoard(Pose $p, Intent $intent, Hull $hull, float $load, Wind $wind, float $axis, array $wp): bool
+    {
+        $planner = $this->planner ??= $this->data->planner();
+        $ms = $this->tuning->voyageStepMs;
+        $path = $planner->plan(0, $p, $intent, $hull, $load, $wind, $ms);
+        if ($path->endMs < $ms) {
+            return false;
+        }
+        $end = $path->evaluate($ms);
+        $coast = $this->data->coastGuard();
+        $margin = $this->tuning->channelShoreM;
+        if ($coast->edgeRoom($end->x, $end->z) < $margin || $coast->clearance($end->x, $end->z, $margin) < $margin) {
+            return false;
+        }
+        $dx = $wp['x'] - $end->x;
+        $dz = $wp['z'] - $end->z;
+        $back = max(0.0, $dx * sin($axis) + $dz * cos($axis) - self::REJOIN_M);
+        $dx -= $back * sin($axis);
+        $dz -= $back * cos($axis);
+        $length = hypot($dx, $dz);
+        if ($length > $this->tuning->tackOpenWaterM) {
+            return false;
+        }
+        $steps = (int) ceil($length / $margin);
+        // Clearance can fall by at most half a sample interval between probes.
+        $need = $hull->shoreClearanceM + $margin / 2;
+        for ($i = 1; $i <= $steps; ++$i) {
+            if ($coast->clearance($end->x + $dx * $i / $steps, $end->z + $dz * $i / $steps, $need) < $need) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
