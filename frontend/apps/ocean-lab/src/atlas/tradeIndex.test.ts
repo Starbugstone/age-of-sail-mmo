@@ -6,6 +6,10 @@ import { findTowns, towns } from './directory';
 import { commodities, costAfter, costShare, limitFields, paidEach, profile, quote, soloMarket, trade } from './markets';
 import type { Line } from './markets';
 import { mapIndex, nearbyNews, soloIndex, survey, tradeClues } from './tradeIndex';
+import { createRegionalEvents } from './regionalEvents';
+
+/** Markets with no event in force: the server's calm lines. */
+const calm = createRegionalEvents(undefined, false);
 
 const town = (id: string) => towns.find((t) => t.id === id)!;
 const SAMPLES = [
@@ -63,7 +67,7 @@ describe('market parity with the server', () => {
   it('matches the shared fixture for lines, the default map index and cost basis', () => {
     const fixture = {
       note: 'Pinned by frontend/apps/ocean-lab/src/atlas/tradeIndex.test.ts and backend/tests/Unit/Market/MarketParityTest.php. Regenerate with UPDATE_PARITY=1 npx vitest run tradeIndex after an intended rule change.',
-      averages: mapIndex(survey()).goods,
+      averages: mapIndex(survey({}, Date.now(), calm)).goods,
       lines: Object.fromEntries(
         SAMPLES.map((id) => {
           const market = profile(town(id));
@@ -108,7 +112,7 @@ describe('regional goods and the map index', () => {
     expect(venice.goods).not.toContain('spices');
     const burano = profile(findTowns('Burano')[0]!);
     expect(burano.goods.filter((g) => !trade('gn-3181402').makes.includes(g)).length).toBeLessThan(7);
-    const index = mapIndex(survey());
+    const index = mapIndex(survey({}, Date.now(), calm));
     for (const c of commodities) expect(index.goods[c.id]?.ports).toBeGreaterThan(1);
     expect(index.notable).toEqual([]);
     const dearest: Record<string, number> = {},

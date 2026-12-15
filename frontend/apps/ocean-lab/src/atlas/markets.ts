@@ -4,6 +4,7 @@ import catalogue from '@shared/data/economy/goods.json';
 import portGoods from '@shared/data/economy/port-goods.json';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
 import type { Town } from './chart';
+import { regionOf, soloEvents, targetRange, quietTicks, type RegionalEvents, type Shift } from './regionalEvents';
 import type { SoloStore } from './soloStore';
 export { cargoCapacityKg };
 export type GoodClass = 'staple' | 'speciality' | 'luxury';
@@ -102,6 +103,60 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
   return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
 }
 export type Line = ReturnType<ReturnType<typeof profile>['line']>;
+
+/** Mirror MarketRules::shifted: the one place an event touches a line. Flow and swing are kept. */
+export function shifted(line: Line, shift: Shift): Line {
+  if (shift.target === 0 && shift.value === 0) return line;
+  return {
+    ...line,
+    target: Math.max(2, Math.floor((line.target * (100 + shift.target)) / 100)),
+    value: Math.max(1, Math.floor((line.value * (100 + shift.value)) / 100)),
+  };
+}
+/** Mirror MarketRules::lines for one good: the line in force during the half hour starting at `tick`. */
+export function lineAt(town: Pick<Town, 'id' | 'rank'>, id: string, tick: number, events: RegionalEvents = soloEvents) {
+  return shifted(profile(town).line(id), events.shift(regionOf(town.id), id, tick));
+}
+/** Mirror MarketRules::MAX_CATCHUP_TICKS. */
+export const maxCatchupTicks = 1440;
+/**
+ * Mirror MarketRules::advance: stock advanced from tick `from` to `to`, each half hour at the line
+ * in force during it (the old rate up to an event boundary, the new one after). Starts at the
+ * region's last quiet run when the line has surely settled there, else at most maxCatchupTicks back.
+ */
+export function advance(
+  town: Pick<Town, 'id' | 'rank'>,
+  id: string,
+  units: number,
+  from: number,
+  to: number,
+  policy: (line: Line) => Line = (line) => line,
+  events: RegionalEvents = soloEvents,
+) {
+  const base = profile(town).line(id);
+  const calm = policy(base);
+  if (to <= from || calm.flow === 0) return units;
+  const region = regionOf(town.id);
+  const q = events.settled(region, from, to);
+  if (q !== null) {
+    const low = policy(shifted(base, { target: targetRange[0], value: 0 })).target;
+    const high = policy(shifted(base, { target: targetRange[1], value: 0 })).target;
+    const reach = Math.max(Math.abs(units - calm.target), calm.target - low, high - calm.target);
+    if (reach <= quietTicks * calm.flow) [units, from] = [calm.target, q];
+  }
+  from = Math.max(from, to - maxCatchupTicks);
+  let at = from;
+  const lineOf = (k: number) => policy(shifted(base, events.shift(region, id, k)));
+  for (const next of events.changes(region, id, from, to)) {
+    units = recover(lineOf(at), units, next - at);
+    at = next;
+  }
+  return recover(lineOf(at), units, to - at);
+}
+/** Mirror MarketRules::rest: an untouched line's stock, its calm target advanced through the events. */
+export function rest(town: Pick<Town, 'id' | 'rank'>, id: string, tick: number, events: RegionalEvents = soloEvents) {
+  return advance(town, id, profile(town).line(id).target, 0, tick, undefined, events);
+}
 type Band = 'plenty' | 'low' | 'scarce';
 export type PublicQuote = { buy: number; sell: number; stockBand: Band; roomBand: Band };
 export type Offer = PublicQuote & { port: string };
@@ -263,23 +318,44 @@ export function savedCargoKg(store: SoloStore) {
     return 0;
   }
 }
-function soloListing(line: Line, at: Saved['markets'][string] | undefined, tick: number) {
-  return { line, stock: at ? recover(line, at.units, tick - at.tick) : line.target };
+/** A solo line at this tick: the public event schedule moves solo prices too. */
+function soloListing(
+  town: Pick<Town, 'id' | 'rank'>,
+  id: string,
+  at: Saved['markets'][string] | undefined,
+  tick: number,
+  events: RegionalEvents,
+) {
+  return {
+    line: lineAt(town, id, tick, events),
+    stock: at ? advance(town, id, at.units, at.tick, tick, undefined, events) : rest(town, id, tick, events),
+  };
 }
 /** One snapshot of the save and clock, using the same balances as each quay. */
-export function soloOffers(store: SoloStore, towns: Town[], id: string, now = Date.now()): Offer[] {
+export function soloOffers(
+  store: SoloStore,
+  towns: Town[],
+  id: string,
+  now = Date.now(),
+  events: RegionalEvents = soloEvents,
+): Offer[] {
   const saved = soloStocks(store);
   const tick = Math.floor(now / 1000 / rules.tickSeconds);
   const offers: Offer[] = [];
   for (const town of towns) {
     const market = profile(town);
     if (!market.goods.includes(id)) continue;
-    const { line, stock } = soloListing(market.line(id), saved[town.id + '/' + id], tick);
+    const { line, stock } = soloListing(town, id, saved[town.id + '/' + id], tick, events);
     offers.push({ port: town.id, ...publicQuote(line, stock) });
   }
   return offers;
 }
-export function soloMarket(store: SoloStore, town: Town, order?: Order): Board & { receipt?: Receipt } {
+export function soloMarket(
+  store: SoloStore,
+  town: Town,
+  order?: Order,
+  events: RegionalEvents = soloEvents,
+): Board & { receipt?: Receipt } {
   const save = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {
     purse: rules.startingPurseMinor,
     hold: {},
@@ -291,7 +367,7 @@ export function soloMarket(store: SoloStore, town: Town, order?: Order): Board &
   const lines: Record<string, Line> = {};
   let receipt: Receipt | undefined;
   for (const id of market.goods) {
-    const listing = soloListing(market.line(id), save.markets[town.id + '/' + id], tick);
+    const listing = soloListing(town, id, save.markets[town.id + '/' + id], tick, events);
     lines[id] = listing.line;
     stock[id] = listing.stock;
   }

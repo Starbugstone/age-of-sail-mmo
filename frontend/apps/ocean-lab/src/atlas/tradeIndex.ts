@@ -1,9 +1,10 @@
 import rules from '@shared/data/economy/coastal-markets.json';
 import { towns } from './directory';
+import { soloEvents, type RegionalEvents } from './regionalEvents';
 import { distance } from './geography';
 import type { Town } from './chart';
 import type { SoloStore } from './soloStore';
-import { mid, profile, recover, soloStocks, trade, type IndexEntry, type Line, type News } from './markets';
+import { advance, lineAt, mid, profile, rest, soloStocks, trade, type IndexEntry, type Line, type News } from './markets';
 
 // Mirror MarketIndex: a pricing stock at or below 75% of the reserve is a shortage, 125% a glut.
 export const SHORT = 75,
@@ -35,15 +36,18 @@ export function mapIndex(entries: Iterable<{ port: string; commodity: string; li
   return { goods, notable };
 }
 
-/** Every listed line on the map at its defaults or, in solo play, at the saved stock as it recovers. */
-export function* survey(saved: ReturnType<typeof soloStocks> = {}, now = Date.now()) {
+/**
+ * Every listed line on the map at this tick, untouched or, in solo play, at the saved stock as it
+ * recovers, both through the public event schedule.
+ */
+export function* survey(saved: ReturnType<typeof soloStocks> = {}, now = Date.now(), events: RegionalEvents = soloEvents) {
   const tick = Math.floor(now / 1000 / rules.tickSeconds);
   for (const town of towns) {
-    const market = profile(town);
-    for (const id of market.goods) {
-      const line: Line = market.line(id);
+    for (const id of profile(town).goods) {
+      const line: Line = lineAt(town, id, tick, events);
       const at = saved[town.id + '/' + id];
-      yield { port: town.id, commodity: id, line, basis: at ? recover(line, at.units, tick - at.tick) : line.target };
+      const basis = at ? advance(town, id, at.units, at.tick, tick, undefined, events) : rest(town, id, tick, events);
+      yield { port: town.id, commodity: id, line, basis };
     }
   }
 }
