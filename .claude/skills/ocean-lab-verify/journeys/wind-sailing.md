@@ -10,7 +10,9 @@ spec: docs/wind-physics.md. Journeys: `frontend/e2e/journeys-wind.spec.ts`; they
 `frontend/lab-captures/wind/{tacks,gust-modes}.json` and `gust-diagnostics.png`.
 
 **State to read:** `__aosLab.gusts` (`cosmetic` | `gameplay`), `__aosLab.windReadings`
-(`trueMs`, `gust`, `apparentMs`, `apparentRelRad`), `__aosLab.windCues` (`gale`, `irons`,
+(`trueMs`, `gust`, `sailingMs`, `apparentMs`, `apparentRelRad`; since 07c9a12 the sails sail on a lifted
+wind, `sailingMs` = 4 + 0.84 × the real speed below 25 m/s, shown as `diag-sailing-wind`, and the apparent wind is computed
+from it, while `trueMs` and the gale cue keep the real wind: 1.89 against 5.59 m/s at `windKn=4` on 2026-12-15), `__aosLab.windCues` (`gale`, `irons`,
 `luffing`, `galeMode`), `__aosLab.ship.tack` (`port` | `starboard` | null), `__aosLab.ship.autopilot` (`distanceM`, `mustTack`, `tack`: +1 holds the wind on the
 port side, −1 on starboard, 0 not tacking), `__aosLab.lastContact`. HUD test ids `hud-gust`
 ("Gust" / "Lull" / "Steady" (was "Steady wind" before 32f0827), from `windReadings.gust` beyond ±2.5 %), `hud-point-of-sail`,
@@ -24,7 +26,7 @@ helm assist steers).
 | 3 | Waypoint (4500, −2000) (inland), `step(1)` | region "Exploration and waypoint" shows "Route paused · Waypoint unreachable" |
 | 4 | `/?paused=1&windFrom=0&heading=0&sails=full&quality=low&load=1` | `hud-point-of-sail` "In irons" |
 | 5 | Rudder 1; `step(21)`, then half-second steps up to 36 s until the heading passes 36°, then `step(10)` | heading < 36° and speed exactly 0 (no way gained in irons); then 36–37° and still "In irons" (the HUD holds the label 1° past the 36° edge); then > 37° and "Close-hauled" |
-| 6 | For `cosmetic` then `gameplay` × `setGustOverride(0.85)` and `(1.15)`, each from a fresh `/?paused=1&windFrom=0&windKn=16&heading=90&sails=full&quality=low`: `step(25)` | default mode is `cosmetic`; `windReadings.gust` = the factor and `hud-gust` "Lull"/"Gust" in both modes. Cosmetic: player and all four NPC speeds identical for both factors. Gameplay: lull slower and gust faster than cosmetic, at least one NPC slower in the lull |
+| 6 | For `cosmetic` then `gameplay` × `setGustOverride(0.85)` and `(1.15)`, each from a fresh `/?paused=1&windFrom=0&windKn=10&heading=90&sails=full&quality=low` (10 kn since 387c077 keeps the beam reach below hull speed through the gust, so the factor shows in speed): `step(25)` | default mode is `cosmetic`; `windReadings.gust` = the factor and `hud-gust` "Lull"/"Gust" in both modes. Cosmetic: player and all four NPC speeds identical for both factors. Gameplay: lull slower and gust faster than cosmetic, at least one NPC slower in the lull |
 | 7 | `setGustMode('cosmetic')`, `setEnvironment({windKn: 24, sea: 'rough'})`, `step(0)` (gust override still 1.15) | `windReadings.trueMs` > 12.5 but "Gale · consider reefing" hidden: in cosmetic mode the cue reads the mean (12.35 m/s) |
 | 8 | `setGustMode('gameplay')`, `step(0)`; then `setGustOverride(0.96)`, then `(0.9)`, each `step(0)` | gale visible; still visible at ×0.96 (11.85 m/s, inside the 11.5–12.5 band); hidden at ×0.9 (11.1 m/s) |
 | 9 | `setGustMode('cosmetic')`, `setGustOverride(0.85)`, `setEnvironment({windKn: 26})`, `step(0)` | `trueMs` < 11.5 but gale visible: a gale in the mean shows through a cosmetic lull |
@@ -44,6 +46,7 @@ helm assist steers).
 | `windCues.test.ts` `current tack` (two cases) | the tack holds through the irons sector (1° hysteresis) and within 3° of dead downwind; no tack before the first reading |
 | `gusts.test.ts` (three schedule cases plus three per hull) | UTC-keyed schedule replays at random access, unit block mean, bounded ramps, 35–70 s plateaus, zero drive in the no-go sector and recovery at both loads |
 | `model.test.ts` `makes a tack on existing way, loses speed in irons…` | the irons floor and recovery in the portable model |
+| `model.test.ts` `sailing wind` (three cases) | light air lifted to the 4 m/s floor and faded out by 25 m/s; direction and gust kept; a brig in a flat calm gets steerage way on a reach but nothing in the no-go sector |
 
 **Gale cue and tack, live (2026-12-08 @ b90f010, merge of main 5558233).** Calibration: the same
 command on 005eba6, before the change, gave `gale` true for a cosmetic ×1.15 gust:
