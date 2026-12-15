@@ -19,7 +19,7 @@ docker compose -f .docker/compose.yaml --env-file .docker/.env exec -T -u app ph
 # On an empty volume, migrate before waiting for a healthy PHP service.
 make migrate       # /api/health answers 503 until the user_account table exists; then the container turns healthy
 curl -s http://127.0.0.1:$API_PORT/api/health            # {"status":"ok"}
-make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit (the CI gate; 385 tests on 2026-12-15)
+make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit (the CI gate; 448 tests at 49e24bf)
 ```
 
 Accounts without a prompt: `app:user:create` reads `AOS_PASSWORD` from the environment
@@ -100,18 +100,16 @@ node tools/sync/trial.mjs two --base http://127.0.0.1:$API_PORT --compose-projec
 node tools/sync/trial.mjs load --captains 2 --seconds 120 --base http://127.0.0.1:$API_PORT --compose-project $COMPOSE_PROJECT_NAME
 ```
 
-Both defaults (`--base http://127.0.0.1:8620`, `--compose-project aos-sync`) point at another
-agent's stack: always pass your own. `two` takes about 3 min, prints 30 checks (join, rosters,
-seven accepted intents, stale seq, superseded takeover, lease expiry, frozen-pose re-join, leave,
-ordering) and exits 1 on any failure; its error summary lists the expected 409s and the two
-`invalid_credentials` logins that create the accounts on a first run.
-**Known stale checks (2026-12-15 @ 0d66b20):** `two` prints 27 PASS and 3 FAIL and exits 1:
-"B roster drops A after the lease", "B never lists A past its lease" and "B roster drops A after
-leave". Since offline voyages a captain's ship stays in other rosters with `away: true`
-([away ships](../../../../docs/movement-sync.md#away-ships)), so those three checks in
-`tools/sync/trial.mjs` predate the product rule. Treat exactly those three as known until the
-harness is updated; any other FAIL is real. Numbers from the local stack
-are not hosting capacity.
+Pass the base URL and Compose project for your own stack. `two` exercises join, the roster,
+seven accepted intents, stale sequence numbers, takeover, lease expiry, rejoin and leave.
+At 49e24bf all 33 checks passed. Expected HTTP 409 responses and the two initial
+`invalid_credentials` logins that trigger account creation can appear in the report.
+
+Check [away ships](../../../../docs/movement-sync.md#away-ships) after a lease expires or a captain
+leaves. The other player still sees the ship with `away: true`, stopped at the last authorised
+pose. The returning captain starts within 1 cm of that position. The older 30-check trial
+at 0d66b20 expected the ship to vanish. Use the revised trial from 47789ad and investigate
+any failing check. The local run measures correctness only.
 
 ## Shared sea in the game
 
@@ -164,7 +162,7 @@ Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/inde
 ## Online build journeys
 
 The real online game (front door, accounts, guests, shared quay markets) is the Playwright project
-`online` (`frontend/e2e/online.spec.ts`, 13 tests). `run.sh` cannot run it and it is not in `all`
+`online` (`frontend/e2e/online.spec.ts`, 15 tests with #33). `run.sh` cannot run it and it is not in `all`
 or CI. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
 migrated), then with the same variables plus a free `LAB_PORT`:
 
@@ -177,12 +175,18 @@ make journeys-online > "$LOG" 2>&1              # or E2E_ARGS="-g 'two captains'
 `/api` and the account pages to php), migrates, clears the rate limiter and runs the suite in the
 e2e container, which reads confirmation emails from `MAILPIT_URL=http://mailpit:8025`. The lab
 stays in online mode afterwards: stop it with `$S/down.sh` and the same `COMPOSE_PROJECT_NAME`
-(keeps the database volume). Measured 2026-12-15 @ 0d66b20 at load 25–50: 9 of 13 passed in 32 min;
-the Venice quay purchase, two captains in two tabs, the captain/guest nameplates and ashore
-together failed, and two captains failed again alone (the mate's remote stayed at (0, 0), not
-drawn). Not yet separated from load; a reused database also keeps earlier runs' captains in every
-roster as away ships (7 days). Use a project of your own: on
-your main lab project it would replace your fixture lab.
+(keeps the database volume).
+
+The signed-in Venice purchase covers product search, the hold and a refit. Use
+`E2E_ARGS="-g 'inspect either captain'"` for read-only captain details from the account and
+a shared berth, or `E2E_ARGS="-g 'sound preferences'"` for a new session and a second captain.
+The nameplate journey should let the guest hail and follow the live captain even with
+away ships at the same quay.
+
+On 2026-12-15 all 15 scenarios passed across focused runs of the built game in Edge
+against a local PHP, MariaDB and Mailpit stack. On repeated direct runs a 429 from
+`POST /api/v1/auth/guest` can mean the local IP has used its hourly guest allocation.
+`make journeys-online` clears the limiter for the test stack before running.
 
 ## Guests and nameplates
 
@@ -215,7 +219,10 @@ cd frontend && COMPOSE_PROJECT_NAME=$P AOS_E2E_ONLINE=1 AOS_E2E_SUITES=journeys 
   LAB_URL=http://127.0.0.1:$LAB_PORT npx playwright test e2e/journeys-offline.spec.ts
 ```
 
-Measured 2026-12-13 (aos-voyage stack, lab 5197): passes in 2.3 to 2.6 min. The spawn near Venice
-cannot host it: every straight 0.9 to 1.5 km leg from there passes within 60 m of the shore.
+Use the development lab with its API proxy. The static demo ignores `?mp=1` even if a proxy
+is present. At 49e24bf both journeys passed in 2.3 minutes on a local Chromium run. The first
+checks a return under way and after arrival. The second advances the fixture beyond six hours
+and expects two 202 responses followed by a 200 join at the current position. Keep the fixture
+in open water for the straight course.
 
 **Pending:** a two-context `lab-eval` for two browsers, and a bound on `correctionM`.
