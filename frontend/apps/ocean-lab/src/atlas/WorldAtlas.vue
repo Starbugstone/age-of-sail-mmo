@@ -51,6 +51,8 @@ const props = withDefaults(
     /** Server time left to the destination while a voyage sails there; replaces the local estimate of it. */
     voyageSeconds?: number | null;
     offlineStatus?: string;
+    /** Town id to open on, for Compare course from the market moves feed. */
+    focus?: string;
   }>(),
   {
     ship: undefined,
@@ -61,6 +63,7 @@ const props = withDefaults(
     store: () => browserStore(),
     voyageSeconds: null,
     offlineStatus: '',
+    focus: undefined,
   },
 );
 const underWay = computed(() => props.online || props.sharedSea);
@@ -357,7 +360,9 @@ onMounted(() => {
     .then(paint)
     .catch(() => undefined);
   observer.observe(canvas.value!);
-  if (props.ship) findShip();
+  const focused = props.focus ? towns.find((t) => t.id === props.focus) : undefined;
+  if (focused) select(focused);
+  else if (props.ship) findShip();
   else fit();
 });
 onBeforeUnmount(() => {
