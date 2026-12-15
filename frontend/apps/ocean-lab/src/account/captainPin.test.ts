@@ -34,24 +34,33 @@ describe('captainFetch', () => {
   const header = (inner: ReturnType<typeof sent>['inner']) =>
     new Headers(inner.mock.calls[0]?.[1]?.headers).get(CAPTAIN_HEADER);
 
-  it.each(['/api/v1/movement/join', '/api/v1/markets/gn-3164603', `${origin}/api/v1/movement/sync`])(
-    'names the captain on %s',
-    async (path) => {
-      const { inner, fetch } = sent();
-      await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-      expect(header(inner)).toBe('12');
-      expect(new Headers(inner.mock.calls[0]?.[1]?.headers).get('Content-Type')).toBe('application/json');
-    },
-  );
+  it.each([
+    '/api/v1/movement/join',
+    '/api/v1/markets/gn-3164603',
+    '/api/v1/markets/product/grain?ports=gn-3181051%2Cgn-3181402',
+    '/api/v1/captain/look',
+    '/api/v1/captain/inventory',
+    `${origin}/api/v1/movement/sync`,
+  ])('names the captain on %s', async (path) => {
+    const { inner, fetch } = sent();
+    await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+    expect(header(inner)).toBe('12');
+    expect(new Headers(inner.mock.calls[0]?.[1]?.headers).get('Content-Type')).toBe('application/json');
+  });
 
-  it.each(['/api/v1/captains', '/api/v1/auth/session', 'https://elsewhere.test/api/v1/movement/join', '/assets/x.bin'])(
-    'leaves %s alone',
-    async (path) => {
-      const { inner, fetch } = sent();
-      await fetch(path, { method: 'GET' });
-      expect(header(inner)).toBeNull();
-    },
-  );
+  it.each([
+    '/api/v1/captains',
+    '/api/v1/captain/guide',
+    '/api/v1/captain/lookalike',
+    '/api/v1/auth/session',
+    'https://elsewhere.test/api/v1/movement/join',
+    'https://elsewhere.test/api/v1/captain/look',
+    '/assets/x.bin',
+  ])('leaves %s alone', async (path) => {
+    const { inner, fetch } = sent();
+    await fetch(path, { method: 'GET' });
+    expect(header(inner)).toBeNull();
+  });
 
   it('keeps a captain the request already names', async () => {
     const { inner, fetch } = sent();

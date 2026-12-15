@@ -79,6 +79,21 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
     #[ORM\Column(options: ['default' => false])]
     private bool $marketNameHidden = false;
 
+    #[ORM\Column(options: ['default' => false])]
+    private bool $soundMuted = false;
+
+    #[ORM\Column(type: Types::SMALLINT, options: ['unsigned' => true, 'default' => 60])]
+    private int $soundVolume = 60;
+
+    #[ORM\Column(type: Types::SMALLINT, options: ['unsigned' => true, 'default' => 100])]
+    private int $soundAmbient = 100;
+
+    #[ORM\Column(type: Types::SMALLINT, options: ['unsigned' => true, 'default' => 100])]
+    private int $soundEffects = 100;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true, 'default' => 0])]
+    private int $soundRevision = 0;
+
     public function __construct(string $email, string $displayName, \DateTimeImmutable $createdAt)
     {
         $this->email = $email;
@@ -235,6 +250,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
     public function getSessionVersion(): int
     {
         return $this->sessionVersion;
+    }
+
+    /** @return array{muted: bool, volume: int, ambient: int, effects: int, revision: int} */
+    public function soundPreferences(): array
+    {
+        return [
+            'muted' => $this->soundMuted,
+            'volume' => $this->soundVolume,
+            'ambient' => $this->soundAmbient,
+            'effects' => $this->soundEffects,
+            'revision' => $this->soundRevision,
+        ];
     }
 
     public function endAllSessions(): void

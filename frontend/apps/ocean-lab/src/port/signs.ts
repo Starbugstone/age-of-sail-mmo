@@ -2,13 +2,18 @@ import { Ray } from '@babylonjs/core/Culling/ray';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Viewport } from '@babylonjs/core/Maths/math.viewport';
 import type { Scene } from '@babylonjs/core/scene';
-import { stops } from './paths';
+import { stops, type Stop } from './paths';
 
 /** Pointer shortcuts over the actual doors. The destination bar is always keyboard accessible. */
-export function projectSigns(scene: Scene, canvas: HTMLCanvasElement, signs: HTMLElement) {
-  const badges = stops.map((stop, i) => ({
+export function projectSigns(
+  scene: Scene,
+  canvas: HTMLCanvasElement,
+  signs: HTMLElement,
+  destinations: readonly Stop[] = stops,
+) {
+  const badges = destinations.map((stop, i) => ({
     point: new Vector3(
-      stop.id === 'board' || stop.id === 'chapel' ? 0 : stop.x + 0.74,
+      stop.id === 'board' || stop.id === 'chapel' ? stop.x : stop.x + 0.74,
       stop.id === 'board' ? 1.4 : 2.08,
       stop.id === 'board' ? -4.8 : stop.z,
     ),

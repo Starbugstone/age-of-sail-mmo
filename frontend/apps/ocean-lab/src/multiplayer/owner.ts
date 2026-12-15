@@ -1,10 +1,26 @@
 /**
- * Applies the owner's reconciliation (reconcileOwner from @aos/net-sync) to the lab simulator's
- * state. Only position and heading move: speed, sails, oars, anchor and contact stay the local
- * simulator's. The browser never sends this position anywhere.
+ * The manual helm predicts movement locally and corrects position and heading.
+ * A server voyage also supplies speed and rig orders. The browser never sends
+ * the predicted position to the server.
  */
-import type { ShipMotionState, Vec2 } from '@aos/contracts';
+import type { HelmInput, ShipMotionState, Vec2 } from '@aos/contracts';
 import { evaluatePlan, type MovementPlan } from '@aos/net-sync';
+
+/** Drive the owner's rig from the published voyage, including a bend between polls. */
+export function voyageHelm(plan: MovementPlan, now: number): HelmInput {
+  let rowing = plan.intent?.rowing ?? false;
+  let sails = plan.intent?.sails ?? 'furled';
+  let t = plan.t0;
+  for (const leg of plan.legs) {
+    if (leg.drive) {
+      rowing = leg.drive === 'oars';
+      sails = leg.drive === 'oars' ? 'furled' : leg.drive;
+    }
+    t += leg.ms;
+    if (now < t) return { rowing, sails, rudder: Math.sign(leg.w) };
+  }
+  return { rowing: false, sails: 'furled', rudder: 0 };
+}
 
 /** An arrival plan is sent in advance. Consume it only at its end and only for the current mark. */
 export function reachedStop(plan: MovementPlan | null, mark: Vec2, now: number): OwnerPoseLike | null {

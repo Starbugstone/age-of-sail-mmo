@@ -1,12 +1,13 @@
-import vessels from '@shared/data/world/mediterranean/merchants.json';
-import type { Vec2 } from '@aos/contracts';
+import { company, registerName, type Faction } from './fleet';
+import { msToKnots, type Vec2 } from '@aos/contracts';
 import type { RemoteSample } from '../multiplayer/remoteFleet';
+import { VISIBLE_RANGE_M } from '../multiplayer/rosterView';
 import data from '@shared/data/world/mediterranean/shipping.json';
 import type { MerchantPlan } from '@aos/net-sync';
 import { distance, type Coast } from './geography';
 
 export type Contact = Vec2 & {
-  passage?: { home: string; destination: string; goods: string };
+  passage?: { home: string; from: string; destination: string; goods: string; faction: Faction; role: string };
   id: number;
   name: string;
   kind: 'NPC' | 'Guest' | 'Captain';
@@ -16,6 +17,34 @@ export type Contact = Vec2 & {
   speed: number;
   range: number;
 };
+
+/** Hailing and following use roster positions even when a crowded berth offsets
+ * a drawing, or several away ships share one hull there. */
+export function nearbyContacts(
+  own: Vec2,
+  samples: readonly (RemoteSample & Pick<Contact, 'passage'>)[],
+  hailing: (id: number) => boolean,
+) {
+  const contacts: Contact[] = [];
+  for (const c of samples) {
+    const range = distance(own, c);
+    if (c.opacity <= 0.5 || range >= VISIBLE_RANGE_M) continue;
+    contacts.push({
+      x: c.x,
+      z: c.z,
+      range,
+      passage: c.passage,
+      id: c.actorId,
+      name: c.name.replace(/^NPC · /, ''),
+      kind: c.kind === 'npc' ? 'NPC' : c.kind === 'guest' ? 'Guest' : 'Captain',
+      hullId: c.hullId,
+      speed: msToKnots(c.moving ? c.v : 0),
+      away: c.away,
+      hailing: hailing(c.actorId),
+    });
+  }
+  return contacts.sort((a, b) => Number(a.away) - Number(b.away) || a.range - b.range || a.id - b.id);
+}
 const routes = data.routes;
 const tiles: Record<string, number[]> = data.tiles;
 export function validMerchant(plan: MerchantPlan) {
@@ -36,11 +65,13 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
   const f = (at - t) / Math.max(1, end - t),
     sign = back ? -1 : 1;
   const moving = elapsed % trip < run;
-  const serial = plan.route * 128 + plan.slot;
-  const { name, hullId } = vessels[(plan.route + plan.slot) % vessels.length]!;
+  // Keep the same berth through the 25 s unloading pause and the reversal.
+  const endPoint = at <= 14000 ? line[0] : run - at <= 14000 ? line[line.length - 1] : undefined;
+  const id = plan.npc?.id ?? plan.route * 128 + plan.slot + 1;
+  const { role, faction, hullId } = company(id);
   const sample: RemoteSample = {
-    actorId: -(plan.npc?.id ?? serial + 1),
-    name: 'NPC · ' + (plan.npc?.name ?? name + ' ' + (serial + 1)),
+    actorId: -id,
+    name: 'NPC · ' + (plan.npc?.name ?? registerName(plan.route, plan.slot, route.from)),
     kind: 'npc',
     hullId: plan.npc?.hullId ?? hullId,
     away: false,
@@ -53,8 +84,12 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
   };
   return {
     ...sample,
+    berth: endPoint ? { x: endPoint[0]! - origin.x, z: endPoint[1]! - origin.z } : undefined,
     passage: {
+      role,
+      faction: faction as Faction,
       home: route.from,
+      from: back ? route.to : route.from,
       destination: back ? route.from : route.to,
       goods: back ? route.inbound : route.outbound,
     },

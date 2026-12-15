@@ -11,6 +11,7 @@ use App\Account\PasswordInput;
 use App\Account\RegistrationInput;
 use App\Audit\AccountActivity;
 use App\Captain\CaptainQuery;
+use App\Captain\CaptainRoster;
 use App\Entity\User;
 use App\Http\RateLimits;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -35,6 +36,7 @@ final class AccountController extends AbstractController
         private readonly RateLimits $limits,
         private readonly AccountActivity $activity,
         private readonly CaptainQuery $captains,
+        private readonly CaptainRoster $roster,
     ) {
     }
 
@@ -75,6 +77,7 @@ final class AccountController extends AbstractController
             'user' => $user,
             'activity' => $this->activity->recent($user),
             'captain' => null === $user->getId() ? null : $this->captains->forUser($user->getId()),
+            'captains' => null === $user->getId() ? [] : $this->roster->summaries($user),
         ]);
     }
 

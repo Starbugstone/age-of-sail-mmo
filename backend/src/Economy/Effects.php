@@ -74,7 +74,7 @@ final class Effects
     }
 
     /**
-     * The captain after these effects, with the revision incremented once.
+     * The captain after these effects. Dressing before the first trade preserves revision zero.
      *
      * @throws \DomainException when a balance leaves its bounds or an item is granted twice
      */
@@ -108,7 +108,9 @@ final class Effects
         }
         ksort($items);
         $hull = $this->activeHull ?? $state->activeHull;
-        if (!isset($items[$hull])) {
+        // Revision zero reserves the free hull and purse for the first trade under the same row lock.
+        $beforeGrant = 0 === $state->revision && null !== $this->look && null === $this->receipt && null === $this->activeHull;
+        if (!$beforeGrant && !isset($items[$hull])) {
             throw new \DomainException(\sprintf('The active hull "%s" is not owned.', $hull));
         }
         $guide = $this->guide;
@@ -121,7 +123,7 @@ final class Effects
             userId: $state->userId,
             name: $state->name,
             createdAt: $state->createdAt,
-            revision: $state->revision + 1,
+            revision: $beforeGrant ? 0 : $state->revision + 1,
             purseMinor: $purse,
             activeHull: $hull,
             look: $this->look ?? $state->look,

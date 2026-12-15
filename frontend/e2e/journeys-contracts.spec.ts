@@ -110,7 +110,7 @@ test('one UTC rotation changes the notices and leaves the accepted rescue, cours
   expect((await lab(page, 'wallet')).minor).toBe(30000);
 });
 
-test('fishing notice counts the actual haul and takes five baskets at Torre Grigia', async ({ page }) => {
+test('fishing notice counts the actual haul and takes five crates at Torre Grigia', async ({ page }) => {
   await openLab(page, { ...options, events: 'fixture' });
   await lab(page, 'setHelm', { sails: 'furled' });
   await lab(page, 'setPose', { x: 1500, z: -2500, headingDeg: 0 });
@@ -122,13 +122,13 @@ test('fishing notice counts the actual haul and takes five baskets at Torre Grig
   await button(page, /^Cast nets/).click();
   await lab(page, 'step', 120);
   await page.getByTestId('hud-haul').click();
-  const baskets = async () => (await lab(page, 'hold')).items.find((c) => c.commodityId === 'fresh-fish')!.units;
-  const before = await baskets();
+  const crates = async () => (await lab(page, 'hold')).items.find((c) => c.commodityId === 'fresh-fish')!.units;
+  const before = await crates();
   expect(before).toBeGreaterThanOrEqual(12);
   await button(page, /^Mark Torre Grigia/).click();
   await sail(page, 'torre-grigia');
   await button(page, /^Dock at Torre Grigia/).click();
-  expect(await baskets()).toBe(before - 5);
+  expect(await crates()).toBe(before - 5);
   expect((await lab(page, 'wallet')).minor).toBe(34400);
   expect((await log(page)).last).toMatchObject({ kind: 'catch', bonus: true, port: 'torre-grigia' });
 });

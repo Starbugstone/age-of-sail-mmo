@@ -1,6 +1,6 @@
 import streets from '@shared/data/captain/streets.json';
 import { angleDelta, type Vec2 } from '@aos/contracts';
-import { berth, manualStep, nearbyStop, validPortPosition, walkRoute, type Stop } from './paths';
+import { berth, manualStep, nearbyStop, validPortPosition, walkRoute, type Stop, type StreetPlan } from './paths';
 
 const left = ['ArrowLeft', 'KeyA'],
   right = ['ArrowRight', 'KeyD'],
@@ -16,8 +16,11 @@ export class Walk {
   speed = 0;
   keys = new Set<string>();
 
-  constructor(saved: Vec2 | null) {
-    this.p = validPortPosition(saved) ? { x: saved.x, z: saved.z } : { x: berth.x, z: berth.z };
+  constructor(
+    saved: Vec2 | null,
+    private readonly streets?: StreetPlan,
+  ) {
+    this.p = validPortPosition(saved, streets) ? { x: saved.x, z: saved.z } : { x: berth.x, z: berth.z };
   }
 
   cancel() {
@@ -29,7 +32,7 @@ export class Walk {
 
   walkTo(p: Vec2, stop?: Stop) {
     this.cancel();
-    this.route = walkRoute(this.p, { x: p.x, z: p.z });
+    this.route = walkRoute(this.p, { x: p.x, z: p.z }, this.streets);
     if (this.route.length) this.destination = stop;
   }
 
@@ -47,6 +50,7 @@ export class Walk {
         this.p,
         (Math.sin(yaw) * f + Math.cos(yaw) * r) * speed,
         (Math.cos(yaw) * f - Math.sin(yaw) * r) * speed,
+        this.streets,
       );
     } else if (this.route.length) {
       const target = this.route[0]!;
@@ -69,6 +73,6 @@ export class Walk {
       dz = this.p.z - previous.z;
     this.speed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
     if (this.speed > 0) this.heading += angleDelta(this.heading, Math.atan2(dx, dz)) * (1 - Math.exp(-dt * 18));
-    return arrived && nearbyStop(this.p)?.id === arrived.id ? arrived : undefined;
+    return arrived && nearbyStop(this.p, this.streets)?.id === arrived.id ? arrived : undefined;
   }
 }

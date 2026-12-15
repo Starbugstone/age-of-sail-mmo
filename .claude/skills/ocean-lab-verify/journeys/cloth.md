@@ -12,6 +12,12 @@ clock; `clothWeights`: Gather, Pressure, Backwind, LuffSin/Cos, FlagDroop, FlagW
 | 1 | Paused, medium, zoom 0, breeze, wind 315° 16 kn; spawn heading 45° (beam reach), 5 kn; full sail; 6 × (`step(1)` + 1 frame) | `inspect().ship.cloth`: Gather < 0.05, Pressure > 0.2 |
 | 2 | Furled, same | Gather > 0.9, Pressure < 0.1 |
 | 3 | Full sail, wind 2 kn | FlagDroop at 16 kn more than 0.3 below FlagDroop at 2 kn (the flag streams in a breeze) |
+
+Since 387c077 the flag follows the **observed** apparent wind (`flagWind`), while the sails draw on
+the lifted sailing wind (07c9a12, see [wind sailing](wind-sailing.md)). So in a true calm a ship at
+rest hangs its flag and a ship under way lifts it with her own head wind (2026-12-15 @ 0d66b20,
+`windKn=0`, two frames after each `setPose`: FlagDroop 1 at rest, 0.60 at 6 kn).
+Unit: `cloth.test.ts` `hangs the flag in the observed calm while the sails draw on the lifted sailing wind`.
 | 4 | [Reduced motion](reduced-motion.md) | no cyclic luff or flag motion on the player and on NPC traffic |
 
 Cloth trims on rendered frames from the simulation clock (`ctx.timeSec`), so a stepped test needs a

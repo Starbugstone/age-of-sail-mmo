@@ -10,7 +10,8 @@ review gates: docs/wildlife.md.
 
 **Run:** `$S/unit.sh wildlife motion schedule notices rates` (Vitest: `apps/ocean-lab/src/wildlife.test.ts`,
 `packages/wildlife/src/*.test.ts` and, since the renderer merged, every file under
-`packages/wildlife-view/`: 17 files, 187 tests on 2026-12-09),
+`packages/wildlife-view/`; the filters also pick up `apps/ocean-lab/src/atlas/medWildlife.test.ts` and
+`contactMotion.test.ts`: 20 files, 203 tests passed and 1 skipped on 2026-12-15 @ 0d66b20),
 `$S/unit.sh --npm test:wildlife-tools` (Node's test runner over `tools/wildlife/*.test.mjs`: habitat
 bake, gust parity; part of `npm run check`), then the live checks below with `$S/lab-eval.sh`.
 PHP parity (`php tools/wildlife/check-parity.php`, 64-bit PHP) needs a PHP the lab containers do
@@ -309,3 +310,15 @@ VIEWPORT=960x540 $S/media.sh gulls-hove-to 100 "$Q&sails=furled&zoom=0.15&orbit=
 - The close chase camera looks forward from 38 m astern: birds on station are behind it. Pull back with `zoom=0.22`.
 - With `windKn=13` she runs at 8 kn and the wake is empty within seconds: that is the airspeed cap, not a missing flock.
 
+
+## Mediterranean game wildlife
+
+The game builds its own events (`apps/ocean-lab/src/atlas/medWildlife.ts`,
+`mediterraneanWildlifeEvents`): tuna boils on offshore grounds only during a feeding bout, 2.4 km
+cells of dolphins, shearwaters, gulls, sharks, sunfish, turtles and gannets, rare whale zones, and
+nothing in a storm. `atlas/sailing.ts` hands them to the same `createWildlife` renderer, draws
+tuna schools on nearby fishing spots, and plays boil and gull sound. Read it with
+`GAME=1 $S/lab-eval.sh 'quality=medium' 'const i=s.inspect(); return {g:i.activeGround, fish:i.groundFish, w:i.wildlife, sightings:i.sightings}'`.
+The game has no `step` or `setPose`: a bout needs the clock and position shifted with
+`page.addInitScript`, as `journeys-atlas.spec.ts` does (`run.sh journeys journeys-atlas`, tests 3–6).
+Unit: `$S/unit.sh medWildlife`.

@@ -63,7 +63,7 @@ export class CrewMaterial extends MaterialPluginBase {
     const look = this.skipper;
     buffer.updateFloat4(
       'skipperParts',
-      look ? 1 : 0,
+      look ? (look.female ? 2 : 1) : 0,
       Number(look?.hat ?? true),
       Number(look?.beard ?? true),
       Number(look?.queue ?? true),
@@ -119,6 +119,32 @@ export class CrewMaterial extends MaterialPluginBase {
         else if (sash) vSkipperTint = skipperSash;
         else if (region == 3) vSkipperTint = skipperSkin;
         else if (region == 4 || region == 6 || region == 7) vSkipperTint = skipperHair;
+        // Fit the near and distant cuts alike. Leave the helm hardware and the gripping hands in place.
+        if (outfit == 3. && skipperParts.x > 1.5) {
+          if (joint == 2) {
+            float jaw = (1. - smoothstep(1.465,1.556,position.y)) * smoothstep(.015,.09,position.z);
+            float nose = (1. - smoothstep(.012,.029,abs(position.y-1.532))) * smoothstep(.116,.149,position.z);
+            float mouth = (1. - smoothstep(.003,.011,abs(position.y-1.49)))
+              * (1. - smoothstep(.018,.035,abs(position.x))) * smoothstep(.087,.114,position.z);
+            positionUpdated.x *= 1. - .145 * jaw - .08 * nose;
+            positionUpdated.y += .016 * jaw + .0045 * mouth * smoothstep(.004,.023,abs(position.x));
+            positionUpdated.z -= .011 * jaw + .014 * nose - .003 * mouth;
+            colorUpdated.rgb *= mix(vec3(1.),vec3(.98,.73,.77),mouth);
+            if (region == 4 || region == 7 || region == 8) {
+              // The eyebrows share the hair swatch. Lengthen only the locks behind the temples.
+              float locks = 1. - smoothstep(.055,.095,position.z);
+              float ends = locks * (1. - smoothstep(1.42,1.63,position.y));
+              positionUpdated.y -= .074 * ends;
+              positionUpdated.x *= 1. + .15 * ends;
+              positionUpdated.y += .004 * (1. - locks) * (1. - smoothstep(1.59,1.61,position.y));
+            }
+          } else if (joint == 1 || joint == 3 || joint == 5 || joint == 6) {
+            float fitted = (joint == 1 ? 1. : 1. - w) * smoothstep(.80,1.03,position.y);
+            positionUpdated.x *= 1. - .12 * fitted;
+            positionUpdated.z += fitted * .024 * smoothstep(.05,.13,position.z)
+              * (1. - smoothstep(0.,.17,abs(position.y - 1.23)));
+          }
+        }
         // Deepen the boot and sash shadows. Separate the watch's linen and dyed caps at sailing distance.
         float cloth=floor(uvUpdated.x*8.);
         float shade=.74+.32*smoothstep(.05,1.23,position.y);
@@ -133,6 +159,15 @@ export class CrewMaterial extends MaterialPluginBase {
           float swing = max(0., crewLivery.w * side);
           positionUpdated.z += leg * stride;
           positionUpdated.y += leg * .09 * swing + (1.-leg) * .037 * abs(crewLivery.w);
+          if (joint == 1 || joint == 2 || joint == 3) {
+            // Shift weight over the supporting shoe, leading with the opposite shoulder.
+            float upper = joint == 1 ? smoothstep(.84,1.28,position.y) : 1.;
+            float twist = clamp(-.47 * crewLivery.y, -.15, .15) * upper;
+            mat2 turn = crewRotate(joint == 2 ? .18 * twist : twist);
+            positionUpdated.xz = turn * positionUpdated.xz;
+            normalUpdated.xz = turn * normalUpdated.xz;
+            positionUpdated.x -= .026 * crewLivery.w * upper;
+          }
         } else {
           positionUpdated.z += leg * 0.15 * stride;
           positionUpdated.y += leg * 0.047 * max(0.,stride);

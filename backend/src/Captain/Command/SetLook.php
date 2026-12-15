@@ -24,6 +24,11 @@ final class SetLook implements Command
 
     public function decide(CaptainState $state, CaptainCatalog $catalog, int $nowMs): Effects
     {
-        return $this->look === $state->look ? new Effects() : new Effects(look: $this->look);
+        $look = $this->look;
+        if (isset($state->look['female'])) {
+            $look['female'] ??= $state->look['female'];
+        }
+
+        return $look === $state->look ? new Effects() : new Effects(look: $look);
     }
 }

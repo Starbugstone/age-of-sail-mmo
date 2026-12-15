@@ -62,7 +62,7 @@ final class AccountDashboardTest extends WebCase
         self::assertStringContainsString('Two-masted merchant brig, hold of 120 000 kg', $section);
         self::assertStringNotContainsString('Berth', $section, 'The client-claimed berth is gone.');
         self::assertStringContainsString('250 of 120 000 kg used', $section);
-        self::assertStringContainsString('0 of 18 slots used', $section);
+        self::assertStringContainsString('0 stacks in storage', $section);
         self::assertStringContainsString('Bought 5 grain at Venice', $section);
         self::assertStringContainsString('Captain commissioned', $section);
         self::assertStringContainsString('−9.30 silver', $section);

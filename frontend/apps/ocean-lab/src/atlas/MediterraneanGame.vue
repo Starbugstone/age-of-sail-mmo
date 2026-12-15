@@ -15,13 +15,18 @@ import type { RosterEntry } from '@aos/net-sync';
 import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import ShipsNearby from './ShipsNearby.vue';
+import { isTradeShortcut } from '../input';
+import SeaInventory from './SeaInventory.vue';
 import { appearance, dock, dockingAdvice } from './harbour';
 import { starterLook, type CaptainLook } from '../port/appearance';
 import { berth } from '../port/paths';
 const ShoreVisit = defineAsyncComponent(() => import('./ShoreVisit.vue'));
 import { arrivalTimes, duration } from './arrival';
+import { fittingNames } from './shipyard';
 import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
+import { useSound } from './useSound';
+import { groundKindLabel } from './fishing';
 import { browserStore, memoryStore } from './soloStore';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
 import SailingInstruments from './SailingInstruments.vue';
@@ -87,10 +92,17 @@ function plotBank() {
   else instruments.value?.closeSettings();
   void game?.plot({ x: bank.x, z: bank.z });
 }
+function plotOffshore() {
+  const bank = ship.value?.offshoreBank;
+  if (!bank) return;
+  if (compact.value) closeMenu();
+  else instruments.value?.closeSettings();
+  void game?.plot({ x: bank.x, z: bank.z });
+}
 const ship = shallowRef<Reading>();
+const { sound, soundStatus, changeSound, bindAudio } = useSound(props.account, online ? undefined : store);
 const error = ref(''),
   chart = ref(false),
-  muted = ref(false),
   hide = ref(false);
 const inset = ref<HTMLCanvasElement>();
 const joinStatus = ref<'retrying' | 'catching_up' | null>(null);
@@ -166,10 +178,6 @@ function changeQuality(choice: GraphicsChoice) {
   game?.setQuality(choice === 'auto' ? recommendation.value : choice);
   saveGraphics(choice);
 }
-function changeMuted(value: boolean) {
-  muted.value = value;
-  game?.mute(value);
-}
 const docked = shallowRef<Town>(),
   ashore = shallowRef<Town>(),
   docking = ref(false),
@@ -180,6 +188,12 @@ function dress(next: CaptainLook) {
   look.value = next;
   game?.dress(next);
 }
+const inventoryOpen = ref(false);
+function openInventory() {
+  game?.steer(0);
+  if (menu.value) closeMenu();
+  inventoryOpen.value = true;
+}
 const contactsOpen = ref(false),
   selectedShip = ref<number | null>(null);
 function selectShip(id: number | null) {
@@ -188,6 +202,10 @@ function selectShip(id: number | null) {
   contactsOpen.value = true;
 }
 const incoming = computed(() => ship.value?.contacts.find((c) => c.hailing));
+const pirates = computed(() => ship.value?.contacts.filter((c) => c.passage?.faction === 'Pirates').length ?? 0);
+const shipsLabel = computed(
+  () => 'Nearby ships · ' + (ship.value?.contacts.length ?? 0) + (pirates.value ? ' · Pirates ' + pirates.value : ''),
+);
 function rowClear() {
   menu.value = false;
   game?.recover();
@@ -248,7 +266,7 @@ watch(ship, (now, old) => {
   }
 });
 function toggleChart() {
-  if (!ship.value?.ready || ashore.value || docking.value || contactsOpen.value) return;
+  if (!ship.value?.ready || ashore.value || docking.value || contactsOpen.value || inventoryOpen.value) return;
   menu.value = false;
   chart.value = !chart.value;
   if (!chart.value) {
@@ -285,13 +303,19 @@ async function plot(p: Vec2, append = false) {
   await game?.plot(p, append);
 }
 function key(e: KeyboardEvent) {
-  if (ashore.value || docking.value || contactsOpen.value) return;
+  if (ashore.value || docking.value || contactsOpen.value || inventoryOpen.value) return;
+  if (isTradeShortcut(e) && !chart.value && !settings.value && !hide.value && ship.value?.ready) {
+    e.preventDefault();
+    openInventory();
+    return;
+  }
   if (menu.value && e.code === 'Escape') {
     e.preventDefault();
     closeMenu();
     return;
   }
-  if (chart.value && (e.code === 'Escape' || (e.code === 'KeyM' && !(e.target instanceof HTMLInputElement)))) {
+  const editing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement;
+  if (chart.value && (e.code === 'Escape' || (e.code === 'KeyM' && !editing))) {
     e.stopImmediatePropagation();
     if (!e.repeat) toggleChart();
     return;
@@ -400,6 +424,7 @@ onMounted(async () => {
       online,
       {
         graphics,
+        bindAudio,
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
         course: (legs, message) => {
@@ -409,7 +434,7 @@ onMounted(async () => {
         chart: () => toggleChart(),
         selectShip,
         atHelm,
-        covered: () => chart.value || settings.value || !!ashore.value,
+        covered: () => chart.value || settings.value || inventoryOpen.value || !!ashore.value,
         hidden: () => hide.value,
         fail: (text) => (error.value = text),
         joinStatus: (value) => (joinStatus.value = value),
@@ -471,16 +496,18 @@ onBeforeUnmount(() => {
       :tour="ashore.id !== docked?.id"
       :ship="ship"
       :online="services"
+      :shared-guest="guest && online"
       :store="store"
       :look="look"
       :quality="quality === 'auto' ? recommendation : quality"
-      :muted="muted"
+      :muted="sound.muted"
       :utc-now="game.utcNow"
       @board="board"
       @cargo="cargo"
+      @refit="game.refit"
       @move="game.walk"
       @dress="dress"
-      @mute="changeMuted(!muted)"
+      @mute="changeSound({ muted: !sound.muted })"
     />
     <template v-else-if="!chart && !hide">
       <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
@@ -520,17 +547,43 @@ onBeforeUnmount(() => {
               </svg>
               Menu
             </button>
-            <strong :title="town?.name">{{ town?.name }} · {{ range(ship.range) }}</strong>
+            <strong :title="ship.range > 3500 ? ship.seaBasin : town?.name">{{
+              ship.range > 3500
+                ? ship.seaBasin + ' · ' + town?.name + ' ' + range(ship.range)
+                : town?.name + ' · ' + range(ship.range)
+            }}</strong>
+            <button
+              v-if="!compact"
+              aria-keyshortcuts="I"
+              aria-haspopup="dialog"
+              title="Inventory · I"
+              @click="openInventory"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M2 6 10 2l8 4v9l-8 4-8-4ZM2 6l8 4 8-4m-8 4v9M6 4l8 4v4" />
+              </svg>
+              Inventory
+            </button>
             <button
               v-if="!compact && !docked"
               class="ships"
-              :aria-label="'Nearby ships · ' + ship.contacts.length"
-              title="Nearby ships"
+              :aria-label="shipsLabel"
+              :title="shipsLabel"
+              aria-haspopup="dialog"
               @click="selectShip(null)"
             >
               <svg width="19" height="18" viewBox="0 0 20 18" aria-hidden="true">
                 <path fill="currentColor" d="M9 1v10H2zm2 2 6 8h-6zM0 13h20l-4 4H4z" /></svg
-              >{{ ship.contacts.length }}
+              >{{ ship.contacts.length }}<span v-if="pirates" class="pirate-count">Pirates {{ pirates }}</span>
             </button>
           </div>
           <template v-if="compact">
@@ -542,11 +595,15 @@ onBeforeUnmount(() => {
           </template>
           <template v-if="!docked && town && ship.range < 1200">
             <small v-if="dockingAdvice(ship)">{{ dockingAdvice(ship) }}</small>
-            <button v-else :disabled="docking" @click="land(town)">
-              {{ docking ? 'Mooring…' : 'Dock at ' + town.name }}
-            </button>
+            <div v-else class="quay-actions">
+              <button :disabled="docking" @click="land(town)">
+                {{ docking ? 'Mooring…' : 'Dock at ' + town.name }}
+              </button>
+              <button v-if="ship.canRecover" :disabled="docking" @click="rowClear">Row clear of shore</button>
+            </div>
           </template>
-          <button v-if="compact && !docked" @click="selectShip(null)">Nearby ships · {{ ship.contacts.length }}</button>
+          <button v-if="compact" aria-haspopup="dialog" @click="openInventory">Inventory</button>
+          <button v-if="compact && !docked" aria-haspopup="dialog" @click="selectShip(null)">{{ shipsLabel }}</button>
           <button v-if="services" data-testid="market-moves" @click="movesOpen = true">
             Market moves<template v-if="pending.length"> · {{ pending.length }} new</template>
           </button>
@@ -554,11 +611,34 @@ onBeforeUnmount(() => {
             <button v-if="compact && !ship.anchored" @click="plotBank">
               Fishing ground · {{ range(ship.bank.range) }}
             </button>
-            <small v-if="ship.bank.range <= 100 && !ship.anchored">Slow below 1 kn, then anchor to fish.</small>
-            <button v-if="ship.anchored && !ship.weighing" :disabled="!ship.canFish" @click="game?.fish()">
+            <button v-if="compact && !ship.anchored && ship.offshoreBank.id !== ship.bank.id" @click="plotOffshore">
+              Offshore: {{ ship.offshoreBank.name }} · {{ range(ship.offshoreBank.range) }}
+            </button>
+            <div v-if="ship.activeGround" class="ground-banner" data-testid="active-ground">
+              <strong>{{ ship.activeGround.name }} · {{ groundKindLabel(ship.activeGround.kind) }}</strong>
+              <small v-if="ship.fishBout" class="bout-pill">Birds working · ×1.5 catch</small>
+            </div>
+            <small v-if="ship.fishHint">{{ ship.fishHint }}</small>
+            <button
+              v-if="(ship.anchored || ship.activeGround || ship.netsOut) && !ship.weighing"
+              :disabled="!ship.canFish"
+              data-testid="fish-action"
+              @click="game?.fish()"
+            >
               {{ ship.netLabel }}
             </button>
-            <small v-if="ship.netsOut">Weighing anchor abandons the catch.</small>
+            <small v-if="ship.netsOut && ship.activeGround?.method === 'anchor'"
+              >Weighing anchor abandons the catch.</small
+            >
+            <small v-else-if="ship.netsOut && ship.activeGround?.method === 'hove-to'"
+              >Making way or leaving the ground abandons the catch.</small
+            >
+            <small v-else-if="ship.netsOut && ship.activeGround?.method === 'troll'"
+              >Keep sailing at 2+ kn inside the lane until haul.</small
+            >
+            <small v-if="ship.wildlifeNotice" class="sighting-note" role="status" data-testid="wildlife-notice">
+              {{ ship.wildlifeNotice.text }}
+            </small>
           </template>
           <small v-if="dockError" role="alert">{{ dockError }}</small>
         </section>
@@ -581,17 +661,18 @@ onBeforeUnmount(() => {
           :ship="ship"
           :online="online"
           :quality="quality"
-          :muted="muted"
+          :sound="sound"
+          :sound-status="soundStatus"
           :renderer="renderer"
           :recommendation="recommendation"
           @expand="openMenu(true)"
           @settings="settings = $event"
           @update:quality="changeQuality"
-          @update:muted="changeMuted"
+          @sound="changeSound"
         >
           <template #details>
             <div class="position">
-              <strong>{{ town?.name }} · {{ range(ship.range) }}</strong>
+              <strong>{{ ship.seaBasin }} · {{ town?.name }} ({{ range(ship.range) }})</strong>
               <span v-if="caption && ship.range < 2300">{{ caption }}</span>
               <small v-if="geo"
                 >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
@@ -600,9 +681,20 @@ onBeforeUnmount(() => {
               <button v-if="!docked && !ship.anchored" @click="plotBank">
                 Plot fishing ground · {{ range(ship.bank.range) }}
               </button>
+              <button v-if="!docked && !ship.anchored" @click="plotOffshore">
+                Plot offshore: {{ ship.offshoreBank.name }} · {{ range(ship.offshoreBank.range) }}
+              </button>
+              <details v-if="ship.sightings.length" class="sea-log" data-testid="sea-log">
+                <summary>Sea log · {{ ship.sightings.length }} species spotted</summary>
+                <ul>
+                  <li v-for="s in ship.sightings" :key="s.speciesId">
+                    <strong>{{ s.name }}</strong> · {{ s.sea }} ({{ s.count }}×)
+                  </li>
+                </ul>
+              </details>
             </div>
           </template>
-          <CaptainMenu v-if="CaptainMenu && account" :account="account" />
+          <CaptainMenu v-if="CaptainMenu && account" :account="account" :leave-sea="game?.leaveForSignOut" />
           <template v-if="online" #settings>
             <label for="nameplates">Names over ships</label>
             <select
@@ -625,10 +717,14 @@ onBeforeUnmount(() => {
         @compare="compareCourse"
         @mine="updateMine"
       />
+      <SeaInventory v-if="inventoryOpen" :online="services" :store="store" @close="inventoryOpen = false" />
       <ShipsNearby
         v-if="contactsOpen"
         :ship="ship"
         :initial="selectedShip"
+        :online="services"
+        :guest="guest"
+        :store="store"
         @close="contactsOpen = false"
         @follow="game?.escort($event)"
         @stop="game?.cancel()"
@@ -636,7 +732,11 @@ onBeforeUnmount(() => {
       <button v-if="incoming && !menu && !docked" class="plaque hail" @click="selectShip(incoming.id)">
         {{ incoming.name }} is hailing you
       </button>
-      <button v-if="ship.canRecover && !menu && !docked" class="plaque recover" @click="rowClear">
+      <button
+        v-if="ship.canRecover && !menu && !docked && dockingAdvice(ship)"
+        class="plaque recover"
+        @click="rowClear"
+      >
         Row clear of shore
       </button>
       <section v-show="!menu" class="helm plaque" aria-label="Helm">
@@ -691,8 +791,13 @@ onBeforeUnmount(() => {
           <span data-testid="sail-setting">{{ ship.sails }}</span>
         </div>
         <div v-if="docked" class="berth">
-          <strong>Docked at {{ docked.name }}</strong
-          ><button @click="land(docked)">Go ashore</button><button @click="undock">Undock</button>
+          <div>
+            <strong>Docked at {{ docked.name }}</strong>
+            <small v-if="ship.refits?.length" class="fitted"
+              >Fitted · {{ ship.refits.map((id) => fittingNames[id]).join(' · ') }}</small
+            >
+          </div>
+          <button @click="land(docked)">Go ashore</button><button @click="undock">Undock</button>
         </div>
         <div v-else class="orders" :inert="docking">
           <button aria-label="Steer port" @pointerdown="steer($event, -1)" @lostpointercapture="game?.steer(0)">
@@ -767,6 +872,10 @@ onBeforeUnmount(() => {
 }
 .berth button {
   min-height: 44px;
+}
+.berth .fitted {
+  display: block;
+  color: #ffda98;
 }
 .location small {
   max-width: 16em;
@@ -859,7 +968,7 @@ small {
 }
 .sailing:not(.compact) .location {
   width: fit-content;
-  max-width: min(26em, 48vw);
+  max-width: min(34em, 57vw);
   padding: 0.28em 0.42em;
   font-size: 13px;
   gap: 0.24em;
@@ -898,8 +1007,47 @@ small {
 .town-line button:not(:hover) {
   background: transparent;
 }
-.sailing:not(.compact) .location > button {
+.ships:not(:hover) .pirate-count {
+  color: #ffb59e;
+}
+.quay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.32em;
+}
+.quay-actions button {
+  flex: 1 1 auto;
+}
+.sailing:not(.compact) .location > button,
+.sailing:not(.compact) .quay-actions button {
   padding: 0.34em 0.5em;
+}
+.ground-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  padding: 0.25em 0.45em;
+  border-radius: 4px;
+  background: #10323f;
+  border: 1px solid #4fa9a888;
+  font-size: 0.86em;
+}
+.bout-pill {
+  color: #ffda98;
+  font-weight: 600;
+}
+.sighting-note {
+  color: #cdebe9;
+  font-style: italic;
+}
+.sea-log {
+  font-size: 0.85em;
+  border-top: 1px solid #ac925e55;
+  padding-top: 0.35em;
+}
+.sea-log ul {
+  margin: 0.3em 0 0;
+  padding-left: 1.1em;
 }
 .map {
   top: 1em;

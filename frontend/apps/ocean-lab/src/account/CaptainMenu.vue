@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { OnlineAccount } from '../gameBoot';
 
-defineProps<{ account: OnlineAccount }>();
+defineProps<{ account: OnlineAccount; leaveSea?: () => Promise<(() => void) | undefined> }>();
 </script>
 
 <template>
@@ -21,7 +21,9 @@ defineProps<{ account: OnlineAccount }>();
     <a v-if="account.session.state.user.admin" href="/admin" target="_blank" rel="noopener"
       >Admin<span class="sr-only"> (opens a new tab)</span></a
     >
-    <button type="button" :disabled="account.session.state.busy" @click="account.session.signOut()">Sign out</button>
+    <button type="button" :disabled="account.session.state.busy" @click="account.session.signOut(leaveSea)">
+      Sign out
+    </button>
     <p v-if="account.session.state.feedback" class="warning" role="alert">
       {{ account.session.state.feedback.message }}
     </p>

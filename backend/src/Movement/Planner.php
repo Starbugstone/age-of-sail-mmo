@@ -46,8 +46,12 @@ final class Planner
         $delta = Sailing::angleDelta($start->h, Sailing::wrap(deg2rad($intent->headingDeg)));
         if (abs($delta) > self::TURN_EPSILON_RAD) {
             $authority = Sailing::clamp(0.04 + $start->v / (0.49 * $hull->maxSpeedMs), $this->tuning->minHelmAuthority, 1.0);
-            // Back opposite sweeps while stopped by the shore, before ordering forward strokes.
-            if ('furled' === $intent->sails && !$intent->rowing && $start->v < 0.8 && $this->coast->clearance($start->x, $start->z, 95) < 95) {
+            // Work opposed sweeps before pulling forward on a large turn. Otherwise
+            // a ship facing the quay runs into the bank before it can bear away.
+            $pivot = 'furled' === $intent->sails && $start->v < 0.8
+                && (!$intent->rowing || abs($delta) > deg2rad($this->tuning->channelTurnDeg))
+                && $this->coast->clearance($start->x, $start->z, $this->tuning->channelShoreM) < $this->tuning->channelShoreM;
+            if ($pivot) {
                 $authority = max(0.82, $authority);
             }
             $rate = Sailing::cruisingYawRate($hull, $loadFraction) * $authority;
@@ -60,7 +64,7 @@ final class Planner
             for ($k = 1; $k <= $chunks && $usedMs < $availableMs; ++$k) {
                 $w = round(($start->h + $chunk * $k - $heading) / ($chunkMs / 1000), 6);
                 $ms = min($chunkMs, $availableMs - $usedMs);
-                $next = $leg($ms, $w, $targetSpeed($p->h + $w * $chunkMs / 2000), $p->v, $this->voyage->hardTurnScale);
+                $next = $leg($ms, $w, $pivot ? 0.0 : $targetSpeed($p->h + $w * $chunkMs / 2000), $p->v, $this->voyage->hardTurnScale);
                 $legs[] = $next;
                 $p = Trajectory::advance($p, $next, $ms / 1000);
                 $heading += $w * $ms / 1000;
@@ -71,7 +75,9 @@ final class Planner
             $legs[] = $leg($availableMs - $usedMs, 0.0, $targetSpeed($p->h), $p->v, $this->voyage->groundScale);
         }
 
-        return $this->clipAtCoast(new PlannedPath($t0, $start, $legs, $t0 + Trajectory::durationMs($legs), $end), $hull);
+        $path = new PlannedPath($t0, $start, $legs, $t0 + Trajectory::durationMs($legs), $end);
+
+        return $this->clipAtCoast($path, $hull, $intent->rowing);
     }
 
     /**
@@ -88,26 +94,35 @@ final class Planner
     }
 
     /** Cuts the plan back to the last sample before it enters a coastline ring or the edge margin. */
-    private function clipAtCoast(PlannedPath $path, Hull $hull): PlannedPath
+    private function clipAtCoast(PlannedPath $path, Hull $hull, bool $rowing): PlannedPath
     {
         if ($this->farFromEverything($path, $hull)) {
             return $path;
         }
-        $topWorldSpeed = max($hull->maxSpeedMs, $path->start->v) * max($this->voyage->groundScale, $this->voyage->hardTurnScale);
+        $topSpeed = $path->start->v;
+        foreach ($path->legs as $leg) {
+            $topSpeed = max($topSpeed, $leg->vt);
+        }
+        $closeRow = $rowing && $topSpeed <= $hull->rowingSpeedMs + 1e-4;
+        $topWorldSpeed = $topSpeed * max($this->voyage->groundScale, $this->voyage->hardTurnScale);
         $stepMs = max(1, min($this->tuning->coastSampleMs, (int) floor($this->tuning->coastSampleMaxM / max(1e-9, $topWorldSpeed) * 1000)));
-        // Older saved poses may already be inside the margin. Allow turning in
-        // place and outward travel. Never let a sample take the hull closer.
+        // A saved ship inside the margin can always turn or move outwards.
         $room = $this->coast->clearance($path->start->x, $path->start->z, $hull->shoreClearanceM);
+        $lastRoom = null === $this->coast->check($path->start->x, $path->start->z) ? $room : 0.0;
         $previous = $path->t0;
         $t = $path->t0;
         while ($t < $path->endMs) {
             $t = min($t + $stepMs, $path->endMs);
             $p = $path->evaluate($t);
-            $hit = $this->coast->check($p->x, $p->z);
+            // A sample shorter than the previous clearance cannot pass through a bank.
+            $hit = $lastRoom > $topWorldSpeed * ($t - $previous) / 1000
+                ? ($this->coast->edgeRoom($p->x, $p->z) < 0 ? CoastGuard::EDGE : null)
+                : $this->coast->check($p->x, $p->z);
             $nextRoom = $this->coast->clearance($p->x, $p->z, $hull->shoreClearanceM);
-            if ($nextRoom + 1e-6 < $room) {
+            if ($nextRoom + 1e-6 < $room && (!$closeRow || !$this->fitsAlongBank($p, $hull, $nextRoom))) {
                 $hit ??= CoastGuard::COAST;
             }
+            $lastRoom = $nextRoom;
             $room = max($room, $nextRoom);
             if (null !== $hit) {
                 return self::truncate($path, $previous - $path->t0, $hit);
@@ -116,6 +131,25 @@ final class Planner
         }
 
         return $path;
+    }
+
+    /**
+     * At rowing speed the hull can pass alongside a bank without room to spin.
+     * Cover the loaded hull capsule and its shoal allowance with three overlapping
+     * discs. Half the probe spacing pads each radius to cover the gaps between them.
+     */
+    private function fitsAlongBank(Pose $p, Hull $hull, float $room): bool
+    {
+        $half = max(0.0, $hull->capsuleLengthM / 2 - $hull->capsuleRadiusM);
+        $radius = ceil(hypot($hull->shoreClearanceM - $half, $half / 2));
+        if ($room < $radius) {
+            return false;
+        }
+        $dx = sin($p->h) * $half;
+        $dz = cos($p->h) * $half;
+
+        return $this->coast->clearance($p->x + $dx, $p->z + $dz, $radius) >= $radius
+            && $this->coast->clearance($p->x - $dx, $p->z - $dz, $radius) >= $radius;
     }
 
     /**

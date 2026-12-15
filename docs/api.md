@@ -53,16 +53,20 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/auth/password-reset/confirm` | `{token, password}` → 200 `password_changed` |
 | POST | `/api/v1/auth/guest` | `{}` → 201 `{"guest": {"label": "Guest 4821"}}` (200 when the session already holds a guest). Starts a [guest voyage](movement-sync.md#guests): a server-chosen identity in the session, no account. 403 `guest_play_closed`, 409 `signed_in`, 503 `guest_capacity` with `Retry-After`, 429 per IP (10 an hour). |
 | GET | `/api/v1/auth/session` | Always 200: `{"authenticated": false, "guestPlay": true}` (plus `"guest": {"label": "Guest 4821"}` while a guest voyage is in progress and guest play is open), or `{"authenticated": true, "user": {...}, "guestPlay": true}` with the `/api/v1/me` user. `guestPlay` (boolean, in every answer) says whether a visitor without an account may play as a guest; administrators switch it on `/admin/settings` and it is `true` until one turns it off. A suspended account or an ended session reads as signed out. Read-only; token bucket 20, then 10 per 10 s per user or, signed out, per IP. The game boots with it, so a signed-out start logs no 401. |
-| GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt}}` |
+| GET | `/api/v1/me` | `{"user": {id, email, displayName, emailVerified, admin, createdAt, sound}}` |
+| PUT | `/api/v1/me/sound` | [Account sound](#account-sound) `{expectedUserId, revision, muted, volume, ambient, effects}` → 204 |
 | GET | `/api/v1/captain` | [Bootstrap](#captain): server time, user, rules version, features, links and the default captain (or `null`) |
 | GET | `/api/v1/captains` | [The account's captains](#captains): `{activeCaptainId, limit, captains: [{id, name, active}], links: {captains}}` |
 | POST | `/api/v1/captain` | `{look}` → 201 `{captain}`, or 200 when the account already has one |
-| PUT | `/api/v1/captain/look` | `{look}` → 200 `{captain}` |
+| GET | `/api/v1/captain/inventory` | 200 `{purse, hold, cost: {hold}}` for the captain sailing in this tab |
+| GET | `/api/v1/captain/look` | 200 `{look}` for the tab’s captain, or `{look: null}` before the first captain |
+| PUT | `/api/v1/captain/look` | `{look}` → 200 `{captain}` for the tab’s captain |
 | PUT | `/api/v1/captain/guide` | `{enabled}` → 200 `{captain}` |
 | GET | `/api/v1/markets/moves` | [Market moves](#market-moves): `{moves, mine, limits, serverTimeMs}`; `?away=1` adds the "while you were away" summary |
 | PUT | `/api/v1/markets/watch` | `{goods}` → 200 `{mine}` |
 | POST | `/api/v1/markets/moves/seen` | `{throughId}` → 200 `{seenId}` |
-| GET | `/api/v1/markets/{port}` | [Quay market](#markets) board: `{board: {stock, lines, purse, hold, entrepot, cost, index, news}, receipt: null}` |
+| GET | `/api/v1/markets/{port}` | [Market prices](#markets) with exact quantities at the quay and availability bands elsewhere |
+| GET | `/api/v1/markets/product/{commodity}?ports=gn-3181402,gn-3164603` | [Product offers](#product-offers) at up to eight ports |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, total}` → 200 `{board, receipt}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 | POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?}` |
@@ -106,26 +110,38 @@ The voyage command answers with `{serverTimeMs, leaseUntilMs, plan, voyage}`. Jo
 
 Rules, token lifetimes and session handling: [backend README](../backend/README.md#accounts).
 
+### Account sound
+
+The private user in sign-in, session and `/me` responses includes `sound`. All captains on the account use the same mix. New and existing accounts start with `{"muted":false,"volume":60,"ambient":100,"effects":100,"revision":0}`. Muting keeps the levels. Each level is a whole percentage from 0 to 100.
+
+Send the complete mix and its current revision to `PUT /api/v1/me/sound`, with `expectedUserId` set to the account that opened the tab. Only the authenticated session selects the row. A cookie for a different account returns 409 `account_changed` without revealing its settings. The captain header has no effect. The JSON and origin checks apply. Missing, extra or invalid fields return 422. Sound has its own limit of 30 saves per minute per account.
+
+One conditional update of `user_account` checks the session version and sound revision, then increments the sound revision once. It takes no captain or economy locks. A stale save returns 409 `sound_changed`. Refresh the session before retrying, including after a lost response. An old request cannot overwrite a newer mix.
+
+Apply `Version20261215190000` before deploying the new account mapping. Older code can leave the five added columns in place. If removing them, restore the older code before running `down()`. This discards saved sound settings.
+
 ### Captains
 
-An account may own several captains (3 by default; administrators change the limit globally or per account) and sails one per game tab, so several at once ([several captains](captains.md)). Movement and [market](#markets) requests take an optional `X-Maestrale-Captain: <captain id>` header naming the tab's captain ([tabs](captains.md#tabs)); the server accepts only a captain of the signed-in account (otherwise 409 `captain_unknown`) and uses the account's default captain without the header. The endpoints below act on the default captain. `GET /api/v1/captains` lists them for the game: `{"activeCaptainId": 12, "limit": 3, "captains": [{"id": 12, "name": "Calico Jack", "active": true}], "links": {"captains": "/account/captains"}}`, where `activeCaptainId` and `active` mark the default (`activeCaptainId` null and an empty list before the first captain). Commissioning another captain and changing the default are HTML forms on `/account/captains`, not API calls.
+An account may own several captains (3 by default; administrators change the limit globally or per account) and sails one per game tab, so several at once ([several captains](captains.md)). Movement, [market](#markets), wardrobe and inventory requests take an optional `X-Maestrale-Captain: <captain id>` header naming the tab's captain ([tabs](captains.md#tabs)); the server accepts only a captain of the signed-in account (otherwise 409 `captain_unknown`) and uses the account's default captain without the header. The bootstrap and guide endpoints use the default captain. `GET /api/v1/captains` lists them for the game: `{"activeCaptainId": 12, "limit": 3, "captains": [{"id": 12, "name": "Calico Jack", "active": true}], "links": {"captains": "/account/captains"}}`, where `activeCaptainId` and `active` mark the default (`activeCaptainId` null and an empty list before the first captain). Commissioning another captain and changing the default are HTML forms on `/account/captains`, not API calls.
 
 ### Captain
 
-The default captain, owned by the server. The game caches the JSON below and sends only intents; identity always comes from the session, never from a body or query field. Unknown body fields are refused with 422 `invalid_input`.
+The server owns each captain. The game caches the JSON below and sends only intents; identity always comes from the session, never from a body or query field. Unknown body fields are refused with 422 `invalid_input`.
 
 ```json
 {"revision": 3, "name": "Ada", "createdAt": "2026-12-13T10:00:00Z",
- "look": {"skin": "Honey", "hair": "Chestnut", "coat": "Admiralty", "sash": "Scarlet", "hat": true, "beard": true, "queue": true},
+ "look": {"skin": "Honey", "hair": "Chestnut", "coat": "Admiralty", "sash": "Scarlet", "hat": true, "beard": false, "queue": true, "female": true},
  "guide": {"enabled": true, "oilUnits": 0, "storedOilUnits": 0, "profitMinor": 0},
  "purseMinor": 30000,
  "ship": {"activeHull": "hero-merchant", "owned": ["hero-merchant"], "capacityKg": 120000, "holdMassKg": 0},
  "hold": {}, "entrepot": {}}
 ```
 
-- **Bootstrap** `GET /api/v1/captain[?knownRevision=N]`: `{serverTimeMs, user: {id, displayName, admin}, rulesVersion, features, links: {account, admin|null}, captain|null}`. When `knownRevision` equals the current revision the answer is `{serverTimeMs, unchanged: true, revision}`. It never creates or changes anything. `features` lists `trade`, `fishing` and `entrepot` as `true` (the [quay markets](#markets)) and `shipyard`, `contracts`, `pve` and `piracy` as `false` (offline demo only until they run on server time).
+- **Bootstrap** `GET /api/v1/captain[?knownRevision=N]` returns `{serverTimeMs, user: {id, displayName, admin}, rulesVersion, features, links: {account, admin|null}, captain|null}`. When `knownRevision` equals the current revision the answer is `{serverTimeMs, unchanged: true, revision}`. It never creates or changes anything. `features` enables `trade`, `fishing`, `entrepot`, `shipyard` and `factionSignals`. The island fixture's `contracts`, `pve` encounters and `piracy` raids remain disabled.
+- **Faction signals** use `GET` and `POST /api/v1/movement/factions` with the tab's captain pin. See [eligibility, order fields and receipts](piracy.md#shared-sea-settlement). Reads and writes share the captain rate limits.
 - **Commission** `POST /api/v1/captain {look}`: commissions the account's first captain when it has none; the purse and starter hull come from server data. Repeating it, even concurrently, returns the default captain with 200 and grants the starting purse once. Further captains are commissioned on the [captains page](captains.md#commissioning).
-- **Look** is validated against `shared/data/captain/wardrobe.json`: each slot one of its palette keys, `hat`, `beard`, `queue` booleans. Look and guide changes bump `revision`; repeating the same value changes nothing.
+- **Inventory** reads the signed-in captain selected by `X-Maestrale-Captain`, defaulting to the account’s active captain. It returns quantities by commodity ID, total cost per commodity in soldi (`null` for unknown cost), and the purse in soldi. The personal store, market and fittings are omitted. Before the first grant the reply previews the starting purse with empty goods and costs. The read never grants assets or commissions a captain. A foreign or invalid captain ID returns 409 `captain_unknown`. Responses carry `Cache-Control: private, no-store`.
+- **Look** reads and saves the [tab's wardrobe](captains.md#wardrobe) before and after the first trade. Every palette slot must name a key in `shared/data/captain/wardrobe.json`. The `hat`, `beard`, `queue` and `female` fields accept booleans. Earlier clients can omit `female` to preserve the saved figure. Changing the look before the starting grant leaves `revision` at zero. After the grant a changed look or guide bumps `revision` once. Resending the same value changes nothing.
 - **Refusals** carry the current captain: `{"error": {"code", "message", ...}, "captain": {...}}`.
 - **Common errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `captain_missing`, 409 `rules_changed` (the `X-Rules-Version` header differs from `rulesVersion`; no header passes), 422 `invalid_input` with `fields`, 429 `rate_limited` with `Retry-After`, 503 `busy` with `Retry-After: 1` (retry the same request).
 - **Rate limits** per user, checked before any lock: reads token bucket 20 then 10 per 10 s; look and guide 30 per minute; commission 5 per hour.
@@ -135,13 +151,28 @@ The default captain, owned by the server. The game caches the JSON below and sen
 
 `/api/v1/markets/{port}` is the only trade path. `{port}` is a Mediterranean settlement id (`gn-<GeoNames id>`); another value is 404. The server reads the ship's position, lease, hull and sails from its own movement plan and prices every unit itself; the client sends only the order. Rules, recovery, locks and failure handling: [persistent economy](economy.md#server-and-recovery).
 
-- **Board** `GET`: `{board: {stock: {commodity: units}, lines: {commodity: {value, target, flow, swing, priceStock}}, purse, hold, entrepot, cost, index, news}, receipt: null}`. `stock` and `lines` hold only the goods this port trades ([listings](economy.md#regional-goods-and-listings)). `cost` is `{hold: {commodity: soldi|null}, entrepot: {…}}`: the total paid for each stack, null where it was never recorded. `index` is `{tick, goods: {commodity: {average, ports}}}`: the map-wide average posted mid price in soldi and how many towns trade the good. `news` lists up to four `{port, name, commodity, kind: "short"|"glut", km}`, nearest first ([map average](economy.md#map-average-and-clues)). Read for the tab's captain (`X-Maestrale-Captain`) or the default captain. A captain who has not traded yet reads the starting purse and an empty hold; the read creates nothing.
+- **At the quay**, a successful `GET` returns `{board: {stock: {commodity: units}, lines: {commodity: {value, target, flow, swing, priceStock}}, purse, hold, entrepot, refits, cost, index, news}, receipt: null}`. `stock` and `lines` hold only the goods this port trades ([listings](economy.md#regional-goods-and-listings)). `cost` is `{hold: {commodity: soldi|null}, entrepot: {…}}`: the total paid for each stack, null where it was never recorded. `index` is `{tick, goods: {commodity: {average, ports}}}`: the map-wide average posted mid price in soldi and how many towns trade the good. `news` lists up to four `{port, name, commodity, kind: "short"|"glut", km}`, nearest first ([map average](economy.md#map-average-and-clues)). Read for the tab's captain (`X-Maestrale-Captain`) or the default captain. A captain who has not traded yet reads the starting purse and an empty hold; the read creates nothing.
 - **Order** `POST {commandId, epoch, commodity, units, side, total}`: exactly these six fields (otherwise 422 `invalid_order`). `units` a positive whole number bounded by cargo, funds and supply or market capacity (the API rejects quantities above 10,000), `side` `buy` or `sell`, `total` the posted unit price in soldi multiplied by quantity, `epoch` the movement epoch. The first order creates the captain with its starting grant. The answer is the new board and the receipt `{settlementId, commodity, side, units, total, epoch, stockAfter, commandId, kind: "market", appliedAtMs, revisionAfter}`. The same `commandId` with the same order replays the stored receipt.
-- **Fishing** uses the same six fields. Set side to `cast` or `haul`, commodity to `fresh-fish`, units to 1 and total to zero. The server checks the port's bank, anchor, time and cargo space. The fishing receipt gives the actual units and `readyMs`. Errors include `off_bank`, `not_ready` and `net_busy`.
+- **Fishing** uses the same six fields. Set side to `cast` or `haul`, commodity to `fresh-fish`, units to 1 and total to zero. The server verifies the position and [method for the ground](mediterranean.md#fishing-and-sea-life-from-the-brig), the original cast’s ground and time, and available hold space. The fishing receipt identifies the ground and feeding bout and gives the actual number of 25 kg crates and `readyMs`. Errors include `off_bank`, `not_ready`, `net_busy`, `not_hove_to` and `too_slow`.
+- **[Shipyard](economy.md#mediterranean-shipyards)** orders use side `refit`, commodity `sweeps` or `canvas`, units 1 and the quoted total in soldi. The ship must be docked here (`dock_required`), and each item can be fitted once (`already_fitted`). The receipt is `{settlementId, itemId, total, kind: "refit", commandId, appliedAtMs, revisionAfter}`. Both `board.refits` and the movement reply's `sea.refits` list the fitted item ids, initially `[]`.
 - **Private transfers** use the same order with side `store` or `withdraw` and total zero. The receipt has kind `transfer` and omits `stockAfter`.
 - **Errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `port_unknown`, 409 `not_traded` (a buy or sell of a good this port does not list; transfers and fishing accept any known good), 409 `helm_required` (no live ship on the sea at this epoch), `not_at_quay` (more than 475 m from the quay, sails set, oars out or moving), `price_changed`, `insufficient_balance`, `hold_full`, `idempotency_conflict`; 422 `invalid_order`, `unknown_goods`; 429 `busy` (token bucket 20, then 3 per second per user); 503 `busy` after three lock timeouts.
 
 The island lab's `POST /api/v1/economy/{trades,transfers,shipyard/orders}`, `GET /api/v1/economy/receipts` and `POST /api/v1/captain/berth` were removed on 2026-12-13 ([decision](decisions.md#2026-12-13--server-owned-captain-and-interim-berth)): they priced from the island price book and trusted a client-claimed berth, while debiting the same purse and hold as the quay markets. They now answer 404.
+
+#### Remote boards
+
+A remote `GET /api/v1/markets/{port}` returns the same personal cargo, cost, purse, refits, index and news, with `stock: {}` and a `quotes` object keyed by commodity. Each quote has `buy`, `sell`, `stockBand` and `roomBand`. The response omits `lines` so it discloses neither the reserve nor the pricing balance. This also applies to the board returned after an order, including a retry after departure. The original receipt stays intact.
+
+For exact stock the tab’s captain needs a live helm at this quay, stopped below one knot within 475 m, with sails furled, oars stowed and anchor up. The read uses the server plan without locking it, renewing the lease or awarding the starter grant. A missing captain, expired lease or remote tour yields public prices. A pin belonging to a different account fails before the board is read.
+
+#### Product offers
+
+`GET /api/v1/markets/product/{commodity}?ports=gn-3181402,gn-3164603` takes one catalogue id and one to eight distinct, comma-separated port ids. Send the ports nearest first. The response preserves that order and skips ports that do not list the good. A successful response contains only `{offers: [{port, buy, sell, stockBand, roomBand}]}`. The list can be empty.
+
+`buy` and `sell` are the posted prices in soldi for one unit from the captain’s perspective. `stockBand` describes goods available for purchase and `roomBand` describes room for deliveries. Each is `scarce`, `low` or `plenty` under the [shared thresholds](economy.md#find-a-market-for-a-product). The product list always gives bands. Prices remain visible when either quantity is zero. The server uses one instant, one bounded stock read and the same reserve overrides, recovery and merchant deliveries as the boards. The read creates no captain or stock and reserves no goods. The trade endpoint checks the price and quantity again when the captain orders.
+
+The request requires a signed-in account and shares the market rate limit and optional captain-pin check. An invalid port list returns 422 `invalid_ports`, an unknown good returns 422 `unknown_goods` and any unknown port rejects the page with 404 `port_unknown`.
 
 Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
 

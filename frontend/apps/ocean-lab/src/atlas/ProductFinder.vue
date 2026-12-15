@@ -1,0 +1,422 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
+import type { Town } from './chart';
+import { requestOffers } from './marketRequest';
+import { type Board, goodsById, type Offer, paidEach, posted, soloOffers } from './markets';
+import { matchingPorts, matchingProducts, offersPerPage, portRange, type PortList, type TradeRole } from './portSearch';
+import type { SoloStore } from './soloStore';
+
+const props = defineProps<{
+  initial: string;
+  here: Town;
+  ports: PortList;
+  online: boolean;
+  store: SoloStore;
+  board: Board;
+  showOnChart?: (town: Town) => void;
+}>();
+const emit = defineEmits<{ compare: [town: Town, product: string] }>();
+const product = ref(props.initial);
+const current = computed(() => goodsById.get(product.value));
+const search = ref('');
+const matches = computed(() => matchingProducts(search.value));
+const filter = ref('');
+const kind = ref<TradeRole | ''>('');
+const page = ref(0);
+const reload = ref(0);
+const field = ref<HTMLInputElement>();
+const results = ref<HTMLElement>();
+const destinations = computed(() => matchingPorts(props.ports, filter.value, product.value, kind.value));
+const start = computed(() => page.value * offersPerPage);
+const visible = computed(() => destinations.value.slice(start.value, start.value + offersPerPage));
+const prices = shallowRef<Map<string, Offer>>();
+const error = ref('');
+const local = computed(() => posted(props.board, product.value));
+const paid = computed(() => paidEach(props.board.cost?.hold[product.value], props.board.hold[product.value] ?? 0));
+const silver = (minor: number) => (minor / 100).toFixed(2);
+const margin = (offer: Offer) => {
+  const here = local.value;
+  const cost = paid.value ?? (here && props.board.stock[product.value] !== 0 ? here.buy : null);
+  if (cost === null) return '';
+  const gain = offer.sell - cost;
+  return (gain > 0 ? '+' : '') + silver(gain) + (paid.value !== null ? ' vs paid' : ' vs here');
+};
+function choose(id: string) {
+  product.value = id;
+  filter.value = '';
+  kind.value = '';
+  void nextTick(() => field.value?.focus());
+}
+onMounted(() => field.value?.focus());
+watch(
+  [filter, kind, product],
+  () => {
+    page.value = 0;
+  },
+  { flush: 'sync' },
+);
+
+// Each result page gets one read. Typing, paging or leaving the panel invalidates the old answer.
+watch(
+  [visible, () => props.board, reload],
+  ([entries], previous, cleanup) => {
+    if (entries !== previous?.[0]) {
+      prices.value = undefined;
+      if (results.value) results.value.scrollTop = 0;
+    }
+    error.value = '';
+    const id = product.value;
+    if (!id || !entries.length) return;
+    const towns = entries.map((entry) => entry.town);
+    const controller = new AbortController();
+    async function loadPrices() {
+      try {
+        const offers = props.online
+          ? await requestOffers(
+              id,
+              towns.map((town) => town.id),
+              controller.signal,
+            )
+          : soloOffers(props.store, towns, id);
+        if (!controller.signal.aborted) prices.value = new Map(offers.map((offer) => [offer.port, offer]));
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          prices.value = undefined;
+          error.value = e instanceof Error ? e.message : 'Prices unavailable.';
+        }
+      }
+    }
+    const timer = window.setTimeout(() => void loadPrices(), props.online && filter.value ? 250 : 0);
+    cleanup(() => {
+      clearTimeout(timer);
+      controller.abort();
+    });
+  },
+  { immediate: true },
+);
+const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.value?.get(p.town.id) })));
+</script>
+<template>
+  <section class="finder" aria-label="Find a product">
+    <template v-if="!current">
+      <label class="product-search">
+        <strong>Find a product</strong>
+        <input
+          ref="field"
+          v-model="search"
+          type="search"
+          aria-label="Search products"
+          placeholder="Try glass, fish or silk"
+          @keydown.enter="matches[0] && choose(matches[0].id)"
+        />
+        <span role="status">{{ matches.length }} {{ matches.length === 1 ? 'product' : 'products' }}</span>
+      </label>
+      <div class="catalogue">
+        <button v-for="item in matches" :key="item.id" @click="choose(item.id)">
+          <svg aria-hidden="true" viewBox="0 0 64 64"><use :href="'./assets/cargo.svg#' + item.id" /></svg>
+          <span>{{ item.name }}</span>
+        </button>
+        <p v-if="!matches.length">No matching products. Try another name.</p>
+      </div>
+    </template>
+    <template v-else>
+      <div class="filters">
+        <button class="back" @click="choose('')">‹ Products</button>
+        <h3>
+          <svg aria-hidden="true" viewBox="0 0 64 64"><use :href="'./assets/cargo.svg#' + product" /></svg>
+          {{ current.name }}
+        </h3>
+        <input
+          ref="field"
+          v-model="filter"
+          type="search"
+          aria-label="Filter product ports"
+          placeholder="Town or country"
+        />
+        <select v-model="kind" aria-label="Trading role">
+          <option value="">All ports</option>
+          <option value="Exporter">Exporters</option>
+          <option value="Importer">Importers</option>
+        </select>
+      </div>
+      <p class="origin">
+        {{ here.name }} ·
+        <template v-if="local">Buy {{ silver(local.buy) }} · Sell {{ silver(local.sell) }}</template>
+        <template v-else>Not traded here</template>
+        <template v-if="paid !== null"> · Paid {{ silver(paid) }} on average</template>
+        · Silver per {{ current.unit }}
+      </p>
+      <div class="paging">
+        <span role="status">
+          <template v-if="destinations.length"
+            >{{ start + 1 }}–{{ start + visible.length }} of {{ destinations.length }} ports</template
+          >
+          <template v-else>No matching ports</template>
+          <small>Nearest first · straight line from {{ here.name }}</small>
+        </span>
+        <button :disabled="page === 0" aria-label="Previous ports" @click="page--">‹ Prev</button>
+        <button :disabled="start + visible.length >= destinations.length" aria-label="Next ports" @click="page++">
+          Next ›
+        </button>
+      </div>
+      <div ref="results" class="results" aria-label="Ports trading this product" role="list">
+        <div v-if="error" class="error" role="alert">{{ error }} <button @click="reload++">Retry prices</button></div>
+        <article
+          v-for="{ town, metres, kind: role, offer } in rows"
+          :key="town.id"
+          :data-metres="metres"
+          :data-port="town.id"
+          role="listitem"
+        >
+          <div class="port">
+            <button
+              v-if="showOnChart"
+              class="on-chart"
+              :aria-label="'Show ' + town.name + ' on chart'"
+              @click="showOnChart(town)"
+            >
+              {{ town.name }} · {{ town.country }} <span aria-hidden="true">↗</span>
+            </button>
+            <strong v-else>{{ town.name }} · {{ town.country }}</strong>
+            <small>{{ portRange(metres) }} · {{ role }}</small>
+          </div>
+          <template v-if="offer">
+            <div class="buy">
+              <strong>Buy {{ silver(offer.buy) }}</strong>
+              <small>Stock · {{ offer.stockBand }}</small>
+            </div>
+            <div class="sell">
+              <strong>Sell {{ silver(offer.sell) }}</strong>
+              <small>Room · {{ offer.roomBand }}</small>
+            </div>
+            <span class="gain">{{ margin(offer) }}</span>
+          </template>
+          <span v-else class="waiting">{{ prices || error ? 'No quote' : 'Checking prices…' }}</span>
+          <button
+            v-if="local"
+            class="compare"
+            :aria-label="'Compare resale at ' + town.name"
+            @click="emit('compare', town, product)"
+          >
+            Compare
+          </button>
+        </article>
+      </div>
+    </template>
+  </section>
+</template>
+<style scoped>
+.finder {
+  min-height: 12em;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: #15252f;
+}
+input,
+select,
+button {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.8em;
+  padding: 0.4em 0.72em;
+  border: 1px solid #97835d;
+  border-radius: 0.32em;
+  font: inherit;
+  color: #ffe6af;
+  background: #284653;
+}
+input {
+  background: #0f202a;
+  color: #fff3d4;
+}
+input::placeholder {
+  color: #c3ccce;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:hover:enabled,
+button:focus-visible {
+  border-color: #ffda98;
+  background: #365764;
+}
+button:disabled {
+  color: #a5b3b6;
+  background: #16272f;
+  border-color: #51616a;
+  cursor: default;
+}
+h3,
+.product-search strong {
+  margin: 0;
+  color: #ffda98;
+  font:
+    600 1.3em/1.1 Georgia,
+    serif;
+}
+.filters,
+.product-search,
+.paging,
+h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  flex-wrap: wrap;
+}
+.filters,
+.product-search {
+  padding: 0.75em 0.95em;
+}
+.product-search input {
+  flex: 1 1 12em;
+}
+h3 {
+  flex: 1;
+  flex-wrap: nowrap;
+}
+h3 svg {
+  width: 2.1em;
+  height: 2.1em;
+  flex: none;
+}
+.catalogue,
+.results {
+  min-height: 8em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.catalogue {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12em, 100%), 1fr));
+  gap: 0.5em;
+  padding: 0 0.95em 0.95em;
+}
+.catalogue button {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  min-height: 4.65em;
+  text-align: left;
+  background: #233844;
+}
+.catalogue svg {
+  width: 3.2em;
+  height: 3.2em;
+  flex: none;
+  border-radius: 0.35em;
+  background: radial-gradient(ellipse at 48% 35%, #526055, #182d36);
+}
+.catalogue p {
+  grid-column: 1/-1;
+}
+.origin,
+.paging,
+.error {
+  padding: 0.5em 0.95em;
+  margin: 0;
+}
+.origin {
+  color: #d3dddb;
+  padding-top: 0;
+}
+.paging {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  border-block: 1px solid #807156;
+  background: #213641;
+}
+small {
+  display: block;
+  color: #c7d4d7;
+  font-size: 0.9em;
+}
+article {
+  display: grid;
+  gap: 0.5em;
+  grid-template-columns: minmax(0, 2fr) minmax(6em, 1fr) minmax(6em, 1fr) minmax(7em, 1fr) 7em;
+  align-items: center;
+  padding: 0.6em 0.95em;
+  overflow-wrap: anywhere;
+}
+article:nth-child(even) {
+  background: #1d303b;
+}
+.port strong {
+  color: #ffda98;
+}
+.port .on-chart {
+  color: #ffda98;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  border: none;
+  padding: 0;
+  text-align: left;
+  min-height: 1.8em;
+  background: transparent;
+}
+.port .on-chart:hover {
+  color: white;
+}
+.gain {
+  color: #d0e7e2;
+}
+.waiting {
+  grid-column: 2/5;
+}
+.compare {
+  grid-column: 5;
+}
+@container market (max-width: 660px) {
+  .filters {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .filters input {
+    width: 100%;
+  }
+  .filters select {
+    width: 100%;
+  }
+  .catalogue {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .catalogue button {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+  }
+  article {
+    grid-template-columns: 1fr 1fr auto;
+    grid-template-areas: 'port port compare' 'buy sell gain';
+    padding-block: 0.8em;
+  }
+  .port {
+    grid-area: port;
+  }
+  .compare {
+    grid-area: compare;
+  }
+  .buy {
+    grid-area: buy;
+  }
+  .sell {
+    grid-area: sell;
+  }
+  .gain {
+    grid-area: gain;
+    max-width: 6.5em;
+  }
+  .waiting {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  button,
+  select,
+  input {
+    min-height: 44px;
+  }
+}
+</style>

@@ -47,7 +47,7 @@ export function netPose(reading: NetReading) {
 }
 export type NetPose = ReturnType<typeof netPose>;
 
-/** A representative shoal; the actual count in baskets stays in the receipt. */
+/** A representative shoal; the actual count in crates stays in the receipt. */
 export function catchFishCount(units: number): number {
   return Math.min(20, Math.ceil(2.4 * Math.sqrt(Math.max(0, units))));
 }

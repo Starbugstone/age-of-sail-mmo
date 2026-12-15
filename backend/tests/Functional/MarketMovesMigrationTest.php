@@ -15,7 +15,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  */
 final class MarketMovesMigrationTest extends KernelTestCase
 {
-    private const VERSION = 'App\\Migrations\\Version20261215150000';
+    private const VERSION = 'App\\Migrations\\Version20261215190000';
 
     public function testMigrationGoesDownAndUpAgain(): void
     {

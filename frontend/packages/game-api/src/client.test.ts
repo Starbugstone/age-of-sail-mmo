@@ -30,6 +30,36 @@ const error = (status: number, code: string, extra: Record<string, unknown> = {}
   json(status, { error: { code, message: `server says ${code}`, ...extra } }, headers);
 
 describe('createGameApi', () => {
+  const sound = { muted: true, volume: 42, ambient: 100, effects: 0, revision: 3 };
+
+  it('reads sound in the private account and writes a guarded mix without naming a captain', async () => {
+    const fetch = fakeFetch((url) =>
+      url.pathname.endsWith('/sound')
+        ? new Response(null, { status: 204 })
+        : json(200, { authenticated: true, user: { ...user, sound } }),
+    );
+    const api = createGameApi({ pageUrl: 'https://game.test/play/', fetch });
+    await expect(api.session()).resolves.toMatchObject({ ok: true, value: { user: { sound } } });
+    await expect(api.login({ email: user.email, password: 'secret' })).resolves.toMatchObject({
+      ok: true,
+      value: { sound },
+    });
+    await expect(api.saveSound(user.id, sound)).resolves.toEqual({ ok: true, value: null });
+    const [url, init] = fetch.mock.calls[2] ?? [];
+    expect(urlOf(url)).toBe('https://game.test/api/v1/me/sound');
+    expect(init).toMatchObject({ method: 'PUT', credentials: 'same-origin', keepalive: true });
+    expect(JSON.parse(bodyOf(init))).toEqual({ expectedUserId: user.id, ...sound });
+  });
+
+  it.each([{ muted: 1 }, { volume: 0.6 }, { effects: '10' }, { ambient: -1 }, { volume: 101 }, { revision: -1 }])(
+    'does not apply an invalid mix or block sign-in for %o',
+    async (bad) => {
+      const fetch = fakeFetch(() => json(200, { user: { ...user, sound: { ...sound, ...bad } } }));
+      const api = createGameApi({ pageUrl: 'https://game.test/', fetch });
+      await expect(api.me()).resolves.toEqual({ ok: true, value: user });
+    },
+  );
+
   it('reads the signed-in captain from /api/v1/me', async () => {
     const fetch = fakeFetch(() => json(200, { user }));
     const api = createGameApi({ pageUrl: 'https://game.test/', fetch });

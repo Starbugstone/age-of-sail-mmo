@@ -21,4 +21,14 @@ final class MovementFixtures
     {
         return new MovementData(self::sharedDataDir());
     }
+
+    /** @return array{x:int,z:int,depthM:int} */
+    public static function reef(string $port, int $ms): array
+    {
+        /** @var array<string, non-empty-list<array{x:int,z:int,depthM:int}>> $banks */
+        $banks = json_decode((string) file_get_contents(self::sharedDataDir().'/world/mediterranean/banks.json'), true, 32, \JSON_THROW_ON_ERROR);
+        $spots = $banks[$port];
+
+        return $spots[intdiv($ms, 86400000) % \count($spots)];
+    }
 }

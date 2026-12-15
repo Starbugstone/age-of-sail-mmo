@@ -8,6 +8,7 @@
 /** Hulls the lab can draw. Another id from the server is drawn with the fallback. */
 export const DRAWABLE_HULLS = ['hero-merchant', 'lateen-coaster', 'three-mast-trader'] as const;
 export const FALLBACK_HULL = 'hero-merchant';
+export const VISIBLE_RANGE_M = 6000;
 
 export function drawableHull(hullId: string): string {
   return (DRAWABLE_HULLS as readonly string[]).includes(hullId) ? hullId : FALLBACK_HULL;

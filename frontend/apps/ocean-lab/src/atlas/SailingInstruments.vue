@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { QualityPreset } from '@aos/contracts';
+import type { SoundSettings } from '@aos/game-api';
+import type { SessionState } from '../account/session';
 import WeatherSource from './WeatherSource.vue';
 import { CompassRose } from '@aos/ui';
 import type { Reading } from './sailing';
@@ -13,10 +15,24 @@ const props = defineProps<{
   online: boolean;
   renderer: string;
   recommendation: QualityPreset;
+  sound: SoundSettings;
+  soundStatus?: SessionState['soundStatus'];
 }>();
 const quality = defineModel<GraphicsChoice>('quality', { required: true });
-const muted = defineModel<boolean>('muted', { required: true });
-const emit = defineEmits<{ expand: []; settings: [open: boolean] }>();
+const emit = defineEmits<{
+  expand: [];
+  settings: [open: boolean];
+  sound: [patch: Partial<SoundSettings>, previewOnly?: boolean];
+}>();
+const muted = computed({
+  get: () => props.sound.muted,
+  set: (value: boolean) => emit('sound', { muted: value }),
+});
+const levels = { volume: 'Master volume', ambient: 'Ambience', effects: 'Effects' };
+function level(key: keyof typeof levels, event: Event) {
+  if (event.target instanceof HTMLInputElement)
+    emit('sound', { [key]: event.target.valueAsNumber }, event.type === 'input');
+}
 const settings = ref<HTMLDialogElement>();
 const waypoint = computed(() => {
   const { pos, target } = props.ship;
@@ -84,6 +100,33 @@ defineExpose({ openSettings, closeSettings });
         </details>
         <slot name="settings"></slot>
         <label class="sound"><input v-model="muted" type="checkbox" /> Mute sound</label>
+        <label v-for="(label, key) in levels" :key="key" class="level">
+          {{ label }}
+          <input
+            type="range"
+            min="0"
+            max="100"
+            :aria-label="label"
+            :aria-valuetext="sound[key] + '%'"
+            :value="sound[key]"
+            @input="level(key, $event)"
+            @change="level(key, $event)"
+          />
+          <span>{{ sound[key] }}%</span>
+        </label>
+        <small v-if="soundStatus" role="status">
+          <template v-if="soundStatus === 'saving'">Saving sound settings…</template>
+          <template v-else-if="soundStatus === 'unavailable'">Sound settings apply to this tab only.</template>
+          <template v-else-if="soundStatus === 'conflict' || soundStatus === 'unsaved'">
+            {{
+              soundStatus === 'conflict'
+                ? 'Sound changed elsewhere. Review these levels before saving.'
+                : 'Sound settings were not saved.'
+            }}
+            <button type="button" @click="emit('sound', {})">Retry save</button>
+          </template>
+          <template v-else>Sound settings apply to all your captains.</template>
+        </small>
         <WeatherSource v-if="!compact" :online="online" :source="ship.source" :stale="ship.stale" />
         <button>Done</button>
       </form>
@@ -203,13 +246,39 @@ summary {
 .sound {
   border-top: 1px solid #d5b27552;
   margin-top: 0.5em;
-  padding: 0.8em 0;
+  padding-top: 0.8em;
   cursor: pointer;
 }
 input {
   accent-color: #ffdf9e;
   width: 1.15em;
   height: 1.15em;
+}
+.level {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr) 3em;
+  gap: 0.4em;
+  align-items: center;
+  font-size: 0.9em;
+}
+.level input {
+  width: 100%;
+  margin: 0;
+  height: 2em;
+}
+.level span {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 380px) {
+  .level {
+    grid-template-columns: 1fr auto;
+    row-gap: 0;
+  }
+  .level input {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 @media (max-width: 870px), (max-height: 520px) {
   section {

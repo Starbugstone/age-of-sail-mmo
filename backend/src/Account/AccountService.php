@@ -68,6 +68,24 @@ final class AccountService
         $this->sendVerification($user);
     }
 
+    public function saveSound(User $user, SoundInput $input): void
+    {
+        // A tab can outlive the account that signed in with this browser's session cookie.
+        if ($input->expectedUserId !== $user->getId()) {
+            throw new AccountException('account_changed', 'The signed-in account has changed.');
+        }
+
+        $changed = $this->em->getConnection()->executeStatement(
+            'UPDATE user_account
+             SET sound_muted = ?, sound_volume = ?, sound_ambient = ?, sound_effects = ?, sound_revision = sound_revision + 1
+             WHERE id = ? AND session_version = ? AND sound_revision = ?',
+            [(int) $input->muted, $input->volume, $input->ambient, $input->effects, $user->getId(), $user->getSessionVersion(), $input->revision],
+        );
+        if (0 === $changed) {
+            throw new AccountException('sound_changed', 'Refresh your sound settings before saving again.');
+        }
+    }
+
     public function sendVerification(User $user): void
     {
         if ($user->isEmailVerified()) {

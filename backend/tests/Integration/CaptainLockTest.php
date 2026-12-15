@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Captain\CaptainCatalog;
+use App\Captain\CaptainState;
 use App\Captain\CaptainStore;
 use App\Captain\Command\CreateCaptain;
 use App\Captain\Command\SetGuide;
 use App\Economy\CaptainCommandRunner;
 use App\Economy\CaptainSeed;
+use App\Economy\Command;
 use App\Economy\CommandAborted;
 use App\Economy\CommandKey;
+use App\Economy\Effects;
 use App\Economy\Ledger;
 use App\Economy\LedgerAudit;
+use App\Shipyard\Refits;
 use App\Tests\Captains;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -128,6 +133,36 @@ final class CaptainLockTest extends KernelTestCase
         self::assertSame(1, (int) $this->a->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$this->userId]));
         self::assertSame(1, (int) $this->a->fetchOne('SELECT COUNT(*) FROM ledger_entry l JOIN captain c ON c.id = l.captain_id WHERE c.user_id = ?', [$this->userId]));
         self::assertSame(1, (int) $this->a->fetchOne('SELECT COUNT(*) FROM action_receipt r JOIN captain c ON c.id = r.captain_id WHERE c.user_id = ?', [$this->userId]));
+    }
+
+    public function testRetryWithAnOlderReadSnapshotStillSeesTheCommittedRefit(): void
+    {
+        $user = (int) $this->userId;
+        $this->runner($this->a)->run($user, new CreateCaptain(), self::createKey(), self::seed());
+        $key = CommandKey::of('refit-venice-retry', 'refit', ['port' => 'gn-3164603', 'commodity' => 'sweeps']);
+        $refit = new class implements Command {
+            public function name(): string
+            {
+                return 'refit';
+            }
+
+            public function decide(CaptainState $state, CaptainCatalog $catalog, int $nowMs): Effects
+            {
+                return (new Refits($catalog))->purchase($state, 'gn-3164603', 'sweeps', 5500);
+            }
+        };
+        // A second tab can resolve its captain before the first transaction commits.
+        $this->b->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $this->b->beginTransaction();
+        self::assertNotNull((new CaptainStore($this->b))->activeId($user));
+        $first = $this->runner($this->a)->run($user, $refit, $key);
+        $second = $this->runner($this->b)->run($user, $refit, $key);
+        $this->b->commit();
+
+        self::assertTrue($second->replayed);
+        self::assertSame($first->receipt, $second->receipt);
+        self::assertSame(24500, $second->state->purseMinor);
+        self::assertTrue($second->state->owns('sweeps'));
     }
 
     private function runner(Connection $c): CaptainCommandRunner

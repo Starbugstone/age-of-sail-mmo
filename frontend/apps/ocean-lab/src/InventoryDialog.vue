@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { inventoryStacks, storeSpace, type TradeLabSnapshot } from '@aos/trade-lab';
 import type { LabHandle } from './lab';
+import CargoSlots from './CargoSlots.vue';
 import { holdMassLabel } from './tradePresentation';
 import { CONFIRMING, useCommand } from './command';
 
@@ -114,22 +115,7 @@ watch(
         <h3>
           {{ side.title }} <small>{{ side.detail }}</small>
         </h3>
-        <div class="slots">
-          <button
-            v-for="s in side.stacks"
-            :key="s.key"
-            class="slot"
-            type="button"
-            :aria-label="`${s.item.name}, ${s.count} of ${s.item.stackLimit}, stack ${s.index + 1}`"
-            :title="`${s.item.name} · ${s.count} / ${s.item.stackLimit}`"
-            :aria-pressed="s.key === selected"
-            @click="select(s.key)"
-          >
-            <svg aria-hidden="true" viewBox="0 0 64 64"><use :href="'./assets/cargo.svg#' + s.item.id" /></svg>
-            <b>{{ s.count }}</b>
-          </button>
-          <span v-for="n in side.slots - side.stacks.length" :key="n" aria-hidden="true" class="slot empty"></span>
-        </div>
+        <CargoSlots :size="side.slots" :stacks="side.stacks" :selected="selected" @select="select" />
         <p v-if="!side.stacks.length">{{ side.id === 'hold' ? 'Your hold is empty.' : 'No items in storage.' }}</p>
       </section>
     </div>
@@ -249,54 +235,6 @@ small {
   overflow: auto;
   max-height: calc(var(--safe-height) * 0.55);
 }
-.slots {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.35em;
-  margin: 0.6em 0;
-}
-.inventory .slot {
-  box-sizing: border-box;
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  width: 100%;
-  aspect-ratio: 1;
-  background: radial-gradient(ellipse at 48% 35%, #526055, #243b43 80%);
-  padding: 0;
-  border: 1px solid #9a8b66;
-  border-radius: 0.32em;
-  box-shadow:
-    inset 0 2px 6px #0005,
-    0 1px 0 #ffffff17;
-}
-.inventory .empty {
-  background: #10222b;
-  border-color: #516068;
-}
-.inventory .slot[aria-pressed='true'] {
-  border-color: #ffdc81;
-  box-shadow: inset 0 0 0 2px #e2b261;
-  background: #4b4534;
-}
-.slot svg {
-  position: absolute;
-  inset: 2% 8% 12% 4%;
-  width: 88%;
-  height: 86%;
-  filter: drop-shadow(0 2px 2px #081217aa);
-}
-.slot b {
-  position: absolute;
-  right: 4%;
-  bottom: 3%;
-  padding: 0 0.25em;
-  background: #0a1921df;
-  border-radius: 0.2em;
-  color: #fff4cd;
-  font: 700 1em/1.15 system-ui;
-}
 footer {
   flex-wrap: wrap;
   border-top: 1px solid #938056;
@@ -348,11 +286,6 @@ input:focus-visible {
   .inventory button:not(.slot),
   input {
     min-height: 44px;
-  }
-}
-@media (max-width: 345px) {
-  .slots {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 </style>

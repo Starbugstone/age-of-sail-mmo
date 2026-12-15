@@ -97,7 +97,7 @@ describe('ships’ contracts', () => {
   it.each([
     [reef, 60, false],
     [shoal, 120, true],
-  ] as const)('accepts a genuine haul at $0.id and debits exactly five baskets once', (ground, seconds, bonus) => {
+  ] as const)('accepts a genuine haul at $0.id and debits exactly five crates once', (ground, seconds, bonus) => {
     const { lab, ship, reload } = start('catch');
     ship.ship = moored(ground.centre);
     expect(lab.cast().ok).toBe(true);

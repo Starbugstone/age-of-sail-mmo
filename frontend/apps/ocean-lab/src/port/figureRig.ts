@@ -2,6 +2,7 @@ import { Bone } from '@babylonjs/core/Bones/bone';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
+import { gait } from './gait';
 
 export const chin = 1.515,
   forward = 0.029;
@@ -39,11 +40,12 @@ export function figureRig(scene: Scene, build: number) {
     new Bone(name, skeleton, parent, Matrix.Translation(x, y, z));
   const apron = bone('Apron', hips, 0, 0.935, 0.058);
   const spine = bone('Spine', hips, 0, 1.015);
-  const head = bone('Head', spine, 0, chin + 0.03 - 1.015, forward - 0.02);
+  const chest = bone('Chest', spine, 0, 1.17 - 1.015);
+  const head = bone('Head', chest, 0, chin + 0.03 - 1.17, forward - 0.02);
   const stance = 0.094 * build;
   const limbs = [-1, 1].map((s) => {
     const suffix = s < 0 ? ' L' : ' R';
-    const arm = bone('Arm' + suffix, spine, s * 0.193 * build, 0.375);
+    const arm = bone('Arm' + suffix, chest, s * 0.193 * build, 1.39 - 1.17);
     const elbow = bone('Elbow' + suffix, arm, s * 0.045 * build, -0.296);
     const wrist = bone('Wrist' + suffix, elbow, s * 0.002 * build, -0.252);
     const thigh = bone('Thigh' + suffix, hips, s * stance, ankleHeight + 2 * segment);
@@ -64,10 +66,11 @@ export function figureRig(scene: Scene, build: number) {
     left: ReturnType<typeof legPose>,
     right: ReturnType<typeof legPose>,
   ) {
-    const twist = strength * Math.cos(angle - 0.25);
-    const sway = strength * Math.sin(angle);
-    rotate(spine, 0.055, -0.09 * twist + 0.14 * look, -0.026 * sway);
-    rotate(head, -0.04 + 0.016 * strength * Math.sin(2 * angle), 0.07 * twist + 0.25 * look, 0.018 * sway);
+    const passing = -Math.sin(angle);
+    const body = gait(Math.cos(angle), passing, strength);
+    rotate(spine, 0.014 + body.waistPitch, body.waistYaw + 0.08 * look, body.waistRoll);
+    rotate(chest, body.pitch - body.waistPitch, body.yaw - body.waistYaw + 0.13 * look, body.roll - body.waistRoll);
+    rotate(head, -0.011 - 0.78 * body.pitch - 0.013 * body.recoil, -0.83 * body.yaw + 0.34 * look, -0.66 * body.roll);
     hips.setPosition(rotation.set(0, -right.drop, 0));
     rotate(apron, 0.8 * Math.min(0, left.thigh, right.thigh));
     for (const { s, arm, elbow, wrist, thigh, shin, foot } of limbs) {
@@ -79,9 +82,11 @@ export function figureRig(scene: Scene, build: number) {
         Quaternion.RotationYawPitchRollToRef(-pose.yaw, -pose.foot, 0, sole);
         foot.setRotationQuaternion(sole.conjugateInPlace());
       } else rotate(foot, pose.foot);
-      rotate(arm, 0.067 + s * 0.295 * twist, -s * 0.105, s * 0.035);
-      rotate(elbow, -0.33 + 0.093 * s * twist);
-      rotate(wrist, 0.08, -s * 0.15, -s * 0.084);
+      const swing = s * body.swing;
+      const follow = s * strength * passing;
+      rotate(arm, 0.067 + 0.31 * swing, -s * (0.105 - 0.059 * swing), s * (0.039 + 0.027 * follow));
+      rotate(elbow, -0.33 + 0.118 * swing + 0.064 * follow);
+      rotate(wrist, 0.08 - 0.072 * follow, -s * (0.15 + 0.049 * swing), -s * 0.084);
     }
   }
 
@@ -89,6 +94,7 @@ export function figureRig(scene: Scene, build: number) {
     skeleton,
     hips,
     spine,
+    chest,
     head,
     limbs,
     apron,
@@ -131,11 +137,18 @@ export function figureRig(scene: Scene, build: number) {
       const look = Math.sin(time * 0.69) * (1 - 0.92 * attention);
       const support = greeting || 1;
       // The shoulders follow part of the glance. Keep a little movement while listening.
-      const chest = 0.22 * yaw + support * 0.09 * (1 - attention);
+      const turn = 0.28 * yaw + support * 0.09 * (1 - attention);
+      const shift = Math.sin(time * 0.92) * (1 - 0.6 * attention);
       rotate(apron, -0.139);
       hips.setPosition(rotation.set(0, -0.014, 0));
-      rotate(spine, 0.01 * breath, 0.07 * look + chest, -0.018 * breath - support * 0.045);
-      rotate(head, pitch + 0.032 * breath + 0.055 * offer, 0.78 * yaw + 0.22 * look, 0.026 * look);
+      rotate(spine, 0.012 * breath + 0.033 * offer, 0.04 * look + 0.62 * turn, -support * 0.053 + 0.024 * shift);
+      rotate(
+        chest,
+        -0.032 * breath - 0.014 * offer,
+        0.051 * look + 0.38 * turn,
+        support * (0.023 + 0.027 * offer) - 0.013 * shift,
+      );
+      rotate(head, pitch + 0.031 * breath + 0.055 * offer, 0.72 * yaw + 0.2 * look, 0.026 * look - 0.013 * shift);
       for (const { s, arm, elbow, wrist, thigh, shin, foot } of limbs) {
         // Turn out the toes and let one hand settle further forward between gestures.
         const planted = s === support;

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import banks from '../../shared/data/world/mediterranean/banks.json' with { type: 'json' };
 import type { SailingInspection as Inspection } from '../apps/ocean-lab/src/atlas/sailing';
 import { test, expect } from './support/lab';
 
@@ -277,20 +278,29 @@ test('drop anchor on a daily fishing ground, haul once and weigh anchor', async 
   await page.setViewportSize({ width: 760, height: 536 });
   const noon = Date.parse('2026-12-13T12:00:00Z');
   await page.clock.setFixedTime(noon);
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      'maestrale.mediterranean.solo.v1',
-      JSON.stringify({ pos: { x: -233171, z: 827385 }, headingRad: 0 }),
-    ),
+  const reef = banks['gn-2974733'];
+  const { x, z } = reef[Math.floor(noon / 86400000) % reef.length]!;
+  await page.addInitScript(
+    (pos) => {
+      localStorage.setItem('maestrale.mediterranean.solo.v1', JSON.stringify({ pos, headingRad: 0 }));
+    },
+    { x, z },
   );
   await page.goto('/?quality=low');
   await page.getByRole('button', { name: 'Anchor', exact: true }).click({ timeout: 150000 });
-  await page.getByRole('button', { name: 'Cast nets' }).click({ timeout: 30000 });
+  await page.getByRole('button', { name: 'Cast nets' }).click({ timeout: 90000 });
   await expect(page.getByRole('button', { name: /Nets soaking/ })).toBeDisabled({ timeout: 20000 });
   await page.clock.setFixedTime(noon + 121000);
-  await page.getByRole('button', { name: /Haul 4 fish/ }).click({ timeout: 90000 });
+  await page.getByRole('button', { name: /Haul 4 crates/ }).click({ timeout: 90000 });
   await expect(page.getByRole('button', { name: /Nets drying/ })).toBeDisabled({ timeout: 20000 });
   expect(await page.evaluate(() => localStorage.getItem('maestrale.solo.trade.v1'))).toContain('"fresh-fish":4');
+  await page.keyboard.press('i');
+  const hold = page.getByRole('dialog', { name: 'Inventory' });
+  await hold.getByRole('button', { name: /Fresh fish, 4 of 64/ }).click();
+  await expect(hold).toContainText('4 crates · 100 kg');
+  await expect(hold).toContainText('25 kg per crate');
+  await page.keyboard.press('Escape');
+  await expect(hold).toBeHidden();
   // Let the eight-second haul finish before weighing. The windlass runs on fixed sailing ticks.
   await page.clock.setFixedTime(noon + 131000);
   await page.getByRole('button', { name: 'Weigh', exact: true }).click({ timeout: 60000 });

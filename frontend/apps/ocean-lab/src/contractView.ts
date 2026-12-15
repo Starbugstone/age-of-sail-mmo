@@ -33,10 +33,10 @@ export const notices = {
     task:
       'Haul ' +
       contracts.catch.units +
-      ' baskets at either fishing ground after accepting. Dock at Torre Grigia with that many in the hold. The inn takes ' +
+      ' crates at either fishing ground after accepting. Dock at Torre Grigia with that many in the hold. The inn takes ' +
       contracts.catch.units +
       ' on arrival.',
-    bonus: 'Land ' + contracts.catch.bonusHaul + ' baskets or more in one haul.',
+    bonus: 'Land ' + contracts.catch.bonusHaul + ' crates or more in one haul.',
   },
   warrant: {
     role: 'Privateer',
@@ -106,10 +106,10 @@ export function contractObjective(active: Assignment, s: TradeLabSnapshot): stri
     if (s.patrol.cooldownSec) return 'The Kestrel returns in ' + remainingTime(s.patrol.cooldownSec);
     return 'Defeat the Kestrel or use Menace.';
   }
-  if (c.ready) return 'Dock at Torre Grigia · ' + contracts.catch.units + ' baskets due';
+  if (c.ready) return 'Dock at Torre Grigia · ' + contracts.catch.units + ' crates due';
   if (active.caught === contracts.catch.units)
-    return 'Put ' + contracts.catch.units + ' baskets of fresh fish in the hold.';
+    return 'Put ' + contracts.catch.units + ' crates of fresh fish in the hold.';
   if (!s.fishing.cast && !s.fishing.openGrounds.length)
     return 'The banks are resting. Check back when fish are running.';
-  return 'Fresh fish hauled · ' + active.caught + ' of ' + contracts.catch.units + ' baskets';
+  return 'Fresh fish hauled · ' + active.caught + ' of ' + contracts.catch.units + ' crates';
 }

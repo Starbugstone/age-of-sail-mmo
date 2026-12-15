@@ -44,8 +44,8 @@
 <g>
 <rect x="30" y="295" width="390" height="62" class="b"/><rect x="30" y="295" width="8" height="62" fill="url(#hatch)" stroke="#2b2620"/>
 <text x="48" y="314" class="h2">Ship contact</text>
-<text x="48" y="331" class="s">Capsules for NPCs, resolved in vessel-ID order, up to 4 passes.</text>
-<text x="48" y="346" class="s">Player ships pass through each other (decision, 3–0).</text>
+<text x="48" y="331" class="s">Live helm orders stop at approaching waterline capsules.</text>
+<text x="48" y="346" class="s">No damage or shove. A shared berth always allows departure.</text>
 </g>
 <g>
 <rect x="30" y="365" width="390" height="62" class="b"/><rect x="30" y="365" width="8" height="62" fill="url(#hatch)" stroke="#2b2620"/>

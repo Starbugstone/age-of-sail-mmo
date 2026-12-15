@@ -7,7 +7,7 @@ tests, a few minutes under load), then `$S/captures.sh -g 'ship physics comparis
 **Source:** `packages/sailing-model/src/contact.ts` (`shallowest`, `squatAt`, `terrainContact`,
 `resolveFleet`: footprint grounding, squat, scrape and refloat), `packages/ocean/src/buoyancy.ts` (tripod and eight-point waterplane, mass-driven draft),
 `packages/ocean/src/dispersion.ts` (finite-depth waves), `packages/contracts/src/footprint.ts` (`bedAt`: terrain or a harbour obstruction, whichever is higher), `packages/world/src/harbourLayout.ts` (`harbourObstruction`),
-`displacement.ts`. Model, tuning and trials: docs/ship-physics.md §9. Journeys are in
+`packages/contracts/src/displacement.ts`. Model, tuning and trials: docs/ship-physics.md §9. Journeys are in
 `frontend/e2e/journeys.spec.ts`; the [approach-land](approach-land.md) recipe describes the first one.
 
 | Test (`-g`) | Proves |
@@ -69,7 +69,7 @@ Since the harbours (2026-12-09) the old search, along the line from the spawn to
 only Velastra's pier (`setPose` throws `RangeError` there); this one searches around wild-shore and
 skips piers, as the `shallow water` journey does since 569c29b. `load=0.5` keeps the brig's draft
 at 3.1 m: without it the load follows the empty hold (draft 2.6 m).
-Expected (2026-12-09 @ 6d6e34b, brig draft 3.1 m at load 0.5): the point (65, 160), 4.61 m of water
+Expected (2026-12-09 @ 6d6e34b, unchanged on 2026-12-15 @ 0d66b20 with the 4 m/s sailing-wind floor; brig draft 3.1 m at load 0.5): the point (65, 160), 4.61 m of water
 under the footprint, squat at 6 kn 0.182 m (formula: 0.157 m at 4.61 m; the step moves the hull
 shoreward); deep water 0.009 m. (On 2026-12-08, from the old line search: 0.171 m at about 4.5 m.)
 A squat of 0 in shallow water, or equal in both, is a regression.
