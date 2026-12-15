@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Market;
 
 /**
- * @phpstan-type Line array{target:int,value:int,flow:int,swing:int,priceStock?:int}
+ * @phpstan-type Line array{target:int,value:int,flow:int,swing:int}
  * @phpstan-type Band 'scarce'|'low'|'plenty'
  * @phpstan-type PublicQuote array{buy:int,sell:int,stockBand:Band,roomBand:Band}
- * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,startingPurseMinor:int}
+ * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,orderTolerancePercent:int,startingPurseMinor:int}
  * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int}
  * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>}
  */
@@ -133,10 +133,12 @@ final class MarketRules
                 default => 0,
             };
             $reserve = null === $good ? $tier['reserve'] : max(4, intdiv($tier['reserve'] * $good['reservePercent'], 100));
+            $target = max(2, intdiv($reserve * (100 - $bias + $code % 15 - 7), 100));
             $lines[$id] = [
-                'target' => max(2, intdiv($reserve * (100 - $bias + $code % 15 - 7), 100)),
+                'target' => $target,
                 'value' => intdiv(($good['baseMinor'] ?? $this->rules['baseMinor'][$id]) * (100 + $bias + $code % 11 - 5), 100),
-                'flow' => $tier['flow'], 'swing' => $tier['swing'],
+                // Recovery scales with the line: a line at the tier reserve recovers the tier flow, a small luxury line a share of it.
+                'flow' => max(1, intdiv($tier['flow'] * $target + $tier['reserve'] - 1, $tier['reserve'])), 'swing' => $tier['swing'],
             ];
         }
 
@@ -144,32 +146,50 @@ final class MarketRules
     }
 
     /**
-     * Posted price of one unit for the half-hour: buy prices round up, sell prices down.
+     * The order total for the units occupying stock slots lo..hi, rounded once against the
+     * captain: buys up, sales down. Slot b is the unit that moves the pricing stock between b − 1
+     * and b; it is priced at the midpoint, value × (1 + swing% × (target − b + ½) / target), so a
+     * unit bought and sold back crosses the same slot and loses only the spread. The arithmetic
+     * series is summed exactly in integers (doubled to keep the half). Splitting an order rounds
+     * more than once, so it never costs less (or earns more) than the single order.
      *
      * @param Line $line
      */
-    public function unit(array $line, bool $buy): int
+    private function series(array $line, int $lo, int $hi, bool $buy): int
     {
         $target = $line['target'];
-        $den = 10000 * $target;
-        $basis = $line['priceStock'] ?? $target;
-        $scaled = $line['value'] * (100 * $target + $line['swing'] * ($target - $basis)) * (100 + ($buy ? 1 : -1) * $this->rules['spread']);
+        $n = $hi - $lo + 1;
+        $slots = $n * (200 * $target + $line['swing'] * (2 * $target + 1)) - $line['swing'] * $n * ($lo + $hi);
+        $den = 20000 * $target;
+        $scaled = $line['value'] * $slots * (100 + ($buy ? 1 : -1) * $this->rules['spread']);
 
         return intdiv($scaled + ($buy ? $den - 1 : 0), $den);
     }
 
-    /** Public prices expose neither physical quantities nor the internal pricing balance.
+    /**
+     * Posted price of the next unit at this pricing stock: buy prices round up, sell prices down.
+     *
+     * @param Line $line
+     */
+    public function unit(array $line, int $basis, bool $buy): int
+    {
+        return $buy ? $this->series($line, $basis, $basis, true) : $this->series($line, $basis + 1, $basis + 1, false);
+    }
+
+    /**
+     * Public prices expose neither physical quantities nor the internal pricing balance: the live
+     * spot price (the next unit each way, merchant lots left out) and bands of the live stock.
      *
      * @param Line $line
      *
      * @return PublicQuote
      */
-    public function publicQuote(array $line, int $stock): array
+    public function publicQuote(array $line, int $stock, int $lots = 0): array
     {
         $target = $line['target'];
 
         return [
-            'buy' => $this->unit($line, true), 'sell' => $this->unit($line, false),
+            'buy' => $this->unit($line, $stock - $lots, true), 'sell' => $this->unit($line, $stock - $lots, false),
             'stockBand' => $this->band($stock, $target), 'roomBand' => $this->band(2 * $target - $stock, $target),
         ];
     }
@@ -190,9 +210,9 @@ final class MarketRules
      *
      * @param Line $line
      */
-    public function mid(array $line): int
+    public function mid(array $line, int $basis): int
     {
-        return intdiv($this->unit($line, true) + $this->unit($line, false), 2);
+        return intdiv($this->unit($line, $basis, true) + $this->unit($line, $basis, false), 2);
     }
 
     /** @param Line $line */
@@ -204,31 +224,30 @@ final class MarketRules
     }
 
     /**
-     * Follow the closing balance by at most one twentieth of the reserve per tick.
-     * After 60 ticks even a full swing and a return to equilibrium have been covered.
+     * Total of an order priced along the curve from the live stock, or null when the stock or the
+     * market's capacity cannot fill it. Merchant lots on the stalls (`lots`) can be bought and add
+     * to capacity but stay out of the price, so their expiry on the half-hour moves no price.
      *
      * @param Line $line
      */
-    public function priceStock(array $line, int $balance, int $basis, int $ticks): int
+    public function quote(array $line, int $stock, bool $buy, int $units, int $lots = 0): ?int
     {
-        $target = $line['target'];
-        $step = intdiv($target + 19, 20);
-        for ($i = max(0, $ticks - 60); $i < $ticks; ++$i) {
-            $close = max(0, min(2 * $target, $this->recover($line, $balance, $i)));
-            $basis += max(-$step, min($step, $close - $basis));
-        }
-
-        return $basis;
-    }
-
-    /** @param Line $line */
-    public function quote(array $line, int $stock, bool $buy, int $units): ?int
-    {
-        $target = $line['target'];
-        if ($units < 1 || ($buy ? $stock < $units : $stock + $units > 2 * $target)) {
+        if ($units < 1 || ($buy ? $stock < $units : $stock + $units > 2 * $line['target'])) {
             return null;
         }
+        $basis = $stock - $lots;
 
-        return $units * $this->unit($line, $buy);
+        return $buy ? $this->series($line, $basis - $units + 1, $basis, true) : $this->series($line, $basis + 1, $basis + $units, false);
+    }
+
+    /**
+     * The limit the game sends with a quote: the most a buy may cost or the least a sale may earn.
+     * Price moves within the tolerance fill; beyond it the order is refused with a new quote.
+     */
+    public function limit(int $total, bool $buy): int
+    {
+        $slack = intdiv($total * $this->rules['orderTolerancePercent'], 100);
+
+        return $buy ? $total + $slack : $total - $slack;
     }
 }

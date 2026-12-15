@@ -18,7 +18,7 @@ describe('solo store', () => {
       commodity: 'grain',
       side: 'buy',
       units: 5,
-      total,
+      maxTotal: total,
       epoch: 0,
     });
     expect(after.purse).toBe(board.purse - total);

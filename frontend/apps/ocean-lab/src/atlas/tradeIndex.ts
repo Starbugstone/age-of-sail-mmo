@@ -3,9 +3,9 @@ import { towns } from './directory';
 import { distance } from './geography';
 import type { Town } from './chart';
 import type { SoloStore } from './soloStore';
-import { mid, priceStock, profile, soloStocks, trade, type IndexEntry, type Line, type News } from './markets';
+import { mid, profile, recover, soloStocks, trade, type IndexEntry, type Line, type News } from './markets';
 
-// Mirror MarketIndex: pricing stock at or below 75% of the reserve is a shortage, 125% a glut.
+// Mirror MarketIndex: a pricing stock at or below 75% of the reserve is a shortage, 125% a glut.
 export const SHORT = 75,
   GLUT = 125;
 const KEEP = 4;
@@ -13,14 +13,14 @@ type Notable = { port: string; commodity: string; kind: 'short' | 'glut'; ratio:
 export type MapIndex = { goods: Record<string, IndexEntry>; notable: Notable[] };
 
 /** Average posted mid price per good over every town that trades it, and the most extreme stocks. */
-export function mapIndex(entries: Iterable<{ port: string; commodity: string; line: Line }>): MapIndex {
+export function mapIndex(entries: Iterable<{ port: string; commodity: string; line: Line; basis: number }>): MapIndex {
   const sum: Record<string, number> = {},
     count: Record<string, number> = {};
   const lists: Record<'short' | 'glut', Record<string, Notable[]>> = { short: {}, glut: {} };
-  for (const { port, commodity: id, line } of entries) {
-    sum[id] = (sum[id] ?? 0) + mid(line);
+  for (const { port, commodity: id, line, basis } of entries) {
+    sum[id] = (sum[id] ?? 0) + mid(line, basis);
     count[id] = (count[id] ?? 0) + 1;
-    const ratio = Math.floor((100 * (line.priceStock ?? line.target) + Math.floor(line.target / 2)) / line.target);
+    const ratio = Math.floor((100 * basis + Math.floor(line.target / 2)) / line.target);
     const kind = ratio <= SHORT ? 'short' : ratio >= GLUT ? 'glut' : null;
     if (kind) (lists[kind][id] ??= []).push({ port, commodity: id, kind, ratio });
   }
@@ -35,7 +35,7 @@ export function mapIndex(entries: Iterable<{ port: string; commodity: string; li
   return { goods, notable };
 }
 
-/** Every listed line on the map at its defaults or, in solo play, at the saved pricing stock. */
+/** Every listed line on the map at its defaults or, in solo play, at the saved stock as it recovers. */
 export function* survey(saved: ReturnType<typeof soloStocks> = {}, now = Date.now()) {
   const tick = Math.floor(now / 1000 / rules.tickSeconds);
   for (const town of towns) {
@@ -43,14 +43,13 @@ export function* survey(saved: ReturnType<typeof soloStocks> = {}, now = Date.no
     for (const id of market.goods) {
       const line: Line = market.line(id);
       const at = saved[town.id + '/' + id];
-      if (at) line.priceStock = priceStock(line, at.units, at.priceStock ?? at.units, tick - at.tick);
-      yield { port: town.id, commodity: id, line };
+      yield { port: town.id, commodity: id, line, basis: at ? recover(line, at.units, tick - at.tick) : line.target };
     }
   }
 }
 
 let cached: { key: string; index: MapIndex } | undefined;
-/** The solo world's index. Prices only move on the half-hour or after a solo trade. */
+/** The solo world's index. Prices move after a solo trade and as stock recovers on the half-hour. */
 export function soloIndex(store: SoloStore, now = Date.now()) {
   const saved = soloStocks(store);
   const key = Math.floor(now / 1000 / rules.tickSeconds) + JSON.stringify(saved);

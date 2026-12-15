@@ -90,15 +90,15 @@ it('limits quantities by stock, purse and cargo and balances private transfers',
     board = soloMarket(store, venice);
   const line = profile(venice).line('grain');
   expect(lotLimits({ ...board, purse: 186 }, line, commodities[0]!).buy).toBe(1);
-  const order = { commodity: 'grain', units: 5, total: 930, commandId: 'solo', epoch: 0 };
-  const bought = soloMarket(store, venice, { ...order, side: 'buy' });
-  const saved = soloMarket(store, venice, { ...order, side: 'store', total: 0 });
+  const order = { commodity: 'grain', units: 5, commandId: 'solo', epoch: 0 };
+  const bought = soloMarket(store, venice, { ...order, side: 'buy', maxTotal: 930 });
+  const saved = soloMarket(store, venice, { ...order, side: 'store' });
   expect(saved.entrepot?.grain).toBe(5);
   expect(saved.stock).toEqual(bought.stock);
-  const taken = soloMarket(store, findTowns('Burano')[0]!, { ...order, side: 'withdraw', total: 0 });
+  const taken = soloMarket(store, findTowns('Burano')[0]!, { ...order, side: 'withdraw' });
   expect(taken.hold).toEqual(bought.hold);
   expect(taken.purse).toEqual(bought.purse);
-  expect(() => soloMarket(store, venice, { ...order, side: 'withdraw', total: 0 })).toThrow();
+  expect(() => soloMarket(store, venice, { ...order, side: 'withdraw' })).toThrow();
 });
 
 it('allows a solo brig to anchor on every active reef and refuses yesterday’s coordinates', () => {
@@ -152,7 +152,14 @@ it('plots the nearest daily grounds around islands and sells a timed haul throug
   const commodity = 'fresh-fish';
   const line = profile(venice).line(commodity);
   const total = quote(line, board.stock[commodity]!, 'sell', 4)!;
-  const sold = soloMarket(store, venice, { commodity, side: 'sell', units: 4, total, commandId: 'fish', epoch: 0 });
+  const sold = soloMarket(store, venice, {
+    commodity,
+    side: 'sell',
+    units: 4,
+    minTotal: total,
+    commandId: 'fish',
+    epoch: 0,
+  });
   expect(sold.purse).toBe(board.purse + total);
   expect(sold.hold[commodity]).toBe(0);
 });

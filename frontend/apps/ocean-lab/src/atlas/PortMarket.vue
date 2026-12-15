@@ -11,20 +11,25 @@ import {
   cargoCapacityKg,
   goodsById,
   mass,
+  limitFields,
+  nthUnit,
   posted,
   costRecorded,
   paidEach,
+  priceHolds,
   profile,
+  profitableUnits,
   quote,
   soloMarket,
   type Board,
   type PublicQuote,
   type Order,
+  type Receipt,
   type Side,
 } from './markets';
 import CargoInventory from './CargoInventory.vue';
 import ProductFinder from './ProductFinder.vue';
-import { newCommandId, OrderRefused, requestMarket } from './marketRequest';
+import { newCommandId, OrderRefused, requestMarket, requestTrade } from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
 import { arrivalHint, laneTag, type ArrivalBoard } from './arrivals';
 const props = defineProps<{
@@ -150,8 +155,10 @@ const rows = computed(() => {
   return shown.map((c) => {
     const prices = posted(b, c.id);
     const traded = !!prices;
+    // Exact stock, lots and lines only at the quay; elsewhere the board carries public quotes.
     const line = canTrade.value ? b.lines?.[c.id] : undefined;
-    const stock = line ? b.stock[c.id] : undefined;
+    const stock = line ? (b.stock[c.id] ?? line.target) : undefined;
+    const lots = line ? (b.lots?.[c.id] ?? 0) : 0;
     const max = line ? lotLimits(b, line, c) : { buy: 0, sell: 0 };
     const qty = Number(amounts.value[c.id] ?? 1);
     // Remote comparisons estimate a cargo without using an exact stock or buyer limit.
@@ -159,14 +166,41 @@ const rows = computed(() => {
     const valid = Number.isSafeInteger(qty) && qty >= 1 && qty <= limit;
     const totalFor = (side: 'buy' | 'sell') => {
       if (!prices || !Number.isSafeInteger(qty) || qty < 1 || qty > 10000) return null;
-      return line && stock !== undefined ? quote(line, stock, side, qty) : prices[side] * qty;
+      // At the quay the whole order is priced along the curve; elsewhere it is an estimate at the posted price.
+      return line && stock !== undefined ? quote(line, stock, side, qty, lots) : prices[side] * qty;
     };
     const buy = totalFor('buy');
     const there = other.value && posted(other.value, c.id);
-    const margin = buy !== null && there ? there.sell * qty - buy : null;
+    // Solo boards carry every line, so a solo comparison prices the resale along the destination's curve too.
+    const thereLine = other.value?.lines?.[c.id];
+    const thereStock = thereLine ? (other.value!.stock[c.id] ?? thereLine.target) : 0,
+      thereLots = other.value?.lots?.[c.id] ?? 0;
+    const resale = !there
+      ? null
+      : thereLine
+        ? quote(thereLine, thereStock, 'sell', qty, thereLots)
+        : Number.isSafeInteger(qty) && qty >= 1
+          ? there.sell * qty
+          : null;
+    const margin = buy !== null && resale !== null ? resale - buy : null;
     const held = b.hold[c.id] ?? 0;
     const paid = paidEach(b.cost?.hold[c.id], held);
-    const sellPrice = prices?.sell ?? 0;
+    const buyPrice = prices?.buy ?? 0,
+      sellPrice = prices?.sell ?? 0;
+    // Max profitable: buy while the last unit still resells dearer at the compared port; sell while it beats the price paid.
+    const profitable = {
+      buy:
+        line && stock !== undefined && compare.value && there
+          ? profitableUnits(max.buy, (n) => ({
+              cost: nthUnit(line, stock, 'buy', n, lots),
+              gain: thereLine ? nthUnit(thereLine, thereStock, 'sell', n, thereLots) : there.sell,
+            }))
+          : null,
+      sell:
+        line && stock !== undefined && paid !== null
+          ? profitableUnits(max.sell, (n) => ({ cost: paid, gain: nthUnit(line, stock, 'sell', n, lots) }))
+          : null,
+    };
     return {
       ...c,
       traded,
@@ -178,18 +212,27 @@ const rows = computed(() => {
       gain: traded && paid !== null ? sellPrice - paid : null,
       qty,
       limit,
-      buyPrice: prices?.buy ?? 0,
+      buyPrice,
+      sellPrice,
+      // How many units trade at the posted price on average before the curve moves it a soldo.
+      holds:
+        line && stock !== undefined
+          ? {
+              buy: priceHolds(line, stock, 'buy', stock, lots),
+              sell: priceHolds(line, stock, 'sell', 2 * line.target, lots),
+            }
+          : null,
       destination: there,
       prices,
-      sellPrice,
       versus: prices ? versus(prices, c.id) : null,
       max,
+      profitable,
       margin,
       rating:
         stock !== undefined && line
-          ? stock < line.target
+          ? stock - lots < line.target
             ? 'Short'
-            : stock > line.target
+            : stock - lots > line.target
               ? 'Surplus'
               : 'Steady'
           : 'Market',
@@ -206,7 +249,13 @@ const rows = computed(() => {
       orders: sides.map((side) => {
         const total = totalFor(side);
         const after = kg + (side === 'buy' ? 1 : -1) * qty * c.unitMassKg;
-        return { side, total, after, enabled: valid && qty <= max[side] && total !== null };
+        const unit = side === 'buy' ? buyPrice : sellPrice;
+        // Average unit price of this order and how far the curve moves it from the posted price.
+        const summary =
+          line && total !== null && valid
+            ? { average: total / qty, bulk: unit ? (100 * (total - qty * unit)) / (qty * unit) : 0 }
+            : null;
+        return { side, total, after, summary, enabled: valid && qty <= max[side] && total !== null };
       }),
     };
   });
@@ -215,37 +264,63 @@ function step(id: string, delta: number) {
   amounts.value[id] = Math.max(1, Math.trunc(Number(amounts.value[id] ?? 1)) + delta);
 }
 const retry = shallowRef<Order>();
+/** The total the board quoted for the order in flight, to show any price move on the receipt. */
+let quoted: number | null = null;
+function receiptText(order: Order, filled: number | undefined) {
+  const verb = { buy: 'Bought', sell: 'Sold', store: 'Stored', withdraw: 'Withdrew' }[order.side];
+  const item = goodsById.get(order.commodity)!;
+  const label =
+    props.storage || item.id === 'fresh-fish'
+      ? (order.units === 1 ? item.unit : item.unitPlural) + ' of ' + item.name.toLowerCase()
+      : '× ' + item.name;
+  const text = verb + ' ' + order.units + ' ' + label;
+  if (props.storage || filled === undefined) return text + '.';
+  const paid = text + ' for ' + silver(filled) + ' silver (avg ' + silver(filled / order.units) + ').';
+  if (quoted === null || filled === quoted) return paid;
+  // Adverse for a buy when it cost more, for a sale when it earned less; within the limit either way.
+  const worse = order.side === 'buy' ? filled - quoted : quoted - filled;
+  const pct = Math.abs((100 * worse) / quoted).toFixed(1);
+  return (
+    paid +
+    (worse > 0
+      ? ' The price moved ' + silver(worse) + ' silver (' + pct + '%) against your quote, within the 2% limit.'
+      : ' The price moved ' + silver(-worse) + ' silver (' + pct + '%) in your favour.')
+  );
+}
 async function load(order?: Order, automatic = false) {
   if (busy.value) return;
   busy.value = true;
   if (!automatic) message.value = '';
   try {
+    let receipt: Receipt | null | undefined;
     if (props.online) {
       retry.value = order;
-      board.value = await requestMarket(props.town.id, order);
+      ({ board: board.value, receipt } = await requestTrade(props.town.id, order));
       retry.value = undefined;
     } else {
       const run = () => soloMarket(props.store, props.town, order);
-      board.value = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
+      const next = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
+      ({ receipt } = next);
+      board.value = next;
     }
     emit('cargo', mass(board.value.hold));
-    if (order) {
-      const verb = { buy: 'Bought', sell: 'Sold', store: 'Stored', withdraw: 'Withdrew' }[order.side];
-      const item = goodsById.get(order.commodity)!;
-      const label =
-        props.storage || item.id === 'fresh-fish'
-          ? (order.units === 1 ? item.unit : item.unitPlural) + ' of ' + item.name.toLowerCase()
-          : '× ' + item.name;
-      message.value =
-        verb + ' ' + order.units + ' ' + label + (props.storage ? '.' : ' for ' + silver(order.total) + ' silver.');
-    }
+    if (order) message.value = receiptText(order, receipt?.total);
   } catch (e) {
     if (e instanceof OrderRefused) retry.value = undefined;
-    message.value = retry.value
-      ? 'Confirmation lost. Retry the same order to check it.'
-      : e instanceof Error
-        ? e.message
-        : 'Market unavailable.';
+    if (retry.value) message.value = 'Confirmation lost. Retry the same order to check it.';
+    else {
+      message.value = e instanceof Error ? e.message : 'Market unavailable.';
+      // A refused order re-quotes: reload the board so every total shows the new price, then order again.
+      if (order && (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)) {
+        try {
+          board.value = props.online ? await requestMarket(props.town.id) : soloMarket(props.store, props.town);
+          const total = e instanceof OrderRefused ? e.refusal.total : undefined;
+          if (total !== undefined) message.value += ' Now ' + silver(total) + ' silver for ' + order.units + '.';
+        } catch {
+          // Keep the refusal on screen; Refresh reloads the board.
+        }
+      }
+    }
   } finally {
     busy.value = false;
   }
@@ -253,7 +328,10 @@ async function load(order?: Order, automatic = false) {
 function order(commodity: string, side: Side, total: number | null, units: number) {
   if (total === null || !canTrade.value || retry.value) return;
   const commandId = newCommandId();
-  void load({ commodity, side, total, units, epoch: props.ship?.epoch ?? 0, commandId });
+  const priced = side === 'buy' || side === 'sell';
+  quoted = priced ? total : null;
+  const limit = priced ? limitFields(total, side) : {};
+  void load({ commodity, side, units, epoch: props.ship?.epoch ?? 0, commandId, ...limit });
 }
 let refreshTimer: number | undefined;
 onMounted(() => {
@@ -286,7 +364,7 @@ watch(atQuay, (arrived) => {
           ></span
         >
         <span class="subtle">{{
-          canTrade ? 'Unit prices update every 30 minutes' : 'Estimates · exact stock at the quay'
+          canTrade ? 'Each unit moves the price; totals price the whole order' : 'Estimates · exact stock at the quay'
         }}</span>
       </div>
       <div v-if="!storage" class="tools">
@@ -388,7 +466,11 @@ watch(atQuay, (arrived) => {
         </div>
         <div v-else class="prices">
           <strong class="price-rating">{{ c.role ?? c.rating }}</strong>
-          <span>Buy {{ silver(c.buyPrice) }} · Sell {{ silver(c.sellPrice) }} each</span>
+          <span>Buy {{ silver(c.buyPrice) }} · Sell {{ silver(c.sellPrice) }} for the next unit</span>
+          <span v-if="c.holds" class="subtle" data-testid="price-holds"
+            >Posted price holds for {{ c.holds.buy.toLocaleString('en') }} bought ·
+            {{ c.holds.sell.toLocaleString('en') }} sold</span
+          >
           <span v-if="c.versus" :class="'versus ' + c.versus.band" data-testid="versus-average"
             >{{ c.versus.text }} <span class="subtle">({{ silver(c.versus.avg) }})</span></span
           >
@@ -430,6 +512,20 @@ watch(atQuay, (arrived) => {
             <button v-for="side in sides" :key="side" :disabled="!c.max[side]" @click="amounts[c.id] = c.max[side]">
               Max {{ side }}
             </button>
+            <template v-for="side in ['buy', 'sell'] as const" :key="'p' + side">
+              <button
+                v-if="!storage && c.profitable[side] !== null"
+                :disabled="!c.profitable[side]"
+                :title="
+                  side === 'buy'
+                    ? 'Stop where the next unit no longer resells dearer at ' + compare?.name
+                    : 'Stop where the next unit sells for less than you paid on average'
+                "
+                @click="amounts[c.id] = c.profitable[side]!"
+              >
+                Max profitable {{ side }}
+              </button>
+            </template>
           </div>
         </div>
         <div class="orders">
@@ -441,6 +537,15 @@ watch(atQuay, (arrived) => {
             >
               <span>{{ names[o.side] }}</span><strong>{{ o.total === null ? '—' : silver(o.total) }}</strong>
             </button>
+            <span v-if="o.summary" class="subtle" data-testid="order-summary"
+              >{{ c.qty.toLocaleString('en') }} {{ c.qty === 1 ? c.unit : c.unitPlural }} · avg
+              {{ silver(o.summary.average) }}
+              {{
+                Math.abs(o.summary.bulk) < 0.05
+                  ? '(posted price)'
+                  : '(' + (o.summary.bulk > 0 ? '+' : '−') + Math.abs(o.summary.bulk).toFixed(1) + '% bulk)'
+              }}</span
+            >
             <span class="subtle">{{
               !canTrade
                 ? 'Estimate'

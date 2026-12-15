@@ -63,7 +63,7 @@ it('keeps silver, cargo and standing together in old and new saves and never pay
   expect(localStanding(store)).toMatchObject({ sequence: 1, reputation: 15, paid: 1 });
   expect(soloInventory(store)).toMatchObject({ purse: 30300, hold: { 'fresh-fish': 2 } });
   const venice = findTowns('Venice')[0]!;
-  soloMarket(store, venice, { commodity: 'grain', units: 5, total: 930, commandId: 'solo', epoch: 0, side: 'buy' });
+  soloMarket(store, venice, { commodity: 'grain', units: 5, maxTotal: 930, commandId: 'solo', epoch: 0, side: 'buy' });
   expect(soloSignal(store, order, [], now + 240000)).toEqual(first);
   expect(localStanding(store)).toEqual(first.standing);
   expect(soloInventory(store)).toMatchObject({ purse: 29370, hold: { 'fresh-fish': 2, grain: 5 } });
