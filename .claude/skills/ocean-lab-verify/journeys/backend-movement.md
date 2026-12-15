@@ -13,10 +13,13 @@ Several stacks share this machine (on 2026-12-13: `aos-backend` on 8610/3317, `a
 ```sh
 export COMPOSE_PROJECT_NAME=aos-verify API_PORT=8630 MAILPIT_PORT=8632 DB_PORT=8633 ADMINER_PORT=8631
 docker compose -f .docker/compose.yaml --env-file .docker/.env up -d --build db php mailpit
+# A fresh worktree has no backend/vendor/: install it once (git-ignored). Without it /api/health prints a
+# PHP fatal with status 200, so the container still reports healthy.
+docker compose -f .docker/compose.yaml --env-file .docker/.env exec -T -u app php composer install --no-interaction
 # On an empty volume, migrate before waiting for a healthy PHP service.
 make migrate       # /api/health answers 503 until the user_account table exists; then the container turns healthy
 curl -s http://127.0.0.1:$API_PORT/api/health            # {"status":"ok"}
-make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit (the CI gate, about 20 s)
+make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit (the CI gate; 385 tests on 2026-12-15)
 ```
 
 Accounts without a prompt: `app:user:create` reads `AOS_PASSWORD` from the environment
@@ -63,9 +66,11 @@ rm -f "$J"
 | `headingDeg` 400 / `epoch` 0 | 422 `validation_failed` with `fields` |
 | leave, then sync | 200 `{serverTimeMs}`, then 409 `lease_expired` |
 | join without a session | 401 `unauthenticated` |
+| join while a long offline voyage still catches up | 202 `{catchingUp: true}`: poll join again |
 
-The retired `sea:lab-region` returns 422. Each join advances the captain's epoch,
-so use the value in the latest response.
+The retired `sea:lab-region` returns 422 `scene_unknown`. Each join advances the captain's epoch,
+so use the value in the latest response. `curl -f` stops at the first 4xx: to read the 409 and 422
+rows, call `curl -sS -w ' %{http_code}\n'` without `-f`.
 
 ## Admin world view
 
@@ -96,10 +101,16 @@ node tools/sync/trial.mjs load --captains 2 --seconds 120 --base http://127.0.0.
 ```
 
 Both defaults (`--base http://127.0.0.1:8620`, `--compose-project aos-sync`) point at another
-agent's stack: always pass your own. `two` takes about 3 min, prints 30 PASS lines (join, rosters,
-five intents, stale seq, superseded takeover, lease expiry, frozen-pose re-join, leave, ordering)
-and exits 1 on any failure; its error summary lists the expected 409s and the two
-`invalid_credentials` logins that create the accounts on a first run. Numbers from the local stack
+agent's stack: always pass your own. `two` takes about 3 min, prints 30 checks (join, rosters,
+seven accepted intents, stale seq, superseded takeover, lease expiry, frozen-pose re-join, leave,
+ordering) and exits 1 on any failure; its error summary lists the expected 409s and the two
+`invalid_credentials` logins that create the accounts on a first run.
+**Known stale checks (2026-12-15 @ 0d66b20):** `two` prints 27 PASS and 3 FAIL and exits 1:
+"B roster drops A after the lease", "B never lists A past its lease" and "B roster drops A after
+leave". Since offline voyages a captain's ship stays in other rosters with `away: true`
+([away ships](../../../../docs/movement-sync.md#away-ships)), so those three checks in
+`tools/sync/trial.mjs` predate the product rule. Treat exactly those three as known until the
+harness is updated; any other FAIL is real. Numbers from the local stack
 are not hosting capacity.
 
 ## Shared sea in the game
@@ -150,13 +161,37 @@ Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/inde
 `headingDeg`, `speedMs`, `opacity`, `visible`, `label` (spoken form, "Guest 4821 (guest)") and
 `nameplate` (`{text, tag, opacity}` or null when none is drawn), plus `guestVoyageEnded`). It is not part of `control.inspect()`. Units: `unit.sh multiplayer net-sync`.
 
+## Online build journeys
+
+The real online game (front door, accounts, guests, shared quay markets) is the Playwright project
+`online` (`frontend/e2e/online.spec.ts`, 13 tests). `run.sh` cannot run it and it is not in `all`
+or CI. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
+migrated), then with the same variables plus a free `LAB_PORT`:
+
+```sh
+export COMPOSE_PROJECT_NAME=aos-verify LAB_PORT=5191 API_PORT=8630 ADMINER_PORT=8631 MAILPIT_PORT=8632 DB_PORT=8633
+make journeys-online > "$LOG" 2>&1              # or E2E_ARGS="-g 'two captains'" for one test
+```
+
+`journeys-online` force-recreates this project's `ocean-lab` with `LAB_MODE=online` (Vite proxies
+`/api` and the account pages to php), migrates, clears the rate limiter and runs the suite in the
+e2e container, which reads confirmation emails from `MAILPIT_URL=http://mailpit:8025`. The lab
+stays in online mode afterwards: stop it with `$S/down.sh` and the same `COMPOSE_PROJECT_NAME`
+(keeps the database volume). Measured 2026-12-15 @ 0d66b20 at load 25–50: 9 of 13 passed in 32 min;
+the Venice quay purchase, two captains in two tabs, the captain/guest nameplates and ashore
+together failed, and two captains failed again alone (the mate's remote stayed at (0, 0), not
+drawn). Not yet separated from load; a reused database also keeps earlier runs' captains in every
+roster as away ships (7 days). Use a project of your own: on
+your main lab project it would replace your fixture lab.
+
 ## Guests and nameplates
 
 A guest voyage starts with `POST /api/v1/auth/guest` and an empty JSON body (`{}`); the answer is
 201 `{"guest":{"label":"Guest 4821"}}` (200 for a session that already holds one), 403
 `guest_play_closed` while the switch at `/admin/settings` is off, 503 `guest_capacity` at the cap.
 The guest then uses the same movement routes as a captain. The online build joins on its own for a
-signed-in captain or a guest (`?mp=0` opts a tab out); the lab keeps `?mp=1`.
+signed-in captain or a guest (every online-mode page shares the sea; there is no opt-out
+parameter); the lab keeps `?mp=1`.
 
 Two browsers, one captain and one guest, each reading the other's nameplate:
 `frontend/e2e/online.spec.ts` ("a captain and a guest see each other ...", `make journeys-online`).
