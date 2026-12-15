@@ -48,7 +48,6 @@ final class RegionalEventsTest extends TestCase
         self::assertSame(array_map(static fn (array $e): string => $e['key'], $events), array_values(array_unique(array_map(static fn (array $e): string => $e['key'], $pieces))));
         $other = new RegionalEvents(self::dir(), 7);
         self::assertNotSame($events, $other->between(self::DAY, self::DAY + 48 * 60), 'Another seed draws another schedule.');
-        self::assertNotSame(RegionalEvents::secretSeed('a'), RegionalEvents::secretSeed('b'));
         self::assertSame([], (new RegionalEvents(self::dir(), null, false))->between(self::DAY, self::DAY + 48 * 60), 'Disabled, every window is calm.');
     }
 
@@ -232,8 +231,34 @@ final class RegionalEventsTest extends TestCase
         self::assertSame($versions[3], $versions[4], 'A full-strength event holds the key.');
         self::assertCount(4, array_unique($versions), 'Calm, each ramp step and full strength differ.');
         self::assertStringEndsWith('-calm', $rules->version($calm));
-        self::assertNotSame($rules->version($calm), (new MarketRules(self::dir(), 'secret'))->version($calm), 'The server schedule keys apart from the public one.');
+        self::assertNotSame($rules->version($calm), (new MarketRules(self::dir(), 4242))->version($calm), 'The server schedule keys apart from the public one.');
         self::assertNotSame($rules->version($calm), (new MarketRules(self::dir(), null, false))->version($calm));
+    }
+
+    public function testTheServerSeedIsItsOwnSettingAndProductionRequiresIt(): void
+    {
+        self::assertSame(123456789, MarketRules::eventSeed(' 123456789 ', 'prod', true));
+        self::assertSame(999_999_999_999_999_999, MarketRules::eventSeed('999999999999999999', 'prod', true));
+        foreach (['dev', 'test'] as $env) {
+            self::assertNull(MarketRules::eventSeed('', $env, true), 'Unset, '.$env.' uses the public seed.');
+        }
+        self::assertNull(MarketRules::eventSeed('', 'prod', false), 'Calm markets need no seed.');
+        foreach (['', '0', '-5', '12a', '1e9', '0123', '1000000000000000000'] as $raw) {
+            try {
+                MarketRules::eventSeed($raw, 'prod', true);
+                self::fail('Accepted '.var_export($raw, true));
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString('MARKET_EVENT_SEED', $e->getMessage());
+            }
+        }
+
+        $public = new MarketRules(self::dir());
+        $a = MarketRules::fromEnv(self::dir(), '4242', 'prod', true);
+        $b = new MarketRules(self::dir(), 4243);
+        self::assertSame($a->events()->between(self::DAY, self::DAY + 48 * 60), (new RegionalEvents(self::dir(), 4242))->between(self::DAY, self::DAY + 48 * 60));
+        self::assertNotSame($a->events()->between(self::DAY, self::DAY + 48 * 60), $b->events()->between(self::DAY, self::DAY + 48 * 60), 'Changing the seed redraws the schedule.');
+        self::assertNotSame($public->events()->between(self::DAY, self::DAY + 48 * 60), $a->events()->between(self::DAY, self::DAY + 48 * 60));
+        self::assertNotSame($a->version(self::DAY), $b->version(self::DAY), 'Every price cache keys on the seed.');
     }
 
     public function testEventsMoveTheirLineOnlyAtOnePlace(): void

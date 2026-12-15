@@ -70,12 +70,6 @@ final class RegionalEvents
         }
     }
 
-    /** The server's own schedule: a seed nobody can read from the public data, so the future stays unknown. */
-    public static function secretSeed(string $secret): int
-    {
-        return (int) hexdec(substr(hash_hmac('sha256', 'market-events', $secret), 0, 8));
-    }
-
     public function region(string $port): ?string
     {
         return $this->ports[$port] ?? null;

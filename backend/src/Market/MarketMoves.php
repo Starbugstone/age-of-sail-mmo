@@ -305,7 +305,7 @@ final class MarketMoves
 
     /**
      * What the feed says about an event entry, read back from its key alone, so the entry keeps
-     * its wording even if the schedule is later redrawn (a new APP_SECRET).
+     * its wording even if the schedule is later redrawn (a new MARKET_EVENT_SEED).
      *
      * @return EventInfo|null
      */

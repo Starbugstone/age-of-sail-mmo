@@ -74,7 +74,7 @@ $server = null;
 try {
     $deployer = new SiteBuild($config);
     file_put_contents("$root/shared/.env.local", implode("\n", [
-        'APP_ENV=prod', 'APP_DEBUG=0', 'APP_SECRET='.bin2hex(random_bytes(32)), 'DEFAULT_URI=https://aos.example.test',
+        'APP_ENV=prod', 'APP_DEBUG=0', 'APP_SECRET='.bin2hex(random_bytes(32)), 'MARKET_EVENT_SEED='.random_int(1, 999_999_999), 'DEFAULT_URI=https://aos.example.test',
         'DATABASE_URL="'.$databaseUrl.'"', 'MAILER_DSN=null://null', '',
     ]));
     chmod("$root/shared/.env.local", 0600);

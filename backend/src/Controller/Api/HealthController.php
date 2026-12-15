@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Market\MarketRules;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -14,7 +15,9 @@ use Symfony\Component\Routing\Attribute\Route;
  * Readiness check used by the o2switch deployment controller (docs/deployment.md) and the
  * Docker healthcheck. The controller requires exactly {"status":"ok"} and an X-Release-Id
  * header naming the release it just activated; it writes that id to public/release.txt.
- * The query fails until the migrations have created the account table.
+ * The query fails until the migrations have created the account table, and the check fails
+ * while production lacks its market event seed (MarketRules::eventSeed), so such a release
+ * never goes live.
  */
 final class HealthController
 {
@@ -26,6 +29,9 @@ final class HealthController
         LoggerInterface $logger,
         string $sharedDataDir,
         #[Autowire('%kernel.project_dir%/public/release.txt')] string $releaseFile,
+        #[Autowire('%env(MARKET_EVENT_SEED)%')] string $marketEventSeed,
+        #[Autowire('%kernel.environment%')] string $environment,
+        #[Autowire('%env(bool:MARKET_EVENTS)%')] bool $marketEvents,
     ): JsonResponse {
         $headers = ['Cache-Control' => 'no-store'];
         $release = is_file($releaseFile) ? trim((string) file_get_contents($releaseFile)) : '';
@@ -34,6 +40,7 @@ final class HealthController
         }
         try {
             $db->fetchOne('SELECT 1 FROM user_account LIMIT 1');
+            MarketRules::eventSeed($marketEventSeed, $environment, $marketEvents);
             foreach (['economy/coastal-markets.json', 'world/mediterranean/manifest.json', 'world/mediterranean/bands.bin'] as $file) {
                 if (!is_readable($sharedDataDir.'/'.$file)) {
                     throw new \RuntimeException('Missing game data: '.$file);

@@ -40,12 +40,12 @@ final class MarketRules
     private array $base = [];
 
     /**
-     * @param string|null $marketEventSecret The server passes its app secret, so its event schedule
-     *                                       cannot be read from the public data; null uses the public
-     *                                       seed (solo play, parity vectors)
-     * @param bool        $marketEvents      false keeps every market calm (MARKET_EVENTS=0 in the test env)
+     * @param int|null $marketEventSeed The server's own schedule seed (MARKET_EVENT_SEED), so its
+     *                                  events cannot be read from the public data; null uses the
+     *                                  public seed (solo play, parity vectors, dev and test)
+     * @param bool     $marketEvents    false keeps every market calm (MARKET_EVENTS=0 in the test env)
      */
-    public function __construct(string $sharedDataDir, ?string $marketEventSecret = null, bool $marketEvents = true)
+    public function __construct(string $sharedDataDir, ?int $marketEventSeed = null, bool $marketEvents = true)
     {
         /** @var Rules $rules */
         $rules = json_decode((string) file_get_contents($sharedDataDir.'/economy/coastal-markets.json'), true, 32, \JSON_THROW_ON_ERROR);
@@ -71,8 +71,38 @@ final class MarketRules
         $ports = json_decode($table, true, 32, \JSON_THROW_ON_ERROR);
         $this->towns = $ports['towns'];
         $events = (string) file_get_contents($sharedDataDir.'/economy/market-events.json').file_get_contents($sharedDataDir.'/economy/market-regions.json');
-        $this->events = new RegionalEvents($sharedDataDir, null === $marketEventSecret ? null : RegionalEvents::secretSeed($marketEventSecret), $marketEvents);
-        $this->version = substr(md5($catalogue.$table.$events.json_encode($this->rules, \JSON_THROW_ON_ERROR).($marketEventSecret ?? '').($marketEvents ? '' : 'calm')), 0, 12);
+        $this->events = new RegionalEvents($sharedDataDir, $marketEventSeed, $marketEvents);
+        $this->version = substr(md5($catalogue.$table.$events.json_encode($this->rules, \JSON_THROW_ON_ERROR).($marketEventSeed ?? 'public').($marketEvents ? '' : 'calm')), 0, 12);
+    }
+
+    /** The container's factory: the schedule seed from MARKET_EVENT_SEED (see eventSeed()). */
+    public static function fromEnv(string $sharedDataDir, string $marketEventSeed, string $environment, bool $marketEvents): self
+    {
+        return new self($sharedDataDir, self::eventSeed($marketEventSeed, $environment, $marketEvents), $marketEvents);
+    }
+
+    /**
+     * The online event schedule's seed (docs/economy.md#regional-market-events). It is its own
+     * setting, not derived from APP_SECRET, so rotating the secret never redraws the economy and a
+     * leaked secret does not reveal the schedule. Changing it redraws every coming event. Unset,
+     * dev and test use the public seed; production with events on refuses to run without it, and
+     * the readiness check reports that before a release goes live.
+     */
+    public static function eventSeed(string $raw, string $environment, bool $marketEvents): ?int
+    {
+        $raw = trim($raw);
+        if ('' === $raw) {
+            if ('prod' === $environment && $marketEvents) {
+                throw new \RuntimeException('Set MARKET_EVENT_SEED to a private positive integer, or MARKET_EVENTS=0 (docs/deployment.md).');
+            }
+
+            return null;
+        }
+        if (1 !== preg_match('/^[1-9]\d{0,17}$/D', $raw)) {
+            throw new \RuntimeException('MARKET_EVENT_SEED must be a positive integer of at most 18 digits.');
+        }
+
+        return (int) $raw;
     }
 
     /**

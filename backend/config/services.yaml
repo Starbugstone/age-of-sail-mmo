@@ -13,6 +13,8 @@ parameters:
     # Regional market events (docs/economy.md#regional-market-events) are on unless MARKET_EVENTS=0;
     # the test env turns them off so fixed prices stay fixed, and event tests turn them back on.
     env(MARKET_EVENTS): '1'
+    # Unset: dev and test use the public seed; production must set it (docs/deployment.md).
+    env(MARKET_EVENT_SEED): ''
     # Market price history (docs/economy.md#price-history). Tuning default: half-hour ticks kept,
     # 144 = 3 days (maintainer, 2026-12-15). Each line also keeps its latest older row as the chart's opening price.
     app.market.history_ticks: 144
@@ -33,11 +35,14 @@ services:
     App\:
         resource: '../src/'
 
-    # The online event schedule is seeded from the app secret, so it cannot be read ahead from the
-    # public data (docs/economy.md#regional-market-events). Rotating APP_SECRET redraws it.
+    # The online event schedule has its own private seed, MARKET_EVENT_SEED, so it cannot be read
+    # ahead from the public data and rotating APP_SECRET never redraws it. Changing the seed
+    # redraws every coming event (docs/economy.md#regional-market-events).
     App\Market\MarketRules:
+        factory: [null, 'fromEnv']
         arguments:
-            $marketEventSecret: '%kernel.secret%'
+            $marketEventSeed: '%env(MARKET_EVENT_SEED)%'
+            $environment: '%kernel.environment%'
             $marketEvents: '%env(bool:MARKET_EVENTS)%'
 
     app.session_pdo:
