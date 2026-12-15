@@ -104,9 +104,10 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await atlas.getByRole('button', { name: 'Market', exact: true }).click();
   await atlas.getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
   await atlas.getByRole('button', { name: 'Buy Grain' }).click();
-  await expect(atlas.getByRole('status')).toContainText('Bought 5 × Grain for 9.30 silver');
+  await expect(atlas.getByRole('status')).toContainText('Bought 5 × Grain for 9.30 silver (avg 1.86)');
+  // Selling the same sacks back crosses the same stock: only the spread is lost.
   await atlas.getByRole('button', { name: 'Sell Grain' }).click();
-  await expect(atlas.getByRole('status')).toContainText('Sold 5 × Grain for 8.40 silver');
+  await expect(atlas.getByRole('status')).toContainText('Sold 5 × Grain for 8.41 silver');
   await atlas.getByRole('button', { name: '‹ Map' }).click();
   await search.fill('Constantinople');
   await search.press('Enter');

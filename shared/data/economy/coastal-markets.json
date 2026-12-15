@@ -16,5 +16,6 @@
   "stockBands": { "lowAtPercent": 25, "plentyAtPercent": 75 },
   "tickSeconds": 1800,
   "spread": 5,
+  "orderTolerancePercent": 2,
   "startingPurseMinor": 30000
 }

@@ -41,10 +41,10 @@ final class CaptainDetailsTest extends WebCase
         $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first];
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'], $pin);
         self::assertResponseIsSuccessful();
-        $order = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 930, 'epoch' => 1, 'commandId' => 'details-grain-buy-01'];
+        $order = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 930, 'epoch' => 1, 'commandId' => 'details-grain-buy-01'];
         $this->postJson('/api/v1/markets/'.self::VENICE, $order, $pin);
         self::assertResponseIsSuccessful();
-        $this->postJson('/api/v1/markets/'.self::VENICE, [...$order, 'units' => 2, 'side' => 'store', 'total' => 0, 'commandId' => 'details-grain-store-1'], $pin);
+        $this->postJson('/api/v1/markets/'.self::VENICE, [...array_diff_key($order, ['maxTotal' => 0]), 'units' => 2, 'side' => 'store', 'commandId' => 'details-grain-store-1'], $pin);
         self::assertResponseIsSuccessful();
         $db = $this->db();
         $db->executeStatement("INSERT INTO captain_cargo (captain_id, store, commodity_id, units) VALUES (?, 'hold', 'fresh-fish', 3)", [$first]);

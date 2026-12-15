@@ -66,9 +66,12 @@ final class RefitsTest extends TestCase
     public function testOnlySingleWholeOrdersForSupportedRefits(): void
     {
         $args = ['commodity' => 'sweeps', 'units' => 1, 'total' => 5500, 'epoch' => 1, 'side' => 'refit'];
-        self::assertEquals($args, (new OrderRequest(...$args))->order());
+        // The keys the request body carried: a refit sends the commandId and an exact total.
+        $keys = ['commandId', ...array_keys($args)];
+        self::assertEquals($args, (new OrderRequest(...$args))->order($keys));
+        self::assertNull((new OrderRequest(...$args))->order([...$keys, 'maxTotal']));
         foreach ([['units' => 2], ['units' => true], ['commodity' => 'cannons'], ['total' => '5500'], ['epoch' => 0]] as $bad) {
-            self::assertNull((new OrderRequest(...[...$args, ...$bad]))->order());
+            self::assertNull((new OrderRequest(...[...$args, ...$bad]))->order($keys));
         }
     }
 }

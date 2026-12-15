@@ -29,7 +29,7 @@ describe('Mediterranean inventory', () => {
     const fish = inventoryPage(before.hold, 0).stacks[0]!;
     expect(fish).toMatchObject({ count: 4, item: { unit: 'crate', unitPlural: 'crates', unitMassKg: 25 } });
     const port = findTowns('Venice')[0]!;
-    const transfer = { commodity: 'fresh-fish', units: 3, total: 0, epoch: 0, commandId: 'unload' };
+    const transfer = { commodity: 'fresh-fish', units: 3, epoch: 0, commandId: 'unload' };
     const after = soloMarket(store, port, { ...transfer, side: 'store' });
     expect(after.entrepot).toEqual({ 'fresh-fish': 3 });
     expect(mass(soloInventory(store).hold)).toBe(25);
@@ -76,7 +76,14 @@ describe('Mediterranean inventory', () => {
     const line = board.lines!['fresh-fish']!;
     const stock = board.stock['fresh-fish']!;
     const total = quote(line, stock, 'buy', 2)!;
-    const order = { commodity: 'fresh-fish', epoch: 0, units: 2, total, side: 'buy' as const, commandId: 'buy-2' };
+    const order = {
+      commodity: 'fresh-fish',
+      epoch: 0,
+      units: 2,
+      maxTotal: total,
+      side: 'buy' as const,
+      commandId: 'buy-2',
+    };
     const bought = soloMarket(store, venice, order);
     expect(bought.hold['fresh-fish']).toBe(8);
     expect(bought.cost?.hold['fresh-fish']).toBe(total);
@@ -84,13 +91,13 @@ describe('Mediterranean inventory', () => {
     // The worked example: 6 unrecorded crates plus 2 bought for 400 each are 8 at 100 each.
     expect(paidEach(costAfter(null, 6, 2, 800), 8)).toBe(100);
     // Storing priced fish on unrecorded stored fish averages there too; the hold keeps its share.
-    const move = { commodity: 'fresh-fish', epoch: 0, units: 4, total: 0, commandId: 'store-4' };
+    const move = { commodity: 'fresh-fish', epoch: 0, units: 4, commandId: 'store-4' };
     const stored = soloMarket(store, venice, { ...move, side: 'store' });
     const share = Math.floor((total * 4) / 8);
     expect(stored.cost).toEqual({ hold: { 'fresh-fish': total - share }, entrepot: { 'fresh-fish': share } });
     // Selling leaves a true average on what remains.
     const sale = quote(stored.lines!['fresh-fish']!, stored.stock['fresh-fish']!, 'sell', 1)!;
-    const sold = soloMarket(store, venice, { ...move, units: 1, total: sale, side: 'sell', commandId: 'sell-1' });
+    const sold = soloMarket(store, venice, { ...move, units: 1, minTotal: sale, side: 'sell', commandId: 'sell-1' });
     expect(sold.cost?.hold['fresh-fish']).toBe(total - share - Math.floor((total - share) / 4));
   });
   it('keeps unrecorded cargo unrecorded until units are added to a held stack', () => {
@@ -98,7 +105,7 @@ describe('Mediterranean inventory', () => {
     const venice = findTowns('Venice')[0]!;
     const legacy = { hold: { glass: 5 }, entrepot: { glass: 3 }, purse: 50000, markets: {} };
     store.setItem(soloTradeKey, JSON.stringify(legacy));
-    const move = { commodity: 'glass', epoch: 0, units: 2, total: 0, commandId: 'store-2' };
+    const move = { commodity: 'glass', epoch: 0, units: 2, commandId: 'store-2' };
     // Out of an unrecorded hold, into an unrecorded entrepôt: the hold stays unrecorded, the entrepôt merges at 0.
     const stored = soloMarket(store, venice, { ...move, side: 'store' });
     expect(stored.cost).toEqual({ hold: { glass: null }, entrepot: { glass: 0 } });

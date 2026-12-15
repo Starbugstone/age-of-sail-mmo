@@ -25,8 +25,7 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type Band from MarketRules
  * @phpstan-import-type MovementRow from MovementStore
  * @phpstan-import-type Settlement from WorldMap
- *
- * @phpstan-type Order array{commodity:string,side:string,units:int,total:int,epoch:int}
+ * @phpstan-import-type Order from OrderRequest
  */
 final class MarketService
 {
@@ -62,7 +61,7 @@ final class MarketService
         }
         $offers = [];
         foreach ($this->market->product($commodity, $defaults) as $port => $listing) {
-            $offers[] = ['port' => $port, ...$this->rules->publicQuote($listing['line'], $listing['stock'])];
+            $offers[] = ['port' => $port, ...$this->rules->publicQuote($listing['line'], $listing['stock'], $listing['flow'])];
         }
 
         return $offers;
@@ -104,13 +103,14 @@ final class MarketService
             $captainId ??= $this->captains->activeId($userId);
             $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
             $local = $this->canInspect($captainId, $port);
-            $stock = $lines = $quotes = [];
+            $stock = $lots = $lines = $quotes = [];
             foreach ($this->market->listings($id, $port['rank']) as $key => $listing) {
                 if ($local) {
                     $stock[$key] = $listing['stock'];
+                    $lots[$key] = $listing['flow'];
                     $lines[$key] = $listing['line'];
                 } else {
-                    $quotes[$key] = $this->rules->publicQuote($listing['line'], $listing['stock']);
+                    $quotes[$key] = $this->rules->publicQuote($listing['line'], $listing['stock'], $listing['flow']);
                 }
             }
             $cost = null === $captain ? ['hold' => [], 'entrepot' => []] : $this->captains->costs($captain->id);
@@ -118,7 +118,7 @@ final class MarketService
             return [
                 'refits' => Refits::names(Refits::of($captain)),
                 'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => (object) $stock,
-                ...($local ? ['lines' => $lines] : ['quotes' => $quotes]),
+                ...($local ? ['lots' => (object) $lots, 'lines' => $lines] : ['quotes' => $quotes]),
                 'cost' => ['hold' => (object) $cost['hold'], 'entrepot' => (object) $cost['entrepot']],
             ];
         });
@@ -207,7 +207,7 @@ final class MarketService
         }
         $state = $this->commission($state, $now);
         if ('refit' === $order['side']) {
-            $effects = $this->refits->purchase($state, $id, $commodity, $order['total']);
+            $effects = $this->refits->purchase($state, $id, $commodity, $order['total'] ?? 0);
             $result = $this->apply($state, $effects, $key, 'refit', $now);
             $db->update('movement_actor', ['refits' => Refits::of($result['state'])], ['id' => $ship['id']]);
 
@@ -286,18 +286,26 @@ final class MarketService
             $stock = $listing['stock'];
             $line = $listing['line'];
             $buy = 'buy' === $order['side'];
-            $total = $this->rules->quote($line, $stock, $buy, $order['units']);
-            if (null === $total || $total !== $order['total']) {
-                throw new MarketRefusal('price_changed', 'Stock or prices changed. Refresh the market.');
+            $total = $this->rules->quote($line, $stock, $buy, $order['units'], $listing['flow']);
+            if (null === $total) {
+                // Never fill fewer units than asked: say how many the quay can take now.
+                $available = max(0, $buy ? $stock : 2 * $line['target'] - $stock);
+                throw new MarketRefusal('price_changed', ($buy ? 'Only '.$available.' left to buy.' : 'The market can take only '.$available.' more.').' Check the new quote.', extra: ['available' => $available]);
+            }
+            // A limit order: any better total fills, a worse one only up to the limit the captain sent.
+            $limit = $buy ? $order['maxTotal'] ?? 0 : $order['minTotal'] ?? \PHP_INT_MAX;
+            if ($buy ? $total > $limit : $total < $limit) {
+                throw new MarketRefusal('price_changed', 'The price moved beyond your limit. Check the new quote.', extra: ['units' => $order['units'], 'total' => $total, ($buy ? 'maxTotal' : 'minTotal') => $this->rules->limit($total, $buy)]);
             }
             $delta = $buy ? $order['units'] : -$order['units'];
             $silver = $buy ? -$total : $total;
             $counterparty = 'market:'.$id;
-            $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
+            $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'total' => $total, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
             $result = $this->apply($state, $effects, $key, 'market', $now);
-            $this->moves->recordOrder($state->id, $result['receiptId'], $id, $commodity, $order['side'], $order['units'], $total, $line, $stock, $stock - $delta, $now);
+            $this->moves->recordOrder($state->id, $result['receiptId'], $id, $commodity, $order['side'], $order['units'], $total, $line, $stock - $listing['flow'], $stock - $delta - $listing['flow'], $now);
             $basis = [['hold', $commodity, CostBasis::after($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $delta, $buy ? $total : 0)]];
-            $db->update('port_stock', ['units' => $stock - $delta, 'price_stock' => $line['priceStock'] ?? $line['target'], 'tick' => $listing['tick'], 'merchant_flow' => $listing['flow'], 'revision' => $listing['revision'] + 1], ['settlement_id' => $id, 'commodity_id' => $commodity]);
+            // price_stock is no longer read; it keeps the live basis so a rolled-back release resumes from it.
+            $db->update('port_stock', ['units' => $stock - $delta, 'price_stock' => $stock - $delta - $listing['flow'], 'tick' => $listing['tick'], 'merchant_flow' => $listing['flow'], 'revision' => $listing['revision'] + 1], ['settlement_id' => $id, 'commodity_id' => $commodity]);
         }
         foreach ($basis as [$store, $good, $cost]) {
             if (($result['state']->cargo($store)[$good] ?? 0) > 0) {

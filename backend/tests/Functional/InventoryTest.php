@@ -37,10 +37,10 @@ final class InventoryTest extends WebCase
         $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first];
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'], $pin);
         self::assertResponseIsSuccessful();
-        $order = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 930, 'epoch' => 1, 'commandId' => 'inventory-grain-order'];
+        $order = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 930, 'epoch' => 1, 'commandId' => 'inventory-grain-order'];
         $this->postJson('/api/v1/markets/gn-3164603', $order, $pin);
         self::assertResponseIsSuccessful();
-        $this->postJson('/api/v1/markets/gn-3164603', [...$order, 'units' => 2, 'side' => 'store', 'total' => 0, 'commandId' => 'inventory-grain-store'], $pin);
+        $this->postJson('/api/v1/markets/gn-3164603', [...array_diff_key($order, ['maxTotal' => 0]), 'units' => 2, 'side' => 'store', 'commandId' => 'inventory-grain-store'], $pin);
         self::assertResponseIsSuccessful();
         $this->client->request('GET', self::PATH);
         self::assertResponseIsSuccessful();
@@ -57,7 +57,7 @@ final class InventoryTest extends WebCase
         self::assertArrayNotHasKey('entrepot', $this->json());
         self::assertArrayNotHasKey('stock', $this->json());
 
-        $this->postJson('/api/v1/markets/gn-3164603', [...$order, 'units' => 3, 'side' => 'store', 'total' => 0, 'commandId' => 'inventory-empty-hold'], $pin);
+        $this->postJson('/api/v1/markets/gn-3164603', [...array_diff_key($order, ['maxTotal' => 0]), 'units' => 3, 'side' => 'store', 'commandId' => 'inventory-empty-hold'], $pin);
         self::assertResponseIsSuccessful();
         $this->client->request('GET', self::PATH, server: $pin);
         self::assertSame([], $this->json()['hold']);

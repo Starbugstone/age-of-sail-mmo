@@ -195,11 +195,15 @@ final class AdminTradeTest extends WebCase
         self::assertSame(50, $this->json()['board']['stock']['grain']);
         $this->client->request('GET', '/api/v1/markets/gn-3181402');
         self::assertSame([], $this->json()['board']['stock']);
-        self::assertSame(154, $this->json()['board']['quotes']['grain']['buy']);
-        $order = ['commodity' => 'grain', 'side' => 'buy', 'units' => 1, 'total' => 186, 'epoch' => 1, 'commandId' => 'order-venice-policy-001'];
+        self::assertSame(156, $this->json()['board']['quotes']['grain']['buy']);
+        $order = ['commodity' => 'grain', 'side' => 'buy', 'units' => 1, 'maxTotal' => 186, 'epoch' => 1, 'commandId' => 'order-venice-policy-001'];
         $this->postJson($api, $order);
         self::assertSame('price_changed', $this->errorCode());
-        $this->postJson($api, [...$order, 'total' => 315]);
+        // The refusal carries the new quote and the limit to send with it.
+        $quote = $this->json()['error'];
+        self::assertGreaterThan(300, $quote['total']);
+        self::assertSame($quote['total'] + intdiv($quote['total'] * 2, 100), $quote['maxTotal']);
+        $this->postJson($api, [...$order, 'maxTotal' => $quote['total']]);
         self::assertResponseIsSuccessful();
         self::assertSame(49, $this->json()['board']['stock']['grain']);
         $this->client->request('GET', '/admin/markets');

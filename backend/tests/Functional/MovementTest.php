@@ -54,7 +54,7 @@ final class MovementTest extends WebCase
         $this->intent($b, 1, 1, 90, 'full', true);
         self::assertSame('stale', $this->json()['outcome']);
         $market = '/api/v1/markets/gn-3164603';
-        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'total' => 0, 'commandId' => 'order-fishing-cast-001'];
+        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'commandId' => 'order-fishing-cast-001'];
         $theirs = $this->db()->fetchOne('SELECT captain_id FROM movement_actor WHERE user_id = ?', [$a->getId()]);
         $mine = $this->db()->fetchOne('SELECT captain_id FROM movement_actor WHERE user_id = ?', [$b->getId()]);
         $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $mine];
@@ -96,7 +96,7 @@ final class MovementTest extends WebCase
         $user = $this->user('Adelia');
         $this->join($user);
         $this->seed($user, $from['x'], $from['z'], self::T0 + 300000);
-        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'total' => 0, 'commandId' => 'cast-first-shoal'];
+        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'commandId' => 'cast-first-shoal'];
         $this->postJson('/api/v1/markets/'.$first['nearestPort'], $cast);
         self::assertResponseIsSuccessful();
         $this->clock->sleep(121);
@@ -134,7 +134,7 @@ final class MovementTest extends WebCase
         $this->postJson('/api/v1/movement/anchor/down', ['epoch' => 1]);
         self::assertSame('too_deep', $this->errorCode());
         $market = '/api/v1/markets/'.(string) $shoal['nearestPort'];
-        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'total' => 0, 'commandId' => 'offshore-shoal-cast'];
+        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'commandId' => 'offshore-shoal-cast'];
         $this->postJson($market, $cast);
         self::assertResponseIsSuccessful();
         $this->clock->sleep(121);

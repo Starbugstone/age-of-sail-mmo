@@ -10,9 +10,10 @@ use Symfony\Contracts\Cache\CacheInterface;
 
 /**
  * The map-wide price index: for each good, the average of the posted mid price over every town
- * that trades it, plus the towns whose pricing stock sits furthest from its reserve. Unit prices
- * only move on the half-hour, so one survey per tick serves every board (cached; cron warms it
- * and an admin market edit drops it). The survey reads port_stock once, outside any lock.
+ * that trades it, plus the towns whose pricing stock sits furthest from its reserve. Prices move
+ * with every order, but the index is a half-hourly snapshot: one survey per tick serves every
+ * board (cached; cron warms it and an admin market edit drops it). The survey reads port_stock
+ * once, outside any lock.
  *
  * @phpstan-type Notable array{port:string,name:string,x:float,z:float,commodity:string,kind:'short'|'glut',ratio:int}
  * @phpstan-type Index array{tick:int,goods:array<string,array{average:int,ports:int}>,notable:list<Notable>}
@@ -54,10 +55,10 @@ final class MarketIndex
         $sum = $count = $short = $glut = [];
         $towns = array_column($this->world->region()['settlements'], null, 'id');
         $ports = array_map(static fn (array $s): array => ['id' => $s['id'], 'rank' => $s['rank']], array_values($towns));
-        foreach ($this->market->survey($ports) as ['port' => $port, 'commodity' => $id, 'line' => $line]) {
-            $sum[$id] = ($sum[$id] ?? 0) + $this->rules->mid($line);
+        foreach ($this->market->survey($ports) as ['port' => $port, 'commodity' => $id, 'line' => $line, 'basis' => $basis]) {
+            $sum[$id] = ($sum[$id] ?? 0) + $this->rules->mid($line, $basis);
             $count[$id] = ($count[$id] ?? 0) + 1;
-            $ratio = intdiv(100 * ($line['priceStock'] ?? $line['target']) + intdiv($line['target'], 2), $line['target']);
+            $ratio = intdiv(100 * $basis + intdiv($line['target'], 2), $line['target']);
             $town = ['port' => $port, 'name' => $towns[$port]['name'], 'x' => $towns[$port]['pos']['x'], 'z' => $towns[$port]['pos']['z'], 'commodity' => $id];
             if ($ratio <= self::SHORT) {
                 $short[$id][] = [...$town, 'kind' => 'short', 'ratio' => $ratio];

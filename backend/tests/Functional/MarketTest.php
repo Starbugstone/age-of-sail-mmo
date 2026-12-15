@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Economy\LedgerAudit;
+use App\Market\CostBasis;
 use App\Market\MarketIndex;
 use App\Market\MarketRules;
 use Doctrine\DBAL\Connection;
@@ -15,7 +16,35 @@ final class MarketTest extends WebCase
     use ClockSensitiveTrait;
     private const VENICE = '/api/v1/markets/gn-3164603';
     private const BURANO = '/api/v1/markets/gn-3181402';
-    private const BUY = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 930, 'epoch' => 1, 'commandId' => 'order-venice-grain-001'];
+    /** Five sacks at Venice's balanced stock cost 9.30 silver; the game's limit adds 2%. */
+    private const BUY = ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 948, 'epoch' => 1, 'commandId' => 'order-venice-grain-001'];
+    private const STORE = ['commodity' => 'grain', 'units' => 5, 'side' => 'store', 'epoch' => 1, 'commandId' => 'store-venice-grain-001'];
+
+    private function rules(): MarketRules
+    {
+        return static::getContainer()->get(MarketRules::class);
+    }
+
+    /** @return array<string, mixed> */
+    private function board(string $port = self::VENICE): array
+    {
+        $this->client->request('GET', $port);
+
+        return $this->json()['board'];
+    }
+
+    /**
+     * The limit the game sends for a quote read from this board.
+     *
+     * @param array<string, mixed> $board
+     */
+    private function limit(array $board, string $good, bool $buy, int $units): int
+    {
+        $total = $this->rules()->quote($board['lines'][$good], $board['stock'][$good], $buy, $units, $board['lots'][$good]);
+        self::assertNotNull($total);
+
+        return $this->rules()->limit($total, $buy);
+    }
 
     public function testMerchantCallsAreProjectedOnceOnBothBoardsAndLockedOrders(): void
     {
@@ -26,13 +55,16 @@ final class MarketTest extends WebCase
         $start = $this->json()['board']['stock'];
         $clock->sleep(1700);
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
-        $this->client->request('GET', self::VENICE);
-        $before = $this->json()['board']['stock'];
+        $board = $this->board();
+        $before = $board['stock'];
         self::assertLessThan($start['salt'], $before['salt']);
         self::assertGreaterThan($start['grain'], $before['grain']);
-        $rules = self::getContainer()->get(MarketRules::class);
-        $price = $rules->quote($rules->lines('gn-3164603', 1)['salt'], $before['salt'], true, 1);
-        $order = [...self::BUY, 'epoch' => 2, 'commodity' => 'salt', 'units' => 1, 'total' => $price];
+        // Merchant lots are stock to trade but stay out of the price: the next unit still costs the balanced price.
+        self::assertSame($before['salt'] - $start['salt'], $board['lots']['salt']);
+        $rules = $this->rules();
+        $salt = $board['lines']['salt'];
+        self::assertSame($rules->quote($salt, $salt['target'], true, 1), $rules->quote($salt, $before['salt'], true, 1, $board['lots']['salt']));
+        $order = [...self::BUY, 'epoch' => 2, 'commodity' => 'salt', 'units' => 1, 'maxTotal' => $this->limit($board, 'salt', true, 1)];
         $this->postJson(self::VENICE, $order);
         self::assertResponseIsSuccessful();
         $this->postJson(self::VENICE, $order);
@@ -43,43 +75,84 @@ final class MarketTest extends WebCase
         self::assertSame($start, $this->json()['board']['stock']);
     }
 
-    public function testTheUnitQuoteHoldsUntilTheMarketTick(): void
-    {
-        $rules = self::getContainer()->get(MarketRules::class);
-        $v = $rules->lines('gn-3164603', 1)['grain'];
-        $b = $rules->lines('gn-3181402', 4)['grain'];
-        self::assertSame([186, 186], [$rules->quote($v, $v['target'], true, 1), $rules->quote($v, $v['target'] - 5, true, 1)]);
-        self::assertSame([154, 154], [$rules->quote($b, $b['target'], true, 1), $rules->quote($b, $b['target'] - 5, true, 1)]);
-        self::assertSame(770, $rules->quote($b, 25, true, 5));
-        self::assertSame(690, $rules->quote($b, 20, false, 5));
-        self::assertSame(21, $rules->recover($b, 20, 1));
-        self::assertSame(25, $rules->recover($b, 40, 200));
-        self::assertNull($rules->quote($b, 1, true, 2));
-        self::assertNull($rules->quote($b, 50, false, 1));
-    }
-
-    public function testBulkAndSplitOrdersShareOnePriceUntilGradualRepricing(): void
+    public function testBulkOrdersPayAlongTheCurveAndThePriceFollowsTheStock(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $rules = $this->rules();
         $this->client->loginUser($this->user('Bulk trader'));
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
-        $order = [...self::BUY, 'units' => 70, 'total' => 70 * 186];
+        $board = $this->board();
+        $grain = $board['lines']['grain'];
+        self::assertSame(['target' => 624, 'value' => 177, 'flow' => 32, 'swing' => 18], $grain);
+        $first = (int) $rules->quote($grain, 624, true, 70);
+        self::assertGreaterThan(70 * 186, $first, 'Seventy sacks pay more than seventy at the posted price.');
+        $order = [...self::BUY, 'units' => 70, 'maxTotal' => $rules->limit($first, true), 'commandId' => 'first-bulk-order-01'];
         $this->postJson(self::VENICE, $order);
-        self::assertResponseIsSuccessful();
-        $order['commandId'] = 'another-bulk-order-01';
-        $this->postJson(self::VENICE, $order);
-        self::assertResponseIsSuccessful();
-        $this->postJson(self::VENICE, $order);
+        self::assertSame($first, $this->json()['receipt']['total']);
+        // The same quote again is stale by the seventy sacks just taken: beyond its exact limit, so it re-quotes.
+        $second = (int) $rules->quote($grain, 554, true, 70);
+        $this->postJson(self::VENICE, [...$order, 'maxTotal' => $first, 'commandId' => 'stale-bulk-order-01']);
+        self::assertSame('price_changed', $this->errorCode());
+        self::assertSame(['units' => 70, 'total' => $second, 'maxTotal' => $rules->limit($second, true)], array_intersect_key($this->json()['error'], ['units' => 0, 'total' => 0, 'maxTotal' => 0]));
+        $this->postJson(self::VENICE, [...$order, 'maxTotal' => $this->json()['error']['maxTotal'], 'commandId' => 'requoted-bulk-01']);
+        self::assertSame($second, $this->json()['receipt']['total']);
         self::assertSame(140, $this->json()['board']['hold']['grain']);
         self::assertSame(484, $this->json()['board']['stock']['grain']);
-        self::assertSame(624, $this->json()['board']['lines']['grain']['priceStock']);
+        self::assertSame(30000 - $first - $second, $this->json()['board']['purse']);
+        // Asking for more than the quay holds is refused whole, never trimmed.
+        $this->postJson(self::VENICE, [...$order, 'units' => 485, 'maxTotal' => 10 ** 8, 'commandId' => 'too-many-sacks-01']);
+        self::assertSame('price_changed', $this->errorCode());
+        self::assertSame(484, $this->json()['error']['available']);
         $clock->sleep(1800);
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
-        $this->client->request('GET', self::VENICE);
-        self::assertSame(592, $this->json()['board']['lines']['grain']['priceStock']);
-        self::assertSame(514, $this->json()['board']['stock']['grain']);
-        $this->postJson(self::VENICE, [...self::BUY, 'epoch' => 2, 'commandId' => 'stale-bulk-order-01']);
+        $board = $this->board();
+        self::assertSame(516, $board['stock']['grain']);
+        self::assertSame($rules->unit($grain, 516, true), $rules->quote($grain, 516, true, 1, $board['lots']['grain']));
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
+    public function testTwoCaptainsOnOneLineFillWithinTheLimitOrRequote(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $rules = $this->rules();
+        /** @var Connection $db */
+        $db = static::getContainer()->get('doctrine.dbal.default_connection');
+        $join = ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'];
+        $first = $this->user('First Captain');
+        $second = $this->user('Second Captain');
+        foreach ([$first, $second] as $user) {
+            $this->client->loginUser($user);
+            $this->postJson('/api/v1/movement/join', $join);
+        }
+        // Both read the same balanced board and quote twenty sacks.
+        $board = $this->board();
+        $quote = (int) $rules->quote($board['lines']['grain'], 624, true, 20);
+        $order = [...self::BUY, 'units' => 20, 'maxTotal' => $rules->limit($quote, true)];
+        $this->client->loginUser($first);
+        $this->postJson(self::VENICE, [...$order, 'commandId' => 'first-captain-order']);
+        self::assertSame($quote, $this->json()['receipt']['total']);
+        // The second order arrives after the first took twenty sacks: dearer, but within 2%, so it fills.
+        $this->client->loginUser($second);
+        $this->postJson(self::VENICE, [...$order, 'commandId' => 'second-captain-order']);
+        $receipt = $this->json()['receipt'];
+        $filled = (int) $rules->quote($board['lines']['grain'], 604, true, 20);
+        self::assertSame($filled, $receipt['total']);
+        self::assertGreaterThan($quote, $filled);
+        self::assertLessThanOrEqual($order['maxTotal'], $filled);
+        self::assertSame(30000 - $filled, $this->json()['board']['purse']);
+        // The first captain sweeps a hundred more; the second's next quote moves beyond its limit.
+        $board = $this->board();
+        $late = [...$order, 'maxTotal' => $this->limit($board, 'grain', true, 20), 'commandId' => 'second-captain-late'];
+        $this->client->loginUser($first);
+        $this->postJson(self::VENICE, [...self::BUY, 'units' => 100, 'maxTotal' => $this->limit($board, 'grain', true, 100), 'commandId' => 'first-captain-sweep']);
+        self::assertResponseIsSuccessful();
+        $this->client->loginUser($second);
+        $this->postJson(self::VENICE, $late);
         self::assertSame('price_changed', $this->errorCode());
+        self::assertSame(30000 - $filled, (int) $db->fetchOne('SELECT purse_minor FROM captain WHERE user_id = ?', [$second->getId()]), 'A refused order debits nothing.');
+        $this->postJson(self::VENICE, [...$late, 'maxTotal' => $this->json()['error']['maxTotal']]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(464, $this->json()['board']['stock']['grain']);
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
     }
 
@@ -90,7 +163,7 @@ final class MarketTest extends WebCase
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $this->postJson(self::VENICE, self::BUY);
         $before = $this->json()['board'];
-        $deposit = [...self::BUY, 'commandId' => 'store-venice-grain-001', 'side' => 'store', 'total' => 0];
+        $deposit = self::STORE;
         $this->postJson(self::BURANO, $deposit);
         self::assertSame('not_at_quay', $this->errorCode());
         $this->postJson(self::VENICE, $deposit);
@@ -116,12 +189,17 @@ final class MarketTest extends WebCase
         $join = ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'];
         $this->postJson('/api/v1/movement/join', $join);
         self::assertResponseIsSuccessful();
-        $this->postJson(self::BURANO, [...self::BUY, 'total' => 770]);
+        $this->postJson(self::BURANO, self::BUY);
         self::assertSame('not_at_quay', $this->errorCode());
-        foreach ([['total' => 1], ['epoch' => 2], ['side' => 'sell', 'total' => 400], ['units' => 1.25], ['units' => 20], ['x' => 0]] as $bad) {
+        $sale = ['commodity' => 'grain', 'units' => 5, 'side' => 'sell', 'minTotal' => 840, 'epoch' => 1, 'commandId' => 'order-venice-grain-001'];
+        foreach ([['maxTotal' => 929], ['epoch' => 2], ['side' => 'sell'], ['units' => 1.25], ['units' => 20], ['x' => 0], ['total' => 930], ['minTotal' => 840], ['maxTotal' => -1], ['maxTotal' => '948']] as $bad) {
             $this->postJson(self::VENICE, [...self::BUY, ...$bad]);
-            self::assertContains($this->client->getResponse()->getStatusCode(), [409, 422]);
+            self::assertContains($this->client->getResponse()->getStatusCode(), [409, 422], json_encode($bad, \JSON_THROW_ON_ERROR));
         }
+        $this->postJson(self::VENICE, [...$sale, 'maxTotal' => 840]);
+        self::assertSame('invalid_order', $this->errorCode());
+        $this->postJson(self::VENICE, [...self::STORE, 'maxTotal' => 0]);
+        self::assertSame('invalid_order', $this->errorCode());
         // Joining gave the account its first captain (docs/captains.md); refused orders commission nothing.
         self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM captain WHERE revision > 0'));
         self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM port_stock'));
@@ -144,14 +222,17 @@ final class MarketTest extends WebCase
         self::assertSame(30000, $this->json()['board']['purse']);
         $this->client->request('GET', self::BURANO);
         self::assertSame([], $this->json()['board']['stock']);
-        self::assertSame(154, $this->json()['board']['quotes']['grain']['buy']);
+        self::assertSame(156, $this->json()['board']['quotes']['grain']['buy']);
         $this->client->loginUser($user);
         $this->postJson('/api/v1/movement/join', $join);
         self::assertSame(2, (int) $db->fetchOne('SELECT load_permille FROM movement_actor WHERE user_id=?', [$user->getId()]));
-        $sell = [...self::BUY, 'side' => 'sell', 'total' => 840, 'commandId' => 'order-venice-grain-002', 'epoch' => 2];
+        // A sale fills at the live total whenever it reaches the captain's minimum.
+        $sell = [...$sale, 'commandId' => 'order-venice-grain-002', 'epoch' => 2];
         $this->postJson(self::VENICE, $sell);
         self::assertResponseIsSuccessful();
-        self::assertSame(29910, $this->json()['board']['purse']);
+        self::assertSame(841, $this->json()['receipt']['total']);
+        self::assertSame(840, $this->json()['receipt']['minTotal']);
+        self::assertSame(29911, $this->json()['board']['purse']);
         self::assertSame(624, $this->json()['board']['stock']['grain']);
         self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM captain_cargo'));
         $this->postJson(self::VENICE, [...self::BUY, 'commandId' => 'order-venice-grain-003', 'epoch' => 2]);
@@ -188,15 +269,17 @@ final class MarketTest extends WebCase
         self::assertSame(930, $this->json()['board']['cost']['hold']['grain']);
         $this->postJson(self::VENICE, [...self::BUY, 'commandId' => 'order-venice-grain-two']);
         $board = $this->json()['board'];
-        self::assertSame(1860, $board['cost']['hold']['grain']);
-        $rules = static::getContainer()->get(MarketRules::class);
-        $total = $rules->quote($board['lines']['grain'], $board['stock']['grain'], false, 4);
-        $this->postJson(self::VENICE, [...self::BUY, 'side' => 'sell', 'units' => 4, 'total' => $total, 'commandId' => 'order-venice-grain-sell']);
-        self::assertSame(1116, $this->json()['board']['cost']['hold']['grain'], 'A sale takes out its share of the cost.');
-        $this->postJson(self::VENICE, [...self::BUY, 'side' => 'store', 'units' => 3, 'total' => 0, 'commandId' => 'store-venice-grain-two']);
-        self::assertSame(['hold' => ['grain' => 558], 'entrepot' => ['grain' => 558]], $this->json()['board']['cost']);
+        $paid = 930 + $this->json()['receipt']['total'];
+        self::assertSame($paid, $board['cost']['hold']['grain']);
+        $sale = ['commodity' => 'grain', 'side' => 'sell', 'units' => 4, 'minTotal' => $this->limit($board, 'grain', false, 4), 'epoch' => 1, 'commandId' => 'order-venice-grain-sell'];
+        $this->postJson(self::VENICE, $sale);
+        $after = (int) CostBasis::after($paid, 10, -4);
+        self::assertSame($after, $this->json()['board']['cost']['hold']['grain'], 'A sale takes out its share of the cost.');
+        $this->postJson(self::VENICE, [...self::STORE, 'units' => 3, 'commandId' => 'store-venice-grain-two']);
+        $moved = (int) CostBasis::share($after, 6, 3);
+        self::assertSame(['hold' => ['grain' => $after - $moved], 'entrepot' => ['grain' => $moved]], $this->json()['board']['cost']);
 
-        $this->postJson(self::VENICE, [...self::BUY, 'commodity' => 'spices', 'units' => 1, 'total' => 3000, 'commandId' => 'order-venice-spices']);
+        $this->postJson(self::VENICE, [...self::BUY, 'commodity' => 'spices', 'units' => 1, 'maxTotal' => 3000, 'commandId' => 'order-venice-spices']);
         self::assertResponseStatusCodeSame(409);
         self::assertSame('not_traded', $this->errorCode());
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
@@ -204,12 +287,12 @@ final class MarketTest extends WebCase
         // Cargo from before costs were kept reads as unknown and can still be stored where it is not traded.
         $captain = (int) $db->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$user->getId()]);
         $db->insert('captain_cargo', ['captain_id' => $captain, 'store' => 'hold', 'commodity_id' => 'silk', 'units' => 2]);
-        $this->postJson(self::VENICE, [...self::BUY, 'commodity' => 'silk', 'side' => 'store', 'units' => 1, 'total' => 0, 'commandId' => 'store-venice-silk']);
+        $this->postJson(self::VENICE, [...self::STORE, 'commodity' => 'silk', 'units' => 1, 'commandId' => 'store-venice-silk']);
         self::assertResponseIsSuccessful();
         $cost = $this->json()['board']['cost'];
         self::assertNull($cost['hold']['silk']);
         self::assertNull($cost['entrepot']['silk']);
-        $this->postJson(self::VENICE, [...self::BUY, 'commodity' => 'silk', 'side' => 'sell', 'units' => 1, 'total' => 3000, 'commandId' => 'sell-venice-silk']);
+        $this->postJson(self::VENICE, [...$sale, 'commodity' => 'silk', 'units' => 1, 'minTotal' => 3000, 'commandId' => 'sell-venice-silk']);
         self::assertSame('not_traded', $this->errorCode());
     }
 
@@ -235,9 +318,9 @@ final class MarketTest extends WebCase
         self::assertNull($db->fetchOne("SELECT cost_minor FROM captain_cargo WHERE captain_id = ? AND store = 'hold' AND commodity_id = 'fresh-fish'", [$captain]));
 
         $rules = static::getContainer()->get(MarketRules::class);
-        $total = $rules->quote($board['lines']['fresh-fish'], $board['stock']['fresh-fish'], true, 2);
+        $total = $rules->quote($board['lines']['fresh-fish'], $board['stock']['fresh-fish'], true, 2, $board['lots']['fresh-fish'] ?? 0);
         self::assertNotNull($total);
-        $fish = [...self::BUY, 'commodity' => 'fresh-fish', 'units' => 2, 'total' => $total, 'commandId' => 'order-venice-fish-buy'];
+        $fish = [...self::BUY, 'commodity' => 'fresh-fish', 'units' => 2, 'maxTotal' => $total, 'commandId' => 'order-venice-fish-buy'];
         $this->postJson(self::VENICE, $fish);
         self::assertResponseIsSuccessful();
         $board = $this->json()['board'];
@@ -251,11 +334,12 @@ final class MarketTest extends WebCase
 
         // Storing 4 priced crates on 4 unrecorded ones averages the entrepôt; the hold keeps the rest.
         $share = intdiv($total * 4, 8);
-        $this->postJson(self::VENICE, [...$fish, 'side' => 'store', 'units' => 4, 'total' => 0, 'commandId' => 'store-venice-fish']);
+        $this->postJson(self::VENICE, [...array_diff_key($fish, ['maxTotal' => 0]), 'side' => 'store', 'units' => 4, 'commandId' => 'store-venice-fish']);
         self::assertSame(['hold' => ['fresh-fish' => $total - $share, 'grain' => 930], 'entrepot' => ['fresh-fish' => $share]], $this->json()['board']['cost']);
         $board = $this->json()['board'];
-        $sale = $rules->quote($board['lines']['fresh-fish'], $board['stock']['fresh-fish'], false, 1);
-        $this->postJson(self::VENICE, [...$fish, 'side' => 'sell', 'units' => 1, 'total' => $sale, 'commandId' => 'sell-venice-fish']);
+        $sale = $rules->quote($board['lines']['fresh-fish'], $board['stock']['fresh-fish'], false, 1, $board['lots']['fresh-fish'] ?? 0);
+        $this->postJson(self::VENICE, [...array_diff_key($fish, ['maxTotal' => 0]), 'side' => 'sell', 'units' => 1, 'minTotal' => $sale, 'commandId' => 'sell-venice-fish']);
+        self::assertSame($sale, $this->json()['receipt']['total']);
         self::assertSame($total - $share - intdiv($total - $share, 4), $this->json()['board']['cost']['hold']['fresh-fish']);
 
         // Earlier ledger lines are untouched; the cost is not part of the ledger.
@@ -271,13 +355,13 @@ final class MarketTest extends WebCase
         $parity = json_decode((string) file_get_contents(static::getContainer()->getParameter('app.shared_data_dir').'/economy/market-parity.json'), true, 32, \JSON_THROW_ON_ERROR);
         self::assertEquals($parity['averages'], static::getContainer()->get(MarketIndex::class)->build()['goods']);
 
-        // Chioggia's glass priced from a fifth of its reserve: a shortage that Venice hears about.
+        // Chioggia's glass down to a fifth of its reserve: a shortage that Venice hears about.
         $rules = static::getContainer()->get(MarketRules::class);
         $target = $rules->lines('gn-3178784', 3)['glass']['target'];
         $tick = $rules->tick($clock->now()->getTimestamp());
         $index = static::getContainer()->get(MarketIndex::class);
         $cached = $index->snapshot();
-        $db->insert('port_stock', ['settlement_id' => 'gn-3178784', 'commodity_id' => 'glass', 'units' => 0, 'tick' => $tick, 'price_stock' => intdiv($target, 5)]);
+        $db->insert('port_stock', ['settlement_id' => 'gn-3178784', 'commodity_id' => 'glass', 'units' => intdiv($target, 5), 'tick' => $tick]);
         self::assertSame($cached, $index->snapshot(), 'One survey serves the whole tick.');
         $index->forget();
         self::assertSame('short', $index->snapshot()['notable'][0]['kind'], 'An admin edit drops the cached survey.');

@@ -1,15 +1,31 @@
-import type { Board, Manifest, Offer, Order } from './markets';
+import type { Board, Manifest, Offer, Order, Receipt } from './markets';
 import type { SignalOrder } from './factions';
 import type { History } from './priceHistory';
 
 const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/';
-type Refit = Omit<Order, 'side'> & { side: 'refit' };
+/** A shipyard order: a fixed price, so an exact total rather than a limit. */
+type Refit = Omit<Order, 'side' | 'maxTotal' | 'minTotal'> & { side: 'refit'; total: number };
 
 export function newCommandId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export class OrderRefused extends Error {}
+/** A refusal's code and, for `price_changed`, the new quote or what the quay can still fill (docs/api.md#markets). */
+export type Refusal = {
+  code?: string;
+  message: string;
+  units?: number;
+  total?: number;
+  maxTotal?: number;
+  minTotal?: number;
+  available?: number;
+};
+/** The server answered and refused: sending the same request again would be refused again. */
+export class OrderRefused extends Error {
+  constructor(readonly refusal: Refusal) {
+    super(refusal.message);
+  }
+}
 
 async function read<T>(path: string, order?: Order | Refit | SignalOrder, signal?: AbortSignal): Promise<T> {
   const timeout = AbortSignal.timeout(10000);
@@ -22,9 +38,9 @@ async function read<T>(path: string, order?: Order | Refit | SignalOrder, signal
   });
   if (response.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+    const body = (await response.json().catch(() => null)) as { error?: Partial<Refusal> } | null;
     const message = body?.error?.message ?? 'Could not reach the harbour. Try again.';
-    if (response.status < 500) throw new OrderRefused(message);
+    if (response.status < 500) throw new OrderRefused({ ...body?.error, message });
     throw Error(message);
   }
   return response.json() as Promise<T>;
@@ -51,9 +67,13 @@ export async function requestHistory(product: string, port: string | null, signa
   return history;
 }
 
+/** The board and, after a market order, the receipt with what it actually cost or earned. */
+export function requestTrade(port: string, order?: Order | Refit) {
+  return read<{ board: Board; receipt?: Receipt | null }>('markets/' + port, order);
+}
+
 export async function requestMarket(port: string, order?: Order | Refit): Promise<Board> {
-  const { board } = await read<{ board: Board }>('markets/' + port, order);
-  return board;
+  return (await requestTrade(port, order)).board;
 }
 
 export function requestInventory() {

@@ -74,7 +74,6 @@ export async function fishingOrder(port: string, epoch: number, cast: boolean) {
     side: cast ? 'cast' : 'haul',
     commodity: 'fresh-fish',
     units: 1,
-    total: 0,
   });
   if (!receipt || !board) throw Error('Check the nets and try again.');
   return { receipt, board };

@@ -19,8 +19,8 @@ describe('Mediterranean shipyards', () => {
     expect(store.getItem(soloTradeKey)).toBeNull();
     expect(soloShipyard(store, venice.id, sweeps)).toEqual({ purse: 24500, cargoKg: 0, refits: ['sweeps'] });
     const grain = { commodity: 'grain', epoch: 0, units: 5, commandId: 'buy-grain' };
-    soloMarket(store, venice, { ...grain, side: 'buy', total: 930 });
-    soloMarket(store, venice, { ...grain, units: 2, side: 'store', total: 0 });
+    soloMarket(store, venice, { ...grain, side: 'buy', maxTotal: 930 });
+    soloMarket(store, venice, { ...grain, units: 2, side: 'store' });
     landFish(store, 2);
     const before = soloMarket(store, venice);
     expect(savedRefits(store)).toEqual(['sweeps']);

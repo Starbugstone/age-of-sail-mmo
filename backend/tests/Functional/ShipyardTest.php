@@ -66,7 +66,7 @@ final class ShipyardTest extends WebCase
         self::assertSame([], $away['stock']);
         self::assertArrayNotHasKey('lines', $away);
         self::assertSame(186, $away['quotes']['grain']['buy']);
-        unset($away['quotes'], $fitted['lines']);
+        unset($away['quotes'], $fitted['lines'], $fitted['lots']);
         self::assertEquals([...$fitted, 'stock' => []], $away);
         self::assertSame(3, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM action_receipt'));
         self::assertSame([30000, -5500, -8500], array_map('intval', $this->db()->fetchFirstColumn('SELECT delta FROM ledger_entry ORDER BY id')));
@@ -108,15 +108,17 @@ final class ShipyardTest extends WebCase
         static::mockTime('2026-12-13 12:00:00 UTC');
         $this->client->loginUser($this->user('Spare canvas'));
         $this->dock();
-        $this->postJson(self::VENICE, ['commandId' => 'grain-before-yard', 'epoch' => 1, 'side' => 'buy', 'commodity' => 'grain', 'units' => 120, 'total' => 22320]);
+        $this->postJson(self::VENICE, ['commandId' => 'grain-before-yard', 'epoch' => 1, 'side' => 'buy', 'commodity' => 'grain', 'units' => 120, 'maxTotal' => 23000]);
         self::assertResponseIsSuccessful();
         $board = $this->json()['board'];
+        $grain = $this->json()['receipt']['total'];
+        self::assertGreaterThan(120 * 186, $grain);
         $this->postJson(self::VENICE, self::CANVAS);
         self::assertSame('insufficient_balance', $this->errorCode());
         $this->client->request('GET', self::VENICE);
         self::assertSame($board, $this->json()['board']);
         $this->postJson(self::VENICE, self::SWEEPS);
-        self::assertEquals([...$board, 'purse' => 2180, 'refits' => ['sweeps']], $this->json()['board']);
+        self::assertEquals([...$board, 'purse' => 30000 - $grain - 5500, 'refits' => ['sweeps']], $this->json()['board']);
         $audit = self::getContainer()->get(LedgerAudit::class);
         self::assertSame([], $audit->checkAll());
         $this->db()->executeStatement("UPDATE captain_ship_item SET price_paid_minor = 1 WHERE item_id = 'sweeps'");

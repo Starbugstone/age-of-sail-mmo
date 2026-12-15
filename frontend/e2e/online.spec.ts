@@ -173,7 +173,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
     await expect(status).toContainText(/Bought|Rejoin the ship/, { timeout: 30_000 });
     if (!(await status.textContent())?.includes('Rejoin the ship') || attempt === 3) break;
   }
-  await expect(status).toContainText(/Bought 5 × Grain for \d+\.\d\d silver\./);
+  await expect(status).toContainText(/Bought 5 × Grain for \d+\.\d\d silver \(avg \d+\.\d\d\)\./);
   const after = (await (await page.request.get(marketPath)).json()) as { board: Board };
   expect(after.board.hold.grain).toBe((before.board.hold.grain ?? 0) + 5);
   expect(after.board.purse).toBeLessThan(before.board.purse);
@@ -383,11 +383,12 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   const start = await purseText(page).textContent();
   await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('25');
   await market(page).getByRole('button', { name: 'Buy Grain' }).click();
-  await expect(market(page).getByRole('status')).toContainText('Bought 25 × Grain for 46.50 silver.');
+  // Twenty-five sacks pay along the curve: 46.64 silver, an average of 1.87 against a posted 1.86.
+  await expect(market(page).getByRole('status')).toContainText('Bought 25 × Grain for 46.64 silver (avg 1.87).');
   await expect(purseText(page)).not.toHaveText(start ?? '');
   // The solo board surveys its own map: average labels, the price paid and the quay's trade links.
   const grain = market(page).getByTestId('market-grain');
-  await expect(grain.getByTestId('paid-hold')).toHaveText('Paid 1.86 each on average');
+  await expect(grain.getByTestId('paid-hold')).toHaveText('Paid 1.87 each on average');
   await expect(grain.getByTestId('versus-average')).toContainText(/map average \(1\.85\)/);
   await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
   await expect(market(page).getByTestId('market-rumours')).toContainText('fetches a high price at');
@@ -926,15 +927,17 @@ test('a captain and a guest see each other ashore, walk, trade in bulk and board
     const board = market(captain.page);
     await expect(board).toBeVisible({ timeout: WORLD_MS });
     const grain = board.getByTestId('market-grain');
-    const unit = grain.getByText(/^Buy .*each$/);
+    const unit = grain.getByText(/^Buy .*for the next unit$/);
     const prices = await unit.textContent();
     await grain.getByRole('button', { name: 'Max buy' }).click();
     const quantity = grain.getByRole('spinbutton');
     expect(Number(await quantity.inputValue())).toBeGreaterThan(10);
     await quantity.fill('20');
+    await expect(grain.getByTestId('order-summary').first()).toContainText(/20 sacks · avg \d+\.\d\d/);
     await grain.getByRole('button', { name: 'Buy Grain' }).click();
     await expect(board.getByRole('status')).toContainText('Bought 20 × Grain', { timeout: 30000 });
-    await expect(unit).toHaveText(prices!);
+    // The purchase moved the live price: the next sack costs more.
+    await expect(unit).not.toHaveText(prices!);
     await captain.page.screenshot({ path: 'lab-captures/atlas/town-market.png' });
     await boardShip(captain.page);
     await expect(visitor).toHaveCount(0, { timeout: 45000 });
