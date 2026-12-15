@@ -135,19 +135,31 @@ final class MarketMoves
 
     /**
      * Regional events that have started, in force now or ended within the last `days`, oldest
-     * first (`GET /api/v1/markets/events`, the board's event notes and the price chart). Pure: no
-     * database read. Nothing about an event is shown before it starts.
+     * first (`GET /api/v1/markets/events` and the board's event notes). Pure: no database read.
+     * Nothing about an event is shown before it starts.
      *
      * @return list<EventView>
      */
     public function events(\DateTimeImmutable $now, ?string $region = null, int $days = self::KEEP_DAYS): array
     {
         $tick = $this->rules->tick($now->getTimestamp());
+
+        return $this->eventsSince($tick - $this->rules->tick(86400 * $days), $tick, $region);
+    }
+
+    /**
+     * Started regional events in force at some tick of [from, tick], oldest first, of one region
+     * and one good when given: the price chart's annotations. Pure: no database read.
+     *
+     * @return list<EventView>
+     */
+    public function eventsSince(int $from, int $tick, ?string $region = null, ?string $commodity = null): array
+    {
         $events = $this->rules->events();
         $ramp = $events->rampTicks();
         $list = [];
-        foreach ($events->between($tick - $this->rules->tick(86400 * $days), $tick + 1) as $e) {
-            if ($e['start'] > $tick || (null !== $region && $e['region'] !== $region)) {
+        foreach ($events->between($from, $tick + 1) as $e) {
+            if ($e['start'] > $tick || (null !== $region && $e['region'] !== $region) || (null !== $commodity && $e['commodity'] !== $commodity)) {
                 continue;
             }
             $kind = $events->kind($e['kind']);

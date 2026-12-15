@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Market\MarketHistory;
+use App\Market\MarketMoves;
 use App\Market\MarketRules;
 use App\Market\PortMarket;
 use App\World\WorldMap;
@@ -267,7 +268,7 @@ final class MarketHistoryTest extends WebCase
         /** @var CacheInterface $cache */
         $cache = $c->get('cache.app');
 
-        return new MarketHistory($this->db(), $this->market(), $this->rules(), $c->get(WorldMap::class), $c->get(ClockInterface::class), $cache, $keep);
+        return new MarketHistory($this->db(), $this->market(), $this->rules(), $c->get(MarketMoves::class), $c->get(WorldMap::class), $c->get(ClockInterface::class), $cache, $keep);
     }
 
     private function rules(): MarketRules

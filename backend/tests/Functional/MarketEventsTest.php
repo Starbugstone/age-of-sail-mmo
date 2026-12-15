@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Market\MarketHistory;
 use App\Market\MarketIndex;
 use App\Market\MarketRules;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -153,5 +154,35 @@ final class MarketEventsTest extends WebCase
         $this->at($e['start'] + 20);
         $during = $index->snapshot()['goods'][$e['commodity']]['average'];
         self::assertGreaterThan($before, $during, 'The event tick is a new index, not the cached calm one.');
+    }
+
+    public function testTheHistoryRecordsAnEventMoveAndNamesTheEventOnTheChart(): void
+    {
+        $e = $this->veniceEvent();
+        $history = static::getContainer()->get(MarketHistory::class);
+        $this->at($e['start'] - 1, 1700);
+        $history->record();
+        $calm = $this->db()->fetchOne('SELECT COUNT(*) FROM market_history WHERE settlement_id = ? AND commodity_id = ?', [self::VENICE, $e['commodity']]);
+        self::assertSame(0, (int) $calm, 'An untouched calm line writes nothing.');
+
+        $this->at($e['start'] + 20);
+        $history->record();
+        $row = $this->db()->fetchAssociative('SELECT tick, buy_minor FROM market_history WHERE settlement_id = ? AND commodity_id = ?', [self::VENICE, $e['commodity']]);
+        self::assertIsArray($row, 'The event moved the untouched line, so the cron wrote it.');
+        self::assertSame($e['start'] + 20, (int) $row['tick']);
+
+        $this->client->loginUser($this->user('Chart Reader'));
+        $this->client->request('GET', '/api/v1/markets/history/'.$e['commodity'].'?port='.self::VENICE);
+        self::assertResponseIsSuccessful();
+        $series = $this->json()['history'];
+        self::assertSame([$e['key']], array_column($series['events'], 'key'));
+        self::assertSame([1000 * 1800 * $e['start'], 1000 * 1800 * $e['end'], true], [$series['events'][0]['startMs'], $series['events'][0]['endMs'], $series['events'][0]['active']]);
+        self::assertSame((int) $row['buy_minor'], $series['points'][0]['buy']);
+
+        $this->client->request('GET', '/api/v1/markets/history/'.$e['commodity']);
+        self::assertContains($e['key'], array_column($this->json()['history']['events'], 'key'), 'The map average names events in every region.');
+        foreach ($this->json()['history']['events'] as $x) {
+            self::assertSame($e['commodity'], $x['commodity']);
+        }
     }
 }

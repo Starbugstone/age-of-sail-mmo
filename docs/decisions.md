@@ -19,7 +19,7 @@ Issue #31 asked for deterministic events, seeded from the UTC date, that move pr
 | Secrecy | The server's seed derives from `APP_SECRET`; only started events are shown. Solo play uses the public seed. | Players cannot read coming events from the bundle or the public data. Rotating the secret redraws the schedule. |
 | Tests | `MARKET_EVENTS=0` in the test env and calm solo markets under Vitest. | Existing price assertions stay date-independent; event tests turn events on. |
 
-Not decided yet: whether events should be announced ahead (rumours a day early), events that span several regions, and chart annotations, which wait for the price history chart (#28).
+Not decided yet: whether events should be announced ahead (rumours a day early), events that span several regions, and whether a blockade should follow the faction patrol data (#42, #43) rather than the schedule. The price history chart names events as numbered bands with a text list.
 
 ## 2026-12-15 — Live order pricing and public market prices
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  describeEvent,
   describePoint,
+  eventsAt,
   moveCursor,
   pointAt,
   priceScale,
@@ -113,5 +115,50 @@ describe('price history chart data', () => {
     expect(pointAt(shaped.points, at(from + 1))).toBe(0);
     expect(pointAt(shaped.points, at(from + 2))).toBe(1);
     expect(pointAt(shaped.points, at(from + 99))).toBe(2);
+  });
+
+  it('clips regional events to the window, numbers them and names them in words', () => {
+    const event = (key: string, start: number, end: number, active: boolean) => ({
+      key,
+      kind: 'harvest-failure',
+      label: 'Harvest failure',
+      region: 'sicily',
+      regionName: 'Sicily and Malta',
+      commodity: 'grain',
+      startMs: at(start),
+      fullMs: at(start + 12),
+      easeMs: at(end - 12),
+      endMs: at(end),
+      valuePercent: 30,
+      targetPercent: -40,
+      active,
+    });
+    const shaped = shapeHistory({
+      ...history([{ tick: from + 4, atMs: at(from + 4), buy: 230, sell: 210, bought: 0, sold: 0 }]),
+      events: [
+        event('sicily/1/harvest-failure/grain/1-2', from - 40, from + 3, false),
+        event('sicily/2/harvest-failure/grain/3-4', from + 4, from + 200, true),
+        event('sicily/0/harvest-failure/grain/0-1', from - 90, from - 10, false),
+        { key: 'malformed' },
+      ],
+    });
+    expect(shaped.events.map((e) => [e.n, e.fromMs, e.toMs])).toEqual([
+      [1, at(from), at(from + 3)],
+      [2, at(from + 4), shaped.endMs],
+    ]);
+    expect(describeEvent(shaped.events[0]!, 'UTC')).toBe(
+      '1 · Harvest failure · Sicily and Malta: prices +30%, supply −40% at full strength · Sun 04:00 to Mon 01:30',
+    );
+    expect(describeEvent(shaped.events[1]!, 'UTC')).toMatch(/^2 · .* · Mon 02:00, still in force$/);
+    expect(eventsAt(shaped.events, at(from + 3)).map((e) => e.n)).toEqual([]);
+    expect(describePoint(shaped.points[1]!, 'UTC', shaped.events)).toBe(
+      'Mon 02:00 · Projected, no trades · Buy 2.30 · Sell 2.10 · Harvest failure (2)',
+    );
+    const box = { width: 400, height: 200, left: 40, right: 10, top: 10, bottom: 30 };
+    expect(project(shaped, box).x(shaped.events[0]!.fromMs)).toBe(40);
+  });
+
+  it('draws no bands when the server sends no events', () => {
+    expect(shapeHistory(history([])).events).toEqual([]);
   });
 });
