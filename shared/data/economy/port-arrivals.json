@@ -1,0 +1,10 @@
+{
+  "note": "Expected arrivals per port (docs/economy.md#expected-arrivals). Tuning defaults: count the NPC merchants that trade at the stalls and are due within windowMs of each UTC tick, then name the lane by the highest level whose `from` the count reaches. Read by App\\Movement\\PortArrivals and frontend/apps/ocean-lab/src/atlas/arrivals.ts.",
+  "windowMs": 3600000,
+  "tickMs": 600000,
+  "levels": [
+    { "id": "quiet", "from": 0 },
+    { "id": "busy", "from": 8 },
+    { "id": "crowded", "from": 14 }
+  ]
+}

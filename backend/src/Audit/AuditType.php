@@ -24,6 +24,8 @@ final class AuditType
     public const CAPTAIN_COMMISSIONED = 'account.captain_commissioned';
     /** The player switched the captain they play. Context: captain name. */
     public const CAPTAIN_SWITCHED = 'account.captain_switched';
+    /** The player chose whether the market moves feed names their captains. Context: hidden. */
+    public const MARKET_NAME = 'account.market_name';
     public const ADMIN_SUSPEND = 'admin.suspend';
     public const ADMIN_UNSUSPEND = 'admin.unsuspend';
     public const ADMIN_GRANT = 'admin.grant_admin';

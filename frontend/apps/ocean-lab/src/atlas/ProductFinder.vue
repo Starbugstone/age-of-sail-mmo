@@ -5,6 +5,7 @@ import { requestOffers } from './marketRequest';
 import { type Board, goodsById, type Offer, paidEach, posted, soloOffers } from './markets';
 import { matchingPorts, matchingProducts, offersPerPage, portRange, type PortList, type TradeRole } from './portSearch';
 import type { SoloStore } from './soloStore';
+import { laneTag, type ArrivalBoard } from './arrivals';
 
 const props = defineProps<{
   initial: string;
@@ -14,6 +15,8 @@ const props = defineProps<{
   store: SoloStore;
   board: Board;
   showOnChart?: (town: Town) => void;
+  /** Busy and crowded ports carry their lane tag (docs/economy.md#expected-arrivals). */
+  arrivals?: ArrivalBoard;
 }>();
 const emit = defineEmits<{ compare: [town: Town, product: string]; history: [town: Town, product: string] }>();
 const product = ref(props.initial);
@@ -178,7 +181,7 @@ const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.valu
               {{ town.name }} · {{ town.country }} <span aria-hidden="true">↗</span>
             </button>
             <strong v-else>{{ town.name }} · {{ town.country }}</strong>
-            <small>{{ portRange(metres) }} · {{ role }}</small>
+            <small>{{ [portRange(metres), role, laneTag(arrivals, town.id)].filter(Boolean).join(' · ') }}</small>
             <button
               v-if="online"
               class="history-link"

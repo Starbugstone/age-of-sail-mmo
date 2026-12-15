@@ -46,6 +46,21 @@
     </dl>
 </section>
 
+<section aria-labelledby="market-h">
+    <h2 id="market-h">Market moves</h2>
+    <p>When one of your orders moves a town's price by {{ (constant('App\\Market\\MarketMoves::THRESHOLD_BP') / 100)|number_format(0) }}% or more, every player's market moves feed reports it, for example "Captain {{ user.displayName }} sold 600 grain at Venice: price −12%".</p>
+    <form method="post" action="{{ path('app_account_market_name') }}" class="setting-form">
+        <input type="hidden" name="_token" value="{{ csrf_token('market-name') }}">
+        <fieldset>
+            <legend>How the feed names your captains</legend>
+            <label class="choice"><input type="radio" name="marketName" value="shown"{% if not user.marketNameHidden %} checked{% endif %}> By their names (default)</label>
+            <label class="choice"><input type="radio" name="marketName" value="hidden"{% if user.marketNameHidden %} checked{% endif %}> As "a merchant"</label>
+        </fieldset>
+        <button type="submit" class="secondary">Save market name</button>
+    </form>
+    <p class="muted">This applies to every captain of this account, including captains you commission later, and to moves already in the feed.</p>
+</section>
+
 <section aria-labelledby="security-h">
     <h2 id="security-h">Password and sessions</h2>
     <p class="muted">Signing out on all devices also signs out this browser. Use it if you think someone else has used your account, then change your password.</p>

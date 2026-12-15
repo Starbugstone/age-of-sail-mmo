@@ -34,6 +34,7 @@ import { profile, commodities } from './markets';
 import { distance } from './geography';
 import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
 import PortMarket from './PortMarket.vue';
+import { arrivalHint, laneTag, loadArrivals, LANE_MARK, type ArrivalBoard } from './arrivals';
 import { browserStore, type SoloStore } from './soloStore';
 const marketOpen = ref(false);
 
@@ -53,6 +54,8 @@ const props = withDefaults(
     /** Server time left to the destination while a voyage sails there; replaces the local estimate of it. */
     voyageSeconds?: number | null;
     offlineStatus?: string;
+    /** Town id to open on, for Compare course from the market moves feed. */
+    focus?: string;
   }>(),
   {
     ship: undefined,
@@ -63,6 +66,7 @@ const props = withDefaults(
     store: () => browserStore(),
     voyageSeconds: null,
     offlineStatus: '',
+    focus: undefined,
   },
 );
 const underWay = computed(() => props.online || props.sharedSea);
@@ -88,6 +92,14 @@ const selected = shallowRef<Town | Site>();
 const town = computed(() => (selected.value && 'name' in selected.value ? selected.value : undefined));
 const goods = (id?: string) => commodities.find((c) => c.id === id)?.name;
 const market = computed(() => (town.value ? profile(town.value) : undefined));
+// Expected NPC trader arrivals (docs/economy.md#expected-arrivals): one board per tick, never on the movement poll.
+const arrivals = shallowRef<ArrivalBoard>();
+function refreshArrivals() {
+  void loadArrivals(props.online, props.utcNow?.() ?? Date.now()).then((board) => {
+    if (board) arrivals.value = board;
+  });
+}
+const lane = computed(() => (town.value ? arrivalHint(arrivals.value, town.value) : undefined));
 const view = shallowRef<ChartView>({ center: { x: 0, z: 0 }, spanM: 4000000, rotationRad: 0 });
 const scale = computed(() => chartScale(view.value.spanM));
 const showSites = ref(false),
@@ -410,13 +422,17 @@ watch(
   },
   { immediate: true },
 );
+watch(town, refreshArrivals);
 watch([view, selected, showSites, showFishing, villages, visiting, marketOpen, () => props.ship], paint);
 onMounted(() => {
   void prepareChart()
     .then(paint)
     .catch(() => undefined);
   observer.observe(canvas.value!);
-  if (props.ship) findShip();
+  refreshArrivals();
+  const focused = props.focus ? towns.find((t) => t.id === props.focus) : undefined;
+  if (focused) select(focused);
+  else if (props.ship) findShip();
   else fit();
 });
 onBeforeUnmount(() => {
@@ -606,6 +622,9 @@ onBeforeUnmount(() => {
           ><template v-if="market.makes.length && market.wants.length"> · </template
           ><template v-if="market.wants.length">Wants {{ market.wants.map(goods).join(', ') }}</template></small
         >
+        <small v-if="lane" class="lane" data-testid="port-arrivals" :data-level="lane.level" :title="lane.detail"
+          ><span aria-hidden="true">{{ LANE_MARK[lane.level] }}</span> {{ lane.text }}</small
+        >
         <span v-if="town && landmarks[town.id]">{{ landmarks[town.id]?.name }}</span>
         <span v-if="report"
           >{{ report.source === 'fallback' ? 'Fallback' : report.stale ? 'Stale forecast' : 'Forecast' }} ·
@@ -670,6 +689,9 @@ onBeforeUnmount(() => {
             [t.rank === 4 ? 'Village' : '', kind].filter(Boolean).join(' · ')
           }}</small>
           <small v-if="landmarks[t.id]">{{ landmarks[t.id]?.name }}</small>
+          <small v-if="laneTag(arrivals, t.id)" class="lane" :data-level="arrivals?.ports[t.id]?.level">{{
+            laneTag(arrivals, t.id)
+          }}</small>
         </button>
         <button v-if="filtered.length > pageSize" @click="pageSize += 60">Show more</button>
         <span v-if="!filtered.length">No matching towns</span>
@@ -682,6 +704,7 @@ onBeforeUnmount(() => {
       :online="online"
       :store="store"
       :ship="ship"
+      :arrivals="arrivals"
       @cargo="$emit('cargo', $event)"
     />
     <TownVisit
@@ -939,6 +962,16 @@ nav button {
   text-align: left;
   display: grid;
   gap: 0.25em;
+}
+/* Expected arrivals: the words carry the level; weight and a rule only reinforce them. */
+.lane[data-level='busy'],
+.lane[data-level='crowded'] {
+  font-style: italic;
+}
+.lane[data-level='crowded'] {
+  font-weight: 600;
+  border-left: 3px solid currentColor;
+  padding-left: 0.35em;
 }
 button {
   min-height: 2.55em;

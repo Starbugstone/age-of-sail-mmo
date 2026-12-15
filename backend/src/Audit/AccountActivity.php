@@ -33,6 +33,7 @@ final class AccountActivity
         AuditType::SESSIONS_ENDED => 'Signed out on all devices',
         AuditType::CAPTAIN_COMMISSIONED => 'New captain commissioned',
         AuditType::CAPTAIN_SWITCHED => 'Changed default captain',
+        AuditType::MARKET_NAME => 'Changed how market moves name you',
         AuditType::ADMIN_CAPTAIN_LIMIT => 'Captain limit changed by an administrator',
         AuditType::ADMIN_SUSPEND => 'Account suspended by an administrator',
         AuditType::ADMIN_UNSUSPEND => 'Suspension lifted by an administrator',

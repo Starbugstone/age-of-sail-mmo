@@ -12,7 +12,7 @@ use Doctrine\Migrations\AbstractMigration;
  * recorded price history (charts start again from the live price) and the index; no other table
  * changes, so down() is safe at any time and up() can run again afterwards.
  */
-final class Version20261215180000 extends AbstractMigration
+final class Version20261215200000 extends AbstractMigration
 {
     public function getDescription(): string
     {
