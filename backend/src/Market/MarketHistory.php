@@ -103,6 +103,11 @@ final class MarketHistory
                     'INSERT IGNORE INTO market_history (settlement_id, commodity_id, tick, buy_minor, sell_minor, bought_units, sold_units) VALUES '.implode(',', array_fill(0, \count($chunk), '(?, ?, ?, ?, ?, ?, ?)')),
                     array_merge(...$chunk),
                 );
+                $this->db->executeStatement(
+                    'INSERT INTO market_history_last (settlement_id, commodity_id, tick, buy_minor, sell_minor) VALUES '.implode(',', array_fill(0, \count($chunk), '(?, ?, ?, ?, ?)'))
+                    .' ON DUPLICATE KEY UPDATE tick = VALUES(tick), buy_minor = VALUES(buy_minor), sell_minor = VALUES(sell_minor)',
+                    array_merge(...array_map(static fn (array $r): array => \array_slice($r, 0, 5), $chunk)),
+                );
             }
             $ms = intdiv(hrtime(true) - $started, 1_000_000);
             $this->db->update('market_history_tick', ['lines_written' => \count($rows), 'rows_pruned' => $pruned, 'duration_ms' => $ms], ['tick' => $tick]);
@@ -212,29 +217,32 @@ final class MarketHistory
         return $out;
     }
 
-    /** Delete rows older than the kept ticks, except each line's latest, which stays its opening price. */
+    /**
+     * Delete rows older than the kept ticks, except each line's latest, which stays its opening price.
+     * A range on the tick index plus a primary-key probe of market_history_last per old row.
+     */
     private function prune(int $before): int
     {
         $this->db->executeStatement('DELETE FROM market_history_tick WHERE tick < ?', [$before]);
 
         return (int) $this->db->executeStatement(
             'DELETE h FROM market_history h
-             JOIN (SELECT settlement_id, commodity_id, MAX(tick) AS latest FROM market_history GROUP BY settlement_id, commodity_id) l
-               ON l.settlement_id = h.settlement_id AND l.commodity_id = h.commodity_id
-             WHERE h.tick < ? AND h.tick < l.latest',
+             LEFT JOIN market_history_last l ON l.settlement_id = h.settlement_id AND l.commodity_id = h.commodity_id AND l.tick = h.tick
+             WHERE h.tick < ? AND l.tick IS NULL',
             [$before],
         );
     }
 
-    /** @return array<string,array<string,Price>> */
+    /**
+     * Each line's latest recorded price: one row per line that ever moved, so the read stays bounded
+     * by the number of listed lines whatever the retention.
+     *
+     * @return array<string,array<string,Price>>
+     */
     private function latest(): array
     {
         $out = [];
-        $rows = $this->db->fetchAllAssociative(
-            'SELECT h.settlement_id, h.commodity_id, h.buy_minor, h.sell_minor FROM market_history h
-             JOIN (SELECT settlement_id, commodity_id, MAX(tick) AS latest FROM market_history GROUP BY settlement_id, commodity_id) l
-               ON l.settlement_id = h.settlement_id AND l.commodity_id = h.commodity_id AND l.latest = h.tick',
-        );
+        $rows = $this->db->fetchAllAssociative('SELECT settlement_id, commodity_id, buy_minor, sell_minor FROM market_history_last');
         foreach ($rows as $row) {
             $out[(string) $row['settlement_id']][(string) $row['commodity_id']] = ['buy' => (int) $row['buy_minor'], 'sell' => (int) $row['sell_minor']];
         }

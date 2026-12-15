@@ -47,6 +47,11 @@ final class MarketHistoryTest extends WebCase
             'SELECT buy_minor, sell_minor FROM market_history WHERE settlement_id = ?', [self::BURANO]
         ) ?: []));
 
+        self::assertSame(
+            [[MarketHistory::MAP, 'grain', $tick], [self::BURANO, 'grain', $tick]],
+            array_map(static fn (array $r): array => [$r[0], $r[1], (int) $r[2]], $this->db()->fetchAllNumeric('SELECT settlement_id, commodity_id, tick FROM market_history_last ORDER BY settlement_id')),
+            'The latest row of each written line is kept in step.',
+        );
         self::assertNull($this->history()->record(), 'A second run in the same tick writes nothing.');
         self::assertCount(2, $this->rows());
         self::assertSame(1, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM market_history_tick'));
@@ -123,6 +128,9 @@ final class MarketHistoryTest extends WebCase
         $price = fn (string $id): array => $this->rules()->publicQuote($default[$id]['line'], $default[$id]['stock']);
         foreach ([['salt', $tick - 10], ['salt', $tick - 9], ['grain', $tick - 10], ['grain', $tick - 1]] as [$id, $at]) {
             $this->db()->insert('market_history', ['settlement_id' => self::VENICE, 'commodity_id' => $id, 'tick' => $at, 'buy_minor' => $price($id)['buy'], 'sell_minor' => $price($id)['sell'], 'bought_units' => 1, 'sold_units' => 0]);
+        }
+        foreach ([['salt', $tick - 9], ['grain', $tick - 1]] as [$id, $at]) {
+            $this->db()->insert('market_history_last', ['settlement_id' => self::VENICE, 'commodity_id' => $id, 'tick' => $at, 'buy_minor' => $price($id)['buy'], 'sell_minor' => $price($id)['sell']]);
         }
         $this->db()->insert('market_history_tick', ['tick' => $tick - 10, 'cutoff' => '2026-12-13 07:00:00', 'recorded_at' => '2026-12-13 07:00:00', 'lines_written' => 2, 'rows_pruned' => 0, 'duration_ms' => 1]);
 

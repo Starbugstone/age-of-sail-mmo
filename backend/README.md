@@ -203,7 +203,7 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 ## Cron
 
-`bin/console app:cron:run` records an online sample and deletes expired presence rows (older than one day), audit rows and samples past retention, and used or expired email tokens. Deletes on the audit log run in batches of 5,000. A `flock` lock skips a run while the previous one is active. Correctness never depends on it: every read filters expired leases and tokens itself. Suggested schedule: every 5 minutes ([deployment](../docs/deployment.md#9-add-the-application-cron-job)).
+`bin/console app:cron:run` records an online sample and deletes expired presence rows (older than one day), audit rows and samples past retention, and used or expired email tokens. Once per half-hour market tick it also records the [market price history](../docs/economy.md#price-history): one row per line whose public price moved or that traded, pruned to `app.market.history_ticks`. Deletes on the audit log run in batches of 5,000. A `flock` lock skips a run while the previous one is active. Correctness never depends on it: every read filters expired leases and tokens itself. Suggested schedule: every 5 minutes ([deployment](../docs/deployment.md#9-add-the-application-cron-job)).
 
 ## Time
 
