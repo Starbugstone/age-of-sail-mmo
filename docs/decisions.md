@@ -6,6 +6,21 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-15 — Regional market events
+
+Issue #31 asked for deterministic events, seeded from the UTC date, that move prices without players, so the public prices cannot be solved once ([rules](economy.md#regional-market-events)).
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Regions | Eleven groups of atlas country codes, with two latitude/longitude cuts for Italy. Not the HUD's sea basins (their boxes put Naples in the Adriatic), not the goods' origin boxes (they cover only towns that make a speciality). | Exact for every town; baked into `market-regions.json` by a checked generator. |
+| Schedule | One possible event per region per 5-day window, from the window's first UTC date; each event ends at least a day before its window. | One event at a time per region, and a quiet run that keeps projection bounded. |
+| Effect | Target and value only, applied in one place (`MarketRules::lines()`), ramped over 6 hours at each end. Recovery speed is unchanged. | No step at midnight; an untouched line keeps up with its target. Merges with the merchant-supply work (#30), which changes recovery and lots, not lines. |
+| Projection | Old line to each boundary, new line after, in closed form between ramp ticks; start from the region's last quiet run when the line has settled there, else at most 30 days back. | Exact and bounded; checked against a tick-by-tick walk. |
+| Secrecy | The server's seed derives from `APP_SECRET`; only started events are shown. Solo play uses the public seed. | Players cannot read coming events from the bundle or the public data. Rotating the secret redraws the schedule. |
+| Tests | `MARKET_EVENTS=0` in the test env and calm solo markets under Vitest. | Existing price assertions stay date-independent; event tests turn events on. |
+
+Not decided yet: whether events should be announced ahead (rumours a day early), events that span several regions, and chart annotations, which wait for the price history chart (#28).
+
 ## 2026-12-15 — Live order pricing and public market prices
 
 A review of the quay markets at `b755a6d` found that each half-hour price is flat for any quantity, while its pricing stock trails physical stock by at most 1/20 of the reserve per tick ([economy](economy.md#map-average-and-clues)). Buying out a small-town or village line, waiting about five hours and selling it back at the same quay earned 10–19%; selling and buying back earned up to 33% more units. Luxury lines refill at the tier's staple rate whatever their size, so their prices barely move. Four models (Opus, Fable, Astra and Neon) debated the fixes. The maintainer kept one-click **Max buy** (the old 1, 5 and 10 unit buttons were "not fun and very unrealistic") and chose public live prices over hidden remote boards, because a live chart gives players a reason to check in and lets a large buy or sale move prices in front of everyone.
