@@ -184,8 +184,7 @@ export class Spectrum implements WaveSampler {
   configure(weather: WeatherState, wind: WindState, seed: number): void {
     const energy = [0, 0];
     const tuning = definition.windSea;
-    const speed = Math.min(1, Math.max(0, wind.speedMs / tuning.developmentSpeedMs));
-    const windFraction = weather.windSeaFraction * speed * (2 - speed);
+    const windFraction = weather.windSeaFraction;
     const rolloffM = tuning.minimumRolloffM + tuning.rolloffPerHeight * weather.significantHeightM;
     let random = seed >>> 0;
     for (const [i, b] of definition.bands.entries()) {

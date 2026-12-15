@@ -114,6 +114,8 @@ export interface BuoyancySolver {
 }
 
 export interface BuoyancyInput {
+  /** Allow wave yaw on the visible hull only while under way. */
+  readonly waveYaw?: boolean;
   readonly yawRateRadS?: number;
   readonly squatM?: number;
   readonly grounded?: boolean;

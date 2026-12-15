@@ -9,7 +9,7 @@ use Symfony\Contracts\Cache\CacheInterface;
 /**
  * @phpstan-import-type Vessel from MerchantFleet
  *
- * @phpstan-type Lane array{from:string,to:string,a:string,b:string,outbound:string,inbound:string,line:list<array{int,int,int}>,trip:int,count:int}
+ * @phpstan-type Lane array{from:string,to:string,a:string,b:string,outbound:string,inbound:string,line:list<array{int,int,int}>,trip:int,count:int,patrols:list<array{int,int,int}>}
  * @phpstan-type MerchantPlan array{route:int,slot:int,startMs:int,npc?:array{id:int,name:string,hullId:string}}
  */
 final class Shipping
@@ -59,6 +59,20 @@ final class Shipping
      */
     public function position(array $lane, array $ship, int $now): array
     {
+        if ('Pirates' === $ship['faction']) {
+            // Use the original registry slot even after a reassignment. Mirror atlas/traffic.ts.
+            $station = intdiv(($ship['id'] - 1) % 128, 4) % count($lane['patrols']);
+            [$x, $z, $radius] = $lane['patrols'][$station];
+            $period = 1500 * $radius;
+            $elapsed = ($now + $ship['phase']) % $period;
+            $angle = 2 * M_PI * $elapsed / $period;
+
+            return [
+                'x' => $x + $radius * sin($angle), 'z' => $z + $radius * cos($angle),
+                'heading' => fmod(90 + rad2deg($angle), 360), 'knots' => 2 * M_PI * $radius * 1943.844 / $period,
+                'destination' => 'On patrol', 'goods' => '', 'startMs' => $now - $elapsed,
+            ];
+        }
         $trip = $lane['trip'];
         $line = $lane['line'];
         $elapsed = ($now + $ship['phase']) % (2 * $trip);

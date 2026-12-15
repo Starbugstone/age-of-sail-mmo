@@ -92,6 +92,8 @@ final class FactionTest extends WebCase
             $this->postJson(self::API, [...$order, ...$bad]);
             self::assertResponseStatusCodeSame(422);
         }
+        $this->postJson(self::API, [...$order, 'targetId' => $this->target('Pirates'), 'action' => 'inform']);
+        self::assertSame('invalid_signal', $this->errorCode());
         $this->postJson(self::API, [...$order, 'targetId' => -1]);
         self::assertSame('out_of_range', $this->errorCode());
         $this->db()->insert('merchant_assignment', ['npc_id' => -$order['targetId'], 'revision' => 1, 'original_route' => intdiv(-$order['targetId'] - 1, 128), 'route_id' => null, 'name' => 'Retired', 'hull_id' => 'lateen-coaster', 'phase_ms' => 0, 'since_ms' => self::NOW, 'trades' => 0]);
@@ -109,8 +111,8 @@ final class FactionTest extends WebCase
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
         $this->client->loginUser($this->user('Adriatic scout'));
-        $actions = ['menace', 'menace', 'inform', 'inform', 'inform', 'inform', 'warn', 'warn'];
-        $silver = [300, 300, 500, 500, 500, 500, 0, 150];
+        $actions = ['menace', 'menace', 'inform', 'inform', 'inform', 'inform', 'report', 'report'];
+        $silver = [300, 300, 500, 500, 500, 500, 0, 300];
         foreach ($actions as $sequence => $action) {
             if ($sequence) {
                 $clock->sleep(7 === $sequence ? 86400 : 181);
@@ -118,7 +120,7 @@ final class FactionTest extends WebCase
             $this->postJson('/api/v1/movement/join', self::JOIN);
             self::assertResponseIsSuccessful();
             $ms = (int) $clock->now()->format('Uv');
-            $target = $this->target('inform' === $action ? 'Pirates' : 'Merchants', $ms);
+            $target = $this->target('menace' === $action ? 'Merchants' : 'Pirates', $ms);
             $order = ['commandId' => 'voyage-signal-000'.$sequence, 'epoch' => $sequence + 1, 'targetId' => $target, 'action' => $action, 'sequence' => $sequence];
             $this->postJson(self::API, $order);
             self::assertResponseIsSuccessful();
@@ -128,12 +130,12 @@ final class FactionTest extends WebCase
             self::assertSame(7 === $sequence ? 1 : min(6, $sequence + 1), $response['standing']['paid']);
         }
         $this->client->request('GET', self::API);
-        self::assertSame(-50, $this->json()['standing']['reputation']);
-        self::assertSame(32750, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain'));
+        self::assertSame(-40, $this->json()['standing']['reputation']);
+        self::assertSame(32900, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain'));
         self::assertSame(8, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         $this->client->request('GET', '/account');
-        self::assertSelectorTextContains('section[aria-labelledby="captain-h"]', 'Signalled safe passage (+10 reputation)');
+        self::assertSelectorTextContains('section[aria-labelledby="captain-h"]', 'Reported a pirate (+15 reputation)');
     }
 
     public function testFullPurseRollsBackStandingAndLedger(): void
@@ -141,24 +143,28 @@ final class FactionTest extends WebCase
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
         $this->client->loginUser($this->user('Black flag'));
         $this->postJson('/api/v1/movement/join', self::JOIN);
-        $order = ['commandId' => 'signal-inform-001', 'epoch' => 1, 'targetId' => $this->target('Pirates'), 'action' => 'inform', 'sequence' => 0];
+        $order = ['commandId' => 'signal-menace-001', 'epoch' => 1, 'targetId' => $this->target('Merchants'), 'action' => 'menace', 'sequence' => 0];
         $this->postJson(self::API, $order);
-        self::assertSame(-10, $this->json()['standing']['reputation']);
+        self::assertSame(-15, $this->json()['standing']['reputation']);
         $this->db()->executeStatement('UPDATE captain SET purse_minor = ?', [Effects::MAX_BALANCE]);
         $clock->sleep(35);
         $this->postJson('/api/v1/movement/join', self::JOIN);
         $next = ['commandId' => 'signal-report-002', 'epoch' => 2, 'targetId' => $this->target('Merchants', self::NOW + 35000), 'action' => 'warn', 'sequence' => 1];
         $this->postJson(self::API, $next);
+        self::assertSame('invalid_signal', $this->errorCode());
+        $next['action'] = 'report';
+        $next['targetId'] = $this->target('Pirates', self::NOW + 35000);
+        $this->postJson(self::API, $next);
         self::assertSame('insufficient_balance', $this->errorCode());
         $this->client->request('GET', self::API);
         self::assertSame(1, $this->json()['standing']['sequence']);
-        self::assertSame(-10, $this->json()['standing']['reputation']);
+        self::assertSame(-15, $this->json()['standing']['reputation']);
         self::assertSame(2, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
-        $this->db()->executeStatement('UPDATE captain SET purse_minor = 30150');
+        $this->db()->executeStatement('UPDATE captain SET purse_minor = 30300');
         $this->postJson(self::API, $next);
         self::assertResponseIsSuccessful();
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
-        $this->db()->executeStatement("UPDATE ledger_entry SET counterparty='signal:menace' WHERE counterparty='signal:warn'");
+        $this->db()->executeStatement("UPDATE ledger_entry SET counterparty='signal:menace' WHERE counterparty='signal:report'");
         self::assertNotEmpty(static::getContainer()->get(LedgerAudit::class)->checkAll());
     }
 }

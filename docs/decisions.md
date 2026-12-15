@@ -36,7 +36,7 @@ A review of the quay markets at `b755a6d` found that each half-hour price is fla
 | Racing to the same spike | Ports show expected arrivals on their lanes as a coarse hint ("busy lane: 6 ships bound for Ravenna"). | Captains can judge competition before committing to a long passage. |
 | Hosting | "Live" means fresh within about a minute. A single board is projected from its stock row per request; a map-wide price list for a good is one read of `port_stock`, cached for 60 s. The existing cron writes one history row per changed line per half hour, with volumes from trade receipts. Movement polls never carry price data; an open chart refreshes every 60 s. | No WebSockets, daemons or per-frame database work. |
 
-Not decided yet: whether entrepôt freight may cross the map without being carried (the storage rework owns this; piracy needs goods to stay where they were stored or take time to move), the large-order threshold, band boundaries and the number of history ticks kept.
+Not decided yet: whether entrepôt freight may cross the map without being carried (the storage rework owns this; piracy needs goods to stay where they were stored or take time to move), the large-order threshold and band boundaries. The number of history ticks kept has a tuning default of 336 (7 days), with measurements in [economy](economy.md#price-history).
 
 ## 2026-12-15 · Account sound, captain property and fishing
 

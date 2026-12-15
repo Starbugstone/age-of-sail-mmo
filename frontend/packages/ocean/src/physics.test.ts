@@ -128,6 +128,27 @@ describe('waterplane support and displacement', () => {
     expect(solve(4, -0.05)).toBeCloseTo(-solve(4, 0.05), 12);
     expect(solve(80, 1)).toBeCloseTo(-0.105);
   });
+  it('swings only the visible bow in crossing waves, preserving the helm and quiet modes', () => {
+    const solver = createBuoyancy(
+      spec,
+      sample((x, z, t) => x * z * Math.sin(t) * 0.12),
+      brig,
+    );
+    const moving = { ...input, waveYaw: true, speedMs: 5 };
+    const samples = Array.from({ length: 360 }, (_, i) => solver.step(1 / 30, i / 30, moving));
+    const offsets = samples.map((p) => p.waveYawRad!);
+    expect(Math.max(...offsets)).toBeGreaterThan(0.01);
+    expect(Math.min(...offsets)).toBeLessThan(-0.01);
+    expect(samples.every((p) => p.headingRad === input.headingRad && Math.abs(p.waveYawRad!) <= 0.032)).toBe(true);
+    expect(solver.step(0, 12, { ...moving, waveYaw: false }).waveYawRad).toBeCloseTo(0);
+    expect(solver.step(1 / 30, 13, { ...moving, grounded: true }).waveYawRad).toBeCloseTo(0);
+    const slope = createBuoyancy(
+      spec,
+      sample((x) => x * 0.2),
+      brig,
+    );
+    expect(slope.step(0, 0, moving).waveYawRad).toBeCloseTo(0);
+  });
   it('throws more spray into an oncoming face and keeps the pool bounded', () => {
     expect(sprayStrength(0, 1, 1)).toBe(0);
     expect(sprayStrength(4, 0.6, 0.18)).toBeGreaterThan(sprayStrength(4, 0.6, -0.18));

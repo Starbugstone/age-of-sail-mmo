@@ -2,24 +2,33 @@ import { expect, test } from './support/lab';
 
 test.use({ viewport: { width: 1100, height: 720 } });
 
-test('a solo captain can review a pirate offer, report the ship and keep the reward after reload', async ({ page }) => {
+test('a merchant captain can hail a hostile pirate, report the ship and keep the reward after reload', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
-    Date.now = () => Date.UTC(2026, 11, 13, 12);
+    Date.now = () => Date.UTC(2026, 11, 13, 12, 11, 50);
   });
   await page.goto('/?quality=low');
   const nearby = page.getByRole('button', { name: /Nearby ships.*Pirates/ });
   const dialog = page.getByRole('dialog', { name: 'Nearby ships' });
   const standing = dialog.getByRole('region', { name: 'Your faction' });
   const confirm = dialog.getByRole('button', { name: 'Confirm signal' });
-  await nearby.click({ timeout: 120000 });
+  await page.getByRole('button', { name: /Vengeful Viper of Marghera challenges you/ }).click({ timeout: 120000 });
+  await expect(dialog).toContainText('Armed · Challenging you');
   await expect(standing).toContainText('Merchants · Neutral');
   await dialog.getByRole('button', { name: /^Pirates ·/ }).click();
   await dialog
     .getByRole('button', { name: /NPC · Pirates/ })
     .first()
     .click();
-  await dialog.getByRole('button', { name: /Sell convoy route/ }).click();
-  await expect(dialog).toContainText('New standing · Pirates · -10');
+  await dialog.getByRole('button', { name: 'Hail', exact: true }).click();
+  await expect(dialog.getByRole('status')).toContainText('guild');
+  await expect(dialog).toContainText('Hostile · Refuses trade information');
+  await expect(dialog.getByRole('button', { name: 'Ask about trade' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /Sell convoy route/ })).toHaveCount(0);
+  await expect(dialog).not.toContainText('Patrol ·');
+  await dialog.getByRole('button', { name: /Report pirate/ }).click();
+  await expect(dialog).toContainText('New standing · Merchants · Neutral · +15');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(standing).toContainText('6 paid signals');
   await dialog.getByRole('button', { name: /Report pirate/ }).click();
@@ -43,4 +52,40 @@ test('a solo captain can review a pirate offer, report the ship and keep the rew
     .click();
   await expect(dialog.getByRole('button', { name: /Demand tribute/ })).toBeDisabled();
   await expect.poll(() => dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('demanding tribute reverses both crews’ responses while the dialog is open', async ({ page }) => {
+  await page.addInitScript(() => {
+    Date.now = () => Date.UTC(2026, 11, 13, 12);
+  });
+  await page.goto('/?quality=low');
+  await page.getByRole('button', { name: /Nearby ships.*Pirates/ }).click({ timeout: 120000 });
+  const dialog = page.getByRole('dialog', { name: 'Nearby ships' });
+  const trade = dialog.getByRole('button', { name: 'Ask about trade' });
+  const hail = dialog.getByRole('button', { name: 'Hail', exact: true });
+  const reply = dialog.getByRole('status');
+  await dialog
+    .getByRole('button', { name: /NPC · Merchants/ })
+    .first()
+    .click();
+  await trade.click();
+  await expect(reply).toContainText('prices');
+  await dialog.getByRole('button', { name: /Demand tribute/ }).click();
+  await dialog.getByRole('button', { name: 'Confirm signal' }).click();
+  await expect(dialog.getByRole('region', { name: 'Your faction' })).toContainText('Pirates');
+  await expect(reply).not.toContainText('prices');
+  await expect(trade).toHaveCount(0);
+  await expect(dialog).not.toContainText('Passage ·');
+  await expect(dialog.getByRole('button', { name: /Signal safe passage/ })).toHaveCount(0);
+  await hail.click();
+  await expect(reply).toContainText(/Thieves|Sheer off/);
+  await dialog
+    .getByRole('button', { name: /NPC · Pirates/ })
+    .first()
+    .click();
+  await hail.click();
+  await expect(reply).toContainText('Fair winds');
+  await trade.click();
+  await expect(reply).toContainText('prices');
+  await expect(dialog.getByRole('button', { name: /Sell convoy route/ })).toBeVisible();
 });

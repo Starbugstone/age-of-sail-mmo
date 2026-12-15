@@ -13,6 +13,9 @@ parameters:
     # Regional market events (docs/economy.md#regional-market-events) are on unless MARKET_EVENTS=0;
     # the test env turns them off so fixed prices stay fixed, and event tests turn them back on.
     env(MARKET_EVENTS): '1'
+    # Market price history (docs/economy.md#price-history). Tuning default: half-hour ticks kept,
+    # 336 = 7 days. Each line also keeps its latest older row as the chart's opening price.
+    app.market.history_ticks: 336
 
 services:
     _defaults:

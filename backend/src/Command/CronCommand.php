@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Admin\Stats;
 use App\Guest\GuestSession;
+use App\Market\MarketHistory;
 use App\Market\MarketIndex;
 use App\Market\MarketMoves;
 use App\Movement\MovementStore;
@@ -32,6 +33,7 @@ use Symfony\Component\Lock\LockFactory;
  * The market index is built once per half-hour tick (one read of port_stock) and cached.
  * Market moves older than MarketMoves::KEEP_DAYS are deleted in bounded batches. Regional market
  * events that started in the last day get their feed entry, once each (MarketMoves::recordEvents).
+ * The market history writes one sample per tick: only lines whose public price moved or that traded.
  */
 #[AsCommand(name: 'app:cron:run', description: 'Record an online sample, delete expired rows and refresh weather caches and publish half-hourly')]
 final class CronCommand
@@ -52,6 +54,7 @@ final class CronCommand
         private readonly GameSettings $guestPlay,
         private readonly MarketIndex $markets,
         private readonly MarketMoves $moves,
+        private readonly MarketHistory $history,
     ) {
     }
 
@@ -84,6 +87,11 @@ final class CronCommand
             $io->writeln(\sprintf('Market events: %d new.', $this->moves->recordEvents($now)));
             // Build this half-hour's map-wide price index so no player request has to.
             $io->writeln(\sprintf('Market index: %d goods.', \count($this->markets->snapshot()['goods'])));
+            $sample = $this->history->record();
+            $io->writeln(null === $sample ? 'Market history: this tick is already recorded.' : \sprintf(
+                'Market history: tick %d, %d lines sampled, %d rows written, %d pruned in %d ms.',
+                $sample['tick'], $sample['lines'], $sample['written'], $sample['pruned'], $sample['ms'],
+            ));
         } finally {
             $lock->release();
         }

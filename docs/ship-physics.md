@@ -203,7 +203,9 @@ pose = clip(body + support)
 
 Integrate each mode with the exact held-target solution of q″ + 2ζωq′ + ω²(q − target) = 0, with ω = 2π / period. Cap the step at 0.1 s and retain velocity across weather changes.
 
-Under way, a signed lateral acceleration estimate `speed × yaw rate` adds outward heel. The roll target subtracts `atan(acceleration × 0.5 × draft / (g × GM))`, limited to ±0.105 rad. This represents a transverse water force acting below the centre of mass. It uses the current load and the existing damped roll response. Grounded hulls omit the turn term. It has no effect on heading, speed or damage.
+Under way, a signed lateral acceleration estimate `speed × yaw rate` adds outward heel. The roll target subtracts `0.105 × tanh(acceleration × 0.5 × draft / (0.105 × g × GM))`. The response approaches ±0.105 rad smoothly. This represents a transverse water force acting below the centre of mass. It uses the current load and the existing damped roll response. Grounded hulls omit the turn term. It has no effect on heading, speed or damage.
+
+While sailing, the difference between the forward and whole-hull transverse slopes drives a damped yaw offset on the player model and its wake. This uses the existing waterplane probes and is bounded at ±0.032 rad (1.83°). A uniform slope produces no turning input. Grounding, anchoring, mooring and reduced motion suppress the effect. The helm, camera heading, collision checks and network state keep the original heading.
 
 A flat keel at half-load draft defines the cosmetic bottom limit. Sample terrain elevation beneath the tilted keel and raise the rendered hull immediately to clear the highest contact. A probe can swing under a jetty as the ship heels. The deck still blocks horizontal travel, but contributes no vertical support. In a fully laden brig turning away from Velastra in an 8 m/s northerly breeze, this reduced the largest 30 Hz rise from 5.046 m to 0.0114 m.
 

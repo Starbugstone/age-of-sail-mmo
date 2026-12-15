@@ -36,7 +36,7 @@ final class FleetController extends AbstractController
         $npc = $request->query->getInt('npc');
         $ship = $npc ? $this->orders->find($npc) : null;
         if ($npc && null === $ship) {
-            $this->addFlash('error', "No active merchant has the number #$npc.");
+            $this->addFlash('error', "No active ship has the number #$npc.");
         }
         $route = $ship['route'] ?? ($request->query->has('lane') ? $request->query->getInt('lane') : null);
         if (null !== $route && !isset($lanes[$route])) {
@@ -105,7 +105,7 @@ final class FleetController extends AbstractController
         $now = (int) $this->clock->now()->format('Uv');
         $ships = [];
         foreach ($this->orders->roster($route, $now) as $entry) {
-            $ships[] = array_intersect_key($entry, array_flip(['id', 'name', 'hullId', 'x', 'z', 'heading', 'knots', 'destination', 'goods', 'trades']));
+            $ships[] = array_intersect_key($entry, array_flip(['id', 'name', 'hullId', 'faction', 'role', 'x', 'z', 'heading', 'knots', 'destination', 'goods', 'trades']));
         }
 
         return new JsonResponse(['serverTimeMs' => $now, 'route' => $route, 'from' => $lane['from'], 'to' => $lane['to'], 'a' => $lane['a'], 'b' => $lane['b'], 'line' => $lane['line'], 'ships' => $ships], headers: ['Cache-Control' => 'no-store']);

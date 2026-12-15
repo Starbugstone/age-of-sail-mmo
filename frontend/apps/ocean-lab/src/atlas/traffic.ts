@@ -50,11 +50,30 @@ const tiles: Record<string, number[]> = data.tiles;
 export function validMerchant(plan: MerchantPlan) {
   return plan.slot < (routes[plan.route]?.count ?? 0);
 }
+function station(route: (typeof routes)[number], id: number) {
+  const index = Math.floor(((id - 1) % 128) / 4) % route.patrols.length;
+  return route.patrols[index]! as [number, number, number];
+}
+
+function patrolPose(route: (typeof routes)[number], id: number, ms: number) {
+  const [x, z, radius] = station(route, id);
+  const period = 1500 * radius;
+  const angle = (2 * Math.PI * (ms % period)) / period;
+  return {
+    x: x + radius * Math.sin(angle),
+    z: z + radius * Math.cos(angle),
+    h: angle + Math.PI / 2,
+    v: (2000 * Math.PI * radius) / period,
+    moving: true,
+    berth: undefined,
+    back: false,
+  };
+}
+
 // Both ends include a turnaround. Interpolate the timed fairway, never a chord across land.
-export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
-  const route = routes[plan.route]!;
+function merchantPose(route: (typeof routes)[number], ms: number) {
   const { trip, line } = route;
-  const elapsed = Math.max(0, now - plan.startMs) % (2 * trip);
+  const elapsed = ms % (2 * trip);
   const back = elapsed >= trip;
   const run = trip - 25000;
   const at = back ? Math.max(0, trip + run - elapsed) : Math.min(run, elapsed);
@@ -67,24 +86,40 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
   const moving = elapsed % trip < run;
   // Keep the same berth through the 25 s unloading pause and the reversal.
   const endPoint = at <= 14000 ? line[0] : run - at <= 14000 ? line[line.length - 1] : undefined;
+  return {
+    x: ax + (bx - ax) * f,
+    z: az + (bz - az) * f,
+    h: Math.atan2((bx - ax) * sign, (bz - az) * sign),
+    v: moving ? (1000 * Math.hypot(bx - ax, bz - az)) / Math.max(1, end - t) : 0,
+    moving,
+    berth: endPoint,
+    back,
+  };
+}
+
+export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
+  const route = routes[plan.route]!;
   const id = plan.npc?.id ?? plan.route * 128 + plan.slot + 1;
   const { role, faction, hullId } = company(id);
+  const ms = Math.max(0, now - plan.startMs);
+  const { x, z, h, v, moving, berth, back } =
+    faction === 'Pirates' ? patrolPose(route, id, ms) : merchantPose(route, ms);
   const sample: RemoteSample = {
     actorId: -id,
-    name: 'NPC · ' + (plan.npc?.name ?? registerName(plan.route, plan.slot, route.from)),
+    name: 'NPC · ' + (plan.npc?.name ?? registerName(plan.route, plan.slot, route.from, faction as Faction)),
     kind: 'npc',
     hullId: plan.npc?.hullId ?? hullId,
     away: false,
-    x: ax + (bx - ax) * f - origin.x,
-    z: az + (bz - az) * f - origin.z,
-    h: Math.atan2((bx - ax) * sign, (bz - az) * sign),
-    v: moving ? (1000 * Math.hypot(bx - ax, bz - az)) / Math.max(1, end - t) : 0,
+    x: x - origin.x,
+    z: z - origin.z,
+    h,
+    v,
     moving,
     opacity: 1,
   };
   return {
     ...sample,
-    berth: endPoint ? { x: endPoint[0]! - origin.x, z: endPoint[1]! - origin.z } : undefined,
+    berth: berth ? { x: berth[0]! - origin.x, z: berth[1]! - origin.z } : undefined,
     passage: {
       role,
       faction: faction as Faction,
@@ -106,8 +141,11 @@ export function soloTraffic(center: Vec2, now: number) {
   for (const route of near) {
     const { trip, count } = routes[route]!;
     for (let slot = 0; slot < count; slot++) {
-      const offset = Math.floor((2 * trip * slot) / count) + route * 7919;
-      const plan = { route, slot, startMs: now - ((now + offset) % (2 * trip)) };
+      const id = route * 128 + slot + 1;
+      const pirate = company(id).faction === 'Pirates';
+      const offset = pirate ? id * 7919 : Math.floor((2 * trip * slot) / count) + route * 7919;
+      const period = pirate ? 1500 * station(routes[route]!, id)[2] : 2 * trip;
+      const plan = { route, slot, startMs: now - ((now + offset) % period) };
       const p = trafficSample(plan, center, now);
       const range = Math.hypot(p.x, p.z);
       if (range <= 3200) ships.push({ plan, range });

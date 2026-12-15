@@ -62,6 +62,14 @@ export function wakeStrength(speedMs: number) {
   return u * u * (3 - 2 * u);
 }
 
+// The blades entrain a thin trail before headway alone throws spray.
+export function trailStrength(speedMs: number) {
+  const u = Math.min(1, Math.max(0, (speedMs - 0.12) / 5));
+  const slow = Math.max(0, 1 - u / 0.65);
+  const rowing = Math.min(1, Math.max(0, (u - 0.05) / 0.12));
+  return wakeStrength(speedMs) + 0.87 * u * slow * slow * rowing * rowing * (3 - 2 * rowing);
+}
+
 // A steep rising front can slap the stem even while the ship has no way on.
 function waveSlap(breaking: number, riseMs: number) {
   return Math.min(1, Math.max(0, (riseMs - 0.62) / 1.65)) * breaking;
@@ -69,9 +77,23 @@ function waveSlap(breaking: number, riseMs: number) {
 
 /** Extra wash on meeting a face. Clearance is in the common 30 m loft. */
 export function bowImpact(breaking: number, upSlope: number, riseMs: number, clearance: number) {
-  const entry = Math.min(1, Math.max(0, 3.4 * upSlope, waveSlap(breaking, riseMs)));
+  return Math.min(1, Math.max(0, 3.4 * upSlope, waveSlap(breaking, riseMs))) * immersion(clearance);
+}
+
+function immersion(clearance: number) {
   const wet = Math.min(1, Math.max(0, (loft.liftClear - clearance) / (loft.liftClear - loft.liftStart)));
-  return entry * wet * wet * (3 - 2 * wet);
+  return wet * wet * (3 - 2 * wet);
+}
+
+// Reserve the upper range of the spray history for actual entries. The
+// horizontal term uses through-water speed, never chart displacement.
+export function entrySpray(base: number, clearance: number, relativeRiseMs: number, breaking: number) {
+  const plunge = Math.max(0, Math.min(1, (relativeRiseMs - 0.45) / 1.95));
+  // Water climbing an already buried stem keeps the sheet alive until
+  // the relative rise stops. Depth alone must never pump spray.
+  const buried = Math.max(0, Math.min(1, (-clearance - 0.25) / 1.25));
+  const surge = buried * breaking * Math.max(0, Math.min(1, relativeRiseMs / 0.85));
+  return immersion(clearance) * Math.min(1, base * 0.64 + plunge * (0.4 + 0.56 * breaking) + 0.34 * surge);
 }
 
 /** Positive when the bow drives up a wave face. Keep some wash on the back of a swell. */
@@ -89,5 +111,7 @@ export const surfRadiansPerSecond = 1.45;
 /** A fraction of the available velocity head. Limit the visible rise to the
  * smaller of 6% of beam or 48 cm on the largest vessel. */
 export function bowRise(speedMs: number, beamM: number) {
-  return Math.min(0.48, 0.06 * beamM, (Math.max(0, speedMs) ** 2 * 0.32) / (2 * 9.81));
+  const speed = Math.max(0, speedMs);
+  const fraction = 0.32 + 0.36 * Math.max(0, 1 - (speed / 4) ** 2);
+  return Math.min(0.48, 0.06 * beamM, (speed ** 2 * fraction) / (2 * 9.81));
 }

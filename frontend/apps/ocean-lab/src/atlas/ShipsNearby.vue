@@ -2,10 +2,10 @@
 import { computed, ref, watch, onMounted } from 'vue';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
-import { goodsById } from './markets';
-import { company, type Faction } from './fleet';
-import { allegiance, hailRange, paidRemaining } from './factions';
-import { useFactionSignals, signed, silver } from './useFactionSignals';
+import { challengeTarget, npcReply } from './encounters';
+import type { Faction } from './fleet';
+import { allegiance, hailRange, paidRemaining, playerFaction } from './factions';
+import { useFactionSignals, signed, silver, type useFactionStanding } from './useFactionSignals';
 import { hail } from './harbour';
 
 const props = defineProps<{
@@ -14,6 +14,7 @@ const props = defineProps<{
   online: boolean;
   guest: boolean;
   store: SoloStore;
+  reputation: ReturnType<typeof useFactionStanding>;
 }>();
 const emit = defineEmits<{ close: []; follow: [number]; stop: [] }>();
 const dialog = ref<HTMLDialogElement>();
@@ -21,6 +22,18 @@ const selected = ref<number | null>(props.initial);
 const target = computed(() => props.ship.contacts.find((c) => c.id === selected.value));
 const { standing, review, offers, selectedOffer, notice, sending, retry, wait, failure, send, load } =
   useFactionSignals(props, target);
+const flag = computed(() =>
+  standing.value && !sending.value && !retry.value ? playerFaction(standing.value.reputation) : undefined,
+);
+const ally = computed(() => !!flag.value && target.value?.passage?.faction === flag.value);
+const challenges = computed(() => {
+  const result = new Map<number, string>();
+  for (const ship of props.ship.contacts) {
+    const rival = challengeTarget(ship, props.ship.contacts, flag.value);
+    if (rival) result.set(ship.id, rival === 'you' ? rival : rival.name);
+  }
+  return result;
+});
 const filters = ['All', 'Merchants', 'Pirates'] as const;
 const filter = ref<Faction | 'All'>('All');
 const list = (flag: typeof filter.value) =>
@@ -32,7 +45,7 @@ const tooFar = computed(() => !target.value || target.value.range > hailRange);
 const unavailable = computed(
   () => tooFar.value || wait.value > 0 || sending.value || !!retry.value || (props.online && !props.ship.epoch),
 );
-watch(selected, () => {
+watch([selected, flag, () => target.value?.id], () => {
   report.value = '';
 });
 onMounted(() => dialog.value?.showModal());
@@ -42,7 +55,7 @@ async function greet() {
   const c = target.value;
   if (!c || busy.value || tooFar.value) return;
   if (c.kind === 'NPC') {
-    report.value = '“Fair winds! ' + company(-c.id).hail + '”';
+    report.value = npcReply(c, flag.value, false);
     return;
   }
   if (!props.ship.epoch) return;
@@ -57,17 +70,7 @@ async function greet() {
   }
 }
 function tip() {
-  const trip = target.value?.passage;
-  if (!trip || tooFar.value) return;
-  const cargo = goodsById.get(trip.goods)?.name.toLowerCase();
-  report.value =
-    trip.faction === 'Pirates'
-      ? '“Watch the ' +
-        cargo +
-        ' ships bound for ' +
-        trip.destination +
-        '. Check prices there before the convoy arrives.”'
-      : '“We’re carrying ' + cargo + ' to ' + trip.destination + '. Check the current prices before you buy.”';
+  if (target.value) report.value = npcReply(target.value, flag.value, true);
 }
 </script>
 <template>
@@ -116,6 +119,7 @@ function tip() {
             <span class="range">{{ Math.round(c.range) }} m</span>
             <small
               >{{ c.kind }}<template v-if="c.passage"> · {{ c.passage.faction }} · {{ c.passage.role }}</template
+              ><template v-if="challenges.has(c.id)"> · Challenging {{ challenges.get(c.id) }}</template
               >{{ c.away ? ' · Away' : '' }}{{ c.hailing ? ' · Hailing you' : '' }}</small
             >
           </button>
@@ -131,7 +135,9 @@ function tip() {
           <strong v-if="target.passage">{{ target.passage.faction }} · {{ target.passage.role }} · </strong
           >{{ hull(target.hullId) }}
         </p>
-        <p v-if="target.passage">
+        <p v-if="challenges.has(target.id)">Armed · Challenging {{ challenges.get(target.id) }}</p>
+        <p v-if="target.passage && flag && !ally">Hostile · Refuses trade information</p>
+        <p v-if="target.passage && ally">
           {{ target.passage.faction === 'Pirates' ? 'Patrol' : 'Passage' }} · {{ target.passage.from }} →
           {{ target.passage.destination }}
         </p>
@@ -155,10 +161,10 @@ function tip() {
           >
             Follow
           </button>
-          <button :disabled="tooFar || target.away || busy" @click="greet">
+          <button :disabled="tooFar || target.away || busy || (target.kind === 'NPC' && !flag)" @click="greet">
             {{ target.hailing ? 'Return hail' : 'Hail' }}
           </button>
-          <button v-if="target.kind === 'NPC'" :disabled="tooFar" @click="tip">Ask about trade</button>
+          <button v-if="target.kind === 'NPC' && ally" :disabled="tooFar" @click="tip">Ask about trade</button>
         </div>
         <p role="status">
           {{

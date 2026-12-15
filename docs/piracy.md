@@ -2,18 +2,26 @@
 
 ## Mediterranean faction signals
 
-Open **Nearby ships** at the helm. On a phone, open **Sailing menu** first. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Hail the crew, ask about trade, or follow to get within 1,500 m. Review the projected standing and silver before you confirm. Sailing past a ship or cancelling the offer costs nothing. Captains and guests can exchange greetings but cannot be targeted by faction orders.
+Open **Nearby ships** at the helm. On a phone, open **Sailing menu** first. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Follow to get within 1,500 m. Crews flying your colours answer hails and share trade news. Rivals answer angrily and withhold routes and cargo tips. Public market prices remain visible. Review the projected standing and silver before you confirm. Sailing past a ship or cancelling the offer costs nothing. Captains and guests can exchange greetings but cannot be targeted by faction orders.
+
+Convoy escorts, raiders and prize runners are armed. Each challenges the closest rival in sight within 800 m, including your ship. The helm warns you when you are challenged. **Nearby ships** shows whom each crew challenges. Unarmed crews refuse help without starting a challenge. Challenges are warnings. They cause no damage or loss of cargo. Other players never become targets.
 
 | Target | Signal | Reputation | Silver |
 | --- | --- | ---: | ---: |
 | Pirate | Report pirate | +15 | 3.00 |
-| Pirate | Sell convoy route | −10 | 1.50 |
-| Merchant | Signal safe passage | +10 | 1.50 |
+| Pirate | Sell convoy route (Pirate captains only) | −10 | 1.50 |
+| Merchant | Signal safe passage (Merchant captains only) | +10 | 1.50 |
 | Merchant | Demand tribute | −15 | 3.00 |
 
-You start with the Merchants at 0. A negative score joins the Pirates. Return to 0 to switch back. At +25, **Guide the convoy** replaces Signal safe passage and pays 5 silver. At −25, **Broker a prize** replaces Sell convoy route and pays 5 silver. The premium applies from your next signal and lasts while you keep the faction's trust. Reputation stops at ±100. Your first six signals per UTC day pay silver, then only reputation can change. Wait 30 seconds between orders and three minutes before signalling the same ship again. No signal changes another ship, port ownership, prices or cargo.
+You start with the Merchants at 0. A negative score joins the Pirates. Demand tribute to lose standing. Report pirates to regain it. Both orders work from either side. Return to 0 to switch back. At +25, **Guide the convoy** replaces Signal safe passage and pays 5 silver. At −25, **Broker a prize** replaces Sell convoy route and pays 5 silver. The premium applies from your next signal and lasts while you keep the faction's trust. Reputation stops at ±100. Your first six signals per UTC day pay silver, then only reputation can change. Wait 30 seconds between orders and three minutes before signalling the same ship again. No signal changes another ship, port ownership, prices or cargo.
 
-The [roster](../shared/data/world/mediterranean/merchants.json) combines original ship names, home ports, twelve crew roles and sail dyes with the game's three existing rigs and painted pirate flag. Each vessel keeps its role and faction when an administrator moves or renames it. Three in every twelve scheduled crews fly pirate colours. The public market carriers keep their existing slots. Solo and shared play use the same [terms](../shared/data/economy/factions.json) and timetables. The solo save keeps standing and the latest receipt with the purse in `maestrale.solo.trade.v1`. Guest play uses page memory only. Neither can transfer earnings to an account.
+The [roster](../shared/data/world/mediterranean/merchants.json) combines original ship names, home ports, twelve crew roles and sail dyes with the game's three existing rigs and painted pirate flag. Each vessel keeps its role and faction when an administrator moves or renames it. Three in every twelve scheduled crews fly pirate colours. Pirates draw names from a separate register. They circle offshore without docking or carrying market deliveries, even after reassignment. The public market carriers keep their existing slots. Solo and shared play use the same [terms](../shared/data/economy/factions.json) and timetables. The solo save keeps standing and the latest receipt with the purse in `maestrale.solo.trade.v1`. Guest play uses page memory only. Neither can transfer earnings to an account.
+
+### Patrols and access
+
+The [generator](../tools/world/mediterranean/patrols.mjs) places a patrol circle for each pirate off the fairway it watches. Every circuit stays over 100 m from merchant tracks and over 31 m from shore. A route number identifies the water being watched. The original vessel number selects the station on that route. PHP and TypeScript use the same centre, radius, period (1,500 ms per metre of radius) and start time. The server uses this position for visibility, contact and signal range. Deploy the timetable, server and client together. No new database migration is needed.
+
+Both the server and solo game check the access list for each signal against the captain’s current reputation before payment. The same policies can be assigned to future zones. `open` admits both factions, `merchantsOnly` requires a nonnegative score and `piratesOnly` requires a negative score. Unknown policies deny access. No current Mediterranean port or sea area is restricted. Future chart previews and server admission checks must use the same policy.
 
 ### Shared sea settlement
 
