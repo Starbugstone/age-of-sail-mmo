@@ -62,13 +62,28 @@ describe('regional market events', () => {
     // crosses the ramp down exactly and the calm line's merchant units of the new moment are added.
     const units = 3;
     const total = quote(line, during.stock[e.commodity]!, 'buy', units)!;
-    const order = { commodity: e.commodity, units, side: 'buy' as const, commandId: 'event', epoch: 0, maxTotal: total };
+    const order = {
+      commodity: e.commodity,
+      units,
+      side: 'buy' as const,
+      commandId: 'event',
+      epoch: 0,
+      maxTotal: total,
+    };
     soloMarket(store, town, order, at(e.start + 20), soloEvents);
     const later = e.end + 7;
     const after = soloMarket(store, town, undefined, at(later), soloEvents);
     const calmLine = profile(town).line(e.commodity);
     expect(after.lines![e.commodity]).toEqual(calmLine);
-    const balance = advance(town, e.commodity, during.stock[e.commodity]! - units - merchant, e.start + 20, later, undefined, soloEvents);
+    const balance = advance(
+      town,
+      e.commodity,
+      during.stock[e.commodity]! - units - merchant,
+      e.start + 20,
+      later,
+      undefined,
+      soloEvents,
+    );
     expect(after.stock[e.commodity]).toBe(
       clamp(calmLine, balance + soloMerchant(town.id, e.commodity, calmLine.target, at(later))),
     );
