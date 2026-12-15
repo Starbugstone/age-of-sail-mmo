@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { commodities } from './markets';
 import {
   ago,
@@ -24,26 +24,43 @@ onMounted(() => dialog.value?.showModal());
 const mine = computed(() => props.feed?.mine ?? null);
 const now = computed(() => props.feed?.serverTimeMs ?? Date.now());
 const limit = computed(() => props.feed?.watchLimit ?? 8);
-const saving = ref(false),
-  status = ref('');
+const status = ref('');
+/**
+ * The boxes follow the player's clicks at once and the saves go one after another, so the
+ * focused checkbox is never disabled: disabling it would drop keyboard focus out of the dialog.
+ */
+const watching = ref<string[]>([...(mine.value?.watch ?? [])]);
+let pending = 0,
+  queue = Promise.resolve();
+watch(
+  () => mine.value?.watch,
+  (list) => {
+    if (list && !pending) watching.value = [...list];
+  },
+);
 function row(m: MarketMove) {
   return { move: m, text: describe(m), when: ago(m.atMs, now.value), why: reasonLabel(reason(m, mine.value)) };
 }
 const awayRows = computed(() => props.away.map(row));
 const feedRows = computed(() => (props.feed?.moves ?? []).map(row));
-async function toggle(id: string, on: boolean) {
-  const current = mine.value?.watch ?? [];
-  const next = on ? [...current, id] : current.filter((g) => g !== id);
-  saving.value = true;
+function toggle(id: string, on: boolean) {
+  const rest = watching.value.filter((g) => g !== id);
+  const next = on ? [...rest, id] : rest;
+  watching.value = next;
+  pending++;
   status.value = 'Saving…';
-  try {
-    emit('mine', await saveWatch(next));
-    status.value = on ? 'Watching ' + nameOf(id) + '.' : 'Stopped watching ' + nameOf(id) + '.';
-  } catch (e) {
-    status.value = e instanceof Error ? e.message : 'Could not save the goods you watch.';
-  } finally {
-    saving.value = false;
-  }
+  queue = queue.then(async () => {
+    try {
+      const saved = await saveWatch(next);
+      if (pending === 1) emit('mine', saved);
+      status.value = on ? 'Watching ' + nameOf(id) + '.' : 'Stopped watching ' + nameOf(id) + '.';
+    } catch (e) {
+      status.value = e instanceof Error ? e.message : 'Could not save the goods you watch.';
+      if (pending === 1) watching.value = [...(mine.value?.watch ?? [])];
+    } finally {
+      pending--;
+    }
+  });
 }
 const nameOf = (id: string) => commodities.find((c) => c.id === id)?.name ?? id;
 function compare(port: string | null) {
@@ -92,15 +109,15 @@ function compare(port: string | null) {
         </li>
       </ul>
     </section>
-    <fieldset v-if="mine" :disabled="saving">
-      <legend>Goods you watch · {{ mine.watch.length }} of {{ limit }}</legend>
+    <fieldset v-if="mine">
+      <legend>Goods you watch · {{ watching.length }} of {{ limit }}</legend>
       <p class="hint">At sea you hear of moves in these goods and in anything in your hold.</p>
       <div class="goods">
         <label v-for="c in commodities" :key="c.id">
           <input
             type="checkbox"
-            :checked="mine.watch.includes(c.id)"
-            :disabled="!mine.watch.includes(c.id) && mine.watch.length >= limit"
+            :checked="watching.includes(c.id)"
+            :disabled="!watching.includes(c.id) && watching.length >= limit"
             @change="toggle(c.id, ($event.target as HTMLInputElement).checked)"
           />
           {{ c.name }}<template v-if="mine.carried.includes(c.id)"> · in hold</template>
