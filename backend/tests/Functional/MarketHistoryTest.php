@@ -184,11 +184,10 @@ final class MarketHistoryTest extends WebCase
         $cron = new CommandTester((new Application(self::$kernel ?? self::bootKernel()))->find('app:cron:run'));
         $cron->execute([]);
         $cron->assertCommandIsSuccessful();
-        self::assertMatchesRegularExpression('/Market history: tick \d+, \d+ lines sampled, (\d+) rows written, 0 pruned in \d+ ms\./', $cron->getDisplay());
-        preg_match('/(\d+) rows written/', $cron->getDisplay(), $written);
+        self::assertSame(1, preg_match('/Market history: tick \d+, \d+ lines sampled, (\d+) rows written, 0 pruned in \d+ ms\./', $cron->getDisplay(), $written));
         $cron->execute([]);
         self::assertStringContainsString('Market history: this tick is already recorded.', $cron->getDisplay());
-        self::assertCount((int) $written[1], $this->rows());
+        self::assertCount((int) ($written[1] ?? -1), $this->rows());
         self::assertCount(1, $this->rows('tick', "settlement_id = 'gn-3181402' AND commodity_id = 'grain'"));
     }
 

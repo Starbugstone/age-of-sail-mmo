@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Coast, spawn, distance } from './geography';
@@ -85,13 +85,21 @@ it('turns the brig and rows it into a headwind from a lee shore', () => {
   }
   expect(coast.signedDistance(state.pos.x, state.pos.z)).toBeLessThan(-100);
 });
-it('limits quantities by stock, purse and cargo and balances private transfers', () => {
+it('limits quantities by stock, purse and cargo and balances private transfers', ({ onTestFinished }) => {
+  // Merchant calls move solo stock with the clock (merchantSupply.ts): pin it and quote from the board.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 15, 12) });
+  onTestFinished(() => void vi.useRealTimers());
   const store = memoryStore(),
     board = soloMarket(store, venice);
   const line = profile(venice).line('grain');
-  expect(lotLimits({ ...board, purse: 186 }, line, commodities[0]!).buy).toBe(1);
+  const one = quote(line, board.stock.grain!, 'buy', 1)!;
+  expect(lotLimits({ ...board, purse: one }, line, commodities[0]!).buy).toBe(1);
   const order = { commodity: 'grain', units: 5, commandId: 'solo', epoch: 0 };
-  const bought = soloMarket(store, venice, { ...order, side: 'buy', maxTotal: 930 });
+  const bought = soloMarket(store, venice, {
+    ...order,
+    side: 'buy',
+    maxTotal: quote(line, board.stock.grain!, 'buy', 5)!,
+  });
   const saved = soloMarket(store, venice, { ...order, side: 'store' });
   expect(saved.entrepot?.grain).toBe(5);
   expect(saved.stock).toEqual(bought.stock);
