@@ -8,7 +8,7 @@ it('matches the server identities and preserves faction when the harbourmaster r
   const plan = { route: 229, slot: 22, startMs: 0 };
   expect(trafficSample(plan, spawn.pos, 0)).toMatchObject({
     actorId: -29335,
-    name: 'NPC · Silver Plover of Venice',
+    name: 'NPC · Gallows Raven of Venice',
     passage: { role: 'Raider', faction: 'Pirates' },
     hullId: 'hero-merchant',
   });
@@ -25,6 +25,19 @@ it('matches the server identities and preserves faction when the harbourmaster r
     passage: { role: 'Raider', faction: 'Pirates' },
     hullId: npc.hullId,
   });
+});
+
+it('matches the server patrol across a full circuit without joining the convoy at either quay', () => {
+  const now = 1800000000000;
+  const plan = { route: 229, slot: 22, startMs: now - 223865 };
+  const origin = { x: 0, z: 0 };
+  const pirate = trafficSample(plan, origin, now);
+  expect(pirate.x).toBeCloseTo(-237705.594, 3);
+  expect(pirate.z).toBeCloseTo(831560.936, 3);
+  expect(pirate.berth).toBeUndefined();
+  expect(pirate.moving).toBe(true);
+  expect(trafficSample(plan, origin, now + 240000)).toEqual(pirate);
+  expect(trafficSample(plan, origin, now + 120000).x).not.toEqual(pirate.x);
 });
 
 it('gives each scheduled vessel a distinct name that the port register can use', () => {

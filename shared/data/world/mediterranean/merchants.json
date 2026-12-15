@@ -19,18 +19,23 @@
     "Sabina", "Diomede", "Cristina", "Penelope", "Solana", "Mistral", "Aurelia", "Elektra",
     "La Fortuna", "Miranda", "Hesperia", "Polaris", "Carmela", "Serena", "Calypso", "Marinella"
   ],
+  "piratePrefixes": [
+    "Bloody", "Cursed", "Widow’s", "Devil’s", "Hanged", "Rogue", "Gallows", "Dread",
+    "Vengeful", "Dead Man’s", "Crimson", "Savage", "Ragged", "Forsaken", "Iron", "Damned"
+  ],
+  "pirateEmblems": ["Jackal", "Fang", "Wraith", "Skull", "Viper", "Reaver", "Raven", "Shark"],
   "companies": [
-    { "role": "Market carrier", "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.98, 0.79, 0.51], "hail": "The quays pay for news before they pay for salt." },
-    { "role": "Mail packet", "faction": "Merchants", "hullId": "hero-merchant", "dye": [0.55, 0.79, 1], "hail": "Letters under seal. We keep to the post road, even at night." },
-    { "role": "Lookout", "faction": "Pirates", "hullId": "lateen-coaster", "dye": [0.44, 0.29, 0.26], "hail": "Keep your flag low. We pay for the sailing times of laden ships." },
-    { "role": "Convoy escort", "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.45, 0.65, 0.84], "hail": "The convoy is forming. Report any black colours you see." },
-    { "role": "Guild factor", "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.99, 0.92, 0.73], "hail": "Every lot in our hold is already promised to a buyer." },
-    { "role": "Harbour pilot", "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.49, 0.8, 0.71], "hail": "Mind the shoals. Follow our stern to stay in the fairway." },
-    { "role": "Raider", "faction": "Pirates", "hullId": "hero-merchant", "dye": [1, 0.98, 0.87], "hail": "A warning to the guild will cost you our friendship." },
-    { "role": "Chandler", "faction": "Merchants", "hullId": "hero-merchant", "dye": [1, 0.67, 0.37], "hail": "Fresh rope and canvas for the fleet. Are the lanes clear?" },
-    { "role": "Bulk trader", "faction": "Merchants", "hullId": "hero-merchant", "dye": [0.74, 0.81, 0.94], "hail": "Deep in the water today. We could use another pair of eyes." },
-    { "role": "Fishing tender", "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.59, 0.88, 0.56], "hail": "Look for birds working the water above a shoal." },
-    { "role": "Prize runner", "faction": "Pirates", "hullId": "three-mast-trader", "dye": [0.74, 0.48, 0.49], "hail": "The guild would like its cargo back. We would rather sell it." },
-    { "role": "Provisioner", "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.88, 0.68, 0.52], "hail": "Our stores will feed a whole convoy. Signal if you spot a raider." }
+    { "role": "Market carrier", "armed": false, "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.98, 0.79, 0.51], "hail": "The quays pay for news before they pay for salt." },
+    { "role": "Mail packet", "armed": false, "faction": "Merchants", "hullId": "hero-merchant", "dye": [0.55, 0.79, 1], "hail": "Letters under seal. We keep to the post road, even at night." },
+    { "role": "Lookout", "armed": false, "faction": "Pirates", "hullId": "lateen-coaster", "dye": [0.44, 0.29, 0.26], "hail": "Keep your flag low. We pay for the sailing times of laden ships." },
+    { "role": "Convoy escort", "armed": true, "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.45, 0.65, 0.84], "hail": "The convoy is forming. Report any black colours you see." },
+    { "role": "Guild factor", "armed": false, "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.99, 0.92, 0.73], "hail": "Every lot in our hold is already promised to a buyer." },
+    { "role": "Harbour pilot", "armed": false, "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.49, 0.8, 0.71], "hail": "Mind the shoals. Follow our stern to stay in the fairway." },
+    { "role": "Raider", "armed": true, "faction": "Pirates", "hullId": "hero-merchant", "dye": [1, 0.98, 0.87], "hail": "A warning to the guild will cost you our friendship." },
+    { "role": "Chandler", "armed": false, "faction": "Merchants", "hullId": "hero-merchant", "dye": [1, 0.67, 0.37], "hail": "Fresh rope and canvas for the fleet. Are the lanes clear?" },
+    { "role": "Bulk trader", "armed": false, "faction": "Merchants", "hullId": "hero-merchant", "dye": [0.74, 0.81, 0.94], "hail": "Deep in the water today. We could use another pair of eyes." },
+    { "role": "Fishing tender", "armed": false, "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.59, 0.88, 0.56], "hail": "Look for birds working the water above a shoal." },
+    { "role": "Prize runner", "armed": true, "faction": "Pirates", "hullId": "three-mast-trader", "dye": [0.74, 0.48, 0.49], "hail": "The guild would like its cargo back. We would rather sell it." },
+    { "role": "Provisioner", "armed": false, "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.88, 0.68, 0.52], "hail": "Our stores will feed a whole convoy. Signal if you spot a raider." }
   ]
 }

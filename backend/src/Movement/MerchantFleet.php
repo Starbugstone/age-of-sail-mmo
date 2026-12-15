@@ -11,7 +11,7 @@ use Doctrine\DBAL\Connection;
  * @phpstan-import-type Lane from Shipping
  *
  * @phpstan-type Company array{role:string,faction:string,hullId:string}
- * @phpstan-type Register array{prefixes:list<string>,emblems:list<string>,names:list<string>,companies:list<Company>}
+ * @phpstan-type Register array{prefixes:list<string>,emblems:list<string>,names:list<string>,piratePrefixes:list<string>,pirateEmblems:list<string>,companies:list<Company>}
  * @phpstan-type Vessel array{id:int,route:int,slot:int,phase:int,trades:bool,revision:int,name:string,hullId:string,role:string,faction:string,fromMs:int,toMs:int}
  */
 final class MerchantFleet
@@ -52,9 +52,15 @@ final class MerchantFleet
     }
 
     /** Same permutation as atlas/fleet.ts. A port name disambiguates ships from other routes. */
-    private function registerName(int $route, int $slot, string $home): string
+    private function registerName(int $route, int $slot, string $home, string $faction): string
     {
         $book = $this->register;
+        if ('Pirates' === $faction) {
+            $n = count($book['pirateEmblems']);
+            $code = ($route * 21 + intdiv($slot, 4) * 73) % (count($book['piratePrefixes']) * $n);
+
+            return $book['piratePrefixes'][intdiv($code, $n)].' '.$book['pirateEmblems'][$code % $n].' of '.$home;
+        }
         $n = count($book['emblems']);
         $pairs = count($book['prefixes']) * $n;
         $code = ($route * 21 + $slot * 73) % ($pairs + count($book['names']));
@@ -70,7 +76,16 @@ final class MerchantFleet
     {
         $id = $route * 128 + $slot + 1;
 
-        return [...$this->company($id), 'id' => $id, 'route' => $route, 'slot' => $slot, 'phase' => intdiv(2 * $lane['trip'] * $slot, $lane['count']) + $route * 7919, 'trades' => 0 === $slot % 4, 'revision' => 0, 'name' => $this->registerName($route, $slot, $lane['from']), 'fromMs' => 0, 'toMs' => PHP_INT_MAX];
+        $company = $this->company($id);
+        $pirate = 'Pirates' === $company['faction'];
+
+        return [
+            ...$company, 'id' => $id, 'route' => $route, 'slot' => $slot,
+            'phase' => $pirate ? $id * 7919 : intdiv(2 * $lane['trip'] * $slot, $lane['count']) + $route * 7919,
+            'trades' => !$pirate && 0 === $slot % 4, 'revision' => 0,
+            'name' => $this->registerName($route, $slot, $lane['from'], $company['faction']),
+            'fromMs' => 0, 'toMs' => PHP_INT_MAX,
+        ];
     }
 
     /** @param array<string,mixed> $row
@@ -80,7 +95,9 @@ final class MerchantFleet
     {
         $id = (int) $row['npc_id'];
 
-        return [...$this->company($id), 'id' => $id, 'route' => (int) $row['route_id'], 'slot' => 0, 'phase' => (int) $row['phase_ms'], 'trades' => (bool) $row['trades'], 'revision' => (int) $row['revision'], 'name' => (string) $row['name'], 'hullId' => (string) $row['hull_id'], 'fromMs' => (int) $row['since_ms'], 'toMs' => (int) ($row['until_ms'] ?? PHP_INT_MAX)];
+        $company = $this->company($id);
+
+        return [...$company, 'id' => $id, 'route' => (int) $row['route_id'], 'slot' => 0, 'phase' => (int) $row['phase_ms'], 'trades' => 'Merchants' === $company['faction'] && (bool) $row['trades'], 'revision' => (int) $row['revision'], 'name' => (string) $row['name'], 'hullId' => (string) $row['hull_id'], 'fromMs' => (int) $row['since_ms'], 'toMs' => (int) ($row['until_ms'] ?? PHP_INT_MAX)];
     }
 
     /** @return list<Vessel> */

@@ -724,7 +724,10 @@ test('a guest can hail and follow a merchant and plot open water near Venice on 
   await liveOnSea(page);
   await page.getByRole('button', { name: /Nearby ships/ }).click({ timeout: WORLD_MS });
   const ships = page.getByRole('dialog', { name: 'Nearby ships' });
-  await ships.getByRole('button', { name: /NPC/ }).first().click({ timeout: WORLD_MS });
+  await ships
+    .getByRole('button', { name: /NPC · Merchants/ })
+    .first()
+    .click({ timeout: WORLD_MS });
   await ships.getByRole('button', { name: 'Hail', exact: true }).click();
   await expect(ships.getByRole('status')).toContainText('Fair winds');
   await ships.getByRole('button', { name: 'Ask about trade' }).click();

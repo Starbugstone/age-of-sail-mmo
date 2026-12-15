@@ -31,7 +31,7 @@ final class PortArrivalsTest extends TestCase
     /** @return Lane */
     private static function lane(int $trip = 10 * self::HOUR): array
     {
-        return ['from' => 'Home', 'to' => 'Away', 'a' => 'gn-1', 'b' => 'gn-2', 'outbound' => 'grain', 'inbound' => 'salt', 'line' => [[0, 0, 0], [1000, 0, $trip - 25000]], 'trip' => $trip, 'count' => 1];
+        return ['from' => 'Home', 'to' => 'Away', 'a' => 'gn-1', 'b' => 'gn-2', 'outbound' => 'grain', 'inbound' => 'salt', 'line' => [[0, 0, 0], [1000, 0, $trip - 25000]], 'trip' => $trip, 'count' => 1, 'patrols' => []];
     }
 
     /** @return Vessel */

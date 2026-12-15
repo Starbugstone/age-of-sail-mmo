@@ -11,7 +11,7 @@ use App\Movement\Json;
 
 /**
  * @phpstan-type Standing array{sequence:int,reputation:int,paid:int,appliedAtMs:int,recent:list<array{targetId:int,appliedAtMs:int}>}
- * @phpstan-type Terms array{rangeM:int,cooldownMs:int,sameShipMs:int,paidPerDay:int,trust:int,bonusMinor:int,actions:array<string,array{target:string,reputation:int,silverMinor:int,trusted?:string}>}
+ * @phpstan-type Terms array{access:array<string,list<string>>,rangeM:int,cooldownMs:int,sameShipMs:int,paidPerDay:int,trust:int,bonusMinor:int,actions:array<string,array{target:string,access:string,reputation:int,silverMinor:int,trusted?:string}>}
  */
 final class SignalRules
 {
@@ -25,6 +25,13 @@ final class SignalRules
         /** @var Terms $terms */
         $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
         $this->terms = $terms;
+    }
+
+    public function admits(string $access, int $reputation): bool
+    {
+        $faction = $reputation < 0 ? 'Pirates' : 'Merchants';
+
+        return in_array($faction, $this->terms['access'][$access] ?? [], true);
     }
 
     /** The standing label the game shows for a reputation (frontend/apps/ocean-lab/src/atlas/factions.ts). */
@@ -50,7 +57,7 @@ final class SignalRules
         if ($targetId >= 0 || !is_finite($range) || $range < 0 || $range > $terms['rangeM']) {
             throw new MarketRefusal('out_of_range', 'Come within hailing distance of the ship.');
         }
-        if (null === $offer || $offer['target'] !== $faction) {
+        if (null === $offer || $offer['target'] !== $faction || !$this->admits($offer['access'], $standing['reputation'])) {
             throw new MarketRefusal('invalid_signal', 'That ship cannot answer this signal.', 422);
         }
         $last = $standing['appliedAtMs'];
