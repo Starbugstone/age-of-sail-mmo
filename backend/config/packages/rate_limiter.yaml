@@ -51,6 +51,12 @@ framework:
             policy: token_bucket
             limit: 20
             rate: { interval: '1 second', amount: 3 }
+        # Expected arrivals (docs/api.md#expected-arrivals), per user. The chart reads it once per
+        # 10-minute tick; reopening the chart or the market reuses the browser's copy.
+        port_arrivals:
+            policy: token_bucket
+            limit: 10
+            rate: { interval: '1 minute', amount: 2 }
 
         # Guests (docs/movement-sync.md#guests): lower than captains, keyed by the guest key from
         # the session. A well-behaved client sends at most 2.5 intents/s and 1 sync per 3 s.

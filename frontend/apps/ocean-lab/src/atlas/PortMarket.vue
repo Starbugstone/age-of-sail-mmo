@@ -25,6 +25,7 @@ import CargoInventory from './CargoInventory.vue';
 import ProductFinder from './ProductFinder.vue';
 import { newCommandId, OrderRefused, requestMarket } from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
+import { arrivalHint, laneTag, type ArrivalBoard } from './arrivals';
 const props = defineProps<{
   town: Town;
   storage?: boolean;
@@ -32,6 +33,8 @@ const props = defineProps<{
   online: boolean;
   store: SoloStore;
   showOnChart?: (town: Town) => void;
+  /** Expected arrivals for the resale list and product search (docs/economy.md#expected-arrivals). */
+  arrivals?: ArrivalBoard;
 }>();
 const emit = defineEmits<{ cargo: [number] }>();
 const board = shallowRef<Board>();
@@ -307,13 +310,18 @@ watch(atQuay, (arrived) => {
             >
               <option value="">{{ destinations.length ? 'Choose port · nearest first' : 'No matching ports' }}</option>
               <option v-for="{ town: dest, metres } in destinations" :key="dest.id" :value="dest.id">
-                {{ dest.name }} · {{ dest.country }} · {{ portRange(metres) }}
+                {{
+                  [dest.name, dest.country, portRange(metres), laneTag(arrivals, dest.id)].filter(Boolean).join(' · ')
+                }}
               </option>
             </select>
             <small>Distance from {{ town.name }} in a straight line. Estimated margin before travel costs.</small>
           </div>
         </details>
         <small v-if="compareError" role="alert">{{ compareError }}</small>
+        <small v-if="compare && arrivals" data-testid="compare-arrivals">{{
+          arrivalHint(arrivals, compare)?.text
+        }}</small>
       </div>
       <details
         v-if="!storage && searching === undefined && rumours.length"
@@ -348,6 +356,7 @@ watch(atQuay, (arrived) => {
       :board="board"
       :ports="nearest"
       :show-on-chart="showOnChart"
+      :arrivals="arrivals"
       @compare="compareProduct"
     />
     <div v-else ref="goods" class="goods">

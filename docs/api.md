@@ -65,6 +65,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | GET | `/api/v1/markets/{port}` | [Market prices](#markets) with exact quantities at the quay and availability bands elsewhere |
 | GET | `/api/v1/markets/product/{commodity}?ports=gn-3181402,gn-3164603` | [Product offers](#product-offers) at up to eight ports |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, total}` → 200 `{board, receipt}` |
+| GET | `/api/v1/arrivals` | [Expected arrivals](#expected-arrivals) per port: `{serverTimeMs, fromMs, untilMs, nextMs, windowMs, levels, ports: {port: {level, npcTraders}}}` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 | POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?}` |
 | POST | `/api/v1/movement/anchor/{down,up}` | `{epoch}` → `{anchored, serverTimeMs}` for captains and guests. Dropping can return `too_deep` or `too_fast`. |
@@ -172,6 +173,21 @@ For exact stock the tab’s captain needs a live helm at this quay, stopped belo
 The request requires a signed-in account and shares the market rate limit and optional captain-pin check. An invalid port list returns 422 `invalid_ports`, an unknown good returns 422 `unknown_goods` and any unknown port rejects the page with 404 `port_unknown`.
 
 Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
+
+### Expected arrivals
+
+`GET /api/v1/arrivals` answers the same board to every signed-in captain: the NPC traders due at each port within the window, as a coarse level ([rules and decision](economy.md#expected-arrivals)).
+
+```json
+{"serverTimeMs": 1797163212345, "fromMs": 1797163200000, "untilMs": 1797166800000, "nextMs": 1797163800000,
+ "windowMs": 3600000, "levels": ["quiet", "busy", "crowded"],
+ "ports": {"gn-3164603": {"level": "crowded", "npcTraders": 14}, "gn-3176219": {"level": "quiet", "npcTraders": 7}}}
+```
+
+- `ports` lists only ports with at least one trader due; a missing port is `quiet` with 0. `level` is one of `levels`, in rising order. `npcTraders` counts NPC merchants only: no player ship, voyage, actor id or name ever enters the answer.
+- The board changes at `nextMs` (each 10-minute tick); clients keep it until then. Like every API answer it is `Cache-Control: no-store`.
+- Guests and signed-out visitors get 401 `unauthenticated`; the game counts the built-in timetable for them in the browser. 429 `rate_limited` above a token bucket of 10, then 2 per minute per user.
+- It is never part of the [movement poll](movement-sync.md#api).
 
 ### Game client notes
 
