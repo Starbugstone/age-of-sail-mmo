@@ -18,6 +18,7 @@ const look: SkipperLook = {
   hat: false,
   beard: true,
   queue: false,
+  female: false,
 };
 
 const engines: NullEngine[] = [];
@@ -111,6 +112,9 @@ it('switches accessories independently and restores the original crew on null or
   expect(update('full', look).parts).toEqual(['skipperParts', 1, 0, 1, 0]);
   expect(update('simple', { ...look, hat: true }).parts).toEqual(['skipperParts', 1, 1, 1, 0]);
   expect(update('simple', { ...look, beard: false, queue: true }).parts).toEqual(['skipperParts', 1, 0, 0, 1]);
+  for (const lod of ['full', 'simple'] as const) {
+    expect(update(lod, { ...look, female: true, beard: false }).parts).toEqual(['skipperParts', 2, 0, 0, 0]);
+  }
   figures.setSkipper(null);
   expect(bind()).toEqual(original);
   update('full', look);

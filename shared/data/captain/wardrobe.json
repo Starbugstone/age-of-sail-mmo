@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "note": "Captain wardrobe palette. Keys are what a look stores; values are the dye colours the game draws. The backend validates a look against these keys (backend/src/Captain/LookInput.php); the ocean lab reads the colours (frontend/apps/ocean-lab/src/port/appearance.ts).",
   "palette": {
     "skin": { "Porcelain": "#ffcfad", "Honey": "#dea071", "Bronze": "#bc7850", "Umber": "#8f513b", "Ebony": "#57322c" },
@@ -7,5 +7,5 @@
     "coat": { "Admiralty": "#21476b", "Juniper": "#26655d", "Bordeaux": "#882f41", "Ochre": "#b57837", "Charcoal": "#393945" },
     "sash": { "Scarlet": "#d84830", "Gold": "#f2b34e", "Azure": "#3493ac", "Violet": "#845075", "Linen": "#f6ebcb" }
   },
-  "toggles": ["hat", "beard", "queue"]
+  "toggles": ["hat", "beard", "queue", "female"]
 }

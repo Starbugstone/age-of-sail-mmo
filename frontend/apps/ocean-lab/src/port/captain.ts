@@ -12,6 +12,7 @@ import { modelUrl } from '../modelAssets';
 import { resolveLook, type CaptainLook } from './appearance';
 import { blinkAt } from './blink';
 import { figureUVs, swatch } from './finish';
+import { gait } from './gait';
 
 // Pivot offsets in metres, matching the captain rig in assets/blender/captain/build.py.
 const thigh = Math.hypot(0.415, 0.017);
@@ -69,6 +70,28 @@ export async function createCaptain(scene: Scene) {
   const hats = part('Tricorne');
   const beards = part('Beard');
   const queues = part('Queue');
+  const tresses = part('Tresses');
+  for (const mesh of tresses) mesh.setEnabled(false);
+  // The cut changes only at a fitting. Swap the bind-pose buffers once, so a crowd
+  // of visiting captains pays for skinning and blinks only while walking about.
+  let female = false;
+  const fittings = assets.meshes.flatMap((mesh) => {
+    const manager = mesh.morphTargetManager;
+    const alternate = manager?.getTargetByName('Female');
+    if (!manager || !alternate) return [];
+    const positions = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+    const normals = mesh.getVerticesData(VertexBuffer.NormalKind)!;
+    const fittedPositions = alternate.getPositions()!;
+    const fittedNormals = alternate.getNormals()!;
+    mesh.morphTargetManager = null;
+    manager.dispose();
+    return [
+      () => {
+        mesh.setVerticesData(VertexBuffer.PositionKind, female ? fittedPositions : positions);
+        mesh.setVerticesData(VertexBuffer.NormalKind, female ? fittedNormals : normals);
+      },
+    ];
+  });
   // The skin and lash line share one pose. Keep the shader layout stable at rest.
   const lids = assets.meshes.flatMap((mesh) => {
     const manager = mesh.morphTargetManager;
@@ -82,7 +105,9 @@ export async function createCaptain(scene: Scene) {
   for (const node of bones.values()) node.rotationQuaternion = null;
   const hips = bones.get('Hips')!,
     spine = bones.get('Spine')!,
-    head = bones.get('Head')!;
+    chest = bones.get('Chest')!,
+    head = bones.get('Head')!,
+    ponytail = bones.get('Ponytail')!;
   const limbs = ['L', 'R'].map((side, i) => ({
     sign: i ? 1 : -1,
     thigh: bones.get('Thigh' + side)!,
@@ -91,9 +116,12 @@ export async function createCaptain(scene: Scene) {
     tail: bones.get('Tail' + side)!,
     arm: bones.get('Arm' + side)!,
     elbow: bones.get('Elbow' + side)!,
+    wrist: bones.get('Wrist' + side)!,
+    fingers: bones.get('Fingers' + side)!,
   }));
   let clock = 0,
     phase = 0,
+    pace = 0,
     blend = 0;
   return {
     root,
@@ -117,6 +145,11 @@ export async function createCaptain(scene: Scene) {
     },
     dress(selection: CaptainLook) {
       const look = resolveLook(selection);
+      if (female !== look.female) {
+        female = look.female;
+        for (const fit of fittings) fit();
+        for (const mesh of tresses) mesh.setEnabled(female);
+      }
       fabrics.get('Coat')!.diffuseColor = Color3.FromHexString(look.coat);
       fabrics.get('Sash')!.diffuseColor = Color3.FromHexString(look.sash);
       fabrics.get('Skin')!.diffuseColor = Color3.FromHexString(look.skin);
@@ -131,6 +164,7 @@ export async function createCaptain(scene: Scene) {
       for (const lid of lids) lid.influence = closure;
       const run = Math.min(1, Math.max(0, (speed - 2.35) / 2.45));
       blend += (Math.min(1, speed * 2) - blend) * (1 - Math.exp(-dt * 17));
+      pace += (run - pace) * (1 - Math.exp(-dt * 11));
       const step = 0.76 + 0.47 * run;
       phase += (dt * speed * Math.PI) / step;
       const idle = 1 - blend;
@@ -151,11 +185,33 @@ export async function createCaptain(scene: Scene) {
       const drop = blend * (0.009 + 0.027 * run + (0.07 - 0.006 * run) * stride ** 2);
       hips.position.y = 0.91 - drop;
       hips.rotation.y = -twist + 0.045 * idle;
-      spine.rotation.set(0.14 * run + 0.01 * breath, -1.85 * hips.rotation.y, 0.022 * blend * passing - 0.014 * idle);
-      head.rotation.set(-0.74 * spine.rotation.x, 0.85 * hips.rotation.y + 0.062 * turn, -0.52 * spine.rotation.z);
+      const body = gait(stride, passing, blend, pace);
+      // The thighs cancel the rotation of the pelvis for planted feet. Counter
+      // it more gradually through the waist and let the shoulders follow through.
+      spine.rotation.set(
+        body.waistPitch + 0.007 * breath,
+        body.waistYaw - hips.rotation.y - 0.012 * idle,
+        body.waistRoll - 0.025 * idle + 0.014 * turn,
+      );
+      chest.rotation.set(
+        body.pitch - body.waistPitch - 0.022 * breath,
+        body.yaw - body.waistYaw - 0.019 * idle + 0.025 * turn,
+        body.roll - body.waistRoll + 0.011 * idle - 0.006 * breath,
+      );
+      head.rotation.set(
+        -0.81 * body.pitch + 0.014 * breath - 0.011 * body.recoil,
+        -0.84 * body.yaw + 0.031 * idle + 0.063 * turn,
+        -0.65 * body.roll + 0.009 * idle - 0.015 * turn,
+      );
+      // The tie stays on the head. Only the free end swings behind the shoulders.
+      ponytail.rotation.set(
+        blend * (0.079 + 0.18 * pace) - 0.057 * body.recoil,
+        0.058 * body.swing,
+        (0.21 + 0.13 * pace) * blend * (0.35 * passing - 0.93 * stride) + 0.047 * turn,
+      );
       for (const limb of limbs) {
         const { sign } = limb;
-        const swing = blend * sign * stride;
+        const swing = sign * body.swing;
         const lift = (blend * Math.max(0, sign * passing + release)) / (1 + release);
         const travel = sign * blend * stroke;
         const roll = (1 - run) * travel ** 4 + run * travel ** 2;
@@ -173,9 +229,21 @@ export async function createCaptain(scene: Scene) {
         limb.thigh.rotation.set(thighRest - Math.atan2(forward, down) - bend, twist, 0);
         limb.shin.rotation.x = knee - thighRest - shinRest;
         limb.foot.rotation.x = pitch - limb.thigh.rotation.x - limb.shin.rotation.x;
-        limb.tail.rotation.x = Math.max(0, limb.thigh.rotation.x) * 0.94 + blend * (0.055 + 0.08 * run);
-        limb.arm.rotation.x = (0.35 + 0.29 * run) * swing + 0.05 + 0.15 * run + sign * 0.06 * idle;
-        limb.elbow.rotation.x = -0.12 - 0.69 * run - 0.16 * blend - 0.07 * sign * idle + 0.08 * swing;
+        limb.tail.rotation.set(
+          Math.max(0, limb.thigh.rotation.x) * 0.94 + blend * (0.055 + 0.08 * pace) - 0.025 * body.recoil,
+          -0.05 * body.swing,
+          sign * (0.023 + 0.027 * pace) * blend * passing ** 2,
+        );
+        const follow = sign * blend * passing;
+        limb.arm.rotation.set(
+          (0.36 + 0.27 * pace) * swing + 0.05 + 0.15 * pace + sign * 0.06 * idle + 0.017 * breath,
+          -sign * (0.093 + 0.12 * pace - 0.058 * swing),
+          sign * (0.04 * blend + 0.032 * follow + 0.016 * swing),
+        );
+        limb.elbow.rotation.x =
+          -0.12 - 0.7 * pace - 0.16 * blend - 0.07 * sign * idle + 0.12 * swing + 0.072 * follow - 0.033 * breath;
+        limb.wrist.rotation.set(0.048 - 0.09 * follow, -sign * (0.11 + 0.08 * swing), -sign * (0.052 + 0.094 * pace));
+        limb.fingers.rotation.z = -sign * (0.12 + 0.048 * swing + 0.73 * pace);
       }
     },
   };

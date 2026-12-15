@@ -9,6 +9,17 @@ const emit = defineEmits<{ save: []; cancel: []; preview: [view: CaptainPreview]
 const labels = { skin: 'Skin tone', hair: 'Hair', coat: 'Coat', sash: 'Sash' };
 const form = ref<HTMLFormElement | null>(null);
 const features = { hat: 'Tricorne', beard: 'Beard', queue: 'Ponytail' };
+const figures = [
+  { title: 'Male', female: false },
+  { title: 'Female', female: true },
+];
+let otherBeard = false;
+function chooseFigure(female: boolean) {
+  if (look.value.female === female) return;
+  const next = { ...look.value, female, beard: otherBeard };
+  otherBeard = look.value.beard;
+  look.value = next;
+}
 const portrait = ref(false);
 let resize: ResizeObserver;
 function framePreview() {
@@ -73,6 +84,19 @@ onBeforeUnmount(() => resize.disconnect());
       <small>Drag or use ← → to turn.</small>
     </div>
     <div class="choices">
+      <fieldset class="figure">
+        <legend>Figure</legend>
+        <button
+          v-for="option in figures"
+          :key="option.title"
+          type="button"
+          :aria-label="option.title"
+          :aria-pressed="look.female === option.female"
+          @click="chooseFigure(option.female)"
+        >
+          {{ look.female === option.female ? '✓ ' : '' }}{{ option.title }}
+        </button>
+      </fieldset>
       <fieldset v-for="(choices, key) in wardrobe" :key="key">
         <legend>
           {{ labels[key] }}<span> · </span><b>{{ look[key] }}</b>
@@ -173,6 +197,13 @@ fieldset {
 }
 legend {
   margin-bottom: 4px;
+}
+.figure {
+  grid-template-columns: repeat(2, 1fr);
+}
+.figure button[aria-pressed='true'] {
+  color: #ffda98;
+  background: #294354;
 }
 .outfit fieldset button {
   padding: 3px;

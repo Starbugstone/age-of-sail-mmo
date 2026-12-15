@@ -5,14 +5,15 @@ from math import cos, sin, sqrt, tau
 from workshop import clamp, loft, mix, sample, stud, surface, sweep, vertex
 
 
-def hand(s, elbow):
+def hand(s, side):
     # The open side faces the leg. The index leads, little finger curls furthest
     # towards the palm and the thumb rests across the index. All lengths in mm.
     def palm(x, y, z, t, i):
         ridge = sin(4 * t + 0.3)
         return x + s * (1.8 * ridge + 0.12 * (z - 51)), y, z, 0.84 + 0.13 * s * sin(t) + 0.04 * ridge
 
-    loft("Skin", elbow, [
+    wrist = "Wrist" + side
+    loft("Skin", wrist, [
         (764, s * 281, 56, 13, 30), (773, s * 283, 52, 18, 40),
         (783, s * 285, 51, 22, 43), (810, s * 283, 50, 23, 41),
         (837, s * 282, 46, 22, 36), (862, s * 282, 39, 23, 32),
@@ -29,8 +30,11 @@ def hand(s, elbow):
             x = 285 + (z - 51) * 0.11 - bend * curve
             path.append((x * s, root - t * length, z + t * (5 - digit * 3),
                          radius * size, radius * size, v))
-        sweep("Skin", elbow, path, axis=(s, 0, 0), n=8)
-    sweep("Skin", elbow, [
+        def knuckles(y):
+            curl = clamp((root - y) / 24)
+            return {wrist: 1 - curl, "Fingers" + side: curl}
+        sweep("Skin", wrist, path, axis=(s, 0, 0), n=8, bind=knuckles)
+    sweep("Skin", wrist, [
         (s * 279, 837, 65, 17, 15), (s * 270, 814, 80, 17, 16),
         (s * 265, 798, 91, 14, 14), (s * 259, 784, 99, 12, 12),
         (s * 257, 771, 101, 11, 11), (s * 257, 760, 98, 9, 10),
@@ -84,7 +88,7 @@ def sleeve(s, side):
     for y in (902, 924, 946):
         _, x, z, w, d = cut(y)
         stud("Gold", elbow, x + s * w * 0.84, y, z + d * 0.5, 6, 8, 7, n=8)
-    hand(s, elbow)
+    hand(s, side)
 
 
 def leg(s, side):

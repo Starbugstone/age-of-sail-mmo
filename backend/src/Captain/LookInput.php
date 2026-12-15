@@ -39,6 +39,10 @@ final class LookInput
             }
         }
         foreach ($toggles as $toggle) {
+            // Version 1 outfits and open game tabs predate the second figure.
+            if ('female' === $toggle && !\array_key_exists($toggle, $value)) {
+                continue;
+            }
             $choice = $value[$toggle] ?? null;
             if (\is_bool($choice)) {
                 $look[$toggle] = $choice;

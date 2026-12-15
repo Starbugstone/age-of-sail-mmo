@@ -303,6 +303,7 @@ export interface SkipperLook {
   readonly hat: boolean;
   readonly beard: boolean;
   readonly queue: boolean;
+  readonly female: boolean;
 }
 
 export interface RigState {
