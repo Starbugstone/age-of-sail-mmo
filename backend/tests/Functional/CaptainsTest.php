@@ -278,7 +278,7 @@ final class CaptainsTest extends WebCase
         self::assertContains('Calico Jack', $this->rosterNames());
 
         // A trade from tab A pays from Calico Jack's purse only.
-        $this->postJson('/api/v1/markets/'.self::VENICE, ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 930, 'epoch' => $a['epoch'], 'commandId' => 'order-tab-a-grain-01'], $tabA);
+        $this->postJson('/api/v1/markets/'.self::VENICE, ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 930, 'epoch' => $a['epoch'], 'commandId' => 'order-tab-a-grain-01'], $tabA);
         self::assertResponseIsSuccessful();
         $revisions = $this->db()->fetchAllKeyValue('SELECT id, revision FROM captain WHERE user_id = ?', [$user->getId()]);
         self::assertGreaterThan(0, (int) $revisions[$jack], 'The starting purse and the order are on Calico Jack.');

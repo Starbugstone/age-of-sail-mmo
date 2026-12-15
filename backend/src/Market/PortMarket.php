@@ -14,7 +14,7 @@ use Psr\Clock\ClockInterface;
 /**
  * @phpstan-import-type Line from MarketRules
  *
- * @phpstan-type Listing array{line:Line,stock:int,revision:int,flow:int,tick:int}
+ * @phpstan-type Listing array{line:Line,stock:int,basis:int,revision:int,flow:int,tick:int}
  */
 final class PortMarket
 {
@@ -36,11 +36,11 @@ final class PortMarket
             'swing' => $default['swing'],
         ];
         $balance = (int) ($row['units'] ?? $line['target']) - (int) ($row['merchant_flow'] ?? 0);
-        $ticks = $tick - (int) ($row['tick'] ?? $tick);
-        $units = $this->rules->recover($line, $balance, $ticks);
-        $line['priceStock'] = $this->rules->priceStock($line, $balance, (int) ($row['price_stock'] ?? $row['units'] ?? $line['target']), $ticks);
+        $units = $this->rules->recover($line, $balance, $tick - (int) ($row['tick'] ?? $tick));
+        $stock = max(0, min(2 * $line['target'], $units + $flow));
 
-        return ['line' => $line, 'stock' => max(0, min(2 * $line['target'], $units + $flow)), 'revision' => (int) ($row['revision'] ?? 0), 'tick' => $tick, 'flow' => $flow];
+        // The price basis is the live stock without this half-hour's merchant lots (MarketRules::quote).
+        return ['line' => $line, 'stock' => $stock, 'basis' => $stock - $flow, 'revision' => (int) ($row['revision'] ?? 0), 'tick' => $tick, 'flow' => $flow];
     }
 
     /** @return array<string,Listing> */
@@ -65,19 +65,20 @@ final class PortMarket
      *
      * @param list<array{id:string,rank:int}> $ports
      *
-     * @return \Generator<int,array{port:string,commodity:string,line:Line}>
+     * @return \Generator<int,array{port:string,commodity:string,line:Line,basis:int}>
      */
     public function survey(array $ports): \Generator
     {
         $tick = $this->rules->tick($this->clock->now()->getTimestamp());
         $rows = [];
-        foreach ($this->db->iterateAssociative('SELECT settlement_id, commodity_id, units, tick, price_stock, merchant_flow, reserve_units, base_minor, recovery_units FROM port_stock') as $row) {
+        foreach ($this->db->iterateAssociative('SELECT settlement_id, commodity_id, units, tick, merchant_flow, reserve_units, base_minor, recovery_units FROM port_stock') as $row) {
             $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
         }
         foreach ($ports as $port) {
             foreach ($this->rules->lines($port['id'], $port['rank']) as $key => $default) {
                 $row = $rows[$port['id']][$key] ?? [];
-                yield ['port' => $port['id'], 'commodity' => $key, 'line' => [] === $row ? $default : $this->project($default, $row, $tick, 0)['line']];
+                $listing = [] === $row ? ['line' => $default, 'basis' => $default['target']] : $this->project($default, $row, $tick, 0);
+                yield ['port' => $port['id'], 'commodity' => $key, 'line' => $listing['line'], 'basis' => $listing['basis']];
             }
         }
     }
@@ -114,7 +115,8 @@ final class PortMarket
             }
             $values = [
                 'revision' => $revision + 1, 'units' => $reset ? $default['target'] : $stock, 'tick' => $old['tick'],
-                'price_stock' => $reset ? $default['target'] : $stock, 'merchant_flow' => $reset ? 0 : $old['flow'], 'reserve_units' => $reset ? null : $target,
+                // price_stock is no longer read; it keeps the live basis so a rolled-back release resumes from it.
+                'price_stock' => $reset ? $default['target'] : $stock - $old['flow'], 'merchant_flow' => $reset ? 0 : $old['flow'], 'reserve_units' => $reset ? null : $target,
                 'base_minor' => $reset ? null : $price, 'recovery_units' => $reset ? null : $recovery,
             ];
             $this->db->update('port_stock', $values, ['settlement_id' => $id, 'commodity_id' => $key]);

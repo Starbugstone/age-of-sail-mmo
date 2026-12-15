@@ -52,7 +52,7 @@ final class AccountDashboardTest extends WebCase
         $this->client->loginUser($this->user('Anne Bonny'));
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         self::assertResponseIsSuccessful();
-        $this->postJson('/api/v1/markets/gn-3164603', ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'total' => 930, 'epoch' => 1, 'commandId' => 'dashboard-buy-0001']);
+        $this->postJson('/api/v1/markets/gn-3164603', ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 930, 'epoch' => 1, 'commandId' => 'dashboard-buy-0001']);
         self::assertResponseIsSuccessful();
 
         $crawler = $this->client->request('GET', '/account');

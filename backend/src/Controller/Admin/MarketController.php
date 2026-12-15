@@ -30,7 +30,7 @@ final class MarketController extends AbstractController
         $list = $markets->listings($id, $port['rank']);
         $quotes = [];
         foreach ($list as $key => $row) {
-            $quotes[$key] = ['buy' => $rules->quote($row['line'], $row['stock'], true, 1), 'sell' => $rules->quote($row['line'], $row['stock'], false, 1)];
+            $quotes[$key] = ['buy' => $rules->quote($row['line'], $row['stock'], true, 1, $row['flow']), 'sell' => $rules->quote($row['line'], $row['stock'], false, 1, $row['flow'])];
         }
 
         return $this->render('admin/markets.html.twig', ['towns' => $towns, 'port' => $port, 'listings' => $list, 'quotes' => $quotes, 'defaults' => $rules->lines($id, $port['rank'])]);
@@ -48,7 +48,7 @@ final class MarketController extends AbstractController
         }
         try {
             $markets->adjust($admin, $town, $key, $rev, $seen, $data->getInt('stock', -1), $data->getInt('target', -1), $data->getInt('price', -1), $data->getInt('recovery', -1), 'reset' === $data->getString('action'));
-            // An edit sets a new pricing basis inside the tick, so the map average is rebuilt.
+            // The index is a half-hourly snapshot; an admin edit rebuilds it at once.
             $index->forget();
             $this->addFlash('success', sprintf('Updated %s in %s.', str_replace('-', ' ', $key), $town['name']));
         } catch (\DomainException $e) {

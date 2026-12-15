@@ -15,5 +15,6 @@
   },
   "tickSeconds": 1800,
   "spread": 5,
+  "orderTolerancePercent": 2,
   "startingPurseMinor": 30000
 }

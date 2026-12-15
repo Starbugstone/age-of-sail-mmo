@@ -52,6 +52,20 @@ final class MarketParityTest extends TestCase
         }
     }
 
+    public function testOrderQuotesMatchTheBrowser(): void
+    {
+        $rules = new MarketRules(self::dir());
+        $fixture = self::fixture();
+        /** @var list<array{target:int,value:int,flow:int,swing:int}> $lines */
+        $lines = $fixture['quoteLines'];
+        /** @var list<array{0:int,1:int,2:int,3:string,4:int,5:int|null}> $vectors */
+        $vectors = $fixture['quotes'];
+        self::assertGreaterThan(400, \count($vectors));
+        foreach ($vectors as [$line, $stock, $lots, $side, $units, $total]) {
+            self::assertSame($total, $rules->quote($lines[$line], $stock, 'buy' === $side, $units, $lots), json_encode([$line, $stock, $lots, $side, $units], \JSON_THROW_ON_ERROR));
+        }
+    }
+
     public function testEveryAtlasTownHasGoodsAndEveryGoodIsKnown(): void
     {
         $rules = new MarketRules(self::dir());

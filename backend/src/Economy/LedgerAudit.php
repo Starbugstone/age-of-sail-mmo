@@ -136,7 +136,9 @@ final class LedgerAudit
             };
             $units = \is_int($m['units'] ?? null) ? $m['units'] : 0;
             $total = \is_int($m['total'] ?? null) ? $m['total'] : -1;
-            if (0 === $sign || $units < 1 || $total < 0 || (int) $r['purse'] !== -$sign * $total || (int) $r['hold'] !== $sign * $units || (int) $r['other'] > 0 || (int) $r['elsewhere'] > 0) {
+            // Receipts since live pricing carry the captain's limit; the fill never breaks it.
+            $beyond = (\is_int($m['maxTotal'] ?? null) && $total > $m['maxTotal']) || (\is_int($m['minTotal'] ?? null) && $total < $m['minTotal']);
+            if (0 === $sign || $units < 1 || $total < 0 || $beyond || (int) $r['purse'] !== -$sign * $total || (int) $r['hold'] !== $sign * $units || (int) $r['other'] > 0 || (int) $r['elsewhere'] > 0) {
                 $problems[] = \sprintf('invariant 3: captain %d market receipt %d purse %s, hold %s, for %s %d for %d', $r['captain_id'], $r['id'], $r['purse'], $r['hold'], $m['side'] ?? '?', $units, $total);
             }
         }

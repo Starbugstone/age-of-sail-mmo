@@ -53,7 +53,7 @@ final class MovementTest extends WebCase
         $this->intent($b, 1, 1, 90, 'full', true);
         self::assertSame('stale', $this->json()['outcome']);
         $market = '/api/v1/markets/gn-3164603';
-        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'total' => 0, 'commandId' => 'order-fishing-cast-001'];
+        $cast = ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'commandId' => 'order-fishing-cast-001'];
         $this->postJson($market, $cast);
         self::assertResponseIsSuccessful();
         $haul = [...$cast, 'side' => 'haul', 'commandId' => 'order-fishing-haul-001'];

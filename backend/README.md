@@ -160,7 +160,7 @@ Every writer, present or future, takes locks in this order:
 | --- | --- |
 | 1 | `captain.purse_minor` = Σ `delta` of `purse`/`silver` lines |
 | 2 | each `captain_cargo.units` = Σ `delta` of that store and commodity (missing row = 0) |
-| 3 | a market receipt moves `−total` silver and `+units` of its commodity into the hold on a buy (`+total`, `−units` on a sale), with `market:<settlementId>` as counterparty on every line, and nothing else |
+| 3 | a market receipt moves `−total` silver and `+units` of its commodity into the hold on a buy (`+total`, `−units` on a sale), with `market:<settlementId>` as counterparty on every line, and nothing else; a receipt that carries the captain's `maxTotal` or `minTotal` never breaks it |
 | 4 | items are granted only at creation: each commissioned captain owns exactly one item, the starter hull at price 0 |
 | 5 | silver is created only by `grant:start` (creation receipts) and `market:*` lines of market receipts, and destroyed only by `market:*` lines; only `market:*` changes total cargo. Each private `transfer` moves the receipt quantity between hold and entrepôt in two opposite lines with no silver change |
 | 6 | no balance below 0 or above 10^12, no zero cargo row (UNSIGNED columns and CHECK constraints back it) |
