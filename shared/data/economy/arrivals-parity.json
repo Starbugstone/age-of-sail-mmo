@@ -1,0 +1,18 @@
+{
+  "note": "Pinned by frontend/apps/ocean-lab/src/atlas/arrivals.test.ts and backend/tests/Unit/Movement/PortArrivalsTest.php. Regenerate with UPDATE_PARITY=1 npx vitest run arrivals after an intended rule or timetable change.",
+  "fromMs": 1797163200000,
+  "windowMs": 3600000,
+  "ports": {
+    "gn-3164603": 14,
+    "gn-3176219": 7,
+    "gn-3181402": 7,
+    "gn-3185728": 1,
+    "gn-259973": 21
+  },
+  "levels": {
+    "busy": 226,
+    "crowded": 104,
+    "quiet": 668
+  },
+  "total": 7579
+}
