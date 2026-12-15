@@ -42,7 +42,7 @@ export function parseEvent(v: unknown): EventInfo | null {
   const ints = [v.startMs, v.fullMs, v.easeMs, v.endMs, v.valuePercent, v.targetPercent];
   if (![key, kind, label, region, name, commodity].every(isText) || !ints.every(isInt) || typeof active !== 'boolean')
     return null;
-  const [startMs, fullMs, easeMs, endMs, valuePercent, targetPercent] = ints as number[];
+  const [startMs, fullMs, easeMs, endMs, valuePercent, targetPercent] = ints;
   return {
     key: key as string,
     kind: kind as string,
