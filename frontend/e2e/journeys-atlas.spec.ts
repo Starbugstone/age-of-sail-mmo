@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './support/lab';
+import type { SailingInspection } from '../apps/ocean-lab/src/atlas/sailing';
 import type { Locator } from '@playwright/test';
 test.use({ viewport: { width: 980, height: 600 } });
 test('port names follow the waterfront, night sky, HUD and chart', async ({ page }) => {
@@ -318,6 +319,12 @@ test('offshore trolling lane trails lines under way without stopping', async ({ 
   await expect(fishBtn).toHaveText('Trail lines');
   await fishBtn.click();
   await expect(fishBtn).toContainText('Lines trailing');
+  const net = () =>
+    page.evaluate(
+      () => (window as unknown as { __maestrale: { inspect(): SailingInspection } }).__maestrale.inspect().net,
+    );
+  await expect.poll(net, { timeout: 60000 }).toMatchObject({ towed: true, spread: 1, floatCount: 41 });
+  await expect.poll(async () => (await net()).drawCalls, { timeout: 60000 }).toBeGreaterThanOrEqual(2);
   await page.screenshot({ path: 'lab-captures/atlas/trolling-lane-underway.png' });
 });
 

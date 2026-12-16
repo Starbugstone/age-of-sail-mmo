@@ -151,3 +151,93 @@ it.each([
     }
   },
 );
+
+it.each([brig, trader, coaster])(
+  '$id tows the pocket between two stern lines and lifts it clear of the transom',
+  (spec) => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine);
+    const root = new TransformNode(spec.id, scene);
+    const heightAt = (x: number, z: number, t: number) => Math.sin(x * 0.2 + t) + Math.cos(z * 0.31 - t);
+    const waves = {
+      heightAt,
+      sample: () => {
+        throw Error('expected heightAt');
+      },
+    };
+    const net = createNetView({ spec, root }, waves, spec.crewStations);
+    const camera = new FreeCamera('view', new Vector3(20, 7, 0), scene);
+    const ctx = { camera, dtSec: 1 / 60, timeSec: 30, focus: root.position, reducedMotion: true, lampLevel: 0 };
+    const out = {
+      kind: 'out',
+      towed: true,
+      id: 1,
+      elapsedSec: 30,
+      readyInSec: 30,
+      fullInSec: 90,
+      bout: false,
+    } as const;
+    const haul = {
+      kind: 'haul',
+      towed: true,
+      id: 1,
+      elapsedSec: 7,
+      soakSec: 90,
+      units: 5,
+      bout: false,
+      cooling: true,
+    } as const;
+    try {
+      for (const quality of ['low', 'medium', 'high'] as const) {
+        net.update(ctx, quality, 0, out);
+        const { floats } = net.inspect();
+        expect(floats).toHaveLength(NET_FLOATS);
+        const port = floats[0]!,
+          starboard = floats.at(-1)!,
+          tail = floats[(NET_FLOATS - 1) / 2]!;
+        expect(port.x).toBeLessThan(-spec.beamM);
+        expect(starboard.x).toBeCloseTo(-port.x);
+        expect(tail.x).toBeCloseTo(0);
+        expect(tail.z).toBeLessThan(port.z - spec.beamM * 1.8);
+        for (const p of floats) {
+          expect(p.y - heightAt(p.x, p.z, ctx.timeSec)).toBeCloseTo(0.09);
+          expect(p.z).toBeLessThan(-spec.lengthM / 2);
+        }
+        const web = scene.getMeshByName('net knotted hemp');
+        if (!(web instanceof Mesh)) throw Error('Missing tow web');
+        const panels = web.thinInstanceGetWorldMatrices().filter((m) => m.m[15]! > 0);
+        const first = panels[0]!,
+          last = panels.at(-1)!;
+        expect(Vector3.FromArray(first.m, 0).x).toBeCloseTo(port.x);
+        expect(Vector3.FromArray(first.m, 4).z).toBeLessThan(port.z);
+        const seam = Vector3.FromArray(last.m, 12);
+        expect(seam.x).toBeCloseTo(0);
+        expect(seam.z).toBeLessThan(port.z);
+        expect(seam.y).toBeCloseTo(heightAt(seam.x, seam.z, ctx.timeSec) + 0.06);
+        net.update(ctx, quality, 0, haul);
+        const lifted = net.inspect();
+        expect(lifted.fishCount).toEqual(catchFishCount(5));
+        for (const p of lifted.floats) {
+          expect(p.y - netDepth(netPose(haul))).toBeCloseTo(spec.anchors.lanternPort.y * 0.83);
+          expect(p.z).toBeLessThan(-spec.lengthM / 2);
+        }
+        net.update(ctx, quality, 0, { kind: 'cooldown' });
+        expect(scene.meshes.every((m) => !m.isEnabled())).toBe(true);
+      }
+      const tail = () => net.inspect().floats[(NET_FLOATS - 1) / 2]!;
+      net.update(ctx, 'medium', Math.PI - 0.1, out);
+      root.position.set(45, 0, -17);
+      net.update(ctx, 'medium', -Math.PI + 0.1, out);
+      const turning = tail();
+      net.update({ ...ctx, dtSec: 30 }, 'medium', -Math.PI + 0.1, out);
+      const settled = tail();
+      expect(turning.x).toBeLessThan(settled.x);
+      expect(settled.x - 45).toBeCloseTo(-(spec.anchors.lanternPort.z - 3.09 * spec.beamM) * Math.sin(0.1));
+      expect(settled.y).toBeCloseTo(heightAt(settled.x, settled.z, 30) + 0.09);
+    } finally {
+      net.dispose();
+      scene.dispose();
+      engine.dispose();
+    }
+  },
+);

@@ -49,7 +49,7 @@ const fragmentSource = `precision highp float;
 varying vec4 tint;
 varying vec2 uv;
 varying float panel;
-uniform float darkness, spread, floating, opacity;
+uniform float darkness, spread, floating, opacity, tow;
 
 // Filter the two directions of twine independently. Below pixel resolution
 // preserve the average coverage instead of letting the diamonds flicker.
@@ -89,6 +89,19 @@ void main(){
     float bunch=.06+.20*gathered+.08*(1.-tint.a)+.11*spread;
     alpha=mix(bunch,.96,max(knots,edge));
     alpha*=1.-floating*smoothstep(.048,.37,v);
+    if(tow>0.){
+      float aft=1.-abs(2.*uv.x-1.);
+      float across=(1.-v)*sign(uv.x-.5);
+      vec2 warp=vec2(across, aft+.18*v*(1.-aft));
+      warp.y+=.008*sin(warp.x*12.+aft*4.)*(1.-aft);
+      float diamond=weave(warp*vec2(9.,19.),.078);
+      float seam=cord(3.*across,.019);
+      float thread=max(diamond,seam);
+      float wet=smoothstep(.0,.93,v)*(.35+.65*aft);
+      vec3 twine=mix(vec3(.81,.64,.39),vec3(.39,.55,.44),wet);
+      colour=mix(colour,mix(vec3(.035,.18,.19),twine,thread)*fibre*tint.rgb,tow);
+      alpha=mix(alpha,mix(.24,.99,thread)*(1.-.24*wet),tow);
+    }
   }else{
     float edge=smoothstep(.15,1.,abs(uv.y));
     colour=tint.rgb*(1.12-.46*edge-.22*uv.y);
@@ -113,6 +126,7 @@ export function netMaterial(scene: Scene) {
         'darkness',
         'spread',
         'floating',
+        'tow',
         'opacity',
       ],
       needAlphaBlending: true,

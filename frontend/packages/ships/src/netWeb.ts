@@ -30,7 +30,7 @@ export function makeWeb(scene: Scene) {
   // plus two lines per span and the bridles, bindings and drips.
   const spans = 2 * (NET_FLOATS - 1);
   const maxPanels = spans * 16;
-  const maxLines = 23 * 32 + spans * 2 + 5 * 16 + 8 * 10 + NET_FLOATS;
+  const maxLines = 23 * 32 + 2 * 16 + 2 * NET_FLOATS + spans * 2 + 5 * 16 + 8 * 10 + NET_FLOATS;
   const strokes = new Float32Array((maxPanels + maxLines) * 16);
   mesh.thinInstanceSetBuffer('matrix', strokes, 16, false);
   let used = 0;
@@ -73,6 +73,7 @@ export function makeWeb(scene: Scene) {
   }
 
   const apex = new Vector3();
+  const spine = Array.from({ length: spans / 2 + 1 }, () => new Vector3());
   const surface = new Float64Array(spans + 1);
   const cord = Array.from({ length: spans + 1 }, () => new Vector3());
   const column = (j: number, p: Vec3, value: number) => {
@@ -100,6 +101,7 @@ export function makeWeb(scene: Scene) {
       rim: NetPoint[],
       quality: QualityPreset,
       rail: Vector3,
+      secondRail: Vector3,
       mast: Vector3,
       centre: Vector3,
       phase: NetPose,
@@ -107,7 +109,7 @@ export function makeWeb(scene: Scene) {
       waves: WaveSampler,
     ) {
       used = 0;
-      const { spread, lift, trail, cleared } = phase;
+      const { spread, lift, trail, cleared, towed } = phase;
       const floats = rim.length - 1;
       const stride = quality === 'low' ? 1 : 2;
       const n = floats * stride;
@@ -121,7 +123,8 @@ export function makeWeb(scene: Scene) {
         .setVector3('sunlight', sunlight)
         .setFloat('opacity', (1 - cleared * cleared) * (1 - 0.67 * trail))
         .setFloat('spread', spread)
-        .setFloat('floating', floating);
+        .setFloat('floating', floating)
+        .setFloat('tow', towed ? floating : 0);
       const neck = bagRadius(phase, 0);
       // The sea is opaque. Project the first third of the skirt onto its
       // sampled surface, tinting and losing contrast as the twine goes deeper.
@@ -129,10 +132,27 @@ export function makeWeb(scene: Scene) {
         const p = rim[i]!;
         const k = i * stride;
         cord[k]!.set(p.x, p.y, p.z);
-        const x = p.x + (centre.x - p.x) * 0.31,
-          z = p.z + (centre.z - p.z) * 0.31;
-        surface[k] =
-          spread > 0 ? (waves.heightAt?.(x, z, ctx.timeSec) ?? waves.sample(x, z, ctx.timeSec).height) : p.waterY;
+        if (towed) {
+          const opposite = rim[floats - i]!;
+          const mid = spine[Math.min(i, floats - i)]!;
+          if (i <= floats / 2) {
+            const bow = 0.18 * (1 - (i * 2) / floats);
+            const tail = rim[floats / 2]!;
+            const x = (p.x + opposite.x) * 0.5,
+              z = (p.z + opposite.z) * 0.5;
+            mid.set(x + (tail.x - x) * bow, 0, z + (tail.z - z) * bow);
+            mid.y =
+              (waves.heightAt?.(mid.x, mid.z, ctx.timeSec) ?? waves.sample(mid.x, mid.z, ctx.timeSec).height) + 0.06;
+          }
+          const x = (p.x + mid.x) * 0.5,
+            z = (p.z + mid.z) * 0.5;
+          surface[k] = (waves.heightAt?.(x, z, ctx.timeSec) ?? waves.sample(x, z, ctx.timeSec).height) + 0.065;
+        } else {
+          const x = p.x + (centre.x - p.x) * 0.31,
+            z = p.z + (centre.z - p.z) * 0.31;
+          surface[k] =
+            spread > 0 ? (waves.heightAt?.(x, z, ctx.timeSec) ?? waves.sample(x, z, ctx.timeSec).height) : p.waterY;
+        }
         if (!i || stride === 1) continue;
         // A Catmull-Rom midpoint lets the rope sweep past each cork and
         // dip back into the water. Use the same point for the fabric edge.
@@ -168,6 +188,19 @@ export function makeWeb(scene: Scene) {
             h + (film - h) * floating - sag * (1 - floating),
             centre.z + (p.z - centre.z) * r,
           );
+          if (towed && floating > 0) {
+            const j = Math.min(i, n - i) / stride;
+            const mid = spine[Math.floor(j)]!,
+              next = spine[Math.ceil(j)]!;
+            const x = (mid.x + next.x) * 0.5,
+              y = (mid.y + next.y) * 0.5,
+              z = (mid.z + next.z) * 0.5;
+            const wetY = p.y + (y - p.y) * v + 4 * v * (1 - v) * (surface[i]! - (p.y + y) * 0.5);
+            point.x += (p.x + (x - p.x) * v - point.x) * floating;
+            point.z += (p.z + (z - p.z) * v - point.z) * floating;
+            point.y += (wetY - point.y) * floating;
+            if (row && (i === 0 || i === n)) link(previous[i]!, point, 0.062, rope, floating);
+          }
           if (!row || !i) continue;
           const j = 16 * used++;
           column(j, previous[i - 1]!, (i - 1) / n);
@@ -177,8 +210,8 @@ export function makeWeb(scene: Scene) {
           if (i % (n / 5) === 0 && lift > 0) link(previous[i]!, point, 0.026, binding, lift);
         }
       }
-      cable(rail, rim[0]!, 0.06 + 0.55 * spread, 0.046, 1);
-      cable(rail, cord[n]!, 0.08 + 0.42 * spread, 0.043, spread);
+      cable(rail, rim[0]!, 0.06 + 0.55 * spread, towed ? 0.072 : 0.046, 1);
+      cable(secondRail, cord[n]!, 0.08 + 0.42 * spread, towed ? 0.072 : 0.043, towed ? 1 : spread);
       if (lift > 0) {
         const tension = Math.min(1, lift * 5);
         apex.copyFrom(centre);
@@ -195,6 +228,21 @@ export function makeWeb(scene: Scene) {
           start.set(p.x, p.y - 0.045, p.z);
           end.set(q.x, q.y - 0.045, q.z);
           link(start, end, 0.12, wash, 0.28 * spread);
+        }
+      }
+      if (towed && !ctx.reducedMotion && spread > 0) {
+        const tail = rim[floats / 2]!;
+        for (let i = 0; i <= floats; i += 2) {
+          const p = rim[i]!;
+          const t = (ctx.timeSec * 1.35 + i * 0.618) % 1;
+          const strength = Math.sin(Math.PI * t) * spread;
+          const reach = i === 0 || i === floats ? 0.13 : 0.065;
+          const dx = (tail.x - p.x) * reach,
+            dz = (tail.z - p.z) * reach;
+          start.set(p.x + dx * t, p.waterY + 0.07, p.z + dz * t);
+          end.set(start.x + dx * 0.42, start.y + 0.035 * strength, start.z + dz * 0.42);
+          link(start, end, 0.16, wash, 0.46 * strength);
+          link(start, end, 0.068, froth, 0.93 * strength);
         }
       }
       if (!ctx.reducedMotion && speed > 0.03) {

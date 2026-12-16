@@ -114,6 +114,8 @@ export class CameraRig {
   private readonly target = new Vector3();
   private heave = 0;
   private snapNext = true;
+  towSpread = 0;
+  private towFocus = 0;
   private boardingFocus = 0;
   private rail = 1;
   private portraitTrack = 0;
@@ -292,6 +294,18 @@ export class CameraRig {
     this.camera.alpha += d * turn;
     this.camera.beta = beta;
     this.camera.radius = radius;
+    // A cancelled cast has no haul animation to ease the camera home.
+    const tow = tracking || this.reducedMotion ? 0 : this.towSpread;
+    this.towFocus = Math.max(tow, this.towFocus * (1 - turn));
+    // Keep the pocket in the chase view. Leave deck zoom and the chart-scale orbit alone.
+    const towFrame = this.towFocus * ease(clamp(this.gestureZoom / 0.18, 0, 1)) * ease(clamp((0.55 - z) / 0.23, 0, 1));
+    if (towFrame > 0.001) {
+      this.target.x -= Math.sin(headingRad) * 20 * towFrame;
+      this.target.z -= Math.cos(headingRad) * 20 * towFrame;
+      this.target.y += (1.5 - lift) * towFrame;
+      this.camera.beta += (1.18 - beta) * towFrame;
+      this.camera.radius += 12 * towFrame;
+    }
     if (this.rescueFocus > 0.001) {
       const weight = this.rescueFocus;
       const gap = Math.hypot(this.rescueX, this.rescueZ);

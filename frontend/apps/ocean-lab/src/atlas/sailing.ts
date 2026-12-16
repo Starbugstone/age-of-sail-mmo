@@ -33,7 +33,7 @@ import {
   shallowest,
   currentDraft,
 } from '@aos/sailing-model';
-import { createBower, createFishingNet, turnHelm, waitForShipDraw } from '@aos/ships';
+import { createBower, createFishingNet, netPose, turnHelm, waitForShipDraw, type NetInspection } from '@aos/ships';
 import { createWildlife, type GroundFishState, type WildlifeInspection } from '@aos/wildlife-view';
 import { loadLabShip } from '../modelAssets';
 import { CameraRig, cameraFollowsHeading } from '../cameraRig';
@@ -174,6 +174,7 @@ export interface SailingInspection {
   utcMs: number;
   seaBasin: string;
   activeGround: { id: string; name: string; kind: string; radiusM: number; bout: boolean } | null;
+  net: NetInspection;
   arrow: WorldWaypointInfo;
   groundFish: readonly Readonly<GroundFishState>[];
   wildlife: WildlifeInspection;
@@ -516,6 +517,7 @@ export async function sail(
   let held = false,
     busy = false,
     lastOrder = 0;
+  let towCast: number | null = null;
   let hauled: { id: number; at: number; units: number } | undefined;
   let cast: number | null = null,
     readyAt: number | null = null;
@@ -536,6 +538,9 @@ export async function sail(
     if (busy || at < lastOrder) return;
     if (held !== sea.anchored) setHeld(sea.anchored);
     if (voyages) {
+      if (sea.castMs !== null && cast !== sea.castMs) {
+        towCast = groundAt(sim.authoritative().pos, sea.castMs)?.method === 'troll' ? sea.castMs : null;
+      }
       cast = sea.castMs;
       readyAt = sea.readyMs;
     }
@@ -706,6 +711,7 @@ export async function sail(
         cast = setting ? now : null;
         readyAt = setting ? null : now + dryingMs;
       }
+      if (setting) towCast = active.method === 'troll' ? cast : null;
       if (previous !== null) hauled = { id: previous, at: utcNow(), units };
       notify(
         setting
@@ -749,6 +755,7 @@ export async function sail(
     if (hauled && utc - hauled.at < 8000) {
       return {
         kind: 'haul' as const,
+        towed: hauled.id === towCast,
         id: hauled.id,
         elapsedSec: Math.max(0, utc - hauled.at) / 1000,
         soakSec: (hauled.at - hauled.id) / 1000,
@@ -758,7 +765,9 @@ export async function sail(
       };
     }
     const active = groundAt(state.pos, cast ?? utc);
-    return netState(cast, readyAt, utc, active ? feedingBout(active, cast ?? utc) : false);
+    const nets = netState(cast, readyAt, utc, active ? feedingBout(active, cast ?? utc) : false);
+    if (nets.kind === 'out') nets.towed = cast === towCast;
+    return nets;
   }
   const helm = new HelmKeyboard(
     window,
@@ -1175,6 +1184,9 @@ export async function sail(
       windHeelRad: windHeel(apparent, m.sailFill),
       loadFraction,
     });
+    ship.applyPose(pose);
+    const nets = drawGear(utc, rebase);
+    rig.towSpread = 'towed' in nets && nets.towed ? netPose(nets).spread : 0;
     rig.advanceZoom(dtSec);
     rig.followHeading = cameraFollowsHeading({
       manualHelm: route === null,
@@ -1199,8 +1211,6 @@ export async function sail(
       environment.setSun(sun);
     }
     environment.update(ctx);
-    ship.applyPose(pose);
-    const nets = drawGear(utc, rebase);
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {
@@ -1372,6 +1382,7 @@ export async function sail(
       merchants: contacts
         .filter((c) => c.kind === 'NPC')
         .map(({ id, x, z, speed, name, hullId, passage }) => ({ id, x, z, speed, name, hullId, passage })),
+      net: net.inspect(),
       arrow: { ...arrow, ring: shift(arrow.ring) },
       groundFish: wInsp.groundFish,
       wildlife: wInsp,

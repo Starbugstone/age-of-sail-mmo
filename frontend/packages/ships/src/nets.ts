@@ -4,9 +4,18 @@ export const NET_FLOATS = 41;
 
 export type NetReading =
   | { kind: 'idle' | 'cooldown' }
-  | { kind: 'out'; id: number; elapsedSec: number; readyInSec: number; fullInSec: number; bout: boolean }
+  | {
+      kind: 'out';
+      towed?: boolean;
+      id: number;
+      elapsedSec: number;
+      readyInSec: number;
+      fullInSec: number;
+      bout: boolean;
+    }
   | {
       kind: 'haul' | 'fouled';
+      towed?: boolean;
       id: number;
       elapsedSec: number;
       soakSec: number;
@@ -43,7 +52,7 @@ export function netPose(reading: NetReading) {
     trail = haul ? 0 : smooth(reading.elapsedSec / 1.8);
     catchUnits = phase === 'haul' ? reading.units : 0;
   } else phase = reading.kind;
-  return { phase, spread, lift, trail, fullness, catchUnits, cleared };
+  return { phase, towed: 'towed' in reading && !!reading.towed, spread, lift, trail, fullness, catchUnits, cleared };
 }
 export type NetPose = ReturnType<typeof netPose>;
 
@@ -121,4 +130,46 @@ export function placeCork(
   out.waterY = waves.heightAt?.(out.x, out.z, time) ?? waves.sample(out.x, out.z, time).height;
   const overRail = netDepth(pose) * smooth((lift - 0.61) / 0.39) - 0.7 * cleared;
   out.y = out.waterY + 0.075 + (rail.y + overRail - out.waterY - 0.075) * lift - 0.95 * trail * cleared;
+}
+
+/** Along the port wing to the codend and back up the starboard wing.
+ * Bend progressively astern so the pocket follows a turn after the mouth. */
+export function placeTowCork(
+  out: NetPoint,
+  u: number,
+  pose: NetPose,
+  beam: number,
+  stern: { y: number; z: number },
+  ship: Vec2,
+  heading: number,
+  lag: number,
+  waves: WaveSampler,
+  time: number,
+) {
+  const { spread, lift, cleared } = pose;
+  const across = 2 * u - 1;
+  const aft = 1 - Math.abs(across);
+  const a = u * TAU;
+  const radius = bagRadius(pose, 0) * (1 + 0.086 * Math.cos(5 * a));
+  // Round the last few spans around the catch instead of meeting at a sharp point.
+  const reach = beam * (1.15 + (1.94 * (9 * aft - aft ** 9)) / 8);
+  const pocket = smooth((aft - 0.58) / 0.28) * Math.sin(Math.PI * across * 3);
+  const wing = beam * (across * (1.03 + 0.34 * Math.sin(Math.PI * aft)) + 0.145 * pocket);
+  const bend = lag * (0.35 + 0.65 * aft);
+  const width = wing * Math.cos(bend) - reach * Math.sin(bend);
+  const length = reach * Math.cos(bend) + wing * Math.sin(bend);
+  const x = width * spread - radius * Math.sin(a) * (1 - spread);
+  const z =
+    stern.z -
+    (1.5 + 0.8 * lift) * (1 - spread) -
+    length * spread +
+    radius * Math.cos(a) * (1 - spread) +
+    (2.3 + 0.22 * beam) * cleared;
+  const c = Math.cos(heading),
+    s = Math.sin(heading);
+  out.x = ship.x + c * x + s * z;
+  out.z = ship.z - s * x + c * z;
+  out.waterY = waves.heightAt?.(out.x, out.z, time) ?? waves.sample(out.x, out.z, time).height;
+  const overRail = netDepth(pose) * smooth((lift - 0.61) / 0.39) - 0.7 * cleared;
+  out.y = out.waterY + 0.09 + (stern.y + overRail - out.waterY - 0.09) * lift;
 }

@@ -706,3 +706,33 @@ describe('heading follow', () => {
     expect(wrap(fresh.camera.alpha - behind(2) - 0.14)).toBeCloseTo(0, 10);
   });
 });
+
+it('frames the tow astern and returns to the chosen orbit when the gear clears', () => {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const rig = new CameraRig(new Scene(engine), canvas);
+  rig.orbitOffset = 0.3;
+  const frame = () => rig.update(0.1, 150, 100, Math.PI / 2, 0);
+  frame();
+  const { alpha, radius, beta } = rig.camera;
+  rig.towSpread = 0.25;
+  frame();
+  expect(rig.camera.target.x).toBeLessThan(150);
+  expect(rig.camera.target.x).toBeGreaterThan(140);
+  rig.towSpread = 1;
+  frame();
+  expect(rig.camera.target.x).toBeCloseTo(130);
+  expect(rig.camera.target.z).toBeCloseTo(100);
+  expect(rig.camera.radius).toBeGreaterThan(radius);
+  expect(rig.camera.beta).toBeLessThan(beta);
+  expect(rig.camera.alpha).toBeCloseTo(alpha);
+  rig.towSpread = 0;
+  for (let i = 0; i < 80; i++) frame();
+  expect(rig.camera.target.x).toBeCloseTo(150);
+  expect(rig.camera.radius).toBeCloseTo(radius);
+  rig.reducedMotion = true;
+  rig.towSpread = 1;
+  for (let i = 0; i < 80; i++) frame();
+  expect(rig.camera.radius).toBeCloseTo(radius);
+  expect(rig.camera.target.x).toBeCloseTo(150);
+});

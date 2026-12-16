@@ -170,6 +170,15 @@ Seven seconds into a 24-basket haul the lifted bag measures about 3.2 m across,
 3.3 m along and 3.6 m deep on Medium and High. The bag size follows the settled catch.
 The crew work the lee rail when available. The coaster uses its port rail.
 
+The Mediterranean **Trail lines** action uses a separate stern tow. The two tow ropes
+run from below the stern lanterns to the wing floats. On the brig the mouth spans
+16.48 m and the pocket trails 24.72 m behind the transom when fully spread on a
+straight course. Each wing curves toward the previous heading through a turn.
+The web runs from each cork line to a shared centre seam, with wave samples at the
+corks, halfway across each wing and along the seam. The same panels gather into
+the lifted bag. The cast determines which rig stays visible through the haul.
+These client-side changes leave fishing speed checks, timing and rewards unchanged.
+
 The gear and silver fish are original procedural artwork in `frontend/packages/ships/src/`
 (`nets.ts`, `netGear.ts`, `netWeb.ts`, `netMaterial.ts` and `netView.ts`). The web shares
 one draw with the lines, spray and drops. The corks use a second draw. A fish batch adds
