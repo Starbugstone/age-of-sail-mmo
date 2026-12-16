@@ -6,6 +6,41 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-16 — Economy tuning after the open-questions review
+
+The maintainer asked for the open questions in this file to be reviewed. They were put to two other models (GPT 6.3 Astra and Gemini 4 Neon) in two rounds, with the measurements of the [economy review](#2026-12-16--balanced-map-average-and-a-cap-on-the-price-step). The two agreed on 21 of the 23 questions. The maintainer decided the calendar and asked for what is needed now to be built. Every number is a tuning default.
+
+Built now ([rules](economy.md#regional-goods-and-listings), [route figures](economy.md#route-profitability-tuning-defaults)):
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Distance premium | A wanting town pays +45% at 350 km from the nearest town that makes the good, rising in a straight line to +75% at 1,800 km (`wantFarBias`, `wantFarKm` in `goods.json`). `port-goods.mjs` bakes the extra percent per town as `premium`. It raises the price only, not the room. | 1,883 of the 1,911 wanted lines pay more than before, 351 of them the full +30. No town pays less. A unit carried 1,800 km earns about 1.4 times a unit carried 350 km. The other proposal, +25% rising to +70%, made the long haul worth 1.85 times the short one but cut the pay at the near buyers a new captain can reach; it was not taken. Distances are straight lines until sea distances are baked. |
+| Trade leads range | `leads.rangeKm` 900 → 1,500. | 73% of wanted lines are within range of a maker, up from 37%. The median best trip for a regional good from a major or regional port (300 silver purse, at rest, before travel costs) goes from 242 to 307 silver at about 600 to 700 km to 309 to 391 silver at about 1,250 to 1,330 km. The request still prices at most `evaluate + nearby` buyers per good from the cached survey. |
+| Scarce goods | `makerReserve` multiplies the reserve where a good is made: Chios mastic 4, Carrara marble 3, currants, Venetian glass and Anatolian carpets 2. The number of wanting towns is unchanged. | Room at the buyers against stock at the makers: mastic 28 → 6.5 times, marble 19 → 5.6, currants 15 → 5.8, glass 12 → 5.7, carpets 10 → 4.3. Every good is now between 1.8 and 6.5; a test fails above 8. |
+| Villages | Village tier: reserve 20 → 40, swing 65% → 45%, recovery 1 → 2 a half-hour. | The median best staple hop from a village goes from 3 to 8 silver, and the best trip for a regional good made in a village from 37 to 96 silver (speciality) and 68 to 173 (luxury), within 900 km. A whole village line costs about 22% above its first unit, not 31%. Merchant calls move a village price by a median of 5.8% a day, not 16.9%. The step cap binds on 97 lines, not 689. |
+| Market moves | An order is large at a 4% move and 50 silver (was 5% and 20 silver). | The feed was mostly village orders of about 21 silver, while a major-port line needed a median of 454 silver. Now the smallest order that reaches it has a median of 361 silver at a major port and 51 at a village, and every line can still appear. The two models were split here (keep, or 3.5% and 100 silver, which hides half the village lines); this is the middle, to be re-tuned on alpha traffic. |
+| Calendar | The game follows the real calendar and the real solar day, because the weather is real: a snowstorm cannot fall in a game summer. No compressed year. | Closes [wildlife open question 1](wildlife.md#12-open-questions-for-the-maintainer). The Mediterranean game already takes the season from the UTC month (`seasonAt`). |
+
+No migration. Stored stock rows keep their units and recover toward the new reserves; price history keeps the prices recorded under the old tuning.
+
+Direction agreed by both models, not built and not yet confirmed by the maintainer line by line:
+
+| Question | Direction |
+| --- | --- |
+| Staple roles ignore geography | Keep the hashed roles through alpha. Test a mild regional weighting (about 45%) later, only if playtesters notice. |
+| Sailing distance in trade leads | Bake a small sea-distance table offline and use it for the range and the ranking, before alpha. It then replaces the straight line in the distance premium too. |
+| Merchant calls in trade leads | Do not forecast them. Leads stay a snapshot. |
+| Announcing events | A tavern rumour about 12 hours ahead with the region, the good and the kind, not the size or the exact start, for harvests, shipbuilding and fishing seasons. Storms and blockades stay unannounced. |
+| Events across several regions | Later. |
+| Blockades and faction patrols (#42, #43) | Blockades stay on the deterministic schedule and an active blockade drives the visible patrol pressure, not the reverse, so prices stay a stateless projection. |
+| Entrepôt freight crossing the map | Store per captain, port and commodity: seen from anywhere, withdrawn only where stored. Existing stores move to the home port. Before alpha. |
+| Stock bands | Keep 25% and 75% until alpha traffic says otherwise. |
+| Retiring a captain | Allow it: docked, with the name typed to confirm, soft-retired. Purse, cargo, stores and ship leave through ledger lines with no inheritance; receipts are kept. The name is released after 30 days. One retirement per account per 7 days. |
+| Home port | Cosmetic for now. Later a free storage berth there, once storage is per port, and the fallback rescue port, once rescue exists. Never a price effect. |
+| Wildlife and fishing ([§12](wildlife.md#12-open-questions-for-the-maintainer)) | The journal is a collection only. Fishing is the timed cast and haul. A ground has one shared stock and a cooldown per captain. NPC fishing boats are cosmetic. No spoilage at first, then a 24-hour freshness trial with port salting. Basic gear on every hull. Nearshore grounds charted from the start, offshore ones found by sailing or tavern clues. Harbour animals belong to the port pipeline. |
+
+Still open: the licence. Both models advise all rights reserved for code, art and data until a business model is chosen, because an open licence cannot be withdrawn from commits already published. This is advice, not a decision. The review also listed questions that have no entry here: the monetisation model, log retention when an account is deleted, the faction roster and port admission, ship damage and rescue, and how solo pirate patrols behave.
+
 ## 2026-12-16 — Balanced map average and a cap on the price step
 
 The maintainer reported that a good marked **Wanted here** sold at or below the map average, and asked for a review of the market rules. The review measured every listed line at rest and over 15 simulated days of merchant calls and public-seed events ([figures](economy.md#map-average-and-clues)).
@@ -17,7 +52,7 @@ The maintainer reported that a good marked **Wanted here** sold at or below the 
 | Price step | A line's swing is `min(tier swing, stepCapPercent × reserve)`, with `stepCapPercent` 5. | One unit never moves a price by more than 5%, and the posted buy and sell prices are at most about 15% apart. It binds on 689 village lines of regional goods (2 to 12 units), where one unit moved the price by 5 to 32% and the gap reached 42%. Staples and larger lines are unchanged. |
 | Not changed | A cheap line can still read above the average when its stock is short, and a dear line below it when its stalls are full. | A village's 65% swing outweighs an export's 22% discount once a third of the stock is bought. This is supply and demand; the row's stock band and event note explain it. |
 
-Found by the same review and not decided yet (tuning, for the maintainer):
+Found by the same review. The first three were settled the same day and the fourth deferred ([entry above](#2026-12-16--economy-tuning-after-the-open-questions-review)):
 
 - **Distance does not pay.** Every town that wants a good pays the same +45%, whether its nearest origin is 350 km or 2,500 km away, so the best buyer is the nearest one with room. A premium that rises with the distance to the origin would make long hauls worth more per unit.
 - **Some goods are nearly unobtainable.** The room at the towns that want a good against the stock at the towns that make it: Chios mastic 28 times (50 units on the whole map, in one regional port and one village), Carrara marble 19, currants 15, Venetian glass 12, Anatolian carpets 10; the other eleven goods 2 to 5. One purchase can empty the map's stock of mastic.
@@ -40,6 +75,7 @@ A captain pins places on the world chart with a mark or a good's icon and a shor
 | On the chart | Buttons over the canvas, not canvas drawing: a town's pins offset from its dot on a leader line, pills and numbered clusters when zoomed out. | Pins are reachable by keyboard and screen reader and use the goods' own artwork. |
 | Prices | A pin from the market records no price. | No stale price can pass for a quote; the note is the captain's own. |
 | Scope | The world chart only. | The harbour chart and minimap show no pins yet. |
+| Market control (same day, after the trade desk) | One small icon button with a tooltip wherever the market names a town for a good: the order slip's buyers, **Other port…**, the port itself and the best known buyer, and **All goods**. The ledger's rows carry only a mark on a pinned lead town, because a button inside a list option is not reachable by keyboard. The reviewer advised keeping the labelled **Pin**/**Pinned** button in **All goods**; one control on both screens was preferred. | The receipt line offers **Show on chart** after a pin and **Undo** after a removal, so an accidental second press never loses a note. Pinned ports for a good come back as quick choices under **Other port…**. |
 
 ## 2026-12-15 — Server-ranked trade leads from the cached survey
 
@@ -53,7 +89,7 @@ An online market shows, for each good, the buyers that pay most ([rules](economy
 | Bounds | 900 km straight-line range, 40 dearest plus 10 nearest buyers priced per good, 3 kept plus the best silver per km (tuning defaults). | A request prices at most 50 buyers per good, with no writes or locks. |
 | Cache size | Packed tuples rather than keyed arrays. | 0.78 MB per tick instead of 1.3 MB; half the cold-read time from the filesystem pool. |
 
-Not decided yet: whether to route by sailing distance instead of straight lines, and whether leads should count a buyer's expected merchant calls before arrival.
+Not decided yet: whether to route by sailing distance instead of straight lines, and whether leads should count a buyer's expected merchant calls before arrival. (Reviewed on 2026-12-16: [direction](#2026-12-16--economy-tuning-after-the-open-questions-review); the range is now 1,500 km.)
 
 ## 2026-12-15 — Choose the fastest safe way to the waypoint
 
@@ -72,7 +108,7 @@ Issue #31 asked for deterministic events, seeded from the UTC date, that move pr
 | Secrecy | The server's seed is its own private setting, `MARKET_EVENT_SEED`, not derived from `APP_SECRET`; only started events are shown. Solo play, dev and test use the public seed. | Players cannot read coming events from the bundle or the public data. Rotating `APP_SECRET`, a security operation, never redraws the economy; changing the seed does, on purpose. Production will not go live without it. |
 | Tests | `MARKET_EVENTS=0` in the test env and calm solo markets under Vitest. | Existing price assertions stay date-independent; event tests turn events on. |
 
-Not decided yet: whether events should be announced ahead (rumours a day early), events that span several regions, and whether a blockade should follow the faction patrol data (#42, #43) rather than the schedule. The price history chart names events as numbered bands with a text list.
+Not decided yet: whether events should be announced ahead (rumours a day early), events that span several regions, and whether a blockade should follow the faction patrol data (#42, #43) rather than the schedule. The price history chart names events as numbered bands with a text list. (Reviewed on 2026-12-16: [direction](#2026-12-16--economy-tuning-after-the-open-questions-review).)
 
 ## 2026-12-15 — The sky follows the observed clouds
 
@@ -106,7 +142,7 @@ A review of the quay markets at `b755a6d` found that each half-hour price is fla
 | Racing to the same spike | Ports show expected arrivals on their lanes as a coarse hint ("busy lane: 6 ships bound for Ravenna"). | Captains can judge competition before committing to a long passage. |
 | Hosting | "Live" means fresh within about a minute. A single board is projected from its stock row per request; a map-wide price list for a good is one read of `port_stock`, cached for 60 s. The existing cron writes one history row per changed line per half hour, with volumes from trade receipts. Movement polls never carry price data; an open chart refreshes every 60 s. | No WebSockets, daemons or per-frame database work. |
 
-Not decided yet: whether entrepôt freight may cross the map without being carried (the storage rework owns this; piracy needs goods to stay where they were stored or take time to move), the large-order threshold and band boundaries. Price history keeps 144 ticks (3 days): the maintainer shortened it from 7 days after merchant supply (#30) raised the estimate to about 150 MB at 7 days. Measurements are in [economy](economy.md#price-history).
+Not decided yet: whether entrepôt freight may cross the map without being carried (the storage rework owns this; piracy needs goods to stay where they were stored or take time to move), the large-order threshold and band boundaries. Price history keeps 144 ticks (3 days): the maintainer shortened it from 7 days after merchant supply (#30) raised the estimate to about 150 MB at 7 days. Measurements are in [economy](economy.md#price-history). (Reviewed on 2026-12-16: [direction](#2026-12-16--economy-tuning-after-the-open-questions-review).)
 
 ## 2026-12-15 · Account sound, captain property and fishing
 
@@ -138,7 +174,7 @@ The maintainer asked for players to have 3 captains, so they can switch captain 
 | Home port | A new captain starts at one of the 32 rank-1 ports, on its harbour approach facing the quay. A first captain created without a choice starts at the chart spawn (Venice). | The game sends an account without a captain to `/account/captains` to commission one. |
 | Rollback | The migration drops the unique account indexes on `captain` and `movement_actor`. | Not additive: run `down()` before rolling back; it refuses while an account has several captains. |
 
-Not decided yet: retiring captains, and whether a captain's home port should matter after the first join.
+Not decided yet: retiring captains, and whether a captain's home port should matter after the first join. (Reviewed on 2026-12-16: [direction](#2026-12-16--economy-tuning-after-the-open-questions-review).)
 
 ## 2026-12-13 — Guests on the shared sea and nameplates
 

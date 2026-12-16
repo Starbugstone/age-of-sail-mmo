@@ -38,7 +38,7 @@ final class MarketLeadsApiTest extends WebCase
         $this->client->loginUser($this->user('Lead Reader'));
         $leads = $this->leads();
         $tick = $rules->tick($clock->now()->getTimestamp());
-        self::assertSame(['port' => self::VENICE, 'tick' => $tick, 'surveyedAtMs' => $tick * 1_800_000, 'serverTimeMs' => 1797163800000, 'limits' => ['rangeKm' => 900, 'evaluate' => 40, 'nearby' => 10, 'keep' => 3]], array_diff_key($leads, ['buy' => 0, 'held' => 0]));
+        self::assertSame(['port' => self::VENICE, 'tick' => $tick, 'surveyedAtMs' => $tick * 1_800_000, 'serverTimeMs' => 1797163800000, 'limits' => ['rangeKm' => 1500, 'evaluate' => 40, 'nearby' => 10, 'keep' => 3]], array_diff_key($leads, ['buy' => 0, 'held' => 0]));
         self::assertSame([], $leads['held'], 'No captain yet: nothing aboard.');
         $listed = array_keys($rules->lines(self::VENICE, 1, $tick));
         self::assertSame($listed, array_keys($leads['buy']), 'One entry per good listed here, even when no buyer pays.');
@@ -51,7 +51,7 @@ final class MarketLeadsApiTest extends WebCase
         self::assertGreaterThan(0, $best['profit']);
         self::assertSame($best['proceeds'] - $best['cost'], $best['profit']);
         self::assertLessThanOrEqual($rules->grant(), $best['cost'], 'Capped like Max buy by the starting purse.');
-        self::assertLessThanOrEqual(900, $best['km']);
+        self::assertLessThanOrEqual(1500, $best['km']);
         self::assertNotSame(self::VENICE, $best['port']);
         self::assertSame($best['sell'], $best['ladder'][0][1], 'The first rung is the posted price of one unit.');
         self::assertContains([$best['units'], $best['proceeds']], $glass[0]['ladder']);

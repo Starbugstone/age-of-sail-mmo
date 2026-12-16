@@ -317,6 +317,16 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* A lead town the captain has pinned for this good: a small tack before its name. */
+.trade-desk .lead .pinned {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 0.2em;
+  color: var(--brass-dim);
+  vertical-align: -1px;
+  --pin-face: var(--deep);
+}
 .trade-desk .tag {
   display: inline-block;
   margin-left: 0.15em;
@@ -451,7 +461,7 @@
   align-items: center;
   gap: 0.7em;
 }
-.trade-desk .bill-head svg {
+.trade-desk .bill-head > svg {
   width: 3.15em;
   height: 3.15em;
   flex: none;
@@ -502,15 +512,49 @@
   font-size: 0.9em;
 }
 .trade-desk .buyer {
+  display: flex;
+  align-items: center;
+  border: 1px solid #8a6a3d40;
+  border-radius: 6px;
+  background: #ffffff44;
+}
+/* The label is the whole row but the pin button: a press on the pin never chooses the buyer. */
+.trade-desk .buyer label {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.6em;
   padding: 0.4em 0.6em;
-  border: 1px solid #8a6a3d40;
-  border-radius: 6px;
-  background: #ffffff44;
   cursor: pointer;
+}
+.trade-desk .buyer .pin-toggle {
+  margin: 0 0.45em 0 -0.15em;
+}
+.trade-desk .bill-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.trade-desk .bill-head .pin-toggle {
+  align-self: flex-start;
+}
+.trade-desk .with-pin {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.trade-desk .with-pin > :first-child:not(.pin-toggle) {
+  flex: 1;
+  min-width: 0;
+}
+.trade-desk div.with-pin {
+  margin-top: 0.7em;
+  align-items: stretch;
+}
+.trade-desk div.with-pin .cta {
+  margin-top: 0;
 }
 .trade-desk .buyer.on {
   border-color: var(--ink);
@@ -1182,10 +1226,13 @@
   .trade-desk .buyer {
     flex: none;
     min-height: 44px;
-    padding: 0.25em 0.75em;
+    padding: 0;
     border-radius: 999px;
     scroll-snap-align: start;
     touch-action: manipulation;
+  }
+  .trade-desk .buyer label {
+    padding: 0.25em 0.75em;
   }
   .trade-desk .buyer.on {
     box-shadow: inset 0 0 0 1px var(--ink);

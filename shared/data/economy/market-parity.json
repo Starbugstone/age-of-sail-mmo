@@ -30,67 +30,67 @@
       "ports": 538
     },
     "soap": {
-      "average": 547,
+      "average": 574,
       "ports": 179
     },
     "figs": {
-      "average": 377,
+      "average": 405,
       "ports": 157
     },
     "cotton": {
-      "average": 631,
+      "average": 698,
       "ports": 174
     },
     "leather": {
-      "average": 682,
+      "average": 755,
       "ports": 195
     },
     "dates": {
-      "average": 463,
+      "average": 486,
       "ports": 174
     },
     "carpets": {
-      "average": 1897,
+      "average": 2082,
       "ports": 71
     },
     "spices": {
-      "average": 3562,
+      "average": 3938,
       "ports": 89
     },
     "coral": {
-      "average": 2726,
+      "average": 2901,
       "ports": 86
     },
     "glass": {
-      "average": 996,
+      "average": 1074,
       "ports": 164
     },
     "marble": {
-      "average": 1357,
+      "average": 1460,
       "ports": 160
     },
     "sugar": {
-      "average": 814,
+      "average": 862,
       "ports": 174
     },
     "currants": {
-      "average": 441,
+      "average": 469,
       "ports": 151
     },
     "cork": {
-      "average": 315,
+      "average": 336,
       "ports": 194
     },
     "silk": {
-      "average": 3133,
+      "average": 3260,
       "ports": 70
     },
     "mastic": {
-      "average": 2308,
+      "average": 2508,
       "ports": 60
     },
     "saffron": {
-      "average": 2527,
+      "average": 2782,
       "ports": 85
     }
   },
@@ -139,84 +139,84 @@
         "swing": 18
       },
       "glass": {
-        "target": 307,
+        "target": 614,
         "value": 636,
-        "flow": 16,
+        "flow": 31,
         "swing": 18
       },
       "soap": {
         "target": 223,
-        "value": 748,
+        "value": 764,
         "flow": 12,
         "swing": 18
       },
       "figs": {
         "target": 259,
-        "value": 532,
+        "value": 597,
         "flow": 13,
         "swing": 18
       },
       "currants": {
         "target": 256,
-        "value": 592,
+        "value": 651,
         "flow": 13,
         "swing": 18
       },
       "sugar": {
         "target": 180,
-        "value": 1162,
+        "value": 1302,
         "flow": 9,
         "swing": 18
       },
       "carpets": {
         "target": 87,
-        "value": 2574,
+        "value": 2970,
         "flow": 5,
         "swing": 18
       },
       "saffron": {
         "target": 58,
-        "value": 3456,
+        "value": 3864,
         "flow": 3,
         "swing": 18
       }
     },
     "gn-3181402": {
       "grain": {
-        "target": 25,
+        "target": 51,
         "value": 146,
-        "flow": 2,
-        "swing": 65
+        "flow": 4,
+        "swing": 45
       },
       "olive-oil": {
-        "target": 19,
+        "target": 39,
         "value": 257,
-        "flow": 1,
-        "swing": 65
+        "flow": 2,
+        "swing": 45
       },
       "fresh-fish": {
-        "target": 14,
+        "target": 28,
         "value": 179,
-        "flow": 1,
-        "swing": 65
+        "flow": 2,
+        "swing": 45
       },
       "salted-fish": {
-        "target": 20,
+        "target": 41,
         "value": 211,
-        "flow": 1,
-        "swing": 65
+        "flow": 3,
+        "swing": 45
       },
       "glass": {
-        "target": 10,
+        "target": 41,
         "value": 579,
-        "flow": 1,
-        "swing": 50
+        "flow": 3,
+        "swing": 45
       },
       "sugar": {
-        "target": 6,
-        "value": 1115,
+        "target": 12,
+        "value": 1263,
         "flow": 1,
-        "swing": 30
+        "swing": 45
       }
     },
     "gn-259973": {
@@ -258,32 +258,32 @@
       },
       "glass": {
         "target": 49,
-        "value": 1377,
+        "value": 1577,
         "flow": 3,
         "swing": 30
       },
       "sugar": {
         "target": 58,
-        "value": 1146,
+        "value": 1201,
         "flow": 4,
         "swing": 30
       },
       "leather": {
         "target": 66,
-        "value": 910,
+        "value": 1105,
         "flow": 4,
         "swing": 30
       },
       "cork": {
         "target": 78,
-        "value": 444,
+        "value": 510,
         "flow": 5,
         "swing": 30
       },
       "mastic": {
-        "target": 45,
+        "target": 182,
         "value": 1540,
-        "flow": 3,
+        "flow": 10,
         "swing": 30
       }
     },
@@ -332,13 +332,13 @@
       },
       "soap": {
         "target": 212,
-        "value": 733,
+        "value": 769,
         "flow": 11,
         "swing": 18
       },
       "figs": {
         "target": 244,
-        "value": 522,
+        "value": 554,
         "flow": 13,
         "swing": 18
       },
@@ -350,19 +350,19 @@
       },
       "leather": {
         "target": 147,
-        "value": 975,
+        "value": 1170,
         "flow": 8,
         "swing": 18
       },
       "dates": {
         "target": 235,
-        "value": 629,
+        "value": 638,
         "flow": 12,
         "swing": 18
       },
       "carpets": {
         "target": 82,
-        "value": 2520,
+        "value": 2700,
         "flow": 5,
         "swing": 18
       },
@@ -374,7 +374,7 @@
       },
       "coral": {
         "target": 63,
-        "value": 3770,
+        "value": 4524,
         "flow": 4,
         "swing": 18
       }
@@ -424,7 +424,7 @@
       },
       "glass": {
         "target": 136,
-        "value": 1415,
+        "value": 1463,
         "flow": 7,
         "swing": 18
       },
@@ -442,25 +442,25 @@
       },
       "currants": {
         "target": 231,
-        "value": 600,
+        "value": 693,
         "flow": 12,
         "swing": 18
       },
       "sugar": {
         "target": 162,
-        "value": 1092,
+        "value": 1138,
         "flow": 9,
         "swing": 18
       },
       "leather": {
         "target": 183,
-        "value": 936,
+        "value": 1014,
         "flow": 10,
         "swing": 18
       },
       "silk": {
         "target": 61,
-        "value": 4260,
+        "value": 4680,
         "flow": 4,
         "swing": 18
       }
@@ -510,37 +510,37 @@
       },
       "soap": {
         "target": 212,
-        "value": 748,
+        "value": 780,
         "flow": 11,
         "swing": 18
       },
       "figs": {
         "target": 244,
-        "value": 532,
+        "value": 640,
         "flow": 13,
         "swing": 18
       },
       "currants": {
         "target": 243,
-        "value": 592,
+        "value": 718,
         "flow": 13,
         "swing": 18
       },
       "cotton": {
         "target": 180,
-        "value": 870,
+        "value": 1050,
         "flow": 9,
         "swing": 18
       },
       "dates": {
         "target": 235,
-        "value": 642,
+        "value": 712,
         "flow": 12,
         "swing": 18
       },
       "silk": {
         "target": 64,
-        "value": 4200,
+        "value": 4860,
         "flow": 4,
         "swing": 18
       },
@@ -584,13 +584,13 @@
       },
       "currants": {
         "target": 33,
-        "value": 613,
+        "value": 739,
         "flow": 2,
         "swing": 45
       },
       "dates": {
         "target": 32,
-        "value": 616,
+        "value": 682,
         "flow": 2,
         "swing": 45
       },
@@ -603,40 +603,40 @@
     },
     "gn-262693": {
       "grain": {
-        "target": 19,
+        "target": 38,
         "value": 175,
-        "flow": 2,
-        "swing": 65
+        "flow": 3,
+        "swing": 45
       },
       "olive-oil": {
-        "target": 15,
+        "target": 30,
         "value": 303,
-        "flow": 1,
-        "swing": 65
+        "flow": 2,
+        "swing": 45
       },
       "timber": {
-        "target": 23,
+        "target": 46,
         "value": 276,
-        "flow": 2,
-        "swing": 65
+        "flow": 4,
+        "swing": 45
       },
       "fresh-fish": {
-        "target": 20,
+        "target": 40,
         "value": 150,
-        "flow": 1,
-        "swing": 65
+        "flow": 2,
+        "swing": 45
       },
       "cotton": {
-        "target": 7,
-        "value": 864,
+        "target": 14,
+        "value": 906,
         "flow": 1,
-        "swing": 35
+        "swing": 45
       },
       "mastic": {
-        "target": 5,
+        "target": 32,
         "value": 1320,
-        "flow": 1,
-        "swing": 25
+        "flow": 2,
+        "swing": 45
       }
     }
   },
@@ -762,10 +762,10 @@
       "swing": 18
     },
     {
-      "target": 6,
-      "value": 1115,
+      "target": 12,
+      "value": 1263,
       "flow": 1,
-      "swing": 30
+      "swing": 45
     },
     {
       "target": 269,
@@ -775,7 +775,7 @@
     },
     {
       "target": 63,
-      "value": 3770,
+      "value": 4524,
       "flow": 4,
       "swing": 18
     },
@@ -798,10 +798,10 @@
       "swing": 45
     },
     {
-      "target": 5,
+      "target": 32,
       "value": 1320,
-      "flow": 1,
-      "swing": 25
+      "flow": 2,
+      "swing": 45
     },
     {
       "target": 10000,
@@ -843,28 +843,28 @@
     [0, 1248, "sell", 624, null],
     [1, 0, "buy", 1, null],
     [1, 0, "buy", 7, null],
-    [1, 0, "buy", 6, null],
-    [1, 0, "sell", 1, 1350],
-    [1, 0, "sell", 7, 8341],
-    [1, 0, "sell", 6, 7308],
-    [1, 2, "buy", 1, 1435],
-    [1, 2, "buy", 7, null],
-    [1, 2, "buy", 6, null],
-    [1, 2, "sell", 1, 1244],
-    [1, 2, "sell", 7, 7600],
-    [1, 2, "sell", 6, 6673],
-    [1, 6, "buy", 1, 1201],
-    [1, 6, "buy", 7, null],
-    [1, 6, "buy", 6, 8079],
-    [1, 6, "sell", 1, 1032],
-    [1, 6, "sell", 7, null],
-    [1, 6, "sell", 6, 5402],
-    [1, 12, "buy", 1, 849],
-    [1, 12, "buy", 7, 7171],
-    [1, 12, "buy", 6, 5971],
-    [1, 12, "sell", 1, null],
-    [1, 12, "sell", 7, null],
-    [1, 12, "sell", 6, null],
+    [1, 0, "buy", 12, null],
+    [1, 0, "sell", 1, 1717],
+    [1, 0, "sell", 7, 11076],
+    [1, 0, "sell", 12, 17637],
+    [1, 4, "buy", 1, 1749],
+    [1, 4, "buy", 7, null],
+    [1, 4, "buy", 12, null],
+    [1, 4, "sell", 1, 1537],
+    [1, 4, "sell", 7, 9816],
+    [1, 4, "sell", 12, 15478],
+    [1, 12, "buy", 1, 1352],
+    [1, 12, "buy", 7, 10502],
+    [1, 12, "buy", 12, 19495],
+    [1, 12, "sell", 1, 1177],
+    [1, 12, "sell", 7, 7296],
+    [1, 12, "sell", 12, 11158],
+    [1, 24, "buy", 1, 755],
+    [1, 24, "buy", 7, 6325],
+    [1, 24, "buy", 12, 12334],
+    [1, 24, "sell", 1, null],
+    [1, 24, "sell", 7, null],
+    [1, 24, "sell", 12, null],
     [2, 0, "buy", 1, null],
     [2, 0, "buy", 7, null],
     [2, 0, "buy", 269, null],
@@ -892,24 +892,24 @@
     [3, 0, "buy", 1, null],
     [3, 0, "buy", 7, null],
     [3, 0, "buy", 63, null],
-    [3, 0, "sell", 1, 4221],
-    [3, 0, "sell", 7, 29332],
-    [3, 0, "sell", 63, 245941],
-    [3, 21, "buy", 1, 4440],
-    [3, 21, "buy", 7, 31312],
+    [3, 0, "sell", 1, 5065],
+    [3, 0, "sell", 7, 35198],
+    [3, 0, "sell", 63, 295129],
+    [3, 21, "buy", 1, 5328],
+    [3, 21, "buy", 7, 37575],
     [3, 21, "buy", 63, null],
-    [3, 21, "sell", 1, 4006],
-    [3, 21, "sell", 7, 27828],
-    [3, 21, "sell", 63, 232403],
-    [3, 63, "buy", 1, 3965],
-    [3, 63, "buy", 7, 27987],
-    [3, 63, "buy", 63, 271831],
-    [3, 63, "sell", 1, 3576],
-    [3, 63, "sell", 7, 24819],
-    [3, 63, "sell", 63, 205327],
-    [3, 126, "buy", 1, 3252],
-    [3, 126, "buy", 7, 22999],
-    [3, 126, "buy", 63, 226941],
+    [3, 21, "sell", 1, 4807],
+    [3, 21, "sell", 7, 33393],
+    [3, 21, "sell", 63, 278884],
+    [3, 63, "buy", 1, 4757],
+    [3, 63, "buy", 7, 33584],
+    [3, 63, "buy", 63, 326197],
+    [3, 63, "sell", 1, 4291],
+    [3, 63, "sell", 7, 29783],
+    [3, 63, "sell", 63, 246392],
+    [3, 126, "buy", 1, 3902],
+    [3, 126, "buy", 7, 27599],
+    [3, 126, "buy", 63, 272329],
     [3, 126, "sell", 1, null],
     [3, 126, "sell", 7, null],
     [3, 126, "sell", 63, null],
@@ -987,28 +987,28 @@
     [6, 164, "sell", 82, null],
     [7, 0, "buy", 1, null],
     [7, 0, "buy", 7, null],
-    [7, 0, "buy", 5, null],
-    [7, 0, "sell", 1, 1536],
-    [7, 0, "sell", 7, 9436],
-    [7, 0, "sell", 5, 7053],
-    [7, 1, "buy", 1, 1698],
-    [7, 1, "buy", 7, null],
-    [7, 1, "buy", 5, null],
-    [7, 1, "sell", 1, 1473],
-    [7, 1, "sell", 7, 8997],
-    [7, 1, "sell", 5, 6740],
-    [7, 5, "buy", 1, 1421],
-    [7, 5, "buy", 7, null],
-    [7, 5, "buy", 5, 7797],
-    [7, 5, "sell", 1, 1222],
-    [7, 5, "sell", 7, null],
-    [7, 5, "sell", 5, 5486],
-    [7, 10, "buy", 1, 1075],
-    [7, 10, "buy", 7, 8975],
-    [7, 10, "buy", 5, 6064],
-    [7, 10, "sell", 1, null],
-    [7, 10, "sell", 7, null],
-    [7, 10, "sell", 5, null],
+    [7, 0, "buy", 32, null],
+    [7, 0, "sell", 1, 1809],
+    [7, 0, "sell", 7, 12296],
+    [7, 0, "sell", 32, 49156],
+    [7, 10, "buy", 1, 1825],
+    [7, 10, "buy", 7, 13182],
+    [7, 10, "buy", 32, null],
+    [7, 10, "sell", 1, 1633],
+    [7, 10, "sell", 7, 11061],
+    [7, 10, "sell", 32, 43513],
+    [7, 32, "buy", 1, 1396],
+    [7, 32, "buy", 7, 10180],
+    [7, 32, "buy", 32, 54332],
+    [7, 32, "sell", 1, 1245],
+    [7, 32, "sell", 7, 8345],
+    [7, 32, "sell", 32, 31099],
+    [7, 64, "buy", 1, 773],
+    [7, 64, "buy", 7, 5814],
+    [7, 64, "buy", 32, 34373],
+    [7, 64, "sell", 1, null],
+    [7, 64, "sell", 7, null],
+    [7, 64, "sell", 32, null],
     [8, 0, "buy", 1, null],
     [8, 0, "buy", 7, null],
     [8, 0, "buy", 10000, null],

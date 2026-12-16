@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue';
+import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
+import { pinBookKey, type PinNotice } from './chartPins';
+import PinToggle from './PinToggle.vue';
 import { towns } from './directory';
 import { ladderProceeds, townKm, type Buyer } from './leads';
 import {
@@ -82,6 +84,8 @@ const emit = defineEmits<{
   close: [];
   /** The captain edited the order: the market keeps this good selected. */
   touch: [];
+  /** A pin button was pressed: what it did, for the market's status line. */
+  notice: [PinNotice];
 }>();
 
 const byId = new Map(towns.map((t) => [t.id, t]));
@@ -209,6 +213,14 @@ const otherError = ref('');
 const suggestions = computed(() =>
   query.value.trim() ? matchingPorts(props.ports, query.value, id.value).slice(0, 6) : [],
 );
+// The captain's chart pins for this good (docs/chart-pins.md): quick choices under "Other port…".
+const book = inject(pinBookKey, null);
+const pinnedPorts = computed(() => {
+  const pinned = new Set(book?.pins.value.filter((p) => p.good === id.value).map((p) => p.port));
+  if (!pinned.size || query.value.trim()) return [];
+  const listed = new Set(props.buyers.map((b) => b.port));
+  return props.ports.filter((p) => pinned.has(p.town.id) && !listed.has(p.town.id)).slice(0, 6);
+});
 watch(
   other,
   (port, _, cleanup) => {
@@ -366,6 +378,7 @@ const away = computed(() => {
   const more = ladderProceeds(b.ladder, units) - (here < 1 ? 0 : (proceedsHere(here) ?? 0));
   return { buyer: b, more, units, here, name: portName(b.port) };
 });
+const awayTown = computed(() => (away.value ? byId.get(away.value.buyer.port) : undefined));
 const holds = computed(() =>
   line.value
     ? {
@@ -444,6 +457,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
           <template v-else>Not traded at {{ town.name }}</template>
         </p>
       </div>
+      <PinToggle v-if="prices" :good="good" :town="town" @notice="emit('notice', $event)" />
       <button v-if="sheet" type="button" class="shut" aria-label="Hide order slip" @click="emit('close')">
         <span aria-hidden="true">✕</span>
       </button>
@@ -459,14 +473,12 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
           {{ unitsOf(away.buyer.units) }} · {{ away.buyer.km.toLocaleString('en') }} km.</template
         >
       </p>
-      <button
-        v-if="away && showOnChart && byId.get(away.buyer.port)"
-        type="button"
-        class="cta plan"
-        @click="showOnChart(byId.get(away.buyer.port)!)"
-      >
-        Show {{ away.name }} on the chart
-      </button>
+      <div v-if="away && awayTown" class="with-pin">
+        <button v-if="showOnChart" type="button" class="cta plan" @click="showOnChart(awayTown)">
+          Show {{ away.name }} on the chart
+        </button>
+        <PinToggle large :good="good" :town="awayTown" @notice="emit('notice', $event)" />
+      </div>
     </template>
     <template v-else>
       <div class="sides" role="group" aria-label="Order side">
@@ -502,31 +514,47 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
           <legend>Sell at</legend>
           <!-- A column of buyers when there is room; a row of chips to swipe on a phone. -->
           <div class="chips">
-            <label v-for="b in leadList" :key="b.port" class="buyer" :class="{ on: choice === b.port }">
-              <input v-model="choice" type="radio" name="dest" :value="b.port" @change="markChosen" />
-              <span
-                ><b>{{ portName(b.port) }}</b
-                ><small
-                  >{{ b.km.toLocaleString('en') }} km<span class="rest">
-                    · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</span
-                  ></small
-                ></span
-              >
-              <span class="p" :class="{ neg: (b.profit ?? 0) < 0 }">{{ signed(b.profit ?? b.proceeds) }}</span>
-            </label>
-            <label class="buyer" :class="{ on: choice === 'other' }">
-              <input v-model="choice" type="radio" name="dest" value="other" @change="markChosen" />
-              <span
-                ><b>{{ other ? other.name : 'Other port…' }}</b
-                ><small v-if="otherDestination"
-                  >{{ otherDestination.km.toLocaleString('en') }} km<span class="rest">
-                    · pays {{ silver(otherDestination.sell) }} · room {{ otherDestination.roomBand }}</span
-                  ></small
-                ><small v-else-if="other && otherBoard">Doesn’t trade {{ lower }}</small
-                ><small v-else-if="otherError">{{ otherError }}</small
-                ><small v-else-if="other">Reading prices…</small><small v-else>Any port by name</small></span
-              >
-            </label>
+            <div v-for="b in leadList" :key="b.port" class="buyer" :class="{ on: choice === b.port }">
+              <label>
+                <input v-model="choice" type="radio" name="dest" :value="b.port" @change="markChosen" />
+                <span
+                  ><b>{{ portName(b.port) }}</b
+                  ><small
+                    >{{ b.km.toLocaleString('en') }} km<span class="rest">
+                      · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</span
+                    ></small
+                  ></span
+                >
+                <span class="p" :class="{ neg: (b.profit ?? 0) < 0 }">{{ signed(b.profit ?? b.proceeds) }}</span>
+              </label>
+              <PinToggle
+                v-if="byId.get(b.port)"
+                :good="good"
+                :town="byId.get(b.port)!"
+                @notice="emit('notice', $event)"
+              />
+            </div>
+            <div class="buyer" :class="{ on: choice === 'other' }">
+              <label>
+                <input v-model="choice" type="radio" name="dest" value="other" @change="markChosen" />
+                <span
+                  ><b>{{ other ? other.name : 'Other port…' }}</b
+                  ><small v-if="otherDestination"
+                    >{{ otherDestination.km.toLocaleString('en') }} km<span class="rest">
+                      · pays {{ silver(otherDestination.sell) }} · room {{ otherDestination.roomBand }}</span
+                    ></small
+                  ><small v-else-if="other && otherBoard">Doesn’t trade {{ lower }}</small
+                  ><small v-else-if="otherError">{{ otherError }}</small
+                  ><small v-else-if="other">Reading prices…</small><small v-else>Any port by name</small></span
+                >
+              </label>
+              <PinToggle
+                v-if="other && !(otherBoard && !otherDestination)"
+                :good="good"
+                :town="other"
+                @notice="emit('notice', $event)"
+              />
+            </div>
           </div>
           <div v-if="choice === 'other'" class="typeahead">
             <input
@@ -546,6 +574,16 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
               </li>
             </ul>
             <small v-else-if="query.trim()">No port by that name trades {{ lower }}.</small>
+            <template v-else-if="pinnedPorts.length">
+              <small id="pinned-ports">Pinned for {{ lower }}</small>
+              <ul aria-labelledby="pinned-ports">
+                <li v-for="s in pinnedPorts" :key="s.town.id">
+                  <button type="button" @click="pickOther(s.town)">
+                    {{ s.town.name }} · {{ s.town.country }} <small>{{ portRange(s.metres) }}</small>
+                  </button>
+                </li>
+              </ul>
+            </template>
           </div>
         </fieldset>
         <p v-if="!leadList.length" class="empty">
@@ -670,11 +708,14 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
       <div class="bill-foot">
         <p v-if="!valid" class="warn">{{ invalidReason }}</p>
         <p v-for="w in warnings" :key="w" class="warn">{{ w }}</p>
-        <p v-if="side === 'sell' && away && away.more >= 100" class="warn hint">
-          {{ away.name }} would pay about {{ signed(away.more) }} more for {{ unitsOf(away.units) }} ·
-          {{ away.buyer.km.toLocaleString('en') }} km away<template v-if="away.here < away.units">
-            ({{ town.name }} takes only {{ away.here.toLocaleString('en') }} today)</template
-          >.
+        <p v-if="side === 'sell' && away && away.more >= 100" class="warn hint with-pin">
+          <span
+            >{{ away.name }} would pay about {{ signed(away.more) }} more for {{ unitsOf(away.units) }} ·
+            {{ away.buyer.km.toLocaleString('en') }} km away<template v-if="away.here < away.units">
+              ({{ town.name }} takes only {{ away.here.toLocaleString('en') }} today)</template
+            >.</span
+          >
+          <PinToggle v-if="awayTown" :good="good" :town="awayTown" @notice="emit('notice', $event)" />
         </p>
         <template v-if="!compact">
           <details v-if="holds" class="holds" data-testid="price-holds">

@@ -118,6 +118,45 @@ export interface PinBook {
 }
 export const pinBookKey: InjectionKey<PinBook> = Symbol('chart pins');
 
+/** What a press on a market's pin button did, for the market's status line. */
+export interface PinNotice {
+  readonly text: string;
+  /** The pin the press made: the market offers to show its town on the chart. */
+  readonly pinned?: ChartPin;
+  /** The pin the press removed, note included: the market offers to put it back. */
+  readonly removed?: ChartPin;
+}
+
+/**
+ * One press in a market: pins the good on the town, or removes the pin that is already there.
+ * The answer says what happened, or why nothing did.
+ */
+export async function toggleProductPin(
+  book: PinBook,
+  town: { readonly id: string; readonly name: string; readonly pos: Vec2 },
+  good: { readonly id: string; readonly name: string },
+): Promise<PinNotice> {
+  const had = productPin(book.pins.value, town.id, good.id);
+  const pin: ChartPin = had ?? {
+    id: newPinId(),
+    x: town.pos.x,
+    z: town.pos.z,
+    icon: defaultGlyph,
+    good: good.id,
+    port: town.id,
+    note: '',
+  };
+  if (!(had ? await book.remove(pin.id) : await book.put(pin))) return { text: book.error.value };
+  const text = `${had ? 'Unpinned' : 'Pinned'} ${good.name} at ${town.name}.`;
+  return had ? { text, removed: pin } : { text, pinned: pin };
+}
+
+/** Puts back a pin a market press removed. */
+export async function restoreProductPin(book: PinBook, pin: ChartPin): Promise<PinNotice> {
+  if (!(await book.put(pin))) return { text: book.error.value };
+  return { text: `Pinned again: ${pinText(pin)}.`, pinned: pin };
+}
+
 export const soloPinsKey = 'maestrale.mediterranean.pins.v1';
 
 /** Pins of a solo or guest voyage, kept beside its purse and hold. */

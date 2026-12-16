@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import rules from '@shared/data/economy/coastal-markets.json';
+import catalogue from '@shared/data/economy/goods.json';
 import { memoryStore } from './soloStore';
 import { findTowns, towns } from './directory';
 import {
@@ -62,17 +63,18 @@ describe('coastal trading', () => {
   it('prices each order along the curve from the live stock and matches the server examples', () => {
     const venice = profile(findTowns('Venice')[0]!).line('grain');
     const burano = profile(findTowns('Burano')[0]!).line('grain');
-    expect([venice.target, burano.target]).toEqual([624, 25]);
+    expect([venice.target, burano.target]).toEqual([624, 51]);
     expect([quote(venice, 624, 'buy', 5), quote(venice, 619, 'sell', 5)]).toEqual([930, 841]);
-    expect([quote(burano, 25, 'buy', 5), quote(burano, 20, 'sell', 5)]).toEqual([817, 738]);
+    expect([quote(burano, 51, 'buy', 5), quote(burano, 46, 'sell', 5)]).toEqual([784, 708]);
     // The first unit at the balanced stock costs the posted price; each unit taken raises the next.
     expect([quote(venice, 624, 'buy', 1), unitPrice(venice, 'buy', 624)]).toEqual([186, 186]);
-    expect(quote(burano, 20, 'buy', 1)).toBeGreaterThan(quote(burano, 25, 'buy', 1)!);
-    // Burano's 25-sack grain line recovers two sacks a half-hour (a village's 1 per 20 of reserve, rounded up).
-    expect(burano.flow).toBe(2);
-    expect(recover(burano, 20, 1)).toBe(22);
-    expect(recover(burano, 30, 1)).toBe(28);
-    expect(recover(burano, 20, 1000)).toBe(25);
+    expect(quote(burano, 46, 'buy', 1)).toBeGreaterThan(quote(burano, 51, 'buy', 1)!);
+    // Burano's 51-sack grain line recovers four sacks a half-hour: a village's 2 per 40 of reserve,
+    // faster for the grain lane that calls there, rounded up.
+    expect(burano.flow).toBe(4);
+    expect(recover(burano, 41, 1)).toBe(45);
+    expect(recover(burano, 61, 1)).toBe(57);
+    expect(recover(burano, 41, 1000)).toBe(51);
   });
 
   it('sums the curve exactly: the closed form equals pricing every unit on its own', () => {
@@ -93,10 +95,10 @@ describe('coastal trading', () => {
       (100 * quote(line, line.target, 'buy', units)!) / (units * unitPrice(line, 'buy', line.target)) - 100;
     expect(premium(venice, 100)).toBeCloseTo(1.4, 1);
     expect(premium(venice, 600)).toBeCloseTo(8.6, 1);
-    // A whole village line: Burano's grain, 25 sacks.
+    // A whole village line: Burano's grain, 51 sacks at a 45% swing.
     const village = profile(findTowns('Burano')[0]!).line('grain');
-    expect(premium(village, village.target)).toBeGreaterThan(28);
-    expect(premium(village, village.target)).toBeLessThan(34);
+    expect(premium(village, village.target)).toBeGreaterThan(20);
+    expect(premium(village, village.target)).toBeLessThan(24);
   });
 
   it('never makes a split order cheaper than one order, rounding included', () => {
@@ -255,8 +257,41 @@ describe('coastal trading', () => {
       // The first unit sold stays within half a step of the line's value, before the spread.
       expect(unitPrice(line, 'sell')).toBeGreaterThanOrEqual(Math.floor(line.value * 0.975 * 0.95) - 1);
     }
-    // Village lines of regional goods: 2 to 12 units, which a 65% swing priced 5 to 32% apart.
-    expect(capped).toBeGreaterThan(600);
+    // Village lines of regional goods with a reserve under 9 units (5 to 8 with today's tuning).
+    expect(capped).toBeGreaterThan(80);
+  });
+
+  it('pays more for a wanted good far from its makers and stocks a scarce good deeper where it is made', () => {
+    const room = new Map<string, number>(),
+      stock = new Map<string, number>();
+    let far = 0;
+    for (const { town, id, line, rank } of everyLine) {
+      const t = trade(town.id),
+        good = catalogue.goods.find((g) => g.id === id);
+      if (!good) continue;
+      const reserve = Math.max(4, Math.floor((rules.tiers[rank - 1]!.reserve * good.reservePercent) / 100));
+      if (t.wants.includes(id)) {
+        const premium = t.premium?.[id] ?? 0;
+        if (premium > 0) far++;
+        expect(premium).toBeLessThanOrEqual(catalogue.wantFarBias - catalogue.wantBias);
+        // wantBias plus the baked premium, within the town's own 5% either way, on the price only.
+        expect(line.value, town.id + '/' + id).toBeGreaterThanOrEqual(
+          Math.floor((good.baseMinor * (140 + premium)) / 100),
+        );
+        expect(line.value, town.id + '/' + id).toBeLessThanOrEqual(
+          Math.floor((good.baseMinor * (150 + premium)) / 100),
+        );
+        expect(line.target, town.id + '/' + id).toBeLessThanOrEqual(Math.max(2, Math.floor((reserve * 62) / 100)));
+        room.set(id, (room.get(id) ?? 0) + line.target);
+      } else if (t.makes.includes(id)) {
+        const times = good.makerReserve ?? 1;
+        expect(line.target, town.id + '/' + id).toBeGreaterThanOrEqual(Math.floor((times * reserve * 128) / 100));
+        stock.set(id, (stock.get(id) ?? 0) + line.target);
+      }
+    }
+    expect(far).toBeGreaterThan(1500);
+    // Map-wide, buyers have room for at most eight times what the makers stock (mastic was 28 times).
+    for (const [id, units] of room) expect(units, id).toBeLessThanOrEqual(8 * stock.get(id)!);
   });
 
   it('scales recovery to each line and its merchant traffic, so luxury and speciality lines saturate at every tier', () => {

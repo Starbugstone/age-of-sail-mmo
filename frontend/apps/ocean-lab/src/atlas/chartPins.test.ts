@@ -9,9 +9,11 @@ import {
   pinScale,
   pinText,
   productPin,
+  restoreProductPin,
   soloPinBook,
   soloPinsKey,
   tidyPin,
+  toggleProductPin,
   withPin,
   type ChartPin,
 } from './chartPins';
@@ -109,6 +111,40 @@ describe('solo pin book', () => {
     const store = memoryStore();
     store.setItem(soloPinsKey, '{not json');
     expect(soloPinBook(store).pins.value).toEqual([]);
+  });
+});
+
+describe('a market’s pin button', () => {
+  const wine = { id: 'wine', name: 'Wine' };
+
+  it('pins the good on the town, then removes that pin on the next press', async () => {
+    const book = soloPinBook(memoryStore());
+    const made = await toggleProductPin(book, venice, wine);
+    expect(made.text).toBe('Pinned Wine at Venice.');
+    expect(made.pinned).toMatchObject({ good: 'wine', port: venice.id, note: '', ...at });
+    expect(book.pins.value).toHaveLength(1);
+    const gone = await toggleProductPin(book, venice, wine);
+    expect(gone.text).toBe('Unpinned Wine at Venice.');
+    expect(gone.removed?.id).toBe(made.pinned?.id);
+    expect(book.pins.value).toHaveLength(0);
+  });
+
+  it('puts a removed pin back with the note the captain wrote', async () => {
+    const book = soloPinBook(memoryStore());
+    const { pinned } = await toggleProductPin(book, venice, wine);
+    await book.put({ ...pinned!, note: 'Cheap after harvest' });
+    const { removed } = await toggleProductPin(book, venice, wine);
+    expect(removed?.note).toBe('Cheap after harvest');
+    const back = await restoreProductPin(book, removed!);
+    expect(back.text).toBe('Pinned again: Wine at Venice · Cheap after harvest.');
+    expect(productPin(book.pins.value, venice.id, 'wine')?.note).toBe('Cheap after harvest');
+  });
+
+  it('says why when the chart is full, and offers nothing to undo or show', async () => {
+    const store = memoryStore();
+    store.setItem(soloPinsKey, JSON.stringify(Array.from({ length: pinLimit }, (_, n) => pin(n + 1))));
+    const book = soloPinBook(store);
+    expect(await toggleProductPin(book, venice, wine)).toEqual({ text: fullChart(pinLimit) });
   });
 });
 

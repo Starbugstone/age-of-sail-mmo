@@ -856,8 +856,8 @@ onBeforeUnmount(() => {
             <small v-if="p.note">{{ p.note }}</small>
           </button>
           <span v-if="!nearPins.length"
-            >No pins yet. Select a town and choose Pin town, use Place pin on the chart, or pin a good from a market’s
-            All goods list.</span
+            >No pins yet. Select a town and choose Pin town, use Place pin on the chart, or press the small pin beside a
+            town in a market.</span
           >
         </nav>
       </template>

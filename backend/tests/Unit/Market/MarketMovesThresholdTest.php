@@ -21,10 +21,10 @@ final class MarketMovesThresholdTest extends TestCase
 
     public function testALargeOrderNeedsBothTheMoveAndTheValue(): void
     {
-        self::assertTrue(MarketMoves::large(500, 2000));
-        self::assertTrue(MarketMoves::large(-500, 2000));
-        self::assertFalse(MarketMoves::large(499, 1_000_000));
-        self::assertFalse(MarketMoves::large(-499, 1_000_000));
-        self::assertFalse(MarketMoves::large(4000, 1999), 'A two-sack village order stays out of the feed.');
+        self::assertTrue(MarketMoves::large(400, 5000));
+        self::assertTrue(MarketMoves::large(-400, 5000));
+        self::assertFalse(MarketMoves::large(399, 1_000_000));
+        self::assertFalse(MarketMoves::large(-399, 1_000_000));
+        self::assertFalse(MarketMoves::large(4000, 4999), 'A village order of a few units stays out of the feed.');
     }
 }

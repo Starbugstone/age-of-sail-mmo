@@ -4,7 +4,7 @@
     { "name": "Major port", "reserve": 600, "swing": 18, "flow": 30 },
     { "name": "Regional port", "reserve": 230, "swing": 30, "flow": 12 },
     { "name": "Small town", "reserve": 80, "swing": 45, "flow": 4 },
-    { "name": "Village", "reserve": 20, "swing": 65, "flow": 1 }
+    { "name": "Village", "reserve": 40, "swing": 45, "flow": 2 }
   ],
   "specialties": {
     "gn-3164603": ["salt", "timber"],
@@ -20,5 +20,5 @@
   "stepCapPercent": 5,
   "orderTolerancePercent": 2,
   "startingPurseMinor": 30000,
-  "leads": { "rangeKm": 900, "evaluate": 40, "nearby": 10, "keep": 3 }
+  "leads": { "rangeKm": 1500, "evaluate": 40, "nearby": 10, "keep": 3 }
 }

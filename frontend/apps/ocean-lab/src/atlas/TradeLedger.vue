@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { computed, inject, nextTick, ref, watch } from 'vue';
+import PinIcon from './PinIcon.vue';
+import { defaultGlyph, pinBookKey } from './chartPins';
 import {
   chipParts,
   roleKind,
@@ -87,6 +89,10 @@ function focusSelected() {
 }
 defineExpose({ focusSelected });
 const icon = (id: string) => './assets/cargo.svg#' + id;
+// A lead town the captain has pinned for that good carries a small tack (docs/chart-pins.md).
+const book = inject(pinBookKey, null);
+const pins = computed(() => new Set(book?.pins.value.map((p) => p.port + ' ' + p.good)));
+const pinned = (port: string | undefined, good: string) => !!port && pins.value.has(port + ' ' + good);
 </script>
 <template>
   <div ref="root" class="ledger" :inert="locked">
@@ -131,7 +137,10 @@ const icon = (id: string) => './assets/cargo.svg#' + id;
             >
             <b v-else>{{ silver(r.here.proceeds) }} here</b>
             <span v-if="r.best"
-              >{{ r.better ? 'better: ' : 'or ' }}{{ r.bestName }}
+              >{{ r.better ? 'better: ' : 'or '
+              }}<span v-if="pinned(r.best.port, r.id)" class="pinned" data-testid="lead-pinned"
+                ><PinIcon :icon="defaultGlyph" /></span
+              >{{ r.bestName }}<span v-if="pinned(r.best.port, r.id)" class="sr"> (pinned on your chart)</span>
               {{ r.best.profit !== null ? signed(r.best.profit) : 'pays ' + silver(r.best.proceeds) }} ·
               {{ r.best.km.toLocaleString('en') }} km</span
             >
@@ -189,7 +198,10 @@ const icon = (id: string) => './assets/cargo.svg#' + id;
           <template v-if="r.lead">
             <b :class="(r.lead.profit ?? 0) >= 0 ? 'gain' : 'loss'">{{ signed(r.lead.profit ?? r.lead.proceeds) }}</b>
             <span
-              >{{ r.lead.units.toLocaleString('en') }} → {{ r.leadName }} ·
+              >{{ r.lead.units.toLocaleString('en') }} →
+              <span v-if="pinned(r.lead.port, r.id)" class="pinned" data-testid="lead-pinned"
+                ><PinIcon :icon="defaultGlyph" /></span
+              >{{ r.leadName }}<span v-if="pinned(r.lead.port, r.id)" class="sr"> (pinned on your chart)</span> ·
               {{ r.lead.km.toLocaleString('en') }} km</span
             >
           </template>

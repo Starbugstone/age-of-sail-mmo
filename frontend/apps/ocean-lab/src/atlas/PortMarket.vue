@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town, ShipMark } from './chart';
 import { waterfront } from './chart';
 import { portsByDistance } from './portSearch';
@@ -25,6 +25,7 @@ import {
 } from './markets';
 import CargoInventory from './CargoInventory.vue';
 import ProductFinder from './ProductFinder.vue';
+import { pinBookKey, pinTown, restoreProductPin, type PinNotice } from './chartPins';
 import PriceHistory from './PriceHistory.vue';
 import MarketMovesTab from './MarketMovesTab.vue';
 import TradeLedger from './TradeLedger.vue';
@@ -173,6 +174,20 @@ watch([message, lasting], ([text, keep]) => {
   faded.value = false;
   if (text && !keep) fadeTimer = window.setTimeout(() => (faded.value = true), 6000);
 });
+// A press on a pin button (docs/chart-pins.md): while its line is the status, the receipt offers
+// to show the new pin's town on the chart, or to put a removed pin back, note included.
+const pinBook = inject(pinBookKey, null);
+const pinNote = shallowRef<PinNotice | null>(null);
+function pinPressed(notice: PinNotice) {
+  pinNote.value = notice;
+  say(notice.text);
+}
+const pinAction = computed(() => (pinNote.value && message.value === pinNote.value.text ? pinNote.value : null));
+const pinnedTown = computed(() => (pinAction.value?.pinned ? pinTown(pinAction.value.pinned) : undefined));
+async function undoPin() {
+  const pin = pinAction.value?.removed;
+  if (pinBook && pin) pinPressed(await restoreProductPin(pinBook, pin));
+}
 const quay = computed(() => quayStatus(props.ship, props.town, props.online));
 const atQuay = computed(() => quay.value.open);
 const canTrade = computed(() => atQuay.value && !!board.value?.lines);
@@ -221,7 +236,7 @@ const rumours = computed(() => [
 ]);
 
 const sort = ref<LeadSort>('trip');
-const rangeKm = computed(() => leads.book.value?.rangeKm ?? 900);
+const rangeKm = computed(() => leads.book.value?.rangeKm ?? 1500);
 const buyRows = computed<BuyRow[]>(() => {
   const b = board.value;
   if (!b) return [];
@@ -707,6 +722,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
             @find="findPorts(selectedGood!.id)"
             @close="closeSheet"
             @touch="pin"
+            @notice="pinPressed"
           />
           <p v-else class="empty">{{ board ? 'Nothing to trade here.' : 'Reading the market…' }}</p>
         </aside>
@@ -725,7 +741,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
       :arrivals="arrivals"
       @compare="compareProduct"
       @history="chart"
-      @notice="say"
+      @notice="pinPressed"
     />
     <div v-else-if="tab === 'store'" class="store">
       <p v-if="!canTrade" class="readonly" role="note">
@@ -746,6 +762,16 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
       <strong>Receipt</strong>
       <p role="status">{{ status }}</p>
       <button v-if="retry" type="button" class="retry" :disabled="busy" @click="load(retry)">Retry order</button>
+      <button v-else-if="pinAction?.removed" type="button" class="retry" @click="undoPin">Undo</button>
+      <button
+        v-else-if="pinnedTown && showOnChart"
+        type="button"
+        class="retry"
+        :aria-label="'Show ' + pinnedTown.name + ' on the chart'"
+        @click="showOnChart(pinnedTown)"
+      >
+        Show on chart
+      </button>
       <span class="fresh">{{ fresh }}</span>
     </footer>
   </section>

@@ -41,25 +41,29 @@ function lines(port, mode) {
     if (!listed.has(id)) return;
     const good = regional.get(id),
       code = div(seed, 13) + index * 37;
+    const made = trade.makes.includes(id);
     const bias =
       id === trade.export
         ? -22
         : id === trade.import
           ? 25
-          : trade.makes.includes(id)
+          : made
             ? -catalogue.produceBias
             : trade.wants.includes(id)
               ? catalogue.wantBias
               : 0;
     const reserve = good
-      ? Math.max(4, div(tier.reserve * good.reservePercent, 100))
+      ? Math.max(4, div(tier.reserve * good.reservePercent, 100)) *
+        (made ? (good.makerReserve ?? 1) : 1)
       : tier.reserve;
+    const premium = trade.premium?.[id] ?? 0;
     const target = Math.max(
       2,
       div(reserve * (100 - bias + (code % 15) - 7), 100),
     );
     const value = div(
-      (good?.baseMinor ?? rules.baseMinor[id]) * (100 + bias + (code % 11) - 5),
+      (good?.baseMinor ?? rules.baseMinor[id]) *
+        (100 + bias + premium + (code % 11) - 5),
       100,
     );
     const busy = rules.merchants.recoveryCallsPerDay;
