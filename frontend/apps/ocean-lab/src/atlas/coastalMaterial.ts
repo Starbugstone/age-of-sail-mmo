@@ -13,9 +13,16 @@ import { radius } from './coastalMesh';
 
 // StandardMaterial clamps its lighting sum before applying the pigment. A soft
 // shoulder retains the difference between sunlight on a slope and on a flat.
-const atmosphere = `
+const shoulder = `
   vec3 illumination = 1.77 * diffuseBase / (1.43 + diffuseBase);
   color.rgb = baseColor.rgb * illumination;
+`;
+
+/** The air between the eye and the coast: a veil that thickens over three ranges, a little
+ * more over low ground, tinted from sky blue to the horizon colour with distance. Fragment
+ * arithmetic only: it reads no texture and needs no uniform of its own. Everything that
+ * stands on the coast uses this one snippet, so a town fades exactly like the slope behind it. */
+export const veil = `
   #ifdef FOG
   float airDistance = distance(vEyePosition.xyz,vPositionW);
   float veil = .17*smoothstep(220.,1650.,airDistance)
@@ -27,10 +34,11 @@ const atmosphere = `
   color.rgb = mix(color.rgb,skylight,veil);
   #endif
 `;
+const atmosphere = shoulder + veil;
 
 // Extremely distant geometry must cease obscuring the cloud deck, including
 // when the existing weather system shortens the visible range in rain.
-const mist = `
+export const mist = `
   #ifdef FOG
   float extinction = smoothstep(.015,.14,fog) * (1.-smoothstep(11200.,13500.,airDistance));
   if (extinction<1.){
@@ -283,6 +291,22 @@ class Foliage extends MaterialPluginBase {
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: mist,
     };
   }
+}
+
+class Air extends MaterialPluginBase {
+  constructor(material: StandardMaterial) {
+    super(material, 'Coastal air', 303, { COASTAL_AIR: true }, true, true);
+  }
+  override getCustomCode(stage: string) {
+    return stage === 'fragment' ? { CUSTOM_FRAGMENT_BEFORE_FOG: veil, CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: mist } : null;
+  }
+}
+
+/** Stand a material that is not the land itself in the coastal air: the veil and the
+ * extinction of the slope behind it. Its own lighting is left alone; only the land takes
+ * the soft shoulder. Call before the material is first drawn. */
+export function coastalAir(material: StandardMaterial) {
+  new Air(material);
 }
 
 export function coastalMaterials(scene: Scene, origin: Vec2, light: EnvironmentSystem) {

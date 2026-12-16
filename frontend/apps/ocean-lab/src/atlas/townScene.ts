@@ -36,6 +36,8 @@ export function createWaterfront(
   loaded: (ok: boolean) => void,
   lighting: { readonly lampLevel: number; readonly directDaylight?: number },
   shadows?: ShadowGenerator,
+  /** At sea: stands each material of the town in the same air as the coast behind it. */
+  air?: (material: StandardMaterial) => void,
 ) {
   const waterfront = new TransformNode(town.id, scene);
   const plan = townPlan(town);
@@ -45,6 +47,7 @@ export function createWaterfront(
   paint.specularColor = Color3.Black();
   paint.backFaceCulling = false;
   paint.twoSidedLighting = true;
+  air?.(paint);
   const blocks = masonryMesh(scene, 'Waterfront', buildings);
   blocks.unfreezeWorldMatrix();
   blocks.parent = waterfront;
@@ -66,7 +69,7 @@ export function createWaterfront(
     amber.emissiveColor.set(level, level * 0.65, level * 0.26);
   });
   waterfront.onDisposeObservable.addOnce(() => dusk.remove());
-  placeLandmark(scene, waterfront, paint, plan.landmark?.mesh, plan.seat, loaded, shadows);
+  placeLandmark(scene, waterfront, paint, plan.landmark?.mesh, plan.seat, loaded, shadows, air);
   return { plan, waterfront };
 }
 

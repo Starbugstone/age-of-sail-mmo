@@ -5,7 +5,7 @@ import { districts } from '../port/district';
 import { distance, ports } from './geography';
 import { radius } from './coastalMesh';
 import type { Terrain } from './relief';
-import { districtExtent, localStyle, roofTone, styles, washTone, type Palette } from './townStyles';
+import { asleep, districtExtent, litRoom, localStyle, roofTone, styles, washTone, type Palette } from './townStyles';
 import { arch, belfry, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
 import { outerQuay } from './outerQuay';
 
@@ -175,17 +175,18 @@ function house(m: Masonry, glass: Masonry, p: Palette, lot: Site) {
       });
     }
   });
+  // Some houses sleep. A lit front shows neighbouring windows of one room, where it used
+  // to light every other floor in one column, and never more windows than it lit then.
+  if (asleep(0, lot.chart.x, lot.chart.z)) return;
   for (let face = 0; face < 4; face++) {
     if (Math.sin(face * 9 + r * 11) < -0.26) continue;
     const span = face % 2 ? l : w;
     const bays = span > 10.2 ? 3 : 2;
     const front = -(face % 2 ? w : l) * 0.5 - 0.16;
+    const cap = floors > 1 ? (floors + (face % 2)) >> 1 : 1;
     glass.place(x, z, yaw + (face * Math.PI) / 2, () => {
-      for (let floor = 0; floor < floors; floor++) {
-        if ((floor + face) % 2 === 0 && floors > 1) continue;
-        const u = span * (((Math.floor(variation * bays) % bays) + 0.5) / bays - 0.5);
-        panel(glass, 0xfcbb69, u, y + floor * 3.1 + 1.06, front, 1.14, 1.17, shade);
-      }
+      for (const [floor, bay] of litRoom(0, lot.chart.x, lot.chart.z, floors, bays, cap, face))
+        panel(glass, 0xfcbb69, span * ((bay + 0.5) / bays - 0.5), y + floor * 3.1 + 1.06, front, 1.14, 1.17, shade);
     });
   }
 }

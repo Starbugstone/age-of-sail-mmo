@@ -1,7 +1,7 @@
 import { tau, type Masonry } from '../port/artMesh';
 import { arch, bankRungs, belfry, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
 import { randomFor, type Plan } from './town';
-import { bankTone, occlusion, roofTone, washTone } from './townStyles';
+import { bankTone, litRuns, litWindows, occlusion, roofTone, sightline, washTone } from './townStyles';
 
 function bastion(m: Masonry, plan: Plan, x: number, z: number, r: number, h: number) {
   const { stone, slate, banner, copper } = plan.palette;
@@ -92,6 +92,9 @@ function customsHouse(
   m.walls(p.stone, x, z + depth / 2, w, depth, wallRungs(level, level + h, tiled));
   m.box(p.slate, x, level + 0.37, z + depth / 2, w + 0.28, 0.74, depth + 0.21);
   m.box(p.stone, x, level + 4.3, z + depth / 2, w + 0.48, 0.23, depth + 0.49);
+  // Lit by the room. Each window used to take its own draw from the town's sequence: the
+  // draw is kept, so everything built after this front stays as it was.
+  const rooms = Array.from({ length: floors }, (_, n) => litRuns(plan.streets.seed, x, z, n, bays));
   for (let i = 0; i < bays; i++) {
     const u = x + w * ((i + 0.5) / bays - 0.5);
     arch(m, u, level, -0.23 + z, (w / bays) * 0.38, 2.52, p.stone, 5);
@@ -99,7 +102,8 @@ function customsHouse(
       const y = level + 1.62 + n * 3.35;
       panel(m, p.shutter, u, y, z - 0.08, 1.86, 1.96);
       panel(m, iron, u, y, z - 0.15, 1.24, 2.07);
-      if (random() < 0.57) panel(glass, 0xffdb94, u, y + 0.12, z - 0.22, 1.07, 1.52);
+      random();
+      if (rooms[n]![i]) panel(glass, 0xffdb94, u, y + 0.12, z - 0.22, 1.07, 1.52);
       m.box(p.stone, u, y, z - 0.21, 1.6, 0.21, 0.48);
     }
     if (i % 3 === 0) {
@@ -163,10 +167,42 @@ function terraceHouse(
       );
     }
   });
+  // One draw a floor used to light a single window on each. Keep the draws: every house
+  // after this one then keeps its height, colour and roof.
+  for (let i = 0; i < floors; i++) random();
   glass.place(x, z, yaw, () => {
-    for (let i = 0; i < floors; i++)
-      if (random() < 0.62) panel(glass, 0xffc478, ((i % 3) - 1) * w * 0.31, y + 0.99 + i * 3.02, -0.22, 0.91, 1.23);
+    for (const [floor, column] of litWindows(plan.streets.seed, x, z, floors, 3, floors))
+      panel(glass, 0xffc478, (column - 1) * w * 0.31, y + 0.99 + floor * 3.02, -0.22, 0.91, 1.23);
   });
+}
+
+/** Where one side of a terrace row opens into sightline lanes. A row of `lots`, each `span`
+ * metres wide, begins `start` metres from the stair. `after` is the lot whose outer edge
+ * becomes the middle of a lane, `at` that edge's distance from the stair and `tree` how far
+ * back in the lane a cypress would stand, from 0 to 1. `below` holds the `at` of the lanes
+ * in the row beneath: this row keeps clear of them when it can. */
+export function rowLanes(random: () => number, lots: number, span: number, start: number, below: readonly number[]) {
+  const open: { after: number; width: number; at: number; tree: number }[] = [];
+  const count = lots < sightline.lots ? 0 : Math.floor((lots + 1) / sightline.every);
+  for (let lane = 0; lane < count; lane++) {
+    // Each lane has its own stretch of the row, and no house gives way on both sides.
+    const from = Math.floor((lane * (lots - 1)) / count),
+      to = Math.floor(((lane + 1) * (lots - 1)) / count);
+    const stretch = Array.from({ length: to - from }, (_, i) => from + i).filter((i) =>
+      open.every((other) => i - other.after > 1),
+    );
+    const clear = stretch.filter((i) =>
+      below.every((at) => Math.abs(start + span * (i + 1) - at) >= sightline.stagger),
+    );
+    const pick = random(),
+      width = sightline.min + random() * (sightline.max - sightline.min),
+      tree = random();
+    const choice = clear.length ? clear : stretch;
+    if (!choice.length) continue;
+    const after = choice[Math.floor(pick * choice.length)]!;
+    open.push({ after, width, at: start + span * (after + 1), tree });
+  }
+  return open;
 }
 
 function edgeWall(m: Masonry, plan: Plan, length: number) {
@@ -214,6 +250,8 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan) {
       cypress(m, dir * (x + 5.31), 0, 15 + random() * 10, 7 + random() * 7, 0.84 + random() * 0.28);
     }
   }
+  const laneRandom = randomFor(streets.seed ^ 0x6c616e65);
+  let lanesBelow: Record<number, number[]> = { [-1]: [], 1: [] };
   let begin = -32;
   for (const h of plan.houses.filter((h) => h.z + h.depth > 26.9).sort((a, b) => a.x - b.x)) {
     const end = h.x - h.width / 2;
@@ -226,22 +264,49 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan) {
     const height = plan.rise * (row + 1);
     const width = halfWidth - row * 3;
     const center = plan.landmark && front < 85 ? 34 : 5;
+    const lanesAbove: Record<number, number[]> = { [-1]: [], 1: [] };
     for (const dir of [-1, 1]) {
       const shelf = width - center;
       const rungs = bankRungs(-3.2, plan.rise * row, height - 0.52);
       m.walls(bankTone(p), dir * (center + shelf / 2), front + 7, shelf, 14, rungs);
       m.box(p.paving, dir * (center + shelf / 2), height - 0.26, front + 7, shelf, 0.52, 14);
       const n = Math.max(1, Math.floor(shelf / 11));
+      const span = shelf / n;
+      const lanes = rowLanes(laneRandom, n, span, center, lanesBelow[dir]!);
+      lanesAbove[dir] = lanes.map((lane) => lane.at);
       for (let i = 0; i < n; i++) {
-        const span = shelf / n;
         const x = dir * (center + span * (i + 0.5));
         if (rank < 4 && row === hillRow && Math.abs(x - hall - hillSide * 2.4) < span / 2 + 10.1) continue;
         const spacing = random() * 1.85 + 1.1;
-        terraceHouse(m, glass, plan, x, height, front + 1 + random() * 1.12, span - spacing, 8.5 + random(), random);
+        // A lane takes half its width from the house on either side of it. Both stay in
+        // their lots and only draw back from the shared edge: no house is added or removed.
+        const outer = lanes.find((lane) => lane.after === i),
+          inner = lanes.find((lane) => lane.after === i - 1);
+        const give = (lane?: { width: number }) => (lane ? (lane.width - spacing) / 2 : 0);
+        terraceHouse(
+          m,
+          glass,
+          plan,
+          x + (dir * (give(inner) - give(outer))) / 2,
+          height,
+          front + 1 + random() * 1.12,
+          span - spacing - give(inner) - give(outer),
+          8.5 + random(),
+          random,
+        );
+        // The cypress at the corner of the house steps back into the lane.
         if (random() > 0.44)
-          cypress(m, x + dir * span * 0.43, height, front + 0.65, 7 + random() * 8, 0.82 + random() * 0.29);
+          cypress(
+            m,
+            x + dir * span * (outer ? 0.5 : 0.43),
+            height,
+            front + (outer ? 2.6 + 4.2 * outer.tree : 0.65),
+            7 + random() * 8,
+            0.82 + random() * 0.29,
+          );
       }
     }
+    lanesBelow = lanesAbove;
     if (center === 5)
       for (let j = 0; j < 14; j++) {
         const top = height - (plan.rise * (13 - j)) / 14;

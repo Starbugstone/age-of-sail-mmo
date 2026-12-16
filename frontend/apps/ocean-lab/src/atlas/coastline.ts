@@ -1,4 +1,4 @@
-import { coastalMaterials } from './coastalMaterial';
+import { coastalAir, coastalMaterials } from './coastalMaterial';
 import { scatter } from './coastalScatter';
 import { nearElevation } from './coastalMesh';
 import { outskirts } from './outskirts';
@@ -31,6 +31,8 @@ export function createCoastline(
   plaster.backFaceCulling = false;
   plaster.twoSidedLighting = true;
   plaster.diffuseTexture = limewash(scene);
+  // Towns fade into the distance with the hills they stand on.
+  coastalAir(plaster);
   const amber = new StandardMaterial('Distant lamplight', scene);
   amber.disableLighting = true;
   let quality: QualityPreset = 'medium';
@@ -143,6 +145,8 @@ export function createCoastline(
                 if (!ok) console.warn('Landmark unavailable', town.id);
               },
               lighting,
+              undefined,
+              coastalAir,
             ).waterfront;
             towns.set(town.id, root);
           }

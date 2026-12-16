@@ -183,3 +183,101 @@ export function roofTone(palette: Palette, seed: number, x: number, z: number) {
 export function washTone(seed: number, x: number, z: number) {
   return 1 + washRange * (block(seed, x, z)[1] - 0.6);
 }
+
+/** A long terrace row opens into lanes between its houses, so the eye reaches a sunlit side
+ * wall and the row behind instead of one unbroken front. Tuning defaults. */
+export const sightline = {
+  /** Metres between the two houses, narrowest and widest. */
+  min: 4,
+  max: 5,
+  /** A row shorter than this many lots stays closed. */
+  lots: 3,
+  /** A longer row opens once for each run of this many lots, counted from one short of it:
+   * three or four lots open one lane, five to seven open two, eight open three. */
+  every: 3,
+  /** Metres along the row that a lane keeps from the lanes of the row below when it can,
+   * so that the lanes do not line up into one street up the hill. */
+  stagger: 6,
+};
+
+/** Lamplight in the windows at dusk. A block of houses keeps similar hours: some blocks
+ * are lively and some are nearly asleep. A lit house shows a room or two, with windows
+ * that touch, not one window on every floor. Tuning defaults. */
+export const lamplight = {
+  /** Share of houses with every window dark, in the liveliest block and in the quietest. */
+  darkLively: 0.06,
+  darkQuiet: 0.5,
+  /** Chance that a lit room shows a second window, and then each one after that. */
+  second: 0.74,
+  more: 0.45,
+  /** A long public front is lit by the room, two to four windows each: the share of rooms lit. */
+  hall: 0.55,
+};
+
+/** Draws in [0, 1) that belong to one house: they depend on the seed and the place, never
+ * on the order the town is built in. */
+function household(seed: number, x: number, z: number) {
+  let state = Math.imul(Math.round(x * 16) ^ seed, 0x9e3779b1) ^ Math.imul(Math.round(z * 16), 0x85ebca6b);
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) | 0;
+    let v = Math.imul(state ^ (state >>> 15), 0x2c1b3c6d);
+    v = Math.imul(v ^ (v >>> 12), 0x297a2d39);
+    return ((v ^ (v >>> 15)) >>> 0) / 4294967296;
+  };
+}
+
+/** Whether every window of the house at a point stays dark at dusk. */
+export function asleep(seed: number, x: number, z: number) {
+  const quiet = block(seed ^ 0x6c616d70, x, z)[0];
+  return household(seed, x, z)() < lamplight.darkLively + (lamplight.darkQuiet - lamplight.darkLively) * quiet;
+}
+
+/** The lit windows of one front of a house that is awake, as `[floor, column]` out of
+ * `floors` by `columns` windows: at least one and at most `cap`, each touching another.
+ * `front` tells the sides of one house apart. */
+export function litRoom(seed: number, x: number, z: number, floors: number, columns: number, cap: number, front = 0) {
+  const lit: [number, number][] = [];
+  const next = household(seed ^ Math.imul(front + 1, 0x632be5ab), x, z);
+  let want = 1;
+  if (next() < lamplight.second) for (want = 2; want < cap && next() < lamplight.more;) want++;
+  want = Math.min(want, cap, floors * columns);
+  if (want < 1) return lit;
+  lit.push([Math.floor(next() * floors), Math.floor(next() * columns)]);
+  while (lit.length < want) {
+    // The window beside a lit one belongs to the same room: twice as likely as the one
+    // on the floor above or below.
+    const free: [number, number][] = [];
+    for (const [floor, column] of lit)
+      for (const [f, c] of [
+        [floor, column - 1],
+        [floor, column + 1],
+        [floor, column - 1],
+        [floor, column + 1],
+        [floor - 1, column],
+        [floor + 1, column],
+      ] as const)
+        if (f >= 0 && f < floors && c >= 0 && c < columns && !lit.some(([a, b]) => a === f && b === c))
+          free.push([f, c]);
+    if (!free.length) break;
+    lit.push(free[Math.floor(next() * free.length)]!);
+  }
+  return lit;
+}
+
+/** The lit windows of a house front: none when the house is asleep. */
+export function litWindows(seed: number, x: number, z: number, floors: number, columns: number, cap: number) {
+  return asleep(seed, x, z) ? [] : litRoom(seed, x, z, floors, columns, cap);
+}
+
+/** One floor of a long public front, window by window: rooms of two to four windows in a
+ * row, each lit or dark as a whole. `row` tells the floors of one building apart. */
+export function litRuns(seed: number, x: number, z: number, row: number, columns: number) {
+  const next = household(seed ^ Math.imul(row + 1, 0x51ed270b), x, z);
+  const lit: boolean[] = [];
+  while (lit.length < columns) {
+    const room = 2 + Math.floor(next() * 3),
+      on = next() < lamplight.hall;
+    for (let i = 0; i < room && lit.length < columns; i++) lit.push(on);
+  }
+  return lit;
+}

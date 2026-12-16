@@ -3,7 +3,7 @@ import type { Masonry } from '../port/artMesh';
 import type { quayKit } from '../port/artQuay';
 import { arch, belfry, cupola, flag, iron, panel, tiledRoof, timber, wallRungs } from './townArchitecture';
 import { randomFor, type House, type Plan } from './town';
-import { roofTone, washTone } from './townStyles';
+import { litWindows, roofTone, washTone } from './townStyles';
 
 type Quay = ReturnType<typeof quayKit>;
 
@@ -339,11 +339,12 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
         6,
       );
     }
-    for (let i = 0; i < bays; i++)
-      if ((h.seed + i) % 3 !== 1) {
-        const x = h.x + w * ((i + 0.5) / bays - 0.5);
-        for (const side of [-1, 1]) panel(glass, 0xffdb88, x + side * 0.222, 4.18, h.z - 0.251, 0.34, 0.76);
-      }
+    // Every third bay used to stay dark. A lit house now shows a run of neighbouring
+    // bays, never more of them than it showed before, and some houses stay dark.
+    for (const [, bay] of litWindows(plan.streets.seed, h.x, h.z, 1, bays, bays - Math.ceil(bays / 3))) {
+      const x = h.x + w * ((bay + 0.5) / bays - 0.5);
+      for (const side of [-1, 1]) panel(glass, 0xffdb88, x + side * 0.222, 4.18, h.z - 0.251, 0.34, 0.76);
+    }
   }
   return lampSites;
 }
