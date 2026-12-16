@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import PinIcon from './PinIcon.vue';
 import { glyphs, noteLength, tidyNote, type ChartPin } from './chartPins';
+import { goodsById } from './markets';
 import { products } from './portSearch';
 
 /** The selected pin's mark, good and note (docs/chart-pins.md). Each choice is saved as it is made. */
@@ -33,8 +34,19 @@ function saveNote() {
         <span class="icon"><PinIcon :icon="glyph.id" /></span>{{ glyph.label }}
       </button>
     </div>
-    <details :open="!!pin.good">
-      <summary>Goods</summary>
+    <label
+      >Note
+      <input
+        v-model="note"
+        type="text"
+        :maxlength="noteLength"
+        placeholder="A few words for yourself"
+        enterkeyhint="done"
+        @change="saveNote"
+        @keydown.enter="saveNote"
+    /></label>
+    <details>
+      <summary>{{ pin.good ? 'Good · ' + (goodsById.get(pin.good)?.name ?? pin.good) : 'Goods' }}</summary>
       <div class="marks goods" role="group" aria-label="Pin a good's icon">
         <button
           v-for="good in products"
@@ -47,17 +59,6 @@ function saveNote() {
         </button>
       </div>
     </details>
-    <label
-      >Note
-      <input
-        v-model="note"
-        type="text"
-        :maxlength="noteLength"
-        placeholder="A few words for yourself"
-        enterkeyhint="done"
-        @change="saveNote"
-        @keydown.enter="saveNote"
-    /></label>
     <button type="button" class="remove" @click="emit('remove')">Remove pin</button>
   </div>
 </template>

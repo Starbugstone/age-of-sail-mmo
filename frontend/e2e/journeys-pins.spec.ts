@@ -85,11 +85,59 @@ test('pin a town, open water and a good from the market, and find them again aft
   await expect(lists.getByRole('button', { name: 'Pins (3)' })).toBeVisible();
   await editor.getByRole('button', { name: 'Remove pin' }).click();
 
-  // The market's product finder pins a good on a listed town with one press.
+  // The market pins a good on a town with one press.
   await lists.getByRole('button', { name: 'Towns' }).click();
   await atlas.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]').first().click();
   await atlas.getByRole('button', { name: 'Market', exact: true }).click();
   const market = atlas.getByRole('region', { name: 'Local market' });
+  const status = market.locator('.receipt [role="status"]');
+
+  // The trade desk: each buyer on the order slip has a small pin with a tooltip. A press pins the
+  // good on that town and leaves the chosen buyer alone.
+  const slip = market.getByRole('complementary', { name: 'Order slip' });
+  await market.getByTestId('market-grain').click();
+  const buyers = slip.locator('.buyer');
+  const best = (await buyers.nth(0).locator('b').innerText()).trim();
+  const next = (await buyers.nth(1).locator('b').innerText()).trim();
+  await expect(slip.getByRole('radio', { name: best })).toBeChecked();
+  const pinNext = slip.getByRole('button', { name: `Pin Grain at ${next}` });
+  await pinNext.hover();
+  await expect(pinNext.locator('.tip')).toBeVisible();
+  await expect(pinNext.locator('.tip')).toHaveText(`Pin Grain at ${next} on your chart`);
+  await page.screenshot({ path: 'lab-captures/pins/slip-tooltip.png' });
+  await pinNext.click();
+  await expect(status).toHaveText(`Pinned Grain at ${next}.`);
+  await expect(slip.getByRole('radio', { name: best }), 'pinning does not choose the buyer').toBeChecked();
+  const unpinNext = slip.getByRole('button', { name: `Unpin Grain at ${next}` });
+  await expect(unpinNext).toHaveAttribute('aria-pressed', 'true');
+  await expect(market.getByRole('button', { name: `Show ${next} on the chart` }).last()).toBeVisible();
+  // A second press removes it; the receipt offers to put it back.
+  await unpinNext.click();
+  await expect(status).toHaveText(`Unpinned Grain at ${next}.`);
+  await market.locator('.receipt').getByRole('button', { name: 'Undo' }).click();
+  await expect(status).toHaveText(`Pinned again: Grain at ${next}.`);
+  await expect(unpinNext).toHaveAttribute('aria-pressed', 'true');
+  // The ledger marks a lead town that is pinned; the slip's head pins the port itself.
+  await expect(market.getByTestId('market-grain').getByTestId('lead-pinned')).toHaveCount(0);
+  await slip.getByRole('button', { name: `Pin Grain at ${best}` }).click();
+  await expect(market.getByTestId('market-grain').getByTestId('lead-pinned')).toBeVisible();
+  await expect(market.getByTestId('market-grain')).toContainText('(pinned on your chart)');
+  await slip.locator('.bill-head').getByRole('button', { name: 'Pin Grain at Venice' }).click();
+  await expect(status).toHaveText('Pinned Grain at Venice.');
+  // Another port by name has the same pin, and pinned ports come back as quick choices.
+  await slip.getByRole('radio', { name: /Other port/ }).check();
+  await slip.getByRole('searchbox', { name: 'Find another port' }).fill('sete');
+  await slip.getByRole('button', { name: /^Sète · FR/ }).click();
+  await slip.getByRole('button', { name: 'Pin Grain at Sète' }).click();
+  await expect(status).toHaveText('Pinned Grain at Sète.');
+  await expect(slip.getByRole('list', { name: 'Pinned for grain' }).getByRole('button')).toHaveText([/^Sète · FR/]);
+  await page.screenshot({ path: 'lab-captures/pins/slip.png' });
+  for (const town of ['Sète', 'Venice', best, next]) {
+    await slip.getByRole('button', { name: `Unpin Grain at ${town}` }).click();
+    await expect(status).toHaveText(`Unpinned Grain at ${town}.`);
+  }
+
+  // The product finder has the same pin on each listed town.
   await market.getByRole('tab', { name: 'All goods' }).click();
   const finder = market.getByRole('region', { name: 'Find a product' });
   await finder.getByRole('searchbox', { name: 'Search products' }).fill('glass');
@@ -101,10 +149,9 @@ test('pin a town, open water and a good from the market, and find them again aft
   await pinGlass.click();
   const pinned = rows.first().getByRole('button', { name: 'Unpin Venetian glass at Campalto' });
   await expect(pinned).toHaveAttribute('aria-pressed', 'true');
-  await expect(pinned).toHaveText('Pinned');
-  await expect(market.locator('.receipt [role="status"]')).toHaveText('Pinned Venetian glass at Campalto.');
+  await expect(status).toHaveText('Pinned Venetian glass at Campalto.');
   await pinned.click();
-  await expect(market.locator('.receipt [role="status"]')).toHaveText('Unpinned Venetian glass at Campalto.');
+  await expect(status).toHaveText('Unpinned Venetian glass at Campalto.');
   await pinGlass.click();
   await rows
     .nth(1)
@@ -156,5 +203,16 @@ test('pin a town, open water and a good from the market, and find them again aft
   await finder.getByRole('button', { name: 'Venetian glass' }).click();
   await expect(pinned).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: 'lab-captures/pins/finder-phone.png' });
+  expect(await market.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  // The order slip is a bottom sheet there: its pins stay on screen and a tap leaves no tooltip.
+  await market.getByRole('tab', { name: 'Trade' }).click();
+  await market.getByTestId('market-grain').click();
+  await slip.getByRole('button', { name: 'Adjust order' }).click();
+  const phonePin = slip
+    .locator('.buyer')
+    .first()
+    .getByRole('button', { name: /^Pin Grain at / });
+  await expect(phonePin).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: 'lab-captures/pins/slip-phone.png' });
   expect(await market.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
