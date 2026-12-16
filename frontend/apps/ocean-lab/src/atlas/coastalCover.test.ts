@@ -214,3 +214,43 @@ it('keeps the fine beds around the Bay of Kotor parallel to the slope', () => {
   }
   expect(contact.some(Boolean)).toBe(false);
 });
+
+it('moves admitted shore stones downhill without spending another instance or crossing the dry margin', () => {
+  const heights = Float32Array.from({ length: side * side }, (_, n) => 4 + 0.4 * ((n % side) * step - radius));
+  function beach(slope: number) {
+    const cover = coverBuilder(heights);
+    for (let z = -480; z <= 480; z += step)
+      cover.place({
+        x: 0,
+        z,
+        dx: 0,
+        dz: z,
+        height: 4,
+        shore: 10,
+        district: z < 0 ? 8 : 80,
+        slope,
+        sx: slope,
+        sz: 0,
+        grove: -0.5,
+        dry: 0,
+        farm: 0,
+      });
+    return cover.finish().stones;
+  }
+  // The rocky grove mask admits the same groups even on a sheltered slope.
+  const control = beach(0.21);
+  const { counts, data } = beach(0.4);
+  expect(counts).toEqual(control.counts);
+  let moved = 0;
+  for (let i = 0; i < data.length; i += 8) {
+    const x = data[i]!;
+    if (x === control.data[i]) continue;
+    moved++;
+    expect(x).toBeLessThan(control.data[i]!);
+    const z = data[i + 2]!;
+    expect(x + (z < -4 ? 8 : 10)).toBeGreaterThan(0.64 * data[i + 3]!);
+    expect(4 + 0.4 * x).toBeGreaterThan(0.18);
+    expect(data[i + 1]! + 0.13 * data[i + 4]!).toBeCloseTo(4 + 0.4 * x, 5);
+  }
+  expect(moved).toBeGreaterThan(10);
+});

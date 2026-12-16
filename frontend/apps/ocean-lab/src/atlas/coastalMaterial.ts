@@ -236,8 +236,15 @@ class Ground extends MaterialPluginBase {
           float cover=min(.89,.95*sand+.35*wear+.33*outcrop+.12*drift);
           earth=mix(earth,chips.rgb,cover*chips.a*drift*nearView*(1.-talus));
         }
-        float damp=1.-smoothstep(.08,.84,altitude+.085*wrack);
-        earth*=mix(vec3(1.),mix(vec3(.47,.51,.51),vec3(.67,.65,.585),sand),damp);
+        // The spray line climbs broken rock but stays low on sandy flats.
+        // The actual waterline cuts the triangles at zero, even where the
+        // interpolated chart distance and the last dry post disagree.
+        float ledge=max(talus,1.-smoothstep(.87,.982,n.y+.16*broken));
+        float tide=altitude+.12*wrack+.35*(bed-.5);
+        float damp=(1.-smoothstep(.16,1.02+1.54*ledge,tide))*(1.-smoothstep(5.,12.,shore));
+        float stone=ledge*smoothstep(.22,.62,bed+.65*broken);
+        earth=mix(earth,rock,damp*stone*(1.-wear));
+        earth*=mix(vec3(1.),mix(vec3(.33,.405,.43),vec3(.59,.59,.54),sand*(1.-ledge)),damp);
         vec2 contactUV=landUV.zw;
         vec3 footprint=texture2D(contactMap,contactUV).rgb;
         float contact=landDetail<.5?footprint.r:landDetail<1.5?footprint.g:footprint.b;

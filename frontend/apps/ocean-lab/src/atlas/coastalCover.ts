@@ -226,11 +226,25 @@ export function coverBuilder(heights: Float32Array) {
         const scale = sign === 1 ? 0.37 : 0.61;
         const extent = span * scale;
         const a = angle + 0.44 * sign;
-        const bx = u + sign * 0.57 * span * Math.cos(a);
-        const bz = v + sign * 0.57 * span * Math.sin(a);
+        let bx = u + sign * 0.57 * span * Math.cos(a);
+        let bz = v + sign * 0.57 * span * Math.sin(a);
         if (Math.hypot(bx - dx, bz - dz) + 0.64 * extent >= room) continue;
-        const by = nearElevation(heights, (bx + radius) / step, (bz + radius) / step);
+        let by = nearElevation(heights, (bx + radius) / step, (bz + radius) / step);
         if (by <= 0.18) continue;
+        // Redirect only admitted shingle. Fan the two smaller stones either
+        // side of the fall line, inside the original dry, district-free disc.
+        if (kind === 'stone' && slope > 0.21) {
+          const turn = Math.atan2(-sz, -sx) + sign * (0.18 + 0.16 * r);
+          const reach = Math.min(room - 0.64 * extent - 0.08, radius - range - 0.08);
+          const tx = dx + reach * Math.cos(turn);
+          const tz = dz + reach * Math.sin(turn);
+          const ty = nearElevation(heights, (tx + radius) / step, (tz + radius) / step);
+          if (ty > 0.18 && ty < by) {
+            bx = tx;
+            bz = tz;
+            by = ty;
+          }
+        }
         const detail = Math.max(tier, sign === 1 ? 2 : 1);
         const rise = height * scale;
         if (kind === 'stone') stones.add(detail, bx, by - 0.13 * rise, bz, extent, rise, a + 0.27, 0, 1);
