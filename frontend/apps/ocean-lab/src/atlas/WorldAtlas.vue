@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, nextTick, onMounted, onBeforeUnmount, watch, defineAsyncComponent } from 'vue';
+import {
+  computed,
+  inject,
+  provide,
+  ref,
+  shallowRef,
+  nextTick,
+  onMounted,
+  onBeforeUnmount,
+  watch,
+  defineAsyncComponent,
+} from 'vue';
 import { type Vec2, msToKnots, clamp } from '@aos/contracts';
 import {
   panChart,
@@ -36,6 +47,22 @@ import { matchingPorts, portRange, portsByDistance, products } from './portSearc
 import PortMarket from './PortMarket.vue';
 import { arrivalHint, laneTag, loadArrivals, LANE_MARK, type ArrivalBoard } from './arrivals';
 import { browserStore, type SoloStore } from './soloStore';
+import ChartPins from './ChartPins.vue';
+import PinEditor from './PinEditor.vue';
+import PinIcon from './PinIcon.vue';
+import {
+  defaultGlyph,
+  layoutPins,
+  newPinId,
+  pinBookKey,
+  pinKind,
+  pinScale,
+  pinText,
+  pinTown,
+  soloPinBook,
+  type ChartPin,
+  type PinMark,
+} from './chartPins';
 const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
@@ -81,7 +108,7 @@ const emit = defineEmits<{
 }>();
 function findShip() {
   if (!props.ship) return;
-  selected.value = undefined;
+  clearSelection();
   move(props.ship.pos, 12000);
 }
 const coastUrl = new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url).href;
@@ -117,6 +144,101 @@ watch(
   },
 );
 const nearest = computed(() => portsByDistance(reference.value));
+// The captain's pins (docs/chart-pins.md). The game provides the book; a chart opened on its own keeps one in the solo store.
+const book = inject(pinBookKey, null) ?? soloPinBook(props.store);
+provide(pinBookKey, book);
+const showPins = ref(true);
+/** One-shot: the next tap on the chart places a pin instead of plotting a waypoint. */
+const placing = ref(false);
+const list = ref<'towns' | 'pins'>('towns');
+const pinId = ref<string>();
+const pin = computed(() => book.pins.value.find((p) => p.id === pinId.value));
+/** The selected pin's place when it belongs to no town: what the details then describe. */
+const freePin = computed(() => (pin.value && !pin.value.port ? { x: pin.value.x, z: pin.value.z } : undefined));
+/** The pin removed last, until the next pin action: Undo puts it back. */
+const removed = shallowRef<ChartPin>();
+const size = shallowRef({ w: 0, h: 0 });
+const pinSize = computed(() => pinScale(view.value.spanM));
+const marks = computed(() => {
+  const { w, h } = size.value;
+  if (!showPins.value || !w || !h) return [];
+  return layoutPins(book.pins.value, (p) => worldToCanvas(p, view.value, w, h), w, h, view.value.spanM, pinId.value);
+});
+const townPins = computed(() => {
+  const byTown = new Map<string, ChartPin[]>();
+  for (const p of book.pins.value) if (p.port) byTown.set(p.port, [...(byTown.get(p.port) ?? []), p]);
+  return byTown;
+});
+const herePins = computed(() => (town.value ? (townPins.value.get(town.value.id) ?? []) : []));
+const nearPins = computed(() =>
+  book.pins.value.map((p) => ({ pin: p, metres: distance(reference.value, p) })).sort((a, b) => a.metres - b.metres),
+);
+function clearSelection() {
+  selected.value = undefined;
+  pinId.value = undefined;
+}
+/** Selects the pin; `show` also brings a pin on open chart into view (a town's pin always shows its town). */
+function pickPin(p: ChartPin, show = false) {
+  removed.value = undefined;
+  placing.value = false;
+  const place = pinTown(p);
+  if (place) select(place);
+  else {
+    selected.value = undefined;
+    if (show) move(p, Math.min(view.value.spanM, 190000));
+  }
+  pinId.value = p.id;
+}
+function addPin(at: Vec2, place?: Town) {
+  const made: ChartPin = {
+    id: newPinId(),
+    x: at.x,
+    z: at.z,
+    icon: defaultGlyph,
+    good: null,
+    port: place?.id ?? null,
+    note: '',
+  };
+  // The book shows the pin at once, so it can be selected before the server answers.
+  void book.put(made);
+  const kept = book.pins.value.find((p) => p.id === made.id);
+  if (kept) pickPin(kept);
+  else placing.value = false;
+}
+function pinHere() {
+  addPin(town.value?.pos ?? selected.value?.landing ?? view.value.center, town.value);
+}
+async function removePin(p: ChartPin) {
+  if (!(await book.remove(p.id))) return;
+  removed.value = p;
+  if (pinId.value === p.id) pinId.value = undefined;
+}
+function restorePin() {
+  const p = removed.value;
+  removed.value = undefined;
+  if (!p) return;
+  void book.put(p);
+  if (book.pins.value.some((kept) => kept.id === p.id)) pickPin(p, true);
+}
+/** Opens a cluster: far enough in for its pins to stand apart, at least four times closer. */
+function zoomPins(mark: PinMark) {
+  const xs = mark.pins.map((p) => p.x);
+  const zs = mark.pins.map((p) => p.z);
+  const aspect = size.value.w / Math.max(1, size.value.h);
+  const extent = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...zs) - Math.min(...zs)) * aspect);
+  clearSelection();
+  move(mark.at, Math.max(8000, Math.min(view.value.spanM / 4, extent * 2.5)));
+}
+function showTownPins(port: string) {
+  const place = towns.find((t) => t.id === port);
+  if (place) select(place);
+}
+function cancelPlacing(e: KeyboardEvent) {
+  if (!placing.value) return;
+  // Escape ends placing only; it does not also close the chart.
+  e.stopPropagation();
+  placing.value = false;
+}
 const filtered = computed(() =>
   matchingPorts(nearest.value, search.value, product.value).filter(
     ({ town }) => (!monuments.value || landmarks[town.id]) && (!villages.value || town.rank === 4),
@@ -135,11 +257,11 @@ const times = computed(() => {
 });
 const moving = shallowRef<{ index: number; original: Vec2; x: number; y: number }>();
 function focusStop(p: Vec2) {
-  selected.value = undefined;
+  clearSelection();
   move(p, 12000);
   canvas.value?.focus();
 }
-const point = computed(() => town.value?.pos ?? selected.value?.landing ?? view.value.center);
+const point = computed(() => town.value?.pos ?? selected.value?.landing ?? freePin.value ?? view.value.center);
 const legEstimate = (p: Vec2) => (props.passage ? duration(arrivalTimes(props.passage, [p])[0]!) : undefined);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
 const geo = computed(() => coordinates(point.value));
@@ -183,7 +305,7 @@ function markBadge(mark: FishingMark) {
 function chooseGround(mark: FishingMark, shift: boolean) {
   const { x, z } = mark.bank;
   if (mark.count > 1) {
-    selected.value = undefined;
+    clearSelection();
     move({ x, z }, Math.max(12000, view.value.spanM / 4));
   } else emit('plot', { x, z }, append.value || shift);
 }
@@ -191,7 +313,7 @@ function findFishing() {
   if (!props.ship?.bank) return;
   showFishing.value = true;
   const spanM = props.ship.bank.offshore ? Math.max(24000, props.ship.bank.radiusM * 18) : 12000;
-  selected.value = undefined;
+  clearSelection();
   move(props.ship.bank, spanM);
   canvas.value?.focus();
 }
@@ -199,11 +321,13 @@ function findOffshore() {
   if (!props.ship) return;
   showFishing.value = true;
   const target = props.ship.offshoreBank ?? nearestOffshoreGround(props.ship.pos, props.ship.utcMs ?? Date.now());
-  selected.value = undefined;
+  clearSelection();
   move(target, Math.max(48000, target.radiusM * 26));
   canvas.value?.focus();
 }
 const observer = new ResizeObserver(() => {
+  const el = canvas.value;
+  if (el) size.value = { w: el.clientWidth, h: el.clientHeight };
   if (full) fit();
   else paint();
 });
@@ -254,6 +378,7 @@ function showOnChart(place: Town) {
 }
 function select(place: Town | Site) {
   selected.value = place;
+  pinId.value = undefined;
   if ('pos' in place) {
     const p = waterfront(place),
       c = place.pos;
@@ -286,13 +411,15 @@ function zoom(factor: number, anchor?: AnchoredZoom) {
   else move(next.center, next.spanM);
 }
 function wheel(e: WheelEvent) {
-  const p = { x: e.offsetX, y: e.offsetY };
+  // From the canvas, not the event target: the wheel also turns over a pin or a fishing mark.
+  const rect = canvas.value!.getBoundingClientRect();
+  const p = { x: e.clientX - rect.x, y: e.clientY - rect.y };
   const factor = e.deltaY > 0 ? 1.32 : 0.76;
   zoom(factor, { factor, from: p, to: p });
 }
 function pan(dx: number, dy: number) {
   const el = canvas.value!;
-  selected.value = undefined;
+  clearSelection();
   move(panChart(view.value, dx, dy, el.clientWidth, el.clientHeight));
 }
 function press(e: PointerEvent) {
@@ -348,13 +475,19 @@ function release(e: PointerEvent) {
     if (Math.hypot(mark.x - e.offsetX, mark.y - e.offsetY) <= 7) return focusStop(original);
   }
   if (kind !== 'tap') return;
+  if (placing.value) {
+    const el = canvas.value!;
+    const marker = chartMarker(hits, e.offsetX, e.offsetY);
+    if (marker && 'pos' in marker) return addPin(marker.pos, marker);
+    return addPin(marker?.landing ?? canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight));
+  }
   const bank = grounds.value.find(
     (m) => m.count === 1 && Math.hypot(e.offsetX - m.x, e.offsetY - m.y) <= Math.max(5, m.radius),
   );
   if (bank && view.value.spanM <= 50000) return chooseGround(bank, e.shiftKey);
   const marker = chartMarker(hits, e.offsetX, e.offsetY);
   if (marker) return select(marker);
-  selected.value = undefined;
+  clearSelection();
   const el = canvas.value!;
   const place = canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight);
   if (props.ship) emit('plot', place, append.value || e.shiftKey);
@@ -370,6 +503,7 @@ function key(e: KeyboardEvent) {
   if (e.key === '+' || e.key === '=') zoom(0.5);
   if (e.key === '-') zoom(2);
   if (e.key === 'Home') fit();
+  if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) pinHere();
   if (props.ship && e.key === 'Enter') emit('plot', view.value.center, append.value || e.shiftKey);
 }
 interface Report {
@@ -453,13 +587,13 @@ onBeforeUnmount(() => {
       <button v-if="visiting && !marketOpen" @click="marketOpen = true">Market</button>
       <button type="button" @click="$emit('close')">Close</button>
     </header>
-    <div v-show="!visiting && !marketOpen" class="chart">
+    <div v-show="!visiting && !marketOpen" class="chart" @keydown.esc="cancelPlacing" @wheel.prevent="wheel">
       <canvas
         ref="canvas"
         tabindex="0"
-        aria-label="North up. Arrow keys pan, plus and minus zoom. Tap water to set a waypoint or press Enter to use the centre."
+        :class="{ placing }"
+        aria-label="North up. Arrow keys pan, plus and minus zoom. Tap water to set a waypoint or press Enter to use the centre. P pins the selected town or the centre."
         @keydown="key"
-        @wheel.prevent="wheel"
         @pointerdown="press"
         @pointermove="drag"
         @pointerup="release"
@@ -556,6 +690,16 @@ onBeforeUnmount(() => {
         </svg>
         <span v-if="markBadge(mark)">{{ markBadge(mark) }}</span>
       </button>
+      <ChartPins
+        v-if="marks.length"
+        :marks="marks"
+        :size="pinSize.size"
+        :close="pinSize.close"
+        :selected-id="pinId"
+        @pick="pickPin($event)"
+        @town="showTownPins"
+        @zoom="zoomPins"
+      />
       <div v-if="showFishing && ship?.bank" class="fish-legend" aria-label="Fishing ground legend">
         <span class="leg-reef">Reef · Anchor</span>
         <span class="leg-shoal">Shoal · Hove-to</span>
@@ -566,8 +710,11 @@ onBeforeUnmount(() => {
       <span v-if="moving" class="drag-mark" :style="{ left: moving.x + 'px', top: moving.y + 'px' }">{{
         moving.index + 1
       }}</span>
-      <span v-if="ship?.message" class="notice" role="status">{{ ship.message }}</span>
+      <span v-if="placing || ship?.message" class="notice" role="status">{{
+        placing ? 'Tap the chart to place a pin. Escape cancels.' : ship?.message
+      }}</span>
       <aside>
+        <button :aria-pressed="placing" @click="placing = !placing">Place pin</button>
         <button v-if="ship?.bank" :aria-pressed="showFishing" @click="showFishing = !showFishing">Fishing zones</button>
         <button v-if="ship" @click="findShip">Find ship</button>
         <button aria-label="Zoom world in" @click="zoom(0.5)">+</button
@@ -597,7 +744,15 @@ onBeforeUnmount(() => {
         </div>
       </details>
       <div class="details" aria-live="polite">
-        <strong>{{ town ? town.name + ' · ' + town.country : selected ? 'Unsurveyed shore' : 'Chart centre' }}</strong>
+        <strong>{{
+          town
+            ? town.name + ' · ' + town.country
+            : selected
+              ? 'Unsurveyed shore'
+              : pin
+                ? 'Pin · ' + pinKind(pin)
+                : 'Chart centre'
+        }}</strong>
         <span
           >{{ town ? 'Town · ' : '' }}{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}°
           {{ geo.lon < 0 ? 'W' : 'E' }}</span
@@ -609,8 +764,8 @@ onBeforeUnmount(() => {
           remaining</small
         >
         <small v-if="passage" data-testid="preview-eta"
-          >Est. to {{ selected ? 'approach' : 'centre' }} · {{ legEstimate(selected?.approach ?? view.center) }} sailing
-          time at current wind, direct</small
+          >Est. to {{ selected ? 'approach' : freePin ? 'pin' : 'centre' }} ·
+          {{ legEstimate(selected?.approach ?? freePin ?? view.center) }} sailing time at current wind, direct</small
         >
         <small v-if="berth"
           >■ Quay · {{ berth.lat.toFixed(3) }}° N · {{ Math.abs(berth.lon).toFixed(3) }}°
@@ -642,13 +797,34 @@ onBeforeUnmount(() => {
             report.attribution.licence
           }}</a></small
         >
+        <div v-if="herePins.length" class="here-pins" role="group" aria-label="Pins here">
+          <button
+            v-for="p in herePins"
+            :key="p.id"
+            :aria-pressed="p.id === pinId"
+            :aria-label="pinText(p)"
+            :title="pinText(p)"
+            @click="pinId = p.id === pinId ? undefined : p.id"
+          >
+            <span class="chip"><PinIcon :icon="p.icon" :good="p.good" /></span>{{ pinKind(p) }}
+          </button>
+        </div>
+        <PinEditor v-if="pin" :key="pin.id" :pin="pin" @change="book.put($event)" @remove="removePin(pin)" />
+        <small v-if="book.error.value" class="pin-error" role="alert">{{ book.error.value }}</small>
+        <small v-if="removed" class="undo" role="status">Pin removed · <button @click="restorePin">Undo</button></small>
+        <button v-if="town || !pin" @click="pinHere">
+          {{ town ? 'Pin town' : selected ? 'Pin shore site' : 'Pin centre' }}
+        </button>
         <button v-if="ship?.bank" @click="findFishing">Find nearest fishing ground</button>
         <button v-if="ship?.bank" @click="findOffshore">Find nearest offshore ground</button>
         <button v-if="ship && legs.length" :aria-pressed="append" @click="append = !append">
           Add stop {{ append ? '✓' : '· Shift-click' }}
         </button>
-        <button v-if="ship" @click="$emit('plot', selected?.approach ?? view.center, append || $event.shiftKey)">
-          {{ selected ? 'Plot approach' : 'Sail to centre' }}
+        <button
+          v-if="ship"
+          @click="$emit('plot', selected?.approach ?? freePin ?? view.center, append || $event.shiftKey)"
+        >
+          {{ selected ? 'Plot approach' : freePin ? 'Sail to pin' : 'Sail to centre' }}
         </button>
         <button v-if="ship && town && !underWay" @click="$emit('depart', town.id)">Start solo here</button>
         <button v-if="town" @click="marketOpen = true">Market</button>
@@ -656,7 +832,36 @@ onBeforeUnmount(() => {
         <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">Inspect landing</button>
         <small v-if="selected && !town">Potential settlement site · no claim or berth</small>
       </div>
-      <label
+      <div class="lists" role="group" aria-label="Directory">
+        <button :aria-pressed="list === 'towns'" @click="list = 'towns'">Towns</button>
+        <button :aria-pressed="list === 'pins'" @click="list = 'pins'">Pins ({{ book.pins.value.length }})</button>
+      </div>
+      <template v-if="list === 'pins'">
+        <label class="show-pins"><input v-model="showPins" type="checkbox" /> Show pins on the chart</label>
+        <small
+          >{{ book.pins.value.length }} of {{ book.limit }} pins · nearest to
+          {{ ship ? 'your ship' : 'chart centre' }} first</small
+        >
+        <nav aria-label="Pins">
+          <button
+            v-for="{ pin: p, metres } in nearPins"
+            :key="p.id"
+            type="button"
+            class="pin-row"
+            :aria-pressed="p.id === pinId"
+            @click="pickPin(p, true)"
+          >
+            <span class="chip"><PinIcon :icon="p.icon" :good="p.good" /></span>
+            <span>{{ pinKind(p) }}{{ pinTown(p) ? ' · ' + pinTown(p)?.name : '' }} · {{ portRange(metres) }}</span>
+            <small v-if="p.note">{{ p.note }}</small>
+          </button>
+          <span v-if="!nearPins.length"
+            >No pins yet. Select a town and choose Pin town, use Place pin on the chart, or pin a good from a market’s
+            All goods list.</span
+          >
+        </nav>
+      </template>
+      <label v-if="list === 'towns'"
         >Find a town · {{ filtered.length }} of {{ towns.length }}
         <input
           v-model="search"
@@ -666,18 +871,18 @@ onBeforeUnmount(() => {
           @keydown.enter="filtered[0] && select(filtered[0].town)"
         />
       </label>
-      <select v-model="product" aria-label="Ports trading a product">
+      <select v-if="list === 'towns'" v-model="product" aria-label="Ports trading a product">
         <option value="">All products</option>
         <option v-for="good in products" :key="good.id" :value="good.id">{{ good.name }}</option>
       </select>
-      <div class="choices">
+      <div v-if="list === 'towns'" class="choices">
         <label><input v-model="villages" type="checkbox" /> Villages</label>
         <label><input v-model="monuments" type="checkbox" /> Landmarks</label>
         <label><input v-model="showSites" type="checkbox" /> Shore sites</label>
       </div>
-      <small v-if="showSites">{{ sites.length }} possible sites · zoom in for diamonds</small>
-      <small>Nearest to {{ ship ? 'your ship' : 'chart centre' }} · straight line</small>
-      <nav aria-label="Town directory">
+      <small v-if="list === 'towns' && showSites">{{ sites.length }} possible sites · zoom in for diamonds</small>
+      <small v-if="list === 'towns'">Nearest to {{ ship ? 'your ship' : 'chart centre' }} · straight line</small>
+      <nav v-if="list === 'towns'" aria-label="Town directory">
         <button
           v-for="{ town: t, metres, kind } in filtered.slice(0, pageSize)"
           :key="t.id"
@@ -691,6 +896,11 @@ onBeforeUnmount(() => {
             [t.rank === 4 ? 'Village' : '', kind].filter(Boolean).join(' · ')
           }}</small>
           <small v-if="landmarks[t.id]">{{ landmarks[t.id]?.name }}</small>
+          <small v-if="townPins.get(t.id)" class="pinned"
+            ><span v-for="p in townPins.get(t.id)" :key="p.id" class="chip"
+              ><PinIcon :icon="p.icon" :good="p.good" /></span
+            >Pinned · {{ townPins.get(t.id)?.map(pinKind).join(', ') }}</small
+          >
           <small v-if="laneTag(arrivals, t.id)" class="lane" :data-level="arrivals?.ports[t.id]?.level">{{
             laneTag(arrivals, t.id)
           }}</small>
@@ -826,6 +1036,51 @@ canvas {
 canvas:active {
   cursor: grabbing;
 }
+canvas.placing {
+  cursor: crosshair;
+}
+.lists {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3em;
+  flex: none;
+}
+.here-pins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em;
+}
+.here-pins button,
+.pinned {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+}
+.here-pins button {
+  min-height: 2.2em;
+  padding: 0.15em 0.5em;
+  font-size: 0.87em;
+}
+.chip {
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+}
+nav button.pin-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.45em;
+}
+.pin-row small {
+  grid-column: 2;
+}
+.undo button {
+  min-height: 0;
+  padding: 0.1em 0.5em;
+}
+.pin-error {
+  color: #ffc9b8;
+}
 canvas:focus-visible {
   outline: 3px solid #f4c783;
   outline-offset: -4px;
@@ -915,6 +1170,8 @@ aside,
 }
 aside {
   right: 0.6em;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   max-width: calc(100% - 1.2em);
   font-size: clamp(11px, 2.8vw, 1em);
 }

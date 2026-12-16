@@ -6,6 +6,23 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-16 — Chart pins per captain
+
+A captain pins places on the world chart with a mark or a good's icon and a short note ([chart pins](chart-pins.md), [API](api.md#chart-pins)). The design was reviewed with a second model (Gemini 4 Neon) for function and look before it was built.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Ownership | Pins belong to one captain, not the account. A signed-in captain's pins are rows on the server; solo and guest voyages keep them where they keep their purse. | A second captain starts with an empty chart. A guest's pins end with the page. |
+| Storage | One row per pin in `captain_chart_pin`, written by idempotent `PUT` and `DELETE` on an id the game chooses, under the captain row lock. Not a JSON column replaced whole. | Two tabs cannot overwrite each other's pins or pass the limit. The migration is additive. |
+| Not game state | A pin never changes the captain's `revision`, the ledger or movement, and its position is never read as a ship's. | Pins need no economy audit. |
+| Limits | 100 pins per captain and notes of 60 characters, in `shared/data/world/chart-pins.json` with the marks. | Tuning defaults; one file for the game and the server. |
+| Marks | Eight named marks (Pin, Alert, Favourite, Bargain, Anchorage, Route, Hazard, Scout) plus the 23 goods' icons. Colour follows the mark; there is no separate colour choice. | A mark is always shown with its name, so colour and shape are never the only cue. |
+| One pin per good per town | Pinning a good a second time at a town changes the existing pin. | The market's **Pin** button is a plain toggle and a repeated press or request is harmless. |
+| Placing | **Pin town** and **Pin centre** in the details box, a one-shot **Place pin** mode and the **P** key. No right-click or long-press placing. | A stray tap or pan never drops a pin; phones need no gesture that fights panning. |
+| On the chart | Buttons over the canvas, not canvas drawing: a town's pins offset from its dot on a leader line, pills and numbered clusters when zoomed out. | Pins are reachable by keyboard and screen reader and use the goods' own artwork. |
+| Prices | A pin from the market records no price. | No stale price can pass for a quote; the note is the captain's own. |
+| Scope | The world chart only. | The harbour chart and minimap show no pins yet. |
+
 ## 2026-12-15 — Server-ranked trade leads from the cached survey
 
 An online market shows, for each good, the buyers that pay most ([rules](economy.md#trade-leads), [API](api.md#trade-leads)). The browser could not rank them online: remote boards publish bands, not stock, so it cannot price a buyer's curve.

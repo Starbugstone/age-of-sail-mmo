@@ -40,6 +40,8 @@ describe('captainFetch', () => {
     '/api/v1/markets/product/grain?ports=gn-3181051%2Cgn-3181402',
     '/api/v1/captain/look',
     '/api/v1/captain/inventory',
+    '/api/v1/captain/pins',
+    '/api/v1/captain/pins/0123456789abcdef0123456789abcdef',
     `${origin}/api/v1/movement/sync`,
   ])('names the captain on %s', async (path) => {
     const { inner, fetch } = sent();
@@ -52,6 +54,7 @@ describe('captainFetch', () => {
     '/api/v1/captains',
     '/api/v1/captain/guide',
     '/api/v1/captain/lookalike',
+    '/api/v1/captain/pinsetter',
     '/api/v1/auth/session',
     'https://elsewhere.test/api/v1/movement/join',
     'https://elsewhere.test/api/v1/captain/look',

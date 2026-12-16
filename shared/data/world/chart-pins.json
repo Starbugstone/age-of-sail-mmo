@@ -1,0 +1,14 @@
+{
+  "limit": 100,
+  "noteLength": 60,
+  "glyphs": [
+    { "id": "pin", "label": "Pin" },
+    { "id": "alert", "label": "Alert" },
+    { "id": "star", "label": "Favourite" },
+    { "id": "coin", "label": "Bargain" },
+    { "id": "anchor", "label": "Anchorage" },
+    { "id": "compass", "label": "Route" },
+    { "id": "hazard", "label": "Hazard" },
+    { "id": "spyglass", "label": "Scout" }
+  ]
+}

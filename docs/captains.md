@@ -1,6 +1,6 @@
 # Several captains per account
 
-An account can own several captains (3 by default). Each captain has their own ship, purse, hold, entrepôt and receipts. Each game tab sails one captain, so a player can sail several captains at once in several tabs, or start a long passage with one captain, close the tab and trade with another. A captain nobody is sailing stays where they were left, and one on an [offline voyage](movement-sync.md#offline-voyages) keeps sailing it.
+An account can own several captains (3 by default). Each captain has their own ship, purse, hold, entrepôt, receipts and [chart pins](chart-pins.md). Each game tab sails one captain, so a player can sail several captains at once in several tabs, or start a long passage with one captain, close the tab and trade with another. A captain nobody is sailing stays where they were left, and one on an [offline voyage](movement-sync.md#offline-voyages) keeps sailing it.
 
 The account also has a **default captain** (`active_captain_id`): the one a tab sails when it was opened without choosing, and the one the account page and the captain bootstrap (`GET /api/v1/captain`) show.
 
@@ -52,7 +52,7 @@ Each game tab sails one captain. The game picks it when the world loads, from, i
 2. the captain this tab sailed before a reload (`sessionStorage` key `aos.online.tabCaptain.v1`, which is per tab);
 3. the account's default captain.
 
-Only ids in the account's captain list (`GET /api/v1/captains`) count; anything else falls through to the next choice. On same-origin requests, [the fetch wrapper](../frontend/apps/ocean-lab/src/account/captainPin.ts) sends `X-Maestrale-Captain: ID` for movement (`/api/v1/movement/…`), quay markets (`/api/v1/markets/…`), wardrobe (`/api/v1/captain/look`) and inventory (`/api/v1/captain/inventory`).
+Only ids in the account's captain list (`GET /api/v1/captains`) count; anything else falls through to the next choice. On same-origin requests, [the fetch wrapper](../frontend/apps/ocean-lab/src/account/captainPin.ts) sends `X-Maestrale-Captain: ID` for movement (`/api/v1/movement/…`), quay markets (`/api/v1/markets/…`), wardrobe (`/api/v1/captain/look`), inventory (`/api/v1/captain/inventory`) and chart pins (`/api/v1/captain/pins…`).
 
 On the server, `App\Http\CaptainPin` reads the header. It only chooses among the signed-in account's own captains: the session still decides the account, and an id that is malformed or not the account's is refused with `409 captain_unknown` before any lock or write. Without the header, a request acts on the default captain, as clients from before this feature do. Each captain has their own movement row, epoch and lease, and their own intent rate-limit bucket (`captain:ID`), so two tabs sailing two captains do not interfere. Each sees the other captain's ship on the shared sea like any other player's.
 
@@ -85,6 +85,7 @@ Lowering a limit keeps existing captains; the account just cannot commission mor
 | `captain.watched_goods` | Up to 8 commodity ids the captain watches in the [market moves](economy.md#market-moves) feed; null for none. |
 | `captain.market_moves_seen_id` | The newest market move this captain was shown; the "while you were away" summary starts after it. |
 | `user_account.market_name_hidden` | The account appears as "a merchant" in market moves instead of by its captains' names. One choice for every captain of the account (`/account`). |
+| `captain_chart_pin.captain_id` | The captain whose [chart pin](chart-pins.md#storage-and-concurrency) this is; cascades with the captain. |
 | `movement_actor.captain_id` | The captain whose ship this is (unique, cascades with the captain); null for guests. `user_id` stays for the owner but is no longer unique (`idx_movement_user`). |
 
 Rosters, the admin world view and away ships show `COALESCE(captain.name, user_account.display_name)`.
@@ -101,7 +102,7 @@ It is **not additive**: it drops the unique `user_id` indexes on `captain` and `
 
 ## API
 
-`GET /api/v1/captains` (signed in, read rate limit): `{"activeCaptainId": 12|null, "limit": 3, "captains": [{"id", "name", "active"}], "links": {"captains": "/account/captains"}}`; `activeCaptainId` and `active` mark the default captain. Read-only; commissioning and changing the default are HTML forms on the captains page. Movement, market, wardrobe and inventory requests take the optional `X-Maestrale-Captain` header ([Tabs](#tabs)). See [API](api.md#captains).
+`GET /api/v1/captains` (signed in, read rate limit): `{"activeCaptainId": 12|null, "limit": 3, "captains": [{"id", "name", "active"}], "links": {"captains": "/account/captains"}}`; `activeCaptainId` and `active` mark the default captain. Read-only; commissioning and changing the default are HTML forms on the captains page. Movement, market, wardrobe, inventory and chart pin requests take the optional `X-Maestrale-Captain` header ([Tabs](#tabs)). See [API](api.md#captains).
 
 ## Not done yet
 

@@ -683,6 +683,75 @@ test('one account sails two captains in two tabs at once', async ({ browser }) =
   await context.close();
 });
 
+// Chart pins live on the server with the captain (docs/chart-pins.md): the other captain of the same
+// account, in the next tab, has their own chart, and nothing is kept in the browser.
+test('each captain keeps their own chart pins across a reload', async ({ browser }) => {
+  test.setTimeout(600_000);
+  const tag = 'p' + Date.now().toString(36).slice(-5);
+  const first = await signedInCaptain(browser, tag, 'Naples');
+  const mate = `Mate ${tag}`;
+  await commissionCaptain(first.page, mate, 'Naples');
+  const sailLink = async (name: string) => {
+    const href = await first.page.getByRole('link', { name: `Sail as ${name}` }).getAttribute('href');
+    return { href: `${href!}&quality=low`, id: href!.replace(/\D+/g, '') };
+  };
+  const [one, two] = [await sailLink(first.name), await sailLink(mate)];
+  const second = await first.page.context().newPage();
+  const errors = [consoleErrors(first.page), consoleErrors(second)];
+  const atlas = (page: Page) => page.getByRole('region', { name: 'Mediterranean atlas' });
+  const count = (page: Page, n: number) =>
+    atlas(page)
+      .getByRole('group', { name: 'Directory' })
+      .getByRole('button', { name: `Pins (${n})` });
+  const saved = (page: Page, method: string) =>
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === method && /^\/api\/v1\/captain\/pins\/[a-f0-9]{32}$/.test(new URL(r.url()).pathname),
+    );
+  for (const [page, captain] of [
+    [first.page, one],
+    [second, two],
+  ] as const) {
+    await page.setViewportSize({ width: 1120, height: 720 });
+    await page.goto(captain.href);
+  }
+  await Promise.all([liveOnSea(first.page), liveOnSea(second)]);
+
+  await first.page.keyboard.press('m');
+  const chart = atlas(first.page);
+  const details = chart.locator('.details');
+  await chart.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]').first().click();
+  const town = (await details.locator('strong').innerText()).split(' · ')[0]!;
+  let answer = saved(first.page, 'PUT');
+  await details.getByRole('button', { name: 'Pin town' }).click();
+  const put = await answer;
+  expect(put.status()).toBe(200);
+  expect(put.request().headers()['x-maestrale-captain']).toBe(one.id);
+  await expect(count(first.page, 1)).toBeVisible();
+  answer = saved(first.page, 'PUT');
+  await chart.getByTestId('pin-editor').getByRole('button', { name: 'Anchorage' }).click();
+  expect((await answer).status()).toBe(200);
+  const pin = chart.getByTestId('chart-pins').getByRole('button', { name: `Anchorage at ${town}`, exact: true });
+  await expect(pin).toBeVisible();
+  expect(await first.page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('pins')))).toEqual([]);
+
+  await second.keyboard.press('m');
+  await expect(count(second, 0)).toBeVisible();
+
+  await first.page.reload();
+  await liveOnSea(first.page);
+  await first.page.getByRole('button', { name: 'Open chart' }).click({ timeout: WORLD_MS });
+  await expect(count(first.page, 1)).toBeVisible({ timeout: 30_000 });
+  await pin.click();
+  answer = saved(first.page, 'DELETE');
+  await chart.getByTestId('pin-editor').getByRole('button', { name: 'Remove pin' }).click();
+  expect((await answer).status()).toBe(200);
+  await expect(count(first.page, 0)).toBeVisible();
+  await expect(details.getByRole('button', { name: 'Undo' })).toBeVisible();
+  expect(errors).toEqual([[], []]);
+  await first.page.context().close();
+});
+
 async function sharedMerchants(a: Page, b: Page) {
   const read = (page: Page) =>
     page.evaluate(() => (window as unknown as { __maestrale: { inspect(): SailingInspection } }).__maestrale.inspect());
