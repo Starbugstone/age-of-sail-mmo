@@ -163,6 +163,8 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   const marketPath = new URL((await boardAnswer).url()).pathname;
   await expect(market(page)).toContainText('Shared market');
   const before = (await (await page.request.get(marketPath)).json()) as { board: Board };
+  // The trade desk: select the good in the ledger, then set the quantity on the order slip.
+  await market(page).getByTestId('market-grain').click();
   await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
   // The server sells only to a ship holding a live movement lease. A software-GL tab on a loaded host
   // can let it lapse ("Rejoin the ship"); the client renews it, so a captain would simply try again.
@@ -179,11 +181,22 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   expect(after.board.purse).toBeLessThan(before.board.purse);
   await expect(purseText(page)).toHaveText(`${(after.board.purse / 100).toFixed(2)} silver`);
   // Only Venice's own goods, priced against the server's map average, with the price paid for the hold.
-  const grain = market(page).getByTestId('market-grain');
+  const grain = market(page).getByTestId('cargo-grain');
   const paid = Math.round(after.board.cost!.hold.grain! / after.board.hold.grain!);
-  await expect(grain.getByTestId('paid-hold')).toHaveText(`Paid ${(paid / 100).toFixed(2)} each on average`);
-  await expect(grain.getByTestId('versus-average')).toContainText(/map average \(\d+\.\d\d\)/);
+  await expect(grain.getByTestId('paid-hold')).toHaveText(`Paid ${(paid / 100).toFixed(2)} each`);
+  await expect(market(page).getByTestId('market-grain').getByTestId('versus-average')).toContainText(
+    /map average of \d+\.\d\d/,
+  );
   await expect(market(page).getByTestId('market-glass')).toContainText('Made here');
+  // Trade leads come from the server's survey: the glass row names its most profitable buyer.
+  type Lead = { km: number; units: number; profit: number | null; proceeds: number };
+  const { leads } = (await (await page.request.get(marketPath + '/leads')).json()) as {
+    leads: { buy: Record<string, Lead[]> };
+  };
+  const value = (l: Lead) => l.profit ?? l.proceeds;
+  const glassLead = [...leads.buy.glass!].sort((a, b) => value(b) - value(a) || a.km - b.km)[0]!;
+  await expect(market(page).getByTestId('market-glass')).toContainText(glassLead.units.toLocaleString('en') + ' → ');
+  await expect(market(page).getByTestId('market-glass')).toContainText(glassLead.km.toLocaleString('en') + ' km');
   await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
   await expect(market(page).getByTestId('market-rumours')).toContainText('Word on the quay');
   expect(after.board.index!.goods.glass!.ports).toBeGreaterThan(1);
@@ -192,14 +205,14 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   const historyAnswer = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/api/v1/markets/history/grain' && new URL(r.url()).search !== '',
   );
-  await grain.getByRole('button', { name: 'Price history of Grain' }).click();
+  await market(page).getByRole('button', { name: 'Price history of Grain' }).click();
   const { history } = (await (await historyAnswer).json()) as {
     history: { port: string; ports: number; live: { buy: number; sell: number } };
   };
   expect(history.port).toBe(marketPath.split('/').pop());
   expect(history.ports).toBe(1);
   const chart = market(page).getByRole('region', { name: 'Price history' });
-  await expect(chart.getByRole('heading')).toHaveText('Grain at Venice');
+  await expect(chart.getByRole('heading', { level: 3 })).toHaveText('Grain at Venice');
   await expect(chart).toContainText('Buy ' + (history.live.buy / 100).toFixed(2));
   await expect(chart).toContainText('Sell ' + (history.live.sell / 100).toFixed(2));
   await chart.getByRole('group', { name: /^Grain at Venice\./ }).focus();
@@ -210,7 +223,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   const mapAnswer = page.waitForResponse((r) => r.url().endsWith('/api/v1/markets/history/grain'));
   await chart.getByRole('radio', { name: 'Map average' }).check();
   expect((await mapAnswer).status()).toBe(200);
-  await expect(chart.getByRole('heading')).toContainText(/Grain · map average of \d+ towns/);
+  await expect(chart.getByRole('heading', { level: 3 })).toContainText(/Grain · map average of \d+ towns/);
   await chart.getByRole('button', { name: '‹ Back' }).click();
   await expect(grain).toBeVisible();
 
@@ -219,7 +232,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   const offersAnswer = page.waitForResponse(
     (response) => new URL(response.url()).pathname === '/api/v1/markets/product/grain',
   );
-  await grain.getByRole('button', { name: 'Find ports for Grain' }).click();
+  await market(page).getByRole('button', { name: 'Find ports for Grain' }).click();
   const reply = await offersAnswer;
   expect(reply.status()).toBe(200);
   expect(reply.request().headers()['x-maestrale-captain']).toMatch(/^[1-9]\d*$/);
@@ -246,7 +259,10 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   expect(remote.stock).toEqual({});
   expect(remote.lines).toBeUndefined();
   expect(remote.quotes.grain.sell).toBe(campalto.sell);
-  await expect(grain).toContainText(/Campalto · [+-]?\d+\.\d\d silver/);
+  // Back on the trade desk, the order slip compares the resale at Campalto (posted price online).
+  const slip = market(page).getByRole('complementary', { name: 'Order slip' });
+  await expect(slip.getByRole('radio', { name: /Campalto/ })).toBeChecked();
+  await expect(slip).toContainText('every unit at the posted price there');
 
   // Reload: the server answers the same purse and hold; nothing of the captain is kept in the browser.
   await page.reload();
@@ -381,15 +397,27 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   await openVeniceMarket(page);
   await expect(market(page)).toContainText('Solo market');
   const start = await purseText(page).textContent();
+  await market(page).getByTestId('market-grain').click();
   await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('25');
-  await market(page).getByRole('button', { name: 'Buy Grain' }).click();
-  // Twenty-five sacks pay along the curve: 46.64 silver, an average of 1.87 against a posted 1.86.
-  await expect(market(page).getByRole('status')).toContainText('Bought 25 × Grain for 46.64 silver (avg 1.87).');
+  // Twenty-five sacks pay along the curve, above 25 × the posted price. Solo prices follow the clock
+  // (merchants, regional events), so the quote is read off the button.
+  const buyGrain = market(page).getByRole('button', { name: 'Buy Grain' });
+  await expect(buyGrain).toHaveText(/^Buy 25 sacks · \d+\.\d\d$/);
+  const quoted = Math.round(Number((await buyGrain.textContent())!.split('·').pop()) * 100);
+  const posted = Math.round(
+    Number(await market(page).getByTestId('market-grain').locator('.price b').textContent()) * 100,
+  );
+  expect(quoted).toBeGreaterThan(25 * posted);
+  await buyGrain.click();
+  await expect(market(page).getByRole('status')).toContainText(
+    `Bought 25 × Grain for ${(quoted / 100).toFixed(2)} silver (avg ${(quoted / 2500).toFixed(2)}).`,
+  );
   await expect(purseText(page)).not.toHaveText(start ?? '');
   // The solo board surveys its own map: average labels, the price paid and the quay's trade links.
-  const grain = market(page).getByTestId('market-grain');
-  await expect(grain.getByTestId('paid-hold')).toHaveText('Paid 1.87 each on average');
-  await expect(grain.getByTestId('versus-average')).toContainText(/map average \(1\.85\)/);
+  await expect(market(page).getByTestId('cargo-grain').getByTestId('paid-hold')).toHaveText('Paid 1.87 each');
+  await expect(market(page).getByTestId('market-grain').getByTestId('versus-average')).toContainText(
+    'map average of 1.85',
+  );
   await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
   await expect(market(page).getByTestId('market-rumours')).toContainText('fetches a high price at');
   await market(page).getByTestId('market-rumours').locator('summary').click();
@@ -930,14 +958,15 @@ test('a captain and a guest see each other ashore, walk, trade in bulk and board
     const board = market(captain.page);
     await expect(board).toBeVisible({ timeout: WORLD_MS });
     const grain = board.getByTestId('market-grain');
-    const unit = grain.getByText(/^Buy .*for the next unit$/);
+    const unit = grain.locator('.price b');
     const prices = await unit.textContent();
-    await grain.getByRole('button', { name: 'Max buy' }).click();
-    const quantity = grain.getByRole('spinbutton');
+    await grain.click();
+    await board.getByRole('button', { name: /^Max \d/ }).click();
+    const quantity = board.getByRole('spinbutton', { name: 'Quantity of Grain' });
     expect(Number(await quantity.inputValue())).toBeGreaterThan(10);
     await quantity.fill('20');
-    await expect(grain.getByTestId('order-summary').first()).toContainText(/20 sacks · avg \d+\.\d\d/);
-    await grain.getByRole('button', { name: 'Buy Grain' }).click();
+    await expect(board.getByTestId('order-summary')).toContainText(/20 sacks · avg \d+\.\d\d/);
+    await board.getByRole('button', { name: 'Buy Grain' }).click();
     await expect(board.getByRole('status')).toContainText('Bought 20 × Grain', { timeout: 30000 });
     // The purchase moved the live price: the next sack costs more.
     await expect(unit).not.toHaveText(prices!);

@@ -9,6 +9,7 @@ use App\Market\MarketLeads;
 use App\Market\MarketRules;
 use App\World\WorldMap;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /** GET /api/v1/markets/{port}/leads (docs/api.md#trade-leads, docs/economy.md#trade-leads). */
@@ -123,6 +124,22 @@ final class MarketLeadsApiTest extends WebCase
         self::assertSame(1, $this->surveys($holder), 'An admin edit drops both; one survey refills them.');
         // Every listed line on the map, by good.
         self::assertSame(6840, array_sum(array_map(\count(...), $destinations['goods'])));
+        // The next tick surveys once more and replaces both entries: one key per kind, not per tick.
+        static::mockTime('2026-12-13 12:30:00 UTC');
+        $holder->reset();
+        self::assertSame($destinations['tick'] + 1, $index->destinations()['tick']);
+        self::assertSame($destinations['tick'] + 1, $index->snapshot()['tick']);
+        self::assertSame(1, $this->surveys($holder), 'A new tick surveys once for both kinds.');
+        // Ticks later the cache still holds one entry per kind (and the admin edit generation).
+        static::mockTime('2026-12-13 13:30:00 UTC');
+        $index->snapshot();
+        static::mockTime('2026-12-13 14:00:00 UTC');
+        self::assertSame($destinations['tick'] + 4, $index->destinations()['tick']);
+        $pool = static::getContainer()->get('cache.app');
+        self::assertInstanceOf(ArrayAdapter::class, $pool);
+        $keys = array_values(array_filter(array_keys($pool->getValues()), static fn (int|string $k): bool => str_starts_with((string) $k, 'market_')));
+        sort($keys);
+        self::assertSame(['market_generation', 'market_index', 'market_leads'], $keys);
     }
 
     public function testErrors(): void

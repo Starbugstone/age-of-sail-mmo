@@ -120,12 +120,7 @@ final class MarketLeads
             return null;
         }
         // The margin of the n-th unit only falls: binary search for the last one that pays.
-        $lo = self::largest($cap, function (int $m) use ($origin, $line, $stock): bool {
-            $cost = $this->unitCost($origin, $m);
-            $gain = $this->nthUnit($line, $stock, false, $m);
-
-            return null !== $cost && null !== $gain && $gain > $cost;
-        });
+        $lo = self::largest($cap, fn (int $m): bool => $this->pays($origin, $m, $this->nthUnit($line, $stock, false, $m)));
         if ($lo < 1) {
             return null;
         }
@@ -156,17 +151,13 @@ final class MarketLeads
      */
     public function shortlist(array $origin, array $candidates): array
     {
-        $floor = 'held' === $origin['kind'] && null === $origin['cost'] ? 0 : $this->unitCost($origin, 1);
-        if (null === $floor) {
-            return [];
-        }
         $priced = [];
         foreach ($candidates as $c) {
             if ($c['km'] > $this->limits['rangeKm']) {
                 continue;
             }
             $sell = $this->nthUnit($c['listing']['line'], $c['listing']['stock'], false, 1);
-            if (null !== $sell && $sell > $floor) {
+            if (null !== $sell && $this->pays($origin, 1, $sell)) {
                 $priced[] = ['c' => $c, 'sell' => $sell];
             }
         }
@@ -243,20 +234,23 @@ final class MarketLeads
     }
 
     /**
-     * Cost here of the n-th unit (buy: its own rounded price) or its share of what was paid (held).
+     * Whether selling the n-th unit for `$gain` beats what it cost here. Bought: the n-th unit's own
+     * price. Held: the stack's exact average (gain × units > paid), not its rounded cost share, whose
+     * cent steps would make the margin rise and fall and mislead the search.
      *
      * @param Origin $origin
      */
-    private function unitCost(array $origin, int $n): ?int
+    private function pays(array $origin, int $n, ?int $gain): bool
     {
-        if ('buy' === $origin['kind']) {
-            return $this->nthUnit($origin['listing']['line'], $origin['listing']['stock'], true, $n);
+        if (null === $gain) {
+            return false;
         }
-        if (null === $origin['cost']) {
-            return 0;
+        if ('held' === $origin['kind']) {
+            return null === $origin['cost'] ? $gain > 0 : $gain * $origin['units'] > $origin['cost'];
         }
+        $cost = $this->nthUnit($origin['listing']['line'], $origin['listing']['stock'], true, $n);
 
-        return (int) CostBasis::share($origin['cost'], $origin['units'], $n) - (int) CostBasis::share($origin['cost'], $origin['units'], $n - 1);
+        return null !== $cost && $gain > $cost;
     }
 
     /** @param Origin $origin */

@@ -1,6 +1,7 @@
 import type { Board, Manifest, Offer, Order, Receipt } from './markets';
 import type { SignalOrder } from './factions';
 import type { History } from './priceHistory';
+import { parseLeads, type LeadBook } from './tradeLeads';
 
 const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/';
 /** A shipyard order: a fixed price, so an exact total rather than a limit. */
@@ -20,6 +21,11 @@ export type Refusal = {
   minTotal?: number;
   available?: number;
 };
+/**
+ * The server is too busy to answer now (429, 408): the request may be sent again as it is, and a
+ * market order keeps its command id, since an earlier attempt may have filled.
+ */
+export class HarbourBusy extends Error {}
 /** The server answered and refused: sending the same request again would be refused again. */
 export class OrderRefused extends Error {
   constructor(readonly refusal: Refusal) {
@@ -27,9 +33,14 @@ export class OrderRefused extends Error {
   }
 }
 
-async function read<T>(path: string, order?: Order | Refit | SignalOrder, signal?: AbortSignal): Promise<T> {
+async function read<T>(
+  path: string,
+  order?: Order | Refit | SignalOrder,
+  signal?: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
+): Promise<T> {
   const timeout = AbortSignal.timeout(10000);
-  const response = await fetch(api + path, {
+  const response = await fetchImpl(api + path, {
     method: order ? 'POST' : 'GET',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     cache: 'no-store',
@@ -40,6 +51,7 @@ async function read<T>(path: string, order?: Order | Refit | SignalOrder, signal
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: Partial<Refusal> } | null;
     const message = body?.error?.message ?? 'Could not reach the harbour. Try again.';
+    if (response.status === 429 || response.status === 408) throw new HarbourBusy(message);
     if (response.status < 500) throw new OrderRefused({ ...body?.error, message });
     throw Error(message);
   }
@@ -74,6 +86,17 @@ export function requestTrade(port: string, order?: Order | Refit) {
 
 export async function requestMarket(port: string, order?: Order | Refit): Promise<Board> {
   return (await requestTrade(port, order)).board;
+}
+
+/**
+ * The best buyers for each good listed at `port` and each stack aboard (docs/api.md#trade-leads).
+ * Throws when the server is unreachable or answers something that is not a lead book.
+ */
+export async function requestLeads(port: string, fetchImpl?: typeof fetch): Promise<LeadBook> {
+  const body = await read<unknown>('markets/' + encodeURIComponent(port) + '/leads', undefined, undefined, fetchImpl);
+  const book = parseLeads(body);
+  if (!book) throw Error('Trade leads unavailable.');
+  return book;
 }
 
 export function requestInventory() {

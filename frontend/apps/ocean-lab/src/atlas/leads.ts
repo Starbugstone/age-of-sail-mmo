@@ -37,11 +37,16 @@ export type Buyer = {
   ladder: Ladder;
 };
 
-/** Cost here of the n-th unit (buy: its own rounded price) or its share of what was paid (held). */
-function unitCost(origin: Origin, n: number): number | null {
-  if (origin.kind === 'buy') return nthUnit(origin.listing.line, origin.listing.stock, 'buy', n);
-  if (origin.cost === null) return 0;
-  return costShare(origin.cost, origin.units, n)! - costShare(origin.cost, origin.units, n - 1)!;
+/**
+ * Whether selling the n-th unit for `gain` beats what it cost here. Bought: the n-th unit's own
+ * price. Held: the stack's exact average (gain × units > paid), not its rounded cost share, whose
+ * cent steps would make the margin rise and fall and mislead the search below.
+ */
+function pays(origin: Origin, n: number, gain: number | null): boolean {
+  if (gain === null) return false;
+  if (origin.kind === 'held') return origin.cost === null ? gain > 0 : gain * origin.units > origin.cost;
+  const cost = nthUnit(origin.listing.line, origin.listing.stock, 'buy', n);
+  return cost !== null && gain > cost;
 }
 function costOf(origin: Origin, n: number): number | null {
   if (origin.kind === 'buy') return quote(origin.listing.line, origin.listing.stock, 'buy', n);
@@ -86,9 +91,7 @@ export function evaluate(origin: Origin, buyer: Candidate): Buyer | null {
     hi = cap;
   while (lo < hi) {
     const m = Math.ceil((lo + hi) / 2);
-    const cost = unitCost(origin, m),
-      gain = nthUnit(line, stock, 'sell', m);
-    if (cost !== null && gain !== null && gain > cost) lo = m;
+    if (pays(origin, m, nthUnit(line, stock, 'sell', m))) lo = m;
     else hi = m - 1;
   }
   if (lo < 1) return null;
@@ -125,12 +128,10 @@ function byRate(a: Buyer, b: Buyer) {
  * a dearer port across the sea. Candidates arrive with their straight-line km to this quay.
  */
 export function shortlist(origin: Origin, candidates: Candidate[], limits = leadRules): Candidate[] {
-  const floor = origin.kind === 'buy' ? unitCost(origin, 1) : origin.cost === null ? 0 : unitCost(origin, 1);
-  if (floor === null) return [];
   const priced = candidates
     .filter((c) => c.km <= limits.rangeKm)
     .map((c) => ({ c, sell: nthUnit(c.listing.line, c.listing.stock, 'sell', 1) }))
-    .filter((x): x is { c: Candidate; sell: number } => x.sell !== null && x.sell > floor);
+    .filter((x): x is { c: Candidate; sell: number } => pays(origin, 1, x.sell));
   const tie = (a: Candidate, b: Candidate) => a.km - b.km || (a.port < b.port ? -1 : a.port > b.port ? 1 : 0);
   const dear = [...priced].sort((a, b) => b.sell - a.sell || tie(a.c, b.c)).slice(0, limits.evaluate);
   const near = [...priced].sort((a, b) => tie(a.c, b.c)).slice(0, limits.nearby);

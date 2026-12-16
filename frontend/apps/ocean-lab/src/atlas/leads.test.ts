@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import parity from '@shared/data/economy/leads-parity.json';
 import { towns } from './directory';
-import { profile, quote, type Line } from './markets';
+import { costShare, profile, quote, type Line } from './markets';
 import {
   bestBuyers,
   candidatesFor,
@@ -16,6 +16,8 @@ import {
   type Origin,
 } from './leads';
 
+/** Units and profit for the rounding case, shared with MarketLeadsTest.php. */
+const HELD_ROUNDING = [21, 24];
 const byName = (name: string) => towns.find((t) => t.name === name)!;
 const line = (name: string, id: string): Line => profile(byName(name)).line(id);
 const at = (name: string, id: string, stock?: number) => {
@@ -73,6 +75,18 @@ describe('evaluate', () => {
     expect(b.cost).toBeNull();
     expect(b.profit).toBeNull();
     expect(b.proceeds).toBeGreaterThan(0);
+  });
+  it('weighs a held stack by its exact average cost, not a rounded share', () => {
+    // 3849 soldi for 23: the cent shares step 167, 168, 167… and once stopped the search at 2 units.
+    const l = { target: 624, value: 177, flow: 10, swing: 18 };
+    const b = evaluate(
+      { kind: 'held', units: 23, cost: 3849 },
+      { port: 'gn-1', km: 10, listing: { line: l, stock: 606 } },
+    )!;
+    let best = -Infinity;
+    for (let n = 1; n <= 23; n++) best = Math.max(best, quote(l, 606, 'sell', n)! - costShare(3849, 23, n)!);
+    expect(best - b.profit!).toBeLessThanOrEqual(1); // a cent share's rounding
+    expect([b.units, b.profit]).toEqual(HELD_ROUNDING);
   });
   it('returns null when not one unit pays', () => {
     expect(evaluate({ kind: 'held', units: 10, cost: 10 * 100000 }, candidate('Split', 'glass', 419))).toBeNull();

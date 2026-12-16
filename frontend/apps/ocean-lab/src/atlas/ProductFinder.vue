@@ -35,10 +35,13 @@ const visible = computed(() => destinations.value.slice(start.value, start.value
 const prices = shallowRef<Map<string, Offer>>();
 const error = ref('');
 const local = computed(() => posted(props.board, product.value));
-const paid = computed(() => paidEach(props.board.cost?.hold[product.value], props.board.hold[product.value] ?? 0));
+const held = computed(() => props.board.hold[product.value] ?? 0);
 const recorded = computed(() => costRecorded(props.board.cost?.hold[product.value]));
+// An unrecorded cost is unknown, never 0: no margin is shown against it.
+const paid = computed(() => (recorded.value ? paidEach(props.board.cost?.hold[product.value], held.value) : null));
 const silver = (minor: number) => (minor / 100).toFixed(2);
 const margin = (offer: Offer) => {
+  if (held.value > 0 && !recorded.value) return '';
   const here = local.value;
   const cost = paid.value ?? (here && props.board.stock[product.value] !== 0 ? here.buy : null);
   if (cost === null) return '';
@@ -147,10 +150,8 @@ const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.valu
         {{ here.name }} ·
         <template v-if="local">Buy {{ silver(local.buy) }} · Sell {{ silver(local.sell) }}</template>
         <template v-else>Not traded here</template>
-        <template v-if="paid !== null">
-          · Paid {{ silver(paid) }} {{ recorded ? 'on average' : '(no purchase recorded)' }}</template
-        >
-        · Silver per {{ current.unit }}
+        <template v-if="paid !== null"> · Paid {{ silver(paid) }} on average</template
+        ><template v-else-if="held > 0"> · Cost unknown</template> · Silver per {{ current.unit }}
       </p>
       <div class="paging">
         <span role="status">

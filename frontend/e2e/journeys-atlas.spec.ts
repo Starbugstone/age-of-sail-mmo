@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './support/lab';
+import type { Locator } from '@playwright/test';
 test.use({ viewport: { width: 980, height: 600 } });
 test('port names follow the waterfront, night sky, HUD and chart', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-13T22:00:00Z'));
@@ -97,17 +98,55 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await search.press('Enter');
   await expect(atlas.locator('.details strong')).toHaveText('Athens (Piraeus) · GR');
   await atlas.getByRole('button', { name: 'Market', exact: true }).click();
-  await expect(atlas.getByRole('button', { name: 'Buy Grain' })).toBeDisabled();
+  // Away from the quay the trade desk plans a cargo: no Buy button, the reason and a chart action instead.
+  const market = atlas.getByRole('region', { name: 'Local market' });
+  await expect(market).toContainText('Prices only · trade at the quay');
+  await market.getByTestId('market-grain').click();
+  await expect(market.getByRole('button', { name: 'Buy Grain' })).toHaveCount(0);
+  await expect(market.getByText('Trading opens at the quay.')).toBeVisible();
+  await expect(market.getByRole('button', { name: 'Show Athens (Piraeus) on the chart' }).first()).toBeVisible();
   await atlas.getByRole('button', { name: '‹ Map' }).click();
   await search.fill('Venice');
   await search.press('Enter');
   await atlas.getByRole('button', { name: 'Market', exact: true }).click();
-  await atlas.getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
-  await atlas.getByRole('button', { name: 'Buy Grain' }).click();
-  await expect(atlas.getByRole('status')).toContainText('Bought 5 × Grain for 9.30 silver (avg 1.86)');
+  await expect(market).toContainText('Moored · trading open');
+  // The ledger ranks what to buy here by its best buyer. Its row opens the slip on that buyer at the
+  // Best quantity, so the slip's profit per trip is the row's.
+  const top = market.getByRole('listbox', { name: 'Buy here' }).getByRole('option').first();
+  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → .+ · [\d,]+ km/, { timeout: 30000 });
+  const lead = (await top.locator('.lead b').textContent())!.trim();
+  await top.click();
+  const slip = market.getByRole('complementary', { name: 'Order slip' });
+  await expect(slip.locator('dd.big')).toHaveText(lead);
+  const hops = market.getByRole('button', { name: 'Short hops' });
+  await hops.click();
+  await expect(hops).toHaveAttribute('aria-pressed', 'true');
+  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → .+ · [\d,]+ km/);
+  await market.getByRole('button', { name: 'Best trip' }).click();
+  await market.getByTestId('market-grain').click();
+  await market.getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
+  // Solo prices follow the real clock (merchants, regional events): read the quote off the button.
+  const total = async (button: Locator) => Math.round(Number((await button.textContent())!.split('·').pop()) * 100);
+  const buyGrain = market.getByRole('button', { name: 'Buy Grain' });
+  await expect(buyGrain).toHaveText(/^Buy 5 sacks · \d+\.\d\d$/);
+  const paid = await total(buyGrain);
+  await buyGrain.click();
+  await expect(atlas.getByRole('status')).toContainText(
+    `Bought 5 × Grain for ${(paid / 100).toFixed(2)} silver (avg ${(paid / 500).toFixed(2)})`,
+  );
+  // The slip moves to the sacks aboard, ready to sell all five.
+  await expect(market.getByTestId('cargo-grain')).toHaveAttribute('aria-selected', 'true');
+  await expect(market.getByTestId('cargo-grain').getByTestId('paid-hold')).toHaveText(
+    `Paid ${(Math.round(paid / 5) / 100).toFixed(2)} each`,
+  );
+  const sellGrain = market.getByRole('button', { name: 'Sell Grain' });
+  await expect(sellGrain).toHaveText(/^Sell 5 sacks · \d+\.\d\d$/);
+  const received = await total(sellGrain);
   // Selling the same sacks back crosses the same stock: only the spread is lost.
-  await atlas.getByRole('button', { name: 'Sell Grain' }).click();
-  await expect(atlas.getByRole('status')).toContainText('Sold 5 × Grain for 8.41 silver');
+  expect(received).toBeLessThan(paid);
+  expect(received).toBeGreaterThan(paid * 0.85);
+  await sellGrain.click();
+  await expect(atlas.getByRole('status')).toContainText(`Sold 5 × Grain for ${(received / 100).toFixed(2)} silver`);
   await atlas.getByRole('button', { name: '‹ Map' }).click();
   await search.fill('Constantinople');
   await search.press('Enter');

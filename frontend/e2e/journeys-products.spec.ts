@@ -8,7 +8,9 @@ async function nearestFirst(rows: Locator) {
   return ranges;
 }
 
-test('look up a cargo by product, page through the nearest buyers and compare resale', async ({ page }) => {
+test('look up a cargo by product, page through the nearest buyers and compare resale on the order slip', async ({
+  page,
+}) => {
   await page.clock.install({ time: new Date('2026-03-21T09:05:00Z') });
   await page.setViewportSize({ width: 1120, height: 720 });
   await page.goto('/?quality=low');
@@ -30,17 +32,18 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await towns.first().click();
   await atlas.getByRole('button', { name: 'Market', exact: true }).click();
   const market = atlas.getByRole('region', { name: 'Local market' });
-  await market.getByText('Compare resale', { exact: true }).click();
-  const options = market.getByRole('combobox', { name: 'Compare resale at' });
-  await expect(options.locator('option')).toHaveCount(1005);
-  // Expected arrivals may tag a busy or crowded lane, depending on the clock (docs/economy.md#expected-arrivals).
-  await expect(options.locator('option').nth(1)).toHaveText(/^Campalto · IT · 6\.7 km( · (Busy|Crowded) lane)?$/);
-  await expect(options.locator('option').nth(2)).toHaveText(/^Burano · IT · 8\.6 km( · (Busy|Crowded) lane)?$/);
-  await market.getByLabel('Find resale port').fill('sete');
-  await expect(options.locator('option').nth(1)).toContainText('Sète');
-  await options.selectOption('gn-2974733');
-  await expect(market.getByTestId('market-grain')).toContainText('Sète ·');
-  await market.getByRole('button', { name: 'Find a product' }).click();
+  const slip = market.getByRole('complementary', { name: 'Order slip' });
+  // Every good is ranked by its best buyer; the slip lists the lead buyers and "Other port…" by name.
+  await market.getByTestId('market-grain').click();
+  await expect(market.getByTestId('market-grain')).toHaveAttribute('aria-selected', 'true');
+  await slip.getByRole('radio', { name: /Other port/ }).check();
+  const other = slip.getByRole('searchbox', { name: 'Find another port' });
+  await other.fill('sete');
+  await slip.getByRole('button', { name: /^Sète · FR/ }).click();
+  await expect(slip.getByRole('radio', { name: /Sète/ })).toBeChecked();
+  await expect(slip).toContainText(/Sells at Sète for about\s*\d+\.\d\d/);
+  await expect(slip).toContainText(/Profit per trip\s*[+−±]\d+\.\d\d/);
+  await market.getByRole('tab', { name: 'All goods' }).click();
   const finder = market.getByRole('region', { name: 'Find a product' });
   const search = finder.getByRole('searchbox', { name: 'Search products' });
   await expect(search).toBeFocused();
@@ -74,10 +77,15 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await finder.getByLabel('Filter product ports').fill('Marghera');
   await expect(rows).toHaveCount(1);
   await rows.getByRole('button', { name: 'Compare resale at Marghera' }).click();
+  // Compare returns to the trade desk with the good selected and Marghera as the destination.
   const glass = market.getByTestId('market-glass');
-  await expect(glass).toBeFocused();
-  await expect(glass).toContainText(/Marghera · [+-]?\d+\.\d\d silver/);
+  await expect(glass).toHaveAttribute('aria-selected', 'true');
+  await expect(slip.getByRole('radio', { name: /Marghera/ })).toBeChecked();
+  await expect(slip).toContainText(/Sells at Marghera for about\s*\d+\.\d\d/);
   await page.setViewportSize({ width: 390, height: 844 });
+  // On a phone the slip is a bottom sheet: the handle opens its details and links.
+  await market.getByTestId('market-grain').click();
+  await slip.getByRole('button', { name: 'Adjust order' }).click();
   await market.getByRole('button', { name: 'Find ports for Grain' }).click();
   await expect(rows.first()).toContainText('Campalto');
   await expect(rows.first()).toContainText(/Room · (plenty|low|scarce)/);
@@ -95,11 +103,14 @@ test('look up a cargo by product, page through the nearest buyers and compare re
 
   await atlas.getByRole('button', { name: 'Market', exact: true }).click();
   const remote = market.getByTestId('market-grain');
-  await expect(remote).toContainText(/Stock · (plenty|low|scarce) · Room · (plenty|low|scarce)/);
+  await expect(remote).toContainText(/(Plenty in stock|Low stock|Scarce stock)/);
   await expect(remote).not.toContainText(/\d+ in stock/);
-  await expect(remote.getByRole('button', { name: 'Max buy' })).toHaveCount(0);
-  await expect(remote.getByRole('button', { name: 'Buy Grain' })).toBeDisabled();
-  await remote.getByRole('button', { name: 'Find ports for Grain' }).click();
+  await remote.click();
+  await expect(market.getByRole('button', { name: 'Buy Grain' })).toHaveCount(0);
+  await expect(market.getByText('Trading opens at the quay.')).toBeVisible();
+  await expect(market.getByText('Trading opens at the quay.')).toBeInViewport();
+  await slip.getByRole('button', { name: 'Adjust order' }).click();
+  await market.getByRole('button', { name: 'Find ports for Grain' }).click();
   await expect(rows.first()).toContainText(/Stock · (plenty|low|scarce)/);
 
   // Another trade empties the Venice stall. A visible search refreshes without losing its filter.

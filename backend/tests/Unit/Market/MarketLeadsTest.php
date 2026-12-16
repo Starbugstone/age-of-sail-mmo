@@ -71,6 +71,17 @@ final class MarketLeadsTest extends TestCase
         self::assertSame(0, MarketLeads::ladderProceeds([], 5));
     }
 
+    public function testAHeldStackIsWeighedByItsExactAverageCost(): void
+    {
+        // 3849 soldi for 23: the cent shares step 167, 168, 167… and once stopped the search at 2 units.
+        // Same case and numbers as leads.test.ts (HELD_ROUNDING).
+        $leads = new MarketLeads(new MarketRules(self::dir()));
+        $line = ['target' => 624, 'value' => 177, 'flow' => 10, 'swing' => 18];
+        $b = $leads->evaluate(['kind' => 'held', 'units' => 23, 'cost' => 3849], ['port' => 'gn-1', 'km' => 10, 'listing' => ['line' => $line, 'stock' => 606]]);
+        self::assertNotNull($b);
+        self::assertSame([21, 24], [$b['units'], $b['profit']]);
+    }
+
     public function testNothingPaysWhenTheBuyerHasNoRoomOrNoMargin(): void
     {
         $rules = new MarketRules(self::dir());
