@@ -6,6 +6,20 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-15 — Server-ranked trade leads from the cached survey
+
+An online market shows, for each good, the buyers that pay most ([rules](economy.md#trade-leads), [API](api.md#trade-leads)). The browser could not rank them online: remote boards publish bands, not stock, so it cannot price a buyer's curve.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Where it is ranked | On the server, by `MarketLeads`, an exact integer mirror of the browser's `leads.ts`, pinned by `leads-parity.json`. Solo play runs `leads.ts` on its own markets. | One ranking for both modes. Destination stock never leaves the server; only the ranked buyers, their posted price, room band and a proceeds ladder do. |
+| Destination prices | Read from the half-hourly survey that already builds the map average, kept per good under its own cache key in the same pass. | No second survey and no per-request read of other towns; destinations are up to one tick old. Orders placed since are not seen, and nothing is reserved. |
+| Origin | Live quay, capped like **Max buy**; held stacks priced against the recorded average cost. | The proposed quantity is one the captain can actually load and pay for now. |
+| Bounds | 900 km straight-line range, 40 dearest plus 10 nearest buyers priced per good, 3 kept plus the best silver per km (tuning defaults). | A request prices at most 50 buyers per good, with no writes or locks. |
+| Cache size | Packed tuples rather than keyed arrays. | 0.78 MB per tick instead of 1.3 MB; half the cold-read time from the filesystem pool. |
+
+Not decided yet: whether to route by sailing distance instead of straight lines, and whether leads should count a buyer's expected merchant calls before arrival.
+
 ## 2026-12-15 — Choose the fastest safe way to the waypoint
 
 Compare progress under oars, direct sail and a pair of tacks whenever the pilot evaluates the wind and bearing. The pilot can take a clear tack away from a nearby island. Keep the existing server step and weather history so live and offline voyages use the same decisions. [Voyage pilot and clearance checks](movement-sync.md#offline-voyages)

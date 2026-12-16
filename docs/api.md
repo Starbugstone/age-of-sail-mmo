@@ -68,6 +68,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | GET | `/api/v1/markets/{port}` | [Market prices](#markets) with exact quantities at the quay and availability bands elsewhere |
 | GET | `/api/v1/markets/product/{commodity}?ports=gn-3181402,gn-3164603` | [Product offers](#product-offers) at up to eight ports |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, maxTotal\|minTotal}` → 200 `{board, receipt}` |
+| GET | `/api/v1/markets/{port}/leads` | [Trade leads](#trade-leads): the best buyers for each good listed here and each good aboard |
 | GET | `/api/v1/arrivals` | [Expected arrivals](#expected-arrivals) per port: `{serverTimeMs, fromMs, untilMs, nextMs, windowMs, levels, ports: {port: {level, npcTraders}}}` |
 | GET | `/api/v1/markets/history/{commodity}?port=gn-3164603` | [Price history](#price-history) of one good at one port, or its map average without `port` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
@@ -175,6 +176,23 @@ For exact stock the tab’s captain needs a live helm at this quay, stopped belo
 `buy` and `sell` are the posted prices in soldi for the next unit from the captain’s perspective, read from the live stock on the same curve that prices orders ([order pricing](economy.md#order-pricing)); a larger order averages further along the curve. `stockBand` describes goods available for purchase and `roomBand` describes room for deliveries. Each is `scarce`, `low` or `plenty` under the [shared thresholds](economy.md#find-a-market-for-a-product). The product list always gives bands. Prices remain visible when either quantity is zero. The server uses one instant, one bounded stock read and the same reserve overrides, recovery and merchant deliveries as the boards. The read creates no captain or stock and reserves no goods. The trade endpoint prices the whole order again when the captain orders.
 
 The request requires a signed-in account and shares the market rate limit and optional captain-pin check. An invalid port list returns 422 `invalid_ports`, an unknown good returns 422 `unknown_goods` and any unknown port rejects the page with 404 `port_unknown`.
+
+#### Trade leads
+
+`GET /api/v1/markets/{port}/leads` answers "where does each good sell for the most" for the signed-in captain at that port ([trade leads](economy.md#trade-leads)). It is read-only and can be called anywhere, like a board. Response:
+
+```json
+{"leads": {"port": "gn-3164603", "tick": 998142, "surveyedAtMs": 1797161400000, "serverTimeMs": 1797162210000,
+  "limits": {"rangeKm": 900, "evaluate": 40, "nearby": 10, "keep": 3},
+  "buy":  {"glass": [{"port": "gn-2995469", "km": 655, "sell": 1346, "roomBand": "plenty", "units": 44, "cost": 29763, "proceeds": 57581, "profit": 27818, "cap": 44, "ladder": [[1, 1346], [2, 2692], [5, 6716], [10, 13389], [20, 26600], [44, 57581]]}]},
+  "held": {"olive-oil": [{"port": "gn-3190261", "km": 419, "sell": 300, "roomBand": "plenty", "units": 60, "cost": 11520, "proceeds": 17799, "profit": 6279, "cap": 60, "ladder": [[1, 300], [2, 599], [5, 1499], [10, 2995], [20, 5978], [50, 14861], [60, 17799]]}]}}}
+```
+
+- `buy` has one entry per good listed at `{port}`: buying here at the **live** stock, capped like **Max buy** by the captain's purse, free hold (the active hull's capacity) and the stock. `held` has one entry per good in the captain's hold, priced against its recorded cost (`cost` and `profit` are null when the stack's cost is unrecorded). A good can appear in both. An empty list means no buyer in range pays. Before the first order the captain has the starting purse and an empty hold, so `held` is `{}`.
+- Each list is the `keep` most profitable buyers, then the best silver per km if it is not already among them. Buyers are other towns that list the good within `rangeKm` straight-line km of the quay (settlement positions), shortlisted as the `evaluate` dearest posted sell prices above the first unit's cost plus the `nearby` nearest of those. Limits are the tuning defaults in `coastal-markets.json` (`leads`).
+- `units` is the quantity whose last unit still pays (sold along the buyer's curve, capped by its room below twice its reserve). `sell` and `roomBand` are what the buyer's board posts for one unit; `sell` equals the first rung. `ladder` gives the whole-sale proceeds at 1, 2, 5, 10… units up to `cap`, plus `units`; clients read other quantities on the straight line between rungs, which is never above the real proceeds. Prices are soldi.
+- Destination prices come from the half-hourly market survey of tick `tick`, which starts at `surveyedAtMs` (the survey itself is taken by the first cron run or request of that tick), so they can be up to one tick old; the local side is live. Nothing is reserved. The algorithm is `MarketLeads` (PHP) and `leads.ts` (browser), pinned by [`leads-parity.json`](../shared/data/economy/leads-parity.json).
+- Same session, captain header, rate limit and captain-pin check as the board. Errors: 401 `unauthenticated`, 404 `port_unknown`, 409 `captain_unknown`, 429 `rate_limited`.
 
 #### Price history
 

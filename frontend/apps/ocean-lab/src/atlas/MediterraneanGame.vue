@@ -9,6 +9,7 @@ import {
   onBeforeUnmount,
   watchEffect,
   watch,
+  provide,
 } from 'vue';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
 import type { RosterEntry } from '@aos/net-sync';
@@ -29,6 +30,7 @@ import { fittingNames } from './shipyard';
 import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
 import { useSound } from './useSound';
+import { tradeSoundKey } from './tradeSound';
 import { groundKindLabel } from './fishing';
 import { browserStore, memoryStore } from './soloStore';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
@@ -104,6 +106,8 @@ function plotOffshore() {
 }
 const ship = shallowRef<Reading>();
 const { sound, soundStatus, changeSound, bindAudio } = useSound(props.account, online ? undefined : store);
+// The market's trade cues follow the same mute and effects volume as the sea.
+provide(tradeSoundKey, () => sound.value);
 const error = ref(''),
   chart = ref(false),
   hide = ref(false);

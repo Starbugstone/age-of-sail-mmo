@@ -50,8 +50,10 @@ final class MarketController extends AbstractController
         try {
             $markets->adjust($admin, $town, $key, $rev, $seen, $data->getInt('stock', -1), $data->getInt('target', -1), $data->getInt('price', -1), $data->getInt('recovery', -1), 'reset' === $data->getString('action'));
             // The index is a half-hourly snapshot; an admin edit rebuilds it at once.
-            $index->forget();
             $this->addFlash('success', sprintf('Updated %s in %s.', str_replace('-', ' ', $key), $town['name']));
+            if (!$index->forget()) {
+                $this->addFlash('error', 'The map index could not be refreshed: it shows the old price until the next half hour.');
+            }
         } catch (\DomainException $e) {
             $this->addFlash('error', $e->getMessage());
         }

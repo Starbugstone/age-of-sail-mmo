@@ -170,7 +170,7 @@ export function advance(
 export function rest(town: Pick<Town, 'id' | 'rank'>, id: string, tick: number, events: RegionalEvents = soloEvents) {
   return advance(town, id, profile(town).line(id).target, 0, tick, undefined, events);
 }
-type Band = 'plenty' | 'low' | 'scarce';
+export type Band = 'plenty' | 'low' | 'scarce';
 export type PublicQuote = { buy: number; sell: number; stockBand: Band; roomBand: Band };
 export type Offer = PublicQuote & { port: string };
 

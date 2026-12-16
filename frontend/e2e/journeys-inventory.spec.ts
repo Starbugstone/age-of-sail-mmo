@@ -95,9 +95,12 @@ test('reads fish with no recorded cost as paid zero, aboard and on the quay', as
   await expect(towns.first()).toContainText('Venice');
   await towns.first().click();
   await atlas.getByRole('button', { name: 'Market', exact: true }).click();
-  const fish = atlas.getByRole('region', { name: 'Local market' }).getByTestId('market-fresh-fish');
-  await expect(fish.getByTestId('paid-hold')).toHaveText('Paid 0.00 each · no purchase recorded', { timeout: 30000 });
-  await expect(fish).toContainText(/Sell here \+\d+\.\d\d each vs paid/);
+  const market = atlas.getByRole('region', { name: 'Local market' });
+  const fish = market.getByTestId('cargo-fresh-fish');
+  // Unrecorded cost is never read as paid 0 on the trade desk: the row shows the proceeds, not a profit.
+  await expect(fish.getByTestId('paid-hold')).toHaveText('Cost unknown', { timeout: 30000 });
+  await expect(fish).toContainText(/\d+\.\d\d here/);
+  await expect(fish).not.toContainText(/[+−]\d+\.\d\d here/);
   // The fallback is display-only: the save still records no cost for the fish.
   const read = async () => {
     const saved = await page.evaluate(() => localStorage.getItem('maestrale.solo.trade.v1'));
@@ -106,14 +109,17 @@ test('reads fish with no recorded cost as paid zero, aboard and on the quay', as
   expect((await read()).cost.hold['fresh-fish'] ?? null).toBeNull();
 
   // Buying 2 crates counts the 6 unrecorded ones as paid 0: the 8 average what the 2 cost.
-  await fish.getByRole('spinbutton', { name: 'Quantity of Fresh fish' }).fill('2');
-  const buy = fish.getByRole('button', { name: 'Buy Fresh fish', exact: true });
+  await fish.click();
+  const slip = market.getByRole('complementary', { name: 'Order slip' });
+  await expect(slip).toContainText('Cost unknown');
+  await slip.getByRole('button', { name: 'Buy · load' }).click();
+  await slip.getByRole('spinbutton', { name: 'Quantity of Fresh fish' }).fill('2');
+  const buy = slip.getByRole('button', { name: 'Buy Fresh fish', exact: true });
   await expect(buy).toBeEnabled({ timeout: 30000 });
-  const total = Math.round(Number(await buy.locator('strong').textContent()) * 100);
+  await expect(buy).toHaveText(/^Buy 2 crates · \d+\.\d\d$/);
+  const total = Math.round(Number((await buy.textContent())!.split('·').pop()!.trim()) * 100);
   await buy.click();
-  await expect(fish.getByTestId('paid-hold')).toHaveText(
-    'Paid ' + (Math.round(total / 8) / 100).toFixed(2) + ' each on average',
-  );
+  await expect(fish.getByTestId('paid-hold')).toHaveText('Paid ' + (Math.round(total / 8) / 100).toFixed(2) + ' each');
   const after = await read();
   expect(after.hold['fresh-fish']).toBe(8);
   expect(after.cost.hold['fresh-fish']).toBe(total);

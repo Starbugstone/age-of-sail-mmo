@@ -176,7 +176,10 @@ async function save() {
             <small>{{ g.km.toLocaleString('en') }} km</small>
           </li>
         </ul>
-        <p>Compare resale prices at the market. The entrepôt can keep cargo for collection at another port.</p>
+        <p>
+          The market’s trade desk names the ports that pay most for each cargo. The entrepôt can keep cargo for
+          collection at another port.
+        </p>
         <p data-testid="tavern-sea-rumour">{{ seaRumour }}</p>
         <p v-if="plan.landmark">Look for {{ plan.landmark?.name }} above the harbour.</p>
       </template>
