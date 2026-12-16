@@ -126,7 +126,7 @@ Apply `Version20261215190000` before deploying the new account mapping. Older co
 
 ### Captains
 
-An account may own several captains (3 by default; administrators change the limit globally or per account) and sails one per game tab, so several at once ([several captains](captains.md)). Movement, [market](#markets), wardrobe and inventory requests take an optional `X-Maestrale-Captain: <captain id>` header naming the tab's captain ([tabs](captains.md#tabs)); the server accepts only a captain of the signed-in account (otherwise 409 `captain_unknown`) and uses the account's default captain without the header. The bootstrap and guide endpoints use the default captain. `GET /api/v1/captains` lists them for the game: `{"activeCaptainId": 12, "limit": 3, "captains": [{"id": 12, "name": "Calico Jack", "active": true}], "links": {"captains": "/account/captains"}}`, where `activeCaptainId` and `active` mark the default (`activeCaptainId` null and an empty list before the first captain). Commissioning another captain and changing the default are HTML forms on `/account/captains`, not API calls.
+An account may own several captains (3 by default; administrators change the limit globally or per account) and sails one per game tab, so several at once ([several captains](captains.md)). Movement, [market](#markets), wardrobe, inventory and [chart pin](#chart-pins) requests take an optional `X-Maestrale-Captain: <captain id>` header naming the tab's captain ([tabs](captains.md#tabs)); the server accepts only a captain of the signed-in account (otherwise 409 `captain_unknown`) and uses the account's default captain without the header. The bootstrap and guide endpoints use the default captain. `GET /api/v1/captains` lists them for the game: `{"activeCaptainId": 12, "limit": 3, "captains": [{"id": 12, "name": "Calico Jack", "active": true}], "links": {"captains": "/account/captains"}}`, where `activeCaptainId` and `active` mark the default (`activeCaptainId` null and an empty list before the first captain). Commissioning another captain and changing the default are HTML forms on `/account/captains`, not API calls.
 
 ### Captain
 
@@ -216,6 +216,17 @@ The public feed of large orders and regional market events ([persistent economy]
 - **Errors**: 401 `unauthenticated`, 409 `captain_unknown` (the header names another account's captain), 409 `no_captain` (watch or seen without a captain), 422 `invalid_input` (unknown fields or a malformed body), 429 `rate_limited`.
 
 The account's naming choice is an HTML form on `/account` (`POST /account/market-name`, CSRF token `market-name`, `marketName=shown|hidden`), not an API endpoint.
+
+### Chart pins
+
+A captain's own pins on the world chart ([chart pins](chart-pins.md)). Signed-in accounts only: a guest gets 401 and keeps pins in the page. The tab's `X-Maestrale-Captain` header applies; without it the routes act on the default captain. Every success answers the captain's whole list, oldest first, with `Cache-Control: private, no-store`: `{"pins": [{"id": "0123456789abcdef0123456789abcdef", "x": -233984, "z": 827901, "icon": "pin", "good": "cork", "port": "gn-3164603", "note": "Cheap in spring"}], "limit": 100}`. `x` and `z` are world metres; `icon` is a mark id from `shared/data/world/chart-pins.json`; `good` and `port` are a commodity id and a settlement id, or null.
+
+- **List** `GET /api/v1/captain/pins`. Captain read rate limit.
+- **Set** `PUT /api/v1/captain/pins/{id} {x, z, icon, good?, port?, note?}`: adds the pin, or changes the one with that id. `id` is 32 lowercase hexadecimal characters chosen by the game (anything else is 404). With `port`, the server takes the town's own position and `x` and `z` may be left out; without it they must be whole metres inside the chart bounds. `note` is tidied to one line of at most 60 characters. A town carries one pin per good: a second pin of the same good at the same town changes the first, and the answer shows it under its existing id. Repeating a request changes nothing.
+- **Remove** `DELETE /api/v1/captain/pins/{id}` with an empty JSON object as body (state-changing requests are JSON). Removing a pin that is gone succeeds.
+- **Errors**: 401 `unauthenticated`, 409 `captain_unknown` (the header names another account's captain), 409 `no_captain`, 409 `pin_limit` (the chart already holds `limit` pins; changes to existing pins still pass), 422 `invalid_input` with `fields` (unknown mark, good, town or field, a place off the chart, a note that is too long), 429 `rate_limited` (writes: a burst of 30, then 10 per 10 seconds per account).
+
+A write locks the captain row and nothing else, and keeps the captain's `revision` ([storage and concurrency](chart-pins.md#storage-and-concurrency)).
 
 ### Expected arrivals
 

@@ -600,6 +600,7 @@ const topRumour = computed(() => rumours.value[0]);
       :arrivals="arrivals"
       @compare="compareProduct"
       @history="chart"
+      @notice="message = $event"
     />
     <div v-else-if="tab === 'store'" class="store">
       <p v-if="!canTrade" class="readonly" role="note">

@@ -63,6 +63,12 @@ framework:
             policy: token_bucket
             limit: 10
             rate: { interval: '1 minute', amount: 2 }
+        # Chart pin writes (docs/api.md#chart-pins), per user. A captain pins a page of the product
+        # finder in a few seconds; reads use captain_read.
+        chart_pins:
+            policy: token_bucket
+            limit: 30
+            rate: { interval: '10 seconds', amount: 10 }
 
         # Guests (docs/movement-sync.md#guests): lower than captains, keyed by the guest key from
         # the session. A well-behaved client sends at most 2.5 intents/s and 1 sync per 3 s.
