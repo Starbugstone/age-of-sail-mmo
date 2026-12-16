@@ -70,6 +70,13 @@ const destinations = computed(() => matchingPorts(props.ports, filter.value, pro
 const start = computed(() => page.value * offersPerPage);
 const end = computed(() => Math.min(start.value + offersPerPage, destinations.value.length));
 const nearest = computed(() => order.value === 'nearest');
+// Column heads double as sort buttons; pressing the active one goes back to nearest first.
+const sorts: { value: PortOrder; label: string; arrow: string; note: string }[] = [
+  { value: 'nearest', label: 'Port', arrow: '↑', note: 'Nearest first' },
+  { value: 'buy', label: 'Buy', arrow: '↑', note: 'Lowest buy price first' },
+  { value: 'sell', label: 'Sell', arrow: '↓', note: 'Highest sell price first' },
+  { value: 'difference', label: 'Gain vs here', arrow: '↓', note: 'Best gain over the local buy price first' },
+];
 const targets = computed(() => (nearest.value ? destinations.value.slice(start.value, end.value) : null));
 const prices = shallowRef<Map<string, Offer>>();
 const ranked = computed(() => {
@@ -192,12 +199,6 @@ watch(
           <option value="Exporter">Exporters</option>
           <option value="Importer">Importers</option>
         </select>
-        <select v-model="order" class="order" aria-label="Sort ports">
-          <option value="nearest">Nearest first</option>
-          <option value="buy">Lowest buy price</option>
-          <option value="sell">Highest sell price</option>
-          <option value="difference" :disabled="localBuy === null">Best vs here</option>
-        </select>
       </div>
       <p class="origin">
         {{ here.name }} ·
@@ -211,12 +212,28 @@ watch(
           <template v-if="destinations.length">{{ start + 1 }}–{{ end }} of {{ destinations.length }} ports</template>
           <template v-else>No matching ports</template>
           <small
-            ><template v-if="online && !nearest">Destination prices from the half-hour survey · </template>Straight line
-            from {{ here.name }}</small
+            >{{ sorts.find(({ value }) => value === order)?.note }} ·
+            <template v-if="online && !nearest">destination prices from the half-hour survey</template
+            ><template v-else>straight line from {{ here.name }}</template></small
           >
         </span>
         <button :disabled="page === 0" aria-label="Previous ports" @click="page--">‹ Prev</button>
         <button :disabled="end >= destinations.length" aria-label="Next ports" @click="page++">Next ›</button>
+      </div>
+      <div class="sorts" role="group" aria-label="Sort ports">
+        <button
+          v-for="sort in sorts"
+          :key="sort.value"
+          :aria-pressed="order === sort.value"
+          :aria-label="'Sort by ' + sort.note.toLowerCase()"
+          :disabled="sort.value === 'difference' && localBuy === null"
+          :title="
+            sort.value === 'difference' && localBuy === null ? 'Not sold here, so there is no local price' : sort.note
+          "
+          @click="order = order === sort.value ? 'nearest' : sort.value"
+        >
+          {{ sort.label }} <span aria-hidden="true">{{ order === sort.value ? sort.arrow : '↕' }}</span>
+        </button>
       </div>
       <div ref="results" class="results" aria-label="Ports trading this product" role="list">
         <div v-if="error" class="error" role="alert">{{ error }} <button @click="reload++">Retry prices</button></div>
@@ -412,6 +429,7 @@ small {
   color: #c7d4d7;
   font-size: 0.9em;
 }
+.sorts,
 article {
   display: grid;
   gap: 0.5em;
@@ -419,6 +437,35 @@ article {
   align-items: center;
   padding: 0.6em 0.95em;
   overflow-wrap: anywhere;
+}
+.sorts {
+  flex: none;
+  padding-block: 0.4em;
+  border-bottom: 1px solid #807156;
+  background: #1a2d38;
+  /* Reserve the same gutter as the scrolling list so the heads sit over their columns. */
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.results {
+  scrollbar-gutter: stable;
+}
+.sorts button {
+  justify-self: start;
+  min-height: 2.2em;
+  padding: 0.2em 0.6em;
+  font-weight: 650;
+  background: transparent;
+  border-color: transparent;
+}
+.sorts button[aria-pressed='true'],
+.sorts button[aria-pressed='true']:hover:enabled {
+  color: #112630;
+  background: #ffda98;
+  border-color: #ffda98;
+}
+.sorts button span {
+  margin-left: 0.2em;
 }
 article:nth-child(even) {
   background: #1d303b;
@@ -488,8 +535,12 @@ article:nth-child(even) {
   .filters select {
     width: 100%;
   }
-  .order {
-    grid-column: 1 / -1;
+  .sorts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.3em;
+  }
+  .sorts button {
+    justify-self: stretch;
   }
   .catalogue {
     grid-template-columns: repeat(2, minmax(0, 1fr));
