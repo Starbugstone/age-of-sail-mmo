@@ -35,7 +35,7 @@ const mine: Mine = { watch: ['salt'], carried: ['grain'], seenId: 3, name: 'Bian
 const answer = {
   moves: [order],
   mine: { ...mine, away: { entries: [order], more: true } },
-  limits: { watch: 8, thresholdBp: 500 },
+  limits: { watch: 8, thresholdBp: 400 },
   serverTimeMs: 1_765_800_600_000,
 };
 

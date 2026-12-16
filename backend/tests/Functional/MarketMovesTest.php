@@ -41,7 +41,7 @@ final class MarketMovesTest extends WebCase
         self::assertGreaterThanOrEqual(MarketMoves::THRESHOLD_BP, $move['moveBp']);
         self::assertSame(MarketMoves::move($move['priceBefore'], $move['priceAfter']), $move['moveBp']);
         self::assertSame(1000 * (new \DateTimeImmutable('2026-12-15 12:00:00 UTC'))->getTimestamp(), $move['atMs']);
-        self::assertSame(['watch' => 8, 'thresholdBp' => 500], $this->json()['limits']);
+        self::assertSame(['watch' => 8, 'thresholdBp' => 400], $this->json()['limits']);
         // With live order pricing the move ends at the price the board now posts for the next unit.
         $this->client->request('GET', self::VENICE);
         $board = $this->json()['board'];

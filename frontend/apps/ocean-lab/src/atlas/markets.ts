@@ -72,6 +72,8 @@ export type Trade = {
   wants: string[];
   /** Trading-merchant calls a day per listed good (absent: none). */
   traffic?: Record<string, number>;
+  /** Percent a wanting town pays on top of wantBias for its distance from the nearest maker (absent: none). */
+  premium?: Record<string, number>;
 };
 const prices: Record<string, number> = rules.baseMinor;
 const regional = new Map(catalogue.goods.map((g) => [g.id, g]));
@@ -93,19 +95,24 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
   function line(id: string) {
     const good = regional.get(id);
     const code = Math.floor(seed / 13) + order.indexOf(id) * 37;
+    const made = t.makes.includes(id);
     const bias =
       id === t.export
         ? -22
         : id === t.import
           ? 25
-          : t.makes.includes(id)
+          : made
             ? -catalogue.produceBias
             : t.wants.includes(id)
               ? catalogue.wantBias
               : 0;
-    const reserve = good ? Math.max(4, Math.floor((tier.reserve * good.reservePercent) / 100)) : tier.reserve;
+    // A scarce good is stocked deeper where it is made; distance from the nearest maker raises the price only.
+    const reserve = good
+      ? Math.max(4, Math.floor((tier.reserve * good.reservePercent) / 100)) * (made ? (good.makerReserve ?? 1) : 1)
+      : tier.reserve;
+    const premium = t.premium?.[id] ?? 0;
     const target = Math.max(2, Math.floor((reserve * (100 - bias + (code % 15) - 7)) / 100));
-    const value = Math.floor(((good?.baseMinor ?? prices[id]!) * (100 + bias + (code % 11) - 5)) / 100);
+    const value = Math.floor(((good?.baseMinor ?? prices[id]!) * (100 + bias + premium + (code % 11) - 5)) / 100);
     // Recovery scales with the line (the tier flow at the tier reserve, a share of it for a small
     // line) and with its merchant traffic: recoveryCallsPerDay calls a day double it.
     const busy = rules.merchants.recoveryCallsPerDay,

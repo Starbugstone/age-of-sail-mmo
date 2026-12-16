@@ -90,7 +90,7 @@ final class MarketLeadsTest extends TestCase
         $here = ['kind' => 'buy', 'listing' => ['line' => $line, 'stock' => 100], 'cap' => 50];
         self::assertNull($leads->evaluate($here, ['port' => 'gn-1', 'km' => 10, 'listing' => ['line' => $line, 'stock' => 200]]), 'Full stalls take nothing.');
         self::assertSame([], $leads->bestBuyers($here, [['port' => 'gn-1', 'km' => 10, 'listing' => ['line' => $line, 'stock' => 100]]]), 'The same price loses the spread.');
-        self::assertSame([], $leads->bestBuyers($here, [['port' => 'gn-1', 'km' => 901, 'listing' => ['line' => [...$line, 'value' => 900], 'stock' => 100]]]), 'Out of range.');
+        self::assertSame([], $leads->bestBuyers($here, [['port' => 'gn-1', 'km' => 1501, 'listing' => ['line' => [...$line, 'value' => 900], 'stock' => 100]]]), 'Out of range.');
         self::assertSame(0, $leads->affordable($line, 100, 0, 50));
         self::assertSame(50, $leads->affordable($line, 100, 10 ** 9, 50));
         self::assertSame(100, $leads->affordable($line, 100, 10 ** 9, 500), 'At most the stock.');

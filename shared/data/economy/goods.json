@@ -1,9 +1,11 @@
 {
   "version": 1,
-  "note": "Mediterranean speciality and luxury goods, traded only where tools/economy/port-goods.mjs lists them (port-goods.json). Origins are gameplay regions in degrees, not historical production claims. baseMinor is the map-wide value of one unit in soldi; reservePercent scales the tier reserve. The seven staples stay in commodities.json and coastal-markets.json.",
+  "note": "Mediterranean speciality and luxury goods, traded only where tools/economy/port-goods.mjs lists them (port-goods.json). Origins are gameplay regions in degrees, not historical production claims. baseMinor is the map-wide value of one unit in soldi; reservePercent scales the tier reserve, and makerReserve multiplies it again where the good is made (absent: 1). A wanting town pays wantBias at wantDistanceKm from the nearest maker, rising in a straight line to wantFarBias at wantFarKm. The seven staples stay in commodities.json and coastal-markets.json.",
   "produceBias": 35,
   "wantBias": 45,
   "wantDistanceKm": 350,
+  "wantFarBias": 75,
+  "wantFarKm": 1800,
   "maxMade": 2,
   "wantsByRank": [6, 4, 2, 1],
   "staplesByRank": [7, 6, 5, 4],
@@ -19,6 +21,7 @@
       "class": "speciality",
       "baseMinor": 950,
       "reservePercent": 40,
+      "makerReserve": 2,
       "origins": [
         {
           "region": "Venetian lagoon",
@@ -37,6 +40,7 @@
       "class": "speciality",
       "baseMinor": 1300,
       "reservePercent": 30,
+      "makerReserve": 3,
       "origins": [
         {
           "region": "Apuan coast",
@@ -105,6 +109,7 @@
       "class": "speciality",
       "baseMinor": 420,
       "reservePercent": 70,
+      "makerReserve": 2,
       "origins": [
         {
           "region": "Gulf of Patras and Zante",
@@ -255,6 +260,7 @@
       "class": "luxury",
       "baseMinor": 1800,
       "reservePercent": 25,
+      "makerReserve": 2,
       "origins": [
         {
           "region": "Gulf of Smyrna",
@@ -392,6 +398,7 @@
       "class": "luxury",
       "baseMinor": 2200,
       "reservePercent": 15,
+      "makerReserve": 4,
       "origins": [
         {
           "region": "Chios",

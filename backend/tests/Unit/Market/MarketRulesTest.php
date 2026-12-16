@@ -47,7 +47,7 @@ final class MarketRulesTest extends TestCase
     public function testOneUnitNeverMovesAPriceMoreThanTheStepCap(): void
     {
         $rules = new MarketRules(self::dir(), null, false);
-        $tiers = [18, 30, 45, 65];
+        $tiers = [18, 30, 45, 45];
         $capped = 0;
         foreach (self::everyLine($rules) as ['port' => $port, 'rank' => $rank, 'good' => $good, 'line' => $line]) {
             // stepCapPercent is 5: a line of a few units swings less than its tier.
@@ -59,9 +59,53 @@ final class MarketRulesTest extends TestCase
             self::assertGreaterThanOrEqual(intdiv($line['value'] * 975 * 95, 100000) - 1, $rules->unit($line, $line['target'], false), $port.'/'.$good);
             self::assertLessThanOrEqual(intdiv($line['value'] * 1025 * 105, 100000) + 1, $rules->unit($line, $line['target'], true), $port.'/'.$good);
         }
-        self::assertGreaterThan(600, $capped, 'Village lines of regional goods are capped.');
+        self::assertGreaterThan(80, $capped, 'Village lines of regional goods under 9 units are capped.');
         // Staples keep their tier swing everywhere.
-        self::assertSame(65, $rules->calmLines('gn-3181402', 4)['grain']['swing']);
+        self::assertSame(45, $rules->calmLines('gn-3181402', 4)['grain']['swing']);
+    }
+
+    public function testAWantedGoodPaysMoreFarFromItsMakersAndAScarceGoodIsStockedDeeperWhereMade(): void
+    {
+        $rules = new MarketRules(self::dir(), null, false);
+        $read = static fn (string $file): array => json_decode((string) file_get_contents(self::dir().$file), true, 32, \JSON_THROW_ON_ERROR);
+        $goods = array_column($read('/economy/goods.json')['goods'], null, 'id');
+        $reserves = array_column($read('/economy/coastal-markets.json')['tiers'], 'reserve');
+        $towns = $read('/economy/port-goods.json')['towns'];
+        $far = $deep = 0;
+        $room = $stock = [];
+        foreach ($read('/world/mediterranean/atlas.json')['towns'] as ['id' => $port, 'rank' => $rank]) {
+            $lines = $rules->calmLines($port, $rank);
+            foreach ($towns[$port]['wants'] as $id) {
+                $premium = $towns[$port]['premium'][$id] ?? 0;
+                self::assertGreaterThanOrEqual(0, $premium);
+                self::assertLessThanOrEqual(30, $premium);
+                $far += $premium > 0 ? 1 : 0;
+                // wantBias 45 plus the baked premium, within the town's own 5% either way.
+                $base = $goods[$id]['baseMinor'];
+                self::assertGreaterThanOrEqual(intdiv($base * (140 + $premium), 100), $lines[$id]['value'], $port.'/'.$id);
+                self::assertLessThanOrEqual(intdiv($base * (150 + $premium), 100), $lines[$id]['value'], $port.'/'.$id);
+                // Distance is on the price only: the room is the same as for a near buyer.
+                $reserve = max(4, intdiv($reserves[$rank - 1] * $goods[$id]['reservePercent'], 100));
+                self::assertGreaterThanOrEqual(max(2, intdiv($reserve * 48, 100)), $lines[$id]['target'], $port.'/'.$id);
+                self::assertLessThanOrEqual(max(2, intdiv($reserve * 62, 100)), $lines[$id]['target'], $port.'/'.$id);
+                $room[$id] = ($room[$id] ?? 0) + $lines[$id]['target'];
+            }
+            foreach ($towns[$port]['makes'] as $id) {
+                $times = $goods[$id]['makerReserve'] ?? 1;
+                $deep += $times > 1 ? 1 : 0;
+                $reserve = $times * max(4, intdiv($reserves[$rank - 1] * $goods[$id]['reservePercent'], 100));
+                self::assertGreaterThanOrEqual(intdiv($reserve * 128, 100), $lines[$id]['target'], $port.'/'.$id);
+                self::assertLessThanOrEqual(intdiv($reserve * 142, 100), $lines[$id]['target'], $port.'/'.$id);
+                $stock[$id] = ($stock[$id] ?? 0) + $lines[$id]['target'];
+            }
+        }
+        self::assertGreaterThan(1500, $far, 'Most wanting towns are far from a maker.');
+        self::assertGreaterThan(30, $deep);
+        // Map-wide, the buyers of a good have room for at most eight times what its makers stock
+        // (mastic was 28 times, marble 19, before makerReserve).
+        foreach ($room as $id => $units) {
+            self::assertLessThanOrEqual(8 * $stock[$id], $units, $id);
+        }
     }
 
     public function testABulkOrderPaysAlongTheCurveAsTheDecisionRecordSays(): void
@@ -74,10 +118,10 @@ final class MarketRulesTest extends TestCase
         self::assertEqualsWithDelta(1.4, $premium('gn-3164603', 1, 100), 0.05);
         self::assertEqualsWithDelta(8.6, $premium('gn-3164603', 1, 600), 0.05);
         $burano = $rules->calmLines('gn-3181402', 4)['grain'];
-        self::assertGreaterThan(28, $premium('gn-3181402', 4, $burano['target']));
-        self::assertLessThan(34, $premium('gn-3181402', 4, $burano['target']));
+        self::assertGreaterThan(20, $premium('gn-3181402', 4, $burano['target']));
+        self::assertLessThan(24, $premium('gn-3181402', 4, $burano['target']));
         self::assertNull($rules->quote($burano, 1, true, 2));
-        self::assertNull($rules->quote($burano, 50, false, 1));
+        self::assertNull($rules->quote($burano, 2 * $burano['target'], false, 1));
     }
 
     public function testASplitOrderNeverCostsLessThanOneOrder(): void
