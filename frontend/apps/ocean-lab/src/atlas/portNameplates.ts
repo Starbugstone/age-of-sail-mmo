@@ -11,7 +11,7 @@ import './portNameplates.css';
 // Stay inside the waterfront's 2,300 m draw distance, including the 80 m between coast updates.
 export const PORT_NAMES = { fadeStartM: 1500, fadeEndM: 2200, maxLabels: 4, marginPx: 6 };
 const HUD_MARKS =
-  '.mp-captain-label:not([hidden]), .mp-badge, .world-waypoint:not([hidden]), .sailing .plaque, .sailing .conditions, .sailing .menu-button, .guest-strip';
+  '.mp-captain-label:not([hidden]), .mp-badge, .world-waypoint:not([hidden]), .sailing .plaque, .sailing .conditions, .sailing .menu-button, .sailing .quick-action, .guest-strip';
 
 type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 type Size = Pick<DOMRect, 'width' | 'height'>;

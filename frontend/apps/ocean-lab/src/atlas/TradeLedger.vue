@@ -1,12 +1,21 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
-import { roleKind, signed, silver, type BuyRow, type HeldRow, type LeadSort, type LedgerPick } from './tradeDesk';
+import {
+  chipParts,
+  roleKind,
+  signed,
+  silver,
+  type BuyRow,
+  type HeldRow,
+  type LeadSort,
+  type LedgerPick,
+} from './tradeDesk';
 import type { LeadStatus } from './tradeLeads';
 
 /**
  * The left page of the trade desk: what you carry and what to buy here, each with the buyer that
- * pays most for it. A row selects the good for the order slip; ↑/↓ move between rows, Enter goes
- * to the slip.
+ * pays most for it. ↑/↓ move the selection between rows; a tap, Enter or Space activates a row
+ * (the market selects it and, in one pane, opens the order sheet).
  */
 const props = defineProps<{
   held: HeldRow[];
@@ -16,8 +25,14 @@ const props = defineProps<{
   status: LeadStatus;
   stamp: (LedgerPick & { text: string; key: number }) | null;
   reduced: boolean;
+  /** The order sheet is open over the ledger: nothing here takes focus or taps. */
+  locked?: boolean;
 }>();
-const emit = defineEmits<{ select: [pick: LedgerPick]; sort: [LeadSort]; enter: [] }>();
+const emit = defineEmits<{
+  select: [pick: LedgerPick];
+  activate: [pick: LedgerPick, via: 'pointer' | 'key'];
+  sort: [LeadSort];
+}>();
 const root = ref<HTMLElement>();
 const isSelected = (id: string, group: LedgerPick['group']) =>
   props.selected?.id === id && props.selected.group === group;
@@ -44,7 +59,8 @@ function key(e: KeyboardEvent) {
             : null;
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
-    emit('enter');
+    const at = e.currentTarget as HTMLElement;
+    emit('activate', { id: at.dataset.good!, group: at.dataset.group as LedgerPick['group'] }, 'key');
     return;
   }
   if (to === null) return;
@@ -65,10 +81,15 @@ watch(
     );
   },
 );
+/** Focus returns to the selected row when the order sheet closes. */
+function focusSelected() {
+  root.value?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.focus({ preventScroll: true });
+}
+defineExpose({ focusSelected });
 const icon = (id: string) => './assets/cargo.svg#' + id;
 </script>
 <template>
-  <div ref="root" class="ledger">
+  <div ref="root" class="ledger" :inert="locked">
     <template v-if="held.length">
       <div class="ledger-head">
         <h3 id="ledger-cargo">Your cargo</h3>
@@ -86,7 +107,7 @@ const icon = (id: string) => './assets/cargo.svg#' + id;
           :data-good="r.id"
           data-group="held"
           :data-testid="'cargo-' + r.id"
-          @click="emit('select', { id: r.id, group: 'held' })"
+          @click="emit('activate', { id: r.id, group: 'held' }, 'pointer')"
           @keydown="key"
         >
           <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><use :href="icon(r.id)" /></svg>
@@ -145,7 +166,7 @@ const icon = (id: string) => './assets/cargo.svg#' + id;
         :data-good="r.id"
         data-group="buy"
         :data-testid="'market-' + r.id"
-        @click="emit('select', { id: r.id, group: 'buy' })"
+        @click="emit('activate', { id: r.id, group: 'buy' }, 'pointer')"
         @keydown="key"
       >
         <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><use :href="icon(r.id)" /></svg>
@@ -160,8 +181,8 @@ const icon = (id: string) => './assets/cargo.svg#' + id;
         <span class="price">
           <b>{{ silver(r.buy) }}</b>
           <small v-if="r.versus" class="versus" :class="r.versus.band" data-testid="versus-average"
-            >{{ r.versus.chip
-            }}<span class="sr"> against the map average of {{ silver(r.versus.average) }}</span></small
+            >{{ chipParts(r.versus.chip)[0] }}<span class="word">{{ chipParts(r.versus.chip)[1] }}</span
+            ><span class="sr"> against the map average of {{ silver(r.versus.average) }}</span></small
           >
         </span>
         <span class="lead">

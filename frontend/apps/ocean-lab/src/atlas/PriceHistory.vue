@@ -29,11 +29,14 @@ const good = computed(() => goodsById.get(props.commodity));
 // One SVG unit per CSS pixel, so labels keep their size on a phone and on a wide board.
 const width = ref(640);
 const figure = ref<HTMLElement>();
+const legendOpen = ref(false);
+const compact = computed(() => width.value <= 576);
+const volumeLabel = computed(() => (shaped.value?.maxVolume ? 'Peak ' + shaped.value.maxVolume : 'No trades'));
 const box = computed(() => ({
-  width: Math.max(300, Math.min(960, Math.round(width.value))),
-  height: 230,
-  left: 46,
-  right: 84,
+  width: Math.max(160, Math.min(960, Math.floor(width.value))),
+  height: compact.value ? 176 : 230,
+  left: 52,
+  right: compact.value ? 10 : 84,
   top: 12,
   bottom: 26,
 }));
@@ -173,7 +176,10 @@ function hover(event: PointerEvent) {
       <template v-else-if="error">{{ error }} <button @click="reload++">Retry</button></template>
       <template v-else>Reading the price history…</template>
     </p>
-    <ul class="legend" aria-label="Legend">
+    <button class="legend-toggle" :aria-expanded="legendOpen" @click="legendOpen = !legendOpen">
+      Legend {{ legendOpen ? '−' : '+' }}
+    </button>
+    <ul class="legend" :class="{ expanded: legendOpen }" aria-label="Legend">
       <li>
         <svg aria-hidden="true" viewBox="0 0 24 8"><path class="buy" d="M1 4H23" /></svg> Buy price (solid)
       </li>
@@ -205,8 +211,9 @@ function hover(event: PointerEvent) {
         :aria-label="title + '. Use the arrow keys, Home and End to read each price.'"
         aria-describedby="price-history-readout"
         @keydown="key"
+        @pointerdown="hover"
         @pointermove="hover"
-        @pointerleave="cursor = undefined"
+        @pointerleave="if ($event.pointerType === 'mouse') cursor = undefined;"
       >
         <g class="grid">
           <template v-for="t in geometry.ticks" :key="t.v">
@@ -241,10 +248,10 @@ function hover(event: PointerEvent) {
           :y1="box.top"
           :y2="geometry.volumeBase"
         />
-        <text class="end-label" :x="geometry.labels.x" :y="geometry.labels.buyY + 4">
+        <text v-if="!compact" class="end-label" :x="geometry.labels.x" :y="geometry.labels.buyY + 4">
           Buy {{ silver(shaped.points.at(-1)!.buy) }}
         </text>
-        <text class="end-label" :x="geometry.labels.x" :y="geometry.labels.sellY + 4">
+        <text v-if="!compact" class="end-label" :x="geometry.labels.x" :y="geometry.labels.sellY + 4">
           Sell {{ silver(shaped.points.at(-1)!.sell) }}
         </text>
         <text
@@ -266,11 +273,12 @@ function hover(event: PointerEvent) {
           :y2="geometry.volumeBase"
         />
         <rect v-for="b in geometry.bars" :key="b.x" class="bar" :x="b.x - 3" :y="b.y" width="6" :height="b.h" rx="2" />
-        <text class="volume-label" :x="box.width - box.right + 8" :y="geometry.volumeBase">
-          {{ shaped.maxVolume ? 'Peak ' + shaped.maxVolume : 'No trades' }}
+        <text v-if="!compact" class="volume-label" :x="box.width - box.right + 8" :y="geometry.volumeBase">
+          {{ volumeLabel }}
         </text>
       </svg>
       <figcaption id="price-history-readout" aria-live="polite">{{ readout }}</figcaption>
+      <small v-if="compact">{{ volumeLabel }}</small>
     </figure>
     <section v-if="shaped?.events.length" class="events" aria-label="Regional events on this chart">
       <h4>Regional events</h4>
@@ -280,30 +288,32 @@ function hover(event: PointerEvent) {
     </section>
     <details v-if="shaped" class="table">
       <summary>Show as table</summary>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Time</th>
-            <th scope="col">Kind</th>
-            <th scope="col">Buy</th>
-            <th scope="col">Sell</th>
-            <th scope="col">Bought</th>
-            <th scope="col">Sold</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(p, i) in [...shaped.points].reverse()" :key="i">
-            <td>{{ formatTime(p.atMs) }}</td>
-            <td>
-              {{ { opening: 'Opening', traded: 'Traded', projected: 'Projected', live: 'Live' }[p.kind] }}
-            </td>
-            <td>{{ silver(p.buy) }}</td>
-            <td>{{ silver(p.sell) }}</td>
-            <td>{{ p.bought }}</td>
-            <td>{{ p.sold }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Price history data">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Time</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Buy</th>
+              <th scope="col">Sell</th>
+              <th scope="col">Bought</th>
+              <th scope="col">Sold</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(p, i) in [...shaped.points].reverse()" :key="i">
+              <td>{{ formatTime(p.atMs) }}</td>
+              <td>
+                {{ { opening: 'Opening', traded: 'Traded', projected: 'Projected', live: 'Live' }[p.kind] }}
+              </td>
+              <td>{{ silver(p.buy) }}</td>
+              <td>{{ silver(p.sell) }}</td>
+              <td>{{ p.bought }}</td>
+              <td>{{ p.sold }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </details>
     <p class="note">
       A town posts a new price when captains trade, its stock recovers or a regional event shifts its supply. Points
@@ -314,11 +324,13 @@ function hover(event: PointerEvent) {
 <style scoped>
 .history {
   flex: 1;
-  min-height: 12em;
+  min-height: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   overflow-y: auto;
   padding: 0.6em 0.95em 0.95em;
-  background: #15252f;
-  color: #e8eeec;
+  background: var(--night, #0f2230);
+  color: var(--foam, #f3e9d6);
 }
 .head {
   display: flex;
@@ -332,10 +344,8 @@ h3 {
   align-items: center;
   gap: 0.5em;
   margin: 0;
-  color: #ffda98;
-  font:
-    600 1.25em/1.1 Georgia,
-    serif;
+  color: var(--brass, #dab075);
+  font: 600 1.25em/1.1 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif);
 }
 h3 svg {
   width: 2em;
@@ -343,18 +353,19 @@ h3 svg {
   flex: none;
 }
 button {
-  min-height: 2.6em;
+  min-height: 44px;
+  touch-action: manipulation;
   padding: 0.35em 0.7em;
-  border: 1px solid #97835d;
+  border: 1px solid var(--brass-dim, #b99661);
   border-radius: 0.32em;
   font: inherit;
-  color: #ffe6af;
-  background: #284653;
+  color: var(--foam, #f3e9d6);
+  background: var(--deep, #132b3b);
   cursor: pointer;
 }
 button:hover,
 button:focus-visible {
-  border-color: #ffda98;
+  border-color: var(--brass, #dab075);
   background: #365764;
 }
 .scope {
@@ -366,33 +377,34 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 0.35em;
-  min-height: 2.6em;
+  min-height: 44px;
+  touch-action: manipulation;
   padding: 0 0.7em;
   border: 1px solid #51616a;
   border-radius: 0.32em;
   cursor: pointer;
 }
 .scope label:has(input:checked) {
-  border-color: #ffda98;
-  background: #284653;
+  border-color: var(--brass, #dab075);
+  background: var(--deep, #132b3b);
   font-weight: 650;
 }
 .scope label:has(input:focus-visible) {
-  outline: 2px solid #ffda98;
+  outline: 2px solid var(--brass, #dab075);
   outline-offset: 2px;
 }
 .scope .off {
-  color: #a5b3b6;
+  color: var(--mist, #a9b9c0);
   cursor: default;
 }
 .summary,
 .note {
   margin: 0.55em 0;
-  color: #d3dddb;
+  color: var(--foam, #f3e9d6);
 }
 .note {
   font-size: 0.9em;
-  color: #c7d4d7;
+  color: var(--mist, #a9b9c0);
 }
 .legend {
   display: flex;
@@ -402,7 +414,7 @@ button:focus-visible {
   padding: 0;
   list-style: none;
   font-size: 0.9em;
-  color: #d3dddb;
+  color: var(--foam, #f3e9d6);
 }
 .legend li {
   display: flex;
@@ -431,7 +443,7 @@ figure.stale {
   touch-action: pan-y;
 }
 .plot:focus-visible {
-  outline: 2px solid #ffda98;
+  outline: 2px solid var(--brass, #dab075);
   outline-offset: 2px;
 }
 .grid line,
@@ -440,11 +452,11 @@ figure.stale {
   stroke-width: 1;
 }
 text {
-  fill: #c7d4d7;
-  font-size: 11px;
+  fill: var(--mist, #a9b9c0);
+  font-size: 12px;
 }
 .end-label {
-  fill: #fff3d4;
+  fill: var(--foam, #f3e9d6);
   font-weight: 650;
 }
 path.buy,
@@ -454,10 +466,10 @@ path.sell {
   stroke-linejoin: round;
 }
 .buy {
-  stroke: #cf8a35;
+  stroke: var(--brass, #dab075);
 }
 .sell {
-  stroke: #4ea3d8;
+  stroke: var(--tide, #79c6c6);
   stroke-dasharray: 6 4;
 }
 .legend path {
@@ -466,55 +478,53 @@ path.sell {
 }
 .dot {
   stroke-width: 1.5;
-  stroke: #e8eeec;
+  stroke: var(--foam, #f3e9d6);
 }
 .dot.traded {
-  fill: #e8eeec;
+  fill: var(--foam, #f3e9d6);
 }
 .dot.projected {
-  fill: #15252f;
+  fill: var(--night, #0f2230);
 }
 .dot.live {
-  fill: #15252f;
-  stroke: #ffda98;
+  fill: var(--night, #0f2230);
+  stroke: var(--brass, #dab075);
   stroke-width: 2.5;
 }
 .crosshair {
-  stroke: #ffda98;
+  stroke: var(--brass, #dab075);
   stroke-width: 1;
 }
 .bar {
-  fill: #8fa2a8;
+  fill: var(--mist, #a9b9c0);
 }
 .event-band {
-  fill: #ffda98;
+  fill: var(--brass, #dab075);
   fill-opacity: 0.1;
 }
 .legend .event-band {
   fill-opacity: 0.35;
-  stroke: #ffda98;
+  stroke: var(--brass, #dab075);
 }
 .event-edge {
-  stroke: #ffda98;
+  stroke: var(--brass, #dab075);
   stroke-width: 1;
   stroke-dasharray: 2 3;
 }
 .event-number {
-  fill: #ffda98;
+  fill: var(--brass, #dab075);
   font-weight: 700;
 }
 .events h4 {
   margin: 0.6em 0 0.2em;
-  color: #ffda98;
-  font:
-    600 1em/1.2 Georgia,
-    serif;
+  color: var(--brass, #dab075);
+  font: 600 1em/1.2 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif);
 }
 .events ol {
   margin: 0;
   padding: 0;
   list-style: none;
-  color: #e8eeec;
+  color: var(--foam, #f3e9d6);
 }
 .events li {
   padding: 0.15em 0;
@@ -522,11 +532,11 @@ path.sell {
 figcaption {
   min-height: 1.4em;
   margin-top: 0.3em;
-  color: #fff3d4;
+  color: var(--foam, #f3e9d6);
 }
 .table summary {
   cursor: pointer;
-  color: #ffd994;
+  color: var(--brass, #dab075);
 }
 table {
   width: 100%;
@@ -549,6 +559,82 @@ td:nth-child(2) {
 @media (prefers-reduced-motion: no-preference) {
   figure {
     transition: opacity 0.2s;
+  }
+}
+
+.legend-toggle {
+  display: none;
+}
+.table-scroll {
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+.table summary {
+  min-height: 44px;
+  line-height: 44px;
+  touch-action: manipulation;
+}
+.history :focus-visible {
+  outline: 2px solid var(--brass, #dab075);
+  outline-offset: 2px;
+}
+.scope input {
+  accent-color: var(--brass, #dab075);
+  font-size: max(16px, 1em);
+}
+@container market (max-width: 36em) or (max-height: 26em) {
+  .history {
+    padding: 0.3em 0.6em;
+  }
+  .head {
+    gap: 0.3em 0.45em;
+  }
+  h3 {
+    flex: 1 1 9em;
+    min-width: 0;
+    font-size: 1.1em;
+  }
+  h3 svg {
+    width: 1.6em;
+    height: 1.6em;
+  }
+  .scope {
+    flex: 1 1 18em;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+  }
+  .scope label {
+    padding: 0 0.25em;
+    justify-content: center;
+    border-radius: 0.4em 0 0 0.4em;
+  }
+  .scope label:last-child {
+    border-radius: 0 0.4em 0.4em 0;
+  }
+  .scope label:has(input:checked) {
+    background: var(--brass, #dab075);
+    color: var(--night, #0f2230);
+  }
+  .scope input {
+    margin: 0;
+  }
+  .summary {
+    margin: 0.25em 0;
+    font-size: 0.92em;
+  }
+  .legend-toggle {
+    display: block;
+    padding-block: 0;
+  }
+  .legend:not(.expanded) {
+    display: none;
+  }
+  .legend.expanded {
+    margin-top: 0.5em;
+  }
+  figcaption {
+    font-size: max(13px, 1em);
   }
 }
 </style>

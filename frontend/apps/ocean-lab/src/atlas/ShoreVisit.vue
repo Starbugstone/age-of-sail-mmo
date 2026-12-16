@@ -144,7 +144,7 @@ async function save() {
       :class="{ book: cargoPanel, yard: panel === 'shipyard' }"
       :aria-label="panel"
       @cancel="ordering && $event.preventDefault()"
-      @close="panel = undefined"
+      @close="((panel = undefined), (ordering = false))"
     >
       <button autofocus class="close" :disabled="ordering" @click="dialog?.close()">Back to town</button>
       <PortMarket
@@ -155,7 +155,21 @@ async function save() {
         :ship="tour ? undefined : ship"
         :store="store"
         @cargo="emit('cargo', $event)"
-      />
+        @trading="ordering = $event"
+      >
+        <!-- On a phone the way back sits in the market's own header, not on a row above it. -->
+        <template #back>
+          <button
+            type="button"
+            class="close back"
+            aria-label="Back to town"
+            :disabled="ordering"
+            @click="dialog?.close()"
+          >
+            <span aria-hidden="true">‹</span>
+          </button>
+        </template>
+      </PortMarket>
       <template v-else-if="panel === 'tavern'">
         <h2>{{ town.name }} · Tavern</h2>
         <p>
@@ -262,5 +276,42 @@ h2 {
 }
 .close {
   align-self: flex-end;
+}
+.back {
+  display: none;
+}
+/* A phone: the market window is the whole safe area, and its header carries the way back. */
+@media (max-width: 720px), (max-height: 520px) {
+  dialog.book[open] {
+    gap: 0;
+    width: var(--safe-width);
+    height: var(--safe-height);
+    max-width: var(--safe-width);
+    max-height: var(--safe-height);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  dialog.book > .close {
+    display: none;
+  }
+  dialog.book .back {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    align-self: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 1.5em;
+    line-height: 1;
+  }
+  dialog.book :deep(.trade-desk) {
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
 }
 </style>

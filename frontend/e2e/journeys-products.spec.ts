@@ -107,9 +107,8 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await expect(slip.getByRole('radio', { name: /Marghera/ })).toBeChecked();
   await expect(slip).toContainText(/Sells at Marghera for about\s*\d+\.\d\d/);
   await page.setViewportSize({ width: 390, height: 844 });
-  // On a phone the slip is a bottom sheet: the handle opens its details and links.
+  // On a phone tapping a row opens the full order sheet directly, including links and details.
   await market.getByTestId('market-grain').click();
-  await slip.getByRole('button', { name: 'Adjust order' }).click();
   await market.getByRole('button', { name: 'Find ports for Grain' }).click();
   await expect(rows.first()).toContainText('Campalto');
   await expect(rows.first()).toContainText(/Room · (plenty|low|scarce)/);
@@ -134,7 +133,6 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await expect(market.getByRole('button', { name: 'Buy Grain' })).toHaveCount(0);
   await expect(market.getByText('Trading opens at the quay.')).toBeVisible();
   await expect(market.getByText('Trading opens at the quay.')).toBeInViewport();
-  await slip.getByRole('button', { name: 'Adjust order' }).click();
   await market.getByRole('button', { name: 'Find ports for Grain' }).click();
   await expect(rows.first()).toContainText(/Stock · (plenty|low|scarce)/);
 

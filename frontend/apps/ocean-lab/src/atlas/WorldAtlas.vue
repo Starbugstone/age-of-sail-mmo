@@ -578,7 +578,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section class="atlas" aria-label="Mediterranean atlas">
+  <section class="atlas" :class="{ trading: marketOpen && !!town }" aria-label="Mediterranean atlas">
     <header>
       <button type="button" @click="marketOpen ? (marketOpen = false) : visiting ? (visiting = false) : $emit('back')">
         ‹ {{ marketOpen ? (visiting ? 'Town' : 'Map') : visiting ? 'Map' : ship ? 'Helm' : 'Local chart' }}
@@ -918,7 +918,12 @@ onBeforeUnmount(() => {
       :ship="ship"
       :arrivals="arrivals"
       @cargo="$emit('cargo', $event)"
-    />
+    >
+      <!-- On a phone the market takes the whole atlas: its header carries the way back. -->
+      <template #back>
+        <button type="button" class="market-back" @click="marketOpen = false">‹ {{ visiting ? 'Town' : 'Map' }}</button>
+      </template>
+    </PortMarket>
     <TownVisit
       v-if="visiting && town"
       v-show="!marketOpen"
@@ -1270,6 +1275,29 @@ a {
 footer,
 small {
   font-size: 0.82em;
+}
+/* The market's own way back (its header slot): only where the atlas header is put away for it. */
+.market-back {
+  display: none;
+}
+/* A phone with the market open: no second town heading and no attribution lines around it. */
+@media (max-width: 720px), (max-height: 520px) {
+  .atlas.trading > header,
+  .atlas.trading > footer {
+    display: none;
+  }
+  .atlas.trading > .market {
+    grid-row: 1 / -1;
+  }
+  .market-back {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    white-space: nowrap;
+  }
 }
 @media (max-width: 740px) and (orientation: portrait) {
   .atlas {

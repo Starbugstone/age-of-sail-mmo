@@ -223,3 +223,40 @@ export type HeldRow = {
   better: boolean;
 };
 export type LedgerPick = { id: string; group: 'held' | 'buy' };
+
+/** Container widths and heights the trade desk's layout turns on, in ems of its own font (tradeDesk.css). */
+export const SINGLE_PANE_EM = 36;
+export const SHORT_PANE_EM = 26;
+/**
+ * The desk's layout from its content box: width alone decides one pane (the slip is a sheet over
+ * the ledger) or two; height alone decides density. A short, wide window stays split.
+ */
+export function deskLayout(widthPx: number, heightPx: number, fontPx: number) {
+  const em = fontPx > 0 ? fontPx : 14;
+  const single = widthPx > 0 && widthPx <= SINGLE_PANE_EM * em;
+  const short = heightPx > 0 && heightPx <= SHORT_PANE_EM * em;
+  return { single, short, compact: single || short };
+}
+
+/**
+ * The quantity field as typed. `null` follows the suggested quantity; an empty string is a field
+ * cleared to type a new number, which is no quantity yet (NaN) rather than the suggestion again.
+ */
+export function typedUnits(text: string | number | null, suggested: number) {
+  if (text === null) return suggested;
+  if (text === '') return NaN;
+  const n = Number(text);
+  return Number.isSafeInteger(n) ? n : NaN;
+}
+
+/** "▼ 36% below" as the mark and the word after it, so a narrow row can show "▼ 36%" alone. */
+export function chipParts(chip: string): [string, string] {
+  const at = chip.lastIndexOf(' ');
+  return at < 1 ? [chip, ''] : [chip.slice(0, at), chip.slice(at)];
+}
+
+/** "Moored · trading open" as its short word and the rest, so a narrow header can show the word alone. */
+export function pillParts(pill: string): [string, string] {
+  const at = pill.indexOf(' · ');
+  return at < 0 ? [pill, ''] : [pill.slice(0, at), pill.slice(at)];
+}

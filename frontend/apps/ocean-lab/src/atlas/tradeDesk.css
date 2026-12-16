@@ -807,7 +807,22 @@
   color: var(--ink-soft);
   font-size: 0.93em;
 }
-.trade-desk .handle {
+.trade-desk .shut {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border: 1px solid #8a6a3d66;
+  border-radius: 50%;
+  background: #ffffff55;
+  color: var(--ink);
+  font-size: 1.1em;
+}
+/* Wide windows: the buyers are one column of the fieldset's grid, and nothing dims the ledger. */
+.trade-desk .chips {
+  display: contents;
+}
+.trade-desk .scrim {
   display: none;
 }
 
@@ -876,20 +891,93 @@
   white-space: nowrap;
 }
 
-/* Medium width: drop the price column, keep the lead. */
+/*
+ * Narrower windows. Width alone decides the panes: up to 36em the ledger fills the window and the
+ * slip is a sheet over it; wider, they sit side by side. Height alone decides density: up to 26em
+ * the header is one row and the slip scrolls above its order button. PortMarket.vue measures the
+ * same two limits (deskLayout in tradeDesk.ts).
+ */
+
+/* Medium width and below: a row is two lines, the good and its price, then where it sells and the gain. */
 @container market (max-width: 52em) {
   .trade-desk .desk {
     grid-template-columns: minmax(0, 1fr) 21em;
   }
   .trade-desk .row {
-    grid-template-columns: 2.15em minmax(0, 1fr) minmax(0, 1.05fr);
+    grid-template-columns: 2.15em minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon name price'
+      'icon lead lead';
+    gap: 0.1em 0.7em;
+    min-height: 52px;
+    padding-block: 0.4em;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
-  .trade-desk .row .price {
-    display: none;
+  .trade-desk .row:active {
+    background: #dab07533;
   }
   .trade-desk .row .icon {
+    grid-area: icon;
     width: 2.15em;
     height: 2.15em;
+  }
+  /* One line: the name, then the stock note when a readable piece of it fits (else it wraps out of sight). */
+  .trade-desk .name {
+    grid-area: name;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5em;
+    height: 1.3em;
+    overflow: hidden;
+  }
+  .trade-desk .name b {
+    flex: 0 1 auto;
+    max-width: 100%;
+    line-height: 1.3;
+  }
+  .trade-desk .name small {
+    flex: 1 1 5.5em;
+    min-width: 0;
+    line-height: 1.5;
+  }
+  .trade-desk .versus .word {
+    display: none;
+  }
+  .trade-desk .price {
+    grid-area: price;
+    display: flex;
+    align-items: baseline;
+    gap: 0.45em;
+    white-space: nowrap;
+  }
+  /* The gain keeps the right edge under the price; the buyer and the distance take the rest. */
+  .trade-desk .lead {
+    grid-area: lead;
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    gap: 0.7em;
+    text-align: left;
+  }
+  .trade-desk .lead > b {
+    flex: none;
+  }
+  .trade-desk .lead > span,
+  .trade-desk .lead .none {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .trade-desk .stamp {
+    top: 0.3em;
+    right: 0.7em;
+    padding: 0 0.55em;
+    border: 1px solid #79c6c655;
+    border-radius: 999px;
+    background: var(--night);
+    box-shadow: 0 2px 6px #06141c80;
   }
   .trade-desk .ledger-head small,
   .trade-desk .rumours:not([open]) {
@@ -897,100 +985,411 @@
   }
 }
 
-/* Phone portrait: the ledger fills the window and the slip is a bottom sheet. */
+/* Phone-sized either way: 44 px targets, and a slip that scrolls between its heading and its order button. */
+@container market (max-width: 36em) or (max-height: 26em) {
+  .trade-desk :is(.tabs button, .sort button, .sides button, .presets button, .secondary button, .moved button) {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+  .trade-desk .cta {
+    min-height: 50px;
+    margin-top: 0;
+    touch-action: manipulation;
+  }
+  .trade-desk .stepper button {
+    width: 44px;
+    height: 44px;
+    touch-action: manipulation;
+  }
+  .trade-desk .stepper input {
+    height: 44px;
+  }
+  /* 16 px keeps iOS from zooming the page when a field takes focus. */
+  .trade-desk .stepper input,
+  .trade-desk .typeahead input {
+    font-size: 16px;
+  }
+  .trade-desk .port {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .trade-desk .port h2 {
+    overflow: hidden;
+    font-size: 1.3em;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .trade-desk .port p,
+  .trade-desk .quay .more {
+    display: none;
+  }
+  .trade-desk .quay {
+    flex: none;
+    font-size: 0.8em;
+    white-space: nowrap;
+  }
+  .trade-desk .stat strong {
+    font-size: 1em;
+    white-space: nowrap;
+  }
+
+  /* The receipt is one short bar, and only while it has something to read. */
+  .trade-desk .receipt {
+    gap: 0.5em;
+    min-height: 0;
+    padding: 0.35em 0.8em;
+    font-size: 0.86em;
+  }
+  .trade-desk .receipt strong,
+  .trade-desk .receipt .fresh {
+    display: none;
+  }
+  .trade-desk .receipt p {
+    display: -webkit-box;
+    flex: 1 1 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+  .trade-desk .receipt .retry {
+    flex: none;
+    min-height: 44px;
+  }
+  /* Folded away, not removed: the status line stays in the page for assistive technology. */
+  .trade-desk .receipt.quiet {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+  }
+
+  /* The bill scrolls inside the slip; its heading and its footer stay put. */
+  .trade-desk .ticket {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0.5em;
+  }
+  .trade-desk .bill {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    gap: 0.6em;
+    min-height: 0;
+    padding: 0 0.85em;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .trade-desk .bill:not(:has(.bill-foot)) {
+    padding-bottom: 0.85em;
+  }
+  .trade-desk .bill::after {
+    display: none;
+  }
+  .trade-desk .bill > * {
+    flex: none;
+    margin-block: 0;
+  }
+  .trade-desk .bill-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-inline: -0.85em;
+    padding: 0.55em 0.85em 0.45em;
+    border-bottom: 1px solid #8a6a3d33;
+    background: #efe3c8;
+  }
+  .trade-desk .bill-head > div {
+    min-width: 0;
+  }
+  .trade-desk .bill-head svg {
+    width: 2.5em;
+    height: 2.5em;
+  }
+  .trade-desk .bill-head h3 {
+    font-size: 1.2em;
+  }
+  /* A thumb's order: side, quantity, destination, summary, then the details. */
+  .trade-desk .sides {
+    order: 1;
+  }
+  .trade-desk .qty {
+    order: 2;
+  }
+  .trade-desk .route {
+    order: 3;
+  }
+  .trade-desk .sum {
+    order: 4;
+    gap: 0.1em 0.6em;
+  }
+  .trade-desk .sum dd.big {
+    font-size: 1.7em;
+  }
+  .trade-desk .bill > .holds {
+    order: 5;
+  }
+  .trade-desk .bill > .note {
+    order: 6;
+  }
+  .trade-desk .secondary {
+    order: 7;
+  }
+  .trade-desk .bill-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    order: 9;
+    display: grid;
+    gap: 0.4em;
+    margin-inline: -0.85em;
+    padding: 0.5em 0.85em 0.7em;
+    border-top: 1px solid #8a6a3d55;
+    background: #ddcba6;
+    box-shadow: 0 -6px 12px -8px #0008;
+  }
+  .trade-desk .bill-foot > * {
+    margin: 0;
+  }
+  .trade-desk .bill-foot .warn {
+    padding: 0.3em 0.55em;
+    font-size: 0.82em;
+  }
+  .trade-desk .presets {
+    margin-top: 0.45em;
+  }
+  .trade-desk .slider {
+    margin-top: 0.9em;
+  }
+
+  /* Destinations: a row of chips to swipe, the chosen one inked. */
+  .trade-desk .buyers {
+    display: block;
+    min-width: 0;
+  }
+  .trade-desk .chips {
+    display: flex;
+    gap: 0.4em;
+    overflow-x: auto;
+    padding: 2px 2px 4px;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+  }
+  .trade-desk .buyer {
+    flex: none;
+    min-height: 44px;
+    padding: 0.25em 0.75em;
+    border-radius: 999px;
+    scroll-snap-align: start;
+    touch-action: manipulation;
+  }
+  .trade-desk .buyer.on {
+    box-shadow: inset 0 0 0 1px var(--ink);
+  }
+  .trade-desk .buyer b {
+    white-space: nowrap;
+  }
+  .trade-desk .buyer .rest {
+    display: none;
+  }
+  .trade-desk .typeahead {
+    margin-top: 0.4em;
+  }
+}
+
+/* One pane: a two-row header, the tabs docked at the bottom, and the slip as a sheet over the ledger. */
 @container market (max-width: 36em) {
   .trade-desk .top {
-    gap: 0.4em 0.8em;
-    padding: 0.6em 0.8em 0.5em;
+    gap: 0.1em 0.6em;
+    padding: 0.3em 0.7em 0.45em;
   }
   .trade-desk .money {
-    width: 100%;
+    flex: 0 0 100%;
+    justify-content: space-between;
+    gap: 0.8em;
+    min-width: 0;
     margin-left: 0;
   }
-  .trade-desk .bar {
-    padding: 0 0.5em;
+  .trade-desk .stat {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    gap: 0.4em;
+    min-width: 0;
   }
+  /* "300.00 silver" and "120.0 t free" say what they are: the labels stay for screen readers only. */
+  .trade-desk .stat span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .trade-desk .stat:has(meter) {
+    flex: 0 1 auto;
+  }
+  .trade-desk .stat meter.gauge {
+    flex: 1 1 4.5em;
+    align-self: center;
+    width: 4.5em;
+    min-width: 1.5em;
+    max-width: 4.5em;
+    height: 4px;
+  }
+  .trade-desk.transfers .top {
+    padding: 0.3em 0.7em;
+  }
+
+  .trade-desk .receipt {
+    order: 2;
+  }
+  .trade-desk .bar {
+    order: 3;
+    min-height: 0;
+    padding: 0;
+    border-top: 1px solid #dab07540;
+    border-bottom: 0;
+    background: #0b1a24;
+  }
+  .trade-desk .tabs {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 0;
+    width: 100%;
+  }
+  .trade-desk .tabs button {
+    min-height: 48px;
+    padding: 0.3em 0.15em;
+    overflow: hidden;
+    border-top: 2px solid transparent;
+    border-bottom: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .trade-desk .tabs button[aria-selected='true'] {
+    border-top-color: var(--brass);
+    background: #dab07514;
+  }
+  .trade-desk .rumours {
+    display: none;
+  }
+  /* The sheet owns the window below the header: no tab to mis-tap under the order button. */
+  .trade-desk.sheet-open .bar {
+    display: none;
+  }
+
   .trade-desk .desk {
     grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
   }
   .trade-desk .ledger {
-    padding-bottom: 14em;
     border: 0;
   }
+  .trade-desk .ledger-head,
   .trade-desk .row {
-    grid-template-columns: 2.15em minmax(0, 1fr) auto;
     padding-inline: 0.8em;
   }
-  .trade-desk .lead > span {
-    max-width: 10.5em;
+  .trade-desk .scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: block;
+    visibility: hidden;
+    background: #02090fb8;
+    opacity: 0;
+    transition:
+      opacity 0.2s,
+      visibility 0s 0.2s;
   }
   .trade-desk .ticket {
     position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    max-height: 88%;
-    padding: 0.5em;
-    background: linear-gradient(180deg, transparent, #0b1a24 2.5em);
+    inset: auto 0 0;
+    z-index: 4;
+    max-height: calc(100% - 1.25em);
+    padding: 0;
+    visibility: hidden;
+    transform: translateY(100%);
+    transition:
+      transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s 0.22s;
+  }
+  .trade-desk .desk.sheet .scrim {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 0s;
+  }
+  .trade-desk .desk.sheet .ticket {
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
   }
   .trade-desk .bill {
-    border-radius: 12px 12px 8px 8px;
+    border-radius: 14px 14px 0 0;
   }
-  .trade-desk .handle {
-    display: block;
-    width: 100%;
-    min-height: 44px;
-    margin: -0.6em 0 0.2em;
-    border: 0;
-    background: none;
-    color: var(--ink-soft);
-    font-size: 0.86em;
-    font-weight: 600;
+  .trade-desk .bill-head {
+    border-radius: 14px 14px 0 0;
   }
-  .trade-desk .handle::before {
-    content: '';
-    display: block;
-    width: 40px;
-    height: 4px;
-    margin: 0 auto 4px;
-    border-radius: 2px;
-    background: #8a6a3d88;
+  .trade-desk .ticket > .empty {
+    margin: 0;
+    padding: 1em;
+    background: var(--night);
   }
-  .trade-desk .bill:not(.open) .detail {
-    display: none;
-  }
-  .trade-desk .bill:not(.open) .sum {
-    margin-top: 0.4em;
-  }
-  .trade-desk .bill:not(.open) .cta {
-    margin-top: 0.5em;
-  }
-  .trade-desk .bill:not(.open) .bill-head svg {
-    width: 2.3em;
-    height: 2.3em;
-  }
-  .trade-desk .receipt .fresh {
+}
+
+/* A very narrow phone: the stepper and the presets are enough. */
+@container market (max-width: 23em) {
+  .trade-desk .slider {
     display: none;
   }
 }
 
-/* Phone landscape: a compact header, two columns that scroll on their own. */
+/* A short window: one header row and tighter rows. It stays two panes unless it is also narrow. */
 @container market (max-height: 26em) {
   .trade-desk .top {
-    flex-wrap: nowrap;
     gap: 0.6em;
     padding: 0.3em 0.7em;
   }
   .trade-desk .port h2 {
     font-size: 1.2em;
   }
-  .trade-desk .port p,
-  .trade-desk .stat span,
-  .trade-desk .rumours {
+  .trade-desk .rumours,
+  .trade-desk .slider {
     display: none;
   }
-  .trade-desk .quay {
-    font-size: 0.8em;
+  .trade-desk .bar {
+    min-height: 0;
+  }
+  .trade-desk .ledger-head {
+    padding-top: 0.3em;
+  }
+  .trade-desk .bill {
+    gap: 0.45em;
+  }
+  /* Little height: only the order button stays put; the heading scrolls with the bill. */
+  .trade-desk .bill-head {
+    position: static;
+    padding-block: 0.4em 0.3em;
+  }
+  .trade-desk .bill-foot {
+    padding-block: 0.35em 0.45em;
+  }
+  .trade-desk .cta {
+    min-height: 44px;
+    padding-block: 0.5em;
+  }
+}
+@container market (max-height: 26em) and (min-width: 36.01em) {
+  .trade-desk .top {
+    flex-wrap: nowrap;
+  }
+  .trade-desk .stat span {
+    display: none;
   }
   .trade-desk .money {
     width: auto;
@@ -1000,56 +1399,26 @@
   .trade-desk .stat {
     min-width: 0;
   }
-  .trade-desk .stat strong {
-    font-size: 1em;
-    white-space: nowrap;
-  }
-  .trade-desk .bar {
-    min-height: 0;
-  }
   .trade-desk .tabs button {
     padding: 0.35em 0.6em;
-  }
-  .trade-desk .ledger-head {
-    padding-top: 0.3em;
   }
   .trade-desk .row {
     min-height: 44px;
     padding-block: 0.2em;
   }
-  .trade-desk .ticket {
-    padding: 0.5em;
-  }
-  .trade-desk .receipt {
-    min-height: 2lh;
-    padding: 0.2em 0.7em;
-    font-size: 0.86em;
-  }
-  .trade-desk .receipt .fresh {
+  /* The ledger beside the slip already names the better buyer: keep the short footer for the order. */
+  .trade-desk .bill-foot .hint {
     display: none;
   }
 }
 
-/* Phones: 44 px touch targets. */
-@container market (max-width: 36em) or (max-height: 26em) {
-  .trade-desk :is(.tabs button, .sort button, .sides button, .presets button, .secondary button, .moved button, .cta) {
-    min-height: 44px;
-  }
-  .trade-desk .stepper button {
-    width: 44px;
-    height: 44px;
-  }
-  .trade-desk .stepper input {
-    height: 44px;
-  }
-  .trade-desk .buyer,
-  .trade-desk .row {
-    min-height: 44px;
-  }
-}
 @media (pointer: coarse) {
   .trade-desk :is(.tabs button, .sort button, .sides button, .presets button, .secondary button, .cta, .buyer) {
     min-height: 44px;
+  }
+  .trade-desk .stepper input,
+  .trade-desk .typeahead input {
+    font-size: 16px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

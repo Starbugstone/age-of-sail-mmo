@@ -3,6 +3,10 @@ import { towns } from './directory';
 import type { Buyer } from './leads';
 import {
   bulkSummary,
+  chipParts,
+  deskLayout,
+  pillParts,
+  typedUnits,
   buyerDestination,
   fillStamp,
   freshness,
@@ -170,5 +174,56 @@ describe('order slip', () => {
     expect(fillStamp('buy', 44, null, 0)).toBe('+44 aboard');
     expect(fillStamp('sell', 60, 2314, 17799)).toBe('+23.14');
     expect(fillStamp('sell', 6, null, 900)).toBe('+9.00');
+  });
+});
+
+describe('desk layout', () => {
+  it('lets width alone choose one pane or two, and height alone the density', () => {
+    // 14 px type: one pane up to 504 px wide, short up to 364 px high.
+    expect(deskLayout(390, 844, 14)).toEqual({ single: true, short: false, compact: true });
+    expect(deskLayout(504, 844, 14).single).toBe(true);
+    expect(deskLayout(505, 844, 14).single).toBe(false);
+    // Phone landscape is short but wide: it stays split.
+    expect(deskLayout(640, 320, 14)).toEqual({ single: false, short: true, compact: true });
+    expect(deskLayout(854, 392, 14)).toEqual({ single: false, short: false, compact: false });
+    expect(deskLayout(1120, 720, 14)).toEqual({ single: false, short: false, compact: false });
+  });
+  it('scales with the interface type size and ignores an unmeasured box', () => {
+    expect(deskLayout(560, 800, 16.8).single).toBe(true);
+    expect(deskLayout(0, 0, 14)).toEqual({ single: false, short: false, compact: false });
+    expect(deskLayout(390, 844, 0).single).toBe(true);
+  });
+});
+
+describe('typed quantity', () => {
+  it('follows the suggestion until the captain types', () => {
+    expect(typedUnits(null, 12)).toBe(12);
+    expect(typedUnits('7', 12)).toBe(7);
+    expect(typedUnits(7, 12)).toBe(7);
+  });
+  it('reads a cleared or unfinished field as no quantity, not the suggestion', () => {
+    expect(typedUnits('', 12)).toBeNaN();
+    expect(typedUnits('1.5', 12)).toBeNaN();
+    expect(typedUnits('abc', 12)).toBeNaN();
+  });
+});
+
+describe('versus chip parts', () => {
+  it('keeps the arrow and the figure when the word is dropped', () => {
+    expect(chipParts('▼ 36% below')).toEqual(['▼ 36%', ' below']);
+    expect(chipParts('▲ 5% above')).toEqual(['▲ 5%', ' above']);
+    expect(chipParts('≈ Near average')).toEqual(['≈ Near', ' average']);
+    expect(chipParts('Near')).toEqual(['Near', '']);
+  });
+});
+
+describe('quay pill parts', () => {
+  it('splits the short word from the rest without changing the text', () => {
+    for (const pill of ['Moored · trading open', 'Prices only · trade at the quay']) {
+      const [short, rest] = pillParts(pill);
+      expect(short + rest).toBe(pill);
+      expect(short).not.toContain('·');
+    }
+    expect(pillParts('Moored')).toEqual(['Moored', '']);
   });
 });

@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest';
+import { mobileActions } from './mobileActions';
+import type { Reading } from './sailing';
+
+function reading(overrides: Partial<Reading> = {}): Reading {
+  return {
+    pos: { x: 0, z: 0 },
+    headingRad: 0,
+    speed: 0,
+    windFromRad: 0,
+    windSpeedMs: 5,
+    seaState: 'breeze',
+    loadFraction: 0,
+    sailingWindMs: 5,
+    noGoHalfAngleRad: 0.7,
+    source: 'live',
+    stale: false,
+    contacts: [],
+    following: null,
+    canRecover: false,
+    recovering: false,
+    phase: 'day',
+    sails: 'furled',
+    rowing: false,
+    rowingPhase: 'stowed',
+    target: null,
+    legs: [],
+    message: '',
+    ready: true,
+    nearby: {
+      town: { id: 'santa-flavia', name: 'Santa Flavia' },
+    } as Reading['nearby'],
+    range: 180,
+    seaBasin: 'Tyrrhenian Sea',
+    bank: {} as Reading['bank'],
+    offshoreBank: {} as Reading['offshoreBank'],
+    activeGround: null,
+    fishBout: false,
+    fishHint: '',
+    utcMs: 0,
+    canFish: false,
+    netsOut: false,
+    netLabel: 'Sail inside a marked fishing ground',
+    wildlifeNotice: null,
+    sightings: [],
+    paused: false,
+    manual: false,
+    anchored: false,
+    weighing: false,
+    voyage: null,
+    awayNote: null,
+    ...overrides,
+  };
+}
+
+describe('mobileActions', () => {
+  it('offers Dock when moored in range with sails furled and speed under 1 kn', () => {
+    expect(mobileActions(reading(), { docked: false, docking: false })).toEqual([
+      { kind: 'dock', label: 'Dock at Santa Flavia', disabled: false },
+    ]);
+  });
+
+  it('shows disabled Mooring state while docking is in flight', () => {
+    expect(mobileActions(reading(), { docked: false, docking: true })).toEqual([
+      { kind: 'dock', label: 'Mooring…', disabled: true },
+    ]);
+  });
+
+  it('hides Dock when docking conditions are not met', () => {
+    const blocked: Partial<Reading>[] = [
+      { range: 500 },
+      { sails: 'reefed' },
+      { rowing: true },
+      { speed: 1.2 },
+      { anchored: true },
+      { target: { x: 100, z: 100 } },
+      { voyage: { status: 'sailing', remainingSeconds: 30 } },
+      { recovering: true },
+    ];
+    for (const patch of blocked) {
+      expect(mobileActions(reading(patch), { docked: false, docking: false })).toEqual([]);
+    }
+  });
+
+  it('returns no quick actions while already docked', () => {
+    expect(mobileActions(reading({ canFish: true, canRecover: true }), { docked: true, docking: false })).toEqual([]);
+  });
+
+  it('offers Cast nets or Trail lines as soon as fishing is available', () => {
+    expect(
+      mobileActions(reading({ range: 1200, canFish: true, netLabel: 'Cast nets' }), {
+        docked: false,
+        docking: false,
+      }),
+    ).toEqual([{ kind: 'fish', label: 'Cast nets', disabled: false }]);
+
+    expect(
+      mobileActions(reading({ range: 4000, sails: 'full', speed: 4, canFish: true, netLabel: 'Trail lines' }), {
+        docked: false,
+        docking: false,
+      }),
+    ).toEqual([{ kind: 'fish', label: 'Trail lines', disabled: false }]);
+  });
+
+  it('keeps soaking/trailing countdown visible until haul is ready, then enables Haul', () => {
+    expect(
+      mobileActions(reading({ range: 1200, netsOut: true, canFish: false, netLabel: 'Nets soaking · 42 s' }), {
+        docked: false,
+        docking: false,
+      }),
+    ).toEqual([{ kind: 'fish', label: 'Nets soaking · 42 s', disabled: true }]);
+
+    expect(
+      mobileActions(
+        reading({
+          range: 1200,
+          netsOut: true,
+          canFish: true,
+          netLabel: 'Haul 3 crates of fresh fish · full in 30 s',
+        }),
+        { docked: false, docking: false },
+      ),
+    ).toEqual([{ kind: 'fish', label: 'Haul 3 crates of fresh fish · full in 30 s', disabled: false }]);
+  });
+
+  it('hides fishing when weighing anchor or during cooldown drying', () => {
+    expect(
+      mobileActions(reading({ range: 1200, weighing: true, canFish: true, netsOut: true, netLabel: 'Cast nets' }), {
+        docked: false,
+        docking: false,
+      }),
+    ).toEqual([]);
+    expect(
+      mobileActions(
+        reading({ range: 1200, anchored: true, canFish: false, netsOut: false, netLabel: 'Nets drying · 200 s' }),
+        {
+          docked: false,
+          docking: false,
+        },
+      ),
+    ).toEqual([]);
+  });
+
+  it('surfaces Row clear of shore alongside Dock or on its own when stranded', () => {
+    expect(mobileActions(reading({ canRecover: true }), { docked: false, docking: false })).toEqual([
+      { kind: 'dock', label: 'Dock at Santa Flavia', disabled: false },
+      { kind: 'recover', label: 'Row clear of shore', disabled: false },
+    ]);
+    expect(mobileActions(reading({ range: 900, canRecover: true }), { docked: false, docking: false })).toEqual([
+      { kind: 'recover', label: 'Row clear of shore', disabled: false },
+    ]);
+  });
+});

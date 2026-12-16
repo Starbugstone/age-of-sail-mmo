@@ -53,9 +53,11 @@ onMounted(async () => {
   overflow: auto;
   padding: 0.6em 1.15em 1em;
   min-height: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .intro {
-  color: var(--mist);
+  color: var(--mist, #a9b9c0);
   margin: 0.2em 0 0.6em;
 }
 ul {
@@ -73,7 +75,7 @@ li {
   border-bottom: 1px solid #dab07522;
 }
 li small {
-  color: var(--mist);
+  color: var(--mist, #a9b9c0);
   grid-column: 1;
 }
 li .link {
@@ -82,7 +84,33 @@ li .link {
   align-self: center;
 }
 li.flagged {
-  border-inline-start: 3px solid var(--brass);
+  border-inline-start: 3px solid var(--brass, #dab075);
   padding-inline-start: 0.6em;
+}
+
+.moves li .link {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0.45em 0.75em;
+  border: 1px solid var(--brass-dim, #b99661);
+  border-radius: 0.35em;
+  background: var(--night, #0f2230);
+  color: var(--brass, #dab075);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.link:focus-visible {
+  outline: 2px solid var(--brass, #dab075);
+  outline-offset: 2px;
+}
+@container market (max-width: 36em) {
+  li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  li .link {
+    grid-area: auto / 1;
+    margin-top: 0.35em;
+  }
 }
 </style>

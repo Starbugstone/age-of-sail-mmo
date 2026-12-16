@@ -50,6 +50,9 @@ function turn(where: Location, page: number) {
   pages.value[where] = page;
   selected.value = '';
 }
+function step(delta: number) {
+  quantity.value = Math.max(1, Math.min(limit.value, Math.trunc(Number(quantity.value) || 0) + delta));
+}
 function move() {
   const stack = pick.value;
   if (!stack || !valid.value || typeof quantity.value !== 'number') return;
@@ -58,8 +61,17 @@ function move() {
 watch(
   () => props.cargo,
   () => {
-    selected.value = '';
     for (const p of panels.value) pages.value[p.where] = p.page;
+    if (!selected.value) return;
+    const [where, id] = selected.value.split('/');
+    const source = panels.value.find((p) => p.where === where);
+    const next =
+      pick.value ??
+      source?.stacks.filter((s) => s.item.id === id).at(-1) ??
+      source?.stacks[0] ??
+      panels.value.flatMap((p) => p.stacks)[0];
+    if (next) select(next.key);
+    else selected.value = '';
   },
 );
 </script>
@@ -116,15 +128,34 @@ watch(
       </p>
       <template v-if="pick && storage && canTransfer">
         <form v-if="limit" @submit.prevent="move">
-          <input
-            v-model.number="quantity"
-            type="number"
-            step="1"
-            min="1"
-            :max="limit"
-            inputmode="numeric"
-            aria-label="Transfer quantity"
-          />
+          <div class="quantity">
+            <button
+              type="button"
+              aria-label="Decrease transfer quantity"
+              :disabled="pending || Number(quantity) <= 1"
+              @click="step(-1)"
+            >
+              −
+            </button>
+            <input
+              v-model.number="quantity"
+              :disabled="pending"
+              type="number"
+              step="1"
+              min="1"
+              :max="limit"
+              inputmode="numeric"
+              aria-label="Transfer quantity"
+            />
+            <button
+              type="button"
+              aria-label="Increase transfer quantity"
+              :disabled="pending || Number(quantity) >= limit"
+              @click="step(1)"
+            >
+              +
+            </button>
+          </div>
           <button type="button" :disabled="pending" @click="quantity = limit">Max {{ format(limit) }}</button>
           <button type="submit" class="move" :disabled="!valid">
             {{ pick.where === 'hold' ? 'Deposit' : 'Withdraw' }}
@@ -138,13 +169,14 @@ watch(
 
 <style scoped>
 .cargo {
-  display: grid;
-  min-height: 0;
-  grid-template-rows: minmax(0, 1fr) auto;
+  container: cargo / inline-size;
+  flex: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font:
     0.94rem/1.45 system-ui,
     sans-serif;
-  color: #d3e2dc;
+  color: var(--foam, #f3e9d6);
   font-variant-numeric: tabular-nums;
 }
 .panels {
@@ -152,8 +184,7 @@ watch(
   align-items: start;
   gap: 1.35em;
   padding: 1em;
-  overflow: auto;
-  overscroll-behavior: contain;
+  grid-template-columns: minmax(0, 1fr);
 }
 .storage .panels {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20em), 1fr));
@@ -183,14 +214,12 @@ p {
 }
 h3,
 strong {
-  font:
-    600 1.3em/1.35 Georgia,
-    serif;
-  color: #ffda98;
+  font: 600 1.3em/1.35 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif);
+  color: var(--brass, #dab075);
 }
 small {
   font: 400 0.9rem/1.4 system-ui;
-  color: #c1d9d4;
+  color: var(--mist, #a9b9c0);
 }
 .load,
 .shared {
@@ -204,28 +233,28 @@ meter {
   height: 0.86em;
 }
 meter::-webkit-meter-bar {
-  background: #0c202a;
+  background: var(--night, #0f2230);
   border: 0;
 }
 meter::-webkit-meter-optimum-value {
-  background: #6fcebc;
+  background: var(--tide, #79c6c6);
 }
 .inspect {
-  background: #10212a;
-  border-top: 1px solid #938056;
+  background: var(--night, #0f2230);
+  border-top: 1px solid var(--brass-dim, #b99661);
   padding: 0.8em 1em;
   min-height: 4.7em;
   box-sizing: border-box;
 }
 button,
 input {
-  min-height: 42px;
+  min-height: 44px;
   font: inherit;
-  color: #fff3d4;
-  border: 1px solid #b99661;
+  color: var(--foam, #f3e9d6);
+  border: 1px solid var(--brass-dim, #b99661);
   border-radius: 0.32em;
   padding: 0.35em 0.6em;
-  background: #244958;
+  background: var(--deep, #132b3b);
   box-sizing: border-box;
 }
 button {
@@ -239,56 +268,98 @@ button:disabled {
 button:hover:enabled {
   background: #345f6a;
 }
-input {
-  width: 5.2em;
-  background: #09202a;
+.quantity input {
+  width: 4.5em;
+  min-width: 0;
+  font-size: max(16px, 1em);
+  background: var(--night, #0f2230);
   text-align: center;
 }
 :focus-visible {
-  outline: 2px solid #96edff;
+  outline: 2px solid var(--brass, #dab075);
   outline-offset: 2px;
 }
 .move:enabled {
-  color: #102633;
-  background: #f5cf8c;
+  color: var(--night, #0f2230);
+  background: var(--brass, #dab075);
   font-weight: 700;
 }
 .move:enabled:hover {
   background: #ffe4ae;
 }
-@media (max-width: 720px), (max-height: 520px) {
-  .cargo {
-    font-size: 0.88rem;
+
+.quantity {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 0.2em;
+}
+.cargo :deep(.slot:focus-visible) {
+  outline: 2px solid var(--brass, #dab075);
+  outline-offset: 2px;
+}
+.cargo :deep(.slot[aria-pressed='true']) {
+  border-color: var(--brass, #dab075);
+  box-shadow: inset 0 0 0 2px var(--brass, #dab075);
+}
+@container cargo (max-width: 42em) {
+  .storage .panels {
+    grid-template-columns: minmax(0, 1fr);
   }
   .panels,
   .inspect {
-    padding: 0.65em;
+    font-size: 0.94em;
+    padding: 0.55em;
     gap: 0.55em;
   }
-  .storage .panels {
-    grid-template-columns: 1fr;
+  .panels :deep(.slots) {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+  .storage :deep(.empty) {
+    display: none;
+  }
+  .shared {
+    min-height: 0;
   }
   button,
   input {
-    min-height: 44px;
     padding: 0.25em 0.4em;
   }
-  form {
-    width: 100%;
-    justify-content: start;
+}
+@container cargo (max-width: 36em) {
+  .storage .inspect:has(form) {
+    display: contents;
   }
-  form button {
-    flex: 1;
+  .detail {
+    padding: 0.5em;
+    font-size: 0.93em;
+  }
+  form {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(5em, auto);
+    gap: 0.35em;
+    padding: 0.45em;
+    background: var(--night, #0f2230);
+    border-top: 1px solid var(--brass-dim, #b99661);
+  }
+  .quantity input {
+    width: 100%;
+  }
+  .move {
+    grid-column: 1 / -1;
+  }
+  .panels :deep(button) {
+    scroll-margin-bottom: 8em;
   }
 }
-@media (max-height: 520px) {
-  .cargo {
-    display: block;
-    overflow: auto;
+@container market (max-height: 26em) {
+  .storage :deep(.empty) {
+    display: none;
   }
-  .panels {
-    max-width: 26rem;
-    margin: auto;
+  .storage form {
+    position: static;
   }
 }
 </style>

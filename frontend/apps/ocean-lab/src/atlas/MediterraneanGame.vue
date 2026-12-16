@@ -22,6 +22,7 @@ import { playerFaction } from './factions';
 import { isTradeShortcut } from '../input';
 import SeaInventory from './SeaInventory.vue';
 import { appearance, dock, dockingAdvice } from './harbour';
+import { mobileActions, type MobileActionKind } from './mobileActions';
 import { starterLook, type CaptainLook } from '../port/appearance';
 import { berth } from '../port/paths';
 const ShoreVisit = defineAsyncComponent(() => import('./ShoreVisit.vue'));
@@ -235,6 +236,20 @@ const shipsLabel = computed(
 function rowClear() {
   menu.value = false;
   game?.recover();
+}
+const quickActions = computed(() =>
+  compact.value && !menu.value && ship.value
+    ? mobileActions(ship.value, { docked: Boolean(docked.value), docking: docking.value })
+    : [],
+);
+function runQuickAction(kind: MobileActionKind) {
+  if (kind === 'dock') {
+    if (town.value) void land(town.value);
+  } else if (kind === 'fish') {
+    void game?.fish();
+  } else {
+    rowClear();
+  }
 }
 const atHelm = () => !docked.value && !ashore.value && !docking.value;
 function board() {
@@ -767,99 +782,164 @@ onBeforeUnmount(() => {
         {{ challenger.name }} challenges you
       </button>
       <button
-        v-if="ship.canRecover && !menu && !docked && dockingAdvice(ship)"
+        v-if="!compact && ship.canRecover && !menu && !docked && dockingAdvice(ship)"
         class="plaque recover"
         @click="rowClear"
       >
         Row clear of shore
       </button>
-      <section v-show="!menu" class="helm plaque" aria-label="Helm">
-        <Teleport to="#mobile-course" :disabled="!compact">
-          <div v-if="ship.awayNote" class="away" role="status" data-testid="away-note">
-            <span>{{ ship.awayNote }}</span>
-            <button @click="dismissAway">Dismiss</button>
-          </div>
-          <div v-if="movesAway" class="away moves" role="status" data-testid="moves-away">
-            <span>{{ movesAway }}</span>
-            <button @click="reviewAway">Review</button>
-            <button @click="acknowledgeAway">Dismiss</button>
-          </div>
-          <div v-else-if="notice" class="away moves" role="status" data-testid="moves-notice">
-            <span
-              >{{ describeMove(notice) }} · {{ reasonLabel(reason(notice, feed?.mine ?? null))
-              }}<template v-if="pending.length > 1"> · {{ pending.length - 1 }} more</template></span
+      <div class="helm-stack">
+        <div
+          v-if="quickActions.length"
+          class="quick-actions"
+          role="group"
+          aria-label="Available actions"
+          data-testid="quick-actions"
+        >
+          <button
+            v-for="action in quickActions"
+            :key="action.kind"
+            class="quick-action"
+            :class="action.kind"
+            :disabled="action.disabled"
+            :data-testid="'quick-' + action.kind"
+            @click="runQuickAction(action.kind)"
+          >
+            <svg
+              v-if="action.kind === 'dock'"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-            <button v-if="notice.port" @click="compareCourse(notice.port)">Compare course</button>
-            <button @click="dismissNotice">Dismiss</button>
-          </div>
-          <div v-if="ship.target || ship.message" class="course">
-            <template v-if="ship.target"
-              ><span
-                >{{ ship.paused ? 'Paused' : ship.manual ? 'Pilot · Manual sails' : 'Pilot' }} ·
-                {{ range(distance(ship.pos, ship.target)) }}</span
-              >
+              <circle cx="8" cy="3.2" r="1.4" />
+              <path d="M8 4.8v8.4M5 7h6M3.5 10.5a4.5 4.5 0 0 0 9 0" />
+            </svg>
+            <svg
+              v-else-if="action.kind === 'fish'"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M1.5 8c2.4-3.4 6.8-3.4 9.6 0-2.8 3.4-7.2 3.4-9.6 0Zm9.6 0 3.4-2.6v5.2Z" />
+              <circle cx="4.8" cy="7.5" r="0.6" fill="currentColor" stroke="none" />
+            </svg>
+            <svg
+              v-else
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 13 13 3M7.5 3H13v5.5" />
+            </svg>
+            <span>{{ action.label }}</span>
+          </button>
+        </div>
+        <section v-show="!menu" class="helm plaque" aria-label="Helm">
+          <Teleport to="#mobile-course" :disabled="!compact">
+            <div v-if="ship.awayNote" class="away" role="status" data-testid="away-note">
+              <span>{{ ship.awayNote }}</span>
+              <button @click="dismissAway">Dismiss</button>
+            </div>
+            <div v-if="movesAway" class="away moves" role="status" data-testid="moves-away">
+              <span>{{ movesAway }}</span>
+              <button @click="reviewAway">Review</button>
+              <button @click="acknowledgeAway">Dismiss</button>
+            </div>
+            <div v-else-if="notice" class="away moves" role="status" data-testid="moves-notice">
               <span
-                data-testid="waypoint-eta"
-                :data-source="helmEta === null ? 'estimate' : 'server'"
-                :title="
-                  helmEta === null
-                    ? 'Estimated real sailing time remaining with the current wind'
-                    : 'Voyage time left from the server: the ship sails on while you are away'
-                "
-                >Est. {{ remaining }}</span
+                >{{ describeMove(notice) }} · {{ reasonLabel(reason(notice, feed?.mine ?? null))
+                }}<template v-if="pending.length > 1"> · {{ pending.length - 1 }} more</template></span
               >
-              <small v-if="offlineStatus" data-testid="offline-status">{{ offlineStatus }}</small>
-              <small v-if="ship.message">{{ ship.message }}</small></template
-            >
-            <template v-else>{{ ship.message }}</template>
-            <button v-if="ship.target && ship.following === null" @click="game?.pause()">
-              {{ ship.paused ? 'Resume' : 'Pause' }}
+              <button v-if="notice.port" @click="compareCourse(notice.port)">Compare course</button>
+              <button @click="dismissNotice">Dismiss</button>
+            </div>
+            <div v-if="ship.target || ship.message" class="course">
+              <template v-if="ship.target"
+                ><span
+                  >{{ ship.paused ? 'Paused' : ship.manual ? 'Pilot · Manual sails' : 'Pilot' }} ·
+                  {{ range(distance(ship.pos, ship.target)) }}</span
+                >
+                <span
+                  data-testid="waypoint-eta"
+                  :data-source="helmEta === null ? 'estimate' : 'server'"
+                  :title="
+                    helmEta === null
+                      ? 'Estimated real sailing time remaining with the current wind'
+                      : 'Voyage time left from the server: the ship sails on while you are away'
+                  "
+                  >Est. {{ remaining }}</span
+                >
+                <small v-if="offlineStatus" data-testid="offline-status">{{ offlineStatus }}</small>
+                <small v-if="ship.message">{{ ship.message }}</small></template
+              >
+              <template v-else>{{ ship.message }}</template>
+              <button v-if="ship.target && ship.following === null" @click="game?.pause()">
+                {{ ship.paused ? 'Resume' : 'Pause' }}
+              </button>
+              <button v-if="ship.target && ship.manual && !ship.paused" @click="game?.automatic()">Auto sails</button>
+              <button @click="game?.cancel()">Cancel</button>
+            </div>
+          </Teleport>
+          <div class="readings">
+            <span data-testid="hud-speed">{{ ship.speed.toFixed(1) }} kn</span>
+            <strong>{{ String(Math.round(headingDeg(ship.headingRad)) % 360).padStart(3, '0') }}°</strong>
+            <span data-testid="sail-setting">{{ ship.sails }}</span>
+          </div>
+          <div v-if="docked" class="berth">
+            <div>
+              <strong>Docked at {{ docked.name }}</strong>
+              <small v-if="ship.refits?.length" class="fitted"
+                >Fitted · {{ ship.refits.map((id) => fittingNames[id]).join(' · ') }}</small
+              >
+            </div>
+            <button @click="land(docked)">Go ashore</button><button @click="undock">Undock</button>
+          </div>
+          <div v-else class="orders" :inert="docking">
+            <button aria-label="Steer port" @pointerdown="steer($event, -1)" @lostpointercapture="game?.steer(0)">
+              {{ compact ? '‹' : '‹ A' }}
             </button>
-            <button v-if="ship.target && ship.manual && !ship.paused" @click="game?.automatic()">Auto sails</button>
-            <button @click="game?.cancel()">Cancel</button>
+            <button :aria-label="compact ? 'Reduce sail' : undefined" @click="game?.trim(-1)">
+              <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
+                <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
+                <path d="M1 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <template v-else>− S</template>
+            </button>
+            <button :aria-label="compact ? 'Raise sail' : undefined" @click="game?.trim(1)">
+              <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
+                <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
+                <path d="M1 12h10M6 7v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <template v-else>+ W</template>
+            </button>
+            <button :aria-pressed="ship.rowing" @click="game?.row()">Oars</button>
+            <button :disabled="ship.weighing" :aria-pressed="ship.anchored" @click="game?.anchor()">
+              {{ ship.weighing ? 'Raising…' : ship.anchored ? 'Weigh' : 'Anchor' }}
+            </button>
+            <button aria-label="Steer starboard" @pointerdown="steer($event, 1)" @lostpointercapture="game?.steer(0)">
+              {{ compact ? '›' : 'D ›' }}
+            </button>
           </div>
-        </Teleport>
-        <div class="readings">
-          <span data-testid="hud-speed">{{ ship.speed.toFixed(1) }} kn</span>
-          <strong>{{ String(Math.round(headingDeg(ship.headingRad)) % 360).padStart(3, '0') }}°</strong>
-          <span data-testid="sail-setting">{{ ship.sails }}</span>
-        </div>
-        <div v-if="docked" class="berth">
-          <div>
-            <strong>Docked at {{ docked.name }}</strong>
-            <small v-if="ship.refits?.length" class="fitted"
-              >Fitted · {{ ship.refits.map((id) => fittingNames[id]).join(' · ') }}</small
-            >
-          </div>
-          <button @click="land(docked)">Go ashore</button><button @click="undock">Undock</button>
-        </div>
-        <div v-else class="orders" :inert="docking">
-          <button aria-label="Steer port" @pointerdown="steer($event, -1)" @lostpointercapture="game?.steer(0)">
-            {{ compact ? '‹' : '‹ A' }}
-          </button>
-          <button :aria-label="compact ? 'Reduce sail' : undefined" @click="game?.trim(-1)">
-            <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
-              <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
-              <path d="M1 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
-            <template v-else>− S</template>
-          </button>
-          <button :aria-label="compact ? 'Raise sail' : undefined" @click="game?.trim(1)">
-            <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
-              <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
-              <path d="M1 12h10M6 7v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
-            <template v-else>+ W</template>
-          </button>
-          <button :aria-pressed="ship.rowing" @click="game?.row()">Oars</button>
-          <button :disabled="ship.weighing" :aria-pressed="ship.anchored" @click="game?.anchor()">
-            {{ ship.weighing ? 'Raising…' : ship.anchored ? 'Weigh' : 'Anchor' }}
-          </button>
-          <button aria-label="Steer starboard" @pointerdown="steer($event, 1)" @lostpointercapture="game?.steer(0)">
-            {{ compact ? '›' : 'D ›' }}
-          </button>
-        </div>
-      </section>
+        </section>
+      </div>
     </template>
     <WorldAtlas
       v-if="chart && ship"
@@ -941,7 +1021,8 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .tools,
-#mobile-course {
+#mobile-course,
+.helm-stack {
   display: contents;
 }
 .plaque,

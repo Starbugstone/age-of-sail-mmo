@@ -104,14 +104,19 @@ const margin = (offer: Offer) => {
   const gain = offer.sell - cost;
   return (gain > 0 ? '+' : '') + silver(gain) + (compareHere ? ' vs here' : ' vs paid');
 };
+const finder = ref<HTMLElement>();
+function focusSearch() {
+  if (!window.matchMedia('(pointer: coarse)').matches) field.value?.focus();
+}
 function choose(id: string) {
   product.value = id;
   filter.value = '';
   kind.value = '';
   order.value = 'nearest';
-  void nextTick(() => field.value?.focus());
+  if (finder.value) finder.value.scrollTop = 0;
+  void nextTick(focusSearch);
 }
-onMounted(() => field.value?.focus());
+onMounted(focusSearch);
 watch(
   [filter, kind, product, order],
   () => {
@@ -158,7 +163,7 @@ watch(
 );
 </script>
 <template>
-  <section class="finder" aria-label="Find a product">
+  <section ref="finder" class="finder" aria-label="Find a product">
     <template v-if="!current">
       <label class="product-search">
         <strong>Find a product</strong>
@@ -182,11 +187,13 @@ watch(
     </template>
     <template v-else>
       <div class="filters">
-        <button class="back" @click="choose('')">‹ Products</button>
-        <h3>
-          <svg aria-hidden="true" viewBox="0 0 64 64"><use :href="'./assets/cargo.svg#' + product" /></svg>
-          {{ current.name }}
-        </h3>
+        <div class="product-bar">
+          <button class="back" @click="choose('')">‹ Products</button>
+          <h3>
+            <svg aria-hidden="true" viewBox="0 0 64 64"><use :href="'./assets/cargo.svg#' + product" /></svg>
+            {{ current.name }}
+          </h3>
+        </div>
         <input
           ref="field"
           v-model="filter"
@@ -303,12 +310,14 @@ watch(
 </template>
 <style scoped>
 .finder {
-  min-height: 12em;
+  min-height: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  background: #15252f;
+  background: var(--night, #0f2230);
 }
 input,
 select,
@@ -317,18 +326,18 @@ button {
   min-width: 0;
   min-height: 2.8em;
   padding: 0.4em 0.72em;
-  border: 1px solid #97835d;
+  border: 1px solid var(--brass-dim, #b99661);
   border-radius: 0.32em;
   font: inherit;
-  color: #ffe6af;
-  background: #284653;
+  color: var(--foam, #f3e9d6);
+  background: var(--deep, #132b3b);
 }
 input {
-  background: #0f202a;
-  color: #fff3d4;
+  background: var(--night, #0f2230);
+  color: var(--foam, #f3e9d6);
 }
 input::placeholder {
-  color: #c3ccce;
+  color: var(--mist, #a9b9c0);
 }
 button,
 select {
@@ -336,22 +345,23 @@ select {
 }
 button:hover:enabled,
 button:focus-visible {
-  border-color: #ffda98;
+  border-color: var(--brass, #dab075);
   background: #365764;
 }
 button:disabled {
-  color: #a5b3b6;
-  background: #16272f;
+  color: var(--mist, #a9b9c0);
+  background: var(--night, #0f2230);
   border-color: #51616a;
   cursor: default;
 }
 h3,
 .product-search strong {
   margin: 0;
-  color: #ffda98;
-  font:
-    600 1.3em/1.1 Georgia,
-    serif;
+  color: var(--brass, #dab075);
+  font: 600 1.3em/1.1 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif);
+}
+.product-bar {
+  display: contents;
 }
 .filters,
 .product-search,
@@ -396,7 +406,7 @@ h3 svg {
   gap: 0.65em;
   min-height: 4.65em;
   text-align: left;
-  background: #233844;
+  background: var(--deep, #132b3b);
 }
 .catalogue svg {
   width: 3.2em;
@@ -415,18 +425,18 @@ h3 svg {
   margin: 0;
 }
 .origin {
-  color: #d3dddb;
+  color: var(--foam, #f3e9d6);
   padding-top: 0;
 }
 .paging {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  border-block: 1px solid #807156;
-  background: #213641;
+  border-block: 1px solid var(--brass-dim, #b99661);
+  background: var(--deep, #132b3b);
 }
 small {
   display: block;
-  color: #c7d4d7;
+  color: var(--mist, #a9b9c0);
   font-size: 0.9em;
 }
 .sorts,
@@ -441,8 +451,8 @@ article {
 .sorts {
   flex: none;
   padding-block: 0.4em;
-  border-bottom: 1px solid #807156;
-  background: #1a2d38;
+  border-bottom: 1px solid var(--brass-dim, #b99661);
+  background: var(--deep, #132b3b);
   /* Reserve the same gutter as the scrolling list so the heads sit over their columns. */
   overflow: hidden;
   scrollbar-gutter: stable;
@@ -460,21 +470,21 @@ article {
 }
 .sorts button[aria-pressed='true'],
 .sorts button[aria-pressed='true']:hover:enabled {
-  color: #112630;
-  background: #ffda98;
-  border-color: #ffda98;
+  color: var(--night, #0f2230);
+  background: var(--brass, #dab075);
+  border-color: var(--brass, #dab075);
 }
 .sorts button span {
   margin-left: 0.2em;
 }
 article:nth-child(even) {
-  background: #1d303b;
+  background: var(--deep, #132b3b);
 }
 .port strong {
-  color: #ffda98;
+  color: var(--brass, #dab075);
 }
 .port .on-chart {
-  color: #ffda98;
+  color: var(--brass, #dab075);
   font-weight: 650;
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -494,7 +504,7 @@ article:nth-child(even) {
   font-size: 0.9em;
 }
 .gain {
-  color: #d0e7e2;
+  color: var(--tide, #79c6c6);
 }
 .waiting {
   grid-column: 2/5;
@@ -514,33 +524,105 @@ article:nth-child(even) {
 }
 .pin[aria-pressed='true'],
 .pin[aria-pressed='true']:hover:enabled {
-  background: #ffda98;
-  color: #112630;
-  --pin-face: #ffda98;
+  background: var(--brass, #dab075);
+  color: var(--night, #0f2230);
+  --pin-face: var(--brass, #dab075);
 }
 .tack {
-  --pin-face: #284653;
+  --pin-face: var(--deep, #132b3b);
   flex: none;
   width: 1.15em;
   height: 1.15em;
 }
-@container market (max-width: 660px) {
-  .filters {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+
+.finder :focus-visible {
+  outline: 2px solid var(--brass, #dab075);
+  outline-offset: 2px;
+}
+.finder button {
+  touch-action: manipulation;
+  overflow-wrap: anywhere;
+}
+.finder input,
+.finder select {
+  font-size: max(16px, 1em);
+}
+@media (pointer: coarse) {
+  .finder :is(button, input, select) {
+    min-height: 44px;
   }
-  .filters input {
-    width: 100%;
+}
+@container market (max-width: 48em) or (max-height: 32em) {
+  .finder > * {
+    flex: none;
   }
-  .filters select {
-    width: 100%;
+  .catalogue,
+  .results {
+    overflow: visible;
+    overscroll-behavior: auto;
+    scrollbar-gutter: auto;
+    min-height: 0;
   }
+  .filters,
+  .product-search,
+  .paging,
   .sorts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0.3em 0.55em;
     gap: 0.3em;
   }
+  .filters input {
+    flex: 1 1 9em;
+  }
+  h3 {
+    font-size: 1.15em;
+    min-width: 0;
+  }
+  h3 svg {
+    width: 1.7em;
+    height: 1.7em;
+  }
+  .origin {
+    padding: 0 0.65em 0.3em;
+    font-size: 0.92em;
+  }
+  .sorts {
+    display: flex;
+    flex-wrap: wrap;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
   .sorts button {
-    justify-self: stretch;
+    flex: 1 0 auto;
+    padding: 0.2em;
+    font-size: max(12px, 0.92em);
+    border-radius: 2em;
+    border-color: var(--brass-dim, #b99661);
+  }
+  .sorts button span {
+    margin: 0;
+  }
+  .finder :is(button, input, select) {
+    min-height: 44px;
+  }
+  .paging button {
+    padding-inline: 0.5em;
+  }
+}
+@container market (max-width: 48em) {
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .product-bar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+  }
+  .filters input,
+  .filters select {
+    width: 100%;
+    padding-inline: 0.45em;
   }
   .catalogue {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -551,17 +633,26 @@ article:nth-child(even) {
     text-align: center;
   }
   article {
-    grid-template-columns: 1fr 1fr auto;
-    grid-template-areas: 'port port compare' 'buy sell gain';
-    padding-block: 0.8em;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'port compare' 'buy sell' 'gain gain';
+    padding: 0.4em 0.65em;
+    gap: 0.2em 0.5em;
+    border-bottom: 1px solid #dab07533;
   }
   .port {
     grid-area: port;
+  }
+  .port button {
+    max-width: 100%;
   }
   .actions {
     grid-area: compare;
     flex-direction: column;
     min-width: 0;
+  }
+  .actions button {
+    min-width: 0;
+    padding-inline: 0.3em;
   }
   .buy {
     grid-area: buy;
@@ -571,15 +662,14 @@ article:nth-child(even) {
   }
   .gain {
     grid-area: gain;
-    max-width: 6.5em;
   }
   .waiting {
     grid-area: 2 / 1 / 3 / -1;
   }
-  button,
-  select,
-  input {
-    min-height: 44px;
+}
+@container market (max-width: 36em) or (max-height: 26em) {
+  .paging small {
+    display: none;
   }
 }
 </style>

@@ -37,10 +37,12 @@ import { towns } from './directory';
 import { useTradeLeads, type LeadBook } from './tradeLeads';
 import { playTradeCue, primeTradeSound, tradeSoundKey } from './tradeSound';
 import {
+  deskLayout,
   fillStamp,
   freshness,
   noLeadNote,
   pickLead,
+  pillParts,
   quayStatus,
   rankByLead,
   roleOf,
@@ -59,6 +61,10 @@ import {
  * the entrepôt and, online, the market moves feed. Prices read anywhere; orders only at the quay.
  * The order path is unchanged: quoted totals become limit fields, every order a fresh command id
  * (a lost confirmation retries the same one), and solo trades take the solo lock.
+ *
+ * Layout follows the window's own box (tradeDesk.css): two panes when wide; in one pane the ledger
+ * fills the window and a row opens the order slip as a sheet over it. The `back` slot puts the
+ * host's way out in the header.
  */
 const props = defineProps<{
   town: Town;
@@ -71,7 +77,11 @@ const props = defineProps<{
   /** Expected arrivals for the product search (docs/economy.md#expected-arrivals). */
   arrivals?: ArrivalBoard;
 }>();
-const emit = defineEmits<{ cargo: [number] }>();
+const emit = defineEmits<{
+  cargo: [number];
+  /** An order is in flight: the host should not close the window under it. */
+  trading: [boolean];
+}>();
 const board = shallowRef<Board>();
 const market = profile(props.town);
 const nearest = computed(() => portsByDistance(waterfront(props.town), props.town.id));
@@ -99,23 +109,70 @@ function tabKey(e: KeyboardEvent) {
   const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : null;
   if (to === null) return;
   e.preventDefault();
-  tab.value = ids[(to + ids.length) % ids.length]!;
+  show(ids[(to + ids.length) % ids.length]!);
   void nextTick(() => tabList.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
 }
 const finderGood = ref('');
 // Online only: the solo game keeps no price history (docs/economy.md#price-history).
-const charting = shallowRef<{ commodity: string; town: Town }>();
+// The chart takes the trade tab's place and returns to where it was opened: a tab, or the open sheet.
+const charting = shallowRef<{ commodity: string; town: Town; from: Tab; sheet: boolean }>();
 function chart(port: Town, id: string) {
-  charting.value = { commodity: id, town: port };
+  charting.value = { commodity: id, town: port, from: tab.value, sheet: sheetOpen.value };
+  // The finder is rebuilt on return: reopen it on the good that was charted.
+  if (tab.value === 'goods') finderGood.value = id;
+  sheet.value = false;
   tab.value = 'trade';
+}
+function closeChart() {
+  const from = charting.value;
+  if (!from) return;
+  charting.value = undefined;
+  tab.value = from.from;
+  if (from.sheet && layout.value.single) openSheet();
+}
+/** The captain changed section: the chart and the sheet belong to the one left behind. */
+function show(id: Tab) {
+  tab.value = id;
+  charting.value = undefined;
+  sheet.value = false;
 }
 function findPorts(id: string) {
   finderGood.value = id;
-  tab.value = 'goods';
+  show('goods');
+}
+
+// The window's own box decides the layout, as the container queries in tradeDesk.css do.
+const root = ref<HTMLElement>();
+const layout = shallowRef(deskLayout(0, 0, 14));
+let sizes: ResizeObserver | undefined;
+function measure() {
+  const el = root.value;
+  if (!el) return;
+  const next = deskLayout(el.clientWidth, el.clientHeight, parseFloat(getComputedStyle(el).fontSize));
+  if (next.single !== layout.value.single || next.short !== layout.value.short) layout.value = next;
 }
 
 const busy = ref(false),
   message = ref('');
+/** An order (not a refresh) is in flight. */
+const trading = ref(false);
+watch(trading, (on) => emit('trading', on));
+/**
+ * A failure stays on the receipt until the next action. A receipt or a notice is `quiet` again
+ * after a few seconds: a narrow window then folds the line away (its text stays in the page).
+ */
+const lasting = ref(false),
+  faded = ref(false);
+let fadeTimer = 0;
+function say(text: string) {
+  lasting.value = false;
+  message.value = text;
+}
+watch([message, lasting], ([text, keep]) => {
+  window.clearTimeout(fadeTimer);
+  faded.value = false;
+  if (text && !keep) fadeTimer = window.setTimeout(() => (faded.value = true), 6000);
+});
 const quay = computed(() => quayStatus(props.ship, props.town, props.online));
 const atQuay = computed(() => quay.value.open);
 const canTrade = computed(() => atQuay.value && !!board.value?.lines);
@@ -249,30 +306,73 @@ const initialPort = computed(() => {
   return s?.group === 'buy' ? buyRows.value.find((r) => r.id === s.id)?.lead?.port : undefined;
 });
 const slipKey = ref(0);
+/** One pane only: the order slip is open as a sheet over the ledger. */
 const sheet = ref(false);
+const sheetOpen = computed(() => sheet.value && layout.value.single && tab.value === 'trade' && !charting.value);
 /** The captain edited the slip: keep the good it shows when the ranking reorders or a pick vanished. */
 function pin() {
   picked.value = selection.value;
 }
-/** Selecting a row, even the selected one, opens a fresh slip on that row's lead. */
-function select(pick: LedgerPick, port?: string) {
-  slipKey.value++;
+/**
+ * Selecting another row, or the same row for another destination, opens a fresh slip on that
+ * row's lead. Selecting the row already shown keeps the slip and what was typed in it; `fresh`
+ * rebuilds it anyway (after a fill, when the board under it changed).
+ */
+function select(pick: LedgerPick, port?: string, fresh = false) {
+  const now = selection.value;
+  const same = !fresh && now?.id === pick.id && now.group === pick.group && port === chosenPort.value;
   picked.value = pick;
+  if (same) return;
+  slipKey.value++;
   chosenPort.value = port;
   moved.value = null;
 }
-/** The slip's exposed handle: focus moves to its first control. */
+/** The slip's and the ledger's exposed handles, for moving focus between them. */
 const slip = ref<{ focus(): void }>();
+const ledger = ref<{ focusSelected(): void }>();
 function toSlip() {
-  sheet.value = true;
   void nextTick(() => {
     slip.value?.focus();
   });
 }
+function openSheet() {
+  sheet.value = true;
+  toSlip();
+}
+function closeSheet() {
+  if (!sheet.value) return;
+  sheet.value = false;
+  void nextTick(() => ledger.value?.focusSelected());
+}
+/** A tap or Enter on a row: in one pane it opens the sheet; in two, Enter moves focus to the slip. */
+function activate(pick: LedgerPick, via: 'pointer' | 'key') {
+  select(pick);
+  if (layout.value.single) openSheet();
+  else if (via === 'key') toSlip();
+}
+// A sheet left open would reappear over the ledger when the window narrows again.
+watch(
+  () => layout.value.single,
+  () => (sheet.value = false),
+);
+// Escape closes the sheet first, not the dialog the market sits in. Capture on the window: focus
+// may rest outside the market, and the dialog's own cancel must not run.
+function sheetKey(e: Event) {
+  if (e.type === 'keydown' && (e as KeyboardEvent).key !== 'Escape') return;
+  e.preventDefault();
+  e.stopPropagation();
+  closeSheet();
+}
+function listenForEscape(on: boolean) {
+  for (const type of ['keydown', 'cancel'] as const)
+    if (on) window.addEventListener(type, sheetKey, true);
+    else window.removeEventListener(type, sheetKey, true);
+}
+watch(sheetOpen, listenForEscape);
 function compareProduct(port: Town, id: string) {
-  tab.value = 'trade';
-  charting.value = undefined;
+  show('trade');
   select({ id, group: buyRows.value.some((r) => r.id === id) ? 'buy' : 'held' }, port.id);
+  if (layout.value.single) openSheet();
 }
 
 // Purse and hold ease to their new values (instantly under reduced motion).
@@ -337,15 +437,18 @@ function receiptText(order: Order, filled: number | undefined) {
       : ' The price moved ' + silver(-worse) + ' silver (' + pct + '%) in your favour.')
   );
 }
-/** After a fill: the row's stamp, the cue, and the slip moves to what the order changed. */
+/**
+ * After a fill: the row's stamp, the cue, and the slip moves to what the order changed. In one
+ * pane the sheet closes instead, so the button under the thumb never turns from Buy into Sell.
+ */
 function filled(order: Order, before: Board | undefined, total: number | undefined) {
   if (order.side !== 'buy' && order.side !== 'sell') return;
   const id = order.commodity;
   const paid = before ? costShare(before.cost?.hold[id] ?? null, before.hold[id] ?? 0, order.units) : null;
   const stillHeld = (board.value?.hold[id] ?? 0) > 0;
   const group = order.side === 'buy' || stillHeld ? 'held' : 'buy';
-  select({ id, group });
-  slipKey.value++;
+  closeSheet();
+  select({ id, group }, undefined, true);
   const text = fillStamp(
     order.side,
     order.units,
@@ -360,7 +463,8 @@ function filled(order: Order, before: Board | undefined, total: number | undefin
 async function load(order?: Order, automatic = false) {
   if (busy.value) return;
   busy.value = true;
-  if (!automatic) message.value = '';
+  trading.value = !!order;
+  if (!automatic) say('');
   const before = board.value;
   try {
     let receipt: Receipt | null | undefined;
@@ -376,11 +480,12 @@ async function load(order?: Order, automatic = false) {
     }
     emit('cargo', mass(board.value.hold));
     if (order) {
-      message.value = receiptText(order, receipt?.total);
+      say(receiptText(order, receipt?.total));
       moved.value = null;
       filled(order, before, receipt?.total);
     }
   } catch (e) {
+    lasting.value = true;
     if (e instanceof OrderRefused) retry.value = undefined;
     if (retry.value)
       message.value =
@@ -417,6 +522,7 @@ async function load(order?: Order, automatic = false) {
     }
   } finally {
     busy.value = false;
+    trading.value = false;
   }
 }
 function order(commodity: string, side: Side, total: number | null, units: number) {
@@ -435,6 +541,11 @@ function accept() {
 }
 let refreshTimer: number | undefined;
 onMounted(() => {
+  measure();
+  if (root.value && typeof ResizeObserver !== 'undefined') {
+    sizes = new ResizeObserver(measure);
+    sizes.observe(root.value);
+  }
   void load();
   refreshTimer = window.setInterval(() => {
     // The entrepôt keeps its selection: it reloads only after a transfer.
@@ -444,6 +555,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.clearInterval(refreshTimer);
   window.clearTimeout(stampTimer);
+  window.clearTimeout(fadeTimer);
+  sizes?.disconnect();
+  listenForEscape(false);
+  if (trading.value) emit('trading', false);
 });
 watch(atQuay, (arrived) => {
   if (arrived && board.value?.quotes && !retry.value) void load();
@@ -470,20 +585,25 @@ const fresh = computed(() => {
   return freshness(atQuay.value, props.online ? surveyAge(leads.book.value) : null);
 });
 const topRumour = computed(() => rumours.value[0]);
+const pill = computed(() => pillParts(quay.value.pill));
+/** Nothing on the receipt needs reading: only the standing hint, or a receipt already seen. */
+const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!message.value || faded.value));
 </script>
 <template>
   <section
+    ref="root"
     class="market trade-desk"
-    :class="{ transfers: storage }"
+    :class="{ transfers: storage, 'sheet-open': sheetOpen }"
     :aria-label="storage ? 'Cargo transfers' : 'Local market'"
   >
     <header class="top">
+      <slot name="back" />
       <div class="port">
         <h2>{{ storage ? 'Entrepôt at ' + town.name : town.name }}</h2>
         <p>{{ market.tier.name }} · {{ town.country }} · {{ online ? 'Shared market' : 'Solo market' }}</p>
       </div>
       <span class="quay" :class="quay.open ? 'open' : 'away'" :title="quay.reasons.join(' · ')"
-        ><i aria-hidden="true"></i>{{ quay.pill }}</span
+        ><i aria-hidden="true"></i>{{ pill[0] }}<span class="more">{{ pill[1] }}</span></span
       >
       <div v-if="board && !storage" class="money">
         <div class="stat">
@@ -511,7 +631,7 @@ const topRumour = computed(() => rumours.value[0]);
           role="tab"
           :aria-selected="tab === id"
           :tabindex="tab === id ? 0 : -1"
-          @click="tab = id"
+          @click="show(id)"
         >
           {{ label }}
         </button>
@@ -537,10 +657,11 @@ const topRumour = computed(() => rumours.value[0]);
         :commodity="charting.commodity"
         :town="charting.town"
         :traded="profile(charting.town).goods.includes(charting.commodity)"
-        @back="charting = undefined"
+        @back="closeChart"
       />
-      <div v-else class="desk" :class="{ sheet }">
+      <div v-else class="desk" :class="{ sheet: sheetOpen }">
         <TradeLedger
+          ref="ledger"
           :held="heldRows"
           :buy="buyRows"
           :selected="selection"
@@ -548,10 +669,13 @@ const topRumour = computed(() => rumours.value[0]);
           :status="board ? leads.status.value : 'loading'"
           :stamp="stamp"
           :reduced="reduced"
+          :locked="sheetOpen"
           @select="select"
+          @activate="activate"
           @sort="sort = $event"
-          @enter="toSlip"
         />
+        <!-- One pane: the slip is a sheet over the ledger, and the dimmed ledger closes it. -->
+        <div class="scrim" aria-hidden="true" @click="closeSheet"></div>
         <aside class="ticket" aria-label="Order slip">
           <OrderSlip
             v-if="board && selection && selectedGood"
@@ -574,13 +698,14 @@ const topRumour = computed(() => rumours.value[0]);
             :busy="busy"
             :pending="!!retry"
             :moved="slipMoved"
-            :sheet="sheet"
+            :sheet="sheetOpen"
+            :compact="layout.compact"
             @order="(side, units, total) => order(selectedGood!.id, side, total, units)"
             @accept="accept"
             @change="moved = null"
             @history="chart(town, selectedGood!.id)"
             @find="findPorts(selectedGood!.id)"
-            @sheet="sheet = $event"
+            @close="closeSheet"
             @touch="pin"
           />
           <p v-else class="empty">{{ board ? 'Nothing to trade here.' : 'Reading the market…' }}</p>
@@ -600,7 +725,7 @@ const topRumour = computed(() => rumours.value[0]);
       :arrivals="arrivals"
       @compare="compareProduct"
       @history="chart"
-      @notice="message = $event"
+      @notice="say"
     />
     <div v-else-if="tab === 'store'" class="store">
       <p v-if="!canTrade" class="readonly" role="note">
@@ -617,7 +742,7 @@ const topRumour = computed(() => rumours.value[0]);
     </div>
     <MarketMovesTab v-else-if="tab === 'moves'" :show-on-chart="showOnChart" />
 
-    <footer class="receipt">
+    <footer class="receipt" :class="{ quiet }">
       <strong>Receipt</strong>
       <p role="status">{{ status }}</p>
       <button v-if="retry" type="button" class="retry" :disabled="busy" @click="load(retry)">Retry order</button>

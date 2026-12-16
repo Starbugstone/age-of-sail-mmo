@@ -2,10 +2,68 @@
 .compact {
   font-size: 14px;
 }
-.compact .helm {
+.compact .helm-stack {
+  position: absolute;
   bottom: 8px;
-  box-sizing: border-box;
+  left: 50%;
+  transform: translateX(-50%);
   width: min(374px, 100% - 12px);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 2;
+}
+.compact .quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  pointer-events: none;
+}
+.compact .quick-action {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  min-height: 44px;
+  padding: 8px 15px;
+  border-radius: 12px;
+  border: 1px solid #e5be79;
+  background: #143242f2;
+  color: #ffe8b8;
+  font-weight: 600;
+  white-space: normal;
+  text-align: center;
+  touch-action: manipulation;
+  box-shadow:
+    0 3px 12px #06141c99,
+    inset 0 0 0 2px #102633;
+}
+.compact .quick-action svg {
+  flex: none;
+}
+.compact .quick-action:disabled {
+  border-color: #ac925e88;
+  background: #102633e0;
+  color: #efdbb7;
+  font-weight: 400;
+  cursor: default;
+}
+.compact .quick-action:disabled:hover,
+.compact .quick-action:disabled:active {
+  background: #102633e0;
+  color: #efdbb7;
+}
+.compact .helm {
+  position: static;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  box-sizing: border-box;
+  width: 100%;
   max-width: none;
   padding: 6px;
   gap: 3px;
@@ -141,6 +199,28 @@
   outline-offset: 2px;
 }
 @media (orientation: landscape) and (min-width: 540px) {
+  .compact .helm-stack {
+    display: contents;
+  }
+  /* Keep the stern clear between the two thumb pods; contextual actions sit top-centre. */
+  .compact .quick-actions {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 160px);
+    z-index: 2;
+  }
+  .compact:has(.quick-actions) .plaque.hail {
+    top: 66px;
+  }
+  .compact .helm {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(374px, 100% - 12px);
+  }
   /* Keep the stern clear between the two groups of thumb controls. */
   .compact .helm:not(:has(.berth)) {
     width: calc(100% - 16px);

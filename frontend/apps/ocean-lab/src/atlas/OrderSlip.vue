@@ -31,6 +31,7 @@ import {
   signed,
   silver,
   tonnes,
+  typedUnits,
   type Destination,
   type QuayStatus,
 } from './tradeDesk';
@@ -39,6 +40,10 @@ import {
  * The bill of lading: one good, one side, one destination and one quantity, with what the order
  * costs or earns and what it should make at the destination. It only prices and asks; the market
  * places the order (limit fields, command id) and reports the fill.
+ *
+ * In a narrow or short window (`compact`) the bill scrolls between its heading and a footer that
+ * stays in reach: the warnings, a re-quote to accept, and the order button. tradeDesk.css orders
+ * the rest for a thumb: side, quantity, destination, summary, then the details.
  */
 const props = defineProps<{
   good: Commodity;
@@ -62,7 +67,10 @@ const props = defineProps<{
   pending: boolean;
   /** A refused order the server re-quoted: Accept resends these units at `to`. */
   moved: { from: number; to: number; side: 'buy' | 'sell'; units: number } | null;
+  /** The slip is open as a sheet over the ledger: it carries its own way back. */
   sheet: boolean;
+  /** A phone-sized window: the footer holds the order button in reach. */
+  compact: boolean;
 }>();
 const emit = defineEmits<{
   order: [side: 'buy' | 'sell', units: number, total: number];
@@ -70,7 +78,8 @@ const emit = defineEmits<{
   change: [];
   history: [];
   find: [];
-  sheet: [open: boolean];
+  /** Close the sheet. */
+  close: [];
   /** The captain edited the order: the market keeps this good selected. */
   touch: [];
 }>();
@@ -144,7 +153,7 @@ function edited() {
 function pickSide(to: 'buy' | 'sell') {
   if (side.value === to) return;
   side.value = to;
-  qtyText.value = '';
+  qtyText.value = null;
   edited();
 }
 
@@ -164,7 +173,7 @@ let chosen = !!props.fixedPort;
 /** The captain picked a destination: the quantity returns to that buyer's suggestion. */
 function markChosen() {
   chosen = true;
-  qtyText.value = '';
+  qtyText.value = null;
   edited();
 }
 watch(leadList, (list) => {
@@ -227,7 +236,7 @@ function pickOther(port: Town) {
   other.value = lead ? undefined : port;
   query.value = '';
   choice.value = lead ? port.id : 'other';
-  qtyText.value = '';
+  qtyText.value = null;
   chosen = true;
   edited();
 }
@@ -274,8 +283,9 @@ const destination = computed<Destination | null>(() => {
   return b ? buyerDestination(b) : null;
 });
 
-// Quantity: the text as typed, read as a whole number; empty means the suggested quantity.
-const qtyText = ref<string | number>('');
+// Quantity: the text as typed, read as a whole number. null follows the suggested quantity; an
+// empty string is the field cleared to type another number, and stays empty while it is edited.
+const qtyText = ref<string | number | null>(null);
 const max = computed(() => (side.value === 'buy' ? limits.value.buy : limits.value.sell));
 const best = computed(() => {
   if (side.value === 'buy') {
@@ -292,11 +302,7 @@ const best = computed(() => {
 const suggested = computed(() =>
   Math.max(1, Math.min(Math.max(1, max.value), side.value === 'sell' ? max.value : (best.value ?? 1))),
 );
-const qty = computed(() => {
-  if (qtyText.value === '') return suggested.value;
-  const n = Number(qtyText.value);
-  return Number.isSafeInteger(n) ? n : NaN;
-});
+const qty = computed(() => typedUnits(qtyText.value, suggested.value));
 const valid = computed(() => qty.value >= 1 && qty.value <= max.value);
 // A typed quantity survives leads arriving or refreshing; only the captain's own choices reset it.
 function set(n: number) {
@@ -306,6 +312,10 @@ function set(n: number) {
 function typed(text: string) {
   qtyText.value = text;
   edited();
+}
+/** Leaving the field empty returns it to the suggested quantity. */
+function settle() {
+  if (qtyText.value === '') qtyText.value = null;
 }
 const quickPicks = computed(() => presets(side.value, max.value, best.value));
 const tick = computed(() =>
@@ -421,9 +431,6 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
 </script>
 <template>
   <div class="bill" :class="{ open: sheet }">
-    <button type="button" class="handle" :aria-expanded="sheet" @click="emit('sheet', !sheet)">
-      {{ sheet ? 'Hide details' : 'Adjust order' }}
-    </button>
     <div class="bill-head">
       <svg viewBox="0 0 64 64" aria-hidden="true"><use :href="'./assets/cargo.svg#' + good.id" /></svg>
       <div>
@@ -437,6 +444,9 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
           <template v-else>Not traded at {{ town.name }}</template>
         </p>
       </div>
+      <button v-if="sheet" type="button" class="shut" aria-label="Hide order slip" @click="emit('close')">
+        <span aria-hidden="true">✕</span>
+      </button>
     </div>
 
     <template v-if="!prices">
@@ -459,7 +469,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
       </button>
     </template>
     <template v-else>
-      <div class="sides detail" role="group" aria-label="Order side">
+      <div class="sides" role="group" aria-label="Order side">
         <button type="button" :aria-pressed="side === 'buy'" :disabled="!canBuy" @click="pickSide('buy')">
           Buy · load
         </button>
@@ -474,7 +484,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
         </button>
       </div>
 
-      <div v-if="moved" class="moved" role="alert">
+      <div v-if="moved && !compact" class="moved" role="alert">
         <p>
           {{ moved.side === 'buy' ? 'Buying' : 'Selling' }} {{ unitsOf(moved.units) }}.
           {{ priceMoveText(moved.from, moved.to) }}
@@ -487,31 +497,37 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
         </div>
       </div>
 
-      <div v-if="side === 'buy'" class="route detail">
+      <div v-if="side === 'buy'" class="route">
         <fieldset class="buyers">
           <legend>Sell at</legend>
-          <label v-for="b in leadList" :key="b.port" class="buyer" :class="{ on: choice === b.port }">
-            <input v-model="choice" type="radio" name="dest" :value="b.port" @change="markChosen" />
-            <span
-              ><b>{{ portName(b.port) }}</b
-              ><small
-                >{{ b.km.toLocaleString('en') }} km · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</small
-              ></span
-            >
-            <span class="p" :class="{ neg: (b.profit ?? 0) < 0 }">{{ signed(b.profit ?? b.proceeds) }}</span>
-          </label>
-          <label class="buyer" :class="{ on: choice === 'other' }">
-            <input v-model="choice" type="radio" name="dest" value="other" @change="markChosen" />
-            <span
-              ><b>{{ other ? other.name : 'Other port…' }}</b
-              ><small v-if="otherDestination"
-                >{{ otherDestination.km.toLocaleString('en') }} km · pays {{ silver(otherDestination.sell) }} · room
-                {{ otherDestination.roomBand }}</small
-              ><small v-else-if="other && otherBoard">Doesn’t trade {{ lower }}</small
-              ><small v-else-if="otherError">{{ otherError }}</small
-              ><small v-else-if="other">Reading prices…</small><small v-else>Any port by name</small></span
-            >
-          </label>
+          <!-- A column of buyers when there is room; a row of chips to swipe on a phone. -->
+          <div class="chips">
+            <label v-for="b in leadList" :key="b.port" class="buyer" :class="{ on: choice === b.port }">
+              <input v-model="choice" type="radio" name="dest" :value="b.port" @change="markChosen" />
+              <span
+                ><b>{{ portName(b.port) }}</b
+                ><small
+                  >{{ b.km.toLocaleString('en') }} km<span class="rest">
+                    · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</span
+                  ></small
+                ></span
+              >
+              <span class="p" :class="{ neg: (b.profit ?? 0) < 0 }">{{ signed(b.profit ?? b.proceeds) }}</span>
+            </label>
+            <label class="buyer" :class="{ on: choice === 'other' }">
+              <input v-model="choice" type="radio" name="dest" value="other" @change="markChosen" />
+              <span
+                ><b>{{ other ? other.name : 'Other port…' }}</b
+                ><small v-if="otherDestination"
+                  >{{ otherDestination.km.toLocaleString('en') }} km<span class="rest">
+                    · pays {{ silver(otherDestination.sell) }} · room {{ otherDestination.roomBand }}</span
+                  ></small
+                ><small v-else-if="other && otherBoard">Doesn’t trade {{ lower }}</small
+                ><small v-else-if="otherError">{{ otherError }}</small
+                ><small v-else-if="other">Reading prices…</small><small v-else>Any port by name</small></span
+              >
+            </label>
+          </div>
           <div v-if="choice === 'other'" class="typeahead">
             <input
               v-model="query"
@@ -537,7 +553,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
         </p>
       </div>
 
-      <div class="qty detail">
+      <div class="qty">
         <div class="qty-top">
           <label :for="'qty-' + good.id">Quantity</label>
           <span class="stepper">
@@ -547,13 +563,14 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
             <input
               :id="'qty-' + good.id"
               ref="field"
-              :value="qtyText === '' ? suggested : qtyText"
+              :value="qtyText ?? suggested"
               type="number"
               min="1"
               :max="Math.max(1, max)"
               inputmode="numeric"
               :aria-label="'Quantity of ' + good.name"
               @input="typed(($event.target as HTMLInputElement).value)"
+              @blur="settle"
             />
             <button
               type="button"
@@ -593,88 +610,124 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
       </div>
 
       <dl v-if="side === 'buy' && buyBill" class="sum">
-        <dt class="detail">{{ canTrade ? 'You pay' : 'You would pay about' }}</dt>
-        <dd class="detail">{{ silver(buyBill.pay) }}</dd>
-        <dt class="detail">Average each</dt>
-        <dd class="detail" data-testid="order-summary">
+        <dt>{{ canTrade ? 'You pay' : 'You would pay about' }}</dt>
+        <dd>{{ silver(buyBill.pay) }}</dd>
+        <dt>Average each</dt>
+        <dd data-testid="order-summary">
           {{ unitsOf(qty) }} · avg {{ silver(buyBill.summary.average) }}
           <span class="soft">({{ buyBill.summary.note }})</span>
         </dd>
         <template v-if="destination && buyBill.resale !== null">
-          <dt class="detail">Sells at {{ portName(destination.port) }} for about</dt>
-          <dd class="detail">{{ silver(buyBill.resale) }}</dd>
-          <div class="rule detail"></div>
+          <dt>Sells at {{ portName(destination.port) }} for about</dt>
+          <dd>{{ silver(buyBill.resale) }}</dd>
+          <div class="rule"></div>
           <dt class="big">Profit per trip</dt>
           <dd class="big" :class="{ neg: buyBill.profit! < 0 }">{{ signed(buyBill.profit!) }}</dd>
         </template>
-        <dt class="detail">Purse after</dt>
-        <dd class="detail">{{ silver(buyBill.purseAfter) }}</dd>
-        <dt class="detail">Hold after</dt>
-        <dd class="detail">{{ tonnes(buyBill.freeAfter) }} t free</dd>
+        <dt>Purse after</dt>
+        <dd>{{ silver(buyBill.purseAfter) }}</dd>
+        <dt>Hold after</dt>
+        <dd>{{ tonnes(buyBill.freeAfter) }} t free</dd>
       </dl>
       <dl v-else-if="side === 'sell' && sellBill" class="sum">
-        <dt class="detail">{{ canTrade ? 'You receive' : 'You would receive about' }}</dt>
-        <dd class="detail">{{ silver(sellBill.receive) }}</dd>
-        <dt class="detail">Average each</dt>
-        <dd class="detail" data-testid="order-summary">
+        <dt>{{ canTrade ? 'You receive' : 'You would receive about' }}</dt>
+        <dd>{{ silver(sellBill.receive) }}</dd>
+        <dt>Average each</dt>
+        <dd data-testid="order-summary">
           {{ unitsOf(qty) }} · avg {{ silver(sellBill.summary.average) }}
           <span class="soft">({{ sellBill.summary.note }})</span>
         </dd>
-        <dt class="detail">You paid for these</dt>
-        <dd class="detail">{{ sellBill.paid === null ? 'Cost unknown' : silver(sellBill.paid) }}</dd>
-        <div class="rule detail"></div>
+        <dt>You paid for these</dt>
+        <dd>{{ sellBill.paid === null ? 'Cost unknown' : silver(sellBill.paid) }}</dd>
+        <div class="rule"></div>
         <template v-if="sellBill.profit !== null">
           <dt class="big">Profit</dt>
           <dd class="big" :class="{ neg: sellBill.profit < 0 }">{{ signed(sellBill.profit) }}</dd>
         </template>
-        <dt class="detail">Purse after</dt>
-        <dd class="detail">{{ silver(sellBill.purseAfter) }}</dd>
+        <dt>Purse after</dt>
+        <dd>{{ silver(sellBill.purseAfter) }}</dd>
       </dl>
-      <p v-if="!valid" class="warn">{{ invalidReason }}</p>
-      <p v-for="w in warnings" :key="w" class="warn detail">{{ w }}</p>
-      <p v-if="side === 'sell' && away && away.more >= 100" class="warn detail">
-        {{ away.name }} would pay about {{ signed(away.more) }} more for {{ unitsOf(away.units) }} ·
-        {{ away.buyer.km.toLocaleString('en') }} km away<template v-if="away.here < away.units">
-          ({{ town.name }} takes only {{ away.here.toLocaleString('en') }} today)</template
-        >.
-      </p>
-      <details v-if="holds" class="holds detail" data-testid="price-holds">
-        <summary>
-          Posted price holds for {{ holds.buy.toLocaleString('en') }} bought ·
-          {{ holds.sell.toLocaleString('en') }} sold
-        </summary>
-        <p>
-          Every unit moves the price a little. Past those amounts the average climbs above the posted price when buying
-          and falls below it when selling; the average each above already includes it.
+      <!-- Compact: the details scroll; the footer below stays in reach. -->
+      <template v-if="compact">
+        <details v-if="holds" class="holds" data-testid="price-holds">
+          <summary>
+            Posted price holds for {{ holds.buy.toLocaleString('en') }} bought ·
+            {{ holds.sell.toLocaleString('en') }} sold
+          </summary>
+          <p>
+            Every unit moves the price a little. Past those amounts the average climbs above the posted price when
+            buying and falls below it when selling; the average each above already includes it.
+          </p>
+        </details>
+        <p class="note">
+          Profits are estimates at today’s prices, before the voyage<template v-if="destination?.estimate">
+            (every unit at the posted price there)</template
+          ><template v-if="side === 'buy' && postedOnly">
+            (the cost here at the posted price; bulk buying costs more at the quay)</template
+          >. Other captains and merchants move them.
         </p>
-      </details>
-      <p class="note detail">
-        Profits are estimates at today’s prices, before the voyage<template v-if="destination?.estimate">
-          (every unit at the posted price there)</template
-        ><template v-if="side === 'buy' && postedOnly">
-          (the cost here at the posted price; bulk buying costs more at the quay)</template
-        >. Other captains and merchants move them.
-      </p>
-
-      <button
-        v-if="canTrade"
-        ref="primary"
-        type="button"
-        class="cta"
-        :aria-label="(side === 'buy' ? 'Buy ' : 'Sell ') + good.name"
-        :disabled="busy || pending || !valid || total === null"
-        @click="submit"
-      >
-        {{ busy ? 'Confirming…' : primaryLabel }}
-      </button>
-      <template v-else>
-        <button v-if="showOnChart" ref="primary" type="button" class="cta plan" @click="showOnChart(town)">
-          Show {{ town.name }} on the chart
-        </button>
-        <p class="closed" role="note"><b>Trading opens at the quay.</b> {{ quayAdvice(quay) }} Plan the cargo now.</p>
       </template>
+      <div class="bill-foot">
+        <p v-if="!valid" class="warn">{{ invalidReason }}</p>
+        <p v-for="w in warnings" :key="w" class="warn">{{ w }}</p>
+        <p v-if="side === 'sell' && away && away.more >= 100" class="warn hint">
+          {{ away.name }} would pay about {{ signed(away.more) }} more for {{ unitsOf(away.units) }} ·
+          {{ away.buyer.km.toLocaleString('en') }} km away<template v-if="away.here < away.units">
+            ({{ town.name }} takes only {{ away.here.toLocaleString('en') }} today)</template
+          >.
+        </p>
+        <template v-if="!compact">
+          <details v-if="holds" class="holds" data-testid="price-holds">
+            <summary>
+              Posted price holds for {{ holds.buy.toLocaleString('en') }} bought ·
+              {{ holds.sell.toLocaleString('en') }} sold
+            </summary>
+            <p>
+              Every unit moves the price a little. Past those amounts the average climbs above the posted price when
+              buying and falls below it when selling; the average each above already includes it.
+            </p>
+          </details>
+          <p class="note">
+            Profits are estimates at today’s prices, before the voyage<template v-if="destination?.estimate">
+              (every unit at the posted price there)</template
+            ><template v-if="side === 'buy' && postedOnly">
+              (the cost here at the posted price; bulk buying costs more at the quay)</template
+            >. Other captains and merchants move them.
+          </p>
+        </template>
+        <!-- A re-quote takes the order button's place until it is accepted or the amount changed. -->
+        <div v-if="moved && compact" class="moved" role="alert">
+          <p>
+            {{ moved.side === 'buy' ? 'Buying' : 'Selling' }} {{ unitsOf(moved.units) }}.
+            {{ priceMoveText(moved.from, moved.to) }}
+          </p>
+          <div>
+            <button type="button" class="accept" :disabled="busy" @click="emit('accept')">
+              Accept: {{ moved.side }} {{ unitsOf(moved.units) }} for {{ silver(moved.to) }}
+            </button>
+            <button type="button" @click="change">Change amount</button>
+          </div>
+        </div>
+        <button
+          v-else-if="canTrade"
+          ref="primary"
+          type="button"
+          class="cta"
+          :aria-label="(side === 'buy' ? 'Buy ' : 'Sell ') + good.name"
+          :disabled="busy || pending || !valid || total === null"
+          @click="submit"
+        >
+          {{ busy ? 'Confirming…' : primaryLabel }}
+        </button>
+        <template v-else>
+          <button v-if="showOnChart" ref="primary" type="button" class="cta plan" @click="showOnChart(town)">
+            Show {{ town.name }} on the chart
+          </button>
+          <p class="closed" role="note"><b>Trading opens at the quay.</b> {{ quayAdvice(quay) }} Plan the cargo now.</p>
+        </template>
+      </div>
 
-      <div class="secondary detail">
+      <div class="secondary">
         <button v-if="showOnChart && destTown" type="button" @click="showOnChart(destTown)">
           Show {{ destTown.name }} on the chart
         </button>
