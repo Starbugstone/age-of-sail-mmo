@@ -54,9 +54,10 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await search.fill('pepper');
   await finder.getByRole('button', { name: 'Pepper and spices' }).click();
   await expect(finder).toContainText('Not traded here');
-  const sort = finder.getByRole('combobox', { name: 'Sort ports' });
-  await expect(sort).toHaveValue('nearest');
-  await expect(sort.locator('option[value="difference"]')).toBeDisabled();
+  const sorts = finder.getByRole('group', { name: 'Sort ports' });
+  const sort = (name: string) => sorts.getByRole('button', { name: 'Sort by ' + name });
+  await expect(sort('nearest first')).toHaveAttribute('aria-pressed', 'true');
+  await expect(sort('best gain over the local buy price first')).toBeDisabled();
   const rows = finder.getByRole('listitem');
   await expect(rows.first()).toContainText('Poreč');
   await expect(rows.first()).toContainText(/Room · (plenty|low|scarce)/);
@@ -72,7 +73,7 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await finder.getByRole('button', { name: 'Next ports' }).click();
   await expect(finder).toContainText('9–16');
   expect((await nearestFirst(rows))[0]).toBeGreaterThan(first.at(-1)!);
-  await sort.selectOption('buy');
+  await sort('lowest buy price first').click();
   await expect(finder).toContainText('1–8');
   const values = async (selector: string) => {
     const cells = rows.locator(selector);
@@ -83,14 +84,14 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await finder.getByRole('button', { name: 'Next ports' }).click();
   const buys = [...cheapest, ...(await values('.buy strong'))];
   expect(buys).toEqual([...buys].sort((a, b) => a - b));
-  await sort.selectOption('sell');
+  await sort('highest sell price first').click();
   const sells = await values('.sell strong');
   expect(sells).toEqual([...sells].sort((a, b) => b - a));
-  await sort.selectOption('difference');
+  await sort('best gain over the local buy price first').click();
   const localBuy = Number((await finder.locator('.origin').innerText()).match(/Buy (\d+\.\d+)/)?.[1]);
   expect(await values('.gain')).toEqual(sells.map((sell) => Number((sell - localBuy).toFixed(2))));
   await expect(rows.first()).toContainText('vs here');
-  await sort.selectOption('nearest');
+  await sort('nearest first').click();
   expect(await nearestFirst(rows)).toEqual(first);
   await finder.getByLabel('Trading role').selectOption('Importer');
   await expect(finder).toContainText('1–8');
@@ -113,7 +114,7 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await expect(rows.first()).toContainText('Campalto');
   await expect(rows.first()).toContainText(/Room · (plenty|low|scarce)/);
   await expect(rows.first()).toBeInViewport({ ratio: 1 });
-  await expect(sort).toBeInViewport({ ratio: 1 });
+  await expect(sorts).toBeInViewport({ ratio: 1 });
   await expect(finder.getByRole('button', { name: 'Next ports' })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: 'lab-captures/preprod/market/grain-phone.png' });
   expect(await market.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
