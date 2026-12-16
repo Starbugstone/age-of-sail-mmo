@@ -427,13 +427,17 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   );
   expect(quoted).toBeGreaterThan(25 * (posted - 1));
   await buyGrain.click();
-  await expect(market(page).getByRole('status')).toContainText(
-    `Bought 25 × Grain for ${(quoted / 100).toFixed(2)} silver (avg ${(quoted / 2500).toFixed(2)}).`,
-  );
+  // A merchant call can land between the quote and the click: the order then fills at the new
+  // price within the 2% limit, so the receipt is read rather than assumed equal to the quote.
+  const receipt = market(page).getByRole('status');
+  await expect(receipt).toContainText(/Bought 25 × Grain for \d+\.\d\d silver \(avg \d+\.\d\d\)\./);
+  const paid = Math.round(Number(/for (\d+\.\d\d) silver/.exec((await receipt.textContent())!)![1]) * 100);
+  expect(Math.abs(paid - quoted)).toBeLessThanOrEqual(Math.floor(quoted / 50));
+  await expect(receipt).toContainText(`(avg ${(paid / 2500).toFixed(2)}).`);
   await expect(purseText(page)).not.toHaveText(start ?? '');
   // The solo board surveys its own map: average labels, the price paid and the quay's trade links.
   await expect(market(page).getByTestId('cargo-grain').getByTestId('paid-hold')).toHaveText(
-    `Paid ${(Math.round(quoted / 25) / 100).toFixed(2)} each`,
+    `Paid ${(Math.round(paid / 25) / 100).toFixed(2)} each`,
   );
   // The average follows the clock too: about 1.86 at rest.
   await expect(market(page).getByTestId('market-grain').getByTestId('versus-average')).toContainText(
