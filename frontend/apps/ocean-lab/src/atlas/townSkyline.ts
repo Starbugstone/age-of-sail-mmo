@@ -1,22 +1,29 @@
 import { tau, type Masonry } from '../port/artMesh';
-import { arch, belfry, cupola, cypress, flag, iron, panel, tiledRoof } from './townArchitecture';
+import { arch, bankRungs, belfry, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
 import { randomFor, type Plan } from './town';
+import { bankTone, occlusion, roofTone, washTone } from './townStyles';
 
 function bastion(m: Masonry, plan: Plan, x: number, z: number, r: number, h: number) {
   const { stone, slate, banner, copper } = plan.palette;
+  // The battered drum: shaded at the waterline and under the corbelled gallery.
+  const lip = h * 0.68,
+    batter = (height: number) => r * (1.17 - (0.27 * (height + 3)) / (lip + 3));
   m.turn(
     stone,
     x,
     z,
     [
       [-3, r * 1.17],
-      [h * 0.68, r * 0.9],
+      [occlusion.footHeight, batter(occlusion.footHeight)],
+      [lip - occlusion.eaveDepth, batter(lip - occlusion.eaveDepth)],
+      [lip, r * 0.9],
       [h * 0.72, r],
       [h, r],
       [h, 0],
     ],
     20,
     0.87,
+    [occlusion.foot, 1, 1, occlusion.eave, 1, 1, 1],
   );
   for (const height of [0.27, h * 0.7, h - 0.1])
     m.turn(
@@ -81,7 +88,8 @@ function customsHouse(
   const w = Math.min(width, 38);
   const bays = Math.floor(w / 3.36);
   const depth = 10.4;
-  m.box(p.stone, x, level + h / 2, z + depth / 2, w, h, depth);
+  const tiled = p.flatRoof <= 0.38;
+  m.walls(p.stone, x, z + depth / 2, w, depth, wallRungs(level, level + h, tiled));
   m.box(p.slate, x, level + 0.37, z + depth / 2, w + 0.28, 0.74, depth + 0.21);
   m.box(p.stone, x, level + 4.3, z + depth / 2, w + 0.48, 0.23, depth + 0.49);
   for (let i = 0; i < bays; i++) {
@@ -99,8 +107,8 @@ function customsHouse(
       panel(m, 0xf5c772, u + 1.33, level + 3.44, z - 0.46, 0.97, 0.22);
     }
   }
-  if (p.flatRoof > 0.38) m.box(p.stone, x, h + level, z + depth / 2, w + 0.72, 0.58, depth + 0.86);
-  else m.place(x, z, 0, () => tiledRoof(m, w, depth, h + level, p.tiles, false));
+  if (!tiled) m.box(p.stone, x, h + level, z + depth / 2, w + 0.72, 0.58, depth + 0.86);
+  else m.place(x, z, 0, () => tiledRoof(m, w, depth, h + level, roofTone(p, plan.streets.seed, x, z), false));
   if (plan.rank === 1 && x * plan.jetty > 0)
     cupola(m, p, x, level + h + (p.flatRoof > 0.38 ? 0.2 : 1.39), z + depth / 2, 4.52, true);
   else if (plan.rank <= 2) flag(m, x, level + h + (p.flatRoof > 0.38 ? 0.2 : 2.61), z + depth / 2, 1.34, p.banner);
@@ -121,18 +129,19 @@ function terraceHouse(
   const floors = 2 + Math.floor(random() * (plan.rank < 3 ? 3 : 2));
   const top = y + 3.02 * floors + random();
   const wall = p.plaster[Math.floor(random() * p.plaster.length)]!;
-  const tone = 0.83 + random() * 0.22;
+  const tone = (0.83 + random() * 0.22) * washTone(plan.streets.seed, x, z);
   const yaw = (random() - 0.5) * 0.18;
   m.place(x, z, yaw, () => {
-    m.box(wall, 0, (y + top) / 2, d / 2, w, top - y, d, tone);
+    const flat = random() < p.flatRoof;
+    m.walls(wall, 0, d / 2, w, d, wallRungs(y, top, !flat), tone);
     m.box(p.slate, 0, y + 0.43, d / 2, w + 0.14, 0.86, d + 0.12);
     m.box(p.stone, 0, top - 0.27, d / 2, w + 0.26, 0.26, d + 0.37);
-    if (random() < p.flatRoof) {
+    if (flat) {
       m.box(p.stone, 0, top, d / 2, w + 0.42, 0.4, d + 0.43);
       m.box(wall, w * 0.21, top + 0.96, d * 0.58, w * 0.42, 1.93, d * 0.43, tone);
       m.box(p.stone, w * 0.21, top + 1.97, d * 0.58, w * 0.44, 0.18, d * 0.47);
     } else {
-      tiledRoof(m, w, d, top, p.tiles, false);
+      tiledRoof(m, w, d, top, roofTone(p, plan.streets.seed, x, z), false);
       if (random() < 0.5) m.box(wall, w * 0.27, top + 1.11, d * 0.68, 0.83, 4.02, 0.96, tone);
     }
     for (let side = 0; side < 4; side++) {
@@ -219,7 +228,8 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan) {
     const center = plan.landmark && front < 85 ? 34 : 5;
     for (const dir of [-1, 1]) {
       const shelf = width - center;
-      m.box(p.slate, dir * (center + shelf / 2), height / 2 - 1.86, front + 7, shelf, height + 2.68, 14);
+      const rungs = bankRungs(-3.2, plan.rise * row, height - 0.52);
+      m.walls(bankTone(p), dir * (center + shelf / 2), front + 7, shelf, 14, rungs);
       m.box(p.paving, dir * (center + shelf / 2), height - 0.26, front + 7, shelf, 0.52, 14);
       const n = Math.max(1, Math.floor(shelf / 11));
       for (let i = 0; i < n; i++) {
@@ -239,7 +249,7 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan) {
       }
   }
   if (plan.landmark) {
-    m.box(p.slate, 0, plan.seat.y / 2 - 1.94, 62, 68, plan.seat.y + 2.52, 56);
+    m.walls(bankTone(p), 0, 62, 68, 56, bankRungs(-3.2, 0, plan.seat.y - 0.68));
     m.box(p.stone, 0, plan.seat.y - 0.34, 62, 68.2, 0.68, 56.2);
     for (let i = -3; i <= 3; i++)
       if (i !== 0) cypress(m, i * 9.68, plan.seat.y, 36.4, 6.5 + random() * 7, 0.86 + random() * 0.25);
@@ -247,7 +257,7 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan) {
   if (rank < 4) {
     const z = 41 + hillRow * 14;
     const y = plan.rise * (plan.terraces - 1);
-    m.box(p.stone, hall, y + 7, z, 15, 14, 12, 0.88);
+    m.walls(p.stone, hall, z, 15, 12, wallRungs(y, y + 14, false), 0.88);
     for (const level of [5.3, 10.1, 13.91]) m.box(p.stone, hall, y + level, z, 15.58, 0.45, 12.62);
     for (let i = -2; i <= 2; i++) {
       arch(m, hall + i * 2.91, y + 0.3, z - 6.08, 1.04, 3.3, p.stone, 5);
@@ -291,7 +301,7 @@ export function hinterland(m: Masonry, plan: Plan) {
     const p = plan.palette;
     m.box(p.plaster[Math.floor(random() * p.plaster.length)]!, x, h / 2 - 2, z, 7.23, h + 4, 7, 0.82);
     if (random() < p.flatRoof) m.box(p.stone, x, h, z, 7.65, 0.45, 7.7);
-    else m.place(x, z - 3.5, 0, () => tiledRoof(m, 7.2, 7, h, p.tiles, false));
+    else m.place(x, z - 3.5, 0, () => tiledRoof(m, 7.2, 7, h, roofTone(p, plan.streets.seed, x, z), false));
     for (const dir of [-1, 1]) panel(m, p.shutter, x + dir * 1.94, h - 2.5, z - 3.59, 1.26, 1.55);
   }
 }

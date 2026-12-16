@@ -108,3 +108,78 @@ export function localStyle(country: string): Style {
   if (['FR', 'MC'].includes(country)) return 'riviera';
   return 'ochre';
 }
+
+/** Shade painted into the town's colours where the sky is hidden. The same from every
+ * side, so it is right at any hour: no sun direction is baked in. Tuning defaults. */
+export const occlusion = {
+  /** Where a wall meets the ground: the shade at the foot and the height it fades over. */
+  foot: 0.7,
+  footHeight: 2,
+  /** Under the overhang of a tiled roof, and under the shallower lip of a flat one. */
+  eave: 0.5,
+  parapet: 0.78,
+  eaveDepth: 1.7,
+  /** A tiled slope at its eave, against 1 at the ridge. */
+  roofEave: 0.8,
+  /** An arcade is lit from its floor: lifted there, as deep as before under the vault. */
+  arcade: 0x493c32,
+  arcadeFloor: 1.42,
+  arcadeVault: 0.74,
+};
+
+/** Share of the regional stone in the retaining walls under the terraces: dressed slate
+ * courses, not one dark slab behind the houses. */
+export const bankStone = 0.5;
+
+/** Light a wall in shade takes from sunlit paving, sand and sea, as a share of full sun.
+ * Warm, so a backlit town keeps its limewash colours and does not turn grey. */
+export const bounce = { r: 0.18, g: 0.125, b: 0.055 };
+
+/** One block of roofs was laid together and has weathered together. Each entry is a share
+ * of the blocks and how far their tiles have moved from the regional tile colour towards
+ * another colour of the same regional palette: bleached to the stone or sooted to the slate. */
+export const roofWear: readonly { share: number; towards: 'stone' | 'slate'; by: number }[] = [
+  { share: 0.32, towards: 'stone', by: 0 },
+  { share: 0.26, towards: 'stone', by: 0.16 },
+  { share: 0.22, towards: 'stone', by: 0.32 },
+  { share: 0.2, towards: 'slate', by: 0.3 },
+];
+/** Metres. Houses in one square of this size share a roof tone and a limewash tone. */
+export const blockSize = 34;
+/** How much one block's limewash is lighter or darker than the next. */
+export const washRange = 0.12;
+
+export function mix(a: number, b: number, t: number) {
+  const channel = (shift: number) =>
+    Math.round(((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * t) << shift;
+  return channel(16) | channel(8) | channel(0);
+}
+
+/** The masonry of a retaining wall. */
+export function bankTone(palette: Palette) {
+  return mix(palette.slate, palette.stone, bankStone);
+}
+
+/** Two numbers in [0, 1) for the block of houses around a point. */
+export function block(seed: number, x: number, z: number): [number, number] {
+  let h = Math.imul(Math.floor(x / blockSize) ^ seed, 0x9e3779b1) ^ Math.imul(Math.floor(z / blockSize), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h ^= h >>> 13;
+  const other = Math.imul(h ^ (h >>> 16), 0x297a2d39);
+  return [(h >>> 0) / 4294967296, ((other ^ (other >>> 15)) >>> 0) / 4294967296];
+}
+
+/** The tile colour of the block of roofs around a point. */
+export function roofTone(palette: Palette, seed: number, x: number, z: number) {
+  let pick = block(seed, x, z)[0];
+  for (const wear of roofWear) {
+    if (pick < wear.share) return mix(palette.tiles, palette[wear.towards], wear.by);
+    pick -= wear.share;
+  }
+  return palette.tiles;
+}
+
+/** How much lighter or darker than its neighbours a block's limewash has weathered. */
+export function washTone(seed: number, x: number, z: number) {
+  return 1 + washRange * (block(seed, x, z)[1] - 0.6);
+}

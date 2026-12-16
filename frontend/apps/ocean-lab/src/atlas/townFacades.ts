@@ -1,8 +1,9 @@
 import { houseKit } from '../port/artHouses';
 import type { Masonry } from '../port/artMesh';
 import type { quayKit } from '../port/artQuay';
-import { arch, belfry, cupola, flag, iron, panel, tiledRoof, timber } from './townArchitecture';
+import { arch, belfry, cupola, flag, iron, panel, tiledRoof, timber, wallRungs } from './townArchitecture';
 import { randomFor, type House, type Plan } from './town';
+import { roofTone, washTone } from './townStyles';
 
 type Quay = ReturnType<typeof quayKit>;
 
@@ -177,8 +178,9 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
     const floors = Math.floor(top / 3.1);
     const bays = Math.max(2, Math.floor(w / 2.39));
     const radius = Math.min(w, d) * 0.4;
+    const tiles = roofTone(p, plan.streets.seed, h.x, h.z);
     m.place(h.x, h.z, 0, () => {
-      m.box(h.paint, 0, top / 2, d / 2, w, top, d);
+      m.walls(h.paint, 0, d / 2, w, d, wallRungs(0, top, !h.flat), washTone(plan.streets.seed, h.x, h.z));
       m.box(p.slate, 0, 0.38, d / 2, w + 0.13, 0.76, d + 0.13);
       m.box(p.stone, 0, 0.77, d / 2, w + 0.22, 0.11, d + 0.22, 0.77);
       m.box(p.stone, 0, top - 0.19, d / 2, w + 0.39, 0.26, d + 0.37);
@@ -191,9 +193,9 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
           m.box(p.stone, -w * 0.2, top + 1.82, d * 0.66, w * 0.37 + 0.22, 0.17, d * 0.41 + 0.24);
         }
       } else {
-        tiledRoof(m, w, d, top, p.tiles, detail);
+        tiledRoof(m, w, d, top, tiles, detail);
         m.box(h.paint, -w * 0.24, top + 1.1, d * 0.57, 0.69, 3.88, 0.75);
-        m.box(p.tiles, -w * 0.24, top + 3.03, d * 0.57, 0.87, 0.19, 0.93);
+        m.box(tiles, -w * 0.24, top + 3.03, d * 0.57, 0.87, 0.19, 0.93);
       }
       if (h.use === 'chapel') {
         const civic = plan.streets.civic;

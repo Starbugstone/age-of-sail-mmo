@@ -25,6 +25,8 @@ export function placeLandmark(
         const mat = new StandardMaterial(name, scene);
         mat.specularColor = Color3.Black();
         mat.diffuseTexture = paint.diffuseTexture;
+        // One colour object: the monument takes the town's fill light as it changes.
+        mat.emissiveColor = paint.emissiveColor;
         mat.backFaceCulling = false;
         mat.twoSidedLighting = true;
         kit.addAllToScene();

@@ -13,16 +13,28 @@ import { createEnvironment } from '@aos/ocean';
 import type { EnvironmentState } from '@aos/contracts';
 import { limewash, masonryMesh } from '../port/artMesh';
 import { townArt } from './townArt';
+import { bounce } from './townStyles';
 import { harbourWater } from '../port/artWater';
 import { townPlan } from './town';
 import type { Town } from './chart';
 import { loadLabShip } from '../modelAssets';
 
+/** Fill the shaded faces of a town with the light of the sunlit ground around them. It is
+ * added to the lighting before the wall's own colour is applied, in the same material.
+ * Daylight outlasts the sun, so the fill also fades as the lamps come on. */
+export function fillLight(
+  paint: StandardMaterial,
+  lighting: { readonly lampLevel: number; readonly directDaylight?: number },
+) {
+  const sun = (lighting.directDaylight ?? 0) * (1 - lighting.lampLevel);
+  paint.emissiveColor.set(bounce.r * sun, bounce.g * sun, bounce.b * sun);
+}
+
 export function createWaterfront(
   scene: Scene,
   town: Town,
   loaded: (ok: boolean) => void,
-  lighting: { readonly lampLevel: number },
+  lighting: { readonly lampLevel: number; readonly directDaylight?: number },
   shadows?: ShadowGenerator,
 ) {
   const waterfront = new TransformNode(town.id, scene);
@@ -48,6 +60,7 @@ export function createWaterfront(
   const glow = lanterns(scene, sites, waterfront);
   const dusk = scene.onBeforeRenderObservable.add(() => {
     const level = lighting.lampLevel;
+    fillLight(paint, lighting);
     glow(level);
     lights.setEnabled(level > 0.02);
     amber.emissiveColor.set(level, level * 0.65, level * 0.26);

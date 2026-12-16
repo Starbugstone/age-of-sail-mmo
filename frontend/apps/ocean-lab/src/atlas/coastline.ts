@@ -14,7 +14,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentSystem, OceanSystem, QualityPreset, Vec2 } from '@aos/contracts';
 import { radius, side, step, type Terrain } from './relief';
 import { distance, ports } from './geography';
-import { createWaterfront } from './townScene';
+import { createWaterfront, fillLight } from './townScene';
 
 /** Keep the high-resolution seabed under the ship while the next patch is built off-thread. */
 export function createCoastline(
@@ -121,6 +121,7 @@ export function createCoastline(
       setScatter?.(q);
     },
     update(p: Vec2, rebase = false) {
+      fillLight(plaster, lighting);
       if (rebase || !lastCheck || distance(lastCheck, p) > 80) {
         lastCheck = { ...p };
         for (const port of ports) {
