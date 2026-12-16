@@ -35,10 +35,10 @@ use Symfony\Contracts\Cache\ItemInterface;
  */
 final class MarketMoves
 {
-    /** A move of 5% or more from one order is large. */
-    public const THRESHOLD_BP = 500;
-    /** ...when the order is also worth at least 20 silver, so a two-sack village order stays out. */
-    public const MIN_TOTAL_MINOR = 2000;
+    /** A move of 4% or more from one order is large. */
+    public const THRESHOLD_BP = 400;
+    /** ...when the order is also worth at least 50 silver, so a village order of a few units stays out. */
+    public const MIN_TOTAL_MINOR = 5000;
     /** Entries in the public feed, newest first, no older than FEED_HOURS. */
     public const FEED_LIMIT = 30;
     public const FEED_HOURS = 24;

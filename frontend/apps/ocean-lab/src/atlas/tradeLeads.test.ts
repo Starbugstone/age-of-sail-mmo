@@ -13,7 +13,7 @@ const answer = {
     tick: 998142,
     surveyedAtMs: 1797161400000,
     serverTimeMs: 1797162210000,
-    limits: { rangeKm: 900, evaluate: 40, nearby: 10, keep: 3 },
+    limits: { rangeKm: 1500, evaluate: 40, nearby: 10, keep: 3 },
     buy: {
       glass: [
         {
@@ -63,7 +63,7 @@ describe('online leads', () => {
   it('reads the server’s answer, with the survey’s age', () => {
     const book = parseLeads(answer, 5)!;
     expect(book.readAtMs).toBe(5);
-    expect(book.rangeKm).toBe(900);
+    expect(book.rangeKm).toBe(1500);
     expect(book.surveyAgeMs).toBe(810000);
     expect(book.buy.glass![0]).toMatchObject({ port: 'gn-2995469', units: 44, profit: 27818 });
     expect(ladderProceeds(book.buy.glass![0]!.ladder, 44)).toBe(57581);

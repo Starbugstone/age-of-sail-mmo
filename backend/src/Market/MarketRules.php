@@ -13,8 +13,8 @@ namespace App\Market;
  *
  * @phpstan-type Leads array{rangeKm:int,evaluate:int,nearby:int,keep:int}
  * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,stepCapPercent:int,orderTolerancePercent:int,startingPurseMinor:int,leads:Leads}
- * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int}
- * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>,traffic?:array<string,int>}
+ * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int,makerReserve?:int}
+ * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>,traffic?:array<string,int>,premium?:array<string,int>}
  */
 final class MarketRules
 {
@@ -314,14 +314,18 @@ final class MarketRules
             }
             $good = $this->goods[$id] ?? null;
             $code = intdiv($seed, 13) + $index * 37;
+            $made = in_array($id, $trade['makes'], true);
             $bias = match (true) {
                 $id === $trade['export'] => -22,
                 $id === $trade['import'] => 25,
-                in_array($id, $trade['makes'], true) => -$this->produceBias,
+                $made => -$this->produceBias,
                 in_array($id, $trade['wants'], true) => $this->wantBias,
                 default => 0,
             };
-            $reserve = null === $good ? $tier['reserve'] : max(4, intdiv($tier['reserve'] * $good['reservePercent'], 100));
+            // A scarce good is stocked deeper where it is made, and a wanting town far from the
+            // nearest maker pays more: on the price only, so distance does not shrink its room.
+            $reserve = null === $good ? $tier['reserve'] : max(4, intdiv($tier['reserve'] * $good['reservePercent'], 100)) * ($made ? $good['makerReserve'] ?? 1 : 1);
+            $premium = $trade['premium'][$id] ?? 0;
             $target = max(2, intdiv($reserve * (100 - $bias + $code % 15 - 7), 100));
             // Recovery scales with the line (a line at the tier reserve recovers the tier flow, a small
             // luxury line a share of it) and with its merchant traffic: a line with as many trading
@@ -330,7 +334,7 @@ final class MarketRules
             $den = $tier['reserve'] * $busy;
             $lines[$id] = [
                 'target' => $target,
-                'value' => intdiv(($good['baseMinor'] ?? $this->rules['baseMinor'][$id]) * (100 + $bias + $code % 11 - 5), 100),
+                'value' => intdiv(($good['baseMinor'] ?? $this->rules['baseMinor'][$id]) * (100 + $bias + $premium + $code % 11 - 5), 100),
                 'flow' => max(1, intdiv($tier['flow'] * $target * ($busy + ($trade['traffic'][$id] ?? 0)) + $den - 1, $den)),
                 // One unit never moves the price by more than stepCapPercent, so a line of a few
                 // units swings less than its tier (docs/economy.md#pricing-and-replenishment).

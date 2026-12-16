@@ -164,7 +164,7 @@ const rumours = computed(() => [
 ]);
 
 const sort = ref<LeadSort>('trip');
-const rangeKm = computed(() => leads.book.value?.rangeKm ?? 900);
+const rangeKm = computed(() => leads.book.value?.rangeKm ?? 1500);
 const buyRows = computed<BuyRow[]>(() => {
   const b = board.value;
   if (!b) return [];

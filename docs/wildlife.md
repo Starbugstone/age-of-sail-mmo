@@ -155,7 +155,7 @@ Later candidates, not in the first roster: common and Risso's dolphins, pilot wh
 - **Calm:** basking species and fish visible in clear shallows. This is the best weather for looking.
 - **Visibility** shortens every sighting radius; a group the weather hides is not drawn and not logged.
 - **Day phase** from local solar hours (the convention in `EnvironmentState`): dawn 5–7, day 7–18, dusk 18–20, night 20–5.
-- **Season** is an input. The game will derive it from a server calendar that does not exist yet (open question 1). Until then the lab uses `?season=` with summer as the default.
+- **Season** is an input. The game follows the real calendar (decided 2026-12-16): the Mediterranean game takes the season from the UTC month (`seasonAt` in `medWildlife.ts`). The lab uses `?season=` with summer as the default.
 
 ## 6. Noticing, rarity and the journal
 
@@ -531,7 +531,7 @@ The few gulls (within a kilometre of land) or shearwaters (at sea) that keep the
 
 ## 12. Open questions for the maintainer
 
-1. **Game calendar.** Real-time seasons and days, or a compressed year (for example 28 real days per game year) and a shorter day? This decides whether players ever see winter gannets or the spring tuna run. Wildlife only needs a pure `calendarAt(serverUtcSec)`.
+1. **Game calendar.** Real-time seasons and days, or a compressed year (for example 28 real days per game year) and a shorter day? This decides whether players ever see winter gannets or the spring tuna run. Wildlife only needs a pure `calendarAt(serverUtcSec)`. *Decided 2026-12-16: the real calendar and the real solar day, because the weather is real ([decision](decisions.md#2026-12-16--economy-tuning-after-the-open-questions-review)).*
 2. **Journal reward.** Pure collection, or a small explorer reputation? Never gold.
 3. **Fishing play.** A timed cast and haul where skill is positioning and reading cues (recommended), or an active minigame? *Provisional, lab only (2026-12-09): Lab test picked the timed cast and haul. Still open for the server design.*
 4. **Stock model.** A shared commons per ground with a per-character cooldown (recommended), or per-player stock? *Provisional, lab only (2026-12-09): Lab test has a per-character cooldown per ground and no stock yet. Still open for the server design.*
