@@ -6,6 +6,24 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-16 — Balanced map average and a cap on the price step
+
+The maintainer reported that a good marked **Wanted here** sold at or below the map average, and asked for a review of the market rules. The review measured every listed line at rest and over 15 simulated days of merchant calls and public-seed events ([figures](economy.md#map-average-and-clues)).
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Map average | The towns that sell a good cheap (export or made), the towns that pay dear (import or wanted) and the towns that only trade it are averaged apart, then together (`MapAverage`, `balancedMean`). It replaces the mean over every listing town of 2026-12-14. | A regional good is listed only where it is made or wanted, and buyers outnumber makers by 3 to 29 times, so the old mean was the buyers' price: 66% of wanted speciality lines paid less than "average". Now every wanted or imported line at rest sells above the average and every made or exported line is bought below it. Staple averages move by under 1%. |
+| Price history | The map row (`*`) uses the same average. Migration `20261216120000` deletes the recorded map rows. | The chip and the map chart agree, and the chart does not show a 20 to 30% fall that no town's price made. Three days of map-average history are lost; town history is kept. |
+| Price step | A line's swing is `min(tier swing, stepCapPercent × reserve)`, with `stepCapPercent` 5. | One unit never moves a price by more than 5%, and the posted buy and sell prices are at most about 15% apart. It binds on 689 village lines of regional goods (2 to 12 units), where one unit moved the price by 5 to 32% and the gap reached 42%. Staples and larger lines are unchanged. |
+| Not changed | A cheap line can still read above the average when its stock is short, and a dear line below it when its stalls are full. | A village's 65% swing outweighs an export's 22% discount once a third of the stock is bought. This is supply and demand; the row's stock band and event note explain it. |
+
+Found by the same review and not decided yet (tuning, for the maintainer):
+
+- **Distance does not pay.** Every town that wants a good pays the same +45%, whether its nearest origin is 350 km or 2,500 km away, so the best buyer is the nearest one with room. A premium that rises with the distance to the origin would make long hauls worth more per unit.
+- **Some goods are nearly unobtainable.** The room at the towns that want a good against the stock at the towns that make it: Chios mastic 28 times (50 units on the whole map, in one regional port and one village), Carrara marble 19, currants 15, Venetian glass 12, Anatolian carpets 10; the other eleven goods 2 to 5. One purchase can empty the map's stock of mastic.
+- **Villages are thin.** A village's best staple hop earns a median of 3 silver, and the best trip for a regional good made in a village 37 to 68 silver, against 240 to 310 from a major or regional port (300 silver purse, before travel costs).
+- **Staple roles ignore geography.** A town's export and import staple come from a hash of its id, so the best short hop for an export is a median of 25 to 67 km away whatever the coast produces.
+
 ## 2026-12-16 — Chart pins per captain
 
 A captain pins places on the world chart with a mark or a good's icon and a short note ([chart pins](chart-pins.md), [API](api.md#chart-pins)). The design was reviewed with a second model (Gemini 4 Neon) for function and look before it was built.

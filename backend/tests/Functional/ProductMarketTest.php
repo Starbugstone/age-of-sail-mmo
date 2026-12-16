@@ -129,7 +129,8 @@ final class ProductMarketTest extends WebCase
         $tick = $rules->tick($clock->now()->getTimestamp());
         $expected = [];
         // An empty village line posts the top of its curve and a full major-port line the bottom.
-        $prices = ['gn-3181402' => [177, 153], 'gn-3164603' => [88, 77]];
+        // Burano's glass line is small (10 crates), so the step cap holds its swing at 50%, not 65%.
+        $prices = ['gn-3181402' => [161, 140], 'gn-3164603' => [88, 77]];
         foreach (['gn-3181402' => 0, 'gn-3164603' => 20] as $port => $stock) {
             $this->db()->insert('port_stock', [
                 'settlement_id' => $port, 'commodity_id' => 'glass', 'units' => $stock, 'tick' => $tick,

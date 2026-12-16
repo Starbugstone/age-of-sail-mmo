@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Market\MapAverage;
 use App\Market\MarketHistory;
 use App\Market\MarketMoves;
 use App\Market\MarketRules;
@@ -35,19 +36,17 @@ final class MarketHistoryTest extends WebCase
         $this->stock(self::VENICE, 'wine', units: $wine['target'], tick: $tick - 3);
         // Merchant calls are stock (docs/economy.md#merchant-supply): a line a lane serves moves off
         // its default without any trade. Exactly the lines whose public price differs are written.
-        $moved = $map = [];
+        $moved = [];
+        $map = new MapAverage();
         foreach ($this->market()->publicQuotes($this->ports()) as ['port' => $port, 'commodity' => $id, 'quote' => $quote, 'default' => $default]) {
             if ($quote !== $default) {
                 $moved[] = $port.'/'.$id;
             }
-            foreach (['buy', 'sell', 'defaultBuy', 'defaultSell'] as $i => $key) {
-                $map[$id][$key] = ($map[$id][$key] ?? 0) + [$quote['buy'], $quote['sell'], $default['buy'], $default['sell']][$i];
-            }
-            $map[$id]['count'] = ($map[$id]['count'] ?? 0) + 1;
+            $map->add($id, $this->rules()->side($port, $id), ['buy' => $quote['buy'], 'sell' => $quote['sell'], 'defaultBuy' => $default['buy'], 'defaultSell' => $default['sell']]);
         }
-        $mean = static fn (int $sum, int $n): int => intdiv(2 * $sum + $n, 2 * $n);
-        foreach ($map as $id => $sum) {
-            if ($mean($sum['buy'], $sum['count']) !== $mean($sum['defaultBuy'], $sum['count']) || $mean($sum['sell'], $sum['count']) !== $mean($sum['defaultSell'], $sum['count'])) {
+        // The map average is balanced between sellers, buyers and the rest (MapAverage).
+        foreach ($map->goods() as $id) {
+            if ($map->mean($id, 'buy') !== $map->mean($id, 'defaultBuy') || $map->mean($id, 'sell') !== $map->mean($id, 'defaultSell')) {
                 $moved[] = MarketHistory::MAP.'/'.$id;
             }
         }
@@ -241,18 +240,17 @@ final class MarketHistoryTest extends WebCase
         $tick = $this->rules()->tick($clock->now()->getTimestamp());
         $history = $this->history();
         $first = $history->series('grain', null);
-        $sum = $live = $count = 0;
+        $average = new MapAverage();
         foreach ($this->market()->publicQuotes($this->ports(), 'grain') as $line) {
-            $sum += $line['default']['buy'];
-            $live += $line['quote']['buy'];
-            ++$count;
+            $average->add('grain', $this->rules()->side($line['port'], 'grain'), ['default' => $line['default']['buy'], 'live' => $line['quote']['buy']]);
         }
+        $count = $average->ports('grain');
         self::assertGreaterThan(100, $count);
         self::assertSame($count, $first['ports']);
-        self::assertSame(['buy' => intdiv(2 * $sum + $count, 2 * $count), 'recorded' => false], array_intersect_key($first['opening'], ['buy' => 1, 'recorded' => 1]));
+        self::assertSame(['buy' => $average->mean('grain', 'default'), 'recorded' => false], array_intersect_key($first['opening'], ['buy' => 1, 'recorded' => 1]));
         self::assertSame([], $first['points']);
         // The live mean includes the merchant calls of the moment (docs/economy.md#merchant-supply).
-        self::assertSame(intdiv(2 * $live + $count, 2 * $count), $first['live']['buy']);
+        self::assertSame($average->mean('grain', 'live'), $first['live']['buy']);
 
         $this->db()->insert('market_history', ['settlement_id' => MarketHistory::MAP, 'commodity_id' => 'grain', 'tick' => $tick - 1, 'buy_minor' => 1, 'sell_minor' => 1, 'bought_units' => 9, 'sold_units' => 0]);
         self::assertSame($first, $history->series('grain', null), 'Cached within the minute.');

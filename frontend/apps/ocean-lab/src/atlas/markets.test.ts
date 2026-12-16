@@ -6,6 +6,7 @@ import {
   affordable,
   cargoCapacityKg,
   commodities,
+  goodsById,
   limitFields,
   lotLimits,
   mass,
@@ -240,6 +241,22 @@ describe('coastal trading', () => {
         expect(quote(l, 2 * n, 'sell', 1)).toBeNull();
       }
     }
+  });
+
+  it('never lets one unit move a price by more than the step cap', () => {
+    let capped = 0;
+    for (const { town, id, line, rank } of everyLine) {
+      const tier = rules.tiers[rank - 1]!;
+      expect(line.swing, town.id + '/' + id).toBe(Math.min(tier.swing, rules.stepCapPercent * line.target));
+      if (line.swing === tier.swing) continue;
+      capped++;
+      // Only regional goods have lines this small; every staple line keeps its tier's swing.
+      expect(goodsById.get(id)!.class).not.toBe('staple');
+      // The first unit sold stays within half a step of the line's value, before the spread.
+      expect(unitPrice(line, 'sell')).toBeGreaterThanOrEqual(Math.floor(line.value * 0.975 * 0.95) - 1);
+    }
+    // Village lines of regional goods: 2 to 12 units, which a 65% swing priced 5 to 32% apart.
+    expect(capped).toBeGreaterThan(600);
   });
 
   it('scales recovery to each line and its merchant traffic, so luxury and speciality lines saturate at every tier', () => {

@@ -10,8 +10,9 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Lock\LockFactory;
 
 /**
- * The map-wide price index: for each good, the average of the posted mid price over every town
- * that trades it, plus the towns whose pricing stock sits furthest from its reserve. Prices move
+ * The map-wide price index: for each good, the average of the posted mid price over the towns
+ * that trade it, balanced between the towns that sell it cheap and the towns that pay dear
+ * (MapAverage), plus the towns whose pricing stock sits furthest from its reserve. Prices move
  * with every order, but the index is a half-hourly snapshot: one survey per tick serves every
  * board (cached; cron warms it and an admin market edit drops it). The survey reads port_stock
  * once, outside any lock.
@@ -168,12 +169,12 @@ final class MarketIndex
     /** @return array{0:Index,1:Destinations} */
     private function survey(int $tick): array
     {
-        $sum = $count = $short = $glut = $lines = [];
+        $short = $glut = $lines = [];
+        $average = new MapAverage();
         $towns = array_column($this->world->region()['settlements'], null, 'id');
         $ports = array_map(static fn (array $s): array => ['id' => $s['id'], 'rank' => $s['rank']], array_values($towns));
         foreach ($this->market->survey($ports) as ['port' => $port, 'commodity' => $id, 'line' => $line, 'basis' => $basis]) {
-            $sum[$id] = ($sum[$id] ?? 0) + $this->rules->mid($line, $basis);
-            $count[$id] = ($count[$id] ?? 0) + 1;
+            $average->add($id, $this->rules->side($port, $id), ['mid' => $this->rules->mid($line, $basis)]);
             $ratio = intdiv(100 * $basis + intdiv($line['target'], 2), $line['target']);
             $pos = $towns[$port]['pos'];
             $lines[$id][] = [$port, $towns[$port]['rank'], $pos['x'], $pos['z'], $line['target'], $line['value'], $line['flow'], $line['swing'], $basis];
@@ -185,8 +186,8 @@ final class MarketIndex
             }
         }
         $goods = [];
-        foreach ($sum as $id => $total) {
-            $goods[$id] = ['average' => intdiv(2 * $total + $count[$id], 2 * $count[$id]), 'ports' => $count[$id]];
+        foreach ($average->goods() as $id) {
+            $goods[$id] = ['average' => $average->mean($id, 'mid'), 'ports' => $average->ports($id)];
         }
         $notable = [];
         foreach ($short as $list) {

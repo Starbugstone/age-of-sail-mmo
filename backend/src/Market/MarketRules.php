@@ -12,7 +12,7 @@ namespace App\Market;
  * @phpstan-import-type Stream from MerchantSupply
  *
  * @phpstan-type Leads array{rangeKm:int,evaluate:int,nearby:int,keep:int}
- * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,orderTolerancePercent:int,startingPurseMinor:int,leads:Leads}
+ * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,stepCapPercent:int,orderTolerancePercent:int,startingPurseMinor:int,leads:Leads}
  * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int}
  * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>,traffic?:array<string,int>}
  */
@@ -135,6 +135,24 @@ final class MarketRules
     public function trade(string $port): array
     {
         return $this->towns[$port] ?? throw new \LogicException('No goods for '.$port.': regenerate port-goods.json.');
+    }
+
+    /**
+     * Which side of the trade this town is on for a good: it sells its export and the goods it makes
+     * cheap, pays dear for its import and the goods it wants, and only trades the rest. The map
+     * average weighs the three sides equally (MapAverage).
+     *
+     * @return MapAverage::*
+     */
+    public function side(string $port, string $id): int
+    {
+        $trade = $this->trade($port);
+
+        return match (true) {
+            $id === $trade['export'], in_array($id, $trade['makes'], true) => MapAverage::CHEAP,
+            $id === $trade['import'], in_array($id, $trade['wants'], true) => MapAverage::DEAR,
+            default => MapAverage::PLAIN,
+        };
     }
 
     /**
@@ -313,7 +331,10 @@ final class MarketRules
             $lines[$id] = [
                 'target' => $target,
                 'value' => intdiv(($good['baseMinor'] ?? $this->rules['baseMinor'][$id]) * (100 + $bias + $code % 11 - 5), 100),
-                'flow' => max(1, intdiv($tier['flow'] * $target * ($busy + ($trade['traffic'][$id] ?? 0)) + $den - 1, $den)), 'swing' => $tier['swing'],
+                'flow' => max(1, intdiv($tier['flow'] * $target * ($busy + ($trade['traffic'][$id] ?? 0)) + $den - 1, $den)),
+                // One unit never moves the price by more than stepCapPercent, so a line of a few
+                // units swings less than its tier (docs/economy.md#pricing-and-replenishment).
+                'swing' => min($tier['swing'], $this->rules['stepCapPercent'] * $target),
             ];
         }
 
