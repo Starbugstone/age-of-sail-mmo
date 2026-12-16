@@ -30,6 +30,7 @@ try {
       const { PhaseAtlas } = await import(moduleBase + 'dispersion.ts');
       const { waveGLSL } = await import(moduleBase + 'waves.ts');
       const { hullSelectorGLSL } = await import(moduleBase + 'hullSelector.ts');
+      const { hullWaterGLSL } = await import(moduleBase + 'hullWater.ts');
       const gl = document.createElement('canvas').getContext('webgl2');
       if (referenceGPU) {
         const renderer = gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
@@ -295,6 +296,40 @@ try {
       if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL feedback read failed');
       if (selected[0] !== 0 || selected[1] !== 1 || selected[2] !== 0)
         throw Error('Expected brig, coaster, then surviving brig (0,1,0), got ' + selected);
+      // Run the contact shader just outside the beam at rest. A broken
+      // crest catches the light, a gap keeps its shade and a lifted hull drains.
+      feedbackProgram(
+        `#version 300 es
+        precision highp float;
+        out vec2 result;
+        void main(){
+          int index=0;
+          vec4 hullPoses[1]=vec4[1](vec4(0.,0.,0.,1.));
+          vec4 hullSizes[1]=vec4[1](vec4(30.,8.,0.,1./30.));
+          vec4 hullAttitudes[1]=vec4[1](vec4(0.,0.,gl_VertexID==2 ? 3. : 0.,0.));
+          vec2 p=vec2(gl_VertexID==2 ? .32 : 3.97,0.), pressureSlope=vec2(0.);
+          vec3 surfacePos=vec3(0.), normal=vec3(0.,1.,0.), sunDir=normal, moonDir=normal;
+          vec3 chop=vec3(.5), longRipple=chop, ripples=vec3(0.);
+          vec4 wake=vec4(0.);
+          float day=1., swirl=.5, broken=gl_VertexID==1 ? 0. : 1., breaking=.94;
+          float contact=0., wash=0., hullShade=0., waterlineShade=0.;
+          ${hullWaterGLSL}
+          result=vec2(contact,waterlineShade);
+          gl_Position=vec4(0.,0.,0.,1.);
+        }`,
+        ['result'],
+      );
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArrays(gl.POINTS, 0, 3);
+      gl.endTransformFeedback();
+      const edge = new Float32Array(6);
+      gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, edge);
+      const [crest, lit, gap, shade, lifted] = edge;
+      if (
+        gl.getError() !== gl.NO_ERROR ||
+        !(crest > gap && lit < shade && lifted === 0 && edge.every((v) => v >= 0 && v <= 1))
+      )
+        throw Error('Invalid crest, gap or lifted hull contact ' + edge);
       return { heightM, normal, byDistance, differing: differing.slice(-9) };
     },
     {

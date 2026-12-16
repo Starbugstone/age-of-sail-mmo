@@ -300,6 +300,7 @@ export async function sail(
   const bower = createBower(ship, ocean.sampler);
   const net = createFishingNet(ship, ocean.sampler);
   const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull, localWorld);
+  const waterHeightsM: number[] = [];
   const audio = createSeaAudio({ assetBaseUrl: assetBaseUrl + 'audio/' });
   ui.bindAudio(audio);
   const listeners = new AbortController();
@@ -1180,17 +1181,22 @@ export async function sail(
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
     const apparent = apparentWind(wind, m.headingRad, m.speedMs);
-    const pose = (attitude = buoyancy.step(dtSec, timeSec, {
-      waveYaw: !reducedMotion && !m.anchor && !m.mooredAt,
-      grounded: m.grounded,
-      squatM: m.squatM,
-      pos: local,
-      headingRad: m.headingRad,
-      speedMs: m.speedMs,
-      yawRateRadS: m.yawRateRadS,
-      windHeelRad: windHeel(apparent, m.sailFill),
-      loadFraction,
-    }));
+    const pose = (attitude = buoyancy.step(
+      dtSec,
+      timeSec,
+      {
+        waveYaw: !reducedMotion && !m.anchor && !m.mooredAt,
+        grounded: m.grounded,
+        squatM: m.squatM,
+        pos: local,
+        headingRad: m.headingRad,
+        speedMs: m.speedMs,
+        yawRateRadS: m.yawRateRadS,
+        windHeelRad: windHeel(apparent, m.sailFill),
+        loadFraction,
+      },
+      waterHeightsM,
+    ));
     rig.advanceZoom(dtSec);
     rig.followHeading = cameraFollowsHeading({
       manualHelm: route === null,
@@ -1220,6 +1226,7 @@ export async function sail(
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {
+      waterHeightsM: m.mooredAt ? undefined : waterHeightsM,
       netSide: net.workingSide(),
       weighRemainingSec: m.anchor?.phase === 'weighing' ? m.anchor.weighRemainingSec : undefined,
       damageFraction: 0,

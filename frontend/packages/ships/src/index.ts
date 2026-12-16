@@ -298,7 +298,13 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           cloth.reef = trim.reef;
           cloth.luffSin = weights.LuffSin;
           cloth.luffCos = weights.LuffCos;
-          cloth.timber.update(currentPose, ctx.timeSec, distance, calm || !!options.captainAshore);
+          cloth.timber.update(
+            currentPose,
+            ctx.timeSec,
+            distance,
+            calm || !!options.captainAshore,
+            quality === 'low' ? undefined : rig.waterHeightsM,
+          );
         }
         for (const level of levels.values()) {
           if (!level.band.visible) continue;

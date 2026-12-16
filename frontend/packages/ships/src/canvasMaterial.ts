@@ -133,19 +133,19 @@ export class CanvasMaterial extends MaterialPluginBase {
         { name: 'reefAmount', size: 1, type: 'float' },
         { name: 'loftScale', size: 3, type: 'vec3' },
         { name: 'battleWear', size: 1, type: 'float' },
-        { name: 'finishMotion', size: 3, type: 'vec3' },
+        { name: 'finishMotion', size: 4, type: 'vec4' },
         { name: 'sailDye', size: 3, type: 'vec3' },
         { name: 'wetMarks', size: 4, type: 'vec4' },
       ],
       vertex: 'uniform vec3 loftScale; uniform float reefAmount;',
-      fragment: 'uniform float battleWear; uniform vec3 finishMotion; uniform vec3 sailDye; uniform vec4 wetMarks;',
+      fragment: 'uniform float battleWear; uniform vec4 finishMotion; uniform vec3 sailDye; uniform vec4 wetMarks;',
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     buffer.updateFloat('reefAmount', this.reef);
     buffer.updateFloat3('loftScale', this.scale.x, this.scale.y, this.scale.z);
     buffer.updateFloat('battleWear', this.damage);
-    buffer.updateFloat3('finishMotion', this.luffSin, this.luffCos, this.timber.detail);
+    buffer.updateFloat4('finishMotion', this.luffSin, this.luffCos, this.timber.detail, Number(this.timber.sampled));
     buffer.updateFloat3('sailDye', ...this.dye);
     const marks = this.timber.marks;
     if (this.timber.detail) buffer.updateFloat4('wetMarks', marks[0]!, marks[1]!, marks[2]!, marks[3]!);

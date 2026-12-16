@@ -71,8 +71,18 @@ export const hullWaterGLSL = `
         float fringe=(side+fleck)/width;
         float skirt=smoothstep(-1.28,-.38,side)*(1.-smoothstep(.0,1.13,fringe+.48*(swirl-.5)));
         float crest=.32*breaking*immersed+(.22+.73*bow*slap+.44*peel)*thrust;
+        #ifdef WATER_LOW
         float lip=1.-smoothstep(.035,.31+.24*bow,abs(side-.075+.38*fleck));
-        contact=max(contact,ends*(skirt*crest*(.33+.94*broken)+lip*(.13*breaking+.41*thrust+.42*shoulderPush)));
+        float lace=lip*(.13*breaking*immersed+.41*thrust+.42*shoulderPush);
+        #else
+        // A face can break against a stopped hull. Leave dark gaps between
+        // the crests and let the bright edge stand clear of the seam.
+        float impact=immersed*smoothstep(.32,.82,breaking)*(.35+.65*slap);
+        float lip=1.-smoothstep(.075,.57+.28*bow,abs(side-.21+.52*fleck));
+        float lace=lip*(.13*breaking*immersed+.41*thrust+.42*shoulderPush
+                       +(.94*impact+.85*thrust)*broken);
+        #endif
+        contact=max(contact,ends*(skirt*crest*(.33+.94*broken)+lace));
         // A buried shoulder carries aerated water aft along the actual
         // waterline. The higher rail and the receding face drain first.
         float burial=smoothstep(.28,1.56,height)*smoothstep(.24,.67,breaking);
@@ -101,6 +111,7 @@ export const hullWaterGLSL = `
         hullShade=ends*(1.-smoothstep(-.25,shadeWidth,side+.46*(swirl-.5)));
         waterlineShade=max(waterlineShade,ends*(1.-smoothstep(-.24,1.14,side+.32*ripples.b)));
         #ifndef WATER_LOW
+        waterlineShade*=1.-.85*min(1.,lace);
         // The divergent pressure ridge hands over to the aged wave field.
         float arm=abs(lateral)-${waterline.bowOffsetBeam}*beamM-${kelvinSpread}*aft;
         float widthM=.1*beamM+.032*max(aft,0.);

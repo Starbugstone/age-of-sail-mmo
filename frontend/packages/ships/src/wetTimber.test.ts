@@ -34,6 +34,57 @@ it.each([brig, coaster, trader])('$id projects the wet marks onto mean sea level
   }
 });
 
+it.each([brig, coaster, trader])('$id keeps the peak immersion of each quarter in the rendered loft', (spec) => {
+  const engine = new NullEngine();
+  try {
+    const root = new TransformNode('ship', new Scene(engine));
+    const scale = loftScale(spec);
+    const timber = new WetTimber(spec, scale.y);
+    const pose = { ...level, heaveM: 1.12, pitchRad: 0.013, rollRad: 0.054, waveYawRad: -0.032 };
+    const heights = [1.01, 1.12, 1.24, 1.03, 1.14, 0.98, 1.28, 1.37];
+    timber.update(pose, 0, 20, false, heights);
+    expect(timber.sampled).toBe(true);
+    poseToTransform(root, pose);
+    const inverse = root.computeWorldMatrix(true).clone().invert();
+    const c = Math.cos(pose.headingRad),
+      s = Math.sin(pose.headingRad);
+    const local = spec.buoyancyPoints.map(({ x, z }, i) => {
+      const sample = new Vector3(pose.pos.x + x * c + z * s, heights[i]!, pose.pos.z + z * c - x * s);
+      return Vector3.TransformCoordinates(sample, inverse).y * scale.y;
+    });
+    const pairs = [
+      [0, 2],
+      [1, 3],
+      [4, 6],
+      [5, 7],
+    ] as const;
+    pairs.forEach(([a, b], i) => expect(timber.marks[i]).toBeCloseTo(Math.max(local[a]!, local[b]!), 4));
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('holds a stopped crest through pause, drains, then forgets it on relocation or reduced motion', () => {
+  const timber = new WetTimber(brig, 1);
+  const calm = brig.buoyancyPoints.map(() => 0);
+  const crest = [0, 0, 0, 3, -2, 0, -1, 0];
+  timber.update(level, 1, 38, false, crest);
+  expect([...timber.marks]).toEqual([0, expect.closeTo(0.85), -0.5, 0]);
+  timber.update(level, 1, 38, false, calm);
+  expect(timber.marks[1]).toBeCloseTo(0.85);
+  timber.update(level, 3.4, 38, false, calm);
+  expect(timber.marks[1]).toBeCloseTo(0.85 / Math.E);
+  timber.reset();
+  timber.update(level, 3.4, 38, false, calm);
+  expect([...timber.marks]).toEqual([0, 0, 0, 0]);
+  timber.update(level, 4, 38, true, crest);
+  expect(timber.sampled).toBe(false);
+  expect([...timber.marks]).toEqual([0, 0, 0, 0]);
+  timber.update({ ...level, heaveM: -0.25 }, 5, 38, false, []);
+  expect(timber.sampled).toBe(false);
+  expect([...timber.marks]).toEqual([0.25, 0.25, 0.25, 0.25]);
+});
+
 it('wets immediately, drains on simulation time and clears the history on rewind', () => {
   const timber = new WetTimber(brig, 1);
   timber.update(level, 0, 10, false);

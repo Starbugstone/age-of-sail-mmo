@@ -79,6 +79,27 @@ describe('moving waterline', () => {
     expect(track.swing).toBe(0);
   });
 
+  it('keeps the stopped hull in the contact mask and updates its roll without thrust', () => {
+    const engine = new NullEngine();
+    const field = new WakeField(new Scene(engine));
+    try {
+      const ship = { ...brig(), speedMs: () => 0 };
+      field.add(ship);
+      field.advance(0);
+      field.paint(0, 0, 0);
+      for (const sign of [-1, 1]) {
+        ship.pose.rollRad = sign * 0.2;
+        field.updateContacts(0, 0, 500, ship);
+        expect(field.sizes[2]).toBe(0);
+        expect(field.attitudes[1]).toBeCloseTo(Math.sin(ship.pose.rollRad));
+        expect(contactAt(field, sign * immersedWidth(30, 8, 0, 0), 0)).toBe(1);
+      }
+    } finally {
+      field.dispose();
+      engine.dispose();
+    }
+  });
+
   it('updates the live attitude between paints and clears it on a reset or despawn', () => {
     const engine = new NullEngine();
     const field = new WakeField(new Scene(engine));

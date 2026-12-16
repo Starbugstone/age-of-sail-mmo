@@ -323,6 +323,8 @@ export interface SkipperLook {
 }
 
 export interface RigState {
+  /** Water surface in scene metres at the design waterline probes, in buoyancyPoints order. */
+  readonly waterHeightsM?: readonly number[] | undefined;
   readonly skipper?: SkipperLook;
   readonly boarding?: BoardingParty | undefined;
   /** Visual wear on hull, deck and sailcloth, from sound (0) to wrecked (1). */

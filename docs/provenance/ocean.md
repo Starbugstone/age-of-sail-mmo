@@ -27,7 +27,7 @@ We compared the foam signal at 32,768 positions against the same positions shift
 
 We kept the middle treatment to retain more of the distant whitecaps. The [wind integrator](../../frontend/packages/ocean/src/windVisuals.ts) advances this optical layer at 2.21 m/s, using the representative wavelength of 19.7 m divided by 6.3 cycles. Previously its travel reached 7.23 m/s in Storm, nearly matching the longer packets. The change leaves the waves that support the ship alone.
 
-The [waterline sections](../../frontend/packages/ocean/src/wakeGeometry.ts) approximate the [shipyard hull](../../assets/blender/ships/hull.py). The surface follows the live pitch, roll, heave and turn. Wet timber uses recent immersion estimated from the ship pose. It can miss an individual crest. [Shallow water](../../frontend/packages/ocean/src/shoreWater.ts) uses the existing depth survey and light patterns. Spray sheets, spindrift and the broken edge of the surf all reuse the existing textures.
+The [waterline sections](../../frontend/packages/ocean/src/wakeGeometry.ts) approximate the [shipyard hull](../../assets/blender/ships/hull.py). The surface follows the live pitch, roll, heave and turn. On Medium and High the broken lip catches light where a wave strikes the hull, leaving the narrow shade visible in the gaps. The [wet timber](ships.md#geometry-and-rendering-budgets) retains recent immersion from buoyancy. [Shallow water](../../frontend/packages/ocean/src/shoreWater.ts) uses the existing depth survey and light patterns. Spray sheets, spindrift and the broken edge of the surf all reuse the existing textures.
 
 ### Reflections near the horizon
 
