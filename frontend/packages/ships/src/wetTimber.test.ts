@@ -49,7 +49,7 @@ it.each([brig, coaster, trader])('$id keeps the peak immersion of each quarter i
     const c = Math.cos(pose.headingRad),
       s = Math.sin(pose.headingRad);
     const local = spec.buoyancyPoints.map(({ x, z }, i) => {
-      const sample = new Vector3(pose.pos.x + x * c + z * s, heights[i]!, pose.pos.z + z * c - x * s);
+      const sample = new Vector3(pose.pos.x + x * c + z * s, heights[i], pose.pos.z + z * c - x * s);
       return Vector3.TransformCoordinates(sample, inverse).y * scale.y;
     });
     const pairs = [
@@ -87,15 +87,14 @@ it('holds a stopped crest through pause, drains, then forgets it on relocation o
 
 it('blends the sampled film into the ordinary chase finish', () => {
   const timber = new WetTimber(brig, 1);
-  for (const distance of [76, 64, 50]) {
-    timber.update(
-      level,
-      1,
-      distance,
-      false,
-      brig.buoyancyPoints.map(() => 0.6),
-    );
-    expect(timber.marks[0]).toBeCloseTo(distance === 76 ? 0 : distance === 64 ? 0.3 : 0.6);
+  const heights = brig.buoyancyPoints.map(() => 0.6);
+  for (const [distance, expected] of [
+    [76, 0],
+    [64, 0.3],
+    [50, 0.6],
+  ] as const) {
+    timber.update(level, 1, distance, false, heights);
+    expect(timber.marks[0]).toBeCloseTo(expected);
   }
 });
 
