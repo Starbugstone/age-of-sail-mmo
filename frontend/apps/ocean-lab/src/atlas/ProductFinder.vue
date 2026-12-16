@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
 import { requestOffers } from './marketRequest';
 import { type Board, costRecorded, goodsById, type Offer, paidEach, posted, soloOffers } from './markets';
@@ -15,8 +15,8 @@ import {
 } from './portSearch';
 import type { SoloStore } from './soloStore';
 import { laneTag, type ArrivalBoard } from './arrivals';
-import PinIcon from './PinIcon.vue';
-import { defaultGlyph, newPinId, pinBookKey, productPin } from './chartPins';
+import PinToggle from './PinToggle.vue';
+import type { PinNotice } from './chartPins';
 
 const props = defineProps<{
   initial: string;
@@ -33,28 +33,8 @@ const emit = defineEmits<{
   compare: [town: Town, product: string];
   history: [town: Town, product: string];
   /** What a pin press did, for the market's status line. */
-  notice: [string];
+  notice: [PinNotice];
 }>();
-// The captain's chart pins (docs/chart-pins.md): one press pins this good on a listed town.
-const book = inject(pinBookKey, null);
-const pinned = computed(() => new Set(book?.pins.value.filter((p) => p.good === product.value).map((p) => p.port)));
-async function togglePin(town: Town) {
-  const name = current.value?.name ?? product.value;
-  const pin = book && productPin(book.pins.value, town.id, product.value);
-  if (!book) return;
-  const done = pin
-    ? await book.remove(pin.id)
-    : await book.put({
-        id: newPinId(),
-        x: town.pos.x,
-        z: town.pos.z,
-        icon: defaultGlyph,
-        good: product.value,
-        port: town.id,
-        note: '',
-      });
-  emit('notice', done ? `${pin ? 'Unpinned' : 'Pinned'} ${name} at ${town.name}.` : book.error.value);
-}
 const product = ref(props.initial);
 const current = computed(() => goodsById.get(product.value));
 const search = ref('');
@@ -283,18 +263,7 @@ watch(
             <button v-if="local" :aria-label="'Compare resale at ' + town.name" @click="emit('compare', town, product)">
               Compare
             </button>
-            <button
-              v-if="book"
-              class="pin"
-              :aria-pressed="pinned.has(town.id)"
-              :aria-label="(pinned.has(town.id) ? 'Unpin ' : 'Pin ') + current.name + ' at ' + town.name"
-              :title="
-                pinned.has(town.id) ? 'Remove this pin from your chart' : 'Pin this good on the town, on your chart'
-              "
-              @click="togglePin(town)"
-            >
-              <span class="tack"><PinIcon :icon="defaultGlyph" /></span>{{ pinned.has(town.id) ? 'Pinned' : 'Pin' }}
-            </button>
+            <PinToggle v-if="current" tone="dark" :good="current" :town="town" @notice="emit('notice', $event)" />
           </div>
         </article>
       </div>
@@ -433,7 +402,7 @@ small {
 article {
   display: grid;
   gap: 0.5em;
-  grid-template-columns: minmax(0, 2fr) minmax(6em, 1fr) minmax(6em, 1fr) minmax(7em, 1fr) 12.6em;
+  grid-template-columns: minmax(0, 2fr) minmax(6em, 1fr) minmax(6em, 1fr) minmax(7em, 1fr) 8.6em;
   align-items: center;
   padding: 0.6em 0.95em;
   overflow-wrap: anywhere;
@@ -502,27 +471,9 @@ article:nth-child(even) {
 .actions {
   grid-column: 5;
   display: flex;
-  justify-content: flex-end;
-  gap: 0.3em;
-}
-.pin {
-  min-width: 6.6em;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.3em;
-}
-.pin[aria-pressed='true'],
-.pin[aria-pressed='true']:hover:enabled {
-  background: #ffda98;
-  color: #112630;
-  --pin-face: #ffda98;
-}
-.tack {
-  --pin-face: #284653;
-  flex: none;
-  width: 1.15em;
-  height: 1.15em;
+  justify-content: flex-end;
+  gap: 0.5em;
 }
 @container market (max-width: 660px) {
   .filters {
@@ -560,7 +511,6 @@ article:nth-child(even) {
   }
   .actions {
     grid-area: compare;
-    flex-direction: column;
     min-width: 0;
   }
   .buy {

@@ -9,17 +9,37 @@ Open the chart with **M**.
 - **A town or shore site:** select it, then choose **Pin town** (or **Pin shore site**) in the details box.
 - **Any point:** choose **Place pin** on the chart, then tap the place. The tap places one pin instead of plotting a waypoint. Tapping a town's marker pins the town. **Escape** or **Place pin** again cancels.
 - **The chart centre:** with nothing selected, choose **Pin centre**, or press **P** while the chart has focus. With a town selected, **P** pins the town.
-- **A good at a town:** in a market's **All goods** list, choose a product, then **Pin** on a town's row. The button reads **Pinned**; press it again to remove the pin. The market's status line confirms each press.
+- **A good at a town:** in a market, press the small pin beside a town. See [pinning from a market](#pinning-from-a-market).
 
 A new pin is selected, so its editor opens in the details box.
+
+## Pinning from a market
+
+The market has one small pin button wherever it names a town for a good. One press pins that good on that town; the button turns dark with a brass pin. A second press removes the pin.
+
+| Where | Pins |
+| --- | --- |
+| Order slip, each row under **Sell at** | the good on that buyer's town |
+| Order slip, **Other port…** once a port is chosen | the good on that port |
+| Order slip, top right of the heading | the good on the port you are in, for a cheap source or a good buyer |
+| Order slip, beside **Show … on the chart** when the port doesn't trade the good, and on the "would pay more" note when selling | the good on the best known buyer's town |
+| **All goods**, each listed town | the chosen product on that town |
+
+- **Tooltip.** Hovering the button, or reaching it with the keyboard, says what a press will do: "Pin Wine at Roses on your chart", or "Pinned on your chart · press to unpin". A pin with a note shows the note there. Touch screens show no tooltip; the button's change of colour and the status line confirm the press.
+- **Status line.** The market's receipt says "Pinned Wine at Roses." with **Show on chart**, or "Unpinned Wine at Roses." with **Undo**, which puts the pin back with its note.
+- **Nothing else changes.** A press does not choose the buyer, change the quantity or move the keyboard focus.
+- **In the ledger.** A lead town that is pinned for that good has a small pin before its name. The ledger rows have no pin button of their own: select the row and use the slip.
+- **Pinned ports as destinations.** Choosing **Other port…** with the search box empty lists the ports pinned for that good, nearest first, under "Pinned for …". Ports already listed as buyers are left out.
+
+A pin made here shows the good's icon and has no note. Add one in the chart's pin editor.
 
 ## Editing a pin
 
 Select a pin on the chart, in the **Pins here** row of its town or in the **Pins** list. The details box then shows:
 
 - eight **marks**, each with its name: Pin, Alert, Favourite, Bargain, Anchorage, Route, Hazard and Scout;
-- **Goods**: the icon of any of the 23 goods instead of a mark;
 - a **note** of up to 60 characters, saved when you press Enter or leave the field;
+- **Goods**, closed until you open it: the icon of any of the 23 goods instead of a mark. For a pin that shows a good it reads "Good · Wine";
 - **Remove pin**. After a removal the details box offers **Undo** until the next pin action.
 
 Each choice is saved as you make it. With a pin on open chart selected, **Sail to pin** plots a course to it; for a town's pin, use **Plot approach** as for any town.
@@ -82,5 +102,6 @@ See [API](api.md#chart-pins).
 
 - Pins on the local harbour chart and the minimap: the world chart only.
 - Recording the prices seen when a good is pinned. They would go stale, so a pin carries only the captain's own note.
-- Pinning from the trade desk's order slip, dragging a pin to move it, and touch long-press to place one.
+- Dragging a pin to move it, and touch long-press to place one.
+- A search box over the Pins list.
 - Sharing pins between captains or players.

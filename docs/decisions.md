@@ -22,6 +22,7 @@ A captain pins places on the world chart with a mark or a good's icon and a shor
 | On the chart | Buttons over the canvas, not canvas drawing: a town's pins offset from its dot on a leader line, pills and numbered clusters when zoomed out. | Pins are reachable by keyboard and screen reader and use the goods' own artwork. |
 | Prices | A pin from the market records no price. | No stale price can pass for a quote; the note is the captain's own. |
 | Scope | The world chart only. | The harbour chart and minimap show no pins yet. |
+| Market control (same day, after the trade desk) | One small icon button with a tooltip wherever the market names a town for a good: the order slip's buyers, **Other port…**, the port itself and the best known buyer, and **All goods**. The ledger's rows carry only a mark on a pinned lead town, because a button inside a list option is not reachable by keyboard. The reviewer advised keeping the labelled **Pin**/**Pinned** button in **All goods**; one control on both screens was preferred. | The receipt line offers **Show on chart** after a pin and **Undo** after a removal, so an accidental second press never loses a note. Pinned ports for a good come back as quick choices under **Other port…**. |
 
 ## 2026-12-15 — Server-ranked trade leads from the cached survey
 
