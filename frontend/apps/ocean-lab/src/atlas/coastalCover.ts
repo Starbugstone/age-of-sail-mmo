@@ -131,16 +131,16 @@ export function coverBuilder(heights: Float32Array) {
         x % 16 === 0 &&
         z % 16 === 0 &&
         seed <
-          0.86 *
+          0.72 *
             smooth(0.3, 0.64, slope) *
             smooth(-0.16, 0.5, 0.49 - 0.55 * pocket - 0.64 * grove) *
-            smooth(-0.24, 0.63, Math.sin(0.16 * h + 0.017 * x + 0.009 * z + 1.3 * grove));
+            smooth(0.15, 0.8, Math.sin(0.16 * h + 0.017 * x + 0.009 * z + 1.3 * grove));
       let kind: Species | 'stone';
       let span: number, height: number;
       if (shelf) {
         kind = 'stone';
-        span = size * (8 + 6 * r);
-        height = span * (0.16 + 0.08 * r);
+        span = Math.min(14, size * (8 + 6 * r));
+        height = span * (0.34 + 0.12 * r);
       } else if (near && d < 26 && r < (rocky ? 0.4 : 0.08) * (1 - smooth(6, 26, d)) + 0.3 * (1 - smooth(2, 5, d))) {
         kind = 'stone';
         span = Math.min(0.78 * d, size * (rocky ? 7.3 : 3.6));
@@ -185,14 +185,14 @@ export function coverBuilder(heights: Float32Array) {
         stones.add(
           tier,
           u,
-          y - (shelf ? 0.37 + 0.12 * r : 0.17) * height,
+          y - (shelf ? 0.5 + 0.1 * r : 0.17) * height,
           v,
           span,
           height,
           angle,
-          shelf ? slope : 0.085 * accent,
+          shelf ? 0.45 * slope : 0.085 * accent,
           // A negative depth marks an embedded ledge in the shared rock batch.
-          shelf ? -(0.46 + 0.33 * r) : 0.75 + 0.33 * r,
+          shelf ? -(0.75 + 0.35 * r) : 0.75 + 0.33 * r,
         );
       } else {
         const style = 2 * species.indexOf(kind) + Number(grain(x - 329, z + 611) > 0);
@@ -209,7 +209,11 @@ export function coverBuilder(heights: Float32Array) {
           0.97 + 0.16 * accent + 0.1 * dry,
         );
       }
-      if (!near || shelf) return;
+      if (!near) return;
+      if (shelf) {
+        shade(contact, u, v, 0.7 * span, 0.55, tier);
+        return;
+      }
       const low = kind === 'grass' || kind === 'reed';
       shade(contact, u, v, (kind === 'stone' ? 1.12 : 0.84) * span, low ? 0.76 : 1, tier, height > 5.5);
       // Break up the waterline in groups. The distance function is

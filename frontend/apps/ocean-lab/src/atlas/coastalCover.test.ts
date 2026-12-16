@@ -148,7 +148,9 @@ it('beds compact ledges in the same sloping plane across a tile snap', () => {
           dry: 0,
           farm: 0,
         });
-    const { data, counts } = cover.finish().stones;
+    const { stones, contact } = cover.finish();
+    const { data, counts } = stones;
+    const pixel = (offset: number) => Math.floor(((offset + radius) * contactSize) / (2 * radius));
     expect(counts[0]).toBeGreaterThan(0);
     const rows: string[] = [];
     for (let i = 0; i < data.length; i += 8) {
@@ -156,19 +158,26 @@ it('beds compact ledges in the same sloping plane across a tile snap', () => {
         z = data[i + 2]!;
       const width = data[i + 3]!,
         height = data[i + 4]!;
-      expect(width).toBeLessThan(20);
-      expect(height).toBeLessThanOrEqual(0.24 * width);
+      expect(width).toBeLessThanOrEqual(14);
+      expect(height / width).toBeGreaterThanOrEqual(0.34);
+      expect(height / width).toBeLessThanOrEqual(0.46);
+      expect(data[i + 7]).toBeGreaterThanOrEqual(-1.1);
+      expect(data[i + 7]).toBeLessThanOrEqual(-0.75);
       const sink = plane(x, z) - data[i + 1]!;
-      expect(sink).toBeGreaterThan(0);
-      expect(sink).toBeLessThan(height);
+      expect(sink / height).toBeGreaterThanOrEqual(0.5);
+      expect(sink / height).toBeLessThanOrEqual(0.6);
+      const foot = 4 * (pixel(z) * contactSize + pixel(x - center));
+      expect(contact[foot + 2]).toBeGreaterThan(0);
+      expect(contact[foot + 2]).toBeLessThanOrEqual(Math.round(255 * 0.55));
+      expect(contact[foot + 3]).toBe(0);
       const m = new Float32Array(16);
       instanceAxes(m, 0, data, i, true);
-      // X follows a contour, Z climbs the plane and Y points out of it.
+      // X follows a contour. Z climbs more gently than the slope and Y is normal to the tread.
       expect(sx * m[0]! + sz * m[2]!).toBeCloseTo(0, 5);
-      expect(sx * m[8]! + sz * m[10]!).toBeCloseTo(m[9]!, 5);
+      expect(0.45 * (sx * m[8]! + sz * m[10]!)).toBeCloseTo(m[9]!, 5);
       expect(m[9]).toBeGreaterThan(0);
-      expect(m[4]).toBeCloseTo(-sx * m[5]!, 5);
-      expect(m[6]).toBeCloseTo(-sz * m[5]!, 5);
+      expect(m[4]).toBeCloseTo(-0.45 * sx * m[5]!, 5);
+      expect(m[6]).toBeCloseTo(-0.45 * sz * m[5]!, 5);
       expect(Math.hypot(m[4]!, m[5]!, m[6]!)).toBeCloseTo(height, 5);
       rows.push([x.toFixed(2), ...data.slice(i + 1, i + 8)].join(','));
     }
