@@ -13,7 +13,7 @@ import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler }
 import { createShipDetail } from './shipDetail';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import { createSmoulder } from './smoulder';
-import { CanvasMaterial } from './canvasMaterial';
+import { CanvasMaterial, timberLight } from './canvasMaterial';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
 import { createSweeps, sweepWatch } from './sweeps';
 import { createNetView } from './netView';
@@ -312,6 +312,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         }
         const glow = ctx.lampLevel ?? Number(rig.lightsOn);
         if (brightness !== glow) {
+          if (cloth) cloth.timberLight = timberLight(glow);
           litColor.scaleToRef(glow, glass.emissiveColor);
           for (const light of lanterns) light.intensity = 9 * glow;
           brightness = glow;

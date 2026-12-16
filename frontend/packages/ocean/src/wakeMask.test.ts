@@ -22,6 +22,26 @@ function setup() {
   return { field, pixels, cell };
 }
 
+it('leaves a bubble-rich lane with little foam between the two fresh trails', () => {
+  const { field, pixels } = setup();
+  // A broad stern keeps the two rail stamps clear of the centre texel.
+  const vessel = ship(36, 10, 0);
+  vessel.pos.z -= vessel.lengthM * waterline.trailStation;
+  field.add(vessel);
+  field.advance(0);
+  field.paint(0, 0, 0);
+
+  const centre = 4 * (192 * 384 + 192);
+  const foam = pixels[centre]!;
+  const bubbles = pixels[centre + 2]!;
+  expect(foam).toBeGreaterThan(0);
+  expect(bubbles).toBeGreaterThan(200);
+  for (const rail of [centre - 4, centre + 4]) {
+    expect(foam).toBeLessThan(pixels[rail]! / 4);
+    expect(bubbles).toBeGreaterThan(pixels[rail + 2]!);
+  }
+});
+
 it.each([true, false])('keeps both waterlines through a close pass (brig first: %s)', (brigFirst) => {
   const { field, cell } = setup();
   const brig = ship(30, 8, 0);

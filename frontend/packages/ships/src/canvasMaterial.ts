@@ -4,7 +4,7 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import type { ShipVisualSpec } from '@aos/contracts';
+import { clamp, type ShipVisualSpec } from '@aos/contracts';
 import { hullDamage, loftScale } from './hullDamage';
 import { oakStartV, WetTimber, wetTimber } from './wetTimber';
 
@@ -99,6 +99,13 @@ const canvas = `
 #endif
 #endif`;
 
+// The lamps rise continuously through twilight and heavy cloud. Ease the sky
+// and key down early enough for a storm (lamp level 0.74), retaining moonlit detail.
+export function timberLight(lampLevel: number) {
+  const daylight = 1 - clamp(lampLevel, 0, 1);
+  return 0.18 + 0.82 * daylight * daylight;
+}
+
 export class CanvasMaterial extends MaterialPluginBase {
   constructor(
     material: PBRMaterial,
@@ -124,6 +131,7 @@ export class CanvasMaterial extends MaterialPluginBase {
     if (mesh.isVerticesDataPresent('reefPosition')) attributes.push('reefPosition');
   }
   damage = 0;
+  timberLight = 1;
   luffSin = 0;
   luffCos = 0;
   readonly timber: WetTimber;
@@ -135,10 +143,12 @@ export class CanvasMaterial extends MaterialPluginBase {
         { name: 'battleWear', size: 1, type: 'float' },
         { name: 'finishMotion', size: 4, type: 'vec4' },
         { name: 'sailDye', size: 3, type: 'vec3' },
+        { name: 'timberLight', size: 1, type: 'float' },
         { name: 'wetMarks', size: 4, type: 'vec4' },
       ],
       vertex: 'uniform vec3 loftScale; uniform float reefAmount;',
-      fragment: 'uniform float battleWear; uniform vec4 finishMotion; uniform vec3 sailDye; uniform vec4 wetMarks;',
+      fragment:
+        'uniform float battleWear, timberLight; uniform vec4 finishMotion; uniform vec3 sailDye; uniform vec4 wetMarks;',
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
@@ -147,6 +157,7 @@ export class CanvasMaterial extends MaterialPluginBase {
     buffer.updateFloat('battleWear', this.damage);
     buffer.updateFloat4('finishMotion', this.luffSin, this.luffCos, this.timber.detail, this.timber.sampleWeight);
     buffer.updateFloat3('sailDye', ...this.dye);
+    buffer.updateFloat('timberLight', this.timberLight);
     const marks = this.timber.marks;
     if (this.timber.detail) buffer.updateFloat4('wetMarks', marks[0]!, marks[1]!, marks[2]!, marks[3]!);
   }
@@ -202,7 +213,10 @@ if (vAlbedoUV.y < ${linenEndV}) {
         [0, 1, 2, 3].map((i) => [
           `CUSTOM_LIGHT${i}_COLOR`,
           `
-        #if defined(DIRLIGHT${i}) && defined(ALBEDO) && (NUM_BONE_INFLUENCERS > 0 || defined(MORPHTARGETS))
+        #if (defined(DIRLIGHT${i}) || defined(HEMILIGHT${i})) && NUM_BONE_INFLUENCERS == 0 && !defined(MORPHTARGETS)
+          // Rigid hull and deck only. Leave the stern point lights at full strength.
+          diffuse${i}.rgb *= timberLight;
+        #elif defined(DIRLIGHT${i}) && defined(ALBEDO) && (NUM_BONE_INFLUENCERS > 0 || defined(MORPHTARGETS))
         if (vAlbedoUV.y < ${linenEndV}) {
           vec3 toSun = -normalize(light${i}.vLightData.xyz);
           float back = max(0.,-dot(normalW,toSun));
