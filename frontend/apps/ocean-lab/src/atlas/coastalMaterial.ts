@@ -5,11 +5,14 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Matrix } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentSystem, QualityPreset, Vec2 } from '@aos/contracts';
 import { paintCanopies, paintFields, paintShingle } from './coastalPaint';
 import { contactSize } from './coastalCover';
-import { radius } from './coastalMesh';
+import { horizon, radius } from './coastalMesh';
+import { ports } from './geography';
+import { steepCover, steepCoverGlsl, terraceTowns } from './steepCover';
 
 // StandardMaterial clamps its lighting sum before applying the pigment. A soft
 // shoulder retains the difference between sunlight on a slope and on a flat.
@@ -52,6 +55,7 @@ const skyline = `
 class Ground extends MaterialPluginBase {
   detail = 1;
   center: Vec2 = { x: 0, z: 0 };
+  towns = Matrix.Zero();
   constructor(
     material: StandardMaterial,
     private readonly origin: Vec2,
@@ -75,8 +79,9 @@ class Ground extends MaterialPluginBase {
         { name: 'landOrigin', size: 4, type: 'vec4' },
         { name: 'landSun', size: 4, type: 'vec4' },
         { name: 'landDetail', size: 1, type: 'float' },
+        { name: 'landTowns', size: 16, type: 'mat4' },
       ],
-      vertex: 'uniform vec4 landOrigin,landSun;',
+      vertex: 'uniform vec4 landOrigin,landSun; uniform mat4 landTowns;',
       fragment: 'uniform float landDetail; uniform vec4 landSun;',
     };
   }
@@ -86,6 +91,7 @@ class Ground extends MaterialPluginBase {
     buffer.updateFloat4('landOrigin', x - this.origin.x, z - this.origin.z, x % 8192, z % 8192);
     buffer.updateFloat4('landSun', sun.x, sun.y, sun.z, this.light.directDaylight ?? 1);
     buffer.updateFloat('landDetail', this.detail);
+    buffer.updateMatrix('landTowns', this.towns);
     buffer.setTexture('earthPaint', this.earth);
     buffer.setTexture('fields', this.farms);
     buffer.setTexture('scree', this.scree);
@@ -97,7 +103,8 @@ class Ground extends MaterialPluginBase {
         CUSTOM_VERTEX_DEFINITIONS: `
         attribute vec4 ridge;
         varying vec4 topography,landUV;
-        varying vec2 ridgeLight;
+        // Sun blocked by the skyline, mean skyline, sheltered fold, worked land of a town.
+        varying vec4 ridgeLight;
       `,
         CUSTOM_VERTEX_MAIN_END: `
         vec2 local = worldPos.xz-landOrigin.xy;
@@ -115,13 +122,14 @@ class Ground extends MaterialPluginBase {
           topography.z=finalWorld[2].y>0.?0.:1.-step(4.5,length(finalWorld[1].xyz));
         #endif
         ${skyline}
+        ${steepCoverGlsl.vertex}
       `,
       };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `
         uniform sampler2D earthPaint,fields,scree,contactMap;
         varying vec4 topography,landUV;
-        varying vec2 ridgeLight;
+        varying vec4 ridgeLight;
       `,
       CUSTOM_FRAGMENT_MAIN_BEGIN: 'if(vPositionW.y < -4.) discard;',
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
@@ -147,12 +155,17 @@ class Ground extends MaterialPluginBase {
         }
         float broken=.57*(mottle.g-.5)+.37*(stroke.g-.5)+.32*(fine-.5);
         float steep=max(talus,1.-smoothstep(.71,.97,n.y+.16*broken));
-        float grass=stand*.66+.66*(wash.g-.5)+broken+.09*n.z-.43*dry;
-        float growth=smoothstep(-.29,.29,grass);
-        vec3 straw=mix(vec3(.705,.587,.335),vec3(.797,.655,.46),dry);
-        vec3 sage=mix(vec3(.392,.457,.232),vec3(.467,.437,.252),dry);
-        vec3 meadow=mix(straw,sage,smoothstep(-.48,.13,grass));
-        vec3 woodland=mix(vec3(.345,.402,.206),vec3(.175,.255,.163),smoothstep(.06,.61,grass));
+        // Soil and damp gather where the ground rises on both sides. The
+        // open spurs between two ravines keep thin grass over paler rock.
+        ${steepCoverGlsl.lie}
+        float grass=stand*.66+.66*(wash.g-.5)+broken+.09*n.z-.43*dry+${steepCover.foldGrass}*fold-${steepCover.spurGrass}*spur;
+        float growth=smoothstep(-.21,.21,grass);
+        // By midsummer the open ground has dried to straw. Green keeps to
+        // the grey sage of the thickets and to the groves.
+        vec3 straw=mix(vec3(.72,.60,.35),vec3(.797,.655,.46),dry);
+        vec3 sage=mix(vec3(.41,.445,.26),vec3(.467,.437,.252),dry);
+        vec3 meadow=mix(straw,sage,smoothstep(-.36,.26,grass));
+        vec3 woodland=mix(vec3(.335,.385,.215),vec3(.175,.255,.163),smoothstep(.06,.61,grass));
         meadow=mix(meadow,woodland,growth*smoothstep(-.06,.16,broken+.23*stand));
         // Follow the foothills. Cultivation ends on beaches, in the core
         // district, in thick scrub and where the gradient becomes too steep.
@@ -170,6 +183,7 @@ class Ground extends MaterialPluginBase {
         float bed=stroke.r;
         float bevel=2.*stroke.a-1.;
         float height=altitude/48.+dot(p,vec2(17.,-23.));
+        vec4 layer=mottle;
         if(landDetail>.5){
           vec2 bend=.085*wash.gb+.023*mottle.gb;
           // Break up the repeated cross joints more than the bedding.
@@ -179,20 +193,36 @@ class Ground extends MaterialPluginBase {
           vec2 face=mix(vec2(p.y*109.,height),vec2(p.x*709.-p.y*611.,altitude/6.4+p.x*127.+p.y*183.),shingle);
           vec4 east=texture2D(earthPaint,face+bend);
           vec4 north=texture2D(earthPaint,vec2(p.x*113.,height)+bend);
-          vec4 layer=mix(east,north,(1.-shingle)*n.z*n.z/max(.001,dot(n.xz,n.xz)));
+          layer=mix(east,north,(1.-shingle)*n.z*n.z/max(.001,dot(n.xz,n.xz)));
           float cap=smoothstep(.35,.68,layer.g+.24*(mottle.g-.5));
           bed=mix(stroke.r,layer.r,.77*steep+.1*cap);
           bevel=mix(bevel,2.*layer.a-1.,steep);
         }
+        // Near a town the slopes too steep to plough are cut into level
+        // steps. Maquis takes the rest of the steep ground: thickets in
+        // the folds and on north faces, thin on spurs, none on sheer rock.
+        ${steepCoverGlsl.terrace}
+        ${steepCoverGlsl.maquis}
+        vec3 scrub=mix(vec3(.37,.40,.255),vec3(.205,.265,.17),smoothstep(.1,.62,thicket+.3*fold+.2*stand));
+        scrub=mix(scrub,scrub.ggg*vec3(1.08,.98,.74),.55*dry);
+        scrub*=.92+.5*(stroke.g-.5)+.3*(fine-.5);
+        meadow=mix(meadow,scrub,maquis);
         float fissure=1.-smoothstep(.15,.43,bed+.18*(mottle.r-.5));
         float mineral=smoothstep(.17,.8,bed+.12*broken+.12*(mottle.r-.5));
         vec3 rock=mix(vec3(.36,.332,.303),vec3(.91,.827,.681),mineral);
         rock*=.98+.30*(wash.g-.5)+.17*(fine-.5)-.20*fissure;
         rock=mix(rock,rock*vec3(.76,.83,.88),smoothstep(.18,.44,mottle.g-stroke.b+.14));
-        float pocket=smoothstep(.06,.41,grass+.25*(mottle.g-.5))*smoothstep(.45,.87,n.y);
+        rock*=1.+(${steepCover.spurRock}*spur-${steepCover.foldRock}*fold)*(1.-shingle);
+        float pocket=smoothstep(.06,.41,grass+.25*(mottle.g-.5)+.5*(.5-bed))*smoothstep(.45,.87,n.y);
         float outcrop=max(steep,smoothstep(.18,.42,broken-.24*stand)*.58);
-        outcrop=max(talus,outcrop*(1.-.81*pocket));
+        outcrop*=(1.-.81*pocket)*(1.-.92*maquis);
+        // Soil lodges in the joints, so turf frays into tufts along the
+        // beds where it meets the rock.
+        outcrop=clamp(outcrop+4.*outcrop*(1.-outcrop)*(1.5*(bed-.5)+.6*(fine-.5)),0.,1.);
+        outcrop=max(talus,outcrop);
         vec3 earth=mix(meadow,rock,outcrop);
+        vec3 drystone=mix(rock,vec3(.83,.77,.64),.5)*(.93+.3*(fine-.5));
+        earth=mix(earth,mix(mix(meadow,crop,.45),drystone,wall),terrace*(.5+.35*seen));
 
         float wrack=broken*6.+(wash.g-.5)*8.+(fine-.5)*2.;
         float margin=shore+wrack;
@@ -224,10 +254,13 @@ class Ground extends MaterialPluginBase {
         baseColor.rgb=earth;
         vec3 up=mix(vec3(.73,0.,.68),vec3(.11,1.,-.16),steep);
         vec3 tangent=up-n*dot(up,n);
-        float pitch=bevel*(.12+.44*steep)*(1.-.76*sand);
+        float pitch=bevel*(.12+.44*steep)*(1.-.76*sand)*(1.-.7*max(maquis,terrace));
         normalW=normalize(n-tangent*pitch-.16*vec3(fine-.5,.0,broken));
+        // Light each tread as level ground and each wall as a face.
+        vec3 riser=mix(vec3(0.,1.,0.),normalize(vec3(n.x,.22,n.z)),wall);
+        normalW=normalize(mix(normalW,riser,.8*terrace*seen*(1.-sand)));
       `,
-      CUSTOM_FRAGMENT_BEFORE_FOG: atmosphere,
+      CUSTOM_FRAGMENT_BEFORE_FOG: atmosphere + steepCoverGlsl.haze,
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: mist,
     };
   }
@@ -324,6 +357,7 @@ export function coastalMaterials(scene: Scene, origin: Vec2, light: EnvironmentS
     vegetation,
     setTile(center: Vec2, contact: Uint8Array) {
       ground.center = center;
+      Matrix.FromArrayToRef(terraceTowns(center, ports, horizon), 0, ground.towns);
       contacts.update(contact);
     },
     setQuality(q: QualityPreset) {
