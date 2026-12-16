@@ -41,6 +41,12 @@ final class MarketController
         return $this->respond($user, $request, fn () => ['offers' => $this->service->offers($commodity, $query->portIds())]);
     }
 
+    #[Route('/product/{commodity}/survey', name: 'api_market_product_survey', methods: ['GET'])]
+    public function productSurvey(#[CurrentUser] User $user, string $commodity, Request $request): JsonResponse
+    {
+        return $this->respond($user, $request, fn () => ['offers' => $this->service->surveyOffers($commodity)]);
+    }
+
     #[Route('/history/{commodity}', name: 'api_market_history', methods: ['GET'])]
     public function history(#[CurrentUser] User $user, string $commodity, Request $request, #[MapQueryString] HistoryRequest $query = new HistoryRequest()): JsonResponse
     {

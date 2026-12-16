@@ -67,6 +67,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/markets/moves/seen` | `{throughId}` → 200 `{seenId}` |
 | GET | `/api/v1/markets/{port}` | [Market prices](#markets) with exact quantities at the quay and availability bands elsewhere |
 | GET | `/api/v1/markets/product/{commodity}?ports=gn-3181402,gn-3164603` | [Product offers](#product-offers) at up to eight ports |
+| GET | `/api/v1/markets/product/{commodity}/survey` | [Surveyed offers](#product-offers) for one good across ports |
 | POST | `/api/v1/markets/{port}` | `{commandId, epoch, commodity, units, side, maxTotal\|minTotal}` → 200 `{board, receipt}` |
 | GET | `/api/v1/markets/{port}/leads` | [Trade leads](#trade-leads): the best buyers for each good listed here and each good aboard |
 | GET | `/api/v1/arrivals` | [Expected arrivals](#expected-arrivals) per port: `{serverTimeMs, fromMs, untilMs, nextMs, windowMs, levels, ports: {port: {level, npcTraders}}}` |
@@ -175,7 +176,9 @@ For exact stock the tab’s captain needs a live helm at this quay, stopped belo
 
 `buy` and `sell` are the posted prices in soldi for the next unit from the captain’s perspective, read from the live stock on the same curve that prices orders ([order pricing](economy.md#order-pricing)); a larger order averages further along the curve. `stockBand` describes goods available for purchase and `roomBand` describes room for deliveries. Each is `scarce`, `low` or `plenty` under the [shared thresholds](economy.md#find-a-market-for-a-product). The product list always gives bands. Prices remain visible when either quantity is zero. The server uses one instant, one bounded stock read and the same reserve overrides, recovery and merchant deliveries as the boards. The read creates no captain or stock and reserves no goods. The trade endpoint prices the whole order again when the captain orders.
 
-The request requires a signed-in account and shares the market rate limit and optional captain-pin check. An invalid port list returns 422 `invalid_ports`, an unknown good returns 422 `unknown_goods` and any unknown port rejects the page with 404 `port_unknown`.
+`GET /api/v1/markets/product/{commodity}/survey` returns the same public fields for every port listing one good, using the half-hour snapshot behind [trade leads](#trade-leads). The browser filters and sorts these offers before paging. A warm survey needs no additional stock reads. Neither exact balances nor the underlying pricing rules are sent.
+
+Both requests require a signed-in account and share the market rate limit and optional captain-pin check. An invalid port list returns 422 `invalid_ports`, an unknown good returns 422 `unknown_goods` and any unknown port rejects the page with 404 `port_unknown`.
 
 #### Trade leads
 

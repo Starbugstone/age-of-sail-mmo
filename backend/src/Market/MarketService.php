@@ -44,6 +44,26 @@ final class MarketService
         return $this->world->settlement($id) ?? throw new MarketRefusal('port_unknown', 'Unknown port.', 404);
     }
 
+    private function requireCommodity(string $commodity): void
+    {
+        if (null === CommandInput::catalogId($commodity) || !$this->rules->known($commodity)) {
+            throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
+        }
+    }
+
+    /** @return list<array{port:string,buy:int,sell:int,stockBand:Band,roomBand:Band}> */
+    public function surveyOffers(string $commodity): array
+    {
+        $this->requireCommodity($commodity);
+        $offers = [];
+        foreach ($this->index->destinations()['goods'][$commodity] ?? [] as [$port, , , , $target, $value, $flow, $swing, $basis]) {
+            $line = ['target' => $target, 'value' => $value, 'flow' => $flow, 'swing' => $swing];
+            $offers[] = ['port' => $port, ...$this->rules->publicQuote($line, $basis)];
+        }
+
+        return $offers;
+    }
+
     /**
      * @param non-empty-list<string> $ports
      *
@@ -51,9 +71,7 @@ final class MarketService
      */
     public function offers(string $commodity, array $ports): array
     {
-        if (null === CommandInput::catalogId($commodity) || !$this->rules->known($commodity)) {
-            throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
-        }
+        $this->requireCommodity($commodity);
         $tick = $this->rules->tick($this->clock->now()->getTimestamp());
         $ranks = [];
         foreach ($ports as $id) {

@@ -58,14 +58,40 @@ async function read<T>(
   return response.json() as Promise<T>;
 }
 
-export async function requestOffers(product: string, ports: string[], signal: AbortSignal) {
-  const params = new URLSearchParams({ ports: ports.join(',') });
-  const { offers } = await read<{ offers: Offer[] }>(
-    'markets/product/' + encodeURIComponent(product) + '?' + params.toString(),
-    undefined,
-    signal,
+function isOffer(value: unknown): value is Offer {
+  const band = (v: unknown) => v === 'scarce' || v === 'low' || v === 'plenty';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'port' in value &&
+    typeof value.port === 'string' &&
+    'buy' in value &&
+    Number.isSafeInteger(value.buy) &&
+    'sell' in value &&
+    Number.isSafeInteger(value.sell) &&
+    'stockBand' in value &&
+    band(value.stockBand) &&
+    'roomBand' in value &&
+    band(value.roomBand)
   );
-  return offers;
+}
+
+export async function requestOffers(
+  product: string,
+  ports: string[] | 'survey',
+  signal: AbortSignal,
+): Promise<Offer[]> {
+  const suffix = ports === 'survey' ? '/survey' : '?' + new URLSearchParams({ ports: ports.join(',') }).toString();
+  const body = await read<unknown>('markets/product/' + encodeURIComponent(product) + suffix, undefined, signal);
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !('offers' in body) ||
+    !Array.isArray(body.offers) ||
+    !body.offers.every(isOffer)
+  )
+    throw Error('Prices unavailable.');
+  return body.offers;
 }
 
 /** Price history of one good at one port, or its map average when no port is given. */

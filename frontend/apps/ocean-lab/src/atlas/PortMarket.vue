@@ -465,7 +465,10 @@ const status = computed(
 );
 const surveyAge = (book: LeadBook | null) =>
   book && book.surveyAgeMs !== null ? book.surveyAgeMs + (Date.now() - book.readAtMs) : null;
-const fresh = computed(() => freshness(atQuay.value, props.online ? surveyAge(leads.book.value) : null));
+const fresh = computed(() => {
+  if (tab.value === 'goods') return atQuay.value ? 'Local prices live' : 'Local prices posted';
+  return freshness(atQuay.value, props.online ? surveyAge(leads.book.value) : null);
+});
 const topRumour = computed(() => rumours.value[0]);
 </script>
 <template>

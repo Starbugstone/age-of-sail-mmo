@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Market\MarketRules;
+use App\Market\MarketService;
 use App\Market\PortMarket;
 use App\World\WorldMap;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
@@ -17,6 +18,34 @@ final class ProductMarketTest extends WebCase
 
     private const PRODUCT = '/api/v1/markets/product/';
     private const PORTS = ['gn-3181402', 'gn-3164603', 'gn-3173962', 'gn-2974733', 'gn-3176219', 'gn-3192224', 'gn-3165185', 'gn-745044'];
+
+    public function testPriceSortingReusesTheMarketSurveyAcrossProducts(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $url = self::PRODUCT.'glass/survey';
+        $this->client->request('GET', $url);
+        self::assertResponseStatusCodeSame(401);
+        $this->client->loginUser($this->user('Survey reader'));
+        $this->client->request('GET', '/api/v1/markets/gn-3164603');
+        self::assertResponseIsSuccessful();
+        $venice = $this->json()['board']['quotes']['glass'];
+        $this->client->request('GET', $url);
+        self::assertResponseIsSuccessful();
+        $offers = $this->json()['offers'];
+        self::assertGreaterThan(8, \count($offers));
+        $byPort = array_column($offers, null, 'port');
+        self::assertCount(\count($offers), $byPort);
+        self::assertSame(['port' => 'gn-3164603', ...$venice], $byPort['gn-3164603']);
+        self::assertArrayNotHasKey('gn-2974733', $byPort);
+        /** @var DebugDataHolder $holder */
+        $holder = static::getContainer()->get('doctrine.debug_data_holder');
+        $holder->reset();
+        self::assertNotEmpty(static::getContainer()->get(MarketService::class)->surveyOffers('grain'));
+        self::assertSame([], $holder->getData(), 'A second product reuses the survey without reading stock.');
+        $this->client->request('GET', self::PRODUCT.'unknown/survey');
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame('unknown_goods', $this->errorCode());
+    }
 
     public function testTheWholePageMatchesPostedPricesAndBandsInRequestOrder(): void
     {

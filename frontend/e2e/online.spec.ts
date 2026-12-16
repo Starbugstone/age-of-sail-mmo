@@ -251,6 +251,23 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(first).toContainText('Room · ' + campalto.roomBand);
   await expect(first).toContainText(((campalto.sell - paid) / 100).toFixed(2) + ' vs paid');
   expect(calls.filter((path) => path.startsWith('/api/v1/markets/'))).toEqual(['/api/v1/markets/product/grain']);
+  const sort = market(page).getByLabel('Sort ports');
+  const surveyPath = '/api/v1/markets/product/grain/survey';
+  const survey = page.waitForResponse((response) => new URL(response.url()).pathname === surveyPath);
+  await sort.selectOption('buy');
+  const { offers: surveyed } = (await (await survey).json()) as { offers: typeof offers };
+  const others = surveyed.filter(({ port }) => !marketPath.endsWith('/' + port));
+  const lowest = Math.min(...others.map((offer) => offer.buy));
+  const highest = Math.max(...others.map((offer) => offer.sell));
+  await expect(first).toContainText('Buy ' + (lowest / 100).toFixed(2));
+  await expect(first).toContainText('vs paid');
+  await market(page).getByLabel('Next ports').click();
+  await sort.selectOption('difference');
+  await expect(first).toContainText('Sell ' + (highest / 100).toFixed(2));
+  await expect(first).toContainText('vs here');
+  expect(calls.filter((path) => path === surveyPath)).toHaveLength(1);
+  await sort.selectOption('nearest');
+  await expect(first).toContainText('vs paid');
   const publicPrices = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/markets/' + campalto.port);
   await first.getByRole('button', { name: 'Compare resale at Campalto' }).click();
   const { board: remote } = (await (await publicPrices).json()) as {

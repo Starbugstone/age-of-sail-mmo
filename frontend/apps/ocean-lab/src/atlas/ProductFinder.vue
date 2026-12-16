@@ -3,7 +3,16 @@ import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
 import { requestOffers } from './marketRequest';
 import { type Board, costRecorded, goodsById, type Offer, paidEach, posted, soloOffers } from './markets';
-import { matchingPorts, matchingProducts, offersPerPage, portRange, type PortList, type TradeRole } from './portSearch';
+import {
+  matchingPorts,
+  matchingProducts,
+  offersPerPage,
+  orderByPrice,
+  portRange,
+  type PortOrder,
+  type PortList,
+  type TradeRole,
+} from './portSearch';
 import type { SoloStore } from './soloStore';
 import { laneTag, type ArrivalBoard } from './arrivals';
 
@@ -25,66 +34,78 @@ const search = ref('');
 const matches = computed(() => matchingProducts(search.value));
 const filter = ref('');
 const kind = ref<TradeRole | ''>('');
+const order = ref<PortOrder>('nearest');
 const page = ref(0);
 const reload = ref(0);
 const field = ref<HTMLInputElement>();
 const results = ref<HTMLElement>();
 const destinations = computed(() => matchingPorts(props.ports, filter.value, product.value, kind.value));
 const start = computed(() => page.value * offersPerPage);
-const visible = computed(() => destinations.value.slice(start.value, start.value + offersPerPage));
+const end = computed(() => Math.min(start.value + offersPerPage, destinations.value.length));
+const nearest = computed(() => order.value === 'nearest');
+const targets = computed(() => (nearest.value ? destinations.value.slice(start.value, end.value) : null));
 const prices = shallowRef<Map<string, Offer>>();
+const ranked = computed(() => {
+  if (order.value === 'nearest') return destinations.value;
+  return prices.value ? orderByPrice(destinations.value, prices.value, order.value) : [];
+});
+const rows = computed(() =>
+  ranked.value.slice(start.value, end.value).map((p) => ({ ...p, offer: prices.value?.get(p.town.id) })),
+);
 const error = ref('');
 const local = computed(() => posted(props.board, product.value));
+const localBuy = computed(() => (props.board.stock[product.value] === 0 ? null : (local.value?.buy ?? null)));
+watch(localBuy, (buy) => {
+  if (buy === null && order.value === 'difference') order.value = 'nearest';
+});
 const held = computed(() => props.board.hold[product.value] ?? 0);
 const recorded = computed(() => costRecorded(props.board.cost?.hold[product.value]));
 // An unrecorded cost is unknown, never 0: no margin is shown against it.
 const paid = computed(() => (recorded.value ? paidEach(props.board.cost?.hold[product.value], held.value) : null));
 const silver = (minor: number) => (minor / 100).toFixed(2);
 const margin = (offer: Offer) => {
-  if (held.value > 0 && !recorded.value) return '';
-  const here = local.value;
-  const cost = paid.value ?? (here && props.board.stock[product.value] !== 0 ? here.buy : null);
+  const compareHere = order.value === 'difference' || held.value === 0;
+  const cost = compareHere ? localBuy.value : paid.value;
   if (cost === null) return '';
   const gain = offer.sell - cost;
-  return (gain > 0 ? '+' : '') + silver(gain) + (paid.value !== null ? ' vs paid' : ' vs here');
+  return (gain > 0 ? '+' : '') + silver(gain) + (compareHere ? ' vs here' : ' vs paid');
 };
 function choose(id: string) {
   product.value = id;
   filter.value = '';
   kind.value = '';
+  order.value = 'nearest';
   void nextTick(() => field.value?.focus());
 }
 onMounted(() => field.value?.focus());
 watch(
-  [filter, kind, product],
+  [filter, kind, product, order],
   () => {
     page.value = 0;
   },
   { flush: 'sync' },
 );
 
-// Each result page gets one read. Typing, paging or leaving the panel invalidates the old answer.
+watch([filter, kind, product, order, page], () => {
+  if (results.value) results.value.scrollTop = 0;
+});
+
 watch(
-  [visible, () => props.board, reload],
-  ([entries], previous, cleanup) => {
-    if (entries !== previous?.[0]) {
-      prices.value = undefined;
-      if (results.value) results.value.scrollTop = 0;
-    }
+  [targets, product, () => props.board, reload],
+  ([entries, id], previous, cleanup) => {
+    if (entries !== previous?.[0] || id !== previous?.[1]) prices.value = undefined;
     error.value = '';
-    const id = product.value;
-    if (!id || !entries.length) return;
-    const towns = entries.map((entry) => entry.town);
+    if (!id || entries?.length === 0) return;
     const controller = new AbortController();
     async function loadPrices() {
       try {
         const offers = props.online
-          ? await requestOffers(
+          ? await requestOffers(id, entries?.map(({ town }) => town.id) ?? 'survey', controller.signal)
+          : soloOffers(
+              props.store,
+              (entries ?? matchingPorts(props.ports, '', id)).map(({ town }) => town),
               id,
-              towns.map((town) => town.id),
-              controller.signal,
-            )
-          : soloOffers(props.store, towns, id);
+            );
         if (!controller.signal.aborted) prices.value = new Map(offers.map((offer) => [offer.port, offer]));
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -93,7 +114,7 @@ watch(
         }
       }
     }
-    const timer = window.setTimeout(() => void loadPrices(), props.online && filter.value ? 250 : 0);
+    const timer = window.setTimeout(() => void loadPrices(), props.online && nearest.value && filter.value ? 250 : 0);
     cleanup(() => {
       clearTimeout(timer);
       controller.abort();
@@ -101,7 +122,6 @@ watch(
   },
   { immediate: true },
 );
-const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.value?.get(p.town.id) })));
 </script>
 <template>
   <section class="finder" aria-label="Find a product">
@@ -145,6 +165,12 @@ const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.valu
           <option value="Exporter">Exporters</option>
           <option value="Importer">Importers</option>
         </select>
+        <select v-model="order" class="order" aria-label="Sort ports">
+          <option value="nearest">Nearest first</option>
+          <option value="buy">Lowest buy price</option>
+          <option value="sell">Highest sell price</option>
+          <option value="difference" :disabled="localBuy === null">Best vs here</option>
+        </select>
       </div>
       <p class="origin">
         {{ here.name }} ·
@@ -155,19 +181,21 @@ const rows = computed(() => visible.value.map((p) => ({ ...p, offer: prices.valu
       </p>
       <div class="paging">
         <span role="status">
-          <template v-if="destinations.length"
-            >{{ start + 1 }}–{{ start + visible.length }} of {{ destinations.length }} ports</template
-          >
+          <template v-if="destinations.length">{{ start + 1 }}–{{ end }} of {{ destinations.length }} ports</template>
           <template v-else>No matching ports</template>
-          <small>Nearest first · straight line from {{ here.name }}</small>
+          <small
+            ><template v-if="online && !nearest">Destination prices from the half-hour survey · </template>Straight line
+            from {{ here.name }}</small
+          >
         </span>
         <button :disabled="page === 0" aria-label="Previous ports" @click="page--">‹ Prev</button>
-        <button :disabled="start + visible.length >= destinations.length" aria-label="Next ports" @click="page++">
-          Next ›
-        </button>
+        <button :disabled="end >= destinations.length" aria-label="Next ports" @click="page++">Next ›</button>
       </div>
       <div ref="results" class="results" aria-label="Ports trading this product" role="list">
         <div v-if="error" class="error" role="alert">{{ error }} <button @click="reload++">Retry prices</button></div>
+        <div v-if="!nearest && destinations.length && !prices && !error" role="status" class="waiting">
+          Checking prices…
+        </div>
         <article
           v-for="{ town, metres, kind: role, offer } in rows"
           :key="town.id"
@@ -401,6 +429,9 @@ article:nth-child(even) {
   }
   .filters select {
     width: 100%;
+  }
+  .order {
+    grid-column: 1 / -1;
   }
   .catalogue {
     grid-template-columns: repeat(2, minmax(0, 1fr));

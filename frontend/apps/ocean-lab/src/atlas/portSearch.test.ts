@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ports } from './geography';
 import { memoryStore } from './soloStore';
 import { commodities, posted, profile, stockBand, soloMarket, soloOffers, soloTradeKey, unitPrice } from './markets';
-import { matchingPorts, matchingProducts, offersPerPage, portRange, portsByDistance } from './portSearch';
+import { matchingPorts, matchingProducts, offersPerPage, orderByPrice, portRange, portsByDistance } from './portSearch';
 
 const venice = ports.find((port) => port.town.name === 'Venice')!;
 const ordered = portsByDistance(venice, venice.town.id);
@@ -40,6 +40,25 @@ describe('nearest markets', () => {
     expect(filtered.length).toBeGreaterThan(1);
     expect(filtered.every((p, i) => p.kind === 'Exporter' && (!i || filtered[i - 1]!.metres <= p.metres))).toBe(true);
     expect(matchingPorts(ordered, 'marghera', 'glass', 'Importer')).toEqual([]);
+  });
+
+  it('ranks across pages, keeps nearer ties first and puts missing quotes last', () => {
+    const matches = matchingPorts(ordered, '', 'grain').slice(0, offersPerPage + 2);
+    const offers = matches.map(({ town }, i) => ({
+      port: town.id,
+      buy: i === 8 ? 100 : 200,
+      sell: i === 9 ? 210 : 90,
+      stockBand: 'low' as const,
+      roomBand: 'plenty' as const,
+    }));
+    const prices = new Map(offers.slice(1).map((offer) => [offer.port, offer]));
+    const ids = matches.map(({ town }) => town.id);
+    const buy = orderByPrice(matches, prices, 'buy');
+    expect(buy.map(({ town }) => town.id)).toEqual([ids[8], ...ids.slice(1, 8), ids[9], ids[0]]);
+    const sell = orderByPrice(matches, prices, 'sell');
+    expect(sell.map(({ town }) => town.id)).toEqual([ids[9], ...ids.slice(1, 9), ids[0]]);
+    expect(orderByPrice(matches, prices, 'difference')).toEqual(sell);
+    expect(matches.map(({ town }) => town.id)).toEqual(ids);
   });
 
   it('keeps exact units private and uses the same bands on both sides of the market', () => {
