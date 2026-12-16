@@ -5,7 +5,7 @@ import { clamp, type ShipPose, type ShipVisualSpec } from '@aos/contracts';
 export class WetTimber {
   readonly marks = new Float32Array(4);
   private readonly peaks = new Float32Array(4);
-  sampled = false;
+  sampleWeight = 0;
   detail = 0;
   private lastTime = -1;
 
@@ -15,7 +15,7 @@ export class WetTimber {
   ) {}
 
   reset(): void {
-    this.sampled = false;
+    this.sampleWeight = 0;
     if (this.lastTime >= 0) this.marks.fill(0);
     this.lastTime = -1;
   }
@@ -41,14 +41,16 @@ export class WetTimber {
     const cr = Math.cos(pose.rollRad),
       sr = Math.sin(pose.rollRad);
     const points = this.spec.buoyancyPoints;
-    this.sampled = !!waterHeightsM?.length && waterHeightsM.length === points.length;
-    if (this.sampled && waterHeightsM) {
+    // Blend back to the lighter mean-plane finish by the normal chase view.
+    this.sampleWeight =
+      waterHeightsM?.length && waterHeightsM.length === points.length ? clamp((72 - distance) / 16, 0, 1) : 0;
+    if (this.sampleWeight && waterHeightsM) {
       // Buoyancy samples on the navigational heading. Undo the visual yaw,
       // pitch and roll as in hullWater, including any last-minute impact.
       const yaw = pose.waveYawRad ?? 0,
         c = Math.cos(yaw),
         s = Math.sin(yaw);
-      this.peaks.fill(-Infinity);
+      this.peaks.fill(-0.5);
       for (let i = 0; i < points.length; i++) {
         const { x, z } = points[i]!;
         const lateral = x * c - z * s,
@@ -59,19 +61,17 @@ export class WetTimber {
         const corner = (z > 0 ? 2 : 0) + (x > 0 ? 1 : 0);
         this.peaks[corner] = Math.max(this.peaks[corner]!, level);
       }
-    } else {
-      // Project mean sea level through the rendered pose for unsampled ships.
-      const scale = this.verticalScale / (cp * cr);
-      const centre = -pose.heaveM * scale;
-      const side = 0.5 * this.spec.beamM * sr * cp * scale;
-      const bow = -0.5 * this.spec.lengthM * sp * scale;
-      for (let i = 0; i < 4; i++) this.peaks[i] = centre + (i % 2 ? side : -side) + (i < 2 ? -bow : bow);
     }
+    const scale = this.verticalScale / (cp * cr);
+    const centre = -pose.heaveM * scale;
+    const side = 0.5 * this.spec.beamM * sr * cp * scale;
+    const bow = -0.5 * this.spec.lengthM * sp * scale;
     const retain = this.lastTime < 0 || time < this.lastTime ? 0 : Math.exp((this.lastTime - time) / 2.4);
     this.lastTime = time;
     for (let i = 0; i < 4; i++) {
       // Bound the estimate in heavy seas. Wet immediately, drain slowly.
-      const level = clamp(this.peaks[i]!, -0.5, 0.85);
+      const mean = clamp(centre + (i % 2 ? side : -side) + (i < 2 ? -bow : bow), -0.5, 0.85);
+      const level = mean + this.sampleWeight * (Math.min(this.peaks[i]!, 0.85) - mean);
       this.marks[i] = level + Math.max(0, this.marks[i]! - level) * retain;
     }
   }
@@ -83,7 +83,7 @@ export const oakStartV = 0.875;
 // Only the rigid hull's oak swatch can take on a water film.
 export const wetTimber = `
 #if defined(ALBEDO) && NUM_BONE_INFLUENCERS == 0 && !defined(MORPHTARGETS)
-  if (finishMotion.z > 0. && vLoft.y < 2. && vAlbedoUV.y > ${oakStartV}) {
+  if (finishMotion.z > 0. && vLoft.y < 2.25 && vAlbedoUV.y > ${oakStartV}) {
     // Sampled marks sit inboard at the shoulders. Keep the lee rail
     // independent of its opposite until the hull really narrows.
     float sampled = finishMotion.w;

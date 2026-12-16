@@ -311,7 +311,7 @@ try {
           vec3 surfacePos=vec3(0.), normal=vec3(0.,1.,0.), sunDir=normal, moonDir=normal;
           vec3 chop=vec3(.5), longRipple=chop, ripples=vec3(0.);
           vec4 wake=vec4(0.);
-          float day=1., swirl=.5, broken=gl_VertexID==1 ? 0. : 1., breaking=.94;
+          float day=1., nearWater=1., swirl=.5, broken=gl_VertexID==1 ? 0. : 1., breaking=.94;
           float contact=0., wash=0., hullShade=0., waterlineShade=0.;
           ${hullWaterGLSL}
           result=vec2(contact,waterlineShade);

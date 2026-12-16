@@ -145,7 +145,7 @@ export class CanvasMaterial extends MaterialPluginBase {
     buffer.updateFloat('reefAmount', this.reef);
     buffer.updateFloat3('loftScale', this.scale.x, this.scale.y, this.scale.z);
     buffer.updateFloat('battleWear', this.damage);
-    buffer.updateFloat4('finishMotion', this.luffSin, this.luffCos, this.timber.detail, Number(this.timber.sampled));
+    buffer.updateFloat4('finishMotion', this.luffSin, this.luffCos, this.timber.detail, this.timber.sampleWeight);
     buffer.updateFloat3('sailDye', ...this.dye);
     const marks = this.timber.marks;
     if (this.timber.detail) buffer.updateFloat4('wetMarks', marks[0]!, marks[1]!, marks[2]!, marks[3]!);
