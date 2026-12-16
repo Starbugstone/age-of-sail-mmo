@@ -2,19 +2,19 @@
   "note": "Pinned by frontend/apps/ocean-lab/src/atlas/tradeIndex.test.ts and backend/tests/Unit/Market/MarketParityTest.php. Regenerate with UPDATE_PARITY=1 npx vitest run tradeIndex after an intended rule change.",
   "averages": {
     "grain": {
-      "average": 185,
+      "average": 186,
       "ports": 1005
     },
     "olive-oil": {
-      "average": 246,
+      "average": 247,
       "ports": 535
     },
     "wine": {
-      "average": 278,
+      "average": 277,
       "ports": 498
     },
     "salt": {
-      "average": 157,
+      "average": 156,
       "ports": 519
     },
     "timber": {
@@ -22,7 +22,7 @@
       "ports": 557
     },
     "fresh-fish": {
-      "average": 145,
+      "average": 146,
       "ports": 1005
     },
     "salted-fish": {
@@ -30,67 +30,67 @@
       "ports": 538
     },
     "soap": {
-      "average": 707,
+      "average": 547,
       "ports": 179
     },
     "figs": {
-      "average": 477,
+      "average": 377,
       "ports": 157
     },
     "cotton": {
-      "average": 829,
+      "average": 631,
       "ports": 174
     },
     "leather": {
-      "average": 891,
+      "average": 682,
       "ports": 195
     },
     "dates": {
-      "average": 594,
+      "average": 463,
       "ports": 174
     },
     "carpets": {
-      "average": 2474,
+      "average": 1897,
       "ports": 71
     },
     "spices": {
-      "average": 4288,
+      "average": 3562,
       "ports": 89
     },
     "coral": {
-      "average": 3289,
+      "average": 2726,
       "ports": 86
     },
     "glass": {
-      "average": 1346,
+      "average": 996,
       "ports": 164
     },
     "marble": {
-      "average": 1845,
+      "average": 1357,
       "ports": 160
     },
     "sugar": {
-      "average": 1092,
+      "average": 814,
       "ports": 174
     },
     "currants": {
-      "average": 583,
+      "average": 441,
       "ports": 151
     },
     "cork": {
-      "average": 382,
+      "average": 315,
       "ports": 194
     },
     "silk": {
-      "average": 3716,
+      "average": 3133,
       "ports": 70
     },
     "mastic": {
-      "average": 3127,
+      "average": 2308,
       "ports": 60
     },
     "saffron": {
-      "average": 2994,
+      "average": 2527,
       "ports": 85
     }
   },
@@ -210,13 +210,13 @@
         "target": 10,
         "value": 579,
         "flow": 1,
-        "swing": 65
+        "swing": 50
       },
       "sugar": {
         "target": 6,
         "value": 1115,
         "flow": 1,
-        "swing": 65
+        "swing": 30
       }
     },
     "gn-259973": {
@@ -630,13 +630,13 @@
         "target": 7,
         "value": 864,
         "flow": 1,
-        "swing": 65
+        "swing": 35
       },
       "mastic": {
         "target": 5,
         "value": 1320,
         "flow": 1,
-        "swing": 65
+        "swing": 25
       }
     }
   },
@@ -765,7 +765,7 @@
       "target": 6,
       "value": 1115,
       "flow": 1,
-      "swing": 65
+      "swing": 30
     },
     {
       "target": 269,
@@ -801,7 +801,7 @@
       "target": 5,
       "value": 1320,
       "flow": 1,
-      "swing": 65
+      "swing": 25
     },
     {
       "target": 10000,
@@ -844,24 +844,24 @@
     [1, 0, "buy", 1, null],
     [1, 0, "buy", 7, null],
     [1, 0, "buy", 6, null],
-    [1, 0, "sell", 1, 1690],
-    [1, 0, "sell", 7, 9422],
-    [1, 0, "sell", 6, 8421],
-    [1, 2, "buy", 1, 1742],
+    [1, 0, "sell", 1, 1350],
+    [1, 0, "sell", 7, 8341],
+    [1, 0, "sell", 6, 7308],
+    [1, 2, "buy", 1, 1435],
     [1, 2, "buy", 7, null],
     [1, 2, "buy", 6, null],
-    [1, 2, "sell", 1, 1460],
-    [1, 2, "sell", 7, 7816],
-    [1, 2, "sell", 6, 7044],
-    [1, 6, "buy", 1, 1235],
+    [1, 2, "sell", 1, 1244],
+    [1, 2, "sell", 7, 7600],
+    [1, 2, "sell", 6, 6673],
+    [1, 6, "buy", 1, 1201],
     [1, 6, "buy", 7, null],
-    [1, 6, "buy", 6, 9308],
-    [1, 6, "sell", 1, 1001],
+    [1, 6, "buy", 6, 8079],
+    [1, 6, "sell", 1, 1032],
     [1, 6, "sell", 7, null],
-    [1, 6, "sell", 6, 4289],
-    [1, 12, "buy", 1, 474],
-    [1, 12, "buy", 7, 5976],
-    [1, 12, "buy", 6, 4742],
+    [1, 6, "sell", 6, 5402],
+    [1, 12, "buy", 1, 849],
+    [1, 12, "buy", 7, 7171],
+    [1, 12, "buy", 6, 5971],
     [1, 12, "sell", 1, null],
     [1, 12, "sell", 7, null],
     [1, 12, "sell", 6, null],
@@ -988,24 +988,24 @@
     [7, 0, "buy", 1, null],
     [7, 0, "buy", 7, null],
     [7, 0, "buy", 5, null],
-    [7, 0, "sell", 1, 1987],
-    [7, 0, "sell", 7, 10489],
-    [7, 0, "sell", 5, 8307],
-    [7, 1, "buy", 1, 2197],
+    [7, 0, "sell", 1, 1536],
+    [7, 0, "sell", 7, 9436],
+    [7, 0, "sell", 5, 7053],
+    [7, 1, "buy", 1, 1698],
     [7, 1, "buy", 7, null],
     [7, 1, "buy", 5, null],
-    [7, 1, "sell", 1, 1824],
-    [7, 1, "sell", 7, 9348],
-    [7, 1, "sell", 5, 7492],
-    [7, 5, "buy", 1, 1477],
+    [7, 1, "sell", 1, 1473],
+    [7, 1, "sell", 7, 8997],
+    [7, 1, "sell", 5, 6740],
+    [7, 5, "buy", 1, 1421],
     [7, 5, "buy", 7, null],
-    [7, 5, "buy", 5, 9183],
-    [7, 5, "sell", 1, 1172],
+    [7, 5, "buy", 5, 7797],
+    [7, 5, "sell", 1, 1222],
     [7, 5, "sell", 7, null],
-    [7, 5, "sell", 5, 4232],
-    [7, 10, "buy", 1, 576],
-    [7, 10, "buy", 7, 7811],
-    [7, 10, "buy", 5, 4678],
+    [7, 5, "sell", 5, 5486],
+    [7, 10, "buy", 1, 1075],
+    [7, 10, "buy", 7, 8975],
+    [7, 10, "buy", 5, 6064],
     [7, 10, "sell", 1, null],
     [7, 10, "sell", 7, null],
     [7, 10, "sell", 5, null],

@@ -17,6 +17,7 @@
   "merchants": { "windowSeconds": 10800, "lotPercent": 2, "recoveryCallsPerDay": 320 },
   "tickSeconds": 1800,
   "spread": 5,
+  "stepCapPercent": 5,
   "orderTolerancePercent": 2,
   "startingPurseMinor": 30000,
   "leads": { "rangeKm": 900, "evaluate": 40, "nearby": 10, "keep": 3 }

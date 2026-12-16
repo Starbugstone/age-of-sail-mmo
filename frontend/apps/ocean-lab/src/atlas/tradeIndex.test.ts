@@ -3,9 +3,20 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import parity from '@shared/data/economy/market-parity.json';
 import { memoryStore } from './soloStore';
 import { findTowns, towns } from './directory';
-import { commodities, costAfter, costShare, limitFields, paidEach, profile, quote, soloMarket, trade } from './markets';
+import {
+  commodities,
+  costAfter,
+  costShare,
+  limitFields,
+  paidEach,
+  profile,
+  quote,
+  soloMarket,
+  trade,
+  unitPrice,
+} from './markets';
 import type { Line } from './markets';
-import { mapIndex, nearbyNews, soloIndex, survey, tradeClues } from './tradeIndex';
+import { balancedMean, mapIndex, nearbyNews, sideOf, soloIndex, survey, tradeClues } from './tradeIndex';
 import { createRegionalEvents } from './regionalEvents';
 
 /** Markets with no event in force: the server's calm lines. */
@@ -129,6 +140,48 @@ describe('regional goods and the map index', () => {
       expect(dearest[c.id]).toBeLessThan(index.goods[c.id]!.average);
       expect(dearest[c.id]! * 1.5).toBeLessThan(cheapest[c.id]!);
     }
+  });
+
+  it('balances the map average between the towns that sell a good cheap and the towns that pay dear', () => {
+    // Two makers and 58 buyers: the plain mean over towns (3131) would read every buyer as average.
+    expect(
+      balancedMean([
+        [1400 + 1460, 2],
+        [0, 0],
+        [58 * 3190, 58],
+      ]),
+    ).toBe(2310);
+    // Means 10/3, 7 and 5/2: 77/18 = 4.28. One group alone is the plain mean, rounded half up.
+    expect(
+      balancedMean([
+        [10, 3],
+        [7, 1],
+        [5, 2],
+      ]),
+    ).toBe(4);
+    expect(balancedMean([[5, 2]])).toBe(3);
+    expect(balancedMean([])).toBe(0);
+    // At rest every town pays above the map average for what it wants or imports, and sells what
+    // it makes or exports below it.
+    const index = mapIndex(survey({}, 0, calm));
+    const checked = [0, 0, 0];
+    for (const t of towns) {
+      const market = profile(t);
+      for (const id of market.goods) {
+        const side = sideOf(t.id, id);
+        const average = index.goods[id]!.average;
+        if (side === 2) expect(unitPrice(market.line(id), 'sell'), t.name + ' wants ' + id).toBeGreaterThan(average);
+        if (side === 0) expect(unitPrice(market.line(id), 'buy'), t.name + ' makes ' + id).toBeLessThan(average);
+        checked[side]!++;
+      }
+    }
+    expect(checked[0]).toBeGreaterThan(1200);
+    expect(checked[2]).toBeGreaterThan(2500);
+    // Chios mastic: made in 2 towns, wanted in 58. Its average sits between the two prices.
+    const mastic = index.goods['mastic']!;
+    expect(mastic.ports).toBe(60);
+    expect(mastic.average).toBeGreaterThan(2200 * 0.95);
+    expect(mastic.average).toBeLessThan(2200 * 1.15);
   });
 
   it('hears the nearest solo shortage and keeps the average price paid through storage', ({ onTestFinished }) => {

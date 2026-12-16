@@ -416,24 +416,28 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   const start = await purseText(page).textContent();
   await market(page).getByTestId('market-grain').click();
   await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('25');
-  // Twenty-five sacks pay along the curve, above 25 × the posted price. Solo prices follow the clock
-  // (merchants, regional events), so the quote is read off the button.
+  // Twenty-five sacks pay along the curve. Solo prices follow the clock (merchants, regional
+  // events), so the quote is read off the button. The posted price is rounded up to a whole soldo,
+  // which can outweigh the curve over 25 sacks (about 16 soldi at Venice), so compare below it.
   const buyGrain = market(page).getByRole('button', { name: 'Buy Grain' });
   await expect(buyGrain).toHaveText(/^Buy 25 sacks · \d+\.\d\d$/);
   const quoted = Math.round(Number((await buyGrain.textContent())!.split('·').pop()) * 100);
   const posted = Math.round(
     Number(await market(page).getByTestId('market-grain').locator('.price b').textContent()) * 100,
   );
-  expect(quoted).toBeGreaterThan(25 * posted);
+  expect(quoted).toBeGreaterThan(25 * (posted - 1));
   await buyGrain.click();
   await expect(market(page).getByRole('status')).toContainText(
     `Bought 25 × Grain for ${(quoted / 100).toFixed(2)} silver (avg ${(quoted / 2500).toFixed(2)}).`,
   );
   await expect(purseText(page)).not.toHaveText(start ?? '');
   // The solo board surveys its own map: average labels, the price paid and the quay's trade links.
-  await expect(market(page).getByTestId('cargo-grain').getByTestId('paid-hold')).toHaveText('Paid 1.87 each');
+  await expect(market(page).getByTestId('cargo-grain').getByTestId('paid-hold')).toHaveText(
+    `Paid ${(Math.round(quoted / 25) / 100).toFixed(2)} each`,
+  );
+  // The average follows the clock too: about 1.86 at rest.
   await expect(market(page).getByTestId('market-grain').getByTestId('versus-average')).toContainText(
-    'map average of 1.85',
+    /map average of 1\.[89]\d/,
   );
   await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
   await expect(market(page).getByTestId('market-rumours')).toContainText('fetches a high price at');

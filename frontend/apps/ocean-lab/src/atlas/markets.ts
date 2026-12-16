@@ -111,7 +111,8 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
     const busy = rules.merchants.recoveryCallsPerDay,
       den = tier.reserve * busy;
     const flow = Math.max(1, Math.floor((tier.flow * target * (busy + (t.traffic?.[id] ?? 0)) + den - 1) / den));
-    return { target, value, flow, swing: tier.swing };
+    // One unit never moves the price by more than stepCapPercent: a line of a few units swings less than its tier.
+    return { target, value, flow, swing: Math.min(tier.swing, rules.stepCapPercent * target) };
   }
   return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
 }

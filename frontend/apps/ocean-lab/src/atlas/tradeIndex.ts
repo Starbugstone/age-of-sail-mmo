@@ -13,21 +13,50 @@ const KEEP = 4;
 type Notable = { port: string; commodity: string; kind: 'short' | 'glut'; ratio: number };
 export type MapIndex = { goods: Record<string, IndexEntry>; notable: Notable[] };
 
-/** Average posted mid price per good over every town that trades it, and the most extreme stocks. */
+/**
+ * A town's side of the trade in a good, like MarketRules::side: 0 sells it cheap (its export or a
+ * good it makes), 2 pays dear (its import or a good it wants), 1 only trades it.
+ */
+export function sideOf(port: string, id: string): 0 | 1 | 2 {
+  const row = trade(port);
+  if (id === row.export || row.makes.includes(id)) return 0;
+  return id === row.import || row.wants.includes(id) ? 2 : 1;
+}
+/**
+ * Mirror MapAverage::mean: the mean of the groups' means, rounded half up. Each group is
+ * [sum, count]; empty groups are left out. Exact: the products stay far below 2^53.
+ */
+export function balancedMean(groups: readonly (readonly [number, number])[]) {
+  const present = groups.filter(([, count]) => count > 0);
+  if (!present.length) return 0;
+  const all = present.reduce((product, [, count]) => product * count, 1);
+  const sum = present.reduce((total, [value, count]) => total + value * (all / count), 0);
+  const den = present.length * all;
+  return Math.floor((2 * sum + den) / (2 * den));
+}
+
+/**
+ * Average posted mid price per good, balanced between the towns that sell it cheap, the towns that
+ * pay dear and the rest (docs/economy.md#map-average-and-clues), and the most extreme stocks.
+ */
 export function mapIndex(entries: Iterable<{ port: string; commodity: string; line: Line; basis: number }>): MapIndex {
-  const sum: Record<string, number> = {},
-    count: Record<string, number> = {};
+  const sides: Record<string, [number, number][]> = {};
   const lists: Record<'short' | 'glut', Record<string, Notable[]>> = { short: {}, glut: {} };
   for (const { port, commodity: id, line, basis } of entries) {
-    sum[id] = (sum[id] ?? 0) + mid(line, basis);
-    count[id] = (count[id] ?? 0) + 1;
+    const group = (sides[id] ??= [
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ])[sideOf(port, id)]!;
+    group[0] += mid(line, basis);
+    group[1]++;
     const ratio = Math.floor((100 * basis + Math.floor(line.target / 2)) / line.target);
     const kind = ratio <= SHORT ? 'short' : ratio >= GLUT ? 'glut' : null;
     if (kind) (lists[kind][id] ??= []).push({ port, commodity: id, kind, ratio });
   }
   const goods: Record<string, IndexEntry> = {};
-  for (const id of Object.keys(sum))
-    goods[id] = { average: Math.floor((2 * sum[id]! + count[id]!) / (2 * count[id]!)), ports: count[id]! };
+  for (const [id, groups] of Object.entries(sides))
+    goods[id] = { average: balancedMean(groups), ports: groups.reduce((n, [, count]) => n + count, 0) };
   const byPort = (a: Notable, b: Notable) => (a.port < b.port ? -1 : a.port > b.port ? 1 : 0);
   const notable = [
     ...Object.values(lists.short).flatMap((l) => l.sort((a, b) => a.ratio - b.ratio || byPort(a, b)).slice(0, KEEP)),
