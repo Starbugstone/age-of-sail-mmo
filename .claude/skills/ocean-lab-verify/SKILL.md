@@ -227,7 +227,10 @@ branch switch under a running suite makes the dev server serve someone else's co
 `waypoints: click open water in 3D…` (`journeys.spec.ts:480` on 2026-12-15, the badge moving after a camera
 orbit; one pixel read took 133 s under parallel load) and `HiDPI chart › waypoints…`
 (`journeys.spec.ts:339`), as recorded in [waypoints](journeys/waypoints.md); `helm: raise sail` (real time,
-see [helm](journeys/helm.md)).
+see [helm](journeys/helm.md)); online `one account sails two captains in two tabs at once`
+(`online.spec.ts:645`): at load 15–16 on 2026-12-16 both tabs' timers stalled for 25–40 s, one
+tab's 50 s movement lease ran out and its sync answered 409 `lease_expired`, which the journey
+counts as a console error (unchanged `develop` failed 3 of 3, a branch 4 of 6).
 
 Every journey test also fails on any console error or uncaught exception (`e2e/support/lab.ts`).
 
