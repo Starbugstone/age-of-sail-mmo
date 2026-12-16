@@ -7,6 +7,7 @@ import { nearElevation, radius, side, step } from './coastalMesh';
 import { Coast, ports } from './geography';
 import { relief } from './relief';
 import { districtExtent } from './townStyles';
+import { instanceAxes } from './coastalScatter';
 
 it('anchors small groves and their shade to the same chart metres after a 512 m patch shift', () => {
   const heights = new Float32Array(side * side).fill(3);
@@ -119,3 +120,59 @@ it('keeps Sète crops, trees, stones and contact shading on the correct terrain 
   expect(tile.colors.some((v, i) => i % 4 === 3 && v > 0.8)).toBe(true);
   expect(tile.sites.every((kind, i) => i % 5 !== 3 || kind === 1 || kind === 2)).toBe(true);
 }, 20000);
+
+it('beds compact ledges in the same sloping plane across a tile snap', () => {
+  const sx = -0.75,
+    sz = 1,
+    slope = Math.hypot(sx, sz);
+  function ledges(center: number) {
+    const plane = (x: number, z: number) => 450 + sx * x + sz * z;
+    const heights = Float32Array.from({ length: side * side }, (_, n) =>
+      plane(center + (n % side) * step - radius, Math.floor(n / side) * step - radius),
+    );
+    const cover = coverBuilder(heights);
+    for (let x = 192; x <= 320; x += 16)
+      for (let z = -64; z <= 64; z += 16)
+        cover.place({
+          x,
+          z,
+          dx: x - center,
+          dz: z,
+          height: plane(x, z),
+          shore: 80,
+          district: 80,
+          slope,
+          sx,
+          sz,
+          grove: -0.6,
+          dry: 0,
+          farm: 0,
+        });
+    const { data, counts } = cover.finish().stones;
+    expect(counts[0]).toBeGreaterThan(0);
+    const rows: string[] = [];
+    for (let i = 0; i < data.length; i += 8) {
+      const x = center + data[i]!,
+        z = data[i + 2]!;
+      const width = data[i + 3]!,
+        height = data[i + 4]!;
+      expect(width).toBeLessThan(20);
+      expect(height).toBeLessThanOrEqual(0.24 * width);
+      const sink = plane(x, z) - data[i + 1]!;
+      expect(sink).toBeGreaterThan(0);
+      expect(sink).toBeLessThan(height);
+      const m = new Float32Array(16);
+      instanceAxes(m, 0, data, i, true);
+      // X follows a contour, Z climbs the plane and Y points out of it.
+      expect(sx * m[0]! + sz * m[2]!).toBeCloseTo(0, 5);
+      expect(sx * m[8]! + sz * m[10]!).toBeCloseTo(m[9]!, 5);
+      expect(m[9]).toBeGreaterThan(0);
+      expect(m[4]).toBeCloseTo(-sx * m[5]!, 5);
+      expect(m[6]).toBeCloseTo(-sz * m[5]!, 5);
+      expect(Math.hypot(m[4]!, m[5]!, m[6]!)).toBeCloseTo(height, 5);
+      rows.push([x.toFixed(2), ...data.slice(i + 1, i + 8)].join(','));
+    }
+    return rows.sort();
+  }
+  expect(ledges(0)).toEqual(ledges(512));
+});

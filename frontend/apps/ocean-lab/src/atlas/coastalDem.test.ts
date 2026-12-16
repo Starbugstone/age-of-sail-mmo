@@ -70,3 +70,22 @@ it('rounds a hillside without overshooting its survey posts or moving a plateau'
   expect(read(3.999)).toBeCloseTo(100, 3);
   expect(read(4.001)).toBeCloseTo(100, 3);
 });
+
+it('joins the same measured corner from all four tiles even at maximum fold', () => {
+  const data = new Map<number, Uint8Array>();
+  for (const [id, value] of [
+    [44011, 12],
+    [44012, 20],
+    [45011, 28],
+    [45012, 36],
+  ] as const)
+    data.set(id, new Uint8Array(1200 * 1200).fill(value));
+  const read = sampler(data);
+  const x = (12 - manifest.originLon) * east,
+    z = (45 - manifest.originLat) * 111320;
+  for (const dx of [-1, 1])
+    for (const dz of [-1, 1]) {
+      expect(read(x, z, dx, dz)).toBeCloseTo(81, 8);
+      expect(read(x + dx * 0.001, z + dz * 0.001, dx, dz)).toBeCloseTo(81, 6);
+    }
+});

@@ -139,8 +139,8 @@ export function coverBuilder(heights: Float32Array) {
       let span: number, height: number;
       if (shelf) {
         kind = 'stone';
-        span = size * (23 + 10 * r);
-        height = span * (0.14 + 0.26 * Math.min(1.3, slope) + 0.06 * r);
+        span = size * (8 + 6 * r);
+        height = span * (0.16 + 0.08 * r);
       } else if (near && d < 26 && r < (rocky ? 0.4 : 0.08) * (1 - smooth(6, 26, d)) + 0.3 * (1 - smooth(2, 5, d))) {
         kind = 'stone';
         span = Math.min(0.78 * d, size * (rocky ? 7.3 : 3.6));
@@ -180,18 +180,19 @@ export function coverBuilder(heights: Float32Array) {
       const accent = grain(x + 23, z + 211);
       const priority = range / 3310 + 0.64 * Math.abs(accent) + (kind === 'reed' || kind === 'grass' ? 0.12 : 0);
       const tier = priority < 0.61 ? 0 : priority < 0.95 ? 1 : 2;
-      const angle = shelf ? Math.atan2(-sx, sz) + 0.33 * accent : Math.PI * grain(z + 73, x + 231);
+      const angle = shelf ? Math.atan2(-sx, sz) : Math.PI * grain(z + 73, x + 231);
       if (kind === 'stone') {
         stones.add(
           tier,
           u,
-          y - (shelf ? 0.8 + 0.12 * r : 0.17) * height,
+          y - (shelf ? 0.37 + 0.12 * r : 0.17) * height,
           v,
           span,
           height,
           angle,
-          0.085 * accent,
-          (shelf ? 0.46 : 0.75) + 0.33 * r,
+          shelf ? slope : 0.085 * accent,
+          // A negative depth marks an embedded ledge in the shared rock batch.
+          shelf ? -(0.46 + 0.33 * r) : 0.75 + 0.33 * r,
         );
       } else {
         const style = 2 * species.indexOf(kind) + Number(grain(x - 329, z + 611) > 0);

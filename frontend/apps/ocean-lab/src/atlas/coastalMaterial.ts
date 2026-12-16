@@ -110,7 +110,9 @@ class Ground extends MaterialPluginBase {
         #ifdef THIN_INSTANCES
           // Switch projection per instance. Blending UVs here would break
           // the integer periods when the chart origin crosses 8192 metres.
-          topography.z=1.-step(4.5,length(finalWorld[1].xyz));
+          // Even small ledges pitch uphill along local Z. Loose shingle
+          // only tilts along X.
+          topography.z=finalWorld[2].y>0.?0.:1.-step(4.5,length(finalWorld[1].xyz));
         #endif
         ${skyline}
       `,
@@ -170,6 +172,10 @@ class Ground extends MaterialPluginBase {
         float height=altitude/48.+dot(p,vec2(17.,-23.));
         if(landDetail>.5){
           vec2 bend=.085*wash.gb+.023*mottle.gb;
+          // Break up the repeated cross joints more than the bedding.
+          // Reuse the chart wash and grove mask above the foreshore.
+          float hill=smoothstep(8.,65.,altitude)*(1.-talus);
+          bend+=hill*vec2(.46*stand+.25*(wash.g-.5),.14*stand);
           vec2 face=mix(vec2(p.y*109.,height),vec2(p.x*709.-p.y*611.,altitude/6.4+p.x*127.+p.y*183.),shingle);
           vec4 east=texture2D(earthPaint,face+bend);
           vec4 north=texture2D(earthPaint,vec2(p.x*113.,height)+bend);
