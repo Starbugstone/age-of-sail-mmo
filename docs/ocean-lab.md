@@ -293,6 +293,31 @@ The [shore shader](../frontend/packages/ocean/src/shoreWater.ts) uses the chart 
 
 The main opaque draw order is player, other opaque geometry, sky, then sea. The terrain colour pass drops rock deeper than the existing 4 m terrain cutoff. Depth from the ships, town and islands keeps covered pixels out of the expensive water pass. The sky has depth writes off and precedes the water because the outer grid reaches beyond the dome. The depth chart, navigation and buoyancy still use the full bed.
 
+### Breeze sea structure and the soft horizon, 16 December 2026
+
+A sailing breeze used to read as one even texture to a hard horizon line. The water shader now takes two weights in the `seaLook` uniform. [`seaLook()`](../frontend/packages/ocean/src/seaLook.ts) computes them on the CPU once a frame from the blended weather, and the thresholds live in `shared/data/ocean/sea-look.json`. Every new shader term multiplies one of the two weights. Where a weight is zero the shader computes what it did before.
+
+| Weight | Value | Zero when |
+| --- | --- | --- |
+| `seaLook.x`, breeze | daylight × rise over breaking 0.05–0.14 × fall over breaking 0.36–0.52 | night, a flat calm, rough sea and storm |
+| `seaLook.y`, clear air | daylight × (1 − rise over overcast 0.30–0.62) | night and a closed sky |
+
+Breeze at 13 kn has a breaking factor of 0.22 and gets the full weight. Calm at 9 kn (0.04), Rough at 24 kn (0.60) and Storm get none. All numbers below are tuning defaults.
+
+The breeze weight changes these existing terms:
+
+- **Broad faces.** Beyond the dense grid the 391 m swell sample gains slope (0.39 to 0.69) and the unresolved chop loses a quarter of its weight. The same sample's crest channel adds 0.60 to the facet that drives the distant light and dark, and the fixed air patches lose weight there (0.67 to 0.27). The gust shade already darkens those patches, so the light now travels with the swell.
+- **Calm and riffle.** Ripple strength outside a gust falls by 30%. Inside a gust it gains 0.55 and the gust shade deepens from 26% to 32%. The patches move downwind with the existing gust field.
+- **Sun path.** The glint brightens on the lit side of a swell facet and dims on its back, between 0.56 and 1.27 times, so the path breaks into bands without losing light overall. Aerated wake water dims the glint by up to 80%, which keeps a wake readable inside the path.
+- **Whitecap families.** The distant whitecaps and the resolved breakers gain up to ten times where the existing family field exceeds 0.62–0.74, the top fifth of the sea. A texture replay at breaking 0.22 puts foam stronger than 0.25 on 1.4% of open water, up from 0.02%. Foam stronger than 0.1 covers 2.8%, up from 1.2%. The rest stays unbroken.
+- **Low sun.** The existing light through compressed crests gains up to four times with the low-sun signal while the sun is visible. A steep sea already had this light. A breeze swell now shows it too.
+
+The clear-air weight scales a copy of the land's aerial veil: the same four distance bands as the terrain shader, times 0.85. It replaces 18% of the water colour with horizon air at 1,650 m, 31% at 3,000 m and 62% at 9,000 m. The veil multiplies the transmission that the weather haze already uses. Under Breeze visibility the combined haze at 5,100 m rises from 0.32 to 0.68. The bands and the scale are data in the same JSON file. The shader function and the CPU function `seaVeil()` are generated from them, and a test compares the two.
+
+**Cost.** Medium evaluates the veil per vertex and folds it into the haze it already interpolated. High and Low carry one more varying. No preset gains a texture lookup, a draw or a pass. The fragment terms reuse samples the shader already took. The set of pixels with any foam signal, which decides Medium's early return, does not change: 20.8% of open water in the same texture replay. The stricter set that reads the foam detail texture grows from 10.8% to 11.7%. Frame time on a real GPU has not been measured for this change.
+
+**To check.** Run the [visual review](#visual-review) for `sea-breeze-far`, `tyrrhenian`, `sea-far`, `sea-sunset`, `sea-storm` and `sea-night` on Medium and High. In the first two, look for light and dark faces out to the haze, whitecaps in groups and a horizon that pales into the sky. In the two sunset shots the path should break into bands and the wake should cross it. The storm and night pairs should not differ from the previous commit. By hand, use the far-zoom pose above (Medium, Breeze, 13 kn from 244°, heading 250°, orbit 78°, zoom 1, hour 15). `seaLook.test.ts` covers the weights for each preset, their bounds, the veil's range and the agreement between the shader and CPU veil.
+
 ### Wake, light and spray
 
 The live waterline and stern spray use a smooth speed response. The stern history adds a narrow trail at rowing speeds. The extra strength fades out at 3.37 m/s. Each blade leaves thin patches of foam aligned with its last 0.1 s of travel. Their axes stay fixed in world space while the foam spreads and fades. The surface and airborne drops share the same day and night tint. The first 0.12 m/s produces no trail. The response saturates at 5.12 m/s. A narrow hull leaves less aerated water. Two bands of stern foam spread with distance travelled, outlasting the initial froth behind the rudder. Entrained bubbles linger underwater after the white foam dissipates. The stored heading and curvature keep the old wake in place during a turn.

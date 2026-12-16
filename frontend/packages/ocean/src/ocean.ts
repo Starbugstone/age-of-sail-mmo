@@ -43,6 +43,7 @@ import {
 import { surfaceUniforms } from './surfaceEffects';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
+import { seaLook } from './seaLook';
 import { createShipLight } from './shipLight';
 
 export interface OceanOptions {
@@ -102,6 +103,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'laceDrift',
         'patchContrast',
         'spumeStrength',
+        'seaLook',
         'wakeBounds',
         'wakeActive',
         'lampCount',
@@ -213,6 +215,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     bowAttitude = { x: 0, y: 0, z: 0, w: 0 },
     bowDimensions = { x: 1, y: 1, z: 0 };
   const sprayLight = { x: 0, y: 0, z: 0 };
+  const look = { x: 0, y: 0 };
   let impact = 0;
   let stemTime = -Infinity;
   let stemHeight = 0;
@@ -438,6 +441,9 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setVector3('bowDimensions', bowDimensions)
         .setVector4('bowAttitude', bowAttitude);
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
+      const { breeze, clearAir } = seaLook(optics.day, w.overcast, w.breaking);
+      look.x = breeze;
+      look.y = clearAir;
       material
         .setVector2('windTo', wind.down)
         .setVector2('windPivot', wind.pivot)
@@ -448,6 +454,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         .setVector2('shortDrift', wind.shortUV)
         .setVector2('laceDrift', wind.laceUV)
         .setFloat('patchContrast', wind.contrast)
+        .setVector2('seaLook', look)
         .setFloat('spumeStrength', spumeStrength(air.speedMs))
         .setVector4('wakeBounds', wakes.bounds)
         .setVector4('wakeActive', wakes.activeBounds)

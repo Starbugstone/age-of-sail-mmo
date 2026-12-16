@@ -1,0 +1,14 @@
+{
+  "about": "Daytime look of the open sea (docs/ocean-lab.md#breeze-sea-structure). Tuning defaults. breeze gates the calm and riffle patches, grouped whitecaps and low-sun shoulders by the blended breaking value, so calm, rough and storm seas keep their own look; both weights also scale with daylight, so the night sea is unchanged. veil is a scaled copy of the land's aerial veil (frontend/apps/ocean-lab/src/atlas/coastalMaterial.ts, atmosphere, including its sea-level marine band): each band adds its weight between two eye distances in metres.",
+  "breeze": { "riseFrom": 0.05, "riseTo": 0.14, "fallFrom": 0.36, "fallTo": 0.52 },
+  "clearAir": { "overcastFrom": 0.3, "overcastTo": 0.62 },
+  "veil": {
+    "scale": 0.85,
+    "bands": [
+      { "weight": 0.17, "fromM": 220, "toM": 1650 },
+      { "weight": 0.3, "fromM": 750, "toM": 5100 },
+      { "weight": 0.15, "fromM": 2700, "toM": 9000 },
+      { "weight": 0.11, "fromM": 900, "toM": 6200 }
+    ]
+  }
+}
