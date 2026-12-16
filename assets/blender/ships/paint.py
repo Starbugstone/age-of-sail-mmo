@@ -1,14 +1,25 @@
-"""Seeded brush fields, board-end shadow, caulk and edge rub, in sRGB atlas space."""
+"""Seeded brush fields, board-end shadow, caulk and edge rub, in sRGB atlas space.
+
+Run alone with a Python that has NumPy to repaint only the two atlases:
+python paint.py <directory>. Bytes are stable for one Python, NumPy and zlib build.
+"""
 
 import struct
+import sys
 import zlib
 from math import pi
+from pathlib import Path
 import numpy as np
 
 
+# Four plank courses share the band the single oak board used to fill. Hull strakes pick a
+# course for each run; spars and fittings keep "oak". Neighbours are close in tone so the
+# small mip levels blend them quietly. frontend/packages/ships/src/wetTimber.ts counts them.
+COURSES = ("tide", "strake", "plank", "oak")
 REGIONS = {
-    "oak": (0, 0, 1, 0.125),
-    "deck": (0, 0.125, 1, 0.25),
+    **{name: (0, i / 32, 1, (i + 1) / 32) for i, name in enumerate(COURSES)},
+    "deck": (0, 0.125, 1, 0.1875),
+    "spar": (0, 0.1875, 1, 0.25),
     "pitch": (0, 0.25, 0.21875, 0.375),
     "blue": (0.25, 0.25, 0.5, 0.375),
     "gilt": (0.5, 0.25, 0.75, 0.375),
@@ -18,6 +29,18 @@ REGIONS = {
     "umber": (0.75, 0.375, 1, 0.5),
     "linen": (0, 0.5, 1, 1),
     "iron": (0.21875, 0.25, 0.25, 0.375),
+}
+
+# Boards across each swatch, the first butt along it, the sRGB ground and how far single
+# boards stray from it. The deck is scrubbed pale pine, two boards to a lane. Masts, gaffs
+# and deck furniture keep the warm pine the whole band used to hold.
+TIMBER = {
+    "tide": dict(boards=1, butt=0.155, ground=(112, 84, 60), stray=8),
+    "strake": dict(boards=1, butt=0.095, ground=(127, 86, 57), stray=14),
+    "plank": dict(boards=1, butt=0.215, ground=(121, 88, 63), stray=14),
+    "oak": dict(boards=1, butt=0.035, ground=(131, 85, 54), stray=4),
+    "deck": dict(boards=2, butt=0.095, ground=(167, 153, 128), stray=7),
+    "spar": dict(boards=1, butt=0.095, ground=(161, 126, 87), stray=4),
 }
 
 
@@ -49,16 +72,85 @@ def brush(rng, u, v, nx, ny):
     ) * b
 
 
+def timber(rng, name, u, v):
+    """Board courses with staggered butts, treenails, caulk and a tone for each board."""
+    spec = TIMBER[name]
+    lanes = spec["boards"]
+    rows = v.shape[0] // lanes
+    lane = np.minimum((v * lanes).astype(int), lanes - 1)
+    across = v * lanes - lane
+    cloud = brush(rng, u, v, 9, max(2, rows // 14))
+    stroke = brush(rng, u, v, 28, max(3, rows // 3))
+    grain = brush(rng, u, v, 70, rows // 2)
+    streak = brush(rng, u, v, 8, v.shape[0] - 4)
+    grain_y = across + 0.043 * cloud + 0.017 * np.sin(10 * u + 3 * v)
+    value = 5 * cloud + 3 * grain + 13 * streak + 10 * stroke + 5 * np.sin(grain_y * rows * 1.37)
+
+    # Every board between two butts was cut from its own tree and has weathered on its own.
+    butts = np.sort(
+        (spec["butt"] + 0.125 * np.arange(lanes)[:, None] + 0.25 * np.arange(4) + 0.012 * rng.random((lanes, 4))) % 1
+    )
+    board = (u[:, :, None] >= butts[lane]).sum(axis=-1)
+    tone = rng.uniform(-1, 1, (lanes, 5))[lane, board]
+    warmth = rng.uniform(-1, 1, (lanes, 5))[lane, board]
+    value += spec["stray"] * tone
+    tint = warmth[:, :, None] * np.array([0.5, 0.05, -0.4]) * spec["stray"]
+    joint = np.abs(u[:, :, None] - butts[lane]).min(axis=-1)
+    value -= 39 * np.exp(-((joint / 0.0026) ** 2))
+    for at in (0.23, 0.78):
+        value -= 45 * np.exp(-(((joint - 0.006) / 0.0025) ** 2) - ((across - at) / 0.035) ** 2)
+    for k, (x, y) in enumerate(rng.uniform((0.05, 0.3), (0.95, 0.7), (3 * lanes, 2))):
+        y = (k % lanes + y) / lanes
+        ring = np.sqrt(((u - x) * 20) ** 2 + ((v - y) * 4.3 * lanes) ** 2)
+        value += np.exp(-2 * ring**2) * (14 * np.sin(23 * ring) - 13)
+
+    seam = np.minimum(across, 1 - across)
+    occlusion = 1 - 0.26 * np.exp(-seam * 42)
+    rough = 0.70
+    if name == "deck":
+        # Pitch in both seams, holystoned crowns, grey weather and a few old spills.
+        value -= 50 * np.exp(-((seam / 0.034) ** 2))
+        value += 5 * np.exp(-(((across - 0.5) / 0.3) ** 2))
+        weather = np.clip(0.5 + 0.9 * cloud + 0.4 * stroke, 0, 1)
+        tint += weather[:, :, None] * np.array([-6.0, -1.0, 5.0])
+        spill = brush(rng, u, v, 6, 3)
+        value -= 13 * np.clip((spill - 0.42) * 3.5, 0, 1)
+        rough = 0.80
+    else:
+        # Caulk and a rubbed lip still read across filtered plank seams.
+        value -= 32 * np.exp(-((across - 0.96) / 0.061) ** 2)
+        value += 22 * np.exp(-(((across - 0.065) / 0.047) ** 2))
+        worn = np.clip((stroke + 0.55 * cloud - 0.38) * 2.4, 0, 1)
+        tint += worn[:, :, None] * np.array([9.0, 10.0, 11.0])
+    if name == "tide":
+        # Rust and tar run down from the fastenings, weed greys the grain, salt dries pale.
+        runs = brush(rng, u, v, 170, 2)
+        value -= 15 * np.clip(runs - 0.15, 0, 1) * (1.15 - across)
+        weed = np.clip(0.5 + 0.8 * brush(rng, u, v, 40, 4) - 0.9 * across, 0, 1)
+        tint += weed[:, :, None] * np.array([-17.0, -4.0, -6.0])
+        salt = np.clip((brush(rng, u, v, 90, 6) - 0.5) * 3, 0, 1)
+        tint += salt[:, :, None] * np.array([16.0, 19.0, 20.0])
+    return np.array(spec["ground"], dtype=float) + tint + value[:, :, None], occlusion, rough + 0.055 * stroke
+
+
 def paint(directory):
     rng = np.random.default_rng(1816)
+    # The single oak board and the deck used to draw first from this stream. They have their
+    # own generators now, so pass over their share and leave every other swatch as it was.
+    rng.bit_generator.advance(13800)
     size = 1024
     atlas = np.zeros((size, size, 3), dtype=np.uint8)
     orm = np.zeros((size, size, 4), dtype=np.uint8)
-    for name, (x0, y0, x1, y1) in REGIONS.items():
+    for index, (name, (x0, y0, x1, y1)) in enumerate(REGIONS.items()):
         area = np.s_[int(size * y0) : int(size * y1), int(size * x0) : int(size * x1)]
         h, w, _ = atlas[area].shape
         v, u = np.mgrid[:h, :w]
         u, v = (u + 0.5) / w, (v + 0.5) / h
+        if name in TIMBER:
+            color, occlusion, rough = timber(np.random.default_rng([1816, index]), name, u, v)
+            atlas[area] = np.clip(color * occlusion[:, :, None], 0, 255)
+            orm[area][:, :, :3] = np.stack([occlusion, np.clip(rough, 0, 1), np.zeros_like(u)], axis=-1) * 255
+            continue
         cloud = brush(rng, u, v, 9, 7)
         stroke = brush(rng, u, v, 28, 38)
         grain = brush(rng, u, v, 70, 65)
@@ -66,8 +158,6 @@ def paint(directory):
         occlusion = np.ones_like(u)
         rough, metal = 0.83, 0.0
         colors = {
-            "oak": (131, 85, 54),
-            "deck": (161, 126, 87),
             "pitch": (56, 48, 42),
             "iron": (76, 80, 78),
             "gilt": (198, 151, 72),
@@ -80,7 +170,7 @@ def paint(directory):
         }
         base = np.broadcast_to(colors[name], (h, w, 3)).copy().astype(float)
         value = 5 * cloud + 3 * grain
-        if name in ("oak", "deck", "pitch", "blue", "gilt", "umber"):
+        if name in ("pitch", "blue", "gilt", "umber"):
             # A single board course. Hull UVs follow the strake sheer, deck UVs its camber.
             grain_y = v + 0.043 * cloud + 0.017 * np.sin(10 * u + 3 * v)
             value += 13 * brush(rng, u, v, 8, 110) + 10 * stroke + 5 * np.sin(grain_y * 175)
@@ -164,3 +254,7 @@ def paint(directory):
             )
     save_png(directory / "shipwright.png", atlas)
     save_png(directory / "surfaces.png", orm[::4, ::4])
+
+
+if __name__ == "__main__":
+    paint(Path(sys.argv[1]))

@@ -37,7 +37,7 @@ def bower(hull, rig, bones, lod):
         for face in ((0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2)):
             indices = [rig.vertex(point(palm[i])) for i in (face if side > 0 else face[::-1])]
             rig.face(indices, [uv("iron", u, v) for u, v in ((0, 0), (1, 0), (0.5, 1))])
-        spar((0, -0.49, 0), (1.29 * side, -0.54, 0), 0.21, "deck", 0.11, 4)
+        spar((0, -0.49, 0), (1.29 * side, -0.54, 0), 0.21, "spar", 0.11, 4)
         if lod < 2:
             spar((0.52 * side, -0.51, 0), (0.62 * side, -0.515, 0), 0.18, sides=4)
     ring = [(0, 0.17 * cos(tau * i / 8), 0.17 * sin(tau * i / 8)) for i in range(9)]

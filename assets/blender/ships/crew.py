@@ -87,7 +87,7 @@ def handspike(rig, bones, kind, scale, lod):
     bones["Capstan"] = (pivot, (0, 1, 0))
     if lod < 2:
         rig.bone = "Capstan"
-        rig.rod((-1.06 / sx, y, z), (1.06 / sx, y, z), 0.049, "deck", sides=5)
+        rig.rod((-1.06 / sx, y, z), (1.06 / sx, y, z), 0.049, "spar", sides=5)
         rig.bone = None
     return {"capstan": pivot}
 

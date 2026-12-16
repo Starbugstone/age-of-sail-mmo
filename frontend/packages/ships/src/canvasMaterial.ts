@@ -6,7 +6,7 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { clamp, type ShipVisualSpec } from '@aos/contracts';
 import { hullDamage, loftScale } from './hullDamage';
-import { oakStartV, WetTimber, wetTimber } from './wetTimber';
+import { oakCourses, oakStartV, WetTimber, wetTimber } from './wetTimber';
 
 // The glTF export flips V. See paint.py and the two-texel margins in shipyard.py.
 export const linenEndV = 0.5;
@@ -69,8 +69,8 @@ const canvas = `
   }
   #endif
   if (vAlbedoUV.y > ${oakStartV}) {
-    // Keep the dry oak grade and caulk on the original atlas swatch.
-    float board=fract(8.*vAlbedoUV.y);
+    // Keep the dry oak grade and caulk on each plank course of the original atlas band.
+    float board=fract(${8 * oakCourses}.*vAlbedoUV.y);
     float seam=1.-smoothstep(.02,.13,min(board,1.-board));
     float grain=.5+.5*sin(25.*vAlbedoUV.x+2.6*sin(8.*vAlbedoUV.x+board));
     surfaceAlbedo *= vec3(1.19,1.09,.96) * (.86+.24*grain-.33*seam);
@@ -87,7 +87,7 @@ const canvas = `
       float top = smoothstep(-.58,.08,height + .6*normalW.y);
       float strake = smoothstep(-1.35,-1.,height) * (1.-smoothstep(-.56,-.30,height));
       vec3 oak = mix(vec3(.135,.070,.035), vec3(.073,.075,.075), strake);
-      vec3 wood = mix(oak, vec3(.284,.172,.086), top);
+      vec3 wood = mix(oak, vec3(.29,.25,.175), top);
       float soften = shipCoverage.z * (1.-smoothstep(5.,8.,vLoft.y));
       surfaceAlbedo = mix(surfaceAlbedo, wood, soften * (.8+.12*top));
       float lift = top * soften * smoothstep(-1.,-.82,normalW.y);

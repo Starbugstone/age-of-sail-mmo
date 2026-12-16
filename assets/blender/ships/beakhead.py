@@ -24,7 +24,7 @@ def beakhead(h, lod, kind):
     """
     sides = (9, 6, 4)[lod]
     h.rod(STEM_FOOT, STEM_HEAD, 0.22, "oak", tip=0.16, sides=sides)
-    h.rod(HEEL, TIP, 0.245, "deck", tip=0.092, sides=sides)
+    h.rod(HEEL, TIP, 0.245, "spar", tip=0.092, sides=sides)
     # A stay from the real stem centre, buried inside the timber at both ends.
     eye = stem_at(0.58)
     h.rod(eye, spar_at(20.20), 0.073, "pitch", sides=5 if lod < 2 else 4)
@@ -63,7 +63,7 @@ def beakhead(h, lod, kind):
         for j in ((4,) if lod == 2 else (3, 4, 5)):
             h.rod(rails[0][j], rails[1][j], 0.086, "oak", tip=0.065, sides=4)
             if lod == 0:
-                h.rod(rails[0][j], rails[1][j - 1], 0.037, "deck", sides=4)
+                h.rod(rails[0][j], rails[1][j - 1], 0.037, "spar", sides=4)
         # Gilt roundel with a dark heart and a rim on the cheek.
         if lod == 2:
             continue

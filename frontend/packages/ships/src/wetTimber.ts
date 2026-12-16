@@ -78,6 +78,8 @@ export class WetTimber {
 }
 
 export const oakStartV = 0.875;
+// paint.py stacks this many plank courses in the oak band above that line.
+export const oakCourses = 4;
 
 // Babylon provides the painted roughness here, before evaluating the BRDF.
 // Only the rigid hull's oak swatch can take on a water film.

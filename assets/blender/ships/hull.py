@@ -3,6 +3,7 @@
 from math import sin, cos, pi, tau
 from random import Random
 from mathutils import Vector
+from paint import TIMBER
 from shipyard import uv
 
 
@@ -64,6 +65,51 @@ def deck_surface(x, z):
 CAPSTAN_Z = {"hero-merchant": 10.60, "three-mast-trader": 6.0, "lateen-coaster": 7.0}
 
 
+# Unlit cabin glass by day, as linear factors on the amber lantern glass: near black at the
+# sill, a little cold sky at the head of each bay. The lamps still light it from within.
+PANE_SILL = (0.035, 0.075, 0.26)
+PANE_HEAD = (0.075, 0.17, 0.70)
+PANES = (PANE_SILL, PANE_SILL, PANE_HEAD, PANE_HEAD)
+
+
+def stain(height, tint=1.0):
+    """Weed, tar and damp darken timber from below the design waterline to 0.6 m above it."""
+    clean = min(1, max(0, (height + 0.10) / 0.72))
+    clean *= clean * (3 - 2 * clean)
+    return tuple(tint * (weed + (1 - weed) * clean) for weed in (0.66, 0.70, 0.62))
+
+
+def grime(s, t, tint=1.0):
+    # The tide mark wanders along the hull instead of following one plank seam.
+    return stain(skin(s, t, 1)[1] + 0.09 * sin(23 * s) + 0.06 * sin(61 * s + 1.3), tint)
+
+
+def runs(rows, lod, coaster, rng):
+    """The swatch for each run of planking from keel to sheer, the same on both sides."""
+    # One broad tarred wale under the painted strake. The medium hull has wider runs.
+    wale = ((0.62, 0.70), (0.68, 0.70))[lod]
+    plan = []
+    for k in range(rows):
+        t0 = k / rows
+        if 0.69 < t0 < 0.81:
+            plan.append("umber" if coaster else "blue")
+        elif t0 < 0.28 or wale[0] < t0 < wale[1]:
+            plan.append("pitch")
+        else:
+            plan.append("tide" if t0 < 0.5 else rng.choice(("strake", "plank")))
+    return plan
+
+
+def slide(rng, region, below):
+    """Move a run along its swatch until its butts clear those of the run below by 1.5 m."""
+    first = TIMBER[region]["butt"] if region in TIMBER else 0.095
+    while True:
+        offset = rng.uniform(0, 0.225)
+        butt = (first - offset) % 0.25
+        if below is None or 0.04 < abs(butt - below) < 0.21:
+            return offset, butt
+
+
 def trim(batch, s_values, t, height, proud, region):
     for side in (-1, 1):
         for a, b in zip(s_values, s_values[1:]):
@@ -86,8 +132,8 @@ def distance_hull(h, glass):
     bands = (
         (0, "pitch"),
         (0.27, "pitch"),
-        (0.50, "oak"),
-        (0.67, "oak"),
+        (0.50, "tide"),
+        (0.67, "strake"),
         (0.74, "pitch"),
         (0.80, "gilt"),
         (0.96, "blue"),
@@ -106,7 +152,7 @@ def distance_hull(h, glass):
             transom(x + dx, y) + Vector((0, 0, -0.17))
             for dx, y in ((-0.69, 3.14), (0.69, 3.14), (0.69, 4.30), (-0.69, 4.30))
         ]
-        glass.quad(corners[::-1], "gilt")
+        glass.quad(corners[::-1], "gilt", colors=PANES[::-1])
     for y in (3.0, 4.5):
         h.rod(transom(-2.87, y), transom(2.87, y), 0.11, "gilt", sides=4)
     for x in (-1.0, 1.0):
@@ -130,23 +176,27 @@ def hull(h, glass, lod, kind):
     sections = (42, 15 if kind == "three-mast-trader" else 18)[lod]
     ss = [-1 + 2 * j / sections for j in range(sections + 1)]
     rows = (24, 16, 10)[lod]
+    plan = runs(rows, lod, coaster, rng)
     for side in (-1, 1):
-        for k in range(rows):
+        butt = None
+        for k, region in enumerate(plan):
             t0, t1 = k / rows, (k + 1) / rows
-            region = ("umber" if coaster else "blue") if 0.69 < t0 < 0.81 else "pitch" if t0 < 0.28 else "oak"
-            h.tint = (0.74 + 0.23 * rng.random()) * (0.63 if t0 < 0.35 else 1)
+            tint = 0.74 + 0.23 * rng.random()
+            offset, butt = slide(rng, region, butt)
             for s0, s1 in zip(ss, ss[1:]):
-                pts = [skin(s0, t0, side), skin(s1, t0, side), skin(s1, t1, side), skin(s0, t1, side)]
+                corners = ((s0, t0), (s1, t0), (s1, t1), (s0, t1))
+                pts = [skin(s, t, side) for s, t in corners]
+                shades = [grime(s, t, tint) for s, t in corners]
                 # Light catches the raised upper lip of each run of planking.
                 coords = [
-                    uv(region, ((s + 1) * 0.5 * 0.77 + 0.011 * (k % 13)), v)
+                    uv(region, (s + 1) * 0.5 * 0.77 + offset, v)
                     for s, v in ((s0, 0.02), (s1, 0.02), (s1, 0.98), (s0, 0.98))
                 ]
                 if side > 0:
                     pts.reverse()
+                    shades.reverse()
                     coords.reverse()
-                h.face([h.vertex(p) for p in pts], coords)
-    h.tint = 1
+                h.face([h.vertex(p, shade) for p, shade in zip(pts, shades)], coords)
     trim(h, ss, 0.54, 0.17, 0.13, "pitch")
     trim(h, ss, 0.69, 0.19, 0.15, "pitch")
     trim(h, ss, 0.72, 0.07, 0.17, "gilt")
@@ -154,11 +204,17 @@ def hull(h, glass, lod, kind):
     trim(h, ss, 0.986, 0.12, 0.10, "gilt")
     # Close both ends and the keel.
     for s in (-1, 1):
-        for k in range(rows):
+        for k, region in enumerate(plan):
             t0, t1 = k / rows, (k + 1) / rows
+            shades = [grime(s, t0), grime(s, t0), grime(s, t1), grime(s, t1)]
+            # The wale and the stained runs carry round the counter and the stem. Boards
+            # keep the length they have along the sides, so one seldom butts twice.
+            start = rng.uniform(0, 0.8)
             h.quad(
                 [skin(s, t0, -1), skin(s, t0, 1), skin(s, t1, 1), skin(s, t1, -1)][::s],
-                "oak" if t0 > 0.3 else "pitch",
+                "strake" if region in ("blue", "umber") else region,
+                (start, 0, start + 0.16, 1),
+                shades[::s],
             )
     for s0, s1 in zip(ss, ss[1:]):
         h.quad([skin(s0, 0, -1), skin(s0, 0, 1), skin(s1, 0, 1), skin(s1, 0, -1)], "pitch")
@@ -206,15 +262,15 @@ def hull(h, glass, lod, kind):
     stern(h, glass, lod, coaster)
     # Rudder and sternpost run down through the design waterline.
     h.rod((0, -2.45, -12.1), (0, 4.0, -14.77), 0.26, "pitch", tip=0.20)
-    h.quad(
-        [(-0.18, -2.33, -12.25), (-0.18, -2.28, -14.2), (-0.18, 2.73, -15.24), (-0.18, 2.75, -14.38)], "oak"
-    )
+    blade = [(-0.18, -2.28, -14.2), (-0.18, 2.73, -15.24), (-0.18, 2.75, -14.38), (-0.18, -2.33, -12.25)]
+    # Stained boards stand upright in the blade, clear of the butts in their swatch.
+    h.quad(blade, "tide", (0.19, 0, 0.38, 1), [stain(p[1]) for p in blade])
     # The companionway and square grated hatches cast a compact shadow on deck.
     for z in (-3.15, 3.1):
         y = deck(z / 15) + 0.15
         h.box((0, y, z), (2.3, 0.22, 2.1), "pitch")
         for x in (-1.09, 1.09):
-            h.box((x, y + 0.14, z), (0.14, 0.16, 2.12), "deck")
+            h.box((x, y + 0.14, z), (0.14, 0.16, 2.12), "spar")
         if lod < 2:
             for i in range(9):
                 h.box((-0.92 + i * 0.23, y + 0.14, z), (0.077, 0.082, 1.97), "oak")
@@ -238,7 +294,10 @@ def stern(h, glass, lod, coaster):
     # Teal carved stern board, three glazed bays, panelled lower apron.
     def panel(x0, x1, y0, y1, mat, offset=0, batch=None):
         pts = [transom(x, y) + Vector((0, 0, -offset)) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
-        (batch or h).quad(pts[::-1], mat)
+        if batch:
+            batch.quad(pts[::-1], mat, colors=PANES[::-1])
+        else:
+            h.quad(pts[::-1], mat)
 
     panel(-3.04, 3.04, 2.83, 5.00, "umber" if coaster else "blue", 0.06)
     for y, r, mat in (
@@ -314,8 +373,8 @@ def stern(h, glass, lod, coaster):
                     return Vector((x + side * proud, y, z))
 
                 corners = [corner(s, t) for s, t in ((a, 0.77), (b, 0.77), (b, 0.89), (a, 0.89))]
-                glass.quad(corners, "gilt")
-                h.chain([*corners, corners[0]], 0.064, "deck", sides=5 if lod == 0 else 4)
+                glass.quad(corners, "gilt", colors=PANES)
+                h.chain([*corners, corners[0]], 0.064, "spar", sides=5 if lod == 0 else 4)
                 for f in (0.35, 0.68) if lod == 0 else (0.50,):
                     s = a + (b - a) * f
                     h.rod(corner(s, 0.77, 0.15), corner(s, 0.89, 0.15), 0.026, "pitch", sides=4)
@@ -401,13 +460,13 @@ def cargo(h, lod):
             h.box((x, y, z), (w, height, d), "oak")
             for end in (-1, 1):
                 for band in (-1, 1):
-                    h.box((x + end * w * 0.40, y, z + band * d * 0.51), (0.11, height, 0.056), "deck")
+                    h.box((x + end * w * 0.40, y, z + band * d * 0.51), (0.11, height, 0.056), "spar")
                 if lod == 0:
                     h.rod(
                         (x - w * 0.41, base + 0.14, z + end * d * 0.52),
                         (x + w * 0.41, base + height - 0.08, z + end * d * 0.52),
                         0.06,
-                        "deck",
+                        "spar",
                         sides=4,
                     )
 
@@ -417,17 +476,17 @@ def deck_fittings(h):
     z = -7.65
     y = deck(z / 15) + 0.09
     h.box((0.68, y + 0.34, z), (1.37, 0.68, 1.25), "blue")
-    h.box((0.68, y + 0.72, z), (1.55, 0.14, 1.46), "deck")
+    h.box((0.68, y + 0.72, z), (1.55, 0.14, 1.46), "spar")
     for x in (0.12, 1.26):
         h.rod((x, y + 0.73, z + 0.51), (x, y - 0.02, z + 1.23), 0.065, "oak")
     for i in range(4):
-        h.box((0.69, y + 0.15 + i * 0.16, z + 1.10 - i * 0.15), (1.18, 0.065, 0.17), "deck")
+        h.box((0.69, y + 0.15 + i * 0.16, z + 1.10 - i * 0.15), (1.18, 0.065, 0.17), "spar")
     z = 10.60
     y = deck(z / 15) + 0.14
     for low, high, r, tip, mat in (
         (0, 0.17, 0.50, 0.42, "pitch"),
         (0.17, 0.55, 0.37, 0.31, "oak"),
-        (0.55, 0.79, 0.38, 0.48, "deck"),
+        (0.55, 0.79, 0.38, 0.48, "spar"),
         (0.79, 0.88, 0.48, 0.45, "pitch"),
     ):
         h.rod((0, y + low, z), (0, y + high, z), r, mat, tip=tip, sides=10)
@@ -445,7 +504,7 @@ def deck_fittings(h):
                     for j in range(19)
                 ]
                 h.chain(pts, 0.036, "cord", sides=4)
-            h.box((side * 3.23, y + 0.49, z), (0.23, 0.095, 1.38), "deck")
+            h.box((side * 3.23, y + 0.49, z), (0.23, 0.095, 1.38), "spar")
             for j in range(5):
                 zz = z - 0.51 + j * 0.25
                 h.rod(

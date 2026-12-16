@@ -3,6 +3,7 @@
 import json
 import struct
 import sys
+from hashlib import sha256
 from pathlib import Path
 import bpy
 
@@ -220,3 +221,8 @@ PUBLIC.mkdir(parents=True, exist_ok=True)
 paint(PUBLIC)
 for kind, dimensions in FLEET.items():
     build(kind, *dimensions)
+# Fingerprints of everything the game loads. A rebuild that leaves this file alone was byte-identical.
+loaded = sorted(path for kind in ("*.glb", "*.png") for path in PUBLIC.glob(kind))
+(HERE / "exports.sha256").write_text(
+    "".join(f"{sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in loaded), encoding="utf8", newline="\n"
+)
