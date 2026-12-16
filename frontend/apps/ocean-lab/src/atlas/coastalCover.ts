@@ -99,6 +99,16 @@ interface Site {
   farm: number;
 }
 
+// Keep the finer, closely layered limestone around the Bay of Kotor.
+// Mix the two profiles over the outer 8 km in chart space, so crossing a
+// patch boundary never changes which bed a rock belongs to.
+function fineBedding(x: number, z: number) {
+  const east = x - 321000,
+    north = z - 497000;
+  if (Math.abs(east) >= 24000 || Math.abs(north) >= 24000) return false;
+  return (grain(x + 97, z - 557) + 1) * 0.5 >= smooth(16000, 24000, Math.hypot(east, north));
+}
+
 export function coverBuilder(heights: Float32Array) {
   const contact = new Uint8Array(contactSize * contactSize * 4);
   const trees = instances(),
@@ -124,23 +134,22 @@ export function coverBuilder(heights: Float32Array) {
         : 0;
       // Broken limestone shelves follow a contour, with occasional gaps
       // between the exposed beds. Keep the low shore shingle much smaller.
+      const bed = near && d > 14 && h > 7 && x % 16 === 0 && z % 16 === 0;
+      const fine = bed && fineBedding(x, z);
       const shelf =
-        near &&
-        d > 14 &&
-        h > 7 &&
-        x % 16 === 0 &&
-        z % 16 === 0 &&
+        bed &&
         seed <
-          0.72 *
+          (fine ? 0.86 : 0.72) *
             smooth(0.3, 0.64, slope) *
             smooth(-0.16, 0.5, 0.49 - 0.55 * pocket - 0.64 * grove) *
-            smooth(0.15, 0.8, Math.sin(0.16 * h + 0.017 * x + 0.009 * z + 1.3 * grove));
+            smooth(fine ? -0.24 : 0.15, fine ? 0.63 : 0.8, Math.sin(0.16 * h + 0.017 * x + 0.009 * z + 1.3 * grove));
       let kind: Species | 'stone';
       let span: number, height: number;
       if (shelf) {
         kind = 'stone';
-        span = Math.min(14, size * (8 + 6 * r));
-        height = span * (0.34 + 0.12 * r);
+        span = size * (8 + 6 * r);
+        if (!fine) span = Math.min(14, span);
+        height = span * (fine ? 0.16 + 0.08 * r : 0.34 + 0.12 * r);
       } else if (near && d < 26 && r < (rocky ? 0.4 : 0.08) * (1 - smooth(6, 26, d)) + 0.3 * (1 - smooth(2, 5, d))) {
         kind = 'stone';
         span = Math.min(0.78 * d, size * (rocky ? 7.3 : 3.6));
@@ -181,19 +190,16 @@ export function coverBuilder(heights: Float32Array) {
       const priority = range / 3310 + 0.64 * Math.abs(accent) + (kind === 'reed' || kind === 'grass' ? 0.12 : 0);
       const tier = priority < 0.61 ? 0 : priority < 0.95 ? 1 : 2;
       const angle = shelf ? Math.atan2(-sx, sz) : Math.PI * grain(z + 73, x + 231);
+      if (shelf) {
+        // A negative depth marks an embedded ledge in the shared rock batch.
+        const sink = fine ? 0.37 + 0.12 * r : 0.5 + 0.1 * r;
+        const depth = fine ? 0.46 + 0.33 * r : 0.75 + 0.35 * r;
+        stones.add(tier, u, y - sink * height, v, span, height, angle, fine ? slope : 0.45 * slope, -depth);
+        if (!fine) shade(contact, u, v, 0.7 * span, 0.55, tier);
+        return;
+      }
       if (kind === 'stone') {
-        stones.add(
-          tier,
-          u,
-          y - (shelf ? 0.5 + 0.1 * r : 0.17) * height,
-          v,
-          span,
-          height,
-          angle,
-          shelf ? 0.45 * slope : 0.085 * accent,
-          // A negative depth marks an embedded ledge in the shared rock batch.
-          shelf ? -(0.75 + 0.35 * r) : 0.75 + 0.33 * r,
-        );
+        stones.add(tier, u, y - 0.17 * height, v, span, height, angle, 0.085 * accent, 0.75 + 0.33 * r);
       } else {
         const style = 2 * species.indexOf(kind) + Number(grain(x - 329, z + 611) > 0);
         const batch = range < 830 && (kind === 'pine' || kind === 'olive') ? trees : plants;
@@ -210,10 +216,6 @@ export function coverBuilder(heights: Float32Array) {
         );
       }
       if (!near) return;
-      if (shelf) {
-        shade(contact, u, v, 0.7 * span, 0.55, tier);
-        return;
-      }
       const low = kind === 'grass' || kind === 'reed';
       shade(contact, u, v, (kind === 'stone' ? 1.12 : 0.84) * span, low ? 0.76 : 1, tier, height > 5.5);
       // Break up the waterline in groups. The distance function is

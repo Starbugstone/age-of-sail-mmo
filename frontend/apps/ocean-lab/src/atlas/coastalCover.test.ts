@@ -185,3 +185,32 @@ it('beds compact ledges in the same sloping plane across a tile snap', () => {
   }
   expect(ledges(0)).toEqual(ledges(512));
 });
+
+it('keeps the fine beds around the Bay of Kotor parallel to the slope', () => {
+  const heights = Float32Array.from({ length: side * side }, (_, n) => 180 + Math.floor(n / side) * step - radius);
+  const cover = coverBuilder(heights);
+  for (let dx = -128; dx <= 128; dx += 16)
+    for (let dz = -128; dz <= 128; dz += 16)
+      cover.place({
+        x: 321024 + dx,
+        z: 497152 + dz,
+        dx,
+        dz,
+        height: 180 + dz,
+        slope: 1,
+        sx: 0,
+        sz: 1,
+        shore: 80,
+        district: 80,
+        grove: -0.6,
+        dry: 0,
+        farm: 0,
+      });
+  const { stones, contact } = cover.finish();
+  expect(stones.data.length).toBeGreaterThan(0);
+  for (let i = 0; i < stones.data.length; i += 8) {
+    expect(stones.data[i + 6]).toBe(1);
+    expect(stones.data[i + 4]! / stones.data[i + 3]!).toBeLessThanOrEqual(0.24);
+  }
+  expect(contact.some(Boolean)).toBe(false);
+});
