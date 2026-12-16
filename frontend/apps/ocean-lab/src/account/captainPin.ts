@@ -1,6 +1,6 @@
 /**
  * One captain per game tab (docs/captains.md#tabs). An account may sail several captains at once,
- * each in its own tab, so movement, market, wardrobe and inventory requests name the tab's captain in a header.
+ * each in its own tab, so movement, market, wardrobe, inventory and chart pin requests name the tab's captain in a header.
  * The server checks that the captain belongs to the signed-in account; the session still decides
  * the account.
  */
@@ -11,7 +11,7 @@ export const CAPTAIN_PARAM = 'captain';
 export const CAPTAIN_PIN_KEY = 'aos.online.tabCaptain.v1';
 
 /** API paths that act on a captain: the server reads the header there only. */
-const PINNED_PATHS = /^\/api\/v1\/(?:(?:movement|markets)\/|captain\/(?:look|inventory)$)/;
+const PINNED_PATHS = /^\/api\/v1\/(?:(?:movement|markets)\/|captain\/(?:look|inventory|pins(?:\/[a-f0-9]+)?)$)/;
 
 function parseId(value: string | null): number | null {
   if (value === null || !/^[1-9][0-9]{0,9}$/.test(value)) return null;

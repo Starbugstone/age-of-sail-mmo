@@ -22,7 +22,7 @@ final class ApiRouteScanTest extends WebCase
             // A sample value each placeholder's requirement accepts, so the route matches (e.g. port gn-1).
             $path = (string) preg_replace_callback('/\{([^}]+)\}/', static function (array $m) use ($route): string {
                 $requirement = $route->getRequirement($m[1]);
-                foreach (['1', 'gn-1', 'a', 'down'] as $sample) {
+                foreach (['1', 'gn-1', 'a', 'down', '0123456789abcdef0123456789abcdef'] as $sample) {
                     if (null === $requirement || 1 === preg_match('#^(?:'.$requirement.')$#', $sample)) {
                         return $sample;
                     }
@@ -36,7 +36,7 @@ final class ApiRouteScanTest extends WebCase
                 $checked[] = $method.' '.$path;
             }
         }
-        foreach (['GET /api/v1/captain', 'POST /api/v1/captain', 'PUT /api/v1/captain/look', 'PUT /api/v1/captain/guide', 'GET /api/v1/markets/gn-1', 'POST /api/v1/markets/gn-1', 'GET /api/v1/me'] as $expected) {
+        foreach (['GET /api/v1/captain', 'POST /api/v1/captain', 'PUT /api/v1/captain/look', 'PUT /api/v1/captain/guide', 'GET /api/v1/markets/gn-1', 'POST /api/v1/markets/gn-1', 'GET /api/v1/me', 'GET /api/v1/captain/pins', 'PUT /api/v1/captain/pins/0123456789abcdef0123456789abcdef', 'DELETE /api/v1/captain/pins/0123456789abcdef0123456789abcdef'] as $expected) {
             self::assertContains($expected, $checked);
         }
         foreach ($checked as $route) {

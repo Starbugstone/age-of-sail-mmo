@@ -40,6 +40,7 @@ import { distance } from './geography';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import WorldAtlas from './WorldAtlas.vue';
+import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
 import {
   awaySummary,
   describe as describeMove,
@@ -108,6 +109,8 @@ const ship = shallowRef<Reading>();
 const { sound, soundStatus, changeSound, bindAudio } = useSound(props.account, online ? undefined : store);
 // The market's trade cues follow the same mute and effects volume as the sea.
 provide(tradeSoundKey, () => sound.value);
+// The captain's chart pins: on the server for a signed-in captain, else beside the solo purse and hold.
+provide(pinBookKey, services ? onlinePinBook() : soloPinBook(store));
 const error = ref(''),
   chart = ref(false),
   hide = ref(false);
