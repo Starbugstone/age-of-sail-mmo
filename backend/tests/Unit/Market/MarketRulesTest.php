@@ -44,6 +44,26 @@ final class MarketRulesTest extends TestCase
         return 100 * (int) $rules->quote($line, $line['target'], true, $units) / ($units * $rules->unit($line, $line['target'], true)) - 100;
     }
 
+    public function testOneUnitNeverMovesAPriceMoreThanTheStepCap(): void
+    {
+        $rules = new MarketRules(self::dir(), null, false);
+        $tiers = [18, 30, 45, 65];
+        $capped = 0;
+        foreach (self::everyLine($rules) as ['port' => $port, 'rank' => $rank, 'good' => $good, 'line' => $line]) {
+            // stepCapPercent is 5: a line of a few units swings less than its tier.
+            self::assertSame(min($tiers[$rank - 1], 5 * $line['target']), $line['swing'], $port.'/'.$good);
+            $capped += $line['swing'] < $tiers[$rank - 1] ? 1 : 0;
+            // So the first unit either way stays within half a step (2.5%) of the line's value,
+            // before the spread. Uncapped, a village wanting three blocks of marble posted 85% of
+            // the line's value for the first block and 44% for the third.
+            self::assertGreaterThanOrEqual(intdiv($line['value'] * 975 * 95, 100000) - 1, $rules->unit($line, $line['target'], false), $port.'/'.$good);
+            self::assertLessThanOrEqual(intdiv($line['value'] * 1025 * 105, 100000) + 1, $rules->unit($line, $line['target'], true), $port.'/'.$good);
+        }
+        self::assertGreaterThan(600, $capped, 'Village lines of regional goods are capped.');
+        // Staples keep their tier swing everywhere.
+        self::assertSame(65, $rules->calmLines('gn-3181402', 4)['grain']['swing']);
+    }
+
     public function testABulkOrderPaysAlongTheCurveAsTheDecisionRecordSays(): void
     {
         $rules = new MarketRules(self::dir());

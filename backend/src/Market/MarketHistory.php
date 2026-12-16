@@ -15,7 +15,8 @@ use Symfony\Contracts\Cache\ItemInterface;
 /**
  * Half-hourly price history (docs/economy.md#price-history). The cron samples every line once per
  * tick and writes a row only where the public price moved or captains traded since the previous
- * sample; a line without rows sits at its default. Settlement `*` holds the map average of a good.
+ * sample; a line without rows sits at its default. Settlement `*` holds the map average of a good,
+ * balanced like the index's (MapAverage).
  * Prices come only from PortMarket::publicQuotes, so a change to how lines are priced changes the
  * history with it.
  *
@@ -78,26 +79,24 @@ final class MarketHistory
             $pruned = $this->prune($tick - $this->keepTicks + 1);
             $last = $this->latest();
 
-            $rows = $map = [];
+            $rows = $traded = [];
             $lines = 0;
+            $map = new MapAverage();
             foreach ($this->market->publicQuotes($this->ports()) as ['port' => $port, 'commodity' => $id, 'quote' => $quote, 'default' => $default]) {
                 ++$lines;
                 [$bought, $sold] = $volumes[$port][$id] ?? [0, 0];
-                $sum = $map[$id] ?? ['buy' => 0, 'sell' => 0, 'defaultBuy' => 0, 'defaultSell' => 0, 'count' => 0, 'bought' => 0, 'sold' => 0];
-                $map[$id] = [
-                    'buy' => $sum['buy'] + $quote['buy'], 'sell' => $sum['sell'] + $quote['sell'],
-                    'defaultBuy' => $sum['defaultBuy'] + $default['buy'], 'defaultSell' => $sum['defaultSell'] + $default['sell'],
-                    'count' => $sum['count'] + 1, 'bought' => $sum['bought'] + $bought, 'sold' => $sum['sold'] + $sold,
-                ];
+                $map->add($id, $this->rules->side($port, $id), ['buy' => $quote['buy'], 'sell' => $quote['sell'], 'defaultBuy' => $default['buy'], 'defaultSell' => $default['sell']]);
+                $traded[$id] = [($traded[$id][0] ?? 0) + $bought, ($traded[$id][1] ?? 0) + $sold];
                 if ($bought + $sold > 0 || self::moved($last[$port][$id] ?? $default, $quote)) {
                     $rows[] = [$port, $id, $tick, $quote['buy'], $quote['sell'], $bought, $sold];
                 }
             }
-            foreach ($map as $id => $sum) {
-                $quote = ['buy' => self::mean($sum['buy'], $sum['count']), 'sell' => self::mean($sum['sell'], $sum['count'])];
-                $default = ['buy' => self::mean($sum['defaultBuy'], $sum['count']), 'sell' => self::mean($sum['defaultSell'], $sum['count'])];
-                if ($sum['bought'] + $sum['sold'] > 0 || self::moved($last[self::MAP][$id] ?? $default, $quote)) {
-                    $rows[] = [self::MAP, $id, $tick, $quote['buy'], $quote['sell'], $sum['bought'], $sum['sold']];
+            foreach ($map->goods() as $id) {
+                $quote = ['buy' => $map->mean($id, 'buy'), 'sell' => $map->mean($id, 'sell')];
+                $default = ['buy' => $map->mean($id, 'defaultBuy'), 'sell' => $map->mean($id, 'defaultSell')];
+                [$bought, $sold] = $traded[$id];
+                if ($bought + $sold > 0 || self::moved($last[self::MAP][$id] ?? $default, $quote)) {
+                    $rows[] = [self::MAP, $id, $tick, $quote['buy'], $quote['sell'], $bought, $sold];
                 }
             }
             foreach (array_chunk($rows, self::CHUNK) as $chunk) {
@@ -154,15 +153,11 @@ final class MarketHistory
         $from = max(0, $tick - $this->keepTicks + 1);
         $where = null === $port ? self::MAP : $port;
         $ports = null === $port ? $this->ports() : [['id' => $port, 'rank' => $this->world->settlement($port)['rank'] ?? 1]];
-        $live = $default = ['buy' => 0, 'sell' => 0];
-        $count = 0;
+        $average = new MapAverage();
         foreach ($this->market->publicQuotes($ports, $commodity) as $line) {
-            ++$count;
-            foreach (['buy', 'sell'] as $side) {
-                $live[$side] += $line['quote'][$side];
-                $default[$side] += $line['default'][$side];
-            }
+            $average->add($commodity, $this->rules->side($line['port'], $commodity), ['buy' => $line['quote']['buy'], 'sell' => $line['quote']['sell'], 'defaultBuy' => $line['default']['buy'], 'defaultSell' => $line['default']['sell']]);
         }
+        $count = $average->ports($commodity);
         if (0 === $count) {
             throw new MarketRefusal('not_traded', 'No town trades '.$this->rules->name($commodity).'.', 409);
         }
@@ -178,13 +173,13 @@ final class MarketHistory
             [$where, $commodity, $from],
         );
         $opening = false === $before
-            ? ['buy' => self::mean($default['buy'], $count), 'sell' => self::mean($default['sell'], $count), 'recorded' => false]
+            ? ['buy' => $average->mean($commodity, 'defaultBuy'), 'sell' => $average->mean($commodity, 'defaultSell'), 'recorded' => false]
             : ['buy' => (int) $before['buy_minor'], 'sell' => (int) $before['sell_minor'], 'recorded' => true];
 
         return [
             'port' => $port, 'commodity' => $commodity, 'ports' => $count, 'tickMs' => $this->rules->tickStartMs(1),
             'from' => $from, 'opening' => $opening, 'points' => $points,
-            'live' => ['tick' => $tick, 'atMs' => (int) $now->format('Uv'), 'buy' => self::mean($live['buy'], $count), 'sell' => self::mean($live['sell'], $count)],
+            'live' => ['tick' => $tick, 'atMs' => (int) $now->format('Uv'), 'buy' => $average->mean($commodity, 'buy'), 'sell' => $average->mean($commodity, 'sell')],
             'events' => $this->annotations($commodity, $port, $from, $tick),
         ];
     }
@@ -275,10 +270,5 @@ final class MarketHistory
     private static function moved(array $was, array $now): bool
     {
         return $was['buy'] !== $now['buy'] || $was['sell'] !== $now['sell'];
-    }
-
-    private static function mean(int $sum, int $count): int
-    {
-        return intdiv(2 * $sum + $count, 2 * $count);
     }
 }
