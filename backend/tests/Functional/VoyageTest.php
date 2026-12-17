@@ -476,14 +476,28 @@ final class VoyageTest extends WebCase
     public function testAScheduledRaiderBlocksDepartureAndRecordsTheChallenge(): void
     {
         $owner = $this->user('Adriatic Lookout');
-        // Route zero, station one. The armed crew in slot six circles 160 m from here.
-        $epoch = $this->atSea($owner, 388166, 369017);
+        $epoch = $this->atSea($owner, 602994, -299094);
         $this->sync($owner, $epoch);
         self::assertSame(self::T0, $this->voyageRow($owner)['last_challenge_ms'] ?? null);
-        $this->setVoyage($owner, $epoch, [['x' => 388366, 'z' => 369017]]);
+        $this->setVoyage($owner, $epoch, [['x' => 603194, 'z' => -299094]]);
         self::assertResponseStatusCodeSame(409);
         self::assertSame('offline_encounter', $this->errorCode());
         self::assertSame(VoyageStore::IDLE, $this->voyageRow($owner)['status']);
+    }
+
+    public function testShelteredDepartureIgnoresPassingRaider(): void
+    {
+        $owner = $this->user('Adriatic Lookout');
+        // Route zero, station one. The armed crew in slot six circles 160 m from here.
+        $epoch = $this->atSea($owner, 388166, 369017);
+        $sync = $this->sync($owner, $epoch);
+        self::assertNull($sync['toll'] ?? null);
+        self::assertNull($this->voyageRow($owner)['last_challenge_ms'] ?? null);
+        $this->setVoyage($owner, $epoch, [['x' => 388366, 'z' => 369017]]);
+        self::assertResponseIsSuccessful();
+        $this->leave($owner, $epoch);
+        self::assertResponseIsSuccessful();
+        self::assertNull($this->voyageRow($owner)['last_challenge_ms'] ?? null);
     }
 
     public function testAnUnsafeDisconnectStopsAtTheLeaseAndCannotEscapeOnRejoin(): void

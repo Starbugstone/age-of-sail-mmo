@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-17 — Keep new challenges offshore
+
+Use the captain’s position for [challenges and offline departure](piracy.md#offline-departure). Patrols still sail their routes. The initial `challengeMinPortKm` of 12 gives approaching captains four times the 3 km hostile radius to manoeuvre. The `challengeMinShoreM` of 2,500 also shelters narrow bays and channels up to 5 km wide away from towns. Ignore all proximity refusals there, including unarmed lookouts, so the broader hostile check cannot block a sheltered departure. Preserve existing cooldowns and open offers.
+
+PHP `ChallengeWaters::allows` and TypeScript `allowsChallenge` use the same [settings](../shared/data/economy/factions.json), nine neighbouring cells of a radius-sized grid of approaches and berth midpoints, then the indexed chart edges. The PHP cache builds the grid on first use. Both implementations check the same boundary samples. Any future faction-city exceptions belong in this policy. No port has an exception today.
+
 ## 2026-12-17 — Only newer market observations travel
 
 For each port, accept an NPC hail or player note only when its original `observed_at` is strictly newer than the receiver's observation, whatever the source. Keep a captain's own docking intact on ties. A whole-book gift copies just the newer ports. The buyer sees the ports and dates offered for silver. If any advertised entry would be skipped, refuse the sale before transferring silver.

@@ -2,7 +2,7 @@
 import { computed, ref, watch, onMounted } from 'vue';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
-import { challengeTarget, npcReply } from './encounters';
+import { allowsChallenge, challengeTarget, npcReply } from './encounters';
 import type { Faction } from './fleet';
 import { allegiance, hailRange, paidRemaining, playerFaction } from './factions';
 import { useFactionSignals, signed, silver, type useFactionStanding } from './useFactionSignals';
@@ -28,10 +28,15 @@ const flag = computed(() =>
   standing.value && !sending.value && !retry.value ? playerFaction(standing.value.reputation) : undefined,
 );
 const ally = computed(() => !!flag.value && target.value?.passage?.faction === flag.value);
+const exposed = computed(() => allowsChallenge(props.ship.pos));
 const challenges = computed(() => {
   const result = new Map<number, string>();
   for (const ship of props.ship.contacts) {
-    const rival = challengeTarget(ship, props.ship.contacts, props.safe.includes(ship.id) ? undefined : flag.value);
+    const rival = challengeTarget(
+      ship,
+      props.ship.contacts,
+      !exposed.value || props.safe.includes(ship.id) ? undefined : flag.value,
+    );
     if (rival) result.set(ship.id, rival === 'you' ? rival : rival.name);
   }
   return result;
@@ -57,7 +62,7 @@ async function greet() {
   const c = target.value;
   if (!c || busy.value || tooFar.value) return;
   if (c.kind === 'NPC' && !props.ship.epoch) {
-    report.value = npcReply(c, flag.value, false);
+    report.value = npcReply(c, flag.value, false, exposed.value);
     return;
   }
   if (!props.ship.epoch) return;
@@ -68,7 +73,7 @@ async function greet() {
     if (target.value?.id === c.id)
       report.value =
         c.kind === 'NPC'
-          ? [npcReply(c, flag.value, false), response.news].filter(Boolean).join(' ')
+          ? [npcReply(c, flag.value, false, exposed.value), response.news].filter(Boolean).join(' ')
           : 'Greeting signalled to ' + c.name + '.';
   } catch (e) {
     if (target.value?.id === c.id) report.value = e instanceof Error ? e.message : 'No reply.';
@@ -77,7 +82,7 @@ async function greet() {
   }
 }
 function tip() {
-  if (target.value) report.value = npcReply(target.value, flag.value, true);
+  if (target.value) report.value = npcReply(target.value, flag.value, true, exposed.value);
 }
 </script>
 <template>

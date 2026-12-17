@@ -16,7 +16,7 @@ final class TollTest extends WebCase
     private const API = '/api/v1/movement/';
     private const JOIN = ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'];
 
-    private function sail(): int
+    private function sail(bool $offshore = true): int
     {
         $user = $this->user('Trogir trader');
         $id = static::getContainer()->get(CaptainRoster::class)->commission($user, 'Trogir trader', 'gn-3164603');
@@ -24,6 +24,11 @@ final class TollTest extends WebCase
         $this->client->loginUser($user);
         $this->postJson(self::API.'join', self::JOIN);
         self::assertResponseIsSuccessful();
+
+        if ($offshore) {
+            // Centre of the 160 m circuit of raider 12559.
+            $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', 602994, '$.start.z', -299094) WHERE user_id = ?", [$user->getId()]);
+        }
 
         return $id;
     }
@@ -102,7 +107,7 @@ final class TollTest extends WebCase
 
     public function testPassingMerchantDoesNotCancelAnOpenQuote(): void
     {
-        $clock = static::mockTime('2026-12-13 12:01:50 UTC');
+        $clock = static::mockTime('2026-12-13 19:47:00 UTC');
         $this->sail();
         $order = $this->payment();
         // Five seconds later the timetable puts a merchant closer to the same patrol.
@@ -127,11 +132,14 @@ final class TollTest extends WebCase
     public function testDockedPirateAndOffline(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');
-        $id = $this->sail();
+        $id = $this->sail(false);
+        self::assertNull($this->poll());
+        self::assertNull($this->db()->fetchOne('SELECT last_challenge_ms FROM movement_voyage'));
         $this->postJson(self::API.'dock/gn-3188763', ['epoch' => 1]);
         self::assertResponseIsSuccessful();
         self::assertNull($this->poll());
         $this->db()->executeStatement('UPDATE movement_actor SET town_walk = NULL');
+        $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', 602994, '$.start.z', -299094)");
         $this->db()->executeStatement("INSERT INTO fleet_standing (user_id,reputation,paid,signal_sequence,applied_at_ms,recent) SELECT user_id,-1,0,0,0,'[]' FROM captain");
         self::assertNull($this->poll());
         $this->db()->executeStatement('UPDATE fleet_standing SET reputation = 0');

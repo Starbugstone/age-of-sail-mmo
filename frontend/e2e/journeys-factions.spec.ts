@@ -13,8 +13,8 @@ test('a merchant captain can hail a hostile pirate, report the ship and keep the
   const dialog = page.getByRole('dialog', { name: 'Nearby ships' });
   const standing = dialog.getByRole('region', { name: 'Your faction' });
   const confirm = dialog.getByRole('button', { name: 'Confirm signal' });
-  await page.getByRole('button', { name: /Crimson Raven of Marghera challenges you/ }).click({ timeout: 120000 });
-  await expect(dialog).toContainText('Armed · Challenging you');
+  await nearby.click({ timeout: 120000 });
+  await expect(dialog).not.toContainText('Challenging you');
   await expect(standing).toContainText('Merchants · Neutral');
   await dialog.getByRole('button', { name: /^Pirates ·/ }).click();
   await dialog
@@ -88,4 +88,17 @@ test('demanding tribute reverses both crews’ responses while the dialog is ope
   await trade.click();
   await expect(reply).toContainText('prices');
   await expect(dialog.getByRole('button', { name: /Sell convoy route/ })).toBeVisible();
+});
+
+test('an offshore raider challenges the solo captain at the helm and in Nearby ships', async ({ page }) => {
+  await page.addInitScript(() => {
+    Date.now = () => Date.UTC(2026, 11, 13, 12);
+    localStorage.setItem(
+      'maestrale.mediterranean.solo.v1',
+      JSON.stringify({ pos: { x: 602994, z: -299094 }, headingRad: 0 }),
+    );
+  });
+  await page.goto('/?quality=low');
+  await page.getByRole('button', { name: /Ragged Reaver of Corinth challenges you/ }).click({ timeout: 120000 });
+  await expect(page.getByRole('dialog', { name: 'Nearby ships' })).toContainText('Armed · Challenging you');
 });

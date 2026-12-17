@@ -1,0 +1,9 @@
+[
+  { "name": "Durrës approach", "x": 390818, "z": 368673, "allows": false },
+  { "name": "Durrës patrol", "x": 388166, "z": 369017, "allows": false },
+  { "name": "Paphos approach radius", "x": 1514496, "z": -359542, "allows": false },
+  { "name": "one metre beyond Paphos", "x": 1514495, "z": -359542, "allows": true },
+  { "name": "Albanian shore inside", "x": 387425, "z": 340000, "allows": false },
+  { "name": "Albanian shore outside", "x": 387424, "z": 340000, "allows": true },
+  { "name": "offshore patrol", "x": 602994, "z": -299094, "allows": true }
+]

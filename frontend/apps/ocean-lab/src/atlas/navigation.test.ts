@@ -4,6 +4,8 @@ import { TackPlanner, bestUpwindAngle } from '../autopilot';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { it, expect } from 'vitest';
+import samples from '@shared/data/economy/challenge-waters.test.json';
+import { allowsChallenge } from './encounters';
 import { Coast, distance, ports, spawn } from './geography';
 import { Fairways, clearance, clearDeparture, editCourse, shallow, timeout, unreachable } from './navigation';
 const unpack = (path: string) => {
@@ -11,6 +13,10 @@ const unpack = (path: string) => {
   return new Int32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4);
 };
 const sea = new Coast(unpack('../../../../../shared/data/world/mediterranean/shore.bin'));
+it.each(samples)('agrees with server challenge waters at $name', (point) => {
+  expect(allowsChallenge(point, sea)).toBe(point.allows);
+});
+
 const lanes = new Fairways(unpack('../../../../../shared/data/world/mediterranean/lanes.bin'));
 const port = (name: string) => ports.find(({ town }) => town.name.startsWith(name))!.town.approach;
 
