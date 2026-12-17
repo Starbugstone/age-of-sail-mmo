@@ -61,7 +61,7 @@ final class MarketTest extends WebCase
         $board = $this->board();
         $rules = $this->rules();
         $salt = $board['lines']['salt'];
-        // No trade has touched Venice: each line is its target plus the merchant lots of the last three hours.
+        // No trade has touched Venice: each line is its target plus the current merchant projection.
         foreach (['salt', 'grain', 'timber'] as $good) {
             self::assertSame($board['lines'][$good]['target'] + $this->merchant($good), $board['stock'][$good], $good);
         }
@@ -102,7 +102,7 @@ final class MarketTest extends WebCase
         $board = $this->board();
         $grain = $board['lines']['grain'];
         // Venice's 169 grain calls a day raise its recovery from 32 to 48 sacks a half-hour.
-        self::assertSame(['target' => 624, 'value' => 177, 'flow' => 48, 'swing' => 18, 'observedAt' => 1797163200000, 'source' => 'docked', 'serverTimeMs' => 1797163200000], $grain);
+        self::assertSame(['target' => 624, 'value' => 177, 'flow' => 48, 'swing' => 9, 'observedAt' => 1797163200000, 'source' => 'docked', 'serverTimeMs' => 1797163200000], $grain);
         $s = $board['stock']['grain'];
         $first = (int) $rules->quote($grain, $s, true, 70);
         self::assertGreaterThan(70 * $rules->unit($grain, $s, true), $first, 'Seventy sacks pay more than seventy at the posted price.');
@@ -164,9 +164,9 @@ final class MarketTest extends WebCase
         self::assertGreaterThan($quote, $filled);
         self::assertLessThanOrEqual($order['maxTotal'], $filled);
         self::assertSame(30000 - $filled, $this->json()['board']['purse']);
-        // The first captain sweeps a hundred more; the second's next quote moves beyond its limit.
+        // The first captain sweeps a hundred more; the second captain requires the exact quote.
         $board = $this->board();
-        $late = [...$order, 'maxTotal' => $this->limit($board, 'grain', true, 20), 'commandId' => 'second-captain-late'];
+        $late = [...$order, 'maxTotal' => $rules->quote($board['lines']['grain'], $board['stock']['grain'], true, 20), 'commandId' => 'second-captain-late'];
         $this->client->loginUser($first);
         $this->postJson(self::VENICE, [...self::BUY, 'units' => 100, 'maxTotal' => $this->limit($board, 'grain', true, 100), 'commandId' => 'first-captain-sweep']);
         self::assertResponseIsSuccessful();

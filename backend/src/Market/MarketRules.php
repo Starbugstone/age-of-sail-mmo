@@ -12,7 +12,7 @@ namespace App\Market;
  * @phpstan-import-type Stream from MerchantSupply
  *
  * @phpstan-type Leads array{rangeKm:int,evaluate:int,nearby:int,keep:int}
- * @phpstan-type Rules array{stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,stepCapPercent:int,orderTolerancePercent:int,startingPurseMinor:int,leads:Leads}
+ * @phpstan-type Rules array{hub:array{ordinarySwing:int,tradeSwing:int,extraBias:int},freight:array{peakHours:int,durationHours:int,capPercent:int},stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,stepCapPercent:int,orderTolerancePercent:int,startingPurseMinor:int,leads:Leads}
  * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int,makerReserve?:int}
  * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>,traffic?:array<string,int>,premium?:array<string,int>}
  */
@@ -33,6 +33,8 @@ final class MarketRules
     private array $goods = [];
     /** @var array<string,Trade> */
     private array $towns;
+    /** @var array<int,array<int,int>> units by route and call kind */
+    private array $freight;
     private int $produceBias;
     private int $wantBias;
     private string $version;
@@ -68,9 +70,10 @@ final class MarketRules
         }
         $this->produceBias = $goods['produceBias'];
         $this->wantBias = $goods['wantBias'];
-        /** @var array{towns:array<string,Trade>} $ports */
+        /** @var array{towns:array<string,Trade>,freight:array<int,array<int,int>>} $ports */
         $ports = json_decode($table, true, 32, \JSON_THROW_ON_ERROR);
         $this->towns = $ports['towns'];
+        $this->freight = $ports['freight'];
         $events = (string) file_get_contents($sharedDataDir.'/economy/market-events.json').file_get_contents($sharedDataDir.'/economy/market-regions.json');
         $this->events = new RegionalEvents($sharedDataDir, $marketEventSeed, $marketEvents);
         $this->version = substr(md5($catalogue.$table.$events.json_encode($this->rules, \JSON_THROW_ON_ERROR).($marketEventSeed ?? 'public').($marketEvents ? '' : 'calm')), 0, 12);
@@ -337,13 +340,16 @@ final class MarketRules
             // calls a day as recoveryCallsPerDay recovers twice as fast as one no lane serves.
             $busy = $this->rules['merchants']['recoveryCallsPerDay'];
             $den = $tier['reserve'] * $busy;
+            $hub = $this->rules['hub'];
+            $extra = 1 === $rank ? ($bias <=> 0) * $hub['extraBias'] : 0;
+            $swing = 1 === $rank ? $hub[0 === $bias ? 'ordinarySwing' : 'tradeSwing'] : $tier['swing'];
             $lines[$id] = [
                 'target' => $target,
-                'value' => intdiv(($good['baseMinor'] ?? $this->rules['baseMinor'][$id]) * (100 + $bias + $premium + $code % 11 - 5), 100),
+                'value' => intdiv(($good['baseMinor'] ?? $this->rules['baseMinor'][$id]) * (100 + $bias + $extra + $premium + $code % 11 - 5), 100),
                 'flow' => max(1, intdiv($tier['flow'] * $target * ($busy + ($trade['traffic'][$id] ?? 0)) + $den - 1, $den)),
                 // One unit never moves the price by more than stepCapPercent, so a line of a few
                 // units swings less than its tier (docs/economy.md#pricing-and-replenishment).
-                'swing' => min($tier['swing'], $this->rules['stepCapPercent'] * $target),
+                'swing' => min($swing, $this->rules['stepCapPercent'] * $target),
             ];
         }
 
@@ -448,7 +454,7 @@ final class MarketRules
     /** How long a merchant lot stays in the stock after its call. */
     public function merchantWindowMs(): int
     {
-        return $this->rules['merchants']['windowSeconds'] * 1000;
+        return max($this->rules['merchants']['windowSeconds'], $this->rules['freight']['durationHours'] * 3600) * 1000;
     }
 
     /**
@@ -459,7 +465,14 @@ final class MarketRules
      */
     public function merchant(array $line, iterable $streams, int $nowMs): int
     {
-        return MerchantSupply::units($streams, MerchantSupply::lot($line['target'], $this->rules['merchants']['lotPercent']), $nowMs, $this->merchantWindowMs());
+        $noise = $this->rules['merchants'];
+        $freight = $this->rules['freight'];
+
+        return MerchantSupply::units(
+            $streams, MerchantSupply::lot($line['target'], $noise['lotPercent']), $nowMs, $noise['windowSeconds'] * 1000,
+            $this->freight, $freight['peakHours'] * 3600000, $freight['durationHours'] * 3600000,
+            intdiv($line['target'] * $freight['capPercent'], 100),
+        );
     }
 
     /**

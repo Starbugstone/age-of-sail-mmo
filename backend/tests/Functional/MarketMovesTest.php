@@ -23,7 +23,7 @@ final class MarketMovesTest extends WebCase
         static::mockTime('2026-12-15 12:00:00 UTC');
         $this->smallGrainLine();
         $trader = $this->trader('Grain Baron');
-        // About 1.8% on a 100-sack line: below the threshold.
+        // About 1.8% on a 50-sack line: below the threshold.
         $this->order('small-grain-order-01', 'buy', 10);
         self::assertResponseIsSuccessful();
         self::assertSame(0, $this->moves());
@@ -190,10 +190,10 @@ final class MarketMovesTest extends WebCase
         self::assertSame(['900', '901', '902'], array_map('strval', $db->fetchFirstColumn('SELECT move_bp FROM market_move ORDER BY id')));
     }
 
-    /** A 100-sack grain line at Venice: an order of 30 sacks moves its price by about 5.4%. */
+    /** A 50-sack grain line at Venice: an order of 30 sacks moves its price by about 5.4%. */
     private function smallGrainLine(): void
     {
-        $this->db()->insert('port_stock', ['settlement_id' => 'gn-3164603', 'commodity_id' => 'grain', 'units' => 100, 'tick' => 0, 'reserve_units' => 100]);
+        $this->db()->insert('port_stock', ['settlement_id' => 'gn-3164603', 'commodity_id' => 'grain', 'units' => 50, 'tick' => 0, 'reserve_units' => 50]);
     }
 
     private function trader(string $name): User

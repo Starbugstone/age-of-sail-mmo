@@ -50,6 +50,7 @@ final class MarketRulesTest extends TestCase
         $tiers = [18, 30, 45, 45];
         $capped = 0;
         foreach (self::everyLine($rules) as ['port' => $port, 'rank' => $rank, 'good' => $good, 'line' => $line]) {
+            $tiers[0] = 1 === $rules->side($port, $good) ? 9 : 35;
             // stepCapPercent is 5: a line of a few units swings less than its tier.
             self::assertSame(min($tiers[$rank - 1], 5 * $line['target']), $line['swing'], $port.'/'.$good);
             $capped += $line['swing'] < $tiers[$rank - 1] ? 1 : 0;
@@ -82,8 +83,8 @@ final class MarketRulesTest extends TestCase
                 $far += $premium > 0 ? 1 : 0;
                 // wantBias 45 plus the baked premium, within the town's own 5% either way.
                 $base = $goods[$id]['baseMinor'];
-                self::assertGreaterThanOrEqual(intdiv($base * (140 + $premium), 100), $lines[$id]['value'], $port.'/'.$id);
-                self::assertLessThanOrEqual(intdiv($base * (150 + $premium), 100), $lines[$id]['value'], $port.'/'.$id);
+                self::assertGreaterThanOrEqual(intdiv($base * (140 + $premium + (1 === $rank ? 12 : 0)), 100), $lines[$id]['value'], $port.'/'.$id);
+                self::assertLessThanOrEqual(intdiv($base * (150 + $premium + (1 === $rank ? 12 : 0)), 100), $lines[$id]['value'], $port.'/'.$id);
                 // Distance is on the price only: the room is the same as for a near buyer.
                 $reserve = max(4, intdiv($reserves[$rank - 1] * $goods[$id]['reservePercent'], 100));
                 self::assertGreaterThanOrEqual(max(2, intdiv($reserve * 48, 100)), $lines[$id]['target'], $port.'/'.$id);
@@ -115,8 +116,8 @@ final class MarketRulesTest extends TestCase
         self::assertSame(186, $rules->unit($venice, 624, true));
         self::assertSame([930, 841], [$rules->quote($venice, 624, true, 5), $rules->quote($venice, 619, false, 5)]);
         $premium = static fn (string $port, int $rank, int $units): float => self::premium($rules, $rules->calmLines($port, $rank)['grain'], $units);
-        self::assertEqualsWithDelta(1.4, $premium('gn-3164603', 1, 100), 0.05);
-        self::assertEqualsWithDelta(8.6, $premium('gn-3164603', 1, 600), 0.05);
+        self::assertEqualsWithDelta(0.6, $premium('gn-3164603', 1, 100), 0.05);
+        self::assertEqualsWithDelta(4.2, $premium('gn-3164603', 1, 600), 0.05);
         $burano = $rules->calmLines('gn-3181402', 4)['grain'];
         self::assertGreaterThan(20, $premium('gn-3181402', 4, $burano['target']));
         self::assertLessThan(24, $premium('gn-3181402', 4, $burano['target']));

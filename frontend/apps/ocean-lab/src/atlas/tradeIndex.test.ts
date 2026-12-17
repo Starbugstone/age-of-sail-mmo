@@ -181,7 +181,7 @@ describe('regional goods and the map index', () => {
     const mastic = index.goods['mastic']!;
     expect(mastic.ports).toBe(60);
     expect(mastic.average).toBeGreaterThan(2200 * 0.95);
-    expect(mastic.average).toBeLessThan(2200 * 1.15);
+    expect(mastic.average).toBe(2531);
   });
 
   it('hears the nearest solo shortage and keeps the average price paid through storage', ({ onTestFinished }) => {

@@ -61,9 +61,12 @@ function lines(port, mode) {
       2,
       div(reserve * (100 - bias + (code % 15) - 7), 100),
     );
+    const hub = atlas.get(port).rank === 1;
+    const extra = hub ? Math.sign(bias) * rules.hub.extraBias : 0;
+    const swing = hub ? (bias ? rules.hub.tradeSwing : rules.hub.ordinarySwing) : tier.swing;
     const value = div(
       (good?.baseMinor ?? rules.baseMinor[id]) *
-        (100 + bias + premium + (code % 11) - 5),
+        (100 + bias + extra + premium + (code % 11) - 5),
       100,
     );
     const busy = rules.merchants.recoveryCallsPerDay;
@@ -79,7 +82,7 @@ function lines(port, mode) {
       target,
       value,
       flow,
-      swing: Math.min(tier.swing, rules.stepCapPercent * target),
+      swing: Math.min(swing, rules.stepCapPercent * target),
     };
   });
   return out;
@@ -257,10 +260,24 @@ function streamsAt(port) {
   streamCache.set(port, out);
   return out;
 }
-function merchantUnits(streams, size, now) {
+const manifest = read("economy/port-goods.json").freight;
+const peak = rules.freight.peakHours * 3600000;
+const duration = rules.freight.durationHours * 3600000;
+function merchantUnits(streams, target, now, includeFreight = true) {
+  const size = lot(target);
+  let freight = 0;
   let sum = 0;
   const expected = new Map();
   for (const [ship, k, offset, cycle, sign, route] of streams) {
+    const units = manifest[route]?.[k];
+    if (units) {
+      if (!includeFreight) continue;
+      for (let age = (now + offset) % cycle; age < duration; age += cycle) {
+        const [n, d] = age < peak ? [age, peak] : [duration - age, duration - peak];
+        freight += sign * div(units * n + div(d, 2), d);
+      }
+      continue;
+    }
     for (
       let c = Math.floor((now - WINDOW_MS + offset) / cycle) + 1,
         last = Math.floor((now + offset) / cycle);
@@ -278,19 +295,20 @@ function merchantUnits(streams, size, now) {
     mean +=
       Math.sign(num) *
       Math.floor((2 * Math.abs(num) + 2 * cycle) / (4 * cycle));
-  return sum - mean;
+  const cap = div(target * rules.freight.capPercent, 100);
+  return sum - mean + Math.max(-cap, Math.min(cap, freight));
 }
 for (const [port, good, target, now, units] of read(
   "economy/merchant-parity.json",
 ).vectors)
-  if (merchantUnits(streamsAt(port)[good] ?? [], lot(target), now) !== units)
+  if (merchantUnits(streamsAt(port)[good] ?? [], target, now) !== units)
     throw Error(`merchant-parity drift at ${port} ${good}`);
 
 // One line as PortMarket::project keeps it: the stored stock, its tick and the merchant units inside it.
 function quay(port, id, line, merchants) {
   const streams = merchants ? (streamsAt(port)[id] ?? []) : [];
   const m = (t) =>
-    merchants ? merchantUnits(streams, lot(line.target), t) : 0;
+    merchants ? merchantUnits(streams, line.target, t) : 0;
   let row = { units: line.target, tick: 0, merchant: 0 };
   const stock = (t) => {
     const ticks = Math.floor(t / TICK_MS) - row.tick;
@@ -460,4 +478,46 @@ for (let rank = 1; rank <= 4; rank++) {
   console.log(
     `| ${rules.tiers[rank - 1].name} | ${ranges.length} | ${pct(0.5)} (${pct(0.9)}) |`,
   );
+}
+
+// Track M. Compare the dumped line with an untouched twin at the same instant.
+console.log("\n| Port | Good | Median buy / sell | Mean freight units | Sell range | Dump units | Bid before → after | Hours to recover |");
+console.log("| --- | --- | --- | --- | --- | --- | --- | --- |");
+for (const [port, id, trial] of [
+  ["gn-361058", "grain"],
+  ["gn-745044", "grain"],
+  ["gn-3164603", "grain"],
+  ["gn-3181402", "grain"],
+  ["gn-3190941", "fresh-fish"],
+  ["gn-261604", "fresh-fish", true],
+]) {
+  const line = supplied[port][id];
+  const control = quay(port, id, line, true);
+  const player = quay(port, id, line, true);
+  // Design-only stress test. All three stores start empty. Substitutes
+  // remain exhausted as consumption takes incoming supplies.
+  const stock = (q, t) => trial ? Math.max(0, q.stock(t) - control.stock(t)) : q.stock(t);
+  const bid = (s) => {
+    const { shortPercent, maxPremium } = rules.foodTrial;
+    const threshold = line.target * shortPercent;
+    const premium = trial ? div(maxPremium * Math.max(0, threshold - 100 * s), threshold) : 0;
+    return series({ ...line, value: div(line.value * (100 + premium), 100) }, s + 1, s + 1, false);
+  };
+  const buys = [], sells = [];
+  let net = 0;
+  for (let i = 0; i < 14 * 48; i++) {
+    const now = START + i * TICK_MS;
+    const s = stock(control, now);
+    net += s - line.target - merchantUnits(streamsAt(port)[id] ?? [], line.target, now, false);
+    if (s) buys.push(series(line, s, s, true));
+    sells.push(bid(s));
+  }
+  const initial = stock(control, START);
+  const dump = Math.min(div(line.target * 3, 4), 2 * line.target - control.stock(START));
+  player.move(START, dump);
+  let ticks = 0;
+  while (stock(player, START + ticks * TICK_MS) !== stock(control, START + ticks * TICK_MS)) {
+    if (++ticks > 96) throw Error("No recovery");
+  }
+  console.log(`| ${atlas.get(port).name} | ${id} | ${buys.length ? median(buys) : "—"} / ${median(sells)} | ${trial ? "—" : (net / sells.length).toFixed(1)} | ${Math.min(...sells)}–${Math.max(...sells)} | ${dump} | ${bid(initial)} → ${bid(stock(player, START))} | ${ticks / 2} |`);
 }

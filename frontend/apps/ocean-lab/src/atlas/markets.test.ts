@@ -92,8 +92,8 @@ describe('coastal trading', () => {
     const venice = profile(findTowns('Venice')[0]!).line('grain');
     const premium = (line: Line, units: number) =>
       (100 * quote(line, line.target, 'buy', units)!) / (units * unitPrice(line, 'buy', line.target)) - 100;
-    expect(premium(venice, 100)).toBeCloseTo(1.4, 1);
-    expect(premium(venice, 600)).toBeCloseTo(8.6, 1);
+    expect(premium(venice, 100)).toBeCloseTo(0.6, 1);
+    expect(premium(venice, 600)).toBeCloseTo(4.2, 1);
     // A whole village line: Burano's grain, 51 sacks at a 45% swing.
     const village = profile(findTowns('Burano')[0]!).line('grain');
     expect(premium(village, village.target)).toBeGreaterThan(20);
@@ -248,8 +248,11 @@ describe('coastal trading', () => {
     let capped = 0;
     for (const { town, id, line, rank } of everyLine) {
       const tier = rules.tiers[rank - 1]!;
-      expect(line.swing, town.id + '/' + id).toBe(Math.min(tier.swing, rules.stepCapPercent * line.target));
-      if (line.swing === tier.swing) continue;
+      const market = profile(town);
+      const role = [market.supply, market.demand, ...market.makes, ...market.wants].includes(id);
+      const band = rank === 1 ? (role ? 35 : 9) : tier.swing;
+      expect(line.swing, town.id + '/' + id).toBe(Math.min(band, rules.stepCapPercent * line.target));
+      if (line.swing === band) continue;
       capped++;
       // Only regional goods have lines this small; every staple line keeps its tier's swing.
       expect(goodsById.get(id)!.class).not.toBe('staple');
@@ -275,10 +278,10 @@ describe('coastal trading', () => {
         expect(premium).toBeLessThanOrEqual(catalogue.wantFarBias - catalogue.wantBias);
         // wantBias plus the baked premium, within the town's own 5% either way, on the price only.
         expect(line.value, town.id + '/' + id).toBeGreaterThanOrEqual(
-          Math.floor((good.baseMinor * (140 + premium)) / 100),
+          Math.floor((good.baseMinor * (140 + premium + (rank === 1 ? 12 : 0))) / 100),
         );
         expect(line.value, town.id + '/' + id).toBeLessThanOrEqual(
-          Math.floor((good.baseMinor * (150 + premium)) / 100),
+          Math.floor((good.baseMinor * (150 + premium + (rank === 1 ? 12 : 0))) / 100),
         );
         expect(line.target, town.id + '/' + id).toBeLessThanOrEqual(Math.max(2, Math.floor((reserve * 62) / 100)));
         room.set(id, (room.get(id) ?? 0) + line.target);
